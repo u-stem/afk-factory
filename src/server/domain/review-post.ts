@@ -448,6 +448,58 @@ export function placeFindings(
   return { inline, text };
 }
 
+/** GitHub に渡した行のコメント1件が、どの指摘のものかの控え。渡した順に並べて持つ。 */
+export type InlineFinding = Placement["inline"][number];
+
+/** GitHub から読み戻した、書いたレビューの行のコメント1件。 */
+export type ReadBackComment = {
+  /** コメントの ID(GraphQL のノードの ID)。 */
+  readonly nodeId: string;
+  readonly path: string;
+  /** コメントが付いた、今の差分の行。差分が変わって、行がなくなったコメントは null。 */
+  readonly line: number | null;
+  /** コメントを付けたときの行。 */
+  readonly originalLine?: number | null;
+};
+
+/**
+ * 読み戻した行のコメントを、渡した指摘に結ぶ。
+ *
+ * 結ぶのは、GitHub が返した ID とパスと行だけで決める。本文は読まない。
+ * 渡した控えと、読み戻したコメントの数が同じで、どのコメントも、同じ並びの控えとパスと行が合うときだけ、結ぶ。
+ * 1つでも合わなければ、並びを信じられないので、どれも結ばない。
+ * 同じパスと行に、指摘が2つ以上あれば、並びでしか見分けられないので、その指摘は結ばない。
+ *
+ * @param plan 渡した行のコメントの控え。持たなければ null。
+ * @param comments 読み戻したコメント。GitHub が返した順に並べる。
+ * @returns コメントの ID から、指摘の報告の中での位置への写し。結べないコメントは含まない。
+ */
+export function matchInlineComments(
+  plan: readonly InlineFinding[] | null,
+  comments: readonly ReadBackComment[],
+): ReadonlyMap<string, number> {
+  const matched = new Map<string, number>();
+  if (plan === null || plan.length !== comments.length) return matched;
+  const aligned = plan.every((finding, position) => {
+    const comment = comments[position];
+    return (
+      comment !== undefined &&
+      comment.path === finding.path &&
+      (comment.line ?? comment.originalLine) === finding.line
+    );
+  });
+  if (!aligned) return matched;
+  const placeOf = (finding: InlineFinding) => `${finding.path}:${finding.line}`;
+  const counts = Map.groupBy(plan, placeOf);
+  plan.forEach((finding, position) => {
+    const comment = comments[position];
+    if (comment !== undefined && counts.get(placeOf(finding))?.length === 1) {
+      matched.set(comment.nodeId, finding.index);
+    }
+  });
+  return matched;
+}
+
 // 指摘の重さの、ファクトリーが決める見出し。
 const SEVERITY_LABELS = {
   critical: "重大",

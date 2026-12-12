@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -14,6 +15,7 @@ import {
 import type {
   HeldRequest,
   PostableEntry,
+  PostableFinding,
   PostableRequest,
   PostTarget,
   RecordedPost,
@@ -32,16 +34,24 @@ import {
   isNotWrittenReason,
   isReplyPostReason,
   isReplyPostState,
+  isThreadResolveReason,
+  isThreadResolveState,
   type ReplyPost,
   type ReplyPostState,
+  type ThreadResolve,
 } from "@/server/domain/github-reply";
+import { toInlineFindings } from "@/server/infrastructure/db/inline-findings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
   changeRequests,
   githubComments,
   githubPosts,
+  pullRequestReviewComments,
+  pullRequestReviewPosts,
+  pullRequestReviews,
   replyPosting,
+  reviewFindingHandoffs,
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
@@ -74,6 +84,25 @@ function toPost(row: PostRow): ReplyPost {
     attempts: row.attempts,
     url: row.commentUrl,
     updatedAt: row.updatedAt,
+  };
+}
+
+// 解決の結果の列を読み戻す。状態の列が NULL なら、まだ試していない。
+function toResolve(row: PostRow): ThreadResolve | null {
+  const { resolveState, resolveReason, resolveUpdatedAt } = row;
+  if (resolveState === null) return null;
+  if (
+    !isThreadResolveState(resolveState) ||
+    (resolveReason !== null && !isThreadResolveReason(resolveReason)) ||
+    resolveUpdatedAt === null
+  ) {
+    throw new Error(`Invalid github post row ${row.id}: resolve invalid_value`);
+  }
+  return {
+    state: resolveState,
+    reason: resolveReason,
+    attempts: row.resolveAttempts,
+    updatedAt: resolveUpdatedAt,
   };
 }
 
@@ -133,6 +162,125 @@ function updatePosting(
     throw new Error(
       `No post in progress for the change request ${target.requestId}`,
     );
+  }
+}
+
+// レビューの指摘の中身の種別。
+const FINDING_KIND = "review_finding";
+
+type FindingThread = { readonly commentNodeId: string | null };
+
+// 返信の候補になる、レビューの指摘の中身から、返信先の行のコメントを引く。
+// 返すのは、行のコメントを持つはずの指摘だけである。次の指摘は、返さない。
+// - PR 全体への指摘(パスがない)。レビューの本文に書くので、スレッドを持たない
+// - レビューを GitHub に書いていない(投稿の記録がないか、送っていない)。書く前に、返信しない
+// - 行のコメントを、まだ読み戻し終えていない。結べるかが決まるまで待つ
+// - 控えがあり、控えに含まれない指摘。行のコメントにせず、レビューの本文に書いた
+// 行のコメントに結べなかった指摘は、`commentNodeId` が null である。控えを持たない前のレビューも含む。
+function findingThreads(
+  db: AppDatabase,
+  entries: readonly (typeof changeRequestEntries.$inferSelect)[],
+): ReadonlyMap<string, FindingThread> {
+  if (entries.length === 0) return new Map();
+  const handoffs = db
+    .select()
+    .from(reviewFindingHandoffs)
+    .where(
+      inArray(
+        reviewFindingHandoffs.entryId,
+        entries.map((entry) => entry.id),
+      ),
+    )
+    .all();
+  const reviewRunIds = handoffs.flatMap((handoff) =>
+    handoff.reviewRunId === null ? [] : [handoff.reviewRunId],
+  );
+  const reviews =
+    reviewRunIds.length === 0
+      ? []
+      : db
+          .select({
+            runId: pullRequestReviews.runId,
+            commentsRead: pullRequestReviewPosts.commentsRead,
+            inline: pullRequestReviewPosts.inlineFindings,
+            nodeId: pullRequestReviewComments.githubNodeId,
+            findingIndex: pullRequestReviewComments.findingIndex,
+          })
+          .from(pullRequestReviews)
+          .innerJoin(
+            pullRequestReviewPosts,
+            eq(pullRequestReviewPosts.reviewId, pullRequestReviews.id),
+          )
+          .leftJoin(
+            pullRequestReviewComments,
+            eq(pullRequestReviewComments.postId, pullRequestReviewPosts.id),
+          )
+          .where(
+            and(
+              inArray(pullRequestReviews.runId, reviewRunIds),
+              eq(pullRequestReviewPosts.state, "posted"),
+            ),
+          )
+          .all();
+  const reviewOf = Map.groupBy(reviews, (row) => row.runId);
+  return new Map(
+    handoffs.flatMap((handoff): (readonly [string, FindingThread])[] => {
+      if (handoff.path === null) return [];
+      // レビューの項目を完全に消した後。返信先を引けないので、返信しないと記録する。
+      if (handoff.reviewRunId === null) {
+        return [[handoff.entryId, { commentNodeId: null }]];
+      }
+      const rows = reviewOf.get(handoff.reviewRunId) ?? [];
+      const [first] = rows;
+      if (first === undefined || !first.commentsRead) return [];
+      const plan = toInlineFindings(first.inline);
+      if (
+        plan !== null &&
+        !plan.some((placed) => placed.index === handoff.findingIndex)
+      ) {
+        return [];
+      }
+      const commentOf = new Map(
+        rows.flatMap((row) =>
+          row.findingIndex !== null && row.nodeId !== null
+            ? [[row.findingIndex, row.nodeId] as const]
+            : [],
+        ),
+      );
+      return [
+        [
+          handoff.entryId,
+          { commentNodeId: commentOf.get(handoff.findingIndex) ?? null },
+        ],
+      ];
+    }),
+  );
+}
+
+// 解決の結果を、返信を投稿した(`posted`)行に書く。試していないか、解決できなかった行だけを書き換える。
+// なければ、結果を書く先がないので、例外を投げる。
+function writeResolve(
+  db: AppDatabase,
+  entryId: string,
+  changes: PostChanges,
+): void {
+  const updated = db
+    .update(githubPosts)
+    .set(changes)
+    .where(
+      and(
+        eq(githubPosts.entryId, entryId),
+        eq(githubPosts.state, "posted"),
+        or(
+          isNull(githubPosts.resolveState),
+          eq(githubPosts.resolveState, "failed"),
+        ),
+      ),
+    )
+    .returning({ id: githubPosts.id })
+    .all();
+  if (updated.length === 0) {
+    throw new Error(`No posted reply to write the resolve of: ${entryId}`);
   }
 }
 
@@ -205,6 +353,10 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         .where(inArray(githubPosts.changeRequestId, requestIds))
         .all();
       const postRowsOf = Map.groupBy(posts, (row) => row.changeRequestId);
+      const threads = findingThreads(
+        db,
+        entryRows.filter((row) => row.kind === FINDING_KIND),
+      );
       return requests.flatMap((request): PostableRequest[] => {
         const { result, prNumber } = request;
         // 正しくない行は、その行の依頼だけを外す。ほかの依頼の投稿を、止めないため。
@@ -213,6 +365,13 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
           const postOfEntry = new Map(
             postRows.flatMap((row) =>
               row.entryId === null ? [] : [[row.entryId, toPost(row)] as const],
+            ),
+          );
+          const resolveOfEntry = new Map(
+            postRows.flatMap((row) =>
+              row.entryId === null
+                ? []
+                : [[row.entryId, toResolve(row)] as const],
             ),
           );
           const noticeRow = postRows.find((row) => row.entryId === null);
@@ -236,8 +395,23 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
                 },
               ];
             });
+          const findings = entryRows
+            .filter((row) => row.changeRequestId === request.requestId)
+            .flatMap((row): PostableFinding[] => {
+              const thread = threads.get(row.id);
+              if (thread === undefined) return [];
+              return [
+                {
+                  id: row.id,
+                  commentNodeId: thread.commentNodeId,
+                  reply: toReply(row),
+                  post: postOfEntry.get(row.id) ?? null,
+                  resolve: resolveOfEntry.get(row.id) ?? null,
+                },
+              ];
+            });
           if (
-            entries.length === 0 ||
+            (entries.length === 0 && findings.length === 0) ||
             prNumber === null ||
             (result !== "succeeded" &&
               result !== "failed" &&
@@ -256,6 +430,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
               prNumber,
               pushedSha: request.pushedSha,
               entries,
+              findings,
               notice: noticeRow === undefined ? null : toPost(noticeRow),
             },
           ];
@@ -379,6 +554,34 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       );
     },
 
+    skipResolve(entryId, reason, at) {
+      writeResolve(db, entryId, {
+        resolveState: "skipped",
+        resolveReason: reason,
+        resolveUpdatedAt: at,
+      });
+    },
+
+    completeResolve(entryId, reason, at) {
+      writeResolve(db, entryId, {
+        resolveState: "resolved",
+        resolveReason: reason,
+        resolveUpdatedAt: at,
+      });
+    },
+
+    failResolve(entryId, reason, at) {
+      writeResolve(db, entryId, {
+        resolveState: "failed",
+        resolveReason: reason,
+        // 回数の上限に当たったときは、解決されていないが、試す回数には数えない。
+        ...(reason === "rate_limited"
+          ? {}
+          : { resolveAttempts: sql`${githubPosts.resolveAttempts} + 1` }),
+        resolveUpdatedAt: at,
+      });
+    },
+
     abandonStale(beforeMs, at) {
       return db
         .update(githubPosts)
@@ -407,6 +610,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
           requestId: row.requestId,
           entryId: row.post.entryId,
           post: toPost(row.post),
+          resolve: toResolve(row.post),
         }));
     },
 

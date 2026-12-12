@@ -27,9 +27,14 @@ import {
   canTryReviewPost,
   isReviewPostReason,
   isReviewPostState,
+  matchInlineComments,
   type ReviewPost,
   type ReviewStatusState,
 } from "@/server/domain/review-post";
+import {
+  fromInlineFindings,
+  toInlineFindings,
+} from "@/server/infrastructure/db/inline-findings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubPullRequests,
@@ -273,7 +278,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       });
     },
 
-    begin(target, at) {
+    begin(target, at, inline) {
       return db.transaction(
         (tx) => {
           const scope = tx
@@ -314,6 +319,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                 reviewUrl: null,
                 statusState: null,
                 commentsRead: false,
+                inlineFindings: fromInlineFindings(inline),
                 updatedAt: at,
               })
               .run();
@@ -328,6 +334,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               state: "posting",
               reason: null,
               attempts: existing.attempts + 1,
+              inlineFindings: fromInlineFindings(inline),
               updatedAt: at,
             })
             .where(eq(pullRequestReviewPosts.id, existing.id))
@@ -627,12 +634,25 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         });
     },
 
-    recordComments(postId, nodeIds) {
+    recordComments(postId, comments) {
       db.transaction(
         (tx) => {
-          for (const nodeId of nodeIds) {
+          // 外部キーで、投稿の行は必ずある。
+          const plan = toInlineFindings(
+            tx
+              .select({ inline: pullRequestReviewPosts.inlineFindings })
+              .from(pullRequestReviewPosts)
+              .where(eq(pullRequestReviewPosts.id, postId))
+              .get()?.inline ?? null,
+          );
+          const matched = matchInlineComments(plan, comments);
+          for (const comment of comments) {
             tx.insert(pullRequestReviewComments)
-              .values({ githubNodeId: nodeId, postId })
+              .values({
+                githubNodeId: comment.nodeId,
+                postId,
+                findingIndex: matched.get(comment.nodeId) ?? null,
+              })
               .onConflictDoNothing()
               .run();
           }

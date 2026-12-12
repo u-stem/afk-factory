@@ -953,6 +953,7 @@ describe("renderDetail", () => {
             reason: null,
             url: "https://github.com/acme/web/pull/7#issuecomment-9",
             retry: false,
+            thread: null,
           },
         },
       ]);
@@ -970,6 +971,65 @@ describe("renderDetail", () => {
       ]);
     });
 
+    test("tells below the post that the thread was resolved", () => {
+      const revision = revisionWith([
+        {
+          body: "直して",
+          reply: { kind: "fix", body: "直しました。" },
+          post: {
+            state: "posted",
+            reason: null,
+            url: null,
+            retry: false,
+            thread: { state: "resolved", reason: null, retry: false },
+          },
+        },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).slice(-2)).toEqual([
+        "  GitHub に返信しました",
+        "  スレッドを解決しました",
+      ]);
+    });
+
+    test("tells below the post that the thread was left open because someone else wrote in it", () => {
+      const revision = revisionWith([
+        {
+          body: "直して",
+          reply: { kind: "fix", body: "直しました。" },
+          post: {
+            state: "posted",
+            reason: null,
+            url: null,
+            retry: false,
+            thread: {
+              state: "skipped",
+              reason: "thread_has_replies",
+              retry: false,
+            },
+          },
+        },
+      ]);
+
+      const lines = show(
+        detail({ status: "in_review" }),
+        [revision],
+        [],
+        PLAIN,
+      );
+
+      expect(sectionOf(lines).at(-1)).toBe(
+        "  スレッドを解決していません（ほかの人の返信があるため）",
+      );
+    });
+
     test("tells below the reply why it was held", () => {
       const revision = revisionWith([
         {
@@ -980,6 +1040,7 @@ describe("renderDetail", () => {
             reason: "leak_found",
             url: null,
             retry: false,
+            thread: null,
           },
         },
       ]);
@@ -1002,6 +1063,7 @@ describe("renderDetail", () => {
         reason: null,
         url: null,
         retry: false,
+        thread: null,
       });
 
       const lines = show(

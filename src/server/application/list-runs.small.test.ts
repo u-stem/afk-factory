@@ -339,6 +339,7 @@ describe("createListRuns", () => {
         entries: REQUEST.entries,
         requestedAt: NOW,
         posts: new Map(),
+        resolves: new Map(),
         notice: null,
       },
     ]);
@@ -346,11 +347,17 @@ describe("createListRuns", () => {
 
   test("adds the post record of each entry of the request", () => {
     const recorded: RecordedPost[] = [
-      { requestId: "request-1", entryId: "entry-1", post: POSTED },
+      {
+        requestId: "request-1",
+        entryId: "entry-1",
+        post: POSTED,
+        resolve: null,
+      },
       {
         requestId: "request-9",
         entryId: "entry-1",
         post: { ...POSTED, state: "held" },
+        resolve: null,
       },
     ];
 
@@ -364,9 +371,40 @@ describe("createListRuns", () => {
     ).toEqual(["posted"]);
   });
 
+  test("adds the resolve record of each entry that has one", () => {
+    const resolve = {
+      state: "resolved" as const,
+      reason: null,
+      attempts: 0,
+      updatedAt: NOW,
+    };
+    const recorded: RecordedPost[] = [
+      { requestId: "request-1", entryId: "entry-1", post: POSTED, resolve },
+      {
+        requestId: "request-1",
+        entryId: "entry-2",
+        post: POSTED,
+        resolve: null,
+      },
+      { requestId: "request-1", entryId: null, post: POSTED, resolve: null },
+      { requestId: "request-9", entryId: "entry-3", post: POSTED, resolve },
+    ];
+
+    expect(
+      listRuns(
+        [],
+        [REQUEST],
+        new Map(),
+        recorded,
+      )("item-1")?.map((run) => [
+        ...(run.changeRequest?.resolves.keys() ?? []),
+      ]),
+    ).toEqual([["entry-1"]]);
+  });
+
   test("adds the post record of the notice of the request", () => {
     const recorded: RecordedPost[] = [
-      { requestId: "request-1", entryId: null, post: POSTED },
+      { requestId: "request-1", entryId: null, post: POSTED, resolve: null },
     ];
 
     expect(
@@ -381,7 +419,7 @@ describe("createListRuns", () => {
 
   test("does not take the notice of another request", () => {
     const recorded: RecordedPost[] = [
-      { requestId: "request-9", entryId: null, post: POSTED },
+      { requestId: "request-9", entryId: null, post: POSTED, resolve: null },
     ];
 
     expect(

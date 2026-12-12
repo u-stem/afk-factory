@@ -1,4 +1,5 @@
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { ReadBackComment } from "@/server/domain/review-post";
 
 /**
  * PR の差分の、新しい側の行。ファイルのパスから、レビューの行のコメントを付けられる行の番号への写し。
@@ -133,18 +134,18 @@ export interface GithubReviews {
   }): Promise<WriteResult<CreatedReview>>;
 
   /**
-   * 書いたレビューの、行のコメントの ID(GraphQL のノードの ID)を読む。
+   * 書いたレビューの、行のコメントを読む。ID(GraphQL のノードの ID)とパスと行だけを読み、本文は読まない。
    *
    * @param repository リポジトリの正式な表記(`owner/name`)。
    * @param number PR の番号。
    * @param reviewId レビューの整数の ID。
-   * @returns 行のコメントの ID。レビューが引けなかったときは null。
+   * @returns 行のコメント。GitHub が返した順に並べる。レビューが引けなかったときは null。
    */
   readReviewComments(
     repository: string,
     number: number,
     reviewId: number,
-  ): Promise<GithubAnswer<readonly string[] | null>>;
+  ): Promise<GithubAnswer<readonly ReadBackComment[] | null>>;
 
   /**
    * コミットに、ステータスを付ける。成功(`success`)か、保留(`pending`)だけである。失敗(`failure`)は付けない。

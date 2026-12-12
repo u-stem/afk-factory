@@ -4956,6 +4956,7 @@ describe("GET /api/work-items/:id/runs", () => {
             ],
             requestedAt: STARTED_AT,
             posts: new Map(),
+            resolves: new Map(),
             notice: null,
           },
         },
@@ -5029,6 +5030,7 @@ describe("GET /api/work-items/:id/runs", () => {
             ],
             requestedAt: STARTED_AT,
             posts: new Map(),
+            resolves: new Map(),
             notice: null,
           },
         },
@@ -5089,6 +5091,17 @@ describe("GET /api/work-items/:id/runs", () => {
                 },
               ],
             ]),
+            resolves: new Map([
+              [
+                "entry-1",
+                {
+                  state: "failed",
+                  reason: "rejected",
+                  attempts: 1,
+                  updatedAt: STARTED_AT,
+                },
+              ],
+            ]),
             notice: null,
           },
         },
@@ -5109,6 +5122,11 @@ describe("GET /api/work-items/:id/runs", () => {
                     reason: "rejected",
                     url: null,
                     retry: true,
+                    thread: {
+                      state: "failed",
+                      reason: "rejected",
+                      retry: true,
+                    },
                   },
                 },
               },
@@ -5129,6 +5147,7 @@ describe("GET /api/work-items/:id/runs", () => {
             entries: [],
             requestedAt: STARTED_AT,
             posts: new Map(),
+            resolves: new Map(),
             notice: {
               state: "failed",
               reason: "rejected",

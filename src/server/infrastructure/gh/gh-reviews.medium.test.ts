@@ -743,9 +743,21 @@ describe("createReview", () => {
 });
 
 describe("readReviewComments", () => {
-  const comment = (id: string) => ({ node_id: id, body: "x" });
+  const comment = (id: string) => ({
+    node_id: id,
+    path: "src/a.ts",
+    line: 3,
+    original_line: 3,
+    body: "x",
+  });
+  const read = (id: string) => ({
+    nodeId: id,
+    path: "src/a.ts",
+    line: 3,
+    originalLine: 3,
+  });
 
-  test("reads the ids of the comments of the review", async () => {
+  test("reads the ids and the places of the comments of the review", async () => {
     const command = fakeGh({
       stdout: JSON.stringify([comment("PRRC_1"), comment("PRRC_2")]),
     });
@@ -757,7 +769,7 @@ describe("readReviewComments", () => {
     );
 
     expect([answer, args()]).toEqual([
-      { ok: true, value: ["PRRC_1", "PRRC_2"] },
+      { ok: true, value: [read("PRRC_1"), read("PRRC_2")] },
       [
         "api",
         "--method",
@@ -777,7 +789,7 @@ describe("readReviewComments", () => {
     );
     const command = fakeGh(
       { stdout: full },
-      { stdout: '[{"node_id":"PRRC_x"}]' },
+      { stdout: JSON.stringify([comment("PRRC_x")]) },
     );
 
     const answer = await reviews(command).readReviewComments(
@@ -797,8 +809,50 @@ describe("readReviewComments", () => {
     ).toEqual({ ok: true, value: null });
   });
 
+  test("keeps a line that is gone as null", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify([
+        { node_id: "PRRC_1", path: "src/a.ts", line: null, original_line: 3 },
+      ]),
+    });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({
+      ok: true,
+      value: [
+        { nodeId: "PRRC_1", path: "src/a.ts", line: null, originalLine: 3 },
+      ],
+    });
+  });
+
+  test("keeps the lines as null when GitHub leaves them out", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify([{ node_id: "PRRC_1", path: "src/a.ts" }]),
+    });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({
+      ok: true,
+      value: [
+        { nodeId: "PRRC_1", path: "src/a.ts", line: null, originalLine: null },
+      ],
+    });
+  });
+
+  test("fails with gh_unexpected for a comment without a path", async () => {
+    const command = fakeGh({ stdout: '[{"node_id":"PRRC_1"}]' });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({ ok: false, failure: "gh_unexpected" });
+  });
+
   test("fails with gh_unexpected for a comment without an id of the right shape", async () => {
-    const command = fakeGh({ stdout: '[{"node_id":"bad id"}]' });
+    const command = fakeGh({
+      stdout: '[{"node_id":"bad id","path":"src/a.ts","line":3}]',
+    });
 
     expect(
       await reviews(command).readReviewComments("acme/blog", 7, 77),

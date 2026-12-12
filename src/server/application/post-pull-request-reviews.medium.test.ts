@@ -28,6 +28,7 @@ import type {
   ReviewReport,
 } from "@/server/domain/pull-request-review";
 import {
+  type ReadBackComment,
   REVIEW_DRAFT_WATCH_MS,
   REVIEW_POST_RETRY_DELAY_MS,
   REVIEW_POST_WINDOW_MS,
@@ -80,6 +81,11 @@ const FINDING: ReviewFinding = {
   title: "Reads twice",
   body: "The second read can be stale.",
 };
+
+// 行のコメントを読み戻した結果。パスと行は、`FINDING` を行のコメントにしたものと同じ。
+function commentAt(nodeId: string): ReadBackComment {
+  return { nodeId, path: FINDING.path ?? "", line: FINDING.line };
+}
 
 function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
   return {
@@ -230,7 +236,7 @@ type World = {
   created: CreateInput[];
   status: () => WriteResult<null>;
   statuses: StatusInput[];
-  readBack: () => GithubAnswer<readonly string[] | null>;
+  readBack: () => GithubAnswer<readonly ReadBackComment[] | null>;
   leak: LeakScanResult<never>;
   scanned: string[];
   throwOnCreate: boolean;
@@ -279,7 +285,7 @@ function setUp(local: LocalNames = LOCAL) {
     created: [],
     status: () => ({ ok: true, value: null }),
     statuses: [],
-    readBack: () => ({ ok: true, value: ["PRRC_1"] }),
+    readBack: () => ({ ok: true, value: [commentAt("PRRC_1")] }),
     leak: { kind: "clean" },
     scanned: [],
     throwOnCreate: false,
@@ -615,7 +621,10 @@ describe("a review with findings", () => {
   test("reads back the ids of the comments and keeps them for the pull request", async () => {
     withFinding();
     const { world, run, store } = setUp();
-    world.readBack = () => ({ ok: true, value: ["PRRC_1", "PRRC_2"] });
+    world.readBack = () => ({
+      ok: true,
+      value: [commentAt("PRRC_1"), commentAt("PRRC_2")],
+    });
 
     await run();
 
@@ -624,12 +633,41 @@ describe("a review with findings", () => {
     );
   });
 
+  test("ties the comment that it reads back to the finding that it put into it", async () => {
+    withFinding();
+    const { run } = setUp();
+
+    await run();
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, finding_index FROM pull_request_review_comments`,
+      ),
+    ).toEqual([["PRRC_1", 0]]);
+  });
+
+  test("keeps the plan of the inline comments when the read-back is done in a later round", async () => {
+    withFinding();
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.readBack = () => ({ ok: true, value: [commentAt("PRRC_1")] });
+
+    await run();
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, finding_index FROM pull_request_review_comments`,
+      ),
+    ).toEqual([["PRRC_1", 0]]);
+  });
+
   test("reads the comments again in a later round when the read-back failed", async () => {
     withFinding();
     const { world, run, store } = setUp();
     world.readBack = () => ({ ok: false, failure: "gh_network" });
     await run();
-    world.readBack = () => ({ ok: true, value: ["PRRC_1"] });
+    world.readBack = () => ({ ok: true, value: [commentAt("PRRC_1")] });
 
     await run();
 

@@ -772,6 +772,64 @@ describe("the gates that keep a comment out", () => {
     ]).toEqual([[{ kind: "review_comment", nodeId: "PRRC_reply" }], [MINE]]);
   });
 
+  test("neither records nor reads the reply that the factory posted in a resolved thread of its finding", async () => {
+    const world = setUp({
+      factoryNodeIds: ["PRRC_root"],
+      seen: ["PRRC_posted"],
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("PRRC_posted", {
+            kind: "review_comment",
+            state: "SUBMITTED",
+            thread: {
+              id: "PRRT_1",
+              rootId: "PRRC_root",
+              resolved: true,
+              authors: [{ kind: "user", id: "U_me" }],
+            },
+          }),
+          meta(MINE),
+        ]),
+      },
+      contents: [content(MINE)],
+    });
+
+    await world.receive();
+
+    expect([
+      world.calls.skipped,
+      world.calls.reads[0]?.map((comment) => comment.id),
+    ]).toEqual([[], [MINE]]);
+  });
+
+  test("does not read the reply of the factory in a resolved thread of its finding even when the ledger lost it", async () => {
+    const world = setUp({
+      factoryNodeIds: ["PRRC_root"],
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("PRRC_posted", {
+            kind: "review_comment",
+            state: "SUBMITTED",
+            thread: {
+              id: "PRRT_1",
+              rootId: "PRRC_root",
+              resolved: true,
+              authors: [{ kind: "user", id: "U_me" }],
+            },
+          }),
+          meta(MINE),
+        ]),
+      },
+      contents: [content(MINE)],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads[0]?.map((comment) => comment.id)).toEqual([MINE]);
+  });
+
   test("does not record the comments of other gates as skipped", async () => {
     const world = withBlocked(meta("IC_blocked", { author: OTHER_USER }));
 

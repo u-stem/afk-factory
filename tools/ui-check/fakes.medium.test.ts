@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -614,6 +615,31 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().commentOnPullRequest({ pullRequestId: "PR_9", body: "a" }),
     ).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("answers that a thread was resolved", async () => {
+    addPullRequest();
+
+    expect(await writer().resolveThread({ threadId: "PRRT_PRRC_1" })).toEqual({
+      ok: true,
+    });
+  });
+
+  test("keeps the thread that was resolved in the log, and writes no comment", async () => {
+    addPullRequest();
+    await writer().resolveThread({ threadId: "PRRT_PRRC_1" });
+
+    expect([
+      readFileSync(join(fakes.ghState, "resolved-threads.jsonl"), "utf8"),
+      existsSync(join(fakes.ghState, "posted.jsonl")),
+    ]).toEqual(['{"number":5,"thread":"PRRT_PRRC_1"}\n', false]);
+  });
+
+  test("refuses to resolve a thread that it does not know", async () => {
+    expect(await writer().resolveThread({ threadId: "PRRT_PRRC_9" })).toEqual({
+      ok: false,
+      outcome: "unknown",
+    });
   });
 });
 

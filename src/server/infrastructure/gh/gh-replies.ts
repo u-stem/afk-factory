@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { CloseAnswer } from "@/server/application/ports/github-issues";
 import type {
   GithubReplies,
+  ResolveAnswer,
   WriteAnswer,
   WrittenComment,
 } from "@/server/application/ports/github-replies";
@@ -24,12 +25,22 @@ import {
 } from "@/server/infrastructure/process/spawn-command";
 
 /**
- * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この3つだけで、ここにだけ書く。
+ * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この4つだけで、ここにだけ書く。
  *
- * スレッドは解決しない。返信の ID と URL だけを返させる。
+ * スレッドは解決しない(解決は `RESOLVE_THREAD_MUTATION`)。返信の ID と URL だけを返させる。
  */
 export const REPLY_TO_THREAD_MUTATION =
   "mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id databaseId url } } }";
+
+/**
+ * レビューのスレッドを解決する GraphQL の変更。スレッドの ID と、解決済みかだけを返させる。
+ *
+ * `resolveReviewThread` の入力は `threadId`(必須)と `resolutionReason` を持つ。理由は渡さない。
+ * 名前と引数は、GitHub の GraphQL のスキーマを読んで確かめた。
+ * 解決済みのスレッドを解決しても、何も変わらない。
+ */
+export const RESOLVE_THREAD_MUTATION =
+  "mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { id isResolved } } }";
 
 /** PR の会話にコメントを書く GraphQL の変更。コメントの ID と URL だけを返させる。 */
 export const ADD_COMMENT_MUTATION =
@@ -74,6 +85,19 @@ const closeIssueSchema = z.object({
   }),
 });
 
+// スレッドを解決した答え。`isResolved` が真のときだけ、解決したと言う。
+// 終了コード 0 でも別の値なら、解決したと言えないので、読めない答えと同じく `unknown` になる。
+const resolveThreadSchema = z.object({
+  data: z.object({
+    resolveReviewThread: z.object({
+      thread: z.object({
+        id: z.string().regex(NODE_ID),
+        isResolved: z.literal(true),
+      }),
+    }),
+  }),
+});
+
 const addCommentSchema = z.object({
   data: z.object({
     addComment: z.object({
@@ -92,6 +116,9 @@ const graphqlErrorsSchema = z.object({
 
 // GraphQL の誤りの種類のうち、回数の上限。書き込みを断られたのではなく、待つことを表す。
 const RATE_LIMITED_TYPE = "RATE_LIMITED";
+
+// GraphQL の誤りの種類のうち、宛先がないこと。
+const GONE_TYPE = "NOT_FOUND";
 
 // 確かに断られたと言える、GraphQL の誤りの種類。権限がない、宛先がない、内容を受け付けない、トークンの範囲が足りない。
 // すべての誤りがこの中にあるときだけ、断られたものとする。知らない種類は、サーバーの側の障害のように、書かれたかもしれない。
@@ -207,6 +234,29 @@ function judgeClose(result: CappedCommandResult): CloseAnswer {
     return parsed.success ? true : undefined;
   });
   return judged.ok ? { ok: true } : { ok: false, outcome: judged.outcome };
+}
+
+// すべての GraphQL の誤りが、宛先がないこと(`NOT_FOUND`)か。ほかの断りが混ざるときは偽。
+function isGone(result: CappedCommandResult): boolean {
+  if (typeof result === "string" || result.exitCode !== EXIT_FAILED) {
+    return false;
+  }
+  const errors = graphqlErrorsSchema.safeParse(parseJson(result.stdout));
+  return (
+    errors.success &&
+    errors.data.errors.every((error) => error.type === GONE_TYPE)
+  );
+}
+
+// スレッドを解決した結果を、`ResolveAnswer` にする。宛先がないことは、断られたこととは分けて返す。
+function judgeResolve(result: CappedCommandResult): ResolveAnswer {
+  const judged = judgeMutation(result, (body) =>
+    resolveThreadSchema.safeParse(body).success ? true : undefined,
+  );
+  if (judged.ok) return { ok: true };
+  return judged.outcome === "rejected" && isGone(result)
+    ? { ok: false, outcome: "gone" }
+    : { ok: false, outcome: judged.outcome };
 }
 
 // `gh api graphql` を1回動かして書く関数。宛先の ID と本文を確かめてから、gh を動かす。
@@ -343,6 +393,15 @@ export function createGhReplies(options: GhWriteOptions): GithubReplies {
 
     commentOnPullRequest({ pullRequestId, body }) {
       return commentOnSubject({ subjectId: pullRequestId, body });
+    },
+
+    async resolveThread({ threadId }) {
+      if (!NODE_ID.test(threadId)) return { ok: false, outcome: "rejected" };
+      return judgeResolve(
+        await runMutation(options, RESOLVE_THREAD_MUTATION, {
+          thread: threadId,
+        }),
+      );
     },
   };
 }
