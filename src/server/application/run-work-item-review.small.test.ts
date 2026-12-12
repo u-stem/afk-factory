@@ -345,7 +345,16 @@ function setUp(options: Options = {}) {
 
   const runWorkItem = createRunWorkItem({
     runs: {
-      findById: (id) => (id === run.id ? run : undefined),
+      findById: (id) =>
+        // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
+        id === run.id
+          ? {
+              ...run,
+              phase:
+                updates.findLast((changes) => changes.phase !== undefined)
+                  ?.phase ?? run.phase,
+            }
+          : undefined,
       update: (_id, changes) => {
         updates.push(changes);
         return true;
@@ -1190,6 +1199,17 @@ describe("a review that only reads", () => {
     expect(world.requests.map((request) => request.readOnly)).toEqual([
       true,
       false,
+    ]);
+  });
+
+  test("records implementing for the read and reporting for the report", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      "implementing",
+      "reporting",
     ]);
   });
 

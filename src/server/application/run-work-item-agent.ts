@@ -13,7 +13,7 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import { readOnlyExpected } from "@/server/domain/extension";
-import type { FailureKind } from "@/server/domain/run";
+import type { FailureKind, RunPhase } from "@/server/domain/run";
 
 const FAILURE_KINDS = {
   budget_exceeded: "budget_exceeded",
@@ -43,6 +43,7 @@ const FAILURE_KINDS = {
  * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
+ *   `phase` は、起動する時点の、実行の段階を返す。起動のたびに呼び、起動の印(`AgentRequest.launchPhase`)に書かせる。
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 export function createAgentSession(
@@ -52,6 +53,7 @@ export function createAgentSession(
     readonly cwd: string;
     readonly extensions: WrittenExtensions;
     readonly logFile: string;
+    readonly phase: () => RunPhase;
     readonly stop: RunStop;
     /** `work` の起動が完了したときに、エージェントが最後に書いた文を受け取る。 */
     readonly onWorkCompleted: (resultText: string) => void;
@@ -91,6 +93,7 @@ export function createAgentSession(
       // 次の段階と修正が、同じセッションを続ける。
       persistSession: true,
       logFile: input.logFile,
+      launchPhase: input.phase(),
       onInit: (sessionId) => usage.recordSession(sessionId),
       signal: input.stop.signal,
     });

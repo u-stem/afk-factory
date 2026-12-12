@@ -18,6 +18,7 @@ import {
 } from "@/server/domain/extension";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import {
   isUsageLimited,
@@ -223,6 +224,14 @@ async function runClaude(
 ): Promise<AgentOutcome> {
   const startedAt = performance.now();
   const elapsed = () => Math.round(performance.now() - startedAt);
+  // 起動の印は、起動が始まらなかったときも残すため、子を起こす前に書く。
+  // 印は、エージェントの行ではないので、行の読み手(`observe`、`audit`)には渡さない。
+  if (request.launchPhase !== null) {
+    appendFileSync(
+      request.logFile,
+      `${launchMarkerLine(request.launchPhase, options.clock.now())}\n`,
+    );
+  }
   const child = spawnClaude(options, request);
   if (child === undefined) {
     return {

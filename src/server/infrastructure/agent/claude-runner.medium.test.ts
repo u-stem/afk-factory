@@ -158,6 +158,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     jsonSchema: null,
     readOnly: false,
     logFile,
+    launchPhase: null,
     onInit: () => {},
     signal: new AbortController().signal,
     ...overrides,
@@ -331,6 +332,53 @@ describe("createClaudeRunner", () => {
     await runner(command).run(request());
 
     expect(readFileSync(logFile, "utf8")).toBe(`earlier\n${stream}`);
+  });
+
+  describe("the launch marker", () => {
+    const MARKER = JSON.stringify({
+      type: "afk_factory_launch",
+      phase: "fixing",
+      at: NOW.toISOString(),
+    });
+
+    test("is the first line of the launch, before the lines of the agent", async () => {
+      const stream = lines(INIT, ASSISTANT, SUCCESS);
+      const command = fakeClaude(stream);
+      writeFileSync(logFile, "earlier\n");
+
+      await runner(command).run(request({ launchPhase: "fixing" }));
+
+      expect(readFileSync(logFile, "utf8")).toBe(
+        `earlier\n${MARKER}\n${stream}`,
+      );
+    });
+
+    test("is written even when the agent cannot start", async () => {
+      await runner(join(folder, "missing")).run(
+        request({ launchPhase: "fixing" }),
+      );
+
+      expect(readFileSync(logFile, "utf8")).toBe(`${MARKER}\n`);
+    });
+
+    test("is not written when there is no phase", async () => {
+      const stream = lines(INIT, ASSISTANT, SUCCESS);
+      const command = fakeClaude(stream);
+
+      await runner(command).run(request({ launchPhase: null }));
+
+      expect(readFileSync(logFile, "utf8")).toBe(stream);
+    });
+
+    test("does not reach the read audit of a read-only launch", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      const outcome = await runner(command).run(
+        request({ launchPhase: "implementing", readOnly: true }),
+      );
+
+      expect(outcome).toMatchObject({ readAudit: { unknown: 0 } });
+    });
   });
 
   test("reports the extensions that differ", async () => {

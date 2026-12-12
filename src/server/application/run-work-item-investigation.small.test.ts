@@ -231,7 +231,16 @@ function setUp(options: Options = {}) {
 
   const runWorkItem = createRunWorkItem({
     runs: {
-      findById: (id) => (id === run.id ? run : undefined),
+      findById: (id) =>
+        // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
+        id === run.id
+          ? {
+              ...run,
+              phase:
+                updates.findLast((changes) => changes.phase !== undefined)
+                  ?.phase ?? run.phase,
+            }
+          : undefined,
       update: (_id, changes) => {
         events.push("update");
         updates.push(changes);
@@ -654,6 +663,19 @@ describe("an investigation", () => {
           changes.phase === undefined ? [] : [changes.phase],
         ),
       ).toEqual(["preparing", "implementing", "reporting"]);
+    });
+  });
+
+  describe("the phase of each launch", () => {
+    test("records implementing for the investigation and reporting for the report", async () => {
+      const world = setUp({ outcomes: [completed(null), completed(ANSWER)] });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+        "implementing",
+        "reporting",
+      ]);
     });
   });
 

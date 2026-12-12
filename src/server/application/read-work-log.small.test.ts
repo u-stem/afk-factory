@@ -72,7 +72,13 @@ const ITEM: WorkItem = {
 
 const SOURCE: WorkLogSource = {
   lines: [
-    { kind: "launch", entryId: "0:0", at: null },
+    {
+      kind: "launch",
+      entryId: "0:0",
+      at: null,
+      phase: null,
+      marked: false,
+    },
     {
       kind: "text",
       entryId: "40:0",
@@ -112,7 +118,7 @@ describe("createReadWorkLog", () => {
       ok: true,
       value: {
         entries: [
-          { kind: "launch", id: "0:0", at: null },
+          { kind: "launch", id: "0:0", at: null, phase: null },
           {
             kind: "text",
             id: "40:0",

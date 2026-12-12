@@ -662,6 +662,8 @@ async function openSession(
       cwd: prepared.worktree,
       extensions,
       logFile: agentLogPath(deps.dirs, run.id),
+      // 段階は、実行の記録に書かれる。ここで持つ `run` は、準備の時点のものなので、起動のたびに読み直す。
+      phase: () => deps.runs.findById(run.id)?.phase ?? run.phase,
       stop,
       onWorkCompleted: (resultText) => {
         flow.lastMessage.current = resultText;
