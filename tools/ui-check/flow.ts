@@ -19,7 +19,12 @@ import {
   repositoryOverridePath,
 } from "./fake-gh";
 import type { Fakes } from "./fakes";
-import { addHumanCommit, addPullRequestRef, divergeBranch } from "./origins";
+import {
+  addHumanCommit,
+  addPullRequestRef,
+  divergeBranch,
+  readPullRequestRef,
+} from "./origins";
 import {
   REVIEW_FIXTURE_KEYS,
   REVIEW_ITEM_TITLES,
@@ -809,11 +814,11 @@ async function writeReviewPullRequests(
   for (const key of keys) {
     const fixture: ReviewPullRequestFixture = REVIEW_PULL_REQUESTS[key];
     heads.set(key, {
-      headSha: await addPullRequestRef(
-        fakes,
-        fixture.repository,
-        fixture.number,
-      ),
+      // ファクトリーが作った PR は、参照が既にある。先頭が動くと、指摘を元の項目に渡さないので、書き直さない。
+      headSha:
+        fixture.madeByFactory === true
+          ? await readPullRequestRef(fakes, fixture.repository, fixture.number)
+          : await addPullRequestRef(fakes, fixture.repository, fixture.number),
       // コードを動かす方式は、ラベルから15分以内の読み出しで決まる。足す時刻をラベルの時刻にする見本がある。
       labeledAt: fixture.labeledNow
         ? new Date().toISOString()
