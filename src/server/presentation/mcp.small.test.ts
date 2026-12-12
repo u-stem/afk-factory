@@ -17,6 +17,7 @@ import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { Metrics } from "@/server/domain/metrics";
+import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
@@ -149,6 +150,28 @@ const FAILED_RUN: ListedRun = {
   changeRequest: null,
 };
 
+const REPEATED_FAILURES: RepeatedFailures = {
+  threshold: 3,
+  groups: [
+    {
+      repository: "acme/web",
+      failureKind: "checks_failed",
+      failedCheck: "lint",
+      runCount: 3,
+      workItemCount: 2,
+      lastFailedAt: new Date("2026-12-03T01:00:00.000Z"),
+      evidence: [
+        {
+          workItemId: ID,
+          runId: "run-3",
+          attempt: 2,
+          startedAt: new Date("2026-12-03T00:00:00.000Z"),
+        },
+      ],
+    },
+  ],
+};
+
 const METRICS: Metrics = {
   pullRequestCount: 3,
   mergedCount: 2,
@@ -163,6 +186,8 @@ const METRICS: Metrics = {
   },
   mergedUntouched: { numerator: 0, denominator: 3 },
   mergedWithoutHumanCommits: { numerator: 1, denominator: 3 },
+  revertedMerges: { numerator: 0, denominator: 3 },
+  postMergeCiFailures: { numerator: 1, denominator: 2 },
   humanCommitTotal: 2,
   humanChangeRequestTotal: 1,
   findingRevisionTotal: 0,
@@ -326,6 +351,10 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["getMetrics", period]);
       return METRICS;
     },
+    getRepeatedFailuresByKind: (period) => {
+      calls.push(["getRepeatedFailuresByKind", period]);
+      return REPEATED_FAILURES;
+    },
     getFactory: async () => {
       calls.push(["getFactory"]);
       return FACTORY;
@@ -443,6 +472,7 @@ const READ_ONLY_TOOLS = [
   "list_products",
   "get_factory_status",
   "get_metrics",
+  "get_repeated_failures",
 ];
 // 何も作らず、消さないが、ファクトリーのエージェントを起こし、利用の枠と金額を使う。
 const SPENDING_TOOLS = ["check_work_item"];
@@ -728,6 +758,7 @@ describe("tools/list", () => {
       "list_products",
       "get_factory_status",
       "get_metrics",
+      "get_repeated_failures",
       "add_work_item",
       "check_work_item",
       "update_work_item",
@@ -852,6 +883,8 @@ describe("tools/list", () => {
         "closeReasonCounts",
         "mergedUntouched",
         "mergedWithoutHumanCommits",
+        "revertedMerges",
+        "postMergeCiFailures",
         "humanCommitTotal",
         "humanChangeRequestTotal",
         "findingRevisionTotal",
@@ -866,6 +899,7 @@ describe("tools/list", () => {
         "activeMsPerMerge",
       ],
     ],
+    ["get_repeated_failures", ["threshold", "groups"]],
     ["add_work_item", ["id"]],
     ["hold_work_item", ["ok"]],
     ["stop_auto_run", ["autoRun"]],
@@ -882,6 +916,7 @@ describe("tools/list", () => {
     ["list_products", []],
     ["get_factory_status", []],
     ["get_metrics", []],
+    ["get_repeated_failures", []],
     ["add_work_item", ["title"]],
     ["update_work_item", ["id"]],
     ["move_work_item", ["id", "afterId"]],
@@ -1111,6 +1146,24 @@ describe("tools/call: the use case behind each tool", () => {
         [
           "getMetrics",
           { since: null, until: new Date("2026-12-06T15:00:00.000Z") },
+        ],
+      ],
+    ],
+    [
+      "get_repeated_failures",
+      {},
+      [["getRepeatedFailuresByKind", { since: null, until: null }]],
+    ],
+    [
+      "get_repeated_failures",
+      { since: "2026-12-01", until: "2026-12-06" },
+      [
+        [
+          "getRepeatedFailuresByKind",
+          {
+            since: new Date("2026-11-30T15:00:00.000Z"),
+            until: new Date("2026-12-06T15:00:00.000Z"),
+          },
         ],
       ],
     ],
@@ -1873,6 +1926,33 @@ describe("tools/call: results", () => {
     expect(result.structuredContent).toEqual(METRICS);
   });
 
+  test("returns the failures that repeat in the period, without the name of a check", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_repeated_failures");
+
+    expect(result.structuredContent).toEqual({
+      threshold: 3,
+      groups: [
+        {
+          repository: "acme/web",
+          failureKind: "checks_failed",
+          runCount: 3,
+          workItemCount: 2,
+          lastFailedAt: "2026-12-03T01:00:00.000Z",
+          evidence: [
+            {
+              workItemId: ID,
+              runId: "run-3",
+              attempt: 2,
+              startedAt: "2026-12-03T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   test("returns the status of the factory", async () => {
     const { useCases } = fakeUseCases();
 
@@ -2344,6 +2424,12 @@ describe("tools/call: failures", () => {
     [
       "a start after the end",
       "get_metrics",
+      { since: "2026-12-06", until: "2026-12-01" },
+    ],
+    ["a date in the wrong form", "get_repeated_failures", { since: "12/01" }],
+    [
+      "a start after the end of the failures",
+      "get_repeated_failures",
       { since: "2026-12-06", until: "2026-12-01" },
     ],
     ["a missing title", "add_work_item", { kind: "bug" }],

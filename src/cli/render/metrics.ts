@@ -87,6 +87,8 @@ export function renderMetrics(
       "人がコミットを足さずにマージ",
       ratioText(metrics.mergedWithoutHumanCommits),
     ),
+    row("マージ後に revert された割合", ratioText(metrics.revertedMerges)),
+    row("マージ後の CI が失敗した割合", ratioText(metrics.postMergeCiFailures)),
     row(
       "直しの回数の平均",
       metrics.averageFixCount === null

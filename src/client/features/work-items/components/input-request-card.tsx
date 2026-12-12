@@ -21,7 +21,10 @@ import { AgentMarkdown } from "@/client/features/work-items/components/agent-mar
 import { CompleteNoChangeButton } from "@/client/features/work-items/components/complete-no-change-button";
 import { useFormShortcuts } from "@/client/features/work-items/hooks/use-form-shortcuts";
 import { useInputRequestForm } from "@/client/features/work-items/hooks/use-input-request-form";
-import { answeredText } from "@/client/features/work-items/lib/input-request";
+import {
+  answeredText,
+  shownInputRequest,
+} from "@/client/features/work-items/lib/input-request";
 import { reopenCutFence } from "@/client/lib/cut-fence";
 import { focusMainHeadingIfLost, isFocusLost } from "@/client/lib/main-content";
 import { cn } from "@/client/lib/utils";
@@ -397,14 +400,16 @@ export function InputRequestCard({
   stop: InputRequest | null;
   fromIssue: boolean;
 }) {
+  // 作業ログのタブも、同じ条件(`shownInputRequest`)で、カードに文があるかを決める。
+  const shown = shownInputRequest(status, stop);
   return (
     // カードが消え終わったときにも、フォーカスが行き場を失っていないかを調べる。
     // 消えていく間、カードは文書に残るので、読み直しの直後には、押したボタンがまだフォーカスを持っていることがある。
     // 退場が終わって外れた後に、フォーカスが body へ落ちたままにしないため(詳細の上の帯の操作の組と同じ形)。
     <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
-      {status === "awaiting_input" && stop !== null && (
+      {shown !== null && (
         <HeightReveal key="input-request">
-          <CardBody itemId={itemId} stop={stop} fromIssue={fromIssue} />
+          <CardBody itemId={itemId} stop={shown} fromIssue={fromIssue} />
         </HeightReveal>
       )}
     </AnimatePresence>

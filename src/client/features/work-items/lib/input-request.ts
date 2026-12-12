@@ -3,6 +3,7 @@ import { z } from "zod";
 import type {
   CompleteNoChangeResult,
   ContinueResult,
+  WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
   connectionFailureMessage,
@@ -23,6 +24,22 @@ const FIELD_ORDER = ["note"] as const satisfies readonly InputErrorField[];
 
 /** 入力待ちのカードに出すエラー。 */
 export type InputFormErrors = SharedFormErrors<InputErrorField>;
+
+/**
+ * 状況のタブの入力待ちのカードが見せる止まりを決める。
+ *
+ * カードを描くかと、作業ログが「カードに同じ文がある」と言えるかが、同じ条件で決まるように、1か所に置く。
+ *
+ * @param status 作業項目の状態。
+ * @param stop 開いた止まり。なければ null。
+ * @returns 入力待ちで、止まりがあるときだけ、その止まり。ほかは null。
+ */
+export function shownInputRequest<T>(
+  status: WorkItemStatus,
+  stop: T | null,
+): T | null {
+  return status === "awaiting_input" ? stop : null;
+}
 
 /** 入力を受けて続けた回の、見出しに添える印。修正の回の印(「修正」)と同じ形で出す。 */
 export const CONTINUATION_MARK = "入力を受けて続行";

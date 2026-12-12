@@ -4,6 +4,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
   PullRequestHost,
   PullRequestMergeable,
+  PullRequestStatus,
 } from "@/server/application/ports/pull-request-host";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type {
@@ -71,6 +72,7 @@ type SyncPullRequestsDeps = {
  * 数は、完了への移り変わりと同じトランザクションで、実行に書く。複製に触るので、git の順番待ち(`gitTurn`)の中で読む。
  * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
  * 閉じた PR では数えない。
+ * マージのコミットの SHA も、同じトランザクションで、実行に書く。マージの後の監視(`createWatchMergedPullRequests`)が読む。gh が答えなければ、書かない。
  * 修正の実行が進行中か一時停止の項目も、同じく読む。PR は開いたままで、実行が終わるまで確認待ちには戻らないため。
  * 修正の実行の間に PR が終わったときは、1つのトランザクションで、実行を中止にし、項目を完了か中止にする。
  * 履歴の理由は、確認待ちのときと同じ(`pr_merged`、`pr_closed`)で、PR を作った実行に結ぶ。そのあと、動いている流れを止める。
@@ -161,7 +163,7 @@ async function syncRun(
     deps.autoResolution(run, status);
   }
   if (status === undefined || status.state === "open") return true;
-  await finishEndedRun(deps, run, revision, prNumber, status.state);
+  await finishEndedRun(deps, run, revision, prNumber, status);
   return false;
 }
 
@@ -182,11 +184,14 @@ async function finishEndedRun(
   run: InReviewRun,
   revision: RevisingRun | undefined,
   prNumber: number,
-  state: "merged" | "closed",
+  status: Exclude<PullRequestStatus, { readonly state: "open" }>,
 ): Promise<void> {
   // push の途中は止められない。ここで書くと、push した後に、項目を完了にして実行を中止にする。確認待ちへ戻った後の回に扱う。
   if (revision !== undefined && !deps.control.canStop(revision.id)) return;
-  const merged = state === "merged";
+  const merged = status.state === "merged";
+  // マージのコミットは、マージの後の監視のために残す。読めなかったマージは、書かず、監視しない。
+  const mergeCommitSha =
+    status.state === "merged" ? status.mergeCommitSha : undefined;
   // worktree を片付ける前に数える。
   const humanCommitCount = merged
     ? await deps.gitTurn(() => countOnPullRequest(deps, run, prNumber))
@@ -211,7 +216,14 @@ async function finishEndedRun(
       actor: "factory",
       reason: merged ? "pr_merged" : "pr_closed",
       runId: run.id,
-      ...(humanCommitCount === null ? {} : { run: { humanCommitCount } }),
+      ...(humanCommitCount === null && mergeCommitSha === undefined
+        ? {}
+        : {
+            run: {
+              ...(humanCommitCount === null ? {} : { humanCommitCount }),
+              ...(mergeCommitSha === undefined ? {} : { mergeCommitSha }),
+            },
+          }),
       ...(current === undefined
         ? {}
         : { otherRun: { id: current.id, changes: canceledRevision(now) } }),
