@@ -5,7 +5,7 @@ import { displayWidth, expandTabs, toOneLine, wrapText } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
-import { formatMinutes, formatUsd } from "@/shared/duration";
+import { formatUsd, runTimeText } from "@/shared/duration";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
@@ -474,15 +474,11 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
 
 function runRow(run: Safe<Run>, kind: Detail["kind"], env: RenderEnv): Row {
   const { style } = env;
-  const elapsed =
-    run.result === "running"
-      ? env.now.getTime() - Date.parse(run.startedAt) - run.pausedMs
-      : run.activeMs;
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
     phaseText(run, kind),
     formatDateTime(new Date(run.startedAt), env.now, env.timeZone),
-    formatMinutes(elapsed),
+    runTimeText(run, env.now.getTime()),
     formatUsd(run.costUsd),
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
   ].join(" · ");

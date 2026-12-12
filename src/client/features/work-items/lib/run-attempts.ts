@@ -11,9 +11,9 @@ import {
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
-  elapsedMs,
 } from "@/client/features/work-items/lib/run-summary";
-import { formatMinutes, formatUsd } from "@/shared/duration";
+import { formatUsd, runTimeText } from "@/shared/duration";
+import { REVIEW_POST_LABEL, reviewPostFacts } from "@/shared/review-post-text";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
@@ -105,10 +105,10 @@ export function continuationNoteOf(
 /**
  * 回の見出しに添える、時間と金額(`12 分`、`$1.23`)。
  *
- * 時間は、進行中の回は始めてから今までで一時停止していた時間を除いたもの、ほかの回は動いていた時間(`elapsedMs`)。
+ * 時間の決め方は `runTimeText` にある。進行中の回は一時停止を除いた時間、終わった回は始めから終わりまでで、一時停止が1分以上あれば、その長さを添える。
  * 上限は添えない。上限は設定の画面にあり、超えたら実行が理由とともに失敗するため。
  *
- * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
+ * @param run 実行の結果、始めた時刻と終わった時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
  * @param now 今の時刻(エポックからのミリ秒)。
  * @returns 時間と金額の文。
  */
@@ -116,13 +116,14 @@ export function attemptFigures(
   run: {
     readonly result: RunResult;
     readonly startedAt: string;
+    readonly finishedAt: string | null;
     readonly activeMs: number;
     readonly pausedMs: number;
     readonly costUsd: number;
   },
   now: number,
 ): readonly [time: string, cost: string] {
-  return [formatMinutes(elapsedMs(run, now)), formatUsd(run.costUsd)];
+  return [runTimeText(run, now), formatUsd(run.costUsd)];
 }
 
 /**
@@ -143,6 +144,42 @@ export function attemptPullRequestOf(
   return pullRequest === undefined || pullRequest.url === currentPrUrl
     ? undefined
     : pullRequest;
+}
+
+// 投稿の状態のうち、レビューが GitHub に書かれていない(書けたか確かめられていない)もの。
+// 書いている途中(`posting`)と、書けたもの(`posted`、`posted_draft`)は、状況のタブに何も足さない。
+const UNPOSTED_STATES: ReadonlySet<string> = new Set([
+  "held",
+  "skipped",
+  "failed",
+  "discarded",
+  "unknown",
+  "waiting_pending_review",
+]);
+
+/**
+ * 結果が破棄された、レビューの回の見出しの下に出す、投稿の状態の一行を決める。
+ *
+ * 結果のタブが出している回には、出さない。タブの「投稿」の行が同じことを言うため。
+ * やり直しで結果が破棄された回は、タブに出ないので、書かれなかった理由を読める場所が、ここしかない。
+ * 文は、結果のタブの「投稿」の行の最初の文(`reviewPostFacts`)と同じである。
+ * 書けた回と、書いている途中の回には出さない。投稿の記録がない回(投稿が切れていたか、まだ書いていない)にも出さない。
+ *
+ * @param run 回の、レビューの投稿の状態。レビューの実行でなければ null。
+ * @param reportNote 回の報告への一行の種類(`attemptReportNote`)。
+ * @returns 「投稿: 」で始まる一行。出さないときは undefined。
+ */
+export function attemptPostNote(
+  run: Pick<Run, "reviewPost">,
+  reportNote: "open" | "discarded" | undefined,
+): string | undefined {
+  if (reportNote !== "discarded") return undefined;
+  const { reviewPost } = run;
+  if (reviewPost === null || reviewPost.post === null) return undefined;
+  if (!UNPOSTED_STATES.has(reviewPost.post.state)) return undefined;
+  // 最初の文だけを使う。文の並びは、いつも1つ以上ある。
+  const first = reviewPostFacts(reviewPost).lines.slice(0, 1).join("");
+  return `${REVIEW_POST_LABEL}: ${first}`;
 }
 
 /**

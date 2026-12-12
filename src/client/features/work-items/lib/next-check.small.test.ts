@@ -15,7 +15,7 @@ describe("nextPullRequestCheckText", () => {
         NOW,
         TOKYO,
       ),
-    ).toBe("9:10 に再確認");
+    ).toBe("9:10 に PR を確認");
   });
 
   test("tells the date too when the next check is not today", () => {
@@ -26,7 +26,7 @@ describe("nextPullRequestCheckText", () => {
         NOW,
         TOKYO,
       ),
-    ).toBe("12月10日 0:05 に再確認");
+    ).toBe("12月10日 0:05 に PR を確認");
   });
 
   test.each([

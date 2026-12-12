@@ -167,6 +167,9 @@ export const REVIEW_PENDING_RUNS_PATH = "/items/:review-pending-id/runs";
 /** PR がマージされて、ファクトリーが完了にしたレビューの、状況のタブの置き場のパス。知らせの帯の、完了の理由の文を撮る。 */
 export const REVIEW_FINISHED_RUNS_PATH = "/items/:review-finished-id/runs";
 
+/** やり直したレビュー(結果に外を指すリンクがあり、投稿を止めた)の、状況のタブの置き場のパス。結果が破棄された回の下の、投稿の状態の一行を撮る。 */
+export const REVIEW_RETRIED_RUNS_PATH = "/items/:review-retried-id/runs";
+
 /** 確認待ちの調査の、状況のタブの置き場のパス。成功した回の下の、調査結果への一行を撮る。 */
 export const INVESTIGATION_RUNS_PATH = "/items/:investigation-id/runs";
 
@@ -282,6 +285,7 @@ const PATHS = [
   REVIEW_CAPPED_RESULT_PATH,
   REVIEW_PENDING_RUNS_PATH,
   REVIEW_FINISHED_RUNS_PATH,
+  REVIEW_RETRIED_RUNS_PATH,
   AWAITING_INPUT_RUNS_PATH,
   AWAITING_INPUT_LOG_PATH,
   CLOSING_STOP_RUNS_PATH,
@@ -686,6 +690,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewWaitingItem}/runs`;
     case REVIEW_FINISHED_RUNS_PATH:
       return `/items/${ids.reviewDiscardedItem}/runs`;
+    case REVIEW_RETRIED_RUNS_PATH:
+      return `/items/${ids.reviewHeldItem}/runs`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
     case AWAITING_INPUT_LOG_PATH:
