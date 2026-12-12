@@ -71,7 +71,7 @@ import {
   REVISION_MARK,
   REVISION_QUEUED_RESULT,
   revisionMarkOf,
-  RUN_RESULT_LABELS,
+  runResultLabelOf,
 } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、中身と依頼した時刻(ISO 8601)を持つ。 */
@@ -668,7 +668,7 @@ function Attempt({
                   ? undefined
                   : CONTINUATION_MARK
             }
-            result={RUN_RESULT_LABELS[run.result]}
+            result={runResultLabelOf(run)}
           />
         }
         meta={<AttemptMeta run={run} now={now} />}

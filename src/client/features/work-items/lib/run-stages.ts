@@ -1,9 +1,10 @@
 import type {
+  Run,
   RunPhase,
   RunResult,
   WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
-import { PHASE_LABELS, phaseText } from "@/shared/run-labels";
+import { isStopRun, PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
 /**
  * 実行の段階の並びの1つ。`id` は、実行の段階(`RunPhase`)の名前で、直し(`fixing`)は検証の中の段階として扱う。
@@ -73,9 +74,18 @@ export function runStagesOf(kind: WorkItemKind): readonly RunStage[] {
   }
 }
 
-/** 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。 */
+/**
+ * 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。
+ * `stopped` は、入力待ちの止まりで止まった実行が止まった段階(`isStopRun`)。結果の記録は失敗のままだが、失敗の印にはしない。
+ */
 export type StageState =
-  "done" | "current" | "paused" | "failed" | "canceled" | "upcoming";
+  | "done"
+  | "current"
+  | "paused"
+  | "failed"
+  | "stopped"
+  | "canceled"
+  | "upcoming";
 
 /** 段階の並びの1つと、その状態。 */
 export type StageView = RunStage & { readonly state: StageState };
@@ -83,7 +93,7 @@ export type StageView = RunStage & { readonly state: StageState };
 /**
  * 実行の進み具合。段階の並びと、示す段階の名前と位置、直しの回数。
  *
- * - `label`: 示す段階の名前。進行中は今の段階、失敗、一時停止、中止は止まった段階、成功は最後の段階
+ * - `label`: 示す段階の名前。進行中は今の段階、失敗、止まり、一時停止、中止は止まった段階、成功は最後の段階
  * - `position`: 示す段階の位置(`3/4`)。段階が並びにないときは undefined
  * - `fixNote`: 直しの段階にいるときの、何回目かと上限(`直し 1/2`)。ほかは undefined
  */
@@ -107,13 +117,18 @@ const STATE_AT = {
   canceled: "canceled",
 } as const satisfies Record<Exclude<RunResult, "succeeded">, StageState>;
 
-function stateOf(index: number, at: number, result: RunResult): StageState {
+function stateOf(
+  index: number,
+  at: number,
+  result: RunResult,
+  stopped: boolean,
+): StageState {
   // 成功した実行は、最後に着いた段階までを終えている。並びにない段階で成功したときは、すべてを終えたとみなす。
   if (result === "succeeded")
     return at === -1 || index <= at ? "done" : "upcoming";
   if (at === -1 || index > at) return "upcoming";
   if (index < at) return "done";
-  return STATE_AT[result];
+  return stopped ? "stopped" : STATE_AT[result];
 }
 
 /**
@@ -121,10 +136,11 @@ function stateOf(index: number, at: number, result: RunResult): StageState {
  *
  * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
+ * 入力待ちの止まりで止まった実行(`isStopRun`)が止まった段階は、失敗でなく `stopped` にする。その先は、失敗と同じく、まだの印のままにする。
  * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
  * 答えだけで終えた修正の実行(コミットを足さなかった実行)は、検証で終わる。PR の段階は、通らないので、並びに出さない。
  *
- * @param run 実行の段階、結果、直しに入った回数。
+ * @param run 実行の段階、結果、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
  * @param stages 段階の並び。省くと今の4つ(`RUN_STAGES`)。
  * @returns 段階の並びと、示す段階の名前と位置、直しの回数。
@@ -134,11 +150,13 @@ export function stageProgress(
     readonly phase: RunPhase;
     readonly result: RunResult;
     readonly fixCount: number;
+    readonly inputRequest: Run["inputRequest"];
   },
   fixLimit: number | undefined,
   stages: readonly RunStage[] = RUN_STAGES,
 ): StageProgress {
   const id = stageIdOf(run.phase);
+  const stopped = isStopRun(run);
   const at = stages.findIndex(
     (stage) => stage.id === id || stage.alsoAt === id,
   );
@@ -154,7 +172,7 @@ export function stageProgress(
   return {
     stages: passed.map((item, index) => ({
       ...item,
-      state: stateOf(index, at, run.result),
+      state: stateOf(index, at, run.result, stopped),
     })),
     label: stage?.label ?? PHASE_LABELS[id],
     position: stage === undefined ? undefined : `${shown + 1}/${passed.length}`,
