@@ -2428,7 +2428,7 @@ describe("the preparation of a re-review", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toContain(
-        "指摘を直す修正を、PR に push しました",
+        "指摘を直す修正を PR に push しました",
       );
     });
   });

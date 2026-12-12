@@ -53,7 +53,7 @@ const REFUSAL_SENTENCES: Readonly<
   head_unknown: (count) =>
     `指摘 ${count} 件はファクトリーが最後に push したコミットの記録がなかったので渡していません`,
   limit_reached: (count) =>
-    `この PR の自動の修正は上限に達したので、残りの指摘 ${count} 件は渡していません`,
+    `この PR の自動の修正は上限に達したので残りの指摘 ${count} 件は渡していません`,
 };
 
 /** レビューの実行の、渡した指摘を直す修正が push した後の、再レビューの状態。API の実行の `fixRereview` である。 */
@@ -89,7 +89,7 @@ function fixRereviewSentence(
 ): string | null {
   switch (fixRereview.outcome) {
     case "started":
-      return "修正の後に、もう一度レビューを始めました";
+      return "修正の後にもう一度レビューを始めました";
     case "pending":
       return fixRereview.reviewOff
         ? "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません"
@@ -123,7 +123,7 @@ function handoffSentence(
  *
  * 渡したときは「指摘 3 件を #18 の修正に渡しました」、渡さなかったときは、記録した理由を1文で書く。
  * 指摘がなかったレビューと、指摘を渡す機能の前のレビューは、書くことがないので、行を出さない。
- * ただし、渡した指摘を直す修正の後の再レビュー(`afterFix`)に指摘がなかったときは、「修正の後の再レビューで、指摘はありませんでした」と書く。指摘を直す流れが、ここで終わるため。
+ * ただし、渡した指摘を直す修正の後の再レビュー(`afterFix`)に指摘がなかったときは、「修正の後の再レビューで指摘はありませんでした」と書く。指摘を直す流れが、ここで終わるため。
  * 渡した指摘を直す修正が push した後の、再レビューの状態(`fixRereview`)があれば、「。」を挟んで、同じ行に続ける。
  * ファクトリーが作った PR のレビューだけが、元の項目を持つ。持たないレビューには、呼ぶ側が、この行を出さない。
  *
@@ -143,7 +143,7 @@ export function reviewHandoffLine(
   if (handoff === null) return null;
   const main =
     rereview.afterFix === true && handoff.outcome === "no_findings"
-      ? "修正の後の再レビューで、指摘はありませんでした"
+      ? "修正の後の再レビューで指摘はありませんでした"
       : handoffSentence(handoff, origin);
   const follow =
     rereview.fixRereview == null

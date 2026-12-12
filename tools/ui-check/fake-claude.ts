@@ -389,7 +389,7 @@ export function commitsNothing(
 }
 
 // サーバーの再レビューの頼みの文(`rereviewPrompt`)のうち、渡した指摘を直す修正の後のものだけが持つ文。
-const AFTER_FIX_PROMPT = "指摘を直す修正を、PR に push しました";
+const AFTER_FIX_PROMPT = "指摘を直す修正を PR に push しました";
 
 /**
  * 渡されたプロンプトが、渡した指摘を直す修正の後の、再レビューの頼みかを答える。

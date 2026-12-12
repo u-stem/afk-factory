@@ -107,7 +107,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "limit_reached",
-      "この PR の自動の修正は上限に達したので、残りの指摘 2 件は渡していません",
+      "この PR の自動の修正は上限に達したので残りの指摘 2 件は渡していません",
     ],
   ])("writes the reason %s in one sentence", (outcome, expected) => {
     expect(reviewHandoffLine({ outcome, findingCount: 2 }, ORIGIN)).toBe(
@@ -134,7 +134,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "started", reviewOff: false },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正の後に、もう一度レビューを始めました",
+      "指摘 3 件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
     );
   });
 
@@ -236,7 +236,7 @@ describe("reviewHandoffLine after a fix", () => {
       reviewHandoffLine({ outcome: "no_findings", findingCount: 0 }, ORIGIN, {
         afterFix: true,
       }),
-    ).toBe("修正の後の再レビューで、指摘はありませんでした");
+    ).toBe("修正の後の再レビューで指摘はありませんでした");
   });
 
   test("says nothing for a review that found nothing and did not follow a fix", () => {
@@ -253,7 +253,7 @@ describe("reviewHandoffLine after a fix", () => {
         afterFix: true,
       }),
     ).toBe(
-      "この PR の自動の修正は上限に達したので、残りの指摘 2 件は渡していません",
+      "この PR の自動の修正は上限に達したので残りの指摘 2 件は渡していません",
     );
   });
 

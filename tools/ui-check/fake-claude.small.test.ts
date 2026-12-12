@@ -367,7 +367,7 @@ describe("nextSession", () => {
         resume: null,
         jsonSchema: null,
         prompt:
-          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが、前のレビューの指摘を直す修正を、PR に push しました。",
+          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューの指摘を直す修正を PR に push しました。",
       }).afterFix,
     ).toBe(true);
   });

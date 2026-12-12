@@ -292,7 +292,7 @@ describe("rereviewPrompt", () => {
 
   test("says that the fix of the findings started the re-review", () => {
     expect(prompt({ trigger: "fix", replies: [] })).toContain(
-      "指摘を直す修正を、PR に push しました",
+      "指摘を直す修正を PR に push しました",
     );
   });
 
