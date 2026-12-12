@@ -64,7 +64,7 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 | `restore_work_item`  | 削除した作業項目を戻す                                                                                                                         |
 | `retry_work_item`    | 失敗か中止の作業項目を、待機中に戻す。確認待ちの調査とレビューと、入力待ちの項目は、戻せない                                                   |
 | `hold_work_item`     | 待機中の作業項目を、保留にする                                                                                                                 |
-| `release_work_item`  | 保留の作業項目を、待機中に戻す                                                                                                                 |
+| `release_work_item`  | 保留の作業項目を、待機中に戻す。改善の提案は、戻せない                                                                                         |
 | `pause_work_item`    | 進行中の作業項目を、一時停止にする                                                                                                             |
 | `resume_work_item`   | 一時停止の作業項目の「再開」を受け付ける                                                                                                       |
 | `uncancel_work_item` | 中止した作業項目を、中止の前に戻す                                                                                                             |
@@ -328,6 +328,12 @@ MCP の入口には、渡していません。
   - `delete_work_item` は `not_deletable` を返します
   - 人が結果を読まないまま、PR の確認待ちの上限（5件）が空かないようにするためです
   - 画面と `afkctl` は、どちらもできます
+- 改善の提案の、保留を解く操作
+  - ツールはありますが、その項目には断ります
+  - `release_work_item` は `not_releasable` を返します
+  - 保留を解くことが、ファクトリー自身の提案の承認で、人が決めるためです
+  - ほかの保留の項目は、解けます
+  - 画面と `afkctl` は、解けます
 - 入力待ちの項目を、中止する操作、やり直す操作、消す操作
   - ツールはありますが、その項目には断ります
   - `cancel_work_item` は `not_cancelable` を返します

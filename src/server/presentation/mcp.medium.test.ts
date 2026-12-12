@@ -32,6 +32,7 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
+import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -53,6 +54,7 @@ import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
+import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
@@ -211,9 +213,12 @@ beforeEach(async () => {
       workItems: repository,
       clock: systemClock,
     }),
-    releaseWorkItem: createReleaseWorkItem({
+    releaseWorkItem: createReleaseMcpWorkItem({
+      release: createReleaseWorkItem({
+        workItems: repository,
+        clock: systemClock,
+      }),
       workItems: repository,
-      clock: systemClock,
     }),
     pauseWorkItem: createPauseWorkItem({
       workItems: repository,
@@ -561,6 +566,62 @@ describe("the MCP entry with a real database", () => {
     await call("release_work_item", { id });
 
     expect([held, statusOf(id)]).toEqual(["on_hold", "todo"]);
+  });
+
+  // 改善の提案は、ファクトリーが保留で足す。保留を解くことが承認で、人が決めるので、MCP の入口からは解けない。
+  describe("a proposal that the factory added for a repeated failure", () => {
+    function addProposal() {
+      const now = new Date();
+      const id = uuidV7IdGenerator.generate();
+      createSqliteImprovementProposalStore(db).add({
+        item: {
+          id,
+          title: "繰り返す失敗を直す: 検証が通りませんでした",
+          kind: "chore",
+          description: "",
+          productId: null,
+          repository: null,
+          source: "improvement",
+          status: "on_hold",
+          createdAt: now,
+          updatedAt: now,
+        },
+        proposal: {
+          repository: "acme/web",
+          failureKind: "checks_failed",
+          failedCheck: "lint",
+        },
+      });
+      return id;
+    }
+
+    test("is not released from the MCP entry", async () => {
+      const id = addProposal();
+
+      expect(await failureOf("release_work_item", { id })).toEqual({
+        isError: true,
+        body: { error: "Conflict", reason: "not_releasable" },
+      });
+    });
+
+    test("stays on hold when the MCP entry tries to release it", async () => {
+      const id = addProposal();
+
+      await call("release_work_item", { id });
+
+      expect(statusOf(id)).toBe("on_hold");
+    });
+
+    test("is released by the use case of the screen and the CLI", () => {
+      const id = addProposal();
+
+      createReleaseWorkItem({
+        workItems: createSqliteWorkItemRepository(db),
+        clock: systemClock,
+      })(id);
+
+      expect(statusOf(id)).toBe("todo");
+    });
   });
 
   test("refuses to hold an item that is already on hold", async () => {

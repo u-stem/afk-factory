@@ -722,7 +722,7 @@ function registerTools(
     {
       title: "Release a held work item",
       description:
-        "Put a work item that is on hold back in the queue, at the place it had. With auto-run on, it can start soon after. Fails with reason not_releasable for items in another status.",
+        "Put a work item that is on hold back in the queue, at the place it had. With auto-run on, it can start soon after. Fails with reason not_releasable for items in another status. Also fails with reason not_releasable for a proposal that the factory added for a repeated failure (source improvement): releasing it approves the proposal, and only the user decides that.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,

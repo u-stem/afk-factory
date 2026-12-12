@@ -4269,6 +4269,8 @@ PR は作らず、エージェントに PR の文を書かせない。
   - エージェントが、ファクトリー自身の提案を、承認しないため
   - 画面と CLI は、解ける
   - 理由は、[entries.md](../development/entries.md) の「出す基準」にある
+  - 断るユースケースの SSOT は、次のファイルである
+    - `src/server/application/release-mcp-work-item.ts`
 
 ## 入力待ち
 

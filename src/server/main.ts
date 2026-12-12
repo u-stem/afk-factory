@@ -79,6 +79,7 @@ import { createRecentFinishedRuns } from "@/server/application/recent-finished-r
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -1540,7 +1541,11 @@ const mcp = createMcp(
     restoreWorkItem: apiUseCases.restoreWorkItem,
     retryWorkItem,
     holdWorkItem: apiUseCases.holdWorkItem,
-    releaseWorkItem: apiUseCases.releaseWorkItem,
+    // 改善の提案は、保留を解けない。解くことが提案の承認で、人が決めるため。
+    releaseWorkItem: createReleaseMcpWorkItem({
+      release: apiUseCases.releaseWorkItem,
+      workItems: repository,
+    }),
     pauseWorkItem: apiUseCases.pauseWorkItem,
     resumeWorkItem: apiUseCases.resumeWorkItem,
     cancelWorkItem: apiUseCases.cancelWorkItem,
