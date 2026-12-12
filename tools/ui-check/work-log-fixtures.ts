@@ -103,10 +103,30 @@ function reportText(subject: string): string {
  * 結果を返していない呼び出しで終わる並び(`pending`)は、進行中のまま止まる実行(`running`)が書く。
  * 終わる並びは、長い Markdown の報告で終える。`result` の行は、呼び出す側が足す。
  *
- * @param input `title` は作業項目の題。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`now` は最初の行の時刻。
+ * 問いを書く題(`question`)の、終わる並びは、問いを最後の文に足す。
+ * 本物の実行では、`result` の行の文が、最後の文と同じになるため。入力待ちのカードの文と、作業ログの最後の文が、同じ文として写る。
+ *
+ * @param input `title` は作業項目の題。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`question` は最後の文に書く問い(書かないなら null)。`now` は最初の行の時刻。
  * @returns 書く順の行。
  */
 export function workLines(input: {
+  readonly title: string | null;
+  readonly flavor: WorkFlavor;
+  readonly pending: boolean;
+  readonly question: string | null;
+  readonly now: Date;
+}): readonly unknown[] {
+  const lines = baseWorkLines(input);
+  if (input.question === null || input.pending) return lines;
+  const at = new Date(input.now.getTime() + 1000 * lines.length);
+  return [
+    ...lines,
+    assistantLine(at, { type: "text", text: input.question }, null),
+  ];
+}
+
+// 問いを足す前の、作業の呼び出しの行。
+function baseWorkLines(input: {
   readonly title: string | null;
   readonly flavor: WorkFlavor;
   readonly pending: boolean;

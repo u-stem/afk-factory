@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   BotIcon,
   BrainIcon,
@@ -21,6 +22,7 @@ import { HeightReveal } from "@/client/components/height-reveal";
 import { RenderGuard } from "@/client/components/render-guard";
 import type {
   Run,
+  WorkItemDetail,
   WorkItemKind,
   WorkLog,
   WorkLogEntry,
@@ -31,6 +33,7 @@ import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-b
 import {
   emptyNoticeOf,
   launchLabelOf,
+  linkedStatementId,
   logBlocksOf,
   logEntryKey,
   type LogSection,
@@ -353,14 +356,35 @@ function Statement({ entry }: { entry: TextEntry }) {
   );
 }
 
+// 状況のタブの入力待ちのカードが、全文で見せている文の代わりに置く、状況のタブへのリンクの1行(`linkedStatementId`)。
+// 道具の行より控えめに、状況のタブの回の「調査結果を開く」(`AttemptReportNote`)と同じ見た目にする。
+// 左の縁は、文と同じ。行の高さは、道具の行(`Disclosure` の 26px)にそろえる。
+function LastMessageLink({ itemId }: { itemId: string }) {
+  return (
+    <p className="min-h-[26px] py-[3px] text-[13px] leading-5 text-muted-foreground">
+      <Link
+        to="/items/$id/runs"
+        params={{ id: itemId }}
+        className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        {WORK_LOG_TEXTS.lastMessageLink}
+      </Link>
+    </p>
+  );
+}
+
 function EntryBody({
   entry,
+  itemId,
+  linked,
   pending,
   open,
   onToggle,
   now,
 }: {
   entry: SectionEntry;
+  itemId: string;
+  linked: boolean;
   pending: boolean;
   open: boolean;
   onToggle: (open: boolean) => void;
@@ -371,7 +395,11 @@ function EntryBody({
       // 正常な終わりは描かない(`rowLayoutsOf`)。ここへ来るのは、エラーで終わった起動だけ。
       return <ErrorEnd at={entry.at} now={now} />;
     case "text":
-      return <Statement entry={entry} />;
+      return linked ? (
+        <LastMessageLink itemId={itemId} />
+      ) : (
+        <Statement entry={entry} />
+      );
     case "thinking":
       return (
         <Disclosure
@@ -414,6 +442,10 @@ type EntryRowProps = {
   entry: SectionEntry;
   /** 開閉の状態の鍵。実行をまたいで重ならない(`logEntryKey`)。 */
   entryKey: string;
+  /** 作業項目の ID。リンクの行き先に使う。 */
+  itemId: string;
+  /** 全文を状況のタブに出していて、リンクの1行に替えるか(`linkedStatementId`)。 */
+  linked: boolean;
   layout: RowLayout;
   pending: boolean;
   open: boolean;
@@ -429,6 +461,8 @@ type EntryRowProps = {
 function EntryRowView({
   entry,
   entryKey,
+  itemId,
+  linked,
   layout,
   pending,
   open,
@@ -456,6 +490,8 @@ function EntryRowView({
           <div className={cn(layout.joined && gap)}>
             <EntryBody
               entry={entry}
+              itemId={itemId}
+              linked={linked}
               pending={pending}
               open={open}
               onToggle={(next) => onToggle(entryKey, next)}
@@ -469,13 +505,15 @@ function EntryRowView({
 }
 
 // 読み直しのたびに、すべての行を突き合わせないよう、同じ行は描き直さない。
-// 件の中身は、足された後に変わらない。変わるのは、道具の結果が届くことと、開閉と、結果を待っているかだけである(`sameLogEntry`)。
+// 件の中身は、足された後に変わらない。変わるのは、道具の結果が届くことと、開閉と、結果を待っているかと、文をリンクに替えるかだけである(`sameLogEntry`)。
 // 時刻を書くのは、エラーの終了の行だけなので、時計の進みは、その行にだけ伝える。
 // 行の置き方(`rowLayoutsOf`)は、前の件で決まるので、足された件の後ろでも、前の件の置き方は変わらない。
 const EntryRow = memo(EntryRowView, (before, after) => {
   const usesNow = after.entry.kind === "end";
   return (
     before.entryKey === after.entryKey &&
+    before.itemId === after.itemId &&
+    before.linked === after.linked &&
     before.layout.gap === after.layout.gap &&
     before.layout.joined === after.layout.joined &&
     before.open === after.open &&
@@ -655,6 +693,10 @@ function SectionView({
  * 進行中の実行では、画面が終わりにいて、いちばん後ろの区切りが開いているとき、増えた行に付いていく(`useFollowBottom`)。
  * 行は、件の鍵(`id`)で見分ける。読み直しで変わらない行は、描き直さない。
  *
+ * 入力待ちのカードが、最後の文を全文で見せているときは、作業ログのその文を、状況のタブへのリンクの1行に替える(`linkedStatementId`)。
+ *
+ * @param itemId 作業項目の ID。状況のタブへのリンクの行き先に使う。
+ * @param stop 状況のタブの入力待ちのカードが見せている止まり(`shownInputRequest`)。カードが出ていなければ null。
  * @param runs 作業項目の実行。新しい順。
  * @param run 見せている実行。実行がなければ null。
  * @param kind 作業項目の種別。区切りの段階の名前を、項目の流れに合わせて書く。
@@ -666,6 +708,8 @@ function SectionView({
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
  */
 export function WorkLogView({
+  itemId,
+  stop,
   runs,
   run,
   kind,
@@ -676,8 +720,13 @@ export function WorkLogView({
   onSelectRun,
   now,
 }: {
+  itemId: string;
+  stop: Pick<
+    NonNullable<WorkItemDetail["inputRequest"]>,
+    "id" | "agentMessage" | "agentMessageTruncated"
+  > | null;
   runs: readonly Run[];
-  run: Pick<Run, "id" | "result"> | null;
+  run: Pick<Run, "id" | "result" | "inputRequest"> | null;
   kind: WorkItemKind;
   log: WorkLog | null;
   states: ReadonlyMap<string, boolean>;
@@ -691,6 +740,7 @@ export function WorkLogView({
   const running = run?.result === "running";
   const runId = run?.id ?? "";
   const pending = pendingToolIndexes(entries, running);
+  const linkedId = linkedStatementId({ stop, run, entries });
   const { head, sections } = logBlocksOf(entries);
   const lastSection = sections.at(-1);
   const { open: openSections, record } = sectionOpenOf({
@@ -725,6 +775,8 @@ export function WorkLogView({
           key={entry.id}
           entry={entry}
           entryKey={entryKey}
+          itemId={itemId}
+          linked={entry.id === linkedId}
           layout={layout}
           pending={pending.has(index)}
           open={states.get(entryKey) === true}
