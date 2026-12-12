@@ -123,8 +123,8 @@ describe("the shape of a span", () => {
     ["a pause", "利用の上限に達しました · 9:05 に解除"],
     ["a resume", "利用の上限に達しました。9:05 に再開します。"],
     ["a wait", "5時間の枠の残りを取っておくため、9:05 まで待ちます"],
-    ["the next check", "9:10 に再確認"],
-    ["the next check tomorrow", "12月10日 0:05 に再確認"],
+    ["the next check", "9:10 に PR を確認"],
+    ["the next check tomorrow", "12月10日 0:05 に PR を確認"],
     [
       "the end of a back-off",
       "GitHub への問い合わせが回数の上限に当たったためです。9:15 より後に、受け取りを再開します。",
