@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import type { UpdateWorkItemBody } from "@/client/features/work-items/api/work-items-api";
+import {
+  sameCause,
+  showsCauseField,
+  toCauseChoice,
+} from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import {
   isChoosable,
@@ -17,6 +23,7 @@ import { isWorkItemKind } from "@/shared/work-item-labels";
  *
  * `repository` も、いつも値を持つ(null は未定)。保存した値は、項目が実際に使うリポジトリである。
  * プロダクトを変えると、未定に戻る。保存するときは、`resolveRepositoryChoice` で決めた値を使う。
+ * `causedBy` も、いつも値を持つ(null は結んでいない)。保存した値は、詳細の `cause` である。
  */
 export type EditFormValues = WorkItemFormValues & {
   readonly productId: string | null;
@@ -39,10 +46,10 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
- * リポジトリも同じく、キーがなければ保存したリポジトリで読む。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目も同じである。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
- * @param savedValues 項目の保存した値。種別、プロダクト、リポジトリを補うのに使う。
+ * @param savedValues 項目の保存した値。種別、プロダクト、リポジトリ、原因の項目を補うのに使う。
  * @returns 入力。読めない値なら undefined。
  */
 export function parseEditDraft(
@@ -60,6 +67,10 @@ export function parseEditDraft(
       description: z.string(),
       productId: z.string().nullable().optional(),
       repository: z.string().nullable().optional(),
+      causedBy: z
+        .strictObject({ id: z.string(), number: z.int(), title: z.string() })
+        .nullable()
+        .optional(),
     }),
   );
   if (draft === undefined) return undefined;
@@ -71,6 +82,8 @@ export function parseEditDraft(
       draft.repository === undefined
         ? savedValues.repository
         : draft.repository,
+    causedBy:
+      draft.causedBy === undefined ? savedValues.causedBy : draft.causedBy,
   };
 }
 
@@ -99,6 +112,9 @@ export function changedFields(
     ...(values.repository === saved.repository
       ? {}
       : { repository: values.repository }),
+    ...(sameCause(values.causedBy, saved.causedBy)
+      ? {}
+      : { causedBy: values.causedBy }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -106,7 +122,7 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトとリポジトリは、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * プロダクトとリポジトリと原因の項目は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
  * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
@@ -128,6 +144,9 @@ export function serializeEditDraft(
     ...(values.repository === saved.repository
       ? {}
       : { repository: values.repository }),
+    ...(sameCause(values.causedBy, saved.causedBy)
+      ? {}
+      : { causedBy: toCauseChoice(values.causedBy) }),
   });
 }
 
@@ -165,6 +184,9 @@ export function rebaseEditValues(
         values.repository === baseline.repository
           ? saved.repository
           : values.repository,
+      causedBy: sameCause(values.causedBy, baseline.causedBy)
+        ? saved.causedBy
+        : values.causedBy,
     },
     saved,
     aliveProductIds,
@@ -247,4 +269,31 @@ export function requestChanges(
       products,
     ),
   };
+}
+
+/**
+ * 更新の API に送る本文を返す。
+ *
+ * 原因の項目は、選びを ID にして送る。結びを外すときは null を送る。
+ * 種別を不具合から替えるときは、入力が持つ選びによらず、いつも null を送る。
+ * 外さずに替えると、サーバーは `locked` で断る。画面は、入力が持つ選びによらず外すので、断られない。
+ * 結んだ原因の項目を削除した項目は、詳細が原因を返さず、入力は空である。サーバーが、種別を替える更新で結びを外す。
+ *
+ * @param changes `requestChanges` が返した変更。
+ * @param baseline 入力と比べている、保存した値。
+ * @returns 更新の API の本文。
+ */
+export function updateBody(
+  changes: Partial<EditFormValues>,
+  baseline: Pick<EditFormValues, "kind">,
+): UpdateWorkItemBody {
+  const { causedBy, ...rest } = changes;
+  const leavesBug =
+    changes.kind !== undefined &&
+    showsCauseField(baseline.kind) &&
+    !showsCauseField(changes.kind);
+  if (leavesBug) return { ...rest, causedBy: null };
+  return causedBy === undefined
+    ? rest
+    : { ...rest, causedBy: causedBy?.id ?? null };
 }

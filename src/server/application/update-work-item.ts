@@ -18,6 +18,8 @@ type UpdateWorkItemInput = {
   readonly description?: string | undefined;
   readonly productId?: string | null | undefined;
   readonly repository?: string | null | undefined;
+  /** 原因の項目の ID。null なら、結びを外す。 */
+  readonly causedBy?: string | null | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -43,6 +45,7 @@ export type UpdateWorkItem = (
  *
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
+ * 原因の項目は、送ったときだけ変える。結べるかは、削除していない実装の項目かで決める(`validateWorkItemChanges`)。
  *
  * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。
@@ -85,10 +88,14 @@ export function createUpdateWorkItem(deps: {
           deps.pullRequests.pullRequestCancelReason(id) !== null,
       ),
     };
-    const changes = validateWorkItemChanges(input, item, (productId) =>
-      deps.products
-        .findById(productId)
-        ?.repositories.map((repository) => repository.fullName),
+    const changes = validateWorkItemChanges(
+      input,
+      item,
+      (productId) =>
+        deps.products
+          .findById(productId)
+          ?.repositories.map((repository) => repository.fullName),
+      (causeId) => deps.repository.findById(causeId),
     );
     if (!changes.ok) {
       return { ok: false, reason: "invalid", errors: changes.errors };

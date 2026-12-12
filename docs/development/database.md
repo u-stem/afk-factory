@@ -8,22 +8,23 @@
 
 ### work_items
 
-| 列            | 型      | 意味                                                                                                                                                         |
-| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`          | text    | 主キー。NOT NULL                                                                                                                                             |
-| `title`       | text    | タイトル。NOT NULL                                                                                                                                           |
-| `kind`        | text    | 種別。NOT NULL                                                                                                                                               |
-| `description` | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                     |
-| `position`    | integer | 並び順。NOT NULL                                                                                                                                             |
-| `status`      | text    | 状態。NOT NULL                                                                                                                                               |
-| `created_at`  | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                       |
-| `updated_at`  | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                         |
-| `deleted_at`  | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                |
-| `number`      | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                           |
-| `product_id`  | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                  |
-| `repository`  | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                          |
-| `finished_at` | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                              |
-| `source`      | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR） |
+| 列                       | 型      | 意味                                                                                                                                                         |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                     | text    | 主キー。NOT NULL                                                                                                                                             |
+| `title`                  | text    | タイトル。NOT NULL                                                                                                                                           |
+| `kind`                   | text    | 種別。NOT NULL                                                                                                                                               |
+| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                     |
+| `position`               | integer | 並び順。NOT NULL                                                                                                                                             |
+| `status`                 | text    | 状態。NOT NULL                                                                                                                                               |
+| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                       |
+| `updated_at`             | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                         |
+| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                |
+| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                           |
+| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                  |
+| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                          |
+| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                              |
+| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR） |
+| `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                    |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -33,6 +34,19 @@
   - 思いついた時点では、どのプロダクトの話か決まっていないことがあるため
 - `product_id` に索引を置く
   - 外部キーの子の列で、プロダクトを完全に消すときの確かめと、属する作業項目の件数の読み出しが、表を総なめにしないため
+- `caused_by_work_item_id` は、不具合の項目が、不具合を起こした項目を指す
+  - 自分自身を指す外部キーで、ON DELETE の動作は付けない（「列と制約の決まり」）
+  - 持てるのは、種別が不具合の項目だけである
+    - 決まりは domain が持つ（`src/server/domain/work-item.ts` の `causeErrors`）
+    - 種別は DB では検査しない（「列と制約の決まり」）
+    - 保存先は、読み戻したときに種別との組み合わせを確かめない
+  - 結ぶ先は、削除していない、実装の流れの項目である
+    - 結んだ後に結ぶ先を削除しても、完全に消えるまでは指したままにする
+    - 完全に消えるときの扱いは、「削除」にある
+  - 結んだり外したりしたら、`updated_at` を進める
+    - 原因の項目は、項目自身の値として扱うため
+  - 索引を置く
+    - 外部キーの子の列で、原因の項目を完全に消すときの確かめと、原因の項目から不具合の項目を引く読み出しが、表を総なめにしないため
 - `source` は、作業項目を作るときに、入口が決めて書く
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない
@@ -1380,6 +1394,13 @@
     - 指摘を渡す判断（`review_handoffs`）
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 実行（`runs`）
+  - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
+    - 消す項目を原因にしていた不具合の項目は、行を残す
+    - 消す項目どうしで結んでいても、同じように NULL にする
+    - 作業項目を消す前に行う
+      - 外部キーが、作業項目の削除を止めるため
+    - `updated_at` は変えない
+      - 掃除は、項目自身の値の変更ではないため
   - 同じトランザクションで、Issue と PR の記録の `work_item_id` を、NULL にする
     - 表は、`github_issues` と `github_pull_requests` である
     - 行は消さない

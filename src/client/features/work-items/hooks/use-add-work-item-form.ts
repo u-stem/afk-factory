@@ -35,6 +35,10 @@ import {
   setupTargetOf,
 } from "@/client/features/work-items/lib/kind-availability";
 import {
+  type CauseChoice,
+  causeIdToSend,
+} from "@/client/features/work-items/lib/work-item-cause";
+import {
   initialProductId,
   type ProductOption,
   resolveProductChoice,
@@ -268,6 +272,8 @@ export function useAddWorkItemForm(
         description: finishDescription(submitted.description),
         productId,
         repository,
+        // 不具合以外の入力は、選びが残っていても送らない。
+        causedBy: causeIdToSend(submitted.kind, submitted.causedBy),
       });
       if (result.ok) {
         const title = submitted.title.trim();
@@ -431,6 +437,7 @@ export function useAddWorkItemForm(
     setProduct: (next: string | null) =>
       change({ productId: next, repository: undefined }),
     setRepository: (next: string | null) => change({ repository: next }),
+    setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
     focusTitle: () => focusField("title"),
     save,
     discard,

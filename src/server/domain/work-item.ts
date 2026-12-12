@@ -333,9 +333,17 @@ export type NewWorkItem = {
   /** 作った入口。作った後は変えない。 */
   readonly source: WorkItemSource;
   readonly status: WorkItemStatus;
+  /**
+   * 不具合の項目が、原因として結んだ項目の ID。結んでいなければ null。
+   *
+   * 持てるのは、種別が不具合の項目だけである(`causeErrors`)。結んだ後に原因の項目を削除しても、完全に消えるまでは残す。
+   * 完全に消えるときに、保存先が null に戻す。
+   * 省くと、null と同じ(結んでいない)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly causedBy?: string | null;
   readonly createdAt: Date;
   /**
-   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ)を最後に変えた時刻。
+   * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目)を最後に変えた時刻。
    *
    * 作ったときは `createdAt` と同じ。並び順の変更と、値の変わらない保存では変えない。
    */
@@ -367,13 +375,20 @@ export type WorkItem = NewWorkItem & {
 };
 
 /**
+ * 原因の項目と不具合の項目が、互いを指すときの、相手へのリンク。
+ *
+ * タイトルは、画面と `afkctl show` が、相手を見分けるために出す。
+ */
+export type WorkItemLink = Pick<WorkItem, "id" | "number" | "title" | "status">;
+
+/**
  * 一覧に並べる作業項目。一覧で読まない長い本文と更新日時を運ばないよう、説明と更新日時は持たない。
  * プロダクトは効いている値だけを持つ。生の値は、変更の比べにだけ使うため。
  * リポジトリは、着手できない理由を決めるために生の値を持つ。API の一覧には出さない。
  */
 export type WorkItemSummary = Omit<
   WorkItem,
-  "description" | "updatedAt" | "productId"
+  "description" | "updatedAt" | "productId" | "causedBy"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -386,11 +401,13 @@ type WorkItemInput = {
   readonly description: string;
   readonly productId: string | null;
   readonly repository: string | null;
+  /** 原因の項目の ID。省くか null なら、結ばない。 */
+  readonly causedBy?: string | null | undefined;
 };
 
 /**
  * 決まりに合うと確かめた入力。タイトルは、前後の空白を除いてある。プロダクトは、生きているか確かめてある。
- * リポジトリは、そのプロダクトにあるか確かめてある。
+ * リポジトリは、そのプロダクトにあるか確かめてある。原因の項目は、結べるか確かめてある。
  */
 export type ValidWorkItemInput = {
   readonly title: string;
@@ -398,6 +415,7 @@ export type ValidWorkItemInput = {
   readonly description: string;
   readonly productId: string | null;
   readonly repository: string | null;
+  readonly causedBy: string | null;
 };
 
 /**
@@ -495,6 +513,40 @@ function productErrors(
   return repositories === undefined ? invalidValue("productId") : [];
 }
 
+/** 原因にしたい項目を引く関数。生きている(削除していない)項目の種別を答え、なければ undefined。ユースケースが保存先から作って渡す。 */
+export type CauseLookup = (id: string) => Pick<WorkItem, "kind"> | undefined;
+
+/**
+ * 原因の項目を結んでよいかを確かめる。
+ *
+ * 結べるのは、種別が不具合の項目だけである。結ぶ先は、生きている実装の流れの項目で、自分自身ではない。
+ * 削除した項目は、完全に消えるまで残るが、結べない。保存先が、生きている項目だけを答えるため。
+ * 結ぶ先の項目の種別も、状態も、プロダクトも、リポジトリも問わない。別のリポジトリで、不具合が見つかることがある。
+ * 不具合の項目を原因にしてもよい。つながりをたどる深さは、決めない。
+ *
+ * @param input 結ぼうとする項目の、種別と、原因の項目の ID。
+ * @param findCause 原因にしたい項目を引く関数。
+ * @param own 今の項目の ID と原因の項目。まだない項目(追加)は undefined。今と同じ原因は、引かずに受ける。
+ * @returns 結べなければ、欄 `causedBy` の誤り。
+ */
+function causeErrors(
+  input: {
+    readonly kind: WorkItemKind;
+    readonly causedBy: string | null | undefined;
+  },
+  findCause: CauseLookup,
+  own?: Pick<WorkItem, "id" | "causedBy">,
+): FieldError[] {
+  const { kind, causedBy } = input;
+  if (causedBy === null || causedBy === undefined) return [];
+  if (kind !== "bug" || causedBy === own?.id) return invalidValue("causedBy");
+  if (causedBy === own?.causedBy) return [];
+  const cause = findCause(causedBy);
+  return cause !== undefined && flowOf(cause.kind) === "implementation"
+    ? []
+    : invalidValue("causedBy");
+}
+
 /**
  * 作業項目にする入力が、決まりに合うかを確かめる。
  *
@@ -504,12 +556,14 @@ function productErrors(
  * @param input 確かめる入力。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトが送られたときだけ呼ぶ。
  * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
+ * @param findCause 原因にしたい項目を引く関数。原因の項目が送られたときだけ呼ぶ。省くと、どの項目も引けない。
  * @returns 決まりに合えば空白を除いた入力を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemInput(
   input: WorkItemInput,
   productRepositories: ProductRepositories,
   acceptedKinds: readonly WorkItemKind[] = ADDABLE_KINDS,
+  findCause: CauseLookup = () => undefined,
 ): Result<ValidWorkItemInput> {
   const title = input.title.trim();
   const { kind, productId, repository } = input;
@@ -529,6 +583,9 @@ export function validateWorkItemInput(
       ? []
       : repositoryErrors(repository, repositories)),
     ...optionalText("description", input.description, DESCRIPTION_MAX_LENGTH),
+    ...(kindIsValid
+      ? causeErrors({ kind, causedBy: input.causedBy }, findCause)
+      : []),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -540,6 +597,7 @@ export function validateWorkItemInput(
       description: input.description,
       productId,
       repository,
+      causedBy: input.causedBy ?? null,
     },
   };
 }
@@ -551,6 +609,8 @@ type WorkItemChangesInput = {
   readonly description?: string | undefined;
   readonly productId?: string | null | undefined;
   readonly repository?: string | null | undefined;
+  /** 原因の項目の ID。null なら、結びを外す。 */
+  readonly causedBy?: string | null | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -560,6 +620,7 @@ export type ValidWorkItemChanges = {
   readonly description?: string;
   readonly productId?: string | null;
   readonly repository?: string | null;
+  readonly causedBy?: string | null;
 };
 
 /**
@@ -575,10 +636,14 @@ export type ValidWorkItemChanges = {
  * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目と、入力待ちから中止した項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
  * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
+ * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
+ * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
+ * ただし、結んだ原因の項目が削除されていて見えないときは、断らずに、同じ更新で結びを外す。
  *
  * @param input 確かめる変更。
  * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態、続きのある中止か、今の値は、変えられるかを決めるのに使う。
  * @param productRepositories プロダクトのリポジトリを答える関数。プロダクトかリポジトリが送られたときだけ呼ぶ。
+ * @param findCause 原因にしたい項目を引く関数。原因の項目を、今と違う値で送ったときだけ呼ぶ。
  * @returns 決まりに合えば空白を除いた変更を、合わなければ理由をすべて返す。
  */
 export function validateWorkItemChanges(
@@ -592,7 +657,10 @@ export function validateWorkItemChanges(
     | "effectiveProductId"
     | "repository"
     | "status"
+    | "causedBy"
   > & {
+    /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */
+    readonly id: string;
     readonly canceledMidRun: boolean;
     /** 開いた入力待ちの止まりがあるか。省くと、ない。入力待ちから中止した項目を、見分けるのに使う。 */
     readonly hasOpenInputRequest?: boolean;
@@ -600,9 +668,10 @@ export function validateWorkItemChanges(
     readonly entry?: "human" | "mcp";
   },
   productRepositories: ProductRepositories,
+  findCause: CauseLookup = () => undefined,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
-  const { kind, description, productId, repository } = input;
+  const { kind, description, productId, repository, causedBy } = input;
 
   const kindIsValid = kind === undefined || isWorkItemKind(kind);
   // プロダクトもリポジトリも送らなければ、確かめるものがないので問い合わせない。
@@ -660,6 +729,37 @@ export function validateWorkItemChanges(
     description !== undefined &&
     description !== item.description;
 
+  // 送った値が今と違うときは、結べるかを確かめる。
+  // 今と同じ値は、結べるかを確かめない。原因の項目が、結んだ後に削除されていても、ほかの値を変えられるようにするため。
+  const nextKind = kindIsValid ? (kind ?? item.kind) : undefined;
+  // 原因の項目を送らずに、不具合から別の種別へ変えるとき。
+  // 結んだ原因の項目が見えるなら、外してから変えるよう断る(`locked`)。
+  // 原因の項目を削除してあれば、詳細には出ず、外す手段がないので、同じ更新で外す。
+  const keptCause =
+    nextKind !== undefined &&
+    nextKind !== "bug" &&
+    item.kind === "bug" &&
+    causedBy === undefined
+      ? (item.causedBy ?? null)
+      : null;
+  const clearsHiddenCause =
+    keptCause !== null && findCause(keptCause) === undefined;
+  const causeIssues =
+    nextKind === undefined
+      ? []
+      : keptCause !== null
+        ? clearsHiddenCause
+          ? []
+          : locked("causedBy")
+        : causeErrors(
+            {
+              kind: nextKind,
+              causedBy: causedBy === undefined ? item.causedBy : causedBy,
+            },
+            findCause,
+            item,
+          );
+
   const errors = [
     ...(title === undefined
       ? []
@@ -668,6 +768,7 @@ export function validateWorkItemChanges(
         : requiredText("title", title, TITLE_MAX_LENGTH)),
     ...(kindIsValid ? [] : invalidValue("kind")),
     ...(kindLocked ? locked("kind") : []),
+    ...causeIssues,
     ...productIssues,
     ...(repositoryLocked ? locked("repository") : repositoryIssues),
     ...(description === undefined
@@ -686,6 +787,11 @@ export function validateWorkItemChanges(
       ...(description === undefined ? {} : { description }),
       ...(productId === undefined ? {} : { productId }),
       ...(repository === undefined ? {} : { repository }),
+      ...(clearsHiddenCause
+        ? { causedBy: null }
+        : causedBy === undefined
+          ? {}
+          : { causedBy }),
     },
   };
 }
@@ -708,7 +814,7 @@ function nextRepository(
  * プロダクトは生の値と比べる。消したプロダクトに null を送ると、変わったとして書く。
  * リポジトリを送らずにプロダクトを変えると、リポジトリを null にする。同じプロダクトを送っても、リポジトリは残す。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
@@ -717,19 +823,22 @@ export function applyWorkItemChanges(
   // null は「未定にする」なので、`??` で今の値に戻さない。
   const productId =
     changes.productId === undefined ? item.productId : changes.productId;
+  const current = item.causedBy ?? null;
   const next = {
     title: changes.title ?? item.title,
     kind: changes.kind ?? item.kind,
     description: changes.description ?? item.description,
     productId,
     repository: nextRepository(item, changes, productId),
+    causedBy: changes.causedBy === undefined ? current : changes.causedBy,
   };
   const changed =
     next.title !== item.title ||
     next.kind !== item.kind ||
     next.description !== item.description ||
     next.productId !== item.productId ||
-    next.repository !== item.repository;
+    next.repository !== item.repository ||
+    next.causedBy !== current;
   return changed ? next : undefined;
 }
 
@@ -760,6 +869,7 @@ export function createWorkItem(
     repository: input.repository,
     source: entry.source,
     status: entry.status,
+    causedBy: input.causedBy,
     createdAt: now,
     updatedAt: now,
   };

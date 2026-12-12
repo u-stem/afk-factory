@@ -24,7 +24,7 @@ import type { IssueClosureRecord } from "@/server/domain/issue-closure";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import type { WorkItem } from "@/server/domain/work-item";
+import type { WorkItem, WorkItemLink } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 const NOW = new Date("2026-12-01T09:00:00.000Z");
@@ -225,6 +225,10 @@ function setUp(
     closure?: IssueClosureRecord;
     /** 状態の履歴の最後の1行の理由。省くと、履歴がない。 */
     lastReason?: StatusChangeReason | undefined;
+    /** ID で引ける、ほかの項目。原因の項目を引くのに使う。 */
+    others?: readonly WorkItem[];
+    /** 項目を原因として結んだ、不具合の項目へのリンク。省くと、ない。 */
+    defects?: readonly WorkItemLink[];
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -232,7 +236,8 @@ function setUp(
     listUnfinished: () => [],
     listFinished: () => [],
     countFinished: () => new Map(),
-    findById: (id) => (id === stored.id ? stored : undefined),
+    findById: (id) =>
+      [stored, ...(intake.others ?? [])].find((item) => item.id === id),
     findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
@@ -257,6 +262,7 @@ function setUp(
             runId: "run-1",
           },
     countOpenPullRequests: () => 0,
+    listDefects: (id) => (id === stored.id ? [...(intake.defects ?? [])] : []),
   };
   const blocks: Pick<StartBlocks, "get" | "reasonOf"> = {
     get: () => mark,
@@ -393,6 +399,8 @@ describe("createGetWorkItem", () => {
       issueClose: null,
       review: null,
       originItem: null,
+      cause: null,
+      defects: [],
     });
   });
 
@@ -1607,4 +1615,82 @@ describe("the links between an item and the review of its pull request", () => {
 
     expect(getWorkItem("id-1")?.review).toBeNull();
   });
+});
+
+describe("the links between a bug and the item that caused it", () => {
+  const CAUSE: WorkItem = { ...ITEM, id: "id-5", number: 5, status: "done" };
+  const BUG: WorkItem = {
+    ...ITEM,
+    id: "id-7",
+    number: 7,
+    kind: "bug",
+    causedBy: "id-5",
+  };
+  const DEFECT_LINKS: readonly WorkItemLink[] = [
+    { id: "id-7", number: 7, title: "A defect", status: "todo" },
+    { id: "id-8", number: 8, title: "Another defect", status: "done" },
+  ];
+
+  test("gives a bug the item that caused it", () => {
+    const getWorkItem = setUp(BUG, undefined, null, undefined, [], {
+      others: [CAUSE],
+    });
+
+    expect(getWorkItem("id-7")?.cause).toEqual({
+      id: "id-5",
+      number: 5,
+      title: "Add a work item",
+      status: "done",
+    });
+  });
+
+  test("gives a bug without a cause no link", () => {
+    const getWorkItem = setUp({ ...BUG, causedBy: null });
+
+    expect(getWorkItem("id-7")?.cause).toBeNull();
+  });
+
+  test("gives an item that has no cause field no link", () => {
+    const getWorkItem = setUp(ITEM);
+
+    expect(getWorkItem("id-1")?.cause).toBeNull();
+  });
+
+  test("gives a bug no link to a cause that is deleted", () => {
+    const getWorkItem = setUp(BUG);
+
+    expect(getWorkItem("id-7")?.cause).toBeNull();
+  });
+
+  test("gives a cause the bugs that point at it", () => {
+    const getWorkItem = setUp(CAUSE, undefined, null, undefined, [], {
+      defects: DEFECT_LINKS,
+    });
+
+    expect(getWorkItem("id-5")?.defects).toEqual(DEFECT_LINKS);
+  });
+
+  test("gives an item that nobody points at no defects", () => {
+    const getWorkItem = setUp(ITEM);
+
+    expect(getWorkItem("id-1")?.defects).toEqual([]);
+  });
+
+  test.each(["setup", "investigation", "review"] as const)(
+    "gives an item of the %s kind no defects",
+    (kind) => {
+      const getWorkItem = setUp(
+        { ...ITEM, kind },
+        undefined,
+        null,
+        undefined,
+        [],
+        {
+          defects: DEFECT_LINKS,
+        },
+      );
+
+      expect(getWorkItem("id-1")?.defects).toEqual([]);
+    },
+  );
 });

@@ -68,6 +68,13 @@ const configIssue = z.discriminatedUnion("kind", [
 // 拡張リポジトリの誤りは、種類だけを返す。悪いファイルのパスは、拡張リポジトリが決めた名前なので、返さない。
 const extensionIssue = z.object({ problem: z.enum(EXTENSION_PROBLEMS) });
 
+// 原因の項目と、見つかった不具合へのリンク。ID と番号と状態だけを返す。タイトルは、そのリンク先の項目を読めば、ほかの項目と同じく返る。
+const workItemLink = z.object({
+  id: z.string(),
+  number: z.int().positive(),
+  status: z.enum(WORK_ITEM_STATUSES),
+});
+
 /** 作業項目1件の全体。 */
 export const workItemDetail = z.object({
   id: z.string(),
@@ -87,6 +94,10 @@ export const workItemDetail = z.object({
     .object({ items: z.array(extensionIssue), omitted: count })
     .nullable(),
   canceledMidRun: z.boolean(),
+  // 不具合の項目が結んだ、原因の項目。結んでいなければ null。
+  cause: workItemLink.nullable(),
+  // この項目を原因として結んだ不具合の項目。古い順。
+  defects: z.array(workItemLink),
   createdAt: isoTime,
   updatedAt: isoTime,
 });
@@ -264,6 +275,7 @@ export const metrics = z.object({
   mergedWithoutHumanCommits: ratio,
   revertedMerges: ratio,
   postMergeCiFailures: ratio,
+  laterDefects: ratio,
   humanCommitTotal: count,
   humanChangeRequestTotal: count,
   findingRevisionTotal: count,

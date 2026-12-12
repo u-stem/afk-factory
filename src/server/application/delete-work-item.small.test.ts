@@ -33,6 +33,7 @@ function setUp(marks: boolean) {
     startContinuation: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
+    listDefects: () => [],
   };
   const deleteWorkItem = createDeleteWorkItem({
     repository,

@@ -37,12 +37,26 @@ describe("schema", () => {
     ).toEqual(["products"]);
   });
 
-  test("refers to the products from the work items", () => {
+  test("refers to the products and the work items from the work items", () => {
     const { foreignKeys } = getTableConfig(workItems);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["products"]);
+    ).toEqual(["products", "work_items"]);
+  });
+
+  test("indexes the column of the work items that refers to the work items", () => {
+    const { indexes } = getTableConfig(workItems);
+
+    expect(
+      indexes
+        .filter((index) => index.config.name === "work_items_caused_by_idx")
+        .map((index) =>
+          index.config.columns.map((column) =>
+            "name" in column ? column.name : undefined,
+          ),
+        ),
+    ).toEqual([["caused_by_work_item_id"]]);
   });
 
   test("refers to the work items and the runs from the runs", () => {

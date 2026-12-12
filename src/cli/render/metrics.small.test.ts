@@ -42,6 +42,7 @@ describe("renderMetrics", () => {
       ["人がコミットを足さずにマージ", "67%（2 / 3）"],
       ["マージ後に revert された割合", "33%（1 / 3）"],
       ["マージ後の CI が失敗した割合", "0%（0 / 2）"],
+      ["後から不具合が見つかった割合", "33%（1 / 3）"],
       ["直しの回数の平均", "0.5"],
       ["止まった割合", "17%（1 / 6）"],
       ["やり直した回数", "1"],
@@ -113,6 +114,11 @@ describe("renderMetrics", () => {
       "no merge with a CI result",
       { postMergeCiFailures: { numerator: 0, denominator: 0 } },
       "マージ後の CI が失敗した割合",
+    ],
+    [
+      "no merge to look for a later defect",
+      { laterDefects: { numerator: 0, denominator: 0 } },
+      "後から不具合が見つかった割合",
     ],
     ["no average", { averageFixCount: null }, "直しの回数の平均"],
     [

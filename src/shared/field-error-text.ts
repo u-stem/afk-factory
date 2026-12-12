@@ -22,6 +22,9 @@ export function describeFieldError(error: ApiFieldError): string {
           return "選んだプロダクトは削除されました。選び直してください。";
         case "repository":
           return "このリポジトリは選べません。選び直してください。";
+        // 原因の項目の invalid_value は、結べない項目を選んだこと(ない、削除した、実装の項目でない、自分自身)と、不具合以外の項目に結ぼうとしたことを表す。
+        case "causedBy":
+          return "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。";
         default:
           return "選択肢から選んでください。";
       }
@@ -29,10 +32,13 @@ export function describeFieldError(error: ApiFieldError): string {
     // 開いている間に着手されたときなどに届く。画面は、結果が出た後の調査には、編集を出さない。
     // 種別の locked は、流れをまたぐ変更(初期設定へ、初期設定から、調査へ、調査から)を表す。状態によらず、断る。
     // タイトルと説明の locked は、確認待ちと完了の調査の問いを変えようとしたことを表す。
+    // 原因の項目の locked は、結んだ原因の項目を外さずに、不具合から別の種別へ変えようとしたことを表す。
     case "locked":
       switch (error.field) {
         case "kind":
           return "初期設定と調査の種別はあとから変えられません。";
+        case "causedBy":
+          return "原因の項目を外してから、種別を変えてください。";
         case "title":
         case "description":
           return "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";

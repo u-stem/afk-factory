@@ -165,7 +165,11 @@ import {
   stallBandTextOf,
 } from "@/shared/run-labels";
 import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
-import { ATTRIBUTE_LABELS, UNDECIDED_TEXT } from "@/shared/work-item-labels";
+import {
+  ATTRIBUTE_LABELS,
+  STATUS_LABELS,
+  UNDECIDED_TEXT,
+} from "@/shared/work-item-labels";
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
 const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
@@ -590,6 +594,66 @@ function OriginItemProperty({
   );
 }
 
+// 原因の項目と、見つかった不具合の、相手へのリンク。番号とタイトルがリンクで、状態を下の行に淡く添える。
+// タイトルは2行までで切る。ツールチップは付けない。全体は、リンク先の項目で読める。
+// 行き先は説明のタブである。戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+function LinkedItem({ link }: { link: NonNullable<WorkItemDetail["cause"]> }) {
+  return (
+    <span className="flex min-w-0 flex-col pb-1">
+      <Link
+        to="/items/$id"
+        params={{ id: link.id }}
+        data-arrival-focus={`/items/${link.id}`}
+        className={cn(ITEM_LINK, "flex items-baseline gap-2 py-1 font-normal")}
+      >
+        <span className="shrink-0 font-medium">
+          {formatWorkItemNumber(link.number)}
+        </span>
+        <span className="line-clamp-2 min-w-0 break-words">{link.title}</span>
+      </Link>
+      <span className="text-muted-foreground">
+        {STATUS_LABELS[link.status]}
+      </span>
+    </span>
+  );
+}
+
+// 不具合の項目の「原因の項目」の行。原因の項目を結んでいるときだけ出す。読み直しで現れるので、レビューの行と同じく高さごと出入りする。
+function CauseProperty({ cause }: { cause: WorkItemDetail["cause"] }) {
+  return (
+    <AnimatePresence initial={false}>
+      {cause !== null && (
+        <RevealedProperty key="cause" label={ATTRIBUTE_LABELS.cause} stacked>
+          <LinkedItem link={cause} />
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// 原因の項目の「見つかった不具合」の行。結んだ不具合の項目が1件でもあるときだけ出す。古い順に、縦に並べる。
+function DefectsProperty({ defects }: { defects: WorkItemDetail["defects"] }) {
+  return (
+    <AnimatePresence initial={false}>
+      {defects.length > 0 && (
+        <RevealedProperty
+          key="defects"
+          label={ATTRIBUTE_LABELS.defects}
+          stacked
+        >
+          <ul className="flex min-w-0 flex-col">
+            {defects.map((defect) => (
+              <li key={defect.id} className="min-w-0">
+                <LinkedItem link={defect} />
+              </li>
+            ))}
+          </ul>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 元の Issue か PR へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
@@ -699,6 +763,8 @@ function Properties({
         </Property>
       )}
       <OriginItemProperty originItem={item.originItem} />
+      <CauseProperty cause={item.cause} />
+      <DefectsProperty defects={item.defects} />
       <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">
           {written(new Date(item.createdAt))}

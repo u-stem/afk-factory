@@ -27,6 +27,11 @@ describe("describeFieldError", () => {
       "このリポジトリは選べません。選び直してください。",
     ],
     [
+      "cause that cannot be chosen",
+      { field: "causedBy", code: "invalid_value" },
+      "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。",
+    ],
+    [
       "locked",
       { field: "repository", code: "locked" },
       "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。",
@@ -35,6 +40,11 @@ describe("describeFieldError", () => {
       "locked kind",
       { field: "kind", code: "locked" },
       "初期設定と調査の種別はあとから変えられません。",
+    ],
+    [
+      "locked cause",
+      { field: "causedBy", code: "locked" },
+      "原因の項目を外してから、種別を変えてください。",
     ],
     [
       "locked title",

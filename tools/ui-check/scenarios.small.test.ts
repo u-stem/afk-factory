@@ -9,11 +9,13 @@ import {
   BLOCKED_RUNS_PATH,
   buildScenarios,
   CANCELED_ITEM_PATH,
+  CAUSE_ITEM_PATH,
   CI_FILES_RUNS_PATH,
   CLOSED_RUNS_PATH,
   CLOSING_STOP_RUNS_PATH,
   CONFLICT_RUNS_PATH,
   DECLINED_RUNS_PATH,
+  DEFECT_ITEM_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -78,6 +80,8 @@ import {
 
 const IDS = {
   workItem: "0190-item",
+  causeItem: "0190-cause",
+  defectItem: "0190-defect",
   product: "0190-product",
   emptyProduct: "0190-empty",
   storeProduct: "0190-store",
@@ -126,8 +130,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 428 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(428);
+  test("takes 452 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(456);
   });
 
   test("never takes the same shot twice", () => {
@@ -289,11 +293,27 @@ describe("buildScenarios", () => {
         "add-config-missing",
         "add-setup-in-progress",
         "add-investigation",
+        "add-bug",
+        "add-bug-cause",
+        "add-bug-cause-chosen",
+        "add-bug-cause-outside",
         "add-readiness-ready",
         "add-readiness-stale",
       ]),
     );
-    expect(shots.length).toBe(20);
+    expect(shots.length).toBe(36);
+  });
+
+  test("shoots the edit dialog of the bug that points at a cause", () => {
+    const shots = buildScenarios({ path: DEFECT_ITEM_PATH }).filter(
+      (s) => s.opener !== undefined,
+    );
+    expect(shots.map((s) => s.opener)).toEqual([
+      "edit-defect",
+      "edit-defect",
+      "edit-defect",
+      "edit-defect",
+    ]);
   });
 
   test("shoots the check before registration from a page that leaves the product undecided", () => {
@@ -395,7 +415,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(414);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(442);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -445,6 +465,8 @@ describe("resolvePath", () => {
     [REVISION_RUNS_PATH, "/items/0190-revision/runs"],
     [ANSWERED_RUNS_PATH, "/items/0190-answered/runs"],
     [DECLINED_RUNS_PATH, "/items/0190-declined/runs"],
+    [CAUSE_ITEM_PATH, "/items/0190-cause"],
+    [DEFECT_ITEM_PATH, "/items/0190-defect"],
     [INVESTIGATION_ITEM_PATH, "/items/0190-investigation"],
     [INVESTIGATION_RESULT_PATH, "/items/0190-investigation/result"],
     [INVESTIGATION_RUNS_PATH, "/items/0190-investigation/runs"],
