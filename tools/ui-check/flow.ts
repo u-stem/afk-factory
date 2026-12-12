@@ -878,9 +878,6 @@ async function writeReviewPullRequests(
               ...(fixture.authorId === undefined
                 ? {}
                 : { authorId: fixture.authorId }),
-              ...(fixture.authorLogin === undefined
-                ? {}
-                : { authorLogin: fixture.authorLogin }),
               ...(fixture.isCrossRepository === undefined
                 ? {}
                 : { isCrossRepository: fixture.isCrossRepository }),

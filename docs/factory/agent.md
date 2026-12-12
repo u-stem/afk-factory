@@ -80,6 +80,10 @@
     - 書き換えも、コミットも、push も、させない
     - PR の題、説明、差分、会話は、渡さず、GitHub を読む道具で読ませる
     - タイトルは、ファクトリーが決めた文なので、渡さない
+    - 本体の指示の、閉じる語を書かない決まりは、レビューの基準にさせない
+      - 書くときの決まりで、レビューする PR には当てはめないため
+    - PR の本文の、Issue を閉じる行は、ファクトリーが足した行なので、指摘させない
+      - 足す行の決まりは、[pipeline.md](./pipeline.md) の「PR」にある
     - 読み終えた後に、コードを動かしてよいかの判断と、決まった形の報告を、別の起動で頼む
     - 頼む文の SSOT は `src/server/application/run-work-item-review-prompts.ts` である
       - 読ませる頼みは `reviewPrompt`、判断は `triagePrompt`、報告は `reviewReportPrompt` である

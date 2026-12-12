@@ -1,0 +1,195 @@
+import { AnimatePresence } from "motion/react";
+import { useId } from "react";
+
+import { HeightReveal } from "@/client/components/height-reveal";
+import { IssueLabelField } from "@/client/components/issue-label-field";
+import { Phrases } from "@/client/components/phrases";
+import { SettingRow } from "@/client/components/setting-row";
+import { SwitchSettingRow } from "@/client/components/switch-setting-row";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/client/components/ui/select";
+import type { Factory } from "@/client/features/factory/api/factory-api";
+import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
+import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
+import { useFactoryChoice } from "@/client/features/factory/hooks/use-factory-choice";
+import { useFactorySwitch } from "@/client/features/factory/hooks/use-factory-switch";
+import {
+  parseReviewDraft,
+  REVIEW_DRAFT_OPTIONS,
+} from "@/client/features/factory/lib/review-draft";
+import { issueLabelFailureMessages } from "@/client/features/factory/lib/setting-errors";
+import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
+import type { SwitchState } from "@/client/lib/switch-state";
+
+/**
+ * 「Issue と PR のラベル」の行。接頭辞の欄と「保存」を置く。
+ *
+ * 欄の後ろに、固定の末尾を付けて見せる(`IssueLabelField`)。プロダクトが自分の接頭辞を決めていなければ、この接頭辞を使う。
+ */
+function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
+  const rowTitleId = useId();
+  const field = useSavedTextField({
+    loaded: prefix,
+    save: (text) => updateFactorySettings({ issueLabelPrefix: text }),
+    failureMessages: issueLabelFailureMessages,
+  });
+
+  return (
+    <SettingRow
+      labelId={rowTitleId}
+      title="Issue と PR のラベル"
+      description="足す Issue と、レビューする PR に付けるラベルです。"
+    >
+      <IssueLabelField field={field} labelId={rowTitleId} suffix={suffix} />
+    </SettingRow>
+  );
+}
+
+/**
+ * 「レビューの投稿」と「レビューの書き方」の2つの行。投稿するか、どのレビューを下書きで書くか。
+ *
+ * 2つとも、押したか選んだらすぐ保存する。
+ */
+function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
+  const posting = useFactorySwitch(
+    "pullRequestReviewPosting",
+    settings.pullRequestReviewPosting,
+    "レビューの投稿を切り替えられませんでした。もう一度お試しください。",
+  );
+  const draft = useFactoryChoice(
+    settings.reviewDraft,
+    "レビューの書き方を変えられませんでした。もう一度お試しください。",
+    (next) => ({ reviewDraft: next }),
+  );
+  const draftTitleId = useId();
+  const draftDescription = REVIEW_DRAFT_OPTIONS.find(
+    (option) => option.value === draft.value,
+  )?.description;
+
+  return (
+    <>
+      <SwitchSettingRow
+        title="レビューの投稿"
+        description="レビューの結果を、あなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼は、しません。"
+        checked={posting.checked}
+        onCheckedChange={(next) => void posting.setChecked(next)}
+      />
+      <SettingRow
+        labelId={draftTitleId}
+        title="レビューの書き方"
+        description="レビューを、送らない下書きで書くか、すぐ送るかです。下書きは、GitHub で読んで、あなたが送ります。"
+      >
+        <div className="min-w-0">
+          <Select
+            value={draft.value}
+            onValueChange={(next) => {
+              const choice = parseReviewDraft(next);
+              if (choice !== undefined) void draft.setValue(choice);
+            }}
+          >
+            <SelectTrigger
+              aria-labelledby={draftTitleId}
+              className="w-full sm:w-60"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REVIEW_DRAFT_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="mt-2 text-[13px] text-pretty text-muted-foreground">
+            <Phrases text={draftDescription ?? ""} />
+          </p>
+        </div>
+      </SettingRow>
+    </>
+  );
+}
+
+function GitHubSettingRows({
+  factory,
+  issueIntake,
+  pullRequestReview,
+}: {
+  factory: Factory;
+  issueIntake: SwitchState;
+  pullRequestReview: SwitchState;
+}) {
+  const { settings } = factory;
+
+  return (
+    <>
+      {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。 */}
+      {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
+      <SwitchSettingRow
+        title="Issue からの追加"
+        description="ラベルを付けた Issue から、作業項目を足します。"
+        checked={issueIntake.checked}
+        onCheckedChange={(next) => void issueIntake.setChecked(next)}
+      />
+      <IssueLabelRow
+        prefix={settings.issueLabelPrefix}
+        suffix={factory.issueLabelSuffix}
+      />
+      {/* 「PR のレビュー」は、結果をファクトリーの画面で読めることを、説明で伝える。GitHub に書くかは、次の「レビューの投稿」が決める。 */}
+      <SwitchSettingRow
+        title="PR のレビュー"
+        description="ラベルを付けた PR を読んで、レビューします。結果は、ファクトリーの画面で読めます。"
+        checked={pullRequestReview.checked}
+        onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
+      />
+      {/* 投稿の2つの行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
+      {/* 開いた画面では動かさず(initial={false})、スイッチを押したときだけ、高さごと出入りする。 */}
+      {/* 畳み終えたときに、フォーカスが行き場を失っていないかを調べる。畳まれた行の中にあったフォーカスが、body へ落ちたままにしないため。 */}
+      <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
+        {pullRequestReview.checked && (
+          <HeightReveal key="review-posting">
+            {/* 行どうしの線(最初の行の上の線を引かない決まり)が、この箱の中でも続くよう、箱の上の線は、中の箱が引く。 */}
+            <div className="border-t border-border">
+              <ReviewPostingRows settings={settings} />
+            </div>
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+/**
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方の行を置く。
+ *
+ * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
+ * レビューの投稿と書き方の行は、「PR のレビュー」が入っている間だけ出す。
+ * `factory` は、ルートの loader が読んだファクトリーの状態。
+ * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
+ * `issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。
+ */
+export function GitHubSettings({
+  factory,
+  issueIntake,
+  pullRequestReview,
+}: {
+  factory: Factory | null;
+  issueIntake: SwitchState;
+  pullRequestReview: SwitchState;
+}) {
+  return factory === null ? (
+    <SettingsLoadFailed message="GitHub の設定を読めませんでした。" />
+  ) : (
+    <GitHubSettingRows
+      factory={factory}
+      issueIntake={issueIntake}
+      pullRequestReview={pullRequestReview}
+    />
+  );
+}

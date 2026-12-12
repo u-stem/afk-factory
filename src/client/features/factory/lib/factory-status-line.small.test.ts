@@ -23,7 +23,6 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       issueIntake: false,
       pullRequestReview: false,
       pullRequestReviewPosting: false,
-      reviewMention: "self",
       reviewDraft: "others",
       timeLimitMinutes: 30,
       budgetUsd: 5,

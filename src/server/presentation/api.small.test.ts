@@ -4134,7 +4134,6 @@ describe("GET /api/factory", () => {
           issueIntake: false,
           pullRequestReview: false,
           pullRequestReviewPosting: false,
-          reviewMention: "self",
           reviewDraft: "others",
           timeLimitMinutes: 60,
           budgetUsd: 10,

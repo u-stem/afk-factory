@@ -301,8 +301,6 @@ const CASES: readonly Case[] = [
         "Turning it on lets work start without a person adding an item, so the user changes it on the screen only (docs/development/entries.md).",
       pullRequestReviewPosting:
         "Turning it on lets the factory write to GitHub under the login of the user, so the user changes it on the screen only (docs/development/entries.md).",
-      reviewMention:
-        "It decides whom a posted review calls; it goes with the posting setting, which is for the screen.",
       reviewDraft:
         "It decides whether a posted review is a draft or is sent at once; it goes with the posting setting, which is for the screen.",
       timeLimitMinutes: SETTING_HIDDEN,

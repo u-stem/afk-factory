@@ -18,7 +18,6 @@ export type ReviewPullRequestFixture = {
   readonly number: number;
   readonly labeledAt: string;
   readonly authorId?: string;
-  readonly authorLogin?: string;
   readonly isCrossRepository?: boolean;
   readonly files?: readonly string[];
   /** 真なら、利用者の未送信のレビューが既にある。`"factory"` なら、ファクトリーの印を持つ。 */
@@ -59,7 +58,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 12,
     labeledAt: "2026-12-02T09:30:00.000Z",
     authorId: "U_contributor",
-    authorLogin: "contributor",
     isCrossRepository: true,
     files: ["docs/setup.md"],
   },
@@ -69,7 +67,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 13,
     labeledAt: "2026-12-02T09:40:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/deploy.md"],
     pendingReview: true,
   },
@@ -79,7 +76,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 14,
     labeledAt: "2026-12-02T09:50:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/faq.md"],
   },
   off: {
@@ -95,7 +91,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 15,
     labeledAt: "2026-12-02T10:10:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/release.md"],
     pendingReview: "factory",
   },
@@ -105,7 +100,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 16,
     labeledAt: "2026-12-02T10:20:00.000Z",
     authorId: "U_contributor",
-    authorLogin: "contributor",
     isCrossRepository: true,
     files: ["docs/glossary.md"],
     discardsDrafts: true,
@@ -124,7 +118,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 17,
     labeledAt: "2026-12-02T10:40:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/contact.md"],
   },
   capped: {

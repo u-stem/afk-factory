@@ -99,8 +99,6 @@ function reader(
 }
 
 const USER = { __typename: "User", id: "U_me" };
-// 書いた人は、ログイン名も持つ。ラベルの出来事の行為者と、編集した人は、持たない。
-const AUTHOR = { ...USER, login: "me" };
 
 function pullRequestNode(
   id: string,
@@ -712,7 +710,7 @@ describe("readPullRequest", () => {
             headRefOid: HEAD,
             lastEditedAt: null,
             editor: null,
-            author: AUTHOR,
+            author: USER,
             repository: { id: "R_1", nameWithOwner: "acme/blog" },
             labels: { nodes: [{ name: "afk-agent" }] },
             timelineItems: {
@@ -746,7 +744,6 @@ describe("readPullRequest", () => {
         id: "PR_1",
         state: "open",
         authorId: "U_me",
-        authorLogin: "me",
         isCrossRepository: false,
         headSha: HEAD,
         repositoryId: "R_1",
@@ -821,24 +818,7 @@ describe("readPullRequest", () => {
       "PR_1",
     );
 
-    expect(
-      answer.ok && [answer.value?.authorId, answer.value?.authorLogin],
-    ).toEqual([null, null]);
-  });
-
-  test("reads no login for a user whose login is not given", async () => {
-    const answer = await reader(
-      fakeGh([snapshot({ author: USER })]),
-    ).readPullRequest("PR_1");
-
-    expect(answer.ok && answer.value?.authorLogin).toBeNull();
-  });
-
-  test("asks for the login of the author", async () => {
-    await reader(fakeGh([snapshot()])).readPullRequest("PR_1");
-
-    const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
-    expect(query).toContain("author { __typename login");
+    expect(answer.ok && answer.value?.authorId).toBeNull();
   });
 
   test("passes the ID as a variable, not in the text of the query", async () => {

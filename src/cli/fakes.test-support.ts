@@ -335,7 +335,6 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       issueIntake: false,
       pullRequestReview: false,
       pullRequestReviewPosting: false,
-      reviewMention: "self",
       reviewDraft: "others",
       timeLimitMinutes: 60,
       budgetUsd: 5,
