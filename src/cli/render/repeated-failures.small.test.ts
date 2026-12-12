@@ -68,6 +68,22 @@ describe("renderRepeatedFailures", () => {
     expect(lines.join("\n")).not.toContain("\u001b");
   });
 
+  test("keeps the name of a check with a line break on one line", () => {
+    const report = repeatedFailures();
+    const lines = renderRepeatedFailures(
+      toSafe({
+        ...report,
+        groups: report.groups.map((group) => ({
+          ...group,
+          failedCheck: "li\nnt\tfast",
+        })),
+      }),
+      PLAIN,
+    );
+
+    expect(lines[4]).toBe("acme/web  検証が通りませんでした（li nt fast）");
+  });
+
   test("says that no failure repeated", () => {
     expect(
       renderRepeatedFailures(toSafe(repeatedFailures({ groups: [] })), PLAIN),

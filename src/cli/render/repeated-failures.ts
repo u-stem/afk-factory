@@ -1,5 +1,6 @@
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
+import { toOneLine } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
 import type { RepeatedFailures } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
@@ -68,8 +69,10 @@ export function renderRepeatedFailures(
   );
   const recent = report.groups.flatMap((group) => [
     "",
+    // 表を通らない行なので、サーバーの文字列に含まれる改行を、ここで1行にする。
+    // 区切りの空白2つが畳まれないよう、文字列ごとに畳む。
     env.style.bold(
-      `${group.repository}  ${FAILURE_LABELS[group.failureKind]}${group.failedCheck === null ? "" : `（${group.failedCheck}）`}`,
+      `${toOneLine(group.repository)}  ${FAILURE_LABELS[group.failureKind]}${group.failedCheck === null ? "" : `（${toOneLine(group.failedCheck)}）`}`,
     ),
     ...formatTable(
       group.evidence.map((run) => ({

@@ -21,7 +21,7 @@ export const UNTIL_OPTION: OptionSpec = {
 };
 
 /** 日付で絞った期間。省いた側は undefined で、端を置かない。 */
-export type Period = {
+type Period = {
   readonly since: string | undefined;
   readonly until: string | undefined;
 };
