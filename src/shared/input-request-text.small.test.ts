@@ -256,8 +256,19 @@ describe("inputFactRows with informativeOnly", () => {
     expect(informativeRow("動いていた時間", FACTS)).toBeUndefined();
   });
 
+  test("keeps the active time on a stop at the time limit, which the attempt row does not show", () => {
+    expect(informativeRow("動いていた時間", FACTS, "time_exceeded")).toEqual({
+      label: "動いていた時間",
+      text: "12 分",
+    });
+  });
+
   test("leaves out the cost that the attempt row below shows", () => {
     expect(informativeRow("費用", FACTS)).toBeUndefined();
+  });
+
+  test("leaves out the cost on a stop at the time limit too", () => {
+    expect(informativeRow("費用", FACTS, "time_exceeded")).toBeUndefined();
   });
 
   test("keeps the number of fixes when a fix was made", () => {

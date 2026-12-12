@@ -125,13 +125,14 @@ function hasNothingToCheck(facts: InputFacts): boolean {
  * 事実を丸ごと読めなかったときは、止まった理由の行(あれば)と、読めなかったことを言う1行だけを返す。
  *
  * 画面のカードは、`informativeOnly` で、同じ画面の知らせの帯と回の行がすでに言う行を省く。
- * 動いていた時間と費用は、カードのすぐ下の回の行が出す。
+ * 費用は、カードのすぐ下の回の行が同じ値を出す。
+ * 動いていた時間は、回の行が出す時間(始めてから終わるまで)と別の数なので、時間の上限で止まったときだけ出す。上限が数えるのは、この時間である。
  * 直した回数は、直していれば出し、0 回なら出さない。
  * 変えたファイルは、何もコミットしなかった止まりで、変えたファイルが 0 件のときに出さない。帯が同じことを言う。
  * 人の確認が要る変更は、変えたファイルも、コミットしていない変更も、印もないときに出さない。「なし」は、確かめる対象がないので、何も言わない。
  * 読めなかった欄が混じるときは、ないと言い切れないので、省かない。
  *
- * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。`informativeOnly` では、何もコミットしなかった止まりかも決める。
+ * @param failureKind 止まった実行の失敗の種類。止まった理由の文になる。`informativeOnly` では、何もコミットしなかった止まりと、時間の上限の止まりかも決める。
  * @param facts 事実。保存した値を読み戻せなかったときは null。
  * @param options `withReason` は、止まった理由の行を先頭に置くか。画面のカードは、同じ理由を別の場所で出すので置かない。`afkctl show` は置く。`informativeOnly` は、画面のカードだけが真にする。`afkctl show` は、隣に回の行も帯もないので、省かない。
  * @returns 並べる行。止まった理由(`withReason` のとき)、通らなかった検証、直した回数、動いていた時間、費用、変えたファイル、コミットしていない変更、人の確認が要る変更の順。
@@ -157,11 +158,16 @@ export function inputFactRows(
     label: "直した回数",
     text: `${facts.fixCount} 回（上限 ${facts.fixLimit} 回）`,
   };
+  const activeTime: InputFactRow = {
+    label: "動いていた時間",
+    text: formatMinutes(facts.activeMs),
+  };
   if (options.informativeOnly === true) {
     return [
       ...reason,
       ...failedCheck,
       ...(facts.fixCount > 0 ? [fixCount] : []),
+      ...(failureKind === "time_exceeded" ? [activeTime] : []),
       ...(failureKind === "no_commits" && facts.changes?.files === 0
         ? []
         : [changesRow(facts)]),
@@ -173,7 +179,7 @@ export function inputFactRows(
     ...reason,
     ...failedCheck,
     fixCount,
-    { label: "動いていた時間", text: formatMinutes(facts.activeMs) },
+    activeTime,
     { label: "費用", text: formatUsd(facts.costUsd) },
     changesRow(facts),
     ...uncommittedRows(facts),
