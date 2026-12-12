@@ -360,8 +360,10 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     listPullRequestCreations(repository, prNumber) {
-      // 表記と番号に index はないので、表を端から調べる。
-      // 1回に読むのは、レビューの項目の詳細を開いたときだけで、実行は1日に数十行しか増えないので、数万行になるまでは、調べる時間は気にならない。
+      // PR の番号に index はなく、`lower(repository)` は、リポジトリの index を使えないので、表を端から調べる。
+      // 開いているレビューの項目の詳細は、見ている間 5 秒ごとに読み直すので、その回ごとに、この問い合わせが流れる。
+      // 実行の表は増える一方なので、いずれ重くなる。次のマイグレーションで、PR の番号の列に索引を足すか、
+      // 実行に、リポジトリの GitHub の ID の列を足して、この問い合わせを置き換える予定である。
       return db
         .select({ runId: runs.id, workItemId: runs.workItemId })
         .from(runs)
