@@ -478,6 +478,7 @@ describe("the MCP entry with a real database", () => {
       mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
       revertedMerges: { numerator: 0, denominator: 0 },
       postMergeCiFailures: { numerator: 0, denominator: 0 },
+      laterDefects: { numerator: 0, denominator: 0 },
       humanChangeRequestTotal: 0,
       humanInputTotal: 0,
       medianMsToPullRequest: null,

@@ -224,6 +224,25 @@ function humanInputCounts(
   return counts;
 }
 
+// 不具合の項目が、原因として結んだ作業項目の ID。結んでいる項目は、削除したものも含む(完全に消えた項目は、結びも消える)。
+function itemsWithDefects(
+  db: AppDatabase,
+  workItemIds: readonly string[],
+): Set<string> {
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (workItemIds.length === 0) return new Set();
+  return new Set(
+    db
+      .selectDistinct({ id: workItems.causedByWorkItemId })
+      .from(workItems)
+      .where(inArray(workItems.causedByWorkItemId, [...workItemIds]))
+      .all()
+      // `IN` が null を拾うことはないが、列の型は null を含むので、型の上だけ外す。
+      .map((row) => row.id)
+      .filter((id): id is string => id !== null),
+  );
+}
+
 function readPullRequests(
   db: AppDatabase,
   period: MetricsPeriod,
@@ -257,9 +276,9 @@ function readPullRequests(
     .all();
   const runIds = rows.map((row) => row.runId);
   const reviewed = reviewTimes(db, runIds);
-  const histories = statusHistories(db, [
-    ...new Set(rows.map((row) => row.workItemId)),
-  ]);
+  const workItemIds = [...new Set(rows.map((row) => row.workItemId))];
+  const histories = statusHistories(db, workItemIds);
+  const withDefects = itemsWithDefects(db, workItemIds);
   const requested = humanChangeRequestCounts(db, runIds);
   const findingRevisions = findingRevisionCounts(db, runIds);
   const inputs = humanInputCounts(db, runIds);
@@ -302,6 +321,7 @@ function readPullRequests(
         row.mergeCommitSha !== null && row.defaultBranch !== null,
       postMergeCi,
       reverted: row.revertedAt !== null,
+      hasLaterDefect: withDefects.has(row.workItemId),
     };
   });
 }

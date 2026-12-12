@@ -275,6 +275,7 @@ export const metrics = z.object({
   mergedWithoutHumanCommits: ratio,
   revertedMerges: ratio,
   postMergeCiFailures: ratio,
+  laterDefects: ratio,
   humanCommitTotal: count,
   humanChangeRequestTotal: count,
   findingRevisionTotal: count,

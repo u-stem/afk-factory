@@ -145,6 +145,7 @@ describe("createSqliteMetricsSource", () => {
         revertSearchable: false,
         postMergeCi: null,
         reverted: false,
+        hasLaterDefect: false,
       },
     ]);
   });
@@ -1135,5 +1136,86 @@ describe("work items of the investigation kind", () => {
     });
 
     expect(read().retryCount).toBe(0);
+  });
+});
+
+describe("bugs found after a merge", () => {
+  function addMergedItem(id: string, runId: string) {
+    addItem(id);
+    addRun(runId, id, INSIDE, { result: "succeeded", prNumber: 7 });
+    addChange(id, runId, {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+  }
+
+  function addBug(id: string, causedBy: string | null) {
+    createSqliteWorkItemRepository(db).add({
+      id,
+      source: "ui",
+      title: `Title of ${id}`,
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "todo",
+      causedBy,
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+  }
+
+  function laterDefects(): (boolean | undefined)[] {
+    return read().pullRequests.map((outcome) => outcome.hasLaterDefect);
+  }
+
+  test("reads that no bug points at a merged item", () => {
+    addMergedItem("item-a", "run-1");
+
+    expect(laterDefects()).toEqual([false]);
+  });
+
+  test("reads that a bug points at a merged item", () => {
+    addMergedItem("item-a", "run-1");
+    addBug("bug-a", "item-a");
+
+    expect(laterDefects()).toEqual([true]);
+  });
+
+  test("reads that only the item that a bug points at has one", () => {
+    addMergedItem("item-a", "run-1");
+    addMergedItem("item-b", "run-2");
+    addBug("bug-b", "item-b");
+
+    expect(laterDefects()).toEqual([false, true]);
+  });
+
+  test("counts a bug that was deleted", () => {
+    addMergedItem("item-a", "run-1");
+    addBug("bug-a", "item-a");
+    createSqliteWorkItemRepository(db).markDeleted("bug-a", INSIDE);
+
+    expect(laterDefects()).toEqual([true]);
+  });
+
+  test("does not count a bug that was purged", () => {
+    addMergedItem("item-a", "run-1");
+    addBug("bug-a", "item-a");
+    const repository = createSqliteWorkItemRepository(db);
+    repository.markDeleted("bug-a", CREATED_AT);
+    repository.purgeDeletedBefore(INSIDE.getTime(), INSIDE.getTime());
+
+    expect(laterDefects()).toEqual([false]);
+  });
+
+  test("counts an item once however many bugs point at it", () => {
+    addMergedItem("item-a", "run-1");
+    addBug("bug-a", "item-a");
+    addBug("bug-b", "item-a");
+
+    expect(laterDefects()).toEqual([true]);
   });
 });

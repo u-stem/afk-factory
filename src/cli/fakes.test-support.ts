@@ -394,6 +394,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     mergedWithoutHumanCommits: { numerator: 2, denominator: 3 },
     revertedMerges: { numerator: 1, denominator: 3 },
     postMergeCiFailures: { numerator: 0, denominator: 2 },
+    laterDefects: { numerator: 1, denominator: 3 },
     humanCommitTotal: 1,
     humanChangeRequestTotal: 1,
     findingRevisionTotal: 0,
