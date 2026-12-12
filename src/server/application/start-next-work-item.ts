@@ -59,8 +59,8 @@ import {
 } from "@/server/application/start-state";
 import {
   type ChangeRequest,
-  isFactoryEntryKind,
-  isHumanEntryKind,
+  everyEntryAnswers,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import type { GhFailure } from "@/server/domain/gh-failure";
@@ -658,7 +658,7 @@ type RevisionCandidate = {
 };
 
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
-// `includeAutomated` が偽なら、人が今頼んだ中身(`isHumanEntryKind`)を持たない依頼(GitHub のコメントだけ)は選ばない。人が今頼んだ作業ではないため。
+// `includeAutomated` が偽なら、自動進行によらず始まる中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は選ばない。人が今頼んだ作業ではないため。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
@@ -674,7 +674,7 @@ function revisionCandidate(
   for (const request of queued) {
     if (
       !includeAutomated &&
-      !request.entries.some((entry) => isHumanEntryKind(entry.kind))
+      !someEntryAnswers("startsWithoutAutoRun", request.entries)
     ) {
       continue;
     }
@@ -804,6 +804,7 @@ function continueRun(
       workItemId: stopped.workItemId,
       attempt: deps.runs.countByWorkItem(stopped.workItemId) + 1,
       repository: stopped.repository,
+      repositoryId: stopped.repositoryId ?? null,
       branch: stopped.branch,
       startedAt,
       continuesRunId: workTreeOwnerId(stopped),
@@ -875,6 +876,7 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       workItemId: origin.workItemId,
       attempt: deps.runs.countByWorkItem(origin.workItemId) + 1,
       repository: origin.repository,
+      repositoryId: origin.repositoryId ?? null,
       branch: origin.branch,
       startedAt,
       originRunId: origin.id,
@@ -890,8 +892,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
     },
     change: {
       at: startedAt,
-      // ファクトリーが自分で並べた依頼だけのときは、ファクトリーが始めた。ほかは、人の依頼として記録する。
-      actor: request.entries.every((entry) => isFactoryEntryKind(entry.kind))
+      // ファクトリーが自分で並べた依頼(衝突の解消とレビューの指摘)だけのときは、ファクトリーが始めた。ほかは、人の依頼として記録する。
+      actor: everyEntryAnswers("isQueuedByFactory", request.entries)
         ? "factory"
         : "human",
       reason: "change_requested",
@@ -1415,6 +1417,22 @@ function snapshot(
   };
 }
 
+// プロダクトに登録した、リポジトリの GitHub の ID。実行に写す。登録に ID がないか、プロダクトがなければ null。
+// 名前は、大文字と小文字を区別しない(GitHub の表記と同じ)。
+function repositoryIdOf(
+  deps: StartNextDeps,
+  productId: string,
+  repository: string,
+): string | null {
+  const registered = deps.products
+    .findById(productId)
+    ?.repositories.find(
+      (candidate) =>
+        candidate.fullName.toLowerCase() === repository.toLowerCase(),
+    );
+  return registered?.githubId ?? null;
+}
+
 // プロダクトに結んである拡張リポジトリ。結んでいないか、プロダクトがなければ null。
 function extensionOf(
   deps: StartNextDeps,
@@ -1478,6 +1496,11 @@ async function start(
     workItemId: item.id,
     attempt,
     repository: candidate.repository,
+    repositoryId: repositoryIdOf(
+      deps,
+      candidate.productId,
+      candidate.repository,
+    ),
     branch,
     startedAt,
     // 確かめたときの今の名前と、判定したコミットを、実行に写す。以後、この実行は、そのコミットだけを複製から読む。

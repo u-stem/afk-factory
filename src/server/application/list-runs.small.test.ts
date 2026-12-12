@@ -144,6 +144,7 @@ function listRuns(
     changeRequests: { listStartedByWorkItem: () => requests },
     posts: { listByWorkItem: () => recorded },
     reviewPosts: { listByWorkItem: () => reviewViews },
+    handoffs: { listByWorkItem: () => new Map() },
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
@@ -162,6 +163,7 @@ describe("createListRuns", () => {
         inputRequest: null,
         continuesInputRequest: null,
         reviewPost: null,
+        handoff: null,
       },
     ]);
   });
@@ -176,6 +178,7 @@ describe("createListRuns", () => {
       changeRequests: { listStartedByWorkItem: () => [] },
       posts: { listByWorkItem: () => [] },
       reviewPosts: { listByWorkItem: () => new Map() },
+      handoffs: { listByWorkItem: () => new Map() },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },

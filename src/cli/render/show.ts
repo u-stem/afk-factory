@@ -14,11 +14,13 @@ import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { replyPostLine } from "@/shared/reply-post-text";
 import {
   commentIntakeNotice,
-  GITHUB_SOURCE_LABEL,
+  entrySourceWords,
+  entryText,
+  hasFindingEntry,
   hasGithubEntry,
-  OUTDATED_LABEL,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
+import { reviewHandoffLine } from "@/shared/review-handoff-text";
 import { reviewStateText } from "@/shared/review-link-text";
 import {
   rereviewFacts,
@@ -206,21 +208,18 @@ function bordered(text: string, empty: string, env: RenderEnv): string[] {
 }
 
 /**
- * GitHub のコメントの出どころの行。`GitHub · src/a.ts:12 · 差分は変わっています` の形で、線を引かずに、控えめに出す。
+ * GitHub のコメントとレビューの指摘の出どころの行。`GitHub · src/a.ts:12 · 差分は変わっています` か `レビューの指摘 · src/a.ts:12`(ファイルに結ばない指摘は `レビューの指摘 · PR 全体`)の形で、線を引かずに、控えめに出す。
  *
  * 本文の行は、いつも線から始まる。この行は線がないので、本文が出どころを偽れない。
  * 場所のファイルは、サーバーの値で、洗ってある(`Safe`)。1行に直して出す。
  * 画面と端末で打った中身には、何も出さない。
  */
 function entryHeader(entry: Entry, env: RenderEnv): string[] {
-  const { github } = entry;
-  if (github === null) return [];
-  const { location } = github;
-  const parts = [
-    GITHUB_SOURCE_LABEL,
-    ...(location === null ? [] : [toOneLine(location)]),
-    ...(github.outdated ? [OUTDATED_LABEL] : []),
-  ];
+  const words = entrySourceWords(entry);
+  if (words === null) return [];
+  const parts = words.map((word) =>
+    word.path ? toOneLine(word.text) : word.text,
+  );
   return [`  ${env.style.dim(parts.join(" · "))}`];
 }
 
@@ -228,7 +227,7 @@ function entryHeader(entry: Entry, env: RenderEnv): string[] {
  * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
  *
  * 中身は、並び順に、空の行で分けて出す。説明と同じく、左に線を引く。人が書いたとは限らない文なので、後ろの「実行」の節を偽れない。
- * GitHub のコメントを含むときは、中身ごとに、出どころの行(`entryHeader`)を、線の外に置く。
+ * GitHub のコメントかレビューの指摘を含むときは、中身ごとに、出どころの行(`entryHeader`)を、線の外に置く。
  * 取り下げると、そのコメントを受け取り直さないことを、最後の行に添える。
  */
 function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
@@ -241,17 +240,18 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.timeZone,
   );
   const { entries } = changeRequest;
-  const body = hasGithubEntry(entries)
-    ? entries.flatMap((entry, index) => [
-        ...(index === 0 ? [] : [""]),
-        ...entryHeader(entry, env),
-        ...bordered(entry.body, "内容はありません。", env),
-      ])
-    : bordered(
-        entries.map((entry) => entry.body).join("\n\n"),
-        "内容はありません。",
-        env,
-      );
+  const body =
+    hasGithubEntry(entries) || hasFindingEntry(entries)
+      ? entries.flatMap((entry, index) => [
+          ...(index === 0 ? [] : [""]),
+          ...entryHeader(entry, env),
+          ...bordered(entryText(entry), "内容はありません。", env),
+        ])
+      : bordered(
+          entries.map((entry) => entryText(entry)).join("\n\n"),
+          "内容はありません。",
+          env,
+        );
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
@@ -447,7 +447,7 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
         ...request.entries.flatMap((entry, index) => [
           ...(index === 0 ? [] : [""]),
           ...entryHeader(entry, env),
-          ...bordered(entry.body, "内容はありません。", env),
+          ...bordered(entryText(entry), "内容はありません。", env),
           ...(entry.reply === null
             ? []
             : [
@@ -472,7 +472,21 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   return pauseText(run, env);
 }
 
-function runRow(run: Safe<Run>, kind: Detail["kind"], env: RenderEnv): Row {
+// 回の下に添える、指摘を元の項目の修正に渡したかの1行。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
+function handoffNote(
+  run: Safe<Run>,
+  originItem: Detail["originItem"],
+): string | undefined {
+  if (originItem === null) return undefined;
+  return reviewHandoffLine(run.handoff, originItem) ?? undefined;
+}
+
+function runRow(
+  run: Safe<Run>,
+  kind: Detail["kind"],
+  originItem: Detail["originItem"],
+  env: RenderEnv,
+): Row {
   const { style } = env;
   const details = [
     ...(run.originRunId === null ? [] : [revisionMarkOf(run)]),
@@ -482,7 +496,8 @@ function runRow(run: Safe<Run>, kind: Detail["kind"], env: RenderEnv): Row {
     formatUsd(run.costUsd),
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
   ].join(" · ");
-  const reason = runReason(run, env);
+  // 失敗か一時停止の理由と、指摘を渡したかの行は、同じ回に並ばない。
+  const reason = runReason(run, env) ?? handoffNote(run, originItem);
   return {
     cells: [
       { text: `${run.attempt} 回目`, paint: style.dim },
@@ -803,7 +818,7 @@ export function renderDetail(
   lines.push(
     style.bold(`実行 (${runs.length})`),
     ...formatTable(
-      runs.map((run) => runRow(run, detail.kind, env)),
+      runs.map((run) => runRow(run, detail.kind, detail.originItem, env)),
       {
         align: ["left", "left", "left"],
         flex: 2,

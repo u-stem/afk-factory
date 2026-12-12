@@ -1333,6 +1333,7 @@ function WorkItemDetailView({
                 rereviewPending={item.rereviewPending}
                 itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
+                originNumber={item.originItem?.number ?? null}
                 now={now}
               />
             </>

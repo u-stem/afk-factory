@@ -52,26 +52,32 @@ describe("automatedStreak", () => {
     expect(automatedStreak([])).toBe(0);
   });
 
+  const COUNTED = { hasHumanEntry: false, countsTowardStreak: true };
+  const HUMAN = { hasHumanEntry: true, countsTowardStreak: false };
+  const FINDINGS_ONLY = { hasHumanEntry: false, countsTowardStreak: false };
+
   test("counts the requests that hold no entry that a person typed", () => {
-    expect(
-      automatedStreak([{ hasHumanEntry: false }, { hasHumanEntry: false }]),
-    ).toBe(2);
+    expect(automatedStreak([COUNTED, COUNTED])).toBe(2);
   });
 
   test("stops at the newest request that holds an entry that a person typed", () => {
-    expect(
-      automatedStreak([
-        { hasHumanEntry: false },
-        { hasHumanEntry: true },
-        { hasHumanEntry: false },
-      ]),
-    ).toBe(1);
+    expect(automatedStreak([COUNTED, HUMAN, COUNTED])).toBe(1);
   });
 
   test("is zero when the newest request holds an entry that a person typed", () => {
-    expect(
-      automatedStreak([{ hasHumanEntry: true }, { hasHumanEntry: false }]),
-    ).toBe(0);
+    expect(automatedStreak([HUMAN, COUNTED])).toBe(0);
+  });
+
+  test("does not count a request of review findings only", () => {
+    expect(automatedStreak([COUNTED, FINDINGS_ONLY, COUNTED])).toBe(2);
+  });
+
+  test("does not stop at a request of review findings only", () => {
+    expect(automatedStreak([FINDINGS_ONLY, COUNTED, HUMAN, COUNTED])).toBe(1);
+  });
+
+  test("is zero when only review findings started runs", () => {
+    expect(automatedStreak([FINDINGS_ONLY, FINDINGS_ONLY])).toBe(0);
   });
 });
 

@@ -251,6 +251,7 @@ describe("carriedEntries", () => {
                 runId: "run-r1",
                 withdrawn: false,
                 hasHumanEntry: false,
+                countsTowardStreak: true,
                 factoryOnly: false,
               },
             ],
@@ -371,6 +372,23 @@ describe("carriedEntries", () => {
         ).toEqual(["Body of a"]);
       },
     );
+
+    test("still copies the comments of the run before a request of findings of a review", () => {
+      const findings = request(
+        [
+          githubEntry("finding", {
+            kind: "review_finding",
+            github: null,
+            body: "Finding.",
+          }),
+        ],
+        { id: "req-findings", requestedAt: LATER, runId: null },
+      );
+
+      expect(carry([findings, failed]).map((entry) => entry.body)).toEqual([
+        "Body of a",
+      ]);
+    });
 
     test("copies nothing from the request of the factory itself, when nothing is before it", () => {
       expect(

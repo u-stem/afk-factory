@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 
@@ -22,18 +23,23 @@ import {
   type ChangeRequestEntryKind,
   type ChangeRequestReply,
   CONFLICT_ENTRY_KINDS,
+  entryKindsAnswering,
+  type EntryQuestion,
   FACTORY_ENTRY_KINDS,
+  type FindingEntryOrigin,
   type GithubEntryOrigin,
-  HUMAN_ENTRY_KINDS,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
+  isFindingEntryKind,
   isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
+import { isFindingSeverity } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
   changeRequests,
+  reviewFindingHandoffs,
 } from "@/server/infrastructure/db/schema";
 
 // 実行を始めていなくて、取り下げてもいない依頼。
@@ -67,7 +73,7 @@ function toReply(
 }
 
 // 中身の行の、GitHub の列を読み戻す。GitHub のコメント(`isGithubEntryKind`)は、ID と整数の ID と書いた時刻を必ず持つ。
-// 人が今頼んだ種別と、ファクトリーが並べた種別は、どの列も NULL である。種別と列が食い違う行は、正しくない行として扱う。
+// GitHub のコメントでない種別(人が今頼んだ種別、ファクトリーが並べた種別、レビューの指摘)は、どの列も NULL である。種別と列が食い違う行は、正しくない行として扱う。
 function toGithubOrigin(
   row: typeof changeRequestEntries.$inferSelect,
   kind: ChangeRequestEntryKind,
@@ -103,6 +109,14 @@ function toGithubOrigin(
     outdated: row.outdated ?? false,
     commentedAt,
   };
+}
+
+// 問いに「はい」と答える種別の並びを、`in (...)` の中に入れる SQL にする。値は束縛して渡す。
+function kindList(question: EntryQuestion): SQL {
+  return sql.join(
+    entryKindsAnswering(question).map((kind) => sql`${kind}`),
+    sql`, `,
+  );
 }
 
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
@@ -153,6 +167,44 @@ export function insertRequest(
       entries.map((entry, position) => toEntryRow(entry, row.id, position)),
     )
     .run();
+  insertFindingOrigins(tx, entries);
+}
+
+/**
+ * レビューの指摘の中身の、出どころを書く。指摘でない中身は、何も書かない。
+ *
+ * 中身の行を書いた後に、同じトランザクションで呼ぶ。指摘の種別なのに出どころがない中身は、書いた側の誤りなので、例外にする。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param entries 書いた中身。
+ */
+function insertFindingOrigins(
+  tx: Transaction,
+  entries: readonly NewChangeRequestEntry[],
+): void {
+  const rows = entries.flatMap((entry) => {
+    if (!isFindingEntryKind(entry.kind)) return [];
+    const { finding } = entry;
+    if (finding == null) {
+      throw new Error(
+        `Change request entry ${entry.id} is a review finding without its origin`,
+      );
+    }
+    return [
+      {
+        entryId: entry.id,
+        reviewRunId: finding.reviewRunId,
+        findingIndex: finding.index,
+        reviewedHeadSha: finding.reviewedHeadSha,
+        severity: finding.severity,
+        path: finding.path,
+        line: finding.line,
+        title: finding.title,
+      },
+    ];
+  });
+  if (rows.length === 0) return;
+  tx.insert(reviewFindingHandoffs).values(rows).run();
 }
 
 /**
@@ -183,6 +235,67 @@ export function appendEntries(
       ),
     )
     .run();
+  insertFindingOrigins(tx, entries);
+}
+
+// 中身の ID から、レビューの指摘の出どころの行を引く。1回の問い合わせで、中身のすべてを読む。
+// 1回に渡す ID の数は、SQLite の変数の上限に収める。
+const FINDING_CHUNK = 500;
+
+function findingOrigins(
+  db: AppDatabase,
+  entryIds: readonly string[],
+): Map<string, typeof reviewFindingHandoffs.$inferSelect> {
+  const found = new Map<string, typeof reviewFindingHandoffs.$inferSelect>();
+  for (let start = 0; start < entryIds.length; start += FINDING_CHUNK) {
+    const rows = db
+      .select()
+      .from(reviewFindingHandoffs)
+      .where(
+        inArray(
+          reviewFindingHandoffs.entryId,
+          entryIds.slice(start, start + FINDING_CHUNK),
+        ),
+      )
+      .all();
+    for (const row of rows) found.set(row.entryId, row);
+  }
+  return found;
+}
+
+// 中身の指摘の出どころを読み戻す。レビューの指摘(`isFindingEntryKind`)は、行を必ず持つ。ほかの種別が行を持つ行は、正しくない行として扱う。
+function toFindingOrigin(
+  entryId: string,
+  kind: ChangeRequestEntryKind,
+  row: typeof reviewFindingHandoffs.$inferSelect | undefined,
+): FindingEntryOrigin | null {
+  if (!isFindingEntryKind(kind)) {
+    if (row !== undefined) {
+      throw new Error(
+        `Invalid change request entry row ${entryId}: finding origin on a ${kind} entry`,
+      );
+    }
+    return null;
+  }
+  if (row === undefined) {
+    throw new Error(
+      `Invalid change request entry row ${entryId}: finding origin missing`,
+    );
+  }
+  if (!isFindingSeverity(row.severity)) {
+    throw new Error(
+      `Invalid change request entry row ${entryId}: severity invalid_value`,
+    );
+  }
+  return {
+    reviewRunId: row.reviewRunId,
+    index: row.findingIndex,
+    reviewedHeadSha: row.reviewedHeadSha,
+    severity: row.severity,
+    path: row.path,
+    line: row.line,
+    title: row.title,
+  };
 }
 
 // 依頼の行に、中身を並び順に付ける。種別は DB では検査しない文字列なので、読み戻すときに確かめる。
@@ -204,6 +317,10 @@ function toChangeRequests(
     )
     .orderBy(asc(changeRequestEntries.position), asc(changeRequestEntries.id))
     .all();
+  const findings = findingOrigins(
+    db,
+    entryRows.map((entry) => entry.id),
+  );
   const byRequest = new Map<string, ChangeRequestEntry[]>();
   for (const entry of entryRows) {
     const { kind } = entry;
@@ -213,11 +330,14 @@ function toChangeRequests(
       );
     }
     const entries = byRequest.get(entry.changeRequestId) ?? [];
+    const finding = toFindingOrigin(entry.id, kind, findings.get(entry.id));
     entries.push({
       id: entry.id,
       kind,
       body: entry.body,
       github: toGithubOrigin(entry, kind),
+      // レビューの指摘だけが持つ。ほかの種別は、項目ごと持たない。
+      ...(finding === null ? {} : { finding }),
       reply: toReply(entry),
     });
     byRequest.set(entry.changeRequestId, entries);
@@ -348,17 +468,19 @@ export function createSqliteChangeRequestRepository(
           id: changeRequests.id,
           runId: changeRequests.runId,
           withdrawnAt: changeRequests.withdrawnAt,
-          // 中身の本文は読まない。人が今頼んだ中身があるかだけを、1つの文で決める。
+          // 中身の本文は読まない。種別を持つ中身があるかだけを、1つの文で決める。
           // drizzle は、1つの表だけを読む文では、列の表の名前を省く。相関する副問い合わせは、表の名前を書く。
-          // 種別の並びは `HUMAN_ENTRY_KINDS` で、値は束縛して渡す。
-          hasHumanEntry: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${sql.join(
-            HUMAN_ENTRY_KINDS.map((kind) => sql`${kind}`),
-            sql`, `,
+          // 種別の並びは、問い(`ENTRY_QUESTIONS`)から導き、値は束縛して渡す。
+          hasHumanEntry: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${kindList(
+            "resetsAutomatedStreak",
+          )}))`,
+          // GitHub のコメントだけの実行の連なりに数える中身を、1件でも持つ依頼。レビューの指摘だけの依頼は、持たない。
+          countsTowardStreak: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${kindList(
+            "countsTowardAutomatedStreak",
           )}))`,
           // ファクトリーが並べた種別以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
-          factoryOnly: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${sql.join(
-            FACTORY_ENTRY_KINDS.map((kind) => sql`${kind}`),
-            sql`, `,
+          factoryOnly: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${kindList(
+            "isQueuedByFactory",
           )}))`,
         })
         .from(changeRequests)
@@ -375,6 +497,7 @@ export function createSqliteChangeRequestRepository(
           runId: row.runId,
           withdrawn: row.withdrawnAt !== null,
           hasHumanEntry: row.hasHumanEntry === 1,
+          countsTowardStreak: row.countsTowardStreak === 1,
           factoryOnly: row.factoryOnly === 1,
         }));
     },
@@ -455,6 +578,7 @@ export function createSqliteChangeRequestRepository(
               ),
             )
             .run();
+          insertFindingOrigins(tx, carried);
           return true;
         },
         { behavior: "immediate" },

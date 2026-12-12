@@ -2147,6 +2147,109 @@ describe("a revision run", () => {
     });
   });
 
+  describe("a request that holds review findings", () => {
+    // レビューの指摘の依頼。指摘は、`reviewedHeadSha` の上で書かれた。
+    function findings(reviewedHeadSha: string): ChangeRequest {
+      return {
+        ...REQUEST,
+        entries: [
+          {
+            id: "entry-f",
+            kind: "review_finding",
+            github: null,
+            finding: {
+              reviewRunId: "run-review",
+              index: 0,
+              reviewedHeadSha,
+              severity: "major",
+              path: "src/a.ts",
+              line: 3,
+              title: "Reads twice",
+            },
+            body: "The second read can be stale.",
+            reply: null,
+          },
+        ],
+      };
+    }
+    const FINDINGS = findings(REMOTE_HEAD);
+    const MOVED = findings("8".repeat(40));
+
+    test.each<[string, string | null]>([
+      ["someone else pushed", "9".repeat(40)],
+      ["the factory has no record of its push", null],
+    ])(
+      "fails with head_changed when %s after the factory pushed last",
+      async (_case, lastPushed) => {
+        const world = setUp({ request: FINDINGS, lastPushed });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "failed",
+          failureKind: "head_changed",
+        });
+      },
+    );
+
+    test("fails with head_changed when the head is not the commit the review looked at", async () => {
+      const world = setUp({ request: MOVED, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "head_changed",
+      });
+    });
+
+    test("says which commit the review looked at", async () => {
+      const world = setUp({ request: MOVED, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain("8".repeat(40));
+    });
+
+    test("does not call the agent when the head is not the commit the review looked at", async () => {
+      const world = setUp({ request: FINDINGS, lastPushed: null });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("puts the work item back in review so that the person sees the failure", async () => {
+      const world = setUp({ request: FINDINGS, lastPushed: null });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "head_changed", runId: "run-2" }],
+      ]);
+    });
+
+    test("goes on when the head is the commit that the review looked at and the factory pushed last", async () => {
+      const world = setUp({ request: FINDINGS, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    test("goes on whatever the head is once a typed entry is queued with it", async () => {
+      const mixed: ChangeRequest = {
+        ...FINDINGS,
+        entries: [...FINDINGS.entries, ...REQUEST.entries],
+      };
+      const world = setUp({ request: mixed, lastPushed: null });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+  });
+
   describe("a run that lost the pull request it revises", () => {
     test.each<[string, Partial<Run>]>([
       ["start commit", { startSha: null }],

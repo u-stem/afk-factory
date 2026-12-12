@@ -562,6 +562,15 @@ describe("createGetFactory", () => {
       expect((await getFactory()).attention).toEqual([]);
     });
 
+    test("lists nothing when every entry was a finding of a review", async () => {
+      const { getFactory } = setUp({
+        answeredRevisions: [{ run: answered, reason: "request_answered" }],
+        started: [startedWith("review_finding", "review_finding")],
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
     test.each<[string, ChangeRequestEntryKind[]]>([
       ["a conflict that a human asked to resolve", ["conflict"]],
       [

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  answersEntryQuestion,
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   AUTO_CONFLICT_ENTRY_BODY,
@@ -8,17 +9,22 @@ import {
   type ChangeRequestEntryKind,
   type ChangeRequestReplyKind,
   CONFLICT_ENTRY_BODY,
+  entryKindsAnswering,
   entryLocation,
-  HUMAN_ENTRY_KINDS,
+  entryOriginOf,
+  type EntryQuestion,
+  everyEntryAnswers,
+  findingLocation,
   isChangeRequestEntryKind,
   isChangeRequestReplyKind,
   isConflictEntryKind,
   isFactoryEntryKind,
+  isFindingEntryKind,
   isGithubEntryKind,
-  isHumanEntryKind,
   judgeChangeRequest,
   judgeNoCommitEnding,
   type NoCommitEnding,
+  someEntryAnswers,
   validateChangeRequestContent,
 } from "@/server/domain/change-request";
 import {
@@ -83,27 +89,11 @@ describe("isChangeRequestEntryKind", () => {
     ["review_comment", true],
     ["review", true],
     ["issue_comment", true],
+    ["review_finding", true],
     ["human", false],
     ["", false],
   ])("answers for %p", (value, expected) => {
     expect(isChangeRequestEntryKind(value)).toBe(expected);
-  });
-});
-
-describe("isHumanEntryKind", () => {
-  test.each<[ChangeRequestEntryKind, boolean]>([
-    ["screen", true],
-    ["conflict", true],
-    ["auto_conflict", false],
-    ["review_comment", false],
-    ["review", false],
-    ["issue_comment", false],
-  ])("answers for %p", (kind, expected) => {
-    expect(isHumanEntryKind(kind)).toBe(expected);
-  });
-
-  test("agrees with the list of the human kinds", () => {
-    expect([...HUMAN_ENTRY_KINDS]).toEqual(["screen", "conflict"]);
   });
 });
 
@@ -115,6 +105,7 @@ describe("isGithubEntryKind", () => {
     ["review_comment", true],
     ["review", true],
     ["issue_comment", true],
+    ["review_finding", false],
   ])("answers for %p", (kind, expected) => {
     expect(isGithubEntryKind(kind)).toBe(expected);
   });
@@ -128,24 +119,215 @@ describe("isFactoryEntryKind", () => {
     ["review_comment", false],
     ["review", false],
     ["issue_comment", false],
+    ["review_finding", false],
   ])("answers for %p", (kind, expected) => {
     expect(isFactoryEntryKind(kind)).toBe(expected);
   });
 });
 
-describe("the classes of the entry kinds", () => {
+describe("isFindingEntryKind", () => {
+  test.each<[ChangeRequestEntryKind, boolean]>([
+    ["screen", false],
+    ["conflict", false],
+    ["auto_conflict", false],
+    ["review_comment", false],
+    ["review", false],
+    ["issue_comment", false],
+    ["review_finding", true],
+  ])("answers for %p", (kind, expected) => {
+    expect(isFindingEntryKind(kind)).toBe(expected);
+  });
+});
+
+describe("entryOriginOf", () => {
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
-    "puts %s in exactly one of the human, GitHub and factory classes",
+    "puts %s in exactly one of the four origins",
     (kind) => {
       const classes = [
-        isHumanEntryKind(kind),
+        entryOriginOf(kind) === "human",
         isGithubEntryKind(kind),
         isFactoryEntryKind(kind),
+        isFindingEntryKind(kind),
       ].filter(Boolean);
 
       expect(classes).toHaveLength(1);
     },
   );
+});
+
+// 呼び出しごとの問いの答え。種別の抜けは、型が許さない。
+describe("the questions of the entry kinds, one for each place that asks", () => {
+  const TABLE: Record<
+    EntryQuestion,
+    Record<ChangeRequestEntryKind, boolean>
+  > = {
+    startsWithoutAutoRun: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: false,
+    },
+    isQueuedByFactory: {
+      screen: false,
+      conflict: false,
+      auto_conflict: true,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: true,
+    },
+    skipsHeadCheck: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: false,
+    },
+    isHumanAsk: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: false,
+    },
+    resetsAutomatedStreak: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: false,
+    },
+    countsTowardAutomatedStreak: {
+      screen: false,
+      conflict: false,
+      auto_conflict: true,
+      review_comment: true,
+      review: true,
+      issue_comment: true,
+      review_finding: false,
+    },
+    isCountedAsHumanRequest: {
+      screen: true,
+      conflict: true,
+      auto_conflict: false,
+      review_comment: true,
+      review: true,
+      issue_comment: true,
+      review_finding: false,
+    },
+  };
+
+  const QUESTIONS: readonly EntryQuestion[] = [
+    "startsWithoutAutoRun",
+    "isQueuedByFactory",
+    "skipsHeadCheck",
+    "isHumanAsk",
+    "resetsAutomatedStreak",
+    "countsTowardAutomatedStreak",
+    "isCountedAsHumanRequest",
+  ];
+
+  const CASES = QUESTIONS.flatMap((question) =>
+    CHANGE_REQUEST_ENTRY_KINDS.map(
+      (kind) => [question, kind, TABLE[question][kind]] as const,
+    ),
+  );
+
+  test.each(CASES)("%s for %s is %p", (question, kind, expected) => {
+    expect(answersEntryQuestion(question, kind)).toBe(expected);
+  });
+
+  test("never lets a review finding start without auto run", () => {
+    expect(answersEntryQuestion("startsWithoutAutoRun", "review_finding")).toBe(
+      false,
+    );
+  });
+
+  test("never lets a review finding skip the head check", () => {
+    expect(answersEntryQuestion("skipsHeadCheck", "review_finding")).toBe(
+      false,
+    );
+  });
+
+  test("never lets a review finding reset the streak of the comments", () => {
+    expect(
+      answersEntryQuestion("resetsAutomatedStreak", "review_finding"),
+    ).toBe(false);
+  });
+
+  test("never lets a review finding count toward the streak of the comments", () => {
+    expect(
+      answersEntryQuestion("countsTowardAutomatedStreak", "review_finding"),
+    ).toBe(false);
+  });
+
+  test("does not count a review finding as a request of a person", () => {
+    expect(
+      answersEntryQuestion("isCountedAsHumanRequest", "review_finding"),
+    ).toBe(false);
+  });
+
+  test("lists the kinds that answer yes", () => {
+    expect(entryKindsAnswering("isQueuedByFactory")).toEqual([
+      "auto_conflict",
+      "review_finding",
+    ]);
+  });
+});
+
+describe("someEntryAnswers and everyEntryAnswers", () => {
+  const FINDING = { kind: "review_finding" as const };
+  const SCREEN = { kind: "screen" as const };
+
+  test("is yes for a request that holds one entry that starts without auto run", () => {
+    expect(someEntryAnswers("startsWithoutAutoRun", [FINDING, SCREEN])).toBe(
+      true,
+    );
+  });
+
+  test("is no for a request of review findings only", () => {
+    expect(someEntryAnswers("startsWithoutAutoRun", [FINDING, FINDING])).toBe(
+      false,
+    );
+  });
+
+  test("is yes when every entry is queued by the factory", () => {
+    expect(
+      everyEntryAnswers("isQueuedByFactory", [
+        FINDING,
+        { kind: "auto_conflict" },
+      ]),
+    ).toBe(true);
+  });
+
+  test("is no when a person's entry is among them", () => {
+    expect(everyEntryAnswers("isQueuedByFactory", [FINDING, SCREEN])).toBe(
+      false,
+    );
+  });
+});
+
+describe("findingLocation", () => {
+  test("writes the file and the line", () => {
+    expect(findingLocation({ path: "src/a.ts", line: 12 })).toBe("src/a.ts:12");
+  });
+
+  test("writes only the file when the finding has no line", () => {
+    expect(findingLocation({ path: "src/a.ts", line: null })).toBe("src/a.ts");
+  });
+
+  test("has no place for a finding of the whole pull request", () => {
+    expect(findingLocation({ path: null, line: null })).toBeUndefined();
+  });
 });
 
 describe("AUTO_CONFLICT_ENTRY_BODY", () => {

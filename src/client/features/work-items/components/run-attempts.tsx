@@ -55,11 +55,12 @@ import { formatDateTime } from "@/shared/date-format";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import { REPLY_POST_LINK_LABEL, replyPostLine } from "@/shared/reply-post-text";
 import {
-  GITHUB_SOURCE_LABEL,
+  entrySourceWords,
+  entryText,
   hasGithubEntry,
-  OUTDATED_LABEL,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
+import { reviewHandoffLine } from "@/shared/review-handoff-text";
 import {
   isRevisionRun,
   REPLY_KIND_LABELS,
@@ -203,6 +204,16 @@ function AttemptPostNote({ text }: { text: string }) {
   );
 }
 
+// レビューの回の見出しの下に付け足す、指摘を元の項目の修正に渡したかの一行(`reviewHandoffLine`)。
+// ファクトリーが作った PR のレビューだけに出す。リンクは付けないので、押しても回は開閉する。
+function AttemptHandoffNote({ text }: { text: string }) {
+  return (
+    <p className="pt-0.5 text-[13px] text-muted-foreground">
+      <Phrases text={text} />
+    </p>
+  );
+}
+
 // 修正の実行と、入力を受けて続けた回を示す小さな印。回数と結果の間に置く。枠線は、色ではなく形で区別するため、控えめなトークンにする。
 // 文字は終わり方で替わる(revisionMarkOf)。色は替えない。
 function RevisionMark({ mark }: { mark: string }) {
@@ -288,18 +299,20 @@ function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
 // GitHub のコメントの出どころ。小さく控えめな文字で、文の上に置く。「GitHub」、コメントを付けた場所、差分が変わった印の順である。
 // 場所のファイルは、リポジトリが決めた名前なので、コードの字体で、どこでも折る。画面で打った中身には、何も出さない。
 function EntrySource({
-  github,
+  words,
 }: {
-  github: NonNullable<RequestEntry["github"]>;
+  words: NonNullable<ReturnType<typeof entrySourceWords>>;
 }) {
-  const { location } = github;
   return (
     <p className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-      <span>{GITHUB_SOURCE_LABEL}</span>
-      {location !== null && (
-        <span className="font-mono break-all">{location}</span>
-      )}
-      {github.outdated && <span>{OUTDATED_LABEL}</span>}
+      {words.map((word) => (
+        <span
+          key={word.text}
+          className={word.path ? "font-mono break-all" : undefined}
+        >
+          {word.text}
+        </span>
+      ))}
     </p>
   );
 }
@@ -328,15 +341,18 @@ function RequestContent({
       <p id={labelId} className="text-xs text-muted-foreground">
         {REQUEST_CONTENT_LABEL}
       </p>
-      {entries.map((entry, index) => (
-        <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
-          {entry.github !== null && <EntrySource github={entry.github} />}
-          <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-            <Phrases text={entry.body} />
-          </p>
-          {entry.reply !== null && <EntryReply reply={entry.reply} />}
-        </div>
-      ))}
+      {entries.map((entry, index) => {
+        const words = entrySourceWords(entry);
+        return (
+          <div key={entry.id} className={cn(index === 0 ? "mt-1" : "mt-3")}>
+            {words !== null && <EntrySource words={words} />}
+            <p className="text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
+              <Phrases text={entryText(entry)} />
+            </p>
+            {entry.reply !== null && <EntryReply reply={entry.reply} />}
+          </div>
+        );
+      })}
       {notice !== null && (
         <div className="mt-3">
           <ReplyPostNote post={notice} kind="notice" />
@@ -567,6 +583,7 @@ function Attempt({
   itemStatus,
   rereviewPending,
   currentPrUrl,
+  originNumber,
   now,
 }: {
   itemId: string;
@@ -581,6 +598,7 @@ function Attempt({
   itemStatus: WorkItemStatus;
   rereviewPending: "reply" | "relabel" | null | undefined;
   currentPrUrl: string | null;
+  originNumber: number | null;
   now: number;
 }) {
   const bodyId = useId();
@@ -594,6 +612,11 @@ function Attempt({
     run.id,
   );
   const postNote = attemptPostNote(run, reportNote);
+  // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
+  const handoffNote =
+    originNumber === null
+      ? null
+      : reviewHandoffLine(run.handoff, { number: originNumber });
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader
@@ -612,6 +635,7 @@ function Attempt({
               />
             )}
             {postNote !== undefined && <AttemptPostNote text={postNote} />}
+            {handoffNote !== null && <AttemptHandoffNote text={handoffNote} />}
           </>
         }
         title={
@@ -783,6 +807,7 @@ export function RunAttempts({
   rereviewPending,
   itemKind,
   currentPrUrl,
+  originNumber,
   now,
 }: {
   itemId: string;
@@ -795,6 +820,8 @@ export function RunAttempts({
   rereviewPending?: "reply" | "relabel" | null | undefined;
   itemKind: WorkItemKind;
   currentPrUrl: string | null;
+  /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */
+  originNumber: number | null;
   now: number;
 }) {
   // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
@@ -837,6 +864,7 @@ export function RunAttempts({
               itemStatus={itemStatus}
               rereviewPending={rereviewPending}
               currentPrUrl={currentPrUrl}
+              originNumber={originNumber}
               now={now}
             />
           ))}

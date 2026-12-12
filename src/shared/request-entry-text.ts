@@ -17,6 +17,72 @@ export const GITHUB_SOURCE_LABEL = "GitHub";
 /** コメントを付けた差分が、その後に変わったことの印。行がなくなったコメントに付く。 */
 export const OUTDATED_LABEL = "差分は変わっています";
 
+/** レビューの指摘の出どころの印。ファクトリーが作った PR への、ファクトリーのレビューの指摘に付く。 */
+export const FINDING_SOURCE_LABEL = "レビューの指摘";
+
+/** レビューの指摘が、特定のファイルに結ばない(PR 全体への指摘)ときの場所の語。 */
+export const FINDING_WHOLE_PULL_REQUEST = "PR 全体";
+
+/**
+ * 依頼の中身が、レビューの指摘かを答える。
+ *
+ * @param entries 依頼の中身。
+ */
+export function hasFindingEntry(
+  entries: readonly { readonly finding?: object | null }[],
+): boolean {
+  return entries.some((entry) => entry.finding != null);
+}
+
+/**
+ * 依頼の中身の出どころの行を、語の並びにする。画面は語を並べ、`afkctl` は ` · ` でつなぐ。
+ *
+ * GitHub のコメントは、「GitHub」、場所、差分が変わった印の順に並べる。
+ * レビューの指摘は、「レビューの指摘」と、場所(`path:line`。ファイルに結ばない指摘は「PR 全体」)の順に並べる。
+ * 画面と端末で打った中身には、出どころの行がない。
+ *
+ * @param entry 依頼の中身の出どころ。
+ * @returns 語の並び。出どころの行がなければ null。
+ */
+export function entrySourceWords(entry: {
+  readonly github: {
+    readonly location: string | null;
+    readonly outdated: boolean;
+  } | null;
+  readonly finding?: { readonly location: string | null } | null;
+}): readonly { readonly text: string; readonly path: boolean }[] | null {
+  const { github, finding = null } = entry;
+  if (github !== null) {
+    return [
+      { text: GITHUB_SOURCE_LABEL, path: false },
+      ...(github.location === null
+        ? []
+        : [{ text: github.location, path: true }]),
+      ...(github.outdated ? [{ text: OUTDATED_LABEL, path: false }] : []),
+    ];
+  }
+  if (finding === null) return null;
+  return [
+    { text: FINDING_SOURCE_LABEL, path: false },
+    finding.location === null
+      ? { text: FINDING_WHOLE_PULL_REQUEST, path: false }
+      : { text: finding.location, path: true },
+  ];
+}
+
+/**
+ * 依頼の中身の文を返す。レビューの指摘は、題を先頭に置き、空の行を挟んで本文を続ける。
+ *
+ * @param entry 依頼の中身。
+ */
+export function entryText(entry: {
+  readonly body: string;
+  readonly finding?: { readonly title: string } | null;
+}): string {
+  const { finding = null } = entry;
+  return finding === null ? entry.body : `${finding.title}\n\n${entry.body}`;
+}
+
 /** 並んでいる依頼が GitHub のコメントを含むときに、依頼の中身の下に添える文。 */
 export const WITHDRAW_GITHUB_NOTE =
   "GitHub のコメントを含みます。取り消した依頼のコメントは、もう受け取りません。";

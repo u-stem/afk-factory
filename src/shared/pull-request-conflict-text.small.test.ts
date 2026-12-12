@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  answersEntryQuestion,
   asksToResolveConflict as serverAsksToResolveConflict,
   CHANGE_REQUEST_ENTRY_KINDS,
-  isHumanEntryKind,
 } from "@/server/domain/change-request";
 import {
   asksToResolveConflict,
@@ -95,7 +95,9 @@ describe("holdsHumanEntry and the one of the server", () => {
   test.each(CHANGE_REQUEST_ENTRY_KINDS)(
     "answers the same for an entry of the kind %s",
     (kind) => {
-      expect(holdsHumanEntry([{ kind }])).toBe(isHumanEntryKind(kind));
+      expect(holdsHumanEntry([{ kind }])).toBe(
+        answersEntryQuestion("startsWithoutAutoRun", kind),
+      );
     },
   );
 });

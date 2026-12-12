@@ -326,6 +326,7 @@ function setUp(
     reviewLinks: {
       reviewOf: () => intake.review ?? null,
       originItemOf: () => intake.originItem ?? null,
+      originForHandoff: () => null,
     },
     settings: {
       get: () => ({

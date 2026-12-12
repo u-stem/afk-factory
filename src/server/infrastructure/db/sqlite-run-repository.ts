@@ -57,6 +57,7 @@ const RUN_COLUMNS = {
   workItemId: runs.workItemId,
   attempt: runs.attempt,
   repository: runs.repository,
+  repositoryId: runs.repositoryId,
   branch: runs.branch,
   startedAt: runs.startedAt,
   startSha: runs.startSha,
@@ -360,12 +361,14 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     listPullRequestCreations(repository, prNumber) {
-      // PR の番号に index はなく、`lower(repository)` は、リポジトリの index を使えないので、表を端から調べる。
+      // PR の番号の索引(`runs_pr_number_idx`)で絞る。リポジトリは、行ごとに表記で絞り、実行が持つ GitHub の ID(`repository_id`)は、返して、呼ぶ側が照らす。
       // 開いているレビューの項目の詳細は、見ている間 5 秒ごとに読み直すので、その回ごとに、この問い合わせが流れる。
-      // 実行の表は増える一方なので、いずれ重くなる。次のマイグレーションで、PR の番号の列に索引を足すか、
-      // 実行に、リポジトリの GitHub の ID の列を足して、この問い合わせを置き換える予定である。
       return db
-        .select({ runId: runs.id, workItemId: runs.workItemId })
+        .select({
+          runId: runs.id,
+          workItemId: runs.workItemId,
+          repositoryId: runs.repositoryId,
+        })
         .from(runs)
         .where(
           and(

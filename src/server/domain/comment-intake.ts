@@ -33,17 +33,21 @@ export type CommentHold = "head" | "overflow";
 /**
  * 画面と CLI からの依頼を挟まずに続いた、修正の実行の数を数える。
  *
- * 新しい依頼から順に見て、人が今頼んだ中身(`isHumanEntryKind`)を持つ依頼で止める。そこから先は、人が頼んだ回なので数えない。
+ * 新しい依頼から順に見て、連なりを切る中身(`resetsAutomatedStreak`: 人が今頼んだ中身)を持つ依頼で止める。そこから先は、人が頼んだ回なので数えない。
+ * レビューの指摘だけの依頼は、数えず、切りもしない(`countsTowardAutomatedStreak`)。ファクトリーが自分のレビューから並べた依頼で、GitHub のコメントの受け取りの歯止めとは別の上限を持つため。
  *
- * @param startedNewestFirst 同じ PR の、実行を始めた依頼の印(`hasHumanEntry`: 人が今頼んだ中身を持つか。`isHumanEntryKind`)。新しい順。
+ * @param startedNewestFirst 同じ PR の、実行を始めた依頼の印。新しい順。`hasHumanEntry` は連なりを切る中身を持つか、`countsTowardStreak` は連なりに数える中身を持つか。
  */
 export function automatedStreak(
-  startedNewestFirst: readonly { readonly hasHumanEntry: boolean }[],
+  startedNewestFirst: readonly {
+    readonly hasHumanEntry: boolean;
+    readonly countsTowardStreak: boolean;
+  }[],
 ): number {
   let streak = 0;
   for (const request of startedNewestFirst) {
     if (request.hasHumanEntry) break;
-    streak += 1;
+    if (request.countsTowardStreak) streak += 1;
   }
   return streak;
 }
@@ -54,7 +58,7 @@ export function automatedStreak(
  * 上限は、PR の先頭より先に見る。並んでいる依頼が、人の打った中身を持つときは、人が頼んだ回になるので、止めない。
  *
  * @param input `streak` は、続いた修正の実行の数(`automatedStreak`)。
- *   `queuedHasHumanEntry` は、並んでいる依頼が、人が今頼んだ中身(`isHumanEntryKind`)を持つか。
+ *   `queuedHasHumanEntry` は、並んでいる依頼が、連なりを切る中身(`resetsAutomatedStreak`)を持つか。
  *   `hold` は、GitHub を読んで決めた、止めている理由。止めていなければ null。
  */
 export function judgeCommentIntake(input: {
@@ -79,7 +83,7 @@ export function judgeCommentIntake(input: {
  * 依頼の中身のうち、GitHub のコメントを返す。答えを持つものも含める。
  *
  * 失敗したか、中止した修正の実行の依頼から、次の依頼へ持ち越すのに使う。
- * 人が今頼んだ中身(`isHumanEntryKind`)は、GitHub の列を持たないので、含めない。衝突の解消の依頼(`conflict`)は、失敗したら頼み直してもらう。
+ * GitHub の列を持たない中身(人が今頼んだ中身と、ファクトリーが並べた中身と、レビューの指摘)は、含めない。衝突の解消の依頼(`conflict`)は、失敗したら頼み直してもらう。レビューの指摘は、レビューの記録から並べ直す。
  * 答えは、実行が失敗しても保存される。持ち越すときは、答えを写さず、新しい中身は答えを持たない。
  * 答えがあるコメントを外すと、実行が一部だけ答えて失敗したときに、答えたコメントが、新しい依頼から消えるため。
  *

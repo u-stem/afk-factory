@@ -16,7 +16,10 @@ import {
 import { alias, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsSource } from "@/server/application/ports/metrics-source";
-import { FACTORY_ENTRY_KINDS } from "@/server/domain/change-request";
+import {
+  entryKindsAnswering,
+  FINDING_ENTRY_KINDS,
+} from "@/server/domain/change-request";
 import type {
   MetricsPeriod,
   PullRequestOutcome,
@@ -83,14 +86,20 @@ function reviewTimes(
   return times;
 }
 
-// 依頼が、ファクトリーが並べた中身だけでできているかを問う条件。中身がある依頼だけが当たる(中身がない行は、正しくない行だが、ここでは数える側に倒す)。
-// 種別の並びは `FACTORY_ENTRY_KINDS` で、値は束縛して渡す。
-function onlyFactoryEntries(): SQL {
-  const kinds = sql.join(
-    FACTORY_ENTRY_KINDS.map((kind) => sql`${kind}`),
+// 依頼が、種別のどれかの中身を1件でも持つかを問う条件。値は束縛して渡す。
+function hasEntryOfKind(kinds: readonly string[]): SQL {
+  const list = sql.join(
+    kinds.map((kind) => sql`${kind}`),
     sql`, `,
   );
-  return sql`(exists (select 1 from ${changeRequestEntries} where ${changeRequestEntries.changeRequestId} = ${changeRequests.id}) and not exists (select 1 from ${changeRequestEntries} where ${changeRequestEntries.changeRequestId} = ${changeRequests.id} and ${changeRequestEntries.kind} not in (${kinds})))`;
+  return sql`exists (select 1 from ${changeRequestEntries} where ${changeRequestEntries.changeRequestId} = ${changeRequests.id} and ${changeRequestEntries.kind} in (${list}))`;
+}
+
+// 依頼が、人が直しを求めた中身(`isCountedAsHumanRequest`)を1件も持たないかを問う条件。
+// ファクトリーが並べた中身(`auto_conflict`)と、レビューの指摘(`review_finding`)だけでできた依頼が当たる。
+// 中身がない行は、正しくない行だが、ここでは数える側(当たらない側)に倒す。
+function withoutHumanRequestEntries(): SQL {
+  return sql`(exists (select 1 from ${changeRequestEntries} where ${changeRequestEntries.changeRequestId} = ${changeRequests.id}) and not ${hasEntryOfKind(entryKindsAnswering("isCountedAsHumanRequest"))})`;
 }
 
 // 実行の、状態の履歴の行(`reason` は理由)があるかを問う条件。
@@ -101,7 +110,8 @@ function hasStatusChange(reason: string): SQL {
 // PR を作った実行ごとに、人が頼んだ修正依頼の数。実行を始めた依頼のうち、次の3つを除く。
 // - 質問に答えただけで終えた実行(履歴の理由 `request_answered`)。人が直しを求めたのではない
 // - PR がマージされるか閉じられて、中止になった実行。人の「中止」は、履歴に理由 `cancel` の行を残すが、PR の終わりによる中止は、実行の行を残さない
-// - ファクトリーが自分で並べた中身(`auto_conflict`)だけでできた依頼。人が頼んだのではない。ほかの中身と並んだ依頼は、人の中身があるので数える
+// - ファクトリーが自分で並べた中身(`auto_conflict`)と、レビューの指摘(`review_finding`)だけでできた依頼。人が頼んだのではない。ほかの中身と並んだ依頼は、人の中身があるので数える
+//   レビューの指摘の依頼は、別に数える(`findingRevisionCounts`)
 // 実行を始めていない依頼(待っているものと、始める前に取り下げたもの)は、人の手が入ったとは数えない。
 // 取り下げた時刻は見ない。実行を始めた後に取り下げても、その実行は動いたため。
 // コミットを足した実行、失敗した実行、進行中の実行、直さないと決めた実行(`request_declined`)、人が中止した実行は数える。
@@ -121,7 +131,36 @@ function humanChangeRequestCounts(
         inArray(changeRequests.originRunId, [...runIds]),
         isNotNull(changeRequests.runId),
         not(hasStatusChange("request_answered")),
-        not(onlyFactoryEntries()),
+        not(withoutHumanRequestEntries()),
+        or(ne(runs.result, "canceled"), hasStatusChange("cancel")),
+      ),
+    )
+    .groupBy(changeRequests.originRunId)
+    .all();
+  for (const row of rows) counts.set(row.runId, row.total);
+  return counts;
+}
+
+// PR を作った実行ごとに、レビューの指摘から始めた修正の数。レビューの指摘(`review_finding`)の中身を1件でも持つ、実行を始めた依頼のうち、
+// 人が頼んだ修正依頼(`humanChangeRequestCounts`)と同じ3つを除く。質問に答えただけで終えた実行と、PR の終わりで中止になった実行は、直しとして数えない。
+// 人が頼んだ中身と並んだ依頼は、人の修正依頼にも数える。2つの数は、足して使わない。
+function findingRevisionCounts(
+  db: AppDatabase,
+  runIds: readonly string[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return counts;
+  const rows = db
+    .select({ runId: changeRequests.originRunId, total: count() })
+    .from(changeRequests)
+    .innerJoin(runs, eq(runs.id, changeRequests.runId))
+    .where(
+      and(
+        inArray(changeRequests.originRunId, [...runIds]),
+        isNotNull(changeRequests.runId),
+        not(hasStatusChange("request_answered")),
+        hasEntryOfKind(FINDING_ENTRY_KINDS),
         or(ne(runs.result, "canceled"), hasStatusChange("cancel")),
       ),
     )
@@ -191,6 +230,7 @@ function readPullRequests(
   const runIds = rows.map((row) => row.runId);
   const reviewed = reviewTimes(db, runIds);
   const requested = humanChangeRequestCounts(db, runIds);
+  const findingRevisions = findingRevisionCounts(db, runIds);
   const inputs = humanInputCounts(db, runIds);
   return rows.map((row) => {
     const { closeReason } = row;
@@ -207,6 +247,7 @@ function readPullRequests(
       closeReason,
       humanCommitCount: row.humanCommitCount,
       humanChangeRequestCount: requested.get(row.runId) ?? 0,
+      findingRevisionCount: findingRevisions.get(row.runId) ?? 0,
       humanInputCount: inputs.get(row.runId) ?? 0,
       fixCount: row.fixCount,
       createdAt: row.createdAt.getTime(),

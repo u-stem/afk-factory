@@ -51,8 +51,8 @@ import {
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
   isFactoryEntryKind,
-  isHumanEntryKind,
   judgeNoCommitEnding,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
@@ -76,8 +76,9 @@ function pullRequestOf(run: Run): {
   return { startSha: run.startSha, prNumber: run.prNumber };
 }
 
-// 人が今頼んだ中身(`isHumanEntryKind`)を持たない依頼は、人が今頼んだものではなく、GitHub のコメントから始まる。
+// 先頭を確かめずに進む中身(`skipsHeadCheck`)を持たない依頼は、人が今頼んだものではなく、GitHub のコメントか、ファクトリーが並べた中身(衝突の解消、レビューの指摘)から始まる。
 // その実行は、ファクトリーが最後に push したコミットの上でだけ始める。受け取りの後に、ほかの人が push したコードの上で、動かさないため。
+// レビューの指摘の中身は、確かめを飛ばさない。さらに、レビューした版と同じかも確かめる(`rejectMovedFindingHead`)。
 // 記録がないとき(null)は、食い違いとして断る。依頼を探せないときも、打った中身がないものとして確かめる。
 function rejectUntrustedHead(
   flow: RunFlow,
@@ -86,7 +87,10 @@ function rejectUntrustedHead(
 ): void {
   const { deps, run } = flow;
   const request = deps.changeRequests.findByRunId(run.id);
-  if (request?.entries.some((entry) => isHumanEntryKind(entry.kind)) === true) {
+  if (
+    request !== undefined &&
+    someEntryAnswers("skipsHeadCheck", request.entries)
+  ) {
     return;
   }
   const pushed = deps.runs.lastPushedSha(originRunId);
@@ -94,6 +98,16 @@ function rejectUntrustedHead(
     throw new RunFailure(
       "head_changed",
       `the head of the branch ${run.branch} on origin (${head}) is not the commit the factory pushed last (${pushed ?? "unknown"})`,
+    );
+  }
+  // レビューの指摘は、レビューした版の上でだけ直す。指摘の後に、ファクトリーが push していれば、指摘の場所と文は、古い。
+  const moved = request?.entries.find(
+    (entry) => entry.finding != null && entry.finding.reviewedHeadSha !== head,
+  );
+  if (moved?.finding != null) {
+    throw new RunFailure(
+      "head_changed",
+      `the head of the branch ${run.branch} on origin (${head}) is not the commit the review looked at (${moved.finding.reviewedHeadSha})`,
     );
   }
 }
@@ -104,7 +118,7 @@ function isAutomaticRequest(request: ChangeRequest | undefined): boolean {
   return (
     request !== undefined &&
     request.entries.some((entry) => isFactoryEntryKind(entry.kind)) &&
-    !request.entries.some((entry) => isHumanEntryKind(entry.kind))
+    !someEntryAnswers("isHumanAsk", request.entries)
   );
 }
 

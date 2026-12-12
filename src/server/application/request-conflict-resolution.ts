@@ -11,8 +11,8 @@ import {
   type ChangeRequestRefusal,
   CONFLICT_ENTRY_BODY,
   isFactoryEntryKind,
-  isHumanEntryKind,
   judgeChangeRequest,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 
@@ -80,8 +80,10 @@ export function createRequestConflictResolution(deps: {
       return { ok: false, reason: "not_conflicting" };
     }
     const queued = deps.changeRequests.findQueued(workItemId);
+    // 自動進行によらず始まる中身を持つ依頼は、人が頼んだ依頼として、もう始まる。
     const queuedByHuman =
-      queued?.entries.some((entry) => isHumanEntryKind(entry.kind)) ?? false;
+      queued !== undefined &&
+      someEntryAnswers("startsWithoutAutoRun", queued.entries);
     // 人が頼んだ中身を持ち、衝突の解消を含む依頼は、もう始まる。
     if (
       queued !== undefined &&

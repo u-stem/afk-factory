@@ -41,6 +41,7 @@ import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createIntakeRound } from "@/server/application/intake-round";
@@ -152,6 +153,7 @@ import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/s
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -435,6 +437,8 @@ const replyPostStore = createSqliteReplyPostStore(db);
 const reviewPostStore = createSqliteReviewPostStore(db);
 // ファクトリーの指摘への返信の記録の保存先。再レビューを始める回が使う。
 const reviewReplyStore = createSqliteReviewReplyStore(db);
+// レビューの指摘を、元の項目の修正に渡す判断の記録の保存先。渡す回と、作業項目の詳細が使う。
+const reviewHandoffStore = createSqliteReviewHandoffStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
 // 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
@@ -1090,6 +1094,26 @@ const reviewLinks = createResolveReviewOrigin({
   issues: issueIntakeStore,
   products: productRepository,
 });
+// ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
+const handOffReviewFindings = createHandOffReviewFindings({
+  settings: settingsRepository,
+  store: reviewHandoffStore,
+  workItems: repository,
+  pullRequests: pullRequestIntakeStore,
+  origins: reviewLinks,
+  runs: runRepository,
+  github: githubReviewPullRequests,
+  products: productRepository,
+  clock: systemClock,
+  ids: uuidV7IdGenerator,
+  onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in handing off the review findings:", error);
+  },
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
@@ -1265,6 +1289,7 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
     reviewPosts: reviewPostStore,
+    handoffs: reviewHandoffStore,
     settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,
@@ -1635,6 +1660,7 @@ const issueIntakeWatcher = createRequestableWatcher(
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
 // 先に、閉じられた PR の項目の中止と、結果が出た項目の完了を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
 // その後で、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
+// 続けて、ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。記録だけから決め、GitHub には、何も書かない。再レビューを始める前に流す。始めると、項目が確認待ちを離れるため。
 // 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub には、何も書かない。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
@@ -1644,6 +1670,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
       finishClosedPullRequestItems,
       addGithubPullRequests,
       postPullRequestReviews,
+      handOffReviewFindings,
       startPullRequestRereviews,
     ],
     isStopped: () => stopped,

@@ -28,6 +28,7 @@ function merged(
     closeReason: null,
     humanCommitCount,
     humanChangeRequestCount,
+    findingRevisionCount: 0,
     humanInputCount,
     fixCount: 0,
     createdAt: 0,
@@ -224,6 +225,30 @@ describe("computeMetrics", () => {
       ).toBe(expected);
     },
   );
+
+  test("adds up the revisions of review findings of the ended pull requests apart from the human ones", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        { ...merged(0, 0), findingRevisionCount: 2 },
+        { ...closed(null, 1), findingRevisionCount: 1 },
+      ],
+    });
+
+    expect([
+      metrics.findingRevisionTotal,
+      metrics.humanChangeRequestTotal,
+    ]).toEqual([3, 1]);
+  });
+
+  test("keeps a merge that only revised review findings among the merges that no human touched", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [{ ...merged(0, 0), findingRevisionCount: 2 }],
+    });
+
+    expect(metrics.mergedUntouched).toEqual({ numerator: 1, denominator: 1 });
+  });
 
   test("adds up the human commits of the counted merges", () => {
     const metrics = computeMetrics({

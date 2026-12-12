@@ -1,0 +1,928 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
+import type { ReviewHandoffStore } from "@/server/application/ports/review-handoff-store";
+import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
+import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const START = new Date("2026-12-11T09:00:00.000Z");
+const FINISHED = new Date("2026-12-11T08:00:00.000Z");
+const HEAD = "a".repeat(40);
+const MOVED = "c".repeat(40);
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  const products = createSqliteProductRepository(db);
+  products.add({ id: "p1", name: "Blog", createdAt: START, updatedAt: START });
+  products.addRepository({
+    id: "r1",
+    productId: "p1",
+    fullName: "acme/blog",
+    githubId: "R_1",
+    createdAt: START,
+  });
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
+  return {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "The change reads the cache twice.",
+    findings: [
+      {
+        path: "src/cache.ts",
+        line: 12,
+        severity: "major",
+        title: "Reads twice",
+        body: "The second read can be stale.",
+      },
+      {
+        path: null,
+        line: null,
+        severity: "minor",
+        title: "No test",
+        body: "Nothing covers the change.",
+      },
+    ],
+    unverified: [],
+    headSha: HEAD,
+    mode: "executing",
+    executed: true,
+    unstructured: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+// ファクトリーが PR(番号 1)を作った、確認待ちの項目と、その実行。PR を作った実行は、リポジトリの ID を持つ。
+function addOrigin(
+  options: {
+    readonly repositoryId?: string | null;
+    readonly pushedSha?: string | null;
+  } = {},
+) {
+  createSqliteWorkItemRepository(db).add({
+    id: "origin",
+    title: "Origin",
+    kind: "feature",
+    description: "",
+    productId: "p1",
+    repository: null,
+    source: "ui",
+    status: "in_review",
+    createdAt: START,
+    updatedAt: START,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    id: "run-origin",
+    workItemId: "origin",
+    attempt: 1,
+    repository: "acme/blog",
+    repositoryId:
+      options.repositoryId === undefined ? "R_1" : options.repositoryId,
+    branch: "feature/origin",
+    startedAt: new Date(FINISHED.getTime() - 3_600_000),
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  runs.update("run-origin", {
+    result: "succeeded",
+    prNumber: 1,
+    prUrl: "https://github.com/acme/blog/pull/1",
+    pushedSha: options.pushedSha === undefined ? HEAD : options.pushedSha,
+  });
+}
+
+// レビューの項目(PR_1、番号 1)に、成功で終わった実行と、その記録を足す。項目は確認待ち。
+function addReview(
+  options: {
+    readonly report?: ReviewReport;
+    readonly mode?: "executing" | "read_only";
+    readonly postState?: string;
+  } = {},
+) {
+  createSqlitePullRequestIntakeStore(db).addItem({
+    item: {
+      id: "review",
+      title: "acme/blog#1 のレビュー",
+      kind: "review",
+      description: "",
+      productId: "p1",
+      repository: null,
+      source: "github_pull_request",
+      status: "todo",
+      createdAt: START,
+      updatedAt: START,
+    },
+    pullRequest: {
+      id: "PR_1",
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      number: 1,
+      url: "https://github.com/acme/blog/pull/1",
+    },
+    triggeredAt: START,
+    headSha: HEAD,
+    at: START,
+  });
+  const runs = createSqliteRunRepository(db);
+  runs.add({
+    id: "run-review",
+    workItemId: "review",
+    attempt: 1,
+    repository: "acme/blog",
+    branch: "chore/afk-2",
+    startedAt: new Date(FINISHED.getTime() - 60_000),
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  runs.update("run-review", {
+    result: "succeeded",
+    finishedAt: FINISHED,
+    reviewReport: options.report ?? report(),
+  });
+  createSqlitePullRequestReviewStore(db).record({
+    id: "review-record",
+    pullRequestId: "PR_1",
+    runId: "run-review",
+    headSha: HEAD,
+    viewerLogin: "me",
+    configSha: "b".repeat(40),
+    mode: options.mode ?? "executing",
+    trigger: "label",
+    draftPolicy: "others",
+    createdAt: FINISHED,
+  });
+  db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = 'review'`);
+  if (options.postState !== undefined) setPostState(options.postState);
+}
+
+// 投稿の記録の状態を、書くか書き換える。
+function setPostState(state: string) {
+  db.run(
+    sql`INSERT INTO pull_request_review_posts (id, review_id, state, attempts, draft, comments_read, updated_at) VALUES ('post-1', 'review-record', ${state}, 1, 0, 1, ${START.getTime()}) ON CONFLICT (id) DO UPDATE SET state = ${state}`,
+  );
+}
+
+function snapshot(
+  overrides: Partial<PullRequestSnapshot> = {},
+): PullRequestSnapshot {
+  return {
+    viewerId: "U_me",
+    viewerLogin: "me",
+    id: "PR_1",
+    state: "open",
+    authorId: "U_me",
+    isCrossRepository: false,
+    headSha: HEAD,
+    repositoryId: "R_1",
+    repositoryName: "acme/blog",
+    bodyEditedByOther: false,
+    labels: ["afk-agent"],
+    events: [
+      {
+        kind: "labeled",
+        label: "afk-agent",
+        at: new Date("2026-12-09T09:00:00.000Z"),
+        actor: { kind: "user", id: "U_me" },
+        labelUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
+      },
+    ],
+    ...overrides,
+  };
+}
+
+type World = {
+  settings: FactorySettings;
+  snapshot: () => GithubAnswer<PullRequestSnapshot | null>;
+  /** PR を読む間に呼ぶ。待っている間に状況が変わったことを、まねる。 */
+  duringRead: () => void;
+  reads: number;
+  logs: string[];
+  errors: unknown[];
+  mayStart: number;
+  ids: number;
+};
+
+// 保存先は、本物の SQLite を使う。GitHub と設定と時計だけを、偽物にする。
+// 起こし直しをまねるため、流す関数は、呼ぶたびに作り直せる。
+function setUp(
+  overrides: {
+    readonly findById?: () => undefined;
+    /** 項目を、GitHub から読んだ後だけ、見えなくする。 */
+    readonly goneAfterRead?: boolean;
+    /** 判断の書き込みの答えを、偽物にする。 */
+    readonly refuse?: ReviewHandoffStore["refuse"];
+    /** 同じレビューを、実行の ID だけ変えて、2回並べる。1つ目で止まるかを確かめる。 */
+    readonly twice?: boolean;
+    /** 書き込みの答えを、偽物にする。 */
+    readonly handOff?: ReviewHandoffStore["handOff"];
+  } = {},
+) {
+  const world: World = {
+    settings: {
+      ...DEFAULT_FACTORY_SETTINGS,
+      pullRequestReview: true,
+      pullRequestReviewPosting: true,
+    },
+    snapshot: () => ({ ok: true, value: snapshot() }),
+    duringRead: () => {},
+    reads: 0,
+    logs: [],
+    errors: [],
+    mayStart: 0,
+    ids: 0,
+  };
+  const items = createSqliteWorkItemRepository(db);
+  const pullRequests = createSqlitePullRequestIntakeStore(db);
+  const runs = createSqliteRunRepository(db);
+  const products = createSqliteProductRepository(db);
+  const origins = createResolveReviewOrigin({
+    repository: items,
+    runs,
+    pullRequests,
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    products,
+  });
+  const store = createSqliteReviewHandoffStore(db);
+  const listed: ReviewHandoffStore = {
+    ...store,
+    ...(overrides.handOff === undefined ? {} : { handOff: overrides.handOff }),
+    ...(overrides.refuse === undefined ? {} : { refuse: overrides.refuse }),
+    ...(overrides.twice === true
+      ? {
+          listUndecided: () =>
+            store
+              .listUndecided()
+              .flatMap((candidate) => [
+                candidate,
+                { ...candidate, runId: `${candidate.runId}-twin` },
+              ]),
+        }
+      : {}),
+  };
+  const build = () =>
+    createHandOffReviewFindings({
+      settings: { get: () => world.settings },
+      store: listed,
+      workItems:
+        overrides.findById !== undefined
+          ? { findById: overrides.findById }
+          : overrides.goneAfterRead === true
+            ? {
+                findById: (id) =>
+                  world.reads > 0 ? undefined : items.findById(id),
+              }
+            : items,
+      pullRequests,
+      origins,
+      runs,
+      github: {
+        readPullRequest: async () => {
+          world.reads += 1;
+          world.duringRead();
+          return world.snapshot();
+        },
+      },
+      products,
+      clock: { now: () => START },
+      ids: {
+        generate: () => {
+          world.ids += 1;
+          return `id-${world.ids}`;
+        },
+      },
+      onMayStart: () => {
+        world.mayStart += 1;
+      },
+      log: (message) => world.logs.push(message),
+      onError: (error) => world.errors.push(error),
+    });
+  return { world, store, round: build(), build };
+}
+
+function request() {
+  return createSqliteChangeRequestRepository(db).findQueued("origin");
+}
+
+describe("handing off the findings of a review of a pull request that the factory made", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  test("puts one entry for each finding into a new request of the origin item", async () => {
+    const { round } = setUp();
+
+    await round();
+
+    expect(
+      request()?.entries.map((entry) => [
+        entry.kind,
+        entry.body,
+        entry.finding?.title,
+        entry.finding?.path,
+        entry.finding?.reviewedHeadSha,
+      ]),
+    ).toEqual([
+      [
+        "review_finding",
+        "The second read can be stale.",
+        "Reads twice",
+        "src/cache.ts",
+        HEAD,
+      ],
+      ["review_finding", "Nothing covers the change.", "No test", null, HEAD],
+    ]);
+  });
+
+  test("points the request at the run that created the pull request", async () => {
+    const { round } = setUp();
+
+    await round();
+
+    expect(request()?.originRunId).toBe("run-origin");
+  });
+
+  test("records the decision and asks for a check of the start", async () => {
+    const { world, store, round } = setUp();
+
+    await round();
+
+    expect([store.findByRunId("run-review")?.outcome, world.mayStart]).toEqual([
+      "handed_off",
+      1,
+    ]);
+  });
+
+  test("logs the place and the count and no text of a finding", async () => {
+    const { world, round } = setUp();
+
+    await round();
+
+    expect(world.logs).toEqual([
+      "Handed off 2 finding(s) of the review of acme/blog#1 to a new change request",
+    ]);
+  });
+
+  test("hands off once when the round runs again", async () => {
+    const { world, round } = setUp();
+
+    await round();
+    await round();
+
+    expect([request()?.entries.length, world.reads]).toEqual([2, 1]);
+  });
+
+  test("hands off once when the server starts again between the rounds", async () => {
+    const { build, world } = setUp();
+
+    await build()();
+    await build()();
+
+    expect([request()?.entries.length, world.mayStart]).toEqual([2, 1]);
+  });
+
+  test("appends to the request that is waiting and does not ask for a check", async () => {
+    createSqliteChangeRequestRepository(db).add({
+      id: "request-0",
+      workItemId: "origin",
+      originRunId: "run-origin",
+      requestedAt: START,
+      entries: [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+    });
+    const { world, round } = setUp();
+
+    await round();
+
+    expect([
+      request()?.entries.map((entry) => entry.kind),
+      world.mayStart,
+      world.logs,
+    ]).toEqual([
+      ["screen", "review_finding", "review_finding"],
+      0,
+      [
+        "Handed off 2 finding(s) of the review of acme/blog#1 to the change request that was waiting",
+      ],
+    ]);
+  });
+
+  test("does nothing while the setting of the review is off", async () => {
+    const { world, store, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReview: false };
+
+    await round();
+
+    expect([world.reads, store.findByRunId("run-review")]).toEqual([
+      0,
+      undefined,
+    ]);
+  });
+
+  test("hands off when the post was skipped", async () => {
+    setPostState("skipped");
+    const { round } = setUp();
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("hands off without a post when the posting is off", async () => {
+    db.run(sql`DELETE FROM pull_request_review_posts`);
+    const { world, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("hands off when the review needed no post and the pull request has no draft", async () => {
+    setPostState("held");
+    const { round } = setUp();
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+});
+
+describe("waiting for the post", () => {
+  beforeEach(() => {
+    addOrigin();
+  });
+
+  test.each(["posted_draft", "posting", "waiting_pending_review", "unknown"])(
+    "waits while the post is %s, without reading the pull request",
+    async (state) => {
+      addReview({ postState: state });
+      const { world, store, round } = setUp();
+
+      await round();
+
+      expect([world.reads, store.findByRunId("run-review")]).toEqual([
+        0,
+        undefined,
+      ]);
+    },
+  );
+
+  test("waits while the post is not written and the posting is on", async () => {
+    addReview();
+    const { world, round } = setUp();
+
+    await round();
+
+    expect(world.reads).toBe(0);
+  });
+
+  test("hands off after the draft is sent", async () => {
+    addReview({ postState: "posted_draft" });
+    const { round } = setUp();
+    await round();
+
+    setPostState("posted");
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("records that it did not hand off when the person threw the draft away", async () => {
+    addReview({ postState: "discarded" });
+    const { store, round } = setUp();
+
+    await round();
+
+    expect(store.findByRunId("run-review")?.outcome).toBe("post_discarded");
+  });
+});
+
+describe("the reasons that nothing is handed off", () => {
+  async function outcomeOf(
+    prepare: (world: World) => void = () => {},
+  ): Promise<string | undefined> {
+    const { world, store, round } = setUp();
+    prepare(world);
+    await round();
+    return store.findByRunId("run-review")?.outcome;
+  }
+
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  test("records a report without findings", async () => {
+    db.run(
+      sql`UPDATE runs SET review_report = ${JSON.stringify(report({ findings: [] }))} WHERE id = 'run-review'`,
+    );
+
+    expect(await outcomeOf()).toBe("no_findings");
+  });
+
+  test("records a report that cannot be read", async () => {
+    db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-review'`);
+
+    expect(await outcomeOf()).toBe("incomplete_report");
+  });
+
+  test("records a review that did not run to the end", async () => {
+    db.run(
+      sql`UPDATE runs SET review_report = ${JSON.stringify(report({ outcome: "stopped", stopReason: "x" }))} WHERE id = 'run-review'`,
+    );
+
+    expect(await outcomeOf()).toBe("incomplete_report");
+  });
+
+  test("records the switch that is off, without reading the pull request", async () => {
+    const outcome = await outcomeOf((world) => {
+      world.settings = { ...world.settings, reviewFindingFix: false };
+    });
+
+    expect(outcome).toBe("setting_off");
+  });
+
+  test("records a review that was completed", async () => {
+    db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'review'`);
+
+    expect(await outcomeOf()).toBe("review_closed");
+  });
+
+  test("records a pull request that the factory did not make", async () => {
+    db.run(sql`UPDATE runs SET pr_number = 2 WHERE id = 'run-origin'`);
+
+    expect(await outcomeOf()).toBe("not_factory_pull_request");
+  });
+
+  test("records a pull request of another repository by the ID of the run", async () => {
+    db.run(sql`UPDATE runs SET repository_id = 'R_2' WHERE id = 'run-origin'`);
+
+    expect(await outcomeOf()).toBe("not_factory_pull_request");
+  });
+
+  test("records a repository that cannot be told by the ID", async () => {
+    db.run(sql`UPDATE runs SET repository_id = NULL WHERE id = 'run-origin'`);
+    db.run(sql`UPDATE repositories SET github_id = NULL`);
+
+    expect(await outcomeOf()).toBe("origin_unverified");
+  });
+
+  test("trusts the registered ID of the product when the run has none", async () => {
+    db.run(sql`UPDATE runs SET repository_id = NULL WHERE id = 'run-origin'`);
+
+    expect(await outcomeOf()).toBe("handed_off");
+  });
+
+  test("records a pull request that is not the current one of the item", async () => {
+    createSqliteRunRepository(db).add({
+      id: "run-origin-2",
+      workItemId: "origin",
+      attempt: 2,
+      repository: "acme/blog",
+      repositoryId: "R_1",
+      branch: "feature/origin-2",
+      startedAt: START,
+      extensionRepository: null,
+      extensionSha: null,
+    });
+    createSqliteRunRepository(db).update("run-origin-2", {
+      prNumber: 9,
+      prUrl: "https://github.com/acme/blog/pull/9",
+    });
+
+    expect(await outcomeOf()).toBe("not_current_pull_request");
+  });
+
+  test("records a review that read only", async () => {
+    db.run(
+      sql`UPDATE pull_request_reviews SET mode = 'read_only' WHERE id = 'review-record'`,
+    );
+
+    expect(await outcomeOf()).toBe("untrusted_chain");
+  });
+
+  test.each(["running", "paused", "done"])(
+    "records an origin item that is %s",
+    async (status) => {
+      db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`);
+
+      expect(await outcomeOf()).toBe("origin_not_in_review");
+    },
+  );
+
+  test("records a push of the factory after the reviewed head, without reading the pull request", async () => {
+    db.run(sql`UPDATE runs SET pushed_sha = ${MOVED} WHERE id = 'run-origin'`);
+    const { world, store, round } = setUp();
+
+    await round();
+
+    expect([store.findByRunId("run-review")?.outcome, world.reads]).toEqual([
+      "head_moved",
+      0,
+    ]);
+  });
+
+  test("records an origin run that has no record of a push", async () => {
+    db.run(sql`UPDATE runs SET pushed_sha = NULL WHERE id = 'run-origin'`);
+
+    expect(await outcomeOf()).toBe("head_unknown");
+  });
+
+  test("records the limit of the rounds", async () => {
+    for (const [index, trigger] of ["label", "reply", "reply"].entries()) {
+      const id = `earlier-${index}`;
+      db.run(
+        sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, paused_ms) VALUES (${id}, 'review', ${index + 10}, 'acme/blog', 'b', 'reporting', 0, 'succeeded', ${START.getTime() - 100_000 + index}, 0, 0, 0)`,
+      );
+      db.run(
+        sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES (${`rec-${id}`}, ${id}, 'PR_1', ${HEAD}, 'me', ${HEAD}, 'executing', ${trigger}, 'others', 0, ${FINISHED.getTime() - 1000 * (3 - index) - 5000})`,
+      );
+      db.run(
+        sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES (${id}, 'handed_off', 1, 1)`,
+      );
+    }
+    // 前の実行は、今の実行ではない。今の実行(`run-review`)が、項目の最新の実行のままであるよう、実行の始めた時刻を、後ろにする。
+    db.run(
+      sql`UPDATE runs SET started_at = ${START.getTime()}, attempt = 20 WHERE id = 'run-review'`,
+    );
+
+    expect(await outcomeOf()).toBe("limit_reached");
+  });
+});
+
+describe("reading the pull request again", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  async function outcomeOf(
+    prepare: (world: World) => void,
+  ): Promise<string | undefined> {
+    const { world, store, round } = setUp();
+    prepare(world);
+    await round();
+    return store.findByRunId("run-review")?.outcome;
+  }
+
+  test.each(["closed", "merged"] as const)(
+    "records a pull request that is %s",
+    async (state) => {
+      expect(
+        await outcomeOf((world) => {
+          world.snapshot = () => ({
+            ok: true,
+            value: snapshot({ state }),
+          });
+        }),
+      ).toBe("pull_request_closed");
+    },
+  );
+
+  test("records a pull request that cannot be found", async () => {
+    expect(
+      await outcomeOf((world) => {
+        world.snapshot = () => ({ ok: true, value: null });
+      }),
+    ).toBe("pull_request_unreadable");
+  });
+
+  test("records the label that was taken off", async () => {
+    expect(
+      await outcomeOf((world) => {
+        world.snapshot = () => ({
+          ok: true,
+          value: snapshot({ labels: [] }),
+        });
+      }),
+    ).toBe("label_missing");
+  });
+
+  test("records a label that the user did not put on", async () => {
+    expect(
+      await outcomeOf((world) => {
+        world.snapshot = () => ({
+          ok: true,
+          value: snapshot({
+            events: [
+              {
+                kind: "labeled",
+                label: "afk-agent",
+                at: new Date("2026-12-09T09:00:00.000Z"),
+                actor: { kind: "user", id: "U_other" },
+                labelUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
+              },
+            ],
+          }),
+        });
+      }),
+    ).toBe("label_not_yours");
+  });
+
+  test("records a label when the product is gone", async () => {
+    db.run(sql`UPDATE products SET deleted_at = 1`);
+
+    expect(await outcomeOf(() => {})).toBe("label_missing");
+  });
+
+  test("records a head that moved after the review", async () => {
+    expect(
+      await outcomeOf((world) => {
+        world.snapshot = () => ({
+          ok: true,
+          value: snapshot({ headSha: MOVED }),
+        });
+      }),
+    ).toBe("head_moved");
+  });
+
+  test("tries again in the next round when it cannot read the pull request", async () => {
+    const { world, store, round } = setUp();
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+
+    await round();
+
+    expect([store.findByRunId("run-review"), world.logs]).toEqual([
+      undefined,
+      [
+        "Could not read the pull request acme/blog#1 to hand off the findings (gh_network)",
+      ],
+    ]);
+  });
+
+  test("hands off in the next round after a failed read", async () => {
+    const { world, round } = setUp();
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+    await round();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("stops reading when the limit of the calls is reached", async () => {
+    const { world, round } = setUp({ twice: true });
+    world.snapshot = () => ({ ok: false, failure: "gh_rate_limited" });
+
+    await round();
+
+    expect(world.reads).toBe(1);
+  });
+
+  test("goes on to the next review when a read fails for another reason", async () => {
+    const { world, round } = setUp({ twice: true });
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+
+    await round();
+
+    expect(world.reads).toBe(2);
+  });
+
+  test("writes and logs nothing when the store says it was handed off already", async () => {
+    const { world, round } = setUp({ handOff: () => ({ kind: "already" }) });
+
+    await round();
+
+    expect(world.logs).toEqual([]);
+  });
+
+  test("does nothing when the setting of the review is turned off during the read", async () => {
+    const { world, store, round } = setUp();
+    world.duringRead = () => {
+      world.settings = { ...world.settings, pullRequestReview: false };
+    };
+
+    await round();
+
+    expect(store.findByRunId("run-review")).toBeUndefined();
+  });
+
+  test("records the origin item that left the review during the read", async () => {
+    expect(
+      await outcomeOf((world) => {
+        world.duringRead = () => {
+          db.run(
+            sql`UPDATE work_items SET status = 'running' WHERE id = 'origin'`,
+          );
+        };
+      }),
+    ).toBe("origin_not_in_review");
+  });
+
+  test("waits when the post went back to a draft during the read", async () => {
+    const { world, store, round } = setUp();
+    world.duringRead = () => setPostState("posted_draft");
+
+    await round();
+
+    expect(store.findByRunId("run-review")).toBeUndefined();
+  });
+
+  test("writes nothing when someone else decided during the read", async () => {
+    const { world, store, round } = setUp();
+    world.duringRead = () => {
+      store.refuse("run-review", "setting_off", 2, START);
+    };
+
+    await round();
+
+    expect([request(), world.logs]).toEqual([undefined, []]);
+  });
+
+  test("records that the waiting request has no room", async () => {
+    createSqliteChangeRequestRepository(db).add({
+      id: "request-0",
+      workItemId: "origin",
+      originRunId: "run-origin",
+      requestedAt: START,
+      entries: Array.from({ length: 49 }, (_, index) => ({
+        id: `typed-${index}`,
+        kind: "screen" as const,
+        body: "Fix it.",
+        github: null,
+      })),
+    });
+    const { store, world, round } = setUp();
+
+    await round();
+
+    expect([store.findByRunId("run-review")?.outcome, world.logs]).toEqual([
+      "request_full",
+      [
+        "Did not hand off the findings of the review of acme/blog#1: request_full",
+      ],
+    ]);
+  });
+
+  test("does not decide for an item that is gone", async () => {
+    const { world, store, round } = setUp({ findById: () => undefined });
+
+    await round();
+
+    expect([world.reads, store.findByRunId("run-review")]).toEqual([
+      0,
+      undefined,
+    ]);
+  });
+
+  test("records nothing when the item is gone after the read", async () => {
+    const { store, round } = setUp({ goneAfterRead: true });
+
+    await round();
+
+    expect([store.findByRunId("run-review"), request()]).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test("does not log a refusal that the store did not write", async () => {
+    const { world, round } = setUp({ refuse: () => false });
+    world.snapshot = () => ({ ok: true, value: snapshot({ state: "closed" }) });
+
+    await round();
+
+    expect(world.logs).toEqual([]);
+  });
+
+  test("hands the error of a review to the callback and goes on to the next", async () => {
+    const { world, round } = setUp({ twice: true });
+    world.snapshot = () => {
+      throw new Error("boom");
+    };
+
+    await round();
+
+    expect([world.errors.length, world.reads]).toEqual([2, 2]);
+  });
+});

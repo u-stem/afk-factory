@@ -70,6 +70,7 @@ import type { WithdrawChangeRequest } from "@/server/application/withdraw-change
 import {
   type ChangeRequestEntry,
   entryLocation,
+  findingLocation,
 } from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
@@ -411,6 +412,7 @@ const factorySettingsBody = z
     pullRequestReview: z.boolean().optional(),
     pullRequestReviewPosting: z.boolean().optional(),
     reviewDraft: z.unknown().optional(),
+    reviewFindingFix: z.boolean().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
     usageThresholdPercent: z.unknown().optional(),
@@ -669,6 +671,15 @@ function toEntryResponse(
             location: entryLocation(entry.github) ?? null,
             outdated: entry.github.outdated,
           },
+    // レビューの指摘の出どころ。画面と CLI が、出どころの印と、場所と、重さと題に使う。`location` は `ファイル:行` で、PR 全体への指摘は null になる。指摘でない種別は null。
+    finding:
+      entry.finding == null
+        ? null
+        : {
+            location: findingLocation(entry.finding) ?? null,
+            severity: entry.finding.severity,
+            title: entry.finding.title,
+          },
     reply:
       entry.reply === null
         ? null
@@ -717,6 +728,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       pullRequestReview: settings.pullRequestReview,
       pullRequestReviewPosting: settings.pullRequestReviewPosting,
       reviewDraft: settings.reviewDraft,
+      reviewFindingFix: settings.reviewFindingFix,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,
       usageThresholdPercent: settings.usageThresholdPercent,
@@ -848,6 +860,14 @@ export function toRunResponse(run: ListedRun) {
     reviewPost: toReviewPostResponse(run.reviewPost),
     // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
     reviewPostState: run.reviewPost?.post?.state ?? null,
+    // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
+    handoff:
+      run.handoff === null
+        ? null
+        : {
+            outcome: run.handoff.outcome,
+            findingCount: run.handoff.findingCount,
+          },
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。

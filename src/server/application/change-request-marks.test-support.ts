@@ -1,8 +1,8 @@
 import type { ChangeRequestMark } from "@/server/application/ports/change-request-repository";
 import {
   type ChangeRequest,
-  isFactoryEntryKind,
-  isHumanEntryKind,
+  everyEntryAnswers,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
 
 /**
@@ -21,11 +21,11 @@ export function marksOf(
       id: request.id,
       runId: request.runId,
       withdrawn: request.withdrawnAt !== null,
-      hasHumanEntry: request.entries.some((entry) =>
-        isHumanEntryKind(entry.kind),
+      hasHumanEntry: someEntryAnswers("resetsAutomatedStreak", request.entries),
+      countsTowardStreak: someEntryAnswers(
+        "countsTowardAutomatedStreak",
+        request.entries,
       ),
-      factoryOnly: request.entries.every((entry) =>
-        isFactoryEntryKind(entry.kind),
-      ),
+      factoryOnly: everyEntryAnswers("isQueuedByFactory", request.entries),
     }));
 }

@@ -1528,3 +1528,145 @@ describe("0070_remove_post_stops", () => {
     ]).toEqual(["local_path", "body_only"]);
   });
 });
+
+describe("0071_add_review_finding_handoffs", () => {
+  const FILE = "0071_add_review_finding_handoffs.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, paused_ms, pr_number)
+       VALUES ('run-1', 'item-a', 1, 'acme/web', 'feature/afk-1', 'preparing', 0, 'running', 0, 0, 0, 0, 7)`,
+    );
+    db.run(
+      `INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit)
+       VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    runMigration(FILE);
+  });
+
+  test("leaves the repository ID of an existing run empty", () => {
+    expect(db.query("SELECT repository_id FROM runs").values()).toEqual([
+      [null],
+    ]);
+  });
+
+  test("turns the setting of fixing findings on for the settings that were saved before", () => {
+    expect(
+      db.query("SELECT review_finding_fix FROM factory_settings").values(),
+    ).toEqual([[1]]);
+  });
+
+  test("indexes the runs by the number of the pull request", () => {
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'runs_pr_number_idx'",
+        )
+        .values(),
+    ).toEqual([["runs_pr_number_idx"]]);
+  });
+
+  test("starts with no decisions", () => {
+    expect(db.query("SELECT count(*) FROM review_handoffs").values()).toEqual([
+      [0],
+    ]);
+  });
+
+  test("refuses a decision of a run that does not exist", () => {
+    db.run("PRAGMA foreign_keys = ON");
+
+    expect(() =>
+      db.run(
+        "INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES ('missing', 'handed_off', 1, 0)",
+      ),
+    ).toThrow("FOREIGN KEY constraint failed");
+  });
+
+  test("refuses two decisions of one run", () => {
+    db.run(
+      "INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES ('run-1', 'handed_off', 1, 0)",
+    );
+
+    expect(() =>
+      db.run(
+        "INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES ('run-1', 'setting_off', 1, 0)",
+      ),
+    ).toThrow("UNIQUE constraint failed: review_handoffs.run_id");
+  });
+
+  test("refuses the same finding of a review twice", () => {
+    db.run("PRAGMA foreign_keys = OFF");
+    const insert = (entry: string) =>
+      db.run(
+        `INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title)
+         VALUES ('${entry}', 'run-1', 0, 'abc', 'major', 'Title')`,
+      );
+    insert("entry-1");
+
+    expect(() => insert("entry-2")).toThrow(
+      "UNIQUE constraint failed: review_finding_handoffs.review_run_id, review_finding_handoffs.finding_index",
+    );
+  });
+
+  test("keeps the findings of a review that was deleted, each with its own empty run", () => {
+    db.run("PRAGMA foreign_keys = OFF");
+    const insert = (entry: string, index: number) =>
+      db.run(
+        `INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title)
+         VALUES ('${entry}', NULL, ${index}, 'abc', 'major', 'Title')`,
+      );
+
+    expect(() => {
+      insert("entry-1", 0);
+      insert("entry-2", 0);
+    }).not.toThrow();
+  });
+});
+
+describe("0072_backfill_review_handoffs", () => {
+  const FILE = "0072_backfill_review_handoffs.sql";
+
+  function insertRun(id: string, reviewReport: string | null) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, finished_at, active_ms, cost_usd, paused_ms, review_report)
+       VALUES (?, 'item-a', 1, 'acme/web', 'feature/afk-1', 'reporting', 0, 'succeeded', 1000, 2000, 0, 0, 0, ?)`,
+      [id, reviewReport],
+    );
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    insertRun("run-with-report", "{}");
+    insertRun("run-without-report", null);
+    runMigration(FILE);
+  });
+
+  test("records a review that was finished before as decided", () => {
+    expect(
+      db
+        .query(
+          "SELECT run_id, outcome, finding_count, decided_at FROM review_handoffs",
+        )
+        .values(),
+    ).toEqual([["run-with-report", "before_handoff", 0, 2000]]);
+  });
+
+  test("records nothing for a run without a report", () => {
+    expect(
+      db
+        .query(
+          "SELECT count(*) FROM review_handoffs WHERE run_id = 'run-without-report'",
+        )
+        .values(),
+    ).toEqual([[0]]);
+  });
+});

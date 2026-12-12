@@ -2925,10 +2925,21 @@ describe("createStartNextWorkItem", () => {
         workItemId: "item-a",
         attempt: 3,
         repository: "acme/web",
+        repositoryId: null,
         branch: "feature/afk-12-3",
         startedAt: NOW,
       },
     ]);
+  });
+
+  test("records the GitHub ID of the repository that the product registered", async () => {
+    const { startNext, added } = setUp({
+      githubIds: { "acme/web": "R_1" },
+    });
+
+    await startNext();
+
+    expect(added.map((run) => run.repositoryId)).toEqual(["R_1"]);
   });
 
   test("runs the added run", async () => {
@@ -4196,6 +4207,7 @@ describe("change requests", () => {
           workItemId: "item-r",
           attempt: 3,
           repository: "acme/web",
+          repositoryId: null,
           branch: "feature/afk-9",
           startedAt: NOW,
           originRunId: "run-o",
@@ -4517,6 +4529,104 @@ describe("change requests", () => {
                 reply: null,
               },
             ],
+          },
+        ],
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+  });
+
+  // レビューの指摘だけの依頼。人が今頼んだ中身も、GitHub のコメントも持たない。
+  const FINDINGS_ONLY: ChangeRequest = {
+    ...REQUEST,
+    entries: [
+      {
+        id: "entry-f",
+        kind: "review_finding",
+        github: null,
+        finding: {
+          reviewRunId: "run-review",
+          index: 0,
+          reviewedHeadSha: SHA,
+          severity: "major",
+          path: "src/a.ts",
+          line: 3,
+          title: "Reads twice",
+        },
+        body: "The second read can be stale.",
+        reply: null,
+      },
+    ],
+  };
+  const WITH_FINDINGS_ONLY: Options = {
+    ...WITH_REQUEST,
+    requests: [FINDINGS_ONLY],
+  };
+
+  describe("a request that holds only review findings", () => {
+    test("starts while auto run is on", async () => {
+      const world = setUp(WITH_FINDINGS_ONLY);
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
+    });
+
+    test("does not start while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        settings: { autoRun: false },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "auto_run_off" });
+    });
+
+    test("does not start above the usage threshold", async () => {
+      const world = setUp({ ...WITH_FINDINGS_ONLY, rateLimit: HIGH_USAGE });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
+    });
+
+    test("does not start above the weekly usage threshold", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        rateLimit: HIGH_WEEKLY_USAGE,
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
+    });
+
+    test("records the start as a move of the factory, not of a human", async () => {
+      const world = setUp(WITH_FINDINGS_ONLY);
+
+      await world.startNext();
+
+      expect(world.revisions[0]?.change.actor).toBe("factory");
+    });
+
+    test("records the start as a move of a human once a typed entry is queued with it", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        requests: [
+          {
+            ...FINDINGS_ONLY,
+            entries: [...FINDINGS_ONLY.entries, ...REQUEST.entries],
+          },
+        ],
+      });
+
+      await world.startNext();
+
+      expect(world.revisions[0]?.change.actor).toBe("human");
+    });
+
+    test("starts once a typed entry is queued with it, while auto run is off", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        requests: [
+          {
+            ...FINDINGS_ONLY,
+            entries: [...FINDINGS_ONLY.entries, ...REQUEST.entries],
           },
         ],
         settings: { autoRun: false },
@@ -5440,6 +5550,7 @@ describe("continuing a stop that a person answered", () => {
           workItemId: "item-s",
           attempt: 3,
           repository: "acme/web",
+          repositoryId: null,
           branch: "feature/afk-9",
           startedAt: NOW,
           continuesRunId: "run-s",
