@@ -5,7 +5,7 @@
  * - `failed`: 結果を出さずに終わる(`agent_error`)。入力待ちにならず、失敗のまま残る
  * - `awaitingInput`: コミットしたうえで、最後に問いを書く。検証が通らないので、問いと一緒に入力待ちになる
  * - `unchangedStop`: 何もコミットせず、すでに解消済みで変更は要らないと結論する。コミットがないので、手つかずのまま入力待ちになり、入力待ちのカードに「変更不要で完了にする」が出る
- * - `closingStop`: `awaitingInput` と同じ止まり方をする。コミットのメッセージに、閉じる語を書く。カードの、人の確認が要る変更に、閉じる Issue の参照が写る。文書に残す画像を持たない
+ * - `closingStop`: `awaitingInput` と同じ止まり方をする。コミットのメッセージに、閉じる語を書く。カードの、人の確認が要る変更に、閉じる Issue の参照が写る
  * - `noChangeDone`: `unchangedStop` と同じ止まり方をする。流し方(`flow.ts`)が、人の操作として変更不要で完了にする。知らせの帯の完了の理由を撮る
  * - `issueUnchangedStop`: `unchangedStop` と同じ止まり方をする、GitHub の Issue から足した項目。カードに「元の Issue も閉じる」が出る。題と説明は、Issue の題と本文になる
  * - `issueNoChangeDone`: `issueUnchangedStop` と同じ止まり方をし、流し方が、元の Issue も閉じて完了にする。知らせの帯の、元の Issue を閉じた文を撮る
