@@ -3,26 +3,33 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import {
+  closeAndCancelWorkItem,
   closeAndRetryWorkItem,
   type CloseReason,
 } from "@/client/features/work-items/api/work-items-api";
-import { closeAndRetryFailureOf } from "@/client/features/work-items/lib/close-and-retry-form";
+import {
+  closePullRequestFailureOf,
+  type ClosePullRequestMode,
+} from "@/client/features/work-items/lib/close-pull-request-form";
 import { useSaveState } from "@/client/hooks/use-save-state";
 
 /**
- * PR を閉じてやり直すダイアログの、閉じる理由と、操作を扱う。
+ * PR を閉じて、やり直すか中止にするダイアログの、閉じる理由と、操作を扱う。
+ *
+ * 2つのダイアログ(`mode`)は、操作する API と、失敗の文だけが違う。
  *
  * 理由は必須で、選ぶまで操作を受け付けない。入力は下書きに残さず、閉じる動きが終わったら空に戻す。
- * 成功したら、画面の読み直しを待ってから閉じる。閉じた時点で、後ろの画面が「待機中」か「進行中」になっているようにするため。
+ * 成功したら、画面の読み直しを待ってから閉じる。閉じた時点で、後ろの画面が「待機中」か「進行中」(やり直す)、「中止」(中止にする)になっているようにするため。
  * 成功はトーストで知らせない。「状態」とボタンの組が替わることが、結果であるため。
  * 出せなかったときは、ダイアログを開いたまま、保存の操作の近くに文を出す。
  * 画面が古いとき(今の状態ではできない、項目がない)は、読み直してから出す。
- * PR を閉じた後にやり直しが続かなかったときだけ、ダイアログを閉じて、エラーのトーストで知らせる。
- * PR は閉じ、項目は中止になっていて、このダイアログでできることがもうないため。
+ * PR を閉じた後に止まったとき(やり直しが続かなかった、項目をまだ中止にできなかった)と、確かめた PR が違うときだけ、ダイアログを閉じて、エラーのトーストで知らせる。
+ * PR は閉じ、項目は中止になっているか、まだ何も閉じていないかで、このダイアログでできることがもうないため。
  * 確かめた PR の番号は、開いたときに決め、開いている間は変えない。後ろの画面が読み直されても、見せた番号と送る番号が食い違わないため。
  * 番号がなければ(今の実行に PR がない)、操作を受け付けない。
  * 操作の途中に閉じて開き直されたら、前の開き方で始めた結果は、開き直した後の入力、エラー、開閉に触れない。
  *
+ * @param mode ダイアログの種類。`retry` は閉じてやり直し、`cancel` は閉じて中止にする。
  * @param itemId 作業項目の ID。
  * @param currentPrNumber 今の PR の番号。ダイアログを開いた時点の値を、確かめた番号として持つ。なければ null。
  * @param open ダイアログが開いているか。
@@ -35,7 +42,8 @@ import { useSaveState } from "@/client/hooks/use-save-state";
  *   `submit` は操作を始める。`resetAfterClose` は、閉じる動きが終わったときに呼ぶこと。
  *   `takeFinished` は、PR を閉じて閉じたかを返して忘れる。閉じ終えたときに、フォーカスの移し先を決めるために呼ぶ。
  */
-export function useCloseAndRetryForm(
+export function useClosePullRequestForm(
+  mode: ClosePullRequestMode,
   itemId: string,
   currentPrNumber: number | null,
   open: boolean,
@@ -82,7 +90,10 @@ export function useCloseAndRetryForm(
       saveState.closeAfterSuccess(close, resetInputs);
     };
     try {
-      const result = await closeAndRetryWorkItem(itemId, reason, prNumber);
+      const result =
+        mode === "retry"
+          ? await closeAndRetryWorkItem(itemId, reason, prNumber)
+          : await closeAndCancelWorkItem(itemId, reason, prNumber);
       if (result.ok) {
         // 開き直されていたら、開き直した後の入力と開閉には触れない。後ろの画面だけを読み直す。
         if (sessionOf() === "superseded") {
@@ -98,7 +109,7 @@ export function useCloseAndRetryForm(
         holding = saveState.holdIfClosed();
         return;
       }
-      const failure = closeAndRetryFailureOf(result);
+      const failure = closePullRequestFailureOf(mode, result);
       if (failure.place === "toast") {
         // PR は閉じ、項目は中止になっている。読み直して今の状態を出し、ダイアログを閉じてから、知らせる。
         await closeAfterReload();

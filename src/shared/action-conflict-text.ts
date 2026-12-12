@@ -152,6 +152,22 @@ export function resolutionConflictText(
 }
 
 /**
+ * PR を閉じてやり直す操作と、PR を閉じて中止にする操作が、同じに言う文。各文の意味は、`CLOSE_AND_RETRY_TEXTS` にある。
+ *
+ * 2つの操作に共通する文は、この一式から読む。どちらかの操作の一式から読むと、もう一方の操作の文に見える。
+ */
+export const CLOSE_PULL_REQUEST_TEXTS = {
+  prChanged: "この項目の PR は、確かめたものから変わっています。",
+  closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
+  closedNotFinishedNext:
+    "項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
+  closeFailed: "PR を閉じられませんでした。",
+  closeUnconfirmed: "PR を閉じられたか、確かめられませんでした。",
+  closeUnconfirmedNext:
+    "GitHub で PR を確かめてください。項目は変えていません。",
+} as const;
+
+/**
  * PR を閉じてやり直す操作が、断られたときと、途中で止まったときの文。画面と `afkctl` が同じ文を使う。
  *
  * 続きの文(`...Next`)は、画面と `afkctl` で同じ、次にすることである。ほかの次の手は、それぞれが書く。
@@ -164,16 +180,19 @@ export function resolutionConflictText(
  * - `closeUnconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない。項目は変えていない
  */
 export const CLOSE_AND_RETRY_TEXTS = {
+  ...CLOSE_PULL_REQUEST_TEXTS,
   refused: "この項目は今、PR を閉じてやり直せません。",
-  prChanged: "この項目の PR は、確かめたものから変わっています。",
   closed: "PR は閉じましたが、やり直せませんでした。",
-  closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
-  closedNotFinishedNext:
-    "項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
-  closeFailed: "PR を閉じられませんでした。",
-  closeUnconfirmed: "PR を閉じられたか、確かめられませんでした。",
-  closeUnconfirmedNext:
-    "GitHub で PR を確かめてください。項目は変えていません。",
+} as const;
+
+/**
+ * PR を閉じて中止にする操作が、断られたときと、途中で止まったときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * 各文の意味は、`CLOSE_AND_RETRY_TEXTS` と同じである。やり直しが続かない場面(`closed`)は、この操作にはない。
+ */
+export const CLOSE_AND_CANCEL_TEXTS = {
+  ...CLOSE_PULL_REQUEST_TEXTS,
+  refused: "この項目は今、PR を閉じて中止にできません。",
 } as const;
 
 /**
@@ -212,7 +231,32 @@ export function closeAndRetryConflictOf(body: unknown): CloseAndRetryConflict {
 }
 
 /**
- * PR を閉じてやり直す操作の 503 の本文から、閉じられなかった理由を読む。
+ * PR を閉じて中止にする操作の 409 の本文が表す、断られ方。
+ *
+ * `CloseAndRetryConflict` から、やり直しが断られたこと(`closed_not_retryable`)を除いたもの。この操作は、やり直さない。
+ */
+export type CloseAndCancelConflict = Exclude<
+  CloseAndRetryConflict,
+  "closed_not_retryable"
+>;
+
+/**
+ * PR を閉じて中止にする操作の 409 の本文から、断られ方を読む。
+ *
+ * 読み方は、PR を閉じてやり直す操作と同じで、知らない理由は、何も閉じる前に断られたものとして扱う。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られ方。
+ */
+export function closeAndCancelConflictOf(
+  body: unknown,
+): CloseAndCancelConflict {
+  const conflict = closeAndRetryConflictOf(body);
+  return conflict === "closed_not_retryable" ? "refused" : conflict;
+}
+
+/**
+ * PR を閉じてやり直す操作と、閉じて中止にする操作の 503 の本文から、閉じられなかった理由を読む。
  *
  * @param body 503 の本文を JSON として読んだ値。信頼しない値として扱う。
  * @returns `close_failed` は何も変わっていないこと、`close_unconfirmed` は閉じたか分からないこと。読めなければ undefined。

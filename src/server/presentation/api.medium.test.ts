@@ -11,6 +11,7 @@ import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
 import { createReadinessForTest } from "@/server/application/check-work-item-readiness.test-support";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
+import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
@@ -40,6 +41,7 @@ import type {
   AgentRequest,
 } from "@/server/application/ports/agent-runner";
 import type { GithubRepositories } from "@/server/application/ports/github-repositories";
+import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import {
   createPullRequestConflicts,
   type PullRequestConflicts,
@@ -247,6 +249,26 @@ beforeEach(() => {
     dirs: { runs: "/data/runs" },
     clock: systemClock,
   });
+  const pullRequests: Pick<PullRequestHost, "state" | "close"> = {
+    state: async () =>
+      pullRequestState === "open"
+        ? {
+            state: "open",
+            mergeable: "mergeable",
+            baseRefName: "main",
+            headSha: null,
+            approved: false,
+            autoMerge: false,
+          }
+        : { state: "closed" },
+    close: async ({ number }) => {
+      if (!closeSucceeds) {
+        return { ok: false, detail: "gh failed", unconfirmed: false };
+      }
+      closedPullRequests.push(number);
+      return { ok: true, detail: "" };
+    },
+  };
   api = createApi({
     checkWorkItemReadiness: createReadinessForTest({
       products: productRepository,
@@ -501,27 +523,18 @@ beforeEach(() => {
     closeAndRetryWorkItem: createCloseAndRetryWorkItem({
       workItems: repository,
       runs: runRepository,
-      pullRequests: {
-        state: async () =>
-          pullRequestState === "open"
-            ? {
-                state: "open",
-                mergeable: "mergeable",
-                baseRefName: "main",
-                headSha: null,
-                approved: false,
-                autoMerge: false,
-              }
-            : { state: "closed" },
-        close: async ({ number }) => {
-          if (!closeSucceeds) {
-            return { ok: false, detail: "gh failed", unconfirmed: false };
-          }
-          closedPullRequests.push(number);
-          return { ok: true, detail: "" };
-        },
-      },
+      pullRequests,
       retry: retryWorkItem,
+      clock: systemClock,
+      onError: () => {},
+    }),
+    closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      workItems: repository,
+      runs: runRepository,
+      pullRequests,
+      git: { removeWorktree: async () => {} },
+      cleanups: createSqliteRunCleanupRepository(db),
+      dirs: { runs: "/data/runs" },
       clock: systemClock,
       onError: () => {},
     }),
@@ -2077,6 +2090,119 @@ describe("assembled close-and-retry API", () => {
     const id = await addItem();
 
     const response = await closeAndRetry(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      409,
+      { error: "Conflict", reason: "not_closable" },
+    ]);
+  });
+});
+
+describe("assembled close-and-cancel API", () => {
+  // PR を作った実行を持つ、確認待ちの作業項目を足す。
+  async function addInReviewItem(): Promise<string> {
+    const id = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-1",
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      startSha: "a".repeat(40),
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  function closeAndCancel(id: string, body: unknown) {
+    return api.request(`/api/work-items/${id}/close-and-cancel`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  test("closes the pull request and cancels the item", async () => {
+    const id = await addInReviewItem();
+
+    const response = await closeAndCancel(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
+
+    expect([
+      response.status,
+      closedPullRequests,
+      await get(`/api/work-items/${id}`),
+    ]).toEqual([204, [7], expect.objectContaining({ status: "canceled" })]);
+  });
+
+  test("keeps the close reason on the run that made the pull request", async () => {
+    const id = await addInReviewItem();
+
+    await closeAndCancel(id, { reason: "approach", prNumber: 7 });
+
+    expect(await get(`/api/work-items/${id}/runs`)).toEqual({
+      items: [
+        expect.objectContaining({ id: "run-1", closeReason: "approach" }),
+      ],
+    });
+  });
+
+  test("answers 503 and keeps the item in review when gh cannot close the pull request", async () => {
+    const id = await addInReviewItem();
+    closeSucceeds = false;
+
+    const response = await closeAndCancel(id, {
+      reason: "approach",
+      prNumber: 7,
+    });
+
+    expect([
+      response.status,
+      await response.json(),
+      await get(`/api/work-items/${id}`),
+    ]).toEqual([
+      503,
+      { code: "close_failed" },
+      expect.objectContaining({ status: "in_review" }),
+    ]);
+  });
+
+  test("answers 409 and closes nothing for a pull request other than the confirmed one", async () => {
+    const id = await addInReviewItem();
+
+    const response = await closeAndCancel(id, {
+      reason: "approach",
+      prNumber: 8,
+    });
+
+    expect([
+      response.status,
+      await response.json(),
+      closedPullRequests,
+    ]).toEqual([409, { error: "Conflict", reason: "pr_changed" }, []]);
+  });
+
+  test("answers 409 for an item that is not in review", async () => {
+    const id = await addItem();
+
+    const response = await closeAndCancel(id, {
       reason: "approach",
       prNumber: 7,
     });
