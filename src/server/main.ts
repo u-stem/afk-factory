@@ -41,6 +41,7 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
+import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
@@ -458,6 +459,8 @@ const reviewReplyStore = createSqliteReviewReplyStore(db);
 const reviewHandoffStore = createSqliteReviewHandoffStore(db);
 // 渡した指摘を直す修正の実行が push した後の、再レビューの判断と書き込みの保存先。再レビューを始める回と、作業項目の詳細が使う。
 const fixRereviewStore = createSqliteFixRereviewStore(db);
+// 修正の後の再レビューを、決めずに待っている理由。再レビューを始める回が書き、実行の一覧が読む。サーバーを起こし直すと消える。
+const fixRereviewWaits = createFixRereviewWaits();
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
 // 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
@@ -1173,6 +1176,7 @@ const handOffReviewFindings = createHandOffReviewFindings({
 const startFixRereviews = createStartFixRereviews({
   settings: settingsRepository,
   store: fixRereviewStore,
+  waits: fixRereviewWaits,
   workItems: repository,
   products: productRepository,
   github: githubReviewPullRequests,
@@ -1368,6 +1372,7 @@ const apiUseCases: ApiUseCases = {
     reviewPosts: reviewPostStore,
     handoffs: reviewHandoffStore,
     fixRereviews: fixRereviewStore,
+    fixRereviewWaits,
     settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,

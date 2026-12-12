@@ -1,3 +1,4 @@
+import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -24,7 +25,10 @@ import type {
   ChangeRequestEntry,
   NoCommitEnding,
 } from "@/server/domain/change-request";
-import type { FixRereviewOutcome } from "@/server/domain/finding-fix-rereview";
+import type {
+  FixRereviewOutcome,
+  FixRereviewWaitReason,
+} from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
@@ -43,9 +47,14 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
+ * また、決めずに待っている理由(`waiting`)も持つ。ラベルを確かめられないか、承認と自動マージを読めないときの理由で、ほかの待ちは null。
  */
 type ListedFixRereview =
-  | { readonly kind: "pending"; readonly reviewOn: boolean }
+  | {
+      readonly kind: "pending";
+      readonly reviewOn: boolean;
+      readonly waiting: FixRereviewWaitReason | null;
+    }
   | { readonly kind: "decided"; readonly outcome: FixRereviewOutcome };
 
 export type ListedRun = Run & {
@@ -75,13 +84,16 @@ export type ListedRun = Run & {
   readonly fixRereview?: ListedFixRereview | null | undefined;
 };
 
-// 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかを添える。
+// 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかと、待っている理由を添える。
 function listedFixRereview(
   state: FixRereviewState | undefined,
   reviewOn: boolean,
+  waiting: FixRereviewWaitReason | undefined,
 ): ListedFixRereview | null {
   if (state === undefined) return null;
-  return state.kind === "pending" ? { kind: "pending", reviewOn } : state;
+  return state.kind === "pending"
+    ? { kind: "pending", reviewOn, waiting: waiting ?? null }
+    : state;
 }
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -115,6 +127,7 @@ export function createListRuns(deps: {
   readonly reviewPosts: Pick<ReviewPostStore, "listByWorkItem">;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
+  readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -170,6 +183,7 @@ export function createListRuns(deps: {
         fixRereview: listedFixRereview(
           fixRereviews.get(run.id),
           pullRequestReview,
+          deps.fixRereviewWaits.reasonOf(run.id),
         ),
         noCommitEnding: endings.get(run.id) ?? null,
         inputRequest:

@@ -216,7 +216,7 @@ describe("judgeFixRereviewFromPullRequest", () => {
   });
 
   test("waits when the person who put the label on cannot be verified", () => {
-    expect(judge({ label: "label_unverified" })).toBe("wait");
+    expect(judge({ label: "label_unverified" })).toBe("wait_label_unverified");
   });
 
   test("refuses when the head is not the commit the fix run pushed", () => {
@@ -239,7 +239,7 @@ describe("judgeFixRereviewFromPullRequest", () => {
 
   test("waits when the approval cannot be read", () => {
     expect(judge({ pullRequest: openPullRequest({ approved: null }) })).toBe(
-      "wait",
+      "wait_state_unreadable",
     );
   });
 
@@ -251,7 +251,7 @@ describe("judgeFixRereviewFromPullRequest", () => {
 
   test("waits when the auto-merge setting cannot be read", () => {
     expect(judge({ pullRequest: openPullRequest({ autoMerge: null }) })).toBe(
-      "wait",
+      "wait_state_unreadable",
     );
   });
 

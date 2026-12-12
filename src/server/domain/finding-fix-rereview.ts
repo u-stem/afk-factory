@@ -49,6 +49,17 @@ export const FIX_REREVIEW_REFUSALS = [
 /** 修正の後の再レビューを始めなかった理由(`FIX_REREVIEW_REFUSALS`)。 */
 export type FixRereviewRefusal = (typeof FIX_REREVIEW_REFUSALS)[number];
 
+/**
+ * 修正の後の再レビューを、決めずに待っている理由。画面が、状況の行に出す。
+ *
+ * - `label_unverified`: ラベルを付けた人を、まだ確かめられていない
+ * - `state_unreadable`: PR の承認と自動マージを、まだ読めていない
+ */
+export type FixRereviewWaitReason = "label_unverified" | "state_unreadable";
+
+/** 決めずに待つ答え。理由を持つ待ちは、`wait_` を前に付ける。「PR のレビュー」が切れている間の待ちは、理由を持たない(`wait`)。 */
+export type FixRereviewWait = "wait" | `wait_${FixRereviewWaitReason}`;
+
 /** 修正の後の再レビューの判断。始めたとき(`started`)と、始めなかった理由。 */
 export type FixRereviewOutcome = "started" | FixRereviewRefusal;
 
@@ -139,11 +150,12 @@ export function judgeFixRereviewFromRecords(
  *
  * 設定とラベル(`findingSwitchReason`)と、先頭と承認と自動マージ(`findingStateReason`)は、修正の実行を始める確かめと、同じ関数を使う。
  * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。
- * ラベルを付けた人を確かめられないときと、承認と自動マージを読めないときは、決めずに待つ(`wait`)。待つのは、`window_expired` までである。
- * 「PR のレビュー」が切れているときも、待つ。何も記録しない。
+ * ラベルを付けた人を確かめられないときと、承認と自動マージを読めないときは、決めずに待つ。待つのは、`window_expired` までである。
+ * 待つ理由は、`wait_label_unverified` と `wait_state_unreadable` で返す。画面が、待っている理由を出すため。
+ * 「PR のレビュー」が切れているときも、待つ(`wait`)。理由は持たず、何も記録しない。
  *
  * @param input `pullRequest` は読み直した PR。`label` は、ラベルを確かめた結果。`pushedSha` は、修正の実行が push したコミット。`settings` は、設定の「指摘の自動修正」と「PR のレビュー」。
- * @returns 始めてよければ null。待つなら `wait`。始めなければ理由。
+ * @returns 始めてよければ null。待つなら `wait` か `wait_` で始まる理由。始めなければ理由。
  */
 export function judgeFixRereviewFromPullRequest(input: {
   readonly settings: {
@@ -165,7 +177,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   readonly label:
     "trusted" | "label_missing" | "label_not_yours" | "label_unverified";
   readonly pushedSha: string;
-}): FixRereviewRefusal | "wait" | null {
+}): FixRereviewRefusal | FixRereviewWait | null {
   if (input.pullRequest === null) return "pull_request_unreadable";
   if (input.pullRequest.state !== "open") return "pull_request_closed";
   const switched = findingSwitchReason({
@@ -178,7 +190,7 @@ export function judgeFixRereviewFromPullRequest(input: {
   if (switched === "label_unverified") {
     return input.label === "label_missing" || input.label === "label_not_yours"
       ? input.label
-      : "wait";
+      : "wait_label_unverified";
   }
   const { headSha, approved, autoMerge } = input.pullRequest;
   const state = findingStateReason({
@@ -190,8 +202,10 @@ export function judgeFixRereviewFromPullRequest(input: {
   if (state === "head_moved") return "head_moved";
   if (state === undefined) return null;
   // 承認と自動マージは、読めないだけなら待つ。読めた値で、付いていれば、始めない。
-  if (state === "approved") return approved === null ? "wait" : "approved";
-  return autoMerge === null ? "wait" : "auto_merge";
+  if (state === "approved") {
+    return approved === null ? "wait_state_unreadable" : "approved";
+  }
+  return autoMerge === null ? "wait_state_unreadable" : "auto_merge";
 }
 
 /** 修正の後の再レビューが、コードを動かしてよいかを決める材料。保存した記録から読む。 */

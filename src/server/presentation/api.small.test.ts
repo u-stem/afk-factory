@@ -6823,15 +6823,33 @@ describe("GET /api/work-items/:id/runs with the re-review after a fix", () => {
 
   test("says that the re-review waits, with the pull request review on", async () => {
     expect(
-      await fixRereviewOf({ kind: "pending", reviewOn: true }),
+      await fixRereviewOf({ kind: "pending", reviewOn: true, waiting: null }),
     ).toMatchObject({
-      items: [{ fixRereview: { outcome: "pending", reviewOff: false } }],
+      items: [
+        {
+          fixRereview: { outcome: "pending", reviewOff: false, waiting: null },
+        },
+      ],
+    });
+  });
+
+  test("says why the re-review waits when the reason is known", async () => {
+    expect(
+      await fixRereviewOf({
+        kind: "pending",
+        reviewOn: true,
+        waiting: "state_unreadable",
+      }),
+    ).toMatchObject({
+      items: [
+        { fixRereview: { outcome: "pending", waiting: "state_unreadable" } },
+      ],
     });
   });
 
   test("says that the re-review waits, with the pull request review off", async () => {
     expect(
-      await fixRereviewOf({ kind: "pending", reviewOn: false }),
+      await fixRereviewOf({ kind: "pending", reviewOn: false, waiting: null }),
     ).toMatchObject({
       items: [{ fixRereview: { outcome: "pending", reviewOff: true } }],
     });

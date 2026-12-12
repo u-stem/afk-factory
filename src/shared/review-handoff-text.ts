@@ -82,6 +82,14 @@ const FIX_REREVIEW_REASONS: Readonly<
   auto_merge: () => "PR に自動マージが設定されていた",
 };
 
+// 決めずに待っている理由ごとの、「までもう一度レビューするのを待っています」の前に置く句。
+const FIX_REREVIEW_WAITS: Readonly<
+  Record<NonNullable<FixRereviewView["waiting"]>, string>
+> = {
+  label_unverified: "ラベルを付けた人を確かめられる",
+  state_unreadable: "PR の承認と自動マージを読める",
+};
+
 // 修正の後の再レビューの状態を、1つの文にする。書くことがなければ null。
 function fixRereviewSentence(
   fixRereview: FixRereviewView,
@@ -91,9 +99,12 @@ function fixRereviewSentence(
     case "started":
       return "修正の後にもう一度レビューを始めました";
     case "pending":
-      return fixRereview.reviewOff
-        ? "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません"
-        : "修正が push されました。もう一度レビューするのを待っています";
+      if (fixRereview.reviewOff) {
+        return "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません";
+      }
+      return fixRereview.waiting === null
+        ? "修正が push されました。もう一度レビューするのを待っています"
+        : `修正が push されました。${FIX_REREVIEW_WAITS[fixRereview.waiting]}までもう一度レビューするのを待っています`;
     default: {
       const reason = FIX_REREVIEW_REASONS[fixRereview.outcome]?.(origin.number);
       return reason === undefined

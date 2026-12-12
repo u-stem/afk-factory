@@ -80,7 +80,10 @@ import {
   type MergedExtensions,
 } from "@/server/domain/extension";
 import type { ExtensionRepositoryFieldError } from "@/server/domain/extension-repository";
-import type { FixRereviewOutcome } from "@/server/domain/finding-fix-rereview";
+import type {
+  FixRereviewOutcome,
+  FixRereviewWaitReason,
+} from "@/server/domain/finding-fix-rereview";
 import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
@@ -784,15 +787,16 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   };
 }
 
-// 修正の後の再レビューの状態。待っているときだけ、「PR のレビュー」が切れているかを持つ。
+// 修正の後の再レビューの状態。待っているときだけ、「PR のレビュー」が切れているかと、待っている理由を持つ。
 function toFixRereviewResponse(view: ListedRun["fixRereview"]): {
   readonly outcome: "pending" | FixRereviewOutcome;
   readonly reviewOff: boolean;
+  readonly waiting: FixRereviewWaitReason | null;
 } | null {
   if (view == null) return null;
   return view.kind === "pending"
-    ? { outcome: "pending", reviewOff: !view.reviewOn }
-    : { outcome: view.outcome, reviewOff: false };
+    ? { outcome: "pending", reviewOff: !view.reviewOn, waiting: view.waiting }
+    : { outcome: view.outcome, reviewOff: false, waiting: null };
 }
 
 // レビューの実行の、投稿の状態。読んだ場所は、読むだけの実行だけが確かめる。コードを動かせる実行は、確かめない(null)。

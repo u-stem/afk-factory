@@ -1,3 +1,4 @@
+import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
@@ -20,11 +21,18 @@ import {
 } from "@/server/application/review-label";
 import {
   type FixRereviewRefusal,
+  type FixRereviewWaitReason,
   judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
 } from "@/server/domain/finding-fix-rereview";
 
 export type StartFixRereviews = () => Promise<void>;
+
+// 1つの指摘を扱った結果。`stop` は、この回の残りを読まないこと。`waiting` は、理由を持つ待ちの理由。
+type Handled = {
+  readonly stop: boolean;
+  readonly waiting?: FixRereviewWaitReason;
+};
 
 // 読み直した PR の姿と、PR の状態から、判断の入力にする。開いている PR の状態を読めなかったときは `unread`。
 function pullRequestFacts(
@@ -59,7 +67,7 @@ function pullRequestFacts(
  * 1. 記録だけで決める(`judgeFixRereviewFromRecords`)。始めないなら、理由を書いて終える。レビューの項目が確認待ちでないなら、何も書かずに次の回に回す
  * 2. 記録からは始めてよいときだけ、PR を GitHub で読み直す(`readPullRequest`)。ラベルを確かめる。読めなければ、次の回に回す。回数の上限に当たったときは、この回の残りも読まない
  * 3. PR の承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す。PR の先頭は、2 で読み直した PR の姿から取る
- * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す
+ * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す。ラベルを確かめられないときと、承認と自動マージを読めないときは、待っている理由をメモリに書く(`FixRereviewWaits`)
  * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
  * 6. レビューの項目を待機中に戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
  * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットにだけ、同意を延ばして、方式を決める(`fixConsentedHead`)。
@@ -77,6 +85,8 @@ export function createStartFixRereviews(deps: {
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
   readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
   readonly pullRequests: Pick<PullRequestHost, "state">;
+  /** 待っている理由の書き先。画面が、状況の行に理由を出すために読む。 */
+  readonly waits: Pick<FixRereviewWaits, "record" | "retain">;
   readonly clock: Clock;
   /** 再レビューを始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
@@ -114,9 +124,7 @@ export function createStartFixRereviews(deps: {
   }
 
   // 1つの指摘を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの指摘を読まない。
-  async function handle(
-    candidate: FixRereviewCandidate,
-  ): Promise<{ readonly stop: boolean }> {
+  async function handle(candidate: FixRereviewCandidate): Promise<Handled> {
     const { pullRequest } = candidate;
     const where = `${pullRequest.repository}#${pullRequest.number}`;
     const first = judgeRecords(candidate);
@@ -148,7 +156,7 @@ export function createStartFixRereviews(deps: {
       deps.log(
         `Could not read the state of the pull request ${where} to start a re-review after the fix`,
       );
-      return { stop: false };
+      return { stop: false, waiting: "state_unreadable" };
     }
     const settings = deps.settings.get();
     const refusal = judgeFixRereviewFromPullRequest({
@@ -173,6 +181,12 @@ export function createStartFixRereviews(deps: {
       pushedSha: candidate.fixRun.pushedSha,
     });
     if (refusal === "wait") return { stop: false };
+    if (refusal === "wait_label_unverified") {
+      return { stop: false, waiting: "label_unverified" };
+    }
+    if (refusal === "wait_state_unreadable") {
+      return { stop: false, waiting: "state_unreadable" };
+    }
     if (refusal !== null) {
       refuse(candidate, refusal);
       return { stop: false };
@@ -215,6 +229,13 @@ export function createStartFixRereviews(deps: {
       deps.onError(error);
       return;
     }
+    deps.waits.retain(
+      new Set(
+        reads.flatMap((read) =>
+          read.kind === "candidate" ? [read.candidate.reviewRunId] : [],
+        ),
+      ),
+    );
     for (const read of reads) {
       if (read.kind === "invalid") {
         // 値が正しくない行は、直るまで毎回読める。記録は、プロセスごとに、行ごとに1回にする。
@@ -225,8 +246,10 @@ export function createStartFixRereviews(deps: {
         continue;
       }
       try {
+        const handled = await handle(read.candidate);
+        deps.waits.record(read.candidate.reviewRunId, handled.waiting ?? null);
         // 回数の上限に当たったか、設定が切れたときは、この回の残りを読まない。
-        if ((await handle(read.candidate)).stop) return;
+        if (handled.stop) return;
       } catch (error) {
         deps.onError(error);
       }

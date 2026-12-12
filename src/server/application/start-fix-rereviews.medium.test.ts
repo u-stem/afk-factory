@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
+import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
@@ -306,9 +307,11 @@ function setUp(
     now: new Date(FIX_FINISHED.getTime() + 60_000),
   };
   const store = { ...createSqliteFixRereviewStore(db), ...overrides.store };
+  const waits = createFixRereviewWaits();
   const run = createStartFixRereviews({
     settings: { get: () => world.settings },
     store,
+    waits,
     workItems: overrides.workItems ?? createSqliteWorkItemRepository(db),
     products: createSqliteProductRepository(db),
     github: {
@@ -332,7 +335,7 @@ function setUp(
     log: (message) => world.logs.push(message),
     onError: (error) => world.errors.push(error),
   });
-  return { world, run };
+  return { world, run, waits };
 }
 
 function decision(reviewRunId: string) {
@@ -759,6 +762,99 @@ describe("waiting to start a re-review after a fix", () => {
     });
 
     expect(result).toEqual(WAITING);
+  });
+
+  describe("says why it waits", () => {
+    async function reasonWith(prepare: (world: World) => void) {
+      seed();
+      const { world, run, waits } = setUp();
+      prepare(world);
+
+      await run();
+
+      return waits.reasonOf("run-review-1");
+    }
+
+    test("when the person who put the label on cannot be verified", async () => {
+      const reason = await reasonWith((world) => {
+        world.snapshot = () => ({
+          ok: true,
+          value: snapshot({ events: [] }),
+        });
+      });
+
+      expect(reason).toBe("label_unverified");
+    });
+
+    test("when the approval cannot be read", async () => {
+      const reason = await reasonWith((world) => {
+        world.status = () => openStatus({ approved: null });
+      });
+
+      expect(reason).toBe("state_unreadable");
+    });
+
+    test("when the auto-merge setting cannot be read", async () => {
+      const reason = await reasonWith((world) => {
+        world.status = () => openStatus({ autoMerge: null });
+      });
+
+      expect(reason).toBe("state_unreadable");
+    });
+
+    test("when the state of the pull request cannot be read", async () => {
+      const reason = await reasonWith((world) => {
+        world.status = () => undefined;
+      });
+
+      expect(reason).toBe("state_unreadable");
+    });
+
+    test("not at all while the review item is running", async () => {
+      const reason = await reasonWith(() => {
+        db.run(
+          sql`UPDATE work_items SET status = 'running' WHERE id = 'review'`,
+        );
+      });
+
+      expect(reason).toBeUndefined();
+    });
+
+    test("not at all while GitHub fails to answer", async () => {
+      const reason = await reasonWith((world) => {
+        world.snapshot = () => ({ ok: false, failure: "gh_timeout" });
+      });
+
+      expect(reason).toBeUndefined();
+    });
+
+    test("and forgets the reason once the re-review started", async () => {
+      seed();
+      const { world, run, waits } = setUp();
+      world.status = () => undefined;
+      await run();
+      world.status = () => openStatus();
+
+      await run();
+
+      expect(waits.reasonOf("run-review-1")).toBeUndefined();
+    });
+
+    test("and replaces the reason when the wait has another reason", async () => {
+      seed();
+      const { world, run, waits } = setUp();
+      world.status = () => undefined;
+      await run();
+      world.status = () => openStatus();
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ events: [] }),
+      });
+
+      await run();
+
+      expect(waits.reasonOf("run-review-1")).toBe("label_unverified");
+    });
   });
 
   test("says so in the log when the state cannot be read", async () => {

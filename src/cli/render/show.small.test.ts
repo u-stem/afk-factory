@@ -181,7 +181,11 @@ describe("renderDetail", () => {
           run({
             result: "succeeded",
             handoff: { outcome: "handed_off", findingCount: 3 },
-            fixRereview: { outcome: "started", reviewOff: false },
+            fixRereview: {
+              outcome: "started",
+              reviewOff: false,
+              waiting: null,
+            },
           }),
         ],
         [],
