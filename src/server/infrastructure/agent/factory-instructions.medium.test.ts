@@ -20,6 +20,18 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
+  test("tell the agent to keep the summary short after a commit with nothing to ask or report", () => {
+    expect(instructions).toContain(
+      "- 変更をコミットし、人に問うことも、伝えるべき問題もないときは、要約を 1〜2 文にしてください。",
+    );
+  });
+
+  test("tell the agent to leave the details to the text the factory asks for later", () => {
+    expect(instructions).toContain(
+      "- 詳しい内容は、ファクトリーが後で頼む文（PR の本文など）に書いてください。",
+    );
+  });
+
   test("tell the agent not to write a closing word before a reference", () => {
     expect(instructions).toContain(
       "- コミットのメッセージ、PR のタイトル、PR の本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
