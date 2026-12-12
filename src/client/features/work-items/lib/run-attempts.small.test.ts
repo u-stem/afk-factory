@@ -380,22 +380,26 @@ describe("attemptPostNote", () => {
 
   test("tells why a review was skipped, in the words of the result tab", () => {
     expect(
-      attemptPostNote(reviewed({ state: "skipped", reason: "before_enabled" })),
+      attemptPostNote(
+        reviewed({ state: "skipped", reason: "before_enabled" }),
+        "discarded",
+      ),
     ).toBe(
       "投稿: 投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
     );
   });
 
   test("tells why a review was held", () => {
-    expect(attemptPostNote(reviewed({ state: "held", reason: "url" }))).toBe(
-      "投稿: 止めました。レビューに、外を指すリンクがあります。",
-    );
+    expect(
+      attemptPostNote(reviewed({ state: "held", reason: "url" }), "discarded"),
+    ).toBe("投稿: 止めました。レビューに、外を指すリンクがあります。");
   });
 
   test("tells that a review could not be written", () => {
     expect(
       attemptPostNote(
         reviewed({ state: "failed", reason: "rate_limited", attempts: 1 }),
+        "discarded",
       ),
     ).toBe(
       "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。",
@@ -403,22 +407,26 @@ describe("attemptPostNote", () => {
   });
 
   test("tells that a draft was discarded on GitHub", () => {
-    expect(attemptPostNote(reviewed({ state: "discarded" }))).toStartWith(
-      "投稿: 下書きとして書きましたが、GitHub で捨てられました。",
-    );
+    expect(
+      attemptPostNote(reviewed({ state: "discarded" }), "discarded"),
+    ).toStartWith("投稿: 下書きとして書きましたが、GitHub で捨てられました。");
   });
 
   test("tells that the outcome of a write is unknown", () => {
     expect(
       attemptPostNote(
         reviewed({ state: "unknown", reason: "unknown_outcome" }),
+        "discarded",
       ),
     ).toStartWith("投稿: 書けたか分かりません。");
   });
 
   test("tells that the post waits for a pending review", () => {
     expect(
-      attemptPostNote(reviewed({ state: "waiting_pending_review" })),
+      attemptPostNote(
+        reviewed({ state: "waiting_pending_review" }),
+        "discarded",
+      ),
     ).toStartWith("投稿: 待っています。");
   });
 
@@ -426,6 +434,7 @@ describe("attemptPostNote", () => {
     expect(
       attemptPostNote(
         reviewed({ state: "failed", reason: null, status: "failed" }),
+        "discarded",
       ),
     ).not.toContain("コミットステータス");
   });
@@ -433,7 +442,7 @@ describe("attemptPostNote", () => {
   test.each<Post["state"]>(["posting", "posted", "posted_draft"])(
     "says nothing of a review that was written (%s)",
     (state) => {
-      expect(attemptPostNote(reviewed({ state }))).toBeUndefined();
+      expect(attemptPostNote(reviewed({ state }), "discarded")).toBeUndefined();
     },
   );
 
@@ -441,10 +450,30 @@ describe("attemptPostNote", () => {
     ["the posting is off", false],
     ["the posting is on and not applied yet", true],
   ])("says nothing without a post record when %s", (_case, enabled) => {
-    expect(attemptPostNote(reviewed(null, enabled))).toBeUndefined();
+    expect(
+      attemptPostNote(reviewed(null, enabled), "discarded"),
+    ).toBeUndefined();
+  });
+
+  test("says nothing of the run whose result the result tab shows", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "skipped", reason: "before_enabled" }),
+        "open",
+      ),
+    ).toBeUndefined();
+  });
+
+  test("says nothing of a run that has no report", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "skipped", reason: "before_enabled" }),
+        undefined,
+      ),
+    ).toBeUndefined();
   });
 
   test("says nothing of a run that is not a review", () => {
-    expect(attemptPostNote({ reviewPost: null })).toBeUndefined();
+    expect(attemptPostNote({ reviewPost: null }, "discarded")).toBeUndefined();
   });
 });

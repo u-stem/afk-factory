@@ -1116,19 +1116,24 @@ async function addRereviews(
  * 自動進行を切った後に流す。待機中に戻った項目は、そのまま待機中に残る。
  * - 待つ項目(`waiting`): 結果が出た項目に、ラベルを付け直す。待機中に戻り、再レビューを待つ
  * - 完了にする項目(`discarded`): PR をマージする。回が、確認待ちの項目を完了にする
- * どちらも、状況のタブの知らせの帯に、理由が出る。
+ * - やり直す項目(`retried`): 「やり直す」を押す。待機中に戻り、前の回の結果は、結果のタブに出なくなる(状況のタブの回が、投稿の状態の一行を出す)
+ * 前の2つは、状況のタブの知らせの帯に、理由が出る。
  *
  * @param baseUrl サーバーの URL。
  * @param fakes 偽の gh の置き場。
  * @param heads PR の名前ごとの、先頭のコミットとラベルの時刻。書き換える。
- * @param ids 待つ項目と、完了にする項目の ID。
+ * @param ids 待つ項目と、完了にする項目と、やり直す項目の ID。
  * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、揃わない値を並べた `Error`。
  */
 async function endReviews(
   baseUrl: string,
   fakes: Fakes,
   heads: Map<ReviewKey, PlacedReview>,
-  ids: { readonly waiting: string; readonly ended: string },
+  ids: {
+    readonly waiting: string;
+    readonly ended: string;
+    readonly retried: string;
+  },
 ): Promise<void> {
   const waiting = heads.get("waiting");
   const ended = heads.get("discarded");
@@ -1138,6 +1143,7 @@ async function endReviews(
   heads.set("waiting", { ...waiting, labeledAt: new Date().toISOString() });
   heads.set("discarded", { ...ended, state: "MERGED" });
   await writeReviewPullRequests(fakes, [], heads);
+  await send(baseUrl, "POST", `api/work-items/${ids.retried}/retry`, {});
   await requestReviewRound(baseUrl);
   await waitFor(baseUrl, "the review items to wait or to finish", [
     {
@@ -1149,6 +1155,11 @@ async function endReviews(
       label: "review whose pull request was merged",
       id: ids.ended,
       status: "done",
+    },
+    {
+      label: "review that was retried",
+      id: ids.retried,
+      status: "todo",
     },
   ]);
 }
@@ -1842,6 +1853,7 @@ export async function seedAndRun(input: {
     await endReviews(url, input.fakes, reviewHeads, {
       waiting: reviewItems.waiting,
       ended: reviewItems.discarded,
+      retried: reviewItems.held,
     });
   }
   // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。

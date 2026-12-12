@@ -158,17 +158,22 @@ const UNPOSTED_STATES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * レビューの回が書かれていないとき、見出しの下に出す、投稿の状態の一行を決める。
+ * 結果が破棄された、レビューの回の見出しの下に出す、投稿の状態の一行を決める。
  *
- * 文は、結果のタブの「投稿」の行の最初の文(`reviewPostFacts`)と同じである。理由が回に残るので、やり直しで報告が破棄された回でも読める。
+ * 結果のタブが出している回には、出さない。タブの「投稿」の行が同じことを言うため。
+ * やり直しで結果が破棄された回は、タブに出ないので、書かれなかった理由を読める場所が、ここしかない。
+ * 文は、結果のタブの「投稿」の行の最初の文(`reviewPostFacts`)と同じである。
  * 書けた回と、書いている途中の回には出さない。投稿の記録がない回(投稿が切れていたか、まだ書いていない)にも出さない。
  *
  * @param run 回の、レビューの投稿の状態。レビューの実行でなければ null。
+ * @param reportNote 回の報告への一行の種類(`attemptReportNote`)。
  * @returns 「投稿: 」で始まる一行。出さないときは undefined。
  */
 export function attemptPostNote(
   run: Pick<Run, "reviewPost">,
+  reportNote: "open" | "discarded" | undefined,
 ): string | undefined {
+  if (reportNote !== "discarded") return undefined;
   const { reviewPost } = run;
   if (reviewPost === null || reviewPost.post === null) return undefined;
   if (!UNPOSTED_STATES.has(reviewPost.post.state)) return undefined;

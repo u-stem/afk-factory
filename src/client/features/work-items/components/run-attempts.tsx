@@ -191,7 +191,7 @@ function AttemptReportNote({
   );
 }
 
-// レビューの回の見出しの下に付け足す、投稿の状態の一行(attemptPostNote)。書かれていない理由を、回に残す。
+// 結果が破棄されたレビューの回の見出しの下に付け足す、投稿の状態の一行(attemptPostNote)。書かれなかった理由を、回に残す。
 // 文は、結果のタブの「投稿」の行と同じにする。リンクは付けないので、押しても回は開閉する。
 function AttemptPostNote({ text }: { text: string }) {
   return (
@@ -581,7 +581,7 @@ function Attempt({
     runs,
     run.id,
   );
-  const postNote = attemptPostNote(run);
+  const postNote = attemptPostNote(run, reportNote);
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader
