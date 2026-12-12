@@ -76,7 +76,7 @@ export const REVIEW_LOG_PATH = "/items/:review-id/log";
 /** 進行中の項目の、作業ログのタブの置き場のパス。結果をまだ返していない道具の行(「結果待ち」)を撮る。 */
 export const RUNNING_LOG_PATH = "/items/:running-id/log";
 
-/** 修正の依頼を3回続けて出した項目の、作業ログのタブの置き場のパス。実行が複数あるので、回を選ぶ欄を撮る。文書に残す画像には入れない。 */
+/** 修正の依頼を3回続けて出した項目の、作業ログのタブの置き場のパス。実行が複数あるので、回を選ぶ欄を撮る。 */
 export const REVISED_LOG_PATH = "/items/:revised-id/log";
 
 /** 利用者が一時停止した項目の、詳細の画面の置き場のパス。流した見本の項目の ID に差し替える。 */
@@ -195,7 +195,7 @@ export const AWAITING_INPUT_RUNS_PATH = "/items/:awaiting-input-id/runs";
 /** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、作業ログのタブの置き場のパス。実装と、2回の直しの、3つの起動の区切りを撮る。 */
 export const AWAITING_INPUT_LOG_PATH = "/items/:awaiting-input-id/log";
 
-/** コミットのメッセージに閉じる語を書いて止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードの、人の確認が要る変更に写る、閉じる Issue の参照を撮る。文書に残す画像は持たない。 */
+/** コミットのメッセージに閉じる語を書いて止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードの、人の確認が要る変更に写る、閉じる Issue の参照を撮る。 */
 export const CLOSING_STOP_RUNS_PATH = "/items/:closing-stop-id/runs";
 
 /** 何もコミットせず、変更は要らないと結論して止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードの、「変更不要で完了にする」と「続ける」の2つのボタンを撮る。 */
@@ -212,16 +212,16 @@ export const ISSUE_UNCHANGED_STOP_RUNS_PATH =
 export const ISSUE_NO_CHANGE_DONE_RUNS_PATH =
   "/items/:issue-no-change-done-id/runs";
 
-/** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。文書に残す画像には入れない。 */
+/** MCP の入口から足した(保留の)項目の、詳細の画面の置き場のパス。「追加元」の行を撮るため。 */
 export const MCP_ITEM_PATH = "/items/:mcp-id";
 
 /** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目の、詳細の画面の置き場のパス。「追加元」の行と、元の Issue へのリンクを撮るため。 */
 export const ISSUE_ITEM_PATH = "/items/:issue-id";
 
-/** GitHub の Issue から足した(プロダクトが未定の)項目の、詳細の画面の置き場のパス。同じラベルを分け合うリポジトリの Issue を撮るため。文書に残す画像には入れない。 */
+/** GitHub の Issue から足した(プロダクトが未定の)項目の、詳細の画面の置き場のパス。同じラベルを分け合うリポジトリの Issue を撮るため。 */
 export const ISSUE_UNDECIDED_ITEM_PATH = "/items/:issue-undecided-id";
 
-/** GitHub の Issue から足した項目のうち、着手する前に Issue が閉じられて、ファクトリーが中止にした項目の、状況のタブの置き場のパス。中止の理由の帯を撮るため。文書に残す画像には入れない。 */
+/** GitHub の Issue から足した項目のうち、着手する前に Issue が閉じられて、ファクトリーが中止にした項目の、状況のタブの置き場のパス。中止の理由の帯を撮るため。 */
 export const ISSUE_CLOSED_RUNS_PATH = "/items/:issue-closed-id/runs";
 
 // 撮る画面、テーマ、幅の標準の一式。幅は広い画面とスマホ。
@@ -352,8 +352,7 @@ export type SeededIds = {
   readonly investigationLongItem: string;
   readonly investigationBrokenItem: string;
   readonly awaitingInputItem: string;
-  /** 文書に残す画像を撮るときは、足さないので、ない。 */
-  readonly closingStopItem?: string | undefined;
+  readonly closingStopItem: string;
   readonly unchangedStopItem: string;
   readonly noChangeDoneItem: string;
   readonly issueUnchangedStopItem: string;
@@ -382,8 +381,10 @@ export type SeededIds = {
  * - `add-readiness-stale-missing`: `add-readiness-missing` の後に、説明へ文を足す。足りないものの結果の終わりに、入力を変える前のものだと添える行が足される
  * - `add-readiness-stale`: `add-readiness-ready` の後に、説明へ文を足す。結果は残り、入力を変える前のものだと添える
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
- * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
+ * - `more-menu`: 上の帯の「…」のメニューを開く。確認待ちでは、帯に収まらない「やり直す」が出る
+ * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(「…」のメニューの「やり直す」を選ぶ)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
+ * - `close-and-cancel`: PR を閉じて中止にする確認のダイアログを開く(確認待ちの「中止」のボタンを押す)。理由は選ばない
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
  * - `log-open-tool`: 作業ログのタブで、最初の道具の行(Grep)を開く
  * - `log-fold-section`: 作業ログのタブで、最初の起動の区切り(実装)を閉じる。エラーの道具の呼び出しを持つので、見出しに「エラーあり」が出る
@@ -404,8 +405,10 @@ export type Opener =
   | "add-readiness-stale"
   | "add-readiness-stale-missing"
   | "request-changes"
+  | "more-menu"
   | "close-and-retry"
   | "close-and-retry-reason"
+  | "close-and-cancel"
   | "create-extension"
   | "log-open-tool"
   | "log-fold-section"
@@ -431,9 +434,12 @@ const OPENER_PAGES: readonly (readonly [
   // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
   ["request-changes", REVIEW_ITEM_PATH, undefined],
   ["request-changes", REVISED_ITEM_PATH, undefined],
-  // 閉じる理由を選ぶ前と、選んだ後の、確認のダイアログ。
+  // 帯に収まらない「やり直す」を持つ「…」のメニューと、その「やり直す」と「中止」の確認のダイアログ。
+  // 「やり直す」は、閉じる理由を選ぶ前と、選んだ後を撮る。
+  ["more-menu", REVIEW_ITEM_PATH, undefined],
   ["close-and-retry", REVIEW_ITEM_PATH, undefined],
   ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
+  ["close-and-cancel", REVIEW_ITEM_PATH, undefined],
   // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
   ["create-extension", STORE_SETTINGS_PATH, undefined],
   // 作業ログのタブで、最初の道具の行を開く。文と、閉じた道具の行の並びと、開いた行が、1枚に写る。
@@ -697,9 +703,7 @@ export function resolvePath(path: Path, ids: SeededIds): string {
     case AWAITING_INPUT_LOG_PATH:
       return `/items/${ids.awaitingInputItem}/log`;
     case CLOSING_STOP_RUNS_PATH:
-      return ids.closingStopItem === undefined
-        ? path
-        : `/items/${ids.closingStopItem}/runs`;
+      return `/items/${ids.closingStopItem}/runs`;
     case UNCHANGED_STOP_RUNS_PATH:
       return `/items/${ids.unchangedStopItem}/runs`;
     case NO_CHANGE_DONE_RUNS_PATH:

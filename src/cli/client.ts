@@ -5,6 +5,8 @@ import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import {
+  type CloseAndCancelConflict,
+  closeAndCancelConflictOf,
   type CloseAndRetryConflict,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
@@ -114,18 +116,22 @@ type WithdrawResult =
   | { readonly kind: "conflict"; readonly reason: ConflictReason };
 
 /**
- * PR を閉じてやり直した結果。
+ * PR を閉じてやり直した結果と、PR を閉じて中止にした結果。違いは、断られ方(`Conflict`)だけである。
  *
  * - `conflict`: 今の状態ではできないこと。`reason` で、PR を閉じる前に断られたか、閉じた後に止まったかが分かる
  * - `close_failed`: gh が終わりを返し、PR を閉じなかった。何も変わっていない
  * - `close_unconfirmed`: gh が終わりを返さなかった。PR が閉じたかは分からない
  */
-type CloseAndRetryResult =
+type ClosePullRequestResult<Conflict> =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
-  | { readonly kind: "conflict"; readonly reason: CloseAndRetryConflict }
+  | { readonly kind: "conflict"; readonly reason: Conflict }
   | { readonly kind: "close_failed" }
   | { readonly kind: "close_unconfirmed" };
+
+type CloseAndRetryResult = ClosePullRequestResult<CloseAndRetryConflict>;
+
+type CloseAndCancelResult = ClosePullRequestResult<CloseAndCancelConflict>;
 
 /** 確認待ちの調査を完了にした結果。`conflict` の `reason` で、完了にできなかったか、確かめた結果から変わっていたかが分かる。 */
 type ConfirmResult =
@@ -189,6 +195,12 @@ export type AfkApi = {
     reason: CloseReason,
     prNumber: number,
   ) => Promise<CloseAndRetryResult>;
+  /** 確認待ちの項目の PR を閉じ、項目を中止にする。閉じた理由と、人が確かめた PR の番号は必須。 */
+  readonly closeAndCancel: (
+    id: string,
+    reason: CloseReason,
+    prNumber: number,
+  ) => Promise<CloseAndCancelResult>;
   /** 確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
   readonly confirm: (id: string, runId: string) => Promise<ConfirmResult>;
   /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
@@ -402,6 +414,31 @@ export function createClient(
     throw unexpected(status, base);
   }
 
+  // PR を閉じる操作の結果。204 は成功、404 は項目なし、409 は今の状態ではできない、503 は gh が閉じられなかった。
+  // 409 の断られ方は、操作ごとの読み方(`readConflict`)で読む。
+  async function closeResultOf<Conflict>(
+    response: {
+      readonly status: number;
+      readonly json: () => Promise<unknown>;
+    },
+    readConflict: (body: unknown) => Conflict,
+  ): Promise<ClosePullRequestResult<Conflict>> {
+    const status: number = response.status;
+    if (status === 204) return { kind: "ok" };
+    if (status === 404) return { kind: "not_found" };
+    if (status === 409) {
+      const body = await readJson(() => response.json(), status);
+      return { kind: "conflict", reason: readConflict(body) };
+    }
+    if (status === 503) {
+      const body = await readJson(() => response.json(), status);
+      const code = closeFailureCodeOf(body);
+      if (code === undefined) throw unexpected(status, base);
+      return { kind: code };
+    }
+    throw unexpected(status, base);
+  }
+
   return {
     async listWorkItems() {
       const response = await send(
@@ -555,20 +592,18 @@ export function createClient(
           ),
         timeouts.slow,
       );
-      const status: number = response.status;
-      if (response.status === 204) return { kind: "ok" };
-      if (response.status === 404) return { kind: "not_found" };
-      if (response.status === 409) {
-        const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: closeAndRetryConflictOf(body) };
-      }
-      if (response.status === 503) {
-        const body = await readJson(() => response.json(), status);
-        const code = closeFailureCodeOf(body);
-        if (code === undefined) throw unexpected(status, base);
-        return { kind: code };
-      }
-      throw unexpected(status, base);
+      return closeResultOf(response, closeAndRetryConflictOf);
+    },
+    async closeAndCancel(id, reason, prNumber) {
+      const response = await send(
+        (options) =>
+          items[":id"]["close-and-cancel"].$post(
+            { param: { id }, json: { reason, prNumber } },
+            options,
+          ),
+        timeouts.slow,
+      );
+      return closeResultOf(response, closeAndCancelConflictOf);
     },
     async confirm(id, runId) {
       const response = await send(

@@ -180,10 +180,48 @@ async function openRequestDialog(view: Bun.WebView): Promise<void> {
   await waitForDialog(view);
 }
 
-// PR を閉じてやり直す確認のダイアログを開く。上の帯の確認待ちの「やり直す」を押す。
+// 「…」(その他の操作)のメニューが開き、動きが終わるまで待つ。時間内に開かなければ false。
+const WAIT_FOR_MENU = `Promise.race([
+  new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+  new Promise((resolve) => {
+    const check = () =>
+      document.querySelector('[role="menu"]') ? resolve(true) : requestAnimationFrame(check);
+    check();
+  }),
+])`;
+
+// 上の帯の「…」を押して、メニューを開く。
+async function openMoreMenu(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
+  if ((await view.evaluate(WAIT_FOR_MENU)) !== true) {
+    throw new Error("The menu did not open");
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// フォーカスが、開いた確認のダイアログの中にあるかを確かめる。メニューから開いたときに、メニューがフォーカスを奪っていないかを見る。
+async function expectFocusInAlertDialog(view: Bun.WebView): Promise<void> {
+  const inside = await view.evaluate(
+    `document.activeElement?.closest('[role="alertdialog"]') !== null`,
+  );
+  if (inside !== true) {
+    throw new Error("The focus is not inside the confirm dialog");
+  }
+}
+
+// PR を閉じてやり直す確認のダイアログを開く。上の帯の「…」のメニューの「やり直す」を選ぶ。メニューが閉じ終えてから、ダイアログが開く。
 async function openCloseAndRetryDialog(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "button", "やり直す");
+  await openMoreMenu(view);
+  await clickWithText(view, '[role="menuitem"]', "やり直す");
   await waitForDialog(view);
+  await expectFocusInAlertDialog(view);
+}
+
+// PR を閉じて中止にする確認のダイアログを開く。上の帯の確認待ちの「中止」を押す。
+async function openCloseAndCancelDialog(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button", "中止");
+  await waitForDialog(view);
+  await expectFocusInAlertDialog(view);
 }
 
 // 拡張リポジトリを新しく作るダイアログを開く。拡張リポジトリの節の「新しく作る」を押す。作成は押さない。
@@ -302,8 +340,14 @@ export async function performOpener(
     case "request-changes":
       await openRequestDialog(view);
       return;
+    case "more-menu":
+      await openMoreMenu(view);
+      return;
     case "close-and-retry":
       await openCloseAndRetryDialog(view);
+      return;
+    case "close-and-cancel":
+      await openCloseAndCancelDialog(view);
       return;
     case "close-and-retry-reason":
       await openCloseAndRetryDialog(view);

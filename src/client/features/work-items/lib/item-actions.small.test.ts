@@ -17,6 +17,7 @@ import {
   itemActionsOf,
   type RequestAvailability,
   requestAvailabilityOf,
+  splitActionsForBar,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
 
@@ -30,7 +31,7 @@ describe("itemActionsOf", () => {
     ["canceled", false, ["retry"]],
     ["todo", false, ["hold"]],
     ["on_hold", false, ["release"]],
-    ["in_review", false, ["requestChanges", "closeAndRetry"]],
+    ["in_review", false, ["requestChanges", "closeAndCancel", "closeAndRetry"]],
     ["reported", false, ["confirm", "retry"]],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
@@ -43,9 +44,9 @@ describe("itemActionsOf", () => {
   );
 
   test.each([
-    ["available", ["requestChanges", "closeAndRetry"]],
+    ["available", ["requestChanges", "closeAndCancel", "closeAndRetry"]],
     ["queued", ["requestChanges", "withdraw"]],
-    ["unavailable", ["closeAndRetry"]],
+    ["unavailable", ["closeAndRetry", "closeAndCancel"]],
   ] satisfies [RequestAvailability, ItemAction[]][])(
     "offers the change request of an item in review (%s)",
     (request, expected) => {
@@ -67,6 +68,30 @@ describe("itemActionsOf", () => {
       "cancel",
     ]);
   });
+});
+
+describe("splitActionsForBar", () => {
+  test.each([
+    [
+      ["requestChanges", "closeAndCancel", "closeAndRetry"],
+      ["requestChanges", "closeAndCancel"],
+      ["closeAndRetry"],
+    ],
+    [
+      ["closeAndRetry", "closeAndCancel"],
+      ["closeAndRetry", "closeAndCancel"],
+      [],
+    ],
+    [["requestChanges", "withdraw"], ["requestChanges", "withdraw"], []],
+    [["pause", "cancel"], ["pause", "cancel"], []],
+    [["retry"], ["retry"], []],
+    [[], [], []],
+  ] satisfies [ItemAction[], ItemAction[], ItemAction[]][])(
+    "keeps at most two in the bar and moves the rest to the menu (%p)",
+    (actions, bar, overflow) => {
+      expect(splitActionsForBar(actions)).toEqual({ bar, overflow });
+    },
+  );
 });
 
 describe("requestAvailabilityOf", () => {
@@ -166,18 +191,50 @@ describe("itemActionFailureOf", () => {
 
 describe("actionLayoutOf", () => {
   test.each([
-    [["pause", "cancel"], { key: "cancel", lead: ["pause"], cancel: true }],
-    [["resume", "cancel"], { key: "cancel", lead: ["resume"], cancel: true }],
-    [["cancel"], { key: "cancel", lead: [], cancel: true }],
-    [["retry", "cancel"], { key: "cancel", lead: ["retry"], cancel: true }],
-    [["retry"], { key: "retry", lead: ["retry"], cancel: false }],
-    [[], { key: "", lead: [], cancel: false }],
+    [["pause", "cancel"], { key: "cancel", lead: ["pause"], cancel: "cancel" }],
+    [
+      ["resume", "cancel"],
+      { key: "cancel", lead: ["resume"], cancel: "cancel" },
+    ],
+    [["cancel"], { key: "cancel", lead: [], cancel: "cancel" }],
+    [["retry", "cancel"], { key: "cancel", lead: ["retry"], cancel: "cancel" }],
+    [
+      ["requestChanges", "closeAndCancel"],
+      { key: "cancel", lead: ["requestChanges"], cancel: "closeAndCancel" },
+    ],
+    [
+      ["closeAndRetry", "closeAndCancel"],
+      { key: "cancel", lead: ["closeAndRetry"], cancel: "closeAndCancel" },
+    ],
+    [["retry"], { key: "retry", lead: ["retry"], cancel: null }],
+    [[], { key: "", lead: [], cancel: null }],
   ] satisfies [ItemAction[], ActionLayout][])(
     "splits the actions into a lead and 中止 (%p)",
     (actions, expected) => {
       expect(actionLayoutOf(actions)).toEqual(expected);
     },
   );
+});
+
+describe("中止 of an item in review", () => {
+  test("is named like the 中止 of the other states, which never share a state with it", () => {
+    expect(ITEM_ACTION_LABELS.closeAndCancel).toBe(ITEM_ACTION_LABELS.cancel);
+  });
+
+  test("keeps the group key of the 中止 of a revision that is running", () => {
+    expect(actionLayoutOf(["pause", "cancel"]).key).toBe(
+      actionLayoutOf(["requestChanges", "closeAndCancel"]).key,
+    );
+  });
+
+  test("can be found in the palette by the words of the 中止 and of closing the pull request", () => {
+    expect(ITEM_ACTION_KEYWORDS.closeAndCancel).toEqual([
+      "中止",
+      "cancel",
+      "PR を閉じる",
+      "close",
+    ]);
+  });
 });
 
 describe("acceptsActionClick", () => {

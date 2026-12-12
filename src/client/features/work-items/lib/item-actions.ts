@@ -15,6 +15,7 @@ import {
  * 詳細の画面の上の帯と ⌘K に置く操作。
  *
  * `requestChanges` は、修正依頼のダイアログを開く。`closeAndRetry` は、PR を閉じてやり直す確認のダイアログを開く。
+ * `closeAndCancel` は、PR を閉じて中止にする確認のダイアログを開く。確認待ちの「中止」である。
  * ほかは、押すと状態を変える API を呼ぶ(`CallAction`)。
  * `withdraw` は、並んでいる修正依頼を取り消す。
  * `confirm` は、確認待ちの調査を完了にする。
@@ -28,16 +29,17 @@ export type ItemAction =
   | "retry"
   | "requestChanges"
   | "closeAndRetry"
+  | "closeAndCancel"
   | "withdraw"
   | "confirm";
 
 /**
  * 押すと、項目の ID だけで API を呼ぶ操作。
- * ダイアログを開く操作(`requestChanges`、`closeAndRetry`)と、見た結果の実行の ID を送る `confirm` を除く。
+ * ダイアログを開く操作(`requestChanges`、`closeAndRetry`、`closeAndCancel`)と、見た結果の実行の ID を送る `confirm` を除く。
  */
 export type CallAction = Exclude<
   ItemAction,
-  "requestChanges" | "closeAndRetry" | "confirm"
+  "requestChanges" | "closeAndRetry" | "closeAndCancel" | "confirm"
 >;
 
 /** 操作の名前。ボタンと ⌘K に同じ名前を出す。 */
@@ -51,6 +53,8 @@ export const ITEM_ACTION_LABELS = {
   requestChanges: "修正依頼・質問",
   // 確認待ちでは、「やり直す」は PR を閉じる。失敗と中止の「やり直す」(`retry`)と、同じ名前で、同じ状態には並ばない。
   closeAndRetry: "やり直す",
+  // 確認待ちの「中止」は、PR を閉じる。ほかの状態の「中止」(`cancel`)と、同じ名前で、同じ状態には並ばない。
+  closeAndCancel: "中止",
   withdraw: "依頼の取り消し",
   confirm: "完了にする",
 } as const satisfies Record<ItemAction, string>;
@@ -72,6 +76,7 @@ export const ITEM_ACTION_KEYWORDS = {
     "question",
   ],
   closeAndRetry: ["やり直す", "PR を閉じる", "retry", "close"],
+  closeAndCancel: ["中止", "cancel", "PR を閉じる", "close"],
   withdraw: ["依頼の取り消し", "取り下げ", "withdraw"],
   confirm: ["完了にする", "完了", "確認", "調査", "confirm", "done"],
 } as const satisfies Record<ItemAction, readonly string[]>;
@@ -138,26 +143,27 @@ export function requestAvailabilityOf(item: {
   return item.changeRequest === null ? "available" : "queued";
 }
 
-// 確認待ちの項目の操作。修正依頼の状態ごとに決まる。
-// 「やり直す」は、修正の次の手として、修正依頼の右に並べる。初期設定の項目も、やり直しは受ける(修正依頼は受けない)。
-// 依頼が並んでいる間は、「修正依頼」で、並んでいる依頼に内容を足せる。「やり直す」は、並んだ依頼を先に取り消してもらうので、置かない。
+// 確認待ちの項目の操作。修正依頼の状態ごとに決まる。並べる順は、帯の順で、あふれた分が後ろに続く(`splitActionsForBar`)。
+// 「中止」は、帯の右端に置く。修正依頼を出せるときは、帯が「修正依頼」と「中止」で埋まるので、「やり直す」は「…」のメニューへ移る。
+// 初期設定の項目は、修正依頼を受けないので、帯に「やり直す」と「中止」が並ぶ。
+// 依頼が並んでいる間は、「修正依頼」で、並んでいる依頼に内容を足せる。「やり直す」と「中止」は、並んだ依頼を先に取り消してもらうので、置かない。
 const IN_REVIEW_ACTIONS = {
-  available: ["requestChanges", "closeAndRetry"],
+  available: ["requestChanges", "closeAndCancel", "closeAndRetry"],
   queued: ["requestChanges", "withdraw"],
-  unavailable: ["closeAndRetry"],
+  unavailable: ["closeAndRetry", "closeAndCancel"],
 } as const satisfies Record<RequestAvailability, readonly ItemAction[]>;
 
 /**
- * 今の状態でできる操作を、帯に並べる順に返す。
+ * 今の状態でできる操作を返す。帯に並べる順で、帯に収まらない分が後ろに続く。
  *
  * 待機中は保留、保留は保留を解く、進行中は一時停止と中止、一時停止は再開と中止、失敗と入力待ちはやり直すと中止、中止はやり直す。
  * 入力待ちの「続ける」は、帯に置かない。「状況」のタブのカードが受け持つ。
  * 失敗の中止は、消さずに要対応のタブから外すため。
  * 「再開」を隠す一時停止(`hidesResume`)は、中止だけにする。
- * 確認待ちは、修正依頼を出せれば修正依頼とやり直す、並んでいる依頼があれば修正依頼と依頼の取り消し、初期設定の項目はやり直すだけを置く。
- * 確認待ちは、PR を閉じたときだけ中止になるので、中止は置かない。確認待ちの「やり直す」は、PR を閉じてから、やり直す。
- * 調査の確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
- * 調査の確認待ちも、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
+ * PR の確認待ちは、修正依頼を出せれば、修正依頼と中止と、やり直すを置く。並んでいる依頼があれば、修正依頼と依頼の取り消しだけを置く。
+ * 初期設定の項目は、やり直すと中止を置く。確認待ちの「中止」と「やり直す」は、どちらも PR を閉じる。「中止」は閉じてから中止にし、「やり直す」は閉じてから、やり直す。
+ * 調査とレビューの結果の確認待ちは、完了にするを先に、やり直すを後ろに置く。完了にできる結果がないとき(`confirmable` が偽)は、やり直すだけを置く。
+ * 結果の確認待ちは、中止は置かない。結果を読んで、完了にするか、やり直すかを決める状態であるため。
  *
  * @param status 作業項目の状態。
  * @param resumeHidden 「再開」を隠すか(`hidesResume`)。
@@ -194,6 +200,28 @@ export function itemActionsOf(
   }
 }
 
+// 帯に並べる操作の数の上限。狭い幅(320px)でも、「編集」と「…」と並べて1行に収まる数である。
+const BAR_CAPACITY = 2;
+
+/**
+ * 操作の並びを、帯に置く分と、「…」のメニューへ移す分に分ける。
+ *
+ * 帯には、並びの先頭から2つまでを置く。「中止」が並びにあるときは、2つのうちの右端になる(`itemActionsOf`)。
+ * 収まらない分は、並びの順のまま、メニューに置く。
+ *
+ * @param actions 操作。並べる順(`itemActionsOf`)。
+ * @returns 帯に置く操作と、メニューに置く操作。
+ */
+export function splitActionsForBar(actions: readonly ItemAction[]): {
+  readonly bar: readonly ItemAction[];
+  readonly overflow: readonly ItemAction[];
+} {
+  return {
+    bar: actions.slice(0, BAR_CAPACITY),
+    overflow: actions.slice(BAR_CAPACITY),
+  };
+}
+
 /** 帯に並べる操作の組の形。 */
 export type ActionLayout = {
   /**
@@ -204,24 +232,39 @@ export type ActionLayout = {
   readonly key: string;
   /** 「中止」の左に置く操作。 */
   readonly lead: readonly ItemAction[];
-  /** 右端に「中止」を置くか。 */
-  readonly cancel: boolean;
+  /**
+   * 右端に置く「中止」。置かないときは null。
+   *
+   * 進行中、一時停止、失敗の「中止」(`cancel`)と、確認待ちの「中止」(`closeAndCancel`)は、見た目が同じである。
+   * 組が替わっても、同じボタンのまま、押したときの操作だけが替わる。
+   */
+  readonly cancel: "cancel" | "closeAndCancel" | null;
 };
 
 /**
- * 操作の並びを、組の形に分ける。
+ * 帯に置く操作を、組の形に分ける。
  *
  * 「中止」は、置くときはいつも右端にある(`itemActionsOf`)。
- * 進行中、一時停止、失敗の間で状態が替わっても、「中止」は同じ場所にあるので、組を作り直さずに残す。
+ * 進行中、一時停止、失敗、確認待ちの間で状態が替わっても、「中止」は同じ場所にあるので、組を作り直さずに残す。
  * 「中止」が出入りするときは、ほかの操作の場所も変わるので、組ごと入れ替える。
  *
- * @param actions 操作。並べる順。
+ * @param actions 帯に置く操作。並べる順(`splitActionsForBar`)。
  * @returns 組の形。
  */
 export function actionLayoutOf(actions: readonly ItemAction[]): ActionLayout {
-  const cancel = actions.includes("cancel");
-  const lead = actions.filter((action) => action !== "cancel");
-  return { key: cancel ? "cancel" : lead.join(" "), lead, cancel };
+  const cancel = actions.find(isCancelAction);
+  return {
+    key: cancel === undefined ? actions.join(" ") : "cancel",
+    lead: actions.filter((action) => !isCancelAction(action)),
+    cancel: cancel ?? null,
+  };
+}
+
+// 右端に置く「中止」か。
+function isCancelAction(
+  action: ItemAction,
+): action is "cancel" | "closeAndCancel" {
+  return action === "cancel" || action === "closeAndCancel";
 }
 
 /**

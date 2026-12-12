@@ -105,6 +105,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     cli: true,
     mcp: "closes_pull_request",
   },
+  // PR を閉じて中止にする。分類は、PR を閉じてやり直すのと同じである。
+  "POST /work-items/:id/close-and-cancel": {
+    cli: true,
+    mcp: "closes_pull_request",
+  },
 
   // 調査の結果を、人が確かめて完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/confirm": { cli: true, mcp: "human_confirmation" },
@@ -193,6 +198,7 @@ const API_USE_CASES: ApiUseCases = {
   listRuns: unused,
   retryWorkItem: unused,
   closeAndRetryWorkItem: unused,
+  closeAndCancelWorkItem: unused,
   confirmWorkItem: unused,
   continueWorkItem: unused,
   completeNoChange: unused,
@@ -309,6 +315,7 @@ const CALLS: Readonly<{
   act: (api) =>
     Promise.all(Object.values(ACTS).map((call) => ignoreFailure(call(api)))),
   closeAndRetry: (api) => api.closeAndRetry(ID, "approach", 7),
+  closeAndCancel: (api) => api.closeAndCancel(ID, "approach", 7),
   confirm: (api) => api.confirm(ID, ID),
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   completeNoChange: (api) => api.completeNoChange(ID, ID, true),
