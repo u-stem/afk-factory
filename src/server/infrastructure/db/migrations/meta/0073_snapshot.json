@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9dbff17c-a2fe-48ed-9104-e164d3d2686d",
-  "prevId": "def174ec-104e-4a4f-96d3-19dacc81876f",
+  "id": "42bbd706-2201-4e18-be75-dfd6eda0bfb8",
+  "prevId": "144af1be-cc98-44e6-8971-d3616aeff57e",
   "tables": {
     "change_request_entries": {
       "name": "change_request_entries",
@@ -395,6 +395,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'others'"
+        },
+        "review_finding_fix": {
+          "name": "review_finding_fix",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
         },
         "time_limit_minutes": {
           "name": "time_limit_minutes",
@@ -1895,6 +1903,160 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "review_finding_handoffs": {
+      "name": "review_finding_handoffs",
+      "columns": {
+        "entry_id": {
+          "name": "entry_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "review_run_id": {
+          "name": "review_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "finding_index": {
+          "name": "finding_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reviewed_head_sha": {
+          "name": "reviewed_head_sha",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "severity": {
+          "name": "severity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "line": {
+          "name": "line",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "review_finding_handoffs_run_finding_idx": {
+          "name": "review_finding_handoffs_run_finding_idx",
+          "columns": [
+            "review_run_id",
+            "finding_index"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "review_finding_handoffs_entry_id_change_request_entries_id_fk": {
+          "name": "review_finding_handoffs_entry_id_change_request_entries_id_fk",
+          "tableFrom": "review_finding_handoffs",
+          "tableTo": "change_request_entries",
+          "columnsFrom": [
+            "entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "review_finding_handoffs_review_run_id_runs_id_fk": {
+          "name": "review_finding_handoffs_review_run_id_runs_id_fk",
+          "tableFrom": "review_finding_handoffs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "review_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "review_handoffs": {
+      "name": "review_handoffs",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "finding_count": {
+          "name": "finding_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "review_handoffs_run_id_runs_id_fk": {
+          "name": "review_handoffs_run_id_runs_id_fk",
+          "tableFrom": "review_handoffs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "review_posting": {
       "name": "review_posting",
       "columns": {
@@ -1993,6 +2155,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "repository_id": {
+          "name": "repository_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "branch": {
@@ -2192,27 +2361,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "merge_commit_sha": {
-          "name": "merge_commit_sha",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "post_merge_ci": {
-          "name": "post_merge_ci",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "reverted_at": {
-          "name": "reverted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "origin_run_id": {
           "name": "origin_run_id",
           "type": "text",
@@ -2303,6 +2451,13 @@
           "name": "runs_continues_run_id_idx",
           "columns": [
             "continues_run_id"
+          ],
+          "isUnique": false
+        },
+        "runs_pr_number_idx": {
+          "name": "runs_pr_number_idx",
+          "columns": [
+            "pr_number"
           ],
           "isUnique": false
         },

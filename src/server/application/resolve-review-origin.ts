@@ -36,6 +36,21 @@ export type OriginItemLink = {
   readonly number: number;
 };
 
+/**
+ * 指摘を渡す判断のための、元の項目(レビューした PR を作った項目)。
+ *
+ * `verified` は、PR を作った実行のリポジトリが、レビューした PR のリポジトリと、GitHub の ID で確かめられたか。
+ * 確かめられるのは、PR を作った実行が ID を持つときと、持たなくても、元の Issue の記録かプロダクトの登録が ID を持つときである。
+ * `current` は、レビューした PR が、元の項目の今の PR で、レビューの項目が、その PR のいちばん新しいレビューか。
+ */
+type HandoffOrigin = {
+  readonly item: WorkItem;
+  /** PR を作った実行の ID。ファクトリーが最後に push したコミットと、依頼の結び先を引くのに使う。 */
+  readonly originRunId: string;
+  readonly verified: boolean;
+  readonly current: boolean;
+};
+
 /** 元の項目とレビューの項目を、互いに引く関数。 */
 export type ReviewOriginResolver = {
   /**
@@ -60,6 +75,20 @@ export type ReviewOriginResolver = {
   readonly originItemOf: (
     target: PullRequestTarget | undefined,
   ) => OriginItemLink | null;
+  /**
+   * レビューした PR を作った項目を、指摘を渡す判断のために返す(`HandoffOrigin`)。
+   *
+   * 結ぶ決まりは `originItemOf` と同じで、GitHub の ID で確かめられたかと、今の PR のいちばん新しいレビューかも返す。
+   * PR を作った実行が持つ ID は、持つときに、必ず照らす。
+   *
+   * @param target レビューの項目が結ぶ PR。結ぶ PR がなければ undefined。
+   * @param reviewItemId レビューの項目の ID。
+   * @returns 元の項目。ファクトリーが作った PR でなければ null。
+   */
+  readonly originForHandoff: (
+    target: PullRequestTarget | undefined,
+    reviewItemId: string,
+  ) => HandoffOrigin | null;
 };
 
 // リポジトリの表記を比べる。GitHub の表記は、大文字と小文字を区別しない。
@@ -124,63 +153,106 @@ export function createResolveReviewOrigin(deps: {
     return ids;
   };
 
-  return {
-    reviewOf(item, runs) {
-      if (item.kind === "review") return null;
-      const run = currentPullRequestRun(item.status, runs);
-      if (run === undefined) return null;
-      const recorded = recordedRepositoryIds(item, run.repository);
-      const reviews = deps.pullRequests
-        .listReviewItems(run.repository, run.prNumber)
-        .filter(({ repositoryId }) =>
-          recorded.every((id) => id === repositoryId),
-        )
-        .flatMap(({ workItemId }) => {
-          const found = deps.repository.findById(workItemId);
-          return found?.kind === "review" ? [found] : [];
-        })
-        // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
-        .sort(
-          (a, b) =>
-            b.createdAt.getTime() - a.createdAt.getTime() ||
-            b.number - a.number,
-        );
-      const review = reviews[0];
-      if (review === undefined) return null;
-      // 件数は、結果のタブが出す報告(結果を読める状態では、いちばん新しい実行の報告)から、言ってよいときだけ数える。
-      // 読み戻せなかった報告を、前の回の報告で置き換えない。
-      const report =
-        review.status === "reported" || review.status === "done"
-          ? deps.runs.listByWorkItem(review.id)[0]?.reviewReport
-          : undefined;
+  // 表記と番号が同じで PR を作った実行のうち、項目と ID が結べる、いちばん新しいもの。結べなければ null。
+  // 実行が ID を持てば、PR の記録の ID と同じでなければ結ばない。持たなければ、元の Issue の記録と登録の ID と照らす(照らす ID がなければ、結ぶが、確かめられていない)。
+  const creationOf = (
+    target: PullRequestTarget,
+  ): {
+    readonly item: WorkItem;
+    readonly runId: string;
+    readonly verified: boolean;
+  } | null => {
+    // 新しい順に並ぶので、いちばん新しく作った実行の項目を先に調べる。
+    for (const creation of deps.runs.listPullRequestCreations(
+      target.repository,
+      target.number,
+    )) {
+      const found = deps.repository.findById(creation.workItemId);
+      if (found === undefined || found.kind === "review") continue;
+      // 実行が ID を持てば、それだけで照らす。登録し直したリポジトリや、元の Issue の記録は見ない。実行が着手したときの ID が、いちばん確かだからである。
+      if (creation.repositoryId !== null) {
+        if (creation.repositoryId !== target.repositoryId) continue;
+        return { item: found, runId: creation.runId, verified: true };
+      }
+      const recorded = recordedRepositoryIds(found, target.repository);
+      if (!recorded.every((id) => id === target.repositoryId)) continue;
       return {
-        id: review.id,
-        number: review.number,
-        status: review.status,
-        findingCount:
-          report === undefined || report === null
-            ? null
-            : completedFindingCount(report),
-        rereviewPending:
-          review.status === "todo" &&
-          deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
+        item: found,
+        runId: creation.runId,
+        verified: recorded.length > 0,
       };
-    },
+    }
+    return null;
+  };
+
+  const reviewOf: ReviewOriginResolver["reviewOf"] = (item, runs) => {
+    if (item.kind === "review") return null;
+    const run = currentPullRequestRun(item.status, runs);
+    if (run === undefined) return null;
+    // 実行が ID を持てば、それだけで照らす(`creationOf` と同じ決まり)。
+    const recorded =
+      run.repositoryId == null
+        ? recordedRepositoryIds(item, run.repository)
+        : [run.repositoryId];
+    const reviews = deps.pullRequests
+      .listReviewItems(run.repository, run.prNumber)
+      .filter(({ repositoryId }) => recorded.every((id) => id === repositoryId))
+      .flatMap(({ workItemId }) => {
+        const found = deps.repository.findById(workItemId);
+        return found?.kind === "review" ? [found] : [];
+      })
+      // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
+      .sort(
+        (a, b) =>
+          b.createdAt.getTime() - a.createdAt.getTime() || b.number - a.number,
+      );
+    const review = reviews[0];
+    if (review === undefined) return null;
+    // 件数は、結果のタブが出す報告(結果を読める状態では、いちばん新しい実行の報告)から、言ってよいときだけ数える。
+    // 読み戻せなかった報告を、前の回の報告で置き換えない。
+    const report =
+      review.status === "reported" || review.status === "done"
+        ? deps.runs.listByWorkItem(review.id)[0]?.reviewReport
+        : undefined;
+    return {
+      id: review.id,
+      number: review.number,
+      status: review.status,
+      findingCount:
+        report === undefined || report === null
+          ? null
+          : completedFindingCount(report),
+      rereviewPending:
+        review.status === "todo" &&
+        deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
+    };
+  };
+
+  return {
+    reviewOf,
 
     originItemOf(target) {
       if (target === undefined) return null;
-      // 新しい順に並ぶので、いちばん新しく作った実行の項目を先に調べる。
-      for (const creation of deps.runs.listPullRequestCreations(
-        target.repository,
-        target.number,
-      )) {
-        const found = deps.repository.findById(creation.workItemId);
-        if (found === undefined || found.kind === "review") continue;
-        const recorded = recordedRepositoryIds(found, target.repository);
-        if (!recorded.every((id) => id === target.repositoryId)) continue;
-        return { id: found.id, number: found.number };
-      }
-      return null;
+      const found = creationOf(target);
+      return found === null
+        ? null
+        : { id: found.item.id, number: found.item.number };
+    },
+
+    originForHandoff(target, reviewItemId) {
+      if (target === undefined) return null;
+      const found = creationOf(target);
+      if (found === null) return null;
+      const runs = deps.runs.listByWorkItem(found.item.id);
+      return {
+        item: found.item,
+        originRunId: found.runId,
+        verified: found.verified,
+        // PR を作った実行が、項目の今の PR を作った実行で、レビューの項目が、その PR のいちばん新しいレビューであること。
+        current:
+          latestImplementationRun(runs)?.id === found.runId &&
+          reviewOf(found.item, runs)?.id === reviewItemId,
+      };
     },
   };
 }

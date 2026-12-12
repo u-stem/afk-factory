@@ -148,6 +148,9 @@ export const runs = sqliteTable(
     attempt: integer("attempt").notNull(),
     // 実行したリポジトリの正式な表記(owner/name)。
     repository: text("repository").notNull(),
+    // 実行したリポジトリの GitHub の ID(GraphQL のノードの ID)。着手のときに、プロダクトに登録した行から写す。
+    // 登録に ID がないときと、この列を足す前の実行は NULL。PR を作った実行の PR を、どのリポジトリの PR かで確かめるのに使う。
+    repositoryId: text("repository_id"),
     branch: text("branch").notNull(),
     // 作業を始める前のコミット。決まるまでは NULL。
     startSha: text("start_sha"),
@@ -252,6 +255,8 @@ export const runs = sqliteTable(
     index("runs_origin_run_id_idx").on(table.originRunId),
     // 同じく外部キーの子の列。続きの実行から作業のフォルダを持つ実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため。
     index("runs_continues_run_id_idx").on(table.continuesRunId),
+    // PR を作った実行を、PR の番号で引く読み出し(`listPullRequestCreations`)。リポジトリは、行ごとに ID か表記で絞る。
+    index("runs_pr_number_idx").on(table.prNumber),
     // 進行中と一時停止の実行を、5秒ごとの状態の読み出しと15秒ごとの着手の確かめで探す。増え続ける実行を総なめにしないため。
     index("runs_result_started_at_idx").on(
       table.result,
@@ -374,6 +379,56 @@ export const changeRequestEntries = sqliteTable(
     ),
   ],
 );
+
+// レビューの指摘の依頼の中身(種別 `review_finding`)の出どころ。中身1件につき1行まで。
+// 指摘の本文は、中身(`change_request_entries.body`)にある。ここには、レビューの項目を消した後も、依頼が読めるように、指摘の写しを持つ。
+// レビューの実行を指す列は、レビューの項目を完全に消すときに NULL にする。中身を消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const reviewFindingHandoffs = sqliteTable(
+  "review_finding_handoffs",
+  {
+    // 依頼の中身。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    entryId: text("entry_id")
+      .primaryKey()
+      .references(() => changeRequestEntries.id),
+    // 指摘が書かれたレビューの実行。レビューの項目を完全に消した後は NULL。
+    reviewRunId: text("review_run_id").references(() => runs.id),
+    // レビュー報告の中での指摘の位置。0 から数える。
+    findingIndex: integer("finding_index").notNull(),
+    // レビューした PR の先頭のコミット。修正の実行の準備が、PR の先頭と照らす。
+    reviewedHeadSha: text("reviewed_head_sha").notNull(),
+    // 指摘の重さ。値は domain が決め(`FindingSeverity`)、CHECK を付けない。
+    severity: text("severity").notNull(),
+    // 指摘するファイルのパスと行。PR 全体への指摘は NULL。
+    path: text("path"),
+    line: integer("line"),
+    title: text("title").notNull(),
+  },
+  (table) => [
+    // 外部キーの子の列(`review_run_id`)の索引。完全に消すときの確かめと、実行ごとの読み出しが、表を総なめにしないため。
+    // 一意にしない。失敗した実行の指摘を、次の依頼へ持ち越すと、同じ指摘の出どころが、2つの中身に並ぶ。
+    // 同じ実行の指摘を、2回、渡さないことは、判断の記録(`review_handoffs`)の主キーが決める。
+    index("review_finding_handoffs_run_finding_idx").on(
+      table.reviewRunId,
+      table.findingIndex,
+    ),
+  ],
+);
+
+// レビューの実行1回の、指摘を依頼に渡すかの判断。判断した実行ごとに1行まで。
+// 渡したときは `handed_off`、渡さなかったときは、渡さなかった理由を `outcome` に書く。行がない実行は、まだ判断していない。
+// 実行を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const reviewHandoffs = sqliteTable("review_handoffs", {
+  // 判断したレビューの実行。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 判断。値は domain が決め(`HandoffOutcome`)、CHECK を付けない。
+  outcome: text("outcome").notNull(),
+  // レビュー報告の指摘の件数。渡した件数ではなく、報告が持っていた件数である。
+  findingCount: integer("finding_count").notNull(),
+  // 判断した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+  decidedAt: integer("decided_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // GitHub のコメントの受け取りの記録。ファクトリーが見たコメントを、1件1行で持つ。
 // 受け取ったコメントも、見送ったコメントも、同じ種別と ID の行を二度と足さない。取り下げた依頼のコメントも、行を残す。
@@ -852,6 +907,10 @@ export const factorySettings = sqliteTable("factory_settings", {
     .default(false),
   // 値は domain が決め(`ReviewDraft`)、CHECK を付けない。
   reviewDraft: text("review_draft").notNull().default("others"),
+  // 既定値 true を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  reviewFindingFix: integer("review_finding_fix", { mode: "boolean" })
+    .notNull()
+    .default(true),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),

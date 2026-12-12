@@ -145,6 +145,7 @@ function setup(options: Options = {}) {
               result: options.startedResult ?? "failed",
             }
           : undefined,
+      lastPushedSha: () => null,
     },
     conflicts: { has: (originRunId) => marked.includes(originRunId) },
     changeRequests: {

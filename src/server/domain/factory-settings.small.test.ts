@@ -15,6 +15,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       pullRequestReview: false,
       pullRequestReviewPosting: false,
       reviewDraft: "others",
+      reviewFindingFix: true,
       timeLimitMinutes: 60,
       budgetUsd: 10,
       usageThresholdPercent: 80,

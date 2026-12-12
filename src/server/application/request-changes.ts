@@ -46,7 +46,10 @@ export type RequestChanges = (
  */
 export function createRequestChanges(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
-  readonly runs: Pick<RunRepository, "listInReview" | "findById">;
+  readonly runs: Pick<
+    RunRepository,
+    "listInReview" | "findById" | "lastPushedSha"
+  >;
   readonly changeRequests: Pick<
     ChangeRequestRepository,
     "add" | "appendToQueued" | "listMarksByPullRequest" | "findByRunId"

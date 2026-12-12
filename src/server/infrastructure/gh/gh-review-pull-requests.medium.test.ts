@@ -713,6 +713,7 @@ describe("readPullRequest", () => {
             author: USER,
             repository: { id: "R_1", nameWithOwner: "acme/blog" },
             labels: { nodes: [{ name: "afk-agent" }] },
+            titleEvents: { nodes: [] },
             timelineItems: {
               nodes: [
                 {
@@ -749,6 +750,7 @@ describe("readPullRequest", () => {
         repositoryId: "R_1",
         repositoryName: "acme/blog",
         bodyEditedByOther: false,
+        titleEditedByOther: false,
         labels: ["afk-agent"],
         events: [
           {
@@ -801,6 +803,57 @@ describe("readPullRequest", () => {
       expect(answer.ok && answer.value?.bodyEditedByOther).toBe(expected);
     },
   );
+
+  test.each<[string, Record<string, unknown>[], boolean]>([
+    ["never renamed", [], false],
+    [
+      "renamed by the viewer",
+      [{ __typename: "RenamedTitleEvent", actor: USER }],
+      false,
+    ],
+    [
+      "renamed by another user",
+      [
+        {
+          __typename: "RenamedTitleEvent",
+          actor: { __typename: "User", id: "U_other" },
+        },
+      ],
+      true,
+    ],
+    [
+      "renamed by a bot",
+      [
+        {
+          __typename: "RenamedTitleEvent",
+          actor: { __typename: "Bot", id: "B_1" },
+        },
+      ],
+      true,
+    ],
+    [
+      "renamed by an account that is gone",
+      [{ __typename: "RenamedTitleEvent", actor: null }],
+      true,
+    ],
+  ])(
+    "tells whether the title was last changed by another: %s",
+    async (_case, nodes, expected) => {
+      const answer = await reader(
+        fakeGh([snapshot({ titleEvents: { nodes } })]),
+      ).readPullRequest("PR_1");
+
+      expect(answer.ok && answer.value?.titleEditedByOther).toBe(expected);
+    },
+  );
+
+  test("asks for the last event that renamed the title", async () => {
+    await reader(fakeGh([snapshot()])).readPullRequest("PR_1");
+
+    expect(argsOf(1).join(" ")).toContain(
+      "titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1)",
+    );
+  });
 
   test("reads a pull request from a fork", async () => {
     const answer = await reader(

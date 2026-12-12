@@ -201,6 +201,10 @@ function setUp(
     originItem?: OriginItemLink;
     /** 項目が最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
     pullRequestCancelReason?: "pr_closed" | "pr_taken";
+    /** 設定の「指摘の自動修正」が入っているか。省くと、入っている。 */
+    findingFix?: boolean;
+    /** 指摘だけの依頼の、ラベルの確かめの結果。省くと、まだ確かめていない。 */
+    findingLabel?: "present" | "gone";
     /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
     reviewSettings?: { readonly review?: boolean; readonly posting?: boolean };
     /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。省くと、始められる。 */
@@ -323,15 +327,18 @@ function setUp(
     conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
+    findingHolds: { labelOf: () => intake.findingLabel },
     reviewLinks: {
       reviewOf: () => intake.review ?? null,
       originItemOf: () => intake.originItem ?? null,
+      originForHandoff: () => null,
     },
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
         pullRequestReview: intake.reviewSettings?.review ?? true,
         pullRequestReviewPosting: intake.reviewSettings?.posting ?? true,
+        reviewFindingFix: intake.findingFix ?? true,
       }),
     },
     clock: { now: () => NOW },
@@ -771,6 +778,102 @@ describe("createGetWorkItem", () => {
       entries: QUEUED_REQUEST.entries,
       requestedAt: QUEUED_REQUEST.requestedAt,
       willStart: true,
+      findingHold: null,
+    });
+  });
+
+  describe("a queued request that holds only review findings", () => {
+    const FINDINGS: ChangeRequest = {
+      ...QUEUED_REQUEST,
+      entries: [
+        {
+          id: "entry-f",
+          kind: "review_finding",
+          github: null,
+          finding: {
+            reviewRunId: "run-review",
+            index: 0,
+            reviewedHeadSha: "a".repeat(40),
+            severity: "major",
+            path: "src/a.ts",
+            line: 3,
+            title: "Reads twice",
+          },
+          body: "The second read can be stale.",
+          reply: null,
+        },
+      ],
+    };
+
+    function stateOf(intake: Parameters<typeof setUp>[5]) {
+      const request = setUp(
+        ITEM,
+        undefined,
+        null,
+        FINDINGS,
+        [],
+        intake,
+      )("id-1")?.changeRequest;
+      return [request?.willStart, request?.findingHold];
+    }
+
+    test("will start once the label was checked and is there", () => {
+      expect(stateOf({ findingLabel: "present" })).toEqual([true, null]);
+    });
+
+    test("is held, with the reason, when the switch is off", () => {
+      expect(stateOf({ findingFix: false, findingLabel: "present" })).toEqual([
+        false,
+        "setting_off",
+      ]);
+    });
+
+    test("is held, with the reason, when the review of pull requests is off", () => {
+      expect(
+        stateOf({
+          reviewSettings: { review: false, posting: true },
+          findingLabel: "present",
+        }),
+      ).toEqual([false, "review_off"]);
+    });
+
+    test("gives the switch of the fix before the switch of the review", () => {
+      expect(
+        stateOf({
+          findingFix: false,
+          reviewSettings: { review: false, posting: true },
+          findingLabel: "present",
+        }),
+      ).toEqual([false, "setting_off"]);
+    });
+
+    test("is held, with the reason, when the label is gone", () => {
+      expect(stateOf({ findingLabel: "gone" })).toEqual([false, "label_gone"]);
+    });
+
+    test("does not start, and says no reason, while the label was not checked yet", () => {
+      expect(stateOf({})).toEqual([false, null]);
+    });
+
+    test("gives the switch as the reason when it is off and the label is gone", () => {
+      expect(stateOf({ findingFix: false, findingLabel: "gone" })).toEqual([
+        false,
+        "setting_off",
+      ]);
+    });
+
+    test("does not hold a request that a typed entry is queued with", () => {
+      const mixed: ChangeRequest = {
+        ...FINDINGS,
+        entries: [...FINDINGS.entries, ...QUEUED_REQUEST.entries],
+      };
+
+      const request = setUp(ITEM, undefined, null, mixed, [], {
+        findingFix: false,
+        findingLabel: "gone",
+      })("id-1")?.changeRequest;
+
+      expect([request?.willStart, request?.findingHold]).toEqual([true, null]);
     });
   });
 

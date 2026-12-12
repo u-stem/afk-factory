@@ -43,6 +43,10 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type {
   CommitLeakFinding,
@@ -336,6 +340,10 @@ type Options = {
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
   prChanges?: readonly TreeChange[];
   prStatus?: PullRequestStatus | undefined;
+  /** 設定。省くと、「指摘の自動修正」と「PR のレビュー」が入っている。 */
+  settings?: Partial<FactorySettings>;
+  /** 並んでいる依頼のラベルの確かめの結果。省くと、付いている。`"unchecked"` は、確かめていない。 */
+  findingLabel?: "present" | "gone" | "unchecked";
   /**
    * PR の状態を読むたびに返す値。尽きたら最後の値を返し続ける。undefined は、読めない。
    * 準備と push の前で、答えを変えたいときに使う。`prStatus` より先に使う。
@@ -585,6 +593,20 @@ function setUp(options: Options = {}) {
   const deps = {
     ...base,
     issues: { findByWorkItem: () => options.issue },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        reviewFindingFix: true,
+        pullRequestReview: true,
+        ...options.settings,
+      }),
+    },
+    findingHolds: {
+      labelOf: () =>
+        options.findingLabel === "unchecked"
+          ? undefined
+          : (options.findingLabel ?? "present"),
+    },
     runs: {
       findById: (id: string) =>
         // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
@@ -2144,6 +2166,390 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+  });
+
+  describe("a request that holds review findings", () => {
+    // レビューの指摘の依頼。指摘は、`reviewedHeadSha` の上で書かれた。
+    function findings(reviewedHeadSha: string): ChangeRequest {
+      return {
+        ...REQUEST,
+        entries: [
+          {
+            id: "entry-f",
+            kind: "review_finding",
+            github: null,
+            finding: {
+              reviewRunId: "run-review",
+              index: 0,
+              reviewedHeadSha,
+              severity: "major",
+              path: "src/a.ts",
+              line: 3,
+              title: "Reads twice",
+            },
+            body: "The second read can be stale.",
+            reply: null,
+          },
+        ],
+      };
+    }
+    const FINDINGS = findings(REMOTE_HEAD);
+    const MOVED = findings("8".repeat(40));
+
+    test.each<[string, string | null]>([
+      ["someone else pushed", "9".repeat(40)],
+      ["the factory has no record of its push", null],
+    ])(
+      "fails with head_changed when %s after the factory pushed last",
+      async (_case, lastPushed) => {
+        const world = setUp({ request: FINDINGS, lastPushed });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "failed",
+          failureKind: "head_changed",
+        });
+      },
+    );
+
+    test("fails with head_changed when the head is not the commit the review looked at", async () => {
+      const world = setUp({ request: MOVED, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "failed",
+        failureKind: "head_changed",
+      });
+    });
+
+    test("says which commit the review looked at", async () => {
+      const world = setUp({ request: MOVED, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest().failureDetail).toContain("8".repeat(40));
+    });
+
+    test("does not call the agent when the head is not the commit the review looked at", async () => {
+      const world = setUp({ request: FINDINGS, lastPushed: null });
+
+      await world.start();
+
+      expect(world.requests).toEqual([]);
+    });
+
+    test("puts the work item back in review so that the person sees the failure", async () => {
+      const world = setUp({ request: FINDINGS, lastPushed: null });
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        ["running", "in_review", { reason: "head_changed", runId: "run-2" }],
+      ]);
+    });
+
+    test("goes on when the head is the commit that the review looked at and the factory pushed last", async () => {
+      const world = setUp({ request: FINDINGS, lastPushed: REMOTE_HEAD });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    test("goes on whatever the head is once a typed entry is queued with it", async () => {
+      const mixed: ChangeRequest = {
+        ...FINDINGS,
+        entries: [...FINDINGS.entries, ...REQUEST.entries],
+      };
+      const world = setUp({ request: mixed, lastPushed: null });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    describe("next to a typed entry, when a finding must not be fixed", () => {
+      const STALE_NOTE =
+        "レビューした版から先頭が動いたので直さずに `decline` にする";
+      const DECLINE = "直さずに `decline` にする";
+      const OPEN = {
+        state: "open" as const,
+        mergeable: "mergeable" as const,
+        baseRefName: "main",
+        headSha: null,
+        approved: false,
+        autoMerge: false,
+      };
+      const fresh = FINDINGS.entries.map((entry) => ({
+        ...entry,
+        id: "entry-g",
+      }));
+      const staleAndFresh: ChangeRequest = {
+        ...MOVED,
+        entries: [...MOVED.entries, ...fresh, ...REQUEST.entries],
+      };
+      // 打った中身に、先頭に合った指摘が1件だけ並ぶ。
+      const freshOnly: ChangeRequest = {
+        ...FINDINGS,
+        entries: [...FINDINGS.entries, ...REQUEST.entries],
+      };
+      const markedParagraphs = (prompt: string | undefined) =>
+        (prompt ?? "")
+          .split("\n\n")
+          .filter((paragraph) => paragraph.includes(DECLINE))
+          .map((paragraph) => paragraph.slice(0, 8));
+
+      test("does not fail the run and keeps every entry", async () => {
+        const world = setUp({ request: staleAndFresh, lastPushed: null });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({ result: "succeeded" });
+      });
+
+      test("tells the agent which findings are stale, and only those", async () => {
+        const world = setUp({ request: staleAndFresh, lastPushed: null });
+
+        await world.start();
+
+        const marked = (world.requests[0]?.prompt ?? "")
+          .split("\n\n")
+          .filter((paragraph) => paragraph.includes(STALE_NOTE))
+          .map((paragraph) => paragraph.slice(0, 8));
+        expect(marked).toEqual(["修正依頼 1/3"]);
+      });
+
+      test("marks nothing when every condition holds", async () => {
+        const world = setUp({ request: freshOnly, lastPushed: null });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([]);
+      });
+
+      test.each([
+        [
+          "the switch of the fix is off",
+          { settings: { reviewFindingFix: false } },
+        ],
+        [
+          "the review of pull requests is off",
+          { settings: { pullRequestReview: false } },
+        ],
+        ["the label is gone", { findingLabel: "gone" as const }],
+        ["the label was not checked", { findingLabel: "unchecked" as const }],
+        [
+          "the pull request is approved",
+          { prStatus: { ...OPEN, approved: true } },
+        ],
+        [
+          "the approval cannot be read",
+          { prStatus: { ...OPEN, approved: null } },
+        ],
+        ["auto-merge is set", { prStatus: { ...OPEN, autoMerge: true } }],
+      ])(
+        "marks the finding when %s, and fails nothing",
+        async (_case, change) => {
+          const world = setUp({
+            request: freshOnly,
+            lastPushed: null,
+            ...change,
+          });
+
+          await world.start();
+
+          expect([
+            markedParagraphs(world.requests[0]?.prompt),
+            world.latest().result,
+          ]).toEqual([["修正依頼 1/2"], "succeeded"]);
+        },
+      );
+
+      test.each([
+        ["cannot be read", undefined],
+        ["is closed", { state: "closed" as const }],
+      ])(
+        "marks the finding when the state of the pull request %s at the start",
+        async (_case, first) => {
+          const world = setUp({
+            request: freshOnly,
+            lastPushed: null,
+            prStatuses: [first, OPEN],
+          });
+
+          await world.start();
+
+          expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([
+            "修正依頼 1/2",
+          ]);
+        },
+      );
+
+      test("does not mark the typed entry", async () => {
+        const world = setUp({
+          request: freshOnly,
+          lastPushed: null,
+          settings: { reviewFindingFix: false },
+        });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).not.toContain(
+          "修正依頼 2/2",
+        );
+      });
+
+      test("marks a finding that waits with a comment of GitHub, when the switch is off", async () => {
+        const withComment: ChangeRequest = {
+          ...FINDINGS,
+          entries: [...FINDINGS.entries, ...GITHUB_ONLY.entries],
+        };
+        const world = setUp({
+          request: withComment,
+          lastPushed: REMOTE_HEAD,
+          settings: { reviewFindingFix: false },
+        });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([
+          "修正依頼 1/2",
+        ]);
+      });
+
+      test("reads the state of the pull request only before the push for a request without findings", async () => {
+        const world = setUp({ request: REQUEST, lastPushed: null });
+
+        await world.start();
+
+        expect(world.stateReads).toEqual([1]);
+      });
+
+      test("reads the state of the pull request once more for a request with findings", async () => {
+        const world = setUp({ request: freshOnly, lastPushed: null });
+
+        await world.start();
+
+        expect(world.stateReads).toEqual([1, 1]);
+      });
+
+      test("marks nothing for a request of findings only, which the hard checks guard", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          settings: { reviewFindingFix: false },
+        });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([]);
+      });
+    });
+
+    describe("when the pull request is not safe to change without a person", () => {
+      const OPEN = {
+        state: "open" as const,
+        mergeable: "mergeable" as const,
+        baseRefName: "main",
+        headSha: null,
+        approved: false,
+        autoMerge: false,
+      };
+
+      test.each([
+        [
+          "approved",
+          { ...OPEN, approved: true },
+          "the factory does not start the fix that it queued by itself, because pull request #7 is approved",
+        ],
+        [
+          "set to merge by itself",
+          { ...OPEN, autoMerge: true },
+          "the factory does not start the fix that it queued by itself, because pull request #7 has auto-merge set",
+        ],
+        [
+          "unreadable in the approval",
+          { ...OPEN, approved: null },
+          "the factory does not start the fix that it queued by itself, because pull request #7 has an approval that could not be read",
+        ],
+      ])(
+        "fails with review_state_unsafe at the start when it is %s",
+        async (_case, prStatus, detail) => {
+          const world = setUp({
+            request: FINDINGS,
+            lastPushed: REMOTE_HEAD,
+            prStatus,
+          });
+
+          await world.start();
+
+          expect([
+            world.latest().failureKind,
+            world.latest().failureDetail,
+            world.requests,
+          ]).toEqual(["review_state_unsafe", detail, []]);
+        },
+      );
+
+      test("fails in the setup when the state cannot be read", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          prStatus: undefined,
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("setup_failed");
+      });
+
+      test("fails in the setup when the pull request is closed", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          prStatus: { state: "closed" },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "pull request #7 is no longer open (closed)",
+        );
+      });
+
+      test("fails before the push when the pull request became approved", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          prStatuses: [OPEN, { ...OPEN, approved: true }],
+        });
+
+        await world.start();
+
+        expect([world.latest().failureDetail, world.pushes]).toEqual([
+          "the factory does not push the fix that it queued by itself, because pull request #7 is approved",
+          [],
+        ]);
+      });
+
+      test("goes on for a request that holds a typed entry, whatever the state", async () => {
+        const mixed: ChangeRequest = {
+          ...FINDINGS,
+          entries: [...FINDINGS.entries, ...REQUEST.entries],
+        };
+        const world = setUp({
+          request: mixed,
+          lastPushed: null,
+          prStatus: { ...OPEN, approved: true },
+        });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({ result: "succeeded" });
+      });
     });
   });
 

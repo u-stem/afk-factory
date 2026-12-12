@@ -1,0 +1,285 @@
+import { judgeChangeRequest } from "@/server/domain/change-request";
+import type { PullRequestState } from "@/server/domain/pull-request-intake";
+import {
+  FINDING_FIX_LIMIT,
+  type ReviewReport,
+} from "@/server/domain/pull-request-review";
+import {
+  REVIEW_POST_WINDOW_MS,
+  type ReviewPostState,
+} from "@/server/domain/review-post";
+import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
+
+/**
+ * 指摘を渡さなかった理由。判断の記録(`review_handoffs.outcome`)に書き、画面が一行の文にする。
+ *
+ * - `no_findings`: 報告に指摘がない
+ * - `incomplete_report`: 最後まで終えた決まった形の報告でない(動かさずに終えた、決まった形にならなかった、読み戻せない)
+ * - `setting_off`: 設定の「指摘の自動修正」が切れている
+ * - `review_closed`: レビューの項目が、完了か中止になった
+ * - `not_factory_pull_request`: ファクトリーが作った PR でない
+ * - `origin_unverified`: 元の項目の PR が、レビューした PR と同じリポジトリのものだと、GitHub の ID で確かめられない
+ * - `not_current_pull_request`: レビューした PR が、元の項目の今の PR でないか、このレビューが、その PR のいちばん新しいレビューでない
+ * - `untrusted_chain`: レビューの結果に、ほかの人の文が混ざりうる(読むだけの方式か、ほかの人の返信を受けた連なり)
+ * - `post_discarded`: 下書きで書いたレビューを、利用者が捨てた
+ * - `post_held`: レビューの投稿を、関所が止めた(秘密の値、この Mac のパス、通知の印、読んだ場所)
+ * - `mention_found`、`local_path`、`leak_found`: 「レビューの投稿」が切れていて、投稿の関所が走っていないので、渡す前に同じ関所にかけたところ、止める理由に当たった
+ * - `window_expired`: レビューが終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎた
+ * - `origin_not_in_review`: 元の項目が、修正依頼を受けられない終わりの状態(完了、中止、失敗)になった。実行中、一時停止、入力待ちなどの間は、判断せずに待つ
+ * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
+ * - `pull_request_closed`: PR が、閉じられたか、マージされた
+ * - `label_missing`: レビューを頼んだラベルが、PR から外された
+ * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
+ * - `head_moved`: PR の先頭が、レビューした版と違う
+ * - `head_unknown`: ファクトリーが最後に push したコミットの記録がない
+ * - `limit_reached`: PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達している
+ * - `before_handoff`: 指摘を渡す機能の前に終えたか、前に始めたレビューである
+ *
+ * 次の場合は、理由を書かずに、次の回にもう一度判断する(`window_expired` までの間)。
+ * - 投稿が片付いていない
+ * - 元の項目が、実行中、一時停止、入力待ちなどである
+ * - 元の項目に並んでいる依頼に、指摘の数だけの空きがない
+ * - ラベルを付けた人を、確かめられない(利用者以外と確かめられたときは `label_not_yours`)
+ * - 投稿の関所のうち、秘密の値の走査が、終えられなかった
+ */
+export const HANDOFF_REFUSALS = [
+  "no_findings",
+  "incomplete_report",
+  "setting_off",
+  "review_closed",
+  "not_factory_pull_request",
+  "origin_unverified",
+  "not_current_pull_request",
+  "untrusted_chain",
+  "post_discarded",
+  "post_held",
+  "mention_found",
+  "local_path",
+  "leak_found",
+  "window_expired",
+  "origin_not_in_review",
+  "pull_request_unreadable",
+  "pull_request_closed",
+  "label_missing",
+  "label_not_yours",
+  "head_moved",
+  "head_unknown",
+  "limit_reached",
+  "before_handoff",
+] as const;
+
+/** 指摘を渡さなかった理由(`HANDOFF_REFUSALS`)。 */
+export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
+
+/** 指摘を渡したか。渡したとき(`handed_off`)と、渡さなかった理由。 */
+export type HandoffOutcome = "handed_off" | HandoffRefusal;
+
+/**
+ * 値が `HandoffOutcome` かを答える。DB の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isHandoffOutcome(value: string): value is HandoffOutcome {
+  return (
+    value === "handed_off" ||
+    HANDOFF_REFUSALS.some((refusal) => refusal === value)
+  );
+}
+
+/**
+ * レビューの投稿が、指摘を渡す判断を待たせるかを答える。
+ *
+ * 渡すかは、投稿が片付いてから決める。下書きで書いたレビューは、利用者が先に読むので、送るまで待つ。
+ * - 送った(`posted`)ものは、投稿の関所を通っている(`passed`)
+ * - 止めた(`held`)ものは、渡さない
+ * - 送らなかった(`skipped`)ものと、書けなかった(`failed`)ものと、投稿の記録がなく、投稿が切れているものは、関所を通っていない(`unchecked`)。渡す前に、同じ関所にかける
+ * - 書き込みの途中か、結果が分からないか、待っている投稿は、待つ。利用者が下書きを捨てたときは、渡さない
+ *
+ * @param post 投稿の記録の状態。記録がなければ null。
+ * @param postingOn 設定の「レビューの投稿」が入っているか。
+ * @returns 関所を通ったなら `passed`。通っていないなら `unchecked`。待つなら `waiting`。止めたなら `held`。捨てたなら `discarded`。
+ */
+export function postStandingForHandoff(
+  post: ReviewPostState | null,
+  postingOn: boolean,
+): "passed" | "unchecked" | "waiting" | "held" | "discarded" {
+  if (post === null) return postingOn ? "waiting" : "unchecked";
+  switch (post) {
+    case "posted":
+      return "passed";
+    case "held":
+      return "held";
+    case "skipped":
+    case "failed":
+      return "unchecked";
+    case "discarded":
+      return "discarded";
+    case "waiting_pending_review":
+    case "posting":
+    case "posted_draft":
+    case "unknown":
+      return "waiting";
+  }
+}
+
+// 元の項目が、もう修正依頼を受けない終わりの状態か。実行中、一時停止、入力待ちなどは、終わりではないので、待つ。
+const ENDED_ORIGIN_STATUSES: readonly WorkItemStatus[] = [
+  "done",
+  "canceled",
+  "failed",
+];
+
+/** 記録だけから決める、指摘を渡す判断の材料。GitHub は読まない。 */
+export type HandoffRecordFacts = {
+  readonly report: ReviewReport | null;
+  readonly settings: { readonly reviewFindingFix: boolean };
+  /** レビューの項目(R)の状態。 */
+  readonly reviewStatus: WorkItemStatus;
+  /** レビューした PR を作った項目。結べなければ null。 */
+  readonly origin: OriginFacts | null;
+  /** レビューの連なりに、ほかの人の文が混ざらないと言えるか(`PreviousReview.trusted` と同じ決まり)。 */
+  readonly trusted: boolean;
+  /** 投稿の状態(`postStandingForHandoff`)。 */
+  readonly post: ReturnType<typeof postStandingForHandoff>;
+  /** レビューが終わってから、今までの時間(ミリ秒)。 */
+  readonly ageMs: number;
+  /** これまでに指摘を渡した回数(`findingFixRounds`)。 */
+  readonly rounds: number;
+  /** ファクトリーが、PR に最後に push したコミット。記録がなければ null。 */
+  readonly lastPushedSha: string | null;
+};
+
+/** 元の項目(O)についての材料。 */
+type OriginFacts = {
+  /** PR の GitHub の ID で、リポジトリを確かめられたか。 */
+  readonly verified: boolean;
+  /** レビューした PR が、元の項目の今の PR で、このレビューが、その PR のいちばん新しいレビューか。 */
+  readonly current: boolean;
+  readonly status: WorkItemStatus;
+  readonly kind: WorkItemKind;
+};
+
+/** 判断の結果。 */
+export type HandoffVerdict =
+  | { readonly kind: "refuse"; readonly reason: HandoffRefusal }
+  /** まだ決められない。投稿や元の項目が片付くのを待つ。何も書かない。 */
+  | { readonly kind: "wait" }
+  /**
+   * 記録からは渡してよい。GitHub で PR を読んで、続きを確かめる。`report` は、渡す指摘を持つ報告。
+   * `textGate` が真なら、投稿の関所を通っていないので、渡す前に同じ関所にかける。
+   */
+  | {
+      readonly kind: "read_pull_request";
+      readonly report: ReviewReport;
+      readonly textGate: boolean;
+    };
+
+/**
+ * ファクトリーが作った PR のレビューの指摘を、元の項目に渡すかを、保存した記録から決める。
+ *
+ * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
+ * 1. 報告が、最後まで終えた決まった形で、指摘を持つ
+ * 2. 設定の「指摘の自動修正」が入っている
+ * 3. レビューが終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎていない
+ * 4. レビューの項目が、確認待ちである(完了と中止は渡さない)
+ * 5. 元の項目が結べて、PR の GitHub の ID で確かめられ、元の項目の今の PR のいちばん新しいレビューである
+ * 6. レビューの連なりが、信頼できる(`trusted`)
+ * 7. 投稿が、止められても捨てられてもいない。書き込みの途中や下書きは待つ
+ * 8. 元の項目が、完了、中止、失敗の終わりでない
+ * 9. ファクトリーが最後に push したコミットが、レビューした版である
+ * 10. 元の項目が、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
+ * 11. PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達していない
+ * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
+ *
+ * @param facts 記録から読んだ材料。
+ * @returns 渡さない理由か、待つか、PR を読んで続きを確かめるか。
+ */
+export function judgeHandoffFromRecords(
+  facts: HandoffRecordFacts,
+): HandoffVerdict {
+  const { report, origin } = facts;
+  if (report === null || report.outcome !== "reviewed" || report.unstructured) {
+    return { kind: "refuse", reason: "incomplete_report" };
+  }
+  if (report.findings.length === 0) {
+    return { kind: "refuse", reason: "no_findings" };
+  }
+  if (!facts.settings.reviewFindingFix) {
+    return { kind: "refuse", reason: "setting_off" };
+  }
+  if (facts.ageMs > REVIEW_POST_WINDOW_MS) {
+    return { kind: "refuse", reason: "window_expired" };
+  }
+  if (facts.reviewStatus !== "reported") {
+    return { kind: "refuse", reason: "review_closed" };
+  }
+  if (origin === null) {
+    return { kind: "refuse", reason: "not_factory_pull_request" };
+  }
+  if (!origin.verified) {
+    return { kind: "refuse", reason: "origin_unverified" };
+  }
+  if (!origin.current) {
+    return { kind: "refuse", reason: "not_current_pull_request" };
+  }
+  if (!facts.trusted) {
+    return { kind: "refuse", reason: "untrusted_chain" };
+  }
+  if (facts.post === "discarded") {
+    return { kind: "refuse", reason: "post_discarded" };
+  }
+  if (facts.post === "held") return { kind: "refuse", reason: "post_held" };
+  if (facts.post === "waiting") return { kind: "wait" };
+  const acceptsRequests = judgeChangeRequest(origin).ok;
+  // 確認待ちなのに受けないのは、依頼を受けない種別の項目である。待っても受けない。
+  if (
+    !acceptsRequests &&
+    (origin.status === "in_review" ||
+      ENDED_ORIGIN_STATUSES.includes(origin.status))
+  ) {
+    return { kind: "refuse", reason: "origin_not_in_review" };
+  }
+  // 元の項目が実行中でも、先頭が動いたかは言える。動いていれば、待っても渡せない。
+  if (facts.lastPushedSha === null) {
+    return { kind: "refuse", reason: "head_unknown" };
+  }
+  if (facts.lastPushedSha !== report.headSha) {
+    return { kind: "refuse", reason: "head_moved" };
+  }
+  if (!acceptsRequests) return { kind: "wait" };
+  if (facts.rounds >= FINDING_FIX_LIMIT) {
+    return { kind: "refuse", reason: "limit_reached" };
+  }
+  return {
+    kind: "read_pull_request",
+    report,
+    textGate: facts.post === "unchecked",
+  };
+}
+
+/**
+ * GitHub で読み直した PR から、指摘を渡してよいかを決める。
+ *
+ * PR が開いていて、レビューを頼んだラベルが今も付いていて、先頭がレビューした版のままであることを求める。
+ *
+ * ラベルを付けた人を確かめられないとき(`label_unverified`)は、利用者以外と確かめられたわけではないので、決めずに待つ(`wait`)。待つのは、`window_expired` までである。
+ *
+ * @param input `pullRequest` は読み直した PR(`state` は状態、`headSha` は先頭)。`label` は、ラベルを確かめた結果。`reviewedHeadSha` はレビューした先頭。
+ * @returns 渡してよければ null。待つなら `wait`。渡さなければ理由。
+ */
+export function judgeHandoffFromPullRequest(input: {
+  readonly pullRequest: {
+    readonly state: PullRequestState;
+    readonly headSha: string;
+  } | null;
+  readonly label:
+    "trusted" | "label_missing" | "label_not_yours" | "label_unverified";
+  readonly reviewedHeadSha: string;
+}): HandoffRefusal | "wait" | null {
+  if (input.pullRequest === null) return "pull_request_unreadable";
+  if (input.pullRequest.state !== "open") return "pull_request_closed";
+  if (input.label === "label_unverified") return "wait";
+  if (input.label !== "trusted") return input.label;
+  if (input.pullRequest.headSha !== input.reviewedHeadSha) return "head_moved";
+  return null;
+}

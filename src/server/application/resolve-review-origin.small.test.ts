@@ -155,7 +155,9 @@ function setUp(
     runs: {
       listByWorkItem: (id) => runs[id] ?? [],
       listPullRequestCreations: () =>
-        options.creations ?? [{ runId: "run-1", workItemId: "origin" }],
+        options.creations ?? [
+          { runId: "run-1", workItemId: "origin", repositoryId: null },
+        ],
     },
     pullRequests: {
       findByWorkItem: (id) => options.targets?.[id],
@@ -594,7 +596,7 @@ describe("originItemOf", () => {
 
   test("skips a run of a review item", () => {
     const resolver = setUp({
-      creations: [{ runId: "run-1", workItemId: "review" }],
+      creations: [{ runId: "run-1", workItemId: "review", repositoryId: null }],
     });
 
     expect(resolver.originItemOf(TARGET)).toBeNull();
@@ -622,8 +624,8 @@ describe("originItemOf", () => {
     const resolver = setUp({
       items: [ORIGIN, other, REVIEW],
       creations: [
-        { runId: "run-9", workItemId: "other" },
-        { runId: "run-1", workItemId: "origin" },
+        { runId: "run-9", workItemId: "other", repositoryId: null },
+        { runId: "run-1", workItemId: "origin", repositoryId: null },
       ],
     });
 
@@ -634,8 +636,8 @@ describe("originItemOf", () => {
     const resolver = setUp({
       items: [ORIGIN, REVIEW],
       creations: [
-        { runId: "run-9", workItemId: "other" },
-        { runId: "run-1", workItemId: "origin" },
+        { runId: "run-9", workItemId: "other", repositoryId: null },
+        { runId: "run-1", workItemId: "origin", repositoryId: null },
       ],
     });
 
@@ -660,5 +662,165 @@ describe("originItemOf", () => {
       id: "origin",
       number: 18,
     });
+  });
+});
+
+describe("originItemOf and the ID that the run recorded", () => {
+  test("skips a run that recorded another repository than the pull request", () => {
+    const resolver = setUp({
+      creations: [
+        { runId: "run-1", workItemId: "origin", repositoryId: "R_2" },
+      ],
+    });
+
+    expect(resolver.originItemOf(TARGET)).toBeNull();
+  });
+
+  test("links a run that recorded the same repository, whatever the product says", () => {
+    const resolver = setUp({
+      creations: [
+        { runId: "run-1", workItemId: "origin", repositoryId: "R_1" },
+      ],
+      products: [
+        {
+          ...PRODUCT,
+          repositories: [{ id: "r1", fullName: "acme/blog", githubId: "R_9" }],
+        },
+      ],
+    });
+
+    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
+  });
+});
+
+describe("originForHandoff", () => {
+  const BOUND: PullRequestTarget = TARGET;
+
+  test("returns the item, the run that made the pull request, and what was verified", () => {
+    expect(setUp().originForHandoff(BOUND, "review")).toEqual({
+      item: ORIGIN,
+      originRunId: "run-1",
+      verified: true,
+      current: true,
+    });
+  });
+
+  test("returns nothing for a review without a pull request", () => {
+    expect(setUp().originForHandoff(undefined, "review")).toBeNull();
+  });
+
+  test("returns nothing when no run made the pull request", () => {
+    expect(
+      setUp({ creations: [] }).originForHandoff(BOUND, "review"),
+    ).toBeNull();
+  });
+
+  test("verifies by the ID that the run recorded", () => {
+    const resolver = setUp({
+      creations: [
+        { runId: "run-1", workItemId: "origin", repositoryId: "R_1" },
+      ],
+      products: [
+        {
+          ...PRODUCT,
+          repositories: [{ id: "r1", fullName: "acme/blog", githubId: null }],
+        },
+      ],
+    });
+
+    expect(resolver.originForHandoff(BOUND, "review")?.verified).toBe(true);
+  });
+
+  test("verifies by the ID in the registration of the product when the run recorded none", () => {
+    expect(setUp().originForHandoff(BOUND, "review")?.verified).toBe(true);
+  });
+
+  test("verifies by the record of the Issue when the run recorded none", () => {
+    const resolver = setUp({
+      issue: {
+        id: "I_1",
+        repository: "acme/blog",
+        repositoryId: "R_1",
+        number: 3,
+        url: "https://github.com/acme/blog/issues/3",
+      },
+      products: [
+        {
+          ...PRODUCT,
+          repositories: [{ id: "r1", fullName: "acme/blog", githubId: null }],
+        },
+      ],
+    });
+
+    expect(resolver.originForHandoff(BOUND, "review")?.verified).toBe(true);
+  });
+
+  test("does not verify when no ID is known", () => {
+    const resolver = setUp({
+      products: [
+        {
+          ...PRODUCT,
+          repositories: [{ id: "r1", fullName: "acme/blog", githubId: null }],
+        },
+      ],
+    });
+
+    expect(resolver.originForHandoff(BOUND, "review")?.verified).toBe(false);
+  });
+
+  test("is not current when the run is not the newest run that made a pull request of the item", () => {
+    const newer = run({
+      id: "run-2",
+      prNumber: 9,
+      prUrl: "https://github.com/acme/blog/pull/9",
+    });
+    const resolver = setUp({ runs: { origin: [newer, run()] } });
+
+    expect(resolver.originForHandoff(BOUND, "review")?.current).toBe(false);
+  });
+
+  test("is not current when another item holds the newer review of the pull request", () => {
+    const newerReview: WorkItem = {
+      ...REVIEW,
+      id: "review-2",
+      number: 22,
+      createdAt: new Date("2026-12-03T09:00:00.000Z"),
+    };
+    const resolver = setUp({
+      items: [ORIGIN, REVIEW, newerReview],
+      reviewItems: [
+        { workItemId: "review", repositoryId: "R_1" },
+        { workItemId: "review-2", repositoryId: "R_1" },
+      ],
+    });
+
+    expect(resolver.originForHandoff(BOUND, "review")?.current).toBe(false);
+  });
+
+  test("is not current when the item was put back to waiting", () => {
+    const resolver = setUp({ items: [{ ...ORIGIN, status: "todo" }, REVIEW] });
+
+    expect(resolver.originForHandoff(BOUND, "review")?.current).toBe(false);
+  });
+});
+
+describe("reviewOf and the ID that the run recorded", () => {
+  test("links the review of a pull request of the repository that the run recorded", () => {
+    const resolver = setUp({
+      products: [
+        {
+          ...PRODUCT,
+          repositories: [{ id: "r1", fullName: "acme/blog", githubId: "R_9" }],
+        },
+      ],
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run({ repositoryId: "R_1" })])?.id).toBe(
+      "review",
+    );
+  });
+
+  test("does not link the review of another repository than the run recorded", () => {
+    expect(setUp().reviewOf(ORIGIN, [run({ repositoryId: "R_2" })])).toBeNull();
   });
 });

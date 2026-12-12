@@ -311,6 +311,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewReportUnreadable: false,
     reviewPost: null,
     reviewPostState: null,
+    handoff: null,
     changeRequest: null,
     ...overrides,
   };
@@ -336,6 +337,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       pullRequestReview: false,
       pullRequestReviewPosting: false,
       reviewDraft: "others",
+      reviewFindingFix: true,
       timeLimitMinutes: 60,
       budgetUsd: 5,
       usageThresholdPercent: 80,
@@ -387,6 +389,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     postMergeCiFailures: { numerator: 0, denominator: 2 },
     humanCommitTotal: 1,
     humanChangeRequestTotal: 1,
+    findingRevisionTotal: 0,
     humanInputTotal: 2,
     uncountedMergeCount: 1,
     averageFixCount: 0.5,

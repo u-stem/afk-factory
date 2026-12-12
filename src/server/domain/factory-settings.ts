@@ -40,6 +40,12 @@ export type FactorySettings = {
   readonly pullRequestReviewPosting: boolean;
   /** レビューを、下書き(未送信のレビュー)で書くか、すぐ送るか(`ReviewDraft`)。下書きは、利用者が GitHub で読んで、送る。既定は `others`。 */
   readonly reviewDraft: ReviewDraft;
+  /**
+   * true なら、ファクトリーが作った PR のレビューの指摘を、元の項目の修正として自動で渡す。
+   * 「PR のレビュー」(`pullRequestReview`)が切れている間は、入っていても、渡さない。既定は true。
+   * 入れても、GitHub には何も書かず、ほかの人の PR の指摘も渡さない。切る操作も、利用者の側の MCP の入口には出さない。
+   */
+  readonly reviewFindingFix: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -62,6 +68,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   pullRequestReview: false,
   pullRequestReviewPosting: false,
   reviewDraft: "others",
+  reviewFindingFix: true,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -91,6 +98,7 @@ const BOOLEAN_FIELDS = [
   "issueIntake",
   "pullRequestReview",
   "pullRequestReviewPosting",
+  "reviewFindingFix",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // ラベルの接頭辞の項目。

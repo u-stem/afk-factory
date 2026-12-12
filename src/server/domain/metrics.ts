@@ -27,6 +27,8 @@ export type PullRequestOutcome = {
   readonly humanCommitCount: number | null;
   /** この実行が作った PR に、人が出した修正依頼のうち、人が直しを求めたものの数。実行を始めた依頼から、答えだけで終えたものと、PR の終わりで中止になったものを除く。 */
   readonly humanChangeRequestCount: number;
+  /** この実行が作った PR に、レビューの指摘から始めた修正の数。人の修正依頼には数えない(`humanChangeRequestCount`)。実行を始めた依頼から、答えだけで終えたものと、PR の終わりで中止になったものを除く。 */
+  readonly findingRevisionCount: number;
   /** この実行が作った PR まで続く連なりで、人が補足を渡して続きを始めた入力待ちの止まりの数。答えただけで続きを始めていない止まりは数えない。 */
   readonly humanInputCount: number;
   readonly fixCount: number;
@@ -90,6 +92,8 @@ export type Metrics = {
   readonly humanCommitTotal: number;
   /** 終わった PR の、人の修正依頼の合計。実行を始めたものだけを数える。 */
   readonly humanChangeRequestTotal: number;
+  /** 終わった PR の、レビューの指摘から始めた修正の合計。人の修正依頼とは別に数え、主な指標には入れない。 */
+  readonly findingRevisionTotal: number;
   /** 終わった PR の、人が補足を渡して続けた回数の合計。 */
   readonly humanInputTotal: number;
   /** 人のコミットを数えられなかったマージの数。`mergedUntouched` と `mergedWithoutHumanCommits` の両方から外したもの。 */
@@ -233,6 +237,9 @@ export function computeMetrics(input: MetricsInput): Metrics {
     humanCommitTotal: sum(counts),
     humanChangeRequestTotal: sum(
       input.pullRequests.map((pr) => pr.humanChangeRequestCount),
+    ),
+    findingRevisionTotal: sum(
+      input.pullRequests.map((pr) => pr.findingRevisionCount),
     ),
     humanInputTotal: sum(input.pullRequests.map((pr) => pr.humanInputCount)),
     uncountedMergeCount: merged.length - counts.length,

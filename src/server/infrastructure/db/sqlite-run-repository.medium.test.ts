@@ -49,6 +49,7 @@ function newRun(id: string, overrides: Partial<NewRun> = {}): NewRun {
     workItemId: "item-a",
     attempt: 1,
     repository: "acme/web",
+    repositoryId: null,
     branch: "feature/afk-1",
     startedAt: STARTED_AT,
     ...overrides,
@@ -1679,7 +1680,49 @@ describe("listPullRequestCreations", () => {
 
     expect(
       createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
-    ).toEqual([{ runId: "run-1", workItemId: "item-a" }]);
+    ).toEqual([{ runId: "run-1", workItemId: "item-a", repositoryId: null }]);
+  });
+
+  test("returns the GitHub ID of the repository that the run recorded", () => {
+    addWorkItem("item-a");
+    createSqliteRunRepository(db).add(
+      newRun("run-1", { repositoryId: "R_1", repository: "acme/web" }),
+    );
+    createSqliteRunRepository(db).update("run-1", { prNumber: 7 });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listPullRequestCreations("acme/web", 7)
+        .map((creation) => creation.repositoryId),
+    ).toEqual(["R_1"]);
+  });
+
+  test("reads the GitHub ID of the repository of a run back", () => {
+    addWorkItem("item-a");
+    createSqliteRunRepository(db).add(newRun("run-1", { repositoryId: "R_1" }));
+
+    expect(createSqliteRunRepository(db).findById("run-1")?.repositoryId).toBe(
+      "R_1",
+    );
+  });
+
+  test("reads a run without the GitHub ID of its repository as null", () => {
+    addWorkItem("item-a");
+    createSqliteRunRepository(db).add(newRun("run-1"));
+
+    expect(createSqliteRunRepository(db).findById("run-1")?.repositoryId).toBe(
+      null,
+    );
+  });
+
+  test("looks the runs up by the number of the pull request", () => {
+    const plan = db
+      .all(
+        sql`EXPLAIN QUERY PLAN SELECT id FROM runs WHERE origin_run_id IS NULL AND pr_number = 7 AND lower(repository) = 'acme/web'`,
+      )
+      .map((row) => JSON.stringify(row));
+
+    expect(plan.some((row) => row.includes("runs_pr_number_idx"))).toBe(true);
   });
 
   test("does not return a run of the same number in another repository", () => {
@@ -1715,7 +1758,7 @@ describe("listPullRequestCreations", () => {
 
     expect(
       createSqliteRunRepository(db).listPullRequestCreations("acme/WEB", 7),
-    ).toEqual([{ runId: "run-1", workItemId: "item-a" }]);
+    ).toEqual([{ runId: "run-1", workItemId: "item-a", repositoryId: null }]);
   });
 
   test("does not return a revision run, which only reuses the pull request", () => {
@@ -1726,7 +1769,7 @@ describe("listPullRequestCreations", () => {
 
     expect(
       createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
-    ).toEqual([{ runId: "run-1", workItemId: "item-a" }]);
+    ).toEqual([{ runId: "run-1", workItemId: "item-a", repositoryId: null }]);
   });
 
   test("returns the runs from the newest start", () => {

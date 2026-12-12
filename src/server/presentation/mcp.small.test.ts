@@ -145,6 +145,7 @@ const FAILED_RUN: ListedRun = {
   inputRequest: null,
   continuesInputRequest: null,
   reviewPost: null,
+  handoff: null,
   changeRequest: null,
 };
 
@@ -166,6 +167,7 @@ const METRICS: Metrics = {
   postMergeCiFailures: { numerator: 1, denominator: 2 },
   humanCommitTotal: 2,
   humanChangeRequestTotal: 1,
+  findingRevisionTotal: 0,
   humanInputTotal: 2,
   uncountedMergeCount: 0,
   averageFixCount: 0.5,
@@ -856,6 +858,7 @@ describe("tools/list", () => {
         "postMergeCiFailures",
         "humanCommitTotal",
         "humanChangeRequestTotal",
+        "findingRevisionTotal",
         "humanInputTotal",
         "uncountedMergeCount",
         "averageFixCount",

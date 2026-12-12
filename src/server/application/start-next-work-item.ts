@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import {
   autoResumeAtMs,
@@ -59,10 +60,12 @@ import {
 } from "@/server/application/start-state";
 import {
   type ChangeRequest,
-  isFactoryEntryKind,
-  isHumanEntryKind,
+  everyEntryAnswers,
+  isFindingOnly,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { findingSwitchReason } from "@/server/domain/finding-fix-eligibility";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
@@ -144,6 +147,8 @@ type StartNextDeps = {
   /** 生きているプロダクトが結んだ全拡張リポジトリの確かめ。`extensionChecks` と同じ回を渡す。 */
   readonly checkExtensions: CheckRegisteredExtensions;
   readonly blocks: StartBlocks;
+  /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。確かめていないか、ラベルがない依頼は、始めない。 */
+  readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
   readonly state: Pick<StartState, "record">;
   readonly clock: Clock;
@@ -658,7 +663,8 @@ type RevisionCandidate = {
 };
 
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
-// `includeAutomated` が偽なら、人が今頼んだ中身(`isHumanEntryKind`)を持たない依頼(GitHub のコメントだけ)は選ばない。人が今頼んだ作業ではないため。
+// `includeAutomated` が偽なら、自動進行によらず始まる中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は選ばない。人が今頼んだ作業ではないため。
+// 指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いているときだけ選ぶ(`FindingFixHolds`)。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
@@ -669,12 +675,25 @@ function revisionCandidate(
 ): RevisionCandidate | undefined {
   const queued = deps.changeRequests.listQueued();
   if (queued.length === 0) return undefined;
+  const { reviewFindingFix, pullRequestReview } = deps.settings.get();
   // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
   const inReview = deps.runs.listInReview();
   for (const request of queued) {
     if (
       !includeAutomated &&
-      !request.entries.some((entry) => isHumanEntryKind(entry.kind))
+      !someEntryAnswers("startsWithoutAutoRun", request.entries)
+    ) {
+      continue;
+    }
+    // レビューの指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いている間だけ始める。
+    // 人が今頼んだ中身や、GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。指摘は、始めた後の指示で、直さず見送らせる。
+    if (
+      isFindingOnly(request.entries) &&
+      findingSwitchReason({
+        findingFixOn: reviewFindingFix,
+        reviewOn: pullRequestReview,
+        labelPresent: deps.findingHolds.labelOf(request.id) === "present",
+      }) !== undefined
     ) {
       continue;
     }
@@ -804,6 +823,7 @@ function continueRun(
       workItemId: stopped.workItemId,
       attempt: deps.runs.countByWorkItem(stopped.workItemId) + 1,
       repository: stopped.repository,
+      repositoryId: stopped.repositoryId ?? null,
       branch: stopped.branch,
       startedAt,
       continuesRunId: workTreeOwnerId(stopped),
@@ -875,6 +895,7 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       workItemId: origin.workItemId,
       attempt: deps.runs.countByWorkItem(origin.workItemId) + 1,
       repository: origin.repository,
+      repositoryId: origin.repositoryId ?? null,
       branch: origin.branch,
       startedAt,
       originRunId: origin.id,
@@ -890,8 +911,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
     },
     change: {
       at: startedAt,
-      // ファクトリーが自分で並べた依頼だけのときは、ファクトリーが始めた。ほかは、人の依頼として記録する。
-      actor: request.entries.every((entry) => isFactoryEntryKind(entry.kind))
+      // ファクトリーが自分で並べた依頼(衝突の解消とレビューの指摘)だけのときは、ファクトリーが始めた。ほかは、人の依頼として記録する。
+      actor: everyEntryAnswers("isQueuedByFactory", request.entries)
         ? "factory"
         : "human",
       reason: "change_requested",
@@ -1415,6 +1436,22 @@ function snapshot(
   };
 }
 
+// プロダクトに登録した、リポジトリの GitHub の ID。実行に写す。登録に ID がないか、プロダクトがなければ null。
+// 名前は、大文字と小文字を区別しない(GitHub の表記と同じ)。
+function repositoryIdOf(
+  deps: StartNextDeps,
+  productId: string,
+  repository: string,
+): string | null {
+  const registered = deps.products
+    .findById(productId)
+    ?.repositories.find(
+      (candidate) =>
+        candidate.fullName.toLowerCase() === repository.toLowerCase(),
+    );
+  return registered?.githubId ?? null;
+}
+
 // プロダクトに結んである拡張リポジトリ。結んでいないか、プロダクトがなければ null。
 function extensionOf(
   deps: StartNextDeps,
@@ -1478,6 +1515,11 @@ async function start(
     workItemId: item.id,
     attempt,
     repository: candidate.repository,
+    repositoryId: repositoryIdOf(
+      deps,
+      candidate.productId,
+      candidate.repository,
+    ),
     branch,
     startedAt,
     // 確かめたときの今の名前と、判定したコミットを、実行に写す。以後、この実行は、そのコミットだけを複製から読む。

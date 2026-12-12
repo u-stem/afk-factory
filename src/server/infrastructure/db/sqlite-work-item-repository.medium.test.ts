@@ -985,6 +985,63 @@ describe("number", () => {
     ]);
   });
 
+  // 指摘の出どころは、依頼の中身を指す。指摘を書いたレビューの実行を、依頼の側から指す。
+  function addFindingFor(entryId: string, reviewRunId: string, index = 0) {
+    db.run(
+      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES (${entryId}, ${reviewRunId}, ${index}, 'abc', 'major', 'Title')`,
+    );
+  }
+
+  // 指摘を渡した判断は、レビューの実行を指す。
+  function addDecisionFor(runId: string) {
+    db.run(
+      sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES (${runId}, 'handed_off', 1, 0)`,
+    );
+  }
+
+  test("purges the origins of the findings of the purged change requests and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    addFindingFor("entry-of-before", "run-origin-of-alive");
+    addFindingFor("entry-of-alive", "run-origin-of-alive", 1);
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT entry_id FROM review_finding_handoffs`),
+    ).toEqual([["entry-of-alive"]]);
+  });
+
+  test("purges the decisions of the purged review runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    addDecisionFor("run-origin-of-before");
+    addDecisionFor("run-origin-of-alive");
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM review_handoffs`)).toEqual([
+      ["run-origin-of-alive"],
+    ]);
+  });
+
+  test("keeps the findings that a purged review wrote into another item and empties their run", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    addFindingFor("entry-of-alive", "run-origin-of-before");
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(
+        sql`SELECT entry_id, review_run_id, title FROM review_finding_handoffs`,
+      ),
+    ).toEqual([["entry-of-alive", null, "Title"]]);
+  });
+
   // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。
   test("purges the post records of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();

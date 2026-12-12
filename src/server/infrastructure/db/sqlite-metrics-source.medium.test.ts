@@ -136,6 +136,7 @@ describe("createSqliteMetricsSource", () => {
         closeReason: null,
         humanCommitCount: 2,
         humanChangeRequestCount: 0,
+        findingRevisionCount: 0,
         humanInputCount: 0,
         fixCount: 1,
         createdAt: CREATED_AT.getTime(),
@@ -749,6 +750,85 @@ describe("change requests", () => {
       addEntries("req-3", "screen");
 
       expect(countsByRun()).toEqual([["run-1", 1]]);
+    });
+  });
+
+  describe("a request that holds findings of the review of the factory", () => {
+    function startedWith(...kinds: string[]) {
+      addRun("run-2", "item-a", LATER);
+      addRequest("req-1", "run-1", { runId: "run-2" });
+      addEntries("req-1", ...kinds);
+      endPullRequest("run-1", "pr_merged");
+    }
+
+    function findingRevisions() {
+      return read().pullRequests.map((pr) => [
+        pr.runId,
+        pr.findingRevisionCount,
+      ]);
+    }
+
+    test("does not count a request that holds only findings as a request of a human", () => {
+      startedWith("review_finding", "review_finding");
+
+      expect(countsByRun()).toEqual([["run-1", 0]]);
+    });
+
+    test("does not count a request that holds findings and an entry that the factory queued", () => {
+      startedWith("review_finding", "auto_conflict");
+
+      expect(countsByRun()).toEqual([["run-1", 0]]);
+    });
+
+    test.each(["screen", "conflict", "issue_comment"])(
+      "counts a request that holds a %s entry next to the findings",
+      (kind) => {
+        startedWith("review_finding", kind);
+
+        expect(countsByRun()).toEqual([["run-1", 1]]);
+      },
+    );
+
+    test("counts the request as a revision of findings, once", () => {
+      startedWith("review_finding", "review_finding");
+
+      expect(findingRevisions()).toEqual([["run-1", 1]]);
+    });
+
+    test("counts a request that holds a typed entry next to the findings in both", () => {
+      startedWith("review_finding", "screen");
+
+      expect(findingRevisions()).toEqual([["run-1", 1]]);
+    });
+
+    test("does not count a request without findings as a revision of findings", () => {
+      startedWith("screen");
+
+      expect(findingRevisions()).toEqual([["run-1", 0]]);
+    });
+
+    test("does not count a request whose run ended as answered", () => {
+      addRun("run-2", "item-a", LATER, { result: "succeeded" });
+      addRequest("req-1", "run-1", { runId: "run-2" });
+      addEntries("req-1", "review_finding");
+      addChange("item-a", "run-2", {
+        from: "running",
+        to: "in_review",
+        at: LATER,
+        reason: "request_answered",
+        actor: "factory",
+      });
+      endPullRequest("run-1", "pr_merged");
+
+      expect(findingRevisions()).toEqual([["run-1", 0]]);
+    });
+
+    test("does not count a request that has not started a run", () => {
+      addRequest("req-1", "run-1");
+      addEntries("req-1", "review_finding");
+      endPullRequest("run-1", "pr_merged");
+
+      expect(findingRevisions()).toEqual([["run-1", 0]]);
     });
   });
 
