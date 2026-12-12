@@ -2248,6 +2248,142 @@ describe("a revision run", () => {
 
       expect(world.latest()).toMatchObject({ result: "succeeded" });
     });
+
+    describe("next to a typed entry, when the head moved after the review", () => {
+      const STALE_NOTE =
+        "レビューした版から先頭が動いたので、直さずに `decline` にする";
+      const staleAndFresh: ChangeRequest = {
+        ...MOVED,
+        entries: [
+          ...MOVED.entries,
+          ...FINDINGS.entries.map((entry) => ({ ...entry, id: "entry-g" })),
+          ...REQUEST.entries,
+        ],
+      };
+
+      test("does not fail the run and keeps every entry", async () => {
+        const world = setUp({ request: staleAndFresh, lastPushed: null });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({ result: "succeeded" });
+      });
+
+      test("tells the agent which findings are stale, and only those", async () => {
+        const world = setUp({ request: staleAndFresh, lastPushed: null });
+
+        await world.start();
+
+        const marked = (world.requests[0]?.prompt ?? "")
+          .split("\n\n")
+          .filter((paragraph) => paragraph.includes(STALE_NOTE))
+          .map((paragraph) => paragraph.slice(0, 8));
+        expect(marked).toEqual(["修正依頼 1/3"]);
+      });
+    });
+
+    describe("when the pull request is not safe to change without a person", () => {
+      const OPEN = {
+        state: "open" as const,
+        mergeable: "mergeable" as const,
+        baseRefName: "main",
+        headSha: null,
+        approved: false,
+        autoMerge: false,
+      };
+
+      test.each([
+        [
+          "approved",
+          { ...OPEN, approved: true },
+          "the factory does not start the fix that it queued by itself, because pull request #7 is approved",
+        ],
+        [
+          "set to merge by itself",
+          { ...OPEN, autoMerge: true },
+          "the factory does not start the fix that it queued by itself, because pull request #7 has auto-merge set",
+        ],
+        [
+          "unreadable in the approval",
+          { ...OPEN, approved: null },
+          "the factory does not start the fix that it queued by itself, because pull request #7 has an approval that could not be read",
+        ],
+      ])(
+        "fails with review_state_unsafe at the start when it is %s",
+        async (_case, prStatus, detail) => {
+          const world = setUp({
+            request: FINDINGS,
+            lastPushed: REMOTE_HEAD,
+            prStatus,
+          });
+
+          await world.start();
+
+          expect([
+            world.latest().failureKind,
+            world.latest().failureDetail,
+            world.requests,
+          ]).toEqual(["review_state_unsafe", detail, []]);
+        },
+      );
+
+      test("fails in the setup when the state cannot be read", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          prStatus: undefined,
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("setup_failed");
+      });
+
+      test("fails in the setup when the pull request is closed", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          prStatus: { state: "closed" },
+        });
+
+        await world.start();
+
+        expect(world.latest().failureDetail).toBe(
+          "pull request #7 is no longer open (closed)",
+        );
+      });
+
+      test("fails before the push when the pull request became approved", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          prStatuses: [OPEN, { ...OPEN, approved: true }],
+        });
+
+        await world.start();
+
+        expect([world.latest().failureDetail, world.pushes]).toEqual([
+          "the factory does not push the fix that it queued by itself, because pull request #7 is approved",
+          [],
+        ]);
+      });
+
+      test("goes on for a request that holds a typed entry, whatever the state", async () => {
+        const mixed: ChangeRequest = {
+          ...FINDINGS,
+          entries: [...FINDINGS.entries, ...REQUEST.entries],
+        };
+        const world = setUp({
+          request: mixed,
+          lastPushed: null,
+          prStatus: { ...OPEN, approved: true },
+        });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({ result: "succeeded" });
+      });
+    });
   });
 
   describe("a run that lost the pull request it revises", () => {

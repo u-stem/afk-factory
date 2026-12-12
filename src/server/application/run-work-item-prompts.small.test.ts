@@ -887,6 +887,66 @@ describe("revisionPrompt", () => {
         "別のエージェントが書いた文です",
       );
     });
+
+    describe("when the head moved after the review, next to a typed entry", () => {
+      const HEAD = "c".repeat(40);
+      const STALE_NOTE =
+        "レビューした版から先頭が動いたので、直さずに `decline` にする";
+
+      // 1件目はレビューした版が先頭と同じ、2件目と3件目は違う指摘。4件目は打った中身。
+      function mixedPrompt(head: string | undefined): string {
+        const finding = (index: number, sha: string) => ({
+          kind: "review_finding" as const,
+          body: `Body ${index}.`,
+          github: null,
+          finding: { ...FINDING, index, reviewedHeadSha: sha },
+        });
+        return revisionPrompt(
+          ITEM,
+          {
+            entries: [
+              finding(0, HEAD),
+              finding(1, "d".repeat(40)),
+              finding(2, "e".repeat(40)),
+              { kind: "screen", body: "Rename it." },
+            ],
+          },
+          START,
+          nonce,
+          undefined,
+          head,
+        );
+      }
+
+      test("marks each stale finding outside the tags", () => {
+        const notes = mixedPrompt(HEAD)
+          .split("\n\n")
+          .filter((paragraph) => paragraph.includes(STALE_NOTE))
+          .map((paragraph) => paragraph.slice(0, 8));
+
+        expect(notes).toEqual(["修正依頼 2/4", "修正依頼 3/4"]);
+      });
+
+      test("does not mark a finding that the head still matches", () => {
+        const first = mixedPrompt(HEAD)
+          .split("\n\n")
+          .find((paragraph) => paragraph.startsWith("修正依頼 1/4"));
+
+        expect(first).not.toContain(STALE_NOTE);
+      });
+
+      test("does not mark a typed entry", () => {
+        const typed = mixedPrompt(HEAD)
+          .split("\n\n")
+          .find((paragraph) => paragraph.startsWith("修正依頼 4/4"));
+
+        expect(typed).not.toContain(STALE_NOTE);
+      });
+
+      test("marks nothing when the head is not given", () => {
+        expect(mixedPrompt(undefined)).not.toContain(STALE_NOTE);
+      });
+    });
   });
 
   describe("an entry from a review comment on GitHub", () => {

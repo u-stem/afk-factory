@@ -285,6 +285,10 @@ function locationText(entry: {
 // レビューした版は、ファクトリーが GitHub から読んだ、コミットの ID である。念のため、1行に直して、長さを切る。
 const COMMIT_LENGTH = 64;
 
+// レビューした版から PR の先頭が動いた指摘に、区切りの外で添える文。
+const STALE_FINDING_NOTE =
+  "レビューした版から先頭が動いたので、直さずに `decline` にする";
+
 // 1つの修正依頼を、区切りに入れる文に分ける。本文と、場所(ファイルと行)と、差分の断片を、別の区切りにする。
 // 番号、出どころ、切ったことは、区切りの外に、ファクトリーが書く。中身の文には、書かせない。
 // ファイルのパスは、リポジトリの文なので、区切りの外には書かない。
@@ -295,6 +299,7 @@ function entryParts(
   },
   index: number,
   total: number,
+  head: string | undefined,
 ): UntrustedPart[] {
   const github = entry.github ?? null;
   const finding = entry.finding ?? null;
@@ -314,6 +319,10 @@ function entryParts(
     finding === null
       ? undefined
       : `重さ ${finding.severity}、レビューしたコミット ${toSingleLine(finding.reviewedHeadSha, COMMIT_LENGTH)}${finding.path === null ? "、PR 全体への指摘" : ""}`,
+    // 人の中身と並んだ依頼は、先頭が動いていても始まる。動いた後の指摘は、直さずに見送らせる。
+    finding !== null && head !== undefined && finding.reviewedHeadSha !== head
+      ? STALE_FINDING_NOTE
+      : undefined,
     github?.outdated === true ? "差分はその後に変わっています" : undefined,
     body.truncated
       ? `本文は先頭の ${ENTRY_BODY_PROMPT_MAX_LENGTH} 文字までです`
@@ -429,6 +438,7 @@ function mergedGuidance(
  * @param prBase PR の基点のコミット。着手のコミットか、取り込んだ既定のブランチのコミット。このコミットの後から HEAD までが、PR のコミット。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param resolution 衝突の解消の依頼を含むときの、衝突の扱い。含まないときは省く。
+ * @param head 実行を始めたときの、PR のブランチの先頭。レビューした版が違う指摘に、見送りを頼む文を添える。省くと、添えない。
  * @returns エージェントに渡す文。
  */
 export function revisionPrompt(
@@ -442,6 +452,7 @@ export function revisionPrompt(
   prBase: string,
   nextNonce: () => string,
   resolution?: ConflictResolution,
+  head?: string,
 ): string {
   const { entries } = request;
   const merged = resolution?.state === "merged" ? resolution : undefined;
@@ -450,7 +461,7 @@ export function revisionPrompt(
       { label: "work-item-title", text: item.title },
       { label: "work-item-description", text: item.description },
       ...entries.flatMap((entry, index) =>
-        entryParts(entry, index, entries.length),
+        entryParts(entry, index, entries.length, head),
       ),
       ...(merged === undefined
         ? []

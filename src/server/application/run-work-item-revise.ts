@@ -50,7 +50,6 @@ import {
   asksToResolveConflict,
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
-  isFactoryEntryKind,
   judgeNoCommitEnding,
   someEntryAnswers,
 } from "@/server/domain/change-request";
@@ -112,12 +111,11 @@ function rejectUntrustedHead(
   }
 }
 
-// ファクトリーが並べた中身(`auto_conflict`)を持ち、人が今頼んだ中身を持たない依頼か。
-// 人が確認していない解消を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
-function isAutomaticRequest(request: ChangeRequest | undefined): boolean {
+// ファクトリーが並べた中身(衝突の解消 `auto_conflict` とレビューの指摘 `review_finding`)を持ち、人が今頼んだ中身を持たない依頼か。
+// 人が確認していない変更を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
+function isAutomaticRequest(request: ChangeRequest): boolean {
   return (
-    request !== undefined &&
-    request.entries.some((entry) => isFactoryEntryKind(entry.kind)) &&
+    someEntryAnswers("isQueuedByFactory", request.entries) &&
     !someEntryAnswers("isHumanAsk", request.entries)
   );
 }
@@ -131,7 +129,11 @@ function rejectUnsafeReviewState(
     readonly approved: boolean | null;
     readonly autoMerge: boolean | null;
   },
-  action: "resolve the conflict" | "push the resolution",
+  action:
+    | "resolve the conflict"
+    | "push the resolution"
+    | "start the fix"
+    | "push the fix",
 ): void {
   const problems: string[] = [];
   if (status.approved === null) {
@@ -149,6 +151,28 @@ function rejectUnsafeReviewState(
     "review_state_unsafe",
     `the factory does not ${action} that it queued by itself, because pull request #${prNumber} ${problems.join(" and ")}`,
   );
+}
+
+// ファクトリーが並べた依頼(レビューの指摘)の実行を、エージェントを起こす前に、費用を払わずに止める確かめ。
+// PR が開いていて、承認済みでなく、自動マージもないときだけ、進める。読めないときは、準備の失敗にする。
+async function rejectUnsafeBeforeFix(flow: RunFlow): Promise<void> {
+  const { deps, run, stop } = flow;
+  const { prNumber } = pullRequestOf(run);
+  const status = await deps.pullRequests.state(run.repository, prNumber);
+  stop.check();
+  if (status === undefined) {
+    throw new RunFailure(
+      "setup_failed",
+      `could not read the state of pull request #${prNumber}`,
+    );
+  }
+  if (status.state !== "open") {
+    throw new RunFailure(
+      "setup_failed",
+      `pull request #${prNumber} is no longer open (${status.state})`,
+    );
+  }
+  rejectUnsafeReviewState(prNumber, status, "start the fix");
 }
 
 // 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
@@ -365,9 +389,17 @@ export async function prepareRevision(
     );
   }
   rejectUntrustedHead(flow, originRunId, head);
+  const request = deps.changeRequests.findByRunId(run.id);
+  // 衝突の解消を含む依頼は、マージの準備(`mergeForPreparation`)が、同じ確かめをする。
+  if (
+    request !== undefined &&
+    isAutomaticRequest(request) &&
+    !asksToResolveConflict(request.entries)
+  ) {
+    await rejectUnsafeBeforeFix(flow);
+  }
   // 衝突の解消の依頼があれば、PR のブランチの先頭と既定のブランチの先頭を、ここで自動でマージする。
   // 衝突がなければ、マージせずに、ふつうの修正の実行と同じに進める。依頼を探せないときも、解消の依頼がないものとして進める。
-  const request = deps.changeRequests.findByRunId(run.id);
   const merge =
     followsPullRequest(flow.item.kind) &&
     request !== undefined &&
@@ -510,6 +542,8 @@ export function revisionTask(context: RunContext): string {
     context.configSha,
     () => context.deps.ids.generate(),
     conflictResolutionOf(context, request),
+    // マージした実行の `base` はマージのコミットなので、PR のブランチの先頭は、衝突の解消の記録から読む。
+    context.resolution?.headSha ?? context.base,
   );
 }
 
@@ -697,8 +731,15 @@ async function publishRevision(
     );
   }
   // 始めるときに確かめた後も、承認と自動マージは変わりうる。ファクトリーが並べた依頼は、push の前に、もう一度確かめる。
-  if (isAutomaticRequest(deps.changeRequests.findByRunId(run.id))) {
-    rejectUnsafeReviewState(prNumber, status, "push the resolution");
+  const queued = deps.changeRequests.findByRunId(run.id);
+  if (queued !== undefined && isAutomaticRequest(queued)) {
+    rejectUnsafeReviewState(
+      prNumber,
+      status,
+      asksToResolveConflict(queued.entries)
+        ? "push the resolution"
+        : "push the fix",
+    );
   }
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
