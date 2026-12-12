@@ -450,7 +450,11 @@ export function WorkLogView({
   const headCut = log?.headCut ?? false;
   const running = run?.result === "running";
   const pending = pendingToolIndexes(entries, running);
-  useFollowBottom({ runId: run?.id ?? null, count: entries.length }, running);
+  useFollowBottom({
+    runId: run?.id ?? null,
+    lastId: entries.at(-1)?.id ?? null,
+    running,
+  });
   const emptyNotice = emptyNoticeOf({ entryCount: entries.length, headCut });
   return (
     <div>

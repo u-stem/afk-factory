@@ -427,10 +427,10 @@ describe("shouldFollow", () => {
     clientHeight: 200,
     scrollHeight: 1000,
   });
+  const before = { runId: "a", lastId: "30:0", running: true };
   const base = {
-    previous: { runId: "a", count: 3 },
-    next: { runId: "a", count: 5 },
-    enabled: true,
+    previous: before,
+    next: { ...before, lastId: "90:0" },
     metrics: AT_BOTTOM,
   };
 
@@ -438,28 +438,64 @@ describe("shouldFollow", () => {
     expect(shouldFollow(base)).toBe(true);
   });
 
+  test("follows when the first entry arrives", () => {
+    expect(
+      shouldFollow({
+        ...base,
+        previous: { ...before, lastId: null },
+      }),
+    ).toBe(true);
+  });
+
   test("does not follow when the log grew while scrolled up", () => {
     expect(shouldFollow({ ...base, metrics: SCROLLED_UP })).toBe(false);
   });
 
   test("does not follow when the run changed, even to a longer log at the bottom", () => {
-    expect(shouldFollow({ ...base, next: { runId: "b", count: 40 } })).toBe(
+    expect(shouldFollow({ ...base, next: { ...base.next, runId: "b" } })).toBe(
       false,
     );
   });
 
-  test("does not follow when the run is not running", () => {
-    expect(shouldFollow({ ...base, enabled: false })).toBe(false);
+  test("follows the last batch of a run that finished in the same render", () => {
+    expect(
+      shouldFollow({ ...base, next: { ...base.next, running: false } }),
+    ).toBe(true);
   });
 
-  test("does not follow when the log did not grow", () => {
-    expect(shouldFollow({ ...base, next: { runId: "a", count: 3 } })).toBe(
-      false,
-    );
+  test("does not follow a run that was not running before and is not now", () => {
+    expect(
+      shouldFollow({
+        ...base,
+        previous: { ...before, running: false },
+        next: { ...base.next, running: false },
+      }),
+    ).toBe(false);
   });
 
-  test("does not follow when the log got shorter", () => {
-    expect(shouldFollow({ ...base, next: { runId: "a", count: 1 } })).toBe(
+  test("follows a run that has just started running", () => {
+    expect(
+      shouldFollow({ ...base, previous: { ...before, running: false } }),
+    ).toBe(true);
+  });
+
+  test("follows when the window slid and the count did not change", () => {
+    // 前の件が落ちて、後ろに件が足された。件の数は同じで、いちばん後ろの鍵だけが替わる。
+    expect(
+      shouldFollow({
+        ...base,
+        previous: { ...before, lastId: "8388700:1" },
+        next: { ...before, lastId: "8388900:0" },
+      }),
+    ).toBe(true);
+  });
+
+  test("does not follow when the last entry is the same", () => {
+    expect(shouldFollow({ ...base, next: before })).toBe(false);
+  });
+
+  test("does not follow when the log is empty", () => {
+    expect(shouldFollow({ ...base, next: { ...before, lastId: null } })).toBe(
       false,
     );
   });
@@ -469,7 +505,7 @@ describe("shouldFollow", () => {
 
     shouldFollow({
       ...base,
-      enabled: false,
+      next: before,
       metrics: () => {
         measured.push("measured");
         return AT_BOTTOM();

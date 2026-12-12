@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import {
   type LogPosition,
@@ -21,26 +21,26 @@ function viewport() {
 }
 
 /**
- * 件が増えたとき、画面が終わりにいれば、増えた分の終わりへ付いていく。終わりにいなければ、動かさない。
+ * 件が足されたとき、画面が終わりにいれば、増えた分の終わりへ付いていく。終わりにいなければ、動かさない。
  *
  * 付いていくかは、描き直す前の画面で決める(描いた後は、増えた分だけ、終わりから離れて見える)。決め方は `shouldFollow` にある。
- * 最初に開いたとき、実行を替えたとき、件が増えないとき、`enabled` でないときは、動かさない。
+ * 最初に開いたとき、実行を替えたとき、件が足されないとき、進行中でなかった実行では、動かさない。
  * 付いていく間に人がスクロールしたら、すぐやめる。
+ * 付いていく動きは、次の動きを始めるときと、画面を離れるときにだけ止める。付いていかない描画では、続いている動きを止めない。
  *
- * @param position 見せている実行の ID と、件の数。
- * @param enabled 付いていってよいか。見せている実行が進行中のときだけ真にする。
+ * @param position 見せている実行の ID と、いちばん後ろの件の鍵と、実行が進行中か。
  */
-export function useFollowBottom(position: LogPosition, enabled: boolean): void {
+export function useFollowBottom(position: LogPosition): void {
   const seen = useRef(position);
   const follow = useRef(false);
+  const frame = useRef(0);
   if (
     seen.current.runId !== position.runId ||
-    seen.current.count !== position.count
+    seen.current.lastId !== position.lastId
   ) {
     follow.current = shouldFollow({
       previous: seen.current,
       next: position,
-      enabled,
       metrics: viewport,
     });
     seen.current = position;
@@ -48,9 +48,10 @@ export function useFollowBottom(position: LogPosition, enabled: boolean): void {
   useLayoutEffect(() => {
     if (!follow.current) return;
     follow.current = false;
+    // 続いている動きは、新しい動きに替える。
+    cancelAnimationFrame(frame.current);
     const start = performance.now();
     let last = Number.NaN;
-    let frame = 0;
     const step = () => {
       // 前の枠で自分が置いた位置から動いていれば、人が動かしたので、やめる。
       if (
@@ -62,10 +63,10 @@ export function useFollowBottom(position: LogPosition, enabled: boolean): void {
       window.scrollTo({ top: document.documentElement.scrollHeight });
       last = window.scrollY;
       if (performance.now() - start < FOLLOW_DURATION_MS) {
-        frame = requestAnimationFrame(step);
+        frame.current = requestAnimationFrame(step);
       }
     };
     step();
-    return () => cancelAnimationFrame(frame);
-  }, [position.runId, position.count]);
+  }, [position.runId, position.lastId]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
 }

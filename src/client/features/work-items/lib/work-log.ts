@@ -298,29 +298,40 @@ export function sameLogEntry(
   );
 }
 
-/** 作業ログを見せている実行と、件の数。 */
+/**
+ * 作業ログを見せている実行と、いちばん後ろの件の鍵と、その実行が進行中か。
+ *
+ * 件が足されたかは、件の数ではなく、いちばん後ろの件の鍵で決める。
+ * 読む範囲が動くと、前の件が落ちる分だけ、数が増えないことがあるため。
+ */
 export type LogPosition = {
   readonly runId: string | null;
-  readonly count: number;
+  /** いちばん後ろの件の鍵(`WorkLogEntry` の `id`)。件がなければ null。 */
+  readonly lastId: string | null;
+  readonly running: boolean;
 };
 
 /**
  * 件が足されたとき、増えた分の終わりへ付いていくかを決める。
  *
- * 付いていくのは、進行中の実行(`enabled`)で、同じ実行の件が増え、画面が終わりにいたときだけである。
- * 実行を替えたときは、新しい基準を記録するだけで、動かさない。終わった実行にも付いていかない。
+ * 付いていくのは、同じ実行で、いちばん後ろの件が替わり、画面が終わりにいたときだけである。
+ * 実行が、前の位置で進行中だったか、今、進行中なら付いていく。
+ * 実行の状態と作業ログは別々に読むので、最後の件と終了の行を足す描画では、実行がもう終わって見えることがあり、
+ * 終わりまで見ていた人が、終わりを見失わないようにするため。
+ * 実行を替えたときは、新しい基準を記録するだけで、動かさない。進行中だったことがない実行には付いていかない。
  * 終わりにいるかは、増えたときだけ測る。
  *
- * @param input `previous` と `next` は、描き直す前と後の、実行と件の数。`enabled` は、見せている実行が進行中か。`metrics` は、ページのスクロールの位置と大きさを測る関数。
+ * @param input `previous` と `next` は、描き直す前と後の位置。`metrics` は、ページのスクロールの位置と大きさを測る関数。
  * @returns 終わりへ付いていくなら true。
  */
 export function shouldFollow(input: {
   readonly previous: LogPosition;
   readonly next: LogPosition;
-  readonly enabled: boolean;
   readonly metrics: () => ScrollMetrics;
 }): boolean {
-  if (!input.enabled || input.previous.runId !== input.next.runId) return false;
-  if (input.next.count <= input.previous.count) return false;
+  const { previous, next } = input;
+  if (previous.runId !== next.runId) return false;
+  if (!previous.running && !next.running) return false;
+  if (next.lastId === null || next.lastId === previous.lastId) return false;
   return shouldStickToBottom(input.metrics());
 }
