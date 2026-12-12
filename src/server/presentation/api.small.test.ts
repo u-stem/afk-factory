@@ -25,6 +25,7 @@ import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
+import type { WorkLog, WorkLogEntry } from "@/shared/api-types";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const LOGIN_COMMAND = "CLAUDE_CONFIG_DIR=/data/login claude auth login";
@@ -109,6 +110,22 @@ const EXTENSION_RECORD = [
 ];
 
 const HELD_HEAD = "b".repeat(40);
+// 画面が読む型(`@/shared/api-types`)で書き、応答の型が、この形を受け入れることも確かめる。
+const WORK_LOG_TOOL: WorkLogEntry = {
+  kind: "tool",
+  at: "2026-12-05T08:25:27.422Z",
+  name: "Bash",
+  input: "command: ls",
+  inputCut: false,
+  result: { head: "a.ts", tail: null, error: false },
+  nested: false,
+};
+
+const WORK_LOG: WorkLog = {
+  entries: [{ kind: "launch", at: "2026-12-05T08:25:24.287Z" }, WORK_LOG_TOOL],
+  headCut: false,
+};
+
 const CI_FILE_LIST = {
   head: HELD_HEAD,
   files: [
@@ -243,6 +260,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
         after: "on: pull_request\n",
       },
     }),
+    readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
     approvePush: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     requestChanges: () => ({ ok: true }),
@@ -5735,6 +5753,49 @@ describe("GET /api/work-items/:id/runs/:runId/ci-files/content", () => {
         )
       ).status,
     ).toBe(400);
+  });
+});
+
+describe("GET /api/work-items/:id/runs/:runId/log", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/log`;
+
+  test("returns the work log of the run", async () => {
+    expect(await send(fakeUseCases(), PATH)).toEqual({
+      status: 200,
+      body: WORK_LOG,
+    });
+  });
+
+  test("passes the ids of the path to the use case", async () => {
+    const calls: Parameters<ApiUseCases["readWorkLog"]>[] = [];
+    const useCases = fakeUseCases({
+      readWorkLog: async (...call) => {
+        calls.push(call);
+        return { ok: true, value: { entries: [], headCut: false } };
+      },
+    });
+
+    await send(useCases, PATH);
+
+    expect(calls).toEqual([[ID, RUN_ID]]);
+  });
+
+  test("returns 404 when the use case does not find the run", async () => {
+    const useCases = fakeUseCases({
+      readWorkLog: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH)).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 404 for a run ID that is not a UUID", async () => {
+    expect(
+      (await send(fakeUseCases(), `/api/work-items/${ID}/runs/run-1/log`))
+        .status,
+    ).toBe(404);
   });
 });
 

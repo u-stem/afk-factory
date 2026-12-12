@@ -89,6 +89,15 @@ export type Run = InferResponseType<
   200
 >["items"][number];
 
+/** 実行の作業ログ。エージェントの出力を整えたもので、`headCut` は、大きいので先頭を読まなかったか。 */
+export type WorkLog = InferResponseType<
+  WorkItemsRoute[":id"]["runs"][":runId"]["log"]["$get"],
+  200
+>;
+
+/** 作業ログの1件。ファイルの順に並ぶ。 */
+export type WorkLogEntry = WorkLog["entries"][number];
+
 /** 修正依頼の中身1件。実行の記録の `changeRequest` が並べる。 */
 type ChangeRequestEntry = NonNullable<Run["changeRequest"]>["entries"][number];
 

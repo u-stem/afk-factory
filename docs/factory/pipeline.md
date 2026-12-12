@@ -4031,3 +4031,10 @@ GitHub に書くのは、完了にする操作の中ではなく、見張りの�
 | `changes.patch` | 失敗したときと、調査が終わったときの、範囲の起点からの差分。調査は、コミットか変更が残っていたときだけ | 作業項目を完全に消すまで                                                                                                                                                      |
 
 - 作業項目を完全に消したら、実行の場所を、作業のフォルダとローカルのブランチと一緒に消す（「片付け」）
+- 画面は、`agent.jsonl` を、整えた作業ログにして読む
+  - 経路は `GET /api/work-items/<ID>/runs/<実行の ID>/log` である
+  - 読むだけで、ファイルは書き換えない
+  - 大きいときは、末尾だけを読む
+    - 上限は、次の定数である
+      - `src/server/infrastructure/agent/work-log-reader.ts` の `WORK_LOG_MAX_BYTES`
+  - ほかの入口には出さない（[entries.md](../development/entries.md) の「出す基準」）

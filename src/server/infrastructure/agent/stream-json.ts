@@ -183,7 +183,7 @@ export function judgeResult(event: ResultStreamEvent): ResultJudgement {
   if (event.subtype === BUDGET_EXCEEDED_SUBTYPE) {
     return { ...base, kind: "budget_exceeded", detail: resultDetail(event) };
   }
-  if (event.is_error || event.subtype.startsWith("error")) {
+  if (isErrorResult(event)) {
     return { ...base, kind: "error", detail: resultDetail(event) };
   }
   return {
@@ -192,6 +192,20 @@ export function judgeResult(event: ResultStreamEvent): ResultJudgement {
     resultText: event.result,
     structuredOutput: event.structured_output,
   };
+}
+
+/**
+ * `result` イベントが、失敗の終わりかを返す。
+ *
+ * `is_error` が真か、subtype が `error` で始まれば失敗である。作業ログの終わりの印も、同じ決まりで決める。
+ *
+ * @param event `result` イベントの `subtype` と `is_error`。
+ */
+export function isErrorResult(event: {
+  readonly subtype: string;
+  readonly is_error: boolean;
+}): boolean {
+  return event.is_error || event.subtype.startsWith("error");
 }
 
 function resultDetail(event: ResultStreamEvent): string {

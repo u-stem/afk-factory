@@ -45,6 +45,7 @@ import {
   type PullRequestConflicts,
 } from "@/server/application/pull-request-conflicts";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
@@ -558,6 +559,11 @@ beforeEach(() => {
       runs: runRepository,
       heldCiChanges: createHeldCiChanges(HELD_GIT, runRepository),
       git: HELD_GIT,
+    }),
+    readWorkLog: createReadWorkLog({
+      workItems: repository,
+      runs: runRepository,
+      logs: { read: async () => ({ lines: [], headCut: false }) },
     }),
     approvePush: createApprovePush({
       workItems: repository,

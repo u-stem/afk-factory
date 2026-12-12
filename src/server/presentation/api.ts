@@ -47,6 +47,7 @@ import type { ProductListItem } from "@/server/application/ports/product-reposit
 import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
+import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
 import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
@@ -157,6 +158,7 @@ export type ApiUseCases = {
   readonly uncancelWorkItem: UncancelWorkItem;
   readonly listCiFiles: ListCiFiles;
   readonly readCiFile: ReadCiFile;
+  readonly readWorkLog: ReadWorkLog;
   readonly approvePush: ApprovePush;
   readonly recordCloseReason: RecordCloseReason;
   readonly requestChanges: RequestChanges;
@@ -1595,6 +1597,12 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         }
       },
     )
+    .get("/work-items/:id/runs/:runId/log", pathParams(runPath), async (c) => {
+      const { id, runId } = c.req.valid("param");
+      const result = await useCases.readWorkLog(id, runId);
+      if (result.ok) return c.json(result.value, 200);
+      return c.json(NOT_FOUND, 404);
+    })
     .post(
       "/work-items/:id/runs/:runId/push-approval",
       pathParams(runPath),
