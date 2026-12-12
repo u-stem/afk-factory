@@ -150,7 +150,7 @@ describe("reviewReadAnswer", () => {
     expect(JSON.parse(answer.stdout)).toEqual([]);
   });
 
-  test("answers the node IDs of the comments of a review", () => {
+  test("answers the node IDs and the places of the comments of a review", () => {
     const answer = reviewReadAnswer(
       read("repos/acme/store-web/pulls/71/reviews/7001/comments"),
       [ENTRY],
@@ -158,8 +158,8 @@ describe("reviewReadAnswer", () => {
     );
 
     expect(JSON.parse(answer.stdout)).toEqual([
-      { node_id: "PRRC_7001_0" },
-      { node_id: "PRRC_7001_1" },
+      { node_id: "PRRC_7001_0", path: "src/a.ts", line: 3, original_line: 3 },
+      { node_id: "PRRC_7001_1", path: "src/b.ts", line: 4, original_line: 4 },
     ]);
   });
 

@@ -8,6 +8,7 @@ import {
   ADD_COMMENT_MUTATION,
   CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
+  RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
 
 import {
@@ -21,6 +22,7 @@ import {
   fakeNodeId,
   type FakeRepository,
   fakeRepository,
+  type FakeReview,
   graphqlAnswer,
   hasLabel,
   isCommentContentQuery,
@@ -880,6 +882,82 @@ describe("comment queries", () => {
     expect(/overall|on a line|src\/a\.ts|@@/.test(text)).toBe(false);
   });
 
+  describe("the threads of the reviews that the factory wrote", () => {
+    const review = (overrides: Partial<FakeReview> = {}): FakeReview => ({
+      id: 7001,
+      repository: "acme/web",
+      number: 7,
+      draft: false,
+      body: "body",
+      comments: [
+        { path: "src/a.ts", line: 3 },
+        { path: "src/b.ts", line: 4 },
+      ],
+      ...overrides,
+    });
+
+    function threads(input: {
+      reviews: readonly FakeReview[];
+      resolved?: ReadonlySet<string>;
+      file?: FakeCommentsFile | undefined;
+    }) {
+      const answer = commentMetaAnswer({
+        number: 7,
+        head: HEAD,
+        state: "OPEN",
+        file: input.file,
+        reviews: input.reviews,
+        ...(input.resolved === undefined ? {} : { resolved: input.resolved }),
+      });
+      return JSON.parse(answer.stdout).data.repository.pullRequest.reviewThreads
+        .nodes;
+    }
+
+    test("puts each inline comment of a sent review in a thread of its own", () => {
+      expect(
+        threads({ reviews: [review()] }).map(
+          (thread: { id: string; comments: { nodes: { id: string }[] } }) => [
+            thread.id,
+            thread.comments.nodes.map((node) => node.id),
+          ],
+        ),
+      ).toEqual([
+        ["PRRT_PRRC_7001_0", ["PRRC_7001_0"]],
+        ["PRRT_PRRC_7001_1", ["PRRC_7001_1"]],
+      ]);
+    });
+
+    test("leaves out the comments of a draft", () => {
+      expect(threads({ reviews: [review({ draft: true })] })).toEqual([]);
+    });
+
+    test("answers the thread as resolved after it was resolved", () => {
+      expect(
+        threads({
+          reviews: [review()],
+          resolved: new Set(["PRRT_PRRC_7001_1"]),
+        }).map((thread: { isResolved: boolean }) => thread.isResolved),
+      ).toEqual([false, true]);
+    });
+
+    test("answers a thread of the file as resolved too", () => {
+      expect(
+        threads({
+          reviews: [],
+          file: FILE,
+          resolved: new Set(["PRRT_RC_1"]),
+        }).map((thread: { isResolved: boolean }) => thread.isResolved),
+      ).toEqual([true]);
+    });
+
+    test("writes the thread with the time of the file", () => {
+      expect(
+        threads({ reviews: [review()], file: FILE })[1].comments.nodes[0]
+          .createdAt,
+      ).toBe(FILE.since);
+    });
+  });
+
   test("answers no comments without a file", () => {
     expect(metaPullRequest(undefined).comments.nodes).toEqual([]);
   });
@@ -998,6 +1076,50 @@ describe("writes", () => {
         }),
       ),
     ).toEqual({ kind: "close_issue", issue: "I_blog_1" });
+  });
+
+  test("reads the resolving of a thread", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({
+          query: RESOLVE_THREAD_MUTATION,
+          variables: { thread: "PRRT_PRRC_7001_0" },
+        }),
+      ),
+    ).toEqual({ kind: "resolve_thread", thread: "PRRT_PRRC_7001_0" });
+  });
+
+  test("refuses the resolving of a thread without its ID", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({ query: RESOLVE_THREAD_MUTATION, variables: {} }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("finds the pull request of the thread that is resolved", () => {
+    expect(
+      mutationTarget(
+        { kind: "resolve_thread", thread: "PRRT_PRRC_2" },
+        new Map([[5, ["PRRC_2"]]]),
+      ),
+    ).toBe(5);
+  });
+
+  test("answers the resolving of a thread with the ID and the state", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "resolve_thread", thread: "PRRT_1" },
+          { repository: "acme/store-web", number: 5 },
+          0,
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        resolveReviewThread: { thread: { id: "PRRT_1", isResolved: true } },
+      },
+    });
   });
 
   test("refuses the closing of an Issue without its ID", () => {
