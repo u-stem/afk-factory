@@ -59,6 +59,7 @@ const PR_CLOSED: StatusChangeReason = "pr_closed";
 // 再レビューを始めた、履歴の理由と、受け取り待ちの印。値は domain が決める(`StatusChangeReason`、`ReviewTrigger`)。
 const REREVIEW: StatusChangeReason = "rereview";
 const RELABEL_TRIGGER: ReviewTrigger = "relabel";
+const FIX_TRIGGER: ReviewTrigger = "fix";
 
 // 同意を書き換えてよい項目の状態。値は domain が決める(`WorkItemStatus`)。
 const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
@@ -403,6 +404,7 @@ export function createSqlitePullRequestIntakeStore(
               workItemId: githubPullRequests.workItemId,
               status: workItems.status,
               deletedAt: workItems.deletedAt,
+              rereviewTrigger: githubPullRequests.rereviewTrigger,
             })
             .from(githubPullRequests)
             .leftJoin(
@@ -417,7 +419,7 @@ export function createSqlitePullRequestIntakeStore(
             )
             .get();
           if (row === undefined) return "unchanged";
-          const { workItemId, status, deletedAt } = row;
+          const { workItemId, status, deletedAt, rereviewTrigger } = row;
           const consent = {
             triggeredAt,
             headShaAtLabel: headSha,
@@ -459,7 +461,13 @@ export function createSqlitePullRequestIntakeStore(
             return "replaced";
           }
           if (RENEWABLE_STATUSES.some((candidate) => candidate === status)) {
-            rewrite({});
+            // 指摘を直す修正の後の再レビューを待っていた項目は、付け直しの再レビューを待つことにする。
+            // 同意が新しい先頭に動くので、修正の後の再レビューの数え方(`fix`)のままにせず、数え直す。
+            rewrite(
+              rereviewTrigger === FIX_TRIGGER
+                ? { rereviewTrigger: RELABEL_TRIGGER }
+                : {},
+            );
             return "renewed";
           }
           if (status === "reported") {
