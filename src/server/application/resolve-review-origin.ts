@@ -91,6 +91,28 @@ export type ReviewOriginResolver = {
   ) => HandoffOrigin | null;
 };
 
+/** 元の項目の PR の、レビューの項目を引く関数。 */
+export type PullRequestReviewItems = {
+  /**
+   * 元の項目の PR をレビューした項目を、新しいものを先頭にして返す。
+   *
+   * PR の記録が別の項目に結び直される前にレビューした項目も含む。結ぶ決まりは `reviewOf` と同じである。
+   * 元の項目の状態は見ない。PR は、呼ぶ側が決める。
+   *
+   * @param item 元の項目。ファクトリーが PR を作った項目。
+   * @param pullRequest 調べる PR。`repositoryId` は、PR を作った実行が持つ GitHub のリポジトリの ID で、なければ null。
+   * @returns レビューの項目。なければ空。
+   */
+  readonly reviewItemsOf: (
+    item: WorkItem,
+    pullRequest: {
+      readonly repository: string;
+      readonly repositoryId?: string | null | undefined;
+      readonly prNumber: number;
+    },
+  ) => readonly WorkItem[];
+};
+
 // リポジトリの表記を比べる。GitHub の表記は、大文字と小文字を区別しない。
 function sameRepository(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
@@ -131,7 +153,7 @@ export function createResolveReviewOrigin(deps: {
   >;
   readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
   readonly products: Pick<ProductRepository, "findById">;
-}): ReviewOriginResolver {
+}): ReviewOriginResolver & PullRequestReviewItems {
   // 元の項目が、PR のあるリポジトリについて記録している GitHub の ID。記録がなければ空。
   const recordedRepositoryIds = (
     item: Pick<WorkItem, "id" | "effectiveProductId">,
@@ -185,28 +207,39 @@ export function createResolveReviewOrigin(deps: {
     return null;
   };
 
+  const reviewItemsOf: PullRequestReviewItems["reviewItemsOf"] = (
+    item,
+    pullRequest,
+  ) => {
+    // 実行が ID を持てば、それだけで照らす(`creationOf` と同じ決まり)。
+    const recorded =
+      pullRequest.repositoryId == null
+        ? recordedRepositoryIds(item, pullRequest.repository)
+        : [pullRequest.repositoryId];
+    return (
+      deps.pullRequests
+        .listReviewItems(pullRequest.repository, pullRequest.prNumber)
+        .filter(({ repositoryId }) =>
+          recorded.every((id) => id === repositoryId),
+        )
+        .flatMap(({ workItemId }) => {
+          const found = deps.repository.findById(workItemId);
+          return found?.kind === "review" ? [found] : [];
+        })
+        // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
+        .sort(
+          (a, b) =>
+            b.createdAt.getTime() - a.createdAt.getTime() ||
+            b.number - a.number,
+        )
+    );
+  };
+
   const reviewOf: ReviewOriginResolver["reviewOf"] = (item, runs) => {
     if (item.kind === "review") return null;
     const run = currentPullRequestRun(item.status, runs);
     if (run === undefined) return null;
-    // 実行が ID を持てば、それだけで照らす(`creationOf` と同じ決まり)。
-    const recorded =
-      run.repositoryId == null
-        ? recordedRepositoryIds(item, run.repository)
-        : [run.repositoryId];
-    const reviews = deps.pullRequests
-      .listReviewItems(run.repository, run.prNumber)
-      .filter(({ repositoryId }) => recorded.every((id) => id === repositoryId))
-      .flatMap(({ workItemId }) => {
-        const found = deps.repository.findById(workItemId);
-        return found?.kind === "review" ? [found] : [];
-      })
-      // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
-      .sort(
-        (a, b) =>
-          b.createdAt.getTime() - a.createdAt.getTime() || b.number - a.number,
-      );
-    const review = reviews[0];
+    const review = reviewItemsOf(item, run)[0];
     if (review === undefined) return null;
     // 件数は、結果のタブが出す報告(結果を読める状態では、いちばん新しい実行の報告)から、言ってよいときだけ数える。
     // 読み戻せなかった報告を、前の回の報告で置き換えない。
@@ -230,6 +263,7 @@ export function createResolveReviewOrigin(deps: {
 
   return {
     reviewOf,
+    reviewItemsOf,
 
     originItemOf(target) {
       if (target === undefined) return null;

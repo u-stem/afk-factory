@@ -2,6 +2,7 @@ import {
   type CloseRefusal,
   createCloseWorkItemPullRequest,
 } from "@/server/application/close-work-item-pull-request";
+import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type { RunRepository } from "@/server/application/ports/run-repository";
@@ -50,6 +51,7 @@ export function createCloseAndRetryWorkItem(deps: {
     "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
   >;
   readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
+  readonly finishReviews: FinishReviewItemsOfPullRequest;
   readonly retry: RetryWorkItem;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;

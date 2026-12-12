@@ -110,7 +110,12 @@ function setUp(options: Options = {}) {
   const scheduled: RunCleanup[] = [];
   const errors: unknown[] = [];
   let closedAlready = false;
+  const reviewed: string[] = [];
   const closeAndCancel = createCloseAndCancelWorkItem({
+    // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、何を渡して呼ぶかだけを記録する。
+    finishReviews: (origin, state) => {
+      reviewed.push(`${origin.workItemId} ${state}`);
+    },
     workItems: {
       findById: (id) => {
         const current =
@@ -179,7 +184,15 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { closeAndCancel, steps, finishes, updates, scheduled, errors };
+  return {
+    closeAndCancel,
+    steps,
+    finishes,
+    updates,
+    reviewed,
+    scheduled,
+    errors,
+  };
 }
 
 const INPUT = { closeReason: "approach", prNumber: 7 } as const;
@@ -202,6 +215,48 @@ describe("createCloseAndCancelWorkItem", () => {
       "finish",
       "remove acme/web /data/runs/run-1/worktree feature/afk-12",
     ]);
+  });
+
+  test("hands the closed pull request to the finish of its review items", async () => {
+    const { closeAndCancel, reviewed } = setUp();
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(reviewed).toEqual(["item-1 closed"]);
+  });
+
+  test("leaves the review items alone when gh cannot close the pull request", async () => {
+    const { closeAndCancel, reviewed } = setUp({
+      closeResult: { ok: false, detail: "exit 1", unconfirmed: false },
+    });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("leaves the review items alone when the item was not finished after gh closed the pull request", async () => {
+    const { closeAndCancel, reviewed } = setUp({
+      finished: false,
+      storedAfterClose: item("running"),
+    });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("leaves the review items to the sync when the sync already canceled the item", async () => {
+    const { closeAndCancel, reviewed } = setUp({
+      finished: false,
+      storedAfterClose: item("canceled"),
+      inReviewAfterClose: [],
+      closedRunIds: ["run-1"],
+    });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(reviewed).toEqual([]);
   });
 
   test("finishes the item as the sync does for a closed pull request, but as a human", async () => {
