@@ -97,6 +97,16 @@ async function run(merge: Pick<WatchedMerge, "mergeCommitSha">) {
         return true;
       },
     },
+    products: {
+      listRegisteredRepositories: () => [
+        {
+          id: "repo-1",
+          productId: "product-1",
+          fullName: "acme/blog",
+          githubId: null,
+        },
+      ],
+    },
     github: {
       readMergeCheckStates: async () => ({ ok: true, value: new Map() }),
     },

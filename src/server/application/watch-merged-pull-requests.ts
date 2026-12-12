@@ -5,6 +5,7 @@ import type {
   PostMergeWatchStore,
   WatchedMerge,
 } from "@/server/application/ports/post-merge-watch-store";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
 import {
   judgePostMergeCi,
   POST_MERGE_WATCH_WINDOW_MS,
@@ -53,9 +54,10 @@ function createLogOnce(log: (message: string) => void) {
  *   リポジトリと向き先のブランチの組ごとに、最新にするのは1回で、複製に触るので、git の順番待ち(`gitTurn`)の中で流す。
  *   メッセージは外から来た文なので、探すだけにして、書かず、ログに出さず、返さない。
  * 読めなかったことと、探せなかったことのログは、固定の文と、リポジトリの名前(と PR の番号)だけを書く。同じ文は、続けては出さない。
+ * 見張るのは、今も登録しているリポジトリだけである。外したリポジトリのマージは、GitHub にも問い合わせず、複製も作り直さない。
  * 例外は `onError` に渡し、その回を終える。GitHub と PR には、何も書かない。
  *
- * @param deps 保存先、チェックの状態を読む ports、git の ports と順番待ち、時刻の ports、サーバーを止めたか、記録の出し先。
+ * @param deps 保存先、登録しているリポジトリ、チェックの状態を読む ports、git の ports と順番待ち、時刻の ports、サーバーを止めたか、記録の出し先。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createWatchMergedPullRequests(deps: {
@@ -63,6 +65,8 @@ export function createWatchMergedPullRequests(deps: {
     PostMergeWatchStore,
     "listWatched" | "recordCi" | "recordRevert"
   >;
+  /** 今も登録しているリポジトリ。外したリポジトリの見張りをやめるために読む。 */
+  readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
   readonly github: Pick<GithubMergeChecks, "readMergeCheckStates">;
   readonly git: Pick<GitWorkspace, "sync" | "isAncestor" | "commitsBetween">;
   /** 複製に触る git を、ほかの git(着手の確かめ、片付け、PR の取り込み)と1つずつ流す錠。 */
@@ -191,7 +195,16 @@ export function createWatchMergedPullRequests(deps: {
     try {
       const now = deps.clock.now();
       const sinceMs = now.getTime() - POST_MERGE_WATCH_WINDOW_MS;
-      const watched = deps.store.listWatched(sinceMs);
+      // 今も登録しているリポジトリだけを見張る。外したリポジトリは、GitHub にも問い合わせず、複製を作り直さない。
+      // 名前は、GitHub が大文字と小文字を区別しないので、区別せずに合わせる。
+      const registered = new Set(
+        deps.products
+          .listRegisteredRepositories()
+          .map((repository) => repository.fullName.toLowerCase()),
+      );
+      const watched = deps.store
+        .listWatched(sinceMs)
+        .filter((merge) => registered.has(merge.repository.toLowerCase()));
       await watchChecks(
         watched.filter((merge) => merge.postMergeCi === null),
         now,

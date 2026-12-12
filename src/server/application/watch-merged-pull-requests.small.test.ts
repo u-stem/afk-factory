@@ -38,6 +38,8 @@ type Options = {
   answers?: Readonly<
     Record<string, GithubAnswer<Map<string, MergeCheckState>>>
   >;
+  /** 登録しているリポジトリの正式な表記。省くと `acme/web` と `acme/api`。 */
+  registered?: readonly string[];
   stopped?: boolean | "after_first_read" | "before_turn";
   /** 複製を最新にした結果。鍵は `<リポジトリ> <ブランチ>`。ないものは、ブランチの先頭 `HEAD` で成功する。 */
   syncs?: Readonly<Record<string, Awaited<ReturnType<GitWorkspace["sync"]>>>>;
@@ -104,6 +106,17 @@ function setUp(options: Options = {}) {
       git.push("turn");
       if (options.stopped === "before_turn") stopped = true;
       return task();
+    },
+    products: {
+      listRegisteredRepositories: () =>
+        (options.registered ?? ["acme/web", "acme/api"]).map(
+          (fullName, index) => ({
+            id: `repo-${index}`,
+            productId: "product-1",
+            fullName,
+            githubId: null,
+          }),
+        ),
     },
     github: {
       readMergeCheckStates: async (fullName, shas) => {
@@ -333,6 +346,7 @@ describe("createWatchMergedPullRequests", () => {
         recordCi: () => false,
         recordRevert: () => false,
       },
+      products: { listRegisteredRepositories: () => [] },
       github: { readMergeCheckStates: async () => states() },
       git: {
         sync: async () => ({ ok: false, detail: "unused" }),
@@ -641,5 +655,47 @@ describe("createWatchMergedPullRequests looking for reverts", () => {
     await watch();
 
     expect(git.filter((call) => call === "turn")).toHaveLength(1);
+  });
+});
+
+describe("createWatchMergedPullRequests for repositories that were removed", () => {
+  const removed = { registered: ["acme/api"] };
+
+  test("does not ask GitHub about a repository that is not registered any more", async () => {
+    const { watch, reads } = setUp({ ...removed, merges: [merge("a")] });
+
+    await watch();
+
+    expect(reads).toEqual([]);
+  });
+
+  test("does not touch the clone of a repository that is not registered any more", async () => {
+    const { watch, git } = setUp({ ...removed, merges: [merge("a")] });
+
+    await watch();
+
+    expect(git).toEqual([]);
+  });
+
+  test("keeps watching the registered repositories", async () => {
+    const { watch, reads } = setUp({
+      ...removed,
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+    });
+
+    await watch();
+
+    expect(reads.map(([repository]) => repository)).toEqual(["acme/api"]);
+  });
+
+  test("matches the registered name without regard to letter case", async () => {
+    const { watch, reads } = setUp({
+      registered: ["Acme/Web"],
+      merges: [merge("a")],
+    });
+
+    await watch();
+
+    expect(reads).toHaveLength(1);
   });
 });

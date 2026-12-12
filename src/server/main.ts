@@ -1682,6 +1682,7 @@ const watchMergedPullRequests = createWatcher(
   "watch the merged pull requests",
   createWatchMergedPullRequests({
     store: createSqlitePostMergeWatchStore(db),
+    products: productRepository,
     github: createGhMergeChecks({
       command: "gh",
       timeoutMs: GH_ISSUES_TIMEOUT_MS,
