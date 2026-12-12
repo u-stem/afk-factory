@@ -79,7 +79,7 @@ describe("pathReferences", () => {
   });
 
   test("keeps a folder path with a trailing slash", () => {
-    expect(pathReferences("`docs/ui/images/`")).toEqual(["docs/ui/images/"]);
+    expect(pathReferences("`docs/ui/`")).toEqual(["docs/ui/"]);
   });
 
   test("finds a path after a double-backtick span", () => {
@@ -137,9 +137,9 @@ describe("symbolReferences", () => {
   });
 
   test("ignores a quoted section name that is not in backticks", () => {
-    expect(symbolReferences("`docs/ui/principles.md` の「残す画像」")).toEqual(
-      [],
-    );
+    expect(
+      symbolReferences("`docs/ui/principles.md` の「書かないもの」"),
+    ).toEqual([]);
   });
 
   test("returns every reference in the text", () => {
