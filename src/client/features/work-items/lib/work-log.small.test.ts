@@ -12,12 +12,15 @@ import {
   parseLogRun,
   pendingToolIndexes,
   previewLine,
+  rowLayoutsOf,
   sameLogEntry,
   selectLogRun,
   shouldFollow,
   shouldStickToBottom,
   showsHeadCutNote,
   showsRunPicker,
+  type ToolKind,
+  toolKindOf,
   toolMarkOf,
   toolResultView,
 } from "@/client/features/work-items/lib/work-log";
@@ -36,6 +39,7 @@ function tool(result: ToolResult, id = "1:0") {
     id,
     at: AT,
     name: "Bash",
+    summary: { text: "ls", mono: true },
     input: "command: ls",
     inputCut: false,
     result,
@@ -513,5 +517,164 @@ describe("shouldFollow", () => {
     });
 
     expect(measured).toEqual([]);
+  });
+});
+
+describe("toolKindOf", () => {
+  test.each<[string, ToolKind]>([
+    ["Bash", "terminal"],
+    ["Read", "read"],
+    ["NotebookEdit", "edit"],
+    ["Edit", "edit"],
+    ["Write", "write"],
+    ["Grep", "search"],
+    ["Glob", "glob"],
+    ["Task", "agent"],
+    ["Agent", "agent"],
+    ["WebFetch", "web"],
+    ["WebSearch", "web"],
+    ["StructuredOutput", "submit"],
+    ["Skill", "other"],
+    ["mcp__docs__search", "other"],
+    ["constructor", "other"],
+  ])("sorts %s as %s", (name, kind) => {
+    expect(toolKindOf(name)).toBe(kind);
+  });
+
+  test("sorts a name that could not be read as other", () => {
+    expect(toolKindOf(null)).toBe("other");
+  });
+});
+
+describe("rowLayoutsOf", () => {
+  const text = (id: string, nested = false) =>
+    ({
+      kind: "text",
+      id,
+      at: AT,
+      text: "a",
+      cut: false,
+      nested,
+    }) as const satisfies WorkLogEntry;
+  const thinking = (id: string) =>
+    ({
+      kind: "thinking",
+      id,
+      at: AT,
+      text: "a",
+      cut: false,
+      nested: false,
+    }) as const satisfies WorkLogEntry;
+  const launch = (id: string, at: string | null = AT) =>
+    ({ kind: "launch", id, at }) as const satisfies WorkLogEntry;
+  const failedEnd = {
+    kind: "end",
+    id: "8:0",
+    at: AT,
+    ok: false,
+  } as const satisfies WorkLogEntry;
+
+  function layouts(entries: readonly WorkLogEntry[]) {
+    return rowLayoutsOf(entries);
+  }
+
+  test("is empty for no entries", () => {
+    expect(layouts([])).toEqual([]);
+  });
+
+  test("hides an end that is not an error", () => {
+    expect(layouts([text("1:0"), END])[1]?.visible).toBe(false);
+  });
+
+  test("shows an end that is an error", () => {
+    expect(layouts([text("1:0"), failedEnd])[1]?.visible).toBe(true);
+  });
+
+  test("shows every other entry", () => {
+    expect(
+      layouts([LAUNCH, tool(null), text("1:0"), thinking("2:0")]).map(
+        (layout) => layout.visible,
+      ),
+    ).toEqual([true, true, true, true]);
+  });
+
+  test("gives the entry after a launch a small gap", () => {
+    expect(layouts([LAUNCH, tool(null)]).map((layout) => layout.gap)).toEqual([
+      "none",
+      "small",
+    ]);
+  });
+
+  test("hides a launch with no time when no rule is drawn", () => {
+    expect(layouts([launch("1:0", null)])[0]?.visible).toBe(false);
+  });
+
+  test("shows a launch with no time when a rule is drawn", () => {
+    expect(layouts([LAUNCH, launch("5:0", null)])[1]).toEqual({
+      visible: true,
+      gap: "large",
+      rule: true,
+      joined: false,
+    });
+  });
+
+  test("joins a row of a sub-agent to the previous row of the same sub-agent", () => {
+    expect(layouts([text("1:0", true), text("2:0", true)])[1]?.joined).toBe(
+      true,
+    );
+  });
+
+  test("does not join a row of a sub-agent to a row outside it", () => {
+    expect(layouts([text("1:0"), text("2:0", true)])[1]?.joined).toBe(false);
+  });
+
+  test("packs consecutive activity rows with no gap", () => {
+    expect(
+      layouts([tool(null, "1:0"), thinking("2:0"), tool(null, "3:0")]).map(
+        (layout) => layout.gap,
+      ),
+    ).toEqual(["none", "none", "none"]);
+  });
+
+  test("spaces a statement after a statement", () => {
+    expect(layouts([text("1:0"), text("2:0")])[1]?.gap).toBe("normal");
+  });
+
+  test("spaces a statement after a group of activity rows", () => {
+    expect(layouts([tool(null, "1:0"), text("2:0")])[1]?.gap).toBe("normal");
+  });
+
+  test("gives the first visible entry no gap", () => {
+    expect(layouts([END, text("1:0")])[1]?.gap).toBe("none");
+  });
+
+  test("measures the gap from the previous visible entry, not from a hidden end", () => {
+    expect(layouts([tool(null, "1:0"), END, tool(null, "3:0")])[2]?.gap).toBe(
+      "none",
+    );
+  });
+
+  test("draws a rule only on a launch that has an earlier launch", () => {
+    expect(
+      layouts([launch("1:0"), text("2:0"), launch("3:0")]).map(
+        (layout) => layout.rule,
+      ),
+    ).toEqual([false, false, true]);
+  });
+
+  test("gives a later launch a large gap", () => {
+    expect(layouts([text("1:0"), launch("2:0")])[1]?.gap).toBe("large");
+  });
+
+  test("gives a launch at the very start no gap", () => {
+    expect(layouts([launch("1:0")])[0]?.gap).toBe("none");
+  });
+
+  test("gives an error end the normal gap", () => {
+    expect(layouts([tool(null), failedEnd])[1]?.gap).toBe("normal");
+  });
+
+  test("gives the entry after an error end the normal gap", () => {
+    expect(layouts([failedEnd, tool(null)])[1]?.gap).toBe("normal");
   });
 });

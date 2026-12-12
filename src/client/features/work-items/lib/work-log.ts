@@ -18,15 +18,143 @@ export const WORK_LOG_TEXTS = {
   noResult: "結果はありません。",
   pending: "結果待ち",
   error: "エラー",
-  launch: "起動",
-  end: "終了",
   endError: "エラーで終了",
+  submitted: "回答を提出",
   thinking: "考え",
   input: "入力",
   result: "結果",
   runPicker: "回",
   list: "作業ログ",
 } as const;
+
+/** 道具の行の、先頭の印を選ぶ種類。 */
+export type ToolKind =
+  | "terminal"
+  | "read"
+  | "edit"
+  | "write"
+  | "search"
+  | "glob"
+  | "agent"
+  | "web"
+  | "submit"
+  | "other";
+
+// 道具の名前ごとの種類。ここにない道具は `other` で、行に道具の名前を添える。
+// 行の要約に使う入力の項目は、`src/server/domain/work-log-summary.ts` の表にある。
+// `StructuredOutput` は、構造化した答えを返させる呼び出し(PR の題と本文など)が、答えを出すために呼ぶ道具である。
+const TOOL_KINDS: ReadonlyMap<string, ToolKind> = new Map([
+  ["Bash", "terminal"],
+  ["Read", "read"],
+  ["Edit", "edit"],
+  ["NotebookEdit", "edit"],
+  ["Write", "write"],
+  ["Grep", "search"],
+  ["Glob", "glob"],
+  ["Task", "agent"],
+  ["Agent", "agent"],
+  ["WebFetch", "web"],
+  ["WebSearch", "web"],
+  ["StructuredOutput", "submit"],
+]);
+
+/**
+ * 道具の名前から、行の先頭の印と、名前を添えるかを決める種類を選ぶ。
+ *
+ * @param name 道具の名前。決まった形でないときは null。
+ * @returns 表にない道具と、名前が null の道具は `other`。
+ */
+export function toolKindOf(name: string | null): ToolKind {
+  return (name === null ? undefined : TOOL_KINDS.get(name)) ?? "other";
+}
+
+/** 行の上の余白の大きさ。 */
+export type RowGap = "none" | "small" | "normal" | "large";
+
+/** 件の行の、置き方。 */
+export type RowLayout = {
+  /** 行を描くか。正常に終わった終了と、時刻も線もない起動は、何も描かない。 */
+  readonly visible: boolean;
+  /** 前に描く行との間。続く道具の行の間は詰め、文と道具の行の並びの間は広げる。 */
+  readonly gap: RowGap;
+  /** 起動の区切りに、細い線を引くか。前に起動があるときだけ。 */
+  readonly rule: boolean;
+  /** 前に描く行と、同じサブエージェントの中の行か。そうなら、左の線を間にも通す。 */
+  readonly joined: boolean;
+};
+
+type RowRole = "boundary" | "note" | "prose" | "activity";
+
+function roleOf(entry: WorkLogEntry): RowRole {
+  switch (entry.kind) {
+    case "launch":
+      return "boundary";
+    case "end":
+      return "note";
+    case "text":
+      return "prose";
+    case "thinking":
+    case "tool":
+      return "activity";
+  }
+}
+
+function isNestedEntry(entry: WorkLogEntry): boolean {
+  return entry.kind === "text" ||
+    entry.kind === "thinking" ||
+    entry.kind === "tool"
+    ? entry.nested
+    : false;
+}
+
+function gapAfter(previous: RowRole | null, role: RowRole): RowGap {
+  if (previous === null) return "none";
+  if (role === "boundary") return "large";
+  if (previous === "boundary") return "small";
+  if (previous === "activity" && role === "activity") return "none";
+  return "normal";
+}
+
+const HIDDEN: RowLayout = {
+  visible: false,
+  gap: "none",
+  rule: false,
+  joined: false,
+};
+
+/**
+ * 件ごとに、行を描くかと、前の行との間と、起動の区切りの線を決める。
+ *
+ * 間は、前に描く行(描かない件を除く)との組で決まる。道具と考えの行が続くあいだは、詰めて1つの並びに見せる。
+ * 文との間と、起動の区切りの前は、広げる。後ろに件が足されても、前の件の間は変わらない。
+ *
+ * @param entries 作業ログの件。ファイルの順。
+ * @returns 件と同じ順の、行の置き方。
+ */
+export function rowLayoutsOf(
+  entries: readonly WorkLogEntry[],
+): readonly RowLayout[] {
+  let previous: WorkLogEntry | null = null;
+  let launched = false;
+  return entries.map((entry) => {
+    const rule = entry.kind === "launch" && launched;
+    if (entry.kind === "launch") launched = true;
+    const visible =
+      entry.kind === "launch"
+        ? entry.at !== null || rule
+        : entry.kind !== "end" || !entry.ok;
+    if (!visible) return HIDDEN;
+    const nested = isNestedEntry(entry);
+    const layout: RowLayout = {
+      visible,
+      gap: gapAfter(previous === null ? null : roleOf(previous), roleOf(entry)),
+      rule,
+      joined: nested && previous !== null && isNestedEntry(previous),
+    };
+    previous = entry;
+    return layout;
+  });
+}
 
 /** 実行の回のうち、作業ログの選択に使う分。 */
 type LogRun = Pick<Run, "id" | "attempt" | "result">;
