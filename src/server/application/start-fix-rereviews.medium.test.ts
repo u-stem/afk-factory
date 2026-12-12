@@ -281,6 +281,8 @@ type World = {
 function setUp(
   overrides: {
     readonly store?: Partial<FixRereviewStore>;
+    /** 作業項目の読み出しを、偽物にする。 */
+    readonly workItems?: { readonly findById: () => undefined };
   } = {},
 ) {
   const world: World = {
@@ -303,7 +305,7 @@ function setUp(
   const run = createStartFixRereviews({
     settings: { get: () => world.settings },
     store,
-    workItems: createSqliteWorkItemRepository(db),
+    workItems: overrides.workItems ?? createSqliteWorkItemRepository(db),
     products: createSqliteProductRepository(db),
     github: {
       readPullRequest: async () => {
@@ -573,6 +575,15 @@ describe("refusing to start a re-review after a fix", () => {
     });
 
     expect(result.outcome).toBe("label_not_yours");
+  });
+
+  test("the review item cannot be found, so no label can be checked", async () => {
+    seed();
+    const { run } = setUp({ workItems: { findById: () => undefined } });
+
+    await run();
+
+    expect(decision("run-review-1")[0]?.[0]).toBe("label_missing");
   });
 
   test("the head is not the commit the fix run pushed", async () => {

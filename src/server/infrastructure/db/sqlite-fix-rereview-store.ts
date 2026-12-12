@@ -119,7 +119,8 @@ export function createSqliteFixRereviewStore(
       )
       .orderBy(asc(runs.finishedAt), asc(runs.id))
       .all();
-    const reads: FixRereviewRead[] = [];
+    // 並べ替えの鍵は、修正の実行が終わった時刻。値が正しくない行は、先頭に置く。
+    const reads: { readonly at: number; readonly read: FixRereviewRead }[] = [];
     for (const row of rows) {
       const fix = fixRunOf(row.reviewRunId);
       if (
@@ -147,41 +148,43 @@ export function createSqliteFixRereviewStore(
         }
         const stored = parseStoredReviewReport(row.reviewReport);
         reads.push({
-          kind: "candidate",
-          candidate: {
-            reviewRunId: row.reviewRunId,
-            reviewItemId: row.reviewItemId,
-            reviewStatus: row.reviewStatus,
-            currentReview:
-              latestRunId(row.reviewItemId) === row.reviewRunId &&
-              row.pullRequestItemId === row.reviewItemId,
-            pullRequest: {
-              id: row.pullRequestId,
-              repository: row.repository,
-              number: row.number,
-              url: row.url,
+          at: fix.finishedAt.getTime(),
+          read: {
+            kind: "candidate",
+            candidate: {
+              reviewRunId: row.reviewRunId,
+              reviewItemId: row.reviewItemId,
+              reviewStatus: row.reviewStatus,
+              currentReview:
+                latestRunId(row.reviewItemId) === row.reviewRunId &&
+                row.pullRequestItemId === row.reviewItemId,
+              pullRequest: {
+                id: row.pullRequestId,
+                repository: row.repository,
+                number: row.number,
+                url: row.url,
+              },
+              fixRun: {
+                id: fix.id,
+                pushedSha: fix.pushedSha,
+                finishedAt: fix.finishedAt,
+              },
+              originStatus,
+              findingCount:
+                stored.kind === "report" ? stored.report.findings.length : 0,
             },
-            fixRun: {
-              id: fix.id,
-              pushedSha: fix.pushedSha,
-              finishedAt: fix.finishedAt,
-            },
-            originStatus,
-            findingCount:
-              stored.kind === "report" ? stored.report.findings.length : 0,
           },
         });
       } catch (error) {
-        reads.push({ kind: "invalid", reviewRunId: row.reviewRunId, error });
+        reads.push({
+          at: 0,
+          read: { kind: "invalid", reviewRunId: row.reviewRunId, error },
+        });
       }
     }
-    return reads.toSorted((left, right) => {
-      const leftAt =
-        left.kind === "candidate" ? left.candidate.fixRun.finishedAt : null;
-      const rightAt =
-        right.kind === "candidate" ? right.candidate.fixRun.finishedAt : null;
-      return (leftAt?.getTime() ?? 0) - (rightAt?.getTime() ?? 0);
-    });
+    return reads
+      .toSorted((left, right) => left.at - right.at)
+      .map(({ read }) => read);
   }
 
   return {
