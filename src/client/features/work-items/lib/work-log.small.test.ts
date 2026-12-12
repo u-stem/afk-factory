@@ -126,9 +126,7 @@ describe("selectLogRun", () => {
 
 describe("logRunOptions", () => {
   test("reads like the attempt headers, newest first", () => {
-    expect(
-      logRunOptions([run("b", 3, "failed"), run("a", 2)], undefined),
-    ).toEqual([
+    expect(logRunOptions([run("b", 3, "failed"), run("a", 2)])).toEqual([
       { id: "b", label: "3 回目 · 失敗" },
       { id: "a", label: "2 回目 · 失敗" },
     ]);
@@ -137,26 +135,16 @@ describe("logRunOptions", () => {
   test("calls a run that stopped for input a stop, not a failure", () => {
     const stopped = run("a", 1, "failed", { id: "s", state: "unanswered" });
 
-    expect(logRunOptions([stopped], undefined)).toEqual([
+    expect(logRunOptions([stopped])).toEqual([
       { id: "a", label: "1 回目 · 止まり" },
     ]);
   });
 
-  test("calls the run whose stop was accepted a stop, and keeps failure for an earlier closed one", () => {
-    const earlier = run("a", 1, "failed", { id: "s1", state: "closed" });
-    const accepted = run("b", 2, "failed", { id: "s2", state: "closed" });
-
-    expect(logRunOptions([accepted, earlier], 2)).toEqual([
-      { id: "b", label: "2 回目 · 止まり" },
-      { id: "a", label: "1 回目 · 失敗" },
-    ]);
-  });
-
-  test("keeps failure for a run whose stop was closed", () => {
+  test("calls a run whose stop was closed a stop too", () => {
     const closed = run("a", 1, "failed", { id: "s", state: "closed" });
 
-    expect(logRunOptions([closed], undefined)).toEqual([
-      { id: "a", label: "1 回目 · 失敗" },
+    expect(logRunOptions([closed])).toEqual([
+      { id: "a", label: "1 回目 · 止まり" },
     ]);
   });
 });

@@ -11,12 +11,7 @@ const RUNS = [
 
 function render(): string {
   return renderToStaticMarkup(
-    <RunPicker
-      runs={RUNS}
-      acceptedAttempt={undefined}
-      value="run-2"
-      onSelect={() => {}}
-    />,
+    <RunPicker runs={RUNS} value="run-2" onSelect={() => {}} />,
   );
 }
 

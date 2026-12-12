@@ -574,7 +574,6 @@ function Attempt({
   itemId,
   itemKind,
   runs,
-  acceptedAttempt,
   run,
   newest,
   last,
@@ -590,7 +589,6 @@ function Attempt({
   itemId: string;
   itemKind: WorkItemKind;
   runs: readonly Run[];
-  acceptedAttempt: number | undefined;
   run: Run;
   newest: boolean;
   last: boolean;
@@ -650,7 +648,7 @@ function Attempt({
                   ? undefined
                   : CONTINUATION_MARK
             }
-            result={runResultLabelOf(run, acceptedAttempt)}
+            result={runResultLabelOf(run)}
           />
         }
         meta={<AttemptMeta run={run} now={now} />}
@@ -683,12 +681,7 @@ function Attempt({
             </div>
           )}
           <RunProgress
-            progress={stageProgress(
-              run,
-              fixLimit,
-              runStagesOf(itemKind),
-              acceptedAttempt,
-            )}
+            progress={stageProgress(run, fixLimit, runStagesOf(itemKind))}
           />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
@@ -793,7 +786,6 @@ function QueuedAttempt({
  *
  * @param itemId 作業項目の ID。閉じた理由を送る先に使う。
  * @param runs 作業項目の実行。新しい順。
- * @param acceptedAttempt 人が変更不要で完了にした止まりの、実行の回(`acceptedStopAttemptOf`)。なければ undefined。
  * @param queued 実行を始めていない修正依頼。なければ null。
  * @param toggled 人が開閉した回の、実行の ID と開いているか。実行を始めていない依頼の回は、`QUEUED_ATTEMPT_ID`。
  * @param onToggle 回を開閉したときに呼ぶ。
@@ -807,7 +799,6 @@ function QueuedAttempt({
 export function RunAttempts({
   itemId,
   runs,
-  acceptedAttempt,
   queued,
   toggled,
   onToggle,
@@ -821,7 +812,6 @@ export function RunAttempts({
 }: {
   itemId: string;
   runs: readonly Run[];
-  acceptedAttempt: number | undefined;
   queued: QueuedRequest | null;
   toggled: ReadonlyMap<string, boolean>;
   onToggle: (runId: string, open: boolean) => void;
@@ -865,7 +855,6 @@ export function RunAttempts({
               itemId={itemId}
               itemKind={itemKind}
               runs={runs}
-              acceptedAttempt={acceptedAttempt}
               run={run}
               newest={isNewestRun(index, queued !== null)}
               last={index === runs.length - 1}

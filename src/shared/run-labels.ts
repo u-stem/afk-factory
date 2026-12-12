@@ -102,46 +102,17 @@ export const RUN_RESULT_LABELS = {
 const RUN_STOP_LABEL = "止まり";
 
 /**
- * 人が「変更不要で完了にする」で終えた止まりの、実行の回を決める。
- *
- * 実行の記録は、止まりが閉じたことは持つが、人が受け入れて閉じたかは持たない。
- * 受け入れた項目は、完了で、完了の理由(`doneReason`)が `no_change_needed` になる。
- * 完了の項目は新しい実行を始めないので、その止まりで止まった実行は、いちばん新しい回である。
- *
- * @param item 作業項目の状態と、完了の理由。
- * @param runs 作業項目の実行。順は問わない。
- * @returns 受け入れた止まりの実行の回。変更不要で完了にした項目でないか、実行がなければ undefined。
- */
-export function acceptedStopAttemptOf(
-  item: Pick<WorkItemSummary, "status"> & DoneReasonField,
-  runs: readonly Pick<Run, "attempt">[],
-): number | undefined {
-  if (item.status !== "done" || item.doneReason !== "no_change_needed") {
-    return undefined;
-  }
-  return runs.length === 0
-    ? undefined
-    : Math.max(...runs.map((run) => run.attempt));
-}
-
-/**
  * 実行が、画面で「止まり」と呼ぶ実行か。
  *
- * 入力待ちの止まりで止まった実行のうち、次のどれか。
- * - 止まりが開いている間(答えを待っている、続きの枠を待っている)の実行
- * - 続きの実行を始めた後の実行
- * - 人が変更不要で完了にして、止まりを閉じた実行(`acceptedStopAttemptOf`)。人が、止まった結論でよいと決めたため
- * やり直しや中止で閉じた止まり(`closed`)は、続きがないので、含めない。
+ * 入力待ちの止まりで止まった実行は、その後どうなっても(答えた、続けた、変更不要で完了にした、中止した、やり直した)、「止まり」と呼ぶ。
+ * 呼び名は、実行が何だったか(人の答えを待って止まった)を言うもので、人がその後に何をしたかを言うものではない。
+ * 止まりを閉じる操作の違いで呼び名が変わると、同じ実行が、操作のたびに「止まり」と「失敗」の間を行き来するため。
+ * 止まるのは、実装の流れの実行だけで、結果は失敗のまま残る。結果が失敗でない実行は、止まりを持っても、止まりと呼ばない。
  *
- * @param run 実行の回と、止まった入力待ちの止まりの行き先(`inputRequest`)。止まらなかった実行は null。
- * @param acceptedAttempt 人が変更不要で完了にした止まりの、実行の回。なければ undefined。
+ * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)。止まらなかった実行は null。
  */
-export function isStopRun(
-  run: Pick<Run, "attempt" | "inputRequest">,
-  acceptedAttempt: number | undefined,
-): boolean {
-  if (run.inputRequest === null) return false;
-  return run.inputRequest.state !== "closed" || run.attempt === acceptedAttempt;
+export function isStopRun(run: Pick<Run, "result" | "inputRequest">): boolean {
+  return run.result === "failed" && run.inputRequest !== null;
 }
 
 /**
@@ -151,17 +122,13 @@ export function isStopRun(
  * エージェントは、推測せずに質問するために止まるので、失敗と呼ぶと、質問が事故に読めてしまうため。
  * ほかは、結果の表示名(`RUN_RESULT_LABELS`)のままにする。
  *
- * @param run 実行の結果と回と、止まった入力待ちの止まりの行き先(`inputRequest`)。
- * @param acceptedAttempt 人が変更不要で完了にした止まりの、実行の回(`acceptedStopAttemptOf`)。なければ undefined。
+ * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)。
  * @returns 表示名。
  */
 export function runResultLabelOf(
-  run: Pick<Run, "result" | "attempt" | "inputRequest">,
-  acceptedAttempt: number | undefined,
+  run: Pick<Run, "result" | "inputRequest">,
 ): string {
-  return isStopRun(run, acceptedAttempt)
-    ? RUN_STOP_LABEL
-    : RUN_RESULT_LABELS[run.result];
+  return isStopRun(run) ? RUN_STOP_LABEL : RUN_RESULT_LABELS[run.result];
 }
 
 /** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。進行中の行の文と、実行を始める前の回に出す。終えた回の印は、終わり方で決まる(`revisionMarkOf`)。 */

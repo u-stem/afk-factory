@@ -1043,8 +1043,8 @@ describe("renderDetail", () => {
       });
     }
 
-    test.each(["unanswered", "queued", "continued"] as const)(
-      "calls the run a stop while its request is %s",
+    test.each(["unanswered", "queued", "continued", "closed"] as const)(
+      "calls the run a stop whatever became of its %s request",
       (state) => {
         const lines = show(
           detail({ status: "awaiting_input" }),
@@ -1059,40 +1059,11 @@ describe("renderDetail", () => {
       },
     );
 
-    test("keeps the failure when the request was closed", () => {
-      const lines = show(
-        detail({ status: "failed" }),
-        [stopped("closed")],
-        [],
-        PLAIN,
-      );
+    test("keeps the failure of a failed run that did not stop", () => {
+      const failed = run({ result: "failed", failureKind: "agent_error" });
+      const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
 
       expect(lines.at(-2)).toContain("1 回目  失敗");
-    });
-
-    describe("a stop that was closed by completing it as no change needed", () => {
-      const ACCEPTED = {
-        status: "done",
-        doneReason: "no_change_needed",
-      } as const;
-
-      test("calls the newest run a stop and paints it in bold", () => {
-        const lines = show(detail(ACCEPTED), [stopped("closed")], [], COLOR);
-
-        expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
-      });
-
-      test("keeps the failure of an older closed stop", () => {
-        const older = run({
-          ...stopped("closed"),
-          id: "0192ce07-1111-7000-8000-000000000002",
-          attempt: 1,
-        });
-        const newest = run({ ...stopped("closed"), attempt: 2 });
-        const lines = show(detail(ACCEPTED), [newest, older], [], PLAIN);
-
-        expect(lines.at(-2)).toContain("1 回目  失敗");
-      });
     });
 
     test("does not paint a stop in red", () => {
@@ -1104,6 +1075,17 @@ describe("renderDetail", () => {
       );
 
       expect(lines.at(-2)).not.toContain("\u001b[31m");
+    });
+
+    test("does not paint a stop with a closed request in red", () => {
+      const lines = show(
+        detail({ status: "failed" }),
+        [stopped("closed")],
+        [],
+        COLOR,
+      );
+
+      expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
     });
 
     test("paints a stop in bold like the awaiting-input heading", () => {

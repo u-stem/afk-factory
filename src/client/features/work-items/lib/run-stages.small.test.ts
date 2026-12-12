@@ -28,9 +28,8 @@ function run(
   result: RunResult,
   fixCount = 0,
   inputRequest: Run["inputRequest"] = null,
-  attempt = 1,
 ) {
-  return { phase, result, fixCount, inputRequest, attempt };
+  return { phase, result, fixCount, inputRequest };
 }
 
 function states(
@@ -63,7 +62,7 @@ describe("stageProgress", () => {
     ]);
   });
 
-  test.each(["unanswered", "queued", "continued"] as const)(
+  test.each(["unanswered", "queued", "continued", "closed"] as const)(
     "marks the stage where a run with a %s stop stopped",
     (state) => {
       const stopped = run("implementing", "failed", 0, { id: "s", state });
@@ -74,31 +73,15 @@ describe("stageProgress", () => {
     },
   );
 
-  test("marks a failed run whose stop was closed as failed", () => {
-    const closed = run("implementing", "failed", 0, {
+  test("keeps the current stage of a running run that has a stop", () => {
+    const running = run("implementing", "running", 0, {
       id: "s",
-      state: "closed",
+      state: "unanswered",
     });
 
-    expect(stageProgress(closed, 2).stages.map((stage) => stage.state)).toEqual(
-      ["done", "failed", "upcoming", "upcoming"],
-    );
-  });
-
-  test("marks the stage of a run whose stop was closed by accepting it", () => {
-    const accepted = run(
-      "implementing",
-      "failed",
-      0,
-      { id: "s", state: "closed" },
-      2,
-    );
-
     expect(
-      stageProgress(accepted, 2, undefined, 2).stages.map(
-        (stage) => stage.state,
-      ),
-    ).toEqual(["done", "stopped", "upcoming", "upcoming"]);
+      stageProgress(running, 2).stages.map((stage) => stage.state),
+    ).toEqual(["done", "current", "upcoming", "upcoming"]);
   });
 
   test.each([

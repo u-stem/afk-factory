@@ -698,7 +698,6 @@ function SectionView({
  * @param itemId 作業項目の ID。状況のタブへのリンクの行き先に使う。
  * @param stop 状況のタブの入力待ちのカードが見せている止まり(`shownInputRequest`)。カードが出ていなければ null。
  * @param runs 作業項目の実行。新しい順。
- * @param acceptedAttempt 人が変更不要で完了にした止まりの、実行の回(`acceptedStopAttemptOf`)。なければ undefined。
  * @param run 見せている実行。実行がなければ null。
  * @param kind 作業項目の種別。区切りの段階の名前を、項目の流れに合わせて書く。
  * @param log 見せている実行の作業ログ。実行がなければ null。
@@ -712,7 +711,6 @@ export function WorkLogView({
   itemId,
   stop,
   runs,
-  acceptedAttempt,
   run,
   kind,
   log,
@@ -728,7 +726,6 @@ export function WorkLogView({
     "id" | "agentMessage" | "agentMessageTruncated"
   > | null;
   runs: readonly Run[];
-  acceptedAttempt: number | undefined;
   run: Pick<Run, "id" | "result" | "inputRequest"> | null;
   kind: WorkItemKind;
   log: WorkLog | null;
@@ -794,12 +791,7 @@ export function WorkLogView({
   return (
     <div>
       {run !== null && showsRunPicker(runs) && (
-        <RunPicker
-          runs={runs}
-          acceptedAttempt={acceptedAttempt}
-          value={run.id}
-          onSelect={onSelectRun}
-        />
+        <RunPicker runs={runs} value={run.id} onSelect={onSelectRun} />
       )}
       {emptyNotice !== null && (
         <p className="text-[15px] text-muted-foreground">
