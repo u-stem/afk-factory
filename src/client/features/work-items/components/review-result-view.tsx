@@ -25,7 +25,6 @@ import {
   shortSha,
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
-import { issueReference } from "@/shared/source-label";
 
 // 引用の字組み。エージェントの文を、事実の欄で、ファクトリーの文と見分けるために、線を引く。
 const QUOTE = "border-l-2 border-border pl-3 text-muted-foreground";
@@ -56,7 +55,7 @@ function Section({
   );
 }
 
-// 事実の1行。ファクトリーが決めた事実(方式、レビューした版、PR)で、エージェントの文ではない。
+// 事実の1行。ファクトリーが決めた事実(方式、レビューした版など)で、エージェントの文ではない。
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex gap-x-4">
@@ -71,11 +70,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  *
  * エージェントが書いた文は、GitHub に書かれる文と同じ Markdown なので、Markdown として出す(`AgentMarkdown`)。リンクは、押せる形にしない。
  * 指摘の題だけは、見出しに出す1行なので、平文のまま出す。
- * 方式、レビューした版、PR は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
+ * 方式、レビューした版は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
  * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
  * 色では分けない。指摘の重さは、文字で伝える。
  *
- * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方、PR へのリンク
+ * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、重さ、題、本文。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
@@ -88,15 +87,9 @@ export const ReviewResultView = memo(
   function ReviewResultView({
     report,
     reviewPost,
-    pullRequest,
   }: {
     report: ReviewReport;
     reviewPost: ReviewPostView | null;
-    pullRequest: {
-      readonly repository: string;
-      readonly number: number;
-      readonly url: string;
-    } | null;
   }) {
     const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
     const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
@@ -142,13 +135,6 @@ export const ReviewResultView = memo(
             </Fact>
           )}
           {reads !== null && <Fact label={REVIEW_READS_LABEL}>{reads}</Fact>}
-          {pullRequest !== null && (
-            <Fact label="PR">
-              <ExternalLink href={pullRequest.url}>
-                {issueReference(pullRequest)}
-              </ExternalLink>
-            </Fact>
-          )}
         </dl>
         <Section id="review-summary" title="概要">
           <AgentMarkdown source={report.summary} headingBase={3} />
@@ -223,7 +209,6 @@ export const ReviewResultView = memo(
     );
   },
   (before, after) =>
-    before.pullRequest?.url === after.pullRequest?.url &&
     JSON.stringify(before.reviewPost) === JSON.stringify(after.reviewPost) &&
     sameReport(before.report, after.report),
 );

@@ -837,9 +837,6 @@ async function writeReviewPullRequests(
               ...(fixture.authorId === undefined
                 ? {}
                 : { authorId: fixture.authorId }),
-              ...(fixture.authorLogin === undefined
-                ? {}
-                : { authorLogin: fixture.authorLogin }),
               ...(fixture.isCrossRepository === undefined
                 ? {}
                 : { isCrossRepository: fixture.isCrossRepository }),
@@ -1447,6 +1444,17 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 「ストア」の最初の項目が作った PR を、後で、ファクトリーがレビューする(`REVIEW_PULL_REQUESTS.findings`)。
+  // 偽の gh は、PR の番号を作った順に振るので、リポジトリと番号が合っていなければ、2つの項目はリンクしない。
+  const own = REVIEW_PULL_REQUESTS.findings;
+  if (
+    STORE_WORK_ITEMS.review.repository !== own.repository ||
+    prNumberOf(settled, review) !== own.number
+  ) {
+    throw new Error(
+      `Expected the pull request of the review item to be ${own.repository}#${own.number}, got ${STORE_WORK_ITEMS.review.repository}#${prNumberOf(settled, review)}`,
+    );
+  }
   // 結果を読んだ調査を、完了にする。完了の調査の「調査結果」のタブと、終了のタブの行を撮るため。
   await confirmInvestigation(url, investigationDone);
   // 修正の依頼は、枠が空いているうちに出す。依頼は、自動進行が切れていても始まる。

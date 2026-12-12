@@ -228,6 +228,8 @@ async function judge(
       readOnly: false,
       jsonSchema: deps.format.jsonSchema,
       logFile: space.logFile,
+      // 登録の前の確かめは、実行ではないので、作業ログに出さない。起動の印を書かない。
+      launchPhase: null,
       onInit: () => undefined,
       signal,
     };

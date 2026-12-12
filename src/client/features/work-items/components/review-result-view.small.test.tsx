@@ -34,12 +34,6 @@ const REPORT: ReviewReport = {
   truncated: false,
 };
 
-const PULL_REQUEST = {
-  repository: "acme/blog",
-  number: 31,
-  url: "https://github.com/acme/blog/pull/31",
-};
-
 const POSTED: ReviewPostView = {
   enabled: true,
   trigger: "label",
@@ -64,15 +58,10 @@ const POSTED: ReviewPostView = {
 
 function render(
   report: ReviewReport,
-  pullRequest: typeof PULL_REQUEST | null = PULL_REQUEST,
   reviewPost: ReviewPostView | null = null,
 ): string {
   return renderToStaticMarkup(
-    <ReviewResultView
-      report={report}
-      reviewPost={reviewPost}
-      pullRequest={pullRequest}
-    />,
+    <ReviewResultView report={report} reviewPost={reviewPost} />,
   );
 }
 
@@ -237,14 +226,8 @@ describe("ReviewResultView", () => {
     expect(render(REPORT)).toContain("0123456");
   });
 
-  test("links the pull request", () => {
-    expect(render(REPORT)).toContain(
-      'href="https://github.com/acme/blog/pull/31"',
-    );
-  });
-
-  test("leaves the link out without a pull request", () => {
-    expect(render(REPORT, null)).not.toContain("github.com");
+  test("does not link the pull request, which the right column already links", () => {
+    expect(render(REPORT)).not.toContain("github.com");
   });
 
   test("tells that there is no finding", () => {
@@ -274,35 +257,33 @@ describe("ReviewResultView", () => {
   });
 
   test("tells that the review was sent to GitHub", () => {
-    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
-      "GitHub に送りました。",
-    );
+    expect(render(REPORT, POSTED)).toContain("GitHub に送りました。");
   });
 
   test("links the review that was written", () => {
-    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+    expect(render(REPORT, POSTED)).toContain(
       'href="https://github.com/acme/blog/pull/31#pullrequestreview-9"',
     );
   });
 
   test("tells that the status was set", () => {
-    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+    expect(render(REPORT, POSTED)).toContain(
       "コミットステータスを付けました。",
     );
   });
 
   test("tells that nothing was written while the posting is off", () => {
-    expect(
-      render(REPORT, PULL_REQUEST, { ...POSTED, enabled: false, post: null }),
-    ).toContain("書いていません。「レビューの投稿」が切れています。");
+    expect(render(REPORT, { ...POSTED, enabled: false, post: null })).toContain(
+      "書いていません。「レビューの投稿」が切れています。",
+    );
   });
 
   test("says nothing of a re-review for the first review", () => {
-    expect(render(REPORT, PULL_REQUEST, POSTED)).not.toContain("再レビュー");
+    expect(render(REPORT, POSTED)).not.toContain("再レビュー");
   });
 
   test("tells that a reply started the re-review, which review it follows and how many are left", () => {
-    const html = render(REPORT, PULL_REQUEST, {
+    const html = render(REPORT, {
       ...POSTED,
       trigger: "reply",
       followsHeadSha: "0123456789abcdef0123456789abcdef01234567",
@@ -316,7 +297,7 @@ describe("ReviewResultView", () => {
 
   test("tells that the limit of the automatic re-reviews was reached", () => {
     expect(
-      render(REPORT, PULL_REQUEST, {
+      render(REPORT, {
         ...POSTED,
         trigger: "reply",
         rereviewsLeft: 0,
@@ -325,28 +306,27 @@ describe("ReviewResultView", () => {
   });
 
   test("tells that adding the label again started the re-review", () => {
-    expect(
-      render(REPORT, PULL_REQUEST, { ...POSTED, trigger: "relabel" }),
-    ).toContain("ラベルの付け直しを受けて、もう一度レビューしました。");
+    expect(render(REPORT, { ...POSTED, trigger: "relabel" })).toContain(
+      "ラベルの付け直しを受けて、もう一度レビューしました。",
+    );
   });
 
   test("tells the places that were read of a read-only review", () => {
-    expect(render(REPORT, PULL_REQUEST, POSTED)).toContain(
+    expect(render(REPORT, POSTED)).toContain(
       "作業のフォルダの中だけです。読み出しは 4 回でした。",
     );
   });
 
   test("leaves the places that were read out of a review that ran the code", () => {
-    expect(
-      render(REPORT, PULL_REQUEST, { ...POSTED, readsCheck: null }),
-    ).not.toContain("読んだ場所");
+    expect(render(REPORT, { ...POSTED, readsCheck: null })).not.toContain(
+      "読んだ場所",
+    );
   });
 });
 
 type Props = {
   report: ReviewReport;
   reviewPost: ReviewPostView | null;
-  pullRequest: typeof PULL_REQUEST | null;
 };
 
 // 親が描き直されたとき、React が、再び組み立てるかを決めるのに呼ぶ関数。
@@ -368,11 +348,10 @@ describe("ReviewResultView re-rendering", () => {
   test("is not built again for a copy of the same report that a reload makes", () => {
     expect(
       compareProps(
-        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: null },
         {
           report: structuredClone(REPORT),
           reviewPost: null,
-          pullRequest: PULL_REQUEST,
         },
       ),
     ).toBe(true);
@@ -381,21 +360,11 @@ describe("ReviewResultView re-rendering", () => {
   test("is built again for a different report", () => {
     expect(
       compareProps(
-        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: null },
         {
           report: { ...REPORT, summary: "Another" },
           reviewPost: null,
-          pullRequest: PULL_REQUEST,
         },
-      ),
-    ).toBe(false);
-  });
-
-  test("is built again for another pull request", () => {
-    expect(
-      compareProps(
-        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
-        { report: REPORT, reviewPost: null, pullRequest: null },
       ),
     ).toBe(false);
   });
@@ -403,11 +372,10 @@ describe("ReviewResultView re-rendering", () => {
   test("is not built again for a copy of the same posting", () => {
     expect(
       compareProps(
-        { report: REPORT, reviewPost: POSTED, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: POSTED },
         {
           report: REPORT,
           reviewPost: structuredClone(POSTED),
-          pullRequest: PULL_REQUEST,
         },
       ),
     ).toBe(true);
@@ -416,8 +384,8 @@ describe("ReviewResultView re-rendering", () => {
   test("is built again when the posting changes", () => {
     expect(
       compareProps(
-        { report: REPORT, reviewPost: null, pullRequest: PULL_REQUEST },
-        { report: REPORT, reviewPost: POSTED, pullRequest: PULL_REQUEST },
+        { report: REPORT, reviewPost: null },
+        { report: REPORT, reviewPost: POSTED },
       ),
     ).toBe(false);
   });

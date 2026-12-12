@@ -10,7 +10,6 @@ import {
   replyContentNode,
   replyScanAnswer,
   roleAnswer,
-  VIEWER_LOGIN,
   VIEWER_USER_ID,
 } from "./fake-gh";
 
@@ -20,7 +19,6 @@ const ENTRY: FakePullRequestEntry = {
   number: 75,
   state: "OPEN",
   authorId: VIEWER_USER_ID,
-  authorLogin: VIEWER_LOGIN,
   isCrossRepository: false,
   headSha: "a".repeat(40),
   labeledAt: "2026-12-02T10:00:00.000Z",

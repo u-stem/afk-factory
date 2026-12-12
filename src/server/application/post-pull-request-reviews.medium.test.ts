@@ -189,7 +189,6 @@ function snapshot(
     id: "PR_1",
     state: "open",
     authorId: "U_me",
-    authorLogin: "me",
     isCrossRepository: false,
     headSha: HEAD,
     repositoryId: "R_1",
@@ -441,7 +440,6 @@ describe("a review without findings", () => {
     expect(input?.body.startsWith("[自動返信]\n")).toBe(true);
     expect(input?.body).toContain(reviewMarker("id-1"));
     expect(input?.body).toContain("指摘はありません。");
-    expect(input?.body).toContain("@me");
     expect(input?.body).toContain(`\`${HEAD}\``);
     expect(input?.body).toContain("コードは動かさず、読んだだけです。");
   });
@@ -706,7 +704,7 @@ describe("the mode of posting", () => {
     const { world, run } = setUp();
     world.snapshot = () => ({
       ok: true,
-      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+      value: snapshot({ authorId: "U_other" }),
     });
 
     await run();
@@ -737,7 +735,7 @@ describe("the mode of posting", () => {
     world.settings = { ...world.settings, reviewDraft: "none" };
     world.snapshot = () => ({
       ok: true,
-      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+      value: snapshot({ authorId: "U_other" }),
     });
 
     await run();
@@ -751,7 +749,7 @@ describe("the mode of posting", () => {
     world.settings = { ...world.settings, reviewDraft: "none" };
     world.snapshot = () => ({
       ok: true,
-      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+      value: snapshot({ authorId: "U_other" }),
     });
 
     await run();
@@ -779,34 +777,6 @@ describe("the mode of posting", () => {
       true,
       "posted_draft",
     ]);
-  });
-
-  test("calls the author when the setting says so", async () => {
-    addReview();
-    const { world, run } = setUp();
-    world.settings = { ...world.settings, reviewMention: "both" };
-    world.snapshot = () => ({
-      ok: true,
-      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
-    });
-
-    await run();
-
-    expect(world.created[0]?.body).toContain("@me @octocat");
-  });
-
-  test("calls no one when the author is not a user and the setting wants the author", async () => {
-    addReview();
-    const { world, run } = setUp();
-    world.settings = { ...world.settings, reviewMention: "author" };
-    world.snapshot = () => ({
-      ok: true,
-      value: snapshot({ authorId: null, authorLogin: null }),
-    });
-
-    await run();
-
-    expect(world.created[0]?.body).not.toContain("@");
   });
 });
 
@@ -1007,7 +977,7 @@ describe("the gate on the reads of a read-only run", () => {
     const { world, run } = setUp();
     world.snapshot = () => ({
       ok: true,
-      value: snapshot({ authorId: "U_other", authorLogin: "octocat" }),
+      value: snapshot({ authorId: "U_other" }),
     });
 
     await run();
@@ -2376,7 +2346,7 @@ describe("the writes of a round", () => {
 });
 
 describe("the status of the commit", () => {
-  const OTHER = { authorId: "U_other", authorLogin: "octocat" };
+  const OTHER = { authorId: "U_other" };
 
   test("is not set for the pull request of another person, although it was sent at once", async () => {
     addReview("1", { draftPolicy: "none" });

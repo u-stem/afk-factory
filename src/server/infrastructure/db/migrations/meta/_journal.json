@@ -488,8 +488,15 @@
     {
       "idx": 69,
       "version": "6",
-      "when": 1797057179459,
-      "tag": "0069_remove_post_stops",
+      "when": 1797056038025,
+      "tag": "0069_drop_review_mention",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1797067476784,
+      "tag": "0070_remove_post_stops",
       "breakpoints": true
     }
   ]

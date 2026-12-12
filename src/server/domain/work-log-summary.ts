@@ -1,0 +1,106 @@
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import {
+  stripInvisibleCharacters,
+  toSingleLine,
+} from "@/server/domain/untrusted-text";
+
+/**
+ * 道具の行に出す、1行の要約。
+ *
+ * `mono` は、コマンド、パス、パターン、URL のように、コードの字体で出すべき文か。
+ * 説明や問いのような言葉は、本文の字体で出す。
+ */
+export type ToolSummary = {
+  readonly text: string;
+  readonly mono: boolean;
+};
+
+/** 要約の長さの上限(コードポイントの数)。超えた分は `…` にする。 */
+export const SUMMARY_MAX = 200;
+
+type SummaryField = { readonly key: string; readonly mono: boolean };
+
+const word = (key: string): SummaryField => ({ key, mono: false });
+const code = (key: string): SummaryField => ({ key, mono: true });
+
+// 道具ごとに、要約に使う入力の項目。前にある項目が空なら、次の項目を使う。
+// `Bash` は、いつもコマンドを出す。エージェントが付ける説明(`description`)は、コマンドの代わりに出さず、開いた入力で読む。
+// 画面の仕事は、何を動かしたかを見せることで、説明は、動かしたものと違うことを書けるため。
+// ここにない道具は、入力の最初の文字列の項目を、`名前: 値` の形で使う(`summarizeToolInput`)。
+// 画面の部品が、道具の名前から選ぶ印(`TOOL_KINDS`)は、`src/client/features/work-items/lib/work-log.ts` にある。
+// 2つの表の名前が食い違わないことは、`src/work-log-tools.small.test.ts` が確かめる。
+const SUMMARY_FIELDS: ReadonlyMap<string, readonly SummaryField[]> = new Map([
+  ["Bash", [code("command")]],
+  ["Read", [code("file_path")]],
+  ["Edit", [code("file_path")]],
+  ["Write", [code("file_path")]],
+  ["NotebookEdit", [code("notebook_path"), code("file_path")]],
+  ["Grep", [code("pattern")]],
+  ["Glob", [code("pattern")]],
+  ["Task", [word("description")]],
+  ["Agent", [word("description")]],
+  ["WebFetch", [code("url")]],
+  ["WebSearch", [word("query")]],
+  ["Skill", [word("skill")]],
+  // 答えの題。PR の文を頼む呼び出しは、`title` を持つ。ほかの形の答えは、最初の文字列の項目になる。
+  [STRUCTURED_OUTPUT_TOOL, [word("title")]],
+]);
+
+/** 要約の表に項目を持つ道具の名前。表の名前が、画面の表と食い違わないことを、テストが確かめる。 */
+export const SUMMARIZED_TOOLS: readonly string[] = Array.from(
+  SUMMARY_FIELDS.keys(),
+);
+
+/** 道具の名前と、入力の項目名が取れる形。 */
+export const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+// 値が文字列なら、見えない文字を除いた、最初の空でない行にする。空なら null。
+// 後ろに空でない行が続くか、長くて切ったときは、末尾を `…` にする(二重にはしない)。
+function lineOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const [first, ...rest] = stripInvisibleCharacters(value)
+    .replace(/\t/g, " ")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  if (first === undefined) return null;
+  const line = toSingleLine(first, SUMMARY_MAX);
+  const cutByLength = Array.from(first).length > SUMMARY_MAX;
+  return rest.length > 0 && !cutByLength ? `${line}…` : line;
+}
+
+/**
+ * 道具の入力から、行に出す1行の要約を選ぶ。
+ *
+ * 道具の名前ごとの項目(`SUMMARY_FIELDS`)から、最初に文のあるものを選ぶ。値だけを出す。
+ * 表にない道具(`mcp__…` を含む)と、表の項目がどれも空の道具は、入力の最初の文字列の項目を、`名前: 値` の形で使う。
+ * 項目名は、道具の名前と同じ形(`TOOL_NAME`)のときだけ使う。ほかの形なら、要約は null。
+ * 値だけを出さないのは、入力の中の名前のない文字列が、閉じた行に出るのを避けるため(トークンなど)。
+ * 入力が物でないとき、文字列の値がないときは null。形が合わなくても、投げない。
+ * 入力は信頼しない文である。見えない文字を除き、複数の行は最初の空でない行だけにして、続きがあれば `…` を付ける。
+ *
+ * @param name 道具の名前(整える前の値)。
+ * @param input 呼び出しの入力(整える前の値)。
+ * @returns 要約。要約にできる文がなければ null。
+ */
+export function summarizeToolInput(
+  name: string,
+  input: unknown,
+): ToolSummary | null {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return null;
+  }
+  const record = new Map(Object.entries(input));
+  for (const field of SUMMARY_FIELDS.get(name) ?? []) {
+    const text = lineOf(record.get(field.key));
+    if (text !== null) return { text, mono: field.mono };
+  }
+  for (const [key, value] of record) {
+    const text = lineOf(value);
+    if (text === null) continue;
+    return TOOL_NAME.test(key)
+      ? { text: `${key}: ${text}`, mono: false }
+      : null;
+  }
+  return null;
+}

@@ -1,5 +1,5 @@
 /**
- * 撮るたびに変わる表示(日付、時刻、経った時間、回り続ける動き)の、画像の中の矩形と、時刻の形の書き方。
+ * 撮るたびに変わる表示(日付、時刻、経った時間、コミットの短い名前、回り続ける動き)の、画像の中の矩形と、時刻の形の書き方。
  *
  * 比べるときに、この矩形の範囲を除く。ただし、時刻の形の書き方(`shape`)は比べる。
  * 矩形に隠れた文字の書き方が変わっても、画素の比べ方では気づけないため。
@@ -203,7 +203,7 @@ const PADDING = 2;
  * ページの中で動かし、撮るたびに変わる表示を、画像の画素の座標で集める。
  *
  * 文字列にしてページに渡すので、外の名前を参照しない。使う関数は引数で受け取る。
- * `time` 要素と回り続ける動き(読み込みの印など)の要素の矩形を `rects` に、文字から見つけた時刻の形の矩形と書き方を `clocks` に集める。
+ * `time` 要素、全文を `title` に持つコミットの短い名前(`code`)、回り続ける動き(読み込みの印など)の要素の矩形を `rects` に、文字から見つけた時刻の形の矩形と書き方を `clocks` に集める。
  * 回り続ける動きは、撮るたびに違う瞬間が写るため。動きは止めず、終わる動きは対象にしない。
  * 見えていない(矩形のない)時刻の形は、画像に写らないので、`clocks` に入れない。
  * これから来る時刻と期限は、幅が撮る時刻で変わり、同じ行の後ろの文字が動くので、同じブロックの最後の文字までを 1 つの形にする。
@@ -233,6 +233,12 @@ function collectRects(
     into.push({ x, y, width: right - x, height: bottom - y });
   };
   for (const element of Array.from(document.querySelectorAll("time"))) {
+    for (const box of Array.from(element.getClientRects())) add(box, rects);
+  }
+  // レビューした版(コミットの短い名前)は、見本の PR のコミットごとに、撮るたびに変わる。
+  // 全文(40 桁)を `title` に持つ `code` 要素だけを、時刻と同じく除く。
+  for (const element of Array.from(document.querySelectorAll("code[title]"))) {
+    if (!/^[0-9a-f]{40}$/.test(element.getAttribute("title") ?? "")) continue;
     for (const box of Array.from(element.getClientRects())) add(box, rects);
   }
   const nodes: Text[] = [];

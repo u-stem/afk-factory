@@ -1406,8 +1406,8 @@ describe("0063_backfill_issue_added_notice", () => {
   });
 });
 
-describe("0069_remove_post_stops", () => {
-  const FILE = "0069_remove_post_stops.sql";
+describe("0070_remove_post_stops", () => {
+  const FILE = "0070_remove_post_stops.sql";
   const replyRows = z.array(
     z.object({
       id: z.string(),

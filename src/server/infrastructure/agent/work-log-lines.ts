@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { WorkLogLine } from "@/server/domain/work-log";
+import { parseLaunchMarker } from "@/server/infrastructure/agent/launch-marker";
 import { isErrorResult } from "@/server/infrastructure/agent/stream-json";
 
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、作業ログが読むものの形。
@@ -92,7 +93,8 @@ function entryIdOf(offset: number, index: number): string {
 /**
  * stream-json の1行から、作業ログの素材を読む。
  *
- * 読むのは、`system/init`、`assistant` の文と考えと道具の呼び出し、`user` の道具の結果、`result` である。
+ * 読むのは、ファクトリーが書いた起動の印(`launchMarkerLine`)、`system/init`、`assistant` の文と考えと道具の呼び出し、`user` の道具の結果、`result` である。
+ * 起動の印は、形が合うものだけを読む。信頼してよい訳は、`docs/factory/pipeline.md` の「実行ごとに残るもの」にある。
  * ほかの行と項目、壊れた行は、読み飛ばす。投げない。
  *
  * @param line 改行を除いた1行。
@@ -109,6 +111,19 @@ export function parseWorkLogLine(
   } catch {
     return [];
   }
+  // ファクトリーが書いた起動の印。形が合うものだけを読み、段階は、知っているものだけを持たせる。
+  const marker = parseLaunchMarker(json);
+  if (marker !== null) {
+    return [
+      {
+        kind: "launch",
+        entryId: entryIdOf(offset, 0),
+        at: toIsoTime(marker.at),
+        phase: marker.phase,
+        marked: true,
+      },
+    ];
+  }
   const parsed = lineSchema.safeParse(json);
   if (!parsed.success) return [];
   const event = parsed.data;
@@ -119,6 +134,8 @@ export function parseWorkLogLine(
           kind: "launch",
           entryId: entryIdOf(offset, 0),
           at: toIsoTime(event.written_at),
+          phase: null,
+          marked: false,
         },
       ];
     case "result":

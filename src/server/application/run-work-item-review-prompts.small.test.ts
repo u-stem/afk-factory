@@ -62,6 +62,16 @@ describe("reviewPrompt", () => {
     expect(task()).toContain("mcp__afk-github__get_pull_request_diff");
   });
 
+  test("tells that the closing line in the body is added by the factory", () => {
+    expect(task()).toContain(
+      "ファクトリーが足した行です。指摘しないでください",
+    );
+  });
+
+  test("tells that the rule on writing closing keywords is not a review criterion", () => {
+    expect(task()).toContain("書くときの決まりです。レビューの基準にしません");
+  });
+
   test("tells a read-only review that the code is not run", () => {
     expect(task({ mode: "read_only" })).toContain(
       "この PR のコードは動かしません",

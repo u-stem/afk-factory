@@ -410,7 +410,6 @@ const factorySettingsBody = z
     issueIntake: z.boolean().optional(),
     pullRequestReview: z.boolean().optional(),
     pullRequestReviewPosting: z.boolean().optional(),
-    reviewMention: z.unknown().optional(),
     reviewDraft: z.unknown().optional(),
     timeLimitMinutes: z.unknown().optional(),
     budgetUsd: z.unknown().optional(),
@@ -606,6 +605,22 @@ export function toDetailResponse(item: WorkItemDetail) {
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,
+    // ファクトリーが作った PR の項目が持つ、その PR のレビューの項目へのリンク。ほかは null。画面と CLI が、レビューへのリンクと状態を出す。MCP の入口には出さない(レビューの結果を返さないため)。
+    review:
+      item.review === null
+        ? null
+        : {
+            id: item.review.id,
+            number: item.review.number,
+            status: item.review.status,
+            findingCount: item.review.findingCount,
+            rereviewPending: item.review.rereviewPending,
+          },
+    // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
+    originItem:
+      item.originItem === null
+        ? null
+        : { id: item.originItem.id, number: item.originItem.number },
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -701,7 +716,6 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       issueIntake: settings.issueIntake,
       pullRequestReview: settings.pullRequestReview,
       pullRequestReviewPosting: settings.pullRequestReviewPosting,
-      reviewMention: settings.reviewMention,
       reviewDraft: settings.reviewDraft,
       timeLimitMinutes: settings.timeLimitMinutes,
       budgetUsd: settings.budgetUsd,

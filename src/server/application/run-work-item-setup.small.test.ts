@@ -268,7 +268,16 @@ function setUp(options: Options = {}) {
 
   const runWorkItem = createRunWorkItem({
     runs: {
-      findById: (id) => (id === run.id ? run : undefined),
+      findById: (id) =>
+        // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
+        id === run.id
+          ? {
+              ...run,
+              phase:
+                updates.findLast((changes) => changes.phase !== undefined)
+                  ?.phase ?? run.phase,
+            }
+          : undefined,
       update: (_id, changes) => {
         updates.push(changes);
         return true;
@@ -726,6 +735,17 @@ describe("a setup item", () => {
         "bun install --frozen-lockfile",
         "bun lint",
         "bun test",
+      ]);
+    });
+
+    test("records implementing for the work and publishing for the setup pull request text", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+        "implementing",
+        "publishing",
       ]);
     });
 

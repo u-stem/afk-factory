@@ -1,7 +1,13 @@
+import type { RunPhase } from "@/server/domain/run";
 import {
   stripInvisibleCharacters,
   truncateText,
 } from "@/server/domain/untrusted-text";
+import {
+  summarizeToolInput,
+  TOOL_NAME,
+  type ToolSummary,
+} from "@/server/domain/work-log-summary";
 
 /**
  * エージェントの出力(`agent.jsonl`)の1行から読んだ、作業ログの素材。
@@ -15,6 +21,10 @@ export type WorkLogLine =
       readonly kind: "launch";
       readonly entryId: string;
       readonly at: string | null;
+      /** 起動した時点の、実行の段階。ファクトリーが書いた印がなければ null。 */
+      readonly phase: RunPhase | null;
+      /** ファクトリーが書いた起動の印の行か。エージェントの `system/init` の行なら false。 */
+      readonly marked: boolean;
     }
   | {
       readonly kind: "text" | "thinking";
@@ -72,6 +82,8 @@ export type WorkLogEntry =
       readonly kind: "launch";
       readonly id: string;
       readonly at: string | null;
+      /** 起動した時点の、実行の段階。段階を知らない起動(印を書く前の出力)は null。 */
+      readonly phase: RunPhase | null;
     }
   | {
       readonly kind: "text" | "thinking";
@@ -88,6 +100,8 @@ export type WorkLogEntry =
       readonly at: string | null;
       /** 道具の名前。決まった形でないときは null で、画面が、読めないことを区切りの外に書く。 */
       readonly name: string | null;
+      /** 行に出す1行の要約。入力から要約にできる文がなければ null。 */
+      readonly summary: ToolSummary | null;
       readonly input: string;
       readonly inputCut: boolean;
       /** 結果がまだないか、結果を待つ前に起動が止まったときは null。 */
@@ -109,8 +123,6 @@ const RESULT_MAX = 4000;
 const RESULT_HEAD = 1000;
 const RESULT_TAIL = 3000;
 
-const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
-
 type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
 // 結果が届いたときに、同じ項目へ書き込むための、書ける形。
 type PendingTool = { -readonly [Key in keyof ToolEntry]: ToolEntry[Key] };
@@ -122,6 +134,8 @@ type PendingTool = { -readonly [Key in keyof ToolEntry]: ToolEntry[Key] };
  * 結果がまだない呼び出しは、結果を null にする。呼び出しのない結果は捨てる。
  * 文は、見えない文字を除き、長いものは決まった長さに切る。切ったことは、件のフラグで知らせる。
  * 空の文(`text`、`thinking`)は捨てる。
+ * 起動は、ファクトリーが書いた起動の印(`marked`)か、印のない `system/init` から始まる。印の直後の `system/init` は、別の起動にしない。
+ * 起動の件の時刻と鍵は、印の行のものを使う。
  *
  * @param lines ファイルの順に並べた素材。
  * @returns ファイルの順に並べた件。
@@ -132,11 +146,21 @@ export function buildWorkLog(
   const entries: WorkLogEntry[] = [];
   // 結果を待つ呼び出し。起動が変わると、待っていた呼び出しは、結果を持たないまま終わる。
   let waiting = new Map<string, PendingTool>();
+  // 直前の行が、ファクトリーが書いた起動の印か。印の直後の `system/init` は、同じ起動の始まりなので、別の起動にしない。
+  let afterMarker = false;
   for (const line of lines) {
+    const followsMarker = afterMarker;
+    afterMarker = line.kind === "launch" && line.marked;
     switch (line.kind) {
       case "launch":
+        if (!line.marked && followsMarker) break;
         waiting = new Map();
-        entries.push({ kind: "launch", id: line.entryId, at: line.at });
+        entries.push({
+          kind: "launch",
+          id: line.entryId,
+          at: line.at,
+          phase: line.phase,
+        });
         break;
       case "text":
       case "thinking": {
@@ -164,6 +188,7 @@ export function buildWorkLog(
           id: line.entryId,
           at: line.at,
           name: TOOL_NAME.test(line.name) ? line.name : null,
+          summary: summarizeToolInput(line.name, line.input),
           input: input.text,
           inputCut: input.truncated,
           result: null,

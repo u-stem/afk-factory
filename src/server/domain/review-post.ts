@@ -1,7 +1,6 @@
 import {
   REVIEW_DRAFTS,
   type ReviewDraft,
-  type ReviewMention,
 } from "@/server/domain/factory-settings";
 import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
 import { codeSpan } from "@/server/domain/markdown-code";
@@ -323,61 +322,6 @@ export function hasReviewMarker(body: string, postId: string): boolean {
   return body.includes(reviewMarker(postId));
 }
 
-// GitHub のログイン名の形。英数字とハイフンとアンダースコアで、先頭は英数字、39文字まで。ここを通らない名前は、呼ばない。
-// アンダースコアは、管理されたユーザー(`name_shortcode`)の名前に入る。
-const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
-
-function isLogin(login: string): boolean {
-  return LOGIN_SHAPE.test(login);
-}
-
-/**
- * レビューの先頭で呼ぶ人の行を決める。
- *
- * - `self`: ログインしているユーザー
- * - `author`: PR を書いた人
- * - `both`: 両方
- * - `none`: 呼ばない
- * ユーザー自身が書いた PR では、`author` と `both` が、自分だけになる。`none` は呼ばない。
- * PR を書いた人が、ユーザーでない(Bot、消えたユーザー)ときは、書いた人を呼ばない。
- * ログイン名は、形を確かめる(`LOGIN_SHAPE`)。通らなければ、その人は呼ばない。
- *
- * @param mention 設定の値。
- * @param viewerLogin ログインしているユーザーのログイン名。
- * @param author PR を書いた人。`login` は、ユーザーでなければ null。`isViewer` は、書いたのがログインしているユーザー自身か。
- * @returns `@` で始まる呼びかけの行。呼ぶ人がいなければ null。
- */
-export function mentionLine(
-  mention: ReviewMention,
-  viewerLogin: string,
-  author: { readonly login: string | null; readonly isViewer: boolean },
-): string | null {
-  const viewer = isLogin(viewerLogin) ? viewerLogin : null;
-  const writer =
-    author.login !== null && isLogin(author.login) ? author.login : null;
-  const targets = (() => {
-    switch (mention) {
-      case "self":
-        return [viewer];
-      case "author":
-        return [author.isViewer ? viewer : writer];
-      case "both":
-        return author.isViewer ? [viewer] : [viewer, writer];
-      case "none":
-        return [];
-    }
-  })();
-  const names = targets.filter((name) => name !== null);
-  const unique = names.filter(
-    (name, index) =>
-      names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) ===
-      index,
-  );
-  return unique.length === 0
-    ? null
-    : unique.map((name) => `@${name}`).join(" ");
-}
-
 /**
  * レビューの書き方。
  *
@@ -561,8 +505,6 @@ type TextFinding = {
 
 /** レビューの本文に書く内容。エージェントの文は、すべて、`preparePostText` に通したものを渡す。 */
 export type ReviewBodyInput = {
-  /** 先頭の呼びかけの行(`mentionLine`)。呼ばなければ null。 */
-  readonly mention: string | null;
   /** レビューしたコミット。 */
   readonly headSha: string;
   /** コードを動かして確かめたか。 */
@@ -624,7 +566,6 @@ function findingPlace(finding: TextFinding): string[] {
 
 function buildBody(input: ReviewBodyInput, kept: number): string {
   const lines: string[] = [AUTO_REPLY_MARKER];
-  if (input.mention !== null) lines.push(input.mention);
   lines.push(
     "afk-factory が書いたレビューです。",
     `レビューしたコミット: \`${input.headSha}\``,

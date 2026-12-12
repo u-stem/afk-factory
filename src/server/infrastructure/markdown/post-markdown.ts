@@ -398,19 +398,8 @@ export function rewriteMarkdownWith(
  * コードの範囲と、囲みと、リンクの宛先は、見ない。
  *
  * @param markdown 確かめる Markdown。
- * @param ignoredLines 数えない行。ファクトリーが、呼びかけるために書く行。行ごと、全体が同じときだけ外す。
  */
-export function containsMention(
-  markdown: string,
-  ignoredLines: readonly string[] = [],
-): boolean {
-  const text =
-    ignoredLines.length === 0
-      ? markdown
-      : markdown
-          .split("\n")
-          .filter((line) => !ignoredLines.includes(line))
-          .join("\n");
+export function containsMention(text: string): boolean {
   let found = false;
   walkSpans(parseMarkdown(text), (node, span) => {
     if (found) return false;

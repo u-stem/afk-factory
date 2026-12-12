@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   not,
+  sql,
 } from "drizzle-orm";
 
 import type {
@@ -15,6 +16,7 @@ import type {
   PullRequestRecord,
   RelabelOutcome,
   ReportedReviewItem,
+  ReviewItemOfPullRequest,
   UnstartedReviewItem,
 } from "@/server/application/ports/pull-request-intake-store";
 import {
@@ -250,6 +252,48 @@ export function createSqlitePullRequestIntakeStore(
             rereviewPending: null,
             relabelKept: false,
           };
+    },
+
+    listReviewItems(repository, number) {
+      const rows = db
+        .select({
+          id: githubPullRequests.githubNodeId,
+          repositoryId: githubPullRequests.repositoryGithubId,
+          workItemId: githubPullRequests.workItemId,
+        })
+        .from(githubPullRequests)
+        .where(
+          and(
+            eq(githubPullRequests.disposition, ADDED),
+            eq(githubPullRequests.number, number),
+            eq(
+              sql<string>`lower(${githubPullRequests.repositoryFullName})`,
+              repository.toLowerCase(),
+            ),
+          ),
+        )
+        .all();
+      const items = new Map<string, ReviewItemOfPullRequest>();
+      for (const row of rows) {
+        // 記録が今結んでいる項目。
+        if (row.workItemId !== null) {
+          items.set(row.workItemId, {
+            workItemId: row.workItemId,
+            repositoryId: row.repositoryId,
+          });
+        }
+        // 記録が別の項目に結び直される前に、この PR をレビューした項目。レビューした実行の項目である。
+        const reviewed = db
+          .selectDistinct({ workItemId: runs.workItemId })
+          .from(pullRequestReviews)
+          .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+          .where(eq(pullRequestReviews.githubNodeId, row.id))
+          .all();
+        for (const { workItemId } of reviewed) {
+          items.set(workItemId, { workItemId, repositoryId: row.repositoryId });
+        }
+      }
+      return [...items.values()];
     },
 
     recordDeclined(pullRequest, decision) {

@@ -3,7 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { buildWorkLog, type WorkLogEntry } from "@/server/domain/work-log";
 import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
 
-import { longSourceText, workLines } from "./work-log-fixtures";
+import {
+  longSourceText,
+  structuredOutputLines,
+  workLines,
+} from "./work-log-fixtures";
 
 const NOW = new Date("2026-12-12T01:00:00.000Z");
 const LAUNCH_LINE = JSON.stringify({ type: "system", subtype: "init" });
@@ -14,10 +18,14 @@ function entriesOf(
   pending: boolean,
 ): readonly WorkLogEntry[] {
   const lines = workLines({ title: "題", flavor, pending, now: NOW });
+  return linesToEntries([LAUNCH_LINE, ...lines]);
+}
+
+function linesToEntries(lines: readonly unknown[]): readonly WorkLogEntry[] {
   return buildWorkLog(
-    [LAUNCH_LINE, ...lines.map((line) => JSON.stringify(line))].flatMap(
-      (line, index) => parseWorkLogLine(line, index),
-    ),
+    lines
+      .map((line) => (typeof line === "string" ? line : JSON.stringify(line)))
+      .flatMap((line, index) => parseWorkLogLine(line, index)),
   );
 }
 
@@ -70,6 +78,61 @@ describe("workLines of an implementation", () => {
     ).toBe(true);
   });
 
+  test("writes the lines of one launch, as a real process does", () => {
+    expect(
+      entriesOf("implement", false).filter((entry) => entry.kind === "launch"),
+    ).toHaveLength(1);
+  });
+
+  test("writes no end of its own", () => {
+    expect(
+      entriesOf("implement", false).some((entry) => entry.kind === "end"),
+    ).toBe(false);
+  });
+
+  test("has commands with a description and commands without", () => {
+    const hasDescription = tools(entriesOf("implement", false))
+      .filter((entry) => entry.name === "Bash")
+      .map((entry) => entry.input.includes("description: "));
+    expect(new Set(hasDescription)).toEqual(new Set([true, false]));
+  });
+
+  test("shows every command as the command, in the code font", () => {
+    const monos = tools(entriesOf("implement", false))
+      .filter((entry) => entry.name === "Bash")
+      .map((entry) => entry.summary?.mono);
+    expect(new Set(monos)).toEqual(new Set([true]));
+  });
+
+  test("has exactly thirteen tool calls in a row", () => {
+    let run = 0;
+    let longest = 0;
+    for (const entry of entriesOf("implement", false)) {
+      run = entry.kind === "tool" ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    expect(longest).toBe(13);
+  });
+
+  test("ends with a long Markdown report", () => {
+    const last = entriesOf("implement", false).at(-1);
+    expect(last).toMatchObject({
+      kind: "text",
+      text: expect.stringContaining("## したこと"),
+    });
+  });
+
+  test("keeps the report whole", () => {
+    expect(entriesOf("implement", false).at(-1)).toMatchObject({ cut: false });
+  });
+
+  test("has a fenced code block and a link in the report", () => {
+    const last = entriesOf("implement", false).at(-1);
+    expect(last?.kind === "text" ? last.text : "").toMatch(
+      /```bash[\s\S]*\[在庫の表示の方針\]\(https:/,
+    );
+  });
+
   test("gives every tool call a result", () => {
     expect(tools(entries).filter((entry) => entry.result === null)).toEqual([]);
   });
@@ -100,5 +163,25 @@ describe("workLines of a revision", () => {
         (entry) => entry.kind === "text" && entry.text.includes("修正の依頼"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("structuredOutputLines", () => {
+  const entries = linesToEntries([
+    LAUNCH_LINE,
+    ...structuredOutputLines({
+      output: { title: "題", body: "本文" },
+      now: NOW,
+    }),
+  ]);
+
+  test("calls StructuredOutput with the answer as its input", () => {
+    expect(tools(entries)).toMatchObject([
+      { name: "StructuredOutput", summary: { text: "題" } },
+    ]);
+  });
+
+  test("writes no result, as a real run may not", () => {
+    expect(tools(entries)[0]?.result).toBeNull();
   });
 });

@@ -18,7 +18,6 @@ export type ReviewPullRequestFixture = {
   readonly number: number;
   readonly labeledAt: string;
   readonly authorId?: string;
-  readonly authorLogin?: string;
   readonly isCrossRepository?: boolean;
   readonly files?: readonly string[];
   /** 真なら、利用者の未送信のレビューが既にある。`"factory"` なら、ファクトリーの印を持つ。 */
@@ -33,6 +32,7 @@ export type ReviewPullRequestFixture = {
  * 見本の PR。repository は、origin を持つ「ストア」のリポジトリ。
  *
  * - findings: 自分の PR で、投稿は、すぐに送る。指摘が2件あり、差分に出るファイルを指す
+ *   - 番号は、「ストア」の最初の項目(`STORE_WORK_ITEMS.review`)が作る PR と同じである。ファクトリーが作った PR を、ファクトリーがレビューする組になり、2つの項目が互いにリンクする(流し方が、番号が合うことを確かめる)
  * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
  * - held: ほかの人の PR で、偽の claude が、作業のフォルダの外のファイルを読む。投稿は、止める
@@ -46,8 +46,8 @@ export type ReviewPullRequestFixture = {
 export const REVIEW_PULL_REQUESTS = {
   findings: {
     repository: "acme/store-web",
-    id: "PR_store_web_71",
-    number: 71,
+    id: "PR_store_web_1",
+    number: 1,
     labeledAt: "2026-12-02T09:00:00.000Z",
     labeledNow: true,
     files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
@@ -58,7 +58,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 12,
     labeledAt: "2026-12-02T09:30:00.000Z",
     authorId: "U_contributor",
-    authorLogin: "contributor",
     isCrossRepository: true,
     files: ["docs/setup.md"],
   },
@@ -68,7 +67,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 13,
     labeledAt: "2026-12-02T09:40:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/deploy.md"],
     pendingReview: true,
   },
@@ -78,7 +76,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 14,
     labeledAt: "2026-12-02T09:50:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/faq.md"],
   },
   off: {
@@ -94,7 +91,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 15,
     labeledAt: "2026-12-02T10:10:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/release.md"],
     pendingReview: "factory",
   },
@@ -104,7 +100,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 16,
     labeledAt: "2026-12-02T10:20:00.000Z",
     authorId: "U_contributor",
-    authorLogin: "contributor",
     isCrossRepository: true,
     files: ["docs/glossary.md"],
     discardsDrafts: true,
@@ -123,7 +118,6 @@ export const REVIEW_PULL_REQUESTS = {
     number: 17,
     labeledAt: "2026-12-02T10:40:00.000Z",
     authorId: "U_maintainer",
-    authorLogin: "maintainer",
     files: ["docs/contact.md"],
   },
   capped: {

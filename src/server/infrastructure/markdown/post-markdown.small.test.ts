@@ -646,16 +646,4 @@ describe("containsMention", () => {
   ])("%s is not found", (_name, text) => {
     expect(containsMention(text)).toBe(false);
   });
-
-  test("a line that is ignored is not read", () => {
-    expect(
-      containsMention(lines("@octocat さん", "hello"), ["@octocat さん"]),
-    ).toBe(false);
-  });
-
-  test("a line that is not ignored is read", () => {
-    expect(
-      containsMention(lines("@octocat さん", "@other"), ["@octocat さん"]),
-    ).toBe(true);
-  });
 });

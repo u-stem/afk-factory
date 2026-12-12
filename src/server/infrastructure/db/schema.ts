@@ -842,8 +842,6 @@ export const factorySettings = sqliteTable("factory_settings", {
   })
     .notNull()
     .default(false),
-  // 値は domain が決め(`ReviewMention`)、CHECK を付けない。
-  reviewMention: text("review_mention").notNull().default("self"),
   // 値は domain が決め(`ReviewDraft`)、CHECK を付けない。
   reviewDraft: text("review_draft").notNull().default("others"),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),

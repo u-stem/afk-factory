@@ -1658,6 +1658,34 @@ describe("createRunWorkItem", () => {
     });
   });
 
+  describe("the phase of each launch", () => {
+    test("records implementing for the work", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[0]?.launchPhase).toBe("implementing");
+    });
+
+    test("records fixing for the fix after a failed check", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("boom")] },
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.launchPhase).toBe("fixing");
+    });
+
+    test("records publishing for the pull request text", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests.at(-1)?.launchPhase).toBe("publishing");
+    });
+  });
+
   describe("session", () => {
     test("keeps the session on disk so that the next step can resume it", async () => {
       const world = setUp();
@@ -3575,6 +3603,16 @@ describe("createRunWorkItem", () => {
       expect(world.requests[0]?.prompt).toBe(
         implementPrompt(ITEM, () => NONCE),
       );
+    });
+
+    test("records fixing for the launch that continues a fix", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1 },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.launchPhase).toBe("fixing");
     });
 
     test("continues a fix without moving back to implementing", async () => {

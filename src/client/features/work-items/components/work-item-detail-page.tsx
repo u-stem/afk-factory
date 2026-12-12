@@ -96,6 +96,7 @@ import {
   NO_OUTLINE,
   outlineEntriesFor,
 } from "@/client/features/work-items/lib/report-outline";
+import { reviewLinkTab } from "@/client/features/work-items/lib/review-link-tab";
 import { reviewPlainText } from "@/client/features/work-items/lib/review-plain-text";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
@@ -145,6 +146,7 @@ import {
   commentIntakeNotice,
   hasGithubEntry,
 } from "@/shared/request-entry-text";
+import { reviewStateText } from "@/shared/review-link-text";
 import {
   REVIEW_EMPTY_TEXT,
   REVIEW_RESULT_LABEL,
@@ -514,6 +516,68 @@ function PullRequestProperty({
   );
 }
 
+// 項目の行き先を指すリンクの見た目。属性の行のリンクは、どれも同じ見た目にする。
+const ITEM_LINK =
+  "min-w-0 rounded-sm font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+// 元の項目の「レビュー」の行。ファクトリーが作った PR を、ファクトリーがレビューしたときだけ出す。
+// 番号がレビューの項目へのリンクで、右に、レビューの状態を1つの文字列で添える(`reviewStateText`)。指摘の中身は、エージェントが書いた文なので、出さない。
+// 結果を読める状態(確認待ちと完了)では、結果のタブを開く。ほかは、説明のタブを開く。
+// 読み直しでレビューができたときに、下の属性を飛ばさないよう、PR の行と同じく高さごと出入りする。
+// レビューから戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+function ReviewProperty({ review }: { review: WorkItemDetail["review"] }) {
+  return (
+    <AnimatePresence initial={false}>
+      {review !== null && (
+        <RevealedProperty key="review" label={ATTRIBUTE_LABELS.review}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <Link
+              {...(reviewLinkTab(review.status) === "result"
+                ? linkOptions({
+                    to: "/items/$id/result",
+                    params: { id: review.id },
+                  })
+                : linkOptions({ to: "/items/$id", params: { id: review.id } }))}
+              data-arrival-focus={`/items/${review.id}`}
+              className={ITEM_LINK}
+            >
+              {formatWorkItemNumber(review.number)}
+            </Link>
+            <span className="min-w-0 text-pretty text-muted-foreground">
+              <Phrases text={reviewStateText(review)} />
+            </span>
+          </span>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// レビューの項目の「元の項目」の行。レビューする PR を、ファクトリーが作ったときだけ出す。番号が、PR を作った項目へのリンクである。
+// 元の項目から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
+function OriginItemProperty({
+  originItem,
+}: {
+  originItem: WorkItemDetail["originItem"];
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {originItem !== null && (
+        <RevealedProperty key="origin-item" label={ATTRIBUTE_LABELS.originItem}>
+          <Link
+            to="/items/$id"
+            params={{ id: originItem.id }}
+            data-arrival-focus={`/items/${originItem.id}`}
+            className={ITEM_LINK}
+          >
+            {formatWorkItemNumber(originItem.number)}
+          </Link>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 元の Issue か PR へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
@@ -587,6 +651,7 @@ function Properties({
         pullRequest={pullRequest}
         nextCheckText={nextCheckText}
       />
+      <ReviewProperty review={item.review} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
       {/* 進行中、一時停止、確認待ちの間と、続きのある中止の間は選び直せないので、そのためには出さない。 */}
@@ -621,6 +686,7 @@ function Properties({
           )}
         </Property>
       )}
+      <OriginItemProperty originItem={item.originItem} />
       <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">
           {written(new Date(item.createdAt))}
@@ -710,12 +776,10 @@ function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
 function Result({
   view,
   kind,
-  pullRequest,
   onFail,
 }: {
   view: ResultView;
   kind: WorkItemKind;
-  pullRequest: WorkItemDetail["pullRequest"];
   onFail: (runId: string) => void;
 }) {
   if (view.kind === "review") {
@@ -726,11 +790,7 @@ function Result({
         onFail={onFail}
         fallback={<PlainReview report={view.report} />}
       >
-        <ReviewResultView
-          report={view.report}
-          reviewPost={view.reviewPost}
-          pullRequest={pullRequest}
-        />
+        <ReviewResultView report={view.report} reviewPost={view.reviewPost} />
       </RenderGuard>
     );
   }
@@ -920,7 +980,7 @@ function WorkItemDetailView({
   const toggleAttempt = useCallback((runId: string, open: boolean) => {
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
-  // 作業ログのタブで人が開いた行。鍵は `<実行の ID>:<行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
+  // 作業ログのタブで人が開いた行と、閉じた起動の区切り。鍵は `<実行の ID>:<行の位置>` と、`<実行の ID>:section:<起動の行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
   const [openLogEntries, setOpenLogEntries] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -1202,7 +1262,6 @@ function WorkItemDetailView({
               <Result
                 view={resultView}
                 kind={item.kind}
-                pullRequest={item.pullRequest}
                 onFail={setFailedRunId}
               />
             </>
@@ -1213,6 +1272,7 @@ function WorkItemDetailView({
                 runs.find((candidate) => candidate.id === workLog?.runId) ??
                 null
               }
+              kind={item.kind}
               log={workLog?.log ?? null}
               open={openLogEntries}
               onToggle={toggleLogEntry}

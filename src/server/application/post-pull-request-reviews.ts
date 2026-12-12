@@ -33,6 +33,7 @@ import { judgeReviewLabel } from "@/server/application/review-label";
 import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
 import { preparePostPath } from "@/server/domain/post-text";
 import {
+  completedFindingCount,
   readsVerdict,
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
@@ -43,7 +44,6 @@ import {
   hasReviewMarker,
   isFactoryReviewBody,
   judgePostMode,
-  mentionLine,
   pendingStatusDescription,
   placeFindings,
   REVIEW_DRAFT_WATCH_MS,
@@ -429,13 +429,11 @@ export function createPostPullRequestReviews(deps: {
       readonly textFindings: ReadonlySet<number>;
       readonly inlineCount: number;
       readonly clean: boolean;
-      readonly mention: string | null;
       readonly moved: boolean;
       readonly postId: string;
     },
   ): string {
     return composeReviewBody({
-      mention: spec.mention,
       headSha: review.headSha,
       executed: review.report.executed,
       moved: spec.moved,
@@ -705,16 +703,8 @@ export function createPostPullRequestReviews(deps: {
       // 準備のときの設定と、今の設定の、厳しい方に合わせる。
       draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
-    const mention = mentionLine(settings.reviewMention, snapshot.viewerLogin, {
-      login: snapshot.authorLogin,
-      isViewer: authorIsViewer,
-    });
     // 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、指摘がないときだけ、指摘がないと言う。
-    const clean =
-      report.outcome === "reviewed" &&
-      !report.unstructured &&
-      !report.truncated &&
-      report.findings.length === 0;
+    const clean = completedFindingCount(report) === 0;
     // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
     const statusEligible =
       clean &&
@@ -748,7 +738,6 @@ export function createPostPullRequestReviews(deps: {
       textFindings: new Set(placement.text),
       inlineCount: comments.length,
       clean,
-      mention,
       moved,
       postId,
     };
@@ -759,17 +748,13 @@ export function createPostPullRequestReviews(deps: {
       textFindings: new Set(report.findings.keys()),
       inlineCount: 0,
     });
-    // 最後の網。書く文の全体を読み直して、コードの外に、宛先を含む語が残っていないかを確かめる。呼びかけの行は、数えない。
+    // 最後の網。書く文の全体を読み直して、コードの外に、宛先を含む語が残っていないかを確かめる。
     const written = [
       body,
       bodyOnly,
       ...comments.map((comment) => comment.body),
     ];
-    if (
-      written.some((text) =>
-        deps.markdown.containsMention(text, mention === null ? [] : [mention]),
-      )
-    ) {
+    if (written.some((text) => deps.markdown.containsMention(text))) {
       settle(review, postId, "held", "mention_found");
       return "go";
     }

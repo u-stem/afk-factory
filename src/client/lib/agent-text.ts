@@ -74,27 +74,39 @@ function headingLevelOf(tagName: string | undefined): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
-/** 文書の中の、見出しの段の並び。直前に置いた見出しの段を覚える。 */
-type Outline = { previous: number };
+/** 文書の中の、今開いている見出しの並び。書かれた段が浅い順に、書かれた段と置いた段を持つ。 */
+type Outline = { source: number; target: number }[];
+
+// 書かれた段が `source` の見出しを置く段を決め、並びに加える。
+// `source` 以上の見出しは、閉じる。残った一番深い見出しが、親である。
+function place(outline: Outline, source: number, base: number): number {
+  while ((outline.at(-1)?.source ?? 0) >= source) outline.pop();
+  const parent = outline.at(-1);
+  const target = parent === undefined ? base : Math.min(parent.target + 1, 6);
+  outline.push({ source, target });
+  return target;
+}
 
 /**
  * 木の中の見出しを、文書の見出しの並びに合わせて下げた新しい木を返す。
  *
  * 文の見出しは、その文を置く場所の見出しの、すぐ下から始める。
- * `base` は、文の h1 が置かれる段である。ページの見出し(h1)の直下なら 2、節の見出し(h2)の下なら 3、調査内容の題(h3)の下なら 4。
- * 文の h1 は `base` に、h2 はその1つ下に、と下げ、h6 を超えない。
- * 段は、直前の見出しより2段以上は深くしない。文の最初の見出しが h3 でも、すぐ上の見出しの1つ下に置く。
+ * `base` は、文の見出しの一番上の段である。ページの見出し(h1)の直下なら 2、節の見出し(h2)の下なら 3、調査内容の題(h3)の下なら 4。
+ * 文の最初の見出しは、何段で書かれていても `base` に置く。
+ * 次からの見出しは、書かれた段が自分より浅い、一番近い見出しの1つ下に置く。そういう見出しがなければ `base` に置く。
+ * 同じ段で書かれた、同じ親の下の見出しは、同じ段になる。h6 を超えない。
+ * 段は飛ばさない。h2 の次が h4 でも、h2 の1つ下に置く。
  * 見出しの段が飛ぶと、読み上げの見出しの一覧で、途中の段が抜けるため。
  * h4 より下は、本文と同じ大きさの太字になる(`MarkdownBody` と同じ決まり)。
  * 元の木は変えない。
  *
  * @param node 木の根か、その中の節。
- * @param base 文の h1 を置く段(2 から 6)。
+ * @param base 文の見出しの一番上の段(2 から 6)。
  * @returns 見出しを下げた木。子を持たない節は、そのまま返す。
  */
 export function demoteHeadings<T extends HastNode>(node: T, base: number): T {
   if (node.children === undefined) return node;
-  const outline: Outline = { previous: base - 1 };
+  const outline: Outline = [];
   return {
     ...node,
     children: node.children.map((child) => demote(child, 1, base, outline)),
@@ -114,9 +126,7 @@ function demote(
   const level = headingLevelOf(node.tagName);
   let tagName: string | undefined;
   if (level !== undefined) {
-    const target = Math.min(level + base - 1, outline.previous + 1, 6);
-    outline.previous = target;
-    tagName = `h${target}`;
+    tagName = `h${place(outline, level, base)}`;
   }
   return {
     ...node,
@@ -132,7 +142,7 @@ function demote(
  *
  * リンクを押せない文字に替え(`replaceLinksWithText`)、見出しを下げる(`demoteHeadings`)。
  *
- * @param options `base` は、文の h1 を置く段(`demoteHeadings`)。
+ * @param options `base` は、文の見出しの一番上の段(`demoteHeadings`)。
  * @returns 木を受け取り、2つの変換をかけた木を返す変換の関数。
  */
 export function rehypeAgentText(options: {

@@ -41,7 +41,66 @@ describe("parseWorkLogLine", () => {
           written_at: TIME,
           session_id: "s",
         }),
-      ).toEqual([{ kind: "launch", entryId: "120:0", at: TIME }]);
+      ).toEqual([
+        {
+          kind: "launch",
+          entryId: "120:0",
+          at: TIME,
+          phase: null,
+          marked: false,
+        },
+      ]);
+    });
+
+    describe("the launch marker of the factory", () => {
+      const MARKER = {
+        type: "afk_factory_launch",
+        phase: "fixing",
+        at: TIME,
+      };
+
+      test("reads a marker as a marked launch with its phase and time", () => {
+        expect(parse(MARKER)).toEqual([
+          {
+            kind: "launch",
+            entryId: "120:0",
+            at: TIME,
+            phase: "fixing",
+            marked: true,
+          },
+        ]);
+      });
+
+      test("reads an unknown phase as no phase", () => {
+        expect(parse({ ...MARKER, phase: "<script>" })).toMatchObject([
+          { kind: "launch", phase: null, marked: true },
+        ]);
+      });
+
+      test("reads a time that is not a time as no time", () => {
+        expect(parse({ ...MARKER, at: "soon" })).toMatchObject([
+          { kind: "launch", at: null },
+        ]);
+      });
+
+      test.each<[string, object]>([
+        ["an extra item", { ...MARKER, more: 1 }],
+        ["no time", { type: MARKER.type, phase: MARKER.phase }],
+        ["a phase that is not a string", { ...MARKER, phase: 3 }],
+      ])("does not read a line with %s as a marker", (_case, line) => {
+        expect(parse(line)).toEqual([]);
+      });
+
+      test("does not read a marker that sits inside the text of the agent", () => {
+        expect(
+          parse({
+            type: "assistant",
+            message: {
+              content: [{ type: "text", text: JSON.stringify(MARKER) }],
+            },
+          }),
+        ).toMatchObject([{ kind: "text" }]);
+      });
     });
 
     test.each(["success", "error_max_turns"])(
@@ -88,7 +147,13 @@ describe("parseWorkLogLine", () => {
       ["a date with an impossible month", "2026-13-05T00:00:00Z", null],
     ])("reads %s", (_case, written_at, expected) => {
       expect(parse({ type: "system", subtype: "init", written_at })).toEqual([
-        { kind: "launch", entryId: "120:0", at: expected },
+        {
+          kind: "launch",
+          entryId: "120:0",
+          at: expected,
+          phase: null,
+          marked: false,
+        },
       ]);
     });
   });

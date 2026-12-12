@@ -109,6 +109,60 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("names the review of the pull request that an item made, with its number and state", () => {
+    const lines = show(
+      detail({
+        status: "in_review",
+        review: {
+          id: "0192ce07-0000-7000-8000-000000000021",
+          number: 21,
+          status: "reported",
+          findingCount: 5,
+          rereviewPending: false,
+        },
+      }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines).toContain("  レビュー  #21 確認待ち・指摘 5 件");
+  });
+
+  test("does not show a review row for an item that has no review", () => {
+    const lines = show(detail({ review: null }), [], [], PLAIN);
+
+    expect(lines.some((line) => line.includes("レビュー "))).toBe(false);
+  });
+
+  test("names the item that made the pull request that a review item reviews", () => {
+    const lines = show(
+      detail({
+        kind: "review",
+        originItem: {
+          id: "0192ce07-0000-7000-8000-000000000018",
+          number: 18,
+        },
+      }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines).toContain("  元の項目  #18");
+  });
+
+  test("does not show an origin row for a review item that has no origin", () => {
+    const lines = show(
+      detail({ kind: "review", originItem: null }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines.some((line) => line.includes("元の項目"))).toBe(false);
+  });
+
   test("does not show the entry of an item added on the screen", () => {
     const lines = show(detail({ source: "ui" }), [], [], PLAIN);
 

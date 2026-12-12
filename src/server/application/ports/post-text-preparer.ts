@@ -42,7 +42,6 @@ export type PostTextPreparer = {
    * 組み立てた全文を、もう一度読んで確かめる。書き換えと、GitHub の読み方が食い違うときの、最後の網である。
    *
    * @param markdown 確かめる Markdown。
-   * @param ignoredLines 数えない行。ファクトリーが、呼びかけるために書く行。
    */
-  containsMention(markdown: string, ignoredLines?: readonly string[]): boolean;
+  containsMention(markdown: string): boolean;
 };
