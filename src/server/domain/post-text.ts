@@ -35,15 +35,33 @@ export function stripHtmlComments(text: string): string {
 }
 
 /**
- * エージェントが書いた文を、GitHub に書く文にする。
+ * エージェントが書いた文から、見えない文字と HTML のコメントを取り除き、この Mac のフォルダのパスを短い名前に書き換える。
  *
- * エージェントが書いた Markdown を、そのまま書く。書き換えるのは、次の4つだけである。
  * 1. 行の区切りを `\n` にそろえ、制御文字、見えない文字(`INVISIBLE`)、私用領域の文字を取り除く。タブは、コードの字下げに使うので、残す
  * 2. HTML のコメントを取り除く(`stripHtmlComments`)。ファクトリーの印を偽らせないため
  * 3. この Mac のフォルダのパスを、短い名前に書き換える(`replaceLocalFolders`)。ホームのフォルダは `~` になる
- * 4. `@名前` を、コードの範囲に包む(`wrapMentions`)。利用者のアカウントが、無関係の人に通知を送らないため
- * 1と2は、3と4の前に行う。見えない文字や、コメントで、パスや `@` を割られないため。
+ * 1と2は、3の前に行う。見えない文字や、コメントで、パスを割られないため。
+ * `@名前` は包まない。ファイルのパスのように、コードの範囲に入れて書く文に使う。ふつうの文には `preparePostText` を使う。
  *
+ * @param text エージェントが書いた文。
+ * @param names この Mac の名前。
+ */
+export function cleanPostText(text: string, names: LocalNames): string {
+  const cleaned = text
+    .replaceAll(LINE_BREAKS, "\n")
+    .replaceAll(INVISIBLE, (char) =>
+      char === "\n" || char === "\t" ? char : "",
+    )
+    .replaceAll(UNUSABLE, "");
+  return replaceLocalFolders(stripHtmlComments(cleaned), names);
+}
+
+/**
+ * エージェントが書いた Markdown を、GitHub に書く文にする。
+ *
+ * エージェントが書いた Markdown を、そのまま書く。書き換えるのは、次の2つだけである。
+ * 1. 見えない文字と HTML のコメントを取り除き、この Mac のフォルダのパスを書き換える(`cleanPostText`)
+ * 2. `@名前` を、コードの範囲に包む(`wrapMentions`)。利用者のアカウントが、無関係の人に通知を送らないため
  * 長さは切らない。長さの上限は、報告を作るとき(`toReviewReport`)と、答えを受け取るときに決める。
  * 書き換えた後に、この Mac の名前が残っていないかは、呼ぶ側が確かめる(`revealsLocalName`)。
  *
@@ -52,13 +70,5 @@ export function stripHtmlComments(text: string): string {
  * @returns GitHub に書く Markdown。前後の空白は除く。
  */
 export function preparePostText(text: string, names: LocalNames): string {
-  const cleaned = text
-    .replaceAll(LINE_BREAKS, "\n")
-    .replaceAll(INVISIBLE, (char) =>
-      char === "\n" || char === "\t" ? char : "",
-    )
-    .replaceAll(UNUSABLE, "");
-  return wrapMentions(
-    replaceLocalFolders(stripHtmlComments(cleaned), names),
-  ).trim();
+  return wrapMentions(cleanPostText(text, names)).trim();
 }

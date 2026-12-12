@@ -67,6 +67,36 @@ describe("REVIEW_REPORT_FORMAT", () => {
     ).toMatchObject({ findings: [], unverified: [] });
   });
 
+  test("lets the agent give no path and no line to a finding", () => {
+    const properties = JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties
+      .findings.items.properties;
+
+    expect([properties.path.type, properties.line.type]).toEqual([
+      ["string", "null"],
+      ["integer", "null"],
+    ]);
+  });
+
+  test("reads a finding without a path as a finding of the whole pull request", () => {
+    const answer = {
+      ...ANSWER,
+      findings: [{ ...REPORT.findings[0], path: null, line: null }],
+    };
+
+    expect(
+      REVIEW_REPORT_FORMAT.parse(answer, FACTS)?.findings[0],
+    ).toMatchObject({ path: null, line: null });
+  });
+
+  test("reads a finding whose path is left out as a finding of the whole pull request", () => {
+    const { path: _path, ...rest } = REPORT.findings[0] ?? {};
+    const answer = { ...ANSWER, findings: [rest] };
+
+    expect(
+      REVIEW_REPORT_FORMAT.parse(answer, FACTS)?.findings[0]?.path,
+    ).toBeNull();
+  });
+
   test("reads a finding without a line as a finding of the whole file", () => {
     const answer = {
       ...ANSWER,
@@ -135,6 +165,26 @@ describe("REVIEW_TRIAGE_FORMAT", () => {
 });
 
 describe("parseStoredReviewReport", () => {
+  const withPath = (path: string | null) =>
+    JSON.stringify({
+      ...REPORT,
+      findings: [{ ...REPORT.findings[0], path, line: null }],
+    });
+
+  test("reads a stored finding for the whole pull request", () => {
+    expect(parseStoredReviewReport(withPath(null))).toMatchObject({
+      kind: "report",
+      report: { findings: [{ path: null }] },
+    });
+  });
+
+  test("reads the empty path that an earlier version stored as the whole pull request", () => {
+    expect(parseStoredReviewReport(withPath(""))).toMatchObject({
+      kind: "report",
+      report: { findings: [{ path: null }] },
+    });
+  });
+
   test("reads back a report that was stringified", () => {
     expect(parseStoredReviewReport(stringifyReviewReport(REPORT))).toEqual({
       kind: "report",

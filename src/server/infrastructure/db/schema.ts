@@ -409,7 +409,7 @@ export const githubPosts = sqliteTable(
     entryId: text("entry_id").references(() => changeRequestEntries.id),
     // 投稿の状態。値は domain が決め(`ReplyPostState`)、CHECK を付けない。
     state: text("state").notNull(),
-    // 止めた理由、本文を外した理由、投稿しなかった理由、失敗の種類。値は domain が決め(`ReplyPostReason`)、CHECK を付けない。NULL なら理由がない。
+    // 止めた理由、投稿しなかった理由、失敗の種類。値は domain が決め(`ReplyPostReason`)、CHECK を付けない。NULL なら理由がない。
     reason: text("reason"),
     // GitHub を呼んだ回数。
     attempts: integer("attempts").notNull(),
@@ -649,7 +649,7 @@ export const pullRequestReviewPosts = sqliteTable(
       .references(() => pullRequestReviews.id),
     // 投稿の状態。値は domain が決め(`ReviewPostState`)、CHECK を付けない。
     state: text("state").notNull(),
-    // 止めた理由、本文を外した理由、投稿しなかった理由、失敗の種類。値は domain が決め(`ReviewPostReason`)、CHECK を付けない。NULL なら理由がない。
+    // 止めた理由、行のコメントをやめた理由、投稿しなかった理由、失敗の種類。値は domain が決め(`ReviewPostReason`)、CHECK を付けない。NULL なら理由がない。
     reason: text("reason"),
     // GitHub を呼んだ回数。呼ばずに待った回と、回数の上限に当たった回は、数えない。
     attempts: integer("attempts").notNull(),

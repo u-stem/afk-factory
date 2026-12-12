@@ -691,7 +691,12 @@ describe("renderDetail", () => {
         {
           body: "なぜですか?",
           reply: { kind: "answer", body: "意図です。" },
-          post: { state: "held", reason: "url", url: null, retry: false },
+          post: {
+            state: "held",
+            reason: "leak_found",
+            url: null,
+            retry: false,
+          },
         },
       ]);
 
@@ -703,7 +708,7 @@ describe("renderDetail", () => {
       );
 
       expect(sectionOf(lines).at(-1)).toBe(
-        "  GitHub への返信を止めました（本文に、このリポジトリの外を指す URL があるため）",
+        "  GitHub への返信を止めました（本文から、秘密の値らしきものが見つかったため）",
       );
     });
 

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { HOME_PLACEHOLDER, type LocalNames } from "@/server/domain/local-names";
-import { preparePostText, stripHtmlComments } from "@/server/domain/post-text";
+import {
+  cleanPostText,
+  preparePostText,
+  stripHtmlComments,
+} from "@/server/domain/post-text";
 
 // 見えない文字と、行の区切り。ソースの上で見えなくならないよう、コードポイントで書く。
 const ZERO_WIDTH = String.fromCodePoint(0x200b);
@@ -117,5 +121,25 @@ describe("preparePostText", () => {
 
   test("gives an empty text for a blank text", () => {
     expect(preparePostText(" \n ", names)).toBe("");
+  });
+});
+
+describe("cleanPostText", () => {
+  test("does not wrap a mention, so that a path can be written in a code span", () => {
+    expect(cleanPostText("node_modules/@types/node/index.d.ts", names)).toBe(
+      "node_modules/@types/node/index.d.ts",
+    );
+  });
+
+  test("replaces the home folder", () => {
+    expect(cleanPostText("/Users/alice/work/a.ts", names)).toBe("~/work/a.ts");
+  });
+
+  test("removes a comment and an invisible character", () => {
+    expect(cleanPostText(`a${ZERO_WIDTH}b<!-- c -->d`, names)).toBe("abd");
+  });
+
+  test("keeps the tabs and the line feeds", () => {
+    expect(cleanPostText("a\n\tb", names)).toBe("a\n\tb");
   });
 });

@@ -1405,3 +1405,126 @@ describe("0063_backfill_issue_added_notice", () => {
     ).toEqual([[null]]);
   });
 });
+
+describe("0069_remove_post_stops", () => {
+  const FILE = "0069_remove_post_stops.sql";
+  const replyRows = z.array(
+    z.object({
+      id: z.string(),
+      state: z.string(),
+      reason: z.string().nullable(),
+    }),
+  );
+
+  function insertReply(id: string, state: string, reason: string | null) {
+    db.run(
+      `INSERT INTO github_posts (id, change_request_id, entry_id, state, reason, attempts, updated_at)
+       VALUES (?, 'cr', ?, ?, ?, 1, 0)`,
+      [id, id, state, reason],
+    );
+  }
+
+  function insertReview(id: string, state: string, reason: string | null) {
+    db.run(
+      `INSERT INTO pull_request_review_posts (id, review_id, state, reason, attempts, draft, comments_read, updated_at)
+       VALUES (?, ?, ?, ?, 1, 0, 1, 0)`,
+      [id, id, state, reason],
+    );
+  }
+
+  function replyOf(id: string) {
+    return replyRows
+      .parse(db.query("SELECT id, state, reason FROM github_posts").all())
+      .find((row) => row.id === id);
+  }
+
+  function reviewOf(id: string) {
+    return replyRows
+      .parse(
+        db
+          .query("SELECT id, state, reason FROM pull_request_review_posts")
+          .all(),
+      )
+      .find((row) => row.id === id);
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    // 状態と理由の列だけを見る。依頼と実行の行は、作らない。
+    db.run("PRAGMA foreign_keys = OFF");
+    insertReply("frame", "posted_frame_only", "comment_workflow");
+    insertReply("held-url", "held", "url");
+    insertReply("held-copy", "held", "copied_text");
+    insertReply("held-leak", "held", "leak_found");
+    insertReply("posted", "posted", null);
+    insertReply("skipped", "skipped", "head_changed");
+    insertReview("frame", "posted", "comment_workflow");
+    insertReview("frame-draft", "posted_draft", "workflow_unreadable");
+    insertReview("held-url", "held", "url");
+    insertReview("held-path", "held", "local_path");
+    insertReview("body-only", "posted", "body_only");
+    runMigration(FILE);
+  });
+
+  test("turns a reply that wrote only the frame into a posted reply", () => {
+    expect(replyOf("frame")).toEqual({
+      id: "frame",
+      state: "posted",
+      reason: null,
+    });
+  });
+
+  test("keeps a held reply held and clears the reason that no longer exists", () => {
+    expect(replyOf("held-url")).toEqual({
+      id: "held-url",
+      state: "held",
+      reason: null,
+    });
+  });
+
+  test("clears the copied text reason of a held reply", () => {
+    expect(replyOf("held-copy")?.reason).toBeNull();
+  });
+
+  test("keeps the reason of a reply that is held for another reason", () => {
+    expect(replyOf("held-leak")?.reason).toBe("leak_found");
+  });
+
+  test("leaves a posted reply and a skipped reply", () => {
+    expect([replyOf("posted"), replyOf("skipped")]).toEqual([
+      { id: "posted", state: "posted", reason: null },
+      { id: "skipped", state: "skipped", reason: "head_changed" },
+    ]);
+  });
+
+  test("clears the frame reason of a review and keeps it posted", () => {
+    expect(reviewOf("frame")).toEqual({
+      id: "frame",
+      state: "posted",
+      reason: null,
+    });
+  });
+
+  test("clears the frame reason of a draft review and keeps it a draft", () => {
+    expect(reviewOf("frame-draft")).toEqual({
+      id: "frame-draft",
+      state: "posted_draft",
+      reason: null,
+    });
+  });
+
+  test("keeps a held review held and clears the reason that no longer exists", () => {
+    expect(reviewOf("held-url")).toEqual({
+      id: "held-url",
+      state: "held",
+      reason: null,
+    });
+  });
+
+  test("leaves the reasons that still exist", () => {
+    expect([
+      reviewOf("held-path")?.reason,
+      reviewOf("body-only")?.reason,
+    ]).toEqual(["local_path", "body_only"]);
+  });
+});

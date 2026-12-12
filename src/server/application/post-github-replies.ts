@@ -1,4 +1,3 @@
-import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { GithubReplies } from "@/server/application/ports/github-replies";
@@ -12,27 +11,20 @@ import type {
 } from "@/server/application/ports/reply-post-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
-import {
-  judgeCommentWorkflows,
-  strictestCommentVerdict,
-} from "@/server/domain/ci-exposure";
 import type { GithubCommentKind } from "@/server/domain/github-comment";
 import {
   canRetryPost,
   composeReply,
-  copiesText,
-  copyFragments,
   FAILURE_NOTICE,
-  type LocalNames,
   POST_WINDOW_MS,
   replyLink,
   type ReplyPost,
   type ReplyPostReason,
-  revealsLocalName,
   STALE_POSTING_MS,
   trustedCommentUrl,
 } from "@/server/domain/github-reply";
-import { renderReplyBody } from "@/server/domain/reply-body";
+import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
+import { preparePostText } from "@/server/domain/post-text";
 
 export type PostGithubReplies = () => Promise<void>;
 
@@ -73,9 +65,6 @@ type Plan = {
   readonly entries: readonly EntryJob[];
 };
 
-// 本文を載せてよいかの、ワークフローの関所の答え。`null` は、載せてよいこと。
-type FrameOnly = "comment_workflow" | "workflow_unreadable" | null;
-
 // 投稿するコメントの種別と、書く先。受け取り記録に書く種別は、書く先で決まる。
 type Destination =
   | { readonly kind: "thread"; readonly threadId: string }
@@ -97,21 +86,20 @@ const NO_RESULT = undefined;
  * 2. 知らせは、その実行の後に、同じ PR への実行が push していたら、書かずに `skipped` を書く(`newer_push`)。「PR は変わっていません」が、事実と違うため
  *    関所5: PR を GitHub から読む。PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ進む。違えば、何も投稿せず、`skipped` を書く
  * 3. 知らせは、決まった文(`FAILURE_NOTICE`)を PR の会話に投稿する。本文がないので、次の関所は掛けない
- * 4. 関所1: 既定のブランチと、ファクトリーが push したコミットの、ワークフローを読む。どちらかに、コメントで動くものがあるか、どちらかが読めなければ、本文を外した枠だけを投稿する
- * 5. 中身ごとに、本文を決める。
- *    - 関所2: 本文を、ふつうの文にする(`renderReplyBody`)。外を指す URL があれば、止める(`held`)
- *    - 関所3: この Mac のパスや、画面で打った依頼の文との長い重なりがあれば、止める
+ * 4. 中身ごとに、本文を決める。
+ *    - 本文を、書く文にする(`preparePostText`)。エージェントの Markdown を、そのまま書く。見えない文字と HTML のコメントを取り除き、この Mac のフォルダのパスを短い名前にし、`@名前` をコードの範囲に包むだけである
+ *    - 関所3: 書き換えても、この Mac のパスかユーザー名が残れば、止める(`local_path`)
  *    - 関所4: 秘密の値の走査にかける。見つかったか、走査できなければ、止める
- * 6. 書く直前に、PR の状態と先頭を、軽い問い合わせで読み直す(`readPullRequestHead`)。関所5と同じ決まりで、違えば、`skipped` を書いて、書かない
+ * 5. 書く直前に、PR の状態と先頭を、軽い問い合わせで読み直す(`readPullRequestHead`)。関所5と同じ決まりで、違えば、`skipped` を書いて、書かない
  *    投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
- * 7. 投稿し、結果を記録する。確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない
+ * 6. 投稿し、結果を記録する。確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない
  *
  * 止めた返信は、自動では試し直さない。GitHub を読めなかったときは、何も記録せず、次の回に回す。
  * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えず、回をすぐに終える。
  * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。上限を超えた分は、次の回に回す。
  * ログには、固定の文と、ID と区分だけを書く。返信の本文と、見つかった値は書かない。
  *
- * @param deps 投稿の記録、PR を読む ports、投稿する ports、ワークフローを読む ports、秘密の値の走査、実行の記録、この Mac の名前、時刻と待ちと ID の ports。
+ * @param deps 投稿の記録、PR を読む ports、投稿する ports、秘密の値の走査、実行の記録、この Mac の名前、時刻と待ちと ID の ports。
  *   `log` は、英語の1行を渡す。
  * @returns 1回分の投稿を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
@@ -122,7 +110,6 @@ export function createPostGithubReplies(deps: {
     "readPullRequest" | "readPullRequestHead"
   >;
   readonly replies: GithubReplies;
-  readonly ciExposure: Pick<CiExposureSource, "readWorkflows">;
   readonly leaks: Pick<LeakScanner, "scanText">;
   readonly runs: Pick<RunRepository, "lastPushedSha" | "pushedAfter">;
   /** 本文に出してはいけない、この Mac のパスとユーザー名。 */
@@ -205,8 +192,6 @@ export function createPostGithubReplies(deps: {
       readonly text: string;
       readonly destination: Destination;
       readonly pullRequestId: string;
-      readonly state: "posted" | "posted_frame_only";
-      readonly reason: ReplyPostReason | null;
     },
   ): Promise<Next> {
     if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
@@ -266,8 +251,6 @@ export function createPostGithubReplies(deps: {
     deps.store.complete(
       job.target,
       {
-        state: input.state,
-        reason: input.reason,
         nodeId: answer.comment.nodeId,
         url: trustedCommentUrl(answer.comment.url, request.repository),
         kind,
@@ -276,7 +259,7 @@ export function createPostGithubReplies(deps: {
       at,
     );
     deps.log(
-      `Posted a reply of the change request ${request.requestId} to ${request.repository}#${request.prNumber} (${input.state})`,
+      `Posted a reply of the change request ${request.requestId} to ${request.repository}#${request.prNumber}`,
     );
     return "go";
   }
@@ -302,9 +285,6 @@ export function createPostGithubReplies(deps: {
     round: Round,
     context: {
       readonly pullRequestId: string;
-      readonly frameOnly: FrameOnly;
-      // 画面で打った依頼の文の連なり。依頼ごとに1回だけ作る。
-      readonly screenFragments: ReadonlySet<string>;
     },
   ): Promise<Next> {
     const { entry, reply } = job;
@@ -329,41 +309,18 @@ export function createPostGithubReplies(deps: {
       commitSha: request.pushedSha,
       replyLink: link,
     };
-    if (context.frameOnly !== null) {
-      const frame = composeReply({ ...base, body: null });
-      if (frame === undefined) {
-        settle(job, "skipped", "no_pushed_commit");
-        return "go";
-      }
-      return send(request, job, round, {
-        text: frame,
-        destination,
-        pullRequestId: context.pullRequestId,
-        state: "posted_frame_only",
-        reason: context.frameOnly,
-      });
-    }
-    const rendered = renderReplyBody(reply.body, request.repository);
-    if (rendered.kind === "held") {
-      settle(job, "held", rendered.reason);
-      return "go";
-    }
-    const text = composeReply({ ...base, body: rendered.text });
+    const body = preparePostText(reply.body, deps.local);
+    const text = composeReply({ ...base, body });
     if (text === undefined) {
       settle(job, "skipped", "no_pushed_commit");
       return "go";
     }
-    // 関所3。エスケープの前の文と、投稿する全文の両方を確かめる。
-    const checked = [rendered.plain, text];
-    if (checked.some((part) => revealsLocalName(part, deps.local))) {
+    // 関所3。この Mac のフォルダは、書き換えた。それでも、この Mac の名前が残るときは、止める。
+    if (revealsLocalName(text, deps.local)) {
       settle(job, "held", "local_path");
       return "go";
     }
-    if (checked.some((part) => copiesText(part, context.screenFragments))) {
-      settle(job, "held", "copied_text");
-      return "go";
-    }
-    const leak = await scan(rendered.plain, text);
+    const leak = await scan(body, text);
     if (leak !== undefined) {
       settle(job, "held", leak);
       return "go";
@@ -372,8 +329,6 @@ export function createPostGithubReplies(deps: {
       text,
       destination,
       pullRequestId: context.pullRequestId,
-      state: "posted",
-      reason: null,
     });
   }
 
@@ -444,52 +399,21 @@ export function createPostGithubReplies(deps: {
       settleAll(jobs, "skipped", stopped);
       return "go";
     }
-    // 知らせには本文がないので、関所1から4は要らない。
+    // 知らせには本文がないので、本文の関所は要らない。
     if (plan.notices.length > 0) {
       for (const notice of plan.notices) {
         const next = await send(request, notice, round, {
           text: FAILURE_NOTICE,
           destination: { kind: "conversation" },
           pullRequestId: pullRequest.id,
-          state: "posted",
-          reason: null,
         });
         if (next !== "go") return next;
       }
       return "go";
     }
-    // 関所1。既定のブランチと、ファクトリーが push したコミット(PR の先頭)の、両方を読む。
-    // コメントで動くかは、PR の先頭のワークフローにも左右される。厳しい方に合わせる。
-    const verdicts: ReturnType<typeof judgeCommentWorkflows>[] = [];
-    // ここまでで、PR の先頭は、ファクトリーが最後に push したコミットと同じである。
-    for (const commit of [undefined, pullRequest.headSha]) {
-      const workflows = await deps.ciExposure.readWorkflows(
-        request.repository,
-        commit,
-      );
-      if (!workflows.ok) {
-        deps.log(
-          `Skipped the replies of ${where} for now: could not read the workflows (${workflows.failure})`,
-        );
-        return workflows.failure === "gh_rate_limited" ? "backoff" : "later";
-      }
-      verdicts.push(judgeCommentWorkflows(workflows.value));
-    }
-    const verdict = strictestCommentVerdict(verdicts);
-    const frameOnly: FrameOnly =
-      verdict === "clear"
-        ? null
-        : verdict === "comment_workflow"
-          ? "comment_workflow"
-          : "workflow_unreadable";
-    const screenFragments = copyFragments(
-      deps.store.screenBodies(request.originRunId),
-    );
     for (const job of plan.entries) {
       const next = await postEntry(request, job, round, {
         pullRequestId: pullRequest.id,
-        frameOnly,
-        screenFragments,
       });
       if (next !== "go") return next;
     }

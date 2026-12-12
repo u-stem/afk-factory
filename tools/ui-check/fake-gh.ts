@@ -602,9 +602,6 @@ function findByName(
 /**
  * `gh api graphql` の答えを作る。一覧、ID で引く、名前で引く、ブランチの保護のルール、ワークフローのフォルダの項目、ワークフローの中身の6つの問い合わせをまねる。
  *
- * ワークフローのフォルダの項目は、既定のブランチ(`HEAD`)の問い合わせも、コミットを指定した問い合わせ(変数 `expression` と `revision`)も、同じ答えにする。
- * コミットを指定したときは、`revision` に、指定したコミットを答える。
- *
  * 一覧は、すべてのリポジトリを1ページで返す。次のページはない。名前は、大文字と小文字を区別せずに引く。
  * ブランチの保護のルールは、名前で引いたリポジトリの、すべてのルールを1回で返す。
  *
@@ -643,8 +640,7 @@ export function graphqlAnswer(
       : found("node", hit);
   }
   // ワークフローの問い合わせも `repository(` を含むので、名前で引く問い合わせより先に見る。
-  const atCommit = call.query.includes("$expression");
-  if (call.query.includes("HEAD:.github/workflows") || atCommit) {
+  if (call.query.includes("HEAD:.github/workflows")) {
     const { wanted, hit } = findByName(call, repositories);
     if (hit === undefined) {
       return notFound(
@@ -656,9 +652,6 @@ export function graphqlAnswer(
     return json({
       data: {
         repository: {
-          ...(atCommit
-            ? { revision: { oid: call.variables.revision ?? "" } }
-            : {}),
           object: entries.length === 0 ? null : { entries },
         },
       },

@@ -895,6 +895,11 @@
   - 結果を書く前に止まった行は、結果が分からないものにする
 - `state` と `reason` の値は、domain が決める（`ReviewPostState`、`ReviewPostReason`）
   - CHECK 制約は付けない（「列と制約の決まり」）
+  - 外を指す URL と、コメントで動くワークフローの決まりをなくした
+    - 理由 `url`、`comment_workflow`、`workflow_unreadable` も、なくした
+  - すでに書いた行は、マイグレーション `0069_remove_post_stops` が、読めるように書き換えた
+    - 理由 `url` の止めた行は、止めたまま、理由を NULL にした
+    - 理由 `comment_workflow` と `workflow_unreadable` の行は、書いた状態のまま、理由を NULL にした
 - `review_id` に一意の索引を置く
   - 1つのレビューを、2回書かないため
 - `status_state` の値は、次のとおりである
@@ -981,17 +986,17 @@
 
 ### github_posts
 
-| 列                  | 型      | 意味                                                                                             |
-| ------------------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `id`                | text    | 主キー。NOT NULL                                                                                 |
-| `change_request_id` | text    | 返信した依頼。NOT NULL。`change_requests.id` への外部キー                                        |
-| `entry_id`          | text    | 返信した依頼の中身。`change_request_entries.id` への外部キー。NULL なら、依頼ごとの知らせ        |
-| `state`             | text    | 投稿の状態。NOT NULL。値は `posting`、`posted`、`posted_frame_only`、`held`、`failed`、`skipped` |
-| `reason`            | text    | 状態の理由の区分。NULL なら、理由がない                                                          |
-| `attempts`          | integer | GitHub を呼んだ回数。NOT NULL                                                                    |
-| `comment_node_id`   | text    | 投稿したコメントの ID（GraphQL のノードの ID）。NULL なら、投稿していない                        |
-| `comment_url`       | text    | 投稿したコメントの URL。NULL なら、投稿していないか、使える URL ではなかった                     |
-| `updated_at`        | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                 |
+| 列                  | 型      | 意味                                                                                      |
+| ------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `id`                | text    | 主キー。NOT NULL                                                                          |
+| `change_request_id` | text    | 返信した依頼。NOT NULL。`change_requests.id` への外部キー                                 |
+| `entry_id`          | text    | 返信した依頼の中身。`change_request_entries.id` への外部キー。NULL なら、依頼ごとの知らせ |
+| `state`             | text    | 投稿の状態。NOT NULL。値は `posting`、`posted`、`held`、`failed`、`skipped`               |
+| `reason`            | text    | 状態の理由の区分。NULL なら、理由がない                                                   |
+| `attempts`          | integer | GitHub を呼んだ回数。NOT NULL                                                             |
+| `comment_node_id`   | text    | 投稿したコメントの ID（GraphQL のノードの ID）。NULL なら、投稿していない                 |
+| `comment_url`       | text    | 投稿したコメントの URL。NULL なら、投稿していないか、使える URL ではなかった              |
+| `updated_at`        | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                          |
 
 - ファクトリーが GitHub に投稿する返信を、1件1行で持つ
   - 依頼の中身への返信は、中身ごとに1行になる
@@ -1010,7 +1015,7 @@
     - 記録がないか、確かに断られた記録を試し直すときだけ、書ける
     - 確かめと書き込みは、1つのトランザクションで行う
   - 呼んだ結果は、同じ行に書く
-    - 投稿できたら、`posted` か `posted_frame_only` にする
+    - 投稿できたら、`posted` にする
       - 同じトランザクションで、受け取り記録（`github_comments`）に `factory_posted` の行を書く
     - 確かに断られたら、`failed` と理由 `rejected` にする
       - 数回まで、間を空けて試し直す（定数は `src/server/domain/github-reply.ts` にある）
@@ -1030,6 +1035,12 @@
   - 値は、`src/server/domain/github-reply.ts` にある
     - `ReplyPostState` と `ReplyPostReason` である
   - CHECK 制約は付けない（「列と制約の決まり」）
+  - 外を指す URL、画面で打った依頼の文の写し、コメントで動くワークフローの決まりをなくした
+    - 状態 `posted_frame_only` も、なくした
+    - 理由 `url`、`copied_text`、`comment_workflow`、`workflow_unreadable` も、なくした
+  - すでに書いた行は、マイグレーション `0069_remove_post_stops` が、読めるように書き換えた
+    - 状態 `posted_frame_only` の行は、`posted` にし、理由を NULL にした
+    - 理由 `url` と `copied_text` の止めた行は、止めたまま、理由を NULL にした
 - `comment_url` は、GitHub が返した URL のうち、使えるものだけを書く
   - 使えるのは、同じリポジトリの `https://github.com/` の PR を指す URL である
   - 形は `trustedCommentUrl` が決める

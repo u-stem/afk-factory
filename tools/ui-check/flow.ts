@@ -5,12 +5,9 @@
  * 本番のコードに、見本のための抜け道を作らないため。
  */
 
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { z } from "zod";
-
-import { FRAME_ONLY_NOTE } from "@/server/domain/github-reply";
 
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import {
@@ -489,10 +486,10 @@ async function waitForPosts(
  * 返信の投稿の状態が、見本の意図どおりかを確かめる。
  *
  * - `merged`: 行コメントと会話のコメントへの返信が、どちらも書かれる
- * - `revised`: 1回目は書かれ、2回目は止められ(URL)、3回目は枠だけが書かれる(コメントで動くワークフロー)
- * - `closed`: 見送りの答えが、外の資料を案内するので、止められる(URL)
- * - 偽の gh が受けた書き込みは、すべて `[自動返信]` で始まり、画面で打った依頼の文を含まない
- * - 書き込みの本文(最初の空行より後)は、すべての行が引用の印(`> `)で始まる
+ * - `revised`: 1回目と3回目は書かれ、2回目は止められる(この Mac のパスが残る)
+ * - `closed`: 見送りの答えが、この Mac のパスを案内するので、止められる(`local_path`)
+ * - 偽の gh が受けた書き込みは、すべて `[自動返信]` で始まる
+ * - 書き込みの本文(最初の空行より後)は、引用の印(`> `)で始まる行を持たず、エージェントが書いた Markdown のままである
  *
  * @throws 食い違えば `Error`。撮る画面が、意図した状態でなくなるため。
  */
@@ -511,11 +508,8 @@ async function assertReplyPosts(
     );
   const expected = [
     [items.merged, ["posted:", "posted:"]],
-    [
-      items.revised,
-      ["posted:", "held:url", "posted_frame_only:comment_workflow"],
-    ],
-    [items.closed, ["held:url"]],
+    [items.revised, ["posted:", "held:local_path", "posted:"]],
+    [items.closed, ["held:local_path"]],
   ] as const;
   for (const [id, states] of expected) {
     const actual = await summarize(id);
@@ -545,55 +539,20 @@ async function assertReplyPosts(
       `Expected 4 posts that start with the marker and carry no typed request, got ${JSON.stringify(bodies)}`,
     );
   }
-  // 枠は、最初の空行までである。その後の本文は、すべての行が、引用の印で始まる。
-  // 本文を外した枠だけが、本文の代わりに、決まった1行(`FRAME_ONLY_NOTE`)を置く。
-  const unquoted = bodies.filter((body) =>
+  // 枠は、最初の空行までである。その後の本文は、引用にしない。
+  const quoted = bodies.filter((body) =>
     body
       .split("\n\n")
       .slice(1)
       .join("\n\n")
       .split("\n")
-      .some(
-        (line) =>
-          line !== "" && line !== FRAME_ONLY_NOTE && !line.startsWith("> "),
-      ),
+      .some((line) => line.startsWith(">")),
   );
-  if (unquoted.length > 0) {
+  if (quoted.length > 0) {
     throw new Error(
-      `Expected every line of the text of a post to start with the quote lead, got ${JSON.stringify(unquoted)}`,
+      `Expected no line of the text of a post to be a quote, got ${JSON.stringify(quoted)}`,
     );
   }
-}
-
-/**
- * 偽の gh に、リポジトリの既定のブランチへ、コメントで動くワークフローを足すか、外す。
- *
- * 足している間に受け取る返信は、本文を外した枠だけになる。外す前の上書きは、このリポジトリには、ほかにない。
- */
-async function setCommentWorkflow(
-  fakes: Fakes,
-  repository: string,
-  on: boolean,
-): Promise<void> {
-  const path = repositoryOverridePath(fakes.ghState, repository);
-  if (!on) {
-    await rm(path, { force: true });
-    return;
-  }
-  await Bun.write(
-    path,
-    `${JSON.stringify({
-      ci: {
-        workflows: [
-          {
-            path: ".github/workflows/triage.yml",
-            content:
-              "on:\n  issue_comment:\n    types: [created]\njobs:\n  triage:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo triage\n",
-          },
-        ],
-      },
-    })}\n`,
-  );
 }
 
 /** 作業項目の一番新しい実行を、API から読む。 */
@@ -1547,29 +1506,14 @@ export async function seedAndRun(input: {
     2,
   );
   // 画面からの依頼を3回挟んだ項目に、GitHub の質問を3回続けて足す。続けて受け取った3回の後に、受け取りが止まる。
-  // 1回目は返信が書かれ、2回目は、リポジトリの外の資料を案内するので止められ、3回目は、コメントで動くワークフローがあるので、枠だけが書かれる。
+  // 1回目と3回目は返信が書かれ、2回目は、この Mac のメモのパスを案内するので、止められる。
   for (const count of [1, 2, 3]) {
-    const workflow = count === 3;
-    if (workflow) {
-      await setCommentWorkflow(
-        input.fakes,
-        STORE_WORK_ITEMS.revised.repository,
-        true,
-      );
-    }
     await receive(
       `GitHub comments ${count} of the revised item`,
       revised,
       GITHUB_COMMENTS.revised.slice(0, count),
       REVISION_REQUESTS.revised.length + count,
     );
-    if (workflow) {
-      await setCommentWorkflow(
-        input.fakes,
-        STORE_WORK_ITEMS.revised.repository,
-        false,
-      );
-    }
   }
   const revisedIntake = await readIntake(url, revised);
   if (revisedIntake.commentIntake !== "paused_limit") {
@@ -1585,7 +1529,7 @@ export async function seedAndRun(input: {
     REVISION_REQUESTS.declined,
     1,
   );
-  // 見送られる項目にも、GitHub の頼みを足す。見送りの答えは、外の資料を案内するので、ファクトリーが返信を止める。
+  // 見送られる項目にも、GitHub の頼みを足す。見送りの答えは、この Mac のメモのパスを案内するので、ファクトリーが返信を止める。
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   await receive(
     "GitHub comment of the item to decline",

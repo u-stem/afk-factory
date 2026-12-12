@@ -724,9 +724,6 @@ function setUp(options: Options = {}) {
       read: async () => {
         throw new Error("the CI settings are read only for a setup item");
       },
-      readWorkflows: async () => {
-        throw new Error("the workflows are read only to post a reply");
-      },
     },
     extensions: {
       write:

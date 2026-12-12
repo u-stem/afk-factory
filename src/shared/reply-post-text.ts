@@ -22,18 +22,14 @@ type Reason = NonNullable<ReplyPost["reason"]>;
 // 投稿できなかった理由。1行目の言い方(`WORDS`)が表すので、かっこの文は持たない。
 type FailedReason = "rejected" | "rate_limited" | "unknown_outcome";
 
-// 止めた、枠だけを書いた、書かなかった理由の文。止めた文と、見つかった値は、記録に残らないので、区分の名前だけを文にする。
+// 止めた、書かなかった理由の文。止めた文と、見つかった値は、記録に残らないので、区分の名前だけを文にする。
 // 型は、投稿できなかった理由のほかのすべての理由を、鍵に持つ。サーバーが理由を足すと、ここに文を足すまで型検査が通らない。
 const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
   // 本文を止めた理由
-  url: "本文に、このリポジトリの外を指す URL があるため",
-  local_path: "本文に、この Mac のパスかユーザー名があるため",
-  copied_text: "本文が、画面で打った依頼の文を写しているため",
+  local_path:
+    "本文に、短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
   leak_found: "本文から、秘密の値らしきものが見つかったため",
   leak_scan_failed: "秘密の値の走査を終えられなかったため",
-  // 本文を外して、枠だけを書いた理由
-  comment_workflow: "コメントで動くワークフローがあるため",
-  workflow_unreadable: "ワークフローを読めなかったため",
   // 書かなかった理由
   pull_request_closed: "PR が閉じられたため",
   pull_request_merged: "PR がマージされたため",
@@ -57,7 +53,6 @@ function because(reason: Reason | null): string {
 type Words = {
   readonly posting: string;
   readonly posted: string;
-  readonly frameOnly: string;
   readonly held: string;
   readonly skipped: string;
   readonly unknown: string;
@@ -70,7 +65,6 @@ type Words = {
 const REPLY_WORDS: Words = {
   posting: "GitHub に返信しています",
   posted: "GitHub に返信しました",
-  frameOnly: "GitHub には枠だけ返信しました",
   held: "GitHub への返信を止めました",
   skipped: "GitHub に返信していません",
   unknown: "GitHub に返信できたか分かりません。書き直しません",
@@ -80,8 +74,8 @@ const REPLY_WORDS: Words = {
 };
 
 // 失敗か中止で終わった依頼への、PR の知らせの言い方。
-// 知らせには本文がないので、止める(`held`)ことも、枠だけを書く(`posted_frame_only`)こともない。その言い方は持たない。
-const NOTICE_WORDS: Omit<Words, "frameOnly" | "held"> = {
+// 知らせには本文がないので、止める(`held`)ことはない。その言い方は持たない。
+const NOTICE_WORDS: Omit<Words, "held"> = {
   posting: "GitHub に、失敗の知らせを書いています",
   posted: "GitHub に、失敗の知らせを書きました",
   skipped: "GitHub に、失敗の知らせを書いていません",
@@ -97,7 +91,6 @@ const NOTICE_WORDS: Omit<Words, "frameOnly" | "held"> = {
  * 返信の投稿の状態を、1行の文にする。
  *
  * - 書いた: 「GitHub に返信しました」。書いたコメントへのリンクを添える
- * - 枠だけを書いた: 本文を外した理由を、かっこで添える。リンクを添える
  * - 止めた: 止めた理由の区分を、かっこで添える。本文は画面で読める
  * - 書かなかった: 書かなかった理由を、かっこで添える
  * - 書けなかった: 確かに断られたなら、試し直すかを添える。回数の上限に当たったなら、間を空けて試し直すと添える。結果が分からなければ、書き直さないと添える
@@ -118,11 +111,6 @@ export function replyPostLine(
       return line(words.posting);
     case "posted":
       return { text: words.posted, link: post.url };
-    case "posted_frame_only":
-      return {
-        text: `${words.frameOnly}${because(post.reason)}`,
-        link: post.url,
-      };
     case "held":
       return line(`${words.held}${because(post.reason)}`);
     case "skipped":

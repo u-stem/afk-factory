@@ -82,10 +82,13 @@ function splitWord(word: string): {
   readonly core: string;
   readonly tail: string;
 } {
-  const lead = /^[.+/-]*/.exec(word)?.[0] ?? "";
-  const rest = word.slice(lead.length);
-  const tail = /[.+/-]*$/.exec(rest)?.[0] ?? "";
-  return { lead, core: rest.slice(0, rest.length - tail.length), tail };
+  const rest = word.replace(/^[.+/-]+/, "");
+  const core = rest.replace(/[.+/-]+$/, "");
+  return {
+    lead: word.slice(0, word.length - rest.length),
+    core,
+    tail: rest.slice(core.length),
+  };
 }
 
 // 1つの語を、宛先を含むなら包む。数値と名前の文字参照は、`@` にして書く。
@@ -94,7 +97,6 @@ function wrapWord(word: string, mode: Mode, fence: string): string {
   const decoded = word.replaceAll(/&(?:#0*64|#[xX]0*40|commat);/g, "@");
   if (!MENTION_SHAPE.test(decoded)) return word;
   const { lead, core, tail } = splitWord(decoded);
-  if (!MENTION_SHAPE.test(core)) return decoded;
   return `${lead}${mode === "html" ? `<code>${core}</code>` : `${fence}${core}${fence}`}${tail}`;
 }
 

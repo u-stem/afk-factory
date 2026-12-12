@@ -162,6 +162,20 @@ describe("wrapMentions on links and addresses", () => {
     );
   });
 
+  test("keeps an escaped parenthesis inside a link destination", () => {
+    expect(wrapMentions("[a](x\\)@y) @b")).toBe("[a](x\\)@y) `@b`");
+  });
+
+  test("wraps with a longer fence when a link destination has a backtick", () => {
+    expect(wrapMentions("[a](b`c) @d")).toBe("[a](b`c) ``@d``");
+  });
+
+  test("wraps with a longer fence when a tag has a backtick", () => {
+    expect(wrapMentions('see <a title="`x"> @d')).toBe(
+      'see <a title="`x"> ``@d``',
+    );
+  });
+
   test("keeps a reference definition as it is", () => {
     expect(wrapMentions("a @b\n[x]: https://e.com/@c\nd @e")).toBe(
       "a `@b`\n[x]: https://e.com/@c\nd `@e`",
@@ -186,6 +200,16 @@ describe("wrapMentions on links and addresses", () => {
 
   test("wraps a user in a footnote definition", () => {
     expect(wrapMentions("[^1]: ask @octocat")).toBe("[^1]: ask `@octocat`");
+  });
+});
+
+describe("wrapMentions on a less-than sign", () => {
+  test("wraps a user after a less-than sign that opens no tag", () => {
+    expect(wrapMentions("a < @b")).toBe("a < `@b`");
+  });
+
+  test("wraps a user between two signs of a comparison", () => {
+    expect(wrapMentions("1 < 2 and @b > 0")).toBe("1 < 2 and `@b` > 0");
   });
 });
 

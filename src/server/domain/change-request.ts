@@ -206,8 +206,8 @@ export const ENTRY_BODY_PROMPT_MAX_LENGTH = 4000;
 /** GitHub のコメントの差分の断片を、エージェントに渡す長さの上限(コードポイントの数)。コメントを付けた行は末尾にあるので、超えた分は、末尾だけを渡す。 */
 export const DIFF_HUNK_PROMPT_MAX_LENGTH = 2000;
 
-/** 答えの文の長さの上限(UTF-16 の単位の数)。エージェントの出力なので、保存の前にここで切る代わりに、超えた答えは決まった形でないものとして扱う。 */
-export const REPLY_BODY_MAX_LENGTH = 2000;
+/** 答えの文の長さの上限(UTF-16 の単位の数)。エージェントの出力なので、保存の前にここで切る代わりに、超えた答えは決まった形でないものとして扱う。GitHub のコメントの上限(65,536 字)に、枠と返信先の行を足しても収まり、1件が合計の上限(`REPLIES_TOTAL_MAX_LENGTH`)の3分の1までに収まる値にする。 */
+export const REPLY_BODY_MAX_LENGTH = 10_000;
 
 /** すべての中身への答えの文の長さの合計の上限(UTF-16 の単位の数)。依頼は最大 50 件の中身を持つので、1件ずつの上限だけでは、答えが大きくなりすぎる。超えた答えは、決まった形でないものとして扱う。 */
 export const REPLIES_TOTAL_MAX_LENGTH = 30_000;

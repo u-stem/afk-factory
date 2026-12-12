@@ -63,18 +63,6 @@ describe("replaceLocalFolders", () => {
     );
   });
 
-  test("does not replace the name that it wrote", () => {
-    expect(
-      replaceLocalFolders("/Users/alice/Library/afk", {
-        folders: [
-          { path: "/Users/alice/Library/afk", placeholder: "/Users/alice" },
-          { path: "/Users/alice", placeholder: "~" },
-        ],
-        userName: "",
-      }),
-    ).toBe("/Users/alice");
-  });
-
   test("ignores an empty path", () => {
     expect(
       replaceLocalFolders("/a/b", {

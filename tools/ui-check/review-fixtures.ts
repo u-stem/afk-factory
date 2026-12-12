@@ -2,12 +2,14 @@
  * レビューの見本。偽の gh に置く PR と、偽の claude が返すレビューの結果。
  *
  * 偽の claude は、項目の題で、返す結果を選ぶ(reviewOutputFor)。項目の題は、PR の場所から決まる(reviewTitle)。
- * - findings: ログインしているユーザー自身が、同じリポジトリのブランチから出した PR。方式は「動かしてよい」で、偽の claude は、動かしてよいと答える。指摘が2件ある
+ * - findings: ログインしているユーザー自身が、同じリポジトリのブランチから出した PR。方式は「動かしてよい」で、偽の claude は、動かしてよいと答える。差分の行への指摘が2件(1件は `suggestion` の囲みを持つ)と、PR 全体への指摘が1件ある
  * - readOnly: ほかの人が、フォークから出した PR。方式は「読むだけ」になる。指摘がない
  *
  * 中身は、画面で結果をどう組むかを撮るための見本で、実際のレビューに近い、信じられる日本語にしてある。
  * PR の先頭のコミットは、流し方(flow.ts)が、origin に参照(refs/pull/<番号>/head)を書いて決める。
  */
+
+import { userInfo } from "node:os";
 
 import { reviewTitle } from "@/server/domain/pull-request-intake";
 
@@ -35,7 +37,7 @@ export type ReviewPullRequestFixture = {
  * - findings: 自分の PR で、投稿は、すぐに送る。指摘が2件あり、差分に出るファイルを指す
  * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
- * - held: ほかの人の PR で、エージェントが書いた文に外を指すリンクがある。投稿は、止める
+ * - held: ほかの人の PR で、エージェントが書いた文に、この Mac のユーザー名を含むパスがある。書き換えられないので、投稿は止める
  * - off: 自分の PR で、「レビューの投稿」を切ってから足す。投稿の記録を持たない
  * - factoryDraft: ほかの人の PR で、ファクトリーが前に書いた下書きが、GitHub に残っている(ファクトリーの印がある、未送信のレビュー)。投稿は、その下書きが片付くまで待つ
  * - discarded: フォークから出た、ほかの人の PR。下書きで書いた後に、GitHub で捨てられる
@@ -220,8 +222,8 @@ export function reviewReadsNothing(title: string): boolean {
 type ReviewOutput = {
   readonly summary: string;
   readonly findings: readonly {
-    readonly path: string;
-    readonly line: number;
+    readonly path: string | null;
+    readonly line: number | null;
     readonly severity: "critical" | "major" | "minor";
     readonly title: string;
     readonly body: string;
@@ -238,26 +240,35 @@ const FINDINGS_OUTPUT: ReviewOutput = {
       line: 24,
       severity: "major",
       title: "空の語で、全件を返してしまう",
-      body: "q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。\n空白だけの語は、検索なしとして扱い、URL から q を外すのがよい。",
+      body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。\n空白だけの語は、検索なしとして扱い、URL から q を外すのがよい。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
     },
     {
       path: "src/search/search-box.tsx",
       line: 41,
       severity: "minor",
       title: "入力のたびに、URL の履歴が増える",
-      body: "1文字打つごとに、履歴を足している。\n戻るボタンで、検索の前の画面に戻れなくなる。\n履歴は置き換えで書き、入力が止まってから書くのがよい。",
+      body: "1文字打つごとに、履歴を足している。\n戻るボタンで、検索の前の画面に戻れなくなる。\n\n- 履歴は、`replace` で書く\n- 入力が止まってから書く",
+    },
+    {
+      path: null,
+      line: null,
+      severity: "minor",
+      title: "検索の仕様が、PR の説明に書かれていない",
+      body: "空の語と特殊な文字の扱いを、説明に足すとよい。レビューする人が、期待する動きを確かめられる。",
     },
   ],
   unverified: ["実際のブラウザで、日本語の変換中の入力を確かめていない"],
 };
 
-// 外を指すリンクを含む結果。ファクトリーの投稿の関門が止める見本である。
-const HELD_OUTPUT: ReviewOutput = {
-  summary:
-    "よくある質問の文書に、問い合わせ先を足す変更を読んだ。足した文は読みやすい。詳しい手順は、https://example.com/support/faq にもある。指摘はない。",
-  findings: [],
-  unverified: [],
-};
+// この Mac のユーザー名を含むパスを含む結果。ホームのフォルダではないので、書き換えられず、ファクトリーの投稿の関門が止める見本である。
+// ユーザー名は、サーバーが読む名前(`userInfo()`)と同じである。
+function heldOutput(): ReviewOutput {
+  return {
+    summary: `よくある質問の文書に、問い合わせ先を足す変更を読んだ。足した文は読みやすい。詳しい手順は、手元のメモ /home/${userInfo().username}/notes/faq.md にもある。指摘はない。`,
+    findings: [],
+    unverified: [],
+  };
+}
 
 const SHORT_OUTPUT: ReviewOutput = {
   summary:
@@ -296,7 +307,7 @@ export function reviewOutputFor(title: string | null): ReviewOutput {
     case REVIEW_ITEM_TITLES.waiting:
       return SHORT_OUTPUT;
     case REVIEW_ITEM_TITLES.held:
-      return HELD_OUTPUT;
+      return heldOutput();
     case REVIEW_ITEM_TITLES.off:
       return SHORT_OUTPUT;
     case REVIEW_ITEM_TITLES.factoryDraft:

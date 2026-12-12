@@ -101,6 +101,12 @@ import { createWithdrawChangeRequest } from "@/server/application/withdraw-chang
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import {
+  DATA_PLACEHOLDER,
+  HOME_PLACEHOLDER,
+  type LocalNames,
+  SOURCE_PLACEHOLDER,
+} from "@/server/domain/local-names";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -902,6 +908,16 @@ function osUserName(): string {
   }
 }
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名を、ここで決めて渡す。
+// GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスを先に書き換える(`replaceLocalFolders`)。
+// ログインのフォルダは、データのフォルダの下にあるので、データのフォルダの名前に含まれる。
+const local: LocalNames = {
+  folders: [
+    { path: dirname(dirs.repos), placeholder: DATA_PLACEHOLDER },
+    { path: REPOSITORY_ROOT, placeholder: SOURCE_PLACEHOLDER },
+    { path: homedir(), placeholder: HOME_PLACEHOLDER },
+  ],
+  userName: osUserName(),
+};
 const postGithubReplies = createPostGithubReplies({
   store: replyPostStore,
   comments: githubComments,
@@ -913,13 +929,9 @@ const postGithubReplies = createPostGithubReplies({
       console.log(message);
     },
   }),
-  ciExposure,
   leaks: leakScanner,
   runs: runRepository,
-  local: {
-    paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
-    userName: osUserName(),
-  },
+  local,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
@@ -942,14 +954,10 @@ const postPullRequestReviews = createPostPullRequestReviews({
       console.log(message);
     },
   }),
-  ciExposure,
   leaks: leakScanner,
   workItems: repository,
   products: productRepository,
-  local: {
-    paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
-    userName: osUserName(),
-  },
+  local,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,

@@ -2,6 +2,7 @@ import { memo, type ReactNode } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { PathText } from "@/client/components/path-text";
+import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { proseHeadingClassName } from "@/client/features/work-items/components/markdown-prose";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
 import { cn } from "@/client/lib/utils";
@@ -25,10 +26,6 @@ import {
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 import { issueReference } from "@/shared/source-label";
-
-// エージェントが書いた文は、Markdown として読まず、平文のまま出す。
-// 改行はそのまま残し、長い1つの塊だけを途中で折る。
-const PLAIN_TEXT = "whitespace-pre-wrap wrap-anywhere";
 
 // 引用の字組み。エージェントの文を、事実の欄で、ファクトリーの文と見分けるために、線を引く。
 const QUOTE = "border-l-2 border-border pl-3 text-muted-foreground";
@@ -72,7 +69,8 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 /**
  * 「レビュー結果」のタブの本文。レビュー報告を、概要、指摘、確かめていないことの節に、1つの文書として組む。
  *
- * エージェントが書いた文は、すべて平文で出す。Markdown もリンクも解釈しない。
+ * エージェントが書いた文は、GitHub に書かれる文と同じ Markdown なので、Markdown として出す(`AgentMarkdown`)。リンクは、押せる形にしない。
+ * 指摘の題だけは、見出しに出す1行なので、平文のまま出す。
  * 方式、レビューした版、PR は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
  * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
  * 色では分けない。指摘の重さは、文字で伝える。
@@ -110,8 +108,12 @@ export const ReviewResultView = memo(
           {report.stopReason !== null && (
             // 理由は、エージェントが書いた文を含む。ファクトリーが決めた方式の行とは分け、引用として出す。
             <Fact label={reviewStopReasonLabel(report)}>
-              <blockquote className={cn(PLAIN_TEXT, QUOTE)}>
-                {report.stopReason}
+              <blockquote className={QUOTE}>
+                <AgentMarkdown
+                  source={report.stopReason}
+                  headingBase={4}
+                  size="card"
+                />
               </blockquote>
             </Fact>
           )}
@@ -149,7 +151,7 @@ export const ReviewResultView = memo(
           )}
         </dl>
         <Section id="review-summary" title="概要">
-          <p className={PLAIN_TEXT}>{report.summary}</p>
+          <AgentMarkdown source={report.summary} headingBase={3} />
         </Section>
         {!report.unstructured && (
           <Section id="review-findings" title="指摘">
@@ -161,7 +163,13 @@ export const ReviewResultView = memo(
                   // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
                   <li key={`${index}-${finding.path}-${finding.title}`}>
                     <p className="font-mono text-xs/5 text-muted-foreground">
-                      <PathText text={findingLocationText(finding)} />
+                      {finding.path === null ? (
+                        <span className="font-sans">
+                          {findingLocationText(finding)}
+                        </span>
+                      ) : (
+                        <PathText text={findingLocationText(finding)} />
+                      )}
                       <span aria-hidden="true" className="px-1.5">
                         ·
                       </span>
@@ -181,7 +189,12 @@ export const ReviewResultView = memo(
                       </h3>
                     )}
                     {finding.body !== "" && (
-                      <p className={cn(PLAIN_TEXT, "mt-2")}>{finding.body}</p>
+                      <div className="mt-2">
+                        <AgentMarkdown
+                          source={finding.body}
+                          headingBase={finding.title === "" ? 3 : 4}
+                        />
+                      </div>
                     )}
                   </li>
                 ))}
@@ -195,12 +208,9 @@ export const ReviewResultView = memo(
               {report.unverified.map((item, index) => (
                 <li
                   key={`${index}-${item}`}
-                  className={cn(
-                    PLAIN_TEXT,
-                    "relative pl-4 before:absolute before:top-[.8em] before:left-0.5 before:size-1 before:rounded-full before:bg-muted-foreground",
-                  )}
+                  className="relative pl-4 before:absolute before:top-[.8em] before:left-0.5 before:size-1 before:rounded-full before:bg-muted-foreground"
                 >
-                  {item}
+                  <AgentMarkdown source={item} headingBase={4} size="item" />
                 </li>
               ))}
             </ul>

@@ -12,6 +12,7 @@ import type {
   WorkItemKind,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
+import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
@@ -244,7 +245,7 @@ function ReplyPostNote({
 }
 
 // 修正の実行が、依頼の中身1件に返した答え。種類の名前を小さく出し、その下に、そのままの文字で出す。
-// 答えはエージェントの出力なので、Markdown としても、リンクとしても読まない。行の区切りは残す。
+// 答えは、GitHub に書かれる文と同じ Markdown なので、Markdown として出す(`AgentMarkdown`)。リンクは、押せる形にしない。
 // 依頼の文と見分けるため、左に細い線を引く。色では分けない。
 // ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする(回の左の縦の線と同じ)。
 // GitHub に返信した結果があれば、答えの文の下に1行で出す。
@@ -254,9 +255,9 @@ function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
       <p className="text-xs text-muted-foreground">
         {REPLY_KIND_LABELS[reply.kind]}
       </p>
-      <p className="mt-0.5 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
-        <Phrases text={reply.body} />
-      </p>
+      <div className="mt-0.5">
+        <AgentMarkdown source={reply.body} headingBase={4} size="card" />
+      </div>
       {reply.post !== null && <ReplyPostNote post={reply.post} kind="reply" />}
     </div>
   );

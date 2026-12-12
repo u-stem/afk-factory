@@ -37,7 +37,7 @@ function trimmed(path: string): string {
  * パスは大文字と小文字を区別せずに探す。長いパスから先に書き換える。データのフォルダがホームの下にあっても、データのフォルダの名前になる。
  * 書き換えるのは、パスの後に、英数字、`_`、`-`、`.` と英数字が続かないときだけである。文末の `.` は、パスの続きではない。
  * `/Users/alice2` は、別の名前なので、書き換えない。残った名前は、`revealsLocalName` が見つけて、止める。
- * 書き換えた先の名前は、同じ文の中で、もう一度は書き換えない。
+ * 書き換えた先の名前は、ほかのフォルダのパスに当たらない名前にする。
  *
  * @param text 書き換える文。
  * @param names この Mac の名前。
@@ -47,19 +47,17 @@ export function replaceLocalFolders(text: string, names: LocalNames): string {
     .map((folder) => ({ ...folder, path: trimmed(folder.path) }))
     .filter((folder) => folder.path !== "")
     .toSorted((a, b) => b.path.length - a.path.length);
-  if (folders.length === 0) return text;
-  const pattern = new RegExp(
-    `(?:${folders.map((folder) => escapeRegExp(folder.path)).join("|")})` +
-      "(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])",
-    "gi",
+  return folders.reduce(
+    (current, folder) =>
+      current.replaceAll(
+        new RegExp(
+          `${escapeRegExp(folder.path)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`,
+          "gi",
+        ),
+        () => folder.placeholder,
+      ),
+    text,
   );
-  return text.replaceAll(pattern, (match) => {
-    const lower = match.toLowerCase();
-    return (
-      folders.find((folder) => folder.path.toLowerCase() === lower)
-        ?.placeholder ?? match
-    );
-  });
 }
 
 /**

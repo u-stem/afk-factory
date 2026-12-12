@@ -484,6 +484,13 @@
       "when": 1796975182820,
       "tag": "0068_add_pull_request_review_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797057179459,
+      "tag": "0069_remove_post_stops",
+      "breakpoints": true
     }
   ]
 }

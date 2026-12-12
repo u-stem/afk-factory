@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { userInfo } from "node:os";
 
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 
@@ -88,19 +89,31 @@ describe("the shapes of the answers", () => {
 });
 
 describe("reviewOutputFor", () => {
-  test("gives two findings for the pull request of the viewer", () => {
-    expect(reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings).toHaveLength(
-      2,
-    );
+  test("gives two findings on a line and one for the whole pull request for the pull request of the viewer", () => {
+    expect(
+      reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings.map(
+        (finding) => finding.path,
+      ),
+    ).toEqual([
+      "src/search/filter-products.ts",
+      "src/search/search-box.tsx",
+      null,
+    ]);
+  });
+
+  test("gives a finding with a suggestion block", () => {
+    expect(
+      reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings[0]?.body,
+    ).toContain("```suggestion");
   });
 
   test("gives no finding for the pull request from a fork", () => {
     expect(reviewOutputFor(REVIEW_ITEM_TITLES.readOnly).findings).toEqual([]);
   });
 
-  test("gives a review with a link for the pull request that is held", () => {
+  test("gives a review with a path of this Mac for the pull request that is held", () => {
     expect(reviewOutputFor(REVIEW_ITEM_TITLES.held).summary).toContain(
-      "https://",
+      `/home/${userInfo().username}/`,
     );
   });
 

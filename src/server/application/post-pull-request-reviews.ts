@@ -1,4 +1,3 @@
-import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -30,19 +29,12 @@ import {
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
 import { judgeReviewLabel } from "@/server/application/review-label";
-import {
-  judgeCommentWorkflows,
-  strictestCommentVerdict,
-} from "@/server/domain/ci-exposure";
-import {
-  type LocalNames,
-  revealsLocalName,
-} from "@/server/domain/github-reply";
+import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
+import { cleanPostText, preparePostText } from "@/server/domain/post-text";
 import {
   readsVerdict,
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
-import { renderReplyBody } from "@/server/domain/reply-body";
 import {
   canTryReviewPost,
   composeFindingComment,
@@ -78,19 +70,19 @@ const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 // 1回の回の値。GitHub に書いた数と、読んだログイン名(回の間だけ覚える)。
 type Round = { writes: number; login: string | undefined };
 
-// エージェントの文を、ふつうの文にしたもの(`renderReplyBody`)。
-type Piece = { readonly text: string; readonly plain: string };
-
-// レビューの、エージェントが書いた文のすべてを、ふつうの文にしたもの。
+// レビューの、エージェントが書いた文のすべてを、GitHub に書く文にしたもの(`preparePostText`)。
 type Rendered = {
-  readonly summary: Piece;
-  readonly stopReason: Piece | null;
-  readonly unverified: Piece | null;
-  /** 指摘ごとに、重さと、行のコメントにするときの文と、本文に書くときの文(場所を添える)。報告の指摘と同じ並び。 */
+  readonly summary: string;
+  readonly stopReason: string | null;
+  /** 確かめていないこと。1件が1行。 */
+  readonly unverified: readonly string[];
+  /** 指摘ごとの、書く文。報告の指摘と同じ並び。`path` は、この Mac のフォルダを書き換えただけで、`@` は包まない(コードの範囲に入れて書くため)。 */
   readonly findings: readonly {
     readonly severity: ReviewFinding["severity"];
-    readonly inline: Piece;
-    readonly body: Piece;
+    readonly title: string;
+    readonly path: string | null;
+    readonly line: number | null;
+    readonly body: string;
   }[];
 };
 
@@ -105,7 +97,7 @@ const READS_HELD_REASONS = {
  * ファクトリーのレビューの結果を、GitHub に1つのレビューとして書くユースケースを作る。
  *
  * 書くのは、レビューの項目の結果だけである。承認も、変更の依頼もしない。送るときは `COMMENT` で、下書きは、あなたが GitHub で読んで送る。
- * 本文の枠と、行のコメントの枠は、ファクトリーが決める。エージェントの文は、ふつうの文にして(`renderReplyBody`)、枠の中に入れる。
+ * 本文の枠と、行のコメントの枠は、ファクトリーが決める。エージェントの文は、Markdown のまま、枠の中に入れる(`preparePostText`)。書き換えるのは、見えない文字と HTML のコメントを取り除くこと、この Mac のフォルダのパスを短い名前にすること、`@名前` をコードの範囲に包むことだけである。
  * 書く先(リポジトリ、PR、コミット)は、保存した記録だけで決める。エージェントの文からは決めない。
  * 「PR のレビュー」と「レビューの投稿」の両方が切れている間は、何もしない。切れたことを見つけたら、投稿が入った時刻を忘れる。
  * 入った時刻(`ReviewPostStore.enabledAt`)より前に終わったレビューは、投稿せずに記録する(`before_enabled`)。
@@ -116,14 +108,13 @@ const READS_HELD_REASONS = {
  * 2. 実行を始めた時刻と、入った時刻を比べる。期間も確かめる。外れたら、投稿しない(`skipped`)。未送信のレビューを待つ間に期間を過ぎたときは、`waiting_expired` にする
  * 3. 読むだけのレビューが、作業のフォルダの外を読んだら、止める(`held`、`reads_outside`)。出力に知らない形があれば(`reads_unknown_form`)、道具の呼び出しと結果が結べないか、確かめが実行まで届いていなければ(`reads_unconfirmed`)、止める。下書きでも書かない
  * 4. あなたの未送信のレビューが PR にあれば、呼ばずに待つ(`waiting_pending_review`)。待たせているのが、ファクトリーが前に書いた下書きなら、そう記録する(`factory_draft`)。待つ間は、PR だけを読み直し、ワークフローも差分も秘密の値の走査も読まない。毎回の回で、読み直す
- * 5. 関所: エージェントの文を、ふつうの文にする。外を指す URL があれば、止める(`url`)。この Mac のパスがあれば止める。秘密の値の走査にかけ、見つかったら止める。走査を終えられなかったときは、止めずに、間を空けて、走査し直す。通った文は、覚えて、走査し直さない
+ * 5. 関所: エージェントの文を、書く文にする(`preparePostText`)。この Mac のフォルダのパスは、短い名前に書き換える。書き換えても、この Mac のパスかユーザー名が残れば止める(`local_path`)。秘密の値の走査にかけ、見つかったら止める。走査を終えられなかったときは、止めずに、間を空けて、走査し直す。通った文は、覚えて、走査し直さない
  * 6. PR を読み直す。閉じられたか、マージされたか、読めなければ、投稿しない。リポジトリの ID か名前が違うか、ラベルが外されたか、あなたが付けたと確かめられなければ、投稿しない
- * 7. ワークフローを読む。コメントで動くものがあるか、読めなければ、本文を外した枠だけを書く
- * 8. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、すべて本文に書く
- * 9. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
- * 10. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、PR の先頭が動いたと読んで確かめたときだけ、コミットを指さずに、本文だけで書き直す。動いていなければ、失敗にする
- * 11. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す。レビューが消えていれば、行のコメントはなかったと記録して、読み戻しを終える
- * 12. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビュー(決まった形にならなかったものと、長さで切ったものを含む)を書いたときは、同じ版の、前の成功を、保留に書き換える予定にし、付ける前の成功の予定は取りやめる。予定は、回の初めにも拾う。成功を付ける直前に、同じ版に、あとから終わった、指摘のある報告(止めたか失敗したか、投稿していないものも含む)がないかを確かめ、あれば付けない。予定になってから3日を過ぎたら、もう試さない。保留への書き換えを確かに断られたら、成功が残っていると記録する(`pending_failed`)
+ * 7. 本文に載る指摘は、GitHub の差分に照らして、行のコメントにするか、本文に書くかを決める(`placeFindings`)。PR の先頭が動いていれば、すべて本文に書く
+ * 8. 書く直前に、設定と PR をもう一度読む。書く数の上限と、間を確かめて、投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない。書き方(下書きか)は、準備のときの設定と、今の設定の、厳しい方で決める
+ * 9. 書く。行のコメントが解決できないと断られたら、本文だけのレビューで、1回だけ書き直す。レビューするコミットを断られたら、PR の先頭が動いたと読んで確かめたときだけ、コミットを指さずに、本文だけで書き直す。動いていなければ、失敗にする
+ * 10. 書けたら、行のコメントの ID を読み戻して記録する。読み戻せなければ、次の回に読み直す。レビューが消えていれば、行のコメントはなかったと記録して、読み戻しを終える
+ * 11. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビュー(決まった形にならなかったものと、長さで切ったものを含む)を書いたときは、同じ版の、前の成功を、保留に書き換える予定にし、付ける前の成功の予定は取りやめる。予定は、回の初めにも拾う。成功を付ける直前に、同じ版に、あとから終わった、指摘のある報告(止めたか失敗したか、投稿していないものも含む)がないかを確かめ、あれば付けない。予定になってから3日を過ぎたら、もう試さない。保留への書き換えを確かに断られたら、成功が残っていると記録する(`pending_failed`)
  *
  * 回の初めに、付ける予定のステータスと、書いた下書きを、先に片づける。下書きは、あなたが送ったか(`posted`)、捨てたか(`discarded`)を、間を空けて読み戻す。
  * 確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない。
@@ -131,7 +122,7 @@ const READS_HELD_REASONS = {
  * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。値は、返信の投稿と同じだが、数は、別に数える。
  * ログには、固定の文と、ID と区分だけを書く。レビューの本文と、見つかった値は書かない。
  *
- * @param deps 設定、投稿の記録、PR とレビューの ports、ワークフローを読む ports、秘密の値の走査、作業項目とプロダクト、この Mac の名前、時刻と待ちと ID の ports。
+ * @param deps 設定、投稿の記録、PR とレビューの ports、秘密の値の走査、作業項目とプロダクト、この Mac の名前、時刻と待ちと ID の ports。
  *   `log` は、英語の1行を渡す。
  * @returns 1回分の投稿を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
@@ -140,7 +131,6 @@ export function createPostPullRequestReviews(deps: {
   readonly store: ReviewPostStore;
   readonly pullRequests: Pick<GithubReviewPullRequests, "readPullRequest">;
   readonly reviews: GithubReviews;
-  readonly ciExposure: Pick<CiExposureSource, "readWorkflows">;
   readonly leaks: Pick<LeakScanner, "scanText">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
@@ -184,34 +174,30 @@ export function createPostPullRequestReviews(deps: {
     return failure === "gh_rate_limited" ? "backoff" : "later";
   }
 
-  // 本文の4つの関所のうち、止める理由を返す。止めなければ undefined。
+  // 本文の関所のうち、止める理由を返す。止めなければ undefined。
   // 秘密の値の走査を通った文は、覚えておく。同じレビューを、次の回に、走査し直さない。
   async function gate(
     rendered: Rendered,
     memo: string,
   ): Promise<"local_path" | "leak_found" | "leak_scan_failed" | undefined> {
-    const pieces = [
+    const texts = [
       rendered.summary,
-      ...[rendered.stopReason, rendered.unverified].flatMap((piece) =>
-        piece === null ? [] : [piece],
-      ),
-      ...rendered.findings.flatMap((finding) => [finding.inline, finding.body]),
+      ...(rendered.stopReason === null ? [] : [rendered.stopReason]),
+      ...rendered.unverified,
+      ...rendered.findings.flatMap((finding) => [
+        finding.title,
+        finding.body,
+        ...(finding.path === null ? [] : [finding.path]),
+      ]),
     ];
-    // 関所3。エスケープの前の文と、書く文の両方を確かめる。
-    if (
-      pieces.some(
-        (piece) =>
-          revealsLocalName(piece.plain, deps.local) ||
-          revealsLocalName(piece.text, deps.local),
-      )
-    ) {
+    // この Mac のフォルダは、書き換えた(`preparePostText`)。それでも、この Mac の名前が残るときは、止める。
+    if (texts.some((text) => revealsLocalName(text, deps.local))) {
       return "local_path";
     }
-    // 関所4。
     if (scanned.has(memo)) return undefined;
     const result = await deps.leaks.scanText({
-      title: rendered.summary.plain,
-      body: pieces.map((piece) => piece.text).join("\n\n"),
+      title: rendered.summary,
+      body: texts.join("\n\n"),
       signal: new AbortController().signal,
     });
     if (result.kind === "found") return "leak_found";
@@ -220,34 +206,32 @@ export function createPostPullRequestReviews(deps: {
     return undefined;
   }
 
-  // エージェントが書いた文を、ふつうの文にする。外を指す URL があれば、止める印を返す。
-  function render(review: PostableReview): Rendered | "url" {
-    const { report, repository } = review;
-    let held = false;
-    const one = (text: string): Piece => {
-      const rendered = renderReplyBody(text, repository);
-      if (rendered.kind === "held") {
-        held = true;
-        return { text: "", plain: "" };
-      }
-      return { text: rendered.text, plain: rendered.plain };
+  // エージェントが書いた文を、GitHub に書く文にする。
+  function render(review: PostableReview): Rendered {
+    const { report } = review;
+    const prose = (text: string): string => preparePostText(text, deps.local);
+    return {
+      summary: prose(report.summary),
+      stopReason: report.stopReason === null ? null : prose(report.stopReason),
+      // 箇条書きの1項目は、1行にする。
+      unverified: report.unverified
+        .map((item) => prose(item).replaceAll(/\s*\n\s*/g, " "))
+        .filter((item) => item !== ""),
+      findings: report.findings.map((finding) => {
+        // パスは、コードの範囲に入れて書く。`@types/node/…` のような `@` を、包まない。
+        const path =
+          finding.path === null
+            ? ""
+            : cleanPostText(finding.path, deps.local).trim();
+        return {
+          severity: finding.severity,
+          title: prose(finding.title).replaceAll(/\s*\n\s*/g, " "),
+          path: path === "" ? null : path,
+          line: path === "" ? null : finding.line,
+          body: prose(finding.body),
+        };
+      }),
     };
-    const rendered: Rendered = {
-      summary: one(report.summary),
-      stopReason: report.stopReason === null ? null : one(report.stopReason),
-      unverified:
-        report.unverified.length === 0
-          ? null
-          : one(report.unverified.map((item) => `・${item}`).join("\n")),
-      findings: report.findings.map((finding) => ({
-        severity: finding.severity,
-        inline: one(`${finding.title}\n\n${finding.body}`),
-        body: one(
-          `${finding.path}${finding.line === null ? "" : `:${finding.line}`}\n\n${finding.title}\n\n${finding.body}`,
-        ),
-      })),
-    };
-    return held ? "url" : rendered;
   }
 
   // 呼ばずに決めた結果を書き、ログに残す。呼ぶのは、書き換えてよい記録(なし、待ち、確かに書かれていない失敗)のレビューだけである。
@@ -423,7 +407,6 @@ export function createPostPullRequestReviews(deps: {
     review: PostableReview,
     rendered: Rendered,
     spec: {
-      readonly frameOnly: boolean;
       readonly textFindings: ReadonlySet<number>;
       readonly inlineCount: number;
       readonly clean: boolean;
@@ -432,38 +415,20 @@ export function createPostPullRequestReviews(deps: {
       readonly postId: string;
     },
   ): string {
-    const common = {
+    return composeReviewBody({
       mention: spec.mention,
       headSha: review.headSha,
       executed: review.report.executed,
       moved: spec.moved,
       postId: spec.postId,
-    };
-    // 本文を外した枠は、概要も、指摘も、確かめていないことも、動かさなかった理由も、持たない。
-    if (spec.frameOnly) {
-      return composeReviewBody({
-        ...common,
-        stopReason: null,
-        summary: null,
-        unverified: null,
-        clean: false,
-        findings: [],
-        inlineCount: 0,
-      });
-    }
-    return composeReviewBody({
-      ...common,
-      stopReason: rendered.stopReason?.text ?? null,
-      summary: rendered.summary.text,
-      unverified: rendered.unverified?.text ?? null,
+      stopReason: rendered.stopReason,
+      summary: rendered.summary,
+      unverified: rendered.unverified,
       clean: spec.clean,
-      findings: rendered.findings.flatMap((finding, index) =>
-        spec.textFindings.has(index)
-          ? [{ severity: finding.severity, text: finding.body.text }]
-          : [],
+      findings: rendered.findings.filter((_, index) =>
+        spec.textFindings.has(index),
       ),
       inlineCount: spec.inlineCount,
-      postId: spec.postId,
     });
   }
 
@@ -611,7 +576,7 @@ export function createPostPullRequestReviews(deps: {
     const productId = item?.effectiveProductId ?? null;
 
     // あなたの未送信のレビューが PR にあれば、GitHub は、レビューを書かせない。呼ばずに待つ。
-    // 待つだけの回は、ワークフローも、差分も、秘密の値の走査も、読まない。軽い問い合わせの後に、すぐ待つ。
+    // 待つだけの回は、差分も、秘密の値の走査も、読まない。軽い問い合わせの後に、すぐ待つ。
     const own = await viewerReviews(round, review.pullRequestId);
     if (!own.ok) {
       deps.log(
@@ -653,10 +618,6 @@ export function createPostPullRequestReviews(deps: {
     }
 
     const rendered = render(review);
-    if (rendered === "url") {
-      settle(review, postId, "held", "url");
-      return "go";
-    }
     const held = await gate(rendered, `${review.reviewId}:${review.headSha}`);
     // 秘密の値の走査を終えられなかったときは、止めない。間を空けて、走査し直す。
     if (held === "leak_scan_failed") {
@@ -678,33 +639,10 @@ export function createPostPullRequestReviews(deps: {
     const { snapshot } = checked;
     const moved = snapshot.headSha !== review.headSha;
 
-    // 関所1。既定のブランチと、PR の先頭の、ワークフローを読む。厳しい方に合わせる。
-    const verdicts: ReturnType<typeof judgeCommentWorkflows>[] = [];
-    for (const commit of [undefined, snapshot.headSha]) {
-      const workflows = await deps.ciExposure.readWorkflows(
-        review.repository,
-        commit,
-      );
-      if (!workflows.ok) {
-        deps.log(
-          `Skipped the review of ${where} for now: could not read the workflows (${workflows.failure})`,
-        );
-        return nextAfterReadFailure(workflows.failure);
-      }
-      verdicts.push(judgeCommentWorkflows(workflows.value));
-    }
-    const verdict = strictestCommentVerdict(verdicts);
-    const frameOnly =
-      verdict === "clear"
-        ? null
-        : verdict === "comment_workflow"
-          ? "comment_workflow"
-          : "workflow_unreadable";
-
-    // 行のコメントにできるかを、GitHub の差分に照らして決める。先頭が動いたレビューと、本文を外した枠は、差分を読まない。
+    // 行のコメントにできるかを、GitHub の差分に照らして決める。先頭が動いたレビューは、差分を読まない。
     const { report } = review;
     let diff: ReviewDiff = new Map();
-    if (frameOnly === null && !moved && report.findings.length > 0) {
+    if (!moved && report.findings.length > 0) {
       const read = await deps.reviews.readDiff(
         review.repository,
         review.number,
@@ -763,12 +701,8 @@ export function createPostPullRequestReviews(deps: {
       clean &&
       report.unverified.length === 0 &&
       authorIsViewer &&
-      !snapshot.isCrossRepository &&
-      frameOnly === null;
-    const placement =
-      frameOnly === null
-        ? placeFindings(report.findings, diff)
-        : { inline: [], text: [] };
+      !snapshot.isCrossRepository;
+    const placement = placeFindings(report.findings, diff);
     const inlineAt = new Map(
       placement.inline.map((place) => [place.index, place]),
     );
@@ -783,7 +717,8 @@ export function createPostPullRequestReviews(deps: {
                 line: place.line,
                 body: composeFindingComment({
                   severity: finding.severity,
-                  text: finding.inline.text,
+                  title: finding.title,
+                  body: finding.body,
                   postId,
                 }),
               },
@@ -791,7 +726,6 @@ export function createPostPullRequestReviews(deps: {
       },
     );
     const spec = {
-      frameOnly: frameOnly !== null,
       textFindings: new Set(placement.text),
       inlineCount: comments.length,
       clean,
@@ -820,7 +754,7 @@ export function createPostPullRequestReviews(deps: {
     // 書く。1回目で、行のコメントを断られたら、本文だけで、1回だけ書き直す。
     // レビューするコミットを断られたときは、PR の先頭が、レビューしたコミットから動いたと、読んで確かめたときだけ、コミットを指さずに書き直す。
     round.writes += 1;
-    let reason: ReviewPostReason | null = frameOnly;
+    let reason: ReviewPostReason | null = null;
     let answer: WriteResult<CreatedReview> = await deps.reviews.createReview({
       repository: review.repository,
       number: review.number,
@@ -838,7 +772,7 @@ export function createPostPullRequestReviews(deps: {
       }
     }
     if (fallbackOf !== null) {
-      reason = reason ?? fallbackOf;
+      reason = fallbackOf;
       round.writes += 1;
       await deps.pause(WRITE_PAUSE_MS);
       answer = await deps.reviews.createReview({

@@ -367,9 +367,6 @@ function setUp(options: Options = {}) {
     },
     ciExposure: {
       read: async () => ({ ok: true, value: { actionsEnabled: false } }),
-      readWorkflows: async () => {
-        throw new Error("the workflows are read only to post a reply");
-      },
     },
     extensions: {
       write: async (runDir, merged) => {
