@@ -13,7 +13,7 @@ import {
 } from "@/cli/commands/shared";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
-import { CLOSE_AND_CANCEL_TEXTS } from "@/shared/action-conflict-text";
+import { CLOSE_PULL_REQUEST_TEXTS } from "@/shared/action-conflict-text";
 import type { CloseReason } from "@/shared/api-types";
 import { CLOSE_REASONS } from "@/shared/close-reason-text";
 
@@ -100,13 +100,13 @@ export function closeFailureOf(
       return itemNotFound();
     case "close_failed":
       return failure(
-        CLOSE_AND_CANCEL_TEXTS.closeFailed,
+        CLOSE_PULL_REQUEST_TEXTS.closeFailed,
         "何も変えていません。gh のログインと接続を確かめて、もう一度試してください。",
       );
     case "close_unconfirmed":
       return failure(
-        CLOSE_AND_CANCEL_TEXTS.closeUnconfirmed,
-        CLOSE_AND_CANCEL_TEXTS.closeUnconfirmedNext,
+        CLOSE_PULL_REQUEST_TEXTS.closeUnconfirmed,
+        CLOSE_PULL_REQUEST_TEXTS.closeUnconfirmedNext,
       );
   }
 }

@@ -9,6 +9,7 @@ import { type CliError, failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 import {
   CLOSE_AND_CANCEL_TEXTS,
+  CLOSE_PULL_REQUEST_TEXTS,
   type CloseAndCancelConflict,
 } from "@/shared/action-conflict-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
@@ -22,12 +23,12 @@ function conflictFailure(
   switch (reason) {
     case "closed_not_finished":
       return failure(
-        CLOSE_AND_CANCEL_TEXTS.closedNotFinished,
-        CLOSE_AND_CANCEL_TEXTS.closedNotFinishedNext,
+        CLOSE_PULL_REQUEST_TEXTS.closedNotFinished,
+        CLOSE_PULL_REQUEST_TEXTS.closedNotFinishedNext,
       );
     case "pr_changed":
       return failure(
-        CLOSE_AND_CANCEL_TEXTS.prChanged,
+        CLOSE_PULL_REQUEST_TEXTS.prChanged,
         `何も閉じていません。afkctl show ${itemNumber} で、今の PR を確かめてください。`,
       );
     case "refused":

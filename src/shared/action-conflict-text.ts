@@ -151,8 +151,12 @@ export function resolutionConflictText(
   return RESOLUTION_CONFLICT_TEXTS[reason ?? "not_change_requestable"];
 }
 
-// PR を閉じてやり直す操作と、PR を閉じて中止にする操作が、同じに言う文。
-const CLOSE_PULL_REQUEST_TEXTS = {
+/**
+ * PR を閉じてやり直す操作と、PR を閉じて中止にする操作が、同じに言う文。各文の意味は、`CLOSE_AND_RETRY_TEXTS` にある。
+ *
+ * 2つの操作に共通する文は、この一式から読む。どちらかの操作の一式から読むと、もう一方の操作の文に見える。
+ */
+export const CLOSE_PULL_REQUEST_TEXTS = {
   prChanged: "この項目の PR は、確かめたものから変わっています。",
   closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
   closedNotFinishedNext:

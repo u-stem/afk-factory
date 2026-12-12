@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CLOSE_AND_CANCEL_TEXTS,
   CLOSE_AND_RETRY_TEXTS,
+  CLOSE_PULL_REQUEST_TEXTS,
   closeAndCancelConflictOf,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
@@ -165,16 +166,21 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
 });
 
 describe("CLOSE_AND_CANCEL_TEXTS", () => {
+  test("says that the item cannot be canceled now", () => {
+    expect(CLOSE_AND_CANCEL_TEXTS.refused).toBe(
+      "この項目は今、PR を閉じて中止にできません。",
+    );
+  });
+
   test.each([
-    ["refused", "この項目は今、PR を閉じて中止にできません。"],
-    ["prChanged", CLOSE_AND_RETRY_TEXTS.prChanged],
-    ["closedNotFinished", CLOSE_AND_RETRY_TEXTS.closedNotFinished],
-    ["closedNotFinishedNext", CLOSE_AND_RETRY_TEXTS.closedNotFinishedNext],
-    ["closeFailed", CLOSE_AND_RETRY_TEXTS.closeFailed],
-    ["closeUnconfirmed", CLOSE_AND_RETRY_TEXTS.closeUnconfirmed],
-    ["closeUnconfirmedNext", CLOSE_AND_RETRY_TEXTS.closeUnconfirmedNext],
-  ] as const)("says what happened (%s)", (key, text) => {
-    expect(CLOSE_AND_CANCEL_TEXTS[key]).toBe(text);
+    "prChanged",
+    "closedNotFinished",
+    "closedNotFinishedNext",
+    "closeFailed",
+    "closeUnconfirmed",
+    "closeUnconfirmedNext",
+  ] as const)("says the shared text as the retry does (%s)", (key) => {
+    expect(CLOSE_AND_CANCEL_TEXTS[key]).toBe(CLOSE_PULL_REQUEST_TEXTS[key]);
   });
 });
 

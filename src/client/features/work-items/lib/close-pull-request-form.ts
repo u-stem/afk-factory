@@ -3,6 +3,7 @@ import { connectionFailureMessage } from "@/client/lib/form-errors";
 import {
   CLOSE_AND_CANCEL_TEXTS,
   CLOSE_AND_RETRY_TEXTS,
+  CLOSE_PULL_REQUEST_TEXTS,
   type CloseAndRetryConflict,
 } from "@/shared/action-conflict-text";
 
@@ -87,13 +88,13 @@ export function closePullRequestFailureOf(
     case "close_failed":
       return {
         place: "inline",
-        message: CLOSE_AND_RETRY_TEXTS.closeFailed,
+        message: CLOSE_PULL_REQUEST_TEXTS.closeFailed,
         reload: false,
       };
     case "close_unconfirmed":
       return {
         place: "inline",
-        message: `${CLOSE_AND_RETRY_TEXTS.closeUnconfirmed}${CLOSE_AND_RETRY_TEXTS.closeUnconfirmedNext}`,
+        message: `${CLOSE_PULL_REQUEST_TEXTS.closeUnconfirmed}${CLOSE_PULL_REQUEST_TEXTS.closeUnconfirmedNext}`,
         reload: false,
       };
     case "network":
@@ -122,13 +123,13 @@ function conflictFailureOf(
     case "closed_not_finished":
       return {
         place: "toast",
-        message: `${CLOSE_AND_RETRY_TEXTS.closedNotFinished}${CLOSE_AND_RETRY_TEXTS.closedNotFinishedNext}`,
+        message: `${CLOSE_PULL_REQUEST_TEXTS.closedNotFinished}${CLOSE_PULL_REQUEST_TEXTS.closedNotFinishedNext}`,
         reload: true,
       } as const;
     case "pr_changed":
       return {
         place: "toast",
-        message: `${CLOSE_AND_RETRY_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して、今の PR を確かめてください。`,
+        message: `${CLOSE_PULL_REQUEST_TEXTS.prChanged}何も閉じていません。「${mode === "retry" ? "やり直す" : "中止"}」を押し直して、今の PR を確かめてください。`,
         reload: true,
       } as const;
     case "refused":
