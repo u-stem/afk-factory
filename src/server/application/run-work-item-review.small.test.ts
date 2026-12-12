@@ -1593,6 +1593,21 @@ describe("a review that may run the code", () => {
     ).toEqual(["preparing", "implementing", "verifying", "reporting"]);
   });
 
+  test("records implementing for the read and the decision, verifying for the run and reporting for the report", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      "implementing",
+      "implementing",
+      "verifying",
+      "reporting",
+    ]);
+  });
+
   test("writes in the record of the run that the code was run before it runs", async () => {
     const world = setUp({
       outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],

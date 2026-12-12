@@ -3608,6 +3608,16 @@ describe("createRunWorkItem", () => {
       );
     });
 
+    test("records fixing for the launch that continues a fix", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1 },
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.launchPhase).toBe("fixing");
+    });
+
     test("continues a fix without moving back to implementing", async () => {
       const world = setUp({
         run: { ...RESUMED, phase: "fixing", fixCount: 1 },
