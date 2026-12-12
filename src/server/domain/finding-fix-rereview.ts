@@ -114,7 +114,8 @@ export type FixRereviewVerdict =
  * 3. 指摘を書いたレビューが、今のレビューの実行である
  * 4. 元の項目が、完了、中止、失敗の終わりでなく、消えてもいない
  * 5. 修正の実行が終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎていない
- * 6. レビューの項目が、確認待ちである。ほかの状態の間は、待つ
+ * 6. 元の項目が、確認待ちである。実行中、待機中、保留、一時停止、入力待ちの間は、待つ(次の修正が PR の先頭を動かすため)
+ * 7. レビューの項目が、確認待ちである。ほかの状態の間は、待つ
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
  *
  * @param facts 記録から読んだ材料。
@@ -141,6 +142,8 @@ export function judgeFixRereviewFromRecords(
   if (facts.ageMs > REVIEW_POST_WINDOW_MS) {
     return { kind: "refuse", reason: "window_expired" };
   }
+  // 元の項目が次の修正を動かしている間に始めると、PR の先頭が動いて、読むだけの方式になる。確認待ちに戻るまで待つ。
+  if (facts.originStatus !== "in_review") return { kind: "wait" };
   if (facts.reviewStatus !== "reported") return { kind: "wait" };
   return { kind: "read_pull_request" };
 }

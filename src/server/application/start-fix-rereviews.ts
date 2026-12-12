@@ -165,9 +165,10 @@ export function createStartFixRereviews(deps: {
         pullRequestReview: settings.pullRequestReview,
       },
       pullRequest: facts,
+      // PR が返らなかったときは、ラベルを確かめていない。判断の順が変わっても、確かめた扱いにしない。
       label:
         snapshot === null
-          ? "trusted"
+          ? "label_unverified"
           : labelStanding(
               judgeReviewLabel(deps, {
                 productId:

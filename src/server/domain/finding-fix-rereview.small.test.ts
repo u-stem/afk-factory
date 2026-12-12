@@ -88,6 +88,32 @@ describe("judgeFixRereviewFromRecords", () => {
     },
   );
 
+  test.each([
+    "todo",
+    "on_hold",
+    "running",
+    "paused",
+    "awaiting_input",
+  ] as const)("waits while the origin item is %s", (originStatus) => {
+    expect(judgeFixRereviewFromRecords(facts({ originStatus }))).toEqual({
+      kind: "wait",
+    });
+  });
+
+  test("reads the pull request once the origin item is back in review", () => {
+    expect(
+      judgeFixRereviewFromRecords(facts({ originStatus: "in_review" })).kind,
+    ).toBe("read_pull_request");
+  });
+
+  test("refuses for the window before it waits for the origin item", () => {
+    expect(
+      judgeFixRereviewFromRecords(
+        facts({ originStatus: "running", ageMs: REVIEW_POST_WINDOW_MS + 1 }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "window_expired" });
+  });
+
   test("refuses after the window of the post has passed", () => {
     expect(
       judgeFixRereviewFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS + 1 })),

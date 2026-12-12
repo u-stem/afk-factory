@@ -729,6 +729,29 @@ describe("waiting to start a re-review after a fix", () => {
     expect(result).toEqual({ ...WAITING, status: [["running"]] });
   });
 
+  test.each(["todo", "running", "paused", "awaiting_input"])(
+    "while the origin item is %s",
+    async (status) => {
+      const result = await waitedWith(() => {
+        db.run(
+          sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`,
+        );
+      });
+
+      expect(result).toEqual(WAITING);
+    },
+  );
+
+  test("while the origin item is running, without asking GitHub", async () => {
+    seed();
+    const { world, run } = setUp();
+    db.run(sql`UPDATE work_items SET status = 'running' WHERE id = 'origin'`);
+
+    await run();
+
+    expect(world.reads).toBe(0);
+  });
+
   test("while the person who put the label on cannot be verified", async () => {
     const result = await waitedWith((world) => {
       world.snapshot = () => ({
