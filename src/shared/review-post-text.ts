@@ -50,7 +50,7 @@ function unknownSentence(post: ReviewPostRecord): string {
 // 止めた理由ごとの文。
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
   local_path:
-    "止めました。レビューに短い名前に書き換えられない、この Mac のパスかユーザー名があります。",
+    "止めました。レビューに、短い名前に書き換えられないこの Mac のパスかユーザー名があります。",
   mention_found:
     "止めました。レビューにコードの外の `@名前` が残りました。書き換えが落ち着かなかったときも止めます。",
   leak_found: "止めました。レビューに秘密の値に見えるものがあります。",

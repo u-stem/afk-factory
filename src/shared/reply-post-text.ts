@@ -27,7 +27,7 @@ type FailedReason = "rejected" | "rate_limited" | "unknown_outcome";
 const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
   // 本文を止めた理由
   local_path:
-    "本文に短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
+    "本文に、短い名前に書き換えられないこの Mac のパスかユーザー名があるため",
   mention_found:
     "本文にコードの外の `@名前` が残った(書き換えが落ち着かなかった)ため",
   leak_found: "本文から秘密の値らしきものが見つかったため",

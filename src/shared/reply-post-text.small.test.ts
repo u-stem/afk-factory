@@ -33,7 +33,7 @@ describe("replyPostLine of a reply", () => {
   test.each([
     [
       "local_path",
-      "本文に短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
+      "本文に、短い名前に書き換えられないこの Mac のパスかユーザー名があるため",
     ],
     ["leak_found", "本文から秘密の値らしきものが見つかったため"],
     ["leak_scan_failed", "秘密の値の走査を終えられなかったため"],
