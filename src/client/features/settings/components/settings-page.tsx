@@ -5,12 +5,14 @@ import { Page } from "@/client/components/page";
 import { PageTabs } from "@/client/components/page-tabs";
 
 /** 設定の画面のページ。 */
-export type SettingsView = "appearance" | "agent" | "notifications" | "mcp";
+export type SettingsView =
+  "appearance" | "agent" | "github" | "notifications" | "mcp";
 
-// タブの並び順。外観、エージェント、通知、MCP の順にする。
+// タブの並び順。外観、エージェント、GitHub、通知、MCP の順にする。
 const SETTINGS_TABS: readonly { view: SettingsView; label: string }[] = [
   { view: "appearance", label: "外観" },
   { view: "agent", label: "エージェント" },
+  { view: "github", label: "GitHub" },
   { view: "notifications", label: "通知" },
   { view: "mcp", label: "MCP" },
 ];
@@ -18,7 +20,7 @@ const SETTINGS_TABS: readonly { view: SettingsView; label: string }[] = [
 /**
  * 設定の画面の枠。見出しとタブを持ち、開いているページの本文を `children` に描く。
  *
- * 4つのページをまたいで残るよう、4つのページの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
+ * 5つのページをまたいで残るよう、5つのページの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
  * `view` は開いているページ、`links` はページごとの行き先(`linkOptions` で作る)である。
  * `children` は、開いているページの行(`SettingRow`)の並びである。
  * 最初の行は、上の線を引かない(`SettingRow`)。タブの下線と、2本並ぶため。そのため、行は同じ要素の直下に並べる。

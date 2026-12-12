@@ -343,6 +343,7 @@ describe("buildScenarios", () => {
 
   test.each([
     "/settings/agent",
+    "/settings/github",
     "/settings/notifications",
     "/settings/mcp",
   ] as const)(

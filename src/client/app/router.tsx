@@ -16,6 +16,7 @@ import { NotFoundPage } from "@/client/app/not-found-page";
 import { useShellSwitches } from "@/client/app/shell-switches";
 import { fetchFactory } from "@/client/features/factory/api/factory-api";
 import { AgentSettings } from "@/client/features/factory/components/agent-settings";
+import { GitHubSettings } from "@/client/features/factory/components/github-settings";
 import {
   fetchProduct,
   fetchProducts,
@@ -448,6 +449,9 @@ function SettingsRoute() {
   // 描いているページ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のページの本文が出ているため)。
   const onAgent =
     useMatch({ from: settingsAgentRoute.id, shouldThrow: false }) !== undefined;
+  const onGitHub =
+    useMatch({ from: settingsGitHubRoute.id, shouldThrow: false }) !==
+    undefined;
   const onNotifications =
     useMatch({ from: settingsNotificationsRoute.id, shouldThrow: false }) !==
     undefined;
@@ -458,15 +462,18 @@ function SettingsRoute() {
       view={
         onAgent
           ? "agent"
-          : onNotifications
-            ? "notifications"
-            : onMcp
-              ? "mcp"
-              : "appearance"
+          : onGitHub
+            ? "github"
+            : onNotifications
+              ? "notifications"
+              : onMcp
+                ? "mcp"
+                : "appearance"
       }
       links={{
         appearance: linkOptions({ to: "/settings" }),
         agent: linkOptions({ to: "/settings/agent" }),
+        github: linkOptions({ to: "/settings/github" }),
         notifications: linkOptions({ to: "/settings/notifications" }),
         mcp: linkOptions({ to: "/settings/mcp" }),
       }}
@@ -490,11 +497,27 @@ const settingsAgentRoute = createRoute({
 
 function SettingsAgentRoute() {
   // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
-  const { keepAwake, issueIntake, pullRequestReview } = useShellSwitches();
+  const { keepAwake } = useShellSwitches();
   return (
     <AgentSettings
       factory={rootRoute.useLoaderData<typeof router>().factory}
       keepAwake={keepAwake}
+    />
+  );
+}
+
+const settingsGitHubRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "github",
+  component: SettingsGitHubRoute,
+});
+
+function SettingsGitHubRoute() {
+  // 機能どうしは import しないので、ファクトリーの状態と、枠が持つ入切は app が渡す。
+  const { issueIntake, pullRequestReview } = useShellSwitches();
+  return (
+    <GitHubSettings
+      factory={rootRoute.useLoaderData<typeof router>().factory}
       issueIntake={issueIntake}
       pullRequestReview={pullRequestReview}
     />
@@ -780,6 +803,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute.addChildren([
     settingsAppearanceRoute,
     settingsAgentRoute,
+    settingsGitHubRoute,
     settingsNotificationsRoute,
     settingsMcpRoute,
   ]),

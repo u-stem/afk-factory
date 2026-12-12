@@ -2106,13 +2106,17 @@
         "rects": [
           {
             "x": 1624,
-            "y": 2219,
-            "width": 147,
+            "y": 1508,
+            "width": 205,
             "height": 42
           }
         ]
       }
     ]
+  },
+  "settings-github": {
+    "rects": [],
+    "clocks": []
   },
   "settings-notifications": {
     "rects": [],

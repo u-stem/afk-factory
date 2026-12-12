@@ -291,6 +291,7 @@ const PATHS = [
   ISSUE_CLOSED_RUNS_PATH,
   "/settings",
   "/settings/agent",
+  "/settings/github",
   "/settings/notifications",
   "/settings/mcp",
   "/nope",
