@@ -1841,8 +1841,12 @@ const watchImprovementProposals = createWatcher(
     log: (message) => {
       console.log(message);
     },
+    // 例外の文は書かない。保存先の例外の文には、問い合わせの値(説明、検証の名前)が入ることがあるため。名前だけを書く。
     onError: (error) => {
-      console.error("Error in the improvement proposal:", error);
+      console.error(
+        "Error in the improvement proposal:",
+        error instanceof Error ? error.name : "unknown",
+      );
     },
   }),
 );

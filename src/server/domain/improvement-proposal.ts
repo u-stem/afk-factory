@@ -242,7 +242,7 @@ export function chooseProposal(input: {
 const FAILURES = {
   setup_failed: {
     label: "準備のコマンドが通りませんでした",
-    passes: () => "準備のコマンドが、コマンドを変えずに通ること",
+    passes: () => "準備のコマンドが通ること",
   },
   checks_failed: {
     label: "検証が通りませんでした",

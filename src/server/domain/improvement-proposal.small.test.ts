@@ -481,6 +481,16 @@ describe("improvementProposalText", () => {
     ).not.toContain("通らなかった検証");
   });
 
+  test("does not ask that the setup commands stay unchanged", () => {
+    expect(
+      improvementProposalText({
+        ...CHOICE,
+        failureKind: "setup_failed",
+        failedCheck: null,
+      }).description,
+    ).not.toContain("変えずに通る");
+  });
+
   test("asks that the setup commands pass for a failure of the setup", () => {
     expect(
       improvementProposalText({
@@ -488,7 +498,7 @@ describe("improvementProposalText", () => {
         failureKind: "setup_failed",
         failedCheck: null,
       }).description,
-    ).toContain("- 準備のコマンドが、コマンドを変えずに通ること");
+    ).toContain("- 準備のコマンドが通ること");
   });
 
   test("asks for a trailer in the commits for a failure of the trailer", () => {
