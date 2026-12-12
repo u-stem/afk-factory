@@ -91,15 +91,27 @@ describe("workLaunches of an implementation", () => {
   });
 
   test("has commands with a description and commands without", () => {
-    const summaries = tools(entriesOf("implement", false))
+    const hasDescription = tools(entriesOf("implement", false))
       .filter((entry) => entry.name === "Bash")
-      .map((entry) => entry.summary?.mono);
-    expect(new Set(summaries)).toEqual(new Set([true, false]));
+      .map((entry) => entry.input.includes("description: "));
+    expect(new Set(hasDescription)).toEqual(new Set([true, false]));
   });
 
-  test("has twelve tool calls in a row", () => {
-    const kinds = entriesOf("implement", false).map((entry) => entry.kind);
-    expect(kinds.join(",")).toContain(Array(12).fill("tool").join(","));
+  test("shows every command as the command, in the code font", () => {
+    const monos = tools(entriesOf("implement", false))
+      .filter((entry) => entry.name === "Bash")
+      .map((entry) => entry.summary?.mono);
+    expect(new Set(monos)).toEqual(new Set([true]));
+  });
+
+  test("has exactly thirteen tool calls in a row", () => {
+    let run = 0;
+    let longest = 0;
+    for (const entry of entriesOf("implement", false)) {
+      run = entry.kind === "tool" ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    expect(longest).toBe(13);
   });
 
   test("ends with a long Markdown report", () => {
@@ -169,7 +181,7 @@ describe("structuredOutputLines", () => {
     ]);
   });
 
-  test("gives the call a result", () => {
-    expect(tools(entries)[0]?.result).not.toBeNull();
+  test("writes no result, as a real run may not", () => {
+    expect(tools(entries)[0]?.result).toBeNull();
   });
 });

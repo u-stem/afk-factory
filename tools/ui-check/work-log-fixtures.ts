@@ -6,6 +6,8 @@
  * 時刻は、`assistant` の行が `timestamp` に持つ。起動の印(`system/init`)と終わりの印(`result`)の `written_at` は、`fake-claude.ts` が足す。
  */
 
+import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+
 /** 作業の呼び出しの種類。`implement` は新しく始める呼び出し、`fix` は検証の失敗を直す続きの呼び出し、`revision` は修正依頼の呼び出し。 */
 export type WorkFlavor = "implement" | "fix" | "revision";
 
@@ -289,7 +291,7 @@ export function workLaunches(input: {
       },
       null,
     ),
-    // 説明のあるコマンドと、ないコマンドが、続けて12個並ぶ(最後の1つは、下で足すテストの流し直し)。
+    // 説明のあるコマンドと、ないコマンドが、ここから13個続けて並ぶ(最後の1つは、下で足すテストの流し直し)。
     // 本物の実行では、2つの文の間に、道具の行が5から20個ほど続く。長い並びが、1つの静かな塊として読めるかを撮る。
     ...bash(
       "toolu_fake_bash_3",
@@ -400,8 +402,10 @@ export function workLaunches(input: {
 /**
  * 構造化した答えを返させる呼び出し(PR の題と本文を頼む呼び出しなど)が、答えを出すために呼ぶ道具の行を作る。
  *
+ * 本物の実行では、この道具の呼び出しに、結果が続かないことがある(`read-audit.ts` の `NO_RESULT_TOOLS`)。偽の claude も、結果を書かない。
+ *
  * @param input `output` は答えの値で、道具の入力になる。`now` は呼び出しの行の時刻。
- * @returns 呼び出しと、その結果。
+ * @returns 呼び出しだけの行。
  */
 export function structuredOutputLines(input: {
   readonly output: unknown;
@@ -413,15 +417,10 @@ export function structuredOutputLines(input: {
       {
         type: "tool_use",
         id: "toolu_fake_structured",
-        name: "StructuredOutput",
+        name: STRUCTURED_OUTPUT_TOOL,
         input: input.output,
       },
       null,
-    ),
-    resultLine(
-      "toolu_fake_structured",
-      "Structured output provided successfully",
-      false,
     ),
   ];
 }
