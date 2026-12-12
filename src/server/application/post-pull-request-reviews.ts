@@ -50,7 +50,6 @@ import {
   hasReviewMarker,
   isFactoryReviewBody,
   judgePostMode,
-  mentionLine,
   pendingStatusDescription,
   placeFindings,
   REVIEW_DRAFT_WATCH_MS,
@@ -427,13 +426,11 @@ export function createPostPullRequestReviews(deps: {
       readonly textFindings: ReadonlySet<number>;
       readonly inlineCount: number;
       readonly clean: boolean;
-      readonly mention: string | null;
       readonly moved: boolean;
       readonly postId: string;
     },
   ): string {
     const common = {
-      mention: spec.mention,
       headSha: review.headSha,
       executed: review.report.executed,
       moved: spec.moved,
@@ -748,10 +745,6 @@ export function createPostPullRequestReviews(deps: {
       // 準備のときの設定と、今の設定の、厳しい方に合わせる。
       draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
-    const mention = mentionLine(settings.reviewMention, snapshot.viewerLogin, {
-      login: snapshot.authorLogin,
-      isViewer: authorIsViewer,
-    });
     // 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、指摘がないときだけ、指摘がないと言う。
     const clean =
       report.outcome === "reviewed" &&
@@ -795,7 +788,6 @@ export function createPostPullRequestReviews(deps: {
       textFindings: new Set(placement.text),
       inlineCount: comments.length,
       clean,
-      mention,
       moved,
       postId,
     };

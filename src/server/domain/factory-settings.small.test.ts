@@ -14,7 +14,6 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       issueIntake: false,
       pullRequestReview: false,
       pullRequestReviewPosting: false,
-      reviewMention: "self",
       reviewDraft: "others",
       timeLimitMinutes: 60,
       budgetUsd: 10,
@@ -53,10 +52,6 @@ describe("validateFactorySettingsChanges", () => {
     ["review draft all", { reviewDraft: "all" }],
     ["review draft others", { reviewDraft: "others" }],
     ["review draft none", { reviewDraft: "none" }],
-    ["review mention self", { reviewMention: "self" }],
-    ["review mention author", { reviewMention: "author" }],
-    ["review mention both", { reviewMention: "both" }],
-    ["review mention none", { reviewMention: "none" }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
   ])("accepts the value (%s)", (_case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
@@ -197,9 +192,6 @@ describe("validateFactorySettingsChanges", () => {
     ],
     ["reviewDraft", "an unknown word", { reviewDraft: "some" }],
     ["reviewDraft", "a boolean", { reviewDraft: true }],
-    ["reviewMention", "an unknown word", { reviewMention: "everyone" }],
-    ["reviewMention", "a number", { reviewMention: 1 }],
-    ["reviewMention", "null", { reviewMention: null }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(validateFactorySettingsChanges(input)).toEqual({
       ok: false,

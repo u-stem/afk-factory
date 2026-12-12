@@ -4,23 +4,8 @@ import {
 } from "@/server/domain/issue-label";
 import type { FieldError, Result } from "@/server/domain/validation";
 
-/** `ReviewMention` の値の一覧。画面の選択肢の並びでもある。 */
-const REVIEW_MENTIONS = ["self", "author", "both", "none"] as const;
-
 /** `ReviewDraft` の値の一覧。画面の選択肢の並びでもある。厳しい方から並べる。 */
 export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
-
-/**
- * レビューを書くときに、だれを呼ぶか。
- *
- * - `self`: ログインしているユーザー本人
- * - `author`: PR を書いた人。Bot は呼ばない
- * - `both`: 本人と、PR を書いた人
- * - `none`: だれも呼ばない
- *
- * 自分が書いた PR では、`author` と `both` は、自分だけを呼ぶ。`none` は、だれも呼ばないままである。
- */
-export type ReviewMention = (typeof REVIEW_MENTIONS)[number];
 
 /**
  * レビューを、送らない下書きで書くか、すぐ送るか。
@@ -53,8 +38,6 @@ export type FactorySettings = {
    * 「PR のレビュー」(`pullRequestReview`)が切れている間は、入っていても、書かない。既定は false。
    */
   readonly pullRequestReviewPosting: boolean;
-  /** レビューを書くときに、だれを `@` で呼ぶか(`ReviewMention`)。自分の PR では、`author` と `both` は自分だけを呼び、`none` はだれも呼ばない。 */
-  readonly reviewMention: ReviewMention;
   /** レビューを、下書き(未送信のレビュー)で書くか、すぐ送るか(`ReviewDraft`)。下書きは、利用者が GitHub で読んで、送る。既定は `others`。 */
   readonly reviewDraft: ReviewDraft;
   /** 1回の実行に使える時間の上限(分)。 */
@@ -78,7 +61,6 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   issueIntake: false,
   pullRequestReview: false,
   pullRequestReviewPosting: false,
-  reviewMention: "self",
   reviewDraft: "others",
   timeLimitMinutes: 60,
   budgetUsd: 10,
@@ -118,7 +100,6 @@ const TEXT_FIELDS = [
 
 // 選択肢の項目。ここにも真偽の項目にも文字の項目にもない項目が、数の項目になる。
 const CHOICE_FIELDS = [
-  "reviewMention",
   "reviewDraft",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
@@ -128,15 +109,6 @@ type NumberSettingKey = Exclude<
   | (typeof TEXT_FIELDS)[number]
   | (typeof CHOICE_FIELDS)[number]
 >;
-
-/**
- * 値が `ReviewMention` かを答える。DB の列は検査しないので、読み戻すときに使う。
- *
- * @param value 確かめる値。
- */
-function isReviewMention(value: unknown): value is ReviewMention {
-  return REVIEW_MENTIONS.some((mention) => mention === value);
-}
 
 /**
  * 値が `ReviewDraft` かを答える。DB の列は検査しないので、読み戻すときに使う。
@@ -196,9 +168,7 @@ export function validateFactorySettingsChanges(
   for (const field of CHOICE_FIELDS) {
     const sent = input[field];
     if (sent === undefined) continue;
-    if (field === "reviewMention" && isReviewMention(sent)) value[field] = sent;
-    else if (field === "reviewDraft" && isReviewDraft(sent))
-      value[field] = sent;
+    if (isReviewDraft(sent)) value[field] = sent;
     else errors.push({ field, code: "invalid_value" });
   }
 

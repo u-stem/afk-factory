@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` DROP COLUMN `review_mention`;

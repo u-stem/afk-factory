@@ -62,9 +62,9 @@
   - 切る操作も、画面だけに残す
     - 理由は、Issue からの追加と同じである
 - レビューの投稿の設定
-  - 設定の項目は `pullRequestReviewPosting`、`reviewMention`、`reviewDraft` である
+  - 設定の項目は `pullRequestReviewPosting`、`reviewDraft` である
   - 入れると、ファクトリーが、利用者のログインで、GitHub に書くようになる
-  - 3つとも、画面だけに残す
+  - 2つとも、画面だけに残す
     - 理由は、PR のレビューの入切と同じである
     - ⌘K（コマンドパレット）にも、置かない
   - MCP の入口の入力にも、結果にも出さない
