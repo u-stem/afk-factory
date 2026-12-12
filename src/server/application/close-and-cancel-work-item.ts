@@ -29,7 +29,8 @@ export type CloseAndCancelWorkItem = (
  * 1. PR を閉じ、項目を中止にする(`createCloseWorkItemPullRequest`)。守る条件と、競合したときの扱いは、そちらにある。
  * 2. PR を作った実行の worktree とローカルのブランチを消す。PR の取り込みが、閉じた PR の項目に行う片付けと同じである。
  *    消せなければ、片付けの予定に残して次の回に任せ、成功を返す。PR の結果を項目に出すことを優先する。
- * 取り込みが先に中止にしていても、2 は行う。消す操作は、消えた後は何もしない。
+ * 取り込みが先に中止にしたとき(`finishedByThis` が偽)は、2 を行わない。取り込みが、自分で中止にした後に、同じ片付けを行うため。
+ * 重ねて消すと、同じ複製で git が並んで動く。やり直しが同じブランチの名前を選び直した後なら、新しい実行のブランチを、名前で消してしまう。
  * 中止にできなかったとき(`closed_not_finished`)は、worktree を消さない。動いている修正の実行が使っている。
  *
  * @param deps 作業項目と実行の保存先、PR と git の ports、片付けの予定の保存先、実行の場所の置き場、時刻の ports、失敗を記録する関数。
@@ -57,6 +58,7 @@ export function createCloseAndCancelWorkItem(deps: {
     const closed = await closeWorkItemPullRequest(id, input);
     if (!closed.ok) return closed;
     const { origin } = closed;
+    if (!closed.finishedByThis) return { ok: true };
     try {
       await deps.git.removeWorktree(
         origin.repository,

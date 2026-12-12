@@ -267,6 +267,43 @@ describe("createCloseAndCancelWorkItem", () => {
     ).toEqual({ ok: false, reason: "pr_changed" });
   });
 
+  test.each(["merged", "closed"] as const)(
+    "answers conflict when the pull request already %s",
+    async (state) => {
+      const { closeAndCancel } = setUp({ status: { state } });
+
+      expect(await closeAndCancel("item-1", INPUT)).toEqual({
+        ok: false,
+        reason: "conflict",
+      });
+    },
+  );
+
+  test("closes and removes nothing when the pull request already ended", async () => {
+    const { closeAndCancel, steps } = setUp({ status: { state: "closed" } });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(steps).toEqual(["state"]);
+  });
+
+  test("answers close_failed when the state of the pull request cannot be read", async () => {
+    const { closeAndCancel } = setUp({ status: undefined });
+
+    expect(await closeAndCancel("item-1", INPUT)).toEqual({
+      ok: false,
+      reason: "close_failed",
+    });
+  });
+
+  test("closes nothing when the state of the pull request cannot be read", async () => {
+    const { closeAndCancel, steps } = setUp({ status: undefined });
+
+    await closeAndCancel("item-1", INPUT);
+
+    expect(steps).toEqual(["state"]);
+  });
+
   test("changes nothing when it refuses", async () => {
     const { closeAndCancel, steps } = setUp({ stored: item("running") });
 
@@ -355,14 +392,23 @@ describe("createCloseAndCancelWorkItem", () => {
       ]);
     });
 
-    test("removes the worktree again, which does nothing when the sync did", async () => {
+    test("leaves the worktree and the branch to the sync, which cleans up after its own finish", async () => {
       const { closeAndCancel, steps } = setUp(sync);
 
       await closeAndCancel("item-1", INPUT);
 
-      expect(steps).toContain(
-        "remove acme/web /data/runs/run-1/worktree feature/afk-12",
-      );
+      expect(steps.some((step) => step.startsWith("remove"))).toBe(false);
+    });
+
+    test("schedules no clean-up either", async () => {
+      const { closeAndCancel, scheduled } = setUp({
+        ...sync,
+        removeError: new Error("busy"),
+      });
+
+      await closeAndCancel("item-1", INPUT);
+
+      expect(scheduled).toEqual([]);
     });
   });
 

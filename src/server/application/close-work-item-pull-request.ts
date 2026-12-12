@@ -24,7 +24,16 @@ export type CloseRefusal =
   | "closed_not_finished";
 
 type CloseWorkItemPullRequestResult =
-  | { readonly ok: true; readonly origin: InReviewRun }
+  | {
+      readonly ok: true;
+      readonly origin: InReviewRun;
+      /**
+       * 項目を中止にしたのが、このユースケース自身か。
+       *
+       * 偽なら、PR の取り込みが先に中止にした。取り込みが、作業のフォルダの片付けも行う。
+       */
+      readonly finishedByThis: boolean;
+    }
   | { readonly ok: false; readonly reason: CloseRefusal };
 
 export type CloseWorkItemPullRequest = (
@@ -65,12 +74,13 @@ const CLOSED_NOT_FINISHED = {
  * - 閉じた後に、それ以外の形で項目が終わっていない(修正の実行が始まって進行中か一時停止、など)ときは、`closed_not_finished` を返す。
  *   PR は閉じている。項目は、次の PR の取り込みが追いつく。閉じた理由は、画面の「状況」タブで選べる。
  * 読み直しから書き込みまで、await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、一続きになる。
- * 負けた側は、作業のフォルダも、ブランチも消さない。作業のフォルダの片付けは、呼んだ側が行う。
+ * 負けた側は、作業のフォルダも、ブランチも消さない。
+ * 作業のフォルダの片付けは、呼んだ側が行う。ただし、取り込みが先に中止にしたとき(`finishedByThis` が偽)は、取り込みが片付けるので、行わない。
  *
  * @param deps 作業項目と実行の保存先、PR の ports、時刻の ports、失敗を記録する関数。
  *   `onError` は、PR を閉じられなかった理由を記録する。
  * @returns 項目がなければ `not_found` を、確認待ちでないか PR を作った実行がなければ `not_closable` を、PR の番号が確かめたものと違えば `pr_changed` を、PR が開いていないか閉じる前に項目が動いていれば `conflict` を、PR を閉じられなければ `close_failed` か `close_unconfirmed` を、閉じた後に項目を終えられなければ `closed_not_finished` を返す関数。
- *   項目が中止になれば、PR を作った実行とともに成功を返す。
+ *   項目が中止になれば、PR を作った実行と、中止にしたのが自分かを、成功とともに返す。
  */
 export function createCloseWorkItemPullRequest(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "finish">;
@@ -121,7 +131,7 @@ export function createCloseWorkItemPullRequest(deps: {
         run: { closeReason: input.closeReason },
         withdrawRequests: true,
       });
-      if (finished) return { ok: true, origin };
+      if (finished) return { ok: true, origin, finishedByThis: true };
     }
     // 取り込みが、閉じている間に、この PR の終わりとして項目を中止にしていれば、人が選んだ理由を足して、成功とする。
     if (!canceledByPullRequestOf(deps, id, origin.id)) {
@@ -131,7 +141,7 @@ export function createCloseWorkItemPullRequest(deps: {
     if (deps.runs.findById(origin.id)?.closeReason === null) {
       deps.runs.update(origin.id, { closeReason: input.closeReason });
     }
-    return { ok: true, origin };
+    return { ok: true, origin, finishedByThis: false };
   };
 }
 

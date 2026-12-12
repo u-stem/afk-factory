@@ -404,13 +404,13 @@ describe("closing a pull request and canceling", () => {
       expect(runs.findById("run-1")?.closeReason).toBe("approach");
     });
 
-    test("removes the worktree by the sync and again by the cancel", async () => {
+    test("removes the worktree only once, by the sync", async () => {
       const { closeAndCancel, log } = build({ whileClosing: (sync) => sync() });
       inReview();
 
       await closeAndCancel("item-a", INPUT);
 
-      expect(log).toEqual(["close", REMOVED, REMOVED]);
+      expect(log).toEqual(["close", REMOVED]);
     });
   });
 });
