@@ -19,6 +19,14 @@ type MoreAction = {
   readonly destructive?: boolean;
   readonly onSelect: () => void;
   /**
+   * ダイアログを開く操作なら true。選ぶと、メニューが閉じ終えて、フォーカスが「…」へ戻ってから、`onSelect` を呼ぶ。
+   *
+   * 閉じる動きの間にダイアログを開くと、メニューとダイアログが重なる。
+   * 開く前の要素が「…」になるので、ダイアログを閉じると、「…」へ戻れる。
+   * `focusAfterClose` とは、同時に使わない。
+   */
+  readonly opensDialog?: boolean;
+  /**
    * 選んだ後、メニューが閉じ終えたときにフォーカスを移す関数。省くと、「…」へ戻す(Radix の既定)。
    *
    * 選ぶと「…」ごと消える操作(行を外すなど)に使う。
@@ -33,6 +41,7 @@ type MoreAction = {
  * 中身が1つでもメニューにする。確認を出さない操作で、誤って押さないための1手になるため。
  * 閉じる動きの間に選ばれた操作は、無視する。
  * 選んだ操作が `focusAfterClose` を持てば、閉じ終えたときに「…」へ戻さず、その関数でフォーカスを移す。
+ * 選んだ操作が `opensDialog` を持てば、閉じ終えて「…」へフォーカスが戻ってから、操作を行う。
  *
  * @param label 「…」の読み上げの名前。
  * @param actions メニューに並べる操作。上から順に並ぶ。
@@ -47,6 +56,7 @@ export function MoreActionsMenu({
   const [open, setOpen] = useState(false);
   // 選ばれた操作。閉じ終えたときのフォーカスの移し先を決めるのに使う。
   const selected = useRef<MoreAction | undefined>(undefined);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -56,6 +66,7 @@ export function MoreActionsMenu({
       */}
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           variant="ghost"
           size="icon-sm"
           aria-label={label}
@@ -69,6 +80,13 @@ export function MoreActionsMenu({
         onCloseAutoFocus={(event) => {
           const action = selected.current;
           selected.current = undefined;
+          if (action?.opensDialog === true) {
+            // 開く前の要素を「…」にするため、フォーカスを戻してから開く。
+            event.preventDefault();
+            trigger.current?.focus();
+            action.onSelect();
+            return;
+          }
           const focusAfterClose = action?.focusAfterClose;
           if (focusAfterClose === undefined) return;
           event.preventDefault();
@@ -84,7 +102,7 @@ export function MoreActionsMenu({
               // 確認を出さない操作があるので、閉じ始めてからの選択は無視する。
               if (!open) return;
               selected.current = action;
-              action.onSelect();
+              if (action.opensDialog !== true) action.onSelect();
             }}
           >
             <action.icon />

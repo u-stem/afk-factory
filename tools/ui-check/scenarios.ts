@@ -382,8 +382,10 @@ export type SeededIds = {
  * - `add-readiness-stale-missing`: `add-readiness-missing` の後に、説明へ文を足す。足りないものの結果の終わりに、入力を変える前のものだと添える行が足される
  * - `add-readiness-stale`: `add-readiness-ready` の後に、説明へ文を足す。結果は残り、入力を変える前のものだと添える
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
- * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(確認待ちの「やり直す」のボタンを押す)。理由は選ばない
+ * - `more-menu`: 上の帯の「…」のメニューを開く。確認待ちでは、帯に収まらない「やり直す」が出る
+ * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(「…」のメニューの「やり直す」を選ぶ)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
+ * - `close-and-cancel`: PR を閉じて中止にする確認のダイアログを開く(確認待ちの「中止」のボタンを押す)。理由は選ばない
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
  * - `log-open-tool`: 作業ログのタブで、最初の道具の行(Grep)を開く
  * - `log-fold-section`: 作業ログのタブで、最初の起動の区切り(実装)を閉じる。エラーの道具の呼び出しを持つので、見出しに「エラーあり」が出る
@@ -404,8 +406,10 @@ export type Opener =
   | "add-readiness-stale"
   | "add-readiness-stale-missing"
   | "request-changes"
+  | "more-menu"
   | "close-and-retry"
   | "close-and-retry-reason"
+  | "close-and-cancel"
   | "create-extension"
   | "log-open-tool"
   | "log-fold-section"
@@ -431,9 +435,12 @@ const OPENER_PAGES: readonly (readonly [
   // 修正が続いていない項目と、3回続いた項目の、2つのダイアログを撮る。
   ["request-changes", REVIEW_ITEM_PATH, undefined],
   ["request-changes", REVISED_ITEM_PATH, undefined],
-  // 閉じる理由を選ぶ前と、選んだ後の、確認のダイアログ。
+  // 帯に収まらない「やり直す」を持つ「…」のメニューと、その「やり直す」と「中止」の確認のダイアログ。
+  // 「やり直す」は、閉じる理由を選ぶ前と、選んだ後を撮る。
+  ["more-menu", REVIEW_ITEM_PATH, undefined],
   ["close-and-retry", REVIEW_ITEM_PATH, undefined],
   ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
+  ["close-and-cancel", REVIEW_ITEM_PATH, undefined],
   // 拡張リポジトリを結んでいない「ストア」の設定の画面から、作るダイアログ。
   ["create-extension", STORE_SETTINGS_PATH, undefined],
   // 作業ログのタブで、最初の道具の行を開く。文と、閉じた道具の行の並びと、開いた行が、1枚に写る。

@@ -125,8 +125,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 416 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(416);
+  test("takes 424 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(424);
   });
 
   test("never takes the same shot twice", () => {
@@ -265,6 +265,20 @@ describe("buildScenarios", () => {
     );
   });
 
+  test("shoots the confirm dialog of closing the pull request and canceling", () => {
+    const shots = buildScenarios({ path: REVIEW_ITEM_PATH }).filter(
+      (s) => s.opener === "close-and-cancel",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the menu that holds the retry the bar has no room for", () => {
+    const shots = buildScenarios({ path: REVIEW_ITEM_PATH }).filter(
+      (s) => s.opener === "more-menu",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the add dialogs from the store page in both themes and widths", () => {
     const shots = buildScenarios({ path: STORE_PATH }).filter(
       (s) => s.opener !== undefined,
@@ -380,7 +394,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(402);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(410);
   });
 
   test("uses the requested width for the accent sweep too", () => {

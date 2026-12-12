@@ -4,6 +4,8 @@ import { readFieldErrors, toActionResult } from "@/client/lib/api-result";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
 import {
+  type CloseAndCancelConflict,
+  closeAndCancelConflictOf,
   type CloseAndRetryConflict,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
@@ -695,19 +697,19 @@ export async function requestConflictResolution(
 }
 
 /**
- * PR を閉じてやり直した結果。
+ * PR を閉じてやり直した結果と、PR を閉じて中止にした結果。違いは、断られ方(`Conflict`)だけである。
  *
- * `conflict` は今の状態ではできないこと(409)で、断られ方(`CloseAndRetryConflict`)を持つ。
+ * `conflict` は今の状態ではできないこと(409)で、断られ方を持つ。
  * `close_failed` は、gh が終わりを返し、PR を閉じさせなかったこと(503)で、何も変わっていない。
  * `close_unconfirmed` は、gh が終わりを返さなかったこと(503)で、PR が閉じたかは分からない。
  * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
-export type CloseAndRetryResult =
+type ClosePullRequestResult<Conflict> =
   | { readonly ok: true }
   | {
       readonly ok: false;
       readonly reason: "conflict";
-      readonly conflict: CloseAndRetryConflict;
+      readonly conflict: Conflict;
     }
   | {
       readonly ok: false;
@@ -718,6 +720,43 @@ export type CloseAndRetryResult =
         | "network"
         | "server";
     };
+
+/** PR を閉じてやり直した結果。断られ方は `CloseAndRetryConflict`。 */
+export type CloseAndRetryResult = ClosePullRequestResult<CloseAndRetryConflict>;
+
+/** PR を閉じて中止にした結果。断られ方は `CloseAndCancelConflict`。 */
+export type CloseAndCancelResult =
+  ClosePullRequestResult<CloseAndCancelConflict>;
+
+// PR を閉じる操作の応答を、結果に読む。409 の断られ方は、操作ごとの読み方(`readConflict`)で読む。
+async function closeResultOf<Conflict>(
+  response: {
+    readonly status: number;
+    readonly json: () => Promise<unknown>;
+  },
+  readConflict: (payload: unknown) => Conflict,
+): Promise<ClosePullRequestResult<Conflict>> {
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (status === 503) {
+    // 本文を読めないときは、何が起きたか分からない。閉じていないとは言わず、サーバーの失敗にする。
+    const payload = await response.json().catch(() => undefined);
+    const code = closeFailureCodeOf(payload);
+    return { ok: false, reason: code ?? "server" };
+  }
+  if (status === 409) {
+    // JSON として読めなければ、閉じる前に断られたものとして扱う。読み直すので、今の状態が出る。
+    const payload = await response.json().catch(() => undefined);
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: readConflict(payload),
+    };
+  }
+  return { ok: false, reason: "server" };
+}
 
 /**
  * 確認待ちの作業項目の PR を閉じ、最初からやり直す。
@@ -741,26 +780,32 @@ export async function closeAndRetryWorkItem(
     })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };
-  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
-  const status: number = response.status;
-  if (status === 204) return { ok: true };
-  if (status === 404) return { ok: false, reason: "not_found" };
-  if (status === 503) {
-    // 本文を読めないときは、何が起きたか分からない。閉じていないとは言わず、サーバーの失敗にする。
-    const payload = await response.json().catch(() => undefined);
-    const code = closeFailureCodeOf(payload);
-    return { ok: false, reason: code ?? "server" };
-  }
-  if (response.status === 409) {
-    // JSON として読めなければ、閉じる前に断られたものとして扱う。読み直すので、今の状態が出る。
-    const payload = await response.json().catch(() => undefined);
-    return {
-      ok: false,
-      reason: "conflict",
-      conflict: closeAndRetryConflictOf(payload),
-    };
-  }
-  return { ok: false, reason: "server" };
+  return closeResultOf(response, closeAndRetryConflictOf);
+}
+
+/**
+ * 確認待ちの作業項目の PR を閉じ、項目を中止にする。
+ *
+ * 失敗しても例外は投げず、理由を返す。ダイアログが、選んだ理由を残したまま、エラーを出すため。
+ *
+ * @param id 作業項目の ID。
+ * @param reason PR を閉じた理由。
+ * @param prNumber 人が確かめた PR の番号。ダイアログが開いたときに見せた番号である。今の PR と違えば、サーバーは何も閉じない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function closeAndCancelWorkItem(
+  id: string,
+  reason: CloseReason,
+  prNumber: number,
+): Promise<CloseAndCancelResult> {
+  const response = await workItems[":id"]["close-and-cancel"]
+    .$post({
+      param: { id: encodeURIComponent(id) },
+      json: { reason, prNumber },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  return closeResultOf(response, closeAndCancelConflictOf);
 }
 
 /**

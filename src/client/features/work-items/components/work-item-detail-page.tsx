@@ -43,7 +43,7 @@ import type {
   WorkLog,
 } from "@/client/features/work-items/api/work-items-api";
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
-import { CloseAndRetryDialog } from "@/client/features/work-items/components/close-and-retry-dialog";
+import { ClosePullRequestDialog } from "@/client/features/work-items/components/close-pull-request-dialog";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
@@ -90,6 +90,7 @@ import {
   type ItemAction,
   itemActionsOf,
   requestAvailabilityOf,
+  splitActionsForBar,
 } from "@/client/features/work-items/lib/item-actions";
 import { nextPullRequestCheckText } from "@/client/features/work-items/lib/next-check";
 import {
@@ -281,9 +282,17 @@ const ACTION_ICONS = {
   retry: RotateCcwIcon,
   requestChanges: MessageSquareTextIcon,
   closeAndRetry: RotateCcwIcon,
+  closeAndCancel: CircleSlashIcon,
   withdraw: MessageSquareXIcon,
   confirm: CheckIcon,
 } as const satisfies Record<ItemAction, LucideIcon>;
+
+// 押すと、確認か入力のダイアログを開く操作。⌘K では、ダイアログが最初の欄へフォーカスを移す。「…」のメニューからは、メニューが閉じ終えてから開く。
+const OPENS_DIALOG: ReadonlySet<ItemAction> = new Set([
+  "requestChanges",
+  "closeAndRetry",
+  "closeAndCancel",
+]);
 
 // ボタンの形。理由は docs/ui/detail.md の「状態の操作」にある。
 const ACTION_VARIANTS = {
@@ -295,6 +304,7 @@ const ACTION_VARIANTS = {
   retry: "outline",
   requestChanges: "outline",
   closeAndRetry: "outline",
+  closeAndCancel: "ghost",
   withdraw: "ghost",
   confirm: "outline",
 } as const satisfies Record<ItemAction, "outline" | "ghost">;
@@ -434,10 +444,10 @@ function ActionGroup({
           )}
         </AnimatePresence>
       </div>
-      {layout.cancel && (
+      {layout.cancel !== null && (
         <ActionButton
-          action="cancel"
-          control={controls.cancel}
+          action={layout.cancel}
+          control={controls[layout.cancel]}
           opened={opened}
           groupPresent={groupPresent}
         />
@@ -946,6 +956,7 @@ function WorkItemDetailView({
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
   const closeAndRetryDialog = useScreenDialog();
+  const closeAndCancelDialog = useScreenDialog();
   const withdrawDialog = useScreenDialog();
   // 状態の操作の組。修正依頼のダイアログが、依頼に成功して閉じたときに、入れ替わった操作へフォーカスを移す。
   const actionsGroup = useRef<HTMLDivElement>(null);
@@ -1048,6 +1059,16 @@ function WorkItemDetailView({
     }),
     [setCloseAndRetryOpen],
   );
+  const { setOpen: setCloseAndCancelOpen } = closeAndCancelDialog;
+  // 確認待ちの「中止」も、確認のダイアログを開く。PR を閉じるので、押しただけでは進めない。
+  const closeAndCancel = useMemo<ActionControl>(
+    () => ({
+      saving: false,
+      pending: false,
+      start: async () => setCloseAndCancelOpen(true),
+    }),
+    [setCloseAndCancelOpen],
+  );
   const controls = useMemo(
     () => ({
       hold,
@@ -1058,6 +1079,7 @@ function WorkItemDetailView({
       retry,
       requestChanges,
       closeAndRetry,
+      closeAndCancel,
       withdraw: withdrawControl,
       confirm,
     }),
@@ -1070,6 +1092,7 @@ function WorkItemDetailView({
       retry,
       requestChanges,
       closeAndRetry,
+      closeAndCancel,
       withdrawControl,
       confirm,
     ],
@@ -1086,6 +1109,11 @@ function WorkItemDetailView({
       ),
     [item.status, resumeHidden, request, item.confirmRunId],
   );
+  // 帯には2つまで置く。収まらない分は、「…」のメニューへ移す。⌘K には、どちらの操作も並べる。
+  const { bar, overflow } = useMemo(
+    () => splitActionsForBar(actions),
+    [actions],
+  );
   // コマンドは、始める関数だけを見る。保存中の表示が替わるたびに、コマンドを作り直さないため。
   const starts = useMemo(
     () => ({
@@ -1097,6 +1125,7 @@ function WorkItemDetailView({
       retry: retry.start,
       requestChanges: requestChanges.start,
       closeAndRetry: closeAndRetry.start,
+      closeAndCancel: closeAndCancel.start,
       withdraw: withdrawControl.start,
       confirm: confirm.start,
     }),
@@ -1109,6 +1138,7 @@ function WorkItemDetailView({
       retry.start,
       requestChanges.start,
       closeAndRetry.start,
+      closeAndCancel.start,
       withdrawControl.start,
       confirm.start,
     ],
@@ -1117,14 +1147,14 @@ function WorkItemDetailView({
     () => ({
       heading: "この項目",
       commands: [
-        // 上の帯のボタンと同じ操作を、同じ順に置く。
+        // 上の帯のボタンと同じ操作を、同じ順に置き、「…」のメニューの操作を続ける。
         ...actions.map((action) => ({
           id: action,
           label: ITEM_ACTION_LABELS[action],
           icon: ACTION_ICONS[action],
           keywords: ITEM_ACTION_KEYWORDS[action],
           // ダイアログを開くコマンドは、ダイアログが最初の欄へフォーカスを移す。
-          movesFocus: action === "requestChanges" || action === "closeAndRetry",
+          movesFocus: OPENS_DIALOG.has(action),
           onSelect: starts[action],
         })),
         {
@@ -1143,7 +1173,7 @@ function WorkItemDetailView({
     <>
       <Page
         back={parent}
-        // 状態の操作(最大2つ)、「編集」、「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
+        // 状態の操作(帯には最大2つ)、「編集」、「…」を、320px の幅でも1行に収めるため、狭い幅では「戻る」を矢印だけにする。
         compactBack
         title={item.title}
         aside={
@@ -1188,7 +1218,7 @@ function WorkItemDetailView({
           <div className="flex items-center gap-1 max-sm:gap-0.5">
             {/* 状態でできる操作。状態が変わったら、変わる部分を不透明度で入れ替える。「中止」が残る間は、「中止」を動かさない(ActionButtons)。 */}
             <ActionButtons
-              actions={actions}
+              actions={bar}
               controls={controls}
               groupRef={actionsGroup}
             />
@@ -1214,10 +1244,18 @@ function WorkItemDetailView({
                 </m.button>
               </Button>
             )}
+            {/* 帯に収まらない状態の操作は、削除の前に並べる。確認のダイアログを開く操作なので、メニューが閉じ終えてから開く。 */}
             {/* 削除を選ぶと一覧へ移る。消した項目の行はもう一覧にないので、フォーカスは一覧の見出しへ移る。 */}
             <MoreActionsMenu
               label="その他の操作"
               actions={[
+                ...overflow.map((action) => ({
+                  id: action,
+                  label: ITEM_ACTION_LABELS[action],
+                  icon: ACTION_ICONS[action],
+                  opensDialog: OPENS_DIALOG.has(action),
+                  onSelect: starts[action],
+                })),
                 {
                   id: "delete",
                   label: "削除",
@@ -1339,10 +1377,18 @@ function WorkItemDetailView({
         }}
         focusActions={() => focusCurrentAction(actionsGroup.current)}
       />
-      <CloseAndRetryDialog
+      <ClosePullRequestDialog
+        mode="retry"
         itemId={item.id}
         prNumber={pullRequest?.number ?? null}
         dialog={closeAndRetryDialog}
+        focusActions={() => focusCurrentAction(actionsGroup.current)}
+      />
+      <ClosePullRequestDialog
+        mode="cancel"
+        itemId={item.id}
+        prNumber={pullRequest?.number ?? null}
+        dialog={closeAndCancelDialog}
         focusActions={() => focusCurrentAction(actionsGroup.current)}
       />
     </>
