@@ -29,13 +29,18 @@ afterEach(() => {
 // 作業項目と、PR を作った実行を足す。`merged` の時刻を渡すと、その時刻に PR のマージを取り込んだ履歴も足す。
 function addMerge(
   id: string,
-  options: { changes?: RunChanges; merged?: Date; reason?: string } = {},
+  options: {
+    changes?: RunChanges;
+    merged?: Date;
+    reason?: string;
+    kind?: "feature" | "bug" | "setup";
+  } = {},
 ) {
   createSqliteWorkItemRepository(db).add({
     id: `item-${id}`,
     source: "ui",
     title: `Title of ${id}`,
-    kind: "feature",
+    kind: options.kind ?? "feature",
     description: "",
     productId: null,
     repository: null,
@@ -128,6 +133,24 @@ describe("listWatched", () => {
     expect(
       createSqlitePostMergeWatchStore(db).listWatched(CREATED_AT.getTime()),
     ).toEqual([]);
+  });
+
+  test("leaves out a merge of a setup item", () => {
+    addMerge("run-1", { merged: MERGED_AT, kind: "setup" });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).listWatched(CREATED_AT.getTime()),
+    ).toEqual([]);
+  });
+
+  test("returns a merge of an item of the implementation flow other than a feature", () => {
+    addMerge("run-1", { merged: MERGED_AT, kind: "bug" });
+
+    expect(
+      createSqlitePostMergeWatchStore(db)
+        .listWatched(CREATED_AT.getTime())
+        .map((merge) => merge.runId),
+    ).toEqual(["run-1"]);
   });
 
   test("leaves out a run whose pull request was closed", () => {

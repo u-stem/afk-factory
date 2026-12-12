@@ -1,12 +1,32 @@
-import { and, asc, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import type {
   PostMergeWatchStore,
   WatchedMerge,
 } from "@/server/application/ports/post-merge-watch-store";
 import { isPostMergeCi } from "@/server/domain/post-merge";
+import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { runs, workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import {
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
+
+// 見張るのは、実装の流れの項目の PR だけにする。初期設定の項目の PR は、マージの後の数字に入れない(`sqlite-metrics-source.ts` と同じ決め)。
+const IMPLEMENTATION_KINDS = WORK_ITEM_KINDS.filter(
+  (kind) => flowOf(kind) === "implementation",
+);
 
 /**
  * SQLite に保存する `PostMergeWatchStore` を作る。
@@ -32,6 +52,7 @@ export function createSqlitePostMergeWatchStore(
           revertedAt: runs.revertedAt,
         })
         .from(runs)
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
         .innerJoin(
           workItemStatusChanges,
           and(
@@ -41,6 +62,7 @@ export function createSqlitePostMergeWatchStore(
         )
         .where(
           and(
+            inArray(workItems.kind, IMPLEMENTATION_KINDS),
             isNotNull(runs.mergeCommitSha),
             isNotNull(runs.prNumber),
             gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
