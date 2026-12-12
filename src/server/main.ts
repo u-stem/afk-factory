@@ -194,6 +194,7 @@ import {
   createScratchSpaces,
 } from "@/server/infrastructure/scratch-spaces";
 import { createShellCommandRunner } from "@/server/infrastructure/shell-command-runner";
+import { checkStartIsolation } from "@/server/infrastructure/start-isolation";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import {
@@ -205,6 +206,14 @@ import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { createMcp } from "@/server/presentation/mcp";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
+
+// 何よりも先に確かめる。DB もフォルダも、これより前には開かず、作らない。
+// 本番モードで DB とデータのフォルダの片方だけを動かすと、試験用のつもりのサーバーが、本物の側に書く。
+const isolation = checkStartIsolation(process.env);
+if (!isolation.ok) {
+  console.error(isolation.message);
+  process.exit(1);
+}
 
 const REPOSITORY_ROOT = join(import.meta.dir, "..", "..");
 const packageVersion = await readPackageVersion(REPOSITORY_ROOT);

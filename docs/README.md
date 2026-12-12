@@ -46,7 +46,7 @@
     - 内容は、どの操作をどの入口に出すか、分類表、検査、MCP の入口の作りである
   - フロントエンドの作り方（loader の読み直し、動きの道具の使い方）: [docs/development/frontend.md](./development/frontend.md)
   - DB の設計（テーブル、制約、DB の場所の決め方、マイグレーションの運用）: [docs/development/database.md](./development/database.md)
-  - テストの決まり: [docs/development/testing.md](./development/testing.md)
+  - テストの決まりと、別のサーバーで確かめる手順: [docs/development/testing.md](./development/testing.md)
   - 文書の書き方（基準、基準からの外れ、機械で確かめない決まり）: [docs/development/writing.md](./development/writing.md)
   - 画面の撮影（`bun ui-check`）の使い方、撮れるものと撮れないもの: [docs/development/ui-check.md](./development/ui-check.md)
 - 画面の決まり: [docs/ui/](./ui/)

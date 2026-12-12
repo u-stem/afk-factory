@@ -82,6 +82,8 @@ function passEdits(
   const blocks: Span[] = [];
   // 書き換えない範囲。`suggestion` の囲み。GitHub は、中の文字をそのまま、直す提案として使う。
   const kept: Span[] = [];
+  // バッククォートの範囲の、始まりの位置。
+  const inlineStarts: number[] = [];
   walkSpans(root, (node, span) => {
     if (node.type === "code") {
       code.push(span);
@@ -91,6 +93,7 @@ function passEdits(
     }
     if (node.type === "inlineCode") {
       code.push(span);
+      inlineStarts.push(span.start);
       return false;
     }
     return true;
@@ -126,6 +129,7 @@ function passEdits(
         return true;
     }
   });
+  edits.push(...urlGlueEdits(text, inlineStarts));
   edits.push(...commandStartEdits(text, code));
   for (const match of localFolderMatches(text, names)) {
     if (findOverlap(kept, match.start, match.end) === undefined) {
@@ -134,6 +138,43 @@ function passEdits(
         end: match.end,
         text: match.placeholder,
       });
+    }
+  }
+  return edits;
+}
+
+// バッククォートの範囲の前に、空白を足す書き換え。
+// URL のようにみえる語の末尾に、バッククォートが続くと、GitHub は、その範囲を、コードの範囲として開かない。
+// 開かないと、中の `@名前` が、地の文になる。ここの読み方は、開くものとして読むので、食い違う。
+// URL のようにみえる語は、空白で区切った並びのうち、`://` を含むものである。
+// `www.` で始まる語は、ここの読み方が、バッククォートまで含めて、1つの自動リンクとして読む。ここには来ない。
+function urlGlueEdits(
+  text: string,
+  starts: readonly number[],
+): readonly Edit[] {
+  if (starts.length === 0) return [];
+  // 空白で区切った並びを、始まりの順に求める。範囲ごとに、後ろへ戻って探すと、長い並びで遅くなる。
+  const runs = [...text.matchAll(/\S+/g)].map((run) => ({
+    start: run.index,
+    end: run.index + run[0].length,
+    // `://` の末尾の位置。なければ -1。
+    scheme:
+      run[0].indexOf("://") === -1 ? -1 : run.index + run[0].indexOf("://") + 3,
+  }));
+  const edits: Edit[] = [];
+  let at = 0;
+  for (const start of starts) {
+    // 直前の文字が、空白でないときだけ。直前の文字を含む並びを探す(位置は、前から後ろの順)。
+    let run = runs[at];
+    while (run !== undefined && run.end < start) {
+      at += 1;
+      run = runs[at];
+    }
+    if (run === undefined || run.start >= start) continue;
+    // 直前の文字が、ASCII でなければ、GitHub も、範囲を開く。
+    if (text.charCodeAt(start - 1) > 127) continue;
+    if (run.scheme !== -1 && run.scheme <= start) {
+      edits.push({ start, end: start, text: " " });
     }
   }
   return edits;

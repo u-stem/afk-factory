@@ -26,6 +26,7 @@ import {
   type AttemptFailure,
   attemptFailureOf,
   attemptFigures,
+  attemptPostNote,
   attemptPullRequestOf,
   continuationNoteOf,
   isAttemptExpandable,
@@ -188,6 +189,16 @@ function AttemptReportNote({
       ) : (
         <Phrases text="この回の結果は、やり直しで破棄されました" />
       )}
+    </p>
+  );
+}
+
+// 結果が破棄されたレビューの回の見出しの下に付け足す、投稿の状態の一行(attemptPostNote)。書かれなかった理由を、回に残す。
+// 文は、結果のタブの「投稿」の行と同じにする。リンクは付けないので、押しても回は開閉する。
+function AttemptPostNote({ text }: { text: string }) {
+  return (
+    <p className="pt-0.5 text-[13px] text-muted-foreground">
+      <Phrases text={text} />
     </p>
   );
 }
@@ -582,6 +593,7 @@ function Attempt({
     runs,
     run.id,
   );
+  const postNote = attemptPostNote(run, reportNote);
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader
@@ -591,13 +603,16 @@ function Attempt({
         bodyId={bodyId}
         pullRequest={pullRequest}
         reportNote={
-          reportNote === undefined ? undefined : (
-            <AttemptReportNote
-              itemId={itemId}
-              itemKind={itemKind}
-              note={reportNote}
-            />
-          )
+          <>
+            {reportNote !== undefined && (
+              <AttemptReportNote
+                itemId={itemId}
+                itemKind={itemKind}
+                note={reportNote}
+              />
+            )}
+            {postNote !== undefined && <AttemptPostNote text={postNote} />}
+          </>
         }
         title={
           <AttemptTitle

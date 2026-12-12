@@ -61,6 +61,38 @@ test.each([
   - 空の中身を `Number` で読むと 0 になる
   - 0 を `process.kill` に渡すと、テストを流しているプロセスグループ全体にシグナルが届く
 
+## 別のサーバーで確かめる
+
+本物の `claude` と `gh` を使う実行を、別のサーバーを起こして確かめるときの決まりである。
+画面だけを確かめるときは、偽物で動く `bun ui-check` を使う。
+
+- 本番モードで起こし、DB とデータのフォルダを、1つの一時フォルダの中に置く
+  - 2つは、一緒に指定する
+  - 片方だけを指定すると、サーバーは起動を断る（[database.md](./database.md) の「DB の場所」）
+- `PORT` も指定する
+  - 本物のポート（23500 から 23509）を避ける
+
+```bash
+root=$(mktemp -d)
+NODE_ENV=production PORT=23999 \
+  DATABASE_PATH="$root/afk-factory.db" \
+  AFK_FACTORY_DATA_DIR="$root/data" \
+  bun src/server/main.ts
+```
+
+- Claude のログインは、別にならない
+  - 置き場は `<置き場>/claude` である
+  - `AFK_FACTORY_DATA_DIR` を指定しても、変わらない
+  - 決めているのは `src/server/infrastructure/data-dir.ts` である
+  - 実行は、本物のログインの使用量を使う
+  - 実行のセッションの記録も、`<置き場>/claude` の下に残る
+- 起こした直後に、プロセスが開いているファイルを確かめる
+  - `lsof -p <pid> | grep '\.db'` が、一時フォルダの DB だけを示すこと
+  - 一時フォルダの下に、`data/repos` などができていること
+  - 本物の DB と、本物の置き場の下に、新しいファイルがないこと
+- 確かめ終えたら、自分が起こしたサーバーだけを、`SIGTERM` で止める
+  - 一時フォルダは、止めてから消す
+
 ## 文書の指す先
 
 `tools/doc-check/references.medium.test.ts` が、文書の指す先が残っているかを確かめる。

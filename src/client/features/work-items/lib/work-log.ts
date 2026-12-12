@@ -32,7 +32,6 @@ export const WORK_LOG_TEXTS = {
   thinking: "考え",
   input: "入力",
   result: "結果",
-  runPicker: "回",
   list: "作業ログ",
 } as const;
 

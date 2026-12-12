@@ -310,7 +310,7 @@ describe("preparePostText: the payloads of the audit", () => {
     [
       "a scheme with a name as the host",
       "https://@octocat",
-      "https://`@octocat`",
+      "https:// `@octocat`",
     ],
     [
       "a fence inside a list that ends early",
@@ -367,6 +367,45 @@ describe("preparePostText: a name in the text of a link", () => {
     expect(
       preparePostText("[@octocat](https://e.example)", NAMES).settled,
     ).toBe(true);
+  });
+});
+
+// GitHub は、URL のようにみえる語の末尾に続くバッククォートから、コードの範囲を開かない。
+// 開かないと、中の `@名前` が、通知になる(GitHub の描画で確かめた)。ここの読み方との食い違いを、空白で防ぐ。
+describe("preparePostText: a code span glued to a url", () => {
+  test.each([
+    [
+      "a url with a scheme and an underscore",
+      "http://a.b.c.d.e.f.g.h.i.j.k.l_m/` @name `",
+      "http://a.b.c.d.e.f.g.h.i.j.k.l_m/ ` @name `",
+    ],
+    [
+      "a url with another scheme",
+      "ftp://a.example/` @name `",
+      "ftp://a.example/ ` @name `",
+    ],
+    [
+      "a name after a url with another scheme",
+      "ftp://a.example/@name",
+      "ftp:// `a.example/@name`",
+    ],
+  ])("%s", (_name, input, expected) => {
+    expect(block(input)).toBe(expected);
+  });
+
+  test.each([
+    ["a code span after a space", "see http://a.b/ `@name`"],
+    ["a code span after a word", "x`@a`"],
+    ["a code span after a word that is not a url", "a/b`@a`"],
+    ["a code span after a word that has a scheme later", "`@a` x://y"],
+    ["a code span after a non-ASCII letter", "ftp://a.b/あ`@name`"],
+    ["a code span at the start", "`@a`"],
+  ])("%s stays", (_name, input) => {
+    expect(block(input)).toBe(input);
+  });
+
+  test("a space is put only before the code span that follows a url", () => {
+    expect(block("ftp://a/`@x` and `@y`")).toBe("ftp://a/ `@x` and `@y`");
   });
 });
 
