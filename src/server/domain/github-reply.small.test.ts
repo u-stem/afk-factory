@@ -2,14 +2,19 @@ import { describe, expect, test } from "bun:test";
 
 import {
   canRetryPost,
+  canRetryResolve,
   composeReply,
   FAILURE_NOTICE,
   isReplyPostReason,
   isReplyPostState,
+  isThreadResolveReason,
+  isThreadResolveState,
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
   replyLink,
   type ReplyPost,
+  resolvesThread,
+  type ThreadResolve,
   trustedCommentUrl,
 } from "@/server/domain/github-reply";
 
@@ -283,5 +288,103 @@ describe("isReplyPostState and isReplyPostReason", () => {
 
   test("refuse an unknown reason", () => {
     expect(isReplyPostReason("because")).toBe(false);
+  });
+});
+
+describe("resolvesThread", () => {
+  test("resolves the thread of a fix that pushed a commit", () => {
+    expect(resolvesThread("fix", SHA)).toBe(true);
+  });
+
+  test("does not resolve the thread of a fix without a pushed commit", () => {
+    expect(resolvesThread("fix", null)).toBe(false);
+  });
+
+  test.each(["answer", "decline"] as const)(
+    "does not resolve the thread of %s",
+    (kind) => {
+      expect(resolvesThread(kind, SHA)).toBe(false);
+    },
+  );
+});
+
+describe("canRetryResolve", () => {
+  const at = new Date("2026-12-09T00:00:00.000Z");
+  const later = new Date(at.getTime() + POST_RETRY_DELAY_MS);
+  const failed: ThreadResolve = {
+    state: "failed",
+    reason: "rejected",
+    attempts: 1,
+    updatedAt: at,
+  };
+
+  test("retries a refused resolve after the delay", () => {
+    expect(canRetryResolve(failed, later)).toBe(true);
+  });
+
+  test("waits for the delay", () => {
+    expect(canRetryResolve(failed, new Date(later.getTime() - 1))).toBe(false);
+  });
+
+  test("stops at the limit of attempts", () => {
+    expect(
+      canRetryResolve({ ...failed, attempts: MAX_POST_ATTEMPTS }, later),
+    ).toBe(false);
+  });
+
+  test("retries a rate-limited resolve whatever the attempts", () => {
+    expect(
+      canRetryResolve(
+        { ...failed, reason: "rate_limited", attempts: MAX_POST_ATTEMPTS },
+        later,
+      ),
+    ).toBe(true);
+  });
+
+  test("retries a resolve whose outcome is unknown, since resolving twice changes nothing", () => {
+    expect(
+      canRetryResolve({ ...failed, reason: "unknown_outcome" }, later),
+    ).toBe(true);
+  });
+
+  test.each(["resolved", "skipped"] as const)(
+    "never retries a %s resolve",
+    (state) => {
+      expect(canRetryResolve({ ...failed, state, reason: null }, later)).toBe(
+        false,
+      );
+    },
+  );
+});
+
+describe("isThreadResolveState and isThreadResolveReason", () => {
+  test.each(["resolved", "failed", "skipped"])(
+    "accepts the state %s",
+    (state) => {
+      expect(isThreadResolveState(state)).toBe(true);
+    },
+  );
+
+  test("refuses an unknown state", () => {
+    expect(isThreadResolveState("posting")).toBe(false);
+  });
+
+  test.each([
+    "already_resolved",
+    "thread_gone",
+    "rejected",
+    "rate_limited",
+    "unknown_outcome",
+    "pull_request_closed",
+    "pull_request_merged",
+    "head_changed",
+    "pull_request_unreadable",
+    "thread_has_replies",
+  ])("accepts the reason %s", (reason) => {
+    expect(isThreadResolveReason(reason)).toBe(true);
+  });
+
+  test("refuses an unknown reason", () => {
+    expect(isThreadResolveReason("because")).toBe(false);
   });
 });

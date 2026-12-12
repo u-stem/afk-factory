@@ -7,6 +7,7 @@ import type {
   ReviewPostStore,
 } from "@/server/application/ports/review-post-store";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { ReadBackComment } from "@/server/domain/review-post";
 import {
   type AppDatabase,
   openDatabase,
@@ -103,6 +104,11 @@ function addReview(
     createdAt: options.createdAt ?? FINISHED,
   });
   db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
+}
+
+// 行のコメントを読み戻した結果。パスと行は、指摘と結ばない前提の値でよい。
+function commentAt(nodeId: string, line = 1): ReadBackComment {
+  return { nodeId, path: "src/a.ts", line };
 }
 
 function target(suffix = "1", postId = `post-${suffix}`): PostTarget {
@@ -757,7 +763,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     addReview();
     posted();
 
-    store.recordComments("post-1", ["PRRC_1", "PRRC_2"]);
+    store.recordComments("post-1", [commentAt("PRRC_1"), commentAt("PRRC_2")]);
 
     expect(store.listUnreadComments()).toEqual([]);
   });
@@ -772,7 +778,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
   test("returns the ids of the review and its comments for the pull request", () => {
     addReview();
     posted();
-    store.recordComments("post-1", ["PRRC_1", "PRRC_2"]);
+    store.recordComments("post-1", [commentAt("PRRC_1"), commentAt("PRRC_2")]);
 
     expect(store.factoryNodeIds("PR_1")).toEqual(
       new Set(["PRR_1", "PRRC_1", "PRRC_2"]),
@@ -783,17 +789,127 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     addReview("1");
     addReview("2");
     posted("1");
-    store.recordComments("post-1", ["PRRC_1"]);
+    store.recordComments("post-1", [commentAt("PRRC_1")]);
 
     expect(store.factoryNodeIds("PR_2")).toEqual(new Set());
+  });
+
+  test("ties each comment to its finding when it matches the inline plan of the begin", () => {
+    addReview();
+    store.begin(target(), NOW, [
+      { index: 0, path: "src/a.ts", line: 3 },
+      { index: 2, path: "src/b.ts", line: 8 },
+    ]);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 10, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    store.recordComments("post-1", [
+      { nodeId: "PRRC_1", path: "src/a.ts", line: 3 },
+      { nodeId: "PRRC_2", path: "src/b.ts", line: 8 },
+    ]);
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, finding_index FROM pull_request_review_comments ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["PRRC_1", 0],
+      ["PRRC_2", 2],
+    ]);
+  });
+
+  test("ties no comment to a finding when the begin kept no inline plan", () => {
+    addReview();
+    posted();
+
+    store.recordComments("post-1", [commentAt("PRRC_1")]);
+
+    expect(
+      db.values(sql`SELECT finding_index FROM pull_request_review_comments`),
+    ).toEqual([[null]]);
+  });
+
+  test("ties no comment to a finding when a comment is not at the planned place", () => {
+    addReview();
+    store.begin(target(), NOW, [{ index: 0, path: "src/a.ts", line: 3 }]);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 10, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    store.recordComments("post-1", [commentAt("PRRC_1", 4)]);
+
+    expect(
+      db.values(sql`SELECT finding_index FROM pull_request_review_comments`),
+    ).toEqual([[null]]);
+  });
+
+  test("keeps the inline plan of the last begin when the post is tried again", () => {
+    addReview();
+    store.begin(target(), NOW, [{ index: 0, path: "src/a.ts", line: 3 }]);
+    store.fail("post-1", "rejected", NOW);
+    store.begin(target(), LATER, [{ index: 1, path: "src/b.ts", line: 8 }]);
+
+    expect(
+      db.values(
+        sql`SELECT inline_findings FROM pull_request_review_posts WHERE id = 'post-1'`,
+      ),
+    ).toEqual([['[{"index":1,"path":"src/b.ts","line":8}]']]);
+  });
+
+  test("keeps an empty inline plan apart from no plan", () => {
+    addReview();
+    store.begin(target(), NOW, []);
+
+    expect(
+      db.values(
+        sql`SELECT inline_findings FROM pull_request_review_posts WHERE id = 'post-1'`,
+      ),
+    ).toEqual([["[]"]]);
+  });
+
+  test("writes nothing for a post that does not exist when there are no comments", () => {
+    expect(() => store.recordComments("missing", [])).not.toThrow();
+  });
+
+  test("treats an inline plan that cannot be read as no plan", () => {
+    addReview();
+    posted();
+    db.run(
+      sql`UPDATE pull_request_review_posts SET inline_findings = 'not json' WHERE id = 'post-1'`,
+    );
+
+    store.recordComments("post-1", [commentAt("PRRC_1")]);
+
+    expect(
+      db.values(sql`SELECT finding_index FROM pull_request_review_comments`),
+    ).toEqual([[null]]);
+  });
+
+  test("treats an inline plan of a wrong shape as no plan", () => {
+    addReview();
+    posted();
+    db.run(
+      sql`UPDATE pull_request_review_posts SET inline_findings = '[{"index":"x"}]' WHERE id = 'post-1'`,
+    );
+
+    store.recordComments("post-1", [commentAt("PRRC_1")]);
+
+    expect(
+      db.values(sql`SELECT finding_index FROM pull_request_review_comments`),
+    ).toEqual([[null]]);
   });
 
   test("writes the same comment once", () => {
     addReview();
     posted();
 
-    store.recordComments("post-1", ["PRRC_1"]);
-    store.recordComments("post-1", ["PRRC_1"]);
+    store.recordComments("post-1", [commentAt("PRRC_1")]);
+    store.recordComments("post-1", [commentAt("PRRC_1")]);
 
     expect(
       db.values(sql`SELECT count(*) FROM pull_request_review_comments`),
@@ -963,7 +1079,7 @@ describe("purging a work item", () => {
         },
         NOW,
       );
-      store.recordComments(`post-${suffix}`, [`PRRC_${suffix}`]);
+      store.recordComments(`post-${suffix}`, [commentAt(`PRRC_${suffix}`)]);
     }
     const items = createSqliteWorkItemRepository(db);
     items.markDeleted("item-1", FINISHED);
@@ -1392,7 +1508,10 @@ describe("listByWorkItem and the line comments", () => {
       { draft: false, reason: null, reviewId: 1, nodeId: "PRR_1", url: null },
       NOW,
     );
-    store.recordComments("post-1", comments);
+    store.recordComments(
+      "post-1",
+      comments.map((id) => commentAt(id)),
+    );
   }
 
   test("counts the line comments that were written with the review", () => {

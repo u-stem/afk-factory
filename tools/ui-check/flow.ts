@@ -422,6 +422,10 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
 const postSchema = z.object({
   state: z.string(),
   reason: z.string().nullable(),
+  // 返信したスレッドを解決した結果。解決を試していなければ null。
+  thread: z
+    .object({ state: z.string(), reason: z.string().nullable() })
+    .nullable(),
 });
 
 const runsSchema = z.object({
@@ -437,6 +441,7 @@ const runsSchema = z.object({
           entries: z.array(
             z.object({
               github: z.object({}).nullable(),
+              finding: z.object({}).nullable(),
               reply: z.object({ post: postSchema.nullable() }).nullable(),
             }),
           ),
@@ -1111,6 +1116,77 @@ async function followFixOfFindings(
   await requestReviewRound(baseUrl);
   await waitForReviewRuns(baseUrl, ids.review, 2);
   await waitForHandoff(baseUrl, ids.review, "no_findings");
+}
+
+/**
+ * 渡した指摘への返信が、レビューのスレッドに書かれ、解決されるのを待ち、書かれたものを確かめる。
+ *
+ * 見張りの回とは別に、返信の投稿が、修正の実行が終わった直後に流す。投稿の途中で止めると、結果が分からない記録が残り、撮る画面が変わるため、待つ。
+ * - 差分の行への指摘の2件は、返信が書かれ(`posted`)、スレッドが解決される(`resolved`)
+ * - PR 全体への指摘の1件は、スレッドを持たないので、返信の記録を持たない
+ * - 偽の gh が受けた書き込みは、2件の返信と、2つのスレッドの解決である。返信は `[自動返信]` で始まり、引用の行を持たない
+ *
+ * @param originId 指摘を直した元の項目。
+ * @throws `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、`Error`。
+ */
+async function waitForFindingThreads(
+  baseUrl: string,
+  fakes: Fakes,
+  originId: string,
+): Promise<void> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  const summarize = async () =>
+    (await runsOf(baseUrl, originId)).flatMap((run) =>
+      (run.changeRequest?.entries ?? []).flatMap((entry) =>
+        entry.finding === null
+          ? []
+          : [
+              `${entry.reply?.post?.state ?? "none"}:${entry.reply?.post?.thread?.state ?? "none"}`,
+            ],
+      ),
+    );
+  const expected = ["none:none", "posted:resolved", "posted:resolved"];
+  for (;;) {
+    const actual = (await summarize()).toSorted();
+    if (JSON.stringify(actual) === JSON.stringify(expected)) break;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the threads of the findings to be answered: ${JSON.stringify(actual)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+  const lines = async (name: string) =>
+    (await Bun.file(join(fakes.ghState, name)).text())
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line): unknown => JSON.parse(line));
+  // 指摘への返信は、置き場の記録の最後の2件である。前の見本の返信は、その前にある。
+  const mine = (await lines("posted.jsonl"))
+    .flatMap(
+      (line) =>
+        z
+          .object({ kind: z.literal("thread_reply"), body: z.string() })
+          .safeParse(line).data?.body ?? [],
+    )
+    .slice(-2);
+  const resolved = await lines("resolved-threads.jsonl");
+  if (
+    resolved.length !== 2 ||
+    mine.length !== 2 ||
+    mine.some(
+      (body) =>
+        !body.startsWith("[自動返信]\n") ||
+        body
+          .split("\n")
+          .slice(1)
+          .some((line) => line.startsWith(">")),
+    )
+  ) {
+    throw new Error(
+      `Expected 2 replies in the threads and 2 resolved threads, got ${JSON.stringify({ bodies: mine, resolved })}`,
+    );
+  }
 }
 
 // 返信の見本。書き込める人(共同作業者)が、いちばん新しいレビューの最初の指摘に返信する。
@@ -1912,6 +1988,7 @@ export async function seedAndRun(input: {
     origin: review,
     review: reviewItems.findings,
   });
+  await waitForFindingThreads(url, input.fakes, review);
   // 再レビューの見本は、「レビューの投稿」が入っている間に作る。返信で始めるのは、GitHub に送ったレビューだけである。
   const rereviewItems = await addRereviews(
     url,

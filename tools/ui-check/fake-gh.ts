@@ -15,6 +15,7 @@
  * 更新の時刻は、`since` から、サーバーが「しばらく編集されていない」と見なす時間と余裕を引いた時刻にする。本番の決まりを待たずに、撮れるようにするため。
  * 更新の時刻は、1回目と2回目の問い合わせで同じにする。2回目で違うと、サーバーは、間に編集されたものとして飛ばす。
  * コメントは、送ったレビューの行コメントと、会話のコメントだけを答える。
+ * ファクトリーが書いたレビュー(`reviews.jsonl`)の行コメントも、1つずつ、スレッド(`PRRT_PRRC_<レビューの ID>_<位置>`)として答える。
  * ファイルがない PR は、コメントのない PR として答える。PR のブランチの先頭は、`pr create` が覚えたブランチの名前で、origin から引く。
  * PR にレビューを書く呼び出し(`gh-reviews.ts`)も答える。差分(`pulls/<番号>/files`)は、置き場の PR の `files` にあるファイルを、80行の追加として返す。
  * レビューの作成(`POST pulls/<番号>/reviews`)は、置き場の `reviews.jsonl` に1行足し、送った(`event` がある)か、下書きかを答える。
@@ -24,7 +25,8 @@
  * コミットステータスの作成(`POST statuses/<sha>`)は、成功した状態の要求だけを受ける。
  * ファクトリーが GitHub に書く変更(スレッドへの返信、会話へのコメント、Issue を閉じる)は、標準入力の JSON(`api graphql --input -`)で受ける。
  * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
- * 変更の文は、サーバーの `gh-replies.ts` が持つ3つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
+ * 変更の文は、サーバーの `gh-replies.ts` が持つ4つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
+ * スレッドを解決する変更は、置き場の `resolved-threads.jsonl` に足し、その後の PR の問い合わせで、スレッドが解決済みとして出る。
  * 書き込みの宛先の PR は、スレッドの ID(`PRRT_<コメントの ID>`)か、PR の ID(`PR_<番号>`)から引く。リポジトリは、`pr create` が置き場の `pr-repo-<番号>` に覚える。
  * `repo create --private -- <name>` は、origin の置き場に、空の bare リポジトリ(`<owner>/<name>.git`、既定のブランチは `main`)を作る。
  * owner を省くと、ログインしているユーザーの下に作る。同じ名前があれば、GitHub と同じ文で断る。作ったリポジトリは、非公開で答える。
@@ -55,6 +57,7 @@ import {
   ADD_COMMENT_MUTATION,
   CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
+  RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
 import { VIEWER_LOGIN_QUERY } from "@/server/infrastructure/gh/gh-reviews";
 
@@ -236,13 +239,14 @@ export type FakeMutation =
       readonly subject: string;
       readonly body: string;
     }
-  | { readonly kind: "close_issue"; readonly issue: string };
+  | { readonly kind: "close_issue"; readonly issue: string }
+  | { readonly kind: "resolve_thread"; readonly thread: string };
 
 /**
  * 標準入力の JSON を、書き込みとして読む。
  *
  * @param stdin 標準入力の中身。
- * @returns 書き込み。サーバーが書く3つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
+ * @returns 書き込み。サーバーが書く4つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
  */
 export function parseMutation(stdin: string): FakeMutation | undefined {
   let value: unknown;
@@ -257,6 +261,9 @@ export function parseMutation(stdin: string): FakeMutation | undefined {
   const { body, thread, subject, issue } = variables;
   if (query === CLOSE_ISSUE_MUTATION && issue !== undefined) {
     return { kind: "close_issue", issue };
+  }
+  if (query === RESOLVE_THREAD_MUTATION && thread !== undefined) {
+    return { kind: "resolve_thread", thread };
   }
   if (body === undefined || body === "") return undefined;
   if (query === REPLY_TO_THREAD_MUTATION && thread !== undefined) {
@@ -311,6 +318,15 @@ export function mutationAnswer(
   if (mutation.kind === "close_issue") {
     return json({
       data: { closeIssue: { issue: { id: mutation.issue, state: "CLOSED" } } },
+    });
+  }
+  if (mutation.kind === "resolve_thread") {
+    return json({
+      data: {
+        resolveReviewThread: {
+          thread: { id: mutation.thread, isResolved: true },
+        },
+      },
     });
   }
   const base = `https://github.com/${place.repository}/${place.issue === true ? "issues" : "pull"}/${place.number}`;
@@ -1423,7 +1439,7 @@ const UNSUPPORTED_REST = (path: string): Answer => ({
  * `gh api --method GET repos/<owner>/<name>/pulls/<番号>/...` の答えを作る。
  *
  * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
- * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ノードの ID を返す。
+ * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ノードの ID とパスと行を返す。
  * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
  *
  * @param call 読んだ呼び出し。
@@ -1461,8 +1477,11 @@ export function reviewReadAnswer(
   if (review === undefined) return REST_NOT_FOUND;
   return json(
     firstPage
-      ? review.comments.map((_, index) => ({
-          node_id: `PRRC_${review.id}_${index}`,
+      ? review.comments.map((comment, index) => ({
+          node_id: reviewCommentId(review, index),
+          path: comment.path,
+          line: comment.line,
+          original_line: comment.line,
         }))
       : [],
   );
@@ -1707,6 +1726,14 @@ function commentMarks(
 
 const LAST_PAGE = { hasNextPage: false, endCursor: null };
 
+// コメントの置き場のファイルがない PR の、ファクトリーが書いたレビューの行コメントの作成の時刻。
+const REVIEW_THREAD_SINCE = "2026-12-01T00:00:00.000Z";
+
+// ファクトリーが書いたレビューの、行コメントの ID。`reviews/<ID>/comments` の答えと同じである。
+function reviewCommentId(review: { readonly id: number }, index: number) {
+  return `PRRC_${review.id}_${index}`;
+}
+
 /**
  * PR のコメントの印を読む、1回目の問い合わせ(`gh-comments.ts` の `META_QUERY`)の答えを作る。
  *
@@ -1722,8 +1749,41 @@ export function commentMetaAnswer(input: {
   readonly head: string | undefined;
   readonly state: string;
   readonly file: FakeCommentsFile | undefined;
+  /** この PR に、ファクトリーが書いたレビュー。送ったレビューの行コメントが、スレッドとして出る。 */
+  readonly reviews?: readonly FakeReview[];
+  /** 解決済みのスレッドの ID。 */
+  readonly resolved?: ReadonlySet<string>;
 }): Answer {
   const { file } = input;
+  const since = file?.since ?? REVIEW_THREAD_SINCE;
+  const reviewThreads = (input.reviews ?? [])
+    .filter((review) => !review.draft)
+    .flatMap((review) =>
+      review.comments.map((_, index) => {
+        const id = reviewCommentId(review, index);
+        return {
+          id: `PRRT_${id}`,
+          isResolved: input.resolved?.has(`PRRT_${id}`) ?? false,
+          comments: {
+            pageInfo: LAST_PAGE,
+            nodes: [
+              {
+                id,
+                databaseId: review.id * 100 + index,
+                createdAt: since,
+                updatedAt: commentUpdatedAt(since),
+                lastEditedAt: null,
+                isMinimized: false,
+                createdViaEmail: false,
+                author: { __typename: "User", id: VIEWER_USER_ID },
+                editor: null,
+                state: "SUBMITTED",
+              },
+            ],
+          },
+        };
+      }),
+    );
   const comments = (file?.comments ?? []).map((comment) => ({
     comment,
     marks: commentMarks(comment, file?.since ?? ""),
@@ -1745,16 +1805,20 @@ export function commentMetaAnswer(input: {
           reviews: { pageInfo: LAST_PAGE, nodes: [] },
           reviewThreads: {
             pageInfo: LAST_PAGE,
-            nodes: comments
-              .filter(({ comment }) => comment.kind === "review_comment")
-              .map(({ comment, marks }) => ({
-                id: `PRRT_${comment.id}`,
-                isResolved: false,
-                comments: {
-                  pageInfo: LAST_PAGE,
-                  nodes: [{ ...marks, state: "SUBMITTED" }],
-                },
-              })),
+            nodes: [
+              ...comments
+                .filter(({ comment }) => comment.kind === "review_comment")
+                .map(({ comment, marks }) => ({
+                  id: `PRRT_${comment.id}`,
+                  isResolved:
+                    input.resolved?.has(`PRRT_${comment.id}`) ?? false,
+                  comments: {
+                    pageInfo: LAST_PAGE,
+                    nodes: [{ ...marks, state: "SUBMITTED" }],
+                  },
+                })),
+              ...reviewThreads,
+            ],
           },
         };
   return json({
@@ -2126,11 +2190,21 @@ async function commentMeta(
   }
   const saved = await readText(commentsPath(stateDir, number));
   const savedState = await readText(join(stateDir, `pr-${number}`));
+  const fullName =
+    `${variables.owner ?? ""}/${variables.name ?? ""}`.toLowerCase();
   return commentMetaAnswer({
     number,
     head,
     state: pullRequestStateOf(savedState),
     file: saved === undefined ? undefined : parseCommentsFile(saved),
+    reviews: (await readReviews(stateDir)).filter(
+      (review) =>
+        review.repository.toLowerCase() === fullName &&
+        review.number === number,
+    ),
+    resolved: new Set(
+      (await readResolvedThreads(stateDir)).map((entry) => entry.thread),
+    ),
   });
 }
 
@@ -2241,7 +2315,36 @@ async function commentOwners(
       parseCommentsFile(saved).comments.map((comment) => comment.id),
     );
   }
+  // ファクトリーが書いたレビューの行コメントも、レビューの PR のものとして足す。
+  for (const review of await readReviews(stateDir)) {
+    owners.set(review.number, [
+      ...(owners.get(review.number) ?? []),
+      ...review.comments.map((_, index) => reviewCommentId(review, index)),
+    ]);
+  }
   return owners;
+}
+
+// スレッドを解決した書き込みの置き場のファイル。
+function resolvedThreadsPath(stateDir: string): string {
+  return join(stateDir, "resolved-threads.jsonl");
+}
+
+const resolvedThreadSchema = z.object({
+  number: z.number().int(),
+  thread: z.string(),
+});
+
+// これまでに解決したスレッドを読む。置き場がなければ、空。
+async function readResolvedThreads(
+  stateDir: string,
+): Promise<readonly z.infer<typeof resolvedThreadSchema>[]> {
+  const saved = await readText(resolvedThreadsPath(stateDir));
+  if (saved === undefined) return [];
+  return saved
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => resolvedThreadSchema.parse(JSON.parse(line)));
 }
 
 // ファクトリーの書き込みを受ける。GitHub には書かず、本文を置き場の `posted.jsonl` に足し、書いたコメントの ID と URL を答える。
@@ -2270,6 +2373,15 @@ async function mutation(stateDir: string): Promise<Answer> {
       stdout: "",
       stderr: "fake gh: unsupported mutation\n",
     };
+  }
+  // スレッドを解決する書き込みは、コメントを書かない。解決した印を、置き場に足す。
+  if (parsed.kind === "resolve_thread") {
+    const log = resolvedThreadsPath(stateDir);
+    await Bun.write(
+      log,
+      `${(await readText(log)) ?? ""}${JSON.stringify({ number, thread: parsed.thread })}\n`,
+    );
+    return mutationAnswer(parsed, { repository, number }, 0);
   }
   const counter = join(stateDir, "posted-counter");
   const databaseId = Number.parseInt((await readText(counter)) ?? "0", 10) + 1;

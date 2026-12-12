@@ -6,6 +6,8 @@ import type {
   ReviewTrigger,
 } from "@/server/domain/pull-request-review";
 import type {
+  InlineFinding,
+  ReadBackComment,
   ReviewPost,
   ReviewPostReason,
   ReviewStatusState,
@@ -189,8 +191,13 @@ export interface ReviewPostStore {
    *
    * @param target 書く対象。
    * @param at 今の時刻。
+   * @param inline GitHub に渡す行のコメントが、どの指摘のものかの控え。渡す順に並べる。省くか空なら、控えを持たない。試し直すときは、書き換える。
    */
-  begin(target: PostTarget, at: Date): BeginResult;
+  begin(
+    target: PostTarget,
+    at: Date,
+    inline?: readonly InlineFinding[],
+  ): BeginResult;
 
   /**
    * GitHub を呼ばずに決めた結果を書く。止めたか、投稿しなかったか、未送信のレビューが片づくのを待っている。
@@ -257,11 +264,13 @@ export interface ReviewPostStore {
    * 書いたレビューの、行のコメントの ID を書く。書き終えたことも、同じトランザクションで書く。
    *
    * 修正依頼の受け取りが、これらのコメントと、その下の返信を、依頼にしないために読む(`factoryNodeIds`)。
+   * `begin` で控えた、渡した行のコメントと、順にもパスと行にも合うときは、コメントが書いた指摘の位置も書く(`matchInlineComments`)。
+   * 合わなければ、ID だけを書き、指摘とは結ばない。
    *
    * @param postId 投稿の記録の ID。
-   * @param nodeIds 行のコメントの ID(GraphQL のノードの ID)。
+   * @param comments 読み戻した行のコメント。GitHub が返した順に並べる。
    */
-  recordComments(postId: string, nodeIds: readonly string[]): void;
+  recordComments(postId: string, comments: readonly ReadBackComment[]): void;
 
   /**
    * 行のコメントを、まだ読み戻していない投稿を返す。読み戻しに失敗した投稿を、次の回に読み直すために使う。

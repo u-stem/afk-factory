@@ -53,7 +53,11 @@ import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
-import { REPLY_POST_LINK_LABEL, replyPostLine } from "@/shared/reply-post-text";
+import {
+  REPLY_POST_LINK_LABEL,
+  replyPostLine,
+  threadResolveLine,
+} from "@/shared/reply-post-text";
 import {
   entrySourceWords,
   entryText,
@@ -245,6 +249,7 @@ function AttemptTitle({
 
 // GitHub への返信の投稿の状態を、小さく控えめな1行で出す。色は付けない。
 // 書いたコメントがあれば、その後ろに、新しいタブで開くリンクを添える。リンクは、GitHub が返した同じリポジトリの URL だけである。
+// 返信したスレッドを解決した結果があれば、その次の行に出す。
 function ReplyPostNote({
   post,
   kind,
@@ -253,17 +258,25 @@ function ReplyPostNote({
   kind: "reply" | "notice";
 }) {
   const { text, link } = replyPostLine(post, kind);
+  const thread = threadResolveLine(post);
   return (
-    <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
-      <span>
-        <Phrases text={text} />
-      </span>
-      {link !== null && (
-        <span className="whitespace-nowrap">
-          <ExternalLink href={link}>{REPLY_POST_LINK_LABEL}</ExternalLink>
+    <>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground text-pretty">
+        <span>
+          <Phrases text={text} />
         </span>
+        {link !== null && (
+          <span className="whitespace-nowrap">
+            <ExternalLink href={link}>{REPLY_POST_LINK_LABEL}</ExternalLink>
+          </span>
+        )}
+      </p>
+      {thread !== null && (
+        <p className="mt-0.5 text-xs text-muted-foreground text-pretty">
+          <Phrases text={thread} />
+        </p>
       )}
-    </p>
+    </>
   );
 }
 

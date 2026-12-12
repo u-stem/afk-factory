@@ -17,7 +17,7 @@ import {
   inputFactRows,
 } from "@/shared/input-request-text";
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
-import { replyPostLine } from "@/shared/reply-post-text";
+import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
 import {
   commentIntakeNotice,
   entrySourceWords,
@@ -465,6 +465,11 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
     const line = replyPostLine(post, kind);
     return `  ${style.dim(line.link === null ? line.text : `${line.text} · ${line.link}`)}`;
   };
+  // 返信したスレッドを解決した結果があれば、返信の投稿の状態の次の行に出す。
+  const threadText = (post: Post): string[] => {
+    const line = threadResolveLine(post);
+    return line === null ? [] : [`  ${style.dim(line)}`];
+  };
   return runs.flatMap((run) => {
     const request = run.changeRequest;
     if (
@@ -494,7 +499,10 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
                 ...bordered(entry.reply.body, "内容はありません。", env),
                 ...(entry.reply.post === null
                   ? []
-                  : [postText(entry.reply.post, "reply")]),
+                  : [
+                      postText(entry.reply.post, "reply"),
+                      ...threadText(entry.reply.post),
+                    ]),
               ]),
         ]),
         ...(request.notice === null

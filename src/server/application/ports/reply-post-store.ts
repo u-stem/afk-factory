@@ -1,6 +1,10 @@
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import type { GithubCommentKind } from "@/server/domain/github-comment";
-import type { ReplyPost, ReplyPostReason } from "@/server/domain/github-reply";
+import type {
+  ReplyPost,
+  ReplyPostReason,
+  ThreadResolve,
+} from "@/server/domain/github-reply";
 
 /**
  * 投稿の対象。依頼の中身への返信か、依頼ごとの知らせ。
@@ -33,7 +37,31 @@ export type PostableEntry = {
   readonly post: ReplyPost | null;
 };
 
-/** 実行が終わった、GitHub のコメントを含む依頼。 */
+/**
+ * 投稿の候補になる、ファクトリーのレビューの指摘(`review_finding`)。
+ *
+ * 行のコメントになった指摘だけを返す。PR 全体への指摘は、スレッドを持たないので、返さない。
+ * レビューの投稿が、GitHub に書いた行のコメントを読み戻し終えていないときも、返さない。
+ */
+export type PostableFinding = {
+  readonly id: string;
+  /**
+   * 指摘が書かれた、ファクトリーの行のコメントの ID(GraphQL のノードの ID)。
+   * 結べなければ null。行のコメントの ID を持たない前のレビューと、結べなかったコメントである。
+   */
+  readonly commentNodeId: string | null;
+  /** 修正の実行の答え。まだ答えていなければ null。 */
+  readonly reply: {
+    readonly kind: ChangeRequestReplyKind;
+    readonly body: string;
+  } | null;
+  /** 返信の投稿の記録。まだ何も書いていなければ null。 */
+  readonly post: ReplyPost | null;
+  /** スレッドを解決した結果の記録。まだ何も書いていなければ null。 */
+  readonly resolve: ThreadResolve | null;
+};
+
+/** 実行が終わった、GitHub のコメントかレビューの指摘を含む依頼。 */
 export type PostableRequest = {
   readonly requestId: string;
   readonly workItemId: string;
@@ -50,6 +78,8 @@ export type PostableRequest = {
   readonly pushedSha: string | null;
   /** GitHub から受け取った中身。並び順に。 */
   readonly entries: readonly PostableEntry[];
+  /** レビューの指摘の中身。並び順に。 */
+  readonly findings: readonly PostableFinding[];
   /** 依頼ごとの知らせの記録。まだ何も書いていなければ null。 */
   readonly notice: ReplyPost | null;
 };
@@ -60,6 +90,8 @@ export type RecordedPost = {
   /** 返信した中身。依頼ごとの知らせなら null。 */
   readonly entryId: string | null;
   readonly post: ReplyPost;
+  /** スレッドを解決した結果。解決を試していなければ、依頼ごとの知らせと同じく null。 */
+  readonly resolve: ThreadResolve | null;
 };
 
 /** 返信を止めた依頼。人の出番になる。 */
@@ -104,7 +136,7 @@ export interface ReplyPostStore {
    * 次をすべて満たす依頼だけを返す。
    * - 実行を始めていて、その実行が `sinceMs` 以降に、成功、失敗、中止のどれかで終わった
    * - 作業項目が消えておらず、実行が PR を持つ
-   * - GitHub のコメントから受け取った中身を、1つ以上持つ
+   * - GitHub のコメントから受け取った中身か、スレッドを持つレビューの指摘(`PostableFinding`)を、1つ以上持つ
    *
    * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
    * 並びは、実行が終わった古い順にする。
@@ -182,6 +214,60 @@ export interface ReplyPostStore {
    */
   fail(
     target: PostTarget,
+    reason: "rejected" | "rate_limited" | "unknown_outcome",
+    at: Date,
+  ): void;
+
+  /**
+   * スレッドを解決しないと決めた結果を書く。PR が今の状態でないなど。
+   *
+   * 返信を投稿した(`posted`)記録に書く。解決を試していないか、解決できなかった(`failed`)記録のときだけ書く。
+   * 投稿した記録がなければ、例外を投げる。
+   *
+   * @param entryId 返信した中身。
+   * @param reason 解決しなかった理由。
+   * @param at 今の時刻。
+   */
+  skipResolve(
+    entryId: string,
+    reason:
+      | "pull_request_closed"
+      | "pull_request_merged"
+      | "head_changed"
+      | "pull_request_unreadable"
+      | "thread_has_replies",
+    at: Date,
+  ): void;
+
+  /**
+   * スレッドが解決済みになったことを書く。解決した、解決済みだった、スレッドが消えていた。
+   *
+   * 返信を投稿した(`posted`)記録に書く。解決を試していないか、解決できなかった(`failed`)記録のときだけ書く。
+   * 投稿した記録がなければ、例外を投げる。
+   *
+   * @param entryId 返信した中身。
+   * @param reason 解決済みだった(`already_resolved`)か、スレッドが消えていた(`thread_gone`)なら、その理由。ふつうに解決したなら null。
+   * @param at 今の時刻。
+   */
+  completeResolve(
+    entryId: string,
+    reason: "already_resolved" | "thread_gone" | null,
+    at: Date,
+  ): void;
+
+  /**
+   * スレッドを解決できなかったことを書く。
+   *
+   * 回数は 1 足す。ただし、回数の上限に当たった(`rate_limited`)ときは、数えない。
+   * 返信を投稿した(`posted`)記録に書く。解決を試していないか、解決できなかった(`failed`)記録のときだけ書く。
+   * 投稿した記録がなければ、例外を投げる。
+   *
+   * @param entryId 返信した中身。
+   * @param reason 失敗の種類。
+   * @param at 今の時刻。
+   */
+  failResolve(
+    entryId: string,
     reason: "rejected" | "rate_limited" | "unknown_outcome",
     at: Date,
   ): void;

@@ -14,6 +14,7 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import {
   patchLines,
+  type ReadBackComment,
   REVIEW_BODY_MAX_LENGTH,
 } from "@/server/domain/review-post";
 import { NODE_ID } from "@/server/infrastructure/gh/gh-comments";
@@ -103,7 +104,12 @@ const createdSchema = z.object({
 });
 
 const reviewCommentsSchema = z.array(
-  z.object({ node_id: z.string().regex(NODE_ID) }),
+  z.object({
+    node_id: z.string().regex(NODE_ID),
+    path: z.string().min(1),
+    line: z.number().int().nullable().optional(),
+    original_line: z.number().int().nullable().optional(),
+  }),
 );
 
 const statusSchema = z.object({ id: z.number().int() });
@@ -410,7 +416,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       ) {
         return { ok: false, failure: "gh_unexpected" };
       }
-      const nodeIds: string[] = [];
+      const found: ReadBackComment[] = [];
       for (let page = 1; page <= options.pageCap; page += 1) {
         const answer = await readRest(
           `repos/${repository}/pulls/${number}/reviews/${reviewId}/comments`,
@@ -422,10 +428,17 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
         );
         if (!answer.ok) return answer;
         if (answer.value === null) return { ok: true, value: null };
-        nodeIds.push(...answer.value.map((comment) => comment.node_id));
+        found.push(
+          ...answer.value.map((comment): ReadBackComment => ({
+            nodeId: comment.node_id,
+            path: comment.path,
+            line: comment.line ?? null,
+            originalLine: comment.original_line ?? null,
+          })),
+        );
         if (answer.value.length < PAGE_SIZE) break;
       }
-      return { ok: true, value: nodeIds };
+      return { ok: true, value: found };
     },
 
     setStatus(input) {

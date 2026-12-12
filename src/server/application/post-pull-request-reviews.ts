@@ -44,6 +44,7 @@ import {
   composeFindingComment,
   composeReviewBody,
   hasReviewMarker,
+  type InlineFinding,
   isFactoryReviewBody,
   judgePostMode,
   pendingStatusDescription,
@@ -634,23 +635,26 @@ export function createPostPullRequestReviews(deps: {
     const inlineAt = new Map(
       placement.inline.map((place) => [place.index, place]),
     );
+    // 渡す行のコメントと、その控え。同じ順に並べる。
+    // 控えは、書いた後に行のコメントを読み戻すときに、コメントを指摘に結ぶために、GitHub を呼ぶ前に記録に書く。
+    const inline: InlineFinding[] = [];
     const comments = rendered.findings.flatMap(
       (finding, index): ReviewLineComment[] => {
         const place = inlineAt.get(index);
-        return place === undefined
-          ? []
-          : [
-              {
-                path: place.path,
-                line: place.line,
-                body: composeFindingComment({
-                  severity: finding.severity,
-                  title: finding.title,
-                  body: finding.body,
-                  postId,
-                }),
-              },
-            ];
+        if (place === undefined) return [];
+        inline.push(place);
+        return [
+          {
+            path: place.path,
+            line: place.line,
+            body: composeFindingComment({
+              severity: finding.severity,
+              title: finding.title,
+              body: finding.body,
+              postId,
+            }),
+          },
+        ];
       },
     );
     const spec = {
@@ -670,6 +674,7 @@ export function createPostPullRequestReviews(deps: {
     const begun = deps.store.begin(
       { reviewId: review.reviewId, postId },
       deps.clock.now(),
+      inline,
     );
     if (begun.kind === "repository_unregistered") {
       settle(review, postId, "skipped", "repository_unregistered");
