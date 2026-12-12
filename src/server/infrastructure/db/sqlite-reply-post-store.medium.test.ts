@@ -12,6 +12,8 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  findingCommentId,
+  type FindingThreadState,
   PUSHED_SHA as SHA,
   type SeededEntry,
   seedReplyRequest,
@@ -134,6 +136,7 @@ describe("listPostable", () => {
             post: null,
           },
         ],
+        findings: [],
         notice: null,
       },
     ]);
@@ -930,5 +933,271 @@ describe("listHeld", () => {
     );
 
     expect(store.listHeld()).toEqual([]);
+  });
+});
+
+// レビューの指摘の中身。指摘の出どころと、指摘を書いたレビューの投稿の状態を足す。
+function findingsOf(thread: FindingThreadState) {
+  seed({
+    entries: [
+      {
+        id: "f1",
+        kind: "review_finding",
+        reply: { kind: "fix", body: "Fixed." },
+        finding: { thread },
+      },
+    ],
+  });
+  return listPostable().flatMap((request) => request.findings);
+}
+
+describe("listPostable and the findings of a review", () => {
+  test("returns a finding with the inline comment that it was written in", () => {
+    expect(findingsOf("mapped")).toEqual([
+      {
+        id: "f1",
+        commentNodeId: findingCommentId("f1"),
+        reply: { kind: "fix", body: "Fixed." },
+        post: null,
+        resolve: null,
+      },
+    ]);
+  });
+
+  test("returns a request that has only findings, with no GitHub entry", () => {
+    seed({
+      entries: [
+        { id: "typed", kind: "screen" },
+        { id: "f1", kind: "review_finding", finding: {} },
+      ],
+    });
+
+    expect(
+      listPostable().map((request) => [
+        request.entries,
+        request.findings.length,
+      ]),
+    ).toEqual([[[], 1]]);
+  });
+
+  test.each([
+    ["a review whose comments could not be tied to the finding", "unmapped"],
+    ["a review that kept no inline plan", "old"],
+    ["a review whose item was removed for good", "run_gone"],
+  ] as const)("returns the finding of %s with no comment", (_name, thread) => {
+    expect(findingsOf(thread).map((finding) => finding.commentNodeId)).toEqual([
+      null,
+    ]);
+  });
+
+  test.each([
+    ["a review whose comments are not read back yet", "unread"],
+    ["a finding that the review wrote in its body", "body_only"],
+    ["a review that was not posted", "not_posted"],
+    ["a review that has no post record", "no_post"],
+  ] as const)("leaves out the finding of %s", (_name, thread) => {
+    expect(findingsOf(thread)).toEqual([]);
+  });
+
+  test("leaves out a finding for the whole pull request", () => {
+    seed({
+      entries: [
+        {
+          id: "f1",
+          kind: "review_finding",
+          finding: { path: null, line: null },
+        },
+      ],
+    });
+
+    expect(listPostable()).toEqual([]);
+  });
+
+  test("leaves out a finding that has no origin record", () => {
+    seed({ entries: [{ id: "f1", kind: "review_finding" }] });
+
+    expect(listPostable()).toEqual([]);
+  });
+
+  test("returns the post and the resolve record of a finding", () => {
+    const { request } = seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: {} }],
+    });
+    const store = createSqliteReplyPostStore(db);
+    store.begin(target(request, "f1"), "p1", NOW);
+    store.complete(
+      target(request, "f1"),
+      {
+        nodeId: "PRRC_posted",
+        url: null,
+        kind: "review_comment",
+        originRunId: "origin-of-item-1",
+      },
+      NOW,
+    );
+    store.failResolve("f1", "rejected", NOW);
+
+    expect(
+      listPostable().flatMap((found) =>
+        found.findings.map((finding) => [finding.post?.state, finding.resolve]),
+      ),
+    ).toEqual([
+      [
+        "posted",
+        { state: "failed", reason: "rejected", attempts: 1, updatedAt: NOW },
+      ],
+    ]);
+  });
+
+  test.each([
+    ["a state that it does not know", "weird", null],
+    ["a reason that it does not know", "failed", "weird"],
+  ])("leaves out the request whose resolve has %s", (_name, state, reason) => {
+    const { request } = seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: {} }],
+    });
+    const store = createSqliteReplyPostStore(db);
+    store.begin(target(request, "f1"), "p1", NOW);
+    db.update(githubPosts)
+      .set({
+        resolveState: state,
+        resolveReason: reason,
+        resolveUpdatedAt: NOW,
+      })
+      .run();
+
+    expect([listPostable(), invalid]).toEqual([[], [request]]);
+  });
+
+  test("leaves out the request whose resolve has no time", () => {
+    const { request } = seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: {} }],
+    });
+    createSqliteReplyPostStore(db).begin(target(request, "f1"), "p1", NOW);
+    db.update(githubPosts).set({ resolveState: "resolved" }).run();
+
+    expect([listPostable(), invalid]).toEqual([[], [request]]);
+  });
+});
+
+describe("the resolve of a thread", () => {
+  function postedFinding() {
+    const { request, item } = seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: {} }],
+    });
+    const store = createSqliteReplyPostStore(db);
+    store.begin(target(request, "f1"), "p1", NOW);
+    store.complete(
+      target(request, "f1"),
+      {
+        nodeId: "PRRC_posted",
+        url: null,
+        kind: "review_comment",
+        originRunId: "origin-of-item-1",
+      },
+      NOW,
+    );
+    return { store, item };
+  }
+
+  function resolveRows(): unknown[][] {
+    return db.values(
+      sql`SELECT resolve_state, resolve_reason, resolve_attempts, resolve_updated_at FROM github_posts`,
+    );
+  }
+
+  test("writes that the thread was resolved", () => {
+    const { store } = postedFinding();
+
+    store.completeResolve("f1", null, NOW);
+
+    expect(resolveRows()).toEqual([["resolved", null, 0, NOW.getTime()]]);
+  });
+
+  test.each(["already_resolved", "thread_gone"] as const)(
+    "writes that the thread was done because of %s",
+    (reason) => {
+      const { store } = postedFinding();
+
+      store.completeResolve("f1", reason, NOW);
+
+      expect(resolveRows()).toEqual([["resolved", reason, 0, NOW.getTime()]]);
+    },
+  );
+
+  test("writes that the thread was not resolved", () => {
+    const { store } = postedFinding();
+
+    store.skipResolve("f1", "head_changed", NOW);
+
+    expect(resolveRows()).toEqual([
+      ["skipped", "head_changed", 0, NOW.getTime()],
+    ]);
+  });
+
+  test("counts a refusal and an unknown outcome as an attempt", () => {
+    const { store } = postedFinding();
+
+    store.failResolve("f1", "rejected", NOW);
+    store.failResolve("f1", "unknown_outcome", NOW);
+
+    expect(resolveRows()).toEqual([
+      ["failed", "unknown_outcome", 2, NOW.getTime()],
+    ]);
+  });
+
+  test("does not count a rate limit as an attempt", () => {
+    const { store } = postedFinding();
+
+    store.failResolve("f1", "rate_limited", NOW);
+
+    expect(resolveRows()).toEqual([
+      ["failed", "rate_limited", 0, NOW.getTime()],
+    ]);
+  });
+
+  test("writes the result over a failure that is tried again", () => {
+    const { store } = postedFinding();
+    store.failResolve("f1", "rejected", NOW);
+
+    store.completeResolve("f1", null, NOW);
+
+    expect(resolveRows()).toEqual([["resolved", null, 1, NOW.getTime()]]);
+  });
+
+  test("does not write over a result that is done", () => {
+    const { store } = postedFinding();
+    store.completeResolve("f1", null, NOW);
+
+    expect(() => store.failResolve("f1", "rejected", NOW)).toThrow(
+      "No posted reply to write the resolve of: f1",
+    );
+  });
+
+  test("throws when the reply is not posted", () => {
+    seed({ entries: [{ id: "f1", kind: "review_finding", finding: {} }] });
+
+    expect(() =>
+      createSqliteReplyPostStore(db).completeResolve("f1", null, NOW),
+    ).toThrow("No posted reply to write the resolve of: f1");
+  });
+
+  test("returns the resolve record with the post record of the work item", () => {
+    const { store, item } = postedFinding();
+    store.completeResolve("f1", "already_resolved", NOW);
+
+    expect(
+      store.listByWorkItem(item).map((row) => [row.post.state, row.resolve]),
+    ).toEqual([
+      [
+        "posted",
+        {
+          state: "resolved",
+          reason: "already_resolved",
+          attempts: 0,
+          updatedAt: NOW,
+        },
+      ],
+    ]);
   });
 });

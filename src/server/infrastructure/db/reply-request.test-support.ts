@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import { isGithubEntryKind } from "@/server/domain/change-request";
@@ -15,6 +17,28 @@ const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 export const FINISHED_AT = new Date("2026-12-02T00:00:00.000Z");
 export const PUSHED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
+/**
+ * レビューの指摘の中身(`review_finding`)が指す、レビューの投稿の状態。
+ *
+ * - `mapped`: 行のコメントを書いて、読み戻し、この指摘に結んだ(既定)
+ * - `unmapped`: 行のコメントを読み戻したが、この指摘に結べなかった
+ * - `old`: 控え(`inline_findings`)を持たない前のレビューで、行のコメントは指摘に結べていない
+ * - `unread`: レビューを送ったが、行のコメントを、まだ読み戻し終えていない
+ * - `body_only`: 控えがあり、この指摘は、行のコメントにせず、本文に書いた
+ * - `not_posted`: レビューを送っていない(止めた)
+ * - `no_post`: レビューの投稿の記録がない
+ * - `run_gone`: レビューの項目を完全に消して、実行を指せない
+ */
+export type FindingThreadState =
+  | "mapped"
+  | "unmapped"
+  | "old"
+  | "unread"
+  | "body_only"
+  | "not_posted"
+  | "no_post"
+  | "run_gone";
+
 /** 足す中身。`reply` を省くと、`answer` と `Reply to <ID>` を持つ。`null` なら、まだ答えていない。 */
 export type SeededEntry = {
   readonly id: string;
@@ -24,7 +48,21 @@ export type SeededEntry = {
     readonly kind: "fix" | "answer" | "decline";
     readonly body: string;
   } | null;
+  /** レビューの指摘の出どころ。種別が `review_finding` のときだけ使う。 */
+  readonly finding?: {
+    /** 指摘するファイル。既定は `src/a.ts`。null なら、PR 全体への指摘。 */
+    readonly path?: string | null;
+    readonly line?: number | null;
+    /** レビュー報告の中での位置。既定は 0。 */
+    readonly index?: number;
+    readonly thread?: FindingThreadState;
+  };
 };
+
+/** `finding.thread` が `mapped` のとき、行のコメントの ID。 */
+export function findingCommentId(entryId: string): string {
+  return `COMMENT_${entryId}`;
+}
 
 /**
  * 作業項目の PR に、修正の実行をもう1つ足す。`seedReplyRequest` の修正の実行より後に始める。
@@ -179,6 +217,9 @@ export function seedReplyRequest(
         .run();
     },
   );
+  for (const entry of options.entries ?? []) {
+    if (entry.finding !== undefined) seedFinding(db, entry, entry.finding);
+  }
   if (options.deleted === true) items.markDeleted(item, FINISHED_AT);
   return {
     item,
@@ -186,4 +227,64 @@ export function seedReplyRequest(
     origin: `origin-of-${item}`,
     run: `revision-of-${item}`,
   };
+}
+
+// レビューの指摘の出どころと、指摘を書いたレビューの投稿を足す。レビューは、PR を作った項目とは別の、レビューの項目の実行である。
+function seedFinding(
+  db: AppDatabase,
+  entry: SeededEntry,
+  finding: NonNullable<SeededEntry["finding"]>,
+): void {
+  const thread = finding.thread ?? "mapped";
+  const index = finding.index ?? 0;
+  const reviewItem = `review-item-of-${entry.id}`;
+  const reviewRun = `review-run-of-${entry.id}`;
+  const at = CREATED_AT.getTime();
+  db.run(
+    sql`INSERT OR IGNORE INTO github_pull_requests (github_node_id, repository_full_name, repository_github_id, number, url, trigger, disposition, decided_at) VALUES ('PR_node', 'acme/web', 'R_1', 7, 'https://github.com/acme/web/pull/7', 'label', 'added', ${at})`,
+  );
+  createSqliteWorkItemRepository(db).add({
+    id: reviewItem,
+    source: "github_pull_request",
+    title: `Review of ${entry.id}`,
+    kind: "review",
+    description: "",
+    productId: null,
+    repository: null,
+    status: "reported",
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  });
+  createSqliteRunRepository(db).add({
+    id: reviewRun,
+    workItemId: reviewItem,
+    attempt: 1,
+    repository: "acme/web",
+    extensionRepository: null,
+    extensionSha: null,
+    branch: `review/${reviewRun}`,
+    startedAt: CREATED_AT,
+  });
+  db.run(
+    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES (${`review-of-${entry.id}`}, ${reviewRun}, 'PR_node', ${PUSHED_SHA}, 'me', ${PUSHED_SHA}, 'executing', 'label', 'others', 0, ${at})`,
+  );
+  if (thread !== "no_post") {
+    const plan =
+      thread === "old"
+        ? null
+        : JSON.stringify(
+            thread === "body_only"
+              ? []
+              : [{ index, path: finding.path ?? "src/a.ts", line: 3 }],
+          );
+    db.run(
+      sql`INSERT INTO pull_request_review_posts (id, review_id, state, attempts, draft, comments_read, inline_findings, updated_at) VALUES (${`post-of-${entry.id}`}, ${`review-of-${entry.id}`}, ${thread === "not_posted" ? "held" : "posted"}, 1, 0, ${thread === "unread" ? 0 : 1}, ${plan}, ${at})`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_review_comments (github_node_id, post_id, finding_index) VALUES (${findingCommentId(entry.id)}, ${`post-of-${entry.id}`}, ${thread === "mapped" ? index : null})`,
+    );
+  }
+  db.run(
+    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, path, line, title) VALUES (${entry.id}, ${thread === "run_gone" ? null : reviewRun}, ${index}, ${PUSHED_SHA}, 'major', ${finding.path === undefined ? "src/a.ts" : finding.path}, ${finding.line === undefined ? 3 : finding.line}, 'Title')`,
+  );
 }

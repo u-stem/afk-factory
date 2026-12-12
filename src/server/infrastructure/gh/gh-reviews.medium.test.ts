@@ -826,6 +826,21 @@ describe("readReviewComments", () => {
     });
   });
 
+  test("keeps the lines as null when GitHub leaves them out", async () => {
+    const command = fakeGh({
+      stdout: JSON.stringify([{ node_id: "PRRC_1", path: "src/a.ts" }]),
+    });
+
+    expect(
+      await reviews(command).readReviewComments("acme/blog", 7, 77),
+    ).toEqual({
+      ok: true,
+      value: [
+        { nodeId: "PRRC_1", path: "src/a.ts", line: null, originalLine: null },
+      ],
+    });
+  });
+
   test("fails with gh_unexpected for a comment without a path", async () => {
     const command = fakeGh({ stdout: '[{"node_id":"PRRC_1"}]' });
 

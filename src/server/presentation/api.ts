@@ -87,6 +87,7 @@ import type {
 import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
+  type ThreadResolve,
 } from "@/server/domain/github-reply";
 import {
   ISSUE_LABEL_SUFFIX,
@@ -658,7 +659,7 @@ export function toDetailResponse(item: WorkItemDetail) {
         ? null
         : {
             entries: item.changeRequest.entries.map((entry) =>
-              toEntryResponse(entry, undefined),
+              toEntryResponse(entry, undefined, undefined),
             ),
             requestedAt: item.changeRequest.requestedAt.toISOString(),
             // 今の状態で始まるか。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決める。MCP の入口には出さない。
@@ -673,7 +674,8 @@ export function toDetailResponse(item: WorkItemDetail) {
 
 // GitHub への返信の投稿の記録1件。画面と CLI が、返信の下の1行にする。MCP の入口には、出さない。
 // `retry` は、確かに断られた投稿を、これから試し直すか。回数の上限に達していれば、偽。
-function toPostResponse(post: ReplyPost | undefined) {
+// `thread` は、返信したスレッドを解決した結果。解決を試していなければ null。`retry` の決め方は同じである。
+function toPostResponse(post: ReplyPost | undefined, resolve?: ThreadResolve) {
   return post === undefined
     ? null
     : {
@@ -681,6 +683,14 @@ function toPostResponse(post: ReplyPost | undefined) {
         reason: post.reason,
         url: post.url,
         retry: post.attempts < MAX_POST_ATTEMPTS,
+        thread:
+          resolve === undefined
+            ? null
+            : {
+                state: resolve.state,
+                reason: resolve.reason,
+                retry: resolve.attempts < MAX_POST_ATTEMPTS,
+              },
       };
 }
 
@@ -689,6 +699,7 @@ function toPostResponse(post: ReplyPost | undefined) {
 function toEntryResponse(
   entry: ChangeRequestEntry,
   post: ReplyPost | undefined,
+  resolve: ThreadResolve | undefined,
 ) {
   return {
     id: entry.id,
@@ -718,7 +729,7 @@ function toEntryResponse(
             kind: entry.reply.kind,
             body: entry.reply.body,
             repliedAt: entry.reply.repliedAt.toISOString(),
-            post: toPostResponse(post),
+            post: toPostResponse(post, resolve),
           },
   };
 }
@@ -923,7 +934,11 @@ export function toRunResponse(run: ListedRun) {
         ? null
         : {
             entries: run.changeRequest.entries.map((entry) =>
-              toEntryResponse(entry, run.changeRequest?.posts.get(entry.id)),
+              toEntryResponse(
+                entry,
+                run.changeRequest?.posts.get(entry.id),
+                run.changeRequest?.resolves.get(entry.id),
+              ),
             ),
             requestedAt: run.changeRequest.requestedAt.toISOString(),
             // 失敗か中止で終わったときの、PR への知らせの投稿の状態。

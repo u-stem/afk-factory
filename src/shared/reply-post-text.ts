@@ -3,6 +3,7 @@
  *
  * 状態と理由の値は、サーバーの `ReplyPostState` と `ReplyPostReason`(`src/server/domain/github-reply.ts`)である。
  * 型は、API の応答から導くので、サーバーが値を足すと、ここに文を足すまで型検査が通らない(理由は `CAUSE_TEXTS`、状態は `replyPostLine` の `switch`)。
+ * 返信したスレッドを解決した結果の状態は、`threadResolveLine` の `switch` が持つ。
  */
 
 import type { ReplyPost } from "@/shared/api-types";
@@ -45,7 +46,7 @@ const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
 
 // 理由の区分から、かっこ付きの文を引く。理由がなければ、何も添えない。
 // 状態に合わない区分(型の上では来る)は、区分のまま出す。
-function because(reason: Reason | null): string {
+function because(reason: string | null): string {
   if (reason === null) return "";
   const texts: Readonly<Record<string, string>> = CAUSE_TEXTS;
   return `（${texts[reason] ?? reason}）`;
@@ -120,5 +121,42 @@ export function replyPostLine(
       if (post.reason === "unknown_outcome") return line(words.unknown);
       if (post.reason === "rate_limited") return line(words.rateLimited);
       return line(post.retry ? words.retry : words.final);
+  }
+}
+
+/**
+ * 返信したスレッドを解決した結果を、1行の文にする。
+ *
+ * - 解決した、解決済みだった、スレッドが消えていた: 済んだことを言う
+ * - 解決しなかった: 解決しなかった理由を、かっこで添える
+ * - 解決できなかった: 確かに断られたか、結果が分からないなら、試し直すかを添える。回数の上限に当たったなら、間を空けて試し直すと添える
+ *
+ * 解決は、重ねても何も変わらないので、結果が分からなくても、試し直す。
+ *
+ * @param post 投稿の記録。API の応答の `post`。
+ * @returns 1行の文。スレッドの解決を試していなければ null。
+ */
+export function threadResolveLine(post: ReplyPost): string | null {
+  const { thread } = post;
+  if (thread === null) return null;
+  switch (thread.state) {
+    case "resolved":
+      if (thread.reason === "already_resolved")
+        return "スレッドは解決済みでした";
+      return thread.reason === "thread_gone"
+        ? "スレッドは消えていました"
+        : "スレッドを解決しました";
+    case "skipped":
+      return `スレッドを解決していません${because(thread.reason)}`;
+    case "failed": {
+      if (thread.reason === "rate_limited") {
+        return "GitHub の回数の上限に当たりました。間を空けてスレッドの解決を試し直します";
+      }
+      const lead =
+        thread.reason === "unknown_outcome"
+          ? "スレッドを解決できたか分かりません"
+          : "GitHub がスレッドの解決を受け付けませんでした";
+      return `${lead}。${thread.retry ? "間を空けて試し直します" : "試し直しは終わりました"}`;
+    }
   }
 }

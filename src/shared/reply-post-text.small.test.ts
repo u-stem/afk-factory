@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ReplyPost } from "@/shared/api-types";
-import { replyPostLine } from "@/shared/reply-post-text";
+import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
 
 const URL = "https://github.com/acme/web/pull/7#discussion_r1";
 
@@ -11,6 +11,7 @@ function post(overrides: Partial<ReplyPost>): ReplyPost {
     reason: null,
     url: null,
     retry: false,
+    thread: null,
     ...overrides,
   };
 }
@@ -186,6 +187,106 @@ describe("replyPostLine of a notice", () => {
         .text,
     ).toBe(
       "GitHub への返信を止めました（本文から秘密の値らしきものが見つかったため）",
+    );
+  });
+});
+
+describe("threadResolveLine", () => {
+  function threadPost(thread: NonNullable<ReplyPost["thread"]>): ReplyPost {
+    return post({ thread });
+  }
+
+  test("says nothing when the resolve was not tried", () => {
+    expect(threadResolveLine(post({}))).toBeNull();
+  });
+
+  test("says that the thread was resolved", () => {
+    expect(
+      threadResolveLine(
+        threadPost({ state: "resolved", reason: null, retry: false }),
+      ),
+    ).toBe("スレッドを解決しました");
+  });
+
+  test("says that the thread was already resolved", () => {
+    expect(
+      threadResolveLine(
+        threadPost({
+          state: "resolved",
+          reason: "already_resolved",
+          retry: false,
+        }),
+      ),
+    ).toBe("スレッドは解決済みでした");
+  });
+
+  test("says that the thread was gone", () => {
+    expect(
+      threadResolveLine(
+        threadPost({ state: "resolved", reason: "thread_gone", retry: false }),
+      ),
+    ).toBe("スレッドは消えていました");
+  });
+
+  test("says why the thread was not resolved", () => {
+    expect(
+      threadResolveLine(
+        threadPost({
+          state: "skipped",
+          reason: "pull_request_closed",
+          retry: false,
+        }),
+      ),
+    ).toBe("スレッドを解決していません（PR が閉じられたため）");
+  });
+
+  test("says that it will try again after a refusal", () => {
+    expect(
+      threadResolveLine(
+        threadPost({ state: "failed", reason: "rejected", retry: true }),
+      ),
+    ).toBe(
+      "GitHub がスレッドの解決を受け付けませんでした。間を空けて試し直します",
+    );
+  });
+
+  test("says that the tries are over after the last refusal", () => {
+    expect(
+      threadResolveLine(
+        threadPost({ state: "failed", reason: "rejected", retry: false }),
+      ),
+    ).toBe(
+      "GitHub がスレッドの解決を受け付けませんでした。試し直しは終わりました",
+    );
+  });
+
+  test("says that it will try again when it does not know whether the thread was resolved", () => {
+    expect(
+      threadResolveLine(
+        threadPost({ state: "failed", reason: "unknown_outcome", retry: true }),
+      ),
+    ).toBe("スレッドを解決できたか分かりません。間を空けて試し直します");
+  });
+
+  test("says that the tries are over when the outcome stayed unknown", () => {
+    expect(
+      threadResolveLine(
+        threadPost({
+          state: "failed",
+          reason: "unknown_outcome",
+          retry: false,
+        }),
+      ),
+    ).toBe("スレッドを解決できたか分かりません。試し直しは終わりました");
+  });
+
+  test("says that it will try again after a rate limit, even at the last attempt", () => {
+    expect(
+      threadResolveLine(
+        threadPost({ state: "failed", reason: "rate_limited", retry: false }),
+      ),
+    ).toBe(
+      "GitHub の回数の上限に当たりました。間を空けてスレッドの解決を試し直します",
     );
   });
 });

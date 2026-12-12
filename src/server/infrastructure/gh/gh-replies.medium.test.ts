@@ -17,6 +17,7 @@ import {
   CLOSE_ISSUE_MUTATION,
   createGhReplies,
   REPLY_TO_THREAD_MUTATION,
+  RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
 
 // テストの上限。負荷の下でも、すぐ終わる偽の gh が間に合う長さにする。
@@ -131,6 +132,12 @@ const COMMENT_OK = JSON.stringify({
   },
 });
 
+const RESOLVE_OK = JSON.stringify({
+  data: {
+    resolveReviewThread: { thread: { id: "PRRT_1", isResolved: true } },
+  },
+});
+
 describe("the mutations", () => {
   test("reply in a thread and resolve nothing", () => {
     expect(REPLY_TO_THREAD_MUTATION).toBe(
@@ -141,6 +148,14 @@ describe("the mutations", () => {
   test("comment on a pull request", () => {
     expect(ADD_COMMENT_MUTATION).toBe(
       "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id databaseId url } } } }",
+    );
+  });
+});
+
+describe("the mutation that resolves a thread", () => {
+  test("resolves the thread and asks only for the ID and the state", () => {
+    expect(RESOLVE_THREAD_MUTATION).toBe(
+      "mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { id isResolved } } }",
     );
   });
 });
@@ -585,5 +600,112 @@ describe("a gh that does not answer in time", () => {
         body: "text",
       }),
     ).toEqual({ ok: false, outcome: "rejected" });
+  });
+});
+
+describe("resolveThread", () => {
+  test("sends the mutation with the thread and answers that it was resolved", async () => {
+    const answer = await replies(fakeGh({ stdout: RESOLVE_OK })).resolveThread({
+      threadId: "PRRT_1",
+    });
+
+    expect([answer, request()]).toEqual([
+      { ok: true },
+      { query: RESOLVE_THREAD_MUTATION, variables: { thread: "PRRT_1" } },
+    ]);
+  });
+
+  test("does not say resolved when the thread is still open in the answer", async () => {
+    const answer = await replies(
+      fakeGh({
+        stdout: JSON.stringify({
+          data: {
+            resolveReviewThread: {
+              thread: { id: "PRRT_1", isResolved: false },
+            },
+          },
+        }),
+      }),
+    ).resolveThread({ threadId: "PRRT_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("answers gone when every error says that the thread is not found", async () => {
+    const answer = await replies(
+      fakeGh({
+        exitCode: 1,
+        stdout: JSON.stringify({
+          data: { resolveReviewThread: null },
+          errors: [{ type: "NOT_FOUND", message: "x" }],
+        }),
+      }),
+    ).resolveThread({ threadId: "PRRT_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "gone" });
+  });
+
+  test("answers rejected when a not-found error comes with another refusal", async () => {
+    const answer = await replies(
+      fakeGh({
+        exitCode: 1,
+        stdout: JSON.stringify({
+          errors: [{ type: "NOT_FOUND" }, { type: "FORBIDDEN" }],
+        }),
+      }),
+    ).resolveThread({ threadId: "PRRT_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("answers rejected for a refusal by HTTP", async () => {
+    const answer = await replies(
+      fakeGh({ exitCode: 1, stderr: "gh: Forbidden (HTTP 403)" }),
+    ).resolveThread({ threadId: "PRRT_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("answers rate_limited for a rate limit", async () => {
+    const answer = await replies(
+      fakeGh({
+        exitCode: 1,
+        stdout: JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      }),
+    ).resolveThread({ threadId: "PRRT_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "rate_limited" });
+  });
+
+  test("answers unknown for an answer that cannot be read", async () => {
+    const answer = await replies(fakeGh({ stdout: "not json" })).resolveThread({
+      threadId: "PRRT_1",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("answers rejected when gh asks for a login", async () => {
+    const answer = await replies(
+      fakeGh({ exitCode: 4, stderr: "gh auth login" }),
+    ).resolveThread({ threadId: "PRRT_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("answers rejected when gh cannot start, because nothing was sent", async () => {
+    const answer = await replies(join(folder, "missing")).resolveThread({
+      threadId: "PRRT_1",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("rejects a thread of a wrong shape without calling gh", async () => {
+    const answer = await replies(fakeGh({ stdout: RESOLVE_OK })).resolveThread({
+      threadId: 'PRRT_1"; x',
+    });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
   });
 });

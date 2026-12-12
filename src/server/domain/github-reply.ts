@@ -158,6 +158,110 @@ export function canRetryPost(post: ReplyPost, now: Date): boolean {
   );
 }
 
+const THREAD_RESOLVE_STATES = ["resolved", "failed", "skipped"] as const;
+
+/**
+ * 返信したスレッドを解決した結果の状態。レビューの指摘への返信(`review_finding`)だけが持つ。
+ *
+ * - `resolved`: スレッドは解決済みである。解決したか、解決済みだったか、スレッドが消えていた(`already_resolved`、`thread_gone`)
+ * - `failed`: 解決できなかった。数回まで試し直す
+ * - `skipped`: 解決しなかった。PR が今の状態でないなど(`ThreadResolveReason`)
+ *
+ * 解決は、重ねても何も変わらないので、結果が分からなくても、試し直してよい。
+ * `github_posts.resolve_state` は CHECK を付けず、この値で決める。
+ */
+export type ThreadResolveState = (typeof THREAD_RESOLVE_STATES)[number];
+
+/**
+ * 値が `ThreadResolveState` かを答える。DB の状態の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isThreadResolveState(
+  value: string,
+): value is ThreadResolveState {
+  return THREAD_RESOLVE_STATES.some((state) => state === value);
+}
+
+const THREAD_RESOLVE_REASONS = [
+  "already_resolved",
+  "thread_gone",
+  "rejected",
+  "rate_limited",
+  "unknown_outcome",
+  "pull_request_closed",
+  "pull_request_merged",
+  "head_changed",
+  "pull_request_unreadable",
+] as const;
+
+/**
+ * スレッドを解決した結果の理由。
+ *
+ * - `already_resolved`: スレッドは、解決する前から、解決済みだった
+ * - `thread_gone`: スレッドが、GitHub から消えていた
+ * - `rejected`、`rate_limited`、`unknown_outcome`: 解決できなかった理由。意味は `FailedReason` と同じである
+ * - `pull_request_closed`、`pull_request_merged`、`head_changed`、`pull_request_unreadable`: 解決しなかった理由。意味は `SkippedReason` と同じである
+ */
+export type ThreadResolveReason = (typeof THREAD_RESOLVE_REASONS)[number];
+
+/**
+ * 値が `ThreadResolveReason` かを答える。DB の理由の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isThreadResolveReason(
+  value: string,
+): value is ThreadResolveReason {
+  return THREAD_RESOLVE_REASONS.some((reason) => reason === value);
+}
+
+/** 返信したスレッドを解決した結果の記録。画面と CLI が、返信の下の1行にする。 */
+export type ThreadResolve = {
+  readonly state: ThreadResolveState;
+  readonly reason: ThreadResolveReason | null;
+  /** 解決を試して、確かに断られたか、結果が分からなかった回数。回数の上限に当たった回は、数えない。 */
+  readonly attempts: number;
+  /** 結果を最後に書いた時刻。 */
+  readonly updatedAt: Date;
+};
+
+/**
+ * 返信したスレッドを、解決するかを答える。
+ *
+ * 直したと答えて(`fix`)、その実行がコミットを push したときだけ、解決する。
+ * 質問への答え(`answer`)と、見送り(`decline`)は、返信だけを書いて、スレッドを開いたままにする。人が読むため。
+ *
+ * @param kind 答えの種類。
+ * @param pushedSha この実行が push したコミット。push していなければ null。
+ */
+export function resolvesThread(
+  kind: ChangeRequestReplyKind,
+  pushedSha: string | null,
+): boolean {
+  return kind === "fix" && pushedSha !== null;
+}
+
+/**
+ * スレッドの解決を、いま試し直してよいかを答える。
+ *
+ * 解決できなかった(`failed`)ものだけが、待つ長さ(`POST_RETRY_DELAY_MS`)の後に試し直せる。
+ * 回数の上限に当たった(`rate_limited`)ものは、回数に数えないので、上限なしで試し直せる。ほかは、回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ試し直せる。
+ * 結果が分からない(`unknown_outcome`)ものも、試し直す。解決は、重ねても何も変わらないので、二重の害がない。
+ * 返信の投稿(`canRetryPost`)とは、ここだけが違う。
+ *
+ * @param resolve 解決の記録。
+ * @param now 今の時刻。
+ */
+export function canRetryResolve(resolve: ThreadResolve, now: Date): boolean {
+  return (
+    resolve.state === "failed" &&
+    (resolve.reason === "rate_limited" ||
+      resolve.attempts < MAX_POST_ATTEMPTS) &&
+    now.getTime() - resolve.updatedAt.getTime() >= POST_RETRY_DELAY_MS
+  );
+}
+
 // 返信の枠の2行目。答えの種類ごとに決まる(`fix` は、コミットを添えるので `composeReply` が作る)。
 const ANSWER_LINE = "質問に回答します。";
 const DECLINE_LINE = "対応を見送りました。";

@@ -997,6 +997,7 @@ const local: LocalNames = {
 const postTextPreparer = createPostTextPreparer();
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
 const postGithubReplies = createPostGithubReplies({
+  settings: settingsRepository,
   store: replyPostStore,
   comments: githubComments,
   replies: createGhReplies({

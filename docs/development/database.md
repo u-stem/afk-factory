@@ -1142,17 +1142,21 @@
 
 ### github_posts
 
-| 列                  | 型      | 意味                                                                                      |
-| ------------------- | ------- | ----------------------------------------------------------------------------------------- |
-| `id`                | text    | 主キー。NOT NULL                                                                          |
-| `change_request_id` | text    | 返信した依頼。NOT NULL。`change_requests.id` への外部キー                                 |
-| `entry_id`          | text    | 返信した依頼の中身。`change_request_entries.id` への外部キー。NULL なら、依頼ごとの知らせ |
-| `state`             | text    | 投稿の状態。NOT NULL。値は `posting`、`posted`、`held`、`failed`、`skipped`               |
-| `reason`            | text    | 状態の理由の区分。NULL なら、理由がない                                                   |
-| `attempts`          | integer | GitHub を呼んだ回数。NOT NULL                                                             |
-| `comment_node_id`   | text    | 投稿したコメントの ID（GraphQL のノードの ID）。NULL なら、投稿していない                 |
-| `comment_url`       | text    | 投稿したコメントの URL。NULL なら、投稿していないか、使える URL ではなかった              |
-| `updated_at`        | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                          |
+| 列                   | 型      | 意味                                                                                                |
+| -------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                                    |
+| `change_request_id`  | text    | 返信した依頼。NOT NULL。`change_requests.id` への外部キー                                           |
+| `entry_id`           | text    | 返信した依頼の中身。`change_request_entries.id` への外部キー。NULL なら、依頼ごとの知らせ           |
+| `state`              | text    | 投稿の状態。NOT NULL。値は `posting`、`posted`、`held`、`failed`、`skipped`                         |
+| `reason`             | text    | 状態の理由の区分。NULL なら、理由がない                                                             |
+| `attempts`           | integer | GitHub を呼んだ回数。NOT NULL                                                                       |
+| `comment_node_id`    | text    | 投稿したコメントの ID（GraphQL のノードの ID）。NULL なら、投稿していない                           |
+| `comment_url`        | text    | 投稿したコメントの URL。NULL なら、投稿していないか、使える URL ではなかった                        |
+| `updated_at`         | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                    |
+| `resolve_state`      | text    | 返信したスレッドを解決した結果の状態。値は `resolved`、`failed`、`skipped`。NULL なら、試していない |
+| `resolve_reason`     | text    | 解決した結果の理由の区分。NULL なら、理由がない                                                     |
+| `resolve_attempts`   | integer | 解決を試して、断られたか、結果が分からなかった回数。NOT NULL。既定値 0                              |
+| `resolve_updated_at` | integer | 解決の結果を最後に書いた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、試していない               |
 
 - ファクトリーが GitHub に投稿する返信を、1件1行で持つ
   - 依頼の中身への返信は、中身ごとに1行になる
@@ -1198,6 +1202,15 @@
   - 使えるのは、同じリポジトリの `https://github.com/` の PR を指す URL である
   - 形は `trustedCommentUrl` が決める
   - 画面は、この列があるときだけリンクを出す
+- `resolve_state` は、レビューの指摘（種別 `review_finding`）への返信だけが持つ
+  - 返信したスレッドを、解決した結果を書く
+  - 返信を投稿した（`posted`）行にだけ書く（保存先の `skipResolve`、`completeResolve`、`failResolve`）
+  - 値と理由は、domain が決める（`ThreadResolveState`、`ThreadResolveReason`）
+    - CHECK 制約は付けない（「列と制約の決まり」）
+    - 知らない状態と理由の値は、読むときに断る
+  - 解決は、重ねても何も変わらないので、`posting` の行を書かない
+    - 結果が分からなくても、確かに断られたときと同じ決まりで、試し直す
+  - `resolve_attempts` の既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 作業項目を完全に消すときは、その項目の投稿の記録も消す（消す順は「削除」を参照）
 
 ### comment_intake

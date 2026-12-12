@@ -29,7 +29,7 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
-import type { ReplyPost } from "@/server/domain/github-reply";
+import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 
@@ -41,7 +41,7 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * `changeRequest` は、修正の実行を始めた依頼。PR を作る実行と、依頼を結ばずに足された実行は null。
  * `inputRequest` は、この実行が止まった入力待ちの止まりと、その行き先。止まらなかった実行は null。
  * `continuesInputRequest` は、この実行が続きとして始まった止まりと、人が渡した補足(`note`。補足なしは null)。続きの実行でなければ null。
- * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
+ * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`resolves` は、中身の ID ごとの、返信したスレッドを解決した結果の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
@@ -64,6 +64,8 @@ export type ListedRun = Run & {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
     readonly posts: ReadonlyMap<string, ReplyPost>;
+    /** 中身の ID ごとの、返信したスレッドを解決した結果の記録。解決を試していない中身は持たない。 */
+    readonly resolves: ReadonlyMap<string, ThreadResolve>;
     readonly notice: ReplyPost | null;
   } | null;
   readonly inputRequest: {
@@ -204,6 +206,15 @@ export function createListRuns(deps: {
                   recorded.flatMap((row) =>
                     row.requestId === request.id && row.entryId !== null
                       ? [[row.entryId, row.post] as const]
+                      : [],
+                  ),
+                ),
+                resolves: new Map(
+                  recorded.flatMap((row) =>
+                    row.requestId === request.id &&
+                    row.entryId !== null &&
+                    row.resolve !== null
+                      ? [[row.entryId, row.resolve] as const]
                       : [],
                   ),
                 ),

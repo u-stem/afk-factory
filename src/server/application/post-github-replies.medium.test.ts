@@ -15,6 +15,7 @@ import {
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   FAILURE_NOTICE,
   MAX_POST_ATTEMPTS,
@@ -37,6 +38,12 @@ import { changeRequestEntries } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
+
+const SETTINGS_ON = {
+  ...DEFAULT_FACTORY_SETTINGS,
+  pullRequestReview: true,
+  pullRequestReviewPosting: true,
+};
 
 const START = new Date(FINISHED_AT.getTime() + 60_000);
 const OTHER_SHA = "f".repeat(40);
@@ -159,7 +166,9 @@ function setUp(
         return typeof config.head === "function" ? config.head() : config.head;
       },
     },
+    settings: { get: () => SETTINGS_ON },
     replies: {
+      resolveThread: async () => ({ ok: true }),
       replyToThread: async (input) => {
         posted.push(input);
         return config.write(input);

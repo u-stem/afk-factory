@@ -499,6 +499,16 @@ export const githubPosts = sqliteTable(
     commentUrl: text("comment_url"),
     // 状態を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    // 返信したスレッドを解決した結果。レビューの指摘への返信(`review_finding`)だけが持つ。値は domain が決め(`ThreadResolveState`)、CHECK を付けない。
+    // NULL なら、まだ解決を試していないか、解決しない返信である。
+    resolveState: text("resolve_state"),
+    // 解決した結果の理由。値は domain が決め(`ThreadResolveReason`)、CHECK を付けない。NULL なら理由がない。
+    resolveReason: text("resolve_reason"),
+    // 解決を試して、確かに断られたか、結果が分からなかった回数。回数の上限に当たった回は、数えない。
+    // 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。
+    resolveAttempts: integer("resolve_attempts").notNull().default(0),
+    // 解決の結果を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。結果がなければ NULL。
+    resolveUpdatedAt: integer("resolve_updated_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。作業項目を完全に消すときの外部キーの確かめと、依頼ごとの読み出しが、表を総なめにしないため。
