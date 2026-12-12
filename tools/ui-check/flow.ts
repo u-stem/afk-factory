@@ -358,16 +358,24 @@ function prNumberOf(items: readonly ListedItem[], id: string): number {
   return number;
 }
 
+const ratioSchema = z.object({
+  numerator: z.number(),
+  denominator: z.number(),
+});
+
 const metricsSchema = z.object({
   mergedCount: z.number(),
   humanCommitTotal: z.number(),
   uncountedMergeCount: z.number(),
+  revertedMerges: ratioSchema,
+  postMergeCiFailures: ratioSchema,
 });
 
 /**
  * マージした PR の人のコミットが、1つとして数えられたことを、期間の数字の API から確かめる。
  *
  * 数は画面に出ないので、偽の git の包みで数える道が動いたかを、画像では確かめられないため。
+ * マージの後の数字は、偽の gh がマージのコミットを答えないので、どちらも分母が 0 のままになる。見張りが何も読まなかったことを確かめる。
  *
  * @throws 合わなければ、読んだ値を添えた `Error`。
  */
@@ -386,6 +394,15 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
   ) {
     throw new Error(
       `Expected one merge with one human commit, got ${JSON.stringify(metrics)}`,
+    );
+  }
+  const unwatched = { numerator: 0, denominator: 0 };
+  if (
+    JSON.stringify(metrics.revertedMerges) !== JSON.stringify(unwatched) ||
+    JSON.stringify(metrics.postMergeCiFailures) !== JSON.stringify(unwatched)
+  ) {
+    throw new Error(
+      `Expected no merge to be watched after the merge, got ${JSON.stringify(metrics)}`,
     );
   }
 }

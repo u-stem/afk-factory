@@ -262,6 +262,8 @@ export const metrics = z.object({
   }),
   mergedUntouched: ratio,
   mergedWithoutHumanCommits: ratio,
+  revertedMerges: ratio,
+  postMergeCiFailures: ratio,
   humanCommitTotal: count,
   humanChangeRequestTotal: count,
   humanInputTotal: count,

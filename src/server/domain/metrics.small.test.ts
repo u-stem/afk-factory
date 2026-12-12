@@ -35,7 +35,19 @@ function merged(
     createdAt: 0,
     reviewedAt: HOUR,
     inReviewMs: 3 * HOUR,
+    hasMergeCommit: true,
+    postMergeCi: null,
+    reverted: false,
   };
+}
+
+// マージの後の見張りの結果を持つ、マージした PR。
+function watched(
+  overrides: Partial<
+    Pick<PullRequestOutcome, "hasMergeCommit" | "postMergeCi" | "reverted">
+  >,
+): PullRequestOutcome {
+  return { ...merged(), ...overrides };
 }
 
 function closed(
@@ -355,6 +367,105 @@ describe("computeMetrics", () => {
 function step(id: number, toStatus: string, atHour: number): StatusStep {
   return { id, toStatus, at: atHour * HOUR };
 }
+
+describe("computeMetrics after the merge", () => {
+  test("rates the merges that were reverted among the merges with a merge commit", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [watched({ reverted: true }), watched({}), watched({})],
+    });
+
+    expect(metrics.revertedMerges).toEqual({ numerator: 1, denominator: 3 });
+  });
+
+  test("leaves a merge without a merge commit out of the revert rate", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [watched({ hasMergeCommit: false }), watched({})],
+    });
+
+    expect(metrics.revertedMerges).toEqual({ numerator: 0, denominator: 1 });
+  });
+
+  test("leaves a closed pull request out of the revert rate", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [closed(), watched({})],
+    });
+
+    expect(metrics.revertedMerges).toEqual({ numerator: 0, denominator: 1 });
+  });
+
+  test("rates the merges whose CI failed among the merges whose CI passed or failed", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        watched({ postMergeCi: "failed" }),
+        watched({ postMergeCi: "passed" }),
+        watched({ postMergeCi: "passed" }),
+      ],
+    });
+
+    expect(metrics.postMergeCiFailures).toEqual({
+      numerator: 1,
+      denominator: 3,
+    });
+  });
+
+  test.each([
+    ["none", "none"],
+    ["not decided yet", null],
+  ] as const)(
+    "leaves a merge whose CI result is %s out of the CI failure rate",
+    (_case, postMergeCi) => {
+      const metrics = computeMetrics({
+        ...EMPTY,
+        pullRequests: [
+          watched({ postMergeCi }),
+          watched({ postMergeCi: "failed" }),
+        ],
+      });
+
+      expect(metrics.postMergeCiFailures).toEqual({
+        numerator: 1,
+        denominator: 1,
+      });
+    },
+  );
+
+  test("leaves a closed pull request out of the CI failure rate", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        { ...closed(), postMergeCi: "failed" },
+        watched({ postMergeCi: "passed" }),
+      ],
+    });
+
+    expect(metrics.postMergeCiFailures).toEqual({
+      numerator: 0,
+      denominator: 1,
+    });
+  });
+
+  test("has no rates without merges", () => {
+    const metrics = computeMetrics(EMPTY);
+
+    expect([metrics.revertedMerges, metrics.postMergeCiFailures]).toEqual([
+      { numerator: 0, denominator: 0 },
+      { numerator: 0, denominator: 0 },
+    ]);
+  });
+
+  test("does not change the other rates", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [watched({ reverted: true, postMergeCi: "failed" })],
+    });
+
+    expect(metrics.mergedUntouched).toEqual({ numerator: 1, denominator: 1 });
+  });
+});
 
 describe("inReviewMs", () => {
   test("adds up the time from the move to review to the end", () => {

@@ -141,6 +141,9 @@ describe("createSqliteMetricsSource", () => {
         createdAt: CREATED_AT.getTime(),
         reviewedAt: INSIDE.getTime(),
         inReviewMs: LATER.getTime() - INSIDE.getTime(),
+        hasMergeCommit: false,
+        postMergeCi: null,
+        reverted: false,
       },
     ]);
   });
@@ -478,12 +481,97 @@ describe("createSqliteMetricsSource", () => {
     );
   });
 
+  test("refuses an unknown CI result after the merge", () => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+    db.run(sql`UPDATE runs SET post_merge_ci = 'nope' WHERE id = 'run-1'`);
+    addChange("item-a", "run-1", {
+      from: "in_review",
+      to: "done",
+      at: INSIDE,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+
+    expect(() => read()).toThrow(
+      "Invalid run row run-1: postMergeCi invalid_value",
+    );
+  });
+
   test("refuses an unknown run result", () => {
     addItem("item-a");
     addRun("run-1", "item-a", INSIDE);
     db.run(sql`UPDATE runs SET result = 'nope' WHERE id = 'run-1'`);
 
     expect(() => read()).toThrow("Invalid run row run-1: result invalid_value");
+  });
+});
+
+describe("after the merge", () => {
+  function addMerged(changes: RunChanges) {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, {
+      result: "succeeded",
+      prNumber: 7,
+      ...changes,
+    });
+    addChange("item-a", "run-1", {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+  }
+
+  function readOutcome() {
+    const [outcome] = read().pullRequests;
+    return {
+      hasMergeCommit: outcome?.hasMergeCommit,
+      postMergeCi: outcome?.postMergeCi,
+      reverted: outcome?.reverted,
+    };
+  }
+
+  test("reads that the merge commit is recorded", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40) });
+
+    expect(readOutcome().hasMergeCommit).toBe(true);
+  });
+
+  test("reads that the merge commit is not recorded", () => {
+    addMerged({});
+
+    expect(readOutcome().hasMergeCommit).toBe(false);
+  });
+
+  test("reads the CI result after the merge", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40) });
+    db.run(sql`UPDATE runs SET post_merge_ci = 'failed' WHERE id = 'run-1'`);
+
+    expect(readOutcome().postMergeCi).toBe("failed");
+  });
+
+  test("reads that the revert is found", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40) });
+    db.run(sql`UPDATE runs SET reverted_at = 1000 WHERE id = 'run-1'`);
+
+    expect(readOutcome().reverted).toBe(true);
+  });
+
+  test("reads that the revert is not found", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40) });
+
+    expect(readOutcome().reverted).toBe(false);
+  });
+
+  test("puts the merge in the period of the time the merge was ingested", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40) });
+
+    expect(
+      read({ since: new Date("2026-12-04T00:00:01.000Z"), until: null })
+        .pullRequests,
+    ).toEqual([]);
   });
 });
 
