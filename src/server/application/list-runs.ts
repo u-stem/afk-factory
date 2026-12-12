@@ -21,7 +21,7 @@ import { inputOutcome } from "@/server/domain/input-request";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 
 /**
- * 実行のタブに並べる実行。
+ * 状況のタブに並べる実行。
  *
  * `prClosed` は、PR がマージされずに閉じられた実行か。
  * `noCommitEnding` は、コミットを足さずに成功で終えた実行の、終わり方。答えだけで終えたもの(`request_answered`)と、直さないと決めたもの(`request_declined`)がある。それ以外は null。

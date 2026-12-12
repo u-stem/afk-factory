@@ -3,7 +3,7 @@ import type {
   CiFileList,
 } from "@/client/features/work-items/api/work-items-api";
 
-/** 実行のタブの、CI のファイルの節の見出し。 */
+/** 状況のタブの、CI のファイルの節の見出し。 */
 export const CI_FILES_HEADING = "ワークフローの変更";
 
 /** 節の最後に置く、承認するボタンの文。 */

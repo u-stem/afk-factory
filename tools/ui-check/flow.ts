@@ -1119,7 +1119,7 @@ async function addRereviews(
  * 自動進行を切った後に流す。待機中に戻った項目は、そのまま待機中に残る。
  * - 待つ項目(`waiting`): 結果が出た項目に、ラベルを付け直す。待機中に戻り、再レビューを待つ
  * - 完了にする項目(`discarded`): PR をマージする。回が、確認待ちの項目を完了にする
- * どちらも、実行のタブの知らせの帯に、理由が出る。
+ * どちらも、状況のタブの知らせの帯に、理由が出る。
  *
  * @param baseUrl サーバーの URL。
  * @param fakes 偽の gh の置き場。
@@ -1627,7 +1627,7 @@ export async function seedAndRun(input: {
     { label: "setup item in review", id: setup, status: "in_review" },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
-  // 初期設定の項目の PR を、衝突しているものとして答えさせる。一覧の行と、実行のタブの知らせを撮るため。
+  // 初期設定の項目の PR を、衝突しているものとして答えさせる。一覧の行と、状況のタブの知らせを撮るため。
   await Bun.write(
     join(input.fakes.ghState, `pr-${prNumberOf(setupSettled, setup)}`),
     "CONFLICTING",
@@ -1873,7 +1873,7 @@ export async function seedAndRun(input: {
   // 数は、完了への移り変わりと同じトランザクションで書くので、完了が見えた時点で読める。
   await assertHumanCommitCounted(url);
 
-  // 閉じた PR の回に、閉じた理由を付ける。実行のタブで、選んだ見た目を撮るため。
+  // 閉じた PR の回に、閉じた理由を付ける。状況のタブで、選んだ見た目を撮るため。
   const closedRunId = await pullRequestRunIdOf(url, closed);
   await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
     closeReason: "approach",

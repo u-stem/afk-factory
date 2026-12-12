@@ -1,6 +1,6 @@
 import { isListViewPath } from "@/client/lib/list-tabs";
 
-// 作業項目の詳細のパス(説明、調査結果、実行のタブ)。末尾の `/` は許す。
+// 作業項目の詳細のパス(説明、調査結果、状況のタブ)。末尾の `/` は許す。
 const DETAIL_PATH = /^\/items\/[^/]+(?:\/(?:runs|result))?\/?$/;
 
 /**

@@ -16,7 +16,7 @@ export type OutlineDisclosureViewProps = OutlineProps & {
 /**
  * 狭い幅の目次の見た目。開閉の状態を持たない(`OutlineDisclosure` が持つ)。
  *
- * 開閉は、実行のタブの回(`RunAttempts`)と同じ形で、矢印が回り、中身が高さごと出入りする。
+ * 開閉は、状況のタブの回(`RunAttempts`)と同じ形で、矢印が回り、中身が高さごと出入りする。
  * 閉じているときも、開くボタンが指す先(`aria-controls`)の要素は残す。
  */
 export function OutlineDisclosureView({

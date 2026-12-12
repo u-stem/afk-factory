@@ -9,7 +9,7 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
  * ファクトリーの知らせが指す先。
  *
  * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
- * - `item_runs`: 作業項目の詳細の「実行」のタブ。失敗の繰り返しが、新しい失敗の項目を指す
+ * - `item_runs`: 作業項目の詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗の項目を指す
  */
 export type StatusLink =
   | { readonly kind: "agent_settings" }

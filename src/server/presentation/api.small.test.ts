@@ -88,7 +88,7 @@ const RUNNING_RUN: Run = {
   conflictHeadSha: null,
 };
 
-// 実行のタブに並べる形の、進行中の実行。PR はまだない。
+// 状況のタブに並べる形の、進行中の実行。PR はまだない。
 const LISTED_RUN: ListedRun = {
   ...RUNNING_RUN,
   prClosed: false,

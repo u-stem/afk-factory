@@ -637,7 +637,7 @@ function Properties({
 const TAB_LABELS = {
   description: "説明",
   result: "調査結果",
-  runs: "実行",
+  runs: "状況",
 } as const satisfies Record<DetailTab, string>;
 
 function tabLabel(tab: DetailTab, kind: WorkItemKind): string {
@@ -688,7 +688,7 @@ function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
 }
 
 // 結果のタブの本文。タブの名前が「調査結果」か「レビュー結果」なので、見出しは付けない。
-// 報告がまだなければ、実行のタブの空の文と同じ形の1行だけを出す。
+// 報告がまだなければ、状況のタブの空の文と同じ形の1行だけを出す。
 // 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
 // `onFail` は、報告を描けず、代わりの文を出したときに、その報告の実行の ID を渡して呼ぶ。目次は、代わりの文には移る先がないので、画面が外す。
 function Result({
@@ -739,18 +739,18 @@ function Result({
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
  * 今の実行に PR があれば、属性の欄の「PR」に出す。確認待ちの間は、その下に、次に状態を確かめる時刻を添える。
- * 段階、時間、金額は、実行のタブの回に出す。
+ * 段階、時間、金額は、状況のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
- * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、実行のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
- * 見出しの下のタブで、説明(`/items/$id`)と実行(`/items/$id/runs`)を切り替える。調査とレビューの項目は、その間に結果(`/items/$id/result`)を持つ。
- * 結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。実行のタブの回は、その報告へ移る一行だけを出す。
+ * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
+ * 見出しの下のタブで、説明(`/items/$id`)と状況(`/items/$id/runs`)を切り替える。調査とレビューの項目は、その間に結果(`/items/$id/result`)を持つ。
+ * 結果のタブは、確認待ちと完了のときだけ、いちばん新しい実行の報告を出す(`resultViewOf`)。状況のタブの回は、その報告へ移る一行だけを出す。
  *
  * @param tab 描くタブ。
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
  * @param nextPullRequestCheckAt 次に PR の状態を確かめる時刻(ISO 8601)。ファクトリーの状態が読めていないか、まだ知らなければ null か undefined で、時刻の文を省く。
- * @param ciFiles 実行のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
+ * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  */
 export function WorkItemDetailPage({
   tab,
@@ -872,7 +872,7 @@ function WorkItemDetailView({
     item.id,
     item.status === "awaiting_input" ? (item.inputRequest?.id ?? null) : null,
   );
-  // 実行のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
+  // 状況のタブで人が開閉した回。画面が持つので、タブを移っても、読み直しても残る。
   const [toggledAttempts, setToggledAttempts] = useState<
     ReadonlyMap<string, boolean>
   >(() => new Map());
@@ -1155,7 +1155,7 @@ function WorkItemDetailView({
             </>
           ) : (
             <>
-              {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ実行のタブにだけ出す。 */}
+              {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ状況のタブにだけ出す。 */}
               <StallNotice
                 status={item.status}
                 text={stallText}

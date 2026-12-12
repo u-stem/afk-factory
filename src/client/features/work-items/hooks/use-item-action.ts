@@ -65,7 +65,7 @@ const CALLS = {
 // 戻している途中の項目は、重ねて戻さない。「元に戻す」は、トーストが消えた後も、失敗のトーストから押されうるので、モジュールで持つ。
 const uncancelOnce = createKeyedSingleFlight<string>();
 
-// その項目の詳細の画面(説明か実行のタブ)を開いているか。
+// その項目の詳細の画面(説明か状況のタブ)を開いているか。
 function isOnItemPage(router: Router, id: string): boolean {
   const description = router.matchRoute({ to: "/items/$id" });
   const runs = router.matchRoute({ to: "/items/$id/runs" });

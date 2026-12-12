@@ -59,6 +59,9 @@ export type DocImage = {
   readonly cropTo?: string;
 };
 
+// 画面の本文の枠。サイドバーを除く。詳細の画像は、サイドバーを含めずに、詳細の画面だけを残す(同じサイドバーが全部の画像に並ぶと、画像の合計の大きさが上限に近づくため)。
+const INSET_SELECTOR = '[data-slot="sidebar-inset"]';
+
 // サイドバーの外枠。画面の左に固定され、高さは画面いっぱいになる。
 const SIDEBAR_SELECTOR = '[data-slot="sidebar-container"]';
 
@@ -112,6 +115,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-runs",
@@ -119,6 +123,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-input-request",
@@ -126,6 +131,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-input-request-unchanged",
@@ -133,6 +139,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-done-no-change",
@@ -140,6 +147,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-input-request-issue",
@@ -147,6 +155,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-done-issue-closed",
@@ -154,6 +163,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-runs-revision",
@@ -161,6 +171,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-result",
@@ -168,6 +179,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-review-result",
@@ -175,6 +187,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-review-result-read-only",
@@ -182,6 +195,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-review-result-held",
@@ -189,6 +203,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "products",

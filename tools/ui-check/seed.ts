@@ -242,15 +242,15 @@ export const ISSUE_STOP_ITEMS = {
  *   ほかの項目の番号を動かさないよう、最後に足す(レビューの項目の次)
  * - `noChangeDone`: `unchangedStop` と同じ止まり方をし、流し方(`flow.ts`)が、変更不要で完了にする。知らせの帯の完了の理由を撮る
  * - `missingConfig`: store-docs に設定のファイルがなく、「.afk-factory/config.json がありません」の印が付く
- * - `setup`: store-site の初期設定。偽の claude が設定のファイルを足し、PR まで進んで確認待ちになる。普通の項目と同じ実行のタブを撮る
+ * - `setup`: store-site の初期設定。偽の claude が設定のファイルを足し、PR まで進んで確認待ちになる。普通の項目と同じ状況のタブを撮る
  * - `invalidConfig`: store-search の設定のファイルの形が正しくなく、着手できない印と、誤りの場所の並びが付く
  * - `noPush`: store-mobile の権限を外した後に、着手の前の確かめで「リポジトリに push できません」の印が付く
  * - `paused`、`canceled`: store-admin で、エージェントが動き出した後に、利用者が一時停止と中止にする
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
- * - `conflict`: store-web で PR まで進み、PR が既定のブランチと衝突していると書かれる。実行のタブの知らせの「衝突の解消を頼む」を撮る。
+ * - `conflict`: store-web で PR まで進み、PR が既定のブランチと衝突していると書かれる。状況のタブの知らせの「衝突の解消を頼む」を撮る。
  *   ほかの項目の番号を動かさないよう、最後に足す。最後に、衝突の解消を頼み、枠が空かないので並んだまま残る(頼んだ後の画面を撮る)
  * - `investigationLong`: 調査の項目。調査内容が上限を超える報告を返し、ファクトリーが切って、確認待ちで終わる(省いたことを伝える一行を撮る)
- * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(実行のタブの、失敗した調査の回を撮る)
+ * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(状況のタブの、失敗した調査の回を撮る)
  * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。
  *   `investigation` は決まった形の報告、`investigationPlain` は決まった形で書けず平文だけの報告。どちらも確認待ちのまま残る。
  *   `investigationDone` は、決まった形の報告を、項目の完了にする(人が結果を読んだ後の画面を撮る)
@@ -441,7 +441,7 @@ export const STORE_WORK_ITEMS = {
 /**
  * ワークフローを書き換える、「ブログ」の作業項目。blog-worker で流し、push の前で、ワークフローの変更で一時停止になる。
  *
- * 実行のタブの「ワークフローの変更」の節と、一覧の一時停止の行を撮るため。
+ * 状況のタブの「ワークフローの変更」の節と、一覧の一時停止の行を撮るため。
  */
 export const CI_FILES_WORK_ITEM: SeedWorkItem = {
   title: "PR ごとに、プレビューの環境へ自動で配置する",
@@ -460,7 +460,7 @@ export const CI_FILES_WORK_ITEM: SeedWorkItem = {
  * - `answered`: `merged` の項目に出す質問。末尾が「?」なので、偽の claude は、コミットせずに「回答」で答える
  * - `declined`: `closed` の項目に出す頼み。「書き直」を含むので、偽の claude は、コミットせずに「見送り」で答える
  *
- * `answered` と `declined` を出した後に、その項目の PR が、マージされるか閉じられる。答えは、項目が終わった後の実行のタブに残る。
+ * `answered` と `declined` を出した後に、その項目の PR が、マージされるか閉じられる。答えは、項目が終わった後の状況のタブに残る。
  * 確認待ちの項目に出すと、一覧と文書の画像の行が変わるため、後で終わる2項目に出す。
  */
 export const REVISION_REQUESTS = {

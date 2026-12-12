@@ -126,7 +126,7 @@ export interface ChangeRequestRepository {
   recordReplies(replies: readonly EntryReply[], at: Date): void;
 
   /**
-   * 作業項目の、実行を始めた依頼を返す。取り下げた依頼も含む。実行の画面が、実行ごとの依頼を読むのに使う。
+   * 作業項目の、実行を始めた依頼を返す。取り下げた依頼も含む。状況のタブが、実行ごとの依頼を読むのに使う。
    *
    * 順は、依頼した時刻の新しい順。時刻が同じなら、ID の大きい順にする。
    */
