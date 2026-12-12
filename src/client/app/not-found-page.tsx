@@ -12,7 +12,7 @@ export function NotFoundPage() {
       label="404"
       tone="accent"
       title="ページが見つかりません"
-      description="お探しのページは、移動または削除された可能性があります。"
+      description="お探しのページは移動または削除された可能性があります。"
       // 移動や検索はサイドバーにある。ここには、スマホでサイドバーが隠れていても戻れる 1 つだけを置く。
       actions={
         <Button asChild>

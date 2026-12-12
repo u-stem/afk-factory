@@ -170,13 +170,13 @@ describe("repository removal texts", () => {
 
   test("tells how many items need a repository again", () => {
     expect(removeRepositoryConfirmationMessage(2)).toBe(
-      "待機中と失敗の 2 件の作業項目が、このリポジトリを選んでいます。外すと、これらの項目はリポジトリを選び直すまで着手しません。",
+      "待機中と失敗の 2 件の作業項目がこのリポジトリを選んでいます。外すとこれらの項目はリポジトリを選び直すまで着手しません。",
     );
   });
 
   test("tells why it cannot be removed", () => {
     expect(REPOSITORY_IN_USE_MESSAGE).toBe(
-      "作業の途中の項目が使っているので、外せません。",
+      "作業の途中の項目が使っているので外せません。",
     );
   });
 });
@@ -206,7 +206,7 @@ describe("extensionRestoreFailureMessage", () => {
         reason: "invalid",
         errors: [{ field: "extension", code: "registered_as_work_repository" }],
       },
-      "このリポジトリは、作業するリポジトリに登録してあるため結べません。",
+      "このリポジトリは作業するリポジトリに登録してあるため結べません。",
     ],
     [
       "gh",
@@ -225,7 +225,7 @@ describe("extensionRestoreFailureMessage", () => {
     [
       "occupied",
       { ok: false, reason: "occupied" },
-      "別のリポジトリを結んであるので、戻せません。",
+      "別のリポジトリを結んであるので戻せません。",
     ],
     [
       "product gone",

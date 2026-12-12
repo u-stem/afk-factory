@@ -35,9 +35,9 @@ export function pausedRunHint(
   run: Pick<WorkItemRunSummary, "pauseReason" | "resumeRequested">,
 ): string {
   if (!run.resumeRequested && run.pauseReason === "ci_files_changed") {
-    return "承認すると、この回の続きから進めます。";
+    return "承認するとこの回の続きから進めます。";
   }
-  return "再開すると、この回の続きから進めます。";
+  return "再開するとこの回の続きから進めます。";
 }
 
 /**

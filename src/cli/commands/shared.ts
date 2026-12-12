@@ -123,7 +123,7 @@ export async function chooseProduct(
   const none = flagOption(args, "no-product");
   if (text !== undefined && none) {
     throw usageError(
-      "--product と --no-product は、どちらか一方だけ付けてください。",
+      "--product と --no-product はどちらか一方だけ付けてください。",
     );
   }
   if (none) return { product: undefined, implied: false };
@@ -248,7 +248,7 @@ async function readText(
   const path = stringOption(args, input.file);
   if (text !== undefined && path !== undefined) {
     throw usageError(
-      `--${input.text} と --${input.file} は、どちらか一方だけ付けてください。`,
+      `--${input.text} と --${input.file} はどちらか一方だけ付けてください。`,
     );
   }
   if (text !== undefined || path === undefined) return text;
@@ -270,8 +270,8 @@ async function readText(
       throw tooLarge(input.noun, path);
     case "not_file":
       throw failure(
-        `${input.noun}のファイルが、通常のファイルではありません: ${path}`,
-        "フォルダやパイプではなく、ファイルを指してください。標準入力から読むときは、- を渡します。",
+        `${input.noun}のファイルが通常のファイルではありません: ${path}`,
+        "フォルダやパイプではなく、ファイルを指してください。標準入力から読むときは - を渡します。",
       );
     case "unreadable":
       throw failure(
@@ -361,7 +361,7 @@ export function checkEditAlone(args: ParsedArgs): void {
   ) {
     throw usageError(
       "--edit は、--description、--description-file と一緒に使えません。",
-      "説明は、エディタで書くか、文かファイルで渡すかの、どれか1つにしてください。",
+      "説明はエディタで書くか、文かファイルで渡すかの、どれか1つにしてください。",
     );
   }
 }
@@ -377,8 +377,8 @@ export function checkEditAlone(args: ParsedArgs): void {
 export function requireTerminal(context: Context): void {
   if (!context.io.inIsTty || !context.io.outIsTty) {
     throw failure(
-      "エディタを開けません。標準入力か標準出力が、端末ではありません。",
-      "説明は、--description か --description-file で渡してください。",
+      "エディタを開けません。標準入力か標準出力が端末ではありません。",
+      "説明は --description か --description-file で渡してください。",
     );
   }
 }
@@ -423,7 +423,7 @@ export async function editDescription(
       };
     case "returned_early":
       throw failure(
-        `エディタ ${excerpt(outcome.command)} が、開いてすぐに戻りました。何も送っていません。`,
+        `エディタ ${excerpt(outcome.command)} が開いてすぐに戻りました。何も送っていません。`,
         'ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
       );
     case "too_large":
@@ -431,22 +431,22 @@ export async function editDescription(
     case "invalid_command":
       throw failure(
         `${outcome.variable} の書き方を読めません。引用符が閉じていません。`,
-        `${outcome.variable} には、エディタのコマンドを書いてください（例: ${outcome.variable}="code --wait"）。`,
+        `${outcome.variable} にはエディタのコマンドを書いてください（例: ${outcome.variable}="code --wait"）。`,
       );
     case "not_found":
       throw failure(
         `エディタ ${excerpt(outcome.command)} を起動できません。`,
-        'VISUAL か EDITOR に、エディタのコマンドを書いてください（例: EDITOR="code --wait"）。どちらもなければ、vi を使います。',
+        'VISUAL か EDITOR にエディタのコマンドを書いてください（例: EDITOR="code --wait"）。どちらもなければ vi を使います。',
       );
     case "failed":
       throw failure(
-        `エディタ ${excerpt(outcome.command)} が、終了コード ${outcome.exitCode} で終わりました。`,
+        `エディタ ${excerpt(outcome.command)} が終了コード ${outcome.exitCode} で終わりました。`,
         "何も送っていません。",
       );
     case "unreadable":
       throw failure(
         "エディタで書いたファイルを読めませんでした。",
-        "エディタが、ファイルを消したか、移したかもしれません。何も送っていません。",
+        "エディタがファイルを消したか、移したかもしれません。何も送っていません。",
       );
   }
 }
@@ -459,5 +459,5 @@ export function editOption(description: string) {
 /** 応答の本文を持つコマンドが受ける `--json` の定義。 */
 export const JSON_OPTION = {
   type: "boolean",
-  description: "API の応答を、そのまま JSON で出す",
+  description: "API の応答をそのまま JSON で出す",
 } as const;

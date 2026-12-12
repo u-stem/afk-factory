@@ -318,13 +318,13 @@ describe("the usage errors of the options", () => {
 
   test("tells how to write a title that starts with a dash", () => {
     expect(usageOf(["16", "t", "-fix"]).hint).toContain(
-      "- で始まるタイトルは、-- の後ろに書きます（afkctl demo -- -fix を直す）。",
+      "- で始まるタイトルは -- の後ろに書きます（afkctl demo -- -fix を直す）。",
     );
   });
 
   test("tells how to write an option value that starts with a dash", () => {
     expect(usageOf(["16", "t", "-fix"]).hint).toContain(
-      "- で始まるオプションの値は、= でつなぎます（--kind=-x）。",
+      "- で始まるオプションの値は = でつなぎます（--kind=-x）。",
     );
   });
 
@@ -339,7 +339,7 @@ describe("the usage errors of the options", () => {
     };
 
     expect(hintOf(spec, ["-fix"])).toBe(
-      "- で始まるオプションの値は、= でつなぎます（--description=-x）。",
+      "- で始まるオプションの値は = でつなぎます（--description=-x）。",
     );
   });
 

@@ -165,7 +165,7 @@ export function extensionRestoreFailureMessage(
   failure: ExtensionRestoreFailure,
 ): string {
   if (failure.reason === "occupied") {
-    return "別のリポジトリを結んであるので、戻せません。";
+    return "別のリポジトリを結んであるので戻せません。";
   }
   if (failure.reason === "invalid" || failure.reason === "unavailable") {
     const [first] = failure.errors;
@@ -212,7 +212,7 @@ export function reloadsOnExtensionRestoreFailure(
  * 状態を並べないのは、トーストの2行に収め、「外せません」まで見せるため。
  */
 export const REPOSITORY_IN_USE_MESSAGE =
-  "作業の途中の項目が使っているので、外せません。";
+  "作業の途中の項目が使っているので外せません。";
 
 /**
  * リポジトリを外す前の確認のダイアログの見出し。
@@ -233,5 +233,5 @@ export function removeRepositoryConfirmationTitle(fullName: string): string {
 export function removeRepositoryConfirmationMessage(
   workItemCount: number,
 ): string {
-  return `待機中と失敗の ${workItemCount} 件の作業項目が、このリポジトリを選んでいます。外すと、これらの項目はリポジトリを選び直すまで着手しません。`;
+  return `待機中と失敗の ${workItemCount} 件の作業項目がこのリポジトリを選んでいます。外すとこれらの項目はリポジトリを選び直すまで着手しません。`;
 }

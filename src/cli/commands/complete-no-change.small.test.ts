@@ -56,7 +56,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「ログインを直す」を、変更不要で完了にしました。\n",
+      "#16 「ログインを直す」を変更不要で完了にしました。\n",
     ]);
   });
 
@@ -104,7 +104,7 @@ describe("afkctl complete-no-change", () => {
       const result = await cli(["complete-no-change", "16"], FROM_ISSUE);
 
       expect(result.stdout).toBe(
-        "#16 「ログインを直す」を、変更不要で完了にしました。元の Issue も閉じます。\n",
+        "#16 「ログインを直す」を変更不要で完了にしました。元の Issue も閉じます。\n",
       );
     });
 
@@ -166,7 +166,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、変更不要で完了にできません。\n  今の状態: 失敗\n",
+      "afkctl: この項目はいま変更不要で完了にできません。\n  今の状態: 失敗\n",
     ]);
   });
 
@@ -201,7 +201,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、変更不要で完了にできません。\n  補足は受け取り済みです。実行の枠が空くと、続きを始めます。\n",
+      "afkctl: この項目はいま変更不要で完了にできません。\n  補足は受け取り済みです。実行の枠が空くと続きを始めます。\n",
     ]);
   });
 
@@ -213,7 +213,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、変更不要で完了にできません。\n  今の状態: 入力待ち\n",
+      "afkctl: この項目はいま変更不要で完了にできません。\n  今の状態: 入力待ち\n",
     ]);
   });
 
@@ -225,7 +225,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 入力待ちの中身が変わりました。もう一度確かめてください。\n  何も変えていません。afkctl show 16 で、今の止まりを読んでください。\n",
+      "afkctl: 入力待ちの中身が変わりました。もう一度確かめてください。\n  何も変えていません。afkctl show 16 で今の止まりを読んでください。\n",
     ]);
   });
 
@@ -237,7 +237,7 @@ describe("afkctl complete-no-change", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 作業のフォルダに、エージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。\n  何も変えていません。生かすときは afkctl continue 16、捨てるときは afkctl cancel 16 です。\n",
+      "afkctl: 作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。\n  何も変えていません。生かすときは afkctl continue 16、捨てるときは afkctl cancel 16 です。\n",
     ]);
   });
 
@@ -248,7 +248,7 @@ describe("afkctl complete-no-change", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      "afkctl: この項目は今、変更不要で完了にできません。",
+      "afkctl: この項目はいま変更不要で完了にできません。",
     );
   });
 });

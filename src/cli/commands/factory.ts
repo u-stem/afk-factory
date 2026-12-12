@@ -31,7 +31,7 @@ export const statusCommand: CommandSpec = {
   summary: "ファクトリーの状態（自動進行、ログイン、人の出番）",
   positionals: [],
   options: { json: JSON_OPTION },
-  examples: [["afkctl status", "席に戻ったときに、何が止まっているかを見る"]],
+  examples: [["afkctl status", "席に戻ったときに何が止まっているかを見る"]],
   async run(_args: ParsedArgs, context: Context) {
     const factory = await context.api.getFactory();
     if (context.json) return printJson(context, factory);
@@ -56,7 +56,7 @@ export const autoCommand: CommandSpec = {
   ],
   options: {},
   examples: [
-    ["afkctl auto on", "待機中の項目を、上から順に着手させる"],
+    ["afkctl auto on", "待機中の項目を上から順に着手させる"],
     ["afkctl auto off", "新しい着手を止める。進行中の項目は進み続ける"],
   ],
   async run(args: ParsedArgs, context: Context) {

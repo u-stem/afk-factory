@@ -18,25 +18,25 @@ const NOTES = {
 describe("setupPrNotice", () => {
   test("starts with a lead line", () => {
     expect(setupPrNotice(true).split("\n")[0]).toBe(
-      "この PR は、エージェントが書いた初期設定です。マージの前に、次の点を確かめてください。",
+      "この PR はエージェントが書いた初期設定です。マージの前に次の点を確かめてください。",
     );
   });
 
   test("says that the notes are the explanation of the agent and are not verified", () => {
     expect(setupPrNotice(false).split("\n")[1]).toBe(
-      "- 下の「判断が要る点」と「入れなかったコマンド」は、エージェントの説明で、ファクトリーは確かめていません。",
+      "- 下の「判断が要る点」と「入れなかったコマンド」はエージェントの説明で、ファクトリーは確かめていません。",
     );
   });
 
   test("says that merging runs the commands on this machine for every work item", () => {
     expect(setupPrNotice(false).split("\n")[2]).toBe(
-      "- マージすると、ファクトリーが、この設定のコマンドを、作業項目ごとにこのマシンで流します。",
+      "- マージするとファクトリーがこの設定のコマンドを作業項目ごとにこのマシンで流します。",
     );
   });
 
   test("says that CLAUDE.md becomes instructions when it was added", () => {
     expect(setupPrNotice(true).split("\n")[3]).toBe(
-      "- 足した `CLAUDE.md` は、このリポジトリで作業するエージェントが従う指示になります。",
+      "- 足した `CLAUDE.md` はこのリポジトリで作業するエージェントが従う指示になります。",
     );
   });
 
@@ -198,9 +198,9 @@ describe("setupPrSections", () => {
     expect(setupPrSections(undefined, CI, true).split("\n\n").slice(1)).toEqual(
       [
         "#### 判断が要る点",
-        "- エージェントは、決まった形で返しませんでした",
+        "- エージェントは決まった形で返しませんでした",
         "#### 入れなかったコマンド",
-        "- エージェントは、決まった形で返しませんでした",
+        "- エージェントは決まった形で返しませんでした",
         "#### CI",
         "CI の節",
       ],

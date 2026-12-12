@@ -37,7 +37,7 @@ const SECTION_NOTES: Partial<Record<SectionId, string>> = {
 
 // 自動進行が切れているときの、待機中の見出しの横の文。切れていると、待機中の項目は着手されない。
 // 保留の文(「着手されません」)と言い回しをそろえる。
-const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため、着手されません";
+const AUTO_RUN_OFF_TODO_NOTE = "自動進行が切れているため着手されません";
 
 /** 待機中の見出しの横の文を決めるための、ファクトリーの状態。 */
 export type SectionFactory = {

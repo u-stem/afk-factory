@@ -348,7 +348,7 @@ describe("a trusted Issue", () => {
     await round(github)();
 
     expect(items().map((row) => row[2])).toEqual([
-      "Run it.\n\n（ここから後ろは、描かれない文として除きました。元の Issue を確かめてください。）",
+      "Run it.\n\n（ここから後ろは描かれない文として除きました。元の Issue を確かめてください。）",
     ]);
   });
 

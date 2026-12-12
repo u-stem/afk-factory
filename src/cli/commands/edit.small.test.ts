@@ -259,9 +259,9 @@ describe("afkctl edit --edit", () => {
 
     expect(result.stderr).toBe(
       [
-        "afkctl: 説明に、エディタの設定を書き換える行があるので、エディタでは開きません。",
+        "afkctl: 説明にエディタの設定を書き換える行があるので、エディタでは開きません。",
         "  該当: 1 行目（Emacs のファイル変数）、3 行目（vim の modeline）",
-        "  別のエージェントが書いた説明かもしれません。modeline は、開いたエディタの設定を書き換えます。",
+        "  別のエージェントが書いた説明かもしれません。modeline は開いたエディタの設定を書き換えます。",
         "  読むには afkctl show 16、置き換えるには afkctl edit 16 --description-file <パス> を使ってください。",
         "",
       ].join("\n"),
@@ -307,7 +307,7 @@ describe("afkctl edit --edit", () => {
     ]).toEqual([
       1,
       [
-        "afkctl: エディタ code が、開いてすぐに戻りました。何も送っていません。",
+        "afkctl: エディタ code が開いてすぐに戻りました。何も送っていません。",
         '  ウィンドウを閉じるまで戻らない形で起動してください（例: EDITOR="code --wait"）。',
       ],
       false,
@@ -346,7 +346,7 @@ describe("afkctl edit --edit", () => {
 
     expect([result.code, result.stderr.split("\n")[0], result.calls]).toEqual([
       1,
-      "afkctl: エディタを開けません。標準入力か標準出力が、端末ではありません。",
+      "afkctl: エディタを開けません。標準入力か標準出力が端末ではありません。",
       [],
     ]);
   });

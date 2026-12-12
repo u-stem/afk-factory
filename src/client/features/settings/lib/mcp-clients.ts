@@ -61,7 +61,7 @@ const RUN_IN_TERMINAL: readonly TextPart[] = [
 function writeToFile(path: string, key: string): readonly TextPart[] {
   return [
     code(path),
-    plain(" に書きます。ファイルがあるときは、"),
+    plain(" に書きます。ファイルがあるときは"),
     code(key),
     plain(" の中身に足します。"),
   ];
@@ -81,7 +81,7 @@ const BUILDERS: Readonly<
     label: "Codex",
     where: [
       code("~/.codex/config.toml"),
-      plain(" に足します。ファイルがなければ、作ります。"),
+      plain(" に足します。ファイルがなければ作ります。"),
     ],
     code: `[mcp_servers.${SERVER_NAME}]\nurl = ${JSON.stringify(url)}`,
   }),
@@ -94,7 +94,7 @@ const BUILDERS: Readonly<
     label: "GitHub Copilot",
     where: [
       plain(
-        "ターミナルで実行します。VS Code の Copilot も、この設定を読みます。",
+        "ターミナルで実行します。VS Code の Copilot もこの設定を読みます。",
       ),
     ],
     code: `copilot mcp add --transport http ${SERVER_NAME} ${url}`,

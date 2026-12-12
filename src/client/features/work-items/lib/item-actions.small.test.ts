@@ -140,13 +140,13 @@ describe("hidesResume", () => {
 
 describe("itemActionFailureOf", () => {
   test.each([
-    ["hold", "この項目は今、保留にできません。"],
-    ["release", "この項目は今、保留を解けません。"],
-    ["pause", "この項目は今、一時停止できません。"],
-    ["resume", "この項目は今、再開できません。"],
-    ["cancel", "この項目は今、中止できません。"],
-    ["retry", "この項目は今、やり直せません。"],
-    ["withdraw", "この項目は今、修正の依頼を取り消せません。"],
+    ["hold", "この項目はいま保留にできません。"],
+    ["release", "この項目はいま保留を解けません。"],
+    ["pause", "この項目はいま一時停止できません。"],
+    ["resume", "この項目はいま再開できません。"],
+    ["cancel", "この項目はいま中止できません。"],
+    ["retry", "この項目はいまやり直せません。"],
+    ["withdraw", "この項目はいま修正の依頼を取り消せません。"],
   ] as const)("reloads when the state changed (%s)", (action, message) => {
     expect(itemActionFailureOf(action, "conflict")).toEqual({
       reload: true,
@@ -282,7 +282,7 @@ describe("uncancelFailureOf", () => {
       {
         reload: true,
         retry: false,
-        message: "この項目は、もう元に戻せません。",
+        message: "この項目はもう元に戻せません。",
       },
     ],
     [
@@ -339,7 +339,7 @@ describe("confirmFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "調査の結果が、確かめたものから変わっています。",
+      message: "調査の結果が確かめたものから変わっています。",
     });
   });
 
@@ -350,13 +350,13 @@ describe("confirmFailureOf", () => {
         reason: "conflict",
         conflict: "not_confirmable",
       }),
-    ).toEqual({ reload: true, message: "この項目は今、完了にできません。" });
+    ).toEqual({ reload: true, message: "この項目はいま完了にできません。" });
   });
 
   test("reloads and says the item cannot be completed when it is gone", () => {
     expect(confirmFailureOf({ ok: false, reason: "not_found" })).toEqual({
       reload: true,
-      message: "この項目は今、完了にできません。",
+      message: "この項目はいま完了にできません。",
     });
   });
 

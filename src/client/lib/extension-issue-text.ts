@@ -5,20 +5,20 @@ import type { ExtensionIssue } from "@/shared/api-types";
 const PROBLEM_TEXTS = {
   not_json: " を JSON として読めません",
   invalid_shape: " の形が違います",
-  invalid_rule: " に、エージェントが受け付けない権限の規則があります",
-  symlink: " は、シンボリックリンクです",
-  submodule: " は、サブモジュールです",
+  invalid_rule: " にエージェントが受け付けない権限の規則があります",
+  symlink: " はシンボリックリンクです",
+  submodule: " はサブモジュールです",
   unreadable: " を読めません",
   missing_skill_file: " に SKILL.md がありません",
   missing_hooks_file: " に hooks.json がありません",
   missing_hook_script:
-    " が呼ぶスクリプトを、hooks/ の下のファイルとして見つけられません",
-  unexpected_entry: " は、skill でもサブエージェントでもありません",
-  not_a_folder: " は、フォルダではありません",
+    " が呼ぶスクリプトを hooks/ の下のファイルとして見つけられません",
+  unexpected_entry: " は skill でもサブエージェントでもありません",
+  not_a_folder: " はフォルダではありません",
   misspelled_name:
-    " は、拡張が読む名前と、書き方だけ違います（大文字と小文字、ハイフン、アンダースコアなど）",
-  reserved_name: " の名前は、ファクトリーが使うので、使えません",
-  colliding_name: " は、大文字と小文字だけ違う部品と、同じ名前になります",
+    " は拡張が読む名前と書き方だけ違います（大文字と小文字、ハイフン、アンダースコアなど）",
+  reserved_name: " の名前はファクトリーが使うので使えません",
+  colliding_name: " は大文字と小文字だけ違う部品と、同じ名前になります",
 } as const satisfies Record<ExtensionIssue["problem"], string>;
 
 /**

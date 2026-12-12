@@ -159,7 +159,7 @@ export function isBlankNote(note: string): boolean {
 /**
  * 答えた後に、フォームの代わりに出す文。
  *
- * 続きがいつ始まるかは書かない。同じ画面の知らせの帯が、「実行の枠が空いたら、続きを始めます」と言うため。
+ * 続きがいつ始まるかは書かない。同じ画面の知らせの帯が、「実行の枠が空いたら続きを始めます」と言うため。
  *
  * @param note サーバーが持つ補足。補足なしで続けるときは、null か空白だけ。
  */
@@ -176,7 +176,7 @@ export function answeredText(note: string | null): string {
  */
 export const CONTINUE_RELOAD_FAILURE_ERRORS: InputFormErrors = {
   ...NO_ERRORS,
-  form: "続ける操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+  form: "続ける操作は受け付けました。画面を読み直せなかったのでページを開き直してください。",
 };
 
 /**
@@ -239,7 +239,7 @@ export function continueFailureOf(
  */
 export const COMPLETE_NO_CHANGE_RELOAD_FAILURE_ERRORS: InputFormErrors = {
   ...NO_ERRORS,
-  form: "完了にする操作は受け付けました。画面を読み直せなかったので、ページを開き直してください。",
+  form: "完了にする操作は受け付けました。画面を読み直せなかったのでページを開き直してください。",
 };
 
 /**

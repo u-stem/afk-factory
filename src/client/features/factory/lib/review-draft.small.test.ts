@@ -18,7 +18,7 @@ describe("REVIEW_DRAFT_OPTIONS", () => {
     expect(
       REVIEW_DRAFT_OPTIONS.find((option) => option.value === "none")
         ?.description,
-    ).toContain("ほかの人の PR にも、あなたが読む前に、レビューが載ります。");
+    ).toContain("ほかの人の PR にも、あなたが読む前にレビューが載ります。");
   });
 });
 

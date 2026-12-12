@@ -84,7 +84,7 @@ describe("parseBaseUrl", () => {
         error instanceof CliError ? error.message : undefined,
       ]).toEqual([
         2,
-        "接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com",
+        "接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com",
       ]);
     }
   });
@@ -94,7 +94,7 @@ describe("parseBaseUrl", () => {
       parseBaseUrl(`http://example.com/\u001b[2J${"a".repeat(100)}`);
     } catch (error) {
       expect(error instanceof CliError ? error.message : "").toBe(
-        `接続先は、この Mac の中（127.0.0.1 か localhost）にしてください: http://example.com/[2J${"a".repeat(37)}…`,
+        `接続先はこの Mac の中（127.0.0.1 か localhost）にしてください: http://example.com/[2J${"a".repeat(37)}…`,
       );
     }
   });
@@ -338,7 +338,7 @@ describe("checkWorkItemReadiness", () => {
 
     expect([error.message, error.hint]).toEqual([
       "afk-factory から、2 分待っても答えがありませんでした（http://127.0.0.1:23500）。",
-      "サーバーが重いか、止まっているかもしれません。少し待って、もう一度試してください。",
+      "サーバーが重いか、止まっているかもしれません。少し待ってもう一度試してください。",
     ]);
   });
 });
@@ -1013,7 +1013,7 @@ describe("the time to wait", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect(error.hint).toContain(
-      "変更の操作は、サーバーの側では済んでいるかもしれません。",
+      "変更の操作はサーバーの側では済んでいるかもしれません。",
     );
   });
 
@@ -1118,7 +1118,7 @@ describe("the options of every request", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect([error.message, error.exitCode]).toEqual([
-      "afk-factory の接続先が、別の宛先へ移そうとしました（http://127.0.0.1:23500）。",
+      "afk-factory の接続先が別の宛先へ移そうとしました（http://127.0.0.1:23500）。",
       1,
     ]);
   });
@@ -1129,7 +1129,7 @@ describe("the options of every request", () => {
     const error = await errorOf(api.addWorkItem(INPUT, false));
 
     expect([error.message, error.hint]).toEqual([
-      "説明が大きすぎて、サーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
+      "説明が大きすぎてサーバーが受け取れませんでした（HTTP 413）。要求の本文は 512 KiB までです。",
       "説明を短くしてください。",
     ]);
   });

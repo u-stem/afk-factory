@@ -172,6 +172,7 @@ const METRICS: Metrics = {
   stoppedRuns: { numerator: 1, denominator: 4 },
   retryCount: 1,
   medianMsToPullRequest: 900_000,
+  medianMsInReview: 7_200_000,
   costUsdPerMerge: 1.5,
   activeMsPerMerge: 600_000,
 };
@@ -860,6 +861,7 @@ describe("tools/list", () => {
         "stoppedRuns",
         "retryCount",
         "medianMsToPullRequest",
+        "medianMsInReview",
         "costUsdPerMerge",
         "activeMsPerMerge",
       ],

@@ -358,19 +358,19 @@ describe("rowNoteOf", () => {
     ["budget_exceeded", "金額の上限に達しました"],
     ["extension_mismatch", "拡張に食い違いがありました"],
     ["agent_error", "エージェントが途中で止まりました"],
-    ["leak_found", "push する変更に、秘密の値が見つかりました"],
+    ["leak_found", "push する変更に秘密の値が見つかりました"],
     ["leak_scan_failed", "秘密の値の走査ができませんでした"],
     ["publish_failed", "push か PR の作成が通りませんでした"],
     ["worktree_missing", "再開する作業のフォルダが見つかりませんでした"],
     [
       "branch_diverged",
-      "PR のブランチが、作業を始めたコミットを含まなくなったか、origin からなくなりました",
+      "PR のブランチが作業を始めたコミットを含まなくなったか、origin からなくなりました",
     ],
     [
       "head_changed",
       "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
     ],
-    ["no_result", "調査かレビューの結果を、エージェントが書きませんでした"],
+    ["no_result", "調査かレビューの結果をエージェントが書きませんでした"],
   ] as const)("tells why a failed item failed (%s)", (failureKind, text) => {
     const failed = item("failed", {
       run: { ...RUN, result: "failed", failureKind },
@@ -386,7 +386,7 @@ describe("rowNoteOf", () => {
     ["missing_config", ".afk-factory/config.json がありません"],
     ["invalid_config", ".afk-factory/config.json の形が正しくありません"],
     ["not_found", "リポジトリが見つかりません"],
-    ["owner_outside", "リポジトリが、あなたか所属する組織の下にありません"],
+    ["owner_outside", "リポジトリがあなたか所属する組織の下にありません"],
     ["no_push", "リポジトリに push できません"],
     ["archived", "リポジトリがアーカイブされています"],
   ] as const)(
@@ -584,7 +584,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "investigation_backlog" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "確認待ちの調査が上限に達しています。結果を確認すると、着手します",
+      "確認待ちの調査が上限に達しています。結果を確認すると着手します",
     );
   });
 
@@ -606,7 +606,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "config_present" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "設定のファイルは、もうあります",
+      "設定のファイルはもうあります",
     );
   });
 
@@ -614,7 +614,7 @@ describe("stallReasonText", () => {
     const blocked = item("todo", { startBlocker: "setup_in_progress" });
 
     expect(stallReasonText(blocked, NOW_MS)).toBe(
-      "このリポジトリの初期設定が、もう進んでいます",
+      "このリポジトリの初期設定がもう進んでいます",
     );
   });
 
@@ -921,15 +921,12 @@ describe("revisionStateOf", () => {
 
 describe("revisionNoticeText", () => {
   test.each([
-    ["queued", "実行の枠が空いたら、修正を始めます"],
+    ["queued", "実行の枠が空いたら修正を始めます"],
     [
       "waiting_auto_run",
-      "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
+      "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
     ],
-    [
-      "waiting_resolution",
-      "ファクトリーが並べた衝突の解消は、今は始まりません",
-    ],
+    ["waiting_resolution", "ファクトリーが並べた衝突の解消は今は始まりません"],
     [
       "waiting_finding_off",
       "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
@@ -938,7 +935,7 @@ describe("revisionNoticeText", () => {
       "waiting_finding_label",
       "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
     ],
-    ["failed", "修正できませんでした。PR は、依頼の前のままです"],
+    ["failed", "修正できませんでした。PR は依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);
   });
@@ -951,7 +948,7 @@ describe("the reason of an item that the factory canceled", () => {
         { ...item("canceled"), cancelReason: "issue_closed" },
         NOW_MS,
       ),
-    ).toBe("Issue が閉じられたので、中止しました。");
+    ).toBe("Issue が閉じられたので中止しました。");
   });
 
   test("is told for a canceled item whose pull request was closed", () => {
@@ -960,7 +957,7 @@ describe("the reason of an item that the factory canceled", () => {
         { ...item("canceled"), cancelReason: "pr_closed" },
         NOW_MS,
       ),
-    ).toBe("PR が閉じられたので、中止しました。");
+    ).toBe("PR が閉じられたので中止しました。");
   });
 
   test("is told for a canceled item whose pull request a newer item reviews", () => {
@@ -974,18 +971,18 @@ describe("the reason of an item that the factory canceled", () => {
 
   test("says that a newer item reviews the pull request", () => {
     expect(PR_TAKEN_CANCEL_TEXT).toBe(
-      "新しい項目が、この PR をレビューしているので、中止しました。",
+      "新しい項目がこの PR をレビューしているので中止しました。",
     );
   });
 
   test("is the text that afkctl show shares", () => {
     expect(ISSUE_CLOSED_CANCEL_TEXT).toBe(
-      "Issue が閉じられたので、中止しました。",
+      "Issue が閉じられたので中止しました。",
     );
   });
 
   test("is the text for a closed pull request that the band shares", () => {
-    expect(PR_CLOSED_CANCEL_TEXT).toBe("PR が閉じられたので、中止しました。");
+    expect(PR_CLOSED_CANCEL_TEXT).toBe("PR が閉じられたので中止しました。");
   });
 
   test("is not told for a canceled item that a person canceled", () => {
@@ -1004,7 +1001,7 @@ describe("the reason of an item that the factory canceled", () => {
         { ...item("canceled"), cancelReason: "issue_closed" },
         NOW_MS,
       ),
-    ).toBe("Issue が閉じられたので、中止しました。");
+    ).toBe("Issue が閉じられたので中止しました。");
   });
 
   test("is the note of a row that has the reason", () => {
@@ -1014,7 +1011,7 @@ describe("the reason of an item that the factory canceled", () => {
         undefined,
         NOW_MS,
       ),
-    ).toEqual({ kind: "text", text: "Issue が閉じられたので、中止しました。" });
+    ).toEqual({ kind: "text", text: "Issue が閉じられたので中止しました。" });
   });
 });
 
@@ -1033,7 +1030,7 @@ describe("doneReasonText", () => {
 
   test.each([
     ["keep_open", "元の Issue は開いたままです。"],
-    ["pending", "元の Issue を、これから閉じます。"],
+    ["pending", "元の Issue をこれから閉じます。"],
     ["closed", "元の Issue も閉じました。"],
     ["failed", "元の Issue は閉じられませんでした。GitHub で閉じてください。"],
   ] as const)(
@@ -1046,16 +1043,16 @@ describe("doneReasonText", () => {
   );
 
   test.each([
-    ["pr_merged", "PR がマージされたので、完了にしました。"],
-    ["pr_closed", "PR が閉じられたので、完了にしました。"],
+    ["pr_merged", "PR がマージされたので完了にしました。"],
+    ["pr_closed", "PR が閉じられたので完了にしました。"],
   ] as const)("tells that the pull request ended (%s)", (doneReason, text) => {
     expect(doneReasonText({ status: "done", doneReason })).toBe(text);
   });
 
   test("is made of the shared texts of the pull request", () => {
     expect([PR_MERGED_DONE_TEXT, PR_CLOSED_DONE_TEXT]).toEqual([
-      "PR がマージされたので、完了にしました。",
-      "PR が閉じられたので、完了にしました。",
+      "PR がマージされたので完了にしました。",
+      "PR が閉じられたので完了にしました。",
     ]);
   });
 
@@ -1069,7 +1066,7 @@ describe("doneReasonText", () => {
     ]).toEqual([
       "変更不要として完了にしました。",
       "元の Issue は開いたままです。",
-      "元の Issue を、これから閉じます。",
+      "元の Issue をこれから閉じます。",
       "元の Issue も閉じました。",
       "元の Issue は閉じられませんでした。GitHub で閉じてください。",
     ]);
@@ -1092,8 +1089,8 @@ describe("doneReasonText", () => {
 
 describe("rereviewPendingText", () => {
   test.each([
-    ["reply", "指摘への返信を受けて、もう一度レビューします。"],
-    ["relabel", "ラベルが付け直されたので、もう一度レビューします。"],
+    ["reply", "指摘への返信を受けてもう一度レビューします。"],
+    ["relabel", "ラベルが付け直されたのでもう一度レビューします。"],
   ] as const)(
     "tells that a waiting review item waits for a re-review (%s)",
     (rereviewPending, text) => {
@@ -1132,7 +1129,7 @@ describe("rereviewPendingText", () => {
 
   test("says that the re-review starts once the post is settled", () => {
     expect(REREVIEW_KEPT_TEXT).toBe(
-      "ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。",
+      "ラベルが付け直されました。レビューの投稿が片づいたらもう一度レビューします。",
     );
   });
 
@@ -1141,8 +1138,8 @@ describe("rereviewPendingText", () => {
       REREVIEW_REPLY_PENDING_TEXT,
       REREVIEW_RELABEL_PENDING_TEXT,
     ]).toEqual([
-      "指摘への返信を受けて、もう一度レビューします。",
-      "ラベルが付け直されたので、もう一度レビューします。",
+      "指摘への返信を受けてもう一度レビューします。",
+      "ラベルが付け直されたのでもう一度レビューします。",
     ]);
   });
 
@@ -1209,7 +1206,7 @@ describe("an item that waits for input", () => {
         item("awaiting_input", { run: STOPPED, inputState: "queued" }),
         NOW_MS,
       ),
-    ).toBe("実行の枠が空いたら、続きを始めます");
+    ).toBe("実行の枠が空いたら続きを始めます");
   });
 
   test.each(["row", "band"] as const)(
@@ -1282,7 +1279,7 @@ describe("stallBandTextOf", () => {
   test("is the notice of a waiting request for an item in review", () => {
     expect(
       stallBandTextOf(item("in_review", { changeRequestQueued: true }), NOW_MS),
-    ).toBe("実行の枠が空いたら、修正を始めます");
+    ).toBe("実行の枠が空いたら修正を始めます");
   });
 
   test("is the notice of the auto run for a request of comments that waits for it", () => {
@@ -1312,7 +1309,7 @@ describe("stallBandTextOf", () => {
   test("is the notice of a failed revision for an item in review", () => {
     expect(
       stallBandTextOf(item("in_review", { run: FAILED_REVISION }), NOW_MS),
-    ).toBe("修正できませんでした。PR は、依頼の前のままです");
+    ).toBe("修正できませんでした。PR は依頼の前のままです");
   });
 
   test("is nothing for an item in review with nothing to tell", () => {

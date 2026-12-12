@@ -71,7 +71,7 @@ function mismatch(
       `保留で足すよう頼みましたが、${nameOf(added)}は「${STATUS_LABELS[added.status]}」になりました。`,
     );
     hints.push(
-      "自動進行が入っていると、このまま着手されることがあります。",
+      "自動進行が入っているとこのまま着手されることがあります。",
       ...remedyFor(added),
     );
   }
@@ -86,7 +86,7 @@ function mismatch(
   // `--json` は、失敗では何も出さない。足した項目は残るので、手を打てるよう、ID は失敗の文に添える。
   if (json) hints.push(`足した項目の ID: ${added.id}`);
   hints.push(
-    "サーバーが古い版のままかもしれません。git pull の後は、サーバーを再起動してください（bun start）。",
+    "サーバーが古い版のままかもしれません。git pull の後はサーバーを再起動してください（bun start）。",
   );
   return failure(first, hints.join("\n"));
 }
@@ -158,7 +158,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
         // 頼んでいないのに選んだことは、結果ではなく、確かめるための知らせなので、標準エラーに書く。
         advise(
           context,
-          `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので、選びました）`,
+          `プロダクト: ${toOneLine(product.name)}（プロダクトが1つだけなので選びました）`,
         );
       } else {
         println(
@@ -185,7 +185,7 @@ export const addCommand: CommandSpec = {
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
-      description: "保留で足す。自動進行でも、見るまで始まらない",
+      description: "保留で足す。自動進行でも見るまで始まらない",
     },
     json: JSON_OPTION,
   },
@@ -201,10 +201,7 @@ export const addCommand: CommandSpec = {
       "説明を標準入力から読む",
     ],
     ["afkctl add 仕様を実装する --edit", "説明をエディタで書く"],
-    [
-      "afkctl add -- -fix の挙動を直す",
-      "- で始まるタイトルは、-- の後ろに書く",
-    ],
+    ["afkctl add -- -fix の挙動を直す", "- で始まるタイトルは -- の後ろに書く"],
   ],
   run,
 };

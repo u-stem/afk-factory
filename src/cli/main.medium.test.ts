@@ -183,7 +183,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、修正を依頼できません。\n  今の状態: 待機中\n",
+      "afkctl: この項目はいま修正を依頼できません。\n  今の状態: 待機中\n",
     ]);
   });
 
@@ -194,7 +194,7 @@ describe("afkctl against a real server", () => {
 
     expect([requested.code, requested.stderr]).toEqual([
       1,
-      "afkctl: この項目は今、衝突の解消を頼めません。\n  今の状態: 待機中\n",
+      "afkctl: この項目はいま衝突の解消を頼めません。\n  今の状態: 待機中\n",
     ]);
   });
 
@@ -216,7 +216,7 @@ describe("afkctl against a real server", () => {
 
     expect([withdrawn.code, withdrawn.stderr]).toEqual([
       1,
-      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は、取り下げられません。\n",
+      "afkctl: 取り下げられる修正依頼がありません。\n  実行を始めた依頼は取り下げられません。\n",
     ]);
   });
 
@@ -238,7 +238,7 @@ describe("afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: エディタを開けません。標準入力か標準出力が、端末ではありません。",
+      "afkctl: エディタを開けません。標準入力か標準出力が端末ではありません。",
     ]);
   });
 
@@ -369,7 +369,7 @@ describe("the description of afkctl against a real server", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       1,
-      "afkctl: 説明のファイルが、通常のファイルではありません: folder",
+      "afkctl: 説明のファイルが通常のファイルではありません: folder",
     ]);
   });
 

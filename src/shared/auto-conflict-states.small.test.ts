@@ -12,9 +12,9 @@ import { rowNoteOf, stallBandTextOf } from "@/shared/run-labels";
 
 const ASK = "「衝突の解消を頼む」を押す";
 const CONFLICT_ROW = "衝突しています";
-const WAITING_BAND = "実行の枠が空いたら、修正を始めます";
-const FAILED_BAND = "修正できませんでした。PR は、依頼の前のままです";
-const NOT_STARTING_BAND = "ファクトリーが並べた衝突の解消は、今は始まりません";
+const WAITING_BAND = "実行の枠が空いたら修正を始めます";
+const FAILED_BAND = "修正できませんでした。PR は依頼の前のままです";
+const NOT_STARTING_BAND = "ファクトリーが並べた衝突の解消は今は始まりません";
 
 type State = {
   readonly kind?: WorkItemKind;

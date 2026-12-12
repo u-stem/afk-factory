@@ -31,7 +31,7 @@ import { createItemResolver, nameOf, resolveProduct } from "@/cli/resolve";
 function exclusive(args: ParsedArgs, choose: string, clear: string): void {
   if (stringOption(args, choose) !== undefined && flagOption(args, clear)) {
     throw usageError(
-      `--${choose} と --${clear} は、どちらか一方だけ付けてください。`,
+      `--${choose} と --${clear} はどちらか一方だけ付けてください。`,
     );
   }
 }
@@ -40,10 +40,10 @@ function exclusive(args: ParsedArgs, choose: string, clear: string): void {
 // 行の中身は載せない。見つけた行の番号と種類だけを伝え、読む手と、置き換える手を示す。
 function modelineFailure(number: number, found: readonly Modeline[]) {
   return failure(
-    "説明に、エディタの設定を書き換える行があるので、エディタでは開きません。",
+    "説明にエディタの設定を書き換える行があるので、エディタでは開きません。",
     [
       `該当: ${describeModelines(found)}`,
-      "別のエージェントが書いた説明かもしれません。modeline は、開いたエディタの設定を書き換えます。",
+      "別のエージェントが書いた説明かもしれません。modeline は開いたエディタの設定を書き換えます。",
       `読むには afkctl show ${number}、置き換えるには afkctl edit ${number} --description-file <パス> を使ってください。`,
     ].join("\n"),
   );

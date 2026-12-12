@@ -35,6 +35,15 @@ export type PullRequestOutcome = {
   readonly createdAt: number;
   /** その実行で、作業項目が確認待ちに移った最初の時刻。履歴がなければ null。 */
   readonly reviewedAt: number | null;
+  /** 確認待ちの状態で、PR が人を待った時間(ミリ秒)。確認待ちの履歴がなければ null。 */
+  readonly inReviewMs: number | null;
+};
+
+/** 作業項目の状態の履歴の1行。`id` は足した順の通し番号で、`at` は UTC のミリ秒。 */
+export type StatusStep = {
+  readonly id: number;
+  readonly toStatus: string;
+  readonly at: number;
 };
 
 /** 期間の中に始めた実行。 */
@@ -82,6 +91,8 @@ export type Metrics = {
   readonly stoppedRuns: Ratio;
   readonly retryCount: number;
   readonly medianMsToPullRequest: number | null;
+  /** 終わった PR が、確認待ちの状態で人を待った時間の中央値(ミリ秒)。 */
+  readonly medianMsInReview: number | null;
   readonly costUsdPerMerge: number | null;
   readonly activeMsPerMerge: number | null;
 };
@@ -126,6 +137,38 @@ function closeReasonCounts(
     counts[pullRequest.closeReason ?? "unset"] += 1;
   }
   return counts;
+}
+
+/**
+ * 1つの PR が、確認待ちの状態で人を待った時間を数える。
+ *
+ * 確認待ちの最初の行から、PR の終わりの行までの、確認待ちだった区間だけを足す。
+ * 修正の実行が動いている間は、状態が確認待ちを離れるので入らない。
+ * 修正の実行の途中で PR が終わったときは、最後の区間が離れた行で閉じていて、終わりまでの分は足さない。
+ * 窓の端は、時刻ではなく行で決める。同じ時刻の、ほかの PR の行を入れないため。
+ *
+ * @param history 作業項目の状態の履歴。古い順(時刻、通し番号)に並べたもの。
+ * @param reviewedId その PR で、確認待ちに移った最初の行の通し番号。
+ * @param endId PR がマージされたか閉じられた行の通し番号。
+ * @returns 確認待ちだった時間。どちらかの行が履歴にないか、順が逆なら null。
+ */
+export function inReviewMs(
+  history: readonly StatusStep[],
+  reviewedId: number,
+  endId: number,
+): number | null {
+  const from = history.findIndex((step) => step.id === reviewedId);
+  const end = history.findIndex((step) => step.id === endId);
+  if (from < 0 || end < from) return null;
+  const window = history.slice(from, end + 1);
+  return sum(
+    window.flatMap((step, index) => {
+      const next = window[index + 1];
+      return step.toStatus === "in_review" && next !== undefined
+        ? [next.at - step.at]
+        : [];
+    }),
+  );
 }
 
 /**
@@ -187,6 +230,11 @@ export function computeMetrics(input: MetricsInput): Metrics {
     medianMsToPullRequest: median(
       input.pullRequests.flatMap((pr) =>
         pr.reviewedAt === null ? [] : [pr.reviewedAt - pr.createdAt],
+      ),
+    ),
+    medianMsInReview: median(
+      input.pullRequests.flatMap((pr) =>
+        pr.inReviewMs === null ? [] : [pr.inReviewMs],
       ),
     ),
     costUsdPerMerge: perMerge(

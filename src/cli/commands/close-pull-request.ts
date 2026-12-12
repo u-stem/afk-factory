@@ -44,8 +44,8 @@ function parsePrNumber(text: string): number {
   const number = Number(text);
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
     throw usageError(
-      `PR の番号は、1 以上の整数にしてください: ${excerpt(text)}`,
-      "番号は、afkctl show <項目> の「PR」の行にあります。",
+      `PR の番号は 1 以上の整数にしてください: ${excerpt(text)}`,
+      "番号は afkctl show <項目> の「PR」の行にあります。",
     );
   }
   return number;
@@ -80,7 +80,7 @@ export function readClosingArguments(
   if (prText === undefined) {
     throw usageError(
       "閉じる PR の番号を渡してください。",
-      `--pr で渡します。番号は、afkctl show ${ref} の「PR」の行にあります。`,
+      `--pr で渡します。番号は afkctl show ${ref} の「PR」の行にあります。`,
     );
   }
   return { ref, reason, prNumber: parsePrNumber(prText) };
@@ -101,7 +101,7 @@ export function closeFailureOf(
     case "close_failed":
       return failure(
         CLOSE_PULL_REQUEST_TEXTS.closeFailed,
-        "何も変えていません。gh のログインと接続を確かめて、もう一度試してください。",
+        "何も変えていません。gh のログインと接続を確かめてもう一度試してください。",
       );
     case "close_unconfirmed":
       return failure(

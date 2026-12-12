@@ -99,6 +99,7 @@ export function renderMetrics(
       "登録から PR までの時間の中央値",
       minutesText(metrics.medianMsToPullRequest),
     ),
+    row("確認待ちの時間の中央値", minutesText(metrics.medianMsInReview)),
     row(
       "マージ1件あたりの費用",
       metrics.costUsdPerMerge === null

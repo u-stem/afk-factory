@@ -167,7 +167,7 @@ describe("pullRequestConflictNotice", () => {
 
   test("tells how to ask for the resolution with the operation it is given", () => {
     expect(pullRequestConflictNotice(CONFLICTING, ASK)?.detail).toBe(
-      "このままではマージできません。「衝突の解消を頼む」を押すと、ファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
+      "このままではマージできません。「衝突の解消を頼む」を押すとファクトリーが既定のブランチを取り込み、衝突を解消して PR に push します。GitHub か手元で解消して push することもできます。",
     );
   });
 
@@ -255,7 +255,7 @@ describe("pullRequestConflictNotice", () => {
 
     test("says that the queued resolution does not start now, and what asking does", () => {
       expect(pullRequestConflictNotice(WAITING, ASK)?.detail).toBe(
-        "このままではマージできません。並べてある衝突の解消は、今は始まりません。「衝突の解消を頼む」を押すと、実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。",
+        "このままではマージできません。並べてある衝突の解消は今は始まりません。「衝突の解消を頼む」を押すと実行の枠が空いたときに始めます。GitHub か手元で解消して push することもできます。",
       );
     });
 
@@ -282,7 +282,7 @@ describe("pullRequestConflictNotice", () => {
 
     expect([notice?.resolution, notice?.detail]).toEqual([
       "manual",
-      "このままではマージできません。GitHub か手元で衝突を解消して、PR のブランチに push してください。解消すると、次に PR を確かめたときに、この知らせが消えます。",
+      "このままではマージできません。GitHub か手元で衝突を解消して PR のブランチに push してください。解消すると次に PR を確かめたときに、この知らせが消えます。",
     ]);
   });
 
@@ -294,7 +294,7 @@ describe("pullRequestConflictNotice", () => {
 
     expect([notice?.resolution, notice?.detail]).toEqual([
       "manual",
-      "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して、PR のブランチに push してください。",
+      "ファクトリーでは解消できない種類の衝突です。GitHub か手元で衝突を解消して PR のブランチに push してください。",
     ]);
   });
 

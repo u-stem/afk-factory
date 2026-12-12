@@ -146,7 +146,7 @@ const LINE_CASES: readonly (readonly [string, Factory, StatusLine])[] = [
     "reviews are backed up",
     autoRunning({ idleReason: "review_backlog", inReviewCount: 3 }),
     {
-      text: "PR の確認待ちが 3 件あるため、待っています",
+      text: "PR の確認待ちが 3 件あるため待っています",
       link: null,
       tone: "action",
     },
@@ -308,7 +308,7 @@ describe("factoryStatusLine", () => {
       const factory = idleFactory({ attention: REPEATED });
 
       expect(factoryStatusLine(factory, NOW)).toEqual({
-        text: "直近 2 回の実行が、同じ理由で失敗しました",
+        text: "直近 2 回の実行が同じ理由で失敗しました",
         link: { kind: "item_runs", workItemId: "item-2" },
         tone: "notice",
       });
@@ -338,7 +338,7 @@ describe("factoryStatusLine", () => {
       });
 
       expect(factoryStatusLine(factory, NOW)?.text).toBe(
-        "直近 2 回の実行が、同じ理由で失敗しました",
+        "直近 2 回の実行が同じ理由で失敗しました",
       );
     });
   });

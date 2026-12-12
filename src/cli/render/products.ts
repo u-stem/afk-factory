@@ -43,6 +43,6 @@ export function productsNotice(
   products: readonly Safe<Product>[],
 ): string | undefined {
   return products.length === 0
-    ? "プロダクトとリポジトリの登録は、画面の設定でします。"
+    ? "プロダクトとリポジトリの登録は画面の設定でします。"
     : undefined;
 }

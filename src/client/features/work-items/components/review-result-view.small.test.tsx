@@ -212,7 +212,7 @@ describe("ReviewResultView", () => {
 
   test("shows the mode of a read-only review", () => {
     expect(render(REPORT)).toContain(
-      "コードは動かしていません。この PR は、読むだけにしています。",
+      "コードは動かしていません。この PR は読むだけにしています。",
     );
   });
 
@@ -248,7 +248,7 @@ describe("ReviewResultView", () => {
 
   test("says when the report is cut short", () => {
     expect(render({ ...REPORT, truncated: true })).toContain(
-      "長いため、一部を省いています。",
+      "長いため一部を省いています。",
     );
   });
 
@@ -291,7 +291,7 @@ describe("ReviewResultView", () => {
     }).replaceAll(/<[^>]*>/g, "");
 
     expect(html).toContain(
-      "再レビュー指摘への返信を受けて、自動でもう一度レビューしました。前のレビューの版は 0123456 です。自動の再レビューは、あと 1 回までです。",
+      "再レビュー指摘への返信を受けて自動でもう一度レビューしました。前のレビューの版は 0123456 です。自動の再レビューはあと 1 回までです。",
     );
   });
 
@@ -307,7 +307,7 @@ describe("ReviewResultView", () => {
 
   test("tells that adding the label again started the re-review", () => {
     expect(render(REPORT, { ...POSTED, trigger: "relabel" })).toContain(
-      "ラベルの付け直しを受けて、もう一度レビューしました。",
+      "ラベルの付け直しを受けてもう一度レビューしました。",
     );
   });
 

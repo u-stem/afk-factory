@@ -9,8 +9,8 @@ import { ATTENTION_CONDITIONS } from "@/shared/attention-text";
 
 // ブラウザが通知を拒否しているときと、通知の API がないときの理由。スイッチは、押せない見た目になる。
 const BLOCKED_REASON =
-  "Chrome が、このサイトの通知をブロックしています。アドレスバーの左にあるボタンから、通知を許可してください。";
-const UNSUPPORTED_REASON = "このブラウザは、通知に対応していません。";
+  "Chrome がこのサイトの通知をブロックしています。アドレスバーの左にあるボタンから通知を許可してください。";
+const UNSUPPORTED_REASON = "このブラウザは通知に対応していません。";
 
 function unavailableReason(
   notifications: NotificationsSwitch | undefined,
@@ -27,7 +27,7 @@ function ConditionsRow() {
     <SettingRow
       labelId={titleId}
       title="通知するとき"
-      description="人が何かをしないと進まないときだけ、通知します。"
+      description="人が何かをしないと進まないときだけ通知します。"
     >
       {/* 黒丸は、1行目(20px)の高さの中央に置く作り(`BulletList`)なので、文字は text-sm の枠に入れる。 */}
       <div className="text-sm text-pretty">
@@ -61,7 +61,7 @@ export function NotificationsSettings({
     <>
       <SwitchSettingRow
         title="このブラウザで通知を受け取る"
-        description="人の出番が来たら、通知で知らせます。"
+        description="人の出番が来たら通知で知らせます。"
         checked={notifications?.checked ?? false}
         onCheckedChange={(next) => void notifications?.setChecked(next)}
         unavailableReason={unavailableReason(notifications)}

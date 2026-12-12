@@ -386,7 +386,7 @@ describe("attemptPostNote", () => {
         "discarded",
       ),
     ).toBe(
-      "投稿: 投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
+      "投稿: 投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
     );
   });
 
@@ -396,7 +396,7 @@ describe("attemptPostNote", () => {
         reviewed({ state: "held", reason: "leak_found" }),
         "discarded",
       ),
-    ).toBe("投稿: 止めました。レビューに、秘密の値に見えるものがあります。");
+    ).toBe("投稿: 止めました。レビューに秘密の値に見えるものがあります。");
   });
 
   test("tells that a review could not be written", () => {
@@ -406,14 +406,14 @@ describe("attemptPostNote", () => {
         "discarded",
       ),
     ).toBe(
-      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。",
+      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。",
     );
   });
 
   test("tells that a draft was discarded on GitHub", () => {
     expect(
       attemptPostNote(reviewed({ state: "discarded" }), "discarded"),
-    ).toStartWith("投稿: 下書きとして書きましたが、GitHub で捨てられました。");
+    ).toStartWith("投稿: 下書きは GitHub で破棄されました。");
   });
 
   test("tells that the outcome of a write is unknown", () => {

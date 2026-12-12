@@ -72,7 +72,7 @@ describe("describeRepositoryError", () => {
     [
       "outside",
       "owner_outside",
-      "リポジトリが、あなたか所属する組織の下にありません。",
+      "リポジトリがあなたか所属する組織の下にありません。",
     ],
     ["no push", "no_push", "リポジトリに push できません。"],
     ["archived", "archived", "リポジトリがアーカイブされています。"],
@@ -80,18 +80,18 @@ describe("describeRepositoryError", () => {
     [
       "extension",
       "registered_as_extension",
-      "このリポジトリは、拡張リポジトリに結んであるため登録できません。",
+      "このリポジトリは拡張リポジトリに結んであるため登録できません。",
     ],
     ["bad body", "invalid_type", "入力の形式が正しくありません。"],
     [
       "no login",
       "gh_unauthenticated",
-      "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。",
     ],
     [
       "token",
       "gh_token_rejected",
-      "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてから、もう一度お試しください。",
+      "GH_TOKEN または GITHUB_TOKEN のトークンを GitHub が受け付けませんでした。トークンを確かめてからもう一度お試しください。",
     ],
     ["missing gh", "gh_missing", "gh が見つかりません。"],
     ["timeout", "gh_timeout", "GitHub に問い合わせられません（時間切れ）。"],
@@ -152,7 +152,7 @@ describe("describeExtensionError", () => {
     [
       "work repository",
       "registered_as_work_repository",
-      "このリポジトリは、作業するリポジトリに登録してあるため結べません。",
+      "このリポジトリは作業するリポジトリに登録してあるため結べません。",
     ],
     ["not found", "not_found", "リポジトリが見つかりません。"],
     ["no push", "no_push", "リポジトリに push できません。"],
@@ -171,9 +171,7 @@ describe("extensionSaveErrors", () => {
         reason: "invalid",
         errors: [{ field: "extension", code: "registered_as_work_repository" }],
       }).fields.extension,
-    ).toBe(
-      "このリポジトリは、作業するリポジトリに登録してあるため結べません。",
-    );
+    ).toBe("このリポジトリは作業するリポジトリに登録してあるため結べません。");
   });
 
   test("puts a gh failure under the extension field", () => {

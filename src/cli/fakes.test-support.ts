@@ -394,6 +394,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     stoppedRuns: { numerator: 1, denominator: 6 },
     retryCount: 1,
     medianMsToPullRequest: 42 * 60_000,
+    medianMsInReview: 90 * 60_000,
     costUsdPerMerge: 2.314,
     activeMsPerMerge: 18 * 60_000,
     ...overrides,

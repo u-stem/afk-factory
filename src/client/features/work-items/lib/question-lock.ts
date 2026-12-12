@@ -25,6 +25,6 @@ export function locksQuestion(kind: string, status: WorkItemStatus): boolean {
  */
 export function questionLockedNote(kind: string): string {
   return kind === "review"
-    ? "レビューの項目のタイトルは、ファクトリーが決めるので、変えられません。"
-    : "調査の結果が出たので、タイトルと説明を変えられません。";
+    ? "レビューの項目のタイトルはファクトリーが決めるので、変えられません。"
+    : "調査の結果が出たのでタイトルと説明を変えられません。";
 }

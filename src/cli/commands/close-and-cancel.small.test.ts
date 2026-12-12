@@ -40,7 +40,7 @@ describe("afkctl close-and-cancel", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」の PR を閉じ、中止にしました。\n",
-      "閉じた PR とブランチは、GitHub に残ります。\n",
+      "閉じた PR とブランチは GitHub に残ります。\n",
     ]);
   });
 
@@ -73,7 +73,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       2,
-      "afkctl: 閉じる PR の番号を渡してください。\n  --pr で渡します。番号は、afkctl show 16 の「PR」の行にあります。\n  使い方: afkctl close-and-cancel --help\n",
+      "afkctl: 閉じる PR の番号を渡してください。\n  --pr で渡します。番号は afkctl show 16 の「PR」の行にあります。\n  使い方: afkctl close-and-cancel --help\n",
     ]);
   });
 
@@ -108,7 +108,7 @@ describe("afkctl close-and-cancel", () => {
 
       expect([result.code, result.stderr]).toEqual([
         1,
-        "afkctl: この項目は今、PR を閉じて中止にできません。\n  今の状態: 確認待ち\n",
+        "afkctl: この項目はいま PR を閉じて中止にできません。\n  今の状態: 確認待ち\n",
       ]);
     },
   );
@@ -121,7 +121,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: この項目の PR は、確かめたものから変わっています。\n  何も閉じていません。afkctl show 16 で、今の PR を確かめてください。\n",
+      "afkctl: この項目の PR は確かめたものから変わっています。\n  何も閉じていません。afkctl show 16 で今の PR を確かめてください。\n",
     ]);
   });
 
@@ -133,7 +133,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR は閉じましたが、項目はまだ中止になっていません。\n  項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。\n",
+      "afkctl: PR は閉じましたが、項目はまだ中止になっていません。\n  項目は次の確認で中止になります。閉じた理由は「状況」タブで選べます。\n",
     ]);
   });
 
@@ -145,7 +145,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられたか、確かめられませんでした。\n  GitHub で PR を確かめてください。項目は変えていません。\n",
+      "afkctl: PR を閉じられたか確かめられませんでした。\n  GitHub で PR を確かめてください。項目は変えていません。\n",
     ]);
   });
 
@@ -157,7 +157,7 @@ describe("afkctl close-and-cancel", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR を閉じられませんでした。\n  何も変えていません。gh のログインと接続を確かめて、もう一度試してください。\n",
+      "afkctl: PR を閉じられませんでした。\n  何も変えていません。gh のログインと接続を確かめてもう一度試してください。\n",
     ]);
   });
 });

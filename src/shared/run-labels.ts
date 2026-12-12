@@ -76,14 +76,14 @@ export const START_BLOCKER_LABELS = {
   repository_not_chosen: "リポジトリを選んでください",
   missing_config: ".afk-factory/config.json がありません",
   invalid_config: ".afk-factory/config.json の形が正しくありません",
-  config_present: "設定のファイルは、もうあります",
-  setup_in_progress: "このリポジトリの初期設定が、もう進んでいます",
+  config_present: "設定のファイルはもうあります",
+  setup_in_progress: "このリポジトリの初期設定がもう進んでいます",
   extension_unavailable: "拡張リポジトリを取り込めません",
   extension_invalid: "拡張リポジトリの中身が正しくありません",
   investigation_backlog:
-    "確認待ちの調査が上限に達しています。結果を確認すると、着手します",
+    "確認待ちの調査が上限に達しています。結果を確認すると着手します",
   not_found: "リポジトリが見つかりません",
-  owner_outside: "リポジトリが、あなたか所属する組織の下にありません",
+  owner_outside: "リポジトリがあなたか所属する組織の下にありません",
   no_push: "リポジトリに push できません",
   archived: "リポジトリがアーカイブされています",
 } as const satisfies Record<StartBlocker, string>;
@@ -161,15 +161,15 @@ const REVISION_ROW_TEXTS = {
 
 // 詳細の知らせの帯の文。一覧の行の文より、何が起きるかまで書く。
 const REVISION_NOTICE_TEXTS = {
-  queued: "実行の枠が空いたら、修正を始めます",
+  queued: "実行の枠が空いたら修正を始めます",
   waiting_auto_run:
-    "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
-  waiting_resolution: "ファクトリーが並べた衝突の解消は、今は始まりません",
+    "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
+  waiting_resolution: "ファクトリーが並べた衝突の解消は今は始まりません",
   waiting_finding_off:
     "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
   waiting_finding_label:
     "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
-  failed: "修正できませんでした。PR は、依頼の前のままです",
+  failed: "修正できませんでした。PR は依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
 /**
@@ -265,7 +265,7 @@ export function phaseText(
 
 // 人が答えた後の入力待ちの文。続きの実行は、実行の枠が空くと、着手の確かめが始める。
 const INPUT_QUEUED_ROW = "続きを待っています";
-const INPUT_QUEUED_BAND = "実行の枠が空いたら、続きを始めます";
+const INPUT_QUEUED_BAND = "実行の枠が空いたら続きを始めます";
 
 /**
  * ファクトリーが着手できない理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
@@ -359,21 +359,20 @@ export function progressNoteOf(
  * 着手する前に、元の Issue が閉じられて、ファクトリーが中止にした項目の、理由の文。
  * 詳細の知らせの帯(`stallBandTextOf`)と、`afkctl show` の「状態」の下に出す。
  */
-export const ISSUE_CLOSED_CANCEL_TEXT =
-  "Issue が閉じられたので、中止しました。";
+export const ISSUE_CLOSED_CANCEL_TEXT = "Issue が閉じられたので中止しました。";
 
 /**
  * 着手する前に、レビューの対象の PR が閉じられて、ファクトリーが中止にした項目の、理由の文。
  * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
  */
-export const PR_CLOSED_CANCEL_TEXT = "PR が閉じられたので、中止しました。";
+export const PR_CLOSED_CANCEL_TEXT = "PR が閉じられたので中止しました。";
 
 /**
  * 新しいレビューの項目が同じ PR をレビューしていて、ファクトリーが中止にした項目の、理由の文。
  * 置き場所は `ISSUE_CLOSED_CANCEL_TEXT` と同じである。
  */
 export const PR_TAKEN_CANCEL_TEXT =
-  "新しい項目が、この PR をレビューしているので、中止しました。";
+  "新しい項目がこの PR をレビューしているので中止しました。";
 
 /**
  * 中止の項目の、ファクトリーが決めた理由。詳細の API が返す(`cancelReason`)。一覧の行は持たない。
@@ -394,13 +393,13 @@ export const NO_CHANGE_DONE_TEXT = "変更不要として完了にしました�
  * レビューの対象の PR がマージされて、ファクトリーが完了にした項目の、理由の文。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
-export const PR_MERGED_DONE_TEXT = "PR がマージされたので、完了にしました。";
+export const PR_MERGED_DONE_TEXT = "PR がマージされたので完了にしました。";
 
 /**
  * レビューの対象の PR がマージされずに閉じられて、ファクトリーが完了にした項目の、理由の文。
  * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
  */
-export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので、完了にしました。";
+export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので完了にしました。";
 
 /**
  * 変更不要で完了にした項目が、元の Issue から足したものであるときに、理由の文へ添える文。Issue の扱いで、4つに言い分ける(`doneReasonText`)。
@@ -409,7 +408,7 @@ export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので、完了にし�
 export const ISSUE_LEFT_OPEN_TEXT = "元の Issue は開いたままです。";
 
 /** 閉じる予定で、まだ済んでいないときに、理由の文へ添える文。 */
-export const ISSUE_CLOSING_TEXT = "元の Issue を、これから閉じます。";
+export const ISSUE_CLOSING_TEXT = "元の Issue をこれから閉じます。";
 
 /** 閉じたときに、理由の文へ添える文。すでに閉じていたことを読んだときも、これである。 */
 export const ISSUE_CLOSED_TEXT = "元の Issue も閉じました。";
@@ -477,14 +476,14 @@ export function doneReasonText(
  * 置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_REPLY_PENDING_TEXT =
-  "指摘への返信を受けて、もう一度レビューします。";
+  "指摘への返信を受けてもう一度レビューします。";
 
 /**
  * ラベルが付け直されて、レビューの項目が、再レビューを待っているときの文。
  * 置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_RELABEL_PENDING_TEXT =
-  "ラベルが付け直されたので、もう一度レビューします。";
+  "ラベルが付け直されたのでもう一度レビューします。";
 
 /**
  * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。詳細の API が返す(`rereviewPending`)。一覧の行は持たない。
@@ -501,7 +500,7 @@ export type RereviewPendingField = {
  * レビューの投稿が片づいたら、再レビューを始めることを言う。置き場所は `doneReasonText` と同じである。
  */
 export const REREVIEW_KEPT_TEXT =
-  "ラベルが付け直されました。レビューの投稿が片づいたら、もう一度レビューします。";
+  "ラベルが付け直されました。レビューの投稿が片づいたらもう一度レビューします。";
 
 /**
  * 待機中のレビューの項目が、再レビューを待っていることを伝える文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
@@ -538,7 +537,7 @@ export function rereviewPendingText(
  *
  * 失敗は失敗の理由、入力待ちは止まった実行の失敗の種類、待機中は着手できない理由、一時停止は一時停止の理由である。
  * 中止は、ファクトリーが決めた理由があるときだけ、その文である(`ISSUE_CLOSED_CANCEL_TEXT`)。利用者が中止した項目は、本人が分かっているので、文を持たない。
- * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら、続きを始めます」と書く(`surface`)。
+ * 入力待ちは、人が答えた後は、続きの枠を待っていることを言う。一覧の行は「続きを待っています」、詳細の帯は「実行の枠が空いたら続きを始めます」と書く(`surface`)。
  * 一時停止と入力待ちでも、リポジトリを使えずに再開か続きができなければ、その理由を先に出す。それぞれの理由より、進まない理由として強いため。
  * 利用者が止めた一時停止は、「再開」を押すまで理由を出さない(`pauseText`)。
  *
@@ -691,7 +690,7 @@ export function confidenceLabelText(level: ReportConfidence): string {
  * 調査報告の一部を、長さか件数の上限で省いたときに、報告の最後に添える文。
  * 画面の調査結果のタブと、`afkctl show` が、同じ文を使う。
  */
-export const REPORT_TRUNCATED_TEXT = "長いため、一部を省いています。";
+export const REPORT_TRUNCATED_TEXT = "長いため一部を省いています。";
 
 /**
  * 調査報告が保存されているのに、読み戻せなかったときに出す文。

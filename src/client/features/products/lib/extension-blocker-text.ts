@@ -33,7 +33,7 @@ const UNAVAILABLE: Readonly<
   },
   owner_outside: {
     title: "拡張リポジトリの持ち主が変わりました",
-    before: "持ち主が、あなたでも所属する組織でもなくなりました。戻して",
+    before: "持ち主があなたでも所属する組織でもなくなりました。戻して",
     after: "を押すか、別のリポジトリに結び直してください。",
   },
   no_push: {
@@ -78,9 +78,7 @@ export function extensionBlockerGuidance(
     return [plain(before), RECHECK, plain(after)];
   }
   return [
-    plain(
-      "拡張リポジトリの、上のファイルを直して、既定のブランチに入れてから、",
-    ),
+    plain("拡張リポジトリの上のファイルを直して、既定のブランチに入れてから、"),
     RECHECK,
     plain("を押してください。"),
   ];

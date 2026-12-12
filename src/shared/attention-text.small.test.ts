@@ -40,8 +40,8 @@ describe("attentionText", () => {
         inReviewCount: 3,
         awaitingInputCount: 0,
       },
-      "PR の確認待ちが 3 件あるため、待っています",
-      "PR を確認すると、次の項目に着手します",
+      "PR の確認待ちが 3 件あるため待っています",
+      "PR を確認すると次の項目に着手します",
     ],
     [
       "full review backlog with a stop that waits for input",
@@ -51,8 +51,8 @@ describe("attentionText", () => {
         inReviewCount: 2,
         awaitingInputCount: 1,
       },
-      "PR の確認待ちが 2 件、入力待ちが 1 件あるため、待っています",
-      "PR を確認するか、入力待ちに答えると、次の項目に着手します",
+      "PR の確認待ちが 2 件、入力待ちが 1 件あるため待っています",
+      "PR を確認するか、入力待ちに答えると次の項目に着手します",
     ],
     [
       "full review backlog of stops only",
@@ -62,8 +62,8 @@ describe("attentionText", () => {
         inReviewCount: 0,
         awaitingInputCount: 3,
       },
-      "入力待ちが 3 件あるため、待っています",
-      "入力待ちに答えると、次の項目に着手します",
+      "入力待ちが 3 件あるため待っています",
+      "入力待ちに答えると次の項目に着手します",
     ],
     [
       "a stop that waits for input",
@@ -73,7 +73,7 @@ describe("attentionText", () => {
         workItemId: "w",
         title: "ログインを直す",
       },
-      "作業が止まり、入力を待っています",
+      "作業が止まり入力を待っています",
       "ログインを直す",
     ],
     [
@@ -97,7 +97,7 @@ describe("attentionText", () => {
         workItemId: "w",
         title: "ログインを直す",
       },
-      "直近 2 回の実行が、同じ理由で失敗しました",
+      "直近 2 回の実行が同じ理由で失敗しました",
       "検証が通りませんでした",
     ],
     [
@@ -203,13 +203,13 @@ describe("ATTENTION_CONDITIONS", () => {
 
   test("tells in the condition that the stops that wait for input count in the backlog", () => {
     expect(ATTENTION_CONDITIONS.review_backlog).toBe(
-      "PR の確認待ちと入力待ちが上限に達して、着手を控えているとき",
+      "PR の確認待ちと入力待ちが上限に達して着手を控えているとき",
     );
   });
 
   test("tells in the condition that an item stopped and waits for input", () => {
     expect(ATTENTION_CONDITIONS.input_needed).toBe(
-      "作業が行き詰まって、入力待ちになったとき",
+      "作業が行き詰まって入力待ちになったとき",
     );
   });
 

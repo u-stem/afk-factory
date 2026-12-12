@@ -241,7 +241,7 @@ export function finishedNotice(
     case "limit":
       return "さらに古い項目があります。--limit で件数を増やせます。";
     case "ceiling":
-      return `新しい ${ceiling} 件までを読みました。それより古い項目は、一覧に出せません。`;
+      return `新しい ${ceiling} 件までを読みました。それより古い項目は一覧に出せません。`;
     case undefined:
       return undefined;
   }

@@ -7,11 +7,11 @@ import { screenUrl } from "@/cli/screen-url";
 
 // 開けなかった理由。次の手は、URL を自分で開くことである。
 function openFailure(result: Exclude<OpenResult, { kind: "ok" }>, url: string) {
-  const hint = `この URL を、ブラウザで開いてください: ${url}`;
+  const hint = `この URL をブラウザで開いてください: ${url}`;
   switch (result.kind) {
     case "unsupported":
       return failure(
-        `この OS（${result.platform}）では、ブラウザを開けません。`,
+        `この OS（${result.platform}）ではブラウザを開けません。`,
         hint,
       );
     case "missing":
@@ -44,11 +44,11 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const openCommand: CommandSpec = {
   name: "open",
   group: "見る",
-  summary: "作業項目の画面を、ブラウザで開く",
+  summary: "作業項目の画面をブラウザで開く",
   positionals: [{ name: "項目", optional: true, candidates: "item" }],
   options: {},
   examples: [
-    ["afkctl open 16", "項目の画面を、既定のブラウザで開く"],
+    ["afkctl open 16", "項目の画面を既定のブラウザで開く"],
     ["afkctl open", "画面の入口を開く"],
   ],
   run,

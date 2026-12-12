@@ -8,7 +8,7 @@ const NOW = new Date(2026, 11, 4, 8, 30);
 const LATER_TODAY = new Date(2026, 11, 4, 9, 0).toISOString();
 const TOMORROW = new Date(2026, 11, 5, 9, 0).toISOString();
 const EARLIER_TODAY = new Date(2026, 11, 4, 8, 0).toISOString();
-const NOT_RECEIVED = ["今の使用率は、まだ受け取っていません。"];
+const NOT_RECEIVED = ["今の使用率はまだ受け取っていません。"];
 
 type Windows = NonNullable<Factory["usage"]>["windows"];
 

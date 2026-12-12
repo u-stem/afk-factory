@@ -248,7 +248,7 @@ function dashHint(spec: CommandSpec): string | undefined {
   const lines: string[] = [];
   if (spec.positionals.some((slot) => slot.joined === true)) {
     lines.push(
-      `- で始まるタイトルは、-- の後ろに書きます（afkctl ${spec.name} -- -fix を直す）。`,
+      `- で始まるタイトルは -- の後ろに書きます（afkctl ${spec.name} -- -fix を直す）。`,
     );
   }
   const valued = Object.keys(spec.options).filter(
@@ -257,7 +257,7 @@ function dashHint(spec: CommandSpec): string | undefined {
   if (valued.length > 0) {
     const example = valued.includes("description") ? "description" : valued[0];
     lines.push(
-      `- で始まるオプションの値は、= でつなぎます（--${example}=-x）。`,
+      `- で始まるオプションの値は = でつなぎます（--${example}=-x）。`,
     );
   }
   return lines.length === 0 ? undefined : lines.join("\n");

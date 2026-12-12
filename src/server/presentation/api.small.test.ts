@@ -183,6 +183,7 @@ const METRICS: Metrics = {
   stoppedRuns: { numerator: 1, denominator: 4 },
   retryCount: 1,
   medianMsToPullRequest: 60_000,
+  medianMsInReview: 120_000,
   costUsdPerMerge: null,
   activeMsPerMerge: null,
 };

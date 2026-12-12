@@ -1672,7 +1672,7 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "#### 判断が要る点\n\n- エージェントは、決まった形で返しませんでした",
+        "#### 判断が要る点\n\n- エージェントは決まった形で返しませんでした",
       );
     });
 

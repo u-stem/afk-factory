@@ -81,14 +81,14 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
     <>
       <SwitchSettingRow
         title="レビューの投稿"
-        description="レビューの結果を、あなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼は、しません。"
+        description="レビューの結果をあなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼はしません。"
         checked={posting.checked}
         onCheckedChange={(next) => void posting.setChecked(next)}
       />
       <SettingRow
         labelId={draftTitleId}
         title="レビューの書き方"
-        description="レビューを、送らない下書きで書くか、すぐ送るかです。下書きは、GitHub で読んで、あなたが送ります。"
+        description="レビューを送らない下書きで書くか、すぐ送るかです。下書きは GitHub で読んであなたが送ります。"
       >
         <div className="min-w-0">
           <Select
@@ -144,7 +144,7 @@ function GitHubSettingRows({
       {/* 「Issue からの追加」は、それが使うラベルの行の上に置く。入れると何が起きるかを、先に読めるようにするため。 */}
       <SwitchSettingRow
         title="Issue からの追加"
-        description="ラベルを付けた Issue から、作業項目を足します。"
+        description="ラベルを付けた Issue から作業項目を足します。"
         checked={issueIntake.checked}
         onCheckedChange={(next) => void issueIntake.setChecked(next)}
       />
@@ -155,7 +155,7 @@ function GitHubSettingRows({
       {/* 「PR のレビュー」は、結果をファクトリーの画面で読めることを、説明で伝える。GitHub に書くかは、次の「レビューの投稿」が決める。 */}
       <SwitchSettingRow
         title="PR のレビュー"
-        description="ラベルを付けた PR を読んで、レビューします。結果は、ファクトリーの画面で読めます。"
+        description="ラベルを付けた PR を読んでレビューします。結果はファクトリーの画面で読めます。"
         checked={pullRequestReview.checked}
         onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
       />

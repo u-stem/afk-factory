@@ -473,6 +473,7 @@ describe("the MCP entry with a real database", () => {
       humanChangeRequestTotal: 0,
       humanInputTotal: 0,
       medianMsToPullRequest: null,
+      medianMsInReview: null,
     });
   });
 

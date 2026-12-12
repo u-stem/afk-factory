@@ -27,10 +27,10 @@ type FailedReason = "rejected" | "rate_limited" | "unknown_outcome";
 const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
   // 本文を止めた理由
   local_path:
-    "本文に、短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
+    "本文に、短い名前に書き換えられないこの Mac のパスかユーザー名があるため",
   mention_found:
-    "本文に、コードの外の `@名前` が残った(書き換えが落ち着かなかった)ため",
-  leak_found: "本文から、秘密の値らしきものが見つかったため",
+    "本文にコードの外の `@名前` が残った(書き換えが落ち着かなかった)ため",
+  leak_found: "本文から秘密の値らしきものが見つかったため",
   leak_scan_failed: "秘密の値の走査を終えられなかったため",
   // 書かなかった理由
   pull_request_closed: "PR が閉じられたため",
@@ -40,7 +40,7 @@ const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
   no_thread: "返信先のスレッドが分からないため",
   no_pushed_commit: "この実行が push したコミットがないため",
   newer_push:
-    "この実行の後に、ファクトリーが push したので、「PR は変わっていません」と言えないため",
+    "この実行の後にファクトリーが push したので、「PR は変わっていません」と言えないため",
 };
 
 // 理由の区分から、かっこ付きの文を引く。理由がなければ、何も添えない。
@@ -70,22 +70,21 @@ const REPLY_WORDS: Words = {
   held: "GitHub への返信を止めました",
   skipped: "GitHub に返信していません",
   unknown: "GitHub に返信できたか分かりません。書き直しません",
-  rateLimited: "GitHub の回数の上限に当たりました。間を空けて、試し直します",
-  retry: "GitHub が返信を受け付けませんでした。間を空けて、試し直します",
+  rateLimited: "GitHub の回数の上限に当たりました。間を空けて試し直します",
+  retry: "GitHub が返信を受け付けませんでした。間を空けて試し直します",
   final: "GitHub が返信を受け付けませんでした。試し直しは終わりました",
 };
 
 // 失敗か中止で終わった依頼への、PR の知らせの言い方。
 // 知らせには本文がないので、止める(`held`)ことはない。その言い方は持たない。
 const NOTICE_WORDS: Omit<Words, "held"> = {
-  posting: "GitHub に、失敗の知らせを書いています",
-  posted: "GitHub に、失敗の知らせを書きました",
-  skipped: "GitHub に、失敗の知らせを書いていません",
-  unknown: "GitHub に、失敗の知らせを書けたか分かりません。書き直しません",
+  posting: "GitHub に失敗の知らせを書いています",
+  posted: "GitHub に失敗の知らせを書きました",
+  skipped: "GitHub に失敗の知らせを書いていません",
+  unknown: "GitHub に失敗の知らせを書けたか分かりません。書き直しません",
   rateLimited:
-    "GitHub の回数の上限に当たりました。間を空けて、失敗の知らせを試し直します",
-  retry:
-    "GitHub が失敗の知らせを受け付けませんでした。間を空けて、試し直します",
+    "GitHub の回数の上限に当たりました。間を空けて失敗の知らせを試し直します",
+  retry: "GitHub が失敗の知らせを受け付けませんでした。間を空けて試し直します",
   final: "GitHub が失敗の知らせを受け付けませんでした。試し直しは終わりました",
 };
 

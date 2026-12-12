@@ -16,7 +16,7 @@ describe("reviewModeText", () => {
 
   test("says that a read-only review did not run the code", () => {
     expect(reviewModeText({ mode: "read_only", executed: false })).toBe(
-      "コードは動かしていません。この PR は、読むだけにしています。",
+      "コードは動かしていません。この PR は読むだけにしています。",
     );
   });
 

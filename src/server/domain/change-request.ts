@@ -385,7 +385,7 @@ export const AUTO_CONFLICT_ENTRY_BODY =
  * ファクトリーが自動のマージで、衝突がないと確かめたときに書く。エージェントの文は使わない。
  */
 export const CONFLICT_GONE_REPLY_BODY =
-  "PR は、既定のブランチと衝突していませんでした。";
+  "PR は既定のブランチと衝突していませんでした。";
 
 const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
 
@@ -426,7 +426,7 @@ export const REPLIES_TOTAL_MAX_LENGTH = 30_000;
 
 /** 答えの形に沿った結果を、2回聞いても得られなかったとき、直した依頼の中身に書く文。 */
 export const FALLBACK_FIX_REPLY_BODY =
-  "この依頼に沿って、PR に修正を足しました。変更はコミットで確かめられます。";
+  "この依頼に沿って PR に修正を足しました。変更はコミットで確かめられます。";
 
 /**
  * 修正の実行が、依頼の中身1件に返した答え。画面と CLI に平文で出す。

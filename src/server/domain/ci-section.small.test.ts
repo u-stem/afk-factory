@@ -4,18 +4,18 @@ import type { CiFinding } from "@/server/domain/ci-exposure";
 import { ciSection } from "@/server/domain/ci-section";
 
 const POLICY_NOTICE = [
-  "既定の `workflowChanges`（`hold`）は、エージェントが人の承認なしにワークフローを変えることを防ぎます。既にあるワークフローが、エージェントの push したコードを、CI の secrets や権限とともに動かすことは防ぎません。",
-  "この方針は、設定のファイルの `workflowChanges` で変えられます。",
+  "既定の `workflowChanges`（`hold`）はエージェントが人の承認なしにワークフローを変えることを防ぎます。既にあるワークフローがエージェントの push したコードを CI の secrets や権限とともに動かすことは防ぎません。",
+  "この方針は設定のファイルの `workflowChanges` で変えられます。",
 ].join("\n\n");
 
 const FOUND_INTRO =
-  "エージェントが push したコードは、CI で次のものに触れる可能性があります。secrets は、この PR が公開でも名前が漏れないよう、名前を書かず件数だけを書きます。";
+  "エージェントが push したコードは CI で次のものに触れる可能性があります。secrets はこの PR が公開でも名前が漏れないよう、名前を書かず件数だけを書きます。";
 
 const UNREADABLE_INTRO =
-  "次の設定は読めなかったため、エージェントが触れるものが、ほかにもあるかもしれません。";
+  "次の設定は読めなかったため、エージェントが触れるものがほかにもあるかもしれません。";
 
 const UNREADABLE_ONLY_INTRO =
-  "次の設定は読めなかったため、エージェントが push したコードが CI で触れるものは、分かっていません。";
+  "次の設定は読めなかったため、エージェントが push したコードが CI で触れるものは分かっていません。";
 
 function lines(section: string): string[] {
   return section.split("\n");
@@ -30,7 +30,7 @@ describe("ciSection", () => {
     expect(ciSection([])).toBe(
       [
         "#### CI",
-        "エージェントが push したコードが、CI で触れる secrets や権限は、見つかりませんでした。",
+        "エージェントが push したコードが CI で触れる secrets や権限は見つかりませんでした。",
         POLICY_NOTICE,
       ].join("\n\n"),
     );
@@ -40,7 +40,7 @@ describe("ciSection", () => {
     expect(ciSection(null)).toBe(
       [
         "#### CI",
-        "CI の設定を GitHub から読めなかったため、エージェントが push したコードが CI で触れるものは、分かっていません。",
+        "CI の設定を GitHub から読めなかったため、エージェントが push したコードが CI で触れるものは分かっていません。",
         POLICY_NOTICE,
       ].join("\n\n"),
     );
@@ -79,13 +79,13 @@ describe("ciSection", () => {
 
   test("says that the token can write", () => {
     expect(lines(ciSection([{ kind: "token_write" }]))).toContain(
-      "- `GITHUB_TOKEN` の既定の権限が、書き込みです",
+      "- `GITHUB_TOKEN` の既定の権限が書き込みです",
     );
   });
 
   test("says that the workflows can approve reviews", () => {
     expect(lines(ciSection([{ kind: "can_approve_reviews" }]))).toContain(
-      "- ワークフローが、PR の承認をできます",
+      "- ワークフローが PR の承認をできます",
     );
   });
 
@@ -193,7 +193,7 @@ describe("ciSection", () => {
       [
         "#### CI",
         FOUND_INTRO,
-        "- `GITHUB_TOKEN` の既定の権限が、書き込みです",
+        "- `GITHUB_TOKEN` の既定の権限が書き込みです",
         POLICY_NOTICE,
       ].join("\n\n"),
     );
@@ -210,8 +210,8 @@ describe("ciSection", () => {
     expect(lines(section).filter((line) => line.startsWith("- "))).toEqual([
       "- リポジトリの secrets: 1 件",
       "- 組織の secrets: 1 件",
-      "- `GITHUB_TOKEN` の既定の権限が、書き込みです",
-      "- ワークフローが、PR の承認をできます",
+      "- `GITHUB_TOKEN` の既定の権限が書き込みです",
+      "- ワークフローが PR の承認をできます",
     ]);
   });
 
@@ -262,7 +262,7 @@ describe("ciSection", () => {
         source: "environment_branch_policies",
         environment: "preview",
       },
-      "Environment の、使えるブランチの絞り方",
+      "Environment の使えるブランチの絞り方",
     ],
     [
       "environment secrets",

@@ -251,7 +251,7 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
     <SettingRow
       labelId={rowTitleId}
       title="ログイン"
-      description="ファクトリーは、専用のフォルダのログインで claude を動かします。"
+      description="ファクトリーは専用のフォルダのログインで claude を動かします。"
     >
       <div className="min-w-0">
         {/* ログインに問題があるときだけ、どの画面から来ても、この文がフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。 */}
@@ -295,13 +295,13 @@ function AgentSettingRows({
     <>
       <NumberSettingRow
         title="1回の実行の上限"
-        description="1回の実行に使える時間と金額です。やり直すと、新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
+        description="1回の実行に使える時間と金額です。やり直すと新しく数えます。金額は API の料金に換算した目安で、請求される額ではありません。"
         fields={LIMIT_FIELDS}
         initial={settings}
       />
       <NumberSettingRow
         title="新しく着手しない使用率"
-        description="枠ごとに、使用率がその枠の値に達したら、下がるまで新しく着手しません。5時間の枠以外の枠は、週の枠の値を使います。"
+        description="枠ごとに使用率がその枠の値に達したら、下がるまで新しく着手しません。5時間の枠以外の枠は週の枠の値を使います。"
         fields={USAGE_THRESHOLD_FIELDS}
         initial={settings}
         showLabels
@@ -316,14 +316,14 @@ function AgentSettingRows({
       </NumberSettingRow>
       <NumberSettingRow
         title="PR の確認待ちの上限"
-        description="PR の確認待ちの項目がこの数に達したら、新しく着手しません。入力待ちの項目も、この数に数えます。"
+        description="PR の確認待ちの項目がこの数に達したら新しく着手しません。入力待ちの項目もこの数に数えます。"
         fields={REVIEW_BACKLOG_FIELDS}
         initial={settings}
       />
       {/* スイッチは、押したらすぐ保存する(「保存」は置かない)。ログインの行は、ページの最後に置く。 */}
       <SwitchSettingRow
         title="スリープの防止"
-        description="実行が進んでいる間、Mac がスリープしないようにします。"
+        description="実行が進んでいる間は Mac がスリープしないようにします。"
         checked={keepAwake.checked}
         onCheckedChange={(next) => void keepAwake.setChecked(next)}
       />

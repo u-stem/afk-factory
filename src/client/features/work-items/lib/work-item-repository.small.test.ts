@@ -166,7 +166,7 @@ describe("placementLockedNote", () => {
     [
       "paused",
       "paused",
-      "進行中、一時停止、入力待ち、確認待ちの間は、プロダクトとリポジトリを変えられません。",
+      "進行中、一時停止、入力待ち、確認待ちの間はプロダクトとリポジトリを変えられません。",
     ],
   ])("tells why the place is kept (%s)", (_case, status, expected) => {
     expect(placementLockedNote(status)).toBe(expected);

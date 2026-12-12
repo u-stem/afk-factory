@@ -28,74 +28,74 @@ const STATE_SENTENCES: Readonly<
   posting: "GitHub に書いています。",
   posted: "GitHub に送りました。",
   posted_draft:
-    "未送信の下書きとして、GitHub に書きました。GitHub で読んで、送ってください。",
+    "未送信の下書きとして GitHub に書きました。GitHub で読んで送ってください。",
   discarded:
-    "下書きとして書きましたが、GitHub で捨てられました。もう書きません。「やり直す」で、レビューをもう一度行います。",
+    "下書きは GitHub で破棄されました。書き直しはしません。「やり直す」でレビューをもう一度行います。",
 };
 
 // 待っているときの文。待たせているのが、ファクトリーが前に書いた下書きかで、分ける。
 function waitingSentence(post: ReviewPostRecord): string {
   return post.reason === "factory_draft"
-    ? "待っています。ファクトリーが前に書いた下書きが、GitHub に残っています。GitHub で送るか捨ててください。そのあとで、書きます。"
-    : "待っています。GitHub にある、あなたの未送信のレビューを、送るか捨ててください。そのあとで、書きます。";
+    ? "待っています。ファクトリーが前に書いた下書きが GitHub に残っています。GitHub で送るか捨ててください。そのあとで書きます。"
+    : "待っています。GitHub にあるあなたの未送信のレビューを送るか捨ててください。そのあとで書きます。";
 }
 
 // 書けたか分からないときの文。期間を過ぎて、もう確かめないときは、そう伝える。
 function unknownSentence(post: ReviewPostRecord): string {
   return post.reason === "unknown_expired"
-    ? "書けたか分かりません。3日を過ぎたので、もう確かめません。GitHub で確かめてください。「やり直す」で、レビューをもう一度行います。同じ版に、もう1つレビューが載ります。"
-    : "書けたか分かりません。次の回に、GitHub を読んで確かめます。確かめられなければ、このまま残ります。";
+    ? "書けたか分かりません。3日を過ぎたので確かめを終えました。GitHub で確かめてください。「やり直す」でレビューをもう一度行います。同じ版にもう1つレビューが載ります。"
+    : "書けたか分かりません。次の回に GitHub を読んで確かめます。確かめられなければこのまま残ります。";
 }
 
 // 止めた理由ごとの文。
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
   local_path:
-    "止めました。レビューに、短い名前に書き換えられない、この Mac のパスかユーザー名があります。",
+    "止めました。レビューに、短い名前に書き換えられないこの Mac のパスかユーザー名があります。",
   mention_found:
-    "止めました。レビューに、コードの外の `@名前` が残りました。書き換えが落ち着かなかったときも、止めます。",
-  leak_found: "止めました。レビューに、秘密の値に見えるものがあります。",
-  reads_outside: "止めました。エージェントが、作業のフォルダの外を読みました。",
+    "止めました。レビューにコードの外の `@名前` が残りました。書き換えが落ち着かなかったときも止めます。",
+  leak_found: "止めました。レビューに秘密の値に見えるものがあります。",
+  reads_outside: "止めました。エージェントが作業のフォルダの外を読みました。",
   reads_unknown_form:
-    "止めました。エージェントの出力に、ファクトリーが知らない形がありました。読んだ場所を確かめられないので、書きません。",
+    "止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確かめられないので書きません。",
   reads_unconfirmed:
-    "止めました。エージェントが読んだ場所を、確かめきれませんでした。確かめられないものは、書きません。",
+    "止めました。エージェントが読んだ場所を確かめきれませんでした。確かめられないものは書きません。",
 };
 
 // 投稿しなかった理由ごとの文。
 const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
   before_enabled:
-    "投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
+    "投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
   window_expired:
     "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
   waiting_expired:
     "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
   repository_renamed:
-    "投稿しませんでした。リポジトリの名前が、記録した名前と違います。名前が変わったか、作り直されました。",
+    "投稿しませんでした。リポジトリの名前が記録した名前と違います。名前が変わったか、作り直されました。",
   repository_unregistered:
-    "投稿しませんでした。リポジトリが、プロダクトに登録されていません。",
+    "投稿しませんでした。リポジトリがプロダクトに登録されていません。",
   pull_request_closed: "投稿しませんでした。PR が閉じられました。",
   pull_request_merged: "投稿しませんでした。PR がマージされました。",
-  pull_request_unreadable: "投稿しませんでした。GitHub が、PR を返しません。",
-  label_missing: "投稿しませんでした。ラベルが、PR から外されました。",
+  pull_request_unreadable: "投稿しませんでした。GitHub が PR を返しません。",
+  label_missing: "投稿しませんでした。ラベルが PR から外されました。",
   label_not_yours:
-    "投稿しませんでした。ラベルを、あなたが付けたものと確かめられませんでした。",
+    "投稿しませんでした。ラベルをあなたが付けたものと確かめられませんでした。",
 };
 
 // 送ったか、下書きで書いたときに、添える文。指摘を本文にまとめた理由。
 const POSTED_NOTES: Readonly<Record<string, string>> = {
   body_only:
-    "GitHub が、指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
+    "GitHub が指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
   commit_rejected:
-    "GitHub が、レビューした版を受け付けなかったので、指摘は本文にまとめました。",
+    "GitHub がレビューした版を受け付けなかったので、指摘は本文にまとめました。",
 };
 
 // 書けなかったときの文。
 function failedSentence(post: ReviewPostRecord): string {
   return post.reason === "rate_limited"
-    ? "書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。"
+    ? "書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。"
     : post.final
-      ? `書けませんでした。GitHub が断りました。${post.attempts} 回試したので、もう試しません。「やり直す」で、レビューをもう一度行います。`
-      : `書けませんでした。GitHub が断りました。${post.attempts} 回試しました。数回まで、間を空けて試し直します。`;
+      ? `書けませんでした。GitHub が断りました。${post.attempts} 回試して終えました。「やり直す」でレビューをもう一度行います。`
+      : `書けませんでした。GitHub が断りました。${post.attempts} 回試しました。数回まで間を空けて試し直します。`;
 }
 
 /**
@@ -118,7 +118,7 @@ export function reviewPostFacts(view: ReviewPostView): {
     return {
       lines: [
         view.enabled
-          ? "まだ書いていません。次の回に、書きます。"
+          ? "まだ書いていません。次の回に書きます。"
           : "書いていません。「レビューの投稿」が切れています。",
       ],
       url: null,
@@ -138,7 +138,7 @@ export function reviewPostFacts(view: ReviewPostView): {
         return waitingSentence(post);
       case "posted_draft":
         return post.unwatched
-          ? "未送信の下書きとして、GitHub に書きました。30日を過ぎたので、もう読み戻しません。送ったか捨てたかは、ここに反映されません。"
+          ? "未送信の下書きとして GitHub に書きました。30日を過ぎたので読み戻しを終えました。送ったか捨てたかはここに反映されません。"
           : STATE_SENTENCES.posted_draft;
       default:
         return STATE_SENTENCES[post.state];
@@ -150,11 +150,11 @@ export function reviewPostFacts(view: ReviewPostView): {
       case "success":
         return "コミットステータスを付けました。";
       case "pending":
-        return "コミットステータスを、保留に書き換えました。同じ版に、指摘のあるレビューを書いたためです。";
+        return "コミットステータスを保留に書き換えました。同じ版に指摘のあるレビューを書いたためです。";
       case "pending_failed":
-        return "コミットステータスを、保留に書き換えられませんでした。前のレビューが付けた成功が、GitHub に残っています。同じ版に、指摘のあるレビューがあります。";
+        return "コミットステータスを保留に書き換えられませんでした。前のレビューが付けた成功が GitHub に残っています。同じ版に指摘のあるレビューがあります。";
       case "failed":
-        return "コミットステータスは、付けられませんでした。";
+        return "コミットステータスは付けられませんでした。";
       case null:
         return undefined;
     }
@@ -185,12 +185,12 @@ export function reviewReadsText(view: ReviewPostView): string | null {
     case "outside":
       return "作業のフォルダの外を読んだ読み出しがあります。";
     case "unknown_form":
-      return "読んだ場所を確かめられませんでした。エージェントの出力に、ファクトリーが知らない形がありました。";
+      return "読んだ場所を確かめられませんでした。エージェントの出力にファクトリーが知らない形がありました。";
     case "unconfirmed":
       return "読んだ場所を確かめきれませんでした。確かめが届いていないか、道具の呼び出しと結果が結べませんでした。";
     case "confined":
       return view.readCount === 0
-        ? "作業のフォルダの外は読んでいません。ファイルは読まずに、差分などだけで書きました。"
+        ? "作業のフォルダの外は読んでいません。ファイルは読まずに差分などだけで書きました。"
         : `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`;
   }
 }
@@ -216,10 +216,10 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
       ? []
       : [`前のレビューの版は ${shortSha(view.followsHeadSha)} です。`];
   if (view.trigger === "relabel") {
-    return ["ラベルの付け直しを受けて、もう一度レビューしました。", ...follows];
+    return ["ラベルの付け直しを受けてもう一度レビューしました。", ...follows];
   }
   return [
-    "指摘への返信を受けて、自動でもう一度レビューしました。",
+    "指摘への返信を受けて自動でもう一度レビューしました。",
     ...follows,
     ...replyRule(view),
   ];
@@ -231,9 +231,9 @@ function replyRule(view: ReviewPostView): readonly string[] {
   if (view.lineComments > 0) {
     return [
       view.rereviewsLeft > 0
-        ? `自動の再レビューは、あと ${view.rereviewsLeft} 回までです。`
-        : `自動の再レビューは、上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すと、また自動で始まります。`,
-      "再レビューが始まるのは、ファクトリーの行のコメントへの返信だけです。",
+        ? `自動の再レビューはあと ${view.rereviewsLeft} 回までです。`
+        : `自動の再レビューは上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すとまた自動で始まります。`,
+      "再レビューが始まるのはファクトリーの行のコメントへの返信だけです。",
     ];
   }
   return view.post?.state === "posted"

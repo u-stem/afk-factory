@@ -57,7 +57,7 @@ describe("defaultRepositoryName", () => {
 describe("createPlan", () => {
   test("says the account of the user when there is no owner", () => {
     expect(createPlan("blog-extension")[0]).toEqual([
-      plain("あなたの GitHub アカウントの下に、非公開のリポジトリ "),
+      plain("あなたの GitHub アカウントの下に非公開のリポジトリ "),
       code("blog-extension"),
       plain(" を作ります。"),
     ]);
@@ -66,7 +66,7 @@ describe("createPlan", () => {
   test("says the owner that was typed", () => {
     expect(createPlan("acme/blog-extension")[0]).toEqual([
       code("acme"),
-      plain(" の下に、非公開のリポジトリ "),
+      plain(" の下に非公開のリポジトリ "),
       code("blog-extension"),
       plain(" を作ります。"),
     ]);
@@ -74,14 +74,14 @@ describe("createPlan", () => {
 
   test("leaves the name out until one is typed", () => {
     expect(createPlan("  ")[0]).toEqual([
-      plain("あなたの GitHub アカウントの下に、非公開のリポジトリを作ります。"),
+      plain("あなたの GitHub アカウントの下に非公開のリポジトリを作ります。"),
     ]);
   });
 
   test("leaves the name out while only the owner is typed", () => {
     expect(createPlan("acme/")[0]).toEqual([
       code("acme"),
-      plain(" の下に、非公開のリポジトリを作ります。"),
+      plain(" の下に非公開のリポジトリを作ります。"),
     ]);
   });
 
@@ -90,7 +90,7 @@ describe("createPlan", () => {
       code("README.md"),
       plain(" と "),
       code("settings.json"),
-      plain(" を、最初のコミットとして push します。"),
+      plain(" を最初のコミットとして push します。"),
     ]);
   });
 
@@ -100,7 +100,7 @@ describe("createPlan", () => {
 
   test("says that the repository is linked to the product", () => {
     expect(createPlan("x")[2]).toEqual([
-      plain("作ったリポジトリを、このプロダクトの拡張リポジトリに結びます。"),
+      plain("作ったリポジトリをこのプロダクトの拡張リポジトリに結びます。"),
     ]);
   });
 });
@@ -114,7 +114,7 @@ describe("describeCreateError", () => {
     ],
     [
       { field: "name", code: "invalid_format" },
-      "名前だけか、「組織/名前」の形で入力してください。",
+      "名前だけか「組織/名前」の形で入力してください。",
     ],
     [
       { field: "name", code: "invalid_owner" },
@@ -126,7 +126,7 @@ describe("describeCreateError", () => {
     ],
     [
       { field: "name", code: "name_taken" },
-      "同じ名前のリポジトリが、すでにあります。",
+      "同じ名前のリポジトリがすでにあります。",
     ],
     [
       { field: "name", code: "owner_denied" },
@@ -139,7 +139,7 @@ describe("describeCreateError", () => {
     [{ field: "name", code: "invalid_type" }, "入力の形式が正しくありません。"],
     [
       { field: "name", code: "gh_unauthenticated" },
-      "gh でログインできていません。gh auth login でログインしてから、もう一度お試しください。",
+      "gh でログインできていません。gh auth login でログインしてからもう一度お試しください。",
     ],
     [
       { field: "name", code: "gh_timeout" },
@@ -159,7 +159,7 @@ describe("createFailureErrors", () => {
         errors: [{ field: "name", code: "name_taken" }],
       }),
     ).toEqual({
-      fields: { name: "同じ名前のリポジトリが、すでにあります。" },
+      fields: { name: "同じ名前のリポジトリがすでにあります。" },
       form: undefined,
     });
   });
@@ -179,7 +179,7 @@ describe("createFailureErrors", () => {
       createFailureErrors({ ok: false, reason: "rate_limited", limit: 5 }),
     ).toEqual({
       ...NO_ERRORS,
-      form: "1時間に作れるリポジトリは 5 個までです。何も作っていません。しばらくしてから、もう一度お試しください。",
+      form: "1時間に作れるリポジトリは 5 個までです。何も作っていません。しばらくしてからもう一度お試しください。",
     });
   });
 
@@ -197,7 +197,7 @@ describe("createFailureErrors", () => {
 
   test("tells where to set the git name and email", () => {
     expect(GIT_IDENTITY_UNUSABLE_MESSAGE).toBe(
-      "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので、何も作っていません。git config --global で設定してから、もう一度お試しください。",
+      "git の名前とメールアドレス（user.name と user.email）が設定されていないか、使えない形なので何も作っていません。git config --global で設定してからもう一度お試しください。",
     );
   });
 
@@ -225,7 +225,7 @@ describe("reasonOfServerCode", () => {
 describe("the messages of the result", () => {
   test("confirms what was created and linked in one sentence", () => {
     expect(createdMessage("acme/blog-extension", true)).toBe(
-      "「acme/blog-extension」を作って、拡張リポジトリに結びました。",
+      "「acme/blog-extension」を作って拡張リポジトリに結びました。",
     );
   });
 
@@ -243,19 +243,19 @@ describe("the messages of the result", () => {
 
   test("tells how to link a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", true)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、結べませんでした。欄の一覧を再読み込みして選ぶと、結べます。それでも結べないときは、GitHub で確かめてください。要らなければ、GitHub で消せます。",
+      "「acme/blog-extension」を GitHub に作りましたが、結べませんでした。欄の一覧を再読み込みして選ぶと結べます。それでも結べないときは GitHub で確かめてください。要らなければ GitHub で消せます。",
     );
   });
 
   test("tells that the template is missing from a repository that was created", () => {
     expect(notLinkedNotice("acme/blog-extension", false)).toBe(
-      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、結べませんでした。欄の一覧を再読み込みして選ぶと、結べます。それでも結べないときは、GitHub で確かめてください。要らなければ、GitHub で消せます。",
+      "「acme/blog-extension」を GitHub に作りましたが、ひな形を push できず、結べませんでした。欄の一覧を再読み込みして選ぶと結べます。それでも結べないときは GitHub で確かめてください。要らなければ GitHub で消せます。",
     );
   });
 
   test("says that nothing was created when another screen linked one", () => {
     expect(OCCUPIED_MESSAGE).toBe(
-      "別の画面で拡張リポジトリを結んだので、何も作りませんでした。",
+      "別の画面で拡張リポジトリを結んだので何も作りませんでした。",
     );
   });
 });

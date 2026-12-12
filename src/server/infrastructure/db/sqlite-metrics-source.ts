@@ -20,10 +20,12 @@ import {
   entryKindsAnswering,
   FINDING_ENTRY_KINDS,
 } from "@/server/domain/change-request";
-import type {
-  MetricsPeriod,
-  PullRequestOutcome,
-  StartedRun,
+import {
+  inReviewMs,
+  type MetricsPeriod,
+  type PullRequestOutcome,
+  type StartedRun,
+  type StatusStep,
 } from "@/server/domain/metrics";
 import { isCloseReason, isRunResult } from "@/server/domain/run";
 import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
@@ -56,16 +58,20 @@ function within(
   );
 }
 
-// 実行ごとに、作業項目が確認待ちに移った最初の時刻(UTC のミリ秒)。
+// 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
 function reviewTimes(
   db: AppDatabase,
   runIds: readonly string[],
-): Map<string, number> {
-  const times = new Map<string, number>();
+): Map<string, { readonly id: number; readonly at: number }> {
+  const times = new Map<string, { readonly id: number; readonly at: number }>();
   // 空の `IN ()` は書けないので、読まずに返す。
   if (runIds.length === 0) return times;
   const rows = db
-    .select({ runId: runs.id, at: workItemStatusChanges.changedAt })
+    .select({
+      runId: runs.id,
+      id: workItemStatusChanges.id,
+      at: workItemStatusChanges.changedAt,
+    })
     .from(workItemStatusChanges)
     .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
     .where(
@@ -81,9 +87,43 @@ function reviewTimes(
     .all();
   // 古い順に並ぶので、実行ごとに最初の行だけを取る。
   for (const row of rows) {
-    if (!times.has(row.runId)) times.set(row.runId, row.at.getTime());
+    if (!times.has(row.runId)) {
+      times.set(row.runId, { id: row.id, at: row.at.getTime() });
+    }
   }
   return times;
+}
+
+// 作業項目ごとの、状態の履歴。古い順(時刻、通し番号)に並べる。
+// 修正の実行の移り変わりは、PR を作った実行ではなく、修正の実行の ID を持つので、作業項目で読む。
+function statusHistories(
+  db: AppDatabase,
+  workItemIds: readonly string[],
+): Map<string, StatusStep[]> {
+  const histories = new Map<string, StatusStep[]>();
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (workItemIds.length === 0) return histories;
+  const rows = db
+    .select({
+      workItemId: workItemStatusChanges.workItemId,
+      id: workItemStatusChanges.id,
+      toStatus: workItemStatusChanges.toStatus,
+      at: workItemStatusChanges.changedAt,
+    })
+    .from(workItemStatusChanges)
+    .where(inArray(workItemStatusChanges.workItemId, [...workItemIds]))
+    .orderBy(
+      asc(workItemStatusChanges.changedAt),
+      asc(workItemStatusChanges.id),
+    )
+    .all();
+  for (const row of rows) {
+    const step = { id: row.id, toStatus: row.toStatus, at: row.at.getTime() };
+    const history = histories.get(row.workItemId);
+    if (history === undefined) histories.set(row.workItemId, [step]);
+    else history.push(step);
+  }
+  return histories;
 }
 
 // 依頼が、種別のどれかの中身を1件でも持つかを問う条件。値は束縛して渡す。
@@ -209,6 +249,7 @@ function readPullRequests(
     .select({
       runId: runs.id,
       workItemId: runs.workItemId,
+      endId: workItemStatusChanges.id,
       reason: workItemStatusChanges.reason,
       closeReason: runs.closeReason,
       humanCommitCount: runs.humanCommitCount,
@@ -229,6 +270,9 @@ function readPullRequests(
     .all();
   const runIds = rows.map((row) => row.runId);
   const reviewed = reviewTimes(db, runIds);
+  const histories = statusHistories(db, [
+    ...new Set(rows.map((row) => row.workItemId)),
+  ]);
   const requested = humanChangeRequestCounts(db, runIds);
   const findingRevisions = findingRevisionCounts(db, runIds);
   const inputs = humanInputCounts(db, runIds);
@@ -240,6 +284,9 @@ function readPullRequests(
         `Invalid run row ${row.runId}: closeReason invalid_value`,
       );
     }
+    const review = reviewed.get(row.runId);
+    // 終わりの行は、作業項目の履歴にあるので、`history` が undefined になるのは型の上だけ。
+    const history = histories.get(row.workItemId);
     return {
       runId: row.runId,
       workItemId: row.workItemId,
@@ -251,7 +298,11 @@ function readPullRequests(
       humanInputCount: inputs.get(row.runId) ?? 0,
       fixCount: row.fixCount,
       createdAt: row.createdAt.getTime(),
-      reviewedAt: reviewed.get(row.runId) ?? null,
+      reviewedAt: review?.at ?? null,
+      inReviewMs:
+        review === undefined || history === undefined
+          ? null
+          : inReviewMs(history, review.id, row.endId),
     };
   });
 }
