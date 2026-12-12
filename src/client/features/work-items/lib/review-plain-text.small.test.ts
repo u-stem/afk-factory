@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test";
+
+import { reviewPlainText } from "@/client/features/work-items/lib/review-plain-text";
+import type { ReviewReport } from "@/shared/api-types";
+
+function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
+  return {
+    outcome: "reviewed",
+    mode: "read_only",
+    executed: false,
+    stopReason: null,
+    headSha: "a".repeat(40),
+    summary: "The summary.",
+    findings: [],
+    unverified: [],
+    unstructured: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+describe("reviewPlainText", () => {
+  test("writes the summary and the line for no finding", () => {
+    expect(reviewPlainText(report())).toBe(
+      "概要\nThe summary.\n\n指摘\n指摘はありません。",
+    );
+  });
+
+  test("writes a finding with its place, weight, title and body", () => {
+    expect(
+      reviewPlainText(
+        report({
+          findings: [
+            {
+              path: "src/a.ts",
+              line: 3,
+              severity: "major",
+              title: "Title",
+              body: "  Body with `code`.  ",
+            },
+          ],
+        }),
+      ),
+    ).toContain("src/a.ts:3 重要\nTitle\nBody with `code`.");
+  });
+
+  test("writes the word for the whole pull request when there is no path", () => {
+    expect(
+      reviewPlainText(
+        report({
+          findings: [
+            {
+              path: null,
+              line: null,
+              severity: "minor",
+              title: "",
+              body: "",
+            },
+          ],
+        }),
+      ),
+    ).toContain("PR 全体 軽微");
+  });
+
+  test("writes the reason that the review stopped before the summary", () => {
+    expect(
+      reviewPlainText(report({ stopReason: "No time.", executed: true })),
+    ).toStartWith("止めた理由\nNo time.\n\n概要");
+  });
+
+  test("writes what was not checked as a list", () => {
+    expect(reviewPlainText(report({ unverified: ["a", "b"] }))).toEndWith(
+      "確かめていないこと\n- a\n- b",
+    );
+  });
+
+  test("leaves out the findings of a report that has no structure", () => {
+    expect(reviewPlainText(report({ unstructured: true }))).toBe(
+      "概要\nThe summary.",
+    );
+  });
+});

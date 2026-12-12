@@ -5,6 +5,7 @@ import { type ReactNode, useId } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { Phrases } from "@/client/components/phrases";
+import { RenderGuard } from "@/client/components/render-guard";
 import { StateSwap } from "@/client/components/state-swap";
 import type {
   Run,
@@ -246,6 +247,7 @@ function ReplyPostNote({
 
 // 修正の実行が、依頼の中身1件に返した答え。種類の名前を小さく出し、その下に、そのままの文字で出す。
 // 答えは、GitHub に書かれる文と同じ Markdown なので、Markdown として出す(`AgentMarkdown`)。リンクは、押せる形にしない。
+// 描画が落ちても、画面全体を落とさない。落ちたときは、答えの文を、Markdown として読まない、そのままの文字で出す(`RenderGuard`)。
 // 依頼の文と見分けるため、左に細い線を引く。色では分けない。
 // ダークでは、区切り線の色だと背景に沈むので、薄めた文字の色にする(回の左の縦の線と同じ)。
 // GitHub に返信した結果があれば、答えの文の下に1行で出す。
@@ -256,7 +258,16 @@ function EntryReply({ reply }: { reply: NonNullable<RequestEntry["reply"]> }) {
         {REPLY_KIND_LABELS[reply.kind]}
       </p>
       <div className="mt-0.5">
-        <AgentMarkdown source={reply.body} headingBase={4} size="card" />
+        <RenderGuard
+          resetKey={reply.body}
+          fallback={
+            <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+              {reply.body}
+            </p>
+          }
+        >
+          <AgentMarkdown source={reply.body} headingBase={4} size="card" />
+        </RenderGuard>
       </div>
       {reply.post !== null && <ReplyPostNote post={reply.post} kind="reply" />}
     </div>

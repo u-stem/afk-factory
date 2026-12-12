@@ -1528,15 +1528,22 @@ GitHub に送った後の、投稿の行が出ている。
   - 引用や箇条書きの入れ子は、50 段までを組み、それより深い中身は、1つの文字の並びにして出す
   - 外部の入力で、何千段もの入れ子が来ても、描画の再帰が落ちないため
   - 上限は、`src/client/lib/phrase-breaks.ts` の `MAX_TREE_DEPTH` である
-- 報告の描画が、それでも例外で落ちたときは、報告の枠だけを替える
+- エージェントが書いた Markdown の描画が、それでも例外で落ちたときは、その枠だけを替える
+  - 枠で守るのは、調査の報告、レビュー結果、修正の答えの3つである
   - 画面全体も、上の帯も落とさない
-  - 枠の中には、報告の文を、Markdown として読まない、そのままの文字で出す（折り返し、行の区切りは残す）
+  - 枠の中には、文を、Markdown として読まない、そのままの文字で出す（折り返し、行の区切りは残す）
     - 「完了にする」と「やり直す」を、報告が描けなくても押せるようにするため
-  - 枠は、報告を持つ実行が替わるまで、そのままにする
+  - 枠は、文が替わるまで、そのままにする
     - 読み直すたびに、落ちる描画をやり直さないため
-  - 文を作る関数は、`reportPlainText` である
-    - 場所は、`src/client/features/work-items/lib/investigation-result.ts` である
-    - 枠は `src/client/components/render-guard.tsx` の `RenderGuard` である
+    - 調査の報告とレビュー結果は、報告を持つ実行が替わるまで
+    - 修正の答えは、答えの文が替わるまで
+  - 枠は `src/client/components/render-guard.tsx` の `RenderGuard` である
+  - 代わりの文を作る関数は、次にある
+    - 調査の報告は、`reportPlainText` である
+      - 場所は、`src/client/features/work-items/lib/investigation-result.ts` である
+    - レビュー結果は、`reviewPlainText` である
+      - 場所は、`src/client/features/work-items/lib/review-plain-text.ts` である
+    - 修正の答え: 答えの文そのもの
 - 内側にスクロールの箱を作らない
   - 文章は、ページの縦のスクロールで読む
   - 囲みコードと、広い表だけが、箱の中で横に流れる
