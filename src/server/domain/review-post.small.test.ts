@@ -13,7 +13,6 @@ import {
   judgePostMode,
   MAX_REVIEW_INLINE_COMMENTS,
   MAX_REVIEW_POST_ATTEMPTS,
-  mentionLine,
   patchLines,
   pendingStatusDescription,
   placeFindings,
@@ -161,60 +160,6 @@ describe("the marker", () => {
 
   test("is not found for another post", () => {
     expect(hasReviewMarker(reviewMarker("post-2"), "post-1")).toBe(false);
-  });
-});
-
-describe("mentionLine", () => {
-  const other = { login: "octocat", isViewer: false };
-  const own = { login: "me", isViewer: true };
-
-  test.each([
-    ["self", other, "@me"],
-    ["author", other, "@octocat"],
-    ["both", other, "@me @octocat"],
-    ["none", other, null],
-    ["self", own, "@me"],
-    ["author", own, "@me"],
-    ["both", own, "@me"],
-    ["none", own, null],
-  ] as const)(
-    "turns the choice %s into the line for %j",
-    (mention, author, expected) => {
-      expect(mentionLine(mention, "me", author)).toBe(expected);
-    },
-  );
-
-  test("does not call an author who is not a user", () => {
-    expect(mentionLine("both", "me", { login: null, isViewer: false })).toBe(
-      "@me",
-    );
-  });
-
-  test("calls no one when only the author is wanted and the author is not a user", () => {
-    expect(
-      mentionLine("author", "me", { login: null, isViewer: false }),
-    ).toBeNull();
-  });
-
-  test.each(["a b", "x\n@y", "-a", "a".repeat(40), "", "a@b"])(
-    "does not call a login of the shape %j",
-    (login) => {
-      expect(mentionLine("both", "me", { login, isViewer: false })).toBe("@me");
-    },
-  );
-
-  test("does not call the user when the login of the user has a wrong shape", () => {
-    expect(mentionLine("self", "bad login", other)).toBeNull();
-  });
-
-  test("calls a managed user whose login has an underscore", () => {
-    expect(mentionLine("self", "octo_corp", other)).toBe("@octo_corp");
-  });
-
-  test("calls a person once when both logins differ only by case", () => {
-    expect(mentionLine("both", "Me", { login: "me", isViewer: false })).toBe(
-      "@Me",
-    );
   });
 });
 
@@ -367,7 +312,6 @@ describe("composeFindingComment", () => {
 
 function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
   return {
-    mention: "@me",
     headSha: SHA,
     executed: false,
     stopReason: null,
@@ -388,16 +332,10 @@ describe("composeReviewBody", () => {
 
     expect(body).toBe(
       [
-        `${AUTO_REPLY_MARKER}\n@me\nafk-factory が書いたレビューです。\nレビューしたコミット: \`${SHA}\`\nコードは動かさず、読んだだけです。`,
+        `${AUTO_REPLY_MARKER}\nafk-factory が書いたレビューです。\nレビューしたコミット: \`${SHA}\`\nコードは動かさず、読んだだけです。`,
         "> The change is small.",
         "<!-- afk-factory-review:post-1 -->",
       ].join("\n\n"),
-    );
-  });
-
-  test("leaves out the line of the mention when no one is called", () => {
-    expect(composeReviewBody(bodyInput({ mention: null }))).not.toContain(
-      "@me",
     );
   });
 
