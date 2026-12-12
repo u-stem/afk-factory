@@ -49,7 +49,10 @@ function* linesOf(
  * 改行のバイト(0x0A)は、UTF-8 の複数バイトの文字の中に現れないので、
  * 捨てる位置を改行で決めれば、文字の途中から読み始めない。
  * 行の位置は、ファイルの先頭からのバイト数で、読む範囲が動いても変わらない(件の鍵に使う)。
- * ファイルがないことは、読む前に確かめず、読んだときの失敗で知る。確かめた後に消されても、同じ道で空にするため。
+ * ファイルがないことは、読む前に確かめない。Bun は、ないファイルを、投げずに大きさ 0 として読むので、
+ * 大きさ 0 は、ないファイルと空のファイルを合わせて、空の素材にする。
+ * 大きさを読んだ後、中身を読む前に、ファイルが消されたとき(作業項目を完全に消すとき)だけは、読みが ENOENT で失敗する。
+ * その失敗も、空の素材にする。ほかの失敗は、隠さずに投げる。
  *
  * @param options `dirs.runs` は、実行の場所を置くフォルダの絶対パス。`maxBytes` は、読む大きさの上限で、既定は `WORK_LOG_MAX_BYTES`。
  *   `openFile` は、パスからファイルを開く関数で、既定は `Bun.file`。
@@ -67,6 +70,7 @@ export function createWorkLogReader(options: {
       const file = openFile(agentLogPath(options.dirs, runId));
       try {
         const { size } = file;
+        if (size === 0) return { lines: [], headCut: false };
         const headCut = size > maxBytes;
         // 切るときは、1バイト前から読む。直前が改行なら、先頭の行は欠けていないと分かるため。
         const from = headCut ? size - maxBytes - 1 : 0;

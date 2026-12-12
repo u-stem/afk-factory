@@ -232,14 +232,23 @@ describe("createWorkLogReader", () => {
       });
     });
 
-    test("does not throw when the cut falls in the middle of a UTF-8 character", async () => {
-      write(assistantText("あ".repeat(50)) + THIRD);
-      // 先頭の行の、「あ」(3バイト)の途中から読み始める。
-      const limit = THIRD.length + 19;
+    // 先頭の行(「あ」は3バイト)の、文字の途中から読み始める窓。
+    const JAPANESE = assistantText("あ".repeat(50));
+    const JAPANESE_BYTES = new TextEncoder().encode(JAPANESE).length;
+    const MID_CHARACTER = THIRD.length + 19;
 
-      const { lines } = await reader(limit).read(RUN_ID);
+    test("starts in the middle of a UTF-8 character and still marks the head as cut", async () => {
+      write(JAPANESE + THIRD);
 
-      expect(texts(lines)).toEqual(["third"]);
+      expect((await reader(MID_CHARACTER).read(RUN_ID)).headCut).toBe(true);
+    });
+
+    test("keys the first line it keeps by its byte offset, even when the cut falls in a character", async () => {
+      write(JAPANESE + THIRD);
+
+      const { lines } = await reader(MID_CHARACTER).read(RUN_ID);
+
+      expect(entryIds(lines)).toEqual([`${JAPANESE_BYTES}:0`]);
     });
 
     test("reads the last 8 MiB by default", async () => {
