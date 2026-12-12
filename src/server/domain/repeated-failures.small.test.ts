@@ -38,35 +38,40 @@ function repeated(overrides: Partial<FailedRun> = {}): FailedRun[] {
   );
 }
 
+// 検証の名前でも分ける、画面と CLI の分け方。
+function find(runs: readonly FailedRun[]) {
+  return findRepeatedFailures(runs, { byCheck: true });
+}
+
 describe("findRepeatedFailures", () => {
   test("reports the threshold it used", () => {
-    expect(findRepeatedFailures([]).threshold).toBe(REPEATED_FAILURE_THRESHOLD);
+    expect(find([]).threshold).toBe(REPEATED_FAILURE_THRESHOLD);
   });
 
   test("reports nothing when no run failed", () => {
-    expect(findRepeatedFailures([]).groups).toEqual([]);
+    expect(find([]).groups).toEqual([]);
   });
 
   test("does not report a failure that happened fewer times than the threshold", () => {
     const runs = repeated().slice(1);
 
-    expect(findRepeatedFailures(runs).groups).toEqual([]);
+    expect(find(runs).groups).toEqual([]);
   });
 
   test("reports a failure that happened as many times as the threshold", () => {
-    expect(findRepeatedFailures(repeated()).groups).toHaveLength(1);
+    expect(find(repeated()).groups).toHaveLength(1);
   });
 
   test("counts the runs of a group", () => {
     const runs = [...repeated(), failed("run-extra", { hours: 10 })];
 
-    expect(findRepeatedFailures(runs).groups[0]?.runCount).toBe(4);
+    expect(find(runs).groups[0]?.runCount).toBe(4);
   });
 
   test("counts a work item once however many times it failed", () => {
     const runs = repeated({ workItemId: "item-1" });
 
-    expect(findRepeatedFailures(runs).groups[0]?.workItemCount).toBe(1);
+    expect(find(runs).groups[0]?.workItemCount).toBe(1);
   });
 
   test("counts the distinct work items of a group", () => {
@@ -75,13 +80,13 @@ describe("findRepeatedFailures", () => {
       workItemId: `item-${index}`,
     }));
 
-    expect(findRepeatedFailures(runs).groups[0]?.workItemCount).toBe(
+    expect(find(runs).groups[0]?.workItemCount).toBe(
       REPEATED_FAILURE_THRESHOLD,
     );
   });
 
   test("keeps the repository, the kind and the check of the group", () => {
-    const [group] = findRepeatedFailures(repeated()).groups;
+    const [group] = find(repeated()).groups;
 
     expect([group?.repository, group?.failureKind, group?.failedCheck]).toEqual(
       ["acme/web", "checks_failed", "lint"],
@@ -94,7 +99,7 @@ describe("findRepeatedFailures", () => {
       repository: index === 0 ? "acme/api" : "acme/web",
     }));
 
-    expect(findRepeatedFailures(runs).groups).toEqual([]);
+    expect(find(runs).groups).toEqual([]);
   });
 
   test("does not put failures of two kinds in one group", () => {
@@ -104,7 +109,7 @@ describe("findRepeatedFailures", () => {
       failedCheck: index === 0 ? null : run.failedCheck,
     }));
 
-    expect(findRepeatedFailures(runs).groups).toEqual([]);
+    expect(find(runs).groups).toEqual([]);
   });
 
   test("does not put failures of two checks in one group", () => {
@@ -113,7 +118,7 @@ describe("findRepeatedFailures", () => {
       failedCheck: index === 0 ? "test" : "lint",
     }));
 
-    expect(findRepeatedFailures(runs).groups).toEqual([]);
+    expect(find(runs).groups).toEqual([]);
   });
 
   test("ignores the check of a failure that is not a failed check", () => {
@@ -123,13 +128,13 @@ describe("findRepeatedFailures", () => {
       failedCheck: index === 0 ? "test" : "lint",
     }));
 
-    expect(findRepeatedFailures(runs).groups[0]?.failedCheck).toBeNull();
+    expect(find(runs).groups[0]?.failedCheck).toBeNull();
   });
 
   test("groups failed checks that have no name together", () => {
     const runs = repeated({ failedCheck: null });
 
-    expect(findRepeatedFailures(runs).groups[0]?.failedCheck).toBeNull();
+    expect(find(runs).groups[0]?.failedCheck).toBeNull();
   });
 
   test("takes the latest failure as the last failure of the group", () => {
@@ -139,7 +144,7 @@ describe("findRepeatedFailures", () => {
       failed("run-3", { hours: 2 }),
     ];
 
-    expect(findRepeatedFailures(runs).groups[0]?.lastFailedAt).toEqual(at(10));
+    expect(find(runs).groups[0]?.lastFailedAt).toEqual(at(10));
   });
 
   test("lists the runs of the group from the latest", () => {
@@ -149,15 +154,17 @@ describe("findRepeatedFailures", () => {
       failed("run-3", { hours: 2 }),
     ];
 
-    expect(
-      findRepeatedFailures(runs).groups[0]?.evidence.map((run) => run.runId),
-    ).toEqual(["run-2", "run-1", "run-3"]);
+    expect(find(runs).groups[0]?.evidence.map((run) => run.runId)).toEqual([
+      "run-2",
+      "run-1",
+      "run-3",
+    ]);
   });
 
   test("lists only the ids, the attempt and the start of a run as evidence", () => {
     const runs = repeated().map((run) => ({ ...run, attempt: 2 }));
 
-    expect(findRepeatedFailures(runs).groups[0]?.evidence[0]).toEqual({
+    expect(find(runs).groups[0]?.evidence[0]).toEqual({
       workItemId: "item-1",
       runId: "run-2",
       attempt: 2,
@@ -171,9 +178,13 @@ describe("findRepeatedFailures", () => {
       (_, index) => failed(`run-${index}`, { hours: index }),
     );
 
-    expect(
-      findRepeatedFailures(runs).groups[0]?.evidence.map((run) => run.runId),
-    ).toEqual(["run-6", "run-5", "run-4", "run-3", "run-2"]);
+    expect(find(runs).groups[0]?.evidence.map((run) => run.runId)).toEqual([
+      "run-6",
+      "run-5",
+      "run-4",
+      "run-3",
+      "run-2",
+    ]);
   });
 
   test("counts all the runs of a group even when the evidence is cut", () => {
@@ -182,7 +193,7 @@ describe("findRepeatedFailures", () => {
       (_, index) => failed(`run-${index}`, { hours: index }),
     );
 
-    expect(findRepeatedFailures(runs).groups[0]?.runCount).toBe(
+    expect(find(runs).groups[0]?.runCount).toBe(
       REPEATED_FAILURE_EVIDENCE_LIMIT + 2,
     );
   });
@@ -196,9 +207,7 @@ describe("findRepeatedFailures", () => {
     const more = [...repeated(), failed("run-extra", { hours: 3 })];
 
     expect(
-      findRepeatedFailures([...fewer, ...more]).groups.map(
-        (group) => group.repository,
-      ),
+      find([...fewer, ...more]).groups.map((group) => group.repository),
     ).toEqual(["acme/web", "acme/api"]);
   });
 
@@ -211,9 +220,7 @@ describe("findRepeatedFailures", () => {
     }));
 
     expect(
-      findRepeatedFailures([...earlier, ...later]).groups.map(
-        (group) => group.repository,
-      ),
+      find([...earlier, ...later]).groups.map((group) => group.repository),
     ).toEqual(["acme/web", "acme/api"]);
   });
 
@@ -230,10 +237,7 @@ describe("findRepeatedFailures", () => {
     );
 
     expect(
-      findRepeatedFailures(groups).groups.map((group) => [
-        group.repository,
-        group.failureKind,
-      ]),
+      find(groups).groups.map((group) => [group.repository, group.failureKind]),
     ).toEqual([
       ["acme/api", "agent_error"],
       ["acme/api", "setup_failed"],
@@ -249,9 +253,10 @@ describe("findRepeatedFailures", () => {
       })),
     );
 
-    expect(
-      findRepeatedFailures(runs).groups.map((group) => group.failedCheck),
-    ).toEqual(["lint", "test"]);
+    expect(find(runs).groups.map((group) => group.failedCheck)).toEqual([
+      "lint",
+      "test",
+    ]);
   });
 
   test("puts a group without a check before one with a check", () => {
@@ -262,9 +267,10 @@ describe("findRepeatedFailures", () => {
       })),
     );
 
-    expect(
-      findRepeatedFailures(runs).groups.map((group) => group.failedCheck),
-    ).toEqual([null, "lint"]);
+    expect(find(runs).groups.map((group) => group.failedCheck)).toEqual([
+      null,
+      "lint",
+    ]);
   });
 
   test("puts a group without a check before one with a check even when the other came first", () => {
@@ -280,9 +286,10 @@ describe("findRepeatedFailures", () => {
       })),
     ];
 
-    expect(
-      findRepeatedFailures(runs).groups.map((group) => group.failedCheck),
-    ).toEqual([null, "lint"]);
+    expect(find(runs).groups.map((group) => group.failedCheck)).toEqual([
+      null,
+      "lint",
+    ]);
   });
 
   test("orders the runs that failed at the same time by the id", () => {
@@ -290,8 +297,56 @@ describe("findRepeatedFailures", () => {
       failed(id, { hours: 1 }),
     );
 
+    expect(find(runs).groups[0]?.evidence.map((run) => run.runId)).toEqual([
+      "run-c",
+      "run-b",
+      "run-a",
+    ]);
+  });
+});
+
+describe("findRepeatedFailures without grouping by check", () => {
+  const BY_KIND = { byCheck: false };
+
+  // 検証の名前が違う3回の失敗。
+  function differentChecks(): FailedRun[] {
+    return ["lint", "test", "build"].map((check, index) =>
+      failed(`run-${index}`, { hours: index, failedCheck: check }),
+    );
+  }
+
+  test("puts failures of different checks in one group", () => {
     expect(
-      findRepeatedFailures(runs).groups[0]?.evidence.map((run) => run.runId),
-    ).toEqual(["run-c", "run-b", "run-a"]);
+      findRepeatedFailures(differentChecks(), BY_KIND).groups[0]?.runCount,
+    ).toBe(REPEATED_FAILURE_THRESHOLD);
+  });
+
+  test("does not carry the name of a check into the group", () => {
+    expect(
+      findRepeatedFailures(differentChecks(), BY_KIND).groups[0]?.failedCheck,
+    ).toBeNull();
+  });
+
+  test("still reports nothing under the threshold", () => {
+    expect(
+      findRepeatedFailures(differentChecks().slice(1), BY_KIND).groups,
+    ).toEqual([]);
+  });
+
+  test("still keeps failures of two kinds apart", () => {
+    const runs = differentChecks().map((run, index) => ({
+      ...run,
+      failureKind: index === 0 ? ("agent_error" as const) : run.failureKind,
+    }));
+
+    expect(findRepeatedFailures(runs, BY_KIND).groups).toEqual([]);
+  });
+
+  test("lists the latest runs of the merged group as evidence", () => {
+    expect(
+      findRepeatedFailures(differentChecks(), BY_KIND).groups[0]?.evidence.map(
+        (run) => run.runId,
+      ),
+    ).toEqual(["run-2", "run-1", "run-0"]);
   });
 });

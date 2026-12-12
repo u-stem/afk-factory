@@ -1264,6 +1264,7 @@ const apiUseCases: ApiUseCases = {
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
   getRepeatedFailures: createGetRepeatedFailures({
     source: createSqliteRepeatedFailureSource(db),
+    grouping: { byCheck: true },
   }),
   updateFactorySettings,
   listRuns: createListRuns({
@@ -1437,7 +1438,11 @@ const mcp = createMcp(
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
     getMetrics: apiUseCases.getMetrics,
-    getRepeatedFailures: apiUseCases.getRepeatedFailures,
+    // MCP の入口には、失敗した検証の名前で分けない読みだけを渡す。名前を、ここから先へ持ち越さない。
+    getRepeatedFailuresByKind: createGetRepeatedFailures({
+      source: createSqliteRepeatedFailureSource(db),
+      grouping: { byCheck: false },
+    }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,

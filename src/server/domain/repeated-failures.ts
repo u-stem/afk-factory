@@ -38,7 +38,7 @@ type RepeatedFailureEvidence = {
 };
 
 /** 繰り返している失敗1つ。同じリポジトリ、失敗の種類、通らなかった検証の組み合わせ。 */
-type RepeatedFailureGroup = {
+export type RepeatedFailureGroup = {
   readonly repository: string;
   readonly failureKind: FailureKind;
   /** 通らなかった検証の名前。失敗の種類が `checks_failed` のときだけ入る。 */
@@ -70,13 +70,19 @@ function newerFirst(a: FailedRun, b: FailedRun): number {
   );
 }
 
-// 検証が通らなかったのでない失敗は、検証の名前で分けない。
-function checkOf(run: FailedRun): string | null {
-  return run.failureKind === "checks_failed" ? run.failedCheck : null;
+// 検証が通らなかったのでない失敗は、検証の名前で分けない。名前で分けないときは、名前を持ち越さない。
+function checkOf(run: FailedRun, grouping: Grouping): string | null {
+  return grouping.byCheck && run.failureKind === "checks_failed"
+    ? run.failedCheck
+    : null;
 }
 
-function groupKey(run: FailedRun): string {
-  return JSON.stringify([run.repository, run.failureKind, checkOf(run)]);
+function groupKey(run: FailedRun, grouping: Grouping): string {
+  return JSON.stringify([
+    run.repository,
+    run.failureKind,
+    checkOf(run, grouping),
+  ]);
 }
 
 // 名前のない検証が先。同じ組の失敗は1つにまとめるので、2つの名前が同じになることはない。
@@ -89,11 +95,12 @@ function compareCheck(a: string | null, b: string | null): number {
 function toGroup(
   latest: FailedRun,
   runs: readonly FailedRun[],
+  grouping: Grouping,
 ): RepeatedFailureGroup {
   return {
     repository: latest.repository,
     failureKind: latest.failureKind,
-    failedCheck: checkOf(latest),
+    failedCheck: checkOf(latest, grouping),
     runCount: runs.length,
     workItemCount: new Set(runs.map((run) => run.workItemId)).size,
     lastFailedAt: latest.failedAt,
@@ -106,19 +113,30 @@ function toGroup(
   };
 }
 
+/** 同じ失敗の分け方。 */
+export type Grouping = {
+  /**
+   * 通らなかった検証の名前でも分けるか。
+   * 分けなければ、リポジトリと失敗の種類だけで分け、結果の `failedCheck` は常に null になる。
+   */
+  readonly byCheck: boolean;
+};
+
 /**
  * 失敗した実行を、同じ失敗ごとに分け、繰り返しているものだけを返す。
  *
- * 同じ失敗とは、リポジトリ、失敗の種類、通らなかった検証の名前が同じことである。
+ * 同じ失敗とは、リポジトリと失敗の種類が同じことである。`grouping.byCheck` なら、通らなかった検証の名前も同じことを求める。
  * 検証の名前は、種類が `checks_failed` のときだけ見る。
  * `REPEATED_FAILURE_THRESHOLD` より少ない失敗は返さない。
  * 並びは、実行の数の多い順、最後の失敗の新しい順、リポジトリ、種類、検証の名前の順である。
  *
  * @param runs 期間の中に始めた、失敗した実行。
+ * @param grouping 同じ失敗の分け方。
  * @returns しきい値と、繰り返している失敗。
  */
 export function findRepeatedFailures(
   runs: readonly FailedRun[],
+  grouping: Grouping,
 ): RepeatedFailures {
   // 新しい順に並べてから分けるので、各組で最初に入る実行が、その組の最後の失敗になる。
   const byKey = new Map<
@@ -126,14 +144,14 @@ export function findRepeatedFailures(
     { readonly latest: FailedRun; readonly runs: FailedRun[] }
   >();
   for (const run of [...runs].sort(newerFirst)) {
-    const key = groupKey(run);
+    const key = groupKey(run, grouping);
     const group = byKey.get(key);
     if (group === undefined) byKey.set(key, { latest: run, runs: [run] });
     else group.runs.push(run);
   }
   const groups = [...byKey.values()]
     .filter(({ runs: group }) => group.length >= REPEATED_FAILURE_THRESHOLD)
-    .map(({ latest, runs: group }) => toGroup(latest, group))
+    .map(({ latest, runs: group }) => toGroup(latest, group, grouping))
     .sort(
       (a, b) =>
         b.runCount - a.runCount ||

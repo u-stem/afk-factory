@@ -482,6 +482,7 @@ beforeEach(() => {
     getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
     getRepeatedFailures: createGetRepeatedFailures({
       source: createSqliteRepeatedFailureSource(db),
+      grouping: { byCheck: true },
     }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,

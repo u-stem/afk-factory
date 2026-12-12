@@ -279,7 +279,7 @@ export const metrics = z.object({
  * 繰り返している失敗の報告。
  *
  * 持つのは、ID と、決まった値の種類と、時刻と、数だけである。失敗の詳細、エージェントの文、作業項目のタイトルは、持たない。
- * `failedCheck` は、リポジトリの設定が付けた検証の名前で、40 字までの英数字と `.`、`_`、`-` に限られる(`CONFIG_LIMITS`)。
+ * 失敗した検証の名前も持たない(リポジトリが書いた名前なので)。グループは、リポジトリと失敗の種類で分ける。
  */
 export const repeatedFailures = z.object({
   threshold: count,
@@ -287,7 +287,6 @@ export const repeatedFailures = z.object({
     z.object({
       repository: z.string(),
       failureKind: z.enum(FAILURE_KINDS),
-      failedCheck: z.string().nullable(),
       runCount: count,
       workItemCount: count,
       lastFailedAt: isoTime,

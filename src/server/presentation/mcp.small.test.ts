@@ -347,8 +347,8 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["getMetrics", period]);
       return METRICS;
     },
-    getRepeatedFailures: (period) => {
-      calls.push(["getRepeatedFailures", period]);
+    getRepeatedFailuresByKind: (period) => {
+      calls.push(["getRepeatedFailuresByKind", period]);
       return REPEATED_FAILURES;
     },
     getFactory: async () => {
@@ -1145,14 +1145,14 @@ describe("tools/call: the use case behind each tool", () => {
     [
       "get_repeated_failures",
       {},
-      [["getRepeatedFailures", { since: null, until: null }]],
+      [["getRepeatedFailuresByKind", { since: null, until: null }]],
     ],
     [
       "get_repeated_failures",
       { since: "2026-12-01", until: "2026-12-06" },
       [
         [
-          "getRepeatedFailures",
+          "getRepeatedFailuresByKind",
           {
             since: new Date("2026-11-30T15:00:00.000Z"),
             until: new Date("2026-12-06T15:00:00.000Z"),
@@ -1919,7 +1919,7 @@ describe("tools/call: results", () => {
     expect(result.structuredContent).toEqual(METRICS);
   });
 
-  test("returns the failures that repeat in the period", async () => {
+  test("returns the failures that repeat in the period, without the name of a check", async () => {
     const { useCases } = fakeUseCases();
 
     const result = await callTool(useCases, "get_repeated_failures");
@@ -1930,7 +1930,6 @@ describe("tools/call: results", () => {
         {
           repository: "acme/web",
           failureKind: "checks_failed",
-          failedCheck: "lint",
           runCount: 3,
           workItemCount: 2,
           lastFailedAt: "2026-12-03T01:00:00.000Z",

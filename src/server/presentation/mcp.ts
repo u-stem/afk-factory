@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { AddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import type { CheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
+import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { FULL_NAME_PATTERN } from "@/server/domain/repository-name";
@@ -49,7 +50,7 @@ import {
   workItemWithRuns,
 } from "@/server/presentation/mcp-results";
 import { serveStatelessMcp } from "@/server/presentation/mcp-transport";
-import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
+import { toRepeatedFailuresResult } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /**
@@ -78,8 +79,9 @@ export type McpUseCases = Pick<
   | "listProducts"
   | "getFactory"
   | "getMetrics"
-  | "getRepeatedFailures"
 > & {
+  /** 繰り返している失敗。リポジトリと失敗の種類で分け、失敗した検証の名前は持たない。 */
+  readonly getRepeatedFailuresByKind: GetRepeatedFailures;
   readonly addWorkItem: AddMcpWorkItem;
   /** 登録の前の確かめ。MCP の入口の分だけ、数を抑える(`READINESS_MCP_LIMIT`)。 */
   readonly checkWorkItemReadiness: CheckMcpWorkItemReadiness;
@@ -509,7 +511,7 @@ function registerTools(
     {
       title: "Get repeated failures",
       description:
-        "Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository, failure kind and, for checks_failed, the name of the failed check. A group is listed only when at least `threshold` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with afkctl show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.",
+        "Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository and failure kind. A group is listed only when at least `threshold` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with afkctl show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.",
       inputSchema: metricsInput,
       outputSchema: repeatedFailures,
       annotations: READ_ONLY,
@@ -518,8 +520,8 @@ function registerTools(
       respond(() =>
         success(
           repeatedFailures,
-          toRepeatedFailuresResponse(
-            useCases.getRepeatedFailures(jstPeriod(since, until)),
+          toRepeatedFailuresResult(
+            useCases.getRepeatedFailuresByKind(jstPeriod(since, until)),
           ),
         ),
       ),

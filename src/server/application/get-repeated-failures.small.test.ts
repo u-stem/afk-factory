@@ -38,6 +38,7 @@ describe("createGetRepeatedFailures", () => {
           return RUNS;
         },
       },
+      grouping: { byCheck: true },
     });
 
     getRepeatedFailures(PERIOD);
@@ -48,10 +49,25 @@ describe("createGetRepeatedFailures", () => {
   test("groups what it read", () => {
     const getRepeatedFailures = createGetRepeatedFailures({
       source: { read: () => RUNS },
+      grouping: { byCheck: true },
     });
 
     expect(getRepeatedFailures(PERIOD).groups[0]?.runCount).toBe(
       REPEATED_FAILURE_THRESHOLD,
     );
+  });
+
+  test("groups the way it was told to", () => {
+    const named = RUNS.map((run, index) => ({
+      ...run,
+      failureKind: "checks_failed" as const,
+      failedCheck: `check-${index}`,
+    }));
+    const getRepeatedFailures = createGetRepeatedFailures({
+      source: { read: () => named },
+      grouping: { byCheck: false },
+    });
+
+    expect(getRepeatedFailures(PERIOD).groups[0]?.failedCheck).toBeNull();
   });
 });

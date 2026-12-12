@@ -224,6 +224,7 @@ const API_USE_CASES: ApiUseCases = {
 const MCP_USE_CASES: McpUseCases = {
   ...API_USE_CASES,
   addWorkItem: unused,
+  getRepeatedFailuresByKind: unused,
   stopAutoRun: unused,
   findWorkItemIdByNumber: unused,
 };
