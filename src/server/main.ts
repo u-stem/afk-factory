@@ -40,6 +40,7 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
+import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
@@ -766,8 +767,28 @@ const startNextWorkItem = createStartNextWorkItem({
   onRunSettled: runSettled,
   onError: logRunnerError,
 });
+// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのと、PR の終わりをレビューの項目に伝えるのに使う。
+const reviewLinks = createResolveReviewOrigin({
+  repository,
+  runs: runRepository,
+  pullRequests: pullRequestIntakeStore,
+  issues: issueIntakeStore,
+  products: productRepository,
+});
+// ファクトリーが作った PR が終わったとき、その PR のレビューの項目を、見張りの回を待たずに終わらせる。同期の取り込みと、閉じる操作が呼ぶ。
+const finishReviewItemsOfPullRequest = createFinishReviewItemsOfPullRequest({
+  workItems: repository,
+  pullRequests: pullRequestIntakeStore,
+  reviews: reviewLinks,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: logRunnerError,
+});
 const syncPullRequests = createSyncPullRequests({
   runs: runRepository,
+  finishReviews: finishReviewItemsOfPullRequest,
   // 修正の実行が動いている間に PR が終わったら、その流れを止める。
   control,
   workItems: repository,
@@ -1107,14 +1128,6 @@ function automatedIdle() {
     now: systemClock.now(),
   });
 }
-// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのに使う。
-const reviewLinks = createResolveReviewOrigin({
-  repository,
-  runs: runRepository,
-  pullRequests: pullRequestIntakeStore,
-  issues: issueIntakeStore,
-  products: productRepository,
-});
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
   settings: settingsRepository,
@@ -1344,6 +1357,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     pullRequests,
+    finishReviews: finishReviewItemsOfPullRequest,
     retry: retryWorkItem,
     clock: systemClock,
     onError: logRunnerError,
@@ -1353,6 +1367,7 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     pullRequests,
+    finishReviews: finishReviewItemsOfPullRequest,
     git,
     cleanups: runCleanupRepository,
     dirs,

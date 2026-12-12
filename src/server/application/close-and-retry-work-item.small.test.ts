@@ -123,7 +123,12 @@ function setUp(options: Options = {}) {
   const errors: unknown[] = [];
   // 読む値は、どこまで進んだかで変わる。状態を読んだ後と、閉じた後に、ほかの処理が動いた場合を作る。
   let phase: "start" | "stated" | "closed" = "start";
+  const reviewed: string[] = [];
   const closeAndRetry = createCloseAndRetryWorkItem({
+    // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、何を渡して呼ぶかだけを記録する。
+    finishReviews: (origin, state) => {
+      reviewed.push(`${origin.workItemId} ${state}`);
+    },
     workItems: {
       findById: (id) => {
         const current =
@@ -188,7 +193,7 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { closeAndRetry, steps, finishes, updates, errors };
+  return { closeAndRetry, steps, finishes, updates, reviewed, errors };
 }
 
 const CLOSE_REFUSED = {
@@ -223,6 +228,46 @@ describe("createCloseAndRetryWorkItem", () => {
       "finish",
       "retry item-1",
     ]);
+  });
+
+  test("hands the closed pull request to the finish of its review items", async () => {
+    const { closeAndRetry, reviewed } = setUp();
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(reviewed).toEqual(["item-1 closed"]);
+  });
+
+  test("leaves the review items alone when gh cannot close the pull request", async () => {
+    const { closeAndRetry, reviewed } = setUp({ closeResult: CLOSE_REFUSED });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("leaves the review items alone when the item was not finished after gh closed the pull request", async () => {
+    const { closeAndRetry, reviewed } = setUp({
+      finished: false,
+      storedAfterClose: item("running"),
+    });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("leaves the review items to the sync when the sync already canceled the item", async () => {
+    const { closeAndRetry, reviewed } = setUp({
+      finished: false,
+      storedAfterClose: item("canceled"),
+      inReviewAfterClose: [],
+      closedRunIds: ["run-1"],
+    });
+
+    await closeAndRetry("item-1", INPUT);
+
+    expect(reviewed).toEqual([]);
   });
 
   test("finishes the item as the sync does for a closed pull request, but as a human", async () => {

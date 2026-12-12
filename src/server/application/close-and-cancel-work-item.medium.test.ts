@@ -128,6 +128,7 @@ function build(setup: Setup = {}) {
     },
   };
   const closeAndCancel: CloseAndCancelWorkItem = createCloseAndCancelWorkItem({
+    finishReviews: () => undefined,
     workItems: items,
     runs,
     pullRequests: {
@@ -152,6 +153,7 @@ function build(setup: Setup = {}) {
   });
   // 取り込みは、PR が閉じたと答える。
   const sync = createSyncPullRequests({
+    finishReviews: () => undefined,
     runs,
     control: createRunControl(),
     workItems: items,

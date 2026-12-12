@@ -1,3 +1,4 @@
+import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type {
@@ -37,6 +38,8 @@ type SyncPullRequestsDeps = {
   /** 修正の実行の流れを止める。止められない区間(push の途中)の修正の実行は、その回は扱わない。 */
   readonly control: Pick<RunControl, "canStop" | "stop" | "isActive">;
   readonly workItems: Pick<WorkItemRepository, "finish">;
+  /** 項目が PR の終わりで完了か中止になった直後に、その PR のレビューの項目を終わらせる。 */
+  readonly finishReviews: FinishReviewItemsOfPullRequest;
   /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
   readonly configs: Pick<RepositoryConfigs, "forget">;
   /** 着手できない印の置き場。着手の確かめと同じものを渡す。 */
@@ -75,6 +78,7 @@ type SyncPullRequestsDeps = {
  * 履歴の理由は、確認待ちのときと同じ(`pr_merged`、`pr_closed`)で、PR を作った実行に結ぶ。そのあと、動いている流れを止める。
  * 修正の実行が止められない区間(push の途中)にいれば、何も変えない。確認待ちへ戻った後の、次の回に扱う。
  * 項目が完了か中止になったときは、並んでいる修正依頼も取り下げる。始められないため。
+ * 同じ PR のレビューの項目も、すぐ終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
  * 項目を終えられなかったとき(読んだ後に、項目が動いている)は、worktree もブランチも消さない。
  * 確認待ちの「やり直す」(`createCloseAndRetryWorkItem`)が、PR を閉じて先に項目を終え、やり直した後でも、新しい実行の worktree を消さないため。
  * 確認待ちの「中止」(`createCloseAndCancelWorkItem`)が先に項目を終えたときも、同じように何もしない。
@@ -229,6 +233,8 @@ async function finishEndedRun(
   // 状態を移せなかったときは、worktree もブランチも消さない。
   // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
   if (!finished) return;
+  // この PR のレビューの項目も、見張りの回を待たずに終わらせる。失敗しても、項目の完了と中止は戻さない。
+  deps.finishReviews(run, status.state);
   if (revision !== undefined) deps.control.stop(revision.id);
   // 初期設定の PR がマージされて、設定のファイルが入った。待っていた項目が、すぐ着手できるようにする。
   // 項目が消えていても行う。PR はマージされていて、設定のファイルはもう入っているため。

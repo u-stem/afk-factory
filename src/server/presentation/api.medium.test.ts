@@ -530,6 +530,7 @@ beforeEach(() => {
     }),
     retryWorkItem,
     closeAndRetryWorkItem: createCloseAndRetryWorkItem({
+      finishReviews: () => undefined,
       workItems: repository,
       runs: runRepository,
       pullRequests,
@@ -538,6 +539,7 @@ beforeEach(() => {
       onError: () => {},
     }),
     closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+      finishReviews: () => undefined,
       workItems: repository,
       runs: runRepository,
       pullRequests,

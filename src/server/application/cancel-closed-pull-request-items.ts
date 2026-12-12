@@ -1,3 +1,4 @@
+import { cancelUnstartedReviewItem } from "@/server/application/move-review-item-for-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
@@ -61,22 +62,7 @@ export function createCancelClosedPullRequestItems(deps: {
       const state = answer.value.get(item.pullRequestId);
       if (state !== "closed" && state !== "merged") continue;
       try {
-        const canceled = deps.workItems.finish(
-          item.workItemId,
-          item.status,
-          "canceled",
-          {
-            at: deps.clock.now(),
-            actor: "factory",
-            reason: "pr_closed",
-            runId: null,
-          },
-        );
-        if (canceled) {
-          deps.log(
-            `Canceled the review item of the pull request ${item.repository}#${item.number}: the pull request is closed`,
-          );
-        }
+        cancelUnstartedReviewItem(deps, item);
       } catch (error) {
         deps.onError(error);
       }

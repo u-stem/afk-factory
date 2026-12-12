@@ -132,6 +132,7 @@ function buildSync(
 ) {
   const removed: string[] = [];
   const sync = createSyncPullRequests({
+    finishReviews: () => undefined,
     runs: createSqliteRunRepository(db),
     control,
     workItems: createSqliteWorkItemRepository(db),
@@ -309,6 +310,7 @@ describe("the automatic resolution in one round of the sync", () => {
   function buildAutoSync(head: string | null) {
     const conflicts = createPullRequestConflicts();
     const sync = createSyncPullRequests({
+      finishReviews: () => undefined,
       runs: createSqliteRunRepository(db),
       control: createRunControl(),
       workItems: createSqliteWorkItemRepository(db),
