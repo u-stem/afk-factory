@@ -1,3 +1,4 @@
+import type { FindingSeverity } from "@/server/domain/pull-request-review";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -13,6 +14,7 @@ export const CHANGE_REQUEST_ENTRY_KINDS = [
   "review_comment",
   "review",
   "issue_comment",
+  "review_finding",
 ] as const;
 
 /**
@@ -24,6 +26,7 @@ export const CHANGE_REQUEST_ENTRY_KINDS = [
  * - `review_comment`: PR の差分に付いたレビューのコメント
  * - `review`: レビューの本文
  * - `issue_comment`: PR の会話のコメント
+ * - `review_finding`: ファクトリーが作った PR への、ファクトリーのレビューの指摘。レビューの項目の記録から、ファクトリーが自分で並べる。GitHub の列を持たない
  *
  * `change_request_entries.kind` は CHECK を付けず、この値で決める。
  */
@@ -42,16 +45,35 @@ export function isChangeRequestEntryKind(
 }
 
 /**
- * 人が今頼んだ種別。GitHub の列を持たず、人が今頼んだ作業として扱う。
+ * 依頼の中身の出どころ。種別は、4つの出どころのどれかに属する。
  *
- * 自動進行によらず始まり、GitHub のコメントだけの実行の数(`AUTOMATED_REVISION_LIMIT`)を切る。
- * 行を問い合わせで絞るときは、この並びを使う。
- * 依頼の中身の出どころは、3つに分かれる。人(この並び)、GitHub(`GITHUB_ENTRY_KINDS`)、ファクトリー(`FACTORY_ENTRY_KINDS`)である。
+ * - `human`: 人が今頼んだ(`screen`、`conflict`)。GitHub の列を持たない
+ * - `github`: GitHub のコメントから受け取った(`review_comment`、`review`、`issue_comment`)。GitHub の列を必ず持つ
+ * - `factory`: ファクトリーが人に代わって並べた衝突の解消(`auto_conflict`)。GitHub の列を持たない
+ * - `finding`: ファクトリーが作った PR への、ファクトリーのレビューの指摘(`review_finding`)。GitHub の列を持たない
+ *
+ * 出どころごとの扱いは、出どころでまとめず、呼び出しごとの問い(下の表)で決める。
  */
-export const HUMAN_ENTRY_KINDS = ["screen", "conflict"] as const;
+export type EntryOrigin = "human" | "github" | "factory" | "finding";
 
-/** 人が今頼んだ、依頼の中身の種別(`HUMAN_ENTRY_KINDS`)。 */
-export type HumanEntryKind = (typeof HUMAN_ENTRY_KINDS)[number];
+const ENTRY_ORIGINS = {
+  screen: "human",
+  conflict: "human",
+  auto_conflict: "factory",
+  review_comment: "github",
+  review: "github",
+  issue_comment: "github",
+  review_finding: "finding",
+} as const satisfies Record<ChangeRequestEntryKind, EntryOrigin>;
+
+/**
+ * 依頼の中身の種別の、出どころを答える。
+ *
+ * @param kind 依頼の中身の種別。
+ */
+export function entryOriginOf(kind: ChangeRequestEntryKind): EntryOrigin {
+  return ENTRY_ORIGINS[kind];
+}
 
 /** GitHub のコメントから受け取った、依頼の中身の種別。GitHub の列を必ず持つ。 */
 export const GITHUB_ENTRY_KINDS = [
@@ -64,53 +86,243 @@ export const GITHUB_ENTRY_KINDS = [
 export type GithubEntryKind = (typeof GITHUB_ENTRY_KINDS)[number];
 
 /**
- * ファクトリーが自分で並べた、依頼の中身の種別。GitHub の列を持たず、人が今頼んだ作業でもない。
+ * ファクトリーが人に代わって並べた、衝突の解消の依頼の中身の種別。GitHub の列を持たず、人が今頼んだ作業でもない。
  *
  * GitHub のコメントと同じく、自動進行が切れていれば始まらず、ファクトリーが最後に push したコミットの上でだけ始まる。
  * GitHub には、何も書かない。
  */
 export const FACTORY_ENTRY_KINDS = ["auto_conflict"] as const;
 
-/** ファクトリーが自分で並べた、依頼の中身の種別(`FACTORY_ENTRY_KINDS`)。 */
+/** ファクトリーが人に代わって並べた、衝突の解消の依頼の中身の種別(`FACTORY_ENTRY_KINDS`)。 */
 export type FactoryEntryKind = (typeof FACTORY_ENTRY_KINDS)[number];
 
 /**
- * 依頼の中身の種別が、人が今頼んだものかを答える。
+ * ファクトリーのレビューの指摘から並べた、依頼の中身の種別。4つ目の出どころである。
  *
- * 「人が今頼んだ作業か」の判断は、この関数が決める。種別を `screen` と比べて決めない。
- * 真なら、GitHub の列を持たない。偽なら、GitHub のコメントか、ファクトリーが並べた中身である。
- *
- * @param kind 依頼の中身の種別。
+ * 出どころの扱いは、呼び出しごとに決める(下の `ENTRY_QUESTIONS`)。
+ * 衝突の解消の依頼(`FACTORY_ENTRY_KINDS`)とは別の出どころとして持つ。同じ「ファクトリーが並べた」でも、頼む前の確かめが違うため。
  */
-export function isHumanEntryKind(
-  kind: ChangeRequestEntryKind,
-): kind is HumanEntryKind {
-  return HUMAN_ENTRY_KINDS.some((human) => human === kind);
-}
+export const FINDING_ENTRY_KINDS = ["review_finding"] as const;
+
+/** ファクトリーのレビューの指摘から並べた、依頼の中身の種別(`FINDING_ENTRY_KINDS`)。 */
+export type FindingEntryKind = (typeof FINDING_ENTRY_KINDS)[number];
 
 /**
  * 依頼の中身の種別が、GitHub のコメントから受け取ったものかを答える。
  *
  * 真なら、GitHub の列を必ず持ち、答えを GitHub に返信する候補になる。
- * 「GitHub のコメントか」の判断は、「人が今頼んだものでない」(`!isHumanEntryKind`)で決めない。ファクトリーが並べた中身もあるため。
+ * 「GitHub のコメントか」の判断は、この関数が決める。「人が今頼んだものでない」で決めない。ほかの出どころもあるため。
  *
  * @param kind 依頼の中身の種別。
  */
 export function isGithubEntryKind(
   kind: ChangeRequestEntryKind,
 ): kind is GithubEntryKind {
-  return GITHUB_ENTRY_KINDS.some((github) => github === kind);
+  return ENTRY_ORIGINS[kind] === "github";
 }
 
 /**
- * 依頼の中身の種別が、ファクトリーが自分で並べたものかを答える。
+ * 依頼の中身の種別が、ファクトリーが人に代わって並べた衝突の解消の依頼(`auto_conflict`)かを答える。
  *
  * @param kind 依頼の中身の種別。
  */
 export function isFactoryEntryKind(
   kind: ChangeRequestEntryKind,
 ): kind is FactoryEntryKind {
-  return FACTORY_ENTRY_KINDS.some((factory) => factory === kind);
+  return ENTRY_ORIGINS[kind] === "factory";
+}
+
+/**
+ * 依頼の中身の種別が、ファクトリーのレビューの指摘(`review_finding`)かを答える。
+ *
+ * @param kind 依頼の中身の種別。
+ */
+export function isFindingEntryKind(
+  kind: ChangeRequestEntryKind,
+): kind is FindingEntryKind {
+  return ENTRY_ORIGINS[kind] === "finding";
+}
+
+/**
+ * 依頼の中身が、レビューの指摘だけでできているかを答える。
+ *
+ * 設定の「指摘の自動修正」を切ったときと、ラベルを外したときに、始めない依頼を決める。人が今頼んだ中身(`screen`、`conflict`)や GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。
+ *
+ * @param entries 依頼の中身。中身がなければ false。
+ */
+export function isFindingOnly(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => isFindingEntryKind(entry.kind))
+  );
+}
+
+/**
+ * 種別ごとの扱いを決める、呼び出しごとの問いの表。
+ *
+ * 出どころでまとめた判断(「人か、そうでないか」)を使い回さず、問いごとに、すべての種別の答えを決める。
+ * `Record` の型が、種別を足したときに、すべての問いに答えを足すことを求める。
+ * 問いと、使う場所と、答えは次のとおりである。`finding` は `review_finding`、`factory` は `auto_conflict`、`GitHub` は 3 つのコメントの種別、`human` は `screen` と `conflict` である。
+ *
+ * | 問い | 使う場所 | human | GitHub | factory | finding |
+ * | --- | --- | --- | --- | --- | --- |
+ * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidate`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ | はい | いいえ | いいえ | いいえ |
+ * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`run-work-item-revise.ts` の `isAutomaticRequest` | いいえ | いいえ | はい | はい |
+ * | `skipsHeadCheck` 準備で、先頭がファクトリーの最後の push と同じかを確かめずに進むか | `run-work-item-revise.ts` の `rejectUntrustedHead` | はい | いいえ | いいえ | いいえ |
+ * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `isAutomaticRequest`(人が今頼んだ中身を持つ依頼には、人の確認を待たない確かめ、承認と自動マージの確かめを掛けない) | はい | いいえ | いいえ | いいえ |
+ * | `resetsAutomatedStreak` GitHub のコメントだけの実行の連なりを切るか | `comment-intake.ts` の `automatedStreak` と `judgeCommentIntake`、`sqlite-change-request-repository.ts` の `hasHumanEntry` | はい | いいえ | いいえ | いいえ |
+ * | `countsTowardAutomatedStreak` その連なりに数えるか | 同上(`countsTowardStreak`) | いいえ(連なりを切る) | はい | はい | いいえ(数えず、切らない) |
+ * | `isCountedAsHumanRequest` 主な指標で、人の修正依頼に数えるか | `sqlite-metrics-source.ts` の `humanChangeRequestCounts` | はい | はい | いいえ | いいえ(別に数える) |
+ * | `isCarriedOver` 失敗か中止の実行の依頼から、次の依頼へ持ち越すか | `carried-entries.ts` の `carriedEntries`(`carriedEntriesOf`) | いいえ | はい | いいえ | はい(出どころごと) |
+ * | `isSkippedForCarryOver` 持ち越しの元を探すとき、この中身だけの依頼を飛ばすか | `carried-entries.ts`、`sqlite-change-request-repository.ts` の `skippedForCarryOver` | いいえ | いいえ | はい | いいえ |
+ *
+ * 混ざった依頼の扱い:
+ * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
+ * - 人が今頼んだ中身と並んだ指摘は、レビューした版から先頭が動いていても落とさない。実行の指示で、その指摘を直さずに `decline` にさせる(答えの番号が、中身の並びに頼るため)
+ * - 指摘は、並んでいる依頼があれば、その末尾に足す(`appendToQueued`)。足した依頼が GitHub のコメントを含めば、連なりに数える
+ * - 指摘は、失敗した実行から、次の依頼に持ち越す(`carriedEntriesOf`)。出どころ(`review_finding_handoffs`)も、持ち越した中身に写す
+ */
+const ENTRY_QUESTIONS = {
+  startsWithoutAutoRun: {
+    screen: true,
+    conflict: true,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: false,
+  },
+  isQueuedByFactory: {
+    screen: false,
+    conflict: false,
+    auto_conflict: true,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: true,
+  },
+  skipsHeadCheck: {
+    screen: true,
+    conflict: true,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: false,
+  },
+  isHumanAsk: {
+    screen: true,
+    conflict: true,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: false,
+  },
+  resetsAutomatedStreak: {
+    screen: true,
+    conflict: true,
+    auto_conflict: false,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: false,
+  },
+  countsTowardAutomatedStreak: {
+    screen: false,
+    conflict: false,
+    auto_conflict: true,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
+    review_finding: false,
+  },
+  isCountedAsHumanRequest: {
+    screen: true,
+    conflict: true,
+    auto_conflict: false,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
+    review_finding: false,
+  },
+  isCarriedOver: {
+    screen: false,
+    conflict: false,
+    auto_conflict: false,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
+    review_finding: true,
+  },
+  isSkippedForCarryOver: {
+    screen: false,
+    conflict: false,
+    auto_conflict: true,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
+    review_finding: false,
+  },
+} as const satisfies Record<string, Record<ChangeRequestEntryKind, boolean>>;
+
+/** 依頼の中身の種別についての、呼び出しごとの問いの名前。 */
+export type EntryQuestion = keyof typeof ENTRY_QUESTIONS;
+
+/**
+ * 依頼の中身の種別が、問いに「はい」と答えるかを返す。
+ *
+ * 呼ぶ側は、問いの名前を渡す。出どころでまとめた判断は、使わない(`ENTRY_QUESTIONS` の表)。
+ *
+ * @param question 問い。
+ * @param kind 依頼の中身の種別。
+ */
+export function answersEntryQuestion(
+  question: EntryQuestion,
+  kind: ChangeRequestEntryKind,
+): boolean {
+  return ENTRY_QUESTIONS[question][kind];
+}
+
+/**
+ * 問いに「はい」と答える種別の並びを返す。保存先が、種別で行を絞る条件に使う。
+ *
+ * @param question 問い。
+ */
+export function entryKindsAnswering(
+  question: EntryQuestion,
+): readonly ChangeRequestEntryKind[] {
+  return CHANGE_REQUEST_ENTRY_KINDS.filter((kind) =>
+    answersEntryQuestion(question, kind),
+  );
+}
+
+/**
+ * 依頼の中身のうち、問いに「はい」と答える中身が1件でもあるかを返す。
+ *
+ * @param question 問い。
+ * @param entries 依頼の中身。
+ */
+export function someEntryAnswers(
+  question: EntryQuestion,
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return entries.some((entry) => answersEntryQuestion(question, entry.kind));
+}
+
+/**
+ * 依頼の中身のすべてが、問いに「はい」と答えるかを返す。中身がなければ、「はい」と答える(すべての条件を満たす)。
+ *
+ * @param question 問い。
+ * @param entries 依頼の中身。
+ */
+export function everyEntryAnswers(
+  question: EntryQuestion,
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return entries.every((entry) => answersEntryQuestion(question, entry.kind));
 }
 
 /** 衝突の解消の依頼の、中身の種別。人が頼んだもの(`conflict`)と、ファクトリーが並べたもの(`auto_conflict`)がある。 */
@@ -282,20 +494,64 @@ export function entryLocation(
     : `${github.path}:${start}-${end}`;
 }
 
+/**
+ * 依頼の中身がレビューの指摘のときの、指摘の出どころ。
+ *
+ * 本文は、中身の `body` にある。ここには、レビューの項目を消した後も、依頼が読めるように、指摘の写しを持つ。
+ */
+export type FindingEntryOrigin = {
+  /** 指摘が書かれたレビューの実行の ID。レビューの項目を完全に消した後は null。 */
+  readonly reviewRunId: string | null;
+  /** レビュー報告の中での指摘の位置。0 から数える。 */
+  readonly index: number;
+  /** レビューした PR の先頭のコミット。修正の実行の準備が、先頭と照らす。 */
+  readonly reviewedHeadSha: string;
+  readonly severity: FindingSeverity;
+  /** 指摘するファイルのパス。PR 全体への指摘は null。 */
+  readonly path: string | null;
+  /** 指摘する行。ファイル全体と PR 全体への指摘は null。 */
+  readonly line: number | null;
+  readonly title: string;
+};
+
+/**
+ * レビューの指摘の場所を、`ファイル:行` の形にする。
+ *
+ * @param finding 指摘の出どころ。
+ * @returns 場所。パスがなければ(PR 全体への指摘)undefined。行がなければ、ファイルだけ。
+ */
+export function findingLocation(
+  finding: Pick<FindingEntryOrigin, "path" | "line">,
+): string | undefined {
+  if (finding.path === null) return undefined;
+  return finding.line === null
+    ? finding.path
+    : `${finding.path}:${finding.line}`;
+}
+
 /** 人が頼んだことの1件。依頼は、1つ以上の中身を並び順に持つ。 */
 export type ChangeRequestEntry = {
   readonly id: string;
   readonly kind: ChangeRequestEntryKind;
-  /** 人が書いた文。画面で打った文は、前後の空白を除いてある。 */
+  /** 人が書いた文。画面で打った文は、前後の空白を除いてある。レビューの指摘は、指摘の本文。 */
   readonly body: string;
-  /** GitHub のコメントの出どころ。GitHub のコメント(`isGithubEntryKind`)は必ず持ち、人が今頼んだ種別と、ファクトリーが並べた種別は null である。 */
+  /** GitHub のコメントの出どころ。GitHub のコメント(`isGithubEntryKind`)は必ず持ち、ほかの種別は null である。 */
   readonly github: GithubEntryOrigin | null;
+  /** レビューの指摘の出どころ。レビューの指摘(`isFindingEntryKind`)は必ず持ち、ほかの種別は持たないか null である。 */
+  readonly finding?: FindingEntryOrigin | null;
   /** 修正の実行が返した答え。返すまでは null。 */
   readonly reply: ChangeRequestReply | null;
 };
 
 /** 依頼を出すときに決まる中身。答えは、実行が返すまで持たない。 */
 export type NewChangeRequestEntry = Omit<ChangeRequestEntry, "reply">;
+
+/** レビューの指摘から作る、依頼の中身。出どころを必ず持つ。 */
+export type NewFindingEntry = NewChangeRequestEntry & {
+  readonly kind: "review_finding";
+  readonly github: null;
+  readonly finding: FindingEntryOrigin;
+};
 
 /** GitHub のコメントから作る、依頼の中身。出どころを必ず持つ。 */
 export type NewGithubEntry = NewChangeRequestEntry & {

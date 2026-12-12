@@ -56,6 +56,7 @@ import {
 import {
   endsWithoutAgent,
   failRevision,
+  findingDeclinesOf,
   finishConflictGone,
   prepareBase,
   prepareRevision,
@@ -81,6 +82,7 @@ import {
   type ExtensionIssue,
   extensionIssueText,
 } from "@/server/domain/extension-issue";
+import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
@@ -756,10 +758,15 @@ async function work(context: RunContext): Promise<void> {
   const { phase } = context.run;
   if (phase === "preparing" || phase === "implementing" || phase === "fixing") {
     if (phase !== "fixing") setPhase(context, "implementing");
+    // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
+    const asksTask =
+      phase === "preparing" || context.usage.sessionId() === null;
+    const declines =
+      asksTask && isRevision(context.run)
+        ? await findingDeclinesOf(context)
+        : undefined;
     await context.session.work(
-      phase === "preparing" || context.usage.sessionId() === null
-        ? taskPrompt(context)
-        : CONTINUE_PROMPT,
+      asksTask ? taskPrompt(context, declines) : CONTINUE_PROMPT,
     );
   }
   // 修正の実行は、同じ PR を更新する。PR の文は書かせず、依頼の中身ごとの答えを書かせる。
@@ -807,8 +814,11 @@ function continuationTask(context: RunContext): string {
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
 // 入力待ちから続けた実行は、止まりの内容と補足を添えて、続きを頼む。
-function taskPrompt(context: RunContext): string {
-  if (isRevision(context.run)) return revisionTask(context);
+function taskPrompt(
+  context: RunContext,
+  declines?: readonly (FindingDeclineReason | undefined)[],
+): string {
+  if (isRevision(context.run)) return revisionTask(context, declines);
   if (isContinuation(context.run)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
   switch (flowOf(context.item.kind)) {

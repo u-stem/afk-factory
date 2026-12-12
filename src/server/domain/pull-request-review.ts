@@ -93,6 +93,36 @@ export function replyStreak(triggers: readonly ReviewTrigger[]): number {
 }
 
 /**
+ * 1つの PR につき、レビューの指摘から自動で始める修正の、上限の回数。
+ *
+ * 数えるのは、指摘を元の項目に渡した回(`handed_off`)の数で、これ1つだけである。修正と再レビューを別に数えると、最後の再レビューの指摘が行き止まりになるため。
+ * 利用者が付けたラベル(`label`、`relabel`)のレビューから数え直す。「やり直す」も数え直す。
+ * 上限に達した後の指摘は、渡さず、人の確認待ちに残す。設定にはしない。ラベルを付けた人が、上限を外せないようにするため。
+ */
+export const FINDING_FIX_LIMIT = 3;
+
+/**
+ * 新しい側から、指摘を渡した回を数える。利用者が付けたラベルのレビューで止める。
+ *
+ * @param reviewsNewestFirst ある PR のレビューの記録。新しい順に並べる。判断をまだしていないレビュー(これから渡すレビュー)は含めない。
+ *   `trigger` はレビューのきっかけ。`handedOff` は、その実行の指摘を渡したか。
+ */
+export function findingFixRounds(
+  reviewsNewestFirst: readonly {
+    readonly trigger: ReviewTrigger;
+    readonly handedOff: boolean;
+  }[],
+): number {
+  let rounds = 0;
+  for (const review of reviewsNewestFirst) {
+    if (review.handedOff) rounds += 1;
+    // 利用者が付けたラベルのレビューから、数え直す。きっかけを足したときは、ここで数え直すかを決める。
+    if (review.trigger === "label" || review.trigger === "relabel") break;
+  }
+  return rounds;
+}
+
+/**
  * 自動の再レビューを、あと何回行えるかを答える。
  *
  * @param streak 続いている `reply` の実行の数(`replyStreak`)。
@@ -206,7 +236,12 @@ export function readsVerdict(reads: ReviewReads): ReadsVerdict {
 }
 
 /** レビュー報告の指摘の重さ。 */
-type ReviewSeverity = "critical" | "major" | "minor";
+export type FindingSeverity = "critical" | "major" | "minor";
+
+/** 値が `FindingSeverity` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
+export function isFindingSeverity(value: string): value is FindingSeverity {
+  return value === "critical" || value === "major" || value === "minor";
+}
 
 /**
  * レビュー報告の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
@@ -234,7 +269,7 @@ export type ReviewFinding = {
   readonly path: string | null;
   /** 指摘する行。1 以上の整数。ファイル全体への指摘と、PR 全体への指摘は null。 */
   readonly line: number | null;
-  readonly severity: ReviewSeverity;
+  readonly severity: FindingSeverity;
   /** 短い見出し。 */
   readonly title: string;
   /** 本文。平文として出す。 */
@@ -293,7 +328,7 @@ export type ReviewReportDraft = {
   readonly findings: readonly {
     readonly path?: string | null | undefined;
     readonly line?: number | null | undefined;
-    readonly severity: ReviewSeverity;
+    readonly severity: FindingSeverity;
     readonly title: string;
     readonly body: string;
   }[];

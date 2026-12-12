@@ -155,6 +155,7 @@ const OWN: PullRequestSnapshot = {
   repositoryId: REPOSITORY_ID,
   repositoryName: "acme/blog",
   bodyEditedByOther: false,
+  titleEditedByOther: false,
   labels: ["afk-agent"],
   events: [
     {
@@ -567,6 +568,7 @@ function setUp(options: Options = {}) {
     cleanups: { schedule: () => {}, take: () => undefined },
     control: createRunControl(),
     pullRequestConflicts: { set: () => undefined },
+    findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
     logError: () => {},

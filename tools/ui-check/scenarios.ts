@@ -130,6 +130,9 @@ export const INVESTIGATION_RESULT_PATH = "/items/:investigation-id/result";
 /** 確認待ちのレビュー(動かしてよい方式で、指摘が2件ある)の、レビュー結果のタブの置き場のパス。結果の組み方を撮る。 */
 export const REVIEW_RESULT_PATH = "/items/:review-result-id/result";
 
+/** ファクトリーが作った PR のレビュー(指摘が3件)の、状況のタブの置き場のパス。回の下の、指摘を元の項目の修正に渡した1行を撮る。 */
+export const REVIEW_RESULT_RUNS_PATH = "/items/:review-result-id/runs";
+
 /** 確認待ちのレビュー(読むだけの方式で、指摘がない)の、レビュー結果のタブの置き場のパス。動かしていないことと、指摘のない形を撮る。 */
 export const REVIEW_READ_ONLY_RESULT_PATH =
   "/items/:review-read-only-id/result";
@@ -274,6 +277,7 @@ const PATHS = [
   INVESTIGATION_LONG_RESULT_PATH,
   INVESTIGATION_FAILED_RUNS_PATH,
   REVIEW_RESULT_PATH,
+  REVIEW_RESULT_RUNS_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_WAITING_RESULT_PATH,
   REVIEW_HELD_RESULT_PATH,
@@ -674,6 +678,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.investigationBrokenItem}/runs`;
     case REVIEW_RESULT_PATH:
       return `/items/${ids.reviewResultItem}/result`;
+    case REVIEW_RESULT_RUNS_PATH:
+      return `/items/${ids.reviewResultItem}/runs`;
     case REVIEW_READ_ONLY_RESULT_PATH:
       return `/items/${ids.reviewReadOnlyItem}/result`;
     case REVIEW_WAITING_RESULT_PATH:

@@ -20,6 +20,8 @@ export type ReviewPullRequestFixture = {
   readonly authorId?: string;
   readonly isCrossRepository?: boolean;
   readonly files?: readonly string[];
+  /** 真なら、ファクトリーが作った PR である。先頭は、偽の gh が PR を作ったときに書いた参照のままにする(ファクトリーが最後に push したコミットと同じ)。 */
+  readonly madeByFactory?: boolean;
   /** 真なら、利用者の未送信のレビューが既にある。`"factory"` なら、ファクトリーの印を持つ。 */
   readonly pendingReview?: boolean | "factory";
   /** 真なら、ラベルを付けた時刻を、足す時刻にする。コードを動かす方式の条件(ラベルから15分以内の読み出し)を満たすため。 */
@@ -31,7 +33,8 @@ export type ReviewPullRequestFixture = {
 /**
  * 見本の PR。repository は、origin を持つ「ストア」のリポジトリ。
  *
- * - findings: 自分の PR で、投稿は、すぐに送る。指摘が2件あり、差分に出るファイルを指す
+ * - findings: 自分の PR で、投稿は、すぐに送る。差分に出るファイルへの指摘が2件と、PR 全体への指摘が1件ある
+ *   - ファクトリーが作った PR なので、先頭は、ファクトリーが push したコミットのままである。指摘3件は、元の項目の修正依頼に渡る
  *   - 番号は、「ストア」の最初の項目(`STORE_WORK_ITEMS.review`)が作る PR と同じである。ファクトリーが作った PR を、ファクトリーがレビューする組になり、2つの項目が互いにリンクする(流し方が、番号が合うことを確かめる)
  * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
@@ -50,6 +53,7 @@ export const REVIEW_PULL_REQUESTS = {
     number: 1,
     labeledAt: "2026-12-02T09:00:00.000Z",
     labeledNow: true,
+    madeByFactory: true,
     files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
   },
   readOnly: {

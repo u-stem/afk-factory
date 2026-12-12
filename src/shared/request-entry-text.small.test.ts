@@ -1,15 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  answersEntryQuestion,
   type ChangeRequestEntryKind,
   isChangeRequestEntryKind,
-  isHumanEntryKind,
 } from "@/server/domain/change-request";
 import {
   changeRequestWaitOf,
   COMMENT_INTAKE_NOTICES,
   commentIntakeNotice,
+  entrySourceWords,
+  entryText,
+  FINDING_SOURCE_LABEL,
+  FINDING_WHOLE_PULL_REQUEST,
+  GITHUB_SOURCE_LABEL,
+  hasFindingEntry,
   hasGithubEntry,
+  OUTDATED_LABEL,
   waitsForAutoRun,
 } from "@/shared/request-entry-text";
 
@@ -30,6 +37,97 @@ describe("hasGithubEntry", () => {
   });
 });
 
+describe("hasFindingEntry", () => {
+  test("is true when one entry is a finding of a review", () => {
+    expect(hasFindingEntry([{ finding: null }, { finding: {} }])).toBe(true);
+  });
+
+  test("is false for entries without a finding", () => {
+    expect(hasFindingEntry([{ finding: null }, {}])).toBe(false);
+  });
+});
+
+describe("entrySourceWords", () => {
+  test("writes GitHub, the place and the mark of a changed diff for a comment", () => {
+    expect(
+      entrySourceWords({
+        github: { location: "src/a.ts:12", outdated: true },
+      }),
+    ).toEqual([
+      { text: GITHUB_SOURCE_LABEL, path: false },
+      { text: "src/a.ts:12", path: true },
+      { text: OUTDATED_LABEL, path: false },
+    ]);
+  });
+
+  test("writes only GitHub for a comment without a place", () => {
+    expect(
+      entrySourceWords({ github: { location: null, outdated: false } }),
+    ).toEqual([{ text: GITHUB_SOURCE_LABEL, path: false }]);
+  });
+
+  test("writes the source and the place for a finding", () => {
+    expect(
+      entrySourceWords({
+        github: null,
+        finding: { location: "src/a.ts:12" },
+      }),
+    ).toEqual([
+      { text: FINDING_SOURCE_LABEL, path: false },
+      { text: "src/a.ts:12", path: true },
+    ]);
+  });
+
+  test("writes the whole pull request for a finding that has no file", () => {
+    expect(
+      entrySourceWords({ github: null, finding: { location: null } }),
+    ).toEqual([
+      { text: FINDING_SOURCE_LABEL, path: false },
+      { text: FINDING_WHOLE_PULL_REQUEST, path: false },
+    ]);
+  });
+
+  test("writes nothing for an entry that was typed", () => {
+    expect(entrySourceWords({ github: null, finding: null })).toBeNull();
+  });
+
+  test("writes nothing for an entry that has no finding at all", () => {
+    expect(entrySourceWords({ github: null })).toBeNull();
+  });
+
+  test("names the source of a finding as the finding of a review", () => {
+    expect(FINDING_SOURCE_LABEL).toBe("レビューの指摘");
+  });
+});
+
+describe("entryText", () => {
+  test("writes the title alone for a finding", () => {
+    expect(
+      entryText({
+        body: "The second read is stale.",
+        finding: { title: "Twice" },
+      }),
+    ).toBe("Twice");
+  });
+
+  test("does not write the body of a finding, with its fences and lists", () => {
+    expect(
+      entryText({
+        body: "```suggestion\nconst a = 1;\n```\n- one\n- two",
+        finding: { title: "Twice" },
+      }),
+    ).not.toContain("```");
+  });
+
+  test("writes the body alone for an entry that is not a finding", () => {
+    expect(entryText({ body: "Rename it.", finding: null })).toBe("Rename it.");
+  });
+
+  test("writes the body alone for an entry without the field", () => {
+    expect(entryText({ body: "Rename it." })).toBe("Rename it.");
+  });
+});
+
 describe("waitsForAutoRun", () => {
   test("is true for comments only while auto run is off", () => {
     expect(waitsForAutoRun([{ kind: "issue_comment" }], false)).toBe(true);
@@ -41,6 +139,10 @@ describe("waitsForAutoRun", () => {
 
   test("is false when auto run is not known", () => {
     expect(waitsForAutoRun([{ kind: "issue_comment" }], undefined)).toBe(false);
+  });
+
+  test("is true for findings of a review only while auto run is off", () => {
+    expect(waitsForAutoRun([{ kind: "review_finding" }], false)).toBe(true);
   });
 
   test("is false when a typed entry is among the comments", () => {
@@ -60,6 +162,7 @@ describe("waitsForAutoRun against the domain", () => {
     review_comment: true,
     review: true,
     issue_comment: true,
+    review_finding: true,
   };
 
   const KINDS = Object.keys(EXPECTED).filter(isChangeRequestEntryKind);
@@ -68,8 +171,10 @@ describe("waitsForAutoRun against the domain", () => {
     expect(waitsForAutoRun([{ kind }], false)).toBe(EXPECTED[kind]);
   });
 
-  test.each(KINDS)("%s agrees with isHumanEntryKind", (kind) => {
-    expect(waitsForAutoRun([{ kind }], false)).toBe(!isHumanEntryKind(kind));
+  test.each(KINDS)("%s agrees with startsWithoutAutoRun", (kind) => {
+    expect(waitsForAutoRun([{ kind }], false)).toBe(
+      !answersEntryQuestion("startsWithoutAutoRun", kind),
+    );
   });
 });
 
@@ -90,6 +195,52 @@ describe("changeRequestWaitOf", () => {
     expect(changeRequestWaitOf({ ...AUTO, willStart: false }, false)).toBe(
       "resolution",
     );
+  });
+
+  test.each([
+    ["setting_off", "finding_off"],
+    ["review_off", "finding_review_off"],
+    ["label_gone", "finding_label"],
+  ] as const)(
+    "waits for the reason that findings are held: %s",
+    (findingHold, expected) => {
+      expect(
+        changeRequestWaitOf(
+          {
+            entries: [{ kind: "review_finding" }],
+            willStart: false,
+            findingHold,
+          },
+          true,
+        ),
+      ).toBe(expected);
+    },
+  );
+
+  test("names the hold of the findings before auto run", () => {
+    expect(
+      changeRequestWaitOf(
+        {
+          entries: [{ kind: "review_finding" }],
+          willStart: false,
+          findingHold: "setting_off",
+        },
+        false,
+      ),
+    ).toBe("finding_off");
+  });
+
+  test("waits for nothing for findings that are not held", () => {
+    expect(
+      changeRequestWaitOf(
+        {
+          entries: [{ kind: "review_finding" }],
+          willStart: true,
+          findingHold: null,
+        },
+        true,
+      ),
+    ).toBeUndefined();
   });
 
   test("waits for nothing when a request of the factory starts", () => {

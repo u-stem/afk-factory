@@ -92,6 +92,7 @@ type Trimmed<T> = T & { readonly bodyTruncated: boolean };
  * コードを動かすレビューの実行では、ログインしているユーザーが書いていない会話のコメントとレビューを、返さない。
  * 返さなかった件数を `withheldComments` と `withheldReviews` に持ち、`notice` に、エージェントへの文を持つ。そうでない実行は、この3つを持たない。
  * 本文を最後に編集したのが、ログインしているユーザー以外なら、本文も返さない。`body` を空にし、`bodyWithheld` を true にして、`notice` に伝える。
+ * タイトルを最後に変えたのが、ログインしているユーザー以外なら、タイトルも返さない。`title` を空にし、`titleWithheld` を true にして、`notice` に伝える。
  */
 type TrimmedPullRequest = Omit<
   PullRequestDetail,
@@ -110,6 +111,8 @@ type TrimmedPullRequest = Omit<
   readonly withheldComments?: number;
   readonly withheldReviews?: number;
   readonly bodyWithheld?: boolean;
+  /** タイトルを最後に変えたのが、ログインしているユーザー以外なので、タイトルを返さなかったか。 */
+  readonly titleWithheld?: boolean;
   readonly notice?: string;
 };
 
@@ -238,12 +241,15 @@ function usersWords(
   );
 }
 
+// PR の本文とタイトルを、最後に変えたのが、ログインしているユーザー以外か。
+type EditedByOther = { readonly body: boolean; readonly title: boolean };
+
 // コードを動かす実行に渡す PR から、ログインしているユーザーが書いていない会話のコメントとレビューを外す。
 // 外した件数と、エージェントへの文を添える。PR 自体を書いたのが、ほかの人なら、読ませない(null)。
 function onlyViewers(
   pullRequest: PullRequestDetail,
   viewerLogin: string,
-  bodyEditedByOther: boolean,
+  edits: EditedByOther,
 ): TrimmedPullRequest | null {
   if (!writtenBy(pullRequest.author, viewerLogin)) return null;
   const comments = pullRequest.comments.filter((comment) =>
@@ -256,7 +262,8 @@ function onlyViewers(
   const withheldReviews = pullRequest.reviews.length - reviews.length;
   const trimmed = trimPullRequest({
     ...pullRequest,
-    body: bodyEditedByOther ? "" : pullRequest.body,
+    title: edits.title ? "" : pullRequest.title,
+    body: edits.body ? "" : pullRequest.body,
     comments,
     reviews,
   });
@@ -266,9 +273,14 @@ function onlyViewers(
       : [
           `${withheldComments} comments and ${withheldReviews} reviews by other people were withheld (text that the factory posted counts as other people), because code may run in this review. Only what the user who runs the factory wrote by hand is shown.`,
         ]),
-    ...(bodyEditedByOther
+    ...(edits.body
       ? [
           "The description was last edited by someone other than the user who runs the factory, so it was withheld.",
+        ]
+      : []),
+    ...(edits.title
+      ? [
+          "The title was last changed by someone other than the user who runs the factory, so it was withheld.",
         ]
       : []),
   ];
@@ -276,7 +288,8 @@ function onlyViewers(
     ...trimmed,
     withheldComments,
     withheldReviews,
-    ...(bodyEditedByOther ? { bodyWithheld: true } : {}),
+    ...(edits.body ? { bodyWithheld: true } : {}),
+    ...(edits.title ? { titleWithheld: true } : {}),
     notice:
       notices.length === 0
         ? "Every comment and review shown here was written by the user who runs the factory."
@@ -331,7 +344,7 @@ export function createReadAgentGithub(deps: {
   async function checkPullRequest(
     scope: AgentGithubScope,
   ): Promise<
-    | { readonly ok: true; readonly bodyEditedByOther: boolean }
+    | { readonly ok: true; readonly edits: EditedByOther }
     | { readonly ok: false; readonly failure: AgentGithubFailure }
   > {
     const answer = await deps.snapshots.readPullRequest(scope.pullRequestId);
@@ -340,7 +353,13 @@ export function createReadAgentGithub(deps: {
     if (answer.value.headSha !== scope.headSha) {
       return { ok: false, failure: "head_moved" };
     }
-    return { ok: true, bodyEditedByOther: answer.value.bodyEditedByOther };
+    return {
+      ok: true,
+      edits: {
+        body: answer.value.bodyEditedByOther,
+        title: answer.value.titleEditedByOther,
+      },
+    };
   }
 
   async function read<T, R>(
@@ -350,7 +369,7 @@ export function createReadAgentGithub(deps: {
     convert: (
       value: T,
       scope: AgentGithubScope | null,
-      bodyEditedByOther: boolean,
+      edits: EditedByOther,
     ) => R | null,
     checksPullRequest = false,
   ): Promise<AgentGithubAnswer<R>> {
@@ -359,15 +378,15 @@ export function createReadAgentGithub(deps: {
     if (session.scope !== null && !allows(session.scope)) {
       return { ok: false, failure: "not_allowed" };
     }
-    let bodyEditedByOther = false;
+    let edits: EditedByOther = { body: false, title: false };
     if (session.scope !== null && checksPullRequest) {
       const checked = await checkPullRequest(session.scope);
       if (!checked.ok) return checked;
-      bodyEditedByOther = checked.bodyEditedByOther;
+      edits = checked.edits;
     }
     const answer = await load(session.repository);
     if (!answer.ok) return { ok: false, failure: answer.failure };
-    const value = convert(answer.value, session.scope, bodyEditedByOther);
+    const value = convert(answer.value, session.scope, edits);
     return value === null
       ? { ok: false, failure: "not_found" }
       : { ok: true, value };
@@ -391,11 +410,11 @@ export function createReadAgentGithub(deps: {
         token,
         isThePullRequest(number),
         (repository) => deps.reader.readPullRequest(repository, number),
-        (detail, scope, bodyEditedByOther) => {
+        (detail, scope, edits) => {
           if (detail === null) return null;
           return scope === null
             ? trimPullRequest(detail)
-            : onlyViewers(detail, scope.viewerLogin, bodyEditedByOther);
+            : onlyViewers(detail, scope.viewerLogin, edits);
         },
         true,
       ),

@@ -853,6 +853,26 @@ describe("revisionStateOf", () => {
     ).toBe("waiting_resolution");
   });
 
+  test.each([
+    ["finding_off", "waiting_finding_off"],
+    ["finding_review_off", "waiting_finding_review_off"],
+    ["finding_label", "waiting_finding_label"],
+  ] as const)(
+    "is waiting for the findings of a review while it is held: %s",
+    (changeRequestWait, expected) => {
+      expect(
+        revisionStateOf(
+          {
+            status: "in_review",
+            changeRequestQueued: true,
+            changeRequestWait,
+          },
+          REVISION,
+        ),
+      ).toBe(expected);
+    },
+  );
+
   test("is queued when the request does not wait for auto run", () => {
     expect(
       revisionStateOf(
@@ -908,6 +928,18 @@ describe("revisionNoticeText", () => {
       "自動進行が切れているためまだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと始めます",
     ],
     ["waiting_resolution", "ファクトリーが並べた衝突の解消は今は始まりません"],
+    [
+      "waiting_finding_off",
+      "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+    ],
+    [
+      "waiting_finding_review_off",
+      "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
+    ],
+    [
+      "waiting_finding_label",
+      "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+    ],
     ["failed", "修正できませんでした。PR は依頼の前のままです"],
   ] as const)("says what happens next (%s)", (state, text) => {
     expect(revisionNoticeText(state)).toBe(text);

@@ -28,14 +28,20 @@ export type ChangeRequestMark = {
   /** 依頼が始めた実行の ID。実行を始めていなければ null。 */
   readonly runId: string | null;
   readonly withdrawn: boolean;
-  /** 人が今頼んだ中身(`isHumanEntryKind`: `screen` と `conflict`)を持つか。 */
+  /** GitHub のコメントだけの実行の連なりを切る中身(`resetsAutomatedStreak`: `screen` と `conflict`)を持つか。 */
   readonly hasHumanEntry: boolean;
   /**
-   * 中身のすべてが、ファクトリーが並べた種別(`isFactoryEntryKind`)か。
+   * その連なりに数える中身(`countsTowardAutomatedStreak`)を持つか。
    *
-   * 人が足した中身も、GitHub のコメントも、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。
+   * レビューの指摘だけの依頼は、持たない。連なりを数えるときに、数えず、切りもしない。
    */
-  readonly factoryOnly: boolean;
+  readonly countsTowardStreak: boolean;
+  /**
+   * 中身のすべてが、持ち越しが飛ばす種別(`isSkippedForCarryOver`: `auto_conflict`)か。
+   *
+   * 人が足した中身も、GitHub のコメントも、レビューの指摘も、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。
+   */
+  readonly skippedForCarryOver: boolean;
 };
 
 /**

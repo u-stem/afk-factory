@@ -52,9 +52,9 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
 }
 
 /**
- * 「レビューの投稿」と「レビューの書き方」の2つの行。投稿するか、どのレビューを下書きで書くか。
+ * 「レビューの投稿」と「レビューの書き方」と「指摘の自動修正」の3つの行。投稿するか、どのレビューを下書きで書くか、指摘を自動で直すか。
  *
- * 2つとも、押したか選んだらすぐ保存する。
+ * 3つとも、押したか選んだらすぐ保存する。
  */
 function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
   const posting = useFactorySwitch(
@@ -66,6 +66,11 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
     settings.reviewDraft,
     "レビューの書き方を変えられませんでした。もう一度お試しください。",
     (next) => ({ reviewDraft: next }),
+  );
+  const findingFix = useFactorySwitch(
+    "reviewFindingFix",
+    settings.reviewFindingFix,
+    "指摘の自動修正を切り替えられませんでした。もう一度お試しください。",
   );
   const draftTitleId = useId();
   const draftDescription = REVIEW_DRAFT_OPTIONS.find(
@@ -112,6 +117,12 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
           </p>
         </div>
       </SettingRow>
+      <SwitchSettingRow
+        title="指摘の自動修正"
+        description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直します。"
+        checked={findingFix.checked}
+        onCheckedChange={(next) => void findingFix.setChecked(next)}
+      />
     </>
   );
 }
@@ -148,7 +159,7 @@ function GitHubSettingRows({
         checked={pullRequestReview.checked}
         onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
       />
-      {/* 投稿の2つの行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
+      {/* 投稿の2つの行と、指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
       {/* 開いた画面では動かさず(initial={false})、スイッチを押したときだけ、高さごと出入りする。 */}
       {/* 畳み終えたときに、フォーカスが行き場を失っていないかを調べる。畳まれた行の中にあったフォーカスが、body へ落ちたままにしないため。 */}
       <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
@@ -166,10 +177,10 @@ function GitHubSettingRows({
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正の行を置く。
  *
- * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
- * レビューの投稿と書き方の行は、「PR のレビュー」が入っている間だけ出す。
+ * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
+ * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。

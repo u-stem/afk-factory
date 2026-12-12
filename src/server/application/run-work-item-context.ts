@@ -1,5 +1,6 @@
 import type { AgentGithubScope } from "@/server/application/agent-github-sessions";
 import type { CheckPushTarget } from "@/server/application/check-push-target";
+import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type {
   AgentOutcome,
   AgentRunner,
@@ -71,6 +72,8 @@ export type RunWorkItemDeps = {
     "findByContinuationRunId" | "countContinuedOn"
   >;
   readonly settings: Pick<FactorySettingsRepository, "get">;
+  /** 修正の実行が、人の中身と並んだ指摘を、直さず見送らせるかを決めるのに、ラベルの確かめの結果を読む。 */
+  readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   readonly git: GitWorkspace;
   readonly commands: CommandRunner;
   readonly agent: AgentRunner;

@@ -17,6 +17,76 @@ export const GITHUB_SOURCE_LABEL = "GitHub";
 /** コメントを付けた差分が、その後に変わったことの印。行がなくなったコメントに付く。 */
 export const OUTDATED_LABEL = "差分は変わっています";
 
+/** レビューの指摘の出どころの印。ファクトリーが作った PR への、ファクトリーのレビューの指摘に付く。 */
+export const FINDING_SOURCE_LABEL = "レビューの指摘";
+
+/** レビューの指摘が、特定のファイルに結ばない(PR 全体への指摘)ときの場所の語。 */
+export const FINDING_WHOLE_PULL_REQUEST = "PR 全体";
+
+/**
+ * 依頼の中身が、レビューの指摘かを答える。
+ *
+ * @param entries 依頼の中身。
+ */
+export function hasFindingEntry(
+  entries: readonly { readonly finding?: object | null }[],
+): boolean {
+  return entries.some((entry) => entry.finding != null);
+}
+
+/**
+ * 依頼の中身の出どころの行を、語の並びにする。画面は語を並べ、`afkctl` は ` · ` でつなぐ。
+ *
+ * GitHub のコメントは、「GitHub」、場所、差分が変わった印の順に並べる。
+ * レビューの指摘は、「レビューの指摘」と、場所(`path:line`。ファイルに結ばない指摘は「PR 全体」)の順に並べる。
+ * 画面と端末で打った中身には、出どころの行がない。
+ *
+ * @param entry 依頼の中身の出どころ。
+ * @returns 語の並び。出どころの行がなければ null。
+ */
+export function entrySourceWords(entry: {
+  readonly github: {
+    readonly location: string | null;
+    readonly outdated: boolean;
+  } | null;
+  readonly finding?: { readonly location: string | null } | null;
+}): readonly { readonly text: string; readonly path: boolean }[] | null {
+  const { github, finding = null } = entry;
+  if (github !== null) {
+    return [
+      { text: GITHUB_SOURCE_LABEL, path: false },
+      ...(github.location === null
+        ? []
+        : [{ text: github.location, path: true }]),
+      ...(github.outdated ? [{ text: OUTDATED_LABEL, path: false }] : []),
+    ];
+  }
+  if (finding === null) return null;
+  return [
+    { text: FINDING_SOURCE_LABEL, path: false },
+    finding.location === null
+      ? { text: FINDING_WHOLE_PULL_REQUEST, path: false }
+      : { text: finding.location, path: true },
+  ];
+}
+
+/**
+ * 依頼の中身の、画面と CLI に出す文を返す。
+ *
+ * レビューの指摘は、題だけを返す。本文は、指摘を書いたレビューの結果のタブにあるので、状況のタブには出さない。
+ * 本文は、Markdown の源の文である。囲みの印や箇条書きの印が、そのまま画面を埋めるため。
+ * エージェントに渡す文は、別である(`run-work-item-prompts.ts`)。題と本文の両方を渡す。
+ *
+ * @param entry 依頼の中身。
+ */
+export function entryText(entry: {
+  readonly body: string;
+  readonly finding?: { readonly title: string } | null;
+}): string {
+  const { finding = null } = entry;
+  return finding === null ? entry.body : finding.title;
+}
+
 /** 並んでいる依頼が GitHub のコメントを含むときに、依頼の中身の下に添える文。 */
 export const WITHDRAW_GITHUB_NOTE =
   "GitHub のコメントを含みます。取り消した依頼のコメントは受け取りません。";
@@ -56,13 +126,24 @@ export function waitsForAutoRun(
   return autoRun === false && !holdsHumanEntry(entries);
 }
 
+/** 並んでいる依頼が、始まらずに待っているもの(`changeRequestWaitOf`)。 */
+export type ChangeRequestWait =
+  | "resolution"
+  | "auto_run"
+  | "finding_off"
+  | "finding_review_off"
+  | "finding_label";
+
 /**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
  *
  * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。頼む操作で始められる
  * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
+ * - `finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので始まらない
+ * - `finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので始まらない
+ * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
  *
- * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。
+ * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。`findingHold` は、指摘だけの依頼を始めない理由。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
  * @returns 待っているもの。待っていなければ undefined。
  */
@@ -70,11 +151,15 @@ export function changeRequestWaitOf(
   request: {
     readonly entries: readonly { readonly kind: string }[];
     readonly willStart: boolean;
+    readonly findingHold?: "setting_off" | "review_off" | "label_gone" | null;
   } | null,
   autoRun: boolean | undefined,
-): "resolution" | "auto_run" | undefined {
+): ChangeRequestWait | undefined {
   if (request === null) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
+  if (request.findingHold === "setting_off") return "finding_off";
+  if (request.findingHold === "review_off") return "finding_review_off";
+  if (request.findingHold === "label_gone") return "finding_label";
   return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
 }
 

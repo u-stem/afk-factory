@@ -97,6 +97,7 @@ const LISTED_RUN: ListedRun = {
   inputRequest: null,
   continuesInputRequest: null,
   reviewPost: null,
+  handoff: null,
   changeRequest: null,
 };
 
@@ -176,6 +177,7 @@ const METRICS: Metrics = {
   mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
   humanCommitTotal: 1,
   humanChangeRequestTotal: 0,
+  findingRevisionTotal: 0,
   humanInputTotal: 0,
   uncountedMergeCount: 0,
   averageFixCount: 0,
@@ -4167,6 +4169,7 @@ describe("GET /api/factory", () => {
           pullRequestReview: false,
           pullRequestReviewPosting: false,
           reviewDraft: "others",
+          reviewFindingFix: true,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -4471,6 +4474,11 @@ describe("PATCH /api/factory/settings", () => {
       '{"pullRequestReviewPosting":"yes"}',
       [{ field: "pullRequestReviewPosting", code: "invalid_type" }],
     ],
+    [
+      "wrong type for reviewFindingFix",
+      '{"reviewFindingFix":"yes"}',
+      [{ field: "reviewFindingFix", code: "invalid_type" }],
+    ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
     const result = await send(
@@ -4547,6 +4555,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewReportUnreadable: false,
             reviewPost: null,
             reviewPostState: null,
+            handoff: null,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -4639,6 +4648,7 @@ describe("GET /api/work-items/:id/runs", () => {
         items: [
           {
             reviewPostState: "posted_draft",
+            handoff: null,
             reviewPost: {
               enabled: true,
               readsCheck: "confined",
@@ -4758,6 +4768,7 @@ describe("GET /api/work-items/:id/runs", () => {
         items: [
           {
             reviewPostState: null,
+            handoff: null,
             reviewPost: { enabled: false, readsCheck: "outside", post: null },
           },
         ],
@@ -6497,6 +6508,7 @@ describe("GET /api/work-items/:id with a change request", () => {
           ],
           requestedAt: UPDATED_AT,
           willStart: true,
+          findingHold: null,
         },
       }),
     });
@@ -6518,6 +6530,7 @@ describe("GET /api/work-items/:id with a change request", () => {
           ],
           requestedAt: "2026-12-01T10:30:00.456Z",
           willStart: true,
+          findingHold: null,
         },
       },
     });
@@ -6586,6 +6599,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
           ],
           requestedAt: UPDATED_AT,
           willStart: true,
+          findingHold: null,
         },
       }),
     });
@@ -6626,6 +6640,162 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
     const result = await send(detailWithEntry(), `/api/work-items/${ID}`);
 
     expect(JSON.stringify(result.body)).not.toContain("PRRC_1");
+  });
+});
+
+describe("GET /api/work-items/:id with a finding of a review", () => {
+  function detailWithFinding(
+    finding: { path: string | null; line: number | null } = {
+      path: "src/a.ts",
+      line: 12,
+    },
+  ) {
+    return fakeUseCases({
+      getWorkItem: (id) => ({
+        id,
+        source: "ui",
+        number: 1,
+        title: "Add a work item",
+        kind: "bug",
+        description: "",
+        status: "in_review",
+        position: 0,
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        productId: null,
+        effectiveProductId: null,
+        repository: null,
+        effectiveRepository: null,
+        startBlocker: null,
+        configIssues: null,
+        extensionIssues: null,
+        canceledMidRun: false,
+        inputRequest: null,
+        commentIntake: null,
+        commentIntakeResumesAtMs: null,
+        confirmRunId: null,
+        pullRequestConflicting: false,
+        cancelReason: null,
+        rereviewPending: null,
+        relabelKept: false,
+        review: null,
+        originItem: null,
+        doneReason: null,
+        issueClose: null,
+        issue: null,
+        pullRequest: null,
+        changeRequest: {
+          entries: [
+            {
+              id: "entry-1",
+              kind: "review_finding",
+              github: null,
+              finding: {
+                reviewRunId: "run-review",
+                index: 0,
+                reviewedHeadSha: SHA,
+                severity: "major",
+                title: "Reads twice",
+                ...finding,
+              },
+              body: "The second read can be stale.",
+              reply: null,
+            },
+          ],
+          requestedAt: UPDATED_AT,
+          willStart: true,
+          findingHold: null,
+        },
+      }),
+    });
+  }
+
+  test("returns the place, the weight and the title of the finding", async () => {
+    const result = await send(detailWithFinding(), `/api/work-items/${ID}`);
+
+    expect(result).toMatchObject({
+      body: {
+        changeRequest: {
+          entries: [
+            {
+              kind: "review_finding",
+              github: null,
+              finding: {
+                location: "src/a.ts:12",
+                severity: "major",
+                title: "Reads twice",
+              },
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  test("returns no place for a finding of the whole pull request", async () => {
+    const result = await send(
+      detailWithFinding({ path: null, line: null }),
+      `/api/work-items/${ID}`,
+    );
+
+    expect(result).toMatchObject({
+      body: {
+        changeRequest: { entries: [{ finding: { location: null } }] },
+      },
+    });
+  });
+
+  test("does not return the run of the review or the reviewed commit", async () => {
+    const result = await send(detailWithFinding(), `/api/work-items/${ID}`);
+
+    expect([
+      JSON.stringify(result.body).includes("run-review"),
+      JSON.stringify(result.body).includes(SHA),
+    ]).toEqual([false, false]);
+  });
+});
+
+describe("GET /api/work-items/:id/runs with the decision of a hand-off", () => {
+  test("returns the outcome and the count of findings", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          handoff: {
+            outcome: "handed_off",
+            findingCount: 3,
+            decidedAt: FINISHED_AT,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      body: {
+        items: [{ handoff: { outcome: "handed_off", findingCount: 3 } }],
+      },
+    });
+  });
+
+  test("does not return the time of the decision", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          handoff: {
+            outcome: "handed_off",
+            findingCount: 3,
+            decidedAt: FINISHED_AT,
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(JSON.stringify(result.body)).not.toContain("decidedAt");
   });
 });
 

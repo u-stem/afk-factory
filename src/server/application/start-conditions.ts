@@ -3,7 +3,7 @@ import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { Run } from "@/server/application/ports/run-repository";
 import {
   type ChangeRequestEntryKind,
-  isHumanEntryKind,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
@@ -47,7 +47,7 @@ export function usageIdle(input: {
 }
 
 /**
- * 人が頼んでいない作業(GitHub のコメントだけの依頼と、ファクトリーが並べた衝突の解消の依頼)を、今、始められるかを決める。
+ * 人が頼んでいない作業(GitHub のコメントだけの依頼と、ファクトリーが並べた衝突の解消の依頼と、ファクトリーのレビューの指摘の依頼)を、今、始められるかを決める。
  *
  * 着手の確かめと、人の出番の判断(`pull_request_conflicting`)が、この1つの決めを使う。
  * 自動進行が切れているか、使用率が新しく着手しない値以上か、利用の上限に達している間は、始められない。
@@ -69,9 +69,9 @@ export function automatedWorkIdle(input: {
  * 並んでいる修正依頼が、今の状態で始まるかを答える。
  *
  * 項目にリポジトリを使ってはいけない印があれば、どの依頼も始まらない。着手の確かめが、依頼の種類より先に断るため。
- * 印がなければ、人が頼んだ中身(`isHumanEntryKind`)を持つ依頼は、自動進行にも使用率にもよらず始まる。
+ * 印がなければ、自動進行にも使用率にもよらず始まる中身(`startsWithoutAutoRun`)を持つ依頼は、そのとおりに始まる。
  * 利用の上限が解けるのを待つ間も、人が頼んだ作業なので、始まるものとして数える。
- * 持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼)は、人が頼んでいない作業を始められる(`automatedWorkIdle`)ときだけ始まる。
+ * 持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は、人が頼んでいない作業を始められる(`automatedWorkIdle`)ときだけ始まる。
  * 人の出番(`pull_request_conflicting`)と、詳細の衝突の知らせが、同じ答えを使う。
  *
  * @param input `entries` は依頼の中身。`automatedIdle` は `automatedWorkIdle` の答え。`accessBlocked` は、項目にリポジトリを使ってはいけない印があるか。
@@ -83,6 +83,6 @@ export function queuedRequestWillStart(input: {
 }): boolean {
   // リポジトリを使ってはいけない項目は、人が頼んだ依頼も始まらない。着手の確かめが、先に断る。
   if (input.accessBlocked) return false;
-  if (input.entries.some((entry) => isHumanEntryKind(entry.kind))) return true;
+  if (someEntryAnswers("startsWithoutAutoRun", input.entries)) return true;
   return input.automatedIdle === undefined;
 }

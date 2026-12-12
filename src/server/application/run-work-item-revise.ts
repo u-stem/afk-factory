@@ -50,10 +50,14 @@ import {
   asksToResolveConflict,
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
-  isFactoryEntryKind,
-  isHumanEntryKind,
+  isFindingOnly,
   judgeNoCommitEnding,
+  someEntryAnswers,
 } from "@/server/domain/change-request";
+import {
+  type FindingDeclineReason,
+  findingDeclineReason,
+} from "@/server/domain/finding-fix-eligibility";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
@@ -76,8 +80,9 @@ function pullRequestOf(run: Run): {
   return { startSha: run.startSha, prNumber: run.prNumber };
 }
 
-// 人が今頼んだ中身(`isHumanEntryKind`)を持たない依頼は、人が今頼んだものではなく、GitHub のコメントから始まる。
+// 先頭を確かめずに進む中身(`skipsHeadCheck`)を持たない依頼は、人が今頼んだものではなく、GitHub のコメントか、ファクトリーが並べた中身(衝突の解消、レビューの指摘)から始まる。
 // その実行は、ファクトリーが最後に push したコミットの上でだけ始める。受け取りの後に、ほかの人が push したコードの上で、動かさないため。
+// レビューの指摘の中身は、確かめを飛ばさない。さらに、レビューした版と同じかも確かめる(`rejectMovedFindingHead`)。
 // 記録がないとき(null)は、食い違いとして断る。依頼を探せないときも、打った中身がないものとして確かめる。
 function rejectUntrustedHead(
   flow: RunFlow,
@@ -86,7 +91,10 @@ function rejectUntrustedHead(
 ): void {
   const { deps, run } = flow;
   const request = deps.changeRequests.findByRunId(run.id);
-  if (request?.entries.some((entry) => isHumanEntryKind(entry.kind)) === true) {
+  if (
+    request !== undefined &&
+    someEntryAnswers("skipsHeadCheck", request.entries)
+  ) {
     return;
   }
   const pushed = deps.runs.lastPushedSha(originRunId);
@@ -96,15 +104,24 @@ function rejectUntrustedHead(
       `the head of the branch ${run.branch} on origin (${head}) is not the commit the factory pushed last (${pushed ?? "unknown"})`,
     );
   }
+  // レビューの指摘は、レビューした版の上でだけ直す。指摘の後に、ファクトリーが push していれば、指摘の場所と文は、古い。
+  const moved = request?.entries.find(
+    (entry) => entry.finding != null && entry.finding.reviewedHeadSha !== head,
+  );
+  if (moved?.finding != null) {
+    throw new RunFailure(
+      "head_changed",
+      `the head of the branch ${run.branch} on origin (${head}) is not the commit the review looked at (${moved.finding.reviewedHeadSha})`,
+    );
+  }
 }
 
-// ファクトリーが並べた中身(`auto_conflict`)を持ち、人が今頼んだ中身を持たない依頼か。
-// 人が確認していない解消を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
-function isAutomaticRequest(request: ChangeRequest | undefined): boolean {
+// ファクトリーが並べた中身(衝突の解消 `auto_conflict` とレビューの指摘 `review_finding`)を持ち、人が今頼んだ中身を持たない依頼か。
+// 人が確認していない変更を、PR に載せる実行である。人が頼んだ中身が1つでもあれば、人が頼んだ実行として扱う。
+function isAutomaticRequest(request: ChangeRequest): boolean {
   return (
-    request !== undefined &&
-    request.entries.some((entry) => isFactoryEntryKind(entry.kind)) &&
-    !request.entries.some((entry) => isHumanEntryKind(entry.kind))
+    someEntryAnswers("isQueuedByFactory", request.entries) &&
+    !someEntryAnswers("isHumanAsk", request.entries)
   );
 }
 
@@ -117,7 +134,11 @@ function rejectUnsafeReviewState(
     readonly approved: boolean | null;
     readonly autoMerge: boolean | null;
   },
-  action: "resolve the conflict" | "push the resolution",
+  action:
+    | "resolve the conflict"
+    | "push the resolution"
+    | "start the fix"
+    | "push the fix",
 ): void {
   const problems: string[] = [];
   if (status.approved === null) {
@@ -135,6 +156,28 @@ function rejectUnsafeReviewState(
     "review_state_unsafe",
     `the factory does not ${action} that it queued by itself, because pull request #${prNumber} ${problems.join(" and ")}`,
   );
+}
+
+// ファクトリーが並べた依頼(レビューの指摘)の実行を、エージェントを起こす前に、費用を払わずに止める確かめ。
+// PR が開いていて、承認済みでなく、自動マージもないときだけ、進める。読めないときは、準備の失敗にする。
+async function rejectUnsafeBeforeFix(flow: RunFlow): Promise<void> {
+  const { deps, run, stop } = flow;
+  const { prNumber } = pullRequestOf(run);
+  const status = await deps.pullRequests.state(run.repository, prNumber);
+  stop.check();
+  if (status === undefined) {
+    throw new RunFailure(
+      "setup_failed",
+      `could not read the state of pull request #${prNumber}`,
+    );
+  }
+  if (status.state !== "open") {
+    throw new RunFailure(
+      "setup_failed",
+      `pull request #${prNumber} is no longer open (${status.state})`,
+    );
+  }
+  rejectUnsafeReviewState(prNumber, status, "start the fix");
 }
 
 // 依頼が、衝突の解消の依頼(`conflict`)だけでできているか。ほかの中身(質問や直し)がなければ、衝突がもうないとき、エージェントを起こす用がない。
@@ -351,9 +394,17 @@ export async function prepareRevision(
     );
   }
   rejectUntrustedHead(flow, originRunId, head);
+  const request = deps.changeRequests.findByRunId(run.id);
+  // 衝突の解消を含む依頼は、マージの準備(`mergeForPreparation`)が、同じ確かめをする。
+  if (
+    request !== undefined &&
+    isAutomaticRequest(request) &&
+    !asksToResolveConflict(request.entries)
+  ) {
+    await rejectUnsafeBeforeFix(flow);
+  }
   // 衝突の解消の依頼があれば、PR のブランチの先頭と既定のブランチの先頭を、ここで自動でマージする。
   // 衝突がなければ、マージせずに、ふつうの修正の実行と同じに進める。依頼を探せないときも、解消の依頼がないものとして進める。
-  const request = deps.changeRequests.findByRunId(run.id);
   const merge =
     followsPullRequest(flow.item.kind) &&
     request !== undefined &&
@@ -483,12 +534,61 @@ export function finishConflictGone(context: RunContext): void {
 }
 
 /**
+ * 人の中身などと並んだレビューの指摘に、直さずに見送らせる理由を決める。
+ *
+ * 指摘だけの依頼は、始める前と push の前の確かめが、断る(`rejectUntrustedHead`、`rejectUnsafeBeforeFix`、着手の確かめ)。
+ * ほかの中身と並んだ依頼は、断らずに始める。人の中身は、人が頼んだ作業だからである。
+ * 代わりに、指摘ごとに、直してよいかを決め(`findingDeclineReason`)、いけないものは、エージェントへの指示で見送らせる。
+ * 決めるのは、設定、ラベル、先頭、PR の承認と自動マージである。着手の確かめと、同じ決めを使う。
+ * 指摘を持たない依頼と、指摘だけの依頼は、PR の状態を読まずに、理由なしで返す。
+ *
+ * @param context 準備を終えた、修正の実行。
+ * @returns 中身と同じ並びの理由。見送らせる必要のない中身は undefined。
+ */
+export async function findingDeclinesOf(
+  context: RunContext,
+): Promise<readonly (FindingDeclineReason | undefined)[]> {
+  const request = requestOf(context);
+  if (
+    isFindingOnly(request.entries) ||
+    !request.entries.some((entry) => entry.finding != null)
+  ) {
+    return [];
+  }
+  const { deps, run } = context;
+  const { prNumber } = pullRequestOf(run);
+  const status = await deps.pullRequests.state(run.repository, prNumber);
+  context.stop.check();
+  const { reviewFindingFix, pullRequestReview } = deps.settings.get();
+  // マージした実行の `base` はマージのコミットなので、PR のブランチの先頭は、衝突の解消の記録から読む。
+  const head = context.resolution?.headSha ?? context.base;
+  const labelPresent = deps.findingHolds.labelOf(request.id) === "present";
+  return request.entries.map((entry) =>
+    entry.finding == null
+      ? undefined
+      : findingDeclineReason({
+          findingFixOn: reviewFindingFix,
+          reviewOn: pullRequestReview,
+          labelPresent,
+          reviewedHeadSha: entry.finding.reviewedHeadSha,
+          head,
+          approved: status?.state === "open" ? status.approved : null,
+          autoMerge: status?.state === "open" ? status.autoMerge : null,
+        }),
+  );
+}
+
+/**
  * 修正の実行で、最初に頼む仕事の文を作る。
  *
  * @param context 準備を終えた、修正の実行。
+ * @param declines 中身ごとの、直さずに見送る理由(`findingDeclinesOf`)。省くと、見送らせない。
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
-export function revisionTask(context: RunContext): string {
+export function revisionTask(
+  context: RunContext,
+  declines?: readonly (FindingDeclineReason | undefined)[],
+): string {
   const request = requestOf(context);
   return revisionPrompt(
     context.item,
@@ -496,6 +596,7 @@ export function revisionTask(context: RunContext): string {
     context.configSha,
     () => context.deps.ids.generate(),
     conflictResolutionOf(context, request),
+    declines,
   );
 }
 
@@ -683,8 +784,15 @@ async function publishRevision(
     );
   }
   // 始めるときに確かめた後も、承認と自動マージは変わりうる。ファクトリーが並べた依頼は、push の前に、もう一度確かめる。
-  if (isAutomaticRequest(deps.changeRequests.findByRunId(run.id))) {
-    rejectUnsafeReviewState(prNumber, status, "push the resolution");
+  const queued = deps.changeRequests.findByRunId(run.id);
+  if (queued !== undefined && isAutomaticRequest(queued)) {
+    rejectUnsafeReviewState(
+      prNumber,
+      status,
+      asksToResolveConflict(queued.entries)
+        ? "push the resolution"
+        : "push the fix",
+    );
   }
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。

@@ -17,6 +17,7 @@ import { createCachedLoginStatus } from "@/server/application/cached-login-statu
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { carriedEntries } from "@/server/application/carried-entries";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -37,12 +38,14 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
+import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
 import { createIntakeRound } from "@/server/application/intake-round";
@@ -85,6 +88,7 @@ import { createRestoreRepository } from "@/server/application/restore-repository
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -155,6 +159,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
@@ -438,6 +443,8 @@ const replyPostStore = createSqliteReplyPostStore(db);
 const reviewPostStore = createSqliteReviewPostStore(db);
 // ファクトリーの指摘への返信の記録の保存先。再レビューを始める回が使う。
 const reviewReplyStore = createSqliteReviewReplyStore(db);
+// レビューの指摘を、元の項目の修正に渡す判断の記録の保存先。渡す回と、作業項目の詳細が使う。
+const reviewHandoffStore = createSqliteReviewHandoffStore(db);
 // 先頭が、ファクトリーが最後に push したコミットと違う PR の印。見張りが付け外しし、詳細の画面が読む。
 const commentIntakeHolds = createCommentIntakeHolds();
 // 開いている PR が、取り込み先のブランチと衝突している確認待ちの項目の印。PR の取り込みが付け外しする。
@@ -501,6 +508,11 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+// 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、作業項目の詳細が読む。
+const findingFixHolds = createFindingFixHolds({
+  clock: systemClock,
+  maxAgeMs: 2 * PULL_REQUEST_REVIEW_INTERVAL_MS,
+});
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
 // エージェントが GitHub を読むための接続。実行の流れが動いている間だけ、その実行のリポジトリを読める。
@@ -628,6 +640,7 @@ const runWorkItem = createRunWorkItem({
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
   git,
+  findingHolds: findingFixHolds,
   commands: shellCommands,
   agent: agentRunner,
   pullRequests,
@@ -709,6 +722,7 @@ const productExtensionChecks = createProductExtensionChecks({
 });
 const startNextWorkItem = createStartNextWorkItem({
   settings: settingsRepository,
+  findingHolds: findingFixHolds,
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1093,6 +1107,43 @@ const reviewLinks = createResolveReviewOrigin({
   issues: issueIntakeStore,
   products: productRepository,
 });
+// ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
+const handOffReviewFindings = createHandOffReviewFindings({
+  settings: settingsRepository,
+  holds: findingFixHolds,
+  carried: (workItemId, originRunId) =>
+    carriedEntries(
+      {
+        changeRequests: changeRequestRepository,
+        runs: runRepository,
+        idGenerator: uuidV7IdGenerator,
+      },
+      workItemId,
+      originRunId,
+    ),
+  store: reviewHandoffStore,
+  workItems: repository,
+  pullRequests: pullRequestIntakeStore,
+  origins: reviewLinks,
+  runs: runRepository,
+  github: githubReviewPullRequests,
+  // 「レビューの投稿」が切れていたり、投稿しなかったレビューを、投稿と同じ関所にかける。
+  textGate: createReviewTextGate({
+    markdown: postTextPreparer,
+    local,
+    leaks: leakScanner,
+  }),
+  products: productRepository,
+  clock: systemClock,
+  ids: uuidV7IdGenerator,
+  onMayStart: startSoon,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in handing off the review findings:", error);
+  },
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
@@ -1123,6 +1174,7 @@ const apiUseCases: ApiUseCases = {
     backoff: commentIntakeBackoff,
     conflicts: pullRequestConflicts,
     automatedIdle,
+    findingHolds: findingFixHolds,
     reviewLinks,
     settings: settingsRepository,
     clock: systemClock,
@@ -1272,6 +1324,7 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
     reviewPosts: reviewPostStore,
+    handoffs: reviewHandoffStore,
     settings: settingsRepository,
     inputRequests: inputRequestRepository,
     workItems: repository,
@@ -1658,6 +1711,7 @@ const issueIntakeWatcher = createRequestableWatcher(
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
 // 先に、閉じられた PR の項目の中止と、結果が出た項目の完了を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
 // その後で、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
+// 続けて、ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。記録だけから決め、GitHub には、何も書かない。再レビューを始める前に流す。始めると、項目が確認待ちを離れるため。
 // 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub には、何も書かない。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
@@ -1667,6 +1721,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
       finishClosedPullRequestItems,
       addGithubPullRequests,
       postPullRequestReviews,
+      handOffReviewFindings,
       startPullRequestRereviews,
     ],
     isStopped: () => stopped,

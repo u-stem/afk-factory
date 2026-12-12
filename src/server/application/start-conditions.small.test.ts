@@ -164,6 +164,29 @@ describe("queuedRequestWillStart", () => {
     ).toBe(false);
   });
 
+  test("starts a request of review findings when nothing holds it", () => {
+    expect(
+      queuedRequestWillStart({
+        entries: [{ kind: "review_finding" }],
+        automatedIdle: undefined,
+        accessBlocked: false,
+      }),
+    ).toBe(true);
+  });
+
+  test.each(["auto_run_off", "usage_limited", "usage_threshold"] as const)(
+    "does not start a request of review findings while %s",
+    (automatedIdle) => {
+      expect(
+        queuedRequestWillStart({
+          entries: [{ kind: "review_finding" }, { kind: "review_finding" }],
+          automatedIdle,
+          accessBlocked: false,
+        }),
+      ).toBe(false);
+    },
+  );
+
   test.each(["screen", "conflict"] as const)(
     "starts a request that holds an entry %s whatever holds the automatic work",
     (kind) => {

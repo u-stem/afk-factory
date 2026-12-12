@@ -324,6 +324,8 @@ describe("openDatabase", () => {
       ["reply_posting"],
       ["repositories"],
       ["repository_candidate_cache"],
+      ["review_finding_handoffs"],
+      ["review_handoffs"],
       ["review_posting"],
       ["run_cleanups"],
       ["runs"],

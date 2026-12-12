@@ -19,6 +19,8 @@ import {
   pullRequestReviewReplies,
   pullRequestReviews,
   repositories,
+  reviewFindingHandoffs,
+  reviewHandoffs,
   runs,
   workItems,
   workItemStatusChanges,
@@ -211,6 +213,43 @@ describe("schema", () => {
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
     ).toEqual(["change_requests"]);
+  });
+
+  test("refers to the entries and the runs from the findings handed off", () => {
+    const { foreignKeys } = getTableConfig(reviewFindingHandoffs);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["change_request_entries", "runs"]);
+  });
+
+  test("refers to the runs from the decisions of the hand-off", () => {
+    const { foreignKeys } = getTableConfig(reviewHandoffs);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("does not make the finding of a review unique, so that a failed run can carry it over", () => {
+    const index = getTableConfig(reviewFindingHandoffs).indexes.find(
+      (entry) =>
+        entry.config.name === "review_finding_handoffs_run_finding_idx",
+    );
+
+    expect(index?.config.unique).toBe(false);
+  });
+
+  test("indexes the pull request number of the runs", () => {
+    const index = getTableConfig(runs).indexes.find(
+      (entry) => entry.config.name === "runs_pr_number_idx",
+    );
+
+    expect(
+      index?.config.columns.map((column) =>
+        "name" in column ? column.name : undefined,
+      ),
+    ).toEqual(["pr_number"]);
   });
 
   test("refers to the runs from the ledger of the GitHub comments", () => {

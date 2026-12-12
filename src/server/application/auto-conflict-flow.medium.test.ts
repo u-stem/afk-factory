@@ -183,6 +183,7 @@ function build(settings: { autoRun: boolean }) {
     },
     checkExtensions: async () => undefined,
     blocks: createStartBlocks(),
+    findingHolds: { labelOf: () => "present" },
     state: { record: () => undefined },
     clock: { now: () => NOW },
     ids: {

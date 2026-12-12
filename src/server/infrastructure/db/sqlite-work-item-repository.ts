@@ -47,6 +47,8 @@ import {
   pullRequestReviewPosts,
   pullRequestReviewReplies,
   pullRequestReviews,
+  reviewFindingHandoffs,
+  reviewHandoffs,
   runCleanups,
   runs,
   workItems,
@@ -449,6 +451,26 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
+          // レビューの指摘の出どころは、依頼の中身を指すので、中身より先に消す。
+          tx.delete(reviewFindingHandoffs)
+            .where(
+              inArray(
+                reviewFindingHandoffs.entryId,
+                tx
+                  .select({ id: changeRequestEntries.id })
+                  .from(changeRequestEntries)
+                  .where(
+                    inArray(
+                      changeRequestEntries.changeRequestId,
+                      tx
+                        .select({ id: changeRequests.id })
+                        .from(changeRequests)
+                        .where(inArray(changeRequests.workItemId, expiredIds)),
+                    ),
+                  ),
+              ),
+            )
+            .run();
           tx.delete(changeRequestEntries)
             .where(
               inArray(
@@ -501,6 +523,19 @@ export function createSqliteWorkItemRepository(
           // 返信の記録は、レビューの実行ごとの記録を指す(再レビューを始めた返信)ので、それより先に消す。
           tx.delete(pullRequestReviewReplies)
             .where(inArray(pullRequestReviewReplies.reviewId, purgedReviews))
+            .run();
+          // 指摘を渡す判断の記録は、レビューの実行を指すので、実行より先に消す。
+          // ほかの項目の依頼の中身が持つ、指摘の出どころは、消えるレビューの実行を指す列だけを NULL にする。指摘の写しは、依頼に残る。
+          const purgedRunIds = tx
+            .select({ id: runs.id })
+            .from(runs)
+            .where(inArray(runs.workItemId, expiredIds));
+          tx.delete(reviewHandoffs)
+            .where(inArray(reviewHandoffs.runId, purgedRunIds))
+            .run();
+          tx.update(reviewFindingHandoffs)
+            .set({ reviewRunId: null })
+            .where(inArray(reviewFindingHandoffs.reviewRunId, purgedRunIds))
             .run();
           // レビューの実行ごとの記録は、実行を指すので、実行より先に消す。
           tx.delete(pullRequestReviews)
