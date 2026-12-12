@@ -1408,6 +1408,20 @@ DB の場所は、`resolveDatabasePath` が次の順で決める。
   - `bun run db:reset` が作り直せる DB は、マイグレーションの前に退避しない
   - `DATABASE_PATH` で `data/` の外を指したときは、本番モードでなくても退避する
 
+本番モードでは、`DATABASE_PATH` と `AFK_FACTORY_DATA_DIR` の片方だけを指定した起動を断る。
+
+- 決めるのは `checkStartIsolation` で、`src/server/main.ts` の先頭が呼ぶ
+  - DB を開く前と、フォルダを作る前に、プロセスを終える
+- 片方だけだと、試験用に隔離したつもりのサーバーが、もう片方で本物に触れるため
+  - `AFK_FACTORY_DATA_DIR` だけだと、DB は本物になる
+  - `DATABASE_PATH` だけだと、複製と実行のフォルダが本物になる
+- 空の値は、指定なしとして数える
+  - `resolveDatabasePath` と `resolveFactoryDirs` の読み方と同じである
+- 開発モードは断らない
+  - DB が `data/` にあり、フォルダも開発用の置き場に分かれるため
+- 断るのはサーバーの起動だけである
+  - `bun run db:reset` などの DB の道具は、`DATABASE_PATH` だけを使える
+
 ## マイグレーション
 
 - `bun run db:generate` で作り、生成物をそのままコミットする
