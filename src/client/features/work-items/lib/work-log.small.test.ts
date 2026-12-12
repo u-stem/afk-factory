@@ -5,13 +5,18 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  emptyNoticeOf,
   FOLLOW_TOLERANCE_PX,
+  logEntryKey,
   logRunOptions,
   parseLogRun,
   pendingToolIndexes,
   previewLine,
+  sameLogEntry,
   selectLogRun,
+  shouldFollow,
   shouldStickToBottom,
+  showsHeadCutNote,
   showsRunPicker,
   toolMarkOf,
   toolResultView,
@@ -23,9 +28,12 @@ function run(id: string, attempt: number, result: RunResult = "failed") {
   return { id, attempt, result };
 }
 
-function tool(result: Extract<WorkLogEntry, { kind: "tool" }>["result"]) {
+type ToolResult = Extract<WorkLogEntry, { kind: "tool" }>["result"];
+
+function tool(result: ToolResult, id = "1:0") {
   return {
     kind: "tool",
+    id,
     at: AT,
     name: "Bash",
     input: "command: ls",
@@ -35,8 +43,17 @@ function tool(result: Extract<WorkLogEntry, { kind: "tool" }>["result"]) {
   } as const satisfies WorkLogEntry;
 }
 
-const LAUNCH = { kind: "launch", at: AT } as const satisfies WorkLogEntry;
-const END = { kind: "end", at: AT, ok: true } as const satisfies WorkLogEntry;
+const LAUNCH = {
+  kind: "launch",
+  id: "0:0",
+  at: AT,
+} as const satisfies WorkLogEntry;
+const END = {
+  kind: "end",
+  id: "9:0",
+  at: AT,
+  ok: true,
+} as const satisfies WorkLogEntry;
 
 describe("parseLogRun", () => {
   test("keeps a run id", () => {
@@ -124,7 +141,7 @@ describe("previewLine", () => {
 
 describe("pendingToolIndexes", () => {
   const waiting = tool(null);
-  const done = tool({ head: "ok", tail: null, error: false });
+  const done = tool({ head: "ok", tail: null, error: false, nonText: false });
 
   test("marks a call without a result while the run is running", () => {
     expect([...pendingToolIndexes([LAUNCH, done, waiting], true)]).toEqual([2]);
@@ -155,6 +172,15 @@ describe("pendingToolIndexes", () => {
   });
 });
 
+function result(
+  head: string,
+  tail: string | null = null,
+  error = false,
+  nonText = false,
+) {
+  return { head, tail, error, nonText };
+}
+
 describe("toolResultView", () => {
   test("says pending for a waiting call", () => {
     expect(toolResultView(null, true)).toEqual({ kind: "pending" });
@@ -165,33 +191,64 @@ describe("toolResultView", () => {
   });
 
   test("says empty for an empty result", () => {
-    expect(
-      toolResultView({ head: "", tail: null, error: false }, false),
-    ).toEqual({ kind: "empty", error: false });
+    expect(toolResultView(result(""), false)).toEqual({
+      kind: "empty",
+      error: false,
+    });
   });
 
   test("keeps the error flag of an empty result", () => {
-    expect(
-      toolResultView({ head: "", tail: null, error: true }, false),
-    ).toEqual({ kind: "empty", error: true });
+    expect(toolResultView(result("", null, true), false)).toEqual({
+      kind: "empty",
+      error: true,
+    });
   });
 
   test("shows the text of a short result", () => {
-    expect(
-      toolResultView({ head: "done", tail: null, error: false }, false),
-    ).toEqual({ kind: "text", head: "done", tail: null, error: false });
+    expect(toolResultView(result("done"), false)).toEqual({
+      kind: "text",
+      head: "done",
+      tail: null,
+      nonText: false,
+      error: false,
+    });
   });
 
   test("keeps the head and the tail of a long result", () => {
-    expect(
-      toolResultView({ head: "a", tail: "z", error: true }, false),
-    ).toEqual({ kind: "text", head: "a", tail: "z", error: true });
+    expect(toolResultView(result("a", "z", true), false)).toEqual({
+      kind: "text",
+      head: "a",
+      tail: "z",
+      nonText: false,
+      error: true,
+    });
   });
 
   test("treats an empty tail with an empty head as empty", () => {
-    expect(toolResultView({ head: "", tail: "", error: false }, false)).toEqual(
-      { kind: "empty", error: false },
-    );
+    expect(toolResultView(result("", ""), false)).toEqual({
+      kind: "empty",
+      error: false,
+    });
+  });
+
+  test("keeps the omission of non-text content", () => {
+    expect(toolResultView(result("a", null, false, true), false)).toEqual({
+      kind: "text",
+      head: "a",
+      tail: null,
+      nonText: true,
+      error: false,
+    });
+  });
+
+  test("shows a result of only non-text content as text, not as empty", () => {
+    expect(toolResultView(result("", null, false, true), false)).toEqual({
+      kind: "text",
+      head: "",
+      tail: null,
+      nonText: true,
+      error: false,
+    });
   });
 });
 
@@ -202,7 +259,13 @@ describe("toolMarkOf", () => {
 
   test("marks an error text", () => {
     expect(
-      toolMarkOf({ kind: "text", head: "x", tail: null, error: true }),
+      toolMarkOf({
+        kind: "text",
+        head: "x",
+        tail: null,
+        nonText: false,
+        error: true,
+      }),
     ).toBe("error");
   });
 
@@ -212,7 +275,13 @@ describe("toolMarkOf", () => {
 
   test("marks nothing for a result without an error", () => {
     expect(
-      toolMarkOf({ kind: "text", head: "x", tail: null, error: false }),
+      toolMarkOf({
+        kind: "text",
+        head: "x",
+        tail: null,
+        nonText: false,
+        error: false,
+      }),
     ).toBeNull();
   });
 
@@ -260,5 +329,153 @@ describe("shouldStickToBottom", () => {
         scrollHeight: 900,
       }),
     ).toBe(true);
+  });
+});
+
+describe("emptyNoticeOf", () => {
+  test("says nothing when there are entries", () => {
+    expect(emptyNoticeOf({ entryCount: 2, headCut: false })).toBeNull();
+  });
+
+  test("says nothing when there are entries, even if the head was cut", () => {
+    expect(emptyNoticeOf({ entryCount: 2, headCut: true })).toBeNull();
+  });
+
+  test("says empty when there is no entry", () => {
+    expect(emptyNoticeOf({ entryCount: 0, headCut: false })).toBe("empty");
+  });
+
+  test("says too long, not empty, when the head was cut and no entry could be read", () => {
+    expect(emptyNoticeOf({ entryCount: 0, headCut: true })).toBe("too_long");
+  });
+});
+
+describe("showsHeadCutNote", () => {
+  test.each([
+    [3, true, true],
+    [3, false, false],
+    [0, true, false],
+    [0, false, false],
+  ])("with %i entries and headCut %p says %p", (entryCount, headCut, shown) => {
+    expect(showsHeadCutNote({ entryCount, headCut })).toBe(shown);
+  });
+});
+
+describe("logEntryKey", () => {
+  test("puts the run before the entry", () => {
+    expect(logEntryKey("run-1", "40:2")).toBe("run-1:40:2");
+  });
+
+  test("differs between runs for the same entry id", () => {
+    expect(logEntryKey("a", "0:0")).not.toBe(logEntryKey("b", "0:0"));
+  });
+});
+
+describe("sameLogEntry", () => {
+  test("is true for the same object", () => {
+    expect(sameLogEntry(LAUNCH, LAUNCH)).toBe(true);
+  });
+
+  test("is true for a re-read entry with the same id and kind", () => {
+    expect(sameLogEntry(LAUNCH, { ...LAUNCH })).toBe(true);
+  });
+
+  test("is false for another id", () => {
+    expect(sameLogEntry(LAUNCH, { ...LAUNCH, id: "1:0" })).toBe(false);
+  });
+
+  test("is false for another kind with the same id", () => {
+    expect(sameLogEntry(LAUNCH, { ...END, id: LAUNCH.id })).toBe(false);
+  });
+
+  test("is true for a tool whose result is still missing", () => {
+    expect(sameLogEntry(tool(null), tool(null))).toBe(true);
+  });
+
+  test("is false when the result of a tool arrived", () => {
+    expect(sameLogEntry(tool(null), tool(result("ok")))).toBe(false);
+  });
+
+  test("is true for a tool with the same result", () => {
+    expect(sameLogEntry(tool(result("ok", "z")), tool(result("ok", "z")))).toBe(
+      true,
+    );
+  });
+
+  test.each<[string, ToolResult]>([
+    ["head", result("no")],
+    ["tail", result("ok", "t")],
+    ["error", result("ok", null, true)],
+    ["nonText", result("ok", null, false, true)],
+  ])("is false when the %s of the result differs", (_field, other) => {
+    expect(sameLogEntry(tool(result("ok")), tool(other))).toBe(false);
+  });
+
+  test("is false when a result went away", () => {
+    expect(sameLogEntry(tool(result("ok")), tool(null))).toBe(false);
+  });
+});
+
+describe("shouldFollow", () => {
+  const AT_BOTTOM = () => ({
+    scrollTop: 800,
+    clientHeight: 200,
+    scrollHeight: 1000,
+  });
+  const SCROLLED_UP = () => ({
+    scrollTop: 100,
+    clientHeight: 200,
+    scrollHeight: 1000,
+  });
+  const base = {
+    previous: { runId: "a", count: 3 },
+    next: { runId: "a", count: 5 },
+    enabled: true,
+    metrics: AT_BOTTOM,
+  };
+
+  test("follows when the log grew while the viewport was at the bottom", () => {
+    expect(shouldFollow(base)).toBe(true);
+  });
+
+  test("does not follow when the log grew while scrolled up", () => {
+    expect(shouldFollow({ ...base, metrics: SCROLLED_UP })).toBe(false);
+  });
+
+  test("does not follow when the run changed, even to a longer log at the bottom", () => {
+    expect(shouldFollow({ ...base, next: { runId: "b", count: 40 } })).toBe(
+      false,
+    );
+  });
+
+  test("does not follow when the run is not running", () => {
+    expect(shouldFollow({ ...base, enabled: false })).toBe(false);
+  });
+
+  test("does not follow when the log did not grow", () => {
+    expect(shouldFollow({ ...base, next: { runId: "a", count: 3 } })).toBe(
+      false,
+    );
+  });
+
+  test("does not follow when the log got shorter", () => {
+    expect(shouldFollow({ ...base, next: { runId: "a", count: 1 } })).toBe(
+      false,
+    );
+  });
+
+  test("does not measure the viewport when it has no reason to follow", () => {
+    const measured: string[] = [];
+
+    shouldFollow({
+      ...base,
+      enabled: false,
+      metrics: () => {
+        measured.push("measured");
+        return AT_BOTTOM();
+      },
+    });
+
+    expect(measured).toEqual([]);
   });
 });

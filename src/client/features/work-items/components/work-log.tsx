@@ -1,6 +1,6 @@
 import { ChevronRightIcon, CircleXIcon } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { type ReactNode, useId } from "react";
+import { memo, type ReactNode, useId } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import {
@@ -17,9 +17,13 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
 import {
+  emptyNoticeOf,
+  logEntryKey,
   logRunOptions,
   pendingToolIndexes,
   previewLine,
+  sameLogEntry,
+  showsHeadCutNote,
   showsRunPicker,
   toolMarkOf,
   type ToolResultView,
@@ -169,9 +173,11 @@ function ToolResult({ view }: { view: ToolResultView }) {
     case "text":
       return (
         <div className="flex flex-col gap-1.5">
-          <pre className={cn(BOX, "max-h-80 overflow-auto")}>
-            <code>{view.head}</code>
-          </pre>
+          {view.head !== "" && (
+            <pre className={cn(BOX, "max-h-80 overflow-auto")}>
+              <code>{view.head}</code>
+            </pre>
+          )}
           {view.tail !== null && (
             <>
               <p className="text-xs text-muted-foreground">
@@ -181,6 +187,11 @@ function ToolResult({ view }: { view: ToolResultView }) {
                 <code>{view.tail}</code>
               </pre>
             </>
+          )}
+          {view.nonText && (
+            <p className="text-xs text-muted-foreground">
+              {WORK_LOG_TEXTS.nonText}
+            </p>
           )}
         </div>
       );
@@ -205,9 +216,16 @@ function ToolRow({
       open={open}
       onToggle={onToggle}
       label={
-        <span className="shrink-0 font-mono text-xs font-medium">
-          {entry.name}
-        </span>
+        entry.name === null ? (
+          // 読めない名前は、信頼しない文に混ぜず、ファクトリーの文で伝える。
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {WORK_LOG_TEXTS.unnamedTool}
+          </span>
+        ) : (
+          <span className="shrink-0 font-mono text-xs font-medium">
+            {entry.name}
+          </span>
+        )
       }
       preview={previewLine(entry.input)}
       mark={mark === null ? undefined : <ToolMark mark={mark} />}
@@ -301,21 +319,27 @@ function EntryBody({
   }
 }
 
+type EntryRowProps = {
+  entry: WorkLogEntry;
+  /** 開閉の状態の鍵。実行をまたいで重ならない(`logEntryKey`)。 */
+  entryKey: string;
+  pending: boolean;
+  open: boolean;
+  /** 描き直しをまたいで同じ関数を渡す。行は、自分の鍵を付けて呼ぶ。 */
+  onToggle: (key: string, open: boolean) => void;
+  now: number;
+};
+
 // 1件の行。新しい行は、高さ 0 から伸びて入る(回の並びと同じ `ROW_PRESENCE`)。下の行を飛ばさずに押し下げるため。
 // サブエージェントの中の行は、左に細い線を引き、字下げする。色では分けない(返信の左の線と同じ)。
-function EntryRow({
+function EntryRowView({
   entry,
+  entryKey,
   pending,
   open,
   onToggle,
   now,
-}: {
-  entry: WorkLogEntry;
-  pending: boolean;
-  open: boolean;
-  onToggle: (open: boolean) => void;
-  now: number;
-}) {
+}: EntryRowProps) {
   const nested =
     entry.kind === "text" || entry.kind === "thinking" || entry.kind === "tool"
       ? entry.nested
@@ -334,13 +358,28 @@ function EntryRow({
           entry={entry}
           pending={pending}
           open={open}
-          onToggle={onToggle}
+          onToggle={(next) => onToggle(entryKey, next)}
           now={now}
         />
       </div>
     </m.li>
   );
 }
+
+// 読み直しのたびに、すべての行を突き合わせないよう、同じ行は描き直さない。
+// 件の中身は、足された後に変わらない。変わるのは、道具の結果が届くことと、開閉と、結果を待っているかだけである(`sameLogEntry`)。
+// 時刻を書くのは、起動と終了の区切りの行だけなので、時計の進みは、その行にだけ伝える。
+const EntryRow = memo(EntryRowView, (before, after) => {
+  const usesNow = after.entry.kind === "launch" || after.entry.kind === "end";
+  return (
+    before.entryKey === after.entryKey &&
+    before.open === after.open &&
+    before.pending === after.pending &&
+    before.onToggle === after.onToggle &&
+    (!usesNow || before.now === after.now) &&
+    sameLogEntry(before.entry, after.entry)
+  );
+});
 
 // 回を選ぶ欄。選べる回が2つ以上あるときだけ出す。
 function RunPicker({
@@ -380,12 +419,13 @@ function RunPicker({
  * 文はすべて、文字としてだけ出す。考えと道具の行は閉じていて、押すと中身が開く。
  * 実行が2つ以上あれば、上に回を選ぶ欄を置く。
  * 進行中の実行では、画面が終わりにいるとき、増えた行に付いていく(`useFollowBottom`)。
+ * 行は、件の鍵(`id`)で見分ける。読み直しで変わらない行は、描き直さない。
  *
  * @param runs 作業項目の実行。新しい順。
  * @param run 見せている実行。実行がなければ null。
  * @param log 見せている実行の作業ログ。実行がなければ null。
- * @param open 開いている行の鍵(`<実行の ID>:<行の位置>`)。画面が持つので、タブを移っても、読み直しても残る。
- * @param onToggle 行を開閉したときに、鍵と開いたかを渡す。
+ * @param open 開いている行の鍵(`logEntryKey`)。画面が持つので、タブを移っても、読み直しても残る。
+ * @param onToggle 行を開閉したときに、鍵と開いたかを渡す。描き直しをまたいで同じ関数を渡す。
  * @param onSelectRun 回を選んだときに、実行の ID を渡す。
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
  */
@@ -407,19 +447,24 @@ export function WorkLogView({
   now: number;
 }) {
   const entries = log?.entries ?? [];
-  const pending = pendingToolIndexes(entries, run?.result === "running");
-  useFollowBottom(entries.length);
+  const headCut = log?.headCut ?? false;
+  const running = run?.result === "running";
+  const pending = pendingToolIndexes(entries, running);
+  useFollowBottom({ runId: run?.id ?? null, count: entries.length }, running);
+  const emptyNotice = emptyNoticeOf({ entryCount: entries.length, headCut });
   return (
     <div>
       {run !== null && showsRunPicker(runs) && (
         <RunPicker runs={runs} value={run.id} onSelect={onSelectRun} />
       )}
-      {entries.length === 0 && (
+      {emptyNotice !== null && (
         <p className="text-[15px] text-muted-foreground">
-          {WORK_LOG_TEXTS.empty}
+          {emptyNotice === "too_long"
+            ? WORK_LOG_TEXTS.tooLong
+            : WORK_LOG_TEXTS.empty}
         </p>
       )}
-      {log?.headCut === true && (
+      {showsHeadCutNote({ entryCount: entries.length, headCut }) && (
         <p className="mb-2 text-[13px] text-muted-foreground">
           {WORK_LOG_TEXTS.headCut}
         </p>
@@ -432,15 +477,16 @@ export function WorkLogView({
       >
         <AnimatePresence initial={false}>
           {entries.map((entry, index) => {
-            const key = `${run?.id}:${index}`;
+            const entryKey = logEntryKey(run?.id ?? "", entry.id);
             return (
               <EntryRow
-                // ログは足されるだけなので、位置を鍵にする。
-                key={index}
+                // 件の鍵は、ファイルの中の位置から決まるので、読む範囲が動いても変わらない。
+                key={entry.id}
                 entry={entry}
+                entryKey={entryKey}
                 pending={pending.has(index)}
-                open={open.has(key)}
-                onToggle={(next) => onToggle(key, next)}
+                open={open.has(entryKey)}
+                onToggle={onToggle}
                 now={now}
               />
             );

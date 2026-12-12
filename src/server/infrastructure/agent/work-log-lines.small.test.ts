@@ -5,8 +5,11 @@ import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
 
 const TIME = "2026-12-05T08:25:24.287Z";
 
+// 行の先頭の位置。テストでは決まった値にする。
+const OFFSET = 120;
+
 function parse(value: unknown): readonly WorkLogLine[] {
-  return parseWorkLogLine(JSON.stringify(value));
+  return parseWorkLogLine(JSON.stringify(value), OFFSET);
 }
 
 function assistant(content: unknown, extra: object = {}) {
@@ -38,7 +41,7 @@ describe("parseWorkLogLine", () => {
           written_at: TIME,
           session_id: "s",
         }),
-      ).toEqual([{ kind: "launch", at: TIME }]);
+      ).toEqual([{ kind: "launch", entryId: "120:0", at: TIME }]);
     });
 
     test.each(["success", "error_max_turns"])(
@@ -46,7 +49,14 @@ describe("parseWorkLogLine", () => {
       (subtype) => {
         expect(
           parse({ type: "result", subtype, is_error: false, written_at: TIME }),
-        ).toEqual([{ kind: "end", at: TIME, ok: subtype === "success" }]);
+        ).toEqual([
+          {
+            kind: "end",
+            entryId: "120:0",
+            at: TIME,
+            ok: subtype === "success",
+          },
+        ]);
       },
     );
 
@@ -58,12 +68,12 @@ describe("parseWorkLogLine", () => {
           is_error: true,
           written_at: TIME,
         }),
-      ).toEqual([{ kind: "end", at: TIME, ok: false }]);
+      ).toEqual([{ kind: "end", entryId: "120:0", at: TIME, ok: false }]);
     });
 
     test("reads a result that lacks its fields as an end that is ok", () => {
       expect(parse({ type: "result" })).toEqual([
-        { kind: "end", at: null, ok: true },
+        { kind: "end", entryId: "120:0", at: null, ok: true },
       ]);
     });
   });
@@ -78,7 +88,7 @@ describe("parseWorkLogLine", () => {
       ["a date with an impossible month", "2026-13-05T00:00:00Z", null],
     ])("reads %s", (_case, written_at, expected) => {
       expect(parse({ type: "system", subtype: "init", written_at })).toEqual([
-        { kind: "launch", at: expected },
+        { kind: "launch", entryId: "120:0", at: expected },
       ]);
     });
   });
@@ -94,10 +104,23 @@ describe("parseWorkLogLine", () => {
           ]),
         ),
       ).toEqual([
-        { kind: "text", at: TIME, text: "hello", nested: false },
-        { kind: "thinking", at: TIME, text: "hmm", nested: false },
+        {
+          kind: "text",
+          entryId: "120:0",
+          at: TIME,
+          text: "hello",
+          nested: false,
+        },
+        {
+          kind: "thinking",
+          entryId: "120:1",
+          at: TIME,
+          text: "hmm",
+          nested: false,
+        },
         {
           kind: "tool_use",
+          entryId: "120:2",
           at: TIME,
           id: "t1",
           name: "Bash",
@@ -148,6 +171,21 @@ describe("parseWorkLogLine", () => {
       expect(
         parse(assistant([{ type: "image" }, { type: "text", text: "a" }])),
       ).toHaveLength(1);
+    });
+
+    test("keys an item by its position in the line, counting the ones it skipped", () => {
+      expect(
+        parse(assistant([{ type: "image" }, { type: "text", text: "a" }])),
+      ).toMatchObject([{ entryId: "120:1" }]);
+    });
+
+    test("keys the lines at different offsets differently", () => {
+      expect(
+        parseWorkLogLine(
+          JSON.stringify(assistant([{ type: "text", text: "a" }])),
+          7,
+        ),
+      ).toMatchObject([{ entryId: "7:0" }]);
     });
 
     test("skips a line whose content is not an array", () => {
@@ -247,7 +285,7 @@ describe("parseWorkLogLine", () => {
       ["another system subtype", '{"type":"system","subtype":"task_started"}'],
       ["a system line without a subtype", '{"type":"system"}'],
     ])("skips %s", (_case, line) => {
-      expect(parseWorkLogLine(line)).toEqual([]);
+      expect(parseWorkLogLine(line, OFFSET)).toEqual([]);
     });
   });
 });

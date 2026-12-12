@@ -7,6 +7,9 @@ import type { UsageWindow } from "@/server/domain/usage-window";
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、ファクトリーが読むものの形。
 // 形は claude 2.1.340 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
 // 判断に要らない項目は、形が違っても行ごと捨てず、空の値に置き換える(`.catch`)。
+// `system/init` と `result` の形は、作業ログ(`work-log-lines.ts`)も読む。あちらは、`type` と `subtype` だけで読む緩い読み方で、
+// こちらは、判断に使う項目が欠けた行を捨てる。厳しさが違うので、形は共有しない。
+// 同じ行を両方に通して、食い違いを見つけるテストは `stream-line-shapes.small.test.ts` にある。
 
 const named = z.object({ name: z.string() });
 

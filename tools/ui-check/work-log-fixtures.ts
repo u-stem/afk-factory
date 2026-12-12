@@ -43,8 +43,8 @@ function assistantLine(
   };
 }
 
-// 道具の結果を持つ `user` の行。
-function resultLine(id: string, content: string, isError: boolean) {
+// 道具の結果を持つ `user` の行。`content` は、文字列か、項目(文と画像など)の並び。
+function resultLine(id: string, content: string | Content[], isError: boolean) {
   return {
     type: "user",
     message: {
@@ -161,6 +161,27 @@ export function workLines(input: {
     resultLine(
       SUBAGENT_TOOL_ID,
       "テストは、部品の隣の `*.test.tsx` に置かれています。",
+      false,
+    ),
+    assistantLine(
+      next(),
+      {
+        type: "tool_use",
+        id: "toolu_fake_read_2",
+        name: "Read",
+        input: { file_path: "docs/stock-badge.png" },
+      },
+      null,
+    ),
+    // 画像だけの結果。文でない中身を省いたことが、箱の外に出る。
+    resultLine(
+      "toolu_fake_read_2",
+      [
+        {
+          type: "image",
+          source: { type: "base64", media_type: "image/png", data: "AAAA" },
+        },
+      ],
       false,
     ),
     assistantLine(

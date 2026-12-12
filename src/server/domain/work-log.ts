@@ -8,17 +8,24 @@ import {
  *
  * 文はどれも、エージェントかリポジトリが書いたもので、整える前の値である。
  * `at` は ISO 8601 の文字列で、読めなければ null。`nested` は、サブエージェントの中で出た行か。
+ * `entryId` は、件の鍵である(`WorkLogEntry` の `id`)。
  */
 export type WorkLogLine =
-  | { readonly kind: "launch"; readonly at: string | null }
+  | {
+      readonly kind: "launch";
+      readonly entryId: string;
+      readonly at: string | null;
+    }
   | {
       readonly kind: "text" | "thinking";
+      readonly entryId: string;
       readonly at: string | null;
       readonly text: string;
       readonly nested: boolean;
     }
   | {
       readonly kind: "tool_use";
+      readonly entryId: string;
       readonly at: string | null;
       readonly id: string;
       readonly name: string;
@@ -35,6 +42,7 @@ export type WorkLogLine =
     }
   | {
       readonly kind: "end";
+      readonly entryId: string;
       readonly at: string | null;
       readonly ok: boolean;
     };
@@ -43,19 +51,31 @@ export type WorkLogLine =
  * 道具の結果。
  *
  * `tail` が null でなければ、長い結果の真ん中を省いている。`head` が先頭で、`tail` が末尾である。
- * 省いたことを示す文は、信頼しない文に混ぜないため、ここには書かない。
+ * `nonText` は、文でない項目(画像など)を省いたか。
+ * 省いたことを示す文は、信頼しない文に混ぜないため、ここには書かず、画面が区切りの外に書く。
  */
 type WorkLogToolResult = {
   readonly head: string;
   readonly tail: string | null;
   readonly error: boolean;
+  readonly nonText: boolean;
 };
 
-/** 作業ログの1件。ファイルの順に並ぶ。時刻は ISO 8601 の文字列で、読めなければ null。 */
+/**
+ * 作業ログの1件。ファイルの順に並ぶ。時刻は ISO 8601 の文字列で、読めなければ null。
+ *
+ * `id` は、件の鍵である。出力のファイルの中の、件の元の行の絶対の位置(バイト)と、行の中の項目の位置を、`:` でつないだ不透明な文字列にする。
+ * ファイルは足されるだけなので、読む範囲の先頭が動いても、同じ件は同じ `id` を持つ。道具の件は、結果ではなく、呼び出しの行の位置を使う。
+ */
 export type WorkLogEntry =
-  | { readonly kind: "launch"; readonly at: string | null }
+  | {
+      readonly kind: "launch";
+      readonly id: string;
+      readonly at: string | null;
+    }
   | {
       readonly kind: "text" | "thinking";
+      readonly id: string;
       readonly at: string | null;
       readonly text: string;
       /** 長いので、末尾を省いたか。 */
@@ -64,8 +84,10 @@ export type WorkLogEntry =
     }
   | {
       readonly kind: "tool";
+      readonly id: string;
       readonly at: string | null;
-      readonly name: string;
+      /** 道具の名前。決まった形でないときは null で、画面が、読めないことを区切りの外に書く。 */
+      readonly name: string | null;
       readonly input: string;
       readonly inputCut: boolean;
       /** 結果がまだないか、結果を待つ前に起動が止まったときは null。 */
@@ -74,6 +96,7 @@ export type WorkLogEntry =
     }
   | {
       readonly kind: "end";
+      readonly id: string;
       readonly at: string | null;
       readonly ok: boolean;
     };
@@ -87,8 +110,6 @@ const RESULT_HEAD = 1000;
 const RESULT_TAIL = 3000;
 
 const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,80}$/;
-const UNPRINTABLE = "(unprintable)";
-const NON_TEXT_NOTE = "[non-text content omitted]";
 
 type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
 // 結果が届いたときに、同じ項目へ書き込むための、書ける形。
@@ -115,7 +136,7 @@ export function buildWorkLog(
     switch (line.kind) {
       case "launch":
         waiting = new Map();
-        entries.push({ kind: "launch", at: line.at });
+        entries.push({ kind: "launch", id: line.entryId, at: line.at });
         break;
       case "text":
       case "thinking": {
@@ -124,6 +145,7 @@ export function buildWorkLog(
         const cut = truncateText(text, TEXT_MAX, "start");
         entries.push({
           kind: line.kind,
+          id: line.entryId,
           at: line.at,
           text: cut.text,
           cut: cut.truncated,
@@ -139,8 +161,9 @@ export function buildWorkLog(
         );
         const entry: PendingTool = {
           kind: "tool",
+          id: line.entryId,
           at: line.at,
-          name: TOOL_NAME.test(line.name) ? line.name : UNPRINTABLE,
+          name: TOOL_NAME.test(line.name) ? line.name : null,
           input: input.text,
           inputCut: input.truncated,
           result: null,
@@ -158,7 +181,12 @@ export function buildWorkLog(
         break;
       }
       case "end":
-        entries.push({ kind: "end", at: line.at, ok: line.ok });
+        entries.push({
+          kind: "end",
+          id: line.entryId,
+          at: line.at,
+          ok: line.ok,
+        });
         break;
     }
   }
@@ -184,25 +212,30 @@ function compactJson(value: unknown): string {
   return JSON.stringify(value) ?? "";
 }
 
-function resultText(content: string | readonly (string | null)[]): string {
-  if (typeof content === "string") return content;
+// 文の項目だけをつなぐ。文でない項目(null)があれば、省いたことを `nonText` で伝える。
+function resultText(content: string | readonly (string | null)[]): {
+  readonly text: string;
+  readonly nonText: boolean;
+} {
+  if (typeof content === "string") return { text: content, nonText: false };
   const texts = content.filter((part) => part !== null);
-  return content.length === texts.length
-    ? texts.join("\n")
-    : [...texts, NON_TEXT_NOTE].join("\n");
+  return { text: texts.join("\n"), nonText: texts.length < content.length };
 }
 
 function shapeResult(
   content: string | readonly (string | null)[],
   error: boolean,
 ): WorkLogToolResult {
-  const text = stripInvisibleCharacters(resultText(content));
+  const joined = resultText(content);
+  const text = stripInvisibleCharacters(joined.text);
+  const { nonText } = joined;
   if (!truncateText(text, RESULT_MAX, "start").truncated) {
-    return { head: text, tail: null, error };
+    return { head: text, tail: null, error, nonText };
   }
   return {
     head: truncateText(text, RESULT_HEAD, "start").text,
     tail: truncateText(text, RESULT_TAIL, "end").text,
     error,
+    nonText,
   };
 }

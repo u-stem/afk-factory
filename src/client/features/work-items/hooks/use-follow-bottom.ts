@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef } from "react";
 
-import { shouldStickToBottom } from "@/client/features/work-items/lib/work-log";
+import {
+  type LogPosition,
+  shouldFollow,
+} from "@/client/features/work-items/lib/work-log";
 
 // 新しい行が高さを伸ばして入る間(`ROW_PRESENCE`)、終わりへ付いていく時間(ms)。伸びきる前に1回だけ動かすと、終わりに届かないため。
 const FOLLOW_DURATION_MS = 400;
@@ -20,18 +23,27 @@ function viewport() {
 /**
  * 件が増えたとき、画面が終わりにいれば、増えた分の終わりへ付いていく。終わりにいなければ、動かさない。
  *
- * 終わりにいるかは、描き直す前の画面で決める(描いた後は、増えた分だけ、終わりから離れて見える)。
- * 最初に開いたときと、件が増えないときは、動かさない。
+ * 付いていくかは、描き直す前の画面で決める(描いた後は、増えた分だけ、終わりから離れて見える)。決め方は `shouldFollow` にある。
+ * 最初に開いたとき、実行を替えたとき、件が増えないとき、`enabled` でないときは、動かさない。
  * 付いていく間に人がスクロールしたら、すぐやめる。
  *
- * @param count 件の数。
+ * @param position 見せている実行の ID と、件の数。
+ * @param enabled 付いていってよいか。見せている実行が進行中のときだけ真にする。
  */
-export function useFollowBottom(count: number): void {
-  const seen = useRef(count);
+export function useFollowBottom(position: LogPosition, enabled: boolean): void {
+  const seen = useRef(position);
   const follow = useRef(false);
-  if (seen.current !== count) {
-    if (count > seen.current) follow.current = shouldStickToBottom(viewport());
-    seen.current = count;
+  if (
+    seen.current.runId !== position.runId ||
+    seen.current.count !== position.count
+  ) {
+    follow.current = shouldFollow({
+      previous: seen.current,
+      next: position,
+      enabled,
+      metrics: viewport,
+    });
+    seen.current = position;
   }
   useLayoutEffect(() => {
     if (!follow.current) return;
@@ -55,5 +67,5 @@ export function useFollowBottom(count: number): void {
     };
     step();
     return () => cancelAnimationFrame(frame);
-  }, [count]);
+  }, [position.runId, position.count]);
 }

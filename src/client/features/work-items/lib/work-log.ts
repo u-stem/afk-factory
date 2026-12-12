@@ -11,6 +11,9 @@ export const WORK_LOG_TEXTS = {
   headCut: "長いため、前の部分を省いています。",
   cut: "長いため、後ろを省いています。",
   omitted: "（途中を省いています）",
+  nonText: "文でない中身は、省いています。",
+  tooLong: "長いため、表示できる部分がありません。",
+  unnamedTool: "名前を読めない道具",
   noOutput: "出力はありません。",
   noResult: "結果はありません。",
   pending: "結果待ち",
@@ -148,31 +151,40 @@ export type ToolResultView =
   | { readonly kind: "empty"; readonly error: boolean }
   | {
       readonly kind: "text";
+      /** 先頭の文。文でない中身だけの結果では、空の文字列。 */
       readonly head: string;
       /** null でなければ、真ん中を省いている。`head` の後に、省いたことを示して、続ける。 */
       readonly tail: string | null;
+      /** 文でない中身を省いたか。省いたことは、箱の外に書く。 */
+      readonly nonText: boolean;
       readonly error: boolean;
     };
 
 /**
  * 道具の結果を、見せ方に決める。
  *
+ * 文も、省いた文でない中身もない結果は、`empty` にする。
+ *
  * @param result 件の結果。
  * @param pending 結果をまだ待っているか(`pendingToolIndexes`)。
+ * @returns 結果がなければ、待っているときは `pending`、待たずに終わったときは `missing`。
  */
 export function toolResultView(
   result: ToolEntry["result"],
   pending: boolean,
 ): ToolResultView {
-  if (result === null)
+  if (result === null) {
     return pending ? { kind: "pending" } : { kind: "missing" };
-  if (result.head === "" && (result.tail === null || result.tail === "")) {
+  }
+  const hasText = result.head !== "" || (result.tail ?? "") !== "";
+  if (!hasText && !result.nonText) {
     return { kind: "empty", error: result.error };
   }
   return {
     kind: "text",
     head: result.head,
     tail: result.tail,
+    nonText: result.nonText,
     error: result.error,
   };
 }
@@ -184,6 +196,7 @@ export type ToolMark = "pending" | "error" | null;
  * 道具の行の見出しに添える印を決める。色だけでなく、文字でも伝える。
  *
  * @param view 結果の見せ方。
+ * @returns 結果を待っていれば `pending`、エラーの結果なら `error`、ほかは null。
  */
 export function toolMarkOf(view: ToolResultView): ToolMark {
   if (view.kind === "pending") return "pending";
@@ -214,4 +227,100 @@ export function shouldStickToBottom(metrics: ScrollMetrics): boolean {
     metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight <=
     FOLLOW_TOLERANCE_PX
   );
+}
+
+/** 件がないときに、画面が書く1文の種類。 */
+export type LogEmptyNotice = "empty" | "too_long";
+
+/**
+ * 件がないときに書く文を決める。
+ *
+ * 大きいために先頭を読んでおらず、1行も読めなかったときは、「まだありません」とは言わず、長くて見せられないことを書く。
+ *
+ * @param log 見せる作業ログの、件の数と、先頭を読んでいないか。
+ * @returns 件があれば null。
+ */
+export function emptyNoticeOf(log: {
+  readonly entryCount: number;
+  readonly headCut: boolean;
+}): LogEmptyNotice | null {
+  if (log.entryCount > 0) return null;
+  return log.headCut ? "too_long" : "empty";
+}
+
+/**
+ * 先頭を読んでいないことを、上に書くか。件があるときだけ書く。件がないときは、`emptyNoticeOf` の文が伝える。
+ *
+ * @param log 見せる作業ログの、件の数と、先頭を読んでいないか。
+ */
+export function showsHeadCutNote(log: {
+  readonly entryCount: number;
+  readonly headCut: boolean;
+}): boolean {
+  return log.headCut && log.entryCount > 0;
+}
+
+/**
+ * 行を開閉する状態の鍵を作る。実行をまたいで、同じ鍵にならないよう、実行の ID を前に置く。
+ *
+ * @param runId 見せている実行の ID。
+ * @param entryId 件の鍵(`WorkLogEntry` の `id`)。
+ * @returns 開いている行の集合に入れる鍵。
+ */
+export function logEntryKey(runId: string, entryId: string): string {
+  return `${runId}:${entryId}`;
+}
+
+/**
+ * 同じ鍵の2つの件が、描き直さなくてよいほど同じかを決める。
+ *
+ * 件の中身は、足された後に変わらない。変わりうるのは、道具の結果が届くことだけなので、道具の結果だけを比べる。
+ *
+ * @param before 前に読んだ件。
+ * @param after 読み直した件。
+ * @returns 同じ件(鍵、種類、道具の結果が同じ)なら true。
+ */
+export function sameLogEntry(
+  before: WorkLogEntry,
+  after: WorkLogEntry,
+): boolean {
+  if (before === after) return true;
+  if (before.id !== after.id || before.kind !== after.kind) return false;
+  if (before.kind !== "tool" || after.kind !== "tool") return true;
+  const a = before.result;
+  const b = after.result;
+  if (a === null || b === null) return a === b;
+  return (
+    a.head === b.head &&
+    a.tail === b.tail &&
+    a.error === b.error &&
+    a.nonText === b.nonText
+  );
+}
+
+/** 作業ログを見せている実行と、件の数。 */
+export type LogPosition = {
+  readonly runId: string | null;
+  readonly count: number;
+};
+
+/**
+ * 件が足されたとき、増えた分の終わりへ付いていくかを決める。
+ *
+ * 付いていくのは、進行中の実行(`enabled`)で、同じ実行の件が増え、画面が終わりにいたときだけである。
+ * 実行を替えたときは、新しい基準を記録するだけで、動かさない。終わった実行にも付いていかない。
+ * 終わりにいるかは、増えたときだけ測る。
+ *
+ * @param input `previous` と `next` は、描き直す前と後の、実行と件の数。`enabled` は、見せている実行が進行中か。`metrics` は、ページのスクロールの位置と大きさを測る関数。
+ * @returns 終わりへ付いていくなら true。
+ */
+export function shouldFollow(input: {
+  readonly previous: LogPosition;
+  readonly next: LogPosition;
+  readonly enabled: boolean;
+  readonly metrics: () => ScrollMetrics;
+}): boolean {
+  if (!input.enabled || input.previous.runId !== input.next.runId) return false;
+  if (input.next.count <= input.previous.count) return false;
+  return shouldStickToBottom(input.metrics());
 }

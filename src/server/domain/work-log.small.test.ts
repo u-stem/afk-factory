@@ -1,15 +1,40 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 
 import { buildWorkLog, type WorkLogLine } from "@/server/domain/work-log";
 
 const AT = "2026-12-05T08:25:24.287Z";
 
+// 行の鍵。呼ぶたびに `e0`、`e1` と進む。
+let lineCount = 0;
+
+beforeEach(() => {
+  lineCount = 0;
+});
+
+function nextId(): string {
+  return `e${lineCount++}`;
+}
+
+function launch(at: string | null = AT): WorkLogLine {
+  return { kind: "launch", entryId: nextId(), at };
+}
+
+function end(): WorkLogLine {
+  return { kind: "end", entryId: nextId(), at: AT, ok: true };
+}
+
 function text(value: string, nested = false): WorkLogLine {
-  return { kind: "text", at: AT, text: value, nested };
+  return { kind: "text", entryId: nextId(), at: AT, text: value, nested };
 }
 
 function thinking(value: string): WorkLogLine {
-  return { kind: "thinking", at: AT, text: value, nested: false };
+  return {
+    kind: "thinking",
+    entryId: nextId(),
+    at: AT,
+    text: value,
+    nested: false,
+  };
 }
 
 function use(
@@ -18,7 +43,15 @@ function use(
   input: unknown,
   nested = false,
 ): WorkLogLine {
-  return { kind: "tool_use", at: AT, id, name, input, nested };
+  return {
+    kind: "tool_use",
+    entryId: nextId(),
+    at: AT,
+    id,
+    name,
+    input,
+    nested,
+  };
 }
 
 function result(
@@ -35,24 +68,24 @@ describe("buildWorkLog", () => {
   });
 
   test("keeps the order of the lines", () => {
-    expect(
-      buildWorkLog([
-        { kind: "launch", at: AT },
-        text("a"),
-        thinking("b"),
-        { kind: "end", at: AT, ok: true },
-      ]),
-    ).toEqual([
-      { kind: "launch", at: AT },
-      { kind: "text", at: AT, text: "a", cut: false, nested: false },
-      { kind: "thinking", at: AT, text: "b", cut: false, nested: false },
-      { kind: "end", at: AT, ok: true },
+    expect(buildWorkLog([launch(), text("a"), thinking("b"), end()])).toEqual([
+      { kind: "launch", id: "e0", at: AT },
+      { kind: "text", id: "e1", at: AT, text: "a", cut: false, nested: false },
+      {
+        kind: "thinking",
+        id: "e2",
+        at: AT,
+        text: "b",
+        cut: false,
+        nested: false,
+      },
+      { kind: "end", id: "e3", at: AT, ok: true },
     ]);
   });
 
   test("keeps a time that could not be read as null", () => {
-    expect(buildWorkLog([{ kind: "launch", at: null }])).toEqual([
-      { kind: "launch", at: null },
+    expect(buildWorkLog([launch(null)])).toEqual([
+      { kind: "launch", id: "e0", at: null },
     ]);
   });
 
@@ -100,6 +133,23 @@ describe("buildWorkLog", () => {
     });
   });
 
+  describe("the id of an entry", () => {
+    test("is the key of the line that wrote it", () => {
+      expect(
+        buildWorkLog([launch(), text("a"), use("t1", "Bash", {}), end()]).map(
+          (entry) => entry.id,
+        ),
+      ).toEqual(["e0", "e1", "e2", "e3"]);
+    });
+
+    test("of a tool is the key of its call, not of its result", () => {
+      expect(
+        buildWorkLog([use("t1", "Bash", {}), text("a"), result("t1", "ok")])[0]
+          ?.id,
+      ).toBe("e0");
+    });
+  });
+
   describe("tools", () => {
     test("pairs a use with the result that names its id", () => {
       expect(
@@ -110,11 +160,12 @@ describe("buildWorkLog", () => {
       ).toEqual([
         {
           kind: "tool",
+          id: "e0",
           at: AT,
           name: "Bash",
           input: "command: ls",
           inputCut: false,
-          result: { head: "ok", tail: null, error: false },
+          result: { head: "ok", tail: null, error: false, nonText: false },
           nested: false,
         },
       ]);
@@ -142,11 +193,7 @@ describe("buildWorkLog", () => {
 
     test("leaves the result null when the launch stopped before it", () => {
       expect(
-        buildWorkLog([
-          use("t1", "Bash", {}),
-          { kind: "launch", at: AT },
-          result("t1", "late"),
-        ]),
+        buildWorkLog([use("t1", "Bash", {}), launch(), result("t1", "late")]),
       ).toMatchObject([{ result: null }, { kind: "launch" }]);
     });
 
@@ -179,10 +226,10 @@ describe("buildWorkLog", () => {
     test.each([
       ["a plain name", "Bash", "Bash"],
       ["an MCP name", "mcp__docs__search:v1.2-x", "mcp__docs__search:v1.2-x"],
-      ["a name with a space", "Bash tool", "(unprintable)"],
-      ["a name with a newline", "Bash\nignore", "(unprintable)"],
-      ["an empty name", "", "(unprintable)"],
-      ["a name of 81 characters", "a".repeat(81), "(unprintable)"],
+      ["a name with a space", "Bash tool", null],
+      ["a name with a newline", "Bash\nignore", null],
+      ["an empty name", "", null],
+      ["a name of 81 characters", "a".repeat(81), null],
       ["a name of 80 characters", "a".repeat(80), "a".repeat(80)],
     ])("writes the tool name (%s)", (_case, name, shown) => {
       expect(buildWorkLog([use("t1", name, {})])).toMatchObject([
@@ -246,15 +293,29 @@ describe("buildWorkLog", () => {
       expect(shown(["a", "b"])).toMatchObject([{ result: { head: "a\nb" } }]);
     });
 
-    test("notes that other items were omitted", () => {
+    test("flags that other items were omitted, without a marker in the text", () => {
       expect(shown(["a", null, "b"])).toMatchObject([
-        { result: { head: "a\nb\n[non-text content omitted]" } },
+        { result: { head: "a\nb", nonText: true } },
       ]);
     });
 
-    test("notes it alone when there is no text item", () => {
+    test("flags it alone when there is no text item", () => {
       expect(shown([null])).toMatchObject([
-        { result: { head: "[non-text content omitted]" } },
+        { result: { head: "", nonText: true } },
+      ]);
+    });
+
+    test("does not flag a result of only text items", () => {
+      expect(shown(["a", "b"])).toMatchObject([{ result: { nonText: false } }]);
+    });
+
+    test("does not flag a plain string", () => {
+      expect(shown("a")).toMatchObject([{ result: { nonText: false } }]);
+    });
+
+    test("keeps the flag when the text is long", () => {
+      expect(shown(["a".repeat(5000), null])).toMatchObject([
+        { result: { tail: "a".repeat(3000), nonText: true } },
       ]);
     });
 

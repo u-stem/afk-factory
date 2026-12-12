@@ -16,7 +16,7 @@ function entriesOf(
   const lines = workLines({ title: "題", flavor, pending, now: NOW });
   return buildWorkLog(
     [LAUNCH_LINE, ...lines.map((line) => JSON.stringify(line))].flatMap(
-      parseWorkLogLine,
+      (line, index) => parseWorkLogLine(line, index),
     ),
   );
 }
@@ -52,6 +52,14 @@ describe("workLines of an implementation", () => {
     expect(tools(entries).some((entry) => entry.result?.tail != null)).toBe(
       true,
     );
+  });
+
+  test("has a result of only non-text content", () => {
+    expect(
+      tools(entries).some(
+        (entry) => entry.result?.nonText === true && entry.result.head === "",
+      ),
+    ).toBe(true);
   });
 
   test("has a line written inside a sub-agent", () => {

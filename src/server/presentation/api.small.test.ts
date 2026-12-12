@@ -113,16 +113,20 @@ const HELD_HEAD = "b".repeat(40);
 // 画面が読む型(`@/shared/api-types`)で書き、応答の型が、この形を受け入れることも確かめる。
 const WORK_LOG_TOOL: WorkLogEntry = {
   kind: "tool",
+  id: "310:0",
   at: "2026-12-05T08:25:27.422Z",
   name: "Bash",
   input: "command: ls",
   inputCut: false,
-  result: { head: "a.ts", tail: null, error: false },
+  result: { head: "a.ts", tail: null, error: false, nonText: false },
   nested: false,
 };
 
 const WORK_LOG: WorkLog = {
-  entries: [{ kind: "launch", at: "2026-12-05T08:25:24.287Z" }, WORK_LOG_TOOL],
+  entries: [
+    { kind: "launch", id: "0:0", at: "2026-12-05T08:25:24.287Z" },
+    WORK_LOG_TOOL,
+  ],
   headCut: false,
 };
 

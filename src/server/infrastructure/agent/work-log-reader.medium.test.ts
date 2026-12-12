@@ -42,6 +42,14 @@ function texts(lines: readonly { readonly kind: string }[]): string[] {
   );
 }
 
+function entryIds(lines: readonly object[]): string[] {
+  return lines.flatMap((entry) =>
+    "entryId" in entry && typeof entry.entryId === "string"
+      ? [entry.entryId]
+      : [],
+  );
+}
+
 function reader(maxBytes?: number) {
   return createWorkLogReader({ dirs: { runs: runsDir }, maxBytes });
 }
@@ -51,6 +59,52 @@ describe("createWorkLogReader", () => {
     expect(await reader().read("0190a3b4-0000-7000-8000-000000000000")).toEqual(
       { lines: [], headCut: false },
     );
+  });
+
+  // 大きさを読んだ後に、ファイルが消える(作業項目を完全に消す)場面。
+  function vanishing(error: unknown) {
+    return createWorkLogReader({
+      dirs: { runs: runsDir },
+      openFile: () => ({
+        size: 100,
+        slice: () => ({ arrayBuffer: () => Promise.reject(error) }),
+      }),
+    });
+  }
+
+  test("returns nothing when the file disappears while it is read", async () => {
+    const missing = Object.assign(new Error("gone"), { code: "ENOENT" });
+
+    expect(await vanishing(missing).read(RUN_ID)).toEqual({
+      lines: [],
+      headCut: false,
+    });
+  });
+
+  test("does not hide a failure other than a missing file", async () => {
+    const denied = Object.assign(new Error("denied"), { code: "EACCES" });
+
+    const failure = await vanishing(denied)
+      .read(RUN_ID)
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+    expect(failure).toBe(denied);
+  });
+
+  test("does not hide a failure that has no error code", async () => {
+    const odd = new Error("odd");
+
+    const failure = await vanishing(odd)
+      .read(RUN_ID)
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+    expect(failure).toBe(odd);
   });
 
   test("returns nothing for an empty file", async () => {
@@ -65,6 +119,18 @@ describe("createWorkLogReader", () => {
     const { lines } = await reader().read(RUN_ID);
 
     expect(texts(lines)).toEqual(["one", "two"]);
+  });
+
+  test("keys each line by its byte offset in the file", async () => {
+    const first = assistantText("あ");
+    write(first + assistantText("two"));
+
+    const { lines } = await reader().read(RUN_ID);
+
+    expect(entryIds(lines)).toEqual([
+      "0:0",
+      `${new TextEncoder().encode(first).length}:0`,
+    ]);
   });
 
   test("does not cut a file that fits", async () => {
@@ -124,6 +190,14 @@ describe("createWorkLogReader", () => {
       const { lines } = await reader(limit).read(RUN_ID);
 
       expect(texts(lines)).toEqual(["third"]);
+    });
+
+    test("keys a line by the same offset as when the whole file is read", async () => {
+      write(FIRST + SECOND + THIRD);
+
+      const { lines } = await reader(THIRD.length + 3).read(RUN_ID);
+
+      expect(entryIds(lines)).toEqual([`${FIRST.length + SECOND.length}:0`]);
     });
 
     test("marks that the head was cut", async () => {

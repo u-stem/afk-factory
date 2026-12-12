@@ -6,6 +6,9 @@ import { isErrorResult } from "@/server/infrastructure/agent/stream-json";
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、作業ログが読むものの形。
 // 形は claude 2.1.340 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
 // 時刻は、`system` と `result` の行が `written_at` に、`assistant` と `user` の行が `timestamp` に持つ。
+// `system/init` と `result` の形は、`stream-json.ts` も読む。あちらは、判断に使う項目が欠けた行を捨てる厳しい読み方で、
+// こちらは、画面に出すだけなので、`type` と `subtype` だけで読む。厳しさが違うので、形は共有しない。
+// 同じ行を両方に通して、食い違いを見つけるテストは `stream-line-shapes.small.test.ts` にある。
 
 const initSchema = z.object({
   type: z.literal("system"),
@@ -81,6 +84,11 @@ function resultPart(item: unknown): string | null {
   return text.success ? text.data.text : null;
 }
 
+// 件の鍵。行のファイルの中の位置(バイト)と、行の中の項目の位置を、`:` でつなぐ。
+function entryIdOf(offset: number, index: number): string {
+  return `${offset}:${index}`;
+}
+
 /**
  * stream-json の1行から、作業ログの素材を読む。
  *
@@ -88,9 +96,13 @@ function resultPart(item: unknown): string | null {
  * ほかの行と項目、壊れた行は、読み飛ばす。投げない。
  *
  * @param line 改行を除いた1行。
+ * @param offset 行の先頭の、ファイルの中の位置(バイト)。件の鍵に使う。
  * @returns 1行から読めた素材。1つの `assistant` の行は、項目の数だけ返す。何も読めなければ空。
  */
-export function parseWorkLogLine(line: string): readonly WorkLogLine[] {
+export function parseWorkLogLine(
+  line: string,
+  offset: number,
+): readonly WorkLogLine[] {
   let json: unknown;
   try {
     json = JSON.parse(line);
@@ -102,11 +114,18 @@ export function parseWorkLogLine(line: string): readonly WorkLogLine[] {
   const event = parsed.data;
   switch (event.type) {
     case "system":
-      return [{ kind: "launch", at: toIsoTime(event.written_at) }];
+      return [
+        {
+          kind: "launch",
+          entryId: entryIdOf(offset, 0),
+          at: toIsoTime(event.written_at),
+        },
+      ];
     case "result":
       return [
         {
           kind: "end",
+          entryId: entryIdOf(offset, 0),
           at: toIsoTime(event.written_at),
           ok: !isErrorResult(event),
         },
@@ -114,27 +133,41 @@ export function parseWorkLogLine(line: string): readonly WorkLogLine[] {
     case "assistant": {
       const at = toIsoTime(event.timestamp);
       const nested = isNested(event.parent_tool_use_id);
-      return event.message.content.flatMap((raw): readonly WorkLogLine[] => {
-        const item = assistantItemSchema.safeParse(raw);
-        if (!item.success) return [];
-        switch (item.data.type) {
-          case "text":
-            return [{ kind: "text", at, text: item.data.text, nested }];
-          case "thinking":
-            return [{ kind: "thinking", at, text: item.data.thinking, nested }];
-          case "tool_use":
-            return [
-              {
-                kind: "tool_use",
-                at,
-                id: item.data.id,
-                name: item.data.name,
-                input: item.data.input,
-                nested,
-              },
-            ];
-        }
-      });
+      return event.message.content.flatMap(
+        (raw, index): readonly WorkLogLine[] => {
+          const item = assistantItemSchema.safeParse(raw);
+          if (!item.success) return [];
+          const entryId = entryIdOf(offset, index);
+          switch (item.data.type) {
+            case "text":
+              return [
+                { kind: "text", entryId, at, text: item.data.text, nested },
+              ];
+            case "thinking":
+              return [
+                {
+                  kind: "thinking",
+                  entryId,
+                  at,
+                  text: item.data.thinking,
+                  nested,
+                },
+              ];
+            case "tool_use":
+              return [
+                {
+                  kind: "tool_use",
+                  entryId,
+                  at,
+                  id: item.data.id,
+                  name: item.data.name,
+                  input: item.data.input,
+                  nested,
+                },
+              ];
+          }
+        },
+      );
     }
     case "user":
       return event.message.content.flatMap((raw): readonly WorkLogLine[] => {
