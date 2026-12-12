@@ -417,7 +417,7 @@ describe("attemptPostNote", () => {
         "continued",
       ),
     ).toBe(
-      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。この回の投稿は、修正の後の再レビューに進んだので、もう試しません。",
+      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。この回の投稿は修正の後の再レビューに進んだので試し直しません。",
     );
   });
 
@@ -427,13 +427,13 @@ describe("attemptPostNote", () => {
         reviewed({ state: "waiting_pending_review" }),
         "continued",
       ),
-    ).toEndWith("もう試しません。");
+    ).toEndWith("試し直しません。");
   });
 
   test("tells the same for a post whose outcome is not known yet", () => {
     expect(
       attemptPostNote(reviewed({ state: "unknown" }), "continued"),
-    ).toEndWith("もう試しません。");
+    ).toEndWith("試し直しません。");
   });
 
   test("does not add it to a post that was held and is not retried anyway", () => {
@@ -451,7 +451,7 @@ describe("attemptPostNote", () => {
         reviewed({ state: "failed", final: true, attempts: 3 }),
         "continued",
       ),
-    ).not.toEndWith("もう試しません。");
+    ).not.toEndWith("試し直しません。");
   });
 
   test("does not add it to a post whose check ended", () => {
@@ -460,7 +460,7 @@ describe("attemptPostNote", () => {
         reviewed({ state: "unknown", reason: "unknown_expired" }),
         "continued",
       ),
-    ).not.toEndWith("もう試しません。");
+    ).not.toEndWith("試し直しません。");
   });
 
   test("tells that a draft was discarded on GitHub", () => {
