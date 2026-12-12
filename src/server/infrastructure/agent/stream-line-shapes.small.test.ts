@@ -35,64 +35,72 @@ function result(extra: object) {
   });
 }
 
+// 読み手ごとの、行の読み方。どちらの読み手で落ちたかが、テストの名前に出るようにする。
+const FACTORY_KIND = (line: string) => parseStreamLine(line)?.type;
+const WORK_LOG_KINDS = (line: string) =>
+  parseWorkLogLine(line, 0).map((entry) => entry.kind);
+
+function judgedAs(line: string): string | undefined {
+  const event = parseStreamLine(line);
+  return event?.type === "result" ? judgeResult(event).kind : undefined;
+}
+
+function endedOk(line: string): boolean | undefined {
+  const end = parseWorkLogLine(line, 0).find((entry) => entry.kind === "end");
+  return end?.kind === "end" ? end.ok : undefined;
+}
+
 describe("a system/init line", () => {
   test("is read by the reader of the factory", () => {
-    expect(parseStreamLine(INIT)?.type).toBe("system");
+    expect(FACTORY_KIND(INIT)).toBe("system");
   });
 
   test("is read by the reader of the work log as a launch", () => {
-    expect(parseWorkLogLine(INIT, 0)).toMatchObject([{ kind: "launch" }]);
+    expect(WORK_LOG_KINDS(INIT)).toEqual(["launch"]);
   });
 
   // 作業ログは、画面に出すだけなので、判断に使う項目が欠けた行も読む。
-  test("that lacks the fields the factory decides with is read only by the work log", () => {
-    const minimal = '{"type":"system","subtype":"init"}';
+  describe("that lacks the fields the factory decides with", () => {
+    const MINIMAL = '{"type":"system","subtype":"init"}';
 
-    expect([
-      parseStreamLine(minimal) === undefined,
-      parseWorkLogLine(minimal, 0).length,
-    ]).toEqual([true, 1]);
+    test("is not read by the reader of the factory", () => {
+      expect(FACTORY_KIND(MINIMAL)).toBeUndefined();
+    });
+
+    test("is still read by the reader of the work log", () => {
+      expect(WORK_LOG_KINDS(MINIMAL)).toEqual(["launch"]);
+    });
   });
 });
 
 describe("a result line", () => {
-  test("is read by both readers", () => {
-    const line = result({});
-
-    expect([
-      parseStreamLine(line)?.type,
-      parseWorkLogLine(line, 0).map((entry) => entry.kind),
-    ]).toEqual(["result", ["end"]]);
+  test("is read by the reader of the factory", () => {
+    expect(FACTORY_KIND(result({}))).toBe("result");
   });
 
-  test.each([
+  test("is read by the reader of the work log as an end", () => {
+    expect(WORK_LOG_KINDS(result({}))).toEqual(["end"]);
+  });
+
+  test("that succeeds is a completion for the factory", () => {
+    expect(judgedAs(result({}))).toBe("completed");
+  });
+
+  test("that succeeds is an end that is ok for the work log", () => {
+    expect(endedOk(result({}))).toBe(true);
+  });
+
+  describe.each([
     ["is_error", { is_error: true }],
     ["an error subtype", { subtype: "error_during_execution" }],
     ["the budget subtype", { subtype: "error_max_budget_usd" }],
-  ])(
-    "that ends in failure (%s) is a failure for both readers",
-    (_case, extra) => {
-      const line = result(extra);
-      const event = parseStreamLine(line);
+  ])("that ends in failure (%s)", (_case, extra) => {
+    test("is not a completion for the factory", () => {
+      expect(judgedAs(result(extra))).not.toBe("completed");
+    });
 
-      expect([
-        event?.type === "result" && judgeResult(event).kind !== "completed",
-        parseWorkLogLine(line, 0).some(
-          (entry) => entry.kind === "end" && !entry.ok,
-        ),
-      ]).toEqual([true, true]);
-    },
-  );
-
-  test("that succeeds is a success for both readers", () => {
-    const line = result({});
-    const event = parseStreamLine(line);
-
-    expect([
-      event?.type === "result" && judgeResult(event).kind === "completed",
-      parseWorkLogLine(line, 0).some(
-        (entry) => entry.kind === "end" && entry.ok,
-      ),
-    ]).toEqual([true, true]);
+    test("is an end that is not ok for the work log", () => {
+      expect(endedOk(result(extra))).toBe(false);
+    });
   });
 });
