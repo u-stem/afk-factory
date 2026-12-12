@@ -80,6 +80,8 @@ const DETAIL: WorkItemDetail = {
   relabelKept: false,
   review: null,
   originItem: null,
+  cause: null,
+  defects: [],
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -1559,6 +1561,46 @@ describe("tools/call: results", () => {
     });
   });
 
+  test("returns the links of a bug and its cause without their titles", async () => {
+    const link = { id: OTHER_ID, number: 3, title: "Cause", status: "done" };
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({
+        ...DETAIL,
+        cause: { ...link, status: "done" },
+        defects: [{ ...link, number: 4, status: "todo" }],
+      }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent).toMatchObject({
+      item: {
+        cause: { id: OTHER_ID, number: 3, status: "done" },
+        defects: [{ id: OTHER_ID, number: 4, status: "todo" }],
+      },
+    });
+  });
+
+  test("does not return the title of a linked item", async () => {
+    const { useCases } = fakeUseCases({
+      getWorkItem: () => ({
+        ...DETAIL,
+        cause: {
+          id: OTHER_ID,
+          number: 3,
+          title: "Linked title",
+          status: "done",
+        },
+      }),
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(JSON.stringify(result.structuredContent?.item)).not.toContain(
+      "Linked title",
+    );
+  });
+
   test("returns the item with its runs", async () => {
     const { useCases } = fakeUseCases({ listRuns: () => [FAILED_RUN] });
 
@@ -1579,6 +1621,8 @@ describe("tools/call: results", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        cause: null,
+        defects: [],
         createdAt: "2026-12-01T09:00:00.123Z",
         updatedAt: "2026-12-01T10:30:00.456Z",
       },

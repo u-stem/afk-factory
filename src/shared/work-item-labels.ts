@@ -71,6 +71,8 @@ export const ATTRIBUTE_LABELS = {
   pullRequest: "PR",
   review: "レビュー",
   originItem: "元の項目",
+  cause: FIELD_LABELS.causedBy,
+  defects: "見つかった不具合",
   product: FIELD_LABELS.productId,
   repository: FIELD_LABELS.repository,
   source: "追加元",

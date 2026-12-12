@@ -424,6 +424,57 @@ describe("createSqliteWorkItemRepository", () => {
     expect(repository.findById("bug")?.causedBy).toBeNull();
   });
 
+  test("lists the bugs that point at an item, oldest number first", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug-b"), kind: "bug", causedBy: "cause" });
+    repository.add({ ...newItem("bug-a"), kind: "bug", causedBy: "cause" });
+
+    expect(repository.listDefects("cause").map((link) => link.id)).toEqual([
+      "bug-b",
+      "bug-a",
+    ]);
+  });
+
+  test("lists the number, the title and the status of a bug that points at an item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+
+    expect(repository.listDefects("cause")).toEqual([
+      { id: "bug", number: 2, title: "Title of bug", status: "todo" },
+    ]);
+  });
+
+  test("leaves out a bug that was deleted", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+    repository.markDeleted("bug", DELETED_AT);
+
+    expect(repository.listDefects("cause")).toEqual([]);
+  });
+
+  test("leaves out the bugs of another cause", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add(newItem("other"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "other" });
+
+    expect(repository.listDefects("cause")).toEqual([]);
+  });
+
+  test("fails with the id of a bug whose status is not valid", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+    db.run(sql`UPDATE work_items SET status = 'unknown' WHERE id = 'bug'`);
+
+    expect(() => repository.listDefects("cause")).toThrow(
+      "Invalid work item row bug: status invalid_value",
+    );
+  });
+
   test("keeps the position, status, and creation time on update", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));

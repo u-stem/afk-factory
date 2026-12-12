@@ -103,6 +103,7 @@ import { isFinalReviewPost } from "@/server/domain/review-post";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
+import type { WorkItemLink } from "@/server/domain/work-item";
 import {
   isReady,
   type WorkItemReadiness,
@@ -545,6 +546,16 @@ export function toSummaryResponse(item: ListedWorkItem) {
   };
 }
 
+// 原因の項目と不具合の項目が、互いを指すリンク。
+function toLinkResponse(link: WorkItemLink) {
+  return {
+    id: link.id,
+    number: link.number,
+    title: link.title,
+    status: link.status,
+  };
+}
+
 // リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
 // 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
 export function toDetailResponse(item: WorkItemDetail) {
@@ -633,6 +644,10 @@ export function toDetailResponse(item: WorkItemDetail) {
       item.originItem === null
         ? null
         : { id: item.originItem.id, number: item.originItem.number },
+    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面と CLI が、「原因の項目」の行を出す。MCP の入口には、タイトルを除いて出す。
+    cause: item.cause === null ? null : toLinkResponse(item.cause),
+    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
+    defects: item.defects.map(toLinkResponse),
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

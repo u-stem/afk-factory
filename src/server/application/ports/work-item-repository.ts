@@ -12,6 +12,7 @@ import type {
   ValidWorkItemInput,
   WorkItem,
   WorkItemKind,
+  WorkItemLink,
   WorkItemSource,
   WorkItemStatus,
   WorkItemSummary,
@@ -21,7 +22,7 @@ import type {
   StatusChangeReason,
 } from "@/server/domain/work-item-status";
 
-/** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリと、その時刻。 */
+/** 書き換える値。タイトル、種別、説明、プロダクト、リポジトリ、原因の項目と、その時刻。 */
 export type WorkItemUpdate = ValidWorkItemInput & {
   readonly updatedAt: Date;
 };
@@ -134,7 +135,14 @@ export interface WorkItemRepository {
    */
   findIdByNumber(number: number): string | undefined;
 
-  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
+  /**
+   * 削除の印のない項目のうち、`causeId` の項目を原因として結んだ不具合の項目を、古い順に返す。
+   *
+   * 古い順は、番号の小さい順である。削除の印のある項目は返さない。
+   */
+  listDefects(causeId: string): WorkItemLink[];
+
+  /** 削除の印のない項目の、タイトル、種別、説明、プロダクト、リポジトリ、原因の項目、更新日時を書き換える。並び順、状態、登録日時には触れない。 */
   update(id: string, values: WorkItemUpdate): void;
 
   /** 削除の印のない項目に、印を付ける。付けたら true、項目がないか印が付いていれば false を返す。 */

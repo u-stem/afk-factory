@@ -784,6 +784,8 @@ describe("assembled API", () => {
         relabelKept: false,
         review: null,
         originItem: null,
+        cause: null,
+        defects: [],
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,
@@ -1828,6 +1830,51 @@ describe("assembled work item cause API", () => {
     });
 
     expect(response.status).toBe(400);
+  });
+
+  test("shows the cause on the detail of a bug", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      cause: {
+        id: causeId,
+        number: 1,
+        title: "Add a work item",
+        status: "todo",
+      },
+    });
+  });
+
+  test("shows the bugs on the detail of the cause, oldest first", async () => {
+    const causeId = await addItem();
+    const first = await addBug({ title: "First", causedBy: causeId });
+    const second = await addBug({ title: "Second", causedBy: causeId });
+
+    expect(await get(`/api/work-items/${causeId}`)).toMatchObject({
+      defects: [
+        { id: first, number: 2, title: "First" },
+        { id: second, number: 3, title: "Second" },
+      ],
+    });
+  });
+
+  test("shows no cause after the cause was deleted", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+    await remove(causeId);
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({ cause: null });
+  });
+
+  test("shows no bug that was deleted on the detail of the cause", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+    await remove(id);
+
+    expect(await get(`/api/work-items/${causeId}`)).toMatchObject({
+      defects: [],
+    });
   });
 
   test("sets the cause of a bug by an edit", async () => {

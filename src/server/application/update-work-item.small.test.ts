@@ -155,6 +155,7 @@ function setUp(
     startContinuation: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
+    listDefects: () => [],
   };
   const updateWorkItem = createUpdateWorkItem({
     repository,

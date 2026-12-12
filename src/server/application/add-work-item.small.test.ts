@@ -79,6 +79,7 @@ function setUp(others: readonly WorkItem[] = []) {
     startContinuation: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
+    listDefects: () => [],
   };
   let issued = 0;
   const addWorkItem = createAddWorkItem({

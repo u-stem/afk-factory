@@ -34,6 +34,7 @@ function setUp(result: MoveResult) {
     startContinuation: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
+    listDefects: () => [],
   };
   return { moveWorkItem: createMoveWorkItem({ repository }), calls };
 }

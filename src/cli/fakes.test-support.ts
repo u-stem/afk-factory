@@ -228,6 +228,8 @@ export function detail(
     relabelKept: false,
     review: null,
     originItem: null,
+    cause: null,
+    defects: [],
     doneReason: null,
     issueClose: null,
     changeRequest: null,

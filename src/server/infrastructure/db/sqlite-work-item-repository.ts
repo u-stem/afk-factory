@@ -358,6 +358,30 @@ export function createSqliteWorkItemRepository(
         .get()?.id;
     },
 
+    listDefects(causeId) {
+      return db
+        .select({
+          id: workItems.id,
+          number: workItems.number,
+          title: workItems.title,
+          status: workItems.status,
+        })
+        .from(workItems)
+        .where(and(eq(workItems.causedByWorkItemId, causeId), ALIVE))
+        .orderBy(asc(workItems.number))
+        .all()
+        .map((row) => {
+          const { status } = row;
+          // 状態は DB では検査しない文字列なので、読み戻すときに確かめる。
+          if (!isWorkItemStatus(status)) {
+            throw new Error(
+              `Invalid work item row ${row.id}: status invalid_value`,
+            );
+          }
+          return { ...row, status };
+        });
+    },
+
     update(id, values) {
       db.update(workItems)
         .set({

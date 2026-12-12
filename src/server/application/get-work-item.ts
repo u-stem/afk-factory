@@ -54,7 +54,12 @@ import {
 } from "@/server/domain/issue-closure";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
-import { followsPullRequest, type WorkItem } from "@/server/domain/work-item";
+import {
+  flowOf,
+  followsPullRequest,
+  type WorkItem,
+  type WorkItemLink,
+} from "@/server/domain/work-item";
 
 /** 詳細に出す作業項目。実際に使うリポジトリと、着手できない理由と、設定のファイルの形が合わない場所と、拡張リポジトリの悪いファイルを足してある。 */
 export type WorkItemDetail = WorkItem & {
@@ -171,6 +176,16 @@ export type WorkItemDetail = WorkItem & {
    * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。MCP の入口には出さない。
    */
   readonly originItem: OriginItemLink | null;
+  /**
+   * 不具合の項目が、原因として結んだ項目へのリンク。結んでいなければ、結んだ項目を削除していれば null。
+   * 画面と `afkctl show` と MCP の入口が使う。削除した項目は指さない。
+   */
+  readonly cause: WorkItemLink | null;
+  /**
+   * この項目を原因として結んだ不具合の項目へのリンク。古い順。削除した項目は含めない。
+   * 実装の流れの項目だけが持つ。ほかは空。画面と `afkctl show` と MCP の入口が使う。
+   */
+  readonly defects: readonly WorkItemLink[];
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -228,6 +243,23 @@ function doneReasonOf(
     (reason === "pr_merged" || reason === "pr_closed")
     ? reason
     : null;
+}
+
+// 不具合の項目の、原因の項目へのリンク。結んだ項目を削除していれば、指さない(`findById` は削除した項目を返さない)。
+function causeOf(
+  item: WorkItem,
+  repository: Pick<WorkItemRepository, "findById">,
+): WorkItemDetail["cause"] {
+  if (item.causedBy == null) return null;
+  const cause = repository.findById(item.causedBy);
+  return cause === undefined
+    ? null
+    : {
+        id: cause.id,
+        number: cause.number,
+        title: cause.title,
+        status: cause.status,
+      };
 }
 
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。
@@ -421,6 +453,11 @@ export function createGetWorkItem(deps: {
           : deps.reviewLinks.reviewOf(item, allRuns),
       originItem:
         item.kind === "review" ? deps.reviewLinks.originItemOf(origin) : null,
+      cause: causeOf(item, deps.repository),
+      defects:
+        flowOf(item.kind) === "implementation"
+          ? deps.repository.listDefects(id)
+          : [],
     };
   };
 }

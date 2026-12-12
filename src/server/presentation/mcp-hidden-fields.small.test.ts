@@ -132,6 +132,8 @@ const DETAIL: WorkItemDetail = {
   relabelKept: false,
   review: null,
   originItem: null,
+  cause: null,
+  defects: [],
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -140,6 +142,13 @@ const DETAIL: WorkItemDetail = {
   createdAt: AT,
   updatedAt: AT,
 };
+
+const LINK = {
+  id: "item-2",
+  number: 2,
+  title: "Cause",
+  status: "done",
+} as const;
 
 const FACTORY = toFactoryResponse({
   settings: DEFAULT_FACTORY_SETTINGS,
@@ -254,6 +263,24 @@ const CASES: readonly Case[] = [
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
+    },
+  },
+  {
+    name: "the link from a bug to the item that caused it",
+    api: toDetailResponse({ ...DETAIL, cause: LINK }).cause ?? {},
+    mcp: workItemDetail.shape.cause.unwrap(),
+    hidden: {
+      title:
+        "The title of the linked item, for the screen and afkctl; the caller reads it with get_work_item of the linked item.",
+    },
+  },
+  {
+    name: "the link from an item to a bug that was found in it",
+    api: toDetailResponse({ ...DETAIL, defects: [LINK] }).defects[0] ?? {},
+    mcp: workItemDetail.shape.defects.element,
+    hidden: {
+      title:
+        "The title of the linked item, for the screen and afkctl; the caller reads it with get_work_item of the linked item.",
     },
   },
   {

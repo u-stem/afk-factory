@@ -210,6 +210,90 @@ describe("renderDetail", () => {
     });
   });
 
+  describe("the item that caused a bug and the bugs that were found in an item", () => {
+    const LINK = {
+      id: "0192ce07-0000-7000-8000-000000000016",
+      number: 16,
+      title: "ログインを直す",
+      status: "done",
+    } as const;
+
+    test("names the item that caused a bug with its number, title and state", () => {
+      const lines = show(detail({ kind: "bug", cause: LINK }), [], [], PLAIN);
+
+      expect(lines).toContain("  原因の項目  #16 「ログインを直す」 完了");
+    });
+
+    test("does not show a cause row for a bug that has no cause", () => {
+      const lines = show(detail({ kind: "bug", cause: null }), [], [], PLAIN);
+
+      expect(lines.some((line) => line.includes("原因の項目"))).toBe(false);
+    });
+
+    test("names the bug that was found in an item", () => {
+      const lines = show(detail({ defects: [LINK] }), [], [], PLAIN);
+
+      expect(lines).toContain(
+        "  見つかった不具合  #16 「ログインを直す」 完了",
+      );
+    });
+
+    test("lines up the bugs that were found in an item, oldest first, under one label", () => {
+      const lines = show(
+        detail({
+          defects: [
+            LINK,
+            { ...LINK, number: 17, title: "表示", status: "todo" },
+          ],
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(
+        lines.filter((line) => line.includes("#16") || line.includes("#17")),
+      ).toEqual([
+        "  見つかった不具合  #16 「ログインを直す」 完了",
+        "                    #17 「表示」 待機中",
+      ]);
+    });
+
+    test("does not show a bugs row for an item that has none", () => {
+      const lines = show(detail({ defects: [] }), [], [], PLAIN);
+
+      expect(lines.some((line) => line.includes("見つかった不具合"))).toBe(
+        false,
+      );
+    });
+
+    test("cuts a long title to one line", () => {
+      const lines = show(
+        detail({ kind: "bug", cause: { ...LINK, title: "あ".repeat(60) } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.find((line) => line.includes("原因の項目"))).toBe(
+        `  原因の項目  #16 「${"あ".repeat(19)}…」 完了`,
+      );
+    });
+
+    test("shows a title with control characters on one line", () => {
+      const lines = show(
+        detail({ kind: "bug", cause: { ...LINK, title: "a\u001b[2Jb" } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.find((line) => line.includes("原因の項目"))).not.toContain(
+        "\u001b",
+      );
+    });
+  });
+
   test("does not show an origin row for a review item that has no origin", () => {
     const lines = show(
       detail({ kind: "review", originItem: null }),
