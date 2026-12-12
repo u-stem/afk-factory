@@ -68,6 +68,8 @@ export const ATTRIBUTE_LABELS = {
   kind: FIELD_LABELS.kind,
   status: "状態",
   pullRequest: "PR",
+  review: "レビュー",
+  originItem: "元の項目",
   product: FIELD_LABELS.productId,
   repository: FIELD_LABELS.repository,
   source: "追加元",

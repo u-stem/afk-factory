@@ -221,6 +221,8 @@ export function detail(
     cancelReason: null,
     rereviewPending: null,
     relabelKept: false,
+    review: null,
+    originItem: null,
     doneReason: null,
     issueClose: null,
     changeRequest: null,

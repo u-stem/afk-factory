@@ -19,6 +19,7 @@ import {
   OUTDATED_LABEL,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
+import { reviewStateText } from "@/shared/review-link-text";
 import {
   rereviewFacts,
   REVIEW_POST_LABEL,
@@ -142,6 +143,13 @@ function attributes(
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }
+  // ファクトリーが作った PR のレビューの項目。番号と、画面の「レビュー」の行と同じ状態の文を出す。
+  if (detail.review !== null) {
+    add(
+      LABELS.review,
+      `#${detail.review.number} ${reviewStateText(detail.review)}`,
+    );
+  }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
   // Issue か PR から足した項目は、入口の名前に、元の Issue か PR の表記と URL を添える。PR の行と同じ書き方にする。
@@ -153,6 +161,10 @@ function attributes(
       ? `${origin} ${issueReference(from)} ${from.url}`
       : origin,
   );
+  // レビューの項目が、レビューする PR を作った項目。
+  if (detail.originItem !== null) {
+    add(LABELS.originItem, `#${detail.originItem.number}`);
+  }
   const at = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));
@@ -595,7 +607,7 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
 type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 
 /**
- * レビュー報告の行。方式、レビューした版、PR、概要、指摘、確かめていないことの順に出す。画面と同じ順と名前である。
+ * レビュー報告の行。方式、レビューした版、概要、指摘、確かめていないことの順に出す。画面と同じ順と名前である。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * 指摘の場所と題は、1行に直して出す。Markdown としては読まない。
@@ -607,7 +619,6 @@ type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 function reviewLines(
   report: ReviewReport,
   post: Safe<Run>["reviewPost"],
-  pullRequest: Detail["pullRequest"],
   env: RenderEnv,
 ): string[] {
   const { style } = env;
@@ -627,11 +638,6 @@ function reviewLines(
           ...bordered(report.stopReason, "", env),
         ]),
     `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
-    ...(pullRequest === null
-      ? []
-      : [
-          `  ${style.dim(`PR: ${issueReference(pullRequest)} ${pullRequest.url}`)}`,
-        ]),
     "",
     `  ${style.bold(REVIEW_LABELS.summary)}`,
     ...bordered(report.summary, "概要はありません。", env),
@@ -720,7 +726,7 @@ function resultLines(
     return [
       heading,
       when,
-      ...reviewLines(run.reviewReport, run.reviewPost, detail.pullRequest, env),
+      ...reviewLines(run.reviewReport, run.reviewPost, env),
       ...(detail.confirmRunId === null
         ? []
         : [

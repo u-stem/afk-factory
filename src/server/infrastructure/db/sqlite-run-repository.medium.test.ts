@@ -1649,3 +1649,112 @@ describe("targetShas", () => {
     expect(createSqliteRunRepository(db).targetShas("run-1")).toEqual([]);
   });
 });
+
+describe("listPullRequestCreations", () => {
+  // PR を付けた実行を足す。`attempt` と `startedAt` は、並びを確かめるために変える。
+  function addRunWithPullRequest(
+    id: string,
+    overrides: {
+      workItemId?: string;
+      repository?: string;
+      prNumber?: number | null;
+      startedAt?: Date;
+    } = {},
+  ) {
+    const repository = createSqliteRunRepository(db);
+    repository.add(
+      newRun(id, {
+        workItemId: overrides.workItemId ?? "item-a",
+        repository: overrides.repository ?? "acme/web",
+        startedAt: overrides.startedAt ?? STARTED_AT,
+      }),
+    );
+    const prNumber = overrides.prNumber === undefined ? 7 : overrides.prNumber;
+    if (prNumber !== null) repository.update(id, { prNumber });
+  }
+
+  test("returns the run that created the pull request, with its work item", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1");
+
+    expect(
+      createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
+    ).toEqual([{ runId: "run-1", workItemId: "item-a" }]);
+  });
+
+  test("does not return a run of the same number in another repository", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1", { repository: "acme/api" });
+
+    expect(
+      createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
+    ).toEqual([]);
+  });
+
+  test("does not return a run of another number", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1", { prNumber: 8 });
+
+    expect(
+      createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
+    ).toEqual([]);
+  });
+
+  test("does not return a run that created no pull request", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1", { prNumber: null });
+
+    expect(
+      createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
+    ).toEqual([]);
+  });
+
+  test("does not tell the letter case of the repository", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1", { repository: "Acme/Web" });
+
+    expect(
+      createSqliteRunRepository(db).listPullRequestCreations("acme/WEB", 7),
+    ).toEqual([{ runId: "run-1", workItemId: "item-a" }]);
+  });
+
+  test("does not return a revision run, which only reuses the pull request", () => {
+    addWorkItem("item-a");
+    addRunWithPullRequest("run-1");
+    addRunWithPullRequest("run-2");
+    db.run(sql`UPDATE runs SET origin_run_id = 'run-1' WHERE id = 'run-2'`);
+
+    expect(
+      createSqliteRunRepository(db).listPullRequestCreations("acme/web", 7),
+    ).toEqual([{ runId: "run-1", workItemId: "item-a" }]);
+  });
+
+  test("returns the runs from the newest start", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    addRunWithPullRequest("run-1", { workItemId: "item-a" });
+    addRunWithPullRequest("run-2", {
+      workItemId: "item-b",
+      startedAt: FINISHED_AT,
+    });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listPullRequestCreations("acme/web", 7)
+        .map((creation) => creation.runId),
+    ).toEqual(["run-2", "run-1"]);
+  });
+
+  test("returns the run of the larger id first when the runs started together", () => {
+    addWorkItem("item-a");
+    addWorkItem("item-b");
+    addRunWithPullRequest("run-1", { workItemId: "item-a" });
+    addRunWithPullRequest("run-2", { workItemId: "item-b" });
+
+    expect(
+      createSqliteRunRepository(db)
+        .listPullRequestCreations("acme/web", 7)
+        .map((creation) => creation.runId),
+    ).toEqual(["run-2", "run-1"]);
+  });
+});
