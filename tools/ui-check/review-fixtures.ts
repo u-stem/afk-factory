@@ -240,21 +240,21 @@ type ReviewOutput = {
 
 const FINDINGS_OUTPUT: ReviewOutput = {
   summary:
-    "商品の一覧に、キーワードの検索欄を足す変更を読んだ。検索の条件は、URL の q に残り、一覧は、その値で絞り込まれる。テストは流して、通ることを確かめた。空の語と、特殊な文字の扱いに、直したほうがよい点が2つある。",
+    "商品の一覧に、キーワードの検索欄を足す変更を読んだ。検索の条件は、アドレスの q に残り、一覧は、その値で絞り込まれる。テストは流して、通ることを確かめた。空の語と、特殊な文字の扱いに、直したほうがよい点が2つある。",
   findings: [
     {
       path: "src/search/filter-products.ts",
       line: 24,
       severity: "major",
       title: "空の語で、全件を返してしまう",
-      body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。\n空白だけの語は、検索なしとして扱い、URL から q を外すのがよい。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
+      body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。空白だけの語は、検索なしとして扱い、URL から q を外すのがよい。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
     },
     {
       path: "src/search/search-box.tsx",
       line: 41,
       severity: "minor",
       title: "入力のたびに、URL の履歴が増える",
-      body: "1文字打つごとに、履歴を足している。\n戻るボタンで、検索の前の画面に戻れなくなる。\n\n- 履歴は、`replace` で書く\n- 入力が止まってから書く",
+      body: "1文字打つごとに、履歴を足している。戻るボタンで、検索の前の画面に戻れなくなる。\n\n- 履歴は、`replace` で書く\n- 入力が止まってから書く",
     },
     {
       path: null,
