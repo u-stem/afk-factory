@@ -127,10 +127,10 @@ export const INVESTIGATION_ITEM_PATH = "/items/:investigation-id";
 /** 確認待ちの調査(決まった形の報告)の、調査結果のタブの置き場のパス。報告の組み方を撮る。 */
 export const INVESTIGATION_RESULT_PATH = "/items/:investigation-id/result";
 
-/** 確認待ちのレビュー(動かしてよい方式で、指摘が2件ある)の、レビュー結果のタブの置き場のパス。結果の組み方を撮る。 */
+/** 確認待ちのレビュー(動かしてよい方式で、修正の後の再レビューに指摘がない)の、レビュー結果のタブの置き場のパス。再レビューの行と、指摘のない形を撮る。 */
 export const REVIEW_RESULT_PATH = "/items/:review-result-id/result";
 
-/** ファクトリーが作った PR のレビュー(指摘が3件)の、状況のタブの置き場のパス。回の下の、指摘を元の項目の修正に渡した1行を撮る。 */
+/** ファクトリーが作った PR のレビュー(指摘が3件、直された後の再レビューに指摘がない)の、状況のタブの置き場のパス。回の下の、指摘を元の項目の修正に渡した1行と、修正の後の再レビューの行を撮る。 */
 export const REVIEW_RESULT_RUNS_PATH = "/items/:review-result-id/runs";
 
 /** 確認待ちのレビュー(読むだけの方式で、指摘がない)の、レビュー結果のタブの置き場のパス。動かしていないことと、指摘のない形を撮る。 */

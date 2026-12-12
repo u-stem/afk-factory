@@ -312,10 +312,12 @@ export type ReplyKind = "fix" | "answer" | "decline";
  *
  * `replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。
  * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
+ * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
  */
 type Session = {
   readonly costUsd: number;
   readonly title: string | null;
+  readonly afterFix?: boolean | undefined;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
   readonly replyLocalPath?: readonly boolean[] | undefined;
 };
@@ -323,6 +325,7 @@ type Session = {
 const sessionSchema = z.object({
   costUsd: z.number(),
   title: z.string().nullable(),
+  afterFix: z.boolean().optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
   replyLocalPath: z.array(z.boolean()).optional(),
 });
@@ -385,6 +388,18 @@ export function commitsNothing(
   );
 }
 
+// サーバーの再レビューの頼みの文(`rereviewPrompt`)のうち、渡した指摘を直す修正の後のものだけが持つ文。
+const AFTER_FIX_PROMPT = "指摘を直す修正を、PR に push しました";
+
+/**
+ * 渡されたプロンプトが、渡した指摘を直す修正の後の、再レビューの頼みかを答える。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isAfterFixPrompt(prompt: string): boolean {
+  return REVIEW_PROMPT.test(prompt) && prompt.includes(AFTER_FIX_PROMPT);
+}
+
 /**
  * 呼び出しの後のセッションの値を決める。
  *
@@ -418,6 +433,9 @@ export function nextSession(
       previous?.title ??
       workItemTitle(call.prompt) ??
       reviewTitleOf(call.prompt),
+    ...(previous?.afterFix === true || isAfterFixPrompt(call.prompt)
+      ? { afterFix: true }
+      : {}),
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyLocalPath === undefined ? {} : { replyLocalPath }),
   };
@@ -988,7 +1006,10 @@ function structuredAnswer(
     return { value: reviewTriageFor(session.title), viaTool: false };
   }
   if (isReviewReportSchema(schema)) {
-    return { value: reviewOutputFor(session.title), viaTool: false };
+    return {
+      value: reviewOutputFor(session.title, session.afterFix === true),
+      viaTool: false,
+    };
   }
   if (isReadinessSchema(schema)) {
     return {
