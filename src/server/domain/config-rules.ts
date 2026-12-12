@@ -51,6 +51,21 @@ const NO_CONTROL_PATTERN = /^\P{Cc}+$/u;
 // 長すぎることと、使えない文字を含むことを、言い分けるため。
 const CHECK_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 
+/**
+ * 検証の名前が、設定のファイルの決まり(長さと使える文字)に合うかを答える。
+ *
+ * 検証の名前は、リポジトリが書いた文なので、ファクトリーが書く文に写すときは、これに合うものだけを写す。
+ * `configViolations` は、名前の誤りを、長すぎることと使えない文字を含むことに言い分けて挙げる。この関数は、合うか合わないかだけを答える。
+ *
+ * @param name 検証の名前。
+ */
+export function isCheckName(name: string): boolean {
+  return (
+    name.length <= CONFIG_LIMITS.checkNameLength &&
+    CHECK_NAME_PATTERN.test(name)
+  );
+}
+
 /** エージェントが書いた設定が破った決まり1つ。`field` は、設定の中の位置(例: `checks.0.run`)。 */
 export type ConfigViolation = {
   readonly field: string;

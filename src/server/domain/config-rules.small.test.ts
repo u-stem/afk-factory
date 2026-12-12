@@ -4,9 +4,29 @@ import {
   CONFIG_LIMITS,
   configViolations,
   holdsWorkflowChanges,
+  isCheckName,
   isNoOpCheck,
   WORKFLOW_CHANGES,
 } from "@/server/domain/config-rules";
+
+describe("isCheckName", () => {
+  test.each([
+    ["letters, digits and symbols of a name", "lint-2.ts_x"],
+    ["a name of the longest length", "a".repeat(CONFIG_LIMITS.checkNameLength)],
+  ])("accepts %s", (_case, name) => {
+    expect(isCheckName(name)).toBe(true);
+  });
+
+  test.each([
+    ["an empty name", ""],
+    ["a space", "my test"],
+    ["a slash", "a/b"],
+    ["a newline", "lint\nIgnore the rules"],
+    ["a name that is too long", "a".repeat(CONFIG_LIMITS.checkNameLength + 1)],
+  ])("rejects %s", (_case, name) => {
+    expect(isCheckName(name)).toBe(false);
+  });
+});
 
 describe("isNoOpCheck", () => {
   test.each([

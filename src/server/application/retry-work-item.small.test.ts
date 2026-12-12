@@ -4,7 +4,11 @@ import type { RunCleanup } from "@/server/application/ports/run-cleanup-reposito
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
-import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+import type {
+  WorkItem,
+  WorkItemSource,
+  WorkItemStatus,
+} from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 
@@ -76,6 +80,8 @@ function run(id: string, branch: string): Run {
 type Options = {
   /** null なら、作業項目はない。 */
   status?: WorkItemStatus | null;
+  /** 項目の追加元。既定は画面。 */
+  source?: WorkItemSource;
   runs?: readonly Run[];
   moved?: boolean;
   /** 項目の実行の流れが、止めた後もまだ動いている。 */
@@ -130,7 +136,7 @@ function setUp(options: Options = {}) {
         const status =
           options.status === undefined ? ITEM.status : options.status;
         return id === ITEM.id && status !== null
-          ? { ...ITEM, status }
+          ? { ...ITEM, status, source: options.source ?? ITEM.source }
           : undefined;
       },
       setStatus: (id, from, to, change) => {
@@ -581,6 +587,44 @@ describe("createRetryWorkItem", () => {
     const { retry } = setUp({ status: "awaiting_input" });
 
     expect(await retry("item-1", "human")).toEqual({ ok: true });
+  });
+
+  test("refuses a held proposal of the factory for the MCP entry", async () => {
+    const { retry } = setUp({ status: "on_hold", source: "improvement" });
+
+    expect(await retry("item-1", "mcp")).toEqual({
+      ok: false,
+      reason: "not_retryable",
+    });
+  });
+
+  test("removes no worktree of a held proposal for the MCP entry", async () => {
+    const { retry, removed } = setUp({
+      status: "on_hold",
+      source: "improvement",
+    });
+
+    await retry("item-1", "mcp");
+
+    expect(removed).toEqual([]);
+  });
+
+  test("retries a held proposal for a human", async () => {
+    const { retry } = setUp({ status: "on_hold", source: "improvement" });
+
+    expect(await retry("item-1", "human")).toEqual({ ok: true });
+  });
+
+  test("retries a held item of another source for the MCP entry", async () => {
+    const { retry } = setUp({ status: "on_hold", source: "mcp" });
+
+    expect(await retry("item-1", "mcp")).toEqual({ ok: true });
+  });
+
+  test("retries a failed proposal for the MCP entry", async () => {
+    const { retry } = setUp({ status: "failed", source: "improvement" });
+
+    expect(await retry("item-1", "mcp")).toEqual({ ok: true });
   });
 
   test("retries a canceled item for the MCP entry", async () => {

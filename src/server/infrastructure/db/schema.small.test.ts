@@ -12,6 +12,7 @@ import {
   githubIssues,
   githubPosts,
   githubPullRequests,
+  improvementProposals,
   inputRequests,
   products,
   pullRequestReviewComments,
@@ -83,6 +84,14 @@ describe("schema", () => {
           ),
         ),
     ).toEqual([["origin_run_id"], ["continues_run_id"]]);
+  });
+
+  test("refers to the work items from the improvement proposals", () => {
+    const { foreignKeys } = getTableConfig(improvementProposals);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
   });
 
   test("refers to the work items and the runs from the input requests", () => {

@@ -70,6 +70,12 @@ const issueItemsSchema = z.object({
   ),
 });
 
+const proposalItemsSchema = z.object({
+  items: z.array(
+    z.object({ id: z.string(), source: z.string(), status: z.string() }),
+  ),
+});
+
 const candidatesSchema = z.object({
   items: z.array(z.object({ githubId: z.string(), fullName: z.string() })),
 });
@@ -1327,6 +1333,40 @@ async function addIssueItems(
   }
 }
 
+/**
+ * 同じ失敗が繰り返されて、ファクトリーが足した改善の提案を、待って返す。
+ *
+ * 足すのは、サーバーを起動した直後の回である。store-api の、検証 `test` が通らなかった3つの項目(`awaitingInput`、`closingStop`、`checksRepeat`)が、同じ失敗として3回続いている。
+ * 見本の流れは、提案を足さない。ファクトリーが、本物の流れで足した項目を読む。
+ *
+ * @returns 提案の項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても足されなければ、読んだ項目を添えた `Error`。提案が1つでも、保留でも、改善の種別でもなければ、その値を添えた `Error`。
+ */
+async function waitForImprovementProposal(baseUrl: string): Promise<string> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", "api/work-items");
+    const proposals = proposalItemsSchema
+      .parse(await response.json())
+      .items.filter((item) => item.source === "improvement");
+    const [proposal, ...others] = proposals;
+    if (proposal !== undefined) {
+      if (others.length > 0 || proposal.status !== "on_hold") {
+        throw new Error(
+          `Expected one improvement proposal that is on hold, got ${JSON.stringify(proposals)}`,
+        );
+      }
+      return proposal.id;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the improvement proposal to be added`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
 const issueCloseSchema = z.object({ issueClose: z.string().nullable() });
 
 /**
@@ -1767,6 +1807,8 @@ export async function seedAndRun(input: {
   const issueStops = await addIssueStopItems(url, input.fakes);
   // 閉じる語を書いて止まる項目は、最後に足す。
   const closingStop = await add(STORE_WORK_ITEMS.closingStop);
+  // 検証が通らない失敗を、3つの項目で3回にそろえる項目も、最後に足す。改善の提案の元になる(`waitForImprovementProposal`)。
+  const checksRepeat = await add(STORE_WORK_ITEMS.checksRepeat);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1805,6 +1847,11 @@ export async function seedAndRun(input: {
       {
         label: "item whose commit closes Issues",
         id: closingStop,
+        status: "awaiting_input",
+      },
+      {
+        label: "item whose checks fail without a question",
+        id: checksRepeat,
         status: "awaiting_input",
       },
       {
@@ -1935,6 +1982,10 @@ export async function seedAndRun(input: {
   // 数は、完了への移り変わりと同じトランザクションで書くので、完了が見えた時点で読める。
   await assertHumanCommitCounted(url);
 
+  // 起動の直後の回が、繰り返している失敗に、改善の提案を足す。store-api の、検証 `test` が通らなかった3つの項目が、元になる。
+  // 足すのは保留の項目なので、自動進行が切れていても、入っていても、始まらない。最後に足す不具合の項目より先なので、その番号が1つ後になる。
+  const improvement = await waitForImprovementProposal(url);
+
   // 閉じた PR の回に、閉じた理由を付ける。状況のタブで、選んだ見た目を撮るため。
   const closedRunId = await pullRequestRunIdOf(url, closed);
   await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
@@ -1993,6 +2044,7 @@ export async function seedAndRun(input: {
     { label: "canceled item", id: canceled, status: "canceled" },
     { label: "held item", id: held, status: "on_hold" },
     { label: "item added through MCP", id: mcpItem, status: "on_hold" },
+    { label: "improvement proposal", id: improvement, status: "on_hold" },
     {
       label: "running item",
       id: running,
@@ -2085,6 +2137,7 @@ export async function seedAndRun(input: {
       canceledItem: canceled,
       closedItem: closed,
       mcpItem,
+      improvementItem: improvement,
       issueItem: issueItems.decided,
       issueUndecidedItem: issueItems.undecided,
       issueClosedItem: issueItems.closed,

@@ -233,6 +233,50 @@ describe("createUpdateWorkItem for an item that waits for input", () => {
   });
 });
 
+describe("createUpdateWorkItem for a proposal of the factory", () => {
+  const PROPOSAL = {
+    ...ITEM,
+    source: "improvement" as const,
+    status: "on_hold" as const,
+  };
+
+  test("rejects a new title from the MCP entry", () => {
+    const { updateWorkItem } = setUp(PROPOSAL);
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "title", code: "locked" }],
+    });
+  });
+
+  test("rejects a new description from the MCP entry after the proposal is approved", () => {
+    const { updateWorkItem } = setUp({ ...PROPOSAL, status: "todo" });
+
+    expect(updateWorkItem("item-a", { description: "Other" }, "mcp")).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "description", code: "locked" }],
+    });
+  });
+
+  test("writes nothing for a change that the MCP entry was refused", () => {
+    const { updateWorkItem, updates } = setUp(PROPOSAL);
+
+    updateWorkItem("item-a", { title: "Other" }, "mcp");
+
+    expect(updates).toEqual([]);
+  });
+
+  test("accepts a new title from the screen and the CLI", () => {
+    const { updateWorkItem } = setUp(PROPOSAL);
+
+    expect(updateWorkItem("item-a", { title: "Other" }, "human")).toEqual({
+      ok: true,
+    });
+  });
+});
+
 describe("createUpdateWorkItem for an item canceled from waiting for input", () => {
   const CANCELED = { ...ITEM, status: "canceled" as const };
 

@@ -6,9 +6,10 @@ import {
   CHANGED_BEFORE_START_DETAIL,
   INTERRUPTED_RUN_DETAIL,
 } from "@/server/application/aborted-runs";
+import type { RepeatedFailureFilter } from "@/server/application/ports/repeated-failure-source";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { MetricsPeriod } from "@/server/domain/metrics";
-import type { WorkItemKind } from "@/server/domain/work-item";
+import type { WorkItemKind, WorkItemSource } from "@/server/domain/work-item";
 import {
   type AppDatabase,
   openDatabase,
@@ -36,10 +37,14 @@ afterEach(() => {
   db.$client.close();
 });
 
-function addItem(id: string, kind: WorkItemKind = "feature") {
+function addItem(
+  id: string,
+  kind: WorkItemKind = "feature",
+  source: WorkItemSource = "ui",
+) {
   createSqliteWorkItemRepository(db).add({
     id,
-    source: "ui",
+    source,
     title: `Title of ${id}`,
     kind,
     description: "",
@@ -81,8 +86,8 @@ const CHECKS_FAILED: RunChanges = {
   finishedAt: FINISHED,
 };
 
-function read(period: MetricsPeriod = PERIOD) {
-  return createSqliteRepeatedFailureSource(db).read(period);
+function read(period: MetricsPeriod = PERIOD, filter?: RepeatedFailureFilter) {
+  return createSqliteRepeatedFailureSource(db).read(period, filter);
 }
 
 describe("createSqliteRepeatedFailureSource", () => {
@@ -242,6 +247,31 @@ describe("createSqliteRepeatedFailureSource", () => {
     db.run(sql`UPDATE runs SET origin_run_id = 'run-1' WHERE id = 'run-2'`);
 
     expect(read().map((run) => run.runId)).toEqual(["run-2"]);
+  });
+
+  test("reads the runs of every source when no source is excluded", () => {
+    addItem("item-a", "chore", "improvement");
+    addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+
+    expect(read()).toHaveLength(1);
+  });
+
+  test("leaves out the runs of the work items of the excluded source", () => {
+    addItem("item-a", "chore", "improvement");
+    addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+
+    expect(read(PERIOD, { excludeSource: "improvement" })).toEqual([]);
+  });
+
+  test("reads the runs of the other sources when it excludes a source", () => {
+    addItem("item-a", "chore", "improvement");
+    addItem("item-b", "chore", "ui");
+    addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+    addRun("run-2", "item-b", INSIDE, CHECKS_FAILED);
+
+    expect(
+      read(PERIOD, { excludeSource: "improvement" }).map((run) => run.runId),
+    ).toEqual(["run-2"]);
   });
 
   test("reads in the order the runs started", () => {

@@ -60,6 +60,7 @@ export const WORK_ITEM_STATUSES = [
  * - `cli`: CLI(`afkctl`)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
  * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューの項目として足した
+ * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留の項目として足した(`improvement-proposal.ts`)
  */
 export const WORK_ITEM_SOURCES = [
   "ui",
@@ -67,6 +68,7 @@ export const WORK_ITEM_SOURCES = [
   "cli",
   "github_issue",
   "github_pull_request",
+  "improvement",
 ] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
@@ -633,6 +635,7 @@ export type ValidWorkItemChanges = {
  * 種別を、流れをまたいで変える変更(初期設定へ、初期設定から、調査へ、調査から)も、状態によらず `locked` で断る(`crossesFlowBoundary`)。
  * 調査の結果を出した後と、レビューの項目では(`locksQuestion`)、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
  * 調査の結果を出した後と、レビューの結果を出した後(`hasResult`)は、プロダクトとリポジトリも、上と同じく断る。
+ * MCP の入口(`item.entry` が `mcp`)からは、改善の提案(追加元が `improvement`)の、どの状態でも、送ったどの値の変更も `locked` で断る。今の値と同じ値を送っても、断る。
  * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目と、入力待ちから中止した項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
  * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
@@ -658,6 +661,7 @@ export function validateWorkItemChanges(
     | "repository"
     | "status"
     | "causedBy"
+    | "source"
   > & {
     /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */
     readonly id: string;
@@ -672,6 +676,28 @@ export function validateWorkItemChanges(
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
   const { kind, description, productId, repository, causedBy } = input;
+
+  // 改善の提案(追加元が `improvement`)は、MCP の入口から、どの状態でも、送ったどの値も変えられない。
+  // 人が読んで承認する文を、呼んだ Claude が書き換えたり、承認の後に書き換えて、やり直させたりしないため。
+  // 値が今と同じかは見ず、送った値をすべて `locked` で断る。画面と CLI は、変えられる。
+  if (item.entry === "mcp" && item.source === "improvement") {
+    const sent = (
+      [
+        ["title", title],
+        ["kind", kind],
+        ["description", description],
+        ["productId", productId],
+        ["repository", repository],
+        ["causedBy", causedBy],
+      ] as const
+    ).filter(([, value]) => value !== undefined);
+    if (sent.length > 0) {
+      return {
+        ok: false,
+        errors: sent.map(([field]) => ({ field, code: "locked" })),
+      };
+    }
+  }
 
   const kindIsValid = kind === undefined || isWorkItemKind(kind);
   // プロダクトもリポジトリも送らなければ、確かめるものがないので問い合わせない。
