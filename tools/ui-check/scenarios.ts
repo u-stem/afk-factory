@@ -387,8 +387,8 @@ export type SeededIds = {
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `close-and-cancel`: PR を閉じて中止にする確認のダイアログを開く(確認待ちの「中止」のボタンを押す)。理由は選ばない
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
- * - `log-open-tool`: 作業ログのタブで、最初の道具の行(Grep)を開く
- * - `log-fold-section`: 作業ログのタブで、最初の起動の区切り(実装)を閉じる。エラーの道具の呼び出しを持つので、見出しに「エラーあり」が出る
+ * - `log-open-tool`: 作業ログのタブで、閉じている起動の区切りをすべて開き、最初の道具の行(Grep)を開く
+ * - `log-open-section`: 作業ログのタブで、最初の起動の区切り(実装)を開く。区切りは初めは閉じているので、開いた区切りの中の行と、エラーの道具の呼び出しの印が写る
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -412,7 +412,7 @@ export type Opener =
   | "close-and-cancel"
   | "create-extension"
   | "log-open-tool"
-  | "log-fold-section"
+  | "log-open-section"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last";
@@ -445,8 +445,8 @@ const OPENER_PAGES: readonly (readonly [
   ["create-extension", STORE_SETTINGS_PATH, undefined],
   // 作業ログのタブで、最初の道具の行を開く。文と、閉じた道具の行の並びと、開いた行が、1枚に写る。
   ["log-open-tool", REVIEW_LOG_PATH, undefined],
-  // 作業ログのタブで、最初の起動の区切りを閉じる。閉じた見出しの印が、1枚に写る。
-  ["log-fold-section", AWAITING_INPUT_LOG_PATH, undefined],
+  // 作業ログのタブで、最初の起動の区切りを開く。開いた区切りの中の行が、1枚に写る。閉じた見出しの印は、操作のない撮影が写す。
+  ["log-open-section", AWAITING_INPUT_LOG_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],

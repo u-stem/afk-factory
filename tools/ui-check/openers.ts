@@ -254,19 +254,35 @@ async function openOutline(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// 作業ログの道具の行を開く。最初の道具の行(Grep)の見出しのボタンを押す。高さの動きが終わるまで待つ。
-async function openLogTool(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "ol button[aria-controls]", "Grep");
-  await Bun.sleep(MOTION_SETTLE_MS);
-}
-
-// 作業ログの、最初の起動の区切り(実装)の見出しを押して、閉じる。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
-async function foldFirstLogSection(view: Bun.WebView): Promise<void> {
+// 作業ログの、最初の起動の区切り(実装)の見出しを押して、開く。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
+async function openFirstLogSection(view: Bun.WebView): Promise<void> {
   await clickWithText(
     view,
     "ol > li > div > div > button[aria-controls]",
     "実装",
   );
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 作業ログの、閉じている起動の区切りを、すべて開く。区切りは、初めは閉じている(1つだけのときと、動いている起動を除く)。
+// 開くと下の区切りが動くので、1つ押すたびに、閉じている見出しを探し直す。
+async function openAllLogSections(view: Bun.WebView): Promise<void> {
+  const closedHeader =
+    'ol > li > div > div > button[aria-controls][aria-expanded="false"]';
+  // 区切りの数より多く、押さない。見つからなくなれば、そこで終わる。
+  for (let pressed = 0; pressed < 20; pressed++) {
+    const found = await view.evaluate(centerOf(closedHeader, undefined));
+    if (typeof found !== "string") break;
+    await clickWithText(view, closedHeader, undefined);
+    await Bun.sleep(MOTION_SETTLE_MS / 4);
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 作業ログの道具の行を開く。区切りを開いてから、最初の道具の行(Grep)の見出しのボタンを押す。高さの動きが終わるまで待つ。
+async function openLogTool(view: Bun.WebView): Promise<void> {
+  await openAllLogSections(view);
+  await clickWithText(view, "ol button[aria-controls]", "Grep");
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
@@ -359,8 +375,8 @@ export async function performOpener(
     case "log-open-tool":
       await openLogTool(view);
       return;
-    case "log-fold-section":
-      await foldFirstLogSection(view);
+    case "log-open-section":
+      await openFirstLogSection(view);
       return;
     case "outline-open":
       await openOutline(view);

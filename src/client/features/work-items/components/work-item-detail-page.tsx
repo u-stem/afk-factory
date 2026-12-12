@@ -991,15 +991,20 @@ function WorkItemDetailView({
   const toggleAttempt = useCallback((runId: string, open: boolean) => {
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
-  // 作業ログのタブで人が開いた行と、閉じた起動の区切り。鍵は `<実行の ID>:<行の位置>` と、`<実行の ID>:section:<起動の行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
-  const [openLogEntries, setOpenLogEntries] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  // 作業ログのタブの、行と起動の区切りの開閉の状態。値は、開いているか。鍵は `<実行の ID>:<行の位置>` と、`<実行の ID>:section:<起動の行の位置>`。
+  // 人が開閉した行と区切り、開いて始まったので書き残した区切りだけが入る。画面が持つので、タブを移っても、読み直しても残る。
+  const [logStates, setLogStates] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
   );
   const toggleLogEntry = useCallback((key: string, open: boolean) => {
-    setOpenLogEntries((current) => {
-      const next = new Set(current);
-      if (open) next.add(key);
-      else next.delete(key);
+    setLogStates((current) => new Map(current).set(key, open));
+  }, []);
+  const keepLogOpen = useCallback((keys: readonly string[]) => {
+    setLogStates((current) => {
+      const next = new Map(current);
+      for (const key of keys) {
+        if (!next.has(key)) next.set(key, true);
+      }
       return next;
     });
   }, []);
@@ -1312,8 +1317,9 @@ function WorkItemDetailView({
               }
               kind={item.kind}
               log={workLog?.log ?? null}
-              open={openLogEntries}
+              states={logStates}
               onToggle={toggleLogEntry}
+              onKeep={keepLogOpen}
               onSelectRun={onSelectLogRun}
               now={now}
             />

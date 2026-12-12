@@ -316,9 +316,9 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
-  test("shoots the log with its first section folded at every width and theme", () => {
+  test("shoots the log with its first section opened at every width and theme", () => {
     const shots = buildScenarios({ path: AWAITING_INPUT_LOG_PATH }).filter(
-      (s) => s.opener === "log-fold-section",
+      (s) => s.opener === "log-open-section",
     );
     expect(shots.length).toBe(4);
   });
