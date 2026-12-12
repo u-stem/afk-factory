@@ -42,7 +42,7 @@ import type {
 import type { TickSchedule } from "@/server/application/tick-schedule";
 import {
   asksToResolveConflict,
-  isFactoryEntryKind,
+  everyEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
@@ -308,8 +308,7 @@ export function createGetFactory(deps: {
         if (reason !== "request_answered") return true;
         const entries = deps.changeRequests.findByRunId(run.id)?.entries ?? [];
         return !(
-          entries.length > 0 &&
-          entries.every((entry) => isFactoryEntryKind(entry.kind))
+          entries.length > 0 && everyEntryAnswers("isQueuedByFactory", entries)
         );
       });
   }

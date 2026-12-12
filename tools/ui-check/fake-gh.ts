@@ -1328,6 +1328,8 @@ export function pullRequestSnapshotAnswer(
                   },
                 ],
               },
+              // 見本の PR は、タイトルを変えていない。
+              titleEvents: { nodes: [] },
             },
     },
   });

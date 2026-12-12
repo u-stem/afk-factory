@@ -283,6 +283,25 @@ export async function addPullRequestRef(
 }
 
 /**
+ * origin の PR の参照(`refs/pull/<番号>/head`)が指すコミットを読む。ファクトリーが作った PR の先頭として使う。
+ *
+ * 偽の gh は、PR を作るときに、`--head` のブランチの先を参照に書く。ファクトリーが push した最後のコミットと同じになる。
+ *
+ * @param fakes 書き出した偽物。origin は `fakes.origins` にある。
+ * @param fullName 読む origin の `owner/name`。
+ * @param prNumber PR の番号。
+ * @returns 参照が指すコミット。
+ */
+export async function readPullRequestRef(
+  fakes: Fakes,
+  fullName: string,
+  prNumber: number,
+): Promise<string> {
+  const gitDir = `--git-dir=${join(fakes.origins, `${fullName}.git`)}`;
+  return git(fakes, [gitDir, "rev-parse", `refs/pull/${prNumber}/head`]);
+}
+
+/**
  * origin のブランチを、元の履歴を含まない1つのコミットに書き換える。人が履歴を書き換えた状態の代わり。
  *
  * サーバーの修正の実行は、PR のブランチが作業を始めたコミットを含まなくなると、エージェントを起こさずに `branch_diverged` で失敗にする。

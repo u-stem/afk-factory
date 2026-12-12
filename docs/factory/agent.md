@@ -266,9 +266,13 @@
     - `body` を空にし、`bodyWithheld` を true にする
     - 編集した人は、PR の ID で GraphQL から読む（`PullRequestSnapshot.bodyEditedByOther`）
     - 最後の編集だけを見る
+  - PR のタイトルを最後に変えたのが、ログインしているユーザー以外なら、タイトルも返さない
+    - `title` を空にし、`titleWithheld` を true にする
+    - 変えた人は PR の ID で GraphQL から読む（`PullRequestSnapshot.titleEditedByOther`）
+    - 最後の変更だけを見る
   - PR の先頭が、レビューが取り出したコミットから動いたら、PR の道具は `head_moved` を返す
     - 差分も、同じである
-  - PR を読む前に、PR の ID で、先頭と説明の編集を読み直す
+  - PR を読む前に、PR の ID で、先頭と、説明とタイトルの編集を読み直す
     - 読めなければ、PR を読ませない
   - 返さなかったことは、`notice` で伝え、ほかの方法で取りに行かないよう頼む
     - コードを動かす頼みの文（`REVIEW_EXECUTE_PROMPT`）にも、同じ頼みを書く

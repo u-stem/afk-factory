@@ -18,6 +18,11 @@ export type NewRun = {
   readonly attempt: number;
   /** 実行したリポジトリの正式な表記(owner/name)。 */
   readonly repository: string;
+  /**
+   * 実行したリポジトリの GitHub の ID(GraphQL のノードの ID)。着手のときに、プロダクトに登録した行から写す。
+   * 省くか null なら、記録がない。登録に ID がなかったときと、この列を足す前の実行である。
+   */
+  readonly repositoryId?: string | null;
   readonly branch: string;
   readonly startedAt: Date;
   /**
@@ -154,6 +159,8 @@ export type Run = NewRun & {
 export type PullRequestCreation = {
   readonly runId: string;
   readonly workItemId: string;
+  /** 実行が着手のときに記録した、リポジトリの GitHub の ID。記録がない実行(この列を足す前の実行と、登録に ID がなかった実行)は null。 */
+  readonly repositoryId: string | null;
 };
 
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
@@ -246,7 +253,7 @@ export interface RunRepository {
    * リポジトリの表記と番号が同じ PR を作った実行を、開始の新しい順に返す。
    *
    * 修正の実行は含めない。開始の時刻が同じなら、ID の大きい順にする。
-   * リポジトリの表記は、大文字と小文字を区別しない。GitHub の ID は、実行が持たないので見ない。
+   * リポジトリの表記は、大文字と小文字を区別しない。実行が持つ GitHub の ID(`repositoryId`)は、絞らずに返す。照らすのは、呼ぶ側である。
    * 作業項目の種別と、その PR が項目の今の PR かは、見ない。呼ぶ側が決める。
    *
    * @param repository リポジトリの表記(`owner/name`)。

@@ -78,6 +78,7 @@ const RUN: ListedRun = {
   inputRequest: null,
   continuesInputRequest: null,
   reviewPost: null,
+  handoff: null,
   changeRequest: null,
 };
 
@@ -259,6 +260,8 @@ const CASES: readonly Case[] = [
         "The report of a review, written by the agent from the pull request; it could carry instructions. The user reads it on the screen (docs/guide/mcp.md).",
       reviewReportUnreadable:
         "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
+      handoff:
+        "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent and the caller cannot read the result of a review (docs/development/entries.md).",
       reviewPost:
         "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/guide/mcp.md).",
       inputRequest:
@@ -303,6 +306,8 @@ const CASES: readonly Case[] = [
         "Turning it on lets the factory write to GitHub under the login of the user, so the user changes it on the screen only (docs/development/entries.md).",
       reviewDraft:
         "It decides whether a posted review is a draft or is sent at once; it goes with the posting setting, which is for the screen.",
+      reviewFindingFix:
+        "Turning it on lets fix runs start from the findings of a review without a person asking, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,

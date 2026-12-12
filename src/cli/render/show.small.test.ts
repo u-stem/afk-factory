@@ -153,6 +153,63 @@ describe("renderDetail", () => {
     expect(lines).toContain("  元の項目  #18");
   });
 
+  describe("the line of the findings that went to the origin item", () => {
+    const ORIGIN_ITEM = {
+      id: "0192ce07-0000-7000-8000-000000000018",
+      number: 18,
+    };
+
+    function reviewRun(handoff: Run["handoff"]) {
+      return run({ result: "succeeded", handoff });
+    }
+
+    test("says that the findings went into the fix of the origin item", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [reviewRun({ outcome: "handed_off", findingCount: 3 })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain("指摘 3 件を #18 の修正に渡しました");
+    });
+
+    test("says the reason that the findings did not go", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [reviewRun({ outcome: "head_moved", findingCount: 2 })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "指摘 2 件は PR の先頭がレビューした版から動いていたので渡していません",
+      );
+    });
+
+    test("says nothing for a review of a pull request that the factory did not make", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: null }),
+        [reviewRun({ outcome: "handed_off", findingCount: 3 })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("渡しました");
+    });
+
+    test("says nothing for a run that has no decision", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [reviewRun(null)],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("指摘");
+    });
+  });
+
   test("does not show an origin row for a review item that has no origin", () => {
     const lines = show(
       detail({ kind: "review", originItem: null }),
@@ -570,12 +627,14 @@ describe("renderDetail", () => {
             id: "e-1",
             kind: "screen",
             github: null,
+            finding: null,
             body: "名前を直す。\n\n実行\n  偽の節",
             reply: null,
           },
         ],
         requestedAt: "2026-12-07T03:00:00.000Z",
         willStart: true,
+        findingHold: null,
       },
     });
 
@@ -605,6 +664,7 @@ describe("renderDetail", () => {
                 id: "e-1",
                 kind: "screen",
                 github: null,
+                finding: null,
                 body: "一つ目",
                 reply: null,
               },
@@ -612,12 +672,14 @@ describe("renderDetail", () => {
                 id: "e-2",
                 kind: "screen",
                 github: null,
+                finding: null,
                 body: "二つ目",
                 reply: null,
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
+            findingHold: null,
           },
         }),
         [],
@@ -648,12 +710,14 @@ describe("renderDetail", () => {
                 id: "e-1",
                 kind: "screen",
                 github: null,
+                finding: null,
                 body: "  ",
                 reply: null,
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
+            findingHold: null,
           },
         }),
         [],
@@ -685,6 +749,7 @@ describe("renderDetail", () => {
             id: `e-${index + 1}`,
             kind: "screen" as const,
             github: null,
+            finding: null,
             body: entry.body,
             reply:
               entry.reply === null
@@ -974,12 +1039,25 @@ describe("renderDetail", () => {
     >;
     const ORIGIN: Place = { location: "src/a.ts:12", outdated: false };
 
+    type Finding = {
+      location: string | null;
+      severity: "critical" | "major" | "minor";
+      title: string;
+    };
+
     function waiting(
       entries: readonly {
-        kind?: "screen" | "review_comment" | "review" | "issue_comment";
+        kind?:
+          | "screen"
+          | "review_comment"
+          | "review"
+          | "issue_comment"
+          | "review_finding";
         body: string;
         github?: Place | null;
+        finding?: Finding;
       }[],
+      findingHold: "setting_off" | "review_off" | "label_gone" | null = null,
     ) {
       return detail({
         status: "in_review",
@@ -988,11 +1066,13 @@ describe("renderDetail", () => {
             id: `e-${index + 1}`,
             kind: entry.kind ?? "review_comment",
             github: entry.github === undefined ? ORIGIN : entry.github,
+            finding: entry.finding === undefined ? null : entry.finding,
             body: entry.body,
             reply: null,
           })),
           requestedAt: REQUESTED_AT,
           willStart: true,
+          findingHold,
         },
       });
     }
@@ -1069,6 +1149,124 @@ describe("renderDetail", () => {
       expect(requestOf(lines)).toContain("  GitHub");
     });
 
+    test("shows the source and the place of a finding of a review", () => {
+      const lines = show(
+        waiting([
+          {
+            kind: "review_finding",
+            body: "二度目の読みが古い値を見る。",
+            github: null,
+            finding: {
+              location: "src/a.ts:12",
+              severity: "major",
+              title: "二度読む",
+            },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toEqual([
+        "修正依頼",
+        "  順番待ち · 12月7日 12:00に依頼",
+        "  レビューの指摘 · src/a.ts:12",
+        "  │ 二度読む",
+      ]);
+    });
+
+    test("shows the whole pull request for a finding that has no file", () => {
+      const lines = show(
+        waiting([
+          {
+            kind: "review_finding",
+            body: "テストがない。",
+            github: null,
+            finding: { location: null, severity: "minor", title: "テスト" },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(requestOf(lines)).toContain("  レビューの指摘 · PR 全体");
+    });
+
+    test("does not show the body of a finding", () => {
+      const lines = show(
+        waiting([
+          {
+            kind: "review_finding",
+            body: "```suggestion\nconst a = 1;\n```",
+            github: null,
+            finding: { location: "src/a.ts:1", severity: "major", title: "T" },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("suggestion");
+    });
+
+    test.each<["setting_off" | "review_off" | "label_gone", string]>([
+      [
+        "setting_off",
+        "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+      ],
+      [
+        "review_off",
+        "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
+      ],
+      [
+        "label_gone",
+        "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
+      ],
+    ])("says why the findings do not start: %s", (hold, text) => {
+      const finding = {
+        kind: "review_finding" as const,
+        body: "b",
+        github: null,
+        finding: { location: null, severity: "minor" as const, title: "T" },
+      };
+
+      const lines = show(waiting([finding], hold), [run()], [], PLAIN);
+
+      expect(requestOf(lines)[2]).toBe(`  ${text}`);
+    });
+
+    test("says nothing about a hold when the request is not held", () => {
+      const lines = show(
+        waiting([{ body: "Rename it.", github: null }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("まだ始めません");
+    });
+
+    test("does not tell about the withdrawal when the entries are findings only", () => {
+      const lines = show(
+        waiting([
+          {
+            kind: "review_finding",
+            body: "テストがない。",
+            github: null,
+            finding: { location: null, severity: "minor", title: "テスト" },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("もう受け取りません");
+    });
+
     test("shows nothing before an entry that was typed", () => {
       const lines = show(
         waiting([
@@ -1143,6 +1341,7 @@ describe("renderDetail", () => {
               id: "e-1",
               kind: "review_comment",
               github: ORIGIN,
+              finding: null,
               body: "なぜですか?",
               reply: {
                 kind: "answer",
@@ -1441,12 +1640,14 @@ describe("renderDetail", () => {
                 id: "e-1",
                 kind: "auto_conflict",
                 github: null,
+                finding: null,
                 body: "PR と既定のブランチの衝突を解消してください。",
                 reply: null,
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: false,
+            findingHold: null,
           },
         }),
         [run()],
@@ -1470,12 +1671,14 @@ describe("renderDetail", () => {
                 id: "e-1",
                 kind: "conflict",
                 github: null,
+                finding: null,
                 body: "PR と既定のブランチの衝突を解消してください。",
                 reply: null,
               },
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
+            findingHold: null,
           },
         }),
         [run()],

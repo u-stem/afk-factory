@@ -6,6 +6,7 @@ import type { NewChangeRequest } from "@/server/application/ports/change-request
 import {
   AUTO_CONFLICT_ENTRY_BODY,
   CONFLICT_ENTRY_BODY,
+  type FindingEntryOrigin,
   type GithubEntryOrigin,
 } from "@/server/domain/change-request";
 import {
@@ -1052,7 +1053,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([true]);
     });
 
@@ -1075,7 +1076,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([false]);
     });
 
@@ -1091,7 +1092,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([false]);
     });
 
@@ -1107,7 +1108,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([false, false]);
     });
   });
@@ -1602,5 +1603,263 @@ describe("recordReplies", () => {
     expect(requests.findQueued("item-a")?.entries[0]?.github?.outdated).toBe(
       false,
     );
+  });
+});
+
+describe("review findings", () => {
+  function findingEntry(
+    id: string,
+    overrides: Partial<FindingEntryOrigin> = {},
+  ): NewChangeRequest["entries"][number] {
+    return {
+      id,
+      kind: "review_finding",
+      github: null,
+      body: `Body of ${id}.`,
+      finding: {
+        reviewRunId: "run-revision",
+        index: 0,
+        reviewedHeadSha: "a".repeat(40),
+        severity: "major",
+        path: "src/a.ts",
+        line: 12,
+        title: `Title of ${id}`,
+        ...overrides,
+      },
+    };
+  }
+
+  test("reads back where an entry came from", () => {
+    const requests = repository();
+    requests.add(request("req", { entries: [findingEntry("f1")] }));
+
+    expect(requests.findQueued("item-a")?.entries[0]?.finding).toEqual({
+      reviewRunId: "run-revision",
+      index: 0,
+      reviewedHeadSha: "a".repeat(40),
+      severity: "major",
+      path: "src/a.ts",
+      line: 12,
+      title: "Title of f1",
+    });
+  });
+
+  test("reads back a finding of the whole pull request without a place", () => {
+    const requests = repository();
+    requests.add(
+      request("req", {
+        entries: [findingEntry("f1", { path: null, line: null })],
+      }),
+    );
+
+    expect(requests.findQueued("item-a")?.entries[0]?.finding).toMatchObject({
+      path: null,
+      line: null,
+    });
+  });
+
+  test("gives an entry that is not a finding no origin of a finding", () => {
+    const requests = repository();
+    requests.add(request("req"));
+
+    expect(requests.findQueued("item-a")?.entries[0]).not.toHaveProperty(
+      "finding",
+    );
+  });
+
+  test("writes the origin of an entry that is appended", () => {
+    const requests = repository();
+    requests.add(request("req"));
+    requests.appendToQueued("item-a", [findingEntry("f1")], 50);
+
+    expect(
+      requests.findQueued("item-a")?.entries.map((entry) => entry.kind),
+    ).toEqual(["screen", "review_finding"]);
+  });
+
+  test("reads back the origin of the entries of a started request", () => {
+    const requests = repository();
+    requests.add(request("req", { entries: [findingEntry("f1")] }));
+    db.update(changeRequests)
+      .set({ runId: "run-revision" })
+      .where(sql`id = 'req'`)
+      .run();
+
+    expect(
+      requests
+        .listStartedByWorkItem("item-a")
+        .flatMap((started) =>
+          started.entries.map((entry) => entry.finding?.title),
+        ),
+    ).toEqual(["Title of f1"]);
+  });
+
+  test("throws when an entry of the kind of a finding has no origin", () => {
+    const requests = repository();
+
+    expect(() =>
+      requests.add(
+        request("req", {
+          entries: [
+            { id: "f1", kind: "review_finding", github: null, body: "x" },
+          ],
+        }),
+      ),
+    ).toThrow("Change request entry f1 is a review finding without its origin");
+  });
+
+  test("throws when a row of the kind of a finding has no origin", () => {
+    const requests = repository();
+    requests.add(request("req"));
+    db.run(
+      sql`UPDATE change_request_entries SET kind = 'review_finding' WHERE id = 'entry-of-req'`,
+    );
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row entry-of-req: finding origin missing",
+    );
+  });
+
+  test("throws when an entry that is not a finding has an origin of a finding", () => {
+    const requests = repository();
+    requests.add(request("req", { entries: [findingEntry("f1")] }));
+    db.run(
+      sql`UPDATE change_request_entries SET kind = 'screen' WHERE id = 'f1'`,
+    );
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row f1: finding origin on a screen entry",
+    );
+  });
+
+  test("throws when the weight of a finding is not known", () => {
+    const requests = repository();
+    requests.add(request("req", { entries: [findingEntry("f1")] }));
+    db.run(
+      sql`UPDATE review_finding_handoffs SET severity = 'blocker' WHERE entry_id = 'f1'`,
+    );
+
+    expect(() => requests.findQueued("item-a")).toThrow(
+      "Invalid change request entry row f1: severity invalid_value",
+    );
+  });
+
+  test("keeps the origin when an auto_conflict entry is turned into a conflict entry with carried findings", () => {
+    const requests = repository();
+    requests.add(
+      request("auto", {
+        entries: [
+          {
+            id: "entry-of-auto",
+            kind: "auto_conflict",
+            github: null,
+            body: AUTO_CONFLICT_ENTRY_BODY,
+          },
+        ],
+      }),
+    );
+
+    requests.convertQueuedAutoEntries(
+      "item-a",
+      { kind: "conflict", body: CONFLICT_ENTRY_BODY },
+      [findingEntry("carried")],
+    );
+
+    expect(
+      requests
+        .findQueued("item-a")
+        ?.entries.map((entry) => entry.finding?.title),
+    ).toEqual(["Title of carried", undefined]);
+  });
+
+  describe("the marks of a request of findings only", () => {
+    test("does not count toward the streak and does not reset it", () => {
+      const requests = repository();
+      requests.add(request("req", { entries: [findingEntry("f1")] }));
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map(({ hasHumanEntry, countsTowardStreak }) => ({
+            hasHumanEntry,
+            countsTowardStreak,
+          })),
+      ).toEqual([{ hasHumanEntry: false, countsTowardStreak: false }]);
+    });
+
+    test("is not passed over by a carry-over, because its findings are carried", () => {
+      const requests = repository();
+      requests.add(request("req", { entries: [findingEntry("f1")] }));
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.skippedForCarryOver),
+      ).toEqual([false]);
+    });
+
+    test("counts toward the streak once a comment is next to the findings", () => {
+      const requests = repository();
+      requests.add(request("req", { entries: [findingEntry("f1")] }));
+      requests.appendToQueued(
+        "item-a",
+        [
+          {
+            id: "comment",
+            kind: "issue_comment",
+            github: githubOrigin("IC_comment"),
+            body: "Look.",
+          },
+        ],
+        50,
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map(({ countsTowardStreak, skippedForCarryOver }) => ({
+            countsTowardStreak,
+            skippedForCarryOver,
+          })),
+      ).toEqual([{ countsTowardStreak: true, skippedForCarryOver: false }]);
+    });
+
+    test("resets the streak once a typed entry is next to the findings", () => {
+      const requests = repository();
+      requests.add(request("req", { entries: [findingEntry("f1")] }));
+      requests.appendToQueued(
+        "item-a",
+        [{ id: "typed", kind: "screen", github: null, body: "More." }],
+        50,
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.hasHumanEntry),
+      ).toEqual([true]);
+    });
+
+    test("counts an auto_conflict request toward the streak as before", () => {
+      const requests = repository();
+      requests.add(
+        request("auto", {
+          entries: [
+            {
+              id: "entry-of-auto",
+              kind: "auto_conflict",
+              github: null,
+              body: AUTO_CONFLICT_ENTRY_BODY,
+            },
+          ],
+        }),
+      );
+
+      expect(
+        requests
+          .listMarksByPullRequest("item-a", "run-of-item-a")
+          .map((mark) => mark.countsTowardStreak),
+      ).toEqual([true]);
+    });
   });
 });

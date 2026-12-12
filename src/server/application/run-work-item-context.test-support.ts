@@ -179,6 +179,7 @@ export function fakeContext(
         countContinuedOn: () => 0,
       },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      findingHolds: { labelOf: () => "present" },
       git: NO_GIT,
       commands: { run: unused },
       agent: { run: unused },

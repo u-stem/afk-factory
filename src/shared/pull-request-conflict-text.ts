@@ -57,7 +57,7 @@ export function asksToResolveConflict(
   return entries.some((entry) => CONFLICT_ENTRY_KINDS.includes(entry.kind));
 }
 
-// 人が今頼んだ種別。サーバーの `isHumanEntryKind`(`server/domain/change-request.ts`)と同じ判断である。
+// 自動進行によらず始まる種別。サーバーの問い `startsWithoutAutoRun`(`server/domain/change-request.ts`)と同じ答えである。
 // `shared` はサーバーの層を import できないので写している。食い違わないことは、テストが種別ごとに確かめる。
 const HUMAN_ENTRY_KINDS: readonly string[] = ["screen", "conflict"];
 

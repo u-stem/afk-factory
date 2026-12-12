@@ -19,6 +19,7 @@ const COLUMNS = {
   pullRequestReview: factorySettings.pullRequestReview,
   pullRequestReviewPosting: factorySettings.pullRequestReviewPosting,
   reviewDraft: factorySettings.reviewDraft,
+  reviewFindingFix: factorySettings.reviewFindingFix,
   timeLimitMinutes: factorySettings.timeLimitMinutes,
   budgetUsd: factorySettings.budgetUsd,
   usageThresholdPercent: factorySettings.usageThresholdPercent,

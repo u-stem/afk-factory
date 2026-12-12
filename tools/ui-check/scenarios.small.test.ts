@@ -54,6 +54,7 @@ import {
   REVIEW_PENDING_RUNS_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
+  REVIEW_RESULT_RUNS_PATH,
   REVIEW_RETRIED_RUNS_PATH,
   REVIEW_RUNS_PATH,
   REVIEW_STOPPED_RESULT_PATH,
@@ -125,8 +126,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 424 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(424);
+  test("takes 428 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(428);
   });
 
   test("never takes the same shot twice", () => {
@@ -394,7 +395,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(410);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(414);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -452,6 +453,7 @@ describe("resolvePath", () => {
     [INVESTIGATION_LONG_RESULT_PATH, "/items/0190-investigation-long/result"],
     [INVESTIGATION_FAILED_RUNS_PATH, "/items/0190-investigation-broken/runs"],
     [REVIEW_RESULT_PATH, "/items/0190-review-result/result"],
+    [REVIEW_RESULT_RUNS_PATH, "/items/0190-review-result/runs"],
     [REVIEW_READ_ONLY_RESULT_PATH, "/items/0190-review-read-only/result"],
     [REVIEW_WAITING_RESULT_PATH, "/items/0190-review-waiting/result"],
     [REVIEW_HELD_RESULT_PATH, "/items/0190-review-held/result"],

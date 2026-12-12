@@ -102,11 +102,15 @@ function request(
   };
 }
 
+// ファクトリーが最後に push したコミット。指摘の既定のレビューした版と同じ。
+const PUSHED = "a".repeat(40);
+
 // `run` は、どの実行も同じ値で答えるか、実行の ID ごとに答える関数。
 function carry(
   started: readonly ChangeRequest[],
   run: Run | null | ((runId: string) => Run) = RUN,
   originRunId = "run-1",
+  lastPushed: string | null = PUSHED,
 ) {
   let next = 0;
   return carriedEntries(
@@ -120,6 +124,7 @@ function carry(
       runs: {
         findById: (runId) =>
           typeof run === "function" ? run(runId) : (run ?? undefined),
+        lastPushedSha: () => lastPushed,
       },
       idGenerator: { generate: () => `new-${(next += 1)}` },
     },
@@ -128,7 +133,93 @@ function carry(
   );
 }
 
+// レビューの指摘の中身。出どころを持つ。
+function findingEntry(id: string, reviewedHeadSha: string): ChangeRequestEntry {
+  return githubEntry(id, {
+    kind: "review_finding",
+    github: null,
+    finding: {
+      reviewRunId: "run-review",
+      index: 0,
+      reviewedHeadSha,
+      severity: "major",
+      path: "src/a.ts",
+      line: 3,
+      title: "Reads twice",
+    },
+  });
+}
+
+// レビューの指摘だけの依頼。
+function findingRequest(overrides: Partial<ChangeRequest> = {}): ChangeRequest {
+  return request([{ ...findingEntry("f", PUSHED), body: "Finding." }], {
+    id: "req-findings",
+    ...overrides,
+  });
+}
+
 describe("carriedEntries", () => {
+  describe("a request of findings of a review that failed", () => {
+    test("copies the findings", () => {
+      expect(carry([findingRequest()]).map((entry) => entry.body)).toEqual([
+        "Finding.",
+      ]);
+    });
+
+    test("copies the origin of the findings", () => {
+      expect(carry([findingRequest()])[0]?.finding?.title).toBe("Reads twice");
+    });
+
+    test("copies the findings with new IDs", () => {
+      expect(carry([findingRequest()])[0]?.id).toBe("new-1");
+    });
+
+    test("copies the findings after a run that was canceled", () => {
+      expect(
+        carry([findingRequest()], { ...RUN, result: "canceled" }),
+      ).toHaveLength(1);
+    });
+
+    test("copies nothing when the run succeeded", () => {
+      expect(
+        carry([findingRequest()], { ...RUN, result: "succeeded" }),
+      ).toEqual([]);
+    });
+
+    describe("when the factory pushed after the review", () => {
+      const MOVED = "b".repeat(40);
+
+      test("drops the findings of the review of another head", () => {
+        expect(carry([findingRequest()], RUN, "run-1", MOVED)).toEqual([]);
+      });
+
+      test("drops the findings when the last push is not known", () => {
+        expect(carry([findingRequest()], RUN, "run-1", null)).toEqual([]);
+      });
+
+      test("keeps the comments of GitHub next to the findings that it drops", () => {
+        const mixed = request([...findingRequest().entries, githubEntry("c")], {
+          id: "req-mixed",
+        });
+
+        expect(
+          carry([mixed], RUN, "run-1", MOVED).map((entry) => entry.body),
+        ).toEqual(["Body of c"]);
+      });
+
+      test("keeps the findings of the review of the head and drops the others", () => {
+        const mixed = request(
+          [findingEntry("fresh", PUSHED), findingEntry("stale", MOVED)],
+          { id: "req-two" },
+        );
+
+        expect(carry([mixed]).map((entry) => entry.body)).toEqual([
+          "Body of fresh",
+        ]);
+      });
+    });
+  });
+
   test("copies the comments of a run that failed", () => {
     expect(carry([request([githubEntry("a"), githubEntry("b")])])).toEqual([
       {
@@ -251,12 +342,13 @@ describe("carriedEntries", () => {
                 runId: "run-r1",
                 withdrawn: false,
                 hasHumanEntry: false,
-                factoryOnly: false,
+                countsTowardStreak: true,
+                skippedForCarryOver: false,
               },
             ],
             findByRunId: () => undefined,
           },
-          runs: { findById: () => RUN },
+          runs: { findById: () => RUN, lastPushedSha: () => null },
           idGenerator: { generate: () => "new" },
         },
         "item-1",

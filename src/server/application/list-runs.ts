@@ -4,6 +4,10 @@ import type { FactorySettingsRepository } from "@/server/application/ports/facto
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
+  HandoffRecord,
+  ReviewHandoffStore,
+} from "@/server/application/ports/review-handoff-store";
+import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
@@ -31,6 +35,7 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
+ * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  */
 export type ListedRun = Run & {
   readonly prClosed: boolean;
@@ -55,6 +60,7 @@ export type ListedRun = Run & {
         readonly draftUnwatched: boolean;
       })
     | null;
+  readonly handoff: HandoffRecord | null;
 };
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -68,6 +74,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  *
  * 修正の実行の依頼には、GitHub への返信の投稿の記録(`posts`、`notice`)を添える。画面と `afkctl` が、返信の下に、1行の状態を出すため。
  * レビューの実行には、GitHub への投稿の状態と、読んだ場所の確かめ(`reviewPost`)を添える。画面と `afkctl` が、結果の下に、投稿の状態を出すため。
+ * レビューの実行には、指摘を元の項目に渡したか(`handoff`)も添える。画面と `afkctl` が、結果の下に、1行で出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -84,6 +91,7 @@ export function createListRuns(deps: {
   >;
   readonly posts: Pick<ReplyPostStore, "listByWorkItem">;
   readonly reviewPosts: Pick<ReviewPostStore, "listByWorkItem">;
+  readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly inputRequests: Pick<InputRequestRepository, "listByWorkItem">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
@@ -102,6 +110,7 @@ export function createListRuns(deps: {
     );
     const recorded = deps.posts.listByWorkItem(workItemId);
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
+    const handoffs = deps.handoffs.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
     // 1つの実行に、止まりは1つ、続きとして始まる止まりも1つまでである。
@@ -133,6 +142,7 @@ export function createListRuns(deps: {
                   nowMs - reviewed.post.updatedAt.getTime() >
                     REVIEW_DRAFT_WATCH_MS,
               },
+        handoff: handoffs.get(run.id) ?? null,
         noCommitEnding: endings.get(run.id) ?? null,
         inputRequest:
           stopped === undefined

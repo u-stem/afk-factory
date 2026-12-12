@@ -30,12 +30,14 @@ import {
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
 import { judgeReviewLabel } from "@/server/application/review-label";
-import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
-import { preparePostPath } from "@/server/domain/post-text";
+import {
+  createReviewTextGate,
+  type RenderedReviewText,
+} from "@/server/application/review-text-gate";
+import type { LocalNames } from "@/server/domain/local-names";
 import {
   completedFindingCount,
   readsVerdict,
-  type ReviewFinding,
 } from "@/server/domain/pull-request-review";
 import {
   canTryReviewPost,
@@ -70,24 +72,6 @@ const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 // 1回の回の値。GitHub に書いた数と、読んだログイン名(回の間だけ覚える)。
 type Round = { writes: number; login: string | undefined };
-
-// レビューの、エージェントが書いた文のすべてを、GitHub に書く文にしたもの(`PostTextPreparer.prepare`)。
-type Rendered = {
-  readonly summary: string;
-  /** どの文も、書き換えが落ち着いたか。偽なら、止める(`mention_found`)。 */
-  readonly settled: boolean;
-  readonly stopReason: string | null;
-  /** 確かめていないこと。1件が1行。 */
-  readonly unverified: readonly string[];
-  /** 指摘ごとの、書く文。報告の指摘と同じ並び。`path` は、この Mac のフォルダを書き換えただけで、`@` は包まない(コードの範囲に入れて書くため)。 */
-  readonly findings: readonly {
-    readonly severity: ReviewFinding["severity"];
-    readonly title: string;
-    readonly path: string | null;
-    readonly line: number | null;
-    readonly body: string;
-  }[];
-};
 
 /** 読んだ場所を確かめられなかった判定ごとの、止める理由。 */
 const READS_HELD_REASONS = {
@@ -153,8 +137,6 @@ export function createPostPullRequestReviews(deps: {
   const retries = new Map<string, { failures: number; untilMs: number }>();
   // 待っていることをログに書いたレビュー。書けたら、忘れる。同じ文を、毎回の回で書かないため。
   const loggedWaits = new Set<string>();
-  // 秘密の値の走査を通した文の、レビューの ID と PR の先頭。同じ文を、毎回の回で走査し直さないため。メモリだけに持つ。
-  const scanned = new Set<string>();
   // 下書きを、次に読み戻してよい時刻(ミリ秒)。メモリだけに持つ。
   const draftChecks = new Map<string, number>();
 
@@ -179,85 +161,13 @@ export function createPostPullRequestReviews(deps: {
     return failure === "gh_rate_limited" ? "backoff" : "later";
   }
 
-  // 本文の関所のうち、止める理由を返す。止めなければ undefined。
-  // 秘密の値の走査を通った文は、覚えておく。同じレビューを、次の回に、走査し直さない。
-  async function gate(
-    rendered: Rendered,
-    memo: string,
-  ): Promise<
-    | "local_path"
-    | "mention_found"
-    | "leak_found"
-    | "leak_scan_failed"
-    | undefined
-  > {
-    const texts = [
-      rendered.summary,
-      ...(rendered.stopReason === null ? [] : [rendered.stopReason]),
-      ...rendered.unverified,
-      ...rendered.findings.flatMap((finding) => [
-        finding.title,
-        finding.body,
-        ...(finding.path === null ? [] : [finding.path]),
-      ]),
-    ];
-    // 書き換えが落ち着かなかった文は、止める。
-    if (!rendered.settled) return "mention_found";
-    // この Mac のフォルダは、書き換えた(`PostTextPreparer.prepare`)。それでも、この Mac の名前が残るときは、止める。
-    if (texts.some((text) => revealsLocalName(text, deps.local))) {
-      return "local_path";
-    }
-    if (scanned.has(memo)) return undefined;
-    const result = await deps.leaks.scanText({
-      title: rendered.summary,
-      body: texts.join("\n\n"),
-      signal: new AbortController().signal,
-    });
-    if (result.kind === "found") return "leak_found";
-    if (result.kind === "failed") return "leak_scan_failed";
-    scanned.add(memo);
-    return undefined;
-  }
-
-  // エージェントが書いた文を、GitHub に書く文にする。
-  // 組み立てた全文は、読み直さない。文ごとに書き換えるだけで、ほかの文の読み方を変えないためである。
-  // - 文と文は、空行か、ファクトリーが書く行で離れる。閉じていない囲みは閉じる
-  // - HTML は文字にするので、タグが、ほかの文にまたがらない
-  // - `![` は `\![` にするので、別の文の定義が、画像にしない
-  // - 返信の枠の印と同じラベルの定義は、文字にする
-  // 書き換えが落ち着かなかった文は、`settled` を偽にして、止める。
-  function render(review: PostableReview): Rendered {
-    const { report } = review;
-    let settled = true;
-    // 題と箇条書きの1項目は、行の途中に置くので、1行の文(`inline`)にする。
-    const prose = (
-      text: string,
-      mode: "block" | "inline" = "block",
-    ): string => {
-      const prepared = deps.markdown.prepare(text, deps.local, mode);
-      settled = settled && prepared.settled;
-      return prepared.text;
-    };
-    const summary = prose(report.summary);
-    const stopReason =
-      report.stopReason === null ? null : prose(report.stopReason);
-    const unverified = report.unverified
-      .map((item) => prose(item, "inline"))
-      .filter((item) => item !== "");
-    const findings = report.findings.map((finding) => {
-      // パスは、コードの範囲に入れて書く。`@types/node/…` のような `@` を、包まない。
-      const path =
-        finding.path === null ? "" : preparePostPath(finding.path, deps.local);
-      return {
-        severity: finding.severity,
-        title: prose(finding.title, "inline"),
-        path: path === "" ? null : path,
-        line: path === "" ? null : finding.line,
-        body: prose(finding.body),
-      };
-    });
-    return { summary, settled, stopReason, unverified, findings };
-  }
+  // 本文の関所。指摘を元の項目に渡す段と、同じものを使う(`createReviewTextGate`)。
+  // 秘密の値の走査を通した文は、レビューの ID と PR の先頭で覚え、次の回に走査し直さない。
+  const textGate = createReviewTextGate({
+    markdown: deps.markdown,
+    local: deps.local,
+    leaks: deps.leaks,
+  });
 
   // 呼ばずに決めた結果を書き、ログに残す。呼ぶのは、書き換えてよい記録(なし、待ち、確かに書かれていない失敗)のレビューだけである。
   function settle(
@@ -430,7 +340,7 @@ export function createPostPullRequestReviews(deps: {
   // レビューの本文を作る。`textFindings` は、本文に書く指摘の、報告の中の位置。
   function bodyOf(
     review: PostableReview,
-    rendered: Rendered,
+    rendered: RenderedReviewText,
     spec: {
       readonly textFindings: ReadonlySet<number>;
       readonly inlineCount: number;
@@ -640,8 +550,11 @@ export function createPostPullRequestReviews(deps: {
       return "go";
     }
 
-    const rendered = render(review);
-    const held = await gate(rendered, `${review.reviewId}:${review.headSha}`);
+    const rendered = textGate.render(review.report);
+    const held = await textGate.gate(
+      rendered,
+      `${review.reviewId}:${review.headSha}`,
+    );
     // 秘密の値の走査を終えられなかったときは、止めない。間を空けて、走査し直す。
     if (held === "leak_scan_failed") {
       deps.log(

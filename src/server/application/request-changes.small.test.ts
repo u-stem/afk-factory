@@ -187,6 +187,7 @@ function setup(options: Options = {}) {
     runs: {
       listInReview: () => inReview,
       findById: (id) => options.findRun?.(id),
+      lastPushedSha: () => null,
     },
     changeRequests: {
       add: (request) => {

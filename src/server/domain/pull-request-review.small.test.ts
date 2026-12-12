@@ -3,6 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   completedFindingCount,
   consentedHead,
+  FINDING_FIX_LIMIT,
+  findingFixRounds,
+  isFindingSeverity,
   isReviewTrigger,
   judgeReviewMode,
   readsVerdict,
@@ -547,5 +550,72 @@ describe("completedFindingCount", () => {
 
   test("does not count the findings of a report that left something out", () => {
     expect(completedFindingCount({ ...COMPLETED, truncated: true })).toBeNull();
+  });
+});
+
+describe("FINDING_FIX_LIMIT", () => {
+  test("is three rounds for a pull request", () => {
+    expect(FINDING_FIX_LIMIT).toBe(3);
+  });
+});
+
+describe("findingFixRounds", () => {
+  const HANDED = { handedOff: true } as const;
+  const NOT_HANDED = { handedOff: false } as const;
+
+  test("counts the reviews that handed off their findings", () => {
+    expect(
+      findingFixRounds([
+        { trigger: "reply", ...HANDED },
+        { trigger: "reply", ...NOT_HANDED },
+        { trigger: "label", ...HANDED },
+      ]),
+    ).toBe(2);
+  });
+
+  test("starts again at the newest review that a person asked for by the label", () => {
+    expect(
+      findingFixRounds([
+        { trigger: "reply", ...HANDED },
+        { trigger: "label", ...HANDED },
+        { trigger: "reply", ...HANDED },
+      ]),
+    ).toBe(2);
+  });
+
+  test("starts again at a review that a person asked for by labeling again", () => {
+    expect(
+      findingFixRounds([
+        { trigger: "relabel", ...HANDED },
+        { trigger: "reply", ...HANDED },
+      ]),
+    ).toBe(1);
+  });
+
+  test("counts the review of the label itself", () => {
+    expect(findingFixRounds([{ trigger: "label", ...HANDED }])).toBe(1);
+  });
+
+  test("is zero without reviews", () => {
+    expect(findingFixRounds([])).toBe(0);
+  });
+
+  test("is zero when no review handed off", () => {
+    expect(
+      findingFixRounds([
+        { trigger: "reply", ...NOT_HANDED },
+        { trigger: "label", ...NOT_HANDED },
+      ]),
+    ).toBe(0);
+  });
+});
+
+describe("isFindingSeverity", () => {
+  test.each(["critical", "major", "minor"])("accepts %s", (value) => {
+    expect(isFindingSeverity(value)).toBe(true);
+  });
+
+  test("refuses another word", () => {
+    expect(isFindingSeverity("blocker")).toBe(false);
   });
 });

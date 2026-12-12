@@ -81,7 +81,7 @@ function failedRereview(
 }
 
 // ログインしているユーザー以外が書いた返信を、数えて結んだレビューの記録の ID。
-function notFromViewer(
+export function notFromViewer(
   db: Pick<AppDatabase, "select">,
   pullRequestId: string,
 ): ReadonlySet<string | null> {
@@ -105,7 +105,7 @@ function notFromViewer(
 // 前のレビューの結果に、ほかの人の文が混ざっていないと言えるかを答える。
 // `chain` は、前のレビューから古い方へ、同じ PR のレビューを並べたもの。ラベルで始めたレビュー(`label`)で、きっかけの連なりが始まる。
 // 連なりのレビューが、1つでも読むだけの方式か、ほかの人の返信を受けていれば、後のレビューの結果にも、その文が混ざりうる。
-function isTrustedChain(
+export function isTrustedChain(
   chain: readonly {
     readonly id: string;
     readonly mode: string;

@@ -51,6 +51,8 @@ export type PullRequestSnapshot = {
   readonly repositoryName: string;
   /** PR の本文を最後に編集したのが、ログインしているユーザー以外か。編集がなければ false。最後の編集だけを見る。 */
   readonly bodyEditedByOther: boolean;
+  /** PR のタイトルを最後に変えたのが、ログインしているユーザー以外か。変えた出来事がなければ false。最後の変更だけを見る。 */
+  readonly titleEditedByOther: boolean;
   /** PR に付いているラベルの名前。 */
   readonly labels: readonly string[];
   /** ラベルを付けた出来事。古い順に並べる。コードを動かす前に、ラベルが今も付いているかを確かめる(`judgePullRequestTrust`)。 */

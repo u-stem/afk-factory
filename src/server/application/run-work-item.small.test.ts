@@ -764,6 +764,7 @@ function setUp(options: Options = {}) {
     },
     control,
     pullRequestConflicts: { set: () => undefined },
+    findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: RUNS_DIR },
     logError: (message, error) => {
