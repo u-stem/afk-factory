@@ -15,7 +15,12 @@ import {
 import type { Context, Io } from "@/cli/context";
 import { createStyle } from "@/cli/lib/style";
 import { runCli } from "@/cli/run";
-import type { Factory, Metrics, WorkItemSummary } from "@/shared/api-types";
+import type {
+  Factory,
+  Metrics,
+  RepeatedFailures,
+  WorkItemSummary,
+} from "@/shared/api-types";
 
 /** 偽のサーバーが受けた要求。 */
 type RecordedCall = {
@@ -427,5 +432,55 @@ export async function cli(
     stdout: stdout(),
     stderr: stderr(),
     calls: server.calls,
+  };
+}
+
+/** 繰り返している失敗の見本。2つの失敗を持つ。 */
+export function repeatedFailures(
+  overrides: Partial<RepeatedFailures> = {},
+): RepeatedFailures {
+  return {
+    threshold: 3,
+    groups: [
+      {
+        repository: "acme/web",
+        failureKind: "checks_failed",
+        failedCheck: "lint",
+        runCount: 4,
+        workItemCount: 2,
+        lastFailedAt: "2026-12-03T01:00:00.000Z",
+        evidence: [
+          {
+            workItemId: "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
+            runId: "0192ce07-8c4f-7d66-afec-2482b5c9b03d",
+            attempt: 2,
+            startedAt: "2026-12-03T00:00:00.000Z",
+          },
+          {
+            workItemId: "0192ce07-8c4f-7d66-afec-2482b5c9b03e",
+            runId: "0192ce07-8c4f-7d66-afec-2482b5c9b03f",
+            attempt: 1,
+            startedAt: "2026-12-02T00:00:00.000Z",
+          },
+        ],
+      },
+      {
+        repository: "acme/api",
+        failureKind: "setup_failed",
+        failedCheck: null,
+        runCount: 3,
+        workItemCount: 3,
+        lastFailedAt: "2026-12-02T10:00:00.000Z",
+        evidence: [
+          {
+            workItemId: "0192ce07-8c4f-7d66-afec-2482b5c9b040",
+            runId: "0192ce07-8c4f-7d66-afec-2482b5c9b041",
+            attempt: 1,
+            startedAt: "2026-12-02T09:00:00.000Z",
+          },
+        ],
+      },
+    ],
+    ...overrides,
   };
 }

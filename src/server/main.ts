@@ -43,6 +43,7 @@ import { createFinishClosedPullRequestItems } from "@/server/application/finish-
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
+import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
@@ -157,6 +158,7 @@ import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqli
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
@@ -1320,6 +1322,10 @@ const apiUseCases: ApiUseCases = {
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+  getRepeatedFailures: createGetRepeatedFailures({
+    source: createSqliteRepeatedFailureSource(db),
+    grouping: { byCheck: true },
+  }),
   updateFactorySettings,
   listRuns: createListRuns({
     runs: runRepository,
@@ -1493,6 +1499,11 @@ const mcp = createMcp(
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
     getMetrics: apiUseCases.getMetrics,
+    // MCP の入口には、失敗した検証の名前で分けない読みだけを渡す。名前を、ここから先へ持ち越さない。
+    getRepeatedFailuresByKind: createGetRepeatedFailures({
+      source: createSqliteRepeatedFailureSource(db),
+      grouping: { byCheck: false },
+    }),
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,
