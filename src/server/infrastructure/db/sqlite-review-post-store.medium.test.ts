@@ -250,6 +250,28 @@ describe("listPostable", () => {
     expect(postable()).toEqual([]);
   });
 
+  // 修正の後の再レビューでも同じ。書けずに試し直しを待っていた投稿は、再レビューの実行が足されると、もう試さない。
+  test.each(["waiting_pending_review", "failed", "unknown"])(
+    "no longer retries the post in the state %s once a re-review run replaced the run",
+    (state) => {
+      addReview();
+      store.settle(target(), { state: "held", reason: "local_path" }, NOW);
+      db.run(sql`UPDATE pull_request_review_posts SET state = ${state}`);
+      createSqliteRunRepository(db).add({
+        id: "run-rereview",
+        workItemId: "item-1",
+        attempt: 2,
+        repository: "acme/blog",
+        branch: "chore/afk-1",
+        startedAt: NOW,
+        extensionRepository: null,
+        extensionSha: null,
+      });
+
+      expect(postable()).toEqual([]);
+    },
+  );
+
   test.each([
     ["waiting_pending_review", true],
     ["failed", true],

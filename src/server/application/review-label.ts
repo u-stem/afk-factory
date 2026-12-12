@@ -76,3 +76,27 @@ export function judgeReviewLabel(
     ? { kind: "trusted" }
     : { kind: "untrusted", reason: trust.reason };
 }
+
+/**
+ * ラベルの確かめの結果を、渡すかと再レビューを始めるかの判断の入力にする。
+ *
+ * 利用者以外と確かめられたときだけ、渡さない側(`label_not_yours`)にする。確かめられないだけなら、待つ側(`label_unverified`)にする。
+ *
+ * @param verdict `judgeReviewLabel` の答え。
+ * @returns 付いていて信頼できれば `trusted`。外されていれば `label_missing`。利用者以外が付けたと確かめられれば `label_not_yours`。確かめられなければ `label_unverified`。
+ */
+export function labelStanding(
+  verdict: ReviewLabelVerdict,
+): "trusted" | "label_missing" | "label_not_yours" | "label_unverified" {
+  switch (verdict.kind) {
+    case "trusted":
+      return "trusted";
+    case "product_missing":
+      return "label_missing";
+    case "untrusted":
+      if (verdict.reason === "label_missing") return "label_missing";
+      return verdict.reason === "labeled_by_other"
+        ? "label_not_yours"
+        : "label_unverified";
+  }
+}

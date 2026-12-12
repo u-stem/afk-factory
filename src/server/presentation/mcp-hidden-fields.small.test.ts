@@ -282,6 +282,8 @@ const CASES: readonly Case[] = [
         "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
       handoff:
         "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent and the caller cannot read the result of a review (docs/development/entries.md).",
+      fixRereview:
+        "Whether the review ran again after the fix of its findings, or why it did not; it goes with the findings, which the MCP entry does not carry (docs/development/entries.md).",
       reviewPost:
         "The details of how the result of a review was posted to GitHub: the reason, the link and what the agent read; the caller reads reviewPostState, the state word (docs/guide/mcp.md).",
       inputRequest:

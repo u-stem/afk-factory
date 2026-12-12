@@ -834,7 +834,7 @@ function taskPrompt(
 }
 
 // レビューの項目の、最初に頼む仕事の文。準備で決めた PR の番号と先頭のコミットと方式を渡す。
-// 再レビュー(返信を受けたものと、ラベルを付け直したもの)は、前のレビューの結果と、きっかけになった返信を、後ろに足す。
+// 再レビュー(返信を受けたもの、ラベルを付け直したもの、修正の後のもの)は、前のレビューの結果と、きっかけになった返信を、後ろに足す。
 function reviewTask(context: RunContext): string {
   const target = reviewTargetOf(context);
   const first = reviewPrompt({

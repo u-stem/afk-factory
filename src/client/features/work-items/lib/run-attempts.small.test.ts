@@ -410,6 +410,59 @@ describe("attemptPostNote", () => {
     );
   });
 
+  test("tells that a post that waited to be retried is no longer tried after the re-review after a fix", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "failed", reason: "rate_limited", attempts: 1 }),
+        "continued",
+      ),
+    ).toBe(
+      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。この回の投稿は修正の後の再レビューに進んだので試し直しません。",
+    );
+  });
+
+  test("tells the same for a post that waits for the pending review of the person", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "waiting_pending_review" }),
+        "continued",
+      ),
+    ).toEndWith("試し直しません。");
+  });
+
+  test("tells the same for a post whose outcome is not known yet", () => {
+    expect(
+      attemptPostNote(reviewed({ state: "unknown" }), "continued"),
+    ).toEndWith("試し直しません。");
+  });
+
+  test("does not add it to a post that was held and is not retried anyway", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "held", reason: "leak_found" }),
+        "continued",
+      ),
+    ).toBe("投稿: 止めました。レビューに秘密の値に見えるものがあります。");
+  });
+
+  test("does not add it to a post that was tried the last time", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "failed", final: true, attempts: 3 }),
+        "continued",
+      ),
+    ).not.toEndWith("試し直しません。");
+  });
+
+  test("does not add it to a post whose check ended", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "unknown", reason: "unknown_expired" }),
+        "continued",
+      ),
+    ).not.toEndWith("試し直しません。");
+  });
+
   test("tells that a draft was discarded on GitHub", () => {
     expect(
       attemptPostNote(reviewed({ state: "discarded" }), "discarded"),

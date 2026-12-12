@@ -140,7 +140,7 @@ export type WorkItemDetail = WorkItem & {
    * 待機中でない項目と、再レビューを待っていない項目は null。
    * 画面と CLI が、再レビューを待っていることを出すのに使う。MCP の入口には出さない。
    */
-  readonly rereviewPending: "reply" | "relabel" | null;
+  readonly rereviewPending: "reply" | "relabel" | "fix" | null;
   /**
    * 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残っていて、レビューの投稿が片づくのを待っているか。
    * 「PR のレビュー」と「レビューの投稿」の両方が入っているときだけ真である。投稿が切れていれば、付け直しは、すぐ再レビューを始める。

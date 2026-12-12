@@ -493,11 +493,18 @@ export const REREVIEW_RELABEL_PENDING_TEXT =
   "ラベルが付け直されたのでもう一度レビューします。";
 
 /**
+ * 渡した指摘を直す修正が push されて、レビューの項目が、再レビューを待っているときの文。
+ * 置き場所は `doneReasonText` と同じである。
+ */
+export const REREVIEW_FIX_PENDING_TEXT =
+  "指摘を直す修正が push されたのでもう一度レビューします。";
+
+/**
  * 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。詳細の API が返す(`rereviewPending`)。一覧の行は持たない。
- * `reply` は指摘への返信、`relabel` はラベルの付け直し。待っていない項目は、null か省く。
+ * `reply` は指摘への返信、`relabel` はラベルの付け直し、`fix` は指摘を直す修正の push。待っていない項目は、null か省く。
  */
 export type RereviewPendingField = {
-  readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   /** 確認待ちの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。 */
   readonly relabelKept?: boolean | undefined;
 };
@@ -533,6 +540,8 @@ export function rereviewPendingText(
       return REREVIEW_REPLY_PENDING_TEXT;
     case "relabel":
       return REREVIEW_RELABEL_PENDING_TEXT;
+    case "fix":
+      return REREVIEW_FIX_PENDING_TEXT;
     case null:
     case undefined:
       return undefined;

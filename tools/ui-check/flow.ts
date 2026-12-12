@@ -801,6 +801,8 @@ const POSTED_REVIEWS = [
 type PlacedReview = {
   readonly headSha: string;
   readonly labeledAt: string;
+  /** 偽の gh が、PR の先頭を読むブランチ。ファクトリーが作った PR だけが持つ。 */
+  readonly followsBranch?: string;
   readonly state?: "MERGED";
 };
 
@@ -855,6 +857,9 @@ async function writeReviewPullRequests(
               number: fixture.number,
               labeledAt: placed.labeledAt,
               headSha: placed.headSha,
+              ...(placed.followsBranch === undefined
+                ? {}
+                : { followsBranch: placed.followsBranch }),
               ...(placed.state === undefined ? {} : { state: placed.state }),
               ...(fixture.authorId === undefined
                 ? {}
@@ -1031,6 +1036,75 @@ async function requestReviewRound(baseUrl: string): Promise<void> {
   await send(baseUrl, "PATCH", "api/factory/settings", {
     pullRequestReview: true,
   });
+}
+
+// 実行のうち、指摘を元の項目に渡した判断。
+const handoffRunsSchema = z.object({
+  items: z.array(
+    z.object({
+      handoff: z.object({ outcome: z.string() }).nullable(),
+      fixRereview: z.object({ outcome: z.string() }).nullable(),
+    }),
+  ),
+});
+
+/**
+ * いちばん新しい実行の、指摘を渡した判断が、その結果になるのを待つ。
+ *
+ * @param outcome 待つ判断(`no_findings`、`handed_off`)。
+ * @throws `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ実行を添えた `Error`。
+ */
+async function waitForHandoff(
+  baseUrl: string,
+  workItemId: string,
+  outcome: string,
+): Promise<void> {
+  const deadline = performance.now() + INTAKE_WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(
+      baseUrl,
+      "GET",
+      `api/work-items/${workItemId}/runs`,
+    );
+    const [latest] = handoffRunsSchema.parse(await response.json()).items;
+    if (latest?.handoff?.outcome === outcome) return;
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the hand-off ${outcome}: ${JSON.stringify(latest)}`,
+      );
+    }
+    // 判断は、見張りの回が書く。待つ間に、回を流す。
+    await requestReviewRound(baseUrl);
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
+ * ファクトリーが作った PR のレビュー(`findings`)の指摘が、元の項目の修正に渡り、直された後に、もう一度レビューされるまでを流す。
+ *
+ * 「自動進行」が入っている間に流す。
+ * 1. 見張りの回を流して、指摘を元の項目の修正に渡す。元の項目の修正の実行が、1つ終わるのを待つ
+ * 2. 見張りの回を流して、再レビューを始める。偽の gh は、PR の先頭を、元の項目のブランチの先から読む(`followsBranch`)ので、push の後は、修正の実行が push したコミットを答える
+ * 3. 2つ目の実行が終わり、結果が送られるのを待つ。偽の claude は、直した版には、指摘のない結果を返す
+ * 4. 2つ目の実行の判断が、指摘がないとなるのを待つ。直す流れは、そこで終わる
+ *
+ * @param ids 元の項目と、レビューの項目の ID。
+ * @throws `WAIT_LIMIT_MS` か `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、`Error`。
+ */
+async function followFixOfFindings(
+  baseUrl: string,
+  ids: { readonly origin: string; readonly review: string },
+): Promise<void> {
+  await requestReviewRound(baseUrl);
+  await waitForRevisions(
+    baseUrl,
+    "item that fixes the findings",
+    ids.origin,
+    1,
+  );
+  await requestReviewRound(baseUrl);
+  await waitForReviewRuns(baseUrl, ids.review, 2);
+  await waitForHandoff(baseUrl, ids.review, "no_findings");
 }
 
 // 返信の見本。書き込める人(共同作業者)が、いちばん新しいレビューの最初の指摘に返信する。
@@ -1657,6 +1731,16 @@ export async function seedAndRun(input: {
   // 「レビューの投稿」も一緒に入れる。投稿を入れた回より後に終わるレビューだけが、GitHub に書かれる。
   const reviewHeads = new Map<ReviewKey, PlacedReview>();
   await writeReviewPullRequests(input.fakes, POSTED_REVIEWS, reviewHeads);
+  // ファクトリーが作った PR の先頭は、元の項目のブランチの先に従わせる。修正の実行が push した後、すぐ、その先頭を答えるため。
+  const placedFindings = reviewHeads.get("findings");
+  if (placedFindings === undefined) {
+    throw new Error("No placed review for findings");
+  }
+  reviewHeads.set("findings", {
+    ...placedFindings,
+    followsBranch: (await latestRunOf(url, review)).branch,
+  });
+  await writeReviewPullRequests(input.fakes, [], reviewHeads);
   await send(url, "PATCH", "api/factory/settings", {
     pullRequestReview: true,
     pullRequestReviewPosting: true,
@@ -1776,6 +1860,11 @@ export async function seedAndRun(input: {
     [reviewItems.stopped, "posted"],
     [reviewItems.unconfirmed, "held"],
   ]);
+  // 指摘が元の項目の修正に渡り、直された後に、もう一度レビューされる。「自動進行」が入っている間に流す。
+  await followFixOfFindings(url, {
+    origin: review,
+    review: reviewItems.findings,
+  });
   // 再レビューの見本は、「レビューの投稿」が入っている間に作る。返信で始めるのは、GitHub に送ったレビューだけである。
   const rereviewItems = await addRereviews(
     url,
