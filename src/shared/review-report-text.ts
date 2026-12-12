@@ -51,8 +51,8 @@ export function reviewStopReasonLabel(
   return report.executed ? "止めた理由" : "理由";
 }
 
-/** 特定のファイルに結ばない指摘(`path` が null)の、場所の代わりに出す言葉。GitHub に書くレビューの本文も、同じ言葉を書く。 */
-export const REVIEW_PR_LEVEL_TEXT = "PR 全体";
+/** 特定のファイルに結ばない指摘(`path` が null)の、場所の代わりに出す言葉。 */
+const REVIEW_PR_LEVEL_TEXT = "PR 全体";
 
 /**
  * 指摘の場所を、`path:line` の形で書く。行がなければ、パスだけである。パスがなければ(PR 全体への指摘)、`REVIEW_PR_LEVEL_TEXT` である。

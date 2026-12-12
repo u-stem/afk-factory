@@ -11,7 +11,6 @@ import {
   type ReviewMode,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
-import { PR_LEVEL_LABEL } from "@/server/domain/review-post";
 import { LOGIN_SHAPE } from "@/server/domain/review-reply";
 import {
   fenceUntrusted,
@@ -167,9 +166,9 @@ export function reviewReportPrompt(
   ].join("\n");
 }
 
-// 指摘の場所。パスがなければ(PR 全体への指摘)、見出しの言葉を書く。
+// 指摘の場所。パスがなければ(PR 全体への指摘)、ファイルに結ばないと書く。
 function findingPlace(finding: ReviewReport["findings"][number]): string {
-  if (finding.path === null) return PR_LEVEL_LABEL;
+  if (finding.path === null) return "(ファイルに結ばない)";
   return finding.line === null
     ? finding.path
     : `${finding.path}:${finding.line}`;

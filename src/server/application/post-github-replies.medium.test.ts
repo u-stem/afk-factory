@@ -36,6 +36,7 @@ import {
 import { changeRequestEntries } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 
 const START = new Date(FINISHED_AT.getTime() + 60_000);
 const OTHER_SHA = "f".repeat(40);
@@ -72,6 +73,8 @@ type Config = {
   head: HeadAnswer | (() => HeadAnswer);
   write: (call: Thread | Conversation) => WriteAnswer | Promise<WriteAnswer>;
   leak: LeakScanResult<PrTextLeakFinding>;
+  // この Mac のフォルダと、書き換える先の名前。
+  folders: readonly { path: string; placeholder: string }[];
 };
 
 function pullRequestOf(
@@ -124,6 +127,13 @@ function setUp(
       },
     }),
     leak: { kind: "clean" },
+    folders: [
+      {
+        path: "/Users/alice/.local/share/afk",
+        placeholder: "AFK_FACTORY_DATA",
+      },
+      { path: "/Users/alice", placeholder: "~" },
+    ],
     ...overrides,
   };
   const posted: (Thread | Conversation)[] = [];
@@ -166,16 +176,8 @@ function setUp(
       },
     },
     runs: createSqliteRunRepository(db),
-    local: {
-      folders: [
-        {
-          path: "/Users/alice/.local/share/afk",
-          placeholder: "AFK_FACTORY_DATA",
-        },
-        { path: "/Users/alice", placeholder: "~" },
-      ],
-      userName: "alice",
-    },
+    local: { folders: config.folders, userName: "alice" },
+    markdown: createPostTextPreparer(),
     clock: { now: () => now },
     // 本当には眠らない。呼ばれた長さだけを控える。
     pause: async (ms) => {
@@ -464,13 +466,22 @@ describe("the text of the reply", () => {
     );
   });
 
-  test("leaves a reference and a slash command as the agent wrote them", async () => {
+  test("leaves a reference as the agent wrote it", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [replying("fixes #1 and owner/repo#2")] });
+
+    await post();
+
+    expect(posted[0]?.body).toContain("fixes #1 and owner/repo#2");
+  });
+
+  test("keeps a slash command at the start of a line from acting as a command", async () => {
     const { post, posted } = setUp();
     seed({ entries: [replying("fixes #1\n/deploy now")] });
 
     await post();
 
-    expect(posted[0]?.body).toContain("fixes #1\n/deploy now");
+    expect(posted[0]?.body).toContain("fixes #1\n\\/deploy now");
   });
 
   test("leaves a suggestion block that has a mention as it is", async () => {
@@ -530,6 +541,21 @@ describe("the gate of the names of this Mac", () => {
     expect([posted, records()]).toEqual([
       [],
       [["e1", "held", "local_path", 0, null]],
+    ]);
+  });
+
+  test("holds a reply whose rewriting does not settle", async () => {
+    // 書き換えた名前が、また同じパスに当たる。書き換えが、いつまでも落ち着かない。
+    const { post, posted } = setUp({
+      folders: [{ path: "/Users/alice", placeholder: "/Users/alice/a" }],
+    });
+    seed({ entries: replying("see /Users/alice") });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [["e1", "held", "mention_found", 0, null]],
     ]);
   });
 

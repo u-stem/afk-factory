@@ -309,7 +309,7 @@ describe("rereviewPrompt", () => {
     expect(prompt()).toContain("2. README.md [minor]");
   });
 
-  test("lists a finding for the whole pull request with its label", () => {
+  test("lists a finding for the whole pull request as not tied to a file", () => {
     expect(
       prompt({
         previous: {
@@ -328,7 +328,7 @@ describe("rereviewPrompt", () => {
           },
         },
       }),
-    ).toContain("1. PR 全体 [major] Split it");
+    ).toContain("1. (ファイルに結ばない) [major] Split it");
   });
 
   test("says that the previous review had no findings", () => {

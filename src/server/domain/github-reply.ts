@@ -40,10 +40,12 @@ export function isReplyPostState(value: string): value is ReplyPostState {
  * 本文を止めた理由の区分。止めた本文の中身は、記録に書かない。
  *
  * - `local_path`: この Mac のフォルダのパスを短い名前に書き換えても、この Mac のパスかユーザー名が残る
+ * - `mention_found`: 書き換えても、宛先を含む語(`@名前`)がコードの外に残るか、書き換えが落ち着かなかった
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
  * - `leak_scan_failed`: 秘密の値の走査を終えられなかった
  */
-type HeldReason = "local_path" | "leak_found" | "leak_scan_failed";
+type HeldReason =
+  "local_path" | "mention_found" | "leak_found" | "leak_scan_failed";
 
 /**
  * 投稿しなかった理由。
@@ -79,6 +81,7 @@ export type ReplyPostReason = HeldReason | SkippedReason | FailedReason;
 
 const REPLY_POST_REASONS: readonly string[] = [
   "local_path",
+  "mention_found",
   "leak_found",
   "leak_scan_failed",
   "pull_request_closed",

@@ -53,6 +53,7 @@ export function isReviewPostState(value: string): value is ReviewPostState {
  *
  * - `local_path`: この Mac のフォルダのパスを短い名前に書き換えても、この Mac のパスかユーザー名が残る
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
+ * - `mention_found`: 書き換えても、宛先を含む語(`@名前`)がコードの外に残るか、書き換えが落ち着かなかった
  * - `reads_outside`: 読むだけのレビューが、作業のフォルダの外を、実際に読んだ
  * - `reads_unknown_form`: 読むだけのレビューの出力に、ファクトリーが知らない形の行か道具があった。読んだ場所の確かめを、見落としたかもしれない
  * - `reads_unconfirmed`: 読むだけのレビューの、読んだ場所の確かめが、実行まで届いていないか、道具の呼び出しと結果が結べない。一時停止と再開でも起きる
@@ -60,6 +61,7 @@ export function isReviewPostState(value: string): value is ReviewPostState {
 type HeldReason =
   | "local_path"
   | "leak_found"
+  | "mention_found"
   | "reads_outside"
   | "reads_unknown_form"
   | "reads_unconfirmed";
@@ -133,6 +135,7 @@ export type ReviewPostReason =
 const REVIEW_POST_REASONS: readonly string[] = [
   "local_path",
   "leak_found",
+  "mention_found",
   "reads_outside",
   "reads_unknown_form",
   "reads_unconfirmed",
@@ -302,7 +305,7 @@ const REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
 /**
  * 本文と行のコメントに書く、ファクトリーの印。
  *
- * 本文の最後に書く。この文を含む自分のレビューを探して、結果が分からなかった投稿が、書かれたかを確かめる。
+ * 本文の、枠の行の後ろに書く。エージェントが書いた文より前である。この文を含む自分のレビューを探して、結果が分からなかった投稿が、書かれたかを確かめる。
  *
  * @param postId 投稿の記録の ID。
  */
@@ -508,9 +511,6 @@ const SEVERITY_LABELS = {
   minor: "軽微",
 } as const satisfies Record<ReviewFinding["severity"], string>;
 
-/** 特定のファイルに結ばない指摘(`path` が null)の、場所の代わりに書く、ファクトリーの見出し。 */
-export const PR_LEVEL_LABEL = "PR 全体";
-
 // 指摘の1行目。重さの見出しと題。題は、エージェントが書いた、1行の Markdown である。
 function findingHeadline(
   severity: ReviewFinding["severity"],
@@ -525,9 +525,9 @@ function findingHeadline(
  * 行のコメントの全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
  *
  * 重さの見出しと印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
- * 2行目は、見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
- * 本文に、`suggestion` の囲みを書いてよい。コメントを付けた行を、囲みの中身に置き換える提案になる。
- * 印(`reviewMarker`)は、全文の最後に書く。
+ * 2行目は、投稿の印(`reviewMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
+ * 3行目は、見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
+ * 本文に、`suggestion` の囲みを書いてよい。コメントを付けた行を、囲みの中身に置き換える提案になる。囲みの中に、印は入らない。
  *
  * @param input `severity` は指摘の重さ。`title` は題で、1行。`body` は本文。`postId` は、投稿の記録の ID。
  */
@@ -539,10 +539,9 @@ export function composeFindingComment(input: {
 }): string {
   return [
     AUTO_REPLY_MARKER,
+    reviewMarker(input.postId),
     findingHeadline(input.severity, input.title),
     ...(input.body === "" ? [] : ["", input.body]),
-    "",
-    reviewMarker(input.postId),
   ].join("\n");
 }
 
@@ -586,17 +585,18 @@ export type ReviewBodyInput = {
 };
 
 /**
- * レビューの本文の全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` で、最後の行は、投稿の印(`reviewMarker`)である。
+ * レビューの本文の全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
  *
  * 枠は、ファクトリーが決める。次の順に並べる。段落の間は、空行を1つ挟む。
  * 1. 枠の行: 呼びかけ、書いたのがファクトリーであること、レビューしたコミット、コードを動かしたか、PR が動いたこと
- * 2. コードを動かさずに終えた理由(あるときだけ)
- * 3. 概要
- * 4. 「指摘はありません。」か、行への指摘の件数
- * 5. 行のコメントにしなかった指摘。1件ごとに、1行目は重さと題(`**重要** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は `PR_LEVEL_LABEL`)、空行を挟んで本文
- * 6. 省いた指摘の件数
- * 7. 確かめていないこと。箇条書き
- * 8. 印
+ * 2. 投稿の印(`reviewMarker`)。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込まないため
+ * 3. コードを動かさずに終えた理由(あるときだけ)
+ * 4. 概要
+ * 5. 「指摘はありません。」か、行への指摘の件数
+ * 6. 行のコメントにしなかった指摘。1件ごとに、1行目は重さと題(`**重要** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
+ * 7. 省いた指摘の件数
+ * 8. 確かめていないこと。箇条書き
+ * エージェントの文は、`preparePostText` が、閉じていない囲みと HTML の要素を閉じてあるので、後ろの段落を巻き込まない。
  * 段落は、エージェントが書いた Markdown を、そのまま置く。引用にしない。
  * 長さが上限(`REVIEW_BODY_MAX_LENGTH`)を超えるときは、行のコメントにしなかった指摘を、後ろから落とし、落とした件数を書く。
  *
@@ -612,12 +612,14 @@ export function composeReviewBody(input: ReviewBodyInput): string {
   return body;
 }
 
-// 指摘の場所。パスは、コードの範囲に入れる。PR 全体への指摘は、ファクトリーの見出しを書く。
-function findingPlace(finding: TextFinding): string {
-  if (finding.path === null) return PR_LEVEL_LABEL;
-  return codeSpan(
-    finding.line === null ? finding.path : `${finding.path}:${finding.line}`,
-  );
+// 指摘の場所の行。パスは、コードの範囲に入れる。PR 全体への指摘(パスがない)は、場所の行を持たない。
+function findingPlace(finding: TextFinding): string[] {
+  if (finding.path === null) return [];
+  return [
+    codeSpan(
+      finding.line === null ? finding.path : `${finding.path}:${finding.line}`,
+    ),
+  ];
 }
 
 function buildBody(input: ReviewBodyInput, kept: number): string {
@@ -635,7 +637,8 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
       "レビューした後に、PR の先頭が動きました。この文は、上のコミットについてのものです。",
     );
   }
-  const sections: string[] = [];
+  // 印は、枠の行の後ろ、エージェントが書いた文の前に置く。
+  const sections: string[] = [reviewMarker(input.postId)];
   if (input.stopReason !== null) {
     // 止まったレビューは、指摘がないとは言わない。理由は、エージェントが書いた文なので、そう断る。
     sections.push(
@@ -652,7 +655,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
     sections.push(
       [
         findingHeadline(finding.severity, finding.title),
-        findingPlace(finding),
+        ...findingPlace(finding),
         ...(finding.body === "" ? [] : ["", finding.body]),
       ].join("\n"),
     );
@@ -668,9 +671,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
       `確かめていないこと:\n\n${input.unverified.map((item) => `- ${item}`).join("\n")}`,
     );
   }
-  return [lines.join("\n"), ...sections, reviewMarker(input.postId)].join(
-    "\n\n",
-  );
+  return [lines.join("\n"), ...sections].join("\n\n");
 }
 
 /**

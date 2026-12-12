@@ -846,6 +846,19 @@ describe("listByWorkItem", () => {
     );
   });
 
+  test("returns a held record that has no reason, as the screen shows a held record of an older version", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
+    db.run(sql`UPDATE pull_request_review_posts SET reason = NULL`);
+
+    expect(
+      [...store.listByWorkItem("item-1").values()].map((view) => [
+        view.post?.state,
+        view.post?.reason,
+      ]),
+    ).toEqual([["held", null]]);
+  });
+
   test("returns a review that has no record of posting with a null record", () => {
     addReview();
 

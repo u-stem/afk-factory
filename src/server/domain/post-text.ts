@@ -2,73 +2,43 @@ import {
   type LocalNames,
   replaceLocalFolders,
 } from "@/server/domain/local-names";
-import { INVISIBLE } from "@/server/domain/markdown-prose";
-import { wrapMentions } from "@/server/domain/mention-wrap";
 
 // 行の区切りとして読む文字。CRLF、CR、NEL、垂直タブ、改ページ、行と段落の区切り。
 const LINE_BREAKS = /\r\n|[\r\u0085\v\f\p{Zl}\p{Zp}]/gu;
 
-// 取り除く文字のうち、`INVISIBLE`(制御文字、書式の文字、何も描かない文字)のほかのもの。私用領域と、対にならないサロゲート。
-const UNUSABLE = /[\p{Co}\p{Cs}]/gu;
-
-// HTML のコメント。閉じていないものは、文の終わりまで。
-const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
-
-/**
- * 文から、HTML のコメント(`<!-- … -->`)を取り除く。
- *
- * コメントは、GitHub の画面に出ない。ファクトリーの印(`<!-- afk-factory-review:… -->`)は、このコメントで書く。
- * エージェントの文にコメントがあると、印を偽れる。そのため、取り除く。
- * 閉じていないコメントは、文の終わりまで取り除く。HTML は、閉じていないコメントを、文の終わりまでコメントとして読むため。
- * 取り除いた後に、残りの文字が、新しいコメントの始まりをつくることがある(`<!<!-- -->--`)。つくらなくなるまで、繰り返す。
- * コードの囲みの中のコメントも、取り除く。
- *
- * @param text 文。
- */
-export function stripHtmlComments(text: string): string {
-  let current = text;
-  for (;;) {
-    const next = current.replaceAll(HTML_COMMENT, "");
-    if (next === current) return current;
-    current = next;
-  }
-}
+// 取り除く文字。タブと改行を除く制御文字、見えない書式の文字、私用領域、対にならないサロゲート。
+// - 双方向の制御(U+061C、U+200E、U+200F、U+202A から U+202E、U+2066 から U+2069)。文字の並びを、見かけと変える
+// - ゼロ幅のスペース(U+200B)、単語の結合(U+2060 から U+2064)、廃止された書式(U+206A から U+206F)、BOM(U+FEFF)、ソフトハイフン(U+00AD)
+// - 何も描かない詰め物(U+115F、U+1160、U+180E、U+3164、U+FFA0)と、注釈の記号(U+FFF9 から U+FFFB)
+// - タグの文字(U+E0000 から U+E007F)。文に、見えない文字を隠せる
+// ZWJ(U+200D)、ZWNJ(U+200C)、異体字選択子 U+FE0F は、絵文字と文字の組み立てに使うので、残す。
+// 正規表現の文字は、見えないので、コードポイントの書き方(`\\u`)を、そのまま残す。整形が、見える文字に直さないよう、`String.raw` で書く。
+const HIDDEN = new RegExp(
+  String.raw`(?![\t\n])\p{Cc}|[\u00AD\u061C\u115F\u1160\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u206A-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}\p{Co}\p{Cs}]`,
+  "gu",
+);
 
 /**
- * エージェントが書いた文から、見えない文字と HTML のコメントを取り除き、この Mac のフォルダのパスを短い名前に書き換える。
+ * 行の区切りを `\n` にそろえ、見えない文字を取り除く。
  *
- * 1. 行の区切りを `\n` にそろえ、制御文字、見えない文字(`INVISIBLE`)、私用領域の文字を取り除く。タブは、コードの字下げに使うので、残す
- * 2. HTML のコメントを取り除く(`stripHtmlComments`)。ファクトリーの印を偽らせないため
- * 3. この Mac のフォルダのパスを、短い名前に書き換える(`replaceLocalFolders`)。ホームのフォルダは `~` になる
- * 1と2は、3の前に行う。見えない文字や、コメントで、パスを割られないため。
- * `@名前` は包まない。ファイルのパスのように、コードの範囲に入れて書く文に使う。ふつうの文には `preparePostText` を使う。
+ * タブと改行は、コードの字下げに使うので、残す。
+ * 文を読む前に行う。見えない文字や、コメントで、語やパスを割られないため。
  *
  * @param text エージェントが書いた文。
- * @param names この Mac の名前。
  */
-export function cleanPostText(text: string, names: LocalNames): string {
-  const cleaned = text
-    .replaceAll(LINE_BREAKS, "\n")
-    .replaceAll(INVISIBLE, (char) =>
-      char === "\n" || char === "\t" ? char : "",
-    )
-    .replaceAll(UNUSABLE, "");
-  return replaceLocalFolders(stripHtmlComments(cleaned), names);
+export function stripHidden(text: string): string {
+  return text.replaceAll(LINE_BREAKS, "\n").replaceAll(HIDDEN, "");
 }
 
 /**
- * エージェントが書いた Markdown を、GitHub に書く文にする。
+ * ファイルのパスを、GitHub に書く文にする。
  *
- * エージェントが書いた Markdown を、そのまま書く。書き換えるのは、次の2つだけである。
- * 1. 見えない文字と HTML のコメントを取り除き、この Mac のフォルダのパスを書き換える(`cleanPostText`)
- * 2. `@名前` を、コードの範囲に包む(`wrapMentions`)。利用者のアカウントが、無関係の人に通知を送らないため
- * 長さは切らない。長さの上限は、報告を作るとき(`toReviewReport`)と、答えを受け取るときに決める。
- * 書き換えた後に、この Mac の名前が残っていないかは、呼ぶ側が確かめる(`revealsLocalName`)。
+ * Markdown として読まない。見えない文字を取り除き、この Mac のフォルダのパスを短い名前にして、前後の空白を除く。
+ * コードの範囲に入れて書くので、`@types/node/…` のような `@` は、包まない。
  *
- * @param text エージェントが書いた Markdown。
+ * @param path ファイルのパス。
  * @param names この Mac の名前。
- * @returns GitHub に書く Markdown。前後の空白は除く。
  */
-export function preparePostText(text: string, names: LocalNames): string {
-  return wrapMentions(cleanPostText(text, names)).trim();
+export function preparePostPath(path: string, names: LocalNames): string {
+  return replaceLocalFolders(stripHidden(path), names).trim();
 }

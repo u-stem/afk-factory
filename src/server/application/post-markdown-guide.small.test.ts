@@ -24,9 +24,15 @@ describe("postMarkdownGuide", () => {
     );
   });
 
-  test("tells that a comment of HTML is removed and a path of this Mac is replaced", () => {
+  test("tells not to break a line inside a paragraph", () => {
     expect(postMarkdownGuide("x").join("\n")).toContain(
-      "HTML のコメント(`<!-- -->`)は、取り除かれます。この Mac のパスは、`~` などの短い名前に書き換えられます。",
+      "段落の途中で、改行しないでください。",
+    );
+  });
+
+  test("tells that an image becomes a link, a comment of HTML is removed and a path of this Mac is replaced", () => {
+    expect(postMarkdownGuide("x").join("\n")).toContain(
+      "HTML のコメント(`<!-- -->`)は、取り除かれます。画像(`![](...)`)は、リンクになります。この Mac のパスは、`~` などの短い名前に書き換えられます。",
     );
   });
 

@@ -3,6 +3,7 @@ import type { GithubComments } from "@/server/application/ports/github-comments"
 import type { GithubReplies } from "@/server/application/ports/github-replies";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
+import type { PostTextPreparer } from "@/server/application/ports/post-text-preparer";
 import type {
   PostableEntry,
   PostableRequest,
@@ -24,7 +25,6 @@ import {
   trustedCommentUrl,
 } from "@/server/domain/github-reply";
 import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
-import { preparePostText } from "@/server/domain/post-text";
 
 export type PostGithubReplies = () => Promise<void>;
 
@@ -87,8 +87,9 @@ const NO_RESULT = undefined;
  *    関所5: PR を GitHub から読む。PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ進む。違えば、何も投稿せず、`skipped` を書く
  * 3. 知らせは、決まった文(`FAILURE_NOTICE`)を PR の会話に投稿する。本文がないので、次の関所は掛けない
  * 4. 中身ごとに、本文を決める。
- *    - 本文を、書く文にする(`preparePostText`)。エージェントの Markdown を、そのまま書く。見えない文字と HTML のコメントを取り除き、この Mac のフォルダのパスを短い名前にし、`@名前` をコードの範囲に包むだけである
- *    - 関所3: 書き換えても、この Mac のパスかユーザー名が残れば、止める(`local_path`)
+ *    - 本文を、書く文にする(`PostTextPreparer.prepare`)。エージェントの Markdown を、そのまま書く。書き換えるものは、`docs/factory/pipeline.md` の「レビューの投稿」の本文の項に挙げた、決まったものだけである
+ *    - 関所3: 書き換えが落ち着かないか、組み立てた全文に、コードの外の `@名前` が残れば、止める(`mention_found`)。最後の網である
+ *    - 関所3の2: 書き換えても、この Mac のパスかユーザー名が残れば、止める(`local_path`)
  *    - 関所4: 秘密の値の走査にかける。見つかったか、走査できなければ、止める
  * 5. 書く直前に、PR の状態と先頭を、軽い問い合わせで読み直す(`readPullRequestHead`)。関所5と同じ決まりで、違えば、`skipped` を書いて、書かない
  *    投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
@@ -114,6 +115,8 @@ export function createPostGithubReplies(deps: {
   readonly runs: Pick<RunRepository, "lastPushedSha" | "pushedAfter">;
   /** 本文に出してはいけない、この Mac のパスとユーザー名。 */
   readonly local: LocalNames;
+  /** エージェントの Markdown を、GitHub に書く文にする。 */
+  readonly markdown: PostTextPreparer;
   readonly clock: Clock;
   /** 続けて書く2つの間の待ち。ミリ秒を渡す。テストは、眠らずに長さだけを控える。 */
   readonly pause: (ms: number) => Promise<void>;
@@ -309,13 +312,19 @@ export function createPostGithubReplies(deps: {
       commitSha: request.pushedSha,
       replyLink: link,
     };
-    const body = preparePostText(reply.body, deps.local);
+    const prepared = deps.markdown.prepare(reply.body, deps.local);
+    const body = prepared.text;
     const text = composeReply({ ...base, body });
     if (text === undefined) {
       settle(job, "skipped", "no_pushed_commit");
       return "go";
     }
-    // 関所3。この Mac のフォルダは、書き換えた。それでも、この Mac の名前が残るときは、止める。
+    // 関所3。書き換えが落ち着かなかった文と、組み立てた全文を読み直して、コードの外に宛先が残る文は、止める。最後の網である。
+    if (!prepared.settled || deps.markdown.containsMention(text)) {
+      settle(job, "held", "mention_found");
+      return "go";
+    }
+    // 関所3の2。この Mac のフォルダは、書き換えた。それでも、この Mac の名前が残るときは、止める。
     if (revealsLocalName(text, deps.local)) {
       settle(job, "held", "local_path");
       return "go";

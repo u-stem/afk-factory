@@ -28,6 +28,8 @@ const CAUSE_TEXTS: Record<Exclude<Reason, FailedReason>, string> = {
   // 本文を止めた理由
   local_path:
     "本文に、短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
+  mention_found:
+    "本文に、コードの外の `@名前` が残った(書き換えが落ち着かなかった)ため",
   leak_found: "本文から、秘密の値らしきものが見つかったため",
   leak_scan_failed: "秘密の値の走査を終えられなかったため",
   // 書かなかった理由

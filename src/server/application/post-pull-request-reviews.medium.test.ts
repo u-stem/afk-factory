@@ -21,6 +21,7 @@ import {
   type FactorySettings,
   type ReviewDraft,
 } from "@/server/domain/factory-settings";
+import type { LocalNames } from "@/server/domain/local-names";
 import type {
   ReviewFinding,
   ReviewMode,
@@ -44,6 +45,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 
 const START = new Date("2026-12-11T09:00:00.000Z");
 const FINISHED = new Date("2026-12-11T08:00:00.000Z");
@@ -236,7 +238,19 @@ type World = {
 };
 
 // ports を作り、1回分の投稿を流す世界。テストは、`world` の値を書き換えて、場面を作る。
-function setUp() {
+// この Mac のフォルダと、書き換える先の名前。
+const LOCAL: LocalNames = {
+  folders: [
+    {
+      path: "/Users/tester/.local/share/afk",
+      placeholder: "AFK_FACTORY_DATA",
+    },
+    { path: "/Users/tester", placeholder: "~" },
+  ],
+  userName: "tester",
+};
+
+function setUp(local: LocalNames = LOCAL) {
   const store = createSqliteReviewPostStore(db);
   store.enabledAt(ENABLED);
   const logs: string[] = [];
@@ -320,16 +334,8 @@ function setUp() {
     },
     workItems: createSqliteWorkItemRepository(db),
     products: createSqliteProductRepository(db),
-    local: {
-      folders: [
-        {
-          path: "/Users/tester/.local/share/afk",
-          placeholder: "AFK_FACTORY_DATA",
-        },
-        { path: "/Users/tester", placeholder: "~" },
-      ],
-      userName: "tester",
-    },
+    local,
+    markdown: createPostTextPreparer(),
     clock: { now: () => world.now },
     pause: async (ms) => {
       pauses.push(ms);
@@ -544,7 +550,7 @@ describe("a review with findings", () => {
         path: "src/cache.ts",
         line: 12,
         body: expect.stringMatching(
-          /^\[自動返信\]\n\*\*重要\*\* Reads twice\n\nThe second read can be stale\.\n\n<!-- afk-factory-review:id-1 -->$/,
+          /^\[自動返信\]\n<!-- afk-factory-review:id-1 -->\n\*\*重要\*\* Reads twice\n\nThe second read can be stale\.$/,
         ),
       },
     ]);
@@ -1098,6 +1104,46 @@ describe("the gates on the text of the agent", () => {
     await run();
 
     expect(post()?.reason).toBe("local_path");
+  });
+
+  test("holds a review whose rewriting does not settle", async () => {
+    // 書き換えた名前が、また同じパスに当たる。書き換えが、いつまでも落ち着かない。
+    addReview("1", { report: report({ summary: "see /Users/tester" }) });
+    const { world, run } = setUp({
+      folders: [{ path: "/Users/tester", placeholder: "/Users/tester/a" }],
+      userName: "tester",
+    });
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "mention_found",
+      0,
+    ]);
+  });
+
+  test("holds a review whose whole text shows a name outside code, although each part was safe", async () => {
+    // 題の `<a href="` と、場所の行の `x">` が、つながって、1つのタグになる。タグの後ろの `@types` が、地の文になる。
+    addReview("1", {
+      report: report({
+        findings: [
+          {
+            ...FINDING,
+            title: '<a href="',
+            path: 'x">@types/y.ts',
+            line: null,
+          },
+        ],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "mention_found",
+      0,
+    ]);
   });
 
   test("holds a review in which the scan found a secret", async () => {
@@ -2898,7 +2944,7 @@ describe("the text of the agent as Markdown", () => {
 
     await run();
 
-    expect(world.created[0]?.comments[0]?.body).toContain(`\n\n${body}\n\n`);
+    expect(world.created[0]?.comments[0]?.body).toContain(`\n\n${body}`);
   });
 
   test("writes a finding for the whole pull request in the body, never as a line comment", async () => {
@@ -2915,9 +2961,7 @@ describe("the text of the agent as Markdown", () => {
 
     expect([
       world.created[0]?.comments,
-      world.created[0]?.body.includes(
-        "**重要** Split this change\nPR 全体\n\n",
-      ),
+      world.created[0]?.body.includes("**重要** Split this change"),
     ]).toEqual([[], true]);
   });
 
@@ -2928,7 +2972,7 @@ describe("the text of the agent as Markdown", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "確かめていないこと:\n\n- one\n- two\n\n<!--",
+      "確かめていないこと:\n\n- one\n- two",
     );
   });
 

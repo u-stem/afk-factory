@@ -21,7 +21,7 @@ const WHITESPACE = /[\s\u0085\p{Z}]+/gu;
  */
 // 異体字選択子は、`\p{Variation_Selector}` で書く。U+FE00 から U+FE0F と U+E0100 から U+E01EF のほかに、モンゴル文字の U+180B から U+180F を含む。
 // 結合文字を文字クラスに入れると、lint が誤読を警告するので、U+034F は選択肢として書く。
-export const INVISIBLE =
+const INVISIBLE =
   /[\p{Cc}\p{Cf}\p{Variation_Selector}\u115F\u1160\u2800\u3164\uFFA0]|\u034F/gu;
 
 // ASCII の、空白でない文字の並び。通すかを、並びごとに決める。

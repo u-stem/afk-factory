@@ -895,11 +895,10 @@
   - 結果を書く前に止まった行は、結果が分からないものにする
 - `state` と `reason` の値は、domain が決める（`ReviewPostState`、`ReviewPostReason`）
   - CHECK 制約は付けない（「列と制約の決まり」）
-  - 外を指す URL と、コメントで動くワークフローの決まりをなくした
-    - 理由 `url`、`comment_workflow`、`workflow_unreadable` も、なくした
-  - すでに書いた行は、マイグレーション `0069_remove_post_stops` が、読めるように書き換えた
-    - 理由 `url` の止めた行は、止めたまま、理由を NULL にした
-    - 理由 `comment_workflow` と `workflow_unreadable` の行は、書いた状態のまま、理由を NULL にした
+  - 値は、`src/server/domain/review-post.ts` にある
+  - 止めた行（`held`）の `reason` が NULL のことがある
+    - 画面と CLI は、理由の文を添えずに、「止めました。」だけを出す
+    - 知らない理由の値は、読むときに断る
 - `review_id` に一意の索引を置く
   - 1つのレビューを、2回書かないため
 - `status_state` の値は、次のとおりである
@@ -1035,12 +1034,9 @@
   - 値は、`src/server/domain/github-reply.ts` にある
     - `ReplyPostState` と `ReplyPostReason` である
   - CHECK 制約は付けない（「列と制約の決まり」）
-  - 外を指す URL、画面で打った依頼の文の写し、コメントで動くワークフローの決まりをなくした
-    - 状態 `posted_frame_only` も、なくした
-    - 理由 `url`、`copied_text`、`comment_workflow`、`workflow_unreadable` も、なくした
-  - すでに書いた行は、マイグレーション `0069_remove_post_stops` が、読めるように書き換えた
-    - 状態 `posted_frame_only` の行は、`posted` にし、理由を NULL にした
-    - 理由 `url` と `copied_text` の止めた行は、止めたまま、理由を NULL にした
+  - 止めた行（`held`）の `reason` が NULL のことがある
+    - 画面と CLI は、理由の文を添えずに、「GitHub への返信を止めました」だけを出す
+    - 知らない状態と理由の値は、読むときに断る
 - `comment_url` は、GitHub が返した URL のうち、使えるものだけを書く
   - 使えるのは、同じリポジトリの `https://github.com/` の PR を指す URL である
   - 形は `trustedCommentUrl` が決める

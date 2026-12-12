@@ -51,6 +51,8 @@ function unknownSentence(post: ReviewPostRecord): string {
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
   local_path:
     "止めました。レビューに、短い名前に書き換えられない、この Mac のパスかユーザー名があります。",
+  mention_found:
+    "止めました。レビューに、コードの外の `@名前` が残りました。書き換えが落ち着かなかったときも、止めます。",
   leak_found: "止めました。レビューに、秘密の値に見えるものがあります。",
   reads_outside: "止めました。エージェントが、作業のフォルダの外を読みました。",
   reads_unknown_form:

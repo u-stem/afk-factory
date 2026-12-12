@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DATA_PLACEHOLDER,
   HOME_PLACEHOLDER,
+  localFolderMatches,
   type LocalNames,
   replaceLocalFolders,
   revealsLocalName,
@@ -145,5 +146,56 @@ describe("revealsLocalName", () => {
         userName: "",
       }),
     ).toBe(false);
+  });
+});
+
+describe("localFolderMatches", () => {
+  test("gives the range and the name of each folder", () => {
+    expect(
+      localFolderMatches(
+        "a /Users/alice/x b /Users/alice/Library/afk/y",
+        names,
+      ),
+    ).toEqual([
+      { start: 2, end: 14, placeholder: HOME_PLACEHOLDER },
+      { start: 19, end: 43, placeholder: DATA_PLACEHOLDER },
+    ]);
+  });
+
+  test("gives nothing when there is no folder", () => {
+    expect(localFolderMatches("a", { folders: [], userName: "" })).toEqual([]);
+  });
+
+  test("gives nothing for an empty path", () => {
+    expect(
+      localFolderMatches("a", {
+        folders: [{ path: "/", placeholder: "x" }],
+        userName: "",
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("revealsLocalName: another way of writing", () => {
+  test.each([
+    ["a percent-encoded path", "%2FUsers%2Falice%2Fwork"],
+    ["a doubly percent-encoded path", "%252FUsers%252Falice%252Fwork"],
+    ["a path with backslashes", "\\/Users\\/alice\\/work"],
+    ["a path with decimal references", "&#47;Users&#47;alice&#47;work"],
+    ["a path with hex references", "&#x2F;Users&#x2F;alice"],
+    ["a path with a named reference", "&sol;Users&sol;alice"],
+    ["a path that emphasis splits", "/Users/**alice**/work"],
+    ["a path that a code span splits", "/Users/`alice`/work"],
+    ["a user name in a percent-encoded segment", "%2Fhome%2Falice%2Fcode"],
+  ])("finds %s", (_name, text) => {
+    expect(revealsLocalName(text, names)).toBe(true);
+  });
+
+  test("does not find a stray percent sign", () => {
+    expect(revealsLocalName("100% sure and %zz", names)).toBe(false);
+  });
+
+  test("leaves a bad percent sequence as it is", () => {
+    expect(revealsLocalName("%E0%A4%A and /Users/alice", names)).toBe(true);
   });
 });

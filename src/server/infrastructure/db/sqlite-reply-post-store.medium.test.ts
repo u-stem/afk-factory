@@ -770,6 +770,24 @@ describe("listByWorkItem", () => {
     ]);
   });
 
+  test("returns a held record that has no reason, as the screen shows a held record of an older version", () => {
+    const { request, item } = seed();
+    const store = createSqliteReplyPostStore(db);
+    store.settle(
+      target(request, "entry-a-of-item-1"),
+      { state: "held", reason: "local_path" },
+      "p1",
+      NOW,
+    );
+    db.run(sql`UPDATE github_posts SET reason = NULL`);
+
+    expect(
+      store
+        .listByWorkItem(item)
+        .map((row) => [row.post.state, row.post.reason]),
+    ).toEqual([["held", null]]);
+  });
+
   test("does not return the records of another work item", () => {
     const first = seed();
     seed();
