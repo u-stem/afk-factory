@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { type Ref, useEffect, useId, useState } from "react";
+import { type Ref, useId, useState } from "react";
 
 import {
   Command,
@@ -21,6 +21,8 @@ import {
   causeSearchText,
   initialCauseRow,
   matchesCauseSearch,
+  toCauseChoice,
+  withChosenCause,
 } from "@/client/features/work-items/lib/work-item-cause";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { isComposing } from "@/client/lib/keyboard";
@@ -29,6 +31,10 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 // 選ばないことを表す、一覧の行の値。「なし」と打つと、この行が当たる。
 const NONE_VALUE = "なし";
+
+// 一覧の高さの上限。行は 2rem なので、8 行と、続きがあると分かるよう、9 行目の半分を見せる。
+// 引き金が画面の下の方にあると、一覧は上に開く。高くすると、上の欄を覆ってしまう。
+const LIST_MAX_HEIGHT = "max-h-[17.25rem]";
 
 // 引き金の見た目。選択欄(`SelectTrigger`)と同じにする。
 const TRIGGER_CLASS = cn(
@@ -68,6 +74,8 @@ function ChoiceText({ choice }: { choice: CauseChoice }) {
  * 打った文字は、番号とタイトルと状態に部分一致する(`matchesCauseSearch`)。↑ と ↓ で候補を移り、Enter で選び、Esc で閉じる(cmdk)。
  * 一覧は、開くたびに読む(`useCauseCandidates`)。終わった新しい項目を先に出し、先頭に「なし」を置く。
  * 「なし」は、打った文字で絞ると隠れる。選ぶと結びを外す。
+ * 選んでいる項目が一覧にないとき(古い終わった項目)は、その行を「なし」の次に足す。状態は知らないので、状態は出さない。
+ * 一覧の高さには上限があり、越えた分は流す。
  * 一覧が読めるまでの間は、速く読めたときに何も出ないよう、少し待ってから読んでいる表示を出す(`usePendingDelay`)。
  * 引き金は、選んだ項目の番号とタイトルを出す。長いタイトルは、引き金の幅で切る。
  *
@@ -98,17 +106,25 @@ export function CausePicker({
   const candidates = useCauseCandidates(selfId);
   const { state } = candidates;
   const waitedLong = usePendingDelay(open && state.kind === "loading");
-  // cmdk の選んだ行。開いたときに、選んでいる項目か、先頭の候補の行にする(`initialCauseRow`)。打つと、cmdk が絞った先頭へ移す。
+  // 選んでいる項目が一覧にないときは、その行を足す(`withChosenCause`)。
+  const rows =
+    state.kind === "loaded" ? withChosenCause(state.items, value) : undefined;
+  // cmdk の選んだ行。開いたときに、選んでいる項目の行か、選んでいなければ「なし」の行にする(`initialCauseRow`)。
+  // 決めるのは、開くたびに1度だけである。開いたとき、前の一覧が残っていればその場で、なければ最初の読み込みが終わったときに決める。
+  // 裏の読み直しで一覧が入れ替わっても、選んだ行は動かさない。打った文字で隠れた行も、選んだ行にしない。
   const [active, setActive] = useState("");
-  const rows = state.kind === "loaded" ? state.items : undefined;
-  useEffect(() => {
-    if (open && rows !== undefined) {
-      setActive(initialCauseRow(rows, value, NONE_VALUE));
-    }
-    // 開いたときと、一覧が読めたときだけ動かす。選ぶたびには動かさない。
-  }, [open, rows]);
+  const [search, setSearch] = useState("");
+  const [activeSettled, setActiveSettled] = useState(false);
+  // 描いている最中に決める(effect では遅い)。cmdk は、行が入った直後に、選んだ行が空なら先頭の行を選ぶので、その前に値を渡しておく。
+  if (!open && activeSettled) setActiveSettled(false);
+  if (open && !activeSettled && rows !== undefined) {
+    setActiveSettled(true);
+    // 読み込みの間に打っていたら、cmdk が絞った先頭の行を選んでいるので、そのままにする。
+    if (search === "") setActive(initialCauseRow(rows, value, NONE_VALUE));
+  }
   const choose = (cause: CauseChoice | null) => {
-    onChange(cause);
+    // 行は状態も持つが、入力が持つ形(番号とタイトルまで)にそろえて渡す。
+    onChange(toCauseChoice(cause));
     setOpen(false);
   };
 
@@ -117,7 +133,10 @@ export function CausePicker({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) candidates.load();
+        if (next) {
+          setSearch("");
+          candidates.load();
+        }
       }}
     >
       <PopoverTrigger asChild>
@@ -144,6 +163,7 @@ export function CausePicker({
           />
         </button>
       </PopoverTrigger>
+      {/* 一覧は、ダイアログの外に描かれる。ダイアログの流れの固定には、Radix が、入れ子のポップオーバーを例外として扱うので、一覧の中をホイールで流せる(react-dialog 1.3 の `branchNodes`)。 */}
       <PopoverContent
         align="start"
         className="w-(--radix-popover-trigger-width) p-0"
@@ -160,8 +180,16 @@ export function CausePicker({
           vimBindings={false}
           className="bg-transparent"
         >
-          <CommandInput placeholder="番号かタイトルで探す" />
-          <CommandList id={listId} label="原因の項目の候補">
+          <CommandInput
+            placeholder="番号かタイトルで探す"
+            value={search}
+            onValueChange={setSearch}
+          />
+          <CommandList
+            id={listId}
+            label="原因の項目の候補"
+            className={LIST_MAX_HEIGHT}
+          >
             {state.kind === "loading" && waitedLong && <LoadingRows />}
             {state.kind === "failed" && (
               <p
@@ -171,7 +199,7 @@ export function CausePicker({
                 一覧を読み込めませんでした。開き直してください。
               </p>
             )}
-            {state.kind === "loaded" && (
+            {rows !== undefined && (
               <>
                 <CommandEmpty>該当する項目がありません。</CommandEmpty>
                 <CommandItem
@@ -188,7 +216,7 @@ export function CausePicker({
                   />
                   {value === null && <span className="sr-only">選択中</span>}
                 </CommandItem>
-                {state.items.map((candidate) => (
+                {rows.map((candidate) => (
                   <CommandItem
                     key={candidate.id}
                     value={causeSearchText(candidate)}
@@ -197,7 +225,9 @@ export function CausePicker({
                   >
                     <ChoiceText choice={candidate} />
                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                      {STATUS_LABELS[candidate.status]}
+                      {candidate.status === undefined
+                        ? null
+                        : STATUS_LABELS[candidate.status]}
                     </span>
                     <CheckIcon
                       aria-hidden="true"

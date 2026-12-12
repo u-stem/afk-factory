@@ -190,6 +190,21 @@ describe("serializeEditDraft for the cause", () => {
     );
   });
 
+  test("saves the cause without the status of the row it was chosen from", () => {
+    const row = { ...CAUSE, status: "done" };
+
+    expect(
+      serializeEditDraft({ ...SAVED, title: "New", causedBy: row }, SAVED),
+    ).toBe(
+      JSON.stringify({
+        title: "New",
+        kind: "feature",
+        description: "Body",
+        causedBy: CAUSE,
+      }),
+    );
+  });
+
   test("leaves the cause out when it is as saved", () => {
     expect(
       serializeEditDraft(

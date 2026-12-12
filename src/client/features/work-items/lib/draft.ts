@@ -7,6 +7,7 @@ import {
   isBlankForm,
   settleProductOnOpen,
 } from "@/client/features/work-items/lib/add-form";
+import { toCauseChoice } from "@/client/features/work-items/lib/work-item-cause";
 import { type DraftRead, parseStored } from "@/client/lib/draft";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
@@ -70,7 +71,10 @@ export function serializeDraft(values: AddFormValues): string | null {
     ...(values.repository === undefined
       ? {}
       : { repository: values.repository }),
-    ...(values.causedBy === null ? {} : { causedBy: values.causedBy }),
+    // 一覧の行を、そのまま選んだ値にすることがある。下書きの形(番号とタイトルだけ)にそろえて書く。
+    ...(values.causedBy === null
+      ? {}
+      : { causedBy: toCauseChoice(values.causedBy) }),
     ...(values.titlePrefilled ? { titlePrefilled: true } : {}),
   });
 }

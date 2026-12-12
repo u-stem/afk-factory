@@ -131,7 +131,7 @@ const IDS = {
 
 describe("buildScenarios", () => {
   test("takes 452 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(452);
+    expect(buildScenarios({}).length).toBe(456);
   });
 
   test("never takes the same shot twice", () => {
@@ -296,11 +296,12 @@ describe("buildScenarios", () => {
         "add-bug",
         "add-bug-cause",
         "add-bug-cause-chosen",
+        "add-bug-cause-outside",
         "add-readiness-ready",
         "add-readiness-stale",
       ]),
     );
-    expect(shots.length).toBe(32);
+    expect(shots.length).toBe(36);
   });
 
   test("shoots the edit dialog of the bug that points at a cause", () => {
@@ -414,7 +415,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(438);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(442);
   });
 
   test("uses the requested width for the accent sweep too", () => {

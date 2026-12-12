@@ -396,6 +396,7 @@ export type SeededIds = {
  * - `add-bug`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、種別の「不具合」を選ぶ。「原因の項目」の欄が、選ぶ前の形(なし)で出る
  * - `add-bug-cause`: `add-bug` の後に、「原因の項目」の欄を押して、候補の一覧を開く。候補が読めるまで待つ
  * - `add-bug-cause-chosen`: `add-bug-cause` の後に、候補の1つ(完了した項目)を選ぶ。引き金に、選んだ項目の番号とタイトルが出る
+ * - `add-bug-cause-outside`: 下書きで、一覧にない古い項目を原因に選んだ追加のダイアログを開き、「原因の項目」の欄を押して一覧を開く。選んでいる項目の行が、「なし」の次に足され、選んだ印が付く
  * - `edit-defect`: 不具合の項目の詳細で、編集のダイアログを開く(「編集」のボタンを押す)。「原因の項目」の欄に、結んだ項目が出る
  * - `add-readiness-missing`: 追加のダイアログを、プロダクトを選ばずに開き、タイトルだけを打って「確かめる」を押す。ファクトリーが決める足りないもの(プロダクトが未定)と、エージェントが挙げる足りない点が並ぶ
  * - `add-readiness-ready`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って「確かめる」を押す。足りないものがない答えを撮る
@@ -424,6 +425,7 @@ export type Opener =
   | "add-bug"
   | "add-bug-cause"
   | "add-bug-cause-chosen"
+  | "add-bug-cause-outside"
   | "edit-defect"
   | "add-readiness-missing"
   | "add-readiness-ready"
@@ -455,6 +457,7 @@ const OPENER_PAGES: readonly (readonly [
   ["add-bug", STORE_PATH, undefined],
   ["add-bug-cause", STORE_PATH, undefined],
   ["add-bug-cause-chosen", STORE_PATH, undefined],
+  ["add-bug-cause-outside", STORE_PATH, undefined],
   ["edit-defect", DEFECT_ITEM_PATH, undefined],
   // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く 2 つと、「ストア」のページから開く 2 つ。
   ["add-readiness-missing", "/auto", undefined],

@@ -122,33 +122,69 @@ export function causeCandidates(
 }
 
 /**
- * 候補の行に付ける、検索の対象の文字。番号とタイトルと状態を並べる。
+ * 一覧に出す行。候補か、候補の一覧にない、選んでいる項目である。
  *
- * @param candidate 候補。
+ * 一覧にない項目は、状態を知らないので、状態を持たない。
  */
-export function causeSearchText(candidate: CauseCandidate): string {
-  return `#${candidate.number} ${candidate.title} ${STATUS_LABELS[candidate.status]}`;
+export type CauseRow = CauseChoice & {
+  readonly status?: WorkItemStatus;
+};
+
+/**
+ * 候補の一覧に、選んでいる項目の行を足す。
+ *
+ * 選んでいる項目が、一覧にないことがある。終わった項目は新しい `CAUSE_FINISHED_LIMIT` 件までしか読まないので、それより古い項目が原因のときである。
+ * 一覧にないまま開くと、選んでいる項目が行にならず、開いてすぐ Enter を押すと、別の項目に替わってしまう。
+ * そのため、一覧にない選んでいる項目を、先頭に足す。
+ *
+ * @param candidates 並べた候補。
+ * @param chosen 選んでいる項目。選んでいなければ null。
+ * @returns 一覧に出す行。選んでいる項目が一覧にあるときと、選んでいないときは、候補そのもの。
+ */
+export function withChosenCause(
+  candidates: readonly CauseCandidate[],
+  chosen: CauseChoice | null,
+): readonly CauseRow[] {
+  if (chosen === null) return candidates;
+  if (candidates.some((candidate) => candidate.id === chosen.id)) {
+    return candidates;
+  }
+  return [
+    { id: chosen.id, number: chosen.number, title: chosen.title },
+    ...candidates,
+  ];
+}
+
+/**
+ * 行に付ける、検索の対象の文字。番号とタイトルと状態を並べる。状態を知らない行は、状態を並べない。
+ *
+ * @param row 一覧の行。
+ */
+export function causeSearchText(row: CauseRow): string {
+  const head = `#${row.number} ${row.title}`;
+  return row.status === undefined
+    ? head
+    : `${head} ${STATUS_LABELS[row.status]}`;
 }
 
 /**
  * 一覧を開いたときに、選んだ行にする行の値を決める。
  *
- * 選んでいる項目があれば、その行にする。なければ、先頭の候補にする。候補がなければ、「なし」にする。
- * 開いてすぐ Enter を押したときに、選んでいる項目を外したり、意図せず別の項目を選んだりしないようにするため、「なし」は先頭にしない。
+ * 選んでいる項目があれば、その行にする。選んでいなければ「なし」の行にする。
+ * 開いてすぐ Enter を押しても、値が変わらないようにするため。
+ * 結んだ原因の項目が削除されていると、入力は空で、「なし」の行になる。Enter は、空のままにするだけで、サーバーの結びは変えない。
  *
- * @param candidates 並べた候補。
+ * @param rows 一覧の行。選んでいる項目の行を含む(`withChosenCause`)。
  * @param chosen 選んでいる項目。選んでいなければ null。
  * @param none 「なし」の行の値。
  * @returns cmdk の選んだ行の値。
  */
 export function initialCauseRow(
-  candidates: readonly CauseCandidate[],
+  rows: readonly CauseRow[],
   chosen: CauseChoice | null,
   none: string,
 ): string {
-  const row =
-    candidates.find((candidate) => candidate.id === chosen?.id) ??
-    candidates[0];
+  const row = rows.find((candidate) => candidate.id === chosen?.id);
   return row === undefined ? none : causeSearchText(row);
 }
 

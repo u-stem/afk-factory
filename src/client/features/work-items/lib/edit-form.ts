@@ -4,6 +4,7 @@ import type { UpdateWorkItemBody } from "@/client/features/work-items/api/work-i
 import {
   sameCause,
   showsCauseField,
+  toCauseChoice,
 } from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import {
@@ -145,7 +146,7 @@ export function serializeEditDraft(
       : { repository: values.repository }),
     ...(sameCause(values.causedBy, saved.causedBy)
       ? {}
-      : { causedBy: values.causedBy }),
+      : { causedBy: toCauseChoice(values.causedBy) }),
   });
 }
 
@@ -275,7 +276,8 @@ export function requestChanges(
  *
  * 原因の項目は、選びを ID にして送る。結びを外すときは null を送る。
  * 種別を不具合から替えるときは、入力が持つ選びによらず、いつも null を送る。
- * 結んだ原因の項目を削除した項目は、詳細が原因を返さないので入力は空だが、サーバーには結びが残っていて、外さずに種別を替えると断られるため。
+ * 外さずに替えると、サーバーは `locked` で断る。画面は、入力が持つ選びによらず外すので、断られない。
+ * 結んだ原因の項目を削除した項目は、詳細が原因を返さず、入力は空である。サーバーが、種別を替える更新で結びを外す。
  *
  * @param changes `requestChanges` が返した変更。
  * @param baseline 入力と比べている、保存した値。

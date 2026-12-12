@@ -12,6 +12,7 @@ import {
   sameCause,
   showsCauseField,
   toCauseChoice,
+  withChosenCause,
 } from "@/client/features/work-items/lib/work-item-cause";
 
 const CAUSE: CauseChoice = { id: "item-16", number: 16, title: "ログイン" };
@@ -200,6 +201,40 @@ describe("matchesCauseSearch", () => {
   });
 });
 
+describe("withChosenCause", () => {
+  const FIRST: CauseCandidate = {
+    id: "a",
+    number: 5,
+    title: "First",
+    status: "done",
+  };
+  const OLD: CauseChoice = { id: "old", number: 1, title: "Old" };
+
+  test("adds the chosen item at the top when the list does not have it", () => {
+    expect(withChosenCause([FIRST], OLD)).toEqual([OLD, FIRST]);
+  });
+
+  test("leaves the list as it is when it has the chosen item", () => {
+    expect(withChosenCause([FIRST], FIRST)).toEqual([FIRST]);
+  });
+
+  test("leaves the list as it is when nothing is chosen", () => {
+    expect(withChosenCause([FIRST], null)).toEqual([FIRST]);
+  });
+
+  test("gives the added row no status", () => {
+    expect(withChosenCause([], OLD)[0]?.status).toBeUndefined();
+  });
+});
+
+describe("causeSearchText for a row without status", () => {
+  test("lists the number and the title only", () => {
+    expect(causeSearchText({ id: "old", number: 1, title: "Old" })).toBe(
+      "#1 Old",
+    );
+  });
+});
+
 describe("initialCauseRow", () => {
   const FIRST: CauseCandidate = {
     id: "a",
@@ -220,19 +255,21 @@ describe("initialCauseRow", () => {
     );
   });
 
-  test("selects the first candidate when nothing is chosen", () => {
-    expect(initialCauseRow([FIRST, SECOND], null, "none")).toBe(
-      causeSearchText(FIRST),
+  test("selects the row for no cause when nothing is chosen", () => {
+    expect(initialCauseRow([FIRST, SECOND], null, "none")).toBe("none");
+  });
+
+  test("selects the added row when the chosen item is outside the list", () => {
+    const old: CauseChoice = { id: "old", number: 1, title: "Old" };
+
+    expect(initialCauseRow(withChosenCause([FIRST], old), old, "none")).toBe(
+      causeSearchText(old),
     );
   });
 
-  test("selects the first candidate when the chosen item is not in the list", () => {
+  test("selects the row for no cause when the chosen item has no row", () => {
     expect(
       initialCauseRow([FIRST], { id: "gone", number: 9, title: "x" }, "none"),
-    ).toBe(causeSearchText(FIRST));
-  });
-
-  test("selects the row for no cause when there is no candidate", () => {
-    expect(initialCauseRow([], null, "none")).toBe("none");
+    ).toBe("none");
   });
 });
