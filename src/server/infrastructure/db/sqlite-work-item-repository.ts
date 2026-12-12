@@ -41,6 +41,7 @@ import {
   githubIssues,
   githubPosts,
   githubPullRequests,
+  improvementProposals,
   inputRequests,
   products,
   pullRequestReviewComments,
@@ -582,6 +583,10 @@ export function createSqliteWorkItemRepository(
             )
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
+          // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。
+          tx.delete(improvementProposals)
+            .where(inArray(improvementProposals.workItemId, expiredIds))
+            .run();
           // Issue と PR の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue と PR を二度と足さないため。
           tx.update(githubIssues)
             .set({ workItemId: null })

@@ -8,6 +8,7 @@ const LABELS: Record<WorkItemSource, string | null> = {
   cli: "CLI",
   github_issue: "GitHub の Issue",
   github_pull_request: "GitHub の PR",
+  improvement: "改善の提案",
 };
 
 /**

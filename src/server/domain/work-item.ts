@@ -60,6 +60,7 @@ export const WORK_ITEM_STATUSES = [
  * - `cli`: CLI(`afkctl`)
  * - `github_issue`: GitHub の Issue。ファクトリーが、ラベルを付けた Issue から足した
  * - `github_pull_request`: GitHub の PR。ファクトリーが、ラベルを付けた PR から、レビューの項目として足した
+ * - `improvement`: 改善の提案。同じ失敗が繰り返されたときに、ファクトリーが保留の項目として足した(`improvement-proposal.ts`)
  */
 export const WORK_ITEM_SOURCES = [
   "ui",
@@ -67,6 +68,7 @@ export const WORK_ITEM_SOURCES = [
   "cli",
   "github_issue",
   "github_pull_request",
+  "improvement",
 ] as const;
 
 export type WorkItemKind = (typeof WORK_ITEM_KINDS)[number];
