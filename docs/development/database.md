@@ -296,7 +296,11 @@
     - 続きの実行は、自分の作業のフォルダを置かず、この実行のものを使う
     - 続きの実行が作った PR への修正の実行にも、同じ値を写す
     - 修正の実行は、`origin_run_id` に PR を作った実行を持つので、続きの実行とは区別できる
-  - PR の結果（マージ、閉じる）、`human_commit_count`、`merge_commit_sha`、`close_reason` は、PR を作った実行に残す
+  - 次の4つは、PR を作った実行に残す
+    - PR の結果（マージ、閉じる）
+    - `human_commit_count`
+    - `merge_commit_sha`
+    - `close_reason`
     - PR の状態を取り込む読み出し（`listInReview`）は、修正の実行を返さない
 - `pushed_sha` は、成功で終えた実行が、push したコミットを書く
   - PR を作る実行と、コミットを足した修正の実行が書く
@@ -386,6 +390,14 @@
   - 答えがないか、形が違うときは、書かない
   - 後から埋めない
   - この列を足す前にマージした PR は NULL のままで、マージの後の監視の対象にならない
+- `post_merge_ci` は、マージの後の見張りが書く（[pipeline.md](../factory/pipeline.md) の「マージの後の見張り」）
+  - 値は domain が決める（`src/server/domain/post-merge.ts` の `PostMergeCi`）
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - `none` は、チェックが1つも付かなかったことである
+  - 書くのは、NULL のときだけで、決まった値は後から変えない
+  - 書く保存先は `recordCi` である
+  - 見張る長さを過ぎても NULL なら、NULL のままにする
+  - マージの後の見張りの対象は、`merge_commit_sha` を持ち、状態の履歴の理由 `pr_merged` の時刻が7日以内の実行である
 
 ### change_requests
 

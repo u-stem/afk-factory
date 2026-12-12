@@ -505,6 +505,13 @@
       "when": 1797082612648,
       "tag": "0071_add_run_merge_commit_sha",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1797082734654,
+      "tag": "0072_add_run_post_merge_ci",
+      "breakpoints": true
     }
   ]
 }

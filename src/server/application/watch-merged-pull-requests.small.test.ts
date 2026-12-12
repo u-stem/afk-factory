@@ -1,0 +1,299 @@
+import { describe, expect, test } from "bun:test";
+
+import type { GithubAnswer } from "@/server/application/ports/github-repositories";
+import type { WatchedMerge } from "@/server/application/ports/post-merge-watch-store";
+import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
+import {
+  type MergeCheckState,
+  POST_MERGE_CI_NONE_AFTER_MS,
+  POST_MERGE_WATCH_WINDOW_MS,
+  type PostMergeCi,
+} from "@/server/domain/post-merge";
+
+const NOW = new Date("2026-12-12T00:00:00.000Z");
+const RECENT = new Date(NOW.getTime() - 60 * 60 * 1000);
+const OLD = new Date(NOW.getTime() - POST_MERGE_CI_NONE_AFTER_MS - 1);
+
+function merge(
+  runId: string,
+  overrides: Partial<WatchedMerge> = {},
+): WatchedMerge {
+  return {
+    runId,
+    repository: "acme/web",
+    prNumber: 7,
+    mergeCommitSha: runId.padEnd(40, "0"),
+    mergedAt: RECENT,
+    ...overrides,
+  };
+}
+
+type Options = {
+  merges?: readonly WatchedMerge[];
+  /** 読む問い合わせごとの答え。リポジトリの名前から引く。ないリポジトリは、何も答えに入れない。 */
+  answers?: Readonly<
+    Record<string, GithubAnswer<Map<string, MergeCheckState>>>
+  >;
+  stopped?: boolean | "after_first_read";
+};
+
+// 偽の ports で1回分を組み立て、呼び出しと書き込みを記録する。
+function setUp(options: Options = {}) {
+  const reads: [string, readonly string[]][] = [];
+  const recorded: [string, PostMergeCi][] = [];
+  const listed: number[] = [];
+  const logs: string[] = [];
+  const errors: unknown[] = [];
+  let stopped = options.stopped === true;
+  const watch = createWatchMergedPullRequests({
+    store: {
+      listWatched: (sinceMs) => {
+        listed.push(sinceMs);
+        return options.merges ?? [];
+      },
+      recordCi: (runId, result) => {
+        recorded.push([runId, result]);
+        return true;
+      },
+    },
+    github: {
+      readMergeCheckStates: async (fullName, shas) => {
+        reads.push([fullName, shas]);
+        if (options.stopped === "after_first_read") stopped = true;
+        return options.answers?.[fullName] ?? { ok: true, value: new Map() };
+      },
+    },
+    clock: { now: () => NOW },
+    isStopped: () => stopped,
+    log: (message) => {
+      logs.push(message);
+    },
+    onError: (error) => {
+      errors.push(error);
+    },
+  });
+  return { watch, reads, recorded, listed, logs, errors };
+}
+
+function states(
+  ...entries: [string, MergeCheckState][]
+): GithubAnswer<Map<string, MergeCheckState>> {
+  return { ok: true, value: new Map(entries) };
+}
+
+describe("createWatchMergedPullRequests", () => {
+  test("looks at the merges ingested within the window", async () => {
+    const { watch, listed } = setUp();
+
+    await watch();
+
+    expect(listed).toEqual([NOW.getTime() - POST_MERGE_WATCH_WINDOW_MS]);
+  });
+
+  test("does not ask GitHub when there is nothing to watch", async () => {
+    const { watch, reads } = setUp();
+
+    await watch();
+
+    expect(reads).toEqual([]);
+  });
+
+  test("reads the commits of one repository in one call", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a"), merge("b")],
+    });
+
+    await watch();
+
+    expect(reads).toEqual([
+      ["acme/web", ["a".padEnd(40, "0"), "b".padEnd(40, "0")]],
+    ]);
+  });
+
+  test("reads each repository on its own", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+    });
+
+    await watch();
+
+    expect(reads.map(([repository]) => repository)).toEqual([
+      "acme/web",
+      "acme/api",
+    ]);
+  });
+
+  test.each([
+    ["success", "passed"],
+    ["failure", "failed"],
+  ] satisfies [MergeCheckState, PostMergeCi][])(
+    "records %s as %s",
+    async (state, expected) => {
+      const { watch, recorded } = setUp({
+        merges: [merge("a")],
+        answers: { "acme/web": states(["a".padEnd(40, "0"), state]) },
+      });
+
+      await watch();
+
+      expect(recorded).toEqual([["a", expected]]);
+    },
+  );
+
+  test("leaves a check that has not finished for the next round", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a")],
+      answers: { "acme/web": states(["a".padEnd(40, "0"), "pending"]) },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
+  });
+
+  test("leaves a recent merge without checks for the next round", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a")],
+      answers: { "acme/web": states(["a".padEnd(40, "0"), "none"]) },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
+  });
+
+  test("decides there is no CI for an old merge without checks", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a", { mergedAt: OLD })],
+      answers: { "acme/web": states(["a".padEnd(40, "0"), "none"]) },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["a", "none"]]);
+  });
+
+  test("changes nothing for a commit that GitHub did not answer", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a"), merge("b")],
+      answers: { "acme/web": states(["b".padEnd(40, "0"), "success"]) },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["b", "passed"]]);
+  });
+
+  test("stops the round when GitHub cannot be read", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      answers: {
+        "acme/web": { ok: false, failure: "gh_rate_limited" },
+      },
+    });
+
+    await watch();
+
+    expect(reads.map(([repository]) => repository)).toEqual(["acme/web"]);
+  });
+
+  test("keeps the results of the repositories read before the failure", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      answers: {
+        "acme/web": states(["a".padEnd(40, "0"), "success"]),
+        "acme/api": { ok: false, failure: "gh_network" },
+      },
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([["a", "passed"]]);
+  });
+
+  test("logs a fixed sentence with the repository only when GitHub cannot be read", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a")],
+      answers: { "acme/web": { ok: false, failure: "gh_rate_limited" } },
+    });
+
+    await watch();
+
+    expect(logs).toEqual([
+      "Could not read the check state of the merge commits of acme/web (gh_rate_limited)",
+    ]);
+  });
+
+  test("does not repeat the same log in the next round", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a")],
+      answers: { "acme/web": { ok: false, failure: "gh_rate_limited" } },
+    });
+
+    await watch();
+    await watch();
+
+    expect(logs).toHaveLength(1);
+  });
+
+  test("logs again when the failure comes back after a good round", async () => {
+    const answers: Record<
+      string,
+      GithubAnswer<Map<string, MergeCheckState>>
+    > = {
+      "acme/web": { ok: false, failure: "gh_rate_limited" },
+    };
+    const { watch, logs } = setUp({ merges: [merge("a")], answers });
+    await watch();
+    answers["acme/web"] = states();
+    await watch();
+    answers["acme/web"] = { ok: false, failure: "gh_rate_limited" };
+
+    await watch();
+
+    expect(logs).toHaveLength(2);
+  });
+
+  test("does nothing when the server is stopped", async () => {
+    const { watch, listed } = setUp({ merges: [merge("a")], stopped: true });
+
+    await watch();
+
+    expect(listed).toEqual([]);
+  });
+
+  test("does not read the next repository after the server is stopped", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      stopped: "after_first_read",
+    });
+
+    await watch();
+
+    expect(reads).toHaveLength(1);
+  });
+
+  test("hands an exception to onError and ends the round", async () => {
+    const failure = new Error("database is locked");
+    const errors: unknown[] = [];
+    const watch = createWatchMergedPullRequests({
+      store: {
+        listWatched: () => {
+          throw failure;
+        },
+        recordCi: () => false,
+      },
+      github: { readMergeCheckStates: async () => states() },
+      clock: { now: () => NOW },
+      isStopped: () => false,
+      log: () => undefined,
+      onError: (error) => {
+        errors.push(error);
+      },
+    });
+
+    await watch();
+
+    expect(errors).toEqual([failure]);
+  });
+});

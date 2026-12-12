@@ -1169,6 +1169,29 @@
     - 値の SSOT は `src/server/domain/issue-closure.ts` の `CLOSE_ISSUE_EXPIRY_MS` である
   - 流れは、[pipeline.md](./pipeline.md) の「元の Issue を閉じる」にある
 
+### マージの後の見張りの間隔と長さ
+
+- マージを取り込んだ PR を見張る長さは、7日である
+  - 流れは、[pipeline.md](./pipeline.md) の「マージの後の見張り」にある
+  - CI の結果は、マージの数分から数十分の後に出る
+  - 流し直しや、遅れて始まるチェックも、1週間あれば出そろう
+  - 長くすると、決まらないままの PR を、読み続ける
+  - 値の SSOT は `src/server/domain/post-merge.ts` の `POST_MERGE_WATCH_WINDOW_MS` である
+- 見張る間隔は、1時間である
+  - 結果が数分から数十分で決まるので、PR の見張り（5分）ほど短くしなくてよい
+  - 1回に読むのは、リポジトリごとに1回の問い合わせである
+  - 値の SSOT は `src/server/main.ts` の `POST_MERGE_INTERVAL_MS` である
+- チェックが付かないコミットを、CI がないとみなすまでは、24時間である
+  - マージを取り込んだ時刻から数える
+  - CI は、マージの直後には、まだ始まっていないことがある
+  - 7日の最後の回を狙う方式にしない
+    - 間隔のずれで、最後の回を逃すことがあるため
+  - 値の SSOT は `src/server/domain/post-merge.ts` の `POST_MERGE_CI_NONE_AFTER_MS` である
+- 1回の問い合わせで引くコミットは、50件までである
+  - 超えたら、50件ずつに分けて、続けて問い合わせる
+  - 値の SSOT は `src/server/infrastructure/gh/gh-merge-checks.ts` の `SHA_CHUNK` である
+- 上限は設定にしない
+
 ### 拡張リポジトリを新しく作る数の上限
 
 - 画面の「新しく作る」が作れるリポジトリの数に、上限を置く
