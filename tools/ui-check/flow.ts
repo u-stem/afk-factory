@@ -1336,7 +1336,7 @@ async function addIssueItems(
 /**
  * 同じ失敗が繰り返されて、ファクトリーが足した改善の提案を、待って返す。
  *
- * 足すのは、サーバーを起動した直後の回である。store-api の、何もコミットしなかった4つの項目が、同じ失敗として繰り返している。
+ * 足すのは、サーバーを起動した直後の回である。store-api の、検証 `test` が通らなかった3つの項目(`awaitingInput`、`closingStop`、`checksRepeat`)が、同じ失敗として3回続いている。
  * 見本の流れは、提案を足さない。ファクトリーが、本物の流れで足した項目を読む。
  *
  * @returns 提案の項目の ID。
@@ -1807,6 +1807,8 @@ export async function seedAndRun(input: {
   const issueStops = await addIssueStopItems(url, input.fakes);
   // 閉じる語を書いて止まる項目は、最後に足す。
   const closingStop = await add(STORE_WORK_ITEMS.closingStop);
+  // 検証が通らない失敗を、3つの項目で3回にそろえる項目も、最後に足す。改善の提案の元になる(`waitForImprovementProposal`)。
+  const checksRepeat = await add(STORE_WORK_ITEMS.checksRepeat);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1845,6 +1847,11 @@ export async function seedAndRun(input: {
       {
         label: "item whose commit closes Issues",
         id: closingStop,
+        status: "awaiting_input",
+      },
+      {
+        label: "item whose checks fail without a question",
+        id: checksRepeat,
         status: "awaiting_input",
       },
       {
@@ -1975,7 +1982,7 @@ export async function seedAndRun(input: {
   // 数は、完了への移り変わりと同じトランザクションで書くので、完了が見えた時点で読める。
   await assertHumanCommitCounted(url);
 
-  // 起動の直後の回が、繰り返している失敗に、改善の提案を足す。store-api の、何もコミットしなかった4つの項目が、元になる。
+  // 起動の直後の回が、繰り返している失敗に、改善の提案を足す。store-api の、検証 `test` が通らなかった3つの項目が、元になる。
   // 足すのは保留の項目なので、自動進行が切れていても、入っていても、始まらない。最後に足す不具合の項目より先なので、その番号が1つ後になる。
   const improvement = await waitForImprovementProposal(url);
 

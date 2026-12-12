@@ -313,7 +313,9 @@ describe("createAddImprovementProposal", () => {
       const { run, counted } = setUp({
         records: [
           record("acme/api", "setup_failed", null, { createdAt: daysAgo(50) }),
-          record("acme/api", "no_commits", null, { createdAt: daysAgo(40) }),
+          record("acme/api", "missing_trailer", null, {
+            createdAt: daysAgo(40),
+          }),
         ],
         merged: IMPROVEMENT_MIN_MERGES,
       });

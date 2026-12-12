@@ -57,12 +57,12 @@ export const IMPROVEMENT_COOLDOWN_MS = 30 * DAY_MS;
  * - 時間と金額の上限、エージェントの失敗、push と PR の失敗、秘密の値の検出、拡張の食い違いは、作業の重さや、ファクトリーと環境の側の事情で起きる
  * - 作業のフォルダ、ブランチ、先頭のコミット、衝突、レビューの状態の種類は、PR の経過で起きる
  * - 設定のファイルがもうあること、結果をエージェントが書かなかったことは、リポジトリの設定の問題ではない
+ * - 何もコミットしなかった種類(`no_commits`)は、エージェントが、変更は要らないと正しく結論した実行も含み、人が、変更不要で完了にした項目もある。失敗ではなく、正しい結論のことがあるため、リポジトリを直す理由にならない
  */
 export const IMPROVABLE_FAILURE_KINDS = [
   "setup_failed",
   "checks_failed",
   "missing_trailer",
-  "no_commits",
 ] as const satisfies readonly FailureKind[];
 
 /** 提案の対象にする失敗の種類(`IMPROVABLE_FAILURE_KINDS`)。 */
@@ -254,10 +254,6 @@ const FAILURES = {
   missing_trailer: {
     label: "Co-Authored-By の行がないコミットが残りました",
     passes: () => "エージェントのコミットに、決まった末尾の行が付くこと",
-  },
-  no_commits: {
-    label: "エージェントが何もコミットしませんでした",
-    passes: () => "エージェントが、作業の結果をコミットすること",
   },
 } as const satisfies Record<
   ImprovableFailureKind,

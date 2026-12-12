@@ -67,7 +67,6 @@ describe("IMPROVABLE_FAILURE_KINDS", () => {
     expect([...IMPROVABLE_FAILURE_KINDS].sort()).toEqual([
       "checks_failed",
       "missing_trailer",
-      "no_commits",
       "setup_failed",
     ]);
   });
@@ -81,6 +80,11 @@ describe("IMPROVABLE_FAILURE_KINDS", () => {
 });
 
 describe("isImprovableFailureKind", () => {
+  // 何もコミットしなかった実行は、変更は要らないという正しい結論のことがあるので、提案にしない。
+  test("refuses the failure that the agent made no commits", () => {
+    expect(isImprovableFailureKind("no_commits")).toBe(false);
+  });
+
   test.each(IMPROVABLE_FAILURE_KINDS)("accepts %s", (kind) => {
     expect(isImprovableFailureKind(kind)).toBe(true);
   });
@@ -509,16 +513,6 @@ describe("improvementProposalText", () => {
         failedCheck: null,
       }).description,
     ).toContain("- エージェントのコミットに、決まった末尾の行が付くこと");
-  });
-
-  test("asks for a commit for a failure without commits", () => {
-    expect(
-      improvementProposalText({
-        ...CHOICE,
-        failureKind: "no_commits",
-        failedCheck: null,
-      }).description,
-    ).toContain("- エージェントが、作業の結果をコミットすること");
   });
 
   test("asks the pull request to state the cause and how it was confirmed", () => {
