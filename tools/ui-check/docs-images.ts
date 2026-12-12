@@ -22,7 +22,6 @@ import {
   REVIEW_LOG_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
-  REVIEW_RESULT_RUNS_PATH,
   REVISION_RUNS_PATH,
   type Scenario,
   scenarioName,
@@ -205,14 +204,6 @@ export const DOC_IMAGES: readonly DocImage[] = [
   {
     name: "detail-review-result-held",
     path: REVIEW_HELD_RESULT_PATH,
-    theme: "light",
-    accent: "blue",
-    width: 1280,
-    cropTo: INSET_SELECTOR,
-  },
-  {
-    name: "detail-runs-review-handoff",
-    path: REVIEW_RESULT_RUNS_PATH,
     theme: "light",
     accent: "blue",
     width: 1280,
