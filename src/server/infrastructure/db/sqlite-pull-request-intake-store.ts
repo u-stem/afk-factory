@@ -205,7 +205,9 @@ export function createSqlitePullRequestIntakeStore(
       // 受け取り待ちのきっかけは、DB では検査しない文字列なので、読み戻すときに確かめる。
       const pending = (trigger: string | null) => {
         if (trigger === null) return null;
-        if (trigger === "reply" || trigger === "relabel") return trigger;
+        if (trigger === "reply" || trigger === "relabel" || trigger === "fix") {
+          return trigger;
+        }
         throw new Error(
           `Invalid github pull request row for the work item ${workItemId}: rereviewTrigger invalid_value`,
         );

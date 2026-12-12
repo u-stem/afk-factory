@@ -1,0 +1,234 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type {
+  FixRereviewCandidate,
+  FixRereviewStore,
+} from "@/server/application/ports/fix-rereview-store";
+import type {
+  GithubReviewPullRequests,
+  PullRequestSnapshot,
+} from "@/server/application/ports/github-review-pull-requests";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type {
+  PullRequestHost,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  judgeReviewLabel,
+  labelStanding,
+} from "@/server/application/review-label";
+import {
+  type FixRereviewRefusal,
+  judgeFixRereviewFromPullRequest,
+  judgeFixRereviewFromRecords,
+} from "@/server/domain/finding-fix-rereview";
+
+export type StartFixRereviews = () => Promise<void>;
+
+// 読み直した PR の姿と、PR の状態から、判断の入力にする。開いている PR の状態を読めなかったときは `unread`。
+function pullRequestFacts(
+  snapshot: PullRequestSnapshot | null,
+  status: PullRequestStatus | undefined,
+):
+  | Parameters<typeof judgeFixRereviewFromPullRequest>[0]["pullRequest"]
+  | "unread" {
+  if (snapshot === null) return null;
+  if (snapshot.state !== "open") return { state: snapshot.state };
+  if (status === undefined) return "unread";
+  if (status.state !== "open") return { state: status.state };
+  return {
+    state: "open",
+    headSha: status.headSha,
+    approved: status.approved,
+    autoMerge: status.autoMerge,
+  };
+}
+
+/**
+ * 渡した指摘を直す修正の実行が push した後に、レビューをもう一度始めるユースケースを作る。
+ *
+ * 見張りの回の中の、指摘を渡す段の後で流す。サーバーを起こし直しても、同じ答えになるよう、保存した記録だけから決める。
+ * 「再レビューを待っている」という印は持たない。判断の記録(`review_handoffs.fix_rereview_outcome`)がない、渡した指摘のうち、運んだ修正の実行が push したものが、まだ判断していない指摘である。
+ * 判断は、渡した指摘ごとに1回まで書く。始めたときも、始めなかったときも、同じ列に書くので、同じ指摘の再レビューは、二度始まらない。
+ * 修正の実行が、GitHub のコメントだけ、衝突の解消だけ、人の依頼だけの実行は、指摘を運んでいないので、再レビューを始めない。
+ * 「PR のレビュー」が切れている間は、何もしない。GitHub にも問い合わせず、判断も書かない。
+ *
+ * 1つの指摘は、次の順に進める。
+ * 1. 記録だけで決める(`judgeFixRereviewFromRecords`)。始めないなら、理由を書いて終える。レビューの項目が確認待ちでないなら、何も書かずに次の回に回す
+ * 2. 記録からは始めてよいときだけ、PR を GitHub で読み直す(`readPullRequest`)。ラベルを確かめる。読めなければ、次の回に回す。回数の上限に当たったときは、この回の残りも読まない
+ * 3. PR の先頭と、承認と、自動マージを読む(`PullRequestHost.state`)。読めなければ、次の回に回す
+ * 4. 設定とラベル、先頭と承認と自動マージを確かめる(`judgeFixRereviewFromPullRequest`)。修正の実行を始める確かめと、同じ関数を使う。始めないなら、理由を書いて終える。確かめられないときは、何も書かずに次の回に回す
+ * 5. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`FixRereviewStore.start`)
+ * 6. レビューの項目を待機中に戻し、判断を書く。履歴の理由は `rereview` である。着手の確かめを促す
+ * 同意した先頭のコミットは、書き換えない。再レビューの準備が、修正の実行が push したコミットにだけ、同意を延ばして、方式を決める(`fixConsentedHead`)。
+ * 待つ場合は、何も書かない。期間(`REVIEW_POST_WINDOW_MS`)を過ぎれば、理由(`window_expired`)を書いて終える。
+ * GitHub には、何も書かない。ログには、固定の文と、PR の場所と、理由だけを書く。
+ * 1つの指摘の例外は、`onError` に渡し、次の指摘に進む。値が正しくない行も、その行だけを `onError` に渡す。
+ *
+ * @param deps 設定、判断の保存先、作業項目、プロダクト、GitHub から PR を読む ports、PR の状態を読む ports、時刻の ports、着手の確かめを促す関数、記録の出し先。
+ * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
+ */
+export function createStartFixRereviews(deps: {
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly store: FixRereviewStore;
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+  readonly products: Pick<ProductRepository, "listIntakeProducts">;
+  readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
+  readonly pullRequests: Pick<PullRequestHost, "state">;
+  readonly clock: Clock;
+  /** 再レビューを始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
+  readonly onMayStart: () => void;
+  readonly log: (message: string) => void;
+  readonly onError: (error: unknown) => void;
+}): StartFixRereviews {
+  // 記録だけで決める。読むたびに、設定と時計から、材料を読み直す。
+  function judgeRecords(candidate: FixRereviewCandidate) {
+    return judgeFixRereviewFromRecords({
+      settings: { reviewFindingFix: deps.settings.get().reviewFindingFix },
+      reviewStatus: candidate.reviewStatus,
+      currentReview: candidate.currentReview,
+      originStatus: candidate.originStatus,
+      ageMs: deps.clock.now().getTime() - candidate.fixRun.finishedAt.getTime(),
+    });
+  }
+
+  function refuse(
+    candidate: FixRereviewCandidate,
+    reason: FixRereviewRefusal,
+  ): void {
+    const where = `${candidate.pullRequest.repository}#${candidate.pullRequest.number}`;
+    if (
+      deps.store.refuse({
+        reviewRunId: candidate.reviewRunId,
+        fixRunId: candidate.fixRun.id,
+        reason,
+        at: deps.clock.now(),
+      })
+    ) {
+      deps.log(
+        `Did not start a re-review of the pull request ${where} after the fix: ${reason}`,
+      );
+    }
+  }
+
+  // 1つの指摘を扱う。回数の上限に当たったか、設定が切れたら `stop` を返し、残りの指摘を読まない。
+  async function handle(
+    candidate: FixRereviewCandidate,
+  ): Promise<{ readonly stop: boolean }> {
+    const { pullRequest } = candidate;
+    const where = `${pullRequest.repository}#${pullRequest.number}`;
+    const first = judgeRecords(candidate);
+    if (first.kind === "refuse") {
+      refuse(candidate, first.reason);
+      return { stop: false };
+    }
+    if (first.kind === "wait") return { stop: false };
+
+    const answer = await deps.github.readPullRequest(pullRequest.id);
+    if (!answer.ok) {
+      deps.log(
+        `Could not read the pull request ${where} to start a re-review after the fix (${answer.failure})`,
+      );
+      return { stop: answer.failure === "gh_rate_limited" };
+    }
+    const snapshot = answer.value;
+    const status =
+      snapshot === null || snapshot.state !== "open"
+        ? undefined
+        : await deps.pullRequests.state(
+            pullRequest.repository,
+            pullRequest.number,
+          );
+    // 待つ間に、設定が切れたかもしれない。切れたときは、何も書かない。
+    if (!deps.settings.get().pullRequestReview) return { stop: true };
+    const facts = pullRequestFacts(snapshot, status);
+    if (facts === "unread") {
+      deps.log(
+        `Could not read the state of the pull request ${where} to start a re-review after the fix`,
+      );
+      return { stop: false };
+    }
+    const settings = deps.settings.get();
+    const refusal = judgeFixRereviewFromPullRequest({
+      settings: {
+        reviewFindingFix: settings.reviewFindingFix,
+        pullRequestReview: settings.pullRequestReview,
+      },
+      pullRequest: facts,
+      label:
+        snapshot === null
+          ? "trusted"
+          : labelStanding(
+              judgeReviewLabel(deps, {
+                productId:
+                  deps.workItems.findById(candidate.reviewItemId)
+                    ?.effectiveProductId ?? null,
+                snapshot,
+                number: pullRequest.number,
+                url: pullRequest.url,
+              }),
+            ),
+      pushedSha: candidate.fixRun.pushedSha,
+    });
+    if (refusal === "wait") return { stop: false };
+    if (refusal !== null) {
+      refuse(candidate, refusal);
+      return { stop: false };
+    }
+
+    // ここから書き込みまで、await を挟まない。待っている間に、項目や設定が動いたかもしれない。
+    const fresh = deps.store.findUndecided(candidate.reviewRunId);
+    if (fresh === undefined) return { stop: false };
+    const again = judgeRecords(fresh);
+    if (again.kind === "refuse") {
+      refuse(fresh, again.reason);
+      return { stop: false };
+    }
+    if (again.kind === "wait") return { stop: false };
+    const result = deps.store.start({
+      reviewRunId: fresh.reviewRunId,
+      fixRunId: fresh.fixRun.id,
+      reviewItemId: fresh.reviewItemId,
+      pullRequestId: fresh.pullRequest.id,
+      at: deps.clock.now(),
+    });
+    if (result === "started") {
+      deps.log(
+        `Started a re-review of the pull request ${where} after the fix of ${candidate.findingCount} finding(s)`,
+      );
+      deps.onMayStart();
+    }
+    return { stop: false };
+  }
+
+  // 記録した、値が正しくない行の、レビューの実行の ID。
+  const reportedInvalid = new Set<string>();
+
+  return async () => {
+    if (!deps.settings.get().pullRequestReview) return;
+    let reads: ReturnType<FixRereviewStore["listUndecided"]>;
+    try {
+      reads = deps.store.listUndecided();
+    } catch (error) {
+      deps.onError(error);
+      return;
+    }
+    for (const read of reads) {
+      if (read.kind === "invalid") {
+        // 値が正しくない行は、直るまで毎回読める。記録は、プロセスごとに、行ごとに1回にする。
+        if (!reportedInvalid.has(read.reviewRunId)) {
+          reportedInvalid.add(read.reviewRunId);
+          deps.onError(read.error);
+        }
+        continue;
+      }
+      try {
+        // 回数の上限に当たったか、設定が切れたときは、この回の残りを読まない。
+        if ((await handle(read.candidate)).stop) return;
+      } catch (error) {
+        deps.onError(error);
+      }
+    }
+  };
+}

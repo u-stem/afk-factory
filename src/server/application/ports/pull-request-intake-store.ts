@@ -29,7 +29,7 @@ export type PullRequestTarget = PullRequestLocation & {
    * 待機中の項目が、再レビューを待っているかを、画面が言うのに使う。待っていなければ null。
    * 記録が別の項目に結び直されている(`superseded`)ときは、待っているのは新しい項目なので、null である。
    */
-  readonly rereviewPending: "reply" | "relabel" | null;
+  readonly rereviewPending: "reply" | "relabel" | "fix" | null;
   /**
    * 実行が進んでいる間に受けたラベルの付け直しが、まだ再レビューになっていないか(`startPendingRelabels` が始めるまで残っている)。
    * 確認待ちの項目が、再レビューを待っていることを、画面が言うのに使う。

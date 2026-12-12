@@ -4532,6 +4532,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewPost: null,
             reviewPostState: null,
             handoff: null,
+            fixRereview: null,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -4625,6 +4626,7 @@ describe("GET /api/work-items/:id/runs", () => {
           {
             reviewPostState: "posted_draft",
             handoff: null,
+            fixRereview: null,
             reviewPost: {
               enabled: true,
               readsCheck: "confined",
@@ -4745,6 +4747,7 @@ describe("GET /api/work-items/:id/runs", () => {
           {
             reviewPostState: null,
             handoff: null,
+            fixRereview: null,
             reviewPost: { enabled: false, readsCheck: "outside", post: null },
           },
         ],
@@ -6772,6 +6775,48 @@ describe("GET /api/work-items/:id/runs with the decision of a hand-off", () => {
     const result = await send(useCases, `/api/work-items/${ID}/runs`);
 
     expect(JSON.stringify(result.body)).not.toContain("decidedAt");
+  });
+});
+
+describe("GET /api/work-items/:id/runs with the re-review after a fix", () => {
+  async function fixRereviewOf(fixRereview: ListedRun["fixRereview"]) {
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, fixRereview }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    return result.body;
+  }
+
+  test("returns nothing for a run without a state", async () => {
+    expect(await fixRereviewOf(null)).toMatchObject({
+      items: [{ fixRereview: null }],
+    });
+  });
+
+  test("says that the re-review waits, with the pull request review on", async () => {
+    expect(
+      await fixRereviewOf({ kind: "pending", reviewOn: true }),
+    ).toMatchObject({
+      items: [{ fixRereview: { outcome: "pending", reviewOff: false } }],
+    });
+  });
+
+  test("says that the re-review waits, with the pull request review off", async () => {
+    expect(
+      await fixRereviewOf({ kind: "pending", reviewOn: false }),
+    ).toMatchObject({
+      items: [{ fixRereview: { outcome: "pending", reviewOff: true } }],
+    });
+  });
+
+  test("returns what was decided", async () => {
+    expect(
+      await fixRereviewOf({ kind: "decided", outcome: "head_moved" }),
+    ).toMatchObject({
+      items: [{ fixRereview: { outcome: "head_moved", reviewOff: false } }],
+    });
   });
 });
 

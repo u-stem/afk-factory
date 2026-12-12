@@ -44,6 +44,20 @@ export type FixRereviewCandidate = {
 };
 
 /**
+ * 判断していない指摘を読んだ結果の1行。
+ *
+ * 行の値が正しくない指摘は、`invalid` にして返す。1行の誤りが、ほかの指摘の判断を止めないため。
+ */
+export type FixRereviewRead =
+  | { readonly kind: "candidate"; readonly candidate: FixRereviewCandidate }
+  | {
+      readonly kind: "invalid";
+      /** 指摘を書いたレビューの実行の ID。 */
+      readonly reviewRunId: string;
+      readonly error: unknown;
+    };
+
+/**
  * `start` の結果。
  *
  * - `started`: 判断を書き、レビューの項目を待機中に戻して、再レビューを始めた
@@ -78,9 +92,19 @@ export interface FixRereviewStore {
    * - 渡した(`handed_off`)指摘で、判断の記録(`fix_rereview_outcome`)がない
    * - レビューの項目が、消されていない
    * - 指摘を運んだ修正の実行が、成功で終わり、push したコミットの記録がある
-   * 並びは、修正の実行が終わった古い順にする。
+   * 並びは、修正の実行が終わった古い順にする。値が正しくない行は、`invalid` で返す。
    */
-  listUndecided(): readonly FixRereviewCandidate[];
+  listUndecided(): readonly FixRereviewRead[];
+
+  /**
+   * 判断していない指摘を、レビューの実行の ID で返す。
+   *
+   * 条件は `listUndecided` と同じである。GitHub を待った後に、記録の材料を読み直すのに使う。
+   *
+   * @param reviewRunId 指摘を書いたレビューの実行の ID。
+   * @returns 候補。判断した指摘と、候補の条件を満たさない指摘は undefined。値が正しくなければ例外を投げる。
+   */
+  findUndecided(reviewRunId: string): FixRereviewCandidate | undefined;
 
   /**
    * 再レビューを始めないと決めたことを書く。判断の記録がなければ書き、あれば何も書かない。

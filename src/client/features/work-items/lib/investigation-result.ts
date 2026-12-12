@@ -80,7 +80,7 @@ export function isReportEntry(item: {
 function showsResult(item: {
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
-  readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+  readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
 }): boolean {
   return (
     isReportEntry(item) ||
@@ -105,7 +105,7 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
   item: {
     readonly kind: WorkItemKind;
     readonly status: WorkItemStatus;
-    readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+    readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   },
   runs: readonly Run[],
 ): Run | undefined {
@@ -184,7 +184,7 @@ export function resultViewOf(
   item: {
     readonly kind: WorkItemKind;
     readonly status: WorkItemStatus;
-    readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+    readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   },
   runs: readonly Pick<
     Run,
@@ -231,7 +231,7 @@ export function attemptReportNote(
   item: {
     readonly kind: WorkItemKind;
     readonly status: WorkItemStatus;
-    readonly rereviewPending?: "reply" | "relabel" | null | undefined;
+    readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   },
   runs: readonly Pick<Run, "id" | "report" | "reviewReport">[],
   runId: string,

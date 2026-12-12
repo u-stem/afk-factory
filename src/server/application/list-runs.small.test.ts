@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
+import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { RecordedPost } from "@/server/application/ports/reply-post-store";
 import type { ReviewPostView } from "@/server/application/ports/review-post-store";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -134,6 +135,7 @@ function listRuns(
   stops: readonly InputRequest[] = [],
   reviewViews: ReadonlyMap<string, ReviewPostView> = new Map(),
   settings: Partial<FactorySettings> = {},
+  fixRereviews: ReadonlyMap<string, FixRereviewState> = new Map(),
 ) {
   return createListRuns({
     runs: {
@@ -145,12 +147,53 @@ function listRuns(
     posts: { listByWorkItem: () => recorded },
     reviewPosts: { listByWorkItem: () => reviewViews },
     handoffs: { listByWorkItem: () => new Map() },
+    fixRereviews: { listByWorkItem: () => fixRereviews },
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
     clock: { now: () => NOW },
   });
 }
+
+describe("createListRuns and the re-review after a fix", () => {
+  function rereviewOf(
+    state: FixRereviewState | undefined,
+    settings: Partial<FactorySettings> = {},
+  ) {
+    return listRuns(
+      [],
+      [],
+      new Map(),
+      [],
+      [],
+      new Map(),
+      settings,
+      state === undefined ? new Map() : new Map([["run-1", state]]),
+    )("item-1")?.map((run) => run.fixRereview);
+  }
+
+  test("gives nothing to a run without a state", () => {
+    expect(rereviewOf(undefined)).toEqual([null]);
+  });
+
+  test("says that the re-review waits, while the pull request review is on", () => {
+    expect(
+      rereviewOf({ kind: "pending" }, { pullRequestReview: true }),
+    ).toEqual([{ kind: "pending", reviewOn: true }]);
+  });
+
+  test("says that the re-review waits, while the pull request review is off", () => {
+    expect(
+      rereviewOf({ kind: "pending" }, { pullRequestReview: false }),
+    ).toEqual([{ kind: "pending", reviewOn: false }]);
+  });
+
+  test("gives what was decided as it is", () => {
+    expect(rereviewOf({ kind: "decided", outcome: "started" })).toEqual([
+      { kind: "decided", outcome: "started" },
+    ]);
+  });
+});
 
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
@@ -164,6 +207,7 @@ describe("createListRuns", () => {
         continuesInputRequest: null,
         reviewPost: null,
         handoff: null,
+        fixRereview: null,
       },
     ]);
   });
@@ -179,6 +223,7 @@ describe("createListRuns", () => {
       posts: { listByWorkItem: () => [] },
       reviewPosts: { listByWorkItem: () => new Map() },
       handoffs: { listByWorkItem: () => new Map() },
+      fixRereviews: { listByWorkItem: () => new Map() },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },

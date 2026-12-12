@@ -312,6 +312,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewPost: null,
     reviewPostState: null,
     handoff: null,
+    fixRereview: null,
     changeRequest: null,
     ...overrides,
   };

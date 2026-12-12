@@ -81,6 +81,7 @@ import {
 import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
@@ -493,6 +494,7 @@ beforeEach(() => {
       posts: createSqliteReplyPostStore(db),
       reviewPosts: createSqliteReviewPostStore(db),
       handoffs: createSqliteReviewHandoffStore(db),
+      fixRereviews: createSqliteFixRereviewStore(db),
       settings: createSqliteFactorySettingsRepository(db),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,

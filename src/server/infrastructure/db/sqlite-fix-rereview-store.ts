@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 
 import type {
-  FixRereviewCandidate,
+  FixRereviewRead,
   FixRereviewState,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
@@ -87,47 +87,49 @@ export function createSqliteFixRereviewStore(
       .get()?.id;
   }
 
-  return {
-    listUndecided() {
-      const rows = db
-        .select({
-          reviewRunId: reviewHandoffs.runId,
-          reviewItemId: workItems.id,
-          reviewStatus: workItems.status,
-          reviewReport: runs.reviewReport,
-          pullRequestId: githubPullRequests.githubNodeId,
-          repository: githubPullRequests.repositoryFullName,
-          number: githubPullRequests.number,
-          url: githubPullRequests.url,
-          pullRequestItemId: githubPullRequests.workItemId,
-        })
-        .from(reviewHandoffs)
-        .innerJoin(runs, eq(runs.id, reviewHandoffs.runId))
-        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-        .innerJoin(pullRequestReviews, eq(pullRequestReviews.runId, runs.id))
-        .innerJoin(
-          githubPullRequests,
-          eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
-        )
-        .where(
-          and(
-            eq(reviewHandoffs.outcome, HANDED_OFF),
-            isNull(reviewHandoffs.fixRereviewOutcome),
-            isNull(workItems.deletedAt),
-          ),
-        )
-        .orderBy(asc(runs.finishedAt), asc(runs.id))
-        .all();
-      const candidates: FixRereviewCandidate[] = [];
-      for (const row of rows) {
-        const fix = fixRunOf(row.reviewRunId);
-        if (
-          fix === undefined ||
-          fix.pushedSha === null ||
-          fix.finishedAt === null
-        ) {
-          continue;
-        }
+  // 判断していない指摘を読む。`only` があれば、そのレビューの実行だけ。値が正しくない行は、その行だけ `invalid` にする。
+  function readUndecided(only?: string): FixRereviewRead[] {
+    const rows = db
+      .select({
+        reviewRunId: reviewHandoffs.runId,
+        reviewItemId: workItems.id,
+        reviewStatus: workItems.status,
+        reviewReport: runs.reviewReport,
+        pullRequestId: githubPullRequests.githubNodeId,
+        repository: githubPullRequests.repositoryFullName,
+        number: githubPullRequests.number,
+        url: githubPullRequests.url,
+        pullRequestItemId: githubPullRequests.workItemId,
+      })
+      .from(reviewHandoffs)
+      .innerJoin(runs, eq(runs.id, reviewHandoffs.runId))
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+      .innerJoin(pullRequestReviews, eq(pullRequestReviews.runId, runs.id))
+      .innerJoin(
+        githubPullRequests,
+        eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+      )
+      .where(
+        and(
+          eq(reviewHandoffs.outcome, HANDED_OFF),
+          isNull(reviewHandoffs.fixRereviewOutcome),
+          isNull(workItems.deletedAt),
+          only === undefined ? undefined : eq(reviewHandoffs.runId, only),
+        ),
+      )
+      .orderBy(asc(runs.finishedAt), asc(runs.id))
+      .all();
+    const reads: FixRereviewRead[] = [];
+    for (const row of rows) {
+      const fix = fixRunOf(row.reviewRunId);
+      if (
+        fix === undefined ||
+        fix.pushedSha === null ||
+        fix.finishedAt === null
+      ) {
+        continue;
+      }
+      try {
         if (!isWorkItemStatus(row.reviewStatus)) {
           return invalid(row.reviewRunId, "review_status");
         }
@@ -144,33 +146,51 @@ export function createSqliteFixRereviewStore(
           originStatus = origin.status;
         }
         const stored = parseStoredReviewReport(row.reviewReport);
-        candidates.push({
-          reviewRunId: row.reviewRunId,
-          reviewItemId: row.reviewItemId,
-          reviewStatus: row.reviewStatus,
-          currentReview:
-            latestRunId(row.reviewItemId) === row.reviewRunId &&
-            row.pullRequestItemId === row.reviewItemId,
-          pullRequest: {
-            id: row.pullRequestId,
-            repository: row.repository,
-            number: row.number,
-            url: row.url,
+        reads.push({
+          kind: "candidate",
+          candidate: {
+            reviewRunId: row.reviewRunId,
+            reviewItemId: row.reviewItemId,
+            reviewStatus: row.reviewStatus,
+            currentReview:
+              latestRunId(row.reviewItemId) === row.reviewRunId &&
+              row.pullRequestItemId === row.reviewItemId,
+            pullRequest: {
+              id: row.pullRequestId,
+              repository: row.repository,
+              number: row.number,
+              url: row.url,
+            },
+            fixRun: {
+              id: fix.id,
+              pushedSha: fix.pushedSha,
+              finishedAt: fix.finishedAt,
+            },
+            originStatus,
+            findingCount:
+              stored.kind === "report" ? stored.report.findings.length : 0,
           },
-          fixRun: {
-            id: fix.id,
-            pushedSha: fix.pushedSha,
-            finishedAt: fix.finishedAt,
-          },
-          originStatus,
-          findingCount:
-            stored.kind === "report" ? stored.report.findings.length : 0,
         });
+      } catch (error) {
+        reads.push({ kind: "invalid", reviewRunId: row.reviewRunId, error });
       }
-      return candidates.toSorted(
-        (left, right) =>
-          left.fixRun.finishedAt.getTime() - right.fixRun.finishedAt.getTime(),
-      );
+    }
+    return reads.toSorted((left, right) => {
+      const leftAt =
+        left.kind === "candidate" ? left.candidate.fixRun.finishedAt : null;
+      const rightAt =
+        right.kind === "candidate" ? right.candidate.fixRun.finishedAt : null;
+      return (leftAt?.getTime() ?? 0) - (rightAt?.getTime() ?? 0);
+    });
+  }
+
+  return {
+    listUndecided: () => readUndecided(),
+
+    findUndecided(reviewRunId) {
+      const read = readUndecided(reviewRunId)[0];
+      if (read?.kind === "invalid") throw read.error;
+      return read?.candidate;
     },
 
     refuse({ reviewRunId, fixRunId, reason, at }) {

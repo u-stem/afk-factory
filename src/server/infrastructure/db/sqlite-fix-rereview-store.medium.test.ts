@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
-import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
+import type {
+  FixRereviewCandidate,
+  FixRereviewStore,
+} from "@/server/application/ports/fix-rereview-store";
 import {
   FINDING_FIX_LIMIT,
   type ReviewReport,
@@ -200,13 +203,20 @@ function handOffAndFix(
   );
 }
 
+// 判断していない指摘のうち、値が正しいものだけ。
+function undecided(): FixRereviewCandidate[] {
+  return store
+    .listUndecided()
+    .flatMap((read) => (read.kind === "candidate" ? [read.candidate] : []));
+}
+
 describe("listUndecided", () => {
   test("returns the findings that a fix run carried and pushed", () => {
     addOrigin();
     const reviewRunId = addReview();
     handOffAndFix(reviewRunId);
 
-    expect(store.listUndecided()).toEqual([
+    expect(undecided()).toEqual([
       {
         reviewRunId,
         reviewItemId: "review",
@@ -231,28 +241,28 @@ describe("listUndecided", () => {
     handOffAndFix(reviewRunId);
     db.run(sql`UPDATE change_requests SET run_id = NULL`);
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return findings of a fix run that failed", () => {
     addOrigin();
     handOffAndFix(addReview(), { result: "failed" });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return findings of a fix run that pushed nothing", () => {
     addOrigin();
     handOffAndFix(addReview(), { pushedSha: null });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return findings of a fix run that has not finished", () => {
     addOrigin();
     handOffAndFix(addReview(), { finishedAt: null });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return a review that handed nothing off", () => {
@@ -262,7 +272,7 @@ describe("listUndecided", () => {
       sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES (${reviewRunId}, 'head_moved', 2, ${NOW.getTime()})`,
     );
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return a review that was decided", () => {
@@ -276,7 +286,7 @@ describe("listUndecided", () => {
       at: NOW,
     });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return a deleted review item", () => {
@@ -284,7 +294,7 @@ describe("listUndecided", () => {
     handOffAndFix(addReview());
     db.run(sql`UPDATE work_items SET deleted_at = 1 WHERE id = 'review'`);
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("takes the fix run that finished last when two carried the findings", () => {
@@ -320,9 +330,7 @@ describe("listUndecided", () => {
       sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES ('entry-carried', ${reviewRunId}, 0, ${HEAD}, 'major', 'One')`,
     );
 
-    expect(store.listUndecided().map((entry) => entry.fixRun.id)).toEqual([
-      "run-fix-2",
-    ]);
+    expect(undecided().map((entry) => entry.fixRun.id)).toEqual(["run-fix-2"]);
   });
 
   test("says the review is not the current one when a newer run exists", () => {
@@ -330,9 +338,7 @@ describe("listUndecided", () => {
     handOffAndFix(addReview());
     addReview(2);
 
-    expect(store.listUndecided().map((entry) => entry.currentReview)).toEqual([
-      false,
-    ]);
+    expect(undecided().map((entry) => entry.currentReview)).toEqual([false]);
   });
 
   test("says the review is not the current one when the pull request belongs to another item", () => {
@@ -342,9 +348,7 @@ describe("listUndecided", () => {
       sql`UPDATE github_pull_requests SET work_item_id = 'origin' WHERE github_node_id = 'PR_1'`,
     );
 
-    expect(store.listUndecided().map((entry) => entry.currentReview)).toEqual([
-      false,
-    ]);
+    expect(undecided().map((entry) => entry.currentReview)).toEqual([false]);
   });
 
   test("has no origin status when the origin item was deleted", () => {
@@ -352,9 +356,7 @@ describe("listUndecided", () => {
     handOffAndFix(addReview());
     db.run(sql`UPDATE work_items SET deleted_at = 1 WHERE id = 'origin'`);
 
-    expect(store.listUndecided().map((entry) => entry.originStatus)).toEqual([
-      null,
-    ]);
+    expect(undecided().map((entry) => entry.originStatus)).toEqual([null]);
   });
 
   test("counts no finding when the report cannot be read", () => {
@@ -362,9 +364,7 @@ describe("listUndecided", () => {
     handOffAndFix(addReview());
     db.run(sql`UPDATE runs SET review_report = '{' WHERE id = 'run-review-1'`);
 
-    expect(store.listUndecided().map((entry) => entry.findingCount)).toEqual([
-      0,
-    ]);
+    expect(undecided().map((entry) => entry.findingCount)).toEqual([0]);
   });
 
   test("throws for a review item with an unknown status", () => {
@@ -372,9 +372,9 @@ describe("listUndecided", () => {
     handOffAndFix(addReview());
     db.run(sql`UPDATE work_items SET status = 'odd' WHERE id = 'review'`);
 
-    expect(() => store.listUndecided()).toThrow(
-      "Invalid fix re-review row run-review-1: review_status invalid_value",
-    );
+    expect(store.listUndecided()).toMatchObject([
+      { kind: "invalid", reviewRunId: "run-review-1" },
+    ]);
   });
 
   test("throws for an origin item with an unknown status", () => {
@@ -382,9 +382,9 @@ describe("listUndecided", () => {
     handOffAndFix(addReview());
     db.run(sql`UPDATE work_items SET status = 'odd' WHERE id = 'origin'`);
 
-    expect(() => store.listUndecided()).toThrow(
-      "Invalid fix re-review row run-review-1: origin_status invalid_value",
-    );
+    expect(store.listUndecided()).toMatchObject([
+      { kind: "invalid", reviewRunId: "run-review-1" },
+    ]);
   });
 
   test("orders the findings by the end of the fix run", () => {
@@ -451,10 +451,45 @@ describe("listUndecided", () => {
       sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES ('entry-b', 'run-review-b', 0, ${HEAD}, 'major', 'One')`,
     );
 
-    expect(store.listUndecided().map((entry) => entry.fixRun.id)).toEqual([
+    expect(undecided().map((entry) => entry.fixRun.id)).toEqual([
       "run-fix-b",
       "run-fix",
     ]);
+  });
+});
+
+describe("findUndecided", () => {
+  test("returns the finding of the review run", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+
+    expect(store.findUndecided(reviewRunId)?.fixRun.id).toBe("run-fix");
+  });
+
+  test("returns nothing for a finding that was decided", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    store.refuse({
+      reviewRunId,
+      fixRunId: "run-fix",
+      reason: "approved",
+      at: NOW,
+    });
+
+    expect(store.findUndecided(reviewRunId)).toBeUndefined();
+  });
+
+  test("throws for a row whose value is not valid", () => {
+    addOrigin();
+    const reviewRunId = addReview();
+    handOffAndFix(reviewRunId);
+    db.run(sql`UPDATE work_items SET status = 'odd' WHERE id = 'review'`);
+
+    expect(() => store.findUndecided(reviewRunId)).toThrow(
+      "Invalid fix re-review row run-review-1: review_status invalid_value",
+    );
   });
 });
 

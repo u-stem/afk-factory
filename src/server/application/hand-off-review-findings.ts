@@ -12,7 +12,10 @@ import type {
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
-import { judgeReviewLabel } from "@/server/application/review-label";
+import {
+  judgeReviewLabel,
+  labelStanding,
+} from "@/server/application/review-label";
 import type { ReviewTextGate } from "@/server/application/review-text-gate";
 import type {
   NewChangeRequestEntry,
@@ -171,7 +174,7 @@ export function createHandOffReviewFindings(deps: {
     const label =
       snapshot === null
         ? "trusted"
-        : labelOf(
+        : labelStanding(
             judgeReviewLabel(deps, {
               productId: first.item.effectiveProductId,
               snapshot,
@@ -333,24 +336,6 @@ export function createHandOffReviewFindings(deps: {
       deps.onError(error);
     }
   };
-}
-
-// ラベルの確かめの結果を、判断の入力にする。
-function labelOf(
-  verdict: ReturnType<typeof judgeReviewLabel>,
-): "trusted" | "label_missing" | "label_not_yours" | "label_unverified" {
-  switch (verdict.kind) {
-    case "trusted":
-      return "trusted";
-    case "product_missing":
-      return "label_missing";
-    case "untrusted":
-      // 利用者以外と確かめられたときだけ、渡さない。確かめられないだけなら、待つ。
-      if (verdict.reason === "label_missing") return "label_missing";
-      return verdict.reason === "labeled_by_other"
-        ? "label_not_yours"
-        : "label_unverified";
-  }
 }
 
 // 報告の指摘を、依頼の中身にする。指摘1件が、中身1件になる。並びは、報告のまま。

@@ -1096,6 +1096,7 @@ describe("rereviewPendingText", () => {
   test.each([
     ["reply", "指摘への返信を受けてもう一度レビューします。"],
     ["relabel", "ラベルが付け直されたのでもう一度レビューします。"],
+    ["fix", "指摘を直す修正が push されたのでもう一度レビューします。"],
   ] as const)(
     "tells that a waiting review item waits for a re-review (%s)",
     (rereviewPending, text) => {

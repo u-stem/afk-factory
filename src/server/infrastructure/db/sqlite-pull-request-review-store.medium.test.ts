@@ -594,7 +594,10 @@ describe("findRereview", () => {
 });
 
 // 実行 `run-2`(同じ項目の2回目)の再レビューを、失敗した実行 `run-1` の続きとして始める。
-function failedReview(trigger: "reply" | "relabel", createdAt = EARLIER) {
+function failedReview(
+  trigger: "reply" | "relabel" | "fix",
+  createdAt = EARLIER,
+) {
   store.record(review({ trigger, createdAt }));
 }
 
@@ -681,7 +684,7 @@ describe("findRereview and whether the previous review can be trusted", () => {
     runId: string,
     options: {
       readonly mode?: "executing" | "read_only";
-      readonly trigger?: "label" | "reply" | "relabel";
+      readonly trigger?: "label" | "reply" | "relabel" | "fix";
       readonly at: number;
     },
   ) {

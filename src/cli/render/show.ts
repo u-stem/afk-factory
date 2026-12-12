@@ -491,13 +491,18 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   return pauseText(run, env);
 }
 
-// 回の下に添える、指摘を元の項目の修正に渡したかの1行。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
+// 回の下に添える、指摘を元の項目の修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
 function handoffNote(
   run: Safe<Run>,
   originItem: Detail["originItem"],
 ): string | undefined {
   if (originItem === null) return undefined;
-  return reviewHandoffLine(run.handoff, originItem) ?? undefined;
+  return (
+    reviewHandoffLine(run.handoff, originItem, {
+      fixRereview: run.fixRereview,
+      afterFix: run.reviewPost?.trigger === "fix",
+    }) ?? undefined
+  );
 }
 
 function runRow(
