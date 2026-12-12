@@ -20,15 +20,27 @@ describe("the instructions of the factory stage", () => {
     );
   });
 
-  test("tell the agent to keep the summary short after a commit with nothing to ask or report", () => {
+  test("tell the agent to keep the summary short only when the work is complete as asked", () => {
     expect(instructions).toContain(
-      "- 変更をコミットし、人に問うことも、伝えるべき問題もないときは、要約を 1〜2 文にしてください。",
+      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分もないときだけ、要約を 1〜2 文にしてください。",
+    );
+  });
+
+  test("tell the agent to use no heading or list in a short summary", () => {
+    expect(instructions).toContain(
+      "- 要約を 1〜2 文にするときは、見出しや箇条書きを使わず、詳しい内容を書かないでください。",
     );
   });
 
   test("tell the agent to leave the details to the text the factory asks for later", () => {
     expect(instructions).toContain(
-      "- 詳しい内容は、ファクトリーが後で頼む文（PR の本文など）に書いてください。",
+      "- 1〜2 文の要約に書かなかった詳しい内容は、ファクトリーが後で頼む文（PR の本文など）に書いてください。",
+    );
+  });
+
+  test("tell the agent to write what the reader needs, with no length limit, when there is something to report", () => {
+    expect(instructions).toContain(
+      "- 問い、問題、疑い、仮定、終えていない部分があるときと、変更をコミットしなかったときは、読む人に必要なことを、長さを決めずに書いてください。",
     );
   });
 
