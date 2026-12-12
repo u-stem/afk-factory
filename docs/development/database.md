@@ -185,6 +185,7 @@
 | `work_item_id`         | text    | 実行した作業項目。NOT NULL。`work_items.id` への外部キー                                                                      |
 | `attempt`              | integer | 同じ作業項目の何回目の実行か。NOT NULL。1 から数える                                                                          |
 | `repository`           | text    | 実行したリポジトリの正式な表記（`owner/name`）。NOT NULL                                                                      |
+| `repository_id`        | text    | 実行したリポジトリの GitHub の ID（GraphQL のノードの ID）。NULL なら、登録に ID がないか、この列を足す前の実行               |
 | `branch`               | text    | 実行が使ったブランチ。NOT NULL。複製と origin で空いている名前を選ぶ                                                          |
 | `start_sha`            | text    | 作業を始める前のコミット。NULL ならまだ決まっていない                                                                         |
 | `phase`                | text    | 今の段階。NOT NULL                                                                                                            |
@@ -228,6 +229,13 @@
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
 - `work_item_id` に索引を置く
   - 外部キーの子の列で、作業項目を完全に消すときの確かめと、作業項目ごとの読み出しが、表を総なめにしないため
+- `pr_number` に索引を置く
+  - PR を作った実行を、PR の番号で引く読み出し（`listPullRequestCreations`）が、表を総なめにしないため
+  - リポジトリは、行ごとに、`repository_id` か `repository` で絞る
+- `repository_id` は、着手のときに、プロダクトに登録したリポジトリの ID から写す
+  - 修正の実行と続きの実行は、PR を作った実行から写す
+  - PR を作った実行の PR が、どのリポジトリの PR かを、GitHub の ID で確かめるために使う
+  - 確かめ方は、[pipeline.md](../factory/pipeline.md) の「ファクトリーが作った PR のレビュー」にある
 - `origin_run_id` に索引を置く
   - 外部キーの子の列で、修正の実行から PR を作った実行を引く読み出しと、完全に消すときの確かめが、表を総なめにしないため
 - `continues_run_id` に索引を置く
@@ -492,27 +500,27 @@
 
 ### change_request_entries
 
-| 列                   | 型      | 意味                                                                                                    |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
-| `id`                 | text    | 主キー。NOT NULL                                                                                        |
-| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                                                 |
-| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                                              |
-| `kind`               | text    | 種別。NOT NULL。値は `screen`、`conflict`、`auto_conflict`、`review_comment`、`review`、`issue_comment` |
-| `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文。`conflict` と `auto_conflict` は、決まった文 |
-| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。GitHub のコメントでない種別では NULL                   |
-| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。GitHub のコメントでない種別では NULL        |
-| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                                    |
-| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                                             |
-| `line`               | integer | コメントを付けた行。NULL を許す                                                                         |
-| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                                                   |
-| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                                                 |
-| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                                 |
-| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                                   |
-| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                                         |
-| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。GitHub のコメントでない種別では NULL              |
-| `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない                    |
-| `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                             |
-| `replied_at`         | integer | 答えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ答えていない                                 |
+| 列                   | 型      | 意味                                                                                                                                     |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                                                                         |
+| `change_request_id`  | text    | 属する依頼。NOT NULL。`change_requests.id` への外部キー                                                                                  |
+| `position`           | integer | 依頼の中での並び順。NOT NULL。0 から始める                                                                                               |
+| `kind`               | text    | 種別。NOT NULL。値は `screen`、`conflict`、`auto_conflict`、`review_finding`、`review_comment`、`review`、`issue_comment`                |
+| `body`               | text    | 人が書いた文。NOT NULL。`screen` は、前後の空白を除いた文。`conflict` と `auto_conflict` は、決まった文。`review_finding` は、指摘の本文 |
+| `github_node_id`     | text    | GitHub のコメントの ID（GraphQL のノードの ID）。GitHub のコメントでない種別では NULL                                                    |
+| `github_database_id` | integer | GitHub のコメントの整数の ID。返信が答える先のリンクを作る。GitHub のコメントでない種別では NULL                                         |
+| `thread_node_id`     | text    | コメントが属するレビューのスレッドの ID。NULL を許す                                                                                     |
+| `path`               | text    | コメントを付けたファイルのパス。NULL を許す                                                                                              |
+| `line`               | integer | コメントを付けた行。NULL を許す                                                                                                          |
+| `original_line`      | integer | コメントを付けた時点の行。NULL を許す                                                                                                    |
+| `start_line`         | integer | 複数行のコメントの先頭の行。NULL を許す                                                                                                  |
+| `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                                                                  |
+| `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                                                                    |
+| `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                                                                          |
+| `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。GitHub のコメントでない種別では NULL                                               |
+| `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない                                                     |
+| `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                                                              |
+| `replied_at`         | integer | 答えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ答えていない                                                                  |
 
 - 人が頼んだことを、1件1行で持つ
   - 画面と CLI で打った依頼は、`screen` の1行になる
@@ -523,6 +531,12 @@
     - 文は、いつも同じ決まった文である
     - 失敗した実行の依頼から、次の依頼へは持ち越さない
     - GitHub には書かない
+  - ファクトリーのレビューの指摘から渡した依頼は、指摘ごとに1行になる
+    - 種別は `review_finding` である
+    - 本文は、指摘の本文である
+    - 出どころは、`review_finding_handoffs` が持つ
+    - 失敗した実行の依頼から、次の依頼へは持ち越さない
+    - GitHub には書かない
   - GitHub のコメントから受け取った依頼は、コメントごとに1行になる
   - GitHub の列は、GitHub のコメント（`review_comment`、`review`、`issue_comment`）だけが持つ
     - GitHub のコメントは、`github_node_id` と `github_database_id` と `commented_at` を必ず持つ
@@ -531,9 +545,10 @@
   - 本文と差分の断片は、GitHub が返した文のまま持つ
     - エージェントに渡すときに、決まった長さで切る
 - 並んでいる依頼には、中身を足せる
-  - 足す場面は、次の2つである
+  - 足す場面は、次の3つである
     - 画面と CLI が、依頼を出したとき
     - GitHub のコメントの受け取りが、コメントを見つけたとき
+    - 指摘を渡す段が、指摘を見つけたとき
   - 並び順は、今の最後の次から振る
   - 確かめと書き込みは、1つのトランザクションで行う
   - 実行を始めた依頼と、取り下げた依頼には、足さない
@@ -971,6 +986,59 @@
 - `pull_request_id` と `review_id` に索引を置く
   - 外部キーの子の列で、PR ごとの読み出しと、完全に消すときの削除が、表を総なめにしないため
 
+### review_handoffs
+
+| 列              | 型      | 意味                                                                     |
+| --------------- | ------- | ------------------------------------------------------------------------ |
+| `run_id`        | text    | 主キー。判断したレビューの実行。`runs.id` への外部キー                   |
+| `outcome`       | text    | 判断。NOT NULL。渡したときは `handed_off`。渡さなかったときは、その理由  |
+| `finding_count` | integer | レビュー報告が持っていた指摘の件数。NOT NULL。渡した件数ではない         |
+| `decided_at`    | integer | 判断した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。既定値は付けない |
+
+- レビューの実行1回の、指摘を依頼に渡す判断を、判断した実行ごとに1行で持つ（[pipeline.md](../factory/pipeline.md) の「指摘を元の項目に渡す」）
+  - 行がない実行は、まだ判断していない
+  - 「判断を待っている」という印は、持たない
+    - 行の有無から、毎回、判断していない実行を数え直すため
+    - サーバーを起こし直しても、同じ実行を、二度渡さないため
+- `outcome` の値は、domain が決める
+  - 値は、`src/server/domain/review-handoff.ts` の `HandoffOutcome` にある
+  - CHECK 制約は付けない（「列と制約の決まり」）
+- 渡す書き込みと、この行は、同じトランザクションで書く
+  - 同じ実行の判断は、主キーが、二度書かせない
+- 機能の前に終えたレビューの行は、マイグレーションが `before_handoff` で足す
+  - マイグレーションは、`0072_backfill_review_handoffs` である
+  - 報告を持つ実行が、対象である
+  - 機能の前のレビューを、あとから渡さないためである
+- 作業項目を完全に消すときは、その実行の判断の行も消す（消す順は「削除」を参照）
+
+### review_finding_handoffs
+
+| 列                  | 型      | 意味                                                                                      |
+| ------------------- | ------- | ----------------------------------------------------------------------------------------- |
+| `entry_id`          | text    | 主キー。依頼の中身。`change_request_entries.id` への外部キー                              |
+| `review_run_id`     | text    | 指摘が書かれたレビューの実行。`runs.id` への外部キー。NULL なら、その実行を完全に消した後 |
+| `finding_index`     | integer | レビュー報告の中での指摘の位置。NOT NULL。0 から数える                                    |
+| `reviewed_head_sha` | text    | レビューした PR の先頭のコミット。NOT NULL                                                |
+| `severity`          | text    | 指摘の重さ。NOT NULL。値は domain が決める（`FindingSeverity`）                           |
+| `path`              | text    | 指摘するファイルのパス。NULL なら、PR 全体への指摘                                        |
+| `line`              | integer | 指摘する行。NULL を許す                                                                   |
+| `title`             | text    | 指摘の見出し。NOT NULL                                                                    |
+
+- 種別が `review_finding` の中身ごとに、出どころを1行で持つ
+  - 中身の本文は、`change_request_entries.body` が持つ
+  - 見出しなどの写しを持つのは、レビューの項目を完全に消した後も、依頼が読めるようにするため
+- 種別が `review_finding` の中身は、必ずこの行を持つ
+  - ほかの種別の中身は、この行を持たない
+  - 食い違う行は、正しくない行として、読み戻すときに弾く
+- `(review_run_id, finding_index)` に一意の索引を置く
+  - 1つの指摘を、2回、中身にしないため
+  - 外部キーの子の列の索引も兼ねる
+  - NULL は重ならないので、レビューの項目を消した後の行は、何件でも残る
+- `severity` に CHECK を付けない（「列と制約の決まり」）
+- 作業項目を完全に消すときは、その項目の中身の行を、中身より先に消す（消す順は「削除」を参照）
+  - 別の項目の中身が持つ行は、消えるレビューの実行を指す列だけを NULL にする
+    - 指摘の写しは、依頼に残る
+
 ### review_posting
 
 | 列           | 型      | 意味                                                       |
@@ -1152,21 +1220,22 @@
 
 ### factory_settings
 
-| 列                               | 型      | 意味                                                                        |
-| -------------------------------- | ------- | --------------------------------------------------------------------------- |
-| `id`                             | integer | 主キー。常に 1                                                              |
-| `auto_run`                       | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                                  |
-| `time_limit_minutes`             | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                                |
-| `budget_usd`                     | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                            |
-| `usage_threshold_percent`        | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL         |
-| `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90 |
-| `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL   |
-| `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1      |
-| `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                              |
-| `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                      |
-| `pull_request_review`            | integer | PR をレビューの作業項目として足すか。NOT NULL。0 か 1。既定値 0             |
-| `pull_request_review_posting`    | integer | レビューの結果を GitHub に書くか。NOT NULL。0 か 1。既定値 0                |
-| `review_draft`                   | text    | レビューの書き方。NOT NULL。`all`、`others`、`none`。既定値 `others`        |
+| 列                               | 型      | 意味                                                                                     |
+| -------------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `id`                             | integer | 主キー。常に 1                                                                           |
+| `auto_run`                       | integer | 自動で次の項目を始めるか。NOT NULL。0 か 1                                               |
+| `time_limit_minutes`             | integer | 1 回の実行に使える時間の上限（分）。NOT NULL                                             |
+| `budget_usd`                     | real    | 1 回の実行に使える金額の上限（米ドル）。NOT NULL                                         |
+| `usage_threshold_percent`        | integer | 5時間の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL                      |
+| `weekly_usage_threshold_percent` | integer | 週の枠の使用率がこの値に達したら、新しい実行を始めない。NOT NULL。既定値 90              |
+| `review_backlog_limit`           | integer | PR の確認待ちの作業項目がこの数に達したら、新しい実行を始めない。NOT NULL                |
+| `keep_awake`                     | integer | 実行の間と待つ間に、Mac のスリープを防ぐか。NOT NULL。0 か 1。既定値 1                   |
+| `issue_label_prefix`             | text    | Issue のラベルの接頭辞。NOT NULL。既定値 `afk`                                           |
+| `issue_intake`                   | integer | Issue から作業項目を足すか。NOT NULL。0 か 1。既定値 0                                   |
+| `pull_request_review`            | integer | PR をレビューの作業項目として足すか。NOT NULL。0 か 1。既定値 0                          |
+| `pull_request_review_posting`    | integer | レビューの結果を GitHub に書くか。NOT NULL。0 か 1。既定値 0                             |
+| `review_draft`                   | text    | レビューの書き方。NOT NULL。`all`、`others`、`none`。既定値 `others`                     |
+| `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -1180,6 +1249,7 @@
   - `pull_request_review`
   - `pull_request_review_posting`
   - `review_draft`
+  - `review_finding_fix`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
@@ -1236,16 +1306,18 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは、先にその項目の次の11個を、この順に消す
+  - 消すときは、先にその項目の次の13個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
+    - レビューの指摘の出どころ（`review_finding_handoffs`）のうち、消す中身に結んだもの
     - 修正依頼の中身（`change_request_entries`）
     - 修正依頼（`change_requests`）
     - 受け取り記録（`github_comments`）
     - レビューの行のコメントの記録（`pull_request_review_comments`）
     - レビューの投稿の記録（`pull_request_review_posts`）
     - 返信の記録（`pull_request_review_replies`）のうち、消すレビューの実行ごとの記録に結んだもの
+    - 指摘を渡す判断（`review_handoffs`）
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 実行（`runs`）
   - 同じトランザクションで、Issue と PR の記録の `work_item_id` を、NULL にする
@@ -1259,12 +1331,18 @@
     - 履歴と修正依頼が、実行と作業項目を指す
     - 返信の投稿の記録が、修正依頼と修正依頼の中身を指す
     - 修正依頼の中身が、修正依頼を指す
+    - レビューの指摘の出どころが、修正依頼の中身を指す
     - 受け取り記録が、実行を指す
     - レビューの行のコメントの記録が、レビューの投稿の記録を指す
     - レビューの投稿の記録が、レビューの実行ごとの記録を指す
     - 返信の記録が、レビューの実行ごとの記録を指す
+    - 指摘を渡す判断が、実行を指す
     - レビューの実行ごとの記録が、実行を指す
     - 実行が、作業項目を指す
+  - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない
+    - 消える実行を指す `review_run_id` だけを、NULL にする
+    - 実行を消す前に行う
+      - 外部キーが、実行の削除を止めるため
   - 修正の実行は、同じ表の PR を作った実行を指す
     - 実行は1つの文で消すので、消す順は要らない
   - 実行、履歴、修正依頼の一部だけが消えた状態を残さないよう、同じトランザクションで消す
