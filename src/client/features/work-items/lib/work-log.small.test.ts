@@ -1,19 +1,26 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  RunPhase,
   RunResult,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import {
   emptyNoticeOf,
   FOLLOW_TOLERANCE_PX,
+  launchLabelOf,
+  logBlocksOf,
   logEntryKey,
   logRunOptions,
+  logSectionKey,
   parseLogRun,
   pendingToolIndexes,
   previewLine,
   rowLayoutsOf,
   sameLogEntry,
+  type SectionEntry,
+  sectionMarksOf,
+  type SectionMember,
   selectLogRun,
   shouldFollow,
   shouldStickToBottom,
@@ -443,7 +450,12 @@ describe("shouldFollow", () => {
     clientHeight: 200,
     scrollHeight: 1000,
   });
-  const before = { runId: "a", lastId: "30:0", running: true };
+  const before = {
+    runId: "a",
+    lastId: "30:0",
+    running: true,
+    tailCollapsed: false,
+  };
   const base = {
     previous: before,
     next: { ...before, lastId: "90:0" },
@@ -506,6 +518,23 @@ describe("shouldFollow", () => {
     ).toBe(true);
   });
 
+  test("does not follow when the last section is collapsed, because nothing visible was added", () => {
+    expect(
+      shouldFollow({ ...base, next: { ...base.next, tailCollapsed: true } }),
+    ).toBe(false);
+  });
+
+  test("follows into a new open section even when the one before it is collapsed", () => {
+    // 閉じた区切りの後ろに、新しい区切りが足された。いちばん後ろの区切りは、新しい、開いたもの。
+    expect(
+      shouldFollow({
+        ...base,
+        previous: { ...before, tailCollapsed: true },
+        next: { ...base.next, tailCollapsed: false },
+      }),
+    ).toBe(true);
+  });
+
   test("does not follow when the last entry is the same", () => {
     expect(shouldFollow({ ...base, next: before })).toBe(false);
   });
@@ -558,36 +587,186 @@ describe("toolKindOf", () => {
   });
 });
 
-describe("rowLayoutsOf", () => {
-  const text = (id: string, nested = false) =>
-    ({
-      kind: "text",
-      id,
-      at: AT,
-      text: "a",
-      cut: false,
-      nested,
-    }) as const satisfies WorkLogEntry;
-  const thinking = (id: string) =>
-    ({
-      kind: "thinking",
-      id,
-      at: AT,
-      text: "a",
-      cut: false,
-      nested: false,
-    }) as const satisfies WorkLogEntry;
-  const launch = (id: string, at: string | null = AT) =>
-    ({ kind: "launch", id, at, phase: null }) as const satisfies WorkLogEntry;
-  const failedEnd = {
-    kind: "end",
-    id: "8:0",
+const textEntry = (id: string, nested = false) =>
+  ({
+    kind: "text",
+    id,
     at: AT,
-    ok: false,
-  } as const satisfies WorkLogEntry;
+    text: "a",
+    cut: false,
+    nested,
+  }) as const satisfies WorkLogEntry;
+const thinkingEntry = (id: string) =>
+  ({
+    kind: "thinking",
+    id,
+    at: AT,
+    text: "a",
+    cut: false,
+    nested: false,
+  }) as const satisfies WorkLogEntry;
+const launchEntry = (id: string, phase: RunPhase | null = null) =>
+  ({ kind: "launch", id, at: AT, phase }) as const satisfies WorkLogEntry;
+const endEntry = (id: string, ok: boolean) =>
+  ({ kind: "end", id, at: AT, ok }) as const satisfies WorkLogEntry;
 
-  function layouts(entries: readonly WorkLogEntry[]) {
-    return rowLayoutsOf(entries);
+function membersOf(entries: readonly SectionEntry[]): SectionMember[] {
+  return entries.map((entry, index) => ({ entry, index }));
+}
+
+describe("logBlocksOf", () => {
+  test("is empty for no entries", () => {
+    expect(logBlocksOf([])).toEqual({ head: [], sections: [] });
+  });
+
+  test("splits the entries at each launch", () => {
+    const blocks = logBlocksOf([
+      launchEntry("0:0", "implementing"),
+      textEntry("1:0"),
+      launchEntry("2:0", "fixing"),
+      textEntry("3:0"),
+      endEntry("4:0", true),
+    ]);
+    expect(
+      blocks.sections.map((section) => [
+        section.launch.id,
+        section.index,
+        section.members.map((member) => member.entry.id),
+      ]),
+    ).toEqual([
+      ["0:0", 0, ["1:0"]],
+      ["2:0", 2, ["3:0", "4:0"]],
+    ]);
+  });
+
+  test("keeps the position of each member in the whole log", () => {
+    const blocks = logBlocksOf([
+      launchEntry("0:0"),
+      textEntry("1:0"),
+      textEntry("2:0"),
+    ]);
+    expect(blocks.sections[0]?.members.map((member) => member.index)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  test("keeps the entries before the first launch apart, outside any section", () => {
+    const blocks = logBlocksOf([textEntry("0:0"), launchEntry("1:0")]);
+    expect([
+      blocks.head.map((member) => member.entry.id),
+      blocks.sections.length,
+    ]).toEqual([["0:0"], 1]);
+  });
+
+  test("makes a launch with nothing after it a section with no members", () => {
+    expect(logBlocksOf([launchEntry("0:0")]).sections[0]?.members).toEqual([]);
+  });
+
+  test("keeps the sections before it unchanged when entries are added", () => {
+    const base = [launchEntry("0:0"), textEntry("1:0")];
+    const before = logBlocksOf(base).sections.map((s) => s.launch.id);
+    const after = logBlocksOf([
+      ...base,
+      textEntry("2:0"),
+      launchEntry("3:0"),
+    ]).sections.map((s) => s.launch.id);
+    expect(after.slice(0, before.length)).toEqual(before);
+  });
+});
+
+describe("launchLabelOf", () => {
+  test.each<[RunPhase, string]>([
+    ["preparing", "準備"],
+    ["implementing", "実装"],
+    ["verifying", "検証"],
+    ["fixing", "直し"],
+    ["publishing", "PR"],
+    ["reporting", "報告"],
+  ])("names %s for a feature", (phase, label) => {
+    expect(launchLabelOf(phase, "feature")).toBe(label);
+  });
+
+  test("names the implementing phase of an investigation 調査", () => {
+    expect(launchLabelOf("implementing", "investigation")).toBe("調査");
+  });
+
+  test("names the implementing phase of a review レビュー", () => {
+    expect(launchLabelOf("implementing", "review")).toBe("レビュー");
+  });
+
+  test("does not add a count to the fixing phase", () => {
+    expect(launchLabelOf("fixing", "bug")).toBe("直し");
+  });
+
+  test("names a launch without a phase 起動", () => {
+    expect(launchLabelOf(null, "feature")).toBe("起動");
+  });
+});
+
+describe("sectionMarksOf", () => {
+  const failedTool = tool(result("x", null, true), "2:0");
+  const okTool = tool(result("x"), "3:0");
+
+  function marks(
+    entries: readonly SectionEntry[],
+    running = false,
+    last = false,
+  ) {
+    return sectionMarksOf({ members: membersOf(entries), running, last });
+  }
+
+  test("has no mark for a section with nothing to report", () => {
+    expect(marks([textEntry("1:0"), okTool])).toEqual([]);
+  });
+
+  test("marks a section that ended in error, and nothing else", () => {
+    expect(marks([failedTool, endEntry("4:0", false)], true, true)).toEqual([
+      "ended_error",
+    ]);
+  });
+
+  test("marks a section that holds a failed tool call, without a count", () => {
+    expect(marks([failedTool, failedTool, okTool])).toEqual(["has_error"]);
+  });
+
+  test("does not mark a section that ended well", () => {
+    expect(marks([okTool, endEntry("4:0", true)], true, true)).toEqual([]);
+  });
+
+  test("marks the last section of a running run that has not ended", () => {
+    expect(marks([okTool], true, true)).toEqual(["running"]);
+  });
+
+  test("does not mark a section that is not the last as running", () => {
+    expect(marks([okTool], true, false)).toEqual([]);
+  });
+
+  test("does not mark the last section of a run that is not running", () => {
+    expect(marks([okTool], false, true)).toEqual([]);
+  });
+
+  test("marks a running section that also holds a failed tool call with both", () => {
+    expect(marks([failedTool], true, true)).toEqual(["running", "has_error"]);
+  });
+
+  test("marks an empty last section of a running run as running", () => {
+    expect(marks([], true, true)).toEqual(["running"]);
+  });
+});
+
+describe("logSectionKey", () => {
+  test("differs from the key of an entry", () => {
+    expect(logSectionKey("run-1", "1:0")).not.toBe(logEntryKey("run-1", "1:0"));
+  });
+
+  test("starts with the run id, so that it does not carry over to another run", () => {
+    expect(logSectionKey("run-1", "1:0").startsWith("run-1:")).toBe(true);
+  });
+});
+
+describe("rowLayoutsOf", () => {
+  function layouts(entries: readonly SectionEntry[]) {
+    return rowLayoutsOf(membersOf(entries));
   }
 
   test("is empty for no entries", () => {
@@ -595,99 +774,80 @@ describe("rowLayoutsOf", () => {
   });
 
   test("hides an end that is not an error", () => {
-    expect(layouts([text("1:0"), END])[1]?.visible).toBe(false);
+    expect(layouts([textEntry("1:0"), endEntry("2:0", true)])[1]?.visible).toBe(
+      false,
+    );
   });
 
   test("shows an end that is an error", () => {
-    expect(layouts([text("1:0"), failedEnd])[1]?.visible).toBe(true);
+    expect(
+      layouts([textEntry("1:0"), endEntry("2:0", false)])[1]?.visible,
+    ).toBe(true);
   });
 
   test("shows every other entry", () => {
     expect(
-      layouts([LAUNCH, tool(null), text("1:0"), thinking("2:0")]).map(
+      layouts([tool(null), textEntry("1:0"), thinkingEntry("2:0")]).map(
         (layout) => layout.visible,
       ),
-    ).toEqual([true, true, true, true]);
-  });
-
-  test("gives the entry after a launch a small gap", () => {
-    expect(layouts([LAUNCH, tool(null)]).map((layout) => layout.gap)).toEqual([
-      "none",
-      "small",
-    ]);
-  });
-
-  test("hides a launch with no time when no rule is drawn", () => {
-    expect(layouts([launch("1:0", null)])[0]?.visible).toBe(false);
-  });
-
-  test("shows a launch with no time when a rule is drawn", () => {
-    expect(layouts([LAUNCH, launch("5:0", null)])[1]).toEqual({
-      visible: true,
-      gap: "large",
-      rule: true,
-      joined: false,
-    });
+    ).toEqual([true, true, true]);
   });
 
   test("joins a row of a sub-agent to the previous row of the same sub-agent", () => {
-    expect(layouts([text("1:0", true), text("2:0", true)])[1]?.joined).toBe(
-      true,
-    );
+    expect(
+      layouts([textEntry("1:0", true), textEntry("2:0", true)])[1]?.joined,
+    ).toBe(true);
   });
 
   test("does not join a row of a sub-agent to a row outside it", () => {
-    expect(layouts([text("1:0"), text("2:0", true)])[1]?.joined).toBe(false);
+    expect(layouts([textEntry("1:0"), textEntry("2:0", true)])[1]?.joined).toBe(
+      false,
+    );
   });
 
   test("packs consecutive activity rows with no gap", () => {
     expect(
-      layouts([tool(null, "1:0"), thinking("2:0"), tool(null, "3:0")]).map(
+      layouts([tool(null, "1:0"), thinkingEntry("2:0"), tool(null, "3:0")]).map(
         (layout) => layout.gap,
       ),
     ).toEqual(["none", "none", "none"]);
   });
 
   test("spaces a statement after a statement", () => {
-    expect(layouts([text("1:0"), text("2:0")])[1]?.gap).toBe("normal");
+    expect(layouts([textEntry("1:0"), textEntry("2:0")])[1]?.gap).toBe(
+      "normal",
+    );
   });
 
   test("spaces a statement after a group of activity rows", () => {
-    expect(layouts([tool(null, "1:0"), text("2:0")])[1]?.gap).toBe("normal");
+    expect(layouts([tool(null, "1:0"), textEntry("2:0")])[1]?.gap).toBe(
+      "normal",
+    );
   });
 
   test("gives the first visible entry no gap", () => {
-    expect(layouts([END, text("1:0")])[1]?.gap).toBe("none");
-  });
-
-  test("measures the gap from the previous visible entry, not from a hidden end", () => {
-    expect(layouts([tool(null, "1:0"), END, tool(null, "3:0")])[2]?.gap).toBe(
+    expect(layouts([endEntry("1:0", true), textEntry("2:0")])[1]?.gap).toBe(
       "none",
     );
   });
 
-  test("draws a rule only on a launch that has an earlier launch", () => {
+  test("measures the gap from the previous visible entry, not from a hidden end", () => {
     expect(
-      layouts([launch("1:0"), text("2:0"), launch("3:0")]).map(
-        (layout) => layout.rule,
-      ),
-    ).toEqual([false, false, true]);
-  });
-
-  test("gives a later launch a large gap", () => {
-    expect(layouts([text("1:0"), launch("2:0")])[1]?.gap).toBe("large");
-  });
-
-  test("gives a launch at the very start no gap", () => {
-    expect(layouts([launch("1:0")])[0]?.gap).toBe("none");
+      layouts([tool(null, "1:0"), endEntry("2:0", true), tool(null, "3:0")])[2]
+        ?.gap,
+    ).toBe("none");
   });
 
   test("gives an error end the normal gap", () => {
-    expect(layouts([tool(null), failedEnd])[1]?.gap).toBe("normal");
+    expect(layouts([tool(null), endEntry("2:0", false)])[1]?.gap).toBe(
+      "normal",
+    );
   });
 
   test("gives the entry after an error end the normal gap", () => {
-    expect(layouts([failedEnd, tool(null)])[1]?.gap).toBe("normal");
+    expect(layouts([endEntry("1:0", false), tool(null)])[1]?.gap).toBe(
+      "normal",
+    );
   });
 });
 
@@ -714,60 +874,57 @@ describe("showsResultSection", () => {
 });
 
 describe("rowLayoutsOf when entries are appended", () => {
-  const text = (id: string, nested = false) =>
-    ({
-      kind: "text",
-      id,
-      at: AT,
-      text: "a",
-      cut: false,
-      nested,
-    }) as const satisfies WorkLogEntry;
-  const nestedTool = { ...tool(null, "4:0"), nested: true };
-  const base: readonly WorkLogEntry[] = [
-    { kind: "launch", id: "0:0", at: AT, phase: null },
-    text("1:0"),
+  const base: readonly SectionEntry[] = [
+    textEntry("1:0"),
     tool(null, "2:0"),
-    { ...text("3:0"), nested: true },
-    nestedTool,
+    { ...textEntry("3:0"), nested: true },
+    { ...tool(null, "4:0"), nested: true },
   ];
 
-  test.each<[string, WorkLogEntry]>([
-    ["a launch", { kind: "launch", id: "9:0", at: AT, phase: null }],
-    [
-      "a launch with no time",
-      { kind: "launch", id: "9:0", at: null, phase: null },
-    ],
-    ["an end", { kind: "end", id: "9:0", at: AT, ok: true }],
-    ["an error end", { kind: "end", id: "9:0", at: AT, ok: false }],
-    ["a statement", text("9:0")],
-    ["a nested statement", text("9:0", true)],
+  test.each<[string, SectionEntry]>([
+    ["an end", endEntry("9:0", true)],
+    ["an error end", endEntry("9:0", false)],
+    ["a statement", textEntry("9:0")],
+    ["a nested statement", textEntry("9:0", true)],
     ["a nested tool call", { ...tool(null, "9:0"), nested: true }],
     ["a tool call", tool(null, "9:0")],
   ])(
     "leaves the layout of the earlier rows unchanged after %s",
     (_case, added) => {
-      const before = rowLayoutsOf(base);
-      const after = rowLayoutsOf([...base, added]);
+      const before = rowLayoutsOf(membersOf(base));
+      const after = rowLayoutsOf(membersOf([...base, added]));
       expect(after.slice(0, base.length)).toEqual(Array.from(before));
     },
   );
 
   test("leaves the layout of the earlier rows unchanged for every prefix of a log", () => {
-    const full: readonly WorkLogEntry[] = [
+    const full: readonly SectionEntry[] = [
       ...base,
-      { kind: "end", id: "5:0", at: AT, ok: false },
-      { kind: "launch", id: "6:0", at: null, phase: null },
-      text("7:0", true),
-      { kind: "launch", id: "8:0", at: AT, phase: null },
+      endEntry("5:0", false),
+      textEntry("7:0", true),
     ];
-    const layouts = rowLayoutsOf(full);
+    const layouts = rowLayoutsOf(membersOf(full));
     const stable = full.every((_entry, length) =>
-      rowLayoutsOf(full.slice(0, length)).every(
+      rowLayoutsOf(membersOf(full.slice(0, length))).every(
         (layout, index) =>
           JSON.stringify(layout) === JSON.stringify(layouts[index]),
       ),
     );
     expect(stable).toBe(true);
+  });
+
+  test("leaves an earlier section unchanged when a launch is appended", () => {
+    const sections = (entries: readonly WorkLogEntry[]) =>
+      logBlocksOf(entries).sections.map((section) =>
+        rowLayoutsOf(section.members),
+      );
+    const log: readonly WorkLogEntry[] = [launchEntry("0:0"), ...base];
+    const before = sections(log);
+    const after = sections([
+      ...log,
+      launchEntry("9:0", "fixing"),
+      textEntry("10:0"),
+    ]);
+    expect(after[0]).toEqual(before[0]);
   });
 });

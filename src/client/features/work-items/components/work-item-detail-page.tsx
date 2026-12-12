@@ -903,7 +903,7 @@ function WorkItemDetailView({
   const toggleAttempt = useCallback((runId: string, open: boolean) => {
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
-  // 作業ログのタブで人が開いた行。鍵は `<実行の ID>:<行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
+  // 作業ログのタブで人が開いた行と、閉じた起動の区切り。鍵は `<実行の ID>:<行の位置>` と、`<実行の ID>:section:<起動の行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
   const [openLogEntries, setOpenLogEntries] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -1196,6 +1196,7 @@ function WorkItemDetailView({
                 runs.find((candidate) => candidate.id === workLog?.runId) ??
                 null
               }
+              kind={item.kind}
               log={workLog?.log ?? null}
               open={openLogEntries}
               onToggle={toggleLogEntry}

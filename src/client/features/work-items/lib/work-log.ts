@@ -1,9 +1,15 @@
 import type {
   Run,
+  RunPhase,
+  WorkItemKind,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { attemptText } from "@/client/features/work-items/lib/run-labels";
-import { RUN_RESULT_LABELS } from "@/shared/run-labels";
+import {
+  PHASE_LABELS,
+  phaseText,
+  RUN_RESULT_LABELS,
+} from "@/shared/run-labels";
 
 /** 作業ログのタブに出す、ファクトリーが書いた文。エージェントの文とは混ぜない。 */
 export const WORK_LOG_TEXTS = {
@@ -19,6 +25,8 @@ export const WORK_LOG_TEXTS = {
   pending: "結果待ち",
   error: "エラー",
   launch: "起動",
+  sectionRunning: "実行中",
+  sectionHasError: "エラーあり",
   endError: "エラーで終了",
   submitted: "回答を提出",
   thinking: "考え",
@@ -78,27 +86,130 @@ export function toolKindOf(name: string | null): ToolKind {
   return (name === null ? undefined : TOOL_KINDS.get(name)) ?? "other";
 }
 
+/** 起動の件。作業ログの区切りで、見出しになる。 */
+export type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
+
+/** 起動の件を除いた件。起動の区切りの中に並ぶ。 */
+export type SectionEntry = Exclude<WorkLogEntry, { kind: "launch" }>;
+
+/** 区切りの中の1件。`index` は、作業ログの件の中の位置。 */
+export type SectionMember = {
+  readonly entry: SectionEntry;
+  readonly index: number;
+};
+
+/** 起動の件から次の起動の件の前までの区切り。 */
+export type LogSection = {
+  readonly launch: LaunchEntry;
+  /** 起動の件の、作業ログの件の中の位置。 */
+  readonly index: number;
+  readonly members: readonly SectionMember[];
+};
+
+/** 作業ログを、起動で区切ったもの。`head` は、最初の起動より前の件で、区切りに入れずに並べる。 */
+export type LogBlocks = {
+  readonly head: readonly SectionMember[];
+  readonly sections: readonly LogSection[];
+};
+
+/**
+ * 作業ログの件を、起動で区切る。
+ *
+ * 起動の件から、次の起動の件の前までが、1つの区切りになる。最初の起動より前の件(古い出力や切れた出力にだけ現れる)は、`head` に残す。
+ * 後ろに件が足されても、前の区切りの鍵(起動の件の `id`)は変わらない。
+ *
+ * @param entries 作業ログの件。ファイルの順。
+ * @returns 区切りの前の件と、区切りの並び。
+ */
+export function logBlocksOf(entries: readonly WorkLogEntry[]): LogBlocks {
+  const head: SectionMember[] = [];
+  const sections: {
+    launch: LaunchEntry;
+    index: number;
+    members: SectionMember[];
+  }[] = [];
+  entries.forEach((entry, index) => {
+    if (entry.kind === "launch") {
+      sections.push({ launch: entry, index, members: [] });
+      return;
+    }
+    (sections.at(-1)?.members ?? head).push({ entry, index });
+  });
+  return { head, sections };
+}
+
+/**
+ * 区切りの見出しに書く名前。起動した時点の実行の段階を、状況のタブと同じ言葉で書く。
+ *
+ * 調査とレビューの項目は、状況のタブと同じく、実装の段階を「調査」「レビュー」と書く(`phaseText`)。
+ * 直しは、何回目かを書かない(直しの回数は、起動の印に持たない)。
+ *
+ * @param phase 起動した時点の段階。印を書く前の出力は null。
+ * @param kind 作業項目の種別。
+ * @returns 段階がなければ「起動」。
+ */
+export function launchLabelOf(
+  phase: RunPhase | null,
+  kind: WorkItemKind,
+): string {
+  if (phase === null) return WORK_LOG_TEXTS.launch;
+  return phase === "fixing"
+    ? PHASE_LABELS.fixing
+    : phaseText(phase, 0, undefined, kind);
+}
+
+/** 閉じた区切りの見出しに添える印。 */
+export type SectionMark = "running" | "ended_error" | "has_error";
+
+/**
+ * 閉じた区切りの見出しに添える印を決める。閉じていても、失敗と進行中を見落とさないため。
+ *
+ * - `ended_error`: エラーで終わった起動(終了の件が、失敗)。ほかの印は、重ねない
+ * - `has_error`: エラーになった道具の呼び出しがある。数は添えない
+ * - `running`: 進行中の実行の、最後の起動で、終了の件がまだない
+ *
+ * @param input `members` は区切りの件。`running` は見せている実行が進行中か。`last` は、いちばん後ろの区切りか。
+ * @returns 印。何もなければ空。
+ */
+export function sectionMarksOf(input: {
+  readonly members: readonly SectionMember[];
+  readonly running: boolean;
+  readonly last: boolean;
+}): readonly SectionMark[] {
+  const ends = input.members.filter((member) => member.entry.kind === "end");
+  if (ends.some((member) => member.entry.kind === "end" && !member.entry.ok)) {
+    return ["ended_error"];
+  }
+  const marks: SectionMark[] = [];
+  if (input.running && input.last && ends.length === 0) marks.push("running");
+  if (
+    input.members.some(
+      (member) =>
+        member.entry.kind === "tool" && member.entry.result?.error === true,
+    )
+  ) {
+    marks.push("has_error");
+  }
+  return marks;
+}
+
 /** 行の上の余白の大きさ。 */
-export type RowGap = "none" | "small" | "normal" | "large";
+export type RowGap = "none" | "normal";
 
 /** 件の行の、置き方。 */
 export type RowLayout = {
-  /** 行を描くか。正常に終わった終了と、時刻も線もない起動は、何も描かない。 */
+  /** 行を描くか。正常に終わった終了は、何も描かない。 */
   readonly visible: boolean;
   /** 前に描く行との間。続く道具の行の間は詰め、文と道具の行の並びの間は広げる。 */
   readonly gap: RowGap;
-  /** 起動の区切りに、細い線を引くか。前に起動があるときだけ。 */
-  readonly rule: boolean;
   /** 前に描く行と、同じサブエージェントの中の行か。そうなら、左の線を間にも通す。 */
   readonly joined: boolean;
 };
 
-type RowRole = "boundary" | "note" | "prose" | "activity";
+type RowRole = "note" | "prose" | "activity";
 
-function roleOf(entry: WorkLogEntry): RowRole {
+function roleOf(entry: SectionEntry): RowRole {
   switch (entry.kind) {
-    case "launch":
-      return "boundary";
     case "end":
       return "note";
     case "text":
@@ -109,7 +220,7 @@ function roleOf(entry: WorkLogEntry): RowRole {
   }
 }
 
-function isNestedEntry(entry: WorkLogEntry): boolean {
+function isNestedEntry(entry: SectionEntry): boolean {
   return entry.kind === "text" ||
     entry.kind === "thinking" ||
     entry.kind === "tool"
@@ -119,47 +230,32 @@ function isNestedEntry(entry: WorkLogEntry): boolean {
 
 function gapAfter(previous: RowRole | null, role: RowRole): RowGap {
   if (previous === null) return "none";
-  if (role === "boundary") return "large";
-  if (previous === "boundary") return "small";
   if (previous === "activity" && role === "activity") return "none";
   return "normal";
 }
 
-const HIDDEN: RowLayout = {
-  visible: false,
-  gap: "none",
-  rule: false,
-  joined: false,
-};
+const HIDDEN: RowLayout = { visible: false, gap: "none", joined: false };
 
 /**
- * 件ごとに、行を描くかと、前の行との間と、起動の区切りの線を決める。
+ * 区切りの中の件ごとに、行を描くかと、前の行との間を決める。
  *
  * 間は、前に描く行(描かない件を除く)との組で決まる。道具と考えの行が続くあいだは、詰めて1つの並びに見せる。
- * 文との間と、起動の区切りの前は、広げる。後ろに件が足されても、前の件の間は変わらない。
+ * 文との間は、広げる。後ろに件が足されても、前の件の間は変わらない。
  *
- * @param entries 作業ログの件。ファイルの順。
+ * @param members 区切りの中の件(`logBlocksOf`)。ファイルの順。
  * @returns 件と同じ順の、行の置き方。
  */
 export function rowLayoutsOf(
-  entries: readonly WorkLogEntry[],
+  members: readonly SectionMember[],
 ): readonly RowLayout[] {
-  let previous: WorkLogEntry | null = null;
-  let launched = false;
-  return entries.map((entry) => {
-    const rule = entry.kind === "launch" && launched;
-    if (entry.kind === "launch") launched = true;
-    const visible =
-      entry.kind === "launch"
-        ? entry.at !== null || rule
-        : entry.kind !== "end" || !entry.ok;
-    if (!visible) return HIDDEN;
-    const nested = isNestedEntry(entry);
+  let previous: SectionEntry | null = null;
+  return members.map(({ entry }) => {
+    if (entry.kind === "end" && entry.ok) return HIDDEN;
     const layout: RowLayout = {
-      visible,
+      visible: true,
       gap: gapAfter(previous === null ? null : roleOf(previous), roleOf(entry)),
-      rule,
-      joined: nested && previous !== null && isNestedEntry(previous),
+      joined:
+        isNestedEntry(entry) && previous !== null && isNestedEntry(previous),
     };
     previous = entry;
     return layout;
@@ -432,6 +528,20 @@ export function logEntryKey(runId: string, entryId: string): string {
 }
 
 /**
+ * 起動の区切りを閉じた状態の鍵を作る。件の鍵と、重ならない。
+ *
+ * 件の開閉の鍵と同じ集合に入れるが、意味は逆である。鍵が入っていれば、区切りは閉じている。区切りは、初めは開いている。
+ * 区切りの鍵は、起動の件の `id`(出力のファイルの中の、起動の行の位置)で、読む範囲が動いても変わらない。
+ *
+ * @param runId 見せている実行の ID。
+ * @param launchId 起動の件の鍵(`WorkLogEntry` の `id`)。
+ * @returns 閉じた区切りの集合に入れる鍵。
+ */
+export function logSectionKey(runId: string, launchId: string): string {
+  return `${runId}:section:${launchId}`;
+}
+
+/**
  * 同じ鍵の2つの件が、描き直さなくてよいほど同じかを決める。
  *
  * 件の中身は、足された後に変わらない。変わりうるのは、道具の結果が届くことだけなので、道具の結果だけを比べる。
@@ -469,12 +579,15 @@ export type LogPosition = {
   /** いちばん後ろの件の鍵(`WorkLogEntry` の `id`)。件がなければ null。 */
   readonly lastId: string | null;
   readonly running: boolean;
+  /** いちばん後ろの区切りを閉じているか。閉じた区切りに足された件は見えないので、付いていかない。 */
+  readonly tailCollapsed: boolean;
 };
 
 /**
  * 件が足されたとき、増えた分の終わりへ付いていくかを決める。
  *
  * 付いていくのは、同じ実行で、いちばん後ろの件が替わり、画面が終わりにいたときだけである。
+ * いちばん後ろの区切りが閉じているときは、足された件が見えないので、付いていかない。
  * 実行が、前の位置で進行中だったか、今、進行中なら付いていく。
  * 実行の状態と作業ログは別々に読むので、最後の件と終了の行を足す描画では、実行がもう終わって見えることがあり、
  * 終わりまで見ていた人が、終わりを見失わないようにするため。
@@ -493,5 +606,6 @@ export function shouldFollow(input: {
   if (previous.runId !== next.runId) return false;
   if (!previous.running && !next.running) return false;
   if (next.lastId === null || next.lastId === previous.lastId) return false;
+  if (next.tailCollapsed) return false;
   return shouldStickToBottom(input.metrics());
 }
