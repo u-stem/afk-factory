@@ -552,10 +552,10 @@ export function logSectionKey(runId: string, launchId: string): string {
   return `${runId}:section:${launchId}`;
 }
 
-/** 起動の区切りの開閉。`open` は開いている区切りの、起動の件の鍵。`keep` は、開いて始まったので、状態の表へ書き残す区切りの鍵(`logSectionKey`)。 */
+/** 起動の区切りの開閉。`open` は開いている区切りの、起動の件の鍵。`record` は、初めて見せた区切りの、状態の表へ書き残す開閉(鍵は `logSectionKey`、値は開いているか)。 */
 export type SectionOpen = {
   readonly open: ReadonlySet<string>;
-  readonly keep: readonly string[];
+  readonly record: ReadonlyMap<string, boolean>;
 };
 
 /**
@@ -565,12 +565,12 @@ export type SectionOpen = {
  * - いま動いている起動(`sectionMarksOf` の「実行中」)は、開いて始まる。進行中の実行を、読みながら追えるように
  * - 区切りが1つだけのときは、開いて始まる。畳むものがなく、見出し1行だけでは、タブが空に見える
  *
- * 一度見せた区切りは、人が替えるまで変わらない。`keep` の鍵を、状態の表へ true で書き残すと、
- * 起動が終わっても、実行が終わっても、2つ目の区切りが足されても、読んでいる中身が消えない。
+ * 一度見せた区切りは、人が替えるまで変わらない。`record` を、状態の表へ書き残すと、
+ * 起動が終わっても、実行が終わっても、区切りが足されても落ちても、開いた区切りは閉じず、閉じた区切りは開かない。
  * 開閉の状態の表に鍵があれば、その値が、そのまま開閉になる。
  *
  * @param input `runId` は見せている実行の ID。`sections` は区切りの並び(`logBlocksOf`)。`running` は見せている実行が進行中か。`states` は、人が開閉した区切りと、書き残した区切りの表(鍵は `logSectionKey`)。
- * @returns 開いている区切りと、まだ表にない、開いて始まった区切りの鍵。
+ * @returns 開いている区切りと、まだ表にない区切りの、初めの開閉。
  */
 export function sectionOpenOf(input: {
   readonly runId: string;
@@ -580,27 +580,40 @@ export function sectionOpenOf(input: {
 }): SectionOpen {
   const { runId, sections, running, states } = input;
   const open = new Set<string>();
-  const keep: string[] = [];
+  const record = new Map<string, boolean>();
   sections.forEach((section, position) => {
     const key = logSectionKey(runId, section.launch.id);
     const stored = states.get(key);
-    if (stored !== undefined) {
-      if (stored) open.add(section.launch.id);
-      return;
-    }
-    const startsOpen =
-      sections.length === 1 ||
-      isRunningSection({
-        members: section.members,
-        running,
-        last: position === sections.length - 1,
-      });
-    if (startsOpen) {
-      open.add(section.launch.id);
-      keep.push(key);
-    }
+    const isOpen =
+      stored ??
+      (sections.length === 1 ||
+        isRunningSection({
+          members: section.members,
+          running,
+          last: position === sections.length - 1,
+        }));
+    if (stored === undefined) record.set(key, isOpen);
+    if (isOpen) open.add(section.launch.id);
   });
-  return { open, keep };
+  return { open, record };
+}
+
+/**
+ * 初めて見せた区切りの開閉(`SectionOpen` の `record`)を、開閉の状態の表へ足す。
+ *
+ * 表にある鍵は、人が替えた値かもしれないので、上書きしない。足すものがなければ、同じ表を返す。
+ * 同じ表なら、状態を持つ画面は、描き直さない。
+ *
+ * @param current 今の開閉の状態の表。
+ * @param record 足したい開閉。
+ * @returns 足した新しい表。足すものがなければ `current` そのもの。
+ */
+export function withRecordedStates(
+  current: ReadonlyMap<string, boolean>,
+  record: ReadonlyMap<string, boolean>,
+): ReadonlyMap<string, boolean> {
+  const added = [...record].filter(([key]) => !current.has(key));
+  return added.length === 0 ? current : new Map([...current, ...added]);
 }
 
 /**

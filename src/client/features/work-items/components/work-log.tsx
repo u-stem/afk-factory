@@ -15,7 +15,7 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { memo, type ReactNode, useEffect, useId } from "react";
+import { memo, type ReactNode, useId, useLayoutEffect } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { RenderGuard } from "@/client/components/render-guard";
@@ -661,7 +661,7 @@ function SectionView({
  * @param log 見せている実行の作業ログ。実行がなければ null。
  * @param states 行(`logEntryKey`)と区切り(`logSectionKey`)の、開閉の状態の表。値は、開いているか。画面が持つので、タブを移っても、読み直しても残る。表にない行は閉じている。表にない区切りは、`sectionOpenOf` が決める。
  * @param onToggle 行か区切りを開閉したときに、鍵と、開いたかを渡す。描き直しをまたいで同じ関数を渡す。
- * @param onKeep 開いて始まった区切りの鍵(`logSectionKey`)を渡す。画面は、開いた状態として書き残す。描き直しをまたいで同じ関数を渡す。
+ * @param onRecord 初めて見せた区切りの開閉(鍵は `logSectionKey`、値は開いているか)を渡す。画面は、状態の表へ書き残す。描き直しをまたいで同じ関数を渡す。
  * @param onSelectRun 回を選んだときに、実行の ID を渡す。
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
  */
@@ -672,7 +672,7 @@ export function WorkLogView({
   log,
   states,
   onToggle,
-  onKeep,
+  onRecord,
   onSelectRun,
   now,
 }: {
@@ -682,7 +682,7 @@ export function WorkLogView({
   log: WorkLog | null;
   states: ReadonlyMap<string, boolean>;
   onToggle: (key: string, open: boolean) => void;
-  onKeep: (keys: readonly string[]) => void;
+  onRecord: (record: ReadonlyMap<string, boolean>) => void;
   onSelectRun: (runId: string) => void;
   now: number;
 }) {
@@ -693,16 +693,17 @@ export function WorkLogView({
   const pending = pendingToolIndexes(entries, running);
   const { head, sections } = logBlocksOf(entries);
   const lastSection = sections.at(-1);
-  const { open: openSections, keep } = sectionOpenOf({
+  const { open: openSections, record } = sectionOpenOf({
     runId,
     sections,
     running,
     states,
   });
-  // 開いて始まった区切りは、描いた後に書き残す。描く前の決め方(`sectionOpenOf`)と同じ値なので、書き残しても見た目は変わらない。
-  // 書き残すと、次の描画で `keep` は空になるので、繰り返さない。
-  useEffect(() => {
-    if (keep.length > 0) onKeep(keep);
+  // 初めて見せた区切りの開閉は、画面に描く前に書き残す(開いても閉じても)。描く前の決め方(`sectionOpenOf`)と同じ値なので、見た目は変わらない。
+  // 描いた後(`useEffect`)だと、その前に、古い表から決め直す描画が割り込み、開いた区切りが1枠だけ閉じうる。
+  // 書き残すと、次の描画で `record` は空になるので、繰り返さない。
+  useLayoutEffect(() => {
+    if (record.size > 0) onRecord(record);
   });
   useFollowBottom({
     runId: run?.id ?? null,

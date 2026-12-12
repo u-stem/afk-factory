@@ -33,6 +33,7 @@ import {
   toolMarkOf,
   type ToolResultView,
   toolResultView,
+  withRecordedStates,
 } from "@/client/features/work-items/lib/work-log";
 
 const AT = "2026-12-12T01:00:00.000Z";
@@ -818,14 +819,47 @@ describe("sectionOpenOf", () => {
     expect([...openOf([textEntry("0:0")]).open]).toEqual([]);
   });
 
-  test("asks to keep the section that started open, with its key", () => {
-    expect(openOf(running, { running: true }).keep).toEqual([
-      logSectionKey("run-1", "2:0"),
-    ]);
+  test("asks to record the section that started open as open", () => {
+    expect(
+      openOf(running, { running: true }).record.get(
+        logSectionKey("run-1", "2:0"),
+      ),
+    ).toBe(true);
   });
 
-  test("asks to keep nothing when every section starts closed", () => {
-    expect(openOf([...first, ...second]).keep).toEqual([]);
+  test("asks to record a section that started closed as closed", () => {
+    expect(
+      openOf(running, { running: true }).record.get(
+        logSectionKey("run-1", "0:0"),
+      ),
+    ).toBe(false);
+  });
+
+  test("asks to record every section shown for the first time", () => {
+    expect(openOf([...first, ...second]).record.size).toBe(2);
+  });
+
+  test("keeps a closed section closed when the head drops and it becomes the only one", () => {
+    // 最初に2つとも閉じて見せた。読む範囲が進み、先頭の区切りが落ちて、残った区切りだけになる。
+    const shown = openOf([...first, endEntry("1:9", true), ...second]);
+    const states = new Map(shown.record);
+    expect([...openOf(second, { states }).open]).toEqual([]);
+  });
+
+  test("keeps the previous section open when a new launch arrives in a live run", () => {
+    const states = new Map(openOf(first, { running: true }).record);
+    const next = openOf([...first, ...second], { running: true, states });
+    expect([...next.open].sort()).toEqual(["0:0", "2:0"]);
+  });
+
+  test("restores the states of a run that is shown again", () => {
+    // 別の実行を見せて戻る。区切りの鍵は、実行の ID が前に付くので、別の実行の状態に混ざらない。
+    const shown = openOf(running, { running: true });
+    const other = openOf(first, { runId: "run-2" });
+    const states = new Map([...shown.record, ...other.record]);
+    expect([...openOf(running, { running: false, states }).open]).toEqual([
+      "2:0",
+    ]);
   });
 
   test("keeps a section open after its run has ended", () => {
@@ -871,14 +905,15 @@ describe("sectionOpenOf", () => {
     ]);
   });
 
-  test("does not ask to keep a section that a person already settled", () => {
+  test("does not ask to record a section that a person already settled", () => {
     const states = new Map([[logSectionKey("run-1", "0:0"), false]]);
-    expect(openOf(first, { states }).keep).toEqual([]);
+    expect(openOf(first, { states }).record.size).toBe(0);
   });
 
-  test("does not ask to keep a section that is already kept", () => {
-    const states = new Map([[logSectionKey("run-1", "2:0"), true]]);
-    expect(openOf(running, { running: true, states }).keep).toEqual([]);
+  test("does not ask to record a section that is already recorded", () => {
+    const shown = openOf(running, { running: true });
+    const states = new Map(shown.record);
+    expect(openOf(running, { running: true, states }).record.size).toBe(0);
   });
 
   test("starts afresh in another run, whose sections share the same ids", () => {
@@ -886,6 +921,31 @@ describe("sectionOpenOf", () => {
     expect([
       ...openOf([...first, ...second], { states, runId: "run-2" }).open,
     ]).toEqual([]);
+  });
+});
+
+describe("withRecordedStates", () => {
+  const current = new Map([["a", true]]);
+
+  test("adds the keys that are not in the table yet", () => {
+    expect([...withRecordedStates(current, new Map([["b", false]]))]).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+
+  test("does not overwrite a key that is already in the table", () => {
+    expect(withRecordedStates(current, new Map([["a", false]])).get("a")).toBe(
+      true,
+    );
+  });
+
+  test("returns the same table when nothing is added, so that the screen does not render again", () => {
+    expect(withRecordedStates(current, new Map([["a", false]]))).toBe(current);
+  });
+
+  test("returns the same table for an empty record", () => {
+    expect(withRecordedStates(current, new Map())).toBe(current);
   });
 });
 
