@@ -19,13 +19,6 @@ import { memo, type ReactNode, useId } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { RenderGuard } from "@/client/components/render-guard";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/client/components/ui/select";
 import type {
   Run,
   WorkItemKind,
@@ -33,13 +26,13 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { RunPicker } from "@/client/features/work-items/components/run-picker";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
 import {
   emptyNoticeOf,
   launchLabelOf,
   logBlocksOf,
   logEntryKey,
-  logRunOptions,
   type LogSection,
   logSectionKey,
   pendingToolIndexes,
@@ -649,38 +642,6 @@ function SectionView({
         </div>
       </div>
     </m.li>
-  );
-}
-
-// 回を選ぶ欄。選べる回が2つ以上あるときだけ出す。
-function RunPicker({
-  runs,
-  value,
-  onSelect,
-}: {
-  runs: readonly Run[];
-  value: string;
-  onSelect: (runId: string) => void;
-}) {
-  const labelId = useId();
-  return (
-    <div className="mb-4 flex items-center gap-2">
-      <span id={labelId} className="text-[13px] text-muted-foreground">
-        {WORK_LOG_TEXTS.runPicker}
-      </span>
-      <Select value={value} onValueChange={onSelect}>
-        <SelectTrigger size="sm" aria-labelledby={labelId} className="min-w-40">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {logRunOptions(runs).map((option) => (
-            <SelectItem key={option.id} value={option.id}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
   );
 }
 
