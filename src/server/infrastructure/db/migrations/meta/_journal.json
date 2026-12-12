@@ -519,6 +519,20 @@
       "when": 1797079792667,
       "tag": "0073_carry_review_findings",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1797085521956,
+      "tag": "0074_add_fix_rereview_to_handoffs",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1797085524626,
+      "tag": "0075_backfill_fix_rereview",
+      "breakpoints": true
     }
   ]
 }

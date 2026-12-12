@@ -223,12 +223,12 @@ describe("schema", () => {
     ).toEqual(["change_request_entries", "runs"]);
   });
 
-  test("refers to the runs from the decisions of the hand-off", () => {
+  test("refers to the runs from the decisions of the hand-off and of the re-review after a fix", () => {
     const { foreignKeys } = getTableConfig(reviewHandoffs);
 
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
-    ).toEqual(["runs"]);
+    ).toEqual(["runs", "runs"]);
   });
 
   test("does not make the finding of a review unique, so that a failed run can carry it over", () => {

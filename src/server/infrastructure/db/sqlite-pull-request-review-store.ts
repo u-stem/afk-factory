@@ -18,6 +18,7 @@ import type {
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
 import { isReviewDraft } from "@/server/domain/factory-settings";
+import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import {
   isReviewTrigger,
   type ReviewMode,
@@ -26,9 +27,13 @@ import {
 import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  changeRequestEntries,
+  changeRequests,
   githubPullRequests,
   pullRequestReviewReplies,
   pullRequestReviews,
+  reviewFindingHandoffs,
+  reviewHandoffs,
   runs,
 } from "@/server/infrastructure/db/schema";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
@@ -38,6 +43,10 @@ const MODES: readonly ReviewMode[] = ["executing", "read_only"];
 const EXECUTING: ReviewMode = "executing";
 const LABEL_TRIGGER: ReviewTrigger = "label";
 const REPLY_TRIGGER: ReviewTrigger = "reply";
+const FIX_TRIGGER: ReviewTrigger = "fix";
+
+// 修正の後の再レビューの判断。値は domain が決める(`FixRereviewOutcome`)。
+const FIX_STARTED = "started";
 
 // 返信の記録の扱い。値は domain が決める。
 const COUNTED = "counted";
@@ -122,6 +131,74 @@ export function isTrustedChain(
 
 function isReviewMode(value: string): value is ReviewMode {
   return MODES.some((mode) => mode === value);
+}
+
+// 修正の後の再レビューが、コードを動かしてよいかを決める材料を、保存した記録から読む。
+// `reviewRunId` は、再レビューの前の、報告を持つレビューの実行。そのレビューの指摘を運んで push した修正の実行を、判断の記録から引く。
+// 判断の記録か修正の実行を引けなければ、null(同意を延ばさない)。
+function fixConsentOf(
+  source: Pick<AppDatabase, "select">,
+  reviewRunId: string,
+): FixConsentFacts | null {
+  const decision = source
+    .select({
+      outcome: reviewHandoffs.fixRereviewOutcome,
+      fixRunId: reviewHandoffs.fixRereviewRunId,
+    })
+    .from(reviewHandoffs)
+    .where(eq(reviewHandoffs.runId, reviewRunId))
+    .get();
+  if (decision?.outcome !== FIX_STARTED || decision.fixRunId === null) {
+    return null;
+  }
+  const fixRun = source
+    .select({
+      baseSha: runs.baseSha,
+      conflictHeadSha: runs.conflictHeadSha,
+      pushedSha: runs.pushedSha,
+    })
+    .from(runs)
+    .where(eq(runs.id, decision.fixRunId))
+    .get();
+  if (fixRun === undefined) return null;
+  const carried = source
+    .select({
+      reviewRunId: reviewFindingHandoffs.reviewRunId,
+      reviewedHeadSha: reviewFindingHandoffs.reviewedHeadSha,
+    })
+    .from(changeRequests)
+    .innerJoin(
+      changeRequestEntries,
+      eq(changeRequestEntries.changeRequestId, changeRequests.id),
+    )
+    .innerJoin(
+      reviewFindingHandoffs,
+      eq(reviewFindingHandoffs.entryId, changeRequestEntries.id),
+    )
+    .where(eq(changeRequests.runId, decision.fixRunId))
+    .all();
+  return {
+    findings: carried.map((finding) => {
+      const review =
+        finding.reviewRunId === null
+          ? undefined
+          : source
+              .select({ mode: pullRequestReviews.mode })
+              .from(pullRequestReviews)
+              .where(eq(pullRequestReviews.runId, finding.reviewRunId))
+              .get();
+      return {
+        reviewMode:
+          review !== undefined && isReviewMode(review.mode)
+            ? review.mode
+            : null,
+        reviewedHeadSha: finding.reviewedHeadSha,
+      };
+    }),
+    // マージして始めた修正の実行は、準備のときの PR の先頭を、`conflict_head_sha` に持つ。
+    preparedHeadSha: fixRun.conflictHeadSha ?? fixRun.baseSha,
+    pushedSha: fixRun.pushedSha,
+  };
 }
 
 function invalid(id: string, field: string): never {
@@ -283,6 +360,7 @@ export function createSqlitePullRequestReviewStore(
       const earlier = db
         .select({
           id: pullRequestReviews.id,
+          runId: pullRequestReviews.runId,
           mode: pullRequestReviews.mode,
           trigger: pullRequestReviews.trigger,
           headSha: pullRequestReviews.headSha,
@@ -325,7 +403,13 @@ export function createSqlitePullRequestReviewStore(
           break;
         }
       }
-      return { trigger, replies, previous };
+      // 修正の後の再レビューは、前のレビューの指摘を運んだ修正の実行から、同意を延ばす先頭を決める材料を読む。
+      const before = earlier.find((row) => row.reviewReport !== null);
+      const fix =
+        trigger === FIX_TRIGGER && before !== undefined
+          ? fixConsentOf(db, before.runId)
+          : null;
+      return { trigger, replies, previous, fix };
     },
 
     findByRunId(runId) {

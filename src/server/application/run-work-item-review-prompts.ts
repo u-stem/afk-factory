@@ -196,6 +196,17 @@ function previousReviewText(report: ReviewReport): string {
   ).text;
 }
 
+// 再レビューの頭に置く文。きっかけごとに、何が起きたかを伝える。
+const REREVIEW_INTRODUCTIONS: Readonly<
+  Record<"relabel" | "reply" | "fix", string>
+> = {
+  reply:
+    "これは再レビューです。ファクトリーが前のレビューで書いた指摘に、返信がありました。返信の内容を確かめて、もう一度レビューしてください。",
+  relabel:
+    "これは再レビューです。利用者が、PR のラベルを付け直したので、もう一度レビューしてください。",
+  fix: "これは再レビューです。ファクトリーが、前のレビューの指摘を直す修正を、PR に push しました。直した版を、もう一度レビューしてください。",
+};
+
 /**
  * 再レビューで、最初の頼み(`reviewPrompt`)の後ろに足す文を作る。
  *
@@ -212,7 +223,7 @@ function previousReviewText(report: ReviewReport): string {
  */
 export function rereviewPrompt(
   input: {
-    readonly trigger: "relabel" | "reply";
+    readonly trigger: "relabel" | "reply" | "fix";
     readonly mode: ReviewMode;
     readonly previous: PreviousReview | null;
     readonly replies: readonly ReviewReply[];
@@ -248,9 +259,7 @@ export function rereviewPrompt(
   ];
   const fenced = fenceUntrusted(parts, nextNonce);
   return [
-    input.trigger === "reply"
-      ? "これは再レビューです。ファクトリーが前のレビューで書いた指摘に、返信がありました。返信の内容を確かめて、もう一度レビューしてください。"
-      : "これは再レビューです。利用者が、PR のラベルを付け直したので、もう一度レビューしてください。",
+    REREVIEW_INTRODUCTIONS[input.trigger],
     ...(carried === null
       ? []
       : [

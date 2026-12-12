@@ -1,0 +1,128 @@
+import type {
+  FixRereviewOutcome,
+  FixRereviewRefusal,
+} from "@/server/domain/finding-fix-rereview";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+
+/**
+ * 修正の実行が push した後の再レビューを、まだ判断していない、渡した指摘1回分。
+ *
+ * 渡した指摘を運んだ修正の実行が、成功して push した、指摘を書いたレビューの実行である。
+ * 判断の記録(`review_handoffs` の `fix_rereview_outcome`)がないものだけが、候補になる。
+ * 判断の材料のうち、保存した記録だけで決まるものを持つ。GitHub は読まない。
+ */
+export type FixRereviewCandidate = {
+  /** 指摘を書いたレビューの実行の ID。判断の記録の鍵になる。 */
+  readonly reviewRunId: string;
+  /** レビューの項目の ID。 */
+  readonly reviewItemId: string;
+  /** レビューの項目の状態。 */
+  readonly reviewStatus: WorkItemStatus;
+  /** 指摘を書いたレビューが、レビューの項目のいちばん新しい実行で、PR の今のレビューの項目の実行か。 */
+  readonly currentReview: boolean;
+  /** レビューした PR。読み先は、この記録だけで決める。 */
+  readonly pullRequest: {
+    /** PR の ID(GraphQL のノードの ID)。 */
+    readonly id: string;
+    /** リポジトリの、GitHub が返した正式な表記。 */
+    readonly repository: string;
+    readonly number: number;
+    readonly url: string;
+  };
+  /** 指摘を運んだ修正の実行。複数あれば、終わりの新しいもの。 */
+  readonly fixRun: {
+    readonly id: string;
+    /** 修正の実行が push したコミット。 */
+    readonly pushedSha: string;
+    /** 修正の実行が終わった時刻。 */
+    readonly finishedAt: Date;
+  };
+  /** 修正の実行を持つ、元の項目の状態。元の項目が消えていれば null。 */
+  readonly originStatus: WorkItemStatus | null;
+  /** 指摘を書いたレビューの報告にあった指摘の件数。 */
+  readonly findingCount: number;
+};
+
+/**
+ * `start` の結果。
+ *
+ * - `started`: 判断を書き、レビューの項目を待機中に戻して、再レビューを始めた
+ * - `already`: すでに判断している。何も書かなかった
+ * - `item_moved`: レビューの項目が、確認待ちでなくなっていた。何も書かなかった
+ */
+export type StartFixRereviewResult = "started" | "already" | "item_moved";
+
+/**
+ * 渡した指摘の、修正の実行が push した後の再レビューの状態。
+ *
+ * - `pending`: 修正の実行が push した。再レビューをまだ判断していない
+ * - `decided`: 判断した。始めたとき(`started`)と、始めなかった理由
+ * 渡していない指摘と、修正の実行がまだ push していない指摘は、持たない。
+ */
+export type FixRereviewState =
+  | { readonly kind: "pending" }
+  | { readonly kind: "decided"; readonly outcome: FixRereviewOutcome };
+
+/**
+ * 修正の実行が push した後の再レビューの、判断と書き込みの保存先。
+ *
+ * 判断は、指摘を渡した判断(`review_handoffs`)の行に、1回まで書く。判断がない行は、まだ判断していない。
+ * 「まだ判断していない」ことを、別に持たない。サーバーを起こし直しても、同じ答えになる。
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外にする。
+ */
+export interface FixRereviewStore {
+  /**
+   * 判断していない、渡した指摘を返す。
+   *
+   * 次をすべて満たす指摘だけを返す。
+   * - 渡した(`handed_off`)指摘で、判断の記録(`fix_rereview_outcome`)がない
+   * - レビューの項目が、消されていない
+   * - 指摘を運んだ修正の実行が、成功で終わり、push したコミットの記録がある
+   * 並びは、修正の実行が終わった古い順にする。
+   */
+  listUndecided(): readonly FixRereviewCandidate[];
+
+  /**
+   * 再レビューを始めないと決めたことを書く。判断の記録がなければ書き、あれば何も書かない。
+   *
+   * @param input `reviewRunId` は指摘を書いたレビューの実行。`fixRunId` は、判断の元になった修正の実行。
+   * @returns 書いたら true。すでに判断していたら false。
+   */
+  refuse(input: {
+    readonly reviewRunId: string;
+    readonly fixRunId: string;
+    readonly reason: FixRereviewRefusal;
+    readonly at: Date;
+  }): boolean;
+
+  /**
+   * 再レビューを始める。
+   *
+   * 1つの同期のトランザクションで、次を行う。確かめに外れたら、何も書かない。
+   * 1. 判断の記録がないこと。あれば `already`
+   * 2. レビューの項目が、確認待ちで、消えていないこと。違えば `item_moved`
+   * 3. 項目を待機中に戻す。履歴の理由は `rereview`、ファクトリーが移したものとして残す
+   * 4. PR に、受け取り待ちの再レビュー(`fix`)を書く
+   * 5. 判断(`started`)と、元になった修正の実行を書く
+   * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、項目が動いたかもしれないため。
+   *
+   * @param input `pullRequestId` は PR の ID。
+   */
+  start(input: {
+    readonly reviewRunId: string;
+    readonly fixRunId: string;
+    readonly reviewItemId: string;
+    readonly pullRequestId: string;
+    readonly at: Date;
+  }): StartFixRereviewResult;
+
+  /**
+   * レビューの項目の実行ごとの、修正の後の再レビューの状態を返す。持たない実行は含めない。
+   *
+   * 状況のタブが、レビューの実行の下に、再レビューを始めたか、始めなかった理由か、待っていることを1行で出すのに使う。
+   * 値が正しくない行があれば、行の ID を付けた例外にする。
+   *
+   * @param workItemId レビューの項目の ID。
+   */
+  listByWorkItem(workItemId: string): ReadonlyMap<string, FixRereviewState>;
+}

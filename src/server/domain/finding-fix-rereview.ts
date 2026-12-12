@@ -176,7 +176,9 @@ export function judgeFixRereviewFromPullRequest(input: {
   if (switched === "finding_fix_off") return "setting_off";
   if (switched === "review_off") return "wait";
   if (switched === "label_unverified") {
-    return input.label === "label_unverified" ? "wait" : input.label;
+    return input.label === "label_missing" || input.label === "label_not_yours"
+      ? input.label
+      : "wait";
   }
   const { headSha, approved, autoMerge } = input.pullRequest;
   const state = findingStateReason({
