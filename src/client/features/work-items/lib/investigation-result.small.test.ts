@@ -440,14 +440,14 @@ describe("attemptReportNote", () => {
     ).toBe("open");
   });
 
-  test("says nothing for the report that the re-review after a fix followed", () => {
+  test("marks the report that the re-review after a fix followed as continued", () => {
     expect(
       attemptReportNote(
         { kind: "review", status: "reported" },
         reReviewed("fix"),
         "run-1",
       ),
-    ).toBeUndefined();
+    ).toBe("continued");
   });
 
   test.each(["label", "relabel", "reply"] as const)(

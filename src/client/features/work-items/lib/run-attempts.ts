@@ -157,12 +157,17 @@ const UNPOSTED_STATES: ReadonlySet<string> = new Set([
   "waiting_pending_review",
 ]);
 
+// 指摘を直す修正の後の再レビューに引き継いだ回の、試し直しを待っていた投稿に足す文。
+const CONTINUED_POST_SENTENCE =
+  "この回の投稿は、修正の後の再レビューに進んだので、もう試しません。";
+
 /**
  * 結果が破棄された、レビューの回の見出しの下に出す、投稿の状態の一行を決める。
  *
  * 結果のタブが出している回には、出さない。タブの「投稿」の行が同じことを言うため。
  * やり直しで結果が破棄された回は、タブに出ないので、書かれなかった理由を読める場所が、ここしかない。
  * 文は、結果のタブの「投稿」の行の最初の文(`reviewPostFacts`)と同じである。
+ * 指摘を直す修正の後の再レビューに引き継いだ回(`continued`)は、試し直しを待っていた投稿に、もう試さないことを足す。
  * 書けた回と、書いている途中の回には出さない。投稿の記録がない回(投稿が切れていたか、まだ書いていない)にも出さない。
  *
  * @param run 回の、レビューの投稿の状態。レビューの実行でなければ null。
@@ -171,15 +176,25 @@ const UNPOSTED_STATES: ReadonlySet<string> = new Set([
  */
 export function attemptPostNote(
   run: Pick<Run, "reviewPost">,
-  reportNote: "open" | "discarded" | undefined,
+  reportNote: "open" | "discarded" | "continued" | undefined,
 ): string | undefined {
-  if (reportNote !== "discarded") return undefined;
+  if (reportNote !== "discarded" && reportNote !== "continued") {
+    return undefined;
+  }
   const { reviewPost } = run;
   if (reviewPost === null || reviewPost.post === null) return undefined;
   if (!UNPOSTED_STATES.has(reviewPost.post.state)) return undefined;
   // 最初の文だけを使う。文の並びは、いつも1つ以上ある。
   const first = reviewPostFacts(reviewPost).lines.slice(0, 1).join("");
-  return `${REVIEW_POST_LABEL}: ${first}`;
+  const { post } = reviewPost;
+  // 指摘を直す流れに引き継いだ回は、再レビューの実行が足されたので、試し直しを待っていた投稿も、もう試さない。
+  const retryable =
+    post.state === "waiting_pending_review" ||
+    (post.state === "failed" && !post.final) ||
+    (post.state === "unknown" && post.reason !== "unknown_expired");
+  return reportNote === "continued" && retryable
+    ? `${REVIEW_POST_LABEL}: ${first}${CONTINUED_POST_SENTENCE}`
+    : `${REVIEW_POST_LABEL}: ${first}`;
 }
 
 /**

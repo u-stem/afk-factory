@@ -175,7 +175,7 @@ function AttemptReportNote({
 }: {
   itemId: string;
   itemKind: WorkItemKind;
-  note: NonNullable<ReturnType<typeof attemptReportNote>>;
+  note: Exclude<ReturnType<typeof attemptReportNote>, "continued" | undefined>;
 }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
@@ -634,7 +634,7 @@ function Attempt({
         pullRequest={pullRequest}
         reportNote={
           <>
-            {reportNote !== undefined && (
+            {reportNote !== undefined && reportNote !== "continued" && (
               <AttemptReportNote
                 itemId={itemId}
                 itemKind={itemKind}

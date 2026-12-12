@@ -35,6 +35,35 @@ describe("createIntakeRound", () => {
     expect(seen).toEqual(["add", "cancel", "notice"]);
   });
 
+  // 指摘を渡す段と、修正の後の再レビューを始める段と、返信の再レビューを始める段は、重ならない。
+  test("does not start a step before the step before it has finished", async () => {
+    const seen: string[] = [];
+    const slow = Promise.withResolvers<void>();
+    const { round } = setUp([
+      async () => {
+        seen.push("first starts");
+        await slow.promise;
+        seen.push("first ends");
+      },
+      async () => {
+        seen.push("second starts");
+      },
+    ]);
+
+    const running = round();
+    await Promise.resolve();
+    seen.push("first is still waiting");
+    slow.resolve();
+    await running;
+
+    expect(seen).toEqual([
+      "first starts",
+      "first is still waiting",
+      "first ends",
+      "second starts",
+    ]);
+  });
+
   test("goes on with the next step after a step threw", async () => {
     const seen: string[] = [];
     const { round } = setUp([
