@@ -18,10 +18,12 @@ import {
   shouldFollow,
   shouldStickToBottom,
   showsHeadCutNote,
+  showsResultSection,
   showsRunPicker,
   type ToolKind,
   toolKindOf,
   toolMarkOf,
+  type ToolResultView,
   toolResultView,
 } from "@/client/features/work-items/lib/work-log";
 
@@ -173,6 +175,15 @@ describe("pendingToolIndexes", () => {
 
   test("marks a call in a log that has no launch row", () => {
     expect([...pendingToolIndexes([waiting], true)]).toEqual([0]);
+  });
+
+  test("does not mark the call that submits the answer, which may get no result", () => {
+    expect([
+      ...pendingToolIndexes(
+        [LAUNCH, { ...waiting, name: "StructuredOutput" }],
+        true,
+      ),
+    ]).toEqual([]);
   });
 });
 
@@ -676,5 +687,83 @@ describe("rowLayoutsOf", () => {
 
   test("gives the entry after an error end the normal gap", () => {
     expect(layouts([failedEnd, tool(null)])[1]?.gap).toBe("normal");
+  });
+});
+
+describe("showsResultSection", () => {
+  const present: ToolResultView = {
+    kind: "text",
+    head: "ok",
+    tail: null,
+    nonText: false,
+    error: false,
+  };
+
+  test.each<[string, ToolKind, ToolResultView, boolean]>([
+    ["a result", "terminal", present, true],
+    ["no result of an ordinary tool", "terminal", { kind: "missing" }, true],
+    ["an empty result", "terminal", { kind: "empty", error: false }, true],
+    ["a waiting tool", "terminal", { kind: "pending" }, false],
+    ["a waiting submission", "submit", { kind: "pending" }, false],
+    ["no result of a submission", "submit", { kind: "missing" }, false],
+    ["a result of a submission", "submit", present, true],
+  ])("%s", (_case, kind, view, shown) => {
+    expect(showsResultSection(kind, view)).toBe(shown);
+  });
+});
+
+describe("rowLayoutsOf when entries are appended", () => {
+  const text = (id: string, nested = false) =>
+    ({
+      kind: "text",
+      id,
+      at: AT,
+      text: "a",
+      cut: false,
+      nested,
+    }) as const satisfies WorkLogEntry;
+  const nestedTool = { ...tool(null, "4:0"), nested: true };
+  const base: readonly WorkLogEntry[] = [
+    { kind: "launch", id: "0:0", at: AT },
+    text("1:0"),
+    tool(null, "2:0"),
+    { ...text("3:0"), nested: true },
+    nestedTool,
+  ];
+
+  test.each<[string, WorkLogEntry]>([
+    ["a launch", { kind: "launch", id: "9:0", at: AT }],
+    ["a launch with no time", { kind: "launch", id: "9:0", at: null }],
+    ["an end", { kind: "end", id: "9:0", at: AT, ok: true }],
+    ["an error end", { kind: "end", id: "9:0", at: AT, ok: false }],
+    ["a statement", text("9:0")],
+    ["a nested statement", text("9:0", true)],
+    ["a nested tool call", { ...tool(null, "9:0"), nested: true }],
+    ["a tool call", tool(null, "9:0")],
+  ])(
+    "leaves the layout of the earlier rows unchanged after %s",
+    (_case, added) => {
+      const before = rowLayoutsOf(base);
+      const after = rowLayoutsOf([...base, added]);
+      expect(after.slice(0, base.length)).toEqual(Array.from(before));
+    },
+  );
+
+  test("leaves the layout of the earlier rows unchanged for every prefix of a log", () => {
+    const full: readonly WorkLogEntry[] = [
+      ...base,
+      { kind: "end", id: "5:0", at: AT, ok: false },
+      { kind: "launch", id: "6:0", at: null },
+      text("7:0", true),
+      { kind: "launch", id: "8:0", at: AT },
+    ];
+    const layouts = rowLayoutsOf(full);
+    const stable = full.every((_entry, length) =>
+      rowLayoutsOf(full.slice(0, length)).every(
+        (layout, index) =>
+          JSON.stringify(layout) === JSON.stringify(layouts[index]),
+      ),
+    );
+    expect(stable).toBe(true);
   });
 });

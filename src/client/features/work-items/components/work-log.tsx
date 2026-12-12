@@ -44,6 +44,7 @@ import {
   rowLayoutsOf,
   sameLogEntry,
   showsHeadCutNote,
+  showsResultSection,
   showsRunPicker,
   type ToolKind,
   toolKindOf,
@@ -93,7 +94,8 @@ const TOOL_ICONS = {
 type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
 type TextEntry = Extract<WorkLogEntry, { kind: "text" | "thinking" }>;
 
-// 起動の区切り。時刻を小さく添え、前に起動があるときだけ、その後ろに細い線を引く。起動という言葉は書かない。
+// 起動の区切り。時刻を小さく添え、前に起動があるときだけ、その後ろに細い線を引く。見える文字に、起動という言葉は書かない。
+// 読み上げには、「起動」の文字を添える(時刻だけでは、何の時刻か分からない)。描かない起動は、行を作らない(`rowLayoutsOf`)。
 function LaunchBoundary({
   at,
   rule,
@@ -105,6 +107,7 @@ function LaunchBoundary({
 }) {
   return (
     <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <span className="sr-only">{WORK_LOG_TEXTS.launch}</span>
       {at !== null && (
         <time dateTime={at} className="whitespace-nowrap tabular-nums">
           {formatDateTime(new Date(at), new Date(now))}
@@ -145,6 +148,7 @@ function CutNote({ children }: { children: string }) {
 
 // 開閉する行。見出しの行のどこを押しても開閉する。中身は、高さごと出し入れする。
 // 行の字は、文より小さく控えめにする。先頭の印は文と同じ左の縁にそろえ、地(ホバー)だけを左右へ広げる。
+// フォーカスの輪は、行の内側に描く(`ring-inset`)。行は左右に 8px はみ出すので、外側の輪は、外の箱の切る縁(`EntryRowView`)で切れうるため。
 // 開く矢印は右端に置き、行の字の位置を、文と動かさない。押せることは、ホバーとフォーカスのときと、ホバーのない端末で見せる。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
 function Disclosure({
@@ -171,7 +175,7 @@ function Disclosure({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => onToggle(!open)}
-          className="group/row flex min-h-[26px] w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-[13px] leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-accent aria-expanded:text-foreground"
+          className="group/row flex min-h-[26px] w-full items-center gap-2 rounded-md px-2 py-[3px] text-left text-[13px] leading-5 text-muted-foreground transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent aria-expanded:text-foreground"
         >
           <Icon aria-hidden="true" className="size-3.5 shrink-0" />
           {summary}
@@ -340,7 +344,7 @@ function ToolRow({
           </pre>
           {entry.inputCut && <CutNote>{WORK_LOG_TEXTS.cut}</CutNote>}
         </div>
-        {view.kind !== "pending" && (
+        {showsResultSection(kind, view) && (
           <div>
             <p className="mb-1 text-xs text-muted-foreground">
               {WORK_LOG_TEXTS.result}
@@ -356,28 +360,19 @@ function ToolRow({
 // エージェントの文。Markdown として描く。リンクは押せない文字にし、画像と生の HTML は出さない(`AgentMarkdown`)。
 // 長くて切るのは後ろなので、囲みコードの途中で終わっても、末尾までがコードになるだけで、前は崩れない。
 // 描画が落ちても、画面全体を落とさず、この文だけ平文にする。
+// サブエージェントの中の文も、大きさと見出しの段は同じにする。入れ子は、左の線だけで示す。
 function Statement({ entry }: { entry: TextEntry }) {
   return (
     <div>
       <RenderGuard
         resetKey={entry.id}
         fallback={
-          <p
-            className={cn(
-              entry.nested ? "text-[13px]" : "text-[15px]",
-              "leading-relaxed",
-              PLAIN_TEXT,
-            )}
-          >
+          <p className={cn("text-[15px] leading-relaxed", PLAIN_TEXT)}>
             {entry.text}
           </p>
         }
       >
-        <AgentMarkdown
-          source={entry.text}
-          headingBase={entry.nested ? 4 : 2}
-          size={entry.nested ? "card" : "body"}
-        />
+        <AgentMarkdown source={entry.text} headingBase={2} size="body" />
       </RenderGuard>
       {entry.cut && <CutNote>{WORK_LOG_TEXTS.cut}</CutNote>}
     </div>
@@ -476,7 +471,8 @@ function EntryRowView({
       : false;
   const gap = GAP_CLASSES[layout.gap];
   return (
-    // はみ出しは切るが、切る縁を外へ広げ、見出しのボタンのフォーカスの輪と、ホバーの地(左右に 8px 広げる)を切らない。
+    // はみ出しは切るが、切る縁を 8px 外へ広げ、見出しのボタンのホバーの地(左右に 8px 広げる)を切らない。
+    // フォーカスの輪は、ボタンの内側に描くので、この縁には掛からない。
     <m.li
       className="overflow-clip [overflow-clip-margin:8px]"
       initial={{ height: 0, opacity: 0 }}

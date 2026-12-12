@@ -18,6 +18,7 @@ export const WORK_LOG_TEXTS = {
   noResult: "結果はありません。",
   pending: "結果待ち",
   error: "エラー",
+  launch: "起動",
   endError: "エラーで終了",
   submitted: "回答を提出",
   thinking: "考え",
@@ -40,9 +41,13 @@ export type ToolKind =
   | "submit"
   | "other";
 
+// 答えを出す道具の名前。層の規則で `server` を読めないので、`STRUCTURED_OUTPUT_TOOL`(`src/server/domain/agent-tools.ts`)と同じ文字を持つ。
+// 食い違わないことは、`src/work-log-tools.small.test.ts` が確かめる。
+const STRUCTURED_OUTPUT_TOOL = "StructuredOutput";
+
 // 道具の名前ごとの種類。ここにない道具は `other` で、行に道具の名前を添える。
 // 行の要約に使う入力の項目は、`src/server/domain/work-log-summary.ts` の表にある。
-// `StructuredOutput` は、構造化した答えを返させる呼び出し(PR の題と本文など)が、答えを出すために呼ぶ道具である。
+// 答えを出す道具(`STRUCTURED_OUTPUT_TOOL`)は、構造化した答えを返させる呼び出し(PR の題と本文など)が呼ぶ。結果が続かないことがある。
 const TOOL_KINDS: ReadonlyMap<string, ToolKind> = new Map([
   ["Bash", "terminal"],
   ["Read", "read"],
@@ -55,8 +60,13 @@ const TOOL_KINDS: ReadonlyMap<string, ToolKind> = new Map([
   ["Agent", "agent"],
   ["WebFetch", "web"],
   ["WebSearch", "web"],
-  ["StructuredOutput", "submit"],
+  // 要約の表に項目を持つが、専用の印はない。名前を添える。
+  ["Skill", "other"],
+  [STRUCTURED_OUTPUT_TOOL, "submit"],
 ]);
+
+/** 種類の表に載せた道具の名前。要約の表(`SUMMARIZED_TOOLS`)と食い違わないことを、テストが確かめる。 */
+export const KNOWN_TOOLS: readonly string[] = Array.from(TOOL_KINDS.keys());
 
 /**
  * 道具の名前から、行の先頭の印と、名前を添えるかを決める種類を選ぶ。
@@ -248,6 +258,7 @@ export function previewLine(text: string): string {
  *
  * 進行中の実行の、最後の起動で、終了の件がまだ後にないときだけ、結果のない呼び出しが待っている。
  * 前の起動の呼び出しは、結果を待たずに終わっている。
+ * 答えを出す道具の呼び出しは、結果が続かないことがあるので、待っているとは数えない。
  *
  * @param entries 作業ログの件。ファイルの順。
  * @param running 見せている実行が進行中か。
@@ -263,7 +274,12 @@ export function pendingToolIndexes(
   if (lastEnd > lastLaunch) return new Set();
   const pending = new Set<number>();
   entries.forEach((entry, index) => {
-    if (index > lastLaunch && entry.kind === "tool" && entry.result === null) {
+    if (
+      index > lastLaunch &&
+      entry.kind === "tool" &&
+      entry.result === null &&
+      entry.name !== STRUCTURED_OUTPUT_TOOL
+    ) {
       pending.add(index);
     }
   });
@@ -315,6 +331,22 @@ export function toolResultView(
     nonText: result.nonText,
     error: result.error,
   };
+}
+
+/**
+ * 開いた道具の行に、結果の欄を出すか。
+ *
+ * 待っている間は出さない。答えを出す道具は、結果が続かないことがあるので、結果がないときは、欄も「結果はありません。」も出さない。
+ *
+ * @param kind 道具の種類。
+ * @param view 結果の見せ方。
+ */
+export function showsResultSection(
+  kind: ToolKind,
+  view: ToolResultView,
+): boolean {
+  if (view.kind === "pending") return false;
+  return !(kind === "submit" && view.kind === "missing");
 }
 
 /** 道具の行の見出しに添える印。 */
