@@ -247,7 +247,7 @@ Issue からの追加（[issues.md](./issues.md)）を入れると、GitHub に�
   - `afkctl complete-no-change` で、手つかずで止まった入力待ちの項目を、変更不要で完了にできます
     - エージェントが打つと、自分の結論を、人が読まないまま受け入れて、止まりを外してしまいます
     - 元が Issue の項目は、既定で、元の Issue も閉じてしまいます
-  - `afkctl close-and-retry` で、確認待ちの PR を閉じられます
+  - `afkctl close-and-retry` と `afkctl close-and-cancel` で、確認待ちの PR を閉じられます
     - ファクトリーが、あなたの GitHub のアカウントで、PR を閉じます
     - エージェントが打つと、人の確認を待つ PR を、確認の前に閉じてしまいます
   - 許可に入れると、どれも確認なしで通ります
@@ -886,14 +886,16 @@ PR のレビュー（[pull-request-reviews.md](./pull-request-reviews.md)）を�
 ## PR を閉じる操作について
 
 ファクトリーが、あなたの GitHub のアカウントで、PR を閉じることがあります。
-閉じるのは、確認待ちの項目で、あなたが「やり直す」を選んだときだけです。
+閉じるのは、確認待ちの項目で、あなたが「やり直す」か「中止」を選んだときだけです。
 
-- 入口は、画面の詳細の「やり直す」と、`afkctl close-and-retry` です
+- 入口は、画面の詳細の「やり直す」と「中止」、`afkctl close-and-retry`、`afkctl close-and-cancel` です
   - 画面は、確認のダイアログで、閉じる理由を選ばせます
-  - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
-- シェルを使えるエージェントは、`afkctl close-and-retry` でも、ローカルの API でも、同じ操作ができます
-  - API は、`POST /api/work-items/:id/close-and-retry` です
-  - 防ぐには、`afkctl close-and-retry` を、許可に入れないでください（上の節）
+  - MCP の入口には、この2つの操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+- シェルを使えるエージェントは、`afkctl` でも、ローカルの API でも、同じ操作ができます
+  - API は、次の2つです
+    - `POST /api/work-items/:id/close-and-retry`
+    - `POST /api/work-items/:id/close-and-cancel`
+  - 防ぐには、この2つの `afkctl` コマンドを、許可に入れないでください（上の節）
     - ただし、API を直接呼ぶ道は、残ります
 - 渡す PR の番号は、古い画面の取り違えを防ぐ印です
   - 認証ではないので、シェルを使えるエージェントには、境界になりません

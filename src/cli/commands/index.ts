@@ -12,6 +12,7 @@ import {
   withdrawChangeRequestCommand,
 } from "@/cli/commands/change-request";
 import { checkCommand } from "@/cli/commands/check";
+import { closeAndCancelCommand } from "@/cli/commands/close-and-cancel";
 import { closeAndRetryCommand } from "@/cli/commands/close-and-retry";
 import { completeNoChangeCommand } from "@/cli/commands/complete-no-change";
 import { createCompletionCommand } from "@/cli/commands/completion";
@@ -44,6 +45,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   resolveConflictCommand,
   withdrawChangeRequestCommand,
   closeAndRetryCommand,
+  closeAndCancelCommand,
   confirmCommand,
   continueCommand,
   completeNoChangeCommand,

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CLOSE_AND_CANCEL_TEXTS,
   CLOSE_AND_RETRY_TEXTS,
+  closeAndCancelConflictOf,
   closeAndRetryConflictOf,
   closeFailureCodeOf,
   COMPLETE_NO_CHANGE_CONFLICT_TEXTS,
@@ -159,6 +161,41 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
     ],
   ] as const)("says what happened (%s)", (key, text) => {
     expect(CLOSE_AND_RETRY_TEXTS[key]).toBe(text);
+  });
+});
+
+describe("CLOSE_AND_CANCEL_TEXTS", () => {
+  test.each([
+    ["refused", "この項目は今、PR を閉じて中止にできません。"],
+    ["prChanged", CLOSE_AND_RETRY_TEXTS.prChanged],
+    ["closedNotFinished", CLOSE_AND_RETRY_TEXTS.closedNotFinished],
+    ["closedNotFinishedNext", CLOSE_AND_RETRY_TEXTS.closedNotFinishedNext],
+    ["closeFailed", CLOSE_AND_RETRY_TEXTS.closeFailed],
+    ["closeUnconfirmed", CLOSE_AND_RETRY_TEXTS.closeUnconfirmed],
+    ["closeUnconfirmedNext", CLOSE_AND_RETRY_TEXTS.closeUnconfirmedNext],
+  ] as const)("says what happened (%s)", (key, text) => {
+    expect(CLOSE_AND_CANCEL_TEXTS[key]).toBe(text);
+  });
+});
+
+describe("closeAndCancelConflictOf", () => {
+  test.each([
+    ["a pull request that changed", { reason: "pr_changed" }, "pr_changed"],
+    [
+      "an item left unfinished after the close",
+      { reason: "closed_not_finished" },
+      "closed_not_finished",
+    ],
+    ["an item that cannot be closed", { reason: "not_closable" }, "refused"],
+    [
+      "a reason of the retry, which this operation never gives",
+      { reason: "not_retryable" },
+      "refused",
+    ],
+    ["a body without a reason", { error: "Conflict" }, "refused"],
+    ["a body that is null", null, "refused"],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(closeAndCancelConflictOf(body)).toBe(expected);
   });
 });
 

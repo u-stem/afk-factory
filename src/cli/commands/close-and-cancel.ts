@@ -1,0 +1,78 @@
+import type { CommandSpec, ParsedArgs } from "@/cli/command";
+import {
+  CLOSE_PULL_REQUEST_OPTIONS,
+  closeFailureOf,
+  readClosingArguments,
+} from "@/cli/commands/close-pull-request";
+import { advise, type Context, println } from "@/cli/context";
+import { type CliError, failure } from "@/cli/errors";
+import { createItemResolver, nameOf } from "@/cli/resolve";
+import {
+  CLOSE_AND_CANCEL_TEXTS,
+  type CloseAndCancelConflict,
+} from "@/shared/action-conflict-text";
+import { STATUS_LABELS } from "@/shared/work-item-labels";
+
+// 409 の断られ方を、失敗の文にする。PR を閉じた後に止まったときだけ、PR は閉じている。ほかの理由は、何も閉じる前に断られている。
+function conflictFailure(
+  reason: CloseAndCancelConflict,
+  itemNumber: number,
+  statusLabel: string,
+): CliError {
+  switch (reason) {
+    case "closed_not_finished":
+      return failure(
+        CLOSE_AND_CANCEL_TEXTS.closedNotFinished,
+        CLOSE_AND_CANCEL_TEXTS.closedNotFinishedNext,
+      );
+    case "pr_changed":
+      return failure(
+        CLOSE_AND_CANCEL_TEXTS.prChanged,
+        `何も閉じていません。afkctl show ${itemNumber} で、今の PR を確かめてください。`,
+      );
+    case "refused":
+      return failure(
+        CLOSE_AND_CANCEL_TEXTS.refused,
+        `今の状態: ${statusLabel}`,
+      );
+  }
+}
+
+async function run(args: ParsedArgs, context: Context): Promise<void> {
+  const { ref, reason, prNumber } = readClosingArguments(
+    closeAndCancelCommand,
+    args,
+  );
+  const item = await createItemResolver(context.api).resolve(ref);
+  const result = await context.api.closeAndCancel(item.id, reason, prNumber);
+  switch (result.kind) {
+    case "conflict":
+      throw conflictFailure(
+        result.reason,
+        item.number,
+        STATUS_LABELS[item.status],
+      );
+    case "ok":
+      println(context, `${nameOf(item)}の PR を閉じ、中止にしました。`);
+      advise(context, "閉じた PR とブランチは、GitHub に残ります。");
+      return;
+    default:
+      throw closeFailureOf(result.kind);
+  }
+}
+
+/** PR の確認待ちの項目の PR を閉じて、項目を中止にするコマンド。 */
+export const closeAndCancelCommand: CommandSpec = {
+  name: "close-and-cancel",
+  group: "状態を変える",
+  summary: "確認待ちの PR を閉じて、項目を中止にする",
+  positionals: [{ name: "項目", candidates: "in-review-item" }],
+  options: CLOSE_PULL_REQUEST_OPTIONS,
+  examples: [
+    [
+      "afkctl close-and-cancel 16 --pr 42 --reason approach",
+      "PR を閉じて、項目を中止にする",
+    ],
+  ],
+  run,
+};

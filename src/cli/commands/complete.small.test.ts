@@ -184,6 +184,7 @@ describe("afkctl __complete", () => {
       ["resolve-conflict", "in-review-item"],
       ["withdraw-change-request", "in-review-item"],
       ["close-and-retry", "in-review-item"],
+      ["close-and-cancel", "in-review-item"],
     ] as const)("completes %s with the kind %s", (name, kind) => {
       const command = COMMANDS.find((each) => each.name === name);
 

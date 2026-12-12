@@ -24,6 +24,11 @@ describe("needsNoIdleTimeout", () => {
       "POST",
       `/api/work-items/${ITEM_ID}/close-and-retry`,
     ],
+    [
+      "closing a pull request and canceling",
+      "POST",
+      `/api/work-items/${ITEM_ID}/close-and-cancel`,
+    ],
   ])("lifts the idle timeout (%s)", (_case, method, pathname) => {
     expect(needsNoIdleTimeout(method, pathname)).toBe(true);
   });
@@ -61,6 +66,16 @@ describe("needsNoIdleTimeout", () => {
       "closing and starting over by GET",
       "GET",
       `/api/work-items/${ITEM_ID}/close-and-retry`,
+    ],
+    [
+      "closing and canceling by GET",
+      "GET",
+      `/api/work-items/${ITEM_ID}/close-and-cancel`,
+    ],
+    [
+      "closing and canceling for an id that is not a UUID",
+      "POST",
+      "/api/work-items/item-a/close-and-cancel",
     ],
     [
       "closing and starting over for an id that is not a UUID",

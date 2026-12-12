@@ -26,7 +26,7 @@ const LONG_REQUESTS: readonly {
   {
     methods: ["POST"],
     // API が受けない形の ID には、時間の上限を外す理由がない。
-    pathname: /^\/api\/work-items\/([^/]+)\/close-and-retry$/,
+    pathname: /^\/api\/work-items\/([^/]+)\/close-and-(?:retry|cancel)$/,
     idAt: true,
   },
 ];

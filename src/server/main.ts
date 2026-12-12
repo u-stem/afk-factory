@@ -25,6 +25,7 @@ import { createCheckRepository } from "@/server/application/check-repository";
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import { createCleanUpRuns } from "@/server/application/clean-up-runs";
 import { createClearProductExtension } from "@/server/application/clear-product-extension";
+import { createCloseAndCancelWorkItem } from "@/server/application/close-and-cancel-work-item";
 import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retry-work-item";
 import { createCloseIssues } from "@/server/application/close-issues";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
@@ -1260,6 +1261,17 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     pullRequests,
     retry: retryWorkItem,
+    clock: systemClock,
+    onError: logRunnerError,
+  }),
+  // 人が選んだときだけ、PR を閉じて中止にする。worktree の片付けは、PR の取り込みと同じ道で行う。
+  closeAndCancelWorkItem: createCloseAndCancelWorkItem({
+    workItems: repository,
+    runs: runRepository,
+    pullRequests,
+    git,
+    cleanups: runCleanupRepository,
+    dirs,
     clock: systemClock,
     onError: logRunnerError,
   }),
