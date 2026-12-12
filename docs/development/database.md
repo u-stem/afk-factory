@@ -1014,7 +1014,9 @@
     - 終わっていないのは `running` か `paused` の実行である
   - 機能の前のレビューを、あとから渡さないためである
   - 足す文は `INSERT OR IGNORE` で、すでにある行は、書き換えない
-- 修正の後の再レビューの判断は、渡した行(`handed_off`)の、`fix_rereview_*` の3つの列に書く（[pipeline.md](../factory/pipeline.md) の「修正の後の再レビュー」）
+- 修正の後の再レビューの判断は、渡した行（`handed_off`）の3つの列に書く
+  - 列は `fix_rereview_*` である
+  - 流れは [pipeline.md](../factory/pipeline.md) の「修正の後の再レビュー」にある
   - 渡した指摘を運んだ修正の実行が push してから、判断を書く
   - 判断の値は `src/server/domain/finding-fix-rereview.ts` の `FixRereviewOutcome` にある
     - 始めたときは `started`、始めなかったときは、その理由である

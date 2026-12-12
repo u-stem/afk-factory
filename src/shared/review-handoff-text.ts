@@ -59,38 +59,27 @@ const REFUSAL_SENTENCES: Readonly<
 /** レビューの実行の、渡した指摘を直す修正が push した後の、再レビューの状態。API の実行の `fixRereview` である。 */
 export type FixRereviewView = NonNullable<Run["fixRereview"]>;
 
-// 修正の後の再レビューを始めなかった理由ごとの文。元の項目の番号は、文の中に入れる。
-// 機能の前に渡した指摘(`before_fix_rereview`)は、文を持たない(null)。
-const FIX_REREVIEW_REFUSAL_SENTENCES: Readonly<
+// 修正の後の再レビューを始めなかった理由ごとの、理由の句。「ので」の前までを書く。元の項目の番号は、句の中に入れる。
+// 機能の前に渡した指摘(`before_fix_rereview`)は、句を持たない(null)。
+const FIX_REREVIEW_REASONS: Readonly<
   Record<
     Exclude<FixRereviewView["outcome"], "pending" | "started">,
     ((origin: number) => string) | null
   >
 > = {
   before_fix_rereview: null,
-  setting_off: () =>
-    "修正の後の再レビューは、「指摘の自動修正」が切れていたので始めていません",
-  review_closed: () =>
-    "修正の後の再レビューは、レビューが完了か中止になっていたので始めていません",
-  review_superseded: () =>
-    "修正の後の再レビューは、このレビューより新しいレビューがあるので始めていません",
-  origin_ended: (origin) =>
-    `修正の後の再レビューは、#${origin} が完了か中止か失敗になったので始めていません`,
-  window_expired: () =>
-    "修正の後の再レビューは、修正が終わってから 3 日を過ぎたので始めていません",
-  pull_request_unreadable: () =>
-    "修正の後の再レビューは、PR を GitHub から読めなかったので始めていません",
-  pull_request_closed: () =>
-    "修正の後の再レビューは、PR が閉じられていたので始めていません",
-  label_missing: () =>
-    "修正の後の再レビューは、PR のラベルが外されていたので始めていません",
-  label_not_yours: () =>
-    "修正の後の再レビューは、PR のラベルを付けたのが利用者でなかったので始めていません",
-  head_moved: () =>
-    "修正の後の再レビューは、PR の先頭が修正の push したコミットから動いていたので始めていません",
-  approved: () => "修正の後の再レビューは、PR が承認済みなので始めていません",
-  auto_merge: () =>
-    "修正の後の再レビューは、PR に自動マージが設定されているので始めていません",
+  setting_off: () => "「指摘の自動修正」が切れていた",
+  review_closed: () => "レビューが完了か中止になっていた",
+  review_superseded: () => "このレビューより新しいレビューがある",
+  origin_ended: (origin) => `#${origin} が完了か中止か失敗になった`,
+  window_expired: () => "修正が終わってから 3 日を過ぎた",
+  pull_request_unreadable: () => "PR を GitHub から読めなかった",
+  pull_request_closed: () => "PR が閉じられていた",
+  label_missing: () => "PR のラベルが外されていた",
+  label_not_yours: () => "PR のラベルを付けたのが利用者でなかった",
+  head_moved: () => "PR の先頭が修正の push したコミットから動いていた",
+  approved: () => "PR が承認済みだった",
+  auto_merge: () => "PR に自動マージが設定されていた",
 };
 
 // 修正の後の再レビューの状態を、1つの文にする。書くことがなければ null。
@@ -105,11 +94,12 @@ function fixRereviewSentence(
       return fixRereview.reviewOff
         ? "修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません"
         : "修正が push されました。もう一度レビューするのを待っています";
-    default:
-      return (
-        FIX_REREVIEW_REFUSAL_SENTENCES[fixRereview.outcome]?.(origin.number) ??
-        null
-      );
+    default: {
+      const reason = FIX_REREVIEW_REASONS[fixRereview.outcome]?.(origin.number);
+      return reason === undefined
+        ? null
+        : `${reason}ので修正の後の再レビューは始めていません`;
+    }
   }
 }
 

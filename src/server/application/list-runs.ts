@@ -44,7 +44,7 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
  */
-export type ListedFixRereview =
+type ListedFixRereview =
   | { readonly kind: "pending"; readonly reviewOn: boolean }
   | { readonly kind: "decided"; readonly outcome: FixRereviewOutcome };
 

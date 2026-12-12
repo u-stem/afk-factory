@@ -1121,8 +1121,11 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("head_unknown");
   });
 
-  test("records the limit of the rounds", async () => {
-    for (const [index, trigger] of ["label", "reply", "reply"].entries()) {
+  test.each([
+    ["replies", ["label", "reply", "reply"]],
+    ["re-reviews after a fix", ["label", "fix", "fix"]],
+  ])("records the limit of the rounds of %s", async (_name, triggers) => {
+    for (const [index, trigger] of triggers.entries()) {
       const id = `earlier-${index}`;
       db.run(
         sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, paused_ms) VALUES (${id}, 'review', ${index + 10}, 'acme/blog', 'b', 'reporting', 0, 'succeeded', ${START.getTime() - 100_000 + index}, 0, 0, 0)`,

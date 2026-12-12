@@ -64,7 +64,7 @@ export type FixRereviewRead =
  * - `already`: すでに判断している。何も書かなかった
  * - `item_moved`: レビューの項目が、確認待ちでなくなっていた。何も書かなかった
  */
-export type StartFixRereviewResult = "started" | "already" | "item_moved";
+type StartFixRereviewResult = "started" | "already" | "item_moved";
 
 /**
  * 渡した指摘の、修正の実行が push した後の再レビューの状態。

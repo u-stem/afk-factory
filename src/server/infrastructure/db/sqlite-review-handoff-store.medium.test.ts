@@ -512,6 +512,64 @@ describe("the rounds that handed off findings", () => {
 
     expect(undecided()[0]?.rounds).toBe(1);
   });
+
+  test("counts the re-reviews after a fix as rounds of the same count", () => {
+    decide(
+      addReview("review-a", {
+        createdAt: new Date("2026-12-09T09:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    decide(
+      addReview("review-b", {
+        trigger: "fix",
+        createdAt: new Date("2026-12-09T10:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    decide(
+      addReview("review-c", {
+        trigger: "fix",
+        createdAt: new Date("2026-12-09T11:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    addReview("review-d", {
+      trigger: "fix",
+      createdAt: new Date("2026-12-09T12:00:00.000Z"),
+    });
+
+    expect(undecided()[0]?.rounds).toBe(FINDING_FIX_LIMIT);
+  });
+
+  test("starts again after the label is put on again, even in the middle of the re-reviews after a fix", () => {
+    decide(
+      addReview("review-a", {
+        createdAt: new Date("2026-12-09T09:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    decide(
+      addReview("review-b", {
+        trigger: "relabel",
+        createdAt: new Date("2026-12-09T10:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    decide(
+      addReview("review-c", {
+        trigger: "fix",
+        createdAt: new Date("2026-12-09T11:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    addReview("review-d", {
+      trigger: "fix",
+      createdAt: new Date("2026-12-09T12:00:00.000Z"),
+    });
+
+    expect(undecided()[0]?.rounds).toBe(2);
+  });
 });
 
 describe("refuse", () => {
