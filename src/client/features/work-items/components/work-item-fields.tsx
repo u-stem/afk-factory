@@ -8,6 +8,7 @@ import {
 } from "@/client/components/form-feedback";
 import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
+import { CausePicker } from "@/client/features/work-items/components/cause-picker";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
@@ -20,6 +21,10 @@ import type {
 } from "@/client/features/work-items/lib/form-errors";
 import { isPlainEnter } from "@/client/features/work-items/lib/keyboard";
 import type { KindChoice } from "@/client/features/work-items/lib/kind-availability";
+import {
+  type CauseChoice,
+  showsCauseField,
+} from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
@@ -31,10 +36,12 @@ import type { TextPart } from "@/client/lib/text-parts";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 /**
- * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因の項目、説明と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
+ * 原因の項目は、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
+ * 原因の項目は、不具合の種別を選んでいるとき、または原因の項目の欄にエラーがあるときだけ出す。
  * 開いている間に出入りするときは、エラーの文と同じく高さごと動かす。
  *
  * 追加と編集のダイアログが、枠の本文に置く。
@@ -62,6 +69,8 @@ export function WorkItemFields({
   kindNote,
   onTitleChange,
   onKindChange,
+  onCausedByChange,
+  causedByOwnerId,
   onDescriptionChange,
   previewOf,
   afterDescription,
@@ -91,6 +100,10 @@ export function WorkItemFields({
   kindNote?: readonly TextPart[] | undefined;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
+  /** 原因の項目を選んだときに呼ぶ。「なし」を選んだときは null を渡す。 */
+  onCausedByChange: (cause: CauseChoice | null) => void;
+  /** 編集している項目の ID。原因の候補から除く。追加のときは undefined。 */
+  causedByOwnerId?: string | undefined;
   onDescriptionChange: (description: string) => void;
   /** 説明のプレビューに出す文を、入力から作る関数。なければ、入力をそのまま出す。 */
   previewOf?: ((description: string) => string) | undefined;
@@ -106,6 +119,7 @@ export function WorkItemFields({
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
     questionNote: `${id}-question-note`,
+    causedBy: `${id}-caused-by`,
     description: `${id}-description`,
     error: (field: ErrorField) => `${id}-${field}-error`,
   };
@@ -130,6 +144,9 @@ export function WorkItemFields({
   const placementNoteId =
     placementNote === undefined ? undefined : ids.placementNote;
   const questionLocked = questionLockedNote !== undefined;
+  // エラーの文が行き場をなくさないよう、欄にエラーがあるときは、種別によらず出す。
+  const showsCause =
+    showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
 
   return (
     <>
@@ -272,6 +289,33 @@ export function WorkItemFields({
           id={ids.error("kind")}
           message={errors.fields.kind}
         />
+        {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
+        {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
+        <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
+          <div className="pt-6">
+            <div className="grid gap-2">
+              <Label htmlFor={ids.causedBy}>
+                {FIELD_LABELS.causedBy}
+                <span className="font-normal text-muted-foreground">任意</span>
+              </Label>
+              <CausePicker
+                ref={(trigger) => {
+                  elements.causedBy = trigger;
+                }}
+                id={ids.causedBy}
+                value={values.causedBy}
+                onChange={onCausedByChange}
+                selfId={causedByOwnerId}
+                errorId={describedBy("causedBy")}
+              />
+            </div>
+            <FieldError
+              key={session}
+              id={ids.error("causedBy")}
+              message={errors.fields.causedBy}
+            />
+          </div>
+        </BelowFieldReveal>
       </div>
 
       {!questionLocked && (

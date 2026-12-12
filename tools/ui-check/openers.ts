@@ -174,6 +174,30 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 「原因の項目」の欄の引き金(選んでいないときは「なし」)を押して、候補の一覧を開く。候補の行が出て、動きが終わるまで待つ。
+async function openCausePicker(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, '[role="dialog"] [role="combobox"]', "なし");
+  // 候補は、開くたびに API から読む。行が出るまで待つ。時間内に出なければ、一覧が読めていない。
+  const loaded = await view.evaluate(`Promise.race([
+    new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+    new Promise((resolve) => {
+      const check = () =>
+        document.querySelectorAll("[cmdk-item]").length > 1
+          ? resolve(true)
+          : setTimeout(check, 100);
+      check();
+    }),
+  ])`);
+  if (loaded !== true) throw new Error("The cause candidates did not load");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 一覧の、完了した項目の行(カートの合計の不具合)を選ぶ。一覧が閉じ、引き金の文字が替わるまで待つ。
+async function chooseCause(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "[cmdk-item]", "カートの合計が");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 修正依頼のダイアログを開く。上の帯の「修正依頼・質問」を押す。
 async function openRequestDialog(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button", "修正依頼・質問");
@@ -316,6 +340,25 @@ export async function performOpener(
     case "add-investigation":
       await openAddDialog(view, "acme/store-docs");
       await chooseKind(view, "調査");
+      return;
+    case "add-bug":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "不具合");
+      return;
+    case "add-bug-cause":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "不具合");
+      await openCausePicker(view);
+      return;
+    case "add-bug-cause-chosen":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "不具合");
+      await openCausePicker(view);
+      await chooseCause(view);
+      return;
+    case "edit-defect":
+      await clickWithText(view, "button", "編集");
+      await waitForDialog(view);
       return;
     case "add-readiness-missing":
       // 説明がなく、プロダクトも未定。ファクトリーが決める足りないものと、エージェントが挙げる足りない点が並ぶ。

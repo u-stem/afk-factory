@@ -24,6 +24,7 @@ describe("createEmptyForm", () => {
       title: "",
       kind: "feature",
       description: descriptionTemplate("feature"),
+      causedBy: null,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
@@ -37,6 +38,11 @@ describe("isBlankForm", () => {
     ["title", formWith({ title: "a" }), false],
     ["description", formWith({ description: "a" }), false],
     ["empty description", formWith({ description: "" }), true],
+    [
+      "cause only",
+      formWith({ causedBy: { id: "item-16", number: 16, title: "Login" } }),
+      true,
+    ],
     [
       "bug template",
       formWith({ kind: "bug", description: descriptionTemplate("bug") }),

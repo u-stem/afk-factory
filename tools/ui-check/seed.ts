@@ -234,6 +234,8 @@ export const ISSUE_STOP_ITEMS = {
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
  * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
+ * - `defect`: store-web の不具合の項目。完了した `merged` を原因の項目として結ぶ(流し方が、`merged` の ID を足して送る)。保留で足すので、着手しない。
+ *   原因の項目と見つかった不具合の、2つの行(詳細の右の欄)と、追加と編集のダイアログの「原因の項目」の欄を撮る。ほかの項目の番号を動かさないよう、最後に足す
  * - `failed`: store-api で、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(検証の失敗は入力待ちになるので、この項目では使わない)
  * - `awaitingInput`: store-api で、検証が通らず、偽の claude の最後の文が問いになる。入力待ちで止まる。
  *   ほかの項目の番号を動かさないよう、最後に足す(`conflict` の次)
@@ -273,6 +275,14 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "送料を足した額を、合計として出す。",
+  },
+  defect: {
+    title: "送料が無料のはずの注文に、送料が足される",
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "合計が、送料を足す前の額になる不具合を直した後に見つかった。",
+    hold: true,
   },
   closed: {
     title: "商品の画像の読み込みを遅らせて、最初の表示を軽くする",

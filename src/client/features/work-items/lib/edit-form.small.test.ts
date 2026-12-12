@@ -10,6 +10,7 @@ import {
   repositoryForProduct,
   requestChanges,
   serializeEditDraft,
+  updateBody,
 } from "@/client/features/work-items/lib/edit-form";
 
 const SAVED = {
@@ -18,7 +19,10 @@ const SAVED = {
   description: "Body",
   productId: null,
   repository: null,
+  causedBy: null,
 } as const;
+
+const CAUSE = { id: "item-16", number: 16, title: "Login" } as const;
 
 const ALIVE = new Set(["product-blog"]);
 
@@ -53,6 +57,7 @@ describe("parseEditDraft", () => {
       description: "",
       productId: null,
       repository: null,
+      causedBy: null,
     });
   });
 
@@ -68,6 +73,7 @@ describe("parseEditDraft", () => {
       description: "",
       productId: null,
       repository: null,
+      causedBy: null,
     });
   });
 
@@ -117,6 +123,82 @@ describe("parseEditDraft", () => {
         { ...SAVED, repository: "acme/web" },
       )?.repository,
     ).toBe("acme/web");
+  });
+});
+
+describe("parseEditDraft for the cause", () => {
+  test("reads the chosen cause", () => {
+    expect(
+      parseEditDraft(JSON.stringify({ ...SAVED, causedBy: CAUSE }), SAVED)
+        ?.causedBy,
+    ).toEqual(CAUSE);
+  });
+
+  test("reads that the cause was removed", () => {
+    expect(
+      parseEditDraft(JSON.stringify({ ...SAVED, causedBy: null }), {
+        ...SAVED,
+        causedBy: CAUSE,
+      })?.causedBy,
+    ).toBeNull();
+  });
+
+  test("reads a draft without a cause as the saved cause", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "New", kind: "bug", description: "" }),
+        { ...SAVED, causedBy: CAUSE },
+      )?.causedBy,
+    ).toEqual(CAUSE);
+  });
+});
+
+describe("changedFields for the cause", () => {
+  test("reports a cause that was chosen", () => {
+    expect(changedFields({ ...SAVED, causedBy: CAUSE }, SAVED)).toEqual({
+      causedBy: CAUSE,
+    });
+  });
+
+  test("reports that the cause was removed", () => {
+    expect(changedFields(SAVED, { ...SAVED, causedBy: CAUSE })).toEqual({
+      causedBy: null,
+    });
+  });
+
+  test("reports nothing for the same cause with another title", () => {
+    expect(
+      changedFields(
+        { ...SAVED, causedBy: { ...CAUSE, title: "Renamed" } },
+        { ...SAVED, causedBy: CAUSE },
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("serializeEditDraft for the cause", () => {
+  test("saves a cause that was chosen", () => {
+    expect(
+      serializeEditDraft({ ...SAVED, title: "New", causedBy: CAUSE }, SAVED),
+    ).toBe(
+      JSON.stringify({
+        title: "New",
+        kind: "feature",
+        description: "Body",
+        causedBy: CAUSE,
+      }),
+    );
+  });
+
+  test("leaves the cause out when it is as saved", () => {
+    expect(
+      serializeEditDraft(
+        { ...SAVED, title: "New", causedBy: CAUSE },
+        { ...SAVED, causedBy: CAUSE },
+      ),
+    ).toBe(
+      JSON.stringify({ title: "New", kind: "feature", description: "Body" }),
+    );
   });
 });
 
@@ -264,6 +346,7 @@ describe("rebaseEditValues", () => {
     description: "Reloaded body",
     productId: null,
     repository: null,
+    causedBy: null,
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
@@ -279,6 +362,7 @@ describe("rebaseEditValues", () => {
       description: "Typed",
       productId: null,
       repository: "acme/typed",
+      causedBy: null,
     } as const;
     expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
   });
@@ -325,6 +409,26 @@ describe("rebaseEditValues", () => {
         ALIVE,
       ).productId,
     ).toBe("product-blog");
+  });
+});
+
+describe("rebaseEditValues for the cause", () => {
+  test("follows the reloaded cause when the cause was not touched", () => {
+    expect(
+      rebaseEditValues(SAVED, SAVED, { ...SAVED, causedBy: CAUSE }, new Set())
+        .causedBy,
+    ).toEqual(CAUSE);
+  });
+
+  test("keeps a cause that was touched", () => {
+    expect(
+      rebaseEditValues(
+        { ...SAVED, causedBy: CAUSE },
+        SAVED,
+        { ...SAVED, title: "Reloaded" },
+        new Set(),
+      ).causedBy,
+    ).toEqual(CAUSE);
   });
 });
 
@@ -455,5 +559,49 @@ describe("requestChanges", () => {
     expect(requestChanges(changed, { ...SAVED, title: "New" }, PRODUCTS)).toBe(
       changed,
     );
+  });
+});
+
+describe("updateBody", () => {
+  const BUG = { kind: "bug" } as const;
+
+  test("sends the id of the cause that was chosen", () => {
+    expect(updateBody({ causedBy: CAUSE }, BUG)).toEqual({
+      causedBy: "item-16",
+    });
+  });
+
+  test("sends null when the cause was removed", () => {
+    expect(updateBody({ causedBy: null }, BUG)).toEqual({ causedBy: null });
+  });
+
+  test("leaves the cause out when it did not change", () => {
+    expect(updateBody({ title: "New" }, BUG)).toEqual({ title: "New" });
+  });
+
+  test("sends null when the kind leaves a bug, whatever the input holds", () => {
+    expect(updateBody({ kind: "feature" }, BUG)).toEqual({
+      kind: "feature",
+      causedBy: null,
+    });
+  });
+
+  test("replaces a cause with null when the kind leaves a bug", () => {
+    expect(updateBody({ kind: "chore", causedBy: CAUSE }, BUG)).toEqual({
+      kind: "chore",
+      causedBy: null,
+    });
+  });
+
+  test("leaves the cause out when the kind changes between kinds that have none", () => {
+    expect(updateBody({ kind: "chore" }, { kind: "feature" })).toEqual({
+      kind: "chore",
+    });
+  });
+
+  test("keeps the cause when the kind changes to a bug", () => {
+    expect(
+      updateBody({ kind: "bug", causedBy: CAUSE }, { kind: "feature" }),
+    ).toEqual({ kind: "bug", causedBy: "item-16" });
   });
 });

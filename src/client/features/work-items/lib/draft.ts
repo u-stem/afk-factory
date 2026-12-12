@@ -24,6 +24,11 @@ const draftSchema = z.strictObject({
   productId: z.string().nullable().optional(),
   // プロダクトと同じく、選んだときだけ持つ。キーのない下書き(リポジトリを足す前のものも含む)は、選んでいないとして読む。
   repository: z.string().nullable().optional(),
+  // 選んだときだけ持つ。キーのない下書き(原因の項目を足す前のものも含む)は、選んでいないとして読む。
+  causedBy: z
+    .strictObject({ id: z.string(), number: z.int(), title: z.string() })
+    .nullable()
+    .optional(),
   // 初期設定の初めのタイトルのまま、人が手を入れていないとき真。偽のときは持たない。
   titlePrefilled: z.boolean().optional(),
 });
@@ -42,6 +47,7 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
         ...draft,
         productId: draft.productId,
         repository: draft.repository,
+        causedBy: draft.causedBy ?? null,
         titlePrefilled: draft.titlePrefilled === true,
       };
 }
@@ -49,10 +55,10 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
- * プロダクトとリポジトリは、選んだときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
+ * プロダクトとリポジトリと原因の項目は、選んだときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
  *
  * @param values ダイアログの入力。
- * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリだけを選んだ入力も、何も書いていないとみなす。
+ * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリか原因の項目だけを選んだ入力も、何も書いていないとみなす。
  */
 export function serializeDraft(values: AddFormValues): string | null {
   if (isBlankForm(values)) return null;
@@ -64,6 +70,7 @@ export function serializeDraft(values: AddFormValues): string | null {
     ...(values.repository === undefined
       ? {}
       : { repository: values.repository }),
+    ...(values.causedBy === null ? {} : { causedBy: values.causedBy }),
     ...(values.titlePrefilled ? { titlePrefilled: true } : {}),
   });
 }

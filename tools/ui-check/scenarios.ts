@@ -121,6 +121,16 @@ export const ANSWERED_RUNS_PATH = "/items/:answered-id/runs";
  */
 export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
 
+/**
+ * 後から不具合が見つかった、完了の項目の、詳細の画面の置き場のパス。右の欄の「見つかった不具合」の行を撮る。
+ *
+ * 項目は、質問に答えた後に、PR がマージされて完了になった `merged` である。
+ */
+export const CAUSE_ITEM_PATH = "/items/:cause-id";
+
+/** 完了した項目を原因の項目として結んだ、不具合の項目の、詳細の画面の置き場のパス。右の欄の「原因の項目」の行を撮る。 */
+export const DEFECT_ITEM_PATH = "/items/:defect-id";
+
 /** 確認待ちの調査(決まった形の報告)の、詳細の画面の置き場のパス。説明のタブを、ふつうの項目の説明と並べて見るため。 */
 export const INVESTIGATION_ITEM_PATH = "/items/:investigation-id";
 
@@ -269,6 +279,8 @@ const PATHS = [
   REVISION_RUNS_PATH,
   ANSWERED_RUNS_PATH,
   DECLINED_RUNS_PATH,
+  CAUSE_ITEM_PATH,
+  DEFECT_ITEM_PATH,
   INVESTIGATION_ITEM_PATH,
   INVESTIGATION_RESULT_PATH,
   INVESTIGATION_RUNS_PATH,
@@ -326,6 +338,8 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
 export type SeededIds = {
   readonly workItem: string;
+  readonly causeItem: string;
+  readonly defectItem: string;
   readonly product: string;
   readonly emptyProduct: string;
   readonly storeProduct: string;
@@ -379,6 +393,10 @@ export type SeededIds = {
  * - `add-config-missing`: 追加のダイアログを開き、設定のファイルがなく、初期設定が進んでいないリポジトリ(store-docs)を選ぶ
  * - `add-setup-in-progress`: 追加のダイアログを開き、初期設定が進んでいるリポジトリ(store-site)を選ぶ
  * - `add-investigation`: 追加のダイアログを開き、設定のファイルがないリポジトリ(store-docs)を選んでから、種別の「調査」を選ぶ
+ * - `add-bug`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、種別の「不具合」を選ぶ。「原因の項目」の欄が、選ぶ前の形(なし)で出る
+ * - `add-bug-cause`: `add-bug` の後に、「原因の項目」の欄を押して、候補の一覧を開く。候補が読めるまで待つ
+ * - `add-bug-cause-chosen`: `add-bug-cause` の後に、候補の1つ(完了した項目)を選ぶ。引き金に、選んだ項目の番号とタイトルが出る
+ * - `edit-defect`: 不具合の項目の詳細で、編集のダイアログを開く(「編集」のボタンを押す)。「原因の項目」の欄に、結んだ項目が出る
  * - `add-readiness-missing`: 追加のダイアログを、プロダクトを選ばずに開き、タイトルだけを打って「確かめる」を押す。ファクトリーが決める足りないもの(プロダクトが未定)と、エージェントが挙げる足りない点が並ぶ
  * - `add-readiness-ready`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って「確かめる」を押す。足りないものがない答えを撮る
  * - `add-readiness-unjudged`: 追加のダイアログを、プロダクトを選ばずに開き、確かめの見本の失敗の題を打って「確かめる」を押す。エージェントが判断を返せず、ファクトリーが決めた足りないものと、その理由が出る
@@ -403,6 +421,10 @@ export type Opener =
   | "add-config-missing"
   | "add-setup-in-progress"
   | "add-investigation"
+  | "add-bug"
+  | "add-bug-cause"
+  | "add-bug-cause-chosen"
+  | "edit-defect"
   | "add-readiness-missing"
   | "add-readiness-ready"
   | "add-readiness-unjudged"
@@ -429,6 +451,11 @@ const OPENER_PAGES: readonly (readonly [
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],
+  // 「原因の項目」の欄。不具合を選ぶと現れる欄と、開いた候補の一覧と、選んだ後を、追加のダイアログで撮る。編集のダイアログは、結んだ項目が出る形を撮る。
+  ["add-bug", STORE_PATH, undefined],
+  ["add-bug-cause", STORE_PATH, undefined],
+  ["add-bug-cause-chosen", STORE_PATH, undefined],
+  ["edit-defect", DEFECT_ITEM_PATH, undefined],
   // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く 2 つと、「ストア」のページから開く 2 つ。
   ["add-readiness-missing", "/auto", undefined],
   ["add-readiness-unjudged", "/auto", undefined],
@@ -662,6 +689,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.answeredItem}/runs`;
     case DECLINED_RUNS_PATH:
       return `/items/${ids.declinedItem}/runs`;
+    case CAUSE_ITEM_PATH:
+      return `/items/${ids.causeItem}`;
+    case DEFECT_ITEM_PATH:
+      return `/items/${ids.defectItem}`;
     case INVESTIGATION_ITEM_PATH:
       return `/items/${ids.investigationItem}`;
     case INVESTIGATION_RESULT_PATH:

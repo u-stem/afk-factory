@@ -1970,11 +1970,17 @@ export async function seedAndRun(input: {
     );
   };
 
+  // 後から不具合が見つかった項目。完了した `merged` を原因の項目として結んだ不具合の項目を、最後に足す。ほかの項目の番号を動かさないため。
+  // 保留で足すので、着手しない。結びは、画面と同じ API の本文(`causedBy`)で送る。
+  const defect = await add({ ...STORE_WORK_ITEMS.defect, causedBy: merged });
+
   return {
     url,
     startRevision,
     ids: {
       workItem,
+      causeItem: merged,
+      defectItem: defect,
       product: product.id,
       emptyProduct: emptyProduct.id,
       storeProduct: storeProduct.id,

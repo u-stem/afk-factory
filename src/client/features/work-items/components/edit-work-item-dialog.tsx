@@ -154,6 +154,8 @@ export function EditWorkItemDialog({
         }
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
+        onCausedByChange={form.setCausedBy}
+        causedByOwnerId={item.id}
         onDescriptionChange={form.setDescription}
         afterDescription={
           <ReadinessResult
