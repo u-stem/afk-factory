@@ -125,7 +125,12 @@ const WORK_LOG_TOOL: WorkLogEntry = {
 
 const WORK_LOG: WorkLog = {
   entries: [
-    { kind: "launch", id: "0:0", at: "2026-12-05T08:25:24.287Z" },
+    {
+      kind: "launch",
+      id: "0:0",
+      at: "2026-12-05T08:25:24.287Z",
+      phase: "implementing",
+    },
     WORK_LOG_TOOL,
   ],
   headCut: false,

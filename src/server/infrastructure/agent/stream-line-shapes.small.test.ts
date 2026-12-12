@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   judgeResult,
   parseStreamLine,
+  parseToolActivity,
 } from "@/server/infrastructure/agent/stream-json";
 import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
 
@@ -102,5 +103,31 @@ describe("a result line", () => {
     test("is an end that is not ok for the work log", () => {
       expect(endedOk(result(extra))).toBe(false);
     });
+  });
+});
+
+// 起動の印は、ファクトリーが書く行で、claude の行ではない。作業ログだけが読み、ストリームを読む側は、行として数えない。
+describe("a launch marker line", () => {
+  const MARKER = JSON.stringify({
+    type: "afk_factory_launch",
+    phase: "implementing",
+    at: "2026-12-05T08:25:23.000Z",
+  });
+
+  test("is not read by the reader of the factory", () => {
+    expect(FACTORY_KIND(MARKER)).toBeUndefined();
+  });
+
+  // 読む起動の確かめは、知らない種類の行を「確かめられなかった」と数える。
+  // 印をその読み手に渡すと、どの読む起動も確かめられなくなるので、起動(`claude-runner.ts`)は、印を渡さずに書く。
+  test("would be counted as an unknown line by the read audit, so the runner never feeds it", () => {
+    expect(parseToolActivity(MARKER)).toMatchObject({
+      unreadable: true,
+      unknownTypes: ["afk_factory_launch"],
+    });
+  });
+
+  test("is read by the reader of the work log as a launch", () => {
+    expect(WORK_LOG_KINDS(MARKER)).toEqual(["launch"]);
   });
 });

@@ -53,6 +53,7 @@ const LAUNCH = {
   kind: "launch",
   id: "0:0",
   at: AT,
+  phase: null,
 } as const satisfies WorkLogEntry;
 const END = {
   kind: "end",
@@ -577,7 +578,7 @@ describe("rowLayoutsOf", () => {
       nested: false,
     }) as const satisfies WorkLogEntry;
   const launch = (id: string, at: string | null = AT) =>
-    ({ kind: "launch", id, at }) as const satisfies WorkLogEntry;
+    ({ kind: "launch", id, at, phase: null }) as const satisfies WorkLogEntry;
   const failedEnd = {
     kind: "end",
     id: "8:0",
@@ -724,7 +725,7 @@ describe("rowLayoutsOf when entries are appended", () => {
     }) as const satisfies WorkLogEntry;
   const nestedTool = { ...tool(null, "4:0"), nested: true };
   const base: readonly WorkLogEntry[] = [
-    { kind: "launch", id: "0:0", at: AT },
+    { kind: "launch", id: "0:0", at: AT, phase: null },
     text("1:0"),
     tool(null, "2:0"),
     { ...text("3:0"), nested: true },
@@ -732,8 +733,11 @@ describe("rowLayoutsOf when entries are appended", () => {
   ];
 
   test.each<[string, WorkLogEntry]>([
-    ["a launch", { kind: "launch", id: "9:0", at: AT }],
-    ["a launch with no time", { kind: "launch", id: "9:0", at: null }],
+    ["a launch", { kind: "launch", id: "9:0", at: AT, phase: null }],
+    [
+      "a launch with no time",
+      { kind: "launch", id: "9:0", at: null, phase: null },
+    ],
     ["an end", { kind: "end", id: "9:0", at: AT, ok: true }],
     ["an error end", { kind: "end", id: "9:0", at: AT, ok: false }],
     ["a statement", text("9:0")],
@@ -753,9 +757,9 @@ describe("rowLayoutsOf when entries are appended", () => {
     const full: readonly WorkLogEntry[] = [
       ...base,
       { kind: "end", id: "5:0", at: AT, ok: false },
-      { kind: "launch", id: "6:0", at: null },
+      { kind: "launch", id: "6:0", at: null, phase: null },
       text("7:0", true),
-      { kind: "launch", id: "8:0", at: AT },
+      { kind: "launch", id: "8:0", at: AT, phase: null },
     ];
     const layouts = rowLayoutsOf(full);
     const stable = full.every((_entry, length) =>

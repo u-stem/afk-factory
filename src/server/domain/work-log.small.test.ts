@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import type { RunPhase } from "@/server/domain/run";
 import { buildWorkLog, type WorkLogLine } from "@/server/domain/work-log";
 
 const AT = "2026-12-05T08:25:24.287Z";
@@ -15,8 +16,13 @@ function nextId(): string {
   return `e${lineCount++}`;
 }
 
-function launch(at: string | null = AT): WorkLogLine {
-  return { kind: "launch", entryId: nextId(), at };
+// 印のない `system/init` の起動。`marked` を真にすると、ファクトリーが書いた起動の印になる。
+function launch(
+  at: string | null = AT,
+  phase: RunPhase | null = null,
+  marked = false,
+): WorkLogLine {
+  return { kind: "launch", entryId: nextId(), at, phase, marked };
 }
 
 function end(): WorkLogLine {
@@ -69,7 +75,7 @@ describe("buildWorkLog", () => {
 
   test("keeps the order of the lines", () => {
     expect(buildWorkLog([launch(), text("a"), thinking("b"), end()])).toEqual([
-      { kind: "launch", id: "e0", at: AT },
+      { kind: "launch", id: "e0", at: AT, phase: null },
       { kind: "text", id: "e1", at: AT, text: "a", cut: false, nested: false },
       {
         kind: "thinking",
@@ -85,8 +91,68 @@ describe("buildWorkLog", () => {
 
   test("keeps a time that could not be read as null", () => {
     expect(buildWorkLog([launch(null)])).toEqual([
-      { kind: "launch", id: "e0", at: null },
+      { kind: "launch", id: "e0", at: null, phase: null },
     ]);
+  });
+
+  describe("a launch", () => {
+    test("takes its phase from the marker of the factory", () => {
+      expect(
+        buildWorkLog([launch(AT, "fixing", true), text("a")]),
+      ).toMatchObject([{ kind: "launch", phase: "fixing" }, { kind: "text" }]);
+    });
+
+    test("does not start another launch at the system/init that follows a marker", () => {
+      expect(
+        buildWorkLog([
+          launch(AT, "fixing", true),
+          launch("2027-01-01T00:00:00.000Z"),
+          text("a"),
+        ]),
+      ).toMatchObject([
+        { kind: "launch", id: "e0", at: AT, phase: "fixing" },
+        { kind: "text" },
+      ]);
+    });
+
+    test("starts a launch without a phase at a system/init with no marker before it", () => {
+      expect(buildWorkLog([launch(), text("a")])).toMatchObject([
+        { kind: "launch", phase: null },
+        { kind: "text" },
+      ]);
+    });
+
+    test("starts a launch at a system/init that comes after other lines of a marked launch", () => {
+      expect(
+        buildWorkLog([launch(AT, "implementing", true), text("a"), launch()]),
+      ).toMatchObject([
+        { kind: "launch", phase: "implementing" },
+        { kind: "text" },
+        { kind: "launch", phase: null },
+      ]);
+    });
+
+    test("starts a launch at every marker, even when the agent never started", () => {
+      expect(
+        buildWorkLog([
+          launch(AT, "implementing", true),
+          launch(AT, "fixing", true),
+        ]),
+      ).toMatchObject([
+        { kind: "launch", phase: "implementing" },
+        { kind: "launch", phase: "fixing" },
+      ]);
+    });
+
+    test("forgets the tool calls that still waited, at a marker", () => {
+      expect(
+        buildWorkLog([
+          use("t1", "Bash", {}),
+          launch(AT, "fixing", true),
+          result("t1", "late"),
+        ]),
+      ).toMatchObject([{ result: null }, { kind: "launch" }]);
+    });
   });
 
   test("marks the text of a sub-agent as nested", () => {
