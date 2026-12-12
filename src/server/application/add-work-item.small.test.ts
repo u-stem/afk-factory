@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { Product } from "@/server/domain/product";
-import type { NewWorkItem } from "@/server/domain/work-item";
+import type { NewWorkItem, WorkItem } from "@/server/domain/work-item";
 
 const FROM_SCREEN = { source: "ui" } as const;
 
@@ -35,8 +35,25 @@ function input(overrides: Partial<Input> = {}): Input {
   };
 }
 
+const CAUSE: WorkItem = {
+  id: "item-cause",
+  source: "ui",
+  number: 5,
+  title: "Cause",
+  kind: "feature",
+  description: "",
+  productId: null,
+  effectiveProductId: null,
+  repository: null,
+  status: "done",
+  position: 0,
+  createdAt: NOW,
+  updatedAt: NOW,
+};
+
 // 時刻が固定の Clock と、決まった順に ID を返す IdGenerator で組み立てる。
-function setUp() {
+// `others` は、ID で引ける項目。原因の項目を引くのに使う。
+function setUp(others: readonly WorkItem[] = []) {
   const added: NewWorkItem[] = [];
   const repository: WorkItemRepository = {
     add: (item) => {
@@ -45,7 +62,7 @@ function setUp() {
     listUnfinished: () => [],
     listFinished: () => [],
     countFinished: () => new Map(),
-    findById: () => undefined,
+    findById: (id) => others.find((item) => item.id === id),
     findIdByNumber: () => undefined,
     update: () => {},
     markDeleted: () => false,
@@ -104,6 +121,7 @@ describe("createAddWorkItem", () => {
         repository: null,
         source: "ui",
         status: "todo",
+        causedBy: null,
         createdAt: NOW,
         updatedAt: NOW,
       },
@@ -201,6 +219,49 @@ describe("createAddWorkItem", () => {
     const { addWorkItem, issuedCount } = setUp();
 
     addWorkItem(input({ title: "" }), FROM_SCREEN);
+
+    expect(issuedCount()).toBe(0);
+  });
+});
+
+describe("createAddWorkItem for the cause of a bug", () => {
+  test("stores the cause of a bug", () => {
+    const { addWorkItem, added } = setUp([CAUSE]);
+
+    addWorkItem(input({ kind: "bug", causedBy: "item-cause" }), FROM_SCREEN);
+
+    expect(added.map((item) => item.causedBy)).toEqual(["item-cause"]);
+  });
+
+  test("rejects a cause that is not found", () => {
+    const { addWorkItem } = setUp();
+
+    expect(
+      addWorkItem(input({ kind: "bug", causedBy: "item-gone" }), FROM_SCREEN),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "causedBy", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects a cause on an item that is not a bug", () => {
+    const { addWorkItem } = setUp([CAUSE]);
+
+    expect(
+      addWorkItem(
+        input({ kind: "feature", causedBy: "item-cause" }),
+        FROM_SCREEN,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "causedBy", code: "invalid_value" }],
+    });
+  });
+
+  test("does not use an id for a cause that is rejected", () => {
+    const { addWorkItem, issuedCount } = setUp();
+
+    addWorkItem(input({ kind: "bug", causedBy: "item-gone" }), FROM_SCREEN);
 
     expect(issuedCount()).toBe(0);
   });

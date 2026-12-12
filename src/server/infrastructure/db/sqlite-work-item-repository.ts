@@ -98,6 +98,7 @@ const ITEM_COLUMNS = {
   position: workItems.position,
   source: workItems.source,
   status: workItems.status,
+  causedBy: workItems.causedByWorkItemId,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -274,6 +275,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       position: NEXT_POSITION,
       source: item.source,
       status: item.status,
+      causedByWorkItemId: item.causedBy,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -364,6 +366,7 @@ export function createSqliteWorkItemRepository(
           description: values.description,
           productId: values.productId,
           repository: values.repository,
+          causedByWorkItemId: values.causedBy,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))
@@ -558,6 +561,12 @@ export function createSqliteWorkItemRepository(
           tx.update(githubPullRequests)
             .set({ workItemId: null })
             .where(inArray(githubPullRequests.workItemId, expiredIds))
+            .run();
+          // 不具合の項目が結んだ原因の項目も、作業項目を指す。行は残し、指す先だけを外す。消える項目を原因にしていた不具合の項目が、消えた ID を指したままにならないため。
+          // 消える項目どうしで指していても、外してから消す。更新日時は変えない。掃除は、項目自身の値の変更ではないため。
+          tx.update(workItems)
+            .set({ causedByWorkItemId: null })
+            .where(inArray(workItems.causedByWorkItemId, expiredIds))
             .run();
           return tx
             .delete(workItems)

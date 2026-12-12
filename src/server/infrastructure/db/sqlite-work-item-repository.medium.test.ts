@@ -55,6 +55,7 @@ function newItem(id: string): NewWorkItem {
     repository: null,
     source: "ui",
     status: "todo",
+    causedBy: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   };
@@ -352,6 +353,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "New body",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: changedAt,
     });
 
@@ -369,6 +371,59 @@ describe("createSqliteWorkItemRepository", () => {
     });
   });
 
+  test("keeps the cause of an item", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+
+    expect(repository.findById("bug")?.causedBy).toBe("cause");
+  });
+
+  test("has no cause for an item added without one", () => {
+    const repository = createSqliteWorkItemRepository(db);
+
+    repository.add(newItem("item-a"));
+
+    expect(repository.findById("item-a")?.causedBy).toBeNull();
+  });
+
+  test("changes the cause on update", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug" });
+
+    repository.update("bug", {
+      title: "Title",
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+      causedBy: "cause",
+      updatedAt: UPDATED_AT,
+    });
+
+    expect(repository.findById("bug")?.causedBy).toBe("cause");
+  });
+
+  test("removes the cause on update", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("cause"));
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "cause" });
+
+    repository.update("bug", {
+      title: "Title",
+      kind: "bug",
+      description: "",
+      productId: null,
+      repository: null,
+      causedBy: null,
+      updatedAt: UPDATED_AT,
+    });
+
+    expect(repository.findById("bug")?.causedBy).toBeNull();
+  });
+
   test("keeps the position, status, and creation time on update", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
@@ -380,6 +435,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "New body",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -455,6 +511,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "New body",
       productId: null,
       repository: null,
+      causedBy: null,
       updatedAt: DELETED_AT,
     });
 
@@ -611,6 +668,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "Line 1\nLine 2",
       productId: "p",
       repository: null,
+      causedBy: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -635,6 +693,7 @@ describe("createSqliteWorkItemRepository", () => {
       description: "Line 1\nLine 2",
       productId: null,
       repository: "acme/api",
+      causedBy: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -952,6 +1011,47 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT github_node_id FROM github_comments`)).toEqual([
       ["IC_alive"],
+    ]);
+  });
+
+  // 原因の項目を指す不具合の項目が残っていると、外部キーが原因の項目の削除を止める。指す先を外し、不具合の項目は残す。
+  test("clears the cause of a surviving item when the cause is purged", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(repository.findById("bug")?.causedBy).toBeNull();
+  });
+
+  test("keeps the update time of a surviving item when its cause is purged", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(repository.findById("bug")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
+  test("keeps the cause of an item whose cause is not purged", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "alive" });
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(repository.findById("bug")?.causedBy).toBe("alive");
+  });
+
+  test("purges items that point at each other's causes in one pass", () => {
+    const repository = deletedAroundThreshold();
+    repository.add({ ...newItem("bug"), kind: "bug", causedBy: "before" });
+    repository.markDeleted("bug", THRESHOLD);
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT id FROM work_items ORDER BY id`)).toEqual([
+      ["after"],
+      ["alive"],
     ]);
   });
 

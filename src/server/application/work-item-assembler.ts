@@ -1,6 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { Result } from "@/server/domain/validation";
 import {
   createWorkItem,
@@ -22,6 +23,7 @@ export type WorkItemAssembler = {
    *
    * ID と時刻は使わない。合わない入力で ID を使い切らないため。
    * プロダクトとリポジトリは、プロダクトの保存先で確かめる。
+   * 原因の項目は、作業項目の保存先で確かめる。保存先を渡さないときは、原因の項目を結べない。
    *
    * @param input 確かめる入力。
    * @param acceptedKinds 受ける種別。省くと、人の入口から足せる種別(`ADDABLE_KINDS`)。
@@ -51,10 +53,11 @@ export type WorkItemAssembler = {
  * 入口によっては、確かめた後、作る前に、足してよいかを決めるため(Issue からの追加の上限)。
  * 保存はしない。保存は、入口ごとに決める。
  *
- * @param deps プロダクトの保存先、時刻と ID の ports。
+ * @param deps プロダクトの保存先、時刻と ID の ports。作業項目の保存先は、原因の項目を引くのに使う。
  */
 export function createWorkItemAssembler(deps: {
   readonly products: Pick<ProductRepository, "findById">;
+  readonly repository?: Pick<WorkItemRepository, "findById">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
 }): WorkItemAssembler {
@@ -67,6 +70,7 @@ export function createWorkItemAssembler(deps: {
             .findById(productId)
             ?.repositories.map((repository) => repository.fullName),
         acceptedKinds,
+        (id) => deps.repository?.findById(id),
       ),
     assemble: (fields, entry) =>
       createWorkItem(

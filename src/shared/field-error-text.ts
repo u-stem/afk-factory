@@ -22,6 +22,9 @@ export function describeFieldError(error: ApiFieldError): string {
           return "選んだプロダクトは削除されました。選び直してください。";
         case "repository":
           return "このリポジトリは選べません。選び直してください。";
+        // 原因の項目の invalid_value は、結べない項目を選んだこと(ない、削除した、実装の項目でない、自分自身)と、不具合以外の項目に結ぼうとしたことを表す。
+        case "causedBy":
+          return "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。";
         default:
           return "選択肢から選んでください。";
       }

@@ -58,6 +58,7 @@ export const FIELD_LABELS = {
   kind: "種別",
   productId: "プロダクト",
   repository: "リポジトリ",
+  causedBy: "原因の項目",
   description: "説明",
   content: "修正依頼の内容",
   note: "補足",

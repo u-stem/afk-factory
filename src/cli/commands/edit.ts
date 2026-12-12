@@ -7,6 +7,7 @@ import {
   takeOne,
 } from "@/cli/command";
 import {
+  CAUSED_BY_OPTION,
   checkEditAlone,
   editDescription,
   editOption,
@@ -53,6 +54,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(editCommand, args.positionals);
   exclusive(args, "product", "no-product");
   exclusive(args, "repo", "no-repo");
+  exclusive(args, "caused-by", "no-caused-by");
   checkEditAlone(args);
   const edit = flagOption(args, "edit");
   if (edit) requireTerminal(context);
@@ -61,6 +63,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const kindText = stringOption(args, "kind");
   const productText = stringOption(args, "product");
   const repo = stringOption(args, "repo");
+  const causeText = stringOption(args, "caused-by");
 
   const input: UpdateInput = {
     ...(title === undefined ? {} : { title }),
@@ -69,19 +72,24 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     ...(repo === undefined ? {} : { repository: repo }),
     ...(flagOption(args, "no-repo") ? { repository: null } : {}),
     ...(flagOption(args, "no-product") ? { productId: null } : {}),
+    ...(flagOption(args, "no-caused-by") ? { causedBy: null } : {}),
   };
   if (productText !== undefined) {
     const products = toSafe(await context.api.listProducts());
     input.productId = resolveProduct(products, productText).id;
   }
-  if (Object.keys(input).length === 0 && !edit) {
+  if (Object.keys(input).length === 0 && causeText === undefined && !edit) {
     throw usageError(
       "変える項目を指定してください。",
-      "--title、--kind、--description、--edit、--product、--repo などで指定できます。",
+      "--title、--kind、--description、--edit、--product、--repo、--caused-by などで指定できます。",
     );
   }
 
-  const item = await createItemResolver(context.api).resolve(ref);
+  const resolver = createItemResolver(context.api);
+  const item = await resolver.resolve(ref);
+  if (causeText !== undefined) {
+    input.causedBy = (await resolver.resolve(causeText)).id;
+  }
   if (edit) {
     const current = await context.api.getWorkItem(item.id);
     if (current === undefined) throw itemNotFound();
@@ -154,6 +162,8 @@ export const editCommand: CommandSpec = {
       description: "使うリポジトリ",
     },
     "no-repo": { type: "boolean", description: "リポジトリの選びを外す" },
+    "caused-by": CAUSED_BY_OPTION,
+    "no-caused-by": { type: "boolean", description: "原因の項目の結びを外す" },
   },
   examples: [
     ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
@@ -161,6 +171,11 @@ export const editCommand: CommandSpec = {
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",
       "プロダクトとリポジトリを決める",
+    ],
+    ["afkctl edit 31 --caused-by 16", "不具合 31 の原因を項目 16 にする"],
+    [
+      "afkctl edit 31 --kind feature --no-caused-by",
+      "種別を変えるときは、原因の結びを外す",
     ],
   ],
   run,

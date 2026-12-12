@@ -23,6 +23,7 @@ import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 const OTHER_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
 const PRODUCT_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
+const CAUSE_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03f";
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
 const STARTED_AT = new Date("2026-12-04T09:00:00.000Z");
@@ -991,6 +992,25 @@ describe("tools/list", () => {
     );
   });
 
+  test.each(["add_work_item", "update_work_item"])(
+    "asks for the full UUID of the cause in %s",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(JSON.stringify(tool?.inputSchema.properties.causedBy)).toContain(
+        "Full UUID",
+      );
+    },
+  );
+
+  test("does not offer the cause in check_work_item", async () => {
+    const tool = (await listTools()).find(
+      (entry) => entry.name === "check_work_item",
+    );
+
+    expect(tool?.inputSchema.properties).not.toHaveProperty("causedBy");
+  });
+
   test("lets list_work_items filter by status and product", async () => {
     const tool = (await listTools()).find(
       (entry) => entry.name === "list_work_items",
@@ -1057,6 +1077,7 @@ describe("tools/list", () => {
       "productId",
       "repository",
       "hold",
+      "causedBy",
     ]);
   });
 
@@ -1179,6 +1200,7 @@ describe("tools/call: the use case behind each tool", () => {
             description: "",
             productId: null,
             repository: null,
+            causedBy: null,
           },
           "todo",
         ],
@@ -1203,10 +1225,32 @@ describe("tools/call: the use case behind each tool", () => {
             description: "Why",
             productId: PRODUCT_ID,
             repository: "acme/web",
+            causedBy: null,
           },
           "on_hold",
         ],
       ],
+    ],
+    [
+      "add_work_item",
+      { title: "Add it", kind: "bug", causedBy: CAUSE_ID },
+      [
+        [
+          "addWorkItem",
+          expect.objectContaining({ kind: "bug", causedBy: CAUSE_ID }),
+          "todo",
+        ],
+      ],
+    ],
+    [
+      "update_work_item",
+      { id: ID, causedBy: CAUSE_ID },
+      [["updateWorkItem", ID, { causedBy: CAUSE_ID }]],
+    ],
+    [
+      "update_work_item",
+      { id: ID, causedBy: null },
+      [["updateWorkItem", ID, { causedBy: null }]],
     ],
     [
       "add_work_item",
@@ -1361,6 +1405,7 @@ describe("tools/call: the use case behind each tool", () => {
           description: "",
           productId: null,
           repository: null,
+          causedBy: null,
         },
         "todo",
       ],

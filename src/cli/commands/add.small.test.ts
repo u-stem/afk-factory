@@ -9,11 +9,13 @@ import {
   json,
   product,
   type Route,
+  summary,
 } from "@/cli/fakes.test-support";
 import { descriptionTemplate } from "@/shared/description-template";
 
 const NEW_ID = "0192ce07-0000-7000-8000-0000000000aa";
 const STORE = product({ id: "p-store", name: "ストア" });
+const CAUSE_ID = "0192ce07-0000-7000-8000-000000000012";
 const BLOG = product({ id: "p-blog", name: "Blog" });
 
 // 足した項目を読み戻したときの答えは、頼んだとおりに足せたサーバーのものにする。`added` で、食い違うサーバーを作る。
@@ -86,6 +88,72 @@ describe("afkctl add", () => {
     expect(
       result.calls.find((call) => call.method === "POST")?.body,
     ).toMatchObject({ kind });
+  });
+
+  test("sends the id of the cause that is given by number", async () => {
+    const result = await cli(
+      ["add", "t", "--kind", "bug", "--caused-by", "12"],
+      {
+        ...routes(),
+        "GET /api/work-items": json({
+          items: [],
+          doneCount: 1,
+          doneCountByProduct: {},
+        }),
+        "GET /api/work-items/done?limit=1000": json({
+          items: [summary({ id: CAUSE_ID, number: 12, status: "done" })],
+          hasMore: false,
+        }),
+      },
+    );
+
+    expect(
+      result.calls.find((call) => call.method === "POST")?.body,
+    ).toMatchObject({ kind: "bug", causedBy: CAUSE_ID });
+  });
+
+  test("adds nothing when the cause cannot be found", async () => {
+    const result = await cli(
+      ["add", "t", "--kind", "bug", "--caused-by", "99"],
+      {
+        ...routes(),
+        "GET /api/work-items": json({
+          items: [],
+          doneCount: 0,
+          doneCountByProduct: {},
+        }),
+        "GET /api/work-items/done?limit=1000": json({
+          items: [],
+          hasMore: false,
+        }),
+      },
+    );
+
+    expect([
+      result.code,
+      result.calls.some((call) => call.method === "POST"),
+    ]).toEqual([1, false]);
+  });
+
+  test("lists the error of the cause with its name", async () => {
+    const result = await cli(["add", "t", "--caused-by", CAUSE_ID], {
+      ...routes(),
+      [`GET /api/work-items/${CAUSE_ID}`]: json(detail({ id: CAUSE_ID })),
+      "POST /api/work-items": json(
+        { errors: [{ field: "causedBy", code: "invalid_value" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain("原因の項目: ");
+  });
+
+  test("leaves the cause out of the body when it is not given", async () => {
+    const result = await cli(["add", "t"], routes());
+
+    expect(
+      result.calls.find((call) => call.method === "POST")?.body,
+    ).not.toHaveProperty("causedBy");
   });
 
   test("adds the item on hold", async () => {

@@ -49,6 +49,18 @@ function isFieldName(field: string): field is keyof typeof FIELD_LABELS {
 }
 
 /**
+ * `--caused-by` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
+ *
+ * 値は、項目の指定（番号か ID）で、`afkctl edit` の `--no-caused-by` で外す。
+ */
+export const CAUSED_BY_OPTION = {
+  type: "string",
+  value: "項目",
+  description: "原因の項目（番号か ID）。bug の項目だけが持てる",
+  candidates: "item",
+} as const satisfies OptionSpec;
+
+/**
  * 項目の内容を決めるオプション。`afkctl add` と `afkctl check` が、同じ名前と同じ意味で持つ。
  *
  * タイトルは、位置で渡す。説明をエディタで書く `--edit` と、保留で足す `--hold` は、足すコマンドだけが持つ。

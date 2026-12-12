@@ -225,14 +225,17 @@ const addWorkItemBody = z.object({
 // `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
+// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
 const addWorkItemApiBody = addWorkItemBody.extend({
   source: z.literal("cli").optional(),
   hold: z.boolean().optional(),
+  causedBy: entityId.nullable().optional(),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
+// 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
 export const updateWorkItemBody = z
   .object({
     title: z.string().optional(),
@@ -240,6 +243,7 @@ export const updateWorkItemBody = z
     description: z.string().optional(),
     productId: entityId.nullable().optional(),
     repository: z.string().nullable().optional(),
+    causedBy: entityId.nullable().optional(),
   })
   .refine(
     (body) =>
@@ -247,13 +251,14 @@ export const updateWorkItemBody = z
       body.kind !== undefined ||
       body.description !== undefined ||
       body.productId !== undefined ||
-      body.repository !== undefined,
+      body.repository !== undefined ||
+      body.causedBy !== undefined,
     // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
     // 文は MCP の入口が、そのまま誤りとして返す。
     {
       path: [],
       message:
-        "at least one of title, kind, description, productId, repository is required",
+        "at least one of title, kind, description, productId, repository, causedBy is required",
     },
   );
 

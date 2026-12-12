@@ -123,6 +123,8 @@ function setUp(
   product: Product = PRODUCT,
   /** 最後の中止の、元の PR のための理由。PR のためでなければ、null。 */
   pullRequestCancelReason: "pr_closed" | "pr_taken" | null = null,
+  /** ID で引ける、ほかの項目。原因の項目を引くのに使う。 */
+  others: readonly WorkItem[] = [],
 ) {
   const updates: { id: string; values: WorkItemUpdate }[] = [];
   let readings = 0;
@@ -131,7 +133,10 @@ function setUp(
     listUnfinished: () => [],
     listFinished: () => [],
     countFinished: () => new Map(),
-    findById: () => stored ?? undefined,
+    findById: (id) =>
+      [...others, ...(stored === null ? [] : [stored])].find(
+        (item) => item.id === id,
+      ),
     findIdByNumber: () => undefined,
     update: (id, values) => {
       updates.push({ id, values });
@@ -280,6 +285,7 @@ describe("createUpdateWorkItem", () => {
           description: "Old body",
           productId: null,
           repository: null,
+          causedBy: null,
           updatedAt: NOW,
         },
       },
@@ -678,5 +684,108 @@ describe("createUpdateWorkItem for a review item", () => {
     expect(updateWorkItem("item-a", { repository: "acme/web" })).toMatchObject({
       ok: false,
     });
+  });
+});
+
+describe("createUpdateWorkItem for the cause of a bug", () => {
+  const BUG: WorkItem = { ...ITEM, kind: "bug" };
+  const CAUSE: WorkItem = {
+    ...ITEM,
+    id: "item-cause",
+    number: 2,
+    status: "done",
+  };
+
+  test("writes the sent cause", () => {
+    const { updateWorkItem, updates } = setUp(
+      BUG,
+      null,
+      [],
+      false,
+      undefined,
+      PRODUCT,
+      null,
+      [CAUSE],
+    );
+
+    updateWorkItem("item-a", { causedBy: "item-cause" });
+
+    expect(updates.map((update) => update.values.causedBy)).toEqual([
+      "item-cause",
+    ]);
+  });
+
+  test("moves the update time when the cause changes", () => {
+    const { updateWorkItem, updates } = setUp(
+      BUG,
+      null,
+      [],
+      false,
+      undefined,
+      PRODUCT,
+      null,
+      [CAUSE],
+    );
+
+    updateWorkItem("item-a", { causedBy: "item-cause" });
+
+    expect(updates.map((update) => update.values.updatedAt)).toEqual([NOW]);
+  });
+
+  test("writes null when the cause is removed", () => {
+    const { updateWorkItem, updates } = setUp({
+      ...BUG,
+      causedBy: "item-cause",
+    });
+
+    updateWorkItem("item-a", { causedBy: null });
+
+    expect(updates.map((update) => update.values.causedBy)).toEqual([null]);
+  });
+
+  test("rejects a cause that is not found", () => {
+    const { updateWorkItem } = setUp(BUG);
+
+    expect(updateWorkItem("item-a", { causedBy: "item-gone" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "causedBy", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects a cause on an item that is not a bug", () => {
+    const { updateWorkItem } = setUp(
+      ITEM,
+      null,
+      [],
+      false,
+      undefined,
+      PRODUCT,
+      null,
+      [CAUSE],
+    );
+
+    expect(updateWorkItem("item-a", { causedBy: "item-cause" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "causedBy", code: "invalid_value" }],
+    });
+  });
+
+  test("lets the MCP entry set the cause of an item that waits for input", () => {
+    const { updateWorkItem } = setUp(
+      { ...BUG, status: "awaiting_input" },
+      null,
+      [],
+      false,
+      undefined,
+      PRODUCT,
+      null,
+      [CAUSE],
+    );
+
+    expect(updateWorkItem("item-a", { causedBy: "item-cause" }, "mcp")).toEqual(
+      { ok: true },
+    );
   });
 });

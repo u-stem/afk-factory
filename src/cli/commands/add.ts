@@ -7,6 +7,7 @@ import {
   takeOne,
 } from "@/cli/command";
 import {
+  CAUSED_BY_OPTION,
   checkEditAlone,
   chooseProduct,
   editDescription,
@@ -22,7 +23,7 @@ import { advise, type Context, printJson, println } from "@/cli/context";
 import { type CliError, failure } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
-import { nameOf } from "@/cli/resolve";
+import { createItemResolver, nameOf } from "@/cli/resolve";
 import { screenUrl } from "@/cli/screen-url";
 import {
   descriptionTemplate,
@@ -108,6 +109,12 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const description = edit ? undefined : await readDescription(args, context);
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
+  const causeText = stringOption(args, "caused-by");
+  // 原因の項目は、ほかの指定を確かめた後に引く。指定が読めなければ、何も足さない。
+  const cause =
+    causeText === undefined
+      ? undefined
+      : await createItemResolver(context.api).resolve(causeText);
   // エディタは、ほかの指定を確かめた後に開く。書いた後で、指定の誤りで捨てることにならないようにする。
   // エディタは、種別のテンプレートから始める。案内の行と、中身のない節は、送る前に取り除く。
   const written = edit
@@ -121,6 +128,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     description: written ?? "",
     productId: product?.id ?? null,
     repository: stringOption(args, "repo") ?? null,
+    ...(cause === undefined ? {} : { causedBy: cause.id }),
   };
 
   const result = await context.api.addWorkItem(input, hold);
@@ -182,6 +190,7 @@ export const addCommand: CommandSpec = {
   positionals: [{ name: "タイトル", joined: true }],
   options: {
     ...ITEM_FIELD_OPTIONS,
+    "caused-by": CAUSED_BY_OPTION,
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
@@ -191,6 +200,10 @@ export const addCommand: CommandSpec = {
   },
   examples: [
     ["afkctl add ログインのエラーを直す --kind bug", "種別を選んで足す"],
+    [
+      "afkctl add 決済の二重請求を直す --kind bug --caused-by 16",
+      "原因の項目（不具合だけが持てる）を結んで足す",
+    ],
     ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で足す"],
     [
       "afkctl add 仕様を実装する --description-file spec.md",
