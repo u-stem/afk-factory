@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { FixRereviewStore } from "@/server/application/ports/fix-rereview-store";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
+import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createStartFixRereviews } from "@/server/application/start-fix-rereviews";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -22,7 +24,9 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
+import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -647,6 +651,50 @@ describe("refusing to start a re-review after a fix", () => {
 
     expect(world.logs).toEqual([]);
   });
+});
+
+describe("the review item finished because the pull request of the origin item ended", () => {
+  // 元の項目が PR の終わりを取り込んだ直後に、レビューの項目を終わらせる(5分ごとの回を待たない)。
+  function finishReviewItems(state: "closed" | "merged") {
+    const items = createSqliteWorkItemRepository(db);
+    const runs = createSqliteRunRepository(db);
+    const origin = runs.findById("run-origin");
+    if (origin === undefined) throw new Error("No origin run");
+    createFinishReviewItemsOfPullRequest({
+      workItems: items,
+      pullRequests: createSqlitePullRequestIntakeStore(db),
+      reviews: createResolveReviewOrigin({
+        repository: items,
+        runs,
+        pullRequests: createSqlitePullRequestIntakeStore(db),
+        issues: createSqliteIssueIntakeStore(db, () => {}),
+        products: createSqliteProductRepository(db),
+      }),
+      clock: { now: () => FIX_FINISHED },
+      log: () => {},
+      onError: (error) => {
+        throw error;
+      },
+    })(origin, state);
+  }
+
+  test.each(["closed", "merged"] as const)(
+    "refuses with review_closed and never starts when the pull request was %s",
+    async (state) => {
+      seed();
+      finishReviewItems(state);
+      const { world, run } = setUp();
+
+      await run();
+
+      expect([
+        reviewItemStatus(),
+        decision("run-review-1")[0]?.[0],
+        world.reads,
+        world.mayStart,
+      ]).toEqual([[["done"]], "review_closed", 0, 0]);
+    },
+  );
 });
 
 describe("waiting to start a re-review after a fix", () => {
