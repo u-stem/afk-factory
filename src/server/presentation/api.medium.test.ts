@@ -55,6 +55,7 @@ import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -295,6 +296,13 @@ beforeEach(() => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      reviewLinks: createResolveReviewOrigin({
+        repository,
+        runs: runRepository,
+        pullRequests: createSqlitePullRequestIntakeStore(db),
+        issues: createSqliteIssueIntakeStore(db, () => {}),
+        products: productRepository,
+      }),
       settings: createSqliteFactorySettingsRepository(db),
       clock: systemClock,
     }),
@@ -752,6 +760,8 @@ describe("assembled API", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        review: null,
+        origin: null,
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,
@@ -760,6 +770,71 @@ describe("assembled API", () => {
         updatedAt: expect.any(String),
       },
     });
+  });
+
+  test("links an item to the review of its pull request, and the review back to the item", async () => {
+    const origin = await addItem();
+    const runs = createSqliteRunRepository(db);
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-1",
+      workItemId: origin,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: new Date("2026-12-04T09:00:00.000Z"),
+    });
+    runs.update("run-1", {
+      result: "succeeded",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+    });
+    db.update(workItems)
+      .set({ status: "in_review" })
+      .where(eq(workItems.id, origin))
+      .run();
+    createSqlitePullRequestIntakeStore(db).addItem({
+      item: {
+        id: "0197c5b0-0000-7000-8000-000000000001",
+        title: "acme/web#7 のレビュー",
+        kind: "review",
+        description: "",
+        productId: null,
+        repository: null,
+        source: "github_pull_request",
+        status: "todo",
+        createdAt: new Date("2026-12-04T10:00:00.000Z"),
+        updatedAt: new Date("2026-12-04T10:00:00.000Z"),
+      },
+      pullRequest: {
+        id: "PR_1",
+        repository: "acme/web",
+        repositoryId: "R_acme/web",
+        number: 7,
+        url: "https://github.com/acme/web/pull/7",
+      },
+      triggeredAt: new Date("2026-12-04T10:00:00.000Z"),
+      headSha: "a".repeat(40),
+      at: new Date("2026-12-04T10:00:00.000Z"),
+    });
+
+    expect([
+      await get(`/api/work-items/${origin}`),
+      await get("/api/work-items/0197c5b0-0000-7000-8000-000000000001"),
+    ]).toMatchObject([
+      {
+        review: {
+          id: "0197c5b0-0000-7000-8000-000000000001",
+          number: 2,
+          status: "todo",
+          findingCount: null,
+          rereviewPending: false,
+        },
+        origin: null,
+      },
+      { review: null, origin: { id: origin, number: 1 } },
+    ]);
   });
 
   test("lists the latest run of an item", async () => {

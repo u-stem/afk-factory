@@ -7,6 +7,10 @@ import type { PullRequestTarget } from "@/server/application/ports/pull-request-
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  OriginLink,
+  ReviewLink,
+} from "@/server/application/resolve-review-origin";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
@@ -192,6 +196,9 @@ function setUp(
     canceledForClosedIssue?: boolean;
     /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
     pullRequest?: PullRequestTarget;
+    /** 元の項目とレビューの項目を引く関数が返す、レビューへのリンクと元の項目へのリンク。省くと、どちらもない。 */
+    review?: ReviewLink;
+    origin?: OriginLink;
     /** 項目が最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
     pullRequestCancelReason?: "pr_closed" | "pr_taken";
     /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
@@ -316,6 +323,10 @@ function setUp(
     conflicts: { has: (id) => intake.conflictingRunIds?.includes(id) ?? false },
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
+    reviewLinks: {
+      reviewOf: () => intake.review ?? null,
+      originOf: () => intake.origin ?? null,
+    },
     settings: {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
@@ -373,6 +384,8 @@ describe("createGetWorkItem", () => {
       relabelKept: false,
       doneReason: null,
       issueClose: null,
+      review: null,
+      origin: null,
     });
   });
 
@@ -1442,5 +1455,53 @@ describe("pullRequestConflicting", () => {
     );
 
     expect(getWorkItem("id-1")?.pullRequestConflicting).toBe(false);
+  });
+});
+
+describe("the links between an item and the review of its pull request", () => {
+  const REVIEW_LINK: ReviewLink = {
+    id: "id-9",
+    number: 9,
+    status: "reported",
+    findingCount: 2,
+    rereviewPending: false,
+  };
+  const ORIGIN_LINK: OriginLink = { id: "id-2", number: 2 };
+  const REVIEW_ITEM: WorkItem = {
+    ...ITEM,
+    kind: "review",
+    source: "github_pull_request",
+  };
+
+  test("gives an item the review of its pull request", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      review: REVIEW_LINK,
+    });
+
+    expect(getWorkItem("id-1")?.review).toEqual(REVIEW_LINK);
+  });
+
+  test("gives an item no link to an origin item", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      origin: ORIGIN_LINK,
+    });
+
+    expect(getWorkItem("id-1")?.origin).toBeNull();
+  });
+
+  test("gives a review item the item that made its pull request", () => {
+    const getWorkItem = setUp(REVIEW_ITEM, undefined, null, undefined, [], {
+      origin: ORIGIN_LINK,
+    });
+
+    expect(getWorkItem("id-1")?.origin).toEqual(ORIGIN_LINK);
+  });
+
+  test("gives a review item no review of its own", () => {
+    const getWorkItem = setUp(REVIEW_ITEM, undefined, null, undefined, [], {
+      review: REVIEW_LINK,
+    });
+
+    expect(getWorkItem("id-1")?.review).toBeNull();
   });
 });

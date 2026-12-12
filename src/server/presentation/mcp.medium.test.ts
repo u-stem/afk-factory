@@ -31,6 +31,7 @@ import type {
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
+import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
@@ -150,6 +151,13 @@ beforeEach(async () => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      reviewLinks: createResolveReviewOrigin({
+        repository,
+        runs: runRepository,
+        pullRequests: createSqlitePullRequestIntakeStore(db),
+        issues: createSqliteIssueIntakeStore(db, () => {}),
+        products: productRepository,
+      }),
       settings: settingsRepository,
       clock: systemClock,
     }),

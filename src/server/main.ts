@@ -77,6 +77,7 @@ import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
@@ -1055,6 +1056,14 @@ function automatedIdle() {
     now: systemClock.now(),
   });
 }
+// ファクトリーが作った PR の項目と、その PR のレビューの項目を、互いに引く。詳細が、互いへのリンクを出すのに使う。
+const reviewLinks = createResolveReviewOrigin({
+  repository,
+  runs: runRepository,
+  pullRequests: pullRequestIntakeStore,
+  issues: issueIntakeStore,
+  products: productRepository,
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
@@ -1085,6 +1094,7 @@ const apiUseCases: ApiUseCases = {
     backoff: commentIntakeBackoff,
     conflicts: pullRequestConflicts,
     automatedIdle,
+    reviewLinks,
     settings: settingsRepository,
     clock: systemClock,
   }),

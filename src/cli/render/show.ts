@@ -19,6 +19,7 @@ import {
   OUTDATED_LABEL,
   WITHDRAW_GITHUB_NOTE,
 } from "@/shared/request-entry-text";
+import { reviewStateText } from "@/shared/review-link-text";
 import {
   rereviewFacts,
   REVIEW_POST_LABEL,
@@ -142,6 +143,13 @@ function attributes(
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }
+  // ファクトリーが作った PR のレビューの項目。番号と、画面の「レビュー」の行と同じ状態の文を出す。
+  if (detail.review !== null) {
+    add(
+      LABELS.review,
+      `#${detail.review.number} ${reviewStateText(detail.review)}`,
+    );
+  }
   add(LABELS.product, productText(detail, products));
   add(LABELS.repository, repositoryText(detail, products));
   // Issue か PR から足した項目は、入口の名前に、元の Issue か PR の表記と URL を添える。PR の行と同じ書き方にする。
@@ -153,6 +161,8 @@ function attributes(
       ? `${origin} ${issueReference(from)} ${from.url}`
       : origin,
   );
+  // レビューの項目が、レビューする PR を作った項目。
+  if (detail.origin !== null) add(LABELS.origin, `#${detail.origin.number}`);
   const at = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));

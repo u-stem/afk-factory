@@ -19,6 +19,11 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import type {
+  OriginLink,
+  ReviewLink,
+  ReviewOriginResolver,
+} from "@/server/application/resolve-review-origin";
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import {
   startBlockKind,
@@ -148,6 +153,16 @@ export type WorkItemDetail = WorkItem & {
    * 画面と CLI が、完了の理由の2文目を出すのに使う。MCP の入口には出さない。
    */
   readonly issueClose: IssueCloseState | null;
+  /**
+   * ファクトリーが作った PR の項目が、その PR のレビューの項目を持つとき、その項目へのリンク(いちばん新しい、削除していない項目)。ほかは null。
+   * 画面と `afkctl show` が、レビューへのリンクと状態を出すのに使う。MCP の入口には出さない(レビューの結果を返さないため)。
+   */
+  readonly review: ReviewLink | null;
+  /**
+   * レビューの項目が、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。
+   * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。MCP の入口には出さない。
+   */
+  readonly origin: OriginLink | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -258,6 +273,8 @@ export function createGetWorkItem(deps: {
   readonly backoff: Pick<CommentIntakeBackoff, "untilMs">;
   /** 人が頼んでいない作業を、今は始められない理由(`automatedWorkIdle`)。始められれば undefined。 */
   readonly automatedIdle: () => ReturnType<typeof automatedWorkIdle>;
+  /** 元の項目とレビューの項目を、互いに引く関数。 */
+  readonly reviewLinks: ReviewOriginResolver;
   /** 付け直しが、レビューの投稿を待つかを決める設定。 */
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly clock: Clock;
@@ -357,6 +374,12 @@ export function createGetWorkItem(deps: {
         doneReason === "no_change_needed" && issue !== null
           ? issueCloseStateOf(deps.closures.findByWorkItem(id))
           : null,
+      // レビューの項目は、元の項目へのリンクを持ち、ほかの項目は、レビューへのリンクを持つ。
+      review:
+        item.kind === "review"
+          ? null
+          : deps.reviewLinks.reviewOf(item, allRuns),
+      origin: item.kind === "review" ? deps.reviewLinks.originOf(origin) : null,
     };
   };
 }
