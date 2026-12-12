@@ -21,6 +21,7 @@ import {
 } from "@/server/application/review-label";
 import {
   type FixRereviewRefusal,
+  type FixRereviewWait,
   type FixRereviewWaitReason,
   judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
@@ -31,8 +32,23 @@ export type StartFixRereviews = () => Promise<void>;
 // 1つの指摘を扱った結果。`stop` は、この回の残りを読まないこと。`waiting` は、理由を持つ待ちの理由。
 type Handled = {
   readonly stop: boolean;
-  readonly waiting?: FixRereviewWaitReason;
+  readonly waiting?: FixRereviewWaitReason | undefined;
 };
+
+// 待つ答え(`FixRereviewWait`)ごとの、待っている理由。「PR のレビュー」が切れている間の待ちは、理由を持たない。
+const WAIT_REASONS: Readonly<
+  Record<FixRereviewWait, FixRereviewWaitReason | undefined>
+> = {
+  wait: undefined,
+  wait_label_unverified: "label_unverified",
+  wait_state_unreadable: "state_unreadable",
+};
+
+function isWait(
+  answer: FixRereviewRefusal | FixRereviewWait | null,
+): answer is FixRereviewWait {
+  return Object.hasOwn(WAIT_REASONS, String(answer));
+}
 
 // 読み直した PR の姿と、PR の状態から、判断の入力にする。開いている PR の状態を読めなかったときは `unread`。
 function pullRequestFacts(
@@ -181,13 +197,8 @@ export function createStartFixRereviews(deps: {
             ),
       pushedSha: candidate.fixRun.pushedSha,
     });
-    if (refusal === "wait") return { stop: false };
-    if (refusal === "wait_label_unverified") {
-      return { stop: false, waiting: "label_unverified" };
-    }
-    if (refusal === "wait_state_unreadable") {
-      return { stop: false, waiting: "state_unreadable" };
-    }
+    // 待つ答えは、何も書かずに次の回に回す。理由を持つ待ちは、理由を返す。
+    if (isWait(refusal)) return { stop: false, waiting: WAIT_REASONS[refusal] };
     if (refusal !== null) {
       refuse(candidate, refusal);
       return { stop: false };
