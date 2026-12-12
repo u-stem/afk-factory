@@ -88,7 +88,7 @@ type BeginResult =
 type PostedReview = {
   /** 送ったか、未送信の下書きか。 */
   readonly draft: boolean;
-  /** 本文を外した理由か、行のコメントをやめた理由。ふつうに書けたなら null。 */
+  /** 行のコメントをやめた理由。ふつうに書けたなら null。 */
   readonly reason: ReviewPostReason | null;
   /** 書いたレビューの整数の ID。 */
   readonly reviewId: number;

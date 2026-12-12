@@ -49,8 +49,10 @@ function unknownSentence(post: ReviewPostRecord): string {
 
 // 止めた理由ごとの文。
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
-  url: "止めました。レビューに、外を指すリンクがあります。",
-  local_path: "止めました。レビューに、この Mac のパスがあります。",
+  local_path:
+    "止めました。レビューに、短い名前に書き換えられない、この Mac のパスかユーザー名があります。",
+  mention_found:
+    "止めました。レビューに、コードの外の `@名前` が残りました。書き換えが落ち着かなかったときも、止めます。",
   leak_found: "止めました。レビューに、秘密の値に見えるものがあります。",
   reads_outside: "止めました。エージェントが、作業のフォルダの外を読みました。",
   reads_unknown_form:
@@ -79,12 +81,8 @@ const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
     "投稿しませんでした。ラベルを、あなたが付けたものと確かめられませんでした。",
 };
 
-// 送ったか、下書きで書いたときに、添える文。本文を外した理由と、指摘を本文にまとめた理由。
+// 送ったか、下書きで書いたときに、添える文。指摘を本文にまとめた理由。
 const POSTED_NOTES: Readonly<Record<string, string>> = {
-  comment_workflow:
-    "コメントで動くワークフローがあるため、概要と指摘は書かず、枠だけを書きました。内容は、この画面で読めます。",
-  workflow_unreadable:
-    "ワークフローを読めなかったため、概要と指摘は書かず、枠だけを書きました。内容は、この画面で読めます。",
   body_only:
     "GitHub が、指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
   commit_rejected:

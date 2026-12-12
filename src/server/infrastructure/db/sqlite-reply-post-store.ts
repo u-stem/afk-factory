@@ -266,24 +266,6 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       });
     },
 
-    screenBodies(originRunId) {
-      return db
-        .select({ body: changeRequestEntries.body })
-        .from(changeRequestEntries)
-        .innerJoin(
-          changeRequests,
-          eq(changeRequests.id, changeRequestEntries.changeRequestId),
-        )
-        .where(
-          and(
-            eq(changeRequests.originRunId, originRunId),
-            eq(changeRequestEntries.kind, "screen"),
-          ),
-        )
-        .all()
-        .map((row) => row.body);
-    },
-
     begin(target, id, at) {
       return db.transaction(
         (tx) => {
@@ -358,8 +340,8 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       db.transaction(
         (tx) => {
           updatePosting(tx, target, {
-            state: comment.state,
-            reason: comment.reason,
+            state: "posted",
+            reason: null,
             commentNodeId: comment.nodeId,
             commentUrl: comment.url,
             updatedAt: at,

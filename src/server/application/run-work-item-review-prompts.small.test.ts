@@ -182,6 +182,36 @@ describe("reviewReportPrompt", () => {
   test("states the limits of the fields", () => {
     expect(report()).toContain("20 件までの");
   });
+
+  test("tells that the text is posted to GitHub as Markdown", () => {
+    expect(report()).toContain(
+      "GitHub に、Markdown のまま書かれます。GitHub の画面で、人が読みます。",
+    );
+  });
+
+  test("tells to write a suggestion block for a finding on a line", () => {
+    expect(report()).toContain("`suggestion` の囲み");
+  });
+
+  test("tells to give a finding for the whole pull request a null path and a null line", () => {
+    expect(report()).toContain(
+      "`path` が `null` の指摘は、`null` にしてください",
+    );
+  });
+
+  test("tells a review that declined to run the code to give its finding a null path when it has none", () => {
+    expect(
+      report({ mode: "executing", executed: false, stopReason: "A script." }),
+    ).toContain(
+      "決められなければ null にしてください(PR 全体への指摘になります)",
+    );
+  });
+
+  test("no longer asks for an empty path or a line of 0", () => {
+    expect(
+      report({ mode: "executing", executed: false, stopReason: "A script." }),
+    ).not.toContain("0 にしてください");
+  });
 });
 
 describe("rereviewPrompt", () => {
@@ -287,6 +317,28 @@ describe("rereviewPrompt", () => {
 
   test("lists a finding of a whole file with no line", () => {
     expect(prompt()).toContain("2. README.md [minor]");
+  });
+
+  test("lists a finding for the whole pull request as not tied to a file", () => {
+    expect(
+      prompt({
+        previous: {
+          ...PREVIOUS,
+          report: {
+            ...PREVIOUS.report,
+            findings: [
+              {
+                path: null,
+                line: null,
+                severity: "major",
+                title: "Split it",
+                body: "",
+              },
+            ],
+          },
+        },
+      }),
+    ).toContain("1. (ファイルに結ばない) [major] Split it");
   });
 
   test("says that the previous review had no findings", () => {

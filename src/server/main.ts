@@ -102,6 +102,13 @@ import { createWithdrawChangeRequest } from "@/server/application/withdraw-chang
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
+import {
+  DATA_PLACEHOLDER,
+  HOME_PLACEHOLDER,
+  type LocalNames,
+  LOGIN_PLACEHOLDER,
+  SOURCE_PLACEHOLDER,
+} from "@/server/domain/local-names";
 import { agentEnv } from "@/server/infrastructure/agent/agent-env";
 import { createClaudeLogin } from "@/server/infrastructure/agent/claude-login";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
@@ -173,6 +180,7 @@ import {
   resolveListenPort,
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
+import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
@@ -911,7 +919,22 @@ function osUserName(): string {
     return process.env["USER"] ?? "";
   }
 }
-// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名を、ここで決めて渡す。
+// GitHub に書く文で、書き換える、この Mac のフォルダと、残ってはいけない名前。長いパスから先に当てる(`localFolderMatches`)。
+// データのフォルダの下にあるものは、データのフォルダの名前になる。ホームは、一番短いので、最後に当たる。
+// ログインのフォルダ(`dirs.login`)は、いつも、リポジトリの外のデータの置き場(`afk-factory`)の下にある。
+// データのフォルダは、開発では `afk-factory-dev` で、`AFK_FACTORY_DATA_DIR` があれば、その場所になる。ログインのフォルダは、そのどちらの下にもない。そのため、別に挙げる。
+const local: LocalNames = {
+  folders: [
+    { path: dirname(dirs.repos), placeholder: DATA_PLACEHOLDER },
+    { path: dirs.login, placeholder: LOGIN_PLACEHOLDER },
+    { path: REPOSITORY_ROOT, placeholder: SOURCE_PLACEHOLDER },
+    { path: homedir(), placeholder: HOME_PLACEHOLDER },
+  ],
+  userName: osUserName(),
+};
+// エージェントが書いた Markdown を、GitHub に書く文にする。返信とレビューの投稿が使う。
+const postTextPreparer = createPostTextPreparer();
+// ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
 const postGithubReplies = createPostGithubReplies({
   store: replyPostStore,
   comments: githubComments,
@@ -923,13 +946,10 @@ const postGithubReplies = createPostGithubReplies({
       console.log(message);
     },
   }),
-  ciExposure,
   leaks: leakScanner,
   runs: runRepository,
-  local: {
-    paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
-    userName: osUserName(),
-  },
+  local,
+  markdown: postTextPreparer,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
@@ -952,14 +972,11 @@ const postPullRequestReviews = createPostPullRequestReviews({
       console.log(message);
     },
   }),
-  ciExposure,
   leaks: leakScanner,
   workItems: repository,
   products: productRepository,
-  local: {
-    paths: [homedir(), dirname(dirs.repos), dirs.login, REPOSITORY_ROOT],
-    userName: osUserName(),
-  },
+  local,
+  markdown: postTextPreparer,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,

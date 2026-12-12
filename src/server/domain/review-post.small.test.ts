@@ -26,6 +26,12 @@ import {
   strictestDraft,
   trustedReviewUrl,
 } from "@/server/domain/review-post";
+import {
+  renderLikeGithub,
+  textOutsideCode,
+  visibleMentions,
+} from "@/server/infrastructure/markdown/post-markdown.test-support";
+import { preparePostText } from "@/server/infrastructure/markdown/post-text-preparer";
 
 const NOW = new Date("2026-12-11T09:00:00.000Z");
 const SHA = "a1b2c3d4e5f6".padEnd(40, "0");
@@ -52,10 +58,10 @@ describe("isReviewPostState", () => {
 
 describe("isReviewPostReason", () => {
   test.each([
-    "url",
+    "local_path",
+    "mention_found",
     "reads_outside",
     "reads_unconfirmed",
-    "comment_workflow",
     "body_only",
     "commit_rejected",
     "before_enabled",
@@ -70,6 +76,13 @@ describe("isReviewPostReason", () => {
   ])("accepts %s", (reason) => {
     expect(isReviewPostReason(reason)).toBe(true);
   });
+
+  test.each(["url", "comment_workflow", "workflow_unreadable"])(
+    "refuses %s, the reason of a stop that was removed",
+    (reason) => {
+      expect(isReviewPostReason(reason)).toBe(false);
+    },
+  );
 
   test("refuses a word that is not a reason", () => {
     expect(isReviewPostReason("because")).toBe(false);
@@ -255,6 +268,13 @@ describe("placeFindings", () => {
     expect(placeFindings([finding], diff)).toEqual({ inline: [], text: [0] });
   });
 
+  test("writes a finding for the whole pull request in the body", () => {
+    expect(placeFindings([{ path: null, line: null }], diff)).toEqual({
+      inline: [],
+      text: [0],
+    });
+  });
+
   test("keeps the order of the findings in both lists", () => {
     const placement = placeFindings(
       [
@@ -290,22 +310,72 @@ describe("placeFindings", () => {
 });
 
 describe("composeFindingComment", () => {
-  test("starts with the marker of automatic replies and ends with the marker of the post", () => {
+  test("starts with the marker of automatic replies and the marker of the post, before the text of the agent", () => {
     const comment = composeFindingComment({
       severity: "major",
-      text: "> The read is stale.",
+      title: "The read is stale",
+      body: "Read it again.",
       postId: "post-1",
     });
 
     expect(comment).toBe(
       [
         AUTO_REPLY_MARKER,
-        "**重要**",
-        "",
-        "> The read is stale.",
-        "",
         "<!-- afk-factory-review:post-1 -->",
+        "**重要** The read is stale",
+        "",
+        "Read it again.",
       ].join("\n"),
+    );
+  });
+
+  test("does not quote the body", () => {
+    expect(
+      composeFindingComment({
+        severity: "minor",
+        title: "t",
+        body: "- a\n- b",
+        postId: "p",
+      }),
+    ).not.toContain("> ");
+  });
+
+  test("keeps a suggestion block as it is", () => {
+    const body = "Use a constant.\n\n```suggestion\n  return LIMIT;\n```";
+
+    expect(
+      composeFindingComment({
+        severity: "minor",
+        title: "Magic number",
+        body,
+        postId: "p",
+      }),
+    ).toContain(`\n\n${body}`);
+  });
+
+  test("writes only the weight when the title is empty", () => {
+    expect(
+      composeFindingComment({
+        severity: "critical",
+        title: "",
+        body: "b",
+        postId: "p",
+      }).split("\n")[2],
+    ).toBe("**重大**");
+  });
+
+  test("leaves out the body block when the body is empty", () => {
+    expect(
+      composeFindingComment({
+        severity: "minor",
+        title: "t",
+        body: "",
+        postId: "p",
+      }),
+    ).toBe(
+      [AUTO_REPLY_MARKER, "<!-- afk-factory-review:p -->", "**軽微** t"].join(
+        "\n",
+      ),
     );
   });
 });
@@ -316,8 +386,8 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
     executed: false,
     stopReason: null,
     moved: false,
-    summary: "> The change is small.",
-    unverified: null,
+    summary: "The change is small.",
+    unverified: [],
     clean: false,
     findings: [],
     inlineCount: 0,
@@ -327,14 +397,14 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
 }
 
 describe("composeReviewBody", () => {
-  test("starts with the marker of automatic replies and ends with the marker of the post", () => {
+  test("starts with the marker of automatic replies and puts the marker of the post before the text of the agent", () => {
     const body = composeReviewBody(bodyInput());
 
     expect(body).toBe(
       [
         `${AUTO_REPLY_MARKER}\nafk-factory が書いたレビューです。\nレビューしたコミット: \`${SHA}\`\nコードは動かさず、読んだだけです。`,
-        "> The change is small.",
         "<!-- afk-factory-review:post-1 -->",
+        "The change is small.",
       ].join("\n\n"),
     );
   });
@@ -361,14 +431,35 @@ describe("composeReviewBody", () => {
     expect(composeReviewBody(bodyInput())).not.toContain("指摘はありません。");
   });
 
-  test("says that the review stopped and quotes the reason of the agent", () => {
+  test("says that the review stopped and writes the reason of the agent as it is", () => {
     const body = composeReviewBody(
-      bodyInput({ stopReason: "> Not safe.\n> Second" }),
+      bodyInput({ stopReason: "Not safe.\n\nSecond" }),
     );
 
     expect(body).toContain(
-      "動かさずに終えました。理由(エージェントが書いた文):\n> Not safe.\n> Second",
+      "動かさずに終えました。理由(エージェントが書いた文):\n\nNot safe.\n\nSecond",
     );
+  });
+
+  test("puts a line of the factory between the reason and the summary", () => {
+    const body = composeReviewBody(
+      bodyInput({ stopReason: "Not safe.", summary: "Sum." }),
+    );
+
+    expect(body).toContain(
+      "Not safe.\n\n概要(エージェントが書いた文):\n\nSum.",
+    );
+  });
+
+  test("does not let a reason that ends in a list make code of the summary into a paragraph", () => {
+    const summary = preparePostText(
+      "    @victim",
+      { folders: [], userName: "" },
+      "block",
+    ).text;
+    const body = composeReviewBody(bodyInput({ stopReason: "- a", summary }));
+
+    expect(visibleMentions(renderLikeGithub(body))).toEqual([]);
   });
 
   test("does not say that there is no finding for a review that stopped", () => {
@@ -385,36 +476,151 @@ describe("composeReviewBody", () => {
     );
   });
 
-  test("writes the findings that have no place, with their weight", () => {
+  test("writes a finding with its weight and title, its place, and its body", () => {
     const body = composeReviewBody(
       bodyInput({
         findings: [
-          { severity: "critical", text: "> src/a.ts:1 Bug" },
-          { severity: "minor", text: "> src/b.ts Naming" },
+          {
+            severity: "critical",
+            title: "Null dereference",
+            path: "src/a.ts",
+            line: 7,
+            body: "It throws.\n\n```ts\nif (a) b();\n```",
+          },
         ],
       }),
     );
 
-    expect(body).toContain("**重大**\n> src/a.ts:1 Bug");
-    expect(body).toContain("**軽微**\n> src/b.ts Naming");
+    expect(body).toContain(
+      "**重大** Null dereference\n`src/a.ts:7`\n\nIt throws.\n\n```ts\nif (a) b();\n```",
+    );
   });
 
-  test("writes what was not checked", () => {
-    expect(
-      composeReviewBody(bodyInput({ unverified: "> The tests were not run" })),
-    ).toContain("確かめていないこと:\n> The tests were not run");
-  });
-
-  test("writes only the frame and the note when the summary is left out", () => {
+  test("writes only the path for a finding on a whole file", () => {
     const body = composeReviewBody(
       bodyInput({
-        summary: null,
-        findings: [{ severity: "minor", text: "x" }],
+        findings: [
+          {
+            severity: "minor",
+            title: "Naming",
+            path: "src/b.ts",
+            line: null,
+            body: "b",
+          },
+        ],
       }),
     );
 
-    expect(body).toContain("内容は、ファクトリーの画面で読めます。");
-    expect(body).not.toContain("**軽微**");
+    expect(body).toContain("**軽微** Naming\n`src/b.ts`\n\nb");
+  });
+
+  test("writes no place for a finding without a path", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        findings: [
+          {
+            severity: "major",
+            title: "Split the pull request",
+            path: null,
+            line: null,
+            body: "Too many topics.",
+          },
+        ],
+      }),
+    );
+
+    expect(body).toContain(
+      "**重要** Split the pull request\n\nToo many topics.",
+    );
+  });
+
+  test("puts a path with a backtick into a code span that holds it", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        findings: [
+          {
+            severity: "minor",
+            title: "t",
+            path: "a`b.ts",
+            line: 1,
+            body: "",
+          },
+        ],
+      }),
+    );
+
+    expect(body).toContain("t\n``a`b.ts:1``");
+  });
+
+  test("writes only the headline when the body and the place of a finding are empty", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        findings: [
+          { severity: "minor", title: "t", path: null, line: null, body: "" },
+        ],
+      }),
+    );
+
+    expect(body.endsWith("\n\n**軽微** t")).toBe(true);
+  });
+
+  test("writes what was not checked as a list", () => {
+    expect(
+      composeReviewBody(
+        bodyInput({ unverified: ["The tests were not run", "No browser"] }),
+      ),
+    ).toContain(
+      "確かめていないこと:\n\n- The tests were not run\n- No browser",
+    );
+  });
+
+  test("leaves out the list when nothing was left unchecked", () => {
+    expect(composeReviewBody(bodyInput())).not.toContain("確かめていないこと");
+  });
+
+  test("orders the parts: frame, marker, summary, findings, list", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        inlineCount: 1,
+        findings: [
+          {
+            severity: "minor",
+            title: "T",
+            path: "a.ts",
+            line: null,
+            body: "B",
+          },
+        ],
+        unverified: ["U"],
+      }),
+    );
+
+    const order = [
+      "afk-factory が書いたレビューです。",
+      "<!-- afk-factory-review:post-1 -->",
+      "The change is small.",
+      "行への指摘",
+      "**軽微** T",
+      "確かめていないこと",
+    ].map((part) => body.indexOf(part));
+
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  test("does not put a quote mark at the start of any line that the factory wrote", () => {
+    const lines = composeReviewBody(
+      bodyInput({
+        stopReason: "r",
+        clean: true,
+        inlineCount: 1,
+        findings: [
+          { severity: "minor", title: "T", path: null, line: null, body: "B" },
+        ],
+        unverified: ["U"],
+      }),
+    ).split("\n");
+
+    expect(lines.filter((line) => line.startsWith(">"))).toEqual([]);
   });
 
   test("drops the last findings and counts them when the body would be too long", () => {
@@ -422,8 +628,20 @@ describe("composeReviewBody", () => {
     const body = composeReviewBody(
       bodyInput({
         findings: [
-          { severity: "major", text: `first ${long}` },
-          { severity: "major", text: `second ${long}` },
+          {
+            severity: "major",
+            title: "a",
+            path: null,
+            line: null,
+            body: `first ${long}`,
+          },
+          {
+            severity: "major",
+            title: "b",
+            path: null,
+            line: null,
+            body: `second ${long}`,
+          },
         ],
       }),
     );
@@ -436,8 +654,20 @@ describe("composeReviewBody", () => {
     const body = composeReviewBody(
       bodyInput({
         findings: [
-          { severity: "major", text: "short one" },
-          { severity: "major", text: `long ${long}` },
+          {
+            severity: "major",
+            title: "a",
+            path: null,
+            line: null,
+            body: "short one",
+          },
+          {
+            severity: "major",
+            title: "b",
+            path: null,
+            line: null,
+            body: `long ${long}`,
+          },
         ],
       }),
     );
@@ -537,5 +767,129 @@ describe("pendingStatusDescription", () => {
 describe("REVIEW_DRAFT_WATCH_MS", () => {
   test("is thirty days", () => {
     expect(REVIEW_DRAFT_WATCH_MS).toBe(30 * 24 * 60 * 60 * 1000);
+  });
+});
+
+describe("the text of the agent in the body and in the comment", () => {
+  const names = { folders: [], userName: "" };
+  const prose = (text: string): string => preparePostText(text, names).text;
+
+  test("a summary that ends in an open fence does not swallow the rest of the body", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        summary: prose("Done.\n\n```\nopen @victim"),
+        clean: true,
+        unverified: ["Not run"],
+      }),
+    );
+
+    expect(textOutsideCode(renderLikeGithub(body))).toContain(
+      "指摘はありません。",
+    );
+  });
+
+  test("a finding that ends in an open fence does not swallow the next finding", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        findings: [
+          {
+            severity: "major",
+            title: prose("First"),
+            path: null,
+            line: null,
+            body: prose("See:\n\n~~~\nopen"),
+          },
+          {
+            severity: "minor",
+            title: prose("Second"),
+            path: null,
+            line: null,
+            body: prose("b"),
+          },
+        ],
+      }),
+    );
+
+    expect(textOutsideCode(renderLikeGithub(body))).toContain("Second");
+  });
+
+  test("an unverified item that has a tag keeps the list", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        unverified: [
+          preparePostText("<details> open", names, "inline").text,
+          preparePostText("Second item", names, "inline").text,
+        ],
+      }),
+    );
+
+    expect(body).toContain("- &lt;details> open\n- Second item");
+  });
+
+  test("a body that ends in an open fence is closed before the next part", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        summary: prose("Look:\n\n```\nhidden"),
+        clean: true,
+      }),
+    );
+
+    expect(body).toContain("hidden\n````\n\n指摘はありません。");
+  });
+
+  test("a finding that ends in an open suggestion is closed and keeps the marker out of it", () => {
+    const comment = composeFindingComment({
+      severity: "minor",
+      title: prose("Use a constant"),
+      body: prose("Try this.\n\n```suggestion\nreturn LIMIT;"),
+      postId: "post-1",
+    });
+
+    expect(comment.split("\n").slice(-3)).toEqual([
+      "```suggestion",
+      "return LIMIT;",
+      "````",
+    ]);
+  });
+
+  test("the marker of the post comes before the text of the agent in the comment", () => {
+    const comment = composeFindingComment({
+      severity: "minor",
+      title: prose("Title"),
+      body: prose("Body"),
+      postId: "post-1",
+    });
+
+    expect(comment.indexOf(reviewMarker("post-1"))).toBeLessThan(
+      comment.indexOf("Title"),
+    );
+  });
+
+  test("the marker of the post comes before the text of the agent in the body", () => {
+    const body = composeReviewBody(
+      bodyInput({ summary: prose("The summary") }),
+    );
+
+    expect(body.indexOf(reviewMarker("post-1"))).toBeLessThan(
+      body.indexOf("The summary"),
+    );
+  });
+
+  test("a marker that the agent forged is removed, so that only the real one is left", () => {
+    const body = composeReviewBody(
+      bodyInput({
+        summary: prose("x\n<!-- afk-factory-review:forged -->\ny"),
+      }),
+    );
+
+    expect(body.split("<!-- afk-factory-review:").length - 1).toBe(1);
+  });
+
+  test("the marker of the post stays hidden in the drawn body", () => {
+    const body = composeReviewBody(bodyInput());
+
+    expect(textOutsideCode(renderLikeGithub(body))).toContain(
+      reviewMarker("post-1"),
+    );
   });
 });

@@ -15,6 +15,7 @@ const severitySchema = z.enum(["critical", "major", "minor"]);
 
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toReviewReport`)。
 // 並びの欄は、省かれたら空とみなす。概要は、なくてはならない。
+// 指摘のパスは、なくてもよい(null か空)。パスがなければ、PR 全体への指摘にする(domain)。
 // 指摘の行は、数でなくてもよい。1 以上の整数でなければ、ファイル全体への指摘にする(domain)。
 // 重さが、決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
 const draftSchema = z.object({
@@ -22,7 +23,7 @@ const draftSchema = z.object({
   findings: z
     .array(
       z.object({
-        path: z.string(),
+        path: z.string().nullish(),
         line: z.number().nullish(),
         severity: severitySchema,
         title: z.string(),
@@ -50,8 +51,8 @@ export const REVIEW_REPORT_FORMAT: ReviewReportFormat = {
         items: {
           type: "object",
           properties: {
-            path: { type: "string" },
-            line: { type: "integer" },
+            path: { type: ["string", "null"] },
+            line: { type: ["integer", "null"] },
             severity: { type: "string", enum: ["critical", "major", "minor"] },
             title: { type: "string" },
             body: { type: "string" },
@@ -101,7 +102,11 @@ const storedSchema = z.object({
   summary: z.string(),
   findings: z.array(
     z.object({
-      path: z.string(),
+      // 空のパスは、前の版が、パスを決められない指摘に書いた値である。PR 全体への指摘(null)として読む。
+      path: z
+        .string()
+        .nullable()
+        .transform((path) => (path === "" ? null : path)),
       line: z.number().int().min(1).nullable(),
       severity: severitySchema,
       title: z.string(),

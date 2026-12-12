@@ -130,11 +130,24 @@ describe("ReviewResultView", () => {
     expect(render(REPORT)).toContain("重要");
   });
 
-  test("shows the body of a finding as plain text that keeps its line breaks", () => {
-    expect(render(REPORT)).toContain("whitespace-pre-wrap");
+  test("shows the location of a finding for the whole pull request as a word", () => {
+    expect(
+      text({
+        ...REPORT,
+        findings: [
+          {
+            path: null,
+            line: null,
+            severity: "major",
+            title: "Split it",
+            body: "Too much.",
+          },
+        ],
+      }),
+    ).toContain("PR 全体");
   });
 
-  test("does not read a finding as Markdown", () => {
+  test("shows the body of a finding as Markdown", () => {
     const html = render({
       ...REPORT,
       findings: [
@@ -143,12 +156,58 @@ describe("ReviewResultView", () => {
           line: 1,
           severity: "minor",
           title: "t",
-          body: "[link](https://example.com) and **bold**",
+          body: "A **bold** word and `code`.\n\n- one\n- two",
         },
       ],
     });
 
-    expect(html).toContain("[link](https://example.com) and **bold**");
+    expect(html).toContain("<strong>bold</strong>");
+  });
+
+  test("shows a list of the body of a finding as a list", () => {
+    const html = render({
+      ...REPORT,
+      findings: [
+        {
+          path: "a.ts",
+          line: 1,
+          severity: "minor",
+          title: "t",
+          body: "- one\n- two",
+        },
+      ],
+    });
+
+    expect(html).toContain("<li>one</li>");
+  });
+
+  test("shows the summary as Markdown", () => {
+    expect(render({ ...REPORT, summary: "A `code` word." })).toContain(
+      "<code>code</code>",
+    );
+  });
+
+  test("shows an item that was not checked as Markdown", () => {
+    expect(
+      render({ ...REPORT, unverified: ["The `tests` were not run"] }),
+    ).toContain("<code>tests</code>");
+  });
+
+  test("does not make a link that can be pressed", () => {
+    const html = render({
+      ...REPORT,
+      findings: [
+        {
+          path: "a.ts",
+          line: 1,
+          severity: "minor",
+          title: "t",
+          body: "[link](https://evil.example/x)",
+        },
+      ],
+    });
+
+    expect(html).not.toContain('href="https://evil.example/x"');
   });
 
   test("shows the mode of a read-only review", () => {

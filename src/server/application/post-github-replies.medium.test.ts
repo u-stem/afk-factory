@@ -15,7 +15,6 @@ import {
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
-import { UNREADABLE, type WorkflowRead } from "@/server/domain/ci-exposure";
 import {
   FAILURE_NOTICE,
   MAX_POST_ATTEMPTS,
@@ -37,6 +36,7 @@ import {
 import { changeRequestEntries } from "@/server/infrastructure/db/schema";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 
 const START = new Date(FINISHED_AT.getTime() + 60_000);
 const OTHER_SHA = "f".repeat(40);
@@ -60,12 +60,6 @@ type Thread = { readonly threadId: string; readonly body: string };
 type Conversation = { readonly pullRequestId: string; readonly body: string };
 
 // 偽の ports が答える値と、受けた呼び出し。各テストは、必要なものだけを差し替える。
-type WorkflowsAnswer = Awaited<
-  ReturnType<
-    Parameters<typeof createPostGithubReplies>[0]["ciExposure"]["readWorkflows"]
-  >
->;
-
 type HeadAnswer = Awaited<ReturnType<GithubComments["readPullRequestHead"]>>;
 
 type PullRequestAnswer = Awaited<ReturnType<GithubComments["readPullRequest"]>>;
@@ -77,12 +71,10 @@ type Config = {
     | ((fullName: string, number: number) => PullRequestAnswer);
   // 書き込みの直前に、もう一度読む PR の印。関数なら、読むたびに呼ぶ。
   head: HeadAnswer | (() => HeadAnswer);
-  // 既定のブランチのワークフロー。
-  workflows: WorkflowsAnswer;
-  // ファクトリーが push したコミットのワークフロー。
-  headWorkflows: WorkflowsAnswer;
   write: (call: Thread | Conversation) => WriteAnswer | Promise<WriteAnswer>;
   leak: LeakScanResult<PrTextLeakFinding>;
+  // この Mac のフォルダと、書き換える先の名前。
+  folders: readonly { path: string; placeholder: string }[];
 };
 
 function pullRequestOf(
@@ -124,8 +116,6 @@ function setUp(
   const config: Config = {
     pullRequest: pullRequestOf(),
     head: headOf(),
-    workflows: { ok: true, value: [] },
-    headWorkflows: { ok: true, value: [] },
     write: (call) => ({
       ok: true,
       comment: {
@@ -137,12 +127,18 @@ function setUp(
       },
     }),
     leak: { kind: "clean" },
+    folders: [
+      {
+        path: "/Users/alice/.local/share/afk",
+        placeholder: "AFK_FACTORY_DATA",
+      },
+      { path: "/Users/alice", placeholder: "~" },
+    ],
     ...overrides,
   };
   const posted: (Thread | Conversation)[] = [];
   const reads: string[] = [];
   const headReads: string[] = [];
-  const workflowReads: string[] = [];
   const scans: { title: string; body: string }[] = [];
   const logs: string[] = [];
   const pauses: number[] = [];
@@ -173,14 +169,6 @@ function setUp(
         return config.write(input);
       },
     },
-    ciExposure: {
-      readWorkflows: async (fullName, commit) => {
-        workflowReads.push(
-          commit === undefined ? fullName : `${fullName}@${commit}`,
-        );
-        return commit === undefined ? config.workflows : config.headWorkflows;
-      },
-    },
     leaks: {
       scanText: async ({ title, body }) => {
         scans.push({ title, body });
@@ -188,7 +176,8 @@ function setUp(
       },
     },
     runs: createSqliteRunRepository(db),
-    local: { paths: ["/Users/alice"], userName: "alice" },
+    local: { folders: config.folders, userName: "alice" },
+    markdown: createPostTextPreparer(),
     clock: { now: () => now },
     // 本当には眠らない。呼ばれた長さだけを控える。
     pause: async (ms) => {
@@ -208,7 +197,6 @@ function setUp(
     posted,
     reads,
     headReads,
-    workflowReads,
     scans,
     logs,
     pauses,
@@ -254,7 +242,7 @@ describe("a reply to a review comment", () => {
     expect(posted).toEqual([
       {
         threadId: "THREAD_e1",
-        body: "[自動返信]\n`0123456` で対応しました。\n\n> ボタンの色を青にしました。",
+        body: "[自動返信]\n`0123456` で対応しました。\n\nボタンの色を青にしました。",
       },
     ]);
   });
@@ -321,7 +309,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n> 理由は次のとおりです。",
+        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n理由は次のとおりです。",
       },
     ]);
   });
@@ -343,7 +331,7 @@ describe("a reply to a comment in the conversation or to a review", () => {
     expect(posted).toEqual([
       {
         pullRequestId: "PR_node",
-        body: "[自動返信]\n対応を見送りました。\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n> 方針に合いません。",
+        body: "[自動返信]\n対応を見送りました。\n返信先: https://github.com/acme/web/pull/7#pullrequestreview-100\n\n方針に合いません。",
       },
     ]);
   });
@@ -421,277 +409,7 @@ describe("the entries that a person typed on the screen", () => {
   });
 });
 
-describe("the gate of the workflows", () => {
-  const workflow = (triggers: readonly string[]): WorkflowRead => ({
-    path: ".github/workflows/a.yml",
-    triggers,
-    writePermissions: [],
-  });
-
-  test.each([
-    "issue_comment",
-    "pull_request_review_comment",
-    "pull_request_review",
-  ])("posts the frame only when a workflow runs on %s", async (trigger) => {
-    const { post, posted } = setUp({
-      workflows: { ok: true, value: [workflow([trigger])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(posted.map((call) => call.body)).toEqual([
-      "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n内容は、ファクトリーの画面で読めます。",
-    ]);
-  });
-
-  test("records the frame only with its reason", async () => {
-    const { post } = setUp({
-      workflows: { ok: true, value: [workflow(["issue_comment"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "comment_workflow"],
-    ]);
-  });
-
-  test("posts the frame only when the workflows cannot be read", async () => {
-    const { post } = setUp({ workflows: { ok: true, value: UNREADABLE } });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "workflow_unreadable"],
-    ]);
-  });
-
-  test("posts the frame only when one of the files cannot be read", async () => {
-    const { post } = setUp({
-      workflows: {
-        ok: true,
-        value: [{ path: ".github/workflows/x.yml", triggers: UNREADABLE }],
-      },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "workflow_unreadable"],
-    ]);
-  });
-
-  test("leaves the text of the agent out of the frame only", async () => {
-    const { post, posted, scans } = setUp({
-      workflows: { ok: true, value: [workflow(["issue_comment"])] },
-    });
-    seed({
-      entries: [
-        {
-          id: "e1",
-          kind: "issue_comment",
-          reply: { kind: "answer", body: "本文の目印 MARKER-TEXT" },
-        },
-      ],
-    });
-
-    await post();
-
-    expect([JSON.stringify(posted).includes("MARKER"), scans]).toEqual([
-      false,
-      [],
-    ]);
-  });
-
-  test("posts the text when no workflow runs on a comment", async () => {
-    const { post, posted } = setUp({
-      workflows: { ok: true, value: [workflow(["push", "pull_request"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(posted[0]?.body).toContain("Reply to e1");
-  });
-
-  test("reads the workflows at the commit that the factory pushed, too", async () => {
-    const { post, workflowReads } = setUp();
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(workflowReads.at(-1)).toBe(`acme/web@${PUSHED_SHA}`);
-  });
-
-  test("posts the frame only when only the pushed commit has a workflow on a comment", async () => {
-    const { post, posted } = setUp({
-      headWorkflows: { ok: true, value: [workflow(["issue_comment"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(posted.map((call) => call.body)).toEqual([
-      "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n内容は、ファクトリーの画面で読めます。",
-    ]);
-  });
-
-  test("records the reason when only the pushed commit has a workflow on a comment", async () => {
-    const { post } = setUp({
-      headWorkflows: { ok: true, value: [workflow(["pull_request_review"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "comment_workflow"],
-    ]);
-  });
-
-  test("posts the frame only when the pushed commit cannot be read", async () => {
-    const { post } = setUp({ headWorkflows: { ok: true, value: UNREADABLE } });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "workflow_unreadable"],
-    ]);
-  });
-
-  test("takes the workflow on a comment over a side that cannot be read", async () => {
-    const { post } = setUp({
-      workflows: { ok: true, value: UNREADABLE },
-      headWorkflows: { ok: true, value: [workflow(["issue_comment"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "comment_workflow"],
-    ]);
-  });
-
-  test("posts the text only when both sides are clear", async () => {
-    const { post, posted } = setUp({
-      workflows: { ok: true, value: [workflow(["push"])] },
-      headWorkflows: { ok: true, value: [workflow(["pull_request"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(posted[0]?.body).toContain("Reply to e1");
-  });
-
-  test("reads the trigger names without regard to letter case", async () => {
-    const { post } = setUp({
-      headWorkflows: { ok: true, value: [workflow(["Issue_Comment"])] },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(records().map((row) => row.slice(0, 3))).toEqual([
-      ["e1", "posted_frame_only", "comment_workflow"],
-    ]);
-  });
-
-  test("posts nothing and records nothing when gh cannot read the pushed commit", async () => {
-    const { post, posted } = setUp({
-      headWorkflows: { ok: false, failure: "gh_network" },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect([posted, records()]).toEqual([[], []]);
-  });
-
-  test("holds off for a while after a rate limit of the pushed commit", async () => {
-    const { config, post, workflowReads } = setUp({
-      headWorkflows: { ok: false, failure: "gh_rate_limited" },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-    await post();
-    config.headWorkflows = { ok: true, value: [] };
-    after(RATE_LIMIT_BACKOFF_MS - 1);
-
-    await post();
-
-    expect(workflowReads).toHaveLength(2);
-  });
-
-  test("reads the workflows of the repository of the pull request", async () => {
-    const { post, workflowReads } = setUp();
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect(workflowReads).toEqual(["acme/web", `acme/web@${PUSHED_SHA}`]);
-  });
-
-  test("posts nothing and records nothing when gh cannot read the workflows", async () => {
-    const { post, posted } = setUp({
-      workflows: { ok: false, failure: "gh_network" },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-
-    await post();
-
-    expect([posted, records()]).toEqual([[], []]);
-  });
-
-  test("tries again on the next round when gh could not read the workflows", async () => {
-    const { config, post, posted } = setUp({
-      workflows: { ok: false, failure: "gh_network" },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-    await post();
-    config.workflows = { ok: true, value: [] };
-    after(READ_RETRY_BASE_MS);
-
-    await post();
-
-    expect(posted).toHaveLength(1);
-  });
-
-  test("holds off for a while after a rate limit of the workflows", async () => {
-    const { config, post, workflowReads } = setUp({
-      workflows: { ok: false, failure: "gh_rate_limited" },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-    await post();
-    config.workflows = { ok: true, value: [] };
-    after(RATE_LIMIT_BACKOFF_MS - 1);
-
-    await post();
-
-    expect(workflowReads).toHaveLength(1);
-  });
-
-  test("goes on after the rate limit has passed", async () => {
-    const { config, post, posted } = setUp({
-      workflows: { ok: false, failure: "gh_rate_limited" },
-    });
-    seed({ entries: [{ id: "e1", kind: "issue_comment" }] });
-    await post();
-    config.workflows = { ok: true, value: [] };
-    after(RATE_LIMIT_BACKOFF_MS);
-
-    await post();
-
-    expect(posted).toHaveLength(1);
-  });
-});
-
-describe("the gate of the rendering", () => {
+describe("the text of the reply", () => {
   function replying(body: string): SeededEntry {
     return {
       id: "e1",
@@ -700,40 +418,29 @@ describe("the gate of the rendering", () => {
     };
   }
 
-  test("makes a mention, a reference and a slash command inert", async () => {
+  const MARKDOWN = [
+    "### 原因",
+    "",
+    "- `a.ts` の **二重の読み出し**",
+    "- [設計の文書](https://example.com/design)",
+    "",
+    "```ts",
+    "const a = 1;",
+    "```",
+  ].join("\n");
+
+  test("writes the answer as the Markdown that the agent wrote, after the frame", async () => {
     const { post, posted } = setUp();
-    seed({ entries: [replying("@user fixes #1\n/deploy now")] });
+    seed({ entries: [replying(MARKDOWN)] });
 
     await post();
 
-    expect(posted[0]?.body).toContain("> `@user` fixes `#1`\n> `/deploy` now");
+    expect(posted[0]?.body).toBe(
+      `[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n${MARKDOWN}`,
+    );
   });
 
-  test.each([
-    "bors merge",
-    "bors r+",
-    "ok to test",
-    "test this please",
-    "/deploy",
-    "@dependabot merge",
-    "/retest",
-  ])(
-    "lets no line of the comment begin with the agent's %j",
-    async (command) => {
-      const { post, posted } = setUp();
-      seed({ entries: [replying(`${command}\n\n${command} now\n${command}`)] });
-
-      await post();
-
-      expect(
-        (posted[0]?.body ?? "")
-          .split("\n")
-          .filter((line) => line.startsWith(command.slice(0, 3))),
-      ).toEqual([]);
-    },
-  );
-
-  test("leaves only the lines of the frame outside the quote", async () => {
+  test("does not quote any line of the comment", async () => {
     const { post, posted } = setUp();
     seed({ entries: [replying("理由\n\n別の段落\nbors merge")] });
 
@@ -742,58 +449,92 @@ describe("the gate of the rendering", () => {
     expect(
       (posted[0]?.body ?? "")
         .split("\n")
-        .filter((line) => !line.startsWith("> ")),
-    ).toEqual([
-      "[自動返信]",
-      "質問に回答します。",
-      "返信先: https://github.com/acme/web/pull/7#issuecomment-100",
-      "",
+        .filter((line) => line.startsWith(">")),
+    ).toEqual([]);
+  });
+
+  test("wraps a mention in a code span", async () => {
+    const { post, posted } = setUp();
+    seed({
+      entries: [replying("@user に聞いてください。@types/node も要ります。")],
+    });
+
+    await post();
+
+    expect(posted[0]?.body).toContain(
+      "`@user` に聞いてください。`@types/node` も要ります。",
+    );
+  });
+
+  test("leaves a reference as the agent wrote it", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [replying("fixes #1 and owner/repo#2")] });
+
+    await post();
+
+    expect(posted[0]?.body).toContain("fixes #1 and owner/repo#2");
+  });
+
+  test("keeps a slash command at the start of a line from acting as a command", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [replying("fixes #1\n/deploy now")] });
+
+    await post();
+
+    expect(posted[0]?.body).toContain("fixes #1\n\\/deploy now");
+  });
+
+  test("leaves a suggestion block that has a mention as it is", async () => {
+    const { post, posted } = setUp();
+    const block = "```suggestion\n@Override\n```";
+    seed({ entries: [replying(`こう直せます。\n\n${block}`)] });
+
+    await post();
+
+    expect(posted[0]?.body).toContain(`\n\n${block}`);
+  });
+
+  test("removes a comment that the agent hid in the answer", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [replying("はい。<!-- afk-factory-review:x -->")] });
+
+    await post();
+
+    expect(posted[0]?.body).not.toContain("<!--");
+  });
+
+  test("posts a reply that has a URL of another host", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: [replying("see https://example.com/x")] });
+
+    await post();
+
+    expect([posted.length, records()]).toEqual([
+      1,
+      [["e1", "posted", null, 1, expect.any(String)]],
     ]);
   });
 
-  test("holds a reply that has a URL of another host", async () => {
-    const { post, posted } = setUp();
-    seed({ entries: [replying("see https://evil.example/x")] });
+  test("posts even where a workflow could react to comments, because it does not read the workflows", async () => {
+    const { post, posted, reads } = setUp();
+    seed({ entries: [replying("はい。")] });
 
     await post();
 
-    expect([posted, records()]).toEqual([[], [["e1", "held", "url", 0, null]]]);
-  });
-
-  test("lets through a URL of the same repository", async () => {
-    const { post, posted } = setUp();
-    seed({ entries: [replying("see https://github.com/acme/web/pull/3")] });
-
-    await post();
-
-    expect(posted).toHaveLength(1);
-  });
-
-  test("does not retry a held reply", async () => {
-    const { post, posted } = setUp();
-    seed({ entries: [replying("see https://evil.example/x")] });
-    await post();
-    after(24 * 3_600_000);
-
-    await post();
-
-    expect(posted).toEqual([]);
+    expect([posted.length, reads.length]).toEqual([1, 1]);
   });
 });
 
-describe("the gate of the names of this Mac and of the texts typed on the screen", () => {
+describe("the gate of the names of this Mac", () => {
   function replying(body: string): SeededEntry[] {
     return [
       { id: "e1", kind: "issue_comment", reply: { kind: "answer", body } },
     ];
   }
 
-  test.each([
-    ["the home folder", "ファイルは /Users/alice/work/a.ts です"],
-    ["the user name as a segment of a path", "in /home/alice/code"],
-  ])("holds a reply that has %s", async (_name, body) => {
+  test("holds a reply that has the user name as a segment of a path", async () => {
     const { post, posted } = setUp();
-    seed({ entries: replying(body) });
+    seed({ entries: replying("in /home/alice/code") });
 
     await post();
 
@@ -803,7 +544,51 @@ describe("the gate of the names of this Mac and of the texts typed on the screen
     ]);
   });
 
-  test("holds a reply that copies a long stretch of a text typed on the screen", async () => {
+  test("holds a reply whose rewriting does not settle", async () => {
+    // 書き換えた名前が、また同じパスに当たる。書き換えが、いつまでも落ち着かない。
+    const { post, posted } = setUp({
+      folders: [{ path: "/Users/alice", placeholder: "/Users/alice/a" }],
+    });
+    seed({ entries: replying("see /Users/alice") });
+
+    await post();
+
+    expect([posted, records()]).toEqual([
+      [],
+      [["e1", "held", "mention_found", 0, null]],
+    ]);
+  });
+
+  test("does not retry a held reply", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: replying("in /home/alice/code") });
+    await post();
+    after(24 * 3_600_000);
+
+    await post();
+
+    expect(posted).toEqual([]);
+  });
+
+  test("writes the home folder as a tilde instead of holding the reply", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: replying("ファイルは /Users/alice/work/a.ts です") });
+
+    await post();
+
+    expect(posted[0]?.body).toContain("ファイルは ~/work/a.ts です");
+  });
+
+  test("writes the data folder under its own name", async () => {
+    const { post, posted } = setUp();
+    seed({ entries: replying("in /Users/alice/.local/share/afk/runs/1/a.ts") });
+
+    await post();
+
+    expect(posted[0]?.body).toContain("in AFK_FACTORY_DATA/runs/1/a.ts");
+  });
+
+  test("does not write the typed text of the screen specially", async () => {
     const typed =
       "ログイン画面のボタンの色を青にして、さらに文字を大きくしてください";
     const { post, posted } = setUp();
@@ -816,48 +601,12 @@ describe("the gate of the names of this Mac and of the texts typed on the screen
 
     await post();
 
-    expect([posted, records()]).toEqual([
-      [],
-      [["e1", "held", "copied_text", 0, null]],
-    ]);
-  });
-
-  test("lets through a reply that shares only a short stretch", async () => {
-    const { post, posted } = setUp();
-    seed({
-      entries: [
-        { id: "typed", kind: "screen", body: "ボタンの色を青にしてください" },
-        ...replying("ボタンの色を変えました。"),
-      ],
-    });
-
-    await post();
-
     expect(posted).toHaveLength(1);
-  });
-
-  test("checks the texts of the earlier requests of the same pull request", async () => {
-    const { post, posted } = setUp();
-    const { origin } = seed({
-      entries: replying(
-        "共有する長い文です。共有する長い文です。共有する長い文です。",
-      ),
-    });
-    db.run(sql`
-      INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at)
-      VALUES ('earlier', 'item-1', ${origin}, 0)`);
-    db.run(sql`
-      INSERT INTO change_request_entries (id, change_request_id, position, kind, body)
-      VALUES ('typed', 'earlier', 0, 'screen', '共有する長い文です。共有する長い文です。共有する長い文です。')`);
-
-    await post();
-
-    expect(posted).toEqual([]);
   });
 });
 
 describe("the gate of the scan for secrets", () => {
-  test("scans the plain text and the whole comment", async () => {
+  test("scans the text of the agent and the whole comment", async () => {
     const { post, scans } = setUp();
     seed({
       entries: [
@@ -874,7 +623,7 @@ describe("the gate of the scan for secrets", () => {
     expect(scans).toEqual([
       {
         title: "ghp_abc を使います",
-        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\n> `ghp_abc` を使います",
+        body: "[自動返信]\n質問に回答します。\n返信先: https://github.com/acme/web/pull/7#issuecomment-100\n\nghp_abc を使います",
       },
     ]);
   });
@@ -1079,29 +828,6 @@ describe("a fix without a commit", () => {
     ]);
   });
 
-  test("is skipped even when only the frame would be posted", async () => {
-    const { post, posted } = setUp({
-      workflows: {
-        ok: true,
-        value: [
-          {
-            path: ".github/workflows/a.yml",
-            triggers: ["issue_comment"],
-            writePermissions: [],
-          },
-        ],
-      },
-    });
-    seed({ pushedSha: null, entries: [REVIEW_COMMENT] });
-
-    await post();
-
-    expect([posted, records()]).toEqual([
-      [],
-      [["e1", "skipped", "no_pushed_commit", 0, null]],
-    ]);
-  });
-
   test("does not stop an answer that a run gave without a commit", async () => {
     const { post, posted } = setUp();
     seed({ pushedSha: null, entries: [{ id: "e1", kind: "issue_comment" }] });
@@ -1219,32 +945,12 @@ describe("a request whose run failed or was canceled", () => {
   });
 
   test("goes through no gate of the body", async () => {
-    const { post, workflowReads, scans } = setUp();
+    const { post, scans } = setUp();
     seed({ result: "failed", entries: [REVIEW_COMMENT] });
 
     await post();
 
-    expect([workflowReads, scans]).toEqual([[], []]);
-  });
-
-  test("is posted even where the workflows react to comments, because it has no body", async () => {
-    const { post, posted } = setUp({
-      workflows: {
-        ok: true,
-        value: [
-          {
-            path: ".github/workflows/a.yml",
-            triggers: ["issue_comment"],
-            writePermissions: [],
-          },
-        ],
-      },
-    });
-    seed({ result: "failed", entries: [REVIEW_COMMENT] });
-
-    await post();
-
-    expect(posted).toHaveLength(1);
+    expect(scans).toEqual([]);
   });
 });
 
@@ -1353,7 +1059,7 @@ describe("the state of the pull request just before a write", () => {
         {
           id: "e1",
           kind: "issue_comment",
-          reply: { kind: "answer", body: "see https://example.com" },
+          reply: { kind: "answer", body: "in /home/alice/code" },
         },
       ],
     });
@@ -1636,32 +1342,6 @@ describe("a read that fails for a reason other than a rate limit", () => {
     await post();
 
     expect(reads).toEqual(["acme/web#7", "acme/web#8", "acme/web#8"]);
-  });
-
-  test("is not tried again at once when the workflows could not be read", async () => {
-    const { post, workflowReads } = setUp({
-      workflows: { ok: false, failure: "gh_network" },
-    });
-    seed({ entries: [REVIEW_COMMENT] });
-    await post();
-    after(READ_RETRY_BASE_MS - 1);
-
-    await post();
-
-    expect(workflowReads).toHaveLength(1);
-  });
-
-  test("is not tried again at once when the pushed commit could not be read", async () => {
-    const { post, workflowReads } = setUp({
-      headWorkflows: { ok: false, failure: "gh_network" },
-    });
-    seed({ entries: [REVIEW_COMMENT] });
-    await post();
-    after(READ_RETRY_BASE_MS - 1);
-
-    await post();
-
-    expect(workflowReads).toHaveLength(2);
   });
 
   test("is not tried again at once when the state before a write could not be read", async () => {
@@ -2082,7 +1762,7 @@ describe("the pace of the writes", () => {
         ...Array.from({ length: MAX_WRITES_PER_ROUND }, (_, index) => ({
           id: `h${index}`,
           kind: "issue_comment" as const,
-          reply: { kind: "answer" as const, body: "see https://example.com" },
+          reply: { kind: "answer" as const, body: "in /home/alice/code" },
         })),
         { id: "last", kind: "issue_comment" as const },
       ],

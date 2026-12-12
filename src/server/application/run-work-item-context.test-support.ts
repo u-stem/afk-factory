@@ -197,7 +197,7 @@ export function fakeContext(
         findRepository: () => undefined,
         listIntakeProducts: unused,
       },
-      ciExposure: { read: unused, readWorkflows: unused },
+      ciExposure: { read: unused },
       extensions: { write: unused },
       status: { recordRateLimit: unused },
       clock: { now: () => now },

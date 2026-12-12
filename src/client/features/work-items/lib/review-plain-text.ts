@@ -1,0 +1,41 @@
+import type { ReviewReport } from "@/shared/api-types";
+import {
+  findingLocationText,
+  NO_FINDINGS_TEXT,
+  REVIEW_SEVERITY_LABELS,
+  reviewStopReasonLabel,
+} from "@/shared/review-report-text";
+
+/**
+ * レビュー報告を、Markdown として読まない、そのままの文字にする。
+ *
+ * 報告の描画が落ちたときの、代わりの文である。エージェントが書いた文は、書かれたまま出す。
+ * 節は、止めた理由、概要、指摘、確かめていないことの順で、空の節は出さない。
+ *
+ * @param report レビュー報告。
+ */
+export function reviewPlainText(report: ReviewReport): string {
+  const findings = report.findings.map((finding) =>
+    [
+      `${findingLocationText(finding)} ${REVIEW_SEVERITY_LABELS[finding.severity]}`,
+      finding.title,
+      finding.body.trim(),
+    ]
+      .filter((line) => line !== "")
+      .join("\n"),
+  );
+  return [
+    report.stopReason === null
+      ? ""
+      : `${reviewStopReasonLabel(report)}\n${report.stopReason}`,
+    `概要\n${report.summary}`,
+    report.unstructured
+      ? ""
+      : `指摘\n${findings.length === 0 ? NO_FINDINGS_TEXT : findings.join("\n\n")}`,
+    report.unverified.length === 0
+      ? ""
+      : `確かめていないこと\n${report.unverified.map((item) => `- ${item}`).join("\n")}`,
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
+}

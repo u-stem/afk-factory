@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test";
+
+import { HOME_PLACEHOLDER, type LocalNames } from "@/server/domain/local-names";
+import {
+  createPostTextPreparer,
+  preparePostText,
+} from "@/server/infrastructure/markdown/post-text-preparer";
+
+// 見えない文字と、行の区切り。ソースの上で見えなくならないよう、コードポイントで書く。
+const ZERO_WIDTH = String.fromCodePoint(0x20_0b);
+const BIDI_OVERRIDE = String.fromCodePoint(0x20_2e);
+const BYTE_ORDER_MARK = String.fromCodePoint(0xfe_ff);
+const TAG_CHARACTER = String.fromCodePoint(0xe_00_41);
+const FILLER = String.fromCodePoint(0x31_64);
+const SOFT_HYPHEN = String.fromCodePoint(0xad);
+const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
+const ZERO_WIDTH_NON_JOINER = String.fromCodePoint(0x20_0c);
+const EMOJI_STYLE = String.fromCodePoint(0xfe_0f);
+const LINE_SEPARATOR = String.fromCodePoint(0x20_28);
+const NEXT_LINE = String.fromCodePoint(0x85);
+
+const names: LocalNames = {
+  folders: [{ path: "/Users/alice", placeholder: HOME_PLACEHOLDER }],
+  userName: "alice",
+};
+
+function text(input: string): string {
+  return preparePostText(input, names).text;
+}
+
+describe("preparePostText", () => {
+  test("keeps the Markdown that the agent wrote", () => {
+    const markdown =
+      "## Result\n\n- **bold** and `code`\n- [a link](https://e.com)\n\n```ts\nconst a = 1;\n```";
+    expect(text(markdown)).toBe(markdown);
+  });
+
+  test("keeps a suggestion block", () => {
+    const markdown = "Use this.\n\n```suggestion\n  return 1;\n```";
+    expect(text(markdown)).toBe(markdown);
+  });
+
+  test("keeps a tab in code", () => {
+    expect(text("```make\n\tcc a.c\n```")).toBe("```make\n\tcc a.c\n```");
+  });
+
+  test("keeps a link to another site", () => {
+    expect(text("see https://example.com/a?b=c")).toBe(
+      "see https://example.com/a?b=c",
+    );
+  });
+
+  test("keeps a long text", () => {
+    const long = "あ".repeat(5000);
+    expect(text(long)).toBe(long);
+  });
+
+  test("keeps a hash reference", () => {
+    expect(text("see #12 and owner/repo#3")).toBe("see #12 and owner/repo#3");
+  });
+
+  test("turns every kind of line break into a line feed", () => {
+    expect(text(`a\r\nb\rc${LINE_SEPARATOR}d${NEXT_LINE}e`)).toBe(
+      "a\nb\nc\nd\ne",
+    );
+  });
+
+  test("keeps a tab", () => {
+    expect(text("a\tb")).toBe("a\tb");
+  });
+
+  test.each([
+    ["a zero-width space", ZERO_WIDTH],
+    ["a bidi control", BIDI_OVERRIDE],
+    ["a byte order mark", BYTE_ORDER_MARK],
+    ["a tag character", TAG_CHARACTER],
+    ["a filler", FILLER],
+    ["a soft hyphen", SOFT_HYPHEN],
+    ["a control character", String.fromCodePoint(0x01)],
+    ["a private use character", String.fromCodePoint(0xe0_00)],
+    ["a lone surrogate", String.fromCharCode(0xd8_00)],
+  ])("removes %s before a name is read", (_name, hidden) => {
+    expect(text(`@oct${hidden}ocat`)).toBe("`@octocat`");
+  });
+
+  test("keeps a family emoji together", () => {
+    const family = `👨${ZERO_WIDTH_JOINER}👩${ZERO_WIDTH_JOINER}👧`;
+    expect(text(family)).toBe(family);
+  });
+
+  test("keeps a non-joiner and an emoji style selector", () => {
+    const sample = `می${ZERO_WIDTH_NON_JOINER}خواهم ❤${EMOJI_STYLE}`;
+    expect(text(sample)).toBe(sample);
+  });
+
+  test("removes an invisible character that splits a comment start, then shows the comment as text", () => {
+    expect(text(`a<!${ZERO_WIDTH}-- x -->b`)).toBe("a&lt;!-- x -->b");
+  });
+
+  test("replaces the home folder before it wraps a mention", () => {
+    expect(text("see /Users/alice/work/@a/b.ts")).toBe("see `~/work/@a/b.ts`");
+  });
+
+  test("wraps a mention", () => {
+    expect(text("cc @octocat")).toBe("cc `@octocat`");
+  });
+
+  test("trims the text", () => {
+    expect(text("\n\n a \n\n")).toBe(" a");
+  });
+
+  test("gives an empty text for a blank text", () => {
+    expect(text(" \n ")).toBe("");
+  });
+
+  test("reads a title as one line", () => {
+    expect(preparePostText("a\nb", names, "inline").text).toBe("a b");
+  });
+});
+
+describe("createPostTextPreparer", () => {
+  test("prepares a text", () => {
+    expect(createPostTextPreparer().prepare("cc @octocat", names).text).toBe(
+      "cc `@octocat`",
+    );
+  });
+});

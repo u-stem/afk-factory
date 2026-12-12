@@ -142,6 +142,31 @@ describe("afkctl show of a review", () => {
     expect(result.stdout).toContain("  2. 軽微 · docs/search.md\n");
   });
 
+  test("prints a finding for the whole pull request by its label", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: {
+            ...REPORT,
+            findings: [
+              {
+                path: null,
+                line: null,
+                severity: "major",
+                title: "PR を分ける",
+                body: "",
+              },
+            ],
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain("  1. 重要 · PR 全体\n     PR を分ける\n");
+  });
+
   test("tells that there is no finding", async () => {
     const result = await cli(
       ["show", "16", "--result"],
