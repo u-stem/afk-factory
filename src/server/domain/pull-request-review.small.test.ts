@@ -114,6 +114,61 @@ describe("judgeReviewMode", () => {
   test("reads only a pull request with no record of the head at the label", () => {
     expect(judgeReviewMode({ ...OWN, headShaAtLabel: null })).toBe("read_only");
   });
+
+  describe("after a fix run", () => {
+    const FIXED = "b".repeat(40);
+    const AFTER_FIX = { ...OWN, headSha: FIXED, fixConsentedHeadSha: FIXED };
+
+    test("lets the code run at the commit the fix run pushed", () => {
+      expect(judgeReviewMode(AFTER_FIX)).toBe("executing");
+    });
+
+    test("keeps the consent of the label as it is", () => {
+      expect(judgeReviewMode({ ...OWN, fixConsentedHeadSha: FIXED })).toBe(
+        "executing",
+      );
+    });
+
+    test("reads only when the head is not the commit the fix run pushed", () => {
+      expect(judgeReviewMode({ ...AFTER_FIX, headSha: "c".repeat(40) })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only when no consent was added", () => {
+      expect(judgeReviewMode({ ...AFTER_FIX, fixConsentedHeadSha: null })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only a pull request of another author", () => {
+      expect(judgeReviewMode({ ...AFTER_FIX, authorId: "U_other" })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only a pull request from a fork", () => {
+      expect(judgeReviewMode({ ...AFTER_FIX, isCrossRepository: true })).toBe(
+        "read_only",
+      );
+    });
+
+    test("reads only when the viewer is not known to be the author", () => {
+      expect(judgeReviewMode({ ...AFTER_FIX, authorId: null })).toBe(
+        "read_only",
+      );
+    });
+
+    test("does not add the consent of the label when it is missing", () => {
+      expect(
+        judgeReviewMode({
+          ...AFTER_FIX,
+          headShaAtLabel: null,
+          headSha: OWN.headSha,
+        }),
+      ).toBe("read_only");
+    });
+  });
 });
 
 describe("toReviewReport", () => {
@@ -429,7 +484,7 @@ describe("readsVerdict", () => {
 });
 
 describe("isReviewTrigger", () => {
-  test.each(["label", "relabel", "reply"])("accepts %s", (value) => {
+  test.each(["label", "relabel", "reply", "fix"])("accepts %s", (value) => {
     expect(isReviewTrigger(value)).toBe(true);
   });
 
@@ -453,6 +508,14 @@ describe("replyStreak", () => {
 
   test("counts every review when all of them are replies", () => {
     expect(replyStreak(["reply", "reply"])).toBe(2);
+  });
+
+  test("does not count a re-review after a fix, and does not cut the streak", () => {
+    expect(replyStreak(["reply", "fix", "reply", "label", "reply"])).toBe(2);
+  });
+
+  test("is zero when only re-reviews after a fix follow a label", () => {
+    expect(replyStreak(["fix", "fix", "label", "reply"])).toBe(0);
   });
 
   test("is zero for no review", () => {
@@ -594,6 +657,27 @@ describe("findingFixRounds", () => {
 
   test("counts the review of the label itself", () => {
     expect(findingFixRounds([{ trigger: "label", ...HANDED }])).toBe(1);
+  });
+
+  test("counts the re-reviews after a fix as rounds of the same count", () => {
+    expect(
+      findingFixRounds([
+        { trigger: "fix", ...HANDED },
+        { trigger: "fix", ...HANDED },
+        { trigger: "label", ...HANDED },
+      ]),
+    ).toBe(3);
+  });
+
+  test("starts again at a label even after re-reviews after a fix", () => {
+    expect(
+      findingFixRounds([
+        { trigger: "fix", ...NOT_HANDED },
+        { trigger: "relabel", ...NOT_HANDED },
+        { trigger: "fix", ...HANDED },
+        { trigger: "label", ...HANDED },
+      ]),
+    ).toBe(0);
   });
 
   test("is zero without reviews", () => {

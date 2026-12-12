@@ -1,0 +1,358 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  FIX_REREVIEW_REFUSALS,
+  fixConsentedHead,
+  type FixConsentFacts,
+  type FixRereviewRecordFacts,
+  isFixRereviewOutcome,
+  judgeFixRereviewFromPullRequest,
+  judgeFixRereviewFromRecords,
+} from "@/server/domain/finding-fix-rereview";
+import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
+
+const REVIEWED = "a".repeat(40);
+const PUSHED = "b".repeat(40);
+const OTHER = "c".repeat(40);
+
+// すべての条件が成り立つ材料。1つずつ外して、理由を確かめる。
+function facts(
+  overrides: Partial<FixRereviewRecordFacts> = {},
+): FixRereviewRecordFacts {
+  return {
+    settings: { reviewFindingFix: true },
+    reviewStatus: "reported",
+    currentReview: true,
+    originStatus: "in_review",
+    ageMs: 0,
+    ...overrides,
+  };
+}
+
+describe("judgeFixRereviewFromRecords", () => {
+  test("goes on to read the pull request when every condition holds", () => {
+    expect(judgeFixRereviewFromRecords(facts())).toEqual({
+      kind: "read_pull_request",
+    });
+  });
+
+  test("refuses when the setting of the finding fix is off", () => {
+    expect(
+      judgeFixRereviewFromRecords(
+        facts({ settings: { reviewFindingFix: false } }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "setting_off" });
+  });
+
+  test("refuses when the review item is done", () => {
+    expect(
+      judgeFixRereviewFromRecords(facts({ reviewStatus: "done" })),
+    ).toEqual({ kind: "refuse", reason: "review_closed" });
+  });
+
+  test("refuses when the review item is canceled", () => {
+    expect(
+      judgeFixRereviewFromRecords(facts({ reviewStatus: "canceled" })),
+    ).toEqual({ kind: "refuse", reason: "review_closed" });
+  });
+
+  test("refuses when the review is no longer the current one", () => {
+    expect(
+      judgeFixRereviewFromRecords(facts({ currentReview: false })),
+    ).toEqual({ kind: "refuse", reason: "review_superseded" });
+  });
+
+  test.each(["done", "canceled", "failed"] as const)(
+    "refuses when the origin item is %s",
+    (originStatus) => {
+      expect(judgeFixRereviewFromRecords(facts({ originStatus }))).toEqual({
+        kind: "refuse",
+        reason: "origin_ended",
+      });
+    },
+  );
+
+  test("refuses when the origin item is gone", () => {
+    expect(judgeFixRereviewFromRecords(facts({ originStatus: null }))).toEqual({
+      kind: "refuse",
+      reason: "origin_ended",
+    });
+  });
+
+  test.each(["todo", "running", "paused", "in_review"] as const)(
+    "does not refuse when the origin item is %s",
+    (originStatus) => {
+      expect(
+        judgeFixRereviewFromRecords(facts({ originStatus })).kind,
+      ).not.toBe("refuse");
+    },
+  );
+
+  test("refuses after the window of the post has passed", () => {
+    expect(
+      judgeFixRereviewFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS + 1 })),
+    ).toEqual({ kind: "refuse", reason: "window_expired" });
+  });
+
+  test("still reads the pull request at the end of the window", () => {
+    expect(
+      judgeFixRereviewFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS })).kind,
+    ).toBe("read_pull_request");
+  });
+
+  test.each([
+    "todo",
+    "on_hold",
+    "running",
+    "paused",
+    "awaiting_input",
+    "failed",
+    "in_review",
+  ] as const)("waits while the review item is %s", (reviewStatus) => {
+    expect(judgeFixRereviewFromRecords(facts({ reviewStatus }))).toEqual({
+      kind: "wait",
+    });
+  });
+
+  test("refuses for the setting before it waits for the review item", () => {
+    expect(
+      judgeFixRereviewFromRecords(
+        facts({
+          settings: { reviewFindingFix: false },
+          reviewStatus: "running",
+        }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "setting_off" });
+  });
+
+  test("refuses for a closed review item before it checks the origin item", () => {
+    expect(
+      judgeFixRereviewFromRecords(
+        facts({ reviewStatus: "done", originStatus: "done" }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "review_closed" });
+  });
+});
+
+// すべての条件が成り立つ PR の姿。
+function openPullRequest(
+  overrides: Partial<{
+    headSha: string | null;
+    approved: boolean | null;
+    autoMerge: boolean | null;
+  }> = {},
+): {
+  readonly state: "open";
+  readonly headSha: string | null;
+  readonly approved: boolean | null;
+  readonly autoMerge: boolean | null;
+} {
+  return {
+    state: "open",
+    headSha: PUSHED,
+    approved: false,
+    autoMerge: false,
+    ...overrides,
+  };
+}
+
+function judge(
+  overrides: Partial<
+    Parameters<typeof judgeFixRereviewFromPullRequest>[0]
+  > = {},
+) {
+  return judgeFixRereviewFromPullRequest({
+    settings: { reviewFindingFix: true, pullRequestReview: true },
+    pullRequest: openPullRequest(),
+    label: "trusted",
+    pushedSha: PUSHED,
+    ...overrides,
+  });
+}
+
+describe("judgeFixRereviewFromPullRequest", () => {
+  test("starts when every condition holds", () => {
+    expect(judge()).toBeNull();
+  });
+
+  test("refuses when the pull request cannot be read", () => {
+    expect(judge({ pullRequest: null })).toBe("pull_request_unreadable");
+  });
+
+  test("refuses when the pull request is closed", () => {
+    expect(judge({ pullRequest: { state: "closed" } })).toBe(
+      "pull_request_closed",
+    );
+  });
+
+  test("refuses when the pull request is merged", () => {
+    expect(judge({ pullRequest: { state: "merged" } })).toBe(
+      "pull_request_closed",
+    );
+  });
+
+  test("refuses when the setting of the finding fix is off", () => {
+    expect(
+      judge({
+        settings: { reviewFindingFix: false, pullRequestReview: true },
+      }),
+    ).toBe("setting_off");
+  });
+
+  test("waits when the setting of the pull request review is off", () => {
+    expect(
+      judge({
+        settings: { reviewFindingFix: true, pullRequestReview: false },
+      }),
+    ).toBe("wait");
+  });
+
+  test("refuses when the label was removed", () => {
+    expect(judge({ label: "label_missing" })).toBe("label_missing");
+  });
+
+  test("refuses when someone else put the label on", () => {
+    expect(judge({ label: "label_not_yours" })).toBe("label_not_yours");
+  });
+
+  test("waits when the person who put the label on cannot be verified", () => {
+    expect(judge({ label: "label_unverified" })).toBe("wait");
+  });
+
+  test("refuses when the head is not the commit the fix run pushed", () => {
+    expect(judge({ pullRequest: openPullRequest({ headSha: OTHER }) })).toBe(
+      "head_moved",
+    );
+  });
+
+  test("refuses when the head cannot be read", () => {
+    expect(judge({ pullRequest: openPullRequest({ headSha: null }) })).toBe(
+      "head_moved",
+    );
+  });
+
+  test("refuses when the pull request is approved", () => {
+    expect(judge({ pullRequest: openPullRequest({ approved: true }) })).toBe(
+      "approved",
+    );
+  });
+
+  test("waits when the approval cannot be read", () => {
+    expect(judge({ pullRequest: openPullRequest({ approved: null }) })).toBe(
+      "wait",
+    );
+  });
+
+  test("refuses when auto-merge is set", () => {
+    expect(judge({ pullRequest: openPullRequest({ autoMerge: true }) })).toBe(
+      "auto_merge",
+    );
+  });
+
+  test("waits when the auto-merge setting cannot be read", () => {
+    expect(judge({ pullRequest: openPullRequest({ autoMerge: null }) })).toBe(
+      "wait",
+    );
+  });
+
+  test("refuses for the switch before it looks at the state", () => {
+    expect(
+      judge({
+        settings: { reviewFindingFix: false, pullRequestReview: true },
+        pullRequest: openPullRequest({ approved: true }),
+      }),
+    ).toBe("setting_off");
+  });
+});
+
+// すべての条件が成り立つ材料。
+function consent(overrides: Partial<FixConsentFacts> = {}): FixConsentFacts {
+  return {
+    findings: [{ reviewMode: "executing", reviewedHeadSha: REVIEWED }],
+    preparedHeadSha: REVIEWED,
+    pushedSha: PUSHED,
+    ...overrides,
+  };
+}
+
+describe("fixConsentedHead", () => {
+  test("extends the consent to the commit the fix run pushed", () => {
+    expect(fixConsentedHead(consent())).toBe(PUSHED);
+  });
+
+  test("does not extend it when the fix run carried no finding", () => {
+    expect(fixConsentedHead(consent({ findings: [] }))).toBeNull();
+  });
+
+  test("does not extend it when the review was read-only", () => {
+    expect(
+      fixConsentedHead(
+        consent({
+          findings: [{ reviewMode: "read_only", reviewedHeadSha: REVIEWED }],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not extend it when the review run is gone", () => {
+    expect(
+      fixConsentedHead(
+        consent({
+          findings: [{ reviewMode: null, reviewedHeadSha: REVIEWED }],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not extend it when one of the reviews was read-only", () => {
+    expect(
+      fixConsentedHead(
+        consent({
+          findings: [
+            { reviewMode: "executing", reviewedHeadSha: REVIEWED },
+            { reviewMode: "read_only", reviewedHeadSha: REVIEWED },
+          ],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not extend it when the fix run started from another head than the reviewed one", () => {
+    expect(fixConsentedHead(consent({ preparedHeadSha: OTHER }))).toBeNull();
+  });
+
+  test("does not extend it when one finding was reviewed at another head", () => {
+    expect(
+      fixConsentedHead(
+        consent({
+          findings: [
+            { reviewMode: "executing", reviewedHeadSha: REVIEWED },
+            { reviewMode: "executing", reviewedHeadSha: OTHER },
+          ],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  test("does not extend it when the head of the preparation is unknown", () => {
+    expect(fixConsentedHead(consent({ preparedHeadSha: null }))).toBeNull();
+  });
+
+  test("does not extend it when the pushed commit is not recorded", () => {
+    expect(fixConsentedHead(consent({ pushedSha: null }))).toBeNull();
+  });
+});
+
+describe("isFixRereviewOutcome", () => {
+  test("accepts started", () => {
+    expect(isFixRereviewOutcome("started")).toBe(true);
+  });
+
+  test.each(FIX_REREVIEW_REFUSALS)("accepts the refusal %s", (reason) => {
+    expect(isFixRereviewOutcome(reason)).toBe(true);
+  });
+
+  test("rejects an unknown value", () => {
+    expect(isFixRereviewOutcome("handed_off")).toBe(false);
+  });
+});

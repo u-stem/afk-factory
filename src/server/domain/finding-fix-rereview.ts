@@ -1,0 +1,235 @@
+import {
+  findingStateReason,
+  findingSwitchReason,
+} from "@/server/domain/finding-fix-eligibility";
+import type { ReviewMode } from "@/server/domain/pull-request-review";
+import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
+import type { WorkItemStatus } from "@/server/domain/work-item";
+
+/**
+ * 修正の実行が push した後の再レビューを、始めなかった理由。判断の記録(`review_handoffs.fix_rereview_outcome`)に書き、画面が一行の文にする。
+ *
+ * - `before_fix_rereview`: 修正の後の再レビューを始める機能の前に、指摘を渡したレビューである
+ * - `setting_off`: 設定の「指摘の自動修正」が切れている
+ * - `review_closed`: レビューの項目が、完了か中止になった
+ * - `review_superseded`: 指摘を書いたレビューが、レビューの項目のいちばん新しい実行でなくなったか、PR の今のレビューの項目でなくなった
+ * - `origin_ended`: 元の項目が、完了、中止、失敗になったか、消えた
+ * - `window_expired`: 修正の実行が終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎた
+ * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
+ * - `pull_request_closed`: PR が、閉じられたか、マージされた
+ * - `label_missing`: レビューを頼んだラベルが、PR から外された
+ * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
+ * - `head_moved`: PR の先頭が、修正の実行が push したコミットと違う
+ * - `approved`: PR が承認済みである
+ * - `auto_merge`: PR に自動マージが設定されている
+ *
+ * 次の場合は、理由を書かずに、次の回にもう一度判断する(`window_expired` までの間)。
+ * - 「PR のレビュー」が切れている
+ * - レビューの項目が、確認待ちになっていない(実行中、待機中、失敗など)
+ * - ラベルを付けた人を、確かめられない
+ * - PR の承認と自動マージを、読めない
+ * - PR を、GitHub から読めなかった
+ */
+export const FIX_REREVIEW_REFUSALS = [
+  "before_fix_rereview",
+  "setting_off",
+  "review_closed",
+  "review_superseded",
+  "origin_ended",
+  "window_expired",
+  "pull_request_unreadable",
+  "pull_request_closed",
+  "label_missing",
+  "label_not_yours",
+  "head_moved",
+  "approved",
+  "auto_merge",
+] as const;
+
+/** 修正の後の再レビューを始めなかった理由(`FIX_REREVIEW_REFUSALS`)。 */
+export type FixRereviewRefusal = (typeof FIX_REREVIEW_REFUSALS)[number];
+
+/** 修正の後の再レビューの判断。始めたとき(`started`)と、始めなかった理由。 */
+export type FixRereviewOutcome = "started" | FixRereviewRefusal;
+
+/**
+ * 値が `FixRereviewOutcome` かを答える。DB の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isFixRereviewOutcome(
+  value: string,
+): value is FixRereviewOutcome {
+  return (
+    value === "started" ||
+    FIX_REREVIEW_REFUSALS.some((refusal) => refusal === value)
+  );
+}
+
+// 元の項目が、もう再レビューを待たない終わりの状態か。
+const ENDED_ORIGIN_STATUSES: readonly WorkItemStatus[] = [
+  "done",
+  "canceled",
+  "failed",
+];
+
+/** 記録だけから決める、再レビューを始めるかの判断の材料。GitHub は読まない。 */
+export type FixRereviewRecordFacts = {
+  readonly settings: { readonly reviewFindingFix: boolean };
+  /** レビューの項目(R)の状態。 */
+  readonly reviewStatus: WorkItemStatus;
+  /** 指摘を書いたレビューが、Rのいちばん新しい実行で、PR の今のレビューの項目の実行か。 */
+  readonly currentReview: boolean;
+  /** 修正の実行を持つ、元の項目(O)の状態。消えていれば null。 */
+  readonly originStatus: WorkItemStatus | null;
+  /** 修正の実行が終わってから、今までの時間(ミリ秒)。 */
+  readonly ageMs: number;
+};
+
+/** 記録だけで決めた、再レビューを始めるかの結果。 */
+export type FixRereviewVerdict =
+  | { readonly kind: "refuse"; readonly reason: FixRereviewRefusal }
+  /** まだ決められない。何も書かない。 */
+  | { readonly kind: "wait" }
+  /** 記録からは始めてよい。GitHub で PR を読んで、続きを確かめる。 */
+  | { readonly kind: "read_pull_request" };
+
+/**
+ * 修正の実行が push した後に、レビューをもう一度始めるかを、保存した記録から決める。
+ *
+ * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
+ * 1. 設定の「指摘の自動修正」が入っている
+ * 2. レビューの項目が、完了も中止もしていない
+ * 3. 指摘を書いたレビューが、今のレビューの実行である
+ * 4. 元の項目が、完了、中止、失敗の終わりでなく、消えてもいない
+ * 5. 修正の実行が終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎていない
+ * 6. レビューの項目が、確認待ちである。ほかの状態の間は、待つ
+ * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
+ *
+ * @param facts 記録から読んだ材料。
+ * @returns 始めない理由か、待つか、PR を読んで続きを確かめるか。
+ */
+export function judgeFixRereviewFromRecords(
+  facts: FixRereviewRecordFacts,
+): FixRereviewVerdict {
+  if (!facts.settings.reviewFindingFix) {
+    return { kind: "refuse", reason: "setting_off" };
+  }
+  if (facts.reviewStatus === "done" || facts.reviewStatus === "canceled") {
+    return { kind: "refuse", reason: "review_closed" };
+  }
+  if (!facts.currentReview) {
+    return { kind: "refuse", reason: "review_superseded" };
+  }
+  if (
+    facts.originStatus === null ||
+    ENDED_ORIGIN_STATUSES.includes(facts.originStatus)
+  ) {
+    return { kind: "refuse", reason: "origin_ended" };
+  }
+  if (facts.ageMs > REVIEW_POST_WINDOW_MS) {
+    return { kind: "refuse", reason: "window_expired" };
+  }
+  if (facts.reviewStatus !== "reported") return { kind: "wait" };
+  return { kind: "read_pull_request" };
+}
+
+/**
+ * GitHub で読み直した PR から、再レビューを始めてよいかを決める。
+ *
+ * 設定とラベル(`findingSwitchReason`)と、先頭と承認と自動マージ(`findingStateReason`)は、修正の実行を始める確かめと、同じ関数を使う。
+ * 先頭は、レビューした版ではなく、修正の実行が push したコミットと比べる。
+ * ラベルを付けた人を確かめられないときと、承認と自動マージを読めないときは、決めずに待つ(`wait`)。待つのは、`window_expired` までである。
+ * 「PR のレビュー」が切れているときも、待つ。何も記録しない。
+ *
+ * @param input `pullRequest` は読み直した PR。`label` は、ラベルを確かめた結果。`pushedSha` は、修正の実行が push したコミット。`settings` は、設定の「指摘の自動修正」と「PR のレビュー」。
+ * @returns 始めてよければ null。待つなら `wait`。始めなければ理由。
+ */
+export function judgeFixRereviewFromPullRequest(input: {
+  readonly settings: {
+    readonly reviewFindingFix: boolean;
+    readonly pullRequestReview: boolean;
+  };
+  readonly pullRequest:
+    | { readonly state: "closed" | "merged" }
+    | {
+        readonly state: "open";
+        /** PR の先頭。読めなければ null。 */
+        readonly headSha: string | null;
+        /** 承認済みか。読めなければ null。 */
+        readonly approved: boolean | null;
+        /** 自動マージが設定されているか。読めなければ null。 */
+        readonly autoMerge: boolean | null;
+      }
+    | null;
+  readonly label:
+    "trusted" | "label_missing" | "label_not_yours" | "label_unverified";
+  readonly pushedSha: string;
+}): FixRereviewRefusal | "wait" | null {
+  if (input.pullRequest === null) return "pull_request_unreadable";
+  if (input.pullRequest.state !== "open") return "pull_request_closed";
+  const switched = findingSwitchReason({
+    findingFixOn: input.settings.reviewFindingFix,
+    reviewOn: input.settings.pullRequestReview,
+    labelPresent: input.label === "trusted",
+  });
+  if (switched === "finding_fix_off") return "setting_off";
+  if (switched === "review_off") return "wait";
+  if (switched === "label_unverified") {
+    return input.label === "label_unverified" ? "wait" : input.label;
+  }
+  const { headSha, approved, autoMerge } = input.pullRequest;
+  const state = findingStateReason({
+    reviewedHeadSha: input.pushedSha,
+    head: headSha ?? undefined,
+    approved,
+    autoMerge,
+  });
+  if (state === "head_moved") return "head_moved";
+  if (state === undefined) return null;
+  // 承認と自動マージは、読めないだけなら待つ。読めた値で、付いていれば、始めない。
+  if (state === "approved") return approved === null ? "wait" : "approved";
+  return autoMerge === null ? "wait" : "auto_merge";
+}
+
+/** 修正の後の再レビューが、コードを動かしてよいかを決める材料。保存した記録から読む。 */
+export type FixConsentFacts = {
+  /**
+   * 修正の実行が運んだ、レビューの指摘の出どころ。指摘ごとに、指摘を書いたレビューの方式と、レビューした先頭を持つ。
+   * 指摘を書いたレビューの実行が消えていれば、方式は null。
+   */
+  readonly findings: readonly {
+    readonly reviewMode: ReviewMode | null;
+    readonly reviewedHeadSha: string;
+  }[];
+  /** 修正の実行が準備のときに知った、PR のブランチの先頭。分からなければ null。 */
+  readonly preparedHeadSha: string | null;
+  /** 修正の実行が push したコミット。記録がなければ null。 */
+  readonly pushedSha: string | null;
+};
+
+/**
+ * 修正の後の再レビューで、同意した先頭に足す先頭を決める。
+ *
+ * ラベルに同意した先頭(`headShaAtLabel`)は、書き換えない。同意を、1歩だけ、修正の実行が push したコミットへ延ばす。延ばした同意は、方式を決める確かめだけに使う。
+ * 延ばすのは、次のすべてを満たすときだけである。1つでも外れるか、読めなければ、延ばさない(読むだけにする)。
+ * - 修正の実行が、レビューの指摘を1件以上運んだ
+ * - 運んだすべての指摘を書いたレビューが、コードを動かす方式(`executing`)だった
+ * - 修正の実行が準備のときに知った PR の先頭が、運んだすべての指摘のレビューした先頭と同じだった
+ * - 修正の実行が push したコミットの記録がある
+ * 再レビューを準備するときに、PR の先頭が、このコミットと同じかは、方式を決める確かめ(`judgeReviewMode`)が行う。
+ *
+ * @param facts 保存した記録から読んだ材料。
+ * @returns 同意を延ばす先頭(修正の実行が push したコミット)。延ばさないなら null。
+ */
+export function fixConsentedHead(facts: FixConsentFacts): string | null {
+  if (facts.findings.length === 0) return null;
+  if (facts.preparedHeadSha === null || facts.pushedSha === null) return null;
+  const { preparedHeadSha } = facts;
+  const holds = facts.findings.every(
+    (finding) =>
+      finding.reviewMode === "executing" &&
+      finding.reviewedHeadSha === preparedHeadSha,
+  );
+  return holds ? facts.pushedSha : null;
+}

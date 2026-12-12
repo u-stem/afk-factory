@@ -59,10 +59,16 @@ export type ReviewMode = "executing" | "read_only";
  * - `label`: 利用者が付けたラベル。「やり直す」と、終わった項目へのラベルの付け直し(新しい項目)も含む
  * - `relabel`: 利用者が、レビューの結果が出た項目の PR に、ラベルを付け直した
  * - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが自動で始めた
+ * - `fix`: 渡した指摘を直す修正の実行が push したので、ファクトリーが自動で始めた
  */
-export type ReviewTrigger = "label" | "relabel" | "reply";
+export type ReviewTrigger = "label" | "relabel" | "reply" | "fix";
 
-const REVIEW_TRIGGERS: readonly ReviewTrigger[] = ["label", "relabel", "reply"];
+const REVIEW_TRIGGERS: readonly ReviewTrigger[] = [
+  "label",
+  "relabel",
+  "reply",
+  "fix",
+];
 
 /**
  * 値が `ReviewTrigger` かを答える。DB のきっかけの列は検査しないので、読み戻すときに使う。
@@ -77,6 +83,7 @@ export function isReviewTrigger(value: string): value is ReviewTrigger {
  * 1つの PR につき、返信を受けて自動で始める再レビューの、続けて行える回数の上限。
  *
  * 数えるのは、新しい側から続く `reply` の実行である。`label` か `relabel` の実行(「やり直す」も含む)で、数え直す。
+ * 修正の後の再レビュー(`fix`)は、数えず、連なりも切らない。人の返信が、自動の再レビューに数え直されないようにするため。
  * 返信のたびに実行が1回ずつ増えるので、返信が続いても、金額と時間が増え続けない歯止めである。
  * 設定にはしない。返信を書く人が、上限を外せないようにするため。
  */
@@ -88,8 +95,12 @@ export const REREVIEW_LIMIT = 3;
  * @param triggers ある PR の実行のきっかけ。新しい順に並べる。
  */
 export function replyStreak(triggers: readonly ReviewTrigger[]): number {
-  const other = triggers.findIndex((trigger) => trigger !== "reply");
-  return other === -1 ? triggers.length : other;
+  let streak = 0;
+  for (const trigger of triggers) {
+    if (trigger === "reply") streak += 1;
+    else if (trigger !== "fix") break;
+  }
+  return streak;
 }
 
 /**
@@ -162,8 +173,9 @@ export function rereviewMode(
  * ラベルを付けたときの先頭から、先頭が変わった PR も、読むだけにする。利用者が同意したのは、別のコミットだったため。
  * 同意したときの先頭が分からないときも、読むだけにする。ラベルを付け直すと、そのときの先頭に同意したことになる。
  * 着手の準備のときに読み直した答えで決める。足したときの記録では決めない。
+ * 修正の後の再レビュー(`fix`)だけは、同意した先頭に加えて、修正の実行が push したコミットにも同意したものとして扱う(`fixConsentedHead`)。同意した先頭は、書き換えない。
  *
- * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。
+ * @param input `authorId` は PR を書いた人のユーザーの ID(GraphQL のノードの ID)で、ユーザーでなければ null。`viewerId` はログインしているユーザーの ID。`isCrossRepository` は、PR がフォークから出されたか。`headSha` は、読み直した PR の先頭。`headShaAtLabel` は、ラベルを付けたときの先頭で、記録がなければ null。`fixConsentedHeadSha` は、修正の後の再レビューで、同意を足す先頭。省くか null なら、足さない。
  */
 export function judgeReviewMode(input: {
   readonly authorId: string | null;
@@ -171,10 +183,15 @@ export function judgeReviewMode(input: {
   readonly isCrossRepository: boolean;
   readonly headSha: string;
   readonly headShaAtLabel: string | null;
+  readonly fixConsentedHeadSha?: string | null | undefined;
 }): ReviewMode {
+  const consented =
+    input.headSha === input.headShaAtLabel ||
+    (input.fixConsentedHeadSha != null &&
+      input.headSha === input.fixConsentedHeadSha);
   return input.authorId === input.viewerId &&
     !input.isCrossRepository &&
-    input.headSha === input.headShaAtLabel
+    consented
     ? "executing"
     : "read_only";
 }
