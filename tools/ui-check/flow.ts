@@ -1335,7 +1335,7 @@ async function waitForIssueClosed(
  *
  * 5 で最後の項目を保留にした後に、MCP の入口から、保留の項目を1件足す。「追加元」の行を撮るため。
  *
- * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
+ * その後に、PR が衝突している実装の項目（`conflict`）を、最後に足す。ほかの項目の番号を、動かさないため。
  * 足す前に、着手できる待機中の項目を保留にし、この項目だけを先に流して確認待ちにする。PR を衝突していると書いて、保留を解く。
  * その次に、入力待ちの項目(`awaitingInput`)を足す。検証が通らず、問いを書いて入力待ちで止まる。`conflict` と同じ回に流す。
  * 最後に、変更は要らないと結論して手つかずで止まる項目を2つ足す(`unchangedStop` と `noChangeDone`)。どちらも入力待ちになり、後者は、人の操作として変更不要で完了にする。
@@ -1357,18 +1357,13 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`addsExtraScenes` は、文書に残す画像を持たない場面の項目を作るか。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
   readonly url: string;
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
-  /**
-   * 文書に残す画像を持たない場面の項目を作るか。再レビューを待つ項目と、PR が終わった項目と、閉じる語を書いて止まる項目(`closingStop`)である。
-   * 文書に残す画像を撮るときは、一覧の画像を変えないために、作らない。
-   */
-  readonly addsExtraScenes: boolean;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -1617,7 +1612,7 @@ export async function seedAndRun(input: {
   // MCP の入口から、保留で1件足す。詳細の「追加元」の行を撮るため。最後に足すので、一覧の保留の区切りの末尾に並ぶ。
   const mcpItem = await addThroughMcp(url, MCP_WORK_ITEM);
 
-  // PR が衝突している実装の項目は、最後に足す。ほかの項目の番号と、文書の画像の行を、動かさないため。
+  // PR が衝突している実装の項目は、最後に足す。ほかの項目の番号を、動かさないため。
   // 足す前に、着手できる待機中の項目を保留にする。この項目だけを先に流して、確認待ちにする(初期設定の項目と同じ)。
   // 保留を解くと、並びは保留にする前の位置のままなので、後の着手の順は変わらない。
   const startable = [
@@ -1638,7 +1633,7 @@ export async function seedAndRun(input: {
     await send(url, "POST", `api/work-items/${id}/hold`, {});
   }
   // 入力待ちの項目は、その次に足す。検証が通らず、問いを書いて止まる。止まった項目は枠を使わない。
-  // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、文書の画像で動かさないため。
+  // 番号は、Issue から足した項目より後になる。Issue から足した項目の番号を、動かさないため。
   const awaitingInput = await add(STORE_WORK_ITEMS.awaitingInput);
   // PR のレビューは、その次に入れる。足した項目の番号は、入力待ちの項目の次になり、ほかの項目の番号を動かさない。
   // 足した項目は、待機中の列の最後に並ぶ。ほかの項目の後に、続けて着手される。
@@ -1669,10 +1664,8 @@ export async function seedAndRun(input: {
   const noChangeDone = await add(STORE_WORK_ITEMS.noChangeDone);
   // 同じ止まり方をする、Issue から足した2項目も、その次に足す。自動進行が切れているので、足した項目は、自動進行を始めるまで着手されない。
   const issueStops = await addIssueStopItems(url, input.fakes);
-  // 閉じる語を書いて止まる項目は、最後に足す。文書に残す画像を撮るときは、足さない。
-  const closingStop = input.addsExtraScenes
-    ? await add(STORE_WORK_ITEMS.closingStop)
-    : undefined;
+  // 閉じる語を書いて止まる項目は、最後に足す。
+  const closingStop = await add(STORE_WORK_ITEMS.closingStop);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -1708,15 +1701,11 @@ export async function seedAndRun(input: {
         id: issueStops.done,
         status: "awaiting_input",
       },
-      ...(closingStop === undefined
-        ? []
-        : [
-            {
-              label: "item whose commit closes Issues",
-              id: closingStop,
-              status: "awaiting_input" as const,
-            },
-          ]),
+      {
+        label: "item whose commit closes Issues",
+        id: closingStop,
+        status: "awaiting_input",
+      },
       {
         label: "review of a pull request of the viewer",
         id: reviewItems.findings,
@@ -1798,13 +1787,11 @@ export async function seedAndRun(input: {
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   // 再レビューを待つ項目と、PR がマージされて完了にした項目を作る。待機中の項目は、自動進行が切れているので、始まらない。
-  if (input.addsExtraScenes) {
-    await endReviews(url, input.fakes, reviewHeads, {
-      waiting: reviewItems.waiting,
-      ended: reviewItems.discarded,
-      retried: reviewItems.held,
-    });
-  }
+  await endReviews(url, input.fakes, reviewHeads, {
+    waiting: reviewItems.waiting,
+    ended: reviewItems.discarded,
+    retried: reviewItems.held,
+  });
   // 人が、変更不要で完了にする。完了の理由の帯を撮るため。もう1つは、入力待ちのまま残す(カードの2つのボタンを撮る)。
   await completeWithoutChange(url, noChangeDone, false);
   // Issue から足した項目は、元の Issue も閉じて完了にする。閉じ終わるまで待つ。もう1つは、入力待ちのまま残す(カードのチェックボックスを撮る)。

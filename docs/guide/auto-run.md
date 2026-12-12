@@ -108,6 +108,7 @@ CLI では変えられません（[cli.md](./cli.md) の「できないこと」
   - もう一度「続ける」を押すと、続きの実行を始めます
 - PR の確認待ちの作業項目は、GitHub で PR を閉じると中止になります
   - 画面で「やり直す」を選ぶと、PR を閉じて、そのままやり直せます（[change-requests.md](./change-requests.md) の「PR を閉じてやり直す」）
+  - 画面で「中止」を選ぶと、PR を閉じて、項目を中止にします（[change-requests.md](./change-requests.md) の「PR を閉じて中止にする」）
 - ⌘K（Ctrl+K）にも、同じ操作があります
 - 詳しい振る舞いは、[docs/factory/pipeline.md](../factory/pipeline.md) の「中止」にあります
 

@@ -65,8 +65,6 @@ describe("parseServeMode", () => {
     ["accent", "yellow"],
     ["width", "390"],
     ["compare", ".ui-check/base"],
-    ["update-docs", true],
-    ["check-docs", true],
   ])("rejects --serve with --%s", (option, value) => {
     expect(() => parseServeMode({ serve: true, [option]: value })).toThrow(
       `--serve cannot be combined with --${option}`,

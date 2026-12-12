@@ -180,10 +180,48 @@ async function openRequestDialog(view: Bun.WebView): Promise<void> {
   await waitForDialog(view);
 }
 
-// PR を閉じてやり直す確認のダイアログを開く。上の帯の確認待ちの「やり直す」を押す。
+// 「…」(その他の操作)のメニューが開き、動きが終わるまで待つ。時間内に開かなければ false。
+const WAIT_FOR_MENU = `Promise.race([
+  new Promise((resolve) => setTimeout(() => resolve(false), 10000)),
+  new Promise((resolve) => {
+    const check = () =>
+      document.querySelector('[role="menu"]') ? resolve(true) : requestAnimationFrame(check);
+    check();
+  }),
+])`;
+
+// 上の帯の「…」を押して、メニューを開く。
+async function openMoreMenu(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
+  if ((await view.evaluate(WAIT_FOR_MENU)) !== true) {
+    throw new Error("The menu did not open");
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// フォーカスが、開いた確認のダイアログの中にあるかを確かめる。メニューから開いたときに、メニューがフォーカスを奪っていないかを見る。
+async function expectFocusInAlertDialog(view: Bun.WebView): Promise<void> {
+  const inside = await view.evaluate(
+    `document.activeElement?.closest('[role="alertdialog"]') !== null`,
+  );
+  if (inside !== true) {
+    throw new Error("The focus is not inside the confirm dialog");
+  }
+}
+
+// PR を閉じてやり直す確認のダイアログを開く。上の帯の「…」のメニューの「やり直す」を選ぶ。メニューが閉じ終えてから、ダイアログが開く。
 async function openCloseAndRetryDialog(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "button", "やり直す");
+  await openMoreMenu(view);
+  await clickWithText(view, '[role="menuitem"]', "やり直す");
   await waitForDialog(view);
+  await expectFocusInAlertDialog(view);
+}
+
+// PR を閉じて中止にする確認のダイアログを開く。上の帯の確認待ちの「中止」を押す。
+async function openCloseAndCancelDialog(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button", "中止");
+  await waitForDialog(view);
+  await expectFocusInAlertDialog(view);
 }
 
 // 拡張リポジトリを新しく作るダイアログを開く。拡張リポジトリの節の「新しく作る」を押す。作成は押さない。
@@ -216,19 +254,35 @@ async function openOutline(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// 作業ログの道具の行を開く。最初の道具の行(Grep)の見出しのボタンを押す。高さの動きが終わるまで待つ。
-async function openLogTool(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "ol button[aria-controls]", "Grep");
-  await Bun.sleep(MOTION_SETTLE_MS);
-}
-
-// 作業ログの、最初の起動の区切り(実装)の見出しを押して、閉じる。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
-async function foldFirstLogSection(view: Bun.WebView): Promise<void> {
+// 作業ログの、最初の起動の区切り(実装)の見出しを押して、開く。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
+async function openFirstLogSection(view: Bun.WebView): Promise<void> {
   await clickWithText(
     view,
     "ol > li > div > div > button[aria-controls]",
     "実装",
   );
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 作業ログの、閉じている起動の区切りを、すべて開く。区切りは、初めは閉じている(1つだけのときと、動いている起動を除く)。
+// 開くと下の区切りが動くので、1つ押すたびに、閉じている見出しを探し直す。
+async function openAllLogSections(view: Bun.WebView): Promise<void> {
+  const closedHeader =
+    'ol > li > div > div > button[aria-controls][aria-expanded="false"]';
+  // 区切りの数より多く、押さない。見つからなくなれば、そこで終わる。
+  for (let pressed = 0; pressed < 20; pressed++) {
+    const found = await view.evaluate(centerOf(closedHeader, undefined));
+    if (typeof found !== "string") break;
+    await clickWithText(view, closedHeader, undefined);
+    await Bun.sleep(MOTION_SETTLE_MS / 4);
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 作業ログの道具の行を開く。区切りを開いてから、最初の道具の行(Grep)の見出しのボタンを押す。高さの動きが終わるまで待つ。
+async function openLogTool(view: Bun.WebView): Promise<void> {
+  await openAllLogSections(view);
+  await clickWithText(view, "ol button[aria-controls]", "Grep");
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
@@ -302,8 +356,14 @@ export async function performOpener(
     case "request-changes":
       await openRequestDialog(view);
       return;
+    case "more-menu":
+      await openMoreMenu(view);
+      return;
     case "close-and-retry":
       await openCloseAndRetryDialog(view);
+      return;
+    case "close-and-cancel":
+      await openCloseAndCancelDialog(view);
       return;
     case "close-and-retry-reason":
       await openCloseAndRetryDialog(view);
@@ -315,8 +375,8 @@ export async function performOpener(
     case "log-open-tool":
       await openLogTool(view);
       return;
-    case "log-fold-section":
-      await foldFirstLogSection(view);
+    case "log-open-section":
+      await openFirstLogSection(view);
       return;
     case "outline-open":
       await openOutline(view);

@@ -9,26 +9,6 @@
   - `/settings/mcp`
 - 2つ以上の画面やダイアログにまたがる決まりは [principles.md](./principles.md) にある
 
-![設定の画面の外観のページ。ライトのテーマ、ブルーのアクセント色。](./images/settings-appearance.webp)
-
-外観のページである。
-
-![設定の画面のエージェントのページ。ログインしている状態。](./images/settings-agent.webp)
-
-ログインしている状態の、エージェントのページである。
-
-![設定の画面の GitHub のページ。「PR のレビュー」が入っている状態。](./images/settings-github.webp)
-
-「PR のレビュー」が入っている状態の、GitHub のページである。
-
-![設定の画面の通知のページ。ライトのテーマ、広い幅。](./images/settings-notifications.webp)
-
-通知がまだ切の状態の、通知のページである。
-
-![設定の画面の MCP のページ。](./images/settings-mcp.webp)
-
-MCP のページである。
-
 ## ページ
 
 - 設定の画面は、区切りごとの5つのページに分ける

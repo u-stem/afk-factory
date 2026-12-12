@@ -126,8 +126,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 420 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(420);
+  test("takes 428 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(428);
   });
 
   test("never takes the same shot twice", () => {
@@ -266,6 +266,20 @@ describe("buildScenarios", () => {
     );
   });
 
+  test("shoots the confirm dialog of closing the pull request and canceling", () => {
+    const shots = buildScenarios({ path: REVIEW_ITEM_PATH }).filter(
+      (s) => s.opener === "close-and-cancel",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the menu that holds the retry the bar has no room for", () => {
+    const shots = buildScenarios({ path: REVIEW_ITEM_PATH }).filter(
+      (s) => s.opener === "more-menu",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the add dialogs from the store page in both themes and widths", () => {
     const shots = buildScenarios({ path: STORE_PATH }).filter(
       (s) => s.opener !== undefined,
@@ -303,9 +317,9 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
-  test("shoots the log with its first section folded at every width and theme", () => {
+  test("shoots the log with its first section opened at every width and theme", () => {
     const shots = buildScenarios({ path: AWAITING_INPUT_LOG_PATH }).filter(
-      (s) => s.opener === "log-fold-section",
+      (s) => s.opener === "log-open-section",
     );
     expect(shots.length).toBe(4);
   });
@@ -381,7 +395,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(406);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(414);
   });
 
   test("uses the requested width for the accent sweep too", () => {

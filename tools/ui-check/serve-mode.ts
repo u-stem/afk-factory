@@ -21,8 +21,6 @@ const CAPTURE_OPTIONS = [
   "accent",
   "width",
   "compare",
-  "update-docs",
-  "check-docs",
 ] as const;
 
 const MAX_PORT = 65_535;

@@ -35,7 +35,7 @@ export type CancelWorkItem = (
 
 // 進行中、一時停止、入力待ち、失敗の項目で、今の実行が同じ状態にあるときだけ中止できる。
 // 入力待ちの項目の実行は、止まって失敗で終わっている。
-// 確認待ちの項目は、GitHub で PR を閉じたときだけ中止になる。
+// 確認待ちの項目は、ここでは中止にしない。PR を閉じて中止にする操作(`createCloseAndCancelWorkItem`)が受け持つ。
 function isCancelable(status: WorkItemStatus, result: RunResult): boolean {
   return (
     (status === "running" && result === "running") ||
