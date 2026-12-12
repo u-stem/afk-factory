@@ -65,6 +65,7 @@ import { createPurgeDeletedWorkItems } from "@/server/application/purge-deleted-
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createReadAgentGithub } from "@/server/application/read-agent-github";
 import { createReadCiFile } from "@/server/application/read-ci-file";
+import { createReadWorkLog } from "@/server/application/read-work-log";
 import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -118,6 +119,7 @@ import {
 } from "@/server/infrastructure/agent/pr-text";
 import { readProductStage } from "@/server/infrastructure/agent/product-stage";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
+import { createWorkLogReader } from "@/server/infrastructure/agent/work-log-reader";
 import { createCaffeinateSleepGuard } from "@/server/infrastructure/caffeinate/caffeinate-sleep-guard";
 import {
   ensureFactoryDirs,
@@ -1304,6 +1306,12 @@ const apiUseCases: ApiUseCases = {
   // CI のファイルの変更で止めた実行の、一覧、中身、「承認して進める」。どれも複製から読む。
   listCiFiles: createListCiFiles({ runs: runRepository, heldCiChanges, git }),
   readCiFile: createReadCiFile({ runs: runRepository, heldCiChanges, git }),
+  // 実行のエージェントの出力を、整えて返す。画面だけが読む。
+  readWorkLog: createReadWorkLog({
+    workItems: repository,
+    runs: runRepository,
+    logs: createWorkLogReader({ dirs }),
+  }),
   approvePush: createApprovePush({
     workItems: repository,
     runs: runRepository,

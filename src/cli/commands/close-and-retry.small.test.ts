@@ -214,7 +214,7 @@ describe("afkctl close-and-retry", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR は閉じましたが、項目はまだ中止になっていません。\n  項目は、次の確認で中止になります。閉じた理由は、「実行」タブで選べます。\n",
+      "afkctl: PR は閉じましたが、項目はまだ中止になっていません。\n  項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。\n",
     ]);
   });
 

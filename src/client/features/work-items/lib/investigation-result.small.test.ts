@@ -59,17 +59,23 @@ describe("detailTabsOf", () => {
       "description",
       "result",
       "runs",
+      "log",
     ]);
   });
 
   test("puts the result between the description and the runs for a review", () => {
-    expect(detailTabsOf("review")).toEqual(["description", "result", "runs"]);
+    expect(detailTabsOf("review")).toEqual([
+      "description",
+      "result",
+      "runs",
+      "log",
+    ]);
   });
 
   test.each(["feature", "bug", "chore", "setup"] as const)(
-    "keeps the description and the runs for the other kinds (%s)",
+    "keeps the description, the runs and the log for the other kinds (%s)",
     (kind) => {
-      expect(detailTabsOf(kind)).toEqual(["description", "runs"]);
+      expect(detailTabsOf(kind)).toEqual(["description", "runs", "log"]);
     },
   );
 });

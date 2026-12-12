@@ -47,7 +47,7 @@ export type CurrentPullRequest = {
 
 /**
  * 項目の今の PR を決める。今の実行(`currentRunOf`)の PR で、詳細の右の欄の「PR」に出す。
- * 実行のタブでは、同じ PR の回のリンクを省く(`attemptPullRequestOf`)。
+ * 状況のタブでは、同じ PR の回のリンクを省く(`attemptPullRequestOf`)。
  *
  * @param run 今の実行の PR の番号と URL。今の実行がなければ undefined。
  * @returns PR の番号と URL。今の実行がないか、PR がなければ undefined。

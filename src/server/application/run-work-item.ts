@@ -5,7 +5,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
-import { workTreePath } from "@/server/application/run-paths";
+import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import { createAgentSession } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
@@ -661,7 +661,7 @@ async function openSession(
       usage: prepared.usage,
       cwd: prepared.worktree,
       extensions,
-      logFile: `${runDir}/agent.jsonl`,
+      logFile: agentLogPath(deps.dirs, run.id),
       stop,
       onWorkCompleted: (resultText) => {
         flow.lastMessage.current = resultText;

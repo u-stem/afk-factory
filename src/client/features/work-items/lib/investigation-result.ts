@@ -29,20 +29,20 @@ export function sameReport(
 }
 
 /** 作業項目の詳細のタブ。`result` は調査とレビューの項目だけが持つ。 */
-export type DetailTab = "description" | "result" | "runs";
+export type DetailTab = "description" | "result" | "runs" | "log";
 
 /**
  * 項目の種別が持つ、詳細のタブ。並べる順。
  *
- * 調査とレビューの項目は、説明と実行の間に、結果を置く。読む順(問い、答え、経緯)にするため。
- * ほかの種別は、説明と実行だけを持つ。
+ * 調査とレビューの項目は、説明と状況の間に、結果を置く。読む順(問い、答え、経緯)にするため。
+ * 作業ログは、どの種別も、いちばん後ろに持つ。
  *
  * @param kind 作業項目の種別。
  */
 export function detailTabsOf(kind: WorkItemKind): readonly DetailTab[] {
   return leavesResult(kind)
-    ? ["description", "result", "runs"]
-    : ["description", "runs"];
+    ? ["description", "result", "runs", "log"]
+    : ["description", "runs", "log"];
 }
 
 /**
@@ -95,7 +95,7 @@ function showsResult(item: {
  *
  * 結果を読める状態と、再レビューを待つ待機中の状態(`showsResult`)では、いちばん新しい実行である。
  * 失敗したレビューの項目では、報告を持つ、いちばん新しい実行である。再レビューが失敗しても、前の結果を読めるようにするため。
- * 失敗の理由は、「実行」のタブに、いつものとおり出る。
+ * 失敗の理由は、「状況」のタブに、いつものとおり出る。
  *
  * @param item 項目の種別と状態と、再レビューを待っているきっかけ。
  * @param runs 作業項目の実行。新しい順。
@@ -118,7 +118,7 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
 /**
  * 一覧の行が開く、詳細のタブを決める。
  *
- * 進まない理由を持つ項目は、その理由と直し方がある「実行」のタブを開く。
+ * 進まない理由を持つ項目は、その理由と直し方がある「状況」のタブを開く。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
  * ほかは、項目の中身がある「説明」のタブを開く。
  * 入口が決めるだけで、`/items/:id` を直接開いたときは、いつも「説明」のタブである。
@@ -136,7 +136,7 @@ export function detailEntryOf(
     | "pullRequestConflicting"
     | "inputState"
   >,
-): DetailTab {
+): Exclude<DetailTab, "log"> {
   if (hasStallReason(item)) return "runs";
   return isReportEntry(item) ? "result" : "description";
 }
@@ -215,7 +215,7 @@ export function resultViewOf(
 }
 
 /**
- * 実行のタブの、回の見出しの下に出す、報告への一行。
+ * 状況のタブの、回の見出しの下に出す、報告への一行。
  *
  * - `open`: この回の報告を、「調査結果」のタブが出している。そのタブへ移るリンクを出す
  * - `discarded`: この回の報告は、やり直しで破棄された。文だけを出す

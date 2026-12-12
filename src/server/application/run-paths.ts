@@ -13,3 +13,19 @@ export function workTreePath(
 ): string {
   return `${dirs.runs}/${runId}/worktree`;
 }
+
+/**
+ * 実行のエージェントの出力(`agent.jsonl`)の絶対パスを返す。
+ *
+ * 書く側(起動のたびに追記する)も、作業ログを読む側も、同じパスを使う。場所の決まりを、ここに1つだけ持つ。
+ *
+ * @param dirs `runs` は、実行の場所を置くフォルダの絶対パス。
+ * @param runId 出力を持つ実行の ID。
+ * @returns エージェントの出力のファイルの絶対パス。ファイルがあるとは限らない。
+ */
+export function agentLogPath(
+  dirs: { readonly runs: string },
+  runId: string,
+): string {
+  return `${dirs.runs}/${runId}/agent.jsonl`;
+}

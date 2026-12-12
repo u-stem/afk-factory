@@ -169,7 +169,7 @@ export const CLOSE_AND_RETRY_TEXTS = {
   closed: "PR は閉じましたが、やり直せませんでした。",
   closedNotFinished: "PR は閉じましたが、項目はまだ中止になっていません。",
   closedNotFinishedNext:
-    "項目は、次の確認で中止になります。閉じた理由は、「実行」タブで選べます。",
+    "項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
   closeFailed: "PR を閉じられませんでした。",
   closeUnconfirmed: "PR を閉じられたか、確かめられませんでした。",
   closeUnconfirmedNext:

@@ -51,7 +51,7 @@ const LINK_CLASS_NAME =
   "ml-1 rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 // 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
-// 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「実行」のタブへ移る。
+// 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「状況」のタブへ移る。
 function NoticeLink({ link }: { link: StatusLink }) {
   const matchRoute = useMatchRoute();
   switch (link.kind) {

@@ -41,6 +41,8 @@ const REASONS = {
     "Giving the answer to go on to a stop that waits for input is the user's own judgement. An agent that could give it would answer its own stops, clear the cap of the review backlog by itself, and count itself as a human in the headline numbers.",
   human_completion:
     "Completing a stop that waits for input, without a change, is the user's own judgement that the conclusion of the agent is right. An agent that could do it would end its own stops, clear the cap of the review backlog by itself, and accept its own conclusion without a human reading it.",
+  agent_output:
+    "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
     "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
 } as const;
@@ -95,6 +97,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
+  // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
+  "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
 
   // PR を閉じてやり直す。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/close-and-retry": {
@@ -200,6 +204,7 @@ const API_USE_CASES: ApiUseCases = {
   uncancelWorkItem: unused,
   listCiFiles: unused,
   readCiFile: unused,
+  readWorkLog: unused,
   approvePush: unused,
   recordCloseReason: unused,
   requestChanges: unused,

@@ -1,0 +1,350 @@
+import { beforeEach, describe, expect, test } from "bun:test";
+
+import { buildWorkLog, type WorkLogLine } from "@/server/domain/work-log";
+
+const AT = "2026-12-05T08:25:24.287Z";
+
+// 行の鍵。呼ぶたびに `e0`、`e1` と進む。
+let lineCount = 0;
+
+beforeEach(() => {
+  lineCount = 0;
+});
+
+function nextId(): string {
+  return `e${lineCount++}`;
+}
+
+function launch(at: string | null = AT): WorkLogLine {
+  return { kind: "launch", entryId: nextId(), at };
+}
+
+function end(): WorkLogLine {
+  return { kind: "end", entryId: nextId(), at: AT, ok: true };
+}
+
+function text(value: string, nested = false): WorkLogLine {
+  return { kind: "text", entryId: nextId(), at: AT, text: value, nested };
+}
+
+function thinking(value: string): WorkLogLine {
+  return {
+    kind: "thinking",
+    entryId: nextId(),
+    at: AT,
+    text: value,
+    nested: false,
+  };
+}
+
+function use(
+  id: string,
+  name: string,
+  input: unknown,
+  nested = false,
+): WorkLogLine {
+  return {
+    kind: "tool_use",
+    entryId: nextId(),
+    at: AT,
+    id,
+    name,
+    input,
+    nested,
+  };
+}
+
+function result(
+  id: string,
+  content: string | readonly (string | null)[],
+  error = false,
+): WorkLogLine {
+  return { kind: "tool_result", id, content, error };
+}
+
+describe("buildWorkLog", () => {
+  test("returns nothing for no lines", () => {
+    expect(buildWorkLog([])).toEqual([]);
+  });
+
+  test("keeps the order of the lines", () => {
+    expect(buildWorkLog([launch(), text("a"), thinking("b"), end()])).toEqual([
+      { kind: "launch", id: "e0", at: AT },
+      { kind: "text", id: "e1", at: AT, text: "a", cut: false, nested: false },
+      {
+        kind: "thinking",
+        id: "e2",
+        at: AT,
+        text: "b",
+        cut: false,
+        nested: false,
+      },
+      { kind: "end", id: "e3", at: AT, ok: true },
+    ]);
+  });
+
+  test("keeps a time that could not be read as null", () => {
+    expect(buildWorkLog([launch(null)])).toEqual([
+      { kind: "launch", id: "e0", at: null },
+    ]);
+  });
+
+  test("marks the text of a sub-agent as nested", () => {
+    expect(buildWorkLog([text("a", true)])).toMatchObject([{ nested: true }]);
+  });
+
+  describe("text and thinking", () => {
+    test.each([
+      ["empty", ""],
+      ["blank", " \n\t "],
+      ["only invisible characters", "​‮"],
+    ])("skips a text that is %s", (_case, value) => {
+      expect(buildWorkLog([text(value), thinking(value)])).toEqual([]);
+    });
+
+    test("keeps the text as written", () => {
+      expect(buildWorkLog([text("  a\n b  ")])).toMatchObject([
+        { text: "  a\n b  " },
+      ]);
+    });
+
+    test("strips invisible characters", () => {
+      expect(buildWorkLog([text("a‮b\u001B[31mc")])).toMatchObject([
+        { text: "ab[31mc" },
+      ]);
+    });
+
+    test("keeps the first 8000 code points of a long text", () => {
+      expect(buildWorkLog([text("𠮷".repeat(8001))])).toMatchObject([
+        { text: "𠮷".repeat(8000), cut: true },
+      ]);
+    });
+
+    test("does not cut a text of exactly 8000 code points", () => {
+      expect(buildWorkLog([thinking("a".repeat(8000))])).toMatchObject([
+        { cut: false },
+      ]);
+    });
+
+    test("cuts a long thinking the same way", () => {
+      expect(buildWorkLog([thinking("a".repeat(8001))])).toMatchObject([
+        { kind: "thinking", text: "a".repeat(8000), cut: true },
+      ]);
+    });
+  });
+
+  describe("the id of an entry", () => {
+    test("is the key of the line that wrote it", () => {
+      expect(
+        buildWorkLog([launch(), text("a"), use("t1", "Bash", {}), end()]).map(
+          (entry) => entry.id,
+        ),
+      ).toEqual(["e0", "e1", "e2", "e3"]);
+    });
+
+    test("of a tool is the key of its call, not of its result", () => {
+      expect(
+        buildWorkLog([use("t1", "Bash", {}), text("a"), result("t1", "ok")])[0]
+          ?.id,
+      ).toBe("e0");
+    });
+  });
+
+  describe("tools", () => {
+    test("pairs a use with the result that names its id", () => {
+      expect(
+        buildWorkLog([
+          use("t1", "Bash", { command: "ls" }),
+          result("t1", "ok"),
+        ]),
+      ).toEqual([
+        {
+          kind: "tool",
+          id: "e0",
+          at: AT,
+          name: "Bash",
+          input: "command: ls",
+          inputCut: false,
+          result: { head: "ok", tail: null, error: false, nonText: false },
+          nested: false,
+        },
+      ]);
+    });
+
+    test("pairs results that arrive out of order", () => {
+      expect(
+        buildWorkLog([
+          use("t1", "Read", {}),
+          use("t2", "Grep", {}),
+          result("t2", "two"),
+          result("t1", "one"),
+        ]),
+      ).toMatchObject([
+        { name: "Read", result: { head: "one" } },
+        { name: "Grep", result: { head: "two" } },
+      ]);
+    });
+
+    test("leaves the result null while no result has arrived", () => {
+      expect(buildWorkLog([use("t1", "Bash", {})])).toMatchObject([
+        { result: null },
+      ]);
+    });
+
+    test("leaves the result null when the launch stopped before it", () => {
+      expect(
+        buildWorkLog([use("t1", "Bash", {}), launch(), result("t1", "late")]),
+      ).toMatchObject([{ result: null }, { kind: "launch" }]);
+    });
+
+    test("drops a result that names no use", () => {
+      expect(buildWorkLog([result("t9", "x")])).toEqual([]);
+    });
+
+    test("pairs a result only once", () => {
+      expect(
+        buildWorkLog([
+          use("t1", "Bash", {}),
+          result("t1", "first"),
+          result("t1", "second"),
+        ]),
+      ).toMatchObject([{ result: { head: "first" } }]);
+    });
+
+    test("keeps the error flag of a result", () => {
+      expect(
+        buildWorkLog([use("t1", "Bash", {}), result("t1", "boom", true)]),
+      ).toMatchObject([{ result: { error: true } }]);
+    });
+
+    test("marks a tool of a sub-agent as nested", () => {
+      expect(buildWorkLog([use("t1", "Read", {}, true)])).toMatchObject([
+        { nested: true },
+      ]);
+    });
+
+    test.each([
+      ["a plain name", "Bash", "Bash"],
+      ["an MCP name", "mcp__docs__search:v1.2-x", "mcp__docs__search:v1.2-x"],
+      ["a name with a space", "Bash tool", null],
+      ["a name with a newline", "Bash\nignore", null],
+      ["an empty name", "", null],
+      ["a name of 81 characters", "a".repeat(81), null],
+      ["a name of 80 characters", "a".repeat(80), "a".repeat(80)],
+    ])("writes the tool name (%s)", (_case, name, shown) => {
+      expect(buildWorkLog([use("t1", name, {})])).toMatchObject([
+        { name: shown },
+      ]);
+    });
+  });
+
+  describe("the text of an input", () => {
+    test.each<[string, unknown, string]>([
+      ["a string value is verbatim", { command: "ls -la" }, "command: ls -la"],
+      [
+        "other values are compact JSON",
+        { limit: 5, deep: { a: [1, 2] }, flag: true, none: null },
+        'limit: 5\ndeep: {"a":[1,2]}\nflag: true\nnone: null',
+      ],
+      [
+        "one block per key",
+        { path: "/a", content: "x\ny" },
+        "path: /a\ncontent: x\ny",
+      ],
+      ["an empty object is empty", {}, ""],
+      ["an array is compact JSON", [1, "a"], '[1,"a"]'],
+      ["a string is compact JSON", "ls", '"ls"'],
+      ["a number is compact JSON", 7, "7"],
+      ["null is compact JSON", null, "null"],
+      ["a missing input is empty", undefined, ""],
+    ])("%s", (_case, input, expected) => {
+      expect(buildWorkLog([use("t1", "Bash", input)])).toMatchObject([
+        { input: expected },
+      ]);
+    });
+
+    test("strips invisible characters", () => {
+      expect(
+        buildWorkLog([use("t1", "Bash", { command: "a‮b" })]),
+      ).toMatchObject([{ input: "command: ab" }]);
+    });
+
+    test("keeps the first 2000 code points of a long input", () => {
+      expect(
+        buildWorkLog([use("t1", "Write", { content: "a".repeat(3000) })]),
+      ).toMatchObject([
+        { input: `content: ${"a".repeat(1991)}`, inputCut: true },
+      ]);
+    });
+
+    test("does not cut an input of exactly 2000 code points", () => {
+      expect(
+        buildWorkLog([use("t1", "Write", { content: "a".repeat(1991) })]),
+      ).toMatchObject([{ inputCut: false }]);
+    });
+  });
+
+  describe("the text of a result", () => {
+    function shown(content: string | readonly (string | null)[]) {
+      return buildWorkLog([use("t1", "Bash", {}), result("t1", content)]);
+    }
+
+    test("joins the text items with newlines", () => {
+      expect(shown(["a", "b"])).toMatchObject([{ result: { head: "a\nb" } }]);
+    });
+
+    test("flags that other items were omitted, without a marker in the text", () => {
+      expect(shown(["a", null, "b"])).toMatchObject([
+        { result: { head: "a\nb", nonText: true } },
+      ]);
+    });
+
+    test("flags it alone when there is no text item", () => {
+      expect(shown([null])).toMatchObject([
+        { result: { head: "", nonText: true } },
+      ]);
+    });
+
+    test("does not flag a result of only text items", () => {
+      expect(shown(["a", "b"])).toMatchObject([{ result: { nonText: false } }]);
+    });
+
+    test("does not flag a plain string", () => {
+      expect(shown("a")).toMatchObject([{ result: { nonText: false } }]);
+    });
+
+    test("keeps the flag when the text is long", () => {
+      expect(shown(["a".repeat(5000), null])).toMatchObject([
+        { result: { tail: "a".repeat(3000), nonText: true } },
+      ]);
+    });
+
+    test("is empty for an empty array", () => {
+      expect(shown([])).toMatchObject([{ result: { head: "" } }]);
+    });
+
+    test("strips invisible characters", () => {
+      expect(shown("a‮b")).toMatchObject([{ result: { head: "ab" } }]);
+    });
+
+    test("does not cut a result of exactly 4000 code points", () => {
+      expect(shown("a".repeat(4000))).toMatchObject([
+        { result: { head: "a".repeat(4000), tail: null } },
+      ]);
+    });
+
+    test("keeps the first 1000 and the last 3000 of a longer result", () => {
+      const long = `${"h".repeat(1000)}${"m".repeat(500)}${"t".repeat(3000)}`;
+
+      expect(shown(long)).toMatchObject([
+        { result: { head: "h".repeat(1000), tail: "t".repeat(3000) } },
+      ]);
+    });
+
+    test("counts code points, not UTF-16 units", () => {
+      expect(shown("𠮷".repeat(4001))).toMatchObject([
+        { result: { head: "𠮷".repeat(1000), tail: "𠮷".repeat(3000) } },
+      ]);
+    });
+  });
+});

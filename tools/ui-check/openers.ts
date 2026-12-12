@@ -216,6 +216,12 @@ async function openOutline(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 作業ログの道具の行を開く。最初の道具の行(Grep)の見出しのボタンを押す。高さの動きが終わるまで待つ。
+async function openLogTool(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "ol button[aria-controls]", "Grep");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 右の欄の目次の項目を押す。見出しまで滑らかにスクロールする動きが終わるまで待つ。
 async function pressOutlineEntry(
   view: Bun.WebView,
@@ -295,6 +301,9 @@ export async function performOpener(
       return;
     case "create-extension":
       await openCreateExtensionDialog(view);
+      return;
+    case "log-open-tool":
+      await openLogTool(view);
       return;
     case "outline-open":
       await openOutline(view);

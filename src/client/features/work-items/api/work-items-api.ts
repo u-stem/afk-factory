@@ -35,6 +35,8 @@ import type {
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
+  WorkLog,
+  WorkLogEntry,
 } from "@/shared/api-types";
 
 // 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
@@ -54,6 +56,8 @@ export type {
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
+  WorkLog,
+  WorkLogEntry,
 };
 
 /** 終わった項目の一覧の1回分。`hasMore` は、続きの項目があるか。 */
@@ -106,6 +110,31 @@ export async function fetchRuns(
   if (response.status === 200) return (await response.json()).items;
   if (response.status === 404) return undefined;
   throw new RequestFailure(`Failed to load the runs: ${status}`);
+}
+
+/**
+ * 実行の作業ログを読む。
+ *
+ * @param id 作業項目の ID。URL から来た値で、UUID の形とは限らない。
+ * @param runId 実行の ID。URL から来た値で、UUID の形とは限らない。
+ * @returns 作業ログ。項目か実行がない ID なら undefined。
+ * @throws 通信に失敗したときと、200 と 404 以外の応答のとき。
+ */
+export async function fetchRunLog(
+  id: string,
+  runId: string,
+): Promise<WorkLog | undefined> {
+  // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
+  const response = await sendRequest(() =>
+    workItems[":id"].runs[":runId"].log.$get({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+    }),
+  );
+  // RPC の型には 200 と 404 しかないが、500 も届きうる。絞り込む前に数値として取っておく。
+  const status: number = response.status;
+  if (response.status === 200) return response.json();
+  if (response.status === 404) return undefined;
+  throw new RequestFailure(`Failed to load the work log: ${status}`);
 }
 
 /** CI のファイルの変更で止めた実行の、触れた CI のファイルの一覧。`head` は止めたコミット。 */

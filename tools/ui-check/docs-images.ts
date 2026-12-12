@@ -14,10 +14,12 @@ import {
   ISSUE_NO_CHANGE_DONE_RUNS_PATH,
   ISSUE_UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
+  type Opener,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
   REVIEW_HELD_RESULT_PATH,
   REVIEW_ITEM_PATH,
+  REVIEW_LOG_PATH,
   REVIEW_READ_ONLY_RESULT_PATH,
   REVIEW_RESULT_PATH,
   REVISION_RUNS_PATH,
@@ -48,6 +50,8 @@ export type DocImage = {
   readonly name: string;
   /** 撮る画面の置き場のパス。 */
   readonly path: Scenario["path"];
+  /** 撮る前にページで行う操作。省くと、開いたままを撮る。 */
+  readonly opener?: Opener;
   readonly theme: Theme;
   readonly accent: AccentId;
   readonly width: number;
@@ -58,6 +62,9 @@ export type DocImage = {
    */
   readonly cropTo?: string;
 };
+
+// 画面の本文の枠。サイドバーを除く。詳細の画像は、サイドバーを含めずに、詳細の画面だけを残す(同じサイドバーが全部の画像に並ぶと、画像の合計の大きさが上限に近づくため)。
+const INSET_SELECTOR = '[data-slot="sidebar-inset"]';
 
 // サイドバーの外枠。画面の左に固定され、高さは画面いっぱいになる。
 const SIDEBAR_SELECTOR = '[data-slot="sidebar-container"]';
@@ -112,6 +119,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-runs",
@@ -119,6 +127,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-input-request",
@@ -126,6 +135,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-input-request-unchanged",
@@ -133,6 +143,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-done-no-change",
@@ -140,6 +151,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-input-request-issue",
@@ -147,6 +159,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-done-issue-closed",
@@ -154,6 +167,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-runs-revision",
@@ -161,6 +175,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-result",
@@ -168,6 +183,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-review-result",
@@ -175,6 +191,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-review-result-read-only",
@@ -182,6 +199,7 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "detail-review-result-held",
@@ -189,6 +207,16 @@ export const DOC_IMAGES: readonly DocImage[] = [
     theme: "light",
     accent: "blue",
     width: 1280,
+    cropTo: INSET_SELECTOR,
+  },
+  {
+    name: "detail-log",
+    path: REVIEW_LOG_PATH,
+    opener: "log-open-tool",
+    theme: "light",
+    accent: "blue",
+    width: 1280,
+    cropTo: INSET_SELECTOR,
   },
   {
     name: "products",
@@ -245,8 +273,15 @@ export const DOC_IMAGES: readonly DocImage[] = [
 
 // 見本を登録した後の画面を撮る。残す画像は、0 件の表示を含まない。
 function scenarioOf(image: DocImage): Scenario {
-  const { path, theme, accent, width } = image;
-  return { path, theme, accent, width, data: "seeded" };
+  const { path, opener, theme, accent, width } = image;
+  return {
+    path,
+    ...(opener === undefined ? {} : { opener }),
+    theme,
+    accent,
+    width,
+    data: "seeded",
+  };
 }
 
 /**

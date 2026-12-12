@@ -149,7 +149,7 @@ describe("CLOSE_AND_RETRY_TEXTS", () => {
     ],
     [
       "closedNotFinishedNext",
-      "項目は、次の確認で中止になります。閉じた理由は、「実行」タブで選べます。",
+      "項目は、次の確認で中止になります。閉じた理由は、「状況」タブで選べます。",
     ],
     ["closeFailed", "PR を閉じられませんでした。"],
     ["closeUnconfirmed", "PR を閉じられたか、確かめられませんでした。"],

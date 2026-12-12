@@ -7,6 +7,9 @@ import type { UsageWindow } from "@/server/domain/usage-window";
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、ファクトリーが読むものの形。
 // 形は claude 2.1.340 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
 // 判断に要らない項目は、形が違っても行ごと捨てず、空の値に置き換える(`.catch`)。
+// `system/init` と `result` の形は、作業ログ(`work-log-lines.ts`)も読む。あちらは、`type` と `subtype` だけで読む緩い読み方で、
+// こちらは、判断に使う項目が欠けた行を捨てる。厳しさが違うので、形は共有しない。
+// 同じ行を両方に通して、食い違いを見つけるテストは `stream-line-shapes.small.test.ts` にある。
 
 const named = z.object({ name: z.string() });
 
@@ -183,7 +186,7 @@ export function judgeResult(event: ResultStreamEvent): ResultJudgement {
   if (event.subtype === BUDGET_EXCEEDED_SUBTYPE) {
     return { ...base, kind: "budget_exceeded", detail: resultDetail(event) };
   }
-  if (event.is_error || event.subtype.startsWith("error")) {
+  if (isErrorResult(event)) {
     return { ...base, kind: "error", detail: resultDetail(event) };
   }
   return {
@@ -192,6 +195,20 @@ export function judgeResult(event: ResultStreamEvent): ResultJudgement {
     resultText: event.result,
     structuredOutput: event.structured_output,
   };
+}
+
+/**
+ * `result` イベントが、失敗の終わりかを返す。
+ *
+ * `is_error` が真か、subtype が `error` で始まれば失敗である。作業ログの終わりの印も、同じ決まりで決める。
+ *
+ * @param event `result` イベントの `subtype` と `is_error`。
+ */
+export function isErrorResult(event: {
+  readonly subtype: string;
+  readonly is_error: boolean;
+}): boolean {
+  return event.is_error || event.subtype.startsWith("error");
 }
 
 function resultDetail(event: ResultStreamEvent): string {
