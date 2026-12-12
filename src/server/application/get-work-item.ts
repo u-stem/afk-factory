@@ -20,7 +20,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type {
-  OriginLink,
+  OriginItemLink,
   ReviewLink,
   ReviewOriginResolver,
 } from "@/server/application/resolve-review-origin";
@@ -162,7 +162,7 @@ export type WorkItemDetail = WorkItem & {
    * レビューの項目が、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。
    * 画面と `afkctl show` が、元の項目へのリンクを出すのに使う。MCP の入口には出さない。
    */
-  readonly origin: OriginLink | null;
+  readonly originItem: OriginItemLink | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -379,7 +379,8 @@ export function createGetWorkItem(deps: {
         item.kind === "review"
           ? null
           : deps.reviewLinks.reviewOf(item, allRuns),
-      origin: item.kind === "review" ? deps.reviewLinks.originOf(origin) : null,
+      originItem:
+        item.kind === "review" ? deps.reviewLinks.originItemOf(origin) : null,
     };
   };
 }

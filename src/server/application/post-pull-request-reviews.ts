@@ -39,6 +39,7 @@ import {
   revealsLocalName,
 } from "@/server/domain/github-reply";
 import {
+  completedFindingCount,
   readsVerdict,
   type ReviewFinding,
 } from "@/server/domain/pull-request-review";
@@ -753,11 +754,7 @@ export function createPostPullRequestReviews(deps: {
       isViewer: authorIsViewer,
     });
     // 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、指摘がないときだけ、指摘がないと言う。
-    const clean =
-      report.outcome === "reviewed" &&
-      !report.unstructured &&
-      !report.truncated &&
-      report.findings.length === 0;
+    const clean = completedFindingCount(report) === 0;
     // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
     const statusEligible =
       clean &&

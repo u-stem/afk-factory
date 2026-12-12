@@ -553,18 +553,22 @@ function ReviewProperty({ review }: { review: WorkItemDetail["review"] }) {
 
 // レビューの項目の「元の項目」の行。レビューする PR を、ファクトリーが作ったときだけ出す。番号が、PR を作った項目へのリンクである。
 // 元の項目から戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
-function OriginItemProperty({ origin }: { origin: WorkItemDetail["origin"] }) {
+function OriginItemProperty({
+  originItem,
+}: {
+  originItem: WorkItemDetail["originItem"];
+}) {
   return (
     <AnimatePresence initial={false}>
-      {origin !== null && (
-        <RevealedProperty key="origin" label={ATTRIBUTE_LABELS.origin}>
+      {originItem !== null && (
+        <RevealedProperty key="origin-item" label={ATTRIBUTE_LABELS.originItem}>
           <Link
             to="/items/$id"
-            params={{ id: origin.id }}
-            data-arrival-focus={`/items/${origin.id}`}
+            params={{ id: originItem.id }}
+            data-arrival-focus={`/items/${originItem.id}`}
             className={ITEM_LINK}
           >
-            {formatWorkItemNumber(origin.number)}
+            {formatWorkItemNumber(originItem.number)}
           </Link>
         </RevealedProperty>
       )}
@@ -680,7 +684,7 @@ function Properties({
           )}
         </Property>
       )}
-      <OriginItemProperty origin={item.origin} />
+      <OriginItemProperty originItem={item.originItem} />
       <Property label={ATTRIBUTE_LABELS.createdAt}>
         <time dateTime={item.createdAt} className="tabular-nums">
           {written(new Date(item.createdAt))}

@@ -139,7 +139,10 @@ describe("renderDetail", () => {
     const lines = show(
       detail({
         kind: "review",
-        origin: { id: "0192ce07-0000-7000-8000-000000000018", number: 18 },
+        originItem: {
+          id: "0192ce07-0000-7000-8000-000000000018",
+          number: 18,
+        },
       }),
       [],
       [],
@@ -150,7 +153,12 @@ describe("renderDetail", () => {
   });
 
   test("does not show an origin row for a review item that has no origin", () => {
-    const lines = show(detail({ kind: "review", origin: null }), [], [], PLAIN);
+    const lines = show(
+      detail({ kind: "review", originItem: null }),
+      [],
+      [],
+      PLAIN,
+    );
 
     expect(lines.some((line) => line.includes("元の項目"))).toBe(false);
   });

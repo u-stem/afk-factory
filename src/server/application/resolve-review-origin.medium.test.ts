@@ -21,7 +21,6 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const LATER = new Date("2026-12-09T14:00:00.000Z");
-const LATEST = new Date("2026-12-09T15:00:00.000Z");
 const HEAD = "a".repeat(40);
 
 const REPORT: ReviewReport = {
@@ -205,7 +204,7 @@ function reviewOfOrigin(id: string) {
 }
 
 function originOfReview(id: string) {
-  return resolver.originOf(
+  return resolver.originItemOf(
     createSqlitePullRequestIntakeStore(db).findByWorkItem(id),
   );
 }
@@ -299,7 +298,7 @@ describe("an item and the review of its pull request", () => {
     ]).toEqual(["review", "origin"]);
   });
 
-  test("do not link once the item moved on to another pull request", () => {
+  test("do not link the item to the review of a pull request that it moved on from", () => {
     addOrigin("origin");
     addReview("review");
     addRun("origin", "run-origin-2", {
@@ -308,18 +307,17 @@ describe("an item and the review of its pull request", () => {
       attempt: 2,
     });
 
-    expect([reviewOfOrigin("origin"), originOfReview("review")]).toEqual([
-      null,
-      null,
-    ]);
+    expect(reviewOfOrigin("origin")).toBeNull();
   });
 
-  test("link only the item that holds the pull request, not the one that used the same number before", () => {
-    // 項目 `old` は、同じ番号の PR を、後から始めた実行で作ったが、今は別の PR を持つ。
-    addOrigin("old", { startedAt: LATER });
-    addRun("old", "run-old-2", { prNumber: 9, startedAt: LATEST, attempt: 2 });
+  test("link the review back to the item that moved on to another pull request", () => {
     addOrigin("origin");
     addReview("review");
+    addRun("origin", "run-origin-2", {
+      prNumber: 9,
+      startedAt: LATER,
+      attempt: 2,
+    });
 
     expect(originOfReview("review")?.id).toBe("origin");
   });
@@ -412,7 +410,7 @@ describe("an item and the review of its pull request", () => {
 
     expect(reviewOfOrigin("origin")).toMatchObject({
       status: "todo",
-      findingCount: 2,
+      findingCount: null,
       rereviewPending: true,
     });
   });

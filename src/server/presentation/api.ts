@@ -618,10 +618,10 @@ export function toDetailResponse(item: WorkItemDetail) {
             rereviewPending: item.review.rereviewPending,
           },
     // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
-    origin:
-      item.origin === null
+    originItem:
+      item.originItem === null
         ? null
-        : { id: item.origin.id, number: item.origin.number },
+        : { id: item.originItem.id, number: item.originItem.number },
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null

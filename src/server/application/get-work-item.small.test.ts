@@ -8,7 +8,7 @@ import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type {
-  OriginLink,
+  OriginItemLink,
   ReviewLink,
 } from "@/server/application/resolve-review-origin";
 import type { StartBlocks } from "@/server/application/start-blocks";
@@ -198,7 +198,7 @@ function setUp(
     pullRequest?: PullRequestTarget;
     /** 元の項目とレビューの項目を引く関数が返す、レビューへのリンクと元の項目へのリンク。省くと、どちらもない。 */
     review?: ReviewLink;
-    origin?: OriginLink;
+    originItem?: OriginItemLink;
     /** 項目が最後に中止へ移った理由が、元の PR のものなら、その理由。省くと、違う。 */
     pullRequestCancelReason?: "pr_closed" | "pr_taken";
     /** 「PR のレビュー」と「レビューの投稿」が入っているか。省くと、どちらも入っている。 */
@@ -325,7 +325,7 @@ function setUp(
     automatedIdle: () => intake.automatedIdle,
     reviewLinks: {
       reviewOf: () => intake.review ?? null,
-      originOf: () => intake.origin ?? null,
+      originItemOf: () => intake.originItem ?? null,
     },
     settings: {
       get: () => ({
@@ -385,7 +385,7 @@ describe("createGetWorkItem", () => {
       doneReason: null,
       issueClose: null,
       review: null,
-      origin: null,
+      originItem: null,
     });
   });
 
@@ -1466,7 +1466,7 @@ describe("the links between an item and the review of its pull request", () => {
     findingCount: 2,
     rereviewPending: false,
   };
-  const ORIGIN_LINK: OriginLink = { id: "id-2", number: 2 };
+  const ORIGIN_ITEM_LINK: OriginItemLink = { id: "id-2", number: 2 };
   const REVIEW_ITEM: WorkItem = {
     ...ITEM,
     kind: "review",
@@ -1483,18 +1483,18 @@ describe("the links between an item and the review of its pull request", () => {
 
   test("gives an item no link to an origin item", () => {
     const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      origin: ORIGIN_LINK,
+      originItem: ORIGIN_ITEM_LINK,
     });
 
-    expect(getWorkItem("id-1")?.origin).toBeNull();
+    expect(getWorkItem("id-1")?.originItem).toBeNull();
   });
 
   test("gives a review item the item that made its pull request", () => {
     const getWorkItem = setUp(REVIEW_ITEM, undefined, null, undefined, [], {
-      origin: ORIGIN_LINK,
+      originItem: ORIGIN_ITEM_LINK,
     });
 
-    expect(getWorkItem("id-1")?.origin).toEqual(ORIGIN_LINK);
+    expect(getWorkItem("id-1")?.originItem).toEqual(ORIGIN_ITEM_LINK);
   });
 
   test("gives a review item no review of its own", () => {

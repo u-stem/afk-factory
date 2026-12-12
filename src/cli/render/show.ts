@@ -162,7 +162,9 @@ function attributes(
       : origin,
   );
   // レビューの項目が、レビューする PR を作った項目。
-  if (detail.origin !== null) add(LABELS.origin, `#${detail.origin.number}`);
+  if (detail.originItem !== null) {
+    add(LABELS.originItem, `#${detail.originItem.number}`);
+  }
   const at = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   add(LABELS.createdAt, at(detail.createdAt));

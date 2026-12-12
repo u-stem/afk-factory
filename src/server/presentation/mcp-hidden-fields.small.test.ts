@@ -127,7 +127,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   review: null,
-  origin: null,
+  originItem: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -231,7 +231,7 @@ const CASES: readonly Case[] = [
         "What happens to the Issue of an item that was completed without a change, for the screen and afkctl; the MCP entry has no complete operation (docs/development/entries.md).",
       review:
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
-      origin:
+      originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
     },
   },

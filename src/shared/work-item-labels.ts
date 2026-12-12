@@ -69,7 +69,7 @@ export const ATTRIBUTE_LABELS = {
   status: "状態",
   pullRequest: "PR",
   review: "レビュー",
-  origin: "元の項目",
+  originItem: "元の項目",
   product: FIELD_LABELS.productId,
   repository: FIELD_LABELS.repository,
   source: "追加元",

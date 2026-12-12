@@ -9,6 +9,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { completedFindingCount } from "@/server/domain/pull-request-review";
 import { latestImplementationRun } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -20,8 +21,9 @@ export type ReviewLink = {
   readonly number: number;
   readonly status: WorkItemStatus;
   /**
-   * 最新のレビュー報告の指摘の件数。報告がないか、決まった形で書けなかった報告(`unstructured`)なら null。
-   * 最新とは、報告を持つ、いちばん新しい実行である。
+   * 指摘の件数。結果のタブが出す報告(確認待ちと完了のレビューでは、いちばん新しい実行の報告)から、言ってよいときだけ数える(`completedFindingCount`)。
+   * 報告がないか、読み戻せないか、最後まで終えていないか(`stopped`)、決まった形でないか(`unstructured`)、省いたものがあるとき(`truncated`)は null。
+   * 確認待ちと完了以外の状態は、件数を言わないので null。
    */
   readonly findingCount: number | null;
   /** 待機中のレビューの項目が、再レビューを待っているか。 */
@@ -29,7 +31,7 @@ export type ReviewLink = {
 };
 
 /** レビューの項目から見た、その PR を作った元の項目。 */
-export type OriginLink = {
+export type OriginItemLink = {
   readonly id: string;
   readonly number: number;
 };
@@ -50,12 +52,14 @@ export type ReviewOriginResolver = {
   /**
    * レビューした PR を作った項目を返す。
    *
+   * その PR は、元の項目の今の PR でなくてよい。閉じてやり直した項目と、待機中に戻した項目も、PR を作った項目である。
+   *
    * @param target レビューの項目が結ぶ PR。結ぶ PR がなければ undefined。
    * @returns PR を作った元の項目。ファクトリーが作った PR でなければ null。
    */
-  readonly originOf: (
+  readonly originItemOf: (
     target: PullRequestTarget | undefined,
-  ) => OriginLink | null;
+  ) => OriginItemLink | null;
 };
 
 // リポジトリの表記を比べる。GitHub の表記は、大文字と小文字を区別しない。
@@ -143,24 +147,27 @@ export function createResolveReviewOrigin(deps: {
         );
       const review = reviews[0];
       if (review === undefined) return null;
-      const report = deps.runs
-        .listByWorkItem(review.id)
-        .find((candidate) => candidate.reviewReport !== null)?.reviewReport;
+      // 件数は、結果のタブが出す報告(結果を読める状態では、いちばん新しい実行の報告)から、言ってよいときだけ数える。
+      // 読み戻せなかった報告を、前の回の報告で置き換えない。
+      const report =
+        review.status === "reported" || review.status === "done"
+          ? deps.runs.listByWorkItem(review.id)[0]?.reviewReport
+          : undefined;
       return {
         id: review.id,
         number: review.number,
         status: review.status,
         findingCount:
-          report === undefined || report === null || report.unstructured
+          report === undefined || report === null
             ? null
-            : report.findings.length,
+            : completedFindingCount(report),
         rereviewPending:
           review.status === "todo" &&
           deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
       };
     },
 
-    originOf(target) {
+    originItemOf(target) {
       if (target === undefined) return null;
       // 新しい順に並ぶので、いちばん新しく作った実行の項目を先に調べる。
       for (const creation of deps.runs.listPullRequestCreations(
@@ -169,12 +176,7 @@ export function createResolveReviewOrigin(deps: {
       )) {
         const found = deps.repository.findById(creation.workItemId);
         if (found === undefined || found.kind === "review") continue;
-        const current = currentPullRequestRun(
-          found.status,
-          deps.runs.listByWorkItem(found.id),
-        );
-        if (current?.id !== creation.runId) continue;
-        const recorded = recordedRepositoryIds(found, current.repository);
+        const recorded = recordedRepositoryIds(found, target.repository);
         if (!recorded.every((id) => id === target.repositoryId)) continue;
         return { id: found.id, number: found.number };
       }

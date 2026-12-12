@@ -761,7 +761,7 @@ describe("assembled API", () => {
         rereviewPending: null,
         relabelKept: false,
         review: null,
-        origin: null,
+        originItem: null,
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,
@@ -831,9 +831,9 @@ describe("assembled API", () => {
           findingCount: null,
           rereviewPending: false,
         },
-        origin: null,
+        originItem: null,
       },
-      { review: null, origin: { id: origin, number: 1 } },
+      { review: null, originItem: { id: origin, number: 1 } },
     ]);
   });
 

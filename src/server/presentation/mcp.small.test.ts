@@ -77,7 +77,7 @@ const DETAIL: WorkItemDetail = {
   rereviewPending: null,
   relabelKept: false,
   review: null,
-  origin: null,
+  originItem: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,

@@ -233,11 +233,27 @@ describe("reviewOf", () => {
     expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBeNull();
   });
 
-  test("takes the report of the newest run that has one, not an older one", () => {
+  test("does not count the findings of an older report when the newest run has none", () => {
     const resolver = setUp({
       runs: {
         review: [
-          run({ id: "run-3", workItemId: "review" }),
+          run({ id: "run-2", workItemId: "review" }),
+          run({
+            id: "run-1",
+            workItemId: "review",
+            reviewReport: report({ findings: [finding("One")] }),
+          }),
+        ],
+      },
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBeNull();
+  });
+
+  test("counts the findings of the newest report, not of an older one", () => {
+    const resolver = setUp({
+      runs: {
+        review: [
           run({
             id: "run-2",
             workItemId: "review",
@@ -249,6 +265,95 @@ describe("reviewOf", () => {
             reviewReport: report({
               findings: [finding("One"), finding("Two")],
             }),
+          }),
+        ],
+      },
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBe(1);
+  });
+
+  test("does not count the findings of a report that stopped before running the code", () => {
+    const resolver = setUp({
+      runs: {
+        review: [
+          run({
+            id: "run-r",
+            workItemId: "review",
+            reviewReport: report({
+              outcome: "stopped",
+              stopReason: "Unsafe to run.",
+              findings: [finding("One")],
+            }),
+          }),
+        ],
+      },
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBeNull();
+  });
+
+  test("does not count the findings of a report that left something out", () => {
+    const resolver = setUp({
+      runs: {
+        review: [
+          run({
+            id: "run-r",
+            workItemId: "review",
+            reviewReport: report({
+              truncated: true,
+              findings: [finding("One")],
+            }),
+          }),
+        ],
+      },
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBeNull();
+  });
+
+  test("does not say that a report that left something out has no finding", () => {
+    const resolver = setUp({
+      runs: {
+        review: [
+          run({
+            id: "run-r",
+            workItemId: "review",
+            reviewReport: report({ truncated: true }),
+          }),
+        ],
+      },
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBeNull();
+  });
+
+  test("does not count the findings of a review that is not at a state that shows its result", () => {
+    const resolver = setUp({
+      items: [ORIGIN, { ...REVIEW, status: "running" }],
+      runs: {
+        review: [
+          run({
+            id: "run-r",
+            workItemId: "review",
+            reviewReport: report({ findings: [finding("One")] }),
+          }),
+        ],
+      },
+    });
+
+    expect(resolver.reviewOf(ORIGIN, [run()])?.findingCount).toBeNull();
+  });
+
+  test("counts the findings of a completed review", () => {
+    const resolver = setUp({
+      items: [ORIGIN, { ...REVIEW, status: "done" }],
+      runs: {
+        review: [
+          run({
+            id: "run-r",
+            workItemId: "review",
+            reviewReport: report({ findings: [finding("One")] }),
           }),
         ],
       },
@@ -470,33 +575,32 @@ describe("reviewOf", () => {
   });
 });
 
-describe("originOf", () => {
+describe("originItemOf", () => {
   test("links the review to the item whose run created the pull request", () => {
-    expect(setUp().originOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(setUp().originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
   });
 
   test("links to nothing for a review that has no pull request", () => {
-    expect(setUp().originOf(undefined)).toBeNull();
+    expect(setUp().originItemOf(undefined)).toBeNull();
   });
 
   test("links to nothing when no run created the pull request", () => {
-    expect(setUp({ creations: [] }).originOf(TARGET)).toBeNull();
+    expect(setUp({ creations: [] }).originItemOf(TARGET)).toBeNull();
   });
 
   test("skips a run of an item that was deleted", () => {
-    expect(setUp({ items: [REVIEW] }).originOf(TARGET)).toBeNull();
+    expect(setUp({ items: [REVIEW] }).originItemOf(TARGET)).toBeNull();
   });
 
   test("skips a run of a review item", () => {
     const resolver = setUp({
       creations: [{ runId: "run-1", workItemId: "review" }],
-      runs: { review: [run({ workItemId: "review" })] },
     });
 
-    expect(resolver.originOf(TARGET)).toBeNull();
+    expect(resolver.originItemOf(TARGET)).toBeNull();
   });
 
-  test("links to nothing when the pull request is no longer the current one of the item", () => {
+  test("links to the item even when the pull request is no longer its current one", () => {
     const newer = run({
       id: "run-2",
       prNumber: 9,
@@ -504,16 +608,16 @@ describe("originOf", () => {
     });
     const resolver = setUp({ runs: { origin: [newer, run()] } });
 
-    expect(resolver.originOf(TARGET)).toBeNull();
+    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
   });
 
-  test("links to nothing when the item was put back to waiting", () => {
+  test("links to the item even when it was put back to waiting", () => {
     const resolver = setUp({ items: [{ ...ORIGIN, status: "todo" }, REVIEW] });
 
-    expect(resolver.originOf(TARGET)).toBeNull();
+    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
   });
 
-  test("takes the first item that holds the pull request as its current one", () => {
+  test("takes the item of the newest run that created the pull request", () => {
     const other: WorkItem = { ...ORIGIN, id: "other", number: 30 };
     const resolver = setUp({
       items: [ORIGIN, other, REVIEW],
@@ -521,37 +625,25 @@ describe("originOf", () => {
         { runId: "run-9", workItemId: "other" },
         { runId: "run-1", workItemId: "origin" },
       ],
-      runs: {
-        origin: [run()],
-        other: [run({ id: "run-9", workItemId: "other" })],
-      },
     });
 
-    expect(resolver.originOf(TARGET)).toEqual({ id: "other", number: 30 });
+    expect(resolver.originItemOf(TARGET)).toEqual({ id: "other", number: 30 });
   });
 
-  test("passes over an item that moved on and takes the next", () => {
-    const other: WorkItem = { ...ORIGIN, id: "other", number: 30 };
+  test("passes over the item of a deleted run and takes the next", () => {
     const resolver = setUp({
-      items: [ORIGIN, other, REVIEW],
+      items: [ORIGIN, REVIEW],
       creations: [
         { runId: "run-9", workItemId: "other" },
         { runId: "run-1", workItemId: "origin" },
       ],
-      runs: {
-        origin: [run()],
-        other: [
-          run({ id: "run-10", workItemId: "other", prNumber: 11 }),
-          run({ id: "run-9", workItemId: "other" }),
-        ],
-      },
     });
 
-    expect(resolver.originOf(TARGET)).toEqual({ id: "origin", number: 18 });
+    expect(resolver.originItemOf(TARGET)).toEqual({ id: "origin", number: 18 });
   });
 
   test("does not link an item whose repository has another id than the pull request", () => {
-    expect(setUp().originOf({ ...TARGET, repositoryId: "R_2" })).toBeNull();
+    expect(setUp().originItemOf({ ...TARGET, repositoryId: "R_2" })).toBeNull();
   });
 
   test("links on the name and the number when the item recorded no id", () => {
@@ -564,7 +656,7 @@ describe("originOf", () => {
       ],
     });
 
-    expect(resolver.originOf({ ...TARGET, repositoryId: "R_9" })).toEqual({
+    expect(resolver.originItemOf({ ...TARGET, repositoryId: "R_9" })).toEqual({
       id: "origin",
       number: 18,
     });
