@@ -6,7 +6,7 @@ import { parseWorkLogLine } from "@/server/infrastructure/agent/work-log-lines";
 import {
   longSourceText,
   structuredOutputLines,
-  workLaunches,
+  workLines,
 } from "./work-log-fixtures";
 
 const NOW = new Date("2026-12-12T01:00:00.000Z");
@@ -17,8 +17,8 @@ function entriesOf(
   flavor: "implement" | "fix" | "revision",
   pending: boolean,
 ): readonly WorkLogEntry[] {
-  const launches = workLaunches({ title: "題", flavor, pending, now: NOW });
-  return linesToEntries(launches.flatMap((lines) => [LAUNCH_LINE, ...lines]));
+  const lines = workLines({ title: "題", flavor, pending, now: NOW });
+  return linesToEntries([LAUNCH_LINE, ...lines]);
 }
 
 function linesToEntries(lines: readonly unknown[]): readonly WorkLogEntry[] {
@@ -39,7 +39,7 @@ describe("longSourceText", () => {
   });
 });
 
-describe("workLaunches of an implementation", () => {
+describe("workLines of an implementation", () => {
   const entries = entriesOf("implement", false);
 
   test("has a statement", () => {
@@ -78,10 +78,10 @@ describe("workLaunches of an implementation", () => {
     ).toBe(true);
   });
 
-  test("writes two launches, so that the first is cut off without an end", () => {
+  test("writes the lines of one launch, as a real process does", () => {
     expect(
       entriesOf("implement", false).filter((entry) => entry.kind === "launch"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
   });
 
   test("writes no end of its own", () => {
@@ -138,13 +138,13 @@ describe("workLaunches of an implementation", () => {
   });
 });
 
-describe("workLaunches of a call that waits", () => {
+describe("workLines of a call that waits", () => {
   test("leaves the last tool call without a result", () => {
     expect(tools(entriesOf("implement", true)).at(-1)?.result).toBeNull();
   });
 });
 
-describe("workLaunches of a fix", () => {
+describe("workLines of a fix", () => {
   test("is shorter than an implementation", () => {
     expect(entriesOf("fix", false).length).toBeLessThan(
       entriesOf("implement", false).length,
@@ -156,7 +156,7 @@ describe("workLaunches of a fix", () => {
   });
 });
 
-describe("workLaunches of a revision", () => {
+describe("workLines of a revision", () => {
   test("says that it read the request", () => {
     expect(
       entriesOf("revision", false).some(

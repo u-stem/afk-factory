@@ -222,6 +222,16 @@ async function openLogTool(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 作業ログの、最初の起動の区切り(実装)の見出しを押して、閉じる。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
+async function foldFirstLogSection(view: Bun.WebView): Promise<void> {
+  await clickWithText(
+    view,
+    "ol > li > div > div > button[aria-controls]",
+    "実装",
+  );
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 右の欄の目次の項目を押す。見出しまで滑らかにスクロールする動きが終わるまで待つ。
 async function pressOutlineEntry(
   view: Bun.WebView,
@@ -304,6 +314,9 @@ export async function performOpener(
       return;
     case "log-open-tool":
       await openLogTool(view);
+      return;
+    case "log-fold-section":
+      await foldFirstLogSection(view);
       return;
     case "outline-open":
       await openOutline(view);

@@ -189,6 +189,9 @@ export const INVESTIGATION_FAILED_RUNS_PATH =
 /** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードと、止まった回を撮る。 */
 export const AWAITING_INPUT_RUNS_PATH = "/items/:awaiting-input-id/runs";
 
+/** 検証が通らずに、問いを書いて止まった項目(入力待ち)の、作業ログのタブの置き場のパス。実装と、2回の直しの、3つの起動の区切りを撮る。 */
+export const AWAITING_INPUT_LOG_PATH = "/items/:awaiting-input-id/log";
+
 /** コミットのメッセージに閉じる語を書いて止まった項目(入力待ち)の、状況のタブの置き場のパス。入力を求めるカードの、人の確認が要る変更に写る、閉じる Issue の参照を撮る。文書に残す画像は持たない。 */
 export const CLOSING_STOP_RUNS_PATH = "/items/:closing-stop-id/runs";
 
@@ -280,6 +283,7 @@ const PATHS = [
   REVIEW_PENDING_RUNS_PATH,
   REVIEW_FINISHED_RUNS_PATH,
   AWAITING_INPUT_RUNS_PATH,
+  AWAITING_INPUT_LOG_PATH,
   CLOSING_STOP_RUNS_PATH,
   UNCHANGED_STOP_RUNS_PATH,
   NO_CHANGE_DONE_RUNS_PATH,
@@ -377,6 +381,7 @@ export type SeededIds = {
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
  * - `log-open-tool`: 作業ログのタブで、最初の道具の行(Grep)を開く
+ * - `log-fold-section`: 作業ログのタブで、最初の起動の区切り(実装)を閉じる。エラーの道具の呼び出しを持つので、見出しに「エラーあり」が出る
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -398,6 +403,7 @@ export type Opener =
   | "close-and-retry-reason"
   | "create-extension"
   | "log-open-tool"
+  | "log-fold-section"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last";
@@ -427,6 +433,8 @@ const OPENER_PAGES: readonly (readonly [
   ["create-extension", STORE_SETTINGS_PATH, undefined],
   // 作業ログのタブで、最初の道具の行を開く。文と、閉じた道具の行の並びと、開いた行が、1枚に写る。
   ["log-open-tool", REVIEW_LOG_PATH, undefined],
+  // 作業ログのタブで、最初の起動の区切りを閉じる。閉じた見出しの印が、1枚に写る。
+  ["log-fold-section", AWAITING_INPUT_LOG_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
@@ -679,6 +687,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewDiscardedItem}/runs`;
     case AWAITING_INPUT_RUNS_PATH:
       return `/items/${ids.awaitingInputItem}/runs`;
+    case AWAITING_INPUT_LOG_PATH:
+      return `/items/${ids.awaitingInputItem}/log`;
     case CLOSING_STOP_RUNS_PATH:
       return ids.closingStopItem === undefined
         ? path

@@ -8,7 +8,6 @@
  * 題が失敗の見本(`stop-fixtures.ts`)の実行は、コミットも結果もなく、終了コード 1 で終わる(`agent_error`)。
  * 題が入力待ちの見本の実行は、ふつうにコミットし、どの呼び出しも最後の文に問いを書く(検証が通らず、問いと一緒に止まる)。
  * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面を撮るため、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
- * 作業の呼び出しは、起動の印を2回書く。最初の起動は終わりの印を持たずに切れ、2つ目が終わる。実行の作業ログが、切れた起動を写すため。
  * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
@@ -52,7 +51,7 @@ import {
 import {
   structuredOutputLines,
   type WorkFlavor,
-  workLaunches,
+  workLines,
 } from "./work-log-fixtures";
 
 // 値を1つ取る引数。`claude-runner.ts` の `claudeArgs` が渡すものと、`--agents`。値をいくつも取る引数は、下の `VARIADIC_FLAGS`。
@@ -1011,8 +1010,10 @@ async function main(): Promise<void> {
   const session = nextSession(previous, call);
   await Bun.write(sessionFile, JSON.stringify(session));
 
-  const init = initEvent(sessionId, call, await discover(call));
-  emit({ ...init, written_at: new Date().toISOString() });
+  emit({
+    ...initEvent(sessionId, call, await discover(call)),
+    written_at: new Date().toISOString(),
+  });
   emit(rateLimitEvent(Date.now()));
   // レビューの読みの呼び出しは、読む道具を呼んだ印を出す。印を出さない題は、読んだ場所を確かめられない。
   const readTitle = reviewTitleOf(call.prompt);
@@ -1028,17 +1029,13 @@ async function main(): Promise<void> {
     // 調査とレビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (!isInvestigationPrompt(call.prompt) && !isReviewPrompt(call.prompt)) {
-      const launches = workLaunches({
+      for (const line of workLines({
         title: session.title,
         flavor: workFlavorOf(call),
         pending: mode === "sleep" || revisionSleeps,
         now: new Date(),
-      });
-      for (const [index, lines] of launches.entries()) {
-        // 2つ目からは、同じ呼び出しの中で、起動の印をもう一度書く。前の起動は、終わりの印を持たずに切れた形になる。
-        // 起動の印は、最初と同じ値なので、サーバーの食い違いの確かめを通る。
-        if (index > 0) emit({ ...init, written_at: new Date().toISOString() });
-        for (const line of lines) emit(line);
+      })) {
+        emit(line);
       }
     }
     if (mode === "sleep" || revisionSleeps) {

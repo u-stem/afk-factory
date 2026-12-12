@@ -98,27 +98,25 @@ function reportText(subject: string): string {
 }
 
 /**
- * 作業の呼び出しが、起動ごとに書く行を作る。
+ * 作業の呼び出しが、起動の後に書く行を作る。
  *
- * 実装と修正依頼の呼び出しは、起動を2つ書く。最初の起動は、終わりの印を持たずに切れる(探索まで)。2つ目の起動が、実装と報告を書いて終わる。
- * 続きの呼び出しは、起動を1つ書く。
  * 結果を返していない呼び出しで終わる並び(`pending`)は、進行中のまま止まる実行(`running`)が書く。
  * 終わる並びは、長い Markdown の報告で終える。`result` の行は、呼び出す側が足す。
  *
  * @param input `title` は作業項目の題。`flavor` は呼び出しの種類。`pending` が真なら、最後の道具の呼び出しの結果を返さない。`now` は最初の行の時刻。
- * @returns 起動ごとの、書く順の行。2つ目からの起動の印は、呼び出す側が足す。
+ * @returns 書く順の行。
  */
-export function workLaunches(input: {
+export function workLines(input: {
   readonly title: string | null;
   readonly flavor: WorkFlavor;
   readonly pending: boolean;
   readonly now: Date;
-}): readonly (readonly unknown[])[] {
+}): readonly unknown[] {
   let tick = 0;
   // 行ごとに、少しずつ時刻を進める。
   const next = () => new Date(input.now.getTime() + 1000 * tick++);
   const subject = input.title ?? "ui-check の変更";
-  if (input.flavor === "fix") return [fixLines(input.pending, next)];
+  if (input.flavor === "fix") return fixLines(input.pending, next);
   const bash = (
     id: string,
     command: string,
@@ -384,19 +382,17 @@ export function workLaunches(input: {
   if (input.pending) {
     // 止めたままの実行は、最後のテストの結果を待つ。
     return [
-      explored,
-      [
-        ...implemented,
-        ...bash(
-          "toolu_fake_bash_2",
-          "bun test src/components/product-row.test.tsx",
-          "行の部品のテストを、もう一度流す",
-          null,
-        ),
-      ],
+      ...explored,
+      ...implemented,
+      ...bash(
+        "toolu_fake_bash_2",
+        "bun test src/components/product-row.test.tsx",
+        "行の部品のテストを、もう一度流す",
+        null,
+      ),
     ];
   }
-  return [explored, [...implemented, ...finished]];
+  return [...explored, ...implemented, ...finished];
 }
 
 /**
