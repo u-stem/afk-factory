@@ -1168,6 +1168,74 @@ describe("renderDetail", () => {
     expect(lines.at(-2)).toContain("\u001b[31m失敗\u001b[39m");
   });
 
+  describe("a run that stopped for input", () => {
+    const COLOR = { ...PLAIN, style: createStyle(true) };
+
+    function stopped(state: "unanswered" | "queued" | "continued" | "closed") {
+      return run({
+        result: "failed",
+        failureKind: "checks_failed",
+        inputRequest: { id: "stop-1", state },
+      });
+    }
+
+    test.each(["unanswered", "queued", "continued", "closed"] as const)(
+      "calls the run a stop whatever became of its %s request",
+      (state) => {
+        const lines = show(
+          detail({ status: "awaiting_input" }),
+          [stopped(state)],
+          [],
+          PLAIN,
+        );
+
+        expect(lines.at(-2)).toBe(
+          "  1 回目  止まり  実装 · 12月4日 9:10 · 30 分 · $1.23",
+        );
+      },
+    );
+
+    test("keeps the failure of a failed run that did not stop", () => {
+      const failed = run({ result: "failed", failureKind: "agent_error" });
+      const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
+
+      expect(lines.at(-2)).toContain("1 回目  失敗");
+    });
+
+    test("does not paint a stop in red", () => {
+      const lines = show(
+        detail({ status: "awaiting_input" }),
+        [stopped("unanswered")],
+        [],
+        COLOR,
+      );
+
+      expect(lines.at(-2)).not.toContain("\u001b[31m");
+    });
+
+    test("does not paint a stop with a closed request in red", () => {
+      const lines = show(
+        detail({ status: "failed" }),
+        [stopped("closed")],
+        [],
+        COLOR,
+      );
+
+      expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
+    });
+
+    test("paints a stop in bold like the awaiting-input heading", () => {
+      const lines = show(
+        detail({ status: "awaiting_input" }),
+        [stopped("unanswered")],
+        [],
+        COLOR,
+      );
+
+      expect(lines.at(-2)).toContain("\u001b[1m止まり\u001b[22m");
+    });
+  });
+
   describe("a change request that holds GitHub comments", () => {
     const REQUESTED_AT = "2026-12-07T03:00:00.000Z";
     type Place = NonNullable<
