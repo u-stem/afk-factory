@@ -237,6 +237,85 @@ describe("demoteHeadings", () => {
     ).toEqual(["h2", "h3", "h2"]);
   });
 
+  test.each([
+    {
+      name: "keeps two headings of the same level at the same level",
+      base: 2,
+      from: ["h2", "h2"],
+      to: ["h2", "h2"],
+    },
+    {
+      name: "keeps three headings of the same level at the same level",
+      base: 2,
+      from: ["h2", "h2", "h2"],
+      to: ["h2", "h2", "h2"],
+    },
+    {
+      name: "keeps the siblings of a first heading that starts deeper than h1",
+      base: 3,
+      from: ["h3", "h3"],
+      to: ["h3", "h3"],
+    },
+    {
+      name: "puts a title, its sections and their subsections one level apart",
+      base: 2,
+      from: ["h1", "h2", "h3", "h2"],
+      to: ["h2", "h3", "h4", "h3"],
+    },
+    {
+      name: "puts a heading shallower than the first one beside it",
+      base: 2,
+      from: ["h3", "h2", "h3"],
+      to: ["h2", "h2", "h3"],
+    },
+    {
+      name: "puts a deeper heading one below its parent, however far it skips",
+      base: 2,
+      from: ["h2", "h4", "h2"],
+      to: ["h2", "h3", "h2"],
+    },
+    {
+      name: "keeps the siblings of a skipped level together",
+      base: 2,
+      from: ["h2", "h4", "h4", "h2"],
+      to: ["h2", "h3", "h3", "h2"],
+    },
+    {
+      name: "starts again from the base after a heading of the shallowest level",
+      base: 4,
+      from: ["h2", "h3", "h1", "h2"],
+      to: ["h4", "h5", "h4", "h5"],
+    },
+    {
+      name: "keeps siblings at h6 when the levels run out",
+      base: 5,
+      from: ["h1", "h2", "h3", "h3", "h2"],
+      to: ["h5", "h6", "h6", "h6", "h6"],
+    },
+  ])("$name", ({ base, from, to }) => {
+    const tree = root(...from.map((tag) => element(tag, {}, text("x"))));
+
+    expect(
+      demoteHeadings(tree, base).children?.map((child) => child.tagName),
+    ).toEqual([...to]);
+  });
+
+  test("keeps sibling headings together across other elements", () => {
+    const tree = root(
+      element("blockquote", {}, element("h2", {}, text("a"))),
+      element("ul", {}, element("li", {}, element("h2", {}, text("b")))),
+      element("h2", {}, text("c")),
+    );
+
+    const result = demoteHeadings(tree, 2);
+
+    expect([
+      result.children?.[0]?.children?.[0]?.tagName,
+      result.children?.[1]?.children?.[0]?.children?.[0]?.tagName,
+      result.children?.[2]?.tagName,
+    ]).toEqual(["h2", "h2", "h2"]);
+  });
+
   test("keeps the text of a heading", () => {
     const tree = root(element("h1", {}, text("title")));
 

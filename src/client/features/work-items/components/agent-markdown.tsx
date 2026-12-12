@@ -61,7 +61,7 @@ const dropUrl = () => undefined;
  * 囲みコードの色分けと、文節の切れ目の改行は、説明と同じである。
  *
  * @param source Markdown の文。
- * @param headingBase 文の h1 を置く段。ページの見出し(h1)の直下なら 2、章の見出し(h2)の下なら 3、調査内容の題(h3)の下なら 4。
+ * @param headingBase 文の見出しの一番上の段。ページの見出し(h1)の直下なら 2、章の見出し(h2)の下なら 3、調査内容の題(h3)の下なら 4。
  * @param size 文字の大きさ。省くと説明と同じ大きさで、`item` は箇条書きの1項目に使う版、`card` は入力待ちのカードの本文(13px)に合わせた版。
  */
 export function AgentMarkdown({
