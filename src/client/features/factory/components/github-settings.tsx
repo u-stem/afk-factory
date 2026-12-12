@@ -1,5 +1,7 @@
+import { AnimatePresence } from "motion/react";
 import { useId } from "react";
 
+import { HeightReveal } from "@/client/components/height-reveal";
 import { IssueLabelField } from "@/client/components/issue-label-field";
 import { Phrases } from "@/client/components/phrases";
 import { SettingRow } from "@/client/components/setting-row";
@@ -22,6 +24,7 @@ import {
 } from "@/client/features/factory/lib/review-draft";
 import { issueLabelFailureMessages } from "@/client/features/factory/lib/setting-errors";
 import { useSavedTextField } from "@/client/hooks/use-saved-text-field";
+import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import type { SwitchState } from "@/client/lib/switch-state";
 
 /**
@@ -51,16 +54,9 @@ function IssueLabelRow({ prefix, suffix }: { prefix: string; suffix: string }) {
 /**
  * 「レビューの投稿」と「レビューの書き方」の2つの行。投稿するか、どのレビューを下書きで書くか。
  *
- * 「PR のレビュー」が切れている間は、投稿のスイッチを押せない見た目にし、理由を添える。ファクトリーは、レビューを始めない間、投稿もしない。
  * 2つとも、押したか選んだらすぐ保存する。
  */
-function ReviewPostingRows({
-  settings,
-  reviewOn,
-}: {
-  settings: Factory["settings"];
-  reviewOn: boolean;
-}) {
+function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
   const posting = useFactorySwitch(
     "pullRequestReviewPosting",
     settings.pullRequestReviewPosting,
@@ -83,9 +79,6 @@ function ReviewPostingRows({
         description="レビューの結果を、あなたのアカウントで PR に書きます。1つのレビューにまとめます。承認と変更の依頼は、しません。"
         checked={posting.checked}
         onCheckedChange={(next) => void posting.setChecked(next)}
-        unavailableReason={
-          reviewOn ? undefined : "「PR のレビュー」を入れると、変えられます。"
-        }
       />
       <SettingRow
         labelId={draftTitleId}
@@ -155,10 +148,19 @@ function GitHubSettingRows({
         checked={pullRequestReview.checked}
         onCheckedChange={(next) => void pullRequestReview.setChecked(next)}
       />
-      <ReviewPostingRows
-        settings={settings}
-        reviewOn={pullRequestReview.checked}
-      />
+      {/* 投稿の2つの行は、「PR のレビュー」が入っている間だけ出す。切れている間は、値を残して隠す。 */}
+      {/* 開いた画面では動かさず(initial={false})、スイッチを押したときだけ、高さごと出入りする。 */}
+      {/* 畳み終えたときに、フォーカスが行き場を失っていないかを調べる。畳まれた行の中にあったフォーカスが、body へ落ちたままにしないため。 */}
+      <AnimatePresence initial={false} onExitComplete={focusMainHeadingIfLost}>
+        {pullRequestReview.checked && (
+          <HeightReveal key="review-posting">
+            {/* 行どうしの線(最初の行の上の線を引かない決まり)が、この箱の中でも続くよう、箱の上の線は、中の箱が引く。 */}
+            <div className="border-t border-border">
+              <ReviewPostingRows settings={settings} />
+            </div>
+          </HeightReveal>
+        )}
+      </AnimatePresence>
     </>
   );
 }
@@ -167,6 +169,7 @@ function GitHubSettingRows({
  * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方の行を置く。
  *
  * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
+ * レビューの投稿と書き方の行は、「PR のレビュー」が入っている間だけ出す。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。
