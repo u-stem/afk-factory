@@ -7,6 +7,7 @@ import { serve } from "bun";
 import index from "@/client/index.html";
 import { createAddGithubIssues } from "@/server/application/add-github-issues";
 import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
+import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
@@ -154,6 +155,7 @@ import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
+import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db/sqlite-improvement-proposal-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
@@ -278,6 +280,11 @@ const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
 // マージの後の CI の結果は、マージの直後には出ない。数分から数十分で決まるので、1時間ごとで足りる。
 // 見張る長さの上限は、7日である(`POST_MERGE_WATCH_WINDOW_MS`)。
 const POST_MERGE_INTERVAL_MS = 60 * 60 * 1000;
+
+// 繰り返している失敗に、改善の提案を足すかを調べる間隔。
+// 提案は、30日の失敗を数え、1件ずつしか足さない(`IMPROVEMENT_OPEN_ITEM_LIMIT`)ので、1日に1回で足りる。
+// 起動のときにも、1回流す。
+const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -1812,6 +1819,29 @@ const watchMergedPullRequests = createWatcher(
   }),
 );
 
+// 繰り返している失敗に、改善の提案を、保留の項目として足す。記録だけを読み、GitHub には何も書かず、エージェントは起こさない。
+// 自動進行の入切は見ない。足すのは保留の項目で、何も始めないため。
+// 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
+const watchImprovementProposals = createWatcher(
+  "propose the improvements",
+  createAddImprovementProposal({
+    failures: createSqliteRepeatedFailureSource(db),
+    workItems: repository,
+    products: productRepository,
+    proposals: createSqliteImprovementProposalStore(db),
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    dateOf: (ms) => new Date(ms),
+    isStopped: () => stopped,
+    log: (message) => {
+      console.log(message);
+    },
+    onError: (error) => {
+      console.error("Error in the improvement proposal:", error);
+    },
+  }),
+);
+
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `begin` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher("post the replies to GitHub", () =>
@@ -1835,6 +1865,7 @@ watchReplies();
 issueIntakeWatcher.tick();
 pullRequestReviewWatcher.tick();
 watchMergedPullRequests();
+watchImprovementProposals();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
@@ -1854,6 +1885,10 @@ const postMergeTimer = setInterval(
   watchMergedPullRequests,
   POST_MERGE_INTERVAL_MS,
 );
+const improvementProposalTimer = setInterval(
+  watchImprovementProposals,
+  IMPROVEMENT_PROPOSAL_INTERVAL_MS,
+);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
@@ -1863,6 +1898,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   clearInterval(issueIntakeTimer);
   clearInterval(pullRequestReviewTimer);
   clearInterval(postMergeTimer);
+  clearInterval(improvementProposalTimer);
   control.stopAll();
   registry.stopAll();
 });

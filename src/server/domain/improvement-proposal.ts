@@ -15,6 +15,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const IMPROVEMENT_WINDOW_DAYS = 30;
 
+/** 繰り返している失敗を数える期間の長さ(ミリ秒)。今から、この長さをさかのぼった時刻から、実行の始まりを数える。 */
+export const IMPROVEMENT_WINDOW_MS = IMPROVEMENT_WINDOW_DAYS * DAY_MS;
+
 /**
  * 提案の対象にする、失敗した作業項目の数の下限。
  *
