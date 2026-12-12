@@ -1123,7 +1123,7 @@ export function issueStatesAnswer(
 
 // 置き場の PR の1件。ラベルを付けた時刻と、PR の先頭のコミットを持つ。ラベルを付けたのは、ログインしているユーザーである。
 // `state` を省くと、開いている。閉じるかマージすると、ラベルを付けた PR の一覧から外れ、状態の問い合わせが、その状態を答える。
-// `authorId` を省くと、PR を書いたのは、ログインしているユーザーである。`authorLogin` を省くと、ほかの人のログイン名は `contributor` である。`isCrossRepository` を省くと、同じリポジトリのブランチの PR である。
+// `authorId` を省くと、PR を書いたのは、ログインしているユーザーである。`isCrossRepository` を省くと、同じリポジトリのブランチの PR である。
 const fakePullRequestSchema = z.strictObject({
   id: z.string(),
   number: z.number().int().positive(),
@@ -1131,7 +1131,6 @@ const fakePullRequestSchema = z.strictObject({
   headSha: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]).optional(),
   authorId: z.string().optional(),
-  authorLogin: z.string().optional(),
   isCrossRepository: z.boolean().optional(),
   // 差分に出るファイル。省くと、差分のない PR である。
   files: z.array(z.string()).optional(),
@@ -1261,7 +1260,6 @@ export type FakePullRequestEntry = {
   readonly number: number;
   readonly state: "OPEN" | "CLOSED" | "MERGED";
   readonly authorId: string;
-  readonly authorLogin: string;
   readonly isCrossRepository: boolean;
   readonly headSha: string;
   /** ログインしているユーザーがラベルを付けた時刻。 */
@@ -1321,11 +1319,7 @@ export function pullRequestSnapshotAnswer(
               headRefOid: hit.headSha,
               lastEditedAt: null,
               editor: null,
-              author: {
-                __typename: "User",
-                id: hit.authorId,
-                login: hit.authorLogin,
-              },
+              author: { __typename: "User", id: hit.authorId },
               repository: {
                 id: fakeNodeId(hit.repository),
                 nameWithOwner: hit.repository,
@@ -2443,10 +2437,6 @@ async function readPullRequestEntries(
         number: pull.number,
         state: pull.state ?? "OPEN",
         authorId: pull.authorId ?? VIEWER_USER_ID,
-        authorLogin:
-          pull.authorId === undefined
-            ? VIEWER_LOGIN
-            : (pull.authorLogin ?? "contributor"),
         isCrossRepository: pull.isCrossRepository ?? false,
         headSha: pull.headSha,
         labeledAt: pull.labeledAt,
