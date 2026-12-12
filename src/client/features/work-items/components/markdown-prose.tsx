@@ -77,7 +77,7 @@ const SPACING = [
 const SIZES = {
   body: "text-pretty text-[15px]/relaxed",
   item: "text-[15px]/relaxed",
-  // 入力待ちのカードの本文(13px)と同じ大きさ。カードの中の、エージェントの最後の文に使う。
+  // 入力待ちのカードの本文(13px)と同じ大きさ。カードの中の、小さな字の文(依頼の答え、レビューの指摘)に使う。
   card: "text-pretty text-[13px]/relaxed",
 } as const;
 

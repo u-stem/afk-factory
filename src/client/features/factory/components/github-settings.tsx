@@ -119,7 +119,7 @@ function ReviewPostingRows({ settings }: { settings: Factory["settings"] }) {
       </SettingRow>
       <SwitchSettingRow
         title="指摘の自動修正"
-        description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直します。"
+        description="ファクトリーが作った PR のレビューの指摘を元の項目に渡して直し、直した後にもう一度レビューします。"
         checked={findingFix.checked}
         onCheckedChange={(next) => void findingFix.setChecked(next)}
       />

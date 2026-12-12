@@ -2280,4 +2280,156 @@ describe("the preparation of a re-review", () => {
 
     expect(world.requests[0]?.prompt).toContain("Reads the cache twice");
   });
+
+  describe("after a fix of the findings", () => {
+    // ラベルに同意したのは、古い先頭。PR の先頭(HEAD)は、修正の実行が push したコミット。
+    const OLD = "d".repeat(40);
+    const AFTER_LABEL = { ...LOCATION, headShaAtLabel: OLD };
+    const FIX_FACTS = {
+      findings: [{ reviewMode: "executing", reviewedHeadSha: OLD }],
+      preparedHeadSha: OLD,
+      pushedSha: HEAD,
+    } as const;
+
+    function afterFix(
+      fix: RereviewContext["fix"],
+      overrides: Partial<RereviewContext> = {},
+    ): RereviewContext {
+      return {
+        trigger: "fix",
+        replies: [],
+        previous: PREVIOUS,
+        fix,
+        ...overrides,
+      };
+    }
+
+    test("lets the code run at the commit that the fix run pushed", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("executing");
+    });
+
+    test("records the trigger of the re-review after a fix", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.trigger).toBe("fix");
+    });
+
+    test("reads only when the head is not the commit that the fix run pushed", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix({ ...FIX_FACTS, pushedSha: MOVED }),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only when the review that wrote the findings did not run the code", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix({
+          ...FIX_FACTS,
+          findings: [{ reviewMode: "read_only", reviewedHeadSha: OLD }],
+        }),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only when the fix run did not start at the head that was reviewed", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix({ ...FIX_FACTS, preparedHeadSha: MOVED }),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only when the fix run cannot be found", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(null),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only when the facts of the fix run are not given", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(undefined),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("does not let the facts of a fix run extend the consent of a re-review by the label", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS, { trigger: "relabel" }),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only a pull request of another author even after a fix", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        snapshots: [{ ok: true, value: OTHER }],
+        rereview: afterFix(FIX_FACTS),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("reads only a pull request from a fork even after a fix", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        snapshots: [{ ok: true, value: { ...OWN, isCrossRepository: true } }],
+        rereview: afterFix(FIX_FACTS),
+      });
+
+      await world.start();
+
+      expect(world.recorded[0]?.mode).toBe("read_only");
+    });
+
+    test("tells the agent that the findings were fixed", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "指摘を直す修正を PR に push しました",
+      );
+    });
+  });
 });

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "09a44dc9-c7f0-4dca-bebd-b6fe259c5be8",
+  "id": "4ed7726d-fc64-4681-a74d-cde2439ce526",
   "prevId": "b1fe0373-ed72-4bd7-adc0-4b26969258d2",
   "tables": {
     "change_request_entries": {
@@ -2035,6 +2035,27 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "fix_rereview_outcome": {
+          "name": "fix_rereview_outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fix_rereview_run_id": {
+          "name": "fix_rereview_run_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fix_rereview_decided_at": {
+          "name": "fix_rereview_decided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -2045,6 +2066,19 @@
           "tableTo": "runs",
           "columnsFrom": [
             "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "review_handoffs_fix_rereview_run_id_runs_id_fk": {
+          "name": "review_handoffs_fix_rereview_run_id_runs_id_fk",
+          "tableFrom": "review_handoffs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "fix_rereview_run_id"
           ],
           "columnsTo": [
             "id"
@@ -2746,13 +2780,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "caused_by_work_item_id": {
-          "name": "caused_by_work_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -2783,13 +2810,6 @@
             "status"
           ],
           "isUnique": false
-        },
-        "work_items_caused_by_idx": {
-          "name": "work_items_caused_by_idx",
-          "columns": [
-            "caused_by_work_item_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -2799,19 +2819,6 @@
           "tableTo": "products",
           "columnsFrom": [
             "product_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "work_items_caused_by_work_item_id_work_items_id_fk": {
-          "name": "work_items_caused_by_work_item_id_work_items_id_fk",
-          "tableFrom": "work_items",
-          "tableTo": "work_items",
-          "columnsFrom": [
-            "caused_by_work_item_id"
           ],
           "columnsTo": [
             "id"

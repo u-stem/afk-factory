@@ -175,7 +175,7 @@ function AttemptReportNote({
 }: {
   itemId: string;
   itemKind: WorkItemKind;
-  note: NonNullable<ReturnType<typeof attemptReportNote>>;
+  note: Exclude<ReturnType<typeof attemptReportNote>, "continued" | undefined>;
 }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
@@ -596,7 +596,7 @@ function Attempt({
   onToggle: (open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
-  rereviewPending: "reply" | "relabel" | null | undefined;
+  rereviewPending: "reply" | "relabel" | "fix" | null | undefined;
   currentPrUrl: string | null;
   originNumber: number | null;
   now: number;
@@ -616,7 +616,14 @@ function Attempt({
   const handoffNote =
     originNumber === null
       ? null
-      : reviewHandoffLine(run.handoff, { number: originNumber });
+      : reviewHandoffLine(
+          run.handoff,
+          { number: originNumber },
+          {
+            fixRereview: run.fixRereview,
+            afterFix: run.reviewPost?.trigger === "fix",
+          },
+        );
   return (
     <AttemptItem newest={newest} last={last}>
       <AttemptHeader
@@ -627,7 +634,7 @@ function Attempt({
         pullRequest={pullRequest}
         reportNote={
           <>
-            {reportNote !== undefined && (
+            {reportNote !== undefined && reportNote !== "continued" && (
               <AttemptReportNote
                 itemId={itemId}
                 itemKind={itemKind}
@@ -817,7 +824,7 @@ export function RunAttempts({
   onToggle: (runId: string, open: boolean) => void;
   fixLimit: number | undefined;
   itemStatus: WorkItemStatus;
-  rereviewPending?: "reply" | "relabel" | null | undefined;
+  rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   itemKind: WorkItemKind;
   currentPrUrl: string | null;
   /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */

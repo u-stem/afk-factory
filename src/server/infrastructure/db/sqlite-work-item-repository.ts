@@ -560,6 +560,11 @@ export function createSqliteWorkItemRepository(
           tx.delete(reviewHandoffs)
             .where(inArray(reviewHandoffs.runId, purgedRunIds))
             .run();
+          // ほかの項目のレビューの実行が持つ、修正の後の再レビューの判断は、消える修正の実行を指す列だけを NULL にする。判断は残す。
+          tx.update(reviewHandoffs)
+            .set({ fixRereviewRunId: null })
+            .where(inArray(reviewHandoffs.fixRereviewRunId, purgedRunIds))
+            .run();
           tx.update(reviewFindingHandoffs)
             .set({ reviewRunId: null })
             .where(inArray(reviewFindingHandoffs.reviewRunId, purgedRunIds))

@@ -80,6 +80,10 @@ import {
   type MergedExtensions,
 } from "@/server/domain/extension";
 import type { ExtensionRepositoryFieldError } from "@/server/domain/extension-repository";
+import type {
+  FixRereviewOutcome,
+  FixRereviewWaitReason,
+} from "@/server/domain/finding-fix-rereview";
 import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
@@ -803,6 +807,18 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
   };
 }
 
+// 修正の後の再レビューの状態。待っているときだけ、「PR のレビュー」が切れているかと、待っている理由を持つ。
+function toFixRereviewResponse(view: ListedRun["fixRereview"]): {
+  readonly outcome: "pending" | FixRereviewOutcome;
+  readonly reviewOff: boolean;
+  readonly waiting: FixRereviewWaitReason | null;
+} | null {
+  if (view == null) return null;
+  return view.kind === "pending"
+    ? { outcome: "pending", reviewOff: !view.reviewOn, waiting: view.waiting }
+    : { outcome: view.outcome, reviewOff: false, waiting: null };
+}
+
 // レビューの実行の、投稿の状態。読んだ場所は、読むだけの実行だけが確かめる。コードを動かせる実行は、確かめない(null)。
 function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   if (view === null) return null;
@@ -895,6 +911,8 @@ export function toRunResponse(run: ListedRun) {
             outcome: run.handoff.outcome,
             findingCount: run.handoff.findingCount,
           },
+    // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
+    fixRereview: toFixRereviewResponse(run.fixRereview),
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。

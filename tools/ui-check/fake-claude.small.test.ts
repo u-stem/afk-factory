@@ -361,6 +361,36 @@ describe("nextSession", () => {
     ).toBe("Add a cart");
   });
 
+  test("remembers that the first prompt is a re-review after a fix", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt:
+          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューの指摘を直す修正を PR に push しました。",
+      }).afterFix,
+    ).toBe(true);
+  });
+
+  test("keeps that the session is a re-review after a fix", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "t", afterFix: true },
+        { resume: "s", jsonSchema: "{}", prompt: "Answer." },
+      ).afterFix,
+    ).toBe(true);
+  });
+
+  test("does not mark an ordinary review as a re-review after a fix", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: "次の作業項目は、PR #1 のレビューです。",
+      }).afterFix,
+    ).toBeUndefined();
+  });
+
   test("keeps the title of the session when fixing", () => {
     expect(
       nextSession(

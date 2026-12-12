@@ -222,3 +222,195 @@ describe("inputFactRows", () => {
     ).toEqual([{ label: "確かめたこと", text: "読めませんでした" }]);
   });
 });
+
+// 事実が、同じ画面の知らせの帯と回の行に重なる行を、出さない選び(`informativeOnly`)。
+const EMPTY_CHANGES = {
+  files: 0,
+  additions: 0,
+  deletions: 0,
+  paths: [],
+  omitted: 0,
+};
+const NO_CHANGES: InputFacts = {
+  ...FACTS,
+  failedCheck: null,
+  fixCount: 0,
+  changes: EMPTY_CHANGES,
+  uncommitted: { paths: [], omitted: 0 },
+  reviewFlags: [],
+};
+
+function informativeRow(
+  label: string,
+  facts: InputFacts | null,
+  failureKind: Parameters<typeof inputFactRows>[0] = "checks_failed",
+) {
+  return inputFactRows(failureKind, facts, {
+    withReason: false,
+    informativeOnly: true,
+  }).find((row) => row.label === label);
+}
+
+describe("inputFactRows with informativeOnly", () => {
+  test("leaves out the active time that the attempt row below shows", () => {
+    expect(informativeRow("動いていた時間", FACTS)).toBeUndefined();
+  });
+
+  test("keeps the active time on a stop at the time limit, which the attempt row does not show", () => {
+    expect(informativeRow("動いていた時間", FACTS, "time_exceeded")).toEqual({
+      label: "動いていた時間",
+      text: "12 分",
+    });
+  });
+
+  test("leaves out the cost that the attempt row below shows", () => {
+    expect(informativeRow("費用", FACTS)).toBeUndefined();
+  });
+
+  test("leaves out the cost on a stop at the time limit too", () => {
+    expect(informativeRow("費用", FACTS, "time_exceeded")).toBeUndefined();
+  });
+
+  test("keeps the number of fixes when a fix was made", () => {
+    expect(informativeRow("直した回数", FACTS)).toEqual({
+      label: "直した回数",
+      text: "2 回（上限 2 回）",
+    });
+  });
+
+  test("leaves out the number of fixes when no fix was made", () => {
+    expect(informativeRow("直した回数", NO_CHANGES)).toBeUndefined();
+  });
+
+  test("leaves out the changed files when the agent committed nothing and nothing changed", () => {
+    expect(
+      informativeRow("変えたファイル", NO_CHANGES, "no_commits"),
+    ).toBeUndefined();
+  });
+
+  test("keeps the changed files of a stop other than no commits, even with none", () => {
+    expect(informativeRow("変えたファイル", NO_CHANGES)?.text).toBe(
+      "0 件（+0 −0）",
+    );
+  });
+
+  test("keeps the changed files of a stop without commits when some changed", () => {
+    expect(informativeRow("変えたファイル", FACTS, "no_commits")?.text).toBe(
+      "3 件（+120 −14）",
+    );
+  });
+
+  test("keeps the changed files that could not be read, even without commits", () => {
+    expect(
+      informativeRow(
+        "変えたファイル",
+        { ...NO_CHANGES, changes: null },
+        "no_commits",
+      )?.text,
+    ).toBe("読めませんでした");
+  });
+
+  test("leaves out the flags row when nothing changed, nothing is uncommitted and nothing is flagged", () => {
+    expect(informativeRow("人の確認が要る変更", NO_CHANGES)).toBeUndefined();
+  });
+
+  test("keeps the flags row when files changed", () => {
+    expect(informativeRow("人の確認が要る変更", FACTS)).toEqual({
+      label: "人の確認が要る変更",
+      text: "なし",
+    });
+  });
+
+  test("keeps the flags row when only uncommitted changes exist", () => {
+    expect(
+      informativeRow("人の確認が要る変更", {
+        ...NO_CHANGES,
+        uncommitted: { paths: ["docs/x.md"], omitted: 0 },
+      })?.text,
+    ).toBe("なし");
+  });
+
+  test("keeps the flags row when only omitted uncommitted paths exist", () => {
+    expect(
+      informativeRow("人の確認が要る変更", {
+        ...NO_CHANGES,
+        uncommitted: { paths: [], omitted: 2 },
+      })?.text,
+    ).toBe("なし");
+  });
+
+  test("keeps the flags row when a flag exists", () => {
+    expect(
+      informativeRow("人の確認が要る変更", {
+        ...NO_CHANGES,
+        reviewFlags: [
+          { reason: "依存の定義を変えた", paths: ["package.json"] },
+        ],
+      })?.flags,
+    ).toEqual([{ reason: "依存の定義を変えた", paths: ["package.json"] }]);
+  });
+
+  test("keeps the flags row when the changed files could not be read", () => {
+    expect(
+      informativeRow("人の確認が要る変更", { ...NO_CHANGES, changes: null })
+        ?.text,
+    ).toBe("なし");
+  });
+
+  test("keeps the flags row when the uncommitted changes could not be read", () => {
+    expect(
+      informativeRow("人の確認が要る変更", { ...NO_CHANGES, uncommitted: null })
+        ?.text,
+    ).toBe("なし");
+  });
+
+  test("keeps the flags row that could not be read", () => {
+    expect(
+      informativeRow("人の確認が要る変更", { ...NO_CHANGES, reviewFlags: null })
+        ?.text,
+    ).toBe("読めませんでした");
+  });
+
+  test("keeps the check that did not pass", () => {
+    expect(informativeRow("通らなかった検証", FACTS)?.code).toBe("lint");
+  });
+
+  test("keeps the uncommitted changes", () => {
+    expect(informativeRow("コミットしていない変更", FACTS)?.paths).toEqual([
+      "docs/x.md",
+      "docs/y.md",
+    ]);
+  });
+
+  test("gives no row when the stop has nothing to tell beyond the band", () => {
+    expect(
+      inputFactRows("no_commits", NO_CHANGES, {
+        withReason: false,
+        informativeOnly: true,
+      }),
+    ).toEqual([]);
+  });
+
+  test("keeps the single line that says the facts could not be read", () => {
+    expect(
+      inputFactRows("no_commits", null, {
+        withReason: false,
+        informativeOnly: true,
+      }),
+    ).toEqual([{ label: "確かめたこと", text: "読めませんでした" }]);
+  });
+
+  test("changes nothing for the default, which is what the CLI uses", () => {
+    expect(
+      inputFactRows("no_commits", NO_CHANGES, { withReason: false }).map(
+        (row) => row.label,
+      ),
+    ).toEqual([
+      "直した回数",
+      "動いていた時間",
+      "費用",
+      "変えたファイル",
+      "人の確認が要る変更",
+    ]);
+  });
+});

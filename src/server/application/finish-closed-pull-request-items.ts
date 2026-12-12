@@ -1,3 +1,4 @@
+import { finishReportedReviewItem } from "@/server/application/move-review-item-for-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
@@ -58,22 +59,7 @@ export function createFinishClosedPullRequestItems(deps: {
       const state = answer.value.get(item.pullRequestId);
       if (state !== "closed" && state !== "merged") continue;
       try {
-        const finished = deps.workItems.finish(
-          item.workItemId,
-          item.status,
-          "done",
-          {
-            at: deps.clock.now(),
-            actor: "factory",
-            reason: state === "merged" ? "pr_merged" : "pr_closed",
-            runId: null,
-          },
-        );
-        if (finished) {
-          deps.log(
-            `Finished the review item of the pull request ${item.repository}#${item.number}: the pull request is ${state}`,
-          );
-        }
+        finishReportedReviewItem(deps, item, state);
       } catch (error) {
         deps.onError(error);
       }

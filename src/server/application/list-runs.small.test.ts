@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createListRuns } from "@/server/application/list-runs";
+import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { RecordedPost } from "@/server/application/ports/reply-post-store";
 import type { ReviewPostView } from "@/server/application/ports/review-post-store";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -12,6 +13,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { FixRereviewWaitReason } from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
@@ -134,6 +136,8 @@ function listRuns(
   stops: readonly InputRequest[] = [],
   reviewViews: ReadonlyMap<string, ReviewPostView> = new Map(),
   settings: Partial<FactorySettings> = {},
+  fixRereviews: ReadonlyMap<string, FixRereviewState> = new Map(),
+  waits: ReadonlyMap<string, FixRereviewWaitReason> = new Map(),
 ) {
   return createListRuns({
     runs: {
@@ -145,12 +149,78 @@ function listRuns(
     posts: { listByWorkItem: () => recorded },
     reviewPosts: { listByWorkItem: () => reviewViews },
     handoffs: { listByWorkItem: () => new Map() },
+    fixRereviews: { listByWorkItem: () => fixRereviews },
+    fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
     workItems: { findById: (id) => (id === "item-1" ? ITEM : undefined) },
     clock: { now: () => NOW },
   });
 }
+
+describe("createListRuns and the re-review after a fix", () => {
+  function rereviewOf(
+    state: FixRereviewState | undefined,
+    settings: Partial<FactorySettings> = {},
+    waiting?: FixRereviewWaitReason,
+  ) {
+    return listRuns(
+      [],
+      [],
+      new Map(),
+      [],
+      [],
+      new Map(),
+      settings,
+      state === undefined ? new Map() : new Map([["run-1", state]]),
+      waiting === undefined ? new Map() : new Map([["run-1", waiting]]),
+    )("item-1")?.map((run) => run.fixRereview);
+  }
+
+  test("gives nothing to a run without a state", () => {
+    expect(rereviewOf(undefined)).toEqual([null]);
+  });
+
+  test("says that the re-review waits, while the pull request review is on", () => {
+    expect(
+      rereviewOf({ kind: "pending" }, { pullRequestReview: true }),
+    ).toEqual([{ kind: "pending", reviewOn: true, waiting: null }]);
+  });
+
+  test("says that the re-review waits, while the pull request review is off", () => {
+    expect(
+      rereviewOf({ kind: "pending" }, { pullRequestReview: false }),
+    ).toEqual([{ kind: "pending", reviewOn: false, waiting: null }]);
+  });
+
+  test("says why the re-review waits when the reason is known", () => {
+    expect(
+      rereviewOf(
+        { kind: "pending" },
+        { pullRequestReview: true },
+        "label_unverified",
+      ),
+    ).toEqual([
+      { kind: "pending", reviewOn: true, waiting: "label_unverified" },
+    ]);
+  });
+
+  test("gives no reason to what was decided even if one is left", () => {
+    expect(
+      rereviewOf(
+        { kind: "decided", outcome: "started" },
+        {},
+        "state_unreadable",
+      ),
+    ).toEqual([{ kind: "decided", outcome: "started" }]);
+  });
+
+  test("gives what was decided as it is", () => {
+    expect(rereviewOf({ kind: "decided", outcome: "started" })).toEqual([
+      { kind: "decided", outcome: "started" },
+    ]);
+  });
+});
 
 describe("createListRuns", () => {
   test("returns the runs of the work item", () => {
@@ -164,6 +234,7 @@ describe("createListRuns", () => {
         continuesInputRequest: null,
         reviewPost: null,
         handoff: null,
+        fixRereview: null,
       },
     ]);
   });
@@ -179,6 +250,8 @@ describe("createListRuns", () => {
       posts: { listByWorkItem: () => [] },
       reviewPosts: { listByWorkItem: () => new Map() },
       handoffs: { listByWorkItem: () => new Map() },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },

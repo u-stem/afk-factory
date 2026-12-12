@@ -1193,6 +1193,24 @@ describe("number", () => {
     ).toEqual([["entry-of-alive", null, "Title"]]);
   });
 
+  test("keeps the decision to review again after a fix and empties the purged fix run", () => {
+    const repository = deletedAroundThreshold();
+    addChangeRequestFor("before");
+    addChangeRequestFor("alive");
+    addDecisionFor("run-origin-of-alive");
+    db.run(
+      sql`UPDATE review_handoffs SET fix_rereview_outcome = 'started', fix_rereview_run_id = 'run-origin-of-before', fix_rereview_decided_at = 0 WHERE run_id = 'run-origin-of-alive'`,
+    );
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(
+        sql`SELECT run_id, fix_rereview_outcome, fix_rereview_run_id FROM review_handoffs`,
+      ),
+    ).toEqual([["run-origin-of-alive", "started", null]]);
+  });
+
   // 投稿の記録は、依頼と依頼の中身を指すので、それらより先に消さないと、外部キーが削除を止める。
   test("purges the post records of the purged items and keeps the others", () => {
     const repository = deletedAroundThreshold();

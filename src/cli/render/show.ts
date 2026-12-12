@@ -426,7 +426,7 @@ function inputRequestTail(
 /**
  * 入力待ちの項目の節。止まりの事実、エージェントが最後に書いた文、人の補足を出す。
  *
- * 事実の並びと言葉は、画面のカードと同じ(`inputFactRows`)。
+ * 事実の言葉は、画面のカードと同じ(`inputFactRows`)。カードが、帯と回の行に重なるので省く行も、ここでは全部出す。
  * 最後の文と補足は、書いた人の言葉なので、1行ごとに線を付けて出す(`bordered`)。後ろの「実行」の節を偽れない。
  * 最後の文は、エージェントが書いたもので、ファクトリーが確かめていないことを添える。
  * 答える前は、続けるコマンドを添える。答えた後は、補足と、続きを始めることを添える。
@@ -510,13 +510,18 @@ function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
   return pauseText(run, env);
 }
 
-// 回の下に添える、指摘を元の項目の修正に渡したかの1行。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
+// 回の下に添える、指摘を元の項目の修正に渡したかの1行。修正の後の再レビューの状態も、同じ行に続ける。ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけが持つ。
 function handoffNote(
   run: Safe<Run>,
   originItem: Detail["originItem"],
 ): string | undefined {
   if (originItem === null) return undefined;
-  return reviewHandoffLine(run.handoff, originItem) ?? undefined;
+  return (
+    reviewHandoffLine(run.handoff, originItem, {
+      fixRereview: run.fixRereview,
+      afterFix: run.reviewPost?.trigger === "fix",
+    }) ?? undefined
+  );
 }
 
 function runRow(

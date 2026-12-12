@@ -290,6 +290,18 @@ describe("rereviewPrompt", () => {
     );
   });
 
+  test("says that the fix of the findings started the re-review", () => {
+    expect(prompt({ trigger: "fix", replies: [] })).toContain(
+      "指摘を直す修正を PR に push しました",
+    );
+  });
+
+  test("does not tell the agent to trust the replies for a re-review after a fix", () => {
+    expect(prompt({ trigger: "fix", replies: [] })).not.toContain(
+      "そのまま信じないでください",
+    );
+  });
+
   test("asks to check the findings against the head and not to believe the replies", () => {
     expect(prompt()).toContain("そのまま信じないでください");
   });

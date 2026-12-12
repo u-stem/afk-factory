@@ -1401,7 +1401,7 @@ function WorkItemDetailView({
                 omittedText={omittedIssuesText}
                 target={target}
               />
-              {/* 入力待ちのカード。止まった項目の、確かめたことと、エージェントの最後の文を見せ、補足を受けて「続ける」。 */}
+              {/* 入力待ちのカード。止まった項目の、エージェントの最後の文と、確かめたことを見せ、補足を受けて「続ける」。 */}
               <InputRequestCard
                 itemId={item.id}
                 status={item.status}

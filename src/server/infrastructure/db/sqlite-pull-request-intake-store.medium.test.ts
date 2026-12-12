@@ -248,6 +248,28 @@ describe("relabel", () => {
     expect(statusOf()).toBe("todo");
   });
 
+  test("turns the trigger of a re-review that waits after a fix into a re-label", () => {
+    add();
+    db.run(sql`UPDATE github_pull_requests SET rereview_trigger = 'fix'`);
+
+    relabel();
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([["relabel"]]);
+  });
+
+  test("keeps the trigger of a re-review that waits for a reply", () => {
+    add();
+    db.run(sql`UPDATE github_pull_requests SET rereview_trigger = 'reply'`);
+
+    relabel();
+
+    expect(
+      db.values(sql`SELECT rereview_trigger FROM github_pull_requests`),
+    ).toEqual([["reply"]]);
+  });
+
   test("moves a reported item back to todo and starts a re-review", () => {
     add();
     setStatus("reported");

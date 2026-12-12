@@ -173,7 +173,12 @@ function setUp(options: Options = {}) {
     conflicts.set(runId, true);
   }
   const autoResolutions: [string, string | null, string | null, boolean][] = [];
+  const reviewed: [string, string][] = [];
   const sync = createSyncPullRequests({
+    // レビューの項目を終わらせる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
+    finishReviews: (origin, state) => {
+      reviewed.push([origin.workItemId, state]);
+    },
     conflicts,
     // 並べる決めは、別のユースケースが持つ。ここでは、いつ、何を渡して呼ぶかだけを記録する。
     autoResolution: (origin, pullRequest) => {
@@ -277,6 +282,7 @@ function setUp(options: Options = {}) {
     stopped,
     conflicts,
     autoResolutions,
+    reviewed,
   };
 }
 
@@ -480,6 +486,58 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(config).toEqual(["clear acme/web", "forget acme/web", "may start"]);
+  });
+
+  test.each(["merged", "closed"] satisfies PullRequestState[])(
+    "hands the %s pull request to the finish of its review items",
+    async (state) => {
+      const { sync, reviewed } = setUp({ states: { 7: state } });
+
+      await sync();
+
+      expect(reviewed).toEqual([["item-1", state]]);
+    },
+  );
+
+  test("leaves the review items alone when the pull request is open", async () => {
+    const { sync, reviewed } = setUp({ states: { 7: "open" } });
+
+    await sync();
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("leaves the review items alone when the pull request cannot be read", async () => {
+    const { sync, reviewed } = setUp({ states: {} });
+
+    await sync();
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("leaves the review items to the one that moved the item when the work item had already moved", async () => {
+    const { sync, reviewed } = setUp({
+      states: { 7: "closed" },
+      finished: false,
+    });
+
+    await sync();
+
+    expect(reviewed).toEqual([]);
+  });
+
+  test("does not hand the pull request over while a revision run cannot be stopped", async () => {
+    const { sync, reviewed } = setUp({
+      runs: [],
+      revising: [revision("run-2", run("run-1", "item-1", 7))],
+      byId: { "run-1": run("run-1", "item-1", 7) },
+      critical: true,
+      states: { 7: "closed" },
+    });
+
+    await sync();
+
+    expect(reviewed).toEqual([]);
   });
 
   test("does not remove the worktree when the work item had already moved", async () => {

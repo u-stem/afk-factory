@@ -1778,3 +1778,58 @@ describe("0073_carry_review_findings", () => {
     ).toEqual([["review_finding_handoffs_run_finding_idx"]]);
   });
 });
+
+describe("0076_backfill_fix_rereview", () => {
+  const FILE = "0076_backfill_fix_rereview.sql";
+
+  function insertHandoff(runId: string, outcome: string) {
+    db.run(
+      `INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at)
+       VALUES (?, ?, 2, 3000)`,
+      [runId, outcome],
+    );
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+    insertHandoff("run-handed-off", "handed_off");
+    insertHandoff("run-refused", "head_moved");
+    runMigration(FILE);
+  });
+
+  test("records a hand-off that came before the feature as decided", () => {
+    expect(
+      db
+        .query(
+          "SELECT fix_rereview_outcome, fix_rereview_decided_at FROM review_handoffs WHERE run_id = 'run-handed-off'",
+        )
+        .values(),
+    ).toEqual([["before_fix_rereview", 3000]]);
+  });
+
+  test("records nothing for a review that handed nothing off", () => {
+    expect(
+      db
+        .query(
+          "SELECT fix_rereview_outcome FROM review_handoffs WHERE run_id = 'run-refused'",
+        )
+        .values(),
+    ).toEqual([[null]]);
+  });
+
+  test("keeps a decision that was already written when it runs again", () => {
+    db.run(
+      "UPDATE review_handoffs SET fix_rereview_outcome = 'started' WHERE run_id = 'run-handed-off'",
+    );
+    runMigration(FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT fix_rereview_outcome FROM review_handoffs WHERE run_id = 'run-handed-off'",
+        )
+        .values(),
+    ).toEqual([["started"]]);
+  });
+});

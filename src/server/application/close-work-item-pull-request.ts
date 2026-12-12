@@ -1,3 +1,4 @@
+import type { FinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import type { Clock } from "@/server/application/ports/clock";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
 import type {
@@ -65,6 +66,8 @@ const CLOSED_NOT_FINISHED = {
  * 2. 項目を中止にする。PR を閉じた人の操作なので、履歴の行は、同期の取り込みと同じ理由(`pr_closed`)で、人(`human`)が移したものとして残す。
  *    PR を作った実行に、閉じた理由を書く。並んでいる修正依頼を取り下げる。どれも1つのトランザクションで書く(`finish`)。
  * 1 と 2 の間にサーバーが止まったときは、PR は閉じていて、項目は確認待ちのまま残る。次の PR の取り込みが、閉じた PR として中止にする。閉じた理由は、画面で選べる。
+ * 項目を中止にしたら、閉じた PR のレビューの項目も、その場で終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
+ * 「やり直す」でも同じである。閉じた PR のレビューの項目は終わり、やり直しで作る新しい PR とは結ばない。
  * 項目の種別は問わない。
  * 状態の読みと、閉じるのと、それぞれの await に、項目の状態が動き得る。並んでいた修正依頼が自動で始まると、項目は確認待ちを離れる。
  * - PR を閉じる直前に、PR を作った実行が同じで、項目が確認待ちのままかを読み直す。違えば、閉じずに `conflict` を返す。修正の実行の下で、PR を閉じないため。
@@ -89,6 +92,8 @@ export function createCloseWorkItemPullRequest(deps: {
     "listInReview" | "findById" | "closedPullRequestRunIds" | "update"
   >;
   readonly pullRequests: Pick<PullRequestHost, "state" | "close">;
+  /** 項目を中止にした直後に、閉じた PR のレビューの項目を終わらせる。 */
+  readonly finishReviews: FinishReviewItemsOfPullRequest;
   readonly clock: Clock;
   readonly onError: (error: unknown) => void;
 }): CloseWorkItemPullRequest {
@@ -131,7 +136,11 @@ export function createCloseWorkItemPullRequest(deps: {
         run: { closeReason: input.closeReason },
         withdrawRequests: true,
       });
-      if (finished) return { ok: true, origin, finishedByThis: true };
+      if (finished) {
+        // 閉じた PR のレビューの項目も、見張りの回を待たずに終わらせる。取り込みが先に中止にしたときは、取り込みが終わらせる。
+        deps.finishReviews(origin, "closed");
+        return { ok: true, origin, finishedByThis: true };
+      }
     }
     // 取り込みが、閉じている間に、この PR の終わりとして項目を中止にしていれば、人が選んだ理由を足して、成功とする。
     if (!canceledByPullRequestOf(deps, id, origin.id)) {

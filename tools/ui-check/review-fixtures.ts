@@ -281,6 +281,14 @@ const SHORT_OUTPUT: ReviewOutput = {
   unverified: ["実際のデプロイでは、確かめていない"],
 };
 
+// 渡した指摘を直す修正の後の、再レビューの結果。前のレビューの指摘はすべて直っている。
+const FIXED_OUTPUT: ReviewOutput = {
+  summary:
+    "商品の絞り込みを直した変更を読み、コードを動かして確かめた。前のレビューの指摘はどれも直っている。新しい指摘はない。",
+  findings: [],
+  unverified: [],
+};
+
 // コードを動かさずに終わるレビューの結果。指摘はない。
 const STOPPED_OUTPUT: ReviewOutput = {
   summary:
@@ -300,9 +308,14 @@ const READ_ONLY_OUTPUT: ReviewOutput = {
  * 項目の題から、偽の claude が返すレビューの結果を決める。
  *
  * @param title 作業項目の題。分からなければ null。
+ * @param afterFix 渡した指摘を直す修正の後の再レビューか。そうなら、題によらず、指摘がすべて直った結果を返す。
  * @returns 見本の題と一致すればその結果。ほかは、指摘のない短い結果を返す。
  */
-export function reviewOutputFor(title: string | null): ReviewOutput {
+export function reviewOutputFor(
+  title: string | null,
+  afterFix = false,
+): ReviewOutput {
+  if (afterFix) return FIXED_OUTPUT;
   switch (title) {
     case REVIEW_ITEM_TITLES.findings:
       return FINDINGS_OUTPUT;

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { FIX_REREVIEW_REFUSALS } from "@/server/domain/finding-fix-rereview";
 import { HANDOFF_REFUSALS } from "@/server/domain/review-handoff";
 import {
+  type FixRereviewView,
   reviewHandoffLine,
   type ReviewHandoffView,
 } from "@/shared/review-handoff-text";
@@ -105,7 +107,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "limit_reached",
-      "指摘 2 件はこの PR の自動の修正が上限に達していたので渡していません",
+      "この PR の自動の修正は上限に達したので残りの指摘 2 件は渡していません",
     ],
   ])("writes the reason %s in one sentence", (outcome, expected) => {
     expect(reviewHandoffLine({ outcome, findingCount: 2 }, ORIGIN)).toBe(
@@ -120,5 +122,192 @@ describe("reviewHandoffLine", () => {
     );
 
     expect(silent).toEqual(["no_findings", "before_handoff"]);
+  });
+});
+
+describe("reviewHandoffLine after a fix", () => {
+  const HANDED: ReviewHandoffView = { outcome: "handed_off", findingCount: 3 };
+
+  test("goes on to say that the re-review started", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: { outcome: "started", reviewOff: false, waiting: null },
+      }),
+    ).toBe(
+      "指摘 3 件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+    );
+  });
+
+  test("says that the re-review waits", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: { outcome: "pending", reviewOff: false, waiting: null },
+      }),
+    ).toBe(
+      "指摘 3 件を #18 の修正に渡しました。修正が push されました。もう一度レビューするのを待っています",
+    );
+  });
+
+  test("says that the re-review waits for the person who put the label on to be verified", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: {
+          outcome: "pending",
+          reviewOff: false,
+          waiting: "label_unverified",
+        },
+      }),
+    ).toBe(
+      "指摘 3 件を #18 の修正に渡しました。修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています",
+    );
+  });
+
+  test("says that the re-review waits for the approval and the auto-merge to be read", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: {
+          outcome: "pending",
+          reviewOff: false,
+          waiting: "state_unreadable",
+        },
+      }),
+    ).toBe(
+      "指摘 3 件を #18 の修正に渡しました。修正が push されました。PR の承認と自動マージを読めるまでもう一度レビューするのを待っています",
+    );
+  });
+
+  test("says that the pull request review is off before the reason of the wait", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: {
+          outcome: "pending",
+          reviewOff: true,
+          waiting: "label_unverified",
+        },
+      }),
+    ).toBe(
+      "指摘 3 件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+    );
+  });
+
+  test("says that the re-review does not start while the pull request review is off", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: { outcome: "pending", reviewOff: true, waiting: null },
+      }),
+    ).toBe(
+      "指摘 3 件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+    );
+  });
+
+  test.each<[FixRereviewView["outcome"], string]>([
+    [
+      "setting_off",
+      "「指摘の自動修正」が切れていたので修正の後の再レビューは始めていません",
+    ],
+    [
+      "review_closed",
+      "レビューが完了か中止になっていたので修正の後の再レビューは始めていません",
+    ],
+    [
+      "review_superseded",
+      "このレビューより新しいレビューがあるので修正の後の再レビューは始めていません",
+    ],
+    [
+      "origin_ended",
+      "#18 が完了か中止か失敗になったので修正の後の再レビューは始めていません",
+    ],
+    [
+      "window_expired",
+      "修正が終わってから 3 日を過ぎたので修正の後の再レビューは始めていません",
+    ],
+    [
+      "pull_request_unreadable",
+      "PR を GitHub から読めなかったので修正の後の再レビューは始めていません",
+    ],
+    [
+      "pull_request_closed",
+      "PR が閉じられていたので修正の後の再レビューは始めていません",
+    ],
+    [
+      "label_missing",
+      "PR のラベルが外されていたので修正の後の再レビューは始めていません",
+    ],
+    [
+      "label_not_yours",
+      "PR のラベルを付けたのが利用者でなかったので修正の後の再レビューは始めていません",
+    ],
+    [
+      "head_moved",
+      "PR の先頭が修正の push したコミットから動いていたので修正の後の再レビューは始めていません",
+    ],
+    ["approved", "PR が承認済みだったので修正の後の再レビューは始めていません"],
+    [
+      "auto_merge",
+      "PR に自動マージが設定されていたので修正の後の再レビューは始めていません",
+    ],
+  ])("writes the reason %s in one sentence", (outcome, expected) => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: { outcome, reviewOff: false, waiting: null },
+      }),
+    ).toBe(`指摘 3 件を #18 の修正に渡しました。${expected}`);
+  });
+
+  test("says nothing more for a hand-off from before the feature", () => {
+    expect(
+      reviewHandoffLine(HANDED, ORIGIN, {
+        fixRereview: {
+          outcome: "before_fix_rereview",
+          reviewOff: false,
+          waiting: null,
+        },
+      }),
+    ).toBe("指摘 3 件を #18 の修正に渡しました");
+  });
+
+  test("has a sentence for every reason that the server records, except the one that says nothing", () => {
+    const silent = FIX_REREVIEW_REFUSALS.filter(
+      (outcome) =>
+        reviewHandoffLine(HANDED, ORIGIN, {
+          fixRereview: { outcome, reviewOff: false, waiting: null },
+        }) === "指摘 3 件を #18 の修正に渡しました",
+    );
+
+    expect(silent).toEqual(["before_fix_rereview"]);
+  });
+
+  test("says that the re-review after a fix found nothing", () => {
+    expect(
+      reviewHandoffLine({ outcome: "no_findings", findingCount: 0 }, ORIGIN, {
+        afterFix: true,
+      }),
+    ).toBe("修正の後の再レビューで指摘はありませんでした");
+  });
+
+  test("says nothing for a review that found nothing and did not follow a fix", () => {
+    expect(
+      reviewHandoffLine({ outcome: "no_findings", findingCount: 0 }, ORIGIN, {
+        afterFix: false,
+      }),
+    ).toBeNull();
+  });
+
+  test("says the reason of a re-review after a fix that did not hand off its findings", () => {
+    expect(
+      reviewHandoffLine({ outcome: "limit_reached", findingCount: 2 }, ORIGIN, {
+        afterFix: true,
+      }),
+    ).toBe(
+      "この PR の自動の修正は上限に達したので残りの指摘 2 件は渡していません",
+    );
+  });
+
+  test("leaves the line out for a run with no decision even when a state is given", () => {
+    expect(
+      reviewHandoffLine(null, ORIGIN, {
+        fixRereview: { outcome: "started", reviewOff: false, waiting: null },
+      }),
+    ).toBeNull();
   });
 });

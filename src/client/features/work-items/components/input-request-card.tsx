@@ -89,17 +89,23 @@ function FactValue({ row }: { row: InputFactRow }) {
   );
 }
 
-// ファクトリーが確かめたこと。検証、回数、時間、費用、変えたファイル、人の確認が要る変更の並び。
+// ファクトリーが確かめたこと。検証、直した回数、変えたファイル、コミットしていない変更、人の確認が要る変更の並び。
+// 最後の文の後ろに置き、細い線で分ける。枠は重ねない。
 function Facts({ stop }: { stop: InputRequest }) {
   const headingId = useId();
   const rows = inputFactRows(
     stop.failureKind,
     stop.factsUnreadable ? null : stop.facts,
-    // 止まった理由は、同じ画面の知らせの帯が言う。ここでは重ねない。
-    { withReason: false },
+    // 止まった理由は、同じ画面の知らせの帯が言う。時間と費用は、すぐ下の回の行が言う。ここでは重ねない。
+    { withReason: false, informativeOnly: true },
   );
+  // 言うことが残らなければ、見出しごと出さない。
+  if (rows.length === 0) return null;
   return (
-    <section aria-labelledby={headingId} className="mt-4">
+    <section
+      aria-labelledby={headingId}
+      className="mt-5 border-t border-border pt-4"
+    >
       <h3 id={headingId} className="text-[13px] font-medium">
         {INPUT_REQUEST_TEXTS.factsHeading}
       </h3>
@@ -117,13 +123,14 @@ function Facts({ stop }: { stop: InputRequest }) {
   );
 }
 
-// エージェントが最後に書いた文。エージェントが書いたもので、ファクトリーは確かめていない。
+// エージェントが最後に書いた文。カードの主な中身で、先頭に置く。エージェントが書いたもので、ファクトリーは確かめていない。
 // Markdown として描くが、リンクは押せない文字にし、画像と生の HTML は出さない(`AgentMarkdown`)。
+// 枠で囲まない。カードが枠である。大きさは、作業ログの文と同じ読む大きさにする。
 // 見出しは、カードの h2 と小見出しの h3 の下に収める。前を省いた文は、囲みコードの途中から始まりうるので、開きの印を足す。
 function LastMessage({ stop }: { stop: InputRequest }) {
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="mt-4">
+    <section aria-labelledby={headingId}>
       <h3 id={headingId} className="text-[13px] font-medium">
         {INPUT_REQUEST_TEXTS.messageHeading}
       </h3>
@@ -141,7 +148,7 @@ function LastMessage({ stop }: { stop: InputRequest }) {
               <Phrases text={INPUT_REQUEST_TEXTS.messageTruncated} />
             </p>
           )}
-          <div className="mt-2 rounded-md border border-border bg-background px-3 py-2">
+          <div className="mt-3">
             <AgentMarkdown
               source={
                 stop.agentMessageTruncated
@@ -149,7 +156,7 @@ function LastMessage({ stop }: { stop: InputRequest }) {
                   : stop.agentMessage
               }
               headingBase={4}
-              size="card"
+              size="body"
             />
           </div>
         </>
@@ -213,7 +220,7 @@ function NoteForm({
   const { errors } = form;
   return (
     <form
-      className="mt-4"
+      className="mt-6"
       onSubmit={(event) => {
         event.preventDefault();
         void form.submit();
@@ -293,7 +300,7 @@ function NoteForm({
 function Answered({ stop }: { stop: InputRequest }) {
   const hasNote = stop.note !== null && stop.note.trim() !== "";
   return (
-    <div className="mt-4">
+    <div className="mt-6">
       <p className="text-[13px] text-pretty">
         <Phrases text={answeredText(stop.note)} />
       </p>
@@ -311,7 +318,7 @@ function Answered({ stop }: { stop: InputRequest }) {
   );
 }
 
-// カードの中身。止まりが替わったら、事実、最後の文、補足をまとめて置き換える。
+// カードの中身。止まりが替わったら、最後の文と事実をまとめて置き換える。
 function CardBody({
   itemId,
   stop,
@@ -346,19 +353,20 @@ function CardBody({
         inert={!present}
         className="rounded-lg border border-border bg-muted/40 px-4 py-4 text-sm"
       >
+        {/* 見出しは目には出さない。同じ「入力待ち」を、右の欄の状態が言うため。領域の名前と、読み上げの見出しの段としては残す。 */}
         {/* 答えた後にフォーカスを受けるので、Tab では止まらないフォーカスの先にする。 */}
         <h2
           ref={headingRef}
           id={headingId}
           tabIndex={-1}
-          className="font-medium outline-none"
+          className="sr-only outline-none"
         >
           入力待ち
         </h2>
-        {/* 事実と最後の文は、止まりが替わったら置き換える。 */}
+        {/* 最後の文と事実は、止まりが替わったら置き換える。読む順は、エージェントの言うこと、ファクトリーが確かめたこと、人の答えである。 */}
         <StateSwap swapKey={stop.id}>
-          <Facts stop={stop} />
           <LastMessage stop={stop} />
+          <Facts stop={stop} />
         </StateSwap>
         {/* フォームは、止まりが替わっても作り直さない。打った文を、新しい止まりの下書きとして残すため。 */}
         {/* 答えたかで、フォームと答えた後の表示を、その場で置き換える。高さは外の `HeightReveal` が動かす。 */}
@@ -375,10 +383,10 @@ function CardBody({
 }
 
 /**
- * 状況のタブの、入力待ちのカード。止まった項目に、ファクトリーが確かめたことと、エージェントが最後に書いた文を見せ、補足を受けて「続ける」。
+ * 状況のタブの、入力待ちのカード。止まった項目に、エージェントが最後に書いた文と、ファクトリーが確かめたことを見せ、補足を受けて「続ける」。
  *
  * 知らせの帯の下、回の並びの上に置く。入力待ちの項目だけに出し、読み直しで止まりが消えたときは、高さごと消える。
- * 3つの欄を並べる。確かめたこと(`inputFactRows`)、エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、補足(任意)である。
+ * 3つの欄を、この順に並べる。エージェントが最後に書いた文(Markdown。リンクは押せない。ファクトリーは確かめていない)、確かめたこと(`inputFactRows`。言うことがなければ出さない)、補足(任意)である。
  * 答えた後は、フォームを「受け取りました」と、送った補足の読み取りに替える。トーストは出さない。押したボタンが消えるので、フォーカスをカードの先頭へ移す。
  * 画面を開いたときと読み直したときは、変わっていないカードを動かさない。
  * 消え終わったときに、フォーカスが行き場を失っていれば、本文の見出しへ移す。

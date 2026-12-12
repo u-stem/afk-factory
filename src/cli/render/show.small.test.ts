@@ -174,6 +174,58 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).toContain("指摘 3 件を #18 の修正に渡しました");
     });
 
+    test("goes on to say that the review started again after the fix", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [
+          run({
+            result: "succeeded",
+            handoff: { outcome: "handed_off", findingCount: 3 },
+            fixRereview: {
+              outcome: "started",
+              reviewOff: false,
+              waiting: null,
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "指摘 3 件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+      );
+    });
+
+    test("says that the review after the fix found nothing", () => {
+      const lines = show(
+        detail({ kind: "review", originItem: ORIGIN_ITEM }),
+        [
+          run({
+            result: "succeeded",
+            handoff: { outcome: "no_findings", findingCount: 0 },
+            reviewPost: {
+              enabled: true,
+              trigger: "fix",
+              followsHeadSha: null,
+              rereviewsLeft: 3,
+              rereviewLimit: 3,
+              lineComments: null,
+              readsCheck: null,
+              readCount: 0,
+              post: null,
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).toContain(
+        "修正の後の再レビューで指摘はありませんでした",
+      );
+    });
+
     test("says the reason that the findings did not go", () => {
       const lines = show(
         detail({ kind: "review", originItem: ORIGIN_ITEM }),
