@@ -225,10 +225,17 @@ function entryHeader(entry: Entry, env: RenderEnv): string[] {
 }
 
 // レビューの指摘だけの依頼を、始めない理由の文。画面の知らせの帯と同じ文である。
-function findingHoldText(hold: "setting_off" | "label_gone"): string {
-  return revisionNoticeText(
-    hold === "setting_off" ? "waiting_finding_off" : "waiting_finding_label",
-  );
+function findingHoldText(
+  hold: "setting_off" | "review_off" | "label_gone",
+): string {
+  switch (hold) {
+    case "setting_off":
+      return revisionNoticeText("waiting_finding_off");
+    case "review_off":
+      return revisionNoticeText("waiting_finding_review_off");
+    case "label_gone":
+      return revisionNoticeText("waiting_finding_label");
+  }
 }
 
 /**

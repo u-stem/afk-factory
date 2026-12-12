@@ -40,6 +40,7 @@ export type ReviewTextGate = {
   readonly gate: (
     rendered: RenderedReviewText,
     memo: string,
+    raw?: readonly string[],
   ) => Promise<ReviewTextHold | undefined>;
 };
 
@@ -103,6 +104,7 @@ export function createReviewTextGate(deps: {
   async function gate(
     rendered: RenderedReviewText,
     memo: string,
+    raw: readonly string[] = [],
   ): Promise<ReviewTextHold | undefined> {
     const texts = [
       rendered.summary,
@@ -113,6 +115,7 @@ export function createReviewTextGate(deps: {
         finding.body,
         ...(finding.path === null ? [] : [finding.path]),
       ]),
+      ...raw,
     ];
     // 書き換えが落ち着かなかった文は、止める。
     if (!rendered.settled) return "mention_found";

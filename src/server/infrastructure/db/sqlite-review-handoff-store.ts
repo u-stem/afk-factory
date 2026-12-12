@@ -41,6 +41,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 import {
   appendEntries,
+  hasOtherThanFindings,
   insertRequest,
   queuedFindingEntryIds,
   removeEntries,
@@ -312,6 +313,11 @@ export function createSqliteReviewHandoffStore(
             chainFrom(reviewsOf(tx, input.pullRequestId), input.runId).slice(1),
           );
           if (rounds >= input.roundLimit) return refuse("limit_reached");
+          // 指摘だけの依頼にだけ、足す。人の中身や、GitHub のコメント、衝突の解消と並べると、設定と PR の状態を見る確かめが、指摘だけの依頼のものと食い違う。
+          // 待つのは、依頼が始まるか取り下げられるまで、先頭が動くまで、期間を過ぎるまでである。
+          if (queued !== undefined && hasOtherThanFindings(tx, queued.id)) {
+            return { kind: "waiting" };
+          }
           // 同じ版の、前のレビューの指摘は、差し替える。空きは、消した後の数で決める。
           const replaced =
             queued === undefined
@@ -326,9 +332,10 @@ export function createSqliteReviewHandoffStore(
                   .where(eq(changeRequestEntries.changeRequestId, queued.id))
                   .all()
                   .reduce((sum, row) => sum + row.total, 0);
-          // 空きがなければ、待つ。人が依頼を始めるか取り下げれば、空く。
+          // 空きがなければ、待つ。人が依頼を始めるか取り下げれば、空く。持ち越す中身は、新しい依頼の先頭に置くので、数に入れる。
+          const carried = queued === undefined ? input.carried : [];
           if (
-            existing - replaced.length + input.entries.length >
+            existing - replaced.length + carried.length + input.entries.length >
             input.maxEntries
           ) {
             return { kind: "waiting" };
@@ -351,7 +358,7 @@ export function createSqliteReviewHandoffStore(
             workItemId: input.workItemId,
             originRunId: input.originRunId,
             requestedAt: input.at,
-            entries: input.entries,
+            entries: [...carried, ...input.entries],
           });
           return { kind: "created" };
         },
@@ -360,7 +367,17 @@ export function createSqliteReviewHandoffStore(
     },
 
     listQueuedFindingRequests() {
-      return db
+      // 実行を始めておらず、取り下げておらず、指摘以外の中身を1件も持たない依頼。
+      const findingOnly = and(
+        isNull(changeRequests.runId),
+        isNull(changeRequests.withdrawnAt),
+        sql`not exists (select 1 from change_request_entries as e where e.change_request_id = ${changeRequests.id} and e.kind not in (${sql.join(
+          FINDING_ENTRY_KINDS.map((kind) => sql`${kind}`),
+          sql`, `,
+        )}))`,
+        sql`exists (select 1 from change_request_entries as e where e.change_request_id = ${changeRequests.id})`,
+      );
+      const found = db
         .select({
           requestId: changeRequests.id,
           reviewItemId: runs.workItemId,
@@ -384,17 +401,7 @@ export function createSqliteReviewHandoffStore(
           githubPullRequests,
           eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
         )
-        .where(
-          and(
-            isNull(changeRequests.runId),
-            isNull(changeRequests.withdrawnAt),
-            // 指摘以外の中身を、1件も持たない依頼。
-            sql`not exists (select 1 from change_request_entries as e where e.change_request_id = ${changeRequests.id} and e.kind not in (${sql.join(
-              FINDING_ENTRY_KINDS.map((kind) => sql`${kind}`),
-              sql`, `,
-            )}))`,
-          ),
-        )
+        .where(findingOnly)
         .groupBy(changeRequests.id)
         .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
         .all()
@@ -408,6 +415,21 @@ export function createSqliteReviewHandoffStore(
             repository: row.repository,
           },
         }));
+      // 指摘を書いたレビューの実行が消えた依頼は、PR を引けない。黙って残さないよう、PR なしで返す。
+      const foundIds = new Set(found.map((row) => row.requestId));
+      const unresolved = db
+        .select({ requestId: changeRequests.id })
+        .from(changeRequests)
+        .where(findingOnly)
+        .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
+        .all()
+        .filter((row) => !foundIds.has(row.requestId))
+        .map((row) => ({
+          requestId: row.requestId,
+          reviewItemId: null,
+          pullRequest: null,
+        }));
+      return [...found, ...unresolved];
     },
 
     findByRunId(runId) {

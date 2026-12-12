@@ -855,6 +855,7 @@ describe("revisionStateOf", () => {
 
   test.each([
     ["finding_off", "waiting_finding_off"],
+    ["finding_review_off", "waiting_finding_review_off"],
     ["finding_label", "waiting_finding_label"],
   ] as const)(
     "is waiting for the findings of a review while it is held: %s",
@@ -930,6 +931,10 @@ describe("revisionNoticeText", () => {
     [
       "waiting_finding_off",
       "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+    ],
+    [
+      "waiting_finding_review_off",
+      "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
     ],
     [
       "waiting_finding_label",

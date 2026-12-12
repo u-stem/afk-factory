@@ -41,6 +41,7 @@ import {
 } from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
+import { findingSwitchReason } from "@/server/domain/finding-fix-eligibility";
 import {
   type InputRequest,
   inputState,
@@ -89,8 +90,8 @@ export type WorkItemDetail = WorkItem & {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
     readonly willStart: boolean;
-    /** レビューの指摘だけの依頼を、始めない理由。設定の「指摘の自動修正」が切れている(`setting_off`)か、ラベルが付いていると確かめられない(`label_gone`)。指摘だけの依頼でないか、確かめを待っているだけのときは null。 */
-    readonly findingHold: "setting_off" | "label_gone" | null;
+    /** レビューの指摘だけの依頼を、始めない理由。設定の「指摘の自動修正」が切れている(`setting_off`)か、「PR のレビュー」が切れている(`review_off`)か、ラベルが付いていると確かめられない(`label_gone`)。指摘だけの依頼でないか、確かめを待っているだけのときは null。 */
+    readonly findingHold: "setting_off" | "review_off" | "label_gone" | null;
   } | null;
   /**
    * GitHub のコメントの受け取りの状態。確認待ちで、初期設定でなく、PR を持つ項目だけが持つ。ほかは null。
@@ -305,18 +306,31 @@ export function createGetWorkItem(deps: {
     const queued = deps.changeRequests.findQueued(id);
     // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
     // 画面には、始まらない理由が分かるものだけを出す。確かめを待っているだけのときは、理由を出さない。
-    const findingFixOn = deps.settings.get().reviewFindingFix;
+    const { reviewFindingFix, pullRequestReview } = deps.settings.get();
+    const findingSwitchOf = (request: ChangeRequest) =>
+      findingSwitchReason({
+        findingFixOn: reviewFindingFix,
+        reviewOn: pullRequestReview,
+        labelPresent: deps.findingHolds.labelOf(request.id) === "present",
+      });
     const findingFixReady = (request: ChangeRequest): boolean =>
-      !isFindingOnly(request.entries) ||
-      (findingFixOn && deps.findingHolds.labelOf(request.id) === "present");
+      !isFindingOnly(request.entries) || findingSwitchOf(request) === undefined;
     const findingHoldOf = (
       request: ChangeRequest,
-    ): "setting_off" | "label_gone" | null => {
+    ): "setting_off" | "review_off" | "label_gone" | null => {
       if (!isFindingOnly(request.entries)) return null;
-      if (!findingFixOn) return "setting_off";
-      return deps.findingHolds.labelOf(request.id) === "gone"
-        ? "label_gone"
-        : null;
+      switch (findingSwitchOf(request)) {
+        case "finding_fix_off":
+          return "setting_off";
+        case "review_off":
+          return "review_off";
+        case "label_unverified":
+          return deps.findingHolds.labelOf(request.id) === "gone"
+            ? "label_gone"
+            : null;
+        case undefined:
+          return null;
+      }
     };
     const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。

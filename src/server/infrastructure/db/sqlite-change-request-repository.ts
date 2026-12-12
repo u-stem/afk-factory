@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   max,
+  notInArray,
   or,
   type SQL,
   sql,
@@ -27,6 +28,7 @@ import {
   entryKindsAnswering,
   type EntryQuestion,
   FACTORY_ENTRY_KINDS,
+  FINDING_ENTRY_KINDS,
   type FindingEntryOrigin,
   type GithubEntryOrigin,
   isChangeRequestEntryKind,
@@ -268,6 +270,33 @@ export function queuedFindingEntryIds(
     )
     .all()
     .map((row) => row.id);
+}
+
+/**
+ * 依頼が、指摘(`FINDING_ENTRY_KINDS`)以外の中身を1件でも持つかを答える。
+ *
+ * 指摘を足してよい依頼かを決めるのに使う。指摘だけの依頼にだけ、足す。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param requestId 依頼の ID。
+ */
+export function hasOtherThanFindings(
+  tx: Transaction,
+  requestId: string,
+): boolean {
+  return (
+    tx
+      .select({ id: changeRequestEntries.id })
+      .from(changeRequestEntries)
+      .where(
+        and(
+          eq(changeRequestEntries.changeRequestId, requestId),
+          notInArray(changeRequestEntries.kind, [...FINDING_ENTRY_KINDS]),
+        ),
+      )
+      .limit(1)
+      .all().length > 0
+  );
 }
 
 /**

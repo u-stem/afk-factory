@@ -1,4 +1,7 @@
-import type { NewFindingEntry } from "@/server/domain/change-request";
+import type {
+  NewChangeRequestEntry,
+  NewFindingEntry,
+} from "@/server/domain/change-request";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type {
   HandoffOutcome,
@@ -56,6 +59,11 @@ export type HandOff = {
   readonly reviewedHeadSha: string;
   /** 渡す中身。報告の指摘の並びのまま。 */
   readonly entries: readonly NewFindingEntry[];
+  /**
+   * 新しい依頼を作るときだけ、`entries` の前に置く中身。失敗か中止の修正の実行の依頼から持ち越す、GitHub のコメントと指摘(`carriedEntries`)。
+   * 並んでいる依頼に足すときは、使わない。
+   */
+  readonly carried: readonly NewChangeRequestEntry[];
   /** 新しい依頼を作るときの、依頼の ID。 */
   readonly newRequestId: string;
   /** 1つの依頼が持てる中身の数。並んでいる依頼に足すときは、すでにある数を引いた分の空きが要る。 */
@@ -69,9 +77,9 @@ export type HandOff = {
  * `handOff` の結果。
  *
  * - `created`: 新しい依頼を作って、渡した
- * - `appended`: 並んでいる依頼の末尾に足して、渡した
+ * - `appended`: 並んでいる、指摘だけの依頼の末尾に足して、渡した
  * - `already`: すでに判断している。何も書かなかった
- * - `waiting`: 今は渡せないが、待てば渡せる(元の項目が実行中などか、並んでいる依頼に空きがない)。何も書かなかった。次の回に、もう一度判断する
+ * - `waiting`: 今は渡せないが、待てば渡せる(元の項目が実行中などか、並んでいる依頼が指摘だけでないか、空きがない)。何も書かなかった。次の回に、もう一度判断する
  * - `refused`: 渡さなかった。理由は、判断として書いた
  */
 export type HandOffResult =
@@ -97,13 +105,15 @@ export type UndecidedRead =
  * 並んでいる、レビューの指摘だけの依頼と、指摘を書いたレビューの PR。
  *
  * ラベルが今も付いているかを、確かめるのに使う。
+ * 指摘を書いたレビューの実行が消えた依頼は、PR を引けない。`reviewItemId` と `pullRequest` が null になる。
+ * ラベルを確かめられない依頼なので、始めない側に置く。
  */
 type QueuedFindingRequest = {
   /** 並んでいる依頼の ID。 */
   readonly requestId: string;
-  /** 指摘を書いたレビューの項目の ID。プロダクトを引くのに使う。 */
-  readonly reviewItemId: string;
-  /** レビューした PR。 */
+  /** 指摘を書いたレビューの項目の ID。プロダクトを引くのに使う。レビューの実行が消えていれば null。 */
+  readonly reviewItemId: string | null;
+  /** レビューした PR。レビューの実行が消えていれば null。 */
   readonly pullRequest: {
     /** PR の ID(GraphQL のノードの ID)。 */
     readonly id: string;
@@ -111,7 +121,7 @@ type QueuedFindingRequest = {
     readonly url: string;
     /** リポジトリの、GitHub が返した正式な表記。 */
     readonly repository: string;
-  };
+  } | null;
 };
 
 /** レビューの実行の判断の記録。 */

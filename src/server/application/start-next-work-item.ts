@@ -65,6 +65,7 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { findingSwitchReason } from "@/server/domain/finding-fix-eligibility";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
@@ -663,7 +664,7 @@ type RevisionCandidate = {
 
 // 今始められる修正依頼を、依頼の古い順に選ぶ。
 // `includeAutomated` が偽なら、自動進行によらず始まる中身(`startsWithoutAutoRun`)を持たない依頼(GitHub のコメントだけの依頼と、ファクトリーが並べた依頼と、レビューの指摘の依頼)は選ばない。人が今頼んだ作業ではないため。
-// 指摘だけの依頼は、設定の「指摘の自動修正」が入っていて、ラベルを確かめて付いているときだけ選ぶ(`FindingFixHolds`)。
+// 指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いているときだけ選ぶ(`FindingFixHolds`)。
 // 項目が確認待ちで、依頼が、その項目の今の PR を作った実行を指すときだけ選ぶ。
 // 確認待ちでなくなった項目(PR がマージされたか閉じられた)と、閉じてやり直す前の PR への依頼は、始めない。
 // 再開の前の確かめで使ってはいけないと分かった項目は、確かめ直しの間隔の間、選ばない。ほかの作業を止めないため。
@@ -674,7 +675,7 @@ function revisionCandidate(
 ): RevisionCandidate | undefined {
   const queued = deps.changeRequests.listQueued();
   if (queued.length === 0) return undefined;
-  const findingFixOn = deps.settings.get().reviewFindingFix;
+  const { reviewFindingFix, pullRequestReview } = deps.settings.get();
   // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
   const inReview = deps.runs.listInReview();
   for (const request of queued) {
@@ -684,11 +685,15 @@ function revisionCandidate(
     ) {
       continue;
     }
-    // レビューの指摘だけの依頼は、設定の「指摘の自動修正」が切れているか、ラベルを確かめられていない間は、始めない。
-    // 人が今頼んだ中身や、GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。
+    // レビューの指摘だけの依頼は、「指摘の自動修正」と「PR のレビュー」の設定が入っていて、ラベルを確かめて付いている間だけ始める。
+    // 人が今頼んだ中身や、GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。指摘は、始めた後の指示で、直さず見送らせる。
     if (
       isFindingOnly(request.entries) &&
-      !(findingFixOn && deps.findingHolds.labelOf(request.id) === "present")
+      findingSwitchReason({
+        findingFixOn: reviewFindingFix,
+        reviewOn: pullRequestReview,
+        labelPresent: deps.findingHolds.labelOf(request.id) === "present",
+      }) !== undefined
     ) {
       continue;
     }

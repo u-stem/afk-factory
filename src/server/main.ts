@@ -17,6 +17,7 @@ import { createCachedLoginStatus } from "@/server/application/cached-login-statu
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
+import { carriedEntries } from "@/server/application/carried-entries";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -506,7 +507,10 @@ const agentDirs = {
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
 // 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、作業項目の詳細が読む。
-const findingFixHolds = createFindingFixHolds();
+const findingFixHolds = createFindingFixHolds({
+  clock: systemClock,
+  maxAgeMs: 2 * PULL_REQUEST_REVIEW_INTERVAL_MS,
+});
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
 // エージェントが GitHub を読むための接続。実行の流れが動いている間だけ、その実行のリポジトリを読める。
@@ -634,6 +638,7 @@ const runWorkItem = createRunWorkItem({
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
   git,
+  findingHolds: findingFixHolds,
   commands: shellCommands,
   agent: agentRunner,
   pullRequests,
@@ -1104,6 +1109,16 @@ const reviewLinks = createResolveReviewOrigin({
 const handOffReviewFindings = createHandOffReviewFindings({
   settings: settingsRepository,
   holds: findingFixHolds,
+  carried: (workItemId, originRunId) =>
+    carriedEntries(
+      {
+        changeRequests: changeRequestRepository,
+        runs: runRepository,
+        idGenerator: uuidV7IdGenerator,
+      },
+      workItemId,
+      originRunId,
+    ),
   store: reviewHandoffStore,
   workItems: repository,
   pullRequests: pullRequestIntakeStore,

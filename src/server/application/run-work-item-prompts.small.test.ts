@@ -21,6 +21,7 @@ import {
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
+import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { FailureKind } from "@/server/domain/run";
@@ -888,63 +889,94 @@ describe("revisionPrompt", () => {
       );
     });
 
-    describe("when the head moved after the review, next to a typed entry", () => {
-      const HEAD = "c".repeat(40);
-      const STALE_NOTE =
-        "レビューした版から先頭が動いたので直さずに `decline` にする";
-
-      // 1件目はレビューした版が先頭と同じ、2件目と3件目は違う指摘。4件目は打った中身。
-      function mixedPrompt(head: string | undefined): string {
-        const finding = (index: number, sha: string) => ({
+    describe("when a finding is to be declined, next to a typed entry", () => {
+      // 1件目と4件目の理由はなく、2件目と3件目に理由がある。4件目は打った中身。
+      function mixedPrompt(
+        declines: readonly (FindingDeclineReason | undefined)[] | undefined,
+      ): string {
+        const finding = (index: number) => ({
           kind: "review_finding" as const,
           body: `Body ${index}.`,
           github: null,
-          finding: { ...FINDING, index, reviewedHeadSha: sha },
+          finding: { ...FINDING, index },
         });
         return revisionPrompt(
           ITEM,
           {
             entries: [
-              finding(0, HEAD),
-              finding(1, "d".repeat(40)),
-              finding(2, "e".repeat(40)),
+              finding(0),
+              finding(1),
+              finding(2),
               { kind: "screen", body: "Rename it." },
             ],
           },
           START,
           nonce,
           undefined,
-          head,
+          declines,
         );
       }
 
-      test("marks each stale finding outside the tags", () => {
-        const notes = mixedPrompt(HEAD)
-          .split("\n\n")
-          .filter((paragraph) => paragraph.includes(STALE_NOTE))
-          .map((paragraph) => paragraph.slice(0, 8));
+      const paragraphOf = (prompt: string, label: string) =>
+        prompt.split("\n\n").find((paragraph) => paragraph.startsWith(label));
 
-        expect(notes).toEqual(["修正依頼 2/4", "修正依頼 3/4"]);
+      test.each([
+        [
+          "head_moved",
+          "レビューした版から先頭が動いたので直さずに `decline` にする",
+        ],
+        [
+          "finding_fix_off",
+          "設定の「指摘の自動修正」が切れているので直さずに `decline` にする",
+        ],
+        [
+          "review_off",
+          "設定の「PR のレビュー」が切れているので直さずに `decline` にする",
+        ],
+        [
+          "label_unverified",
+          "レビューのラベルが今も付いているか確かめられないので直さずに `decline` にする",
+        ],
+        [
+          "approved",
+          "PR が承認済みか承認を読めないので直さずに `decline` にする",
+        ],
+        [
+          "auto_merge",
+          "PR に自動マージが設定されているか読めないので直さずに `decline` にする",
+        ],
+      ] as const)("says why a finding is declined (%s)", (reason, note) => {
+        expect(
+          paragraphOf(mixedPrompt([undefined, reason]), "修正依頼 2/4"),
+        ).toContain(note);
       });
 
-      test("does not mark a finding that the head still matches", () => {
-        const first = mixedPrompt(HEAD)
+      test("marks each finding that has a reason, outside the tags", () => {
+        const marked = mixedPrompt([undefined, "head_moved", "approved"])
           .split("\n\n")
-          .find((paragraph) => paragraph.startsWith("修正依頼 1/4"));
+          .filter((paragraph) => paragraph.includes("`decline` にする"))
+          .map((paragraph) => paragraph.slice(0, 8));
 
-        expect(first).not.toContain(STALE_NOTE);
+        expect(marked).toEqual(["修正依頼 2/4", "修正依頼 3/4"]);
+      });
+
+      test("does not mark a finding that has no reason", () => {
+        expect(
+          paragraphOf(mixedPrompt([undefined, "head_moved"]), "修正依頼 1/4"),
+        ).not.toContain("`decline` にする");
       });
 
       test("does not mark a typed entry", () => {
-        const typed = mixedPrompt(HEAD)
-          .split("\n\n")
-          .find((paragraph) => paragraph.startsWith("修正依頼 4/4"));
-
-        expect(typed).not.toContain(STALE_NOTE);
+        expect(
+          paragraphOf(
+            mixedPrompt([undefined, "head_moved", "head_moved", "head_moved"]),
+            "修正依頼 4/4",
+          ),
+        ).not.toContain("`decline` にする");
       });
 
-      test("marks nothing when the head is not given", () => {
-        expect(mixedPrompt(undefined)).not.toContain(STALE_NOTE);
+      test("marks nothing when no reasons are given", () => {
+        expect(mixedPrompt(undefined)).not.toContain("`decline` にする");
       });
     });
   });

@@ -1,0 +1,140 @@
+import { describe, expect, test } from "bun:test";
+
+import type { LeakTextInput } from "@/server/application/ports/leak-scanner";
+import { createReviewTextGate } from "@/server/application/review-text-gate";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  mode: "executing",
+  executed: true,
+  unstructured: false,
+  truncated: false,
+  headSha: "a".repeat(40),
+  summary: "Summary.",
+  stopReason: null,
+  unverified: [],
+  findings: [
+    {
+      severity: "major",
+      title: "Reads twice",
+      path: "src/a.ts",
+      line: 3,
+      body: "Body.",
+    },
+  ],
+};
+
+// 書き換えない準備と、この Mac の名前、走査の結果を決められる関所を作る。
+function setUp(
+  options: {
+    settled?: boolean;
+    scan?: "clean" | "found" | "failed";
+  } = {},
+) {
+  const scans: LeakTextInput[] = [];
+  const gate = createReviewTextGate({
+    markdown: {
+      prepare: (text) => ({ text, settled: options.settled ?? true }),
+    },
+    local: {
+      folders: [{ path: "/Users/someone", placeholder: "~" }],
+      userName: "someone",
+    },
+    leaks: {
+      scanText: async (input) => {
+        scans.push(input);
+        const kind = options.scan ?? "clean";
+        if (kind === "found") return { kind, findings: [] };
+        if (kind === "failed") return { kind, detail: "boom" };
+        return { kind };
+      },
+    },
+  });
+  return { gate, scans };
+}
+
+describe("createReviewTextGate", () => {
+  test("passes a clean report", async () => {
+    const { gate } = setUp();
+
+    expect(await gate.gate(gate.render(REPORT), "run-1")).toBeUndefined();
+  });
+
+  test("stops a text that did not settle", async () => {
+    const { gate } = setUp({ settled: false });
+
+    expect(await gate.gate(gate.render(REPORT), "run-1")).toBe("mention_found");
+  });
+
+  test("stops a rendered text that shows a name of this Mac", async () => {
+    const { gate } = setUp();
+    const report = {
+      ...REPORT,
+      summary: "See /Users/someone/work/a.ts",
+    };
+
+    expect(await gate.gate(gate.render(report), "run-1")).toBe("local_path");
+  });
+
+  test("stops a secret that the scan found", async () => {
+    const { gate } = setUp({ scan: "found" });
+
+    expect(await gate.gate(gate.render(REPORT), "run-1")).toBe("leak_found");
+  });
+
+  test("tells that the scan could not finish", async () => {
+    const { gate } = setUp({ scan: "failed" });
+
+    expect(await gate.gate(gate.render(REPORT), "run-1")).toBe(
+      "leak_scan_failed",
+    );
+  });
+
+  test("does not scan again a text that passed", async () => {
+    const { gate, scans } = setUp();
+    const rendered = gate.render(REPORT);
+    await gate.gate(rendered, "run-1");
+
+    await gate.gate(rendered, "run-1");
+
+    expect(scans).toHaveLength(1);
+  });
+
+  describe("the raw texts that are handed off", () => {
+    test("scans the raw title and body too", async () => {
+      const { gate, scans } = setUp();
+
+      await gate.gate(gate.render(REPORT), "run-1", ["Raw title", "Raw body"]);
+
+      expect(scans[0]?.body).toContain("Raw body");
+    });
+
+    test("stops a secret that only the raw text holds", async () => {
+      const gate = createReviewTextGate({
+        markdown: { prepare: (text) => ({ text, settled: true }) },
+        local: { folders: [], userName: "" },
+        leaks: {
+          scanText: async (input) =>
+            input.body.includes("RAW-SECRET")
+              ? { kind: "found", findings: [] }
+              : { kind: "clean" },
+        },
+      });
+
+      expect(
+        await gate.gate(gate.render(REPORT), "run-1", ["RAW-SECRET"]),
+      ).toBe("leak_found");
+    });
+
+    test("stops a name of this Mac that only the raw text holds", async () => {
+      const { gate } = setUp();
+
+      expect(
+        await gate.gate(gate.render(REPORT), "run-1", [
+          "Open /Users/someone/work/a.ts",
+        ]),
+      ).toBe("local_path");
+    });
+  });
+});

@@ -26,7 +26,7 @@ import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
  */
 export function queueEntry(
   deps: {
-    readonly runs: Pick<RunRepository, "findById">;
+    readonly runs: Pick<RunRepository, "findById" | "lastPushedSha">;
     readonly changeRequests: Pick<
       ChangeRequestRepository,
       "add" | "appendToQueued" | "listMarksByPullRequest" | "findByRunId"

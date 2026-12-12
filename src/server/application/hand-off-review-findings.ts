@@ -14,7 +14,10 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import type { ReviewTextGate } from "@/server/application/review-text-gate";
-import type { NewFindingEntry } from "@/server/domain/change-request";
+import type {
+  NewChangeRequestEntry,
+  NewFindingEntry,
+} from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
 import {
@@ -67,6 +70,14 @@ export function createHandOffReviewFindings(deps: {
   readonly textGate: ReviewTextGate;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果の書き先。着手の確かめが読む。 */
   readonly holds: Pick<FindingFixHolds, "record" | "retain">;
+  /**
+   * 新しい依頼を作るときに、先頭へ持ち越す中身を返す。失敗か中止の修正の実行の依頼の、GitHub のコメントと指摘(`carriedEntries`)。
+   * 受け取りは、依頼にしたコメントを二度と受け取らないので、新しい依頼を作る前に持ち越さないと、失敗した依頼のコメントが消える。
+   */
+  readonly carried: (
+    workItemId: string,
+    originRunId: string,
+  ) => NewChangeRequestEntry[];
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
   readonly clock: Clock;
   readonly ids: IdGenerator;
@@ -183,9 +194,11 @@ export function createHandOffReviewFindings(deps: {
     }
     // 投稿の関所を通っていないレビューは、渡す前に同じ関所にかける。
     if (first.verdict.textGate) {
+      // 元の項目へ渡すのは、書き換える前の題と本文である。書き換えた文だけでなく、渡す文も確かめる。
       const held = await deps.textGate.gate(
         deps.textGate.render(report),
         candidate.runId,
+        report.findings.flatMap((finding) => [finding.title, finding.body]),
       );
       if (held === "leak_scan_failed") return { stop: false };
       if (held !== undefined) {
@@ -216,6 +229,7 @@ export function createHandOffReviewFindings(deps: {
       entries: findingEntries(report, candidate.runId, () =>
         deps.ids.generate(),
       ),
+      carried: deps.carried(again.origin.item.id, again.origin.originRunId),
       newRequestId: deps.ids.generate(),
       maxEntries: REQUEST_ENTRIES_MAX,
       roundLimit: FINDING_FIX_LIMIT,
@@ -252,6 +266,11 @@ export function createHandOffReviewFindings(deps: {
     const queued = deps.store.listQueuedFindingRequests();
     deps.holds.retain(new Set(queued.map((request) => request.requestId)));
     for (const request of queued) {
+      // 指摘を書いたレビューの実行が消えていれば、PR を引けない。ラベルを確かめられないので、始めない側に書く。
+      if (request.pullRequest === null || request.reviewItemId === null) {
+        deps.holds.record(request.requestId, "gone");
+        continue;
+      }
       try {
         const answer = await deps.github.readPullRequest(
           request.pullRequest.id,
@@ -280,6 +299,9 @@ export function createHandOffReviewFindings(deps: {
     }
   }
 
+  // 記録した、値が正しくない行の、実行の ID。
+  const reportedInvalid = new Set<string>();
+
   return async () => {
     if (!deps.settings.get().pullRequestReview) return;
     let reads: ReturnType<ReviewHandoffStore["listUndecided"]>;
@@ -291,7 +313,11 @@ export function createHandOffReviewFindings(deps: {
     }
     for (const read of reads) {
       if (read.kind === "invalid") {
-        deps.onError(read.error);
+        // 値が正しくない行は、直るまで毎回読める。記録は、プロセスごとに、行ごとに1回にする。
+        if (!reportedInvalid.has(read.runId)) {
+          reportedInvalid.add(read.runId);
+          deps.onError(read.error);
+        }
         continue;
       }
       try {

@@ -199,6 +199,7 @@ describe("changeRequestWaitOf", () => {
 
   test.each([
     ["setting_off", "finding_off"],
+    ["review_off", "finding_review_off"],
     ["label_gone", "finding_label"],
   ] as const)(
     "waits for the reason that findings are held: %s",

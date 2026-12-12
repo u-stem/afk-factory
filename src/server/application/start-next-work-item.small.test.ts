@@ -509,6 +509,8 @@ function setUp(options: Options = {}) {
       get: () => ({
         ...DEFAULT_FACTORY_SETTINGS,
         autoRun: true,
+        // 指摘だけの依頼は、「PR のレビュー」が入っているときだけ始まる。
+        pullRequestReview: true,
         ...options.settings,
       }),
     },
@@ -4613,6 +4615,32 @@ describe("change requests", () => {
       await world.startNext();
 
       expect(world.revisions).toEqual([]);
+    });
+
+    test("does not start while the review of pull requests is off", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        settings: { pullRequestReview: false },
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test("starts a request with a typed entry, though the review of pull requests is off", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        requests: [
+          {
+            ...FINDINGS_ONLY,
+            entries: [...FINDINGS_ONLY.entries, ...REQUEST.entries],
+          },
+        ],
+        settings: { pullRequestReview: false },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
     });
 
     test.each(["gone", "unchecked"] as const)(

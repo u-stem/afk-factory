@@ -190,6 +190,7 @@ function handOff(runId: string, overrides: Partial<HandOff> = {}): HandOff {
       ...entry,
       finding: { ...entry.finding, reviewRunId: runId },
     })),
+    carried: [],
     newRequestId: "request-1",
     maxEntries: 50,
     roundLimit: FINDING_FIX_LIMIT,
@@ -588,23 +589,161 @@ describe("handOff", () => {
     });
   });
 
-  test("appends to the request that is waiting", () => {
-    const runId = setUpRun();
-    const requests = createSqliteChangeRequestRepository(db);
-    requests.add({
-      id: "request-0",
-      workItemId: "origin",
-      originRunId: "run-origin",
-      requestedAt: NOW,
-      entries: [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+  describe("a request that is waiting and holds something other than findings", () => {
+    const TYPED = {
+      id: "typed",
+      kind: "screen" as const,
+      body: "Fix it.",
+      github: null,
+    };
+    const COMMENT = {
+      id: "comment",
+      kind: "issue_comment" as const,
+      body: "Please.",
+      github: {
+        nodeId: "N",
+        databaseId: 1,
+        threadNodeId: null,
+        path: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+        diffHunk: null,
+        commitOid: null,
+        outdated: false,
+        commentedAt: NOW,
+      },
+    };
+    const CONFLICT = {
+      id: "conflict",
+      kind: "auto_conflict" as const,
+      body: "Resolve.",
+      github: null,
+    };
+
+    function queue(entry: typeof TYPED | typeof COMMENT | typeof CONFLICT) {
+      createSqliteChangeRequestRepository(db).add({
+        id: "request-0",
+        workItemId: "origin",
+        originRunId: "run-origin",
+        requestedAt: NOW,
+        entries: [entry],
+      });
+    }
+
+    test.each([
+      ["a typed entry", TYPED],
+      ["a comment of GitHub", COMMENT],
+      ["a conflict resolution", CONFLICT],
+    ] as const)("waits while it holds %s", (_case, entry) => {
+      const runId = setUpRun();
+      queue(entry);
+
+      expect(store.handOff(handOff(runId))).toEqual({ kind: "waiting" });
     });
 
-    const result = store.handOff(handOff(runId));
+    test("writes no decision and appends nothing while it waits", () => {
+      const runId = setUpRun();
+      queue(TYPED);
 
-    expect([
-      result.kind,
-      requests.findQueued("origin")?.entries.map((entry) => entry.id),
-    ]).toEqual(["appended", ["typed", "entry-0", "entry-1"]]);
+      store.handOff(handOff(runId));
+
+      expect([
+        store.findByRunId(runId),
+        createSqliteChangeRequestRepository(db)
+          .findQueued("origin")
+          ?.entries.map((entry) => entry.id),
+      ]).toEqual([undefined, ["typed"]]);
+    });
+
+    test("hands off once the request has started", () => {
+      const runId = setUpRun();
+      queue(TYPED);
+      db.run(sql`UPDATE change_requests SET run_id = 'run-origin'`);
+
+      expect(store.handOff(handOff(runId)).kind).toBe("created");
+    });
+  });
+
+  describe("the entries that are carried from a run that failed", () => {
+    const CARRIED = {
+      id: "carried-0",
+      kind: "screen" as const,
+      body: "Carried.",
+      github: null,
+    };
+
+    function carriedIds() {
+      return createSqliteChangeRequestRepository(db)
+        .findQueued("origin")
+        ?.entries.map((entry) => entry.id);
+    }
+
+    test("goes in front of the findings of a new request", () => {
+      const runId = setUpRun();
+
+      store.handOff(handOff(runId, { carried: [CARRIED] }));
+
+      expect(carriedIds()).toEqual(["carried-0", "entry-0", "entry-1"]);
+    });
+
+    test("is not written when the findings are added to a request that is waiting", () => {
+      const first = setUpRun();
+      store.handOff(handOff(first));
+      const second = addReview("review-2", {
+        trigger: "relabel",
+        createdAt: new Date(NOW.getTime() + 10_000),
+      });
+
+      store.handOff(
+        handOff(second, {
+          carried: [CARRIED],
+          entries: entries(1).map((entry) => ({
+            ...entry,
+            id: "second-0",
+            finding: { ...entry.finding, reviewRunId: second },
+          })),
+        }),
+      );
+
+      expect(carriedIds()).toEqual(["second-0"]);
+    });
+
+    test("counts toward the room of the new request", () => {
+      const runId = setUpRun();
+
+      expect(
+        store.handOff(handOff(runId, { carried: [CARRIED], maxEntries: 2 })),
+      ).toEqual({ kind: "waiting" });
+    });
+
+    test("writes the origin of a finding that it carries", () => {
+      const runId = setUpRun();
+      const [finding] = entries(1);
+
+      store.handOff(
+        handOff(runId, {
+          carried:
+            finding === undefined
+              ? []
+              : [
+                  {
+                    ...finding,
+                    id: "carried-f",
+                    finding: { ...finding.finding, reviewRunId: runId },
+                  },
+                ],
+        }),
+      );
+
+      expect(
+        db
+          .all<{ entry_id: string }>(
+            sql`SELECT entry_id FROM review_finding_handoffs WHERE entry_id = 'carried-f'`,
+          )
+          .map((row) => row.entry_id),
+      ).toEqual(["carried-f"]);
+    });
   });
 
   describe("a retried review of the same head, while the first request is still waiting", () => {
@@ -664,19 +803,6 @@ describe("handOff", () => {
       ).toEqual(["second-0", "second-1"]);
     });
 
-    test("keeps what a person typed", () => {
-      const { second } = setUpRetry();
-      createSqliteChangeRequestRepository(db).appendToQueued(
-        "origin",
-        [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
-        50,
-      );
-
-      store.handOff(secondHandOff(second));
-
-      expect(waitingIds()).toEqual(["typed", "second-0", "second-1"]);
-    });
-
     test("keeps the findings of a review of another head", () => {
       const { second } = setUpRetry();
       db.run(
@@ -703,24 +829,14 @@ describe("handOff", () => {
 
     test("waits, and replaces nothing, when there is no room even then", () => {
       const { second } = setUpRetry();
-      createSqliteChangeRequestRepository(db).appendToQueued(
-        "origin",
-        [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
-        50,
-      );
 
-      store.handOff(secondHandOff(second, { maxEntries: 2 }));
+      store.handOff(secondHandOff(second, { maxEntries: 1 }));
 
-      expect(waitingIds()).toEqual(["entry-0", "entry-1", "typed"]);
+      expect(waitingIds()).toEqual(["entry-0", "entry-1"]);
     });
 
-    test("orders the entries after the replaced ones", () => {
+    test("puts the new entries where the replaced ones were", () => {
       const { second } = setUpRetry();
-      createSqliteChangeRequestRepository(db).appendToQueued(
-        "origin",
-        [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
-        50,
-      );
 
       store.handOff(secondHandOff(second));
 
@@ -731,9 +847,8 @@ describe("handOff", () => {
           )
           .map((row) => [row.id, row.position]),
       ).toEqual([
-        ["typed", 2],
-        ["second-0", 3],
-        ["second-1", 4],
+        ["second-0", 0],
+        ["second-1", 1],
       ]);
     });
   });
@@ -1048,10 +1163,33 @@ describe("listQueuedFindingRequests", () => {
     expect(store.listQueuedFindingRequests()).toEqual([]);
   });
 
-  test("does not return a request whose review run is gone", () => {
+  test("returns a request whose review run is gone, without the pull request", () => {
     addOrigin();
     store.handOff(handOff(addReview("review-1")));
     db.run(sql`UPDATE review_finding_handoffs SET review_run_id = NULL`);
+
+    expect(store.listQueuedFindingRequests()).toEqual([
+      { requestId: "request-1", reviewItemId: null, pullRequest: null },
+    ]);
+  });
+
+  test("returns a request once, though some of its findings lost their review run", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+    db.run(
+      sql`UPDATE review_finding_handoffs SET review_run_id = NULL WHERE entry_id = 'entry-0'`,
+    );
+
+    expect(
+      store.listQueuedFindingRequests().map((request) => request.requestId),
+    ).toEqual(["request-1"]);
+  });
+
+  test("does not return a withdrawn request whose review run is gone", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+    db.run(sql`UPDATE review_finding_handoffs SET review_run_id = NULL`);
+    db.run(sql`UPDATE change_requests SET withdrawn_at = 1`);
 
     expect(store.listQueuedFindingRequests()).toEqual([]);
   });

@@ -11,6 +11,7 @@ import {
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
+import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { FailureKind } from "@/server/domain/run";
@@ -285,9 +286,15 @@ function locationText(entry: {
 // レビューした版は、ファクトリーが GitHub から読んだ、コミットの ID である。念のため、1行に直して、長さを切る。
 const COMMIT_LENGTH = 64;
 
-// レビューした版から PR の先頭が動いた指摘に、区切りの外で添える文。
-const STALE_FINDING_NOTE =
-  "レビューした版から先頭が動いたので直さずに `decline` にする";
+// 直してはいけない指摘に、区切りの外で添える文の、理由の部分。理由の SSOT は `findingDeclineReason` である。
+const DECLINE_REASON_TEXTS = {
+  head_moved: "レビューした版から先頭が動いた",
+  finding_fix_off: "設定の「指摘の自動修正」が切れている",
+  review_off: "設定の「PR のレビュー」が切れている",
+  label_unverified: "レビューのラベルが今も付いているか確かめられない",
+  approved: "PR が承認済みか承認を読めない",
+  auto_merge: "PR に自動マージが設定されているか読めない",
+} as const satisfies Record<FindingDeclineReason, string>;
 
 // 1つの修正依頼を、区切りに入れる文に分ける。本文と、場所(ファイルと行)と、差分の断片を、別の区切りにする。
 // 番号、出どころ、切ったことは、区切りの外に、ファクトリーが書く。中身の文には、書かせない。
@@ -299,7 +306,7 @@ function entryParts(
   },
   index: number,
   total: number,
-  head: string | undefined,
+  declineReason: FindingDeclineReason | undefined,
 ): UntrustedPart[] {
   const github = entry.github ?? null;
   const finding = entry.finding ?? null;
@@ -319,9 +326,9 @@ function entryParts(
     finding === null
       ? undefined
       : `重さ ${finding.severity}、レビューしたコミット ${toSingleLine(finding.reviewedHeadSha, COMMIT_LENGTH)}${finding.path === null ? "、PR 全体への指摘" : ""}`,
-    // 人の中身と並んだ依頼は、先頭が動いていても始まる。動いた後の指摘は、直さずに見送らせる。
-    finding !== null && head !== undefined && finding.reviewedHeadSha !== head
-      ? STALE_FINDING_NOTE
+    // 人の中身と並んだ依頼は、設定や PR の状態によらず始まる。直してはいけない指摘は、直さずに見送らせる。
+    finding !== null && declineReason !== undefined
+      ? `${DECLINE_REASON_TEXTS[declineReason]}ので直さずに \`decline\` にする`
       : undefined,
     github?.outdated === true ? "差分はその後に変わっています" : undefined,
     body.truncated
@@ -438,7 +445,7 @@ function mergedGuidance(
  * @param prBase PR の基点のコミット。着手のコミットか、取り込んだ既定のブランチのコミット。このコミットの後から HEAD までが、PR のコミット。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @param resolution 衝突の解消の依頼を含むときの、衝突の扱い。含まないときは省く。
- * @param head 実行を始めたときの、PR のブランチの先頭。レビューした版が違う指摘に、見送りを頼む文を添える。省くと、添えない。
+ * @param declines 中身ごとの、直さずに見送る理由。中身と同じ並びで、理由がない中身は undefined。指摘の中身に、理由の文と見送りを頼む文を添える。省くと、添えない。
  * @returns エージェントに渡す文。
  */
 export function revisionPrompt(
@@ -452,7 +459,7 @@ export function revisionPrompt(
   prBase: string,
   nextNonce: () => string,
   resolution?: ConflictResolution,
-  head?: string,
+  declines?: readonly (FindingDeclineReason | undefined)[],
 ): string {
   const { entries } = request;
   const merged = resolution?.state === "merged" ? resolution : undefined;
@@ -461,7 +468,7 @@ export function revisionPrompt(
       { label: "work-item-title", text: item.title },
       { label: "work-item-description", text: item.description },
       ...entries.flatMap((entry, index) =>
-        entryParts(entry, index, entries.length, head),
+        entryParts(entry, index, entries.length, declines?.[index]),
       ),
       ...(merged === undefined
         ? []

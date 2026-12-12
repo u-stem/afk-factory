@@ -50,9 +50,14 @@ import {
   asksToResolveConflict,
   type ChangeRequest,
   CONFLICT_GONE_REPLY_BODY,
+  isFindingOnly,
   judgeNoCommitEnding,
   someEntryAnswers,
 } from "@/server/domain/change-request";
+import {
+  type FindingDeclineReason,
+  findingDeclineReason,
+} from "@/server/domain/finding-fix-eligibility";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
@@ -529,12 +534,61 @@ export function finishConflictGone(context: RunContext): void {
 }
 
 /**
+ * 人の中身などと並んだレビューの指摘に、直さずに見送らせる理由を決める。
+ *
+ * 指摘だけの依頼は、始める前と push の前の確かめが、断る(`rejectUntrustedHead`、`rejectUnsafeBeforeFix`、着手の確かめ)。
+ * ほかの中身と並んだ依頼は、断らずに始める。人の中身は、人が頼んだ作業だからである。
+ * 代わりに、指摘ごとに、直してよいかを決め(`findingDeclineReason`)、いけないものは、エージェントへの指示で見送らせる。
+ * 決めるのは、設定、ラベル、先頭、PR の承認と自動マージである。着手の確かめと、同じ決めを使う。
+ * 指摘を持たない依頼と、指摘だけの依頼は、PR の状態を読まずに、理由なしで返す。
+ *
+ * @param context 準備を終えた、修正の実行。
+ * @returns 中身と同じ並びの理由。見送らせる必要のない中身は undefined。
+ */
+export async function findingDeclinesOf(
+  context: RunContext,
+): Promise<readonly (FindingDeclineReason | undefined)[]> {
+  const request = requestOf(context);
+  if (
+    isFindingOnly(request.entries) ||
+    !request.entries.some((entry) => entry.finding != null)
+  ) {
+    return [];
+  }
+  const { deps, run } = context;
+  const { prNumber } = pullRequestOf(run);
+  const status = await deps.pullRequests.state(run.repository, prNumber);
+  context.stop.check();
+  const { reviewFindingFix, pullRequestReview } = deps.settings.get();
+  // マージした実行の `base` はマージのコミットなので、PR のブランチの先頭は、衝突の解消の記録から読む。
+  const head = context.resolution?.headSha ?? context.base;
+  const labelPresent = deps.findingHolds.labelOf(request.id) === "present";
+  return request.entries.map((entry) =>
+    entry.finding == null
+      ? undefined
+      : findingDeclineReason({
+          findingFixOn: reviewFindingFix,
+          reviewOn: pullRequestReview,
+          labelPresent,
+          reviewedHeadSha: entry.finding.reviewedHeadSha,
+          head,
+          approved: status?.state === "open" ? status.approved : null,
+          autoMerge: status?.state === "open" ? status.autoMerge : null,
+        }),
+  );
+}
+
+/**
  * 修正の実行で、最初に頼む仕事の文を作る。
  *
  * @param context 準備を終えた、修正の実行。
+ * @param declines 中身ごとの、直さずに見送る理由(`findingDeclinesOf`)。省くと、見送らせない。
  * @returns 作業項目と、始めた修正依頼を区切って渡す文。
  */
-export function revisionTask(context: RunContext): string {
+export function revisionTask(
+  context: RunContext,
+  declines?: readonly (FindingDeclineReason | undefined)[],
+): string {
   const request = requestOf(context);
   return revisionPrompt(
     context.item,
@@ -542,8 +596,7 @@ export function revisionTask(context: RunContext): string {
     context.configSha,
     () => context.deps.ids.generate(),
     conflictResolutionOf(context, request),
-    // マージした実行の `base` はマージのコミットなので、PR のブランチの先頭は、衝突の解消の記録から読む。
-    context.resolution?.headSha ?? context.base,
+    declines,
   );
 }
 

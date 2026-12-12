@@ -828,6 +828,25 @@ describe("createGetWorkItem", () => {
       ]);
     });
 
+    test("is held, with the reason, when the review of pull requests is off", () => {
+      expect(
+        stateOf({
+          reviewSettings: { review: false, posting: true },
+          findingLabel: "present",
+        }),
+      ).toEqual([false, "review_off"]);
+    });
+
+    test("gives the switch of the fix before the switch of the review", () => {
+      expect(
+        stateOf({
+          findingFix: false,
+          reviewSettings: { review: false, posting: true },
+          findingLabel: "present",
+        }),
+      ).toEqual([false, "setting_off"]);
+    });
+
     test("is held, with the reason, when the label is gone", () => {
       expect(stateOf({ findingLabel: "gone" })).toEqual([false, "label_gone"]);
     });

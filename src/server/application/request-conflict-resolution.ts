@@ -47,7 +47,10 @@ export type RequestConflictResolution = (
  */
 export function createRequestConflictResolution(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById">;
-  readonly runs: Pick<RunRepository, "listInReview" | "findById">;
+  readonly runs: Pick<
+    RunRepository,
+    "listInReview" | "findById" | "lastPushedSha"
+  >;
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   readonly changeRequests: Pick<
     ChangeRequestRepository,

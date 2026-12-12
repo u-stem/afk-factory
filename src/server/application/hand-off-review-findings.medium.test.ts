@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { carriedEntries } from "@/server/application/carried-entries";
 import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -243,6 +244,8 @@ type World = {
   hold: ReviewTextHold | undefined;
   /** 関所にかけた回数。 */
   gates: number;
+  /** 関所にかけた、書き換える前の文。 */
+  raws: (readonly string[] | undefined)[];
   /** 時計の今。 */
   now: Date;
 };
@@ -290,6 +293,7 @@ function setUp(
     ids: 0,
     hold: undefined,
     gates: 0,
+    raws: [],
     now: START,
   };
   const items = createSqliteWorkItemRepository(db);
@@ -304,7 +308,10 @@ function setUp(
     products,
   });
   const store = createSqliteReviewHandoffStore(db);
-  const holds = createFindingFixHolds();
+  const holds = createFindingFixHolds({
+    clock: { now: () => world.now },
+    maxAgeMs: 2 * 5 * 60 * 1000,
+  });
   const listed: ReviewHandoffStore = {
     ...store,
     ...(overrides.handOff === undefined ? {} : { handOff: overrides.handOff }),
@@ -362,12 +369,23 @@ function setUp(
       },
       textGate: {
         render: () => RENDERED,
-        gate: async () => {
+        gate: async (_rendered, _memo, raw) => {
           world.gates += 1;
+          world.raws.push(raw);
           return world.hold;
         },
       },
       holds,
+      carried: (workItemId, originRunId) =>
+        carriedEntries(
+          {
+            changeRequests: createSqliteChangeRequestRepository(db),
+            runs,
+            idGenerator: { generate: () => `carried-${(world.ids += 1)}` },
+          },
+          workItemId,
+          originRunId,
+        ),
       products,
       clock: { now: () => world.now },
       ids: {
@@ -470,7 +488,7 @@ describe("handing off the findings of a review of a pull request that the factor
     expect([request()?.entries.length, world.mayStart]).toEqual([2, 1]);
   });
 
-  test("appends to the request that is waiting and does not ask for a check", async () => {
+  test("waits, and writes nothing, while the request that is waiting holds a typed entry", async () => {
     createSqliteChangeRequestRepository(db).add({
       id: "request-0",
       workItemId: "origin",
@@ -478,21 +496,85 @@ describe("handing off the findings of a review of a pull request that the factor
       requestedAt: START,
       entries: [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
     });
-    const { world, round } = setUp();
+    const { world, store, round } = setUp();
 
     await round();
 
     expect([
       request()?.entries.map((entry) => entry.kind),
+      store.findByRunId("run-review"),
       world.mayStart,
-      world.logs,
-    ]).toEqual([
-      ["screen", "review_finding", "review_finding"],
-      0,
-      [
-        "Handed off 2 finding(s) of the review of acme/blog#1 to the change request that was waiting",
-      ],
-    ]);
+    ]).toEqual([["screen"], undefined, 0]);
+  });
+
+  describe("after a fix run that failed with the comments of GitHub", () => {
+    // 失敗した修正の実行と、それが始めた、GitHub のコメント1件の依頼。
+    function addFailedCommentRequest(result = "failed") {
+      db.run(
+        sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd, paused_ms, origin_run_id, pr_number) VALUES ('run-fix', 'origin', 9, 'acme/blog', 'b', 'implementing', 0, ${result}, ${START.getTime() - 50_000}, 0, 0, 0, 'run-origin', 1)`,
+      );
+      createSqliteChangeRequestRepository(db).add({
+        id: "request-0",
+        workItemId: "origin",
+        originRunId: "run-origin",
+        requestedAt: START,
+        entries: [
+          {
+            id: "comment-1",
+            kind: "issue_comment",
+            body: "Please rename it.",
+            github: {
+              nodeId: "IC_1",
+              databaseId: 1,
+              threadNodeId: null,
+              path: null,
+              line: null,
+              originalLine: null,
+              startLine: null,
+              diffHunk: null,
+              commitOid: null,
+              outdated: false,
+              commentedAt: START,
+            },
+          },
+        ],
+      });
+      db.run(sql`UPDATE change_requests SET run_id = 'run-fix'`);
+    }
+
+    test("puts the comments first in the request of the findings", async () => {
+      addFailedCommentRequest();
+      const { round } = setUp();
+
+      await round();
+
+      expect(request()?.entries.map((entry) => entry.kind)).toEqual([
+        "issue_comment",
+        "review_finding",
+        "review_finding",
+      ]);
+    });
+
+    test("carries the comments of a run that was canceled too", async () => {
+      addFailedCommentRequest("canceled");
+      const { round } = setUp();
+
+      await round();
+
+      expect(request()?.entries[0]?.body).toBe("Please rename it.");
+    });
+
+    test("carries nothing after a run that succeeded", async () => {
+      addFailedCommentRequest("succeeded");
+      const { round } = setUp();
+
+      await round();
+
+      expect(request()?.entries.map((entry) => entry.kind)).toEqual([
+        "review_finding",
+        "review_finding",
+      ]);
+    });
   });
 
   test("does nothing while the setting of the review is off", async () => {
@@ -533,6 +615,22 @@ describe("handing off the findings of a review of a pull request that the factor
     await round();
 
     expect([world.gates, request()?.entries.length]).toEqual([1, 2]);
+  });
+
+  test("also runs the raw title and body that are handed off through the gate", async () => {
+    setPostState("skipped");
+    const { world, round } = setUp();
+
+    await round();
+
+    expect(world.raws).toEqual([
+      [
+        "Reads twice",
+        "The second read can be stale.",
+        "No test",
+        "Nothing covers the change.",
+      ],
+    ]);
   });
 
   test("does not run the text gate for a review that was posted", async () => {
@@ -748,6 +846,47 @@ describe("the rows that cannot be read", () => {
     await round();
 
     expect([world.errors.length, request()?.entries.length]).toEqual([1, 2]);
+  });
+
+  test("hands the error of the same row to the callback once, however many rounds pass", async () => {
+    const { world, round } = setUp({
+      listUndecided: () => [
+        { kind: "invalid", runId: "bad", error: new Error("bad row") },
+      ],
+    });
+
+    await round();
+    await round();
+    await round();
+
+    expect(world.errors).toHaveLength(1);
+  });
+
+  test("hands the error of each row to the callback once", async () => {
+    const { world, round } = setUp({
+      listUndecided: () => [
+        { kind: "invalid", runId: "bad-1", error: new Error("bad row") },
+        { kind: "invalid", runId: "bad-2", error: new Error("bad row") },
+      ],
+    });
+
+    await round();
+    await round();
+
+    expect(world.errors).toHaveLength(2);
+  });
+
+  test("hands the error of a row again once the server starts again", async () => {
+    const { world, build } = setUp({
+      listUndecided: () => [
+        { kind: "invalid", runId: "bad", error: new Error("bad row") },
+      ],
+    });
+
+    await build()();
+    await build()();
+
+    expect(world.errors).toHaveLength(2);
   });
 
   test("hands the error of the read itself to the callback", async () => {
@@ -1141,6 +1280,24 @@ describe("reading the pull request again", () => {
     expect(world.logs).toEqual([]);
   });
 
+  test("logs the findings that were added to the request of findings that was waiting", async () => {
+    const { world, round } = setUp({ handOff: () => ({ kind: "appended" }) });
+
+    await round();
+
+    expect(world.logs).toEqual([
+      "Handed off 2 finding(s) of the review of acme/blog#1 to the change request that was waiting",
+    ]);
+  });
+
+  test("does not ask for a check of the start when the findings were added to a request that was waiting", async () => {
+    const { world, round } = setUp({ handOff: () => ({ kind: "appended" }) });
+
+    await round();
+
+    expect(world.mayStart).toBe(0);
+  });
+
   test("logs the reason when the write refuses", async () => {
     const { world, round } = setUp({
       handOff: () => ({ kind: "refused", reason: "head_moved" }),
@@ -1378,6 +1535,52 @@ describe("the label of a request of findings that is waiting", () => {
     expect(holds.labelOf(waitingId())).toBe("present");
   });
 
+  // 見張りの回の2回分(10 分)を過ぎるまで進める。
+  const TWO_ROUNDS_MS = 2 * 5 * 60 * 1000;
+
+  test("stops trusting the last answer after two rounds when the pull request cannot be read", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    const id = waitingId();
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+    world.now = new Date(world.now.getTime() + TWO_ROUNDS_MS + 1);
+
+    await round();
+
+    expect(holds.labelOf(id)).toBeUndefined();
+  });
+
+  test("stops trusting the last answer after two rounds when the limit of the calls was reached", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    const id = waitingId();
+    world.snapshot = () => ({ ok: false, failure: "gh_rate_limited" });
+    world.now = new Date(world.now.getTime() + TWO_ROUNDS_MS + 1);
+
+    await round();
+
+    expect(holds.labelOf(id)).toBeUndefined();
+  });
+
+  test("stops trusting the last answer after two rounds when the undecided reviews cannot be read", async () => {
+    let calls = 0;
+    const real = createSqliteReviewHandoffStore(db);
+    const { world, holds, round } = setUp({
+      listUndecided: () => {
+        calls += 1;
+        if (calls > 1) throw new Error("no table");
+        return real.listUndecided();
+      },
+    });
+    await round();
+    const id = waitingId();
+    world.now = new Date(world.now.getTime() + TWO_ROUNDS_MS + 1);
+
+    await round();
+
+    expect(holds.labelOf(id)).toBeUndefined();
+  });
+
   test("does not read again in the round after the limit of the calls was reached", async () => {
     const { world, round } = setUp();
     await round();
@@ -1387,6 +1590,18 @@ describe("the label of a request of findings that is waiting", () => {
     await round();
 
     expect(world.reads - before).toBe(1);
+  });
+
+  test("records that the label is gone when the review run of the findings was deleted", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    const id = waitingId();
+    db.run(sql`UPDATE review_finding_handoffs SET review_run_id = NULL`);
+    const before = world.reads;
+
+    await round();
+
+    expect([holds.labelOf(id), world.reads - before]).toEqual(["gone", 0]);
   });
 
   test("forgets a request that is not waiting any more", async () => {

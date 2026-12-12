@@ -43,6 +43,10 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type {
   CommitLeakFinding,
@@ -336,6 +340,10 @@ type Options = {
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
   prChanges?: readonly TreeChange[];
   prStatus?: PullRequestStatus | undefined;
+  /** 設定。省くと、「指摘の自動修正」と「PR のレビュー」が入っている。 */
+  settings?: Partial<FactorySettings>;
+  /** 並んでいる依頼のラベルの確かめの結果。省くと、付いている。`"unchecked"` は、確かめていない。 */
+  findingLabel?: "present" | "gone" | "unchecked";
   /**
    * PR の状態を読むたびに返す値。尽きたら最後の値を返し続ける。undefined は、読めない。
    * 準備と push の前で、答えを変えたいときに使う。`prStatus` より先に使う。
@@ -585,6 +593,20 @@ function setUp(options: Options = {}) {
   const deps = {
     ...base,
     issues: { findByWorkItem: () => options.issue },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        reviewFindingFix: true,
+        pullRequestReview: true,
+        ...options.settings,
+      }),
+    },
+    findingHolds: {
+      labelOf: () =>
+        options.findingLabel === "unchecked"
+          ? undefined
+          : (options.findingLabel ?? "present"),
+    },
     runs: {
       findById: (id: string) =>
         // 実物の保存先と同じく、実行に書いた段階を、読み直した行に映す。
@@ -2249,17 +2271,36 @@ describe("a revision run", () => {
       expect(world.latest()).toMatchObject({ result: "succeeded" });
     });
 
-    describe("next to a typed entry, when the head moved after the review", () => {
+    describe("next to a typed entry, when a finding must not be fixed", () => {
       const STALE_NOTE =
         "レビューした版から先頭が動いたので直さずに `decline` にする";
+      const DECLINE = "直さずに `decline` にする";
+      const OPEN = {
+        state: "open" as const,
+        mergeable: "mergeable" as const,
+        baseRefName: "main",
+        headSha: null,
+        approved: false,
+        autoMerge: false,
+      };
+      const fresh = FINDINGS.entries.map((entry) => ({
+        ...entry,
+        id: "entry-g",
+      }));
       const staleAndFresh: ChangeRequest = {
         ...MOVED,
-        entries: [
-          ...MOVED.entries,
-          ...FINDINGS.entries.map((entry) => ({ ...entry, id: "entry-g" })),
-          ...REQUEST.entries,
-        ],
+        entries: [...MOVED.entries, ...fresh, ...REQUEST.entries],
       };
+      // 打った中身に、先頭に合った指摘が1件だけ並ぶ。
+      const freshOnly: ChangeRequest = {
+        ...FINDINGS,
+        entries: [...FINDINGS.entries, ...REQUEST.entries],
+      };
+      const markedParagraphs = (prompt: string | undefined) =>
+        (prompt ?? "")
+          .split("\n\n")
+          .filter((paragraph) => paragraph.includes(DECLINE))
+          .map((paragraph) => paragraph.slice(0, 8));
 
       test("does not fail the run and keeps every entry", async () => {
         const world = setUp({ request: staleAndFresh, lastPushed: null });
@@ -2279,6 +2320,132 @@ describe("a revision run", () => {
           .filter((paragraph) => paragraph.includes(STALE_NOTE))
           .map((paragraph) => paragraph.slice(0, 8));
         expect(marked).toEqual(["修正依頼 1/3"]);
+      });
+
+      test("marks nothing when every condition holds", async () => {
+        const world = setUp({ request: freshOnly, lastPushed: null });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([]);
+      });
+
+      test.each([
+        [
+          "the switch of the fix is off",
+          { settings: { reviewFindingFix: false } },
+        ],
+        [
+          "the review of pull requests is off",
+          { settings: { pullRequestReview: false } },
+        ],
+        ["the label is gone", { findingLabel: "gone" as const }],
+        ["the label was not checked", { findingLabel: "unchecked" as const }],
+        [
+          "the pull request is approved",
+          { prStatus: { ...OPEN, approved: true } },
+        ],
+        [
+          "the approval cannot be read",
+          { prStatus: { ...OPEN, approved: null } },
+        ],
+        ["auto-merge is set", { prStatus: { ...OPEN, autoMerge: true } }],
+      ])(
+        "marks the finding when %s, and fails nothing",
+        async (_case, change) => {
+          const world = setUp({
+            request: freshOnly,
+            lastPushed: null,
+            ...change,
+          });
+
+          await world.start();
+
+          expect([
+            markedParagraphs(world.requests[0]?.prompt),
+            world.latest().result,
+          ]).toEqual([["修正依頼 1/2"], "succeeded"]);
+        },
+      );
+
+      test.each([
+        ["cannot be read", undefined],
+        ["is closed", { state: "closed" as const }],
+      ])(
+        "marks the finding when the state of the pull request %s at the start",
+        async (_case, first) => {
+          const world = setUp({
+            request: freshOnly,
+            lastPushed: null,
+            prStatuses: [first, OPEN],
+          });
+
+          await world.start();
+
+          expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([
+            "修正依頼 1/2",
+          ]);
+        },
+      );
+
+      test("does not mark the typed entry", async () => {
+        const world = setUp({
+          request: freshOnly,
+          lastPushed: null,
+          settings: { reviewFindingFix: false },
+        });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).not.toContain(
+          "修正依頼 2/2",
+        );
+      });
+
+      test("marks a finding that waits with a comment of GitHub, when the switch is off", async () => {
+        const withComment: ChangeRequest = {
+          ...FINDINGS,
+          entries: [...FINDINGS.entries, ...GITHUB_ONLY.entries],
+        };
+        const world = setUp({
+          request: withComment,
+          lastPushed: REMOTE_HEAD,
+          settings: { reviewFindingFix: false },
+        });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([
+          "修正依頼 1/2",
+        ]);
+      });
+
+      test("reads the state of the pull request only before the push for a request without findings", async () => {
+        const world = setUp({ request: REQUEST, lastPushed: null });
+
+        await world.start();
+
+        expect(world.stateReads).toEqual([1]);
+      });
+
+      test("reads the state of the pull request once more for a request with findings", async () => {
+        const world = setUp({ request: freshOnly, lastPushed: null });
+
+        await world.start();
+
+        expect(world.stateReads).toEqual([1, 1]);
+      });
+
+      test("marks nothing for a request of findings only, which the hard checks guard", async () => {
+        const world = setUp({
+          request: FINDINGS,
+          lastPushed: REMOTE_HEAD,
+          settings: { reviewFindingFix: false },
+        });
+
+        await world.start();
+
+        expect(markedParagraphs(world.requests[0]?.prompt)).toEqual([]);
       });
     });
 

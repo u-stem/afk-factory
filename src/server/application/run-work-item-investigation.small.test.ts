@@ -411,6 +411,7 @@ function setUp(options: Options = {}) {
     },
     control: createRunControl(),
     pullRequestConflicts: { set: () => undefined },
+    findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
     logError: (message, error) => {

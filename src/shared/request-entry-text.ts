@@ -128,7 +128,11 @@ export function waitsForAutoRun(
 
 /** 並んでいる依頼が、始まらずに待っているもの(`changeRequestWaitOf`)。 */
 export type ChangeRequestWait =
-  "resolution" | "auto_run" | "finding_off" | "finding_label";
+  | "resolution"
+  | "auto_run"
+  | "finding_off"
+  | "finding_review_off"
+  | "finding_label";
 
 /**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
@@ -136,6 +140,7 @@ export type ChangeRequestWait =
  * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。頼む操作で始められる
  * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
  * - `finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので始まらない
+ * - `finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので始まらない
  * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
  *
  * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。`findingHold` は、指摘だけの依頼を始めない理由。
@@ -146,13 +151,14 @@ export function changeRequestWaitOf(
   request: {
     readonly entries: readonly { readonly kind: string }[];
     readonly willStart: boolean;
-    readonly findingHold?: "setting_off" | "label_gone" | null;
+    readonly findingHold?: "setting_off" | "review_off" | "label_gone" | null;
   } | null,
   autoRun: boolean | undefined,
 ): ChangeRequestWait | undefined {
   if (request === null) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
   if (request.findingHold === "setting_off") return "finding_off";
+  if (request.findingHold === "review_off") return "finding_review_off";
   if (request.findingHold === "label_gone") return "finding_label";
   return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
 }

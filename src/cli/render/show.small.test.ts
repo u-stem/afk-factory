@@ -1057,7 +1057,7 @@ describe("renderDetail", () => {
         github?: Place | null;
         finding?: Finding;
       }[],
-      findingHold: "setting_off" | "label_gone" | null = null,
+      findingHold: "setting_off" | "review_off" | "label_gone" | null = null,
     ) {
       return detail({
         status: "in_review",
@@ -1212,10 +1212,14 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("suggestion");
     });
 
-    test.each<["setting_off" | "label_gone", string]>([
+    test.each<["setting_off" | "review_off" | "label_gone", string]>([
       [
         "setting_off",
         "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+      ],
+      [
+        "review_off",
+        "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
       ],
       [
         "label_gone",

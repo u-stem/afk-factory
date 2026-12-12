@@ -138,6 +138,7 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。GitHub のコメントだけの依頼である
  * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で始められる(`changeRequestWaitOf`)
  * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
+ * - `waiting_finding_review_off`: レビューの指摘だけの依頼が、設定の「PR のレビュー」が切れているので、始まらない
  * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
@@ -146,6 +147,7 @@ export type RevisionState =
   | "waiting_auto_run"
   | "waiting_resolution"
   | "waiting_finding_off"
+  | "waiting_finding_review_off"
   | "waiting_finding_label"
   | "failed";
 
@@ -155,6 +157,7 @@ const REVISION_ROW_TEXTS = {
   waiting_auto_run: REVISION_QUEUED_RESULT,
   waiting_resolution: REVISION_QUEUED_RESULT,
   waiting_finding_off: REVISION_QUEUED_RESULT,
+  waiting_finding_review_off: REVISION_QUEUED_RESULT,
   waiting_finding_label: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
@@ -167,6 +170,8 @@ const REVISION_NOTICE_TEXTS = {
   waiting_resolution: "ファクトリーが並べた衝突の解消は今は始まりません",
   waiting_finding_off:
     "設定の「指摘の自動修正」が切れているためまだ始めません。入れると始めます",
+  waiting_finding_review_off:
+    "設定の「PR のレビュー」が切れているためまだ始めません。入れると始めます",
   waiting_finding_label:
     "レビューのラベルが今も付いているか確かめられないためまだ始めません。ラベルを付け直すと確かめ直して始めます",
   failed: "修正できませんでした。PR は依頼の前のままです",
@@ -220,6 +225,8 @@ export function revisionStateOf(
         return "waiting_resolution";
       case "finding_off":
         return "waiting_finding_off";
+      case "finding_review_off":
+        return "waiting_finding_review_off";
       case "finding_label":
         return "waiting_finding_label";
       case undefined:
@@ -794,6 +801,7 @@ function rowAfterTextOf(
     state === "waiting_auto_run" ||
     state === "waiting_resolution" ||
     state === "waiting_finding_off" ||
+    state === "waiting_finding_review_off" ||
     state === "waiting_finding_label"
   ) {
     return REVISION_ROW_TEXTS[state];
