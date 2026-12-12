@@ -40,9 +40,17 @@ type Options = {
   >;
   /** 登録しているリポジトリの正式な表記。省くと `acme/web` と `acme/api`。 */
   registered?: readonly string[];
-  stopped?: boolean | "after_first_read" | "before_turn";
+  stopped?:
+    | boolean
+    | "after_first_read"
+    | "before_turn"
+    | "during_sync"
+    | "during_search"
+    | "after_first_write";
   /** 複製を最新にした結果。鍵は `<リポジトリ> <ブランチ>`。ないものは、ブランチの先頭 `HEAD` で成功する。 */
-  syncs?: Readonly<Record<string, Awaited<ReturnType<GitWorkspace["sync"]>>>>;
+  syncs?: Readonly<
+    Record<string, Awaited<ReturnType<GitWorkspace["sync"]>> | "throw">
+  >;
   /** マージのコミットが、ブランチの先頭の祖先か。鍵はマージのコミット。ないものは祖先である。`throw` なら例外を投げる。 */
   ancestors?: Readonly<Record<string, boolean | "throw">>;
   /** マージのコミットより後のコミットのメッセージ。鍵はマージのコミット。ないものは空。 */
@@ -68,10 +76,12 @@ function setUp(options: Options = {}) {
         return options.merges ?? [];
       },
       recordCi: (runId, result) => {
+        if (options.stopped === "after_first_write") stopped = true;
         recorded.push([runId, result]);
         return true;
       },
       recordRevert: (runId, at) => {
+        if (options.stopped === "after_first_write") stopped = true;
         reverted.push([runId, at]);
         return true;
       },
@@ -79,8 +89,11 @@ function setUp(options: Options = {}) {
     git: {
       sync: async (fullName, branch) => {
         git.push(`sync ${fullName} ${branch}`);
+        if (options.stopped === "during_sync") stopped = true;
+        const planned = options.syncs?.[`${fullName} ${branch}`];
+        if (planned === "throw") throw new Error("SECRET git output");
         return (
-          options.syncs?.[`${fullName} ${branch}`] ?? {
+          planned ?? {
             ok: true,
             defaultBranch: "main",
             sha: HEAD,
@@ -96,6 +109,7 @@ function setUp(options: Options = {}) {
       },
       commitsBetween: async (fullName, base, head) => {
         git.push(`commitsBetween ${fullName} ${base} ${head}`);
+        if (options.stopped === "during_search") stopped = true;
         return (options.messages?.[base] ?? []).map((message, index) => ({
           sha: String(index).padStart(40, "0"),
           message,
@@ -697,5 +711,182 @@ describe("createWatchMergedPullRequests for repositories that were removed", () 
     await watch();
 
     expect(reads).toHaveLength(1);
+  });
+});
+
+describe("createWatchMergedPullRequests when GitHub fails", () => {
+  test.each([
+    "gh_rate_limited",
+    "gh_unauthenticated",
+    "gh_token_rejected",
+    "gh_network",
+    "gh_missing",
+  ] as const)("stops reading the next repository after %s", async (failure) => {
+    const { watch, reads } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      answers: { "acme/web": { ok: false, failure } },
+    });
+
+    await watch();
+
+    expect(reads).toHaveLength(1);
+  });
+
+  test.each(["gh_unexpected", "gh_timeout"] as const)(
+    "goes on to the next repository after %s",
+    async (failure) => {
+      const { watch, recorded } = setUp({
+        merges: [merge("a"), merge("b", { repository: "acme/api" })],
+        answers: {
+          "acme/web": { ok: false, failure },
+          "acme/api": states(["b".padEnd(40, "0"), "success"]),
+        },
+      });
+
+      await watch();
+
+      expect(recorded).toEqual([["b", "passed"]]);
+    },
+  );
+
+  test("logs the failure of each repository once", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      answers: {
+        "acme/web": { ok: false, failure: "gh_unexpected" },
+        "acme/api": { ok: false, failure: "gh_unexpected" },
+      },
+    });
+
+    await watch();
+    await watch();
+
+    expect(logs).toHaveLength(2);
+  });
+});
+
+describe("createWatchMergedPullRequests when the server stops in the middle", () => {
+  test("writes no CI result when the server stopped while GitHub was read", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a")],
+      answers: { "acme/web": states(["a".padEnd(40, "0"), "success"]) },
+      stopped: "after_first_read",
+    });
+
+    await watch();
+
+    expect(recorded).toEqual([]);
+  });
+
+  test("writes no more CI results once the server stopped", async () => {
+    const { watch, recorded } = setUp({
+      merges: [merge("a"), merge("b")],
+      answers: {
+        "acme/web": states(
+          ["a".padEnd(40, "0"), "success"],
+          ["b".padEnd(40, "0"), "success"],
+        ),
+      },
+      stopped: "after_first_write",
+    });
+
+    await watch();
+
+    expect(recorded).toHaveLength(1);
+  });
+
+  test("does not read the next repository once a write stopped the server", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      answers: {
+        "acme/web": states(["a".padEnd(40, "0"), "success"]),
+        "acme/api": states(["b".padEnd(40, "0"), "success"]),
+      },
+      stopped: "after_first_write",
+    });
+
+    await watch();
+
+    expect(reads).toHaveLength(1);
+  });
+
+  test("does not search the history when the server stopped while the clone was updated", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a")],
+      stopped: "during_sync",
+    });
+
+    await watch();
+
+    expect(git.some((call) => call.startsWith("isAncestor"))).toBe(false);
+  });
+
+  test("writes no revert when the server stopped while the history was searched", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a")],
+      messages: {
+        ["a".padEnd(40, "0")]: [`This reverts commit ${"a".padEnd(40, "0")}.`],
+      },
+      stopped: "during_search",
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([]);
+  });
+
+  test("writes no more reverts once the server stopped", async () => {
+    const a = "a".padEnd(40, "0");
+    const b = "b".padEnd(40, "0");
+    const { watch, reverted } = setUp({
+      merges: [
+        merge("a", { postMergeCi: "passed" }),
+        merge("b", { postMergeCi: "passed" }),
+      ],
+      messages: {
+        [a]: [`This reverts commit ${a}.`],
+        [b]: [`This reverts commit ${b}.`],
+      },
+      stopped: "after_first_write",
+    });
+
+    await watch();
+
+    expect(reverted).toHaveLength(1);
+  });
+});
+
+describe("createWatchMergedPullRequests when git throws while the clone is updated", () => {
+  const throwing = { syncs: { "acme/web main": "throw" } } as const;
+
+  test("logs a fixed sentence with the repository only", async () => {
+    const { watch, logs } = setUp({ ...throwing, merges: [merge("a")] });
+
+    await watch();
+
+    expect(logs).toEqual([
+      "Could not update the clone of acme/web to look for reverts",
+    ]);
+  });
+
+  test("does not hand the exception to onError", async () => {
+    const { watch, errors } = setUp({ ...throwing, merges: [merge("a")] });
+
+    await watch();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("goes on to the next repository", async () => {
+    const b = "b".padEnd(40, "0");
+    const { watch, reverted } = setUp({
+      ...throwing,
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      messages: { [b]: [`This reverts commit ${b}.`] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([["b", NOW]]);
   });
 });

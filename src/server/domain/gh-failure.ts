@@ -15,3 +15,25 @@ export type GhFailure =
   | "gh_unexpected"
   | "gh_unauthenticated"
   | "gh_token_rejected";
+
+/**
+ * gh の失敗が、どのリポジトリを読んでも起きるものか。
+ *
+ * 回数の上限、ログインの不足、トークンの拒否、GitHub につながらないこと、gh を動かせないことは、ほかのリポジトリを読んでも同じ失敗になる。
+ * 時間切れと、答えの形が読めないことは、1つのリポジトリの重さや中身によることがあるので、含めない。
+ *
+ * @param failure gh で問い合わせられなかった理由。
+ */
+export function failsForAllRepositories(failure: GhFailure): boolean {
+  switch (failure) {
+    case "gh_missing":
+    case "gh_network":
+    case "gh_rate_limited":
+    case "gh_unauthenticated":
+    case "gh_token_rejected":
+      return true;
+    case "gh_timeout":
+    case "gh_unexpected":
+      return false;
+  }
+}

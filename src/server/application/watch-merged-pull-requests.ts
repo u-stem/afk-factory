@@ -6,6 +6,7 @@ import type {
   WatchedMerge,
 } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
+import { failsForAllRepositories } from "@/server/domain/gh-failure";
 import {
   judgePostMergeCi,
   POST_MERGE_WATCH_WINDOW_MS,
@@ -47,7 +48,7 @@ function createLogOnce(log: (message: string) => void) {
  * 1回で、まだ決まっていない結果を、次のとおりに書く。決まった結果は、後から変えない。
  * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
  *   決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
- *   状態を読めなかったとき(回数の上限を含む)は、CI の読み出しを止める。次の回にまた読む。
+ *   状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
  * - revert: ファクトリー専用の複製で、PR の向き先のブランチを最新にし(`sync`)、マージのコミットより後のコミットのメッセージを探す。
  *   決まった文 `This reverts commit <マージのコミットの SHA>` を含むコミットがあれば、その回の時計の時刻を、見つけた時刻として書く(`revertsCommit`)。
  *   PR の題や本文は、読まない。マージのコミットが向き先のブランチの履歴にないとき(強制 push など)は、見つからなかったものとして扱う。
@@ -55,6 +56,8 @@ function createLogOnce(log: (message: string) => void) {
  *   メッセージは外から来た文なので、探すだけにして、書かず、ログに出さず、返さない。
  * 読めなかったことと、探せなかったことのログは、固定の文と、リポジトリの名前(と PR の番号)だけを書く。同じ文は、続けては出さない。
  * 見張るのは、今も登録しているリポジトリだけである。外したリポジトリのマージは、GitHub にも問い合わせず、複製も作り直さない。
+ * git の例外は、固定の文のログだけを出して、次の組に進む。`onError` に渡すのは、git でない例外だけである。
+ * await の後と、保存先に書く前に、サーバーを止めたかを確かめる。
  * 例外は `onError` に渡し、その回を終える。GitHub と PR には、何も書かない。
  *
  * @param deps 保存先、登録しているリポジトリ、チェックの状態を読む ports、git の ports と順番待ち、時刻の ports、サーバーを止めたか、記録の出し先。
@@ -96,18 +99,23 @@ export function createWatchMergedPullRequests(deps: {
           repository,
           group.map((merge) => merge.mergeCommitSha),
         );
+        if (deps.isStopped()) return;
         if (!answer.ok) {
           checkLogs.log(
             `Could not read the check state of the merge commits of ${repository} (${answer.failure})`,
           );
-          return;
+          // どのリポジトリでも起きる失敗は、その回を止める。ほかの失敗は、次のリポジトリに進む。
+          if (failsForAllRepositories(answer.failure)) return;
+          continue;
         }
         for (const merge of group) {
           const state = answer.value.get(merge.mergeCommitSha);
           // 引けなかったコミットは、状態が分からないものとして、何も変えない。
           if (state === undefined) continue;
           const result = judgePostMergeCi(state, merge.mergedAt, now);
-          if (result !== null) deps.store.recordCi(merge.runId, result);
+          if (result === null) continue;
+          if (deps.isStopped()) return;
+          deps.store.recordCi(merge.runId, result);
         }
       }
     } finally {
@@ -137,11 +145,18 @@ export function createWatchMergedPullRequests(deps: {
   // 1組のリポジトリと向き先のブランチを、複製の順番待ちの中で調べる。
   async function watchGroup(group: Group, now: Date): Promise<void> {
     if (deps.isStopped()) return;
-    const synced = await deps.git.sync(group.repository, group.branch);
+    const updateFailed = `Could not update the clone of ${group.repository} to look for reverts`;
+    let synced: Awaited<ReturnType<typeof deps.git.sync>>;
+    try {
+      synced = await deps.git.sync(group.repository, group.branch);
+    } catch {
+      // 例外の文は書かない。git の出力を、ログに出さないため。
+      revertLogs.log(updateFailed);
+      return;
+    }
+    if (deps.isStopped()) return;
     if (!synced.ok) {
-      revertLogs.log(
-        `Could not update the clone of ${group.repository} to look for reverts`,
-      );
+      revertLogs.log(updateFailed);
       return;
     }
     // origin に向き先のブランチがなければ、探す履歴がない。
@@ -158,6 +173,7 @@ export function createWatchMergedPullRequests(deps: {
         );
         continue;
       }
+      if (deps.isStopped()) return;
       if (reverted) deps.store.recordRevert(merge.runId, now);
     }
   }

@@ -36,8 +36,8 @@ export type PullRequestOutcome = {
   readonly reviewedAt: number | null;
   /** 確認待ちの状態で、PR が人を待った時間(ミリ秒)。確認待ちの履歴がなければ null。 */
   readonly inReviewMs: number | null;
-  /** マージのコミットを記録したか。記録がなければ、マージの後の見張りの対象にならず、マージの後の数字に入らない。閉じた PR は false。 */
-  readonly hasMergeCommit: boolean;
+  /** revert を探せるか。マージのコミットと、PR の向き先のブランチの、両方を記録していれば真。どちらかがなければ、探せないので、revert の割合の分母に入らない。閉じた PR は false。 */
+  readonly revertSearchable: boolean;
   /** マージの後の CI の結果。まだ決まっていないか、見張っていなければ null。 */
   readonly postMergeCi: PostMergeCi | null;
   /** マージを revert したコミットを見つけたか。 */
@@ -82,7 +82,7 @@ export type Metrics = {
   readonly mergedUntouched: Ratio;
   /** 人がコミットを足さずにマージされた PR の、終わった PR の中の割合。修正依頼は見ない。 */
   readonly mergedWithoutHumanCommits: Ratio;
-  /** マージのコミットを記録したマージの中で、マージを revert したコミットを見つけたものの割合。 */
+  /** revert を探せるマージの中で、マージを revert したコミットを見つけたものの割合。 */
   readonly revertedMerges: Ratio;
   /** マージの後の CI の結果が決まったマージ(`passed` か `failed`)の中で、失敗したものの割合。CI がないもの(`none`)と、まだ決まっていないものは入れない。 */
   readonly postMergeCiFailures: Ratio;
@@ -186,7 +186,7 @@ export function inReviewMs(
  * 人がコミットも修正依頼も足さずにマージされた PR の割合(`mergedUntouched`)は、同じ分母を使い、
  * 分子には、人のコミットが 0 で、実行を始めた修正依頼も、人の補足で続けた入力待ちも 0 のマージだけを入れる。
  * 修正依頼と、人が補足を渡して続けた回数の合計は、マージと閉じた PR のすべてを足す。
- * マージ後に revert された割合(`revertedMerges`)は、マージのコミットを記録したマージを分母にし、revert を見つけたマージを分子にする。
+ * マージ後に revert された割合(`revertedMerges`)は、revert を探せるマージ(`revertSearchable`)を分母にし、revert を見つけたマージを分子にする。
  * マージ後の CI が失敗した割合(`postMergeCiFailures`)は、CI の結果が `passed` か `failed` のマージを分母にし、`failed` を分子にする。
  * どちらも、見張りが結果を書くまでは、最近の期間の数字が変わりうる。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
@@ -222,7 +222,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
     },
     revertedMerges: {
       numerator: merged.filter((pr) => pr.reverted).length,
-      denominator: merged.filter((pr) => pr.hasMergeCommit).length,
+      denominator: merged.filter((pr) => pr.revertSearchable).length,
     },
     postMergeCiFailures: {
       numerator: merged.filter((pr) => pr.postMergeCi === "failed").length,

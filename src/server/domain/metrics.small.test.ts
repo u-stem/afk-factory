@@ -35,7 +35,7 @@ function merged(
     createdAt: 0,
     reviewedAt: HOUR,
     inReviewMs: 3 * HOUR,
-    hasMergeCommit: true,
+    revertSearchable: true,
     postMergeCi: null,
     reverted: false,
   };
@@ -44,7 +44,7 @@ function merged(
 // マージの後の見張りの結果を持つ、マージした PR。
 function watched(
   overrides: Partial<
-    Pick<PullRequestOutcome, "hasMergeCommit" | "postMergeCi" | "reverted">
+    Pick<PullRequestOutcome, "revertSearchable" | "postMergeCi" | "reverted">
   >,
 ): PullRequestOutcome {
   return { ...merged(), ...overrides };
@@ -378,10 +378,10 @@ describe("computeMetrics after the merge", () => {
     expect(metrics.revertedMerges).toEqual({ numerator: 1, denominator: 3 });
   });
 
-  test("leaves a merge without a merge commit out of the revert rate", () => {
+  test("leaves a merge whose revert cannot be searched out of the revert rate", () => {
     const metrics = computeMetrics({
       ...EMPTY,
-      pullRequests: [watched({ hasMergeCommit: false }), watched({})],
+      pullRequests: [watched({ revertSearchable: false }), watched({})],
     });
 
     expect(metrics.revertedMerges).toEqual({ numerator: 0, denominator: 1 });

@@ -141,7 +141,7 @@ describe("createSqliteMetricsSource", () => {
         createdAt: CREATED_AT.getTime(),
         reviewedAt: INSIDE.getTime(),
         inReviewMs: LATER.getTime() - INSIDE.getTime(),
-        hasMergeCommit: false,
+        revertSearchable: false,
         postMergeCi: null,
         reverted: false,
       },
@@ -527,22 +527,28 @@ describe("after the merge", () => {
   function readOutcome() {
     const [outcome] = read().pullRequests;
     return {
-      hasMergeCommit: outcome?.hasMergeCommit,
+      revertSearchable: outcome?.revertSearchable,
       postMergeCi: outcome?.postMergeCi,
       reverted: outcome?.reverted,
     };
   }
 
-  test("reads that the merge commit is recorded", () => {
-    addMerged({ mergeCommitSha: "e".repeat(40) });
+  test("reads that a revert can be searched when the merge commit and the target branch are recorded", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40), defaultBranch: "main" });
 
-    expect(readOutcome().hasMergeCommit).toBe(true);
+    expect(readOutcome().revertSearchable).toBe(true);
   });
 
-  test("reads that the merge commit is not recorded", () => {
-    addMerged({});
+  test("reads that a revert cannot be searched without the merge commit", () => {
+    addMerged({ defaultBranch: "main" });
 
-    expect(readOutcome().hasMergeCommit).toBe(false);
+    expect(readOutcome().revertSearchable).toBe(false);
+  });
+
+  test("reads that a revert cannot be searched without the target branch", () => {
+    addMerged({ mergeCommitSha: "e".repeat(40) });
+
+    expect(readOutcome().revertSearchable).toBe(false);
   });
 
   test("reads the CI result after the merge", () => {
