@@ -33,6 +33,7 @@ export const WORK_LOG_TEXTS = {
   input: "入力",
   result: "結果",
   list: "作業ログ",
+  lastMessageLink: "最後の文を状況のタブで読む",
 } as const;
 
 /** 道具の行の、先頭の印を選ぶ種類。 */
@@ -272,6 +273,47 @@ export function rowLayoutsOf(
     previous = entry;
     return layout;
   });
+}
+
+/**
+ * 作業ログの文のうち、状況のタブの入力待ちのカードが、同じ文を全文で見せているものを決める。
+ *
+ * 作業ログは、その文を全文で繰り返さず、状況のタブへのリンクの1行に替える。
+ * 次の4つが、すべて成り立つときだけ決まる。決める前に、文を整え直さず、比べ方を緩めない。
+ * 作業ログが隠してよいのは、状況のタブに、一字も違わず出ている文だけだからである。
+ * - カードが出ている(`stop` がある。`shownInputRequest`)
+ * - 見せている実行が、その止まりで止まった実行である
+ * - カードの文が残っていて、前を省いていない
+ * - いちばん後ろの、入れ子でない文が、切られておらず、カードの文と同じ文字の並びである
+ *
+ * サーバーは、エージェントの最後の文から制御文字を除いて、止まりに残す(`toAgentMessage`)。
+ * 作業ログの文は、それに加えて、見えない文字も除いている(`buildWorkLog`)。
+ * 見えない文字を含む文は、食い違うので、替えずに全文を出す。
+ *
+ * @param input `stop` はカードが見せる止まり(出ていなければ null)。`run` は作業ログが見せている実行(なければ null)。`entries` はその作業ログの件。
+ * @returns 替える文の件の鍵(`WorkLogEntry` の `id`)。替える文がなければ null。
+ */
+export function linkedStatementId(input: {
+  readonly stop: {
+    readonly id: string;
+    readonly agentMessage: string | null;
+    readonly agentMessageTruncated: boolean;
+  } | null;
+  readonly run: {
+    readonly inputRequest: { readonly id: string } | null;
+  } | null;
+  readonly entries: readonly WorkLogEntry[];
+}): string | null {
+  const { stop, run, entries } = input;
+  if (stop === null || stop.agentMessageTruncated) return null;
+  if (stop.agentMessage === null || run?.inputRequest?.id !== stop.id) {
+    return null;
+  }
+  const last = entries.findLast(
+    (entry) => entry.kind === "text" && !entry.nested,
+  );
+  if (last?.kind !== "text" || last.cut) return null;
+  return last.text === stop.agentMessage ? last.id : null;
 }
 
 /** 実行の回のうち、作業ログの選択に使う分。 */

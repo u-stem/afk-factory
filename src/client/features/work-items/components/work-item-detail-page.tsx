@@ -71,6 +71,7 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
   detailTabsOf,
@@ -1308,6 +1309,8 @@ function WorkItemDetailView({
             </>
           ) : tab === "log" ? (
             <WorkLogView
+              itemId={item.id}
+              stop={shownInputRequest(item.status, item.inputRequest)}
               runs={runs}
               run={
                 runs.find((candidate) => candidate.id === workLog?.runId) ??
