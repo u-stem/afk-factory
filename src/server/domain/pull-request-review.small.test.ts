@@ -187,6 +187,50 @@ describe("toReviewReport", () => {
     },
   );
 
+  test.each([
+    ["null", null],
+    ["missing", undefined],
+    ["empty", ""],
+    ["blank", "  \n "],
+  ])(
+    "turns a path that is %s into a finding for the whole pull request",
+    (_name, path) => {
+      const report = toReviewReport(
+        draft({ findings: [{ ...finding(), path }] }),
+        FACTS,
+      );
+
+      expect(report?.findings[0]?.path).toBeNull();
+    },
+  );
+
+  test("clears the line of a finding for the whole pull request", () => {
+    const report = toReviewReport(
+      draft({ findings: [{ ...finding(), path: null, line: 12 }] }),
+      FACTS,
+    );
+
+    expect(report?.findings[0]?.line).toBeNull();
+  });
+
+  test("keeps the line of a finding that has a path", () => {
+    const report = toReviewReport(
+      draft({ findings: [{ ...finding(), path: "src/a.ts", line: 3 }] }),
+      FACTS,
+    );
+
+    expect(report?.findings[0]).toMatchObject({ path: "src/a.ts", line: 3 });
+  });
+
+  test("keeps a finding for the whole pull request that has a body", () => {
+    const report = toReviewReport(
+      draft({ findings: [finding({ path: null, line: null })] }),
+      FACTS,
+    );
+
+    expect(report?.findings).toEqual([finding({ path: null, line: null })]);
+  });
+
   test("drops a finding without a title and a body", () => {
     const report = toReviewReport(
       draft({ findings: [finding({ title: "", body: "  " }), finding()] }),

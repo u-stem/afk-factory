@@ -71,10 +71,6 @@ export type HeldRequest = {
 
 /** `complete` に渡す、投稿できた結果。 */
 type PostedComment = {
-  /** 本文を含めたか、枠だけか。 */
-  readonly state: "posted" | "posted_frame_only";
-  /** 枠だけにした理由。本文を含めたなら null。 */
-  readonly reason: ReplyPostReason | null;
   /** 投稿したコメントの ID(GraphQL のノードの ID)。 */
   readonly nodeId: string;
   /** 記録に残してよい URL(`trustedCommentUrl`)。残せなければ null。 */
@@ -122,15 +118,6 @@ export interface ReplyPostStore {
     sinceMs: number,
     onInvalid: (requestId: string) => void,
   ): readonly PostableRequest[];
-
-  /**
-   * 同じ PR への、すべての依頼の、画面と CLI で打った中身の文を返す。
-   *
-   * 返信の本文が、打った文を写していないかの確かめに使う。
-   *
-   * @param originRunId PR を作った実行。
-   */
-  screenBodies(originRunId: string): readonly string[];
 
   /**
    * 投稿を始める印を書き、GitHub を呼ぶ権利を取る。

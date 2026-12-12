@@ -971,12 +971,24 @@ describe("entryRepliesPrompt", () => {
     expect(prompt).toContain(`\`${kind}\``);
   });
 
-  test("asks for plain text without Markdown or links", () => {
+  test("does not forbid Markdown", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).not.toContain("Markdown、リンク、コードの囲みは使わない");
+  });
+
+  test("tells that the answer is posted to GitHub as Markdown and how to write it", () => {
     const prompt = entryRepliesPrompt(1, false);
 
     expect(prompt).toContain(
-      "Markdown、リンク、コードの囲みは使わないでください",
+      "- 答えの文は、GitHub に、Markdown のまま書かれます。",
     );
+  });
+
+  test("does not tell about a suggestion block, which a reply cannot apply", () => {
+    const prompt = entryRepliesPrompt(1, false);
+
+    expect(prompt).not.toContain("suggestion");
   });
 
   test("asks a fix to carry the answer to a question in the entry", () => {

@@ -31,21 +31,10 @@ describe("replyPostLine of a reply", () => {
   });
 
   test.each([
-    ["comment_workflow", "コメントで動くワークフローがあるため"],
-    ["workflow_unreadable", "ワークフローを読めなかったため"],
-  ] as const)("says why only the frame was posted (%s)", (reason, because) => {
-    expect(
-      replyPostLine(post({ state: "posted_frame_only", reason, url: URL })),
-    ).toEqual({
-      text: `GitHub には枠だけ返信しました（${because}）`,
-      link: URL,
-    });
-  });
-
-  test.each([
-    ["url", "本文に、このリポジトリの外を指す URL があるため"],
-    ["local_path", "本文に、この Mac のパスかユーザー名があるため"],
-    ["copied_text", "本文が、画面で打った依頼の文を写しているため"],
+    [
+      "local_path",
+      "本文に、短い名前に書き換えられない、この Mac のパスかユーザー名があるため",
+    ],
     ["leak_found", "本文から、秘密の値らしきものが見つかったため"],
     ["leak_scan_failed", "秘密の値の走査を終えられなかったため"],
   ] as const)("says why the reply was held (%s)", (reason, because) => {
@@ -192,15 +181,11 @@ describe("replyPostLine of a notice", () => {
   });
 
   test("answers a state that a notice never has in the words of a reply", () => {
-    expect([
-      replyPostLine(
-        post({ state: "posted_frame_only", reason: "comment_workflow" }),
-        "notice",
-      ).text,
-      replyPostLine(post({ state: "held", reason: "url" }), "notice").text,
-    ]).toEqual([
-      "GitHub には枠だけ返信しました（コメントで動くワークフローがあるため）",
-      "GitHub への返信を止めました（本文に、このリポジトリの外を指す URL があるため）",
-    ]);
+    expect(
+      replyPostLine(post({ state: "held", reason: "leak_found" }), "notice")
+        .text,
+    ).toBe(
+      "GitHub への返信を止めました（本文から、秘密の値らしきものが見つかったため）",
+    );
   });
 });

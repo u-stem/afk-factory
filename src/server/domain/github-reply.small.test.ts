@@ -3,18 +3,13 @@ import { describe, expect, test } from "bun:test";
 import {
   canRetryPost,
   composeReply,
-  COPIED_TEXT_MIN_LENGTH,
-  copiesText,
-  copyFragments,
   FAILURE_NOTICE,
-  FRAME_ONLY_NOTE,
   isReplyPostReason,
   isReplyPostState,
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
   replyLink,
   type ReplyPost,
-  revealsLocalName,
   trustedCommentUrl,
 } from "@/server/domain/github-reply";
 
@@ -67,15 +62,17 @@ describe("composeReply", () => {
     );
   });
 
-  test("leaves out the body and points to the screen in a frame only", () => {
+  test("writes the body as it is, without a quote", () => {
     expect(
       composeReply({
-        kind: "decline",
+        kind: "answer",
         commitSha: null,
         replyLink: null,
-        body: null,
+        body: "- a\n- b\n\n```ts\nconst a = 1;\n```",
       }),
-    ).toBe(`[自動返信]\n対応を見送りました。\n\n${FRAME_ONLY_NOTE}`);
+    ).toBe(
+      "[自動返信]\n質問に回答します。\n\n- a\n- b\n\n```ts\nconst a = 1;\n```",
+    );
   });
 
   test("ends the frame at its last line when the body is empty", () => {
@@ -197,146 +194,6 @@ describe("trustedCommentUrl", () => {
   });
 });
 
-describe("revealsLocalName", () => {
-  const names = {
-    paths: ["/Users/alice", "/Users/alice/Library/afk/"],
-    userName: "alice",
-  };
-
-  test("finds the home folder", () => {
-    expect(revealsLocalName("see /Users/alice/work/a.ts", names)).toBe(true);
-  });
-
-  test("finds the home folder in another case", () => {
-    expect(revealsLocalName("see /users/ALICE/work", names)).toBe(true);
-  });
-
-  test("finds the data folder written with a trailing slash", () => {
-    expect(revealsLocalName("at /Users/alice/Library/afk", names)).toBe(true);
-  });
-
-  test("finds the user name as a segment of another path", () => {
-    expect(revealsLocalName("in /home/alice/code", names)).toBe(true);
-  });
-
-  test("finds the user name as a segment of a Windows path", () => {
-    expect(revealsLocalName("in C:\\Users\\alice\\code", names)).toBe(true);
-  });
-
-  test("finds the user name as the last segment", () => {
-    expect(revealsLocalName("in /home/alice", names)).toBe(true);
-  });
-
-  test("does not find the user name inside a longer word", () => {
-    expect(
-      revealsLocalName("the alice-chan and malice in /x/alicex/y", names),
-    ).toBe(false);
-  });
-
-  test("does not find ordinary text", () => {
-    expect(revealsLocalName("src/server/a.ts を直しました", names)).toBe(false);
-  });
-
-  test("treats a user name with regular expression characters literally", () => {
-    expect(revealsLocalName("/home/ab/c", { paths: [], userName: "a.+" })).toBe(
-      false,
-    );
-  });
-
-  test("ignores an empty path and an empty user name", () => {
-    expect(revealsLocalName("/a/b", { paths: [""], userName: "" })).toBe(false);
-  });
-});
-
-describe("copiesText", () => {
-  const source =
-    "ログイン画面のボタンの色を青にして、さらに文字を大きくしてください";
-
-  // 元の文から、連なりの組を作り、文と比べる。
-  function copies(text: string, sources: readonly string[]): boolean {
-    return copiesText(text, copyFragments(sources));
-  }
-
-  test("finds a long stretch that the text shares with a source", () => {
-    expect(
-      copies("対応: ログイン画面のボタンの色を青にして、さらに文字を大きく", [
-        source,
-      ]),
-    ).toBe(true);
-  });
-
-  test("finds the stretch when the spaces differ", () => {
-    expect(
-      copies("a  b\n c  d  e  f  g  h  i  j  k  l  m", [
-        "x a b c d e f g h i j k l m y",
-      ]),
-    ).toBe(true);
-  });
-
-  test("does not find a stretch just under the limit", () => {
-    const shared = "あ".repeat(COPIED_TEXT_MIN_LENGTH - 1);
-    expect(copies(`い${shared}う`, [`え${shared}お`])).toBe(false);
-  });
-
-  test("finds a stretch of exactly the limit", () => {
-    const shared = "あ".repeat(COPIED_TEXT_MIN_LENGTH);
-    expect(copies(`い${shared}う`, [`え${shared}お`])).toBe(true);
-  });
-
-  test("does not find anything without sources", () => {
-    expect(copies(source, [])).toBe(false);
-  });
-
-  test("does not find anything when the source is shorter than the limit", () => {
-    expect(copies(source, ["短い文"])).toBe(false);
-  });
-
-  test("checks every source", () => {
-    expect(copies(source, ["関係のない文です", source])).toBe(true);
-  });
-
-  test("answers for many texts from the one set that was built once", () => {
-    const fragments = copyFragments([source]);
-
-    expect([
-      copiesText(source, fragments),
-      copiesText(
-        "まったく別の、長い文章を書いています。これは重ならない",
-        fragments,
-      ),
-      copiesText(`前${source}後`, fragments),
-    ]).toEqual([true, false, true]);
-  });
-});
-
-describe("copyFragments", () => {
-  test("makes one fragment for each place where a stretch starts", () => {
-    const distinct = Array.from(
-      { length: COPIED_TEXT_MIN_LENGTH + 6 },
-      (_, i) => String.fromCodePoint(0x3042 + i),
-    ).join("");
-
-    expect(copyFragments([distinct]).size).toBe(7);
-  });
-
-  test("makes no fragment from a source shorter than the limit", () => {
-    expect(copyFragments(["短い"]).size).toBe(0);
-  });
-
-  test("joins the fragments of all the sources", () => {
-    const first = "あ".repeat(COPIED_TEXT_MIN_LENGTH);
-    const second = "い".repeat(COPIED_TEXT_MIN_LENGTH);
-
-    expect(copyFragments([first, second]).size).toBe(2);
-  });
-
-  test("makes the same fragments when the spaces differ", () => {
-    expect([...copyFragments(["a  b\n c"])]).toEqual([
-      ...copyFragments(["a b c"]),
-    ]);
-  });
-});
-
 describe("canRetryPost", () => {
   const at = new Date("2026-12-09T00:00:00.000Z");
   const later = new Date(at.getTime() + POST_RETRY_DELAY_MS);
@@ -386,20 +243,23 @@ describe("canRetryPost", () => {
     );
   });
 
-  test.each([
-    "posting",
-    "posted",
-    "posted_frame_only",
-    "held",
-    "skipped",
-  ] as const)("never retries a %s post", (state) => {
-    expect(canRetryPost({ ...failed, state, reason: null }, later)).toBe(false);
-  });
+  test.each(["posting", "posted", "held", "skipped"] as const)(
+    "never retries a %s post",
+    (state) => {
+      expect(canRetryPost({ ...failed, state, reason: null }, later)).toBe(
+        false,
+      );
+    },
+  );
 });
 
 describe("isReplyPostState and isReplyPostReason", () => {
   test("accept the known states", () => {
-    expect(isReplyPostState("posted_frame_only")).toBe(true);
+    expect(isReplyPostState("held")).toBe(true);
+  });
+
+  test("refuse the state of a frame that was removed", () => {
+    expect(isReplyPostState("posted_frame_only")).toBe(false);
   });
 
   test("refuse an unknown state", () => {
@@ -413,6 +273,13 @@ describe("isReplyPostState and isReplyPostReason", () => {
   test("accept the reason of a rate limit", () => {
     expect(isReplyPostReason("rate_limited")).toBe(true);
   });
+
+  test.each(["url", "copied_text", "comment_workflow", "workflow_unreadable"])(
+    "refuse the reason %s of a stop that was removed",
+    (reason) => {
+      expect(isReplyPostReason(reason)).toBe(false);
+    },
+  );
 
   test("refuse an unknown reason", () => {
     expect(isReplyPostReason("because")).toBe(false);

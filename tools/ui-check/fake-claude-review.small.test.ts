@@ -13,6 +13,7 @@ import {
   REVIEW_ITEM_TITLES,
   reviewOutputFor,
   reviewReadsNothing,
+  reviewReadsOutside,
   reviewTriageFor,
 } from "./review-fixtures";
 
@@ -88,20 +89,30 @@ describe("the shapes of the answers", () => {
 });
 
 describe("reviewOutputFor", () => {
-  test("gives two findings for the pull request of the viewer", () => {
-    expect(reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings).toHaveLength(
-      2,
-    );
+  test("gives two findings on a line and one for the whole pull request for the pull request of the viewer", () => {
+    expect(
+      reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings.map(
+        (finding) => finding.path,
+      ),
+    ).toEqual([
+      "src/search/filter-products.ts",
+      "src/search/search-box.tsx",
+      null,
+    ]);
+  });
+
+  test("gives a finding with a suggestion block", () => {
+    expect(
+      reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings[0]?.body,
+    ).toContain("```suggestion");
   });
 
   test("gives no finding for the pull request from a fork", () => {
     expect(reviewOutputFor(REVIEW_ITEM_TITLES.readOnly).findings).toEqual([]);
   });
 
-  test("gives a review with a link for the pull request that is held", () => {
-    expect(reviewOutputFor(REVIEW_ITEM_TITLES.held).summary).toContain(
-      "https://",
-    );
+  test("names no path in the review of the pull request that is held, so that no image shows a user name", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.held).summary).not.toContain("/");
   });
 
   test("gives no link for the pull request that waits for a draft", () => {
@@ -140,10 +151,28 @@ describe("reviewReadEvents", () => {
     });
   });
 
+  test("is read by the audit of the factory as one read outside the worktree when it reads outside", () => {
+    const auditor = createReadAuditor(process.cwd(), () => {});
+    for (const event of reviewReadEvents(process.cwd(), true)) {
+      auditor.observe(JSON.stringify(event));
+    }
+
+    expect(auditor.result().outside).toBe(1);
+  });
+
   test("pairs every call with its result", () => {
     const events = reviewReadEvents("/work");
 
     expect(events.length % 2).toBe(0);
+  });
+});
+
+describe("reviewReadsOutside", () => {
+  test("is true only for the review that reads outside the worktree", () => {
+    expect([
+      reviewReadsOutside(REVIEW_ITEM_TITLES.held),
+      reviewReadsOutside(REVIEW_ITEM_TITLES.findings),
+    ]).toEqual([true, false]);
   });
 });
 

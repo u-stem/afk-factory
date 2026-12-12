@@ -9,7 +9,6 @@ import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 const REPLY_POST_STATES = [
   "posting",
   "posted",
-  "posted_frame_only",
   "held",
   "failed",
   "skipped",
@@ -20,7 +19,6 @@ const REPLY_POST_STATES = [
  *
  * - `posting`: 投稿を始める印を書いた。GitHub を呼ぶ前に書き、呼んだ結果を書くまで残る。結果を書く前に止まると、結果が分からない
  * - `posted`: 本文を含めて投稿した
- * - `posted_frame_only`: 決まった枠だけを投稿した。本文は、ワークフローの関所で外した
  * - `held`: 止めた。投稿していない。本文が決まりに当たった(`HeldReason`)
  * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す。結果が分からないものは、試し直さない
  * - `skipped`: 投稿しなかった。PR が今の状態でないなど(`SkippedReason`)
@@ -41,22 +39,13 @@ export function isReplyPostState(value: string): value is ReplyPostState {
 /**
  * 本文を止めた理由の区分。止めた本文の中身は、記録に書かない。
  *
- * - `url`: 同じリポジトリの github.com の外を指す URL がある
- * - `local_path`: この Mac のホームのフォルダ、ファクトリーのデータのフォルダ、OS のユーザー名のパスがある
- * - `copied_text`: 画面で打った依頼の文と、長く重なる
+ * - `local_path`: この Mac のフォルダのパスを短い名前に書き換えても、この Mac のパスかユーザー名が残る
+ * - `mention_found`: 書き換えても、宛先を含む語(`@名前`)がコードの外に残るか、書き換えが落ち着かなかった
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
  * - `leak_scan_failed`: 秘密の値の走査を終えられなかった
  */
 type HeldReason =
-  "url" | "local_path" | "copied_text" | "leak_found" | "leak_scan_failed";
-
-/**
- * 本文を外して、枠だけを投稿した理由。
- *
- * - `comment_workflow`: 既定のブランチに、コメントで動くワークフローがある
- * - `workflow_unreadable`: 既定のブランチのワークフローを読めなかった
- */
-type FrameOnlyReason = "comment_workflow" | "workflow_unreadable";
+  "local_path" | "mention_found" | "leak_found" | "leak_scan_failed";
 
 /**
  * 投稿しなかった理由。
@@ -88,17 +77,13 @@ type SkippedReason =
 type FailedReason = "rejected" | "rate_limited" | "unknown_outcome";
 
 /** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
-export type ReplyPostReason =
-  HeldReason | FrameOnlyReason | SkippedReason | FailedReason;
+export type ReplyPostReason = HeldReason | SkippedReason | FailedReason;
 
 const REPLY_POST_REASONS: readonly string[] = [
-  "url",
   "local_path",
-  "copied_text",
+  "mention_found",
   "leak_found",
   "leak_scan_failed",
-  "comment_workflow",
-  "workflow_unreadable",
   "pull_request_closed",
   "pull_request_merged",
   "head_changed",
@@ -177,9 +162,6 @@ export function canRetryPost(post: ReplyPost, now: Date): boolean {
 const ANSWER_LINE = "質問に回答します。";
 const DECLINE_LINE = "対応を見送りました。";
 
-/** 本文を外した枠に添える、決まった1行。 */
-export const FRAME_ONLY_NOTE = "内容は、ファクトリーの画面で読めます。";
-
 /** 実行が失敗か中止で終わったときに、PR に1回だけ書く、決まった文。 */
 export const FAILURE_NOTICE = `${AUTO_REPLY_MARKER}\n対応できませんでした。PR は変わっていません。`;
 
@@ -196,17 +178,17 @@ function shortCommit(sha: string): string | undefined {
  * 枠は、ファクトリーが決める。名前や宛先は入れない。
  * 答えの種類が `fix` のときは、枠の2行目に、この実行が push したコミットの SHA(`SHORT_SHA_LENGTH` 桁)を書く。
  * `replyLink` があれば、「返信先」の行を足す。PR の会話に書く返信が、どのコメントへの返信かを示すため。
- * `body` が null のときは、本文を外した枠(`FRAME_ONLY_NOTE` を添える)だけを返す。
+ * 枠と本文の間は、空行を1つ挟む。本文は、エージェントが書いた Markdown を、そのまま書く。引用にしない。
  *
  * @param input `kind` は答えの種類。`commitSha` は、この実行が push したコミット。`replyLink` は、返信先のコメントの URL。
- *   `body` は、`renderReplyBody` が返した本文。外すときは null。
+ *   `body` は、`preparePostText` が返した本文。
  * @returns コメントの全文。`fix` なのに、使えるコミットがなければ undefined。
  */
 export function composeReply(input: {
   readonly kind: ChangeRequestReplyKind;
   readonly commitSha: string | null;
   readonly replyLink: string | null;
-  readonly body: string | null;
+  readonly body: string;
 }): string | undefined {
   const head = (() => {
     switch (input.kind) {
@@ -224,8 +206,9 @@ export function composeReply(input: {
   if (head === undefined) return undefined;
   const lines = [AUTO_REPLY_MARKER, head];
   if (input.replyLink !== null) lines.push(`返信先: ${input.replyLink}`);
-  const tail = input.body === null ? FRAME_ONLY_NOTE : input.body;
-  return tail === "" ? lines.join("\n") : `${lines.join("\n")}\n\n${tail}`;
+  return input.body === ""
+    ? lines.join("\n")
+    : `${lines.join("\n")}\n\n${input.body}`;
 }
 
 /**
@@ -276,94 +259,4 @@ export function trustedCommentUrl(
   const prefix = `https://github.com/${repository}/pull/`;
   if (!url.toLowerCase().startsWith(prefix.toLowerCase())) return null;
   return /^\d+#[A-Za-z0-9_-]+$/.test(url.slice(prefix.length)) ? url : null;
-}
-
-/** この Mac の、本文に出してはいけない場所の名前。 */
-export type LocalNames = {
-  /** ホームのフォルダと、ファクトリーのデータのフォルダの、絶対パス。 */
-  readonly paths: readonly string[];
-  /** OS のユーザー名。 */
-  readonly userName: string;
-};
-
-// 正規表現の中で、文字どおりに使う。
-function escapeRegExp(text: string): string {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/**
- * 文に、この Mac のホームのフォルダ、データのフォルダ、OS のユーザー名のパスの一部があるかを答える。
- *
- * パスは大文字と小文字を区別せずに探す。ユーザー名は、パスの部分(`/` か `\` に挟まれた語)としてだけ探す。
- * ほかの語の中の同じ綴りは、当てない。
- * 空のパスと空のユーザー名は、何にも当たらない。
- *
- * @param text 確かめる文。
- * @param names この Mac の名前。
- */
-export function revealsLocalName(text: string, names: LocalNames): boolean {
-  const lower = text.toLowerCase();
-  if (
-    names.paths.some(
-      (path) =>
-        path !== "" &&
-        lower.includes(path.replace(/[/\\]+$/, "").toLowerCase()),
-    )
-  ) {
-    return true;
-  }
-  return (
-    names.userName !== "" &&
-    new RegExp(
-      `(?:^|[/\\\\])${escapeRegExp(names.userName)}(?:[/\\\\]|$)`,
-      "i",
-    ).test(text)
-  );
-}
-
-/** 画面で打った依頼の文と重なってはいけない、連なる文字の長さ(UTF-16 の単位の数)。 */
-export const COPIED_TEXT_MIN_LENGTH = 24;
-
-// 空白の並びを1つにする。
-function collapse(text: string): string {
-  return text.replaceAll(/\s+/g, " ").trim();
-}
-
-/**
- * 元の文から、`COPIED_TEXT_MIN_LENGTH` の長さの連なりを、すべて集める。
- *
- * 空白の並びは1つにそろえてから切る。
- * 依頼ごとに1回だけ作り、その依頼のすべての返信の確かめ(`copiesText`)に使う。
- *
- * @param sources 元の文。
- * @returns 連なりの集まり。
- */
-export function copyFragments(sources: readonly string[]): ReadonlySet<string> {
-  const fragments = new Set<string>();
-  for (const source of sources.map(collapse)) {
-    for (let at = 0; at + COPIED_TEXT_MIN_LENGTH <= source.length; at += 1) {
-      fragments.add(source.slice(at, at + COPIED_TEXT_MIN_LENGTH));
-    }
-  }
-  return fragments;
-}
-
-/**
- * 文が、元の文のどれかと、`COPIED_TEXT_MIN_LENGTH` 以上、連なって同じかを答える。
- *
- * 空白の並びは1つにそろえてから比べる。画面で打った依頼の文が、GitHub に写らないようにするため。
- *
- * @param text 確かめる文。
- * @param fragments 元の文の連なり(`copyFragments`)。
- */
-export function copiesText(
-  text: string,
-  fragments: ReadonlySet<string>,
-): boolean {
-  const target = collapse(text);
-  for (let at = 0; at + COPIED_TEXT_MIN_LENGTH <= target.length; at += 1) {
-    if (fragments.has(target.slice(at, at + COPIED_TEXT_MIN_LENGTH)))
-      return true;
-  }
-  return false;
 }

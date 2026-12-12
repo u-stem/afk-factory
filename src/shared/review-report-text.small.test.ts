@@ -51,6 +51,12 @@ describe("findingLocationText", () => {
   });
 });
 
+describe("findingLocationText for the whole pull request", () => {
+  test("gives the word for a finding without a path", () => {
+    expect(findingLocationText({ path: null, line: null })).toBe("PR 全体");
+  });
+});
+
 describe("shortSha", () => {
   test("keeps the first 7 characters", () => {
     expect(shortSha("0123456789abcdef")).toBe("0123456");

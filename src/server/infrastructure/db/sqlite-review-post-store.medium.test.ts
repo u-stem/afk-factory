@@ -261,7 +261,7 @@ describe("listPostable", () => {
     ["skipped", false],
   ])("for a record in the state %s, listing is %s", (state, listed) => {
     addReview();
-    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
     db.run(sql`UPDATE pull_request_review_posts SET state = ${state}`);
 
     expect(postable().length === 1).toBe(listed);
@@ -476,13 +476,13 @@ describe("settle", () => {
 
     const written = store.settle(
       target(),
-      { state: "held", reason: "url" },
+      { state: "held", reason: "local_path" },
       NOW,
     );
 
     expect([written, postRow()?.slice(0, 3)]).toEqual([
       true,
-      ["held", "url", 0],
+      ["held", "local_path", 0],
     ]);
   });
 
@@ -521,7 +521,7 @@ describe("settle", () => {
       store.fail("post-1", "unknown_outcome", NOW);
 
       expect(
-        store.settle(target(), { state: "held", reason: "url" }, LATER),
+        store.settle(target(), { state: "held", reason: "local_path" }, LATER),
       ).toBe(false);
     },
   );
@@ -536,7 +536,7 @@ describe("settle", () => {
     );
 
     expect(
-      store.settle(target(), { state: "held", reason: "url" }, LATER),
+      store.settle(target(), { state: "held", reason: "local_path" }, LATER),
     ).toBe(false);
   });
 });
@@ -574,7 +574,7 @@ describe("release", () => {
 
   test("throws for a post that is not in progress", () => {
     addReview();
-    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
 
     expect(() => store.release("post-1", LATER)).toThrow(
       "No review post in progress: post-1",
@@ -641,7 +641,7 @@ describe("complete", () => {
 
   test("throws for a record that is not being posted", () => {
     addReview();
-    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
 
     expect(() =>
       store.complete(
@@ -810,7 +810,7 @@ describe("abandonStale", () => {
 describe("listByWorkItem", () => {
   test("returns the record of posting and the reads of the run of the review", () => {
     addReview();
-    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
 
     expect(store.listByWorkItem("item-1")).toEqual(
       new Map([
@@ -819,7 +819,7 @@ describe("listByWorkItem", () => {
           {
             post: {
               state: "held",
-              reason: "url",
+              reason: "local_path",
               attempts: 0,
               url: null,
               draft: false,
@@ -844,6 +844,19 @@ describe("listByWorkItem", () => {
         ],
       ]),
     );
+  });
+
+  test("returns a held record that has no reason, as the screen shows a held record of an older version", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
+    db.run(sql`UPDATE pull_request_review_posts SET reason = NULL`);
+
+    expect(
+      [...store.listByWorkItem("item-1").values()].map((view) => [
+        view.post?.state,
+        view.post?.reason,
+      ]),
+    ).toEqual([["held", null]]);
   });
 
   test("returns a review that has no record of posting with a null record", () => {
@@ -891,7 +904,7 @@ describe("listByWorkItem", () => {
 
   test("throws for a record whose state is not known", () => {
     addReview();
-    store.settle(target(), { state: "held", reason: "url" }, NOW);
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
     db.run(sql`UPDATE pull_request_review_posts SET state = 'odd'`);
 
     expect(() => store.listByWorkItem("item-1")).toThrow(

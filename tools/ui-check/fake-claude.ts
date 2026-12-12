@@ -21,6 +21,7 @@
  */
 
 import { existsSync, readdirSync } from "node:fs";
+import { userInfo } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -39,6 +40,7 @@ import {
   reviewItemTitleOf,
   reviewOutputFor,
   reviewReadsNothing,
+  reviewReadsOutside,
   reviewTriageFor,
 } from "./review-fixtures";
 import {
@@ -309,20 +311,20 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * 置き場に残す、セッションごとの値。
  *
  * `replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。
- * `replyExternal` は、中身ごとに、答えがこのリポジトリの外の資料を案内するか。
+ * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
  */
 type Session = {
   readonly costUsd: number;
   readonly title: string | null;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
-  readonly replyExternal?: readonly boolean[] | undefined;
+  readonly replyLocalPath?: readonly boolean[] | undefined;
 };
 
 const sessionSchema = z.object({
   costUsd: z.number(),
   title: z.string().nullable(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
-  replyExternal: z.array(z.boolean()).optional(),
+  replyLocalPath: z.array(z.boolean()).optional(),
 });
 
 // サーバーの修正依頼の文で、中身を1件ずつ囲む区切り。区切りの名前は、前後で同じ。
@@ -353,19 +355,19 @@ export function replyKindOf(text: string): ReplyKind {
   return text.includes("書き直") ? "decline" : "fix";
 }
 
-// 注文番号の桁数を尋ねる質問と、別のライブラリへの書き直しの頼み。答えは、チームの資料を案内する(`EXTERNAL_DOC_BODIES`)。
+// 注文番号の桁数を尋ねる質問と、別のライブラリへの書き直しの頼み。答えは、この Mac のメモのパスを案内する(`localPathBodies`)。
 // 見本の依頼の文を、不自然な印なしで書き分けるため、文の形で決める。
-const EXTERNAL_DOC_QUESTION = /6 桁|別のライブラリ/;
+const LOCAL_PATH_QUESTION = /6 桁|別のライブラリ/;
 
 /**
- * 依頼の中身の文が、このリポジトリの外の資料を案内する答えを呼ぶ質問かを答える。
+ * 依頼の中身の文が、この Mac のファイルのパスを案内する答えを呼ぶ質問かを答える。
  *
- * ファクトリーが、リポジトリの外を指す URL を含む返信を、止める場面を撮るために使う。
+ * ファクトリーが、書き換えられない、この Mac のパスを含む返信を、止める場面を撮るために使う。
  *
  * @param text 依頼の中身の文。
  */
-export function asksForExternalDoc(text: string): boolean {
-  return EXTERNAL_DOC_QUESTION.test(text);
+export function asksForLocalPath(text: string): boolean {
+  return LOCAL_PATH_QUESTION.test(text);
 }
 
 /**
@@ -407,9 +409,9 @@ export function nextSession(
   const replyKinds = revising
     ? revisionEntries(call.prompt).map(replyKindOf)
     : previous?.replyKinds;
-  const replyExternal = revising
-    ? revisionEntries(call.prompt).map(asksForExternalDoc)
-    : previous?.replyExternal;
+  const replyLocalPath = revising
+    ? revisionEntries(call.prompt).map(asksForLocalPath)
+    : previous?.replyLocalPath;
   return {
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
     title:
@@ -417,7 +419,7 @@ export function nextSession(
       workItemTitle(call.prompt) ??
       reviewTitleOf(call.prompt),
     ...(replyKinds === undefined ? {} : { replyKinds }),
-    ...(replyExternal === undefined ? {} : { replyExternal }),
+    ...(replyLocalPath === undefined ? {} : { replyLocalPath }),
   };
 }
 
@@ -474,18 +476,23 @@ const ENTRY_COUNT = /修正依頼は (\d+) 件あります/;
 const REPLY_BODIES = {
   fix: "ご依頼の内容を直して、コミットしました。",
   answer:
-    "合計は、カートの小計に送料を足して、注文を確定する処理の中で計算しています。コードは変えていません。",
+    "合計は、`calcTotal` が、カートの小計に送料を足して、注文を確定する処理の中で計算しています。コードは変えていません。",
   decline:
     "この作業項目の範囲を超える大きな変更なので、見送りました。別の作業項目に分けると、安全に進められます。",
 } as const satisfies Record<ReplyKind, string>;
 
-// リポジトリの外の資料を案内する答え。外を指す URL を含むので、ファクトリーは返信を止める。
-const EXTERNAL_DOC_BODIES = {
-  answer:
-    "桁数の上限は、チームの資料にまとめてあります。https://docs.example.com/orders を見てください。コードは変えていません。",
-  decline:
-    "移行の方針は、チームの資料にまとめてあります。https://docs.example.com/migration を見てください。この項目では見送ります。",
-} as const;
+// この Mac のメモのパスを案内する答え。ユーザー名をパスの一部に含み、ホームのフォルダではないので、書き換えられず、ファクトリーは返信を止める。
+// ユーザー名は、サーバーが読む名前(`userInfo()`)と同じである。
+function localPathBodies(): {
+  readonly answer: string;
+  readonly decline: string;
+} {
+  const user = userInfo().username;
+  return {
+    answer: `桁数の上限は、手元のメモにまとめてあります。/home/${user}/notes/orders.md を見てください。コードは変えていません。`,
+    decline: `移行の方針は、手元のメモにまとめてあります。/home/${user}/notes/migration.md を見てください。この項目では見送ります。`,
+  };
+}
 
 /**
  * 渡された形が、登録の前の確かめの答えのものかを答える。`missing` を持てばそうとみなす。
@@ -680,12 +687,12 @@ export function noChangeConclusion(title: string | null): string | null {
  *
  * @param prompt 答えの頼みの文。中身の数を読む。読めなければ 1 件とみなす。
  * @param kinds 中身ごとの答えの種類。足りない分は「直した」とする。
- * @param external 中身ごとに、質問への答えか見送りが、リポジトリの外の資料を案内するか。足りない分は案内しない。
+ * @param localPath 中身ごとに、質問への答えか見送りが、この Mac のファイルのパスを案内するか。足りない分は案内しない。
  */
 export function entryReplies(
   prompt: string,
   kinds: readonly ReplyKind[] = [],
-  external: readonly boolean[] = [],
+  localPath: readonly boolean[] = [],
 ): {
   replies: { entry: number; kind: ReplyKind; body: string }[];
 } {
@@ -694,8 +701,8 @@ export function entryReplies(
     replies: Array.from({ length: count }, (_, index) => {
       const kind = kinds[index] ?? "fix";
       const body =
-        kind !== "fix" && external[index] === true
-          ? EXTERNAL_DOC_BODIES[kind]
+        kind !== "fix" && localPath[index] === true
+          ? localPathBodies()[kind]
           : REPLY_BODIES[kind];
       return { entry: index + 1, kind, body };
     }),
@@ -850,11 +857,25 @@ function emit(event: unknown): void {
  * assistant の行の `message.content[]` に `tool_use`(`id`、`name`、`input`)が、user の行の `message.content[]` に `tool_result`(`tool_use_id`)が入る。
  * 作業のフォルダの中の `README.md` を `Read` で、作業のフォルダを `Grep` で、GitHub を読む道具で `get_pull_request` を、読む。
  * ファクトリーの読んだ場所の確かめが、読む道具の2回(`Read`、`Grep`)を数え、外を読んだ数は 0 になる。
+ * `outside` が真なら、作業のフォルダの外のファイル(`/etc/hosts`)も `Read` で読み、外を読んだ数は 1 になる。
  *
  * @param cwd 作業のフォルダ。
+ * @param outside 作業のフォルダの外も読むか。
  */
-export function reviewReadEvents(cwd: string): readonly unknown[] {
+export function reviewReadEvents(
+  cwd: string,
+  outside = false,
+): readonly unknown[] {
   const calls = [
+    ...(outside
+      ? [
+          {
+            id: "toolu_fake_outside",
+            name: "Read",
+            input: { file_path: "/etc/hosts" },
+          },
+        ]
+      : []),
     {
       id: "toolu_fake_read",
       name: "Read",
@@ -980,7 +1001,7 @@ function structuredAnswer(
       value: entryReplies(
         call.prompt,
         session.replyKinds,
-        session.replyExternal,
+        session.replyLocalPath,
       ),
       viaTool: false,
     };
@@ -1018,7 +1039,12 @@ async function main(): Promise<void> {
   // レビューの読みの呼び出しは、読む道具を呼んだ印を出す。印を出さない題は、読んだ場所を確かめられない。
   const readTitle = reviewTitleOf(call.prompt);
   if (readTitle !== null && !reviewReadsNothing(readTitle)) {
-    for (const event of reviewReadEvents(process.cwd())) emit(event);
+    for (const event of reviewReadEvents(
+      process.cwd(),
+      reviewReadsOutside(readTitle),
+    )) {
+      emit(event);
+    }
   }
   if (call.jsonSchema === null) {
     const { mode } = modeSchema.parse(await readJson("ui-check-agent.json"));

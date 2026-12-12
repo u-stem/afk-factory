@@ -16,12 +16,12 @@ import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import { READ_RETRY_BASE_MS } from "@/server/application/post-github-replies";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
-import { UNREADABLE, type WorkflowRead } from "@/server/domain/ci-exposure";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
   type ReviewDraft,
 } from "@/server/domain/factory-settings";
+import type { LocalNames } from "@/server/domain/local-names";
 import type {
   ReviewFinding,
   ReviewMode,
@@ -45,6 +45,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 
 const START = new Date("2026-12-11T09:00:00.000Z");
 const FINISHED = new Date("2026-12-11T08:00:00.000Z");
@@ -216,8 +217,6 @@ type World = {
   settings: FactorySettings;
   snapshot: () => GithubAnswer<PullRequestSnapshot | null>;
   snapshotReads: number;
-  workflowCommits: (string | undefined)[];
-  workflows: () => GithubAnswer<readonly WorkflowRead[] | typeof UNREADABLE>;
   diff: () => GithubAnswer<ReviewDiff | null>;
   viewerReviews: () => GithubAnswer<ViewerReviews | null>;
   viewerLogin: () => GithubAnswer<string>;
@@ -238,7 +237,19 @@ type World = {
 };
 
 // ports を作り、1回分の投稿を流す世界。テストは、`world` の値を書き換えて、場面を作る。
-function setUp() {
+// この Mac のフォルダと、書き換える先の名前。
+const LOCAL: LocalNames = {
+  folders: [
+    {
+      path: "/Users/tester/.local/share/afk",
+      placeholder: "AFK_FACTORY_DATA",
+    },
+    { path: "/Users/tester", placeholder: "~" },
+  ],
+  userName: "tester",
+};
+
+function setUp(local: LocalNames = LOCAL) {
   const store = createSqliteReviewPostStore(db);
   store.enabledAt(ENABLED);
   const logs: string[] = [];
@@ -252,8 +263,6 @@ function setUp() {
     },
     snapshot: () => ({ ok: true, value: snapshot() }),
     snapshotReads: 0,
-    workflowCommits: [],
-    workflows: () => ({ ok: true, value: [] }),
     diff: () => ({
       ok: true,
       value: new Map([["src/cache.ts", new Set([11, 12, 13])]]),
@@ -316,12 +325,6 @@ function setUp() {
       },
     },
     reviews,
-    ciExposure: {
-      readWorkflows: async (_name, commit) => {
-        world.workflowCommits.push(commit);
-        return world.workflows();
-      },
-    },
     leaks: {
       scanText: async (input) => {
         world.scanned.push(`${input.title}\n${input.body}`);
@@ -330,7 +333,8 @@ function setUp() {
     },
     workItems: createSqliteWorkItemRepository(db),
     products: createSqliteProductRepository(db),
-    local: { paths: ["/Users/tester"], userName: "tester" },
+    local,
+    markdown: createPostTextPreparer(),
     clock: { now: () => world.now },
     pause: async (ms) => {
       pauses.push(ms);
@@ -404,11 +408,11 @@ describe("the switches", () => {
   });
 
   test("stops before it writes when the posting is switched off while it reads", async () => {
-    addReview();
+    addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
-    world.workflows = () => {
+    world.diff = () => {
       world.settings = { ...world.settings, pullRequestReviewPosting: false };
-      return { ok: true, value: [] };
+      return { ok: true, value: new Map() };
     };
 
     await run();
@@ -544,7 +548,7 @@ describe("a review with findings", () => {
         path: "src/cache.ts",
         line: 12,
         body: expect.stringMatching(
-          /^\[自動返信\]\n\*\*重要\*\*\n\n> Reads twice\n> \n> The second read can be stale\\\.\n\n<!-- afk-factory-review:id-1 -->$/,
+          /^\[自動返信\]\n<!-- afk-factory-review:id-1 -->\n\*\*重要\*\* Reads twice\n\nThe second read can be stale\.$/,
         ),
       },
     ]);
@@ -592,7 +596,7 @@ describe("a review with findings", () => {
 
     expect([
       world.created[0]?.comments,
-      world.created[0]?.body.includes("> `src/cache.ts`\n"),
+      world.created[0]?.body.includes("**重要** Reads twice\n`src/cache.ts`\n"),
     ]).toEqual([[], true]);
   });
 
@@ -803,7 +807,7 @@ describe("the review of a run that executed the code", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "動かさずに終えました。理由(エージェントが書いた文):\n> The build script is odd\\.",
+      "動かさずに終えました。理由(エージェントが書いた文):\n\nThe build script is odd.",
     );
   });
 
@@ -850,7 +854,7 @@ describe("the review of a run that executed the code", () => {
     await run();
 
     expect(world.created[0]?.body).toContain(
-      "確かめていないこと:\n> ・The tests were not run",
+      "確かめていないこと:\n\n- The tests were not run",
     );
   });
 
@@ -996,60 +1000,117 @@ describe("the gate on the reads of a read-only run", () => {
 });
 
 describe("the gates on the text of the agent", () => {
-  test.each<[string, string, ReviewPostReason]>([
-    ["a link outside", "See https://evil.example/x", "url"],
-    ["a path of this Mac", "It reads /Users/tester/secrets.txt", "local_path"],
-    ["the user name of this Mac", "It is in /home/tester/app", "local_path"],
-  ])(
-    "holds a review with %s in the summary",
-    async (_case, summary, reason) => {
-      addReview("1", { report: report({ summary }) });
-      const { world, run } = setUp();
-
-      await run();
-
-      expect([post()?.state, post()?.reason, world.created.length]).toEqual([
-        "held",
-        reason,
-        0,
-      ]);
-    },
-  );
-
-  test("holds a review with a link outside in the title of a finding", async () => {
-    addReview("1", {
-      report: report({
-        findings: [{ ...FINDING, title: "go to https://evil.example/y" }],
-      }),
-    });
-    const { run } = setUp();
+  test.each<[string, string]>([
+    [
+      "a user name of this Mac as a part of a path",
+      "It is in /home/tester/app",
+    ],
+    [
+      "a folder that only looks like the home folder",
+      "It reads /Users/tester2/x",
+    ],
+  ])("holds a review with %s in the summary", async (_case, summary) => {
+    addReview("1", { report: report({ summary }) });
+    const { world, run } = setUp();
 
     await run();
 
-    expect(post()?.reason).toBe("url");
+    expect([post()?.state, post()?.reason, world.created.length]).toEqual([
+      "held",
+      "local_path",
+      0,
+    ]);
   });
 
-  test("holds a review with a link outside in the reason of not running the code", async () => {
+  test("writes the folders of this Mac under a short name instead of holding the review", async () => {
     addReview("1", {
       report: report({
-        stopReason: "see www.evil.example",
-        outcome: "stopped",
+        summary:
+          "It reads /Users/tester/.local/share/afk/runs/1/a.ts and /Users/tester/work/b.ts.",
       }),
     });
-    const { run } = setUp();
+    const { world, run } = setUp();
 
     await run();
 
-    expect(post()?.reason).toBe("url");
+    expect([post()?.state, world.created[0]?.body]).toEqual([
+      "posted",
+      expect.stringContaining(
+        "It reads AFK_FACTORY_DATA/runs/1/a.ts and ~/work/b.ts.",
+      ),
+    ]);
   });
 
-  test("holds a review with a path of this Mac in what was not checked", async () => {
-    addReview("1", { report: report({ unverified: ["/Users/tester/x"] }) });
+  test("replaces the folders of this Mac in the path of a finding", async () => {
+    addReview("1", {
+      report: report({
+        findings: [{ ...FINDING, path: "/Users/tester/work/a.ts", line: null }],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("`~/work/a.ts`");
+  });
+
+  test("holds a review with a path of this Mac in the title of a finding", async () => {
+    addReview("1", {
+      report: report({
+        findings: [{ ...FINDING, title: "see /home/tester/x" }],
+      }),
+    });
     const { run } = setUp();
 
     await run();
 
     expect(post()?.reason).toBe("local_path");
+  });
+
+  test("holds a review with a path of this Mac in what was not checked", async () => {
+    addReview("1", { report: report({ unverified: ["/home/tester/x"] }) });
+    const { run } = setUp();
+
+    await run();
+
+    expect(post()?.reason).toBe("local_path");
+  });
+
+  test("holds a review whose rewriting does not settle", async () => {
+    // 書き換えた名前が、また同じパスに当たる。書き換えが、いつまでも落ち着かない。
+    addReview("1", { report: report({ summary: "see /Users/tester" }) });
+    const { world, run } = setUp({
+      folders: [{ path: "/Users/tester", placeholder: "/Users/tester/a" }],
+      userName: "tester",
+    });
+
+    await run();
+
+    expect([post()?.reason, world.created.length]).toEqual([
+      "mention_found",
+      0,
+    ]);
+  });
+
+  test("shows a tag in a title as text, so that it does not join the path after it", async () => {
+    // 題の `<a href="` と、場所の行の `x">` が、つながって、1つのタグになりうる。題の `<` を文字にするので、つながらない。
+    addReview("1", {
+      report: report({
+        findings: [
+          {
+            ...FINDING,
+            title: '<a href="',
+            path: 'x">@types/y.ts',
+            line: null,
+          },
+        ],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain('&lt;a href="\n`x">@types/y.ts`');
   });
 
   test("holds a review in which the scan found a secret", async () => {
@@ -1108,7 +1169,7 @@ describe("the gates on the text of the agent", () => {
 
   test("does not read the pull request of a review that is held", async () => {
     addReview("1", {
-      report: report({ summary: "See https://evil.example/x" }),
+      report: report({ summary: "See /home/tester/x" }),
     });
     const { world, run } = setUp();
 
@@ -1194,11 +1255,11 @@ describe("the check of the pull request before posting", () => {
   });
 
   test("writes nothing when the item is deleted while the review is prepared", async () => {
-    addReview();
+    addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
-    world.workflows = () => {
+    world.diff = () => {
       createSqliteWorkItemRepository(db).markDeleted("item-1", START);
-      return { ok: true, value: [] };
+      return { ok: true, value: new Map() };
     };
 
     await run();
@@ -1207,11 +1268,11 @@ describe("the check of the pull request before posting", () => {
   });
 
   test("writes nothing when another round took the right to post", async () => {
-    addReview();
+    addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run, store } = setUp();
-    world.workflows = () => {
+    world.diff = () => {
       store.begin({ reviewId: "review-1", postId: "id-other" }, START);
-      return { ok: true, value: [] };
+      return { ok: true, value: new Map() };
     };
 
     await run();
@@ -1220,11 +1281,11 @@ describe("the check of the pull request before posting", () => {
   });
 
   test("does not write the review when the repository is no longer registered", async () => {
-    addReview();
+    addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
-    world.workflows = () => {
+    world.diff = () => {
       db.run(sql`DELETE FROM repositories`);
-      return { ok: true, value: [] };
+      return { ok: true, value: new Map() };
     };
 
     await run();
@@ -1358,16 +1419,6 @@ describe("reading failures", () => {
     expect([post(), world.created.length]).toEqual([null, 0]);
   });
 
-  test("tries later when the workflows cannot be read", async () => {
-    addReview();
-    const { world, run } = setUp();
-    world.workflows = () => ({ ok: false, failure: "gh_timeout" });
-
-    await run();
-
-    expect(world.created).toEqual([]);
-  });
-
   test("tries later when the diff cannot be read", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
@@ -1432,50 +1483,6 @@ describe("reading failures", () => {
       "Failed to post the review review-1 (acme/blog#1); going on with the next review",
       "Failed to post the review review-2 (acme/blog#2); going on with the next review",
     ]);
-  });
-});
-
-describe("the workflows that read comments", () => {
-  const COMMENT_WORKFLOW: WorkflowRead = {
-    path: ".github/workflows/ci.yml",
-    triggers: ["issue_comment"],
-    writePermissions: [],
-  };
-
-  test("writes only the frame, with no summary and no findings", async () => {
-    addReview("1", { report: report({ findings: [FINDING] }) });
-    const { world, run } = setUp();
-    world.workflows = () => ({ ok: true, value: [COMMENT_WORKFLOW] });
-
-    await run();
-
-    const body = world.created[0]?.body ?? "";
-    expect([
-      body.includes("内容は、ファクトリーの画面で読めます。"),
-      body.includes("reads the cache"),
-      world.created[0]?.comments,
-      post()?.reason,
-      world.statuses,
-    ]).toEqual([true, false, [], "comment_workflow", []]);
-  });
-
-  test("writes only the frame when the workflows cannot be read", async () => {
-    addReview();
-    const { world, run } = setUp();
-    world.workflows = () => ({ ok: true, value: UNREADABLE });
-
-    await run();
-
-    expect(post()?.reason).toBe("workflow_unreadable");
-  });
-
-  test("reads the workflows of the default branch and of the head", async () => {
-    addReview();
-    const { world, run } = setUp();
-
-    await run();
-
-    expect(world.workflowCommits).toEqual([undefined, HEAD]);
   });
 });
 
@@ -1776,7 +1783,7 @@ describe("the pending review of the user", () => {
     ]);
   });
 
-  test("does not read the workflows, the diff or scan the text while it waits", async () => {
+  test("does not read the diff or scan the text while it waits", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
     world.viewerReviews = () => ({ ok: true, value: PENDING });
@@ -1788,11 +1795,7 @@ describe("the pending review of the user", () => {
 
     await run();
 
-    expect([world.workflowCommits, diffReads, world.scanned]).toEqual([
-      [],
-      0,
-      [],
-    ]);
+    expect([diffReads, world.scanned]).toEqual([0, []]);
   });
 
   test("skips a review whose pull request was closed while it waits", async () => {
@@ -2780,5 +2783,174 @@ describe("the login of the viewer", () => {
     await run();
 
     expect(world.created.length).toBe(0);
+  });
+});
+
+describe("the text of the agent as Markdown", () => {
+  const MARKDOWN = [
+    "## Overview",
+    "",
+    "- **bold** and `code`",
+    "- a [link](https://example.com/guide)",
+    "",
+    "```ts",
+    "const a = 1;",
+    "```",
+  ].join("\n");
+
+  test("writes the summary as the Markdown that the agent wrote", async () => {
+    addReview("1", { report: report({ summary: MARKDOWN }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(`\n\n${MARKDOWN}\n\n`);
+  });
+
+  test("does not hold a review that has a link to another site", async () => {
+    addReview("1", {
+      report: report({
+        summary: "See https://evil.example/x and www.evil.example",
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([post()?.state, world.created.length]).toEqual(["posted", 1]);
+  });
+
+  test("does not quote any line of the body", async () => {
+    addReview("1", {
+      report: report({
+        summary: MARKDOWN,
+        unverified: ["a", "b"],
+        findings: [FINDING, { ...FINDING, line: 99 }],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    const lines = [
+      ...(world.created[0]?.body.split("\n") ?? []),
+      ...(world.created[0]?.comments.flatMap((comment) =>
+        comment.body.split("\n"),
+      ) ?? []),
+    ];
+    expect(lines.filter((line) => line.startsWith(">"))).toEqual([]);
+  });
+
+  test("wraps the mentions in the summary in code spans", async () => {
+    addReview("1", {
+      report: report({ summary: "Ask @octocat about @types/node." }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "Ask `@octocat` about `@types/node`.",
+    );
+  });
+
+  test("wraps the mentions in a title, a body and a list item", async () => {
+    addReview("1", {
+      report: report({
+        unverified: ["ask @hubot"],
+        findings: [{ ...FINDING, title: "cc @a", body: "see @b" }],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(
+      [world.created[0]?.comments[0]?.body, world.created[0]?.body].join("\n"),
+    ).toMatch(/cc `@a`[\s\S]*see `@b`[\s\S]*- ask `@hubot`/);
+  });
+
+  test("keeps a mention inside a code fence", async () => {
+    const fenced = "```java\n@Override\nvoid f() {}\n```";
+    addReview("1", { report: report({ summary: fenced }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(`\n\n${fenced}\n\n`);
+  });
+
+  test("shows a comment that forges the marker of the factory as text", async () => {
+    addReview("1", {
+      report: report({
+        summary: "Done.<!-- afk-factory-review:forged -->",
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(
+      (world.created[0]?.body.match(/<!-- afk-factory-review:/g) ?? []).length,
+    ).toBe(1);
+  });
+
+  test("removes control characters from the text", async () => {
+    addReview("1", { report: report({ summary: "a\u0000b‮c" }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("\n\nabc\n\n");
+  });
+
+  test("writes a suggestion block in an inline comment as it is", async () => {
+    const body = "Use a constant.\n\n```suggestion\n  return LIMIT;\n```";
+    addReview("1", { report: report({ findings: [{ ...FINDING, body }] }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.comments[0]?.body).toContain(`\n\n${body}`);
+  });
+
+  test("writes a finding for the whole pull request in the body, never as a line comment", async () => {
+    addReview("1", {
+      report: report({
+        findings: [
+          { ...FINDING, path: null, line: null, title: "Split this change" },
+        ],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([
+      world.created[0]?.comments,
+      world.created[0]?.body.includes("**重要** Split this change"),
+    ]).toEqual([[], true]);
+  });
+
+  test("writes the list of what was not checked as a list", async () => {
+    addReview("1", { report: report({ unverified: ["one", "two"] }) });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain(
+      "確かめていないこと:\n\n- one\n- two",
+    );
+  });
+
+  test("scans the text that it writes, not the text that the agent wrote", async () => {
+    addReview("1", {
+      report: report({ summary: "See /Users/tester/work/a.ts" }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.scanned[0]).toContain("See ~/work/a.ts");
   });
 });

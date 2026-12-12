@@ -391,8 +391,11 @@ describe("attemptPostNote", () => {
 
   test("tells why a review was held", () => {
     expect(
-      attemptPostNote(reviewed({ state: "held", reason: "url" }), "discarded"),
-    ).toBe("投稿: 止めました。レビューに、外を指すリンクがあります。");
+      attemptPostNote(
+        reviewed({ state: "held", reason: "leak_found" }),
+        "discarded",
+      ),
+    ).toBe("投稿: 止めました。レビューに、秘密の値に見えるものがあります。");
   });
 
   test("tells that a review could not be written", () => {

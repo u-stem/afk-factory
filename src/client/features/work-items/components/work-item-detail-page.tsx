@@ -98,6 +98,7 @@ import {
   outlineEntriesFor,
 } from "@/client/features/work-items/lib/report-outline";
 import { reviewLinkTab } from "@/client/features/work-items/lib/review-link-tab";
+import { reviewPlainText } from "@/client/features/work-items/lib/review-plain-text";
 import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
@@ -135,6 +136,7 @@ import {
   tapMotion,
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
+import type { ReviewReport } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
@@ -758,6 +760,15 @@ function PlainReport({ report }: { report: ReportData }) {
   );
 }
 
+// レビュー報告を描けなかったときの、代わりの文。Markdown として読まない、そのままの文字で出す。
+function PlainReview({ report }: { report: ReviewReport }) {
+  return (
+    <p className="text-[15px]/relaxed wrap-anywhere whitespace-pre-wrap">
+      {reviewPlainText(report)}
+    </p>
+  );
+}
+
 // 結果を出せないときの1行。読み戻せなかったときと、まだないときで文が違う。
 function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
   if (kind === "review") {
@@ -781,10 +792,16 @@ function Result({
   kind: WorkItemKind;
   onFail: (runId: string) => void;
 }) {
-  // レビュー報告は、平文だけで組むので、描画が落ちることがない。守りの枠は要らない。
   if (view.kind === "review") {
+    // レビュー報告も、エージェントが書いた Markdown を描く。描画が落ちても、画面全体を落とさない。
     return (
-      <ReviewResultView report={view.report} reviewPost={view.reviewPost} />
+      <RenderGuard
+        resetKey={view.runId}
+        onFail={onFail}
+        fallback={<PlainReview report={view.report} />}
+      >
+        <ReviewResultView report={view.report} reviewPost={view.reviewPost} />
+      </RenderGuard>
     );
   }
   if (view.kind === "report") {

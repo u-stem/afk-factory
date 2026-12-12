@@ -230,9 +230,9 @@ export const REVIEW_REPORT_LIMITS = {
 
 /** レビュー報告の指摘1件。 */
 export type ReviewFinding = {
-  /** 指摘するファイルのパス。リポジトリ直下から。 */
-  readonly path: string;
-  /** 指摘する行。1 以上の整数。ファイル全体への指摘は null。 */
+  /** 指摘するファイルのパス。リポジトリ直下から。PR 全体への指摘(特定のファイルに結ばない指摘)は null。 */
+  readonly path: string | null;
+  /** 指摘する行。1 以上の整数。ファイル全体への指摘と、PR 全体への指摘は null。 */
   readonly line: number | null;
   readonly severity: ReviewSeverity;
   /** 短い見出し。 */
@@ -291,7 +291,7 @@ export function completedFindingCount(report: ReviewReport): number | null {
 export type ReviewReportDraft = {
   readonly summary: string;
   readonly findings: readonly {
-    readonly path: string;
+    readonly path?: string | null | undefined;
     readonly line?: number | null | undefined;
     readonly severity: ReviewSeverity;
     readonly title: string;
@@ -317,6 +317,7 @@ export type ReviewReportFacts = {
  * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
  *
  * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。見出しも本文も空の指摘と、空の行は落とす。
+ * 指摘のパスが、null か、空か、空白だけなら、PR 全体への指摘にする。PR 全体への指摘は、行も null にする。
  * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
  * 全部の欄を合わせた上限(`total`)は、概要、止めた理由、確かめていないことを先に取り、残りを指摘に使う。収まらなくなった指摘から後ろは、まるごと落とす。
  * 切ったか、落としたものがあれば、`truncated` を立てる。
@@ -351,20 +352,23 @@ export function toReviewReport(
   const findings = fit(
     capCount(
       draft.findings
-        .map((finding): ReviewFinding => ({
-          path: oneLine(finding.path, limits.findingPath, tally),
-          line: lineOf(finding.line),
-          severity: finding.severity,
-          title: oneLine(finding.title, limits.findingTitle, tally),
-          body: clip(finding.body, limits.findingBody, tally),
-        }))
+        .map((finding): ReviewFinding => {
+          const path = pathOf(finding.path, tally);
+          return {
+            path,
+            line: path === null ? null : lineOf(finding.line),
+            severity: finding.severity,
+            title: oneLine(finding.title, limits.findingTitle, tally),
+            body: clip(finding.body, limits.findingBody, tally),
+          };
+        })
         .filter((finding) => finding.title !== "" || finding.body !== ""),
       limits.findings,
       tally,
     ),
     room,
     (finding) =>
-      sizeOfText(finding.path) +
+      sizeOfText(finding.path ?? "") +
       sizeOfText(finding.title) +
       sizeOfText(finding.body),
     tally,
@@ -381,6 +385,12 @@ export function toReviewReport(
     unstructured: false,
     truncated: tally.truncated,
   };
+}
+
+// パスは、1行にして切る。空なら、PR 全体への指摘にする(null)。
+function pathOf(path: string | null | undefined, tally: Tally): string | null {
+  const text = oneLine(path ?? "", REVIEW_REPORT_LIMITS.findingPath, tally);
+  return text === "" ? null : text;
 }
 
 // 行は、1 以上の整数だけを残す。ほかは、ファイル全体への指摘にする。

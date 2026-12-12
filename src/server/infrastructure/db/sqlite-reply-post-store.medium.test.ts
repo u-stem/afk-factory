@@ -319,27 +319,6 @@ describe("listPostable", () => {
   });
 });
 
-describe("screenBodies", () => {
-  test("returns the typed texts of every request of the pull request", () => {
-    const { origin } = seed({
-      entries: [
-        { id: "typed", kind: "screen" },
-        { id: "github", kind: "review" },
-      ],
-    });
-
-    expect(createSqliteReplyPostStore(db).screenBodies(origin)).toEqual([
-      "Body of typed",
-    ]);
-  });
-
-  test("does not return the typed texts of another pull request", () => {
-    seed({ entries: [{ id: "typed", kind: "screen" }] });
-
-    expect(createSqliteReplyPostStore(db).screenBodies("other")).toEqual([]);
-  });
-});
-
 describe("begin", () => {
   test("takes the right to post once", () => {
     const { request } = seed();
@@ -389,8 +368,6 @@ describe("begin", () => {
     store.complete(
       entry,
       {
-        state: "posted",
-        reason: null,
         nodeId: "PRRC_1",
         url: null,
         kind: "issue_comment",
@@ -608,8 +585,6 @@ describe("fail", () => {
 
 describe("complete", () => {
   const comment = {
-    state: "posted" as const,
-    reason: null,
     nodeId: "PRRC_posted",
     url: "https://github.com/acme/web/pull/7#discussion_r1",
     kind: "review_comment" as const,
@@ -629,30 +604,6 @@ describe("complete", () => {
         "entry-a-of-item-1",
         "posted",
         null,
-        1,
-        "PRRC_posted",
-        "https://github.com/acme/web/pull/7#discussion_r1",
-      ],
-    ]);
-  });
-
-  test("writes a comment of the frame only with its reason", () => {
-    const { request } = seed();
-    const entry = target(request, "entry-a-of-item-1");
-    const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
-
-    store.complete(
-      entry,
-      { ...comment, state: "posted_frame_only", reason: "comment_workflow" },
-      NOW,
-    );
-
-    expect(posts()).toEqual([
-      [
-        "entry-a-of-item-1",
-        "posted_frame_only",
-        "comment_workflow",
         1,
         "PRRC_posted",
         "https://github.com/acme/web/pull/7#discussion_r1",
@@ -732,7 +683,7 @@ describe("settle", () => {
     expect(
       store.settle(
         target(request, "entry-a-of-item-1"),
-        { state: "held", reason: "url" },
+        { state: "held", reason: "local_path" },
         "p1",
         NOW,
       ),
@@ -794,7 +745,7 @@ describe("settle", () => {
     store.begin(entry, "p1", NOW);
 
     expect(
-      store.settle(entry, { state: "held", reason: "url" }, "p2", NOW),
+      store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW),
     ).toBe(false);
   });
 });
@@ -805,7 +756,7 @@ describe("listByWorkItem", () => {
     const store = createSqliteReplyPostStore(db);
     store.settle(
       target(request, "entry-a-of-item-1"),
-      { state: "held", reason: "url" },
+      { state: "held", reason: "local_path" },
       "p1",
       NOW,
     );
@@ -819,12 +770,30 @@ describe("listByWorkItem", () => {
     ]);
   });
 
+  test("returns a held record that has no reason, as the screen shows a held record of an older version", () => {
+    const { request, item } = seed();
+    const store = createSqliteReplyPostStore(db);
+    store.settle(
+      target(request, "entry-a-of-item-1"),
+      { state: "held", reason: "local_path" },
+      "p1",
+      NOW,
+    );
+    db.run(sql`UPDATE github_posts SET reason = NULL`);
+
+    expect(
+      store
+        .listByWorkItem(item)
+        .map((row) => [row.post.state, row.post.reason]),
+    ).toEqual([["held", null]]);
+  });
+
   test("does not return the records of another work item", () => {
     const first = seed();
     seed();
     createSqliteReplyPostStore(db).settle(
       target(first.request, "entry-a-of-item-1"),
-      { state: "held", reason: "url" },
+      { state: "held", reason: "local_path" },
       "p1",
       NOW,
     );
@@ -892,7 +861,7 @@ describe("listHeld", () => {
     for (const entry of ["e1", "e2"]) {
       store.settle(
         target(request, entry),
-        { state: "held", reason: "url" },
+        { state: "held", reason: "local_path" },
         `p-${entry}`,
         NOW,
       );
@@ -919,7 +888,7 @@ describe("listHeld", () => {
     const store = createSqliteReplyPostStore(db);
     store.settle(
       target(request, "entry-a-of-item-1"),
-      { state: "held", reason: "url" },
+      { state: "held", reason: "local_path" },
       "p1",
       NOW,
     );
@@ -942,7 +911,7 @@ describe("listHeld", () => {
     const store = createSqliteReplyPostStore(db);
     store.settle(
       target(request, "entry-a-of-item-1"),
-      { state: "held", reason: "url" },
+      { state: "held", reason: "local_path" },
       "p1",
       NOW,
     );
@@ -955,7 +924,7 @@ describe("listHeld", () => {
     const store = createSqliteReplyPostStore(db);
     store.settle(
       target(request, null),
-      { state: "held", reason: "url" },
+      { state: "held", reason: "local_path" },
       "p1",
       NOW,
     );

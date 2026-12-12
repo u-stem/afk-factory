@@ -1,3 +1,4 @@
+import { postMarkdownGuide } from "@/server/application/post-markdown-guide";
 import {
   type ChangeRequestEntry,
   DIFF_HUNK_PROMPT_MAX_LENGTH,
@@ -502,7 +503,7 @@ export function revisionPrompt(
  * 修正依頼の中身ごとの答えを書くよう頼む文を作る。
  *
  * 道具を渡さずに、作業の続きのセッションで頼む。中身の文は、もうセッションの中にあるので、番号だけで指す。
- * 答えは、依頼した人が画面で平文のまま読む。形に沿わない答えのやり直しでは、そのことを先頭に書く。
+ * 答えは、Markdown のまま GitHub に書かれることがある(GitHub のコメントへの返信)。画面と `afkctl` には、書いたままの文で出る。形に沿わない答えのやり直しでは、そのことを先頭に書く。
  *
  * @param entryCount 答えを求める中身の数。
  * @param retry 前の答えが、決まった形でなかったために、頼み直すか。
@@ -519,7 +520,8 @@ export function entryRepliesPrompt(entryCount: number, retry: boolean): string {
     "- `answer` は、質問に答えたときです。直す必要がなく、コミットしていません。",
     "- `decline` は、直さないと決めたときです。直さない理由を書いてください。",
     "- コミットを足していないときは、`fix` と答えないでください。",
-    `- 答えの文は、修正依頼を出した人に向けて、日本語の平文で書いてください。Markdown、リンク、コードの囲みは使わないでください。1件につき ${REPLY_BODY_MAX_LENGTH} 文字まで、全部で ${REPLIES_TOTAL_MAX_LENGTH} 文字までです。`,
+    `- 答えの文は、修正依頼を出した人に向けて、日本語で書いてください。1件につき ${REPLY_BODY_MAX_LENGTH} 文字まで、全部で ${REPLIES_TOTAL_MAX_LENGTH} 文字までです。`,
+    ...postMarkdownGuide("答えの文"),
   ].join("\n");
 }
 
