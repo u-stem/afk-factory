@@ -484,6 +484,13 @@
       "when": 1796975182820,
       "tag": "0068_add_pull_request_review_replies",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797056038025,
+      "tag": "0069_drop_review_mention",
+      "breakpoints": true
     }
   ]
 }
