@@ -49,6 +49,13 @@ export type PullRequestLocation = {
   readonly url: string;
 };
 
+/** 同じ PR のレビューの項目と、その PR の記録が持つリポジトリの ID。 */
+export type ReviewItemOfPullRequest = {
+  readonly workItemId: string;
+  /** リポジトリの GitHub の ID(GraphQL のノードの ID)。 */
+  readonly repositoryId: string;
+};
+
 /** 着手していない、PR から足したレビューの項目。PR が閉じられたかを確かめる対象になる。 */
 export type UnstartedReviewItem = {
   /** PR の ID(GraphQL のノードの ID)。 */
@@ -125,6 +132,22 @@ export interface PullRequestIntakeStore {
    * @param workItemId 作業項目の ID。
    */
   findByWorkItem(workItemId: string): PullRequestTarget | undefined;
+
+  /**
+   * リポジトリの表記と番号が同じ PR の、レビューの項目を返す。
+   *
+   * 項目を結んでいる記録の項目と、記録が別の項目に結び直される前に、その PR をレビューした項目(レビューの記録をたどる)を含める。
+   * 削除の印のある項目も含めるので、呼ぶ側が項目を読んで、削除した項目を除く。
+   * リポジトリの表記は、大文字と小文字を区別しない。GitHub の ID の一致は、呼ぶ側が確かめる。
+   * 並びは決めない。
+   *
+   * @param repository リポジトリの表記(`owner/name`)。
+   * @param number PR の番号。
+   */
+  listReviewItems(
+    repository: string,
+    number: number,
+  ): readonly ReviewItemOfPullRequest[];
 
   /**
    * PR を断ったと記録する。

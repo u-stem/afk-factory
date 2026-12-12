@@ -150,6 +150,12 @@ export type Run = NewRun & {
   readonly reviewReportUnreadable: boolean;
 };
 
+/** PR を作った実行と、その作業項目。 */
+export type PullRequestCreation = {
+  readonly runId: string;
+  readonly workItemId: string;
+};
+
 /** 確認待ちの項目の実行。マージを見つけたときの扱いが種別で違うので、作業項目の種別を添える。 */
 export type InReviewRun = Run & { readonly workItemKind: WorkItemKind };
 
@@ -235,6 +241,21 @@ export interface RunRepository {
    * 調査報告は読まない(`RunSummary`)。報告を読むのは、詳細と実行の記録の読み出しだけである。
    */
   listLatest(workItemIds: readonly string[]): ReadonlyMap<string, RunSummary>;
+
+  /**
+   * リポジトリの表記と番号が同じ PR を作った実行を、開始の新しい順に返す。
+   *
+   * 修正の実行は含めない。開始の時刻が同じなら、ID の大きい順にする。
+   * リポジトリの表記は、大文字と小文字を区別しない。GitHub の ID は、実行が持たないので見ない。
+   * 作業項目の種別と、その PR が項目の今の PR かは、見ない。呼ぶ側が決める。
+   *
+   * @param repository リポジトリの表記(`owner/name`)。
+   * @param prNumber PR の番号。
+   */
+  listPullRequestCreations(
+    repository: string,
+    prNumber: number,
+  ): readonly PullRequestCreation[];
 
   /** 作業項目の実行の数を返す。 */
   countByWorkItem(workItemId: string): number;

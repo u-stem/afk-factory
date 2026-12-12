@@ -1,0 +1,184 @@
+import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
+import type { ProductRepository } from "@/server/application/ports/product-repository";
+import type {
+  PullRequestIntakeStore,
+  PullRequestTarget,
+} from "@/server/application/ports/pull-request-intake-store";
+import type {
+  Run,
+  RunRepository,
+} from "@/server/application/ports/run-repository";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { latestImplementationRun } from "@/server/domain/run";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+/**
+ * 元の項目(ファクトリーが作った PR の項目)から見た、その PR のレビューの項目。
+ */
+export type ReviewLink = {
+  readonly id: string;
+  readonly number: number;
+  readonly status: WorkItemStatus;
+  /**
+   * 最新のレビュー報告の指摘の件数。報告がないか、決まった形で書けなかった報告(`unstructured`)なら null。
+   * 最新とは、報告を持つ、いちばん新しい実行である。
+   */
+  readonly findingCount: number | null;
+  /** 待機中のレビューの項目が、再レビューを待っているか。 */
+  readonly rereviewPending: boolean;
+};
+
+/** レビューの項目から見た、その PR を作った元の項目。 */
+export type OriginLink = {
+  readonly id: string;
+  readonly number: number;
+};
+
+/** 元の項目とレビューの項目を、互いに引く関数。 */
+export type ReviewOriginResolver = {
+  /**
+   * 元の項目の今の PR をレビューした項目のうち、いちばん新しいものを返す。
+   *
+   * @param item 元の項目。
+   * @param runs 元の項目の実行。新しい順。
+   * @returns レビューの項目。なければ null。
+   */
+  readonly reviewOf: (
+    item: WorkItem,
+    runs: readonly Run[],
+  ) => ReviewLink | null;
+  /**
+   * レビューした PR を作った項目を返す。
+   *
+   * @param target レビューの項目が結ぶ PR。結ぶ PR がなければ undefined。
+   * @returns PR を作った元の項目。ファクトリーが作った PR でなければ null。
+   */
+  readonly originOf: (
+    target: PullRequestTarget | undefined,
+  ) => OriginLink | null;
+};
+
+// リポジトリの表記を比べる。GitHub の表記は、大文字と小文字を区別しない。
+function sameRepository(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+// 項目の今の PR を作った実行。待機中に戻した項目は、前の実行の PR を今の PR として扱わない(画面の「PR」の行と同じ)。
+// PR を作る側の最新の実行だけを見る。閉じてやり直した項目は、新しい実行の PR が今の PR である。
+function currentPullRequestRun(
+  status: WorkItemStatus,
+  runs: readonly Run[],
+): (Run & { readonly prNumber: number }) | undefined {
+  if (status === "todo") return undefined;
+  const run = latestImplementationRun(runs);
+  return run?.prNumber == null ? undefined : { ...run, prNumber: run.prNumber };
+}
+
+/**
+ * 元の項目とレビューの項目を、互いに引く関数を作る。
+ *
+ * 保存した記録だけで決める。GitHub は呼ばない。
+ * 結ぶのは、リポジトリの表記と PR の番号が同じで、元の項目の今の PR を作った実行を持つときだけである。
+ * リポジトリの GitHub の ID は、両方が持つときに、食い違えば結ばない。
+ * 元の項目が持つ ID は、元の Issue の記録と、プロダクトに登録した同じ表記のリポジトリが持つ。
+ * 作り直したリポジトリや、使い回した番号が、無関係な項目を結ばないための確かめである。
+ *
+ * @param deps 作業項目、実行、PR の扱い、Issue の扱い、プロダクトの保存先。
+ * @returns 2つの項目を互いに引く関数。
+ */
+export function createResolveReviewOrigin(deps: {
+  readonly repository: Pick<WorkItemRepository, "findById">;
+  readonly runs: Pick<
+    RunRepository,
+    "listByWorkItem" | "listPullRequestCreations"
+  >;
+  readonly pullRequests: Pick<
+    PullRequestIntakeStore,
+    "findByWorkItem" | "listReviewItems"
+  >;
+  readonly issues: Pick<IssueIntakeStore, "findByWorkItem">;
+  readonly products: Pick<ProductRepository, "findById">;
+}): ReviewOriginResolver {
+  // 元の項目が、PR のあるリポジトリについて記録している GitHub の ID。記録がなければ空。
+  const recordedRepositoryIds = (
+    item: Pick<WorkItem, "id" | "effectiveProductId">,
+    repository: string,
+  ): readonly string[] => {
+    const ids: string[] = [];
+    const issue = deps.issues.findByWorkItem(item.id);
+    if (issue !== undefined && sameRepository(issue.repository, repository)) {
+      ids.push(issue.repositoryId);
+    }
+    const product =
+      item.effectiveProductId === null
+        ? undefined
+        : deps.products.findById(item.effectiveProductId);
+    const registered = product?.repositories.find((candidate) =>
+      sameRepository(candidate.fullName, repository),
+    );
+    if (registered?.githubId != null) ids.push(registered.githubId);
+    return ids;
+  };
+
+  return {
+    reviewOf(item, runs) {
+      if (item.kind === "review") return null;
+      const run = currentPullRequestRun(item.status, runs);
+      if (run === undefined) return null;
+      const recorded = recordedRepositoryIds(item, run.repository);
+      const reviews = deps.pullRequests
+        .listReviewItems(run.repository, run.prNumber)
+        .filter(({ repositoryId }) =>
+          recorded.every((id) => id === repositoryId),
+        )
+        .flatMap(({ workItemId }) => {
+          const found = deps.repository.findById(workItemId);
+          return found?.kind === "review" ? [found] : [];
+        })
+        // いちばん新しい項目を先頭にする。登録が同じ時刻なら、番号の大きい方が新しい。
+        .sort(
+          (a, b) =>
+            b.createdAt.getTime() - a.createdAt.getTime() ||
+            b.number - a.number,
+        );
+      const review = reviews[0];
+      if (review === undefined) return null;
+      const report = deps.runs
+        .listByWorkItem(review.id)
+        .find((candidate) => candidate.reviewReport !== null)?.reviewReport;
+      return {
+        id: review.id,
+        number: review.number,
+        status: review.status,
+        findingCount:
+          report === undefined || report === null || report.unstructured
+            ? null
+            : report.findings.length,
+        rereviewPending:
+          review.status === "todo" &&
+          deps.pullRequests.findByWorkItem(review.id)?.rereviewPending != null,
+      };
+    },
+
+    originOf(target) {
+      if (target === undefined) return null;
+      // 新しい順に並ぶので、いちばん新しく作った実行の項目を先に調べる。
+      for (const creation of deps.runs.listPullRequestCreations(
+        target.repository,
+        target.number,
+      )) {
+        const found = deps.repository.findById(creation.workItemId);
+        if (found === undefined || found.kind === "review") continue;
+        const current = currentPullRequestRun(
+          found.status,
+          deps.runs.listByWorkItem(found.id),
+        );
+        if (current?.id !== creation.runId) continue;
+        const recorded = recordedRepositoryIds(found, current.repository);
+        if (!recorded.every((id) => id === target.repositoryId)) continue;
+        return { id: found.id, number: found.number };
+      }
+      return null;
+    },
+  };
+}

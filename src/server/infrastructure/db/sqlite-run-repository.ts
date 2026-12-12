@@ -12,6 +12,7 @@ import {
   ne,
   notExists,
   or,
+  sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
@@ -356,6 +357,26 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
         .where(eq(runs.workItemId, workItemId))
         .all()
         .reduce((sum, row) => sum + row.total, 0);
+    },
+
+    listPullRequestCreations(repository, prNumber) {
+      // 表記と番号に index はないので、表を端から調べる。
+      // 1回に読むのは、レビューの項目の詳細を開いたときだけで、実行は1日に数十行しか増えないので、数万行になるまでは、調べる時間は気にならない。
+      return db
+        .select({ runId: runs.id, workItemId: runs.workItemId })
+        .from(runs)
+        .where(
+          and(
+            isNull(runs.originRunId),
+            eq(runs.prNumber, prNumber),
+            eq(
+              sql<string>`lower(${runs.repository})`,
+              repository.toLowerCase(),
+            ),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), desc(runs.id))
+        .all();
     },
 
     hasOtherOnBranch(runId, repository, branch) {
