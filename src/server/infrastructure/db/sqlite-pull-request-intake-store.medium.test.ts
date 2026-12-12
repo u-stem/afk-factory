@@ -1087,6 +1087,106 @@ describe("findByWorkItem", () => {
   });
 });
 
+describe("listReviewItems", () => {
+  // 項目の実行を足し、その実行のレビューの記録を書く。
+  function addReview(workItemId: string, runId: string, reviewId: string) {
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES (${runId}, ${workItemId}, 1, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES (${reviewId}, ${runId}, 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
+    );
+  }
+
+  test("returns the item that the pull request is linked to, with the id of the repository", () => {
+    add();
+
+    expect(store.listReviewItems("acme/blog", 7)).toEqual([
+      { workItemId: "item-1", repositoryId: "R_1" },
+    ]);
+  });
+
+  test("does not tell the letter case of the repository", () => {
+    add();
+
+    expect(store.listReviewItems("ACME/Blog", 7)).toEqual([
+      { workItemId: "item-1", repositoryId: "R_1" },
+    ]);
+  });
+
+  test("returns nothing for the same number in another repository", () => {
+    add();
+
+    expect(store.listReviewItems("acme/other", 7)).toEqual([]);
+  });
+
+  test("returns nothing for another number", () => {
+    add();
+
+    expect(store.listReviewItems("acme/blog", 8)).toEqual([]);
+  });
+
+  test("returns nothing for a pull request that was declined", () => {
+    decline();
+
+    expect(store.listReviewItems("acme/blog", 7)).toEqual([]);
+  });
+
+  test("returns the item that the link was cleared from, through its reviews", () => {
+    add();
+    addReview("item-1", "run-1", "review-1");
+    db.run(sql`UPDATE github_pull_requests SET work_item_id = NULL`);
+
+    expect(store.listReviewItems("acme/blog", 7)).toEqual([
+      { workItemId: "item-1", repositoryId: "R_1" },
+    ]);
+  });
+
+  test("returns both the old item and the new item that took over the pull request", () => {
+    add();
+    addReview("item-1", "run-1", "review-1");
+    setStatus("done");
+    relabel(item("item-2"));
+
+    expect(
+      store
+        .listReviewItems("acme/blog", 7)
+        .map((found) => found.workItemId)
+        .toSorted(),
+    ).toEqual(["item-1", "item-2"]);
+  });
+
+  test("returns an item once even when it reviewed the pull request twice", () => {
+    add();
+    addReview("item-1", "run-1", "review-1");
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-2', 'item-1', 2, 'acme/blog', 'chore/afk-1', 'preparing', 0, 'succeeded', 0, 0, 0)`,
+    );
+    db.run(
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES ('review-2', 'run-2', 'PR_1', ${HEAD}, 'me', ${HEAD}, 'read_only', 'label', 'others', 0, ${NOW.getTime()})`,
+    );
+
+    expect(store.listReviewItems("acme/blog", 7)).toHaveLength(1);
+  });
+
+  test("returns the items of two pull requests of the same name and number, each with its own repository id", () => {
+    add();
+    add({
+      pullRequest: pullRequest("PR_2", { repositoryId: "R_2" }),
+      item: item("item-2"),
+    });
+
+    expect(
+      store
+        .listReviewItems("acme/blog", 7)
+        .map((found) => `${found.workItemId}:${found.repositoryId}`)
+        .toSorted(),
+    ).toEqual(["item-1:R_1", "item-2:R_2"]);
+  });
+});
+
 describe("listUnstartedItems", () => {
   test("returns a waiting review item", () => {
     add();

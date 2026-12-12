@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  completedFindingCount,
   consentedHead,
   isReviewTrigger,
   judgeReviewMode,
@@ -12,6 +13,7 @@ import {
   REVIEW_CONSENT_WINDOW_MS,
   REVIEW_REPORT_LIMITS,
   type ReviewFinding,
+  type ReviewReport,
   type ReviewReportDraft,
   type ReviewReportFacts,
   toReviewReport,
@@ -451,5 +453,55 @@ describe("rereviewMode", () => {
 
   test("does not look at replies for the first review", () => {
     expect(rereviewMode("executing", "label", [OTHER])).toBe("executing");
+  });
+});
+
+describe("completedFindingCount", () => {
+  const FINDING: ReviewFinding = {
+    path: "src/a.ts",
+    line: 1,
+    severity: "major",
+    title: "One",
+    body: "Body.",
+  };
+  const COMPLETED: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Done.",
+    findings: [FINDING, FINDING],
+    unverified: [],
+    headSha: "a".repeat(40),
+    mode: "read_only",
+    executed: false,
+    unstructured: false,
+    truncated: false,
+  };
+
+  test("counts the findings of a completed, structured report that kept everything", () => {
+    expect(completedFindingCount(COMPLETED)).toBe(2);
+  });
+
+  test("counts no finding for such a report that has none", () => {
+    expect(completedFindingCount({ ...COMPLETED, findings: [] })).toBe(0);
+  });
+
+  test("does not count the findings of a report that stopped before running the code", () => {
+    expect(
+      completedFindingCount({
+        ...COMPLETED,
+        outcome: "stopped",
+        stopReason: "Unsafe to run.",
+      }),
+    ).toBeNull();
+  });
+
+  test("does not count the findings of a report that has no structure", () => {
+    expect(
+      completedFindingCount({ ...COMPLETED, unstructured: true, findings: [] }),
+    ).toBeNull();
+  });
+
+  test("does not count the findings of a report that left something out", () => {
+    expect(completedFindingCount({ ...COMPLETED, truncated: true })).toBeNull();
   });
 });

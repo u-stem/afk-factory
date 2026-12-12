@@ -32,6 +32,7 @@ export type ReviewPullRequestFixture = {
  * 見本の PR。repository は、origin を持つ「ストア」のリポジトリ。
  *
  * - findings: 自分の PR で、投稿は、すぐに送る。指摘が2件あり、差分に出るファイルを指す
+ *   - 番号は、「ストア」の最初の項目(`STORE_WORK_ITEMS.review`)が作る PR と同じである。ファクトリーが作った PR を、ファクトリーがレビューする組になり、2つの項目が互いにリンクする(流し方が、番号が合うことを確かめる)
  * - readOnly: フォークから出た、ほかの人の PR で、投稿は、未送信の下書きになる
  * - waiting: ほかの人の PR で、ログインしているユーザーの未送信のレビューが、既にある。投稿は、そのレビューが片付くまで待つ
  * - held: ほかの人の PR で、エージェントが書いた文に外を指すリンクがある。投稿は、止める
@@ -45,8 +46,8 @@ export type ReviewPullRequestFixture = {
 export const REVIEW_PULL_REQUESTS = {
   findings: {
     repository: "acme/store-web",
-    id: "PR_store_web_71",
-    number: 71,
+    id: "PR_store_web_1",
+    number: 1,
     labeledAt: "2026-12-02T09:00:00.000Z",
     labeledNow: true,
     files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],

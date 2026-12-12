@@ -267,6 +267,23 @@ export type ReviewReport = {
 };
 
 /**
+ * 報告の指摘の件数を、言ってよいときだけ返す。
+ *
+ * 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、省いたものがないときだけ、件数を言える。
+ * ほかの報告は、指摘が空でも、指摘がないとは言えない。GitHub への投稿の「指摘がない」と、画面の件数が、同じ条件を使う。
+ *
+ * @param report レビュー報告。
+ * @returns 指摘の件数。言えないときは null。
+ */
+export function completedFindingCount(report: ReviewReport): number | null {
+  return report.outcome === "reviewed" &&
+    !report.unstructured &&
+    !report.truncated
+    ? report.findings.length
+    : null;
+}
+
+/**
  * エージェントが埋めた欄。形は確かめてあり、長さと件数はまだ見ていない。
  *
  * 概要だけが、なくてはならない。指摘の行は、なくてもよい。

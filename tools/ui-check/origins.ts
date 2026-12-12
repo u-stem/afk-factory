@@ -142,10 +142,19 @@ function configText(check: string): string {
   return `${JSON.stringify({ checks: [{ name: "test", run: check }] }, null, 2)}\n`;
 }
 
+// origin に書くコミットの日時。作者と中身は決まっているので、日時も決めると、コミットの SHA が撮るたびに変わらない。
+// 画面に出る SHA(レビュー結果の「レビューした版」)は、画像に残るため。
+const COMMIT_DATE = "2026-12-01T00:00:00Z";
+
 // 標準出力(末尾の改行を除く)を返す。
 async function git(fakes: Fakes, args: readonly string[]): Promise<string> {
   // 包みを通し、利用者の git の設定を読ませない。
   const child = Bun.spawn([join(fakes.bin, "git"), ...args], {
+    env: {
+      ...process.env,
+      GIT_AUTHOR_DATE: COMMIT_DATE,
+      GIT_COMMITTER_DATE: COMMIT_DATE,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });

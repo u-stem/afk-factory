@@ -111,14 +111,14 @@ describe("afkctl show of a review", () => {
     ).toEqual(LABELS);
   });
 
-  test("tells the mode, the reviewed commit and the pull request", async () => {
+  test("tells the mode and the reviewed commit", async () => {
     const result = await cli(
       ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
     expect(result.stdout).toContain(
-      "  コードは動かしていません。この PR は、読むだけにしています。\n  レビューした版: 0123456\n  PR: acme/blog#31 https://github.com/acme/blog/pull/31\n",
+      "  コードは動かしていません。この PR は、読むだけにしています。\n  レビューした版: 0123456\n\n",
     );
   });
 
@@ -170,10 +170,10 @@ describe("afkctl show of a review", () => {
     expect(result.stdout).not.toContain("  指摘\n");
   });
 
-  test("leaves out the pull request line when the item has none", async () => {
+  test("does not repeat the pull request, which the attributes already name", async () => {
     const result = await cli(
       ["show", "16", "--result"],
-      routesOf({ pullRequest: null }, { reviewReport: REPORT }),
+      routesOf({}, { reviewReport: REPORT }),
     );
 
     expect(result.stdout).not.toContain("  PR: ");

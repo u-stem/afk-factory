@@ -1,0 +1,99 @@
+import { describe, expect, test } from "bun:test";
+
+import { reviewStateText } from "@/shared/review-link-text";
+
+describe("reviewStateText", () => {
+  test("says the number of findings of a review that waits for a person", () => {
+    expect(
+      reviewStateText({
+        status: "reported",
+        findingCount: 5,
+        rereviewPending: false,
+      }),
+    ).toBe("確認待ち・指摘 5 件");
+  });
+
+  test("says no finding of a review that waits for a person", () => {
+    expect(
+      reviewStateText({
+        status: "reported",
+        findingCount: 0,
+        rereviewPending: false,
+      }),
+    ).toBe("確認待ち・指摘なし");
+  });
+
+  test("says only the state when the number of findings is not known", () => {
+    expect(
+      reviewStateText({
+        status: "reported",
+        findingCount: null,
+        rereviewPending: false,
+      }),
+    ).toBe("確認待ち");
+  });
+
+  test("says that the review is running", () => {
+    expect(
+      reviewStateText({
+        status: "running",
+        findingCount: 3,
+        rereviewPending: false,
+      }),
+    ).toBe("レビュー中");
+  });
+
+  test("says that a re-review is waited for, whatever the earlier findings were", () => {
+    expect(
+      reviewStateText({
+        status: "todo",
+        findingCount: 3,
+        rereviewPending: true,
+      }),
+    ).toBe("再レビュー待ち");
+  });
+
+  test("says only the findings of a review that was completed", () => {
+    expect(
+      reviewStateText({
+        status: "done",
+        findingCount: 0,
+        rereviewPending: false,
+      }),
+    ).toBe("指摘なし");
+  });
+
+  test("says the number of findings of a completed review", () => {
+    expect(
+      reviewStateText({
+        status: "done",
+        findingCount: 2,
+        rereviewPending: false,
+      }),
+    ).toBe("指摘 2 件");
+  });
+
+  test("says that a review was completed when the number of findings is not known", () => {
+    expect(
+      reviewStateText({
+        status: "done",
+        findingCount: null,
+        rereviewPending: false,
+      }),
+    ).toBe("完了");
+  });
+
+  test.each([
+    ["todo", "待機中"],
+    ["failed", "失敗"],
+    ["canceled", "中止"],
+    ["on_hold", "保留"],
+  ] as const)(
+    "says only the state of a review in the state %s",
+    (status, text) => {
+      expect(
+        reviewStateText({ status, findingCount: 4, rereviewPending: false }),
+      ).toBe(text);
+    },
+  );
+});
