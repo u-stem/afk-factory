@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type {
+  Run,
   RunResult,
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
   attemptFailureOf,
   attemptFigures,
+  attemptPostNote,
   attemptPullRequestOf,
   continuationNoteOf,
   isAttemptExpandable,
@@ -181,9 +183,9 @@ describe("attemptFigures", () => {
     return {
       result,
       startedAt: "2026-12-04T01:00:00.000Z",
+      finishedAt,
       activeMs: 8 * MINUTE_MS,
       pausedMs: 0,
-      finishedAt,
       costUsd: 1.234,
     };
   }
@@ -207,20 +209,19 @@ describe("attemptFigures", () => {
       ]);
     },
   );
-});
+  test("tells the paused time of a finished attempt", () => {
+    const finished = {
+      ...attempt("succeeded", "2026-12-04T01:06:00.000Z"),
+      pausedMs: 233_062,
+    };
 
-test("tells the paused time of a finished attempt", () => {
-  const finished = {
-    ...attempt("succeeded", "2026-12-04T01:06:00.000Z"),
-    pausedMs: 233_062,
-  };
+    expect(attemptFigures(finished, NOW)).toEqual([
+      "6 分（うち一時停止 3 分）",
+      "$1.23",
+    ]);
+  });
+  describe("attemptPullRequestOf", () => {});
 
-  expect(attemptFigures(finished, NOW)).toEqual([
-    "6 分（うち一時停止 3 分）",
-    "$1.23",
-  ]);
-});
-describe("attemptPullRequestOf", () => {
   const PR_URL = "https://github.com/example/repo/pull/34";
   const OLD_URL = "https://github.com/example/repo/pull/33";
 
@@ -341,5 +342,109 @@ describe("attemptFailureOf", () => {
     expect(
       attemptFailureOf({ ...FAILED, result: "canceled" }, false, "canceled"),
     ).toBeUndefined();
+  });
+});
+
+describe("attemptPostNote", () => {
+  type Post = NonNullable<NonNullable<Run["reviewPost"]>["post"]>;
+
+  function reviewed(post: Partial<Post> | null, enabled = true) {
+    return {
+      reviewPost: {
+        enabled,
+        trigger: "label" as const,
+        followsHeadSha: null,
+        rereviewsLeft: 3,
+        rereviewLimit: 3,
+        lineComments: null,
+        readsCheck: null,
+        readCount: 0,
+        post:
+          post === null
+            ? null
+            : {
+                state: "posted" as const,
+                reason: null,
+                attempts: 1,
+                final: false,
+                unwatched: false,
+                url: null,
+                draft: false,
+                status: null,
+                updatedAt: "2026-12-11T09:00:00.000Z",
+                ...post,
+              },
+      },
+    };
+  }
+
+  test("tells why a review was skipped, in the words of the result tab", () => {
+    expect(
+      attemptPostNote(reviewed({ state: "skipped", reason: "before_enabled" })),
+    ).toBe(
+      "投稿: 投稿しませんでした。このレビューが終わった後に、「レビューの投稿」を入れたためです。",
+    );
+  });
+
+  test("tells why a review was held", () => {
+    expect(attemptPostNote(reviewed({ state: "held", reason: "url" }))).toBe(
+      "投稿: 止めました。レビューに、外を指すリンクがあります。",
+    );
+  });
+
+  test("tells that a review could not be written", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "failed", reason: "rate_limited", attempts: 1 }),
+      ),
+    ).toBe(
+      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて、試し直します。",
+    );
+  });
+
+  test("tells that a draft was discarded on GitHub", () => {
+    expect(attemptPostNote(reviewed({ state: "discarded" }))).toStartWith(
+      "投稿: 下書きとして書きましたが、GitHub で捨てられました。",
+    );
+  });
+
+  test("tells that the outcome of a write is unknown", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "unknown", reason: "unknown_outcome" }),
+      ),
+    ).toStartWith("投稿: 書けたか分かりません。");
+  });
+
+  test("tells that the post waits for a pending review", () => {
+    expect(
+      attemptPostNote(reviewed({ state: "waiting_pending_review" })),
+    ).toStartWith("投稿: 待っています。");
+  });
+
+  test("leaves out the lines that follow the first sentence", () => {
+    expect(
+      attemptPostNote(
+        reviewed({ state: "failed", reason: null, status: "failed" }),
+      ),
+    ).not.toContain("コミットステータス");
+  });
+
+  test.each<Post["state"]>(["posting", "posted", "posted_draft"])(
+    "says nothing of a review that was written (%s)",
+    (state) => {
+      expect(attemptPostNote(reviewed({ state }))).toBeUndefined();
+    },
+  );
+
+  test.each<[string, boolean]>([
+    ["the posting is off", false],
+    ["the posting is on and not applied yet", true],
+  ])("says nothing without a post record when %s", (_case, enabled) => {
+    expect(attemptPostNote(reviewed(null, enabled))).toBeUndefined();
+  });
+
+  test("says nothing of a run that is not a review", () => {
+    expect(attemptPostNote({ reviewPost: null })).toBeUndefined();
   });
 });

@@ -13,6 +13,7 @@ import {
   currentPullRequestOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { formatUsd, runTimeText } from "@/shared/duration";
+import { REVIEW_POST_LABEL, reviewPostFacts } from "@/shared/review-post-text";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
@@ -115,8 +116,8 @@ export function attemptFigures(
   run: {
     readonly result: RunResult;
     readonly startedAt: string;
-    readonly activeMs: number;
     readonly finishedAt: string | null;
+    readonly activeMs: number;
     readonly pausedMs: number;
     readonly costUsd: number;
   },
@@ -143,6 +144,37 @@ export function attemptPullRequestOf(
   return pullRequest === undefined || pullRequest.url === currentPrUrl
     ? undefined
     : pullRequest;
+}
+
+// 投稿の状態のうち、レビューが GitHub に書かれていない(書けたか確かめられていない)もの。
+// 書いている途中(`posting`)と、書けたもの(`posted`、`posted_draft`)は、状況のタブに何も足さない。
+const UNPOSTED_STATES: ReadonlySet<string> = new Set([
+  "held",
+  "skipped",
+  "failed",
+  "discarded",
+  "unknown",
+  "waiting_pending_review",
+]);
+
+/**
+ * レビューの回が書かれていないとき、見出しの下に出す、投稿の状態の一行を決める。
+ *
+ * 文は、結果のタブの「投稿」の行の最初の文(`reviewPostFacts`)と同じである。理由が回に残るので、やり直しで報告が破棄された回でも読める。
+ * 書けた回と、書いている途中の回には出さない。投稿の記録がない回(投稿が切れていたか、まだ書いていない)にも出さない。
+ *
+ * @param run 回の、レビューの投稿の状態。レビューの実行でなければ null。
+ * @returns 「投稿: 」で始まる一行。出さないときは undefined。
+ */
+export function attemptPostNote(
+  run: Pick<Run, "reviewPost">,
+): string | undefined {
+  const { reviewPost } = run;
+  if (reviewPost === null || reviewPost.post === null) return undefined;
+  if (!UNPOSTED_STATES.has(reviewPost.post.state)) return undefined;
+  // 最初の文だけを使う。文の並びは、いつも1つ以上ある。
+  const first = reviewPostFacts(reviewPost).lines.slice(0, 1).join("");
+  return `${REVIEW_POST_LABEL}: ${first}`;
 }
 
 /**
