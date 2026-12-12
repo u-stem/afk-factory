@@ -234,7 +234,8 @@ function collectRects(
   };
   for (const element of Array.from(document.querySelectorAll("time"))) {
     for (const box of Array.from(element.getClientRects())) add(box, rects);
-  } // レビューした版(コミットの短い名前)は、見本の PR のコミットごとに、撮るたびに変わる。
+  }
+  // レビューした版(コミットの短い名前)は、見本の PR のコミットごとに、撮るたびに変わる。
   // 全文(40 桁)を `title` に持つ `code` 要素だけを、時刻と同じく除く。
   for (const element of Array.from(document.querySelectorAll("code[title]"))) {
     if (!/^[0-9a-f]{40}$/.test(element.getAttribute("title") ?? "")) continue;
