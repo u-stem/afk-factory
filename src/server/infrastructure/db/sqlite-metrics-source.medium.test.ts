@@ -140,6 +140,7 @@ describe("createSqliteMetricsSource", () => {
         fixCount: 1,
         createdAt: CREATED_AT.getTime(),
         reviewedAt: INSIDE.getTime(),
+        inReviewMs: LATER.getTime() - INSIDE.getTime(),
       },
     ]);
   });
@@ -184,6 +185,145 @@ describe("createSqliteMetricsSource", () => {
     });
 
     expect(read().pullRequests[0]?.reviewedAt).toBeNull();
+  });
+
+  describe("the time a pull request waited in review", () => {
+    const HOUR = 60 * 60 * 1000;
+    const BASE = INSIDE.getTime();
+
+    function at(hours: number): Date {
+      return new Date(BASE + hours * HOUR);
+    }
+
+    function move(
+      runId: string,
+      change: { from: string; to: string; hours: number; reason: string },
+    ) {
+      addChange("item-a", runId, {
+        from: change.from,
+        to: change.to,
+        at: at(change.hours),
+        reason: change.reason,
+        actor: "factory",
+      });
+    }
+
+    function review(runId: string, hours: number) {
+      move(runId, {
+        from: "running",
+        to: "in_review",
+        hours,
+        reason: "pr_created",
+      });
+    }
+
+    function end(runId: string, hours: number, reason = "pr_merged") {
+      move(runId, {
+        from: "in_review",
+        to: reason === "pr_merged" ? "done" : "canceled",
+        hours,
+        reason,
+      });
+    }
+
+    function waits() {
+      return read({ since: null, until: null }).pullRequests.map(
+        (pr) => pr.inReviewMs,
+      );
+    }
+
+    test("takes the whole time of a plain merge", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      review("run-1", 0);
+      end("run-1", 5);
+
+      expect(waits()).toEqual([5 * HOUR]);
+    });
+
+    test("takes the time of a closed pull request", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      review("run-1", 0);
+      end("run-1", 2, "pr_closed");
+
+      expect(waits()).toEqual([2 * HOUR]);
+    });
+
+    test("leaves out the time a fix request round trip took", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      addRun("run-fix", "item-a", at(1), { result: "succeeded" });
+      review("run-1", 0);
+      move("run-fix", {
+        from: "in_review",
+        to: "running",
+        hours: 1,
+        reason: "change_requested",
+      });
+      move("run-fix", {
+        from: "running",
+        to: "in_review",
+        hours: 4,
+        reason: "pr_updated",
+      });
+      end("run-1", 6);
+
+      expect(waits()).toEqual([3 * HOUR]);
+    });
+
+    test("adds nothing for the tail when the pull request ended during a fix", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      addRun("run-fix", "item-a", at(1), { result: "canceled" });
+      review("run-1", 0);
+      move("run-fix", {
+        from: "in_review",
+        to: "running",
+        hours: 1,
+        reason: "change_requested",
+      });
+      move("run-1", {
+        from: "running",
+        to: "done",
+        hours: 8,
+        reason: "pr_merged",
+      });
+
+      expect(waits()).toEqual([HOUR]);
+    });
+
+    test("keeps the pull requests of one work item apart", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      addRun("run-2", "item-a", at(10), { result: "succeeded", prNumber: 8 });
+      review("run-1", 0);
+      end("run-1", 2, "pr_closed");
+      review("run-2", 10);
+      end("run-2", 14);
+
+      expect(waits()).toEqual([2 * HOUR, 4 * HOUR]);
+    });
+
+    test("keeps a later pull request out when the times are equal", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      addRun("run-2", "item-a", INSIDE, { result: "succeeded", prNumber: 8 });
+      review("run-1", 0);
+      end("run-1", 3, "pr_closed");
+      review("run-2", 3);
+      end("run-2", 9);
+
+      expect(waits()).toEqual([3 * HOUR, 6 * HOUR]);
+    });
+
+    test("has no time without the history of the move to review", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+      end("run-1", 5);
+
+      expect(waits()).toEqual([null]);
+    });
   });
 
   test("reads the reason of a pull request closed in the period", () => {

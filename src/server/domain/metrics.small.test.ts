@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   computeMetrics,
+  inReviewMs,
   type MetricsInput,
   type PullRequestOutcome,
   type StartedRun,
+  type StatusStep,
 } from "@/server/domain/metrics";
 
 const HOUR = 60 * 60 * 1000;
@@ -32,6 +34,7 @@ function merged(
     fixCount: 0,
     createdAt: 0,
     reviewedAt: HOUR,
+    inReviewMs: 3 * HOUR,
   };
 }
 
@@ -296,6 +299,33 @@ describe("computeMetrics", () => {
     expect(metrics.medianMsToPullRequest).toBe(HOUR);
   });
 
+  test.each([
+    ["an odd count", [1, 3, 2], 2 * HOUR],
+    ["an even count", [1, 2, 3, 4], 2.5 * HOUR],
+    ["no pull request", [], null],
+  ])(
+    "takes the median time the pull requests waited in review (%s)",
+    (_case, hours, expected) => {
+      const pullRequests = hours.map((hour) => ({
+        ...merged(),
+        inReviewMs: hour * HOUR,
+      }));
+
+      expect(computeMetrics({ ...EMPTY, pullRequests }).medianMsInReview).toBe(
+        expected,
+      );
+    },
+  );
+
+  test("leaves out a pull request without the time it waited in review", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [{ ...merged(), inReviewMs: null }, merged()],
+    });
+
+    expect(metrics.medianMsInReview).toBe(3 * HOUR);
+  });
+
   test("shares the cost and the active time of the merged items among the merges", () => {
     const metrics = computeMetrics({
       ...EMPTY,
@@ -319,5 +349,102 @@ describe("computeMetrics", () => {
       cost: metrics.costUsdPerMerge,
       active: metrics.activeMsPerMerge,
     }).toEqual({ cost: null, active: null });
+  });
+});
+
+function step(id: number, toStatus: string, atHour: number): StatusStep {
+  return { id, toStatus, at: atHour * HOUR };
+}
+
+describe("inReviewMs", () => {
+  test("adds up the time from the move to review to the end", () => {
+    const history = [
+      step(1, "running", 0),
+      step(2, "in_review", 1),
+      step(3, "done", 4),
+    ];
+
+    expect(inReviewMs(history, 2, 3)).toBe(3 * HOUR);
+  });
+
+  test("leaves out the time a fix request was running", () => {
+    const history = [
+      step(1, "in_review", 1),
+      step(2, "running", 2),
+      step(3, "in_review", 5),
+      step(4, "done", 6),
+    ];
+
+    expect(inReviewMs(history, 1, 4)).toBe(2 * HOUR);
+  });
+
+  test("leaves out the time a fix request was paused", () => {
+    const history = [
+      step(1, "in_review", 1),
+      step(2, "running", 2),
+      step(3, "paused", 3),
+      step(4, "running", 4),
+      step(5, "in_review", 5),
+      step(6, "canceled", 7),
+    ];
+
+    expect(inReviewMs(history, 1, 6)).toBe(3 * HOUR);
+  });
+
+  test("adds nothing for the tail when the pull request ended during a fix", () => {
+    const history = [
+      step(1, "in_review", 1),
+      step(2, "running", 2),
+      step(3, "done", 9),
+    ];
+
+    expect(inReviewMs(history, 1, 3)).toBe(HOUR);
+  });
+
+  test("keeps the rows before the move to review out", () => {
+    const history = [
+      step(1, "in_review", 0),
+      step(2, "canceled", 1),
+      step(3, "todo", 2),
+      step(4, "in_review", 5),
+      step(5, "done", 6),
+    ];
+
+    expect(inReviewMs(history, 4, 5)).toBe(HOUR);
+  });
+
+  test("keeps the rows after the end out", () => {
+    const history = [
+      step(1, "in_review", 1),
+      step(2, "canceled", 2),
+      step(3, "in_review", 3),
+      step(4, "done", 9),
+    ];
+
+    expect(inReviewMs(history, 1, 2)).toBe(HOUR);
+  });
+
+  test("counts rows of the same time in the order of their ids", () => {
+    const history = [
+      step(1, "in_review", 1),
+      step(2, "done", 1),
+      step(3, "in_review", 1),
+    ];
+
+    expect(inReviewMs(history, 1, 2)).toBe(0);
+  });
+
+  test.each([
+    ["the move to review is not in the history", 9, 3],
+    ["the end is not in the history", 1, 9],
+    ["the end comes before the move to review", 3, 1],
+  ])("has no time when %s", (_case, fromId, endId) => {
+    const history = [
+      step(1, "in_review", 1),
+      step(2, "running", 2),
+      step(3, "done", 3),
+    ];
+
+    expect(inReviewMs(history, fromId, endId)).toBeNull();
   });
 });
