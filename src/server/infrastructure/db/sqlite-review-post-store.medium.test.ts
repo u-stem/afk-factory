@@ -861,6 +861,17 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     ).toEqual([['[{"index":1,"path":"src/b.ts","line":8}]']]);
   });
 
+  test("keeps an empty inline plan apart from no plan", () => {
+    addReview();
+    store.begin(target(), NOW, []);
+
+    expect(
+      db.values(
+        sql`SELECT inline_findings FROM pull_request_review_posts WHERE id = 'post-1'`,
+      ),
+    ).toEqual([["[]"]]);
+  });
+
   test("treats an inline plan that cannot be read as no plan", () => {
     addReview();
     posted();

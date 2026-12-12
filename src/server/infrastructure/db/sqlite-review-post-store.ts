@@ -11,7 +11,6 @@ import {
   ne,
   or,
 } from "drizzle-orm";
-import { z } from "zod";
 
 import type {
   PostableReview,
@@ -26,13 +25,16 @@ import {
 } from "@/server/domain/pull-request-review";
 import {
   canTryReviewPost,
-  type InlineFinding,
   isReviewPostReason,
   isReviewPostState,
   matchInlineComments,
   type ReviewPost,
   type ReviewStatusState,
 } from "@/server/domain/review-post";
+import {
+  fromInlineFindings,
+  toInlineFindings,
+} from "@/server/infrastructure/db/inline-findings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   githubPullRequests,
@@ -57,35 +59,6 @@ const POSTABLE_STATUSES = ["reported", "done"] as const;
 const MODES: readonly ReviewMode[] = ["executing", "read_only"];
 
 type PostRow = typeof pullRequestReviewPosts.$inferSelect;
-
-// 行のコメントの控えの JSON。形が違う値は、控えを持たないものとして読む。
-const inlineFindingsSchema = z.array(
-  z.object({
-    index: z.number().int().nonnegative(),
-    path: z.string().min(1),
-    line: z.number().int().positive(),
-  }),
-);
-
-// 控えの列の値を読む。空の控えは書かないので、NULL は、控えがないことである。
-function toInlineFindings(raw: string | null): readonly InlineFinding[] | null {
-  if (raw === null) return null;
-  try {
-    const parsed = inlineFindingsSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-// 控えを列の値にする。空なら NULL。
-function fromInlineFindings(
-  inline: readonly InlineFinding[] | undefined,
-): string | null {
-  return inline === undefined || inline.length === 0
-    ? null
-    : JSON.stringify(inline);
-}
 
 // 状態と理由は DB では検査しない文字列なので、読み戻すときに確かめる。
 function toPost(row: PostRow): ReviewPost {
