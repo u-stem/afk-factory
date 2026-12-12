@@ -1488,6 +1488,13 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
+  // 「ストア」の最初の項目が作った PR を、後で、ファクトリーがレビューする(`REVIEW_PULL_REQUESTS.findings`)。
+  // 偽の gh は、PR の番号を作った順に振るので、番号が合っていなければ、2つの項目はリンクしない。
+  if (prNumberOf(settled, review) !== REVIEW_PULL_REQUESTS.findings.number) {
+    throw new Error(
+      `Expected the pull request of the review item to be #${REVIEW_PULL_REQUESTS.findings.number}, got #${prNumberOf(settled, review)}`,
+    );
+  }
   // 結果を読んだ調査を、完了にする。完了の調査の「調査結果」のタブと、終了のタブの行を撮るため。
   await confirmInvestigation(url, investigationDone);
   // 修正の依頼は、枠が空いているうちに出す。依頼は、自動進行が切れていても始まる。

@@ -36,7 +36,7 @@ describe("isReviewPrompt", () => {
 
 describe("reviewTitleOf", () => {
   test("names the item of the pull request that the prompt points at", () => {
-    expect(reviewTitleOf("次の作業項目は、PR #71 のレビューです。読む")).toBe(
+    expect(reviewTitleOf("次の作業項目は、PR #1 のレビューです。読む")).toBe(
       REVIEW_ITEM_TITLES.findings,
     );
   });
