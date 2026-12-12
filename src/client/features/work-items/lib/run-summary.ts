@@ -1,27 +1,4 @@
-import type {
-  RunResult,
-  WorkItemStatus,
-} from "@/client/features/work-items/api/work-items-api";
-/**
- * 経った時間。進行中は今から始めた時刻と一時停止していた時間を引いたもの、ほかは動いていた時間(activeMs)。
- *
- * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)。
- * @param now 今の時刻(エポックからのミリ秒)。
- * @returns 経った時間(ミリ秒)。
- */
-export function elapsedMs(
-  run: {
-    readonly result: RunResult;
-    readonly startedAt: string;
-    readonly activeMs: number;
-    readonly pausedMs: number;
-  },
-  now: number,
-): number {
-  return run.result === "running"
-    ? now - Date.parse(run.startedAt) - run.pausedMs
-    : run.activeMs;
-}
+import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
 
 /**
  * 詳細の右の欄に出す、今の実行を選ぶ。

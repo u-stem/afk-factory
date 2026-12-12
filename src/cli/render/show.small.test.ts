@@ -79,7 +79,8 @@ describe("renderDetail", () => {
         phase: "verifying",
         failureKind: "checks_failed",
         startedAt: "2026-12-03T00:10:00.000Z",
-        activeMs: 5 * 60_000,
+        finishedAt: "2026-12-03T00:15:00.000Z",
+        activeMs: 2 * 60_000,
         costUsd: 0.5,
       }),
     ];
@@ -358,6 +359,22 @@ describe("renderDetail", () => {
 
     expect(lines.at(-1)).toBe(
       "  1 回目  進行中  実装 · 12月7日 12:00 · 20 分 · $1.23",
+    );
+  });
+
+  test("shows the time from the start to the end with the paused time of a finished run", () => {
+    const item = detail({ status: "in_review" });
+    const finished = run({
+      startedAt: "2026-12-07T01:43:00.000Z",
+      finishedAt: "2026-12-07T01:49:00.000Z",
+      activeMs: 104_190,
+      pausedMs: 233_062,
+    });
+
+    const lines = show(item, [finished], [], PLAIN);
+
+    expect(lines.at(-1)).toBe(
+      "  1 回目  成功  実装 · 12月7日 10:43 · 6 分（うち一時停止 3 分） · $1.23",
     );
   });
 

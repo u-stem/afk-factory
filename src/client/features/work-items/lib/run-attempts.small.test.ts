@@ -177,12 +177,13 @@ describe("continuationNoteOf", () => {
 describe("attemptFigures", () => {
   const NOW = Date.parse("2026-12-04T01:12:00.000Z");
 
-  function attempt(result: RunResult) {
+  function attempt(result: RunResult, finishedAt: string | null = null) {
     return {
       result,
       startedAt: "2026-12-04T01:00:00.000Z",
       activeMs: 8 * MINUTE_MS,
       pausedMs: 0,
+      finishedAt,
       costUsd: 1.234,
     };
   }
@@ -191,14 +192,34 @@ describe("attemptFigures", () => {
     expect(attemptFigures(attempt("running"), NOW)).toEqual(["12 分", "$1.23"]);
   });
 
-  test.each<RunResult>(["paused", "succeeded", "failed", "canceled"])(
-    "gives the active time of a stopped attempt without limits (%s)",
+  test("gives the active time of a paused attempt", () => {
+    expect(attemptFigures(attempt("paused"), NOW)).toEqual(["8 分", "$1.23"]);
+  });
+
+  test.each<RunResult>(["succeeded", "failed", "canceled"])(
+    "gives the time from the start to the end of a finished attempt (%s)",
     (result) => {
-      expect(attemptFigures(attempt(result), NOW)).toEqual(["8 分", "$1.23"]);
+      const finishedAt = "2026-12-04T01:06:00.000Z";
+
+      expect(attemptFigures(attempt(result, finishedAt), NOW)).toEqual([
+        "6 分",
+        "$1.23",
+      ]);
     },
   );
 });
 
+test("tells the paused time of a finished attempt", () => {
+  const finished = {
+    ...attempt("succeeded", "2026-12-04T01:06:00.000Z"),
+    pausedMs: 233_062,
+  };
+
+  expect(attemptFigures(finished, NOW)).toEqual([
+    "6 分（うち一時停止 3 分）",
+    "$1.23",
+  ]);
+});
 describe("attemptPullRequestOf", () => {
   const PR_URL = "https://github.com/example/repo/pull/34";
   const OLD_URL = "https://github.com/example/repo/pull/33";

@@ -11,9 +11,8 @@ import {
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
-  elapsedMs,
 } from "@/client/features/work-items/lib/run-summary";
-import { formatMinutes, formatUsd } from "@/shared/duration";
+import { formatUsd, runTimeText } from "@/shared/duration";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
@@ -105,10 +104,10 @@ export function continuationNoteOf(
 /**
  * 回の見出しに添える、時間と金額(`12 分`、`$1.23`)。
  *
- * 時間は、進行中の回は始めてから今までで一時停止していた時間を除いたもの、ほかの回は動いていた時間(`elapsedMs`)。
+ * 時間の決め方は `runTimeText` にある。進行中の回は一時停止を除いた時間、終わった回は始めから終わりまでで、一時停止が1分以上あれば、その長さを添える。
  * 上限は添えない。上限は設定の画面にあり、超えたら実行が理由とともに失敗するため。
  *
- * @param run 実行の結果、始めた時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
+ * @param run 実行の結果、始めた時刻と終わった時刻(ISO 8601)、動いていた時間と一時停止していた時間(ミリ秒)、金額(米ドル)。
  * @param now 今の時刻(エポックからのミリ秒)。
  * @returns 時間と金額の文。
  */
@@ -117,12 +116,13 @@ export function attemptFigures(
     readonly result: RunResult;
     readonly startedAt: string;
     readonly activeMs: number;
+    readonly finishedAt: string | null;
     readonly pausedMs: number;
     readonly costUsd: number;
   },
   now: number,
 ): readonly [time: string, cost: string] {
-  return [formatMinutes(elapsedMs(run, now)), formatUsd(run.costUsd)];
+  return [runTimeText(run, now), formatUsd(run.costUsd)];
 }
 
 /**
