@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_review_posts` の理由と GitHub の列と `status_state`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -205,6 +205,9 @@ export const runs = sqliteTable(
     // マージのコミットの、マージの後の CI の結果。値は domain が決め(`PostMergeCi`)、CHECK を付けない。
     // まだ決まっていないか、マージの後の監視の対象でなければ NULL。決まったら、後から変えない。
     postMergeCi: text("post_merge_ci"),
+    // マージを revert したコミットを、マージの後の見張りが見つけた時刻。UTC のミリ秒。見つけた回の時計の時刻で、コミットの日時ではない。
+    // 見つけていないか、見張っていなければ NULL。見つけたら、後から変えない。
+    revertedAt: integer("reverted_at", { mode: "timestamp_ms" }),
     // 修正の実行が指す、PR を作った実行。NULL なら、PR を作る実行である。
     // 修正の実行は、この実行の作業のフォルダと PR を使う。ON DELETE の動作は付けない。
     originRunId: text("origin_run_id").references(

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { WatchedMerge } from "@/server/application/ports/post-merge-watch-store";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
@@ -23,7 +24,10 @@ function merge(
     repository: "acme/web",
     prNumber: 7,
     mergeCommitSha: runId.padEnd(40, "0"),
+    defaultBranch: "main",
     mergedAt: RECENT,
+    postMergeCi: null,
+    revertedAt: null,
     ...overrides,
   };
 }
@@ -34,13 +38,23 @@ type Options = {
   answers?: Readonly<
     Record<string, GithubAnswer<Map<string, MergeCheckState>>>
   >;
-  stopped?: boolean | "after_first_read";
+  stopped?: boolean | "after_first_read" | "before_turn";
+  /** 複製を最新にした結果。鍵は `<リポジトリ> <ブランチ>`。ないものは、ブランチの先頭 `HEAD` で成功する。 */
+  syncs?: Readonly<Record<string, Awaited<ReturnType<GitWorkspace["sync"]>>>>;
+  /** マージのコミットが、ブランチの先頭の祖先か。鍵はマージのコミット。ないものは祖先である。`throw` なら例外を投げる。 */
+  ancestors?: Readonly<Record<string, boolean | "throw">>;
+  /** マージのコミットより後のコミットのメッセージ。鍵はマージのコミット。ないものは空。 */
+  messages?: Readonly<Record<string, readonly string[]>>;
 };
+
+const HEAD = "9".repeat(40);
 
 // 偽の ports で1回分を組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const reads: [string, readonly string[]][] = [];
   const recorded: [string, PostMergeCi][] = [];
+  const reverted: [string, Date][] = [];
+  const git: string[] = [];
   const listed: number[] = [];
   const logs: string[] = [];
   const errors: unknown[] = [];
@@ -55,6 +69,41 @@ function setUp(options: Options = {}) {
         recorded.push([runId, result]);
         return true;
       },
+      recordRevert: (runId, at) => {
+        reverted.push([runId, at]);
+        return true;
+      },
+    },
+    git: {
+      sync: async (fullName, branch) => {
+        git.push(`sync ${fullName} ${branch}`);
+        return (
+          options.syncs?.[`${fullName} ${branch}`] ?? {
+            ok: true,
+            defaultBranch: "main",
+            sha: HEAD,
+            branchHead: HEAD,
+          }
+        );
+      },
+      isAncestor: async (fullName, ancestor, descendant) => {
+        git.push(`isAncestor ${fullName} ${ancestor} ${descendant}`);
+        const answer = options.ancestors?.[ancestor] ?? true;
+        if (answer === "throw") throw new Error("SECRET git output");
+        return answer;
+      },
+      commitsBetween: async (fullName, base, head) => {
+        git.push(`commitsBetween ${fullName} ${base} ${head}`);
+        return (options.messages?.[base] ?? []).map((message, index) => ({
+          sha: String(index).padStart(40, "0"),
+          message,
+        }));
+      },
+    },
+    gitTurn: async (task) => {
+      git.push("turn");
+      if (options.stopped === "before_turn") stopped = true;
+      return task();
     },
     github: {
       readMergeCheckStates: async (fullName, shas) => {
@@ -72,7 +121,7 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { watch, reads, recorded, listed, logs, errors };
+  return { watch, reads, recorded, reverted, git, listed, logs, errors };
 }
 
 function states(
@@ -282,8 +331,15 @@ describe("createWatchMergedPullRequests", () => {
           throw failure;
         },
         recordCi: () => false,
+        recordRevert: () => false,
       },
       github: { readMergeCheckStates: async () => states() },
+      git: {
+        sync: async () => ({ ok: false, detail: "unused" }),
+        isAncestor: async () => false,
+        commitsBetween: async () => [],
+      },
+      gitTurn: (task) => task(),
       clock: { now: () => NOW },
       isStopped: () => false,
       log: () => undefined,
@@ -295,5 +351,295 @@ describe("createWatchMergedPullRequests", () => {
     await watch();
 
     expect(errors).toEqual([failure]);
+  });
+});
+
+describe("createWatchMergedPullRequests looking for reverts", () => {
+  const A = "a".padEnd(40, "0");
+  const B = "b".padEnd(40, "0");
+  const REVERT = `Revert "feat: add it"\n\nThis reverts commit ${A}.`;
+
+  test("writes the time of the round when a later commit reverts the merge", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a")],
+      messages: { [A]: ["fix: something else", REVERT] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([["a", NOW]]);
+  });
+
+  test("writes nothing when no later commit reverts the merge", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a")],
+      messages: { [A]: ["fix: something else"] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([]);
+  });
+
+  test("writes nothing for a commit that reverts another merge", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a")],
+      messages: { [A]: [`This reverts commit ${B}.`] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([]);
+  });
+
+  test("updates the clone of the target branch of the pull request", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a", { defaultBranch: "release/1.x" })],
+    });
+
+    await watch();
+
+    expect(git.filter((call) => call.startsWith("sync"))).toEqual([
+      "sync acme/web release/1.x",
+    ]);
+  });
+
+  test("updates the clone once for several merges of the same repository and branch", async () => {
+    const { watch, git } = setUp({ merges: [merge("a"), merge("b")] });
+
+    await watch();
+
+    expect(git.filter((call) => call.startsWith("sync"))).toHaveLength(1);
+  });
+
+  test("updates the clone of each repository", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+    });
+
+    await watch();
+
+    expect(git.filter((call) => call.startsWith("sync"))).toEqual([
+      "sync acme/web main",
+      "sync acme/api main",
+    ]);
+  });
+
+  test("updates the clone of each branch of a repository", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a"), merge("b", { defaultBranch: "trunk" })],
+    });
+
+    await watch();
+
+    expect(git.filter((call) => call.startsWith("sync"))).toEqual([
+      "sync acme/web main",
+      "sync acme/web trunk",
+    ]);
+  });
+
+  test("searches the commits between the merge and the head that the update returned", async () => {
+    const { watch, git } = setUp({ merges: [merge("a")] });
+
+    await watch();
+
+    expect(git.filter((call) => call.startsWith("commitsBetween"))).toEqual([
+      `commitsBetween acme/web ${A} ${HEAD}`,
+    ]);
+  });
+
+  test("takes the git turn for each group", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+    });
+
+    await watch();
+
+    expect(git.filter((call) => call === "turn")).toHaveLength(2);
+  });
+
+  test("searches nothing when the merge is not in the history of the branch", async () => {
+    const { watch, git, reverted } = setUp({
+      merges: [merge("a")],
+      ancestors: { [A]: false },
+      messages: { [A]: [REVERT] },
+    });
+
+    await watch();
+
+    expect([
+      git.some((call) => call.startsWith("commitsBetween")),
+      reverted,
+    ]).toEqual([false, []]);
+  });
+
+  test("does not look for a revert of a merge that has one already", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a", { revertedAt: RECENT })],
+    });
+
+    await watch();
+
+    expect(git).toEqual([]);
+  });
+
+  test("does not look for a revert of a merge whose target branch is not known", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a", { defaultBranch: null })],
+    });
+
+    await watch();
+
+    expect(git).toEqual([]);
+  });
+
+  test("still reads the checks of a merge that has a revert already", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a", { revertedAt: RECENT })],
+    });
+
+    await watch();
+
+    expect(reads).toEqual([["acme/web", [A]]]);
+  });
+
+  test("still looks for a revert of a merge whose CI result is decided", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a", { postMergeCi: "passed" })],
+      messages: { [A]: [REVERT] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([["a", NOW]]);
+  });
+
+  test("does not read the checks of a merge whose CI result is decided", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a", { postMergeCi: "failed" })],
+    });
+
+    await watch();
+
+    expect(reads).toEqual([]);
+  });
+
+  test("logs a fixed sentence with the repository when the clone cannot be updated", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a")],
+      syncs: { "acme/web main": { ok: false, detail: "SECRET detail" } },
+    });
+
+    await watch();
+
+    expect(logs).toEqual([
+      "Could not update the clone of acme/web to look for reverts",
+    ]);
+  });
+
+  test("goes on to the next repository when a clone cannot be updated", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      syncs: { "acme/web main": { ok: false, detail: "x" } },
+      messages: { [B]: [`This reverts commit ${B}.`] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([["b", NOW]]);
+  });
+
+  test("does not repeat the log when the clone cannot be updated in the next round", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a")],
+      syncs: { "acme/web main": { ok: false, detail: "x" } },
+    });
+
+    await watch();
+    await watch();
+
+    expect(logs).toHaveLength(1);
+  });
+
+  test("searches nothing when the branch is not on origin", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a")],
+      syncs: {
+        "acme/web main": { ok: true, defaultBranch: "main", sha: HEAD },
+      },
+    });
+
+    await watch();
+
+    expect(git.some((call) => call.startsWith("isAncestor"))).toBe(false);
+  });
+
+  test("logs a fixed sentence without the git output when a merge cannot be searched", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a", { prNumber: 7 })],
+      ancestors: { [A]: "throw" },
+    });
+
+    await watch();
+
+    expect(logs).toEqual([
+      "Could not look for a revert of the pull request acme/web#7",
+    ]);
+  });
+
+  test("goes on to the next merge when one cannot be searched", async () => {
+    const { watch, reverted } = setUp({
+      merges: [merge("a"), merge("b")],
+      ancestors: { [A]: "throw" },
+      messages: { [B]: [`This reverts commit ${B}.`] },
+    });
+
+    await watch();
+
+    expect(reverted).toEqual([["b", NOW]]);
+  });
+
+  test("does not hand a search failure to onError", async () => {
+    const { watch, errors } = setUp({
+      merges: [merge("a")],
+      ancestors: { [A]: "throw" },
+    });
+
+    await watch();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("does not log the text of a commit message", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a")],
+      messages: { [A]: [`SECRET text\n\nThis reverts commit ${A}.`] },
+    });
+
+    await watch();
+
+    expect(logs.join("\n")).not.toContain("SECRET");
+  });
+
+  test("does not update a clone when the server stopped while waiting for the turn", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a")],
+      stopped: "before_turn",
+    });
+
+    await watch();
+
+    expect(git.some((call) => call.startsWith("sync"))).toBe(false);
+  });
+
+  test("does not take the turn for the next group after the server is stopped", async () => {
+    const { watch, git } = setUp({
+      merges: [merge("a"), merge("b", { repository: "acme/api" })],
+      stopped: "before_turn",
+    });
+
+    await watch();
+
+    expect(git.filter((call) => call === "turn")).toHaveLength(1);
   });
 });

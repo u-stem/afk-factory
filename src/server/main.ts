@@ -1687,6 +1687,9 @@ const watchMergedPullRequests = createWatcher(
       timeoutMs: GH_ISSUES_TIMEOUT_MS,
       maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
     }),
+    // 向き先のブランチの履歴を探す。ファクトリー専用の複製を、ほかの git と1つずつ流す。
+    git,
+    gitTurn,
     clock: systemClock,
     isStopped: () => stopped,
     log: (message) => {

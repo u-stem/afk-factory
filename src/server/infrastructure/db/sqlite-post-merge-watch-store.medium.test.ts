@@ -56,6 +56,7 @@ function addMerge(
   });
   repository.update(id, {
     prNumber: 7,
+    defaultBranch: "main",
     mergeCommitSha: SHA,
     ...options.changes,
   });
@@ -94,7 +95,10 @@ describe("listWatched", () => {
         repository: "acme/web",
         prNumber: 7,
         mergeCommitSha: SHA,
+        defaultBranch: "main",
         mergedAt: MERGED_AT,
+        postMergeCi: null,
+        revertedAt: null,
       },
     ]);
   });
@@ -134,13 +138,44 @@ describe("listWatched", () => {
     ).toEqual([]);
   });
 
-  test("leaves out a merge whose CI result is already decided", () => {
+  test("returns a merge whose CI result is decided while no revert is found", () => {
     addMerge("run-1", { merged: MERGED_AT });
     db.update(runs).set({ postMergeCi: "passed" }).run();
 
     expect(
+      createSqlitePostMergeWatchStore(db)
+        .listWatched(CREATED_AT.getTime())
+        .map((merge) => merge.postMergeCi),
+    ).toEqual(["passed"]);
+  });
+
+  test("returns a merge whose revert is found while the CI result is not decided", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    db.update(runs).set({ revertedAt: MERGED_AT }).run();
+
+    expect(
+      createSqlitePostMergeWatchStore(db)
+        .listWatched(CREATED_AT.getTime())
+        .map((merge) => merge.revertedAt),
+    ).toEqual([MERGED_AT]);
+  });
+
+  test("leaves out a merge with both results decided", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    db.update(runs).set({ postMergeCi: "none", revertedAt: MERGED_AT }).run();
+
+    expect(
       createSqlitePostMergeWatchStore(db).listWatched(CREATED_AT.getTime()),
     ).toEqual([]);
+  });
+
+  test("throws for a CI result that is not a known value", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    db.update(runs).set({ postMergeCi: "green" }).run();
+
+    expect(() =>
+      createSqlitePostMergeWatchStore(db).listWatched(CREATED_AT.getTime()),
+    ).toThrow("Invalid run row run-1: postMergeCi invalid_value");
   });
 
   test("lists the merges from the oldest ingested", () => {
@@ -195,5 +230,57 @@ describe("recordCi", () => {
     expect(createSqlitePostMergeWatchStore(db).recordCi("nope", "passed")).toBe(
       false,
     );
+  });
+});
+
+describe("recordRevert", () => {
+  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+
+  function revertedAtOf(runId: string) {
+    return db
+      .select({ at: runs.revertedAt })
+      .from(runs)
+      .where(eq(runs.id, runId))
+      .get()?.at;
+  }
+
+  test("writes the time of a run that has none yet", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+
+    createSqlitePostMergeWatchStore(db).recordRevert("run-1", FOUND_AT);
+
+    expect(revertedAtOf("run-1")).toEqual(FOUND_AT);
+  });
+
+  test("answers true when it wrote", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).recordRevert("run-1", FOUND_AT),
+    ).toBe(true);
+  });
+
+  test("keeps the time that was found first", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    const store = createSqlitePostMergeWatchStore(db);
+    store.recordRevert("run-1", FOUND_AT);
+
+    store.recordRevert("run-1", new Date(FOUND_AT.getTime() + 1000));
+
+    expect(revertedAtOf("run-1")).toEqual(FOUND_AT);
+  });
+
+  test("answers false when the time is already written", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    const store = createSqlitePostMergeWatchStore(db);
+    store.recordRevert("run-1", FOUND_AT);
+
+    expect(store.recordRevert("run-1", FOUND_AT)).toBe(false);
+  });
+
+  test("answers false for a run that does not exist", () => {
+    expect(
+      createSqlitePostMergeWatchStore(db).recordRevert("nope", FOUND_AT),
+    ).toBe(false);
   });
 });

@@ -397,7 +397,19 @@
   - 書くのは、NULL のときだけで、決まった値は後から変えない
   - 書く保存先は `recordCi` である
   - 見張る長さを過ぎても NULL なら、NULL のままにする
-  - マージの後の見張りの対象は、`merge_commit_sha` を持ち、状態の履歴の理由 `pr_merged` の時刻が7日以内の実行である
+  - 読み戻すときに、値が3つのどれかであることを確かめる（`isPostMergeCi`）
+    - 合わなければ、行の ID を付けた例外にする
+- `reverted_at` は、マージの後の見張りが書く
+  - 書く時刻は、見つけた回の時計の時刻である
+    - revert したコミットの日時ではない
+  - 書くのは、NULL のときだけで、書いた時刻は後から変えない
+  - 書く保存先は `recordRevert` である
+  - 探し方は、[pipeline.md](../factory/pipeline.md) の「マージの後の見張り」にある
+  - NULL は、見つけていないことで、revert されていないことを保証しない
+- マージの後の見張りの対象は、次の3つを満たす実行である
+  - `merge_commit_sha` を持つ
+  - 状態の履歴の理由 `pr_merged` の時刻が、7日以内である
+  - `post_merge_ci` と `reverted_at` の、どちらかが NULL である
 
 ### change_requests
 

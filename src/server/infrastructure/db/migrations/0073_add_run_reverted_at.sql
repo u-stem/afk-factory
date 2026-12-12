@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `reverted_at` integer;

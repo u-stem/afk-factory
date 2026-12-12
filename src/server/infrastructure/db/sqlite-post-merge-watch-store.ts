@@ -1,6 +1,10 @@
-import { and, asc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
 
-import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
+import type {
+  PostMergeWatchStore,
+  WatchedMerge,
+} from "@/server/application/ports/post-merge-watch-store";
+import { isPostMergeCi } from "@/server/domain/post-merge";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runs, workItemStatusChanges } from "@/server/infrastructure/db/schema";
 
@@ -22,7 +26,10 @@ export function createSqlitePostMergeWatchStore(
           // 条件で NULL を除くので、NULL でない値として読む。
           prNumber: sql<number>`${runs.prNumber}`,
           mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
+          defaultBranch: runs.defaultBranch,
           mergedAt: workItemStatusChanges.changedAt,
+          postMergeCi: runs.postMergeCi,
+          revertedAt: runs.revertedAt,
         })
         .from(runs)
         .innerJoin(
@@ -37,12 +44,21 @@ export function createSqlitePostMergeWatchStore(
             isNotNull(runs.mergeCommitSha),
             isNotNull(runs.prNumber),
             gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
-            isNull(runs.postMergeCi),
+            or(isNull(runs.postMergeCi), isNull(runs.revertedAt)),
           ),
         )
         .orderBy(asc(workItemStatusChanges.changedAt), asc(runs.id))
         .all();
-      return rows;
+      return rows.map((row): WatchedMerge => {
+        const { postMergeCi } = row;
+        // 結果は DB では検査しない文字列なので、読み戻すときに確かめる。
+        if (postMergeCi !== null && !isPostMergeCi(postMergeCi)) {
+          throw new Error(
+            `Invalid run row ${row.runId}: postMergeCi invalid_value`,
+          );
+        }
+        return { ...row, postMergeCi };
+      });
     },
 
     recordCi(runId, result) {
@@ -51,6 +67,17 @@ export function createSqlitePostMergeWatchStore(
           .update(runs)
           .set({ postMergeCi: result })
           .where(and(eq(runs.id, runId), isNull(runs.postMergeCi)))
+          .returning({ id: runs.id })
+          .all().length > 0
+      );
+    },
+
+    recordRevert(runId, at) {
+      return (
+        db
+          .update(runs)
+          .set({ revertedAt: at })
+          .where(and(eq(runs.id, runId), isNull(runs.revertedAt)))
           .returning({ id: runs.id })
           .all().length > 0
       );

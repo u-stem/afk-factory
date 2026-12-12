@@ -1,4 +1,5 @@
 import type { Clock } from "@/server/application/ports/clock";
+import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
 import type {
   PostMergeWatchStore,
@@ -7,9 +8,35 @@ import type {
 import {
   judgePostMergeCi,
   POST_MERGE_WATCH_WINDOW_MS,
+  revertsCommit,
 } from "@/server/domain/post-merge";
 
 export type WatchMergedPullRequests = () => Promise<void>;
+
+// 同じリポジトリと向き先のブランチの、マージの組。
+type Group = {
+  readonly repository: string;
+  readonly branch: string;
+  readonly merges: WatchedMerge[];
+};
+
+// 出した記録のログの置き場。同じ文を、毎回の回で出さないため。メモリだけに持つ。
+function createLogOnce(log: (message: string) => void) {
+  const logged = new Set<string>();
+  let failed = false;
+  return {
+    log(message: string) {
+      failed = true;
+      if (!logged.has(message)) log(message);
+      logged.add(message);
+    },
+    // 回が終わったとき、その回に記録がなければ、出した文を忘れる。直った後にまた起きたときは、出し直すため。
+    endRound() {
+      if (!failed) logged.clear();
+      failed = false;
+    },
+  };
+}
 
 /**
  * マージされた PR を、マージの後もしばらく見張るユースケースを作る。
@@ -19,60 +46,160 @@ export type WatchMergedPullRequests = () => Promise<void>;
  * 1回で、まだ決まっていない結果を、次のとおりに書く。決まった結果は、後から変えない。
  * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
  *   決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
- * 状態を読めなかったとき(回数の上限を含む)は、その回を止める。次の回にまた読む。
- * 読めなかったことのログは、固定の文と、リポジトリの名前だけを書く。同じ文は、続けては出さない。
+ *   状態を読めなかったとき(回数の上限を含む)は、CI の読み出しを止める。次の回にまた読む。
+ * - revert: ファクトリー専用の複製で、PR の向き先のブランチを最新にし(`sync`)、マージのコミットより後のコミットのメッセージを探す。
+ *   決まった文 `This reverts commit <マージのコミットの SHA>` を含むコミットがあれば、その回の時計の時刻を、見つけた時刻として書く(`revertsCommit`)。
+ *   PR の題や本文は、読まない。マージのコミットが向き先のブランチの履歴にないとき(強制 push など)は、見つからなかったものとして扱う。
+ *   リポジトリと向き先のブランチの組ごとに、最新にするのは1回で、複製に触るので、git の順番待ち(`gitTurn`)の中で流す。
+ *   メッセージは外から来た文なので、探すだけにして、書かず、ログに出さず、返さない。
+ * 読めなかったことと、探せなかったことのログは、固定の文と、リポジトリの名前(と PR の番号)だけを書く。同じ文は、続けては出さない。
  * 例外は `onError` に渡し、その回を終える。GitHub と PR には、何も書かない。
  *
- * @param deps 保存先、チェックの状態を読む ports、時刻の ports、サーバーを止めたか、記録の出し先。
+ * @param deps 保存先、チェックの状態を読む ports、git の ports と順番待ち、時刻の ports、サーバーを止めたか、記録の出し先。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createWatchMergedPullRequests(deps: {
-  readonly store: Pick<PostMergeWatchStore, "listWatched" | "recordCi">;
+  readonly store: Pick<
+    PostMergeWatchStore,
+    "listWatched" | "recordCi" | "recordRevert"
+  >;
   readonly github: Pick<GithubMergeChecks, "readMergeCheckStates">;
+  readonly git: Pick<GitWorkspace, "sync" | "isAncestor" | "commitsBetween">;
+  /** 複製に触る git を、ほかの git(着手の確かめ、片付け、PR の取り込み)と1つずつ流す錠。 */
+  readonly gitTurn: <T>(task: () => Promise<T>) => Promise<T>;
   readonly clock: Clock;
   readonly isStopped: () => boolean;
   readonly log: (message: string) => void;
   readonly onError: (error: unknown) => void;
 }): WatchMergedPullRequests {
-  // 出した、読めなかったことのログ。同じ文を、毎回の回で出さないため。メモリだけに持つ。
-  // 読めなかったことのない回が終わったら空にする。直った後にまた起きたときは、出し直す。
-  const logged = new Set<string>();
+  const checkLogs = createLogOnce(deps.log);
+  const revertLogs = createLogOnce(deps.log);
 
-  async function watchChecks(now: Date): Promise<void> {
-    const sinceMs = now.getTime() - POST_MERGE_WATCH_WINDOW_MS;
+  async function watchChecks(
+    merges: readonly WatchedMerge[],
+    now: Date,
+  ): Promise<void> {
     const byRepository = new Map<string, WatchedMerge[]>();
-    for (const merge of deps.store.listWatched(sinceMs)) {
-      const merges = byRepository.get(merge.repository);
-      if (merges === undefined) byRepository.set(merge.repository, [merge]);
-      else merges.push(merge);
+    for (const merge of merges) {
+      const group = byRepository.get(merge.repository);
+      if (group === undefined) byRepository.set(merge.repository, [merge]);
+      else group.push(merge);
     }
-    for (const [repository, merges] of byRepository) {
-      if (deps.isStopped()) return;
-      const answer = await deps.github.readMergeCheckStates(
-        repository,
-        merges.map((merge) => merge.mergeCommitSha),
+    try {
+      for (const [repository, group] of byRepository) {
+        if (deps.isStopped()) return;
+        const answer = await deps.github.readMergeCheckStates(
+          repository,
+          group.map((merge) => merge.mergeCommitSha),
+        );
+        if (!answer.ok) {
+          checkLogs.log(
+            `Could not read the check state of the merge commits of ${repository} (${answer.failure})`,
+          );
+          return;
+        }
+        for (const merge of group) {
+          const state = answer.value.get(merge.mergeCommitSha);
+          // 引けなかったコミットは、状態が分からないものとして、何も変えない。
+          if (state === undefined) continue;
+          const result = judgePostMergeCi(state, merge.mergedAt, now);
+          if (result !== null) deps.store.recordCi(merge.runId, result);
+        }
+      }
+    } finally {
+      checkLogs.endRound();
+    }
+  }
+
+  // 1つのマージの後に、revert のコミットがあるか。向き先のブランチの履歴に、マージのコミットがなければ、ないものとして扱う。
+  async function isReverted(
+    repository: string,
+    head: string,
+    merge: WatchedMerge,
+  ): Promise<boolean> {
+    if (!(await deps.git.isAncestor(repository, merge.mergeCommitSha, head))) {
+      return false;
+    }
+    const commits = await deps.git.commitsBetween(
+      repository,
+      merge.mergeCommitSha,
+      head,
+    );
+    return commits.some((commit) =>
+      revertsCommit(commit.message, merge.mergeCommitSha),
+    );
+  }
+
+  // 1組のリポジトリと向き先のブランチを、複製の順番待ちの中で調べる。
+  async function watchGroup(group: Group, now: Date): Promise<void> {
+    if (deps.isStopped()) return;
+    const synced = await deps.git.sync(group.repository, group.branch);
+    if (!synced.ok) {
+      revertLogs.log(
+        `Could not update the clone of ${group.repository} to look for reverts`,
       );
-      if (!answer.ok) {
-        const message = `Could not read the check state of the merge commits of ${repository} (${answer.failure})`;
-        if (!logged.has(message)) deps.log(message);
-        logged.add(message);
-        return;
-      }
-      for (const merge of merges) {
-        const state = answer.value.get(merge.mergeCommitSha);
-        // 引けなかったコミットは、状態が分からないものとして、何も変えない。
-        if (state === undefined) continue;
-        const result = judgePostMergeCi(state, merge.mergedAt, now);
-        if (result !== null) deps.store.recordCi(merge.runId, result);
-      }
+      return;
     }
-    logged.clear();
+    // origin に向き先のブランチがなければ、探す履歴がない。
+    if (synced.branchHead === undefined) return;
+    const head = synced.branchHead;
+    for (const merge of group.merges) {
+      let reverted: boolean;
+      try {
+        reverted = await isReverted(group.repository, head, merge);
+      } catch {
+        // 例外の文は書かない。git の出力を、ログに出さないため。
+        revertLogs.log(
+          `Could not look for a revert of the pull request ${group.repository}#${merge.prNumber}`,
+        );
+        continue;
+      }
+      if (reverted) deps.store.recordRevert(merge.runId, now);
+    }
+  }
+
+  async function watchReverts(
+    merges: readonly WatchedMerge[],
+    now: Date,
+  ): Promise<void> {
+    const groups = new Map<string, Group>();
+    for (const merge of merges) {
+      // 向き先を知らないマージは、どのブランチの履歴を探すか決められない。
+      if (merge.defaultBranch === null) continue;
+      const key = `${merge.repository}\0${merge.defaultBranch}`;
+      const group = groups.get(key);
+      if (group === undefined) {
+        groups.set(key, {
+          repository: merge.repository,
+          branch: merge.defaultBranch,
+          merges: [merge],
+        });
+      } else group.merges.push(merge);
+    }
+    try {
+      for (const group of groups.values()) {
+        if (deps.isStopped()) return;
+        await deps.gitTurn(() => watchGroup(group, now));
+      }
+    } finally {
+      revertLogs.endRound();
+    }
   }
 
   return async () => {
     if (deps.isStopped()) return;
     try {
-      await watchChecks(deps.clock.now());
+      const now = deps.clock.now();
+      const sinceMs = now.getTime() - POST_MERGE_WATCH_WINDOW_MS;
+      const watched = deps.store.listWatched(sinceMs);
+      await watchChecks(
+        watched.filter((merge) => merge.postMergeCi === null),
+        now,
+      );
+      await watchReverts(
+        watched.filter((merge) => merge.revertedAt === null),
+        now,
+      );
     } catch (error) {
       deps.onError(error);
     }
