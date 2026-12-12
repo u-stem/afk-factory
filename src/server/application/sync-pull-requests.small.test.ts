@@ -132,6 +132,8 @@ type Options = {
   active?: boolean;
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
+  /** マージされた PR の番号ごとの、マージのコミット。ない番号は読めない。 */
+  mergeCommits?: Readonly<Record<number, string>>;
   /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
   mergeables?: Readonly<Record<number, PullRequestMergeable>>;
   /** 開いている PR の番号ごとの、先頭のコミット。ない番号は読めない(null)。 */
@@ -144,6 +146,16 @@ type Options = {
   /** PR の参照を読んだ結果。`throw` なら例外を投げる。省くとエージェントのコミットだけ。 */
   read?: PullRequestCommits | "throw";
 };
+
+// マージされた PR だけが、読めたマージのコミットを持つ。
+function mergeCommitOf(
+  state: PullRequestState,
+  number: number,
+  mergeCommits: Readonly<Record<number, string>> = {},
+): { mergeCommitSha?: string } {
+  const sha = mergeCommits[number];
+  return state === "merged" && sha !== undefined ? { mergeCommitSha: sha } : {};
+}
 
 // 偽の ports で取り込みを組み立て、呼び出しと書き込みを記録する。
 // `calls` には、git の順番待ち、PR の参照の読み出し、状態の移し、worktree の片付けを、起きた順に残す。
@@ -210,7 +222,7 @@ function setUp(options: Options = {}) {
               approved: false,
               autoMerge: false,
             }
-          : { state };
+          : { state, ...mergeCommitOf(state, number, options.mergeCommits) };
       },
     },
     git: {
@@ -296,6 +308,43 @@ describe("createSyncPullRequests", () => {
       ]);
     },
   );
+
+  test("records the merge commit with the commit count when the pull request is merged", async () => {
+    const { sync, statuses } = setUp({
+      states: { 7: "merged" },
+      mergeCommits: { 7: "e".repeat(40) },
+    });
+
+    await sync();
+
+    expect(statuses[0]?.[3].run).toEqual({
+      humanCommitCount: 0,
+      mergeCommitSha: "e".repeat(40),
+    });
+  });
+
+  test("records the merge commit even when the commits could not be counted", async () => {
+    const { sync, statuses } = setUp({
+      states: { 7: "merged" },
+      mergeCommits: { 7: "e".repeat(40) },
+      read: { ok: false, detail: "no ref" },
+    });
+
+    await sync();
+
+    expect(statuses[0]?.[3].run).toEqual({ mergeCommitSha: "e".repeat(40) });
+  });
+
+  test("records no merge commit when the pull request is closed", async () => {
+    const { sync, statuses } = setUp({
+      states: { 7: "closed" },
+      mergeCommits: { 7: "e".repeat(40) },
+    });
+
+    await sync();
+
+    expect(statuses[0]?.[3].run).toBeUndefined();
+  });
 
   test.each(["merged", "closed"] satisfies PullRequestState[])(
     "removes the worktree when the pull request is %s",

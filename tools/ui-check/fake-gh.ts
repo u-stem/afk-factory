@@ -401,10 +401,10 @@ export function pullRequestStateOf(
 }
 
 /**
- * `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest` の出力を作る。
+ * `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit` の出力を作る。
  *
  * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
- * @returns 終わった PR は、状態だけを答える。
+ * @returns 終わった PR は、状態だけを答える。マージのコミット(`mergeCommit`)も答えないので、マージの後の監視は、撮影の中では何も見ない。
  *   開いた PR は、`CONFLICTING` が書かれていれば衝突(`CONFLICTING`)、ほかは衝突していない(`MERGEABLE`)ものとして答える。
  *   取り込み先は、いつも `main`(偽のリポジトリの既定のブランチ)である。
  *   先頭のコミット(`headRefOid`)は答えない。サーバーは null として読み、ファクトリーが push したコミットとは確かめられないものとして扱う。

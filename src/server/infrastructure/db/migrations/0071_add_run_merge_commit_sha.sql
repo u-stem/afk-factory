@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `merge_commit_sha` text;
