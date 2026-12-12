@@ -773,6 +773,36 @@ describe("createUpdateWorkItem for the cause of a bug", () => {
     });
   });
 
+  test("writes null for a deleted cause when the kind leaves a bug", () => {
+    const { updateWorkItem, updates } = setUp({
+      ...BUG,
+      causedBy: "item-gone",
+    });
+
+    updateWorkItem("item-a", { kind: "feature" });
+
+    expect(updates.map((update) => update.values.causedBy)).toEqual([null]);
+  });
+
+  test("locks the change of the kind away from a bug with a visible cause", () => {
+    const { updateWorkItem } = setUp(
+      { ...BUG, causedBy: "item-cause" },
+      null,
+      [],
+      false,
+      undefined,
+      PRODUCT,
+      null,
+      [CAUSE],
+    );
+
+    expect(updateWorkItem("item-a", { kind: "feature" })).toEqual({
+      ok: false,
+      reason: "invalid",
+      errors: [{ field: "causedBy", code: "locked" }],
+    });
+  });
+
   test("lets the MCP entry set the cause of an item that waits for input", () => {
     const { updateWorkItem } = setUp(
       { ...BUG, status: "awaiting_input" },

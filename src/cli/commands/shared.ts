@@ -156,9 +156,13 @@ export async function chooseProduct(
  * @param errors API が 400 で返した誤り。洗った型(`Safe`)でだけ受ける。
  */
 export function fieldErrorsFailure(errors: Safe<FieldErrors>): CliError {
-  const lines = errors.map(
-    (error) => `${labelOfField(error.field)}: ${describeFieldError(error)}`,
-  );
+  const lines = errors.map((error) => {
+    const text = `${labelOfField(error.field)}: ${describeFieldError(error)}`;
+    // 画面は種別を替えるときに結びを自分で外すので、外す手段を示すのは、結びを外せる CLI だけにする。
+    return error.field === "causedBy" && error.code === "locked"
+      ? `${text}（--no-caused-by で外せます）`
+      : text;
+  });
   return failure("入力に誤りがあります。", lines.join("\n"));
 }
 

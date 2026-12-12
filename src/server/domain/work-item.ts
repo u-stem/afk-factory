@@ -637,7 +637,8 @@ export type ValidWorkItemChanges = {
  * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
- * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、原因の項目の誤りで断る。
+ * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
+ * ただし、結んだ原因の項目が削除されていて見えないときは、断らずに、同じ更新で結びを外す。
  *
  * @param input 確かめる変更。
  * @param item 今の作業項目。プロダクトを送らなかったときに、今のプロダクトを知るのに使う。状態、続きのある中止か、今の値は、変えられるかを決めるのに使う。
@@ -728,20 +729,36 @@ export function validateWorkItemChanges(
     description !== undefined &&
     description !== item.description;
 
-  // 変えた後の種別が不具合以外で、原因の項目が残るときは断る。送った値が今と違うときは、結べるかも確かめる。
+  // 送った値が今と違うときは、結べるかを確かめる。
   // 今と同じ値は、結べるかを確かめない。原因の項目が、結んだ後に削除されていても、ほかの値を変えられるようにするため。
   const nextKind = kindIsValid ? (kind ?? item.kind) : undefined;
+  // 原因の項目を送らずに、不具合から別の種別へ変えるとき。
+  // 結んだ原因の項目が見えるなら、外してから変えるよう断る(`locked`)。
+  // 原因の項目を削除してあれば、詳細には出ず、外す手段がないので、同じ更新で外す。
+  const keptCause =
+    nextKind !== undefined &&
+    nextKind !== "bug" &&
+    item.kind === "bug" &&
+    causedBy === undefined
+      ? (item.causedBy ?? null)
+      : null;
+  const clearsHiddenCause =
+    keptCause !== null && findCause(keptCause) === undefined;
   const causeIssues =
     nextKind === undefined
       ? []
-      : causeErrors(
-          {
-            kind: nextKind,
-            causedBy: causedBy === undefined ? item.causedBy : causedBy,
-          },
-          findCause,
-          item,
-        );
+      : keptCause !== null
+        ? clearsHiddenCause
+          ? []
+          : locked("causedBy")
+        : causeErrors(
+            {
+              kind: nextKind,
+              causedBy: causedBy === undefined ? item.causedBy : causedBy,
+            },
+            findCause,
+            item,
+          );
 
   const errors = [
     ...(title === undefined
@@ -770,7 +787,11 @@ export function validateWorkItemChanges(
       ...(description === undefined ? {} : { description }),
       ...(productId === undefined ? {} : { productId }),
       ...(repository === undefined ? {} : { repository }),
-      ...(causedBy === undefined ? {} : { causedBy }),
+      ...(clearsHiddenCause
+        ? { causedBy: null }
+        : causedBy === undefined
+          ? {}
+          : { causedBy }),
     },
   };
 }

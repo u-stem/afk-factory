@@ -236,7 +236,8 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
   - `afkctl edit <項目> --caused-by <項目>` で、足した後にも結べます
     - 外すときは `--no-caused-by` です
     - 種別を `bug` 以外に変えるときは、同時に `--no-caused-by` を付けます
-      - 付けないと、原因の項目の誤りとして断ります
+      - 付けないと、原因の項目を外すよう伝えて断ります
+      - 結んだ原因の項目を削除してあるときは、付けなくても変えられます
 - 説明は、`--description` の文か、`--description-file` のファイルで渡します
   - `--description-file -` は、標準入力から読みます
   - ファイルの相対パスは、呼んだ場所から読みます

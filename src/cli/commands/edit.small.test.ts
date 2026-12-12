@@ -499,6 +499,20 @@ describe("afkctl edit", () => {
     expect(result.stderr).toContain("原因の項目: ");
   });
 
+  test("tells how to remove the cause when the kind leaves a bug with it", async () => {
+    const result = await cli(["edit", "16", "--kind", "feature"], {
+      ...ROUTES,
+      [`PATCH /api/work-items/${ITEM.id}`]: json(
+        { errors: [{ field: "causedBy", code: "locked" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain(
+      "原因の項目: 原因の項目を外してから、種別を変えてください。（--no-caused-by で外せます）",
+    );
+  });
+
   test("reads the description from the standard input", async () => {
     const result = await cli(
       ["edit", "16", "--description-file", "-"],

@@ -106,7 +106,8 @@ Claude に、消す操作として伝わります。
   - `update_work_item` の `causedBy` に null を渡すと、結びを外します
   - 結べるのは、種別が `bug` の項目だけです
     - 種別を `bug` 以外に変えるときは、同時に `causedBy` に null を渡します
-    - 渡さないと、欄 `causedBy` の `invalid_value` で断ります
+    - 渡さないと、欄 `causedBy` の `locked` で断ります
+    - 結んだ原因の項目を削除してあるときは、断らずに結びを外します
   - 結ぶ先は、削除していない、機能、不具合、改善の項目です
     - 自分自身は結べません
     - 結べない項目も、欄 `causedBy` の `invalid_value` で断ります

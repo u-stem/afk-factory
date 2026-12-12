@@ -1905,15 +1905,25 @@ describe("assembled work item cause API", () => {
     });
   });
 
-  test("rejects changing a bug to another kind while it keeps its cause", async () => {
+  test("locks changing a bug to another kind while it keeps a visible cause", async () => {
     const causeId = await addItem();
     const id = await addBug({ causedBy: causeId });
 
     const response = await patch(id, { kind: "feature" });
 
     expect(await response.json()).toEqual({
-      errors: [{ field: "causedBy", code: "invalid_value" }],
+      errors: [{ field: "causedBy", code: "locked" }],
     });
+  });
+
+  test("changes a bug to another kind and clears a cause that was deleted", async () => {
+    const causeId = await addItem();
+    const id = await addBug({ causedBy: causeId });
+    expectNoContent(await remove(causeId));
+
+    expectNoContent(await patch(id, { kind: "feature" }));
+
+    expect(causeOf(id)).toBeNull();
   });
 
   test("changes a bug to another kind when the cause is removed with it", async () => {

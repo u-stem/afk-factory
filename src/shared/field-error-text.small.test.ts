@@ -42,6 +42,11 @@ describe("describeFieldError", () => {
       "初期設定と調査の種別はあとから変えられません。",
     ],
     [
+      "locked cause",
+      { field: "causedBy", code: "locked" },
+      "原因の項目を外してから、種別を変えてください。",
+    ],
+    [
       "locked title",
       { field: "title", code: "locked" },
       "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。",

@@ -1529,10 +1529,49 @@ describe("the cause of a bug when it is changed", () => {
     expect(result).toEqual({ ok: false, errors: CAUSED_BY_INVALID });
   });
 
-  test("rejects the change of the kind away from a bug that keeps its cause", () => {
+  test("locks the change of the kind away from a bug that keeps a visible cause", () => {
     const result = validateWorkItemChanges(
       { kind: "feature" },
       bugWithCause(CAUSE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      errors: [{ field: "causedBy", code: "locked" }],
+    });
+  });
+
+  test("removes the cause that cannot be seen when the kind leaves a bug", () => {
+    const result = validateWorkItemChanges(
+      { kind: "feature" },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "feature", causedBy: null },
+    });
+  });
+
+  test("keeps a cause that cannot be seen when the kind stays a bug", () => {
+    const result = validateWorkItemChanges(
+      { title: "New" },
+      bugWithCause(GONE_ID),
+      repositoriesOf,
+      findCause,
+    );
+
+    expect(result).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test("rejects a cause sent with a kind that is not a bug even when the stored one is hidden", () => {
+    const result = validateWorkItemChanges(
+      { kind: "feature", causedBy: CAUSE_ID },
+      bugWithCause(GONE_ID),
       repositoriesOf,
       findCause,
     );
