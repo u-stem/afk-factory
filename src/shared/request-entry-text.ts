@@ -177,7 +177,7 @@ export const COMMENT_INTAKE_NOTICES = {
     kind: "paused",
     title: "人の依頼を挟まない実行が続いたため止めています",
     detail:
-      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すか、「衝突の解消を頼む」を押すと再開します。",
+      "GitHub のコメントの受け取りと、衝突の自動の解消を止めています。修正依頼か質問を出すと再開します。",
   },
   paused_head: {
     kind: "paused",

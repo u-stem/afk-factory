@@ -2063,9 +2063,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.join("\n")).toContain(
-        "修正依頼か質問を出すか、「衝突の解消を頼む」を押すと再開します。",
-      );
+      expect(lines.join("\n")).toContain("修正依頼か質問を出すと再開します。");
     });
 
     test("tells how to resume after a push of someone else", () => {
