@@ -157,6 +157,19 @@ export function launchLabelOf(
     : phaseText(phase, 0, undefined, kind);
 }
 
+/** 区切りが、いま動いている起動か。進行中の実行の、最後の起動で、終了の件がまだない区切り。 */
+function isRunningSection(input: {
+  readonly members: readonly SectionMember[];
+  readonly running: boolean;
+  readonly last: boolean;
+}): boolean {
+  return (
+    input.running &&
+    input.last &&
+    !input.members.some((member) => member.entry.kind === "end")
+  );
+}
+
 /** 閉じた区切りの見出しに添える印。 */
 export type SectionMark = "running" | "ended_error" | "has_error";
 
@@ -180,7 +193,7 @@ export function sectionMarksOf(input: {
     return ["ended_error"];
   }
   const marks: SectionMark[] = [];
-  if (input.running && input.last && ends.length === 0) marks.push("running");
+  if (isRunningSection(input)) marks.push("running");
   if (
     input.members.some(
       (member) =>
@@ -527,17 +540,80 @@ export function logEntryKey(runId: string, entryId: string): string {
 }
 
 /**
- * 起動の区切りを閉じた状態の鍵を作る。件の鍵と、重ならない。
+ * 起動の区切りを開閉した状態の鍵を作る。件の鍵と、重ならない。
  *
- * 件の開閉の鍵と同じ集合に入れるが、意味は逆である。鍵が入っていれば、区切りは閉じている。区切りは、初めは開いている。
- * 区切りの鍵は、起動の件の `id`(出力のファイルの中の、起動の行の位置)で、読む範囲が動いても変わらない。
+ * 件の開閉の鍵と同じ表に入れる。区切りの鍵は、起動の件の `id`(出力のファイルの中の、起動の行の位置)で、読む範囲が動いても変わらない。
  *
  * @param runId 見せている実行の ID。
  * @param launchId 起動の件の鍵(`WorkLogEntry` の `id`)。
- * @returns 閉じた区切りの集合に入れる鍵。
+ * @returns 開閉の状態の表に入れる鍵。
  */
 export function logSectionKey(runId: string, launchId: string): string {
   return `${runId}:section:${launchId}`;
+}
+
+/** 起動の区切りの開閉。`open` は開いている区切りの、起動の件の鍵。`record` は、初めて見せた区切りの、状態の表へ書き残す開閉(鍵は `logSectionKey`、値は開いているか)。 */
+export type SectionOpen = {
+  readonly open: ReadonlySet<string>;
+  readonly record: ReadonlyMap<string, boolean>;
+};
+
+/**
+ * 起動の区切りが開いているかを決める。
+ *
+ * 区切りは、初めは閉じている。例外は2つで、区切りが初めて現れた描画で決める。
+ * - いま動いている起動(`sectionMarksOf` の「実行中」)は、開いて始まる。進行中の実行を、読みながら追えるように
+ * - 区切りが1つだけのときは、開いて始まる。畳むものがなく、見出し1行だけでは、タブが空に見える
+ *
+ * 一度見せた区切りは、人が替えるまで変わらない。`record` を、状態の表へ書き残すと、
+ * 起動が終わっても、実行が終わっても、区切りが足されても落ちても、開いた区切りは閉じず、閉じた区切りは開かない。
+ * 開閉の状態の表に鍵があれば、その値が、そのまま開閉になる。
+ *
+ * @param input `runId` は見せている実行の ID。`sections` は区切りの並び(`logBlocksOf`)。`running` は見せている実行が進行中か。`states` は、人が開閉した区切りと、書き残した区切りの表(鍵は `logSectionKey`)。
+ * @returns 開いている区切りと、まだ表にない区切りの、初めの開閉。
+ */
+export function sectionOpenOf(input: {
+  readonly runId: string;
+  readonly sections: readonly LogSection[];
+  readonly running: boolean;
+  readonly states: ReadonlyMap<string, boolean>;
+}): SectionOpen {
+  const { runId, sections, running, states } = input;
+  const open = new Set<string>();
+  const record = new Map<string, boolean>();
+  sections.forEach((section, position) => {
+    const key = logSectionKey(runId, section.launch.id);
+    const stored = states.get(key);
+    const isOpen =
+      stored ??
+      (sections.length === 1 ||
+        isRunningSection({
+          members: section.members,
+          running,
+          last: position === sections.length - 1,
+        }));
+    if (stored === undefined) record.set(key, isOpen);
+    if (isOpen) open.add(section.launch.id);
+  });
+  return { open, record };
+}
+
+/**
+ * 初めて見せた区切りの開閉(`SectionOpen` の `record`)を、開閉の状態の表へ足す。
+ *
+ * 表にある鍵は、人が替えた値かもしれないので、上書きしない。足すものがなければ、同じ表を返す。
+ * 同じ表なら、状態を持つ画面は、描き直さない。
+ *
+ * @param current 今の開閉の状態の表。
+ * @param record 足したい開閉。
+ * @returns 足した新しい表。足すものがなければ `current` そのもの。
+ */
+export function withRecordedStates(
+  current: ReadonlyMap<string, boolean>,
+  record: ReadonlyMap<string, boolean>,
+): ReadonlyMap<string, boolean> {
+  const added = [...record].filter(([key]) => !current.has(key));
+  return added.length === 0 ? current : new Map([...current, ...added]);
 }
 
 /**

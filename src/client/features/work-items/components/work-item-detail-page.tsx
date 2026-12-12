@@ -116,6 +116,7 @@ import {
   locksPlacement,
   showsRepositoryField,
 } from "@/client/features/work-items/lib/work-item-repository";
+import { withRecordedStates } from "@/client/features/work-items/lib/work-log";
 import { useBackTarget } from "@/client/hooks/use-back-target";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
@@ -991,18 +992,20 @@ function WorkItemDetailView({
   const toggleAttempt = useCallback((runId: string, open: boolean) => {
     setToggledAttempts((current) => new Map(current).set(runId, open));
   }, []);
-  // 作業ログのタブで人が開いた行と、閉じた起動の区切り。鍵は `<実行の ID>:<行の位置>` と、`<実行の ID>:section:<起動の行の位置>`。画面が持つので、タブを移っても、読み直しても残る。
-  const [openLogEntries, setOpenLogEntries] = useState<ReadonlySet<string>>(
-    () => new Set(),
+  // 作業ログのタブの、行と起動の区切りの開閉の状態。値は、開いているか。鍵は `<実行の ID>:<行の位置>` と、`<実行の ID>:section:<起動の行の位置>`。
+  // 人が開閉した行と区切り、初めて見せた区切りの開閉だけが入る。画面が持つので、タブを移っても、読み直しても残る。
+  const [logStates, setLogStates] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
   );
   const toggleLogEntry = useCallback((key: string, open: boolean) => {
-    setOpenLogEntries((current) => {
-      const next = new Set(current);
-      if (open) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+    setLogStates((current) => new Map(current).set(key, open));
   }, []);
+  const recordLogSections = useCallback(
+    (record: ReadonlyMap<string, boolean>) => {
+      setLogStates((current) => withRecordedStates(current, record));
+    },
+    [],
+  );
   const reduceMotion = usePrefersReducedMotion();
   // 調査結果のタブの目次。報告の章と節を並べる。項目が3つに満たないときと、報告がないときは、出さない(`reportOutlineOf`)。
   // 報告を描けず、代わりの文を出したときも、出さない。代わりの文には、移る先の見出しがないため。
@@ -1312,8 +1315,9 @@ function WorkItemDetailView({
               }
               kind={item.kind}
               log={workLog?.log ?? null}
-              open={openLogEntries}
+              states={logStates}
               onToggle={toggleLogEntry}
+              onRecord={recordLogSections}
               onSelectRun={onSelectLogRun}
               now={now}
             />

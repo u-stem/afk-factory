@@ -15,7 +15,7 @@ import {
   WrenchIcon,
 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
-import { memo, type ReactNode, useId } from "react";
+import { memo, type ReactNode, useId, useLayoutEffect } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { RenderGuard } from "@/client/components/render-guard";
@@ -45,6 +45,7 @@ import {
   type SectionMark,
   sectionMarksOf,
   type SectionMember,
+  sectionOpenOf,
   showsHeadCutNote,
   showsResultSection,
   showsRunPicker,
@@ -578,7 +579,7 @@ function SectionView({
   section,
   label,
   first,
-  collapsed,
+  open,
   marks,
   onToggle,
   sectionKey,
@@ -589,9 +590,9 @@ function SectionView({
   section: LogSection;
   label: string;
   first: boolean;
-  collapsed: boolean;
+  open: boolean;
   marks: readonly SectionMark[];
-  onToggle: (key: string, collapsed: boolean) => void;
+  onToggle: (key: string, open: boolean) => void;
   sectionKey: string;
   /** 見える行が1つでもあるか。ないときは、並びを作らない。 */
   hasRows: boolean;
@@ -615,16 +616,16 @@ function SectionView({
           labelId={labelId}
           timeId={timeId}
           at={section.launch.at}
-          open={!collapsed}
+          open={open}
           marks={marks}
           bodyId={bodyId}
-          onToggle={() => onToggle(sectionKey, !collapsed)}
+          onToggle={() => onToggle(sectionKey, !open)}
           now={now}
         />
         {/* `aria-controls` の先は、閉じている間も残す。 */}
         <div id={bodyId} className="-mx-2">
           <AnimatePresence initial={false}>
-            {!collapsed && hasRows && (
+            {open && hasRows && (
               <HeightReveal key="body">
                 <ol
                   aria-labelledby={
@@ -648,7 +649,7 @@ function SectionView({
 /**
  * 作業ログのタブ。エージェントの出力を、起動ごとの区切りに分けて、古い順に並べる。
  *
- * 区切りは、段階の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、すべて開いている。
+ * 区切りは、段階の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、閉じている(例外は `sectionOpenOf`)。
  * エージェントの文は、Markdown として出す(リンクは押せない文字)。考えと道具の行は、1行にたたんであり、押すと中身が開く。
  * 実行が2つ以上あれば、上に回を選ぶ欄を置く。
  * 進行中の実行では、画面が終わりにいて、いちばん後ろの区切りが開いているとき、増えた行に付いていく(`useFollowBottom`)。
@@ -658,8 +659,9 @@ function SectionView({
  * @param run 見せている実行。実行がなければ null。
  * @param kind 作業項目の種別。区切りの段階の名前を、項目の流れに合わせて書く。
  * @param log 見せている実行の作業ログ。実行がなければ null。
- * @param open 開いている行の鍵(`logEntryKey`)と、閉じている区切りの鍵(`logSectionKey`)。画面が持つので、タブを移っても、読み直しても残る。
- * @param onToggle 行か区切りを開閉したときに、鍵と、集合に入れるか(行は開いたか、区切りは閉じたか)を渡す。描き直しをまたいで同じ関数を渡す。
+ * @param states 行(`logEntryKey`)と区切り(`logSectionKey`)の、開閉の状態の表。値は、開いているか。画面が持つので、タブを移っても、読み直しても残る。表にない行は閉じている。表にない区切りは、`sectionOpenOf` が決める。
+ * @param onToggle 行か区切りを開閉したときに、鍵と、開いたかを渡す。描き直しをまたいで同じ関数を渡す。
+ * @param onRecord 初めて見せた区切りの開閉(鍵は `logSectionKey`、値は開いているか)を渡す。画面は、状態の表へ書き残す。描き直しをまたいで同じ関数を渡す。
  * @param onSelectRun 回を選んだときに、実行の ID を渡す。
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
  */
@@ -668,8 +670,9 @@ export function WorkLogView({
   run,
   kind,
   log,
-  open,
+  states,
   onToggle,
+  onRecord,
   onSelectRun,
   now,
 }: {
@@ -677,8 +680,9 @@ export function WorkLogView({
   run: Pick<Run, "id" | "result"> | null;
   kind: WorkItemKind;
   log: WorkLog | null;
-  open: ReadonlySet<string>;
+  states: ReadonlyMap<string, boolean>;
   onToggle: (key: string, open: boolean) => void;
+  onRecord: (record: ReadonlyMap<string, boolean>) => void;
   onSelectRun: (runId: string) => void;
   now: number;
 }) {
@@ -689,13 +693,24 @@ export function WorkLogView({
   const pending = pendingToolIndexes(entries, running);
   const { head, sections } = logBlocksOf(entries);
   const lastSection = sections.at(-1);
+  const { open: openSections, record } = sectionOpenOf({
+    runId,
+    sections,
+    running,
+    states,
+  });
+  // 初めて見せた区切りの開閉は、画面に描く前に書き残す(開いても閉じても)。描く前の決め方(`sectionOpenOf`)と同じ値なので、見た目は変わらない。
+  // 描いた後(`useEffect`)だと、その前に、古い表から決め直す描画が割り込み、開いた区切りが1枠だけ閉じうる。
+  // 書き残すと、次の描画で `record` は空になるので、繰り返さない。
+  useLayoutEffect(() => {
+    if (record.size > 0) onRecord(record);
+  });
   useFollowBottom({
     runId: run?.id ?? null,
     lastId: entries.at(-1)?.id ?? null,
     running,
     tailCollapsed:
-      lastSection !== undefined &&
-      open.has(logSectionKey(runId, lastSection.launch.id)),
+      lastSection !== undefined && !openSections.has(lastSection.launch.id),
   });
   const emptyNotice = emptyNoticeOf({ entryCount: entries.length, headCut });
   const rowsOf = (members: readonly SectionMember[]) => {
@@ -712,7 +727,7 @@ export function WorkLogView({
           entryKey={entryKey}
           layout={layout}
           pending={pending.has(index)}
-          open={open.has(entryKey)}
+          open={states.get(entryKey) === true}
           onToggle={onToggle}
           now={now}
         />
@@ -756,7 +771,7 @@ export function WorkLogView({
                 section={section}
                 label={launchLabelOf(section.launch.phase, kind)}
                 first={position === 0 && !hasHead}
-                collapsed={open.has(sectionKey)}
+                open={openSections.has(section.launch.id)}
                 marks={sectionMarksOf({
                   members: section.members,
                   running,
