@@ -61,12 +61,23 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "untrusted_chain",
-      "指摘 2 件はほかの人の文を読めたレビューのものなので渡していません",
+      "指摘 2 件はコードを動かさないレビューか、ほかの人の返信を受けたレビューのものなので渡していません",
     ],
     ["post_discarded", "指摘 2 件は下書きのレビューを捨てたので渡していません"],
+    ["post_held", "指摘 2 件はレビューの投稿を止めたので渡していません"],
+    ["mention_found", "指摘 2 件は通知の印が残る文を含むので渡していません"],
+    [
+      "local_path",
+      "指摘 2 件はこの Mac のパスかユーザー名を含むので渡していません",
+    ],
+    ["leak_found", "指摘 2 件は秘密の値を含むので渡していません"],
+    [
+      "window_expired",
+      "指摘 2 件はレビューが終わってから 3 日を過ぎたので渡していません",
+    ],
     [
       "origin_not_in_review",
-      "指摘 2 件は #18 が確認待ちでなかったので渡していません",
+      "指摘 2 件は #18 が完了か中止か失敗になったので渡していません",
     ],
     [
       "pull_request_unreadable",
@@ -82,7 +93,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "label_not_yours",
-      "指摘 2 件は PR のラベルを付けたのが利用者と確かめられなかったので渡していません",
+      "指摘 2 件は PR のラベルを付けたのが利用者でなかったので渡していません",
     ],
     [
       "head_moved",
@@ -95,10 +106,6 @@ describe("reviewHandoffLine", () => {
     [
       "limit_reached",
       "指摘 2 件はこの PR の自動の修正が上限に達していたので渡していません",
-    ],
-    [
-      "request_full",
-      "指摘 2 件は #18 に並んでいる依頼に空きがなかったので渡していません",
     ],
   ])("writes the reason %s in one sentence", (outcome, expected) => {
     expect(reviewHandoffLine({ outcome, findingCount: 2 }, ORIGIN)).toBe(

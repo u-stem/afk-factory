@@ -218,6 +218,8 @@ function workItem(id: string, overrides: Partial<WorkItem> = {}): WorkItem {
 
 type Options = {
   settings?: Partial<FactorySettings>;
+  /** 指摘だけの依頼の、ラベルの確かめの結果。`unchecked` は、まだ確かめていない。既定は、ラベルが付いている。 */
+  findingLabel?: "present" | "gone" | "unchecked";
   /** gh にログインしているか。既定はログイン済み。 */
   ghLoggedIn?: boolean;
   /** gitleaks を起動できるか。既定は起動できる。 */
@@ -735,6 +737,12 @@ function setUp(options: Options = {}) {
       checks: extensionChecks,
     }),
     blocks,
+    findingHolds: {
+      labelOf: () =>
+        options.findingLabel === "unchecked"
+          ? undefined
+          : (options.findingLabel ?? "present"),
+    },
     state: {
       record: (result) => {
         recorded.push(result);
@@ -4596,6 +4604,28 @@ describe("change requests", () => {
       expect(await world.startNext()).toEqual({ idle: "usage_threshold" });
     });
 
+    test("does not start while the switch of fixing findings is off", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        settings: { reviewFindingFix: false },
+      });
+
+      await world.startNext();
+
+      expect(world.revisions).toEqual([]);
+    });
+
+    test.each(["gone", "unchecked"] as const)(
+      "does not start while the label is %s",
+      async (findingLabel) => {
+        const world = setUp({ ...WITH_FINDINGS_ONLY, findingLabel });
+
+        await world.startNext();
+
+        expect(world.revisions).toEqual([]);
+      },
+    );
+
     test("records the start as a move of the factory, not of a human", async () => {
       const world = setUp(WITH_FINDINGS_ONLY);
 
@@ -4618,6 +4648,22 @@ describe("change requests", () => {
       await world.startNext();
 
       expect(world.revisions[0]?.change.actor).toBe("human");
+    });
+
+    test("starts a request with a typed entry, though the switch is off and the label is gone", async () => {
+      const world = setUp({
+        ...WITH_FINDINGS_ONLY,
+        requests: [
+          {
+            ...FINDINGS_ONLY,
+            entries: [...FINDINGS_ONLY.entries, ...REQUEST.entries],
+          },
+        ],
+        settings: { reviewFindingFix: false },
+        findingLabel: "gone",
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-r" });
     });
 
     test("starts once a typed entry is queued with it, while auto run is off", async () => {

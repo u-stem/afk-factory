@@ -7,15 +7,16 @@ import {
   inArray,
   isNotNull,
   isNull,
-  or,
+  sql,
 } from "drizzle-orm";
 
 import type {
-  HandoffCandidate,
   HandoffRecord,
   HandOffResult,
   ReviewHandoffStore,
+  UndecidedRead,
 } from "@/server/application/ports/review-handoff-store";
+import { FINDING_ENTRY_KINDS } from "@/server/domain/change-request";
 import {
   findingFixRounds,
   isReviewTrigger,
@@ -33,6 +34,7 @@ import {
   githubPullRequests,
   pullRequestReviewPosts,
   pullRequestReviews,
+  reviewFindingHandoffs,
   reviewHandoffs,
   runs,
   workItems,
@@ -40,18 +42,26 @@ import {
 import {
   appendEntries,
   insertRequest,
+  queuedFindingEntryIds,
+  removeEntries,
 } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import {
   isTrustedChain,
   notFromViewer,
 } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
-import { isLatestRunOfItem } from "@/server/infrastructure/db/sqlite-run-repository";
+import {
+  isLatestRunOfItem,
+  readLastPushedSha,
+} from "@/server/infrastructure/db/sqlite-run-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 指摘を渡す判断に進めるレビューの項目の状態。完了と中止は、渡さない理由(`review_closed`)を書くために含める。
 const CANDIDATE_STATUSES = ["reported", "done", "canceled"] as const;
 
 const HANDED_OFF = "handed_off";
+
+// 元の項目が、もう修正依頼を受けない終わりの状態。ほかの状態は、待てば受ける。
+const ENDED_ORIGIN_STATUSES = ["done", "canceled", "failed"] as const;
 
 // 同じ PR のレビューを、新しい順に並べたもの。各行は、指摘を渡したかを持つ。
 type PullRequestReview = {
@@ -109,25 +119,6 @@ function chainFrom(
   return own === -1 ? [] : reviews.slice(own);
 }
 
-// ファクトリーが PR に最後に push したコミット。PR を作った実行と、その PR への修正の実行のうち、push した実行の最後のもの(`lastPushedSha` と同じ決まり)。
-function lastPushedSha(
-  source: Pick<AppDatabase, "select">,
-  originRunId: string,
-): string | null {
-  const row = source
-    .select({ pushedSha: runs.pushedSha })
-    .from(runs)
-    .where(
-      and(
-        or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
-        isNotNull(runs.pushedSha),
-      ),
-    )
-    .orderBy(desc(runs.startedAt), desc(runs.attempt))
-    .get();
-  return row?.pushedSha ?? null;
-}
-
 // 判断は DB では検査しない文字列なので、読み戻すときに確かめる。
 function toRecord(row: typeof reviewHandoffs.$inferSelect): HandoffRecord {
   if (!isHandoffOutcome(row.outcome)) {
@@ -151,8 +142,8 @@ function toRecord(row: typeof reviewHandoffs.$inferSelect): HandoffRecord {
 export function createSqliteReviewHandoffStore(
   db: AppDatabase,
 ): ReviewHandoffStore {
-  // 判断していない実行を読む。`only` があれば、その実行だけ。
-  function readUndecided(only?: string): HandoffCandidate[] {
+  // 判断していない実行を読む。`only` があれば、その実行だけ。値が正しくない行は、その行だけ `invalid` にする。
+  function readUndecided(only?: string): UndecidedRead[] {
     const rows = db
       .select({
         runId: runs.id,
@@ -163,6 +154,8 @@ export function createSqliteReviewHandoffStore(
         number: githubPullRequests.number,
         url: githubPullRequests.url,
         reviewReport: runs.reviewReport,
+        // 条件(`isNotNull`)で、終わった時刻は必ずある。
+        finishedAt: sql<number>`${runs.finishedAt}`,
         postState: pullRequestReviewPosts.state,
       })
       .from(runs)
@@ -191,38 +184,53 @@ export function createSqliteReviewHandoffStore(
       )
       .orderBy(asc(runs.finishedAt), asc(runs.id))
       .all();
-    return rows.map((row): HandoffCandidate => {
-      if (row.postState !== null && !isReviewPostState(row.postState)) {
-        throw new Error(
-          `Invalid pull request review post row of run ${row.runId}: state invalid_value`,
-        );
+    return rows.map((row): UndecidedRead => {
+      try {
+        if (row.postState !== null && !isReviewPostState(row.postState)) {
+          throw new Error(
+            `Invalid pull request review post row of run ${row.runId}: state invalid_value`,
+          );
+        }
+        const stored = parseStoredReviewReport(row.reviewReport);
+        const report = stored.kind === "report" ? stored.report : null;
+        const chain = chainFrom(reviewsOf(db, row.pullRequestId), row.runId);
+        return {
+          kind: "candidate",
+          candidate: {
+            runId: row.runId,
+            reviewItemId: row.reviewItemId,
+            pullRequest: {
+              id: row.pullRequestId,
+              repository: row.repository,
+              repositoryId: row.repositoryId,
+              number: row.number,
+              url: row.url,
+            },
+            report,
+            findingCount: report?.findings.length ?? 0,
+            trusted: isTrustedChain(
+              chain,
+              notFromViewer(db, row.pullRequestId),
+            ),
+            post: row.postState,
+            finishedAt: new Date(row.finishedAt),
+            rounds: findingFixRounds(chain.slice(1)),
+          },
+        };
+      } catch (error) {
+        return { kind: "invalid", runId: row.runId, error };
       }
-      const stored = parseStoredReviewReport(row.reviewReport);
-      const report = stored.kind === "report" ? stored.report : null;
-      const chain = chainFrom(reviewsOf(db, row.pullRequestId), row.runId);
-      return {
-        runId: row.runId,
-        reviewItemId: row.reviewItemId,
-        pullRequest: {
-          id: row.pullRequestId,
-          repository: row.repository,
-          repositoryId: row.repositoryId,
-          number: row.number,
-          url: row.url,
-        },
-        report,
-        findingCount: report?.findings.length ?? 0,
-        trusted: isTrustedChain(chain, notFromViewer(db, row.pullRequestId)),
-        post: row.postState,
-        rounds: findingFixRounds(chain.slice(1)),
-      };
     });
   }
 
   return {
     listUndecided: () => readUndecided(),
 
-    findUndecided: (runId) => readUndecided(runId)[0],
+    findUndecided(runId) {
+      const read = readUndecided(runId)[0];
+      if (read?.kind === "invalid") throw read.error;
+      return read?.candidate;
+    },
 
     refuse(runId, reason, findingCount, at) {
       return (
@@ -257,17 +265,24 @@ export function createSqliteReviewHandoffStore(
             return { kind: "refused", reason };
           };
           const origin = tx
-            .select({ id: workItems.id })
+            .select({ status: workItems.status })
             .from(workItems)
             .where(
               and(
                 eq(workItems.id, input.workItemId),
-                eq(workItems.status, "in_review"),
                 isNull(workItems.deletedAt),
               ),
             )
             .get();
           if (origin === undefined) return refuse("origin_not_in_review");
+          // 確認待ちでない間は待つ。終わった項目は、待っても受けないので、理由を書く。
+          if (origin.status !== "in_review") {
+            return ENDED_ORIGIN_STATUSES.some(
+              (status) => status === origin.status,
+            )
+              ? refuse("origin_not_in_review")
+              : { kind: "waiting" };
+          }
           const queued = tx
             .select({
               id: changeRequests.id,
@@ -288,13 +303,20 @@ export function createSqliteReviewHandoffStore(
           ) {
             return refuse("not_current_pull_request");
           }
-          if (lastPushedSha(tx, input.originRunId) !== input.reviewedHeadSha) {
+          if (
+            readLastPushedSha(tx, input.originRunId) !== input.reviewedHeadSha
+          ) {
             return refuse("head_moved");
           }
           const rounds = findingFixRounds(
             chainFrom(reviewsOf(tx, input.pullRequestId), input.runId).slice(1),
           );
           if (rounds >= input.roundLimit) return refuse("limit_reached");
+          // 同じ版の、前のレビューの指摘は、差し替える。空きは、消した後の数で決める。
+          const replaced =
+            queued === undefined
+              ? []
+              : queuedFindingEntryIds(tx, queued.id, input.reviewedHeadSha);
           const existing =
             queued === undefined
               ? 0
@@ -304,8 +326,12 @@ export function createSqliteReviewHandoffStore(
                   .where(eq(changeRequestEntries.changeRequestId, queued.id))
                   .all()
                   .reduce((sum, row) => sum + row.total, 0);
-          if (existing + input.entries.length > input.maxEntries) {
-            return refuse("request_full");
+          // 空きがなければ、待つ。人が依頼を始めるか取り下げれば、空く。
+          if (
+            existing - replaced.length + input.entries.length >
+            input.maxEntries
+          ) {
+            return { kind: "waiting" };
           }
           tx.insert(reviewHandoffs)
             .values({
@@ -316,6 +342,7 @@ export function createSqliteReviewHandoffStore(
             })
             .run();
           if (queued !== undefined) {
+            removeEntries(tx, replaced);
             appendEntries(tx, queued.id, input.entries);
             return { kind: "appended" };
           }
@@ -330,6 +357,57 @@ export function createSqliteReviewHandoffStore(
         },
         { behavior: "immediate" },
       );
+    },
+
+    listQueuedFindingRequests() {
+      return db
+        .select({
+          requestId: changeRequests.id,
+          reviewItemId: runs.workItemId,
+          pullRequestId: githubPullRequests.githubNodeId,
+          number: githubPullRequests.number,
+          url: githubPullRequests.url,
+          repository: githubPullRequests.repositoryFullName,
+        })
+        .from(changeRequests)
+        .innerJoin(
+          changeRequestEntries,
+          eq(changeRequestEntries.changeRequestId, changeRequests.id),
+        )
+        .innerJoin(
+          reviewFindingHandoffs,
+          eq(reviewFindingHandoffs.entryId, changeRequestEntries.id),
+        )
+        .innerJoin(runs, eq(runs.id, reviewFindingHandoffs.reviewRunId))
+        .innerJoin(pullRequestReviews, eq(pullRequestReviews.runId, runs.id))
+        .innerJoin(
+          githubPullRequests,
+          eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+        )
+        .where(
+          and(
+            isNull(changeRequests.runId),
+            isNull(changeRequests.withdrawnAt),
+            // 指摘以外の中身を、1件も持たない依頼。
+            sql`not exists (select 1 from change_request_entries as e where e.change_request_id = ${changeRequests.id} and e.kind not in (${sql.join(
+              FINDING_ENTRY_KINDS.map((kind) => sql`${kind}`),
+              sql`, `,
+            )}))`,
+          ),
+        )
+        .groupBy(changeRequests.id)
+        .orderBy(asc(changeRequests.requestedAt), asc(changeRequests.id))
+        .all()
+        .map((row) => ({
+          requestId: row.requestId,
+          reviewItemId: row.reviewItemId,
+          pullRequest: {
+            id: row.pullRequestId,
+            number: row.number,
+            url: row.url,
+            repository: row.repository,
+          },
+        }));
     },
 
     findByRunId(runId) {

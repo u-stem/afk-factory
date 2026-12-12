@@ -634,6 +634,7 @@ describe("renderDetail", () => {
         ],
         requestedAt: "2026-12-07T03:00:00.000Z",
         willStart: true,
+        findingHold: null,
       },
     });
 
@@ -678,6 +679,7 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
+            findingHold: null,
           },
         }),
         [],
@@ -715,6 +717,7 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
+            findingHold: null,
           },
         }),
         [],
@@ -1054,6 +1057,7 @@ describe("renderDetail", () => {
         github?: Place | null;
         finding?: Finding;
       }[],
+      findingHold: "setting_off" | "label_gone" | null = null,
     ) {
       return detail({
         status: "in_review",
@@ -1068,6 +1072,7 @@ describe("renderDetail", () => {
           })),
           requestedAt: REQUESTED_AT,
           willStart: true,
+          findingHold,
         },
       });
     }
@@ -1168,8 +1173,6 @@ describe("renderDetail", () => {
         "  順番待ち · 12月7日 12:00に依頼",
         "  レビューの指摘 · src/a.ts:12",
         "  │ 二度読む",
-        "  │",
-        "  │ 二度目の読みが古い値を見る。",
       ]);
     });
 
@@ -1189,6 +1192,57 @@ describe("renderDetail", () => {
       );
 
       expect(requestOf(lines)).toContain("  レビューの指摘 · PR 全体");
+    });
+
+    test("does not show the body of a finding", () => {
+      const lines = show(
+        waiting([
+          {
+            kind: "review_finding",
+            body: "```suggestion\nconst a = 1;\n```",
+            github: null,
+            finding: { location: "src/a.ts:1", severity: "major", title: "T" },
+          },
+        ]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("suggestion");
+    });
+
+    test.each<["setting_off" | "label_gone", string]>([
+      [
+        "setting_off",
+        "設定の「指摘の自動修正」が切れているため、まだ始めません。入れると、始めます",
+      ],
+      [
+        "label_gone",
+        "レビューのラベルが今も付いているか確かめられないため、まだ始めません。ラベルを付け直すと、確かめ直して始めます",
+      ],
+    ])("says why the findings do not start: %s", (hold, text) => {
+      const finding = {
+        kind: "review_finding" as const,
+        body: "b",
+        github: null,
+        finding: { location: null, severity: "minor" as const, title: "T" },
+      };
+
+      const lines = show(waiting([finding], hold), [run()], [], PLAIN);
+
+      expect(requestOf(lines)[2]).toBe(`  ${text}`);
+    });
+
+    test("says nothing about a hold when the request is not held", () => {
+      const lines = show(
+        waiting([{ body: "Rename it.", github: null }]),
+        [run()],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("まだ始めません");
     });
 
     test("does not tell about the withdrawal when the entries are findings only", () => {
@@ -1591,6 +1645,7 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: false,
+            findingHold: null,
           },
         }),
         [run()],
@@ -1621,6 +1676,7 @@ describe("renderDetail", () => {
             ],
             requestedAt: "2026-12-07T03:00:00.000Z",
             willStart: true,
+            findingHold: null,
           },
         }),
         [run()],

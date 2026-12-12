@@ -36,6 +36,7 @@ import { createCreateExtensionRepository } from "@/server/application/create-ext
 import { createDeleteMcpWorkItem } from "@/server/application/delete-mcp-work-item";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
@@ -84,6 +85,7 @@ import { createRestoreRepository } from "@/server/application/restore-repository
 import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
+import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
@@ -502,6 +504,8 @@ const agentDirs = {
 };
 // 着手と、ファクトリーの状態の読み出しで、同じ印と、着手しなかった理由を見る。
 const blocks = createStartBlocks();
+// 並んでいる指摘だけの依頼の、ラベルの確かめの結果。指摘を渡す段が書き、着手の確かめと、作業項目の詳細が読む。
+const findingFixHolds = createFindingFixHolds();
 // 実行の流れを止める合図は、流れ、一時停止、中止、着手で同じものを見る。
 const control = createRunControl();
 // エージェントが GitHub を読むための接続。実行の流れが動いている間だけ、その実行のリポジトリを読める。
@@ -710,6 +714,7 @@ const productExtensionChecks = createProductExtensionChecks({
 });
 const startNextWorkItem = createStartNextWorkItem({
   settings: settingsRepository,
+  findingHolds: findingFixHolds,
   runs: runRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
@@ -1097,12 +1102,19 @@ const reviewLinks = createResolveReviewOrigin({
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
   settings: settingsRepository,
+  holds: findingFixHolds,
   store: reviewHandoffStore,
   workItems: repository,
   pullRequests: pullRequestIntakeStore,
   origins: reviewLinks,
   runs: runRepository,
   github: githubReviewPullRequests,
+  // 「レビューの投稿」が切れていたり、投稿しなかったレビューを、投稿と同じ関所にかける。
+  textGate: createReviewTextGate({
+    markdown: postTextPreparer,
+    local,
+    leaks: leakScanner,
+  }),
   products: productRepository,
   clock: systemClock,
   ids: uuidV7IdGenerator,
@@ -1144,6 +1156,7 @@ const apiUseCases: ApiUseCases = {
     backoff: commentIntakeBackoff,
     conflicts: pullRequestConflicts,
     automatedIdle,
+    findingHolds: findingFixHolds,
     reviewLinks,
     settings: settingsRepository,
     clock: systemClock,

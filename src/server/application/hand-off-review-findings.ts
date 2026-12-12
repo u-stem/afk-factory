@@ -1,3 +1,4 @@
+import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
@@ -12,6 +13,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { ReviewOriginResolver } from "@/server/application/resolve-review-origin";
 import { judgeReviewLabel } from "@/server/application/review-label";
+import type { ReviewTextGate } from "@/server/application/review-text-gate";
 import type { NewFindingEntry } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { REQUEST_ENTRIES_MAX } from "@/server/domain/github-comment";
@@ -39,12 +41,16 @@ export type HandOffReviewFindings = () => Promise<void>;
  * 1つの実行は、次の順に進める。
  * 1. 記録だけで決める(`judgeHandoffFromRecords`)。渡さないなら、理由を書いて終える。投稿が片付くのを待つなら、何も書かずに次の回に回す
  * 2. 記録からは渡してよいときだけ、PR を GitHub で読み直す(`readPullRequest`)。読めなければ、次の回に回す。回数の上限に当たったときは、この回の残りも読まない
- * 3. PR が開いていて、ラベルが今も付いていて、先頭がレビューした版のままかを確かめる(`judgeHandoffFromPullRequest`)。渡さないなら、理由を書いて終える
+ * 3. PR が開いていて、ラベルが今も付いていて、先頭がレビューした版のままかを確かめる(`judgeHandoffFromPullRequest`)。渡さないなら、理由を書いて終える。ラベルを付けた人を確かめられないときは、何も書かずに次の回に回す
+ * 3b. 投稿の関所を通っていないレビュー(「レビューの投稿」が切れていたか、投稿しなかったか、書けなかった)は、投稿と同じ関所にかける(`ReviewTextGate`)。止める理由に当たれば、その理由を書いて終える。秘密の値の走査を終えられなければ、何も書かずに次の回に回す
  * 4. 待つ間に、状況が変わったかもしれないので、記録だけの確かめを、同期でもう一度行う。待った後の確かめは、書き込みのトランザクションが、さらに行う(`ReviewHandoffStore.handOff`)
  * 5. 指摘1件を、依頼の中身1件にして、元の項目の修正依頼に渡す。判断も、同じトランザクションで書く
  * 新しい依頼を作ったときは、着手の確かめを促す。実行を始めるのは、着手の確かめである。自動進行が切れているか、使用率が高い間は、始まらない。
  * GitHub には、何も書かない。ログには、固定の文と、PR の場所と件数だけを書く。指摘の文は書かない。
- * 1つの実行の例外は、`onError` に渡し、次の実行に進む。
+ * 渡した後も、並んでいる指摘だけの依頼のラベルを、回ごとに確かめ直す(`recheckQueuedFindings`)。
+ * 並んでいる間に、ラベルが外されたか、PR が閉じられたかを、着手の確かめが知るため。確かめた結果は、メモリに書く(`FindingFixHolds`)。
+ * 1つの実行の例外は、`onError` に渡し、次の実行に進む。値が正しくない行も、その行だけを `onError` に渡す。
+ * 待つ場合(投稿が片付かない、元の項目が実行中など、並んでいる依頼に空きがない、ラベルを付けた人を確かめられない、走査を終えられない)は、何も書かない。期間(`REVIEW_POST_WINDOW_MS`)を過ぎれば、理由(`window_expired`)を書いて終える。
  *
  * @param deps 設定、判断の保存先、作業項目、PR の記録、元の項目を引く関数、実行、GitHub から PR を読む ports、プロダクト、時刻と ID の ports、着手の確かめを促す関数、記録の出し先。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
@@ -57,6 +63,10 @@ export function createHandOffReviewFindings(deps: {
   readonly origins: Pick<ReviewOriginResolver, "originForHandoff">;
   readonly runs: Pick<RunRepository, "lastPushedSha">;
   readonly github: Pick<GithubReviewPullRequests, "readPullRequest">;
+  /** 「レビューの投稿」と同じ、本文の関所。 */
+  readonly textGate: ReviewTextGate;
+  /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果の書き先。着手の確かめが読む。 */
+  readonly holds: Pick<FindingFixHolds, "record" | "retain">;
   readonly products: Pick<ProductRepository, "listIntakeProducts">;
   readonly clock: Clock;
   readonly ids: IdGenerator;
@@ -95,6 +105,7 @@ export function createHandOffReviewFindings(deps: {
                 kind: origin.item.kind,
               },
         trusted: candidate.trusted,
+        ageMs: deps.clock.now().getTime() - candidate.finishedAt.getTime(),
         post: postStandingForHandoff(
           candidate.post,
           settings.pullRequestReviewPosting,
@@ -165,9 +176,22 @@ export function createHandOffReviewFindings(deps: {
       label,
       reviewedHeadSha: report.headSha,
     });
+    if (refusal === "wait") return { stop: false };
     if (refusal !== null) {
       refuse(candidate, refusal);
       return { stop: false };
+    }
+    // 投稿の関所を通っていないレビューは、渡す前に同じ関所にかける。
+    if (first.verdict.textGate) {
+      const held = await deps.textGate.gate(
+        deps.textGate.render(report),
+        candidate.runId,
+      );
+      if (held === "leak_scan_failed") return { stop: false };
+      if (held !== undefined) {
+        refuse(candidate, held);
+        return { stop: false };
+      }
     }
 
     // ここから書き込みまで、await を挟まない。待っている間に、元の項目や依頼が動いたかもしれない。
@@ -215,19 +239,72 @@ export function createHandOffReviewFindings(deps: {
         );
         break;
       case "already":
+      case "waiting":
         break;
     }
     return { stop: false };
   }
 
-  return async () => {
-    if (!deps.settings.get().pullRequestReview) return;
-    for (const candidate of deps.store.listUndecided()) {
+  // 並んでいる指摘だけの依頼の PR を、GitHub で読み直し、ラベルが今も付いているかを、メモリに書く。
+  // 確かめられたのは、PR が開いていて、ラベルを付けたのが利用者のときだけである。ほかは、始めない側(`gone`)に書く。
+  // 読めなかったときは、前の結果のまま、次の回に回す。回数の上限に当たったら、この回の残りを読まない。
+  async function recheckQueuedFindings(): Promise<void> {
+    const queued = deps.store.listQueuedFindingRequests();
+    deps.holds.retain(new Set(queued.map((request) => request.requestId)));
+    for (const request of queued) {
       try {
-        if ((await handle(candidate)).stop) break;
+        const answer = await deps.github.readPullRequest(
+          request.pullRequest.id,
+        );
+        if (!answer.ok) {
+          if (answer.failure === "gh_rate_limited") return;
+          continue;
+        }
+        if (!deps.settings.get().pullRequestReview) return;
+        const snapshot = answer.value;
+        const trusted =
+          snapshot !== null &&
+          snapshot.state === "open" &&
+          judgeReviewLabel(deps, {
+            productId:
+              deps.workItems.findById(request.reviewItemId)
+                ?.effectiveProductId ?? null,
+            snapshot,
+            number: request.pullRequest.number,
+            url: request.pullRequest.url,
+          }).kind === "trusted";
+        deps.holds.record(request.requestId, trusted ? "present" : "gone");
       } catch (error) {
         deps.onError(error);
       }
+    }
+  }
+
+  return async () => {
+    if (!deps.settings.get().pullRequestReview) return;
+    let reads: ReturnType<ReviewHandoffStore["listUndecided"]>;
+    try {
+      reads = deps.store.listUndecided();
+    } catch (error) {
+      deps.onError(error);
+      return;
+    }
+    for (const read of reads) {
+      if (read.kind === "invalid") {
+        deps.onError(read.error);
+        continue;
+      }
+      try {
+        // 回数の上限に当たったか、設定が切れたときは、この回の残りを読まない。
+        if ((await handle(read.candidate)).stop) return;
+      } catch (error) {
+        deps.onError(error);
+      }
+    }
+    try {
+      await recheckQueuedFindings();
+    } catch (error) {
+      deps.onError(error);
     }
   };
 }
@@ -235,16 +312,18 @@ export function createHandOffReviewFindings(deps: {
 // ラベルの確かめの結果を、判断の入力にする。
 function labelOf(
   verdict: ReturnType<typeof judgeReviewLabel>,
-): "trusted" | "label_missing" | "label_not_yours" {
+): "trusted" | "label_missing" | "label_not_yours" | "label_unverified" {
   switch (verdict.kind) {
     case "trusted":
       return "trusted";
     case "product_missing":
       return "label_missing";
     case "untrusted":
-      return verdict.reason === "label_missing"
-        ? "label_missing"
-        : "label_not_yours";
+      // 利用者以外と確かめられたときだけ、渡さない。確かめられないだけなら、待つ。
+      if (verdict.reason === "label_missing") return "label_missing";
+      return verdict.reason === "labeled_by_other"
+        ? "label_not_yours"
+        : "label_unverified";
   }
 }
 

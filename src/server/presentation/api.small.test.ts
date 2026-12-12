@@ -6382,6 +6382,7 @@ describe("GET /api/work-items/:id with a change request", () => {
           ],
           requestedAt: UPDATED_AT,
           willStart: true,
+          findingHold: null,
         },
       }),
     });
@@ -6403,6 +6404,7 @@ describe("GET /api/work-items/:id with a change request", () => {
           ],
           requestedAt: "2026-12-01T10:30:00.456Z",
           willStart: true,
+          findingHold: null,
         },
       },
     });
@@ -6471,6 +6473,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
           ],
           requestedAt: UPDATED_AT,
           willStart: true,
+          findingHold: null,
         },
       }),
     });
@@ -6575,6 +6578,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
           ],
           requestedAt: UPDATED_AT,
           willStart: true,
+          findingHold: null,
         },
       }),
     });

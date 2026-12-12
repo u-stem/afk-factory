@@ -1,6 +1,7 @@
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -33,7 +34,11 @@ import {
   type automatedWorkIdle,
   queuedRequestWillStart,
 } from "@/server/application/start-conditions";
-import type { ChangeRequestEntry } from "@/server/domain/change-request";
+import {
+  type ChangeRequest,
+  type ChangeRequestEntry,
+  isFindingOnly,
+} from "@/server/domain/change-request";
 import type { CommentIntakeState } from "@/server/domain/comment-intake";
 import type { ExtensionIssues } from "@/server/domain/extension-issue";
 import {
@@ -84,6 +89,8 @@ export type WorkItemDetail = WorkItem & {
     readonly entries: readonly ChangeRequestEntry[];
     readonly requestedAt: Date;
     readonly willStart: boolean;
+    /** レビューの指摘だけの依頼を、始めない理由。設定の「指摘の自動修正」が切れている(`setting_off`)か、ラベルが付いていると確かめられない(`label_gone`)。指摘だけの依頼でないか、確かめを待っているだけのときは null。 */
+    readonly findingHold: "setting_off" | "label_gone" | null;
   } | null;
   /**
    * GitHub のコメントの受け取りの状態。確認待ちで、初期設定でなく、PR を持つ項目だけが持つ。ほかは null。
@@ -265,6 +272,8 @@ export function createGetWorkItem(deps: {
     "findByWorkItem" | "pullRequestCancelReason"
   >;
   readonly blocks: Pick<StartBlocks, "get" | "reasonOf">;
+  /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。 */
+  readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 先頭が違うために、受け取りを止めている項目の印。 */
   readonly holds: Pick<CommentIntakeHolds, "holdOf">;
   /** PR が既定のブランチと衝突している、PR を作った実行の印。 */
@@ -294,6 +303,21 @@ export function createGetWorkItem(deps: {
     const allRuns = deps.runs.listByWorkItem(id);
     const latestRun = latestImplementationRun(allRuns);
     const queued = deps.changeRequests.findQueued(id);
+    // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
+    // 画面には、始まらない理由が分かるものだけを出す。確かめを待っているだけのときは、理由を出さない。
+    const findingFixOn = deps.settings.get().reviewFindingFix;
+    const findingFixReady = (request: ChangeRequest): boolean =>
+      !isFindingOnly(request.entries) ||
+      (findingFixOn && deps.findingHolds.labelOf(request.id) === "present");
+    const findingHoldOf = (
+      request: ChangeRequest,
+    ): "setting_off" | "label_gone" | null => {
+      if (!isFindingOnly(request.entries)) return null;
+      if (!findingFixOn) return "setting_off";
+      return deps.findingHolds.labelOf(request.id) === "gone"
+        ? "label_gone"
+        : null;
+    };
     const open = deps.inputRequests.findOpen(id);
     // 受け取りの対象は、確認待ちで、PR を作る流れ(初期設定と調査を除く)で、PR を作った実行を持つ項目である。
     const commentIntake =
@@ -344,11 +368,13 @@ export function createGetWorkItem(deps: {
           : {
               entries: queued.entries,
               requestedAt: queued.requestedAt,
-              willStart: queuedRequestWillStart({
-                entries: queued.entries,
-                automatedIdle: deps.automatedIdle(),
-                accessBlocked: isAccessBlocked(deps.blocks.get(id)),
-              }),
+              willStart:
+                queuedRequestWillStart({
+                  entries: queued.entries,
+                  automatedIdle: deps.automatedIdle(),
+                  accessBlocked: isAccessBlocked(deps.blocks.get(id)),
+                }) && findingFixReady(queued),
+              findingHold: findingHoldOf(queued),
             },
       commentIntake,
       commentIntakeResumesAtMs,

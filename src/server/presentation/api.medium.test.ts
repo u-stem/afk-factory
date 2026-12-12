@@ -297,6 +297,7 @@ beforeEach(() => {
       conflicts: pullRequestConflicts,
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
+      findingHolds: { labelOf: () => undefined },
       reviewLinks: createResolveReviewOrigin({
         repository,
         runs: runRepository,

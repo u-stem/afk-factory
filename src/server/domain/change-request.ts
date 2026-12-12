@@ -144,6 +144,22 @@ export function isFindingEntryKind(
 }
 
 /**
+ * 依頼の中身が、レビューの指摘だけでできているかを答える。
+ *
+ * 設定の「指摘の自動修正」を切ったときと、ラベルを外したときに、始めない依頼を決める。人が今頼んだ中身(`screen`、`conflict`)や GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。
+ *
+ * @param entries 依頼の中身。中身がなければ false。
+ */
+export function isFindingOnly(
+  entries: readonly { readonly kind: ChangeRequestEntryKind }[],
+): boolean {
+  return (
+    entries.length > 0 &&
+    entries.every((entry) => isFindingEntryKind(entry.kind))
+  );
+}
+
+/**
  * 種別ごとの扱いを決める、呼び出しごとの問いの表。
  *
  * 出どころでまとめた判断(「人か、そうでないか」)を使い回さず、問いごとに、すべての種別の答えを決める。
@@ -153,17 +169,20 @@ export function isFindingEntryKind(
  * | 問い | 使う場所 | human | GitHub | factory | finding |
  * | --- | --- | --- | --- | --- | --- |
  * | `startsWithoutAutoRun` 自動進行と使用率によらず始まるか | `start-conditions.ts` の `queuedRequestWillStart`、`start-next-work-item.ts` の `revisionCandidate`、`request-conflict-resolution.ts` の並んでいる依頼の確かめ | はい | いいえ | いいえ | いいえ |
- * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`sqlite-change-request-repository.ts` の `factoryOnly`(持ち越しが飛ばす) | いいえ | いいえ | はい | はい |
+ * | `isQueuedByFactory` ファクトリーが並べたもので、人の依頼ではないか | `start-next-work-item.ts` の履歴の主体、`get-factory.ts` の答えだけの実行の知らせ、`run-work-item-revise.ts` の `isAutomaticRequest` | いいえ | いいえ | はい | はい |
  * | `skipsHeadCheck` 準備で、先頭がファクトリーの最後の push と同じかを確かめずに進むか | `run-work-item-revise.ts` の `rejectUntrustedHead` | はい | いいえ | いいえ | いいえ |
- * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `isAutomaticRequest`(人が頼んだ依頼には、人の確認を待たないマージの確かめを掛けない) | はい | いいえ | いいえ | いいえ |
+ * | `isHumanAsk` 人が今頼んだ中身か | `run-work-item-revise.ts` の `isAutomaticRequest`(人が今頼んだ中身を持つ依頼には、人の確認を待たない確かめ、承認と自動マージの確かめを掛けない) | はい | いいえ | いいえ | いいえ |
  * | `resetsAutomatedStreak` GitHub のコメントだけの実行の連なりを切るか | `comment-intake.ts` の `automatedStreak` と `judgeCommentIntake`、`sqlite-change-request-repository.ts` の `hasHumanEntry` | はい | いいえ | いいえ | いいえ |
  * | `countsTowardAutomatedStreak` その連なりに数えるか | 同上(`countsTowardStreak`) | いいえ(連なりを切る) | はい | はい | いいえ(数えず、切らない) |
  * | `isCountedAsHumanRequest` 主な指標で、人の修正依頼に数えるか | `sqlite-metrics-source.ts` の `humanChangeRequestCounts` | はい | はい | いいえ | いいえ(別に数える) |
+ * | `isCarriedOver` 失敗か中止の実行の依頼から、次の依頼へ持ち越すか | `carried-entries.ts` の `carriedEntries`(`carriedEntriesOf`) | いいえ | はい | いいえ | はい(出どころごと) |
+ * | `isSkippedForCarryOver` 持ち越しの元を探すとき、この中身だけの依頼を飛ばすか | `carried-entries.ts`、`sqlite-change-request-repository.ts` の `skippedForCarryOver` | いいえ | いいえ | はい | いいえ |
  *
  * 混ざった依頼の扱い:
  * - 人が今頼んだ中身が1件でもあれば、依頼は人が頼んだ実行として扱う。自動進行によらず始まり、先頭の確かめも掛けない。指摘が混ざっていても同じである
+ * - 人が今頼んだ中身と並んだ指摘は、レビューした版から先頭が動いていても落とさない。実行の指示で、その指摘を直さずに `decline` にさせる(答えの番号が、中身の並びに頼るため)
  * - 指摘は、並んでいる依頼があれば、その末尾に足す(`appendToQueued`)。足した依頼が GitHub のコメントを含めば、連なりに数える
- * - 指摘は、失敗した実行から、次の依頼に持ち越さない(`githubEntriesOf` は GitHub の列を持つ中身だけを写す)。レビューの記録から、ファクトリーが並べ直す
+ * - 指摘は、失敗した実行から、次の依頼に持ち越す(`carriedEntriesOf`)。出どころ(`review_finding_handoffs`)も、持ち越した中身に写す
  */
 const ENTRY_QUESTIONS = {
   startsWithoutAutoRun: {
@@ -227,6 +246,24 @@ const ENTRY_QUESTIONS = {
     review_comment: true,
     review: true,
     issue_comment: true,
+    review_finding: false,
+  },
+  isCarriedOver: {
+    screen: false,
+    conflict: false,
+    auto_conflict: false,
+    review_comment: true,
+    review: true,
+    issue_comment: true,
+    review_finding: true,
+  },
+  isSkippedForCarryOver: {
+    screen: false,
+    conflict: false,
+    auto_conflict: true,
+    review_comment: false,
+    review: false,
+    issue_comment: false,
     review_finding: false,
   },
 } as const satisfies Record<string, Record<ChangeRequestEntryKind, boolean>>;

@@ -36,6 +36,8 @@ export type HandoffCandidate = {
   readonly trusted: boolean;
   /** 投稿の記録の状態。記録がなければ null。 */
   readonly post: ReviewPostState | null;
+  /** レビューの実行が終わった時刻。投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎたレビューは、渡さない。 */
+  readonly finishedAt: Date;
   /** この PR で、これまでに指摘を渡した回数。利用者が付けたラベルのレビューから数える(`findingFixRounds`)。 */
   readonly rounds: number;
 };
@@ -69,12 +71,48 @@ export type HandOff = {
  * - `created`: 新しい依頼を作って、渡した
  * - `appended`: 並んでいる依頼の末尾に足して、渡した
  * - `already`: すでに判断している。何も書かなかった
+ * - `waiting`: 今は渡せないが、待てば渡せる(元の項目が実行中などか、並んでいる依頼に空きがない)。何も書かなかった。次の回に、もう一度判断する
  * - `refused`: 渡さなかった。理由は、判断として書いた
  */
 export type HandOffResult =
   | { readonly kind: "created" | "appended" }
-  | { readonly kind: "already" }
+  | { readonly kind: "already" | "waiting" }
   | { readonly kind: "refused"; readonly reason: HandoffRefusal };
+
+/**
+ * 判断していない実行を読んだ結果の1行。
+ *
+ * 行の値が正しくない実行は、`invalid` にして返す。1行の誤りが、ほかの実行の判断を止めないため。
+ */
+export type UndecidedRead =
+  | { readonly kind: "candidate"; readonly candidate: HandoffCandidate }
+  | {
+      readonly kind: "invalid";
+      /** 実行の ID。 */
+      readonly runId: string;
+      readonly error: unknown;
+    };
+
+/**
+ * 並んでいる、レビューの指摘だけの依頼と、指摘を書いたレビューの PR。
+ *
+ * ラベルが今も付いているかを、確かめるのに使う。
+ */
+type QueuedFindingRequest = {
+  /** 並んでいる依頼の ID。 */
+  readonly requestId: string;
+  /** 指摘を書いたレビューの項目の ID。プロダクトを引くのに使う。 */
+  readonly reviewItemId: string;
+  /** レビューした PR。 */
+  readonly pullRequest: {
+    /** PR の ID(GraphQL のノードの ID)。 */
+    readonly id: string;
+    readonly number: number;
+    readonly url: string;
+    /** リポジトリの、GitHub が返した正式な表記。 */
+    readonly repository: string;
+  };
+};
 
 /** レビューの実行の判断の記録。 */
 export type HandoffRecord = {
@@ -89,7 +127,7 @@ export type HandoffRecord = {
  *
  * 判断は、レビューの実行ごとに、1回まで書く(`review_handoffs`)。行がない実行は、まだ判断していない。
  * 「まだ判断していない」ことを、別に持たない。サーバーを起こし直しても、同じ答えになる。
- * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外にする。一覧は、その行だけを `invalid` にして返す(`UndecidedRead`)。
  */
 export interface ReviewHandoffStore {
   /**
@@ -99,9 +137,9 @@ export interface ReviewHandoffStore {
    * - レビューの項目が消されておらず、確認待ちか完了か中止である
    * - その実行が、項目のいちばん新しい実行で、成功で終わり、報告の列を持つ
    * - 判断の記録がない
-   * 並びは、実行が終わった古い順にする。
+   * 並びは、実行が終わった古い順にする。値が正しくない行は、`invalid` で返す。
    */
-  listUndecided(): readonly HandoffCandidate[];
+  listUndecided(): readonly UndecidedRead[];
 
   /**
    * 判断していないレビューの実行を、実行の ID で返す。
@@ -132,20 +170,29 @@ export interface ReviewHandoffStore {
   /**
    * 指摘を、元の項目の依頼にして渡す。
    *
-   * 1つの同期のトランザクションで、次の順に確かめて書く。確かめに外れたら、渡さない理由を判断として書く。
+   * 1つの同期のトランザクションで、次の順に確かめて書く。確かめに外れたら、渡さない理由を判断として書く。待てば渡せるときは、何も書かない(`waiting`)。
    * 1. 判断の記録がないこと。あれば `already`
-   * 2. 元の項目が、確認待ちで、消えていないこと(`origin_not_in_review`)
+   * 2. 元の項目が、消えていないこと。完了、中止、失敗なら `origin_not_in_review`。確認待ちでなければ、待つ
    * 3. 並んでいる依頼が、同じ PR を作った実行を指すこと(`not_current_pull_request`)
    * 4. ファクトリーが最後に push したコミットが、レビューした版であること(`head_moved`)
    * 5. PR の自動の修正が、上限に達していないこと(`limit_reached`)
-   * 6. 並んでいる依頼に、中身の数だけの空きがあること(`request_full`)
+   * 6. 並んでいる依頼に、中身の数だけの空きがあること。足りなければ、待つ
    * 並んでいる依頼があれば、末尾に足す。なければ、新しい依頼を作る。中身は、指摘1件につき1件で、出どころ(`review_finding`)を、同じトランザクションで書く。
+   * 並んでいる依頼に、同じ版(`reviewedHeadSha`)の、前のレビューの指摘があれば、足す前に消す。やり直したレビューが、同じ指摘を、重ねて並べないため。空きは、消した後の数で決める。
    * 判断の記録(`handed_off`)も、同じトランザクションで書く。
    * 呼ぶ側は、GitHub を待った後に、この関数だけを呼ぶ。待つ間に、元の項目が動いたかもしれないため。
    *
    * @param input 渡す内容。
    */
   handOff(input: HandOff): HandOffResult;
+
+  /**
+   * 並んでいる依頼のうち、レビューの指摘だけでできたものを返す。
+   *
+   * 取り下げた依頼と、実行を始めた依頼は含めない。指摘を書いたレビューの実行が、完全に消えた依頼(出どころの実行が NULL)は含めない。PR を引けないため。
+   * 依頼ごとに1件。指摘が複数のレビューにまたがるときは、どれか1つのレビューの PR を返す。1つの依頼の指摘は、同じ PR のものである。
+   */
+  listQueuedFindingRequests(): readonly QueuedFindingRequest[];
 
   /**
    * レビューの実行の判断を返す。

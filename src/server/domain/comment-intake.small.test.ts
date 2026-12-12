@@ -4,7 +4,7 @@ import type { ChangeRequestEntry } from "@/server/domain/change-request";
 import {
   AUTOMATED_REVISION_LIMIT,
   automatedStreak,
-  githubEntriesOf,
+  carriedEntriesOf,
   judgeCommentIntake,
 } from "@/server/domain/comment-intake";
 
@@ -143,10 +143,29 @@ describe("judgeCommentIntake", () => {
   });
 });
 
-describe("githubEntriesOf", () => {
+function fromFinding(
+  id: string,
+  overrides: Partial<ChangeRequestEntry> = {},
+): ChangeRequestEntry {
+  return entry(id, {
+    kind: "review_finding",
+    finding: {
+      reviewRunId: "run-review",
+      index: 0,
+      reviewedHeadSha: "a".repeat(40),
+      severity: "major",
+      path: "src/a.ts",
+      line: 3,
+      title: `Title of ${id}`,
+    },
+    ...overrides,
+  });
+}
+
+describe("carriedEntriesOf", () => {
   test("keeps the GitHub comments, in order", () => {
     expect(
-      githubEntriesOf({
+      carriedEntriesOf({
         entries: [fromGithub("a"), entry("typed"), fromGithub("b")],
       }).map((kept) => kept.id),
     ).toEqual(["a", "b"]);
@@ -154,7 +173,7 @@ describe("githubEntriesOf", () => {
 
   test("keeps the comments that have a reply", () => {
     expect(
-      githubEntriesOf({
+      carriedEntriesOf({
         entries: [
           fromGithub("a", {
             reply: { kind: "answer", body: "Because.", repliedAt: AT },
@@ -166,7 +185,7 @@ describe("githubEntriesOf", () => {
 
   test("drops the reply of a comment", () => {
     expect(
-      githubEntriesOf({
+      carriedEntriesOf({
         entries: [
           fromGithub("a", {
             reply: { kind: "fix", body: "Done.", repliedAt: AT },
@@ -177,11 +196,49 @@ describe("githubEntriesOf", () => {
   });
 
   test("keeps the origin of a comment", () => {
-    expect(githubEntriesOf({ entries: [fromGithub("a")] })[0]).toMatchObject({
+    expect(carriedEntriesOf({ entries: [fromGithub("a")] })[0]).toMatchObject({
       id: "a",
       kind: "issue_comment",
       body: "a",
       github: fromGithub("a").github,
     });
+  });
+
+  test("keeps the findings of a review next to the comments, in order", () => {
+    expect(
+      carriedEntriesOf({
+        entries: [fromGithub("a"), fromFinding("f"), entry("typed")],
+      }).map((kept) => kept.id),
+    ).toEqual(["a", "f"]);
+  });
+
+  test("keeps the origin of a finding", () => {
+    expect(
+      carriedEntriesOf({ entries: [fromFinding("f")] })[0]?.finding,
+    ).toEqual(fromFinding("f").finding);
+  });
+
+  test("drops the reply of a finding", () => {
+    expect(
+      carriedEntriesOf({
+        entries: [
+          fromFinding("f", {
+            reply: { kind: "fix", body: "Done.", repliedAt: AT },
+          }),
+        ],
+      })[0],
+    ).not.toHaveProperty("reply");
+  });
+
+  test("drops what the factory queued to resolve a conflict", () => {
+    expect(
+      carriedEntriesOf({ entries: [entry("auto", { kind: "auto_conflict" })] }),
+    ).toEqual([]);
+  });
+
+  test("gives a comment no origin of a finding", () => {
+    expect(
+      carriedEntriesOf({ entries: [fromGithub("a")] })[0],
+    ).not.toHaveProperty("finding");
   });
 });

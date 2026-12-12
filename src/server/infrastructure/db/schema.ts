@@ -396,9 +396,10 @@ export const reviewFindingHandoffs = sqliteTable(
     title: text("title").notNull(),
   },
   (table) => [
-    // 1つの指摘を、2回、中身にしない。NULL は重ならないので、レビューの項目を消した後の行は、何件でも残る。
-    // 外部キーの子の列(`review_run_id`)の索引も兼ねる。
-    uniqueIndex("review_finding_handoffs_run_finding_unique").on(
+    // 外部キーの子の列(`review_run_id`)の索引。完全に消すときの確かめと、実行ごとの読み出しが、表を総なめにしないため。
+    // 一意にしない。失敗した実行の指摘を、次の依頼へ持ち越すと、同じ指摘の出どころが、2つの中身に並ぶ。
+    // 同じ実行の指摘を、2回、渡さないことは、判断の記録(`review_handoffs`)の主キーが決める。
+    index("review_finding_handoffs_run_finding_idx").on(
       table.reviewRunId,
       table.findingIndex,
     ),

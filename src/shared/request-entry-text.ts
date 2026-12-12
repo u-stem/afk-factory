@@ -71,7 +71,11 @@ export function entrySourceWords(entry: {
 }
 
 /**
- * 依頼の中身の文を返す。レビューの指摘は、題を先頭に置き、空の行を挟んで本文を続ける。
+ * 依頼の中身の、画面と CLI に出す文を返す。
+ *
+ * レビューの指摘は、題だけを返す。本文は、指摘を書いたレビューの結果のタブにあるので、状況のタブには出さない。
+ * 本文は、Markdown の源の文である。囲みの印や箇条書きの印が、そのまま画面を埋めるため。
+ * エージェントに渡す文は、別である(`run-work-item-prompts.ts`)。題と本文の両方を渡す。
  *
  * @param entry 依頼の中身。
  */
@@ -80,7 +84,7 @@ export function entryText(entry: {
   readonly finding?: { readonly title: string } | null;
 }): string {
   const { finding = null } = entry;
-  return finding === null ? entry.body : `${finding.title}\n\n${entry.body}`;
+  return finding === null ? entry.body : finding.title;
 }
 
 /** 並んでいる依頼が GitHub のコメントを含むときに、依頼の中身の下に添える文。 */
@@ -122,13 +126,19 @@ export function waitsForAutoRun(
   return autoRun === false && !holdsHumanEntry(entries);
 }
 
+/** 並んでいる依頼が、始まらずに待っているもの(`changeRequestWaitOf`)。 */
+export type ChangeRequestWait =
+  "resolution" | "auto_run" | "finding_off" | "finding_label";
+
 /**
  * 並んでいる依頼が、始まらずに待っているとき、何を待っているかを決める。知らせの帯の文を選ぶのに使う。
  *
  * - `resolution`: ファクトリーが並べた衝突の解消の依頼が、始まらない(`isAutomaticResolutionNotStarting`)。頼む操作で始められる
  * - `auto_run`: 人が頼んだ中身を持たない依頼が、自動進行が切れているので始まらない(`waitsForAutoRun`)
+ * - `finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので始まらない
+ * - `finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので始まらない(外された、PR が閉じられた、付けたのが利用者でない)
  *
- * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。
+ * @param request 並んでいる依頼の、中身と、始まるか(詳細の応答の `changeRequest`)。なければ null。`findingHold` は、指摘だけの依頼を始めない理由。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。
  * @returns 待っているもの。待っていなければ undefined。
  */
@@ -136,11 +146,14 @@ export function changeRequestWaitOf(
   request: {
     readonly entries: readonly { readonly kind: string }[];
     readonly willStart: boolean;
+    readonly findingHold?: "setting_off" | "label_gone" | null;
   } | null,
   autoRun: boolean | undefined,
-): "resolution" | "auto_run" | undefined {
+): ChangeRequestWait | undefined {
   if (request === null) return undefined;
   if (isAutomaticResolutionNotStarting(request)) return "resolution";
+  if (request.findingHold === "setting_off") return "finding_off";
+  if (request.findingHold === "label_gone") return "finding_label";
   return waitsForAutoRun(request.entries, autoRun) ? "auto_run" : undefined;
 }
 

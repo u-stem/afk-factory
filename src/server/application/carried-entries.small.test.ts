@@ -128,7 +128,74 @@ function carry(
   );
 }
 
+// レビューの指摘だけの依頼。出どころを持つ。
+function findingRequest(overrides: Partial<ChangeRequest> = {}): ChangeRequest {
+  return request(
+    [
+      githubEntry("f", {
+        kind: "review_finding",
+        github: null,
+        body: "Finding.",
+        finding: {
+          reviewRunId: "run-review",
+          index: 0,
+          reviewedHeadSha: "a".repeat(40),
+          severity: "major",
+          path: "src/a.ts",
+          line: 3,
+          title: "Reads twice",
+        },
+      }),
+    ],
+    { id: "req-findings", ...overrides },
+  );
+}
+
 describe("carriedEntries", () => {
+  describe("a request of findings of a review that failed", () => {
+    test("copies the findings", () => {
+      expect(carry([findingRequest()]).map((entry) => entry.body)).toEqual([
+        "Finding.",
+      ]);
+    });
+
+    test("copies the origin of the findings", () => {
+      expect(carry([findingRequest()])[0]?.finding?.title).toBe("Reads twice");
+    });
+
+    test("copies the findings with new IDs", () => {
+      expect(carry([findingRequest()])[0]?.id).toBe("new-1");
+    });
+
+    test("copies the findings after a run that was canceled", () => {
+      expect(
+        carry([findingRequest()], { ...RUN, result: "canceled" }),
+      ).toHaveLength(1);
+    });
+
+    test("copies nothing when the run succeeded", () => {
+      expect(
+        carry([findingRequest()], { ...RUN, result: "succeeded" }),
+      ).toEqual([]);
+    });
+
+    test("copies nothing of the comments before it when the findings came after", () => {
+      const later = findingRequest({
+        id: "req-later",
+        requestedAt: new Date(AT.getTime() + 1000),
+        runId: "run-later",
+      });
+
+      expect(
+        carry([later, request([githubEntry("a")])], (runId) => ({
+          ...RUN,
+          id: runId,
+          result: runId === "run-later" ? "succeeded" : "failed",
+        })),
+      ).toEqual([]);
+    });
+  });
+
   test("copies the comments of a run that failed", () => {
     expect(carry([request([githubEntry("a"), githubEntry("b")])])).toEqual([
       {
@@ -252,7 +319,7 @@ describe("carriedEntries", () => {
                 withdrawn: false,
                 hasHumanEntry: false,
                 countsTowardStreak: true,
-                factoryOnly: false,
+                skippedForCarryOver: false,
               },
             ],
             findByRunId: () => undefined,
@@ -372,23 +439,6 @@ describe("carriedEntries", () => {
         ).toEqual(["Body of a"]);
       },
     );
-
-    test("still copies the comments of the run before a request of findings of a review", () => {
-      const findings = request(
-        [
-          githubEntry("finding", {
-            kind: "review_finding",
-            github: null,
-            body: "Finding.",
-          }),
-        ],
-        { id: "req-findings", requestedAt: LATER, runId: null },
-      );
-
-      expect(carry([findings, failed]).map((entry) => entry.body)).toEqual([
-        "Body of a",
-      ]);
-    });
 
     test("copies nothing from the request of the factory itself, when nothing is before it", () => {
       expect(

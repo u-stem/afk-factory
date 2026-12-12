@@ -1,6 +1,7 @@
-import type {
-  ChangeRequest,
-  NewGithubEntry,
+import {
+  answersEntryQuestion,
+  type ChangeRequest,
+  type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
 
 /**
@@ -80,29 +81,32 @@ export function judgeCommentIntake(input: {
 }
 
 /**
- * 依頼の中身のうち、GitHub のコメントを返す。答えを持つものも含める。
+ * 依頼の中身のうち、次の依頼へ持ち越すもの(`isCarriedOver`)を返す。答えを持つものも含める。
  *
  * 失敗したか、中止した修正の実行の依頼から、次の依頼へ持ち越すのに使う。
- * GitHub の列を持たない中身(人が今頼んだ中身と、ファクトリーが並べた中身と、レビューの指摘)は、含めない。衝突の解消の依頼(`conflict`)は、失敗したら頼み直してもらう。レビューの指摘は、レビューの記録から並べ直す。
+ * 持ち越すのは、GitHub のコメントと、レビューの指摘である。人が今頼んだ中身(`screen`、`conflict`)と、ファクトリーが並べた衝突の解消(`auto_conflict`)は、含めない。衝突の解消の依頼は、失敗したら頼み直してもらう。
+ * レビューの指摘は、出どころ(`finding`)も写す。出どころは、指摘の見出し、場所、レビューした版を持ち、依頼を読めるようにするため。
  * 答えは、実行が失敗しても保存される。持ち越すときは、答えを写さず、新しい中身は答えを持たない。
- * 答えがあるコメントを外すと、実行が一部だけ答えて失敗したときに、答えたコメントが、新しい依頼から消えるため。
+ * 答えがある中身を外すと、実行が一部だけ答えて失敗したときに、答えた中身が、新しい依頼から消えるため。
  *
  * @param request 前の修正の実行を始めた依頼。
- * @returns GitHub のコメントの中身。並びは、依頼の並びのまま。ID は、前の中身のまま。
+ * @returns 持ち越す中身。並びは、依頼の並びのまま。ID は、前の中身のまま。
  */
-export function githubEntriesOf(
+export function carriedEntriesOf(
   request: Pick<ChangeRequest, "entries">,
-): NewGithubEntry[] {
-  return request.entries.flatMap((entry) =>
-    entry.github !== null
-      ? [
-          {
-            id: entry.id,
-            kind: entry.kind,
-            body: entry.body,
-            github: entry.github,
-          },
-        ]
-      : [],
-  );
+): NewChangeRequestEntry[] {
+  return request.entries.flatMap((entry) => {
+    if (!answersEntryQuestion("isCarriedOver", entry.kind)) return [];
+    const carried: NewChangeRequestEntry = {
+      id: entry.id,
+      kind: entry.kind,
+      body: entry.body,
+      github: entry.github,
+    };
+    return [
+      entry.finding === undefined
+        ? carried
+        : { ...carried, finding: entry.finding },
+    ];
+  });
 }

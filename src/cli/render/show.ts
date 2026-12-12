@@ -49,6 +49,7 @@ import {
   REPORT_UNREADABLE_TEXT,
   rereviewPendingText,
   revisionMarkOf,
+  revisionNoticeText,
   RUN_RESULT_LABELS,
 } from "@/shared/run-labels";
 import { issueReference, sourceLabel } from "@/shared/source-label";
@@ -223,6 +224,13 @@ function entryHeader(entry: Entry, env: RenderEnv): string[] {
   return [`  ${env.style.dim(parts.join(" · "))}`];
 }
 
+// レビューの指摘だけの依頼を、始めない理由の文。画面の知らせの帯と同じ文である。
+function findingHoldText(hold: "setting_off" | "label_gone"): string {
+  return revisionNoticeText(
+    hold === "setting_off" ? "waiting_finding_off" : "waiting_finding_label",
+  );
+}
+
 /**
  * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
  *
@@ -255,6 +263,10 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
+    // レビューの指摘だけの依頼を、始めない理由。
+    ...(changeRequest.findingHold === null
+      ? []
+      : [`  ${style.dim(findingHoldText(changeRequest.findingHold))}`]),
     ...body,
     // 取り下げたコメントは、受け取り直さない。取り下げる前に、読めるようにする。
     ...(hasGithubEntry(entries)

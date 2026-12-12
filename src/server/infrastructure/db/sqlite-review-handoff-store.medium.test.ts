@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type {
   HandOff,
+  HandoffCandidate,
   ReviewHandoffStore,
 } from "@/server/application/ports/review-handoff-store";
 import type { NewFindingEntry } from "@/server/domain/change-request";
@@ -197,12 +198,19 @@ function handOff(runId: string, overrides: Partial<HandOff> = {}): HandOff {
   };
 }
 
+// 判断していない実行のうち、値が正しい実行だけ。
+function undecided(): HandoffCandidate[] {
+  return store
+    .listUndecided()
+    .flatMap((read) => (read.kind === "candidate" ? [read.candidate] : []));
+}
+
 describe("listUndecided", () => {
   test("returns the latest run of a review item that holds a report", () => {
     addOrigin();
     const runId = addReview("review-1", { postState: "posted" });
 
-    expect(store.listUndecided()).toEqual([
+    expect(undecided()).toEqual([
       {
         runId,
         reviewItemId: "review-1",
@@ -217,6 +225,7 @@ describe("listUndecided", () => {
         findingCount: 2,
         trusted: true,
         post: "posted",
+        finishedAt: new Date(NOW.getTime() + 1000),
         rounds: 0,
       },
     ]);
@@ -225,9 +234,7 @@ describe("listUndecided", () => {
   test("has no post state when nothing was posted", () => {
     addReview("review-1");
 
-    expect(store.listUndecided().map((candidate) => candidate.post)).toEqual([
-      null,
-    ]);
+    expect(undecided().map((candidate) => candidate.post)).toEqual([null]);
   });
 
   test.each(["done", "canceled"])(
@@ -235,7 +242,7 @@ describe("listUndecided", () => {
     (status) => {
       addReview("review-1", { status });
 
-      expect(store.listUndecided()).toHaveLength(1);
+      expect(undecided()).toHaveLength(1);
     },
   );
 
@@ -244,40 +251,40 @@ describe("listUndecided", () => {
     (status) => {
       addReview("review-1", { status });
 
-      expect(store.listUndecided()).toEqual([]);
+      expect(undecided()).toEqual([]);
     },
   );
 
   test("does not return a deleted item", () => {
     addReview("review-1", { deleted: true });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return a run without a report", () => {
     addReview("review-1", { report: null });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return a run that did not succeed", () => {
     addReview("review-1", { result: "failed" });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("does not return a run that is not the latest of its item", () => {
     addReview("review-1", { attempt: 1 });
     addReview("review-1", { attempt: 2, report: null, status: "reported" });
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("returns the report as null when it cannot be read", () => {
     const runId = addReview("review-1");
     db.run(sql`UPDATE runs SET review_report = '{' WHERE id = ${runId}`);
 
-    expect(store.listUndecided()[0]).toMatchObject({
+    expect(undecided()[0]).toMatchObject({
       report: null,
       findingCount: 0,
     });
@@ -287,33 +294,71 @@ describe("listUndecided", () => {
     const runId = addReview("review-1");
     store.refuse(runId, "no_findings", 0, NOW);
 
-    expect(store.listUndecided()).toEqual([]);
+    expect(undecided()).toEqual([]);
   });
 
   test("returns the older run first", () => {
     const later = addReview("review-2", { createdAt: new Date("2026-12-10") });
     const first = addReview("review-1");
 
-    expect(store.listUndecided().map((candidate) => candidate.runId)).toEqual([
+    expect(undecided().map((candidate) => candidate.runId)).toEqual([
       first,
       later,
     ]);
   });
 
-  test("throws for a post state that the factory does not know", () => {
+  test("returns a post state that the factory does not know as an invalid row", () => {
     addReview("review-1", { postState: "weird" });
 
-    expect(() => store.listUndecided()).toThrow(
-      "Invalid pull request review post row of run run-review-1-1: state invalid_value",
-    );
+    expect(
+      store
+        .listUndecided()
+        .map((read) =>
+          read.kind === "invalid" ? String(read.error) : read.kind,
+        ),
+    ).toEqual([
+      "Error: Invalid pull request review post row of run run-review-1-1: state invalid_value",
+    ]);
   });
 
-  test("throws for a trigger that the factory does not know", () => {
+  test("returns a trigger that the factory does not know as an invalid row", () => {
     addReview("review-1", { trigger: "weird" });
 
-    expect(() => store.listUndecided()).toThrow(
-      "Invalid pull request review row review-run-review-1-1: trigger invalid_value",
-    );
+    expect(
+      store
+        .listUndecided()
+        .map((read) =>
+          read.kind === "invalid" ? String(read.error) : read.kind,
+        ),
+    ).toEqual([
+      "Error: Invalid pull request review row review-run-review-1-1: trigger invalid_value",
+    ]);
+  });
+
+  test("still returns the other runs when one row is invalid", () => {
+    addReview("review-1", { postState: "weird" });
+    addReview("review-2", { createdAt: new Date("2026-12-10") });
+
+    expect(store.listUndecided().map((read) => read.kind)).toEqual([
+      "invalid",
+      "candidate",
+    ]);
+  });
+
+  test("names the run of an invalid row", () => {
+    const runId = addReview("review-1", { postState: "weird" });
+
+    expect(
+      store
+        .listUndecided()
+        .map((read) => (read.kind === "invalid" ? read.runId : undefined)),
+    ).toEqual([runId]);
+  });
+
+  test("returns the time the review finished", () => {
+    addReview("review-1");
+
+    expect(undecided()[0]?.finishedAt).toEqual(new Date(NOW.getTime() + 1000));
   });
 });
 
@@ -337,19 +382,27 @@ describe("findUndecided", () => {
 
     expect(store.findUndecided(runId)).toBeUndefined();
   });
+
+  test("throws for a row that is not valid", () => {
+    const runId = addReview("review-1", { postState: "weird" });
+
+    expect(() => store.findUndecided(runId)).toThrow(
+      "Invalid pull request review post row of run run-review-1-1: state invalid_value",
+    );
+  });
 });
 
 describe("the chain of the review that may hold text of others", () => {
   test("is trusted for a review that ran code from the start", () => {
     addReview("review-1");
 
-    expect(store.listUndecided()[0]?.trusted).toBe(true);
+    expect(undecided()[0]?.trusted).toBe(true);
   });
 
   test("is not trusted for a review that only read", () => {
     addReview("review-1", { mode: "read_only" });
 
-    expect(store.listUndecided()[0]?.trusted).toBe(false);
+    expect(undecided()[0]?.trusted).toBe(false);
   });
 
   test("is not trusted when an earlier review of the pull request only read", () => {
@@ -361,9 +414,8 @@ describe("the chain of the review that may hold text of others", () => {
     addReview("review-1", { trigger: "reply" });
 
     expect(
-      store
-        .listUndecided()
-        .find((candidate) => candidate.reviewItemId === "review-1")?.trusted,
+      undecided().find((candidate) => candidate.reviewItemId === "review-1")
+        ?.trusted,
     ).toBe(false);
   });
 
@@ -373,7 +425,7 @@ describe("the chain of the review that may hold text of others", () => {
       sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, review_id, author_is_viewer, created_at, seen_at) VALUES ('c1', 'PR_1', 'rc', 'counted', ${`review-${runId}`}, 0, 1, 1)`,
     );
 
-    expect(store.listUndecided()[0]?.trusted).toBe(false);
+    expect(undecided()[0]?.trusted).toBe(false);
   });
 
   test("does not look beyond the review of the label", () => {
@@ -387,9 +439,8 @@ describe("the chain of the review that may hold text of others", () => {
     addReview("review-1", { trigger: "reply" });
 
     expect(
-      store
-        .listUndecided()
-        .find((candidate) => candidate.reviewItemId === "review-1")?.trusted,
+      undecided().find((candidate) => candidate.reviewItemId === "review-1")
+        ?.trusted,
     ).toBe(true);
   });
 });
@@ -421,7 +472,7 @@ describe("the rounds that handed off findings", () => {
       createdAt: new Date("2026-12-09T11:00:00.000Z"),
     });
 
-    expect(store.listUndecided()[0]?.rounds).toBe(2);
+    expect(undecided()[0]?.rounds).toBe(2);
   });
 
   test("does not count a review that handed nothing off", () => {
@@ -436,7 +487,7 @@ describe("the rounds that handed off findings", () => {
       createdAt: new Date("2026-12-09T11:00:00.000Z"),
     });
 
-    expect(store.listUndecided()[0]?.rounds).toBe(0);
+    expect(undecided()[0]?.rounds).toBe(0);
   });
 
   test("starts again at a review that a person asked for by labeling again", () => {
@@ -458,7 +509,7 @@ describe("the rounds that handed off findings", () => {
       createdAt: new Date("2026-12-09T11:00:00.000Z"),
     });
 
-    expect(store.listUndecided()[0]?.rounds).toBe(1);
+    expect(undecided()[0]?.rounds).toBe(1);
   });
 });
 
@@ -556,6 +607,137 @@ describe("handOff", () => {
     ]).toEqual(["appended", ["typed", "entry-0", "entry-1"]]);
   });
 
+  describe("a retried review of the same head, while the first request is still waiting", () => {
+    // 2つ目のレビュー(やり直し)が渡す、別の ID の中身。
+    function secondHandOff(runId: string, overrides: Partial<HandOff> = {}) {
+      return handOff(runId, {
+        entries: entries(2).map((entry, index) => ({
+          ...entry,
+          id: `second-${index}`,
+          finding: { ...entry.finding, reviewRunId: runId },
+        })),
+        ...overrides,
+      });
+    }
+
+    function setUpRetry() {
+      const first = setUpRun();
+      store.handOff(handOff(first));
+      const second = addReview("review-2", {
+        trigger: "relabel",
+        createdAt: new Date(NOW.getTime() + 10_000),
+      });
+      return { first, second };
+    }
+
+    function waitingIds() {
+      return createSqliteChangeRequestRepository(db)
+        .findQueued("origin")
+        ?.entries.map((entry) => entry.id);
+    }
+
+    test("replaces the findings of the first review", () => {
+      const { second } = setUpRetry();
+
+      store.handOff(secondHandOff(second));
+
+      expect(waitingIds()).toEqual(["second-0", "second-1"]);
+    });
+
+    test("tells that it appended to the request that was waiting", () => {
+      const { second } = setUpRetry();
+
+      expect(store.handOff(secondHandOff(second)).kind).toBe("appended");
+    });
+
+    test("removes the origin of the findings that it replaced", () => {
+      const { second } = setUpRetry();
+
+      store.handOff(secondHandOff(second));
+
+      expect(
+        db
+          .all<{ entry_id: string }>(
+            sql`SELECT entry_id FROM review_finding_handoffs ORDER BY entry_id`,
+          )
+          .map((row) => row.entry_id),
+      ).toEqual(["second-0", "second-1"]);
+    });
+
+    test("keeps what a person typed", () => {
+      const { second } = setUpRetry();
+      createSqliteChangeRequestRepository(db).appendToQueued(
+        "origin",
+        [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+        50,
+      );
+
+      store.handOff(secondHandOff(second));
+
+      expect(waitingIds()).toEqual(["typed", "second-0", "second-1"]);
+    });
+
+    test("keeps the findings of a review of another head", () => {
+      const { second } = setUpRetry();
+      db.run(
+        sql`UPDATE review_finding_handoffs SET reviewed_head_sha = ${"b".repeat(40)}`,
+      );
+
+      store.handOff(secondHandOff(second));
+
+      expect(waitingIds()).toEqual([
+        "entry-0",
+        "entry-1",
+        "second-0",
+        "second-1",
+      ]);
+    });
+
+    test("counts the room after the replaced findings are gone", () => {
+      const { second } = setUpRetry();
+
+      expect(store.handOff(secondHandOff(second, { maxEntries: 2 })).kind).toBe(
+        "appended",
+      );
+    });
+
+    test("waits, and replaces nothing, when there is no room even then", () => {
+      const { second } = setUpRetry();
+      createSqliteChangeRequestRepository(db).appendToQueued(
+        "origin",
+        [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+        50,
+      );
+
+      store.handOff(secondHandOff(second, { maxEntries: 2 }));
+
+      expect(waitingIds()).toEqual(["entry-0", "entry-1", "typed"]);
+    });
+
+    test("orders the entries after the replaced ones", () => {
+      const { second } = setUpRetry();
+      createSqliteChangeRequestRepository(db).appendToQueued(
+        "origin",
+        [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+        50,
+      );
+
+      store.handOff(secondHandOff(second));
+
+      expect(
+        db
+          .all<{ id: string; position: number }>(
+            sql`SELECT id, position FROM change_request_entries ORDER BY position`,
+          )
+          .map((row) => [row.id, row.position]),
+      ).toEqual([
+        ["typed", 2],
+        ["second-0", 3],
+        ["second-1", 4],
+      ]);
+    });
+  });
+
   test("hands off nothing a second time", () => {
     const runId = setUpRun();
     store.handOff(handOff(runId));
@@ -587,19 +769,6 @@ describe("handOff", () => {
     ).toBeUndefined();
   });
 
-  test.each(["running", "done", "todo"])(
-    "refuses when the origin is %s",
-    (status) => {
-      const runId = setUpRun();
-      db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`);
-
-      expect(store.handOff(handOff(runId))).toEqual({
-        kind: "refused",
-        reason: "origin_not_in_review",
-      });
-    },
-  );
-
   test("refuses when the origin was deleted", () => {
     const runId = setUpRun();
     db.run(sql`UPDATE work_items SET deleted_at = 1 WHERE id = 'origin'`);
@@ -612,7 +781,7 @@ describe("handOff", () => {
 
   test("records the reason that it refused", () => {
     const runId = setUpRun();
-    db.run(sql`UPDATE work_items SET status = 'running' WHERE id = 'origin'`);
+    db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'origin'`);
 
     store.handOff(handOff(runId));
 
@@ -746,10 +915,49 @@ describe("handOff", () => {
     });
 
     expect(store.handOff(handOff(runId, { maxEntries: 2 }))).toEqual({
-      kind: "refused",
-      reason: "request_full",
+      kind: "waiting",
     });
   });
+
+  test("records nothing when the waiting request has no room", () => {
+    const runId = setUpRun();
+    createSqliteChangeRequestRepository(db).add({
+      id: "request-0",
+      workItemId: "origin",
+      originRunId: "run-origin",
+      requestedAt: NOW,
+      entries: [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+    });
+
+    store.handOff(handOff(runId, { maxEntries: 2 }));
+
+    expect(store.findByRunId(runId)).toBeUndefined();
+  });
+
+  test.each(["running", "paused", "awaiting_input", "todo"])(
+    "waits and records nothing while the origin is %s",
+    (status) => {
+      const runId = setUpRun();
+      db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`);
+
+      expect([store.handOff(handOff(runId)), store.findByRunId(runId)]).toEqual(
+        [{ kind: "waiting" }, undefined],
+      );
+    },
+  );
+
+  test.each(["done", "canceled", "failed"])(
+    "refuses when the origin ended as %s",
+    (status) => {
+      const runId = setUpRun();
+      db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`);
+
+      expect(store.handOff(handOff(runId))).toEqual({
+        kind: "refused",
+        reason: "origin_not_in_review",
+      });
+    },
+  );
 
   test("writes nothing when it refuses", () => {
     const runId = setUpRun();
@@ -769,10 +977,9 @@ describe("handOff", () => {
           ...entry,
           finding: { ...entry.finding, reviewRunId: runId },
         })),
-        // 同じ指摘の位置を、2回書く。一意の索引が断る。
+        // 同じ ID の中身を、2回書く。主キーが断る。
         ...entries(1).map((entry) => ({
           ...entry,
-          id: "entry-dup",
           finding: { ...entry.finding, reviewRunId: runId },
         })),
       ],
@@ -783,6 +990,74 @@ describe("handOff", () => {
       store.findByRunId(runId),
       createSqliteChangeRequestRepository(db).findQueued("origin"),
     ]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("listQueuedFindingRequests", () => {
+  test("returns the waiting request of findings, with the pull request that was reviewed", () => {
+    addOrigin();
+    const runId = addReview("review-1");
+    store.handOff(handOff(runId));
+
+    expect(store.listQueuedFindingRequests()).toEqual([
+      {
+        requestId: "request-1",
+        reviewItemId: "review-1",
+        pullRequest: {
+          id: "PR_1",
+          number: 7,
+          url: "https://github.com/acme/blog/pull/7",
+          repository: "acme/blog",
+        },
+      },
+    ]);
+  });
+
+  test("returns the request once, though it holds many findings", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+
+    expect(store.listQueuedFindingRequests()).toHaveLength(1);
+  });
+
+  test("does not return a request that a person typed into", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+    createSqliteChangeRequestRepository(db).appendToQueued(
+      "origin",
+      [{ id: "typed", kind: "screen", body: "Fix it.", github: null }],
+      50,
+    );
+
+    expect(store.listQueuedFindingRequests()).toEqual([]);
+  });
+
+  test("does not return a request that already started", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+    db.run(sql`UPDATE change_requests SET run_id = 'run-origin'`);
+
+    expect(store.listQueuedFindingRequests()).toEqual([]);
+  });
+
+  test("does not return a request that was withdrawn", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+    db.run(sql`UPDATE change_requests SET withdrawn_at = 1`);
+
+    expect(store.listQueuedFindingRequests()).toEqual([]);
+  });
+
+  test("does not return a request whose review run is gone", () => {
+    addOrigin();
+    store.handOff(handOff(addReview("review-1")));
+    db.run(sql`UPDATE review_finding_handoffs SET review_run_id = NULL`);
+
+    expect(store.listQueuedFindingRequests()).toEqual([]);
+  });
+
+  test("returns nothing when no request is waiting", () => {
+    expect(store.listQueuedFindingRequests()).toEqual([]);
   });
 });
 

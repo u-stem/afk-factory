@@ -14,6 +14,7 @@ import type {
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
+import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 /** 実行の段階の表示名。 */
@@ -136,16 +137,25 @@ export const REVISION_QUEUED_RESULT = "修正待ち";
  * - `queued`: 実行を始めていない依頼がある
  * - `waiting_auto_run`: 実行を始めていない依頼があるが、自動進行が切れているので、始まらない。GitHub のコメントだけの依頼である
  * - `waiting_resolution`: ファクトリーが並べた衝突の解消の依頼が、今は始まらない。頼む操作で始められる(`changeRequestWaitOf`)
+ * - `waiting_finding_off`: レビューの指摘だけの依頼が、設定の「指摘の自動修正」が切れているので、始まらない
+ * - `waiting_finding_label`: レビューの指摘だけの依頼が、レビューを頼んだラベルが付いていると確かめられないので、始まらない
  * - `failed`: 一番新しい実行が失敗した修正の実行
  */
 export type RevisionState =
-  "queued" | "waiting_auto_run" | "waiting_resolution" | "failed";
+  | "queued"
+  | "waiting_auto_run"
+  | "waiting_resolution"
+  | "waiting_finding_off"
+  | "waiting_finding_label"
+  | "failed";
 
 // 確認待ちの行の2行目に、PR の番号の後ろへ添える文。
 const REVISION_ROW_TEXTS = {
   queued: REVISION_QUEUED_RESULT,
   waiting_auto_run: REVISION_QUEUED_RESULT,
   waiting_resolution: REVISION_QUEUED_RESULT,
+  waiting_finding_off: REVISION_QUEUED_RESULT,
+  waiting_finding_label: REVISION_QUEUED_RESULT,
   failed: "修正できませんでした",
 } as const satisfies Record<RevisionState, string>;
 
@@ -155,6 +165,10 @@ const REVISION_NOTICE_TEXTS = {
   waiting_auto_run:
     "自動進行が切れているため、まだ始めません。自動進行を入れるか、画面から修正依頼か質問を足すと、始めます",
   waiting_resolution: "ファクトリーが並べた衝突の解消は、今は始まりません",
+  waiting_finding_off:
+    "設定の「指摘の自動修正」が切れているため、まだ始めません。入れると、始めます",
+  waiting_finding_label:
+    "レビューのラベルが今も付いているか確かめられないため、まだ始めません。ラベルを付け直すと、確かめ直して始めます",
   failed: "修正できませんでした。PR は、依頼の前のままです",
 } as const satisfies Record<RevisionState, string>;
 
@@ -193,7 +207,7 @@ export function revisionNoticeText(state: RevisionState): string {
  */
 export function revisionStateOf(
   item: Pick<WorkItemSummary, "status" | "changeRequestQueued"> & {
-    readonly changeRequestWait?: "resolution" | "auto_run" | undefined;
+    readonly changeRequestWait?: ChangeRequestWait | undefined;
   },
   run: Pick<WorkItemRunSummary, "originRunId" | "result"> | null | undefined,
 ): RevisionState | undefined {
@@ -204,6 +218,10 @@ export function revisionStateOf(
         return "waiting_auto_run";
       case "resolution":
         return "waiting_resolution";
+      case "finding_off":
+        return "waiting_finding_off";
+      case "finding_label":
+        return "waiting_finding_label";
       case undefined:
         return "queued";
     }
@@ -601,7 +619,7 @@ export function stallBandTextOf(
     "status" | "run" | "startBlocker" | "changeRequestQueued" | "inputState"
   > &
     CancelReasonField & {
-      readonly changeRequestWait?: "resolution" | "auto_run" | undefined;
+      readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
   now: number,
   timeZone?: string,
@@ -775,7 +793,9 @@ function rowAfterTextOf(
   if (
     state === "queued" ||
     state === "waiting_auto_run" ||
-    state === "waiting_resolution"
+    state === "waiting_resolution" ||
+    state === "waiting_finding_off" ||
+    state === "waiting_finding_label"
   ) {
     return REVISION_ROW_TEXTS[state];
   }

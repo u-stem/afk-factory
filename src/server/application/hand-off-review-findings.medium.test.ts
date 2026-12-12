@@ -2,16 +2,25 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { createFindingFixHolds } from "@/server/application/finding-fix-holds";
 import { createHandOffReviewFindings } from "@/server/application/hand-off-review-findings";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
-import type { ReviewHandoffStore } from "@/server/application/ports/review-handoff-store";
+import type {
+  ReviewHandoffStore,
+  UndecidedRead,
+} from "@/server/application/ports/review-handoff-store";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
+import type {
+  RenderedReviewText,
+  ReviewTextHold,
+} from "@/server/application/review-text-gate";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import {
   type AppDatabase,
   openDatabase,
@@ -205,6 +214,7 @@ function snapshot(
     repositoryId: "R_1",
     repositoryName: "acme/blog",
     bodyEditedByOther: false,
+    titleEditedByOther: false,
     labels: ["afk-agent"],
     events: [
       {
@@ -229,6 +239,21 @@ type World = {
   errors: unknown[];
   mayStart: number;
   ids: number;
+  /** 投稿の関所の答え。通すなら undefined。 */
+  hold: ReviewTextHold | undefined;
+  /** 関所にかけた回数。 */
+  gates: number;
+  /** 時計の今。 */
+  now: Date;
+};
+
+// 関所の偽物に渡す、書く文。中身は見ない。
+const RENDERED: RenderedReviewText = {
+  summary: "",
+  settled: true,
+  stopReason: null,
+  unverified: [],
+  findings: [],
 };
 
 // 保存先は、本物の SQLite を使う。GitHub と設定と時計だけを、偽物にする。
@@ -244,6 +269,10 @@ function setUp(
     readonly twice?: boolean;
     /** 書き込みの答えを、偽物にする。 */
     readonly handOff?: ReviewHandoffStore["handOff"];
+    /** 判断していない実行の読み出しを、偽物にする。 */
+    readonly listUndecided?: ReviewHandoffStore["listUndecided"];
+    /** 並んでいる指摘だけの依頼の読み出しを、偽物にする。 */
+    readonly listQueuedFindingRequests?: ReviewHandoffStore["listQueuedFindingRequests"];
   } = {},
 ) {
   const world: World = {
@@ -259,6 +288,9 @@ function setUp(
     errors: [],
     mayStart: 0,
     ids: 0,
+    hold: undefined,
+    gates: 0,
+    now: START,
   };
   const items = createSqliteWorkItemRepository(db);
   const pullRequests = createSqlitePullRequestIntakeStore(db);
@@ -272,6 +304,7 @@ function setUp(
     products,
   });
   const store = createSqliteReviewHandoffStore(db);
+  const holds = createFindingFixHolds();
   const listed: ReviewHandoffStore = {
     ...store,
     ...(overrides.handOff === undefined ? {} : { handOff: overrides.handOff }),
@@ -279,14 +312,30 @@ function setUp(
     ...(overrides.twice === true
       ? {
           listUndecided: () =>
-            store
-              .listUndecided()
-              .flatMap((candidate) => [
-                candidate,
-                { ...candidate, runId: `${candidate.runId}-twin` },
-              ]),
+            store.listUndecided().flatMap((read): UndecidedRead[] =>
+              read.kind === "candidate"
+                ? [
+                    read,
+                    {
+                      kind: "candidate",
+                      candidate: {
+                        ...read.candidate,
+                        runId: `${read.candidate.runId}-twin`,
+                      },
+                    },
+                  ]
+                : [read],
+            ),
         }
       : {}),
+    ...(overrides.listUndecided === undefined
+      ? {}
+      : { listUndecided: overrides.listUndecided }),
+    ...(overrides.listQueuedFindingRequests === undefined
+      ? {}
+      : {
+          listQueuedFindingRequests: overrides.listQueuedFindingRequests,
+        }),
   };
   const build = () =>
     createHandOffReviewFindings({
@@ -311,8 +360,16 @@ function setUp(
           return world.snapshot();
         },
       },
+      textGate: {
+        render: () => RENDERED,
+        gate: async () => {
+          world.gates += 1;
+          return world.hold;
+        },
+      },
+      holds,
       products,
-      clock: { now: () => START },
+      clock: { now: () => world.now },
       ids: {
         generate: () => {
           world.ids += 1;
@@ -325,7 +382,7 @@ function setUp(
       log: (message) => world.logs.push(message),
       onError: (error) => world.errors.push(error),
     });
-  return { world, store, round: build(), build };
+  return { world, store, holds, round: build(), build };
 }
 
 function request() {
@@ -398,7 +455,10 @@ describe("handing off the findings of a review of a pull request that the factor
     await round();
     await round();
 
-    expect([request()?.entries.length, world.reads]).toEqual([2, 1]);
+    expect([
+      request()?.entries.length,
+      world.logs.filter((line) => line.startsWith("Handed off")).length,
+    ]).toEqual([2, 1]);
   });
 
   test("hands off once when the server starts again between the rounds", async () => {
@@ -466,13 +526,238 @@ describe("handing off the findings of a review of a pull request that the factor
     expect(request()?.entries).toHaveLength(2);
   });
 
-  test("hands off when the review needed no post and the pull request has no draft", async () => {
-    setPostState("held");
-    const { round } = setUp();
+  test("runs the text gate for a review that was not posted, and hands off when it passes", async () => {
+    setPostState("skipped");
+    const { world, round } = setUp();
+
+    await round();
+
+    expect([world.gates, request()?.entries.length]).toEqual([1, 2]);
+  });
+
+  test("does not run the text gate for a review that was posted", async () => {
+    const { world, round } = setUp();
+
+    await round();
+
+    expect(world.gates).toBe(0);
+  });
+});
+
+describe("a review that the posting did not pass through the gate", () => {
+  beforeEach(() => {
+    addOrigin();
+  });
+
+  async function outcomeOf(
+    state: string | undefined,
+    hold: ReviewTextHold | undefined,
+    posting = true,
+  ) {
+    addReview(state === undefined ? {} : { postState: state });
+    const { world, store, round } = setUp();
+    world.hold = hold;
+    world.settings = { ...world.settings, pullRequestReviewPosting: posting };
+    await round();
+    return { world, outcome: store.findByRunId("run-review")?.outcome };
+  }
+
+  test("records a post that the gate held, without reading the pull request", async () => {
+    const { world, outcome } = await outcomeOf("held", undefined);
+
+    expect([outcome, world.reads, world.gates]).toEqual(["post_held", 0, 0]);
+  });
+
+  test.each(["mention_found", "local_path", "leak_found"] as const)(
+    "records %s when the posting is off and the gate stops the text",
+    async (hold) => {
+      const { outcome } = await outcomeOf(undefined, hold, false);
+
+      expect(outcome).toBe(hold);
+    },
+  );
+
+  test("hands off when the posting is off and the gate passes the text", async () => {
+    await outcomeOf(undefined, undefined, false);
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("waits, and records nothing, when the secret scan could not finish", async () => {
+    const { outcome } = await outcomeOf(undefined, "leak_scan_failed", false);
+
+    expect([outcome, request()]).toEqual([undefined, undefined]);
+  });
+
+  test("tries the gate again in the next round after a scan that did not finish", async () => {
+    addReview();
+    const { world, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+    world.hold = "leak_scan_failed";
+    await round();
+    world.hold = undefined;
 
     await round();
 
     expect(request()?.entries).toHaveLength(2);
+  });
+
+  test.each(["skipped", "failed"])(
+    "runs the gate for a post that is %s",
+    async (state) => {
+      const { world } = await outcomeOf(state, "leak_found");
+
+      expect(world.gates).toBe(1);
+    },
+  );
+
+  test("does not read the pull request again once the gate stopped the text", async () => {
+    const { world } = await outcomeOf("skipped", "local_path");
+
+    expect(world.reads).toBe(1);
+  });
+});
+
+describe("the window after the review finished", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  test("hands off at the end of the window", async () => {
+    const { world, round } = setUp();
+    world.now = new Date(FINISHED.getTime() + REVIEW_POST_WINDOW_MS);
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("records the review that finished before the window", async () => {
+    const { world, store, round } = setUp();
+    world.now = new Date(FINISHED.getTime() + REVIEW_POST_WINDOW_MS + 1);
+
+    await round();
+
+    expect([store.findByRunId("run-review")?.outcome, world.reads]).toEqual([
+      "window_expired",
+      0,
+    ]);
+  });
+});
+
+describe("the origin item that is busy", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  test.each(["running", "paused", "awaiting_input"])(
+    "waits while it is %s, and records nothing",
+    async (status) => {
+      db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`);
+      const { world, store, round } = setUp();
+
+      await round();
+
+      expect([store.findByRunId("run-review"), world.reads]).toEqual([
+        undefined,
+        0,
+      ]);
+    },
+  );
+
+  test("hands off in a later round, once it is back in review", async () => {
+    db.run(sql`UPDATE work_items SET status = 'running' WHERE id = 'origin'`);
+    const { round } = setUp();
+    await round();
+    db.run(sql`UPDATE work_items SET status = 'in_review' WHERE id = 'origin'`);
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("records an item that ended", async () => {
+    db.run(sql`UPDATE work_items SET status = 'canceled' WHERE id = 'origin'`);
+    const { store, round } = setUp();
+
+    await round();
+
+    expect(store.findByRunId("run-review")?.outcome).toBe(
+      "origin_not_in_review",
+    );
+  });
+});
+
+describe("the rows that cannot be read", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  test("hands the error of one row to the callback and goes on with the others", async () => {
+    const real = createSqliteReviewHandoffStore(db);
+    const { world, round } = setUp({
+      listUndecided: () => [
+        { kind: "invalid", runId: "bad", error: new Error("bad row") },
+        ...real.listUndecided(),
+      ],
+    });
+
+    await round();
+
+    expect([world.errors.length, request()?.entries.length]).toEqual([1, 2]);
+  });
+
+  test("hands the error of the read itself to the callback", async () => {
+    const { world, round } = setUp({
+      listUndecided: () => {
+        throw new Error("no table");
+      },
+    });
+
+    await round();
+
+    expect(world.errors).toHaveLength(1);
+  });
+});
+
+describe("the label that cannot be tied to a person", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  test("waits, and records nothing, when the event of the label cannot be read", async () => {
+    const { world, store, round } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ events: [] }) });
+
+    await round();
+
+    expect(store.findByRunId("run-review")).toBeUndefined();
+  });
+
+  test("hands off in a later round once the label can be verified", async () => {
+    const { world, round } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ events: [] }) });
+    await round();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("records the review when the window has passed while it waited", async () => {
+    const { world, store, round } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ events: [] }) });
+    await round();
+    world.now = new Date(FINISHED.getTime() + REVIEW_POST_WINDOW_MS + 1);
+
+    await round();
+
+    expect(store.findByRunId("run-review")?.outcome).toBe("window_expired");
   });
 });
 
@@ -630,7 +915,7 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("untrusted_chain");
   });
 
-  test.each(["running", "paused", "done"])(
+  test.each(["done", "canceled", "failed"])(
     "records an origin item that is %s",
     async (status) => {
       db.run(sql`UPDATE work_items SET status = ${status} WHERE id = 'origin'`);
@@ -816,6 +1101,26 @@ describe("reading the pull request again", () => {
     expect(world.logs).toEqual([]);
   });
 
+  test("logs the reason when the write refuses", async () => {
+    const { world, round } = setUp({
+      handOff: () => ({ kind: "refused", reason: "head_moved" }),
+    });
+
+    await round();
+
+    expect(world.logs).toEqual([
+      "Did not hand off the findings of the review of acme/blog#1: head_moved",
+    ]);
+  });
+
+  test("writes and logs nothing when the write says to wait", async () => {
+    const { world, round } = setUp({ handOff: () => ({ kind: "waiting" }) });
+
+    await round();
+
+    expect(world.logs).toEqual([]);
+  });
+
   test("does nothing when the setting of the review is turned off during the read", async () => {
     const { world, store, round } = setUp();
     world.duringRead = () => {
@@ -827,7 +1132,19 @@ describe("reading the pull request again", () => {
     expect(store.findByRunId("run-review")).toBeUndefined();
   });
 
-  test("records the origin item that left the review during the read", async () => {
+  test("records the origin item that ended during the read", async () => {
+    expect(
+      await outcomeOf((world) => {
+        world.duringRead = () => {
+          db.run(
+            sql`UPDATE work_items SET status = 'canceled' WHERE id = 'origin'`,
+          );
+        };
+      }),
+    ).toBe("origin_not_in_review");
+  });
+
+  test("waits when the origin item went back to work during the read", async () => {
     expect(
       await outcomeOf((world) => {
         world.duringRead = () => {
@@ -836,7 +1153,7 @@ describe("reading the pull request again", () => {
           );
         };
       }),
-    ).toBe("origin_not_in_review");
+    ).toBeUndefined();
   });
 
   test("waits when the post went back to a draft during the read", async () => {
@@ -859,7 +1176,7 @@ describe("reading the pull request again", () => {
     expect([request(), world.logs]).toEqual([undefined, []]);
   });
 
-  test("records that the waiting request has no room", async () => {
+  test("waits, and records nothing, when the waiting request has no room", async () => {
     createSqliteChangeRequestRepository(db).add({
       id: "request-0",
       workItemId: "origin",
@@ -876,11 +1193,9 @@ describe("reading the pull request again", () => {
 
     await round();
 
-    expect([store.findByRunId("run-review")?.outcome, world.logs]).toEqual([
-      "request_full",
-      [
-        "Did not hand off the findings of the review of acme/blog#1: request_full",
-      ],
+    expect([store.findByRunId("run-review"), world.logs]).toEqual([
+      undefined,
+      [],
     ]);
   });
 
@@ -924,5 +1239,162 @@ describe("reading the pull request again", () => {
     await round();
 
     expect([world.errors.length, world.reads]).toEqual([2, 2]);
+  });
+});
+
+describe("the label of a request of findings that is waiting", () => {
+  beforeEach(() => {
+    addOrigin();
+    addReview({ postState: "posted" });
+  });
+
+  // 渡した後の、並んでいる依頼の ID。
+  function waitingId(): string {
+    const id = request()?.id;
+    if (id === undefined) throw new Error("no request is waiting");
+    return id;
+  }
+
+  test("records that the label is still there, in the round that handed the findings off", async () => {
+    const { holds, round } = setUp();
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("present");
+  });
+
+  test("records that the label is gone once it was taken off", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    world.snapshot = () => ({ ok: true, value: snapshot({ labels: [] }) });
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("gone");
+  });
+
+  test("records that the label is back once it was put on again", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    world.snapshot = () => ({ ok: true, value: snapshot({ labels: [] }) });
+    await round();
+    world.snapshot = () => ({ ok: true, value: snapshot() });
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("present");
+  });
+
+  test.each(["closed", "merged"] as const)(
+    "records that the label is gone for a pull request that is %s",
+    async (state) => {
+      const { world, holds, round } = setUp();
+      await round();
+      world.snapshot = () => ({ ok: true, value: snapshot({ state }) });
+
+      await round();
+
+      expect(holds.labelOf(waitingId())).toBe("gone");
+    },
+  );
+
+  test("records that the label is gone for a pull request that cannot be found", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    world.snapshot = () => ({ ok: true, value: null });
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("gone");
+  });
+
+  test("records that the label is gone when it cannot be tied to the user", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    world.snapshot = () => ({ ok: true, value: snapshot({ events: [] }) });
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("gone");
+  });
+
+  test("records that the label is gone when the product of the review is gone", async () => {
+    const { holds, round } = setUp();
+    await round();
+    db.run(sql`UPDATE products SET deleted_at = 1`);
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("gone");
+  });
+
+  test("keeps the last answer when the pull request cannot be read", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    world.snapshot = () => ({ ok: false, failure: "gh_network" });
+
+    await round();
+
+    expect(holds.labelOf(waitingId())).toBe("present");
+  });
+
+  test("does not read again in the round after the limit of the calls was reached", async () => {
+    const { world, round } = setUp();
+    await round();
+    world.snapshot = () => ({ ok: false, failure: "gh_rate_limited" });
+    const before = world.reads;
+
+    await round();
+
+    expect(world.reads - before).toBe(1);
+  });
+
+  test("forgets a request that is not waiting any more", async () => {
+    const { holds, round } = setUp();
+    await round();
+    const id = waitingId();
+    db.run(sql`UPDATE change_requests SET withdrawn_at = 1`);
+
+    await round();
+
+    expect(holds.labelOf(id)).toBeUndefined();
+  });
+
+  test("writes nothing when the review of pull requests was turned off during the read", async () => {
+    const { world, holds, round } = setUp();
+    await round();
+    const id = waitingId();
+    world.snapshot = () => ({ ok: true, value: snapshot({ labels: [] }) });
+    world.duringRead = () => {
+      world.settings = { ...world.settings, pullRequestReview: false };
+    };
+
+    await round();
+
+    expect(holds.labelOf(id)).toBe("present");
+  });
+
+  test("hands the error of one request to the callback", async () => {
+    const { world, round } = setUp();
+    await round();
+    world.snapshot = () => {
+      throw new Error("boom");
+    };
+
+    await round();
+
+    expect(world.errors).toHaveLength(1);
+  });
+
+  test("hands the error of the read of the requests to the callback", async () => {
+    const { world, round } = setUp({
+      listQueuedFindingRequests: () => {
+        throw new Error("no table");
+      },
+    });
+
+    await round();
+
+    expect(world.errors).toHaveLength(1);
   });
 });

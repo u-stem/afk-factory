@@ -26,11 +26,20 @@ const REFUSAL_SENTENCES: Readonly<
   not_current_pull_request: (count, origin) =>
     `指摘 ${count} 件は #${origin} の今の PR のレビューではなかったので渡していません`,
   untrusted_chain: (count) =>
-    `指摘 ${count} 件はほかの人の文を読めたレビューのものなので渡していません`,
+    `指摘 ${count} 件はコードを動かさないレビューか、ほかの人の返信を受けたレビューのものなので渡していません`,
   post_discarded: (count) =>
     `指摘 ${count} 件は下書きのレビューを捨てたので渡していません`,
+  post_held: (count) =>
+    `指摘 ${count} 件はレビューの投稿を止めたので渡していません`,
+  mention_found: (count) =>
+    `指摘 ${count} 件は通知の印が残る文を含むので渡していません`,
+  local_path: (count) =>
+    `指摘 ${count} 件はこの Mac のパスかユーザー名を含むので渡していません`,
+  leak_found: (count) => `指摘 ${count} 件は秘密の値を含むので渡していません`,
+  window_expired: (count) =>
+    `指摘 ${count} 件はレビューが終わってから 3 日を過ぎたので渡していません`,
   origin_not_in_review: (count, origin) =>
-    `指摘 ${count} 件は #${origin} が確認待ちでなかったので渡していません`,
+    `指摘 ${count} 件は #${origin} が完了か中止か失敗になったので渡していません`,
   pull_request_unreadable: (count) =>
     `指摘 ${count} 件は PR を GitHub から読めなかったので渡していません`,
   pull_request_closed: (count) =>
@@ -38,15 +47,13 @@ const REFUSAL_SENTENCES: Readonly<
   label_missing: (count) =>
     `指摘 ${count} 件は PR のラベルが外されていたので渡していません`,
   label_not_yours: (count) =>
-    `指摘 ${count} 件は PR のラベルを付けたのが利用者と確かめられなかったので渡していません`,
+    `指摘 ${count} 件は PR のラベルを付けたのが利用者でなかったので渡していません`,
   head_moved: (count) =>
     `指摘 ${count} 件は PR の先頭がレビューした版から動いていたので渡していません`,
   head_unknown: (count) =>
     `指摘 ${count} 件はファクトリーが最後に push したコミットの記録がなかったので渡していません`,
   limit_reached: (count) =>
     `指摘 ${count} 件はこの PR の自動の修正が上限に達していたので渡していません`,
-  request_full: (count, origin) =>
-    `指摘 ${count} 件は #${origin} に並んでいる依頼に空きがなかったので渡していません`,
 };
 
 /**

@@ -7,6 +7,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  max,
   or,
   type SQL,
   sql,
@@ -221,13 +222,13 @@ export function appendEntries(
   requestId: string,
   entries: readonly NewChangeRequestEntry[],
 ): void {
-  // 並び順は 0 から切れ目なく振り、中身を1件ずつは消さない。今の数が、次の並び順になる。
-  const first = tx
-    .select({ total: count() })
-    .from(changeRequestEntries)
-    .where(eq(changeRequestEntries.changeRequestId, requestId))
-    .all()
-    .reduce((sum, row) => sum + row.total, 0);
+  // 並び順は、今ある最後の次から振る。並んでいる依頼の指摘を差し替える(`removeEntries`)と、並び順に切れ目ができるので、数ではなく最大から決める。
+  const first =
+    (tx
+      .select({ last: max(changeRequestEntries.position) })
+      .from(changeRequestEntries)
+      .where(eq(changeRequestEntries.changeRequestId, requestId))
+      .get()?.last ?? -1) + 1;
   tx.insert(changeRequestEntries)
     .values(
       entries.map((entry, index) =>
@@ -236,6 +237,59 @@ export function appendEntries(
     )
     .run();
   insertFindingOrigins(tx, entries);
+}
+
+/**
+ * 並んでいる依頼にある、レビューの指摘の中身のうち、同じ版(`reviewedHeadSha`)のレビューが書いたものの ID を返す。
+ *
+ * 同じ版を、やり直したレビューが、同じ指摘をまた渡すとき、古い指摘を差し替えるのに使う。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param requestId 並んでいる依頼の ID。
+ * @param reviewedHeadSha レビューした PR の先頭のコミット。
+ */
+export function queuedFindingEntryIds(
+  tx: Transaction,
+  requestId: string,
+  reviewedHeadSha: string,
+): string[] {
+  return tx
+    .select({ id: reviewFindingHandoffs.entryId })
+    .from(reviewFindingHandoffs)
+    .innerJoin(
+      changeRequestEntries,
+      eq(changeRequestEntries.id, reviewFindingHandoffs.entryId),
+    )
+    .where(
+      and(
+        eq(changeRequestEntries.changeRequestId, requestId),
+        eq(reviewFindingHandoffs.reviewedHeadSha, reviewedHeadSha),
+      ),
+    )
+    .all()
+    .map((row) => row.id);
+}
+
+/**
+ * 並んでいる依頼の中身を、出どころの行と一緒に消す。指摘の中身の差し替えに使う。
+ *
+ * 実行を始めた依頼の中身は、消さない。呼ぶ側が、並んでいる依頼の中身だけを渡す。
+ * 出どころの行は、中身を指すので、先に消す。
+ *
+ * @param tx 呼ぶ側のトランザクション。
+ * @param entryIds 消す中身の ID。
+ */
+export function removeEntries(
+  tx: Transaction,
+  entryIds: readonly string[],
+): void {
+  if (entryIds.length === 0) return;
+  tx.delete(reviewFindingHandoffs)
+    .where(inArray(reviewFindingHandoffs.entryId, [...entryIds]))
+    .run();
+  tx.delete(changeRequestEntries)
+    .where(inArray(changeRequestEntries.id, [...entryIds]))
+    .run();
 }
 
 // 中身の ID から、レビューの指摘の出どころの行を引く。1回の問い合わせで、中身のすべてを読む。
@@ -478,9 +532,9 @@ export function createSqliteChangeRequestRepository(
           countsTowardStreak: sql<number>`exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind in (${kindList(
             "countsTowardAutomatedStreak",
           )}))`,
-          // ファクトリーが並べた種別以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
-          factoryOnly: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${kindList(
-            "isQueuedByFactory",
+          // 持ち越しが飛ばす種別(`isSkippedForCarryOver`)以外の中身を、1件も持たない依頼。中身のない依頼は、書けないので、いない。
+          skippedForCarryOver: sql<number>`not exists (select 1 from change_request_entries as e where e.change_request_id = change_requests.id and e.kind not in (${kindList(
+            "isSkippedForCarryOver",
           )}))`,
         })
         .from(changeRequests)
@@ -498,7 +552,7 @@ export function createSqliteChangeRequestRepository(
           withdrawn: row.withdrawnAt !== null,
           hasHumanEntry: row.hasHumanEntry === 1,
           countsTowardStreak: row.countsTowardStreak === 1,
-          factoryOnly: row.factoryOnly === 1,
+          skippedForCarryOver: row.skippedForCarryOver === 1,
         }));
     },
 

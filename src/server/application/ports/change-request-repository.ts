@@ -37,11 +37,11 @@ export type ChangeRequestMark = {
    */
   readonly countsTowardStreak: boolean;
   /**
-   * 中身のすべてが、ファクトリーが並べた種別(`isQueuedByFactory`: `auto_conflict` と `review_finding`)か。
+   * 中身のすべてが、持ち越しが飛ばす種別(`isSkippedForCarryOver`: `auto_conflict`)か。
    *
-   * 人が足した中身も、GitHub のコメントも、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。
+   * 人が足した中身も、GitHub のコメントも、レビューの指摘も、持たない依頼である。持ち越しが、前の依頼を探すときに飛ばす。
    */
-  readonly factoryOnly: boolean;
+  readonly skippedForCarryOver: boolean;
 };
 
 /**

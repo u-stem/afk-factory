@@ -1631,11 +1631,20 @@ describe("0071_add_review_finding_handoffs", () => {
 describe("0072_backfill_review_handoffs", () => {
   const FILE = "0072_backfill_review_handoffs.sql";
 
-  function insertRun(id: string, reviewReport: string | null) {
+  function insertRun(
+    id: string,
+    reviewReport: string | null,
+    options: { readonly item?: string; readonly result?: string } = {},
+  ) {
     db.run(
       `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, finished_at, active_ms, cost_usd, paused_ms, review_report)
-       VALUES (?, 'item-a', 1, 'acme/web', 'feature/afk-1', 'reporting', 0, 'succeeded', 1000, 2000, 0, 0, 0, ?)`,
-      [id, reviewReport],
+       VALUES (?, ?, 1, 'acme/web', 'feature/afk-1', 'reporting', 0, ?, 1000, 2000, 0, 0, 0, ?)`,
+      [
+        id,
+        options.item ?? "item-a",
+        options.result ?? "succeeded",
+        reviewReport,
+      ],
     );
   }
 
@@ -1645,8 +1654,25 @@ describe("0072_backfill_review_handoffs", () => {
       `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
        VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
     );
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('review-a', 'r', 'review', '', 0, 'running', 0, 0, 2)`,
+    );
     insertRun("run-with-report", "{}");
     insertRun("run-without-report", null);
+    insertRun("run-review-running", null, {
+      item: "review-a",
+      result: "running",
+    });
+    insertRun("run-review-paused", null, {
+      item: "review-a",
+      result: "paused",
+    });
+    insertRun("run-review-failed", null, {
+      item: "review-a",
+      result: "failed",
+    });
+    insertRun("run-feature-running", null, { result: "running" });
     runMigration(FILE);
   });
 
@@ -1657,7 +1683,39 @@ describe("0072_backfill_review_handoffs", () => {
           "SELECT run_id, outcome, finding_count, decided_at FROM review_handoffs",
         )
         .values(),
-    ).toEqual([["run-with-report", "before_handoff", 0, 2000]]);
+    ).toEqual([
+      ["run-with-report", "before_handoff", 0, 2000],
+      ["run-review-running", "before_handoff", 0, 2000],
+      ["run-review-paused", "before_handoff", 0, 2000],
+    ]);
+  });
+
+  test("records a review that was not finished when the feature came", () => {
+    expect(
+      db
+        .query(
+          "SELECT run_id FROM review_handoffs WHERE run_id IN ('run-review-running', 'run-review-paused') ORDER BY run_id",
+        )
+        .values(),
+    ).toEqual([["run-review-paused"], ["run-review-running"]]);
+  });
+
+  test("records nothing for a failed review or a run of another kind", () => {
+    expect(
+      db
+        .query(
+          "SELECT count(*) FROM review_handoffs WHERE run_id IN ('run-review-failed', 'run-feature-running')",
+        )
+        .values(),
+    ).toEqual([[0]]);
+  });
+
+  test("ignores a run that already has a decision when it runs again", () => {
+    runMigration(FILE);
+
+    expect(db.query("SELECT count(*) FROM review_handoffs").values()).toEqual([
+      [3],
+    ]);
   });
 
   test("records nothing for a run without a report", () => {
@@ -1668,5 +1726,55 @@ describe("0072_backfill_review_handoffs", () => {
         )
         .values(),
     ).toEqual([[0]]);
+  });
+});
+
+describe("0073_carry_review_findings", () => {
+  const FILE = "0073_carry_review_findings.sql";
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+  });
+
+  function insert(entry: string) {
+    db.run(
+      `INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title)
+       VALUES ('${entry}', 'run-1', 0, 'abc', 'major', 'Title')`,
+    );
+  }
+
+  test("refused the same finding twice before", () => {
+    insert("entry-1");
+
+    expect(() => insert("entry-2")).toThrow("UNIQUE constraint failed");
+  });
+
+  test("lets a finding stand in two entries, as when a failed run carries it over", () => {
+    insert("entry-1");
+    runMigration(FILE);
+
+    expect(() => insert("entry-2")).not.toThrow();
+  });
+
+  test("keeps the rows that were there", () => {
+    insert("entry-1");
+    runMigration(FILE);
+
+    expect(
+      db.query("SELECT entry_id FROM review_finding_handoffs").values(),
+    ).toEqual([["entry-1"]]);
+  });
+
+  test("keeps an index on the run and the position", () => {
+    runMigration(FILE);
+
+    expect(
+      db
+        .query(
+          "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'review_finding_handoffs_run_finding_idx'",
+        )
+        .values(),
+    ).toEqual([["review_finding_handoffs_run_finding_idx"]]);
   });
 });

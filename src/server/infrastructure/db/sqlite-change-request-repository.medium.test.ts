@@ -1053,7 +1053,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([true]);
     });
 
@@ -1076,7 +1076,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([false]);
     });
 
@@ -1092,7 +1092,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([false]);
     });
 
@@ -1108,7 +1108,7 @@ describe("listMarksByPullRequest", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
+          .map((mark) => mark.skippedForCarryOver),
       ).toEqual([false, false]);
     });
   });
@@ -1787,15 +1787,15 @@ describe("review findings", () => {
       ).toEqual([{ hasHumanEntry: false, countsTowardStreak: false }]);
     });
 
-    test("is a request that the factory queued, which a carry-over passes over", () => {
+    test("is not passed over by a carry-over, because its findings are carried", () => {
       const requests = repository();
       requests.add(request("req", { entries: [findingEntry("f1")] }));
 
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map((mark) => mark.factoryOnly),
-      ).toEqual([true]);
+          .map((mark) => mark.skippedForCarryOver),
+      ).toEqual([false]);
     });
 
     test("counts toward the streak once a comment is next to the findings", () => {
@@ -1817,11 +1817,11 @@ describe("review findings", () => {
       expect(
         requests
           .listMarksByPullRequest("item-a", "run-of-item-a")
-          .map(({ countsTowardStreak, factoryOnly }) => ({
+          .map(({ countsTowardStreak, skippedForCarryOver }) => ({
             countsTowardStreak,
-            factoryOnly,
+            skippedForCarryOver,
           })),
-      ).toEqual([{ countsTowardStreak: true, factoryOnly: false }]);
+      ).toEqual([{ countsTowardStreak: true, skippedForCarryOver: false }]);
     });
 
     test("resets the streak once a typed entry is next to the findings", () => {

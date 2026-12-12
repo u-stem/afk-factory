@@ -224,6 +224,24 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
       issue_comment: true,
       review_finding: false,
     },
+    isCarriedOver: {
+      screen: false,
+      conflict: false,
+      auto_conflict: false,
+      review_comment: true,
+      review: true,
+      issue_comment: true,
+      review_finding: true,
+    },
+    isSkippedForCarryOver: {
+      screen: false,
+      conflict: false,
+      auto_conflict: true,
+      review_comment: false,
+      review: false,
+      issue_comment: false,
+      review_finding: false,
+    },
   };
 
   const QUESTIONS: readonly EntryQuestion[] = [
@@ -234,6 +252,8 @@ describe("the questions of the entry kinds, one for each place that asks", () =>
     "resetsAutomatedStreak",
     "countsTowardAutomatedStreak",
     "isCountedAsHumanRequest",
+    "isCarriedOver",
+    "isSkippedForCarryOver",
   ];
 
   const CASES = QUESTIONS.flatMap((question) =>

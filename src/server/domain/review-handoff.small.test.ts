@@ -13,7 +13,10 @@ import {
   judgeHandoffFromRecords,
   postStandingForHandoff,
 } from "@/server/domain/review-handoff";
-import type { ReviewPostState } from "@/server/domain/review-post";
+import {
+  REVIEW_POST_WINDOW_MS,
+  type ReviewPostState,
+} from "@/server/domain/review-post";
 
 const HEAD = "a".repeat(40);
 
@@ -58,7 +61,8 @@ function facts(
       kind: "feature",
     },
     trusted: true,
-    post: "settled",
+    post: "passed",
+    ageMs: 0,
     rounds: 0,
     lastPushedSha: HEAD,
     ...overrides,
@@ -70,7 +74,28 @@ describe("judgeHandoffFromRecords", () => {
     expect(judgeHandoffFromRecords(facts())).toEqual({
       kind: "read_pull_request",
       report: report(),
+      textGate: false,
     });
+  });
+
+  test("asks for the text gate when the post did not pass it", () => {
+    expect(judgeHandoffFromRecords(facts({ post: "unchecked" }))).toEqual({
+      kind: "read_pull_request",
+      report: report(),
+      textGate: true,
+    });
+  });
+
+  test("hands off at the end of the window", () => {
+    expect(
+      judgeHandoffFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS })).kind,
+    ).toBe("read_pull_request");
+  });
+
+  test("refuses a review that finished after the window", () => {
+    expect(
+      judgeHandoffFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS + 1 })),
+    ).toEqual({ kind: "refuse", reason: "window_expired" });
   });
 
   test.each<[string, Partial<HandoffRecordFacts>, HandoffRefusal]>([
@@ -140,18 +165,21 @@ describe("judgeHandoffFromRecords", () => {
       { post: "discarded" },
       "post_discarded",
     ],
-    [
-      "an item that is not in review",
-      {
-        origin: {
-          verified: true,
-          current: true,
-          status: "running",
-          kind: "feature",
+    ["a post that was held", { post: "held" }, "post_held"],
+    ...(["done", "canceled", "failed"] as const).map(
+      (status): [string, Partial<HandoffRecordFacts>, HandoffRefusal] => [
+        `an item that ended as ${status}`,
+        {
+          origin: {
+            verified: true,
+            current: true,
+            status,
+            kind: "feature",
+          },
         },
-      },
-      "origin_not_in_review",
-    ],
+        "origin_not_in_review",
+      ],
+    ),
     [
       "an item of the setup kind",
       {
@@ -190,6 +218,54 @@ describe("judgeHandoffFromRecords", () => {
     });
   });
 
+  test.each([
+    "running",
+    "paused",
+    "awaiting_input",
+    "todo",
+    "on_hold",
+  ] as const)("waits while the item is %s, and records nothing", (status) => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({
+          origin: { verified: true, current: true, status, kind: "feature" },
+        }),
+      ),
+    ).toEqual({ kind: "wait" });
+  });
+
+  test("refuses a moved head even while the item is running", () => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({
+          lastPushedSha: "b".repeat(40),
+          origin: {
+            verified: true,
+            current: true,
+            status: "running",
+            kind: "feature",
+          },
+        }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "head_moved" });
+  });
+
+  test("names the ended item before the head when both fail", () => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({
+          lastPushedSha: "b".repeat(40),
+          origin: {
+            verified: true,
+            current: true,
+            status: "done",
+            kind: "feature",
+          },
+        }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "origin_not_in_review" });
+  });
+
   test("names the first condition that fails when several fail", () => {
     expect(
       judgeHandoffFromRecords(
@@ -206,11 +282,11 @@ describe("judgeHandoffFromRecords", () => {
 });
 
 describe("postStandingForHandoff", () => {
-  test.each<[ReviewPostState, "settled" | "waiting" | "discarded"]>([
-    ["posted", "settled"],
-    ["held", "settled"],
-    ["skipped", "settled"],
-    ["failed", "settled"],
+  test.each<[ReviewPostState, ReturnType<typeof postStandingForHandoff>]>([
+    ["posted", "passed"],
+    ["held", "held"],
+    ["skipped", "unchecked"],
+    ["failed", "unchecked"],
     ["discarded", "discarded"],
     ["posted_draft", "waiting"],
     ["posting", "waiting"],
@@ -220,8 +296,8 @@ describe("postStandingForHandoff", () => {
     expect(postStandingForHandoff(state, true)).toBe(expected);
   });
 
-  test("settles without a record when the posting is off", () => {
-    expect(postStandingForHandoff(null, false)).toBe("settled");
+  test("has not passed the gate without a record when the posting is off", () => {
+    expect(postStandingForHandoff(null, false)).toBe("unchecked");
   });
 
   test("waits without a record when the posting is on", () => {
@@ -277,6 +353,26 @@ describe("judgeHandoffFromPullRequest", () => {
       ).toBe(label);
     },
   );
+
+  test("waits when it cannot tell who put the label on", () => {
+    expect(
+      judgeHandoffFromPullRequest({
+        pullRequest: OPEN,
+        label: "label_unverified",
+        reviewedHeadSha: HEAD,
+      }),
+    ).toBe("wait");
+  });
+
+  test("refuses a closed pull request before it waits for the label", () => {
+    expect(
+      judgeHandoffFromPullRequest({
+        pullRequest: { state: "closed", headSha: HEAD },
+        label: "label_unverified",
+        reviewedHeadSha: HEAD,
+      }),
+    ).toBe("pull_request_closed");
+  });
 
   test("refuses a head that moved after the review", () => {
     expect(

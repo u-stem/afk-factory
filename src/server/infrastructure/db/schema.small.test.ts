@@ -231,6 +231,15 @@ describe("schema", () => {
     ).toEqual(["runs"]);
   });
 
+  test("does not make the finding of a review unique, so that a failed run can carry it over", () => {
+    const index = getTableConfig(reviewFindingHandoffs).indexes.find(
+      (entry) =>
+        entry.config.name === "review_finding_handoffs_run_finding_idx",
+    );
+
+    expect(index?.config.unique).toBe(false);
+  });
+
   test("indexes the pull request number of the runs", () => {
     const index = getTableConfig(runs).indexes.find(
       (entry) => entry.config.name === "runs_pr_number_idx",

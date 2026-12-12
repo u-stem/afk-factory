@@ -126,6 +126,34 @@ type RunRow = Omit<
   readonly closeReason: string | null;
 };
 
+/**
+ * ファクトリーが PR に最後に push したコミットを読む。
+ *
+ * PR を作った実行と、その PR への修正の実行のうち、push した実行の最後のものを選ぶ。
+ * 指摘を渡す保存先が、トランザクションの中で同じ決まりを使うので、接続の代わりにトランザクションも受ける。
+ *
+ * @param source 接続か、トランザクション。
+ * @param originRunId PR を作った実行の ID。
+ * @returns push したコミット。記録がなければ null。
+ */
+export function readLastPushedSha(
+  source: Pick<AppDatabase, "select">,
+  originRunId: string,
+): string | null {
+  const row = source
+    .select({ pushedSha: runs.pushedSha })
+    .from(runs)
+    .where(
+      and(
+        or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+        isNotNull(runs.pushedSha),
+      ),
+    )
+    .orderBy(desc(runs.startedAt), desc(runs.attempt))
+    .get();
+  return row?.pushedSha ?? null;
+}
+
 // 段階、結果、失敗の種類、一時停止の理由、閉じた理由は、DB では検査しない文字列なので、読み戻すときに確かめる。
 // 不正な値の行を黙って飛ばさず、行の ID を付けて止める。
 // 項目の最新の実行は、開始の新しい順、回数の大きい順の先頭(`listByWorkItem`)。同じ項目に、それより新しい実行がない実行を選ぶ条件。
@@ -405,21 +433,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
       );
     },
 
-    lastPushedSha(originRunId) {
-      // PR を作った実行と、その PR への修正の実行のうち、push した実行の最後のものを選ぶ。
-      const row = db
-        .select({ pushedSha: runs.pushedSha })
-        .from(runs)
-        .where(
-          and(
-            or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
-            isNotNull(runs.pushedSha),
-          ),
-        )
-        .orderBy(desc(runs.startedAt), desc(runs.attempt))
-        .get();
-      return row?.pushedSha ?? null;
-    },
+    lastPushedSha: (originRunId) => readLastPushedSha(db, originRunId),
 
     pushedAfter(originRunId, runId) {
       const self = db

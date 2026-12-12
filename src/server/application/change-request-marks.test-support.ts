@@ -26,6 +26,9 @@ export function marksOf(
         "countsTowardAutomatedStreak",
         request.entries,
       ),
-      factoryOnly: everyEntryAnswers("isQueuedByFactory", request.entries),
+      skippedForCarryOver: everyEntryAnswers(
+        "isSkippedForCarryOver",
+        request.entries,
+      ),
     }));
 }

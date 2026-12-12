@@ -101,13 +101,22 @@ describe("entrySourceWords", () => {
 });
 
 describe("entryText", () => {
-  test("writes the title first and the body after an empty line for a finding", () => {
+  test("writes the title alone for a finding", () => {
     expect(
       entryText({
         body: "The second read is stale.",
         finding: { title: "Twice" },
       }),
-    ).toBe("Twice\n\nThe second read is stale.");
+    ).toBe("Twice");
+  });
+
+  test("does not write the body of a finding, with its fences and lists", () => {
+    expect(
+      entryText({
+        body: "```suggestion\nconst a = 1;\n```\n- one\n- two",
+        finding: { title: "Twice" },
+      }),
+    ).not.toContain("```");
   });
 
   test("writes the body alone for an entry that is not a finding", () => {
@@ -186,6 +195,51 @@ describe("changeRequestWaitOf", () => {
     expect(changeRequestWaitOf({ ...AUTO, willStart: false }, false)).toBe(
       "resolution",
     );
+  });
+
+  test.each([
+    ["setting_off", "finding_off"],
+    ["label_gone", "finding_label"],
+  ] as const)(
+    "waits for the reason that findings are held: %s",
+    (findingHold, expected) => {
+      expect(
+        changeRequestWaitOf(
+          {
+            entries: [{ kind: "review_finding" }],
+            willStart: false,
+            findingHold,
+          },
+          true,
+        ),
+      ).toBe(expected);
+    },
+  );
+
+  test("names the hold of the findings before auto run", () => {
+    expect(
+      changeRequestWaitOf(
+        {
+          entries: [{ kind: "review_finding" }],
+          willStart: false,
+          findingHold: "setting_off",
+        },
+        false,
+      ),
+    ).toBe("finding_off");
+  });
+
+  test("waits for nothing for findings that are not held", () => {
+    expect(
+      changeRequestWaitOf(
+        {
+          entries: [{ kind: "review_finding" }],
+          willStart: true,
+          findingHold: null,
+        },
+        true,
+      ),
+    ).toBeUndefined();
   });
 
   test("waits for nothing when a request of the factory starts", () => {
