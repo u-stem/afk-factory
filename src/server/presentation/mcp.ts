@@ -43,11 +43,13 @@ import {
   metrics,
   productList,
   readinessResult,
+  repeatedFailures,
   success,
   workItemList,
   workItemWithRuns,
 } from "@/server/presentation/mcp-results";
 import { serveStatelessMcp } from "@/server/presentation/mcp-transport";
+import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
 
 /**
@@ -76,6 +78,7 @@ export type McpUseCases = Pick<
   | "listProducts"
   | "getFactory"
   | "getMetrics"
+  | "getRepeatedFailures"
 > & {
   readonly addWorkItem: AddMcpWorkItem;
   /** 登録の前の確かめ。MCP の入口の分だけ、数を抑える(`READINESS_MCP_LIMIT`)。 */
@@ -321,7 +324,7 @@ const updateInput = updateWorkItemBody.safeExtend({
 
 const finishedQuery = finishedWorkItemsQuery.shape;
 
-// 期間の数字の入力。形と日付の決まりは、API の問い合わせと同じ定義を使う。
+// 期間の数字と、繰り返している失敗の入力。形と日付の決まりは、API の問い合わせと同じ定義を使う。
 const metricsInput = metricsQuery.safeExtend({
   since: jstDay
     .optional()
@@ -498,6 +501,27 @@ function registerTools(
     ({ since, until }) =>
       respond(() =>
         success(metrics, useCases.getMetrics(jstPeriod(since, until))),
+      ),
+  );
+
+  server.registerTool(
+    "get_repeated_failures",
+    {
+      title: "Get repeated failures",
+      description:
+        "Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository, failure kind and, for checks_failed, the name of the failed check. A group is listed only when at least `threshold` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with afkctl show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.",
+      inputSchema: metricsInput,
+      outputSchema: repeatedFailures,
+      annotations: READ_ONLY,
+    },
+    ({ since, until }) =>
+      respond(() =>
+        success(
+          repeatedFailures,
+          toRepeatedFailuresResponse(
+            useCases.getRepeatedFailures(jstPeriod(since, until)),
+          ),
+        ),
       ),
   );
 

@@ -41,6 +41,7 @@ import { createFinishClosedPullRequestItems } from "@/server/application/finish-
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
 import { createGetProduct } from "@/server/application/get-product";
+import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHeldCiChanges } from "@/server/application/held-ci-files";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
@@ -151,6 +152,7 @@ import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-met
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
@@ -1260,6 +1262,9 @@ const apiUseCases: ApiUseCases = {
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
   getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+  getRepeatedFailures: createGetRepeatedFailures({
+    source: createSqliteRepeatedFailureSource(db),
+  }),
   updateFactorySettings,
   listRuns: createListRuns({
     runs: runRepository,
@@ -1432,6 +1437,7 @@ const mcp = createMcp(
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
     getMetrics: apiUseCases.getMetrics,
+    getRepeatedFailures: apiUseCases.getRepeatedFailures,
     addWorkItem: createAddMcpWorkItem({
       add: addWorkItem,
       workItems: repository,

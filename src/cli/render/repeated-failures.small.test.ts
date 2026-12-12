@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test";
+
+import type { RenderEnv } from "@/cli/context";
+import { NOW, repeatedFailures, TIME_ZONE } from "@/cli/fakes.test-support";
+import { toSafe } from "@/cli/lib/safe";
+import { createStyle } from "@/cli/lib/style";
+import {
+  noRepeatedFailuresText,
+  renderRepeatedFailures,
+} from "@/cli/render/repeated-failures";
+
+const PLAIN: RenderEnv = {
+  style: createStyle(false),
+  width: undefined,
+  now: NOW,
+  timeZone: TIME_ZONE,
+};
+
+function render(env: RenderEnv = PLAIN): string[] {
+  return renderRepeatedFailures(toSafe(repeatedFailures()), env);
+}
+
+describe("renderRepeatedFailures", () => {
+  test("lists a failure on a row of the table with its counts and its last time", () => {
+    expect(render().slice(0, 3)).toEqual([
+      "リポジトリ  失敗の種類                        失敗した検証  回数  作業項目  最後の失敗",
+      "acme/web    検証が通りませんでした            lint             4         2  12月3日 10:00",
+      "acme/api    準備のコマンドが通りませんでした  —                3         3  12月2日 19:00",
+    ]);
+  });
+
+  test("names the failure above the runs that failed", () => {
+    expect(render().slice(4, 5)).toEqual([
+      "acme/web  検証が通りませんでした（lint）",
+    ]);
+  });
+
+  test("lists the id and the attempt of each run that failed", () => {
+    expect(render().slice(5, 7)).toEqual([
+      "  0192ce07-8c4f-7d66-afec-2482b5c9b03c  2 回目  12月3日 9:00",
+      "  0192ce07-8c4f-7d66-afec-2482b5c9b03e  1 回目  12月2日 9:00",
+    ]);
+  });
+
+  test("names a failure without a check by the kind alone", () => {
+    expect(render()[8]).toBe("acme/api  準備のコマンドが通りませんでした");
+  });
+
+  test("cuts the kind of the failure to the width of the terminal", () => {
+    const [, row] = render({ ...PLAIN, width: 60 });
+
+    expect(row).toContain("…");
+  });
+
+  test("does not put the text of the server into the lines as a control character", () => {
+    const report = repeatedFailures();
+    const lines = renderRepeatedFailures(
+      toSafe({
+        ...report,
+        groups: report.groups.map((group) => ({
+          ...group,
+          failedCheck: "li\u001b[31mnt",
+        })),
+      }),
+      PLAIN,
+    );
+
+    expect(lines.join("\n")).not.toContain("\u001b");
+  });
+
+  test("says that no failure repeated", () => {
+    expect(
+      renderRepeatedFailures(toSafe(repeatedFailures({ groups: [] })), PLAIN),
+    ).toEqual([noRepeatedFailuresText(3)]);
+  });
+
+  test("names the threshold in the line that says nothing repeated", () => {
+    expect(noRepeatedFailuresText(3)).toBe(
+      "この期間に同じ失敗が 3 回以上あったものはありません。",
+    );
+  });
+});

@@ -23,6 +23,7 @@ import {
 } from "@/server/domain/factory-settings";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
+import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import type { WorkLog, WorkLogEntry } from "@/shared/api-types";
@@ -186,6 +187,28 @@ const METRICS: Metrics = {
   activeMsPerMerge: null,
 };
 
+const REPEATED_FAILURES: RepeatedFailures = {
+  threshold: 3,
+  groups: [
+    {
+      repository: "acme/web",
+      failureKind: "checks_failed",
+      failedCheck: "lint",
+      runCount: 3,
+      workItemCount: 2,
+      lastFailedAt: new Date("2026-12-03T01:00:00.000Z"),
+      evidence: [
+        {
+          workItemId: ID,
+          runId: "run-3",
+          attempt: 2,
+          startedAt: new Date("2026-12-03T00:00:00.000Z"),
+        },
+      ],
+    },
+  ],
+};
+
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -279,6 +302,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     requestConflictResolution: () => ({ ok: true }),
     withdrawChangeRequest: () => ({ ok: true }),
     getMetrics: () => METRICS,
+    getRepeatedFailures: () => REPEATED_FAILURES,
     ...overrides,
   };
 }
@@ -6650,6 +6674,74 @@ describe("GET /api/metrics", () => {
     ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
   ])("rejects a bad period (%s)", async (_case, query, field) => {
     const result = await send(fakeUseCases(), `/api/metrics${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("GET /api/repeated-failures", () => {
+  test("returns the failures that repeat, with the times as ISO strings", async () => {
+    const result = await send(fakeUseCases(), "/api/repeated-failures");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        threshold: 3,
+        groups: [
+          {
+            repository: "acme/web",
+            failureKind: "checks_failed",
+            failedCheck: "lint",
+            runCount: 3,
+            workItemCount: 2,
+            lastFailedAt: "2026-12-03T01:00:00.000Z",
+            evidence: [
+              {
+                workItemId: ID,
+                runId: "run-3",
+                attempt: 2,
+                startedAt: "2026-12-03T00:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ["no dates", "", { since: null, until: null }],
+    [
+      "both dates",
+      "?since=2026-12-01&until=2026-12-06",
+      {
+        since: new Date("2026-11-30T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+  ])("reads the dates in JST (%s)", async (_case, query, expected) => {
+    const periods: MetricsPeriod[] = [];
+    const useCases = fakeUseCases({
+      getRepeatedFailures: (period) => {
+        periods.push(period);
+        return REPEATED_FAILURES;
+      },
+    });
+
+    await send(useCases, `/api/repeated-failures${query}`);
+
+    expect(periods).toEqual([expected]);
+  });
+
+  test.each([
+    ["a date of the wrong shape", "?since=2026/12/01", "since"],
+    ["a day that does not exist", "?until=2026-02-30", "until"],
+    ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
+  ])("rejects a bad period (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/repeated-failures${query}`);
 
     expect(result).toEqual({
       status: 400,

@@ -26,6 +26,7 @@ import type {
   FinishedList,
   Metrics,
   ProductSummary,
+  RepeatedFailures,
   Run,
   WorkItemDetail,
   WorkItemList,
@@ -224,6 +225,11 @@ export type AfkApi = {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<Metrics>;
+  /** 期間の中で繰り返している失敗。日付の決まりは `getMetrics` と同じである。 */
+  readonly getRepeatedFailures: (period: {
+    readonly since: string | undefined;
+    readonly until: string | undefined;
+  }) => Promise<RepeatedFailures>;
   /** 自動進行を入れるか切る。ほかの設定は送らない。 */
   readonly setAutoRun: (on: boolean) => Promise<void>;
 };
@@ -745,6 +751,26 @@ export function createClient(
       const response = await send(
         (options) =>
           api.metrics.$get(
+            {
+              query: {
+                ...(since === undefined ? {} : { since }),
+                ...(until === undefined ? {} : { until }),
+              },
+            },
+            options,
+          ),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async getRepeatedFailures({ since, until }) {
+      const response = await send(
+        (options) =>
+          api["repeated-failures"].$get(
             {
               query: {
                 ...(since === undefined ? {} : { since }),

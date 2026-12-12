@@ -275,6 +275,34 @@ export const metrics = z.object({
   activeMsPerMerge: z.number().nullable(),
 });
 
+/**
+ * 繰り返している失敗の報告。
+ *
+ * 持つのは、ID と、決まった値の種類と、時刻と、数だけである。失敗の詳細、エージェントの文、作業項目のタイトルは、持たない。
+ * `failedCheck` は、リポジトリの設定が付けた検証の名前で、40 字までの英数字と `.`、`_`、`-` に限られる(`CONFIG_LIMITS`)。
+ */
+export const repeatedFailures = z.object({
+  threshold: count,
+  groups: z.array(
+    z.object({
+      repository: z.string(),
+      failureKind: z.enum(FAILURE_KINDS),
+      failedCheck: z.string().nullable(),
+      runCount: count,
+      workItemCount: count,
+      lastFailedAt: isoTime,
+      evidence: z.array(
+        z.object({
+          workItemId: z.string(),
+          runId: z.string(),
+          attempt: count,
+          startedAt: isoTime,
+        }),
+      ),
+    }),
+  ),
+});
+
 /** 足した項目の ID。 */
 export const addedItem = z.object({ id: z.string() });
 

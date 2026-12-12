@@ -24,6 +24,7 @@ import {
   productsCommand,
   statusCommand,
 } from "@/cli/commands/factory";
+import { failuresCommand } from "@/cli/commands/failures";
 import { listCommand } from "@/cli/commands/list";
 import { metricsCommand } from "@/cli/commands/metrics";
 import { openCommand } from "@/cli/commands/open";
@@ -54,6 +55,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   statusCommand,
   autoCommand,
   metricsCommand,
+  failuresCommand,
   createCompletionCommand(() => COMMANDS),
   versionCommand,
 ];

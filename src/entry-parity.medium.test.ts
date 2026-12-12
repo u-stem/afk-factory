@@ -155,6 +155,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // ファクトリー
   "GET /factory": both("get_factory_status"),
   "GET /metrics": both("get_metrics"),
+  // 失敗の繰り返しの報告。読むだけで、何も書かず、作業項目も作らない。CLI と MCP の入口に出す。
+  "GET /repeated-failures": both("get_repeated_failures"),
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
   // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
   "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },
@@ -194,6 +196,7 @@ const API_USE_CASES: ApiUseCases = {
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,
+  getRepeatedFailures: unused,
   updateFactorySettings: unused,
   listRuns: unused,
   retryWorkItem: unused,
@@ -325,6 +328,8 @@ const CALLS: Readonly<{
   listProducts: (api) => api.listProducts(),
   getFactory: (api) => api.getFactory(),
   getMetrics: (api) => api.getMetrics({ since: undefined, until: undefined }),
+  getRepeatedFailures: (api) =>
+    api.getRepeatedFailures({ since: undefined, until: undefined }),
   setAutoRun: (api) => api.setAutoRun(true),
 };
 
