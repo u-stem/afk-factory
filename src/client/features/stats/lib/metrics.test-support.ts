@@ -186,6 +186,14 @@ export function emptyMetrics(): Metrics {
   });
 }
 
+// 区切りの数字は、変更の要約の区分(`byChange`)を持たない。
+function withoutBreakdown(
+  full: Metrics,
+): MetricsSeries["buckets"][number]["metrics"] {
+  const { byChange: _byChange, ...series } = full;
+  return series;
+}
+
 /** 区切り1つ。数字は、終わった PR の数と、人の手を入れずにマージした数だけを決める。 */
 export function bucket(
   since: string,
@@ -196,10 +204,12 @@ export function bucket(
   return {
     since,
     until,
-    metrics: metrics({
-      pullRequestCount: ended,
-      mergedUntouched: { numerator: untouched, denominator: ended },
-    }),
+    metrics: withoutBreakdown(
+      metrics({
+        pullRequestCount: ended,
+        mergedUntouched: { numerator: untouched, denominator: ended },
+      }),
+    ),
   };
 }
 
@@ -214,7 +224,7 @@ export function reviewBucket(
   return {
     since,
     until,
-    metrics: {
+    metrics: withoutBreakdown({
       ...base,
       reviews: {
         ...base.reviews,
@@ -222,6 +232,6 @@ export function reviewBucket(
         executedCount: executed,
         readOnlyCount: count - executed,
       },
-    },
+    }),
   };
 }

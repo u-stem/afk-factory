@@ -258,7 +258,8 @@ function itemsWithDefects(
 }
 
 // 保存した変更の要約を読み戻す。要約がないものと、読み戻せないものは、記録がないものとして扱う。
-// 読み戻せない値で、ほかの数字を読めなくしないため。実行の記録を読む側(`sqlite-run-repository`)が、ログに残す。
+// 読み戻せない値で、ほかの数字を読めなくしないため。
+// 読み戻せなかったことは、この数字を読む道ではログに残さない。実行の記録そのものを読むとき(`sqlite-run-repository`)だけ、ログに残す。
 function summaryOf(stored: string | null): ChangeSummary | null {
   const parsed = parseStoredChangeSummary(stored);
   return parsed.kind === "summary" ? parsed.summary : null;

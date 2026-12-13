@@ -601,6 +601,17 @@ describe("the change summary of a pull request", () => {
     expect(summaries()).toEqual([null]);
   });
 
+  test("does not fall back to an older summary when the newest one cannot be read back", () => {
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(10)) })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRevision("run-2", LATER);
+    db.run(sql`UPDATE runs SET change_summary = 'nope' WHERE id = 'run-2'`);
+
+    expect(summaries()).toEqual([null]);
+  });
+
   test("gives each pull request its own summary", () => {
     db.update(runs)
       .set({ changeSummary: JSON.stringify(summary(10)) })
