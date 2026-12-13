@@ -812,8 +812,6 @@ const POSTED_REVIEWS = [
 type PlacedReview = {
   readonly headSha: string;
   readonly labeledAt: string;
-  /** 偽の gh が、PR の先頭を読むブランチ。ファクトリーが作った PR だけが持つ。 */
-  readonly followsBranch?: string;
   readonly state?: "MERGED";
 };
 
@@ -868,9 +866,6 @@ async function writeReviewPullRequests(
               number: fixture.number,
               labeledAt: placed.labeledAt,
               headSha: placed.headSha,
-              ...(placed.followsBranch === undefined
-                ? {}
-                : { followsBranch: placed.followsBranch }),
               ...(placed.state === undefined ? {} : { state: placed.state }),
               ...(fixture.authorId === undefined
                 ? {}

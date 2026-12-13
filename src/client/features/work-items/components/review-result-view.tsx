@@ -48,12 +48,29 @@ const FINDING_FIX_ICONS = {
 } as const satisfies Record<FindingFixStatus, LucideIcon>;
 
 // 指摘の直し方の状態。重さの文字と同じ行に、同じ濃さの文字で置く。
+// アイコンは、文字の行に載せる(flex にしない)。flex の箱は、アイコンの下端を基準にして、文字が上にずれるため。
 function FindingFixLabel({ status }: { status: FindingFixStatus }) {
   const Icon = FINDING_FIX_ICONS[status];
   return (
-    <span className="inline-flex items-center gap-1 font-sans font-medium whitespace-nowrap text-foreground">
-      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+    <span className="font-sans font-medium text-foreground">
+      <Icon
+        aria-hidden="true"
+        className="mr-1 inline size-3.5 align-[-0.2em]"
+      />
       {FINDING_FIX_LABELS[status]}
+    </span>
+  );
+}
+
+// 場所の行の項目。前の項目との区切りの点を、後ろの項目と1つにして、折り返しても、点だけが行の端に残らないようにする。
+function MetaItem({ children }: { children: ReactNode }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span aria-hidden="true" className="px-1.5">
+        ·
+      </span>
+      <span className="sr-only">、</span>
+      {children}
     </span>
   );
 }
@@ -219,21 +236,15 @@ export const ReviewResultView = memo(
                         ) : (
                           <PathText text={findingLocationText(finding)} />
                         )}
-                        <span aria-hidden="true" className="px-1.5">
-                          ·
-                        </span>
-                        <span className="sr-only">、</span>
-                        <span className="font-sans font-medium whitespace-nowrap text-foreground">
-                          {REVIEW_SEVERITY_LABELS[finding.severity]}
-                        </span>
+                        <MetaItem>
+                          <span className="font-sans font-medium text-foreground">
+                            {REVIEW_SEVERITY_LABELS[finding.severity]}
+                          </span>
+                        </MetaItem>
                         {fix !== undefined && (
-                          <>
-                            <span aria-hidden="true" className="px-1.5">
-                              ·
-                            </span>
-                            <span className="sr-only">、</span>
+                          <MetaItem>
                             <FindingFixLabel status={fix.status} />
-                          </>
+                          </MetaItem>
                         )}
                       </p>
                       {finding.title !== "" && (

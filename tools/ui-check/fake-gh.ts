@@ -1147,8 +1147,6 @@ const fakePullRequestSchema = z.strictObject({
   pendingReview: z.union([z.boolean(), z.literal("factory")]).optional(),
   // 真なら、ファクトリーが書いた下書きを、利用者が捨てたものとして答える(読み戻す問い合わせに、出さない)。
   discardsDrafts: z.boolean().optional(),
-  // PR のブランチの名前。あれば、PR の姿の問い合わせは、先頭を origin のブランチの先から読む。本物の GitHub は、push で PR の先頭が進む。
-  followsBranch: z.string().optional(),
 });
 
 // リポジトリごとの、ラベルを付けた PR の置き場のファイル。
@@ -1281,8 +1279,6 @@ export type FakePullRequestEntry = {
   readonly pendingReview: boolean | "factory";
   /** ファクトリーが書いた下書きを、利用者が捨てたものとして答えるか。 */
   readonly discardsDrafts: boolean;
-  /** 先頭を、origin のこのブランチの先から読むか。省くと、置き場に書いた先頭のままである。 */
-  readonly followsBranch?: string | undefined;
 };
 
 /**
@@ -2530,40 +2526,6 @@ async function readReviews(stateDir: string): Promise<readonly FakeReview[]> {
     .map((line) => fakeReviewSchema.parse(JSON.parse(line)));
 }
 
-// ブランチに従う PR の先頭を、origin のブランチの先に置き換え、PR の参照も合わせる。読めなければ、置き場の先頭のままにする。
-function followBranches(
-  entries: readonly FakePullRequestEntry[],
-  gitPath: string,
-  originsDir: string,
-): readonly FakePullRequestEntry[] {
-  return entries.map((entry) => {
-    if (entry.followsBranch === undefined) return entry;
-    const tip = Bun.spawnSync(
-      [
-        gitPath,
-        `--git-dir=${join(originsDir, `${entry.repository}.git`)}`,
-        "rev-parse",
-        `refs/heads/${entry.followsBranch}`,
-      ],
-      { stdout: "pipe", stderr: "ignore" },
-    );
-    const sha = tip.stdout.toString().trim();
-    if (tip.exitCode !== 0 || sha === "") return entry;
-    // 本物の GitHub は、push で PR の参照(`refs/pull/<番号>/head`)も進める。サーバーは、この参照から PR の先頭を取り込む。
-    Bun.spawnSync(
-      [
-        gitPath,
-        `--git-dir=${join(originsDir, `${entry.repository}.git`)}`,
-        "update-ref",
-        `refs/pull/${entry.number}/head`,
-        sha,
-      ],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-    return { ...entry, headSha: sha };
-  });
-}
-
 // 置き場の、すべてのリポジトリの PR を読む。置き場がなければ、空。
 async function readPullRequestEntries(
   stateDir: string,
@@ -2588,7 +2550,6 @@ async function readPullRequestEntries(
         files: pull.files ?? [],
         pendingReview: pull.pendingReview ?? false,
         discardsDrafts: pull.discardsDrafts ?? false,
-        followsBranch: pull.followsBranch,
       });
     }
   }
@@ -2648,11 +2609,7 @@ async function main(): Promise<number> {
               : isPullRequestSnapshotQuery(call.query)
                 ? pullRequestSnapshotAnswer(
                     call.variables.id ?? "",
-                    followBranches(
-                      await readPullRequestEntries(stateDir),
-                      gitPath,
-                      originsDir,
-                    ),
+                    await readPullRequestEntries(stateDir),
                   )
                 : isPullRequestsQuery(call.query)
                   ? await pullRequests(call, stateDir, originsDir)
