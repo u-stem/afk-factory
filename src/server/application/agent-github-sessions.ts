@@ -27,22 +27,32 @@ export type AgentGithubSessions = {
    * @param runId 実行の ID。
    * @param repository 実行が作業するリポジトリの `owner/name`。エージェントは、このリポジトリしか読めない。
    * @param scope 読める範囲を狭める印。省くと、リポジトリの PR と Issue をすべて読める。
+   * @param reviewedPullRequest 読むだけのレビューの実行が、レビューする PR の番号。
+   *   省くと、この実行には、書き込めない人の文を外さずに読める PR がない。`scope` とは重ねない。
+   *   `scope` は、この実行を1つの PR とユーザーの文に狭める印で、これは、1つの PR だけを外さずに読ませる印である。
    * @returns 推測できないトークン。エージェントへ渡す。
    */
-  open(runId: string, repository: string, scope?: AgentGithubScope): string;
+  open(
+    runId: string,
+    repository: string,
+    scope?: AgentGithubScope,
+    reviewedPullRequest?: number,
+  ): string;
   /**
    * トークンで、1回の呼び出しを数える。
    *
    * 実行が動いていなければ、そのトークンは忘れる。呼び出しの上限に達していれば、数えずに断る。
    *
    * @param token `open` が返したトークン。
-   * @returns 読んでよければ、リポジトリと、範囲を狭める印(なければ null)。断るときは、理由。
+   * @returns 読んでよければ、リポジトリと、範囲を狭める印(なければ null)と、レビューする PR の番号(なければ null)。
+   *   断るときは、理由。
    */
   use(token: string):
     | {
         readonly ok: true;
         readonly repository: string;
         readonly scope: AgentGithubScope | null;
+        readonly reviewedPullRequest: number | null;
       }
     | { readonly ok: false; readonly reason: "unknown_session" | "call_limit" };
   /**
@@ -53,12 +63,15 @@ export type AgentGithubSessions = {
    * 渡さなかった道具の呼び出しは、`use` に届かないので、上限に数えない。何も読まないので、これでよい。
    *
    * @param token `open` が返したトークン。
-   * @returns 使えるトークンなら、範囲を狭める印(なければ null)。使えなければ `ok: false`。
+   * @returns 使えるトークンなら、範囲を狭める印(なければ null)と、レビューする PR の番号(なければ null)。
+   *   使えなければ `ok: false`。
    */
-  peek(
-    token: string,
-  ):
-    | { readonly ok: true; readonly scope: AgentGithubScope | null }
+  peek(token: string):
+    | {
+        readonly ok: true;
+        readonly scope: AgentGithubScope | null;
+        readonly reviewedPullRequest: number | null;
+      }
     | { readonly ok: false };
 };
 
@@ -66,6 +79,7 @@ type Session = {
   readonly runId: string;
   readonly repository: string;
   readonly scope: AgentGithubScope | null;
+  readonly reviewedPullRequest: number | null;
   calls: number;
 };
 
@@ -85,7 +99,7 @@ export function createAgentGithubSessions(deps: {
   const sessions = new Map<string, Session>();
 
   return {
-    open(runId, repository, scope) {
+    open(runId, repository, scope, reviewedPullRequest) {
       // 同じ実行の前のトークンが残っていれば、数えた回数を引き継ぐ。
       // 止めて再開するたびに、上限まで読み直せないようにするため。
       let calls = 0;
@@ -96,7 +110,13 @@ export function createAgentGithubSessions(deps: {
         }
       }
       const token = deps.nextToken();
-      sessions.set(token, { runId, repository, scope: scope ?? null, calls });
+      sessions.set(token, {
+        runId,
+        repository,
+        scope: scope ?? null,
+        reviewedPullRequest: reviewedPullRequest ?? null,
+        calls,
+      });
       return token;
     },
     use(token) {
@@ -115,6 +135,7 @@ export function createAgentGithubSessions(deps: {
         ok: true,
         repository: session.repository,
         scope: session.scope,
+        reviewedPullRequest: session.reviewedPullRequest,
       };
     },
     peek(token) {
@@ -122,7 +143,11 @@ export function createAgentGithubSessions(deps: {
       if (session === undefined || !deps.isActive(session.runId)) {
         return { ok: false };
       }
-      return { ok: true, scope: session.scope };
+      return {
+        ok: true,
+        scope: session.scope,
+        reviewedPullRequest: session.reviewedPullRequest,
+      };
     },
   };
 }

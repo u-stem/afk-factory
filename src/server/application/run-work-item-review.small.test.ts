@@ -737,7 +737,25 @@ describe("the preparation of a review", () => {
 
     await world.start();
 
-    expect(world.mcpRuns).toEqual([{ id: "run-1", repository: "acme/blog" }]);
+    expect(world.mcpRuns).toEqual([
+      { id: "run-1", repository: "acme/blog", reviewedPullRequest: 31 },
+    ]);
+  });
+
+  test("does not give a read-only review a scope, which would narrow it to the words of the user", async () => {
+    const world = setUp({ snapshots: [{ ok: true, value: OTHER }] });
+
+    await world.start();
+
+    expect(world.mcpRuns[0]).not.toHaveProperty("scope");
+  });
+
+  test("does not give an executing review the exemption of a read-only review", async () => {
+    const world = setUp();
+
+    await world.start();
+
+    expect(world.mcpRuns[0]).not.toHaveProperty("reviewedPullRequest");
   });
 
   test("tells the read-only start the skills and agents that the tree of the pull request adds", async () => {
@@ -2224,7 +2242,9 @@ describe("the preparation of a re-review", () => {
 
     await world.start();
 
-    expect(world.mcpRuns).toEqual([{ id: "run-1", repository: "acme/blog" }]);
+    expect(world.mcpRuns).toEqual([
+      { id: "run-1", repository: "acme/blog", reviewedPullRequest: 31 },
+    ]);
   });
 
   test("does not change the mode for a re-review by the label", async () => {

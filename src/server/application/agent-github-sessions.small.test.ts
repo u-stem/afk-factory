@@ -18,8 +18,18 @@ function setUp(
   });
 }
 
-const BLOG_OK = { ok: true, repository: "acme/blog", scope: null } as const;
-const SHOP_OK = { ok: true, repository: "acme/shop", scope: null } as const;
+const BLOG_OK = {
+  ok: true,
+  repository: "acme/blog",
+  scope: null,
+  reviewedPullRequest: null,
+} as const;
+const SHOP_OK = {
+  ok: true,
+  repository: "acme/shop",
+  scope: null,
+  reviewedPullRequest: null,
+} as const;
 const UNKNOWN = { ok: false, reason: "unknown_session" } as const;
 const OVER_LIMIT = { ok: false, reason: "call_limit" } as const;
 
@@ -42,6 +52,32 @@ describe("createAgentGithubSessions", () => {
     const token = sessions.open("run-1", "acme/blog", scope);
 
     expect(sessions.use(token)).toEqual({ ...BLOG_OK, scope });
+  });
+
+  test("gives the number of the pull request that a read-only review reads whole", () => {
+    const sessions = setUp();
+    const token = sessions.open("run-1", "acme/blog", undefined, 31);
+
+    expect(sessions.use(token)).toEqual({
+      ...BLOG_OK,
+      reviewedPullRequest: 31,
+    });
+  });
+
+  test("keeps the number of the reviewed pull request when a run opens a new token", () => {
+    const sessions = setUp();
+    sessions.open("run-1", "acme/blog", undefined, 31);
+    const fresh = sessions.open("run-1", "acme/blog", undefined, 31);
+
+    expect(sessions.use(fresh)).toMatchObject({ reviewedPullRequest: 31 });
+  });
+
+  test("does not give the number of another run to a run without one", () => {
+    const sessions = setUp();
+    sessions.open("run-1", "acme/blog", undefined, 31);
+    const other = sessions.open("run-2", "acme/blog");
+
+    expect(sessions.use(other)).toMatchObject({ reviewedPullRequest: null });
   });
 
   test("gives each run its own token", () => {
@@ -186,14 +222,33 @@ describe("peek", () => {
     const sessions = setUp();
     const token = sessions.open("run-1", "acme/blog");
 
-    expect(sessions.peek(token)).toEqual({ ok: true, scope: null });
+    expect(sessions.peek(token)).toEqual({
+      ok: true,
+      scope: null,
+      reviewedPullRequest: null,
+    });
   });
 
   test("gives the scope that the run was opened with", () => {
     const sessions = setUp();
     const token = sessions.open("run-1", "acme/blog", SCOPE);
 
-    expect(sessions.peek(token)).toEqual({ ok: true, scope: SCOPE });
+    expect(sessions.peek(token)).toEqual({
+      ok: true,
+      scope: SCOPE,
+      reviewedPullRequest: null,
+    });
+  });
+
+  test("gives the number of the reviewed pull request", () => {
+    const sessions = setUp();
+    const token = sessions.open("run-1", "acme/blog", undefined, 31);
+
+    expect(sessions.peek(token)).toEqual({
+      ok: true,
+      scope: null,
+      reviewedPullRequest: 31,
+    });
   });
 
   test("does not count against the limit of calls", () => {
@@ -236,6 +291,10 @@ describe("peek", () => {
     const token = sessions.open("run-1", "acme/blog", SCOPE);
     sessions.use(token);
 
-    expect(sessions.peek(token)).toEqual({ ok: true, scope: SCOPE });
+    expect(sessions.peek(token)).toEqual({
+      ok: true,
+      scope: SCOPE,
+      reviewedPullRequest: null,
+    });
   });
 });

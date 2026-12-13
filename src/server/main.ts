@@ -722,7 +722,12 @@ const runWorkItem = createRunWorkItem({
   factoryMcpServers: (run) =>
     factoryMcpServers(
       `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}`,
-      agentGithubSessions.open(run.id, run.repository, run.scope),
+      agentGithubSessions.open(
+        run.id,
+        run.repository,
+        run.scope,
+        run.reviewedPullRequest,
+      ),
     ),
   factoryPrTemplate: FACTORY_PR_TEMPLATE,
   parseRepoConfig,
