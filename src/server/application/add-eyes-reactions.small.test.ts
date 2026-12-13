@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   addEyesReactions,
   MAX_REACTIONS_PER_ROUND,
+  newReactionRound,
   REACTION_PAUSE_MS,
 } from "@/server/application/add-eyes-reactions";
 import type { ReactAnswer } from "@/server/application/ports/github-reactions";
@@ -15,8 +16,10 @@ function setUp(
   const reacted: string[] = [];
   const pauses: number[] = [];
   const logs: string[] = [];
+  const round = newReactionRound();
   const run = (ids: readonly string[]) =>
     addEyesReactions(
+      round,
       {
         reactions: {
           addEyes: async ({ subjectId }) => {
@@ -34,8 +37,101 @@ function setUp(
       ids,
       WHERE,
     );
-  return { run, reacted, pauses, logs };
+  return { run, reacted, pauses, logs, round };
 }
+
+describe("addEyesReactions across several calls of a round", () => {
+  test("counts the reactions of every call against one limit", async () => {
+    const { run, reacted } = setUp();
+    const first = Array.from(
+      { length: MAX_REACTIONS_PER_ROUND - 2 },
+      (_, index) => `A_${index}`,
+    );
+
+    await run(first);
+    await run(["B_0", "B_1", "B_2", "B_3"]);
+
+    expect(reacted).toEqual([...first, "B_0", "B_1"]);
+  });
+
+  test("reacts to nothing in a call after the limit was reached", async () => {
+    const { run, reacted } = setUp();
+    await run(
+      Array.from(
+        { length: MAX_REACTIONS_PER_ROUND },
+        (_, index) => `A_${index}`,
+      ),
+    );
+    const before = reacted.length;
+
+    await run(["B_0"]);
+
+    expect(reacted).toHaveLength(before);
+  });
+
+  test("says how many comments of the later call it left without a reaction", async () => {
+    const { run, logs } = setUp();
+    await run(
+      Array.from(
+        { length: MAX_REACTIONS_PER_ROUND },
+        (_, index) => `A_${index}`,
+      ),
+    );
+
+    await run(["B_0", "B_1"]);
+
+    expect(logs).toEqual([
+      `Did not react to 2 comment(s) of ${WHERE}: more than ${MAX_REACTIONS_PER_ROUND} in a round`,
+    ]);
+  });
+
+  test("pauses before the first reaction of a later call", async () => {
+    const { run, pauses } = setUp();
+    await run(["A_0"]);
+
+    await run(["B_0"]);
+
+    expect(pauses).toEqual([REACTION_PAUSE_MS]);
+  });
+
+  test("does not pause before the first reaction of the round", async () => {
+    const { run, pauses } = setUp();
+
+    await run(["A_0"]);
+
+    expect(pauses).toEqual([]);
+  });
+
+  test("counts a reaction that failed against the limit", async () => {
+    const { run, reacted } = setUp(() => ({ ok: false, outcome: "rejected" }));
+    await run(
+      Array.from(
+        { length: MAX_REACTIONS_PER_ROUND },
+        (_, index) => `A_${index}`,
+      ),
+    );
+    const before = reacted.length;
+
+    await run(["B_0"]);
+
+    expect(reacted).toHaveLength(before);
+  });
+
+  test("starts a new round with a new count", async () => {
+    const first = setUp();
+    await first.run(
+      Array.from(
+        { length: MAX_REACTIONS_PER_ROUND },
+        (_, index) => `A_${index}`,
+      ),
+    );
+    const second = setUp();
+
+    await second.run(["B_0"]);
+
+    expect(second.reacted).toEqual(["B_0"]);
+  });
+});
 
 describe("addEyesReactions", () => {
   test("reacts to every comment in the order that it was given", async () => {

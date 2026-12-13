@@ -12,6 +12,7 @@ import {
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  githubComments,
   githubPullRequests,
   pullRequestReviewComments,
   pullRequestReviewPosts,
@@ -28,6 +29,8 @@ const ADDED = "added";
 const POSTED = "posted";
 const COUNTED = "counted";
 const IGNORED = "ignored";
+const FACTORY_POSTED = "factory_posted";
+const REVIEW_COMMENT = "review_comment";
 const REPLY_TRIGGER: ReviewTrigger = "reply";
 const REREVIEW: StatusChangeReason = "rereview";
 
@@ -128,6 +131,28 @@ export function createSqliteReviewReplyStore(
         });
       }
       return targets;
+    },
+
+    findFactoryPosted(ids) {
+      const posted = new Set<string>();
+      for (let start = 0; start < ids.length; start += FIND_CHUNK) {
+        const rows = db
+          .select({ id: githubComments.githubNodeId })
+          .from(githubComments)
+          .where(
+            and(
+              eq(githubComments.kind, REVIEW_COMMENT),
+              eq(githubComments.disposition, FACTORY_POSTED),
+              inArray(
+                githubComments.githubNodeId,
+                ids.slice(start, start + FIND_CHUNK),
+              ),
+            ),
+          )
+          .all();
+        for (const { id } of rows) posted.add(id);
+      }
+      return posted;
     },
 
     findSeen(ids) {

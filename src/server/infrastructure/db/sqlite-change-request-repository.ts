@@ -110,6 +110,7 @@ function toGithubOrigin(
     diffHunk: row.diffHunk,
     commitOid: row.commitOid,
     outdated: row.outdated ?? false,
+    inForeignThread: row.inForeignThread ?? false,
     commentedAt,
   };
 }
@@ -147,6 +148,7 @@ function toEntryRow(
     diffHunk: github?.diffHunk ?? null,
     commitOid: github?.commitOid ?? null,
     outdated: github?.outdated ?? null,
+    inForeignThread: github?.inForeignThread ?? null,
     commentedAt: github?.commentedAt ?? null,
   };
 }

@@ -1,4 +1,8 @@
-import { addEyesReactions } from "@/server/application/add-eyes-reactions";
+import {
+  addEyesReactions,
+  newReactionRound,
+  type ReactionRound,
+} from "@/server/application/add-eyes-reactions";
 import { carriedEntries } from "@/server/application/carried-entries";
 import type { CommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import type { CommentIntakeHolds } from "@/server/application/comment-intake-holds";
@@ -22,6 +26,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { NewGithubEntry } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import {
+  isInForeignThread,
   isQuiet,
   judgeBody,
   judgeComment,
@@ -53,7 +58,7 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
  *    本文が返らなかったコメントは、数だけをログに残す(本文は書かない)。
  *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
- *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)
+ *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)。ほかの人が書いたコメントのあるスレッドへの返信は、行の数も同じに残す。そのことは、依頼の中身に記録する(`isInForeignThread`)
  * 7. 本文が空か、ファクトリーの投稿の印で始まるなら、見送ったと記録する。引用の行を含む本文は、そのまま受け取る。見送った本文は、保存もログにも書かない
  * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
@@ -101,6 +106,7 @@ export function createReceiveGithubComments(deps: {
     origin: InReviewRun,
     prNumber: number,
     enabledAt: Date,
+    reactions: ReactionRound,
   ): Promise<"done" | "backoff"> {
     const item = deps.workItems.findById(origin.workItemId);
     if (item?.status !== "in_review") return "done";
@@ -244,11 +250,13 @@ export function createReceiveGithubComments(deps: {
       // 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントは、記録しない。次の回に、印から確かめ直す。
       if (judgeContent(content, pullRequest.viewerId) !== "ok") continue;
       if (judgeBody(content.body) === "ok") {
+        const foreign = isInForeignThread(meta, pullRequest.viewerId);
         entries.push(
           toGithubEntry(
             meta,
-            keepPositionOfPushedCommit(content, pushed),
+            keepPositionOfPushedCommit(content, pushed, foreign),
             deps.idGenerator.generate(),
+            foreign,
           ),
         );
       } else {
@@ -281,7 +289,7 @@ export function createReceiveGithubComments(deps: {
     if (outcome.kind !== "created" && outcome.kind !== "appended")
       return "done";
     // 依頼を書いた後に、依頼にしたコメントへ、受け取ったことを伝える。
-    return addEyesReactions(deps, outcome.nodeIds, where);
+    return addEyesReactions(reactions, deps, outcome.nodeIds, where);
   }
 
   return async () => {
@@ -289,8 +297,10 @@ export function createReceiveGithubComments(deps: {
     const enabledAt = deps.store.enabledAt(deps.clock.now());
     const pullRequests = inReviewPullRequests(deps.runs.listInReview());
     deps.holds.retain(new Set(pullRequests.map(({ run }) => run.workItemId)));
+    // リアクションの数と間は、PR をまたいで、この回ぜんたいで数える。
+    const reactions = newReactionRound();
     for (const { run, number } of pullRequests) {
-      if ((await receiveFor(run, number, enabledAt)) === "backoff") {
+      if ((await receiveFor(run, number, enabledAt, reactions)) === "backoff") {
         deps.backoff.set(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
         return;
       }

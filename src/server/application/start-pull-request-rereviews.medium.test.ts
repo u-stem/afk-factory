@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { MAX_REACTIONS_PER_ROUND } from "@/server/application/add-eyes-reactions";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type {
   GithubReactions,
@@ -389,6 +390,32 @@ describe("the reaction of eyes to a reply", () => {
     await round(parts)();
 
     expect(statusOf()).toBe("todo");
+  });
+
+  test("counts the reactions of every pull request against one limit of the round", async () => {
+    addReview("2", {
+      item: "item-2",
+      pullRequest: "PR_2",
+      number: 8,
+      comments: ["root-8"],
+    });
+    const ids = (prefix: string) =>
+      Array.from({ length: 6 }, (_, index) => `${prefix}-${index}`);
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan(ids("a").map((id) => reply(id)))),
+        "acme/blog#8": ok(
+          scan(
+            ids("b").map((id) => reply(id, { rootId: "root-8" })),
+            { id: "PR_2" },
+          ),
+        ),
+      },
+    });
+
+    await round(parts)();
+
+    expect(parts.reacted).toHaveLength(MAX_REACTIONS_PER_ROUND);
   });
 
   test("stops reading the other pull requests when GitHub limits the rate", async () => {
@@ -1009,6 +1036,55 @@ describe("the text of a reply", () => {
           content(id, { body: "<!-- afk-factory -->\nlook again" }),
         ),
       }),
+    });
+
+    await round(parts)();
+
+    expect(statusOf()).toBe("todo");
+  });
+
+  test("does not count a reply that the factory posted, even when the viewer is another account now", async () => {
+    db.run(
+      sql`INSERT INTO github_comments (kind, github_node_id, origin_run_id, disposition, seen_at) VALUES ('review_comment', 'reply-1', 'run-1', 'factory_posted', ${NOW.getTime()})`,
+    );
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(
+          scan([
+            reply("reply-1", {
+              author: { kind: "user", id: "U_author", login: "author" },
+            }),
+          ]),
+        ),
+      },
+      contents: (ids) => ({
+        ok: true,
+        value: ids.map((id) =>
+          content(id, { body: "<!-- afk-factory -->\nfixed" }),
+        ),
+      }),
+    });
+
+    await round(parts)();
+
+    expect([statusOf(), replyRows(), parts.contents]).toEqual([
+      "reported",
+      [],
+      [],
+    ]);
+  });
+
+  test("counts a reply of the same author that the factory did not post", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(
+          scan([
+            reply("reply-1", {
+              author: { kind: "user", id: "U_author", login: "author" },
+            }),
+          ]),
+        ),
+      },
     });
 
     await round(parts)();

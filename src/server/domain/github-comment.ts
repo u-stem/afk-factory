@@ -186,9 +186,16 @@ export function judgePullRequest(
  * - `minimized`: 折りたたまれている
  * - `email`: メールから作られた
  * - `before_enabled`: 受け取りを動かす前に書かれた
+ * - `thread_root`: レビューのスレッドの最初のコメントを読めない。スレッドに、ほかの人がいるか分からない。記録せず、読めるようになった回に決め直す
  */
 type CommentGate =
-  "author" | "editor" | "draft" | "minimized" | "email" | "before_enabled";
+  | "author"
+  | "editor"
+  | "draft"
+  | "minimized"
+  | "email"
+  | "before_enabled"
+  | "thread_root";
 
 /**
  * `judgeComment` の答え。
@@ -229,6 +236,7 @@ function isDraft(meta: GithubCommentMeta): boolean {
  * - 折りたたまれていない
  * - メールから作られていない
  * - 受け取りを動かした時刻より後に書かれた
+ * - レビューのコメントなら、スレッドの最初のコメントを読めている。読めないときは、記録せずに、読めるようになった回に決め直す
  * 候補のうち、ファクトリーが書いたレビューの指摘の下の返信は `review_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
  * ほかの人も書いたスレッドでも、本人のコメントは候補になる。ほかの人のコメントは、書いた人の確かめで外れ、本文を読まない。そのスレッドの、ほかの人の文は、エージェントに届かない。
  * ファクトリーのレビューの指摘の下で、あなたが書いた返信は、レビューへの返事であって、修正の依頼ではない。依頼にしない。
@@ -263,6 +271,10 @@ export function judgeComment(
     return { verdict: "ignored", gate: "before_enabled" };
   }
   const rootId = meta.thread?.rootId ?? null;
+  // 最初のコメントを読めないスレッドは、ファクトリーのスレッドか、ほかの人のスレッドかを、言えない。
+  if (meta.thread !== null && rootId === null) {
+    return { verdict: "ignored", gate: "thread_root" };
+  }
   if (
     factoryNodeIds.has(meta.id) ||
     (rootId !== null && factoryNodeIds.has(rootId))
@@ -272,6 +284,29 @@ export function judgeComment(
   return meta.thread?.resolved === true
     ? { verdict: "resolved" }
     : { verdict: "candidate" };
+}
+
+/**
+ * コメントが、ほかの人が書いたコメントのあるスレッドへの返信かを答える。
+ *
+ * レビューのコメントで、スレッドの最初のコメントでなく、スレッドにログインしているユーザー以外の書き手がいるときに、真になる。
+ * 本人の最初のコメントは、前のコメントに頼らない、本人の文なので、ほかの人が後から返信しても、偽である。
+ * 真のコメントは、前のコメントに頼る短い返信かもしれない。前のコメントは、エージェントに渡さないので、その旨を依頼に添える。
+ * 返信の位置(ファイルと行と差分の断片)も、ほかの人が選んだものかもしれない。
+ *
+ * @param meta コメントの印。
+ * @param viewerId ログインしているユーザーの ID。
+ */
+export function isInForeignThread(
+  meta: GithubCommentMeta,
+  viewerId: string,
+): boolean {
+  const { thread } = meta;
+  return (
+    thread !== null &&
+    thread.rootId !== meta.id &&
+    thread.authors.some((author) => !isViewer(author, viewerId))
+  );
 }
 
 /**
@@ -299,20 +334,33 @@ export function judgeContent(
  *
  * パスと差分の断片は、リポジトリの文で、コメントを付けたコミットに属する。
  * そのコミットが、ファクトリーが push したものでなければ、ほかの人が足したコードの文かもしれないので、両方とも捨てる。
- * 本文と行の数は、本人が書いたものなので、残す。
+ * 本文は、本人が書いたものなので、いつも残す。
+ * 行の数は、本人のコメントでは、本人が選んだものなので、残す。
+ * ほかの人が書いたコメントのあるスレッドへの返信(`isInForeignThread`)では、行の数は、スレッドを始めた人が選んだものである。確かな出どころでないときは、行の数も捨てる。
  *
  * @param content 本文を読んだ答え。
  * @param pushedShas ファクトリーが、この PR に push したコミット。
- * @returns 出どころが確かなら、そのまま。確かでなければ、パスと差分の断片を null にしたもの。
+ * @param inForeignThread コメントが、ほかの人が書いたコメントのあるスレッドへの返信か。
+ * @returns 出どころが確かなら、そのまま。確かでなければ、パスと差分の断片を null にしたもの。ほかの人のスレッドへの返信では、行の数も null にしたもの。
  */
 export function keepPositionOfPushedCommit(
   content: GithubCommentContent,
   pushedShas: ReadonlySet<string>,
+  inForeignThread: boolean,
 ): GithubCommentContent {
   if (content.commitOid !== null && pushedShas.has(content.commitOid)) {
     return content;
   }
-  return { ...content, path: null, diffHunk: null };
+  return inForeignThread
+    ? {
+        ...content,
+        path: null,
+        diffHunk: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+      }
+    : { ...content, path: null, diffHunk: null };
 }
 
 /**
@@ -375,11 +423,13 @@ export function sortOldestFirst<T extends GithubCommentMeta>(
  * @param meta コメントの印。
  * @param content 同じコメントの本文と位置。
  * @param id 中身の ID。
+ * @param inForeignThread コメントが、ほかの人が書いたコメントのあるスレッドへの返信か(`isInForeignThread`)。
  */
 export function toGithubEntry(
   meta: GithubCommentMeta,
   content: GithubCommentContent,
   id: string,
+  inForeignThread: boolean,
 ): NewGithubEntry {
   return {
     id,
@@ -396,6 +446,7 @@ export function toGithubEntry(
       diffHunk: content.diffHunk,
       commitOid: content.commitOid,
       outdated: content.outdated,
+      inForeignThread,
       commentedAt: meta.createdAt,
     },
   };

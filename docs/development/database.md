@@ -566,6 +566,7 @@
 | `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                                                                  |
 | `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                                                                    |
 | `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                                                                          |
+| `in_foreign_thread`  | integer | ほかの人が書いたコメントのあるスレッドへの返信か。0 か 1。NULL を許す。NULL は偽として読む                                               |
 | `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。GitHub のコメントでない種別では NULL                                               |
 | `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない                                                     |
 | `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                                                              |

@@ -336,7 +336,7 @@ describe("the ledger", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -360,7 +360,7 @@ describe("the ledger", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -578,6 +578,7 @@ describe("the comments that a failed run did not answer", () => {
             diffHunk: null,
             commitOid: null,
             outdated: false,
+            inForeignThread: false,
             commentedAt: WRITTEN,
           },
           body: "Body of IC_prev",

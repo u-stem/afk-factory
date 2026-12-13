@@ -1,4 +1,8 @@
-import { addEyesReactions } from "@/server/application/add-eyes-reactions";
+import {
+  addEyesReactions,
+  newReactionRound,
+  type ReactionRound,
+} from "@/server/application/add-eyes-reactions";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubComments } from "@/server/application/ports/github-comments";
@@ -64,6 +68,7 @@ function ignored(
  * 2. PR の、レビューのスレッドの返信の印を読む(`GithubReviewReplies.readReplies`)。本文は読まない。PR が開いていなければ、何もしない
  *    上限で読み切れなかったとき(`truncated`)は、それをログに残す。同じ文のログは、続けては出さない
  * 3. 返信のうち、まだ見ていない候補(`isReplyCandidate`)を、古い順に印で決める(`judgeReplyMeta`)
+ *    ファクトリーが書いた返信(受け取り記録の `factory_posted`)は、書いた人によらず、候補にしない(`ReviewReplyStore.findFactoryPosted`)
  *    数えない返信は、理由を付けて記録する。書いたのが、PR を書いた人でもログインしているユーザーでもない返信は、書き込みの権限を GitHub で確かめる(`readRole`)
  *    権限を読めなかったとき(ネットワーク、回数の上限)は、記録せず、次の回にもう一度決める。権限の答えがないときは、数えない
  * 4. 数える候補のうち、一番新しい更新から、静かな時間(`INTAKE_QUIET_PERIOD_MS`)が過ぎていなければ、待つ。続けて書かれた返信が、1回の再レビューになる
@@ -115,6 +120,7 @@ export function createStartPullRequestRereviews(deps: {
   async function scan(
     target: ReplyTarget,
     roles: Map<string, "write" | "other" | "unreadable">,
+    reactions: ReactionRound,
   ): Promise<{ readonly stop: boolean }> {
     const where = `${target.repository}#${target.number}`;
     const limitKey = `limit|${target.pullRequestId}`;
@@ -157,7 +163,12 @@ export function createStartPullRequestRereviews(deps: {
       forget(truncatedKey);
     }
     const seen = deps.store.findSeen(read.replies.map((reply) => reply.id));
-    const factoryIds = deps.reviewPosts.factoryNodeIds(target.pullRequestId);
+    // ファクトリーが書いたものは、レビューと行のコメントの ID と、返信の ID の、どちらでも見分ける。
+    // 返信の印だけでは、書いたアカウントが替わった後の返信を、人の返信と見分けられない。
+    const factoryIds = new Set([
+      ...deps.reviewPosts.factoryNodeIds(target.pullRequestId),
+      ...deps.store.findFactoryPosted(read.replies.map((reply) => reply.id)),
+    ]);
     const candidates = read.replies
       .filter((meta) =>
         isReplyCandidate(meta, {
@@ -320,7 +331,12 @@ export function createStartPullRequestRereviews(deps: {
       );
       deps.onMayStart();
       // 再レビューを始めた後に、数えた返信へ、受け取ったことを伝える。
-      const reacted = await addEyesReactions(deps, countedIds, where);
+      const reacted = await addEyesReactions(
+        reactions,
+        deps,
+        countedIds,
+        where,
+      );
       return { stop: stop || reacted === "backoff" };
     }
     if (outcome === "item_moved") {
@@ -336,9 +352,11 @@ export function createStartPullRequestRereviews(deps: {
     if (!enabled()) return;
     // 権限の答えは、1回の回の間だけ覚える。同じ人の返信が複数あっても、1回しか尋ねないため。
     const roles = new Map<string, "write" | "other" | "unreadable">();
+    // リアクションの数と間は、PR をまたいで、この回ぜんたいで数える。
+    const reactions = newReactionRound();
     for (const target of deps.store.listTargets()) {
       try {
-        const result = await scan(target, roles);
+        const result = await scan(target, roles, reactions);
         if (result.stop) break;
       } catch (error) {
         deps.onError(error);

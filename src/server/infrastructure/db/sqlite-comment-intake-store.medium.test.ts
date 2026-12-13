@@ -78,6 +78,7 @@ function entry(nodeId: string, body = `Body of ${nodeId}`): NewGithubEntry {
       diffHunk: null,
       commitOid: null,
       outdated: false,
+      inForeignThread: false,
       commentedAt: CREATED_AT,
     },
   };

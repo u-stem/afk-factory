@@ -1842,7 +1842,7 @@ const issueIntakeWatcher = createRequestableWatcher(
 // その後で、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
 // 続けて、ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。記録だけから決め、GitHub には、何も書かない。再レビューを始める前に流す。始めると、項目が確認待ちを離れるため。
 // 次に、渡した指摘を直す修正の実行が push していれば、項目をもう一度レビューにする。GitHub には、何も書かない。
-// 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub には、何も書かない。
+// 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub に書くのは、数えた返信への目のリアクションだけである。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
   createIntakeRound({
