@@ -1,64 +1,12 @@
 import { GitMergeConflictIcon } from "lucide-react";
-import { m } from "motion/react";
 
-import { PendingLabel } from "@/client/components/pending-label";
-import { Button } from "@/client/components/ui/button";
 import { ItemNotice } from "@/client/features/work-items/components/item-notice";
-import {
-  type ActionControl,
-  useResolveConflictAction,
-} from "@/client/features/work-items/hooks/use-item-action";
-import { acceptsActionClick } from "@/client/features/work-items/lib/item-actions";
-import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
-import { cn } from "@/client/lib/utils";
+import { NoticeActionButton } from "@/client/features/work-items/components/notice-action-button";
+import { useResolveConflictAction } from "@/client/features/work-items/hooks/use-item-action";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   type PullRequestConflictNotice,
 } from "@/shared/pull-request-conflict-text";
-
-// 「衝突の解消を頼む」のボタン。
-// 枠が出ていく間(`present` が偽)は、押しても何もしない。二度目の要求が断られ、「今はできない」と知らせてしまうため。
-// ダブルクリックの2回目も受け付けない(`acceptsActionClick`)。`disabled` にはしない。押せない見た目に替わるのを避けるため。
-function AskButton({
-  control,
-  present,
-}: {
-  control: ActionControl;
-  present: boolean;
-}) {
-  const reduceMotion = usePrefersReducedMotion();
-  return (
-    <Button
-      asChild
-      variant="outline"
-      size="sm"
-      className={cn(
-        "relative",
-        MOTION_BUTTON_TRANSITION,
-        !present && "pointer-events-none",
-      )}
-    >
-      <m.button
-        type="button"
-        onClick={(event) => {
-          // 知らせの枠は、画面を開いたときからあるものも、後から現れたものも、ボタンを入れ替えない。到着の守りは要らない。
-          if (!present || !acceptsActionClick(event.detail, Infinity)) return;
-          void control.start();
-        }}
-        aria-disabled={!present || undefined}
-        // 消えていく間のボタンは、フォーカスを持てないものとして扱う(`cannotHoldFocus`)。
-        data-leaving={!present || undefined}
-        aria-busy={control.saving || undefined}
-        {...tapMotion(reduceMotion)}
-      >
-        <PendingLabel pending={control.pending} pendingText="頼み中">
-          {PULL_REQUEST_CONFLICT_ASK_LABEL}
-        </PendingLabel>
-      </m.button>
-    </Button>
-  );
-}
 
 /**
  * 作業項目の詳細の、PR の衝突の知らせ。「状況」のタブの、GitHub のコメントの受け取りの知らせの下に置く。
@@ -94,7 +42,13 @@ export function ConflictNotice({
               ...(notice.resolution === "available"
                 ? {
                     action: (present: boolean) => (
-                      <AskButton control={ask} present={present} />
+                      <NoticeActionButton
+                        control={ask}
+                        present={present}
+                        pendingText="頼み中"
+                      >
+                        {PULL_REQUEST_CONFLICT_ASK_LABEL}
+                      </NoticeActionButton>
                     ),
                   }
                 : {}),

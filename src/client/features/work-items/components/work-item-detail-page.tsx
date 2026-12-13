@@ -48,6 +48,7 @@ import { ConflictNotice } from "@/client/features/work-items/components/conflict
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
+import { IssueChangeNotice } from "@/client/features/work-items/components/issue-change-notice";
 import {
   KindLabel,
   StatusLabel,
@@ -67,6 +68,7 @@ import { useDropStaleChangeRequestDraft } from "@/client/features/work-items/hoo
 import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/use-drop-stale-input-note-draft";
 import {
   type ActionControl,
+  useAcknowledgeIssueChangesAction,
   useConfirmAction,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
@@ -81,6 +83,7 @@ import {
   type ResultView,
   resultViewOf,
 } from "@/client/features/work-items/lib/investigation-result";
+import { issueChangeTakeInOf } from "@/client/features/work-items/lib/issue-change";
 import {
   acceptsActionClick,
   type ActionLayout,
@@ -660,7 +663,7 @@ function DefectsProperty({ defects }: { defects: WorkItemDetail["defects"] }) {
 function OriginLink({
   origin,
 }: {
-  origin: NonNullable<WorkItemDetail["issue"]>;
+  origin: NonNullable<WorkItemDetail["pullRequest"]>;
 }) {
   const { owner, name, number } = issueReferenceParts(origin);
   return (
@@ -963,6 +966,19 @@ export function WorkItemDetailPage({
       ciFiles={ciFiles}
       workLog={workLog}
       onSelectLogRun={onSelectLogRun}
+    />
+  );
+}
+
+// 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。
+function IssueChangeSection({ item }: { item: WorkItemDetail }) {
+  const acknowledge = useAcknowledgeIssueChangesAction(item.id);
+  return (
+    <IssueChangeNotice
+      changes={item.issue?.changes ?? null}
+      takeIn={issueChangeTakeInOf(item)}
+      issueUrl={item.issue?.url ?? ""}
+      ack={acknowledge}
     />
   );
 }
@@ -1415,6 +1431,8 @@ function WorkItemDetailView({
                 stop={item.inputRequest}
                 fromIssue={item.issue !== null}
               />
+              {/* 足した後に、元の Issue の本文が編集されたか、コメントが付いたときの知らせ。変わった中身は出さず、GitHub へのリンクと「確認済みにする」を置く。 */}
+              <IssueChangeSection item={item} />
               {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
               <IntakeNotice
                 notice={commentIntakeNotice(

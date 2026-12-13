@@ -8,6 +8,7 @@ import {
   notifyUndoable,
 } from "@/client/components/toaster";
 import {
+  acknowledgeIssueChanges,
   cancelWorkItem,
   confirmWorkItem,
   holdWorkItem,
@@ -21,6 +22,7 @@ import {
   withdrawChangeRequest,
 } from "@/client/features/work-items/api/work-items-api";
 import { conflictResolutionFailureOf } from "@/client/features/work-items/lib/conflict-resolution";
+import { issueChangeAckFailureOf } from "@/client/features/work-items/lib/issue-change";
 import {
   type CallAction,
   CANCELED_REVISION_MESSAGE,
@@ -264,5 +266,42 @@ function resolveConflict(router: Router, id: string): Promise<void> {
 export function useResolveConflictAction(id: string): ActionControl {
   const router = useRouter();
   const send = useCallback(() => resolveConflict(router, id), [router, id]);
+  return useSerializedAction(send);
+}
+
+// 確認済みにしている途中の項目は、重ねて送らない。
+const acknowledgeOnce = createKeyedSingleFlight<string>();
+
+// 元の Issue の変更の知らせを、確認済みにする。失敗は、エラーのトーストで知らせる。
+// 成功は、知らせが消えることで伝わるので、トーストは出さない。
+function acknowledge(router: Router, id: string): Promise<void> {
+  return acknowledgeOnce(id, async () => {
+    const result = await acknowledgeIssueChanges(id);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 押したボタンは、知らせが消えると、なくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = issueChangeAckFailureOf(result.reason);
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    focusMainHeadingIfLost();
+    notifyError(failure.message);
+  });
+}
+
+/**
+ * 元の Issue の変更の知らせを、確認済みにする操作を返す。詳細の知らせの枠のボタンが使う。
+ *
+ * 成功したら、読み直しを待って終える。トーストは出さない。知らせが消えることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。項目がなかったときは、読み直してから知らせる。
+ *
+ * @param id 作業項目の ID。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useAcknowledgeIssueChangesAction(id: string): ActionControl {
+  const router = useRouter();
+  const send = useCallback(() => acknowledge(router, id), [router, id]);
   return useSerializedAction(send);
 }
