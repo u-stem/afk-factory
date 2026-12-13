@@ -174,17 +174,18 @@ export type ReadAgentGithub = {
     number: number,
   ): Promise<AgentGithubAnswer<TrimmedIssue>>;
   /**
-   * トークンの実行に、Issue の道具を渡してよいかを返す。呼び出しの回数には数えない。
+   * トークンの実行が、1つの PR だけを読めるように狭められているかを返す。呼び出しの回数には数えない。
    *
-   * 範囲を狭めた実行は、Issue を読めない(`not_allowed`)。読めない道具を渡すと、断られた呼び出しが、
-   * 作業の記録に誤りとして残るだけで、エージェントには何も伝わらない。そのため、最初から渡さない。
-   * 使えないトークンには true を返す。道具を並べたうえで、呼び出しが、使えない理由を伝える。
-   * 断る側(`getIssue` と `listIssues`)は、守りとして残す。
+   * 範囲を狭めた実行は、PR の一覧と、Issue の一覧と中身を読めない(`not_allowed`)。
+   * 読めない道具を渡すと、断られた呼び出しが、作業の記録に誤りとして残るだけで、エージェントには何も伝わらない。
+   * そのため、呼ぶ側は、この実行には、読める道具(`getPullRequest` と `getPullRequestDiff`)だけを渡す。
+   * 使えないトークンには false を返す。道具を並べたうえで、呼び出しが、使えない理由を伝える。
+   * 断る側(`listPullRequests`、`listIssues`、`getIssue`)は、守りとして残す。
    *
    * @param token 実行のトークン。
-   * @returns Issue の道具を渡してよければ true。
+   * @returns 範囲を狭められた実行なら true。
    */
-  canReadIssues(token: string): boolean;
+  isLimitedToOnePullRequest(token: string): boolean;
 };
 
 // 先頭から残す。切った件数を添える。
@@ -458,9 +459,9 @@ export function createReadAgentGithub(deps: {
         (repository) => deps.reader.readIssue(repository, number),
         (detail) => (detail === null ? null : trimIssue(detail)),
       ),
-    canReadIssues: (token) => {
+    isLimitedToOnePullRequest: (token) => {
       const session = deps.sessions.peek(token);
-      return !(session.ok && session.scope !== null);
+      return session.ok && session.scope !== null;
     },
   };
 }

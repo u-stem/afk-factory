@@ -63,7 +63,7 @@ function fakeGithub(overrides: Partial<ReadAgentGithub> = {}) {
         },
       };
     },
-    canReadIssues: () => true,
+    isLimitedToOnePullRequest: () => false,
     ...overrides,
   };
   return { github, calls };
@@ -551,25 +551,18 @@ describe("tools/list", () => {
   });
 
   describe("for a run that may run code", () => {
+    const NARROWED = { isLimitedToOnePullRequest: () => true };
+
     async function namesOfNarrowedRun() {
-      const { github } = fakeGithub({ canReadIssues: () => false });
+      const { github } = fakeGithub(NARROWED);
       const response = await rpc(github, "tools/list");
       return toolList
         .parse(await resultOf(response))
         .tools.map((tool) => tool.name);
     }
 
-    test("does not offer the tools of issues", async () => {
-      const names = await namesOfNarrowedRun();
-
-      expect(
-        names.filter((name) => name === "list_issues" || name === "get_issue"),
-      ).toEqual([]);
-    });
-
-    test("still offers the tools of pull requests", async () => {
+    test("offers only the tools that read the pull request under review", async () => {
       expect(await namesOfNarrowedRun()).toEqual([
-        "list_pull_requests",
         "get_pull_request",
         "get_pull_request_diff",
       ]);
@@ -578,9 +571,9 @@ describe("tools/list", () => {
     test("asks about the token of the request", async () => {
       const asked: string[] = [];
       const { github } = fakeGithub({
-        canReadIssues: (token) => {
+        isLimitedToOnePullRequest: (token) => {
           asked.push(token);
-          return false;
+          return true;
         },
       });
 
@@ -589,20 +582,34 @@ describe("tools/list", () => {
       expect(asked).toEqual([TOKEN]);
     });
 
-    test("answers a call of an issue tool as an unknown tool", async () => {
-      const { github } = fakeGithub({ canReadIssues: () => false });
+    test.each(["list_pull_requests", "list_issues", "get_issue"])(
+      "answers a call of the hidden tool %s as an error",
+      async (name) => {
+        const { github } = fakeGithub(NARROWED);
 
-      const response = await rpc(github, "tools/call", {
+        const response = await rpc(github, "tools/call", {
+          name,
+          arguments: { number: 3 },
+        });
+
+        expect(await resultOf(response)).toMatchObject({ isError: true });
+      },
+    );
+
+    test("does not read anything for a call of a hidden tool", async () => {
+      const { github, calls } = fakeGithub(NARROWED);
+
+      await rpc(github, "tools/call", {
         name: "get_issue",
         arguments: { number: 3 },
       });
 
-      expect(await resultOf(response)).toMatchObject({ isError: true });
+      expect(calls).toEqual([]);
     });
   });
 
   test("offers all five tools to a run that is not narrowed", async () => {
-    const { github } = fakeGithub({ canReadIssues: () => true });
+    const { github } = fakeGithub({ isLimitedToOnePullRequest: () => false });
     const response = await rpc(github, "tools/list");
 
     expect(
@@ -610,13 +617,13 @@ describe("tools/list", () => {
     ).toEqual(TOOLS);
   });
 
-  test("tells the agent, in the instructions, that issues may be missing", async () => {
+  test("tells the agent, in the instructions, that some tools may be missing", async () => {
     const { github } = fakeGithub();
 
     const response = await rpc(github, "initialize", INITIALIZE);
 
     expect(await resultOf(response)).toMatchObject({
-      instructions: expect.stringContaining("issue tools are not offered"),
+      instructions: expect.stringContaining("the other tools are not offered"),
     });
   });
 

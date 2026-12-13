@@ -1091,35 +1091,35 @@ describe("a run that may only read", () => {
   });
 });
 
-describe("canReadIssues", () => {
-  test("is true for a run that is not narrowed", () => {
+describe("isLimitedToOnePullRequest", () => {
+  test("is false for a run that is not narrowed", () => {
     const { read } = setUp();
 
-    expect(read.canReadIssues(TOKEN)).toBe(true);
+    expect(read.isLimitedToOnePullRequest(TOKEN)).toBe(false);
   });
 
-  test("is false for a run that may run code", () => {
+  test("is true for a run that may run code", () => {
     const { read } = setUp({}, NARROWED);
 
-    expect(read.canReadIssues(TOKEN)).toBe(false);
+    expect(read.isLimitedToOnePullRequest(TOKEN)).toBe(true);
   });
 
-  test("is true for a token with no session, so that the call tells why", () => {
+  test("is false for a token with no session, so that the call tells why", () => {
     const { read } = setUp({}, { ok: false, reason: "unknown_session" });
 
-    expect(read.canReadIssues(TOKEN)).toBe(true);
+    expect(read.isLimitedToOnePullRequest(TOKEN)).toBe(false);
   });
 
   test("hands the token to the sessions", () => {
     const { read, peeked } = setUp();
-    read.canReadIssues(TOKEN);
+    read.isLimitedToOnePullRequest(TOKEN);
 
     expect(peeked).toEqual([TOKEN]);
   });
 
   test("does not count as a call", () => {
     const { read, tokens } = setUp();
-    read.canReadIssues(TOKEN);
+    read.isLimitedToOnePullRequest(TOKEN);
 
     expect(tokens).toEqual([]);
   });
