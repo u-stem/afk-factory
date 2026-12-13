@@ -4,12 +4,17 @@ import { formatTable } from "@/cli/table";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import {
+  CLOSE_REASON_UNSET_LABEL,
+  METRIC_LABELS,
+  METRIC_NONE_TEXT,
+} from "@/shared/metrics-text";
+import {
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_FINDING_LABELS,
 } from "@/shared/review-report-text";
 
 // 出せない数字の印。
-const NONE = "—";
+const NONE = METRIC_NONE_TEXT;
 
 // 見出しと値の間の、最も短い空白の数。
 const GAP = 2;
@@ -104,9 +109,9 @@ export function renderMetrics(
 ): string[] {
   const rows: Row[] = [
     row("期間", periodText(period)),
-    row("PR の件数", String(metrics.pullRequestCount)),
-    part("マージした", String(metrics.mergedCount)),
-    part("閉じた", String(metrics.closedCount)),
+    row(METRIC_LABELS.pullRequestCount, String(metrics.pullRequestCount)),
+    part(METRIC_LABELS.mergedCount, String(metrics.mergedCount)),
+    part(METRIC_LABELS.closedCount, String(metrics.closedCount)),
     // `unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に別の行として足す。
     ...CLOSE_REASONS.map((reason) =>
       part(
@@ -115,36 +120,36 @@ export function renderMetrics(
       ),
     ),
     part(
-      "閉じた理由: まだ選んでいない",
+      `閉じた理由: ${CLOSE_REASON_UNSET_LABEL}`,
       String(metrics.closeReasonCounts.unset),
     ),
     // 主な指標。人がコミットも修正依頼も足さずにマージした割合を、人のコミットだけで数える割合の上に置く。
-    row("人の手を入れずにマージ", ratioText(metrics.mergedUntouched)),
+    row(METRIC_LABELS.mergedUntouched, ratioText(metrics.mergedUntouched)),
     row(
-      "人がコミットを足さずにマージ",
+      METRIC_LABELS.mergedWithoutHumanCommits,
       ratioText(metrics.mergedWithoutHumanCommits),
     ),
-    row("マージ後に revert された割合", ratioText(metrics.revertedMerges)),
-    row("マージ後の CI が失敗した割合", ratioText(metrics.postMergeCiFailures)),
-    row("後から不具合が見つかった割合", ratioText(metrics.laterDefects)),
+    row(METRIC_LABELS.revertedMerges, ratioText(metrics.revertedMerges)),
     row(
-      "直しの回数の平均",
+      METRIC_LABELS.postMergeCiFailures,
+      ratioText(metrics.postMergeCiFailures),
+    ),
+    row(METRIC_LABELS.laterDefects, ratioText(metrics.laterDefects)),
+    row(
+      METRIC_LABELS.averageFixCount,
       metrics.averageFixCount === null
         ? NONE
         : metrics.averageFixCount.toFixed(1),
     ),
-    row("止まった割合", ratioText(metrics.stoppedRuns)),
-    row("やり直した回数", String(metrics.retryCount)),
+    row(METRIC_LABELS.stoppedRuns, ratioText(metrics.stoppedRuns)),
+    row(METRIC_LABELS.retryCount, String(metrics.retryCount)),
     row(
-      "登録から PR までの時間の中央値",
+      METRIC_LABELS.medianMsToPullRequest,
       minutesText(metrics.medianMsToPullRequest),
     ),
-    row("確認待ちの時間の中央値", minutesText(metrics.medianMsInReview)),
-    row("マージ1件あたりの費用", usdText(metrics.costUsdPerMerge)),
-    row(
-      "マージ1件あたりの動いていた時間",
-      minutesText(metrics.activeMsPerMerge),
-    ),
+    row(METRIC_LABELS.medianMsInReview, minutesText(metrics.medianMsInReview)),
+    row(METRIC_LABELS.costUsdPerMerge, usdText(metrics.costUsdPerMerge)),
+    row(METRIC_LABELS.activeMsPerMerge, minutesText(metrics.activeMsPerMerge)),
     ...reviewRows(metrics.reviews),
   ];
   const width = Math.max(...rows.map((line) => displayWidth(line.label)));

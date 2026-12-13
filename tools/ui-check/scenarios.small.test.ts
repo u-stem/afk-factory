@@ -134,8 +134,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 470 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(470);
+  test("takes 490 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(490);
   });
 
   test("never takes the same shot twice", () => {
@@ -161,12 +161,12 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list and its four tabs", () => {
+  test("shoots the empty state only on the list, its four tabs and the stats", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
     expect(new Set(paths)).toEqual(
-      new Set(["/", "/attention", "/auto", "/held", "/done"]),
+      new Set(["/", "/attention", "/auto", "/held", "/done", "/stats"]),
     );
   });
 
@@ -428,7 +428,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(456);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(476);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -595,6 +595,30 @@ describe("scenarioName", () => {
         data: "revising",
       }),
     ).toBe("auto-revising-light-blue-1280");
+  });
+
+  test("names a path with a query after the query", () => {
+    expect(
+      scenarioName({
+        path: "/stats?period=7d",
+        theme: "dark",
+        accent: "blue",
+        width: 390,
+        data: "seeded",
+      }),
+    ).toBe("stats-period-7d-dark-blue-390");
+  });
+
+  test("names the stats before seeding stats-empty", () => {
+    expect(
+      scenarioName({
+        path: "/stats",
+        theme: "light",
+        accent: "blue",
+        width: 1280,
+        data: "empty",
+      }),
+    ).toBe("stats-empty-light-blue-1280");
   });
 
   test("names the done list before seeding done-empty", () => {

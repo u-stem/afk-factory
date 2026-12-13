@@ -57,5 +57,6 @@
   - 作業項目の詳細: [docs/ui/detail.md](./ui/detail.md)
   - プロダクトのページ: [docs/ui/products.md](./ui/products.md)
   - 設定の画面: [docs/ui/settings.md](./ui/settings.md)
+  - 統計の画面: [docs/ui/stats.md](./ui/stats.md)
 - 見た目: `bun ui-check` が撮る画像
 - エージェントへの作業の指示: [CLAUDE.md](../CLAUDE.md)

@@ -5,6 +5,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import {
+  ChartColumnIcon,
   ListTodoIcon,
   type LucideIcon,
   PlusIcon,
@@ -284,7 +285,7 @@ function SidebarNavLink({
   isActive,
   onClick,
 }: {
-  to: "/" | "/settings";
+  to: "/" | "/settings" | "/stats";
   icon: LucideIcon;
   label: string;
   isActive: boolean;
@@ -334,6 +335,21 @@ function WorkItemsLink() {
       label="作業項目"
       isActive={isActive}
       onClick={stayOnList}
+    />
+  );
+}
+
+function StatsLink() {
+  const matchRoute = useMatchRoute();
+  // 期間の問い合わせが付いても、選ばれた状態にする。
+  const isActive = Boolean(matchRoute({ to: "/stats", fuzzy: true }));
+
+  return (
+    <SidebarNavLink
+      to="/stats"
+      icon={ChartColumnIcon}
+      label="統計"
+      isActive={isActive}
     />
   );
 }
@@ -674,9 +690,13 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          <SidebarGroup>
+          {/* 「作業項目」と「統計」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />
+            </Reveal>
+            <Reveal>
+              <StatsLink />
             </Reveal>
           </SidebarGroup>
           {/* 起動時の順々の現れでは、節ごと1段で現れる。 */}
