@@ -13,6 +13,7 @@ import {
   changeRequestEntries,
   changeRequests,
   inputRequests,
+  reviewFindingHandoffs,
   runs,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -1325,5 +1326,185 @@ describe("the reviews", () => {
     expect(read().reviews.map((review) => review.findingLabels)).toEqual([
       null,
     ]);
+  });
+});
+
+describe("the handed off findings", () => {
+  const REPORT: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Looks fine",
+    findings: [
+      { path: null, line: null, label: "must", title: "t", body: "b" },
+      { path: "a.ts", line: 1, label: "q", title: "t", body: "b" },
+    ],
+    unverified: [],
+    headSha: "a".repeat(40),
+    mode: "executing",
+    executed: true,
+    unstructured: false,
+    truncated: false,
+  };
+
+  beforeEach(() => {
+    addItem("item-origin");
+    addRun("run-origin", "item-origin", CREATED_AT, { result: "succeeded" });
+    addItem("item-review", "review");
+    addRun("run-review", "item-review", INSIDE, {
+      result: "succeeded",
+      reviewReport: REPORT,
+    });
+  });
+
+  // 指摘を運ぶ依頼の中身を足す。`fixRunId` を渡すと、その実行で始めた依頼にする。
+  function addFinding(
+    requestId: string,
+    columns: {
+      readonly reviewRunId?: string | null;
+      readonly index?: number;
+      readonly label?: string;
+      readonly requestedAt?: Date;
+      readonly fixRunId?: string;
+      readonly reply?: { readonly kind: string; readonly body: string };
+    } = {},
+  ) {
+    const index = columns.index ?? 0;
+    const entryId = `entry-${requestId}-${index}`;
+    db.insert(changeRequests)
+      .values({
+        id: requestId,
+        workItemId: "item-origin",
+        originRunId: "run-origin",
+        requestedAt: columns.requestedAt ?? INSIDE,
+        runId: columns.fixRunId ?? null,
+      })
+      .onConflictDoNothing()
+      .run();
+    db.insert(changeRequestEntries)
+      .values({
+        id: entryId,
+        changeRequestId: requestId,
+        position: index,
+        kind: "review_finding",
+        body: "Fix it.",
+        replyKind: columns.reply?.kind ?? null,
+        replyBody: columns.reply?.body ?? null,
+      })
+      .run();
+    db.insert(reviewFindingHandoffs)
+      .values({
+        entryId,
+        reviewRunId:
+          columns.reviewRunId === undefined
+            ? "run-review"
+            : columns.reviewRunId,
+        findingIndex: index,
+        reviewedHeadSha: "a".repeat(40),
+        label: columns.label ?? "must",
+        title: "t",
+      })
+      .run();
+  }
+
+  function addFixRun(id: string, changes: RunChanges) {
+    addRun(id, "item-origin", LATER, changes);
+  }
+
+  test("reads a finding with its label and the facts of its entry", () => {
+    addFinding("req-1", { label: "imo" });
+
+    expect(read().handedOffFindings).toEqual([
+      {
+        label: "imo",
+        entries: [
+          {
+            requestId: "req-1",
+            requestedAt: INSIDE,
+            request: "queued",
+            fixRun: null,
+            reply: null,
+          },
+        ],
+        originExists: true,
+      },
+    ]);
+  });
+
+  test("reads the fix run and the reply of a started request", () => {
+    addFixRun("run-fix", { result: "succeeded", pushedSha: "b".repeat(40) });
+    addFinding("req-1", {
+      fixRunId: "run-fix",
+      reply: { kind: "fix", body: "Fixed." },
+    });
+
+    expect(read().handedOffFindings[0]?.entries[0]).toMatchObject({
+      request: "started",
+      fixRun: { result: "succeeded", pushed: true },
+      reply: { kind: "fix", body: "Fixed." },
+    });
+  });
+
+  test("gathers the entries of a carried finding into one finding", () => {
+    addFixRun("run-fix", { result: "failed" });
+    addFinding("req-1", { fixRunId: "run-fix" });
+    addFinding("req-2", { requestedAt: LATER });
+
+    expect(
+      read().handedOffFindings.map((finding) => finding.entries.length),
+    ).toEqual([2]);
+  });
+
+  test("reads the findings of a review run as separate findings", () => {
+    addFinding("req-1", { index: 0 });
+    addFinding("req-1", { index: 1, label: "q" });
+
+    expect(read().handedOffFindings.map((finding) => finding.label)).toEqual([
+      "must",
+      "q",
+    ]);
+  });
+
+  test("reads only the findings of the reviews started in the period", () => {
+    addRun("run-before", "item-review", CREATED_AT, { reviewReport: REPORT });
+    addRun("run-after", "item-review", OUTSIDE, { reviewReport: REPORT });
+    // 並んでいる依頼は作業項目ごとに1件までなので、ほかの2件は実行を始めた依頼にする。
+    addFixRun("run-fix-1", { result: "failed" });
+    addFixRun("run-fix-2", { result: "failed" });
+    addFinding("req-1", { reviewRunId: "run-before", fixRunId: "run-fix-1" });
+    addFinding("req-2", {
+      reviewRunId: "run-after",
+      label: "nits",
+      fixRunId: "run-fix-2",
+    });
+    addFinding("req-3", { reviewRunId: "run-review", label: "imo" });
+
+    expect(read().handedOffFindings.map((finding) => finding.label)).toEqual([
+      "imo",
+    ]);
+  });
+
+  test("leaves out a finding whose review run is gone", () => {
+    addFinding("req-1", { reviewRunId: null });
+
+    expect(read().handedOffFindings).toEqual([]);
+  });
+
+  test("reads a finding of a deleted origin item as one without an origin", () => {
+    addFinding("req-1");
+    db.run(
+      sql`UPDATE work_items SET deleted_at = ${INSIDE.getTime()} WHERE id = 'item-origin'`,
+    );
+
+    expect(read().handedOffFindings[0]?.originExists).toBe(false);
+  });
+
+  test("reads nothing when no finding was handed off", () => {
+    expect(read().handedOffFindings).toEqual([]);
+  });
+
+  test("throws for a label that is not known", () => {
+    addFinding("req-1", { label: "other" });
+
+    expect(() => read()).toThrow("label invalid_value");
   });
 });

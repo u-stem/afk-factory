@@ -18,7 +18,9 @@ import {
   entryKindsAnswering,
   FINDING_ENTRY_KINDS,
 } from "@/server/domain/change-request";
+import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
+  type HandedOffFinding,
   inReviewMs,
   type MetricsPeriod,
   type PullRequestOutcome,
@@ -28,6 +30,7 @@ import {
   type StatusStep,
 } from "@/server/domain/metrics";
 import { isPostMergeCi } from "@/server/domain/post-merge";
+import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { isCloseReason, isRunResult } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -39,10 +42,15 @@ import {
   changeRequestEntries,
   changeRequests,
   inputRequests,
+  reviewFindingHandoffs,
   runs,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import {
+  findingEntryFactsOf,
+  findingEntryQuery,
+} from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
@@ -397,6 +405,56 @@ function readReviews(db: AppDatabase, period: MetricsPeriod): ReviewOutcome[] {
     });
 }
 
+// 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの。
+// 指摘は、書いたレビューの実行を始めた時刻で期間に入れる(`readReviews` と同じ)。
+// レビューの項目を完全に消した後の指摘は、実行の列が NULL なので、結びに当たらず、入らない。
+// 状態はここで決めない。指摘ごとに、運んだ依頼の中身をすべて集める。同じ指摘は持ち越しで複数の中身を持ち、いちばん新しい中身で決める(`judgeFindingFixOfOrigin`)。
+function readHandedOffFindings(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): HandedOffFinding[] {
+  const reviewRuns = alias(runs, "review_runs");
+  const rows = findingEntryQuery(db)
+    .innerJoin(reviewRuns, eq(reviewRuns.id, reviewFindingHandoffs.reviewRunId))
+    .where(within(reviewRuns.startedAt, period))
+    .orderBy(
+      asc(reviewRuns.startedAt),
+      asc(reviewRuns.id),
+      asc(reviewFindingHandoffs.findingIndex),
+      asc(changeRequestEntries.id),
+    )
+    .all();
+  const findings = new Map<
+    string,
+    {
+      label: HandedOffFinding["label"];
+      entries: FindingEntryFacts[];
+      originExists: boolean;
+    }
+  >();
+  for (const row of rows) {
+    // 同じ指摘の中身は、同じ印と同じ元の項目を持つ。最初の行から取る。
+    const key = `${row.reviewRunId}:${row.findingIndex}`;
+    const facts = findingEntryFactsOf(row);
+    const found = findings.get(key);
+    if (found !== undefined) {
+      found.entries.push(facts);
+      continue;
+    }
+    if (!isFindingLabel(row.label)) {
+      throw new Error(
+        `Invalid finding entry row ${row.entryId}: label invalid_value`,
+      );
+    }
+    findings.set(key, {
+      label: row.label,
+      entries: [facts],
+      originExists: row.originId !== null && row.originDeletedAt === null,
+    });
+  }
+  return [...findings.values()];
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -444,6 +502,7 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 .orderBy(asc(runs.startedAt), asc(runs.id))
                 .all(),
         reviews: readReviews(db, period),
+        handedOffFindings: readHandedOffFindings(db, period),
       };
     },
   };

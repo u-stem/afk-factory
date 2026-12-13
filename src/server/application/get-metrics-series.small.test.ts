@@ -9,6 +9,7 @@ const EMPTY: Metrics = computeMetrics({
   retryCount: 0,
   mergedItemRuns: [],
   reviews: [],
+  handedOffFindings: [],
 });
 
 // 2026-12-06 の昼(JST)。

@@ -204,6 +204,51 @@ const METRICS: Metrics = {
     findingTotal: 4,
     withoutFindings: { numerator: 1, denominator: 3 },
     withMust: { numerator: 1, denominator: 3 },
+    findingOutcomes: {
+      handedOffCount: 3,
+      counts: {
+        fixed: 1,
+        declined: 1,
+        answered: 0,
+        failed: 0,
+        fixing: 1,
+        undetermined: 0,
+      },
+      countsByLabel: {
+        must: {
+          fixed: 1,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        imo: {
+          fixed: 0,
+          declined: 1,
+          answered: 0,
+          failed: 0,
+          fixing: 1,
+          undetermined: 0,
+        },
+        nits: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        q: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+      },
+    },
   },
 };
 

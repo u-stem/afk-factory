@@ -14,6 +14,7 @@ const INPUT: MetricsInput = {
   retryCount: 2,
   mergedItemRuns: [],
   reviews: [],
+  handedOffFindings: [],
 };
 
 describe("createGetMetrics", () => {

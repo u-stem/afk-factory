@@ -102,6 +102,51 @@ function reviews(overrides: Partial<Reviews> = {}): Reviews {
     findingTotal: 15,
     withoutFindings: { numerator: 7, denominator: 12 },
     withMust: { numerator: 5, denominator: 12 },
+    findingOutcomes: {
+      handedOffCount: 0,
+      counts: {
+        fixed: 0,
+        declined: 0,
+        answered: 0,
+        failed: 0,
+        fixing: 0,
+        undetermined: 0,
+      },
+      countsByLabel: {
+        must: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        imo: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        nits: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        q: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+      },
+    },
     ...overrides,
   };
 }
