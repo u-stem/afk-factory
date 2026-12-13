@@ -13,16 +13,38 @@ export type IssueState = "open" | "closed";
 export type IssueStateFilter = IssueState | "all";
 
 /**
+ * GitHub から読んだ値に、読んだ `gh` のログインの、ユーザーのログイン名を添えたもの。
+ *
+ * 書いた人が、ログインしているユーザーかを、読んだ答えの中で決めるために添える。
+ */
+export type Viewed<T> = {
+  readonly viewerLogin: string;
+  readonly value: T;
+};
+
+/**
+ * PR か Issue を書いた人と、リポジトリとの関係。
+ *
+ * `author` は、アカウントが消えていれば null。ボットは `app/<名前>` で返る。
+ * `authorAssociation` は、GitHub の `authorAssociation`(`OWNER`、`NONE` など)。値は変えずに持つ。
+ * 読めなければ null。読めない立場は、渡してよい立場に数えない。
+ */
+export type AuthorStanding = {
+  readonly author: string | null;
+  readonly authorAssociation: string | null;
+};
+
+/**
  * 一覧に並ぶ PR。
  *
- * `author` は、アカウントが消えていれば null。`head` と `base` はブランチの名前。日時は ISO 8601 の文字列。
+ * `head` と `base` はブランチの名前。日時は ISO 8601 の文字列。
+ * 書いた人の持ち方は、`AuthorStanding` にある。
  */
-export type PullRequestSummary = {
+export type PullRequestSummary = AuthorStanding & {
   readonly number: number;
   readonly title: string;
   readonly state: PullRequestState;
   readonly draft: boolean;
-  readonly author: string | null;
   readonly head: string;
   readonly base: string;
   readonly labels: readonly string[];
@@ -50,9 +72,8 @@ export type PullRequestCheck = {
   readonly conclusion: string | null;
 };
 
-/** PR と Issue の会話のコメント。`author` は、アカウントが消えていれば null。 */
-export type GithubComment = {
-  readonly author: string | null;
+/** PR と Issue の会話のコメント。書いた人の持ち方は、`AuthorStanding` にある。 */
+export type GithubComment = AuthorStanding & {
   readonly body: string;
   readonly createdAt: string;
 };
@@ -61,10 +82,9 @@ export type GithubComment = {
  * PR のレビュー。
  *
  * `state` は、GitHub の値を小文字にしたもの(`approved`、`changes_requested`、`commented` など)。
- * 行に付いたコメントは含まない。
+ * 行に付いたコメントは含まない。書いた人の持ち方は、`AuthorStanding` にある。
  */
-export type PullRequestReview = {
-  readonly author: string | null;
+export type PullRequestReview = AuthorStanding & {
   readonly state: string;
   readonly body: string;
   readonly submittedAt: string | null;
@@ -89,12 +109,11 @@ export type PullRequestDetail = PullRequestSummary & {
   readonly reviews: readonly PullRequestReview[];
 };
 
-/** 一覧に並ぶ Issue。`author` は、アカウントが消えていれば null。日時は ISO 8601 の文字列。 */
-export type IssueSummary = {
+/** 一覧に並ぶ Issue。日時は ISO 8601 の文字列。書いた人の持ち方は、`AuthorStanding` にある。 */
+export type IssueSummary = AuthorStanding & {
   readonly number: number;
   readonly title: string;
   readonly state: IssueState;
-  readonly author: string | null;
   readonly labels: readonly string[];
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -114,19 +133,27 @@ export type IssueDetail = IssueSummary & {
  * 認証は外の道具(`gh`)に任せる。
  * どの問い合わせも例外は投げず、問い合わせられなければ失敗の種類を返す。ネットワークを使うので、数秒かかることがある。
  * `fullName` は `owner/name`。番号の PR や Issue がなければ、値は null。
+ * PR と Issue 自体の、書いた人の立場(`authorAssociation`)が読めなければ、失敗にする。
+ * 会話のコメントとレビューの立場が読めなければ、null にする。null は、渡してよい立場に数えない。
  */
 export interface GithubReader {
   /** PR を、新しく作られた順に、`limit` 件まで返す。 */
   listPullRequests(
     fullName: string,
     filter: { readonly state: PullRequestStateFilter; readonly limit: number },
-  ): Promise<GithubAnswer<readonly PullRequestSummary[]>>;
+  ): Promise<GithubAnswer<Viewed<readonly PullRequestSummary[]>>>;
 
   /** PR の本文、変えたファイル、CI の結果、会話のコメント、レビューを返す。 */
   readPullRequest(
     fullName: string,
     number: number,
-  ): Promise<GithubAnswer<PullRequestDetail | null>>;
+  ): Promise<GithubAnswer<Viewed<PullRequestDetail> | null>>;
+
+  /** PR を書いた人と、その立場だけを返す。差分を読む前に、書いた人を確かめるために使う。 */
+  readPullRequestAuthor(
+    fullName: string,
+    number: number,
+  ): Promise<GithubAnswer<Viewed<AuthorStanding> | null>>;
 
   /** PR の差分を、unified diff の文面で返す。 */
   readPullRequestDiff(
@@ -138,11 +165,11 @@ export interface GithubReader {
   listIssues(
     fullName: string,
     filter: { readonly state: IssueStateFilter; readonly limit: number },
-  ): Promise<GithubAnswer<readonly IssueSummary[]>>;
+  ): Promise<GithubAnswer<Viewed<readonly IssueSummary[]>>>;
 
   /** Issue の本文と、会話のコメントを返す。 */
   readIssue(
     fullName: string,
     number: number,
-  ): Promise<GithubAnswer<IssueDetail | null>>;
+  ): Promise<GithubAnswer<Viewed<IssueDetail> | null>>;
 }
