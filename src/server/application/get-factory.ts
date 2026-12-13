@@ -418,10 +418,7 @@ export function createGetFactory(deps: {
           deps.issues,
           (id) => findById(id)?.status,
         ),
-        workItems: {
-          findById,
-          lastStatusChange: (id) => deps.workItems.lastStatusChange(id),
-        },
+        workItems: { ...deps.workItems, findById },
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),
     };
