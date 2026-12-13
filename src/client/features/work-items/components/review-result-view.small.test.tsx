@@ -70,6 +70,8 @@ function render(
     readonly postAction?: ReactNode;
     /** 縮めるか。省くと、送った投稿(`reviewIsOnGithub`)のときだけ縮める。 */
     readonly compact?: boolean;
+    /** 「やり直す」を押せるか。省くと、押せない画面(完了の項目)にする。 */
+    readonly canRetry?: boolean;
   } = {},
 ): string {
   return renderToStaticMarkup(
@@ -81,6 +83,7 @@ function render(
       openFindings={options.open ?? new Set()}
       onToggleFinding={() => {}}
       postAction={options.postAction ?? null}
+      canRetry={options.canRetry ?? false}
     />,
   );
 }
@@ -305,9 +308,61 @@ describe("ReviewResultView", () => {
   });
 
   test("tells that nothing was written while the posting is off", () => {
-    expect(render(REPORT, { ...POSTED, enabled: false, post: null })).toContain(
-      "書いていません。「レビューの投稿」が切れています。",
+    expect(
+      textOf(render(REPORT, { ...POSTED, enabled: false, post: null })),
+    ).toContain(
+      "GitHub には書いていません。「レビューの投稿」が切れています。",
     );
+  });
+
+  test("breaks the sentences of the posting only between phrases", () => {
+    expect(render(REPORT, { ...POSTED, enabled: false, post: null })).toContain(
+      "[word-break:keep-all]",
+    );
+  });
+
+  test("breaks the note of the places that were read only between phrases", () => {
+    expect(render(REPORT, { ...POSTED, readsCheck: "outside" })).toContain(
+      "[word-break:keep-all]",
+    );
+  });
+
+  test("does not tell to press the retry button of a completed item", () => {
+    expect(
+      textOf(render(REPORT, postedWith({ state: "discarded" }))),
+    ).not.toContain("「やり直す」");
+  });
+
+  test("tells to press the retry button when the item has it", () => {
+    expect(
+      textOf(
+        render(REPORT, postedWith({ state: "discarded" }), [], {
+          canRetry: true,
+        }),
+      ),
+    ).toContain("「やり直す」でもう一度レビューできます。");
+  });
+
+  test("tells a place that was not confirmed once, in the sentence of the held post", () => {
+    expect(
+      textOf(
+        render(REPORT, {
+          ...postedWith({ state: "held", reason: "reads_unconfirmed" }),
+          readsCheck: "unconfirmed",
+        }),
+      ).match(/確かめきれませんでした/g),
+    ).toHaveLength(1);
+  });
+
+  test("still tells the places that were read when the post was held for another reason", () => {
+    expect(
+      textOf(
+        render(REPORT, {
+          ...postedWith({ state: "held", reason: "leak_found" }),
+          readsCheck: "outside",
+        }),
+      ),
+    ).toContain("作業のフォルダの外を読んだ読み出しがあります。");
   });
 
   test("shows nothing of a re-review, which the status of the runs tells", () => {
@@ -346,6 +401,7 @@ type Props = {
   openFindings?: ReadonlySet<number>;
   onToggleFinding?: (index: number) => void;
   postAction?: ReactNode;
+  canRetry?: boolean;
 };
 
 // 親が描き直されたとき、React が、再び組み立てるかを決めるのに呼ぶ関数。
@@ -452,6 +508,15 @@ describe("ReviewResultView re-rendering", () => {
       compareProps(
         { report: REPORT, reviewPost: null },
         { report: REPORT, reviewPost: POSTED },
+      ),
+    ).toBe(false);
+  });
+
+  test("is built again when the item can be retried", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, canRetry: false },
+        { report: REPORT, reviewPost: POSTED, canRetry: true },
       ),
     ).toBe(false);
   });

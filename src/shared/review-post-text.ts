@@ -18,12 +18,14 @@ export const REVIEW_RERUN_LABEL = "再レビュー";
 /** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
 export const REVIEW_READS_LABEL = "読んだ場所";
 
+// 画面の結果のタブには「投稿」のラベルがないので、最初の文は、GitHub か投稿を名指しして、文だけで読めるようにする。
 // 人が投稿を頼んで、見張りがまだ書いていないときの文。
-const REQUESTED_SENTENCE = "投稿を受け付けました。次の回に書きます。";
+const REQUESTED_SENTENCE =
+  "GitHub への投稿を受け付けました。次の回に書きます。";
 
 // 人が投稿を頼んだが、「PR のレビュー」が切れていて、見張りが流さないときの文。頼みは残る。
 const REQUESTED_REVIEW_OFF_SENTENCE =
-  "投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。";
+  "GitHub への投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。";
 
 // 人が頼んだ投稿を、書けたときに、書けた文の後ろに添える文。
 const WRITTEN_AFTER_REQUEST_SENTENCE = "頼まれて、あとから書きました。";
@@ -45,58 +47,86 @@ const STATE_SENTENCES: Readonly<
   posted: "GitHub に送りました。",
   posted_draft:
     "未送信の下書きとして GitHub に書きました。GitHub で読んで送ってください。",
-  discarded:
-    "下書きは GitHub で破棄されました。書き直しはしません。「やり直す」でレビューをもう一度行います。",
+  discarded: "下書きは GitHub で破棄されました。書き直しはしません。",
 };
+
+// 「やり直す」でやり直せるときに、止まった投稿の文の次に添える行。画面では「やり直す」はボタンで、端末では操作である。「できます」と言い、読む人が行う人になる。
+const RETRY_HINT = "「やり直す」でもう一度レビューできます。";
+
+// 確かめを終えた、書けたか分からない投稿に、やり直したときの結果を足す文。やり直すことが前提の文なので、ヒントと同じ行に続ける。
+const RETRY_UNKNOWN_EXPIRED_SENTENCE = "同じ版にもう1つレビューが載ります。";
+
+// やり直せば、新しいレビューが、止まった投稿を置き換える。人がやり直すしかない投稿の状態だけ、ヒントを添える。
+function retryHint(post: ReviewPostRecord): string | undefined {
+  switch (post.state) {
+    case "discarded":
+      return RETRY_HINT;
+    case "skipped":
+      return post.reason === "head_moved" ? RETRY_HINT : undefined;
+    case "failed":
+      return post.reason !== "rate_limited" && post.final
+        ? RETRY_HINT
+        : undefined;
+    case "unknown":
+      return post.reason === "unknown_expired"
+        ? `${RETRY_HINT}${RETRY_UNKNOWN_EXPIRED_SENTENCE}`
+        : undefined;
+    default:
+      return undefined;
+  }
+}
 
 // 待っているときの文。待たせているのが、ファクトリーが前に書いた下書きかで、分ける。
 function waitingSentence(post: ReviewPostRecord): string {
   return post.reason === "factory_draft"
-    ? "待っています。ファクトリーが前に書いた下書きが GitHub に残っています。GitHub で送るか捨ててください。そのあとで書きます。"
-    : "待っています。GitHub にあるあなたの未送信のレビューを送るか捨ててください。そのあとで書きます。";
+    ? "GitHub への投稿を待っています。ファクトリーが前に書いた下書きが GitHub に残っています。GitHub で送るか捨ててください。そのあとで書きます。"
+    : "GitHub への投稿を待っています。GitHub にあるあなたの未送信のレビューを送るか捨ててください。そのあとで書きます。";
 }
 
 // 書けたか分からないときの文。期間を過ぎて、もう確かめないときは、そう伝える。
 function unknownSentence(post: ReviewPostRecord): string {
   return post.reason === "unknown_expired"
-    ? "書けたか分かりません。3日を過ぎたので確かめを終えました。GitHub で確かめてください。「やり直す」でレビューをもう一度行います。同じ版にもう1つレビューが載ります。"
-    : "書けたか分かりません。次の回に GitHub を読んで確かめます。確かめられなければこのまま残ります。";
+    ? "GitHub に書けたか分かりません。3日を過ぎたので確かめを終えました。GitHub で確かめてください。"
+    : "GitHub に書けたか分かりません。次の回に GitHub を読んで確かめます。確かめられなければこのまま残ります。";
 }
 
 // 止めた理由ごとの文。
 const HELD_SENTENCES: Readonly<Record<string, string>> = {
   local_path:
-    "止めました。レビューに、短い名前に書き換えられないこの Mac のパスかユーザー名があります。",
+    "GitHub への投稿を止めました。レビューに、短い名前に書き換えられないこの Mac のパスかユーザー名があります。",
   mention_found:
-    "止めました。レビューにコードの外の `@名前` が残りました。書き換えが落ち着かなかったときも止めます。",
-  leak_found: "止めました。レビューに秘密の値に見えるものがあります。",
-  reads_outside: "止めました。エージェントが作業のフォルダの外を読みました。",
+    "GitHub への投稿を止めました。レビューにコードの外の `@名前` が残りました。書き換えが落ち着かなかったときも止めます。",
+  leak_found:
+    "GitHub への投稿を止めました。レビューに秘密の値に見えるものがあります。",
+  reads_outside:
+    "GitHub への投稿を止めました。エージェントが作業のフォルダの外を読みました。",
   reads_unknown_form:
-    "止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確かめられないので書きません。",
+    "GitHub への投稿を止めました。エージェントの出力にファクトリーが知らない形がありました。読んだ場所を確かめられないので書きません。",
   reads_unconfirmed:
-    "止めました。エージェントが読んだ場所を確かめきれませんでした。確かめられないものは書きません。",
+    "GitHub への投稿を止めました。エージェントが読んだ場所を確かめきれませんでした。確かめられないものは書きません。",
 };
 
 // 投稿しなかった理由ごとの文。
 const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
   before_enabled:
-    "投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
+    "GitHub に投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
   window_expired:
-    "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
+    "GitHub に投稿しませんでした。レビューが終わってから、3日を過ぎました。",
   head_moved:
-    "投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
+    "GitHub に投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。",
   waiting_expired:
-    "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
+    "GitHub に投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
   repository_renamed:
-    "投稿しませんでした。リポジトリの名前が記録した名前と違います。名前が変わったか、作り直されました。",
+    "GitHub に投稿しませんでした。リポジトリの名前が記録した名前と違います。名前が変わったか、作り直されました。",
   repository_unregistered:
-    "投稿しませんでした。リポジトリがプロダクトに登録されていません。",
-  pull_request_closed: "投稿しませんでした。PR が閉じられました。",
-  pull_request_merged: "投稿しませんでした。PR がマージされました。",
-  pull_request_unreadable: "投稿しませんでした。GitHub が PR を返しません。",
-  label_missing: "投稿しませんでした。ラベルが PR から外されました。",
+    "GitHub に投稿しませんでした。リポジトリがプロダクトに登録されていません。",
+  pull_request_closed: "GitHub に投稿しませんでした。PR が閉じられました。",
+  pull_request_merged: "GitHub に投稿しませんでした。PR がマージされました。",
+  pull_request_unreadable:
+    "GitHub に投稿しませんでした。GitHub が PR を返しません。",
+  label_missing: "GitHub に投稿しませんでした。ラベルが PR から外されました。",
   label_not_yours:
-    "投稿しませんでした。ラベルをあなたが付けたものと確かめられませんでした。",
+    "GitHub に投稿しませんでした。ラベルをあなたが付けたものと確かめられませんでした。",
 };
 
 // 送ったか、下書きで書いたときに、添える文。指摘を本文にまとめた理由。
@@ -110,10 +140,10 @@ const POSTED_NOTES: Readonly<Record<string, string>> = {
 // 書けなかったときの文。
 function failedSentence(post: ReviewPostRecord): string {
   return post.reason === "rate_limited"
-    ? "書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。"
+    ? "GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。"
     : post.final
-      ? `書けませんでした。GitHub が断りました。${post.attempts} 回試して終えました。「やり直す」でレビューをもう一度行います。`
-      : `書けませんでした。GitHub が断りました。${post.attempts} 回試しました。数回まで間を空けて試し直します。`;
+      ? `GitHub が断ったため書けませんでした。${post.attempts} 回試して終えました。`
+      : `GitHub が断ったため書けませんでした。${post.attempts} 回試しました。数回まで間を空けて試し直します。`;
 }
 
 /**
@@ -123,13 +153,20 @@ function failedSentence(post: ReviewPostRecord): string {
  * 頼んであれば、受け付けたことと、次の回に書くことを伝える。「PR のレビュー」が切れている間は、見張りが流さないので、入れると書くことを伝える。
  * 入っていなければ、「入っていない」ことを伝える。入っているが、記録がなければ、まだ書いていないことを伝える。
  * 人が頼んだ投稿を書けたときは、あとから書いたことを添える。
+ * 画面の結果のタブには「投稿」のラベルがないので、最初の文は、どれも GitHub か投稿を名指しする。
+ * 止まった投稿は、やり直せる(`canRetry`)ときだけ、最初の文の次の行に、「やり直す」でやり直せることを添える。
+ * やり直せない画面(完了の項目)に、ないボタンを教えないためである。
  * 文は、状態ごとに、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
  * `url` は、書いたレビューへのリンク。記録に残せる URL だけを持つ(`trustedReviewUrl`)。
  *
  * @param view 実行の、投稿の状態。
+ * @param canRetry 読む人が、項目を「やり直す」で、やり直せるか。
  * @returns 文の並びと、書いたレビューへのリンク。リンクがなければ null。
  */
-export function reviewPostFacts(view: ReviewPostView): {
+export function reviewPostFacts(
+  view: ReviewPostView,
+  canRetry: boolean,
+): {
   readonly lines: readonly string[];
   readonly url: string | null;
 } {
@@ -142,17 +179,22 @@ export function reviewPostFacts(view: ReviewPostView): {
           : REQUESTED_REVIEW_OFF_SENTENCE;
       }
       return view.enabled
-        ? "まだ書いていません。次の回に書きます。"
-        : "書いていません。「レビューの投稿」が切れています。";
+        ? "GitHub にはまだ書いていません。次の回に書きます。"
+        : "GitHub には書いていません。「レビューの投稿」が切れています。";
     })();
     return { lines: [line], url: null };
   }
   const first = (() => {
     switch (post.state) {
       case "held":
-        return HELD_SENTENCES[post.reason ?? ""] ?? "止めました。";
+        return (
+          HELD_SENTENCES[post.reason ?? ""] ?? "GitHub への投稿を止めました。"
+        );
       case "skipped":
-        return SKIPPED_SENTENCES[post.reason ?? ""] ?? "投稿しませんでした。";
+        return (
+          SKIPPED_SENTENCES[post.reason ?? ""] ??
+          "GitHub に投稿しませんでした。"
+        );
       case "failed":
         return failedSentence(post);
       case "unknown":
@@ -187,9 +229,13 @@ export function reviewPostFacts(view: ReviewPostView): {
     }
   })();
   return {
-    lines: [first, later, note, status].flatMap((line) =>
-      line === undefined ? [] : [line],
-    ),
+    lines: [
+      first,
+      canRetry ? retryHint(post) : undefined,
+      later,
+      note,
+      status,
+    ].flatMap((line) => (line === undefined ? [] : [line])),
     // 捨てられた下書きへのリンクは、開いても何もないので、出さない。
     url: post.state === "discarded" ? null : post.url,
   };
@@ -218,13 +264,17 @@ export function reviewIsOnGithub(view: ReviewPostView | null): boolean {
  * `afkctl show` は、`reviewPostFacts` で、すべての文を出す。
  *
  * @param view 実行の、投稿の状態。
+ * @param canRetry 読む人が、項目を「やり直す」で、やり直せるか(`reviewPostFacts`)。
  * @returns 文の並びと、リンク。出すものがなければ、文は空で、リンクは null。
  */
-export function reviewPostLine(view: ReviewPostView): {
+export function reviewPostLine(
+  view: ReviewPostView,
+  canRetry: boolean,
+): {
   readonly lines: readonly string[];
   readonly url: string | null;
 } {
-  const facts = reviewPostFacts(view);
+  const facts = reviewPostFacts(view, canRetry);
   if (!reviewIsOnGithub(view)) return facts;
   return {
     lines: facts.lines.filter(
@@ -239,11 +289,26 @@ export function reviewPostLine(view: ReviewPostView): {
  *
  * 外を読んだとき、知らない形があったとき、確かめが届かなかったときだけ、文を返す。
  * 作業のフォルダの中だけを読んだふつうの場合(と、確かめない実行)は、null を返す。ふつうの場合は、状況のタブの回が出す。
+ * 読んだ場所のために投稿を止めた(`reads_` で始まる理由の `held`)ときも、null を返す。
+ * 止めた文(`reviewPostFacts`)が、同じことをすでに言っているためである。
+ * `afkctl show` は、ラベルの付いた事実の表なので、`reviewReadsText` で、この場合も出す。
  *
  * @param view 実行の、投稿の状態。
  */
 export function reviewReadsNote(view: ReviewPostView): string | null {
-  return view.readsCheck === "confined" ? null : reviewReadsText(view);
+  return view.readsCheck === "confined" || heldForReads(view)
+    ? null
+    : reviewReadsText(view);
+}
+
+// 読んだ場所のために、投稿を止めたか。
+function heldForReads(view: ReviewPostView): boolean {
+  const { post } = view;
+  return (
+    post !== null &&
+    post.state === "held" &&
+    (post.reason?.startsWith("reads_") ?? false)
+  );
 }
 
 /**
