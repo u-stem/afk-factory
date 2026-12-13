@@ -1257,12 +1257,21 @@ describe("the reviews", () => {
     ]);
   });
 
-  test("reads no review from a run without a report", () => {
-    addItem("item-review", "review");
-    addRun("run-1", "item-review", INSIDE, { result: "failed", costUsd: 1 });
+  // 同じ項目、同じ期間に、報告のある実行と並べる。報告の条件がなければ、費用 9 の実行も数える。
+  test.each(["failed", "canceled"] as const)(
+    "reads no review from a %s run without a report",
+    (result) => {
+      addItem("item-review", "review");
+      addRun("run-without", "item-review", INSIDE, { result, costUsd: 9 });
+      addRun("run-with", "item-review", LATER, {
+        result: "succeeded",
+        costUsd: 2,
+        reviewReport: REPORT,
+      });
 
-    expect(read().reviews).toEqual([]);
-  });
+      expect(read().reviews.map((review) => review.costUsd)).toEqual([2]);
+    },
+  );
 
   test("reads no review from a report that cannot be read back", () => {
     addItem("item-review", "review");

@@ -72,11 +72,14 @@ type RunCost = { readonly costUsd: number; readonly activeMs: number };
 
 /** 期間の中に始めた、報告を残したレビューの実行。 */
 export type ReviewOutcome = {
-  /** コードを動かして確かめたか。動かすつもりで動かさずに終えたレビューと、読むだけのレビューは偽。 */
+  /**
+   * コードを動かし始めたか。方式ではなく、動かし始めたかで決める。
+   * 動かし始めた後に止めたレビュー(`stopped`)も真である。読むだけのレビューと、動かし始める前に動かさないと決めたレビューは偽。
+   */
   readonly executed: boolean;
   readonly costUsd: number;
   readonly activeMs: number;
-  /** 報告の指摘の印。報告が指摘について何も言えないとき(決まった形の報告が得られなかったか、動かさずに終えた)は null。 */
+  /** 報告の指摘の印。報告が指摘について何も言えないとき(決まった形の報告が得られなかったか、動かさずに終えたか、省いて指摘が残らなかった)は null。 */
   readonly findingLabels: readonly FindingLabel[] | null;
 };
 
@@ -85,6 +88,8 @@ export type ReviewOutcome = {
  *
  * 決まった形の報告が得られなかったとき(`unstructured`)と、動かすつもりで動かさずに終えたとき(`stopped`)は、
  * 指摘が空でも、指摘がないとは言えないので、指摘の印は null にする。
+ * 長さか件数の上限で省いた報告(`truncated`)も、指摘が1件も残っていなければ、指摘がないとは言えないので、null にする。
+ * 指摘が残っていれば、印を数える。指摘は強い順に並べてから省くので、`must` の有無は変わらない。件数は、省いた分だけ小さくなりうる。
  *
  * @param report 保存したレビュー報告。
  * @param costUsd その実行の費用(米ドル)。
@@ -100,7 +105,9 @@ export function reviewOutcomeOf(
     costUsd,
     activeMs,
     findingLabels:
-      report.unstructured || report.outcome === "stopped"
+      report.unstructured ||
+      report.outcome === "stopped" ||
+      (report.truncated && report.findings.length === 0)
         ? null
         : report.findings.map((finding) => finding.label),
   };
@@ -121,9 +128,9 @@ export type MetricsInput = {
 /** レビューの数字。出せない数字は null。 */
 type ReviewMetrics = {
   readonly count: number;
-  /** コードを動かして確かめたレビューの数。 */
+  /** コードを動かし始めたレビューの数。動かし始めた後に止めたレビューも入る。 */
   readonly executedCount: number;
-  /** コードを動かさなかったレビューの数。読むだけの方式のレビューと、動かすつもりで動かさずに終えたレビューを含む。 */
+  /** コードを動かし始めなかったレビューの数。読むだけの方式のレビューと、動かし始める前に動かさないと決めたレビューを含む。 */
   readonly readOnlyCount: number;
   /** レビュー1回あたりの費用(米ドル)。失敗した実行と、中止した実行は入らない。 */
   readonly costUsdPerReview: number | null;
@@ -131,7 +138,7 @@ type ReviewMetrics = {
   readonly costUsdPerReadOnlyReview: number | null;
   /** レビュー1回あたりの動いていた時間(ミリ秒)。 */
   readonly activeMsPerReview: number | null;
-  /** 指摘の印ごとの件数の合計。指摘について何も言えないレビュー(`findingLabels` が null)は入らない。 */
+  /** 指摘の印ごとの件数の合計。指摘について何も言えないレビュー(`findingLabels` が null)は入らない。上限で省いたレビューの分は、省いた指摘を含まないので、実際より小さいことがある。 */
   readonly findingCounts: Readonly<Record<FindingLabel, number>>;
   /** `findingCounts` の合計。 */
   readonly findingTotal: number;

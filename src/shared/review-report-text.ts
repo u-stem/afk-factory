@@ -4,7 +4,7 @@ import type { ReviewFinding, ReviewReport } from "@/shared/api-types";
  * レビュー報告の指摘の印の並び。直す必要の強い順で、`afkctl metrics` の表が、この順に並べる。
  *
  * サーバーの `FINDING_LABELS`(`src/server/domain/pull-request-review.ts`)を写したものである。
- * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。
+ * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。テストが、サーバーの並びと突き合わせる。
  */
 export const REVIEW_FINDING_LABELS: readonly ReviewFinding["label"][] = [
   "must",

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import {
   findingLocationText,
   REVIEW_FINDING_LABEL_TEXT,
@@ -66,7 +67,11 @@ describe("shortSha", () => {
 });
 
 describe("REVIEW_FINDING_LABELS", () => {
-  test("lists every label that has a name, from the strongest", () => {
+  test("holds the same labels as the server in the same order", () => {
+    expect(REVIEW_FINDING_LABELS).toEqual([...FINDING_LABELS]);
+  });
+
+  test("names every label", () => {
     const labels: readonly string[] = REVIEW_FINDING_LABELS;
 
     expect(labels).toEqual(Object.keys(REVIEW_FINDING_LABEL_TEXT));

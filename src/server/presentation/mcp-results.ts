@@ -2,6 +2,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
+import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
   CLOSE_REASONS,
@@ -306,12 +307,8 @@ export const metrics = z.object({
     costUsdPerExecutedReview: z.number().nullable(),
     costUsdPerReadOnlyReview: z.number().nullable(),
     activeMsPerReview: z.number().nullable(),
-    findingCounts: z.object({
-      must: count,
-      imo: count,
-      nits: count,
-      q: count,
-    }),
+    // 印の鍵は domain の一覧から作る(`FINDING_LABELS`)。印を足したときに、この定義を直し忘れて、結果から落とさないため。
+    findingCounts: z.record(z.enum(FINDING_LABELS), count),
     findingTotal: count,
     withoutFindings: ratio,
     withMust: ratio,

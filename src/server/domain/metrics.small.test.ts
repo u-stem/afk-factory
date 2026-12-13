@@ -651,50 +651,65 @@ describe("computeMetrics of the reviews", () => {
     });
   });
 
-  test("splits the reviews by whether the code was run", () => {
-    const { reviews } = computeMetrics({
-      ...EMPTY,
-      reviews: [
-        reviewed([], { executed: true }),
-        reviewed([], { executed: true }),
-        reviewed([]),
-      ],
+  describe("the split by whether the code was run", () => {
+    const SPLIT = [
+      reviewed([], { executed: true }),
+      reviewed([], { executed: true }),
+      reviewed([]),
+    ];
+
+    test("counts all the reviews", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: SPLIT });
+
+      expect(reviews.count).toBe(3);
     });
 
-    expect({
-      count: reviews.count,
-      executed: reviews.executedCount,
-      readOnly: reviews.readOnlyCount,
-    }).toEqual({ count: 3, executed: 2, readOnly: 1 });
+    test("counts the reviews that ran the code", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: SPLIT });
+
+      expect(reviews.executedCount).toBe(2);
+    });
+
+    test("counts the reviews that did not run the code", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: SPLIT });
+
+      expect(reviews.readOnlyCount).toBe(1);
+    });
   });
 
-  test("averages the cost of the reviews by the split", () => {
-    const { reviews } = computeMetrics({
-      ...EMPTY,
-      reviews: [
-        reviewed([], { executed: true, costUsd: 3 }),
-        reviewed([], { executed: true, costUsd: 5 }),
-        reviewed([], { costUsd: 1 }),
-      ],
+  describe("the cost of a review", () => {
+    const COSTS = [
+      reviewed([], { executed: true, costUsd: 3 }),
+      reviewed([], { executed: true, costUsd: 5 }),
+      reviewed([], { costUsd: 1 }),
+    ];
+
+    test("averages the cost of all the reviews", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: COSTS });
+
+      expect(reviews.costUsdPerReview).toBe(3);
     });
 
-    expect({
-      all: reviews.costUsdPerReview,
-      executed: reviews.costUsdPerExecutedReview,
-      readOnly: reviews.costUsdPerReadOnlyReview,
-    }).toEqual({ all: 3, executed: 4, readOnly: 1 });
-  });
+    test("averages the cost of the reviews that ran the code", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: COSTS });
 
-  test("has no cost of a group without reviews in it", () => {
-    const { reviews } = computeMetrics({
-      ...EMPTY,
-      reviews: [reviewed([], { executed: true, costUsd: 3 })],
+      expect(reviews.costUsdPerExecutedReview).toBe(4);
     });
 
-    expect({
-      executed: reviews.costUsdPerExecutedReview,
-      readOnly: reviews.costUsdPerReadOnlyReview,
-    }).toEqual({ executed: 3, readOnly: null });
+    test("averages the cost of the reviews that did not run the code", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: COSTS });
+
+      expect(reviews.costUsdPerReadOnlyReview).toBe(1);
+    });
+
+    test("has no cost of a group without reviews in it", () => {
+      const { reviews } = computeMetrics({
+        ...EMPTY,
+        reviews: [reviewed([], { executed: true, costUsd: 3 })],
+      });
+
+      expect(reviews.costUsdPerReadOnlyReview).toBeNull();
+    });
   });
 
   test("averages the active time of the reviews", () => {
@@ -709,34 +724,50 @@ describe("computeMetrics of the reviews", () => {
     expect(reviews.activeMsPerReview).toBe(15 * HOUR);
   });
 
-  test("counts the findings by label", () => {
-    const { reviews } = computeMetrics({
-      ...EMPTY,
-      reviews: [reviewed(["must", "nits", "nits"]), reviewed(["q", "must"])],
+  describe("the findings", () => {
+    const FINDINGS = [
+      reviewed(["must", "nits", "nits"]),
+      reviewed(["q", "must"]),
+    ];
+
+    test("counts the findings by label", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: FINDINGS });
+
+      expect(reviews.findingCounts).toEqual({ must: 2, imo: 0, nits: 2, q: 1 });
     });
 
-    expect({
-      counts: reviews.findingCounts,
-      total: reviews.findingTotal,
-    }).toEqual({ counts: { must: 2, imo: 0, nits: 2, q: 1 }, total: 5 });
+    test("totals the findings", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: FINDINGS });
+
+      expect(reviews.findingTotal).toBe(5);
+    });
   });
 
-  test("leaves the reviews that cannot tell the findings out of the findings", () => {
-    const { reviews } = computeMetrics({
-      ...EMPTY,
-      reviews: [reviewed(["must"]), reviewed(null), reviewed([])],
+  describe("the reviews that cannot tell the findings", () => {
+    const MIXED = [reviewed(["must"]), reviewed(null), reviewed([])];
+
+    test("still count as reviews", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: MIXED });
+
+      expect(reviews.count).toBe(3);
     });
 
-    expect({
-      total: reviews.findingTotal,
-      withoutFindings: reviews.withoutFindings,
-      withMust: reviews.withMust,
-      count: reviews.count,
-    }).toEqual({
-      total: 1,
-      withoutFindings: { numerator: 1, denominator: 2 },
-      withMust: { numerator: 1, denominator: 2 },
-      count: 3,
+    test("leave the finding total alone", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: MIXED });
+
+      expect(reviews.findingTotal).toBe(1);
+    });
+
+    test("stay out of the share without findings", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: MIXED });
+
+      expect(reviews.withoutFindings).toEqual({ numerator: 1, denominator: 2 });
+    });
+
+    test("stay out of the share with a must", () => {
+      const { reviews } = computeMetrics({ ...EMPTY, reviews: MIXED });
+
+      expect(reviews.withMust).toEqual({ numerator: 1, denominator: 2 });
     });
   });
 
@@ -786,6 +817,22 @@ describe("reviewOutcomeOf", () => {
     const outcome = reviewOutcomeOf({ ...BASE, outcome: "stopped" }, 0, 0);
 
     expect(outcome.findingLabels).toBeNull();
+  });
+
+  test("cannot tell the findings of a cut report that kept none", () => {
+    const outcome = reviewOutcomeOf(
+      { ...BASE, findings: [], truncated: true },
+      0,
+      0,
+    );
+
+    expect(outcome.findingLabels).toBeNull();
+  });
+
+  test("keeps the labels of a cut report that kept some findings", () => {
+    const outcome = reviewOutcomeOf({ ...BASE, truncated: true }, 0, 0);
+
+    expect(outcome.findingLabels).toEqual(["imo", "must"]);
   });
 
   test("takes whether the code was run from the report", () => {
