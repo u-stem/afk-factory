@@ -18,7 +18,7 @@ import {
   type FindingFixStatus,
   type FindingFixWait,
   type FixingState,
-  judgeFindingFix,
+  judgeFindingFixOfOrigin,
   judgeFindingFixWait,
 } from "@/server/domain/finding-fix-status";
 import type { WorkItemStatus } from "@/server/domain/work-item";
@@ -108,15 +108,11 @@ export function createFindingFixProgress(deps: {
     return [...byIndex]
       .sort(([a], [b]) => a - b)
       .flatMap(([index, { workItemId, facts }]) => {
-        const judgement = judgeFindingFix(facts);
-        if (judgement === null) return [];
-        if (
-          judgement.status === "fixing" &&
-          deps.workItems.findById(workItemId) === undefined
-        ) {
-          return [];
-        }
-        return [{ index, workItemId, judgement }];
+        const judgement = judgeFindingFixOfOrigin(
+          facts,
+          () => deps.workItems.findById(workItemId) !== undefined,
+        );
+        return judgement === null ? [] : [{ index, workItemId, judgement }];
       });
   };
 

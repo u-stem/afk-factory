@@ -108,6 +108,26 @@ export function judgeFindingFix(
 }
 
 /**
+ * 指摘1件の直し方の状態を、元の項目が消えているかも見て決める。
+ *
+ * 元の項目を削除した後は、並んだままの依頼は始まらない(`start-next-work-item.ts` は、消えた項目の依頼を選ばない)。
+ * そのため、「修正中」とは言わず、状態なしにする。決着した状態(直した、見送った、答えた、失敗した)は、元の項目が消えても変えない。
+ * 画面の指摘の印、人の出番、期間の数字が、この1つの決めを使う。
+ *
+ * @param entries 指摘を運んだ中身。並びは問わない。
+ * @param originExists 元の項目が消えていないか。「修正中」のときだけ呼ぶ。
+ * @returns 状態。言えることがなければ null。
+ */
+export function judgeFindingFixOfOrigin(
+  entries: readonly FindingEntryFacts[],
+  originExists: () => boolean,
+): FindingFixJudgement | null {
+  const judgement = judgeFindingFix(entries);
+  if (judgement?.status === "fixing" && !originExists()) return null;
+  return judgement;
+}
+
+/**
  * レビューの結果が、指摘を渡すこと、指摘の修正、その後の再レビューのどれかを待っているもの。
  *
  * - `handoff_pending`: 指摘を元の項目に渡す判断を、まだ書いていない。記録からは、待てば渡せる
