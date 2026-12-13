@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
 import {
+  emptyChangeBreakdown,
   metrics,
   metricsSeries,
   NOW,
@@ -32,13 +33,32 @@ function pairs(lines: readonly string[]): [string, string][] {
 
 // 見出しと値の組の行。表の前の空行より上である。
 function pairLines(lines: readonly string[]): string[] {
-  const blank = lines.indexOf("");
-  return blank < 0 ? [...lines] : lines.slice(0, blank);
+  return sections(lines)[0] ?? [];
 }
 
-// 空行より下の、指摘の結果の表の行。
+// 空行で区切った、出力のまとまり。0番目は見出しと値の組、1番目は指摘の結果の表、2番目からは変更の要約の区分の表。
+function sections(lines: readonly string[]): string[][] {
+  return lines.reduce<string[][]>(
+    (grouped, line) =>
+      line === ""
+        ? [...grouped, []]
+        : [...grouped.slice(0, -1), [...(grouped.at(-1) ?? []), line]],
+    [[]],
+  );
+}
+
+// 指摘の結果の表の行。
 function tableLines(lines: readonly string[]): string[] {
-  return lines.slice(lines.indexOf("") + 1);
+  return sections(lines)[1] ?? [];
+}
+
+const SIZE_TABLE = 2;
+const FLAG_TABLE = 3;
+const REVIEW_TABLE = 4;
+
+// 区分の表の見出しと値の組。表の値は、右に寄せた列なので、空白で区切って読む。
+function cells(line: string | undefined): string[] {
+  return (line ?? "").split(/ {2,}/).filter((part) => part !== "");
 }
 
 describe("renderMetrics", () => {
@@ -404,5 +424,151 @@ describe("renderMetricsSeries", () => {
     const [, first = ""] = renderMetricsSeries(busySeries("week"), env);
 
     expect(first.startsWith("2026-12-01 〜 2026-12-07  ")).toBe(true);
+  });
+});
+
+describe("renderMetrics by the change", () => {
+  test("lays out the pull requests by the size of the change as a table", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[SIZE_TABLE];
+
+    expect(lines).toEqual([
+      "変更の大きさ（PR）  PR  マージ  人の手を入れずに  revert  不具合",
+      "50行未満             1       1             1 / 1   0 / 1   0 / 1",
+      "50〜199行            1       1             0 / 1   1 / 1   1 / 1",
+      "200〜499行           1       0             0 / 1   0 / 0   0 / 0",
+      "500行以上            0       0             0 / 0   0 / 0   0 / 0",
+      "記録なし             1       1             0 / 0   0 / 1   0 / 1",
+    ]);
+  });
+
+  test("lays out the pull requests by the flags as a table, with the kinds under the flagged ones", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[FLAG_TABLE];
+
+    expect(lines).toEqual([
+      "変更の印（PR）      PR  マージ  人の手を入れずに  revert  不具合",
+      "あり                 1       1             0 / 1   1 / 1   1 / 1",
+      "・依存               1       1             0 / 1   1 / 1   1 / 1",
+      "・マイグレーション   1       1             0 / 1   1 / 1   1 / 1",
+      "なし                 1       1             1 / 1   0 / 1   0 / 1",
+      "記録なし             1       1             0 / 0   0 / 1   0 / 1",
+    ]);
+  });
+
+  test("leaves out the kinds without pull requests", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[FLAG_TABLE];
+
+    expect((lines ?? []).filter((line) => line.startsWith("・")).length).toBe(
+      2,
+    );
+  });
+
+  test("keeps the rows of the sizes without pull requests", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[SIZE_TABLE];
+
+    expect(cells(lines?.[4])).toEqual([
+      "500行以上",
+      "0",
+      "0",
+      "0 / 0",
+      "0 / 0",
+      "0 / 0",
+    ]);
+  });
+
+  test("lays out the reviews by the size of the change as a table", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
+      REVIEW_TABLE
+    ];
+
+    expect(lines).toEqual([
+      "変更の大きさ（レビュー）  回数   費用  指摘/回  MUST あり",
+      "50行未満                     2  $0.75      1.5      0 / 2",
+      "50〜199行                    1  $1.50      4.0      1 / 1",
+      "200〜499行                   0      —        —      0 / 0",
+      "500行以上                    1  $3.25      6.0      0 / 1",
+      "記録なし                     1  $1.50        —      0 / 0",
+    ]);
+  });
+
+  test("shows no findings per review for a size whose reviews could not tell them", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
+      REVIEW_TABLE
+    ];
+
+    expect(cells(lines?.[5])[3]).toBe("—");
+  });
+
+  test.each([
+    ["sizes of the pull requests", SIZE_TABLE],
+    ["flags of the pull requests", FLAG_TABLE],
+    ["sizes of the reviews", REVIEW_TABLE],
+  ])("keeps the table of the %s in 80 columns", (_name, index) => {
+    const widest = Math.max(
+      ...(sections(renderMetrics(metrics(), PERIOD, PLAIN))[index] ?? []).map(
+        (line) => displayWidth(line),
+      ),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("keeps the table of the flags in 80 columns with the widest kinds and four-digit counts", () => {
+    const base = metrics();
+    const group = {
+      pullRequestCount: 9999,
+      mergedCount: 9999,
+      mergedUntouched: { numerator: 9999, denominator: 9999 },
+      revertedMerges: { numerator: 9999, denominator: 9999 },
+      laterDefects: { numerator: 9999, denominator: 9999 },
+      humanChangeRequestTotal: 9999,
+    };
+    const { byFlagKind } = base.byChange.pullRequests;
+    const lines = renderMetrics(
+      metrics({
+        byChange: {
+          ...base.byChange,
+          pullRequests: {
+            ...base.byChange.pullRequests,
+            byFlagKind: {
+              ...byFlagKind,
+              factory_config: group,
+              migrations: group,
+              agent_instructions: group,
+            },
+          },
+        },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+    const widest = Math.max(
+      ...(sections(lines)[FLAG_TABLE] ?? []).map((line) => displayWidth(line)),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("dims the headers of the tables when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+    const headers = [SIZE_TABLE, FLAG_TABLE, REVIEW_TABLE].map(
+      (index) =>
+        sections(renderMetrics(metrics(), PERIOD, colored))[index]?.[0] ?? "",
+    );
+
+    expect(headers.every((header) => header.includes("\u001b[2m"))).toBe(true);
+  });
+
+  test("keeps every size and group but no kind for a period without pull requests", () => {
+    const lines = renderMetrics(
+      metrics({ byChange: emptyChangeBreakdown() }),
+      PERIOD,
+      PLAIN,
+    );
+
+    expect([
+      sections(lines)[SIZE_TABLE]?.length,
+      sections(lines)[FLAG_TABLE]?.length,
+      sections(lines)[REVIEW_TABLE]?.length,
+    ]).toEqual([6, 4, 6]);
   });
 });

@@ -383,6 +383,174 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
   };
 }
 
+type PullRequestGroup =
+  Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
+type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
+
+// PR の区分の見本。PR のない区分になる。
+function pullRequestGroup(
+  overrides: Partial<PullRequestGroup> = {},
+): PullRequestGroup {
+  return {
+    pullRequestCount: 0,
+    mergedCount: 0,
+    mergedUntouched: { numerator: 0, denominator: 0 },
+    revertedMerges: { numerator: 0, denominator: 0 },
+    laterDefects: { numerator: 0, denominator: 0 },
+    humanChangeRequestTotal: 0,
+    ...overrides,
+  };
+}
+
+// レビューの区分の見本。レビューのない区分になる。
+function reviewGroup(overrides: Partial<ReviewGroup> = {}): ReviewGroup {
+  return {
+    count: 0,
+    costUsdPerReview: null,
+    findingTotal: 0,
+    findingReviewCount: 0,
+    withMust: { numerator: 0, denominator: 0 },
+    ...overrides,
+  };
+}
+
+/** 変更の要約の区分の見本。`metrics()` の4つの PR と5つのレビューを、区分に分けたもの。 */
+function changeBreakdown(): Metrics["byChange"] {
+  const small = pullRequestGroup({
+    pullRequestCount: 1,
+    mergedCount: 1,
+    mergedUntouched: { numerator: 1, denominator: 1 },
+    revertedMerges: { numerator: 0, denominator: 1 },
+    laterDefects: { numerator: 0, denominator: 1 },
+  });
+  const middle = pullRequestGroup({
+    pullRequestCount: 1,
+    mergedCount: 1,
+    mergedUntouched: { numerator: 0, denominator: 1 },
+    revertedMerges: { numerator: 1, denominator: 1 },
+    laterDefects: { numerator: 1, denominator: 1 },
+    humanChangeRequestTotal: 1,
+  });
+  const closed = pullRequestGroup({
+    pullRequestCount: 1,
+    mergedUntouched: { numerator: 0, denominator: 1 },
+  });
+  const unrecorded = pullRequestGroup({
+    pullRequestCount: 1,
+    mergedCount: 1,
+    revertedMerges: { numerator: 0, denominator: 1 },
+    laterDefects: { numerator: 0, denominator: 1 },
+  });
+  const none = pullRequestGroup();
+  return {
+    pullRequests: {
+      bySize: {
+        under_50: small,
+        "50_to_199": middle,
+        "200_to_499": closed,
+        "500_or_more": none,
+        unrecorded,
+      },
+      byFlag: {
+        flagged: pullRequestGroup({
+          ...middle,
+          humanChangeRequestTotal: 1,
+        }),
+        unflagged: small,
+        unrecorded: unrecorded,
+      },
+      byFlagKind: {
+        agent_instructions: none,
+        claude_settings: none,
+        mcp_config: none,
+        factory_config: none,
+        test_deleted: none,
+        tooling_config: none,
+        dependencies: middle,
+        deploy_config: none,
+        migrations: middle,
+        protected_paths: none,
+        ci_files: none,
+        closing_reference: none,
+        unread_commits: none,
+      },
+    },
+    reviews: {
+      bySize: {
+        under_50: reviewGroup({
+          count: 2,
+          costUsdPerReview: 0.75,
+          findingTotal: 3,
+          findingReviewCount: 2,
+          withMust: { numerator: 0, denominator: 2 },
+        }),
+        "50_to_199": reviewGroup({
+          count: 1,
+          costUsdPerReview: 1.5,
+          findingTotal: 4,
+          findingReviewCount: 1,
+          withMust: { numerator: 1, denominator: 1 },
+        }),
+        "200_to_499": reviewGroup(),
+        "500_or_more": reviewGroup({
+          count: 1,
+          costUsdPerReview: 3.25,
+          findingTotal: 6,
+          findingReviewCount: 1,
+          withMust: { numerator: 0, denominator: 1 },
+        }),
+        unrecorded: reviewGroup({
+          count: 1,
+          costUsdPerReview: 1.5,
+          findingReviewCount: 0,
+        }),
+      },
+    },
+  };
+}
+
+/** PR もレビューもない期間の、変更の要約の区分の見本。どの区分も、何も数えない。 */
+export function emptyChangeBreakdown(): Metrics["byChange"] {
+  const none = pullRequestGroup();
+  const noReviews = reviewGroup();
+  return {
+    pullRequests: {
+      bySize: {
+        under_50: none,
+        "50_to_199": none,
+        "200_to_499": none,
+        "500_or_more": none,
+        unrecorded: none,
+      },
+      byFlag: { flagged: none, unflagged: none, unrecorded: none },
+      byFlagKind: {
+        agent_instructions: none,
+        claude_settings: none,
+        mcp_config: none,
+        factory_config: none,
+        test_deleted: none,
+        tooling_config: none,
+        dependencies: none,
+        deploy_config: none,
+        migrations: none,
+        protected_paths: none,
+        ci_files: none,
+        closing_reference: none,
+        unread_commits: none,
+      },
+    },
+    reviews: {
+      bySize: {
+        under_50: noReviews,
+        "50_to_199": noReviews,
+        "200_to_499": noReviews,
+        "500_or_more": noReviews,
+        unrecorded: noReviews,
+      },
+    },
+  };
+}
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
@@ -472,20 +640,29 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
         },
       },
     },
+    byChange: changeBreakdown(),
     ...overrides,
   };
 }
 
-/** 区切った期間の数字の見本。1つ目の区切りは `metrics()` と同じ数字で、2つ目は PR のない区切り。 */
+// 区切りごとの数字は、変更の要約の区分(`byChange`)を持たない。
+function seriesMetrics(
+  overrides: Partial<Metrics> = {},
+): MetricsSeries["buckets"][number]["metrics"] {
+  const { byChange: _byChange, ...series } = metrics(overrides);
+  return series;
+}
+
+/** 区切った期間の数字の見本。1つ目の区切りは `metrics()` と同じ数字で、2つ目は PR のない区切り。区分は持たない。 */
 export function metricsSeries(by: MetricsSeries["by"] = "week"): MetricsSeries {
   return {
     by,
     buckets: [
-      { since: "2026-12-01", until: "2026-12-07", metrics: metrics() },
+      { since: "2026-12-01", until: "2026-12-07", metrics: seriesMetrics() },
       {
         since: "2026-12-08",
         until: "2026-12-10",
-        metrics: metrics({
+        metrics: seriesMetrics({
           pullRequestCount: 0,
           mergedCount: 0,
           closedCount: 0,

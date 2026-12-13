@@ -1,5 +1,9 @@
 import type { Clock } from "@/server/application/ports/clock";
-import type { Metrics } from "@/server/domain/metrics";
+import {
+  type Metrics,
+  type SeriesMetrics,
+  toSeriesMetrics,
+} from "@/server/domain/metrics";
 import {
   jstDayOf,
   type SeriesStep,
@@ -18,7 +22,7 @@ export type MetricsSeriesInput = {
 type MetricsBucket = {
   readonly since: string;
   readonly until: string;
-  readonly metrics: Metrics;
+  readonly metrics: SeriesMetrics;
 };
 
 type MetricsSeries = {
@@ -38,7 +42,8 @@ export type GetMetricsSeries = (
 /**
  * 期間の数字を、連続する区切りごとに返すユースケースを作る。
  *
- * 区切りごとの数字は、同じ期間を `getMetrics` に渡した数字と同じである。計算はここで繰り返さない。
+ * 区切りごとの数字は、同じ期間を `getMetrics` に渡した数字から、変更の要約の区分(`byChange`)を除いたものである。計算はここで繰り返さない。
+ * 区分を除くのは、区切りが100まであり、応答が大きくなるため。
  *
  * @param deps 日付の範囲の数字を返す関数と、今日を決める時計。
  * @returns 問い合わせを受け取り、区切りごとの数字か、区切れない理由を返す関数。
@@ -61,7 +66,7 @@ export function createGetMetricsSeries(deps: {
         by,
         buckets: split.value.map((range) => ({
           ...range,
-          metrics: deps.getMetrics(range.since, range.until),
+          metrics: toSeriesMetrics(deps.getMetrics(range.since, range.until)),
         })),
       },
     };

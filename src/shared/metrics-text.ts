@@ -1,3 +1,4 @@
+import type { Metrics } from "@/shared/api-types";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 
 /**
@@ -65,3 +66,97 @@ export function closeReasonRowLabel(reasonLabel: string): string {
 
 /** 出せない数字の印。 */
 export const METRIC_NONE_TEXT = "—";
+
+type ChangeBreakdown = Metrics["byChange"];
+
+/** 変更の大きさの区分の鍵。 */
+export type ChangeSizeKey = keyof ChangeBreakdown["reviews"]["bySize"];
+
+/** 人の確認が要る変更の印の有無の区分の鍵。 */
+export type ChangeFlagGroupKey =
+  keyof ChangeBreakdown["pullRequests"]["byFlag"];
+
+/** 人の確認が要る変更の印の種類。 */
+export type ChangeFlagKind =
+  keyof ChangeBreakdown["pullRequests"]["byFlagKind"];
+
+/**
+ * 変更の大きさの区分の並び。小さい順で、最後が記録のないもの。
+ *
+ * サーバーの `CHANGE_SIZE_KEYS`(`src/server/domain/change-size.ts`)を写したものである。
+ * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。テストが、サーバーの並びと突き合わせる。
+ */
+export const CHANGE_SIZE_KEYS: readonly ChangeSizeKey[] = [
+  "under_50",
+  "50_to_199",
+  "200_to_499",
+  "500_or_more",
+  "unrecorded",
+];
+
+/** 変更の大きさの区分の表示名。境界の SSOT は、サーバーの `change-size.ts` と `docs/guide/metrics.md` にある。 */
+export const CHANGE_SIZE_LABELS = {
+  under_50: "50行未満",
+  "50_to_199": "50〜199行",
+  "200_to_499": "200〜499行",
+  "500_or_more": "500行以上",
+  unrecorded: "記録なし",
+} as const satisfies Record<ChangeSizeKey, string>;
+
+/**
+ * 印の有無の区分の並び。サーバーの `CHANGE_FLAG_GROUP_KEYS` を同じ順で写したもの。
+ * 要約の記録がないものが最後に来る。
+ */
+export const CHANGE_FLAG_GROUP_KEYS: readonly ChangeFlagGroupKey[] = [
+  "flagged",
+  "unflagged",
+  "unrecorded",
+];
+
+/** 印の有無の区分の表示名。「確認が要る変更」の見出しの下の行の名前になる。 */
+export const CHANGE_FLAG_GROUP_LABELS = {
+  flagged: "あり",
+  unflagged: "なし",
+  unrecorded: "記録なし",
+} as const satisfies Record<ChangeFlagGroupKey, string>;
+
+/**
+ * 印の種類の並び。サーバーの `REVIEW_FLAG_KINDS`(`src/server/domain/review-flags.ts`)を同じ順で写したもの。
+ * 値と順の SSOT はサーバー側にある。テストが、サーバーの並びと突き合わせる。
+ */
+export const CHANGE_FLAG_KINDS: readonly ChangeFlagKind[] = [
+  "agent_instructions",
+  "claude_settings",
+  "mcp_config",
+  "factory_config",
+  "test_deleted",
+  "tooling_config",
+  "dependencies",
+  "deploy_config",
+  "migrations",
+  "protected_paths",
+  "ci_files",
+  "closing_reference",
+  "unread_commits",
+];
+
+/**
+ * 印の種類の短い名前。表の行の名前に使う。
+ *
+ * 人に見せる理由の文(PR の本文などに出す文)は、サーバーが種類から決める。ここは、狭い表のための名前だけを持つ。
+ */
+export const CHANGE_FLAG_KIND_LABELS = {
+  agent_instructions: "エージェント指示",
+  claude_settings: "Claude 設定",
+  mcp_config: "MCP 設定",
+  factory_config: "ファクトリー設定",
+  test_deleted: "テスト削除",
+  tooling_config: "ツール設定",
+  dependencies: "依存",
+  deploy_config: "デプロイ設定",
+  migrations: "マイグレーション",
+  protected_paths: "保護パス",
+  ci_files: "CI",
+  closing_reference: "閉じる語",
+  unread_commits: "未読コミット",
+} as const satisfies Record<ChangeFlagKind, string>;

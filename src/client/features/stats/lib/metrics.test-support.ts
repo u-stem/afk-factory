@@ -1,5 +1,68 @@
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 
+type PullRequestGroup =
+  Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
+type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
+
+const NO_PULL_REQUESTS: PullRequestGroup = {
+  pullRequestCount: 0,
+  mergedCount: 0,
+  mergedUntouched: { numerator: 0, denominator: 0 },
+  revertedMerges: { numerator: 0, denominator: 0 },
+  laterDefects: { numerator: 0, denominator: 0 },
+  humanChangeRequestTotal: 0,
+};
+
+const NO_REVIEWS: ReviewGroup = {
+  count: 0,
+  costUsdPerReview: null,
+  findingTotal: 0,
+  findingReviewCount: 0,
+  withMust: { numerator: 0, denominator: 0 },
+};
+
+// この画面は、変更の要約の区分を使わない。形を満たすだけの、何も数えない区分にする。
+const NO_BREAKDOWN: Metrics["byChange"] = {
+  pullRequests: {
+    bySize: {
+      under_50: NO_PULL_REQUESTS,
+      "50_to_199": NO_PULL_REQUESTS,
+      "200_to_499": NO_PULL_REQUESTS,
+      "500_or_more": NO_PULL_REQUESTS,
+      unrecorded: NO_PULL_REQUESTS,
+    },
+    byFlag: {
+      flagged: NO_PULL_REQUESTS,
+      unflagged: NO_PULL_REQUESTS,
+      unrecorded: NO_PULL_REQUESTS,
+    },
+    byFlagKind: {
+      agent_instructions: NO_PULL_REQUESTS,
+      claude_settings: NO_PULL_REQUESTS,
+      mcp_config: NO_PULL_REQUESTS,
+      factory_config: NO_PULL_REQUESTS,
+      test_deleted: NO_PULL_REQUESTS,
+      tooling_config: NO_PULL_REQUESTS,
+      dependencies: NO_PULL_REQUESTS,
+      deploy_config: NO_PULL_REQUESTS,
+      migrations: NO_PULL_REQUESTS,
+      protected_paths: NO_PULL_REQUESTS,
+      ci_files: NO_PULL_REQUESTS,
+      closing_reference: NO_PULL_REQUESTS,
+      unread_commits: NO_PULL_REQUESTS,
+    },
+  },
+  reviews: {
+    bySize: {
+      under_50: NO_REVIEWS,
+      "50_to_199": NO_REVIEWS,
+      "200_to_499": NO_REVIEWS,
+      "500_or_more": NO_REVIEWS,
+      unrecorded: NO_REVIEWS,
+    },
+  },
+};
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
@@ -89,6 +152,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
         },
       },
     },
+    byChange: NO_BREAKDOWN,
     ...overrides,
   };
 }
@@ -122,6 +186,14 @@ export function emptyMetrics(): Metrics {
   });
 }
 
+// 区切りの数字は、変更の要約の区分(`byChange`)を持たない。
+function withoutBreakdown(
+  full: Metrics,
+): MetricsSeries["buckets"][number]["metrics"] {
+  const { byChange: _byChange, ...series } = full;
+  return series;
+}
+
 /** 区切り1つ。数字は、終わった PR の数と、人の手を入れずにマージした数だけを決める。 */
 export function bucket(
   since: string,
@@ -132,10 +204,12 @@ export function bucket(
   return {
     since,
     until,
-    metrics: metrics({
-      pullRequestCount: ended,
-      mergedUntouched: { numerator: untouched, denominator: ended },
-    }),
+    metrics: withoutBreakdown(
+      metrics({
+        pullRequestCount: ended,
+        mergedUntouched: { numerator: untouched, denominator: ended },
+      }),
+    ),
   };
 }
 
@@ -150,7 +224,7 @@ export function reviewBucket(
   return {
     since,
     until,
-    metrics: {
+    metrics: withoutBreakdown({
       ...base,
       reviews: {
         ...base.reviews,
@@ -158,6 +232,6 @@ export function reviewBucket(
         executedCount: executed,
         readOnlyCount: count - executed,
       },
-    },
+    }),
   };
 }

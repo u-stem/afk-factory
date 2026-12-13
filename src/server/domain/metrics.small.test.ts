@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
   computeMetrics,
@@ -11,8 +12,10 @@ import {
   reviewOutcomeOf,
   type StartedRun,
   type StatusStep,
+  toSeriesMetrics,
 } from "@/server/domain/metrics";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { ReviewFlagKind } from "@/server/domain/review-flags";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -47,6 +50,7 @@ function merged(
     postMergeCi: null,
     reverted: false,
     hasLaterDefect: false,
+    changeSummary: null,
   };
 }
 
@@ -631,6 +635,7 @@ function reviewed(
     costUsd: 0,
     activeMs: 0,
     findingLabels,
+    changeSummary: null,
     ...overrides,
   };
 }
@@ -812,22 +817,33 @@ describe("reviewOutcomeOf", () => {
   };
 
   test("takes the labels of the findings of a report in the form", () => {
-    expect(reviewOutcomeOf(BASE, 1.5, 200)).toEqual({
+    expect(reviewOutcomeOf(BASE, 1.5, 200, null)).toEqual({
       executed: true,
       costUsd: 1.5,
       activeMs: 200,
       findingLabels: ["imo", "must"],
+      changeSummary: null,
     });
   });
 
   test("cannot tell the findings of a report in plain text", () => {
-    const outcome = reviewOutcomeOf({ ...BASE, unstructured: true }, 0, 0);
+    const outcome = reviewOutcomeOf(
+      { ...BASE, unstructured: true },
+      0,
+      0,
+      null,
+    );
 
     expect(outcome.findingLabels).toBeNull();
   });
 
   test("cannot tell the findings of a review that stopped", () => {
-    const outcome = reviewOutcomeOf({ ...BASE, outcome: "stopped" }, 0, 0);
+    const outcome = reviewOutcomeOf(
+      { ...BASE, outcome: "stopped" },
+      0,
+      0,
+      null,
+    );
 
     expect(outcome.findingLabels).toBeNull();
   });
@@ -837,19 +853,20 @@ describe("reviewOutcomeOf", () => {
       { ...BASE, findings: [], truncated: true },
       0,
       0,
+      null,
     );
 
     expect(outcome.findingLabels).toBeNull();
   });
 
   test("keeps the labels of a cut report that kept some findings", () => {
-    const outcome = reviewOutcomeOf({ ...BASE, truncated: true }, 0, 0);
+    const outcome = reviewOutcomeOf({ ...BASE, truncated: true }, 0, 0, null);
 
     expect(outcome.findingLabels).toEqual(["imo", "must"]);
   });
 
   test("takes whether the code was run from the report", () => {
-    const outcome = reviewOutcomeOf({ ...BASE, executed: false }, 0, 0);
+    const outcome = reviewOutcomeOf({ ...BASE, executed: false }, 0, 0, null);
 
     expect(outcome.executed).toBe(false);
   });
@@ -1045,5 +1062,332 @@ describe("computeMetrics of the finding outcomes", () => {
       nits: { ...NO_OUTCOMES, declined: 2 },
       q: NO_OUTCOMES,
     });
+  });
+});
+
+// 変更の要約。足した行と消した行の合計が `lines` になり、印は種類ごとに1つずつ当たる。
+function summary(
+  lines: number,
+  kinds: readonly ReviewFlagKind[] = [],
+): ChangeSummary {
+  return {
+    fileCount: 1,
+    addedLines: lines,
+    deletedLines: 0,
+    binaryFileCount: 0,
+    flags: kinds.map((kind) => ({ kind, count: 1 })),
+  };
+}
+
+function summarized(
+  pullRequest: PullRequestOutcome,
+  lines: number,
+  kinds: readonly ReviewFlagKind[] = [],
+): PullRequestOutcome {
+  return { ...pullRequest, changeSummary: summary(lines, kinds) };
+}
+
+describe("computeMetrics by the size of the change", () => {
+  test("has every size without pull requests", () => {
+    const { bySize } = computeMetrics(EMPTY).byChange.pullRequests;
+
+    expect(Object.keys(bySize)).toEqual([
+      "under_50",
+      "50_to_199",
+      "200_to_499",
+      "500_or_more",
+      "unrecorded",
+    ]);
+  });
+
+  test("counts the pull requests of each size, with the unrecorded ones", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(merged(), 10),
+        summarized(merged(), 49),
+        summarized(closed(), 50),
+        summarized(merged(), 500),
+        merged(),
+      ],
+    }).byChange.pullRequests;
+
+    expect(
+      Object.values(bySize).map((group) => group.pullRequestCount),
+    ).toEqual([2, 1, 0, 1, 1]);
+  });
+
+  test("sums the sizes to the count of the pull requests", () => {
+    const { byChange, pullRequestCount } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [summarized(merged(), 10), merged(), closed()],
+    });
+
+    expect(
+      Object.values(byChange.pullRequests.bySize).reduce(
+        (total, group) => total + group.pullRequestCount,
+        0,
+      ),
+    ).toBe(pullRequestCount);
+  });
+
+  test("counts the merged pull requests of a size", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [summarized(merged(), 10), summarized(closed(), 10)],
+    }).byChange.pullRequests;
+
+    expect(bySize.under_50.mergedCount).toBe(1);
+  });
+
+  test("counts the untouched merges of a size against the pull requests that ended", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(merged(0), 10),
+        summarized(merged(2), 10),
+        summarized(merged(null), 10),
+        summarized(closed(), 10),
+        summarized(merged(0, 1), 600),
+      ],
+    }).byChange.pullRequests;
+
+    expect(bySize.under_50.mergedUntouched).toEqual({
+      numerator: 1,
+      denominator: 3,
+    });
+  });
+
+  test("counts the reverted merges of a size against the ones that can be searched", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(watched({ reverted: true }), 300),
+        summarized(watched({}), 300),
+        summarized(watched({ revertSearchable: false }), 300),
+        summarized(watched({ reverted: true }), 10),
+      ],
+    }).byChange.pullRequests;
+
+    expect(bySize["200_to_499"].revertedMerges).toEqual({
+      numerator: 1,
+      denominator: 2,
+    });
+  });
+
+  test("counts the later defects of a size against the merges", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized({ ...merged(), hasLaterDefect: true }, 80),
+        summarized(merged(), 80),
+        summarized(closed(), 80),
+      ],
+    }).byChange.pullRequests;
+
+    expect(bySize["50_to_199"].laterDefects).toEqual({
+      numerator: 1,
+      denominator: 2,
+    });
+  });
+
+  test("adds up the human change requests of a size", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(merged(0, 2), 10),
+        summarized(closed(null, 1), 10),
+        summarized(merged(0, 5), 600),
+      ],
+    }).byChange.pullRequests;
+
+    expect(bySize.under_50.humanChangeRequestTotal).toBe(3);
+  });
+
+  test("gives the whole period the same numbers as the sizes put together", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      pullRequests: [summarized(merged(0), 10)],
+    });
+
+    expect(
+      metrics.byChange.pullRequests.bySize.under_50.mergedUntouched,
+    ).toEqual(metrics.mergedUntouched);
+  });
+});
+
+describe("computeMetrics by the flags of the change", () => {
+  test("splits the pull requests into flagged, unflagged and unrecorded", () => {
+    const { byFlag } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(merged(), 10, ["ci_files"]),
+        summarized(merged(), 10, ["ci_files", "migrations"]),
+        summarized(merged(), 10),
+        merged(),
+        merged(),
+      ],
+    }).byChange.pullRequests;
+
+    expect(
+      Object.entries(byFlag).map(([key, group]) => [
+        key,
+        group.pullRequestCount,
+      ]),
+    ).toEqual([
+      ["flagged", 2],
+      ["unflagged", 1],
+      ["unrecorded", 2],
+    ]);
+  });
+
+  test("counts a pull request with several kinds in each of the kinds", () => {
+    const { byFlagKind } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(merged(), 10, ["ci_files", "migrations"]),
+        summarized(merged(), 10, ["migrations"]),
+      ],
+    }).byChange.pullRequests;
+
+    expect([
+      byFlagKind.ci_files.pullRequestCount,
+      byFlagKind.migrations.pullRequestCount,
+    ]).toEqual([1, 2]);
+  });
+
+  test("has every kind, also the ones without pull requests", () => {
+    const { byFlagKind } = computeMetrics(EMPTY).byChange.pullRequests;
+
+    expect(Object.keys(byFlagKind)).toEqual([
+      "agent_instructions",
+      "claude_settings",
+      "mcp_config",
+      "factory_config",
+      "test_deleted",
+      "tooling_config",
+      "dependencies",
+      "deploy_config",
+      "migrations",
+      "protected_paths",
+      "ci_files",
+      "closing_reference",
+      "unread_commits",
+    ]);
+  });
+
+  test("counts the untouched merges of a kind", () => {
+    const { byFlagKind } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        summarized(merged(0), 10, ["dependencies"]),
+        summarized(merged(1), 10, ["dependencies"]),
+        summarized(merged(0), 10),
+      ],
+    }).byChange.pullRequests;
+
+    expect(byFlagKind.dependencies.mergedUntouched).toEqual({
+      numerator: 1,
+      denominator: 2,
+    });
+  });
+
+  test("leaves the pull requests without a summary out of the kinds", () => {
+    const { byFlagKind } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [merged()],
+    }).byChange.pullRequests;
+
+    expect(
+      Object.values(byFlagKind).map((group) => group.pullRequestCount),
+    ).toEqual(Array.from({ length: 13 }, () => 0));
+  });
+});
+
+describe("computeMetrics of the reviews by the size of the change", () => {
+  test("counts the reviews of each size, with the unrecorded ones", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed([], { changeSummary: summary(10) }),
+        reviewed([], { changeSummary: summary(300) }),
+        reviewed([], { changeSummary: summary(900) }),
+        reviewed([]),
+      ],
+    }).byChange.reviews;
+
+    expect(Object.values(bySize).map((group) => group.count)).toEqual([
+      1, 0, 1, 1, 1,
+    ]);
+  });
+
+  test("averages the cost of the reviews of a size", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed([], { costUsd: 1, changeSummary: summary(10) }),
+        reviewed([], { costUsd: 3, changeSummary: summary(10) }),
+        reviewed([], { costUsd: 9, changeSummary: summary(600) }),
+      ],
+    }).byChange.reviews;
+
+    expect(bySize.under_50.costUsdPerReview).toBe(2);
+  });
+
+  test("has no cost for a size without reviews", () => {
+    const { bySize } = computeMetrics(EMPTY).byChange.reviews;
+
+    expect(bySize.under_50.costUsdPerReview).toBeNull();
+  });
+
+  test("counts the findings against the reviews that can tell them", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed(["must", "imo"], { changeSummary: summary(10) }),
+        reviewed([], { changeSummary: summary(10) }),
+        reviewed(null, { changeSummary: summary(10) }),
+      ],
+    }).byChange.reviews;
+
+    expect({
+      total: bySize.under_50.findingTotal,
+      reviews: bySize.under_50.findingReviewCount,
+    }).toEqual({ total: 2, reviews: 2 });
+  });
+
+  test("counts the reviews with a must finding of a size", () => {
+    const { bySize } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed(["must"], { changeSummary: summary(10) }),
+        reviewed(["nits"], { changeSummary: summary(10) }),
+        reviewed(null, { changeSummary: summary(10) }),
+        reviewed(["must"], { changeSummary: summary(600) }),
+      ],
+    }).byChange.reviews;
+
+    expect(bySize.under_50.withMust).toEqual({ numerator: 1, denominator: 2 });
+  });
+
+  test("gives the whole period the same must ratio as the sizes put together", () => {
+    const metrics = computeMetrics({
+      ...EMPTY,
+      reviews: [reviewed(["must"], { changeSummary: summary(10) })],
+    });
+
+    expect(metrics.byChange.reviews.bySize.under_50.withMust).toEqual(
+      metrics.reviews.withMust,
+    );
+  });
+});
+
+describe("toSeriesMetrics", () => {
+  test("drops the breakdown by the change and keeps the other numbers", () => {
+    const metrics = computeMetrics(EMPTY);
+
+    expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
+      Object.keys(metrics).filter((key) => key !== "byChange"),
+    );
   });
 });

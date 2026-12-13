@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
@@ -148,6 +149,7 @@ describe("createSqliteMetricsSource", () => {
         postMergeCi: null,
         reverted: false,
         hasLaterDefect: false,
+        changeSummary: null,
       },
     ]);
   });
@@ -508,6 +510,127 @@ describe("createSqliteMetricsSource", () => {
     db.run(sql`UPDATE runs SET result = 'nope' WHERE id = 'run-1'`);
 
     expect(() => read()).toThrow("Invalid run row run-1: result invalid_value");
+  });
+});
+
+// 変更の要約。足した行の数で見分ける。
+function summary(addedLines: number): ChangeSummary {
+  return {
+    fileCount: 1,
+    addedLines,
+    deletedLines: 0,
+    binaryFileCount: 0,
+    flags: [{ kind: "ci_files", count: 1 }],
+  };
+}
+
+describe("the change summary of a pull request", () => {
+  beforeEach(() => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+    addChange("item-a", "run-1", {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+  });
+
+  // PR を作った実行を指す、修正の実行。
+  function addRevision(
+    id: string,
+    startedAt: Date,
+    changes: RunChanges = {},
+    originRunId = "run-1",
+  ) {
+    addRun(id, "item-a", startedAt, { result: "succeeded", ...changes });
+    db.update(runs).set({ originRunId }).where(eq(runs.id, id)).run();
+  }
+
+  function summaries() {
+    return read().pullRequests.map(
+      (pr) => pr.changeSummary?.addedLines ?? null,
+    );
+  }
+
+  test("is the summary of the run that created the pull request", () => {
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(10)) })
+      .where(eq(runs.id, "run-1"))
+      .run();
+
+    expect(summaries()).toEqual([10]);
+  });
+
+  test("is the summary of the newest revision run that has one", () => {
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(10)) })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRevision("run-2", CREATED_AT, { changeSummary: summary(20) });
+    addRevision("run-3", LATER, { changeSummary: summary(30) });
+
+    expect(summaries()).toEqual([30]);
+  });
+
+  test("skips a newer run that has no summary", () => {
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(10)) })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRevision("run-2", LATER);
+
+    expect(summaries()).toEqual([10]);
+  });
+
+  test("does not take the summary of a revision run of another pull request", () => {
+    addRun("run-other", "item-a", CREATED_AT, { result: "succeeded" });
+    addRevision("run-2", LATER, { changeSummary: summary(20) }, "run-other");
+
+    expect(summaries()).toEqual([null]);
+  });
+
+  test("has no summary for a pull request whose runs recorded none", () => {
+    expect(summaries()).toEqual([null]);
+  });
+
+  test("has no summary when the newest one cannot be read back", () => {
+    db.run(sql`UPDATE runs SET change_summary = 'nope' WHERE id = 'run-1'`);
+
+    expect(summaries()).toEqual([null]);
+  });
+
+  test("does not fall back to an older summary when the newest one cannot be read back", () => {
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(10)) })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRevision("run-2", LATER);
+    db.run(sql`UPDATE runs SET change_summary = 'nope' WHERE id = 'run-2'`);
+
+    expect(summaries()).toEqual([null]);
+  });
+
+  test("gives each pull request its own summary", () => {
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(10)) })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRun("run-4", "item-a", INSIDE, { result: "succeeded", prNumber: 8 });
+    db.update(runs)
+      .set({ changeSummary: JSON.stringify(summary(40)) })
+      .where(eq(runs.id, "run-4"))
+      .run();
+    addChange("item-a", "run-4", {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+
+    expect(summaries()).toEqual([10, 40]);
   });
 });
 
@@ -1239,6 +1362,44 @@ describe("the reviews", () => {
     truncated: false,
   };
 
+  test("reads the change summary a review run recorded", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, {
+      result: "succeeded",
+      reviewReport: REPORT,
+      changeSummary: summary(70),
+    });
+
+    expect(read().reviews.map((review) => review.changeSummary)).toEqual([
+      summary(70),
+    ]);
+  });
+
+  test("has no change summary for a review run that recorded none", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, {
+      result: "succeeded",
+      reviewReport: REPORT,
+    });
+
+    expect(read().reviews.map((review) => review.changeSummary)).toEqual([
+      null,
+    ]);
+  });
+
+  test("has no change summary for a review run whose summary cannot be read back", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, {
+      result: "succeeded",
+      reviewReport: REPORT,
+    });
+    db.run(sql`UPDATE runs SET change_summary = 'nope' WHERE id = 'run-1'`);
+
+    expect(read().reviews.map((review) => review.changeSummary)).toEqual([
+      null,
+    ]);
+  });
+
   test("reads the review of a review item with its cost and findings", () => {
     addItem("item-review", "review");
     addRun("run-1", "item-review", INSIDE, {
@@ -1254,6 +1415,7 @@ describe("the reviews", () => {
         costUsd: 1.25,
         activeMs: 300,
         findingLabels: ["must", "q"],
+        changeSummary: null,
       },
     ]);
   });
