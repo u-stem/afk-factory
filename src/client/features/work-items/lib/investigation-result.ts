@@ -119,8 +119,8 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
  * 一覧の行が開く、詳細のタブを決める。
  *
  * 進まない理由を持つ項目は、その理由と直し方がある「状況」のタブを開く。
+ * 元の Issue が変わった項目(`issueChanged`)も、知らせがある「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
- * 元の Issue が変わった項目(`issueChanged`)は、その知らせがある「状況」のタブを開く。ただし、結果を読める項目は、結果のタブを先にする。
  * ほかは、項目の中身がある「説明」のタブを開く。
  * 入口が決めるだけで、`/items/:id` を直接開いたときは、いつも「説明」のタブである。
  *
@@ -138,9 +138,8 @@ export function detailEntryOf(
     | "inputState"
   > & { readonly issueChanged?: boolean | undefined },
 ): Exclude<DetailTab, "log"> {
-  if (hasStallReason(item)) return "runs";
-  if (isReportEntry(item)) return "result";
-  return item.issueChanged === true ? "runs" : "description";
+  if (hasStallReason(item) || item.issueChanged === true) return "runs";
+  return isReportEntry(item) ? "result" : "description";
 }
 
 /**
