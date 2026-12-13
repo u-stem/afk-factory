@@ -9,19 +9,73 @@ export type FileChange = {
   readonly path: string;
 };
 
-/** 人の確認が要る変更の、理由と、それに当たるパス。 */
+/**
+ * 人の確認が要る変更の種類。保存する値なので、決めた名前を変えない。
+ *
+ * 画面と保存のための安定した鍵で、人に見せる文は `reviewFlagReason` が返す。
+ */
+export const REVIEW_FLAG_KINDS = [
+  "agent_instructions",
+  "claude_settings",
+  "mcp_config",
+  "factory_config",
+  "test_deleted",
+  "tooling_config",
+  "dependencies",
+  "deploy_config",
+  "migrations",
+  "protected_paths",
+  "ci_files",
+  "closing_reference",
+  "unread_commits",
+] as const;
+
+/** 人の確認が要る変更の種類。 */
+export type ReviewFlagKind = (typeof REVIEW_FLAG_KINDS)[number];
+
+// 種類ごとの、人に見せる理由。PR の本文と、止まりの事実が、この文を使う。
+const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
+  agent_instructions: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
+  claude_settings: "Claude Code の設定（.claude/）を変えた",
+  mcp_config: "MCP の設定（.mcp.json）を変えた",
+  factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
+  test_deleted: "テストのファイルを消した",
+  tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
+  dependencies: "依存の宣言かロックファイルを変えた",
+  deploy_config: "デプロイの設定を変えた",
+  migrations: "DB の migration を変えた",
+  protected_paths: "protectedPaths に書いたパスを変えた",
+  ci_files: "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
+  closing_reference:
+    "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
+  unread_commits: "コミットのメッセージが長く、閉じる語をすべては読めていない",
+};
+
+/**
+ * 種類の、人に見せる理由を返す。
+ *
+ * @param kind 人の確認が要る変更の種類。
+ * @returns 日本語の理由。PR の本文に書く文と同じ。
+ */
+export function reviewFlagReason(kind: ReviewFlagKind): string {
+  return REASONS[kind];
+}
+
+/** 人の確認が要る変更の、種類と、理由と、それに当たるパス。 */
 export type ReviewFlag = {
+  readonly kind: ReviewFlagKind;
+  /** 人に見せる理由。種類から決まる(`reviewFlagReason`)。 */
   readonly reason: string;
   /**
    * リポジトリ直下からのパス。変わったファイルの順。
-   * コミットのメッセージの印(`CLOSING_REFERENCE_REASON`)だけは、パスの代わりに、閉じる参照(`#12`、`acme/api#3`)を持つ。
-   * 読めなかった印(`UNREAD_REASON`)だけは、パスの代わりに、コミットの短い SHA を持つ。
+   * コミットのメッセージの印(`closing_reference`)だけは、パスの代わりに、閉じる参照(`#12`、`acme/api#3`)を持つ。
+   * 読めなかった印(`unread_commits`)だけは、パスの代わりに、コミットの短い SHA を持つ。
    */
   readonly paths: readonly string[];
 };
 
 type FlagRule = {
-  readonly reason: string;
+  readonly kind: ReviewFlagKind;
   readonly patterns: readonly string[];
   /** true なら、消したファイルだけを数える。 */
   readonly deletedOnly: boolean;
@@ -62,33 +116,33 @@ const DEPENDENCY_FILE_NAMES: readonly string[] = [
 // 初期設定の skill(`src/server/infrastructure/agent/factory-stage/skills/initial-setup/SKILL.md`)が、この並びの主なものを挙げる。変えるときは揃える。
 const RULES: readonly FlagRule[] = [
   {
-    reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
+    kind: "agent_instructions",
     patterns: ["**/CLAUDE.md", "**/AGENTS.md"],
     deletedOnly: false,
   },
   {
-    reason: "Claude Code の設定（.claude/）を変えた",
+    kind: "claude_settings",
     patterns: ["**/.claude/**"],
     deletedOnly: false,
   },
   {
-    reason: "MCP の設定（.mcp.json）を変えた",
+    kind: "mcp_config",
     patterns: ["**/.mcp.json"],
     deletedOnly: false,
   },
   // ファクトリーが読むのは、リポジトリ直下の `.afk-factory/` だけ。
   {
-    reason: "ファクトリーの設定（.afk-factory/）を変えた",
+    kind: "factory_config",
     patterns: [".afk-factory/**"],
     deletedOnly: false,
   },
   {
-    reason: "テストのファイルを消した",
+    kind: "test_deleted",
     patterns: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
     deletedOnly: true,
   },
   {
-    reason: "テスト、lint、カバレッジ、型検査の設定を変えた",
+    kind: "tooling_config",
     patterns: [
       "**/bunfig.toml",
       "**/.oxlintrc.json",
@@ -103,12 +157,12 @@ const RULES: readonly FlagRule[] = [
     deletedOnly: false,
   },
   {
-    reason: "依存の宣言かロックファイルを変えた",
+    kind: "dependencies",
     patterns: DEPENDENCY_FILE_NAMES.map((name) => `**/${name}`),
     deletedOnly: false,
   },
   {
-    reason: "デプロイの設定を変えた",
+    kind: "deploy_config",
     patterns: [
       "**/vercel.json",
       "**/netlify.toml",
@@ -124,22 +178,11 @@ const RULES: readonly FlagRule[] = [
     deletedOnly: false,
   },
   {
-    reason: "DB の migration を変えた",
+    kind: "migrations",
     patterns: ["**/migrations/**"],
     deletedOnly: false,
   },
 ];
-
-const PROTECTED_REASON = "protectedPaths に書いたパスを変えた";
-
-const CI_REASON =
-  "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた";
-
-const CLOSING_REFERENCE_REASON =
-  "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる";
-
-const UNREAD_REASON =
-  "コミットのメッセージが長く、閉じる語をすべては読めていない";
 
 /**
  * エージェントの変更のうち、人の確認が要るものを見つける。
@@ -163,7 +206,7 @@ export function reviewFlags(
 ): readonly ReviewFlag[] {
   const rules: readonly FlagRule[] = [
     ...RULES,
-    { reason: PROTECTED_REASON, patterns: protectedPaths, deletedOnly: false },
+    { kind: "protected_paths", patterns: protectedPaths, deletedOnly: false },
   ];
   const flags = rules.flatMap((rule) => {
     const paths = changes
@@ -173,22 +216,24 @@ export function reviewFlags(
           rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
       )
       .map((change) => change.path);
-    return paths.length === 0 ? [] : [{ reason: rule.reason, paths }];
+    return flagOf(rule.kind, paths);
   });
   // CI のファイルの決め方は、パスの形だけでなく mode とリンク先にもよるので、呼ぶ側が `isCiFile` で決めて渡す。
   return [
-    ...(ciPaths.length === 0 ? [] : [{ reason: CI_REASON, paths: ciPaths }]),
-    ...(closing.references.length === 0
-      ? []
-      : [{ reason: CLOSING_REFERENCE_REASON, paths: closing.references }]),
-    ...(closing.unread.length === 0
-      ? []
-      : [
-          {
-            reason: UNREAD_REASON,
-            paths: closing.unread.map((sha) => sha.slice(0, SHORT_SHA_LENGTH)),
-          },
-        ]),
+    ...flagOf("ci_files", ciPaths),
+    ...flagOf("closing_reference", closing.references),
+    ...flagOf(
+      "unread_commits",
+      closing.unread.map((sha) => sha.slice(0, SHORT_SHA_LENGTH)),
+    ),
     ...flags,
   ];
+}
+
+// 当たるパスがあるときだけ、印を1つ返す。
+function flagOf(
+  kind: ReviewFlagKind,
+  paths: readonly string[],
+): readonly ReviewFlag[] {
+  return paths.length === 0 ? [] : [{ kind, reason: REASONS[kind], paths }];
 }
