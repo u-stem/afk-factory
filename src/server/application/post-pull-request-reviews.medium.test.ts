@@ -245,6 +245,8 @@ type World = {
   status: () => WriteResult<null>;
   statuses: StatusInput[];
   readBack: () => GithubAnswer<readonly ReadBackComment[] | null>;
+  /** `readReviewComments` に渡された、`lastTry` の値。呼ばれた順に並べる。 */
+  lastTries: boolean[];
   leak: LeakScanResult<never>;
   scanned: string[];
   throwOnCreate: boolean;
@@ -294,6 +296,7 @@ function setUp(local: LocalNames = LOCAL) {
     status: () => ({ ok: true, value: null }),
     statuses: [],
     readBack: () => ({ ok: true, value: [commentAt("PRRC_1")] }),
+    lastTries: [],
     leak: { kind: "clean" },
     scanned: [],
     throwOnCreate: false,
@@ -324,7 +327,10 @@ function setUp(local: LocalNames = LOCAL) {
         },
       };
     },
-    readReviewComments: async () => world.readBack(),
+    readReviewComments: async (_repository, _number, _id, options) => {
+      world.lastTries.push(options.lastTry);
+      return world.readBack();
+    },
     setStatus: async (input) => {
       world.statuses.push(input);
       return world.status();
@@ -710,6 +716,39 @@ describe("a review with findings", () => {
     await run();
 
     expect(store.factoryNodeIds("PR_1")).toEqual(new Set(["PRR_77", "PRRC_1"]));
+  });
+
+  test("reads the comments right after the review is written as a try that is not the last", async () => {
+    withFinding();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.lastTries).toEqual([false]);
+  });
+
+  test("reads the comments of a later round as a try that is not the last while the window is open", async () => {
+    withFinding();
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_unexpected" });
+    await run();
+    world.now = new Date(START.getTime() + REVIEW_POST_WINDOW_MS);
+
+    await run();
+
+    expect(world.lastTries).toEqual([false, false]);
+  });
+
+  test("reads the comments of a later round as the last try after the window", async () => {
+    withFinding();
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_unexpected" });
+    await run();
+    world.now = new Date(START.getTime() + REVIEW_POST_WINDOW_MS + 1000);
+
+    await run();
+
+    expect(world.lastTries).toEqual([false, true]);
   });
 
   test("ends the round when the read-back hits a rate limit", async () => {

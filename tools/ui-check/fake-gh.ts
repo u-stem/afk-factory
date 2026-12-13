@@ -1552,7 +1552,9 @@ const UNSUPPORTED_REST = (path: string): Answer => ({
  * `gh api --method GET repos/<owner>/<name>/pulls/<番号>/...` の答えを作る。
  *
  * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
- * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ノードの ID とパスと行を返す。
+ * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ID とノードの ID とパスを返す。
+ * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)は null で、差分の中の位置(`position`)を持つ。
+ * PR 全体の行コメント(`comments`)は、その PR のレビューの行コメントを、ID の小さい順に返す。`direction=desc` を渡されたら、大きい順に返す。ファイルの行(`line`、`original_line`)と、レビューの ID を持つ。
  * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
  *
  * @param call 読んだ呼び出し。
@@ -1565,7 +1567,7 @@ export function reviewReadAnswer(
   reviews: readonly FakeReview[],
 ): Answer {
   const match =
-    /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/(?:(files)|reviews\/(\d+)\/comments)$/.exec(
+    /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/(?:(files|comments)|reviews\/(\d+)\/comments)$/.exec(
       call.path,
     );
   if (match === null) return UNSUPPORTED_REST(call.path);
@@ -1573,6 +1575,8 @@ export function reviewReadAnswer(
   const entry = entryOf(entries, match[1] ?? "", number);
   if (entry === undefined) return REST_NOT_FOUND;
   const firstPage = call.fields.page === "1";
+  const ofPullRequest = (review: FakeReview) =>
+    review.repository === entry.repository && review.number === number;
   if (match[3] === "files") {
     return json(
       firstPage
@@ -1580,21 +1584,41 @@ export function reviewReadAnswer(
         : [],
     );
   }
+  if (match[3] === "comments") {
+    const listed = reviews.filter(ofPullRequest).flatMap((review) =>
+      review.comments.map((comment, index) => ({
+        id: reviewCommentDatabaseId(review, index),
+        node_id: reviewCommentId(review, index),
+        pull_request_review_id: review.id,
+        path: comment.path,
+        line: comment.line,
+        original_line: comment.line,
+      })),
+    );
+    // 並びは、作った順(ID の小さい順)が既定で、`direction=desc` なら新しい順。
+    return json(
+      firstPage
+        ? call.fields.direction === "desc"
+          ? listed.toReversed()
+          : listed
+        : [],
+    );
+  }
   const reviewId = Number.parseInt(match[4] ?? "", 10);
   const review = reviews.find(
-    (candidate) =>
-      candidate.id === reviewId &&
-      candidate.repository === entry.repository &&
-      candidate.number === number,
+    (candidate) => candidate.id === reviewId && ofPullRequest(candidate),
   );
   if (review === undefined) return REST_NOT_FOUND;
   return json(
     firstPage
       ? review.comments.map((comment, index) => ({
+          id: reviewCommentDatabaseId(review, index),
           node_id: reviewCommentId(review, index),
           path: comment.path,
-          line: comment.line,
-          original_line: comment.line,
+          line: null,
+          original_line: null,
+          position: index + 1,
+          original_position: index + 1,
         }))
       : [],
   );
@@ -1845,6 +1869,14 @@ const REVIEW_THREAD_SINCE = "2026-12-01T00:00:00.000Z";
 // ファクトリーが書いたレビューの、行コメントの ID。`reviews/<ID>/comments` の答えと同じである。
 function reviewCommentId(review: { readonly id: number }, index: number) {
   return `PRRC_${review.id}_${index}`;
+}
+
+// 行コメントの整数の ID。同じ PR の中で、レビューの順、レビューの中の順に、大きくなる。
+function reviewCommentDatabaseId(
+  review: { readonly id: number },
+  index: number,
+) {
+  return review.id * 1000 + index + 1;
 }
 
 /**

@@ -756,6 +756,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
         repository: "acme/blog",
         number: 1,
         githubReviewId: 10,
+        sinceMs: NOW.getTime(),
         requested: false,
       },
     ]);

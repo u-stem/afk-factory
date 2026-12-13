@@ -1112,6 +1112,24 @@ describe("matchInlineComments", () => {
     expect(matched.get("C1")).toBe(0);
   });
 
+  test("compares the original line, since the line drifts when later commits add lines above", () => {
+    const matched = matchInlineComments(
+      [{ index: 0, path: "src/a.ts", line: 10 }],
+      [{ nodeId: "C1", path: "src/a.ts", line: 12, originalLine: 10 }],
+    );
+
+    expect(matched.get("C1")).toBe(0);
+  });
+
+  test("ties nothing when only the drifted line equals the planned line", () => {
+    const matched = matchInlineComments(
+      [{ index: 0, path: "src/a.ts", line: 12 }],
+      [{ nodeId: "C1", path: "src/a.ts", line: 12, originalLine: 10 }],
+    );
+
+    expect(matched.size).toBe(0);
+  });
+
   test("ties nothing when there is no plan", () => {
     expect(
       matchInlineComments(null, [{ nodeId: "C1", path: "src/a.ts", line: 3 }])
