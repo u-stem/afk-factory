@@ -71,13 +71,15 @@ describe("afkctl mark-issue-seen", () => {
     ]);
   });
 
-  test("sends an empty body to the operation", async () => {
+  test("sends the time of the latest change that it read", async () => {
     const result = await cli(["mark-issue-seen", "16"], {
       ...withChanges(CHANGED),
       [ACK]: noContent(),
     });
 
-    expect(result.calls.at(-1)?.body).toEqual({});
+    expect(result.calls.at(-1)?.body).toEqual({
+      latestAt: "2026-12-10T10:00:00.000Z",
+    });
   });
 
   test("says that there is nothing to acknowledge", async () => {

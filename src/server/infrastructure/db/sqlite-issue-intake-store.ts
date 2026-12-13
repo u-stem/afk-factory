@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm";
 
 import type {
+  AcknowledgeOutcome,
   IssueIntakeStore,
   IssueRecord,
   PendingNotice,
@@ -454,15 +455,17 @@ export function createSqliteIssueIntakeStore(
       return row.bodyEditedAt === null && row.newComments === 0 ? null : row;
     },
 
-    acknowledgeChanges(workItemId) {
+    acknowledgeChanges(workItemId, seenAt) {
       // 読んでから書くまでを1つのトランザクションにする。間に別の回が書き換えても、読んだ値で起点を決めない。
-      db.transaction(
-        (tx) => {
+      return db.transaction(
+        (tx): AcknowledgeOutcome => {
           const row = tx
             .select({
               bodyEditedAt: githubIssues.bodyEditedAt,
               newComments: githubIssues.newCommentCount,
               latestCommentAt: githubIssues.latestCommentAt,
+              changesSeenAt: githubIssues.changesSeenAt,
+              decidedAt: githubIssues.decidedAt,
             })
             .from(githubIssues)
             .where(
@@ -472,19 +475,32 @@ export function createSqliteIssueIntakeStore(
               ),
             )
             .get();
-          if (row === undefined) return;
-          if (row.bodyEditedAt === null && row.newComments === 0) return;
+          if (row === undefined) return "nothing";
+          if (row.bodyEditedAt === null && row.newComments === 0) {
+            return "nothing";
+          }
           const latest = latestChangeAt(row);
+          const since = row.changesSeenAt ?? row.decidedAt;
+          // 見つけた変化に、利用者がまだ見ていないものがあるか。時刻のない変化は、見せられないので、見たものとして消す。
+          const newer = latest !== null && latest > seenAt;
+          // 起点は、利用者が見た時刻までにする。見つけた変化より先へは進めない。後ろへも戻さない。
+          const seen = latest === null || latest < seenAt ? latest : seenAt;
+          const moved = seen !== null && seen > since ? seen : since;
           tx.update(githubIssues)
             .set({
-              // 起点は、見つけた変化のいちばん新しい時刻にする。確認した時刻にすると、見つけた後の変化を取りこぼす。
-              ...(latest === null ? {} : { changesSeenAt: latest }),
-              bodyEditedAt: null,
-              newCommentCount: 0,
-              latestCommentAt: null,
+              changesSeenAt: moved,
+              // 見ていない変化があるときは、消さずに残す。次の回が、新しい起点から数え直す。
+              ...(newer
+                ? {}
+                : {
+                    bodyEditedAt: null,
+                    newCommentCount: 0,
+                    latestCommentAt: null,
+                  }),
             })
             .where(eq(githubIssues.workItemId, workItemId))
             .run();
+          return newer ? "kept" : "cleared";
         },
         { behavior: "immediate" },
       );

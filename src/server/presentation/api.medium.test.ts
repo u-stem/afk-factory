@@ -110,6 +110,9 @@ const HEADERS = { Host: "127.0.0.1:3000" };
 let db: AppDatabase;
 let api: ReturnType<typeof createApi>;
 
+// 見張りの回をすぐ流すよう頼まれた回数。
+let rounds: number;
+
 // GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
 let asked: { byId: number; lists: number };
 
@@ -187,6 +190,7 @@ const workTree: {
 // GitHub、claude のログイン、git の portsだけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
+  rounds = 0;
   asked = { byId: 0, lists: 0 };
   pullRequestState = "open";
   closeSucceeds = true;
@@ -319,6 +323,9 @@ beforeEach(() => {
     acknowledgeIssueChanges: createAcknowledgeIssueChanges({
       workItems: repository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      requestRound: () => {
+        rounds += 1;
+      },
     }),
     addWorkItem: createAddWorkItem({
       repository,
@@ -3707,11 +3714,11 @@ describe("assembled issue changes API", () => {
     return id;
   }
 
-  function acknowledge(id: string) {
+  function acknowledge(id: string, latestAt: Date) {
     return api.request(`/api/work-items/${id}/issue-changes/ack`, {
       method: "POST",
       headers: { ...HEADERS, "Content-Type": "application/json" },
-      body: "{}",
+      body: JSON.stringify({ latestAt: latestAt.toISOString() }),
     });
   }
 
@@ -3742,15 +3749,31 @@ describe("assembled issue changes API", () => {
       latestCommentAt: null,
     });
 
-    const response = await acknowledge(id);
+    const response = await acknowledge(id, EDITED);
 
     expect([response.status, await get(`/api/work-items/${id}`)]).toMatchObject(
       [204, { issue: { changes: null } }],
     );
   });
 
+  test("keeps what the person did not see, and asks for a round to count it again", async () => {
+    const id = await addIssueItem();
+    store().recordChanges(id, {
+      bodyEditedAt: EDITED,
+      newComments: 2,
+      latestCommentAt: COMMENTED,
+    });
+
+    await acknowledge(id, EDITED);
+
+    expect([rounds, await get(`/api/work-items/${id}`)]).toMatchObject([
+      1,
+      { issue: { changes: { newComments: 2 } } },
+    ]);
+  });
+
   test("returns 404 for an item that is not there", async () => {
-    const response = await acknowledge(crypto.randomUUID());
+    const response = await acknowledge(crypto.randomUUID(), EDITED);
 
     expect(response.status).toBe(404);
   });

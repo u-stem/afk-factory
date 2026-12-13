@@ -216,8 +216,11 @@ export type AfkApi = {
     inputRequestId: string,
     closeIssue: boolean,
   ) => Promise<CompleteNoChangeResult>;
-  /** 元の Issue の、本文の編集とコメントの追加の知らせを、確認済みにする。知らせがなくても成功する。 */
-  readonly acknowledgeIssueChanges: (id: string) => Promise<ActionResult>;
+  /** 元の Issue の、本文の編集とコメントの追加の知らせを、確認済みにする。見た変化のいちばん新しい時刻(詳細の `issue.changes.latestAt`)は必須。それより新しい変化は、消えない。知らせがなくても成功する。 */
+  readonly acknowledgeIssueChanges: (
+    id: string,
+    latestAt: string,
+  ) => Promise<ActionResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
@@ -711,11 +714,11 @@ export function createClient(
       }
       throw unexpected(status, base);
     },
-    async acknowledgeIssueChanges(id) {
+    async acknowledgeIssueChanges(id, latestAt) {
       const response = await send(
         (options) =>
           items[":id"]["issue-changes"].ack.$post(
-            { param: { id }, json: {} },
+            { param: { id }, json: { latestAt } },
             options,
           ),
         timeouts.write,

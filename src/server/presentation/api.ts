@@ -297,6 +297,12 @@ const closePullRequestBody = z.strictObject({
 // 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
 const confirmBody = z.strictObject({ runId: entityId });
 
+// 「確認済みにする」の本文。人が見た変化のいちばん新しい時刻(詳細の `issue.changes.latestAt`)は必須である。
+// 画面を開いた後に見つけた変化を、見ないまま消さないため、サーバーは、これより新しい変化を残す。余計な項目を持つ本文は断る。
+const acknowledgeIssueChangesBody = z.strictObject({
+  latestAt: z.iso.datetime(),
+});
+
 // 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
 // 補足は、省けない文字列である。補足なしで続けるときは、空の文字列を送る。空白だけの文も、補足なしとして扱う。上限は domain が見る。
 const continueBody = z.strictObject({
@@ -1604,10 +1610,11 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .post(
       "/work-items/:id/issue-changes/ack",
       pathParams(idPath),
-      jsonBody(emptyBody),
+      jsonBody(acknowledgeIssueChangesBody),
       (c) => {
         const result = useCases.acknowledgeIssueChanges(
           c.req.valid("param").id,
+          { seenAt: new Date(c.req.valid("json").latestAt) },
         );
         if (result.ok) return c.body(null, 204);
         return c.json(NOT_FOUND, 404);

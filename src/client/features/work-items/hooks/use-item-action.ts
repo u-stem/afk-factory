@@ -274,9 +274,16 @@ const acknowledgeOnce = createKeyedSingleFlight<string>();
 
 // 元の Issue の変更の知らせを、確認済みにする。失敗は、エラーのトーストで知らせる。
 // 成功は、知らせが消えることで伝わるので、トーストは出さない。
-function acknowledge(router: Router, id: string): Promise<void> {
+// 画面が見せた変化の時刻を送る。開いた後に見つかった変化は、消えずに残り、読み直した画面に出る。
+function acknowledge(
+  router: Router,
+  id: string,
+  latestAt: string | null,
+): Promise<void> {
+  // 変化を持たないときは、ボタンを出さない。ほかの入口から呼ばれても、送らない。
+  if (latestAt === null) return Promise.resolve();
   return acknowledgeOnce(id, async () => {
-    const result = await acknowledgeIssueChanges(id);
+    const result = await acknowledgeIssueChanges(id, latestAt);
     if (result.ok) {
       // 読み直しに失敗しても、操作はできている。
       await router.invalidate().catch(() => undefined);
@@ -294,14 +301,22 @@ function acknowledge(router: Router, id: string): Promise<void> {
 /**
  * 元の Issue の変更の知らせを、確認済みにする操作を返す。詳細の知らせの枠のボタンが使う。
  *
+ * 画面が見せた変化の、いちばん新しい時刻を送る。それより後に見つかった変化は、消えない。
  * 成功したら、読み直しを待って終える。トーストは出さない。知らせが消えることで伝わるため。
  * 失敗したら、エラーのトーストで知らせる。項目がなかったときは、読み直してから知らせる。
  *
  * @param id 作業項目の ID。
+ * @param latestAt 画面が見せている変化の、いちばん新しい時刻(`issue.changes.latestAt`)。変化がなければ null。
  * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
  */
-export function useAcknowledgeIssueChangesAction(id: string): ActionControl {
+export function useAcknowledgeIssueChangesAction(
+  id: string,
+  latestAt: string | null,
+): ActionControl {
   const router = useRouter();
-  const send = useCallback(() => acknowledge(router, id), [router, id]);
+  const send = useCallback(
+    () => acknowledge(router, id, latestAt),
+    [router, id, latestAt],
+  );
   return useSerializedAction(send);
 }

@@ -958,6 +958,8 @@ describe("listChangeWatchItems", () => {
 });
 
 describe("recordChanges, findChanges and acknowledgeChanges", () => {
+  const AFTER_ALL = new Date("2026-12-09T17:00:00.000Z");
+  const BEFORE_ADDED = new Date("2026-12-09T12:00:00.000Z");
   const BEFORE_EDIT = new Date("2026-12-09T14:30:00.000Z");
   const EDITED = new Date("2026-12-09T15:00:00.000Z");
   const COMMENTED = new Date("2026-12-09T16:00:00.000Z");
@@ -1019,10 +1021,10 @@ describe("recordChanges, findChanges and acknowledgeChanges", () => {
     expect(store.listChangeWatchItems()[0]?.since).toEqual(NOW);
   });
 
-  test("moves the starting point to the latest change when it is acknowledged", () => {
+  test("moves the starting point to the latest change when the caller saw it", () => {
     add();
     store.recordChanges("item-1", changes);
-    store.acknowledgeChanges("item-1");
+    store.acknowledgeChanges("item-1", COMMENTED);
 
     expect(store.listChangeWatchItems()[0]?.since).toEqual(COMMENTED);
   });
@@ -1030,38 +1032,99 @@ describe("recordChanges, findChanges and acknowledgeChanges", () => {
   test("moves the starting point to the edit when the edit is the latest", () => {
     add();
     store.recordChanges("item-1", { ...changes, latestCommentAt: BEFORE_EDIT });
-    store.acknowledgeChanges("item-1");
+    store.acknowledgeChanges("item-1", EDITED);
 
     expect(store.listChangeWatchItems()[0]?.since).toEqual(EDITED);
   });
 
-  test("clears the recorded change when it is acknowledged", () => {
+  test("clears the recorded change when the caller saw all of it", () => {
     add();
     store.recordChanges("item-1", changes);
-    store.acknowledgeChanges("item-1");
+    store.acknowledgeChanges("item-1", COMMENTED);
 
     expect(store.findChanges("item-1")).toBeNull();
   });
 
-  test("changes nothing when it is acknowledged with nothing recorded", () => {
+  test("returns cleared when the caller saw all of it", () => {
     add();
-    store.acknowledgeChanges("item-1");
+    store.recordChanges("item-1", changes);
+
+    expect(store.acknowledgeChanges("item-1", COMMENTED)).toBe("cleared");
+  });
+
+  test("does not go beyond the latest change when the caller gives a later time", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", AFTER_ALL);
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(COMMENTED);
+  });
+
+  test("moves the starting point only to what the caller saw when something newer was found", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", EDITED);
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(EDITED);
+  });
+
+  test("keeps the recorded change when something newer than what the caller saw was found", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", EDITED);
+
+    expect(store.findChanges("item-1")).toEqual(changes);
+  });
+
+  test("returns kept when something newer than what the caller saw was found", () => {
+    add();
+    store.recordChanges("item-1", changes);
+
+    expect(store.acknowledgeChanges("item-1", EDITED)).toBe("kept");
+  });
+
+  test("does not move the starting point back when the caller saw less than the starting point", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", EDITED);
+    store.acknowledgeChanges("item-1", BEFORE_EDIT);
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(EDITED);
+  });
+
+  test("does not move the starting point before when the item was added", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", BEFORE_ADDED);
 
     expect(store.listChangeWatchItems()[0]?.since).toEqual(NOW);
+  });
+
+  test("returns nothing and changes nothing when nothing is recorded", () => {
+    add();
+
+    expect([
+      store.acknowledgeChanges("item-1", COMMENTED),
+      store.listChangeWatchItems()[0]?.since,
+    ]).toEqual(["nothing", NOW]);
   });
 
   test("keeps the starting point when the recorded change has no time", () => {
     add();
     store.recordChanges("item-1", { ...none, newComments: 1 });
-    store.acknowledgeChanges("item-1");
+    store.acknowledgeChanges("item-1", COMMENTED);
 
     expect(store.listChangeWatchItems()[0]?.since).toEqual(NOW);
   });
 
-  test("changes nothing for a work item that is not there", () => {
-    store.acknowledgeChanges("missing");
+  test("returns nothing for a work item that is not there", () => {
+    expect(store.acknowledgeChanges("missing", COMMENTED)).toBe("nothing");
+  });
 
-    expect(store.findChanges("missing")).toBeNull();
+  test("returns nothing for a work item that is not from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-1", { source: "ui" }));
+
+    expect(store.acknowledgeChanges("item-1", COMMENTED)).toBe("nothing");
   });
 });
 

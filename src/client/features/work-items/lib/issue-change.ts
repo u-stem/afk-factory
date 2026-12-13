@@ -15,6 +15,7 @@ import type { IssueChangeTakeIn } from "@/shared/issue-change-text";
  * - ほかは、説明を編集する
  *
  * @param item 項目の状態と種別、並んでいる修正依頼(なければ null)。
+ * @returns 取り込み方。`redo` はやり直してから説明を編集、`request` は「修正依頼・質問」、`edit` は説明の編集。
  */
 export function issueChangeTakeInOf(item: {
   readonly status: WorkItemStatus;

@@ -73,9 +73,12 @@ function round() {
     settings: createSqliteFactorySettingsRepository(db),
     store: store(),
     github: {
-      readIssueChanges: async (ids) => {
+      readIssueChanges: async (requests) => {
         asked += 1;
-        return { ok: true, value: new Map(ids.map((id) => [id, facts])) };
+        return {
+          ok: true,
+          value: new Map(requests.map((request) => [request.id, facts])),
+        };
       },
     },
     log: () => undefined,
@@ -127,17 +130,24 @@ describe("the changes of the Issue of a work item", () => {
 });
 
 describe("acknowledging the changes", () => {
-  const acknowledge = () =>
+  let rounds: number;
+  beforeEach(() => {
+    rounds = 0;
+  });
+  const acknowledge = (seenAt: Date) =>
     createAcknowledgeIssueChanges({
       workItems: createSqliteWorkItemRepository(db),
       issues: store(),
-    });
+      requestRound: () => {
+        rounds += 1;
+      },
+    })("item-1", { seenAt });
 
-  test("clears them", async () => {
+  test("clears them when the person saw all of them", async () => {
     facts = { bodyEditedAt: EDITED, commentTimes: [COMMENTED] };
     await round()();
 
-    acknowledge()("item-1");
+    acknowledge(COMMENTED);
 
     expect(store().findChanges("item-1")).toBeNull();
   });
@@ -145,22 +155,23 @@ describe("acknowledging the changes", () => {
   test("keeps them cleared in the next round, while GitHub says the same", async () => {
     facts = { bodyEditedAt: EDITED, commentTimes: [COMMENTED] };
     await round()();
-    acknowledge()("item-1");
+    acknowledge(COMMENTED);
 
     await round()();
 
     expect(store().findChanges("item-1")).toBeNull();
   });
 
-  test("does not lose a comment that came after it was found", async () => {
+  test("does not clear what the person did not see, and counts it again in the next round", async () => {
     facts = { bodyEditedAt: EDITED, commentTimes: [COMMENTED] };
     await round()();
-    // 見つけた後、確認済みにする前に、もう1件付いた。まだ回は流れていない。
+    // 画面は、見つけた変化を見せた。その後の回が、もう1件見つけた。人は、古い画面で押した。
     facts = {
       bodyEditedAt: EDITED,
       commentTimes: [COMMENTED, LATE_COMMENT],
     };
-    acknowledge()("item-1");
+    await round()();
+    acknowledge(COMMENTED);
 
     await round()();
 
@@ -171,10 +182,19 @@ describe("acknowledging the changes", () => {
     });
   });
 
+  test("asks for a round when it did not clear what the person did not see", async () => {
+    facts = { bodyEditedAt: EDITED, commentTimes: [COMMENTED, LATE_COMMENT] };
+    await round()();
+
+    acknowledge(COMMENTED);
+
+    expect(rounds).toBe(1);
+  });
+
   test("finds a later edit again", async () => {
     facts = { bodyEditedAt: EDITED, commentTimes: [] };
     await round()();
-    acknowledge()("item-1");
+    acknowledge(EDITED);
     facts = { bodyEditedAt: LATE_COMMENT, commentTimes: [] };
 
     await round()();

@@ -1462,6 +1462,8 @@ const apiUseCases: ApiUseCases = {
   acknowledgeIssueChanges: createAcknowledgeIssueChanges({
     workItems: repository,
     issues: issueIntakeStore,
+    // 人が見ていない変化を残したとき、見張りの回をすぐ流して、数を直す。
+    requestRound: issueIntakeSoon,
   }),
   // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
   continueWorkItem: createContinueWorkItem({

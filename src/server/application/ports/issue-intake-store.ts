@@ -76,9 +76,12 @@ export type ChangeWatchItem = {
   readonly repository: string;
   readonly number: number;
   readonly workItemId: string;
-  /** 見張りの起点。確認済みにした時刻で、確認していなければ作業項目にした時刻。この時刻より後の変化だけを知らせる。 */
+  /** 見張りの起点。確認済みにしたときに、利用者が見た変化のいちばん新しい時刻へ進める。確認していなければ、作業項目にした時刻。この時刻より後の変化だけを数える。 */
   readonly since: Date;
 };
+
+/** 確認済みにした結果。`cleared`: 消した。`kept`: 利用者が見ていない変化があり、消さなかった。`nothing`: 何も変えなかった。 */
+export type AcknowledgeOutcome = "cleared" | "kept" | "nothing";
 
 /**
  * Issue を作業項目にした結果。
@@ -235,13 +238,17 @@ export interface IssueIntakeStore {
   findChanges(workItemId: string): IssueChanges | null;
 
   /**
-   * 知らせている変化を、確認済みにする。
+   * 利用者が見た変化までを、確認済みにする。
    *
-   * 見張りの起点を、知らせている変化のいちばん新しい時刻にし、知らせている変化を消す。「今」にはしない。
-   * 見つけてから確認済みにするまでの間に起きた変化を、取りこぼさないため。
-   * 知らせている変化がなければ、何も変えない。
+   * 見張りの起点を、利用者が見た時刻(`seenAt`)に進める。ただし、見つけた変化のいちばん新しい時刻より先へは進めない。
+   * 起点は、後ろへは戻さない。「今」にはしない。見つけてから確認済みにするまでの間に起きた変化を、取りこぼさないため。
+   * 見つけた変化が、見た時刻より後のものを含むときは、見つけた変化を消さずに残す(`kept`)。
+   * 利用者が見ていない変化を、一緒に確認済みにしないためである。残した変化は、次の回が、新しい起点から数え直す。
+   * 見つけた変化がないときと、Issue から足した項目でないときは、何も変えない(`nothing`)。
    *
    * @param workItemId 作業項目の ID。
+   * @param seenAt 利用者が見た変化の、いちばん新しい時刻(詳細の `issue.changes.latestAt`)。
+   * @returns `cleared` は、見つけた変化を消したこと。`kept` は、見ていない変化があり、消さなかったこと。`nothing` は、何も変えなかったこと。
    */
-  acknowledgeChanges(workItemId: string): void;
+  acknowledgeChanges(workItemId: string, seenAt: Date): AcknowledgeOutcome;
 }

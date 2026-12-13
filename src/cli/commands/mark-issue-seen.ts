@@ -7,7 +7,7 @@ import { createItemResolver, nameOf } from "@/cli/resolve";
 async function run(args: ParsedArgs, context: Context): Promise<void> {
   const ref = takeOne(markIssueSeenCommand, args.positionals);
   const item = await createItemResolver(context.api).resolve(ref);
-  // 知らせがあるかを先に読む。ないのに「確認済みにしました」と言わないため。
+  // 知らせがあるかを先に読む。ないのに「確認済みにしました」と言わないため。読んだ変化の時刻を送るので、その後に付いた変化は消えない。
   const detail = await context.api.getWorkItem(item.id);
   if (detail === undefined) throw itemNotFound();
   if (detail.issue === null) {
@@ -16,14 +16,18 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       "元の Issue の変更を確認できるのは、Issue から足した項目だけです。",
     );
   }
-  if (detail.issue.changes === null) {
+  const { changes } = detail.issue;
+  if (changes === null) {
     println(
       context,
       `${nameOf(item)}に、確認する元の Issue の変更はありません。`,
     );
     return;
   }
-  const result = await context.api.acknowledgeIssueChanges(item.id);
+  const result = await context.api.acknowledgeIssueChanges(
+    item.id,
+    changes.latestAt,
+  );
   if (result.kind === "not_found") throw itemNotFound();
   println(context, `${nameOf(item)}の元の Issue の変更を確認済みにしました。`);
 }

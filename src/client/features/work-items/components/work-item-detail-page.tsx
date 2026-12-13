@@ -657,14 +657,17 @@ function DefectsProperty({ defects }: { defects: WorkItemDetail["defects"] }) {
   );
 }
 
+// 元の Issue と元の PR が持つ、場所の3つの値。どちらも同じ形で、リンクの文字と先を決める。
+type OriginReference = {
+  readonly repository: string;
+  readonly number: number;
+  readonly url: string;
+};
+
 // 元の Issue か PR へのリンク。所有者を淡く、名前を強く、番号を添えて出す。リポジトリのリンクと同じ見た目と開き方にする。
 // 幅が足りないときは、所有者と名前を省き、番号は削らない。番号が、リンクの先を見分ける唯一の手がかりなため。
 // 文字の形は、`afkctl show` と同じ `issueReferenceParts` で決める。
-function OriginLink({
-  origin,
-}: {
-  origin: NonNullable<WorkItemDetail["pullRequest"]>;
-}) {
+function OriginLink({ origin }: { origin: OriginReference }) {
   const { owner, name, number } = issueReferenceParts(origin);
   return (
     <ExternalLink href={origin.url}>
@@ -970,14 +973,23 @@ export function WorkItemDetailPage({
   );
 }
 
-// 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。
-function IssueChangeSection({ item }: { item: WorkItemDetail }) {
-  const acknowledge = useAcknowledgeIssueChangesAction(item.id);
+// 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。見せている変化の時刻を、操作に添える。
+function IssueChangeSection({
+  item,
+  issue,
+}: {
+  item: WorkItemDetail;
+  issue: NonNullable<WorkItemDetail["issue"]>;
+}) {
+  const acknowledge = useAcknowledgeIssueChangesAction(
+    item.id,
+    issue.changes?.latestAt ?? null,
+  );
   return (
     <IssueChangeNotice
-      changes={item.issue?.changes ?? null}
+      changes={issue.changes}
       takeIn={issueChangeTakeInOf(item)}
-      issueUrl={item.issue?.url ?? ""}
+      issueUrl={issue.url}
       ack={acknowledge}
     />
   );
@@ -1432,7 +1444,9 @@ function WorkItemDetailView({
                 fromIssue={item.issue !== null}
               />
               {/* 足した後に、元の Issue の本文が編集されたか、コメントが付いたときの知らせ。変わった中身は出さず、GitHub へのリンクと「確認済みにする」を置く。 */}
-              <IssueChangeSection item={item} />
+              {item.issue !== null && (
+                <IssueChangeSection item={item} issue={item.issue} />
+              )}
               {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
               <IntakeNotice
                 notice={commentIntakeNotice(

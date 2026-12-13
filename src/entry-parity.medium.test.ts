@@ -333,7 +333,8 @@ const CALLS: Readonly<{
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   completeNoChange: (api) => api.completeNoChange(ID, ID, true),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
-  acknowledgeIssueChanges: (api) => api.acknowledgeIssueChanges(ID),
+  acknowledgeIssueChanges: (api) =>
+    api.acknowledgeIssueChanges(ID, "2026-12-10T10:00:00.000Z"),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   resolveConflict: (api) => api.resolveConflict(ID),
   listProducts: (api) => api.listProducts(),

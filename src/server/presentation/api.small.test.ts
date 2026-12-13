@@ -5759,23 +5759,26 @@ describe("POST /api/work-items/:id/confirm", () => {
 
 describe("POST /api/work-items/:id/issue-changes/ack", () => {
   const PATH = `/api/work-items/${ID}/issue-changes/ack`;
+  const BODY = JSON.stringify({ latestAt: "2026-12-10T10:00:00.000Z" });
 
   test("returns 204 after it acknowledges the changes", async () => {
-    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
   });
 
-  test("passes the id to the use case", async () => {
-    const calls: string[] = [];
+  test("passes the id and the time that the person saw to the use case", async () => {
+    const calls: unknown[] = [];
     const useCases = fakeUseCases({
-      acknowledgeIssueChanges: (id) => {
-        calls.push(id);
+      acknowledgeIssueChanges: (id, input) => {
+        calls.push([id, input]);
         return { ok: true };
       },
     });
 
-    await statusOf(useCases, PATH, post("{}"));
+    await statusOf(useCases, PATH, post(BODY));
 
-    expect(calls).toEqual([ID]);
+    expect(calls).toEqual([
+      [ID, { seenAt: new Date("2026-12-10T10:00:00.000Z") }],
+    ]);
   });
 
   test("returns 404 for an item that is not there", async () => {
@@ -5783,16 +5786,28 @@ describe("POST /api/work-items/:id/issue-changes/ack", () => {
       acknowledgeIssueChanges: () => ({ ok: false, reason: "not_found" }),
     });
 
-    expect(await send(useCases, PATH, post("{}"))).toEqual({
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
       status: 404,
       body: { error: "Not Found" },
     });
   });
 
+  test.each([
+    ["no keys", "{}"],
+    ["a time that is not a time", JSON.stringify({ latestAt: "yesterday" })],
+    ["a time that is not a string", JSON.stringify({ latestAt: 1 })],
+    [
+      "an extra key",
+      JSON.stringify({ latestAt: "2026-12-10T10:00:00.000Z", all: true }),
+    ],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
   test("returns 404 for an id that is not a UUID", async () => {
     const path = "/api/work-items/not-a-uuid/issue-changes/ack";
 
-    expect(await statusOf(fakeUseCases(), path, post("{}"))).toBe(404);
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
   });
 });
 
