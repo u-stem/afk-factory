@@ -10,6 +10,7 @@ import {
   attemptFigures,
   attemptPostNote,
   attemptPullRequestOf,
+  attemptRereviewLimitNote,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
@@ -535,5 +536,46 @@ describe("attemptPostNote", () => {
 
   test("says nothing of a run that is not a review", () => {
     expect(attemptPostNote({ reviewPost: null }, "discarded")).toBeUndefined();
+  });
+});
+
+describe("attemptRereviewLimitNote", () => {
+  function atLimit(rereviewsLeft: number): Pick<Run, "reviewPost"> {
+    return {
+      reviewPost: {
+        enabled: true,
+        trigger: "reply",
+        followsHeadSha: null,
+        rereviewsLeft,
+        rereviewLimit: 3,
+        lineComments: 2,
+        requested: false,
+        requestable: false,
+        reviewOn: true,
+        readsCheck: null,
+        readCount: 0,
+        post: null,
+      },
+    };
+  }
+
+  test("tells that the limit of the automatic re-reviews was reached", () => {
+    expect(attemptRereviewLimitNote(atLimit(0), true)).toBe(
+      "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。",
+    );
+  });
+
+  test("gives nothing while re-reviews are left", () => {
+    expect(attemptRereviewLimitNote(atLimit(2), true)).toBeUndefined();
+  });
+
+  test("gives nothing for an attempt that is not the newest", () => {
+    expect(attemptRereviewLimitNote(atLimit(0), false)).toBeUndefined();
+  });
+
+  test("gives nothing for a run that is not a review", () => {
+    expect(
+      attemptRereviewLimitNote({ reviewPost: null }, true),
+    ).toBeUndefined();
   });
 });

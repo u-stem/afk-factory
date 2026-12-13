@@ -13,7 +13,11 @@ import {
   currentPullRequestOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { formatUsd, runTimeText } from "@/shared/duration";
-import { REVIEW_POST_LABEL, reviewPostFacts } from "@/shared/review-post-text";
+import {
+  rereviewLimitNote,
+  REVIEW_POST_LABEL,
+  reviewPostFacts,
+} from "@/shared/review-post-text";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
@@ -195,6 +199,26 @@ export function attemptPostNote(
   return reportNote === "continued" && retryable
     ? `${REVIEW_POST_LABEL}: ${first}${CONTINUED_POST_SENTENCE}`
     : `${REVIEW_POST_LABEL}: ${first}`;
+}
+
+/**
+ * 一番新しいレビューの回の見出しの下に出す、自動の再レビューが上限に達したことの一行を決める。
+ *
+ * 達した後の返信は、再レビューを始めない。人が返信した後に何も起きない理由を、ここで伝える。
+ * 前の回には出さない。上限に達した回は、ラベルの付け直しなどの新しい回で、置き換わるため。
+ * 返信を受けて自動で始めた再レビューの、ふつうの文(始まり方、前の版、あと何回)は出さない。それらは `afkctl show` にある。
+ * 文は、`afkctl show` の「再レビュー」の行と同じである(`rereviewLimitNote`)。
+ *
+ * @param run 回の、レビューの投稿の状態。レビューの実行でなければ null。
+ * @param newest 一番新しい回か。
+ * @returns 一行。出さないときは undefined。
+ */
+export function attemptRereviewLimitNote(
+  run: Pick<Run, "reviewPost">,
+  newest: boolean,
+): string | undefined {
+  if (!newest || run.reviewPost === null) return undefined;
+  return rereviewLimitNote(run.reviewPost) ?? undefined;
 }
 
 /**

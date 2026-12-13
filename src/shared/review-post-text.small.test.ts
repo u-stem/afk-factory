@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   rereviewFacts,
+  rereviewLimitNote,
   reviewIsOnGithub,
   reviewPostFacts,
   reviewPostLine,
@@ -130,6 +131,45 @@ describe("reviewPostLine", () => {
     expect(reviewPostLine(view(null, { enabled: false }))).toEqual(
       reviewPostFacts(view(null, { enabled: false })),
     );
+  });
+});
+
+describe("rereviewLimitNote", () => {
+  const LIMIT =
+    "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。";
+
+  test("tells that the limit was reached", () => {
+    expect(
+      rereviewLimitNote(view({}, { trigger: "reply", rereviewsLeft: 0 })),
+    ).toBe(LIMIT);
+  });
+
+  test("says the same as the line of the re-review of afkctl show", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "reply", rereviewsLeft: 0 })),
+    ).toContain(LIMIT);
+  });
+
+  test("is null while re-reviews are left", () => {
+    expect(
+      rereviewLimitNote(view({}, { trigger: "reply", rereviewsLeft: 1 })),
+    ).toBeNull();
+  });
+
+  test("is null when a reply cannot start a re-review under the post", () => {
+    expect(
+      rereviewLimitNote(
+        view({}, { trigger: "reply", rereviewsLeft: 0, lineComments: 0 }),
+      ),
+    ).toBeNull();
+  });
+
+  test("is null while the number of the line comments is unknown", () => {
+    expect(
+      rereviewLimitNote(
+        view({}, { trigger: "reply", rereviewsLeft: 0, lineComments: null }),
+      ),
+    ).toBeNull();
   });
 });
 

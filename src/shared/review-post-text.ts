@@ -247,6 +247,23 @@ export function reviewReadsNote(view: ReviewPostView): string | null {
 }
 
 /**
+ * 返信が始める自動の再レビューが、上限に達したことの文を決める。
+ *
+ * 達した後の返信は、読まれず、再レビューも始まらない。人には、返信の後に何も起きない理由になるので、状況のタブの回が出す。
+ * 上限に達していないとき、返信が再レビューを始めない投稿(行のコメントがない、数が分からない)には、null を返す。
+ * 文は、`afkctl show` の「再レビュー」の行と同じである。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文。上限に達していなければ null。
+ */
+export function rereviewLimitNote(view: ReviewPostView): string | null {
+  const reachable = view.lineComments !== null && view.lineComments > 0;
+  return reachable && view.rereviewsLeft === 0
+    ? rereviewLimitSentence(view.rereviewLimit)
+    : null;
+}
+
+/**
  * エージェントが読んだ場所の確かめを、1文にする。
  *
  * 読むだけの実行だけが確かめる。コードを動かせる実行は、確かめないので、null を返す。
@@ -310,6 +327,11 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
   ];
 }
 
+// 自動の再レビューが上限に達したときの文。
+function rereviewLimitSentence(limit: number): string {
+  return `自動の再レビューは上限の ${limit} 回に達しました。ラベルを付け直すとまた自動で始まります。`;
+}
+
 // 返信が再レビューを始める決まりの文。行のコメントがあるときだけ、回数を言う。
 function replyRule(view: ReviewPostView): readonly string[] {
   if (view.lineComments === null) return [];
@@ -317,7 +339,7 @@ function replyRule(view: ReviewPostView): readonly string[] {
     return [
       view.rereviewsLeft > 0
         ? `自動の再レビューはあと ${view.rereviewsLeft} 回までです。`
-        : `自動の再レビューは上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すとまた自動で始まります。`,
+        : rereviewLimitSentence(view.rereviewLimit),
       "再レビューが始まるのはファクトリーの行のコメントへの返信だけです。",
     ];
   }
