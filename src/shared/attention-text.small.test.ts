@@ -254,7 +254,7 @@ describe("ATTENTION_CONDITIONS", () => {
 
   test("tells in the condition that the Issue changed after the item was added", () => {
     expect(ATTENTION_CONDITIONS.issue_changed).toBe(
-      "足した後に、元の Issue の本文が編集されたか、新しいコメントが付いたとき",
+      "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
     );
   });
 

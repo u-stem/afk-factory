@@ -44,7 +44,7 @@ export const ATTENTION_CONDITIONS = {
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
   issue_changed:
-    "足した後に、元の Issue の本文が編集されたか、新しいコメントが付いたとき",
+    "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
