@@ -4,6 +4,8 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  REVIEW_METRIC_LABELS,
+  reviewWithMustLabel,
 } from "@/shared/metrics-text";
 
 describe("METRIC_LABELS", () => {
@@ -22,5 +24,18 @@ describe("METRIC_NONE_TEXT", () => {
 describe("closeReasonRowLabel", () => {
   test("puts the reason after the name of the close reasons", () => {
     expect(closeReasonRowLabel("方針違い")).toBe("閉じた理由: 方針違い");
+  });
+});
+
+describe("REVIEW_METRIC_LABELS", () => {
+  test("gives every number its own label", () => {
+    const labels = Object.values(REVIEW_METRIC_LABELS);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("reviewWithMustLabel", () => {
+  test("names the ratio of the reviews that have a must finding", () => {
+    expect(reviewWithMustLabel()).toBe("MUST のあるレビューの割合");
   });
 });

@@ -1,3 +1,5 @@
+import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
+
 /**
  * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
  *
@@ -21,6 +23,30 @@ export const METRIC_LABELS = {
   costUsdPerMerge: "マージ1件あたりの費用",
   activeMsPerMerge: "マージ1件あたりの動いていた時間",
 } as const;
+
+/**
+ * レビューの数字のうち、`afkctl metrics` と画面の「統計」が、同じ名前で呼ぶものの名前。
+ *
+ * 画面だけが使う名前(内訳の行など)は、画面の側(`src/client/features/stats/lib/review-labels.ts`)が持つ。
+ * `afkctl metrics` だけが使う、字下げした内訳の短い名前は、`src/cli/render/metrics.ts` が持つ。
+ */
+export const REVIEW_METRIC_LABELS = {
+  count: "レビューの回数",
+  costUsdPerReview: "レビュー1回あたりの費用",
+  activeMsPerReview: "レビュー1回あたりの動いていた時間",
+  findingTotal: "指摘の件数",
+  withoutFindings: "指摘のないレビューの割合",
+} as const;
+
+/**
+ * `must` の指摘が1件以上あったレビューの割合の名前を作る。
+ * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ *
+ * @returns 行の名前。
+ */
+export function reviewWithMustLabel(): string {
+  return `${REVIEW_FINDING_LABEL_TEXT.must} のあるレビューの割合`;
+}
 
 /** 閉じた PR のうち、閉じた理由をまだ選んでいないものの名前。選んだ理由の名前は `CLOSE_REASON_LABELS` にある。 */
 export const CLOSE_REASON_UNSET_LABEL = "まだ選んでいない";

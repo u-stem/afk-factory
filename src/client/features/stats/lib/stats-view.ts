@@ -1,4 +1,8 @@
 import {
+  REVIEW_ROW_LABELS,
+  reviewFindingRowLabel,
+} from "@/client/features/stats/lib/review-labels";
+import {
   averageText,
   durationParts,
   durationText,
@@ -14,7 +18,10 @@ import {
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
   METRIC_LABELS,
+  REVIEW_METRIC_LABELS,
+  reviewWithMustLabel,
 } from "@/shared/metrics-text";
+import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
 
 /** 画面の上に大きく並べる数字1つ。 */
 export type StatTile = {
@@ -106,13 +113,85 @@ function closeReasonRows(metrics: Metrics): DetailRow[] {
     }));
 }
 
+// レビューの回数、費用、時間の行。レビューがなくても、行は残す。
+function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
+  return [
+    row("review.count", REVIEW_METRIC_LABELS.count, String(reviews.count)),
+    row(
+      "review.executedCount",
+      REVIEW_ROW_LABELS.executedCount,
+      String(reviews.executedCount),
+    ),
+    row(
+      "review.readOnlyCount",
+      REVIEW_ROW_LABELS.readOnlyCount,
+      String(reviews.readOnlyCount),
+    ),
+    row(
+      "review.costUsdPerReview",
+      REVIEW_METRIC_LABELS.costUsdPerReview,
+      usdText(reviews.costUsdPerReview),
+    ),
+    row(
+      "review.costUsdPerExecutedReview",
+      REVIEW_ROW_LABELS.costUsdPerExecutedReview,
+      usdText(reviews.costUsdPerExecutedReview),
+    ),
+    row(
+      "review.costUsdPerReadOnlyReview",
+      REVIEW_ROW_LABELS.costUsdPerReadOnlyReview,
+      usdText(reviews.costUsdPerReadOnlyReview),
+    ),
+    row(
+      "review.activeMsPerReview",
+      REVIEW_METRIC_LABELS.activeMsPerReview,
+      durationText(reviews.activeMsPerReview),
+    ),
+  ];
+}
+
+// 指摘の件数と割合の行。印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
+// 先頭の「指摘を数えたレビュー」は、2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
+function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
+  return [
+    row(
+      "finding.base",
+      REVIEW_ROW_LABELS.findingBase,
+      String(reviews.withoutFindings.denominator),
+    ),
+    row(
+      "finding.total",
+      REVIEW_METRIC_LABELS.findingTotal,
+      String(reviews.findingTotal),
+    ),
+    ...REVIEW_FINDING_LABELS.map((label) =>
+      row(
+        `finding.${label}`,
+        reviewFindingRowLabel(label),
+        String(reviews.findingCounts[label]),
+      ),
+    ),
+    row(
+      "finding.withoutFindings",
+      REVIEW_METRIC_LABELS.withoutFindings,
+      ratioRowText(reviews.withoutFindings),
+    ),
+    row(
+      "finding.withMust",
+      reviewWithMustLabel(),
+      ratioRowText(reviews.withMust),
+    ),
+  ];
+}
+
 /**
- * 明細の、3つのまとまりを作る。上の4つの数字に出さない数字が並ぶ。
+ * 明細の、5つのまとまりを作る。上の4つの数字に出さない数字が並ぶ。
  *
  * 閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
+ * レビューの2つのまとまりは、レビューがなくても、行をすべて残す。
  *
  * @param metrics 期間の数字。
- * @returns 「PR」「マージの後」「流れ」のまとまり。
+ * @returns 「PR」「マージの後」「流れ」「レビュー」「指摘」のまとまり。
  */
 export function detailGroups(metrics: Metrics): readonly DetailGroup[] {
   return [
@@ -186,5 +265,7 @@ export function detailGroups(metrics: Metrics): readonly DetailGroup[] {
         ),
       ],
     },
+    { id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) },
+    { id: "findings", title: "指摘", rows: findingRows(metrics.reviews) },
   ];
 }
