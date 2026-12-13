@@ -133,7 +133,11 @@ describe("logRunOptions", () => {
   });
 
   test("calls a run that stopped for input a stop, not a failure", () => {
-    const stopped = run("a", 1, "failed", { id: "s", state: "unanswered" });
+    const stopped = run("a", 1, "failed", {
+      id: "s",
+      state: "unanswered",
+      hasAgentMessage: true,
+    });
 
     expect(logRunOptions([stopped])).toEqual([
       { id: "a", label: "1 回目 · 止まり" },
@@ -141,7 +145,11 @@ describe("logRunOptions", () => {
   });
 
   test("calls a run whose stop was closed a stop too", () => {
-    const closed = run("a", 1, "failed", { id: "s", state: "closed" });
+    const closed = run("a", 1, "failed", {
+      id: "s",
+      state: "closed",
+      hasAgentMessage: true,
+    });
 
     expect(logRunOptions([closed])).toEqual([
       { id: "a", label: "1 回目 · 止まり" },

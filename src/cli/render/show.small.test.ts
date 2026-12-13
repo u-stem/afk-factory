@@ -1320,7 +1320,7 @@ describe("renderDetail", () => {
       return run({
         result: "failed",
         failureKind: "checks_failed",
-        inputRequest: { id: "stop-1", state },
+        inputRequest: { id: "stop-1", state, hasAgentMessage: true },
       });
     }
 

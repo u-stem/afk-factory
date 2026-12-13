@@ -470,9 +470,37 @@ describe("createListRuns", () => {
           [],
           [stop],
         )("item-1")?.map((run) => run.inputRequest),
-      ).toEqual([{ id: "input-1", state }]);
+      ).toEqual([{ id: "input-1", state, hasAgentMessage: false }]);
     },
   );
+
+  test("says that the stop has the last message of the agent", () => {
+    const stop: InputRequest = { ...STOP, agentMessage: "Which one?" };
+
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [stop],
+      )("item-1")?.map((run) => run.inputRequest?.hasAgentMessage),
+    ).toEqual([true]);
+  });
+
+  test("does not give the body of the last message of the agent", () => {
+    const stop: InputRequest = { ...STOP, agentMessage: "Which one?" };
+
+    expect(
+      listRuns(
+        [],
+        [],
+        new Map(),
+        [],
+        [stop],
+      )("item-1")?.map((run) => run.inputRequest),
+    ).toEqual([{ id: "input-1", state: "unanswered", hasAgentMessage: true }]);
+  });
 
   test("gives no stop to a run that another run stopped at", () => {
     const other: InputRequest = { ...STOP, runId: "run-9" };
