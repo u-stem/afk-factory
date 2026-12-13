@@ -45,6 +45,8 @@ export type PullRequestSnapshot = {
   readonly isCrossRepository: boolean;
   /** PR の先頭のコミット。 */
   readonly headSha: string;
+  /** PR の取り込み先のブランチの名前。GitHub が返さなかったときは null。変更の要約の範囲を決めるだけに使い、レビューの判断には使わない。 */
+  readonly baseRefName: string | null;
   /** PR があるリポジトリの、GitHub が返した ID(GraphQL のノードの ID)。 */
   readonly repositoryId: string;
   /** PR があるリポジトリの、GitHub が返した正式な表記(`owner/name`)。投稿は、記録した名前と同じときだけ書く。リポジトリが、名前を変えたか、作り直されたときに、別の場所へ書かないため。 */

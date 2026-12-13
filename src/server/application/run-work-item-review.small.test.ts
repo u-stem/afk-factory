@@ -5,6 +5,7 @@ import type {
   AgentRequest,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
   GithubReviewPullRequests,
@@ -34,6 +35,7 @@ import {
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   REVIEW_EXECUTE_PROMPT,
 } from "@/server/application/run-work-item-review-prompts";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -153,6 +155,7 @@ const OWN: PullRequestSnapshot = {
   authorId: "U_me",
   isCrossRepository: false,
   headSha: HEAD,
+  baseRefName: "main",
   repositoryId: REPOSITORY_ID,
   repositoryName: "acme/blog",
   bodyEditedByOther: false,
@@ -251,6 +254,8 @@ const SAFE = { safeToExecute: true, reason: "Only the tests run." };
 const UNSAFE = { safeToExecute: false, reason: "The build script is odd." };
 
 const OK_HEAD = { ok: true, sha: HEAD } as const;
+const BASE_TIP = "d".repeat(40);
+const MERGE_BASE = "e".repeat(40);
 
 type Options = {
   run?: Run;
@@ -299,6 +304,16 @@ type Options = {
   repositoryStage?: Partial<StageExtensions>;
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
   rereview?: RereviewContext;
+  /** 変更の要約の範囲。省くと、取り込み先の先頭と PR の先頭に、共通の祖先がない。 */
+  range?: {
+    readonly mergeBase: string;
+    readonly diff: readonly TreeDiffEntry[];
+    readonly diffFails?: boolean;
+  };
+  /** 変更の要約を読んでいる間に、実行を止める(一時停止と中止が使う合図)か。 */
+  stopsWhileReading?: boolean;
+  /** 変更の要約を実行に書けないか。 */
+  summaryWriteFails?: boolean;
 };
 
 function setUp(options: Options = {}) {
@@ -313,6 +328,9 @@ function setUp(options: Options = {}) {
     keyof ReviewExecution | "reads"
   >[] = [];
   const reads: string[] = [];
+  const logged: [string, unknown][] = [];
+  const syncs: (string | undefined)[] = [];
+  const control = createRunControl();
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
   const adopted: [string, Date][] = [];
@@ -357,6 +375,12 @@ function setUp(options: Options = {}) {
             }
           : undefined,
       update: (_id, changes) => {
+        if (changes.changeSummary !== undefined) {
+          if (options.summaryWriteFails === true) {
+            throw new Error("database is locked");
+          }
+          events.push("summary");
+        }
         updates.push(changes);
         return true;
       },
@@ -396,10 +420,18 @@ function setUp(options: Options = {}) {
     },
     settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     git: {
-      sync: async () =>
-        options.syncFails === true
-          ? { ok: false, detail: "offline" }
-          : { ok: true, defaultBranch: "trunk", sha: SHA },
+      sync: async (_repository, branch) => {
+        syncs.push(branch);
+        if (options.syncFails === true) {
+          return { ok: false, detail: "offline" };
+        }
+        return {
+          ok: true,
+          defaultBranch: "trunk",
+          sha: SHA,
+          ...(branch === undefined ? {} : { branchHead: BASE_TIP }),
+        };
+      },
       branchTaken: async () => false,
       readFile: async (_fullName, _sha, path) =>
         path === CONFIG_PATH ? "config" : undefined,
@@ -443,7 +475,11 @@ function setUp(options: Options = {}) {
       writePatch: async () => {
         inspected.push("writePatch");
       },
-      treeDiff: async () => [],
+      treeDiff: async () => {
+        if (options.stopsWhileReading === true) control.stop(RUN.id);
+        if (options.range?.diffFails === true) throw new Error("git failed");
+        return options.range?.diff ?? [];
+      },
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
       blobSizes: async () => new Map(),
@@ -455,7 +491,7 @@ function setUp(options: Options = {}) {
       supportsMergeResolution: async () => true,
       changedPaths: async () => [],
       isAncestor: async () => false,
-      mergeBase: async () => undefined,
+      mergeBase: async () => options.range?.mergeBase,
       fetchPullRequestHead: async (repository, number) => {
         events.push("fetchPullRequestHead");
         fetched.push([repository, number]);
@@ -567,12 +603,14 @@ function setUp(options: Options = {}) {
     status: { recordRateLimit: () => {} },
     clock: { now: () => NOW },
     cleanups: { schedule: () => {}, take: () => undefined },
-    control: createRunControl(),
+    control,
     pullRequestConflicts: { set: () => undefined },
     findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
-    logError: () => {},
+    logError: (message, error) => {
+      logged.push([message, error]);
+    },
     readProductStage: async () => ({
       ok: true,
       stage: options.productStage ?? PRODUCT_STAGE,
@@ -650,6 +688,8 @@ function setUp(options: Options = {}) {
     written,
     recorded,
     reads,
+    logged,
+    syncs,
     settled,
     fetched,
     adopted,
@@ -1777,6 +1817,284 @@ describe("a review that may run the code", () => {
     await world.start();
 
     expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+  });
+
+  describe("the change summary of a review", () => {
+    const TRUNK: PullRequestSnapshot = { ...OWN, baseRefName: "trunk" };
+    const DIFF: readonly TreeDiffEntry[] = [
+      {
+        status: "M",
+        path: "package.json",
+        oldMode: "100644",
+        newMode: "100644",
+        oldOid: null,
+        newOid: null,
+        added: 2,
+        deleted: 1,
+      },
+      {
+        status: "A",
+        path: "src/cache.ts",
+        oldMode: "000000",
+        newMode: "100644",
+        oldOid: null,
+        newOid: null,
+        added: 10,
+        deleted: 0,
+      },
+    ];
+    const RANGE = { mergeBase: MERGE_BASE, diff: DIFF };
+    const SUMMARY: ChangeSummary = {
+      fileCount: 2,
+      addedLines: 12,
+      deletedLines: 1,
+      binaryFileCount: 0,
+      flags: [{ kind: "dependencies", count: 1 }],
+    };
+
+    // 関数を持たない、エージェントへの依頼の中身。
+    function promptsOf(requests: readonly AgentRequest[]) {
+      return requests.map(({ onInit: _onInit, ...rest }) => rest);
+    }
+
+    // 変更の要約を除いた、実行への書き込み。
+    function withoutSummary(updates: readonly RunChanges[]) {
+      return updates
+        .map(({ changeSummary: _changeSummary, ...rest }) => rest)
+        .filter((rest) => Object.keys(rest).length > 0);
+    }
+
+    test("is written on the run from the diff between the merge base and the head", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.latest().changeSummary).toEqual(SUMMARY);
+    });
+
+    test("is written for a pull request from a fork in the same way", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: { ...TRUNK, isCrossRepository: true } }],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.latest().changeSummary).toEqual(SUMMARY);
+    });
+
+    test("is written before the preparation is recorded", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.events.indexOf("summary")).toBeLessThan(
+        world.events.indexOf("record"),
+      );
+    });
+
+    test("does not fetch the base branch, whatever it is", async () => {
+      const world = setUp({
+        snapshots: [
+          { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
+        ],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.syncs).toEqual([undefined]);
+    });
+
+    test.each<[string, Partial<Parameters<typeof setUp>[0]>]>([
+      [
+        "the name of the base branch is unknown",
+        {
+          snapshots: [{ ok: true, value: { ...TRUNK, baseRefName: null } }],
+          range: RANGE,
+        },
+      ],
+      [
+        "the base branch is not the default branch",
+        {
+          snapshots: [
+            { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
+          ],
+          range: RANGE,
+        },
+      ],
+      [
+        "there is no merge base",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+        },
+      ],
+      [
+        "the diff cannot be read",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: { ...RANGE, diffFails: true },
+        },
+      ],
+      [
+        "the write fails",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: RANGE,
+          summaryWriteFails: true,
+        },
+      ],
+    ])("is not written when %s", async (_case, options) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.latest().changeSummary).toBeUndefined();
+    });
+
+    test("is not logged when the base branch is not the default branch", async () => {
+      const world = setUp({
+        snapshots: [
+          { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
+        ],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.logged).toEqual([]);
+    });
+
+    test.each<[string, Partial<Parameters<typeof setUp>[0]>, string]>([
+      [
+        "the diff cannot be read",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: { ...RANGE, diffFails: true },
+        },
+        "Failed to read the change summary of review run run-1:",
+      ],
+      [
+        "the write fails",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: RANGE,
+          summaryWriteFails: true,
+        },
+        "Failed to write the change summary of review run run-1:",
+      ],
+    ])("is logged when %s", async (_case, options, message) => {
+      const world = setUp(options);
+
+      await world.start();
+
+      expect(world.logged.map(([logged]) => logged)).toEqual([message]);
+    });
+
+    test("still reaches the report when the write fails", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+        summaryWriteFails: true,
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+    });
+
+    test("stops the flow without recording the preparation when the run is stopped during the read", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+        stopsWhileReading: true,
+      });
+
+      await world.start();
+
+      expect(world.recorded).toEqual([]);
+    });
+
+    test("writes no summary when the run is stopped during the read", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+        stopsWhileReading: true,
+      });
+
+      await world.start();
+
+      expect(world.latest().changeSummary).toBeUndefined();
+    });
+
+    test("leaves the review as it is when the diff cannot be read", async () => {
+      const without = setUp({ snapshots: [{ ok: true, value: TRUNK }] });
+      const failing = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: { ...RANGE, diffFails: true },
+      });
+
+      await without.start();
+      await failing.start();
+
+      expect({
+        updates: withoutSummary(failing.updates),
+        events: failing.events,
+        requests: promptsOf(failing.requests),
+        recorded: failing.recorded,
+        statuses: failing.statuses,
+        commands: failing.commands,
+      }).toEqual({
+        updates: withoutSummary(without.updates),
+        events: without.events,
+        requests: promptsOf(without.requests),
+        recorded: without.recorded,
+        statuses: without.statuses,
+        commands: without.commands,
+      });
+    });
+
+    test("leaves the review as it is when it is written", async () => {
+      const without = setUp({ snapshots: [{ ok: true, value: TRUNK }] });
+      const written = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+      });
+
+      await without.start();
+      await written.start();
+
+      expect({
+        updates: withoutSummary(written.updates),
+        requests: promptsOf(written.requests),
+        recorded: written.recorded,
+        statuses: written.statuses,
+        commands: written.commands,
+      }).toEqual({
+        updates: withoutSummary(without.updates),
+        requests: promptsOf(without.requests),
+        recorded: without.recorded,
+        statuses: without.statuses,
+        commands: without.commands,
+      });
+    });
+
+    test("still reaches the report when the diff cannot be read", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: { ...RANGE, diffFails: true },
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+    });
   });
 });
 

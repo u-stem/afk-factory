@@ -251,6 +251,7 @@ const SNAPSHOT: PullRequestSnapshot = {
   authorId: "U_alice",
   isCrossRepository: false,
   headSha: "a".repeat(40),
+  baseRefName: "main",
   repositoryId: "R_1",
   repositoryName: "acme/blog",
   bodyEditedByOther: false,

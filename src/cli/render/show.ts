@@ -559,6 +559,14 @@ function changeSummaryNote(run: Safe<Run>): string | undefined {
     : changeSummaryLine(run.changeSummary);
 }
 
+// 回の下に添える行を、あるものだけ、点でつなぐ。1つもなければ undefined。
+function joinedNotes(
+  ...notes: readonly (string | undefined)[]
+): string | undefined {
+  const present = notes.filter((note) => note !== undefined);
+  return present.length === 0 ? undefined : present.join(" · ");
+}
+
 // 実行の結果の色。失敗は赤にする。止まりは赤にせず、入力待ちの節の見出しと同じ太字にする。人の答えを待つ質問なので、事故の色にしない。
 function runResultPaint(
   run: Safe<Run>,
@@ -583,12 +591,12 @@ function runRow(
     formatUsd(run.costUsd),
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
   ].join(" · ");
-  // 失敗か一時停止の理由と、指摘を渡したかの行と、push した変更の要約の行は、同じ回に並ばない。
-  // 要約は、push した成功の実行だけが持ち、指摘を渡す判断は、レビューの実行だけが持つ。
+  // 失敗か一時停止の理由は、その回の行を1つだけで使う。
+  // 指摘を渡したかの行と、変更の要約の行は、両方あれば、点でつなぐ。指摘の行が先である。
+  // 要約は、push した実行と、レビューの実行が持つ。指摘を渡す判断は、レビューの実行だけが持つ。
   const reason =
     runReason(run, env) ??
-    handoffNote(run, originItem) ??
-    changeSummaryNote(run);
+    joinedNotes(handoffNote(run, originItem), changeSummaryNote(run));
   return {
     cells: [
       { text: `${run.attempt} 回目`, paint: style.dim },

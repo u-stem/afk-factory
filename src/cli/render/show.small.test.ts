@@ -213,6 +213,61 @@ describe("renderDetail", () => {
       );
     });
 
+    test("says the same under a review of the pull request of someone else", () => {
+      const lines = show(
+        detail({ kind: "review" }),
+        [run({ result: "succeeded", changeSummary: SUMMARY })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+      );
+    });
+
+    test("puts the line of the findings first and joins the summary to it", () => {
+      const lines = show(
+        detail({
+          kind: "review",
+          originItem: {
+            id: "0192ce07-0000-7000-8000-000000000018",
+            number: 18,
+          },
+        }),
+        [
+          run({
+            result: "succeeded",
+            handoff: { outcome: "handed_off", findingCount: 3 },
+            changeSummary: SUMMARY,
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "                指摘 3 件を #18 の修正に渡しました · 変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+      );
+    });
+
+    test("leaves the row to the reason of a failure", () => {
+      const lines = show(
+        detail({ kind: "review" }),
+        [
+          run({
+            result: "failed",
+            failureKind: "agent_error",
+            changeSummary: SUMMARY,
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("変更 12 ファイル");
+    });
+
     test("says nothing for a run that did not record it", () => {
       const lines = show(
         detail({ kind: "feature" }),

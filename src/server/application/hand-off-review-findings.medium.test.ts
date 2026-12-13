@@ -212,6 +212,7 @@ function snapshot(
     authorId: "U_me",
     isCrossRepository: false,
     headSha: HEAD,
+    baseRefName: "main",
     repositoryId: "R_1",
     repositoryName: "acme/blog",
     bodyEditedByOther: false,
