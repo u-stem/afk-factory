@@ -28,7 +28,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       throw failure(
         REVIEW_POST_CONFLICT_TEXTS[result.reason],
         result.reason === "head_moved"
-          ? `何も変えていません。afkctl retry ${item.number} でレビューをもう一度行えます。`
+          ? `何も変えていません。やり直すには afkctl retry ${item.number} を実行してください。`
           : `何も変えていません。afkctl show ${item.number} で今の状態を読んでください。`,
       );
     case "ok":
