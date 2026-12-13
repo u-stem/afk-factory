@@ -30,8 +30,25 @@ describe("addedNoticeText", () => {
     expect(addedNoticeText(27)).not.toContain("#");
   });
 
-  test("tells that later edits of the Issue are not picked up", () => {
-    expect(addedNoticeText(27)).toContain("作業項目には反映しません");
+  test("tells that later edits and comments are told to the user of the factory", () => {
+    expect(addedNoticeText(27)).toContain(
+      "\n足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。\n",
+    );
+  });
+
+  test("tells that the work item is not updated by itself, on its own line at the end", () => {
+    expect(
+      addedNoticeText(27).endsWith("\n作業項目には自動では反映しません。"),
+    ).toBe(true);
+  });
+
+  test("is the marker and three lines", () => {
+    expect(addedNoticeText(27).split("\n")).toEqual([
+      FACTORY_POST_MARKER,
+      "afk-factory がこの Issue を作業項目 27 として足しました。",
+      "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
+      "作業項目には自動では反映しません。",
+    ]);
   });
 
   test("does not tell where the factory runs", () => {
