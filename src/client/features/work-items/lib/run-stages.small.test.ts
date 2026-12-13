@@ -114,6 +114,10 @@ describe("stageProgress", () => {
     expect(states("verifying", "succeeded")).toEqual(["done", "done", "done"]);
   });
 
+  test("ends a succeeded run at the implementing stage without the verifying and pull request stages", () => {
+    expect(states("implementing", "succeeded")).toEqual(["done", "done"]);
+  });
+
   test("keeps the stages after the pull request stage for a run that reached it", () => {
     expect(states("publishing", "succeeded", LONG_STAGES)).toEqual([
       "done",
@@ -156,6 +160,7 @@ describe("stageProgress", () => {
     ["failed", "implementing", "failed", "実装", "2/4"],
     ["succeeded", "publishing", "succeeded", "PR", "4/4"],
     ["succeeded without publishing", "verifying", "succeeded", "検証", "3/3"],
+    ["succeeded at implementing", "implementing", "succeeded", "実装", "2/2"],
   ])(
     "names the stage to show and its position (%s)",
     (_case, phase, result, label, position) => {

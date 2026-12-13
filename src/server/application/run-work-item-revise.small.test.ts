@@ -1422,12 +1422,34 @@ describe("a revision run", () => {
       expect([world.commands, world.leakScans]).toEqual([["bun install"], []]);
     });
 
-    test("stops at the verifying phase and never enters the publishing phase", async () => {
+    test("stays in the implementing phase and never enters the verifying phase", async () => {
       const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
 
       await world.start();
 
-      expect(world.latest().phase).toBe("verifying");
+      expect(world.latest().phase).toBe("implementing");
+    });
+
+    test("ends succeeded in the implementing phase", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect([world.latest().result, world.latest().phase]).toEqual([
+        "succeeded",
+        "implementing",
+      ]);
+    });
+
+    test("records implementing for the work and for the replies", async () => {
+      const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+        "implementing",
+        "implementing",
+      ]);
     });
 
     test("keeps the worktree and writes no patch", async () => {

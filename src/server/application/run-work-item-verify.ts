@@ -71,7 +71,7 @@ function toFixProblem(problem: Problem): FixProblem {
  * 通らなかった検証の名前は、変わったときに実行へ書く。次の検証で通れば、null に戻す。
  * worktree の HEAD が実行のブランチを指していなければ、ほかを確かめずに、ブランチへ戻らせる。
  * 確かめるのは HEAD のコミットで、push の前にはブランチの先頭がそれと同じかを確かめるので、違えば検証が通っても push できないため。
- * コミットがなければ、直させずに失敗にする。
+ * コミットがなければ、直させずに失敗にする。段階は、検証に進める前に確かめるので、そのときの実装(直しの後なら直し)のまま残す。
  * 修正の実行は、範囲の起点が HEAD の祖先でなければ(履歴を書き換えた)、検証のコマンドを流さずに、書き換える前へ戻らせる。
  *
  * 初期設定の項目は、検証のコマンドを、エージェントが書いた設定から読む(`findSetupProblems`)。読めない設定と、許していない変更も、直させる問題にする。
@@ -85,8 +85,11 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
   let fixCount = run.fixCount;
   let recordedCheck = run.failedCheck;
   for (;;) {
+    // 検証に進むのは、確かめるコミットがあるとき(か、ブランチを離れていて、戻らせるとき)だけである。
+    // コミットがなければ、段階を進める前に失敗にして、実装(か直し)で止まった実行として残す。
+    const state = await inspectBranch(context);
     setPhase(context, "verifying");
-    const { problems, commits, head, config } = await verify(context);
+    const { problems, commits, head, config } = await verify(context, state);
     // git の確かめは止める合図を受けないので、止めた後に、直しを数えることも、PR の段階へ進むこともしないよう、ここで確かめる。
     context.stop.check();
     const failedCheck =
@@ -171,30 +174,59 @@ function shaList(commits: readonly Commit[]): string {
   return commits.map((commit) => commit.sha).join(" ");
 }
 
+// 検証に進む前に確かめた、worktree の HEAD の場所。
+type BranchState =
+  | { readonly kind: "away"; readonly current: string | null }
+  | {
+      readonly kind: "on";
+      readonly head: string;
+      readonly commits: readonly Commit[];
+    };
+
+// 検証に進めるかを決める。HEAD が実行のブランチを離れていれば、コミットは確かめない。
+// 離れていると、ブランチが空に見えても、エージェントはコミットしているかもしれないため。
+// HEAD は実行のブランチを指している。先頭は、そのブランチの参照から SHA で読み、以後は SHA だけで指す。
+// そのブランチにコミットがなければ、検証に進めず、`no_commits` で失敗にする。
+async function inspectBranch(context: RunContext): Promise<BranchState> {
+  const away = await headAway(context);
+  if (away !== undefined) return { kind: "away", current: away.current };
+  const head = await context.deps.git.branchHead(
+    context.worktree,
+    context.run.branch,
+  );
+  const commits = head === undefined ? [] : await commitsOf(context, head);
+  if (head === undefined || commits.length === 0) {
+    throw new RunFailure("no_commits", NO_COMMITS_DETAIL);
+  }
+  return { kind: "on", head, commits };
+}
+
 // 1回分の検証。問題がなければ、検証を通ったコミットの並びと HEAD のコミットも返す。
 // 設定は、検証に使ったもの。問題があるときは、使われない。
-async function verify(context: RunContext): Promise<{
+async function verify(
+  context: RunContext,
+  state: BranchState,
+): Promise<{
   problems: readonly Problem[];
   commits: string;
   head: string;
   config: VerifiedConfig;
 }> {
-  const away = await headAway(context);
-  if (away !== undefined) {
+  if (state.kind === "away") {
     const { branch } = context.run;
     const back = `switch back to ${branch} and bring your commits to it`;
     return {
       problems: [
         {
           kind: "checks_failed",
-          detail: `${awayText(branch, away.current)}: ${back}`,
+          detail: `${awayText(branch, state.current)}: ${back}`,
           // ブランチの名前はエージェントが決めたものなので、直させる文では、区切りの中だけで渡す。
-          ...(away.current === null
+          ...(state.current === null
             ? {}
             : {
                 fix: {
                   detail: `the worktree is not on the branch ${branch} (HEAD is on the branch in the tag below): ${back}`,
-                  currentBranch: away.current,
+                  currentBranch: state.current,
                 },
               }),
         },
@@ -204,15 +236,7 @@ async function verify(context: RunContext): Promise<{
       config: NO_CONFIG,
     };
   }
-  // HEAD は、実行のブランチを指している。先頭は、そのブランチの参照から SHA で読み、以後は SHA だけで指す。
-  const head = await context.deps.git.branchHead(
-    context.worktree,
-    context.run.branch,
-  );
-  const commits = head === undefined ? [] : await commitsOf(context, head);
-  if (head === undefined || commits.length === 0) {
-    throw new RunFailure("no_commits", NO_COMMITS_DETAIL);
-  }
+  const { head, commits } = state;
   // 修正の実行は、PR のコミットを書き換えられない。起点が HEAD の祖先でなければ、検証のコマンドを流す前に、直させる。
   if (
     isRevision(context.run) &&
