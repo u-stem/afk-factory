@@ -584,7 +584,7 @@ function runRow(
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
   ].join(" · ");
   // 失敗か一時停止の理由と、指摘を渡したかの行と、push した変更の要約の行は、同じ回に並ばない。
-  // 要約は、push した成功の実行だけが持ち、指摘を渡す判断は、レビューの実行だけが持つ。
+  // 要約は、push した実行と、レビューの実行が持つ。レビューの実行が、指摘を渡したかの行も持つときは、その行を出し、要約は出さない。
   const reason =
     runReason(run, env) ??
     handoffNote(run, originItem) ??

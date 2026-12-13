@@ -24,6 +24,7 @@ import {
   reviewReportPrompt,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
+import { readReviewChangeSummary } from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import {
@@ -82,7 +83,8 @@ const SETUP_FAILED_REASON =
  *    取り込んだコミットが、読み直した先頭と違えば、少し待って、3回まで読み直す。それでも違えば失敗にする。PR が動いている間は、レビューしない
  * 4. PR の先頭のコミットから、手元のブランチと作業のフォルダを作る。信頼しない木として作る(`createWorktree`)。サブモジュールは取り出さない
  *    修正の後の再レビュー(`fix`)は、同意した先頭を書き換えずに、修正の実行が push したコミットにだけ、同意を延ばして方式を決める(`fixConsentedHead`)。延ばすのは、指摘を書いたレビューがコードを動かす方式で、修正の実行が、そのレビューした先頭から始まったときだけである。PR の先頭が、push したコミットと違えば、読むだけになる
- * 5. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
+ * 5. レビューする範囲の大きさと印を、変更の要約として実行に書く(`readReviewChangeSummary`)。記録するだけで、読めなければ書かず、準備はそのまま進める
+ * 6. 実行の記録(PR の先頭、設定のコミット、方式、きっかけ)を書く。再レビューは、受け取り待ちの印を消し、きっかけになった返信を、この記録に結ぶ(`PullRequestReviewStore.record`)
  * `setup` は、ここでは流さない。コードを動かしてよいと判断した後に、流す。
  *
  * @param flow 実行の流れ。
@@ -149,6 +151,18 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   }
   flow.workspace.current = { worktree, base: pinned.headSha };
   stop.check();
+  // レビューする範囲の大きさを、実行に残す。先頭は決めてあり、動かないので、読んでいる間に、確かめた状態は古くならない。
+  // 読めなければ、残さない。準備は、そのまま進める。一時停止から再開した実行は、準備し直さずに開き直すので、ここで書いておく。
+  const summary = await readReviewChangeSummary(flow, {
+    baseRefName: pinned.baseRefName,
+    defaultBranch: synced.defaultBranch,
+    defaultSha: configSha,
+    headSha: pinned.headSha,
+    protectedPaths: config?.protectedPaths ?? [],
+  });
+  stop.check();
+  if (summary !== undefined)
+    deps.runs.update(run.id, { changeSummary: summary });
   deps.reviews.record({
     id: deps.ids.generate(),
     pullRequestId: location.id,
@@ -194,7 +208,11 @@ async function pinPullRequest(
   flow: RunFlow,
   location: PullRequestTarget,
   fixConsentedHeadSha: string | null,
-): Promise<Pick<ReviewContext, "headSha" | "mode" | "viewerLogin">> {
+): Promise<
+  Pick<ReviewContext, "headSha" | "mode" | "viewerLogin"> & {
+    readonly baseRefName: string | null;
+  }
+> {
   const { deps, run, item, stop } = flow;
   for (let attempt = 1; ; attempt += 1) {
     const answer = await deps.reviewPullRequests.readPullRequest(location.id);
@@ -244,6 +262,7 @@ async function pinPullRequest(
     if (fetched.sha === snapshot.headSha) {
       return {
         headSha: fetched.sha,
+        baseRefName: snapshot.baseRefName,
         viewerLogin: snapshot.viewerLogin,
         mode: judgeReviewMode({
           authorId: snapshot.authorId,

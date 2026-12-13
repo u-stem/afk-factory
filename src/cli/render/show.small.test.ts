@@ -213,6 +213,19 @@ describe("renderDetail", () => {
       );
     });
 
+    test("says the same under a review of the pull request of someone else", () => {
+      const lines = show(
+        detail({ kind: "review" }),
+        [run({ result: "succeeded", changeSummary: SUMMARY })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+      );
+    });
+
     test("says nothing for a run that did not record it", () => {
       const lines = show(
         detail({ kind: "feature" }),
