@@ -903,27 +903,28 @@
 
 ### pull_request_reviews
 
-| 列                  | 型      | 意味                                                                                        |
-| ------------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `id`                | text    | 主キー。NOT NULL                                                                            |
-| `github_node_id`    | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー         |
-| `run_id`            | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                    |
-| `head_sha`          | text    | レビューした PR の先頭のコミット。NOT NULL                                                  |
-| `viewer_login`      | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                |
-| `config_sha`        | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                     |
-| `mode`              | text    | 方式。NOT NULL。値は `executing`、`read_only`                                               |
-| `trigger`           | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                              |
-| `executed`          | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                  |
-| `stop_reason`       | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                 |
-| `reads_started`     | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                |
-| `reads_audited`     | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                  |
-| `reads_total`       | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                            |
-| `reads_matched`     | integer | 道具を呼び、結果を受けた数。NOT NULL。既定値 0                                              |
-| `reads_outside`     | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                            |
-| `reads_unconfirmed` | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                              |
-| `reads_unknown`     | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                |
-| `draft_policy`      | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others` |
-| `created_at`        | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                        |
+| 列                  | 型      | 意味                                                                                           |
+| ------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `id`                | text    | 主キー。NOT NULL                                                                               |
+| `github_node_id`    | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー            |
+| `run_id`            | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                       |
+| `head_sha`          | text    | レビューした PR の先頭のコミット。NOT NULL                                                     |
+| `viewer_login`      | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                   |
+| `config_sha`        | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                        |
+| `mode`              | text    | 方式。NOT NULL。値は `executing`、`read_only`                                                  |
+| `trigger`           | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                                 |
+| `executed`          | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                     |
+| `stop_reason`       | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                    |
+| `reads_started`     | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                   |
+| `reads_audited`     | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                     |
+| `reads_total`       | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                               |
+| `reads_matched`     | integer | 道具を呼び、結果を受けた数。NOT NULL。既定値 0                                                 |
+| `reads_outside`     | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                               |
+| `reads_unconfirmed` | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                                 |
+| `reads_unknown`     | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                   |
+| `draft_policy`      | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`    |
+| `post_requested_at` | integer | 人が「GitHub に投稿する」を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`） |
+| `created_at`        | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                           |
 
 - レビューの実行1回につき、1行を持つ
   - 足すのは、準備で PR の先頭を決めたときである
@@ -940,6 +941,13 @@
   - `relabel`: 確認待ちの項目に、ラベルが付け直された
   - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが始めた
   - 自動の再レビューの上限は、新しい側から続く `reply` の数で数える（[limits.md](../factory/limits.md) の「自動の再レビューの上限」）
+- `post_requested_at` は、人が頼んだ印である
+  - 印があるレビューは、「レビューの投稿」が切れていても、見張りが書く（[pipeline.md](../factory/pipeline.md) の「人が頼む投稿」）
+  - 記録がなく、まだ頼んでいないとき、頼んだ時刻を書く
+  - 投稿しなかった記録を消して、頼み直したときも、書き換える
+  - 記録がなく、もう頼んであるときは、書き換えない
+  - 消さない
+  - 準備が行を書き換えても、触らない
 - `draft_policy` は、準備のときの設定の値である
   - 投稿のときの設定と比べて、厳しい方に合わせるため
   - 厳しさの順は、`all`、`others`、`none` である

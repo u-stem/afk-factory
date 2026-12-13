@@ -47,12 +47,14 @@ import {
   type InlineFinding,
   isFactoryReviewBody,
   judgePostMode,
+  judgeRequestedPost,
   pendingStatusDescription,
   placeFindings,
   REVIEW_DRAFT_WATCH_MS,
   REVIEW_POST_WINDOW_MS,
   REVIEW_STATUS_CONTEXT,
   type ReviewPostReason,
+  reviewPostWindowStart,
   STALE_REVIEW_POSTING_MS,
   statusDescription,
   strictestDraft,
@@ -72,7 +74,12 @@ type Next = "go" | "later" | "backoff" | "full";
 const DRAFT_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 // 1回の回の値。GitHub に書いた数と、読んだログイン名(回の間だけ覚える)。
-type Round = { writes: number; login: string | undefined };
+// `onlyRequested` は、「レビューの投稿」が切れていて、人が頼んだレビューの投稿だけを片付ける回か。
+type Round = {
+  writes: number;
+  login: string | undefined;
+  readonly onlyRequested: boolean;
+};
 
 /** 読んだ場所を確かめられなかった判定ごとの、止める理由。 */
 const READS_HELD_REASONS = {
@@ -87,9 +94,14 @@ const READS_HELD_REASONS = {
  * 書くのは、レビューの項目の結果だけである。承認も、変更の依頼もしない。送るときは `COMMENT` で、下書きは、あなたが GitHub で読んで送る。
  * 本文の枠と、行のコメントの枠は、ファクトリーが決める。エージェントの文は、Markdown のまま、枠の中に入れる(`PostTextPreparer.prepare`)。書き換えるものは、`docs/factory/pipeline.md` の「レビューの投稿」の本文の項に挙げた、決まったものだけである。
  * 書く先(リポジトリ、PR、コミット)は、保存した記録だけで決める。エージェントの文からは決めない。
- * 「PR のレビュー」と「レビューの投稿」の両方が切れている間は、何もしない。切れたことを見つけたら、投稿が入った時刻を忘れる。
+ * 「PR のレビュー」か「レビューの投稿」が切れている間は、何もしない。切れたことを見つけたら、投稿が入った時刻を忘れる。
  * 入った時刻(`ReviewPostStore.enabledAt`)より前に終わったレビューは、投稿せずに記録する(`before_enabled`)。
  * レビューが終わってから `REVIEW_POST_WINDOW_MS` を過ぎたものも、投稿せずに記録する(`window_expired`)。
+ * 例外は、人が「GitHub に投稿する」を頼んだレビュー(`PostableReview.requestedAt`)である。人が押したことが、この1件の同意なので、「レビューの投稿」が切れていても書く。入った時刻には縛られず、期間は、頼んだ時刻から数える。
+ * 「PR のレビュー」が切れていれば、頼んだレビューも書かない。頼みは残り、入れ直した回に、期間(頼んだ時刻から数える)の中なら書き、過ぎていれば `window_expired` にする。
+ * 項目を完了にしたら、頼みは取り下げたものとして、書かない(`ReviewPostStore.listPostable`)。書く関所(本文の関所、読んだ場所、秘密の値の走査、PR とラベルの確かめ、下書きにするか、書く数の上限、試し直し)は、ふつうの投稿と同じである。
+ * 頼んだ後に、PR の先頭がレビューした版から動いていれば、書かずに記録する(`head_moved`)。ふつうの投稿は、動いたと断って本文だけで書くが、人が頼んだ投稿は、今の PR についての文として読まれるためである。
+ * 「レビューの投稿」が切れている回は、頼んだレビューの後始末(ステータス、下書きの読み戻し、行のコメントの読み戻し)だけを流す。
  *
  * 1つのレビューは、次の順に進める。
  * 1. 試せない投稿(確かに断られて、待つ長さの前、もう確かめないと決めたもの)は、飛ばす。結果が分からない投稿(`unknown`)は、GitHub のあなたのレビューを読み、印を探す。見つかれば、書けたことにする。確かに書かれていなければ、書かれていない失敗にして、待つ長さの後に、試し直す。読み切れなければ、そのままにする。期間を過ぎても確かめられなければ、もう確かめない(`unknown_expired`)
@@ -353,6 +365,7 @@ export function createPostPullRequestReviews(deps: {
     return composeReviewBody({
       headSha: review.headSha,
       executed: review.report.executed,
+      readOnly: review.report.mode === "read_only",
       moved: spec.moved,
       postId: spec.postId,
       stopReason: rendered.stopReason,
@@ -371,6 +384,8 @@ export function createPostPullRequestReviews(deps: {
   async function settleStatuses(round: Round): Promise<Next> {
     const nowMs = deps.clock.now().getTime();
     for (const due of deps.store.listStatusDue()) {
+      // 「レビューの投稿」が切れている回は、人が頼んだ投稿のものだけを付ける。
+      if (round.onlyRequested && !due.requested) continue;
       // 成功を付ける直前に、あとから終わった、指摘のある報告がないかを確かめる。あれば、付けない。
       if (due.kind === "success" && deps.store.hasNewerFindings(due.postId)) {
         deps.store.recordStatus(due.postId, null);
@@ -419,6 +434,7 @@ export function createPostPullRequestReviews(deps: {
   async function watchDrafts(now: Date, round: Round): Promise<Next> {
     const sinceMs = now.getTime() - REVIEW_DRAFT_WATCH_MS;
     for (const draft of deps.store.listDrafts(sinceMs)) {
+      if (round.onlyRequested && !draft.requested) continue;
       const due = draftChecks.get(draft.postId);
       if (due !== undefined && now.getTime() < due) continue;
       draftChecks.set(draft.postId, now.getTime() + DRAFT_CHECK_INTERVAL_MS);
@@ -466,8 +482,11 @@ export function createPostPullRequestReviews(deps: {
     const now = deps.clock.now();
     // 確かに断られた投稿は、待つ長さの前に、読み直さない。もう確かめない投稿も、読まない。
     if (!canTryReviewPost(review.post, now)) return "go";
+    // 期間は、レビューが終わった時刻から数える。人が頼んだレビューは、頼んだ時刻から数える。
     const expired =
-      now.getTime() - review.finishedAt.getTime() > REVIEW_POST_WINDOW_MS;
+      now.getTime() -
+        reviewPostWindowStart(review.finishedAt, review.requestedAt).getTime() >
+      REVIEW_POST_WINDOW_MS;
     // 結果が分からない投稿は、書き直す前に、書かれていないかを確かめる。期間を過ぎても確かめられなければ、もう確かめない。
     if (review.post?.state === "unknown") {
       const outcome = await reconcile(review, postId, round);
@@ -481,7 +500,11 @@ export function createPostPullRequestReviews(deps: {
       return "go";
     }
     // 実行を始めた時刻で比べる。実行の間に投稿を入れても、その実行の結果は書かない。
-    if (review.startedAt.getTime() < enabledAt.getTime()) {
+    // 人が頼んだレビューは、頼んだこと自体が同意なので、さかのぼって書く。
+    if (
+      review.requestedAt === null &&
+      review.startedAt.getTime() < enabledAt.getTime()
+    ) {
       settle(review, postId, "skipped", "before_enabled");
       return "go";
     }
@@ -574,6 +597,14 @@ export function createPostPullRequestReviews(deps: {
       return "go";
     }
     const { snapshot } = checked;
+    // 人が頼んだ投稿は、先頭が動いていたら書かない。レビューは、古い版についての文である。
+    if (review.requestedAt !== null) {
+      const refused = judgeRequestedPost(snapshot, review.headSha);
+      if (refused !== null) {
+        settle(review, postId, "skipped", refused);
+        return "go";
+      }
+    }
     const moved = snapshot.headSha !== review.headSha;
 
     // 行のコメントにできるかを、GitHub の差分に照らして決める。先頭が動いたレビューは、差分を読まない。
@@ -601,7 +632,10 @@ export function createPostPullRequestReviews(deps: {
 
     // 書く直前の確かめ。設定が切れていないか。書く数の上限。間を空けて、PR を読み直す。
     const settings = deps.settings.get();
-    if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
+    if (
+      !settings.pullRequestReview ||
+      (!settings.pullRequestReviewPosting && review.requestedAt === null)
+    ) {
       return "go";
     }
     if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
@@ -793,17 +827,20 @@ export function createPostPullRequestReviews(deps: {
         `Marked ${abandoned} review post(s) as unknown: the server stopped before it wrote the result`,
       );
     }
-    // 「PR のレビュー」が切れている間も、投稿は何もしない。切れたことを見つけたら、入った時刻を忘れる。
+    // 「PR のレビュー」か「レビューの投稿」が切れている間は、ふつうの投稿は何もしない。切れたことを見つけたら、入った時刻を忘れる。
+    // 人が頼んだ投稿だけは、「レビューの投稿」が切れていても流す。「PR のレビュー」が切れていれば、それも流さない。
     if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
       deps.store.disable();
-      return;
     }
+    if (!settings.pullRequestReview) return;
+    const onlyRequested = !settings.pullRequestReviewPosting;
     if (now.getTime() < backoffUntilMs) return;
     const backoff = () => {
       backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
     };
     // 行のコメントを読み戻せなかった投稿を、先に読み直す。この回に書いた投稿を、続けて読み直さないため。
     for (const unread of deps.store.listUnreadComments()) {
+      if (onlyRequested && !unread.requested) continue;
       const next = await readBackComments(
         unread.postId,
         unread.repository,
@@ -815,7 +852,7 @@ export function createPostPullRequestReviews(deps: {
         return;
       }
     }
-    const round: Round = { writes: 0, login: undefined };
+    const round: Round = { writes: 0, login: undefined, onlyRequested };
     // 付ける予定のステータスと、書いた下書きの行き先を、先に片づける。
     const statuses = await settleStatuses(round).catch((): Next => "later");
     if (statuses === "backoff") {
@@ -828,10 +865,13 @@ export function createPostPullRequestReviews(deps: {
       return;
     }
 
-    const enabledAt = deps.store.enabledAt(now);
-    const reviews = deps.store.listPostable((reviewId) => {
-      deps.log(`Left out the review ${reviewId}: a stored row is not valid`);
-    });
+    // 切れている間は、入った時刻を書かない。人が頼んだレビューだけを流すので、この時刻は使われない。
+    const enabledAt = onlyRequested ? now : deps.store.enabledAt(now);
+    const reviews = deps.store
+      .listPostable((reviewId) => {
+        deps.log(`Left out the review ${reviewId}: a stored row is not valid`);
+      })
+      .filter((review) => !onlyRequested || review.requestedAt !== null);
     for (const review of reviews) {
       const hold = retries.get(review.reviewId);
       if (hold !== undefined && deps.clock.now().getTime() < hold.untilMs) {

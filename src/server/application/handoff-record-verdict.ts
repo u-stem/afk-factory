@@ -57,6 +57,7 @@ export function handoffVerdictFromRecords(
       post: postStandingForHandoff(
         candidate.post,
         settings.pullRequestReviewPosting,
+        candidate.postRequested,
       ),
       rounds: candidate.rounds,
       lastPushedSha:

@@ -28,6 +28,7 @@ import {
   attemptFigures,
   attemptPostNote,
   attemptPullRequestOf,
+  attemptRereviewLimitNote,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
@@ -198,19 +199,12 @@ function AttemptReportNote({
   );
 }
 
-// 結果が破棄されたレビューの回の見出しの下に付け足す、投稿の状態の一行(attemptPostNote)。書かれなかった理由を、回に残す。
-// 文は、結果のタブの「投稿」の行と同じにする。リンクは付けないので、押しても回は開閉する。
-function AttemptPostNote({ text }: { text: string }) {
-  return (
-    <p className="pt-0.5 text-[13px] text-muted-foreground">
-      <Phrases text={text} />
-    </p>
-  );
-}
-
-// レビューの回の見出しの下に付け足す、指摘を元の項目の修正に渡したかの一行(`reviewHandoffLine`)。
-// ファクトリーが作った PR のレビューだけに出す。リンクは付けないので、押しても回は開閉する。
-function AttemptHandoffNote({ text }: { text: string }) {
+// レビューの回の見出しの下に付け足す、小さな一行。リンクは付けないので、押しても回は開閉する。
+// 次の一行に使う。文は、結果のタブと `afkctl show` と同じ決まりから作る。
+// - 結果が破棄された回の、投稿の状態(`attemptPostNote`)
+// - 指摘を元の項目の修正に渡したか(`reviewHandoffLine`)
+// - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
+function AttemptNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
       <Phrases text={text} />
@@ -625,6 +619,7 @@ function Attempt({
     run.id,
   );
   const postNote = attemptPostNote(run, reportNote);
+  const limitNote = attemptRereviewLimitNote(run, newest);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
     originNumber === null
@@ -654,8 +649,9 @@ function Attempt({
                 note={reportNote}
               />
             )}
-            {postNote !== undefined && <AttemptPostNote text={postNote} />}
-            {handoffNote !== null && <AttemptHandoffNote text={handoffNote} />}
+            {postNote !== undefined && <AttemptNote text={postNote} />}
+            {handoffNote !== null && <AttemptNote text={handoffNote} />}
+            {limitNote !== undefined && <AttemptNote text={limitNote} />}
           </>
         }
         title={

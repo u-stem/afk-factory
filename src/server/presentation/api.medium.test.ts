@@ -320,6 +320,7 @@ beforeEach(() => {
       runs: runRepository,
       clock: systemClock,
     }),
+    requestReviewPost: async () => ({ ok: true }),
     acknowledgeIssueChanges: createAcknowledgeIssueChanges({
       workItems: repository,
       issues: createSqliteIssueIntakeStore(db, () => {}),

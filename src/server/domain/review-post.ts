@@ -86,8 +86,10 @@ type FallbackReason = "body_only" | "commit_rejected";
  * - `label_not_yours`: ラベルが、あなたが付けたものと確かめられない
  * - `repository_renamed`: 書く先のリポジトリの名前が、記録した名前と違う。作り直されたか、名前が変わった
  * - `waiting_expired`: 未送信のレビューを待つ間に、期間を過ぎた
+ * - `head_moved`: 人が投稿を頼んだ後に、PR の先頭が、レビューした版から動いていた。古い版についての文を、書かない
  */
 type SkippedReason =
+  | "head_moved"
   | "repository_renamed"
   | "waiting_expired"
   | "before_enabled"
@@ -150,6 +152,7 @@ const REVIEW_POST_REASONS: readonly string[] = [
   "label_not_yours",
   "repository_renamed",
   "waiting_expired",
+  "head_moved",
   "rejected",
   "rate_limited",
   "unknown_outcome",
@@ -268,6 +271,102 @@ export function isFinalReviewPost(post: ReviewPost): boolean {
     post.reason !== "rate_limited" &&
     post.attempts >= MAX_REVIEW_POST_ATTEMPTS
   );
+}
+
+// 人が頼めば、あとから投稿できる、投稿しなかった理由。投稿を試す前に決まった理由のうち、今は、決めた条件が外れているもの。
+// PR が閉じられたことなどの、世界の側の理由と、試して断られた理由は、頼んでも変わらないので、含めない。
+const REQUESTABLE_SKIPPED_REASONS: readonly ReviewPostReason[] = [
+  "before_enabled",
+  "window_expired",
+  "waiting_expired",
+];
+
+/**
+ * 人が頼む投稿(「GitHub に投稿する」)の、頼める状態。
+ *
+ * - `requestable`: 今、頼める
+ * - `requested`: もう頼んであり、見張りが書くのを待っている
+ * - `unavailable`: 頼めない
+ */
+export type ReviewPostRequestStanding =
+  "requestable" | "requested" | "unavailable";
+
+/**
+ * レビューの投稿を、人が頼めるかを、保存した記録だけから決める。
+ *
+ * 頼めるのは、書くつもりで試していないレビューだけである。
+ * - 記録がなく、「レビューの投稿」が切れている。入っていれば、見張りが書くので、頼まなくてよい
+ * - 投稿しなかった理由が、投稿が入る前に終わった(`before_enabled`)か、期間を過ぎた(`window_expired`、`waiting_expired`)
+ * 試して断られたか、結果が分からないか、関所が止めたか、PR の側の理由で投稿しなかったものは、今までの扱いのままにする。
+ * 記録がなく、すでに頼んであるレビューは、`requested` である。頼み直しは、何も変えない。
+ * 項目の状態、PR の今の姿は、ここでは見ない。呼ぶ側が確かめる。
+ *
+ * @param input `post` は投稿の記録。`requested` は、頼んだ印があるか。`postingOn` は、「レビューの投稿」が入っているか。
+ */
+export function reviewPostRequestStanding(input: {
+  readonly post: ReviewPost | null;
+  readonly requested: boolean;
+  readonly postingOn: boolean;
+}): ReviewPostRequestStanding {
+  const { post } = input;
+  if (post === null) {
+    if (input.requested) return "requested";
+    return input.postingOn ? "unavailable" : "requestable";
+  }
+  return isRequestableSkip(post) ? "requestable" : "unavailable";
+}
+
+/**
+ * 投稿しなかった記録が、人が頼めば投稿できる理由のものかを答える。
+ *
+ * @param post 投稿の記録。
+ */
+export function isRequestableSkip(post: ReviewPost): boolean {
+  return (
+    post.state === "skipped" &&
+    post.reason !== null &&
+    REQUESTABLE_SKIPPED_REASONS.includes(post.reason)
+  );
+}
+
+/**
+ * 人が頼んだ投稿を、PR の今の姿に照らして、書いてよいかを決める。
+ *
+ * PR が開いていて、先頭がレビューした版のままであることを求める。
+ * 先頭が動いていれば、報告は古い版についてのものなので、書かない。「やり直す」でレビューをもう一度行う。
+ * 自動の投稿は、先頭が動いても、動いたと断って書く。人が頼んだ投稿は、今の PR についての文として読まれるので、書かない。
+ *
+ * @param pullRequest 読み直した PR の状態と先頭。
+ * @param reviewedHeadSha レビューした先頭のコミット。
+ * @returns 書いてよければ null。書かないなら、理由。
+ */
+export function judgeRequestedPost(
+  pullRequest: {
+    readonly state: "open" | "closed" | "merged";
+    readonly headSha: string;
+  },
+  reviewedHeadSha: string,
+): "pull_request_closed" | "pull_request_merged" | "head_moved" | null {
+  if (pullRequest.state === "closed") return "pull_request_closed";
+  if (pullRequest.state === "merged") return "pull_request_merged";
+  return pullRequest.headSha === reviewedHeadSha ? null : "head_moved";
+}
+
+/**
+ * 投稿する期間(`REVIEW_POST_WINDOW_MS`)の起点を返す。
+ *
+ * ふつうは、レビューが終わった時刻である。人が頼んだ投稿は、頼んだ時刻を、起点にする。古いレビューを、頼んだ後に、期間切れで、書けなくしないため。
+ *
+ * @param finishedAt レビューが終わった時刻。
+ * @param requestedAt 人が頼んだ時刻。頼んでいなければ null。
+ */
+export function reviewPostWindowStart(
+  finishedAt: Date,
+  requestedAt: Date | null,
+): Date {
+  return requestedAt !== null && requestedAt.getTime() > finishedAt.getTime()
+    ? requestedAt
+    : finishedAt;
 }
 
 /**
@@ -567,6 +666,8 @@ export type ReviewBodyInput = {
   readonly headSha: string;
   /** コードを動かして確かめたか。 */
   readonly executed: boolean;
+  /** 読むだけの方式か。真なら、コードを動かさない決まりの PR だったと、本文に書く。 */
+  readonly readOnly: boolean;
   /** コードを動かさなかった理由。なければ null。 */
   readonly stopReason: string | null;
   /** レビューの後に、PR の先頭が動いたか。 */
@@ -624,14 +725,18 @@ function findingPlace(finding: TextFinding): string[] {
   ];
 }
 
+// 方式の行。動かして確かめたか、読んだだけか。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
+// 動かすつもりで動かさなかったレビューは、理由を、別の節に書く(`stopReason`)。
+function methodLine(input: ReviewBodyInput): string {
+  if (input.executed) return "コードを動かして確かめました。";
+  return input.readOnly
+    ? "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です(ほかの人の PR、フォークの PR、同意した版から動いた PR など)。"
+    : "コードは動かさず読んだだけです。";
+}
+
 function buildBody(input: ReviewBodyInput, kept: number): string {
   const lines: string[] = [FACTORY_POST_MARKER];
-  lines.push(
-    `レビューしたコミット: \`${input.headSha}\``,
-    input.executed
-      ? "コードを動かして確かめました。"
-      : "コードは動かさず読んだだけです。",
-  );
+  lines.push(`レビューしたコミット: \`${input.headSha}\``, methodLine(input));
   if (input.moved) {
     lines.push(
       "レビューした後に PR の先頭が動きました。この文は上のコミットについてのものです。",

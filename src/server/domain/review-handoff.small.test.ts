@@ -293,15 +293,23 @@ describe("postStandingForHandoff", () => {
     ["waiting_pending_review", "waiting"],
     ["unknown", "waiting"],
   ])("answers for the state %s", (state, expected) => {
-    expect(postStandingForHandoff(state, true)).toBe(expected);
+    expect(postStandingForHandoff(state, true, false)).toBe(expected);
   });
 
   test("has not passed the gate without a record when the posting is off", () => {
-    expect(postStandingForHandoff(null, false)).toBe("unchecked");
+    expect(postStandingForHandoff(null, false, false)).toBe("unchecked");
   });
 
   test("waits without a record when the posting is on", () => {
-    expect(postStandingForHandoff(null, true)).toBe("waiting");
+    expect(postStandingForHandoff(null, true, false)).toBe("waiting");
+  });
+
+  test("waits without a record when a human asked for the post, even if the posting is off", () => {
+    expect(postStandingForHandoff(null, false, true)).toBe("waiting");
+  });
+
+  test("treats a post that a human asked for like any other post once it has a record", () => {
+    expect(postStandingForHandoff("posted", false, true)).toBe("passed");
   });
 });
 

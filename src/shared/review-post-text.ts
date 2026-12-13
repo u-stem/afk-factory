@@ -9,11 +9,27 @@ type ReviewPostRecord = NonNullable<ReviewPostView["post"]>;
 /** 結果の事実の欄で、GitHub への投稿の行の名前。 */
 export const REVIEW_POST_LABEL = "投稿";
 
+/** 投稿していないレビューを、人があとから GitHub に投稿するボタンの名前。 */
+export const REVIEW_POST_ASK_LABEL = "GitHub に投稿する";
+
 /** 結果の事実の欄で、再レビューの行の名前。 */
 export const REVIEW_RERUN_LABEL = "再レビュー";
 
 /** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
 export const REVIEW_READS_LABEL = "読んだ場所";
+
+// 人が投稿を頼んで、見張りがまだ書いていないときの文。
+const REQUESTED_SENTENCE = "投稿を受け付けました。次の回に書きます。";
+
+// 人が投稿を頼んだが、「PR のレビュー」が切れていて、見張りが流さないときの文。頼みは残る。
+const REQUESTED_REVIEW_OFF_SENTENCE =
+  "投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。";
+
+// 人が頼んだ投稿を、書けたときに、書けた文の後ろに添える文。
+const WRITTEN_AFTER_REQUEST_SENTENCE = "頼まれて、あとから書きました。";
+
+// 成功のコミットステータスを付けたときの文。ふつうの場合の文なので、画面の結果のタブは出さない(`reviewPostLine`)。
+const STATUS_SET_SENTENCE = "コミットステータスを付けました。";
 
 // 状態ごとの、最初の文。理由が要る状態は、理由ごとの文が決める。
 const STATE_SENTENCES: Readonly<
@@ -67,6 +83,8 @@ const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
     "投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
   window_expired:
     "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
+  head_moved:
+    "投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
   waiting_expired:
     "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
   repository_renamed:
@@ -101,8 +119,10 @@ function failedSentence(post: ReviewPostRecord): string {
 /**
  * 投稿の状態を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
  *
- * 記録がなければ、投稿が入っているか(`enabled`)で、2つの文に分ける。
+ * 記録がなければ、人が投稿を頼んであるか(`requested`)と、投稿が入っているか(`enabled`)で、3つの文に分ける。
+ * 頼んであれば、受け付けたことと、次の回に書くことを伝える。「PR のレビュー」が切れている間は、見張りが流さないので、入れると書くことを伝える。
  * 入っていなければ、「入っていない」ことを伝える。入っているが、記録がなければ、まだ書いていないことを伝える。
+ * 人が頼んだ投稿を書けたときは、あとから書いたことを添える。
  * 文は、状態ごとに、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
  * `url` は、書いたレビューへのリンク。記録に残せる URL だけを持つ(`trustedReviewUrl`)。
  *
@@ -115,14 +135,17 @@ export function reviewPostFacts(view: ReviewPostView): {
 } {
   const { post } = view;
   if (post === null) {
-    return {
-      lines: [
-        view.enabled
-          ? "まだ書いていません。次の回に書きます。"
-          : "書いていません。「レビューの投稿」が切れています。",
-      ],
-      url: null,
-    };
+    const line = (() => {
+      if (view.requested) {
+        return view.reviewOn
+          ? REQUESTED_SENTENCE
+          : REQUESTED_REVIEW_OFF_SENTENCE;
+      }
+      return view.enabled
+        ? "まだ書いていません。次の回に書きます。"
+        : "書いていません。「レビューの投稿」が切れています。";
+    })();
+    return { lines: [line], url: null };
   }
   const first = (() => {
     switch (post.state) {
@@ -145,10 +168,14 @@ export function reviewPostFacts(view: ReviewPostView): {
     }
   })();
   const note = post.reason === null ? undefined : POSTED_NOTES[post.reason];
+  const later =
+    view.requested && (post.state === "posted" || post.state === "posted_draft")
+      ? WRITTEN_AFTER_REQUEST_SENTENCE
+      : undefined;
   const status = (() => {
     switch (post.status) {
       case "success":
-        return "コミットステータスを付けました。";
+        return STATUS_SET_SENTENCE;
       case "pending":
         return "コミットステータスを保留に書き換えました。同じ版に指摘のあるレビューを書いたためです。";
       case "pending_failed":
@@ -160,12 +187,80 @@ export function reviewPostFacts(view: ReviewPostView): {
     }
   })();
   return {
-    lines: [first, note, status].flatMap((line) =>
+    lines: [first, later, note, status].flatMap((line) =>
       line === undefined ? [] : [line],
     ),
     // 捨てられた下書きへのリンクは、開いても何もないので、出さない。
     url: post.state === "discarded" ? null : post.url,
   };
+}
+
+/**
+ * レビューの報告が、GitHub に送られているかを答える。
+ *
+ * 送った(`posted`)投稿のときだけ、真である。リンクの有無は問わない。
+ * 未送信の下書き、書けなかった、止めた、投稿していない、記録がない投稿は、偽である。
+ * 画面は、真のときだけ、結果のタブを縮める。概要も確かめていないことも、GitHub のレビューにあるためである。
+ * `afkctl show` は、縮めない。端末には、報告を読む場所がほかにないためである。
+ *
+ * @param view 実行の、投稿の状態。レビューの実行でなければ null。
+ */
+export function reviewIsOnGithub(view: ReviewPostView | null): boolean {
+  return view?.post?.state === "posted";
+}
+
+/**
+ * 結果のタブの先頭に出す、投稿の文と、リンクを決める。
+ *
+ * 送った投稿は、ふつうの場合なので、何も出さない。リンクも出さない。右の欄の「追加元」が、PR を指す。
+ * ただし、ふつうでない添え書きは出す。指摘を本文にまとめたこと、あとから書いたこと、コミットステータスの失敗である。
+ * 送っていない投稿(投稿していない、頼んだ、待っている、止めた、書けなかった、下書き)は、`reviewPostFacts` の文とリンクを、そのまま出す。
+ * `afkctl show` は、`reviewPostFacts` で、すべての文を出す。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文の並びと、リンク。出すものがなければ、文は空で、リンクは null。
+ */
+export function reviewPostLine(view: ReviewPostView): {
+  readonly lines: readonly string[];
+  readonly url: string | null;
+} {
+  const facts = reviewPostFacts(view);
+  if (!reviewIsOnGithub(view)) return facts;
+  return {
+    lines: facts.lines.filter(
+      (line) => line !== STATE_SENTENCES.posted && line !== STATUS_SET_SENTENCE,
+    ),
+    url: null,
+  };
+}
+
+/**
+ * 読んだ場所の確かめの、ふつうでない場合の文を決める。
+ *
+ * 外を読んだとき、知らない形があったとき、確かめが届かなかったときだけ、文を返す。
+ * 作業のフォルダの中だけを読んだふつうの場合(と、確かめない実行)は、null を返す。ふつうの場合は、状況のタブの回が出す。
+ *
+ * @param view 実行の、投稿の状態。
+ */
+export function reviewReadsNote(view: ReviewPostView): string | null {
+  return view.readsCheck === "confined" ? null : reviewReadsText(view);
+}
+
+/**
+ * 返信が始める自動の再レビューが、上限に達したことの文を決める。
+ *
+ * 達した後の返信は、読まれず、再レビューも始まらない。人には、返信の後に何も起きない理由になるので、状況のタブの回が出す。
+ * 上限に達していないとき、返信が再レビューを始めない投稿(行のコメントがない、数が分からない)には、null を返す。
+ * 文は、`afkctl show` の「再レビュー」の行と同じである。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文。上限に達していなければ null。
+ */
+export function rereviewLimitNote(view: ReviewPostView): string | null {
+  const reachable = view.lineComments !== null && view.lineComments > 0;
+  return reachable && view.rereviewsLeft === 0
+    ? rereviewLimitSentence(view.rereviewLimit)
+    : null;
 }
 
 /**
@@ -232,6 +327,11 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
   ];
 }
 
+// 自動の再レビューが上限に達したときの文。
+function rereviewLimitSentence(limit: number): string {
+  return `自動の再レビューは上限の ${limit} 回に達しました。ラベルを付け直すとまた自動で始まります。`;
+}
+
 // 返信が再レビューを始める決まりの文。行のコメントがあるときだけ、回数を言う。
 function replyRule(view: ReviewPostView): readonly string[] {
   if (view.lineComments === null) return [];
@@ -239,7 +339,7 @@ function replyRule(view: ReviewPostView): readonly string[] {
     return [
       view.rereviewsLeft > 0
         ? `自動の再レビューはあと ${view.rereviewsLeft} 回までです。`
-        : `自動の再レビューは上限の ${view.rereviewLimit} 回に達しました。ラベルを付け直すとまた自動で始まります。`,
+        : rereviewLimitSentence(view.rereviewLimit),
       "再レビューが始まるのはファクトリーの行のコメントへの返信だけです。",
     ];
   }

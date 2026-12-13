@@ -16,6 +16,7 @@ import {
   pauseWorkItem,
   releaseWorkItem,
   requestConflictResolution,
+  requestReviewPost,
   resumeWorkItem,
   retryWorkItem,
   uncancelWorkItem,
@@ -31,6 +32,7 @@ import {
   itemActionFailureOf,
   uncancelFailureOf,
 } from "@/client/features/work-items/lib/item-actions";
+import { reviewPostFailureOf } from "@/client/features/work-items/lib/review-post-request";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import {
@@ -266,6 +268,65 @@ function resolveConflict(router: Router, id: string): Promise<void> {
 export function useResolveConflictAction(id: string): ActionControl {
   const router = useRouter();
   const send = useCallback(() => resolveConflict(router, id), [router, id]);
+  return useSerializedAction(send);
+}
+
+// 投稿を頼んでいる途中の項目は、重ねて頼まない。「もう一度試す」は、トーストが消えた後も押されうるので、モジュールで持つ。
+const requestReviewPostOnce = createKeyedSingleFlight<string>();
+
+// 投稿していないレビューを、あとから GitHub に投稿するよう頼む。失敗は、エラーのトーストで知らせる。
+// 頼んだ結果は、投稿の行の文が替わり、ボタンが消えることで伝わるので、トーストは出さない。
+// 結果を読んだ実行の ID を送る。やり直した後の新しい結果を、読まずに投稿しないため。
+function askReviewPost(
+  router: Router,
+  id: string,
+  runId: string,
+): Promise<void> {
+  return requestReviewPostOnce(id, async () => {
+    const result = await requestReviewPost(id, runId);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 押したボタンは、投稿の行の文が替わると、なくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = reviewPostFailureOf(result);
+    // 今の状態では頼めなかったときは、読み直して今の状態を出してから知らせる。
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    // 読み直した画面から、押したボタンが消えることがある。行き場を失ったフォーカスを、見出しへ移す。
+    focusMainHeadingIfLost();
+    if (failure.retry) {
+      notifyRetryableError(failure.message, () => {
+        void askReviewPost(router, id, runId);
+      });
+      return;
+    }
+    notifyError(failure.message);
+  });
+}
+
+/**
+ * 投稿していないレビューを、あとから GitHub に投稿するよう頼む操作を返す。結果のタブの「投稿」の行のボタンが使う。
+ *
+ * 人が読んだ結果の実行の ID(`runId`)を送る。やり直した後の新しい結果を、読まずに投稿しないため。
+ * 成功したら、読み直しを待って終える。トーストは出さない。投稿の行の文が替わり、ボタンが消えることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。今の状態では頼めなかったときは、読み直してから知らせる。
+ * GitHub で PR を読めなかったときと、通信かサーバーの失敗は、トーストに「もう一度試す」を置く。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 人が読んだ結果の実行の ID。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useRequestReviewPostAction(
+  id: string,
+  runId: string,
+): ActionControl {
+  const router = useRouter();
+  const send = useCallback(
+    () => askReviewPost(router, id, runId),
+    [router, id, runId],
+  );
   return useSerializedAction(send);
 }
 
