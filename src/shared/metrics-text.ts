@@ -1,0 +1,29 @@
+/**
+ * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
+ *
+ * どの数字を、どの期間に、どう数えるかの SSOT は `docs/guide/metrics.md` にある。ここは名前だけを持つ。
+ * 画面だけが使う言葉(節の見出し、凡例など)は、ここに置かない。
+ */
+export const METRIC_LABELS = {
+  pullRequestCount: "PR の件数",
+  mergedCount: "マージした",
+  closedCount: "閉じた",
+  mergedUntouched: "人の手を入れずにマージ",
+  mergedWithoutHumanCommits: "人がコミットを足さずにマージ",
+  revertedMerges: "マージ後に revert された割合",
+  postMergeCiFailures: "マージ後の CI が失敗した割合",
+  laterDefects: "後から不具合が見つかった割合",
+  averageFixCount: "直しの回数の平均",
+  stoppedRuns: "止まった割合",
+  retryCount: "やり直した回数",
+  medianMsToPullRequest: "登録から PR までの時間の中央値",
+  medianMsInReview: "確認待ちの時間の中央値",
+  costUsdPerMerge: "マージ1件あたりの費用",
+  activeMsPerMerge: "マージ1件あたりの動いていた時間",
+} as const;
+
+/** 閉じた PR のうち、閉じた理由をまだ選んでいないものの名前。選んだ理由の名前は `CLOSE_REASON_LABELS` にある。 */
+export const CLOSE_REASON_UNSET_LABEL = "まだ選んでいない";
+
+/** 出せない数字の印。 */
+export const METRIC_NONE_TEXT = "—";
