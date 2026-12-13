@@ -1,6 +1,8 @@
 import {
   REVIEW_ROW_LABELS,
+  REVIEW_TILE_LABELS,
   reviewFindingRowLabel,
+  reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
 import {
   averageText,
@@ -19,7 +21,6 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   REVIEW_METRIC_LABELS,
-  reviewWithMustLabel,
 } from "@/shared/metrics-text";
 import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
 
@@ -46,15 +47,18 @@ export type DetailGroup = {
   readonly rows: readonly DetailRow[];
 };
 
+/** 明細の列。広い幅では、列を左から並べる。列の中は、まとまりを上から並べる。 */
+export type DetailColumns = readonly (readonly DetailGroup[])[];
+
 /**
- * 画面の上に大きく並べる4つの数字を、並びの順に作る。
+ * 「PR」のタブの、画面の上に大きく並べる4つの数字を、並びの順に作る。
  *
  * 数字の意味と数え方は `docs/guide/metrics.md` にある。割合の見せ方は `ratioTile` が決める。
  *
  * @param metrics 期間の数字。
  * @returns 4つの数字。
  */
-export function statTiles(metrics: Metrics): readonly StatTile[] {
+export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
   const cost = metrics.costUsdPerMerge;
   return [
     {
@@ -81,6 +85,45 @@ export function statTiles(metrics: Metrics): readonly StatTile[] {
         cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
       // 値が「—」の数字には、小さな行を付けない。
       detail: cost === null ? undefined : `マージ ${metrics.mergedCount} 件`,
+    },
+  ];
+}
+
+/**
+ * 「レビュー」のタブの、画面の上に大きく並べる4つの数字を、並びの順に作る。
+ *
+ * 割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがあるので、明細の「指摘を数えたレビュー」の行が、その数を言う。
+ * 小さな行は、「PR 8 / 12」と同じ形で、「レビュー 7 / 12」と書く。名前を短くして、狭い幅でも1行に収める。
+ *
+ * @param metrics 期間の数字。
+ * @returns 4つの数字。
+ */
+export function reviewTiles(metrics: Metrics): readonly StatTile[] {
+  const { reviews } = metrics;
+  const cost = reviews.costUsdPerReview;
+  return [
+    {
+      id: "reviewCount",
+      label: REVIEW_METRIC_LABELS.count,
+      value: [{ text: String(reviews.count), kind: "amount" }],
+      detail: undefined,
+    },
+    {
+      id: "costUsdPerReview",
+      label: REVIEW_METRIC_LABELS.costUsdPerReview,
+      value:
+        cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
+      detail: undefined,
+    },
+    {
+      id: "withoutFindings",
+      label: REVIEW_TILE_LABELS.withoutFindings,
+      ...ratioTile(reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
+    },
+    {
+      id: "withMust",
+      label: reviewWithMustTileLabel(),
+      ...ratioTile(reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
     },
   ];
 }
@@ -113,10 +156,10 @@ function closeReasonRows(metrics: Metrics): DetailRow[] {
     }));
 }
 
-// レビューの回数、費用、時間の行。レビューがなくても、行は残す。
+// レビューの内訳、費用の内訳、時間の行。レビューがなくても、行は残す。
+// レビューの回数と、1回あたりの費用は、大きな数字に出すので、ここには置かない。
 function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
   return [
-    row("review.count", REVIEW_METRIC_LABELS.count, String(reviews.count)),
     row(
       "review.executedCount",
       REVIEW_ROW_LABELS.executedCount,
@@ -126,11 +169,6 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
       "review.readOnlyCount",
       REVIEW_ROW_LABELS.readOnlyCount,
       String(reviews.readOnlyCount),
-    ),
-    row(
-      "review.costUsdPerReview",
-      REVIEW_METRIC_LABELS.costUsdPerReview,
-      usdText(reviews.costUsdPerReview),
     ),
     row(
       "review.costUsdPerExecutedReview",
@@ -150,8 +188,9 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
   ];
 }
 
-// 指摘の件数と割合の行。印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
-// 先頭の「指摘を数えたレビュー」は、2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
+// 指摘の件数の行。印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
+// 先頭の「指摘を数えたレビュー」は、大きな数字の2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
+// 2つの割合は、大きな数字に出すので、ここには置かない。
 function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
   return [
     row(
@@ -171,101 +210,113 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
         String(reviews.findingCounts[label]),
       ),
     ),
-    row(
-      "finding.withoutFindings",
-      REVIEW_METRIC_LABELS.withoutFindings,
-      ratioRowText(reviews.withoutFindings),
-    ),
-    row(
-      "finding.withMust",
-      reviewWithMustLabel(),
-      ratioRowText(reviews.withMust),
-    ),
   ];
 }
 
 /**
- * 明細の、5つのまとまりを作る。上の4つの数字に出さない数字が並ぶ。
+ * 「PR」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
  *
+ * 左の列は「PR」、右の列は「マージの後」と「流れ」である。
  * 閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
- * レビューの2つのまとまりは、レビューがなくても、行をすべて残す。
  *
  * @param metrics 期間の数字。
- * @returns 「PR」「マージの後」「流れ」「レビュー」「指摘」のまとまり。
+ * @returns 左の列と右の列。
  */
-export function detailGroups(metrics: Metrics): readonly DetailGroup[] {
+export function pullRequestDetails(metrics: Metrics): DetailColumns {
   return [
-    {
-      id: "pullRequests",
-      title: "PR",
-      rows: [
-        row(
-          "pullRequestCount",
-          METRIC_LABELS.pullRequestCount,
-          String(metrics.pullRequestCount),
-        ),
-        row(
-          "mergedCount",
-          METRIC_LABELS.mergedCount,
-          String(metrics.mergedCount),
-        ),
-        row(
-          "mergedWithoutHumanCommits",
-          METRIC_LABELS.mergedWithoutHumanCommits,
-          ratioRowText(metrics.mergedWithoutHumanCommits),
-        ),
-        row(
-          "closedCount",
-          METRIC_LABELS.closedCount,
-          String(metrics.closedCount),
-        ),
-        ...(metrics.closedCount > 0 ? closeReasonRows(metrics) : []),
-      ],
-    },
-    {
-      id: "afterMerge",
-      title: "マージの後",
-      rows: [
-        row(
-          "revertedMerges",
-          METRIC_LABELS.revertedMerges,
-          ratioRowText(metrics.revertedMerges),
-        ),
-        row(
-          "postMergeCiFailures",
-          METRIC_LABELS.postMergeCiFailures,
-          ratioRowText(metrics.postMergeCiFailures),
-        ),
-        row(
-          "laterDefects",
-          METRIC_LABELS.laterDefects,
-          ratioRowText(metrics.laterDefects),
-        ),
-      ],
-    },
-    {
-      id: "flow",
-      title: "流れ",
-      rows: [
-        row(
-          "medianMsToPullRequest",
-          METRIC_LABELS.medianMsToPullRequest,
-          durationText(metrics.medianMsToPullRequest),
-        ),
-        row(
-          "averageFixCount",
-          METRIC_LABELS.averageFixCount,
-          averageText(metrics.averageFixCount),
-        ),
-        row("retryCount", METRIC_LABELS.retryCount, String(metrics.retryCount)),
-        row(
-          "activeMsPerMerge",
-          METRIC_LABELS.activeMsPerMerge,
-          durationText(metrics.activeMsPerMerge),
-        ),
-      ],
-    },
-    { id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) },
-    { id: "findings", title: "指摘", rows: findingRows(metrics.reviews) },
+    [
+      {
+        id: "pullRequests",
+        title: "PR",
+        rows: [
+          row(
+            "pullRequestCount",
+            METRIC_LABELS.pullRequestCount,
+            String(metrics.pullRequestCount),
+          ),
+          row(
+            "mergedCount",
+            METRIC_LABELS.mergedCount,
+            String(metrics.mergedCount),
+          ),
+          row(
+            "mergedWithoutHumanCommits",
+            METRIC_LABELS.mergedWithoutHumanCommits,
+            ratioRowText(metrics.mergedWithoutHumanCommits),
+          ),
+          row(
+            "closedCount",
+            METRIC_LABELS.closedCount,
+            String(metrics.closedCount),
+          ),
+          ...(metrics.closedCount > 0 ? closeReasonRows(metrics) : []),
+        ],
+      },
+    ],
+    [
+      {
+        id: "afterMerge",
+        title: "マージの後",
+        rows: [
+          row(
+            "revertedMerges",
+            METRIC_LABELS.revertedMerges,
+            ratioRowText(metrics.revertedMerges),
+          ),
+          row(
+            "postMergeCiFailures",
+            METRIC_LABELS.postMergeCiFailures,
+            ratioRowText(metrics.postMergeCiFailures),
+          ),
+          row(
+            "laterDefects",
+            METRIC_LABELS.laterDefects,
+            ratioRowText(metrics.laterDefects),
+          ),
+        ],
+      },
+      {
+        id: "flow",
+        title: "流れ",
+        rows: [
+          row(
+            "medianMsToPullRequest",
+            METRIC_LABELS.medianMsToPullRequest,
+            durationText(metrics.medianMsToPullRequest),
+          ),
+          row(
+            "averageFixCount",
+            METRIC_LABELS.averageFixCount,
+            averageText(metrics.averageFixCount),
+          ),
+          row(
+            "retryCount",
+            METRIC_LABELS.retryCount,
+            String(metrics.retryCount),
+          ),
+          row(
+            "activeMsPerMerge",
+            METRIC_LABELS.activeMsPerMerge,
+            durationText(metrics.activeMsPerMerge),
+          ),
+        ],
+      },
+    ],
+  ];
+}
+
+/**
+ * 「レビュー」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
+ *
+ * 左の列は「レビュー」、右の列は「指摘」である。
+ * レビューがなくても、行をすべて残す。
+ *
+ * @param metrics 期間の数字。
+ * @returns 左の列と右の列。
+ */
+export function reviewDetails(metrics: Metrics): DetailColumns {
+  return [
+    [{ id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) }],
+    [{ id: "findings", title: "指摘", rows: findingRows(metrics.reviews) }],
   ];
 }

@@ -37,6 +37,11 @@ function countText({ numerator, denominator }: Ratio): string {
   return `${numerator} / ${denominator}`;
 }
 
+// 大きな数字の小さな行では、「7 / 12」の途中で改行しない。狭い幅で、「7 /」と「12」に分かれるのを避ける。
+function unbreakable(text: string): string {
+  return text.replaceAll(" ", "\u00a0");
+}
+
 // 百分率にする。一部だけのときは、1 から 99 に収める。199 / 200 が「100%」に、1 / 200 が「0%」に丸まると、全部か 1 件もないように読めるため。
 function percent({ numerator, denominator }: Ratio): number {
   const rounded = Math.round((numerator / denominator) * 100);
@@ -52,7 +57,7 @@ function percent({ numerator, denominator }: Ratio): number {
  * - 分母が 5 以上: 「67%」。小さな行に、数えたものの名前と「8 / 12」を出す
  *
  * @param ratio 割合の分子と分母。
- * @param noun 数えたものの名前(「PR」「実行」)。小さな行に出す。
+ * @param noun 数えたものの名前(「PR」「実行」)。小さな行に出す。数の途中では改行しない。
  * @returns 大きな値と、小さな行(なければ undefined)。
  */
 export function ratioTile(
@@ -77,7 +82,7 @@ export function ratioTile(
       { text: String(percent(ratio)), kind: "amount" },
       { text: "%", kind: "unit" },
     ],
-    detail: `${noun} ${countText(ratio)}`,
+    detail: `${noun} ${unbreakable(countText(ratio))}`,
   };
 }
 

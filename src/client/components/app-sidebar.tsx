@@ -62,6 +62,7 @@ import {
   decideBrandFocus,
   decideDrawerCloseFocus,
 } from "@/client/lib/sidebar-focus";
+import { staysOnStats } from "@/client/lib/stats-path";
 import { cn } from "@/client/lib/utils";
 import { isWorkItemsPath } from "@/client/lib/work-items-path";
 
@@ -87,17 +88,19 @@ const item: Variants = {
 const MotionLink = createLink(m.a);
 
 /**
- * 一覧へ移るリンクの、押したときの扱い。すでにその一覧のどれかのタブにいるときは、動かさない。
+ * タブを持つ画面へ移るリンクの、押したときの扱い。すでにその画面のどれかのタブにいるときは、動かさない。
  *
- * 4つのタブは同じ画面で、一覧への行き先は、タブを決める前の根である。
+ * その画面への行き先は、タブを決める前の根である。
  * 押して根へ移ると、開くタブが替わるか、同じタブへ置き換わって、履歴に同じ画面が重なるため。
- * 開いている画面と、移る先として待っている画面の、どちらもその一覧のタブのときだけ動かさない(`staysOnList`)。
+ * 統計では、開いているタブと期間も失われる。
  * 別の画面へ移るのを待っている間に押したときは、動かして、その移動を取り消す。
  * 新しいタブで開くクリックなど、修飾キーつきは、ブラウザに任せる。
  *
- * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ * @param stays 開いている画面(解決済み。読み込みが済んでいなければ undefined)と、移る先として待っている画面のパスから、動かさないかを決める関数。
  */
-function useStayOnList(base: string) {
+function useStayOn(
+  stays: (resolved: string | undefined, target: string) => boolean,
+) {
   // 読み込みの間は、開いている画面は解決済みの位置、移る先は今の位置になる。
   const { resolved, target } = useRouterState({
     select: (state) => ({
@@ -107,10 +110,19 @@ function useStayOnList(base: string) {
     structuralSharing: true,
   });
   return (event: MouseEvent<HTMLAnchorElement>) => {
-    if (isPlainClick(event) && staysOnList(resolved, target, base)) {
+    if (isPlainClick(event) && stays(resolved, target)) {
       event.preventDefault();
     }
   };
+}
+
+/**
+ * 一覧へ移るリンクの、押したときの扱い。すでにその一覧のどれかのタブにいるときは、動かさない(`staysOnList`)。
+ *
+ * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
+ */
+function useStayOnList(base: string) {
+  return useStayOn((resolved, target) => staysOnList(resolved, target, base));
 }
 
 function Reveal({
@@ -341,8 +353,10 @@ function WorkItemsLink() {
 
 function StatsLink() {
   const matchRoute = useMatchRoute();
-  // 期間の問い合わせが付いても、選ばれた状態にする。
+  // 統計のどのタブでも、期間の問い合わせが付いても、選ばれた状態にする。
   const isActive = Boolean(matchRoute({ to: "/stats", fuzzy: true }));
+  // 統計のどちらのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
+  const stayOnStats = useStayOn(staysOnStats);
 
   return (
     <SidebarNavLink
@@ -350,6 +364,7 @@ function StatsLink() {
       icon={ChartColumnIcon}
       label="統計"
       isActive={isActive}
+      onClick={stayOnStats}
     />
   );
 }

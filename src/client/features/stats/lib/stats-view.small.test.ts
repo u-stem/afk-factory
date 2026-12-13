@@ -6,8 +6,11 @@ import {
 } from "@/client/features/stats/lib/metrics.test-support";
 import { NO_VALUE } from "@/client/features/stats/lib/stat-format";
 import {
-  detailGroups,
-  statTiles,
+  type DetailColumns,
+  pullRequestDetails,
+  pullRequestTiles,
+  reviewDetails,
+  reviewTiles,
 } from "@/client/features/stats/lib/stats-view";
 import type { Metrics } from "@/shared/api-types";
 
@@ -15,9 +18,9 @@ function textOf(value: readonly { readonly text: string }[]): string {
   return value.map((part) => part.text).join("");
 }
 
-describe("statTiles", () => {
+describe("pullRequestTiles", () => {
   test("lists the four headline numbers in order", () => {
-    expect(statTiles(metrics()).map((tile) => tile.label)).toEqual([
+    expect(pullRequestTiles(metrics()).map((tile) => tile.label)).toEqual([
       "人の手を入れずにマージ",
       "止まった割合",
       "確認待ちの時間の中央値",
@@ -26,23 +29,23 @@ describe("statTiles", () => {
   });
 
   test("shows the untouched merges as a percentage with what was counted", () => {
-    const [tile] = statTiles(metrics());
+    const [tile] = pullRequestTiles(metrics());
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "67%",
-      "PR 8 / 12",
+      "PR 8\u00a0/\u00a012",
     ]);
   });
 
   test("shows the stopped runs as a percentage when there are enough", () => {
-    const tile = statTiles(metrics())[1];
+    const tile = pullRequestTiles(metrics())[1];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "7%",
-      "実行 1 / 14",
+      "実行 1\u00a0/\u00a014",
     ]);
   });
 
   test("shows a small base as a count and names only what was counted", () => {
-    const tile = statTiles(
+    const tile = pullRequestTiles(
       metrics({ stoppedRuns: { numerator: 2, denominator: 3 } }),
     )[1];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
@@ -52,7 +55,7 @@ describe("statTiles", () => {
   });
 
   test("shows the median time in review in hours and minutes", () => {
-    const tile = statTiles(metrics())[2];
+    const tile = pullRequestTiles(metrics())[2];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "1時間30分",
       undefined,
@@ -60,7 +63,7 @@ describe("statTiles", () => {
   });
 
   test("shows the cost per merge with the number of merges", () => {
-    const tile = statTiles(metrics())[3];
+    const tile = pullRequestTiles(metrics())[3];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "$2.31",
       "マージ 10 件",
@@ -68,7 +71,7 @@ describe("statTiles", () => {
   });
 
   test("shows dashes for a period with nothing in it", () => {
-    expect(statTiles(emptyMetrics()).map((tile) => tile.value)).toEqual([
+    expect(pullRequestTiles(emptyMetrics()).map((tile) => tile.value)).toEqual([
       NO_VALUE,
       NO_VALUE,
       NO_VALUE,
@@ -77,12 +80,9 @@ describe("statTiles", () => {
   });
 
   test("leaves out the line under every dash", () => {
-    expect(statTiles(emptyMetrics()).map((tile) => tile.detail)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    expect(pullRequestTiles(emptyMetrics()).map((tile) => tile.detail)).toEqual(
+      [undefined, undefined, undefined, undefined],
+    );
   });
 });
 
@@ -106,19 +106,97 @@ function reviews(overrides: Partial<Reviews> = {}): Reviews {
   };
 }
 
-describe("detailGroups", () => {
-  test("has five groups in order", () => {
-    expect(detailGroups(metrics()).map((group) => group.title)).toEqual([
-      "PR",
-      "マージの後",
-      "流れ",
-      "レビュー",
-      "指摘",
+function rowsOf(columns: DetailColumns) {
+  return columns.flat().flatMap((group) => group.rows);
+}
+
+describe("reviewTiles", () => {
+  test("lists the four headline numbers of the reviews in order", () => {
+    expect(reviewTiles(metrics()).map((tile) => tile.label)).toEqual([
+      "レビューの回数",
+      "レビュー1回あたりの費用",
+      "指摘のないレビュー",
+      "MUST のあるレビュー",
     ]);
   });
 
+  test("shows the number of reviews as a plain number", () => {
+    const tile = reviewTiles(metrics({ reviews: reviews() }))[0];
+    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
+      "14",
+      undefined,
+    ]);
+  });
+
+  test("shows zero reviews as zero, not as a dash", () => {
+    const tile = reviewTiles(metrics())[0];
+    expect(textOf(tile?.value ?? [])).toBe("0");
+  });
+
+  test("shows the cost per review", () => {
+    const tile = reviewTiles(metrics({ reviews: reviews() }))[1];
+    expect(textOf(tile?.value ?? [])).toBe("$0.50");
+  });
+
+  test("shows a dash without a line under it when no review was counted", () => {
+    const tile = reviewTiles(metrics())[1];
+    expect([tile?.value, tile?.detail]).toEqual([NO_VALUE, undefined]);
+  });
+
+  test("shows the reviews without findings as a percentage with the base named", () => {
+    const tile = reviewTiles(metrics({ reviews: reviews() }))[2];
+    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
+      "58%",
+      "レビュー 7\u00a0/\u00a012",
+    ]);
+  });
+
+  test("shows the reviews with a MUST as a percentage with the base named", () => {
+    const tile = reviewTiles(metrics({ reviews: reviews() }))[3];
+    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
+      "42%",
+      "レビュー 5\u00a0/\u00a012",
+    ]);
+  });
+
+  test("shows a small base as a count and names only what was counted", () => {
+    const small = reviews({
+      withoutFindings: { numerator: 1, denominator: 3 },
+    });
+    const tile = reviewTiles(metrics({ reviews: small }))[2];
+    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
+      "1 / 3",
+      "レビュー",
+    ]);
+  });
+
+  test("shows dashes for the ratios of a period with no counted review", () => {
+    expect(
+      reviewTiles(emptyMetrics())
+        .slice(2)
+        .map((tile) => [tile.value, tile.detail]),
+    ).toEqual([
+      [NO_VALUE, undefined],
+      [NO_VALUE, undefined],
+    ]);
+  });
+});
+
+describe("pullRequestDetails", () => {
+  test("has a left column of the pull requests", () => {
+    expect(
+      pullRequestDetails(metrics())[0]?.map((group) => group.title),
+    ).toEqual(["PR"]);
+  });
+
+  test("stacks the groups after the merge and of the flow on the right", () => {
+    expect(
+      pullRequestDetails(metrics())[1]?.map((group) => group.title),
+    ).toEqual(["マージの後", "流れ"]);
+  });
+
   test("lists the counts of pull requests", () => {
-    const rows = detailGroups(metrics())[0]?.rows.slice(0, 4);
+    const rows = pullRequestDetails(metrics())[0]?.[0]?.rows.slice(0, 4);
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["PR の件数", "12"],
       ["マージした", "10"],
@@ -128,7 +206,7 @@ describe("detailGroups", () => {
   });
 
   test("lists only the close reasons that were used", () => {
-    const rows = detailGroups(metrics())[0]?.rows.slice(4);
+    const rows = pullRequestDetails(metrics())[0]?.[0]?.rows.slice(4);
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["閉じた理由: 方針違い", "1"],
       ["閉じた理由: まだ選んでいない", "1"],
@@ -136,12 +214,14 @@ describe("detailGroups", () => {
   });
 
   test("leaves out the close reasons when nothing was closed", () => {
-    const group = detailGroups(metrics({ closedCount: 0, mergedCount: 12 }))[0];
+    const group = pullRequestDetails(
+      metrics({ closedCount: 0, mergedCount: 12 }),
+    )[0]?.[0];
     expect(group?.rows.length).toBe(4);
   });
 
   test("writes the ratios of the merges after the merge", () => {
-    const rows = detailGroups(metrics())[1]?.rows;
+    const rows = pullRequestDetails(metrics())[1]?.[0]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["マージ後に revert された割合", "10%（1 / 10）"],
       ["マージ後の CI が失敗した割合", "0 / 3"],
@@ -150,7 +230,7 @@ describe("detailGroups", () => {
   });
 
   test("writes the flow numbers", () => {
-    const rows = detailGroups(metrics())[2]?.rows;
+    const rows = pullRequestDetails(metrics())[1]?.[1]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["登録から PR までの時間の中央値", "42 分"],
       ["直しの回数の平均", "0.5"],
@@ -160,9 +240,10 @@ describe("detailGroups", () => {
   });
 
   test("writes dashes for numbers that cannot be given", () => {
-    const rows = detailGroups(emptyMetrics()).flatMap((group) => group.rows);
     expect(
-      rows.filter((row) => row.value === "—").map((row) => row.id),
+      rowsOf(pullRequestDetails(emptyMetrics()))
+        .filter((row) => row.value === "—")
+        .map((row) => row.id),
     ).toEqual([
       "mergedWithoutHumanCommits",
       "revertedMerges",
@@ -171,29 +252,49 @@ describe("detailGroups", () => {
       "medianMsToPullRequest",
       "averageFixCount",
       "activeMsPerMerge",
-      "review.costUsdPerReview",
-      "review.costUsdPerExecutedReview",
-      "review.costUsdPerReadOnlyReview",
-      "review.activeMsPerReview",
-      "finding.withoutFindings",
-      "finding.withMust",
     ]);
   });
 
   test("gives every row its own id", () => {
-    const ids = detailGroups(metrics()).flatMap((group) =>
-      group.rows.map((row) => row.id),
-    );
+    const ids = rowsOf(pullRequestDetails(metrics())).map((row) => row.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  test("writes the numbers of the reviews", () => {
-    const rows = detailGroups(metrics({ reviews: reviews() }))[3]?.rows;
+  test("does not repeat a number of the headline tiles", () => {
+    // 見出しの数字の値が、行の値に現れないことを、数字ごとに違う値で確かめる。名前では比べない。
+    const m = metrics({
+      mergedUntouched: { numerator: 22, denominator: 36 },
+      stoppedRuns: { numerator: 11, denominator: 48 },
+      medianMsInReview: (26 * 60 + 12) * 60_000,
+      costUsdPerMerge: 3.87,
+    });
+    const shown = ["61%", "22 / 36", "23%", "11 / 48", "1 日 2 時間", "$3.87"];
+    expect(
+      rowsOf(pullRequestDetails(m)).filter((row) =>
+        shown.some((text) => row.value.includes(text)),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("reviewDetails", () => {
+  test("has a left column of the reviews", () => {
+    expect(reviewDetails(metrics())[0]?.map((group) => group.title)).toEqual([
+      "レビュー",
+    ]);
+  });
+
+  test("has a right column of the findings", () => {
+    expect(reviewDetails(metrics())[1]?.map((group) => group.title)).toEqual([
+      "指摘",
+    ]);
+  });
+
+  test("writes the splits of the reviews without the numbers of the tiles", () => {
+    const rows = reviewDetails(metrics({ reviews: reviews() }))[0]?.[0]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["レビューの回数", "14"],
       ["コードを動かしたレビュー", "2"],
       ["読むだけのレビュー", "12"],
-      ["レビュー1回あたりの費用", "$0.50"],
       ["コードを動かしたレビューの費用", "$0.80"],
       ["読むだけのレビューの費用", "$0.30"],
       ["レビュー1回あたりの動いていた時間", "6 分"],
@@ -201,7 +302,7 @@ describe("detailGroups", () => {
   });
 
   test("writes the findings with the base of the ratios first", () => {
-    const rows = detailGroups(metrics({ reviews: reviews() }))[4]?.rows;
+    const rows = reviewDetails(metrics({ reviews: reviews() }))[1]?.[0]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["指摘を数えたレビュー", "12"],
       ["指摘の件数", "15"],
@@ -209,43 +310,26 @@ describe("detailGroups", () => {
       ["IMO の指摘", "0"],
       ["NITS の指摘", "5"],
       ["Q の指摘", "5"],
-      ["指摘のないレビューの割合", "58%（7 / 12）"],
-      ["MUST のあるレビューの割合", "42%（5 / 12）"],
     ]);
-  });
-
-  test("writes the ratios of the findings as counts on a small base", () => {
-    const small = reviews({
-      withoutFindings: { numerator: 1, denominator: 3 },
-      withMust: { numerator: 2, denominator: 3 },
-    });
-    const rows = detailGroups(metrics({ reviews: small }))[4]?.rows.slice(-2);
-    expect(rows?.map((row) => row.value)).toEqual(["1 / 3", "2 / 3"]);
   });
 
   test("shows a base smaller than the number of reviews", () => {
-    const rows = detailGroups(metrics({ reviews: reviews() }));
-    expect([rows[3]?.rows[0]?.value, rows[4]?.rows[0]?.value]).toEqual([
-      "14",
-      "12",
-    ]);
+    const m = metrics({ reviews: reviews() });
+    expect([
+      reviewTiles(m)[0]
+        ?.value.map((part) => part.text)
+        .join(""),
+      reviewDetails(m)[1]?.[0]?.rows[0]?.value,
+    ]).toEqual(["14", "12"]);
   });
 
   test("keeps every row of the reviews when there is none", () => {
-    const rows = detailGroups(metrics())[3]?.rows;
-    expect(rows?.map((row) => row.value)).toEqual([
-      "0",
-      "0",
-      "0",
-      "—",
-      "—",
-      "—",
-      "—",
-    ]);
+    const rows = reviewDetails(metrics())[0]?.[0]?.rows;
+    expect(rows?.map((row) => row.value)).toEqual(["0", "0", "—", "—", "—"]);
   });
 
   test("keeps every row of the findings when there is none", () => {
-    const rows = detailGroups(metrics())[4]?.rows;
+    const rows = reviewDetails(metrics())[1]?.[0]?.rows;
     expect(rows?.map((row) => row.value)).toEqual([
       "0",
       "0",
@@ -253,8 +337,42 @@ describe("detailGroups", () => {
       "0",
       "0",
       "0",
-      "—",
-      "—",
     ]);
+  });
+
+  test("gives every row its own id", () => {
+    const ids = rowsOf(reviewDetails(metrics())).map((row) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test("does not repeat a number of the headline tiles", () => {
+    // 見出しの数字の値が、行の値に現れないことを、数字ごとに違う値で確かめる。名前では比べない。
+    // 分母(23)は、「指摘を数えたレビュー」の行の値で、見出しの数字の値ではない。
+    const m = metrics({
+      reviews: reviews({
+        count: 4321,
+        costUsdPerReview: 7.77,
+        withoutFindings: { numerator: 17, denominator: 23 },
+        withMust: { numerator: 9, denominator: 23 },
+      }),
+    });
+    const shown = ["4321", "$7.77", "74%", "17 / 23", "39%", "9 / 23"];
+    expect(
+      rowsOf(reviewDetails(m)).filter((row) =>
+        shown.some((text) => row.value.includes(text)),
+      ),
+    ).toEqual([]);
+  });
+
+  test("keeps the base of the ratios as a row", () => {
+    const m = metrics({
+      reviews: reviews({
+        withoutFindings: { numerator: 17, denominator: 23 },
+        withMust: { numerator: 9, denominator: 23 },
+      }),
+    });
+    expect(
+      rowsOf(reviewDetails(m)).find((row) => row.id === "finding.base")?.value,
+    ).toBe("23");
   });
 });

@@ -325,10 +325,11 @@ const PATHS = [
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
-  // 統計。期間の既定(4週)と、ほかの2つの期間。数字は、見本の流れが作った PR のものになる。
-  "/stats",
-  "/stats?period=7d",
-  "/stats?period=12w",
+  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューのタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
+  "/stats/pull-requests",
+  "/stats/pull-requests?period=7d",
+  "/stats/pull-requests?period=12w",
+  "/stats/reviews",
   "/settings",
   "/settings/agent",
   "/settings/github",
@@ -343,14 +344,15 @@ type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
-// 統計は、終わった PR がない期間の表示を撮る。
+// 統計は、2つのタブとも、数えたものがない期間の表示を撮る。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
   "/auto",
   "/held",
   "/done",
-  "/stats",
+  "/stats/pull-requests",
+  "/stats/reviews",
 ];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
@@ -472,8 +474,9 @@ const OPENER_PAGES: readonly (readonly [
   Path,
   readonly number[] | undefined,
 ])[] = [
-  // 統計の棒グラフで、最後の区切りを選んだ形。上の読み出しの行に、区切りの数が出る。
-  ["stats-pick", "/stats?period=7d", undefined],
+  // 統計の棒グラフで、最後の区切りを選んだ形。上の読み出しの行に、区切りの数が出る。2つのタブとも撮る。
+  ["stats-pick", "/stats/pull-requests?period=7d", undefined],
+  ["stats-pick", "/stats/reviews", undefined],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],

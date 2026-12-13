@@ -51,7 +51,7 @@ describe("ratioTile", () => {
 
   test("names what was counted with the count under a percentage", () => {
     expect(ratioTile({ numerator: 8, denominator: 12 }, "PR").detail).toBe(
-      "PR 8 / 12",
+      "PR 8\u00a0/\u00a012",
     );
   });
 
@@ -69,7 +69,7 @@ describe("ratioTile", () => {
 
   test("starts the percentage at the threshold", () => {
     expect(ratioTile({ numerator: 1, denominator: 5 }, "実行").detail).toBe(
-      "実行 1 / 5",
+      "実行 1\u00a0/\u00a05",
     );
   });
 });

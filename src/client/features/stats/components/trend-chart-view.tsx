@@ -3,20 +3,11 @@ import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { ChartModel } from "@/client/features/stats/lib/stats-chart";
 import { cn } from "@/client/lib/utils";
 
-/** 棒グラフの、終わった PR がない期間の文。 */
-export const TREND_EMPTY_TEXT = "この期間に終わった PR はありません。";
-
-/** 凡例の、下の部分の名前。 */
-const UNTOUCHED_LEGEND = "人の手を入れずにマージ";
-
-/** 凡例の、上の部分の名前。 */
-const OTHERS_LEGEND = "そのほかの終わった PR";
-
 // 棒の2つの色。下の部分はアクセント色の塗り、上の部分は灰色にする。
 // 灰色は、地の色から 3:1 以上で見分けられる濃さにする(docs/ui/principles.md の「スイッチ」の切の溝と同じ基準)。
 // ライトは地が白、ダークは地が黒に近いので、重ねる濃さを替える。
-const UNTOUCHED_FILL = "bg-primary";
-const OTHERS_FILL = "bg-muted-foreground/80 dark:bg-muted-foreground/60";
+const ACCENT_FILL = "bg-primary";
+const REST_FILL = "bg-muted-foreground/80 dark:bg-muted-foreground/60";
 
 /** グラフの操作を受ける関数。状態は、呼ぶ側(`TrendChart`)が持つ。 */
 export type ChartHandlers = {
@@ -28,15 +19,15 @@ export type ChartHandlers = {
 };
 
 /**
- * 区切りごとの、終わった PR の棒グラフ。見た目と、画面に出ない表だけを持つ。選びの状態は、`TrendChart` が持つ。
+ * 区切りごとの棒グラフ。終わった PR とレビューの両方に使う。見た目と、画面に出ない表だけを持つ。選びの状態は、`TrendChart` が持つ。
  *
- * 1本が1つの区切りで、古い順に左から並べる。棒の高さは終わった PR の数で、下の部分が人の手を入れずにマージした数、上の部分が残りである。数が 0 の部分は描かない。
- * 縦軸は、上端、真ん中、0 の値を、控えめに出す。終わった PR のない区切りは、棒を描かない。
+ * 1本が1つの区切りで、古い順に左から並べる。棒の高さは数えたものの数で、下の部分がアクセント色(`model.texts.accentLegend`)、上の部分が残りである。数が 0 の部分は描かない。
+ * 縦軸は、上端、真ん中、0 の値を、控えめに出す。数えたもののない区切りは、棒を描かない。
  * 高さは固定する。期間を替えたときに、下の節が動かないようにするため。
  * 棒の上の読み出しの行は、高さを残す。区切りを選んだときに、グラフが動かないようにするため。
  * グラフは、Tab の止まり先1つで、左右の矢印キーで区切りを選ぶ。指したときと、押したときも、その区切りの枠を選ぶ。
  * 見た目の部分は読み上げから外し、同じ数を、画面に出ない表で伝える。表は、位置の基準にするため、`figure` を `relative` にし、ブロックの箱で包んで隠す。
- * 終わった PR がない期間は、表を置かず、棒の代わりに文を出す。選べもしない。凡例は、高さを残して見えなくする。
+ * 数えたものがどの区切りにもない期間は、表を置かず、棒の代わりに文を出す。選べもしない。凡例は、高さを残して見えなくする。
  *
  * @param model 棒グラフの形。
  * @param selected 選んでいる区切りの位置。何も選んでいなければ undefined。
@@ -118,23 +109,23 @@ export function TrendChartView({
                 )}
               >
                 {/* 棒の幅は、区切りの幅の 76% で、32px までにする。28本でも細くなりすぎず、7本でも板のようにならない。 */}
-                {item.ended > 0 && (
+                {item.total > 0 && (
                   <div
                     className="pointer-events-none flex w-[76%] max-w-8 flex-col-reverse gap-px overflow-hidden rounded-t-[3px] bg-background"
                     style={{
-                      height: `${item.untouchedPercent + item.othersPercent}%`,
+                      height: `${item.accentPercent + item.restPercent}%`,
                     }}
                   >
-                    {item.untouched > 0 && (
+                    {item.accent > 0 && (
                       <span
-                        className={UNTOUCHED_FILL}
-                        style={{ flex: `${item.untouched} 1 0%` }}
+                        className={ACCENT_FILL}
+                        style={{ flex: `${item.accent} 1 0%` }}
                       />
                     )}
-                    {item.others > 0 && (
+                    {item.rest > 0 && (
                       <span
-                        className={OTHERS_FILL}
-                        style={{ flex: `${item.others} 1 0%` }}
+                        className={REST_FILL}
+                        style={{ flex: `${item.rest} 1 0%` }}
                       />
                     )}
                   </div>
@@ -145,7 +136,7 @@ export function TrendChartView({
           {model.empty && (
             <p className="pointer-events-none absolute inset-0 grid place-items-center px-4 text-center text-sm text-muted-foreground">
               {/* 真ん中の破線が文字を横切らないよう、文字には地を敷く。 */}
-              <span className="bg-background px-2">{TREND_EMPTY_TEXT}</span>
+              <span className="bg-background px-2">{model.texts.empty}</span>
             </p>
           )}
         </div>
@@ -183,32 +174,32 @@ export function TrendChartView({
         )}
       >
         <li className="flex items-center gap-2">
-          <span className={cn("size-2.5 rounded-[3px]", UNTOUCHED_FILL)} />
-          {UNTOUCHED_LEGEND}
+          <span className={cn("size-2.5 rounded-[3px]", ACCENT_FILL)} />
+          {model.texts.accentLegend}
         </li>
         <li className="flex items-center gap-2">
-          <span className={cn("size-2.5 rounded-[3px]", OTHERS_FILL)} />
-          {OTHERS_LEGEND}
+          <span className={cn("size-2.5 rounded-[3px]", REST_FILL)} />
+          {model.texts.restLegend}
         </li>
       </ul>
       {!model.empty && (
         // 表は、表示が table なので、sr-only の 1px の大きさを守らない。ブロックの箱で包み、そこで隠す。
         <div className="sr-only">
           <table>
-            <caption>区切りごとに終わった PR の数</caption>
+            <caption>{model.texts.caption}</caption>
             <thead>
               <tr>
                 <th scope="col">期間</th>
-                <th scope="col">終わった PR</th>
-                <th scope="col">{UNTOUCHED_LEGEND}</th>
+                <th scope="col">{model.texts.totalColumn}</th>
+                <th scope="col">{model.texts.accentLegend}</th>
               </tr>
             </thead>
             <tbody>
               {model.bars.map((item) => (
                 <tr key={item.since}>
                   <th scope="row">{item.label}</th>
-                  <td>{item.ended}</td>
-                  <td>{item.untouched}</td>
+                  <td>{item.total}</td>
+                  <td>{item.accent}</td>
                 </tr>
               ))}
             </tbody>

@@ -4,6 +4,8 @@ import type { StatTile } from "@/client/features/stats/lib/stats-view";
 
 // 数は大きく、単位は小さく控えめにする。出せない数字の印は、控えめな色の細い字にする。
 // 単位の後ろに続く数との間は、単位の右の余白で空ける。
+// 単位の行の高さは、1(`leading-none`)にする。親の行の高さ(`leading-8`)を引き継ぐと、字の大きさが違う2つの字が、基準線で揃って、行が伸びる。
+// 単位のある数字(「34 %」)と、ない数字(「14」)で、枠の高さが替わってしまうため。
 function ValueText({ value }: { value: StatValue }) {
   return value.map((part, index) => {
     switch (part.kind) {
@@ -11,7 +13,7 @@ function ValueText({ value }: { value: StatValue }) {
         return (
           <span
             key={index}
-            className="mr-1.5 ml-0.5 text-[15px] font-medium text-muted-foreground last:mr-0"
+            className="mr-1.5 ml-0.5 text-[15px] leading-none font-medium text-muted-foreground last:mr-0"
           >
             {part.text}
           </span>

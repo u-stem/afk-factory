@@ -43,6 +43,13 @@ describe("StatTiles", () => {
     expect(html).toContain("min-h-5");
   });
 
+  test("keeps the line of a unit from growing the line of the value", () => {
+    const html = renderToStaticMarkup(<StatTiles tiles={[WITH_DETAIL]} />);
+    expect(html).toContain(
+      '<span class="mr-1.5 ml-0.5 text-[15px] leading-none',
+    );
+  });
+
   test("writes the dash of a number that cannot be given in a muted, light face", () => {
     const html = renderToStaticMarkup(<StatTiles tiles={[WITHOUT_DETAIL]} />);
     expect(html).toContain(

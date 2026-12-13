@@ -1,51 +1,53 @@
+import type { LinkOptions } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+
 import { Page } from "@/client/components/page";
-import type { Stats } from "@/client/features/stats/api/stats-api";
+import { PageTabs } from "@/client/components/page-tabs";
 import { PeriodSelect } from "@/client/features/stats/components/period-select";
-import { StatDetails } from "@/client/features/stats/components/stat-details";
-import { StatTiles } from "@/client/features/stats/components/stat-tiles";
-import { StatsSection } from "@/client/features/stats/components/stats-section";
-import { TrendChart } from "@/client/features/stats/components/trend-chart";
-import {
-  chartModel,
-  trendTitle,
-} from "@/client/features/stats/lib/stats-chart";
 import type { StatsPeriod } from "@/client/features/stats/lib/stats-period";
 import {
-  detailGroups,
-  statTiles,
-} from "@/client/features/stats/lib/stats-view";
+  STATS_TABS,
+  type StatsTab,
+} from "@/client/features/stats/lib/stats-tabs";
 
 /**
- * 統計の画面。期間の数字を、4つの大きな数字、区切りごとの推移、明細の順に並べる。
+ * 統計の画面の枠。見出し、期間の選択欄、PR とレビューのタブを持ち、開いているタブの本文を `children` に描く。
  *
- * 数字の意味と数え方は `docs/guide/metrics.md` にある。この画面の決まりは `docs/ui/stats.md` にある。
- * `period` は選んでいる期間、`stats` は読んだ数字、`onChangePeriod` は期間を選んだときに呼ぶ関数である。
+ * 2つのタブをまたいで残るよう、2つのタブの親のルートが描く。タブの下線が、作り直されずに滑って移るようにするため。
+ * 期間は2つのタブで共有する。
+ * `period` は選んでいる期間、`tab` は開いているタブ、`links` はタブごとの行き先(`linkOptions` で作り、期間を引き継ぐ)、
+ * `onChangePeriod` は期間を選んだときに呼ぶ関数である。
  */
 export function StatsPage({
   period,
-  stats,
+  tab,
+  links,
   onChangePeriod,
+  children,
 }: {
   period: StatsPeriod;
-  stats: Stats;
+  tab: StatsTab;
+  links: Readonly<Record<StatsTab, LinkOptions>>;
   onChangePeriod: (period: StatsPeriod) => void;
+  children: ReactNode;
 }) {
   return (
     <Page
       title="統計"
       toolbar={<PeriodSelect period={period} onChange={onChangePeriod} />}
+      tabs={
+        <PageTabs
+          label="表示"
+          tabs={STATS_TABS.map((item) => ({
+            label: item.label,
+            link: links[item.tab],
+          }))}
+          current={STATS_TABS.findIndex((item) => item.tab === tab)}
+        />
+      }
     >
-      <div className="mt-9">
-        <StatTiles tiles={statTiles(stats.metrics)} />
-      </div>
-      {/* グラフが、上の余白(pt-4)を持つ。上の読み出しの行を含めて、線との間を詰めるため。 */}
-      <StatsSection title={trendTitle(stats.series.by)} flush>
-        <TrendChart model={chartModel(stats.series, stats.range.until)} />
-      </StatsSection>
-      {/* 行(`SettingRow`)が、上の余白(py-6)を持つ。 */}
-      <StatsSection title="明細" flush>
-        <StatDetails groups={detailGroups(stats.metrics)} />
-      </StatsSection>
+      {/* タブの下線から最初の節までを、一覧のタブと同じ広さにする。 */}
+      <div className="pt-9">{children}</div>
     </Page>
   );
 }

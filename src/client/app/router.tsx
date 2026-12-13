@@ -34,14 +34,19 @@ import { McpSettings } from "@/client/features/settings/components/mcp-settings"
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
+import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
   DEFAULT_STATS_PERIOD,
-  periodSearchValue,
   readStatsSearch,
   type StatsPeriod,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
+import {
+  statsPeriodNavigation,
+  type StatsTab,
+  statsTabLink,
+} from "@/client/features/stats/lib/stats-tabs";
 import {
   fetchCiFileContent,
   fetchCiFiles,
@@ -448,13 +453,16 @@ const workItemLogRoute = createRoute({
   },
 });
 
-// 統計の画面の、URL の問い合わせ(`readStatsSearch`)。
 // 期間の数字は、期間の終わり(今日)を、読むたびに決める。日付をまたいで開いたままでも、次の読み直しで今日になる。
 const loadStats = reloadSafe(
   (period: StatsPeriod) => fetchStatsCached(statsRange(period, Date.now())),
   (period) => period,
 );
 
+// 統計の画面の枠。見出し、期間の選択欄、PR とレビューのタブを持ち、タブの本文を `Outlet` に描く。
+// 2つのタブ(`/stats/pull-requests`、`/stats/reviews`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。2つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。2つのタブは、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -467,24 +475,73 @@ const statsRoute = createRoute({
 });
 
 function StatsRoute() {
-  const stats = statsRoute.useLoaderData<typeof router>();
   const { period } = statsRoute.useLoaderDeps<typeof router>();
   const navigate = statsRoute.useNavigate();
+  // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
+  const tab: StatsTab =
+    useMatch({ from: statsReviewsRoute.id, shouldThrow: false }) !== undefined
+      ? "reviews"
+      : "pullRequests";
+  // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
     <StatsPage
       period={period}
-      stats={stats}
-      // 期間を替えても履歴は足さず、スクロールの位置も保つ。
-      onChangePeriod={(next) => {
-        void navigate({
-          search: { period: periodSearchValue(next) },
-          replace: true,
-          resetScroll: false,
-        });
+      tab={tab}
+      links={{
+        pullRequests: linkOptions(statsTabLink("pullRequests", period)),
+        reviews: linkOptions(statsTabLink("reviews", period)),
       }}
+      onChangePeriod={(next) => {
+        void navigate(statsPeriodNavigation(tab, next));
+      }}
+    >
+      <Outlet />
+    </StatsPage>
+  );
+}
+
+// `/stats` は、タブを決める前の根で、開いたままにならない。PR のタブへ、履歴を置き換えて移る。
+// 期間は引き継ぐ。読み込みの前に移るので、枠の数字は、移った先で1回だけ読む。
+const statsIndexRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "/",
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      ...statsTabLink("pullRequests", search.period ?? DEFAULT_STATS_PERIOD),
+      replace: true,
+    });
+  },
+});
+
+function StatsPullRequestsRoute() {
+  return (
+    <StatsBody
+      tab="pullRequests"
+      stats={statsRoute.useLoaderData<typeof router>()}
     />
   );
 }
+
+const statsPullRequestsRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "pull-requests",
+  component: StatsPullRequestsRoute,
+});
+
+function StatsReviewsRoute() {
+  return (
+    <StatsBody
+      tab="reviews"
+      stats={statsRoute.useLoaderData<typeof router>()}
+    />
+  );
+}
+
+const statsReviewsRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "reviews",
+  component: StatsReviewsRoute,
+});
 
 // 設定の画面の枠。見出しと、外観、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
 // 5つのページを子のルートにして、ページを移っても枠を作り直さない。
@@ -851,7 +908,11 @@ const routeTree = rootRoute.addChildren([
     workItemRunsRoute,
     workItemLogRoute,
   ]),
-  statsRoute,
+  statsRoute.addChildren([
+    statsIndexRoute,
+    statsPullRequestsRoute,
+    statsReviewsRoute,
+  ]),
   settingsRoute.addChildren([
     settingsAppearanceRoute,
     settingsAgentRoute,

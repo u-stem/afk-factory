@@ -4,11 +4,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import {
   type ChartHandlers,
-  TREND_EMPTY_TEXT,
   TrendChartView,
 } from "@/client/features/stats/components/trend-chart-view";
-import { bucket } from "@/client/features/stats/lib/metrics.test-support";
-import { chartModel } from "@/client/features/stats/lib/stats-chart";
+import {
+  bucket,
+  reviewBucket,
+} from "@/client/features/stats/lib/metrics.test-support";
+import {
+  type ChartKind,
+  chartModel,
+} from "@/client/features/stats/lib/stats-chart";
 import type { MetricsSeries } from "@/shared/api-types";
 
 const SERIES: MetricsSeries = {
@@ -40,10 +45,16 @@ const NOOP: ChartHandlers = {
   onBlur: () => undefined,
 };
 
-function render(series: MetricsSeries, selected?: number): string {
+const TREND_EMPTY_TEXT = "この期間に終わった PR はありません。";
+
+function render(
+  series: MetricsSeries,
+  selected?: number,
+  kind: ChartKind = "pullRequests",
+): string {
   return renderToStaticMarkup(
     <TrendChartView
-      model={chartModel(series, "2026-12-13")}
+      model={chartModel(series, "2026-12-13", kind)}
       selected={selected}
       handlers={NOOP}
     />,
@@ -195,5 +206,57 @@ describe("TrendChartView", () => {
 
   test("takes the plot out of the tab order when nothing ended", () => {
     expect(render(NONE)).not.toContain("tabindex");
+  });
+});
+
+const REVIEWS: MetricsSeries = {
+  by: "day",
+  buckets: [
+    reviewBucket("2026-12-12", "2026-12-12", 0, 0),
+    reviewBucket("2026-12-13", "2026-12-13", 3, 1),
+  ],
+};
+
+describe("TrendChartView of the reviews", () => {
+  test("draws a bar only for a bucket that has a review", () => {
+    expect(
+      render(REVIEWS, undefined, "reviews").match(/rounded-t-\[3px\]/g)?.length,
+    ).toBe(1);
+  });
+
+  test("explains the two tones with the names of the reviews", () => {
+    expect(render(REVIEWS, undefined, "reviews")).toContain(
+      "コードを動かしたレビュー</li>",
+    );
+  });
+
+  test("names the part that only reads in the legend", () => {
+    expect(render(REVIEWS, undefined, "reviews")).toContain(
+      "読むだけのレビュー</li>",
+    );
+  });
+
+  test("shows the numbers of the selected bucket", () => {
+    expect(render(REVIEWS, 1, "reviews")).toContain(
+      "レビュー 3、うちコードを動かしたレビュー 1",
+    );
+  });
+
+  test("gives the same numbers in a table that is not drawn", () => {
+    expect(render(REVIEWS, undefined, "reviews")).toContain(
+      '<th scope="row">12月13日</th><td>3</td><td>1</td>',
+    );
+  });
+
+  test("names the table after the reviews", () => {
+    expect(render(REVIEWS, undefined, "reviews")).toContain(
+      "<caption>区切りごとのレビューの数</caption>",
+    );
+  });
+
+  test("says so instead of drawing bars when there was no review", () => {
+    expect(render(SERIES, undefined, "reviews")).toContain(
+      "この期間にレビューはありません。",
+    );
   });
 });

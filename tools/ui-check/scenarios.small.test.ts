@@ -134,8 +134,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 490 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(490);
+  test("takes 502 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(502);
   });
 
   test("never takes the same shot twice", () => {
@@ -161,12 +161,20 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list, its four tabs and the stats", () => {
+  test("shoots the empty state only on the list, its four tabs and the two tabs of the stats", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
     expect(new Set(paths)).toEqual(
-      new Set(["/", "/attention", "/auto", "/held", "/done", "/stats"]),
+      new Set([
+        "/",
+        "/attention",
+        "/auto",
+        "/held",
+        "/done",
+        "/stats/pull-requests",
+        "/stats/reviews",
+      ]),
     );
   });
 
@@ -428,7 +436,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(476);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(488);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -597,28 +605,58 @@ describe("scenarioName", () => {
     ).toBe("auto-revising-light-blue-1280");
   });
 
+  test("shoots the pull requests of the stats in all three periods", () => {
+    const paths = buildScenarios({})
+      .filter((s) => s.path.startsWith("/stats/pull-requests"))
+      .filter((s) => s.opener === undefined && s.data === "seeded")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(
+      new Set([
+        "/stats/pull-requests",
+        "/stats/pull-requests?period=7d",
+        "/stats/pull-requests?period=12w",
+      ]),
+    );
+  });
+
+  test("shoots the reviews of the stats in the default period", () => {
+    const paths = buildScenarios({ path: "/stats/reviews" })
+      .filter((s) => s.opener === undefined && s.data === "seeded")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/stats/reviews"]));
+  });
+
+  test("picks the last bucket of the chart on both tabs of the stats", () => {
+    const paths = buildScenarios({})
+      .filter((s) => s.opener === "stats-pick")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(
+      new Set(["/stats/pull-requests?period=7d", "/stats/reviews"]),
+    );
+  });
+
   test("names a path with a query after the query", () => {
     expect(
       scenarioName({
-        path: "/stats?period=7d",
+        path: "/stats/pull-requests?period=7d",
         theme: "dark",
         accent: "blue",
         width: 390,
         data: "seeded",
       }),
-    ).toBe("stats-period-7d-dark-blue-390");
+    ).toBe("stats-pull-requests-period-7d-dark-blue-390");
   });
 
-  test("names the stats before seeding stats-empty", () => {
+  test("names the stats before seeding stats-reviews-empty", () => {
     expect(
       scenarioName({
-        path: "/stats",
+        path: "/stats/reviews",
         theme: "light",
         accent: "blue",
         width: 1280,
         data: "empty",
       }),
-    ).toBe("stats-empty-light-blue-1280");
+    ).toBe("stats-reviews-empty-light-blue-1280");
   });
 
   test("names the done list before seeding done-empty", () => {
