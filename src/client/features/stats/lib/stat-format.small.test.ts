@@ -51,8 +51,22 @@ describe("ratioTile", () => {
 
   test("names what was counted with the count under a percentage", () => {
     expect(ratioTile({ numerator: 8, denominator: 12 }, "PR").detail).toBe(
-      "PR 8 / 12",
+      "PR 8\u00a0/\u00a012",
     );
+  });
+
+  test("puts the count on its own line when asked to stack", () => {
+    expect(
+      ratioTile({ numerator: 8, denominator: 12 }, "指摘を数えたレビュー", true)
+        .detail,
+    ).toBe("指摘を数えたレビュー\n8\u00a0/\u00a012");
+  });
+
+  test("names only what was counted on a small base even when asked to stack", () => {
+    expect(
+      ratioTile({ numerator: 2, denominator: 3 }, "指摘を数えたレビュー", true)
+        .detail,
+    ).toBe("指摘を数えたレビュー");
   });
 
   test.each([
@@ -69,7 +83,7 @@ describe("ratioTile", () => {
 
   test("starts the percentage at the threshold", () => {
     expect(ratioTile({ numerator: 1, denominator: 5 }, "実行").detail).toBe(
-      "実行 1 / 5",
+      "実行 1\u00a0/\u00a05",
     );
   });
 });
@@ -85,6 +99,20 @@ describe("ratioRowText", () => {
 });
 
 describe("ratioRowText for edges", () => {
+  test("puts the count on its own line when asked to stack", () => {
+    expect(
+      ratioTile({ numerator: 8, denominator: 12 }, "指摘を数えたレビュー", true)
+        .detail,
+    ).toBe("指摘を数えたレビュー\n8\u00a0/\u00a012");
+  });
+
+  test("names only what was counted on a small base even when asked to stack", () => {
+    expect(
+      ratioTile({ numerator: 2, denominator: 3 }, "指摘を数えたレビュー", true)
+        .detail,
+    ).toBe("指摘を数えたレビュー");
+  });
+
   test.each([
     ["almost all", { numerator: 199, denominator: 200 }, "99%（199 / 200）"],
     ["almost none", { numerator: 1, denominator: 200 }, "1%（1 / 200）"],

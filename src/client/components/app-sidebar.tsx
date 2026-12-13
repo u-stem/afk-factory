@@ -341,7 +341,7 @@ function WorkItemsLink() {
 
 function StatsLink() {
   const matchRoute = useMatchRoute();
-  // 期間の問い合わせが付いても、選ばれた状態にする。
+  // 統計のどのタブでも、期間の問い合わせが付いても、選ばれた状態にする。
   const isActive = Boolean(matchRoute({ to: "/stats", fuzzy: true }));
 
   return (

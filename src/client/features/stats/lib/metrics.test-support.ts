@@ -93,3 +93,26 @@ export function bucket(
     }),
   };
 }
+
+/** レビューの区切り1つ。数字は、レビューの回数と、コードを動かしたレビューの数だけを決める。PR の数は 0 にする。 */
+export function reviewBucket(
+  since: string,
+  until: string,
+  count: number,
+  executed: number,
+): MetricsSeries["buckets"][number] {
+  const base = emptyMetrics();
+  return {
+    since,
+    until,
+    metrics: {
+      ...base,
+      reviews: {
+        ...base.reviews,
+        count,
+        executedCount: executed,
+        readOnlyCount: count - executed,
+      },
+    },
+  };
+}
