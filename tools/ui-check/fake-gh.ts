@@ -25,7 +25,8 @@
  * コミットステータスの作成(`POST statuses/<sha>`)は、成功した状態の要求だけを受ける。
  * ファクトリーが GitHub に書く変更(スレッドへの返信、会話へのコメント、Issue を閉じる)は、標準入力の JSON(`api graphql --input -`)で受ける。
  * GitHub には何も書かず、書くはずだった本文を、置き場の `posted.jsonl` に1行ずつ足す。コメントの ID と URL は、置き場の `posted-counter` から振る。
- * 変更の文は、サーバーの `gh-replies.ts` が持つ4つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
+ * 変更の文は、サーバーの `gh-replies.ts` が持つ5つの文と、そのまま同じものだけを受ける。ほかの文は、書き込みなので受けない。
+ * 目のリアクションをつける変更は、宛先の ID を、置き場の `reactions.jsonl` に1行ずつ足す。宛先は、どの種類のコメントでもよい。
  * スレッドを解決する変更は、置き場の `resolved-threads.jsonl` に足し、その後の PR の問い合わせで、スレッドが解決済みとして出る。
  * 書き込みの宛先の PR は、スレッドの ID(`PRRT_<コメントの ID>`)か、PR の ID(`PR_<番号>`)から引く。リポジトリは、`pr create` が置き場の `pr-repo-<番号>` に覚える。
  * `repo create --private -- <name>` は、origin の置き場に、空の bare リポジトリ(`<owner>/<name>.git`、既定のブランチは `main`)を作る。
@@ -47,7 +48,10 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import {
+  FACTORY_POST_MARKER,
+  INTAKE_QUIET_PERIOD_MS,
+} from "@/server/domain/github-comment";
 import {
   DEFAULT_ISSUE_LABEL_PREFIX,
   issueLabelName,
@@ -55,6 +59,7 @@ import {
 import { reviewMarker } from "@/server/domain/review-post";
 import {
   ADD_COMMENT_MUTATION,
+  ADD_EYES_MUTATION,
   CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
@@ -240,13 +245,14 @@ export type FakeMutation =
       readonly body: string;
     }
   | { readonly kind: "close_issue"; readonly issue: string }
-  | { readonly kind: "resolve_thread"; readonly thread: string };
+  | { readonly kind: "resolve_thread"; readonly thread: string }
+  | { readonly kind: "add_eyes"; readonly subject: string };
 
 /**
  * 標準入力の JSON を、書き込みとして読む。
  *
  * @param stdin 標準入力の中身。
- * @returns 書き込み。サーバーが書く4つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
+ * @returns 書き込み。サーバーが書く5つの変更の文と同じものでなければ、undefined。コメントの本文か宛先がなくても undefined。
  */
 export function parseMutation(stdin: string): FakeMutation | undefined {
   let value: unknown;
@@ -264,6 +270,9 @@ export function parseMutation(stdin: string): FakeMutation | undefined {
   }
   if (query === RESOLVE_THREAD_MUTATION && thread !== undefined) {
     return { kind: "resolve_thread", thread };
+  }
+  if (query === ADD_EYES_MUTATION && subject !== undefined) {
+    return { kind: "add_eyes", subject };
   }
   if (body === undefined || body === "") return undefined;
   if (query === REPLY_TO_THREAD_MUTATION && thread !== undefined) {
@@ -288,8 +297,10 @@ export function mutationTarget(
   mutation: FakeMutation,
   owners: ReadonlyMap<number, readonly string[]>,
 ): number | undefined {
-  // Issue を閉じる書き込みは、PR を宛先にしない。
-  if (mutation.kind === "close_issue") return undefined;
+  // Issue を閉じる書き込みと、リアクションは、PR を宛先にしない。
+  if (mutation.kind === "close_issue" || mutation.kind === "add_eyes") {
+    return undefined;
+  }
   if (mutation.kind === "add_comment") {
     const matched = /^PR_(\d+)$/.exec(mutation.subject);
     return matched === null ? undefined : Number.parseInt(matched[1] ?? "", 10);
@@ -318,6 +329,16 @@ export function mutationAnswer(
   if (mutation.kind === "close_issue") {
     return json({
       data: { closeIssue: { issue: { id: mutation.issue, state: "CLOSED" } } },
+    });
+  }
+  if (mutation.kind === "add_eyes") {
+    return json({
+      data: {
+        addReaction: {
+          reaction: { content: "EYES" },
+          subject: { id: mutation.subject },
+        },
+      },
     });
   }
   if (mutation.kind === "resolve_thread") {
@@ -1705,7 +1726,7 @@ export function viewerReviewsAnswer(
           // ファクトリーの印を持つ下書きは、ファクトリーが前に書いたものである。
           body:
             entry.pendingReview === "factory"
-              ? `[自動返信]\n\n${reviewMarker("fake-left-behind")}`
+              ? `${FACTORY_POST_MARKER}\n\n${reviewMarker("fake-left-behind")}`
               : "",
           url: reviewUrl({
             repository: entry.repository,
@@ -2443,6 +2464,15 @@ async function readResolvedThreads(
 async function mutation(stateDir: string): Promise<Answer> {
   const parsed = parseMutation(await Bun.stdin.text());
   if (parsed?.kind === "close_issue") return issueClose(stateDir, parsed);
+  // リアクションは、コメントを書かない。つけた宛先を、置き場に足す。
+  if (parsed?.kind === "add_eyes") {
+    const log = join(stateDir, "reactions.jsonl");
+    await Bun.write(
+      log,
+      `${(await readText(log)) ?? ""}${JSON.stringify({ subject: parsed.subject })}\n`,
+    );
+    return mutationAnswer(parsed, { repository: "", number: 0 }, 0);
+  }
   // 宛先が Issue のコメントは、Issue の ID(`I_`)で見分ける。PR の ID は `PR_<番号>` である。
   if (parsed?.kind === "add_comment" && parsed.subject.startsWith("I_")) {
     return issueComment(stateDir, parsed.subject, parsed.body);

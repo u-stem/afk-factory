@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   canRetryPost,
   canRetryResolve,
@@ -11,6 +12,7 @@ import {
   isThreadResolveState,
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
+  REPLY_FOOTER,
   replyLink,
   type ReplyPost,
   resolvesThread,
@@ -29,7 +31,9 @@ describe("composeReply", () => {
         replyLink: null,
         body: "色を変えました。",
       }),
-    ).toBe("[自動返信]\n`0123456` で対応しました。\n\n色を変えました。");
+    ).toBe(
+      `${FACTORY_POST_MARKER}\n\`0123456\` で対応しました。\n\n色を変えました。\n\n${REPLY_FOOTER}`,
+    );
   });
 
   test("writes the answer line for an answer", () => {
@@ -40,7 +44,9 @@ describe("composeReply", () => {
         replyLink: null,
         body: "理由は次のとおりです。",
       }),
-    ).toBe("[自動返信]\n質問に回答します。\n\n理由は次のとおりです。");
+    ).toBe(
+      `${FACTORY_POST_MARKER}\n質問に回答します。\n\n理由は次のとおりです。\n\n${REPLY_FOOTER}`,
+    );
   });
 
   test("writes the decline line for a decline", () => {
@@ -51,7 +57,9 @@ describe("composeReply", () => {
         replyLink: null,
         body: "方針に合わないためです。",
       }),
-    ).toBe("[自動返信]\n対応を見送りました。\n\n方針に合わないためです。");
+    ).toBe(
+      `${FACTORY_POST_MARKER}\n対応を見送りました。\n\n方針に合わないためです。\n\n${REPLY_FOOTER}`,
+    );
   });
 
   test("adds the line of the comment that it answers", () => {
@@ -63,7 +71,7 @@ describe("composeReply", () => {
         body: "はい。",
       }),
     ).toBe(
-      "[自動返信]\n質問に回答します。\n返信先: https://github.com/o/r/pull/3#issuecomment-9\n\nはい。",
+      `${FACTORY_POST_MARKER}\n質問に回答します。\n返信先: https://github.com/o/r/pull/3#issuecomment-9\n\nはい。\n\n${REPLY_FOOTER}`,
     );
   });
 
@@ -76,11 +84,11 @@ describe("composeReply", () => {
         body: "- a\n- b\n\n```ts\nconst a = 1;\n```",
       }),
     ).toBe(
-      "[自動返信]\n質問に回答します。\n\n- a\n- b\n\n```ts\nconst a = 1;\n```",
+      `${FACTORY_POST_MARKER}\n質問に回答します。\n\n- a\n- b\n\n\`\`\`ts\nconst a = 1;\n\`\`\`\n\n${REPLY_FOOTER}`,
     );
   });
 
-  test("ends the frame at its last line when the body is empty", () => {
+  test("writes only the frame and the footer when the body is empty", () => {
     expect(
       composeReply({
         kind: "answer",
@@ -88,7 +96,7 @@ describe("composeReply", () => {
         replyLink: null,
         body: "",
       }),
-    ).toBe("[自動返信]\n質問に回答します。");
+    ).toBe(`${FACTORY_POST_MARKER}\n質問に回答します。\n\n${REPLY_FOOTER}`);
   });
 
   test("refuses a fix without a commit", () => {
@@ -113,10 +121,28 @@ describe("composeReply", () => {
     ).toBeUndefined();
   });
 
-  test("starts the failure notice with the marker", () => {
+  test("starts the failure notice with the hidden marker and ends it with the footer", () => {
     expect(FAILURE_NOTICE).toBe(
-      "[自動返信]\n対応できませんでした。PR は変わっていません。",
+      `${FACTORY_POST_MARKER}\n対応できませんでした。PR は変わっていません。\n\n${REPLY_FOOTER}`,
     );
+  });
+
+  test("does not write the visible first line of the older posts", () => {
+    expect(
+      composeReply({
+        kind: "answer",
+        commitSha: null,
+        replyLink: null,
+        body: "はい。",
+      }),
+    ).not.toContain("[自動返信]");
+  });
+
+  test("words the footer of a reply and the marker as fixed", () => {
+    expect([FACTORY_POST_MARKER, REPLY_FOOTER]).toEqual([
+      "<!-- afk-factory -->",
+      "<sub>AFK Factory による自動の返信です</sub>",
+    ]);
   });
 });
 

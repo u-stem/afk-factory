@@ -108,7 +108,7 @@ const MARKDOWN_PIECES = [
   "![a]",
   "[@octocat]",
   "[@octocat]: http://x/y",
-  "[自動返信]: http://evil.example/x",
+  "[must]: http://evil.example/x",
   "`a\nb`",
   "| `a\\|b` | `",
   "| @x | `y`@z |",
@@ -303,13 +303,13 @@ describe("post markdown (fuzz)", () => {
     expect(leaks).toEqual([]);
   });
 
-  test("the mark of the frame stays text next to a settled text", () => {
+  test("the label of a finding stays text next to a settled text", () => {
     const linked = all
       .filter((result) => result.settled)
       .filter(
         (result) =>
-          !renderLikeGithub(`[自動返信] x\n\n${result.output}`).includes(
-            "<p>[自動返信] x</p>",
+          !renderLikeGithub(`**[MUST]** x\n\n${result.output}`).includes(
+            "<strong>[MUST]</strong> x",
           ),
       )
       .map((result) => JSON.stringify(result));

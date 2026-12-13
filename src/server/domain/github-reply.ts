@@ -1,6 +1,6 @@
 import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import {
-  AUTO_REPLY_MARKER,
+  FACTORY_POST_MARKER,
   type GithubCommentKind,
 } from "@/server/domain/github-comment";
 import { isFullName } from "@/server/domain/repository-name";
@@ -268,8 +268,15 @@ export function canRetryResolve(resolve: ThreadResolve, now: Date): boolean {
 const ANSWER_LINE = "質問に回答します。";
 const DECLINE_LINE = "対応を見送りました。";
 
+/**
+ * 返信の最後に置く、自動の返信であることを伝える1行。小さな文字で出る。
+ *
+ * エージェントの文は、HTML のタグを文字にして書くので、この行を偽造できない。
+ */
+export const REPLY_FOOTER = "<sub>AFK Factory による自動の返信です</sub>";
+
 /** 実行が失敗か中止で終わったときに、PR に1回だけ書く、決まった文。 */
-export const FAILURE_NOTICE = `${AUTO_REPLY_MARKER}\n対応できませんでした。PR は変わっていません。`;
+export const FAILURE_NOTICE = `${FACTORY_POST_MARKER}\n対応できませんでした。PR は変わっていません。\n\n${REPLY_FOOTER}`;
 
 // 返信の枠の1行目に出す、コミットの SHA。16進数の40桁か64桁だけを通す。
 function shortCommit(sha: string): string | undefined {
@@ -279,7 +286,7 @@ function shortCommit(sha: string): string | undefined {
 }
 
 /**
- * 返信のコメントの全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
+ * 返信のコメントの全文を作る。1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `REPLY_FOOTER` である。
  *
  * 枠は、ファクトリーが決める。名前や宛先は入れない。
  * 答えの種類が `fix` のときは、枠の2行目に、この実行が push したコミットの SHA(`SHORT_SHA_LENGTH` 桁)を書く。
@@ -310,11 +317,13 @@ export function composeReply(input: {
     }
   })();
   if (head === undefined) return undefined;
-  const lines = [AUTO_REPLY_MARKER, head];
+  const lines = [FACTORY_POST_MARKER, head];
   if (input.replyLink !== null) lines.push(`返信先: ${input.replyLink}`);
-  return input.body === ""
-    ? lines.join("\n")
-    : `${lines.join("\n")}\n\n${input.body}`;
+  return [
+    lines.join("\n"),
+    ...(input.body === "" ? [] : [input.body]),
+    REPLY_FOOTER,
+  ].join("\n\n");
 }
 
 /**

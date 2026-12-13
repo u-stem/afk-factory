@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   isFactoryComment,
   ISSUE_COMMENT_READ_LIMIT,
@@ -21,8 +21,17 @@ describe("isFactoryComment", () => {
       isFactoryComment(
         {
           author: { kind: "user", id: viewer },
-          body: `${AUTO_REPLY_MARKER}\nhi`,
+          body: `${FACTORY_POST_MARKER}\nhi`,
         },
+        viewer,
+      ),
+    ).toBe(true);
+  });
+
+  test("is true for the comment of the viewer that starts with the old first line", () => {
+    expect(
+      isFactoryComment(
+        { author: { kind: "user", id: viewer }, body: "[自動返信]\nhi" },
         viewer,
       ),
     ).toBe(true);
@@ -33,7 +42,7 @@ describe("isFactoryComment", () => {
       isFactoryComment(
         {
           author: { kind: "user", id: viewer },
-          body: `\n ${AUTO_REPLY_MARKER}`,
+          body: `\n ${FACTORY_POST_MARKER}`,
         },
         viewer,
       ),
@@ -54,7 +63,7 @@ describe("isFactoryComment", () => {
       isFactoryComment(
         {
           author: { kind: "user", id: viewer },
-          body: `see ${AUTO_REPLY_MARKER}`,
+          body: `see ${FACTORY_POST_MARKER}`,
         },
         viewer,
       ),
@@ -64,7 +73,7 @@ describe("isFactoryComment", () => {
   test("is false for a comment of someone else that starts with the marker", () => {
     expect(
       isFactoryComment(
-        { author: { kind: "user", id: "U_other" }, body: AUTO_REPLY_MARKER },
+        { author: { kind: "user", id: "U_other" }, body: FACTORY_POST_MARKER },
         viewer,
       ),
     ).toBe(false);
@@ -73,7 +82,7 @@ describe("isFactoryComment", () => {
   test("is false for a comment of a bot that starts with the marker", () => {
     expect(
       isFactoryComment(
-        { author: { kind: "other" }, body: AUTO_REPLY_MARKER },
+        { author: { kind: "other" }, body: FACTORY_POST_MARKER },
         viewer,
       ),
     ).toBe(false);

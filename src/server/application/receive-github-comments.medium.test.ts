@@ -152,6 +152,7 @@ function setUp(
       };
     },
   };
+  const reacted: string[] = [];
   const receive = createReceiveGithubComments({
     runs,
     workItems: items,
@@ -159,6 +160,13 @@ function setUp(
     store,
     reviewPosts: { factoryNodeIds: () => new Set() },
     comments: github,
+    reactions: {
+      addEyes: async ({ subjectId }) => {
+        reacted.push(subjectId);
+        return { ok: true };
+      },
+    },
+    pause: async () => undefined,
     holds: createCommentIntakeHolds(),
     backoff: createCommentIntakeBackoff(),
     clock: { now: () => now },
@@ -168,7 +176,7 @@ function setUp(
     },
     log: () => undefined,
   });
-  return { receive, items, runs, changeRequests, store, nudges };
+  return { receive, items, runs, changeRequests, store, nudges, reacted };
 }
 
 function bodies(world: ReturnType<typeof setUp>): string[] {
@@ -232,6 +240,42 @@ describe("the watermark", () => {
   });
 });
 
+describe("the reaction of eyes", () => {
+  test("is added once to a comment that became a request", async () => {
+    const world = setUp(() => [meta("IC_1", WRITTEN)]);
+    await world.receive();
+    now = LATER;
+
+    await world.receive();
+
+    expect(world.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is not added again on a later round", async () => {
+    const world = setUp(() => [meta("IC_1", WRITTEN)]);
+    await world.receive();
+    now = LATER;
+    await world.receive();
+
+    await world.receive();
+
+    expect(world.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is added to the comment that arrived in a later round", async () => {
+    let written = [meta("IC_1", WRITTEN)];
+    const world = setUp(() => written);
+    await world.receive();
+    now = LATER;
+    await world.receive();
+    written = [...written, meta("IC_2", new Date(LATER.getTime() - 3600_000))];
+
+    await world.receive();
+
+    expect(world.reacted).toEqual(["IC_1", "IC_2"]);
+  });
+});
+
 describe("the ledger", () => {
   test("records a received comment as ingested", async () => {
     const world = setUp(() => [meta("IC_1", WRITTEN)]);
@@ -292,7 +336,7 @@ describe("the ledger", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -316,7 +360,7 @@ describe("the ledger", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -534,6 +578,7 @@ describe("the comments that a failed run did not answer", () => {
             diffHunk: null,
             commitOid: null,
             outdated: false,
+            inForeignThread: false,
             commentedAt: WRITTEN,
           },
           body: "Body of IC_prev",

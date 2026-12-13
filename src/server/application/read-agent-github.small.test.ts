@@ -953,12 +953,19 @@ describe("a run that may run code", () => {
       ...OWN_DETAIL,
       comments: [
         MINE,
-        { ...MINE, body: "[自動返信] A reply of the factory" },
-        { ...MINE, body: "  [自動返信]\nA reply with a space before" },
+        { ...MINE, body: "<!-- afk-factory -->\nA reply of the factory" },
+        {
+          ...MINE,
+          body: "  <!-- afk-factory -->\nA reply with a space before",
+        },
+        { ...MINE, body: "[自動返信] A reply of the factory that is older" },
       ],
       reviews: [
         MY_REVIEW,
-        { ...MY_REVIEW, body: "[自動返信]\n\nThe summary of a review" },
+        {
+          ...MY_REVIEW,
+          body: "<!-- afk-factory -->\n\nThe summary of a review",
+        },
       ],
     });
 
@@ -968,7 +975,7 @@ describe("a run that may run code", () => {
       value.comments.map((comment) => comment.body),
       value.reviews.map((review) => review.body),
       [value.withheldComments, value.withheldReviews],
-    ]).toEqual([["Mine"], [REVIEW.body], [2, 1]]);
+    ]).toEqual([["Mine"], [REVIEW.body], [3, 1]]);
   });
 
   test("counts what it withheld", async () => {

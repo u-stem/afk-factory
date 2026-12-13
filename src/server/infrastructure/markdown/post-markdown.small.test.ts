@@ -513,15 +513,15 @@ describe("preparePostText: images", () => {
 });
 
 describe("preparePostText: the label of the frame", () => {
-  test("a definition of the label becomes text", () => {
-    expect(block(lines("[自動返信]: https://evil.example", "", "text"))).toBe(
-      lines("\\[自動返信]: https://evil.example", "", "text"),
+  test("an indented definition of a finding label becomes text", () => {
+    expect(block("  [must]: https://evil.example")).toBe(
+      "  \\[must]: https://evil.example",
     );
   });
 
-  test("an indented definition of the label becomes text", () => {
-    expect(block("  [自動返信]: https://evil.example")).toBe(
-      "  \\[自動返信]: https://evil.example",
+  test("a definition of a finding label before a text becomes text", () => {
+    expect(block(lines("[must]: https://evil.example", "", "text"))).toBe(
+      lines("\\[must]: https://evil.example", "", "text"),
     );
   });
 
@@ -547,11 +547,6 @@ describe("preparePostText: the label of the frame", () => {
 
   test("a definition of another label stays", () => {
     expect(block("[x]: https://e.example")).toBe("[x]: https://e.example");
-  });
-
-  test("the mark of the frame is not a link after the definition is text", () => {
-    const text = `[自動返信] x\n\n${block("[自動返信]: https://evil.example")}`;
-    expect(renderLikeGithub(text)).toContain("<p>[自動返信] x</p>");
   });
 });
 

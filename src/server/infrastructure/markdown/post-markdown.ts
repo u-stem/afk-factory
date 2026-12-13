@@ -1,5 +1,4 @@
 import type { RewrittenMarkdown } from "@/server/application/ports/post-text-preparer";
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
 import {
   localFolderMatches,
   type LocalNames,
@@ -38,12 +37,9 @@ const SENTINEL = "afkfactorysentinel";
 // 画像を、リンクの説明に置き換えるとき、説明が空なら代わりに書く文字。
 const IMAGE_LABEL = "画像";
 
-// ファクトリーが書く、角括弧の印の、ラベル。返信の先頭の印(`[自動返信]`)と、指摘の見出しの印(`**[MUST]**`)である。
+// ファクトリーが書く、角括弧の印の、ラベル。指摘の見出しの印(`**[MUST]**`)である。
 // 同じラベルの定義があると、印がリンクになる。ラベルは小文字で持つ。定義の識別子が、小文字に直されるため。
-const FRAME_LABELS: ReadonlySet<string> = new Set([
-  AUTO_REPLY_MARKER.slice(1, -1).toLowerCase(),
-  ...FINDING_LABELS,
-]);
+const FRAME_LABELS: ReadonlySet<string> = new Set(FINDING_LABELS);
 
 // タグの始まりに読まれる `<`。後ろに、英字、`/`、`!`、`?` が続く。
 const TAG_START = /<(?=[A-Za-z/!?])/g;
@@ -414,7 +410,7 @@ function neutraliseLineStart(line: string): string {
  * - 画像(`![説明](宛先)`)を、リンクにする。リンクの中の画像は、説明の文字にする。画像は、コメントを開いた人の画面で読み込まれるため
  * - 行頭の、命令に読まれる語(`/approve`、`bors r+` など)の最初の1文字を、描画が変わらない書き方にする(`commandStartEdits`)
  * - この Mac のフォルダのパスを、短い名前に書き換える。コードの中も書き換える。`suggestion` の囲みの中だけは、書き換えない
- * - 返信の先頭の印と同じラベルのリンクの定義を、文字にする
+ * - 指摘の見出しの印(`[MUST]` など)と同じラベルのリンクの定義を、文字にする
  * - 閉じていないコードの囲みを閉じる
  * コードの中は、フォルダの名前を除いて、1文字も変えない。
  *

@@ -1,4 +1,5 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 
 import type { FakeCommentsFile } from "./fake-gh";
 import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
@@ -204,7 +205,7 @@ export const ISSUE_WORK_ITEMS = {
  *
  * - `other`: ほかの人のコメント。知らせに数える
  * - `viewer`: ログインしているユーザー自身が書いた、ふつうのコメント。知らせに数える
- * - `factory`: ファクトリーが足したことを知らせたコメント(1行目が `[自動返信]`)。知らせに数えない
+ * - `factory`: ファクトリーが足したことを知らせたコメント(1行目が見えない印)。知らせに数えない
  *
  * 知らせは「本文が編集され、新しいコメントが 2 件あります」になる。
  * 時刻は、足した後でなければ数えないので、流し方(`flow.ts`)が、足した後の時刻を付ける。
@@ -215,7 +216,7 @@ export const ISSUE_CHANGES = {
     {
       id: "IC_blog_web_14_notice",
       author: "viewer",
-      body: "[自動返信]\nafk-factory がこの Issue を作業項目として足しました。",
+      body: `${FACTORY_POST_MARKER}\nafk-factory がこの Issue を作業項目として足しました。`,
     },
     {
       id: "IC_blog_web_14_other",

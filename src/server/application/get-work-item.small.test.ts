@@ -1368,6 +1368,7 @@ describe("commentIntake", () => {
             diffHunk: null,
             commitOid: null,
             outdated: false,
+            inForeignThread: false,
             commentedAt: NOW,
           },
           body: "From GitHub",

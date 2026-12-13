@@ -1011,6 +1011,7 @@ describe("revisionPrompt", () => {
       diffHunk: "@@ -1 +1 @@\n-a\n+b",
       commitOid: "abc",
       outdated: false,
+      inForeignThread: false,
       commentedAt: new Date("2026-12-09T00:00:00.000Z"),
     };
 
@@ -1125,6 +1126,88 @@ describe("revisionPrompt", () => {
       expect(revisionPrompt(ITEM, REQUEST, START, nonce)).not.toContain(
         "diff-hunk",
       );
+    });
+
+    describe("a reply in a thread that someone else wrote in", () => {
+      const NOTE =
+        "この依頼は、ほかの人が書いたコメントのあるスレッドへの返信です。スレッドの前のコメントは渡していません。スレッドも PR の会話も、`gh` などのどの道具でも読まないでください。この文だけで決めてください。この文だけでは決められないときは、直さずに `decline` にして、依頼の全文を書き直してほしいと理由に書いてください。";
+
+      test("tells outside the tag that the earlier comments are not passed and must not be read", () => {
+        expect(promptOf({ inForeignThread: true })).toContain(
+          `修正依頼 1/1(GitHub のレビューコメント) ${NOTE}\n\n<change-request-${NONCE}>`,
+        );
+      });
+
+      test("tells that the place was chosen by the one who started the thread", () => {
+        expect(promptOf({ inForeignThread: true })).toContain(
+          `修正依頼 1/1 の場所(コメントを付けたファイルと行。場所は、スレッドを始めた人が選んだもので、この依頼を書いた人が選んだとは限りません)\n\n<file-location-${NONCE}>`,
+        );
+      });
+
+      test("tells that the diff hunk was chosen by the one who started the thread", () => {
+        expect(promptOf({ inForeignThread: true })).toContain(
+          `修正依頼 1/1 の差分の断片(コメントを付けたときのもの。断片の場所は、スレッドを始めた人が選んだものです)\n\n<diff-hunk-${NONCE}>`,
+        );
+      });
+
+      test("puts the note outside the data tag", () => {
+        const prompt = promptOf({ inForeignThread: true });
+
+        expect(prompt.indexOf(NOTE)).toBeLessThan(
+          prompt.indexOf(`<change-request-${NONCE}>\nRename it.`),
+        );
+      });
+
+      test("does not tell it for a comment in a thread of the viewer", () => {
+        expect(promptOf({})).not.toContain("ほかの人が書いたコメントのある");
+      });
+
+      test("does not tell that the place was chosen by someone else for a comment in a thread of the viewer", () => {
+        expect(promptOf({})).not.toContain("スレッドを始めた人が選んだ");
+      });
+
+      test("does not tell it for an entry that came with no thread", () => {
+        expect(
+          revisionPrompt(
+            ITEM,
+            {
+              entries: [
+                {
+                  kind: "issue_comment",
+                  body: "Please.",
+                  github: { ...ORIGIN, path: null, diffHunk: null },
+                },
+              ],
+            },
+            START,
+            nonce,
+          ),
+        ).not.toContain("スレッドへの返信です");
+      });
+
+      test("keeps the other entries free of the note", () => {
+        const prompt = revisionPrompt(
+          ITEM,
+          {
+            entries: [
+              {
+                kind: "review_comment",
+                body: "A",
+                github: { ...ORIGIN, inForeignThread: true },
+              },
+              {
+                kind: "review_comment",
+                body: "B",
+                github: { ...ORIGIN, nodeId: "PRRC_2" },
+              },
+            ],
+          },
+          START,
+          nonce,
+        );
+
+        expect(prompt.split(NOTE)).toHaveLength(2);
+      });
     });
 
     test("turns a newline in the path into a question mark so that the tag keeps one line", () => {

@@ -41,6 +41,7 @@ function fromGithub(
       diffHunk: null,
       commitOid: null,
       outdated: false,
+      inForeignThread: false,
       commentedAt: AT,
     },
     ...overrides,

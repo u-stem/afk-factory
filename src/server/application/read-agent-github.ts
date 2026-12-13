@@ -19,7 +19,7 @@ import type { GithubAnswer } from "@/server/application/ports/github-repositorie
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import { diffForFile, pageOfText } from "@/server/domain/diff-text";
 import type { GhFailure } from "@/server/domain/gh-failure";
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { isFactoryPost } from "@/server/domain/github-comment";
 import { truncateText } from "@/server/domain/untrusted-text";
 
 /** 一覧で頼める件数の上限。 */
@@ -241,16 +241,16 @@ function writtenBy(author: string | null, viewerLogin: string): boolean {
   return author?.toLowerCase() === viewerLogin.toLowerCase();
 }
 
-// ユーザーの言葉か。ユーザーのアカウントで、ファクトリーが書いた文(`AUTO_REPLY_MARKER` で始まる)は、ユーザーの言葉ではない。
+// ユーザーの言葉か。ユーザーのアカウントで、ファクトリーが書いた文(投稿の印で始まる。`isFactoryPost`)は、ユーザーの言葉ではない。
 // ファクトリーが書いたレビューの本文は、エージェントの文で、ほかの人の文を含みうる。コードを動かす実行には、渡さない。
 // この道具が返すのは、会話のコメントとレビューの本文だけで、行のコメントとスレッドの返信は、返さない。
 function usersWords(
   item: { readonly author: string | null; readonly body: string },
   viewerLogin: string,
 ): boolean {
+  const byViewer = writtenBy(item.author, viewerLogin);
   return (
-    writtenBy(item.author, viewerLogin) &&
-    !item.body.trim().startsWith(AUTO_REPLY_MARKER)
+    byViewer && !isFactoryPost({ authorIsViewer: byViewer, body: item.body })
   );
 }
 

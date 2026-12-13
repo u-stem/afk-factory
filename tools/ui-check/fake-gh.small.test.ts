@@ -6,6 +6,7 @@ import {
 } from "@/server/domain/github-comment";
 import {
   ADD_COMMENT_MUTATION,
+  ADD_EYES_MUTATION,
   CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
@@ -1048,18 +1049,18 @@ describe("comment queries", () => {
 describe("writes", () => {
   const thread = JSON.stringify({
     query: REPLY_TO_THREAD_MUTATION,
-    variables: { thread: "PRRT_PRRC_1", body: "[自動返信]" },
+    variables: { thread: "PRRT_PRRC_1", body: "<!-- afk-factory -->" },
   });
   const comment = JSON.stringify({
     query: ADD_COMMENT_MUTATION,
-    variables: { subject: "PR_7", body: "[自動返信]" },
+    variables: { subject: "PR_7", body: "<!-- afk-factory -->" },
   });
 
   test("reads a reply in a thread", () => {
     expect(parseMutation(thread)).toEqual({
       kind: "thread_reply",
       thread: "PRRT_PRRC_1",
-      body: "[自動返信]",
+      body: "<!-- afk-factory -->",
     });
   });
 
@@ -1067,7 +1068,7 @@ describe("writes", () => {
     expect(parseMutation(comment)).toEqual({
       kind: "add_comment",
       subject: "PR_7",
-      body: "[自動返信]",
+      body: "<!-- afk-factory -->",
     });
   });
 
@@ -1122,6 +1123,47 @@ describe("writes", () => {
     ).toEqual({
       data: {
         resolveReviewThread: { thread: { id: "PRRT_1", isResolved: true } },
+      },
+    });
+  });
+
+  test("reads the reaction of eyes", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({
+          query: ADD_EYES_MUTATION,
+          variables: { subject: "IC_1" },
+        }),
+      ),
+    ).toEqual({ kind: "add_eyes", subject: "IC_1" });
+  });
+
+  test("refuses the reaction of eyes without its subject", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({ query: ADD_EYES_MUTATION, variables: {} }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("does not find a pull request for the reaction of eyes", () => {
+    expect(
+      mutationTarget({ kind: "add_eyes", subject: "IC_1" }, new Map()),
+    ).toBeUndefined();
+  });
+
+  test("answers the reaction of eyes with the reaction and the subject", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "add_eyes", subject: "IC_1" },
+          { repository: "", number: 0 },
+          0,
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        addReaction: { reaction: { content: "EYES" }, subject: { id: "IC_1" } },
       },
     });
   });

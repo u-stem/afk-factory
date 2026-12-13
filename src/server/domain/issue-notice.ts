@@ -1,4 +1,4 @@
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   ISSUE_SETTLE_WINDOW_MS,
   type IssueDeclineReason,
@@ -11,7 +11,7 @@ import {
 /**
  * Issue を作業項目にしたことを、Issue に知らせるコメントの全文。
  *
- * 1行目は、ファクトリーの書いたコメントの印(`AUTO_REPLY_MARKER`)にする。PR への返信と同じ決まりで、
+ * 1行目は、ファクトリーの書いたコメントの印(`FACTORY_POST_MARKER`)にする。PR への返信と同じ決まりで、
  * ファクトリー自身のコメントが、依頼として読み戻されないようにするため。
  * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
  * この Mac の場所(URL やホスト名)は書かない。Issue を読む人に、見せる必要がないため。
@@ -20,7 +20,7 @@ import {
  */
 export function addedNoticeText(workItemNumber: number): string {
   return [
-    AUTO_REPLY_MARKER,
+    FACTORY_POST_MARKER,
     `afk-factory がこの Issue を作業項目 ${workItemNumber} として足しました。`,
     "足した後に Issue を直しても作業項目には反映しません。",
   ].join("\n");
@@ -50,7 +50,7 @@ export function declineNoticeText(
   const lines = declineLines(reason);
   return lines === undefined
     ? undefined
-    : [AUTO_REPLY_MARKER, NOT_ADDED, ...lines].join("\n");
+    : [FACTORY_POST_MARKER, NOT_ADDED, ...lines].join("\n");
 }
 
 // 理由の行と、やり直し方の行。知らせない理由には undefined。

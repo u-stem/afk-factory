@@ -19,7 +19,10 @@ import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
-import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
+import {
+  createGhReactions,
+  createGhReplies,
+} from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { createGitExtensionTemplate } from "@/server/infrastructure/git/git-extension-template";
@@ -561,7 +564,7 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().replyToThread({
         threadId: "PRRT_PRRC_1",
-        body: "[自動返信]",
+        body: "<!-- afk-factory -->",
       }),
     ).toEqual({
       ok: true,
@@ -578,7 +581,7 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().commentOnPullRequest({
         pullRequestId: "PR_5",
-        body: "[自動返信]",
+        body: "<!-- afk-factory -->",
       }),
     ).toEqual({
       ok: true,
@@ -633,6 +636,34 @@ describe("gh wrapper written to by the real writer", () => {
       readFileSync(join(fakes.ghState, "resolved-threads.jsonl"), "utf8"),
       existsSync(join(fakes.ghState, "posted.jsonl")),
     ]).toEqual(['{"number":5,"thread":"PRRT_PRRC_1"}\n', false]);
+  });
+
+  test("answers that the reaction of eyes was added, whatever the kind of the comment", async () => {
+    const reactions = createGhReactions({
+      command: join(fakes.bin, "gh"),
+      timeoutMs: 20_000,
+      maxStdoutBytes: 1_000_000,
+      log: () => undefined,
+    });
+
+    expect(await reactions.addEyes({ subjectId: "PRRC_1" })).toEqual({
+      ok: true,
+    });
+  });
+
+  test("keeps the subject of a reaction in the log, and writes no comment", async () => {
+    const reactions = createGhReactions({
+      command: join(fakes.bin, "gh"),
+      timeoutMs: 20_000,
+      maxStdoutBytes: 1_000_000,
+      log: () => undefined,
+    });
+    await reactions.addEyes({ subjectId: "PRRC_1" });
+
+    expect([
+      readFileSync(join(fakes.ghState, "reactions.jsonl"), "utf8"),
+      existsSync(join(fakes.ghState, "posted.jsonl")),
+    ]).toEqual(['{"subject":"PRRC_1"}\n', false]);
   });
 
   test("refuses to resolve a thread that it does not know", async () => {
@@ -868,7 +899,7 @@ describe("gh wrapper read by the real Issue reader", () => {
 
     const answer = await reader().commentOnIssue({
       issueId: "I_blog_1",
-      body: "[自動返信]",
+      body: "<!-- afk-factory -->",
     });
 
     expect(answer).toEqual({
@@ -883,7 +914,10 @@ describe("gh wrapper read by the real Issue reader", () => {
   test("keeps the comment on an Issue apart from the writes to pull requests", async () => {
     addRepository("acme/blog", ISSUES);
 
-    await reader().commentOnIssue({ issueId: "I_blog_1", body: "[自動返信]" });
+    await reader().commentOnIssue({
+      issueId: "I_blog_1",
+      body: "<!-- afk-factory -->",
+    });
 
     expect(
       readFileSync(join(fakes.ghState, "issue-comments.jsonl"), "utf8").trim(),
@@ -891,7 +925,7 @@ describe("gh wrapper read by the real Issue reader", () => {
       JSON.stringify({
         repository: "acme/blog",
         number: 14,
-        body: "[自動返信]",
+        body: "<!-- afk-factory -->",
       }),
     );
   });
