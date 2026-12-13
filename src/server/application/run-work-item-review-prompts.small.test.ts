@@ -84,6 +84,18 @@ describe("reviewPrompt", () => {
     );
   });
 
+  test("tells a review that may run the code that issues and other pull requests cannot be read", () => {
+    expect(task({ mode: "executing" })).toContain(
+      "Issue と、ほかの PR は、この実行では読めません。PR だけを見て判断してください",
+    );
+  });
+
+  test("does not tell a read-only review that issues cannot be read", () => {
+    expect(task({ mode: "read_only" })).not.toContain(
+      "Issue と、ほかの PR は、この実行では読めません",
+    );
+  });
+
   test("does not tell a review that may run the code that it must not", () => {
     expect(task({ mode: "executing" })).not.toContain(
       "この PR のコードは動かしません",

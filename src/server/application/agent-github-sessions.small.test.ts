@@ -173,3 +173,69 @@ describe("createAgentGithubSessions", () => {
     expect(sessions.use(kept)).toEqual(BLOG_OK);
   });
 });
+
+describe("peek", () => {
+  const SCOPE = {
+    pullRequestNumber: 31,
+    pullRequestId: "PR_1",
+    headSha: "a".repeat(40),
+    viewerLogin: "me",
+  };
+
+  test("tells that a session without a scope has none", () => {
+    const sessions = setUp();
+    const token = sessions.open("run-1", "acme/blog");
+
+    expect(sessions.peek(token)).toEqual({ ok: true, scope: null });
+  });
+
+  test("gives the scope that the run was opened with", () => {
+    const sessions = setUp();
+    const token = sessions.open("run-1", "acme/blog", SCOPE);
+
+    expect(sessions.peek(token)).toEqual({ ok: true, scope: SCOPE });
+  });
+
+  test("does not count against the limit of calls", () => {
+    const sessions = setUp({ callLimit: 1 });
+    const token = sessions.open("run-1", "acme/blog");
+    sessions.peek(token);
+    sessions.peek(token);
+
+    expect(sessions.use(token)).toEqual(BLOG_OK);
+  });
+
+  test("refuses a token it never gave", () => {
+    const sessions = setUp();
+
+    expect(sessions.peek("guess")).toEqual({ ok: false });
+  });
+
+  test("refuses a token whose run is no longer active", () => {
+    const active = new Set(["run-1"]);
+    const sessions = setUp({ active: (runId) => active.has(runId) });
+    const token = sessions.open("run-1", "acme/blog");
+    active.delete("run-1");
+
+    expect(sessions.peek(token)).toEqual({ ok: false });
+  });
+
+  test("keeps the token of a run that is not active, so that use works when it is active again", () => {
+    const active = new Set(["run-1"]);
+    const sessions = setUp({ active: (runId) => active.has(runId) });
+    const token = sessions.open("run-1", "acme/blog");
+    active.delete("run-1");
+    sessions.peek(token);
+    active.add("run-1");
+
+    expect(sessions.use(token)).toEqual(BLOG_OK);
+  });
+
+  test("still answers after the limit of calls is reached", () => {
+    const sessions = setUp({ callLimit: 1 });
+    const token = sessions.open("run-1", "acme/blog", SCOPE);
+    sessions.use(token);
+
+    expect(sessions.peek(token)).toEqual({ ok: true, scope: SCOPE });
+  });
+});

@@ -163,11 +163,16 @@ function setUp(
   const { reader, calls } = fakeReader(answers);
   let checks = 0;
   const tokens: string[] = [];
+  const peeked: string[] = [];
   const read = createReadAgentGithub({
     sessions: {
       use: (token) => {
         tokens.push(token);
         return session;
+      },
+      peek: (token) => {
+        peeked.push(token);
+        return session.ok ? { ok: true, scope: session.scope } : { ok: false };
       },
     },
     reader,
@@ -178,7 +183,7 @@ function setUp(
       },
     },
   });
-  return { read, calls, tokens, checks: () => checks };
+  return { read, calls, tokens, peeked, checks: () => checks };
 }
 
 // 値が成功なら、その値。失敗なら、テストを失敗にする。
@@ -1083,5 +1088,39 @@ describe("a run that may only read", () => {
       value.withheldComments,
       value.notice,
     ]).toEqual([1, undefined, undefined]);
+  });
+});
+
+describe("isLimitedToOnePullRequest", () => {
+  test("is false for a run that is not narrowed", () => {
+    const { read } = setUp();
+
+    expect(read.isLimitedToOnePullRequest(TOKEN)).toBe(false);
+  });
+
+  test("is true for a run that may run code", () => {
+    const { read } = setUp({}, NARROWED);
+
+    expect(read.isLimitedToOnePullRequest(TOKEN)).toBe(true);
+  });
+
+  test("is false for a token with no session, so that the call tells why", () => {
+    const { read } = setUp({}, { ok: false, reason: "unknown_session" });
+
+    expect(read.isLimitedToOnePullRequest(TOKEN)).toBe(false);
+  });
+
+  test("hands the token to the sessions", () => {
+    const { read, peeked } = setUp();
+    read.isLimitedToOnePullRequest(TOKEN);
+
+    expect(peeked).toEqual([TOKEN]);
+  });
+
+  test("does not count as a call", () => {
+    const { read, tokens } = setUp();
+    read.isLimitedToOnePullRequest(TOKEN);
+
+    expect(tokens).toEqual([]);
   });
 });
