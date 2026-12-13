@@ -33,6 +33,14 @@ import { AppearanceSettings } from "@/client/features/settings/components/appear
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
+import { fetchStats } from "@/client/features/stats/api/stats-api";
+import { StatsPage } from "@/client/features/stats/components/stats-page";
+import {
+  DEFAULT_STATS_PERIOD,
+  parseStatsPeriod,
+  type StatsPeriod,
+  statsRange,
+} from "@/client/features/stats/lib/stats-period";
 import {
   fetchCiFileContent,
   fetchCiFiles,
@@ -439,6 +447,51 @@ const workItemLogRoute = createRoute({
   },
 });
 
+// 統計の画面の、URL の問い合わせ。`period` は数える期間で、省くか読めない値なら、既定の期間(`DEFAULT_STATS_PERIOD`)で読む。
+// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
+function validateStatsSearch(search: Record<string, unknown>): {
+  period?: StatsPeriod | undefined;
+} {
+  return { period: parseStatsPeriod(search["period"]) };
+}
+
+// 期間の数字は、期間の終わり(今日)を、読むたびに決める。日付をまたいで開いたままでも、次の読み直しで今日になる。
+const loadStats = reloadSafe(
+  (period: StatsPeriod) => fetchStats(statsRange(period, Date.now())),
+  (period) => period,
+);
+
+const statsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/stats",
+  validateSearch: validateStatsSearch,
+  loaderDeps: ({ search }) => ({
+    period: search.period ?? DEFAULT_STATS_PERIOD,
+  }),
+  loader: (context) => loadStats(context.deps.period, context),
+  component: StatsRoute,
+});
+
+function StatsRoute() {
+  const stats = statsRoute.useLoaderData<typeof router>();
+  const { period } = statsRoute.useLoaderDeps<typeof router>();
+  const navigate = statsRoute.useNavigate();
+  return (
+    <StatsPage
+      period={period}
+      stats={stats}
+      // 期間を替えても履歴は足さず、スクロールの位置も保つ。
+      onChangePeriod={(next) => {
+        void navigate({
+          search: { period: next },
+          replace: true,
+          resetScroll: false,
+        });
+      }}
+    />
+  );
+}
+
 // 設定の画面の枠。見出しと、外観、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
 // 5つのページを子のルートにして、ページを移っても枠を作り直さない。
 // 子のルートは、どのページかを URL で表し、そのページの本文だけを描く。読むものは持たない(ファクトリーの状態は、ルートの loader が読んだものを使う)。
@@ -804,6 +857,7 @@ const routeTree = rootRoute.addChildren([
     workItemRunsRoute,
     workItemLogRoute,
   ]),
+  statsRoute,
   settingsRoute.addChildren([
     settingsAppearanceRoute,
     settingsAgentRoute,
