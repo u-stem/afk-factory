@@ -29,6 +29,9 @@ export const CONFLICT_REASONS = [
   "input_request_changed",
   "not_completable",
   "work_changed",
+  "not_postable",
+  "pull_request_not_open",
+  "head_moved",
   "readiness_in_progress",
   "conflict",
 ] as const;

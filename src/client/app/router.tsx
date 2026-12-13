@@ -58,6 +58,7 @@ import {
   parseDoneLimit,
 } from "@/client/features/work-items/lib/work-item-views";
 import {
+  parseLogAt,
   parseLogRun,
   selectLogRun,
 } from "@/client/features/work-items/lib/work-log";
@@ -367,6 +368,7 @@ function WorkItemRoute() {
       nextPullRequestCheckAt={factory?.nextPullRequestCheckAt}
       ciFiles={ciFiles}
       workLog={logMatch?.loaderData ?? null}
+      focusLastStatement={logMatch?.search.at === "last"}
       // 回を選ぶと、実行の ID を問い合わせに置く。選んだ回へ移るだけなので、スクロールの位置は保つ。
       onSelectLogRun={(runId) => {
         void navigate({
@@ -396,11 +398,13 @@ const workItemRunsRoute = createRoute({
 });
 
 // 作業ログのタブの、URL の問い合わせ。`run` は見せる実行の ID で、省くと、いちばん新しい実行である。
+// `at` は、`last` のとき、着いた所で最後の文が見えるようにする。状況のタブの止まりの回のリンクが付ける。省くと、ログの先頭に着く。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
 function validateLogSearch(search: Record<string, unknown>): {
   run?: string | undefined;
+  at?: "last" | undefined;
 } {
-  return { run: parseLogRun(search["run"]) };
+  return { run: parseLogRun(search["run"]), at: parseLogAt(search["at"]) };
 }
 
 // 実行1つ分の作業ログ。5秒ごとの読み直しで、進行中の実行のログが伸びる。

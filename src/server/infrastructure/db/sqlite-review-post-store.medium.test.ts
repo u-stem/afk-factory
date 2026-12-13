@@ -187,6 +187,7 @@ describe("listPostable", () => {
         report: REPORT,
         startedAt: new Date(FINISHED.getTime() - 60_000),
         finishedAt: FINISHED,
+        requestedAt: null,
         post: null,
         postId: null,
       },
@@ -755,6 +756,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
         repository: "acme/blog",
         number: 1,
         githubReviewId: 10,
+        requested: false,
       },
     ]);
   });
@@ -969,6 +971,7 @@ describe("listByWorkItem", () => {
             followsHeadSha: null,
             replyStreak: 0,
             lineComments: null,
+            requested: false,
             reads: {
               started: 0,
               audited: 0,
@@ -1146,6 +1149,7 @@ describe("the status that is due", () => {
         sha: HEAD,
         kind: "success",
         sinceMs: NOW.getTime(),
+        requested: false,
       },
     ]);
   });
@@ -1185,6 +1189,7 @@ describe("the status that is due", () => {
         sha: HEAD,
         kind: "pending",
         sinceMs: LATER.getTime(),
+        requested: false,
       },
     ]);
   });
@@ -1422,6 +1427,7 @@ describe("the drafts that are watched", () => {
         repository: "acme/blog",
         number: 1,
         githubNodeId: "PRR_1",
+        requested: false,
       },
     ]);
   });
@@ -1460,6 +1466,218 @@ describe("the drafts that are watched", () => {
     expect(() => store.markDraftSubmitted("post-1", LATER)).toThrow(
       "No review post to write the result of: post-1",
     );
+  });
+});
+
+describe("a post that a human asked for", () => {
+  function ask(suffix = "1") {
+    return store.requestPost(`review-${suffix}`, LATER);
+  }
+
+  function requestedAt(suffix = "1") {
+    return db.values(
+      sql`SELECT post_requested_at FROM pull_request_reviews WHERE id = ${`review-${suffix}`}`,
+    )[0]?.[0];
+  }
+
+  test("writes the time of the request for a review that has no record", () => {
+    addReview();
+
+    expect([ask(), requestedAt()]).toEqual(["requested", LATER.getTime()]);
+  });
+
+  test("does not write the request again", () => {
+    addReview();
+    ask();
+
+    expect([store.requestPost("review-1", new Date(0)), requestedAt()]).toEqual(
+      ["already", LATER.getTime()],
+    );
+  });
+
+  test.each(["before_enabled", "window_expired", "waiting_expired"] as const)(
+    "drops the record of a review that was skipped for %s, so that the round writes it again",
+    (reason) => {
+      addReview();
+      store.settle(target(), { state: "skipped", reason }, NOW);
+
+      expect([ask(), postRow(), requestedAt()]).toEqual([
+        "requested",
+        undefined,
+        LATER.getTime(),
+      ]);
+    },
+  );
+
+  test("asks again for a review that was skipped again", () => {
+    addReview();
+    store.settle(target(), { state: "skipped", reason: "window_expired" }, NOW);
+    ask();
+    store.settle(
+      { reviewId: "review-1", postId: "post-2" },
+      { state: "skipped", reason: "waiting_expired" },
+      LATER,
+    );
+
+    expect(store.requestPost("review-1", new Date(LATER.getTime() + 1))).toBe(
+      "requested",
+    );
+  });
+
+  test("refuses a review that was skipped for a reason that a request does not cure", () => {
+    addReview();
+    store.settle(
+      target(),
+      { state: "skipped", reason: "pull_request_closed" },
+      NOW,
+    );
+
+    expect([ask(), postRow()?.[1], requestedAt()]).toEqual([
+      "not_requestable",
+      "pull_request_closed",
+      null,
+    ]);
+  });
+
+  test("refuses a review that was posted", () => {
+    addReview();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 7, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    expect(ask()).toBe("not_requestable");
+  });
+
+  test("lists the review that is open for a request, with the time of the request", () => {
+    addReview();
+    ask();
+
+    expect(store.findRequestable("item-1")?.requestedAt).toEqual(LATER);
+  });
+
+  test("lists a review that was skipped", () => {
+    addReview();
+    store.settle(target(), { state: "skipped", reason: "before_enabled" }, NOW);
+
+    expect(store.findRequestable("item-1")?.post?.reason).toBe(
+      "before_enabled",
+    );
+  });
+
+  test("does not list a review that was posted", () => {
+    addReview();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 7, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    expect(store.findRequestable("item-1")).toBeUndefined();
+  });
+
+  test("does not list a review whose record has a reason that is not known", () => {
+    addReview();
+    db.run(
+      sql`INSERT INTO pull_request_review_posts (id, review_id, state, reason, attempts, draft, comments_read, updated_at) VALUES ('post-1', 'review-1', 'skipped', 'bogus', 0, 0, 0, ${NOW.getTime()})`,
+    );
+
+    expect(store.findRequestable("item-1")).toBeUndefined();
+  });
+
+  test("does not list the review of another item", () => {
+    addReview("2");
+
+    expect(store.findRequestable("item-1")).toBeUndefined();
+  });
+
+  test("does not list the review of an item that was completed", () => {
+    addReview();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    expect(store.findRequestable("item-1")).toBeUndefined();
+  });
+
+  test("keeps a review that was asked for in the list of the round", () => {
+    addReview();
+    ask();
+
+    expect(
+      store.listPostable(() => {}).map((review) => review.requestedAt),
+    ).toEqual([LATER]);
+  });
+
+  test("does not list a review that was asked for once the item is completed", () => {
+    addReview();
+    ask();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    expect(postable()).toEqual([]);
+  });
+
+  test("still lists a review that nobody asked for once the item is completed", () => {
+    addReview();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    expect(postable()).toEqual(["review-1"]);
+  });
+
+  test("shows the request in the view of the item", () => {
+    addReview();
+    ask();
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.requested).toBe(true);
+  });
+
+  test("marks the status that is due for a post that was asked for", () => {
+    addReview();
+    ask();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      {
+        draft: false,
+        reason: null,
+        reviewId: 7,
+        nodeId: "PRR_1",
+        url: null,
+        statusDue: true,
+      },
+      NOW,
+    );
+
+    expect(store.listStatusDue().map((due) => due.requested)).toEqual([true]);
+  });
+
+  test("marks the draft that was written for a post that was asked for", () => {
+    addReview();
+    ask();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      { draft: true, reason: null, reviewId: 7, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    expect(store.listDrafts(0).map((draft) => draft.requested)).toEqual([true]);
+  });
+
+  test("marks the comments that were not read back for a post that was asked for", () => {
+    addReview();
+    ask();
+    store.begin(target(), NOW);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 7, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    expect(
+      store.listUnreadComments().map((unread) => unread.requested),
+    ).toEqual([true]);
   });
 });
 

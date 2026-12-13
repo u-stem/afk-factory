@@ -16,8 +16,11 @@ import {
   confirmConflictOf,
   type ContinueConflict,
   continueConflictOf,
+  isReviewPostReadFailed,
   type ResolutionConflictReason,
   resolutionConflictReasonOf,
+  type ReviewPostConflict,
+  reviewPostConflictOf,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -140,6 +143,18 @@ type ConfirmResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "conflict"; readonly reason: ConfirmConflict };
 
+/**
+ * 投稿していないレビューを、あとから GitHub に投稿するよう頼んだ結果。
+ *
+ * - `conflict`: 今の状態では頼めないこと。`reason` で、状態の食い違いか、PR の側の理由かが分かる
+ * - `read_failed`: GitHub で PR を読めなかった。何も変わっていない
+ */
+type RequestReviewPostResult =
+  | { readonly kind: "ok" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: ReviewPostConflict }
+  | { readonly kind: "read_failed" };
+
 /** 入力待ちの項目を続けた結果。`conflict` の `reason` で、今は続けられないか、見せた止まりから変わっていたかが分かる。 */
 type ContinueResult =
   | { readonly kind: "ok" }
@@ -204,6 +219,11 @@ export type AfkApi = {
   ) => Promise<CloseAndCancelResult>;
   /** 確認待ちの調査を完了にする。人が確かめた結果の実行の ID は必須。 */
   readonly confirm: (id: string, runId: string) => Promise<ConfirmResult>;
+  /** 投稿していないレビューを、あとから GitHub に投稿するよう頼む。人が確かめた結果の実行の ID は必須。書くのは、サーバーの見張りである。 */
+  readonly requestReviewPost: (
+    id: string,
+    runId: string,
+  ) => Promise<RequestReviewPostResult>;
   /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
   readonly continueWorkItem: (
     id: string,
@@ -631,6 +651,28 @@ export function createClient(
       if (response.status === 409) {
         const body = await readJson(() => response.json(), status);
         return { kind: "conflict", reason: confirmConflictOf(body) };
+      }
+      throw unexpected(status, base);
+    },
+    async requestReviewPost(id, runId) {
+      const response = await send(
+        (options) =>
+          items[":id"]["review-post"].$post(
+            { param: { id }, json: { runId } },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
+      if (response.status === 409) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "conflict", reason: reviewPostConflictOf(body) };
+      }
+      if (response.status === 503) {
+        const body = await readJson(() => response.json(), status);
+        if (isReviewPostReadFailed(body)) return { kind: "read_failed" };
       }
       throw unexpected(status, base);
     },

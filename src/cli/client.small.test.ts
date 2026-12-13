@@ -836,6 +836,67 @@ describe("confirm", () => {
   });
 });
 
+describe("requestReviewPost", () => {
+  const ROUTE = `POST /api/work-items/${ID}/review-post`;
+
+  test("sends the run that the person saw, and returns ok on 204", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    const result = await api.requestReviewPost(ID, ID);
+
+    expect([result, calls[0]?.body]).toEqual([{ kind: "ok" }, { runId: ID }]);
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.requestReviewPost(ID, ID)).toEqual({ kind: "not_found" });
+  });
+
+  test.each([
+    "not_postable",
+    "run_changed",
+    "pull_request_not_open",
+    "head_moved",
+  ] as const)(
+    "returns the reason of the conflict on 409 (%s)",
+    async (reason) => {
+      const { api } = clientFor({
+        [ROUTE]: json({ error: "Conflict", reason }, 409),
+      });
+
+      expect(await api.requestReviewPost(ID, ID)).toEqual({
+        kind: "conflict",
+        reason,
+      });
+    },
+  );
+
+  test("returns that the pull request could not be read on 503 with that code", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ code: "read_failed" }, 503) });
+
+    expect(await api.requestReviewPost(ID, ID)).toEqual({
+      kind: "read_failed",
+    });
+  });
+
+  test("fails on a 503 without that code", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 503) });
+
+    expect((await errorOf(api.requestReviewPost(ID, ID))).message).toContain(
+      "HTTP 503",
+    );
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.requestReviewPost(ID, ID))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
 describe("continueWorkItem", () => {
   const ROUTE = `POST /api/work-items/${ID}/continue`;
 

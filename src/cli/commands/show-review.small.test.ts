@@ -52,6 +52,9 @@ const POSTED: NonNullable<Run["reviewPost"]> = {
   rereviewsLeft: 3,
   rereviewLimit: 3,
   lineComments: 2,
+  requested: false,
+  requestable: false,
+  reviewOn: true,
   readsCheck: "confined",
   readCount: 4,
   post: {
@@ -439,6 +442,32 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain("読んだら: afkctl confirm 16 --run 1");
+  });
+
+  test("tells how to post the review when a human can ask for it", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: { ...POSTED, post: null, requestable: true },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "GitHub に投稿するには: afkctl post-review 16 --run 1",
+    );
+  });
+
+  test("does not tell how to post the review when a human cannot ask for it", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
+    );
+
+    expect(result.stdout).not.toContain("afkctl post-review");
   });
 
   test("names the origin by the pull request", async () => {

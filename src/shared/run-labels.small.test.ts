@@ -155,7 +155,7 @@ describe("runResultLabelOf", () => {
       expect(
         runResultLabelOf({
           result: "failed",
-          inputRequest: { id: "s", state },
+          inputRequest: { id: "s", state, hasAgentMessage: true },
         }),
       ).toBe("止まり");
     },
@@ -178,7 +178,7 @@ describe("runResultLabelOf", () => {
       expect(
         runResultLabelOf({
           result,
-          inputRequest: { id: "s", state: "unanswered" },
+          inputRequest: { id: "s", state: "unanswered", hasAgentMessage: true },
         }),
       ).toBe(expected);
     },

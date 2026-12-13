@@ -51,6 +51,7 @@ import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-te
 const START = new Date("2026-12-11T09:00:00.000Z");
 const FINISHED = new Date("2026-12-11T08:00:00.000Z");
 const ENABLED = new Date("2026-12-10T00:00:00.000Z");
+const LATER_TIME = new Date("2026-12-11T10:00:00.000Z");
 const HEAD = "a".repeat(40);
 const MOVED = "c".repeat(40);
 const REVIEW_URL = "https://github.com/acme/blog/pull/1#pullrequestreview-77";
@@ -113,6 +114,8 @@ function addReview(
     readonly finishedAt?: Date;
     readonly draftPolicy?: ReviewDraft;
     readonly startedAt?: Date;
+    /** 人が「GitHub に投稿する」を頼んだ時刻。 */
+    readonly requestedAt?: Date;
   } = {},
 ) {
   const itemId = `item-${suffix}`;
@@ -184,6 +187,11 @@ function addReview(
     });
   }
   db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
+  if (options.requestedAt !== undefined) {
+    db.run(
+      sql`UPDATE pull_request_reviews SET post_requested_at = ${options.requestedAt.getTime()} WHERE id = ${`review-${suffix}`}`,
+    );
+  }
 }
 
 function snapshot(
@@ -454,6 +462,29 @@ describe("a review without findings", () => {
     expect(input?.body).toContain("指摘はありません。");
     expect(input?.body).toContain(`\`${HEAD}\``);
     expect(input?.body).toContain("コードは動かさず読んだだけです。");
+  });
+
+  test("says in the body that a read-only pull request is not run by rule", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("コードを動かさない決まりの PR");
+  });
+
+  test("does not say that a pull request is read only when the review ran the code", async () => {
+    addReview("1", {
+      mode: "executing",
+      report: report({ mode: "executing", executed: true }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).not.toContain(
+      "コードを動かさない決まりの PR",
+    );
   });
 
   test("records that the review was posted, with the url", async () => {
@@ -2996,5 +3027,382 @@ describe("the text of the agent as Markdown", () => {
     await run();
 
     expect(world.scanned[0]).toContain("See ~/work/a.ts");
+  });
+});
+
+describe("a post that a human asked for", () => {
+  // 「レビューの投稿」が切れている世界。人が頼んだ印は、`addReview` の `requestedAt` で付ける。
+  function postingOff(setup: ReturnType<typeof setUp>) {
+    setup.world.settings = {
+      ...setup.world.settings,
+      pullRequestReviewPosting: false,
+    };
+    return setup;
+  }
+
+  const ASKED = new Date(START.getTime() - 60_000);
+
+  test("writes the review while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([1, "posted"]);
+  });
+
+  test("does not write the time of enabling while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { run, store } = postingOff(setUp());
+    store.disable();
+
+    await run();
+
+    expect(store.enabledAt(LATER_TIME)).toEqual(LATER_TIME);
+  });
+
+  test("does not write a review that nobody asked for while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    addReview("2");
+    const { world, run } = postingOff(setUp());
+
+    await run();
+
+    expect([world.created.length, state("item-2")]).toEqual([1, undefined]);
+  });
+
+  test("writes a review that started before the posting was switched on", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      startedAt: new Date(ENABLED.getTime() - 1000),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([1, "posted"]);
+  });
+
+  test("writes a review that finished long ago, counting the window from the request", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      finishedAt: new Date(START.getTime() - REVIEW_POST_WINDOW_MS - 1000),
+    });
+    const { world, run } = postingOff(setUp());
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([1, "posted"]);
+  });
+
+  test("skips a review whose request is older than the window", async () => {
+    const old = new Date(START.getTime() - REVIEW_POST_WINDOW_MS - 1000);
+    addReview("1", { requestedAt: old, finishedAt: old });
+    const { world, run } = postingOff(setUp());
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "window_expired",
+    ]);
+  });
+
+  test("writes nothing while the review of pull requests is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, pullRequestReview: false };
+
+    await run();
+
+    expect([world.created.length, world.snapshotReads, state()]).toEqual([
+      0,
+      0,
+      undefined,
+    ]);
+  });
+
+  test("keeps the request while the review of pull requests is off, and writes it after it is switched on", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.settings = { ...world.settings, pullRequestReview: false };
+    await run();
+    world.settings = { ...world.settings, pullRequestReview: true };
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([1, "posted"]);
+  });
+
+  test("lets the request expire by the window while the review of pull requests is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.settings = { ...world.settings, pullRequestReview: false };
+    await run();
+    world.settings = { ...world.settings, pullRequestReview: true };
+    world.now = new Date(ASKED.getTime() + REVIEW_POST_WINDOW_MS + 1000);
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "window_expired",
+    ]);
+  });
+
+  test("does not write a request once the item is completed", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([0, undefined]);
+  });
+
+  test("writes nothing when the review of pull requests is switched off while it reads", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      report: report({ findings: [FINDING] }),
+    });
+    const { world, run } = postingOff(setUp());
+    world.diff = () => {
+      world.settings = { ...world.settings, pullRequestReview: false };
+      return { ok: true, value: new Map() };
+    };
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([0, undefined]);
+  });
+
+  test("does not write a review whose pull request moved, and says why", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ headSha: MOVED }),
+    });
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([0, "head_moved"]);
+  });
+
+  test("does not read the diff of a review whose pull request moved", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      report: report({ findings: [FINDING] }),
+    });
+    const { world, run } = postingOff(setUp());
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ headSha: MOVED }),
+    });
+    let diffs = 0;
+    world.diff = () => {
+      diffs += 1;
+      return { ok: true, value: new Map() };
+    };
+
+    await run();
+
+    expect(diffs).toBe(0);
+  });
+
+  test("skips a review whose pull request was closed", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ state: "closed" }),
+    });
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "pull_request_closed",
+    ]);
+  });
+
+  test("holds a review whose text the scan of secret values refuses", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.leak = { kind: "found", findings: [] };
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([0, "leak_found"]);
+  });
+
+  test("holds a review whose agent read outside of the worktree", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      reads: { reads: 3, matched: 3, outside: 1, unconfirmed: 0, unknown: 0 },
+    });
+    const { world, run } = postingOff(setUp());
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "reads_outside",
+    ]);
+  });
+
+  test("writes a draft for the pull request of another person, as every review does", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other" }),
+    });
+
+    await run();
+
+    expect([world.created[0]?.draft, state()]).toEqual([true, "posted_draft"]);
+  });
+
+  test("waits for the pending review of the user and writes after it is gone, while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "PENDING",
+            body: "mine",
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    await run();
+    const waiting = state();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: { reviews: [], complete: true },
+    });
+    await run();
+
+    expect([waiting, state(), world.created.length]).toEqual([
+      "waiting_pending_review",
+      "posted",
+      1,
+    ]);
+  });
+
+  test("does not write twice when the round runs again", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+
+    await run();
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("does not write twice when the posting is switched on after it was written", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    await run();
+    world.settings = { ...world.settings, pullRequestReviewPosting: true };
+
+    await run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("does not write twice when two rounds race for the same review", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const first = postingOff(setUp());
+    const second = postingOff(setUp());
+
+    await Promise.all([first.run(), second.run()]);
+
+    expect(first.world.created.length + second.world.created.length).toBe(1);
+  });
+
+  test("sets the status of the review that was asked for, and no other, while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    addReview("2");
+    const { world, run, store } = postingOff(setUp());
+    store.begin({ reviewId: "review-2", postId: "post-2" }, START);
+    store.complete(
+      "post-2",
+      {
+        draft: false,
+        reason: null,
+        reviewId: 5,
+        nodeId: "PRR_5",
+        url: null,
+        statusDue: true,
+      },
+      START,
+    );
+
+    await run();
+
+    expect(world.statuses.map((status) => status.sha)).toEqual([HEAD]);
+  });
+
+  test("reads back the comments of the review that was asked for, and no other, while the posting is off", async () => {
+    addReview("1", {
+      requestedAt: ASKED,
+      report: report({ findings: [FINDING] }),
+    });
+    addReview("2");
+    const { world, run, store } = postingOff(setUp());
+    store.begin({ reviewId: "review-2", postId: "post-2" }, START);
+    store.complete(
+      "post-2",
+      { draft: false, reason: null, reviewId: 5, nodeId: "PRR_5", url: null },
+      START,
+    );
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    let reads = 0;
+    world.readBack = () => {
+      reads += 1;
+      return { ok: true, value: [commentAt("PRRC_1")] };
+    };
+
+    await run();
+
+    expect(reads).toBe(1);
+  });
+
+  test("watches the draft of the review that was asked for, and no other, while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    addReview("2");
+    const { world, run, store } = postingOff(setUp());
+    world.snapshot = () => ({
+      ok: true,
+      value: snapshot({ authorId: "U_other" }),
+    });
+    store.begin({ reviewId: "review-2", postId: "post-2" }, START);
+    store.complete(
+      "post-2",
+      { draft: true, reason: null, reviewId: 5, nodeId: "PRR_5", url: null },
+      START,
+    );
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: { reviews: [], complete: true },
+    });
+    world.now = new Date(START.getTime() + 16 * 60 * 1000);
+
+    await run();
+
+    expect([state("item-1"), state("item-2")]).toEqual([
+      "discarded",
+      "posted_draft",
+    ]);
   });
 });

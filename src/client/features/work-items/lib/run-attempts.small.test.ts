@@ -10,12 +10,14 @@ import {
   attemptFigures,
   attemptPostNote,
   attemptPullRequestOf,
+  attemptRereviewLimitNote,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
   newestAttemptId,
   QUEUED_ATTEMPT_ID,
+  stopMessageLinkOf,
 } from "@/client/features/work-items/lib/run-attempts";
 
 const MINUTE_MS = 60_000;
@@ -174,6 +176,56 @@ describe("continuationNoteOf", () => {
     ],
   ])("gives nothing for %s", (_case, run) => {
     expect(continuationNoteOf(run)).toBeUndefined();
+  });
+});
+
+describe("stopMessageLinkOf", () => {
+  const STOP = {
+    id: "stop-1",
+    state: "continued",
+    hasAgentMessage: true,
+  } as const;
+
+  test("gives the link for a stop run whose stop is not on the card", () => {
+    expect(
+      stopMessageLinkOf({ result: "failed", inputRequest: STOP }, null),
+    ).toBe(true);
+  });
+
+  test("gives the link for a stop run when the card shows another stop", () => {
+    expect(
+      stopMessageLinkOf({ result: "failed", inputRequest: STOP }, "stop-2"),
+    ).toBe(true);
+  });
+
+  test("gives no link when the card shows the stop of the run", () => {
+    expect(
+      stopMessageLinkOf({ result: "failed", inputRequest: STOP }, "stop-1"),
+    ).toBe(false);
+  });
+
+  test("gives no link when the stop has no last message", () => {
+    expect(
+      stopMessageLinkOf(
+        {
+          result: "failed",
+          inputRequest: { ...STOP, hasAgentMessage: false },
+        },
+        null,
+      ),
+    ).toBe(false);
+  });
+
+  test("gives no link for a failed run that did not stop", () => {
+    expect(
+      stopMessageLinkOf({ result: "failed", inputRequest: null }, null),
+    ).toBe(false);
+  });
+
+  test("gives no link for a run that is not called a stop", () => {
+    expect(
+      stopMessageLinkOf({ result: "succeeded", inputRequest: STOP }, null),
+    ).toBe(false);
   });
 });
 
@@ -358,6 +410,9 @@ describe("attemptPostNote", () => {
         rereviewsLeft: 3,
         rereviewLimit: 3,
         lineComments: null,
+        requested: false,
+        requestable: false,
+        reviewOn: true,
         readsCheck: null,
         readCount: 0,
         post:
@@ -532,5 +587,46 @@ describe("attemptPostNote", () => {
 
   test("says nothing of a run that is not a review", () => {
     expect(attemptPostNote({ reviewPost: null }, "discarded")).toBeUndefined();
+  });
+});
+
+describe("attemptRereviewLimitNote", () => {
+  function atLimit(rereviewsLeft: number): Pick<Run, "reviewPost"> {
+    return {
+      reviewPost: {
+        enabled: true,
+        trigger: "reply",
+        followsHeadSha: null,
+        rereviewsLeft,
+        rereviewLimit: 3,
+        lineComments: 2,
+        requested: false,
+        requestable: false,
+        reviewOn: true,
+        readsCheck: null,
+        readCount: 0,
+        post: null,
+      },
+    };
+  }
+
+  test("tells that the limit of the automatic re-reviews was reached", () => {
+    expect(attemptRereviewLimitNote(atLimit(0), true)).toBe(
+      "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。",
+    );
+  });
+
+  test("gives nothing while re-reviews are left", () => {
+    expect(attemptRereviewLimitNote(atLimit(2), true)).toBeUndefined();
+  });
+
+  test("gives nothing for an attempt that is not the newest", () => {
+    expect(attemptRereviewLimitNote(atLimit(0), false)).toBeUndefined();
+  });
+
+  test("gives nothing for a run that is not a review", () => {
+    expect(
+      attemptRereviewLimitNote({ reviewPost: null }, true),
+    ).toBeUndefined();
   });
 });

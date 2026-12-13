@@ -697,7 +697,8 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
 type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 
 /**
- * レビュー報告の行。方式、レビューした版、概要、指摘、確かめていないことの順に出す。画面と同じ順と名前である。
+ * レビュー報告の行。方式、レビューした版、概要、指摘、確かめていないことの順に出す。
+ * 画面の結果のタブは、ふつうの場合の事実を出さない(方式、レビューした版、投稿、読んだ場所)。端末には、ほかに読む場所がないので、すべて出す。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * 指摘の場所と題は、1行に直して出す。Markdown としては読まない。
@@ -835,6 +836,13 @@ function resultLines(
             "",
             `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
           ]),
+      // 投稿していないレビューは、読んだ後に、GitHub へ投稿するよう頼める。画面の投稿の行のボタンと同じ操作である。
+      ...(run.reviewPost?.requestable === true
+        ? [
+            "",
+            `  ${style.dim(`GitHub に投稿するには: afkctl post-review ${detail.number} --run ${run.attempt}`)}`,
+          ]
+        : []),
       "",
     ];
   }

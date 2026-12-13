@@ -25,6 +25,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { requestStandingOf } from "@/server/application/review-post-request-standing";
 import type {
   ChangeRequestEntry,
   NoCommitEnding,
@@ -35,7 +36,10 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
-import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
+import {
+  REVIEW_DRAFT_WATCH_MS,
+  type ReviewPostRequestStanding,
+} from "@/server/domain/review-post";
 
 /**
  * 状況のタブに並べる実行。
@@ -43,11 +47,14 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * `prClosed` は、PR がマージされずに閉じられた実行か。
  * `noCommitEnding` は、コミットを足さずに成功で終えた実行の、終わり方。答えだけで終えたもの(`request_answered`)と、直さないと決めたもの(`request_declined`)がある。それ以外は null。
  * `changeRequest` は、修正の実行を始めた依頼。PR を作る実行と、依頼を結ばずに足された実行は null。
- * `inputRequest` は、この実行が止まった入力待ちの止まりと、その行き先。止まらなかった実行は null。
+ * `inputRequest` は、この実行が止まった入力待ちの止まりと、その行き先と、エージェントの最後の文が残っているか(`hasAgentMessage`)。止まらなかった実行は null。
+ * 最後の文の本文は返さない。画面が、状況のタブから作業ログの文へのリンクを出すかを決めるためだけに、あるかどうかを添える。
  * `continuesInputRequest` は、この実行が続きとして始まった止まりと、人が渡した補足(`note`。補足なしは null)。続きの実行でなければ null。
  * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`resolves` は、中身の ID ごとの、返信したスレッドを解決した結果の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
+ * `postRequest` は、人が「GitHub に投稿する」を頼める状態。頼みを受ける側と同じ関数(`requestStandingOf`)で、頼める候補のレビュー(`ReviewPostStore.findRequestable`)から決める。候補は、確認待ちの項目の、いちばん新しい実行で、報告を読み戻せるものだけである。
+ * `reviewOn` は、「PR のレビュー」が入っているか。切れている間は、見張りが投稿を流さないので、頼んだ投稿も書かれない。
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
@@ -76,6 +83,8 @@ export type ListedRun = Run & {
   readonly inputRequest: {
     readonly id: string;
     readonly state: ReturnType<typeof inputOutcome>;
+    /** エージェントの最後の文が残っているか。本文は持たない。 */
+    readonly hasAgentMessage: boolean;
   } | null;
   readonly continuesInputRequest: {
     readonly id: string;
@@ -85,6 +94,8 @@ export type ListedRun = Run & {
     | (ReviewPostView & {
         readonly enabled: boolean;
         readonly draftUnwatched: boolean;
+        readonly postRequest: ReviewPostRequestStanding;
+        readonly reviewOn: boolean;
       })
     | null;
   readonly handoff: HandoffRecord | null;
@@ -133,7 +144,10 @@ export function createListRuns(deps: {
     "listStartedByWorkItem"
   >;
   readonly posts: Pick<ReplyPostStore, "listByWorkItem">;
-  readonly reviewPosts: Pick<ReviewPostStore, "listByWorkItem">;
+  readonly reviewPosts: Pick<
+    ReviewPostStore,
+    "listByWorkItem" | "findRequestable"
+  >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
@@ -144,7 +158,8 @@ export function createListRuns(deps: {
   readonly clock: Clock;
 }): ListRuns {
   return (workItemId) => {
-    if (deps.workItems.findById(workItemId) === undefined) return undefined;
+    const item = deps.workItems.findById(workItemId);
+    if (item === undefined) return undefined;
     const closed = deps.runs.closedPullRequestRunIds(workItemId);
     const endings = deps.runs.noCommitEndings(workItemId);
     const requests = new Map(
@@ -170,7 +185,11 @@ export function createListRuns(deps: {
           : [[stop.continuationRunId, stop] as const],
       ),
     );
-    return deps.runs.listByWorkItem(workItemId).map((run) => {
+    const listed = deps.runs.listByWorkItem(workItemId);
+    // 人が投稿を頼める候補。頼みを受ける側と、同じ関数と同じ候補で決める。
+    const candidate = deps.reviewPosts.findRequestable(workItemId);
+    const standing = requestStandingOf(candidate, deps.settings.get());
+    return listed.map((run) => {
       const request = requests.get(run.id);
       const stopped = stoppedAt.get(run.id);
       const continued = continuedFrom.get(run.id);
@@ -188,6 +207,13 @@ export function createListRuns(deps: {
                   reviewed.post?.state === "posted_draft" &&
                   nowMs - reviewed.post.updatedAt.getTime() >
                     REVIEW_DRAFT_WATCH_MS,
+                postRequest:
+                  candidate?.runId === run.id ? standing : "unavailable",
+                reviewOn: pullRequestReview,
+                // 頼んだ投稿は、確認待ちの間だけ、書かれる。完了にした項目と、再レビューを待つ項目では、頼みは取り下げたものとして扱う。
+                requested:
+                  reviewed.requested &&
+                  (reviewed.post !== null || item.status === "reported"),
               },
         handoff: handoffs.get(run.id) ?? null,
         findingFixes:
@@ -203,7 +229,11 @@ export function createListRuns(deps: {
         inputRequest:
           stopped === undefined
             ? null
-            : { id: stopped.id, state: inputOutcome(stopped) },
+            : {
+                id: stopped.id,
+                state: inputOutcome(stopped),
+                hasAgentMessage: stopped.agentMessage !== null,
+              },
         continuesInputRequest:
           continued === undefined
             ? null

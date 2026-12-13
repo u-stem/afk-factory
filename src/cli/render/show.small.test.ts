@@ -233,6 +233,9 @@ describe("renderDetail", () => {
               rereviewsLeft: 3,
               rereviewLimit: 3,
               lineComments: null,
+              requested: false,
+              requestable: false,
+              reviewOn: true,
               readsCheck: null,
               readCount: 0,
               post: null,
@@ -1320,7 +1323,7 @@ describe("renderDetail", () => {
       return run({
         result: "failed",
         failureKind: "checks_failed",
-        inputRequest: { id: "stop-1", state },
+        inputRequest: { id: "stop-1", state, hasAgentMessage: true },
       });
     }
 

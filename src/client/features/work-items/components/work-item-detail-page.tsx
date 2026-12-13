@@ -58,7 +58,7 @@ import { ProgressNote } from "@/client/features/work-items/components/progress-n
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
-import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
+import { ReviewResult } from "@/client/features/work-items/components/review-result";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
@@ -858,10 +858,12 @@ function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
 // 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
 // `onFail` は、報告を描けず、代わりの文を出したときに、その報告の実行の ID を渡して呼ぶ。目次は、代わりの文には移る先がないので、画面が外す。
 function Result({
+  itemId,
   view,
   kind,
   onFail,
 }: {
+  itemId: string;
   view: ResultView;
   kind: WorkItemKind;
   onFail: (runId: string) => void;
@@ -874,7 +876,11 @@ function Result({
         onFail={onFail}
         fallback={<PlainReview report={view.report} />}
       >
-        <ReviewResultView
+        <ReviewResult
+          // 見せる実行が替わったら、開いている指摘を閉じた状態に戻す。
+          key={view.runId}
+          itemId={itemId}
+          runId={view.runId}
           report={view.report}
           reviewPost={view.reviewPost}
           findingFixes={view.findingFixes}
@@ -929,6 +935,7 @@ export type WorkLogData = {
  * @param nextPullRequestCheckAt 次に PR の状態を確かめる時刻(ISO 8601)。ファクトリーの状態が読めていないか、まだ知らなければ null か undefined で、時刻の文を省く。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときは null。
+ * @param focusLastStatement 作業ログのタブへ、最後の文を求めて着いたか(URL の問い合わせ `at`)。
  * @param onSelectLogRun 作業ログのタブで回を選んだときに、実行の ID を渡す。
  */
 export function WorkItemDetailPage({
@@ -941,6 +948,7 @@ export function WorkItemDetailPage({
   nextPullRequestCheckAt,
   ciFiles,
   workLog,
+  focusLastStatement,
   onSelectLogRun,
 }: {
   tab: DetailTab;
@@ -952,6 +960,7 @@ export function WorkItemDetailPage({
   nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
+  focusLastStatement: boolean;
   onSelectLogRun: (runId: string) => void;
 }) {
   // ルーターは、同じルートで `params` だけが変わっても、部品を作り直さない。
@@ -968,6 +977,7 @@ export function WorkItemDetailPage({
       nextPullRequestCheckAt={nextPullRequestCheckAt}
       ciFiles={ciFiles}
       workLog={workLog}
+      focusLastStatement={focusLastStatement}
       onSelectLogRun={onSelectLogRun}
     />
   );
@@ -1005,6 +1015,7 @@ function WorkItemDetailView({
   nextPullRequestCheckAt,
   ciFiles,
   workLog,
+  focusLastStatement,
   onSelectLogRun,
 }: {
   tab: DetailTab;
@@ -1016,6 +1027,7 @@ function WorkItemDetailView({
   nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
+  focusLastStatement: boolean;
   onSelectLogRun: (runId: string) => void;
 }) {
   const run = currentRunOf(item.status, runs);
@@ -1403,6 +1415,7 @@ function WorkItemDetailView({
                 </div>
               )}
               <Result
+                itemId={item.id}
                 view={resultView}
                 kind={item.kind}
                 onFail={setFailedRunId}
@@ -1422,6 +1435,7 @@ function WorkItemDetailView({
               states={logStates}
               onToggle={toggleLogEntry}
               onRecord={recordLogSections}
+              focusLast={focusLastStatement}
               onSelectRun={onSelectLogRun}
               now={now}
             />
@@ -1484,6 +1498,9 @@ function WorkItemDetailView({
                 itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 originNumber={item.originItem?.number ?? null}
+                shownStopId={
+                  shownInputRequest(item.status, item.inputRequest)?.id ?? null
+                }
                 now={now}
               />
             </>

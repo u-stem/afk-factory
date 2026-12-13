@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import {
   rereviewFacts,
+  rereviewLimitNote,
+  reviewIsOnGithub,
   reviewPostFacts,
+  reviewPostLine,
   type ReviewPostView,
+  reviewReadsNote,
   reviewReadsText,
 } from "@/shared/review-post-text";
 
@@ -20,6 +24,9 @@ function view(
     rereviewsLeft: 3,
     rereviewLimit: 3,
     lineComments: 2,
+    requested: false,
+    requestable: false,
+    reviewOn: true,
     readsCheck: "confined",
     readCount: 4,
     post:
@@ -41,6 +48,153 @@ function view(
   };
 }
 
+describe("reviewIsOnGithub", () => {
+  test("is true for a review that was sent", () => {
+    expect(
+      reviewIsOnGithub(
+        view({ state: "posted", url: "https://github.com/acme/blog/pull/1" }),
+      ),
+    ).toBe(true);
+  });
+
+  test("is true for a review that was sent, with or without a link", () => {
+    expect(reviewIsOnGithub(view({ state: "posted", url: null }))).toBe(true);
+  });
+
+  test.each([
+    "posted_draft",
+    "posting",
+    "held",
+    "skipped",
+    "failed",
+    "unknown",
+    "waiting_pending_review",
+    "discarded",
+  ] as const)("is false for a review in the state %s", (state) => {
+    expect(
+      reviewIsOnGithub(
+        view({ state, url: "https://github.com/acme/blog/pull/1" }),
+      ),
+    ).toBe(false);
+  });
+
+  test("is false for a review without a record", () => {
+    expect(reviewIsOnGithub(view(null))).toBe(false);
+  });
+
+  test("is false for a run that is not a review", () => {
+    expect(reviewIsOnGithub(null)).toBe(false);
+  });
+});
+
+describe("reviewPostLine", () => {
+  const URL = "https://github.com/acme/blog/pull/1";
+
+  test("says nothing of a review that was sent", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL, status: "success" })),
+    ).toEqual({ lines: [], url: null });
+  });
+
+  test("keeps the note that the findings were put into the body", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL, reason: "body_only" }))
+        .lines,
+    ).toEqual([
+      "GitHub が指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
+    ]);
+  });
+
+  test("keeps the sentence that the status could not be set", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL, status: "failed" }))
+        .lines,
+    ).toEqual(["コミットステータスは付けられませんでした。"]);
+  });
+
+  test("keeps the sentence that the review was written later", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL }, { requested: true }))
+        .lines,
+    ).toEqual(["頼まれて、あとから書きました。"]);
+  });
+
+  test("gives the sentences and the link of a draft as they are", () => {
+    expect(
+      reviewPostLine(view({ state: "posted_draft", url: URL, draft: true })),
+    ).toEqual(
+      reviewPostFacts(view({ state: "posted_draft", url: URL, draft: true })),
+    );
+  });
+
+  test("gives the sentence of a review that was not written as it is", () => {
+    expect(reviewPostLine(view(null, { enabled: false }))).toEqual(
+      reviewPostFacts(view(null, { enabled: false })),
+    );
+  });
+});
+
+describe("rereviewLimitNote", () => {
+  const LIMIT =
+    "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。";
+
+  test("tells that the limit was reached", () => {
+    expect(
+      rereviewLimitNote(view({}, { trigger: "reply", rereviewsLeft: 0 })),
+    ).toBe(LIMIT);
+  });
+
+  test("says the same as the line of the re-review of afkctl show", () => {
+    expect(
+      rereviewFacts(view({}, { trigger: "reply", rereviewsLeft: 0 })),
+    ).toContain(LIMIT);
+  });
+
+  test("is null while re-reviews are left", () => {
+    expect(
+      rereviewLimitNote(view({}, { trigger: "reply", rereviewsLeft: 1 })),
+    ).toBeNull();
+  });
+
+  test("is null when a reply cannot start a re-review under the post", () => {
+    expect(
+      rereviewLimitNote(
+        view({}, { trigger: "reply", rereviewsLeft: 0, lineComments: 0 }),
+      ),
+    ).toBeNull();
+  });
+
+  test("is null while the number of the line comments is unknown", () => {
+    expect(
+      rereviewLimitNote(
+        view({}, { trigger: "reply", rereviewsLeft: 0, lineComments: null }),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("reviewReadsNote", () => {
+  test("is null when only the work folder was read", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: "confined" }))).toBeNull();
+  });
+
+  test("is null for a run that is not checked", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: null }))).toBeNull();
+  });
+
+  test("tells that a place outside the folder was read", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: "outside" }))).toBe(
+      "作業のフォルダの外を読んだ読み出しがあります。",
+    );
+  });
+
+  test("tells that the places could not be confirmed", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: "unconfirmed" }))).toBe(
+      reviewReadsText(view(null, { readsCheck: "unconfirmed" })),
+    );
+  });
+});
+
 describe("reviewPostFacts", () => {
   test("says that nothing was written because the posting is off", () => {
     expect(reviewPostFacts(view(null, { enabled: false }))).toEqual({
@@ -52,6 +206,53 @@ describe("reviewPostFacts", () => {
   test("says that nothing was written yet when the posting is on", () => {
     expect(reviewPostFacts(view(null)).lines).toEqual([
       "まだ書いていません。次の回に書きます。",
+    ]);
+  });
+
+  test("says that the post was asked for and waits for the round", () => {
+    expect(
+      reviewPostFacts(view(null, { enabled: false, requested: true })).lines,
+    ).toEqual(["投稿を受け付けました。次の回に書きます。"]);
+  });
+
+  test("says that the request is kept while the review of pull requests is off", () => {
+    expect(
+      reviewPostFacts(view(null, { requested: true, reviewOn: false })).lines,
+    ).toEqual([
+      "投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。",
+    ]);
+  });
+
+  test.each(["posted", "posted_draft"] as const)(
+    "says that the review was written later when a human asked for it (%s)",
+    (state) => {
+      expect(
+        reviewPostFacts(view({ state }, { requested: true })).lines.at(1),
+      ).toBe("頼まれて、あとから書きました。");
+    },
+  );
+
+  test("does not say that the review was written later when nobody asked", () => {
+    expect(reviewPostFacts(view({ state: "posted" })).lines).toEqual([
+      "GitHub に送りました。",
+    ]);
+  });
+
+  test("does not say that the review was written later when it was not written", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "held", reason: "leak_found" }, { requested: true }),
+      ).lines,
+    ).toEqual(["止めました。レビューに秘密の値に見えるものがあります。"]);
+  });
+
+  test("says why a review was not written when the pull request moved after the request", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "skipped", reason: "head_moved" }, { requested: true }),
+      ).lines,
+    ).toEqual([
+      "投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
     ]);
   });
 

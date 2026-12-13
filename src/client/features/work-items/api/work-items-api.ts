@@ -15,10 +15,13 @@ import {
   confirmConflictOf,
   type ContinueConflict,
   continueConflictOf,
+  isReviewPostReadFailed,
   type RequestConflictReason,
   requestConflictReasonOf,
   type ResolutionConflictReason,
   resolutionConflictReasonOf,
+  type ReviewPostConflict,
+  reviewPostConflictOf,
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
@@ -852,6 +855,64 @@ export async function confirmWorkItem(
       reason: "conflict",
       conflict: confirmConflictOf(payload),
     };
+  }
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 投稿していないレビューを、あとから GitHub に投稿するよう頼んだ結果。
+ *
+ * `conflict` は今の状態では頼めないこと(409)で、`conflict` の値は、サーバーが返した理由。
+ * `read_failed` は、GitHub で PR を読めなかったこと(503)で、何も変わっていない。
+ * `not_found` は項目がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RequestReviewPostResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "conflict";
+      readonly conflict: ReviewPostConflict;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "read_failed" | "network" | "server";
+    };
+
+/**
+ * 投稿していないレビューを、あとから GitHub に投稿するよう頼む。書くのは、サーバーの見張りである。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 人が読んだ結果の実行の ID。項目の今の結果と違えば、サーバーは何も変えない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function requestReviewPost(
+  id: string,
+  runId: string,
+): Promise<RequestReviewPostResult> {
+  const response = await workItems[":id"]["review-post"]
+    .$post({ param: { id: encodeURIComponent(id) }, json: { runId } })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500、403、415 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 204) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) {
+    // JSON として読めなくても、今の状態では頼めなかったものとして扱う。読み直すので、今の状態が出る。
+    const payload = await response.json().catch(() => undefined);
+    return {
+      ok: false,
+      reason: "conflict",
+      conflict: reviewPostConflictOf(payload),
+    };
+  }
+  if (response.status === 503) {
+    const payload = await response.json().catch(() => undefined);
+    if (isReviewPostReadFailed(payload)) {
+      return { ok: false, reason: "read_failed" };
+    }
   }
   return { ok: false, reason: "server" };
 }

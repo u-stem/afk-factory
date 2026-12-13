@@ -29,7 +29,7 @@ const REF_HINT =
   "番号（16 や #16）か、ID の先頭 4 文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
 
 /** 指された項目。操作に使う欄だけを持つ。 */
-type ResolvedItem = Safe<
+export type ResolvedItem = Safe<
   Pick<WorkItemSummary, "id" | "number" | "title" | "status">
 >;
 
