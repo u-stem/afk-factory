@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   canTryReviewPost,
   composeFindingComment,
@@ -20,6 +20,7 @@ import {
   placeFindings,
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_DRAFT_WATCH_MS,
+  REVIEW_FOOTER,
   REVIEW_POST_RETRY_DELAY_MS,
   type ReviewBodyInput,
   reviewMarker,
@@ -443,7 +444,7 @@ describe("placeFindings", () => {
 });
 
 describe("composeFindingComment", () => {
-  test("starts with the marker of automatic replies and the marker of the post, before the text of the agent", () => {
+  test("starts with the hidden marker of the factory and the marker of the post, before the text of the agent, and has no footer", () => {
     const comment = composeFindingComment({
       label: "imo",
       title: "The read is stale",
@@ -453,7 +454,7 @@ describe("composeFindingComment", () => {
 
     expect(comment).toBe(
       [
-        AUTO_REPLY_MARKER,
+        FACTORY_POST_MARKER,
         "<!-- afk-factory-review:post-1 -->",
         "**[IMO]** The read is stale",
         "",
@@ -525,9 +526,11 @@ describe("composeFindingComment", () => {
         postId: "p",
       }),
     ).toBe(
-      [AUTO_REPLY_MARKER, "<!-- afk-factory-review:p -->", "**[NITS]** t"].join(
-        "\n",
-      ),
+      [
+        FACTORY_POST_MARKER,
+        "<!-- afk-factory-review:p -->",
+        "**[NITS]** t",
+      ].join("\n"),
     );
   });
 });
@@ -549,16 +552,31 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
 }
 
 describe("composeReviewBody", () => {
-  test("starts with the marker of automatic replies and puts the marker of the post before the text of the agent", () => {
+  test("starts with the hidden marker, puts the marker of the post before the text of the agent and ends with the footer", () => {
     const body = composeReviewBody(bodyInput());
 
     expect(body).toBe(
       [
-        `${AUTO_REPLY_MARKER}\nafk-factory が書いたレビューです。\nレビューしたコミット: \`${SHA}\`\nコードは動かさず読んだだけです。`,
+        `${FACTORY_POST_MARKER}\nレビューしたコミット: \`${SHA}\`\nコードは動かさず読んだだけです。`,
         "<!-- afk-factory-review:post-1 -->",
         "The change is small.",
+        REVIEW_FOOTER,
       ].join("\n\n"),
     );
+  });
+
+  test("does not write the line that says who wrote the review at the top, since the footer says it", () => {
+    expect(composeReviewBody(bodyInput())).not.toContain(
+      "が書いたレビューです",
+    );
+  });
+
+  test("ends with the footer even when the review has findings and a list", () => {
+    const body = composeReviewBody(
+      bodyInput({ unverified: ["U"], clean: true }),
+    );
+
+    expect(body.endsWith(`\n\n${REVIEW_FOOTER}`)).toBe(true);
   });
 
   test("says that the code was run", () => {
@@ -713,7 +731,7 @@ describe("composeReviewBody", () => {
       }),
     );
 
-    expect(body.endsWith("\n\n**[NITS]** t")).toBe(true);
+    expect(body.endsWith(`\n\n**[NITS]** t\n\n${REVIEW_FOOTER}`)).toBe(true);
   });
 
   test("writes what was not checked as a list", () => {
@@ -748,7 +766,7 @@ describe("composeReviewBody", () => {
     );
 
     const order = [
-      "afk-factory が書いたレビューです。",
+      `レビューしたコミット: \`${SHA}\``,
       "<!-- afk-factory-review:post-1 -->",
       "The change is small.",
       "行への指摘",

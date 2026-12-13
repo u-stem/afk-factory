@@ -534,6 +534,7 @@ describe("handing off the findings of a review of a pull request that the factor
               diffHunk: null,
               commitOid: null,
               outdated: false,
+              inForeignThread: false,
               commentedAt: START,
             },
           },

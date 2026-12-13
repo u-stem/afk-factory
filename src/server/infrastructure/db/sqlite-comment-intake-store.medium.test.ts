@@ -78,6 +78,7 @@ function entry(nodeId: string, body = `Body of ${nodeId}`): NewGithubEntry {
       diffHunk: null,
       commitOid: null,
       outdated: false,
+      inForeignThread: false,
       commentedAt: CREATED_AT,
     },
   };
@@ -187,7 +188,7 @@ describe("receive", () => {
   test("creates a request from the comments of an item in review", () => {
     expect(receive({ entries: [entry("IC_1"), entry("IC_2")] })).toEqual({
       kind: "created",
-      count: 2,
+      nodeIds: ["IC_1", "IC_2"],
     });
   });
 
@@ -218,7 +219,7 @@ describe("receive", () => {
         newRequest: { id: "req-other", requestedAt: LATER },
         entries: [entry("IC_2")],
       }),
-    ).toEqual({ kind: "appended", count: 1 });
+    ).toEqual({ kind: "appended", nodeIds: ["IC_2"] });
   });
 
   test("numbers the appended entries after the existing ones", () => {
@@ -357,7 +358,7 @@ describe("receive", () => {
 
     expect(receive({ entries: [entry("IC_1"), entry("IC_2")] })).toEqual({
       kind: "created",
-      count: 1,
+      nodeIds: ["IC_2"],
     });
   });
 

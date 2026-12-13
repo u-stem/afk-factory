@@ -315,6 +315,7 @@ describe("createRequestConflictResolution", () => {
             diffHunk: null,
             commitOid: null,
             outdated: false,
+            inForeignThread: false,
             commentedAt: NOW,
           },
           body: `Body of ${id}`,

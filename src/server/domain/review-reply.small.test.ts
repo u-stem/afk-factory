@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import {
+  FACTORY_POST_MARKER,
+  INTAKE_QUIET_PERIOD_MS,
+} from "@/server/domain/github-comment";
 import {
   hasWriteAccess,
   isReplyBurstOver,
@@ -183,6 +186,7 @@ describe("hasWriteAccess", () => {
 describe("judgeReplyContent", () => {
   const content = (
     overrides: Partial<Parameters<typeof judgeReplyContent>[0]> = {},
+    isViewer = false,
   ) =>
     judgeReplyContent(
       {
@@ -191,7 +195,7 @@ describe("judgeReplyContent", () => {
         editorId: null,
         ...overrides,
       },
-      "U_bob",
+      { id: "U_bob", isViewer },
     );
 
   test("counts a plain reply", () => {
@@ -226,11 +230,29 @@ describe("judgeReplyContent", () => {
     });
   });
 
-  test("ignores a reply of the factory", () => {
-    expect(content({ body: "[自動返信] I fixed it." })).toEqual({
+  test("ignores a reply of the factory that starts with the hidden marker", () => {
+    expect(
+      content({ body: `${FACTORY_POST_MARKER}\nI fixed it.` }, true),
+    ).toEqual({ verdict: "ignored", reason: "auto_reply" });
+  });
+
+  test("ignores a reply of the factory that starts with the old first line", () => {
+    expect(content({ body: "[自動返信] I fixed it." }, true)).toEqual({
       verdict: "ignored",
       reason: "auto_reply",
     });
+  });
+
+  test("counts a reply of someone else that starts with the hidden marker", () => {
+    expect(
+      content({ body: `${FACTORY_POST_MARKER}\nPlease look again.` }).verdict,
+    ).toBe("counted");
+  });
+
+  test("counts a reply of someone else that starts with the old first line", () => {
+    expect(content({ body: "[自動返信] Please look again." }).verdict).toBe(
+      "counted",
+    );
   });
 
   test("ignores a reply that has only a hidden comment", () => {

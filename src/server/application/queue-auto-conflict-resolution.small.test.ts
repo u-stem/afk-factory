@@ -428,6 +428,7 @@ describe("createQueueAutoConflictResolution", () => {
               diffHunk: null,
               commitOid: null,
               outdated: false,
+              inForeignThread: false,
               commentedAt: NOW,
             },
             body: "Rename.",

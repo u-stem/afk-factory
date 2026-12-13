@@ -112,6 +112,7 @@ function githubOrigin(
     diffHunk: null,
     commitOid: null,
     outdated: false,
+    inForeignThread: false,
     commentedAt: CREATED_AT,
     ...overrides,
   };
@@ -1292,6 +1293,7 @@ describe("recordReplies", () => {
       diffHunk: "@@ -1 +1 @@\n-a\n+b",
       commitOid: "abc123",
       outdated: true,
+      inForeignThread: false,
       commentedAt: LATER,
     });
     requests.add(
@@ -1303,6 +1305,26 @@ describe("recordReplies", () => {
     );
 
     expect(requests.findQueued("item-a")?.entries[0]?.github).toEqual(github);
+  });
+
+  test("reads back that a review comment replies in a thread that someone else wrote in", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "review_comment",
+            github: githubOrigin("PRRC_1", { inForeignThread: true }),
+            body: "OK.",
+          },
+        ],
+      }),
+    );
+
+    expect(
+      requests.findQueued("item-a")?.entries[0]?.github?.inForeignThread,
+    ).toBe(true);
   });
 
   test("stops on a screen row that has GitHub columns", () => {
@@ -1603,6 +1625,32 @@ describe("recordReplies", () => {
     expect(requests.findQueued("item-a")?.entries[0]?.github?.outdated).toBe(
       false,
     );
+  });
+});
+
+describe("a missing flag of a thread", () => {
+  test("is read as a thread that no one else wrote in", () => {
+    const requests = repository();
+    requests.add(
+      request("req-1", {
+        entries: [
+          {
+            id: "entry-1",
+            kind: "issue_comment",
+            github: githubOrigin("IC_1"),
+            body: "Hello.",
+          },
+        ],
+      }),
+    );
+    db.update(changeRequestEntries)
+      .set({ inForeignThread: null })
+      .where(sql`id = 'entry-1'`)
+      .run();
+
+    expect(
+      requests.findQueued("item-a")?.entries[0]?.github?.inForeignThread,
+    ).toBe(false);
   });
 });
 

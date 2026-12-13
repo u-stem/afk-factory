@@ -372,6 +372,8 @@ export const changeRequestEntries = sqliteTable(
     diffHunk: text("diff_hunk"),
     commitOid: text("commit_oid"),
     outdated: integer("outdated", { mode: "boolean" }),
+    // ほかの人が書いたコメントのあるスレッドへの返信か。この列を足す前の行は NULL で、偽として読む。
+    inForeignThread: integer("in_foreign_thread", { mode: "boolean" }),
     // コメントを書いた時刻。UTC のミリ秒。
     commentedAt: integer("commented_at", { mode: "timestamp_ms" }),
     // 次の返信の列は、返すまで NULL である。値は domain が決め、CHECK を付けない。

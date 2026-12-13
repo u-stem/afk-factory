@@ -465,6 +465,11 @@ export type GithubEntryOrigin = {
   readonly commitOid: string | null;
   /** 差分が変わって、コメントの行が古くなったか。 */
   readonly outdated: boolean;
+  /**
+   * ほかの人が書いたコメントのあるスレッドへの返信か。
+   * 真のとき、エージェントには、前のコメントを渡さないことと、場所をスレッドを始めた人が選んだことを、区切りの外で伝える。
+   */
+  readonly inForeignThread: boolean;
   /** コメントを書いた時刻。 */
   readonly commentedAt: Date;
 };

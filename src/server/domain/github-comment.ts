@@ -10,7 +10,7 @@ export type GithubCommentKind = GithubEntryKind;
  * 受け取り記録(`github_comments`)に書く、コメントの扱い。
  *
  * - `ingested`: 依頼にした
- * - `skipped`: 見送った。解決済みのスレッドと、ほかの人も書いたスレッドのコメント、本文が空か自動返信の文、引用を含む本文
+ * - `skipped`: 見送った。解決済みのスレッドのコメント、ファクトリーが書いたレビューのスレッドのコメント、本文が空かファクトリーの投稿の印で始まる本文
  * - `factory_posted`: ファクトリーが投稿した返信。受け取りが、自分の返信を依頼にしないために書く
  *
  * `github_comments.disposition` は CHECK を付けず、この値で決める。
@@ -25,11 +25,47 @@ export const REQUEST_ENTRIES_MAX = 50;
 export const INTAKE_QUIET_PERIOD_MS = 2 * 60 * 1000;
 
 /**
- * ファクトリーが書いた返信の先頭に付ける印。この印で始まるコメントは受け取らない。
+ * ファクトリーが書いた投稿の1行目に置く、見えない印。GitHub の画面には出ない。
  *
- * ファクトリーの返信が、自分の依頼として戻ってこないようにするため。
+ * 投稿が、ファクトリーのものだと見分けるために置く。この印で始まる自分のコメントは、依頼として受け取らない。
+ * エージェントの文は、HTML のタグを文字にして書くので(`rewriteMarkdown`)、この印を偽造できない。
  */
-export const AUTO_REPLY_MARKER = "[自動返信]";
+export const FACTORY_POST_MARKER = "<!-- afk-factory -->";
+
+// 以前の投稿が、1行目に置いていた、見える印。
+// 今の投稿は置かないが、GitHub には、この印で始まる投稿が残っているので、見分けるためだけに持つ。データの互換のためである。
+const LEGACY_POST_LINE = "[自動返信]";
+
+/**
+ * 本文が、ファクトリーの投稿の印で始まるかを答える。前後の空白は除いて見る。
+ *
+ * 印は、今の印(`FACTORY_POST_MARKER`)と、以前の1行目(`[自動返信]`)である。
+ * 書いた人は見ない。ファクトリーの投稿かの判定は、`isFactoryPost` が、書いた人も見て決める。
+ *
+ * @param body コメントの本文。
+ */
+export function hasFactoryMarker(body: string): boolean {
+  const head = body.trim();
+  return (
+    head.startsWith(FACTORY_POST_MARKER) || head.startsWith(LEGACY_POST_LINE)
+  );
+}
+
+/**
+ * コメントが、ファクトリーが書いた投稿かを、本文の印から答える。
+ *
+ * ログインしているユーザーが書き、本文が印で始まるものだけが、ファクトリーの投稿である。
+ * ほかの人が印で始めたコメントは、ファクトリーのものとしない。印をまねて、ファクトリーの投稿に見せかけられないようにするため。
+ * ファクトリーが書いたと記録した ID(`factory_posted` と、レビューの行のコメント)でも見分ける。それは、`judgeComment` が決める。
+ *
+ * @param post `authorIsViewer` は、書いたのが、ログインしているユーザーか。`body` は、本文。
+ */
+export function isFactoryPost(post: {
+  readonly authorIsViewer: boolean;
+  readonly body: string;
+}): boolean {
+  return post.authorIsViewer && hasFactoryMarker(post.body);
+}
 
 /** コメントを書いた人や、編集した人。GitHub のユーザー以外(Bot、消えたユーザーなど)は `other` である。 */
 export type GithubActor =
@@ -63,7 +99,7 @@ export type GithubCommentMeta = {
     /** スレッドの最初のコメントの ID。読めなければ null。ファクトリーのレビューの指摘の下の返信を見分けるために使う。 */
     readonly rootId: string | null;
     readonly resolved: boolean;
-    /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを見分けるために使う。 */
+    /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを、直した後に解決しないために使う。 */
     readonly authors: readonly GithubActor[];
   } | null;
 };
@@ -150,23 +186,27 @@ export function judgePullRequest(
  * - `minimized`: 折りたたまれている
  * - `email`: メールから作られた
  * - `before_enabled`: 受け取りを動かす前に書かれた
+ * - `thread_root`: レビューのスレッドの最初のコメントを読めない。スレッドに、ほかの人がいるか分からない。記録せず、読めるようになった回に決め直す
  */
 type CommentGate =
-  "author" | "editor" | "draft" | "minimized" | "email" | "before_enabled";
+  | "author"
+  | "editor"
+  | "draft"
+  | "minimized"
+  | "email"
+  | "before_enabled"
+  | "thread_root";
 
 /**
  * `judgeComment` の答え。
  *
  * - `candidate`: 受け取りの候補
  * - `resolved`: 解決済みのスレッドのコメント。見送ったと記録する
- * - `shared_thread`: ほかの人も書いたスレッドのコメント。見送ったと記録する
  * - `review_thread`: ファクトリーが書いたレビューか、その行のコメントか、その指摘の下の返信。見送ったと記録する
  */
 export type CommentVerdict =
   | { readonly verdict: "candidate" }
-  | {
-      readonly verdict: "resolved" | "shared_thread" | "review_thread";
-    }
+  | { readonly verdict: "resolved" | "review_thread" }
   | { readonly verdict: "ignored"; readonly gate: CommentGate };
 
 // 書いた人も編集した人も、ログインしているユーザー本人の ID と、一致することを見る。
@@ -196,10 +236,11 @@ function isDraft(meta: GithubCommentMeta): boolean {
  * - 折りたたまれていない
  * - メールから作られていない
  * - 受け取りを動かした時刻より後に書かれた
- * 候補のうち、ファクトリーが書いたレビューの指摘の下の返信は `review_thread`、ほかの人も書いたスレッドのコメントは `shared_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
- * ほかの人が返信したスレッドのコメントを受け取ると、その人の文が、本人のコメントの経路でエージェントに届くので、受け取らない。
+ * - レビューのコメントなら、スレッドの最初のコメントを読めている。読めないときは、記録せずに、読めるようになった回に決め直す
+ * 候補のうち、ファクトリーが書いたレビューの指摘の下の返信は `review_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ * ほかの人も書いたスレッドでも、本人のコメントは候補になる。ほかの人のコメントは、書いた人の確かめで外れ、本文を読まない。そのスレッドの、ほかの人の文は、エージェントに届かない。
  * ファクトリーのレビューの指摘の下で、あなたが書いた返信は、レビューへの返事であって、修正の依頼ではない。依頼にしない。
- * ファクトリーが書いたレビューと行のコメントは、記録した ID でも見分ける。本文の先頭の印(`AUTO_REPLY_MARKER`)で見送るのと、二重に守るため。
+ * ファクトリーが書いたレビューと行のコメントは、記録した ID でも見分ける。本文の先頭の印(`hasFactoryMarker`)で見送るのと、二重に守るため。
  *
  * @param meta コメントの印。
  * @param viewerId ログインしているユーザーの ID。
@@ -230,14 +271,15 @@ export function judgeComment(
     return { verdict: "ignored", gate: "before_enabled" };
   }
   const rootId = meta.thread?.rootId ?? null;
+  // 最初のコメントを読めないスレッドは、ファクトリーのスレッドか、ほかの人のスレッドかを、言えない。
+  if (meta.thread !== null && rootId === null) {
+    return { verdict: "ignored", gate: "thread_root" };
+  }
   if (
     factoryNodeIds.has(meta.id) ||
     (rootId !== null && factoryNodeIds.has(rootId))
   ) {
     return { verdict: "review_thread" };
-  }
-  if (meta.thread?.authors.some((author) => !isViewer(author, viewerId))) {
-    return { verdict: "shared_thread" };
   }
   return meta.thread?.resolved === true
     ? { verdict: "resolved" }
@@ -245,27 +287,27 @@ export function judgeComment(
 }
 
 /**
- * PR に、ログインしているユーザー以外が書いたコメントがあるかを答える。
+ * コメントが、ほかの人が書いたコメントのあるスレッドへの返信かを答える。
  *
- * 会話のコメント、レビュー、スレッドの中のコメントの、書いた人を見る。
+ * レビューのコメントで、スレッドの最初のコメントでなく、スレッドにログインしているユーザー以外の書き手がいるときに、真になる。
+ * 本人の最初のコメントは、前のコメントに頼らない、本人の文なので、ほかの人が後から返信しても、偽である。
+ * 真のコメントは、前のコメントに頼る短い返信かもしれない。前のコメントは、エージェントに渡さないので、その旨を依頼に添える。
+ * 返信の位置(ファイルと行と差分の断片)も、ほかの人が選んだものかもしれない。
  *
- * @param comments PR のコメントの印。
+ * @param meta コメントの印。
  * @param viewerId ログインしているユーザーの ID。
  */
-export function hasOtherAuthors(
-  comments: readonly GithubCommentMeta[],
+export function isInForeignThread(
+  meta: GithubCommentMeta,
   viewerId: string,
 ): boolean {
-  return comments.some(
-    (comment) =>
-      !isViewer(comment.author, viewerId) ||
-      (comment.thread?.authors.some((author) => !isViewer(author, viewerId)) ??
-        false),
+  const { thread } = meta;
+  return (
+    thread !== null &&
+    thread.rootId !== meta.id &&
+    thread.authors.some((author) => !isViewer(author, viewerId))
   );
 }
-
-// 最初の空白でない文字が `>` の行。Markdown の引用の行である。
-const QUOTE_LINE = /^[ \t]*>/m;
 
 /**
  * 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。
@@ -292,20 +334,33 @@ export function judgeContent(
  *
  * パスと差分の断片は、リポジトリの文で、コメントを付けたコミットに属する。
  * そのコミットが、ファクトリーが push したものでなければ、ほかの人が足したコードの文かもしれないので、両方とも捨てる。
- * 本文と行の数は、本人が書いたものなので、残す。
+ * 本文は、本人が書いたものなので、いつも残す。
+ * 行の数は、本人のコメントでは、本人が選んだものなので、残す。
+ * ほかの人が書いたコメントのあるスレッドへの返信(`isInForeignThread`)では、行の数は、スレッドを始めた人が選んだものである。確かな出どころでないときは、行の数も捨てる。
  *
  * @param content 本文を読んだ答え。
  * @param pushedShas ファクトリーが、この PR に push したコミット。
- * @returns 出どころが確かなら、そのまま。確かでなければ、パスと差分の断片を null にしたもの。
+ * @param inForeignThread コメントが、ほかの人が書いたコメントのあるスレッドへの返信か。
+ * @returns 出どころが確かなら、そのまま。確かでなければ、パスと差分の断片を null にしたもの。ほかの人のスレッドへの返信では、行の数も null にしたもの。
  */
 export function keepPositionOfPushedCommit(
   content: GithubCommentContent,
   pushedShas: ReadonlySet<string>,
+  inForeignThread: boolean,
 ): GithubCommentContent {
   if (content.commitOid !== null && pushedShas.has(content.commitOid)) {
     return content;
   }
-  return { ...content, path: null, diffHunk: null };
+  return inForeignThread
+    ? {
+        ...content,
+        path: null,
+        diffHunk: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+      }
+    : { ...content, path: null, diffHunk: null };
 }
 
 /**
@@ -313,27 +368,19 @@ export function keepPositionOfPushedCommit(
  *
  * 次の本文は、見送る。
  * - 前後の空白を除いて空の本文。線のコメントだけを持つレビューの本文である
- * - `AUTO_REPLY_MARKER` で始まる本文
- * - 引用の行を含む、会話のコメントとレビューの本文。ほかの人がコメントしている PR のときだけ
+ * - ファクトリーの投稿の印(`hasFactoryMarker`)で始まる本文
  *
- * 引用は、ほかの人の文を、本人のコメントに写して、エージェントに届ける経路になる。
- * 線のコメントは、スレッドに、ほかの人がいないことで見分けるので(`judgeComment`)、ここでは引用を見ない。
+ * 引用の行(`>`)を含む本文は、そのまま受け取る。引用は、本人が選んで書いた文だからである。
+ * ほかの人の文を引用したときも、本人が、依頼の文として選んだものとして届く。
+ * ファクトリーが自分で組む文脈(差分の断片、スレッドの履歴)には、ほかの人の文を入れない(`keepPositionOfPushedCommit`)。
  *
  * @param body 本文。
- * @param kind コメントの種別。
- * @param othersCommented PR に、ほかの人が書いたコメントがあるか(`hasOtherAuthors`)。
  */
-export function judgeBody(
-  body: string,
-  kind: GithubCommentKind,
-  othersCommented: boolean,
-): "ok" | "empty" | "auto_reply" | "quoting" {
+export function judgeBody(body: string): "ok" | "empty" | "auto_reply" {
   const trimmed = body.trim();
   if (trimmed === "") return "empty";
-  if (trimmed.startsWith(AUTO_REPLY_MARKER)) return "auto_reply";
-  if (othersCommented && kind !== "review_comment" && QUOTE_LINE.test(body)) {
-    return "quoting";
-  }
+  // 書いた人は、ログインしているユーザーに決まっている(`judgeComment`)。
+  if (hasFactoryMarker(trimmed)) return "auto_reply";
   return "ok";
 }
 
@@ -376,11 +423,13 @@ export function sortOldestFirst<T extends GithubCommentMeta>(
  * @param meta コメントの印。
  * @param content 同じコメントの本文と位置。
  * @param id 中身の ID。
+ * @param inForeignThread コメントが、ほかの人が書いたコメントのあるスレッドへの返信か(`isInForeignThread`)。
  */
 export function toGithubEntry(
   meta: GithubCommentMeta,
   content: GithubCommentContent,
   id: string,
+  inForeignThread: boolean,
 ): NewGithubEntry {
   return {
     id,
@@ -397,6 +446,7 @@ export function toGithubEntry(
       diffHunk: content.diffHunk,
       commitOid: content.commitOid,
       outdated: content.outdated,
+      inForeignThread,
       commentedAt: meta.createdAt,
     },
   };

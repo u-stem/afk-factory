@@ -39,7 +39,7 @@ function worst(size: number): readonly (readonly [string, string])[] {
     ["many names across tags", "@<foo>a ".repeat(size / 8)],
     ["many images in links", "[![a](b)](c) ".repeat(size / 13)],
     ["many exclamation marks before brackets", "![a] ".repeat(size / 5)],
-    ["many definitions of the label", "[自動返信]: u\n\n".repeat(size / 16)],
+    ["many definitions of the label", "[must]: u\n\n".repeat(size / 11)],
     ["many table rows", "| `a | @b |\n".repeat(size / 12)],
     [
       "runs of backticks of every length",
