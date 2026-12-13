@@ -148,6 +148,7 @@ describe("createListFinishedWorkItems", () => {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         inputState: null,
+        findingFixWait: null,
       },
     ]);
   });

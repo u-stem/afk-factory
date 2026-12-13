@@ -812,8 +812,6 @@ const POSTED_REVIEWS = [
 type PlacedReview = {
   readonly headSha: string;
   readonly labeledAt: string;
-  /** 偽の gh が、PR の先頭を読むブランチ。ファクトリーが作った PR だけが持つ。 */
-  readonly followsBranch?: string;
   readonly state?: "MERGED";
 };
 
@@ -868,9 +866,6 @@ async function writeReviewPullRequests(
               number: fixture.number,
               labeledAt: placed.labeledAt,
               headSha: placed.headSha,
-              ...(placed.followsBranch === undefined
-                ? {}
-                : { followsBranch: placed.followsBranch }),
               ...(placed.state === undefined ? {} : { state: placed.state }),
               ...(fixture.authorId === undefined
                 ? {}
@@ -1049,23 +1044,22 @@ async function requestReviewRound(baseUrl: string): Promise<void> {
   });
 }
 
-// 実行のうち、指摘を元の項目に渡した判断。
-const handoffRunsSchema = z.object({
+// 実行のうち、渡した指摘を直す修正の後の、再レビューの判断。
+const fixRereviewRunsSchema = z.object({
   items: z.array(
     z.object({
-      handoff: z.object({ outcome: z.string() }).nullable(),
       fixRereview: z.object({ outcome: z.string() }).nullable(),
     }),
   ),
 });
 
 /**
- * いちばん新しい実行の、指摘を渡した判断が、その結果になるのを待つ。
+ * いちばん新しい実行の、修正の後の再レビューの判断が、その結果になるのを待つ。
  *
- * @param outcome 待つ判断(`no_findings`、`handed_off`)。
+ * @param outcome 待つ判断(`head_moved` など)。
  * @throws `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ実行を添えた `Error`。
  */
-async function waitForHandoff(
+async function waitForFixRereview(
   baseUrl: string,
   workItemId: string,
   outcome: string,
@@ -1077,11 +1071,11 @@ async function waitForHandoff(
       "GET",
       `api/work-items/${workItemId}/runs`,
     );
-    const [latest] = handoffRunsSchema.parse(await response.json()).items;
-    if (latest?.handoff?.outcome === outcome) return;
+    const [latest] = fixRereviewRunsSchema.parse(await response.json()).items;
+    if (latest?.fixRereview?.outcome === outcome) return;
     if (performance.now() > deadline) {
       throw new Error(
-        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the hand-off ${outcome}: ${JSON.stringify(latest)}`,
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the re-review decision ${outcome}: ${JSON.stringify(latest)}`,
       );
     }
     // 判断は、見張りの回が書く。待つ間に、回を流す。
@@ -1091,13 +1085,14 @@ async function waitForHandoff(
 }
 
 /**
- * ファクトリーが作った PR のレビュー(`findings`)の指摘が、元の項目の修正に渡り、直された後に、もう一度レビューされるまでを流す。
+ * ファクトリーが作った PR のレビュー(`findings`)の指摘が、元の項目の修正に渡り、直されるまでを流す。
  *
  * 「自動進行」が入っている間に流す。
  * 1. 見張りの回を流して、指摘を元の項目の修正に渡す。元の項目の修正の実行が、1つ終わるのを待つ
- * 2. 見張りの回を流して、再レビューを始める。偽の gh は、PR の先頭を、元の項目のブランチの先から読む(`followsBranch`)ので、push の後は、修正の実行が push したコミットを答える
- * 3. 2つ目の実行が終わり、結果が送られるのを待つ。偽の claude は、直した版には、指摘のない結果を返す
- * 4. 2つ目の実行の判断が、指摘がないとなるのを待つ。直す流れは、そこで終わる
+ *    - 偽の claude は、PR 全体への指摘を、見送りと答える(本文に「書き直」がある)。ほかの2件は、直したと答える
+ * 2. 見張りの回を流して、修正の後の再レビューを判断させる。偽の gh は、PR の先頭を、PR を作ったときのまま答える
+ *    - 本物の GitHub は push で PR の先頭が進むが、ここでは進めない。PR の先頭が、修正の実行が push したコミットと違うので、再レビューは始まらない(`head_moved`)
+ * レビューの項目は、確認待ちのまま、人の出番に戻る。結果のタブは、指摘ごとの直し方の印を持つ、1回目の結果のままである。
  *
  * @param ids 元の項目と、レビューの項目の ID。
  * @throws `WAIT_LIMIT_MS` か `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、`Error`。
@@ -1113,9 +1108,7 @@ async function followFixOfFindings(
     ids.origin,
     1,
   );
-  await requestReviewRound(baseUrl);
-  await waitForReviewRuns(baseUrl, ids.review, 2);
-  await waitForHandoff(baseUrl, ids.review, "no_findings");
+  await waitForFixRereview(baseUrl, ids.review, "head_moved");
 }
 
 /**
@@ -1847,15 +1840,6 @@ export async function seedAndRun(input: {
   // 「レビューの投稿」も一緒に入れる。投稿を入れた回より後に終わるレビューだけが、GitHub に書かれる。
   const reviewHeads = new Map<ReviewKey, PlacedReview>();
   await writeReviewPullRequests(input.fakes, POSTED_REVIEWS, reviewHeads);
-  // ファクトリーが作った PR の先頭は、元の項目のブランチの先に従わせる。修正の実行が push した後、すぐ、その先頭を答えるため。
-  const placedFindings = reviewHeads.get("findings");
-  if (placedFindings === undefined) {
-    throw new Error("No placed review for findings");
-  }
-  reviewHeads.set("findings", {
-    ...placedFindings,
-    followsBranch: (await latestRunOf(url, review)).branch,
-  });
   await writeReviewPullRequests(input.fakes, [], reviewHeads);
   await send(url, "PATCH", "api/factory/settings", {
     pullRequestReview: true,

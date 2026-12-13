@@ -62,8 +62,15 @@ function limitReachedText(
   ) {
     return `${usageWindowLabel(usage.limitType)}の上限に達しました`;
   }
-  return "利用の上限に達しました";
+  return USAGE_LIMIT_REACHED_TEXT;
 }
+
+/** 使用率が新しく着手しない値以上のとき、どの枠か分からないときの文。 */
+export const USAGE_THRESHOLD_WAIT_TEXT =
+  "利用の枠の残りを取っておくため、待っています";
+
+/** 利用の上限に達したとき、どの枠か分からないときの文。 */
+export const USAGE_LIMIT_REACHED_TEXT = "利用の上限に達しました";
 
 /**
  * 着手しなかった理由を、文と重さにする。
@@ -100,7 +107,7 @@ export function idleStatus(
       return {
         text:
           blocking === null
-            ? "利用の枠の残りを取っておくため、待っています"
+            ? USAGE_THRESHOLD_WAIT_TEXT
             : `${usageWindowLabel(blocking.key)}の残りを取っておくため、${formatReleaseTime(new Date(blocking.resetsAt), now, timeZone)} まで待ちます`,
         tone: "waiting",
       };

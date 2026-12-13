@@ -194,6 +194,7 @@ export function summary(
     changeRequestQueued: false,
     pullRequestConflicting: false,
     inputState: null,
+    findingFixWait: null,
     ...overrides,
   };
 }
@@ -226,6 +227,7 @@ export function detail(
     cancelReason: null,
     rereviewPending: null,
     relabelKept: false,
+    findingFixWait: null,
     review: null,
     originItem: null,
     cause: null,
@@ -319,6 +321,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewPost: null,
     reviewPostState: null,
     handoff: null,
+    findingFixes: [],
     fixRereview: null,
     changeRequest: null,
     ...overrides,

@@ -1536,7 +1536,7 @@
 | `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                | `reply_held:<実行の ID>`               |
 | `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
 | `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |
-| `review_reported`          | レビューの項目が、確認待ちである                                                                  | `review_reported:<実行の ID>`          |
+| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正を待っている間を除く）                                | `review_reported:<実行の ID>`          |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
   - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる
@@ -1703,6 +1703,8 @@
 - `investigation_reported` の対象は、確認待ちの項目だけで、状態の API を読むたびに調べる
 - `review_reported` は、`investigation_reported` と同じ条件で現れ、同じく項目の名前だけを添える
   - 種別がレビューの項目だけが、この種類になる
+  - 渡した指摘の修正かその後の再レビューを待っている間は、現れない
+    - 待っているかの決め方は、[pipeline.md](./pipeline.md) の「指摘ごとの状態と、人の出番」にある
   - 結果の文は、通知にも、状態の API にも、MCP の入口にも出さない
 
 ### 人の出番にしないもの

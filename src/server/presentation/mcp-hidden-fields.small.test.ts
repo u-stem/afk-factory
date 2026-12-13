@@ -103,6 +103,7 @@ const LISTED: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   inputState: null,
+  findingFixWait: null,
 };
 
 const DETAIL: WorkItemDetail = {
@@ -130,6 +131,7 @@ const DETAIL: WorkItemDetail = {
   cancelReason: null,
   rereviewPending: null,
   relabelKept: false,
+  findingFixWait: null,
   review: null,
   originItem: null,
   cause: null,
@@ -217,6 +219,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
+      findingFixWait:
+        "Whether a reported review waits for the fix of its findings, which decides where the row stands on the screen; the caller reads review_reported in the attention of the factory, which leaves out such a review.",
     },
   },
   {
@@ -255,6 +259,8 @@ const CASES: readonly Case[] = [
         "Whether a reported review item keeps a re-label that waits for the post, for the screen and afkctl; the caller reads the status of the item.",
       rereviewPending:
         "Which re-review a waiting review item waits for, for the screen and afkctl; the caller reads the status of the item.",
+      findingFixWait:
+        "Whether a reported review item waits for the fix of its findings or the re-review after it, for the screen and afkctl; the caller reads review_reported in the attention of the factory, which leaves out such an item.",
       doneReason:
         "Why the item was completed (without a change, or because its pull request ended), for the screen and afkctl; the caller reads the status of the item, and the MCP entry has no complete operation (docs/development/entries.md).",
       issueClose:
@@ -309,6 +315,8 @@ const CASES: readonly Case[] = [
         "Whether the stored report of a review could not be read; it only goes with the report, which the MCP entry does not carry (docs/guide/mcp.md).",
       handoff:
         "Whether the findings of a review went to the item that made the pull request, with the count; the findings are text of another agent and the caller cannot read the result of a review (docs/development/entries.md).",
+      findingFixes:
+        "The state of each finding of a review (being fixed, fixed, declined, failed), with the reason that the agent gave for declining; the findings are text of another agent and the MCP entry does not carry them (docs/development/entries.md).",
       fixRereview:
         "Whether the review ran again after the fix of its findings, or why it did not; it goes with the findings, which the MCP entry does not carry (docs/development/entries.md).",
       reviewPost:

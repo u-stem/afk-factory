@@ -163,6 +163,8 @@ export type ResultView =
       readonly report: ReviewReport;
       /** GitHub への投稿の状態と、読んだ場所の確かめ。 */
       readonly reviewPost: Run["reviewPost"];
+      /** 指摘ごとの、直し方の状態。渡していない実行は空。 */
+      readonly findingFixes: Run["findingFixes"];
     }
   | { readonly kind: "unreadable" }
   | { readonly kind: "empty" };
@@ -186,7 +188,7 @@ export function resultViewOf(
     readonly status: WorkItemStatus;
     readonly rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   },
-  runs: readonly Pick<
+  runs: readonly (Pick<
     Run,
     | "id"
     | "report"
@@ -194,7 +196,7 @@ export function resultViewOf(
     | "reviewReport"
     | "reviewReportUnreadable"
     | "reviewPost"
-  >[],
+  > & { readonly findingFixes?: Run["findingFixes"] | undefined })[],
 ): ResultView {
   const latest = shownRunOf(item, runs);
   if (latest === undefined) return { kind: "empty" };
@@ -207,6 +209,7 @@ export function resultViewOf(
       runId: latest.id,
       report: latest.reviewReport,
       reviewPost: latest.reviewPost,
+      findingFixes: latest.findingFixes ?? [],
     };
   }
   return latest.reportUnreadable || latest.reviewReportUnreadable

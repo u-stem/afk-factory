@@ -60,7 +60,10 @@ export function rowNote(
     | "pullRequestConflicting"
     | "inputState"
   > &
-    CancelReasonField,
+    CancelReasonField & {
+      /** 確認待ちのレビューが、指摘の修正を待っているか。待っていれば、行は待っているものを言う。 */
+      readonly findingFixWait?: WorkItemSummary["findingFixWait"];
+    },
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();
