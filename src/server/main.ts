@@ -1272,6 +1272,12 @@ const startFixRereviews = createStartFixRereviews({
   },
 });
 const getMetrics = createGetMetrics({ source: createSqliteMetricsSource(db) });
+// 追加のダイアログと、プロダクトの設定の画面の行が、同じ決まりで初期設定の進み具合を読むために、1つを共有する。
+const listRepositorySetups = createListRepositorySetups({
+  products: productRepository,
+  workItems: repository,
+  configs: repositoryConfigs,
+});
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
@@ -1327,16 +1333,13 @@ const apiUseCases: ApiUseCases = {
     idGenerator: uuidV7IdGenerator,
   }),
   listProducts: createListProducts({ repository: productRepository }),
-  listRepositorySetups: createListRepositorySetups({
-    products: productRepository,
-    workItems: repository,
-    configs: repositoryConfigs,
-  }),
+  listRepositorySetups,
   getProduct: createGetProduct({
     repository: productRepository,
     settings: settingsRepository,
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
+    setups: listRepositorySetups,
   }),
   renameProduct: createRenameProduct({
     repository: productRepository,

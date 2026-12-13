@@ -312,6 +312,11 @@ beforeEach(() => {
       return { ok: true, detail: "" };
     },
   };
+  const listRepositorySetups = createListRepositorySetups({
+    products: productRepository,
+    workItems: repository,
+    configs: { last: () => undefined },
+  });
   api = createApi({
     checkWorkItemReadiness: createReadinessForTest({
       products: productRepository,
@@ -393,16 +398,13 @@ beforeEach(() => {
     moveWorkItem: createMoveWorkItem({ repository }),
     addProduct: createAddProduct({ repository: productRepository, ...ports }),
     listProducts: createListProducts({ repository: productRepository }),
-    listRepositorySetups: createListRepositorySetups({
-      products: productRepository,
-      workItems: repository,
-      configs: { last: () => undefined },
-    }),
+    listRepositorySetups,
     getProduct: createGetProduct({
       repository: productRepository,
       settings: settingsRepository,
       configs: { last: () => undefined },
       extensionChecks: { last: () => undefined },
+      setups: listRepositorySetups,
     }),
     renameProduct: createRenameProduct({
       repository: productRepository,
@@ -2553,6 +2555,39 @@ describe("assembled CI files API", () => {
 });
 
 describe("assembled setup API", () => {
+  // 登録したリポジトリごとに、初期設定の項目が終わっていないかを返す。
+  async function setupInProgressOf(productId: string) {
+    return z
+      .object({
+        repositories: z.array(
+          z.object({ fullName: z.string(), setupInProgress: z.boolean() }),
+        ),
+      })
+      .parse(await get(`/api/products/${productId}`))
+      .repositories.map((repository) => [
+        repository.fullName,
+        repository.setupInProgress,
+      ]);
+  }
+
+  test("tells on the product which repository has an unfinished setup item", async () => {
+    const productId = await addProduct("ブログ");
+    await addRepository(productId, "acme/blog-web");
+    await addRepository(productId, "acme/blog-api");
+    await post({
+      title: "acme/blog-api の初期設定",
+      kind: "setup",
+      description: "",
+      productId,
+      repository: "acme/blog-api",
+    });
+
+    expect(await setupInProgressOf(productId)).toEqual([
+      ["acme/blog-api", true],
+      ["acme/blog-web", false],
+    ]);
+  });
+
   test("adds a work item of the setup kind", async () => {
     const added = await post({
       title: "acme/web の初期設定",

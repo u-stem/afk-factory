@@ -1063,6 +1063,7 @@ function toProductResponse(product: ProductDetail) {
       fullName: repository.fullName,
       githubId: repository.githubId,
       configMissing: repository.configMissing,
+      setupInProgress: repository.setupInProgress,
       blocker:
         repository.blocker?.kind === "access"
           ? {
