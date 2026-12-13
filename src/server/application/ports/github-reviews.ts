@@ -136,10 +136,14 @@ export interface GithubReviews {
   /**
    * 書いたレビューの、行のコメントを読む。ID(GraphQL のノードの ID)とパスと行だけを読み、本文は読まない。
    *
+   * ID とパスは、レビュー自身の一覧から、すべて読む。ファイルの行は、PR 全体の一覧から引く。
+   * レビュー自身の一覧は、ファイルの行を返さないためである。
+   * PR 全体の一覧を読めなかったか、読み切れなかったときは、どのコメントも行を持たない(`line` と `originalLine` が null)。
+   *
    * @param repository リポジトリの正式な表記(`owner/name`)。
    * @param number PR の番号。
    * @param reviewId レビューの整数の ID。
-   * @returns 行のコメント。GitHub が返した順に並べる。レビューが引けなかったときは null。
+   * @returns 行のコメント。ID の小さい順に並べる。レビューが引けなかったときは null。
    */
   readReviewComments(
     repository: string,

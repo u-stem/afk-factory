@@ -103,10 +103,21 @@ const createdSchema = z.object({
   state: z.string(),
 });
 
+// 1つのレビューの行コメントの一覧(`reviews/<ID>/comments`)。GitHub は、この一覧を古い形で返す。
+// `line` と `original_line` は、いつも null で、`position` は差分の中の位置である。ファイルの行は読まない。
 const reviewCommentsSchema = z.array(
   z.object({
+    id: z.number().int(),
     node_id: z.string().regex(NODE_ID),
     path: z.string().min(1),
+  }),
+);
+
+// PR 全体の行コメントの一覧(`pulls/<番号>/comments`)。ファイルの行を持つ。
+// ほかの人のコメントも並ぶので、ID の形は確かめない。引くための鍵にしか使わない。
+const pullCommentsSchema = z.array(
+  z.object({
+    node_id: z.string(),
     line: z.number().int().nullable().optional(),
     original_line: z.number().int().nullable().optional(),
   }),
@@ -186,7 +197,7 @@ function judgeWrite<T>(
 type GhReviewsOptions = {
   readonly command: string;
   readonly timeoutMs: number;
-  /** 差分を読むページの数の上限。1ページは100ファイルで、超えたら、読めたところまでを返す。 */
+  /** 一覧を読むページの数の上限。差分は1ページが100ファイル、行のコメントは1ページが100件である。差分は、超えたら、読めたところまでを返す。 */
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
@@ -249,6 +260,29 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
     return value === undefined
       ? { ok: false, failure: "gh_unexpected" }
       : { ok: true, value };
+  }
+
+  // 一覧を、1ページ100件ずつ、`pageCap` ページまで読む。
+  // `truncated` は、上限のページまで読んでも、一覧が終わらなかったこと。GitHub が断ったなら null。
+  async function readPages<T>(
+    path: string,
+    parse: (body: unknown) => readonly T[] | undefined,
+  ): Promise<GithubAnswer<{ items: T[]; truncated: boolean } | null>> {
+    const items: T[] = [];
+    for (let page = 1; page <= options.pageCap; page += 1) {
+      const answer = await readRest(
+        path,
+        [`per_page=${PAGE_SIZE}`, `page=${page}`],
+        parse,
+      );
+      if (!answer.ok) return answer;
+      if (answer.value === null) return { ok: true, value: null };
+      items.push(...answer.value);
+      if (answer.value.length < PAGE_SIZE) {
+        return { ok: true, value: { items, truncated: false } };
+      }
+    }
+    return { ok: true, value: { items, truncated: true } };
   }
 
   // 書き込みを1回動かす。リクエストの全体を、標準入力に渡す。
@@ -416,29 +450,46 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       ) {
         return { ok: false, failure: "gh_unexpected" };
       }
-      const found: ReadBackComment[] = [];
-      for (let page = 1; page <= options.pageCap; page += 1) {
-        const answer = await readRest(
-          `repos/${repository}/pulls/${number}/reviews/${reviewId}/comments`,
-          [`per_page=${PAGE_SIZE}`, `page=${page}`],
-          (body) => {
-            const comments = reviewCommentsSchema.safeParse(body);
-            return comments.success ? comments.data : undefined;
-          },
-        );
-        if (!answer.ok) return answer;
-        if (answer.value === null) return { ok: true, value: null };
-        found.push(
-          ...answer.value.map((comment): ReadBackComment => ({
+      // ID とパスは、レビュー自身の一覧から読む。レビューの行コメントを、取りこぼさず、すべて読める。
+      const own = await readPages(
+        `repos/${repository}/pulls/${number}/reviews/${reviewId}/comments`,
+        (body) => {
+          const comments = reviewCommentsSchema.safeParse(body);
+          return comments.success ? comments.data : undefined;
+        },
+      );
+      if (!own.ok) return own;
+      if (own.value === null) return { ok: true, value: null };
+      const comments = own.value.items.toSorted((a, b) => a.id - b.id);
+      if (comments.length === 0) return { ok: true, value: [] };
+      // ファイルの行は、PR 全体の一覧から、ノードの ID で引く。レビューの一覧は、行を返さない。
+      const wide = await readPages(
+        `repos/${repository}/pulls/${number}/comments`,
+        (body) => {
+          const listed = pullCommentsSchema.safeParse(body);
+          return listed.success ? listed.data : undefined;
+        },
+      );
+      if (!wide.ok) return wide;
+      // 読めなかったか、読み切れなかったときは、行をどれも持たせない。一部の行だけで結ぶと、誤って結びかねない。
+      // ID は、行がなくても記録できる。読み戻しは、記録すると、やり直さない。
+      const places = new Map(
+        wide.value === null || wide.value.truncated
+          ? []
+          : wide.value.items.map((listed) => [listed.node_id, listed]),
+      );
+      return {
+        ok: true,
+        value: comments.map((comment): ReadBackComment => {
+          const place = places.get(comment.node_id);
+          return {
             nodeId: comment.node_id,
             path: comment.path,
-            line: comment.line ?? null,
-            originalLine: comment.original_line ?? null,
-          })),
-        );
-        if (answer.value.length < PAGE_SIZE) break;
-      }
-      return { ok: true, value: found };
+            line: place?.line ?? null,
+            originalLine: place?.original_line ?? null,
+          };
+        }),
+      };
     },
 
     setStatus(input) {
