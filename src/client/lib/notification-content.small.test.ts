@@ -149,6 +149,24 @@ describe("notificationContent", () => {
     },
   );
 
+  test("tells a change of the Issue with the name of the item and opens the status tab", () => {
+    const entry: AttentionEntry = {
+      key: "issue_changed:item-2",
+      kind: "issue_changed",
+      workItemId: "item-2",
+      title: "Add search",
+      bodyEdited: true,
+      newComments: 2,
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+      body: "Add search",
+      tag: "issue_changed:item-2",
+      url: "/items/item-2/runs",
+    });
+  });
+
   test("tells an investigation result with the name of the item and opens the result", () => {
     const entry: AttentionEntry = {
       key: "investigation_reported:run-3",

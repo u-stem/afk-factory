@@ -1128,6 +1128,129 @@ describe("recordChanges, findChanges and acknowledgeChanges", () => {
   });
 });
 
+describe("listChanges", () => {
+  const EDITED = new Date("2026-12-09T15:00:00.000Z");
+  const COMMENTED = new Date("2026-12-09T16:00:00.000Z");
+  const changes = {
+    bodyEditedAt: EDITED,
+    newComments: 2,
+    latestCommentAt: COMMENTED,
+  };
+  const none = { bodyEditedAt: null, newComments: 0, latestCommentAt: null };
+
+  test("lists the recorded change by work item", () => {
+    add();
+    store.recordChanges("item-1", changes);
+
+    expect(store.listChanges()).toEqual(
+      new Map([["item-1", { ...changes, since: NOW }]]),
+    );
+  });
+
+  test("gives the time it was added as the starting point before any acknowledge", () => {
+    add();
+    store.recordChanges("item-1", changes);
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(NOW);
+  });
+
+  test("moves the starting point when the change was acknowledged in part", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", EDITED);
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(EDITED);
+  });
+
+  test("moves the starting point after an acknowledge, once a new change is recorded", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", COMMENTED);
+    store.recordChanges("item-1", {
+      bodyEditedAt: null,
+      newComments: 1,
+      latestCommentAt: new Date("2026-12-09T18:00:00.000Z"),
+    });
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(COMMENTED);
+  });
+
+  test("keeps the starting point while more changes arrive before an acknowledge", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.recordChanges("item-1", { ...changes, newComments: 5 });
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(NOW);
+  });
+
+  test("lists nothing when no change is recorded", () => {
+    add();
+
+    expect(store.listChanges().size).toBe(0);
+  });
+
+  test("lists nothing after the change was acknowledged", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", COMMENTED);
+
+    expect(store.listChanges().size).toBe(0);
+  });
+
+  test("lists nothing after the change is gone from the Issue", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.recordChanges("item-1", none);
+
+    expect(store.listChanges().size).toBe(0);
+  });
+
+  test("lists a change that has comments only", () => {
+    add();
+    store.recordChanges("item-1", {
+      bodyEditedAt: null,
+      newComments: 1,
+      latestCommentAt: COMMENTED,
+    });
+
+    expect(store.listChanges().get("item-1")?.newComments).toBe(1);
+  });
+
+  test.each(["done", "canceled"] as const)(
+    "does not list a work item that is %s",
+    (status) => {
+      add({ item: item("item-1", { status }) });
+      store.recordChanges("item-1", changes);
+
+      expect(store.listChanges().size).toBe(0);
+    },
+  );
+
+  test("does not list a work item that is marked as deleted", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listChanges().size).toBe(0);
+  });
+
+  test("does not list a work item that is not from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-1", { source: "ui" }));
+    store.recordChanges("item-1", changes);
+
+    expect(store.listChanges().size).toBe(0);
+  });
+
+  test("lists the work items in the order of their numbers", () => {
+    add({ issue: issue("I_1"), item: item("item-b") });
+    add({ issue: issue("I_2"), item: item("item-a") });
+    store.recordChanges("item-a", changes);
+    store.recordChanges("item-b", changes);
+
+    expect([...store.listChanges().keys()]).toEqual(["item-b", "item-a"]);
+  });
+});
+
 describe("the repositories that are registered", () => {
   const products = () => createSqliteProductRepository(db);
   const decision = {

@@ -341,6 +341,7 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,
@@ -507,6 +508,7 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       products: productRepository,
       configs: { last: () => undefined },
+      issues: createSqliteIssueIntakeStore(db, () => {}),
       blocks,
       state: createStartState(),
       pullRequestSchedule: createTickSchedule({
@@ -793,6 +795,7 @@ describe("assembled API", () => {
             startBlocker: "no_product",
             changeRequestQueued: false,
             pullRequestConflicting: false,
+            issueChanged: false,
             inputState: null,
             findingFixWait: null,
           },

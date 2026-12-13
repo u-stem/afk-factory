@@ -525,6 +525,108 @@ describe("rowNoteOf", () => {
   });
 });
 
+describe("rowNoteOf for an item whose Issue changed", () => {
+  const PULL_REQUEST = {
+    ...RUN,
+    result: "succeeded" as const,
+    prNumber: 34,
+    prUrl: "https://github.com/example/repo/pull/34",
+  };
+
+  test("says that the Issue changed when the item has nothing else to say", () => {
+    expect(
+      rowNoteOf({ ...item("todo"), issueChanged: true }, 2, NOW_MS),
+    ).toEqual({ kind: "text", text: "元の Issue が変わりました" });
+  });
+
+  test("adds nothing when the Issue did not change", () => {
+    expect(
+      rowNoteOf({ ...item("todo"), issueChanged: false }, 2, NOW_MS),
+    ).toBeUndefined();
+  });
+
+  test("adds nothing when the item does not tell whether the Issue changed", () => {
+    expect(rowNoteOf(item("todo"), 2, NOW_MS)).toBeUndefined();
+  });
+
+  test("follows the pull request of an item in review", () => {
+    const note = rowNoteOf(
+      { ...item("in_review", { run: PULL_REQUEST }), issueChanged: true },
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toEqual({
+      kind: "pull_request",
+      text: "PR #34",
+      url: "https://github.com/example/repo/pull/34",
+      trailing: "元の Issue が変わりました",
+    });
+  });
+
+  test("follows what the pull request conflicts says", () => {
+    const note = rowNoteOf(
+      {
+        ...item("in_review", {
+          run: PULL_REQUEST,
+          pullRequestConflicting: true,
+        }),
+        issueChanged: true,
+      },
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toMatchObject({
+      after: "衝突しています",
+      trailing: "元の Issue が変わりました",
+    });
+  });
+
+  test("follows the progress of a running item", () => {
+    const note = rowNoteOf(
+      { ...item("running", { run: RUN }), issueChanged: true },
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toMatchObject({
+      kind: "progress",
+      trailing: "元の Issue が変わりました",
+    });
+  });
+
+  test("follows the reason that an item does not go on", () => {
+    const note = rowNoteOf(
+      {
+        ...item("failed", { run: { ...RUN, failureKind: "checks_failed" } }),
+        issueChanged: true,
+      },
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toMatchObject({
+      kind: "text",
+      trailing: "元の Issue が変わりました",
+    });
+  });
+
+  test("follows the result of a reported investigation", () => {
+    const note = rowNoteOf(
+      { ...item("reported"), issueChanged: true },
+      2,
+      NOW_MS,
+    );
+
+    expect(note).toEqual({
+      kind: "text",
+      text: "調査の結果が出ました",
+      trailing: "元の Issue が変わりました",
+    });
+  });
+});
+
 describe("rowNoteOf for paused items", () => {
   const PAUSED_RUN = { ...RUN, result: "paused" as const };
 

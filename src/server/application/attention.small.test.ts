@@ -146,6 +146,7 @@ function attentionOf(
     pausedIntakes: input.pausedIntakes ?? [],
     heldReplies: input.heldReplies ?? [],
     conflictingPullRequests: input.conflictingPullRequests ?? [],
+    issueChanges: input.issueChanges ?? [],
     stops: {
       findByRunId: (runId) =>
         input.stoppedRunIds?.includes(runId) === true
@@ -901,5 +902,133 @@ describe("a reported investigation", () => {
     }).map((entry) => entry.kind);
 
     expect(kinds).toEqual(["start_blocked", "investigation_reported"]);
+  });
+});
+
+describe("a change of the Issue that the item came from", () => {
+  const CHANGED = {
+    workItemId: "item-1",
+    changes: {
+      bodyEditedAt: NOW,
+      newComments: 2,
+      latestAt: NOW,
+    },
+    since: new Date("2026-12-07T08:00:00.000Z"),
+  };
+
+  test("lists the item with its title and what changed", () => {
+    expect(attentionOf({ issueChanges: [CHANGED] })).toEqual([
+      {
+        key: "issue_changed:item-1:1796630400000",
+        kind: "issue_changed",
+        workItemId: "item-1",
+        title: "Title of item-1",
+        bodyEdited: true,
+        newComments: 2,
+      },
+    ]);
+  });
+
+  test("says that the body was not edited when only comments came", () => {
+    const [entry] = attentionOf({
+      issueChanges: [
+        {
+          ...CHANGED,
+          changes: { ...CHANGED.changes, bodyEditedAt: null },
+        },
+      ],
+    });
+
+    expect(entry).toMatchObject({ bodyEdited: false, newComments: 2 });
+  });
+
+  test("keys the entry by the item and the starting point of the watch", () => {
+    const [entry] = attentionOf({ issueChanges: [CHANGED] });
+
+    expect(entry?.key).toBe("issue_changed:item-1:1796630400000");
+  });
+
+  test("changes the key once the starting point moved, which an acknowledge does", () => {
+    const [entry] = attentionOf({
+      issueChanges: [
+        { ...CHANGED, since: new Date("2026-12-07T08:30:00.000Z") },
+      ],
+    });
+
+    expect(entry?.key).toBe("issue_changed:item-1:1796632200000");
+  });
+
+  test("keeps the key when the starting point is the same, so a newer change does not notify again", () => {
+    const first = attentionOf({ issueChanges: [CHANGED] });
+    const later = attentionOf({
+      issueChanges: [
+        {
+          ...CHANGED,
+          changes: {
+            ...CHANGED.changes,
+            newComments: 5,
+            latestAt: new Date("2026-12-08T09:00:00.000Z"),
+          },
+        },
+      ],
+    });
+
+    expect(later.map((entry) => entry.key)).toEqual(
+      first.map((entry) => entry.key),
+    );
+  });
+
+  test("gives the same entries on every round", () => {
+    expect(attentionOf({ issueChanges: [CHANGED] })).toEqual(
+      attentionOf({ issueChanges: [CHANGED] }),
+    );
+  });
+
+  test("lists one entry for each item", () => {
+    expect(
+      attentionOf({
+        issueChanges: [CHANGED, { ...CHANGED, workItemId: "item-2" }],
+      }).map((entry) => entry.key),
+    ).toEqual([
+      "issue_changed:item-1:1796630400000",
+      "issue_changed:item-2:1796630400000",
+    ]);
+  });
+
+  test("lists nothing when no change is pending", () => {
+    expect(attentionOf({ issueChanges: [] })).toEqual([]);
+  });
+
+  test("skips an item that is gone", () => {
+    expect(attentionOf({ issueChanges: [CHANGED], items: [] })).toEqual([]);
+  });
+
+  test("carries only the item and the counts, not the text of the Issue", () => {
+    const [entry] = attentionOf({ issueChanges: [CHANGED] });
+
+    expect(Object.keys(entry ?? {}).sort()).toEqual([
+      "bodyEdited",
+      "key",
+      "kind",
+      "newComments",
+      "title",
+      "workItemId",
+    ]);
+  });
+
+  test("lists the changes after the reported results, last of all", () => {
+    const kinds = attentionOf({
+      idleReason: "gh_missing",
+      conflictingPullRequests: [{ originRunId: "run-0", workItemId: "item-1" }],
+      reportedRuns: [{ ...RUN, id: "run-reported", result: "succeeded" }],
+      issueChanges: [CHANGED],
+    }).map((entry) => entry.kind);
+
+    expect(kinds).toEqual([
+      "start_blocked",
+      "pull_request_conflicting",
+      "investigation_reported",
+      "issue_changed",
+    ]);
   });
 });

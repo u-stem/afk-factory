@@ -33,7 +33,7 @@ function itemResultPath(workItemId: string): string {
  * 人の出番から、ブラウザの通知に出す内容を決める。
  *
  * 題と本文は、`afkctl status` と同じ文である(`attentionText`)。
- * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
+ * 行き先は、claude のログインの問題なら設定の「エージェント」のページ、項目の問題と元の Issue の変化なら項目の状況のタブ、調査かレビューの結果なら項目の結果のタブ、
  * PR の確認待ちの上限なら一覧の要対応のタブ、ほかはホーム。
  *
  * @param entry 人の出番の1件。
@@ -64,6 +64,7 @@ function urlOf(entry: AttentionEntry): string {
     case "comment_intake_paused":
     case "reply_held":
     case "pull_request_conflicting":
+    case "issue_changed":
       return itemRunsPath(entry.workItemId);
     case "investigation_reported":
     case "review_reported":

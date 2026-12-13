@@ -78,6 +78,27 @@ describe("renderStatus", () => {
     ]);
   });
 
+  test("lists a change of the Issue with the name of the item", () => {
+    const state = factory({
+      attention: [
+        {
+          key: "issue_changed:w1",
+          kind: "issue_changed",
+          workItemId: "w1",
+          title: "ログインを直す",
+          bodyEdited: false,
+          newComments: 3,
+        },
+      ],
+    });
+
+    expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
+      "人の出番",
+      "  元の Issue に新しいコメントが 3 件あります",
+      "    ログインを直す",
+    ]);
+  });
+
   test("lists a pull request that conflicts with the name of the item", () => {
     const state = factory({
       attention: [

@@ -7,6 +7,7 @@ import {
   pauseText as sharedPauseText,
   phaseText as sharedPhaseText,
   REVISION_MARK,
+  type RowNote,
   rowNoteOf,
 } from "@/shared/run-labels";
 
@@ -43,6 +44,7 @@ export function pauseText(
  * 一覧の行の下に添える1行を決める。画面の一覧の行の2行目と同じ内容である。
  *
  * 進行中は段階と経った時間(修正の実行は、先頭に「修正」)、確認待ちは PR の番号(修正依頼に関わる状態か PR の衝突があれば、後ろにその文)、ほかは進まない理由や、止まった段階である。
+ * 元の Issue が変わった項目には、最後に、そのことを添える。
  * 内容は、画面と同じ `shared/run-labels` の `rowNoteOf` が決める。
  *
  * @param item 一覧の1件。
@@ -63,12 +65,21 @@ export function rowNote(
     CancelReasonField & {
       /** 確認待ちのレビューが、指摘の修正を待っているか。待っていれば、行は待っているものを言う。 */
       readonly findingFixWait?: WorkItemSummary["findingFixWait"];
+      /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
+      readonly issueChanged?: WorkItemSummary["issueChanged"];
     },
   env: Pick<RenderEnv, "now" | "timeZone">,
 ): string | undefined {
   const now = env.now.getTime();
   const note = rowNoteOf(item, undefined, now, env.timeZone);
-  switch (note?.kind) {
+  if (note === undefined) return undefined;
+  const text = noteText(note, now);
+  return note.trailing === undefined ? text : `${text} · ${note.trailing}`;
+}
+
+// 付け足すものの文。ほかの文の後ろに続ける文(`trailing`)は含めない。
+function noteText(note: RowNote, now: number): string {
+  switch (note.kind) {
     case "progress":
       return `${note.revision ? `${REVISION_MARK} · ` : ""}${note.phase} · ${formatMinutes(now - note.activeSinceMs)}`;
     case "pull_request":
@@ -77,7 +88,5 @@ export function rowNote(
         : `${note.text} · ${note.after}`;
     case "text":
       return note.text;
-    case undefined:
-      return undefined;
   }
 }
