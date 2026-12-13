@@ -34,6 +34,7 @@ import { McpSettings } from "@/client/features/settings/components/mcp-settings"
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
+import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
@@ -43,6 +44,7 @@ import {
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
 import {
+  activeStatsTab,
   statsPeriodNavigation,
   type StatsTab,
   statsTabLink,
@@ -459,10 +461,10 @@ const loadStats = reloadSafe(
   (period) => period,
 );
 
-// 統計の画面の枠。見出し、期間の選択欄、PR とレビューのタブを持ち、タブの本文を `Outlet` に描く。
-// 2つのタブ(`/stats/pull-requests`、`/stats/reviews`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。2つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。2つのタブは、同じ期間を見る。
+// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更のタブを持ち、タブの本文を `Outlet` に描く。
+// 3つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。3つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。3つのタブは、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -478,10 +480,14 @@ function StatsRoute() {
   const { period } = statsRoute.useLoaderDeps<typeof router>();
   const navigate = statsRoute.useNavigate();
   // 描いているタブ。位置ではなく描いているマッチで決める(移る先の読み込みを待つ間は、前のタブの本文が出ているため)。
-  const tab: StatsTab =
-    useMatch({ from: statsReviewsRoute.id, shouldThrow: false }) !== undefined
-      ? "reviews"
-      : "pullRequests";
+  const tab: StatsTab = activeStatsTab({
+    reviews:
+      useMatch({ from: statsReviewsRoute.id, shouldThrow: false }) !==
+      undefined,
+    changes:
+      useMatch({ from: statsChangesRoute.id, shouldThrow: false }) !==
+      undefined,
+  });
   // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
     <StatsPage
@@ -490,6 +496,7 @@ function StatsRoute() {
       links={{
         pullRequests: linkOptions(statsTabLink("pullRequests", period)),
         reviews: linkOptions(statsTabLink("reviews", period)),
+        changes: linkOptions(statsTabLink("changes", period)),
       }}
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
@@ -541,6 +548,18 @@ const statsReviewsRoute = createRoute({
   getParentRoute: () => statsRoute,
   path: "reviews",
   component: StatsReviewsRoute,
+});
+
+function StatsChangesRoute() {
+  return (
+    <ChangeTables metrics={statsRoute.useLoaderData<typeof router>().metrics} />
+  );
+}
+
+const statsChangesRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "changes",
+  component: StatsChangesRoute,
 });
 
 // 設定の画面の枠。見出しと、外観、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
@@ -912,6 +931,7 @@ const routeTree = rootRoute.addChildren([
     statsIndexRoute,
     statsPullRequestsRoute,
     statsReviewsRoute,
+    statsChangesRoute,
   ]),
   settingsRoute.addChildren([
     settingsAppearanceRoute,

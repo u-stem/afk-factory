@@ -12,6 +12,7 @@ import {
   CHANGE_FLAG_KINDS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
+  CHANGE_TABLE_TITLES,
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
@@ -91,5 +92,12 @@ describe("CHANGE_FLAG_KIND_LABELS", () => {
       (kind) => CHANGE_FLAG_KIND_LABELS[kind],
     );
     expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("CHANGE_TABLE_TITLES", () => {
+  test("gives every table its own title", () => {
+    const titles = Object.values(CHANGE_TABLE_TITLES);
+    expect(new Set(titles).size).toBe(titles.length);
   });
 });

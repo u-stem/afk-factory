@@ -121,6 +121,17 @@ export const CHANGE_FLAG_GROUP_LABELS = {
 } as const satisfies Record<ChangeFlagGroupKey, string>;
 
 /**
+ * 区分の表の見出し。`afkctl metrics` と画面の「統計」の「変更」のタブが、同じ名前で呼ぶ。
+ *
+ * 括弧の中は、何を数えた表かを言う。PR の表とレビューの表は、数える対象も列も違う。
+ */
+export const CHANGE_TABLE_TITLES = {
+  pullRequestSize: "変更の大きさ（PR）",
+  pullRequestFlag: "変更の印（PR）",
+  reviewSize: "変更の大きさ（レビュー）",
+} as const;
+
+/**
  * 印の種類の並び。サーバーの `REVIEW_FLAG_KINDS`(`src/server/domain/review-flags.ts`)を同じ順で写したもの。
  * 値と順の SSOT はサーバー側にある。テストが、サーバーの並びと突き合わせる。
  */

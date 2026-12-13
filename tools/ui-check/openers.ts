@@ -250,6 +250,20 @@ async function pickLastStatsSlot(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 統計の「変更」のタブの表を、箱の中で右の端まで横にスクロールする。名前の列が、左端に留まるかを見る。
+// スクロールできる箱は、あふれている間だけ、領域の役割を持つ(`watchTableOverflow`)。
+async function scrollStatsTablesToEnd(view: Bun.WebView): Promise<void> {
+  const scrolled = await view.evaluate(`(() => {
+    const boxes = document.querySelectorAll('div[role="region"][tabindex="0"]');
+    for (const box of boxes) box.scrollLeft = box.scrollWidth;
+    return boxes.length;
+  })()`);
+  if (typeof scrolled !== "number" || scrolled === 0) {
+    throw new Error("No table to scroll on the stats");
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 上の帯の「…」を押して、メニューを開く。
 async function openMoreMenu(view: Bun.WebView): Promise<void> {
   await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
@@ -455,6 +469,9 @@ export async function performOpener(
       return;
     case "stats-pick":
       await pickLastStatsSlot(view);
+      return;
+    case "stats-scroll":
+      await scrollStatsTablesToEnd(view);
       return;
     case "more-menu":
       await openMoreMenu(view);

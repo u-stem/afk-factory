@@ -325,11 +325,12 @@ const PATHS = [
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
-  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューのタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
+  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
   "/stats/pull-requests",
   "/stats/pull-requests?period=7d",
   "/stats/pull-requests?period=12w",
   "/stats/reviews",
+  "/stats/changes",
   "/settings",
   "/settings/agent",
   "/settings/github",
@@ -344,7 +345,7 @@ type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
-// 統計は、2つのタブとも、数えたものがない期間の表示を撮る。
+// 統計は、3つのタブとも、数えたものがない期間の表示を撮る。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
@@ -353,6 +354,7 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
   "/done",
   "/stats/pull-requests",
   "/stats/reviews",
+  "/stats/changes",
 ];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
@@ -466,7 +468,8 @@ export type Opener =
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last"
-  | "stats-pick";
+  | "stats-pick"
+  | "stats-scroll";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
 const OPENER_PAGES: readonly (readonly [
@@ -477,6 +480,8 @@ const OPENER_PAGES: readonly (readonly [
   // 統計の棒グラフで、最後の区切りを選んだ形。上の読み出しの行に、区切りの数が出る。2つのタブとも撮る。
   ["stats-pick", "/stats/pull-requests?period=7d", undefined],
   ["stats-pick", "/stats/reviews", undefined],
+  // 統計の「変更」のタブの表を、右の端までスクロールした形。狭い幅だけが、あふれる。
+  ["stats-scroll", "/stats/changes", [390]],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],

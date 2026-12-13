@@ -134,8 +134,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 502 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(502);
+  test("takes 512 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(512);
   });
 
   test("never takes the same shot twice", () => {
@@ -161,7 +161,7 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list, its four tabs and the two tabs of the stats", () => {
+  test("shoots the empty state only on the list, its four tabs and the three tabs of the stats", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
@@ -174,6 +174,7 @@ describe("buildScenarios", () => {
         "/done",
         "/stats/pull-requests",
         "/stats/reviews",
+        "/stats/changes",
       ]),
     );
   });
@@ -436,7 +437,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(488);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(498);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -626,6 +627,13 @@ describe("scenarioName", () => {
     expect(new Set(paths)).toEqual(new Set(["/stats/reviews"]));
   });
 
+  test("shoots the changes of the stats in the default period", () => {
+    const paths = buildScenarios({ path: "/stats/changes" })
+      .filter((s) => s.opener === undefined && s.data === "seeded")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/stats/changes"]));
+  });
+
   test("picks the last bucket of the chart on both tabs of the stats", () => {
     const paths = buildScenarios({})
       .filter((s) => s.opener === "stats-pick")
@@ -633,6 +641,13 @@ describe("scenarioName", () => {
     expect(new Set(paths)).toEqual(
       new Set(["/stats/pull-requests?period=7d", "/stats/reviews"]),
     );
+  });
+
+  test("scrolls the tables of the changes only at the narrow width", () => {
+    const widths = buildScenarios({})
+      .filter((s) => s.opener === "stats-scroll")
+      .map((s) => s.width);
+    expect(new Set(widths)).toEqual(new Set([390]));
   });
 
   test("names a path with a query after the query", () => {

@@ -2,8 +2,8 @@ import type { Stats } from "@/client/features/stats/api/stats-api";
 import { StatsLayout } from "@/client/features/stats/components/stats-layout";
 import { TrendChart } from "@/client/features/stats/components/trend-chart";
 import {
-  type StatsTab,
   statsTabView,
+  type SummaryTab,
 } from "@/client/features/stats/lib/stats-tabs";
 
 /**
@@ -13,7 +13,7 @@ import {
  * 数字の意味と数え方は `docs/guide/metrics.md` にある。この画面の決まりは `docs/ui/stats.md` にある。
  * `tab` は開いているタブ、`stats` は枠のルートが読んだ数字である。タブを移っても、読み直さない。
  */
-export function StatsBody({ tab, stats }: { tab: StatsTab; stats: Stats }) {
+export function StatsBody({ tab, stats }: { tab: SummaryTab; stats: Stats }) {
   const view = statsTabView(tab, stats);
   return (
     <StatsLayout

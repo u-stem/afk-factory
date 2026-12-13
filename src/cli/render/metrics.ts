@@ -14,6 +14,7 @@ import {
   CHANGE_FLAG_KINDS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
+  CHANGE_TABLE_TITLES,
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
   METRIC_LABELS,
@@ -206,7 +207,7 @@ function pullRequestSizeTable(
   env: RenderEnv,
 ): string[] {
   return groupTable(
-    ["変更の大きさ（PR）", ...PULL_REQUEST_GROUP_HEADER],
+    [CHANGE_TABLE_TITLES.pullRequestSize, ...PULL_REQUEST_GROUP_HEADER],
     CHANGE_SIZE_KEYS.map((key) =>
       pullRequestGroupRow(CHANGE_SIZE_LABELS[key], bySize[key]),
     ),
@@ -231,7 +232,7 @@ function pullRequestFlagTable(
         ],
   );
   return groupTable(
-    ["変更の印（PR）", ...PULL_REQUEST_GROUP_HEADER],
+    [CHANGE_TABLE_TITLES.pullRequestFlag, ...PULL_REQUEST_GROUP_HEADER],
     CHANGE_FLAG_GROUP_KEYS.flatMap((key) => [
       pullRequestGroupRow(
         CHANGE_FLAG_GROUP_LABELS[key],
@@ -263,7 +264,7 @@ function reviewSizeTable(
 ): string[] {
   return groupTable(
     [
-      "変更の大きさ（レビュー）",
+      CHANGE_TABLE_TITLES.reviewSize,
       "回数",
       "費用",
       "指摘/回",

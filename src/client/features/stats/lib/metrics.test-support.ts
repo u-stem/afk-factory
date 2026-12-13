@@ -21,7 +21,19 @@ const NO_REVIEWS: ReviewGroup = {
   withMust: { numerator: 0, denominator: 0 },
 };
 
-// この画面は、変更の要約の区分を使わない。形を満たすだけの、何も数えない区分にする。
+/** 区分1つの PR の数字の見本。何も数えていない形から、決めたいものだけを替える。 */
+export function pullRequestGroup(
+  overrides: Partial<PullRequestGroup> = {},
+): PullRequestGroup {
+  return { ...NO_PULL_REQUESTS, ...overrides };
+}
+
+/** 区分1つのレビューの数字の見本。何も数えていない形から、決めたいものだけを替える。 */
+export function reviewGroup(overrides: Partial<ReviewGroup> = {}): ReviewGroup {
+  return { ...NO_REVIEWS, ...overrides };
+}
+
+// 既定は、何も数えない区分にする。「変更」のタブの試験だけが、`byChange` を指定する。
 const NO_BREAKDOWN: Metrics["byChange"] = {
   pullRequests: {
     bySize: {

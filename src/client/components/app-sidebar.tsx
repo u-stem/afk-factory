@@ -355,7 +355,7 @@ function StatsLink() {
   const matchRoute = useMatchRoute();
   // 統計のどのタブでも、期間の問い合わせが付いても、選ばれた状態にする。
   const isActive = Boolean(matchRoute({ to: "/stats", fuzzy: true }));
-  // 統計のどちらのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
+  // 統計のどのタブにいても、押して根へ移らない。開いているタブと期間を、失わないため。
   const stayOnStats = useStayOn(staysOnStats);
 
   return (

@@ -1,13 +1,14 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 
-/** 統計の画面の2つのタブのパス。タブの名前(`pullRequests`、`reviews`)から引く。 */
+/** 統計の画面の3つのタブのパス。タブの名前(`pullRequests`、`reviews`、`changes`)から引く。 */
 export const STATS_TAB_PATHS = {
   pullRequests: "/stats/pull-requests",
   reviews: "/stats/reviews",
+  changes: "/stats/changes",
 } as const;
 
 /**
- * パスが、統計の画面(2つのタブと、タブを決める前の根 `/stats`)かを決める。末尾の `/` は除いて比べる。
+ * パスが、統計の画面(3つのタブと、タブを決める前の根 `/stats`)かを決める。末尾の `/` は除いて比べる。
  *
  * @param pathname 比べるパス。問い合わせとハッシュは含めない。
  */
