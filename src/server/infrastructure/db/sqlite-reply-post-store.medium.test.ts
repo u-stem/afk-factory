@@ -957,11 +957,50 @@ describe("listPostable and the findings of a review", () => {
       {
         id: "f1",
         commentNodeId: findingCommentId("f1"),
+        reviewPostRequested: false,
         reply: { kind: "fix", body: "Fixed." },
         post: null,
         resolve: null,
       },
     ]);
+  });
+
+  test("tells that the review of a finding was posted on the request of the user", () => {
+    seed({
+      entries: [
+        {
+          id: "f1",
+          kind: "review_finding",
+          reply: { kind: "fix", body: "Fixed." },
+          finding: { requested: true },
+        },
+      ],
+    });
+
+    expect(
+      listPostable().flatMap((request) =>
+        request.findings.map((finding) => finding.reviewPostRequested),
+      ),
+    ).toEqual([true]);
+  });
+
+  test("tells that the review of a finding whose item was removed for good was not requested", () => {
+    seed({
+      entries: [
+        {
+          id: "f1",
+          kind: "review_finding",
+          reply: { kind: "fix", body: "Fixed." },
+          finding: { thread: "run_gone", requested: true },
+        },
+      ],
+    });
+
+    expect(
+      listPostable().flatMap((request) =>
+        request.findings.map((finding) => finding.reviewPostRequested),
+      ),
+    ).toEqual([false]);
   });
 
   test("returns a request that has only findings, with no GitHub entry", () => {

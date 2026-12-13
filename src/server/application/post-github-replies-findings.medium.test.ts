@@ -510,6 +510,66 @@ describe("the reply to a finding", () => {
     expect([events, replyRecords()]).toEqual([[], []]);
   });
 
+  test("is written while the posting of the review is off when the review was posted on the request of the user", async () => {
+    const { post, events } = setUp({
+      settings: {
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: true,
+        pullRequestReviewPosting: false,
+      },
+    });
+    seed({ entries: [{ ...FIX, finding: { requested: true } }] });
+
+    await post();
+
+    expect(events[0]).toBe("reply THREAD_f1");
+  });
+
+  test("is resolved while the posting of the review is off when the review was posted on the request of the user", async () => {
+    const { post, events } = setUp({
+      settings: {
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: true,
+        pullRequestReviewPosting: false,
+      },
+    });
+    seed({ entries: [{ ...FIX, finding: { requested: true } }] });
+
+    await post();
+
+    expect(events).toContain("resolve THREAD_f1");
+  });
+
+  test("is not written while the review of the pull request is off even when the review was posted on the request of the user", async () => {
+    const { post, events } = setUp({
+      settings: {
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: false,
+        pullRequestReviewPosting: true,
+      },
+    });
+    seed({ entries: [{ ...FIX, finding: { requested: true } }] });
+
+    await post();
+
+    expect([events, replyRecords()]).toEqual([[], []]);
+  });
+
+  test("is not written while the posting of the review is off when the review was posted while it was on", async () => {
+    const { post, events } = setUp({
+      settings: {
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: true,
+        pullRequestReviewPosting: false,
+      },
+    });
+    seed({ entries: [{ ...FIX, finding: { requested: false } }] });
+
+    await post();
+
+    expect([events, replyRecords()]).toEqual([[], []]);
+  });
+
   test("is written after the settings are on again", async () => {
     const { post, events, config } = setUp({
       settings: {
