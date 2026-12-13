@@ -1688,6 +1688,21 @@ describe("readIssueChanges", () => {
     });
   });
 
+  test("leaves out a node of the bodies that is not a comment", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          comments: {
+            nodes: [comment("C_1", "2026-12-10T09:00:00Z", USER)],
+          },
+        }),
+      ]),
+      { json: { data: { nodes: [null] } } },
+    ]);
+
+    expect((await factsOf(command))?.commentTimes).toEqual([]);
+  });
+
   test("fails when the bodies cannot be read", async () => {
     const command = fakeGh([
       meta([

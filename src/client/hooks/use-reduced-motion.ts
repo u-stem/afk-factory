@@ -12,11 +12,6 @@ function getSnapshot() {
   return window.matchMedia(QUERY).matches;
 }
 
-// サーバー側の描画(テストの `renderToStaticMarkup`)には、設定がない。動かす側を既定にする。
-function getServerSnapshot() {
-  return false;
-}
-
 /**
  * OS で動きを減らす設定になっているか。設定が変わったら、開いたままの画面にもすぐ反映する。
  *
@@ -26,5 +21,5 @@ function getServerSnapshot() {
  * @returns 動きを減らす設定なら true。
  */
 export function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return useSyncExternalStore(subscribe, getSnapshot);
 }
