@@ -164,6 +164,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       blocks,
       conflicts: pullRequestConflicts,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
       repository,

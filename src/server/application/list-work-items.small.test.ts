@@ -7,6 +7,7 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { IssueChanges } from "@/server/domain/issue-change";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
@@ -96,6 +97,13 @@ function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
   };
 }
 
+// 元の Issue の、知らせている変化。中身は、一覧の行の印に使わない。
+const CHANGES: IssueChanges = {
+  bodyEditedAt: null,
+  newComments: 1,
+  latestCommentAt: STARTED_AT,
+};
+
 type Mark = NonNullable<ReturnType<StartBlocks["get"]>>;
 
 const INVALID_CONFIG: Mark = {
@@ -120,11 +128,14 @@ function setUp(
     readonly unansweredItemIds?: readonly string[];
     /** 人が答えて、続きの実行を待っている止まりの作業項目の ID。 */
     readonly queuedInputItemIds?: readonly string[];
+    /** 元の Issue の変化を、知らせているとする作業項目の ID。 */
+    readonly changedItemIds?: readonly string[];
     /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
     readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
   } = {},
 ) {
   const runQueries: (readonly string[])[] = [];
+  let changeReads = 0;
   const repository: Pick<
     WorkItemRepository,
     "listUnfinished" | "countFinished"
@@ -179,8 +190,19 @@ function setUp(
       waitOf: ({ id, status }) =>
         status === "reported" ? (options.findingFixWaits?.[id] ?? null) : null,
     },
+    issues: {
+      listChanges: () => {
+        changeReads += 1;
+        return new Map(
+          (options.changedItemIds ?? []).map((id) => [id, CHANGES] as const),
+        );
+      },
+    },
   });
-  return Object.assign(listWorkItems, { runQueries });
+  return Object.assign(listWorkItems, {
+    runQueries,
+    changeReads: () => changeReads,
+  });
 }
 
 describe("createListWorkItems", () => {
@@ -219,10 +241,50 @@ describe("createListWorkItems", () => {
         startBlocker: null,
         changeRequestQueued: false,
         pullRequestConflicting: false,
+        issueChanged: false,
         inputState: null,
         findingFixWait: null,
       },
     ]);
+  });
+
+  test("tells an item whose Issue has a change that is still pending", () => {
+    const listWorkItems = setUp([SUMMARY], { changedItemIds: ["id-1"] });
+
+    expect(listWorkItems().items[0]?.issueChanged).toBe(true);
+  });
+
+  test("tells no change for an item whose Issue has none", () => {
+    const listWorkItems = setUp([SUMMARY], { changedItemIds: ["id-2"] });
+
+    expect(listWorkItems().items[0]?.issueChanged).toBe(false);
+  });
+
+  test("tells the change whatever the status of the item is", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "in_review" }], {
+      changedItemIds: ["id-1"],
+    });
+
+    expect(listWorkItems().items[0]?.issueChanged).toBe(true);
+  });
+
+  test("tells no change for an item that is finished", () => {
+    const listWorkItems = setUp([{ ...SUMMARY, status: "done" }], {
+      changedItemIds: ["id-1"],
+    });
+
+    expect(listWorkItems().items[0]?.issueChanged).toBe(false);
+  });
+
+  test("reads the changes once for all of the items", () => {
+    const listWorkItems = setUp(
+      [SUMMARY, { ...SUMMARY, id: "id-2" }, { ...SUMMARY, id: "id-3" }],
+      { changedItemIds: ["id-1", "id-3"] },
+    );
+
+    listWorkItems();
+
+    expect(listWorkItems.changeReads()).toBe(1);
   });
 
   test("tells a review that waits for the fix of its findings", () => {
@@ -273,6 +335,7 @@ describe("createListWorkItems", () => {
           return null;
         },
       },
+      issues: { listChanges: () => new Map() },
     });
 
     listWorkItems();

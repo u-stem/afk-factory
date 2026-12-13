@@ -19,6 +19,7 @@ import {
   USAGE_LIMIT_REACHED_TEXT,
   USAGE_THRESHOLD_WAIT_TEXT,
 } from "@/shared/idle-status";
+import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
@@ -783,9 +784,11 @@ export const REPORT_UNREADABLE_TEXT = "調査結果を読み込めませんで�
  *
  * - `progress`: 進行中の段階と、経った時間を数え始める時刻(`progressNoteOf`)
  * - `pull_request`: 確認待ちの項目の PR の名前と URL。修正依頼に関わる状態(`revisionStateOf`)か、PR の衝突があれば、PR の後ろに添える文(`after`)
- * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)
+ * - `text`: 進まない理由の文(`stallReasonText`)。利用者が止めた一時停止では、止まった段階と、それまでに動いていた時間。確認待ちの調査では、結果が出たこと(`INVESTIGATION_REPORTED_TEXT`)。元の Issue が変わったことだけを言うときも、この形である
+ *
+ * どの形も、`trailing` を持つことがある。元の Issue が変わったことを、ほかの文の後ろに「 · 」で続けるための文である。
  */
-export type RowNote =
+export type RowNote = (
   | ({ readonly kind: "progress" } & RunProgressNote)
   | {
       readonly kind: "pull_request";
@@ -793,18 +796,51 @@ export type RowNote =
       readonly url: string;
       readonly after?: string;
     }
-  | { readonly kind: "text"; readonly text: string };
+  | { readonly kind: "text"; readonly text: string }
+) & { readonly trailing?: string };
 
 /**
  * 一覧の行の、タイトルの下に付け足すものを決める。
  *
+ * 元の Issue が変わった項目(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
+ * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
+ * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
+ *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
+ *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
  * @returns 付け足すもの。付け足さない状態と、付け足す材料が揃わないときは undefined。
  */
 export function rowNoteOf(
+  item: Pick<
+    WorkItemSummary,
+    | "status"
+    | "run"
+    | "startBlocker"
+    | "changeRequestQueued"
+    | "pullRequestConflicting"
+    | "inputState"
+  > &
+    CancelReasonField & {
+      readonly kind?: WorkItemKind;
+      readonly findingFixWait?: FindingFixWait | null | undefined;
+      readonly issueChanged?: boolean | undefined;
+    },
+  fixLimit: number | undefined,
+  now: number,
+  timeZone?: string,
+): RowNote | undefined {
+  const note = stateRowNoteOf(item, fixLimit, now, timeZone);
+  if (item.issueChanged !== true) return note;
+  return note === undefined
+    ? { kind: "text", text: ISSUE_CHANGED_ROW_TEXT }
+    : { ...note, trailing: ISSUE_CHANGED_ROW_TEXT };
+}
+
+// 項目の状態から決める、タイトルの下に付け足すもの。元の Issue の変化は含めない(`rowNoteOf`)。
+function stateRowNoteOf(
   item: Pick<
     WorkItemSummary,
     | "status"

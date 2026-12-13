@@ -33,6 +33,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     startBlocker: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
+    issueChanged: false,
     inputState: null,
     findingFixWait: null,
     ...overrides,

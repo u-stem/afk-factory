@@ -530,7 +530,13 @@ Issue から足した項目の元の Issue に、足した後の本文の編集�
     - 書く前に対象を読み直し、終わっていない項目だけに書く
     - 起点も、読み直した値で決める
 - 終わった項目の知らせは、詳細の応答に出さない
+  - 一覧の行の印と、人の出番にも、出さない
   - やり直して終わっていない状態に戻ると、次の回から、また確かめる
+- 知らせは、詳細のほかに、一覧の行と人の出番にも出る
+  - 知らせるかの決めは、1つの関数にそろえる
+    - `src/server/application/pending-issue-changes.ts` の `pendingIssueChanges`
+  - 一覧の行の印は、[list.md](../ui/list.md) の「行の状態の表示」にある
+  - 人の出番（`issue_changed`）は、[limits.md](./limits.md) の「人の出番」にある
 - 画面の決まりは、[detail.md](../ui/detail.md) の「元の Issue の変更の知らせ」にある
 - 流れの SSOT は、次にある
   - 確かめる流れは `src/server/application/check-issue-changes.ts` である
