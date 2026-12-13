@@ -10,7 +10,7 @@ export type GithubCommentKind = GithubEntryKind;
  * 受け取り記録(`github_comments`)に書く、コメントの扱い。
  *
  * - `ingested`: 依頼にした
- * - `skipped`: 見送った。解決済みのスレッドと、ほかの人も書いたスレッドのコメント、本文が空かファクトリーの投稿の印で始まる本文、引用を含む本文
+ * - `skipped`: 見送った。解決済みのスレッドのコメント、ファクトリーが書いたレビューのスレッドのコメント、本文が空かファクトリーの投稿の印で始まる本文
  * - `factory_posted`: ファクトリーが投稿した返信。受け取りが、自分の返信を依頼にしないために書く
  *
  * `github_comments.disposition` は CHECK を付けず、この値で決める。
@@ -99,7 +99,7 @@ export type GithubCommentMeta = {
     /** スレッドの最初のコメントの ID。読めなければ null。ファクトリーのレビューの指摘の下の返信を見分けるために使う。 */
     readonly rootId: string | null;
     readonly resolved: boolean;
-    /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを見分けるために使う。 */
+    /** スレッドの全コメントの書いた人。ほかの人が返信したスレッドを、直した後に解決しないために使う。 */
     readonly authors: readonly GithubActor[];
   } | null;
 };
@@ -195,14 +195,11 @@ type CommentGate =
  *
  * - `candidate`: 受け取りの候補
  * - `resolved`: 解決済みのスレッドのコメント。見送ったと記録する
- * - `shared_thread`: ほかの人も書いたスレッドのコメント。見送ったと記録する
  * - `review_thread`: ファクトリーが書いたレビューか、その行のコメントか、その指摘の下の返信。見送ったと記録する
  */
 export type CommentVerdict =
   | { readonly verdict: "candidate" }
-  | {
-      readonly verdict: "resolved" | "shared_thread" | "review_thread";
-    }
+  | { readonly verdict: "resolved" | "review_thread" }
   | { readonly verdict: "ignored"; readonly gate: CommentGate };
 
 // 書いた人も編集した人も、ログインしているユーザー本人の ID と、一致することを見る。
@@ -232,8 +229,8 @@ function isDraft(meta: GithubCommentMeta): boolean {
  * - 折りたたまれていない
  * - メールから作られていない
  * - 受け取りを動かした時刻より後に書かれた
- * 候補のうち、ファクトリーが書いたレビューの指摘の下の返信は `review_thread`、ほかの人も書いたスレッドのコメントは `shared_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
- * ほかの人が返信したスレッドのコメントを受け取ると、その人の文が、本人のコメントの経路でエージェントに届くので、受け取らない。
+ * 候補のうち、ファクトリーが書いたレビューの指摘の下の返信は `review_thread`、解決済みのスレッドのコメントは `resolved` にする。見送ったと記録するため。
+ * ほかの人も書いたスレッドでも、本人のコメントは候補になる。ほかの人のコメントは、書いた人の確かめで外れ、本文を読まない。そのスレッドの、ほかの人の文は、エージェントに届かない。
  * ファクトリーのレビューの指摘の下で、あなたが書いた返信は、レビューへの返事であって、修正の依頼ではない。依頼にしない。
  * ファクトリーが書いたレビューと行のコメントは、記録した ID でも見分ける。本文の先頭の印(`hasFactoryMarker`)で見送るのと、二重に守るため。
  *
@@ -272,36 +269,10 @@ export function judgeComment(
   ) {
     return { verdict: "review_thread" };
   }
-  if (meta.thread?.authors.some((author) => !isViewer(author, viewerId))) {
-    return { verdict: "shared_thread" };
-  }
   return meta.thread?.resolved === true
     ? { verdict: "resolved" }
     : { verdict: "candidate" };
 }
-
-/**
- * PR に、ログインしているユーザー以外が書いたコメントがあるかを答える。
- *
- * 会話のコメント、レビュー、スレッドの中のコメントの、書いた人を見る。
- *
- * @param comments PR のコメントの印。
- * @param viewerId ログインしているユーザーの ID。
- */
-export function hasOtherAuthors(
-  comments: readonly GithubCommentMeta[],
-  viewerId: string,
-): boolean {
-  return comments.some(
-    (comment) =>
-      !isViewer(comment.author, viewerId) ||
-      (comment.thread?.authors.some((author) => !isViewer(author, viewerId)) ??
-        false),
-  );
-}
-
-// 最初の空白でない文字が `>` の行。Markdown の引用の行である。
-const QUOTE_LINE = /^[ \t]*>/m;
 
 /**
  * 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。
@@ -350,27 +321,18 @@ export function keepPositionOfPushedCommit(
  * 次の本文は、見送る。
  * - 前後の空白を除いて空の本文。線のコメントだけを持つレビューの本文である
  * - ファクトリーの投稿の印(`hasFactoryMarker`)で始まる本文
- * - 引用の行を含む、会話のコメントとレビューの本文。ほかの人がコメントしている PR のときだけ
  *
- * 引用は、ほかの人の文を、本人のコメントに写して、エージェントに届ける経路になる。
- * 線のコメントは、スレッドに、ほかの人がいないことで見分けるので(`judgeComment`)、ここでは引用を見ない。
+ * 引用の行(`>`)を含む本文は、そのまま受け取る。引用は、本人が選んで書いた文だからである。
+ * ほかの人の文を引用したときも、本人が、依頼の文として選んだものとして届く。
+ * ファクトリーが自分で組む文脈(差分の断片、スレッドの履歴)には、ほかの人の文を入れない(`keepPositionOfPushedCommit`)。
  *
  * @param body 本文。
- * @param kind コメントの種別。
- * @param othersCommented PR に、ほかの人が書いたコメントがあるか(`hasOtherAuthors`)。
  */
-export function judgeBody(
-  body: string,
-  kind: GithubCommentKind,
-  othersCommented: boolean,
-): "ok" | "empty" | "auto_reply" | "quoting" {
+export function judgeBody(body: string): "ok" | "empty" | "auto_reply" {
   const trimmed = body.trim();
   if (trimmed === "") return "empty";
   // 書いた人は、ログインしているユーザーに決まっている(`judgeComment`)。
   if (hasFactoryMarker(trimmed)) return "auto_reply";
-  if (othersCommented && kind !== "review_comment" && QUOTE_LINE.test(body)) {
-    return "quoting";
-  }
   return "ok";
 }
 

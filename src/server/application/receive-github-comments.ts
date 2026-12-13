@@ -20,7 +20,6 @@ import type { WorkItemRepository } from "@/server/application/ports/work-item-re
 import type { NewGithubEntry } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import {
-  hasOtherAuthors,
   isQuiet,
   judgeBody,
   judgeComment,
@@ -47,13 +46,13 @@ export type ReceiveGithubComments = () => Promise<void>;
  * 1. 画面と CLI からの依頼を挟まずに、修正の実行が上限まで続いていれば、GitHub に問い合わせず、止める
  * 2. PR の印とコメントの印を読む。本文は読まない。読めない、回数の上限に当たった、のどちらかなら、この回は見送る
  * 3. PR が開いていて、ログインしているユーザーが作り、先頭がファクトリーが最後に push したコミットで、読み切れているときだけ進む。先頭が違うか、読み切れていなければ、その印を付けて止める(画面が理由を出す)
- * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。ファクトリーが書いたレビューの指摘の下の返信と、解決済みのスレッドと、ほかの人も書いたスレッドのコメントは、見送ったと記録する
+ * 4. 印だけで受け取ってよいコメントを選ぶ。記録にあるものは除く。ファクトリーが書いたレビューの指摘の下の返信と、解決済みのスレッドのコメントは、見送ったと記録する。ほかの人も書いたスレッドでも、本人のコメントは選ぶ。ほかの人のコメントは、書いた人の確かめで外れ、本文を読まない
  * 5. 候補のうち一番新しい更新から、静かな時間が過ぎていなければ、この回は待つ
  * 6. 古い順に、並んでいる依頼の空きの数まで、本文と位置を読む。その間に編集されたコメントと、消えたコメントは、この回は飛ばす。
  *    本文が返らなかったコメントは、数だけをログに残す(本文は書かない)。
  *    本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントも、この回は飛ばす
  *    レビューコメントのパスと差分の断片は、ファクトリーが push したコミットに付いたものだけを残す(`keepPositionOfPushedCommit`)
- * 7. 本文が空か、ファクトリーの投稿の印で始まるなら、見送ったと記録する。ほかの人がコメントしている PR では、引用の行を含む会話のコメントとレビューの本文も、見送ったと記録する。見送った本文は、保存もログにも書かない
+ * 7. 本文が空か、ファクトリーの投稿の印で始まるなら、見送ったと記録する。引用の行を含む本文は、そのまま受け取る。見送った本文は、保存もログにも書かない
  * 8. 待ちの後に、受け取りの状態を同期で読み直し、受け取れる状態でなければ、何もしない。受け取れれば、確かめと書き込みを、await を挟まずに行う(`CommentIntakeStore.receive`)。並んでいる依頼があれば足し、なければ新しく作る
  *
  * 修正の実行が動いている項目は、確認待ちでないので、対象にならない。コメントは、実行が終わった後に拾う。
@@ -205,12 +204,6 @@ export function createReceiveGithubComments(deps: {
       );
     }
 
-    // ほかの人のコメントがある PR では、本文に引用の行を含む、本人のコメントを受け取らない。ほかの人の文が、本人のコメントに写って届くため。
-    const othersCommented = hasOtherAuthors(
-      pullRequest.comments,
-      pullRequest.viewerId,
-    );
-
     // ここから書き込みまで、await を挟まない。待っている間に、依頼が実行を始めたかもしれない。
     // 待っている間に、受け取りの状態が変わったかもしれない。同期で読み直し、受け取れる状態でなければ、何もしない。
     // 上限は、実行が始まって数が増えると当たり、先頭は、ファクトリーが push すると変わる。
@@ -241,7 +234,7 @@ export function createReceiveGithubComments(deps: {
       }
       // 本文を読んだ答えで、編集した人と折りたたみを、もう一度確かめる。外れたコメントは、記録しない。次の回に、印から確かめ直す。
       if (judgeContent(content, pullRequest.viewerId) !== "ok") continue;
-      if (judgeBody(content.body, meta.kind, othersCommented) === "ok") {
+      if (judgeBody(content.body) === "ok") {
         entries.push(
           toGithubEntry(
             meta,

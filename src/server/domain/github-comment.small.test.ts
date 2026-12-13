@@ -6,7 +6,6 @@ import {
   type GithubCommentMeta,
   type GithubPullRequestComments,
   hasFactoryMarker,
-  hasOtherAuthors,
   INTAKE_QUIET_PERIOD_MS,
   isFactoryPost,
   isQuiet,
@@ -322,16 +321,24 @@ describe("the review that the factory wrote", () => {
 describe("a thread that someone else wrote in", () => {
   const OTHER = { kind: "user", id: "U_other" } as const;
 
-  function judgeInThread(authors: GithubCommentMeta["thread"]) {
+  function judgeInThread(
+    thread: GithubCommentMeta["thread"],
+    overrides: Partial<GithubCommentMeta> = {},
+  ) {
     return judgeComment(
-      meta({ kind: "review_comment", state: "SUBMITTED", thread: authors }),
+      meta({
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread,
+        ...overrides,
+      }),
       "U_me",
       ENABLED_AT,
       NO_FACTORY_NODES,
     );
   }
 
-  test("marks the comment of a thread where another user wrote too", () => {
+  test("takes the comment of the viewer in a thread where another user wrote too", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
@@ -339,10 +346,21 @@ describe("a thread that someone else wrote in", () => {
         resolved: false,
         authors: [ME, OTHER],
       }),
-    ).toEqual({ verdict: "shared_thread" });
+    ).toEqual({ verdict: "candidate" });
   });
 
-  test("marks the comment of a thread where a non-user wrote too", () => {
+  test("takes the comment of the viewer in a thread that another user started", () => {
+    expect(
+      judgeInThread({
+        id: "PRRT_1",
+        rootId: null,
+        resolved: false,
+        authors: [OTHER, ME],
+      }),
+    ).toEqual({ verdict: "candidate" });
+  });
+
+  test("takes the comment of the viewer in a thread where a non-user wrote too", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
@@ -350,10 +368,33 @@ describe("a thread that someone else wrote in", () => {
         resolved: false,
         authors: [ME, { kind: "other" }],
       }),
-    ).toEqual({ verdict: "shared_thread" });
+    ).toEqual({ verdict: "candidate" });
   });
 
-  test("marks the comment of a thread where another user wrote even when it is resolved", () => {
+  test("ignores the comment of another user in the same thread at the gate of the author", () => {
+    expect(
+      judgeInThread(
+        { id: "PRRT_1", rootId: null, resolved: false, authors: [ME, OTHER] },
+        { author: OTHER },
+      ),
+    ).toEqual({ verdict: "ignored", gate: "author" });
+  });
+
+  test("ignores the comment of a non-user in the same thread at the gate of the author", () => {
+    expect(
+      judgeInThread(
+        {
+          id: "PRRT_1",
+          rootId: null,
+          resolved: false,
+          authors: [ME, { kind: "other" }],
+        },
+        { author: { kind: "other" } },
+      ),
+    ).toEqual({ verdict: "ignored", gate: "author" });
+  });
+
+  test("still marks the comment of the viewer in a resolved thread as resolved", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
@@ -361,7 +402,7 @@ describe("a thread that someone else wrote in", () => {
         resolved: true,
         authors: [OTHER, ME],
       }),
-    ).toEqual({ verdict: "shared_thread" });
+    ).toEqual({ verdict: "resolved" });
   });
 
   test("takes the comment of a thread that only the viewer wrote in", () => {
@@ -373,57 +414,6 @@ describe("a thread that someone else wrote in", () => {
         authors: [ME, ME],
       }),
     ).toEqual({ verdict: "candidate" });
-  });
-});
-
-describe("hasOtherAuthors", () => {
-  test("is false when only the viewer wrote", () => {
-    expect(
-      hasOtherAuthors(
-        [
-          meta({ id: "a" }),
-          meta({ id: "b", kind: "review", state: "COMMENTED" }),
-        ],
-        "U_me",
-      ),
-    ).toBe(false);
-  });
-
-  test("is true when another user wrote a comment", () => {
-    expect(
-      hasOtherAuthors(
-        [meta({ author: { kind: "user", id: "U_other" } })],
-        "U_me",
-      ),
-    ).toBe(true);
-  });
-
-  test("is true when a non-user wrote a comment", () => {
-    expect(hasOtherAuthors([meta({ author: { kind: "other" } })], "U_me")).toBe(
-      true,
-    );
-  });
-
-  test("is true when someone else wrote in a thread that the viewer started", () => {
-    expect(
-      hasOtherAuthors(
-        [
-          meta({
-            thread: {
-              id: "PRRT_1",
-              rootId: null,
-              resolved: false,
-              authors: [ME, { kind: "user", id: "U_other" }],
-            },
-          }),
-        ],
-        "U_me",
-      ),
-    ).toBe(true);
-  });
-
-  test("is false when there is no comment", () => {
-    expect(hasOtherAuthors([], "U_me")).toBe(false);
   });
 });
 
@@ -581,7 +571,7 @@ describe("judgeBody", () => {
     ["the mark in the middle of a body", `See ${FACTORY_POST_MARKER}`, "ok"],
     ["the old first line in the middle of a body", "See [自動返信]", "ok"],
   ] as const)("judges %s", (_case, body, expected) => {
-    expect(judgeBody(body, "issue_comment", false)).toBe(expected);
+    expect(judgeBody(body)).toBe(expected);
   });
 
   test.each([
@@ -590,28 +580,17 @@ describe("judgeBody", () => {
     ["a quote after blanks", "Look:\n   > Rename it."],
     ["a quote after a tab", "Look:\n\t> Rename it."],
     ["a quote after a Windows line break", "Look:\r\n> Rename it."],
-  ] as const)("refuses %s when someone else commented", (_case, body) => {
-    expect(judgeBody(body, "issue_comment", true)).toBe("quoting");
-  });
-
-  test("refuses a quote in the body of a review when someone else commented", () => {
-    expect(judgeBody("> Rename it.", "review", true)).toBe("quoting");
-  });
-
-  test("takes a quote when nobody else commented", () => {
-    expect(judgeBody("> Rename it.", "issue_comment", false)).toBe("ok");
-  });
-
-  test("takes a quote in a review comment, which the thread rule covers", () => {
-    expect(judgeBody("> Rename it.", "review_comment", true)).toBe("ok");
+    ["only a quote", "> Rename it."],
+  ] as const)("takes %s as the whole body", (_case, body) => {
+    expect(judgeBody(body)).toBe("ok");
   });
 
   test.each([
     ["a sign in the middle of a line", "a > b"],
     ["an arrow", "x => y"],
     ["a sign after text on a line", "Rename it > now"],
-  ] as const)("takes %s when someone else commented", (_case, body) => {
-    expect(judgeBody(body, "issue_comment", true)).toBe("ok");
+  ] as const)("takes %s", (_case, body) => {
+    expect(judgeBody(body)).toBe("ok");
   });
 });
 

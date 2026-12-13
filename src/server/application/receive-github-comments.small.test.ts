@@ -941,48 +941,25 @@ describe("the gates that keep a comment out", () => {
   });
 });
 
-describe("the text of others that could come in through a comment of the viewer", () => {
-  function reviewComment(id: string, authors: readonly GithubActor[]) {
+describe("the comments of the viewer beside the text of others", () => {
+  function reviewComment(
+    id: string,
+    authors: readonly GithubActor[],
+    overrides: Partial<GithubCommentMeta> = {},
+  ) {
     return meta(id, {
       kind: "review_comment",
       state: "SUBMITTED",
       thread: { id: "PRRT_1", rootId: null, resolved: false, authors },
+      ...overrides,
     });
   }
 
-  test("does not read a review comment of a thread where someone else wrote", async () => {
+  test("reads a review comment of the viewer in a thread where someone else wrote", async () => {
     const world = setUp({
       pull: {
         ok: true,
         value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
-      },
-    });
-
-    await world.receive();
-
-    expect(world.calls.reads).toEqual([]);
-  });
-
-  test("records a review comment of a thread where someone else wrote as skipped", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
-      },
-    });
-
-    await world.receive();
-
-    expect(world.calls.skipped).toEqual([
-      { kind: "review_comment", nodeId: "PRRC_1" },
-    ]);
-  });
-
-  test("reads a review comment of a thread where only the viewer wrote", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([reviewComment("PRRC_1", [ME, ME])]),
       },
       contents: [content("PRRC_1", { kind: "review_comment" })],
     });
@@ -992,6 +969,99 @@ describe("the text of others that could come in through a comment of the viewer"
     expect(world.calls.reads[0]?.map((comment) => comment.id)).toEqual([
       "PRRC_1",
     ]);
+  });
+
+  test("receives a review comment of the viewer in a thread where someone else wrote", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
+      },
+      contents: [
+        content("PRRC_1", { kind: "review_comment", body: "Rename it." }),
+      ],
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      ["Rename it."],
+    );
+  });
+
+  test("does not read the comment of someone else in the same thread", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_1", [ME, OTHER_USER]),
+          reviewComment("PRRC_o", [ME, OTHER_USER], { author: OTHER_USER }),
+        ]),
+      },
+      contents: [content("PRRC_1", { kind: "review_comment" })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads.flat().map((comment) => comment.id)).toEqual([
+      "PRRC_1",
+    ]);
+  });
+
+  test("does not block the comment of the viewer with a comment of someone else that came first", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_o", [OTHER_USER, ME], {
+            author: OTHER_USER,
+            createdAt: new Date(WRITTEN_AT.getTime() - 1000),
+          }),
+          reviewComment("PRRC_1", [OTHER_USER, ME]),
+        ]),
+      },
+      contents: [
+        content("PRRC_1", { kind: "review_comment", body: "Rename it." }),
+      ],
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      ["Rename it."],
+    );
+  });
+
+  test("does not record the comment of someone else as skipped", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_o", [ME, OTHER_USER], { author: OTHER_USER }),
+        ]),
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([]);
+  });
+
+  test("does not read the comment of a bot in the thread", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_b", [ME, { kind: "other" }], {
+            author: { kind: "other" },
+          }),
+        ]),
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads).toEqual([]);
   });
 
   const QUOTING = "> Rename the file.\nDo it.";
@@ -1006,33 +1076,35 @@ describe("the text of others that could come in through a comment of the viewer"
     });
   }
 
-  test("records an issue comment that quotes as skipped when someone else commented", async () => {
+  test("receives an issue comment that quotes when someone else commented", async () => {
     const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
 
-    expect(world.calls.skipped).toEqual([
-      { kind: "issue_comment", nodeId: "IC_1" },
-    ]);
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      [QUOTING],
+    );
   });
 
-  test("does not receive an issue comment that quotes when someone else commented", async () => {
+  test("does not record an issue comment that quotes as skipped", async () => {
     const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
 
-    expect(world.calls.received).toEqual([]);
+    expect(world.calls.skipped).toEqual([]);
   });
 
-  test("treats a comment of someone else in a thread as a comment of someone else", async () => {
-    const world = quoting([reviewComment("PRRC_o", [OTHER_USER])]);
+  test("receives an issue comment that quotes when nobody else commented", async () => {
+    const world = quoting([]);
 
     await world.receive();
 
-    expect(world.calls.received).toEqual([]);
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      [QUOTING],
+    );
   });
 
-  test("records a review body that quotes as skipped when someone else commented", async () => {
+  test("receives a review body that quotes when someone else commented", async () => {
     const world = setUp({
       pull: {
         ok: true,
@@ -1050,39 +1122,22 @@ describe("the text of others that could come in through a comment of the viewer"
 
     await world.receive();
 
-    expect(world.calls.skipped).toEqual([{ kind: "review", nodeId: "PRR_1" }]);
-  });
-
-  test("receives an issue comment that quotes when nobody else commented", async () => {
-    const world = quoting([]);
-
-    await world.receive();
-
     expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
       [QUOTING],
     );
   });
 
-  test("receives an issue comment that does not quote when someone else commented", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([
-          meta("IC_1"),
-          meta("IC_other", { author: OTHER_USER }),
-        ]),
-      },
-      contents: [content("IC_1", { body: "Rename the file." })],
-    });
+  test("does not read the text of someone else even when the viewer quotes it", async () => {
+    const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
 
-    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
-      ["Rename the file."],
-    );
+    expect(world.calls.reads.flat().map((comment) => comment.id)).toEqual([
+      "IC_1",
+    ]);
   });
 
-  test("does not put the skipped body in the log", async () => {
+  test("does not put the text of a comment in the log", async () => {
     const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
