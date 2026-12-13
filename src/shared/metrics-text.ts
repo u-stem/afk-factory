@@ -1,3 +1,6 @@
+import type { ReviewFinding } from "@/shared/api-types";
+import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
+
 /**
  * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
  *
@@ -21,6 +24,45 @@ export const METRIC_LABELS = {
   costUsdPerMerge: "マージ1件あたりの費用",
   activeMsPerMerge: "マージ1件あたりの動いていた時間",
 } as const;
+
+/**
+ * レビューの数字の名前。`afkctl metrics` と画面の「統計」が、同じ数字を同じ名前で呼ぶ。
+ *
+ * 内訳の行の名前は、画面では字下げせず、普通の行に並べるので、1行だけで意味が通る名前にする。
+ * `afkctl metrics` は、内訳を字下げした行に、短い名前(「読むだけ」など)で出す。短い名前は、あちらが持つ。
+ */
+export const REVIEW_METRIC_LABELS = {
+  count: "レビューの回数",
+  executedCount: "コードを動かしたレビュー",
+  readOnlyCount: "読むだけのレビュー",
+  costUsdPerReview: "レビュー1回あたりの費用",
+  costUsdPerExecutedReview: "コードを動かしたレビューの費用",
+  costUsdPerReadOnlyReview: "読むだけのレビューの費用",
+  activeMsPerReview: "レビュー1回あたりの動いていた時間",
+  findingTotal: "指摘の件数",
+  withoutFindings: "指摘のないレビューの割合",
+} as const;
+
+/**
+ * 指摘の印ごとの件数の行の名前を作る(「MUST の指摘」)。
+ * 画面の「統計」が使う。
+ *
+ * @param label 指摘の印。
+ * @returns 行の名前。
+ */
+export function reviewFindingRowLabel(label: ReviewFinding["label"]): string {
+  return `${REVIEW_FINDING_LABEL_TEXT[label]} の指摘`;
+}
+
+/**
+ * `must` の指摘が1件以上あったレビューの割合の名前を作る。
+ * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ *
+ * @returns 行の名前。
+ */
+export function reviewWithMustLabel(): string {
+  return `${REVIEW_FINDING_LABEL_TEXT.must} のあるレビューの割合`;
+}
 
 /** 閉じた PR のうち、閉じた理由をまだ選んでいないものの名前。選んだ理由の名前は `CLOSE_REASON_LABELS` にある。 */
 export const CLOSE_REASON_UNSET_LABEL = "まだ選んでいない";

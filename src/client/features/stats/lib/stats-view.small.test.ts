@@ -85,12 +85,33 @@ describe("statTiles", () => {
   });
 });
 
+// 報告を残したレビューがある期間の数字。
+function reviewedMetrics() {
+  return metrics({
+    reviews: {
+      count: 12,
+      executedCount: 5,
+      readOnlyCount: 7,
+      costUsdPerReview: 0.5,
+      costUsdPerExecutedReview: 0.8,
+      costUsdPerReadOnlyReview: 0.3,
+      activeMsPerReview: 6 * 60_000,
+      findingCounts: { must: 2, imo: 4, nits: 6, q: 0 },
+      findingTotal: 12,
+      withoutFindings: { numerator: 3, denominator: 9 },
+      withMust: { numerator: 2, denominator: 3 },
+    },
+  });
+}
+
 describe("detailGroups", () => {
-  test("has three groups in order", () => {
+  test("has five groups in order", () => {
     expect(detailGroups(metrics()).map((group) => group.title)).toEqual([
       "PR",
       "マージの後",
       "流れ",
+      "レビュー",
+      "指摘",
     ]);
   });
 
@@ -138,7 +159,7 @@ describe("detailGroups", () => {
 
   test("writes dashes for numbers that cannot be given", () => {
     const rows = detailGroups(emptyMetrics()).flatMap((group) => group.rows);
-    expect(rows.filter((row) => row.value === "—").length).toBe(7);
+    expect(rows.filter((row) => row.value === "—").length).toBe(13);
   });
 
   test("gives every row its own id", () => {
@@ -146,5 +167,57 @@ describe("detailGroups", () => {
       group.rows.map((row) => row.id),
     );
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test("writes the numbers of the reviews", () => {
+    const rows = detailGroups(reviewedMetrics())[3]?.rows;
+    expect(rows?.map((row) => [row.label, row.value])).toEqual([
+      ["レビューの回数", "12"],
+      ["コードを動かしたレビュー", "5"],
+      ["読むだけのレビュー", "7"],
+      ["レビュー1回あたりの費用", "$0.50"],
+      ["コードを動かしたレビューの費用", "$0.80"],
+      ["読むだけのレビューの費用", "$0.30"],
+      ["レビュー1回あたりの動いていた時間", "6 分"],
+    ]);
+  });
+
+  test("writes the findings with one row for each mark in order", () => {
+    const rows = detailGroups(reviewedMetrics())[4]?.rows;
+    expect(rows?.map((row) => [row.label, row.value])).toEqual([
+      ["指摘の件数", "12"],
+      ["MUST の指摘", "2"],
+      ["IMO の指摘", "4"],
+      ["NITS の指摘", "6"],
+      ["Q の指摘", "0"],
+      ["指摘のないレビューの割合", "33%（3 / 9）"],
+      ["MUST のあるレビューの割合", "2 / 3"],
+    ]);
+  });
+
+  test("keeps every row of the reviews when there is none", () => {
+    const rows = detailGroups(metrics())[3]?.rows;
+    expect(rows?.map((row) => row.value)).toEqual([
+      "0",
+      "0",
+      "0",
+      "—",
+      "—",
+      "—",
+      "—",
+    ]);
+  });
+
+  test("keeps every row of the findings when there is none", () => {
+    const rows = detailGroups(metrics())[4]?.rows;
+    expect(rows?.map((row) => row.value)).toEqual([
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "—",
+      "—",
+    ]);
   });
 });

@@ -8,6 +8,8 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  REVIEW_METRIC_LABELS,
+  reviewWithMustLabel,
 } from "@/shared/metrics-text";
 import {
   REVIEW_FINDING_LABEL_TEXT,
@@ -63,28 +65,31 @@ function periodText(period: {
 // レビューの数字の行。指摘の印の見出しは、画面と `afkctl show` と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
 function reviewRows(reviews: Metrics["reviews"]): Row[] {
   return [
-    row("レビューの回数", String(reviews.count)),
+    row(REVIEW_METRIC_LABELS.count, String(reviews.count)),
     part("コードを動かした", String(reviews.executedCount)),
     part("読むだけ", String(reviews.readOnlyCount)),
-    row("レビュー1回あたりの費用", usdText(reviews.costUsdPerReview)),
+    row(
+      REVIEW_METRIC_LABELS.costUsdPerReview,
+      usdText(reviews.costUsdPerReview),
+    ),
     part("コードを動かした", usdText(reviews.costUsdPerExecutedReview)),
     part("読むだけ", usdText(reviews.costUsdPerReadOnlyReview)),
     row(
-      "レビュー1回あたりの動いていた時間",
+      REVIEW_METRIC_LABELS.activeMsPerReview,
       minutesText(reviews.activeMsPerReview),
     ),
-    row("指摘の件数", String(reviews.findingTotal)),
+    row(REVIEW_METRIC_LABELS.findingTotal, String(reviews.findingTotal)),
     ...REVIEW_FINDING_LABELS.map((label) =>
       part(
         REVIEW_FINDING_LABEL_TEXT[label],
         String(reviews.findingCounts[label]),
       ),
     ),
-    row("指摘のないレビューの割合", ratioText(reviews.withoutFindings)),
     row(
-      `${REVIEW_FINDING_LABEL_TEXT.must} のあるレビューの割合`,
-      ratioText(reviews.withMust),
+      REVIEW_METRIC_LABELS.withoutFindings,
+      ratioText(reviews.withoutFindings),
     ),
+    row(reviewWithMustLabel(), ratioText(reviews.withMust)),
   ];
 }
 
