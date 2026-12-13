@@ -380,6 +380,23 @@ describe("factoryStatusLine", () => {
     expect(factoryStatusLine(factory, NOW)).toBeNull();
   });
 
+  test("shows nothing for a change of the Issue, which the row and the detail of the item show", () => {
+    const factory = idleFactory({
+      attention: [
+        {
+          key: "issue_changed:item-1",
+          kind: "issue_changed",
+          workItemId: "item-1",
+          title: "ログインを直す",
+          bodyEdited: true,
+          newComments: 1,
+        },
+      ],
+    });
+
+    expect(factoryStatusLine(factory, NOW)).toBeNull();
+  });
+
   describe("while the screen shows data from before a failed reload", () => {
     test("says so, quietly, without a link", () => {
       expect(factoryStatusLine(idleFactory(), NOW, true)).toEqual({

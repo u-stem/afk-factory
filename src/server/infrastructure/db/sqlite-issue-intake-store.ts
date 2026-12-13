@@ -3,10 +3,13 @@ import {
   desc,
   eq,
   exists,
+  gt,
   inArray,
+  isNotNull,
   isNull,
   not,
   notInArray,
+  or,
 } from "drizzle-orm";
 
 import type {
@@ -453,6 +456,35 @@ export function createSqliteIssueIntakeStore(
         .get();
       if (row === undefined) return null;
       return row.bodyEditedAt === null && row.newComments === 0 ? null : row;
+    },
+
+    listChanges() {
+      return new Map(
+        db
+          .select({
+            workItemId: workItems.id,
+            bodyEditedAt: githubIssues.bodyEditedAt,
+            newComments: githubIssues.newCommentCount,
+            latestCommentAt: githubIssues.latestCommentAt,
+          })
+          .from(githubIssues)
+          .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+          .where(
+            and(
+              eq(githubIssues.disposition, ADDED),
+              isNull(workItems.deletedAt),
+              notInArray(workItems.status, [...FINISHED_WORK_ITEM_STATUSES]),
+              // 変化がある行だけ。`findChanges` が null にする行と同じ決めである。
+              or(
+                isNotNull(githubIssues.bodyEditedAt),
+                gt(githubIssues.newCommentCount, 0),
+              ),
+            ),
+          )
+          .orderBy(workItems.number)
+          .all()
+          .map(({ workItemId, ...changes }) => [workItemId, changes] as const),
+      );
     },
 
     acknowledgeChanges(workItemId, seenAt) {

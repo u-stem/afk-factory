@@ -4,10 +4,12 @@ import { ISSUE_COMMENT_READ_LIMIT } from "@/server/domain/issue-change";
 import {
   ISSUE_CHANGE_ACK_LABEL,
   ISSUE_CHANGE_LINK_LABEL,
+  ISSUE_CHANGED_ROW_TEXT,
   ISSUE_COMMENT_COUNT_CAP,
   issueChangeHint,
   issueChangeNotice,
   issueChangeSummary,
+  issueChangeTitle,
 } from "@/shared/issue-change-text";
 
 const EDIT = {
@@ -107,6 +109,47 @@ describe("issueChangeNotice", () => {
     expect(issueChangeNotice(EDIT, "redo").detail).toBe(
       "作業項目の説明は自動では変わりません。取り込むときは、やり直してから説明を編集してください。",
     );
+  });
+});
+
+describe("issueChangeTitle", () => {
+  test("tells an edit of the body after the source", () => {
+    expect(issueChangeTitle({ bodyEdited: true, newComments: 0 })).toBe(
+      "元の Issue の本文が編集されました",
+    );
+  });
+
+  test("tells new comments after the source", () => {
+    expect(issueChangeTitle({ bodyEdited: false, newComments: 2 })).toBe(
+      "元の Issue に新しいコメントが 2 件あります",
+    );
+  });
+
+  test("tells an edit and new comments in one sentence", () => {
+    expect(issueChangeTitle({ bodyEdited: true, newComments: 2 })).toBe(
+      "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+    );
+  });
+
+  test("says the same as the title of the notice in the detail", () => {
+    expect(issueChangeTitle({ bodyEdited: true, newComments: 2 })).toBe(
+      issueChangeNotice(BOTH, "edit").title,
+    );
+  });
+
+  test("tells that there are at least as many comments as the server counts", () => {
+    expect(
+      issueChangeTitle({
+        bodyEdited: false,
+        newComments: ISSUE_COMMENT_COUNT_CAP,
+      }),
+    ).toBe("元の Issue に新しいコメントが 100 件以上あります");
+  });
+});
+
+describe("ISSUE_CHANGED_ROW_TEXT", () => {
+  test("tells that the Issue changed, in a short sentence for the row", () => {
+    expect(ISSUE_CHANGED_ROW_TEXT).toBe("元の Issue が変わりました");
   });
 });
 

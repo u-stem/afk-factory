@@ -1403,6 +1403,7 @@ const apiUseCases: ApiUseCases = {
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
     findingFixes: findingFixProgress,
+    issues: issueIntakeStore,
     blocks,
     state: startState,
     pullRequestSchedule,

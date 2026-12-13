@@ -291,6 +291,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       products: productRepository,
       configs: { last: () => undefined },
+      issues: createSqliteIssueIntakeStore(db, () => {}),
       blocks,
       state: createStartState(),
       pullRequestSchedule: createTickSchedule({

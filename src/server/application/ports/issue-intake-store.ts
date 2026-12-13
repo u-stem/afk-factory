@@ -238,6 +238,17 @@ export interface IssueIntakeStore {
   findChanges(workItemId: string): IssueChanges | null;
 
   /**
+   * 知らせている変化を、作業項目ごとに、まとめて返す。一覧と人の出番が、項目を1つずつ読まずに使う。
+   *
+   * `findChanges` が返す変化のうち、終わっていない項目(完了でも中止でもない)で、削除の印がないものだけである。
+   * 終わった項目は、詳細も知らせない(`pendingIssueChanges`)ので、読まない。
+   * 並びは、作業項目の通し番号の順である。
+   *
+   * @returns 作業項目の ID から、知らせている変化への対応。なければ空。
+   */
+  listChanges(): ReadonlyMap<string, IssueChanges>;
+
+  /**
    * 利用者が見た変化までを、確認済みにする。
    *
    * 見張りの起点を、利用者が見た時刻(`seenAt`)に進める。ただし、見つけた変化のいちばん新しい時刻より先へは進めない。

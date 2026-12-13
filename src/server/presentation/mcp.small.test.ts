@@ -274,6 +274,14 @@ const FACTORY: Factory = {
       workItemId: ID,
       title: "Add a work item",
     },
+    {
+      key: `issue_changed:${ID}`,
+      kind: "issue_changed",
+      workItemId: ID,
+      title: "Add a work item",
+      bodyEdited: true,
+      newComments: 2,
+    },
   ],
 };
 

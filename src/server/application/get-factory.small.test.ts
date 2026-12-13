@@ -19,8 +19,9 @@ import type {
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { IssueChanges } from "@/server/domain/issue-change";
 import type { StoredRepository } from "@/server/domain/repository-identity";
-import type { WorkItem } from "@/server/domain/work-item";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
 const EXPIRES_AT = new Date("2027-01-03T09:00:00.000Z");
@@ -194,6 +195,10 @@ type Options = {
   registeredAt?: Readonly<Record<string, Date>>;
   /** PR の取り込みの、次の時刻。省くと、まだ一度も鳴っていない。 */
   nextPullRequestCheckAtMs?: number;
+  /** 保存先が持つ、元の Issue の変化。鍵は作業項目の ID。 */
+  issueChanges?: Readonly<Record<string, IssueChanges>>;
+  /** 作業項目の状態。省いた項目は、一時停止の実行があれば一時停止、なければ進行中。 */
+  itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
 };
 
 function setUp(options: Options = {}) {
@@ -269,9 +274,11 @@ function setUp(options: Options = {}) {
           ? undefined
           : {
               ...workItem(id),
-              status: options.pausedRuns?.some((run) => run.workItemId === id)
-                ? "paused"
-                : "running",
+              status:
+                options.itemStatuses?.[id] ??
+                (options.pausedRuns?.some((run) => run.workItemId === id)
+                  ? "paused"
+                  : "running"),
             },
       lastStatusChange: () => undefined,
       countByStatus: (status) =>
@@ -315,6 +322,9 @@ function setUp(options: Options = {}) {
     findingFixes: {
       waitOf: ({ runId }) =>
         runId === null ? null : (options.findingFixWaits?.[runId] ?? null),
+    },
+    issues: {
+      listChanges: () => new Map(Object.entries(options.issueChanges ?? {})),
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -680,6 +690,99 @@ describe("createGetFactory", () => {
     expect(
       (await getFactory()).attention.map((attention) => attention.key),
     ).toEqual(["investigation_reported:run-reported"]);
+  });
+
+  describe("a change of the Issue that the item came from", () => {
+    const CHANGES: IssueChanges = {
+      bodyEditedAt: NOW,
+      newComments: 2,
+      latestCommentAt: LATER,
+    };
+
+    test("lists an unfinished item whose Issue changed", async () => {
+      const { getFactory } = setUp({ issueChanges: { "item-1": CHANGES } });
+
+      expect((await getFactory()).attention).toEqual([
+        {
+          key: "issue_changed:item-1",
+          kind: "issue_changed",
+          workItemId: "item-1",
+          title: "Title of item-1",
+          bodyEdited: true,
+          newComments: 2,
+        },
+      ]);
+    });
+
+    test("lists nothing when no change is recorded", async () => {
+      const { getFactory } = setUp();
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test.each(["done", "canceled"] as const)(
+      "lists nothing for an item that is %s",
+      async (status) => {
+        const { getFactory } = setUp({
+          issueChanges: { "item-1": CHANGES },
+          itemStatuses: { "item-1": status },
+        });
+
+        expect((await getFactory()).attention).toEqual([]);
+      },
+    );
+
+    test("lists nothing for an item that is gone", async () => {
+      const { getFactory } = setUp({
+        issueChanges: { "item-1": CHANGES },
+        noItem: true,
+      });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
+
+    test("keeps the key the same from one round to the next", async () => {
+      const { getFactory } = setUp({ issueChanges: { "item-1": CHANGES } });
+      const first = (await getFactory()).attention.map((entry) => entry.key);
+
+      expect((await getFactory()).attention.map((entry) => entry.key)).toEqual(
+        first,
+      );
+    });
+
+    test("lists the changes after the reported results", async () => {
+      const reported: Run = {
+        ...RUNNING,
+        id: "run-reported",
+        workItemId: "item-2",
+        result: "succeeded",
+      };
+      const { getFactory } = setUp({
+        reportedRuns: [reported],
+        issueChanges: { "item-1": CHANGES },
+      });
+
+      expect((await getFactory()).attention.map((entry) => entry.kind)).toEqual(
+        ["investigation_reported", "issue_changed"],
+      );
+    });
+
+    test("does not change which reviews wait for the fix of their findings", async () => {
+      const reported: Run = {
+        ...RUNNING,
+        id: "run-reported",
+        result: "succeeded",
+      };
+      const { getFactory } = setUp({
+        reportedRuns: [reported],
+        findingFixWaits: { "run-reported": "fix_running" },
+        issueChanges: { "item-2": CHANGES },
+      });
+
+      expect((await getFactory()).attention.map((entry) => entry.kind)).toEqual(
+        ["issue_changed"],
+      );
+    });
   });
 
   describe("a pause of the receipt of GitHub comments", () => {
