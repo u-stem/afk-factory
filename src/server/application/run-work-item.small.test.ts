@@ -1376,6 +1376,66 @@ describe("createRunWorkItem", () => {
       expect(world.requests).toHaveLength(1);
     });
 
+    test("keeps the implementing phase when the agent made no commits", async () => {
+      const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.latest().phase).toBe("implementing");
+    });
+
+    test("writes no verifying phase when the agent made no commits", async () => {
+      const world = setUp({ commits: [[]] });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "preparing",
+        "implementing",
+      ]);
+    });
+
+    test("keeps the fixing phase when a fix round leaves no commits", async () => {
+      const world = setUp({
+        commandResults: { "bun lint": [failedCheck("lint error")] },
+        commits: [[SIGNED_COMMIT], []],
+      });
+
+      await world.start();
+
+      expect(world.latest().phase).toBe("fixing");
+    });
+
+    test("writes no phase when a resumed run in the fixing phase made no commits", async () => {
+      const world = setUp({
+        run: { ...RESUMED, phase: "fixing", fixCount: 1 },
+        commits: [[]],
+      });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+        [],
+      );
+    });
+
+    test("enters the verifying phase when the worktree left the branch", async () => {
+      const world = setUp({
+        heads: [{ branch: "main" }, { branch: RUN.branch }],
+      });
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        "preparing",
+        "implementing",
+        "verifying",
+        "fixing",
+        "verifying",
+        "publishing",
+      ]);
+    });
+
     test("opens the pull request after one fix", async () => {
       const world = setUp({
         commandResults: { "bun lint": [failedCheck("lint error"), PASSED] },

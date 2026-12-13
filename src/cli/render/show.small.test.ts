@@ -110,6 +110,16 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("shows a succeeded run that made no commits as ending at the implementing phase", () => {
+    const runs = [run({ result: "succeeded", phase: "implementing" })];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23",
+    ]);
+  });
+
   test("names what the review waits for instead of its findings", () => {
     const lines = show(
       detail({
