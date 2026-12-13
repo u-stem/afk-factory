@@ -94,10 +94,24 @@ describe("attentionText", () => {
         key: "a",
         kind: "repeated_failure",
         failureKind: "checks_failed",
+        stopped: false,
         workItemId: "w",
         title: "ログインを直す",
       },
       "直近 2 回の実行が同じ理由で失敗しました",
+      "検証が通りませんでした",
+    ],
+    [
+      "repeated stops that wait for input",
+      {
+        key: "a",
+        kind: "repeated_failure",
+        failureKind: "checks_failed",
+        stopped: true,
+        workItemId: "w",
+        title: "ログインを直す",
+      },
+      "直近 2 回の実行が同じ理由で止まりました",
       "検証が通りませんでした",
     ],
     [
@@ -189,6 +203,45 @@ describe("attentionText", () => {
       "レビューの結果が出ました",
       "acme/blog#31 のレビュー",
     ],
+    [
+      "an Issue whose body was edited",
+      {
+        key: "a",
+        kind: "issue_changed",
+        workItemId: "w",
+        title: "検索を足す",
+        bodyEdited: true,
+        newComments: 0,
+      },
+      "元の Issue の本文が編集されました",
+      "検索を足す",
+    ],
+    [
+      "an Issue that has new comments",
+      {
+        key: "a",
+        kind: "issue_changed",
+        workItemId: "w",
+        title: "検索を足す",
+        bodyEdited: false,
+        newComments: 2,
+      },
+      "元の Issue に新しいコメントが 2 件あります",
+      "検索を足す",
+    ],
+    [
+      "an Issue whose body was edited and that has new comments",
+      {
+        key: "a",
+        kind: "issue_changed",
+        workItemId: "w",
+        title: "検索を足す",
+        bodyEdited: true,
+        newComments: 2,
+      },
+      "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+      "検索を足す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -213,6 +266,12 @@ describe("ATTENTION_CONDITIONS", () => {
     );
   });
 
+  test("tells in the condition that the Issue changed after the item was added", () => {
+    expect(ATTENTION_CONDITIONS.issue_changed).toBe(
+      "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
+    );
+  });
+
   test("lists a condition for each kind of attention, in the order the server collects them", () => {
     expect(Object.keys(ATTENTION_CONDITIONS)).toEqual([
       "start_blocked",
@@ -228,6 +287,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "pull_request_conflicting",
       "investigation_reported",
       "review_reported",
+      "issue_changed",
     ]);
   });
 });

@@ -258,6 +258,13 @@ function RowNoteLine({
             </Link>
           </span>
         ))}
+      {/* 元の Issue が変わったことは、ほかの文の後ろに、「 · 」で続ける。文はそれ自体が、読み上げの名前になる。 */}
+      {note.trailing !== undefined && (
+        <>
+          {" · "}
+          <Phrases text={note.trailing} />
+        </>
+      )}
     </p>
   );
 }

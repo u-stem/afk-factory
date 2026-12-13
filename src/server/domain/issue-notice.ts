@@ -15,6 +15,7 @@ import {
  * ファクトリー自身のコメントが、依頼として読み戻されないようにするため。
  * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
  * この Mac の場所(URL やホスト名)は書かない。Issue を読む人に、見せる必要がないため。
+ * 足した後の編集とコメントは、ファクトリーの利用者に知らせると書く。直しても無駄だと読まれないため。変わった中身は、作業項目に写さないので、自動では反映しないと添える。
  *
  * @param workItemNumber 画面に出る、作業項目の通し番号。
  */
@@ -22,7 +23,8 @@ export function addedNoticeText(workItemNumber: number): string {
   return [
     FACTORY_POST_MARKER,
     `afk-factory がこの Issue を作業項目 ${workItemNumber} として足しました。`,
-    "足した後に Issue を直しても作業項目には反映しません。",
+    "足した後に Issue を直すかコメントを書くと、ファクトリーの利用者に知らせます。",
+    "作業項目には自動では反映しません。",
   ].join("\n");
 }
 

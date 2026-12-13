@@ -193,6 +193,7 @@ export function summary(
     startBlocker: null,
     changeRequestQueued: false,
     pullRequestConflicting: false,
+    issueChanged: false,
     inputState: null,
     findingFixWait: null,
     ...overrides,

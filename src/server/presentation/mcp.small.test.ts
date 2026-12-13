@@ -50,6 +50,7 @@ const SUMMARY: ListedWorkItem = {
   effectiveRepository: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  issueChanged: false,
   inputState: null,
   findingFixWait: null,
 };
@@ -273,6 +274,14 @@ const FACTORY: Factory = {
       kind: "pull_request_conflicting",
       workItemId: ID,
       title: "Add a work item",
+    },
+    {
+      key: `issue_changed:${ID}`,
+      kind: "issue_changed",
+      workItemId: ID,
+      title: "Add a work item",
+      bodyEdited: true,
+      newComments: 2,
     },
   ],
 };
@@ -2103,6 +2112,30 @@ describe("tools/call: results", () => {
           title: "Add a work item",
         },
       ]),
+    });
+  });
+
+  test("returns whether the runs of a repeated failure both stopped for input", async () => {
+    const { useCases } = fakeUseCases({
+      getFactory: async () => ({
+        ...FACTORY,
+        attention: [
+          {
+            key: "failures:run-4",
+            kind: "repeated_failure",
+            failureKind: "no_commits",
+            stopped: true,
+            workItemId: ID,
+            title: "Add a work item",
+          },
+        ],
+      }),
+    });
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      attention: [{ kind: "repeated_failure", stopped: true }],
     });
   });
 

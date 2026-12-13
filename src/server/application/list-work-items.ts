@@ -1,6 +1,8 @@
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   RunRepository,
@@ -27,6 +29,11 @@ export type ListedWorkItem = WorkItemSummary & {
   readonly changeRequestQueued: boolean;
   /** PR の確認待ちの項目の PR が、既定のブランチと衝突しているか。調査の項目は、常に偽。一覧の行が、PR の番号の後ろに「衝突しています」を出すのに使う。 */
   readonly pullRequestConflicting: boolean;
+  /**
+   * 元の Issue に、確認済みにしていない変化(本文の編集か、新しいコメント)があるか。Issue から足した項目だけが真になる。
+   * 詳細の `issue.changes` と同じ決めである(`pendingIssueChanges`)。一覧の行が、項目を開かなくても気づける印を出すのに使う。
+   */
+  readonly issueChanged: boolean;
   /**
    * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
    * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
@@ -74,7 +81,8 @@ export type ListWorkItems = () => WorkItemList;
  *   印は PR を作った実行に付くので、最後の実行から引く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
  *   入力待ちの止まりは、入力待ちの項目の行に、答えたかを足すのに使う。
  *   指摘の修正の読みは、確認待ちのレビューの項目が、修正を待っているかを足すのに使う。
- * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
+ *   元の Issue の変化は、確認済みにしていない変化がある項目を、1回の読みで決めるのに使う。
+ * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
   readonly repository: Pick<
@@ -93,6 +101,8 @@ export function createListWorkItems(deps: {
   readonly conflicts: Pick<PullRequestConflicts, "has">;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。 */
   readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
+  /** 元の Issue の変化。項目ごとには読まず、1回でまとめて読む。 */
+  readonly issues: Pick<IssueIntakeStore, "listChanges">;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -115,6 +125,13 @@ export function createListWorkItems(deps: {
         .map((product) => [product.id, product.repositories] as const),
     );
     const finishedCounts = deps.repository.countFinished();
+    // 知らせる変化を持つ項目。状態は、一覧の項目から引く。
+    const statuses = new Map(items.map((item) => [item.id, item.status]));
+    const changedItemIds = new Set(
+      listPendingChangeItems(deps.issues, (id) => statuses.get(id)).map(
+        (entry) => entry.workItemId,
+      ),
+    );
     return {
       items: items.map((item) => {
         const repositories =
@@ -129,6 +146,7 @@ export function createListWorkItems(deps: {
           effectiveRepository: start.effectiveRepository,
           startBlocker: start.startBlocker,
           changeRequestQueued: queuedItemIds.has(item.id),
+          issueChanged: changedItemIds.has(item.id),
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           findingFixWait:
             item.kind === "review"

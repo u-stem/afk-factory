@@ -299,6 +299,7 @@ describe("factoryStatusLine", () => {
       key: "failures:r2",
       kind: "repeated_failure",
       failureKind: "checks_failed",
+      stopped: false,
       workItemId: "item-2",
       title: "ログインを直す",
     };
@@ -309,7 +310,27 @@ describe("factoryStatusLine", () => {
 
       expect(factoryStatusLine(factory, NOW)).toEqual({
         text: "直近 2 回の実行が同じ理由で失敗しました",
-        link: { kind: "item_runs", workItemId: "item-2" },
+        link: {
+          kind: "item_runs",
+          workItemId: "item-2",
+          label: "失敗を開く",
+        },
+        tone: "notice",
+      });
+    });
+
+    test("calls the runs a stop when both of them stopped for input", () => {
+      const factory = idleFactory({
+        attention: [{ ...ENTRY, stopped: true }],
+      });
+
+      expect(factoryStatusLine(factory, NOW)).toEqual({
+        text: "直近 2 回の実行が同じ理由で止まりました",
+        link: {
+          kind: "item_runs",
+          workItemId: "item-2",
+          label: "止まりを開く",
+        },
         tone: "notice",
       });
     });
@@ -373,6 +394,23 @@ describe("factoryStatusLine", () => {
           kind: "pull_request_conflicting",
           workItemId: "item-1",
           title: "ログインを直す",
+        },
+      ],
+    });
+
+    expect(factoryStatusLine(factory, NOW)).toBeNull();
+  });
+
+  test("shows nothing for a change of the Issue, which the row and the detail of the item show", () => {
+    const factory = idleFactory({
+      attention: [
+        {
+          key: "issue_changed:item-1",
+          kind: "issue_changed",
+          workItemId: "item-1",
+          title: "ログインを直す",
+          bodyEdited: true,
+          newComments: 1,
         },
       ],
     });

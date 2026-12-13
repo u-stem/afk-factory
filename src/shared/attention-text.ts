@@ -1,4 +1,5 @@
 import type { Factory } from "@/shared/api-types";
+import { issueChangeTitle } from "@/shared/issue-change-text";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 import {
@@ -24,7 +25,7 @@ export type AttentionEntry = Factory["attention"][number];
  * 人の出番の種類ごとに、通知する場面を説明する文。設定の画面の通知のページが並べる。
  *
  * 種類の一覧から導いた型(`AttentionEntry["kind"]`)で受けるので、サーバーが人の出番の種類を足すと、ここに文を足すまで型検査が通らない。
- * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果)である。
+ * 並びは、サーバーが集める順(着手、確認待ち、判断、入力待ち、失敗、修正依頼の失敗、修正依頼への答え、修正依頼の見送り、コメントの受け取りの停止、返信の停止、PR の衝突、調査の結果、元の Issue の変化)である。
  */
 export const ATTENTION_CONDITIONS = {
   start_blocked:
@@ -32,7 +33,7 @@ export const ATTENTION_CONDITIONS = {
   review_backlog: "PR の確認待ちと入力待ちが上限に達して着手を控えているとき",
   decision_needed: "ワークフローの変更で人の承認を待っているとき",
   input_needed: "作業が行き詰まって入力待ちになったとき",
-  repeated_failure: "直近 2 回の実行が同じ理由で失敗したとき",
+  repeated_failure: "直近 2 回の実行が同じ理由で失敗したか止まったとき",
   change_request_failed: "修正依頼に対応できなかったとき",
   change_request_answered: "修正依頼にコミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
@@ -42,6 +43,8 @@ export const ATTENTION_CONDITIONS = {
   pull_request_conflicting: "確認待ちの PR が既定のブランチと衝突しているとき",
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
+  issue_changed:
+    "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
 
 /** 人の出番の文。題には、何が起きたか、何をしてほしいかを、本文には、何が止まっているかを出す。 */
@@ -53,6 +56,9 @@ export type AttentionText = {
 const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
 
 const REPEATED_FAILURE_TITLE = "直近 2 回の実行が同じ理由で失敗しました";
+
+// 比べた2回が、どちらも入力待ちで止まった実行のときの題。止まりを、失敗とは呼ばない(`isStopRun`)。
+const REPEATED_STOP_TITLE = "直近 2 回の実行が同じ理由で止まりました";
 
 const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
 
@@ -70,12 +76,14 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
  *
  * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 入力待ちの本文は、項目の名前にする。止まったのが、その項目であるため。エージェントの最後の文は、通知に出さない。
+ * 失敗の繰り返しの題は、比べた2回がどちらも入力待ちで止まった実行(`stopped`)なら「止まりました」、そうでなければ「失敗しました」にする。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
  * 修正依頼に対応できなかったときと、答えたときと、見送ったときの本文は、項目の名前にする。その実行が、その項目のものであるため。
  * コメントの受け取りと衝突の自動の解消を止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
  * GitHub への返信を止めたときの本文も、項目の名前にする。返信が、その項目の PR へのものであるため。
  * PR が衝突しているときの本文も、項目の名前にする。衝突しているのが、その項目の PR であるため。題は、詳細の知らせと同じ文にする。
  * 調査の結果が出たときの本文も、項目の名前にする。結果の文は、エージェントが書いたものなので、通知に出さない。
+ * 元の Issue が変わったときの本文も、項目の名前にする。題は、詳細の知らせと同じ文にする(`issueChangeTitle`)。変わった中身は、通知に出さない。
  *
  * @param entry 人の出番の1件。
  * @returns 題と本文。
@@ -101,7 +109,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return { title: INPUT_NEEDED_TITLE, body: entry.title };
     case "repeated_failure":
       return {
-        title: REPEATED_FAILURE_TITLE,
+        title: entry.stopped ? REPEATED_STOP_TITLE : REPEATED_FAILURE_TITLE,
         body: FAILURE_TEXTS[entry.failureKind],
       };
     case "change_request_failed":
@@ -120,5 +128,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return { title: INVESTIGATION_REPORTED_TEXT, body: entry.title };
     case "review_reported":
       return { title: REVIEW_REPORTED_TEXT, body: entry.title };
+    case "issue_changed":
+      return { title: issueChangeTitle(entry), body: entry.title };
   }
 }

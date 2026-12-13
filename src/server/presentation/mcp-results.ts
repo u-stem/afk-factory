@@ -159,6 +159,7 @@ const attention = z.discriminatedUnion("kind", [
     key: z.string(),
     kind: z.literal("repeated_failure"),
     failureKind: z.enum(FAILURE_KINDS),
+    stopped: z.boolean(),
     workItemId: z.string(),
     title: z.string(),
   }),
@@ -210,6 +211,15 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("review_reported"),
     workItemId: z.string(),
     title: z.string(),
+  }),
+  // 元の Issue の変化は、本文の編集があったかと、新しいコメントの数だけを返す。本文もコメントの文も、書いた人も、サーバーは持たない。
+  z.object({
+    key: z.string(),
+    kind: z.literal("issue_changed"),
+    workItemId: z.string(),
+    title: z.string(),
+    bodyEdited: z.boolean(),
+    newComments: count,
   }),
 ]);
 

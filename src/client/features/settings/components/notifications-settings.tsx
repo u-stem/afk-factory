@@ -27,7 +27,7 @@ function ConditionsRow() {
     <SettingRow
       labelId={titleId}
       title="通知するとき"
-      description="人が何かをしないと進まないときだけ通知します。"
+      description="人が何かをしないと進まないときと、元の Issue が変わったときだけ通知します。"
     >
       {/* 黒丸は、1行目(20px)の高さの中央に置く作り(`BulletList`)なので、文字は text-sm の枠に入れる。 */}
       <div className="text-sm text-pretty">

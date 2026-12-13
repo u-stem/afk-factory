@@ -9,11 +9,16 @@ import { START_BLOCKED_TEXTS } from "@/shared/start-blocked-text";
  * ファクトリーの知らせが指す先。
  *
  * - `agent_settings`: 設定の「エージェント」のページ。ログインの問題が指す
- * - `item_runs`: 作業項目の詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗の項目を指す
+ * - `item_runs`: 作業項目の詳細の「状況」のタブ。失敗の繰り返しが、新しい失敗の項目を指す。
+ *   `label` は、リンクの名前。2回とも止まりなら「止まりを開く」、そうでなければ「失敗を開く」
  */
 export type StatusLink =
   | { readonly kind: "agent_settings" }
-  | { readonly kind: "item_runs"; readonly workItemId: string };
+  | {
+      readonly kind: "item_runs";
+      readonly workItemId: string;
+      readonly label: string;
+    };
 
 /** ファクトリーの知らせに出す1行。 */
 export type StatusLine = {
@@ -76,7 +81,11 @@ export function factoryStatusLine(
   if (repeated !== undefined) {
     return {
       text: attentionText(repeated).title,
-      link: { kind: "item_runs", workItemId: repeated.workItemId },
+      link: {
+        kind: "item_runs",
+        workItemId: repeated.workItemId,
+        label: repeated.stopped ? "止まりを開く" : "失敗を開く",
+      },
       tone: "notice",
     };
   }

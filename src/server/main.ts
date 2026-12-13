@@ -1276,6 +1276,7 @@ const apiUseCases: ApiUseCases = {
     blocks,
     conflicts: pullRequestConflicts,
     findingFixes: findingFixProgress,
+    issues: issueIntakeStore,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
     repository,
@@ -1430,6 +1431,7 @@ const apiUseCases: ApiUseCases = {
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
     findingFixes: findingFixProgress,
+    issues: issueIntakeStore,
     blocks,
     state: startState,
     pullRequestSchedule,
