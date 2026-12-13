@@ -180,7 +180,7 @@ describe("createListRuns and the findings that were handed off", () => {
       findingFixes: {
         findingsOf: (runId) =>
           runId === RUN.id
-            ? [{ index: 0, status: "declined", reason: "Not needed." }]
+            ? [{ index: 0, status: "declined", reply: "Not needed." }]
             : [],
       },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -193,7 +193,7 @@ describe("createListRuns and the findings that were handed off", () => {
 
   test("adds the state of each finding to a run that handed them off", () => {
     expect(listWith("handed_off")("item-1")?.[0]?.findingFixes).toEqual([
-      { index: 0, status: "declined", reason: "Not needed." },
+      { index: 0, status: "declined", reply: "Not needed." },
     ]);
   });
 

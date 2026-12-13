@@ -27,10 +27,14 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 export type FindingFixView = {
   /** レビュー報告の中での指摘の位置。0 から数える。 */
   readonly index: number;
-  readonly status: FindingFixStatus;
-  /** 見送ったときだけ、修正の実行が書いた理由。ほかは null。 */
-  readonly reason: string | null;
-};
+} & (
+  | { readonly status: Exclude<FindingFixStatus, "declined" | "answered"> }
+  /** `reply` は、見送ったとき(`declined`)と答えたとき(`answered`)だけ持つ、修正の実行が書いた文。 */
+  | {
+      readonly status: "declined" | "answered";
+      readonly reply: string;
+    }
+);
 
 /** レビューの指摘の、直し方の進み具合を読む関数の組。 */
 export type FindingFixProgress = {
@@ -190,11 +194,11 @@ export function createFindingFixProgress(deps: {
 
   return {
     findingsOf: (reviewRunId) =>
-      judgementsOf(reviewRunId).map(({ index, judgement }) => ({
-        index,
-        status: judgement.status,
-        reason: judgement.status === "declined" ? judgement.reason : null,
-      })),
+      judgementsOf(reviewRunId).map(({ index, judgement }): FindingFixView =>
+        judgement.status === "declined" || judgement.status === "answered"
+          ? { index, status: judgement.status, reply: judgement.reply }
+          : { index, status: judgement.status },
+      ),
 
     waitOf: (review) => {
       try {

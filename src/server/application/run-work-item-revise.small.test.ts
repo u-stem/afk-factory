@@ -52,6 +52,7 @@ import type {
   CommitLeakFinding,
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -2171,27 +2172,28 @@ describe("a revision run", () => {
 
   describe("a request that holds review findings", () => {
     // レビューの指摘の依頼。指摘は、`reviewedHeadSha` の上で書かれた。
-    function findings(reviewedHeadSha: string): ChangeRequest {
+    function findings(
+      reviewedHeadSha: string,
+      labels: readonly FindingLabel[] = ["imo"],
+    ): ChangeRequest {
       return {
         ...REQUEST,
-        entries: [
-          {
-            id: "entry-f",
-            kind: "review_finding",
-            github: null,
-            finding: {
-              reviewRunId: "run-review",
-              index: 0,
-              reviewedHeadSha,
-              severity: "major",
-              path: "src/a.ts",
-              line: 3,
-              title: "Reads twice",
-            },
-            body: "The second read can be stale.",
-            reply: null,
+        entries: labels.map((label, index) => ({
+          id: `entry-f${index}`,
+          kind: "review_finding",
+          github: null,
+          finding: {
+            reviewRunId: "run-review",
+            index,
+            reviewedHeadSha,
+            label,
+            path: "src/a.ts",
+            line: 3,
+            title: "Reads twice",
           },
-        ],
+          body: "The second read can be stale.",
+          reply: null,
+        })),
       };
     }
     const FINDINGS = findings(REMOTE_HEAD);
@@ -2257,6 +2259,45 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    describe("when every finding is a question", () => {
+      const QUESTIONS = findings(REMOTE_HEAD, ["q", "q"]);
+      const answers: EntryReplyDraft[] = [1, 2].map((entry) => ({
+        entry,
+        kind: "answer",
+        body: "It is on purpose.",
+      }));
+
+      test("puts the work item back in review as answered when the agent answers them without a commit", async () => {
+        const world = setUp({
+          request: QUESTIONS,
+          lastPushed: REMOTE_HEAD,
+          commits: [[]],
+          branchHeads: [REMOTE_HEAD],
+          replies: [answers],
+        });
+
+        await world.start();
+
+        expect(world.changes.map((change) => change[2].reason)).toEqual([
+          "request_answered",
+        ]);
+      });
+
+      test("pushes nothing when the agent answers them without a commit", async () => {
+        const world = setUp({
+          request: QUESTIONS,
+          lastPushed: REMOTE_HEAD,
+          commits: [[]],
+          branchHeads: [REMOTE_HEAD],
+          replies: [answers],
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([]);
+      });
     });
 
     test("goes on whatever the head is once a typed entry is queued with it", async () => {

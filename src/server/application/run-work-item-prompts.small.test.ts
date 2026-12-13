@@ -769,7 +769,7 @@ describe("revisionPrompt", () => {
       reviewRunId: "run-review",
       index: 0,
       reviewedHeadSha: "b".repeat(40),
-      severity: "major",
+      label: "imo",
       path: "src/a.ts",
       line: 12,
       title: "Reads the cache twice",
@@ -798,9 +798,27 @@ describe("revisionPrompt", () => {
       );
     }
 
-    test("writes the number, the source, the weight and the reviewed commit outside the tags", () => {
+    test("writes the number, the source, the label and the reviewed commit outside the tags", () => {
       expect(promptOf()).toContain(
-        `修正依頼 1/1(ファクトリーのレビューの指摘) 重さ major、レビューしたコミット ${"b".repeat(40)}\n\n<change-request-${NONCE}>`,
+        `修正依頼 1/1(ファクトリーのレビューの指摘) 印 imo、レビューしたコミット ${"b".repeat(40)}\n\n<change-request-${NONCE}>`,
+      );
+    });
+
+    test("tells what to do with each label of a finding", () => {
+      expect(promptOf()).toContain(
+        "- `q` は質問です。答えの種別は `answer` にして、答えを書いてください。",
+      );
+    });
+
+    test("lets the agent decide on an imo finding", () => {
+      expect(promptOf()).toContain(
+        "- `imo` は、直すか、直さないかを、あなたが決めてください。",
+      );
+    });
+
+    test("asks to fix a must and a nits finding unless it is wrong", () => {
+      expect(promptOf()).toContain(
+        "- `must` と `nits` は、指摘が当たらないときを除いて、直してください。",
       );
     });
 

@@ -5,7 +5,8 @@ import type { Run, WorkItemSummary } from "@/shared/api-types";
  *
  * - `fixing`: 依頼が並んでいるか、修正の実行が動いている
  * - `fixed`: 修正の実行が、直したと答え、コミットを push した
- * - `declined`: 修正の実行が、直さないと決めたか、直す必要はないと答えた
+ * - `declined`: 修正の実行が、直さないと決めた
+ * - `answered`: 修正の実行が、指摘に答えた。質問への答えもここに入る
  * - `failed`: 指摘を運んだ修正の実行が、失敗したか、中止された
  */
 export type FindingFixStatus = Run["findingFixes"][number]["status"];
@@ -15,11 +16,15 @@ export const FINDING_FIX_LABELS = {
   fixing: "修正中",
   fixed: "修正済み",
   declined: "見送り",
+  answered: "回答済み",
   failed: "修正に失敗",
 } as const satisfies Record<FindingFixStatus, string>;
 
-/** 見送った指摘の下に出す、修正の実行が書いた理由の見出し。 */
-export const FINDING_DECLINE_REASON_LABEL = "見送りの理由";
+/** 見送った指摘と答えた指摘の下に出す、修正の実行が書いた文の見出し。 */
+export const FINDING_REPLY_LABELS = {
+  declined: "見送りの理由",
+  answered: "回答",
+} as const satisfies Partial<Record<FindingFixStatus, string>>;
 
 /**
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているもの。API の詳細の `findingFixWait` である。

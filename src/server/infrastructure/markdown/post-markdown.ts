@@ -14,6 +14,7 @@ import {
   type ScannedChar,
   scanSource,
 } from "@/server/domain/post-markdown-scan";
+import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { findOverlap, type Span } from "@/server/domain/text-span";
 import {
   type NodeContext,
@@ -37,8 +38,12 @@ const SENTINEL = "afkfactorysentinel";
 // 画像を、リンクの説明に置き換えるとき、説明が空なら代わりに書く文字。
 const IMAGE_LABEL = "画像";
 
-// ファクトリーが返信の先頭に書く印(`[自動返信]`)の、ラベル。同じラベルの定義があると、印がリンクになる。
-const FRAME_LABEL = AUTO_REPLY_MARKER.slice(1, -1).toLowerCase();
+// ファクトリーが書く、角括弧の印の、ラベル。返信の先頭の印(`[自動返信]`)と、指摘の見出しの印(`**[MUST]**`)である。
+// 同じラベルの定義があると、印がリンクになる。ラベルは小文字で持つ。定義の識別子が、小文字に直されるため。
+const FRAME_LABELS: ReadonlySet<string> = new Set([
+  AUTO_REPLY_MARKER.slice(1, -1).toLowerCase(),
+  ...FINDING_LABELS,
+]);
 
 // タグの始まりに読まれる `<`。後ろに、英字、`/`、`!`、`?` が続く。
 const TAG_START = /<(?=[A-Za-z/!?])/g;
@@ -121,7 +126,7 @@ function passEdits(
         edits.push(...imageEdits(span, node.alt, context.inLink));
         return false;
       case "definition":
-        if (node.identifier === FRAME_LABEL) {
+        if (FRAME_LABELS.has(node.identifier)) {
           edits.push(...frameLabelEdits(text, span));
         }
         return false;
@@ -315,7 +320,7 @@ function imageEdits(
   return edits;
 }
 
-// 返信の先頭の印(`[自動返信]`)と同じラベルの定義の、`[` に、バックスラッシュを付ける書き換え。
+// 角括弧の印(`FRAME_LABELS`)と同じラベルの定義の、`[` に、バックスラッシュを付ける書き換え。
 // 定義があると、印が、定義した宛先へのリンクになる。定義を文字にすると、リンクにならない。
 function frameLabelEdits(text: string, span: Span): readonly Edit[] {
   // 節の始まりは、字下げの手前のことがある。ラベルを開く `[` を探す。定義は、いつも `[` で始まる。

@@ -28,8 +28,8 @@ const REPORT: ReviewReport = {
   stopReason: null,
   summary: "Done.",
   findings: [
-    { path: "a.ts", line: 1, severity: "major", title: "One", body: "Body." },
-    { path: "b.ts", line: 2, severity: "minor", title: "Two", body: "Body." },
+    { path: "a.ts", line: 1, label: "imo", title: "One", body: "Body." },
+    { path: "b.ts", line: 2, label: "nits", title: "Two", body: "Body." },
   ],
   unverified: [],
   headSha: HEAD,

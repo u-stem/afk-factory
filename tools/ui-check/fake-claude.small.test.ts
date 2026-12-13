@@ -573,7 +573,7 @@ describe("entryReplies", () => {
   test("writes an answer in Markdown with a code span", () => {
     const replies = entryReplies(entryRepliesPrompt(1, false), ["answer"]);
 
-    expect(replies.replies[0]?.body).toContain("`calcTotal`");
+    expect(replies.replies[0]?.body).toContain("`git log -p`");
   });
 });
 

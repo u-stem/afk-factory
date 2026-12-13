@@ -85,9 +85,7 @@ const REPORT: ReviewReport = {
   outcome: "reviewed",
   stopReason: null,
   summary: "Done.",
-  findings: [
-    { path: null, line: null, severity: "minor", title: "T", body: "B" },
-  ],
+  findings: [{ path: null, line: null, label: "nits", title: "T", body: "B" }],
   unverified: [],
   headSha: HEAD,
   mode: "executing",
@@ -219,8 +217,8 @@ describe("findingsOf", () => {
     ];
 
     expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
-      { index: 0, status: "fixing", reason: null },
-      { index: 1, status: "failed", reason: null },
+      { index: 0, status: "fixing" },
+      { index: 1, status: "failed" },
     ]);
   });
 
@@ -234,7 +232,21 @@ describe("findingsOf", () => {
     ];
 
     expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
-      { index: 0, status: "declined", reason: "Not needed." },
+      { index: 0, status: "declined", reply: "Not needed." },
+    ]);
+  });
+
+  test("carries the answer of an answered finding", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: false },
+        reply: { kind: "answer", body: "It is on purpose." },
+      }),
+    ];
+
+    expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
+      { index: 0, status: "answered", reply: "It is on purpose." },
     ]);
   });
 
@@ -257,7 +269,7 @@ describe("findingsOf", () => {
     ];
 
     expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
-      { index: 0, status: "fixing", reason: null },
+      { index: 0, status: "fixing" },
     ]);
   });
 });
@@ -511,7 +523,7 @@ describe("waitOf when the origin item was deleted", () => {
   test("keeps the settled state of a finding of a deleted origin", () => {
     expect(
       progress({ records: [fixed], originGone: true }).findingsOf(REVIEW_RUN),
-    ).toEqual([{ index: 0, status: "fixed", reason: null }]);
+    ).toEqual([{ index: 0, status: "fixed" }]);
   });
 });
 

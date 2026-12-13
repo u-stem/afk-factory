@@ -118,7 +118,7 @@ describe("judgeFindingFix", () => {
     expect(judgement).toBeNull();
   });
 
-  test("declined carries the reason the run wrote", () => {
+  test("declined carries the reason the run wrote as the reply", () => {
     const judgement = judgeFindingFix([
       entry({
         fixRun: { result: "succeeded", pushed: false },
@@ -129,11 +129,11 @@ describe("judgeFindingFix", () => {
     expect(judgement).toEqual({
       requestId: "request-1",
       status: "declined",
-      reason: "Already fixed upstream.",
+      reply: "Already fixed upstream.",
     });
   });
 
-  test("declined also when the run answered that nothing needs fixing", () => {
+  test("answered carries the answer the run wrote as the reply", () => {
     const judgement = judgeFindingFix([
       entry({
         fixRun: { result: "succeeded", pushed: false },
@@ -141,7 +141,22 @@ describe("judgeFindingFix", () => {
       }),
     ]);
 
-    expect(judgement?.status).toBe("declined");
+    expect(judgement).toEqual({
+      requestId: "request-1",
+      status: "answered",
+      reply: "Not a problem.",
+    });
+  });
+
+  test("answered also in a run that pushed other fixes", () => {
+    const judgement = judgeFindingFix([
+      entry({
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "answer", body: "Not a problem." },
+      }),
+    ]);
+
+    expect(judgement?.status).toBe("answered");
   });
 
   test("a declined finding in a run that pushed other fixes stays declined", () => {

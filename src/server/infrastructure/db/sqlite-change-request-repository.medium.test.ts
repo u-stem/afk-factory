@@ -1620,7 +1620,7 @@ describe("review findings", () => {
         reviewRunId: "run-revision",
         index: 0,
         reviewedHeadSha: "a".repeat(40),
-        severity: "major",
+        label: "imo",
         path: "src/a.ts",
         line: 12,
         title: `Title of ${id}`,
@@ -1637,7 +1637,7 @@ describe("review findings", () => {
       reviewRunId: "run-revision",
       index: 0,
       reviewedHeadSha: "a".repeat(40),
-      severity: "major",
+      label: "imo",
       path: "src/a.ts",
       line: 12,
       title: "Title of f1",
@@ -1732,15 +1732,15 @@ describe("review findings", () => {
     );
   });
 
-  test("throws when the weight of a finding is not known", () => {
+  test("throws when the label of a finding is not known", () => {
     const requests = repository();
     requests.add(request("req", { entries: [findingEntry("f1")] }));
     db.run(
-      sql`UPDATE review_finding_handoffs SET severity = 'blocker' WHERE entry_id = 'f1'`,
+      sql`UPDATE review_finding_handoffs SET label = 'blocker' WHERE entry_id = 'f1'`,
     );
 
     expect(() => requests.findQueued("item-a")).toThrow(
-      "Invalid change request entry row f1: severity invalid_value",
+      "Invalid change request entry row f1: label invalid_value",
     );
   });
 

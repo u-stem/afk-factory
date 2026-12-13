@@ -22,7 +22,7 @@ const REPORT: ReviewReport = {
     {
       path: "src/cache.ts",
       line: 12,
-      severity: "major",
+      label: "imo",
       title: "Reads twice",
       body: "The second read can be stale.",
     },
@@ -46,11 +46,11 @@ describe("REVIEW_REPORT_FORMAT", () => {
     ).toEqual(["summary", "findings", "unverified"]);
   });
 
-  test("lets the agent pick one of three severities", () => {
+  test("lets the agent pick one of the four labels", () => {
     expect(
       JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.findings.items
-        .properties.severity.enum,
-    ).toEqual(["critical", "major", "minor"]);
+        .properties.label.enum,
+    ).toEqual(["must", "imo", "nits", "q"]);
   });
 
   test("does not let the agent write the facts of the run", () => {
@@ -120,10 +120,10 @@ describe("REVIEW_REPORT_FORMAT", () => {
   test.each([
     ["no summary", { findings: [], unverified: [] }],
     [
-      "a severity that is not one of the three",
+      "a label that is not one of the four",
       {
         ...ANSWER,
-        findings: [{ ...REPORT.findings[0], severity: "blocker" }],
+        findings: [{ ...REPORT.findings[0], label: "blocker" }],
       },
     ],
     ["a text instead of an object", "text"],

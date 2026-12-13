@@ -14,14 +14,14 @@ const REPORT: ReviewReport = {
     {
       path: "src/cache.ts",
       line: 12,
-      severity: "major",
+      label: "imo",
       title: "Reads the cache twice",
       body: "The second read can see a stale value.\nUse one read.",
     },
     {
       path: "docs/cache.md",
       line: null,
-      severity: "minor",
+      label: "nits",
       title: "",
       body: "The page does not mention the cache.",
     },
@@ -131,8 +131,8 @@ describe("ReviewResultView", () => {
     expect(text(REPORT)).not.toContain("docs/cache.md:");
   });
 
-  test("names the severity of a finding in words", () => {
-    expect(render(REPORT)).toContain("重要");
+  test("names the label of a finding in words", () => {
+    expect(render(REPORT)).toContain("IMO");
   });
 
   test("shows the location of a finding for the whole pull request as a word", () => {
@@ -143,7 +143,7 @@ describe("ReviewResultView", () => {
           {
             path: null,
             line: null,
-            severity: "major",
+            label: "imo",
             title: "Split it",
             body: "Too much.",
           },
@@ -159,7 +159,7 @@ describe("ReviewResultView", () => {
         {
           path: "a.ts",
           line: 1,
-          severity: "minor",
+          label: "nits",
           title: "t",
           body: "A **bold** word and `code`.\n\n- one\n- two",
         },
@@ -176,7 +176,7 @@ describe("ReviewResultView", () => {
         {
           path: "a.ts",
           line: 1,
-          severity: "minor",
+          label: "nits",
           title: "t",
           body: "- one\n- two",
         },
@@ -205,7 +205,7 @@ describe("ReviewResultView", () => {
         {
           path: "a.ts",
           line: 1,
-          severity: "minor",
+          label: "nits",
           title: "t",
           body: "[link](https://evil.example/x)",
         },
@@ -404,18 +404,22 @@ describe("the state of a finding", () => {
   test.each([
     ["fixing", "修正中"],
     ["fixed", "修正済み"],
-    ["declined", "見送り"],
     ["failed", "修正に失敗"],
-  ] as const)("is shown beside the severity (%s)", (status, label) => {
-    expect(fixText([{ index: 0, status, reason: null }])).toContain(
-      `重要·、${label}`,
+  ] as const)("is shown after the finding label (%s)", (status, label) => {
+    expect(fixText([{ index: 0, status }])).toContain(`IMO·、${label}`);
+  });
+
+  test.each([
+    ["declined", "見送り"],
+    ["answered", "回答済み"],
+  ] as const)("is shown after the finding label (%s)", (status, label) => {
+    expect(fixText([{ index: 0, status, reply: "x" }])).toContain(
+      `IMO·、${label}`,
     );
   });
 
   test("is shown only for the finding that has one", () => {
-    const markup = render(REPORT, null, [
-      { index: 1, status: "fixed", reason: null },
-    ]);
+    const markup = render(REPORT, null, [{ index: 1, status: "fixed" }]);
 
     expect(markup.split("修正済み")).toHaveLength(2);
   });
@@ -426,14 +430,26 @@ describe("the state of a finding", () => {
 
   test("shows the reason that the agent wrote for declining", () => {
     expect(
-      fixText([{ index: 0, status: "declined", reason: "Already fixed." }]),
+      fixText([{ index: 0, status: "declined", reply: "Already fixed." }]),
     ).toContain("見送りの理由Already fixed.");
   });
 
-  test("shows no reason for a finding that was not declined", () => {
+  test("shows the answer that the agent wrote under its own caption", () => {
     expect(
-      fixText([{ index: 0, status: "fixed", reason: null }]),
+      fixText([{ index: 0, status: "answered", reply: "On purpose." }]),
+    ).toContain("回答On purpose.");
+  });
+
+  test("does not call an answer a reason", () => {
+    expect(
+      fixText([{ index: 0, status: "answered", reply: "On purpose." }]),
     ).not.toContain("見送りの理由");
+  });
+
+  test("shows no reason for a finding that was not declined", () => {
+    expect(fixText([{ index: 0, status: "fixed" }])).not.toContain(
+      "見送りの理由",
+    );
   });
 
   test("does not make a link of a reason", () => {
@@ -441,7 +457,7 @@ describe("the state of a finding", () => {
       {
         index: 0,
         status: "declined",
-        reason: "See [the docs](https://example.com).",
+        reply: "See [the docs](https://example.com).",
       },
     ]);
 

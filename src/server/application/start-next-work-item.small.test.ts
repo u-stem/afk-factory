@@ -4560,7 +4560,7 @@ describe("change requests", () => {
           reviewRunId: "run-review",
           index: 0,
           reviewedHeadSha: SHA,
-          severity: "major",
+          label: "imo",
           path: "src/a.ts",
           line: 3,
           title: "Reads twice",

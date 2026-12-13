@@ -24,7 +24,7 @@ function finding(): ReviewFinding {
   return {
     path: "src/cache.ts",
     line: 12,
-    severity: "major",
+    label: "imo",
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
   };

@@ -143,7 +143,7 @@ export function reviewReportPrompt(
           ]
       : input.mode === "executing"
         ? [
-            `- コードは、動かしていません。動かさなかった理由は、${reason} の区切りの中にあります。動かさなかったことを、概要に書いてください。動かさなかった理由が、PR のコードの危険さにあるなら、重さが critical の指摘として、1件書いてください。\`path\` は、関係するファイルにし、決められなければ null にしてください(PR 全体への指摘になります)。\`line\` は null にしてください。`,
+            `- コードは、動かしていません。動かさなかった理由は、${reason} の区切りの中にあります。動かさなかったことを、概要に書いてください。動かさなかった理由が、PR のコードの危険さにあるなら、印が \`must\` の指摘として、1件書いてください。\`path\` は、関係するファイルにし、決められなければ null にしてください(PR 全体への指摘になります)。\`line\` は null にしてください。`,
             "- 動かさないと確かめられない点は、確かめていないこととして書いてください。",
           ]
         : [
@@ -151,10 +151,15 @@ export function reviewReportPrompt(
           ]),
     "- 言葉は、PR が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     `- \`summary\`(概要): 何を読み、全体としてどう見たかを、${limits.summary} 文字までで書いてください。必須です。指摘が1件もないときは、そう書いてください。`,
-    `- \`findings\`(指摘): 直したほうがよい点を、${limits.findings} 件までの \`path\`、\`line\`、\`severity\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
+    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings} 件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
     "  - `path`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、PR 全体への指摘(設計、方針、PR の分け方、足りないテスト全般など)は、`null` にしてください。パスを作らないでください。",
     "  - `line`: 指摘する行です。PR の先頭のコミットのファイルの行番号で、1 以上の整数にしてください。ファイル全体への指摘と、`path` が `null` の指摘は、`null` にしてください。",
-    "  - `severity`: `critical`(壊れる、安全でない、データを失う)、`major`(直さないと困る)、`minor`(直したほうがよい)のどれかです。",
+    "  - `label`: 指摘の印です。次の4つのどれか1つにしてください。",
+    "    - `must`: マージの前に、直さなければならない点です。壊れる、安全でない、データを失う、決まりに反する、あなたならマージしない本物の欠陥、のどれかです。",
+    "    - `imo`: あなたが、変更か別の案を勧める点です。決めるのは、書いた側です。",
+    "    - `nits`: 小さな点です。名前、綴り、書き方などで、マージを止めません。",
+    "    - `q`: 質問です。答えが出るまで、直しは求めません。コードを読んでも、動かしても、あなたが決められなかったことだけを、質問にしてください。直してほしい点を、質問の形で書かないでください。",
+    "  - 指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
     `  - \`title\`(${limits.findingTitle} 文字まで)は短い見出し、\`body\`(${limits.findingBody} 文字まで)は、何が起きるかと、直し方です。\`title\` は、1行の文にしてください。`,
     `- \`unverified\`(確かめていないこと): 確かめられなかったことを、${limits.unverified} 件まで、1件1行で書いてください(${limits.unverifiedItem} 文字まで)。なければ空にしてください。`,
     ...postMarkdownGuide("`summary`、`body`、`unverified`"),
@@ -177,11 +182,11 @@ function findingPlace(finding: ReviewReport["findings"][number]): string {
     : `${finding.path}:${finding.line}`;
 }
 
-// 前のレビューの結果を、平文にする。指摘は、場所と重さと題と本文を、1件ずつ並べる。
+// 前のレビューの結果を、平文にする。指摘は、場所と印と題と本文を、1件ずつ並べる。
 function previousReviewText(report: ReviewReport): string {
   const findings = report.findings.map((finding, index) =>
     [
-      `${index + 1}. ${findingPlace(finding)} [${finding.severity}] ${finding.title}`,
+      `${index + 1}. ${findingPlace(finding)} [${finding.label}] ${finding.title}`,
       finding.body,
     ]
       .filter((line) => line.trim() !== "")

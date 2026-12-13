@@ -19,14 +19,14 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
     {
       path: "src/search.ts",
       line: 12,
-      severity: "major",
+      label: "imo",
       title: "空の語で全件を返す",
       body: "空の語を断っていません。\n\n直してください。",
     },
     {
       path: "docs/search.md",
       line: null,
-      severity: "minor",
+      label: "nits",
       title: "",
       body: "",
     },
@@ -122,14 +122,14 @@ describe("afkctl show of a review", () => {
     );
   });
 
-  test("prints a finding with its severity, its place, its title and its body", async () => {
+  test("prints a finding with its label, its place, its title and its body", async () => {
     const result = await cli(
       ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
     expect(result.stdout).toContain(
-      "  1. 重要 · src/search.ts:12\n     空の語で全件を返す\n  │ 空の語を断っていません。\n  │\n  │ 直してください。\n",
+      "  1. IMO · src/search.ts:12\n     空の語で全件を返す\n  │ 空の語を断っていません。\n  │\n  │ 直してください。\n",
     );
   });
 
@@ -140,14 +140,12 @@ describe("afkctl show of a review", () => {
         {},
         {
           reviewReport: REPORT,
-          findingFixes: [{ index: 0, status: "fixed", reason: null }],
+          findingFixes: [{ index: 0, status: "fixed" }],
         },
       ),
     );
 
-    expect(result.stdout).toContain(
-      "  1. 重要 · src/search.ts:12 · 修正済み\n",
-    );
+    expect(result.stdout).toContain("  1. IMO · src/search.ts:12 · 修正済み\n");
   });
 
   test("prints the reason for declining a finding in a quotation", async () => {
@@ -158,7 +156,7 @@ describe("afkctl show of a review", () => {
         {
           reviewReport: REPORT,
           findingFixes: [
-            { index: 0, status: "declined", reason: "すでに直っています。" },
+            { index: 0, status: "declined", reply: "すでに直っています。" },
           ],
         },
       ),
@@ -169,13 +167,49 @@ describe("afkctl show of a review", () => {
     );
   });
 
+  test("prints the answer to a finding in a quotation under its own caption", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          findingFixes: [
+            { index: 0, status: "answered", reply: "わざとそうしています。" },
+          ],
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "     回答(引用)\n  │ わざとそうしています。\n",
+    );
+  });
+
+  test("prints the state of an answered finding after its place", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          findingFixes: [
+            { index: 0, status: "answered", reply: "わざとそうしています。" },
+          ],
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(" · 回答済み\n");
+  });
+
   test("prints a finding of the whole file by its path only", async () => {
     const result = await cli(
       ["show", "16", "--result"],
       routesOf({}, { reviewReport: REPORT }),
     );
 
-    expect(result.stdout).toContain("  2. 軽微 · docs/search.md\n");
+    expect(result.stdout).toContain("  2. NITS · docs/search.md\n");
   });
 
   test("prints a finding for the whole pull request by its label", async () => {
@@ -190,7 +224,7 @@ describe("afkctl show of a review", () => {
               {
                 path: null,
                 line: null,
-                severity: "major",
+                label: "imo",
                 title: "PR を分ける",
                 body: "",
               },
@@ -200,7 +234,7 @@ describe("afkctl show of a review", () => {
       ),
     );
 
-    expect(result.stdout).toContain("  1. 重要 · PR 全体\n     PR を分ける\n");
+    expect(result.stdout).toContain("  1. IMO · PR 全体\n     PR を分ける\n");
   });
 
   test("tells that there is no finding", async () => {
