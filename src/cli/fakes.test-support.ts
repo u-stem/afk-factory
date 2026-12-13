@@ -322,6 +322,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewReportUnreadable: false,
     reviewPost: null,
     reviewPostState: null,
+    changeSummary: null,
     handoff: null,
     findingFixes: [],
     fixRereview: null,

@@ -100,6 +100,7 @@ function run(overrides: Partial<Run> = {}): Run {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: false,
+    changeSummary: null,
     ...overrides,
   };
 }

@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { pullRequestBase } from "@/server/application/pull-request-base";
 import { workTreePath } from "@/server/application/run-paths";
+import { readChangeDiff } from "@/server/application/run-work-item-change-summary";
 import {
   type ConflictResolutionContext,
   outputTail,
@@ -54,6 +55,7 @@ import {
   judgeNoCommitEnding,
   someEntryAnswers,
 } from "@/server/domain/change-request";
+import { toChangeSummary } from "@/server/domain/change-summary";
 import {
   type FindingDeclineReason,
   findingDeclineReason,
@@ -762,6 +764,12 @@ async function publishRevision(
     context.configSha,
     verified.head,
   );
+  // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。
+  // 衝突の解消の実行は、読まない。検証した先頭に、既定のブランチの取り込みが入っていて、PR の基点からの差分が、取り込んだ分だけ膨らむため。
+  const counted =
+    context.resolution === null
+      ? await readChangeDiff(context, verified.head)
+      : undefined;
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
     context.base === context.configSha
@@ -812,6 +820,10 @@ async function publishRevision(
     ciFilePaths(changes, links),
     closingReferences,
   );
+  // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
+  // 衝突の解消の実行でなければ、push するコミットは、読んだ先頭(`verified.head`)と同じである(`commitToPush`)。
+  const summary =
+    counted === undefined ? undefined : toChangeSummary(counted, flags);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -841,6 +853,7 @@ async function publishRevision(
     // 衝突の解消の実行は、検証したコミットではなく、きれいなマージのコミットである。
     pushedSha: toPush,
     finishedAt,
+    ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。

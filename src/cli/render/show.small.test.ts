@@ -185,6 +185,65 @@ describe("renderDetail", () => {
     expect(lines).toContain("  元の項目  #18");
   });
 
+  describe("the line of the change summary of a run", () => {
+    const SUMMARY: Run["changeSummary"] = {
+      fileCount: 12,
+      addedLines: 340,
+      deletedLines: 45,
+      binaryFileCount: 0,
+      flags: [
+        {
+          kind: "dependencies",
+          reason: "依存の宣言かロックファイルを変えた",
+          count: 2,
+        },
+      ],
+    };
+
+    test("says the size and the kinds of the change under the run", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [run({ result: "succeeded", prNumber: 7, changeSummary: SUMMARY })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件）",
+      );
+    });
+
+    test("says nothing for a run that did not record it", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [run({ result: "succeeded" })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("変更 ");
+    });
+
+    test("cleans the text of a kind before it goes to the terminal", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            result: "succeeded",
+            changeSummary: {
+              ...SUMMARY,
+              flags: [{ kind: "migrations", reason: "a\u001b[31mb", count: 1 }],
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("\u001b");
+    });
+  });
+
   describe("the line of the findings that went to the origin item", () => {
     const ORIGIN_ITEM = {
       id: "0192ce07-0000-7000-8000-000000000018",

@@ -57,6 +57,7 @@ function pausedRun(id: string, workItemId: string): Run {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: false,
+    changeSummary: null,
     targetSha: null,
     conflictHeadSha: null,
   };

@@ -145,6 +145,7 @@ const FAILED_RUN: ListedRun = {
   reportUnreadable: false,
   reviewReport: null,
   reviewReportUnreadable: false,
+  changeSummary: null,
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,
@@ -1753,6 +1754,7 @@ describe("tools/call: results", () => {
           resumeRequested: false,
           pausedMs: 0,
           resumesAt: null,
+          changeSummary: null,
           closeReason: null,
           prClosed: false,
           originRunId: null,
@@ -1815,6 +1817,48 @@ describe("tools/call: results", () => {
 
       expect(JSON.stringify(result)).not.toMatch(
         /pullrequestreview|body_only|readsCheck/,
+      );
+    });
+  });
+
+  describe("a run that recorded the change summary", () => {
+    const summarised = () =>
+      fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            changeSummary: {
+              fileCount: 3,
+              addedLines: 40,
+              deletedLines: 5,
+              binaryFileCount: 1,
+              flags: [{ kind: "dependencies", count: 2 }],
+            },
+          },
+        ],
+      }).useCases;
+
+    test("returns the size and the kinds with their counts", async () => {
+      const result = await callTool(summarised(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        {
+          changeSummary: {
+            fileCount: 3,
+            addedLines: 40,
+            deletedLines: 5,
+            binaryFileCount: 1,
+            flags: [{ kind: "dependencies", count: 2 }],
+          },
+        },
+      ]);
+    });
+
+    test("returns no sentence about the kinds", async () => {
+      const result = await callTool(summarised(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result.structuredContent)).not.toContain(
+        "ロックファイル",
       );
     });
   });

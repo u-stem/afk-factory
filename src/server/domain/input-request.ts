@@ -53,8 +53,8 @@ export type InputRequestFacts = {
     readonly paths: readonly string[];
     readonly omitted: number;
   } | null;
-  /** 人の確認が要る変更の印。読めなかったときは null。 */
-  readonly reviewFlags: readonly ReviewFlag[] | null;
+  /** 人の確認が要る変更の印。読めなかったときは null。止まりに残す形は、種類を持たない理由とパスだけである。 */
+  readonly reviewFlags: readonly Omit<ReviewFlag, "kind">[] | null;
 };
 
 /** 新しく足す、入力待ちの止まり。 */

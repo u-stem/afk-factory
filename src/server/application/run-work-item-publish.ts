@@ -6,6 +6,7 @@ import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import { readChangeDiff } from "@/server/application/run-work-item-change-summary";
 import {
   type RunContext,
   RunFailure,
@@ -24,6 +25,7 @@ import {
   scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
+import { toChangeSummary } from "@/server/domain/change-summary";
 import {
   isCiFile,
   pushApproved,
@@ -111,6 +113,8 @@ export async function publish(
     context.configSha,
     verified.head,
   );
+  // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。push するのは `verified.head` で、ブランチが動けば `ensureVerifiedBranch` が失敗にするので、読んだ先頭と push する先頭は同じである。
+  const counted = await readChangeDiff(context, verified.head);
   // この実行が足した変更。止めるかどうかは、これで決める。起点が `configSha` と同じなら、同じ差分なので読み直さない。
   const added =
     context.base === context.configSha
@@ -143,6 +147,9 @@ export async function publish(
     ciPaths,
     closingReferences,
   );
+  // 印を決めた範囲の大きさを、実行に残す。読めていなければ、残さない。ここでは待たない。
+  const summary =
+    counted === undefined ? undefined : toChangeSummary(counted, flags);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -191,6 +198,7 @@ export async function publish(
     // GitHub のコメントの受け取りが、PR の先頭と照らす、ファクトリーが最後に push したコミット。
     pushedSha: verified.head,
     finishedAt,
+    ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。

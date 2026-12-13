@@ -123,6 +123,7 @@ const RUN: Run = {
   reportUnreadable: false,
   reviewReport: null,
   reviewReportUnreadable: false,
+  changeSummary: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -939,6 +940,35 @@ describe("createRunWorkItem", () => {
         prUrl: "https://github.com/acme/blog/pull/7",
         pushedSha: SIGNED_COMMIT.sha,
         finishedAt: NOW,
+        changeSummary: {
+          fileCount: 0,
+          addedLines: 0,
+          deletedLines: 0,
+          binaryFileCount: 0,
+          flags: [],
+        },
+      });
+    });
+
+    test("records the size of the pull request on the success of the run", async () => {
+      const world = setUp({
+        diff: [
+          {
+            ...fileChange("M", "src/search.ts"),
+            oldOid: "1".repeat(40),
+            newOid: "2".repeat(40),
+            added: 12,
+            deleted: 3,
+          },
+        ],
+      });
+
+      await world.start();
+
+      expect(world.changes[0]?.run?.changeSummary).toMatchObject({
+        fileCount: 1,
+        addedLines: 12,
+        deletedLines: 3,
       });
     });
 

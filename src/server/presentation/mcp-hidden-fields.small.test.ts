@@ -74,6 +74,7 @@ const RUN: ListedRun = {
   reportUnreadable: false,
   reviewReport: null,
   reviewReportUnreadable: false,
+  changeSummary: null,
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,

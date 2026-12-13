@@ -36,6 +36,10 @@ import {
   isRunResult,
 } from "@/server/domain/run";
 import { isWorkItemKind } from "@/server/domain/work-item";
+import {
+  parseStoredChangeSummary,
+  stringifyChangeSummary,
+} from "@/server/infrastructure/change-summary";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   runs,
@@ -96,12 +100,14 @@ const RUN_COLUMNS = {
   extensionSha: runs.extensionSha,
   report: runs.report,
   reviewReport: runs.reviewReport,
+  changeSummary: runs.changeSummary,
 };
 
-// 一覧の行が使う列。調査報告とレビュー報告は、長い JSON なので、読まない(`RunSummary`)。
+// 一覧の行が使う列。調査報告とレビュー報告は、長い JSON なので、読まない。変更の要約も、一覧の行が使わないので読まない(`RunSummary`)。
 const {
   report: _report,
   reviewReport: _reviewReport,
+  changeSummary: _changeSummary,
   ...RUN_SUMMARY_COLUMNS
 } = RUN_COLUMNS;
 
@@ -116,9 +122,11 @@ type RunRow = Omit<
   | "reportUnreadable"
   | "reviewReport"
   | "reviewReportUnreadable"
+  | "changeSummary"
 > & {
   readonly report: string | null;
   readonly reviewReport: string | null;
+  readonly changeSummary: string | null;
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
@@ -179,7 +187,7 @@ export function isLatestRunOfItem(db: AppDatabase) {
 }
 
 function toRunSummary(
-  row: Omit<RunRow, "report" | "reviewReport">,
+  row: Omit<RunRow, "report" | "reviewReport" | "changeSummary">,
 ): RunSummary {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
@@ -221,6 +229,11 @@ function readRun(row: RunRow, logged: Set<string>): Run {
     logged.add(row.id);
     console.error(`Unreadable review report in run ${row.id}`);
   }
+  const storedSummary = parseStoredChangeSummary(row.changeSummary);
+  if (storedSummary.kind === "unreadable" && !logged.has(row.id)) {
+    logged.add(row.id);
+    console.error(`Unreadable change summary in run ${row.id}`);
+  }
   return {
     ...toRunSummary(row),
     // 読み戻せない報告は、その実行の報告なしにし、読み戻せなかったことの印を立てる。ほかの実行と一覧を、読めなくしないため。
@@ -228,24 +241,30 @@ function readRun(row: RunRow, logged: Set<string>): Run {
     reportUnreadable: stored.kind === "unreadable",
     reviewReport: storedReview.kind === "report" ? storedReview.report : null,
     reviewReportUnreadable: storedReview.kind === "unreadable",
+    // 読み戻せない要約は、その実行の要約なしにする。記録だけの値なので、読めなかった印は持たない。
+    changeSummary:
+      storedSummary.kind === "summary" ? storedSummary.summary : null,
   };
 }
 
 /**
- * 実行に書く変更を、列の値にする。調査報告は、JSON の文字列にする。
+ * 実行に書く変更を、列の値にする。調査報告とレビュー報告と変更の要約は、JSON の文字列にする。
  *
  * 実行を書き換える3か所(ここと、作業項目の状態と一緒に書く保存先の2か所)が使う。
  *
  * @param changes 書き換える列。送らなかった列は含めない。
  */
 export function toRunSet(changes: RunChanges) {
-  const { report, reviewReport, ...rest } = changes;
+  const { report, reviewReport, changeSummary, ...rest } = changes;
   return {
     ...rest,
     ...(report === undefined ? {} : { report: stringifyReport(report) }),
     ...(reviewReport === undefined
       ? {}
       : { reviewReport: stringifyReviewReport(reviewReport) }),
+    ...(changeSummary === undefined
+      ? {}
+      : { changeSummary: stringifyChangeSummary(changeSummary) }),
   };
 }
 

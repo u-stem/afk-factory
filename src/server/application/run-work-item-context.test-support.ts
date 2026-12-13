@@ -106,6 +106,7 @@ function runAt(now: Date): Run {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: false,
+    changeSummary: null,
     targetSha: null,
     conflictHeadSha: null,
   };

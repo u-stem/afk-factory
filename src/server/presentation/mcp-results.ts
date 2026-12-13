@@ -5,6 +5,7 @@ import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import { FINDING_OUTCOMES } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
+import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
   CLOSE_REASONS,
@@ -131,6 +132,16 @@ export const runRecord = z.object({
   originRunId: z.string().nullable(),
   // レビューの実行の、GitHub への投稿の状態を表す語だけ。投稿の理由、URL、読んだ場所の確かめは返さない。記録がなければ null。
   reviewPostState: z.enum(REVIEW_POST_STATES).nullable(),
+  // push した変更の大きさと、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
+  changeSummary: z
+    .object({
+      fileCount: count,
+      addedLines: count,
+      deletedLines: count,
+      binaryFileCount: count,
+      flags: z.array(z.object({ kind: z.enum(REVIEW_FLAG_KINDS), count })),
+    })
+    .nullable(),
 });
 
 const attention = z.discriminatedUnion("kind", [

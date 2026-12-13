@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { type FileChange, reviewFlags } from "@/server/domain/review-flags";
+import {
+  type FileChange,
+  type ReviewFlagKind,
+  reviewFlagReason,
+  reviewFlags,
+} from "@/server/domain/review-flags";
 
 const NO_CLOSING = { references: [], unread: [] };
 
@@ -91,7 +96,7 @@ describe("reviewFlags", () => {
     ["knip", "knip.json", "テスト、lint、カバレッジ、型検査の設定を変えた"],
   ])("flags a changed file (%s)", (_case, path, reason) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
-      { reason, paths: [path] },
+      { kind: expect.any(String), reason, paths: [path] },
     ]);
   });
 
@@ -101,7 +106,11 @@ describe("reviewFlags", () => {
     ["__tests__", "src/__tests__/a.ts"],
   ])("flags a deleted test file (%s)", (_case, path) => {
     expect(reviewFlags([deleted(path)], [], [], NO_CLOSING)).toEqual([
-      { reason: "テストのファイルを消した", paths: [path] },
+      {
+        kind: "test_deleted",
+        reason: "テストのファイルを消した",
+        paths: [path],
+      },
     ]);
   });
 
@@ -111,7 +120,11 @@ describe("reviewFlags", () => {
     ["tool versions", ".tool-versions"],
   ])("flags a dependency file: %s", (_name, path) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
-      { reason: "依存の宣言かロックファイルを変えた", paths: [path] },
+      {
+        kind: "dependencies",
+        reason: "依存の宣言かロックファイルを変えた",
+        paths: [path],
+      },
     ]);
   });
 
@@ -129,7 +142,11 @@ describe("reviewFlags", () => {
     ["compose.yaml"],
   ])("flags a deploy file: %s", (path) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
-      { reason: "デプロイの設定を変えた", paths: [path] },
+      {
+        kind: "deploy_config",
+        reason: "デプロイの設定を変えた",
+        paths: [path],
+      },
     ]);
   });
 
@@ -137,7 +154,11 @@ describe("reviewFlags", () => {
     "flags a migration: %s",
     (path) => {
       expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
-        { reason: "DB の migration を変えた", paths: [path] },
+        {
+          kind: "migrations",
+          reason: "DB の migration を変えた",
+          paths: [path],
+        },
       ]);
     },
   );
@@ -159,11 +180,65 @@ describe("reviewFlags", () => {
     ).toEqual([]);
   });
 
+  test.each<[string, ReviewFlagKind]>([
+    ["CLAUDE.md", "agent_instructions"],
+    [".claude/settings.json", "claude_settings"],
+    [".mcp.json", "mcp_config"],
+    [".afk-factory/config.json", "factory_config"],
+    ["tsconfig.json", "tooling_config"],
+    ["package.json", "dependencies"],
+    ["Dockerfile", "deploy_config"],
+    ["db/migrations/0001.sql", "migrations"],
+  ])("gives the stable kind to a changed file (%s)", (path, kind) => {
+    expect(
+      reviewFlags([modified(path)], [], [], NO_CLOSING).map(
+        (flag) => flag.kind,
+      ),
+    ).toEqual([kind]);
+  });
+
+  test("gives the test_deleted kind to a deleted test file", () => {
+    expect(
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING).map(
+        (flag) => flag.kind,
+      ),
+    ).toEqual(["test_deleted"]);
+  });
+
+  test("gives the protected_paths kind to a protected path", () => {
+    expect(
+      reviewFlags(
+        [modified("infra/main.tf")],
+        ["infra/**"],
+        [],
+        NO_CLOSING,
+      ).map((flag) => flag.kind),
+    ).toEqual(["protected_paths"]);
+  });
+
+  test("gives the ci_files, closing_reference and unread_commits kinds, in that order", () => {
+    expect(
+      reviewFlags([], [], [".github/workflows/ci.yml"], {
+        references: ["#1"],
+        unread: ["c".repeat(40)],
+      }).map((flag) => flag.kind),
+    ).toEqual(["ci_files", "closing_reference", "unread_commits"]);
+  });
+
+  test("returns the reason that every flag carries for its kind", () => {
+    const flags = reviewFlags([modified("CLAUDE.md")], [], [], NO_CLOSING);
+
+    expect(flags.map((flag) => flag.reason)).toEqual(
+      flags.map((flag) => reviewFlagReason(flag.kind)),
+    );
+  });
+
   test("flags a path in protectedPaths", () => {
     const changes = [modified("infra/prod/main.tf")];
 
     expect(reviewFlags(changes, ["infra/**"], [], NO_CLOSING)).toEqual([
       {
+        kind: "protected_paths",
         reason: "protectedPaths に書いたパスを変えた",
         paths: ["infra/prod/main.tf"],
       },
@@ -179,11 +254,17 @@ describe("reviewFlags", () => {
 
     expect(reviewFlags(changes, ["*.json"], [], NO_CLOSING)).toEqual([
       {
+        kind: "agent_instructions",
         reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
         paths: ["CLAUDE.md", "docs/CLAUDE.md"],
       },
-      { reason: "MCP の設定（.mcp.json）を変えた", paths: [".mcp.json"] },
       {
+        kind: "mcp_config",
+        reason: "MCP の設定（.mcp.json）を変えた",
+        paths: [".mcp.json"],
+      },
+      {
+        kind: "protected_paths",
         reason: "protectedPaths に書いたパスを変えた",
         paths: [".mcp.json"],
       },
@@ -214,16 +295,19 @@ describe("reviewFlags", () => {
       ),
     ).toEqual([
       {
+        kind: "ci_files",
         reason:
           "CI のファイル（ワークフロー、action、シンボリックリンク）を変えた",
         paths: [".github/workflows/ci.yml"],
       },
       {
+        kind: "closing_reference",
         reason:
           "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12", "acme/api#3"],
       },
       {
+        kind: "agent_instructions",
         reason: "エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた",
         paths: ["CLAUDE.md"],
       },
@@ -238,6 +322,7 @@ describe("reviewFlags", () => {
       }),
     ).toEqual([
       {
+        kind: "closing_reference",
         reason:
           "コミットのメッセージに閉じる語があり、マージすると Issue か PR が閉じる",
         paths: ["#12"],
@@ -253,6 +338,7 @@ describe("reviewFlags", () => {
       }),
     ).toEqual([
       {
+        kind: "unread_commits",
         reason: "コミットのメッセージが長く、閉じる語をすべては読めていない",
         paths: ["bbbbbbb"],
       },
