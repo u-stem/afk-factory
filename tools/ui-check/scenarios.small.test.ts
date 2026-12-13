@@ -31,6 +31,7 @@ import {
   INVESTIGATION_PLAIN_RESULT_PATH,
   INVESTIGATION_RESULT_PATH,
   INVESTIGATION_RUNS_PATH,
+  ISSUE_CHANGES_RUNS_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_NO_CHANGE_DONE_RUNS_PATH,
@@ -132,8 +133,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 460 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(460);
+  test("takes 464 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(464);
   });
 
   test("never takes the same shot twice", () => {
@@ -218,6 +219,7 @@ describe("buildScenarios", () => {
     ISSUE_ITEM_PATH,
     ISSUE_UNDECIDED_ITEM_PATH,
     ISSUE_CLOSED_RUNS_PATH,
+    ISSUE_CHANGES_RUNS_PATH,
     REVISED_ITEM_PATH,
     REVISED_RUNS_PATH,
     FAILED_REVISION_RUNS_PATH,
@@ -418,7 +420,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(446);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(450);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -463,6 +465,7 @@ describe("resolvePath", () => {
     [ISSUE_ITEM_PATH, "/items/0190-issue"],
     [ISSUE_UNDECIDED_ITEM_PATH, "/items/0190-issue-undecided"],
     [ISSUE_CLOSED_RUNS_PATH, "/items/0190-issue-closed/runs"],
+    [ISSUE_CHANGES_RUNS_PATH, "/items/0190-issue/runs"],
     [REVISED_ITEM_PATH, "/items/0190-revised"],
     [REVISED_RUNS_PATH, "/items/0190-revised/runs"],
     [FAILED_REVISION_RUNS_PATH, "/items/0190-failed-revision/runs"],

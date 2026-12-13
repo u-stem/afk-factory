@@ -35,6 +35,7 @@ import type { SeededIds } from "./scenarios";
 import {
   CI_FILES_WORK_ITEM,
   GITHUB_COMMENTS,
+  ISSUE_CHANGES,
   ISSUE_STOP_ITEMS,
   ISSUE_WORK_ITEMS,
   MCP_WORK_ITEM,
@@ -1294,10 +1295,15 @@ async function endReviews(
   ]);
 }
 
-// 作業項目1件の状態と、中止の理由。
+// 作業項目1件の状態と、中止の理由と、元の Issue の変化。
 const itemStateSchema = z.object({
   status: z.string(),
   cancelReason: z.string().nullable(),
+  issue: z
+    .object({
+      changes: z.object({ newComments: z.number() }).nullable(),
+    })
+    .nullable(),
 });
 
 /**
@@ -1308,6 +1314,7 @@ const itemStateSchema = z.object({
  * 足した項目は待機中で、プロダクトを決めた項目と、プロダクトを未定にした項目と、後で閉じる Issue の項目になる。着手の流れには、手を触れない。
  * 閉じる Issue は、偽の gh の置き場で `CLOSED` にする。「Issue からの追加」を切って入れ直し、間隔を待たずに回を流させる。
  * 回が、閉じられた Issue の項目を、着手する前に中止にする。理由(`cancelReason`)が `issue_closed` なのも確かめる。
+ * 同じ回の前に、プロダクトを決めた項目の Issue に、足した後の本文の編集とコメントを置く(`ISSUE_CHANGES`)。回が、その変化も見つける。
  *
  * @returns 足した3つの項目の ID。
  * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
@@ -1372,6 +1379,20 @@ async function addIssueItems(
       await Bun.sleep(POLL_INTERVAL_MS);
     }
   })();
+  // 足した後に、プロダクトを決めた項目の Issue の本文が編集され、コメントが付いたことにする。時刻は、足した後でなければ数えない。
+  const now = Date.now();
+  await writeIssues(fakes, decided.repository, [
+    {
+      ...decided.issue,
+      changes: {
+        lastEditedAt: new Date(now + 1000).toISOString(),
+        comments: ISSUE_CHANGES.comments.map((comment, index) => ({
+          ...comment,
+          createdAt: new Date(now + 2000 + index * 1000).toISOString(),
+        })),
+      },
+    },
+  ]);
   // 閉じた Issue は、ラベルを付けた Issue の一覧から外れる。切って入れ直すと、サーバーが、間隔を待たずに回を流す。
   await writeIssues(fakes, closed.repository, [
     { ...closed.issue, state: "CLOSED" },
@@ -1391,11 +1412,34 @@ async function addIssueItems(
           `Expected the item of the closed Issue to be canceled for the closed Issue, got ${JSON.stringify(state)}`,
         );
       }
-      return added;
+      break;
     }
     if (performance.now() > deadline) {
       throw new Error(
         `Timed out after ${WAIT_LIMIT_MS} ms waiting for the item of the closed Issue to be canceled: ${JSON.stringify(state)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+  // 同じ回が、足した後の変化も見つける。ファクトリーが書いたコメントは数えず、2件になる。
+  for (;;) {
+    const response = await call(
+      baseUrl,
+      "GET",
+      `api/work-items/${added.decided}`,
+    );
+    const changes = itemStateSchema.parse(await response.json()).issue?.changes;
+    if (changes !== null && changes !== undefined) {
+      if (changes.newComments !== 2) {
+        throw new Error(
+          `Expected the Issue to have 2 new comments without the one of the factory, got ${JSON.stringify(changes)}`,
+        );
+      }
+      return added;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the changes of the Issue to be found`,
       );
     }
     await Bun.sleep(POLL_INTERVAL_MS);

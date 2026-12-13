@@ -200,6 +200,37 @@ export const ISSUE_WORK_ITEMS = {
 } as const;
 
 /**
+ * 足した後に起きた、`ISSUE_WORK_ITEMS.decided` の Issue の変化の見本。本文の編集と、コメント3件である。
+ *
+ * - `other`: ほかの人のコメント。知らせに数える
+ * - `viewer`: ログインしているユーザー自身が書いた、ふつうのコメント。知らせに数える
+ * - `factory`: ファクトリーが足したことを知らせたコメント(1行目が `[自動返信]`)。知らせに数えない
+ *
+ * 知らせは「本文が編集され、新しいコメントが 2 件あります」になる。
+ * 時刻は、足した後でなければ数えないので、流し方(`flow.ts`)が、足した後の時刻を付ける。
+ * ここには、文だけを置く。画面には、文が出ない。出ないことを、撮影で確かめる。
+ */
+export const ISSUE_CHANGES = {
+  comments: [
+    {
+      id: "IC_blog_web_14_notice",
+      author: "viewer",
+      body: "[自動返信]\nafk-factory がこの Issue を作業項目として足しました。",
+    },
+    {
+      id: "IC_blog_web_14_other",
+      author: "other",
+      body: "タグは、複数選べるようにしたい。",
+    },
+    {
+      id: "IC_blog_web_14_viewer",
+      author: "viewer",
+      body: "選んだタグの数は、URL の長さの上限に収める。",
+    },
+  ],
+} as const;
+
+/**
  * 変更は要らないと結論して止まる、GitHub の Issue の見本。`STOP_ITEMS` の題で、偽の claude が見分ける。
  *
  * - `unchanged`: store-api の Issue。手つかずで入力待ちになり、カードに「元の Issue も閉じる」が出る。入力待ちのまま残す

@@ -237,6 +237,9 @@ export const ISSUE_ITEM_PATH = "/items/:issue-id";
 /** GitHub の Issue から足した(プロダクトが未定の)項目の、詳細の画面の置き場のパス。同じラベルを分け合うリポジトリの Issue を撮るため。 */
 export const ISSUE_UNDECIDED_ITEM_PATH = "/items/:issue-undecided-id";
 
+/** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目で、足した後に本文が編集され、コメントが付いた項目の、状況のタブの置き場のパス。元の Issue の変更の知らせを撮るため。 */
+export const ISSUE_CHANGES_RUNS_PATH = "/items/:issue-changes-id/runs";
+
 /** GitHub の Issue から足した項目のうち、着手する前に Issue が閉じられて、ファクトリーが中止にした項目の、状況のタブの置き場のパス。中止の理由の帯を撮るため。 */
 export const ISSUE_CLOSED_RUNS_PATH = "/items/:issue-closed-id/runs";
 
@@ -317,6 +320,7 @@ const PATHS = [
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
+  ISSUE_CHANGES_RUNS_PATH,
   "/settings",
   "/settings/agent",
   "/settings/github",
@@ -767,6 +771,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.issueUndecidedItem}`;
     case ISSUE_CLOSED_RUNS_PATH:
       return `/items/${ids.issueClosedItem}/runs`;
+    case ISSUE_CHANGES_RUNS_PATH:
+      return `/items/${ids.issueItem}/runs`;
     default:
       return path;
   }

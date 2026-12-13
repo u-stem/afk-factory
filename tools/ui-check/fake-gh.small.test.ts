@@ -27,8 +27,12 @@ import {
   hasLabel,
   isCommentContentQuery,
   isCommentMetaQuery,
+  isIssueChangesQuery,
+  isIssueCommentBodiesQuery,
   isIssuesQuery,
   isIssueStatesQuery,
+  issueChangesAnswer,
+  issueCommentBodiesAnswer,
   issuesAnswer,
   issuesPath,
   issueStatesAnswer,
@@ -1515,6 +1519,128 @@ describe("the state of an Issue", () => {
       data: {
         nodes: [{ __typename: "Issue", id: "I_1", state: "CLOSED" }, null],
       },
+    });
+  });
+
+  describe("the changes of an Issue after it was added", () => {
+    const CHANGES = {
+      lastEditedAt: "2026-12-13T09:00:00.000Z",
+      comments: [
+        {
+          id: "IC_1",
+          createdAt: "2026-12-13T09:01:00.000Z",
+          author: "other" as const,
+          body: "Others can comment.",
+        },
+        {
+          id: "IC_2",
+          createdAt: "2026-12-13T09:02:00.000Z",
+          author: "viewer" as const,
+          body: "The viewer can comment.",
+        },
+      ],
+    };
+    const ENTRY = {
+      id: "I_1",
+      repository: "acme/blog",
+      number: 1,
+      state: "OPEN" as const,
+      changes: CHANGES,
+    };
+
+    test("takes the query that asks for the comments of the newest", () => {
+      expect(
+        isIssueChangesQuery(
+          "query($ids: [ID!]!) { viewer { id } nodes(ids: $ids) { __typename ... on Issue { id comments(last: 100) { nodes { id } } } } }",
+        ),
+      ).toBe(true);
+    });
+
+    test("does not take the query that reads the state for it", () => {
+      expect(
+        isIssueChangesQuery(
+          "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }",
+        ),
+      ).toBe(false);
+    });
+
+    test("takes the query that reads the bodies of the comments", () => {
+      expect(
+        isIssueCommentBodiesQuery(
+          "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id body } } }",
+        ),
+      ).toBe(true);
+    });
+
+    test("does not take the query that reads the content of the comments of a pull request for it", () => {
+      expect(
+        isIssueCommentBodiesQuery(
+          "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id updatedAt body } } }",
+        ),
+      ).toBe(false);
+    });
+
+    test("answers the times and who wrote the comments, and no text", () => {
+      const answer = issueChangesAnswer(["I_1"], [ENTRY]).stdout;
+
+      expect(answer).not.toContain("comment.");
+    });
+
+    test("answers the time of the last edit and the comments", () => {
+      expect(
+        JSON.parse(issueChangesAnswer(["I_1"], [ENTRY]).stdout),
+      ).toMatchObject({
+        data: {
+          nodes: [
+            {
+              id: "I_1",
+              lastEditedAt: "2026-12-13T09:00:00.000Z",
+              comments: {
+                nodes: [
+                  { id: "IC_1", author: { id: "U_other" } },
+                  { id: "IC_2", author: { id: "U_viewer" } },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    test("answers an Issue without changes with no edit and no comment", () => {
+      expect(
+        JSON.parse(
+          issueChangesAnswer(["I_1"], [{ ...ENTRY, changes: undefined }])
+            .stdout,
+        ),
+      ).toMatchObject({
+        data: {
+          nodes: [{ lastEditedAt: null, comments: { nodes: [] } }],
+        },
+      });
+    });
+
+    test("answers null for an Issue that it does not have", () => {
+      expect(
+        JSON.parse(issueChangesAnswer(["I_9"], [ENTRY]).stdout),
+      ).toMatchObject({ data: { nodes: [null] } });
+    });
+
+    test("answers the body of a comment that it has and null for the others", () => {
+      expect(
+        JSON.parse(issueCommentBodiesAnswer(["IC_2", "IC_9"], [ENTRY]).stdout),
+      ).toEqual({
+        data: {
+          nodes: [
+            {
+              __typename: "IssueComment",
+              id: "IC_2",
+              body: "The viewer can comment.",
+            },
+            null,
+          ],
+        },
+      });
     });
   });
 
