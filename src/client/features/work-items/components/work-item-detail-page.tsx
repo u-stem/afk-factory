@@ -179,6 +179,8 @@ const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
 
 // 属性の1行の、ラベルと値。
 // ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
+// ラベルは、広い幅で折り返すことがある(下の `Properties`)。1行目の中央を値の中央(上の余白の4px + 最小の高さの残り28pxの半分)にそろえるため、
+// 行の高さを 18px に決め、上に 5px の余白を取る。1行でも2行でも、1行目の位置が変わらない。
 // `stacked` の値は、行を上から積む。1行目は、子が自分で最小の高さを持ち、ラベルと中央をそろえる。
 // 行どうしの間隔は、`dl` の gap ではなく、ラベルと値の上の余白(pt-1)で取る。
 // 高さごと出し入れする行(`RevealedProperty`)で、間隔も高さと一緒に動かすため。gap は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶ。
@@ -193,8 +195,10 @@ function PropertyTerms({
 }) {
   return (
     <>
-      <dt className="flex min-h-8 items-center pt-1 text-muted-foreground">
-        {label}
+      <dt className="min-h-8 pt-1 text-muted-foreground">
+        <span className="mt-1.25 block leading-4.5 whitespace-nowrap @3xl:whitespace-normal">
+          <Phrases text={label} />
+        </span>
       </dt>
       <dd
         className={
@@ -682,7 +686,9 @@ function OriginLink({ origin }: { origin: OriginReference }) {
   );
 }
 
-// ラベルの列の幅は、いちばん長いラベルに合わせる。値の左端が、どの行でもそろう。
+// ラベルの列の幅は、広い幅(右の欄)では、全角5文字分(5em)に決める。値の左端と幅が、どの項目でも同じになる。
+// 5文字より長いラベル(「見つかった不具合」)は、文節の切れ目(「見つかった」と「不具合」の間)で折り返す。
+// 狭い幅(欄が上に積まれる)では、いちばん長いラベルに合わせ、折り返さない。値の左端が、どの行でもそろう。
 // 行の高さは、間隔ではなく最小の高さで取る。値が折り返したときだけ、その行が伸びるようにするため。
 function Properties({
   item,
@@ -705,7 +711,7 @@ function Properties({
   const origin = item.issue ?? item.pullRequest;
   return (
     // 行どうしの間隔は、各行の上の余白で取る(PropertyTerms)。最初の行の上の余白は、負の余白で打ち消す。
-    <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px]">
+    <dl className="-mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 text-[13px] @3xl:grid-cols-[5em_minmax(0,1fr)]">
       <Property label="番号">
         <span className="tabular-nums">
           {formatWorkItemNumber(item.number)}
