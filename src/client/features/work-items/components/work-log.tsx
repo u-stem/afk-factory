@@ -482,7 +482,8 @@ function EntryRowView({
     // `data-log-entry` は、リンクで着いたとき、最後の文へ移る先(`revealTargetOf`)を見つける印である。
     <m.li
       data-log-entry={entry.id}
-      className="-mx-2 overflow-clip px-2"
+      // 上の余白(`scroll-mt-6`)は、リンクで着いたとき、文の上端が画面の上端に付かないようにする(調査結果の見出しと同じ)。
+      className="-mx-2 scroll-mt-6 overflow-clip px-2"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
@@ -753,6 +754,7 @@ export function WorkLogView({
   const revealedRun = useRef<string | null>(null);
   const reveal = revealTargetOf({
     focusLast,
+    loaded: log !== null,
     revealedRunId: revealedRun.current,
     runId,
     entries,
@@ -773,22 +775,26 @@ export function WorkLogView({
   // リンクで着いたとき、最初の描画で開いた区切りを、状態の表へ書き、最後の文が見える位置へ移る。
   // 区切りは、描く時点で開いているので、高さの動きはなく、移る位置は描いた直後に決まる。
   // 移る動きは付けない(`behavior: "instant"`)。書いた後の描画から `reveal` は null になり、人が閉じれば閉じたままになる。
-  // 移るのは、motion が行の高さを測り終えた後にする。測るとき、motion は、測り始めのスクロールの位置へ戻すので(`height: "auto"` への動き)、
-  // 描いた直後に移っても、その位置に打ち消される。測りは次の枠の描画の前に終わる。それより後の枠の、描いた後(`postRender`)に移る。
+  // 移る先の文がなければ(`entryId` が null)、先頭へ移る。状況のタブで見ていた位置(`resetScroll={false}`)のまま、ログの途中に着かないため。
+  // 移るのは2回である。描いた直後に1回移り、描いた直後の枠の間に、前の位置が見えないようにする。
+  // もう1回は、後の枠の描画の後(`postRender`)である。描いた直後だけだと、先頭に戻ったため(理由は `docs/ui/detail.md` の「作業ログのタブ」にある)。
   useLayoutEffect(() => {
     if (reveal === null) return;
     revealedRun.current = runId;
     if (reveal.sectionId !== null) {
       onToggle(logSectionKey(runId, reveal.sectionId), true);
     }
-    const target = `[data-log-entry="${CSS.escape(reveal.entryId)}"]`;
-    frame.postRender(() =>
-      frame.postRender(() =>
-        document
-          .querySelector(target)
-          ?.scrollIntoView({ block: "start", behavior: "instant" }),
-      ),
-    );
+    const target =
+      reveal.entryId === null
+        ? null
+        : `[data-log-entry="${CSS.escape(reveal.entryId)}"]`;
+    const move = () => {
+      const row = target === null ? null : document.querySelector(target);
+      if (row === null) window.scrollTo({ top: 0, behavior: "instant" });
+      else row.scrollIntoView({ block: "start", behavior: "instant" });
+    };
+    move();
+    frame.postRender(() => frame.postRender(move));
   });
   useFollowBottom({
     runId: run?.id ?? null,

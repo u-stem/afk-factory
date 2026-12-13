@@ -1323,6 +1323,7 @@ describe("revealTargetOf", () => {
   ];
   const ask = {
     focusLast: true,
+    loaded: true,
     revealedRunId: null,
     runId: "run-1",
     entries,
@@ -1356,13 +1357,20 @@ describe("revealTargetOf", () => {
     );
   });
 
-  test("does nothing for a log without a statement", () => {
+  test("goes to the top for a log that is read but has no statement", () => {
     expect(
       revealTargetOf({ ...ask, entries: [launchEntry("0:0"), tool(null)] }),
-    ).toBeNull();
+    ).toEqual({ entryId: null, sectionId: null });
+  });
+
+  test("goes to the top for a log that is read but empty", () => {
+    expect(revealTargetOf({ ...ask, entries: [] })).toEqual({
+      entryId: null,
+      sectionId: null,
+    });
   });
 
   test("does nothing while the log is not read", () => {
-    expect(revealTargetOf({ ...ask, entries: [] })).toBeNull();
+    expect(revealTargetOf({ ...ask, loaded: false, entries: [] })).toBeNull();
   });
 });

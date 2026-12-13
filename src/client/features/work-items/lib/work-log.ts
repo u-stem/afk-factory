@@ -351,9 +351,9 @@ export function parseLogAt(value: unknown): "last" | undefined {
   return value === "last" ? "last" : undefined;
 }
 
-/** リンクで着いたときに、見せる文の件と、それを含む区切り。`sectionId` は区切りの起動の件の鍵で、最初の起動より前の件なら null。 */
+/** リンクで着いたときに、移る先。`entryId` は見せる文の件の鍵で、移る先の文がなければ null(先頭へ移る)。`sectionId` は、その文を含む区切りの起動の件の鍵で、最初の起動より前の件と、文がないときは null。 */
 export type RevealTarget = {
-  readonly entryId: string;
+  readonly entryId: string | null;
   readonly sectionId: string | null;
 };
 
@@ -362,21 +362,24 @@ export type RevealTarget = {
  *
  * 最後の文は、リンクの文言(「エージェントが最後に書いた文」)に合わせて、いちばん後ろの、入れ子でない文である。
  * 実行ごとに1回だけ移る。人が後から区切りを閉じたり、スクロールしたりしても、読み直しで引き戻さないため。
- * 件が読めていないときと、文がないときは何もしない。読めた後の描画で、あらためて決まる。
+ * 件が読めていないときは何もしない。読めた後の描画で、あらためて決まる。
+ * 件が読めていて、文がないとき(件がない、長すぎて読めていない、道具の件だけ)は、先頭へ移る。
+ * 前に見ていた位置(状況のタブの位置)のまま、ログの途中に着かないため。
  *
- * @param input `focusLast` は問い合わせ `at` が最後の文を求めているか。`revealedRunId` は、もう移った実行の ID(まだなら null)。`runId` は見せている実行の ID。`entries` は作業ログの件。
- * @returns 見せる文の件と区切り。何もしないときは null。
+ * @param input `focusLast` は問い合わせ `at` が最後の文を求めているか。`loaded` は作業ログを読めているか。`revealedRunId` は、もう移った実行の ID(まだなら null)。`runId` は見せている実行の ID。`entries` は作業ログの件。
+ * @returns 移る先。何もしないときは null。
  */
 export function revealTargetOf(input: {
   readonly focusLast: boolean;
+  readonly loaded: boolean;
   readonly revealedRunId: string | null;
   readonly runId: string;
   readonly entries: readonly WorkLogEntry[];
 }): RevealTarget | null {
-  const { focusLast, revealedRunId, runId, entries } = input;
-  if (!focusLast || revealedRunId === runId) return null;
+  const { focusLast, loaded, revealedRunId, runId, entries } = input;
+  if (!focusLast || !loaded || revealedRunId === runId) return null;
   const last = lastStatementOf(entries);
-  if (last === undefined) return null;
+  if (last === undefined) return { entryId: null, sectionId: null };
   const section = logBlocksOf(entries).sections.find((candidate) =>
     candidate.members.some((member) => member.entry.id === last.id),
   );
