@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGetProduct } from "@/server/application/get-product";
+import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
 import type { RepoConfigRead } from "@/server/application/ports/repo-config";
 import type { ExtensionCheckOutcome } from "@/server/application/product-extension-checks";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -55,9 +56,23 @@ function settingsOf(
   return { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, issueLabelPrefix }) };
 }
 
+// 登録したリポジトリごとの、終わっていない初期設定の項目の有無。
+function setupsOf(inProgress: readonly string[]): ListRepositorySetups {
+  return () =>
+    PRODUCT.repositories.map((repository) => ({
+      productId: PRODUCT.id,
+      repository: repository.fullName,
+      config: "missing",
+      setupInProgress: inProgress.includes(repository.fullName),
+    }));
+}
+
+const NO_SETUPS: ListRepositorySetups = () => [];
+
 function setUp(
   configs = configsOf(undefined),
   lastCheck: RepositoryCheck | null = null,
+  setups: ListRepositorySetups = NO_SETUPS,
 ) {
   return createGetProduct({
     repository: {
@@ -71,6 +86,7 @@ function setUp(
     settings: settingsOf(),
     configs,
     extensionChecks: { last: () => undefined },
+    setups,
   });
 }
 
@@ -85,6 +101,7 @@ describe("createGetProduct", () => {
           fullName: "acme/blog-web",
           githubId: null,
           configMissing: false,
+          setupInProgress: false,
           blocker: null,
         },
         {
@@ -92,6 +109,7 @@ describe("createGetProduct", () => {
           fullName: "acme/blog-api",
           githubId: "R_2",
           configMissing: false,
+          setupInProgress: false,
           blocker: null,
         },
       ],
@@ -117,6 +135,7 @@ describe("createGetProduct", () => {
         settings: settingsOf(),
         configs: configsOf(undefined),
         extensionChecks: { last: () => last },
+        setups: NO_SETUPS,
       })("product-a");
     }
 
@@ -193,6 +212,7 @@ describe("createGetProduct", () => {
             return undefined;
           },
         },
+        setups: NO_SETUPS,
       })("product-a");
 
       expect(asked).toEqual(["R_kit"]);
@@ -257,6 +277,25 @@ describe("createGetProduct", () => {
     });
   });
 
+  test("tells which repository has an unfinished setup item", () => {
+    const detail = setUp(
+      configsOf({ kind: "missing" }),
+      null,
+      setupsOf(["acme/blog-api"]),
+    )("product-a");
+
+    expect(detail?.repositories.map((row) => row.setupInProgress)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  test("tells no setup item is in progress for a repository the setups do not list", () => {
+    const detail = setUp(configsOf({ kind: "missing" }))("product-a");
+
+    expect(detail?.repositories[0]?.setupInProgress).toBe(false);
+  });
+
   test("does not tell the config file is missing while the repository cannot be used", () => {
     const detail = setUp(configsOf({ kind: "missing" }), {
       result: "archived",
@@ -281,6 +320,7 @@ describe("createGetProduct", () => {
         settings: settingsOf(options.factoryPrefix),
         configs: configsOf(undefined),
         extensionChecks: { last: () => undefined },
+        setups: NO_SETUPS,
       })("product-a")?.issueLabel;
     }
 
@@ -329,6 +369,7 @@ describe("createGetProduct", () => {
         settings: settingsOf(),
         configs: configsOf(undefined),
         extensionChecks: { last: () => undefined },
+        setups: NO_SETUPS,
       })("product-a");
 
       expect(detail?.issueLabel.prefix).toBeNull();

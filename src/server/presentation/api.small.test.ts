@@ -2811,6 +2811,7 @@ describe("GET /api/products/:id", () => {
             fullName: "acme/blog-web",
             githubId: null,
             configMissing: false,
+            setupInProgress: false,
             blocker: {
               kind: "access",
               reason: "no_push",
@@ -2844,6 +2845,7 @@ describe("GET /api/products/:id", () => {
             fullName: "acme/blog-web",
             githubId: null,
             configMissing: false,
+            setupInProgress: false,
             blocker: {
               kind: "access",
               reason: "no_push",
@@ -2978,6 +2980,7 @@ describe("GET /api/products/:id", () => {
             fullName: "acme/blog-web",
             githubId: null,
             configMissing: true,
+            setupInProgress: false,
             blocker: null,
           },
         ],
@@ -2996,6 +2999,41 @@ describe("GET /api/products/:id", () => {
 
     expect(result.body).toMatchObject({
       repositories: [{ configMissing: true }],
+    });
+  });
+
+  test("returns whether a setup item of a repository is unfinished", async () => {
+    const useCases = fakeUseCases({
+      getProduct: (id) => ({
+        id,
+        name: "ブログ",
+        createdAt: CREATED_AT,
+        updatedAt: UPDATED_AT,
+        repositories: [
+          {
+            id: REPOSITORY_ID,
+            fullName: "acme/blog-web",
+            githubId: null,
+            configMissing: true,
+            setupInProgress: true,
+            blocker: null,
+          },
+        ],
+        extension: null,
+        issueLabel: {
+          prefix: null,
+          name: "afk-agent",
+          factoryPrefix: "afk",
+          shared: [],
+        },
+        workItemCount: 0,
+      }),
+    });
+
+    const result = await send(useCases, `/api/products/${ID}`);
+
+    expect(result.body).toMatchObject({
+      repositories: [{ setupInProgress: true }],
     });
   });
 
