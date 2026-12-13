@@ -146,7 +146,7 @@ describe("chartModel", () => {
     ]);
   });
 
-  test("writes the year again where the year changes", () => {
+  test("never writes a year in a label under a slot", () => {
     const across: MetricsSeries = {
       by: "day",
       buckets: [
@@ -154,10 +154,15 @@ describe("chartModel", () => {
         bucket("2026-01-01", "2026-01-01", 0, 0),
       ],
     };
-    expect(chartModel(across, TODAY).dayLabels).toEqual([
-      "2025年12月31日",
-      "1月1日",
-    ]);
+    expect(chartModel(across, TODAY).dayLabels).toEqual(["12月31日", "1月1日"]);
+  });
+
+  test("keeps the year in the readout of a day in another year", () => {
+    const across: MetricsSeries = {
+      by: "day",
+      buckets: [bucket("2025-12-31", "2025-12-31", 0, 0)],
+    };
+    expect(chartModel(across, TODAY).bars[0]?.label).toBe("2025年12月31日");
   });
 
   test("labels only the ends of a long series of days", () => {

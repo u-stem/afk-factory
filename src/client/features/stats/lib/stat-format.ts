@@ -37,8 +37,11 @@ function countText({ numerator, denominator }: Ratio): string {
   return `${numerator} / ${denominator}`;
 }
 
+// 百分率にする。一部だけのときは、1 から 99 に収める。199 / 200 が「100%」に、1 / 200 が「0%」に丸まると、全部か 1 件もないように読めるため。
 function percent({ numerator, denominator }: Ratio): number {
-  return Math.round((numerator / denominator) * 100);
+  const rounded = Math.round((numerator / denominator) * 100);
+  const partial = numerator > 0 && numerator < denominator;
+  return partial ? Math.min(99, Math.max(1, rounded)) : rounded;
 }
 
 /**

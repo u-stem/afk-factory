@@ -6,7 +6,7 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import {
-  parseStatsPeriod,
+  periodChangeHandler,
   STATS_PERIOD_LABELS,
   STATS_PERIODS,
   type StatsPeriod,
@@ -25,13 +25,7 @@ export function PeriodSelect({
   onChange: (period: StatsPeriod) => void;
 }) {
   return (
-    <Select
-      value={period}
-      onValueChange={(next) => {
-        const parsed = parseStatsPeriod(next);
-        if (parsed !== undefined) onChange(parsed);
-      }}
-    >
+    <Select value={period} onValueChange={periodChangeHandler(onChange)}>
       <SelectTrigger size="sm" aria-label="期間" className="text-[13px]">
         <SelectValue />
       </SelectTrigger>

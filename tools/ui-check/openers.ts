@@ -237,7 +237,7 @@ const WAIT_FOR_MENU = `Promise.race([
 // 選ぶと、グラフの上の読み出しに、区切りの数が出る。
 async function pickLastStatsSlot(view: Bun.WebView): Promise<void> {
   const json = await view.evaluate(`(() => {
-    const slots = document.querySelectorAll("[data-slot-index]");
+    const slots = document.querySelectorAll("[data-slot-since]");
     const last = slots[slots.length - 1];
     if (!last) return null;
     last.scrollIntoView({ block: "center" });

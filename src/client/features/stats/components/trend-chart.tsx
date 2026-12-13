@@ -6,10 +6,12 @@ import type { ChartModel } from "@/client/features/stats/lib/stats-chart";
  * 区切りごとの、終わった PR の棒グラフ。指した区切りと、キーで選んだ区切りの数を、上の読み出しに出す。
  *
  * 見た目は `TrendChartView` が持つ。ここは、選んでいる区切りの状態だけを持つ。
- * 期間を替えても、区切りの数が同じなら、選びは残る。数が替わったら、外れる。
+ * 選びは、区切りの始まりの日で持つ。読み直した後も、同じ日を指す。その日の区切りがなくなったら、外れる。
  */
 export function TrendChart({ model }: { model: ChartModel }) {
-  const { selected, handlers } = useChartSelection(model.bars.length);
+  const { selected, handlers } = useChartSelection(
+    model.bars.map((bar) => bar.since),
+  );
   return (
     <TrendChartView model={model} selected={selected} handlers={handlers} />
   );

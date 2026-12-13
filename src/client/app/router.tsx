@@ -33,12 +33,12 @@ import { AppearanceSettings } from "@/client/features/settings/components/appear
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
-import { fetchStats } from "@/client/features/stats/api/stats-api";
+import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
   DEFAULT_STATS_PERIOD,
-  parseStatsPeriod,
   periodSearchValue,
+  readStatsSearch,
   type StatsPeriod,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
@@ -448,25 +448,17 @@ const workItemLogRoute = createRoute({
   },
 });
 
-// 統計の画面の、URL の問い合わせ。`period` は数える期間で、省くか読めない値なら、既定の期間(`DEFAULT_STATS_PERIOD`)で読む。
-// 既定の期間は、問い合わせに書かない(`periodSearchValue`)。既定の期間を指す URL が、2つにならないため。
-// 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
-function validateStatsSearch(search: Record<string, unknown>): {
-  period?: StatsPeriod | undefined;
-} {
-  return { period: periodSearchValue(parseStatsPeriod(search["period"])) };
-}
-
+// 統計の画面の、URL の問い合わせ(`readStatsSearch`)。
 // 期間の数字は、期間の終わり(今日)を、読むたびに決める。日付をまたいで開いたままでも、次の読み直しで今日になる。
 const loadStats = reloadSafe(
-  (period: StatsPeriod) => fetchStats(statsRange(period, Date.now())),
+  (period: StatsPeriod) => fetchStatsCached(statsRange(period, Date.now())),
   (period) => period,
 );
 
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
-  validateSearch: validateStatsSearch,
+  validateSearch: readStatsSearch,
   loaderDeps: ({ search }) => ({
     period: search.period ?? DEFAULT_STATS_PERIOD,
   }),

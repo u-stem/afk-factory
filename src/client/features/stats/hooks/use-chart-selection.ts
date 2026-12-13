@@ -6,57 +6,56 @@ import {
 
 import type { ChartHandlers } from "@/client/features/stats/components/trend-chart-view";
 import {
-  selectionAfterKey,
-  slotIndexOf,
+  reduceSelection,
+  selectedIndexOf,
+  type SelectionEvent,
 } from "@/client/features/stats/lib/chart-selection";
 
-// 指した要素から、区切りの枠(`data-slot-index`)を探して、その位置を返す。
-function slotUnder(
-  event: ReactPointerEvent<HTMLElement>,
-  count: number,
-): number | undefined {
+// 指した要素から、区切りの枠(`data-slot-since`)を探して、区切りの始まりの日を返す。枠の外では undefined。
+function sinceUnder(event: ReactPointerEvent<HTMLElement>): string | undefined {
   const target = event.target;
   if (!(target instanceof Element)) return undefined;
-  return slotIndexOf(
-    target.closest<HTMLElement>("[data-slot-index]")?.dataset["slotIndex"],
-    count,
-  );
+  return target.closest<HTMLElement>("[data-slot-since]")?.dataset["slotSince"];
 }
 
 /**
  * 棒グラフで選んでいる区切りと、その選びを替える操作を持つ。
  *
- * - 指す(ポインターが枠の上を動く)と押す(タッチを含む): 指した区切りの枠を選ぶ。枠の外なら、そのままにする
- * - ポインターが外へ出る: 選びを外す。ただし、タッチでは外さない。指を離した直後に、読み出しが消えるため
- * - キー: 左右の矢印、Home、End、Escape(`selectionAfterKey`)
- * - フォーカスが外れる: 選びを外す。タッチで選んだ読み出しも、ほかを押せば消える
+ * 判断は `reduceSelection` が持ち、ここは、出来事を渡して、答えを状態に置くだけである。
+ * 選びは、区切りの始まりの日で持つ。数字を読み直した後に、位置が別の日を指さないようにするため。
+ * その日の区切りが並びからなくなったら、選びを捨てる。区切りの数がまた増えても、古い選びが戻らないようにするため。
  *
- * @param count 区切りの数。
+ * @param sinces 区切りの始まりの日の並び。古い順。
  * @returns 選んでいる区切りの位置(なければ undefined)と、グラフに付ける関数。
  */
-export function useChartSelection(count: number): {
+export function useChartSelection(sinces: readonly string[]): {
   selected: number | undefined;
   handlers: ChartHandlers;
 } {
-  const [chosen, setChosen] = useState<number | undefined>(undefined);
-  // 期間を替えて区切りの数が変わったら、選びを外す。範囲の外の区切りを指さないため。
-  const selected = chosen !== undefined && chosen < count ? chosen : undefined;
-  const select = (event: ReactPointerEvent<HTMLElement>) => {
-    const index = slotUnder(event, count);
-    if (index !== undefined) setChosen(index);
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const selected = selectedIndexOf(chosen, sinces);
+  if (chosen !== undefined && selected === undefined) setChosen(undefined);
+  const apply = (event: SelectionEvent) => {
+    const result = reduceSelection(chosen, event, sinces);
+    setChosen(result.selected);
+    return result.handled;
+  };
+  const point = (event: ReactPointerEvent<HTMLElement>) => {
+    apply({ type: "point", since: sinceUnder(event) });
   };
   const handlers: ChartHandlers = {
-    onPointerMove: select,
-    onPointerDown: select,
+    onPointerMove: point,
+    onPointerDown: point,
     onPointerLeave: (event) => {
-      if (event.pointerType !== "touch") setChosen(undefined);
+      apply({ type: "leave", pointerType: event.pointerType });
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      const result = selectionAfterKey(selected, event.key, count);
-      if (result.handled) event.preventDefault();
-      setChosen(result.selected);
+      const handled = apply({ type: "key", pressed: event });
+      if (handled) event.preventDefault();
     },
-    onBlur: () => setChosen(undefined),
+    onBlur: () => {
+      apply({ type: "blur" });
+    },
   };
   return { selected, handlers };
 }

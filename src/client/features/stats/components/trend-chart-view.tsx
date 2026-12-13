@@ -111,7 +111,7 @@ export function TrendChartView({
             {model.bars.map((item, index) => (
               <div
                 key={item.since}
-                data-slot-index={index}
+                data-slot-since={item.since}
                 className={cn(
                   "flex h-full min-w-0 flex-1 items-end justify-center rounded-sm",
                   selected === index && "bg-muted-foreground/10",

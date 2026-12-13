@@ -55,6 +55,18 @@ describe("ratioTile", () => {
     );
   });
 
+  test.each([
+    ["almost all", { numerator: 199, denominator: 200 }, "99"],
+    ["almost none", { numerator: 1, denominator: 200 }, "1"],
+    ["none", { numerator: 0, denominator: 8 }, "0"],
+    ["all", { numerator: 8, denominator: 8 }, "100"],
+  ])(
+    "never rounds a partial count to 0 or 100 (%s)",
+    (_case, ratio, amount) => {
+      expect(ratioTile(ratio, "PR").value[0]?.text).toBe(amount);
+    },
+  );
+
   test("starts the percentage at the threshold", () => {
     expect(ratioTile({ numerator: 1, denominator: 5 }, "実行").detail).toBe(
       "実行 1 / 5",
@@ -70,6 +82,18 @@ describe("ratioRowText", () => {
   ])("writes the ratio (%s)", (_case, ratio, text) => {
     expect(ratioRowText(ratio)).toBe(text);
   });
+});
+
+describe("ratioRowText for edges", () => {
+  test.each([
+    ["almost all", { numerator: 199, denominator: 200 }, "99%（199 / 200）"],
+    ["almost none", { numerator: 1, denominator: 200 }, "1%（1 / 200）"],
+  ])(
+    "clamps the percentage the same way as the tile (%s)",
+    (_case, ratio, text) => {
+      expect(ratioRowText(ratio)).toBe(text);
+    },
+  );
 });
 
 describe("durationText", () => {

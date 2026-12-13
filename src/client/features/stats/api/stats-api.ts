@@ -1,5 +1,9 @@
 import { hc } from "hono/client";
 
+import {
+  createStatsCache,
+  STATS_CACHE_TTL_MS,
+} from "@/client/features/stats/lib/stats-cache";
 import type { StatsRange } from "@/client/features/stats/lib/stats-period";
 import { RequestFailure, sendRequest } from "@/client/lib/request-failure";
 import type { AppType } from "@/server/presentation/api";
@@ -27,7 +31,7 @@ export type Stats = {
  * @returns 範囲、全体の数字、区切りごとの数字。
  * @throws 通信に失敗したときと、200 以外の応答のとき(`RequestFailure`)。読めなかったときの扱いは、ルートの loader が決める。
  */
-export async function fetchStats(range: StatsRange): Promise<Stats> {
+async function fetchStats(range: StatsRange): Promise<Stats> {
   const { since, until, by } = range;
   const [total, series] = await Promise.all([
     sendRequest(() => metrics.$get({ query: { since, until } })),
@@ -44,4 +48,23 @@ export async function fetchStats(range: StatsRange): Promise<Stats> {
     metrics: await total.json(),
     series: await series.json(),
   };
+}
+
+// 同じ範囲の答えを、`STATS_CACHE_TTL_MS` の間、使い回す。理由は `createStatsCache` にある。
+const cache = createStatsCache<Stats>({
+  ttlMs: STATS_CACHE_TTL_MS,
+  now: Date.now,
+});
+
+/**
+ * 範囲の数字を読む。同じ範囲を、1分以内に読み直したときは、要求を送らずに、前の答えを返す。
+ *
+ * 自動進行が入っている間の、5秒ごとの読み直しで、サーバーが同じ数字を計算し直さないようにするため。
+ *
+ * @param range 数える範囲。両端の日付は JST で、含む。
+ * @returns 範囲、全体の数字、区切りごとの数字。
+ * @throws 読めなかったとき(`fetchStats` と同じ)。読めなかった答えは、使い回さない。
+ */
+export function fetchStatsCached(range: StatsRange): Promise<Stats> {
+  return cache.load(range, fetchStats);
 }

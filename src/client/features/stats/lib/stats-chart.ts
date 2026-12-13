@@ -76,14 +76,14 @@ function dayText(day: string, now: Date): string {
 }
 
 // 日ごとの区切りの下に出す目印。最初と、前の区切りと月が違う日は「12月4日」、ほかは日だけ(`5`)。
-function dayLabel(
-  day: string,
-  previous: string | undefined,
-  now: Date,
-): string {
+// 区切りの枠は狭い(390px で 46px ほど)ので、年は書かない。年をまたいでも、読み出しに、年を含む日付が出る。
+function dayLabel(day: string, previous: string | undefined): string {
+  const dayNumber = String(Number(day.slice(8, 10)));
   const monthChanged =
     previous === undefined || previous.slice(0, 7) !== day.slice(0, 7);
-  return monthChanged ? dayText(day, now) : String(Number(day.slice(8, 10)));
+  return monthChanged
+    ? `${Number(day.slice(5, 7))}月${dayNumber}日`
+    : dayNumber;
 }
 
 /**
@@ -128,7 +128,7 @@ export function chartModel(series: MetricsSeries, today: string): ChartModel {
     dayLabels:
       series.by === "day" && series.buckets.length <= MAX_DAY_LABELS
         ? series.buckets.map((bucket, index) =>
-            dayLabel(bucket.since, series.buckets[index - 1]?.since, now),
+            dayLabel(bucket.since, series.buckets[index - 1]?.since),
           )
         : undefined,
     empty: bars.every((bar) => bar.ended === 0),

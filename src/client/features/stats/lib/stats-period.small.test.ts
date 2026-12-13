@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_STATS_PERIOD,
   parseStatsPeriod,
+  periodChangeHandler,
   periodSearchValue,
+  readStatsSearch,
   STATS_PERIODS,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
@@ -51,6 +53,42 @@ describe("periodSearchValue", () => {
 
   test("leaves out a period that was not given", () => {
     expect(periodSearchValue(undefined)).toBeUndefined();
+  });
+});
+
+describe("periodChangeHandler", () => {
+  test("passes a known period to the callback", () => {
+    const seen: string[] = [];
+    periodChangeHandler((period) => seen.push(period))("12w");
+    expect(seen).toEqual(["12w"]);
+  });
+
+  test("ignores a value that is not a period", () => {
+    const seen: string[] = [];
+    periodChangeHandler((period) => seen.push(period))("bogus");
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("readStatsSearch", () => {
+  test("reads a period that is not the default", () => {
+    expect(readStatsSearch({ period: "7d" }).period).toBe("7d");
+  });
+
+  test("reads an unknown period as the default, which is left out", () => {
+    expect(readStatsSearch({ period: "bogus" }).period).toBeUndefined();
+  });
+
+  test("leaves out the default period written by hand", () => {
+    expect(readStatsSearch({ period: "4w" }).period).toBeUndefined();
+  });
+
+  test("reads a missing period as the default", () => {
+    expect(readStatsSearch({}).period).toBeUndefined();
+  });
+
+  test("keeps the key even when it is undefined so that the router drops the raw value", () => {
+    expect("period" in readStatsSearch({ period: "bogus" })).toBe(true);
   });
 });
 

@@ -63,6 +63,36 @@ export function periodSearchValue(
   return period === DEFAULT_STATS_PERIOD ? undefined : period;
 }
 
+/**
+ * 選択欄の値の変わりを、期間の変わりとして渡す関数を作る。
+ *
+ * @param onChange 期間が替わったときに呼ぶ関数。
+ * @returns 選択欄の値(文字)を受け取る関数。知らない値は、何もしない。
+ */
+export function periodChangeHandler(
+  onChange: (period: StatsPeriod) => void,
+): (value: string) => void {
+  return (value) => {
+    const period = parseStatsPeriod(value);
+    if (period !== undefined) onChange(period);
+  };
+}
+
+/**
+ * URL の問い合わせを、統計の画面の問い合わせとして読む。ルートの `validateSearch` が使う。
+ *
+ * `period` は、既定の期間(`DEFAULT_STATS_PERIOD`)と、読めない値と、省いたときに、undefined にする。
+ * 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
+ *
+ * @param search 読んだ問い合わせ。
+ * @returns 統計の画面の問い合わせ。
+ */
+export function readStatsSearch(search: Record<string, unknown>): {
+  period?: StatsPeriod | undefined;
+} {
+  return { period: periodSearchValue(parseStatsPeriod(search["period"])) };
+}
+
 // エポックからのミリ秒を、JST の暦の日付(`YYYY-MM-DD`)にする。
 function jstDay(epochMs: number): string {
   return new Date(epochMs + JST_OFFSET_MS).toISOString().slice(0, 10);
