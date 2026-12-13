@@ -168,7 +168,10 @@ function updatePosting(
 // レビューの指摘の中身の種別。
 const FINDING_KIND = "review_finding";
 
-type FindingThread = { readonly commentNodeId: string | null };
+type FindingThread = {
+  readonly commentNodeId: string | null;
+  readonly postRequested: boolean;
+};
 
 // 返信の候補になる、レビューの指摘の中身から、返信先の行のコメントを引く。
 // 返すのは、行のコメントを持つはずの指摘だけである。次の指摘は、返さない。
@@ -202,6 +205,7 @@ function findingThreads(
           .select({
             runId: pullRequestReviews.runId,
             commentsRead: pullRequestReviewPosts.commentsRead,
+            postRequestedAt: pullRequestReviews.postRequestedAt,
             inline: pullRequestReviewPosts.inlineFindings,
             nodeId: pullRequestReviewComments.githubNodeId,
             findingIndex: pullRequestReviewComments.findingIndex,
@@ -228,7 +232,9 @@ function findingThreads(
       if (handoff.path === null) return [];
       // レビューの項目を完全に消した後。返信先を引けないので、返信しないと記録する。
       if (handoff.reviewRunId === null) {
-        return [[handoff.entryId, { commentNodeId: null }]];
+        return [
+          [handoff.entryId, { commentNodeId: null, postRequested: false }],
+        ];
       }
       const rows = reviewOf.get(handoff.reviewRunId) ?? [];
       const [first] = rows;
@@ -250,7 +256,11 @@ function findingThreads(
       return [
         [
           handoff.entryId,
-          { commentNodeId: commentOf.get(handoff.findingIndex) ?? null },
+          {
+            commentNodeId: commentOf.get(handoff.findingIndex) ?? null,
+            // 投稿の記録は、送った(`posted`)ものだけを読んでいる。
+            postRequested: first.postRequestedAt !== null,
+          },
         ],
       ];
     }),
@@ -404,6 +414,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
                 {
                   id: row.id,
                   commentNodeId: thread.commentNodeId,
+                  reviewPostRequested: thread.postRequested,
                   reply: toReply(row),
                   post: postOfEntry.get(row.id) ?? null,
                   resolve: resolveOfEntry.get(row.id) ?? null,

@@ -895,8 +895,8 @@ describe("comment queries", () => {
       draft: false,
       body: "body",
       comments: [
-        { path: "src/a.ts", line: 3 },
-        { path: "src/b.ts", line: 4 },
+        { path: "src/a.ts", body: "first" },
+        { path: "src/b.ts", body: "second" },
       ],
       ...overrides,
     });

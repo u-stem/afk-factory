@@ -1475,7 +1475,7 @@ const fakeReviewSchema = z.object({
   number: z.number().int(),
   draft: z.boolean(),
   body: z.string(),
-  comments: z.array(z.object({ path: z.string(), line: z.number().int() })),
+  comments: z.array(z.object({ path: z.string(), body: z.string() })),
 });
 
 /** 偽の gh が作った、レビューの1件。置き場の `reviews.jsonl` の1行である。 */
@@ -1552,9 +1552,8 @@ const UNSUPPORTED_REST = (path: string): Answer => ({
  * `gh api --method GET repos/<owner>/<name>/pulls/<番号>/...` の答えを作る。
  *
  * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
- * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ID とノードの ID とパスを返す。
+ * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ID とノードの ID とパスと本文を返す。本文は、書いたままである。
  * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)は null で、差分の中の位置(`position`)を持つ。
- * PR 全体の行コメント(`comments`)は、その PR のレビューの行コメントを、ID の小さい順に返す。`direction=desc` を渡されたら、大きい順に返す。ファイルの行(`line`、`original_line`)と、レビューの ID を持つ。
  * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
  *
  * @param call 読んだ呼び出し。
@@ -1567,7 +1566,7 @@ export function reviewReadAnswer(
   reviews: readonly FakeReview[],
 ): Answer {
   const match =
-    /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/(?:(files|comments)|reviews\/(\d+)\/comments)$/.exec(
+    /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)\/(?:(files)|reviews\/(\d+)\/comments)$/.exec(
       call.path,
     );
   if (match === null) return UNSUPPORTED_REST(call.path);
@@ -1575,8 +1574,6 @@ export function reviewReadAnswer(
   const entry = entryOf(entries, match[1] ?? "", number);
   if (entry === undefined) return REST_NOT_FOUND;
   const firstPage = call.fields.page === "1";
-  const ofPullRequest = (review: FakeReview) =>
-    review.repository === entry.repository && review.number === number;
   if (match[3] === "files") {
     return json(
       firstPage
@@ -1584,29 +1581,12 @@ export function reviewReadAnswer(
         : [],
     );
   }
-  if (match[3] === "comments") {
-    const listed = reviews.filter(ofPullRequest).flatMap((review) =>
-      review.comments.map((comment, index) => ({
-        id: reviewCommentDatabaseId(review, index),
-        node_id: reviewCommentId(review, index),
-        pull_request_review_id: review.id,
-        path: comment.path,
-        line: comment.line,
-        original_line: comment.line,
-      })),
-    );
-    // 並びは、作った順(ID の小さい順)が既定で、`direction=desc` なら新しい順。
-    return json(
-      firstPage
-        ? call.fields.direction === "desc"
-          ? listed.toReversed()
-          : listed
-        : [],
-    );
-  }
   const reviewId = Number.parseInt(match[4] ?? "", 10);
   const review = reviews.find(
-    (candidate) => candidate.id === reviewId && ofPullRequest(candidate),
+    (candidate) =>
+      candidate.id === reviewId &&
+      candidate.repository === entry.repository &&
+      candidate.number === number,
   );
   if (review === undefined) return REST_NOT_FOUND;
   return json(
@@ -1615,6 +1595,7 @@ export function reviewReadAnswer(
           id: reviewCommentDatabaseId(review, index),
           node_id: reviewCommentId(review, index),
           path: comment.path,
+          body: comment.body,
           line: null,
           original_line: null,
           position: index + 1,
@@ -1674,7 +1655,7 @@ export function reviewWriteAnswer(
     body: request.data.body,
     comments: (request.data.comments ?? []).map((comment) => ({
       path: comment.path,
-      line: comment.line,
+      body: comment.body,
     })),
   };
   return {

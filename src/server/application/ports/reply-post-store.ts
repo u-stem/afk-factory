@@ -50,6 +50,11 @@ export type PostableFinding = {
    * 結べなければ null。行のコメントの ID を持たない前のレビューと、結べなかったコメントである。
    */
   readonly commentNodeId: string | null;
+  /**
+   * 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。
+   * 頼んだレビューの指摘には、「レビューの投稿」が切れていても、返信する。
+   */
+  readonly reviewPostRequested: boolean;
   /** 修正の実行の答え。まだ答えていなければ null。 */
   readonly reply: {
     readonly kind: ChangeRequestReplyKind;

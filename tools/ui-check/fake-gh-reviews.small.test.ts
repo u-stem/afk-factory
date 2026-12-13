@@ -35,8 +35,8 @@ const REVIEW: FakeReview = {
   draft: false,
   body: "body",
   comments: [
-    { path: "src/a.ts", line: 3 },
-    { path: "src/b.ts", line: 4 },
+    { path: "src/a.ts", body: "first" },
+    { path: "src/b.ts", body: "second" },
   ],
 };
 
@@ -150,7 +150,7 @@ describe("reviewReadAnswer", () => {
     expect(JSON.parse(answer.stdout)).toEqual([]);
   });
 
-  // GitHub の実物と同じ古い形である。ファイルの行は null で、差分の中の位置を持つ。
+  // GitHub の実物と同じ古い形である。ファイルの行は null で、差分の中の位置を持つ。本文は、書いたままである。
   test("answers the comments of a review in the legacy shape of GitHub", () => {
     const answer = reviewReadAnswer(
       read("repos/acme/store-web/pulls/71/reviews/7001/comments"),
@@ -163,6 +163,7 @@ describe("reviewReadAnswer", () => {
         id: 7001001,
         node_id: "PRRC_7001_0",
         path: "src/a.ts",
+        body: "first",
         line: null,
         original_line: null,
         position: 1,
@@ -172,6 +173,7 @@ describe("reviewReadAnswer", () => {
         id: 7001002,
         node_id: "PRRC_7001_1",
         path: "src/b.ts",
+        body: "second",
         line: null,
         original_line: null,
         position: 2,
@@ -180,78 +182,24 @@ describe("reviewReadAnswer", () => {
     ]);
   });
 
-  test("answers the comments of the pull request with their lines and reviews", () => {
+  test("does not answer the comments of the whole pull request", () => {
     const answer = reviewReadAnswer(
       read("repos/acme/store-web/pulls/71/comments"),
-      [ENTRY],
-      [
-        REVIEW,
-        { ...REVIEW, id: 7002, comments: [{ path: "src/a.ts", line: 3 }] },
-      ],
-    );
-
-    expect(JSON.parse(answer.stdout)).toEqual([
-      {
-        id: 7001001,
-        node_id: "PRRC_7001_0",
-        pull_request_review_id: 7001,
-        path: "src/a.ts",
-        line: 3,
-        original_line: 3,
-      },
-      {
-        id: 7001002,
-        node_id: "PRRC_7001_1",
-        pull_request_review_id: 7001,
-        path: "src/b.ts",
-        line: 4,
-        original_line: 4,
-      },
-      {
-        id: 7002001,
-        node_id: "PRRC_7002_0",
-        pull_request_review_id: 7002,
-        path: "src/a.ts",
-        line: 3,
-        original_line: 3,
-      },
-    ]);
-  });
-
-  test("answers the comments of the pull request from the newest when asked for descending order", () => {
-    const answer = reviewReadAnswer(
-      {
-        kind: "rest_read",
-        path: "repos/acme/store-web/pulls/71/comments",
-        fields: { per_page: "100", page: "1", direction: "desc" },
-      },
       [ENTRY],
       [REVIEW],
     );
 
-    expect(
-      JSON.parse(answer.stdout).map(({ node_id }: never) => node_id),
-    ).toEqual(["PRRC_7001_1", "PRRC_7001_0"]);
+    expect(answer.exitCode).toBe(2);
   });
 
-  test("answers only the comments of the pull request that is asked", () => {
+  test("answers 404 for a review of another pull request", () => {
     const answer = reviewReadAnswer(
-      read("repos/acme/store-web/pulls/71/comments"),
+      read("repos/acme/store-web/pulls/71/reviews/7001/comments"),
       [ENTRY],
       [{ ...REVIEW, number: 72 }],
     );
 
-    expect(JSON.parse(answer.stdout)).toEqual([]);
-  });
-
-  test("answers no comment of the pull request from the second page", () => {
-    const answer = reviewReadAnswer(
-      read("repos/acme/store-web/pulls/71/comments", "2"),
-      [ENTRY],
-      [REVIEW],
-    );
-
-    expect(JSON.parse(answer.stdout)).toEqual([]);
+    expect(answer.stderr).toContain("HTTP 404");
   });
 
   test("answers no comment from the second page", () => {
@@ -320,14 +268,14 @@ describe("reviewWriteAnswer", () => {
     expect(JSON.parse(answer.stdout).state).toBe("PENDING");
   });
 
-  test("keeps the places of the comments", () => {
+  test("keeps the paths and the bodies of the comments as they were written", () => {
     const { review } = write({
       body: "b",
       event: "COMMENT",
       comments: [{ path: "src/a.ts", line: 3, side: "RIGHT", body: "c" }],
     });
 
-    expect(review?.comments).toEqual([{ path: "src/a.ts", line: 3 }]);
+    expect(review?.comments).toEqual([{ path: "src/a.ts", body: "c" }]);
   });
 
   test("refuses a request of the wrong shape", () => {

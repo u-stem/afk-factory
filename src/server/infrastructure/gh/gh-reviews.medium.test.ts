@@ -7,7 +7,10 @@ import type {
   WriteFailure,
   WriteResult,
 } from "@/server/application/ports/github-reviews";
-import { matchInlineComments } from "@/server/domain/review-post";
+import {
+  composeFindingComment,
+  matchInlineComments,
+} from "@/server/domain/review-post";
 import {
   createGhReviews,
   VIEWER_LOGIN_QUERY,
@@ -750,7 +753,12 @@ describe("createReview", () => {
 
 describe("readReviewComments", () => {
   // 1つのレビューの行コメントを読む答え(`reviews/<ID>/comments`)。GitHub の実物と同じ古い形で、行は null、位置は差分の中の位置である。
-  const own = (id: number, nodeId: string, path = "src/a.ts") => ({
+  const own = (
+    id: number,
+    nodeId: string,
+    path = "src/a.ts",
+    body = "text",
+  ) => ({
     id,
     node_id: nodeId,
     path,
@@ -759,67 +767,36 @@ describe("readReviewComments", () => {
     position: 1,
     original_position: 3,
     start_line: null,
-    body: "x",
+    body,
   });
-  // PR 全体の行コメントを読む答え(`pulls/<番号>/comments`)。ファイルの行を持つ。
-  const wide = (
-    id: number,
-    nodeId: string,
-    line: number | null,
-    reviewId = 77,
-    path = "src/a.ts",
-  ) => ({
-    id,
-    node_id: nodeId,
-    path,
-    line,
-    original_line: line ?? 3,
-    pull_request_review_id: reviewId,
-    body: "x",
-  });
-  const place = (nodeId: string, line: number | null, path = "src/a.ts") => ({
-    nodeId,
-    path,
-    line,
-    originalLine: line ?? 3,
-  });
-  const noLines = (nodeId: string, path = "src/a.ts") => ({
-    nodeId,
-    path,
-    line: null,
-    originalLine: null,
-  });
+  const read = (command: string, pageCap = 3) =>
+    reviews(command, { pageCap }).readReviewComments("acme/blog", 7, 77);
   const json = (value: unknown) => ({ stdout: JSON.stringify(value) });
   const full = (make: (index: number) => unknown) =>
     json(Array.from({ length: 100 }, (_, i) => make(i)));
   const NOT_FOUND = { stderr: "gh: Not Found (HTTP 404)", exitCode: 1 };
-  const read = (command: string, pageCap = 3, lastTry = false) =>
-    reviews(command, { pageCap }).readReviewComments("acme/blog", 7, 77, {
-      lastTry,
-    });
 
-  test("reads the ids from the review and the lines from the pull request", async () => {
+  test("reads the id, the path and the body of each comment of the review", async () => {
     const command = fakeGh(
-      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
-      json([
-        wide(9, "PRRC_other", 8, 55),
-        wide(1, "PRRC_1", 3),
-        wide(2, "PRRC_2", 5),
-      ]),
+      json([own(1, "PRRC_1", "src/a.ts", "one"), own(2, "PRRC_2", "src/b.ts")]),
     );
 
     expect(await read(command)).toEqual({
       ok: true,
-      value: [place("PRRC_1", 3), place("PRRC_2", 5)],
+      value: [
+        { nodeId: "PRRC_1", path: "src/a.ts", body: "one" },
+        { nodeId: "PRRC_2", path: "src/b.ts", body: "text" },
+      ],
     });
   });
 
-  test("asks the comments of the review and then the comments of the pull request", async () => {
-    const command = fakeGh(json([own(1, "PRRC_1")]), json([]));
+  test("asks only the comments of the review", async () => {
+    const command = fakeGh(json([own(1, "PRRC_1")]));
 
     await read(command);
 
-    expect([args(1), args(2)]).toEqual([
+    expect([calls(), args(1)]).toEqual([
+      1,
       [
         "api",
         "--method",
@@ -830,51 +807,40 @@ describe("readReviewComments", () => {
         "-f",
         "page=1",
       ],
-      [
-        "api",
-        "--method",
-        "GET",
-        "repos/acme/blog/pulls/7/comments",
-        "-f",
-        "per_page=100",
-        "-f",
-        "page=1",
-        "-f",
-        "sort=created",
-        "-f",
-        "direction=desc",
-      ],
     ]);
   });
 
-  test("reads the lines of a review that GitHub answers in the legacy shape", async () => {
-    // GitHub の実物の答え。`line` と `original_line` は null で、`position` は差分の中の位置である。
-    const command = fakeGh(
-      json([
-        {
-          id: 4902028584,
-          node_id: "PRRC_kwDOReal",
-          line: null,
-          original_line: null,
-          original_position: 3,
-          path: "src/price.ts",
-          position: 1,
-          start_line: null,
-        },
-      ]),
-      json([wide(4902028584, "PRRC_kwDOReal", 3, 77, "src/price.ts")]),
-    );
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [place("PRRC_kwDOReal", 3, "src/price.ts")],
+  test("lets a real answer of GitHub tie two findings on the same line to their own indexes", async () => {
+    const comment = (index: number) =>
+      composeFindingComment({
+        label: "must",
+        title: `Finding ${index}`,
+        body: "",
+        postId: "01a26dce-1d1d-770e-a8f5-c0e298346f77",
+        index,
+      });
+    // GitHub の実物の答えと同じ形。行は null で、本文は、書いたままである。
+    const real = (id: number, nodeId: string, index: number) => ({
+      url: `https://api.github.com/repos/acme/blog/pulls/comments/${id}`,
+      pull_request_review_id: 77,
+      id,
+      node_id: nodeId,
+      diff_hunk: "@@ -0,0 +1,9 @@\n+x",
+      path: "src/slug.ts",
+      commit_id: "a".repeat(40),
+      original_commit_id: "a".repeat(40),
+      user: { login: "me", id: 1, type: "User" },
+      body: comment(index),
+      position: 9,
+      original_position: 9,
+      line: null,
+      original_line: null,
+      start_line: null,
+      side: "RIGHT",
+      author_association: "OWNER",
     });
-  });
-
-  test("lets the legacy answer tie its comments to the findings", async () => {
     const command = fakeGh(
-      json([own(1, "PRRC_1"), own(2, "PRRC_2", "src/b.ts")]),
-      json([wide(1, "PRRC_1", 3), wide(2, "PRRC_2", 7, 77, "src/b.ts")]),
+      json([real(2, "PRRC_second", 1), real(1, "PRRC_first", 0)]),
     );
     const answer = await read(command);
 
@@ -882,186 +848,48 @@ describe("readReviewComments", () => {
       answer.ok && answer.value !== null
         ? matchInlineComments(
             [
-              { index: 0, path: "src/a.ts", line: 3 },
-              { index: 1, path: "src/b.ts", line: 7 },
+              { index: 0, path: "src/slug.ts", line: 9 },
+              { index: 1, path: "src/slug.ts", line: 9 },
             ],
+            "01a26dce-1d1d-770e-a8f5-c0e298346f77",
             answer.value,
           )
         : null,
     ).toEqual(
       new Map([
-        ["PRRC_1", 0],
-        ["PRRC_2", 1],
+        ["PRRC_first", 0],
+        ["PRRC_second", 1],
       ]),
     );
   });
 
   test("orders the comments by their numeric id", async () => {
-    const command = fakeGh(
-      json([own(20, "PRRC_20"), own(10, "PRRC_10")]),
-      json([wide(10, "PRRC_10", 1), wide(20, "PRRC_20", 2)]),
-    );
+    const command = fakeGh(json([own(20, "PRRC_20"), own(10, "PRRC_10")]));
 
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [place("PRRC_10", 1), place("PRRC_20", 2)],
-    });
+    const answer = await read(command);
+
+    expect(
+      answer.ok ? answer.value?.map((comment) => comment.nodeId) : null,
+    ).toEqual(["PRRC_10", "PRRC_20"]);
   });
 
-  test("does not read the pull request for a review without a line comment", async () => {
+  test("answers an empty list for a review without a line comment", async () => {
     const command = fakeGh(json([]));
 
-    expect([await read(command), calls()]).toEqual([
-      { ok: true, value: [] },
-      1,
-    ]);
+    expect(await read(command)).toEqual({ ok: true, value: [] });
   });
 
-  test("keeps a line that is gone as null", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      json([wide(1, "PRRC_1", null)]),
-    );
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [
-        { nodeId: "PRRC_1", path: "src/a.ts", line: null, originalLine: 3 },
-      ],
-    });
-  });
-
-  test("keeps the lines as null when GitHub leaves them out", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      json([{ node_id: "PRRC_1", pull_request_review_id: 77 }]),
-    );
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [noLines("PRRC_1")],
-    });
-  });
-
-  test("fails to read again later when the list of the pull request is complete but lacks a comment", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
-      json([wide(1, "PRRC_1", 3)]),
-    );
-
-    expect(await read(command)).toEqual({
-      ok: false,
-      failure: "gh_unexpected",
-    });
-  });
-
-  test("keeps the ids with no lines when the list lacks a comment and it is the last try", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
-      json([wide(1, "PRRC_1", 3)]),
-    );
-
-    expect(await read(command, 3, true)).toEqual({
-      ok: true,
-      value: [noLines("PRRC_1"), noLines("PRRC_2")],
-    });
-  });
-
-  test("stops reading the pull request as soon as the comments are found", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      json([
-        wide(1, "PRRC_1", 3),
-        ...Array.from({ length: 99 }, (_, i) =>
-          wide(100 + i, `PRRC_other${i}`, 9, 55),
-        ),
-      ]),
-    );
-
-    await read(command);
-
-    expect(calls()).toBe(2);
-  });
-
-  test("finds the comments on a later page when the newest comments are others", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
-      full((i) => wide(100 + i, `PRRC_other${i}`, 9, 55)),
-      json([wide(2, "PRRC_2", 5), wide(1, "PRRC_1", 3)]),
-    );
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [place("PRRC_1", 3), place("PRRC_2", 5)],
-    });
-  });
-
-  test("reads the next page of the comments of the review while a page is full", async () => {
+  test("reads the next page while a page is full", async () => {
     const command = fakeGh(
       full((i) => own(i + 1, `PRRC_${i}`)),
       json([own(500, "PRRC_x")]),
-      json([]),
     );
-    const answer = await read(command, 3, true);
+    const answer = await read(command);
 
-    expect([calls(), answer.ok && answer.value?.length]).toEqual([3, 101]);
+    expect([calls(), answer.ok && answer.value?.length]).toEqual([2, 101]);
   });
 
-  test("reads the next page of the comments of the pull request while a page is full", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      full((i) => wide(100 + i, `PRRC_other${i}`, 9, 55)),
-      json([wide(1, "PRRC_1", 3)]),
-    );
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [place("PRRC_1", 3)],
-    });
-  });
-
-  test("keeps the ids with no lines when the comments are not all found at the cap", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
-      full((i) => wide(i + 1, i === 0 ? "PRRC_2" : `PRRC_other${i}`, 3)),
-      full((i) => wide(i + 101, `PRRC_other${i + 100}`, 3)),
-    );
-
-    expect(await read(command, 2)).toEqual({
-      ok: true,
-      value: [noLines("PRRC_1"), noLines("PRRC_2")],
-    });
-  });
-
-  test("ties nothing when the comments are not all found at the cap", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      full((i) => wide(i + 1, `PRRC_other${i}`, 3)),
-    );
-    const answer = await read(command, 2);
-
-    expect(
-      answer.ok && answer.value !== null
-        ? matchInlineComments(
-            [{ index: 0, path: "src/a.ts", line: 3 }],
-            answer.value,
-          )
-        : null,
-    ).toEqual(new Map());
-  });
-
-  test("stops at the cap of pages of the pull request", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      full((i) => wide(i + 1, `PRRC_other${i}`, 3)),
-    );
-
-    await read(command, 2);
-
-    expect(calls()).toBe(3);
-  });
-
-  test("stops at the cap of pages of the review", async () => {
+  test("stops at the cap of pages", async () => {
     const command = fakeGh(
       full((i) => own(i + 1, `PRRC_${i}`)),
       full((i) => own(i + 101, `PRRC_${i + 100}`)),
@@ -1070,7 +898,7 @@ describe("readReviewComments", () => {
 
     await read(command, 2);
 
-    expect(calls()).toBe(3);
+    expect(calls()).toBe(2);
   });
 
   test("answers null for a review that cannot be found", async () => {
@@ -1079,7 +907,7 @@ describe("readReviewComments", () => {
     expect(await read(command)).toEqual({ ok: true, value: null });
   });
 
-  test("answers null when the second page of the review is refused", async () => {
+  test("answers null when the second page is refused", async () => {
     const command = fakeGh(
       full((i) => own(i + 1, `PRRC_${i}`)),
       NOT_FOUND,
@@ -1088,29 +916,7 @@ describe("readReviewComments", () => {
     expect(await read(command)).toEqual({ ok: true, value: null });
   });
 
-  test("keeps the ids with no lines when the pull request cannot be found", async () => {
-    const command = fakeGh(json([own(1, "PRRC_1")]), NOT_FOUND);
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [noLines("PRRC_1")],
-    });
-  });
-
-  test("keeps the ids with no lines when the second page of the pull request is refused", async () => {
-    const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      full((i) => wide(i + 1, `PRRC_other${i}`, 3)),
-      NOT_FOUND,
-    );
-
-    expect(await read(command)).toEqual({
-      ok: true,
-      value: [noLines("PRRC_1")],
-    });
-  });
-
-  test("fails with the kind of failure of gh for the review", async () => {
+  test("fails with the kind of failure of gh", async () => {
     const command = fakeGh({
       stderr: "gh: API rate limit exceeded (HTTP 403)",
       exitCode: 1,
@@ -1122,38 +928,22 @@ describe("readReviewComments", () => {
     });
   });
 
-  test("fails with the kind of failure of gh for the pull request", async () => {
-    const command = fakeGh(json([own(1, "PRRC_1")]), {
-      stderr: "gh: API rate limit exceeded (HTTP 403)",
-      exitCode: 1,
-    });
-
-    expect(await read(command)).toEqual({
-      ok: false,
-      failure: "gh_rate_limited",
-    });
-  });
-
   test.each([
-    ["a comment without a path", '[{"id":1,"node_id":"PRRC_1"}]'],
-    ["a comment without an id", '[{"node_id":"PRRC_1","path":"src/a.ts"}]'],
+    ["a comment without a path", '[{"id":1,"node_id":"PRRC_1","body":"x"}]'],
+    [
+      "a comment without an id",
+      '[{"node_id":"PRRC_1","path":"src/a.ts","body":"x"}]',
+    ],
     [
       "a comment without a node id of the right shape",
-      '[{"id":1,"node_id":"bad id","path":"src/a.ts"}]',
+      '[{"id":1,"node_id":"bad id","path":"src/a.ts","body":"x"}]',
     ],
-  ])("fails with gh_unexpected for %s in the review", async (_case, stdout) => {
+    [
+      "a comment without a body",
+      '[{"id":1,"node_id":"PRRC_1","path":"src/a.ts"}]',
+    ],
+  ])("fails with gh_unexpected for %s", async (_case, stdout) => {
     const command = fakeGh({ stdout });
-
-    expect(await read(command)).toEqual({
-      ok: false,
-      failure: "gh_unexpected",
-    });
-  });
-
-  test("fails with gh_unexpected for a comment of the pull request without a node id", async () => {
-    const command = fakeGh(json([own(1, "PRRC_1")]), {
-      stdout: '[{"pull_request_review_id":77,"line":3}]',
-    });
 
     expect(await read(command)).toEqual({
       ok: false,
@@ -1172,7 +962,6 @@ describe("readReviewComments", () => {
       repository,
       number,
       id,
-      { lastTry: false },
     );
 
     expect([answer, calls()]).toEqual([

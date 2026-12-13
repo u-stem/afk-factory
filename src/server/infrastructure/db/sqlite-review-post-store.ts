@@ -725,7 +725,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .where(eq(pullRequestReviewPosts.id, postId))
               .get()?.inline ?? null,
           );
-          const matched = matchInlineComments(plan, comments);
+          const matched = matchInlineComments(plan, postId, comments);
           for (const comment of comments) {
             tx.insert(pullRequestReviewComments)
               .values({
@@ -753,7 +753,6 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             repository: githubPullRequests.repositoryFullName,
             number: githubPullRequests.number,
             githubReviewId: pullRequestReviewPosts.githubReviewId,
-            updatedAt: pullRequestReviewPosts.updatedAt,
             requestedAt: pullRequestReviews.postRequestedAt,
           })
           .from(pullRequestReviewPosts)
@@ -778,10 +777,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           .orderBy(asc(pullRequestReviewPosts.updatedAt))
           .all()
           // 問い合わせが、ID を持つ行だけを選ぶ。型を整数にするために読み替える。
-          .map(({ requestedAt, updatedAt, ...row }) => ({
+          .map(({ requestedAt, ...row }) => ({
             ...row,
             githubReviewId: Number(row.githubReviewId),
-            sinceMs: updatedAt.getTime(),
             requested: requestedAt !== null,
           }))
       );

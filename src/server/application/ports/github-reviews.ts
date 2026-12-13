@@ -134,26 +134,20 @@ export interface GithubReviews {
   }): Promise<WriteResult<CreatedReview>>;
 
   /**
-   * 書いたレビューの、行のコメントを読む。ID(GraphQL のノードの ID)とパスと行だけを読み、本文は読まない。
+   * 書いたレビューの、行のコメントを読む。ID(GraphQL のノードの ID)とパスと本文を読む。
    *
-   * ID とパスは、レビュー自身の一覧から、すべて読む。ファイルの行は、PR 全体の一覧から引く。
-   * レビュー自身の一覧は、ファイルの行を返さないためである。
-   * PR 全体の一覧は、新しい順に読み、探すコメントが揃ったところで止める。
-   * 読めなかったか、上限のページまで読んでも揃わなかったときは、どのコメントも行を持たない(`line` と `originalLine` が null)。
-   * 一覧を読み切っても、探すコメントが揃わないのは、書いた直後の GitHub の遅れとみなす。
-   * そのときは、`lastTry` が偽なら失敗(`gh_unexpected`)にして、読み直させる。真なら、行を持たないコメントを返す。
+   * レビュー自身の一覧(`reviews/<ID>/comments`)から、すべて読む。
+   * この一覧は、ファイルの行を返さない。行は読まない。コメントは、本文の印で、指摘に結ぶ(`matchInlineComments`)。
    *
    * @param repository リポジトリの正式な表記(`owner/name`)。
    * @param number PR の番号。
    * @param reviewId レビューの整数の ID。
-   * @param options `lastTry` は、読み直さない最後の試しか。
    * @returns 行のコメント。ID の小さい順に並べる。レビューが引けなかったときは null。
    */
   readReviewComments(
     repository: string,
     number: number,
     reviewId: number,
-    options: { readonly lastTry: boolean },
   ): Promise<GithubAnswer<readonly ReadBackComment[] | null>>;
 
   /**

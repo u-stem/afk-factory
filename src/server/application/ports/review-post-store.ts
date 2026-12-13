@@ -146,8 +146,6 @@ type UnreadComments = {
   readonly number: number;
   /** 書いたレビューの整数の ID。 */
   readonly githubReviewId: number;
-  /** 投稿の記録を最後に書いた時刻(UTC のミリ秒)。期間を過ぎたら、読み直さずに、読めた分を記録するために使う。 */
-  readonly sinceMs: number;
   /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。 */
   readonly requested: boolean;
 };
@@ -307,8 +305,8 @@ export interface ReviewPostStore {
    * 書いたレビューの、行のコメントの ID を書く。書き終えたことも、同じトランザクションで書く。
    *
    * 修正依頼の受け取りが、これらのコメントと、その下の返信を、依頼にしないために読む(`factoryNodeIds`)。
-   * `begin` で控えた、渡した行のコメントと、順にもパスと行にも合うときは、コメントが書いた指摘の位置も書く(`matchInlineComments`)。
-   * 合わなければ、ID だけを書き、指摘とは結ばない。
+   * `begin` で控えた、渡した行のコメントと、コメントの本文の印とパスが合うときは、コメントが書いた指摘の位置も書く(`matchInlineComments`)。
+   * 合わないコメントは、ID だけを書き、指摘とは結ばない。
    *
    * @param postId 投稿の記録の ID。
    * @param comments 読み戻した行のコメント。GitHub が返した順に並べる。

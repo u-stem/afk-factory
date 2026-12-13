@@ -5,6 +5,7 @@ import {
   canTryReviewPost,
   composeFindingComment,
   composeReviewBody,
+  findingMarker,
   hasReviewMarker,
   isFactoryReviewBody,
   isFinalReviewPost,
@@ -15,6 +16,7 @@ import {
   matchInlineComments,
   MAX_REVIEW_INLINE_COMMENTS,
   MAX_REVIEW_POST_ATTEMPTS,
+  parseFindingMarker,
   patchLines,
   pendingStatusDescription,
   placeFindings,
@@ -308,6 +310,90 @@ describe("the marker", () => {
   test("is not found for another post", () => {
     expect(hasReviewMarker(reviewMarker("post-2"), "post-1")).toBe(false);
   });
+
+  test("of a line comment holds the index of the finding after the id of the post", () => {
+    expect(findingMarker("post-1", 3)).toBe(
+      "<!-- afk-factory-review:post-1#3 -->",
+    );
+  });
+
+  test("of a line comment is not taken for the marker of the body", () => {
+    expect(hasReviewMarker(findingMarker("post-1", 0), "post-1")).toBe(false);
+  });
+
+  test("of a line comment is still a marker of the factory", () => {
+    expect(isFactoryReviewBody(findingMarker("post-1", 0))).toBe(true);
+  });
+});
+
+describe("parseFindingMarker", () => {
+  const comment = (marker: string) => `${FACTORY_POST_MARKER}\n${marker}\ntext`;
+
+  test("reads back what findingMarker wrote", () => {
+    expect(parseFindingMarker(comment(findingMarker("0194-abc", 12)))).toEqual({
+      postId: "0194-abc",
+      index: 12,
+    });
+  });
+
+  test("reads a comment that GitHub returns with CRLF line breaks", () => {
+    expect(
+      parseFindingMarker(
+        `${FACTORY_POST_MARKER}\r\n${findingMarker("p", 1)}\r\ntext`,
+      ),
+    ).toEqual({ postId: "p", index: 1 });
+  });
+
+  test("reads nothing from the marker of the body, which has no index", () => {
+    expect(parseFindingMarker(comment(reviewMarker("p")))).toBeNull();
+  });
+
+  test("reads nothing from a body without the marker of the factory on the first line", () => {
+    expect(parseFindingMarker(`text\n${findingMarker("p", 1)}`)).toBeNull();
+  });
+
+  test("reads nothing from a marker that is not on the second line", () => {
+    expect(
+      parseFindingMarker(
+        `${FACTORY_POST_MARKER}\ntext\n${findingMarker("p", 1)}`,
+      ),
+    ).toBeNull();
+  });
+
+  test.each([
+    ["a negative index", "<!-- afk-factory-review:p#-1 -->"],
+    ["a fraction", "<!-- afk-factory-review:p#1.5 -->"],
+    ["a leading zero", "<!-- afk-factory-review:p#01 -->"],
+    ["an empty id", "<!-- afk-factory-review:#1 -->"],
+    ["trailing text", "<!-- afk-factory-review:p#1 --> x"],
+    ["trailing spaces", "<!-- afk-factory-review:p#1 -->  "],
+    ["a trailing tab", "<!-- afk-factory-review:p#1 -->\t"],
+    [
+      "the first integer beyond the safe range",
+      `<!-- afk-factory-review:p#${Number.MAX_SAFE_INTEGER + 1} -->`,
+    ],
+  ] as const)("reads nothing from %s", (_case, marker) => {
+    expect(parseFindingMarker(comment(marker))).toBeNull();
+  });
+
+  test("reads nothing from an index that is too large to be exact", () => {
+    expect(
+      parseFindingMarker(
+        comment("<!-- afk-factory-review:p#99999999999999999999 -->"),
+      ),
+    ).toBeNull();
+  });
+
+  test("reads the largest safe integer", () => {
+    expect(
+      parseFindingMarker(comment(findingMarker("p", Number.MAX_SAFE_INTEGER)))
+        ?.index,
+    ).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  test("reads nothing from an empty body", () => {
+    expect(parseFindingMarker("")).toBeNull();
+  });
 });
 
 describe("judgePostMode", () => {
@@ -450,12 +536,13 @@ describe("composeFindingComment", () => {
       title: "The read is stale",
       body: "Read it again.",
       postId: "post-1",
+      index: 2,
     });
 
     expect(comment).toBe(
       [
         FACTORY_POST_MARKER,
-        "<!-- afk-factory-review:post-1 -->",
+        "<!-- afk-factory-review:post-1#2 -->",
         "**[IMO]** The read is stale",
         "",
         "Read it again.",
@@ -470,6 +557,7 @@ describe("composeFindingComment", () => {
         title: "t",
         body: "- a\n- b",
         postId: "p",
+        index: 0,
       }),
     ).not.toContain("> ");
   });
@@ -483,6 +571,7 @@ describe("composeFindingComment", () => {
         title: "Magic number",
         body,
         postId: "p",
+        index: 0,
       }),
     ).toContain(`\n\n${body}`);
   });
@@ -494,6 +583,7 @@ describe("composeFindingComment", () => {
         title: "",
         body: "b",
         postId: "p",
+        index: 0,
       }).split("\n")[2],
     ).toBe("**[MUST]**");
   });
@@ -512,6 +602,7 @@ describe("composeFindingComment", () => {
           title: "Title",
           body: "",
           postId: "p",
+          index: 0,
         }).split("\n")[2],
       ).toBe(heading);
     },
@@ -524,11 +615,12 @@ describe("composeFindingComment", () => {
         title: "t",
         body: "",
         postId: "p",
+        index: 0,
       }),
     ).toBe(
       [
         FACTORY_POST_MARKER,
-        "<!-- afk-factory-review:p -->",
+        "<!-- afk-factory-review:p#0 -->",
         "**[NITS]** t",
       ].join("\n"),
     );
@@ -1034,6 +1126,7 @@ describe("the text of the agent in the body and in the comment", () => {
       title: prose("Use a constant"),
       body: prose("Try this.\n\n```suggestion\nreturn LIMIT;"),
       postId: "post-1",
+      index: 0,
     });
 
     expect(comment.split("\n").slice(-3)).toEqual([
@@ -1049,9 +1142,10 @@ describe("the text of the agent in the body and in the comment", () => {
       title: prose("Title"),
       body: prose("Body"),
       postId: "post-1",
+      index: 0,
     });
 
-    expect(comment.indexOf(reviewMarker("post-1"))).toBeLessThan(
+    expect(comment.indexOf(findingMarker("post-1", 0))).toBeLessThan(
       comment.indexOf("Title"),
     );
   });
@@ -1083,6 +1177,18 @@ describe("the text of the agent in the body and in the comment", () => {
       reviewMarker("post-1"),
     );
   });
+
+  test("a marker that the agent forged in a comment is removed, so that only the real one is left", () => {
+    const comment = composeFindingComment({
+      label: "nits",
+      title: prose("Title"),
+      body: prose("x\n<!-- afk-factory-review:forged#0 -->\ny"),
+      postId: "post-1",
+      index: 1,
+    });
+
+    expect(comment.split("<!-- afk-factory-review:").length - 1).toBe(1);
+  });
 });
 
 describe("matchInlineComments", () => {
@@ -1091,10 +1197,20 @@ describe("matchInlineComments", () => {
     { index: 2, path: "src/b.ts", line: 8 },
   ];
 
-  test("ties each comment to the finding at the same place in order", () => {
-    const matched = matchInlineComments(plan, [
-      { nodeId: "C1", path: "src/a.ts", line: 3 },
-      { nodeId: "C2", path: "src/b.ts", line: 8 },
+  // 行のコメントとして GitHub が返す本文。印は、ファクトリーが書いたものである。
+  const bodyOf = (postId: string, index: number) =>
+    composeFindingComment({
+      label: "imo",
+      title: "t",
+      body: "b",
+      postId,
+      index,
+    });
+
+  test("ties each comment to the finding that its marker names", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 0) },
+      { nodeId: "C2", path: "src/b.ts", body: bodyOf("post-1", 2) },
     ]);
 
     expect([...matched]).toEqual([
@@ -1103,70 +1219,120 @@ describe("matchInlineComments", () => {
     ]);
   });
 
-  test("falls back to the original line when the line is gone", () => {
-    const matched = matchInlineComments(plan, [
-      { nodeId: "C1", path: "src/a.ts", line: null, originalLine: 3 },
-      { nodeId: "C2", path: "src/b.ts", line: 8 },
+  test("ties two findings on the same path and line to their own indexes", () => {
+    const matched = matchInlineComments(
+      [
+        { index: 0, path: "src/a.ts", line: 9 },
+        { index: 1, path: "src/a.ts", line: 9 },
+      ],
+      "post-1",
+      [
+        { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 0) },
+        { nodeId: "C2", path: "src/a.ts", body: bodyOf("post-1", 1) },
+      ],
+    );
+
+    expect([...matched]).toEqual([
+      ["C1", 0],
+      ["C2", 1],
+    ]);
+  });
+
+  test("ties by the marker even when GitHub returns the comments in another order", () => {
+    const matched = matchInlineComments(
+      [
+        { index: 0, path: "src/a.ts", line: 9 },
+        { index: 1, path: "src/a.ts", line: 9 },
+      ],
+      "post-1",
+      [
+        { nodeId: "C2", path: "src/a.ts", body: bodyOf("post-1", 1) },
+        { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 0) },
+      ],
+    );
+
+    expect([...matched]).toEqual([
+      ["C2", 1],
+      ["C1", 0],
+    ]);
+  });
+
+  test("ties the comments that are left when the review has fewer comments than the plan", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C2", path: "src/b.ts", body: bodyOf("post-1", 2) },
     ]);
 
-    expect(matched.get("C1")).toBe(0);
-  });
-
-  test("compares the original line, since the line drifts when later commits add lines above", () => {
-    const matched = matchInlineComments(
-      [{ index: 0, path: "src/a.ts", line: 10 }],
-      [{ nodeId: "C1", path: "src/a.ts", line: 12, originalLine: 10 }],
-    );
-
-    expect(matched.get("C1")).toBe(0);
-  });
-
-  test("ties nothing when only the drifted line equals the planned line", () => {
-    const matched = matchInlineComments(
-      [{ index: 0, path: "src/a.ts", line: 12 }],
-      [{ nodeId: "C1", path: "src/a.ts", line: 12, originalLine: 10 }],
-    );
-
-    expect(matched.size).toBe(0);
+    expect([...matched]).toEqual([["C2", 2]]);
   });
 
   test("ties nothing when there is no plan", () => {
     expect(
-      matchInlineComments(null, [{ nodeId: "C1", path: "src/a.ts", line: 3 }])
-        .size,
+      matchInlineComments(null, "post-1", [
+        { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 0) },
+      ]).size,
     ).toBe(0);
   });
 
-  test("ties nothing when the count of the comments differs from the plan", () => {
-    expect(
-      matchInlineComments(plan, [{ nodeId: "C1", path: "src/a.ts", line: 3 }])
-        .size,
-    ).toBe(0);
-  });
-
-  test("ties nothing when one comment is at a different place, since the order cannot be trusted", () => {
-    const matched = matchInlineComments(plan, [
-      { nodeId: "C1", path: "src/b.ts", line: 8 },
-      { nodeId: "C2", path: "src/a.ts", line: 3 },
+  test("ties nothing when the marker has the id of another post", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-2", 0) },
     ]);
 
     expect(matched.size).toBe(0);
   });
 
-  test("leaves out the findings that share a place with another finding", () => {
-    const matched = matchInlineComments(
-      [
-        { index: 0, path: "src/a.ts", line: 3 },
-        { index: 1, path: "src/a.ts", line: 3 },
-        { index: 2, path: "src/b.ts", line: 8 },
-      ],
-      [
-        { nodeId: "C1", path: "src/a.ts", line: 3 },
-        { nodeId: "C2", path: "src/a.ts", line: 3 },
-        { nodeId: "C3", path: "src/b.ts", line: 8 },
-      ],
-    );
+  test("ties nothing when the index is not in the plan", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 1) },
+    ]);
+
+    expect(matched.size).toBe(0);
+  });
+
+  test("ties nothing when the path differs from the planned path of the index", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/b.ts", body: bodyOf("post-1", 0) },
+    ]);
+
+    expect(matched.size).toBe(0);
+  });
+
+  test("ties none of the comments that name the same index", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 0) },
+      { nodeId: "C2", path: "src/a.ts", body: bodyOf("post-1", 0) },
+      { nodeId: "C3", path: "src/b.ts", body: bodyOf("post-1", 2) },
+    ]);
 
     expect([...matched]).toEqual([["C3", 2]]);
+  });
+
+  test("counts a comment of the wrong path as a claim of its index", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/a.ts", body: bodyOf("post-1", 0) },
+      { nodeId: "C2", path: "src/zzz.ts", body: bodyOf("post-1", 0) },
+    ]);
+
+    expect(matched.size).toBe(0);
+  });
+
+  test("ties nothing for a body of the old form, which has no index", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      {
+        nodeId: "C1",
+        path: "src/a.ts",
+        body: `${FACTORY_POST_MARKER}\n${reviewMarker("post-1")}\n**[IMO]** t`,
+      },
+    ]);
+
+    expect(matched.size).toBe(0);
+  });
+
+  test("ties nothing for a body without the marker", () => {
+    const matched = matchInlineComments(plan, "post-1", [
+      { nodeId: "C1", path: "src/a.ts", body: "Looks wrong." },
+    ]);
+
+    expect(matched.size).toBe(0);
   });
 });

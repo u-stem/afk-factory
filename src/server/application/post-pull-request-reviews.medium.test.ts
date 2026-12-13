@@ -28,6 +28,8 @@ import type {
   ReviewReport,
 } from "@/server/domain/pull-request-review";
 import {
+  composeFindingComment,
+  parseFindingMarker,
   type ReadBackComment,
   REVIEW_DRAFT_WATCH_MS,
   REVIEW_POST_RETRY_DELAY_MS,
@@ -83,9 +85,19 @@ const FINDING: ReviewFinding = {
   body: "The second read can be stale.",
 };
 
-// 行のコメントを読み戻した結果。パスと行は、`FINDING` を行のコメントにしたものと同じ。
-function commentAt(nodeId: string): ReadBackComment {
-  return { nodeId, path: FINDING.path ?? "", line: FINDING.line };
+// 行のコメントを読み戻した結果。パスと印は、`FINDING` を、位置 `index` の行のコメントにしたものと同じ。
+function commentAt(nodeId: string, index = 0): ReadBackComment {
+  return {
+    nodeId,
+    path: FINDING.path ?? "",
+    body: composeFindingComment({
+      label: FINDING.label,
+      title: FINDING.title,
+      body: FINDING.body,
+      postId: "id-1",
+      index,
+    }),
+  };
 }
 
 function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
@@ -245,8 +257,6 @@ type World = {
   status: () => WriteResult<null>;
   statuses: StatusInput[];
   readBack: () => GithubAnswer<readonly ReadBackComment[] | null>;
-  /** `readReviewComments` に渡された、`lastTry` の値。呼ばれた順に並べる。 */
-  lastTries: boolean[];
   leak: LeakScanResult<never>;
   scanned: string[];
   throwOnCreate: boolean;
@@ -296,7 +306,6 @@ function setUp(local: LocalNames = LOCAL) {
     status: () => ({ ok: true, value: null }),
     statuses: [],
     readBack: () => ({ ok: true, value: [commentAt("PRRC_1")] }),
-    lastTries: [],
     leak: { kind: "clean" },
     scanned: [],
     throwOnCreate: false,
@@ -327,10 +336,7 @@ function setUp(local: LocalNames = LOCAL) {
         },
       };
     },
-    readReviewComments: async (_repository, _number, _id, options) => {
-      world.lastTries.push(options.lastTry);
-      return world.readBack();
-    },
+    readReviewComments: async () => world.readBack(),
     setStatus: async (input) => {
       world.statuses.push(input);
       return world.status();
@@ -597,7 +603,7 @@ describe("a review with findings", () => {
         path: "src/cache.ts",
         line: 12,
         body: expect.stringMatching(
-          /^<!-- afk-factory -->\n<!-- afk-factory-review:id-1 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
+          /^<!-- afk-factory -->\n<!-- afk-factory-review:id-1#0 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
         ),
       },
     ]);
@@ -690,6 +696,47 @@ describe("a review with findings", () => {
     ).toEqual([["PRRC_1", 0]]);
   });
 
+  test("puts the index of the finding into the marker of each inline comment", async () => {
+    addReview("1", {
+      report: report({
+        findings: [FINDING, { ...FINDING, title: "Reads thrice" }],
+      }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(
+      world.created[0]?.comments.map(
+        (comment) => parseFindingMarker(comment.body)?.index,
+      ),
+    ).toEqual([0, 1]);
+  });
+
+  test("ties two findings on the same line to their own indexes, whatever the order of GitHub", async () => {
+    addReview("1", {
+      report: report({
+        findings: [FINDING, { ...FINDING, title: "Reads thrice" }],
+      }),
+    });
+    const { world, run } = setUp();
+    world.readBack = () => ({
+      ok: true,
+      value: [commentAt("PRRC_2", 1), commentAt("PRRC_1", 0)],
+    });
+
+    await run();
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, finding_index FROM pull_request_review_comments ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["PRRC_1", 0],
+      ["PRRC_2", 1],
+    ]);
+  });
+
   test("keeps the plan of the inline comments when the read-back is done in a later round", async () => {
     withFinding();
     const { world, run } = setUp();
@@ -716,39 +763,6 @@ describe("a review with findings", () => {
     await run();
 
     expect(store.factoryNodeIds("PR_1")).toEqual(new Set(["PRR_77", "PRRC_1"]));
-  });
-
-  test("reads the comments right after the review is written as a try that is not the last", async () => {
-    withFinding();
-    const { world, run } = setUp();
-
-    await run();
-
-    expect(world.lastTries).toEqual([false]);
-  });
-
-  test("reads the comments of a later round as a try that is not the last while the window is open", async () => {
-    withFinding();
-    const { world, run } = setUp();
-    world.readBack = () => ({ ok: false, failure: "gh_unexpected" });
-    await run();
-    world.now = new Date(START.getTime() + REVIEW_POST_WINDOW_MS);
-
-    await run();
-
-    expect(world.lastTries).toEqual([false, false]);
-  });
-
-  test("reads the comments of a later round as the last try after the window", async () => {
-    withFinding();
-    const { world, run } = setUp();
-    world.readBack = () => ({ ok: false, failure: "gh_unexpected" });
-    await run();
-    world.now = new Date(START.getTime() + REVIEW_POST_WINDOW_MS + 1000);
-
-    await run();
-
-    expect(world.lastTries).toEqual([false, true]);
   });
 
   test("ends the round when the read-back hits a rate limit", async () => {

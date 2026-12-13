@@ -56,6 +56,8 @@ export type SeededEntry = {
     /** レビュー報告の中での位置。既定は 0。 */
     readonly index?: number;
     readonly thread?: FindingThreadState;
+    /** 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。既定は偽。 */
+    readonly requested?: boolean;
   };
 };
 
@@ -266,7 +268,7 @@ function seedFinding(
     startedAt: CREATED_AT,
   });
   db.run(
-    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES (${`review-of-${entry.id}`}, ${reviewRun}, 'PR_node', ${PUSHED_SHA}, 'me', ${PUSHED_SHA}, 'executing', 'label', 'others', 0, ${at})`,
+    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at, post_requested_at) VALUES (${`review-of-${entry.id}`}, ${reviewRun}, 'PR_node', ${PUSHED_SHA}, 'me', ${PUSHED_SHA}, 'executing', 'label', 'others', 0, ${at}, ${finding.requested === true ? at : null})`,
   );
   if (thread !== "no_post") {
     const plan =
