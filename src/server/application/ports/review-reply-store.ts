@@ -78,6 +78,17 @@ export interface ReviewReplyStore {
   findSeen(ids: readonly string[]): ReadonlySet<string>;
 
   /**
+   * ファクトリーが、スレッドに書いた返信を、ID で引く。
+   *
+   * 受け取り記録(`github_comments`)の、ファクトリーが投稿した返信(`factory_posted`)である。
+   * ファクトリーを動かすアカウントが替わった後も、前のアカウントで書いた返信を、人の返信と見分けるために使う。
+   *
+   * @param ids 返信の ID(GraphQL のノードの ID)。
+   * @returns ファクトリーが書いた返信の ID。
+   */
+  findFactoryPosted(ids: readonly string[]): ReadonlySet<string>;
+
+  /**
    * 返信について決めたことを書く。再レビューを始めるときは、同じトランザクションで、項目を待機中に戻す。
    *
    * 始めるときは、項目が確認待ちで、削除の印がないことを確かめる。確かめに通らなければ、何も書かずに `item_moved` を返す。

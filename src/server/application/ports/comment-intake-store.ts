@@ -41,7 +41,11 @@ export type ReceiveComments = {
  * - `refused`: 書かなかった。確認待ちでなくなったか、並んでいる依頼が別の PR のものである
  */
 export type ReceiveOutcome =
-  | { readonly kind: "created" | "appended"; readonly count: number }
+  | {
+      readonly kind: "created" | "appended";
+      /** 依頼にしたコメントの ID(GraphQL のノードの ID)。古い順。 */
+      readonly nodeIds: readonly string[];
+    }
   | { readonly kind: "none" | "refused" };
 
 /**

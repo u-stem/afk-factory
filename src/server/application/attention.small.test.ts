@@ -124,6 +124,8 @@ function attentionOf(
   input: Partial<Omit<Input, "workItems">> & {
     /** 存在する作業項目。既定は、実行が指す `item-1` と `item-2`。 */
     items?: readonly WorkItem[];
+    /** 入力待ちの止まりで止まった実行の ID。既定は、なし。 */
+    stoppedRunIds?: readonly string[];
     /** 項目ごとの、状態の履歴の最後の1行。既定は、履歴なし。 */
     lastChanges?: Readonly<
       Record<string, { reason: StatusChangeReason; runId: string | null }>
@@ -144,6 +146,12 @@ function attentionOf(
     pausedIntakes: input.pausedIntakes ?? [],
     heldReplies: input.heldReplies ?? [],
     conflictingPullRequests: input.conflictingPullRequests ?? [],
+    stops: {
+      findByRunId: (runId) =>
+        input.stoppedRunIds?.includes(runId) === true
+          ? stop(`input-of-${runId}`, "item-1")
+          : undefined,
+    },
     workItems: {
       findById: (id) => items.find((item) => item.id === id),
       lastStatusChange: (id) => {
@@ -592,10 +600,40 @@ describe("listAttention", () => {
           key: "failures:run-new",
           kind: "repeated_failure",
           failureKind: "checks_failed",
+          stopped: false,
           workItemId: "item-2",
           title: "Title of item-2",
         },
       ]);
+    });
+
+    describe("a stop that waits for input", () => {
+      const runs = [
+        failedRun({ id: "run-new", failureKind: "no_commits" }),
+        failedRun({ id: "run-old", failureKind: "no_commits" }),
+      ];
+
+      test("marks the entry as stopped when both runs stopped for input", () => {
+        expect(
+          attentionOf({
+            recentlyFinished: runs,
+            stoppedRunIds: ["run-new", "run-old"],
+          }),
+        ).toMatchObject([{ kind: "repeated_failure", stopped: true }]);
+      });
+
+      test.each([
+        ["only the newer run stopped", ["run-new"]],
+        ["only the older run stopped", ["run-old"]],
+        ["neither run stopped", []],
+      ])(
+        "does not mark the entry as stopped when %s",
+        (_case, stoppedRunIds) => {
+          expect(
+            attentionOf({ recentlyFinished: runs, stoppedRunIds }),
+          ).toMatchObject([{ kind: "repeated_failure", stopped: false }]);
+        },
+      );
     });
 
     test("lists nothing when the failures differ", () => {

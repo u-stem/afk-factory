@@ -185,7 +185,10 @@ import { createGhLogin } from "@/server/infrastructure/gh/gh-login";
 import { createGhMergeChecks } from "@/server/infrastructure/gh/gh-merge-checks";
 import { createGhPullRequests } from "@/server/infrastructure/gh/gh-pull-requests";
 import { createGhReader } from "@/server/infrastructure/gh/gh-reader";
-import { createGhReplies } from "@/server/infrastructure/gh/gh-replies";
+import {
+  createGhReactions,
+  createGhReplies,
+} from "@/server/infrastructure/gh/gh-replies";
 import { createGhRepositories } from "@/server/infrastructure/gh/gh-repositories";
 import { createGhRepositoryCreator } from "@/server/infrastructure/gh/gh-repository-creator";
 import { createGhReviewPullRequests } from "@/server/infrastructure/gh/gh-review-pull-requests";
@@ -845,6 +848,15 @@ const githubComments = createGhComments({
     console.log(message);
   },
 });
+// 受け取ったコメントに、目のリアクションをつける。受け取りと、再レビューの受け取りが使う。
+const githubReactions = createGhReactions({
+  command: "gh",
+  timeoutMs: GH_REPLIES_TIMEOUT_MS,
+  maxStdoutBytes: GH_REPLIES_MAX_STDOUT_BYTES,
+  log: (message) => {
+    console.log(message);
+  },
+});
 // GitHub のコメントを、修正依頼として受け取る。実行は、依頼を並べた後の着手の確かめが始める。
 const receiveGithubComments = createReceiveGithubComments({
   runs: runRepository,
@@ -853,11 +865,13 @@ const receiveGithubComments = createReceiveGithubComments({
   store: commentIntakeStore,
   reviewPosts: reviewPostStore,
   comments: githubComments,
+  reactions: githubReactions,
   holds: commentIntakeHolds,
   backoff: commentIntakeBackoff,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
+  pause: (ms) => Bun.sleep(ms),
   log: (message) => {
     console.log(message);
   },
@@ -1062,7 +1076,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
     console.log(message);
   },
 });
-// ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの最後の段で流す。
+// ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub に書くのは、受け取った返信への目のリアクションだけである。PR のレビューの見張りの最後の段で流す。
 const startPullRequestRereviews = createStartPullRequestRereviews({
   settings: settingsRepository,
   store: reviewReplyStore,
@@ -1077,7 +1091,9 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
     },
   }),
   comments: githubComments,
+  reactions: githubReactions,
   clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
   onMayStart: startSoon,
   log: (message) => {
     console.log(message);
@@ -1826,7 +1842,7 @@ const issueIntakeWatcher = createRequestableWatcher(
 // その後で、終わったレビューの結果を、GitHub に書く。「レビューの投稿」が切れている間は、PR には何も書かない。
 // 続けて、ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。記録だけから決め、GitHub には、何も書かない。再レビューを始める前に流す。始めると、項目が確認待ちを離れるため。
 // 次に、渡した指摘を直す修正の実行が push していれば、項目をもう一度レビューにする。GitHub には、何も書かない。
-// 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub には、何も書かない。
+// 最後に、書いたレビューの指摘への返信を読み、返信があれば、項目をもう一度レビューにする。GitHub に書くのは、数えた返信への目のリアクションだけである。
 const pullRequestReviewWatcher = createRequestableWatcher(
   "add the GitHub pull requests as review items",
   createIntakeRound({

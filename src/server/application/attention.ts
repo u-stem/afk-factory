@@ -1,4 +1,5 @@
 import { isAbortedRun } from "@/server/application/aborted-runs";
+import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
@@ -64,6 +65,11 @@ export type Attention =
       /** 直近に終わった2回の実行が、同じ理由で続けて失敗した。 */
       readonly kind: "repeated_failure";
       readonly failureKind: FailureKind;
+      /**
+       * 比べた2回の実行が、どちらも入力待ちの止まりで止まった実行か。
+       * 真なら、画面は「失敗」でなく「止まり」と呼ぶ(`isStopRun`)。片方だけなら偽。
+       */
+      readonly stopped: boolean;
       /** 新しい方の実行の作業項目。 */
       readonly workItemId: string;
       readonly title: string;
@@ -213,7 +219,7 @@ function isAcceptedStop(
  * - CI のファイルの変更で一時停止した項目が、人の承認を待っている。「再開」を求めた後は、待っていない
  * - 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている(`input_needed`)。
  *   止まりごとに1件で、補足を渡して続けると、現れなくなる。やり直した後にまた止まれば、別の1件として現れる
- * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない。新しい2件のどちらかが、人が変更不要で完了にした止まりの実行なら、知らせない(繰り返しを断ち切る)
+ * - 直近に終わった2回の実行が、同じ理由で続けて失敗した。2回がどちらも入力待ちで止まった実行なら、`stopped` を真にする。ファクトリーが打ち切った実行(`isAbortedRun`)と、修正の実行は、数えない。新しい2件のどちらかが、人が変更不要で完了にした止まりの実行なら、知らせない(繰り返しを断ち切る)
  * - 確認待ちの項目の、最新の実行が、失敗した修正の実行である。修正の実行は項目を失敗にしないので、ほかに気づく場所がない。
  *   新しい実行が始まるか、項目が確認待ちを離れると、現れなくなる
  * - 確認待ちの項目の、最新の実行が、答えだけで終えた修正の実行である(コミットを足さずに成功した)。
@@ -246,6 +252,7 @@ function isAcceptedStop(
  *   `heldReplies` は、返信の投稿を止めた依頼(`ReplyPostStore.listHeld`)。
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
+ *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
  * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果の順。
  */
@@ -262,6 +269,7 @@ export function listAttention(input: {
   readonly heldReplies: readonly HeldRequest[];
   readonly conflictingPullRequests: readonly ConflictingPullRequest[];
   readonly reportedRuns: readonly Run[];
+  readonly stops: Pick<InputRequestRepository, "findByRunId">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
   const decisions = input.pausedRuns.flatMap((run): Attention[] => {
@@ -311,6 +319,9 @@ export function listAttention(input: {
       ? undefined
       : input.workItems.findById(newer.workItemId);
   const kind = newer === undefined ? null : failedKind(newer);
+  // 画面が「止まり」と呼ぶ実行(`isStopRun`)か。失敗で終えた実行が、入力待ちの止まりで止まったもの。
+  const isStopped = (run: Run): boolean =>
+    failedKind(run) !== null && input.stops.findByRunId(run.id) !== undefined;
   const repeated: Attention[] =
     newer !== undefined &&
     older !== undefined &&
@@ -323,6 +334,7 @@ export function listAttention(input: {
             key: `failures:${newer.id}`,
             kind: "repeated_failure",
             failureKind: kind,
+            stopped: isStopped(newer) && isStopped(older),
             workItemId: newer.workItemId,
             title: item.title,
           },

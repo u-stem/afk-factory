@@ -129,6 +129,7 @@ const GITHUB_ONLY: ChangeRequest = {
         diffHunk: null,
         commitOid: null,
         outdated: false,
+        inForeignThread: false,
         commentedAt: NOW,
       },
       body: "Rename the helper to findPosts.",

@@ -1,4 +1,4 @@
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 
 /**
  * 変更不要で完了にした項目の、元の Issue を閉じる予定の、状態。
@@ -41,7 +41,7 @@ export function issueCloseStateOf(
  *
  * 閉じる操作が通った後に書く。閉じられていない Issue に、閉じたと書かないため。
  *
- * 1行目は、ファクトリーの書いたコメントの印(`AUTO_REPLY_MARKER`)にする。Issue を足したことの知らせ(`addedNoticeText`)と同じ決まりである。
+ * 1行目は、ファクトリーの書いたコメントの印(`FACTORY_POST_MARKER`)にする。Issue を足したことの知らせ(`addedNoticeText`)と同じ決まりである。
  * 作業項目の番号に `#` を付けない。GitHub が、同じリポジトリの Issue か PR への参照にしてしまうため。
  * Issue の文も、エージェントの文も、写さない。この Mac の場所も、書かない。
  *
@@ -49,7 +49,7 @@ export function issueCloseStateOf(
  */
 export function issueClosingNoticeText(workItemNumber: number): string {
   return [
-    AUTO_REPLY_MARKER,
+    FACTORY_POST_MARKER,
     `afk-factory がこの Issue の作業項目 ${workItemNumber} を変更不要として完了にしました。`,
     "エージェントがすでに解消済みで変更は要らないと結論したためです。この Issue を閉じました。",
   ].join("\n");

@@ -566,6 +566,7 @@
 | `diff_hunk`          | text    | コメントを付けた差分の断片。NULL を許す                                                                                                  |
 | `commit_oid`         | text    | コメントを付けたコミット。NULL を許す                                                                                                    |
 | `outdated`           | integer | コメントの行が古くなったか。0 か 1。NULL を許す                                                                                          |
+| `in_foreign_thread`  | integer | ほかの人が書いたコメントのあるスレッドへの返信か。0 か 1。NULL を許す。NULL は偽として読む                                               |
 | `commented_at`       | integer | コメントを書いた時刻。UTC のミリ秒（`timestamp_ms`）。GitHub のコメントでない種別では NULL                                               |
 | `reply_kind`         | text    | 修正の実行の答えの種類。値は `fix`、`answer`、`decline`。NULL なら、まだ答えていない                                                     |
 | `reply_body`         | text    | 答えの文。平文。NULL なら、まだ答えていない                                                                                              |
@@ -644,10 +645,8 @@
   - `ingested` は、依頼にしたコメントである
   - `skipped` は、見送ったコメントである
     - 解決済みのスレッドのコメント
-    - ほかの人が書いたコメントのあるスレッドのコメント
     - 本文が空のレビュー
-    - `[自動返信]` で始まる本文
-    - ほかの人のコメントがある PR の、引用を含む本文
+    - ファクトリーの印で始まる本文
   - `factory_posted` は、ファクトリーが GitHub に投稿した返信である
     - 受け取りが、ファクトリー自身の返信を、依頼にしないための行である
     - 書くのは、返信の投稿である（[change-requests.md](../guide/change-requests.md) の「GitHub への返信」）

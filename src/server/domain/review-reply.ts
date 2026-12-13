@@ -1,6 +1,6 @@
 import {
-  AUTO_REPLY_MARKER,
   INTAKE_QUIET_PERIOD_MS,
+  isFactoryPost,
 } from "@/server/domain/github-comment";
 import {
   stripHiddenHtml,
@@ -27,7 +27,7 @@ export const LOGIN_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
  * - `no_write_access`: 書いたのが、PR を書いた人でもログインしているユーザーでもなく、書き込みの権限もない
  * - `unverifiable`: 書き込みの権限を、確かめられない(ログイン名の形が違う)
  * - `permission_unreadable`: 書き込みの権限を、GitHub が答えなかった(読む権限がない、など)
- * - `auto_reply`: 本文が、ファクトリーの返信の印(`AUTO_REPLY_MARKER`)で始まる
+ * - `auto_reply`: ログインしているユーザーが書いた返信で、本文が、ファクトリーの投稿の印で始まる(`isFactoryPost`)
  * - `empty`: 本文が空
  * - `gone`: 本文を読もうとしたときに、コメントが消えていた
  * - `over_limit`: 1回の再レビューに数える上限(`REREVIEW_REPLIES_MAX`)を超えた
@@ -190,11 +190,11 @@ export type ReplyContentVerdict =
  * 返信の本文を読んだ答えで、数えてよいかを、もう一度決める。
  *
  * 印を読んでから本文を読むまでの間に、折りたたまれたか、ほかの人が編集した返信を、数えないため。
- * 本文が空か、ファクトリーの返信の印(`AUTO_REPLY_MARKER`)で始まるものも、数えない。
+ * 本文が空か、ファクトリーの投稿(`isFactoryPost`)も、数えない。ほかの人が、印で始めた返信は、ファクトリーの投稿としない。
  * 数える本文は、見えない文字と、描画されない HTML を除き、決まった長さ(`REPLY_BODY_MAX`)に切る。
  *
  * @param content 本文を読んだ答え。`editorId` は最後に編集した人のユーザーの ID で、編集されていなければ null。
- * @param authorId 返信を書いた人のユーザーの ID。
+ * @param author 返信を書いた人。`id` はユーザーの ID。`isViewer` は、ログインしているユーザーか。
  */
 export function judgeReplyContent(
   content: {
@@ -202,15 +202,15 @@ export function judgeReplyContent(
     readonly isMinimized: boolean;
     readonly editorId: string | null;
   },
-  authorId: string,
+  author: { readonly id: string; readonly isViewer: boolean },
 ): ReplyContentVerdict {
   if (content.isMinimized) return { verdict: "ignored", reason: "minimized" };
-  if (content.editorId !== null && content.editorId !== authorId) {
+  if (content.editorId !== null && content.editorId !== author.id) {
     return { verdict: "ignored", reason: "edited_by_other" };
   }
   const trimmed = content.body.trim();
   if (trimmed === "") return { verdict: "ignored", reason: "empty" };
-  if (trimmed.startsWith(AUTO_REPLY_MARKER)) {
+  if (isFactoryPost({ authorIsViewer: author.isViewer, body: trimmed })) {
     return { verdict: "ignored", reason: "auto_reply" };
   }
   const visible = stripHiddenHtml(

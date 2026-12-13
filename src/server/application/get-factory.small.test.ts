@@ -282,6 +282,8 @@ function setUp(options: Options = {}) {
       countUnanswered: () => options.awaitingInput ?? 0,
       countAnswered: () => options.inputQueued ?? 0,
       listUnanswered: () => options.stops ?? [],
+      findByRunId: (runId) =>
+        options.stops?.find((stop) => stop.runId === runId),
     },
     products: {
       listLiveExtensions: () =>
@@ -485,10 +487,49 @@ describe("createGetFactory", () => {
         key: "failures:run-new",
         kind: "repeated_failure",
         failureKind: "checks_failed",
+        stopped: false,
         workItemId: "item-1",
         title: "Title of item-1",
       },
     ]);
+  });
+
+  test("marks a failure that repeats as stopped when both runs stopped for input", async () => {
+    const failed: Run = {
+      ...RUNNING,
+      result: "failed",
+      failureKind: "no_commits",
+      finishedAt: NOW,
+    };
+    const stopOf = (runId: string): InputRequest => ({
+      id: `input-of-${runId}`,
+      workItemId: "item-1",
+      runId,
+      failureKind: "no_commits",
+      facts: null,
+      factsUnreadable: true,
+      agentMessage: null,
+      agentMessageTruncated: false,
+      askedAt: NOW,
+      note: null,
+      answeredAt: NOW,
+      continuationRunId: null,
+      closedAt: null,
+    });
+    const { getFactory } = setUp({
+      finished: [
+        { ...failed, id: "run-new" },
+        { ...failed, id: "run-old" },
+      ],
+      stops: [stopOf("run-new"), stopOf("run-old")],
+    });
+
+    // `stops` は答えを待つ止まりとしても読まれるので、入力待ちの1件も並ぶ。
+    expect(
+      (await getFactory()).attention.filter(
+        (entry) => entry.kind === "repeated_failure",
+      ),
+    ).toMatchObject([{ stopped: true }]);
   });
 
   test("lists a change request that could not be applied", async () => {
@@ -719,6 +760,7 @@ describe("createGetFactory", () => {
                   diffHunk: null,
                   commitOid: null,
                   outdated: false,
+                  inForeignThread: false,
                   commentedAt: NOW,
                 },
                 body: "From GitHub",

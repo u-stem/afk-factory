@@ -1,6 +1,6 @@
 import {
-  AUTO_REPLY_MARKER,
   type GithubActor,
+  isFactoryPost,
 } from "@/server/domain/github-comment";
 
 /**
@@ -29,7 +29,7 @@ export type IssueChanges = {
 /**
  * コメントが、ファクトリーが書いたものかを答える。
  *
- * ログインしているユーザーが書き、本文が `AUTO_REPLY_MARKER` で始まるものだけが、ファクトリーのコメントである。
+ * ログインしているユーザーが書き、本文がファクトリーの投稿の印で始まるものだけが、ファクトリーのコメントである(`isFactoryPost`)。
  * ほかの人が印で始めたコメントは、ファクトリーのものとしない。印をまねて、変化を隠せないようにするため。
  * ログインしているユーザーが自分で書いたコメントも、ファクトリーのものとしない。
  *
@@ -40,11 +40,11 @@ export function isFactoryComment(
   comment: { readonly author: GithubActor; readonly body: string },
   viewerId: string,
 ): boolean {
-  return (
-    comment.author.kind === "user" &&
-    comment.author.id === viewerId &&
-    comment.body.trim().startsWith(AUTO_REPLY_MARKER)
-  );
+  return isFactoryPost({
+    authorIsViewer:
+      comment.author.kind === "user" && comment.author.id === viewerId,
+    body: comment.body,
+  });
 }
 
 /**

@@ -76,7 +76,7 @@ function NoticeLink({ link }: { link: StatusLink }) {
             params={{ id: link.workItemId }}
             className={LINK_CLASS_NAME}
           >
-            失敗を開く
+            {link.label}
           </Link>
         </>
       ) : null;

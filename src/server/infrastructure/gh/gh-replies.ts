@@ -4,6 +4,10 @@ import { z } from "zod";
 
 import type { CloseAnswer } from "@/server/application/ports/github-issues";
 import type {
+  GithubReactions,
+  ReactAnswer,
+} from "@/server/application/ports/github-reactions";
+import type {
   GithubReplies,
   ResolveAnswer,
   WriteAnswer,
@@ -25,7 +29,7 @@ import {
 } from "@/server/infrastructure/process/spawn-command";
 
 /**
- * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この4つだけで、ここにだけ書く。
+ * レビューのスレッドに返信を書く GraphQL の変更。ファクトリーが書く変更は、この5つだけで、ここにだけ書く。
  *
  * スレッドは解決しない(解決は `RESOLVE_THREAD_MUTATION`)。返信の ID と URL だけを返させる。
  */
@@ -54,6 +58,18 @@ export const ADD_COMMENT_MUTATION =
  */
 export const CLOSE_ISSUE_MUTATION =
   "mutation($issue: ID!) { closeIssue(input: {issueId: $issue, stateReason: COMPLETED}) { issue { id state } } }";
+
+/**
+ * コメントに目(`EYES`)のリアクションをつける GraphQL の変更。つけたリアクションと、宛先の ID だけを返させる。
+ *
+ * `addReaction` の入力は `subjectId`(必須)と `content`(必須)を持つ。宛先は、`Reactable` を実装する型である。
+ * 会話のコメント(`IssueComment`)、レビューのコメント(`PullRequestReviewComment`)、レビューの本文(`PullRequestReview`)は、どれも `Reactable` である。
+ * 同じ変更で、3つの宛先に、ノードの ID だけでつけられる。
+ * REST は、会話のコメント(`issues/comments/{id}/reactions`)とレビューのコメント(`pulls/comments/{id}/reactions`)で道が違い、レビューの本文には道がない。
+ * 名前と引数、宛先の型、`EYES` の値は、GitHub の GraphQL のスキーマを読んで確かめた。REST の道は、GitHub が公開する OpenAPI の定義を読んで確かめた。
+ */
+export const ADD_EYES_MUTATION =
+  "mutation($subject: ID!) { addReaction(input: {subjectId: $subject, content: EYES}) { reaction { content } subject { id } } }";
 
 // 本文の長さの上限。GitHub のコメントの上限(65536)より小さく、想定外の大きさを断るためだけに置く。
 const BODY_MAX_LENGTH = 60_000;
@@ -94,6 +110,17 @@ const resolveThreadSchema = z.object({
         id: z.string().regex(NODE_ID),
         isResolved: z.literal(true),
       }),
+    }),
+  }),
+});
+
+// リアクションをつけた答え。つけたリアクションが `EYES` のときだけ、つけたと言う。
+// 終了コード 0 でも別の値なら、つけたと言えないので、読めない答えと同じく `unknown` になる。
+const addReactionSchema = z.object({
+  data: z.object({
+    addReaction: z.object({
+      reaction: z.object({ content: z.literal("EYES") }),
+      subject: z.object({ id: z.string().regex(NODE_ID) }),
     }),
   }),
 });
@@ -236,6 +263,14 @@ function judgeClose(result: CappedCommandResult): CloseAnswer {
   return judged.ok ? { ok: true } : { ok: false, outcome: judged.outcome };
 }
 
+// リアクションをつけた結果を、`ReactAnswer` にする。
+function judgeReaction(result: CappedCommandResult): ReactAnswer {
+  const judged = judgeMutation(result, (body) =>
+    addReactionSchema.safeParse(body).success ? true : undefined,
+  );
+  return judged.ok ? { ok: true } : { ok: false, outcome: judged.outcome };
+}
+
 // すべての GraphQL の誤りが、宛先がないこと(`NOT_FOUND`)か。ほかの断りが混ざるときは偽。
 function isGone(result: CappedCommandResult): boolean {
   if (typeof result === "string" || result.exitCode !== EXIT_FAILED) {
@@ -330,6 +365,26 @@ export function createIssueCloser(
     return judgeClose(
       await runMutation(options, CLOSE_ISSUE_MUTATION, { issue: issueId }),
     );
+  };
+}
+
+/**
+ * `gh api graphql` でコメントに目のリアクションをつける `GithubReactions` を作る。
+ *
+ * 認証と、gh の動かし方と、結果の読み替えは、コメントを書くとき(`createGhReplies`)と同じである。
+ * 宛先の ID は、GitHub のノードの ID の形だけを通す。通らなければ、gh を動かさずに `rejected` を返す。
+ *
+ * @param options gh を動かす設定。`createGhReplies` と同じ値を渡す。
+ * @returns リアクションをつける ports。
+ */
+export function createGhReactions(options: GhWriteOptions): GithubReactions {
+  return {
+    async addEyes({ subjectId }) {
+      if (!NODE_ID.test(subjectId)) return { ok: false, outcome: "rejected" };
+      return judgeReaction(
+        await runMutation(options, ADD_EYES_MUTATION, { subject: subjectId }),
+      );
+    },
   };
 }
 
