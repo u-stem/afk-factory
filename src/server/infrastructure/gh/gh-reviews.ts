@@ -103,10 +103,21 @@ const createdSchema = z.object({
   state: z.string(),
 });
 
+// 1つのレビューの行コメントの一覧(`reviews/<ID>/comments`)。GitHub は、この一覧を古い形で返す。
+// `line` と `original_line` は、いつも null で、`position` は差分の中の位置である。ファイルの行は読まない。
 const reviewCommentsSchema = z.array(
   z.object({
+    id: z.number().int(),
     node_id: z.string().regex(NODE_ID),
     path: z.string().min(1),
+  }),
+);
+
+// PR 全体の行コメントの一覧(`pulls/<番号>/comments`)。ファイルの行を持つ。
+// ほかの人のコメントも並ぶので、ID の形は確かめない。引くための鍵にしか使わない。
+const pullCommentsSchema = z.array(
+  z.object({
+    node_id: z.string(),
     line: z.number().int().nullable().optional(),
     original_line: z.number().int().nullable().optional(),
   }),
@@ -186,7 +197,7 @@ function judgeWrite<T>(
 type GhReviewsOptions = {
   readonly command: string;
   readonly timeoutMs: number;
-  /** 差分を読むページの数の上限。1ページは100ファイルで、超えたら、読めたところまでを返す。 */
+  /** 一覧を読むページの数の上限。差分は1ページが100ファイル、行のコメントは1ページが100件である。差分は、超えたら、読めたところまでを返す。 */
   readonly pageCap: number;
   readonly maxStdoutBytes: number;
   readonly log: (message: string) => void;
@@ -249,6 +260,32 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
     return value === undefined
       ? { ok: false, failure: "gh_unexpected" }
       : { ok: true, value };
+  }
+
+  // 一覧を、1ページ100件ずつ、`pageCap` ページまで読む。
+  // `query` は、ページのほかに渡す問い合わせの項目。`enough` が真を返したら、一覧の終わりまで読まずに止める。
+  // `truncated` は、止めず、上限のページまで読んでも、一覧が終わらなかったこと。GitHub が断ったなら null。
+  async function readPages<T>(
+    path: string,
+    parse: (body: unknown) => readonly T[] | undefined,
+    query: readonly string[] = [],
+    enough: (items: readonly T[]) => boolean = () => false,
+  ): Promise<GithubAnswer<{ items: T[]; truncated: boolean } | null>> {
+    const items: T[] = [];
+    for (let page = 1; page <= options.pageCap; page += 1) {
+      const answer = await readRest(
+        path,
+        [`per_page=${PAGE_SIZE}`, `page=${page}`, ...query],
+        parse,
+      );
+      if (!answer.ok) return answer;
+      if (answer.value === null) return { ok: true, value: null };
+      items.push(...answer.value);
+      if (answer.value.length < PAGE_SIZE || enough(items)) {
+        return { ok: true, value: { items, truncated: false } };
+      }
+    }
+    return { ok: true, value: { items, truncated: true } };
   }
 
   // 書き込みを1回動かす。リクエストの全体を、標準入力に渡す。
@@ -406,7 +443,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       );
     },
 
-    async readReviewComments(repository, number, reviewId) {
+    async readReviewComments(repository, number, reviewId, readOptions) {
       if (
         !isFullName(repository) ||
         !Number.isSafeInteger(number) ||
@@ -416,29 +453,64 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       ) {
         return { ok: false, failure: "gh_unexpected" };
       }
-      const found: ReadBackComment[] = [];
-      for (let page = 1; page <= options.pageCap; page += 1) {
-        const answer = await readRest(
-          `repos/${repository}/pulls/${number}/reviews/${reviewId}/comments`,
-          [`per_page=${PAGE_SIZE}`, `page=${page}`],
-          (body) => {
-            const comments = reviewCommentsSchema.safeParse(body);
-            return comments.success ? comments.data : undefined;
-          },
-        );
-        if (!answer.ok) return answer;
-        if (answer.value === null) return { ok: true, value: null };
-        found.push(
-          ...answer.value.map((comment): ReadBackComment => ({
+      // ID とパスは、レビュー自身の一覧から読む。レビューの行コメントを、取りこぼさず、すべて読める。
+      const own = await readPages(
+        `repos/${repository}/pulls/${number}/reviews/${reviewId}/comments`,
+        (body) => {
+          const comments = reviewCommentsSchema.safeParse(body);
+          return comments.success ? comments.data : undefined;
+        },
+      );
+      if (!own.ok) return own;
+      if (own.value === null) return { ok: true, value: null };
+      // `truncated` は見ない。1つのレビューの行のコメントは `MAX_COMMENTS`(20件)までで、1ページ(100件)に収まる。
+      const comments = own.value.items.toSorted((a, b) => a.id - b.id);
+      if (comments.length === 0) return { ok: true, value: [] };
+      // ファイルの行は、PR 全体の一覧から、ノードの ID で引く。レビューの一覧は、行を返さない。
+      // 探すのは、書いたばかりのコメントなので、新しい順に読み、揃ったところで止める。古い順だと、コメントの多い PR で、上限のページに届く前に切れる。
+      const wanted = comments.map((comment) => comment.node_id);
+      const wide = await readPages(
+        `repos/${repository}/pulls/${number}/comments`,
+        (body) => {
+          const listed = pullCommentsSchema.safeParse(body);
+          return listed.success ? listed.data : undefined;
+        },
+        ["sort=created", "direction=desc"],
+        (items) => {
+          const seen = new Set(items.map((listed) => listed.node_id));
+          return wanted.every((id) => seen.has(id));
+        },
+      );
+      if (!wide.ok) return wide;
+      const places = new Map(
+        wide.value === null
+          ? []
+          : wide.value.items.map((listed) => [listed.node_id, listed]),
+      );
+      const found = wanted.every((id) => places.has(id));
+      // 一覧を読み切ったのに、書いたコメントがない。書いた直後の GitHub の遅れなので、最後の試しでなければ、読み直させる。
+      if (
+        !found &&
+        wide.value !== null &&
+        !wide.value.truncated &&
+        !readOptions.lastTry
+      ) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      // 読めなかったか、揃わなかったときは、行をどれも持たせない。一部の行だけで結ぶと、誤って結びかねない。
+      // ID は、行がなくても記録できる。読み戻しは、記録すると、やり直さない。
+      return {
+        ok: true,
+        value: comments.map((comment): ReadBackComment => {
+          const place = found ? places.get(comment.node_id) : undefined;
+          return {
             nodeId: comment.node_id,
             path: comment.path,
-            line: comment.line ?? null,
-            originalLine: comment.original_line ?? null,
-          })),
-        );
-        if (answer.value.length < PAGE_SIZE) break;
-      }
-      return { ok: true, value: found };
+            line: place?.line ?? null,
+            originalLine: place?.original_line ?? null,
+          };
+        }),
+      };
     },
 
     setStatus(input) {

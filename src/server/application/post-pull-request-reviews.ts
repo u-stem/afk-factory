@@ -200,16 +200,22 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // 行のコメントの ID を読み戻して、記録に書く。読めなければ、次の回に読み直す。
+  // 読み直せるのは、記録を書いてから、投稿する期間(`REVIEW_POST_WINDOW_MS`)の間だけである。
+  // 期間を過ぎた回は、最後の試しになり、行が引けないコメントも、行なしで記録する。書いた直後の GitHub の遅れを、いつまでも読み直さないため。
   async function readBackComments(
     postId: string,
     repository: string,
     number: number,
     reviewId: number,
+    sinceMs: number = deps.clock.now().getTime(),
   ): Promise<Next> {
     const answer = await deps.reviews.readReviewComments(
       repository,
       number,
       reviewId,
+      {
+        lastTry: deps.clock.now().getTime() - sinceMs > REVIEW_POST_WINDOW_MS,
+      },
     );
     if (!answer.ok) {
       deps.log(
@@ -846,6 +852,7 @@ export function createPostPullRequestReviews(deps: {
         unread.repository,
         unread.number,
         unread.githubReviewId,
+        unread.sinceMs,
       ).catch((): Next => "later");
       if (next === "backoff") {
         backoff();

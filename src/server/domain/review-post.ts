@@ -562,9 +562,9 @@ export type ReadBackComment = {
   /** コメントの ID(GraphQL のノードの ID)。 */
   readonly nodeId: string;
   readonly path: string;
-  /** コメントが付いた、今の差分の行。差分が変わって、行がなくなったコメントは null。 */
+  /** コメントが付いた、今の差分の行。後のコミットで行が動くと、控えの行と変わる。行がなくなったコメントは null。 */
   readonly line: number | null;
-  /** コメントを付けたときの行。 */
+  /** コメントを付けたときの行。レビューしたコミットの行なので、控えの行と照らすのは、この行である。 */
   readonly originalLine?: number | null;
 };
 
@@ -573,6 +573,7 @@ export type ReadBackComment = {
  *
  * 結ぶのは、GitHub が返した ID とパスと行だけで決める。本文は読まない。
  * 渡した控えと、読み戻したコメントの数が同じで、どのコメントも、同じ並びの控えとパスと行が合うときだけ、結ぶ。
+ * 行は、レビューしたコミットの行(`originalLine`)で照らす。持たなければ、今の行(`line`)で照らす。
  * 1つでも合わなければ、並びを信じられないので、どれも結ばない。
  * 同じパスと行に、指摘が2つ以上あれば、並びでしか見分けられないので、その指摘は結ばない。
  *
@@ -591,7 +592,7 @@ export function matchInlineComments(
     return (
       comment !== undefined &&
       comment.path === finding.path &&
-      (comment.line ?? comment.originalLine) === finding.line
+      (comment.originalLine ?? comment.line) === finding.line
     );
   });
   if (!aligned) return matched;
