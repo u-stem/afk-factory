@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
 import type { ReviewReport, Run } from "@/shared/api-types";
+import { reviewIsOnGithub } from "@/shared/review-post-text";
 import type { ReviewPostView } from "@/shared/review-post-text";
 
 const REPORT: ReviewReport = {
@@ -44,6 +45,7 @@ const POSTED: ReviewPostView = {
   lineComments: 2,
   requested: false,
   requestable: false,
+  reviewOn: true,
   readsCheck: "confined",
   readCount: 4,
   post: {
@@ -66,6 +68,8 @@ function render(
   options: {
     readonly open?: ReadonlySet<number>;
     readonly postAction?: ReactNode;
+    /** 縮めるか。省くと、送った投稿(`reviewIsOnGithub`)のときだけ縮める。 */
+    readonly compact?: boolean;
   } = {},
 ): string {
   return renderToStaticMarkup(
@@ -73,6 +77,7 @@ function render(
       report={report}
       reviewPost={reviewPost}
       findingFixes={findingFixes}
+      compact={options.compact ?? reviewIsOnGithub(reviewPost)}
       openFindings={options.open ?? new Set()}
       onToggleFinding={() => {}}
       postAction={options.postAction ?? null}
@@ -91,8 +96,16 @@ function textOf(html: string): string {
 }
 
 // 見出しを、段と読む文字の並びにする。
-function headings(report: ReviewReport): string[] {
-  return [...render(report).matchAll(/<h([1-6])[^>]*>(.*?)<\/h\1>/g)].map(
+function headings(
+  report: ReviewReport,
+  reviewPost: ReviewPostView | null = null,
+  open: ReadonlySet<number> = new Set(),
+): string[] {
+  return [
+    ...render(report, reviewPost, [], { open }).matchAll(
+      /<h([1-6])[^>]*>(.*?)<\/h\1>/g,
+    ),
+  ].map(
     (match) => `h${match[1]}:${(match[2] ?? "").replaceAll(/<[^>]*>/g, "")}`,
   );
 }
@@ -347,6 +360,7 @@ describe("ReviewResultView", () => {
 type Props = {
   report: ReviewReport;
   reviewPost: ReviewPostView | null;
+  compact?: boolean;
   openFindings?: ReadonlySet<number>;
   onToggleFinding?: (index: number) => void;
   postAction?: ReactNode;
@@ -402,6 +416,15 @@ describe("ReviewResultView re-rendering", () => {
         },
       ),
     ).toBe(true);
+  });
+
+  test("is built again when the layout changes", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, compact: false },
+        { report: REPORT, reviewPost: POSTED, compact: true },
+      ),
+    ).toBe(false);
   });
 
   test("is built again when a finding is opened", () => {
@@ -741,6 +764,63 @@ describe.each(NOT_ON_GITHUB)("%s", (_name, reviewPost) => {
   });
 });
 
+// 開く矢印。lucide の `ChevronRightIcon` の印である。
+const CHEVRON = "lucide-chevron-right";
+
+describe("the layout that the caller chose", () => {
+  test("shows the full report of a review that was sent when the caller does not shrink it", () => {
+    expect(textOf(render(REPORT, POSTED, [], { compact: false }))).toContain(
+      REPORT.summary,
+    );
+  });
+
+  test("shows the list of a review that was not sent when the caller shrinks it", () => {
+    expect(textOf(render(REPORT, null, [], { compact: true }))).not.toContain(
+      REPORT.summary,
+    );
+  });
+});
+
+describe("the arrow of a row", () => {
+  test("is shown on a row that opens, without a hover", () => {
+    expect(render(REPORT, POSTED)).toContain(CHEVRON);
+  });
+
+  test("is shown on every row that opens", () => {
+    expect(render(REPORT, POSTED).split(CHEVRON)).toHaveLength(3);
+  });
+
+  test("is not shown on a row with nothing to open", () => {
+    expect(render({ ...REPORT, findings: [BODYLESS] }, POSTED)).not.toContain(
+      CHEVRON,
+    );
+  });
+
+  test("is not hidden until a hover", () => {
+    expect(render(REPORT, POSTED)).not.toContain("opacity-0");
+  });
+});
+
+describe("the headings in the body of a finding of the shrunk list", () => {
+  const WITH_HEADING: ReviewReport["findings"][number] = {
+    ...BODYLESS,
+    body: "## Detail\n\ntext",
+  };
+
+  test.each([
+    ["with a title", "Reads twice"],
+    ["without a title", ""],
+  ])("start at the fourth level (%s)", (_name, title) => {
+    expect(
+      headings(
+        { ...REPORT, findings: [{ ...WITH_HEADING, title }] },
+        POSTED,
+        new Set([0]),
+      ),
+    ).toContain("h4:Detail");
+  });
+});
+
 describe("the action of the posting", () => {
   const ASK = <button type="button">GitHub に投稿する</button>;
   const NOT_POSTED: ReviewPostView = {
@@ -809,6 +889,7 @@ describe("pressing a row of a finding", () => {
       report: REPORT,
       reviewPost: POSTED,
       findingFixes: [],
+      compact: true,
       openFindings: new Set<number>(),
       onToggleFinding: (index: number) => pressed.push(index),
       postAction: null,

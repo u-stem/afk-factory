@@ -13,7 +13,10 @@ import { memo, type ReactNode, useId } from "react";
 import { ExternalLink } from "@/client/components/external-link";
 import { PathText } from "@/client/components/path-text";
 import { RenderGuard } from "@/client/components/render-guard";
-import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import {
+  AgentMarkdown,
+  type HeadingBase,
+} from "@/client/features/work-items/components/agent-markdown";
 import { proseHeadingClassName } from "@/client/features/work-items/components/markdown-prose";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
@@ -29,7 +32,6 @@ import {
   REVIEW_POST_LABEL,
   REVIEW_READS_LABEL,
   REVIEW_RERUN_LABEL,
-  reviewIsOnGithub,
   reviewPostFacts,
   type ReviewPostView,
   reviewReadsText,
@@ -176,21 +178,21 @@ function FindingMeta({
 }
 
 // 指摘の本文と、見送った指摘と答えた指摘の下の、修正の実行が書いた文。
+// `headingBase` は、本文の中の見出しの、いちばん上の段。指摘の見出しの、すぐ下の段から始める。
 function FindingBody({
   finding,
   fix,
+  headingBase,
 }: {
   finding: ReviewFinding;
   fix: FindingFix | undefined;
+  headingBase: HeadingBase;
 }) {
   return (
     <>
       {finding.body !== "" && (
         <div className="mt-2">
-          <AgentMarkdown
-            source={finding.body}
-            headingBase={finding.title === "" ? 3 : 4}
-          />
+          <AgentMarkdown source={finding.body} headingBase={headingBase} />
         </div>
       )}
       {fix !== undefined && "reply" in fix && (
@@ -212,7 +214,7 @@ function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
 // 行のどこを押しても開閉する。開くと、本文と、修正の実行の文が、高さごと出る。
 // 開く先がない行(本文も修正の実行の文もない指摘)は、押せない行として、文字だけを出す。
 // 見送りと回答の状態は、閉じた行にも出る。開くと読める文があると、閉じたままで分かるため。
-// 開く矢印は右端に置き、行の字の位置を動かさない。押せることは、ホバーとフォーカスのときと、ホバーのない端末で見せる。
+// 開く矢印は右端に置き、いつも見せる(状況のタブの回と同じ)。行の字の位置を動かさない。開く先のない行には、矢印を出さない。
 // フォーカスの輪は、行の内側に描く(`ring-inset`)。外の箱に切られないため。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
 function CompactFinding({
@@ -260,10 +262,7 @@ function CompactFinding({
           {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
           <m.span
             aria-hidden="true"
-            className={cn(
-              "mt-0.5 inline-flex shrink-0 text-muted-foreground transition-[opacity] group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:opacity-100",
-              open ? "opacity-100" : "opacity-0",
-            )}
+            className="mt-0.5 inline-flex shrink-0 text-muted-foreground"
             initial={false}
             animate={{ rotate: open ? 90 : 0 }}
             transition={SIDEBAR_LABEL_TRANSITION}
@@ -286,7 +285,8 @@ function CompactFinding({
               transition={HEIGHT_REVEAL}
             >
               <div className="pb-3">
-                <FindingBody finding={finding} fix={fix} />
+                {/* 行の見出しは、題がなくても、いつも h3 である。本文の見出しは h4 から始める。 */}
+                <FindingBody finding={finding} fix={fix} headingBase={4} />
               </div>
             </m.div>
           )}
@@ -312,7 +312,7 @@ function CompactFinding({
  * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
  * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
  *
- * レビューが GitHub に送られているとき(`reviewIsOnGithub`)は、縮めて出す。
+ * 縮めて出すか(`compact`)は、呼ぶ側が決める。GitHub に送られているとき(`reviewIsOnGithub`)に、縮める。
  * 概要と確かめていないことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
  * 指摘は、1件1行の一覧にし(場所、印、直し方の状態、題)、本文と、修正の実行の文は、行を押すと、その場で開く。
  * 開いているかは、呼ぶ側が持つ(`openFindings`、`onToggleFinding`)。見せる実行が替わったら、呼ぶ側が持ち直す。
@@ -325,6 +325,7 @@ export const ReviewResultView = memo(
     report,
     reviewPost,
     findingFixes,
+    compact,
     openFindings,
     onToggleFinding,
     postAction,
@@ -333,6 +334,8 @@ export const ReviewResultView = memo(
     reviewPost: ReviewPostView | null;
     /** 指摘ごとの、直し方の状態。状態を言えない指摘は含まない。 */
     findingFixes: Run["findingFixes"];
+    /** 縮めて出すか。呼ぶ側が決める(`reviewIsOnGithub`)。開いている間に、送った状態に変わっても、並びが替わらないよう、呼ぶ側が、開いたときの値を持つ。 */
+    compact: boolean;
     /** 縮めた一覧で、開いている指摘の、報告の中での位置。 */
     openFindings: ReadonlySet<number>;
     /** 縮めた一覧の指摘を押したときに、その位置を渡して呼ぶ。 */
@@ -340,7 +343,6 @@ export const ReviewResultView = memo(
     /** 投稿の行の、文の下に添える操作。「GitHub に投稿する」。出さないときは null。 */
     postAction: ReactNode;
   }) {
-    const compact = reviewIsOnGithub(reviewPost);
     const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
     const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
     const rerun = reviewPost === null ? null : rereviewFacts(reviewPost);
@@ -427,7 +429,11 @@ export const ReviewResultView = memo(
                               {finding.title}
                             </h3>
                           )}
-                          <FindingBody finding={finding} fix={fix} />
+                          <FindingBody
+                            finding={finding}
+                            fix={fix}
+                            headingBase={finding.title === "" ? 3 : 4}
+                          />
                         </>
                       )}
                     </li>
@@ -461,6 +467,7 @@ export const ReviewResultView = memo(
     JSON.stringify(before.reviewPost) === JSON.stringify(after.reviewPost) &&
     JSON.stringify(before.findingFixes) ===
       JSON.stringify(after.findingFixes) &&
+    before.compact === after.compact &&
     before.openFindings === after.openFindings &&
     before.onToggleFinding === after.onToggleFinding &&
     before.postAction === after.postAction &&

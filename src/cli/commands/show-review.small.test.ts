@@ -54,6 +54,7 @@ const POSTED: NonNullable<Run["reviewPost"]> = {
   lineComments: 2,
   requested: false,
   requestable: false,
+  reviewOn: true,
   readsCheck: "confined",
   readCount: 4,
   post: {

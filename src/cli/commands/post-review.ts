@@ -34,7 +34,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     case "ok":
       println(
         context,
-        `${nameOf(item)}の投稿を頼みました。サーバーが次の回に GitHub へ書きます。`,
+        `${nameOf(item)}の投稿を受け付けました。サーバーが次の回に GitHub へ書きます。`,
       );
   }
 }

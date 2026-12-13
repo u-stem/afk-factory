@@ -20,7 +20,7 @@ export function ReviewPostButton({
 }) {
   const ask = useRequestReviewPostAction(itemId, runId);
   return (
-    <NoticeActionButton control={ask} present pendingText="頼み中">
+    <NoticeActionButton control={ask} present pendingText="送信中">
       {REVIEW_POST_ASK_LABEL}
     </NoticeActionButton>
   );

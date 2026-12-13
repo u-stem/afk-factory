@@ -383,6 +383,7 @@ describe("attemptReportNote", () => {
       lineComments: null,
       requested: false,
       requestable: false,
+      reviewOn: true,
       readsCheck: null,
       readCount: 0,
       post: null,

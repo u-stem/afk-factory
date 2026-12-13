@@ -4794,6 +4794,7 @@ describe("GET /api/work-items/:id/runs", () => {
         | "lineComments"
         | "requested"
         | "postRequest"
+        | "reviewOn"
       > &
         Partial<NonNullable<ListedRun["reviewPost"]>>,
     ): Promise<unknown> {
@@ -4808,6 +4809,7 @@ describe("GET /api/work-items/:id/runs", () => {
               lineComments: 0,
               requested: false,
               postRequest: "unavailable",
+              reviewOn: true,
               ...reviewPost,
             },
           },

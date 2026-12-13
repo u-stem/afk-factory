@@ -3094,6 +3094,44 @@ describe("a post that a human asked for", () => {
     ]);
   });
 
+  test("keeps the request while the review of pull requests is off, and writes it after it is switched on", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.settings = { ...world.settings, pullRequestReview: false };
+    await run();
+    world.settings = { ...world.settings, pullRequestReview: true };
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([1, "posted"]);
+  });
+
+  test("lets the request expire by the window while the review of pull requests is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    world.settings = { ...world.settings, pullRequestReview: false };
+    await run();
+    world.settings = { ...world.settings, pullRequestReview: true };
+    world.now = new Date(ASKED.getTime() + REVIEW_POST_WINDOW_MS + 1000);
+
+    await run();
+
+    expect([world.created.length, post()?.reason]).toEqual([
+      0,
+      "window_expired",
+    ]);
+  });
+
+  test("does not write a request once the item is completed", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    await run();
+
+    expect([world.created.length, state()]).toEqual([0, undefined]);
+  });
+
   test("writes nothing when the review of pull requests is switched off while it reads", async () => {
     addReview("1", {
       requestedAt: ASKED,

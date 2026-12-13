@@ -45,7 +45,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stdout]).toEqual([
       0,
-      "#16 「acme/blog#7 のレビュー」の投稿を頼みました。サーバーが次の回に GitHub へ書きます。\n",
+      "#16 「acme/blog#7 のレビュー」の投稿を受け付けました。サーバーが次の回に GitHub へ書きます。\n",
     ]);
   });
 
@@ -96,7 +96,7 @@ describe("afkctl post-review", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: PR の先頭がレビューした版から動いたので投稿しません。報告は古い版についてのものです。「やり直す」でレビューをもう一度行います。\n  何も変えていません。afkctl retry 16 でレビューをもう一度行えます。\n",
+      "afkctl: PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でレビューをもう一度行います。\n  何も変えていません。afkctl retry 16 でレビューをもう一度行えます。\n",
     ]);
   });
 

@@ -1694,6 +1694,7 @@ describe("tools/call: results", () => {
               lineComments: 0,
               requested: false,
               postRequest: "unavailable",
+              reviewOn: true,
             },
           },
         ],

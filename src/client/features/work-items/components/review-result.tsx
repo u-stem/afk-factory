@@ -3,12 +3,16 @@ import { useCallback, useMemo, useState } from "react";
 import { ReviewPostButton } from "@/client/features/work-items/components/review-post-button";
 import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
 import type { ReviewReport, Run } from "@/shared/api-types";
+import { reviewIsOnGithub } from "@/shared/review-post-text";
 
 /**
  * 「レビュー結果」のタブの本文と、その持ち物。開いている指摘と、「GitHub に投稿する」のボタンを持つ。
  *
  * 見た目は、`ReviewResultView` が決める。ここは、縮めた一覧で開いている指摘の状態と、投稿のボタンだけを持つ。
- * 開いている状態は、保存しない。見せる実行が替わるときは、呼ぶ側が `key` を替えて、閉じた状態に戻す。
+ * 縮めるかは、タブを開いたときの投稿の状態で決め、その実行を見ている間は替えない。
+ * 開いている間に、投稿が済んで状態が替わっても、読んでいる並びを、読む人の下で組み替えないためである。
+ * 次の読み直しまでは、すべてを出した並びのまま、投稿の行の文とリンクだけが替わる。
+ * 開いている状態と、縮めるかは、保存しない。タブを離れるか、見せる実行が替わるときは、呼ぶ側が `key` を替えて、決め直す。
  * ボタンは、サーバーが頼めると言ったとき(`reviewPost.requestable`)だけ出す。
  *
  * @param props `itemId` は項目の ID。`runId` は、見せる結果の実行の ID。
@@ -26,6 +30,10 @@ export function ReviewResult({
   reviewPost: Run["reviewPost"];
   findingFixes: Run["findingFixes"];
 }) {
+  // 縮めるかは、タブを開いたときの投稿の状態で決め、その実行を見ている間は替えない。
+  // 開いている間に、投稿が済んで状態が替わっても、読んでいる並びを、読む人の下で組み替えないためである。
+  // 保存はしない。タブを離れるか、見せる実行が替わる(`key`)と、決め直す。
+  const [compact] = useState(() => reviewIsOnGithub(reviewPost));
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const toggle = useCallback((index: number) => {
     setOpen((current) => {
@@ -46,6 +54,7 @@ export function ReviewResult({
       report={report}
       reviewPost={reviewPost}
       findingFixes={findingFixes}
+      compact={compact}
       openFindings={open}
       onToggleFinding={toggle}
       postAction={postAction}

@@ -726,7 +726,7 @@ export const pullRequestReviews = sqliteTable(
     // 値は domain が決め、CHECK を付けない。既定値を DB に持たせるのは、`factory_settings.review_draft` と同じ理由。
     draftPolicy: text("draft_policy").notNull().default("others"),
     // 人が「GitHub に投稿する」を押した時刻。UTC のミリ秒。押していなければ NULL。
-    // 「レビューの投稿」が切れていても、この印のあるレビューだけは、投稿の見張りが書く。押すたびに書き換える。
+    // 「レビューの投稿」が切れていても、この印のあるレビューだけは、投稿の見張りが書く。記録がなく頼んだときと、投稿しなかった記録を消して頼み直したときに書く。もう頼んである間は、書き換えない。
     postRequestedAt: integer("post_requested_at", { mode: "timestamp_ms" }),
     // 足した時刻。UTC のミリ秒。DB の既定値は付けない。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),

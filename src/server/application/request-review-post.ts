@@ -6,10 +6,8 @@ import type {
   ReviewPostStore,
 } from "@/server/application/ports/review-post-store";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
-import {
-  judgeRequestedPost,
-  reviewPostRequestStanding,
-} from "@/server/domain/review-post";
+import { requestStandingOf } from "@/server/application/review-post-request-standing";
+import { judgeRequestedPost } from "@/server/domain/review-post";
 
 /**
  * 「GitHub に投稿する」を断った理由。
@@ -80,28 +78,23 @@ export function createRequestReviewPost(deps: {
       } {
     const item = deps.workItems.findById(id);
     if (item === undefined) return { kind: "refused", reason: "not_found" };
-    const settings = deps.settings.get();
     const review = deps.store.findRequestable(id);
+    // 画面がボタンを出す決め(`requestStandingOf`)と同じ関数で決める。
+    const standing = requestStandingOf(review, deps.settings.get());
     if (
+      review === undefined ||
       item.kind !== "review" ||
-      item.status !== "reported" ||
-      !settings.pullRequestReview ||
-      review === undefined
+      item.status !== "reported"
     ) {
       return { kind: "refused", reason: "not_postable" };
     }
     if (review.runId !== runId) {
       return { kind: "refused", reason: "run_changed" };
     }
-    const standing = reviewPostRequestStanding({
-      post: review.post,
-      requested: review.requestedAt !== null,
-      postingOn: settings.pullRequestReviewPosting,
-    });
-    if (standing === "requested") return { kind: "already" };
     if (standing === "unavailable") {
       return { kind: "refused", reason: "not_postable" };
     }
+    if (standing === "requested") return { kind: "already" };
     return { kind: "ok", review };
   }
 

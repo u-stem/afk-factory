@@ -1610,6 +1610,21 @@ describe("a post that a human asked for", () => {
     ).toEqual([LATER]);
   });
 
+  test("does not list a review that was asked for once the item is completed", () => {
+    addReview();
+    ask();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    expect(postable()).toEqual([]);
+  });
+
+  test("still lists a review that nobody asked for once the item is completed", () => {
+    addReview();
+    db.run(sql`UPDATE work_items SET status = 'done'`);
+
+    expect(postable()).toEqual(["review-1"]);
+  });
+
   test("shows the request in the view of the item", () => {
     addReview();
     ask();

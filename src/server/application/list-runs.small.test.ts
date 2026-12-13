@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { createListRuns } from "@/server/application/list-runs";
 import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
 import type { RecordedPost } from "@/server/application/ports/reply-post-store";
-import type { ReviewPostView } from "@/server/application/ports/review-post-store";
+import type {
+  PostableReview,
+  ReviewPostView,
+} from "@/server/application/ports/review-post-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   ChangeRequest,
@@ -141,6 +144,7 @@ function listRuns(
   waits: ReadonlyMap<string, FixRereviewWaitReason> = new Map(),
   item: WorkItem = ITEM,
   runs: readonly Run[] = [RUN],
+  candidate?: PostableReview,
 ) {
   return createListRuns({
     runs: {
@@ -150,7 +154,10 @@ function listRuns(
     },
     changeRequests: { listStartedByWorkItem: () => requests },
     posts: { listByWorkItem: () => recorded },
-    reviewPosts: { listByWorkItem: () => reviewViews },
+    reviewPosts: {
+      listByWorkItem: () => reviewViews,
+      findRequestable: () => candidate,
+    },
     handoffs: { listByWorkItem: () => new Map() },
     fixRereviews: { listByWorkItem: () => fixRereviews },
     findingFixes: { findingsOf: () => [] },
@@ -172,7 +179,10 @@ describe("createListRuns and the findings that were handed off", () => {
       },
       changeRequests: { listStartedByWorkItem: () => [] },
       posts: { listByWorkItem: () => [] },
-      reviewPosts: { listByWorkItem: () => new Map() },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
       handoffs: {
         listByWorkItem: () =>
           outcome === null
@@ -300,7 +310,10 @@ describe("createListRuns", () => {
       },
       changeRequests: { listStartedByWorkItem: () => [] },
       posts: { listByWorkItem: () => [] },
-      reviewPosts: { listByWorkItem: () => new Map() },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
       handoffs: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -565,6 +578,7 @@ describe("createListRuns", () => {
           enabled: true,
           draftUnwatched: false,
           postRequest: "unavailable",
+          reviewOn: true,
         },
       ]);
     });
@@ -670,12 +684,37 @@ describe("createListRuns", () => {
         },
       };
 
-      function standingOf(
+      // 頼める候補のレビュー。保存先が返すものと同じ形で、記録と頼んだ印だけを変える。
+      function candidateOf(view: ReviewPostView): PostableReview {
+        return {
+          reviewId: "review-1",
+          runId: "run-1",
+          workItemId: "item-1",
+          pullRequestId: "PR_1",
+          repository: "acme/web",
+          repositoryId: "R_1",
+          number: 1,
+          headSha: REPORT.headSha,
+          viewerLogin: "me",
+          mode: "read_only",
+          draftPolicy: "others",
+          reads: VIEW.reads,
+          report: REPORT,
+          startedAt: NOW,
+          finishedAt: NOW,
+          requestedAt: view.requested ? NOW : null,
+          post: view.post,
+          postId: null,
+        };
+      }
+
+      function viewsOf(
         view: ReviewPostView,
         options: {
           readonly settings?: Partial<FactorySettings>;
           readonly item?: WorkItem;
           readonly runs?: readonly Run[];
+          readonly candidate?: PostableReview | null;
         } = {},
       ) {
         return listRuns(
@@ -697,7 +736,17 @@ describe("createListRuns", () => {
           new Map(),
           options.item ?? REVIEW_ITEM,
           options.runs ?? [FINISHED_RUN],
-        )("item-1")?.map((run) => run.reviewPost?.postRequest);
+          options.candidate === null
+            ? undefined
+            : (options.candidate ?? candidateOf(view)),
+        )("item-1")?.map((run) => run.reviewPost);
+      }
+
+      function standingOf(
+        view: ReviewPostView,
+        options: Parameters<typeof viewsOf>[1] = {},
+      ) {
+        return viewsOf(view, options)?.map((run) => run?.postRequest);
       }
 
       test("is open for the report of a review that was not posted", () => {
@@ -723,19 +772,18 @@ describe("createListRuns", () => {
         ]);
       });
 
-      test("says that a request is waiting even for an item that was completed", () => {
-        expect(
-          standingOf(
-            { ...VIEW, post: null, requested: true },
-            { item: { ...REVIEW_ITEM, status: "done" } },
-          ),
-        ).toEqual(["requested"]);
+      test("is closed when the store has no review to ask for (an item that was completed, a run that cannot be read)", () => {
+        expect(standingOf(SKIPPED, { candidate: null })).toEqual([
+          "unavailable",
+        ]);
       });
 
-      test("is closed for an item that was completed", () => {
+      test("gives the screen the same answer as the use case that takes the request", () => {
         expect(
-          standingOf(SKIPPED, { item: { ...REVIEW_ITEM, status: "done" } }),
-        ).toEqual(["unavailable"]);
+          standingOf(SKIPPED, {
+            candidate: { ...candidateOf(SKIPPED), post: null },
+          }),
+        ).toEqual(["requestable"]);
       });
 
       test("is closed while the review of pull requests is off", () => {
@@ -744,19 +792,59 @@ describe("createListRuns", () => {
         ).toEqual(["unavailable"]);
       });
 
-      test("is closed for a run that has no report", () => {
-        expect(
-          standingOf(SKIPPED, {
-            runs: [{ ...FINISHED_RUN, reviewReport: null }],
-          }),
-        ).toEqual(["unavailable"]);
-      });
-
       test("is open only for the newest run", () => {
         expect(
           standingOf(SKIPPED, { runs: [FINISHED_RUN, OLDER_RUN] }),
         ).toEqual(["requestable", "unavailable"]);
       });
+
+      test.each([
+        ["reported", true],
+        ["done", false],
+        ["todo", false],
+      ] as const)(
+        "keeps a request that waits for the round only while the item is %s: %s",
+        (status, kept) => {
+          expect(
+            viewsOf(
+              { ...VIEW, post: null, requested: true },
+              { item: { ...REVIEW_ITEM, status }, candidate: null },
+            )?.map((run) => run?.requested),
+          ).toEqual([kept]);
+        },
+      );
+
+      test("keeps the mark of a request that was written, even for a completed item", () => {
+        expect(
+          viewsOf(
+            {
+              ...VIEW,
+              post: {
+                state: "posted",
+                reason: null,
+                attempts: 1,
+                url: null,
+                draft: false,
+                status: null,
+                updatedAt: NOW,
+              },
+              requested: true,
+            },
+            { item: { ...REVIEW_ITEM, status: "done" }, candidate: null },
+          )?.map((run) => run?.requested),
+        ).toEqual([true]);
+      });
+
+      test.each([true, false])(
+        "tells whether the review of pull requests is on (%s)",
+        (on) => {
+          expect(
+            viewsOf(SKIPPED, { settings: { pullRequestReview: on } })?.map(
+              (run) => run?.reviewOn,
+            ),
+          ).toEqual([on]);
+        },
+      );
     });
   });
 });

@@ -871,6 +871,8 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     lineComments: view.lineComments,
     // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
     requested: view.requested,
+    // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
+    reviewOn: view.reviewOn,
     requestable: view.postRequest === "requestable",
     readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,

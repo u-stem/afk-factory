@@ -19,10 +19,14 @@ export const REVIEW_RERUN_LABEL = "再レビュー";
 export const REVIEW_READS_LABEL = "読んだ場所";
 
 // 人が投稿を頼んで、見張りがまだ書いていないときの文。
-const REQUESTED_SENTENCE = "投稿を頼みました。次の回に書きます。";
+const REQUESTED_SENTENCE = "投稿を受け付けました。次の回に書きます。";
+
+// 人が投稿を頼んだが、「PR のレビュー」が切れていて、見張りが流さないときの文。頼みは残る。
+const REQUESTED_REVIEW_OFF_SENTENCE =
+  "投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。";
 
 // 人が頼んだ投稿を、書けたときに、書けた文の後ろに添える文。
-const WRITTEN_AFTER_REQUEST_SENTENCE = "あなたの頼みで、あとから書きました。";
+const WRITTEN_AFTER_REQUEST_SENTENCE = "頼まれて、あとから書きました。";
 
 // 状態ごとの、最初の文。理由が要る状態は、理由ごとの文が決める。
 const STATE_SENTENCES: Readonly<
@@ -77,7 +81,7 @@ const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
   window_expired:
     "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
   head_moved:
-    "投稿しませんでした。頼んだ後に、PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
+    "投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
   waiting_expired:
     "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
   repository_renamed:
@@ -113,7 +117,7 @@ function failedSentence(post: ReviewPostRecord): string {
  * 投稿の状態を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
  *
  * 記録がなければ、人が投稿を頼んであるか(`requested`)と、投稿が入っているか(`enabled`)で、3つの文に分ける。
- * 頼んであれば、頼んだことと、次の回に書くことを伝える。
+ * 頼んであれば、受け付けたことと、次の回に書くことを伝える。「PR のレビュー」が切れている間は、見張りが流さないので、入れると書くことを伝える。
  * 入っていなければ、「入っていない」ことを伝える。入っているが、記録がなければ、まだ書いていないことを伝える。
  * 人が頼んだ投稿を書けたときは、あとから書いたことを添える。
  * 文は、状態ごとに、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
@@ -129,7 +133,11 @@ export function reviewPostFacts(view: ReviewPostView): {
   const { post } = view;
   if (post === null) {
     const line = (() => {
-      if (view.requested) return REQUESTED_SENTENCE;
+      if (view.requested) {
+        return view.reviewOn
+          ? REQUESTED_SENTENCE
+          : REQUESTED_REVIEW_OFF_SENTENCE;
+      }
       return view.enabled
         ? "まだ書いていません。次の回に書きます。"
         : "書いていません。「レビューの投稿」が切れています。";

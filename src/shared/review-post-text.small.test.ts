@@ -23,6 +23,7 @@ function view(
     lineComments: 2,
     requested: false,
     requestable: false,
+    reviewOn: true,
     readsCheck: "confined",
     readCount: 4,
     post:
@@ -100,7 +101,15 @@ describe("reviewPostFacts", () => {
   test("says that the post was asked for and waits for the round", () => {
     expect(
       reviewPostFacts(view(null, { enabled: false, requested: true })).lines,
-    ).toEqual(["投稿を頼みました。次の回に書きます。"]);
+    ).toEqual(["投稿を受け付けました。次の回に書きます。"]);
+  });
+
+  test("says that the request is kept while the review of pull requests is off", () => {
+    expect(
+      reviewPostFacts(view(null, { requested: true, reviewOn: false })).lines,
+    ).toEqual([
+      "投稿を受け付けました。「PR のレビュー」が切れています。入れると書きます。",
+    ]);
   });
 
   test.each(["posted", "posted_draft"] as const)(
@@ -108,7 +117,7 @@ describe("reviewPostFacts", () => {
     (state) => {
       expect(
         reviewPostFacts(view({ state }, { requested: true })).lines.at(1),
-      ).toBe("あなたの頼みで、あとから書きました。");
+      ).toBe("頼まれて、あとから書きました。");
     },
   );
 
@@ -132,7 +141,7 @@ describe("reviewPostFacts", () => {
         view({ state: "skipped", reason: "head_moved" }, { requested: true }),
       ).lines,
     ).toEqual([
-      "投稿しませんでした。頼んだ後に、PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
+      "投稿しませんでした。頼んだ後に PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
     ]);
   });
 
