@@ -408,7 +408,7 @@ export const REVIEW_FOOTER = "<sub>AFK Factory による自動のレビューで
 const REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
 
 /**
- * 本文と行のコメントに書く、ファクトリーの印。
+ * レビューの本文に書く、ファクトリーの印。行のコメントの印は、別である(`findingMarker`)。
  *
  * 本文の、枠の行の後ろに書く。エージェントが書いた文より前である。この文を含む自分のレビューを探して、結果が分からなかった投稿が、書かれたかを確かめる。
  *
@@ -426,6 +426,45 @@ export function reviewMarker(postId: string): string {
  */
 export function hasReviewMarker(body: string, postId: string): boolean {
   return body.includes(reviewMarker(postId));
+}
+
+// 行のコメントの印を読む形。投稿の ID と、指摘の位置の間は `#` で区切る。
+const FINDING_MARKER_LINE =
+  /^<!-- afk-factory-review:([^#\s]+)#(0|[1-9]\d*) -->$/;
+
+/**
+ * 行のコメントに書く、ファクトリーの印。本文の印(`reviewMarker`)の末尾に、指摘の位置を足す。
+ *
+ * GitHub の画面には出ない。読み戻したコメントを、書いた指摘に結ぶために使う(`matchInlineComments`)。
+ * 本文の印を探す側(`hasReviewMarker`)は、この形に当たらない。ファクトリーの印を探す側(`isFactoryReviewBody`)は、当たる。
+ *
+ * @param postId 投稿の記録の ID。
+ * @param index 指摘の、報告の中での位置。
+ */
+export function findingMarker(postId: string, index: number): string {
+  return `${REVIEW_MARKER_PREFIX}${postId}#${index} -->`;
+}
+
+/**
+ * 行のコメントの本文から、ファクトリーの印(`findingMarker`)を読む。
+ *
+ * 1行目がファクトリーの印(`FACTORY_POST_MARKER`)で、2行目が行のコメントの印のときだけ読む。
+ * エージェントの文は、この2行より後に置くので、偽の印は読まない。
+ * 位置を持たない、前の形の印(`reviewMarker`)は、読めない。
+ *
+ * @param body 行のコメントの本文。
+ * @returns 投稿の ID と、指摘の位置。読めなければ null。
+ */
+export function parseFindingMarker(
+  body: string,
+): { readonly postId: string; readonly index: number } | null {
+  const [first, second] = body.split(/\r?\n/);
+  if (first !== FACTORY_POST_MARKER || second === undefined) return null;
+  const matched = FINDING_MARKER_LINE.exec(second);
+  const postId = matched?.[1];
+  const index = Number(matched?.[2]);
+  if (postId === undefined || !Number.isSafeInteger(index)) return null;
+  return { postId, index };
 }
 
 /**
@@ -562,48 +601,52 @@ export type ReadBackComment = {
   /** コメントの ID(GraphQL のノードの ID)。 */
   readonly nodeId: string;
   readonly path: string;
-  /** コメントが付いた、今の差分の行。後のコミットで行が動くと、控えの行と変わる。行がなくなったコメントは null。 */
-  readonly line: number | null;
-  /** コメントを付けたときの行。レビューしたコミットの行なので、控えの行と照らすのは、この行である。 */
-  readonly originalLine?: number | null;
+  /** コメントの本文。ファクトリーの印(`findingMarker`)を読むために持つ。 */
+  readonly body: string;
 };
 
 /**
  * 読み戻した行のコメントを、渡した指摘に結ぶ。
  *
- * 結ぶのは、GitHub が返した ID とパスと行だけで決める。本文は読まない。
- * 渡した控えと、読み戻したコメントの数が同じで、どのコメントも、同じ並びの控えとパスと行が合うときだけ、結ぶ。
- * 行は、レビューしたコミットの行(`originalLine`)で照らす。持たなければ、今の行(`line`)で照らす。
- * 1つでも合わなければ、並びを信じられないので、どれも結ばない。
- * 同じパスと行に、指摘が2つ以上あれば、並びでしか見分けられないので、その指摘は結ばない。
+ * 結ぶのは、コメントの本文の印(`findingMarker`)と、パスだけで決める。行の番号と、並びは見ない。
+ * 次をすべて満たすコメントだけを、印の位置の指摘に結ぶ。
+ * - 印が、この投稿の ID を持つ
+ * - 印の位置が、控えにある
+ * - コメントのパスが、控えのその位置のパスと同じである
+ * - 読み戻したコメントのうち、同じ位置を名乗るものが、ほかにない
+ * 同じパスと行に、指摘が2つあっても、印の位置で見分けられる。
+ * 印のない前の形のコメントは、結ばない。
+ * 控えは、レビューの一覧から読み戻したコメントだけに照らす。ほかのレビューのコメントは、渡さない。
  *
  * @param plan 渡した行のコメントの控え。持たなければ null。
- * @param comments 読み戻したコメント。GitHub が返した順に並べる。
+ * @param postId 投稿の記録の ID。
+ * @param comments 読み戻したコメント。
  * @returns コメントの ID から、指摘の報告の中での位置への写し。結べないコメントは含まない。
  */
 export function matchInlineComments(
   plan: readonly InlineFinding[] | null,
+  postId: string,
   comments: readonly ReadBackComment[],
 ): ReadonlyMap<string, number> {
   const matched = new Map<string, number>();
-  if (plan === null || plan.length !== comments.length) return matched;
-  const aligned = plan.every((finding, position) => {
-    const comment = comments[position];
-    return (
-      comment !== undefined &&
-      comment.path === finding.path &&
-      (comment.originalLine ?? comment.line) === finding.line
-    );
+  if (plan === null) return matched;
+  const claims = comments.flatMap((comment) => {
+    const marker = parseFindingMarker(comment.body);
+    return marker !== null && marker.postId === postId
+      ? [{ comment, index: marker.index }]
+      : [];
   });
-  if (!aligned) return matched;
-  const placeOf = (finding: InlineFinding) => `${finding.path}:${finding.line}`;
-  const counts = Map.groupBy(plan, placeOf);
-  plan.forEach((finding, position) => {
-    const comment = comments[position];
-    if (comment !== undefined && counts.get(placeOf(finding))?.length === 1) {
-      matched.set(comment.nodeId, finding.index);
+  const claimCounts = Map.groupBy(claims, (claim) => claim.index);
+  for (const { comment, index } of claims) {
+    const planned = plan.find((finding) => finding.index === index);
+    if (
+      planned !== undefined &&
+      planned.path === comment.path &&
+      claimCounts.get(index)?.length === 1
+    ) {
+      matched.set(comment.nodeId, index);
     }
-  });
+  }
   return matched;
 }
 
@@ -627,21 +670,22 @@ function findingHeadline(label: ReviewFinding["label"], title: string): string {
  *
  * 行のコメントには、「自動のレビューです」の末尾の行(`REVIEW_FOOTER`)を付けない。指摘のたびに出ると、うるさいため。レビューの本文が、その1行を持つ。
  * 印の見出しと投稿の印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
- * 2行目は、投稿の印(`reviewMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
+ * 2行目は、投稿と指摘の位置の印(`findingMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
  * 3行目は、印の見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
  * 本文に、`suggestion` の囲みを書いてよい。コメントを付けた行を、囲みの中身に置き換える提案になる。囲みの中に、印は入らない。
  *
- * @param input `label` は指摘の印。`title` は題で、1行。`body` は本文。`postId` は、投稿の記録の ID。
+ * @param input `label` は指摘の印。`title` は題で、1行。`body` は本文。`postId` は、投稿の記録の ID。`index` は、指摘の、報告の中での位置。
  */
 export function composeFindingComment(input: {
   readonly label: ReviewFinding["label"];
   readonly title: string;
   readonly body: string;
   readonly postId: string;
+  readonly index: number;
 }): string {
   return [
     FACTORY_POST_MARKER,
-    reviewMarker(input.postId),
+    findingMarker(input.postId, input.index),
     findingHeadline(input.label, input.title),
     ...(input.body === "" ? [] : ["", input.body]),
   ].join("\n");

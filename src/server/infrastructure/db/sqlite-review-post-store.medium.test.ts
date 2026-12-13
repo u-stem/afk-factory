@@ -7,7 +7,10 @@ import type {
   ReviewPostStore,
 } from "@/server/application/ports/review-post-store";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
-import type { ReadBackComment } from "@/server/domain/review-post";
+import {
+  composeFindingComment,
+  type ReadBackComment,
+} from "@/server/domain/review-post";
 import {
   type AppDatabase,
   openDatabase,
@@ -106,9 +109,24 @@ function addReview(
   db.run(sql`UPDATE work_items SET status = 'reported' WHERE id = ${itemId}`);
 }
 
-// 行のコメントを読み戻した結果。パスと行は、指摘と結ばない前提の値でよい。
-function commentAt(nodeId: string, line = 1): ReadBackComment {
-  return { nodeId, path: "src/a.ts", line };
+// 行のコメントを読み戻した結果。本文は、投稿 `post-1` の、位置 `index` の指摘のコメントと同じ印を持つ。
+function commentAt(
+  nodeId: string,
+  index = 0,
+  path = "src/a.ts",
+  postId = "post-1",
+): ReadBackComment {
+  return {
+    nodeId,
+    path,
+    body: composeFindingComment({
+      label: "imo",
+      title: "t",
+      body: "b",
+      postId,
+      index,
+    }),
+  };
 }
 
 function target(suffix = "1", postId = `post-${suffix}`): PostTarget {
@@ -756,7 +774,6 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
         repository: "acme/blog",
         number: 1,
         githubReviewId: 10,
-        sinceMs: NOW.getTime(),
         requested: false,
       },
     ]);
@@ -810,8 +827,8 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     );
 
     store.recordComments("post-1", [
-      { nodeId: "PRRC_1", path: "src/a.ts", line: 3 },
-      { nodeId: "PRRC_2", path: "src/b.ts", line: 8 },
+      commentAt("PRRC_1", 0, "src/a.ts"),
+      commentAt("PRRC_2", 2, "src/b.ts"),
     ]);
 
     expect(
@@ -835,7 +852,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     ).toEqual([[null]]);
   });
 
-  test("ties no comment to a finding when a comment is not at the planned place", () => {
+  test("ties no comment to a finding when a comment is not on the planned path", () => {
     addReview();
     store.begin(target(), NOW, [{ index: 0, path: "src/a.ts", line: 3 }]);
     store.complete(
@@ -844,11 +861,38 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
       NOW,
     );
 
-    store.recordComments("post-1", [commentAt("PRRC_1", 4)]);
+    store.recordComments("post-1", [commentAt("PRRC_1", 0, "src/other.ts")]);
 
     expect(
       db.values(sql`SELECT finding_index FROM pull_request_review_comments`),
     ).toEqual([[null]]);
+  });
+
+  test("ties two comments on the same line to their own findings", () => {
+    addReview();
+    store.begin(target(), NOW, [
+      { index: 0, path: "src/a.ts", line: 9 },
+      { index: 1, path: "src/a.ts", line: 9 },
+    ]);
+    store.complete(
+      "post-1",
+      { draft: false, reason: null, reviewId: 10, nodeId: "PRR_1", url: null },
+      NOW,
+    );
+
+    store.recordComments("post-1", [
+      commentAt("PRRC_2", 1),
+      commentAt("PRRC_1", 0),
+    ]);
+
+    expect(
+      db.values(
+        sql`SELECT github_node_id, finding_index FROM pull_request_review_comments ORDER BY github_node_id`,
+      ),
+    ).toEqual([
+      ["PRRC_1", 0],
+      ["PRRC_2", 1],
+    ]);
   });
 
   test("keeps the inline plan of the last begin when the post is tried again", () => {

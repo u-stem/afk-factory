@@ -34,8 +34,8 @@ const REVIEW: FakeReview = {
   draft: false,
   body: "Body",
   comments: [
-    { path: "src/a.ts", line: 3 },
-    { path: "src/a.ts", line: 9 },
+    { path: "src/a.ts", body: "first" },
+    { path: "src/a.ts", body: "second" },
   ],
 };
 
