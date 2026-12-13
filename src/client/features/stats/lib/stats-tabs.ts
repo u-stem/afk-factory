@@ -22,11 +22,32 @@ import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 /** 統計の画面のタブ。 */
 export type StatsTab = keyof typeof STATS_TAB_PATHS;
 
-// タブの並び順と名前。PR、レビューの順にする。
+/** 大きな数字と推移と明細を持つタブ。「変更」のタブは、表だけを持つ。 */
+export type SummaryTab = Exclude<StatsTab, "changes">;
+
+// タブの並び順と名前。PR、レビュー、変更の順にする。
 export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
   { tab: "pullRequests", label: "PR" },
   { tab: "reviews", label: "レビュー" },
+  { tab: "changes", label: "変更" },
 ];
+
+/**
+ * 描いているタブを決める。
+ *
+ * 位置ではなく、描いているマッチで決める。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
+ * どちらでもなければ、「PR」のタブである。
+ *
+ * @param matched 描いているマッチに、レビューのタブと変更のタブがあるか。
+ * @returns 描いているタブ。
+ */
+export function activeStatsTab(matched: {
+  readonly reviews: boolean;
+  readonly changes: boolean;
+}): StatsTab {
+  if (matched.changes) return "changes";
+  return matched.reviews ? "reviews" : "pullRequests";
+}
 
 /**
  * タブへ移るリンクの行き先を作る。今の期間を引き継ぐ。
@@ -83,7 +104,7 @@ export type StatsTabView = {
 // タブごとの、大きな数字、棒グラフの種類、明細の組。
 const TAB_DEFS: Readonly<
   Record<
-    StatsTab,
+    SummaryTab,
     {
       readonly chartKind: ChartKind;
       readonly tiles: (metrics: Stats["metrics"]) => readonly StatTile[];
@@ -104,13 +125,13 @@ const TAB_DEFS: Readonly<
 };
 
 /**
- * タブの本文を作る。2つのタブは、同じ数字を、別の組で見せる。
+ * 「PR」と「レビュー」のタブの本文を作る。2つのタブは、同じ数字を、別の組で見せる。
  *
  * @param tab 開くタブ。
  * @param stats 枠のルートが読んだ数字。
  * @returns 大きな数字、推移の見出しと棒グラフの形、明細。
  */
-export function statsTabView(tab: StatsTab, stats: Stats): StatsTabView {
+export function statsTabView(tab: SummaryTab, stats: Stats): StatsTabView {
   const def = TAB_DEFS[tab];
   return {
     tiles: def.tiles(stats.metrics),

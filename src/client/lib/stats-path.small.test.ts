@@ -11,6 +11,7 @@ describe("STATS_TAB_PATHS", () => {
     expect(STATS_TAB_PATHS).toEqual({
       pullRequests: "/stats/pull-requests",
       reviews: "/stats/reviews",
+      changes: "/stats/changes",
     });
   });
 });
@@ -23,6 +24,8 @@ describe("isStatsPath", () => {
     "/stats/pull-requests/",
     "/stats/reviews",
     "/stats/reviews/",
+    "/stats/changes",
+    "/stats/changes/",
   ])("is a screen of the stats (%s)", (pathname) => {
     expect(isStatsPath(pathname)).toBe(true);
   });
@@ -47,6 +50,10 @@ describe("staysOnStats", () => {
 
   test("stays while moving between the two tabs", () => {
     expect(staysOnStats("/stats/reviews", "/stats/pull-requests")).toBe(true);
+  });
+
+  test("stays while moving to the changes", () => {
+    expect(staysOnStats("/stats/reviews", "/stats/changes")).toBe(true);
   });
 
   test("moves when the open screen is not a stats screen", () => {

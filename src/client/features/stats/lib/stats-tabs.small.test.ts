@@ -6,6 +6,7 @@ import {
   reviewBucket,
 } from "@/client/features/stats/lib/metrics.test-support";
 import {
+  activeStatsTab,
   STATS_TABS,
   statsPeriodNavigation,
   statsTabLink,
@@ -31,17 +32,42 @@ const STATS = {
 } as const;
 
 describe("STATS_TABS", () => {
-  test("lists the pull requests first, then the reviews", () => {
+  test("lists the pull requests, the reviews, then the changes", () => {
     expect(STATS_TABS.map((item) => [item.tab, item.label])).toEqual([
       ["pullRequests", "PR"],
       ["reviews", "レビュー"],
+      ["changes", "変更"],
     ]);
+  });
+});
+
+describe("activeStatsTab", () => {
+  test("is the changes when they are matched", () => {
+    expect(activeStatsTab({ reviews: false, changes: true })).toBe("changes");
+  });
+
+  test("is the reviews when they are matched", () => {
+    expect(activeStatsTab({ reviews: true, changes: false })).toBe("reviews");
+  });
+
+  test("is the pull requests when neither is matched", () => {
+    expect(activeStatsTab({ reviews: false, changes: false })).toBe(
+      "pullRequests",
+    );
   });
 });
 
 describe("statsTabLink", () => {
   test("goes to the path of the tab", () => {
     expect(statsTabLink("reviews", "7d").to).toBe("/stats/reviews");
+  });
+
+  test("goes to the path of the changes", () => {
+    expect(statsTabLink("changes", "4w").to).toBe("/stats/changes");
+  });
+
+  test("carries a period to the changes", () => {
+    expect(statsTabLink("changes", "12w").search).toEqual({ period: "12w" });
   });
 
   test("carries a period that is not the default", () => {
@@ -60,6 +86,10 @@ describe("statsTabLink", () => {
 describe("statsPeriodNavigation", () => {
   test("stays on the open tab", () => {
     expect(statsPeriodNavigation("reviews", "7d").to).toBe("/stats/reviews");
+  });
+
+  test("stays on the changes when they are open", () => {
+    expect(statsPeriodNavigation("changes", "7d").to).toBe("/stats/changes");
   });
 
   test("stays on the pull requests when they are open", () => {
