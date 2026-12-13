@@ -1,3 +1,8 @@
+import {
+  type FindingEntryFacts,
+  type FindingFixStatus,
+  judgeFindingFixOfOrigin,
+} from "@/server/domain/finding-fix-status";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import {
   FINDING_LABELS,
@@ -113,6 +118,38 @@ export function reviewOutcomeOf(
   };
 }
 
+/**
+ * 指摘の結果の分け方。指摘の直し方の状態(`FindingFixStatus`)に、状態を言えないもの(`undetermined`)を足す。
+ *
+ * 状態を言えないのは、人が取り下げた依頼、答えのない成功、コミットのない `fix`、実行が消えた依頼、元の項目が消えた「修正中」である(`judgeFindingFixOfOrigin`)。
+ * 足すことで、結果の件数の合計が、渡した指摘の件数と必ず一致する。
+ * 並びは、画面と `afkctl metrics` が出す順である。
+ */
+export const FINDING_OUTCOMES = [
+  "fixed",
+  "declined",
+  "answered",
+  "failed",
+  "fixing",
+  "undetermined",
+] as const satisfies readonly (FindingFixStatus | "undetermined")[];
+
+/** 指摘の結果の分け方の1つ。 */
+type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
+
+/**
+ * 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの1件。
+ *
+ * 状態は、ここでは決めない。記録から読んだ材料だけを持ち、数えるときに決める(`computeMetrics`)。
+ */
+export type HandedOffFinding = {
+  readonly label: FindingLabel;
+  /** 指摘を運んだ依頼の中身。持ち越した指摘は、持ち越した先の中身も含む。 */
+  readonly entries: readonly FindingEntryFacts[];
+  /** 依頼を受けた元の項目が、削除されずに残っているか。 */
+  readonly originExists: boolean;
+};
+
 /** 数字の計算に使う、記録から読んだもの。 */
 export type MetricsInput = {
   readonly pullRequests: readonly PullRequestOutcome[];
@@ -123,6 +160,24 @@ export type MetricsInput = {
   readonly mergedItemRuns: readonly RunCost[];
   /** 期間の中に始めた、レビューの流れの項目の実行のうち、報告を残したもの。失敗した実行と、中止した実行と、動いている実行は入らない。 */
   readonly reviews: readonly ReviewOutcome[];
+  /**
+   * 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの。
+   * 渡していない指摘と、レビューの項目を完全に消して実行が分からなくなった指摘は入らない。
+   */
+  readonly handedOffFindings: readonly HandedOffFinding[];
+};
+
+/** 渡した指摘の、結果ごとの件数。 */
+type FindingOutcomeCounts = Readonly<Record<FindingOutcome, number>>;
+
+/** 元の項目に渡した指摘のその後の数字。 */
+type FindingOutcomeMetrics = {
+  /** 渡した指摘の件数。 */
+  readonly handedOffCount: number;
+  /** 結果ごとの件数。合計は `handedOffCount` と一致する。 */
+  readonly counts: FindingOutcomeCounts;
+  /** 指摘の印ごとの、結果ごとの件数。印ごとの合計の、さらに合計は `handedOffCount` と一致する。 */
+  readonly countsByLabel: Readonly<Record<FindingLabel, FindingOutcomeCounts>>;
 };
 
 /** レビューの数字。出せない数字は null。 */
@@ -146,6 +201,8 @@ type ReviewMetrics = {
   readonly withoutFindings: Ratio;
   /** `must` の指摘が1件以上あったレビューの割合。分母は、指摘について何か言えるレビュー。 */
   readonly withMust: Ratio;
+  /** 元の項目に渡した指摘のその後。指摘は、書いたレビューの実行を始めた時刻で期間に入れる。 */
+  readonly findingOutcomes: FindingOutcomeMetrics;
 };
 
 /** 期間の数字。出せない数字は null。 */
@@ -260,8 +317,41 @@ export function inReviewMs(
   );
 }
 
+function emptyOutcomeCounts(): Record<FindingOutcome, number> {
+  return {
+    fixed: 0,
+    declined: 0,
+    answered: 0,
+    failed: 0,
+    fixing: 0,
+    undetermined: 0,
+  };
+}
+
+// 渡した指摘を、結果ごと、印ごとに数える。状態の決め方は、画面の指摘の印と同じ(`judgeFindingFixOfOrigin`)。
+function computeFindingOutcomes(
+  findings: readonly HandedOffFinding[],
+): FindingOutcomeMetrics {
+  const counts = emptyOutcomeCounts();
+  const countsByLabel: Record<FindingLabel, Record<FindingOutcome, number>> = {
+    must: emptyOutcomeCounts(),
+    imo: emptyOutcomeCounts(),
+    nits: emptyOutcomeCounts(),
+    q: emptyOutcomeCounts(),
+  };
+  for (const finding of findings) {
+    const outcome: FindingOutcome =
+      judgeFindingFixOfOrigin(finding.entries, () => finding.originExists)
+        ?.status ?? "undetermined";
+    counts[outcome] += 1;
+    countsByLabel[finding.label][outcome] += 1;
+  }
+  return { handedOffCount: findings.length, counts, countsByLabel };
+}
+
 function computeReviewMetrics(
   reviews: readonly ReviewOutcome[],
+  handedOffFindings: readonly HandedOffFinding[],
 ): ReviewMetrics {
   const executed = reviews.filter((review) => review.executed);
   const readOnly = reviews.filter((review) => !review.executed);
@@ -302,6 +392,7 @@ function computeReviewMetrics(
       numerator: labelLists.filter((labels) => labels.includes("must")).length,
       denominator: labelLists.length,
     },
+    findingOutcomes: computeFindingOutcomes(handedOffFindings),
   };
 }
 
@@ -320,6 +411,7 @@ function computeReviewMetrics(
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
+ * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
  *
  * @param input 記録から読んだもの。
  * @returns 期間の数字。
@@ -398,6 +490,6 @@ export function computeMetrics(input: MetricsInput): Metrics {
       input.mergedItemRuns.map((run) => run.activeMs),
       merged.length,
     ),
-    reviews: computeReviewMetrics(input.reviews),
+    reviews: computeReviewMetrics(input.reviews, input.handedOffFindings),
   };
 }

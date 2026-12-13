@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   type FindingEntryFacts,
   judgeFindingFix,
+  judgeFindingFixOfOrigin,
   judgeFindingFixWait,
 } from "@/server/domain/finding-fix-status";
 
@@ -230,6 +231,36 @@ describe("judgeFindingFix", () => {
     const judgement = judgeFindingFix([entry(), entry()]);
 
     expect(judgement?.status).toBe("fixed");
+  });
+});
+
+describe("judgeFindingFixOfOrigin", () => {
+  const queued = entry({ request: "queued", fixRun: null, reply: null });
+
+  test("keeps the fixing state while the origin item exists", () => {
+    expect(judgeFindingFixOfOrigin([queued], () => true)?.status).toBe(
+      "fixing",
+    );
+  });
+
+  test("gives no state to a fixing finding of a deleted origin", () => {
+    expect(judgeFindingFixOfOrigin([queued], () => false)).toBeNull();
+  });
+
+  test("keeps the settled state of a finding of a deleted origin", () => {
+    expect(judgeFindingFixOfOrigin([entry()], () => false)?.status).toBe(
+      "fixed",
+    );
+  });
+
+  test("does not look for the origin of a settled finding", () => {
+    let looked = false;
+    judgeFindingFixOfOrigin([entry()], () => {
+      looked = true;
+      return false;
+    });
+
+    expect(looked).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
+import { FINDING_OUTCOMES } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
@@ -270,6 +271,9 @@ export const workItemWithRuns = z.object({
 
 const ratio = z.object({ numerator: count, denominator: count });
 
+// 指摘の結果ごとの件数。鍵は domain の一覧から作る(`FINDING_OUTCOMES`)。結果を足したときに、この定義を直し忘れて、結果から落とさないため。
+const findingOutcomeCounts = z.record(z.enum(FINDING_OUTCOMES), count);
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -313,6 +317,12 @@ export const metrics = z.object({
     findingTotal: count,
     withoutFindings: ratio,
     withMust: ratio,
+    // 元の項目に渡した指摘のその後。結果の合計は、渡した件数と一致する。
+    findingOutcomes: z.object({
+      handedOffCount: count,
+      counts: findingOutcomeCounts,
+      countsByLabel: z.record(z.enum(FINDING_LABELS), findingOutcomeCounts),
+    }),
   }),
 });
 

@@ -1,4 +1,5 @@
 import {
+  FINDING_OUTCOME_ROW_LABELS,
   REVIEW_ROW_LABELS,
   REVIEW_TILE_LABELS,
   reviewFindingRowLabel,
@@ -16,6 +17,7 @@ import {
 } from "@/client/features/stats/lib/stat-format";
 import type { Metrics } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
+import { FINDING_OUTCOMES } from "@/shared/finding-fix-text";
 import {
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
@@ -213,6 +215,34 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
   ];
 }
 
+// 元の項目に渡した指摘の結果の行。先頭は、結果の割合の分母になる、渡した指摘の件数である。
+// 結果ごとの行は、分母に対する割合で書く(`ratioRowText`)。状態なしの行は、画面に出さない。渡した件数との差で分かる。
+// 渡した指摘がなくても、行は残す。
+function findingOutcomeRows(reviews: Metrics["reviews"]): DetailRow[] {
+  const { handedOffCount, counts } = reviews.findingOutcomes;
+  return [
+    row(
+      "findingOutcome.base",
+      REVIEW_METRIC_LABELS.findingHandedOffCount,
+      String(handedOffCount),
+    ),
+    ...FINDING_OUTCOMES.flatMap((outcome) =>
+      outcome === "undetermined"
+        ? []
+        : [
+            row(
+              `findingOutcome.${outcome}`,
+              FINDING_OUTCOME_ROW_LABELS[outcome],
+              ratioRowText({
+                numerator: counts[outcome],
+                denominator: handedOffCount,
+              }),
+            ),
+          ],
+    ),
+  ];
+}
+
 /**
  * 「PR」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
  *
@@ -308,7 +338,8 @@ export function pullRequestDetails(metrics: Metrics): DetailColumns {
 /**
  * 「レビュー」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
  *
- * 左の列は「レビュー」、右の列は「指摘」である。
+ * 左の列は「レビュー」と「指摘の結果」、右の列は「指摘」である。
+ * 「指摘の結果」は、元の項目に渡した指摘のその後で、割合の分母は渡した指摘の件数である。
  * レビューがなくても、行をすべて残す。
  *
  * @param metrics 期間の数字。
@@ -316,7 +347,14 @@ export function pullRequestDetails(metrics: Metrics): DetailColumns {
  */
 export function reviewDetails(metrics: Metrics): DetailColumns {
   return [
-    [{ id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) }],
+    [
+      { id: "reviews", title: "レビュー", rows: reviewRows(metrics.reviews) },
+      {
+        id: "findingOutcomes",
+        title: "指摘の結果",
+        rows: findingOutcomeRows(metrics.reviews),
+      },
+    ],
     [{ id: "findings", title: "指摘", rows: findingRows(metrics.reviews) }],
   ];
 }

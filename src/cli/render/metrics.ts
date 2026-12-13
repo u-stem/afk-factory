@@ -4,6 +4,10 @@ import { formatTable } from "@/cli/table";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import {
+  FINDING_OUTCOME_LABELS,
+  FINDING_OUTCOMES,
+} from "@/shared/finding-fix-text";
+import {
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
   METRIC_LABELS,
@@ -90,7 +94,54 @@ function reviewRows(reviews: Metrics["reviews"]): Row[] {
       ratioText(reviews.withoutFindings),
     ),
     row(reviewWithMustLabel(), ratioText(reviews.withMust)),
+    row(
+      REVIEW_METRIC_LABELS.findingHandedOffCount,
+      String(reviews.findingOutcomes.handedOffCount),
+    ),
   ];
+}
+
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+// 元の項目に渡した指摘の、印ごとの、結果ごとの件数の表。最後の行と最後の列は、合計である。
+// 結果の見出しは、画面の指摘の横の印と同じ名前を使う(`FINDING_OUTCOME_LABELS`)。
+function findingOutcomeTable(
+  outcomes: Metrics["reviews"]["findingOutcomes"],
+  env: RenderEnv,
+): string[] {
+  const header = [
+    "指摘の印",
+    ...FINDING_OUTCOMES.map((outcome) => FINDING_OUTCOME_LABELS[outcome]),
+    "計",
+  ];
+  const byLabel = REVIEW_FINDING_LABELS.map((label) => {
+    const counts = FINDING_OUTCOMES.map(
+      (outcome) => outcomes.countsByLabel[label][outcome],
+    );
+    return [REVIEW_FINDING_LABEL_TEXT[label], ...counts, sum(counts)];
+  });
+  const totals = [
+    "計",
+    ...FINDING_OUTCOMES.map((outcome) => outcomes.counts[outcome]),
+    outcomes.handedOffCount,
+  ];
+  return formatTable(
+    [
+      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
+      ...[...byLabel, totals].map((cells) => ({
+        cells: cells.map((cell) => ({ text: String(cell) })),
+      })),
+    ],
+    {
+      align: header.map((_, column) => (column === 0 ? "left" : "right")),
+      flex: 0,
+      indent: "",
+      // 幅は、日本語の見出しを含めても、80桁に収まる。端末に合わせて切らない。
+      width: undefined,
+    },
+  );
 }
 
 /**
@@ -98,6 +149,7 @@ function reviewRows(reviews: Metrics["reviews"]): Row[] {
  *
  * 見出しの幅は、全角の字を2として数え、値の始まりをそろえる。
  * 出せない数字は「—」にする。
+ * 表の下に、元の項目に渡した指摘の結果を、印ごとの表にして続ける。表の前は空行である。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
  * @param metrics 期間の数字。
@@ -159,11 +211,15 @@ export function renderMetrics(
     ...reviewRows(metrics.reviews),
   ];
   const width = Math.max(...rows.map((line) => displayWidth(line.label)));
-  return rows.map((line) => {
-    const pad = " ".repeat(width - displayWidth(line.label) + GAP);
-    const label = line.part ? line.label : env.style.dim(line.label);
-    return `${label}${pad}${line.value}`;
-  });
+  return [
+    ...rows.map((line) => {
+      const pad = " ".repeat(width - displayWidth(line.label) + GAP);
+      const label = line.part ? line.label : env.style.dim(line.label);
+      return `${label}${pad}${line.value}`;
+    }),
+    "",
+    ...findingOutcomeTable(metrics.reviews.findingOutcomes, env),
+  ];
 }
 
 // 割合の分子と分母を、そのまま書く。分母が 0 でも「0 / 0」と書き、その区切りに数える対象がなかったことを見せる。

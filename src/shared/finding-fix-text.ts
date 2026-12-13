@@ -1,4 +1,4 @@
-import type { Run, WorkItemSummary } from "@/shared/api-types";
+import type { Metrics, Run, WorkItemSummary } from "@/shared/api-types";
 
 /**
  * 指摘の直し方の状態。API の実行の `findingFixes` の `status` である。
@@ -19,6 +19,39 @@ export const FINDING_FIX_LABELS = {
   answered: "回答済み",
   failed: "修正に失敗",
 } as const satisfies Record<FindingFixStatus, string>;
+
+/**
+ * 期間の数字が、元の項目に渡した指摘を分ける結果。API の `reviews.findingOutcomes` の鍵である。
+ *
+ * 指摘の直し方の状態(`FindingFixStatus`)に、状態を言えないもの(`undetermined`)を足したものである。
+ */
+export type FindingOutcome =
+  keyof Metrics["reviews"]["findingOutcomes"]["counts"];
+
+/**
+ * 指摘の結果の並び。`afkctl metrics` の表の列と、画面の行が、この順に並べる。
+ *
+ * サーバーの `FINDING_OUTCOMES`(`src/server/domain/metrics.ts`)を写したものである。
+ * 値と順の SSOT はサーバー側にあり、ここは同じ値を同じ順で持つ。テストが、サーバーの並びと突き合わせる。
+ */
+export const FINDING_OUTCOMES: readonly FindingOutcome[] = [
+  "fixed",
+  "declined",
+  "answered",
+  "failed",
+  "fixing",
+  "undetermined",
+];
+
+/**
+ * 指摘の結果の表示名。直し方の状態の表示名(`FINDING_FIX_LABELS`)に、状態を言えないものを足す。
+ *
+ * 「状態なし」は、人が取り下げた依頼の指摘など、言えることがない指摘である。
+ */
+export const FINDING_OUTCOME_LABELS = {
+  ...FINDING_FIX_LABELS,
+  undetermined: "状態なし",
+} as const satisfies Record<FindingOutcome, string>;
 
 /** 見送った指摘と答えた指摘の下に出す、修正の実行が書いた文の見出し。 */
 export const FINDING_REPLY_LABELS = {

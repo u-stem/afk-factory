@@ -102,6 +102,51 @@ function reviews(overrides: Partial<Reviews> = {}): Reviews {
     findingTotal: 15,
     withoutFindings: { numerator: 7, denominator: 12 },
     withMust: { numerator: 5, denominator: 12 },
+    findingOutcomes: {
+      handedOffCount: 0,
+      counts: {
+        fixed: 0,
+        declined: 0,
+        answered: 0,
+        failed: 0,
+        fixing: 0,
+        undetermined: 0,
+      },
+      countsByLabel: {
+        must: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        imo: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        nits: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+        q: {
+          fixed: 0,
+          declined: 0,
+          answered: 0,
+          failed: 0,
+          fixing: 0,
+          undetermined: 0,
+        },
+      },
+    },
     ...overrides,
   };
 }
@@ -278,9 +323,10 @@ describe("pullRequestDetails", () => {
 });
 
 describe("reviewDetails", () => {
-  test("has a left column of the reviews", () => {
+  test("has a left column of the reviews and the outcomes of the findings", () => {
     expect(reviewDetails(metrics())[0]?.map((group) => group.title)).toEqual([
       "レビュー",
+      "指摘の結果",
     ]);
   });
 
@@ -374,5 +420,96 @@ describe("reviewDetails", () => {
     expect(
       rowsOf(reviewDetails(m)).find((row) => row.id === "finding.base")?.value,
     ).toBe("23");
+  });
+});
+
+type Outcomes = Reviews["findingOutcomes"];
+
+// 渡した指摘が12件ある期間の、指摘の結果。
+function outcomes(overrides: Partial<Outcomes["counts"]> = {}): Outcomes {
+  const counts = {
+    fixed: 7,
+    declined: 2,
+    answered: 1,
+    failed: 1,
+    fixing: 1,
+    undetermined: 0,
+    ...overrides,
+  };
+  const { findingOutcomes } = metrics().reviews;
+  return {
+    ...findingOutcomes,
+    handedOffCount: Object.values(counts).reduce((a, b) => a + b, 0),
+    counts,
+  };
+}
+
+function outcomeRows(findingOutcomes: Outcomes) {
+  const group = reviewDetails(
+    metrics({ reviews: reviews({ findingOutcomes }) }),
+  )[0]?.[1];
+  return group?.rows ?? [];
+}
+
+describe("reviewDetails of the outcomes of the findings", () => {
+  test("writes the handed off findings first and each outcome as a ratio of them", () => {
+    expect(
+      outcomeRows(outcomes()).map((row) => [row.label, row.value]),
+    ).toEqual([
+      ["元の項目に渡した指摘", "12"],
+      ["修正済みの指摘", "58%（7 / 12）"],
+      ["見送りの指摘", "17%（2 / 12）"],
+      ["回答済みの指摘", "8%（1 / 12）"],
+      ["修正に失敗した指摘", "8%（1 / 12）"],
+      ["修正中の指摘", "8%（1 / 12）"],
+    ]);
+  });
+
+  test("writes a small base as counts", () => {
+    const small = outcomes({
+      fixed: 2,
+      declined: 1,
+      answered: 0,
+      failed: 0,
+      fixing: 0,
+    });
+
+    expect(outcomeRows(small).map((row) => row.value)).toEqual([
+      "3",
+      "2 / 3",
+      "1 / 3",
+      "0 / 3",
+      "0 / 3",
+      "0 / 3",
+    ]);
+  });
+
+  test("writes dashes for the ratios when nothing was handed off", () => {
+    expect(
+      outcomeRows(
+        outcomes({ fixed: 0, declined: 0, answered: 0, failed: 0, fixing: 0 }),
+      ).map((row) => row.value),
+    ).toEqual(["0", "—", "—", "—", "—", "—"]);
+  });
+
+  test("leaves the findings without a state out of the rows", () => {
+    expect(
+      outcomeRows(outcomes({ undetermined: 3 })).map((row) => row.id),
+    ).not.toContain("findingOutcome.undetermined");
+  });
+
+  test("still counts the findings without a state in the base", () => {
+    expect(outcomeRows(outcomes({ undetermined: 3 }))[0]?.value).toBe("15");
+  });
+
+  test("keeps every row when nothing was handed off", () => {
+    expect(
+      reviewDetails(metrics())[0]?.[1]?.rows.map((row) => row.value),
+    ).toEqual(["0", "—", "—", "—", "—", "—"]);
+  });
+
+  test("gives every row its own id", () => {
+    const ids = outcomeRows(outcomes()).map((row) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

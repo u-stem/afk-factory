@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
   computeMetrics,
+  type HandedOffFinding,
   inReviewMs,
   type MetricsInput,
   type PullRequestOutcome,
@@ -20,6 +22,7 @@ const EMPTY: MetricsInput = {
   retryCount: 0,
   mergedItemRuns: [],
   reviews: [],
+  handedOffFindings: [],
 };
 
 function merged(
@@ -648,6 +651,16 @@ describe("computeMetrics of the reviews", () => {
       findingTotal: 0,
       withoutFindings: { numerator: 0, denominator: 0 },
       withMust: { numerator: 0, denominator: 0 },
+      findingOutcomes: {
+        handedOffCount: 0,
+        counts: NO_OUTCOMES,
+        countsByLabel: {
+          must: NO_OUTCOMES,
+          imo: NO_OUTCOMES,
+          nits: NO_OUTCOMES,
+          q: NO_OUTCOMES,
+        },
+      },
     });
   });
 
@@ -839,5 +852,198 @@ describe("reviewOutcomeOf", () => {
     const outcome = reviewOutcomeOf({ ...BASE, executed: false }, 0, 0);
 
     expect(outcome.executed).toBe(false);
+  });
+});
+
+const NO_OUTCOMES = {
+  fixed: 0,
+  declined: 0,
+  answered: 0,
+  failed: 0,
+  fixing: 0,
+  undetermined: 0,
+};
+
+const AT = new Date("2026-12-12T09:00:00.000Z");
+
+// 修正の実行が、コミットを push して「直した」と答えた中身。
+function fixedEntry(
+  overrides: Partial<FindingEntryFacts> = {},
+): FindingEntryFacts {
+  return {
+    requestId: "request-1",
+    requestedAt: AT,
+    request: "started",
+    fixRun: { result: "succeeded", pushed: true },
+    reply: { kind: "fix", body: "Fixed it." },
+    ...overrides,
+  };
+}
+
+function handedOff(
+  entry: FindingEntryFacts,
+  overrides: Partial<HandedOffFinding> = {},
+): HandedOffFinding {
+  return { label: "must", entries: [entry], originExists: true, ...overrides };
+}
+
+describe("computeMetrics of the finding outcomes", () => {
+  test("counts the handed off findings", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [handedOff(fixedEntry()), handedOff(fixedEntry())],
+    });
+
+    expect(reviews.findingOutcomes.handedOffCount).toBe(2);
+  });
+
+  test("counts a pushed fix as fixed", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [handedOff(fixedEntry())],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      fixed: 1,
+    });
+  });
+
+  test("counts a declined reply as declined", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(fixedEntry({ reply: { kind: "decline", body: "No." } })),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      declined: 1,
+    });
+  });
+
+  test("counts an answer as answered", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(fixedEntry({ reply: { kind: "answer", body: "Yes." } })),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      answered: 1,
+    });
+  });
+
+  test("counts a failed fix run as failed", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(
+          fixedEntry({
+            fixRun: { result: "failed", pushed: false },
+            reply: null,
+          }),
+        ),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      failed: 1,
+    });
+  });
+
+  test("counts a queued request as fixing", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(fixedEntry({ request: "queued", fixRun: null, reply: null })),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      fixing: 1,
+    });
+  });
+
+  test("counts a withdrawn request as undetermined", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(
+          fixedEntry({ request: "withdrawn", fixRun: null, reply: null }),
+        ),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      undetermined: 1,
+    });
+  });
+
+  test("counts a fixing finding of a deleted origin as undetermined", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(
+          fixedEntry({ request: "queued", fixRun: null, reply: null }),
+          { originExists: false },
+        ),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      undetermined: 1,
+    });
+  });
+
+  test("counts a finding once, by its newest entry", () => {
+    const failed = fixedEntry({
+      fixRun: { result: "failed", pushed: false },
+      reply: null,
+    });
+    const carried = fixedEntry({
+      requestId: "request-2",
+      requestedAt: new Date("2026-12-12T10:00:00.000Z"),
+      request: "queued",
+      fixRun: null,
+      reply: null,
+    });
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        { label: "must", entries: [failed, carried], originExists: true },
+      ],
+    });
+
+    expect(reviews.findingOutcomes.counts).toEqual({
+      ...NO_OUTCOMES,
+      fixing: 1,
+    });
+  });
+
+  test("counts the outcomes by label", () => {
+    const declined = fixedEntry({ reply: { kind: "decline", body: "No." } });
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      handedOffFindings: [
+        handedOff(fixedEntry(), { label: "must" }),
+        handedOff(declined, { label: "nits" }),
+        handedOff(declined, { label: "nits" }),
+      ],
+    });
+
+    expect(reviews.findingOutcomes.countsByLabel).toEqual({
+      must: { ...NO_OUTCOMES, fixed: 1 },
+      imo: NO_OUTCOMES,
+      nits: { ...NO_OUTCOMES, declined: 2 },
+      q: NO_OUTCOMES,
+    });
   });
 });

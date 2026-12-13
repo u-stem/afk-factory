@@ -1,4 +1,5 @@
 import type { ReviewFinding } from "@/shared/api-types";
+import type { FindingOutcome } from "@/shared/finding-fix-text";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
 
 /**
@@ -45,3 +46,18 @@ export function reviewWithMustTileLabel(): string {
 export function reviewFindingRowLabel(label: ReviewFinding["label"]): string {
   return `${REVIEW_FINDING_LABEL_TEXT[label]} の指摘`;
 }
+
+/**
+ * 元の項目に渡した指摘の結果の行の名前。画面の「統計」だけが使う。
+ *
+ * どの行も、その行だけで意味が通るよう、「指摘」を含める。
+ * 結果の言葉は、`afkctl metrics` の表の列と同じ(`FINDING_OUTCOME_LABELS`)で、後ろに「の指摘」を続ける。
+ * 状態なし(`undetermined`)の行は、画面に出さない。渡した指摘の件数との差で分かる。
+ */
+export const FINDING_OUTCOME_ROW_LABELS = {
+  fixed: "修正済みの指摘",
+  declined: "見送りの指摘",
+  answered: "回答済みの指摘",
+  failed: "修正に失敗した指摘",
+  fixing: "修正中の指摘",
+} as const satisfies Record<Exclude<FindingOutcome, "undetermined">, string>;
