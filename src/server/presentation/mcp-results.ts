@@ -159,6 +159,7 @@ const attention = z.discriminatedUnion("kind", [
     key: z.string(),
     kind: z.literal("repeated_failure"),
     failureKind: z.enum(FAILURE_KINDS),
+    stopped: z.boolean(),
     workItemId: z.string(),
     title: z.string(),
   }),
