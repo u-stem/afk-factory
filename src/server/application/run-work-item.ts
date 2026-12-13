@@ -578,6 +578,11 @@ async function layerStages(
               },
             }
           : {}),
+        // 読むだけのレビューは、コマンドも通信も持たない。レビューする PR だけは、書いた人によらず読ませる。
+        // 準備で決めた番号だけを渡す。エージェントが尋ねる番号が、これと同じときに限る。
+        ...(prepared.review?.mode === "read_only"
+          ? { reviewedPullRequest: prepared.review.pullRequestNumber }
+          : {}),
       }),
     },
   };

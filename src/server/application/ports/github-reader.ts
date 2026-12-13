@@ -149,6 +149,18 @@ export interface GithubReader {
     number: number,
   ): Promise<GithubAnswer<Viewed<PullRequestDetail> | null>>;
 
+  /**
+   * `readPullRequest` と同じ中身を、書いた人の立場を読まずに返す。
+   *
+   * PR 自体の `authorAssociation` は、読んでいないので null になる。読み手のログイン名も返さない。
+   * 書いた人で絞らない読み取りだけが使う。絞る読み取りは、`readPullRequest` を使う。
+   * 立場の問い合わせが失敗しても、中身を読めるようにするため。
+   */
+  readPullRequestContent(
+    fullName: string,
+    number: number,
+  ): Promise<GithubAnswer<PullRequestDetail | null>>;
+
   /** PR を書いた人と、その立場だけを返す。差分を読む前に、書いた人を確かめるために使う。 */
   readPullRequestAuthor(
     fullName: string,

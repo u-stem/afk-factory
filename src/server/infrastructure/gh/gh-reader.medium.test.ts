@@ -1133,6 +1133,88 @@ describe("readPullRequest", () => {
   });
 });
 
+describe("readPullRequestContent", () => {
+  test("returns the content without the association of the pull request", async () => {
+    const gh = fakeGh(json(prDetail()));
+
+    const answer = await reader(gh).readPullRequestContent("acme/web", 7);
+
+    expect(answer).toMatchObject({
+      ok: true,
+      value: {
+        number: 7,
+        body: "Reads pull requests.",
+        authorAssociation: null,
+      },
+    });
+  });
+
+  test("keeps the association of the comments", async () => {
+    const gh = fakeGh(json(prDetail()));
+
+    const answer = await reader(gh).readPullRequestContent("acme/web", 7);
+
+    expect(answer).toMatchObject({
+      value: { comments: [{ authorAssociation: "NONE" }] },
+    });
+  });
+
+  test("makes one call and none to GraphQL", async () => {
+    const gh = fakeGh(json(prDetail()));
+
+    await reader(gh).readPullRequestContent("acme/web", 7);
+
+    expect([calls(), existsSync(join(folder, "graphql-args"))]).toEqual([
+      1,
+      false,
+    ]);
+  });
+
+  test("reads the content even when the query for the association would fail", async () => {
+    const gh = fakeGh(json(prDetail()), {
+      exitCode: 1,
+      stderr: "error connecting to api.github.com\n",
+    });
+
+    const answer = await reader(gh).readPullRequestContent("acme/web", 7);
+
+    expect(answer).toMatchObject({ ok: true, value: { number: 7 } });
+  });
+
+  test("returns null for a number that does not exist", async () => {
+    const gh = fakeGh(PR_NOT_FOUND);
+
+    const answer = await reader(gh).readPullRequestContent("acme/web", 99);
+
+    expect(answer).toEqual({ ok: true, value: null });
+  });
+
+  test("fails when a field is missing", async () => {
+    const { body: _body, ...withoutBody } = prDetail();
+    const gh = fakeGh(json(withoutBody));
+
+    const answer = await reader(gh).readPullRequestContent("acme/web", 7);
+
+    expect(answer).toEqual(UNEXPECTED);
+  });
+
+  test("does not call gh for a number of zero", async () => {
+    const gh = fakeGh(json(prDetail()));
+
+    const answer = await reader(gh).readPullRequestContent("acme/web", 0);
+
+    expect([answer, calls()]).toEqual([UNEXPECTED, 0]);
+  });
+
+  test("does not call gh for a name that is not an owner and a name", async () => {
+    const gh = fakeGh(json(prDetail()));
+
+    const answer = await reader(gh).readPullRequestContent("acme", 7);
+
+    expect([answer, calls()]).toEqual([UNEXPECTED, 0]);
+  });
+});
+
 describe("readPullRequestAuthor", () => {
   test("returns the author, the association and the viewer", async () => {
     const gh = fakeGh({}, standingAnswer({ authorAssociation: "NONE" }));

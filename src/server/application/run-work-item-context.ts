@@ -137,6 +137,8 @@ export type RunWorkItemDeps = {
     readonly repository: string;
     /** コードを動かすレビューの実行だけが持つ。読める範囲を、レビューする PR とユーザーの会話に狭める。 */
     readonly scope?: AgentGithubScope;
+    /** 読むだけのレビューの実行だけが持つ。レビューする PR の番号。この PR だけは、書いた人によらず、外さずに読める。 */
+    readonly reviewedPullRequest?: number;
   }) => Readonly<Record<string, unknown>>;
   /** 本体の PR のテンプレート。 */
   readonly factoryPrTemplate: string;

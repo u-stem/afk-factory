@@ -341,6 +341,29 @@ export function createGhReader(options: {
     ];
   }
 
+  // `gh pr view` で、PR の中身を読む。立場は、含まれない。番号の PR がなければ null。
+  async function viewPullRequest(
+    fullName: string,
+    number: number,
+  ): Promise<GithubAnswer<z.infer<typeof pullRequestDetailSchema> | null>> {
+    const judged = await execute(
+      [
+        "pr",
+        "view",
+        String(number),
+        "-R",
+        fullName,
+        "--json",
+        PULL_REQUEST_DETAIL_FIELDS,
+      ],
+      true,
+    );
+    return parseWithMissing(judged, (stdout) => {
+      const parsed = pullRequestDetailSchema.safeParse(parseJson(stdout));
+      return parsed.success ? parsed.data : undefined;
+    });
+  }
+
   // PR か Issue を書いた人と、立場を読む。
   async function readStanding(
     kind: "pullRequest" | "issue",
@@ -432,25 +455,10 @@ export function createGhReader(options: {
         return UNEXPECTED;
       }
       // 中身と立場は、続けずに並べて読む。立場が読めなければ、中身も返さない。
-      const [judged, standing] = await Promise.all([
-        execute(
-          [
-            "pr",
-            "view",
-            String(number),
-            "-R",
-            fullName,
-            "--json",
-            PULL_REQUEST_DETAIL_FIELDS,
-          ],
-          true,
-        ),
+      const [detail, standing] = await Promise.all([
+        viewPullRequest(fullName, number),
         readStanding("pullRequest", fullName, number),
       ]);
-      const detail = parseWithMissing(judged, (stdout) => {
-        const parsed = pullRequestDetailSchema.safeParse(parseJson(stdout));
-        return parsed.success ? parsed.data : undefined;
-      });
       if (!detail.ok) return detail;
       if (detail.value === null) return { ok: true, value: null };
       if (!standing.ok) return standing;
@@ -465,6 +473,22 @@ export function createGhReader(options: {
             standing.value.value.authorAssociation,
           ),
         },
+      };
+    },
+
+    async readPullRequestContent(fullName, number) {
+      if (!isFullName(fullName) || !isPositiveInteger(number)) {
+        return UNEXPECTED;
+      }
+      const detail = await viewPullRequest(fullName, number);
+      if (!detail.ok) return detail;
+      // 立場は読まない。null は、読んでいないことを表す。
+      return {
+        ok: true,
+        value:
+          detail.value === null
+            ? null
+            : toPullRequestDetail(detail.value, null),
       };
     },
 

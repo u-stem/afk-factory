@@ -78,6 +78,13 @@ export type AgentGithubAnswer<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly failure: AgentGithubFailure };
 
+/** CI の結果の件数。状態(`status`)と結論(`conclusion`)は、GitHub の値で、名前は含まない。 */
+type CheckCount = {
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly count: number;
+};
+
 /** 本文を切った、会話の1件。切ったら `bodyTruncated` が true になる。 */
 type Trimmed<T> = T & { readonly bodyTruncated: boolean };
 
@@ -93,9 +100,11 @@ type Trimmed<T> = T & { readonly bodyTruncated: boolean };
  * `omittedFiles` は、GitHub が返さなかったファイルも数える。`gh` が、ファイルの一覧を途中までしか返さないことがあるため。
  *
  * 書き込める立場でない人が書いた文は、返さない(`isTrustedAuthor`)。返さなかったことは、事実として結果に書く。
- * PR を書いた人が、その立場でなければ、`title`、`body`、`head`、`files` の中身を返さない。
- * 文字列は空に、`files` は空の一覧にして、`titleWithheld`、`bodyWithheld`、`headWithheld`、`filesWithheld` を true にする。
- * 変えたファイルの数と、行の数(`changedFiles`、`additions`、`deletions`)は返す。このとき `omittedFiles` は 0 にする。
+ * PR を書いた人が、その立場でなければ、`title`、`body`、`head`、`files`、`checks` の中身を返さない。
+ * 文字列は空に、`files` と `checks` は空の一覧にして、`titleWithheld`、`bodyWithheld`、`headWithheld`、`filesWithheld`、`checksWithheld` を true にする。
+ * 変えたファイルの数と、行の数(`changedFiles`、`additions`、`deletions`)は返す。このとき `omittedFiles` と `omittedChecks` は 0 にする。
+ * CI の結果は、名前を返さず、状態と結論ごとの件数を `checkCounts` に持つ。フォークの PR の CI の名前は、書いた人のワークフローが決めるため。
+ * 読むだけのレビューの実行が、レビューする PR を読むときは、書いた人によらず、ここで外すものを外さない。
  * 会話のコメントとレビューは、書いた人がその立場でなければ返さない。返さなかった件数を `withheldComments` と `withheldReviews` に持つ。
  * 返さなかったものがあれば、`notice` に、エージェントへの文を持つ。
  *
@@ -127,6 +136,10 @@ type TrimmedPullRequest = Omit<
   readonly headWithheld?: boolean;
   /** 変えたファイルの一覧(`files`)を返さなかったか。 */
   readonly filesWithheld?: boolean;
+  /** CI の結果の名前(`checks`)を返さなかったか。 */
+  readonly checksWithheld?: boolean;
+  /** `checksWithheld` のとき、CI の結果を、状態と結論ごとに数えたもの。初めに現れた順に並べる。 */
+  readonly checkCounts?: readonly CheckCount[];
   readonly notice?: string;
 };
 
@@ -246,6 +259,16 @@ export type ReadAgentGithub = {
    * @returns 範囲を狭められた実行なら true。
    */
   isLimitedToOnePullRequest(token: string): boolean;
+  /**
+   * 読むだけのレビューの実行が、書いた人によらず読める PR の番号を返す。呼び出しの回数には数えない。
+   *
+   * ツールの説明に、この PR だけが例外であることを書くために使う。
+   * この番号は、レビューの準備で決めた番号で、エージェントが選ぶ値ではない。
+   *
+   * @param token 実行のトークン。
+   * @returns レビューする PR の番号。読むだけのレビューの実行でなければ、使えないトークンも含めて null。
+   */
+  reviewedPullRequest(token: string): number | null;
 };
 
 // 先頭から残す。切った件数を添える。
@@ -392,8 +415,22 @@ function issueFor(issue: IssueDetail, viewerLogin: string): TrimmedIssue {
   };
 }
 
+// CI の結果を、状態と結論ごとに数える。名前は含めない。
+function countChecks(checks: readonly PullRequestCheck[]): CheckCount[] {
+  const counts: CheckCount[] = [];
+  for (const { status, conclusion } of checks) {
+    const index = counts.findIndex(
+      (entry) => entry.status === status && entry.conclusion === conclusion,
+    );
+    const found = counts[index];
+    if (found === undefined) counts.push({ status, conclusion, count: 1 });
+    else counts[index] = { ...found, count: found.count + 1 };
+  }
+  return counts;
+}
+
 // 書き込める立場でない人の文を外した PR を返す。
-// PR を書いた人が、その立場でなければ、題、本文、ブランチの名前、変えたファイルの一覧も返さない。
+// PR を書いた人が、その立場でなければ、題、本文、ブランチの名前、変えたファイルの一覧、CI の名前も返さない。
 function pullRequestFor(
   pullRequest: PullRequestDetail,
   viewerLogin: string,
@@ -403,7 +440,9 @@ function pullRequestFor(
   const reviews = onlyTrusted(pullRequest.reviews, viewerLogin);
   const trimmed = trimPullRequest({
     ...pullRequest,
-    ...(authorTrusted ? {} : { title: "", head: "", body: "", files: [] }),
+    ...(authorTrusted
+      ? {}
+      : { title: "", head: "", body: "", files: [], checks: [] }),
     comments: comments.kept,
     reviews: reviews.kept,
   });
@@ -411,7 +450,7 @@ function pullRequestFor(
     ...(authorTrusted
       ? []
       : [
-          `The title, the description, the head branch name and the list of changed files of this pull request were withheld, because its author is ${UNTRUSTED_AUTHOR}. The numbers of changed files and lines are still given.`,
+          `The title, the description, the head branch name, the list of changed files and the names of the CI checks of this pull request were withheld, because its author is ${UNTRUSTED_AUTHOR}. The numbers of changed files and lines, and checkCounts, are still given.`,
         ]),
     ...(comments.withheld + reviews.withheld === 0
       ? []
@@ -426,10 +465,13 @@ function pullRequestFor(
       ? {}
       : {
           omittedFiles: 0,
+          omittedChecks: 0,
           titleWithheld: true,
           bodyWithheld: true,
           headWithheld: true,
           filesWithheld: true,
+          checksWithheld: true,
+          checkCounts: countChecks(pullRequest.checks),
         }),
     withheldComments: comments.withheld,
     withheldReviews: reviews.withheld,
@@ -541,6 +583,24 @@ function trimPullRequest(
   };
 }
 
+// PR を読んだ結果。`as_is` は、書いた人の立場を読まずに読んだ中身。`checked` は、立場と読み手のログイン名を添えた中身。
+type PullRequestRead =
+  | { readonly kind: "as_is"; readonly detail: PullRequestDetail }
+  | {
+      readonly kind: "checked";
+      readonly detail: PullRequestDetail;
+      readonly viewerLogin: string;
+    };
+
+// 書き込める立場かで外さずに返す PR。読むだけのレビューの実行が、レビューする PR を読むときの形である。
+function pullRequestAsIs(pullRequest: PullRequestDetail): TrimmedPullRequest {
+  return {
+    ...trimPullRequest(pullRequest),
+    withheldComments: 0,
+    withheldReviews: 0,
+  };
+}
+
 // 差分を読まなかった印。差分の文面(string)でも、PR がない印(null)でもない。
 const WITHHELD_DIFF = Symbol("withheld diff");
 
@@ -597,13 +657,16 @@ export function createReadAgentGithub(deps: {
     load: (
       repository: string,
       scope: AgentGithubScope | null,
+      exempt: boolean,
     ) => Promise<GithubAnswer<T>>,
     convert: (
       value: T,
       scope: AgentGithubScope | null,
       edits: EditedByOther,
     ) => R | null,
-    checksPullRequest = false,
+    // PR の番号を読む操作は、その番号を渡す。範囲を狭めた実行は、読む前に PR を確かめる。
+    // 読むだけのレビューの実行は、準備で決めた番号と同じときだけ、書いた人で絞らない(`exempt`)。
+    pullRequestNumber: number | null = null,
   ): Promise<AgentGithubAnswer<R>> {
     const session = deps.sessions.use(token);
     if (!session.ok) return { ok: false, failure: session.reason };
@@ -611,12 +674,15 @@ export function createReadAgentGithub(deps: {
       return { ok: false, failure: "not_allowed" };
     }
     let edits: EditedByOther = { body: false, title: false };
-    if (session.scope !== null && checksPullRequest) {
+    if (session.scope !== null && pullRequestNumber !== null) {
       const checked = await checkPullRequest(session.scope);
       if (!checked.ok) return checked;
       edits = checked.edits;
     }
-    const answer = await load(session.repository, session.scope);
+    const exempt =
+      pullRequestNumber !== null &&
+      session.reviewedPullRequest === pullRequestNumber;
+    const answer = await load(session.repository, session.scope, exempt);
     if (!answer.ok) return { ok: false, failure: answer.failure };
     const value = convert(answer.value, session.scope, edits);
     return value === null
@@ -641,14 +707,51 @@ export function createReadAgentGithub(deps: {
       read(
         token,
         isThePullRequest(number),
-        (repository) => deps.reader.readPullRequest(repository, number),
-        (detail, scope, edits) => {
-          if (detail === null) return null;
-          return scope === null
-            ? pullRequestFor(detail.value, detail.viewerLogin)
-            : onlyViewers(detail.value, scope.viewerLogin, edits);
+        // 書いた人の立場は、絞る読み取りだけが読む。範囲を狭めた実行と、レビューする PR は、書いた人で決めない。
+        // 立場の問い合わせが失敗しても、その読み取りが失敗しないようにするため。
+        async (
+          repository,
+          scope,
+          exempt,
+        ): Promise<GithubAnswer<PullRequestRead | null>> => {
+          if (scope !== null || exempt) {
+            const content = await deps.reader.readPullRequestContent(
+              repository,
+              number,
+            );
+            if (!content.ok) return content;
+            return {
+              ok: true,
+              value:
+                content.value === null
+                  ? null
+                  : { kind: "as_is", detail: content.value },
+            };
+          }
+          const detail = await deps.reader.readPullRequest(repository, number);
+          if (!detail.ok) return detail;
+          return {
+            ok: true,
+            value:
+              detail.value === null
+                ? null
+                : {
+                    kind: "checked",
+                    detail: detail.value.value,
+                    viewerLogin: detail.value.viewerLogin,
+                  },
+          };
         },
-        true,
+        (read, scope, edits) => {
+          if (read === null) return null;
+          if (read.kind === "checked") {
+            return pullRequestFor(read.detail, read.viewerLogin);
+          }
+          return scope === null
+            ? pullRequestAsIs(read.detail)
+            : onlyViewers(read.detail, scope.viewerLogin, edits);
+        },
+        number,
       ),
     getPullRequestDiff: (token, { number, path, offset }) =>
       read(
@@ -656,8 +759,9 @@ export function createReadAgentGithub(deps: {
         isThePullRequest(number),
         // 範囲を狭めていない実行は、差分を読む前に、PR を書いた人を確かめる。書き込める立場でなければ、差分を読まない。
         // 範囲を狭めた実行は、レビューする PR を、着手の準備で確かめてある。
-        async (repository, scope): Promise<GithubAnswer<DiffRead>> => {
-          if (scope === null) {
+        // 読むだけのレビューの実行が、レビューする PR を読むときも、確かめない。
+        async (repository, scope, exempt): Promise<GithubAnswer<DiffRead>> => {
+          if (scope === null && !exempt) {
             const author = await deps.reader.readPullRequestAuthor(
               repository,
               number,
@@ -680,7 +784,7 @@ export function createReadAgentGithub(deps: {
             ? null
             : pageOfText(scoped, offset, AGENT_GITHUB_DIFF_PAGE_SIZE);
         },
-        true,
+        number,
       ),
     listIssues: (token, filter) =>
       read(
@@ -700,6 +804,10 @@ export function createReadAgentGithub(deps: {
     isLimitedToOnePullRequest: (token) => {
       const session = deps.sessions.peek(token);
       return session.ok && session.scope !== null;
+    },
+    reviewedPullRequest: (token) => {
+      const session = deps.sessions.peek(token);
+      return session.ok ? session.reviewedPullRequest : null;
     },
   };
 }
