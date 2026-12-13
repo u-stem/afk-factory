@@ -16,6 +16,11 @@ const BOTH: IssueChanges = {
   latestCommentAt: COMMENTED,
 };
 
+const SINCE = new Date("2026-12-09T09:00:00.000Z");
+
+// 保存先が持つ変化に、見張りの起点を添えたもの。
+const RECORDED = { ...BOTH, since: SINCE };
+
 describe("pendingIssueChanges", () => {
   test("gives the edit time, the comment count and the latest time", () => {
     expect(pendingIssueChanges("todo", BOTH)).toEqual({
@@ -83,8 +88,8 @@ describe("listPendingChangeItems", () => {
       {
         listChanges: () =>
           new Map([
-            ["item-2", BOTH],
-            ["item-1", BOTH],
+            ["item-2", RECORDED],
+            ["item-1", RECORDED],
           ]),
       },
       statusOf,
@@ -98,7 +103,7 @@ describe("listPendingChangeItems", () => {
 
   test("gives the same change as for one work item", () => {
     const listed = listPendingChangeItems(
-      { listChanges: () => new Map([["item-1", BOTH]]) },
+      { listChanges: () => new Map([["item-1", RECORDED]]) },
       statusOf,
     );
 
@@ -109,9 +114,18 @@ describe("listPendingChangeItems", () => {
     });
   });
 
+  test("gives the starting point of the watch", () => {
+    const listed = listPendingChangeItems(
+      { listChanges: () => new Map([["item-1", RECORDED]]) },
+      statusOf,
+    );
+
+    expect(listed[0]?.since).toEqual(SINCE);
+  });
+
   test("leaves out a work item that is finished", () => {
     const listed = listPendingChangeItems(
-      { listChanges: () => new Map([["item-3", BOTH]]) },
+      { listChanges: () => new Map([["item-3", RECORDED]]) },
       statusOf,
     );
 
@@ -120,7 +134,7 @@ describe("listPendingChangeItems", () => {
 
   test("leaves out a work item that is not there", () => {
     const listed = listPendingChangeItems(
-      { listChanges: () => new Map([["missing", BOTH]]) },
+      { listChanges: () => new Map([["missing", RECORDED]]) },
       statusOf,
     );
 

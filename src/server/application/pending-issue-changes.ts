@@ -50,7 +50,7 @@ export function pendingIssueChanges(
  *
  * @param issues 変化をまとめて読む保存先。
  * @param statusOf 作業項目の状態を引く関数。項目がなければ undefined を返す。
- * @returns 項目の ID と、知らせる変化。保存先が返した順(作業項目の通し番号の順)。
+ * @returns 項目の ID と、知らせる変化と、見張りの起点(`since`)。保存先が返した順(作業項目の通し番号の順)。
  */
 export function listPendingChangeItems(
   issues: Pick<IssueIntakeStore, "listChanges">,
@@ -58,11 +58,15 @@ export function listPendingChangeItems(
 ): readonly {
   readonly workItemId: string;
   readonly changes: PendingIssueChanges;
+  /** 見張りの起点。人の出番の `key` が使う。 */
+  readonly since: Date;
 }[] {
   return [...issues.listChanges()].flatMap(([workItemId, recorded]) => {
     const status = statusOf(workItemId);
     const changes =
       status === undefined ? null : pendingIssueChanges(status, recorded);
-    return changes === null ? [] : [{ workItemId, changes }];
+    return changes === null
+      ? []
+      : [{ workItemId, changes, since: recorded.since }];
   });
 }

@@ -196,7 +196,7 @@ type Options = {
   /** PR の取り込みの、次の時刻。省くと、まだ一度も鳴っていない。 */
   nextPullRequestCheckAtMs?: number;
   /** 保存先が持つ、元の Issue の変化。鍵は作業項目の ID。 */
-  issueChanges?: Readonly<Record<string, IssueChanges>>;
+  issueChanges?: Readonly<Record<string, IssueChanges & { since: Date }>>;
   /** 作業項目の状態。省いた項目は、一時停止の実行があれば一時停止、なければ進行中。 */
   itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
 };
@@ -216,7 +216,8 @@ function setUp(options: Options = {}) {
     release: () => undefined,
   };
   const clock = { now: NOW };
-  const reads = { rows: 0, readAll: false };
+  const lookups: string[] = [];
+  const reads = { rows: 0, readAll: false, lookups };
   const usage = options.usage === undefined ? USAGE : options.usage;
   const blocks = createStartBlocks();
   blocks.set("item-2", {
@@ -269,8 +270,9 @@ function setUp(options: Options = {}) {
     conflicts: { has: (id) => options.conflicting?.includes(id) ?? false },
     finishedRuns: { recent: () => options.finished ?? [] },
     workItems: {
-      findById: (id) =>
-        options.noItem === true
+      findById: (id) => {
+        reads.lookups.push(id);
+        return options.noItem === true
           ? undefined
           : {
               ...workItem(id),
@@ -279,7 +281,8 @@ function setUp(options: Options = {}) {
                 (options.pausedRuns?.some((run) => run.workItemId === id)
                   ? "paused"
                   : "running"),
-            },
+            };
+      },
       lastStatusChange: () => undefined,
       countByStatus: (status) =>
         status === "paused" ? (options.paused ?? 0) : 0,
@@ -693,10 +696,11 @@ describe("createGetFactory", () => {
   });
 
   describe("a change of the Issue that the item came from", () => {
-    const CHANGES: IssueChanges = {
+    const CHANGES: IssueChanges & { since: Date } = {
       bodyEditedAt: NOW,
       newComments: 2,
       latestCommentAt: LATER,
+      since: new Date("2026-12-03T08:00:00.000Z"),
     };
 
     test("lists an unfinished item whose Issue changed", async () => {
@@ -704,7 +708,7 @@ describe("createGetFactory", () => {
 
       expect((await getFactory()).attention).toEqual([
         {
-          key: "issue_changed:item-1",
+          key: "issue_changed:item-1:1796284800000",
           kind: "issue_changed",
           workItemId: "item-1",
           title: "Title of item-1",
@@ -712,6 +716,38 @@ describe("createGetFactory", () => {
           newComments: 2,
         },
       ]);
+    });
+
+    test("changes the key once the starting point moved, as an acknowledge moves it", async () => {
+      const { getFactory } = setUp({
+        issueChanges: {
+          "item-1": { ...CHANGES, since: new Date("2026-12-03T08:30:00.000Z") },
+        },
+      });
+
+      expect((await getFactory()).attention.map((entry) => entry.key)).toEqual([
+        "issue_changed:item-1:1796286600000",
+      ]);
+    });
+
+    test("keeps the key when more changes arrive before an acknowledge", async () => {
+      const { getFactory } = setUp({
+        issueChanges: { "item-1": { ...CHANGES, newComments: 9 } },
+      });
+
+      expect((await getFactory()).attention.map((entry) => entry.key)).toEqual([
+        "issue_changed:item-1:1796284800000",
+      ]);
+    });
+
+    test("fetches the item of a pending change once for the status and the name", async () => {
+      const { getFactory, reads } = setUp({
+        issueChanges: { "item-1": CHANGES },
+      });
+
+      await getFactory();
+
+      expect(reads.lookups.filter((id) => id === "item-1")).toHaveLength(1);
     });
 
     test("lists nothing when no change is recorded", async () => {

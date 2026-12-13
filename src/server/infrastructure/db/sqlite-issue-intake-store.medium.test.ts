@@ -1142,7 +1142,45 @@ describe("listChanges", () => {
     add();
     store.recordChanges("item-1", changes);
 
-    expect(store.listChanges()).toEqual(new Map([["item-1", changes]]));
+    expect(store.listChanges()).toEqual(
+      new Map([["item-1", { ...changes, since: NOW }]]),
+    );
+  });
+
+  test("gives the time it was added as the starting point before any acknowledge", () => {
+    add();
+    store.recordChanges("item-1", changes);
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(NOW);
+  });
+
+  test("moves the starting point when the change was acknowledged in part", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", EDITED);
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(EDITED);
+  });
+
+  test("moves the starting point after an acknowledge, once a new change is recorded", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1", COMMENTED);
+    store.recordChanges("item-1", {
+      bodyEditedAt: null,
+      newComments: 1,
+      latestCommentAt: new Date("2026-12-09T18:00:00.000Z"),
+    });
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(COMMENTED);
+  });
+
+  test("keeps the starting point while more changes arrive before an acknowledge", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.recordChanges("item-1", { ...changes, newComments: 5 });
+
+    expect(store.listChanges().get("item-1")?.since).toEqual(NOW);
   });
 
   test("lists nothing when no change is recorded", () => {

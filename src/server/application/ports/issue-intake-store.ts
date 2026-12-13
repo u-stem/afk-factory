@@ -243,10 +243,18 @@ export interface IssueIntakeStore {
    * `findChanges` が返す変化のうち、終わっていない項目(完了でも中止でもない)で、削除の印がないものだけである。
    * 終わった項目は、詳細も知らせない(`pendingIssueChanges`)ので、読まない。
    * 並びは、作業項目の通し番号の順である。
+   * 変化に、見張りの起点(`since`)を添える。確認済みにした時刻(なければ作業項目にした時刻)で、時刻だけで文を持たない。
+   * 人の出番の `key` が使う。確認済みにするたびに進み、確認済みにするまでの間に変化が増えても動かない。
    *
-   * @returns 作業項目の ID から、知らせている変化への対応。なければ空。
+   * @returns 作業項目の ID から、知らせている変化と起点への対応。なければ空。
    */
-  listChanges(): ReadonlyMap<string, IssueChanges>;
+  listChanges(): ReadonlyMap<
+    string,
+    IssueChanges & {
+      /** 見張りの起点。この時刻より後の変化だけを数えている。 */
+      readonly since: Date;
+    }
+  >;
 
   /**
    * 利用者が見た変化までを、確認済みにする。

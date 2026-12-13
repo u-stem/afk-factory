@@ -98,10 +98,11 @@ function stopOf(workItemId: string, answeredAt: Date | null): InputRequest {
 }
 
 // 元の Issue の、知らせている変化。中身は、一覧の行の印に使わない。
-const CHANGES: IssueChanges = {
+const CHANGES: IssueChanges & { since: Date } = {
   bodyEditedAt: null,
   newComments: 1,
   latestCommentAt: STARTED_AT,
+  since: STARTED_AT,
 };
 
 type Mark = NonNullable<ReturnType<StartBlocks["get"]>>;

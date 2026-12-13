@@ -466,6 +466,8 @@ export function createSqliteIssueIntakeStore(
             bodyEditedAt: githubIssues.bodyEditedAt,
             newComments: githubIssues.newCommentCount,
             latestCommentAt: githubIssues.latestCommentAt,
+            seenAt: githubIssues.changesSeenAt,
+            decidedAt: githubIssues.decidedAt,
           })
           .from(githubIssues)
           .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
@@ -483,7 +485,10 @@ export function createSqliteIssueIntakeStore(
           )
           .orderBy(workItems.number)
           .all()
-          .map(({ workItemId, ...changes }) => [workItemId, changes] as const),
+          .map(
+            ({ workItemId, seenAt, decidedAt, ...changes }) =>
+              [workItemId, { ...changes, since: seenAt ?? decidedAt }] as const,
+          ),
       );
     },
 

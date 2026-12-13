@@ -351,6 +351,12 @@ export function createGetFactory(deps: {
       runs: deps.runs,
       workItems: deps.workItems,
     });
+    // 人の出番を集める間に、同じ項目を2度は引かない。元の Issue の変化は、状態と名前の両方に、同じ項目を使う。
+    const found = new Map<string, ReturnType<typeof deps.workItems.findById>>();
+    const findById = (id: string) => {
+      if (!found.has(id)) found.set(id, deps.workItems.findById(id));
+      return found.get(id);
+    };
     const idleReason = deps.state.lastIdleReason();
     // 修正の実行が動いている項目も、開いた PR を持つので数える(PR の確認待ちの上限と同じ数え方)。
     const inReviewCount = deps.workItems.countOpenPullRequests();
@@ -410,9 +416,12 @@ export function createGetFactory(deps: {
         // 知らせるかの決めは、詳細と一覧と同じ関数にある。終わった項目は含まれない。
         issueChanges: listPendingChangeItems(
           deps.issues,
-          (id) => deps.workItems.findById(id)?.status,
+          (id) => findById(id)?.status,
         ),
-        workItems: deps.workItems,
+        workItems: {
+          findById,
+          lastStatusChange: (id) => deps.workItems.lastStatusChange(id),
+        },
       }),
       nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),
     };

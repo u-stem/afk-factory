@@ -147,7 +147,9 @@ export type Attention =
       /**
        * 終わっていない項目の、元の Issue が、足した後に変わった。本文が編集されたか、新しいコメントが付いた。
        * 何も止まっていないので、知らせるだけである。作業項目の説明は、自動では変わらない。
-       * 鍵は、項目だけで決める。確認済みにするまでの間に、さらに変わっても、通知し直さない。確認済みにすれば消え、次に変われば、同じ鍵で現れて、また知らせる。
+       * 鍵は、項目と、見張りの起点(確認済みにした時刻。なければ作業項目にした時刻)で決める。
+       * 確認済みにするまでの間に、さらに変わっても、起点は動かないので、鍵は変わらず、通知し直さない。
+       * 確認済みにして起点が進むたびに、鍵が変わる。次に変われば、新しい鍵で現れて、また知らせる。画面が、消えたことを見ていなくても、同じである。
        * 変化の中身(本文も、コメントの文も、書いた人も)は載せない。ほかの人が書いた文を、通知に出さないため。載せるのは、本文の編集があったかと、新しいコメントの数だけである。
        */
       readonly kind: "issue_changed";
@@ -223,7 +225,7 @@ function isAcceptedStop(
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の14個である。
+ * 人の出番は、次の14種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
@@ -287,6 +289,8 @@ export function listAttention(input: {
   readonly issueChanges: readonly {
     readonly workItemId: string;
     readonly changes: PendingIssueChanges;
+    /** 見張りの起点。鍵に使う。 */
+    readonly since: Date;
   }[];
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
@@ -451,14 +455,16 @@ export function listAttention(input: {
     ];
   });
 
-  // 鍵は項目だけで決める。数や時刻を入れると、確認済みにする前に変わるたび、通知し直してしまう。
+  // 鍵は、項目と、見張りの起点(エポックからのミリ秒)で決める。
+  // 起点は、確認済みにするたびに進み、確認済みにするまでの間は動かない。変化の数や時刻を入れると、確認済みにする前に変わるたび、通知し直してしまう。
+  // 項目だけで決めると、画面が消えたことを見ていない間に確認済みにして、また変わったとき、通知されない。
   const issueChanged = input.issueChanges.flatMap(
-    ({ workItemId, changes }): Attention[] => {
+    ({ workItemId, changes, since }): Attention[] => {
       const owner = input.workItems.findById(workItemId);
       if (owner === undefined) return [];
       return [
         {
-          key: `issue_changed:${workItemId}`,
+          key: `issue_changed:${workItemId}:${since.getTime()}`,
           kind: "issue_changed",
           workItemId,
           title: owner.title,
