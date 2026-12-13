@@ -1502,6 +1502,19 @@ describe("the handed off findings", () => {
     expect(read().handedOffFindings).toEqual([]);
   });
 
+  test("throws for a label that is not known on a carried entry", () => {
+    addFixRun("run-fix", { result: "failed" });
+    addFinding("req-1", { fixRunId: "run-fix" });
+    addFinding("req-2", { requestedAt: LATER });
+    db.run(
+      sql`UPDATE review_finding_handoffs SET label = 'other' WHERE entry_id = 'entry-req-2-0'`,
+    );
+
+    expect(() => read()).toThrow(
+      "Invalid finding entry row entry-req-2-0: label invalid_value",
+    );
+  });
+
   test("throws for a label that is not known", () => {
     addFinding("req-1", { label: "other" });
 

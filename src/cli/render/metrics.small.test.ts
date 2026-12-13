@@ -124,6 +124,37 @@ describe("renderMetrics", () => {
     expect(widest).toBeLessThanOrEqual(80);
   });
 
+  test("keeps the table in 80 columns with five-digit counts", () => {
+    const big = {
+      fixed: 12_345,
+      declined: 23_456,
+      answered: 34_567,
+      failed: 45_678,
+      fixing: 56_789,
+      undetermined: 67_890,
+    };
+    const { reviews } = metrics();
+    const lines = renderMetrics(
+      metrics({
+        reviews: {
+          ...reviews,
+          findingOutcomes: {
+            handedOffCount: 240_725,
+            counts: big,
+            countsByLabel: { must: big, imo: big, nits: big, q: big },
+          },
+        },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+    const widest = Math.max(
+      ...tableLines(lines).map((line) => displayWidth(line)),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
   test("dims the header of the table when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
 

@@ -433,6 +433,12 @@ function readHandedOffFindings(
     }
   >();
   for (const row of rows) {
+    // 印は、持ち越した行も含めて、すべての行で確かめる。
+    if (!isFindingLabel(row.label)) {
+      throw new Error(
+        `Invalid finding entry row ${row.entryId}: label invalid_value`,
+      );
+    }
     // 同じ指摘の中身は、同じ印と同じ元の項目を持つ。最初の行から取る。
     const key = `${row.reviewRunId}:${row.findingIndex}`;
     const facts = findingEntryFactsOf(row);
@@ -440,11 +446,6 @@ function readHandedOffFindings(
     if (found !== undefined) {
       found.entries.push(facts);
       continue;
-    }
-    if (!isFindingLabel(row.label)) {
-      throw new Error(
-        `Invalid finding entry row ${row.entryId}: label invalid_value`,
-      );
     }
     findings.set(key, {
       label: row.label,

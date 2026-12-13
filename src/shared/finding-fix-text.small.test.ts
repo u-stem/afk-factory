@@ -14,9 +14,15 @@ describe("FINDING_OUTCOMES", () => {
 });
 
 describe("FINDING_OUTCOME_LABELS", () => {
-  test("names the outcomes that a finding state has as the state does", () => {
-    expect(FINDING_OUTCOME_LABELS.failed).toBe(FINDING_FIX_LABELS.failed);
-  });
+  test.each(Object.entries(FINDING_FIX_LABELS))(
+    "names the %s outcome as the finding state does",
+    (status, label) => {
+      expect(Object.entries(FINDING_OUTCOME_LABELS)).toContainEqual([
+        status,
+        label,
+      ]);
+    },
+  );
 
   test("names the outcome that has no state", () => {
     expect(FINDING_OUTCOME_LABELS.undetermined).toBe("状態なし");
