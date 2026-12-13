@@ -1,4 +1,13 @@
-import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  not,
+  notInArray,
+} from "drizzle-orm";
 
 import type {
   IssueIntakeStore,
@@ -6,11 +15,13 @@ import type {
   PendingNotice,
   UnstartedIssueItem,
 } from "@/server/application/ports/issue-intake-store";
+import { latestChangeAt } from "@/server/domain/issue-change";
 import {
   isIssueDeclineReason,
   isIssueDisposition,
   type IssueDisposition,
 } from "@/server/domain/issue-intake";
+import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -378,6 +389,105 @@ export function createSqliteIssueIntakeStore(
         .limit(1)
         .get();
       return last?.reason === ISSUE_CLOSED;
+    },
+
+    listChangeWatchItems() {
+      return db
+        .select({
+          issueId: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          number: githubIssues.number,
+          workItemId: workItems.id,
+          seenAt: githubIssues.changesSeenAt,
+          decidedAt: githubIssues.decidedAt,
+        })
+        .from(githubIssues)
+        .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+        .where(
+          and(
+            eq(githubIssues.disposition, ADDED),
+            isNull(workItems.deletedAt),
+            notInArray(workItems.status, [...FINISHED_WORK_ITEM_STATUSES]),
+            registered(),
+          ),
+        )
+        .orderBy(workItems.id)
+        .all()
+        .map(({ seenAt, decidedAt, ...row }) => ({
+          ...row,
+          since: seenAt ?? decidedAt,
+        }));
+    },
+
+    recordChanges(workItemId, changes) {
+      db.update(githubIssues)
+        .set({
+          bodyEditedAt: changes.bodyEditedAt,
+          newCommentCount: changes.newComments,
+          latestCommentAt: changes.latestCommentAt,
+        })
+        .where(
+          and(
+            eq(githubIssues.workItemId, workItemId),
+            eq(githubIssues.disposition, ADDED),
+          ),
+        )
+        .run();
+    },
+
+    findChanges(workItemId) {
+      const row = db
+        .select({
+          bodyEditedAt: githubIssues.bodyEditedAt,
+          newComments: githubIssues.newCommentCount,
+          latestCommentAt: githubIssues.latestCommentAt,
+        })
+        .from(githubIssues)
+        .where(
+          and(
+            eq(githubIssues.workItemId, workItemId),
+            eq(githubIssues.disposition, ADDED),
+          ),
+        )
+        .get();
+      if (row === undefined) return null;
+      return row.bodyEditedAt === null && row.newComments === 0 ? null : row;
+    },
+
+    acknowledgeChanges(workItemId) {
+      // 読んでから書くまでを1つのトランザクションにする。間に別の回が書き換えても、読んだ値で起点を決めない。
+      db.transaction(
+        (tx) => {
+          const row = tx
+            .select({
+              bodyEditedAt: githubIssues.bodyEditedAt,
+              newComments: githubIssues.newCommentCount,
+              latestCommentAt: githubIssues.latestCommentAt,
+            })
+            .from(githubIssues)
+            .where(
+              and(
+                eq(githubIssues.workItemId, workItemId),
+                eq(githubIssues.disposition, ADDED),
+              ),
+            )
+            .get();
+          if (row === undefined) return;
+          if (row.bodyEditedAt === null && row.newComments === 0) return;
+          const latest = latestChangeAt(row);
+          tx.update(githubIssues)
+            .set({
+              // 起点は、見つけた変化のいちばん新しい時刻にする。確認した時刻にすると、見つけた後の変化を取りこぼす。
+              ...(latest === null ? {} : { changesSeenAt: latest }),
+              bodyEditedAt: null,
+              newCommentCount: 0,
+              latestCommentAt: null,
+            })
+            .where(eq(githubIssues.workItemId, workItemId))
+            .run();
+        },
+        { behavior: "immediate" },
+      );
     },
 
     addItem({ item, issue, labeledAt, at }) {

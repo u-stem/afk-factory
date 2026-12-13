@@ -1,3 +1,4 @@
+import type { IssueChanges } from "@/server/domain/issue-change";
 import type {
   IssueDeclineReason,
   IssueDisposition,
@@ -65,6 +66,18 @@ export type UnstartedIssueItem = {
   readonly workItemId: string;
   /** 今の状態。中止に移すときの、元の状態になる。 */
   readonly status: "todo" | "on_hold";
+};
+
+/** 本文の編集とコメントの追加を見張る、Issue から足した作業項目。終わっていない項目だけである。 */
+export type ChangeWatchItem = {
+  /** Issue の ID(GraphQL のノードの ID)。 */
+  readonly issueId: string;
+  /** Issue のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 見張りの起点。確認済みにした時刻で、確認していなければ作業項目にした時刻。この時刻より後の変化だけを知らせる。 */
+  readonly since: Date;
 };
 
 /**
@@ -189,4 +202,46 @@ export interface IssueIntakeStore {
    * @param workItemId 作業項目の ID。
    */
   wasCanceledForClosedIssue(workItemId: string): boolean;
+
+  /**
+   * 本文の編集とコメントの追加を見張る作業項目を返す。
+   *
+   * 次のすべてを満たす、Issue から足した項目である。
+   * - 完了でも中止でもない
+   * - 削除の印がない
+   * - Issue のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   *
+   * 並びは、作業項目の ID の順である。
+   */
+  listChangeWatchItems(): readonly ChangeWatchItem[];
+
+  /**
+   * 見つけた変化を、作業項目の Issue の記録に書く。前に書いた変化は、書き換える。
+   *
+   * 起点の後の変化を、回ごとに書き直すので、何度書いても同じになる。消えたコメントは、数から外れる。
+   * 作業項目に結んだ Issue の記録がなければ、何も書かない。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param changes 起点の後に起きた変化。何も起きていなければ、前の変化を消す。
+   */
+  recordChanges(workItemId: string, changes: IssueChanges): void;
+
+  /**
+   * 知らせている変化を返す。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 知らせている変化。ないか、Issue から足した項目でなければ null。
+   */
+  findChanges(workItemId: string): IssueChanges | null;
+
+  /**
+   * 知らせている変化を、確認済みにする。
+   *
+   * 見張りの起点を、知らせている変化のいちばん新しい時刻にし、知らせている変化を消す。「今」にはしない。
+   * 見つけてから確認済みにするまでの間に起きた変化を、取りこぼさないため。
+   * 知らせている変化がなければ、何も変えない。
+   *
+   * @param workItemId 作業項目の ID。
+   */
+  acknowledgeChanges(workItemId: string): void;
 }

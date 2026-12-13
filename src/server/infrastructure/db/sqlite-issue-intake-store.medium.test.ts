@@ -867,6 +867,204 @@ describe("wasCanceledForClosedIssue", () => {
   });
 });
 
+describe("listChangeWatchItems", () => {
+  test("lists a work item from an Issue, starting from when it was added", () => {
+    add();
+
+    expect(store.listChangeWatchItems()).toEqual([
+      {
+        issueId: "I_1",
+        repository: "acme/blog",
+        number: 7,
+        workItemId: "item-1",
+        since: NOW,
+      },
+    ]);
+  });
+
+  test.each([
+    "todo",
+    "on_hold",
+    "running",
+    "paused",
+    "awaiting_input",
+    "in_review",
+    "reported",
+    "failed",
+  ] as const)("lists a work item that is %s", (status) => {
+    add({ item: item("item-1", { status }) });
+
+    expect(store.listChangeWatchItems()).toHaveLength(1);
+  });
+
+  test.each(["done", "canceled"] as const)(
+    "does not list a work item that is %s",
+    (status) => {
+      add({ item: item("item-1", { status }) });
+
+      expect(store.listChangeWatchItems()).toEqual([]);
+    },
+  );
+
+  test("lists a work item that has a run, unlike the waiting ones", () => {
+    add({ item: item("item-1", { status: "in_review" }) });
+    db.run(
+      sql`INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, active_ms, cost_usd)
+          VALUES ('run-1', 'item-1', 1, 'acme/blog', 'feature/afk-1', 'preparing', 0, 'failed', 0, 0, 0)`,
+    );
+
+    expect(store.listChangeWatchItems()).toHaveLength(1);
+  });
+
+  test("does not list a work item that is marked as deleted", () => {
+    add();
+    createSqliteWorkItemRepository(db).markDeleted("item-1", NOW);
+
+    expect(store.listChangeWatchItems()).toEqual([]);
+  });
+
+  test("does not list the Issue that was declined", () => {
+    store.recordDeclined(issue(), {
+      reason: "edited_by_other",
+      labeledAt: LABELED_AT,
+      at: NOW,
+      notice: true,
+    });
+
+    expect(store.listChangeWatchItems()).toEqual([]);
+  });
+
+  test("does not list a work item that is not from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-1", { source: "ui" }));
+
+    expect(store.listChangeWatchItems()).toEqual([]);
+  });
+
+  test("does not list a work item after its repository was removed", () => {
+    add();
+    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+
+    expect(store.listChangeWatchItems()).toEqual([]);
+  });
+
+  test("lists the work items in the order of their IDs", () => {
+    add({ issue: issue("I_2"), item: item("item-b") });
+    add({ issue: issue("I_1"), item: item("item-a") });
+
+    expect(
+      store.listChangeWatchItems().map((entry) => entry.workItemId),
+    ).toEqual(["item-a", "item-b"]);
+  });
+});
+
+describe("recordChanges, findChanges and acknowledgeChanges", () => {
+  const BEFORE_EDIT = new Date("2026-12-09T14:30:00.000Z");
+  const EDITED = new Date("2026-12-09T15:00:00.000Z");
+  const COMMENTED = new Date("2026-12-09T16:00:00.000Z");
+  const changes = {
+    bodyEditedAt: EDITED,
+    newComments: 2,
+    latestCommentAt: COMMENTED,
+  };
+  const none = { bodyEditedAt: null, newComments: 0, latestCommentAt: null };
+
+  test("finds nothing for a work item that has no recorded change", () => {
+    add();
+
+    expect(store.findChanges("item-1")).toBeNull();
+  });
+
+  test("finds the recorded change", () => {
+    add();
+    store.recordChanges("item-1", changes);
+
+    expect(store.findChanges("item-1")).toEqual(changes);
+  });
+
+  test("overwrites the recorded change with what is seen now", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.recordChanges("item-1", {
+      bodyEditedAt: null,
+      newComments: 1,
+      latestCommentAt: EDITED,
+    });
+
+    expect(store.findChanges("item-1")).toEqual({
+      bodyEditedAt: null,
+      newComments: 1,
+      latestCommentAt: EDITED,
+    });
+  });
+
+  test("clears the recorded change when nothing is seen any more", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.recordChanges("item-1", none);
+
+    expect(store.findChanges("item-1")).toBeNull();
+  });
+
+  test("finds nothing for a work item that is not from an Issue", () => {
+    createSqliteWorkItemRepository(db).add(item("item-1", { source: "ui" }));
+    store.recordChanges("item-1", changes);
+
+    expect(store.findChanges("item-1")).toBeNull();
+  });
+
+  test("does not move the starting point when it records a change", () => {
+    add();
+    store.recordChanges("item-1", changes);
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(NOW);
+  });
+
+  test("moves the starting point to the latest change when it is acknowledged", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1");
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(COMMENTED);
+  });
+
+  test("moves the starting point to the edit when the edit is the latest", () => {
+    add();
+    store.recordChanges("item-1", { ...changes, latestCommentAt: BEFORE_EDIT });
+    store.acknowledgeChanges("item-1");
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(EDITED);
+  });
+
+  test("clears the recorded change when it is acknowledged", () => {
+    add();
+    store.recordChanges("item-1", changes);
+    store.acknowledgeChanges("item-1");
+
+    expect(store.findChanges("item-1")).toBeNull();
+  });
+
+  test("changes nothing when it is acknowledged with nothing recorded", () => {
+    add();
+    store.acknowledgeChanges("item-1");
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(NOW);
+  });
+
+  test("keeps the starting point when the recorded change has no time", () => {
+    add();
+    store.recordChanges("item-1", { ...none, newComments: 1 });
+    store.acknowledgeChanges("item-1");
+
+    expect(store.listChangeWatchItems()[0]?.since).toEqual(NOW);
+  });
+
+  test("changes nothing for a work item that is not there", () => {
+    store.acknowledgeChanges("missing");
+
+    expect(store.findChanges("missing")).toBeNull();
+  });
+});
+
 describe("the repositories that are registered", () => {
   const products = () => createSqliteProductRepository(db);
   const decision = {

@@ -41,6 +41,8 @@ const REASONS = {
     "Giving the answer to go on to a stop that waits for input is the user's own judgement. An agent that could give it would answer its own stops, clear the cap of the review backlog by itself, and count itself as a human in the headline numbers.",
   human_completion:
     "Completing a stop that waits for input, without a change, is the user's own judgement that the conclusion of the agent is right. An agent that could do it would end its own stops, clear the cap of the review backlog by itself, and accept its own conclusion without a human reading it.",
+  human_issue_review:
+    "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
@@ -123,6 +125,12 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     mcp: "human_completion",
   },
 
+  // 元の Issue の変更の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/issue-changes/ack": {
+    cli: true,
+    mcp: "human_issue_review",
+  },
+
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
   "DELETE /work-items/:id/change-request": { cli: true, mcp: "human_request" },
@@ -203,6 +211,7 @@ const API_USE_CASES: ApiUseCases = {
   closeAndRetryWorkItem: unused,
   closeAndCancelWorkItem: unused,
   confirmWorkItem: unused,
+  acknowledgeIssueChanges: unused,
   continueWorkItem: unused,
   completeNoChange: unused,
   pauseWorkItem: unused,
@@ -324,6 +333,7 @@ const CALLS: Readonly<{
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   completeNoChange: (api) => api.completeNoChange(ID, ID, true),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
+  acknowledgeIssueChanges: (api) => api.acknowledgeIssueChanges(ID),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   resolveConflict: (api) => api.resolveConflict(ID),
   listProducts: (api) => api.listProducts(),

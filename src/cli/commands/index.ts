@@ -26,6 +26,7 @@ import {
 } from "@/cli/commands/factory";
 import { failuresCommand } from "@/cli/commands/failures";
 import { listCommand } from "@/cli/commands/list";
+import { markIssueSeenCommand } from "@/cli/commands/mark-issue-seen";
 import { metricsCommand } from "@/cli/commands/metrics";
 import { openCommand } from "@/cli/commands/open";
 import { showCommand } from "@/cli/commands/show";
@@ -50,6 +51,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   confirmCommand,
   continueCommand,
   completeNoChangeCommand,
+  markIssueSeenCommand,
   deleteCommand,
   restoreCommand,
   statusCommand,

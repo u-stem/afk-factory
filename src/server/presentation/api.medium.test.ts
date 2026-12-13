@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -314,6 +315,10 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       clock: systemClock,
+    }),
+    acknowledgeIssueChanges: createAcknowledgeIssueChanges({
+      workItems: repository,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     addWorkItem: createAddWorkItem({
       repository,
@@ -3672,5 +3677,81 @@ describe("assembled readiness API", () => {
     await Promise.resolve(response).catch(() => undefined);
 
     expect(readinessAgent.requests[0]?.signal.aborted).toBe(true);
+  });
+});
+
+describe("assembled issue changes API", () => {
+  const store = () => createSqliteIssueIntakeStore(db, () => {});
+  const EDITED = new Date("2026-12-10T09:00:00.000Z");
+  const COMMENTED = new Date("2026-12-10T10:00:00.000Z");
+
+  // Issue から足した項目と同じ行を、項目に結ぶ。
+  async function addIssueItem(): Promise<string> {
+    const id = await addItem();
+    db.update(workItems)
+      .set({ source: "github_issue" })
+      .where(eq(workItems.id, id))
+      .run();
+    db.insert(githubIssues)
+      .values({
+        githubNodeId: "I_1",
+        repositoryFullName: "acme/web",
+        repositoryGithubId: "R_1",
+        number: 7,
+        url: "https://github.com/acme/web/issues/7",
+        disposition: "added",
+        workItemId: id,
+        decidedAt: new Date("2026-12-09T10:00:00.000Z"),
+      })
+      .run();
+    return id;
+  }
+
+  function acknowledge(id: string) {
+    return api.request(`/api/work-items/${id}/issue-changes/ack`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  test("tells the changes that the round recorded", async () => {
+    const id = await addIssueItem();
+    store().recordChanges(id, {
+      bodyEditedAt: EDITED,
+      newComments: 2,
+      latestCommentAt: COMMENTED,
+    });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      issue: {
+        changes: {
+          bodyEditedAt: EDITED.toISOString(),
+          newComments: 2,
+          latestAt: COMMENTED.toISOString(),
+        },
+      },
+    });
+  });
+
+  test("returns 204 and tells no change after it is acknowledged", async () => {
+    const id = await addIssueItem();
+    store().recordChanges(id, {
+      bodyEditedAt: EDITED,
+      newComments: 0,
+      latestCommentAt: null,
+    });
+
+    const response = await acknowledge(id);
+
+    expect([response.status, await get(`/api/work-items/${id}`)]).toMatchObject(
+      [204, { issue: { changes: null } }],
+    );
+  });
+
+  test("returns 404 for an item that is not there", async () => {
+    const response = await acknowledge(crypto.randomUUID());
+
+    expect(response.status).toBe(404);
   });
 });

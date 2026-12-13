@@ -891,6 +891,40 @@ describe("continueWorkItem", () => {
   });
 });
 
+describe("acknowledgeIssueChanges", () => {
+  const ROUTE = `POST /api/work-items/${ID}/issue-changes/ack`;
+
+  test("returns ok on 204", async () => {
+    const { api } = clientFor({ [ROUTE]: noContent() });
+
+    expect(await api.acknowledgeIssueChanges(ID)).toEqual({ kind: "ok" });
+  });
+
+  test("sends an empty body", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    await api.acknowledgeIssueChanges(ID);
+
+    expect(calls.at(-1)?.body).toEqual({});
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.acknowledgeIssueChanges(ID)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect((await errorOf(api.acknowledgeIssueChanges(ID))).message).toContain(
+      "HTTP 500",
+    );
+  });
+});
+
 describe("withdrawChangeRequest", () => {
   const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
 

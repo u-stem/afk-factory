@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
+import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -160,6 +161,7 @@ export type ApiUseCases = {
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly closeAndCancelWorkItem: CloseAndCancelWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
+  readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
   readonly pauseWorkItem: PauseWorkItem;
@@ -615,6 +617,15 @@ export function toDetailResponse(item: WorkItemDetail) {
             repository: item.issue.repository,
             number: item.issue.number,
             url: item.issue.url,
+            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口には出さない。
+            changes:
+              item.issue.changes === null
+                ? null
+                : {
+                    bodyEditedAt: toIsoOrNull(item.issue.changes.bodyEditedAt),
+                    newComments: item.issue.changes.newComments,
+                    latestAt: item.issue.changes.latestAt.toISOString(),
+                  },
           },
     // 作業項目の元になった GitHub の PR。PR から足したレビューの項目だけが持つ。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
     pullRequest:
@@ -1588,6 +1599,18 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/issue-changes/ack",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.acknowledgeIssueChanges(
+          c.req.valid("param").id,
+        );
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
       },
     )
     .post(

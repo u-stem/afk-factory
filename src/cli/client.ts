@@ -216,6 +216,8 @@ export type AfkApi = {
     inputRequestId: string,
     closeIssue: boolean,
   ) => Promise<CompleteNoChangeResult>;
+  /** 元の Issue の、本文の編集とコメントの追加の知らせを、確認済みにする。知らせがなくても成功する。 */
+  readonly acknowledgeIssueChanges: (id: string) => Promise<ActionResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
   readonly listProducts: () => Promise<readonly Product[]>;
@@ -708,6 +710,17 @@ export function createClient(
         return { kind: "conflict", reason: resolutionConflictReasonOf(body) };
       }
       throw unexpected(status, base);
+    },
+    async acknowledgeIssueChanges(id) {
+      const response = await send(
+        (options) =>
+          items[":id"]["issue-changes"].ack.$post(
+            { param: { id }, json: {} },
+            options,
+          ),
+        timeouts.write,
+      );
+      return toActionResult(response.status);
     },
     async withdrawChangeRequest(id) {
       const response = await send(

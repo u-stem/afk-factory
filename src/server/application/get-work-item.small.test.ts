@@ -21,6 +21,7 @@ import type {
   InputRequestFacts,
 } from "@/server/domain/input-request";
 import type { InvestigationReport } from "@/server/domain/investigation";
+import type { IssueChanges } from "@/server/domain/issue-change";
 import type { IssueClosureRecord } from "@/server/domain/issue-closure";
 import type { Product } from "@/server/domain/product";
 import type { RunResult } from "@/server/domain/run";
@@ -193,6 +194,8 @@ function setUp(
     conflictingRunIds?: readonly string[];
     /** 記録が結んでいる、元の Issue。省くと、結んでいない。 */
     issue?: IssueLocation;
+    /** 記録が持つ、元の Issue の変化。省くと、ない。 */
+    issueChanges?: IssueChanges;
     /** 項目が最後に中止へ移ったのが、Issue が閉じられたためか。省くと、違う。 */
     canceledForClosedIssue?: boolean;
     /** 記録が結んでいる、元の PR。省くと、結んでいない。 */
@@ -281,6 +284,7 @@ function setUp(
     },
     issues: {
       findByWorkItem: () => intake.issue,
+      findChanges: () => intake.issueChanges ?? null,
       wasCanceledForClosedIssue: () => intake.canceledForClosedIssue === true,
     },
     pullRequests: {
@@ -632,6 +636,7 @@ describe("createGetWorkItem", () => {
       repository: "acme/blog",
       number: 12,
       url: "https://github.com/acme/blog/issues/12",
+      changes: null,
     });
   });
 
@@ -647,6 +652,80 @@ describe("createGetWorkItem", () => {
     });
 
     expect(getWorkItem("id-1")?.issue).toBeNull();
+  });
+
+  describe("the changes of the Issue", () => {
+    const EDITED = new Date("2026-12-10T09:00:00.000Z");
+    const COMMENTED = new Date("2026-12-10T10:00:00.000Z");
+    const CHANGES: IssueChanges = {
+      bodyEditedAt: EDITED,
+      newComments: 2,
+      latestCommentAt: COMMENTED,
+    };
+
+    function changesOf(
+      status: WorkItem["status"],
+      issueChanges: IssueChanges | undefined,
+    ) {
+      const getWorkItem = setUp(
+        { ...ITEM, source: "github_issue", status },
+        undefined,
+        null,
+        undefined,
+        [],
+        {
+          issue: ISSUE,
+          ...(issueChanges === undefined ? {} : { issueChanges }),
+        },
+      );
+      return getWorkItem("id-1")?.issue?.changes;
+    }
+
+    test("tells the edit, the count of the comments and the latest time", () => {
+      expect(changesOf("todo", CHANGES)).toEqual({
+        bodyEditedAt: EDITED,
+        newComments: 2,
+        latestAt: COMMENTED,
+      });
+    });
+
+    test("tells the edit as the latest time when there are no comments", () => {
+      expect(
+        changesOf("todo", {
+          bodyEditedAt: EDITED,
+          newComments: 0,
+          latestCommentAt: null,
+        })?.latestAt,
+      ).toEqual(EDITED);
+    });
+
+    test("tells nothing when there is no change", () => {
+      expect(changesOf("todo", undefined)).toBeNull();
+    });
+
+    test("tells nothing when the change has no time", () => {
+      expect(
+        changesOf("todo", {
+          bodyEditedAt: null,
+          newComments: 1,
+          latestCommentAt: null,
+        }),
+      ).toBeNull();
+    });
+
+    test.each(["done", "canceled"] as const)(
+      "tells nothing for an item that is %s",
+      (status) => {
+        expect(changesOf(status, CHANGES)).toBeNull();
+      },
+    );
+
+    test.each(["running", "in_review", "failed"] as const)(
+      "tells the change of an item that is %s",
+      (status) => {
+        expect(changesOf(status, CHANGES)).not.toBeNull();
+      },
+    );
   });
 
   test("tells that a canceled item was canceled because its Issue was closed", () => {

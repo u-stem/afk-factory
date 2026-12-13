@@ -1,6 +1,7 @@
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GhFailure } from "@/server/domain/gh-failure";
+import type { ObservedIssueChanges } from "@/server/domain/issue-change";
 import type {
   GithubIssue,
   UnreadableIssue,
@@ -28,6 +29,13 @@ export type LabeledIssues = {
 
 /** Issue の状態。開いているか、閉じているか。 */
 export type IssueState = "open" | "closed";
+
+/**
+ * Issue の本文の編集とコメントの追加について、GitHub が今返している事実。
+ *
+ * 時刻と数だけを持つ。本文もコメントの文も、書いた人の名前も、含めない(この形に、文を入れる欄がない)。
+ */
+export type IssueChangeFacts = ObservedIssueChanges;
 
 /**
  * ラベルを作った結果。
@@ -103,6 +111,24 @@ export interface GithubIssues {
   readIssueStates(
     ids: readonly string[],
   ): Promise<GithubAnswer<ReadonlyMap<string, IssueState>>>;
+
+  /**
+   * Issue の本文の編集とコメントの追加を、ID でまとめて読む。
+   *
+   * 返すのは、本文を最後に編集した時刻と、ファクトリー以外のコメントの作成時刻だけである。文と書いた人は、返さない。
+   * 編集は、誰が編集したものでも含める。ログインしているユーザー自身の編集と、コメントも含める。
+   * ファクトリーのコメントは、ログインしているユーザーが書き、本文が `AUTO_REPLY_MARKER` で始まるものだけである(`isFactoryComment`)。
+   * 本文は、ログインしているユーザーが書いたコメントを、ファクトリーのものか分けるときにだけ読み、外には出さない。
+   * コメントは、新しい `ISSUE_COMMENT_READ_LIMIT` 件までを読む。
+   * 引けなかった Issue(消えた、権限がない)と、Issue でないものと、形の違うものは、答えに入れない。
+   * 多くの ID は、一定の数ずつ分けて問い合わせる。1つでも問い合わせられなければ、全体を失敗にする。
+   *
+   * @param ids Issue の ID(GraphQL のノードの ID)。
+   * @returns ID から事実への写し。
+   */
+  readIssueChanges(
+    ids: readonly string[],
+  ): Promise<GithubAnswer<ReadonlyMap<string, IssueChangeFacts>>>;
 
   /**
    * Issue に、コメントを1つ書く。

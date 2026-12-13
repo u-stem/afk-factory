@@ -4,12 +4,17 @@ import { z } from "zod";
 
 import type {
   GithubIssues,
+  IssueChangeFacts,
   IssueState,
   LabelAnswer,
   LabeledIssues,
 } from "@/server/application/ports/github-issues";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { GithubActor } from "@/server/domain/github-comment";
+import {
+  isFactoryComment,
+  ISSUE_COMMENT_READ_LIMIT,
+} from "@/server/domain/issue-change";
 import type {
   GithubIssue,
   IssueEdit,
@@ -68,6 +73,24 @@ const stateNodeSchema = z.object({
   id: z.string().regex(NODE_ID),
   state: z.enum(["OPEN", "CLOSED"]),
 });
+
+// 本文の編集とコメントの追加を、ID でまとめて読む(1回目)。時刻と、コメントを書いた人の ID だけを頼む。本文とコメントの文は、頼まない。
+// 本文の編集は、最新の編集の記録(`userContentEdits`)と、Issue 自身の `lastEditedAt` の遅いほうで決める。
+// 編集した人は問わないので、頼まない。コメントは、新しい `ISSUE_COMMENT_READ_LIMIT` 件を読む。
+// `viewer` は、ログインしているユーザーの ID。コメントを書いた人と比べる。
+// 状態の問い合わせ(`STATE_QUERY`)とは、別の文にする。
+const CHANGE_QUERY = `query($ids: [ID!]!) { viewer { id } nodes(ids: $ids) { __typename ... on Issue { id lastEditedAt userContentEdits(first: 1) { nodes { createdAt editedAt } } comments(last: ${ISSUE_COMMENT_READ_LIMIT}) { nodes { id createdAt author { __typename ... on Node { id } } } } } } }`;
+
+// ログインしているユーザーが書いたコメントだけの、本文を読む(2回目)。ファクトリーのコメントかを分けるためである。
+// ほかの人のコメントの本文は、頼まない。読んだ本文は、分けた後に捨てる。
+const COMMENT_BODY_QUERY =
+  "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id body } } }";
+
+// 変化の問い合わせで、1回に引く Issue の数。1つの Issue が 100 件のコメントを返すので、状態の問い合わせより小さくする。
+const CHANGE_CHUNK = 20;
+
+// コメントの本文を引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
+const BODY_CHUNK = 50;
 
 // ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100 文字)に収める。
 const LABEL_COLOR = "0075CA";
@@ -198,6 +221,62 @@ const pageSchema = z.object({
 
 type Page = z.infer<typeof pageSchema>;
 
+const changeAnswerSchema = z.object({
+  data: z.object({
+    viewer: z.object({ id: z.string().min(1) }),
+    nodes: z.array(z.unknown()),
+  }),
+});
+
+// 変化を読む Issue 1つ。コメントの本文は、まだ持たない。書いた人が消えたユーザー(null)のコメントは、ユーザー以外のものとして扱う。
+const changeNodeSchema = z.object({
+  __typename: z.literal("Issue"),
+  id: z.string().regex(NODE_ID),
+  lastEditedAt: timeSchema.nullable(),
+  userContentEdits: z.object({
+    nodes: z.array(
+      z.object({ createdAt: timeSchema, editedAt: timeSchema.nullable() }),
+    ),
+  }),
+  comments: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string().regex(NODE_ID),
+        createdAt: timeSchema,
+        author: actorSchema.transform(
+          (actor): GithubActor => actor ?? { kind: "other" },
+        ),
+      }),
+    ),
+  }),
+});
+
+const bodyAnswerSchema = z.object({
+  data: z.object({ nodes: z.array(z.unknown()) }),
+});
+
+const bodyNodeSchema = z.object({
+  __typename: z.literal("IssueComment"),
+  id: z.string().regex(NODE_ID),
+  body: z.string(),
+});
+
+// 本文を最後に編集した時刻。編集の記録の最新と、Issue 自身の最後の編集の、遅いほう。編集がなければ null。
+// 編集の記録は、記録した時刻と編集した時刻の、遅いほうを使う(`editSchema` と同じ)。
+function latestBodyEdit(node: z.infer<typeof changeNodeSchema>): Date | null {
+  const times = [
+    node.lastEditedAt,
+    ...node.userContentEdits.nodes.flatMap((edit) => [
+      edit.createdAt,
+      edit.editedAt,
+    ]),
+  ].filter((time): time is Date => time !== null);
+  return times.reduce<Date | null>(
+    (latest, time) => (latest === null || time > latest ? time : latest),
+    null,
+  );
+}
+
 // Issue 1つを、読めた Issue か、読めなかった Issue にする。見分けも読めなければ undefined。
 // `fullName` は、GitHub が答えたリポジトリの正式な表記。URL の確かめに使う。大文字と小文字は区別しない。
 function toIssue(
@@ -301,6 +380,33 @@ export function createGhIssues(options: {
     return parsed.success
       ? { ok: true, value: parsed.data }
       : { ok: false, failure: "gh_unexpected" };
+  }
+
+  // ログインしているユーザーが書いたコメントの本文を、ID でまとめて読む。引けなかったコメントは、答えに入れない。
+  async function readCommentBodies(
+    ids: readonly string[],
+  ): Promise<GithubAnswer<ReadonlyMap<string, string>>> {
+    const bodies = new Map<string, string>();
+    for (let start = 0; start < ids.length; start += BODY_CHUNK) {
+      const { result, envToken } = await run([
+        "api",
+        "graphql",
+        "-f",
+        `query=${COMMENT_BODY_QUERY}`,
+        ...ids
+          .slice(start, start + BODY_CHUNK)
+          .flatMap((id) => ["-f", `ids[]=${id}`]),
+      ]);
+      const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+      if (!answer.ok) return answer;
+      const parsed = bodyAnswerSchema.safeParse(answer.body);
+      if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
+      for (const node of parsed.data.data.nodes) {
+        const comment = bodyNodeSchema.safeParse(node);
+        if (comment.success) bodies.set(comment.data.id, comment.data.body);
+      }
+    }
+    return { ok: true, value: bodies };
   }
 
   return {
@@ -450,6 +556,62 @@ export function createGhIssues(options: {
         }
       }
       return { ok: true, value: states };
+    },
+
+    async readIssueChanges(ids) {
+      const facts = new Map<string, IssueChangeFacts>();
+      // 外から来た値は、gh に渡す前に確かめる。
+      if (!ids.every((id) => NODE_ID.test(id))) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      for (let start = 0; start < ids.length; start += CHANGE_CHUNK) {
+        const { result, envToken } = await run([
+          "api",
+          "graphql",
+          "-f",
+          `query=${CHANGE_QUERY}`,
+          ...ids
+            .slice(start, start + CHANGE_CHUNK)
+            .flatMap((id) => ["-f", `ids[]=${id}`]),
+        ]);
+        // 消えた Issue は、`NOT_FOUND` の誤りと null で返る。答えとして読み、飛ばす。
+        const answer = judgeGraphql(result, envToken, new Set(["NOT_FOUND"]));
+        if (!answer.ok) return answer;
+        const parsed = changeAnswerSchema.safeParse(answer.body);
+        if (!parsed.success) return { ok: false, failure: "gh_unexpected" };
+        const { viewer, nodes } = parsed.data.data;
+        const issues = nodes.flatMap((node) => {
+          const issue = changeNodeSchema.safeParse(node);
+          return issue.success ? [issue.data] : [];
+        });
+        // 本文は、ログインしているユーザーが書いたコメントだけを読む。ほかの人のコメントの本文は、読まない。
+        const isOwn = (comment: { readonly author: GithubActor }) =>
+          comment.author.kind === "user" && comment.author.id === viewer.id;
+        const bodies = await readCommentBodies(
+          issues.flatMap((issue) =>
+            issue.comments.nodes.filter(isOwn).map((comment) => comment.id),
+          ),
+        );
+        if (!bodies.ok) return bodies;
+        for (const issue of issues) {
+          const commentTimes = issue.comments.nodes
+            .filter((comment) => {
+              if (!isOwn(comment)) return true;
+              const body = bodies.value.get(comment.id);
+              // 本文を読んでいる間に消えたコメントは、数えない。
+              return (
+                body !== undefined &&
+                !isFactoryComment({ author: comment.author, body }, viewer.id)
+              );
+            })
+            .map((comment) => comment.createdAt);
+          facts.set(issue.id, {
+            bodyEditedAt: latestBodyEdit(issue),
+            commentTimes,
+          });
+        }
+      }
+      return { ok: true, value: facts };
     },
 
     commentOnIssue({ issueId, body }) {

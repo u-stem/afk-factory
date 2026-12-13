@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { serve } from "bun";
 
 import index from "@/client/index.html";
+import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import { createAddGithubIssues } from "@/server/application/add-github-issues";
 import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
@@ -19,6 +20,7 @@ import { createCancelClosedIssueItems } from "@/server/application/cancel-closed
 import { createCancelClosedPullRequestItems } from "@/server/application/cancel-closed-pull-request-items";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { carriedEntries } from "@/server/application/carried-entries";
+import { createCheckIssueChanges } from "@/server/application/check-issue-changes";
 import { createCheckMcpWorkItemReadiness } from "@/server/application/check-mcp-work-item-readiness";
 import { createCheckPushTarget } from "@/server/application/check-push-target";
 import { createCheckRegisteredConfigs } from "@/server/application/check-registered-configs";
@@ -901,6 +903,18 @@ const cancelClosedIssueItems = createCancelClosedIssueItems({
     console.error("Error in the Issue cancel:", error);
   },
 });
+// 足した後の、元の Issue の本文の編集とコメントの追加を確かめる。作業項目には取り込まず、時刻と数だけを記録する。
+const checkIssueChanges = createCheckIssueChanges({
+  settings: settingsRepository,
+  store: issueIntakeStore,
+  github: githubIssues,
+  log: (message) => {
+    console.log(message);
+  },
+  onError: (error) => {
+    console.error("Error in the Issue change check:", error);
+  },
+});
 // ラベルを付けた PR を、レビューの作業項目として足す。足した後の着手は、着手の確かめが始める。
 const addGithubPullRequests = createAddGithubPullRequests({
   settings: settingsRepository,
@@ -1444,6 +1458,11 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     clock: systemClock,
   }),
+  // 人が、元の Issue の変化を確認済みにするときだけ。MCP の入口には渡さない。知らせは、人に文を見せるためにあるので、エージェントが消せると隠せてしまう。
+  acknowledgeIssueChanges: createAcknowledgeIssueChanges({
+    workItems: repository,
+    issues: issueIntakeStore,
+  }),
   // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
   continueWorkItem: createContinueWorkItem({
     workItems: repository,
@@ -1780,7 +1799,7 @@ const watchComments = createWatcher("receive the GitHub comments", () =>
 // 間隔ごとの回(`tick`)は、前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 // すぐの頼み(`request`)は、前の回の直後に1回だけ流す(`issueIntakeSoon`)。
 // 足すのは、1つの Issue に1回までにする。重なった回があっても、保存先の `addItem` が、同じ Issue から作業項目を2つ作らない。
-// 足した後に、閉じられた Issue の項目の中止と、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることを、同じ見張りの中で、続けて流す。
+// 足した後に、閉じられた Issue の項目の中止と、元の Issue の変化の確かめと、Issue へのコメントと、変更不要で完了にした項目の Issue を閉じることを、同じ見張りの中で、続けて流す。
 // 段ごとに例外を受ける。ある段の失敗が、ほかの段を止めない(`createIntakeRound`)。
 const issueIntakeWatcher = createRequestableWatcher(
   "add the GitHub Issues",
@@ -1788,6 +1807,7 @@ const issueIntakeWatcher = createRequestableWatcher(
     steps: [
       addGithubIssues,
       cancelClosedIssueItems,
+      checkIssueChanges,
       postIssueNotices,
       closeIssues,
     ],

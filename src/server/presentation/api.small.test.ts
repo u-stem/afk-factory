@@ -10,6 +10,7 @@ import {
 
 import { HTTPException } from "hono/http-exception";
 
+import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
@@ -281,6 +282,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
+    acknowledgeIssueChanges: () => ({ ok: true }),
     continueWorkItem: async () => ({ ok: true }),
     completeNoChange: async () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
@@ -867,50 +869,68 @@ describe("GET /api/work-items/:id", () => {
     });
   });
 
+  // Issue から足した項目の詳細。`changes` は、足した後の変化。
+  function itemOfIssue(
+    id: string,
+    changes: {
+      bodyEditedAt: Date | null;
+      newComments: number;
+      latestAt: Date;
+    } | null,
+  ) {
+    return {
+      id,
+      source: "github_issue",
+      number: 12,
+      title: "Add search",
+      kind: "feature",
+      description: "",
+      productId: null,
+      effectiveProductId: null,
+      repository: null,
+      effectiveRepository: null,
+      startBlocker: "no_product",
+      configIssues: null,
+      extensionIssues: null,
+      canceledMidRun: false,
+      commentIntake: null,
+      commentIntakeResumesAtMs: null,
+      confirmRunId: null,
+      pullRequestConflicting: false,
+      cancelReason: null,
+      rereviewPending: null,
+      relabelKept: false,
+      findingFixWait: null,
+      review: null,
+      originItem: null,
+      cause: null,
+      defects: [],
+      doneReason: null,
+      issueClose: null,
+      issue: {
+        repository: "acme/blog",
+        number: 7,
+        url: "https://github.com/acme/blog/issues/7",
+        changes,
+      },
+      pullRequest: null,
+      inputRequest: null,
+      changeRequest: null,
+      status: "todo",
+      position: 4,
+      createdAt: CREATED_AT,
+      updatedAt: UPDATED_AT,
+    } satisfies WorkItemDetail;
+  }
+
   test("returns the Issue that the item came from", async () => {
     const useCases = fakeUseCases({
-      getWorkItem: (id) => ({
-        id,
-        source: "github_issue",
-        number: 12,
-        title: "Add search",
-        kind: "feature",
-        description: "",
-        productId: null,
-        effectiveProductId: null,
-        repository: null,
-        effectiveRepository: null,
-        startBlocker: "no_product",
-        configIssues: null,
-        extensionIssues: null,
-        canceledMidRun: false,
-        commentIntake: null,
-        commentIntakeResumesAtMs: null,
-        confirmRunId: null,
-        pullRequestConflicting: false,
-        cancelReason: null,
-        rereviewPending: null,
-        relabelKept: false,
-        findingFixWait: null,
-        review: null,
-        originItem: null,
-        cause: null,
-        defects: [],
-        doneReason: null,
-        issueClose: null,
-        issue: {
-          repository: "acme/blog",
-          number: 7,
-          url: "https://github.com/acme/blog/issues/7",
-        },
-        pullRequest: null,
-        inputRequest: null,
-        changeRequest: null,
-        status: "todo",
-        position: 4,
-        createdAt: CREATED_AT,
-        updatedAt: UPDATED_AT,
-      }),
+      getWorkItem: (id) =>
+        itemOfIssue(id, {
+          bodyEditedAt: new Date("2026-12-10T09:00:00.000Z"),
+          newComments: 2,
+          latestAt: new Date("2026-12-10T10:00:00.000Z"),
+        }),
     });
 
     const result = await send(useCases, `/api/work-items/${ID}`);
@@ -921,7 +941,29 @@ describe("GET /api/work-items/:id", () => {
         repository: "acme/blog",
         number: 7,
         url: "https://github.com/acme/blog/issues/7",
+        changes: {
+          bodyEditedAt: "2026-12-10T09:00:00.000Z",
+          newComments: 2,
+          latestAt: "2026-12-10T10:00:00.000Z",
+        },
       },
+    });
+  });
+
+  test("returns no change of the Issue when the body was not edited", async () => {
+    const useCases = fakeUseCases({
+      getWorkItem: (id) =>
+        itemOfIssue(id, {
+          bodyEditedAt: null,
+          newComments: 1,
+          latestAt: new Date("2026-12-10T10:00:00.000Z"),
+        }),
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}`);
+
+    expect(result.body).toMatchObject({
+      issue: { changes: { bodyEditedAt: null, newComments: 1 } },
     });
   });
 
@@ -5712,6 +5754,45 @@ describe("POST /api/work-items/:id/confirm", () => {
     const path = "/api/work-items/not-a-uuid/confirm";
 
     expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/:id/issue-changes/ack", () => {
+  const PATH = `/api/work-items/${ID}/issue-changes/ack`;
+
+  test("returns 204 after it acknowledges the changes", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post("{}"))).toBe(204);
+  });
+
+  test("passes the id to the use case", async () => {
+    const calls: string[] = [];
+    const useCases = fakeUseCases({
+      acknowledgeIssueChanges: (id) => {
+        calls.push(id);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(calls).toEqual([ID]);
+  });
+
+  test("returns 404 for an item that is not there", async () => {
+    const useCases = fakeUseCases({
+      acknowledgeIssueChanges: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post("{}"))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/issue-changes/ack";
+
+    expect(await statusOf(fakeUseCases(), path, post("{}"))).toBe(404);
   });
 });
 

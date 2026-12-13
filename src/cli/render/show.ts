@@ -20,6 +20,7 @@ import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
 } from "@/shared/input-request-text";
+import { issueChangeHint } from "@/shared/issue-change-text";
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
 import {
@@ -183,6 +184,19 @@ function attributes(
       ? `${origin} ${issueReference(from)} ${from.url}`
       : origin,
   );
+  // 足した後に、元の Issue の本文が編集されたか、コメントが付いたときは、1行で知らせる。文は出さず、確認済みにするコマンドを添える。
+  if (detail.issue !== null && detail.issue.changes !== null) {
+    pairs.push([
+      { text: "" },
+      {
+        text: issueChangeHint(
+          detail.issue.changes,
+          `afkctl mark-issue-seen ${detail.number}`,
+        ),
+        paint: style.dim,
+      },
+    ]);
+  }
   // レビューの項目が、レビューする PR を作った項目。
   if (detail.originItem !== null) {
     add(LABELS.originItem, `#${detail.originItem.number}`);
