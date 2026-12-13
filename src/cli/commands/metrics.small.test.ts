@@ -160,8 +160,8 @@ describe("afkctl metrics --by", () => {
     );
 
     expect(result.stdout.split("\n").slice(1, 3)).toEqual([
-      "2026-12-01 〜 2026-12-07          4           3                   1 / 3         1 / 6                  $2.31",
-      "2026-12-08 〜 2026-12-10          0           0                   0 / 0         0 / 0                      —",
+      "2026-12-01 〜 2026-12-07   4       3             1 / 3     1 / 6  $2.31",
+      "2026-12-08 〜 2026-12-10   0       0             0 / 0     0 / 0      —",
     ]);
   });
 
@@ -252,7 +252,7 @@ describe("afkctl metrics --by", () => {
 
     expect([result.code, result.stderr.split("\n")[0]]).toEqual([
       2,
-      "afkctl: --since は今日より後にできません。",
+      "afkctl: --until を省いたときは、--since を今日より後にできません。",
     ]);
   });
 

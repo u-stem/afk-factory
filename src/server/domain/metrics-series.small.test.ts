@@ -36,6 +36,27 @@ describe("splitDays by day", () => {
     });
   });
 
+  test("counts the 29th of February of the year 2000, a leap year", () => {
+    expect(splitDays("2000-02-28", "2000-03-01", "day")).toEqual({
+      ok: true,
+      value: [
+        { since: "2000-02-28", until: "2000-02-28" },
+        { since: "2000-02-29", until: "2000-02-29" },
+        { since: "2000-03-01", until: "2000-03-01" },
+      ],
+    });
+  });
+
+  test("skips the 29th of February of the year 2100, not a leap year", () => {
+    expect(splitDays("2100-02-28", "2100-03-01", "day")).toEqual({
+      ok: true,
+      value: [
+        { since: "2100-02-28", until: "2100-02-28" },
+        { since: "2100-03-01", until: "2100-03-01" },
+      ],
+    });
+  });
+
   test("skips the 29th of February in a common year", () => {
     expect(splitDays("2027-02-28", "2027-03-01", "day")).toEqual({
       ok: true,
@@ -78,6 +99,16 @@ describe("splitDays by week", () => {
     });
   });
 
+  test("cuts across the end of a year without a gap", () => {
+    expect(splitDays("2026-12-28", "2027-01-10", "week")).toEqual({
+      ok: true,
+      value: [
+        { since: "2026-12-28", until: "2027-01-03" },
+        { since: "2027-01-04", until: "2027-01-10" },
+      ],
+    });
+  });
+
   test("cuts a single day into one bucket", () => {
     expect(splitDays("2026-12-06", "2026-12-06", "week")).toEqual({
       ok: true,
@@ -111,6 +142,28 @@ describe("splitDays limits", () => {
     const result = splitDays("2026-01-01", "2027-11-27", "week");
 
     expect(result.ok && result.value.length).toBe(MAX_SERIES_BUCKETS);
+  });
+
+  test("allows 700 days by week, which are 100 buckets", () => {
+    const result = splitDays("2026-01-01", "2027-12-01", "week");
+
+    expect(result.ok && result.value.length).toBe(MAX_SERIES_BUCKETS);
+  });
+
+  test("ends the last of 100 weeks on the 700th day", () => {
+    const result = splitDays("2026-01-01", "2027-12-01", "week");
+
+    expect(result.ok && result.value.at(-1)).toEqual({
+      since: "2027-11-25",
+      until: "2027-12-01",
+    });
+  });
+
+  test("refuses 701 days by week, which are 101 buckets", () => {
+    expect(splitDays("2026-01-01", "2027-12-02", "week")).toEqual({
+      ok: false,
+      reason: "too_many_buckets",
+    });
   });
 
   test("refuses a start after the end", () => {

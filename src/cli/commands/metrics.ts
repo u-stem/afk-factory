@@ -30,10 +30,13 @@ function readBy(args: ParsedArgs): MetricsSeries["by"] | undefined {
 }
 
 // サーバーが断った区切りの問い合わせを、使い方の誤りにする。
-// 始まりが終わりより後の誤りは、サーバーを呼ぶ前に見ているので、終わりの欄の誤りは、始まりが今日より後であることを表す。
+// 始まりが終わりより後の誤りは、サーバーを呼ぶ前に見ているので、終わりの欄の誤りは、
+// `--until` を省いたときの、始まりが今日より後であることを表す。
 function seriesRefused(errors: readonly { readonly field: string }[]) {
   if (errors.some((error) => error.field === "until")) {
-    return usageError("--since は今日より後にできません。");
+    return usageError(
+      "--until を省いたときは、--since を今日より後にできません。",
+    );
   }
   return usageError(
     "区切りの数が上限を超えています。",

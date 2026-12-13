@@ -3872,6 +3872,20 @@ describe("assembled metrics series API", () => {
     ).toBe(whole.pullRequestCount);
   });
 
+  test("puts a pull request at the edge of a day in the bucket of that day", async () => {
+    // 12/04 の最後の1ミリ秒と、12/05 の 0 時ちょうど(JST)。
+    await addMergedPullRequest("run-1", new Date("2026-12-04T14:59:59.999Z"));
+    await addMergedPullRequest("run-2", new Date("2026-12-04T15:00:00.000Z"));
+
+    const body = PullRequestCounts.parse(
+      await get("/api/metrics/series?since=2026-12-04&until=2026-12-05&by=day"),
+    );
+
+    expect(
+      body.buckets.map((bucket) => bucket.metrics.pullRequestCount),
+    ).toEqual([1, 1]);
+  });
+
   test("gives each bucket the numbers of the same dates in GET /api/metrics", async () => {
     await addPullRequests();
 
