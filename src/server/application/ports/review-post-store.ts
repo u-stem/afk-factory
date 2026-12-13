@@ -146,6 +146,8 @@ type UnreadComments = {
   readonly number: number;
   /** 書いたレビューの整数の ID。 */
   readonly githubReviewId: number;
+  /** 投稿の記録を最後に書いた時刻(UTC のミリ秒)。期間を過ぎたら、読み直さずに、読めた分を記録するために使う。 */
+  readonly sinceMs: number;
   /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。 */
   readonly requested: boolean;
 };
