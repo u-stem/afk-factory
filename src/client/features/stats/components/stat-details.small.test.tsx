@@ -76,7 +76,8 @@ describe("StatDetails", () => {
   });
 
   test("stacks the columns in one column by default", () => {
-    expect(render()).not.toContain(" grid-cols-2 ");
+    // 幅の指定のない `grid-cols-2` が、クラスの並びのどこにも無いこと(先頭と末尾も含む)。
+    expect(render()).not.toMatch(/class="(?:[^"]* )?grid-cols-2(?: [^"]*)?"/);
   });
 
   test("right-aligns the values with equal-width digits", () => {

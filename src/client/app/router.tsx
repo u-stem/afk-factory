@@ -34,21 +34,19 @@ import { McpSettings } from "@/client/features/settings/components/mcp-settings"
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
-import {
-  PullRequestStats,
-  ReviewStats,
-} from "@/client/features/stats/components/stats-body";
-import {
-  StatsPage,
-  type StatsTab,
-} from "@/client/features/stats/components/stats-page";
+import { StatsBody } from "@/client/features/stats/components/stats-body";
+import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
   DEFAULT_STATS_PERIOD,
-  periodSearchValue,
   readStatsSearch,
   type StatsPeriod,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
+import {
+  statsPeriodNavigation,
+  type StatsTab,
+  statsTabLink,
+} from "@/client/features/stats/lib/stats-tabs";
 import {
   fetchCiFileContent,
   fetchCiFiles,
@@ -455,16 +453,16 @@ const workItemLogRoute = createRoute({
   },
 });
 
-// 統計の画面の枠。見出し、期間の選択欄、PR とレビューのタブを持ち、タブの本文を `Outlet` に描く。
-// 2つのタブ(`/stats/pull-requests`、`/stats/reviews`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。2つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。2つのタブは、同じ期間を見る。
 // 期間の数字は、期間の終わり(今日)を、読むたびに決める。日付をまたいで開いたままでも、次の読み直しで今日になる。
 const loadStats = reloadSafe(
   (period: StatsPeriod) => fetchStatsCached(statsRange(period, Date.now())),
   (period) => period,
 );
 
+// 統計の画面の枠。見出し、期間の選択欄、PR とレビューのタブを持ち、タブの本文を `Outlet` に描く。
+// 2つのタブ(`/stats/pull-requests`、`/stats/reviews`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。2つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。2つのタブは、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -484,24 +482,17 @@ function StatsRoute() {
     useMatch({ from: statsReviewsRoute.id, shouldThrow: false }) !== undefined
       ? "reviews"
       : "pullRequests";
-  // タブを移っても、期間を引き継ぐ。既定の期間は書かない(`periodSearchValue`)。
-  const search = { period: periodSearchValue(period) };
+  // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
     <StatsPage
       period={period}
       tab={tab}
       links={{
-        pullRequests: linkOptions({ to: "/stats/pull-requests", search }),
-        reviews: linkOptions({ to: "/stats/reviews", search }),
+        pullRequests: linkOptions(statsTabLink("pullRequests", period)),
+        reviews: linkOptions(statsTabLink("reviews", period)),
       }}
-      // 期間を替えても、開いているタブのまま、履歴は足さず、スクロールの位置も保つ。
       onChangePeriod={(next) => {
-        void navigate({
-          to: tab === "reviews" ? "/stats/reviews" : "/stats/pull-requests",
-          search: { period: periodSearchValue(next) },
-          replace: true,
-          resetScroll: false,
-        });
+        void navigate(statsPeriodNavigation(tab, next));
       }}
     >
       <Outlet />
@@ -516,15 +507,19 @@ const statsIndexRoute = createRoute({
   path: "/",
   beforeLoad: ({ search }) => {
     throw redirect({
-      to: "/stats/pull-requests",
-      search: { period: search.period },
+      ...statsTabLink("pullRequests", search.period ?? DEFAULT_STATS_PERIOD),
       replace: true,
     });
   },
 });
 
 function StatsPullRequestsRoute() {
-  return <PullRequestStats stats={statsRoute.useLoaderData<typeof router>()} />;
+  return (
+    <StatsBody
+      tab="pullRequests"
+      stats={statsRoute.useLoaderData<typeof router>()}
+    />
+  );
 }
 
 const statsPullRequestsRoute = createRoute({
@@ -534,7 +529,12 @@ const statsPullRequestsRoute = createRoute({
 });
 
 function StatsReviewsRoute() {
-  return <ReviewStats stats={statsRoute.useLoaderData<typeof router>()} />;
+  return (
+    <StatsBody
+      tab="reviews"
+      stats={statsRoute.useLoaderData<typeof router>()}
+    />
+  );
 }
 
 const statsReviewsRoute = createRoute({

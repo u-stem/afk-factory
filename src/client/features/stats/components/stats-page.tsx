@@ -5,15 +5,10 @@ import { Page } from "@/client/components/page";
 import { PageTabs } from "@/client/components/page-tabs";
 import { PeriodSelect } from "@/client/features/stats/components/period-select";
 import type { StatsPeriod } from "@/client/features/stats/lib/stats-period";
-
-/** 統計の画面のタブ。 */
-export type StatsTab = "pullRequests" | "reviews";
-
-// タブの並び順。PR、レビューの順にする。
-const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
-  { tab: "pullRequests", label: "PR" },
-  { tab: "reviews", label: "レビュー" },
-];
+import {
+  STATS_TABS,
+  type StatsTab,
+} from "@/client/features/stats/lib/stats-tabs";
 
 /**
  * 統計の画面の枠。見出し、期間の選択欄、PR とレビューのタブを持ち、開いているタブの本文を `children` に描く。

@@ -2,53 +2,25 @@ import type { Stats } from "@/client/features/stats/api/stats-api";
 import { StatsLayout } from "@/client/features/stats/components/stats-layout";
 import { TrendChart } from "@/client/features/stats/components/trend-chart";
 import {
-  chartModel,
-  trendTitle,
-} from "@/client/features/stats/lib/stats-chart";
-import {
-  pullRequestDetails,
-  pullRequestTiles,
-  reviewDetails,
-  reviewTiles,
-} from "@/client/features/stats/lib/stats-view";
+  type StatsTab,
+  statsTabView,
+} from "@/client/features/stats/lib/stats-tabs";
 
 /**
- * 「PR」のタブの本文。終わった PR の大きな数字、推移、明細を並べる。
+ * 統計のタブの本文。大きな数字、推移、明細を並べる。
  *
+ * 何を並べるかは、`statsTabView` が決める。ここは、棒グラフの選びの状態(`TrendChart`)を結ぶだけである。
  * 数字の意味と数え方は `docs/guide/metrics.md` にある。この画面の決まりは `docs/ui/stats.md` にある。
- * `stats` は、枠のルートが読んだ数字である。タブを移っても、読み直さない。
+ * `tab` は開いているタブ、`stats` は枠のルートが読んだ数字である。タブを移っても、読み直さない。
  */
-export function PullRequestStats({ stats }: { stats: Stats }) {
+export function StatsBody({ tab, stats }: { tab: StatsTab; stats: Stats }) {
+  const view = statsTabView(tab, stats);
   return (
     <StatsLayout
-      tiles={pullRequestTiles(stats.metrics)}
-      chartTitle={trendTitle(stats.series.by)}
-      chart={
-        <TrendChart
-          model={chartModel(stats.series, stats.range.until, "pullRequests")}
-        />
-      }
-      details={pullRequestDetails(stats.metrics)}
-    />
-  );
-}
-
-/**
- * 「レビュー」のタブの本文。レビューの大きな数字、推移、明細を並べる。
- *
- * `stats` は、枠のルートが読んだ数字である。タブを移っても、読み直さない。
- */
-export function ReviewStats({ stats }: { stats: Stats }) {
-  return (
-    <StatsLayout
-      tiles={reviewTiles(stats.metrics)}
-      chartTitle={trendTitle(stats.series.by)}
-      chart={
-        <TrendChart
-          model={chartModel(stats.series, stats.range.until, "reviews")}
-        />
-      }
-      details={reviewDetails(stats.metrics)}
+      tiles={view.tiles}
+      chartTitle={view.chartTitle}
+      chart={<TrendChart model={view.chart} />}
+      details={view.details}
     />
   );
 }
