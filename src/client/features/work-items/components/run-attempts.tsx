@@ -35,6 +35,8 @@ import {
   isNewestRun,
   newestAttemptId,
   QUEUED_ATTEMPT_ID,
+  STOP_MESSAGE_LINK_TEXT,
+  stopMessageLinkOf,
 } from "@/client/features/work-items/lib/run-attempts";
 import {
   attemptText,
@@ -166,6 +168,26 @@ function AttemptPullRequest({
           <Phrases text={`PR #${pullRequest.number}`} />
         </ExternalLink>
       </span>
+    </p>
+  );
+}
+
+// 止まりの回の中身に置く、作業ログの最後の文へのリンクの1行(`stopMessageLinkOf`)。全文は作業ログに1か所だけ置き、ここには同じ文を出さない。
+// 見た目は、見出しの下の「調査結果を開く」(`AttemptReportNote`)と同じ控えめなリンクにする。行き先は、作業ログのタブで、この回を選んだ状態である。
+// 回の中身にあり、見出しのボタンの面の外なので、重ねる指定(`relative z-10`)は要らない。
+// 着く位置は、作業ログのタブが決める(`at`)。ルーターが、描いた後に先頭へ戻して、その位置を打ち消さないよう、スクロールは戻さない(`resetScroll`)。
+function StopMessageLink({ itemId, runId }: { itemId: string; runId: string }) {
+  return (
+    <p className="text-[13px] text-muted-foreground">
+      <Link
+        to="/items/$id/log"
+        params={{ id: itemId }}
+        search={{ run: runId, at: "last" }}
+        resetScroll={false}
+        className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        {STOP_MESSAGE_LINK_TEXT}
+      </Link>
     </p>
   );
 }
@@ -591,6 +613,7 @@ function Attempt({
   rereviewPending,
   currentPrUrl,
   originNumber,
+  shownStopId,
   now,
 }: {
   itemId: string;
@@ -606,6 +629,7 @@ function Attempt({
   rereviewPending: "reply" | "relabel" | "fix" | null | undefined;
   currentPrUrl: string | null;
   originNumber: number | null;
+  shownStopId: string | null;
   now: number;
 }) {
   const bodyId = useId();
@@ -708,6 +732,12 @@ function Attempt({
                 </div>
               </BodyPart>
             )}
+            {/* 止まりの回は、止まった理由であるエージェントの最後の文を、作業ログで読むリンクを置く。入力待ちのカードが同じ文を出している間は、置かない。 */}
+            {stopMessageLinkOf(run, shownStopId) && (
+              <BodyPart key="stop-message">
+                <StopMessageLink itemId={itemId} runId={run.id} />
+              </BodyPart>
+            )}
             {/* 一時停止と中止は、回の見出しの結果で伝わるので、ここでは続きから進むきっかけと、やり直したときのことだけを伝える。 */}
             {/* 一時停止の理由は、知らせの帯に出す。 */}
             {run.result === "paused" && (
@@ -791,6 +821,7 @@ function QueuedAttempt({
  *
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
+ * 止まりの回には、エージェントの最後の文を作業ログで読むリンクを、1行置く(`stopMessageLinkOf`)。
  * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。
  * 修正の実行の回には、回数の後ろに「修正」の印を置き、開くと、頼まれたこと(「依頼の内容」)を段階の並びの上に出す。
  * 実行を始めていない修正依頼があれば、一番上に、その回を足す(「修正待ち」)。回数は、実行の回数に続ける。
@@ -810,6 +841,7 @@ function QueuedAttempt({
  * @param rereviewPending 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
+ * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
@@ -824,6 +856,7 @@ export function RunAttempts({
   itemKind,
   currentPrUrl,
   originNumber,
+  shownStopId,
   now,
 }: {
   itemId: string;
@@ -838,6 +871,8 @@ export function RunAttempts({
   currentPrUrl: string | null;
   /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */
   originNumber: number | null;
+  /** 入力待ちのカードが見せている止まりの ID。カードが出ていなければ null。 */
+  shownStopId: string | null;
   now: number;
 }) {
   // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
@@ -881,6 +916,7 @@ export function RunAttempts({
               rereviewPending={rereviewPending}
               currentPrUrl={currentPrUrl}
               originNumber={originNumber}
+              shownStopId={shownStopId}
               now={now}
             />
           ))}

@@ -329,6 +329,17 @@ async function openLogTool(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 状況のタブの止まりの回の、最後の文を作業ログで読むリンクを押す。作業ログのタブへ移り、最後の文へ画面が移るまで待つ。
+// 文言は、`src/client/features/work-items/lib/run-attempts.ts` の `STOP_MESSAGE_LINK_TEXT` である。
+async function pressStopMessageLink(view: Bun.WebView): Promise<void> {
+  await clickWithText(
+    view,
+    "a",
+    "エージェントが最後に書いた文を作業ログで読む",
+  );
+  await Bun.sleep(MOTION_SETTLE_MS * 2);
+}
+
 // 右の欄の目次の項目を押す。見出しまで滑らかにスクロールする動きが終わるまで待つ。
 async function pressOutlineEntry(
   view: Bun.WebView,
@@ -446,6 +457,9 @@ export async function performOpener(
       return;
     case "log-open-section":
       await openFirstLogSection(view);
+      return;
+    case "stop-message-link":
+      await pressStopMessageLink(view);
       return;
     case "outline-open":
       await openOutline(view);

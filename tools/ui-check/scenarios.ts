@@ -424,6 +424,7 @@ export type SeededIds = {
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
  * - `log-open-tool`: 作業ログのタブで、閉じている起動の区切りをすべて開き、最初の道具の行(Grep)を開く
  * - `log-open-section`: 作業ログのタブで、最初の起動の区切り(実装)を開く。区切りは初めは閉じているので、開いた区切りの中の行と、エラーの道具の呼び出しの印が写る
+ * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -453,6 +454,7 @@ export type Opener =
   | "create-extension"
   | "log-open-tool"
   | "log-open-section"
+  | "stop-message-link"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last";
@@ -493,6 +495,8 @@ const OPENER_PAGES: readonly (readonly [
   ["log-open-tool", REVIEW_LOG_PATH, undefined],
   // 作業ログのタブで、最初の起動の区切りを開く。開いた区切りの中の行が、1枚に写る。閉じた見出しの印は、操作のない撮影が写す。
   ["log-open-section", AWAITING_INPUT_LOG_PATH, undefined],
+  // 状況のタブの止まりの回のリンクを押して、作業ログのタブの最後の文に着いた位置を撮る。広い幅だけで足りる。
+  ["stop-message-link", NO_CHANGE_DONE_RUNS_PATH, [1280]],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],

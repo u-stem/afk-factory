@@ -134,8 +134,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 468 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(468);
+  test("takes 470 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(470);
   });
 
   test("never takes the same shot twice", () => {
@@ -350,6 +350,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the jump from a stop run to its last statement only at the wide width", () => {
+    const shots = buildScenarios({ path: NO_CHANGE_DONE_RUNS_PATH }).filter(
+      (s) => s.opener === "stop-message-link",
+    );
+    expect(shots.map((s) => s.width)).toEqual([1280, 1280]);
+  });
+
   test("shoots the opened outline only at the width of a phone", () => {
     const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
       (s) => s.opener === "outline-open",
@@ -421,7 +428,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(454);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(456);
   });
 
   test("uses the requested width for the accent sweep too", () => {

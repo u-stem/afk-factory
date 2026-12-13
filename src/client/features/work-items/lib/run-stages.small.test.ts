@@ -65,7 +65,11 @@ describe("stageProgress", () => {
   test.each(["unanswered", "queued", "continued", "closed"] as const)(
     "marks the stage where a run with a %s stop stopped",
     (state) => {
-      const stopped = run("implementing", "failed", 0, { id: "s", state });
+      const stopped = run("implementing", "failed", 0, {
+        id: "s",
+        state,
+        hasAgentMessage: true,
+      });
 
       expect(
         stageProgress(stopped, 2).stages.map((stage) => stage.state),
@@ -77,6 +81,7 @@ describe("stageProgress", () => {
     const running = run("implementing", "running", 0, {
       id: "s",
       state: "unanswered",
+      hasAgentMessage: true,
     });
 
     expect(
