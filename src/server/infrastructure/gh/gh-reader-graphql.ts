@@ -22,11 +22,13 @@ export const LIST_LIMIT_MAX = 100;
 // ユーザーのログイン名は、読み手の印として、どの問い合わせにも含める。書いた人が、ユーザーかを決めるため。
 const VIEWER = "viewer { login }";
 
-// 書いた人と、本文を最後に編集した人。
+// 書いた人と、本文を最後に編集した人と、タイトルを最後に変えた人。
 // `viewerDidAuthor` は、ユーザーが書いたかを、GitHub が答える。ログイン名の比べ合いで決めない。
 // アカウントの種類(`__typename`)は、`User`、`Bot` などである。
+// タイトルの変更は、`editor` と `lastEditedAt` に現れない。変更の出来事(`RENAMED_TITLE_EVENT`)を、別に読む。
+// 出来事は、行ごとに最後の1件だけを読む。一覧の1回の問い合わせに収まる(100行で確かめた)。
 const ORIGIN =
-  "author { __typename login } authorAssociation viewerDidAuthor editor { __typename login }";
+  "author { __typename login } authorAssociation viewerDidAuthor lastEditedAt editor { __typename login } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { actor { __typename login } } } }";
 
 // PR のブランチがあるリポジトリ。フォークかと、その持ち主を読む。
 const HEAD = "isCrossRepository headRepositoryOwner { login }";
@@ -87,7 +89,7 @@ const authorSchema = actorSchema.transform((author) => {
   };
 });
 
-// 本文を最後に編集した人。編集がなければ null。種類だけを持つ。
+// 本文を最後に編集した人か、タイトルを最後に変えた人。いなければ null。種類だけを持つ。
 const editorSchema = actorSchema.transform((editor) =>
   editor === null ? null : editor.__typename,
 );
@@ -110,7 +112,17 @@ const originShape = {
   author: authorSchema,
   authorAssociation: associationSchema,
   viewerDidAuthor: z.boolean(),
+  lastEditedAt: z.string().nullable(),
   editor: editorSchema,
+  // タイトルを変えた出来事。最後の1件だけ。種類だけを持つ。変えた人が消えていれば null。
+  titleEvents: z.object({
+    nodes: z.array(
+      z.object({
+        __typename: z.literal("RenamedTitleEvent"),
+        actor: editorSchema,
+      }),
+    ),
+  }),
 };
 
 const headShape = {
@@ -187,7 +199,10 @@ function itemStandingOf(node: z.infer<z.ZodObject<typeof originShape>>) {
     authorAssociation: node.authorAssociation,
     authorType: node.author.type,
     viewerDidAuthor: node.viewerDidAuthor,
+    bodyEdited: node.lastEditedAt !== null,
     editorType: node.editor,
+    titleRenamed: node.titleEvents.nodes.length > 0,
+    titleRenamerType: node.titleEvents.nodes.at(-1)?.actor ?? null,
   } satisfies ItemStanding;
 }
 

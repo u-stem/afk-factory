@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isEditedByNonUser,
   isForeignHead,
+  isRenamedByNonUser,
   isTrustedAssociation,
   isTrustedAuthor,
   isTrustedItemAuthor,
@@ -77,19 +78,78 @@ describe("isTrustedItemAuthor", () => {
 
 describe("isEditedByNonUser", () => {
   test("is false when nobody edited", () => {
-    expect(isEditedByNonUser(null)).toBe(false);
+    expect(isEditedByNonUser({ bodyEdited: false, editorType: null })).toBe(
+      false,
+    );
   });
 
   test("is false when a user edited", () => {
-    expect(isEditedByNonUser("User")).toBe(false);
+    expect(isEditedByNonUser({ bodyEdited: true, editorType: "User" })).toBe(
+      false,
+    );
   });
 
   test.each(["Bot", "Organization", "Mannequin", "Unknown"])(
     "is true when an account of type %s edited",
     (type) => {
-      expect(isEditedByNonUser(type)).toBe(true);
+      expect(isEditedByNonUser({ bodyEdited: true, editorType: type })).toBe(
+        true,
+      );
     },
   );
+
+  test("is true when it was edited but nobody is named as the editor", () => {
+    expect(isEditedByNonUser({ bodyEdited: true, editorType: null })).toBe(
+      true,
+    );
+  });
+
+  test("is true when a bot is named as the editor but no edit time is given", () => {
+    expect(isEditedByNonUser({ bodyEdited: false, editorType: "Bot" })).toBe(
+      true,
+    );
+  });
+
+  test("is false when a user is named as the editor but no edit time is given", () => {
+    expect(isEditedByNonUser({ bodyEdited: false, editorType: "User" })).toBe(
+      false,
+    );
+  });
+});
+
+describe("isRenamedByNonUser", () => {
+  test("is false when the title was never changed", () => {
+    expect(
+      isRenamedByNonUser({ titleRenamed: false, titleRenamerType: null }),
+    ).toBe(false);
+  });
+
+  test("is false when a user changed the title", () => {
+    expect(
+      isRenamedByNonUser({ titleRenamed: true, titleRenamerType: "User" }),
+    ).toBe(false);
+  });
+
+  test.each(["Bot", "Organization", "Mannequin", "Unknown"])(
+    "is true when an account of type %s changed the title",
+    (type) => {
+      expect(
+        isRenamedByNonUser({ titleRenamed: true, titleRenamerType: type }),
+      ).toBe(true);
+    },
+  );
+
+  test("is true when the title was changed but nobody is named", () => {
+    expect(
+      isRenamedByNonUser({ titleRenamed: true, titleRenamerType: null }),
+    ).toBe(true);
+  });
+
+  test("is false when nobody changed it, whatever type is given", () => {
+    expect(
+      isRenamedByNonUser({ titleRenamed: false, titleRenamerType: "Bot" }),
+    ).toBe(false);
+  });
 });
 
 describe("isForeignHead", () => {

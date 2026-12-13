@@ -40,12 +40,20 @@ export type AuthorStanding = {
  *
  * `authorType` は、書いた人のアカウントの種類(`User`、`Bot` など)。消えたアカウントなど、読めなければ null。
  * `viewerDidAuthor` は、ログインしているユーザーが書いたか。GitHub が決める。
- * `editorType` は、本文を最後に編集した人のアカウントの種類。編集がなければ null。
+ * `bodyEdited` は、本文が編集されたことがあるか(GraphQL の `lastEditedAt` がある)。
+ * `editorType` は、本文を最後に編集した人のアカウントの種類。編集した人が読めなければ null。
+ * タイトルの変更は、本文の編集者には現れないので、別に読む。
+ * `titleRenamed` は、タイトルが変えられたことがあるか。
+ * `titleRenamerType` は、最後に変えた人のアカウントの種類。変えた人が読めなければ null。
+ * どちらも、最後の1人だけが見える。その前の編集や変更は、読まない。
  */
 export type ItemOrigin = {
   readonly authorType: string | null;
   readonly viewerDidAuthor: boolean;
+  readonly bodyEdited: boolean;
   readonly editorType: string | null;
+  readonly titleRenamed: boolean;
+  readonly titleRenamerType: string | null;
 };
 
 /**

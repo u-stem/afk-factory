@@ -276,7 +276,7 @@ describe("the transport", () => {
 
     test("tell who is returned, with the associations written once from the domain", async () => {
       expect(await instructionsOf()).toContain(
-        "Text written by people GitHub marks as owner, member or collaborator of the repository (authorAssociation OWNER, MEMBER or COLLABORATOR), and by the user who runs the factory, is returned.",
+        "Text written by people GitHub marks as owner, member or collaborator of the repository (authorAssociation OWNER, MEMBER or COLLABORATOR), and by the user who runs the factory",
       );
     });
 
@@ -292,9 +292,27 @@ describe("the transport", () => {
       );
     });
 
-    test("say that a fork of someone else and an edit by a bot are withheld too", async () => {
+    test("say that what the factory posted under the user's name is not returned", async () => {
       expect(await instructionsOf()).toContain(
-        "also withheld when its branch is in a fork owned by neither the user nor the author, and its title and description when a bot or an app edited them last",
+        "and by the user who runs the factory (except what the factory posted under the user's name), is returned.",
+      );
+    });
+
+    test("say that a fork of someone else is withheld too", async () => {
+      expect(await instructionsOf()).toContain(
+        "also withheld when its branch is in a fork owned by neither the user nor the author.",
+      );
+    });
+
+    test("say that the description is judged by the last edit", async () => {
+      expect(await instructionsOf()).toContain(
+        "The description of a pull request or an issue is withheld when its last edit was by an account that is not a user (a bot or an app) or could not be read",
+      );
+    });
+
+    test("say that the title is judged by the last rename", async () => {
+      expect(await instructionsOf()).toContain(
+        "and its title when its last rename was.",
       );
     });
 

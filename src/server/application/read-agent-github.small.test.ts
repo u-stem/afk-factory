@@ -31,7 +31,10 @@ const VIEWER = "zed";
 const ORIGIN = {
   authorType: "User",
   viewerDidAuthor: false,
+  bodyEdited: false,
   editorType: null,
+  titleRenamed: false,
+  titleRenamerType: null,
 } as const;
 
 // PR のブランチは、PR の先と同じリポジトリにある。
@@ -88,7 +91,10 @@ function shown<T extends object>(item: T) {
   const {
     authorType: _authorType,
     viewerDidAuthor: _viewerDidAuthor,
+    bodyEdited: _bodyEdited,
     editorType: _editorType,
+    titleRenamed: _titleRenamed,
+    titleRenamerType: _titleRenamerType,
     isCrossRepository: _isCrossRepository,
     headOwner: _headOwner,
     ...rest
@@ -3220,22 +3226,30 @@ describe("a pull request whose branch is in a fork of someone else", () => {
   });
 });
 
-describe("a pull request or an issue that a bot edited last", () => {
-  const BOT_EDIT = { editorType: "Bot" };
+describe("a pull request or an issue whose description a bot edited last", () => {
+  const BOT_EDIT = { bodyEdited: true, editorType: "Bot" };
 
-  test("has its title and description withheld although the author can write", async () => {
+  test("has its description withheld although the author can write", async () => {
     const { read } = setUp({
       pullRequest: { ok: true, value: { ...DETAIL, ...BOT_EDIT } },
     });
 
     const value = valueOf(await read.getPullRequest(TOKEN, 7));
 
-    expect([
-      value.title,
-      value.body,
-      value.titleWithheld,
-      value.bodyWithheld,
-    ]).toEqual(["", "", true, true]);
+    expect([value.body, value.bodyWithheld]).toEqual(["", true]);
+  });
+
+  test("keeps the title, which another piece of evidence decides", async () => {
+    const { read } = setUp({
+      pullRequest: { ok: true, value: { ...DETAIL, ...BOT_EDIT } },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.title, value.titleWithheld]).toEqual([
+      DETAIL.title,
+      undefined,
+    ]);
   });
 
   test("keeps the head, the files and the checks, which the author wrote", async () => {
@@ -3260,15 +3274,18 @@ describe("a pull request or an issue that a bot edited last", () => {
     const value = valueOf(await read.getPullRequest(TOKEN, 7));
 
     expect(value.notice).toContain(
-      "The title and the description of this pull request were withheld, because they were last edited by an account that is not a user (a bot or an app).",
+      "The description of this pull request was withheld, because it was last edited by an account that is not a user (a bot or an app), or by an account that could not be read.",
     );
   });
 
   test.each(["Organization", "Mannequin", "Unknown"])(
-    "has the text withheld when an account of type %s edited",
+    "has the description withheld when an account of type %s edited",
     async (editorType) => {
       const { read } = setUp({
-        pullRequest: { ok: true, value: { ...DETAIL, editorType } },
+        pullRequest: {
+          ok: true,
+          value: { ...DETAIL, bodyEdited: true, editorType },
+        },
       });
 
       const value = valueOf(await read.getPullRequest(TOKEN, 7));
@@ -3277,14 +3294,40 @@ describe("a pull request or an issue that a bot edited last", () => {
     },
   );
 
-  test("keeps the text when a user edited it, which is accepted", async () => {
+  test("has the description withheld when it was edited but the editor could not be read", async () => {
     const { read } = setUp({
-      pullRequest: { ok: true, value: { ...DETAIL, editorType: "User" } },
+      pullRequest: {
+        ok: true,
+        value: { ...DETAIL, bodyEdited: true, editorType: null },
+      },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.bodyWithheld).toBe(true);
+  });
+
+  test("keeps the description when a user edited it, which is accepted", async () => {
+    const { read } = setUp({
+      pullRequest: {
+        ok: true,
+        value: { ...DETAIL, bodyEdited: true, editorType: "User" },
+      },
     });
 
     const value = valueOf(await read.getPullRequest(TOKEN, 7));
 
     expect([value.body, value.bodyWithheld]).toEqual([DETAIL.body, undefined]);
+  });
+
+  test("keeps the description that nobody edited", async () => {
+    const { read } = setUp({
+      pullRequest: { ok: true, value: DETAIL },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.bodyWithheld).toBeUndefined();
   });
 
   test("says the reason of the author only once when both apply", async () => {
@@ -3316,9 +3359,198 @@ describe("a pull request or an issue that a bot edited last", () => {
     expect(value.bodyWithheld).toBeUndefined();
   });
 
-  test("has the title withheld in a list", async () => {
+  test("keeps the title of a pull request in a list", async () => {
     const { read } = setUp({
       list: { ok: true, value: [{ ...SUMMARY, ...BOT_EDIT }] },
+    });
+
+    const value = valueOf(await read.listPullRequests(TOKEN, FILTER));
+
+    expect(value.pullRequests[0]).toMatchObject({
+      title: SUMMARY.title,
+      head: SUMMARY.head,
+    });
+  });
+
+  test("has the description of an issue withheld", async () => {
+    const { read } = setUp({
+      issue: { ok: true, value: { ...ISSUE, ...BOT_EDIT } },
+    });
+
+    const value = valueOf(await read.getIssue(TOKEN, 3));
+
+    expect([value.body, value.bodyWithheld]).toEqual(["", true]);
+  });
+
+  test("keeps the title of an issue", async () => {
+    const { read } = setUp({
+      issue: { ok: true, value: { ...ISSUE, ...BOT_EDIT } },
+    });
+
+    const value = valueOf(await read.getIssue(TOKEN, 3));
+
+    expect([value.title, value.titleWithheld]).toEqual([
+      ISSUE.title,
+      undefined,
+    ]);
+  });
+
+  test("tells the agent that the issue was edited by a bot or an app", async () => {
+    const { read } = setUp({
+      issue: { ok: true, value: { ...ISSUE, ...BOT_EDIT } },
+    });
+
+    const value = valueOf(await read.getIssue(TOKEN, 3));
+
+    expect(value.notice).toContain(
+      "The description of this issue was withheld, because it was last edited by an account that is not a user (a bot or an app), or by an account that could not be read.",
+    );
+  });
+
+  test("keeps the title of an issue in a list", async () => {
+    const { read } = setUp({
+      issues: { ok: true, value: [{ ...ISSUE_SUMMARY, ...BOT_EDIT }] },
+    });
+
+    const value = valueOf(await read.listIssues(TOKEN, FILTER));
+
+    expect(value.withheldTitles).toBe(0);
+  });
+});
+
+describe("a pull request or an issue whose title a bot renamed last", () => {
+  const BOT_RENAME = { titleRenamed: true, titleRenamerType: "Bot" };
+
+  test("has its title withheld although the author can write", async () => {
+    const { read } = setUp({
+      pullRequest: { ok: true, value: { ...DETAIL, ...BOT_RENAME } },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.title, value.titleWithheld]).toEqual(["", true]);
+  });
+
+  test("keeps the description, which another piece of evidence decides", async () => {
+    const { read } = setUp({
+      pullRequest: { ok: true, value: { ...DETAIL, ...BOT_RENAME } },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.body, value.bodyWithheld]).toEqual([DETAIL.body, undefined]);
+  });
+
+  test("keeps the head, the files and the checks, which the author wrote", async () => {
+    const { read } = setUp({
+      pullRequest: { ok: true, value: { ...DETAIL, ...BOT_RENAME } },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.head, value.files, value.checks]).toEqual([
+      DETAIL.head,
+      DETAIL.files,
+      DETAIL.checks,
+    ]);
+  });
+
+  test("tells the agent that the rename was by a bot or an app", async () => {
+    const { read } = setUp({
+      pullRequest: { ok: true, value: { ...DETAIL, ...BOT_RENAME } },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.notice).toContain(
+      "The title of this pull request was withheld, because it was last changed by an account that is not a user (a bot or an app), or by an account that could not be read.",
+    );
+  });
+
+  test("has the title withheld when it was renamed but the account could not be read", async () => {
+    const { read } = setUp({
+      pullRequest: {
+        ok: true,
+        value: { ...DETAIL, titleRenamed: true, titleRenamerType: null },
+      },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.titleWithheld).toBe(true);
+  });
+
+  test("keeps the title when a user renamed it, which is accepted", async () => {
+    const { read } = setUp({
+      pullRequest: {
+        ok: true,
+        value: { ...DETAIL, titleRenamed: true, titleRenamerType: "User" },
+      },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([value.title, value.titleWithheld]).toEqual([
+      DETAIL.title,
+      undefined,
+    ]);
+  });
+
+  test("says the reason of the author only once when both apply", async () => {
+    const { read } = setUp({
+      pullRequest: {
+        ok: true,
+        value: {
+          ...DETAIL,
+          ...BOT_RENAME,
+          author: "mallory",
+          authorAssociation: "NONE",
+        },
+      },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.notice).not.toContain("last changed by an account");
+  });
+
+  test("withholds both when the description and the title were changed by a bot", async () => {
+    const { read } = setUp({
+      pullRequest: {
+        ok: true,
+        value: {
+          ...DETAIL,
+          bodyEdited: true,
+          editorType: "Bot",
+          ...BOT_RENAME,
+        },
+      },
+    });
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect([
+      value.title,
+      value.body,
+      value.titleWithheld,
+      value.bodyWithheld,
+    ]).toEqual(["", "", true, true]);
+  });
+
+  test("does not withhold the title of the pull request under review in a read-only review", async () => {
+    const { read } = setUp(
+      { pullRequest: { ok: true, value: { ...DETAIL, ...BOT_RENAME } } },
+      REVIEWING,
+    );
+
+    const value = valueOf(await read.getPullRequest(TOKEN, 7));
+
+    expect(value.titleWithheld).toBeUndefined();
+  });
+
+  test("has the title of a pull request withheld in a list", async () => {
+    const { read } = setUp({
+      list: { ok: true, value: [{ ...SUMMARY, ...BOT_RENAME }] },
     });
 
     const value = valueOf(await read.listPullRequests(TOKEN, FILTER));
@@ -3330,36 +3562,52 @@ describe("a pull request or an issue that a bot edited last", () => {
     });
   });
 
-  test("has the title and the description of an issue withheld", async () => {
+  test("does not withhold the title of the reviewed pull request in a list", async () => {
+    const { read } = setUp(
+      { list: { ok: true, value: [{ ...SUMMARY, ...BOT_RENAME }] } },
+      REVIEWING,
+    );
+
+    const value = valueOf(await read.listPullRequests(TOKEN, FILTER));
+
+    expect(value.pullRequests[0]?.titleWithheld).toBeUndefined();
+  });
+
+  test("has the title of an issue withheld", async () => {
     const { read } = setUp({
-      issue: { ok: true, value: { ...ISSUE, ...BOT_EDIT } },
+      issue: { ok: true, value: { ...ISSUE, ...BOT_RENAME } },
     });
 
     const value = valueOf(await read.getIssue(TOKEN, 3));
 
-    expect([
-      value.title,
-      value.body,
-      value.titleWithheld,
-      value.bodyWithheld,
-    ]).toEqual(["", "", true, true]);
+    expect([value.title, value.titleWithheld]).toEqual(["", true]);
   });
 
-  test("tells the agent that the issue was edited by a bot or an app", async () => {
+  test("keeps the description of an issue", async () => {
     const { read } = setUp({
-      issue: { ok: true, value: { ...ISSUE, ...BOT_EDIT } },
+      issue: { ok: true, value: { ...ISSUE, ...BOT_RENAME } },
+    });
+
+    const value = valueOf(await read.getIssue(TOKEN, 3));
+
+    expect([value.body, value.bodyWithheld]).toEqual([ISSUE.body, undefined]);
+  });
+
+  test("tells the agent that the issue was renamed by a bot or an app", async () => {
+    const { read } = setUp({
+      issue: { ok: true, value: { ...ISSUE, ...BOT_RENAME } },
     });
 
     const value = valueOf(await read.getIssue(TOKEN, 3));
 
     expect(value.notice).toContain(
-      "were withheld, because they were last edited by an account that is not a user (a bot or an app).",
+      "The title of this issue was withheld, because it was last changed by an account that is not a user (a bot or an app), or by an account that could not be read.",
     );
   });
 
   test("has the title of an issue withheld in a list", async () => {
     const { read } = setUp({
-      issues: { ok: true, value: [{ ...ISSUE_SUMMARY, ...BOT_EDIT }] },
+      issues: { ok: true, value: [{ ...ISSUE_SUMMARY, ...BOT_RENAME }] },
     });
 
     const value = valueOf(await read.listIssues(TOKEN, FILTER));

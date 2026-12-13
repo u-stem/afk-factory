@@ -115,7 +115,9 @@ function standing(overrides: Record<string, unknown> = {}) {
     author: { __typename: "User", login: "alice" },
     authorAssociation: "MEMBER",
     viewerDidAuthor: false,
+    lastEditedAt: null,
     editor: null,
+    titleEvents: { nodes: [] },
     isCrossRepository: false,
     headRepositoryOwner: { login: "acme" },
     ...overrides,
@@ -171,7 +173,9 @@ function prNode(overrides: Record<string, unknown> = {}) {
     author: { __typename: "User", login: "alice" },
     authorAssociation: "MEMBER",
     viewerDidAuthor: false,
+    lastEditedAt: null,
     editor: null,
+    titleEvents: { nodes: [] },
     isCrossRepository: false,
     headRepositoryOwner: { login: "acme" },
     headRefName: "feat/reader",
@@ -201,7 +205,9 @@ function issueNode(overrides: Record<string, unknown> = {}) {
     author: { __typename: "User", login: "dave" },
     authorAssociation: "NONE",
     viewerDidAuthor: false,
+    lastEditedAt: null,
     editor: null,
+    titleEvents: { nodes: [] },
     labels: { nodes: [{ name: "bug" }] },
     createdAt: "2026-12-08T01:00:00Z",
     updatedAt: "2026-12-08T02:00:00Z",
@@ -373,7 +379,10 @@ describe("listPullRequests", () => {
             authorAssociation: "MEMBER",
             authorType: "User",
             viewerDidAuthor: false,
+            bodyEdited: false,
             editorType: null,
+            titleRenamed: false,
+            titleRenamerType: null,
             isCrossRepository: false,
             headOwner: "acme",
             head: "feat/reader",
@@ -479,13 +488,130 @@ describe("listPullRequests", () => {
     },
   );
 
+  test("reads that the body was edited and by which type of account", async () => {
+    const gh = fakeGh(
+      {},
+      prList([
+        prNode({
+          lastEditedAt: "2026-12-09T05:00:00Z",
+          editor: { __typename: "User", login: "alice" },
+        }),
+      ]),
+    );
+
+    const answer = await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(answer).toMatchObject({
+      value: { value: [{ bodyEdited: true, editorType: "User" }] },
+    });
+  });
+
+  test("reads that the body was edited when no editor is named", async () => {
+    const gh = fakeGh(
+      {},
+      prList([prNode({ lastEditedAt: "2026-12-09T05:00:00Z" })]),
+    );
+
+    const answer = await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(answer).toMatchObject({
+      value: { value: [{ bodyEdited: true, editorType: null }] },
+    });
+  });
+
+  test("reads that the title was changed and by which type of account", async () => {
+    const gh = fakeGh(
+      {},
+      prList([
+        prNode({
+          titleEvents: {
+            nodes: [
+              {
+                __typename: "RenamedTitleEvent",
+                actor: { __typename: "Bot", login: "helper" },
+              },
+            ],
+          },
+        }),
+      ]),
+    );
+
+    const answer = await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(answer).toMatchObject({
+      value: { value: [{ titleRenamed: true, titleRenamerType: "Bot" }] },
+    });
+  });
+
+  test("reads that the title was changed by an account that is gone", async () => {
+    const gh = fakeGh(
+      {},
+      prList([
+        prNode({
+          titleEvents: {
+            nodes: [{ __typename: "RenamedTitleEvent", actor: null }],
+          },
+        }),
+      ]),
+    );
+
+    const answer = await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(answer).toMatchObject({
+      value: { value: [{ titleRenamed: true, titleRenamerType: null }] },
+    });
+  });
+
+  test.each(["lastEditedAt", "titleEvents"])(
+    "fails when an entry has no %s",
+    async (field) => {
+      const { [field]: _field, ...without } = prNode();
+      const gh = fakeGh({}, prList([without]));
+
+      const answer = await reader(gh).listPullRequests("acme/web", FILTER);
+
+      expect(answer).toEqual(UNEXPECTED);
+    },
+  );
+
+  test("fails when an event of the title is not a change of the title", async () => {
+    const gh = fakeGh(
+      {},
+      prList([
+        prNode({ titleEvents: { nodes: [{ __typename: "LabeledEvent" }] } }),
+      ]),
+    );
+
+    const answer = await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(answer).toEqual(UNEXPECTED);
+  });
+
+  test("asks GraphQL for the last change of the title of each row", async () => {
+    const gh = fakeGh({}, prList([]));
+
+    await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(graphqlArgsOf()[3]).toContain(
+      "titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1)",
+    );
+  });
+
+  test("asks GraphQL for the time of the last edit", async () => {
+    const gh = fakeGh({}, prList([]));
+
+    await reader(gh).listPullRequests("acme/web", FILTER);
+
+    expect(graphqlArgsOf()[3]).toContain("lastEditedAt editor");
+  });
+
   test("asks GraphQL for the viewer-did-author flag, the editor and the head owner", async () => {
     const gh = fakeGh({}, prList([]));
 
     await reader(gh).listPullRequests("acme/web", FILTER);
 
     expect(graphqlArgsOf()[3]).toContain(
-      "viewerDidAuthor editor { __typename login }",
+      "viewerDidAuthor lastEditedAt editor { __typename login }",
     );
   });
 
@@ -769,7 +895,10 @@ describe("readPullRequest", () => {
           authorAssociation: "MEMBER",
           authorType: "User",
           viewerDidAuthor: false,
+          bodyEdited: false,
           editorType: null,
+          titleRenamed: false,
+          titleRenamerType: null,
           isCrossRepository: false,
           headOwner: "acme",
           head: "feat/reader",
@@ -1515,7 +1644,10 @@ describe("readPullRequestAuthor", () => {
           authorAssociation: "NONE",
           authorType: "User",
           viewerDidAuthor: false,
+          bodyEdited: false,
           editorType: null,
+          titleRenamed: false,
+          titleRenamerType: null,
           isCrossRepository: false,
           headOwner: "acme",
         },
@@ -1626,6 +1758,57 @@ describe("readPullRequestAuthor", () => {
 
     expect(answer).toEqual(UNEXPECTED);
   });
+
+  test("reads that the body was edited and the last change of the title", async () => {
+    const gh = fakeGh(
+      {},
+      standingAnswer({
+        lastEditedAt: "2026-12-09T05:00:00Z",
+        editor: { __typename: "User", login: "alice" },
+        titleEvents: {
+          nodes: [
+            {
+              __typename: "RenamedTitleEvent",
+              actor: { __typename: "Bot", login: "helper" },
+            },
+          ],
+        },
+      }),
+    );
+
+    const answer = await reader(gh).readPullRequestAuthor("acme/web", 7);
+
+    expect(answer).toMatchObject({
+      value: {
+        value: {
+          bodyEdited: true,
+          editorType: "User",
+          titleRenamed: true,
+          titleRenamerType: "Bot",
+        },
+      },
+    });
+  });
+
+  test.each(["lastEditedAt", "titleEvents"])(
+    "fails when GraphQL does not say %s",
+    async (field) => {
+      const { [field]: _field, ...without } = standing();
+      const gh = fakeGh(
+        {},
+        json({
+          data: {
+            viewer: { login: "me" },
+            repository: { pullRequest: without },
+          },
+        }),
+      );
+
+      const answer = await reader(gh).readPullRequestAuthor("acme/web", 7);
+
+      expect(answer).toEqual(UNEXPECTED);
+    },
+  );
 
   test("asks GraphQL who edited the pull request last", async () => {
     const gh = fakeGh({}, standingAnswer());
@@ -1791,7 +1974,10 @@ describe("listIssues", () => {
             authorAssociation: "NONE",
             authorType: "User",
             viewerDidAuthor: false,
+            bodyEdited: false,
             editorType: null,
+            titleRenamed: false,
+            titleRenamerType: null,
             labels: ["bug"],
             createdAt: "2026-12-08T01:00:00Z",
             updatedAt: "2026-12-08T02:00:00Z",
@@ -1801,6 +1987,53 @@ describe("listIssues", () => {
       },
     });
   });
+
+  test("reads the last edit of the body and the last change of the title", async () => {
+    const gh = fakeGh(
+      {},
+      issueList([
+        issueNode({
+          lastEditedAt: "2026-12-09T05:00:00Z",
+          editor: { __typename: "User", login: "dave" },
+          titleEvents: {
+            nodes: [
+              {
+                __typename: "RenamedTitleEvent",
+                actor: { __typename: "Bot", login: "helper" },
+              },
+            ],
+          },
+        }),
+      ]),
+    );
+
+    const answer = await reader(gh).listIssues("acme/web", FILTER);
+
+    expect(answer).toMatchObject({
+      value: {
+        value: [
+          {
+            bodyEdited: true,
+            editorType: "User",
+            titleRenamed: true,
+            titleRenamerType: "Bot",
+          },
+        ],
+      },
+    });
+  });
+
+  test.each(["lastEditedAt", "titleEvents"])(
+    "fails when an issue entry has no %s",
+    async (field) => {
+      const { [field]: _field, ...without } = issueNode();
+      const gh = fakeGh({}, issueList([without]));
+
+      const answer = await reader(gh).listIssues("acme/web", FILTER);
+
+      expect(answer).toEqual(UNEXPECTED);
+    },
+  );
 
   test("reads the type of the author and of the editor, and whether the user wrote it", async () => {
     const gh = fakeGh(
@@ -1964,7 +2197,10 @@ describe("readIssue", () => {
           authorAssociation: "MEMBER",
           authorType: "User",
           viewerDidAuthor: false,
+          bodyEdited: false,
           editorType: null,
+          titleRenamed: false,
+          titleRenamerType: null,
           labels: ["bug"],
           createdAt: "2026-12-08T01:00:00Z",
           updatedAt: "2026-12-08T02:00:00Z",
@@ -1978,6 +2214,32 @@ describe("readIssue", () => {
               createdAt: "2026-12-08T03:00:00Z",
             },
           ],
+        },
+      },
+    });
+  });
+
+  test("takes the edit of the body and the change of the title of the issue from GraphQL", async () => {
+    const gh = fakeGh(
+      json(issueDetail()),
+      standingAnswer({
+        lastEditedAt: "2026-12-09T05:00:00Z",
+        editor: null,
+        titleEvents: {
+          nodes: [{ __typename: "RenamedTitleEvent", actor: null }],
+        },
+      }),
+    );
+
+    const answer = await reader(gh).readIssue("acme/web", 9);
+
+    expect(answer).toMatchObject({
+      value: {
+        value: {
+          bodyEdited: true,
+          editorType: null,
+          titleRenamed: true,
+          titleRenamerType: null,
         },
       },
     });

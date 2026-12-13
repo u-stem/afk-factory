@@ -120,13 +120,38 @@ export function isTrustedItemAuthor(item: {
 /**
  * PR か Issue の本文を最後に編集した人が、人のアカウント以外かを答える。
  *
- * ボットや App が書き換えた本文とタイトルは、書いた人が信頼できても、渡さない。
+ * ボットや App が書き換えた本文は、書いた人が信頼できても、渡さない。
+ * 編集の日時があるのに、編集した人が読めないときも、人のアカウント以外として扱う。
+ * 編集した人の種類だけがあって、日時がないときも、同じである。
  * 人が編集したときは、渡す。他人の文を編集できるのは、書き込める人だけとみなす(確かめていない)。
+ * 見えるのは、最後に編集した人だけである。ボットの後に人が編集し直したときは、人の編集になる。
  *
- * @param editorType 最後に編集した人のアカウントの種類。編集した人がいなければ null。
+ * @param edit `bodyEdited` は、本文が編集されたことがあるか(`lastEditedAt` がある)。
+ *   `editorType` は、最後に編集した人のアカウントの種類。いなければ null。
  */
-export function isEditedByNonUser(editorType: string | null): boolean {
-  return editorType !== null && editorType !== USER_ACCOUNT_TYPE;
+export function isEditedByNonUser(edit: {
+  readonly bodyEdited: boolean;
+  readonly editorType: string | null;
+}): boolean {
+  if (edit.editorType === null) return edit.bodyEdited;
+  return edit.editorType !== USER_ACCOUNT_TYPE;
+}
+
+/**
+ * PR か Issue のタイトルを最後に変えた人が、人のアカウント以外かを答える。
+ *
+ * タイトルの変更は、本文の編集者(`isEditedByNonUser`)には現れない。変更の出来事を、別に読む。
+ * 変更の出来事があるのに、変えた人が読めないときは、人のアカウント以外として扱う。
+ * 変更がなければ、false。
+ *
+ * @param rename `titleRenamed` は、タイトルが変えられたことがあるか。
+ *   `titleRenamerType` は、最後に変えた人のアカウントの種類。読めなければ null。
+ */
+export function isRenamedByNonUser(rename: {
+  readonly titleRenamed: boolean;
+  readonly titleRenamerType: string | null;
+}): boolean {
+  return rename.titleRenamed && rename.titleRenamerType !== USER_ACCOUNT_TYPE;
 }
 
 /**

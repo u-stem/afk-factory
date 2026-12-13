@@ -24,6 +24,7 @@ import type { GithubReviewPullRequests } from "@/server/application/ports/github
 import {
   isEditedByNonUser,
   isForeignHead,
+  isRenamedByNonUser,
   isTrustedAuthor,
   isTrustedItemAuthor,
   trustedAssociationsText,
@@ -358,7 +359,8 @@ function trimIssue(
 
 // 会話の1件が、ファクトリーが、ユーザーの名前で投稿したものか。
 // ファクトリーが書いたレビューと返信は、エージェントの文で、書き込めない人の文を含みうる。
-// 下書きで残したレビューは、その PR を書いた人にも読める。後の実行に、ユーザーの文として戻さない。
+// 下書き(未送信)のレビューも、ファクトリーはユーザーのログインで読むので、後の実行に、ユーザーの文として戻りうる。戻さない。
+// 下書きが、ほかの人に見えるかは、GitHub の動きで、この読み取りでは確かめていない。
 function postedByFactory(
   item: { readonly author: string | null; readonly body: string },
   viewerLogin: string,
@@ -387,15 +389,25 @@ function withheldConversation(counts: string): string {
   return `${counts} were withheld, because they were written by ${UNTRUSTED_AUTHOR} or were posted by the factory under the name of the user who runs the factory.`;
 }
 
-// PR か Issue の、文(題と本文)とコードを、返さないかの判断。
-// 書いた人が信頼できなければ、どちらも返さない。信頼できても、人のアカウント以外が編集したなら文を、ブランチが、ほかの人のフォークにあれば、コードを返さない。
+// PR か Issue の、題と、本文と、コードを、返さないかの判断。
+// 書いた人が信頼できなければ、どれも返さない。
+// 信頼できても、本文を最後に編集したのが人のアカウント以外なら、本文を返さない。
+// 信頼できても、題を最後に変えたのが人のアカウント以外なら、題を返さない。
+// 信頼できても、ブランチが、ほかの人のフォークにあれば、コードを返さない。
+// 題と本文は、それぞれの証拠だけで決める。本文の編集者は題を、題の変更者は本文を、決めない。
 function judgeOrigin(
   item: ItemOrigin & AuthorStanding,
   head: HeadOrigin | null,
   viewerLogin: string,
 ) {
   const authorTrusted = isTrustedItemAuthor(item);
-  const editedByNonUser = authorTrusted && isEditedByNonUser(item.editorType);
+  const editedByNonUser = authorTrusted && isEditedByNonUser(item);
+  const renamedByNonUser =
+    authorTrusted &&
+    isRenamedByNonUser({
+      titleRenamed: item.titleRenamed,
+      titleRenamerType: item.titleRenamerType,
+    });
   const foreignHead =
     authorTrusted &&
     head !== null &&
@@ -403,14 +415,21 @@ function judgeOrigin(
   return {
     authorTrusted,
     editedByNonUser,
+    renamedByNonUser,
     foreignHead,
-    textWithheld: !authorTrusted || editedByNonUser,
+    titleWithheld: !authorTrusted || renamedByNonUser,
+    bodyWithheld: !authorTrusted || editedByNonUser,
     codeWithheld: !authorTrusted || foreignHead,
   };
 }
 
+// 本文を、人のアカウント以外が編集したときの理由。編集した人が読めないときも含む。
 const EDITED_BY_NON_USER =
-  "were last edited by an account that is not a user (a bot or an app)";
+  "was last edited by an account that is not a user (a bot or an app), or by an account that could not be read";
+
+// 題を、人のアカウント以外が変えたときの理由。変えた人が読めないときも含む。
+const RENAMED_BY_NON_USER =
+  "was last changed by an account that is not a user (a bot or an app), or by an account that could not be read";
 
 // 返さなかった題とブランチの名前を、一覧の結果に書く。
 function listingNotice(
@@ -435,7 +454,7 @@ function listedPullRequest(
   const judged = judgeOrigin(pullRequest, pullRequest, viewerLogin);
   return {
     ...withoutOrigins(pullRequest),
-    ...(judged.textWithheld ? { title: "", titleWithheld: true } : {}),
+    ...(judged.titleWithheld ? { title: "", titleWithheld: true } : {}),
     ...(judged.codeWithheld ? { head: "", headWithheld: true } : {}),
   };
 }
@@ -462,14 +481,24 @@ function listPullRequestsOf(
 
 // 判断に使った事実を除く。レビューする PR の行は、絞らずに返す。
 function withoutOrigins(pullRequest: PullRequestSummary): ListedPullRequest {
+  return withoutOriginFacts(pullRequest);
+}
+
+// 判断に使った事実(書いた人の種類、編集した人、ブランチの持ち主)を、結果から除く。
+function withoutOriginFacts<T extends ItemOrigin & Partial<HeadOrigin>>(
+  item: T,
+) {
   const {
     authorType: _authorType,
     viewerDidAuthor: _viewerDidAuthor,
+    bodyEdited: _bodyEdited,
     editorType: _editorType,
+    titleRenamed: _titleRenamed,
+    titleRenamerType: _titleRenamerType,
     isCrossRepository: _isCrossRepository,
     headOwner: _headOwner,
     ...visible
-  } = pullRequest;
+  } = item;
   return visible;
 }
 
@@ -478,13 +507,8 @@ function listIssuesOf(
   viewerLogin: string,
 ): Listing<"issues", ListedIssue> {
   const listed = issues.map((issue): ListedIssue => {
-    const {
-      authorType: _authorType,
-      viewerDidAuthor: _viewerDidAuthor,
-      editorType: _editorType,
-      ...visible
-    } = issue;
-    return judgeOrigin(issue, null, viewerLogin).textWithheld
+    const visible = withoutOriginFacts(issue);
+    return judgeOrigin(issue, null, viewerLogin).titleWithheld
       ? { ...visible, title: "", titleWithheld: true }
       : visible;
   });
@@ -499,17 +523,13 @@ function listIssuesOf(
 // 書き込める立場でない人の文を外した Issue を返す。
 // Issue を書いた人が信頼できないか、人のアカウント以外が編集したなら、題と本文も返さない。
 function issueFor(issue: IssueDetail, viewerLogin: string): TrimmedIssue {
-  const {
-    authorType: _authorType,
-    viewerDidAuthor: _viewerDidAuthor,
-    editorType: _editorType,
-    ...visible
-  } = issue;
+  const visible = withoutOriginFacts(issue);
   const judged = judgeOrigin(issue, null, viewerLogin);
   const comments = onlyTrusted(issue.comments, viewerLogin);
   const trimmed = trimIssue({
     ...visible,
-    ...(judged.textWithheld ? { title: "", body: "" } : {}),
+    ...(judged.titleWithheld ? { title: "" } : {}),
+    ...(judged.bodyWithheld ? { body: "" } : {}),
     comments: comments.kept,
   });
   const notices = [
@@ -520,7 +540,12 @@ function issueFor(issue: IssueDetail, viewerLogin: string): TrimmedIssue {
       : []),
     ...(judged.editedByNonUser
       ? [
-          `The title and the description of this issue were withheld, because they ${EDITED_BY_NON_USER}.`,
+          `The description of this issue was withheld, because it ${EDITED_BY_NON_USER}.`,
+        ]
+      : []),
+    ...(judged.renamedByNonUser
+      ? [
+          `The title of this issue was withheld, because it ${RENAMED_BY_NON_USER}.`,
         ]
       : []),
     ...(comments.withheld === 0
@@ -530,7 +555,8 @@ function issueFor(issue: IssueDetail, viewerLogin: string): TrimmedIssue {
   return {
     ...trimmed,
     withheldComments: comments.withheld,
-    ...(judged.textWithheld ? { titleWithheld: true, bodyWithheld: true } : {}),
+    ...(judged.titleWithheld ? { titleWithheld: true } : {}),
+    ...(judged.bodyWithheld ? { bodyWithheld: true } : {}),
     ...(notices.length === 0
       ? {}
       : { notice: [...notices, WITHHELD_FOLLOW_UP].join(" ") }),
@@ -558,20 +584,14 @@ function pullRequestFor(
   pullRequest: PullRequestDetail,
   viewerLogin: string,
 ): TrimmedPullRequest {
-  const {
-    authorType: _authorType,
-    viewerDidAuthor: _viewerDidAuthor,
-    editorType: _editorType,
-    isCrossRepository: _isCrossRepository,
-    headOwner: _headOwner,
-    ...visible
-  } = pullRequest;
+  const visible = withoutOriginFacts(pullRequest);
   const judged = judgeOrigin(pullRequest, pullRequest, viewerLogin);
   const comments = onlyTrusted(pullRequest.comments, viewerLogin);
   const reviews = onlyTrusted(pullRequest.reviews, viewerLogin);
   const trimmed = trimPullRequest({
     ...visible,
-    ...(judged.textWithheld ? { title: "", body: "" } : {}),
+    ...(judged.titleWithheld ? { title: "" } : {}),
+    ...(judged.bodyWithheld ? { body: "" } : {}),
     ...(judged.codeWithheld ? { head: "", files: [], checks: [] } : {}),
     comments: comments.kept,
     reviews: reviews.kept,
@@ -584,7 +604,12 @@ function pullRequestFor(
       : []),
     ...(judged.editedByNonUser
       ? [
-          `The title and the description of this pull request were withheld, because they ${EDITED_BY_NON_USER}.`,
+          `The description of this pull request was withheld, because it ${EDITED_BY_NON_USER}.`,
+        ]
+      : []),
+    ...(judged.renamedByNonUser
+      ? [
+          `The title of this pull request was withheld, because it ${RENAMED_BY_NON_USER}.`,
         ]
       : []),
     ...(judged.foreignHead
@@ -602,7 +627,8 @@ function pullRequestFor(
   ];
   return {
     ...trimmed,
-    ...(judged.textWithheld ? { titleWithheld: true, bodyWithheld: true } : {}),
+    ...(judged.titleWithheld ? { titleWithheld: true } : {}),
+    ...(judged.bodyWithheld ? { bodyWithheld: true } : {}),
     // 返さなかったファイルは、大きさで切った(`omittedFiles`)のではない。`filesWithheld` で伝える。
     ...(judged.codeWithheld
       ? {
