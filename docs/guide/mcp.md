@@ -373,6 +373,13 @@ MCP の入口から足した作業項目は、詳細の画面の属性に「追�
 - Issue から足した作業項目の追加元は、いつも `github_issue` です（[issues.md](./issues.md)）
   - MCP の入口は、元の Issue のリンクを返しません
   - 足した後の、元の Issue の変更の知らせ（`issue.changes`）も、返しません
+  - 一覧の行の印（`issueChanged`）も、返しません
+  - 変わったことは、人の出番（`issue_changed`）に出ます
+    - 返すのは、項目の名前と、本文が編集されたか（`bodyEdited`）と、新しいコメントの数（`newComments`）だけです
+    - 変わった本文も、コメントの文も、書いた人も、返しません
+    - 人の出番の `key` には、項目の ID と、確認済みにした時刻が入ります
+    - 時刻は、確認済みにしていなければ、作業項目にした時刻です
+    - 確認済みにする操作が、MCP の入口にないので、画面か `afkctl` で押します
 - PR から足した作業項目の追加元は、いつも `github_pull_request` です（[pull-request-reviews.md](./pull-request-reviews.md)）
   - MCP の入口は、元の PR のリンクを返しません
   - 種別 `review` は、MCP の入口から足せず、変えられません

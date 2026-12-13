@@ -184,6 +184,39 @@ describe("detailEntryOf", () => {
       detailEntryOf({ ...ENTRY_BASE, kind: "feature", status: "done" }),
     ).toBe("description");
   });
+
+  test("opens the runs of an item that waits to start when its Issue changed, where the notice is", () => {
+    expect(
+      detailEntryOf({ ...ENTRY_BASE, status: "todo", issueChanged: true }),
+    ).toBe("runs");
+  });
+
+  test("opens the description of an item that waits to start when its Issue did not change", () => {
+    expect(
+      detailEntryOf({ ...ENTRY_BASE, status: "todo", issueChanged: false }),
+    ).toBe("description");
+  });
+
+  test("opens the runs of a reported investigation when its Issue changed, as the notification does", () => {
+    expect(detailEntryOf({ ...ENTRY_BASE, issueChanged: true })).toBe("runs");
+  });
+
+  test("opens the runs of a done review when its Issue changed", () => {
+    expect(
+      detailEntryOf({
+        ...ENTRY_BASE,
+        kind: "review",
+        status: "done",
+        issueChanged: true,
+      }),
+    ).toBe("runs");
+  });
+
+  test("opens the result of a reported investigation whose Issue did not change", () => {
+    expect(detailEntryOf({ ...ENTRY_BASE, issueChanged: false })).toBe(
+      "result",
+    );
+  });
 });
 
 describe("resultViewOf", () => {

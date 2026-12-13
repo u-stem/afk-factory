@@ -7,6 +7,7 @@ import {
 } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
+import { pendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -56,7 +57,6 @@ import {
   wasUntouchedAtStop,
 } from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
-import { latestChangeAt } from "@/server/domain/issue-change";
 import {
   type IssueCloseState,
   issueCloseStateOf,
@@ -64,7 +64,6 @@ import {
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import {
-  FINISHED_WORK_ITEM_STATUSES,
   flowOf,
   followsPullRequest,
   type WorkItem,
@@ -234,23 +233,12 @@ function issueOf(
   };
 }
 
-// 確認済みにしていない、元の Issue の変化。終わった項目は、知らせない。
+// 確認済みにしていない、元の Issue の変化。知らせるかの決めは、一覧と人の出番と同じ関数にある。
 function changesOf(
   item: WorkItem,
   store: Pick<IssueIntakeStore, "findChanges">,
 ): NonNullable<WorkItemDetail["issue"]>["changes"] {
-  if (FINISHED_WORK_ITEM_STATUSES.some((status) => status === item.status)) {
-    return null;
-  }
-  const changes = store.findChanges(item.id);
-  const latestAt = changes === null ? null : latestChangeAt(changes);
-  return changes === null || latestAt === null
-    ? null
-    : {
-        bodyEditedAt: changes.bodyEditedAt,
-        newComments: changes.newComments,
-        latestAt,
-      };
+  return pendingIssueChanges(item.status, store.findChanges(item.id));
 }
 
 // 元の PR。PR から足したレビューの項目だけが持つ。

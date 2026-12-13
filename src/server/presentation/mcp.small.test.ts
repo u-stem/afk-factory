@@ -50,6 +50,7 @@ const SUMMARY: ListedWorkItem = {
   effectiveRepository: null,
   changeRequestQueued: false,
   pullRequestConflicting: false,
+  issueChanged: false,
   inputState: null,
   findingFixWait: null,
 };
@@ -273,6 +274,14 @@ const FACTORY: Factory = {
       kind: "pull_request_conflicting",
       workItemId: ID,
       title: "Add a work item",
+    },
+    {
+      key: `issue_changed:${ID}`,
+      kind: "issue_changed",
+      workItemId: ID,
+      title: "Add a work item",
+      bodyEdited: true,
+      newComments: 2,
     },
   ],
 };

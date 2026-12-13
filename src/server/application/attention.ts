@@ -1,4 +1,5 @@
 import { isAbortedRun } from "@/server/application/aborted-runs";
+import type { PendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
@@ -146,6 +147,24 @@ export type Attention =
       readonly kind: "pull_request_conflicting";
       readonly workItemId: string;
       readonly title: string;
+    }
+  | {
+      readonly key: string;
+      /**
+       * 終わっていない項目の、元の Issue が、足した後に変わった。本文が編集されたか、新しいコメントが付いた。
+       * 何も止まっていないので、知らせるだけである。作業項目の説明は、自動では変わらない。
+       * 鍵は、項目と、見張りの起点(確認済みにした時刻。なければ作業項目にした時刻)で決める。
+       * 確認済みにするまでの間に、さらに変わっても、起点は動かないので、鍵は変わらず、通知し直さない。
+       * 確認済みにして起点が進むたびに、鍵が変わる。次に変われば、新しい鍵で現れて、また知らせる。画面が、消えたことを見ていなくても、同じである。
+       * 変化の中身(本文も、コメントの文も、書いた人も)は載せない。ほかの人が書いた文を、通知に出さないため。載せるのは、本文の編集があったかと、新しいコメントの数だけである。
+       */
+      readonly kind: "issue_changed";
+      readonly workItemId: string;
+      readonly title: string;
+      /** 本文が編集されたか。文に書く。 */
+      readonly bodyEdited: boolean;
+      /** 新しいコメントの数。文に書く。100 に達したときは、それ以上ある。 */
+      readonly newComments: number;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -212,7 +231,7 @@ function isAcceptedStop(
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の12個である。
+ * 人の出番は、次の14種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
@@ -237,6 +256,9 @@ function isAcceptedStop(
  * - レビューの項目が、確認待ちである(`review_reported`)。
  *   項目が確認待ちを離れる(完了にするか、やり直す)と、現れなくなる
  *
+ * - 終わっていない項目の、元の Issue が、足した後に変わった(`issue_changed`)。
+ *   確認済みにするか、項目が終わると、現れなくなる
+ *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
  *
@@ -252,9 +274,11 @@ function isAcceptedStop(
  *   `heldReplies` は、返信の投稿を止めた依頼(`ReplyPostStore.listHeld`)。
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
+ *   `issueChanges` は、知らせる元の Issue の変化を持つ、終わっていない項目(`listPendingChangeItems`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果の順。
+ * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果、元の Issue の変化の順。
+ *   元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
@@ -269,6 +293,12 @@ export function listAttention(input: {
   readonly heldReplies: readonly HeldRequest[];
   readonly conflictingPullRequests: readonly ConflictingPullRequest[];
   readonly reportedRuns: readonly Run[];
+  readonly issueChanges: readonly {
+    readonly workItemId: string;
+    readonly changes: PendingIssueChanges;
+    /** 見張りの起点。鍵に使う。 */
+    readonly since: Date;
+  }[];
   readonly stops: Pick<InputRequestRepository, "findByRunId">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
@@ -437,6 +467,26 @@ export function listAttention(input: {
     ];
   });
 
+  // 鍵は、項目と、見張りの起点(エポックからのミリ秒)で決める。
+  // 起点は、確認済みにするたびに進み、確認済みにするまでの間は動かない。変化の数や時刻を入れると、確認済みにする前に変わるたび、通知し直してしまう。
+  // 項目だけで決めると、画面が消えたことを見ていない間に確認済みにして、また変わったとき、通知されない。
+  const issueChanged = input.issueChanges.flatMap(
+    ({ workItemId, changes, since }): Attention[] => {
+      const owner = input.workItems.findById(workItemId);
+      if (owner === undefined) return [];
+      return [
+        {
+          key: `issue_changed:${workItemId}:${since.getTime()}`,
+          kind: "issue_changed",
+          workItemId,
+          title: owner.title,
+          bodyEdited: changes.bodyEditedAt !== null,
+          newComments: changes.newComments,
+        },
+      ];
+    },
+  );
+
   return [
     ...idleAttention(
       input.idleReason,
@@ -452,5 +502,6 @@ export function listAttention(input: {
     ...heldReplies,
     ...conflicts,
     ...reported,
+    ...issueChanged,
   ];
 }

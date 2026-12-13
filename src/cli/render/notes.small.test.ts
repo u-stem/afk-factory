@@ -165,6 +165,38 @@ describe("rowNote", () => {
       "利用の上限に達しました · 14:05 に解除",
     ],
     [
+      "that the Issue changed, when the item has nothing else to say",
+      summary({ status: "todo", issueChanged: true }),
+      "元の Issue が変わりました",
+    ],
+    [
+      "that the Issue changed after the pull request of an item in review",
+      summary({
+        status: "in_review",
+        issueChanged: true,
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12 · 元の Issue が変わりました",
+    ],
+    [
+      "that the Issue changed after the phase of a running item",
+      summary({ status: "running", issueChanged: true, run: runSummary() }),
+      "実装 · 30 分 · 元の Issue が変わりました",
+    ],
+    [
+      "that the Issue changed after the reason that an item does not go on",
+      summary({
+        status: "failed",
+        issueChanged: true,
+        run: runSummary({ result: "failed", failureKind: "checks_failed" }),
+      }),
+      "検証が通りませんでした · 元の Issue が変わりました",
+    ],
+    [
       "nothing for a running item without a run",
       summary({ status: "running" }),
       undefined,
