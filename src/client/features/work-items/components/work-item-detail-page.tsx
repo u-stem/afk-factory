@@ -603,6 +603,8 @@ function OriginItemProperty({
 
 // 原因の項目と、見つかった不具合の、相手へのリンク。番号とタイトルがリンクで、状態を下の行に淡く添える。
 // タイトルは2行までで切る。ツールチップは付けない。全体は、リンク先の項目で読める。
+// タイトルは、あえて `Phrases` に通さない。値の列は、番号を除くと全角8文字ほどしかない。
+// 文節の切れ目でだけ折ると、1行目が短くなり、2行までに読めるタイトルが減る。
 // 行き先は説明のタブである。戻ったときは、このリンクがフォーカスを受ける(data-arrival-focus、use-focus-on-navigation.ts)。
 function LinkedItem({ link }: { link: NonNullable<WorkItemDetail["cause"]> }) {
   return (
