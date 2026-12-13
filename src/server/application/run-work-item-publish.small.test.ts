@@ -79,6 +79,7 @@ function setUp(options: Options = {}) {
   const diffFrom: string[] = [];
   const countReads: { from: string; to: string }[] = [];
   const logged: string[] = [];
+  const order: string[] = [];
   const finished: (RunChanges | undefined)[] = [];
   const scans: LeakScanInput[] = [];
   const symlinkReads: string[] = [];
@@ -96,6 +97,7 @@ function setUp(options: Options = {}) {
           return options.changes?.[from] ?? [];
         },
         treeDiff: async (_fullName, from, to) => {
+          order.push("treeDiff");
           countReads.push({ from, to });
           if (options.counts instanceof Error) throw options.counts;
           return options.counts?.[from] ?? [];
@@ -113,7 +115,10 @@ function setUp(options: Options = {}) {
           }));
         },
         isClean: async () => true,
-        branchHead: async () => HEAD,
+        branchHead: async () => {
+          order.push("branchHead");
+          return HEAD;
+        },
       },
       leaks: {
         scan: async (input) => {
@@ -124,7 +129,10 @@ function setUp(options: Options = {}) {
       },
       checkPushTarget: async () => ({ kind: "clear" }),
       pullRequests: {
-        push: async () => ({ ok: true, detail: "" }),
+        push: async () => {
+          order.push("push");
+          return { ok: true, detail: "" };
+        },
         create: async (input) => {
           created.push(input);
           return {
@@ -205,6 +213,7 @@ function setUp(options: Options = {}) {
     run,
     diffFrom,
     countReads,
+    order,
     logged,
     finished,
     scans,
@@ -384,6 +393,14 @@ describe("the summary of the changes", () => {
     expect(world.countReads).toEqual([{ from: START, to: HEAD }]);
   });
 
+  test("reads the diff before the last check of the branch, so that nothing new is awaited before the push", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.order).toEqual(["treeDiff", "branchHead", "push"]);
+  });
+
   test("counts a closing reference of the commit messages as a flag", async () => {
     const world = setUp({ messages: ["Fixes #12"] });
 
@@ -416,7 +433,7 @@ describe("the summary of the changes", () => {
     await world.run();
 
     expect(world.logged).toEqual([
-      "Failed to summarise the changes of run run-1: Error: git failed",
+      "Failed to read the diff of run run-1: Error: git failed",
     ]);
   });
 

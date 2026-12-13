@@ -983,7 +983,7 @@ describe("a revision run", () => {
         await world.start();
 
         expect(world.logged).toEqual([
-          "Failed to summarise the changes of run run-2: Error: git failed",
+          "Failed to read the diff of run run-2: Error: git failed",
         ]);
       });
 
@@ -4477,8 +4477,23 @@ describe("publishing a conflict resolution", () => {
       result: "succeeded",
       pushedSha: SEALED,
       finishedAt: NOW,
-      changeSummary: EMPTY_SUMMARY,
     });
+  });
+
+  test("records no change summary, because the verified head holds what landed on the default branch", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.changes[0]?.[2].run).not.toHaveProperty("changeSummary");
+  });
+
+  test("does not read the counted diff of the pull request", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.diffReads).toEqual([]);
   });
 
   test("asks the leak scan about the commits of the agent, after the merge commit, and not about the merge commit", async () => {

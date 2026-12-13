@@ -208,7 +208,7 @@ export function fakeContext(
       pullRequestConflicts: { set: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
-      logError: () => {},
+      logError: unused,
       readProductStage: unused,
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,
