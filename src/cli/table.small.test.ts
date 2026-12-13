@@ -34,6 +34,16 @@ describe("formatTable", () => {
     ]);
   });
 
+  test("pads the left of the last column when it is aligned right", () => {
+    const lines = formatTable([row("a", "9"), row("b", "16")], {
+      ...OPTIONS,
+      align: ["left", "right"],
+      flex: 0,
+    });
+
+    expect(lines).toEqual(["  a   9", "  b  16"]);
+  });
+
   test("does not leave a space at the end of a line", () => {
     const [line] = formatTable(
       [row("1", "a", "x"), row("2", "bbb", "")],

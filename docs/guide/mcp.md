@@ -51,6 +51,7 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 | `list_products`            | プロダクトの ID と名前と、リポジトリの名前を返す                                                    |
 | `get_factory_status`       | 自動進行の入切、動いているか、着手しない理由、人の出番になっているもの                              |
 | `get_metrics`              | 期間ごとの数字（PR の件数、人の手を入れずにマージした割合、費用など）。期間は日本時間の日付で絞れる |
+| `get_metrics_series`       | 期間を区切って、区切りごとの `get_metrics` の数字。推移を見るのに使う。日付は日本時間               |
 | `get_repeated_failures`    | 期間の中で繰り返している失敗（リポジトリと失敗の種類ごと）。期間は日本時間の日付で絞れる            |
 | `check_work_item`          | 足す前に、足りないものを確かめる。何も足さない。エージェントを1回起こすので、答えまで時間がかかる   |
 
@@ -153,6 +154,14 @@ Claude に、消す操作として伝わります。
   - 金額と時間の上限は、MCP の入口から変えられません
   - 期間は、日本時間の日付（`YYYY-MM-DD`）で絞ります
   - 暦にない日付と、`since` が `until` より後の指定は、入力の誤りです
+- `get_metrics_series` は、読むだけです
+  - 期間を `by`（`day` か `week`）の区切りに分け、区切りごとの数字を、古い順に返します
+  - `since` と `by` が要ります
+  - `until` を省くと、今日（日本時間）までです
+  - 区切りの切り方、数の上限、数字の意味は、[metrics.md](./metrics.md) の「区切りごとの数字」にあります
+  - 区切りの数字は、`get_metrics` の結果と同じ形です
+  - 上限を超える期間と、今日より後の `since` は、`errors` を添えた失敗です
+    - 暦にない日付と、`since` が `until` より後の指定は、`get_metrics` と同じく、入力の誤りです
 - `get_repeated_failures` は、読むだけです
   - 作業項目を作らず、何も変えません
   - 期間の決め方は、`get_metrics` と同じです

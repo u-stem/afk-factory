@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
-import { metrics, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
+import {
+  metrics,
+  metricsSeries,
+  NOW,
+  TIME_ZONE,
+} from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
-import { renderMetrics } from "@/cli/render/metrics";
+import { renderMetrics, renderMetricsSeries } from "@/cli/render/metrics";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -226,5 +231,38 @@ describe("renderMetrics", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
 
     expect(renderMetrics(metrics(), PERIOD, colored)[0]).toContain("\u001b[2m");
+  });
+});
+
+describe("renderMetricsSeries", () => {
+  test("lists a week bucket as a table, oldest first", () => {
+    expect(renderMetricsSeries(metricsSeries("week"), PLAIN)).toEqual([
+      "期間                      PR の件数  マージした  人の手を入れずにマージ  止まった割合  マージ1件あたりの費用",
+      "2026-12-01 〜 2026-12-07          4           3                   1 / 3         1 / 6                  $2.31",
+      "2026-12-08 〜 2026-12-10          0           0                   0 / 0         0 / 0                      —",
+    ]);
+  });
+
+  test("names a day bucket by its day", () => {
+    const lines = renderMetricsSeries(metricsSeries("day"), PLAIN);
+
+    expect(lines.slice(1).map((line) => line.slice(0, 10))).toEqual([
+      "2026-12-01",
+      "2026-12-08",
+    ]);
+  });
+
+  test("dims the header", () => {
+    const env: RenderEnv = { ...PLAIN, style: createStyle(true) };
+
+    expect(renderMetricsSeries(metricsSeries(), env)[0]).toContain("\u001b[2m");
+  });
+
+  test("aligns every row to the same width", () => {
+    const widths = renderMetricsSeries(metricsSeries(), PLAIN).map((line) =>
+      displayWidth(line),
+    );
+
+    expect(new Set(widths).size).toBe(1);
   });
 });

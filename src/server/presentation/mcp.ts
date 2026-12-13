@@ -9,6 +9,10 @@ import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-ite
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
+import {
+  MAX_SERIES_BUCKETS,
+  SERIES_STEPS,
+} from "@/server/domain/metrics-series";
 import { FULL_NAME_PATTERN } from "@/server/domain/repository-name";
 import {
   ADDABLE_KINDS,
@@ -22,8 +26,10 @@ import {
   finishedWorkItemsQuery,
   jstDay,
   metricsQuery,
+  metricsSeriesQuery,
   moveWorkItemBody,
   resumesAtOf,
+  seriesFailureErrors,
   toDetailResponse,
   toInvalidTypes,
   toIsoOrNull,
@@ -42,6 +48,7 @@ import {
   factoryStatus,
   finishedList,
   metrics,
+  metricsSeries,
   productList,
   readinessResult,
   repeatedFailures,
@@ -79,6 +86,7 @@ export type McpUseCases = Pick<
   | "listProducts"
   | "getFactory"
   | "getMetrics"
+  | "getMetricsSeries"
 > & {
   /** 繰り返している失敗。リポジトリと失敗の種類で分け、失敗した検証の名前は持たない。 */
   readonly getRepeatedFailuresByKind: GetRepeatedFailures;
@@ -346,6 +354,23 @@ const metricsInput = metricsQuery.safeExtend({
     .describe("Last day, YYYY-MM-DD in Japan time. Omit it for no end."),
 });
 
+// 区切った期間の数字の入力。形と日付の決まりは、API の問い合わせと同じ定義を使う。
+const metricsSeriesInput = metricsSeriesQuery.safeExtend({
+  since: jstDay.describe(
+    "First day of the first bucket, YYYY-MM-DD in Japan time.",
+  ),
+  until: jstDay
+    .optional()
+    .describe(
+      "Last day of the last bucket, YYYY-MM-DD in Japan time. Omit it to end today.",
+    ),
+  by: z
+    .enum(SERIES_STEPS)
+    .describe(
+      "Bucket size: day is one calendar day, week is 7 days counted from since.",
+    ),
+});
+
 // 一覧の絞り込み。状態は複数を渡せ、どれかに当たる項目を返す。
 const listInput = {
   status: z
@@ -514,6 +539,23 @@ function registerTools(
       respond(() =>
         success(metrics, useCases.getMetrics(jstPeriod(since, until))),
       ),
+  );
+
+  server.registerTool(
+    "get_metrics_series",
+    {
+      title: "Get metrics by bucket",
+      description: `Get the numbers of get_metrics for each of consecutive buckets of days, oldest first, to see a trend. Each bucket has since and until (both days included, Japan time) and metrics, which is what get_metrics returns for those two days. A day bucket is one calendar day. A week bucket is 7 days counted from since, not a calendar week; the last bucket ends at until and can be shorter. At most ${MAX_SERIES_BUCKETS} buckets: a longer range fails with an error on since. If until is omitted, the range ends today in Japan time; a since after today fails with an error on until. A number that cannot be computed is null.`,
+      inputSchema: metricsSeriesInput,
+      outputSchema: metricsSeries,
+      annotations: READ_ONLY,
+    },
+    (input) =>
+      respond(() => {
+        const result = useCases.getMetricsSeries(input);
+        if (result.ok) return success(metricsSeries, result.value);
+        return failure({ errors: seriesFailureErrors(result.reason) });
+      }),
   );
 
   server.registerTool(

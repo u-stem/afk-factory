@@ -18,6 +18,7 @@ import { createFindingFixProgress } from "@/server/application/finding-fix-progr
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
+import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import { createHoldWorkItem } from "@/server/application/hold-work-item";
@@ -72,6 +73,7 @@ import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
+import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 
 const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
@@ -138,6 +140,9 @@ beforeEach(async () => {
     onPullRequestReviewChanged: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
+  const getMetrics = createGetMetrics({
+    source: createSqliteMetricsSource(db),
+  });
   agentRun = async () => AGENT_ANSWER;
   app = createMcp({
     checkWorkItemReadiness: createCheckMcpWorkItemReadiness({
@@ -268,7 +273,11 @@ beforeEach(async () => {
       clock: systemClock,
     }),
     listProducts: createListProducts({ repository: productRepository }),
-    getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+    getMetrics,
+    getMetricsSeries: createGetMetricsSeries({
+      getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+      clock: systemClock,
+    }),
     getRepeatedFailuresByKind: createGetRepeatedFailures({
       source: createSqliteRepeatedFailureSource(db),
       grouping: { byCheck: false },
@@ -368,7 +377,7 @@ describe("the MCP entry with a real database", () => {
   test("connects with the SDK client and lists the tools", async () => {
     const { tools } = await client.listTools();
 
-    expect(tools).toHaveLength(21);
+    expect(tools).toHaveLength(22);
   });
 
   test("checks an item that is not added, listing what the factory and the agent found", async () => {
@@ -516,6 +525,22 @@ describe("the MCP entry with a real database", () => {
       humanInputTotal: 0,
       medianMsToPullRequest: null,
       medianMsInReview: null,
+    });
+  });
+
+  test("returns the buckets of a period with no pull request", async () => {
+    const result = await call("get_metrics_series", {
+      since: "2026-12-01",
+      until: "2026-12-09",
+      by: "week",
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      by: "week",
+      buckets: [
+        { since: "2026-12-01", until: "2026-12-07" },
+        { since: "2026-12-08", until: "2026-12-09" },
+      ],
     });
   });
 

@@ -26,6 +26,7 @@ import { createFindingFixProgress } from "@/server/application/finding-fix-progr
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
+import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -82,7 +83,11 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
+import {
+  githubIssues,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
@@ -104,6 +109,7 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { createApi } from "@/server/presentation/api";
+import { jstPeriod } from "@/server/presentation/jst-date";
 
 const HEADERS = { Host: "127.0.0.1:3000" };
 
@@ -210,6 +216,9 @@ beforeEach(() => {
   };
   createdRepositories = { created: [], templates: [] };
   const repository = createSqliteWorkItemRepository(db);
+  const getMetrics = createGetMetrics({
+    source: createSqliteMetricsSource(db),
+  });
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
@@ -519,7 +528,11 @@ beforeEach(() => {
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),
-    getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+    getMetrics,
+    getMetricsSeries: createGetMetricsSeries({
+      getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+      clock: systemClock,
+    }),
     getRepeatedFailures: createGetRepeatedFailures({
       source: createSqliteRepeatedFailureSource(db),
       grouping: { byCheck: true },
@@ -3780,5 +3793,101 @@ describe("assembled issue changes API", () => {
     const response = await acknowledge(crypto.randomUUID(), EDITED);
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe("assembled metrics series API", () => {
+  // 項目を足し、実行が作った PR を、その時刻にマージしたことにする。
+  async function addMergedPullRequest(runId: string, mergedAt: Date) {
+    const id = await addItem();
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: runId,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: `feature/afk-${runId}`,
+      startedAt: mergedAt,
+    });
+    createSqliteRunRepository(db).update(runId, {
+      result: "succeeded",
+      prNumber: 7,
+    });
+    db.insert(workItemStatusChanges)
+      .values({
+        workItemId: id,
+        runId,
+        fromStatus: "in_review",
+        toStatus: "done",
+        changedAt: mergedAt,
+        reason: "pr_merged",
+        actor: "factory",
+      })
+      .run();
+  }
+
+  // JST の 12/01 と 12/04 と 12/08 にマージした PR。12/04 は UTC では 12/03 の夜である。
+  async function addPullRequests() {
+    await addMergedPullRequest("run-1", new Date("2026-12-01T03:00:00.000Z"));
+    await addMergedPullRequest("run-2", new Date("2026-12-03T20:00:00.000Z"));
+    await addMergedPullRequest("run-3", new Date("2026-12-08T10:00:00.000Z"));
+  }
+
+  const PullRequestCounts = z.object({
+    buckets: z.array(
+      z.object({ metrics: z.object({ pullRequestCount: z.number() }) }),
+    ),
+  });
+
+  test("splits the pull requests of a range among the buckets", async () => {
+    await addPullRequests();
+
+    const body = PullRequestCounts.parse(
+      await get(
+        "/api/metrics/series?since=2026-12-01&until=2026-12-10&by=week",
+      ),
+    );
+
+    expect(
+      body.buckets.map((bucket) => bucket.metrics.pullRequestCount),
+    ).toEqual([2, 1]);
+  });
+
+  test("sums to the count of the whole range", async () => {
+    await addPullRequests();
+
+    const body = PullRequestCounts.parse(
+      await get("/api/metrics/series?since=2026-12-01&until=2026-12-10&by=day"),
+    );
+    const whole = z
+      .object({ pullRequestCount: z.number() })
+      .parse(await get("/api/metrics?since=2026-12-01&until=2026-12-10"));
+
+    expect(
+      body.buckets.reduce(
+        (sum, bucket) => sum + bucket.metrics.pullRequestCount,
+        0,
+      ),
+    ).toBe(whole.pullRequestCount);
+  });
+
+  test("gives each bucket the numbers of the same dates in GET /api/metrics", async () => {
+    await addPullRequests();
+
+    const body = await get(
+      "/api/metrics/series?since=2026-12-02&until=2026-12-08&by=week",
+    );
+
+    expect(body).toEqual({
+      by: "week",
+      buckets: [
+        {
+          since: "2026-12-02",
+          until: "2026-12-08",
+          metrics: await get("/api/metrics?since=2026-12-02&until=2026-12-08"),
+        },
+      ],
+    });
   });
 });

@@ -168,6 +168,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   // ファクトリー
   "GET /factory": both("get_factory_status"),
   "GET /metrics": both("get_metrics"),
+  "GET /metrics/series": both("get_metrics_series"),
   // 失敗の繰り返しの報告。読むだけで、何も書かず、作業項目も作らない。CLI と MCP の入口に出す。
   "GET /repeated-failures": both("get_repeated_failures"),
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
@@ -209,6 +210,7 @@ const API_USE_CASES: ApiUseCases = {
   listRepositoryCandidates: unused,
   getFactory: unused,
   getMetrics: unused,
+  getMetricsSeries: unused,
   getRepeatedFailures: unused,
   updateFactorySettings: unused,
   listRuns: unused,
@@ -347,6 +349,8 @@ const CALLS: Readonly<{
   listProducts: (api) => api.listProducts(),
   getFactory: (api) => api.getFactory(),
   getMetrics: (api) => api.getMetrics({ since: undefined, until: undefined }),
+  getMetricsSeries: (api) =>
+    api.getMetricsSeries({ since: "2026-12-01", until: undefined, by: "day" }),
   getRepeatedFailures: (api) =>
     api.getRepeatedFailures({ since: undefined, until: undefined }),
   setAutoRun: (api) => api.setAutoRun(true),

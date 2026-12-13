@@ -23,6 +23,7 @@ import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
+import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
 import type {
   GetProduct,
   ProductDetail,
@@ -95,6 +96,10 @@ import {
   ISSUE_LABEL_SUFFIX,
   type ProductIssueLabelFieldError,
 } from "@/server/domain/issue-label";
+import {
+  SERIES_STEPS,
+  type SplitFailure,
+} from "@/server/domain/metrics-series";
 import type { ProductFieldError } from "@/server/domain/product";
 import {
   readsVerdict,
@@ -155,6 +160,7 @@ export type ApiUseCases = {
   readonly listRepositoryCandidates: ListRepositoryCandidates;
   readonly getFactory: GetFactory;
   readonly getMetrics: GetMetrics;
+  readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
@@ -350,6 +356,36 @@ export const metricsQuery = z
       query.since <= query.until,
     { path: ["until"] },
   );
+
+// 期間の数字を区切って返す問い合わせ。始まりと区切る単位は必須で、終わりは省ける(省くと今日まで)。
+// 終わりを書いたときの、始まりが後の誤りは、`metricsQuery` と同じく終わりの欄の誤りにする。MCP の入口も、ツールの入力に使う。
+// 終わりを省いたときの、今日より後の始まりと、区切りの数の上限は、今日を知るユースケースが断る(`seriesFailureErrors`)。
+export const metricsSeriesQuery = z
+  .object({
+    since: jstDay,
+    until: jstDay.optional(),
+    by: z.enum(SERIES_STEPS),
+  })
+  .refine((query) => query.until === undefined || query.since <= query.until, {
+    path: ["until"],
+  });
+
+/**
+ * 区切りの数字を返せなかった理由を、400 の本文の誤りにする。
+ *
+ * 始まりが終わり(今日)より後なら終わりの欄、区切りが多すぎるなら始まりの欄の誤りにする。
+ *
+ * @param reason ユースケースが返した理由。
+ * @returns 400 の本文の `errors`。形の違いと同じ形にそろえる。
+ */
+export function seriesFailureErrors(reason: SplitFailure): InvalidType[] {
+  return [
+    {
+      field: reason === "since_after_until" ? "until" : "since",
+      code: "invalid_type",
+    },
+  ];
+}
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
@@ -1519,6 +1555,12 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .get("/metrics", queryParams(metricsQuery), (c) => {
       const { since, until } = c.req.valid("query");
       return c.json(useCases.getMetrics(jstPeriod(since, until)), 200);
+    })
+    .get("/metrics/series", queryParams(metricsSeriesQuery), (c) => {
+      const result = useCases.getMetricsSeries(c.req.valid("query"));
+      if (result.ok) return c.json(result.value, 200);
+      const errors = seriesFailureErrors(result.reason);
+      return c.json({ errors }, 400);
     })
     .get("/repeated-failures", queryParams(metricsQuery), (c) => {
       const { since, until } = c.req.valid("query");

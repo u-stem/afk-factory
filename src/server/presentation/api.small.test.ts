@@ -10,6 +10,7 @@ import {
 
 import { HTTPException } from "hono/http-exception";
 
+import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -323,6 +324,15 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     requestConflictResolution: () => ({ ok: true }),
     withdrawChangeRequest: () => ({ ok: true }),
     getMetrics: () => METRICS,
+    getMetricsSeries: () => ({
+      ok: true,
+      value: {
+        by: "day",
+        buckets: [
+          { since: "2026-12-06", until: "2026-12-06", metrics: METRICS },
+        ],
+      },
+    }),
     getRepeatedFailures: () => REPEATED_FAILURES,
     ...overrides,
   };
@@ -7311,6 +7321,96 @@ describe("GET /api/metrics", () => {
       body: { errors: [{ field, code: "invalid_type" }] },
     });
   });
+});
+
+describe("GET /api/metrics/series", () => {
+  test("returns the buckets with the numbers of each", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/metrics/series?since=2026-12-06&by=day",
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        by: "day",
+        buckets: [
+          { since: "2026-12-06", until: "2026-12-06", metrics: METRICS },
+        ],
+      },
+    });
+  });
+
+  test.each<[string, string, MetricsSeriesInput]>([
+    [
+      "an omitted end",
+      "?since=2026-12-01&by=week",
+      { since: "2026-12-01", until: undefined, by: "week" },
+    ],
+    [
+      "both days",
+      "?since=2026-12-01&until=2026-12-06&by=day",
+      { since: "2026-12-01", until: "2026-12-06", by: "day" },
+    ],
+  ])("hands the query to the use case (%s)", async (_case, query, expected) => {
+    const inputs: MetricsSeriesInput[] = [];
+    const useCases = fakeUseCases({
+      getMetricsSeries: (input) => {
+        inputs.push(input);
+        return { ok: true, value: { by: input.by, buckets: [] } };
+      },
+    });
+
+    await send(useCases, `/api/metrics/series${query}`);
+
+    expect(inputs).toEqual([expected]);
+  });
+
+  test.each([
+    ["no start", "?by=day", "since"],
+    ["no unit", "?since=2026-12-01", "by"],
+    ["a unit that is not offered", "?since=2026-12-01&by=month", "by"],
+    ["a start of the wrong shape", "?since=2026/12/01&by=day", "since"],
+    [
+      "an end that does not exist",
+      "?since=2026-01-01&until=2026-02-30&by=day",
+      "until",
+    ],
+    [
+      "a start after the end",
+      "?since=2026-12-07&until=2026-12-06&by=day",
+      "until",
+    ],
+  ])("rejects a bad query (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/metrics/series${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+
+  test.each([
+    ["too many buckets", "too_many_buckets", "since"],
+    ["a start after today", "since_after_until", "until"],
+  ] as const)(
+    "rejects what the use case refuses (%s)",
+    async (_case, reason, field) => {
+      const useCases = fakeUseCases({
+        getMetricsSeries: () => ({ ok: false, reason }),
+      });
+
+      const result = await send(
+        useCases,
+        "/api/metrics/series?since=2026-12-01&by=day",
+      );
+
+      expect(result).toEqual({
+        status: 400,
+        body: { errors: [{ field, code: "invalid_type" }] },
+      });
+    },
+  );
 });
 
 describe("GET /api/repeated-failures", () => {

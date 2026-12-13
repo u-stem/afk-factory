@@ -1,6 +1,7 @@
 import type { RenderEnv } from "@/cli/context";
 import { displayWidth } from "@/cli/lib/text";
-import type { Metrics } from "@/shared/api-types";
+import { formatTable } from "@/cli/table";
+import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import {
   REVIEW_FINDING_LABEL_TEXT,
@@ -9,6 +10,15 @@ import {
 
 // 出せない数字の印。
 const NONE = "—";
+
+// 期間の数字と、区切りの表の両方に出る数字の見出し。
+const LABEL = {
+  pullRequestCount: "PR の件数",
+  mergedCount: "マージした",
+  mergedUntouched: "人の手を入れずにマージ",
+  stoppedRuns: "止まった割合",
+  costUsdPerMerge: "マージ1件あたりの費用",
+} as const;
 
 // 見出しと値の間の、最も短い空白の数。
 const GAP = 2;
@@ -103,8 +113,8 @@ export function renderMetrics(
 ): string[] {
   const rows: Row[] = [
     row("期間", periodText(period)),
-    row("PR の件数", String(metrics.pullRequestCount)),
-    part("マージした", String(metrics.mergedCount)),
+    row(LABEL.pullRequestCount, String(metrics.pullRequestCount)),
+    part(LABEL.mergedCount, String(metrics.mergedCount)),
     part("閉じた", String(metrics.closedCount)),
     // `unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に別の行として足す。
     ...CLOSE_REASONS.map((reason) =>
@@ -118,7 +128,7 @@ export function renderMetrics(
       String(metrics.closeReasonCounts.unset),
     ),
     // 主な指標。人がコミットも修正依頼も足さずにマージした割合を、人のコミットだけで数える割合の上に置く。
-    row("人の手を入れずにマージ", ratioText(metrics.mergedUntouched)),
+    row(LABEL.mergedUntouched, ratioText(metrics.mergedUntouched)),
     row(
       "人がコミットを足さずにマージ",
       ratioText(metrics.mergedWithoutHumanCommits),
@@ -132,14 +142,14 @@ export function renderMetrics(
         ? NONE
         : metrics.averageFixCount.toFixed(1),
     ),
-    row("止まった割合", ratioText(metrics.stoppedRuns)),
+    row(LABEL.stoppedRuns, ratioText(metrics.stoppedRuns)),
     row("やり直した回数", String(metrics.retryCount)),
     row(
       "登録から PR までの時間の中央値",
       minutesText(metrics.medianMsToPullRequest),
     ),
     row("確認待ちの時間の中央値", minutesText(metrics.medianMsInReview)),
-    row("マージ1件あたりの費用", usdText(metrics.costUsdPerMerge)),
+    row(LABEL.costUsdPerMerge, usdText(metrics.costUsdPerMerge)),
     row(
       "マージ1件あたりの動いていた時間",
       minutesText(metrics.activeMsPerMerge),
@@ -152,4 +162,63 @@ export function renderMetrics(
     const label = line.part ? line.label : env.style.dim(line.label);
     return `${label}${pad}${line.value}`;
   });
+}
+
+// 割合の分子と分母を、そのまま書く。分母が 0 でも「0 / 0」と書き、その区切りに数える対象がなかったことを見せる。
+function fractionText({
+  numerator,
+  denominator,
+}: Metrics["stoppedRuns"]): string {
+  return `${numerator} / ${denominator}`;
+}
+
+/**
+ * 区切った期間の数字を、区切りごとの1行の表にする。
+ *
+ * 行は古い順に並べる。数字は、期間の数字(`renderMetrics`)と同じ意味で、同じ見出しを使う。
+ * 割合は「分子 / 分母」と書く。出せない費用は「—」にする。
+ *
+ * @param series 区切った期間の数字。
+ * @param env 端末の状態。
+ * @returns 出力する行。1行目は見出し。
+ */
+export function renderMetricsSeries(
+  series: MetricsSeries,
+  env: RenderEnv,
+): string[] {
+  const header = [
+    "期間",
+    LABEL.pullRequestCount,
+    LABEL.mergedCount,
+    LABEL.mergedUntouched,
+    LABEL.stoppedRuns,
+    LABEL.costUsdPerMerge,
+  ];
+  return formatTable(
+    [
+      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
+      ...series.buckets.map((bucket) => ({
+        cells: [
+          {
+            // 1日の区切りは、始まりの日だけで足りる。
+            text:
+              series.by === "day"
+                ? bucket.since
+                : `${bucket.since} 〜 ${bucket.until}`,
+          },
+          { text: String(bucket.metrics.pullRequestCount) },
+          { text: String(bucket.metrics.mergedCount) },
+          { text: fractionText(bucket.metrics.mergedUntouched) },
+          { text: fractionText(bucket.metrics.stoppedRuns) },
+          { text: usdText(bucket.metrics.costUsdPerMerge) },
+        ],
+      })),
+    ],
+    {
+      align: ["left", "right", "right", "right", "right", "right"],
+      flex: 0,
+      indent: "",
+      width: env.width,
+    },
+  );
 }

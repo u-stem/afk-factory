@@ -222,6 +222,12 @@ const METRICS: Metrics = {
   },
 };
 
+const SERIES_BUCKET = {
+  since: "2026-12-06",
+  until: "2026-12-06",
+  metrics: METRICS,
+};
+
 type Factory = Awaited<ReturnType<McpUseCases["getFactory"]>>;
 
 const FACTORY: Factory = {
@@ -379,6 +385,10 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["getMetrics", period]);
       return METRICS;
     },
+    getMetricsSeries: (input) => {
+      calls.push(["getMetricsSeries", input]);
+      return { ok: true, value: { by: input.by, buckets: [SERIES_BUCKET] } };
+    },
     getRepeatedFailuresByKind: (period) => {
       calls.push(["getRepeatedFailuresByKind", period]);
       return REPEATED_FAILURES;
@@ -500,6 +510,7 @@ const READ_ONLY_TOOLS = [
   "list_products",
   "get_factory_status",
   "get_metrics",
+  "get_metrics_series",
   "get_repeated_failures",
 ];
 // 何も作らず、消さないが、ファクトリーのエージェントを起こし、利用の枠と金額を使う。
@@ -786,6 +797,7 @@ describe("tools/list", () => {
       "list_products",
       "get_factory_status",
       "get_metrics",
+      "get_metrics_series",
       "get_repeated_failures",
       "add_work_item",
       "check_work_item",
@@ -929,6 +941,7 @@ describe("tools/list", () => {
         "reviews",
       ],
     ],
+    ["get_metrics_series", ["by", "buckets"]],
     ["get_repeated_failures", ["threshold", "groups"]],
     ["add_work_item", ["id"]],
     ["hold_work_item", ["ok"]],
@@ -946,6 +959,7 @@ describe("tools/list", () => {
     ["list_products", []],
     ["get_factory_status", []],
     ["get_metrics", []],
+    ["get_metrics_series", ["since", "by"]],
     ["get_repeated_failures", []],
     ["add_work_item", ["title"]],
     ["update_work_item", ["id"]],
@@ -1196,6 +1210,26 @@ describe("tools/call: the use case behind each tool", () => {
         [
           "getMetrics",
           { since: null, until: new Date("2026-12-06T15:00:00.000Z") },
+        ],
+      ],
+    ],
+    [
+      "get_metrics_series",
+      { since: "2026-12-01", by: "week" },
+      [
+        [
+          "getMetricsSeries",
+          { since: "2026-12-01", until: undefined, by: "week" },
+        ],
+      ],
+    ],
+    [
+      "get_metrics_series",
+      { since: "2026-12-01", until: "2026-12-06", by: "day" },
+      [
+        [
+          "getMetricsSeries",
+          { since: "2026-12-01", until: "2026-12-06", by: "day" },
         ],
       ],
     ],
@@ -2045,6 +2079,42 @@ describe("tools/call: results", () => {
     expect(result.structuredContent).toEqual(METRICS);
   });
 
+  test("returns the numbers of each bucket of a period", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_metrics_series", {
+      since: "2026-12-06",
+      by: "day",
+    });
+
+    expect(result.structuredContent).toEqual({
+      by: "day",
+      buckets: [SERIES_BUCKET],
+    });
+  });
+
+  test.each([
+    ["too_many_buckets", "since"],
+    ["since_after_until", "until"],
+  ] as const)(
+    "returns %s of get_metrics_series as an error on %s",
+    async (reason, field) => {
+      const { useCases } = fakeUseCases({
+        getMetricsSeries: () => ({ ok: false, reason }),
+      });
+
+      expect(
+        await failureOf(useCases, "get_metrics_series", {
+          since: "2026-01-01",
+          by: "day",
+        }),
+      ).toEqual({
+        isError: true,
+        body: { errors: [{ field, code: "invalid_type" }] },
+      });
+    },
+  );
+
   test("returns the failures that repeat in the period, without the name of a check", async () => {
     const { useCases } = fakeUseCases();
 
@@ -2568,6 +2638,18 @@ describe("tools/call: failures", () => {
       "a start after the end",
       "get_metrics",
       { since: "2026-12-06", until: "2026-12-01" },
+    ],
+    ["a series without a start", "get_metrics_series", { by: "day" }],
+    ["a series without a unit", "get_metrics_series", { since: "2026-12-01" }],
+    [
+      "a series by a unit that is not offered",
+      "get_metrics_series",
+      { since: "2026-12-01", by: "month" },
+    ],
+    [
+      "a series with a start after the end",
+      "get_metrics_series",
+      { since: "2026-12-06", until: "2026-12-01", by: "day" },
     ],
     ["a date in the wrong form", "get_repeated_failures", { since: "12/01" }],
     [
