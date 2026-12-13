@@ -1,6 +1,8 @@
 import {
   REVIEW_ROW_LABELS,
+  REVIEW_TILE_LABELS,
   reviewFindingRowLabel,
+  reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
 import {
   averageText,
@@ -19,7 +21,6 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   REVIEW_METRIC_LABELS,
-  reviewWithMustLabel,
 } from "@/shared/metrics-text";
 import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
 
@@ -30,8 +31,6 @@ export type StatTile = {
   readonly value: StatValue;
   /** 値の下の小さな行。なければ undefined。 */
   readonly detail: string | undefined;
-  /** 小さな行が、名前と数の2行に分かれるか。なら、どの幅でも、2行分の高さを残す。 */
-  readonly stackedDetail: boolean;
 };
 
 /** 明細の1行。 */
@@ -67,20 +66,17 @@ export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
       label: METRIC_LABELS.mergedUntouched,
       // 分母は、人のコミットを数えられたマージと、閉じた PR である。数えられなかったマージを含まないので、「終わった PR」とは書かない。
       ...ratioTile(metrics.mergedUntouched, "PR"),
-      stackedDetail: false,
     },
     {
       id: "stoppedRuns",
       label: METRIC_LABELS.stoppedRuns,
       ...ratioTile(metrics.stoppedRuns, "実行"),
-      stackedDetail: false,
     },
     {
       id: "medianMsInReview",
       label: METRIC_LABELS.medianMsInReview,
       value: durationParts(metrics.medianMsInReview),
       detail: undefined,
-      stackedDetail: false,
     },
     {
       id: "costUsdPerMerge",
@@ -89,7 +85,6 @@ export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
         cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
       // 値が「—」の数字には、小さな行を付けない。
       detail: cost === null ? undefined : `マージ ${metrics.mergedCount} 件`,
-      stackedDetail: false,
     },
   ];
 }
@@ -97,7 +92,8 @@ export function pullRequestTiles(metrics: Metrics): readonly StatTile[] {
 /**
  * 「レビュー」のタブの、画面の上に大きく並べる4つの数字を、並びの順に作る。
  *
- * 割合の分母は、指摘を数えたレビューである(`REVIEW_ROW_LABELS.findingBase`)。レビューの回数より小さいことがあるので、小さな行の名前で分母を言う。
+ * 割合の分母は、指摘を数えたレビューである。レビューの回数より小さいことがあるので、明細の「指摘を数えたレビュー」の行が、その数を言う。
+ * 小さな行は、「PR 8 / 12」と同じ形で、「レビュー 7 / 12」と書く。名前を短くして、狭い幅でも1行に収める。
  *
  * @param metrics 期間の数字。
  * @returns 4つの数字。
@@ -111,7 +107,6 @@ export function reviewTiles(metrics: Metrics): readonly StatTile[] {
       label: REVIEW_METRIC_LABELS.count,
       value: [{ text: String(reviews.count), kind: "amount" }],
       detail: undefined,
-      stackedDetail: false,
     },
     {
       id: "costUsdPerReview",
@@ -119,24 +114,16 @@ export function reviewTiles(metrics: Metrics): readonly StatTile[] {
       value:
         cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
       detail: undefined,
-      stackedDetail: false,
     },
     {
       id: "withoutFindings",
-      label: REVIEW_METRIC_LABELS.withoutFindings,
-      // 名前が長く、数が名前の続きで折り返すと、数の桁(9 / 52 と 19 / 52)で行の数が替わる。名前と数を、いつも2行に分ける。
-      ...ratioTile(
-        reviews.withoutFindings,
-        REVIEW_ROW_LABELS.findingBase,
-        true,
-      ),
-      stackedDetail: true,
+      label: REVIEW_TILE_LABELS.withoutFindings,
+      ...ratioTile(reviews.withoutFindings, REVIEW_TILE_LABELS.ratioNoun),
     },
     {
       id: "withMust",
-      label: reviewWithMustLabel(),
-      ...ratioTile(reviews.withMust, REVIEW_ROW_LABELS.findingBase, true),
-      stackedDetail: true,
+      label: reviewWithMustTileLabel(),
+      ...ratioTile(reviews.withMust, REVIEW_TILE_LABELS.ratioNoun),
     },
   ];
 }

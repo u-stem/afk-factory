@@ -58,13 +58,11 @@ function percent({ numerator, denominator }: Ratio): number {
  *
  * @param ratio 割合の分子と分母。
  * @param noun 数えたものの名前(「PR」「実行」)。小さな行に出す。数の途中では改行しない。
- * @param stacked true なら、名前と数を、改行(`\n`)で2行に分ける。名前が長く、数が名前の続きで折り返すと、数の桁で行の数が替わるとき。
  * @returns 大きな値と、小さな行(なければ undefined)。
  */
 export function ratioTile(
   ratio: Ratio,
   noun: string,
-  stacked = false,
 ): {
   readonly value: StatValue;
   readonly detail: string | undefined;
@@ -84,7 +82,7 @@ export function ratioTile(
       { text: String(percent(ratio)), kind: "amount" },
       { text: "%", kind: "unit" },
     ],
-    detail: `${noun}${stacked ? "\n" : " "}${unbreakable(countText(ratio))}`,
+    detail: `${noun} ${unbreakable(countText(ratio))}`,
   };
 }
 

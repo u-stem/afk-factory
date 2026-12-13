@@ -115,8 +115,8 @@ describe("reviewTiles", () => {
     expect(reviewTiles(metrics()).map((tile) => tile.label)).toEqual([
       "レビューの回数",
       "レビュー1回あたりの費用",
-      "指摘のないレビューの割合",
-      "MUST のあるレビューの割合",
+      "指摘のないレビュー",
+      "MUST のあるレビュー",
     ]);
   });
 
@@ -147,7 +147,7 @@ describe("reviewTiles", () => {
     const tile = reviewTiles(metrics({ reviews: reviews() }))[2];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "58%",
-      "指摘を数えたレビュー\n7\u00a0/\u00a012",
+      "レビュー 7\u00a0/\u00a012",
     ]);
   });
 
@@ -155,7 +155,7 @@ describe("reviewTiles", () => {
     const tile = reviewTiles(metrics({ reviews: reviews() }))[3];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "42%",
-      "指摘を数えたレビュー\n5\u00a0/\u00a012",
+      "レビュー 5\u00a0/\u00a012",
     ]);
   });
 
@@ -166,7 +166,7 @@ describe("reviewTiles", () => {
     const tile = reviewTiles(metrics({ reviews: small }))[2];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "1 / 3",
-      "指摘を数えたレビュー",
+      "レビュー",
     ]);
   });
 
@@ -261,10 +261,17 @@ describe("pullRequestDetails", () => {
   });
 
   test("does not repeat a number of the headline tiles", () => {
-    const tileLabels = pullRequestTiles(metrics()).map((tile) => tile.label);
+    // 見出しの数字の値が、行の値に現れないことを、数字ごとに違う値で確かめる。名前では比べない。
+    const m = metrics({
+      mergedUntouched: { numerator: 22, denominator: 36 },
+      stoppedRuns: { numerator: 11, denominator: 48 },
+      medianMsInReview: (26 * 60 + 12) * 60_000,
+      costUsdPerMerge: 3.87,
+    });
+    const shown = ["61%", "22 / 36", "23%", "11 / 48", "1 日 2 時間", "$3.87"];
     expect(
-      rowsOf(pullRequestDetails(metrics())).filter((row) =>
-        tileLabels.includes(row.label),
+      rowsOf(pullRequestDetails(m)).filter((row) =>
+        shown.some((text) => row.value.includes(text)),
       ),
     ).toEqual([]);
   });
@@ -339,11 +346,33 @@ describe("reviewDetails", () => {
   });
 
   test("does not repeat a number of the headline tiles", () => {
-    const tileLabels = reviewTiles(metrics()).map((tile) => tile.label);
+    // 見出しの数字の値が、行の値に現れないことを、数字ごとに違う値で確かめる。名前では比べない。
+    // 分母(23)は、「指摘を数えたレビュー」の行の値で、見出しの数字の値ではない。
+    const m = metrics({
+      reviews: reviews({
+        count: 4321,
+        costUsdPerReview: 7.77,
+        withoutFindings: { numerator: 17, denominator: 23 },
+        withMust: { numerator: 9, denominator: 23 },
+      }),
+    });
+    const shown = ["4321", "$7.77", "74%", "17 / 23", "39%", "9 / 23"];
     expect(
-      rowsOf(reviewDetails(metrics())).filter((row) =>
-        tileLabels.includes(row.label),
+      rowsOf(reviewDetails(m)).filter((row) =>
+        shown.some((text) => row.value.includes(text)),
       ),
     ).toEqual([]);
+  });
+
+  test("keeps the base of the ratios as a row", () => {
+    const m = metrics({
+      reviews: reviews({
+        withoutFindings: { numerator: 17, denominator: 23 },
+        withMust: { numerator: 9, denominator: 23 },
+      }),
+    });
+    expect(
+      rowsOf(reviewDetails(m)).find((row) => row.id === "finding.base")?.value,
+    ).toBe("23");
   });
 });

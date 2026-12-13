@@ -14,7 +14,6 @@ const TILES: readonly StatTile[] = [
     label: "止まった割合",
     value: [{ text: "34", kind: "amount" }],
     detail: undefined,
-    stackedDetail: false,
   },
 ];
 

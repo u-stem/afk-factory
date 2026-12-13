@@ -13,7 +13,6 @@ const WITH_DETAIL: StatTile = {
     { text: "%", kind: "unit" },
   ],
   detail: "11 / 32",
-  stackedDetail: false,
 };
 
 const WITHOUT_DETAIL: StatTile = {
@@ -21,27 +20,9 @@ const WITHOUT_DETAIL: StatTile = {
   label: "確認待ちの時間の中央値",
   value: [{ text: "—", kind: "none" }],
   detail: undefined,
-  stackedDetail: false,
 };
 
-const STACKED: StatTile = { ...WITH_DETAIL, stackedDetail: true };
-
 describe("StatTiles", () => {
-  test("keeps the height of two lines under the value when the line is stacked", () => {
-    const html = renderToStaticMarkup(<StatTiles tiles={[STACKED]} />);
-    expect(html).toContain("min-h-10");
-  });
-
-  test("breaks the line under the value where the text says so when it is stacked", () => {
-    const html = renderToStaticMarkup(<StatTiles tiles={[STACKED]} />);
-    expect(html).toContain("whitespace-pre-line");
-  });
-
-  test("keeps the height of one line when the line is not stacked", () => {
-    const html = renderToStaticMarkup(<StatTiles tiles={[WITH_DETAIL]} />);
-    expect(html).not.toContain("min-h-10");
-  });
-
   test("pairs each label with its value in a description list", () => {
     const html = renderToStaticMarkup(<StatTiles tiles={[WITH_DETAIL]} />);
     expect(html).toContain("<dt");

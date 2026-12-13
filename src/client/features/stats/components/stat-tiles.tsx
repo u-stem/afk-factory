@@ -1,7 +1,6 @@
 import { Phrases } from "@/client/components/phrases";
 import type { StatValue } from "@/client/features/stats/lib/stat-format";
 import type { StatTile } from "@/client/features/stats/lib/stats-view";
-import { cn } from "@/client/lib/utils";
 
 // 数は大きく、単位は小さく控えめにする。出せない数字の印は、控えめな色の細い字にする。
 // 単位の後ろに続く数との間は、単位の右の余白で空ける。
@@ -35,7 +34,6 @@ function ValueText({ value }: { value: StatValue }) {
  * 数字は1つの枠に収め、細い線で区切る。広い幅では1行に4つ、狭い幅では2行に2つずつ並ぶ。
  * 名前と値と小さな行は、同じ行の数字どうしで、上下の位置をそろえる(`subgrid`)。名前が折り返しても、値が動かない。
  * 小さな行は、なくても高さを残す。期間を替えたときに、下の節が動かないようにするため。
- * 名前と数を2行に分ける小さな行(`stackedDetail`)は、どの幅でも2行分の高さを残す。数が出る期間と出ない期間で、高さが替わらないようにするため。
  */
 export function StatTiles({ tiles }: { tiles: readonly StatTile[] }) {
   return (
@@ -56,10 +54,7 @@ export function StatTiles({ tiles }: { tiles: readonly StatTile[] }) {
           {/* 小さな行がなくても、行の高さは残す。中身がないので、読み上げからは外す。 */}
           <dd
             aria-hidden={tile.detail === undefined ? true : undefined}
-            className={cn(
-              "mt-0.5 min-h-5 text-[13px] leading-5 text-muted-foreground tabular-nums",
-              tile.stackedDetail && "min-h-10 whitespace-pre-line",
-            )}
+            className="mt-0.5 min-h-5 text-[13px] leading-5 text-muted-foreground tabular-nums"
           >
             {tile.detail}
           </dd>
