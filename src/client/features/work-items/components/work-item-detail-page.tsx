@@ -1484,6 +1484,9 @@ function WorkItemDetailView({
                 itemKind={item.kind}
                 currentPrUrl={pullRequest?.url ?? null}
                 originNumber={item.originItem?.number ?? null}
+                shownStopId={
+                  shownInputRequest(item.status, item.inputRequest)?.id ?? null
+                }
                 now={now}
               />
             </>

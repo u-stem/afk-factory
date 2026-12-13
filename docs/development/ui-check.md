@@ -182,6 +182,9 @@
   - 変更不要で完了にした項目（`noChangeDone`、store-api）は、知らせの帯に完了の理由が写る
     - 状況のタブ（`/items/:no-change-done-id/runs`）で撮る
     - `unchangedStop` と同じ止まり方をした後に、流し方が、画面と同じ API で完了にする
+    - 止まりの回に、最後の文を作業ログで読むリンクの1行が写る
+      - カードは消えているので、リンクを出す条件に当たる
+      - 同じ止まり方の `unchangedStop` では、カードが出ているので、リンクは写らない
   - 同じ止まり方をする、GitHub の Issue から足した項目が、2つある
     - どちらも、store-api の Issue（`ISSUE_STOP_ITEMS`、`tools/ui-check/seed.ts`）である
     - `issueUnchangedStop` は、カードに「元の Issue も閉じる」が写る

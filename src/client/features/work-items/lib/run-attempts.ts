@@ -14,7 +14,7 @@ import {
 } from "@/client/features/work-items/lib/run-summary";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import { REVIEW_POST_LABEL, reviewPostFacts } from "@/shared/review-post-text";
-import { FAILURE_LABELS } from "@/shared/run-labels";
+import { FAILURE_LABELS, isStopRun } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
 export const QUEUED_ATTEMPT_ID = "queued";
@@ -85,6 +85,29 @@ export function isAttemptExpandable(
     kind === "investigation" ||
     kind === "review"
   );
+}
+
+/** 止まりの回の中身に置く、作業ログの最後の文へのリンクの文。作業ログの側の「最後の文を状況のタブで読む」と対になる。 */
+export const STOP_MESSAGE_LINK_TEXT =
+  "エージェントが最後に書いた文を作業ログで読む";
+
+/**
+ * 止まりの回の中身に、作業ログの最後の文へのリンクを置くか。
+ *
+ * 止まった回が進まなかった理由は、エージェントの最後の文であり、状況のタブが伝える理由に当たる。
+ * 全文は作業ログの1か所に置き、状況のタブには、そこへのリンクの1行だけを置く。
+ * 入力待ちのカードが、その止まりの文を全文で出している間は、すぐ上に全文があるので置かない。
+ *
+ * @param run 回の結果と、止まった止まり。止まらなかった回は null。
+ * @param shownStopId 入力待ちのカードが見せている止まりの ID。出ていなければ null(`shownInputRequest`)。
+ */
+export function stopMessageLinkOf(
+  run: Pick<Run, "result" | "inputRequest">,
+  shownStopId: string | null,
+): boolean {
+  const stop = run.inputRequest;
+  if (stop === null || !isStopRun(run)) return false;
+  return stop.hasAgentMessage && stop.id !== shownStopId;
 }
 
 /**
