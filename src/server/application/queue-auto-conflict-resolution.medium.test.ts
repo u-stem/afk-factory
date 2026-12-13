@@ -436,6 +436,7 @@ describe("the comments of a failed run", () => {
       diffHunk: null,
       commitOid: null,
       outdated: false,
+      inForeignThread: false,
       commentedAt: AT,
     },
     body: "Rename the helper.",

@@ -293,6 +293,39 @@ describe("findSeen", () => {
   });
 });
 
+describe("findFactoryPosted", () => {
+  function ledger(kind: string, nodeId: string, disposition: string) {
+    addReview("9", { createdAt: NOW, postState: null });
+    db.run(
+      sql`INSERT INTO github_comments (kind, github_node_id, origin_run_id, disposition, seen_at) VALUES (${kind}, ${nodeId}, 'run-9', ${disposition}, ${NOW.getTime()})`,
+    );
+  }
+
+  test("returns the replies that the factory posted in a thread", () => {
+    ledger("review_comment", "reply-1", "factory_posted");
+
+    expect(store.findFactoryPosted(["reply-1", "reply-2"])).toEqual(
+      new Set(["reply-1"]),
+    );
+  });
+
+  test("does not return a comment that the factory took in or skipped", () => {
+    ledger("review_comment", "reply-1", "ingested");
+
+    expect(store.findFactoryPosted(["reply-1"])).toEqual(new Set());
+  });
+
+  test("does not return a comment of another kind", () => {
+    ledger("issue_comment", "reply-1", "factory_posted");
+
+    expect(store.findFactoryPosted(["reply-1"])).toEqual(new Set());
+  });
+
+  test("returns nothing for no ids", () => {
+    expect(store.findFactoryPosted([])).toEqual(new Set());
+  });
+});
+
 describe("record", () => {
   test("keeps what was decided for a counted reply", () => {
     addReview("1", { createdAt: NOW });

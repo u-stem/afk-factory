@@ -164,7 +164,10 @@ export function createSqliteCommentIntakeStore(
           if (fresh.length === 0) return { kind: "none" };
           if (queued !== undefined) {
             appendEntries(tx, queued.id, fresh);
-            return { kind: "appended", count: fresh.length };
+            return {
+              kind: "appended",
+              nodeIds: fresh.map((entry) => entry.github.nodeId),
+            };
           }
           insertRequest(tx, {
             id: input.newRequest.id,
@@ -173,7 +176,10 @@ export function createSqliteCommentIntakeStore(
             requestedAt: input.newRequest.requestedAt,
             entries: [...input.carried, ...fresh],
           });
-          return { kind: "created", count: fresh.length };
+          return {
+            kind: "created",
+            nodeIds: fresh.map((entry) => entry.github.nodeId),
+          };
         },
         { behavior: "immediate" },
       );

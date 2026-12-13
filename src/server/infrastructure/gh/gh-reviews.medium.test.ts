@@ -516,9 +516,11 @@ function input(overrides: Record<string, unknown> = {}) {
     repository: "acme/blog",
     number: 7,
     commitId: SHA,
-    body: "[自動返信]\ntext",
+    body: "<!-- afk-factory -->\ntext",
     draft: false,
-    comments: [{ path: "src/a.ts", line: 3, body: "[自動返信]\nlook" }],
+    comments: [
+      { path: "src/a.ts", line: 3, body: "<!-- afk-factory -->\nlook" },
+    ],
     ...overrides,
   };
 }
@@ -545,14 +547,14 @@ describe("createReview", () => {
       ],
       {
         commit_id: SHA,
-        body: "[自動返信]\ntext",
+        body: "<!-- afk-factory -->\ntext",
         event: "COMMENT",
         comments: [
           {
             path: "src/a.ts",
             line: 3,
             side: "RIGHT",
-            body: "[自動返信]\nlook",
+            body: "<!-- afk-factory -->\nlook",
           },
         ],
       },
@@ -574,7 +576,10 @@ describe("createReview", () => {
   test("sends no comments and no commit when there are none", async () => {
     await created({ stdout: CREATED }, { comments: [], commitId: null });
 
-    expect(stdin()).toEqual({ body: "[自動返信]\ntext", event: "COMMENT" });
+    expect(stdin()).toEqual({
+      body: "<!-- afk-factory -->\ntext",
+      event: "COMMENT",
+    });
   });
 
   test("returns the review that GitHub wrote", async () => {
