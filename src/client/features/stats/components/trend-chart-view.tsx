@@ -35,7 +35,7 @@ export type ChartHandlers = {
  * 高さは固定する。期間を替えたときに、下の節が動かないようにするため。
  * 棒の上の読み出しの行は、高さを残す。区切りを選んだときに、グラフが動かないようにするため。
  * グラフは、Tab の止まり先1つで、左右の矢印キーで区切りを選ぶ。指したときと、押したときも、その区切りの枠を選ぶ。
- * 見た目の部分は読み上げから外し、同じ数を、画面に出ない表で伝える。
+ * 見た目の部分は読み上げから外し、同じ数を、画面に出ない表で伝える。表は、位置の基準にするため、`figure` を `relative` にし、ブロックの箱で包んで隠す。
  * 終わった PR がない期間は、表を置かず、棒の代わりに文を出す。選べもしない。凡例は、高さを残して見えなくする。
  *
  * @param model 棒グラフの形。
@@ -53,7 +53,7 @@ export function TrendChartView({
 }) {
   const bar = selected === undefined ? undefined : model.bars[selected];
   return (
-    <figure className="pt-4">
+    <figure className="relative pt-4">
       {/* 選んだ区切りの読み出し。何も選んでいないときも、高さを残す。狭い幅では2行になる。 */}
       <p
         aria-live="polite"
@@ -192,25 +192,28 @@ export function TrendChartView({
         </li>
       </ul>
       {!model.empty && (
-        <table className="sr-only">
-          <caption>区切りごとに終わった PR の数</caption>
-          <thead>
-            <tr>
-              <th scope="col">期間</th>
-              <th scope="col">終わった PR</th>
-              <th scope="col">{UNTOUCHED_LEGEND}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {model.bars.map((item) => (
-              <tr key={item.since}>
-                <th scope="row">{item.label}</th>
-                <td>{item.ended}</td>
-                <td>{item.untouched}</td>
+        // 表は、表示が table なので、sr-only の 1px の大きさを守らない。ブロックの箱で包み、そこで隠す。
+        <div className="sr-only">
+          <table>
+            <caption>区切りごとに終わった PR の数</caption>
+            <thead>
+              <tr>
+                <th scope="col">期間</th>
+                <th scope="col">終わった PR</th>
+                <th scope="col">{UNTOUCHED_LEGEND}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {model.bars.map((item) => (
+                <tr key={item.since}>
+                  <th scope="row">{item.label}</th>
+                  <td>{item.ended}</td>
+                  <td>{item.untouched}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </figure>
   );

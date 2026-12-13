@@ -103,6 +103,18 @@ describe("TrendChartView", () => {
     );
   });
 
+  test("hides the table through a block wrapper", () => {
+    expect(render(SERIES)).toContain('<div class="sr-only"><table>');
+  });
+
+  test("does not give the hiding class to the table itself", () => {
+    expect(render(SERIES)).not.toContain('<table class="sr-only"');
+  });
+
+  test("anchors the hidden table inside the chart", () => {
+    expect(render(SERIES)).toContain('<figure class="relative pt-4">');
+  });
+
   test("leaves out the untouched part of a bar that has none", () => {
     const html = render({
       by: "day",

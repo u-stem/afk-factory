@@ -5,6 +5,7 @@ import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import {
   CLOSE_REASON_UNSET_LABEL,
+  closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
 } from "@/shared/metrics-text";
@@ -115,12 +116,12 @@ export function renderMetrics(
     // `unset` は人が選んだ理由ではなく、`CLOSE_REASONS` にないので、並びの後に別の行として足す。
     ...CLOSE_REASONS.map((reason) =>
       part(
-        `閉じた理由: ${CLOSE_REASON_LABELS[reason]}`,
+        closeReasonRowLabel(CLOSE_REASON_LABELS[reason]),
         String(metrics.closeReasonCounts[reason]),
       ),
     ),
     part(
-      `閉じた理由: ${CLOSE_REASON_UNSET_LABEL}`,
+      closeReasonRowLabel(CLOSE_REASON_UNSET_LABEL),
       String(metrics.closeReasonCounts.unset),
     ),
     // 主な指標。人がコミットも修正依頼も足さずにマージした割合を、人のコミットだけで数える割合の上に置く。

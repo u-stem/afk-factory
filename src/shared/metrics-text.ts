@@ -25,5 +25,16 @@ export const METRIC_LABELS = {
 /** 閉じた PR のうち、閉じた理由をまだ選んでいないものの名前。選んだ理由の名前は `CLOSE_REASON_LABELS` にある。 */
 export const CLOSE_REASON_UNSET_LABEL = "まだ選んでいない";
 
+/**
+ * 閉じた PR の、理由ごとの数の行の名前を作る。
+ * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ *
+ * @param reasonLabel 理由の表示名。選んだ理由は `CLOSE_REASON_LABELS`、選んでいないものは `CLOSE_REASON_UNSET_LABEL` にある。
+ * @returns 行の名前。
+ */
+export function closeReasonRowLabel(reasonLabel: string): string {
+  return `閉じた理由: ${reasonLabel}`;
+}
+
 /** 出せない数字の印。 */
 export const METRIC_NONE_TEXT = "—";
