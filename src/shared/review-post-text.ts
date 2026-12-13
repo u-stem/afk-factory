@@ -185,6 +185,20 @@ export function reviewPostFacts(view: ReviewPostView): {
 }
 
 /**
+ * レビューの報告が、GitHub に送られて、読めるかを答える。
+ *
+ * 送った(`posted`)投稿で、書いたレビューへのリンクがあるときだけ、真である。
+ * 未送信の下書き、書けなかった、止めた、投稿していない、記録がない投稿は、偽である。
+ * 画面は、真のときだけ、結果のタブを縮める。概要も確かめていないことも、GitHub のレビューにあるためである。
+ * `afkctl show` は、縮めない。リンクを開けない出力でも、報告を読めるようにするためである。
+ *
+ * @param view 実行の、投稿の状態。レビューの実行でなければ null。
+ */
+export function reviewIsOnGithub(view: ReviewPostView | null): boolean {
+  return view?.post?.state === "posted" && view.post.url !== null;
+}
+
+/**
  * エージェントが読んだ場所の確かめを、1文にする。
  *
  * 読むだけの実行だけが確かめる。コードを動かせる実行は、確かめないので、null を返す。

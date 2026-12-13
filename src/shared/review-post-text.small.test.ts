@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   rereviewFacts,
+  reviewIsOnGithub,
   reviewPostFacts,
   type ReviewPostView,
   reviewReadsText,
@@ -42,6 +43,45 @@ function view(
     ...overrides,
   };
 }
+
+describe("reviewIsOnGithub", () => {
+  test("is true for a review that was sent and has a link", () => {
+    expect(
+      reviewIsOnGithub(
+        view({ state: "posted", url: "https://github.com/acme/blog/pull/1" }),
+      ),
+    ).toBe(true);
+  });
+
+  test("is false for a review that was sent but has no link", () => {
+    expect(reviewIsOnGithub(view({ state: "posted", url: null }))).toBe(false);
+  });
+
+  test.each([
+    "posted_draft",
+    "posting",
+    "held",
+    "skipped",
+    "failed",
+    "unknown",
+    "waiting_pending_review",
+    "discarded",
+  ] as const)("is false for a review in the state %s", (state) => {
+    expect(
+      reviewIsOnGithub(
+        view({ state, url: "https://github.com/acme/blog/pull/1" }),
+      ),
+    ).toBe(false);
+  });
+
+  test("is false for a review without a record", () => {
+    expect(reviewIsOnGithub(view(null))).toBe(false);
+  });
+
+  test("is false for a run that is not a review", () => {
+    expect(reviewIsOnGithub(null)).toBe(false);
+  });
+});
 
 describe("reviewPostFacts", () => {
   test("says that nothing was written because the posting is off", () => {

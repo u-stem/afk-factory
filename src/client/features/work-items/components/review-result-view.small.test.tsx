@@ -63,13 +63,18 @@ function render(
   report: ReviewReport,
   reviewPost: ReviewPostView | null = null,
   findingFixes: Run["findingFixes"] = [],
-  options: { readonly postAction?: ReactNode } = {},
+  options: {
+    readonly open?: ReadonlySet<number>;
+    readonly postAction?: ReactNode;
+  } = {},
 ): string {
   return renderToStaticMarkup(
     <ReviewResultView
       report={report}
       reviewPost={reviewPost}
       findingFixes={findingFixes}
+      openFindings={options.open ?? new Set()}
+      onToggleFinding={() => {}}
       postAction={options.postAction ?? null}
     />,
   );
@@ -78,6 +83,11 @@ function render(
 // 折り返しの印(`<wbr>`)などを除いた、読む文字。
 function text(report: ReviewReport): string {
   return render(report).replaceAll(/<[^>]*>/g, "");
+}
+
+// 読む文字。折り返しの印などの要素を除く。
+function textOf(html: string): string {
+  return html.replaceAll(/<[^>]*>/g, "");
 }
 
 // 見出しを、段と読む文字の並びにする。
@@ -337,6 +347,8 @@ describe("ReviewResultView", () => {
 type Props = {
   report: ReviewReport;
   reviewPost: ReviewPostView | null;
+  openFindings?: ReadonlySet<number>;
+  onToggleFinding?: (index: number) => void;
   postAction?: ReactNode;
 };
 
@@ -390,6 +402,35 @@ describe("ReviewResultView re-rendering", () => {
         },
       ),
     ).toBe(true);
+  });
+
+  test("is built again when a finding is opened", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, openFindings: new Set() },
+        { report: REPORT, reviewPost: POSTED, openFindings: new Set([0]) },
+      ),
+    ).toBe(false);
+  });
+
+  test("is not built again for the same open findings", () => {
+    const open = new Set([0]);
+
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, openFindings: open },
+        { report: REPORT, reviewPost: POSTED, openFindings: open },
+      ),
+    ).toBe(true);
+  });
+
+  test("is built again when the function that toggles a finding changes", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, onToggleFinding: () => {} },
+        { report: REPORT, reviewPost: POSTED, onToggleFinding: () => {} },
+      ),
+    ).toBe(false);
   });
 
   test("is built again when the action of the posting changes", () => {
@@ -481,6 +522,225 @@ describe("the state of a finding", () => {
 });
 
 // 縮めた一覧(GitHub に送られたレビュー)。
+// 本文のない指摘。
+const BODYLESS: ReviewReport["findings"][number] = {
+  path: "src/cache.ts",
+  line: 12,
+  label: "imo",
+  title: "Reads the cache twice",
+  body: "",
+};
+
+describe("the review that is on GitHub", () => {
+  const FIXES_DECLINED: Run["findingFixes"] = [
+    { index: 0, status: "declined", reply: "Already fixed." },
+  ];
+
+  function headingsOf(html: string): string[] {
+    return [...html.matchAll(/<h([1-6])[^>]*>(.*?)<\/h\1>/g)].map(
+      (match) => `h${match[1]}:${textOf(match[2] ?? "")}`,
+    );
+  }
+
+  test("keeps the rows of the mode, the version and the posting", () => {
+    const words = textOf(render(REPORT, POSTED));
+
+    expect(
+      ["方式", "レビューした版", "投稿", "GitHub で開く"].every((word) =>
+        words.includes(word),
+      ),
+    ).toBe(true);
+  });
+
+  test("leaves out the summary", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain(REPORT.summary);
+  });
+
+  test("leaves out the chapter of the summary", () => {
+    expect(headingsOf(render(REPORT, POSTED))).not.toContain("h2:概要");
+  });
+
+  test("leaves out what was not checked", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain("確かめていないこと");
+  });
+
+  test("lists a finding on one row with its place, label and title", () => {
+    expect(textOf(render(REPORT, POSTED))).toContain(
+      "src/cache.ts:12·、IMOReads the cache twice",
+    );
+  });
+
+  test("makes the row of a finding a heading with a button in it", () => {
+    expect(headingsOf(render(REPORT, POSTED))).toContain(
+      "h3:src/cache.ts:12·、IMOReads the cache twice",
+    );
+  });
+
+  test("hides the body of a finding by default", () => {
+    expect(render(REPORT, POSTED)).not.toContain("The second read can see");
+  });
+
+  test("tells that the row is closed", () => {
+    expect(render(REPORT, POSTED)).toContain('aria-expanded="false"');
+  });
+
+  test("shows the body of a finding that is open", () => {
+    expect(
+      textOf(render(REPORT, POSTED, [], { open: new Set([0]) })),
+    ).toContain("The second read can see a stale value.");
+  });
+
+  test("tells that the row is open", () => {
+    expect(render(REPORT, POSTED, [], { open: new Set([0]) })).toContain(
+      'aria-expanded="true"',
+    );
+  });
+
+  test("opens only the row that was asked", () => {
+    expect(
+      render(REPORT, POSTED, [], { open: new Set([0]) }).split(
+        'aria-expanded="true"',
+      ),
+    ).toHaveLength(2);
+  });
+
+  test("points the button at the place that the body opens in", () => {
+    const html = render(REPORT, POSTED);
+    const id = /aria-controls="([^"]+)"/.exec(html)?.[1] ?? "";
+
+    expect(html).toContain(`id="${id}"`);
+  });
+
+  test("makes a finding without a body a row that does not open", () => {
+    expect(render({ ...REPORT, findings: [BODYLESS] }, POSTED)).not.toContain(
+      "<button",
+    );
+  });
+
+  test("shows the status of a finding that was declined on the closed row", () => {
+    expect(textOf(render(REPORT, POSTED, FIXES_DECLINED))).toContain(
+      "IMO·、見送り",
+    );
+  });
+
+  test("hides the reply of a finding that was declined while the row is closed", () => {
+    expect(render(REPORT, POSTED, FIXES_DECLINED)).not.toContain(
+      "Already fixed.",
+    );
+  });
+
+  test("shows the reply of a finding that was declined when the row is open", () => {
+    expect(
+      textOf(render(REPORT, POSTED, FIXES_DECLINED, { open: new Set([0]) })),
+    ).toContain("見送りの理由Already fixed.");
+  });
+
+  test("opens a finding that has no body but has a reply", () => {
+    expect(
+      render({ ...REPORT, findings: [BODYLESS] }, POSTED, FIXES_DECLINED),
+    ).toContain("<button");
+  });
+
+  test("shows the status of a finding that was answered on the closed row", () => {
+    expect(
+      textOf(
+        render(REPORT, POSTED, [
+          { index: 0, status: "answered", reply: "On purpose." },
+        ]),
+      ),
+    ).toContain("IMO·、回答済み");
+  });
+
+  test("tells that there is no finding", () => {
+    expect(render({ ...REPORT, findings: [] }, POSTED)).toContain(
+      "指摘はありません。",
+    );
+  });
+
+  test("leaves the findings out of an unstructured report", () => {
+    expect(
+      headingsOf(render({ ...REPORT, unstructured: true }, POSTED)),
+    ).toEqual([]);
+  });
+
+  test("says when the report is cut short", () => {
+    expect(textOf(render({ ...REPORT, truncated: true }, POSTED))).toContain(
+      "長いため一部を省いています。",
+    );
+  });
+
+  test("keeps the reason of the run that did not run the code", () => {
+    expect(
+      render(
+        {
+          ...REPORT,
+          mode: "executing",
+          outcome: "stopped",
+          stopReason: "The build script is odd.",
+        },
+        POSTED,
+      ),
+    ).toContain("<blockquote");
+  });
+});
+
+// 送った投稿に、変えた欄だけを重ねた、投稿の状態。
+function postedWith(
+  overrides: Partial<NonNullable<ReviewPostView["post"]>>,
+): ReviewPostView {
+  return {
+    ...POSTED,
+    post: {
+      state: "posted",
+      reason: null,
+      attempts: 1,
+      final: false,
+      unwatched: false,
+      url: "https://github.com/acme/blog/pull/31#pullrequestreview-9",
+      draft: false,
+      status: null,
+      updatedAt: "2026-12-10T00:00:00.000Z",
+      ...overrides,
+    },
+  };
+}
+
+// 縮めない場合。GitHub に送られていないレビューは、すべてを出す。
+const NOT_ON_GITHUB: readonly (readonly [string, ReviewPostView | null])[] = [
+  ["a review without a record", null],
+  ["a draft", postedWith({ state: "posted_draft", draft: true })],
+  [
+    "a review that was held",
+    postedWith({ state: "held", reason: "leak_found" }),
+  ],
+  ["a review that failed", postedWith({ state: "failed", reason: "rejected" })],
+  [
+    "a review that was skipped",
+    postedWith({ state: "skipped", reason: "before_enabled" }),
+  ],
+  ["a review that was sent without a link", postedWith({ url: null })],
+];
+
+describe.each(NOT_ON_GITHUB)("%s", (_name, reviewPost) => {
+  test("shows everything: the summary", () => {
+    expect(textOf(render(REPORT, reviewPost))).toContain(REPORT.summary);
+  });
+
+  test("shows everything: what was not checked", () => {
+    expect(textOf(render(REPORT, reviewPost))).toContain("確かめていないこと");
+  });
+
+  test("shows everything: the body of a finding", () => {
+    expect(textOf(render(REPORT, reviewPost))).toContain(
+      "The second read can see a stale value.",
+    );
+  });
+
+  test("shows the findings as headings, not as rows that open", () => {
+    expect(render(REPORT, reviewPost)).not.toContain("<button");
+  });
+});
+
 describe("the action of the posting", () => {
   const ASK = <button type="button">GitHub に投稿する</button>;
   const NOT_POSTED: ReviewPostView = {

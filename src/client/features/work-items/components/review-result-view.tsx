@@ -1,4 +1,5 @@
 import {
+  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleSlashIcon,
@@ -6,7 +7,8 @@ import {
   MessageSquareReplyIcon,
   WrenchIcon,
 } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import { AnimatePresence, m } from "motion/react";
+import { memo, type ReactNode, useId } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { PathText } from "@/client/components/path-text";
@@ -14,6 +16,7 @@ import { RenderGuard } from "@/client/components/render-guard";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { proseHeadingClassName } from "@/client/features/work-items/components/markdown-prose";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
+import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport, Run } from "@/shared/api-types";
 import {
@@ -26,6 +29,7 @@ import {
   REVIEW_POST_LABEL,
   REVIEW_READS_LABEL,
   REVIEW_RERUN_LABEL,
+  reviewIsOnGithub,
   reviewPostFacts,
   type ReviewPostView,
   reviewReadsText,
@@ -138,6 +142,160 @@ function FixReply({ caption, reply }: { caption: string; reply: string }) {
   );
 }
 
+type ReviewFinding = ReviewReport["findings"][number];
+
+type FindingFix = Run["findingFixes"][number];
+
+// 指摘の場所の行の中身。場所、印、直し方の状態(渡した指摘だけ)を、点で区切って並べる。包む要素は、呼ぶ側が決める。
+function FindingMeta({
+  finding,
+  fix,
+}: {
+  finding: ReviewFinding;
+  fix: FindingFix | undefined;
+}) {
+  return (
+    <>
+      {finding.path === null ? (
+        <span className="font-sans">{findingLocationText(finding)}</span>
+      ) : (
+        <PathText text={findingLocationText(finding)} />
+      )}
+      <MetaItem>
+        <span className="font-sans font-medium text-foreground">
+          {REVIEW_FINDING_LABEL_TEXT[finding.label]}
+        </span>
+      </MetaItem>
+      {fix !== undefined && (
+        <MetaItem>
+          <FindingFixLabel status={fix.status} />
+        </MetaItem>
+      )}
+    </>
+  );
+}
+
+// 指摘の本文と、見送った指摘と答えた指摘の下の、修正の実行が書いた文。
+function FindingBody({
+  finding,
+  fix,
+}: {
+  finding: ReviewFinding;
+  fix: FindingFix | undefined;
+}) {
+  return (
+    <>
+      {finding.body !== "" && (
+        <div className="mt-2">
+          <AgentMarkdown
+            source={finding.body}
+            headingBase={finding.title === "" ? 3 : 4}
+          />
+        </div>
+      )}
+      {fix !== undefined && "reply" in fix && (
+        <FixReply
+          caption={FINDING_REPLY_LABELS[fix.status]}
+          reply={fix.reply}
+        />
+      )}
+    </>
+  );
+}
+
+// 縮めた一覧の行を、押して開けるか。本文か、修正の実行の文(見送りの理由と回答)があるときだけ、開ける。
+function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
+  return finding.body !== "" || (fix !== undefined && "reply" in fix);
+}
+
+// 縮めた一覧の、指摘1件の行。場所、印、直し方の状態と、題を、1つの見出しの行に出す。
+// 行のどこを押しても開閉する。開くと、本文と、修正の実行の文が、高さごと出る。
+// 開く先がない行(本文も修正の実行の文もない指摘)は、押せない行として、文字だけを出す。
+// 見送りと回答の状態は、閉じた行にも出る。開くと読める文があると、閉じたままで分かるため。
+// 開く矢印は右端に置き、行の字の位置を動かさない。押せることは、ホバーとフォーカスのときと、ホバーのない端末で見せる。
+// フォーカスの輪は、行の内側に描く(`ring-inset`)。外の箱に切られないため。
+// 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
+function CompactFinding({
+  finding,
+  fix,
+  open,
+  onToggle,
+}: {
+  finding: ReviewFinding;
+  fix: FindingFix | undefined;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const bodyId = useId();
+  const heading = (
+    <>
+      <span className="block font-mono text-xs/5 text-muted-foreground">
+        <FindingMeta finding={finding} fix={fix} />
+      </span>
+      {finding.title !== "" && (
+        <span className="mt-0.5 block text-[15px]/6 font-medium text-pretty wrap-anywhere text-foreground">
+          {finding.title}
+        </span>
+      )}
+    </>
+  );
+  if (!opensFinding(finding, fix)) {
+    return (
+      <div className="-mx-2 px-2 py-2">
+        <h3>{heading}</h3>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <h3 className="-mx-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={onToggle}
+          className="group/row flex w-full items-start gap-2 rounded-md px-2 py-2 text-left transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
+        >
+          <span className="min-w-0 flex-1">{heading}</span>
+          {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
+          <m.span
+            aria-hidden="true"
+            className={cn(
+              "mt-0.5 inline-flex shrink-0 text-muted-foreground transition-[opacity] group-hover/row:opacity-100 group-focus-visible/row:opacity-100 [@media(hover:none)]:opacity-100",
+              open ? "opacity-100" : "opacity-0",
+            )}
+            initial={false}
+            animate={{ rotate: open ? 90 : 0 }}
+            transition={SIDEBAR_LABEL_TRANSITION}
+          >
+            <ChevronRightIcon className="size-4" />
+          </m.span>
+        </button>
+      </h3>
+      {/* `aria-controls` の先は、閉じている間も残す。 */}
+      <div id={bodyId}>
+        <AnimatePresence initial={false}>
+          {open && (
+            <m.div
+              key="body"
+              // はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
+              className="overflow-clip [overflow-clip-margin:4px]"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={HEIGHT_REVEAL}
+            >
+              <div className="pb-3">
+                <FindingBody finding={finding} fix={fix} />
+              </div>
+            </m.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
 /**
  * 「レビュー結果」のタブの本文。レビュー報告を、概要、指摘、確かめていないことの節に、1つの文書として組む。
  *
@@ -154,6 +312,12 @@ function FixReply({ caption, reply }: { caption: string; reply: string }) {
  * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
  * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
  *
+ * レビューが GitHub に送られているとき(`reviewIsOnGithub`)は、縮めて出す。
+ * 概要と確かめていないことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
+ * 指摘は、1件1行の一覧にし(場所、印、直し方の状態、題)、本文と、修正の実行の文は、行を押すと、その場で開く。
+ * 開いているかは、呼ぶ側が持つ(`openFindings`、`onToggleFinding`)。見せる実行が替わったら、呼ぶ側が持ち直す。
+ * 送られていないとき(投稿していない、書けなかった、止めた、下書き)は、すべてを出す。
+ *
  * 報告の中身が同じ間は、描き直さない。親が、スクロールの現在地や、分ごとの時計で描き直されても、ここには届かない。
  */
 export const ReviewResultView = memo(
@@ -161,15 +325,22 @@ export const ReviewResultView = memo(
     report,
     reviewPost,
     findingFixes,
+    openFindings,
+    onToggleFinding,
     postAction,
   }: {
     report: ReviewReport;
     reviewPost: ReviewPostView | null;
     /** 指摘ごとの、直し方の状態。状態を言えない指摘は含まない。 */
     findingFixes: Run["findingFixes"];
+    /** 縮めた一覧で、開いている指摘の、報告の中での位置。 */
+    openFindings: ReadonlySet<number>;
+    /** 縮めた一覧の指摘を押したときに、その位置を渡して呼ぶ。 */
+    onToggleFinding: (index: number) => void;
     /** 投稿の行の、文の下に添える操作。「GitHub に投稿する」。出さないときは null。 */
     postAction: ReactNode;
   }) {
+    const compact = reviewIsOnGithub(reviewPost);
     const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
     const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
     const rerun = reviewPost === null ? null : rereviewFacts(reviewPost);
@@ -216,15 +387,17 @@ export const ReviewResultView = memo(
           )}
           {reads !== null && <Fact label={REVIEW_READS_LABEL}>{reads}</Fact>}
         </dl>
-        <Section id="review-summary" title="概要">
-          <AgentMarkdown source={report.summary} headingBase={3} />
-        </Section>
+        {!compact && (
+          <Section id="review-summary" title="概要">
+            <AgentMarkdown source={report.summary} headingBase={3} />
+          </Section>
+        )}
         {!report.unstructured && (
           <Section id="review-findings" title="指摘">
             {report.findings.length === 0 ? (
               <p className="text-muted-foreground">{NO_FINDINGS_TEXT}</p>
             ) : (
-              <ol className="space-y-8">
+              <ol className={compact ? "space-y-1" : "space-y-8"}>
                 {report.findings.map((finding, index) => {
                   const fix = findingFixes.find(
                     (entry) => entry.index === index,
@@ -232,48 +405,30 @@ export const ReviewResultView = memo(
                   return (
                     // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
                     <li key={`${index}-${finding.path}-${finding.title}`}>
-                      <p className="font-mono text-xs/5 text-muted-foreground">
-                        {finding.path === null ? (
-                          <span className="font-sans">
-                            {findingLocationText(finding)}
-                          </span>
-                        ) : (
-                          <PathText text={findingLocationText(finding)} />
-                        )}
-                        <MetaItem>
-                          <span className="font-sans font-medium text-foreground">
-                            {REVIEW_FINDING_LABEL_TEXT[finding.label]}
-                          </span>
-                        </MetaItem>
-                        {fix !== undefined && (
-                          <MetaItem>
-                            <FindingFixLabel status={fix.status} />
-                          </MetaItem>
-                        )}
-                      </p>
-                      {finding.title !== "" && (
-                        <h3
-                          className={cn(
-                            proseHeadingClassName(3),
-                            "mt-1 text-pretty wrap-anywhere",
-                          )}
-                        >
-                          {finding.title}
-                        </h3>
-                      )}
-                      {finding.body !== "" && (
-                        <div className="mt-2">
-                          <AgentMarkdown
-                            source={finding.body}
-                            headingBase={finding.title === "" ? 3 : 4}
-                          />
-                        </div>
-                      )}
-                      {fix !== undefined && "reply" in fix && (
-                        <FixReply
-                          caption={FINDING_REPLY_LABELS[fix.status]}
-                          reply={fix.reply}
+                      {compact ? (
+                        <CompactFinding
+                          finding={finding}
+                          fix={fix}
+                          open={openFindings.has(index)}
+                          onToggle={() => onToggleFinding(index)}
                         />
+                      ) : (
+                        <>
+                          <p className="font-mono text-xs/5 text-muted-foreground">
+                            <FindingMeta finding={finding} fix={fix} />
+                          </p>
+                          {finding.title !== "" && (
+                            <h3
+                              className={cn(
+                                proseHeadingClassName(3),
+                                "mt-1 text-pretty wrap-anywhere",
+                              )}
+                            >
+                              {finding.title}
+                            </h3>
+                          )}
+                          <FindingBody finding={finding} fix={fix} />
+                        </>
                       )}
                     </li>
                   );
@@ -282,7 +437,7 @@ export const ReviewResultView = memo(
             )}
           </Section>
         )}
-        {report.unverified.length > 0 && (
+        {!compact && report.unverified.length > 0 && (
           <Section id="review-unverified" title="確かめていないこと">
             <ul className="space-y-2">
               {report.unverified.map((item, index) => (
@@ -306,6 +461,8 @@ export const ReviewResultView = memo(
     JSON.stringify(before.reviewPost) === JSON.stringify(after.reviewPost) &&
     JSON.stringify(before.findingFixes) ===
       JSON.stringify(after.findingFixes) &&
+    before.openFindings === after.openFindings &&
+    before.onToggleFinding === after.onToggleFinding &&
     before.postAction === after.postAction &&
     sameReport(before.report, after.report),
 );
