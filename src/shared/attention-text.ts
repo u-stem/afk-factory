@@ -32,7 +32,7 @@ export const ATTENTION_CONDITIONS = {
   review_backlog: "PR の確認待ちと入力待ちが上限に達して着手を控えているとき",
   decision_needed: "ワークフローの変更で人の承認を待っているとき",
   input_needed: "作業が行き詰まって入力待ちになったとき",
-  repeated_failure: "直近 2 回の実行が同じ理由で失敗したとき",
+  repeated_failure: "直近 2 回の実行が同じ理由で失敗したか止まったとき",
   change_request_failed: "修正依頼に対応できなかったとき",
   change_request_answered: "修正依頼にコミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
@@ -54,6 +54,9 @@ const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
 
 const REPEATED_FAILURE_TITLE = "直近 2 回の実行が同じ理由で失敗しました";
 
+// 比べた2回が、どちらも入力待ちで止まった実行のときの題。止まりを、失敗とは呼ばない(`isStopRun`)。
+const REPEATED_STOP_TITLE = "直近 2 回の実行が同じ理由で止まりました";
+
 const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
 
 const CHANGE_REQUEST_ANSWERED_TITLE = "修正依頼に答えました";
@@ -70,6 +73,7 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
  *
  * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 入力待ちの本文は、項目の名前にする。止まったのが、その項目であるため。エージェントの最後の文は、通知に出さない。
+ * 失敗の繰り返しの題は、比べた2回がどちらも入力待ちで止まった実行(`stopped`)なら「止まりました」、そうでなければ「失敗しました」にする。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
  * 修正依頼に対応できなかったときと、答えたときと、見送ったときの本文は、項目の名前にする。その実行が、その項目のものであるため。
  * コメントの受け取りと衝突の自動の解消を止めたときの本文も、項目の名前にする。止めたのが、その項目の PR であるため。
@@ -101,7 +105,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       return { title: INPUT_NEEDED_TITLE, body: entry.title };
     case "repeated_failure":
       return {
-        title: REPEATED_FAILURE_TITLE,
+        title: entry.stopped ? REPEATED_STOP_TITLE : REPEATED_FAILURE_TITLE,
         body: FAILURE_TEXTS[entry.failureKind],
       };
     case "change_request_failed":

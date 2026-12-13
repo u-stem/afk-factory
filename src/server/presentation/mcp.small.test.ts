@@ -2103,6 +2103,30 @@ describe("tools/call: results", () => {
     });
   });
 
+  test("returns whether the runs of a repeated failure both stopped for input", async () => {
+    const { useCases } = fakeUseCases({
+      getFactory: async () => ({
+        ...FACTORY,
+        attention: [
+          {
+            key: "failures:run-4",
+            kind: "repeated_failure",
+            failureKind: "no_commits",
+            stopped: true,
+            workItemId: ID,
+            title: "Add a work item",
+          },
+        ],
+      }),
+    });
+
+    const result = await callTool(useCases, "get_factory_status");
+
+    expect(result.structuredContent).toMatchObject({
+      attention: [{ kind: "repeated_failure", stopped: true }],
+    });
+  });
+
   test("returns no end of a usage limit that has not been reached", async () => {
     const { useCases } = fakeUseCases({
       getFactory: async () => ({ ...FACTORY, usageLimitEndsAtMs: null }),
