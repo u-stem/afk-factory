@@ -22,6 +22,8 @@ import {
   inReviewMs,
   type MetricsPeriod,
   type PullRequestOutcome,
+  type ReviewOutcome,
+  reviewOutcomeOf,
   type StartedRun,
   type StatusStep,
 } from "@/server/domain/metrics";
@@ -30,6 +32,7 @@ import { isCloseReason, isRunResult } from "@/server/domain/run";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   IMPLEMENTATION_ONLY,
+  REVIEW_ONLY,
   within,
 } from "@/server/infrastructure/db/run-filters";
 import {
@@ -40,6 +43,7 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
 function reviewTimes(
@@ -363,6 +367,36 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
     });
 }
 
+// レビューの流れの項目の実行のうち、期間の中に始めて、報告を残したもの。
+// 報告を残していない実行(失敗、中止、動いている実行)は、費用も数えない。
+// 報告を読み戻せない実行も入れない。動かしたかも、指摘も分からないため。ほかの実行と数字を読めなくしないよう、投げない。
+// 動かしたかは、報告の事実を使う。報告は、レビューの記録(`pull_request_reviews`)の事実を書き写したもので、記録のない実行は報告を持たない。
+function readReviews(db: AppDatabase, period: MetricsPeriod): ReviewOutcome[] {
+  return db
+    .select({
+      reviewReport: runs.reviewReport,
+      costUsd: runs.costUsd,
+      activeMs: runs.activeMs,
+    })
+    .from(runs)
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(
+      and(
+        within(runs.startedAt, period),
+        isNotNull(runs.reviewReport),
+        REVIEW_ONLY,
+      ),
+    )
+    .orderBy(asc(runs.startedAt), asc(runs.id))
+    .all()
+    .flatMap((row) => {
+      const stored = parseStoredReviewReport(row.reviewReport);
+      return stored.kind === "report"
+        ? [reviewOutcomeOf(stored.report, row.costUsd, row.activeMs)]
+        : [];
+    });
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -409,6 +443,7 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 .where(inArray(runs.workItemId, mergedItemIds))
                 .orderBy(asc(runs.startedAt), asc(runs.id))
                 .all(),
+        reviews: readReviews(db, period),
       };
     },
   };

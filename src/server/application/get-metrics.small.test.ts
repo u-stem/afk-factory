@@ -13,6 +13,7 @@ const INPUT: MetricsInput = {
   startedRuns: [],
   retryCount: 2,
   mergedItemRuns: [],
+  reviews: [],
 };
 
 describe("createGetMetrics", () => {

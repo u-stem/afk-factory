@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   findingLocationText,
+  REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_FINDING_LABELS,
   reviewModeText,
   reviewStopReasonLabel,
   shortSha,
@@ -60,5 +62,13 @@ describe("findingLocationText for the whole pull request", () => {
 describe("shortSha", () => {
   test("keeps the first 7 characters", () => {
     expect(shortSha("0123456789abcdef")).toBe("0123456");
+  });
+});
+
+describe("REVIEW_FINDING_LABELS", () => {
+  test("lists every label that has a name, from the strongest", () => {
+    const labels: readonly string[] = REVIEW_FINDING_LABELS;
+
+    expect(labels).toEqual(Object.keys(REVIEW_FINDING_LABEL_TEXT));
   });
 });

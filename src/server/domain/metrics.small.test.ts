@@ -5,9 +5,12 @@ import {
   inReviewMs,
   type MetricsInput,
   type PullRequestOutcome,
+  type ReviewOutcome,
+  reviewOutcomeOf,
   type StartedRun,
   type StatusStep,
 } from "@/server/domain/metrics";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -16,6 +19,7 @@ const EMPTY: MetricsInput = {
   startedRuns: [],
   retryCount: 0,
   mergedItemRuns: [],
+  reviews: [],
 };
 
 function merged(
@@ -611,5 +615,182 @@ describe("inReviewMs", () => {
     ];
 
     expect(inReviewMs(history, fromId, endId)).toBeNull();
+  });
+});
+
+// 指摘の件数を言えるレビュー。
+function reviewed(
+  findingLabels: ReviewOutcome["findingLabels"],
+  overrides: Partial<Omit<ReviewOutcome, "findingLabels">> = {},
+): ReviewOutcome {
+  return {
+    executed: false,
+    costUsd: 0,
+    activeMs: 0,
+    findingLabels,
+    ...overrides,
+  };
+}
+
+describe("computeMetrics of the reviews", () => {
+  test("has no numbers of the reviews without reviews", () => {
+    const { reviews } = computeMetrics(EMPTY);
+
+    expect(reviews).toEqual({
+      count: 0,
+      executedCount: 0,
+      readOnlyCount: 0,
+      costUsdPerReview: null,
+      costUsdPerExecutedReview: null,
+      costUsdPerReadOnlyReview: null,
+      activeMsPerReview: null,
+      findingCounts: { must: 0, imo: 0, nits: 0, q: 0 },
+      findingTotal: 0,
+      withoutFindings: { numerator: 0, denominator: 0 },
+      withMust: { numerator: 0, denominator: 0 },
+    });
+  });
+
+  test("splits the reviews by whether the code was run", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed([], { executed: true }),
+        reviewed([], { executed: true }),
+        reviewed([]),
+      ],
+    });
+
+    expect({
+      count: reviews.count,
+      executed: reviews.executedCount,
+      readOnly: reviews.readOnlyCount,
+    }).toEqual({ count: 3, executed: 2, readOnly: 1 });
+  });
+
+  test("averages the cost of the reviews by the split", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed([], { executed: true, costUsd: 3 }),
+        reviewed([], { executed: true, costUsd: 5 }),
+        reviewed([], { costUsd: 1 }),
+      ],
+    });
+
+    expect({
+      all: reviews.costUsdPerReview,
+      executed: reviews.costUsdPerExecutedReview,
+      readOnly: reviews.costUsdPerReadOnlyReview,
+    }).toEqual({ all: 3, executed: 4, readOnly: 1 });
+  });
+
+  test("has no cost of a group without reviews in it", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [reviewed([], { executed: true, costUsd: 3 })],
+    });
+
+    expect({
+      executed: reviews.costUsdPerExecutedReview,
+      readOnly: reviews.costUsdPerReadOnlyReview,
+    }).toEqual({ executed: 3, readOnly: null });
+  });
+
+  test("averages the active time of the reviews", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [
+        reviewed([], { activeMs: 10 * HOUR }),
+        reviewed(null, { activeMs: 20 * HOUR }),
+      ],
+    });
+
+    expect(reviews.activeMsPerReview).toBe(15 * HOUR);
+  });
+
+  test("counts the findings by label", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [reviewed(["must", "nits", "nits"]), reviewed(["q", "must"])],
+    });
+
+    expect({
+      counts: reviews.findingCounts,
+      total: reviews.findingTotal,
+    }).toEqual({ counts: { must: 2, imo: 0, nits: 2, q: 1 }, total: 5 });
+  });
+
+  test("leaves the reviews that cannot tell the findings out of the findings", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [reviewed(["must"]), reviewed(null), reviewed([])],
+    });
+
+    expect({
+      total: reviews.findingTotal,
+      withoutFindings: reviews.withoutFindings,
+      withMust: reviews.withMust,
+      count: reviews.count,
+    }).toEqual({
+      total: 1,
+      withoutFindings: { numerator: 1, denominator: 2 },
+      withMust: { numerator: 1, denominator: 2 },
+      count: 3,
+    });
+  });
+
+  test("counts a review with a must once however many it has", () => {
+    const { reviews } = computeMetrics({
+      ...EMPTY,
+      reviews: [reviewed(["must", "must", "imo"]), reviewed(["imo"])],
+    });
+
+    expect(reviews.withMust).toEqual({ numerator: 1, denominator: 2 });
+  });
+});
+
+describe("reviewOutcomeOf", () => {
+  const BASE: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Looks fine",
+    findings: [
+      { path: null, line: null, label: "imo", title: "t", body: "b" },
+      { path: "a.ts", line: 3, label: "must", title: "t", body: "b" },
+    ],
+    unverified: [],
+    headSha: "abc",
+    mode: "executing",
+    executed: true,
+    unstructured: false,
+    truncated: false,
+  };
+
+  test("takes the labels of the findings of a report in the form", () => {
+    expect(reviewOutcomeOf(BASE, 1.5, 200)).toEqual({
+      executed: true,
+      costUsd: 1.5,
+      activeMs: 200,
+      findingLabels: ["imo", "must"],
+    });
+  });
+
+  test("cannot tell the findings of a report in plain text", () => {
+    const outcome = reviewOutcomeOf({ ...BASE, unstructured: true }, 0, 0);
+
+    expect(outcome.findingLabels).toBeNull();
+  });
+
+  test("cannot tell the findings of a review that stopped", () => {
+    const outcome = reviewOutcomeOf({ ...BASE, outcome: "stopped" }, 0, 0);
+
+    expect(outcome.findingLabels).toBeNull();
+  });
+
+  test("takes whether the code was run from the report", () => {
+    const outcome = reviewOutcomeOf({ ...BASE, executed: false }, 0, 0);
+
+    expect(outcome.executed).toBe(false);
   });
 });

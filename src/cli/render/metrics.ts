@@ -2,6 +2,10 @@ import type { RenderEnv } from "@/cli/context";
 import { displayWidth } from "@/cli/lib/text";
 import type { Metrics } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
+import {
+  REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_FINDING_LABELS,
+} from "@/shared/review-report-text";
 
 // 出せない数字の印。
 const NONE = "—";
@@ -33,6 +37,10 @@ function ratioText({ numerator, denominator }: Metrics["stoppedRuns"]): string {
     : `${Math.round((numerator / denominator) * 100)}%（${numerator} / ${denominator}）`;
 }
 
+function usdText(usd: number | null): string {
+  return usd === null ? NONE : `$${usd.toFixed(2)}`;
+}
+
 function minutesText(ms: number | null): string {
   return ms === null ? NONE : `${Math.round(ms / 60_000)} 分`;
 }
@@ -43,6 +51,34 @@ function periodText(period: {
 }): string {
   if (period.since === undefined && period.until === undefined) return "すべて";
   return `${period.since ?? "最初"} 〜 ${period.until ?? "今"}（JST）`;
+}
+
+// レビューの数字の行。指摘の印の見出しは、画面と `afkctl show` と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
+function reviewRows(reviews: Metrics["reviews"]): Row[] {
+  return [
+    row("レビューの回数", String(reviews.count)),
+    part("コードを動かした", String(reviews.executedCount)),
+    part("読むだけ", String(reviews.readOnlyCount)),
+    row("レビュー1回あたりの費用", usdText(reviews.costUsdPerReview)),
+    part("コードを動かした", usdText(reviews.costUsdPerExecutedReview)),
+    part("読むだけ", usdText(reviews.costUsdPerReadOnlyReview)),
+    row(
+      "レビュー1回あたりの動いていた時間",
+      minutesText(reviews.activeMsPerReview),
+    ),
+    row("指摘の件数", String(reviews.findingTotal)),
+    ...REVIEW_FINDING_LABELS.map((label) =>
+      part(
+        REVIEW_FINDING_LABEL_TEXT[label],
+        String(reviews.findingCounts[label]),
+      ),
+    ),
+    row("指摘のないレビューの割合", ratioText(reviews.withoutFindings)),
+    row(
+      `${REVIEW_FINDING_LABEL_TEXT.must} のあるレビューの割合`,
+      ratioText(reviews.withMust),
+    ),
+  ];
 }
 
 /**
@@ -103,16 +139,12 @@ export function renderMetrics(
       minutesText(metrics.medianMsToPullRequest),
     ),
     row("確認待ちの時間の中央値", minutesText(metrics.medianMsInReview)),
-    row(
-      "マージ1件あたりの費用",
-      metrics.costUsdPerMerge === null
-        ? NONE
-        : `$${metrics.costUsdPerMerge.toFixed(2)}`,
-    ),
+    row("マージ1件あたりの費用", usdText(metrics.costUsdPerMerge)),
     row(
       "マージ1件あたりの動いていた時間",
       minutesText(metrics.activeMsPerMerge),
     ),
+    ...reviewRows(metrics.reviews),
   ];
   const width = Math.max(...rows.map((line) => displayWidth(line.label)));
   return rows.map((line) => {

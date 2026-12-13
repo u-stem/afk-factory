@@ -207,6 +207,19 @@ const METRICS: Metrics = {
   medianMsInReview: 7_200_000,
   costUsdPerMerge: 1.5,
   activeMsPerMerge: 600_000,
+  reviews: {
+    count: 3,
+    executedCount: 1,
+    readOnlyCount: 2,
+    costUsdPerReview: 1,
+    costUsdPerExecutedReview: 2,
+    costUsdPerReadOnlyReview: 0.5,
+    activeMsPerReview: 120_000,
+    findingCounts: { must: 1, imo: 2, nits: 0, q: 1 },
+    findingTotal: 4,
+    withoutFindings: { numerator: 1, denominator: 3 },
+    withMust: { numerator: 1, denominator: 3 },
+  },
 };
 
 type Factory = Awaited<ReturnType<McpUseCases["getFactory"]>>;
@@ -913,6 +926,7 @@ describe("tools/list", () => {
         "medianMsInReview",
         "costUsdPerMerge",
         "activeMsPerMerge",
+        "reviews",
       ],
     ],
     ["get_repeated_failures", ["threshold", "groups"]],

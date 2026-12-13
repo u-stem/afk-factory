@@ -50,6 +50,20 @@ describe("renderMetrics", () => {
       ["確認待ちの時間の中央値", "90 分"],
       ["マージ1件あたりの費用", "$2.31"],
       ["マージ1件あたりの動いていた時間", "18 分"],
+      ["レビューの回数", "5"],
+      ["コードを動かした", "2"],
+      ["読むだけ", "3"],
+      ["レビュー1回あたりの費用", "$1.50"],
+      ["コードを動かした", "$2.25"],
+      ["読むだけ", "$0.90"],
+      ["レビュー1回あたりの動いていた時間", "6 分"],
+      ["指摘の件数", "13"],
+      ["MUST", "1"],
+      ["IMO", "4"],
+      ["NITS", "6"],
+      ["Q", "2"],
+      ["指摘のないレビューの割合", "25%（1 / 4）"],
+      ["MUST のあるレビューの割合", "25%（1 / 4）"],
     ]);
   });
 
@@ -139,6 +153,54 @@ describe("renderMetrics", () => {
       const value = pairs(renderMetrics(metrics(missing), PERIOD, PLAIN)).find(
         ([row]) => row === label,
       )?.[1];
+
+      expect(value).toBe("—");
+    },
+  );
+
+  test.each([
+    ["no review", { costUsdPerReview: null }, "レビュー1回あたりの費用", 0],
+    [
+      "no review that ran the code",
+      { costUsdPerExecutedReview: null },
+      "コードを動かした",
+      1,
+    ],
+    [
+      "no review that only read",
+      { costUsdPerReadOnlyReview: null },
+      "読むだけ",
+      1,
+    ],
+    [
+      "no review for the active time",
+      { activeMsPerReview: null },
+      "レビュー1回あたりの動いていた時間",
+      0,
+    ],
+    [
+      "no review to tell the findings of",
+      { withoutFindings: { numerator: 0, denominator: 0 } },
+      "指摘のないレビューの割合",
+      0,
+    ],
+    [
+      "no review to look for a must in",
+      { withMust: { numerator: 0, denominator: 0 } },
+      "MUST のあるレビューの割合",
+      0,
+    ],
+  ] as const)(
+    "shows a dash for a number of the reviews it cannot give (%s)",
+    (_case, missing, label, nth) => {
+      const { reviews } = metrics();
+      const value = pairs(
+        renderMetrics(
+          metrics({ reviews: { ...reviews, ...missing } }),
+          PERIOD,
+          PLAIN,
+        ),
+      ).filter(([row]) => row === label)[nth]?.[1];
 
       expect(value).toBe("—");
     },

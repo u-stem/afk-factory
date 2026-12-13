@@ -298,6 +298,24 @@ export const metrics = z.object({
   medianMsInReview: z.number().nullable(),
   costUsdPerMerge: z.number().nullable(),
   activeMsPerMerge: z.number().nullable(),
+  reviews: z.object({
+    count,
+    executedCount: count,
+    readOnlyCount: count,
+    costUsdPerReview: z.number().nullable(),
+    costUsdPerExecutedReview: z.number().nullable(),
+    costUsdPerReadOnlyReview: z.number().nullable(),
+    activeMsPerReview: z.number().nullable(),
+    findingCounts: z.object({
+      must: count,
+      imo: count,
+      nits: count,
+      q: count,
+    }),
+    findingTotal: count,
+    withoutFindings: ratio,
+    withMust: ratio,
+  }),
 });
 
 /**

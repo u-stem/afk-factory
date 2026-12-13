@@ -412,6 +412,19 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     medianMsInReview: 90 * 60_000,
     costUsdPerMerge: 2.314,
     activeMsPerMerge: 18 * 60_000,
+    reviews: {
+      count: 5,
+      executedCount: 2,
+      readOnlyCount: 3,
+      costUsdPerReview: 1.5,
+      costUsdPerExecutedReview: 2.25,
+      costUsdPerReadOnlyReview: 0.9,
+      activeMsPerReview: 6 * 60_000,
+      findingCounts: { must: 1, imo: 4, nits: 6, q: 2 },
+      findingTotal: 13,
+      withoutFindings: { numerator: 1, denominator: 4 },
+      withMust: { numerator: 1, denominator: 4 },
+    },
     ...overrides,
   };
 }

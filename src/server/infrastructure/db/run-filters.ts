@@ -2,7 +2,11 @@ import { and, gte, inArray, lt, type SQL } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsPeriod } from "@/server/domain/metrics";
-import { flowOf, WORK_ITEM_KINDS } from "@/server/domain/work-item";
+import {
+  flowOf,
+  kindsOfFlow,
+  WORK_ITEM_KINDS,
+} from "@/server/domain/work-item";
 import { workItems } from "@/server/infrastructure/db/schema";
 
 // 数えるのは、実装の流れの項目だけにする。初期設定の項目は、設定のファイルを足す作業の費用と時間を、
@@ -17,6 +21,9 @@ export const IMPLEMENTATION_ONLY = inArray(
   workItems.kind,
   IMPLEMENTATION_KINDS,
 );
+
+/** 作業項目が、レビューの流れの種別であるかの条件。`work_items` を結んだ問い合わせで使う。 */
+export const REVIEW_ONLY = inArray(workItems.kind, kindsOfFlow("review"));
 
 /**
  * 列の時刻が期間に入るかの条件。端のない側は条件にしない(`and` は undefined を除く)。
