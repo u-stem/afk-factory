@@ -63,6 +63,7 @@ function fakeGithub(overrides: Partial<ReadAgentGithub> = {}) {
         },
       };
     },
+    canReadIssues: () => true,
     ...overrides,
   };
   return { github, calls };
@@ -546,6 +547,76 @@ describe("tools/list", () => {
     expect(tool?.annotations).toEqual({
       readOnlyHint: true,
       openWorldHint: true,
+    });
+  });
+
+  describe("for a run that may run code", () => {
+    async function namesOfNarrowedRun() {
+      const { github } = fakeGithub({ canReadIssues: () => false });
+      const response = await rpc(github, "tools/list");
+      return toolList
+        .parse(await resultOf(response))
+        .tools.map((tool) => tool.name);
+    }
+
+    test("does not offer the tools of issues", async () => {
+      const names = await namesOfNarrowedRun();
+
+      expect(
+        names.filter((name) => name === "list_issues" || name === "get_issue"),
+      ).toEqual([]);
+    });
+
+    test("still offers the tools of pull requests", async () => {
+      expect(await namesOfNarrowedRun()).toEqual([
+        "list_pull_requests",
+        "get_pull_request",
+        "get_pull_request_diff",
+      ]);
+    });
+
+    test("asks about the token of the request", async () => {
+      const asked: string[] = [];
+      const { github } = fakeGithub({
+        canReadIssues: (token) => {
+          asked.push(token);
+          return false;
+        },
+      });
+
+      await rpc(github, "tools/list");
+
+      expect(asked).toEqual([TOKEN]);
+    });
+
+    test("answers a call of an issue tool as an unknown tool", async () => {
+      const { github } = fakeGithub({ canReadIssues: () => false });
+
+      const response = await rpc(github, "tools/call", {
+        name: "get_issue",
+        arguments: { number: 3 },
+      });
+
+      expect(await resultOf(response)).toMatchObject({ isError: true });
+    });
+  });
+
+  test("offers all five tools to a run that is not narrowed", async () => {
+    const { github } = fakeGithub({ canReadIssues: () => true });
+    const response = await rpc(github, "tools/list");
+
+    expect(
+      toolList.parse(await resultOf(response)).tools.map((tool) => tool.name),
+    ).toEqual(TOOLS);
+  });
+
+  test("tells the agent, in the instructions, that issues may be missing", async () => {
+    const { github } = fakeGithub();
+
+    const response = await rpc(github, "initialize", INITIALIZE);
+
+    expect(await resultOf(response)).toMatchObject({
+      instructions: expect.stringContaining("issue tools are not offered"),
     });
   });
 
