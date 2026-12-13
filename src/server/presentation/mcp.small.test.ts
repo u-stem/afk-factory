@@ -16,7 +16,11 @@ import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { ListedWorkItem } from "@/server/application/list-work-items";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import type { Metrics } from "@/server/domain/metrics";
+import {
+  computeMetrics,
+  type Metrics,
+  toSeriesMetrics,
+} from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
@@ -266,12 +270,21 @@ const METRICS: Metrics = {
       },
     },
   },
+  // 区分は、数字の形だけを確かめるので、PR もレビューもない期間の区分にする。
+  byChange: computeMetrics({
+    pullRequests: [],
+    startedRuns: [],
+    retryCount: 0,
+    mergedItemRuns: [],
+    reviews: [],
+    handedOffFindings: [],
+  }).byChange,
 };
 
 const SERIES_BUCKET = {
   since: "2026-12-06",
   until: "2026-12-06",
-  metrics: METRICS,
+  metrics: toSeriesMetrics(METRICS),
 };
 
 type Factory = Awaited<ReturnType<McpUseCases["getFactory"]>>;
@@ -985,6 +998,7 @@ describe("tools/list", () => {
         "costUsdPerMerge",
         "activeMsPerMerge",
         "reviews",
+        "byChange",
       ],
     ],
     ["get_metrics_series", ["by", "buckets"]],

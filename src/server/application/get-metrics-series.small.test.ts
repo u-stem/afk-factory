@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
-import { computeMetrics, type Metrics } from "@/server/domain/metrics";
+import {
+  computeMetrics,
+  type Metrics,
+  toSeriesMetrics,
+} from "@/server/domain/metrics";
 
 const EMPTY: Metrics = computeMetrics({
   pullRequests: [],
@@ -56,16 +60,31 @@ describe("createGetMetricsSeries", () => {
           {
             since: "2026-12-01",
             until: "2026-12-01",
-            metrics: { ...EMPTY, retryCount: 1 },
+            metrics: toSeriesMetrics({ ...EMPTY, retryCount: 1 }),
           },
           {
             since: "2026-12-02",
             until: "2026-12-02",
-            metrics: { ...EMPTY, retryCount: 2 },
+            metrics: toSeriesMetrics({ ...EMPTY, retryCount: 2 }),
           },
         ],
       },
     });
+  });
+
+  test("leaves the breakdown by the change out of each bucket", () => {
+    const { getMetricsSeries } = setup();
+
+    const result = getMetricsSeries({
+      since: "2026-12-01",
+      until: "2026-12-01",
+      by: "day",
+    });
+
+    expect(
+      result.ok &&
+        result.value.buckets.map((bucket) => "byChange" in bucket.metrics),
+    ).toEqual([false]);
   });
 
   test("ends at today in Japan time when the end is omitted", () => {

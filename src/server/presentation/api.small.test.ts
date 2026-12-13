@@ -24,7 +24,12 @@ import {
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
 import type { InvestigationReport } from "@/server/domain/investigation";
-import type { Metrics, MetricsPeriod } from "@/server/domain/metrics";
+import {
+  computeMetrics,
+  type Metrics,
+  type MetricsPeriod,
+  toSeriesMetrics,
+} from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import type { FieldError } from "@/server/domain/validation";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
@@ -251,6 +256,15 @@ const METRICS: Metrics = {
       },
     },
   },
+  // 区分は、数字の形だけを確かめるので、PR もレビューもない期間の区分にする。
+  byChange: computeMetrics({
+    pullRequests: [],
+    startedRuns: [],
+    retryCount: 0,
+    mergedItemRuns: [],
+    reviews: [],
+    handedOffFindings: [],
+  }).byChange,
 };
 
 const REPEATED_FAILURES: RepeatedFailures = {
@@ -375,7 +389,11 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       value: {
         by: "day",
         buckets: [
-          { since: "2026-12-06", until: "2026-12-06", metrics: METRICS },
+          {
+            since: "2026-12-06",
+            until: "2026-12-06",
+            metrics: toSeriesMetrics(METRICS),
+          },
         ],
       },
     }),
@@ -7460,7 +7478,11 @@ describe("GET /api/metrics/series", () => {
       body: {
         by: "day",
         buckets: [
-          { since: "2026-12-06", until: "2026-12-06", metrics: METRICS },
+          {
+            since: "2026-12-06",
+            until: "2026-12-06",
+            metrics: toSeriesMetrics(METRICS),
+          },
         ],
       },
     });

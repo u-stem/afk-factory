@@ -1,4 +1,14 @@
 import {
+  type ChangeFlagGroupKey,
+  changeFlagGroupOf,
+  type ChangeSizeKey,
+  changeSizeKeyOf,
+  mapChangeFlagGroups,
+  mapChangeSizes,
+  mapReviewFlagKinds,
+} from "@/server/domain/change-size";
+import type { ChangeSummary } from "@/server/domain/change-summary";
+import {
   type FindingEntryFacts,
   type FindingFixStatus,
   judgeFindingFixOfOrigin,
@@ -9,6 +19,7 @@ import {
   type FindingLabel,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
+import type { ReviewFlagKind } from "@/server/domain/review-flags";
 import type { CloseReason, RunResult } from "@/server/domain/run";
 
 /**
@@ -56,6 +67,8 @@ export type PullRequestOutcome = {
   readonly reverted: boolean;
   /** この PR の作業項目を原因として結んだ不具合の項目があるか。削除した不具合の項目も数える。完全に消えた項目は、結びも消えるので数えない。 */
   readonly hasLaterDefect: boolean;
+  /** この PR の、変更の要約。PR を push した実行(PR を作った実行と修正の実行)のうち、要約を持つ最新の実行のもの。1つもなければ null。 */
+  readonly changeSummary: ChangeSummary | null;
 };
 
 /** 作業項目の状態の履歴の1行。`id` は足した順の通し番号で、`at` は UTC のミリ秒。 */
@@ -86,6 +99,8 @@ export type ReviewOutcome = {
   readonly activeMs: number;
   /** 報告の指摘の印。報告が指摘について何も言えないとき(決まった形の報告が得られなかったか、動かさずに終えたか、省いて指摘が残らなかった)は null。 */
   readonly findingLabels: readonly FindingLabel[] | null;
+  /** レビューした PR の差分の要約。記録がなければ(既定のブランチ以外が向き先の PR、この記録を足す前のレビュー)null。 */
+  readonly changeSummary: ChangeSummary | null;
 };
 
 /**
@@ -99,11 +114,13 @@ export type ReviewOutcome = {
  * @param report 保存したレビュー報告。
  * @param costUsd その実行の費用(米ドル)。
  * @param activeMs その実行の動いていた時間(ミリ秒)。
+ * @param changeSummary その実行が記録した、レビューした PR の差分の要約。なければ null。
  */
 export function reviewOutcomeOf(
   report: ReviewReport,
   costUsd: number,
   activeMs: number,
+  changeSummary: ChangeSummary | null,
 ): ReviewOutcome {
   return {
     executed: report.executed,
@@ -115,6 +132,7 @@ export function reviewOutcomeOf(
       (report.truncated && report.findings.length === 0)
         ? null
         : report.findings.map((finding) => finding.label),
+    changeSummary,
   };
 }
 
@@ -205,6 +223,67 @@ type ReviewMetrics = {
   readonly findingOutcomes: FindingOutcomeMetrics;
 };
 
+/**
+ * PR の数字のうち、PR を区分に分けても同じ決まりで数えるもの。
+ * 区分ごとと、期間の全体の両方が、この形を使う(`pullRequestGroupMetrics`)。
+ */
+type PullRequestGroupMetrics = {
+  readonly pullRequestCount: number;
+  readonly mergedCount: number;
+  /** 人がコミットも修正依頼も足さずにマージされた PR の割合。 */
+  readonly mergedUntouched: Ratio;
+  /** revert を探せるマージの中で、マージを revert したコミットを見つけたものの割合。 */
+  readonly revertedMerges: Ratio;
+  /** マージした PR のうち、その作業項目を原因の項目として結んだ不具合の項目があるものの割合。 */
+  readonly laterDefects: Ratio;
+  /** 終わった PR の、人の修正依頼の合計。1件あたりは、`pullRequestCount` で割る。 */
+  readonly humanChangeRequestTotal: number;
+};
+
+/**
+ * レビューの数字のうち、レビューを区分に分けても同じ決まりで数えるもの。
+ * 区分ごとと、期間の全体の両方が、同じ数え方を使う(`reviewGroupMetrics`)。
+ */
+type ReviewGroupMetrics = {
+  readonly count: number;
+  /** レビュー1回あたりの費用(米ドル)。区分に1回もなければ null。 */
+  readonly costUsdPerReview: number | null;
+  /** 指摘の件数の合計。指摘について何も言えないレビューは入らない。 */
+  readonly findingTotal: number;
+  /** 指摘について何か言えるレビューの数。レビュー1回あたりの指摘の件数は、`findingTotal` をこの数で割る。 */
+  readonly findingReviewCount: number;
+  /** `must` の指摘が1件以上あったレビューの割合。分母は、指摘について何か言えるレビュー。 */
+  readonly withMust: Ratio;
+};
+
+/**
+ * PR と、レビューした PR の差分を、変更の要約で区分に分けた数字。
+ *
+ * どの区分も、記録がない PR とレビューを、`unrecorded` に入れる。区分の件数の合計は、全体の件数と一致する。
+ * 期間の数字の `metrics` から、区切りごとの数字には入れない。区切りが100まであり、区分の分だけ応答が大きくなるため。
+ */
+type ChangeBreakdown = {
+  readonly pullRequests: {
+    /** 変更の大きさ(足した行と消した行の合計)の区分ごと。 */
+    readonly bySize: Readonly<Record<ChangeSizeKey, PullRequestGroupMetrics>>;
+    /** 人の確認が要る変更の印の有無ごと。 */
+    readonly byFlag: Readonly<
+      Record<ChangeFlagGroupKey, PullRequestGroupMetrics>
+    >;
+    /** 印の種類ごと。印が複数の種類に当たった PR は、当たった種類のそれぞれに入る。種類ごとの合計は、PR の件数と一致しない。 */
+    readonly byFlagKind: Readonly<
+      Record<ReviewFlagKind, PullRequestGroupMetrics>
+    >;
+  };
+  readonly reviews: {
+    /** レビューした PR の差分の、大きさの区分ごと。 */
+    readonly bySize: Readonly<Record<ChangeSizeKey, ReviewGroupMetrics>>;
+  };
+};
+
+/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)を除いたもの。 */
+export type SeriesMetrics = Omit<Metrics, "byChange">;
+
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = {
   readonly pullRequestCount: number;
@@ -241,6 +320,8 @@ export type Metrics = {
   readonly costUsdPerMerge: number | null;
   readonly activeMsPerMerge: number | null;
   readonly reviews: ReviewMetrics;
+  /** 変更の要約の区分ごとの数字。 */
+  readonly byChange: ChangeBreakdown;
 };
 
 function sum(values: readonly number[]): number {
@@ -349,6 +430,31 @@ function computeFindingOutcomes(
   return { handedOffCount: findings.length, counts, countsByLabel };
 }
 
+// 指摘について何か言えるレビューの、指摘の印の並び。
+function labelListsOf(
+  reviews: readonly ReviewOutcome[],
+): (readonly FindingLabel[])[] {
+  return reviews.flatMap((review) =>
+    review.findingLabels === null ? [] : [review.findingLabels],
+  );
+}
+
+function reviewGroupMetrics(
+  reviews: readonly ReviewOutcome[],
+): ReviewGroupMetrics {
+  const labelLists = labelListsOf(reviews);
+  return {
+    count: reviews.length,
+    costUsdPerReview: average(reviews.map((review) => review.costUsd)),
+    findingTotal: sum(labelLists.map((labels) => labels.length)),
+    findingReviewCount: labelLists.length,
+    withMust: {
+      numerator: labelLists.filter((labels) => labels.includes("must")).length,
+      denominator: labelLists.length,
+    },
+  };
+}
+
 function computeReviewMetrics(
   reviews: readonly ReviewOutcome[],
   handedOffFindings: readonly HandedOffFinding[],
@@ -357,10 +463,8 @@ function computeReviewMetrics(
   const readOnly = reviews.filter((review) => !review.executed);
   const costOf = (group: readonly ReviewOutcome[]) =>
     average(group.map((review) => review.costUsd));
-  // 指摘について何か言えるレビューの、指摘の印の並び。
-  const labelLists = reviews.flatMap((review) =>
-    review.findingLabels === null ? [] : [review.findingLabels],
-  );
+  const labelLists = labelListsOf(reviews);
+  const group = reviewGroupMetrics(reviews);
   const findingCounts: Record<FindingLabel, number> = {
     must: 0,
     imo: 0,
@@ -375,24 +479,94 @@ function computeReviewMetrics(
     );
   }
   return {
-    count: reviews.length,
+    count: group.count,
     executedCount: executed.length,
     readOnlyCount: readOnly.length,
-    costUsdPerReview: costOf(reviews),
+    costUsdPerReview: group.costUsdPerReview,
     costUsdPerExecutedReview: costOf(executed),
     costUsdPerReadOnlyReview: costOf(readOnly),
     activeMsPerReview: average(reviews.map((review) => review.activeMs)),
     findingCounts,
-    findingTotal: sum(Object.values(findingCounts)),
+    findingTotal: group.findingTotal,
     withoutFindings: {
       numerator: labelLists.filter((labels) => labels.length === 0).length,
       denominator: labelLists.length,
     },
-    withMust: {
-      numerator: labelLists.filter((labels) => labels.includes("must")).length,
-      denominator: labelLists.length,
-    },
+    withMust: group.withMust,
     findingOutcomes: computeFindingOutcomes(handedOffFindings),
+  };
+}
+
+// PR の数字のうち、区分を分けても同じ決まりで数えるもの。主な指標の分母は、人のコミットを数えられなかったマージを除く。
+function pullRequestGroupMetrics(
+  pullRequests: readonly PullRequestOutcome[],
+): PullRequestGroupMetrics {
+  const merged = pullRequests.filter((pr) => pr.outcome === "merged");
+  const closed = pullRequests.filter((pr) => pr.outcome === "closed");
+  const counted = merged.filter((pr) => pr.humanCommitCount !== null);
+  return {
+    pullRequestCount: pullRequests.length,
+    mergedCount: merged.length,
+    mergedUntouched: {
+      numerator: merged.filter(
+        (pr) =>
+          pr.humanCommitCount === 0 &&
+          pr.humanChangeRequestCount === 0 &&
+          pr.humanInputCount === 0,
+      ).length,
+      denominator: counted.length + closed.length,
+    },
+    revertedMerges: {
+      numerator: merged.filter((pr) => pr.reverted).length,
+      denominator: merged.filter((pr) => pr.revertSearchable).length,
+    },
+    laterDefects: {
+      numerator: merged.filter((pr) => pr.hasLaterDefect).length,
+      denominator: merged.length,
+    },
+    humanChangeRequestTotal: sum(
+      pullRequests.map((pr) => pr.humanChangeRequestCount),
+    ),
+  };
+}
+
+function computeChangeBreakdown(
+  pullRequests: readonly PullRequestOutcome[],
+  reviews: readonly ReviewOutcome[],
+): ChangeBreakdown {
+  return {
+    pullRequests: {
+      bySize: mapChangeSizes((size) =>
+        pullRequestGroupMetrics(
+          pullRequests.filter(
+            (pr) => changeSizeKeyOf(pr.changeSummary) === size,
+          ),
+        ),
+      ),
+      byFlag: mapChangeFlagGroups((group) =>
+        pullRequestGroupMetrics(
+          pullRequests.filter(
+            (pr) => changeFlagGroupOf(pr.changeSummary) === group,
+          ),
+        ),
+      ),
+      byFlagKind: mapReviewFlagKinds((kind) =>
+        pullRequestGroupMetrics(
+          pullRequests.filter((pr) =>
+            pr.changeSummary?.flags.some((flag) => flag.kind === kind),
+          ),
+        ),
+      ),
+    },
+    reviews: {
+      bySize: mapChangeSizes((size) =>
+        reviewGroupMetrics(
+          reviews.filter(
+            (review) => changeSizeKeyOf(review.changeSummary) === size,
+          ),
+        ),
+      ),
+    },
   };
 }
 
@@ -412,6 +586,7 @@ function computeReviewMetrics(
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
+ * 変更の要約の区分(`byChange`)は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
  *
  * @param input 記録から読んだもの。
  * @returns 期間の数字。
@@ -423,42 +598,27 @@ export function computeMetrics(input: MetricsInput): Metrics {
     pr.humanCommitCount === null ? [] : [pr.humanCommitCount],
   );
   const denominator = counts.length + closed.length;
+  const group = pullRequestGroupMetrics(input.pullRequests);
   return {
-    pullRequestCount: input.pullRequests.length,
-    mergedCount: merged.length,
+    pullRequestCount: group.pullRequestCount,
+    mergedCount: group.mergedCount,
     closedCount: closed.length,
     closeReasonCounts: closeReasonCounts(closed),
-    mergedUntouched: {
-      numerator: merged.filter(
-        (pr) =>
-          pr.humanCommitCount === 0 &&
-          pr.humanChangeRequestCount === 0 &&
-          pr.humanInputCount === 0,
-      ).length,
-      denominator,
-    },
+    mergedUntouched: group.mergedUntouched,
     mergedWithoutHumanCommits: {
       numerator: counts.filter((count) => count === 0).length,
       denominator,
     },
-    revertedMerges: {
-      numerator: merged.filter((pr) => pr.reverted).length,
-      denominator: merged.filter((pr) => pr.revertSearchable).length,
-    },
+    revertedMerges: group.revertedMerges,
     postMergeCiFailures: {
       numerator: merged.filter((pr) => pr.postMergeCi === "failed").length,
       denominator: merged.filter(
         (pr) => pr.postMergeCi === "passed" || pr.postMergeCi === "failed",
       ).length,
     },
-    laterDefects: {
-      numerator: merged.filter((pr) => pr.hasLaterDefect).length,
-      denominator: merged.length,
-    },
+    laterDefects: group.laterDefects,
     humanCommitTotal: sum(counts),
-    humanChangeRequestTotal: sum(
-      input.pullRequests.map((pr) => pr.humanChangeRequestCount),
-    ),
+    humanChangeRequestTotal: group.humanChangeRequestTotal,
     findingRevisionTotal: sum(
       input.pullRequests.map((pr) => pr.findingRevisionCount),
     ),
@@ -491,5 +651,17 @@ export function computeMetrics(input: MetricsInput): Metrics {
       merged.length,
     ),
     reviews: computeReviewMetrics(input.reviews, input.handedOffFindings),
+    byChange: computeChangeBreakdown(input.pullRequests, input.reviews),
   };
+}
+
+/**
+ * 期間の数字から、区切りごとの数字に入れる分だけを取り出す。
+ *
+ * @param metrics 期間の数字。
+ * @returns 変更の要約の区分(`byChange`)を除いた数字。
+ */
+export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
+  const { byChange: _byChange, ...series } = metrics;
+  return series;
 }

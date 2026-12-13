@@ -18,6 +18,7 @@ import {
   entryKindsAnswering,
   FINDING_ENTRY_KINDS,
 } from "@/server/domain/change-request";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
   type HandedOffFinding,
@@ -32,6 +33,7 @@ import {
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { isCloseReason, isRunResult } from "@/server/domain/run";
+import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   IMPLEMENTATION_ONLY,
@@ -255,10 +257,29 @@ function itemsWithDefects(
   );
 }
 
+// 保存した変更の要約を読み戻す。要約がないものと、読み戻せないものは、記録がないものとして扱う。
+// 読み戻せない値で、ほかの数字を読めなくしないため。実行の記録を読む側(`sqlite-run-repository`)が、ログに残す。
+function summaryOf(stored: string | null): ChangeSummary | null {
+  const parsed = parseStoredChangeSummary(stored);
+  return parsed.kind === "summary" ? parsed.summary : null;
+}
+
 function readPullRequests(
   db: AppDatabase,
   period: MetricsPeriod,
 ): PullRequestOutcome[] {
+  // PR の変更の要約は、PR を push した実行(PR を作った実行と、その修正の実行)のうち、要約を持つ最新の実行のもの。
+  // 修正の実行は、PR を作った実行を `origin_run_id` で指す。衝突の解消の実行は要約を持たないので、読み飛ばす。
+  // 行ごとの相関副問い合わせで引く。`runs_origin_run_id_idx` と主キーで引けるので、PR ごとに実行を読み直さない。
+  const pushRuns = alias(runs, "push_runs");
+  const latestSummary = sql<string | null>`(
+    select ${pushRuns.changeSummary}
+    from ${runs} as push_runs
+    where (${pushRuns.id} = ${runs.id} or ${pushRuns.originRunId} = ${runs.id})
+      and ${pushRuns.changeSummary} is not null
+    order by ${pushRuns.startedAt} desc, ${pushRuns.id} desc
+    limit 1
+  )`;
   const rows = db
     .select({
       runId: runs.id,
@@ -273,6 +294,7 @@ function readPullRequests(
       revertedAt: runs.revertedAt,
       fixCount: runs.fixCount,
       createdAt: workItems.createdAt,
+      changeSummary: latestSummary,
     })
     .from(workItemStatusChanges)
     .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
@@ -334,6 +356,7 @@ function readPullRequests(
       postMergeCi,
       reverted: row.revertedAt !== null,
       hasLaterDefect: withDefects.has(row.workItemId),
+      changeSummary: summaryOf(row.changeSummary),
     };
   });
 }
@@ -385,6 +408,7 @@ function readReviews(db: AppDatabase, period: MetricsPeriod): ReviewOutcome[] {
       reviewReport: runs.reviewReport,
       costUsd: runs.costUsd,
       activeMs: runs.activeMs,
+      changeSummary: runs.changeSummary,
     })
     .from(runs)
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
@@ -400,7 +424,14 @@ function readReviews(db: AppDatabase, period: MetricsPeriod): ReviewOutcome[] {
     .flatMap((row) => {
       const stored = parseStoredReviewReport(row.reviewReport);
       return stored.kind === "report"
-        ? [reviewOutcomeOf(stored.report, row.costUsd, row.activeMs)]
+        ? [
+            reviewOutcomeOf(
+              stored.report,
+              row.costUsd,
+              row.activeMs,
+              summaryOf(row.changeSummary),
+            ),
+          ]
         : [];
     });
 }

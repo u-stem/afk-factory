@@ -154,12 +154,17 @@ Claude に、消す操作として伝わります。
   - 金額と時間の上限は、MCP の入口から変えられません
   - 期間は、日本時間の日付（`YYYY-MM-DD`）で絞ります
   - 暦にない日付と、`since` が `until` より後の指定は、入力の誤りです
+  - `byChange` に、PR とレビューを変更の大きさと印で分けた数字が入ります
+    - 意味は、[metrics.md](./metrics.md) の「変更の大きさと印ごとの数字」にあります
 - `get_metrics_series` は、読むだけです
   - 期間を `by`（`day` か `week`）の区切りに分け、区切りごとの数字を、古い順に返します
   - `since` と `by` が要ります
   - `until` を省くと、今日（日本時間）までです
   - 区切りの切り方、数の上限、数字の意味は、[metrics.md](./metrics.md) の「区切りごとの数字」にあります
   - 区切りの数字は、`get_metrics` の結果と同じ形です
+    - ただし、`byChange`（変更の要約の区分ごとの数字）は入りません
+    - `byChange` は、`get_metrics` だけが返します
+    - 意味は、[metrics.md](./metrics.md) の「変更の大きさと印ごとの数字」にあります
   - 上限を超える期間と、`until` を省いたときの、今日より後の `since` は、`errors` を添えた失敗です
     - 暦にない日付と、`since` が `until` より後の指定は、`get_metrics` と同じく、入力の誤りです
 - `get_repeated_failures` は、読むだけです

@@ -3921,22 +3921,39 @@ describe("assembled metrics series API", () => {
     ).toEqual([1, 1]);
   });
 
-  test("gives each bucket the numbers of the same dates in GET /api/metrics", async () => {
+  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the breakdown by the change", async () => {
     await addPullRequests();
 
     const body = await get(
       "/api/metrics/series?since=2026-12-02&until=2026-12-08&by=week",
     );
+    const { byChange: _byChange, ...numbers } = z
+      .looseObject({ byChange: z.unknown() })
+      .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
 
     expect(body).toEqual({
       by: "week",
-      buckets: [
-        {
-          since: "2026-12-02",
-          until: "2026-12-08",
-          metrics: await get("/api/metrics?since=2026-12-02&until=2026-12-08"),
-        },
-      ],
+      buckets: [{ since: "2026-12-02", until: "2026-12-08", metrics: numbers }],
     });
+  });
+
+  test("gives GET /api/metrics the breakdown by the change", async () => {
+    await addPullRequests();
+
+    const body = z
+      .object({
+        byChange: z.object({
+          pullRequests: z.object({
+            bySize: z.object({
+              unrecorded: z.object({ pullRequestCount: z.number() }),
+            }),
+          }),
+        }),
+      })
+      .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
+
+    expect(body.byChange.pullRequests.bySize.unrecorded.pullRequestCount).toBe(
+      2,
+    );
   });
 });

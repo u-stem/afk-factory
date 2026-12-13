@@ -1,6 +1,10 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import {
+  CHANGE_FLAG_GROUP_KEYS,
+  CHANGE_SIZE_KEYS,
+} from "@/server/domain/change-size";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import { FINDING_OUTCOMES } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
@@ -285,6 +289,37 @@ const ratio = z.object({ numerator: count, denominator: count });
 // 指摘の結果ごとの件数。鍵は domain の一覧から作る(`FINDING_OUTCOMES`)。結果を足したときに、この定義を直し忘れて、結果から落とさないため。
 const findingOutcomeCounts = z.record(z.enum(FINDING_OUTCOMES), count);
 
+// PR の数字の1区分。区分ごとと、期間の全体が、同じ決まりで数える。
+const pullRequestGroup = z.object({
+  pullRequestCount: count,
+  mergedCount: count,
+  mergedUntouched: ratio,
+  revertedMerges: ratio,
+  laterDefects: ratio,
+  humanChangeRequestTotal: count,
+});
+
+// レビューの数字の1区分。
+const reviewGroup = z.object({
+  count,
+  costUsdPerReview: z.number().nullable(),
+  findingTotal: count,
+  findingReviewCount: count,
+  withMust: ratio,
+});
+
+// 鍵は domain の一覧から作る。区分や種類を足したときに、この定義を直し忘れて、結果から落とさないため。
+const changeBreakdown = z.object({
+  pullRequests: z.object({
+    bySize: z.record(z.enum(CHANGE_SIZE_KEYS), pullRequestGroup),
+    byFlag: z.record(z.enum(CHANGE_FLAG_GROUP_KEYS), pullRequestGroup),
+    byFlagKind: z.record(z.enum(REVIEW_FLAG_KINDS), pullRequestGroup),
+  }),
+  reviews: z.object({
+    bySize: z.record(z.enum(CHANGE_SIZE_KEYS), reviewGroup),
+  }),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -335,10 +370,15 @@ export const metrics = z.object({
       countsByLabel: z.record(z.enum(FINDING_LABELS), findingOutcomeCounts),
     }),
   }),
+  // 変更の要約の区分ごとの数字。区切りごとの数字には入らない(`seriesMetrics`)。
+  byChange: changeBreakdown,
 });
 
+/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+const seriesMetrics = metrics.omit({ byChange: true });
+
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)と同じ形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)を除いた形である。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({
@@ -347,7 +387,7 @@ export const metricsSeries = z.object({
     z.object({
       since: z.string(),
       until: z.string(),
-      metrics,
+      metrics: seriesMetrics,
     }),
   ),
 });
