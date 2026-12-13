@@ -38,7 +38,8 @@ export function StatsPage({
       <div className="mt-9">
         <StatTiles tiles={statTiles(stats.metrics)} />
       </div>
-      <StatsSection title={trendTitle(stats.series.by)}>
+      {/* グラフが、上の余白(pt-4)を持つ。上の読み出しの行を含めて、線との間を詰めるため。 */}
+      <StatsSection title={trendTitle(stats.series.by)} flush>
         <TrendChart model={chartModel(stats.series, stats.range.until)} />
       </StatsSection>
       {/* 行(`SettingRow`)が、上の余白(py-6)を持つ。 */}

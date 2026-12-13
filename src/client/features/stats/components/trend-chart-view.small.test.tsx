@@ -159,6 +159,12 @@ describe("TrendChartView", () => {
     expect(render(NONE)).toContain(TREND_EMPTY_TEXT);
   });
 
+  test("lays a background under the sentence so that the dashed line does not cross it", () => {
+    expect(render(NONE)).toContain(
+      `<span class="bg-background px-2">${TREND_EMPTY_TEXT}</span>`,
+    );
+  });
+
   test("leaves out the table when nothing ended", () => {
     expect(render(NONE)).not.toContain("<table");
   });

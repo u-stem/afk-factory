@@ -53,11 +53,11 @@ export function TrendChartView({
 }) {
   const bar = selected === undefined ? undefined : model.bars[selected];
   return (
-    <figure>
+    <figure className="pt-4">
       {/* 選んだ区切りの読み出し。何も選んでいないときも、高さを残す。狭い幅では2行になる。 */}
       <p
         aria-live="polite"
-        className="mb-3 flex min-h-10 flex-wrap content-start items-baseline gap-x-3 text-[13px] @2xl:min-h-5"
+        className="mb-2 flex min-h-10 flex-wrap content-start items-baseline gap-x-3 text-[13px] @2xl:min-h-5"
       >
         {bar !== undefined && (
           <>
@@ -144,7 +144,8 @@ export function TrendChartView({
           </div>
           {model.empty && (
             <p className="pointer-events-none absolute inset-0 grid place-items-center px-4 text-center text-sm text-muted-foreground">
-              {TREND_EMPTY_TEXT}
+              {/* 真ん中の破線が文字を横切らないよう、文字には地を敷く。 */}
+              <span className="bg-background px-2">{TREND_EMPTY_TEXT}</span>
             </p>
           )}
         </div>

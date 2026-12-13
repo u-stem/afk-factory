@@ -463,7 +463,8 @@ export type Opener =
   | "stop-message-link"
   | "outline-open"
   | "outline-jump"
-  | "outline-jump-last";
+  | "outline-jump-last"
+  | "stats-pick";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
 const OPENER_PAGES: readonly (readonly [
@@ -471,6 +472,8 @@ const OPENER_PAGES: readonly (readonly [
   Path,
   readonly number[] | undefined,
 ])[] = [
+  // 統計の棒グラフで、最後の区切りを選んだ形。上の読み出しの行に、区切りの数が出る。
+  ["stats-pick", "/stats?period=7d", undefined],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],
