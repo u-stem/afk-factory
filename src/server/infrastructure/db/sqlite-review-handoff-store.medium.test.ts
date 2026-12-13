@@ -111,6 +111,7 @@ type ReviewOptions = {
   readonly deleted?: boolean;
   readonly result?: "succeeded" | "failed";
   readonly postState?: string;
+  readonly postRequestedAt?: Date;
 };
 
 // レビューの項目と、その実行と、実行の記録を足す。同じ項目に、続けて足せる(`attempt` を変える)。
@@ -151,7 +152,7 @@ function addReview(id: string, options: ReviewOptions = {}) {
     ...(reported === null ? {} : { reviewReport: reported }),
   });
   db.run(
-    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at) VALUES (${`review-${runId}`}, ${runId}, 'PR_1', ${HEAD}, 'me', ${HEAD}, ${options.mode ?? "executing"}, ${options.trigger ?? "label"}, 'others', 0, ${startedAt.getTime()})`,
+    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, post_requested_at, created_at) VALUES (${`review-${runId}`}, ${runId}, 'PR_1', ${HEAD}, 'me', ${HEAD}, ${options.mode ?? "executing"}, ${options.trigger ?? "label"}, 'others', 0, ${options.postRequestedAt?.getTime() ?? null}, ${startedAt.getTime()})`,
   );
   if (options.postState !== undefined) {
     db.run(
@@ -226,9 +227,18 @@ describe("listUndecided", () => {
         findingCount: 2,
         trusted: true,
         post: "posted",
+        postRequested: false,
         finishedAt: new Date(NOW.getTime() + 1000),
         rounds: 0,
       },
+    ]);
+  });
+
+  test("tells that a human asked for the post", () => {
+    addReview("review-1", { postRequestedAt: NOW });
+
+    expect(undecided().map((candidate) => candidate.postRequested)).toEqual([
+      true,
     ]);
   });
 

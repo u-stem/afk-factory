@@ -158,6 +158,7 @@ export function createSqliteReviewHandoffStore(
         // 条件(`isNotNull`)で、終わった時刻は必ずある。
         finishedAt: sql<number>`${runs.finishedAt}`,
         postState: pullRequestReviewPosts.state,
+        postRequestedAt: pullRequestReviews.postRequestedAt,
       })
       .from(runs)
       .innerJoin(workItems, eq(workItems.id, runs.workItemId))
@@ -214,6 +215,7 @@ export function createSqliteReviewHandoffStore(
               notFromViewer(db, row.pullRequestId),
             ),
             post: row.postState,
+            postRequested: row.postRequestedAt !== null,
             finishedAt: new Date(row.finishedAt),
             rounds: findingFixRounds(chain.slice(1)),
           },

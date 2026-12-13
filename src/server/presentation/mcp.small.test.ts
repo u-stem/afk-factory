@@ -1692,6 +1692,8 @@ describe("tools/call: results", () => {
               followsHeadSha: null,
               replyStreak: 0,
               lineComments: 0,
+              requested: false,
+              postRequest: "unavailable",
             },
           },
         ],

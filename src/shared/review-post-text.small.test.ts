@@ -20,6 +20,8 @@ function view(
     rereviewsLeft: 3,
     rereviewLimit: 3,
     lineComments: 2,
+    requested: false,
+    requestable: false,
     readsCheck: "confined",
     readCount: 4,
     post:
@@ -52,6 +54,45 @@ describe("reviewPostFacts", () => {
   test("says that nothing was written yet when the posting is on", () => {
     expect(reviewPostFacts(view(null)).lines).toEqual([
       "まだ書いていません。次の回に書きます。",
+    ]);
+  });
+
+  test("says that the post was asked for and waits for the round", () => {
+    expect(
+      reviewPostFacts(view(null, { enabled: false, requested: true })).lines,
+    ).toEqual(["投稿を頼みました。次の回に書きます。"]);
+  });
+
+  test.each(["posted", "posted_draft"] as const)(
+    "says that the review was written later when a human asked for it (%s)",
+    (state) => {
+      expect(
+        reviewPostFacts(view({ state }, { requested: true })).lines.at(1),
+      ).toBe("あなたの頼みで、あとから書きました。");
+    },
+  );
+
+  test("does not say that the review was written later when nobody asked", () => {
+    expect(reviewPostFacts(view({ state: "posted" })).lines).toEqual([
+      "GitHub に送りました。",
+    ]);
+  });
+
+  test("does not say that the review was written later when it was not written", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "held", reason: "leak_found" }, { requested: true }),
+      ).lines,
+    ).toEqual(["止めました。レビューに秘密の値に見えるものがあります。"]);
+  });
+
+  test("says why a review was not written when the pull request moved after the request", () => {
+    expect(
+      reviewPostFacts(
+        view({ state: "skipped", reason: "head_moved" }, { requested: true }),
+      ).lines,
+    ).toEqual([
+      "投稿しませんでした。頼んだ後に、PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
     ]);
   });
 

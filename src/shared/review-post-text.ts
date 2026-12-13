@@ -9,11 +9,20 @@ type ReviewPostRecord = NonNullable<ReviewPostView["post"]>;
 /** 結果の事実の欄で、GitHub への投稿の行の名前。 */
 export const REVIEW_POST_LABEL = "投稿";
 
+/** 投稿していないレビューを、人があとから GitHub に投稿するボタンの名前。 */
+export const REVIEW_POST_ASK_LABEL = "GitHub に投稿する";
+
 /** 結果の事実の欄で、再レビューの行の名前。 */
 export const REVIEW_RERUN_LABEL = "再レビュー";
 
 /** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
 export const REVIEW_READS_LABEL = "読んだ場所";
+
+// 人が投稿を頼んで、見張りがまだ書いていないときの文。
+const REQUESTED_SENTENCE = "投稿を頼みました。次の回に書きます。";
+
+// 人が頼んだ投稿を、書けたときに、書けた文の後ろに添える文。
+const WRITTEN_AFTER_REQUEST_SENTENCE = "あなたの頼みで、あとから書きました。";
 
 // 状態ごとの、最初の文。理由が要る状態は、理由ごとの文が決める。
 const STATE_SENTENCES: Readonly<
@@ -67,6 +76,8 @@ const SKIPPED_SENTENCES: Readonly<Record<string, string>> = {
     "投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
   window_expired:
     "投稿しませんでした。レビューが終わってから、3日を過ぎました。",
+  head_moved:
+    "投稿しませんでした。頼んだ後に、PR の先頭がレビューした版から動きました。「やり直す」でレビューをもう一度行います。",
   waiting_expired:
     "投稿しませんでした。あなたの未送信のレビューを待つ間に、レビューが終わってから3日を過ぎました。",
   repository_renamed:
@@ -101,8 +112,10 @@ function failedSentence(post: ReviewPostRecord): string {
 /**
  * 投稿の状態を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
  *
- * 記録がなければ、投稿が入っているか(`enabled`)で、2つの文に分ける。
+ * 記録がなければ、人が投稿を頼んであるか(`requested`)と、投稿が入っているか(`enabled`)で、3つの文に分ける。
+ * 頼んであれば、頼んだことと、次の回に書くことを伝える。
  * 入っていなければ、「入っていない」ことを伝える。入っているが、記録がなければ、まだ書いていないことを伝える。
+ * 人が頼んだ投稿を書けたときは、あとから書いたことを添える。
  * 文は、状態ごとに、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
  * `url` は、書いたレビューへのリンク。記録に残せる URL だけを持つ(`trustedReviewUrl`)。
  *
@@ -115,14 +128,13 @@ export function reviewPostFacts(view: ReviewPostView): {
 } {
   const { post } = view;
   if (post === null) {
-    return {
-      lines: [
-        view.enabled
-          ? "まだ書いていません。次の回に書きます。"
-          : "書いていません。「レビューの投稿」が切れています。",
-      ],
-      url: null,
-    };
+    const line = (() => {
+      if (view.requested) return REQUESTED_SENTENCE;
+      return view.enabled
+        ? "まだ書いていません。次の回に書きます。"
+        : "書いていません。「レビューの投稿」が切れています。";
+    })();
+    return { lines: [line], url: null };
   }
   const first = (() => {
     switch (post.state) {
@@ -145,6 +157,10 @@ export function reviewPostFacts(view: ReviewPostView): {
     }
   })();
   const note = post.reason === null ? undefined : POSTED_NOTES[post.reason];
+  const later =
+    view.requested && (post.state === "posted" || post.state === "posted_draft")
+      ? WRITTEN_AFTER_REQUEST_SENTENCE
+      : undefined;
   const status = (() => {
     switch (post.status) {
       case "success":
@@ -160,7 +176,7 @@ export function reviewPostFacts(view: ReviewPostView): {
     }
   })();
   return {
-    lines: [first, note, status].flatMap((line) =>
+    lines: [first, later, note, status].flatMap((line) =>
       line === undefined ? [] : [line],
     ),
     // 捨てられた下書きへのリンクは、開いても何もないので、出さない。

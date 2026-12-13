@@ -11,6 +11,7 @@ import {
   isReviewPostReason,
   isReviewPostState,
   judgePostMode,
+  judgeRequestedPost,
   matchInlineComments,
   MAX_REVIEW_INLINE_COMMENTS,
   MAX_REVIEW_POST_ATTEMPTS,
@@ -23,6 +24,8 @@ import {
   type ReviewBodyInput,
   reviewMarker,
   type ReviewPost,
+  reviewPostRequestStanding,
+  reviewPostWindowStart,
   statusDescription,
   strictestDraft,
   trustedReviewUrl,
@@ -74,6 +77,7 @@ describe("isReviewPostReason", () => {
     "factory_draft",
     "repository_renamed",
     "waiting_expired",
+    "head_moved",
   ])("accepts %s", (reason) => {
     expect(isReviewPostReason(reason)).toBe(true);
   });
@@ -158,6 +162,134 @@ describe("canTryReviewPost", () => {
     "discarded",
   ] as const)("does not try a review in the state %s", (state) => {
     expect(canTryReviewPost(post({ state, reason: null }), NOW)).toBe(false);
+  });
+});
+
+describe("reviewPostRequestStanding", () => {
+  function standing(
+    postRecord: ReviewPost | null,
+    requested: boolean,
+    postingOn: boolean,
+  ) {
+    return reviewPostRequestStanding({
+      post: postRecord,
+      requested,
+      postingOn,
+    });
+  }
+
+  test("lets a human ask for a review that has no record while the posting is off", () => {
+    expect(standing(null, false, false)).toBe("requestable");
+  });
+
+  test("leaves a review that has no record to the round while the posting is on", () => {
+    expect(standing(null, false, true)).toBe("unavailable");
+  });
+
+  test.each([false, true])(
+    "knows that a review that was asked for waits for the round (posting on: %s)",
+    (postingOn) => {
+      expect(standing(null, true, postingOn)).toBe("requested");
+    },
+  );
+
+  test.each(["before_enabled", "window_expired", "waiting_expired"] as const)(
+    "lets a human ask for a review that was skipped for %s",
+    (reason) => {
+      expect(standing(post({ state: "skipped", reason }), false, true)).toBe(
+        "requestable",
+      );
+    },
+  );
+
+  test.each([
+    "pull_request_closed",
+    "pull_request_merged",
+    "pull_request_unreadable",
+    "label_missing",
+    "label_not_yours",
+    "repository_renamed",
+    "repository_unregistered",
+    "head_moved",
+  ] as const)(
+    "does not let a human ask for a review skipped for %s",
+    (reason) => {
+      expect(standing(post({ state: "skipped", reason }), false, false)).toBe(
+        "unavailable",
+      );
+    },
+  );
+
+  test("does not let a human ask for a review that was skipped without a reason", () => {
+    expect(
+      standing(post({ state: "skipped", reason: null }), false, false),
+    ).toBe("unavailable");
+  });
+
+  test.each([
+    "waiting_pending_review",
+    "posting",
+    "posted",
+    "posted_draft",
+    "held",
+    "failed",
+    "unknown",
+    "discarded",
+  ] as const)(
+    "does not let a human ask for a review in the state %s",
+    (state) => {
+      expect(standing(post({ state, reason: null }), false, false)).toBe(
+        "unavailable",
+      );
+    },
+  );
+
+  test("does not call a review requested once it has a record", () => {
+    expect(standing(post({ state: "posted", reason: null }), true, false)).toBe(
+      "unavailable",
+    );
+  });
+});
+
+describe("judgeRequestedPost", () => {
+  test("lets a pull request that is open and at the reviewed commit through", () => {
+    expect(judgeRequestedPost({ state: "open", headSha: SHA }, SHA)).toBeNull();
+  });
+
+  test("refuses a pull request that moved", () => {
+    expect(
+      judgeRequestedPost({ state: "open", headSha: "f".repeat(40) }, SHA),
+    ).toBe("head_moved");
+  });
+
+  test("refuses a pull request that was closed", () => {
+    expect(judgeRequestedPost({ state: "closed", headSha: SHA }, SHA)).toBe(
+      "pull_request_closed",
+    );
+  });
+
+  test("refuses a pull request that was merged", () => {
+    expect(judgeRequestedPost({ state: "merged", headSha: SHA }, SHA)).toBe(
+      "pull_request_merged",
+    );
+  });
+});
+
+describe("reviewPostWindowStart", () => {
+  const FINISHED = new Date("2026-12-01T00:00:00.000Z");
+
+  test("is the end of the review when nobody asked", () => {
+    expect(reviewPostWindowStart(FINISHED, null)).toBe(FINISHED);
+  });
+
+  test("is the time of the request when it came after the end", () => {
+    expect(reviewPostWindowStart(FINISHED, NOW)).toBe(NOW);
+  });
+
+  test("is the end of the review when the request is not later", () => {
+    expect(
+      reviewPostWindowStart(FINISHED, new Date(FINISHED.getTime() - 1)),
+    ).toBe(FINISHED);
   });
 });
 

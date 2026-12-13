@@ -39,6 +39,8 @@ export type PostableReview = {
   readonly startedAt: Date;
   /** 実行が終わった時刻。 */
   readonly finishedAt: Date;
+  /** 人が「GitHub に投稿する」を頼んだ時刻。頼んでいなければ null。頼んだレビューは、「レビューの投稿」が切れていても書く。 */
+  readonly requestedAt: Date | null;
   /** 投稿の記録。まだ何も書いていなければ null。 */
   readonly post: ReviewPost | null;
   /** 投稿の記録の ID。まだ何も書いていなければ null。 */
@@ -54,6 +56,7 @@ export type PostableReview = {
  * `replyStreak` は、この実行までに続いている、返信を受けて自動で始めた再レビューの数(`replyStreak`)。この実行が `reply` でなければ 0。
  * `lineComments` は、投稿が GitHub に書いた行のコメントの数。返信が再レビューを始めるのは、行のコメントの下だけなので、画面が、自動の再レビューの回数を言うかを決めるのに使う。
  * 行のコメントの ID を読み戻し終えるまで(`commentsRead` が偽の間)と、投稿がない間は、数えられないので null である。
+ * `requested` は、人が「GitHub に投稿する」を頼んだ印があるか。
  */
 export type ReviewPostView = {
   readonly post: ReviewPost | null;
@@ -63,6 +66,7 @@ export type ReviewPostView = {
   readonly followsHeadSha: string | null;
   readonly replyStreak: number;
   readonly lineComments: number | null;
+  readonly requested: boolean;
 };
 
 /** `begin` に渡す、書く対象。 */
@@ -118,6 +122,8 @@ type StatusDue = {
   readonly kind: "success" | "pending";
   /** 付ける予定になった時刻(UTC のミリ秒)。期間を過ぎたら、もう試さないために使う。 */
   readonly sinceMs: number;
+  /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。「レビューの投稿」が切れている間は、この投稿だけを片付ける。 */
+  readonly requested: boolean;
 };
 
 /** 見張る下書き。あなたが送ったか、捨てたかを、読み戻して確かめる。 */
@@ -129,6 +135,8 @@ type WatchedDraft = {
   readonly number: number;
   /** 書いた下書きの ID(GraphQL のノードの ID)。 */
   readonly githubNodeId: string;
+  /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。 */
+  readonly requested: boolean;
 };
 
 /** 行のコメントを読み戻す対象の投稿。 */
@@ -138,6 +146,8 @@ type UnreadComments = {
   readonly number: number;
   /** 書いたレビューの整数の ID。 */
   readonly githubReviewId: number;
+  /** 人が「GitHub に投稿する」を頼んだレビューの投稿か。 */
+  readonly requested: boolean;
 };
 
 /**
@@ -177,6 +187,37 @@ export interface ReviewPostStore {
   listPostable(
     onInvalid: (reviewId: string) => void,
   ): readonly PostableReview[];
+
+  /**
+   * 人が「GitHub に投稿する」を頼めるレビューを返す。作業項目の、いちばん新しい実行のレビューだけである。
+   *
+   * 次をすべて満たすときだけ返す。
+   * - 実行が成功で終わり、報告を読み戻せる
+   * - その実行が、作業項目の最新の実行である
+   * - 作業項目が消されておらず、確認待ちである。完了した項目は、頼めない
+   * - 投稿の記録がないか、投稿しなかった(`skipped`)記録である
+   * 頼めるかの決めは、呼ぶ側が行う(`reviewPostRequestStanding`)。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 該当するレビュー。なければ undefined。
+   */
+  findRequestable(workItemId: string): PostableReview | undefined;
+
+  /**
+   * 人が「GitHub に投稿する」を頼んだことを書く。見張りが、次の回に書く。
+   *
+   * 確かめと書き込みは、1つのトランザクションで行う。
+   * - 投稿の記録がなければ、頼んだ時刻を書く。すでに頼んであれば、何も書かない(`already`)
+   * - 人が頼めば投稿できる理由(`before_enabled`、`window_expired`、`waiting_expired`)で投稿しなかった記録があれば、その記録を消して、頼んだ時刻を書く。見張りが、書き直す
+   * - それ以外の記録があれば、何も書かない(`not_requestable`)
+   *
+   * @param reviewId レビューの記録の ID。
+   * @param at 今の時刻。
+   */
+  requestPost(
+    reviewId: string,
+    at: Date,
+  ): "requested" | "already" | "not_requestable";
 
   /**
    * 投稿を始める印を書き、GitHub を呼ぶ権利を取る。

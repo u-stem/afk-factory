@@ -376,3 +376,64 @@ export function completeNoChangeConflictOf(
       return "not_completable";
   }
 }
+
+/**
+ * 投稿していないレビューを、人が「GitHub に投稿する」で頼む操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
+ *
+ * - `not_postable`: 今の状態では頼めない(確認待ちでない、「PR のレビュー」が切れている、もう投稿を試した、頼める理由で投稿しなかったのではない)
+ * - `run_changed`: 確かめた結果と、項目の今の結果が違う。やり直した後の新しい結果を、読まずに投稿しないための印である
+ * - `pull_request_not_open`: PR が閉じられたか、マージされたか、GitHub が返さない
+ * - `head_moved`: PR の先頭が、レビューした版から動いた。報告は古い版についての文なので、書かない
+ */
+export const REVIEW_POST_CONFLICT_TEXTS = {
+  not_postable: "このレビューはいま GitHub に投稿できません。",
+  run_changed: "レビューの結果が確かめたものから変わっています。",
+  pull_request_not_open: "PR が開いていないので投稿できません。",
+  head_moved:
+    "PR の先頭がレビューした版から動いたので投稿しません。報告は古い版についてのものです。「やり直す」でレビューをもう一度行います。",
+} as const;
+
+/** 投稿を頼む操作が、断られた理由。 */
+export type ReviewPostConflict = keyof typeof REVIEW_POST_CONFLICT_TEXTS;
+
+/** GitHub で PR を読めず、投稿を頼めなかったときの文。何も変えていないので、もう一度頼める。 */
+export const REVIEW_POST_READ_FAILED_TEXT =
+  "GitHub で PR を読めませんでした。もう一度お試しください。";
+
+/**
+ * 投稿を頼む操作の 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`not_postable` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return "not_postable";
+  }
+  switch (body.reason) {
+    case "run_changed":
+      return "run_changed";
+    case "pull_request_not_open":
+      return "pull_request_not_open";
+    case "head_moved":
+      return "head_moved";
+    default:
+      return "not_postable";
+  }
+}
+
+/**
+ * 投稿を頼む操作の 503 の本文が、GitHub で PR を読めなかったことを言うかを答える。
+ *
+ * @param body 503 の本文を JSON として読んだ値。信頼しない値として扱う。
+ */
+export function isReviewPostReadFailed(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "code" in body &&
+    body.code === "read_failed"
+  );
+}

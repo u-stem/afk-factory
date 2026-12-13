@@ -358,6 +358,8 @@ describe("attemptPostNote", () => {
         rereviewsLeft: 3,
         rereviewLimit: 3,
         lineComments: null,
+        requested: false,
+        requestable: false,
         readsCheck: null,
         readCount: 0,
         post:

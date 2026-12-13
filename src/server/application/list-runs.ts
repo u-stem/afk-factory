@@ -35,7 +35,11 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
-import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
+import {
+  REVIEW_DRAFT_WATCH_MS,
+  type ReviewPostRequestStanding,
+  reviewPostRequestStanding,
+} from "@/server/domain/review-post";
 
 /**
  * 状況のタブに並べる実行。
@@ -48,6 +52,7 @@ import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
  * 依頼の `posts` は、中身の ID ごとの、GitHub への返信の投稿の記録。`resolves` は、中身の ID ごとの、返信したスレッドを解決した結果の記録。`notice` は、失敗か中止の知らせの記録。記録のないものは持たない。
  * `reviewPost` は、レビューの実行の、GitHub への投稿の状態。レビューの実行でなければ null。`enabled` は、投稿が入っているか(「PR のレビュー」と「レビューの投稿」の両方が入っているか)。
  * `draftUnwatched` は、下書きとして書いてから、見張る長さ(`REVIEW_DRAFT_WATCH_MS`)を過ぎて、もう読み戻していないか。
+ * `postRequest` は、人が「GitHub に投稿する」を頼める状態(`reviewPostRequestStanding`)。頼めるのは、確認待ちの項目の、いちばん新しい実行で、報告を持ち、「PR のレビュー」が入っているときだけである。
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
@@ -85,6 +90,7 @@ export type ListedRun = Run & {
     | (ReviewPostView & {
         readonly enabled: boolean;
         readonly draftUnwatched: boolean;
+        readonly postRequest: ReviewPostRequestStanding;
       })
     | null;
   readonly handoff: HandoffRecord | null;
@@ -102,6 +108,20 @@ function listedFixRereview(
   return state.kind === "pending"
     ? { kind: "pending", reviewOn, waiting: waiting ?? null }
     : state;
+}
+
+// 人が投稿を頼める状態。頼める場所(`askable`)でなければ、頼めないものとして答える。頼んである(`requested`)ことは、場所にかかわらず答える。
+function postRequestOf(
+  reviewed: Pick<ReviewPostView, "post" | "requested">,
+  askable: boolean,
+  postingOn: boolean,
+): ReviewPostRequestStanding {
+  const standing = reviewPostRequestStanding({
+    post: reviewed.post,
+    requested: reviewed.requested,
+    postingOn,
+  });
+  return standing === "requestable" && !askable ? "unavailable" : standing;
 }
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -144,7 +164,8 @@ export function createListRuns(deps: {
   readonly clock: Clock;
 }): ListRuns {
   return (workItemId) => {
-    if (deps.workItems.findById(workItemId) === undefined) return undefined;
+    const item = deps.workItems.findById(workItemId);
+    if (item === undefined) return undefined;
     const closed = deps.runs.closedPullRequestRunIds(workItemId);
     const endings = deps.runs.noCommitEndings(workItemId);
     const requests = new Map(
@@ -170,7 +191,10 @@ export function createListRuns(deps: {
           : [[stop.continuationRunId, stop] as const],
       ),
     );
-    return deps.runs.listByWorkItem(workItemId).map((run) => {
+    const listed = deps.runs.listByWorkItem(workItemId);
+    // 人が投稿を頼めるのは、確認待ちの項目の、いちばん新しい実行だけである。
+    const askable = item.status === "reported" && pullRequestReview;
+    return listed.map((run, position) => {
       const request = requests.get(run.id);
       const stopped = stoppedAt.get(run.id);
       const continued = continuedFrom.get(run.id);
@@ -188,6 +212,11 @@ export function createListRuns(deps: {
                   reviewed.post?.state === "posted_draft" &&
                   nowMs - reviewed.post.updatedAt.getTime() >
                     REVIEW_DRAFT_WATCH_MS,
+                postRequest: postRequestOf(
+                  reviewed,
+                  askable && position === 0 && run.reviewReport !== null,
+                  pullRequestReviewPosting,
+                ),
               },
         handoff: handoffs.get(run.id) ?? null,
         findingFixes:

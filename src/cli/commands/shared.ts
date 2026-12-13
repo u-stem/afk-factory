@@ -10,7 +10,11 @@ import type { Context } from "@/cli/context";
 import { type CliError, failure, usageError } from "@/cli/errors";
 import { type Safe, toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
-import { resolveProduct } from "@/cli/resolve";
+import {
+  createItemResolver,
+  type ResolvedItem,
+  resolveProduct,
+} from "@/cli/resolve";
 import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
@@ -477,3 +481,61 @@ export const JSON_OPTION = {
   type: "boolean",
   description: "API の応答をそのまま JSON で出す",
 } as const;
+
+/** 人が読んだ結果の実行を指す `--run` のオプション。`afkctl confirm` と `afkctl post-review` が、同じ名前と同じ意味で持つ。 */
+export const RUN_OPTION = {
+  type: "string",
+  value: "回",
+  numeric: true,
+  description: "確かめた結果の回（必須。afkctl show の「実行」の表）",
+} as const satisfies OptionSpec;
+
+// `--run` の値を、実行の回(何回目か)として読む。正の整数だけを受ける。
+function parseAttempt(text: string): number {
+  const number = Number(text);
+  if (!/^\d+$/.test(text) || !Number.isSafeInteger(number) || number < 1) {
+    throw usageError(
+      `実行の回は 1 以上の整数にしてください: ${excerpt(text)}`,
+      "回は afkctl show <項目> の「実行」の表にあります。",
+    );
+  }
+  return number;
+}
+
+/**
+ * 人が確かめた結果の実行を、項目の指定と `--run` の回から引く。
+ *
+ * 回から実行の ID を引いて、サーバーに渡す。ID は、サーバーが、最新の実行と突き合わせる。やり直した後の古い回は、サーバーが断る。
+ * 回の補完は出さない。回は、人が確かめて書くためのもので、サーバーが埋めると、確かめにならない。
+ *
+ * @param args 解いた引数。`--run` は必須。
+ * @param context 呼び出しの文脈。
+ * @param ref 項目の指定(番号か ID)。
+ * @returns 項目と、その回の実行の ID。
+ * @throws {CliError} 回がないか、正の整数でないか、その回の実行がないとき(使い方の誤り)。項目がないとき。
+ */
+export async function resolveSeenRun(
+  args: ParsedArgs,
+  context: Context,
+  ref: string,
+): Promise<{ readonly item: ResolvedItem; readonly runId: string }> {
+  const attemptText = stringOption(args, "run");
+  if (attemptText === undefined) {
+    throw usageError(
+      "確かめた結果の回を渡してください。",
+      `--run で渡します。結果と回は afkctl show ${ref} にあります。`,
+    );
+  }
+  const attempt = parseAttempt(attemptText);
+  const item = await createItemResolver(context.api).resolve(ref);
+  const runs = await context.api.listRuns(item.id);
+  if (runs === undefined) throw itemNotFound();
+  const seen = runs.find((candidate) => candidate.attempt === attempt);
+  if (seen === undefined) {
+    throw usageError(
+      `${attempt} 回目の実行はありません。`,
+      `回は afkctl show ${ref} の「実行」の表にあります。`,
+    );
+  }
+  return { item, runId: seen.id };
+}

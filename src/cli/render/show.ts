@@ -835,6 +835,13 @@ function resultLines(
             "",
             `  ${style.dim(`読んだら: afkctl confirm ${detail.number} --run ${run.attempt}`)}`,
           ]),
+      // 投稿していないレビューは、読んだ後に、GitHub へ投稿するよう頼める。画面の投稿の行のボタンと同じ操作である。
+      ...(run.reviewPost?.requestable === true
+        ? [
+            "",
+            `  ${style.dim(`GitHub に投稿するには: afkctl post-review ${detail.number} --run ${run.attempt}`)}`,
+          ]
+        : []),
       "",
     ];
   }

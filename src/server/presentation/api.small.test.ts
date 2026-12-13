@@ -282,6 +282,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     listRuns: () => [],
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
+    requestReviewPost: async () => ({ ok: true }),
     acknowledgeIssueChanges: () => ({ ok: true }),
     continueWorkItem: async () => ({ ok: true }),
     completeNoChange: async () => ({ ok: true }),
@@ -4787,7 +4788,12 @@ describe("GET /api/work-items/:id/runs", () => {
     async function reviewPostOf(
       reviewPost: Omit<
         NonNullable<ListedRun["reviewPost"]>,
-        "trigger" | "followsHeadSha" | "replyStreak" | "lineComments"
+        | "trigger"
+        | "followsHeadSha"
+        | "replyStreak"
+        | "lineComments"
+        | "requested"
+        | "postRequest"
       > &
         Partial<NonNullable<ListedRun["reviewPost"]>>,
     ): Promise<unknown> {
@@ -4800,6 +4806,8 @@ describe("GET /api/work-items/:id/runs", () => {
               followsHeadSha: null,
               replyStreak: 0,
               lineComments: 0,
+              requested: false,
+              postRequest: "unavailable",
               ...reviewPost,
             },
           },
@@ -5752,6 +5760,67 @@ describe("POST /api/work-items/:id/confirm", () => {
 
   test("returns 404 for an id that is not a UUID", async () => {
     const path = "/api/work-items/not-a-uuid/confirm";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
+describe("POST /api/work-items/:id/review-post", () => {
+  const PATH = `/api/work-items/${ID}/review-post`;
+  const RUN_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03d";
+  const BODY = JSON.stringify({ runId: RUN_ID });
+
+  test("returns 204 after it accepts the request", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id and the run that the person saw to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      requestReviewPost: async (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, { runId: RUN_ID }]]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["not_postable", 409, { error: "Conflict", reason: "not_postable" }],
+    ["run_changed", 409, { error: "Conflict", reason: "run_changed" }],
+    [
+      "pull_request_not_open",
+      409,
+      { error: "Conflict", reason: "pull_request_not_open" },
+    ],
+    ["head_moved", 409, { error: "Conflict", reason: "head_moved" }],
+    ["conflict", 409, { error: "Conflict", reason: "conflict" }],
+    ["read_failed", 503, { code: "read_failed" }],
+  ] as const)(
+    "answers a refusal of the use case (%s)",
+    async (reason, status, body) => {
+      const useCases = fakeUseCases({
+        requestReviewPost: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({ status, body });
+    },
+  );
+
+  test.each([
+    ["no keys", "{}"],
+    ["a run that is not an id", JSON.stringify({ runId: "run-1" })],
+    ["an extra key", JSON.stringify({ runId: RUN_ID, force: true })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/review-post";
 
     expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
   });

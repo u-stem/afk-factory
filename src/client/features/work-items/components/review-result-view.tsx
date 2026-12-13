@@ -151,7 +151,7 @@ function FixReply({ caption, reply }: { caption: string; reply: string }) {
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
- * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)
+ * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
  * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
  *
  * 報告の中身が同じ間は、描き直さない。親が、スクロールの現在地や、分ごとの時計で描き直されても、ここには届かない。
@@ -161,11 +161,14 @@ export const ReviewResultView = memo(
     report,
     reviewPost,
     findingFixes,
+    postAction,
   }: {
     report: ReviewReport;
     reviewPost: ReviewPostView | null;
     /** 指摘ごとの、直し方の状態。状態を言えない指摘は含まない。 */
     findingFixes: Run["findingFixes"];
+    /** 投稿の行の、文の下に添える操作。「GitHub に投稿する」。出さないときは null。 */
+    postAction: ReactNode;
   }) {
     const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
     const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
@@ -208,6 +211,7 @@ export const ReviewResultView = memo(
                   <ExternalLink href={post.url}>GitHub で開く</ExternalLink>
                 </p>
               )}
+              {postAction !== null && <div className="mt-2">{postAction}</div>}
             </Fact>
           )}
           {reads !== null && <Fact label={REVIEW_READS_LABEL}>{reads}</Fact>}
@@ -302,5 +306,6 @@ export const ReviewResultView = memo(
     JSON.stringify(before.reviewPost) === JSON.stringify(after.reviewPost) &&
     JSON.stringify(before.findingFixes) ===
       JSON.stringify(after.findingFixes) &&
+    before.postAction === after.postAction &&
     sameReport(before.report, after.report),
 );

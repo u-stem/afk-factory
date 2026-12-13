@@ -41,6 +41,8 @@ const REASONS = {
     "Giving the answer to go on to a stop that waits for input is the user's own judgement. An agent that could give it would answer its own stops, clear the cap of the review backlog by itself, and count itself as a human in the headline numbers.",
   human_completion:
     "Completing a stop that waits for input, without a change, is the user's own judgement that the conclusion of the agent is right. An agent that could do it would end its own stops, clear the cap of the review backlog by itself, and accept its own conclusion without a human reading it.",
+  human_review_post:
+    "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   agent_output:
@@ -124,6 +126,9 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     cli: true,
     mcp: "human_completion",
   },
+
+  // 投稿していないレビューを、人が押して、あとから GitHub に投稿する。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/review-post": { cli: true, mcp: "human_review_post" },
 
   // 元の Issue の変更の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/issue-changes/ack": {
@@ -211,6 +216,7 @@ const API_USE_CASES: ApiUseCases = {
   closeAndRetryWorkItem: unused,
   closeAndCancelWorkItem: unused,
   confirmWorkItem: unused,
+  requestReviewPost: unused,
   acknowledgeIssueChanges: unused,
   continueWorkItem: unused,
   completeNoChange: unused,
@@ -330,6 +336,7 @@ const CALLS: Readonly<{
   closeAndRetry: (api) => api.closeAndRetry(ID, "approach", 7),
   closeAndCancel: (api) => api.closeAndCancel(ID, "approach", 7),
   confirm: (api) => api.confirm(ID, ID),
+  requestReviewPost: (api) => api.requestReviewPost(ID, ID),
   continueWorkItem: (api) => api.continueWorkItem(ID, ID, "Use the second."),
   completeNoChange: (api) => api.completeNoChange(ID, ID, true),
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
@@ -41,6 +42,8 @@ const POSTED: ReviewPostView = {
   rereviewsLeft: 3,
   rereviewLimit: 3,
   lineComments: 2,
+  requested: false,
+  requestable: false,
   readsCheck: "confined",
   readCount: 4,
   post: {
@@ -60,12 +63,14 @@ function render(
   report: ReviewReport,
   reviewPost: ReviewPostView | null = null,
   findingFixes: Run["findingFixes"] = [],
+  options: { readonly postAction?: ReactNode } = {},
 ): string {
   return renderToStaticMarkup(
     <ReviewResultView
       report={report}
       reviewPost={reviewPost}
       findingFixes={findingFixes}
+      postAction={options.postAction ?? null}
     />,
   );
 }
@@ -332,6 +337,7 @@ describe("ReviewResultView", () => {
 type Props = {
   report: ReviewReport;
   reviewPost: ReviewPostView | null;
+  postAction?: ReactNode;
 };
 
 // 親が描き直されたとき、React が、再び組み立てるかを決めるのに呼ぶ関数。
@@ -384,6 +390,15 @@ describe("ReviewResultView re-rendering", () => {
         },
       ),
     ).toBe(true);
+  });
+
+  test("is built again when the action of the posting changes", () => {
+    expect(
+      compareProps(
+        { report: REPORT, reviewPost: POSTED, postAction: null },
+        { report: REPORT, reviewPost: POSTED, postAction: <button /> },
+      ),
+    ).toBe(false);
   });
 
   test("is built again when the posting changes", () => {
@@ -462,5 +477,41 @@ describe("the state of a finding", () => {
     ]);
 
     expect(markup).not.toContain("<a ");
+  });
+});
+
+// 縮めた一覧(GitHub に送られたレビュー)。
+describe("the action of the posting", () => {
+  const ASK = <button type="button">GitHub に投稿する</button>;
+  const NOT_POSTED: ReviewPostView = {
+    ...POSTED,
+    enabled: false,
+    requestable: true,
+    post: null,
+  };
+
+  test("is put in the row of the posting", () => {
+    expect(render(REPORT, NOT_POSTED, [], { postAction: ASK })).toContain(
+      "GitHub に投稿する",
+    );
+  });
+
+  test("is not shown when there is none", () => {
+    expect(render(REPORT, NOT_POSTED)).not.toContain("GitHub に投稿する");
+  });
+
+  test("follows the sentence that says why the review was not written", () => {
+    expect(
+      render(REPORT, NOT_POSTED, [], { postAction: ASK }).replaceAll(
+        /<[^>]*>/g,
+        "",
+      ),
+    ).toContain("「レビューの投稿」が切れています。GitHub に投稿する");
+  });
+
+  test("is not shown without the row of the posting", () => {
+    expect(render(REPORT, null, [], { postAction: ASK })).not.toContain(
+      "GitHub に投稿する",
+    );
   });
 });
