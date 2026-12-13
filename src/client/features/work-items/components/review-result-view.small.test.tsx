@@ -14,14 +14,14 @@ const REPORT: ReviewReport = {
     {
       path: "src/cache.ts",
       line: 12,
-      severity: "major",
+      label: "imo",
       title: "Reads the cache twice",
       body: "The second read can see a stale value.\nUse one read.",
     },
     {
       path: "docs/cache.md",
       line: null,
-      severity: "minor",
+      label: "nits",
       title: "",
       body: "The page does not mention the cache.",
     },
@@ -126,8 +126,8 @@ describe("ReviewResultView", () => {
     expect(text(REPORT)).not.toContain("docs/cache.md:");
   });
 
-  test("names the severity of a finding in words", () => {
-    expect(render(REPORT)).toContain("重要");
+  test("names the label of a finding in words", () => {
+    expect(render(REPORT)).toContain("IMO");
   });
 
   test("shows the location of a finding for the whole pull request as a word", () => {
@@ -138,7 +138,7 @@ describe("ReviewResultView", () => {
           {
             path: null,
             line: null,
-            severity: "major",
+            label: "imo",
             title: "Split it",
             body: "Too much.",
           },
@@ -154,7 +154,7 @@ describe("ReviewResultView", () => {
         {
           path: "a.ts",
           line: 1,
-          severity: "minor",
+          label: "nits",
           title: "t",
           body: "A **bold** word and `code`.\n\n- one\n- two",
         },
@@ -171,7 +171,7 @@ describe("ReviewResultView", () => {
         {
           path: "a.ts",
           line: 1,
-          severity: "minor",
+          label: "nits",
           title: "t",
           body: "- one\n- two",
         },
@@ -200,7 +200,7 @@ describe("ReviewResultView", () => {
         {
           path: "a.ts",
           line: 1,
-          severity: "minor",
+          label: "nits",
           title: "t",
           body: "[link](https://evil.example/x)",
         },

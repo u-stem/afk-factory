@@ -19,7 +19,7 @@ import {
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
-  REVIEW_SEVERITY_LABELS,
+  REVIEW_FINDING_LABEL_TEXT,
   reviewModeText,
   reviewStopReasonLabel,
   shortSha,
@@ -72,11 +72,11 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  * 指摘の題だけは、見出しに出す1行なので、平文のまま出す。
  * 方式、レビューした版は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
  * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
- * 色では分けない。指摘の重さは、文字で伝える。
+ * 色では分けない。指摘の印は、文字で伝える。
  *
  * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
- * - 指摘: 1件ごとに、場所(`path:line`)、重さ、題、本文。なければ「指摘はありません。」の1行
+ * - 指摘: 1件ごとに、場所(`path:line`)、印、題、本文。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
  * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)
  * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
@@ -161,7 +161,7 @@ export const ReviewResultView = memo(
                       </span>
                       <span className="sr-only">、</span>
                       <span className="font-sans font-medium whitespace-nowrap text-foreground">
-                        {REVIEW_SEVERITY_LABELS[finding.severity]}
+                        {REVIEW_FINDING_LABEL_TEXT[finding.label]}
                       </span>
                     </p>
                     {finding.title !== "" && (

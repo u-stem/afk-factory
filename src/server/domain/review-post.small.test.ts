@@ -313,7 +313,7 @@ describe("placeFindings", () => {
 describe("composeFindingComment", () => {
   test("starts with the marker of automatic replies and the marker of the post, before the text of the agent", () => {
     const comment = composeFindingComment({
-      severity: "major",
+      label: "imo",
       title: "The read is stale",
       body: "Read it again.",
       postId: "post-1",
@@ -323,7 +323,7 @@ describe("composeFindingComment", () => {
       [
         AUTO_REPLY_MARKER,
         "<!-- afk-factory-review:post-1 -->",
-        "**重要** The read is stale",
+        "**[IMO]** The read is stale",
         "",
         "Read it again.",
       ].join("\n"),
@@ -333,7 +333,7 @@ describe("composeFindingComment", () => {
   test("does not quote the body", () => {
     expect(
       composeFindingComment({
-        severity: "minor",
+        label: "nits",
         title: "t",
         body: "- a\n- b",
         postId: "p",
@@ -346,7 +346,7 @@ describe("composeFindingComment", () => {
 
     expect(
       composeFindingComment({
-        severity: "minor",
+        label: "nits",
         title: "Magic number",
         body,
         postId: "p",
@@ -354,27 +354,46 @@ describe("composeFindingComment", () => {
     ).toContain(`\n\n${body}`);
   });
 
-  test("writes only the weight when the title is empty", () => {
+  test("writes only the label when the title is empty", () => {
     expect(
       composeFindingComment({
-        severity: "critical",
+        label: "must",
         title: "",
         body: "b",
         postId: "p",
       }).split("\n")[2],
-    ).toBe("**重大**");
+    ).toBe("**[MUST]**");
   });
+
+  test.each([
+    ["must", "**[MUST]** Title"],
+    ["imo", "**[IMO]** Title"],
+    ["nits", "**[NITS]** Title"],
+    ["q", "**[Q]** Title"],
+  ] as const)(
+    "heads a %s finding with its bracketed label",
+    (label, heading) => {
+      expect(
+        composeFindingComment({
+          label,
+          title: "Title",
+          body: "",
+          postId: "p",
+        }).split("\n")[2],
+      ).toBe(heading);
+    },
+  );
 
   test("leaves out the body block when the body is empty", () => {
     expect(
       composeFindingComment({
-        severity: "minor",
+        label: "nits",
         title: "t",
         body: "",
         postId: "p",
       }),
     ).toBe(
-      [AUTO_REPLY_MARKER, "<!-- afk-factory-review:p -->", "**軽微** t"].join(
+      [AUTO_REPLY_MARKER, "<!-- afk-factory-review:p -->", "**[NITS]** t"].join(
         "\n",
       ),
     );
@@ -482,7 +501,7 @@ describe("composeReviewBody", () => {
       bodyInput({
         findings: [
           {
-            severity: "critical",
+            label: "must",
             title: "Null dereference",
             path: "src/a.ts",
             line: 7,
@@ -493,7 +512,7 @@ describe("composeReviewBody", () => {
     );
 
     expect(body).toContain(
-      "**重大** Null dereference\n`src/a.ts:7`\n\nIt throws.\n\n```ts\nif (a) b();\n```",
+      "**[MUST]** Null dereference\n`src/a.ts:7`\n\nIt throws.\n\n```ts\nif (a) b();\n```",
     );
   });
 
@@ -502,7 +521,7 @@ describe("composeReviewBody", () => {
       bodyInput({
         findings: [
           {
-            severity: "minor",
+            label: "nits",
             title: "Naming",
             path: "src/b.ts",
             line: null,
@@ -512,7 +531,7 @@ describe("composeReviewBody", () => {
       }),
     );
 
-    expect(body).toContain("**軽微** Naming\n`src/b.ts`\n\nb");
+    expect(body).toContain("**[NITS]** Naming\n`src/b.ts`\n\nb");
   });
 
   test("writes no place for a finding without a path", () => {
@@ -520,7 +539,7 @@ describe("composeReviewBody", () => {
       bodyInput({
         findings: [
           {
-            severity: "major",
+            label: "imo",
             title: "Split the pull request",
             path: null,
             line: null,
@@ -531,7 +550,7 @@ describe("composeReviewBody", () => {
     );
 
     expect(body).toContain(
-      "**重要** Split the pull request\n\nToo many topics.",
+      "**[IMO]** Split the pull request\n\nToo many topics.",
     );
   });
 
@@ -540,7 +559,7 @@ describe("composeReviewBody", () => {
       bodyInput({
         findings: [
           {
-            severity: "minor",
+            label: "nits",
             title: "t",
             path: "a`b.ts",
             line: 1,
@@ -557,12 +576,12 @@ describe("composeReviewBody", () => {
     const body = composeReviewBody(
       bodyInput({
         findings: [
-          { severity: "minor", title: "t", path: null, line: null, body: "" },
+          { label: "nits", title: "t", path: null, line: null, body: "" },
         ],
       }),
     );
 
-    expect(body.endsWith("\n\n**軽微** t")).toBe(true);
+    expect(body.endsWith("\n\n**[NITS]** t")).toBe(true);
   });
 
   test("writes what was not checked as a list", () => {
@@ -585,7 +604,7 @@ describe("composeReviewBody", () => {
         inlineCount: 1,
         findings: [
           {
-            severity: "minor",
+            label: "nits",
             title: "T",
             path: "a.ts",
             line: null,
@@ -601,7 +620,7 @@ describe("composeReviewBody", () => {
       "<!-- afk-factory-review:post-1 -->",
       "The change is small.",
       "行への指摘",
-      "**軽微** T",
+      "**[NITS]** T",
       "確かめていないこと",
     ].map((part) => body.indexOf(part));
 
@@ -615,7 +634,7 @@ describe("composeReviewBody", () => {
         clean: true,
         inlineCount: 1,
         findings: [
-          { severity: "minor", title: "T", path: null, line: null, body: "B" },
+          { label: "nits", title: "T", path: null, line: null, body: "B" },
         ],
         unverified: ["U"],
       }),
@@ -630,14 +649,14 @@ describe("composeReviewBody", () => {
       bodyInput({
         findings: [
           {
-            severity: "major",
+            label: "imo",
             title: "a",
             path: null,
             line: null,
             body: `first ${long}`,
           },
           {
-            severity: "major",
+            label: "imo",
             title: "b",
             path: null,
             line: null,
@@ -656,14 +675,14 @@ describe("composeReviewBody", () => {
       bodyInput({
         findings: [
           {
-            severity: "major",
+            label: "imo",
             title: "a",
             path: null,
             line: null,
             body: "short one",
           },
           {
-            severity: "major",
+            label: "imo",
             title: "b",
             path: null,
             line: null,
@@ -794,14 +813,14 @@ describe("the text of the agent in the body and in the comment", () => {
       bodyInput({
         findings: [
           {
-            severity: "major",
+            label: "imo",
             title: prose("First"),
             path: null,
             line: null,
             body: prose("See:\n\n~~~\nopen"),
           },
           {
-            severity: "minor",
+            label: "nits",
             title: prose("Second"),
             path: null,
             line: null,
@@ -840,7 +859,7 @@ describe("the text of the agent in the body and in the comment", () => {
 
   test("a finding that ends in an open suggestion is closed and keeps the marker out of it", () => {
     const comment = composeFindingComment({
-      severity: "minor",
+      label: "nits",
       title: prose("Use a constant"),
       body: prose("Try this.\n\n```suggestion\nreturn LIMIT;"),
       postId: "post-1",
@@ -855,7 +874,7 @@ describe("the text of the agent in the body and in the comment", () => {
 
   test("the marker of the post comes before the text of the agent in the comment", () => {
     const comment = composeFindingComment({
-      severity: "minor",
+      label: "nits",
       title: prose("Title"),
       body: prose("Body"),
       postId: "post-1",

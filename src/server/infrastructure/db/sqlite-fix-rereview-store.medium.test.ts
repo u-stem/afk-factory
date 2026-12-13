@@ -31,8 +31,8 @@ function report(): ReviewReport {
     stopReason: null,
     summary: "Done.",
     findings: [
-      { path: "a.ts", line: 1, severity: "major", title: "One", body: "One." },
-      { path: null, line: null, severity: "minor", title: "Two", body: "Two." },
+      { path: "a.ts", line: 1, label: "imo", title: "One", body: "One." },
+      { path: null, line: null, label: "nits", title: "Two", body: "Two." },
     ],
     unverified: [],
     headSha: HEAD,
@@ -168,7 +168,7 @@ function handOffAndFix(
           reviewRunId,
           index: 0,
           reviewedHeadSha: HEAD,
-          severity: "major",
+          label: "imo",
           path: "a.ts",
           line: 1,
           title: "One",
@@ -327,7 +327,7 @@ describe("listUndecided", () => {
       sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES ('entry-carried', 'request-2', 0, 'review_finding', 'Body')`,
     );
     db.run(
-      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES ('entry-carried', ${reviewRunId}, 0, ${HEAD}, 'major', 'One')`,
+      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title) VALUES ('entry-carried', ${reviewRunId}, 0, ${HEAD}, 'must', 'One')`,
     );
 
     expect(undecided().map((entry) => entry.fixRun.id)).toEqual(["run-fix-2"]);
@@ -448,7 +448,7 @@ describe("listUndecided", () => {
       sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES ('entry-b', 'request-b', 0, 'review_finding', 'Body')`,
     );
     db.run(
-      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES ('entry-b', 'run-review-b', 0, ${HEAD}, 'major', 'One')`,
+      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title) VALUES ('entry-b', 'run-review-b', 0, ${HEAD}, 'must', 'One')`,
     );
 
     expect(undecided().map((entry) => entry.fixRun.id)).toEqual([

@@ -230,7 +230,7 @@ const ANSWER: ReviewReportDraft = {
     {
       path: "src/cache.ts",
       line: 12,
-      severity: "major",
+      label: "imo",
       title: "Reads twice",
       body: "The second read can be stale.",
     },
@@ -241,7 +241,7 @@ const ANSWER: ReviewReportDraft = {
 const EXPECTED_FINDING: ReviewFinding = {
   path: "src/cache.ts",
   line: 12,
-  severity: "major",
+  label: "imo",
   title: "Reads twice",
   body: "The second read can be stale.",
 };
@@ -2175,7 +2175,7 @@ describe("the preparation of a re-review", () => {
         {
           path: "src/cache.ts",
           line: 12,
-          severity: "major",
+          label: "imo",
           title: "Reads the cache twice",
           body: "Read it once.",
         },

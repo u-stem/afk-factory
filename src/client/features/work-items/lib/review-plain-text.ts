@@ -2,7 +2,7 @@ import type { ReviewReport } from "@/shared/api-types";
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
-  REVIEW_SEVERITY_LABELS,
+  REVIEW_FINDING_LABEL_TEXT,
   reviewStopReasonLabel,
 } from "@/shared/review-report-text";
 
@@ -17,7 +17,7 @@ import {
 export function reviewPlainText(report: ReviewReport): string {
   const findings = report.findings.map((finding) =>
     [
-      `${findingLocationText(finding)} ${REVIEW_SEVERITY_LABELS[finding.severity]}`,
+      `${findingLocationText(finding)} ${REVIEW_FINDING_LABEL_TEXT[finding.label]}`,
       finding.title,
       finding.body.trim(),
     ]

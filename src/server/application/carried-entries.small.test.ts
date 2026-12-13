@@ -142,7 +142,7 @@ function findingEntry(id: string, reviewedHeadSha: string): ChangeRequestEntry {
       reviewRunId: "run-review",
       index: 0,
       reviewedHeadSha,
-      severity: "major",
+      label: "imo",
       path: "src/a.ts",
       line: 3,
       title: "Reads twice",

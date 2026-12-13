@@ -295,7 +295,7 @@ describe("post markdown (fuzz)", () => {
       .map((result, index) => [settled[index], result] as const)
       .filter(([first, second]) => {
         const html = renderLikeGithub(
-          `${first?.output}\n\n**重要** x\n\n${second.output}\n\n**重要** x\n\n${first?.output}`,
+          `${first?.output}\n\n**[IMO]** x\n\n${second.output}\n\n**[IMO]** x\n\n${first?.output}`,
         );
         return visibleMentions(html).length > 0 || html.includes("<img");
       })

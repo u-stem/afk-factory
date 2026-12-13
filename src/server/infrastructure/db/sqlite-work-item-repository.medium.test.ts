@@ -1162,7 +1162,7 @@ describe("number", () => {
   // 指摘の出どころは、依頼の中身を指す。指摘を書いたレビューの実行を、依頼の側から指す。
   function addFindingFor(entryId: string, reviewRunId: string, index = 0) {
     db.run(
-      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES (${entryId}, ${reviewRunId}, ${index}, 'abc', 'major', 'Title')`,
+      sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title) VALUES (${entryId}, ${reviewRunId}, ${index}, 'abc', 'must', 'Title')`,
     );
   }
 

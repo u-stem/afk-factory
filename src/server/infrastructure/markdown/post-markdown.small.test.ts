@@ -618,7 +618,7 @@ describe("preparePostText: open fences are closed", () => {
   test("a text after the closed text is not swallowed", () => {
     const text = block(lines("```", "open"));
     expect(
-      visibleMentions(renderLikeGithub(`${text}\n\n**重要** @late`)),
+      visibleMentions(renderLikeGithub(`${text}\n\n**[IMO]** @late`)),
     ).toEqual(["@late"]);
   });
 });

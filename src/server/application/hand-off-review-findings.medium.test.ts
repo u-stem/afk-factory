@@ -68,14 +68,14 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
       {
         path: "src/cache.ts",
         line: 12,
-        severity: "major",
+        label: "imo",
         title: "Reads twice",
         body: "The second read can be stale.",
       },
       {
         path: null,
         line: null,
-        severity: "minor",
+        label: "nits",
         title: "No test",
         body: "Nothing covers the change.",
       },

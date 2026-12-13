@@ -39,8 +39,8 @@ import {
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
+  REVIEW_FINDING_LABEL_TEXT,
   REVIEW_RESULT_LABEL,
-  REVIEW_SEVERITY_LABELS,
   REVIEW_UNREADABLE_TEXT,
   reviewModeText,
   reviewStopReasonLabel,
@@ -696,7 +696,7 @@ function reviewLines(
   const { style } = env;
   const findings = report.findings.flatMap((finding, index) => [
     ...(index === 0 ? [] : [""]),
-    `  ${index + 1}. ${style.dim(`${REVIEW_SEVERITY_LABELS[finding.severity]} · ${toOneLine(findingLocationText(finding))}`)}`,
+    `  ${index + 1}. ${style.dim(`${REVIEW_FINDING_LABEL_TEXT[finding.label]} · ${toOneLine(findingLocationText(finding))}`)}`,
     ...(finding.title === "" ? [] : [`     ${toOneLine(finding.title)}`]),
     ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
   ]);

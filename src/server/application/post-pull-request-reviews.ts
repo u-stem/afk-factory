@@ -648,7 +648,7 @@ export function createPostPullRequestReviews(deps: {
             path: place.path,
             line: place.line,
             body: composeFindingComment({
-              severity: finding.severity,
+              label: finding.label,
               title: finding.title,
               body: finding.body,
               postId,

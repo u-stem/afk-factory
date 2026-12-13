@@ -6835,7 +6835,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
                 reviewRunId: "run-review",
                 index: 0,
                 reviewedHeadSha: SHA,
-                severity: "major",
+                label: "imo",
                 title: "Reads twice",
                 ...finding,
               },
@@ -6863,7 +6863,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
               github: null,
               finding: {
                 location: "src/a.ts:12",
-                severity: "major",
+                label: "imo",
                 title: "Reads twice",
               },
             },

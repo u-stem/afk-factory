@@ -151,16 +151,34 @@ describe("reviewReportPrompt", () => {
     );
   });
 
-  test("does not ask a read-only review to write a critical finding about the code", () => {
+  test("does not ask a read-only review to write a must finding about the code", () => {
     expect(report({ mode: "read_only" })).not.toContain(
-      "critical の指摘として",
+      "印が `must` の指摘として",
     );
   });
 
-  test("asks a review that declined to run the code to say so and to write a critical finding", () => {
+  test("asks a review that declined to run the code to say so and to write a must finding", () => {
     expect(
       report({ mode: "executing", executed: false, stopReason: "A script." }),
-    ).toContain("重さが critical の指摘として、1件書いてください");
+    ).toContain("印が `must` の指摘として、1件書いてください");
+  });
+
+  test("asks for one of the four labels and no other", () => {
+    expect(report({})).toContain(
+      "`label`: 指摘の印です。次の4つのどれか1つにしてください。",
+    );
+  });
+
+  test("asks to order the findings from must to q", () => {
+    expect(report({})).toContain(
+      "指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
+    );
+  });
+
+  test("tells that a question is for what the reviewer could not decide by reading or running", () => {
+    expect(report({})).toContain(
+      "コードを読んでも、動かしても、あなたが決められなかったことだけを、質問にしてください。",
+    );
   });
 
   test("fences the reason why the code was not run", () => {
@@ -243,14 +261,14 @@ describe("rereviewPrompt", () => {
         {
           path: "src/cache.ts",
           line: 12,
-          severity: "major",
+          label: "imo",
           title: "Reads the cache twice",
           body: "Read it once.",
         },
         {
           path: "README.md",
           line: null,
-          severity: "minor",
+          label: "nits",
           title: "",
           body: "",
         },
@@ -321,14 +339,14 @@ describe("rereviewPrompt", () => {
     ]).toEqual([true, true]);
   });
 
-  test("lists each finding with its place, its weight, its title and its text", () => {
+  test("lists each finding with its place, its label, its title and its text", () => {
     expect(prompt()).toContain(
-      "1. src/cache.ts:12 [major] Reads the cache twice\nRead it once.",
+      "1. src/cache.ts:12 [imo] Reads the cache twice\nRead it once.",
     );
   });
 
   test("lists a finding of a whole file with no line", () => {
-    expect(prompt()).toContain("2. README.md [minor]");
+    expect(prompt()).toContain("2. README.md [nits]");
   });
 
   test("lists a finding for the whole pull request as not tied to a file", () => {
@@ -342,7 +360,7 @@ describe("rereviewPrompt", () => {
               {
                 path: null,
                 line: null,
-                severity: "major",
+                label: "imo",
                 title: "Split it",
                 body: "",
               },
@@ -350,7 +368,7 @@ describe("rereviewPrompt", () => {
           },
         },
       }),
-    ).toContain("1. (ファイルに結ばない) [major] Split it");
+    ).toContain("1. (ファイルに結ばない) [imo] Split it");
   });
 
   test("says that the previous review had no findings", () => {

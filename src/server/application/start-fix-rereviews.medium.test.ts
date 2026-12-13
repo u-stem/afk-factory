@@ -69,7 +69,7 @@ function report(): ReviewReport {
       {
         path: "src/cache.ts",
         line: 12,
-        severity: "major",
+        label: "imo",
         title: "Reads twice",
         body: "The second read can be stale.",
       },
@@ -189,7 +189,7 @@ function seed(
           reviewRunId,
           index: 0,
           reviewedHeadSha: reviewedHead,
-          severity: "major",
+          label: "imo",
           path: "src/cache.ts",
           line: 12,
           title: "Reads twice",

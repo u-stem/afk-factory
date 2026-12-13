@@ -2183,7 +2183,7 @@ describe("a revision run", () => {
               reviewRunId: "run-review",
               index: 0,
               reviewedHeadSha,
-              severity: "major",
+              label: "imo",
               path: "src/a.ts",
               line: 3,
               title: "Reads twice",
@@ -2257,6 +2257,58 @@ describe("a revision run", () => {
       await world.start();
 
       expect(world.latest()).toMatchObject({ result: "succeeded" });
+    });
+
+    describe("when every finding is a question", () => {
+      const QUESTIONS: ChangeRequest = {
+        ...FINDINGS,
+        entries: [0, 1].map((index) => {
+          const [entry] = FINDINGS.entries;
+          if (entry === undefined || entry.finding === undefined) {
+            throw new Error("the request has a finding entry");
+          }
+          return {
+            ...entry,
+            id: `entry-q${index}`,
+            finding: { ...entry.finding, index, label: "q" },
+          };
+        }),
+      };
+      const answers: EntryReplyDraft[] = [1, 2].map((entry) => ({
+        entry,
+        kind: "answer",
+        body: "It is on purpose.",
+      }));
+
+      test("puts the work item back in review as answered when the agent answers them without a commit", async () => {
+        const world = setUp({
+          request: QUESTIONS,
+          lastPushed: REMOTE_HEAD,
+          commits: [[]],
+          branchHeads: [REMOTE_HEAD],
+          replies: [answers],
+        });
+
+        await world.start();
+
+        expect(world.changes.map((change) => change[2].reason)).toEqual([
+          "request_answered",
+        ]);
+      });
+
+      test("pushes nothing when the agent answers them without a commit", async () => {
+        const world = setUp({
+          request: QUESTIONS,
+          lastPushed: REMOTE_HEAD,
+          commits: [[]],
+          branchHeads: [REMOTE_HEAD],
+          replies: [answers],
+        });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([]);
+      });
     });
 
     test("goes on whatever the head is once a typed entry is queued with it", async () => {

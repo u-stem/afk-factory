@@ -121,7 +121,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
 }
 
 function finding(title: string): ReviewReport["findings"][number] {
-  return { path: "src/a.ts", line: 1, severity: "major", title, body: "Body." };
+  return { path: "src/a.ts", line: 1, label: "imo", title, body: "Body." };
 }
 
 const TARGET: PullRequestTarget = {

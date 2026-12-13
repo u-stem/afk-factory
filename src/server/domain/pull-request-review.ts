@@ -252,12 +252,23 @@ export function readsVerdict(reads: ReviewReads): ReadsVerdict {
     : "unconfirmed";
 }
 
-/** レビュー報告の指摘の重さ。 */
-export type FindingSeverity = "critical" | "major" | "minor";
+/**
+ * レビュー報告の指摘の印。レビューコメントの慣習の前置きの語である。
+ *
+ * 並びは、直す必要の強い順である。レビューの頼み、GitHub への投稿、画面の並びが、この順を使う。
+ * - `must`: マージの前に、直さなければならない。壊れる、安全でない、データを失う、決まりに反する、マージしたくない本物の欠陥
+ * - `imo`: レビューした側が、変更か別の案を勧める。決めるのは、書いた側
+ * - `nits`: 小さな点。名前、綴り、書き方。マージを止めない
+ * - `q`: 質問。答えが出るまで、直しは求めない
+ */
+export const FINDING_LABELS = ["must", "imo", "nits", "q"] as const;
 
-/** 値が `FindingSeverity` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
-export function isFindingSeverity(value: string): value is FindingSeverity {
-  return value === "critical" || value === "major" || value === "minor";
+/** レビュー報告の指摘の印。 */
+export type FindingLabel = (typeof FINDING_LABELS)[number];
+
+/** 値が `FindingLabel` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
+export function isFindingLabel(value: string): value is FindingLabel {
+  return FINDING_LABELS.some((label) => label === value);
 }
 
 /**
@@ -286,7 +297,7 @@ export type ReviewFinding = {
   readonly path: string | null;
   /** 指摘する行。1 以上の整数。ファイル全体への指摘と、PR 全体への指摘は null。 */
   readonly line: number | null;
-  readonly severity: FindingSeverity;
+  readonly label: FindingLabel;
   /** 短い見出し。 */
   readonly title: string;
   /** 本文。平文として出す。 */
@@ -345,7 +356,7 @@ export type ReviewReportDraft = {
   readonly findings: readonly {
     readonly path?: string | null | undefined;
     readonly line?: number | null | undefined;
-    readonly severity: FindingSeverity;
+    readonly label: FindingLabel;
     readonly title: string;
     readonly body: string;
   }[];
@@ -369,6 +380,7 @@ export type ReviewReportFacts = {
  * エージェントが埋めた欄を、上限に収めたレビュー報告にする。
  *
  * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。見出しも本文も空の指摘と、空の行は落とす。
+ * 指摘は、印の強い順(`FINDING_LABELS`)に並べ直してから、上限で落とす。同じ印の中は、書かれた順のままである。
  * 指摘のパスが、null か、空か、空白だけなら、PR 全体への指摘にする。PR 全体への指摘は、行も null にする。
  * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
  * 全部の欄を合わせた上限(`total`)は、概要、止めた理由、確かめていないことを先に取り、残りを指摘に使う。収まらなくなった指摘から後ろは、まるごと落とす。
@@ -409,12 +421,17 @@ export function toReviewReport(
           return {
             path,
             line: path === null ? null : lineOf(finding.line),
-            severity: finding.severity,
+            label: finding.label,
             title: oneLine(finding.title, limits.findingTitle, tally),
             body: clip(finding.body, limits.findingBody, tally),
           };
         })
-        .filter((finding) => finding.title !== "" || finding.body !== ""),
+        .filter((finding) => finding.title !== "" || finding.body !== "")
+        // 強い順に並べる。件数か長さの上限で落とすのは、後ろの弱い指摘になる。同じ印の中は、書かれた順を保つ。
+        .toSorted(
+          (a, b) =>
+            FINDING_LABELS.indexOf(a.label) - FINDING_LABELS.indexOf(b.label),
+        ),
       limits.findings,
       tally,
     ),

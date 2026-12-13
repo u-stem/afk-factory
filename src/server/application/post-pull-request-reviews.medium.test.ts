@@ -77,7 +77,7 @@ afterEach(() => {
 const FINDING: ReviewFinding = {
   path: "src/cache.ts",
   line: 12,
-  severity: "major",
+  label: "imo",
   title: "Reads twice",
   body: "The second read can be stale.",
 };
@@ -555,7 +555,7 @@ describe("a review with findings", () => {
         path: "src/cache.ts",
         line: 12,
         body: expect.stringMatching(
-          /^\[自動返信\]\n<!-- afk-factory-review:id-1 -->\n\*\*重要\*\* Reads twice\n\nThe second read can be stale\.$/,
+          /^\[自動返信\]\n<!-- afk-factory-review:id-1 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
         ),
       },
     ]);
@@ -603,7 +603,9 @@ describe("a review with findings", () => {
 
     expect([
       world.created[0]?.comments,
-      world.created[0]?.body.includes("**重要** Reads twice\n`src/cache.ts`\n"),
+      world.created[0]?.body.includes(
+        "**[IMO]** Reads twice\n`src/cache.ts`\n",
+      ),
     ]).toEqual([[], true]);
   });
 
@@ -2965,7 +2967,7 @@ describe("the text of the agent as Markdown", () => {
 
     expect([
       world.created[0]?.comments,
-      world.created[0]?.body.includes("**重要** Split this change"),
+      world.created[0]?.body.includes("**[IMO]** Split this change"),
     ]).toEqual([[], true]);
   });
 

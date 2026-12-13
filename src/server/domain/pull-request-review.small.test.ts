@@ -5,7 +5,7 @@ import {
   consentedHead,
   FINDING_FIX_LIMIT,
   findingFixRounds,
-  isFindingSeverity,
+  isFindingLabel,
   isReviewTrigger,
   judgeReviewMode,
   readsVerdict,
@@ -46,7 +46,7 @@ function finding(overrides: Partial<ReviewFinding> = {}): ReviewFinding {
   return {
     path: "src/cache.ts",
     line: 12,
-    severity: "major",
+    label: "imo",
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
     ...overrides,
@@ -345,6 +345,43 @@ describe("toReviewReport", () => {
     );
   });
 
+  test("orders the findings from must to q and keeps the written order within a label", () => {
+    const findings = [
+      finding({ label: "q", title: "Q1" }),
+      finding({ label: "nits", title: "N1" }),
+      finding({ label: "must", title: "M1" }),
+      finding({ label: "imo", title: "I1" }),
+      finding({ label: "nits", title: "N2" }),
+      finding({ label: "imo", title: "I2" }),
+      finding({ label: "must", title: "M2" }),
+    ];
+
+    const report = toReviewReport(draft({ findings }), FACTS);
+
+    expect(report?.findings.map((kept) => kept.title)).toEqual([
+      "M1",
+      "M2",
+      "I1",
+      "I2",
+      "N1",
+      "N2",
+      "Q1",
+    ]);
+  });
+
+  test("drops the weaker findings first when the count limit is exceeded", () => {
+    const findings = [
+      ...Array.from({ length: LIMITS.findings }, (_, index) =>
+        finding({ label: "nits", title: `Nit ${index}` }),
+      ),
+      finding({ label: "must", title: "Must" }),
+    ];
+
+    const report = toReviewReport(draft({ findings }), FACTS);
+
+    expect(report?.findings[0]?.title).toBe("Must");
+  });
+
   test("keeps the lines that are not unverified and drops the empty ones", () => {
     const report = toReviewReport(
       draft({ unverified: ["  ", "The tests were not run"] }),
@@ -570,7 +607,7 @@ describe("completedFindingCount", () => {
   const FINDING: ReviewFinding = {
     path: "src/a.ts",
     line: 1,
-    severity: "major",
+    label: "imo",
     title: "One",
     body: "Body.",
   };
@@ -694,12 +731,12 @@ describe("findingFixRounds", () => {
   });
 });
 
-describe("isFindingSeverity", () => {
-  test.each(["critical", "major", "minor"])("accepts %s", (value) => {
-    expect(isFindingSeverity(value)).toBe(true);
+describe("isFindingLabel", () => {
+  test.each(["must", "imo", "nits", "q"])("accepts %s", (value) => {
+    expect(isFindingLabel(value)).toBe(true);
   });
 
   test("refuses another word", () => {
-    expect(isFindingSeverity("blocker")).toBe(false);
+    expect(isFindingLabel("blocker")).toBe(false);
   });
 });
