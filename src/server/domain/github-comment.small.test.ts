@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  AUTO_REPLY_MARKER,
+  FACTORY_POST_MARKER,
   type GithubCommentContent,
   type GithubCommentMeta,
   type GithubPullRequestComments,
+  hasFactoryMarker,
   hasOtherAuthors,
   INTAKE_QUIET_PERIOD_MS,
+  isFactoryPost,
   isQuiet,
   judgeBody,
   judgeComment,
@@ -508,19 +510,76 @@ describe("keepPositionOfPushedCommit", () => {
   });
 });
 
+describe("hasFactoryMarker", () => {
+  test.each([
+    ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
+    ["the hidden marker after blanks", `\n  ${FACTORY_POST_MARKER}`],
+    [
+      "the old first line, which posts on GitHub still carry",
+      "[自動返信]\nDone.",
+    ],
+  ] as const)("is true for %s", (_case, body) => {
+    expect(hasFactoryMarker(body)).toBe(true);
+  });
+
+  test.each([
+    ["a plain body", "Rename it."],
+    ["a marker in the middle", `See ${FACTORY_POST_MARKER}`],
+    ["a quote of the marker", `> ${FACTORY_POST_MARKER}`],
+    ["another HTML comment", "<!-- afk-factory-review:p -->"],
+    ["an empty body", ""],
+  ] as const)("is false for %s", (_case, body) => {
+    expect(hasFactoryMarker(body)).toBe(false);
+  });
+});
+
+describe("isFactoryPost", () => {
+  test.each([
+    ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
+    ["the old first line", "[自動返信]\nDone."],
+  ] as const)(
+    "is true for the viewer's post that starts with %s",
+    (_case, body) => {
+      expect(isFactoryPost({ authorIsViewer: true, body })).toBe(true);
+    },
+  );
+
+  test.each([
+    ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
+    ["the old first line", "[自動返信]\nDone."],
+  ] as const)(
+    "is false for the post of someone else that starts with %s",
+    (_case, body) => {
+      expect(isFactoryPost({ authorIsViewer: false, body })).toBe(false);
+    },
+  );
+
+  test("is false for a plain post of the viewer", () => {
+    expect(isFactoryPost({ authorIsViewer: true, body: "Rename it." })).toBe(
+      false,
+    );
+  });
+});
+
 describe("judgeBody", () => {
   test.each([
     ["a body", "Rename it.", "ok"],
     ["an empty body", "", "empty"],
     ["a body of blanks", " \n\t", "empty"],
-    ["the mark of a reply", AUTO_REPLY_MARKER, "auto_reply"],
-    ["a reply of the factory", `${AUTO_REPLY_MARKER}\nDone.`, "auto_reply"],
+    ["the mark of a post", FACTORY_POST_MARKER, "auto_reply"],
+    ["a reply of the factory", `${FACTORY_POST_MARKER}\nDone.`, "auto_reply"],
     [
       "a reply with blanks before the mark",
-      `  \n${AUTO_REPLY_MARKER} Done.`,
+      `  \n${FACTORY_POST_MARKER} Done.`,
       "auto_reply",
     ],
-    ["the mark in the middle of a body", `See ${AUTO_REPLY_MARKER}`, "ok"],
+    [
+      "a reply that starts with the old first line",
+      "[自動返信]\nDone.",
+      "auto_reply",
+    ],
+    ["the mark in the middle of a body", `See ${FACTORY_POST_MARKER}`, "ok"],
+    ["the old first line in the middle of a body", "See [自動返信]", "ok"],
   ] as const)("judges %s", (_case, body, expected) => {
     expect(judgeBody(body, "issue_comment", false)).toBe(expected);
   });

@@ -890,7 +890,11 @@ describe("the gates that keep a comment out", () => {
   test.each([
     ["an empty body", " \n"],
     [
-      "a body that starts with the mark of a reply of the factory",
+      "a body that starts with the hidden marker of a post of the factory",
+      "<!-- afk-factory -->\nDone.",
+    ],
+    [
+      "a body that starts with the first line of the older posts of the factory",
       "[自動返信] Done.",
     ],
   ])("records a comment with %s as skipped", async (_case, body) => {
@@ -925,10 +929,10 @@ describe("the gates that keep a comment out", () => {
     expect(world.calls.received).toEqual([]);
   });
 
-  test("does not receive a comment that starts with the mark of a reply of the factory", async () => {
+  test("does not receive a comment that starts with the hidden marker of a post of the factory", async () => {
     const world = setUp({
       ...received("IC_1"),
-      contents: [content("IC_1", { body: "[自動返信] Done." })],
+      contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
     });
 
     await world.receive();

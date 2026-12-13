@@ -444,7 +444,12 @@ describe("a review without findings", () => {
       draft: false,
       comments: [],
     });
-    expect(input?.body.startsWith("[自動返信]\n")).toBe(true);
+    expect(input?.body.startsWith("<!-- afk-factory -->\n")).toBe(true);
+    expect(
+      input?.body.endsWith(
+        "\n\n<sub>AFK Factory による自動のレビューです</sub>",
+      ),
+    ).toBe(true);
     expect(input?.body).toContain(reviewMarker("id-1"));
     expect(input?.body).toContain("指摘はありません。");
     expect(input?.body).toContain(`\`${HEAD}\``);
@@ -555,7 +560,7 @@ describe("a review with findings", () => {
         path: "src/cache.ts",
         line: 12,
         body: expect.stringMatching(
-          /^\[自動返信\]\n<!-- afk-factory-review:id-1 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
+          /^<!-- afk-factory -->\n<!-- afk-factory-review:id-1 -->\n\*\*\[IMO\]\*\* Reads twice\n\nThe second read can be stale\.$/,
         ),
       },
     ]);
@@ -2111,7 +2116,7 @@ describe("a result that is not known", () => {
             nodeId: "PRR_9",
             databaseId: 9,
             state: "COMMENTED",
-            body: `[自動返信]\ntext\n\n${reviewMarker("id-1")}`,
+            body: `<!-- afk-factory -->\ntext\n\n${reviewMarker("id-1")}`,
             url: "https://github.com/acme/blog/pull/1#pullrequestreview-9",
           },
         ],

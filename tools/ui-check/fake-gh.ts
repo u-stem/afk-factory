@@ -47,7 +47,10 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { INTAKE_QUIET_PERIOD_MS } from "@/server/domain/github-comment";
+import {
+  FACTORY_POST_MARKER,
+  INTAKE_QUIET_PERIOD_MS,
+} from "@/server/domain/github-comment";
 import {
   DEFAULT_ISSUE_LABEL_PREFIX,
   issueLabelName,
@@ -1705,7 +1708,7 @@ export function viewerReviewsAnswer(
           // ファクトリーの印を持つ下書きは、ファクトリーが前に書いたものである。
           body:
             entry.pendingReview === "factory"
-              ? `[自動返信]\n\n${reviewMarker("fake-left-behind")}`
+              ? `${FACTORY_POST_MARKER}\n\n${reviewMarker("fake-left-behind")}`
               : "",
           url: reviewUrl({
             repository: entry.repository,

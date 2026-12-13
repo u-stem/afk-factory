@@ -1288,7 +1288,7 @@ describe("readIssueStates", () => {
 describe("readIssueChanges", () => {
   const OTHER = { __typename: "User", id: "U_other" };
   const BOT = { __typename: "Bot", id: "B_1" };
-  const MARKER = "[自動返信]";
+  const MARKER = "<!-- afk-factory -->";
 
   function meta(nodes: unknown[], viewer = "U_me") {
     return { json: { data: { viewer: { id: viewer }, nodes } } };

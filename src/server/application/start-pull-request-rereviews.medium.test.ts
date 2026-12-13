@@ -827,7 +827,16 @@ describe("the text of a reply", () => {
     ],
     ["a bot edited it", { editor: { kind: "other" } }, "edited_by_other"],
     ["it is empty", { body: "  " }, "empty"],
-    ["the factory wrote it", { body: "[自動返信] fixed" }, "auto_reply"],
+    [
+      "the factory wrote it with the hidden marker",
+      { body: "<!-- afk-factory -->\nfixed" },
+      "auto_reply",
+    ],
+    [
+      "the factory wrote it with the first line of the older posts",
+      { body: "[自動返信] fixed" },
+      "auto_reply",
+    ],
   ] as const)(
     "ignores a reply when %s after the metadata was read",
     async (_name, overrides, reason) => {
@@ -855,6 +864,30 @@ describe("the text of a reply", () => {
         ok: true,
         value: ids.map((id) =>
           content(id, { editor: { kind: "user", id: "U_me" } }),
+        ),
+      }),
+    });
+
+    await round(parts)();
+
+    expect(statusOf()).toBe("todo");
+  });
+
+  test("counts a reply of someone else that starts with the hidden marker of the factory", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(
+          scan([
+            reply("reply-1", {
+              author: { kind: "user", id: "U_author", login: "author" },
+            }),
+          ]),
+        ),
+      },
+      contents: (ids) => ({
+        ok: true,
+        value: ids.map((id) =>
+          content(id, { body: "<!-- afk-factory -->\nlook again" }),
         ),
       }),
     });

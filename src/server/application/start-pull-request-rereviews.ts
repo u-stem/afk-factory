@@ -283,7 +283,7 @@ export function createStartPullRequestRereviews(deps: {
                 ? content.editor.id
                 : "",
         },
-        author.id,
+        { id: author.id, isViewer: authorIsViewer },
       );
       if (verdict.verdict === "ignored") {
         decisions.push(ignored(meta, authorIsViewer, verdict.reason));

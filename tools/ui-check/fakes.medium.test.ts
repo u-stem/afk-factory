@@ -561,7 +561,7 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().replyToThread({
         threadId: "PRRT_PRRC_1",
-        body: "[自動返信]",
+        body: "<!-- afk-factory -->",
       }),
     ).toEqual({
       ok: true,
@@ -578,7 +578,7 @@ describe("gh wrapper written to by the real writer", () => {
     expect(
       await writer().commentOnPullRequest({
         pullRequestId: "PR_5",
-        body: "[自動返信]",
+        body: "<!-- afk-factory -->",
       }),
     ).toEqual({
       ok: true,
@@ -868,7 +868,7 @@ describe("gh wrapper read by the real Issue reader", () => {
 
     const answer = await reader().commentOnIssue({
       issueId: "I_blog_1",
-      body: "[自動返信]",
+      body: "<!-- afk-factory -->",
     });
 
     expect(answer).toEqual({
@@ -883,7 +883,10 @@ describe("gh wrapper read by the real Issue reader", () => {
   test("keeps the comment on an Issue apart from the writes to pull requests", async () => {
     addRepository("acme/blog", ISSUES);
 
-    await reader().commentOnIssue({ issueId: "I_blog_1", body: "[自動返信]" });
+    await reader().commentOnIssue({
+      issueId: "I_blog_1",
+      body: "<!-- afk-factory -->",
+    });
 
     expect(
       readFileSync(join(fakes.ghState, "issue-comments.jsonl"), "utf8").trim(),
@@ -891,7 +894,7 @@ describe("gh wrapper read by the real Issue reader", () => {
       JSON.stringify({
         repository: "acme/blog",
         number: 14,
-        body: "[自動返信]",
+        body: "<!-- afk-factory -->",
       }),
     );
   });
