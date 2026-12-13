@@ -199,7 +199,7 @@ function AttemptReportNote({
 }
 
 // 結果が破棄されたレビューの回の見出しの下に付け足す、投稿の状態の一行(attemptPostNote)。書かれなかった理由を、回に残す。
-// 文は、結果のタブの「投稿」の行と同じにする。リンクは付けないので、押しても回は開閉する。
+// 文は、結果のタブの投稿の文と同じにする。リンクは付けないので、押しても回は開閉する。
 function AttemptPostNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">

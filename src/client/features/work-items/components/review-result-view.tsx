@@ -28,21 +28,14 @@ import {
   type FindingFixStatus,
 } from "@/shared/finding-fix-text";
 import {
-  rereviewFacts,
-  REVIEW_POST_LABEL,
-  REVIEW_READS_LABEL,
-  REVIEW_RERUN_LABEL,
-  reviewPostFacts,
+  reviewPostLine,
   type ReviewPostView,
-  reviewReadsText,
+  reviewReadsNote,
 } from "@/shared/review-post-text";
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
-  reviewModeText,
-  reviewStopReasonLabel,
-  shortSha,
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
 
@@ -84,7 +77,6 @@ function MetaItem({ children }: { children: ReactNode }) {
 }
 
 // 引用の字組み。エージェントの文を、事実の欄で、ファクトリーの文と見分けるために、線を引く。
-const QUOTE = "border-l-2 border-border pl-3 text-muted-foreground";
 
 // 節の見出し(h2)。説明の `##` と同じ字組み。節の間は、節を囲む要素が取る。
 function SectionHeading({ id, children }: { id: string; children: string }) {
@@ -109,16 +101,6 @@ function Section({
       <SectionHeading id={id}>{title}</SectionHeading>
       {children}
     </section>
-  );
-}
-
-// 事実の1行。ファクトリーが決めた事実(方式、レビューした版など)で、エージェントの文ではない。
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex gap-x-4">
-      <dt className="w-24 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 wrap-anywhere">{children}</dd>
-    </div>
   );
 }
 
@@ -301,16 +283,14 @@ function CompactFinding({
  *
  * エージェントが書いた文は、GitHub に書かれる文と同じ Markdown なので、Markdown として出す(`AgentMarkdown`)。リンクは、押せる形にしない。
  * 指摘の題だけは、見出しに出す1行なので、平文のまま出す。
- * 方式、レビューした版は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
- * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
+ * 先頭に出すのは、ふつうでないことだけである。方式とレビューした版は、GitHub に書いたレビューの本文にあるので、ここには出さない。
  * 色では分けない。指摘の印は、文字で伝える。
  *
- * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
  * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
- * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
- * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
+ * - 投稿: GitHub に書いていないとき(まだ、頼んだ、止めた、失敗、下書き)だけ、その文を出す。書いたときは何も出さない。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
+ * - 読んだ場所: 作業のフォルダの外を読んだ(読んだかどうか分からない)ときだけ、注意の一文を出す
  *
  * 縮めて出すか(`compact`)は、呼ぶ側が決める。GitHub に送られているとき(`reviewIsOnGithub`)に、縮める。
  * 概要と確かめていないことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
@@ -343,52 +323,35 @@ export const ReviewResultView = memo(
     /** 投稿の行の、文の下に添える操作。「GitHub に投稿する」。出さないときは null。 */
     postAction: ReactNode;
   }) {
-    const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
-    const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
-    const rerun = reviewPost === null ? null : rereviewFacts(reviewPost);
+    const post = reviewPost === null ? null : reviewPostLine(reviewPost);
+    const readsNote = reviewPost === null ? null : reviewReadsNote(reviewPost);
+    const hasHead =
+      (post !== null && (post.lines.length > 0 || post.url !== null)) ||
+      postAction !== null ||
+      readsNote !== null;
     return (
       <div className="text-[15px]/relaxed">
-        <dl className="mb-12 space-y-1 text-[13px]/6">
-          <Fact label="方式">{reviewModeText(report)}</Fact>
-          {report.stopReason !== null && (
-            // 理由は、エージェントが書いた文を含む。ファクトリーが決めた方式の行とは分け、引用として出す。
-            <Fact label={reviewStopReasonLabel(report)}>
-              <blockquote className={QUOTE}>
-                <AgentMarkdown
-                  source={report.stopReason}
-                  headingBase={4}
-                  size="card"
-                />
-              </blockquote>
-            </Fact>
-          )}
-          <Fact label="レビューした版">
-            <code className="font-mono" title={report.headSha}>
-              {shortSha(report.headSha)}
-            </code>
-          </Fact>
-          {rerun !== null && (
-            <Fact label={REVIEW_RERUN_LABEL}>
-              {rerun.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </Fact>
-          )}
-          {post !== null && (
-            <Fact label={REVIEW_POST_LABEL}>
-              {post.lines.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-              {post.url !== null && (
-                <p>
-                  <ExternalLink href={post.url}>GitHub で開く</ExternalLink>
+        {hasHead && (
+          // 先頭に出すのは、ふつうでないことだけである。ふつうの場合(読んだ場所は中だけ、GitHub に送った)は、何も出さない。
+          // 方式とレビューした版は、GitHub に書いたレビューの本文にある。
+          <div className="mb-12 space-y-3">
+            {post !== null &&
+              post.lines.map((line) => (
+                <p key={line} className="text-[15px]/relaxed">
+                  {line}
                 </p>
-              )}
-              {postAction !== null && <div className="mt-2">{postAction}</div>}
-            </Fact>
-          )}
-          {reads !== null && <Fact label={REVIEW_READS_LABEL}>{reads}</Fact>}
-        </dl>
+              ))}
+            {post !== null && post.url !== null && (
+              <p className="text-[13px]/6">
+                <ExternalLink href={post.url}>GitHub で開く</ExternalLink>
+              </p>
+            )}
+            {postAction !== null && <div>{postAction}</div>}
+            {readsNote !== null && (
+              <p className="text-[13px]/6 text-muted-foreground">{readsNote}</p>
+            )}
+          </div>
+        )}
         {!compact && (
           <Section id="review-summary" title="概要">
             <AgentMarkdown source={report.summary} headingBase={3} />

@@ -539,6 +539,7 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
   return {
     headSha: SHA,
     executed: false,
+    readOnly: false,
     stopReason: null,
     moved: false,
     summary: "The change is small.",
@@ -552,6 +553,26 @@ function bodyInput(overrides: Partial<ReviewBodyInput> = {}): ReviewBodyInput {
 }
 
 describe("composeReviewBody", () => {
+  test("says the method of a review that ran the code", () => {
+    expect(
+      composeReviewBody(bodyInput({ executed: true })).split("\n")[2],
+    ).toBe("コードを動かして確かめました。");
+  });
+
+  test("says that a read-only review did not run the code, and which pull requests are read only", () => {
+    expect(
+      composeReviewBody(bodyInput({ readOnly: true })).split("\n")[2],
+    ).toBe(
+      "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です(ほかの人の PR、フォークの PR、同意した版から動いた PR など)。",
+    );
+  });
+
+  test("says the reviewed commit", () => {
+    expect(composeReviewBody(bodyInput()).split("\n")[1]).toBe(
+      `レビューしたコミット: \`${SHA}\``,
+    );
+  });
+
   test("starts with the hidden marker, puts the marker of the post before the text of the agent and ends with the footer", () => {
     const body = composeReviewBody(bodyInput());
 

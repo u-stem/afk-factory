@@ -666,6 +666,8 @@ export type ReviewBodyInput = {
   readonly headSha: string;
   /** コードを動かして確かめたか。 */
   readonly executed: boolean;
+  /** 読むだけの方式か。真なら、コードを動かさない決まりの PR だったと、本文に書く。 */
+  readonly readOnly: boolean;
   /** コードを動かさなかった理由。なければ null。 */
   readonly stopReason: string | null;
   /** レビューの後に、PR の先頭が動いたか。 */
@@ -723,14 +725,18 @@ function findingPlace(finding: TextFinding): string[] {
   ];
 }
 
+// 方式の行。動かして確かめたか、読んだだけか。読むだけの方式は、コードを動かさない決まりの PR だったことを添える。
+// 動かすつもりで動かさなかったレビューは、理由を、別の節に書く(`stopReason`)。
+function methodLine(input: ReviewBodyInput): string {
+  if (input.executed) return "コードを動かして確かめました。";
+  return input.readOnly
+    ? "コードは動かさず読んだだけです。この PR は、コードを動かさない決まりの PR です(ほかの人の PR、フォークの PR、同意した版から動いた PR など)。"
+    : "コードは動かさず読んだだけです。";
+}
+
 function buildBody(input: ReviewBodyInput, kept: number): string {
   const lines: string[] = [FACTORY_POST_MARKER];
-  lines.push(
-    `レビューしたコミット: \`${input.headSha}\``,
-    input.executed
-      ? "コードを動かして確かめました。"
-      : "コードは動かさず読んだだけです。",
-  );
+  lines.push(`レビューしたコミット: \`${input.headSha}\``, methodLine(input));
   if (input.moved) {
     lines.push(
       "レビューした後に PR の先頭が動きました。この文は上のコミットについてのものです。",

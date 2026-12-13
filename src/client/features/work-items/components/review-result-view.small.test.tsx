@@ -110,37 +110,6 @@ function headings(
   );
 }
 
-describe("the reason why the code was not run", () => {
-  const STOPPED: ReviewReport = {
-    ...REPORT,
-    mode: "executing",
-    outcome: "stopped",
-    stopReason: "The build script is odd.",
-  };
-
-  test("is shown in a quotation, apart from the line of the mode", () => {
-    expect(render(STOPPED)).toContain("<blockquote");
-  });
-
-  test("is not mixed into the line of the mode", () => {
-    expect(text(STOPPED)).toContain(
-      "コードは動かしていません。理由The build script is odd.",
-    );
-  });
-
-  test("is named the reason when the run did not begin", () => {
-    expect(text(STOPPED)).toContain("理由");
-  });
-
-  test("is named the reason for stopping when the run had begun", () => {
-    expect(text({ ...STOPPED, executed: true })).toContain("止めた理由");
-  });
-
-  test("is not shown when there is none", () => {
-    expect(render(REPORT)).not.toContain("<blockquote");
-  });
-});
-
 describe("ReviewResultView", () => {
   test("puts the chapters on the second level and a finding on the third", () => {
     expect(headings(REPORT)).toEqual([
@@ -243,22 +212,6 @@ describe("ReviewResultView", () => {
     expect(html).not.toContain('href="https://evil.example/x"');
   });
 
-  test("shows the mode of a read-only review", () => {
-    expect(render(REPORT)).toContain(
-      "コードは動かしていません。この PR は読むだけにしています。",
-    );
-  });
-
-  test("shows that the code was run", () => {
-    expect(render({ ...REPORT, mode: "executing", executed: true })).toContain(
-      "コードを動かして確かめました。",
-    );
-  });
-
-  test("shows the reviewed commit in short form", () => {
-    expect(render(REPORT)).toContain("0123456");
-  });
-
   test("does not link the pull request, which the right column already links", () => {
     expect(render(REPORT)).not.toContain("github.com");
   });
@@ -289,19 +242,65 @@ describe("ReviewResultView", () => {
     expect(text(REPORT)).not.toContain("投稿");
   });
 
-  test("tells that the review was sent to GitHub", () => {
-    expect(render(REPORT, POSTED)).toContain("GitHub に送りました。");
+  test("shows nothing of the mode, which is in the review on GitHub", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain("コードは動かして");
   });
 
-  test("links the review that was written", () => {
-    expect(render(REPORT, POSTED)).toContain(
-      'href="https://github.com/acme/blog/pull/31#pullrequestreview-9"',
+  test("shows nothing of the reviewed commit, which is in the review on GitHub", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain("0123456");
+  });
+
+  test("does not show the reason why the code was not run", () => {
+    expect(
+      render(
+        {
+          ...REPORT,
+          mode: "executing",
+          outcome: "stopped",
+          stopReason: "The build script is odd.",
+        },
+        POSTED,
+      ),
+    ).not.toContain("The build script is odd.");
+  });
+
+  test("shows nothing of the posting once it is on GitHub", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain(
+      "GitHub に送りました。",
     );
   });
 
-  test("tells that the status was set", () => {
-    expect(render(REPORT, POSTED)).toContain(
-      "コミットステータスを付けました。",
+  test("does not link the review that was written", () => {
+    expect(render(REPORT, POSTED)).not.toContain("pullrequestreview");
+  });
+
+  test("does not tell that the status was set", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain("コミットステータス");
+  });
+
+  test("tells that the status could not be set", () => {
+    expect(textOf(render(REPORT, postedWith({ status: "failed" })))).toContain(
+      "コミットステータスは付けられませんでした。",
+    );
+  });
+
+  test("tells that the findings were put into the body", () => {
+    expect(
+      textOf(render(REPORT, postedWith({ reason: "body_only" }))),
+    ).toContain("指摘は本文にまとめました。");
+  });
+
+  test("tells that a request made the review written later", () => {
+    expect(
+      textOf(render(REPORT, { ...postedWith({}), requested: true })),
+    ).toContain("頼まれて、あとから書きました。");
+  });
+
+  test("links a draft, which is not on GitHub yet as a sent review", () => {
+    expect(
+      render(REPORT, postedWith({ state: "posted_draft", draft: true })),
+    ).toContain(
+      'href="https://github.com/acme/blog/pull/31#pullrequestreview-9"',
     );
   });
 
@@ -311,49 +310,32 @@ describe("ReviewResultView", () => {
     );
   });
 
-  test("says nothing of a re-review for the first review", () => {
-    expect(render(REPORT, POSTED)).not.toContain("再レビュー");
-  });
-
-  test("tells that a reply started the re-review, which review it follows and how many are left", () => {
-    const html = render(REPORT, {
-      ...POSTED,
-      trigger: "reply",
-      followsHeadSha: "0123456789abcdef0123456789abcdef01234567",
-      rereviewsLeft: 1,
-    }).replaceAll(/<[^>]*>/g, "");
-
-    expect(html).toContain(
-      "再レビュー指摘への返信を受けて自動でもう一度レビューしました。前のレビューの版は 0123456 です。自動の再レビューはあと 1 回までです。",
-    );
-  });
-
-  test("tells that the limit of the automatic re-reviews was reached", () => {
+  test("shows nothing of a re-review, which the status of the runs tells", () => {
     expect(
-      render(REPORT, {
-        ...POSTED,
-        trigger: "reply",
-        rereviewsLeft: 0,
-      }),
-    ).toContain("上限の 3 回に達しました");
+      textOf(
+        render(REPORT, {
+          ...POSTED,
+          trigger: "reply",
+          followsHeadSha: "0123456789abcdef0123456789abcdef01234567",
+        }),
+      ),
+    ).not.toContain("再レビュー");
   });
 
-  test("tells that adding the label again started the re-review", () => {
-    expect(render(REPORT, { ...POSTED, trigger: "relabel" })).toContain(
-      "ラベルの付け直しを受けてもう一度レビューしました。",
-    );
+  test("shows nothing of the places that were read when they were inside the folder", () => {
+    expect(textOf(render(REPORT, POSTED))).not.toContain("読み出し");
   });
 
-  test("tells the places that were read of a read-only review", () => {
-    expect(render(REPORT, POSTED)).toContain(
-      "作業のフォルダの中だけです。読み出しは 4 回でした。",
-    );
+  test("tells that a place outside the folder was read", () => {
+    expect(
+      textOf(render(REPORT, { ...POSTED, readsCheck: "outside" })),
+    ).toContain("作業のフォルダの外を読んだ読み出しがあります。");
   });
 
-  test("leaves the places that were read out of a review that ran the code", () => {
-    expect(render(REPORT, { ...POSTED, readsCheck: null })).not.toContain(
-      "読んだ場所",
-    );
+  test("shows nothing of the places for a review that ran the code", () => {
+    expect(
+      textOf(render(REPORT, { ...POSTED, readsCheck: null })),
+    ).not.toContain("読んだ場所");
   });
 });
 
@@ -565,16 +547,6 @@ describe("the review that is on GitHub", () => {
     );
   }
 
-  test("keeps the rows of the mode, the version and the posting", () => {
-    const words = textOf(render(REPORT, POSTED));
-
-    expect(
-      ["方式", "レビューした版", "投稿", "GitHub で開く"].every((word) =>
-        words.includes(word),
-      ),
-    ).toBe(true);
-  });
-
   test("leaves out the summary", () => {
     expect(textOf(render(REPORT, POSTED))).not.toContain(REPORT.summary);
   });
@@ -691,20 +663,6 @@ describe("the review that is on GitHub", () => {
       "長いため一部を省いています。",
     );
   });
-
-  test("keeps the reason of the run that did not run the code", () => {
-    expect(
-      render(
-        {
-          ...REPORT,
-          mode: "executing",
-          outcome: "stopped",
-          stopReason: "The build script is odd.",
-        },
-        POSTED,
-      ),
-    ).toContain("<blockquote");
-  });
 });
 
 // 送った投稿に、変えた欄だけを重ねた、投稿の状態。
@@ -741,7 +699,6 @@ const NOT_ON_GITHUB: readonly (readonly [string, ReviewPostView | null])[] = [
     "a review that was skipped",
     postedWith({ state: "skipped", reason: "before_enabled" }),
   ],
-  ["a review that was sent without a link", postedWith({ url: null })],
 ];
 
 describe.each(NOT_ON_GITHUB)("%s", (_name, reviewPost) => {
@@ -847,12 +804,6 @@ describe("the action of the posting", () => {
         "",
       ),
     ).toContain("「レビューの投稿」が切れています。GitHub に投稿する");
-  });
-
-  test("is not shown without the row of the posting", () => {
-    expect(render(REPORT, null, [], { postAction: ASK })).not.toContain(
-      "GitHub に投稿する",
-    );
   });
 });
 

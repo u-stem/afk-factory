@@ -4,7 +4,9 @@ import {
   rereviewFacts,
   reviewIsOnGithub,
   reviewPostFacts,
+  reviewPostLine,
   type ReviewPostView,
+  reviewReadsNote,
   reviewReadsText,
 } from "@/shared/review-post-text";
 
@@ -46,7 +48,7 @@ function view(
 }
 
 describe("reviewIsOnGithub", () => {
-  test("is true for a review that was sent and has a link", () => {
+  test("is true for a review that was sent", () => {
     expect(
       reviewIsOnGithub(
         view({ state: "posted", url: "https://github.com/acme/blog/pull/1" }),
@@ -54,8 +56,8 @@ describe("reviewIsOnGithub", () => {
     ).toBe(true);
   });
 
-  test("is false for a review that was sent but has no link", () => {
-    expect(reviewIsOnGithub(view({ state: "posted", url: null }))).toBe(false);
+  test("is true for a review that was sent, with or without a link", () => {
+    expect(reviewIsOnGithub(view({ state: "posted", url: null }))).toBe(true);
   });
 
   test.each([
@@ -81,6 +83,75 @@ describe("reviewIsOnGithub", () => {
 
   test("is false for a run that is not a review", () => {
     expect(reviewIsOnGithub(null)).toBe(false);
+  });
+});
+
+describe("reviewPostLine", () => {
+  const URL = "https://github.com/acme/blog/pull/1";
+
+  test("says nothing of a review that was sent", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL, status: "success" })),
+    ).toEqual({ lines: [], url: null });
+  });
+
+  test("keeps the note that the findings were put into the body", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL, reason: "body_only" }))
+        .lines,
+    ).toEqual([
+      "GitHub が指摘の場所を受け付けなかったので、指摘は本文にまとめました。",
+    ]);
+  });
+
+  test("keeps the sentence that the status could not be set", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL, status: "failed" }))
+        .lines,
+    ).toEqual(["コミットステータスは付けられませんでした。"]);
+  });
+
+  test("keeps the sentence that the review was written later", () => {
+    expect(
+      reviewPostLine(view({ state: "posted", url: URL }, { requested: true }))
+        .lines,
+    ).toEqual(["頼まれて、あとから書きました。"]);
+  });
+
+  test("gives the sentences and the link of a draft as they are", () => {
+    expect(
+      reviewPostLine(view({ state: "posted_draft", url: URL, draft: true })),
+    ).toEqual(
+      reviewPostFacts(view({ state: "posted_draft", url: URL, draft: true })),
+    );
+  });
+
+  test("gives the sentence of a review that was not written as it is", () => {
+    expect(reviewPostLine(view(null, { enabled: false }))).toEqual(
+      reviewPostFacts(view(null, { enabled: false })),
+    );
+  });
+});
+
+describe("reviewReadsNote", () => {
+  test("is null when only the work folder was read", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: "confined" }))).toBeNull();
+  });
+
+  test("is null for a run that is not checked", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: null }))).toBeNull();
+  });
+
+  test("tells that a place outside the folder was read", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: "outside" }))).toBe(
+      "作業のフォルダの外を読んだ読み出しがあります。",
+    );
+  });
+
+  test("tells that the places could not be confirmed", () => {
+    expect(reviewReadsNote(view(null, { readsCheck: "unconfirmed" }))).toBe(
+      reviewReadsText(view(null, { readsCheck: "unconfirmed" })),
+    );
   });
 });
 

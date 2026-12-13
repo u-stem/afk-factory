@@ -464,6 +464,29 @@ describe("a review without findings", () => {
     expect(input?.body).toContain("コードは動かさず読んだだけです。");
   });
 
+  test("says in the body that a read-only pull request is not run by rule", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).toContain("コードを動かさない決まりの PR");
+  });
+
+  test("does not say that a pull request is read only when the review ran the code", async () => {
+    addReview("1", {
+      mode: "executing",
+      report: report({ mode: "executing", executed: true }),
+    });
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.created[0]?.body).not.toContain(
+      "コードを動かさない決まりの PR",
+    );
+  });
+
   test("records that the review was posted, with the url", async () => {
     addReview();
     const { run } = setUp();

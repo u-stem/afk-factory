@@ -28,6 +28,9 @@ const REQUESTED_REVIEW_OFF_SENTENCE =
 // 人が頼んだ投稿を、書けたときに、書けた文の後ろに添える文。
 const WRITTEN_AFTER_REQUEST_SENTENCE = "頼まれて、あとから書きました。";
 
+// 成功のコミットステータスを付けたときの文。ふつうの場合の文なので、画面の結果のタブは出さない(`reviewPostLine`)。
+const STATUS_SET_SENTENCE = "コミットステータスを付けました。";
+
 // 状態ごとの、最初の文。理由が要る状態は、理由ごとの文が決める。
 const STATE_SENTENCES: Readonly<
   Record<
@@ -172,7 +175,7 @@ export function reviewPostFacts(view: ReviewPostView): {
   const status = (() => {
     switch (post.status) {
       case "success":
-        return "コミットステータスを付けました。";
+        return STATUS_SET_SENTENCE;
       case "pending":
         return "コミットステータスを保留に書き換えました。同じ版に指摘のあるレビューを書いたためです。";
       case "pending_failed":
@@ -193,17 +196,54 @@ export function reviewPostFacts(view: ReviewPostView): {
 }
 
 /**
- * レビューの報告が、GitHub に送られて、読めるかを答える。
+ * レビューの報告が、GitHub に送られているかを答える。
  *
- * 送った(`posted`)投稿で、書いたレビューへのリンクがあるときだけ、真である。
+ * 送った(`posted`)投稿のときだけ、真である。リンクの有無は問わない。
  * 未送信の下書き、書けなかった、止めた、投稿していない、記録がない投稿は、偽である。
  * 画面は、真のときだけ、結果のタブを縮める。概要も確かめていないことも、GitHub のレビューにあるためである。
- * `afkctl show` は、縮めない。リンクを開けない出力でも、報告を読めるようにするためである。
+ * `afkctl show` は、縮めない。端末には、報告を読む場所がほかにないためである。
  *
  * @param view 実行の、投稿の状態。レビューの実行でなければ null。
  */
 export function reviewIsOnGithub(view: ReviewPostView | null): boolean {
-  return view?.post?.state === "posted" && view.post.url !== null;
+  return view?.post?.state === "posted";
+}
+
+/**
+ * 結果のタブの先頭に出す、投稿の文と、リンクを決める。
+ *
+ * 送った投稿は、ふつうの場合なので、何も出さない。リンクも出さない。右の欄の「追加元」が、PR を指す。
+ * ただし、ふつうでない添え書きは出す。指摘を本文にまとめたこと、あとから書いたこと、コミットステータスの失敗である。
+ * 送っていない投稿(投稿していない、頼んだ、待っている、止めた、書けなかった、下書き)は、`reviewPostFacts` の文とリンクを、そのまま出す。
+ * `afkctl show` は、`reviewPostFacts` で、すべての文を出す。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文の並びと、リンク。出すものがなければ、文は空で、リンクは null。
+ */
+export function reviewPostLine(view: ReviewPostView): {
+  readonly lines: readonly string[];
+  readonly url: string | null;
+} {
+  const facts = reviewPostFacts(view);
+  if (!reviewIsOnGithub(view)) return facts;
+  return {
+    lines: facts.lines.filter(
+      (line) => line !== STATE_SENTENCES.posted && line !== STATUS_SET_SENTENCE,
+    ),
+    url: null,
+  };
+}
+
+/**
+ * 読んだ場所の確かめの、ふつうでない場合の文を決める。
+ *
+ * 外を読んだとき、知らない形があったとき、確かめが届かなかったときだけ、文を返す。
+ * 作業のフォルダの中だけを読んだふつうの場合(と、確かめない実行)は、null を返す。ふつうの場合は、状況のタブの回が出す。
+ *
+ * @param view 実行の、投稿の状態。
+ */
+export function reviewReadsNote(view: ReviewPostView): string | null {
+  return view.readsCheck === "confined" ? null : reviewReadsText(view);
 }
 
 /**
