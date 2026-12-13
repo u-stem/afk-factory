@@ -1579,6 +1579,15 @@ describe("a post that a human asked for", () => {
     expect(store.findRequestable("item-1")).toBeUndefined();
   });
 
+  test("does not list a review whose record has a reason that is not known", () => {
+    addReview();
+    db.run(
+      sql`INSERT INTO pull_request_review_posts (id, review_id, state, reason, attempts, draft, comments_read, updated_at) VALUES ('post-1', 'review-1', 'skipped', 'bogus', 0, 0, 0, ${NOW.getTime()})`,
+    );
+
+    expect(store.findRequestable("item-1")).toBeUndefined();
+  });
+
   test("does not list the review of another item", () => {
     addReview("2");
 
