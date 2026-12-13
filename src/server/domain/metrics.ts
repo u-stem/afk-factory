@@ -135,7 +135,7 @@ export const FINDING_OUTCOMES = [
 ] as const satisfies readonly (FindingFixStatus | "undetermined")[];
 
 /** 指摘の結果の分け方の1つ。 */
-export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
+type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
 
 /**
  * 期間の中に始めたレビューの実行の指摘のうち、元の項目に渡したもの1件。
