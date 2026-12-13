@@ -366,6 +366,12 @@ describe("parseFindingMarker", () => {
     ["a leading zero", "<!-- afk-factory-review:p#01 -->"],
     ["an empty id", "<!-- afk-factory-review:#1 -->"],
     ["trailing text", "<!-- afk-factory-review:p#1 --> x"],
+    ["trailing spaces", "<!-- afk-factory-review:p#1 -->  "],
+    ["a trailing tab", "<!-- afk-factory-review:p#1 -->\t"],
+    [
+      "the first integer beyond the safe range",
+      `<!-- afk-factory-review:p#${Number.MAX_SAFE_INTEGER + 1} -->`,
+    ],
   ] as const)("reads nothing from %s", (_case, marker) => {
     expect(parseFindingMarker(comment(marker))).toBeNull();
   });
@@ -376,6 +382,13 @@ describe("parseFindingMarker", () => {
         comment("<!-- afk-factory-review:p#99999999999999999999 -->"),
       ),
     ).toBeNull();
+  });
+
+  test("reads the largest safe integer", () => {
+    expect(
+      parseFindingMarker(comment(findingMarker("p", Number.MAX_SAFE_INTEGER)))
+        ?.index,
+    ).toBe(Number.MAX_SAFE_INTEGER);
   });
 
   test("reads nothing from an empty body", () => {
