@@ -56,6 +56,7 @@ import {
   wasUntouchedAtStop,
 } from "@/server/domain/input-request";
 import { confirmableRunId } from "@/server/domain/investigation";
+import { latestChangeAt } from "@/server/domain/issue-change";
 import {
   type IssueCloseState,
   issueCloseStateOf,
@@ -63,6 +64,7 @@ import {
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import {
+  FINISHED_WORK_ITEM_STATUSES,
   flowOf,
   followsPullRequest,
   type WorkItem,
@@ -131,8 +133,18 @@ export type WorkItemDetail = WorkItem & {
    * 作業項目の元になった GitHub の Issue。追加元が `github_issue` で、記録が結ばれているときだけ持つ。ほかは null。
    * 作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
    * 画面と CLI が、Issue へのリンクを出すのに使う。MCP の入口には出さない。
+   * `changes` は、足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。ないときと、終わった項目は null。
+   * 時刻と数だけで、本文もコメントの文も、書いた人も持たない。`latestAt` は、編集とコメントのうち、いちばん新しい時刻。
    */
-  readonly issue: Pick<IssueLocation, "repository" | "number" | "url"> | null;
+  readonly issue:
+    | (Pick<IssueLocation, "repository" | "number" | "url"> & {
+        readonly changes: {
+          readonly bodyEditedAt: Date | null;
+          readonly newComments: number;
+          readonly latestAt: Date;
+        } | null;
+      })
+    | null;
   /**
    * 作業項目の元になった GitHub の PR。追加元が `github_pull_request` で、記録が結ばれているときだけ持つ。ほかは null。
    * 作業項目を完全に消した後の記録は結ばれていないが、その項目はもう読めない。
@@ -209,11 +221,36 @@ function isAccessBlocked(block: ReturnType<StartBlocks["get"]>): boolean {
 
 // 元の Issue。Issue から足した項目だけが持つ。
 function issueOf(
-  source: WorkItem["source"],
+  item: WorkItem,
   found: IssueLocation | undefined,
+  store: Pick<IssueIntakeStore, "findChanges">,
 ): WorkItemDetail["issue"] {
-  if (source !== "github_issue" || found === undefined) return null;
-  return { repository: found.repository, number: found.number, url: found.url };
+  if (item.source !== "github_issue" || found === undefined) return null;
+  return {
+    repository: found.repository,
+    number: found.number,
+    url: found.url,
+    changes: changesOf(item, store),
+  };
+}
+
+// 確認済みにしていない、元の Issue の変化。終わった項目は、知らせない。
+function changesOf(
+  item: WorkItem,
+  store: Pick<IssueIntakeStore, "findChanges">,
+): NonNullable<WorkItemDetail["issue"]>["changes"] {
+  if (FINISHED_WORK_ITEM_STATUSES.some((status) => status === item.status)) {
+    return null;
+  }
+  const changes = store.findChanges(item.id);
+  const latestAt = changes === null ? null : latestChangeAt(changes);
+  return changes === null || latestAt === null
+    ? null
+    : {
+        bodyEditedAt: changes.bodyEditedAt,
+        newComments: changes.newComments,
+        latestAt,
+      };
 }
 
 // 元の PR。PR から足したレビューの項目だけが持つ。
@@ -311,7 +348,7 @@ export function createGetWorkItem(deps: {
   /** 作業項目の元になった Issue を読む保存先。 */
   readonly issues: Pick<
     IssueIntakeStore,
-    "findByWorkItem" | "wasCanceledForClosedIssue"
+    "findByWorkItem" | "wasCanceledForClosedIssue" | "findChanges"
   >;
   /** 作業項目の元になった PR を読む保存先。 */
   readonly pullRequests: Pick<
@@ -390,7 +427,7 @@ export function createGetWorkItem(deps: {
         ? backoffUntilMs
         : null;
     const cancelReason = cancelReasonOf(item, deps, id);
-    const issue = issueOf(item.source, deps.issues.findByWorkItem(id));
+    const issue = issueOf(item, deps.issues.findByWorkItem(id), deps.issues);
     const origin = deps.pullRequests.findByWorkItem(id);
     const doneReason = doneReasonOf(item, deps);
     const stop =

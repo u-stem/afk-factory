@@ -1,16 +1,28 @@
-import { and, desc, eq, exists, inArray, isNull, not } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  not,
+  notInArray,
+} from "drizzle-orm";
 
 import type {
+  AcknowledgeOutcome,
   IssueIntakeStore,
   IssueRecord,
   PendingNotice,
   UnstartedIssueItem,
 } from "@/server/application/ports/issue-intake-store";
+import { latestChangeAt } from "@/server/domain/issue-change";
 import {
   isIssueDeclineReason,
   isIssueDisposition,
   type IssueDisposition,
 } from "@/server/domain/issue-intake";
+import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -378,6 +390,120 @@ export function createSqliteIssueIntakeStore(
         .limit(1)
         .get();
       return last?.reason === ISSUE_CLOSED;
+    },
+
+    listChangeWatchItems() {
+      return db
+        .select({
+          issueId: githubIssues.githubNodeId,
+          repository: githubIssues.repositoryFullName,
+          number: githubIssues.number,
+          workItemId: workItems.id,
+          seenAt: githubIssues.changesSeenAt,
+          decidedAt: githubIssues.decidedAt,
+        })
+        .from(githubIssues)
+        .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+        .where(
+          and(
+            eq(githubIssues.disposition, ADDED),
+            isNull(workItems.deletedAt),
+            notInArray(workItems.status, [...FINISHED_WORK_ITEM_STATUSES]),
+            registered(),
+          ),
+        )
+        .orderBy(workItems.id)
+        .all()
+        .map(({ seenAt, decidedAt, ...row }) => ({
+          ...row,
+          since: seenAt ?? decidedAt,
+        }));
+    },
+
+    recordChanges(workItemId, changes) {
+      db.update(githubIssues)
+        .set({
+          bodyEditedAt: changes.bodyEditedAt,
+          newCommentCount: changes.newComments,
+          latestCommentAt: changes.latestCommentAt,
+        })
+        .where(
+          and(
+            eq(githubIssues.workItemId, workItemId),
+            eq(githubIssues.disposition, ADDED),
+          ),
+        )
+        .run();
+    },
+
+    findChanges(workItemId) {
+      const row = db
+        .select({
+          bodyEditedAt: githubIssues.bodyEditedAt,
+          newComments: githubIssues.newCommentCount,
+          latestCommentAt: githubIssues.latestCommentAt,
+        })
+        .from(githubIssues)
+        .where(
+          and(
+            eq(githubIssues.workItemId, workItemId),
+            eq(githubIssues.disposition, ADDED),
+          ),
+        )
+        .get();
+      if (row === undefined) return null;
+      return row.bodyEditedAt === null && row.newComments === 0 ? null : row;
+    },
+
+    acknowledgeChanges(workItemId, seenAt) {
+      // 読んでから書くまでを1つのトランザクションにする。間に別の回が書き換えても、読んだ値で起点を決めない。
+      return db.transaction(
+        (tx): AcknowledgeOutcome => {
+          const row = tx
+            .select({
+              bodyEditedAt: githubIssues.bodyEditedAt,
+              newComments: githubIssues.newCommentCount,
+              latestCommentAt: githubIssues.latestCommentAt,
+              changesSeenAt: githubIssues.changesSeenAt,
+              decidedAt: githubIssues.decidedAt,
+            })
+            .from(githubIssues)
+            .where(
+              and(
+                eq(githubIssues.workItemId, workItemId),
+                eq(githubIssues.disposition, ADDED),
+              ),
+            )
+            .get();
+          if (row === undefined) return "nothing";
+          if (row.bodyEditedAt === null && row.newComments === 0) {
+            return "nothing";
+          }
+          const latest = latestChangeAt(row);
+          const since = row.changesSeenAt ?? row.decidedAt;
+          // 見つけた変化に、利用者がまだ見ていないものがあるか。時刻のない変化は、見せられないので、見たものとして消す。
+          const newer = latest !== null && latest > seenAt;
+          // 起点は、利用者が見た時刻までにする。見つけた変化より先へは進めない。後ろへも戻さない。
+          const seen = latest === null || latest < seenAt ? latest : seenAt;
+          const moved = seen !== null && seen > since ? seen : since;
+          tx.update(githubIssues)
+            .set({
+              changesSeenAt: moved,
+              // 見ていない変化があるときは、消さずに残す。次の回が、新しい起点から数え直す。
+              ...(newer
+                ? {}
+                : {
+                    bodyEditedAt: null,
+                    newCommentCount: 0,
+                    latestCommentAt: null,
+                  }),
+            })
+            .where(eq(githubIssues.workItemId, workItemId))
+            .run();
+          return newer ? "kept" : "cleared";
+        },
+        { behavior: "immediate" },
+      );
     },
 
     addItem({ item, issue, labeledAt, at }) {

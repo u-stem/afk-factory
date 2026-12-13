@@ -676,6 +676,10 @@
 | `decided_at`           | integer | 扱いを最後に決めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                              |
 | `added_notice_at`      | integer | 作業項目にしたことの知らせを、終えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、まだ書き終えていない     |
 | `decline_notice_due`   | integer | 断った理由を、Issue に知らせるか。NOT NULL。既定は 0（`boolean`）                                             |
+| `changes_seen_at`      | integer | 元の Issue の変化を、確認済みにした起点。UTC のミリ秒（`timestamp_ms`）。NULL なら、`decided_at` が起点       |
+| `body_edited_at`       | integer | 起点の後に見つけた、本文の最後の編集の時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、見つけていない         |
+| `new_comment_count`    | integer | 起点の後に付いた、ファクトリー以外のコメントの数。NOT NULL。既定は 0                                          |
+| `latest_comment_at`    | integer | 起点の後に付いたコメントの、いちばん新しい作成時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら、ない           |
 
 - ファクトリーが扱いを決めた Issue を、1件1行で持つ
   - 書くのは、Issue から作業項目を足す回である（[pipeline.md](../factory/pipeline.md) の「Issue からの追加」）
@@ -721,6 +725,31 @@
   - 既定値は 0 である
     - 行のある表に、NOT NULL の列を、1つのマイグレーションで足すため
     - 既存の行は、知らせない
+- 足した後の元の Issue の変化は、次の4つの列が表す
+  - `changes_seen_at`、`body_edited_at`、`new_comment_count`、`latest_comment_at` である
+  - 書くのは、作業項目にした行だけである
+  - 流れは、[pipeline.md](../factory/pipeline.md) の「足した後の変化」にある
+  - 持つのは、時刻と数だけである
+    - 本文もコメントの文も、書いた人も持たない
+- `changes_seen_at` は、変化を数える起点である
+  - NULL の間は、`decided_at` を起点にする
+  - 確認済みにするときに、利用者が見た変化の、いちばん新しい時刻へ進める
+    - 見つけた変化の、いちばん新しい時刻より先へは進めない
+    - 後ろへは戻さない
+  - 確認した時刻にはしない
+    - 確認までの間に起きた変化を、取りこぼさないため
+- `body_edited_at`、`new_comment_count`、`latest_comment_at` は、起点の後の変化である
+  - 見張りの回が、GitHub が今返す値で書き直す
+  - 確認済みにするときは、NULL、0、NULL に戻す
+    - ただし、利用者が見ていない、より新しい変化があるときは、戻さない
+    - 次の回が、新しい起点から、書き直す
+  - 3つが NULL、0、NULL のときは、変化がないものとして扱う
+- 時刻の列に、DB の既定値は付けない
+- `new_comment_count` の既定値 0 を、DB に持たせる
+  - 行のある表に、NOT NULL の列を、1つのマイグレーションで足すため
+  - 既存の行は、変化がない
+- 完了と中止の項目は、見張らず、詳細にも出さない
+  - 値は消さない
 - 知らせ終えた理由は、`github_issue_notices` に、理由ごとの行で持つ
   - 知らせる理由は、`decline_notice_due` が 1 で、`decline_reason` の行が、この表にないものである
   - 同じ理由は、1つの Issue に、二度は知らせない

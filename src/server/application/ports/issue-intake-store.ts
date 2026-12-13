@@ -1,3 +1,4 @@
+import type { IssueChanges } from "@/server/domain/issue-change";
 import type {
   IssueDeclineReason,
   IssueDisposition,
@@ -66,6 +67,21 @@ export type UnstartedIssueItem = {
   /** 今の状態。中止に移すときの、元の状態になる。 */
   readonly status: "todo" | "on_hold";
 };
+
+/** 本文の編集とコメントの追加を見張る、Issue から足した作業項目。終わっていない項目だけである。 */
+export type ChangeWatchItem = {
+  /** Issue の ID(GraphQL のノードの ID)。 */
+  readonly issueId: string;
+  /** Issue のあるリポジトリと番号。ログに出す。 */
+  readonly repository: string;
+  readonly number: number;
+  readonly workItemId: string;
+  /** 見張りの起点。確認済みにしたときに、利用者が見た変化のいちばん新しい時刻へ進める。確認していなければ、作業項目にした時刻。この時刻より後の変化だけを数える。 */
+  readonly since: Date;
+};
+
+/** 確認済みにした結果。`cleared`: 消した。`kept`: 利用者が見ていない変化があり、消さなかった。`nothing`: 何も変えなかった。 */
+export type AcknowledgeOutcome = "cleared" | "kept" | "nothing";
 
 /**
  * Issue を作業項目にした結果。
@@ -189,4 +205,50 @@ export interface IssueIntakeStore {
    * @param workItemId 作業項目の ID。
    */
   wasCanceledForClosedIssue(workItemId: string): boolean;
+
+  /**
+   * 本文の編集とコメントの追加を見張る作業項目を返す。
+   *
+   * 次のすべてを満たす、Issue から足した項目である。
+   * - 完了でも中止でもない
+   * - 削除の印がない
+   * - Issue のリポジトリが、今も、生きているプロダクトに登録されている。GitHub の ID で見分ける
+   *
+   * 並びは、作業項目の ID の順である。
+   */
+  listChangeWatchItems(): readonly ChangeWatchItem[];
+
+  /**
+   * 見つけた変化を、作業項目の Issue の記録に書く。前に書いた変化は、書き換える。
+   *
+   * 起点の後の変化を、回ごとに書き直すので、何度書いても同じになる。消えたコメントは、数から外れる。
+   * 作業項目に結んだ Issue の記録がなければ、何も書かない。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param changes 起点の後に起きた変化。何も起きていなければ、前の変化を消す。
+   */
+  recordChanges(workItemId: string, changes: IssueChanges): void;
+
+  /**
+   * 知らせている変化を返す。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 知らせている変化。ないか、Issue から足した項目でなければ null。
+   */
+  findChanges(workItemId: string): IssueChanges | null;
+
+  /**
+   * 利用者が見た変化までを、確認済みにする。
+   *
+   * 見張りの起点を、利用者が見た時刻(`seenAt`)に進める。ただし、見つけた変化のいちばん新しい時刻より先へは進めない。
+   * 起点は、後ろへは戻さない。「今」にはしない。見つけてから確認済みにするまでの間に起きた変化を、取りこぼさないため。
+   * 見つけた変化が、見た時刻より後のものを含むときは、見つけた変化を消さずに残す(`kept`)。
+   * 利用者が見ていない変化を、一緒に確認済みにしないためである。残した変化は、次の回が、新しい起点から数え直す。
+   * 見つけた変化がないときと、Issue から足した項目でないときは、何も変えない(`nothing`)。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param seenAt 利用者が見た変化の、いちばん新しい時刻(詳細の `issue.changes.latestAt`)。
+   * @returns `cleared` は、見つけた変化を消したこと。`kept` は、見ていない変化があり、消さなかったこと。`nothing` は、何も変えなかったこと。
+   */
+  acknowledgeChanges(workItemId: string, seenAt: Date): AcknowledgeOutcome;
 }

@@ -399,6 +399,7 @@ describe("renderDetail", () => {
           repository: "acme/blog",
           number: 12,
           url: "https://github.com/acme/blog/issues/12",
+          changes: null,
         },
       }),
       [],
@@ -409,6 +410,54 @@ describe("renderDetail", () => {
     expect(lines).toContain(
       "  追加元    GitHub の Issue acme/blog#12 https://github.com/acme/blog/issues/12",
     );
+  });
+
+  describe("the changes of the Issue", () => {
+    const FROM_ISSUE = {
+      repository: "acme/blog",
+      number: 12,
+      url: "https://github.com/acme/blog/issues/12",
+    };
+
+    test("tells in one line what changed, with the command to acknowledge", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          source: "github_issue",
+          issue: {
+            ...FROM_ISSUE,
+            changes: {
+              bodyEditedAt: "2026-12-10T09:00:00.000Z",
+              newComments: 2,
+              latestAt: "2026-12-10T10:00:00.000Z",
+            },
+          },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "            元の Issue は、本文が編集され、新しいコメントが 2 件あります。確認したら: afkctl mark-issue-seen 16",
+      );
+    });
+
+    test("tells nothing when there is no change", () => {
+      const lines = show(
+        detail({
+          source: "github_issue",
+          issue: { ...FROM_ISSUE, changes: null },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("元の Issue は、"))).toBe(
+        false,
+      );
+    });
   });
 
   test("names only the origin of an item from an Issue whose link is gone", () => {
@@ -1790,6 +1839,7 @@ describe("renderDetail", () => {
             repository: "acme/blog",
             number: 12,
             url: "https://github.com/acme/blog/issues/12",
+            changes: null,
           },
         }),
         [STOPPED],

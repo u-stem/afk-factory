@@ -972,8 +972,27 @@ export function labelRecord(repository: string, name: string): string {
   return `${labelLine(repository, name)}\n`;
 }
 
-// 置き場の Issue の1件。ラベルを付けた時刻だけを持つ。付けたのはログインしているユーザーで、本文とタイトルの変更はない。
+// 足した後の、本文の編集とコメント。`lastEditedAt` を省くと、本文は編集していない。
+// コメントの書き手は、`viewer`(ログインしているユーザー)か、`other`(ほかの人)である。
+const fakeIssueChangesSchema = z.strictObject({
+  lastEditedAt: z.iso.datetime().optional(),
+  comments: z.array(
+    z.strictObject({
+      id: z.string(),
+      createdAt: z.iso.datetime(),
+      author: z.enum(["viewer", "other"]),
+      body: z.string(),
+    }),
+  ),
+});
+
+/** 置き場の Issue の、足した後の変化。 */
+export type FakeIssueChanges = z.infer<typeof fakeIssueChangesSchema>;
+
+// 置き場の Issue の1件。ラベルを付けた時刻を持つ。付けたのはログインしているユーザーで、タイトルの変更はない。
 // `state` を省くと、開いている。`CLOSED` にすると、ラベルを付けた Issue の一覧から外れ、状態の問い合わせが `CLOSED` と答える。
+// `changes` を省くと、足した後に、本文の編集もコメントもない。
+// ラベルを付けた Issue の一覧の本文は、`changes` があっても、足したときの文のままにする。足した後の変化は、別の問い合わせ(`isIssueChangesQuery`)だけが答える。
 const fakeIssueSchema = z.strictObject({
   id: z.string(),
   number: z.number().int().positive(),
@@ -981,6 +1000,7 @@ const fakeIssueSchema = z.strictObject({
   body: z.string(),
   labeledAt: z.iso.datetime(),
   state: z.enum(["OPEN", "CLOSED"]).optional(),
+  changes: fakeIssueChangesSchema.optional(),
 });
 
 // リポジトリごとの、ラベルを付けた Issue の置き場のファイル。
@@ -1104,6 +1124,7 @@ export type FakeIssueEntry = {
   readonly repository: string;
   readonly number: number;
   readonly state: "OPEN" | "CLOSED";
+  readonly changes?: FakeIssueChanges | undefined;
 };
 
 /**
@@ -1125,6 +1146,81 @@ export function issueStatesAnswer(
         return hit === undefined
           ? null
           : { __typename: "Issue", id: hit.id, state: hit.state };
+      }),
+    },
+  });
+}
+
+/** Issue の足した後の変化を読む問い合わせか。`gh-issues.ts` の `CHANGE_QUERY` だけが、`comments(last:` で引く。 */
+export function isIssueChangesQuery(query: string): boolean {
+  return query.includes("comments(last:");
+}
+
+/** ログインしているユーザーのコメントの本文を読む問い合わせか。`gh-issues.ts` の `COMMENT_BODY_QUERY` だけが、`... on IssueComment { id body }` で引く。 */
+export function isIssueCommentBodiesQuery(query: string): boolean {
+  return query.includes("... on IssueComment { id body }");
+}
+
+/**
+ * Issue の足した後の変化を読む問い合わせ(`gh-issues.ts` の `CHANGE_QUERY`)の答えを作る。
+ *
+ * 時刻と、コメントを書いた人の ID だけを答える。本文は、この問い合わせでは答えない。
+ * 置き場にない ID は、本物の GitHub が引けないときと同じく、null で答える。
+ *
+ * @param ids 問い合わせた Issue の ID。
+ * @param entries 置き場にある Issue。
+ */
+export function issueChangesAnswer(
+  ids: readonly string[],
+  entries: readonly FakeIssueEntry[],
+): Answer {
+  return json({
+    data: {
+      viewer: { id: VIEWER_USER_ID },
+      nodes: ids.map((id) => {
+        const hit = entries.find((entry) => entry.id === id);
+        if (hit === undefined) return null;
+        return {
+          __typename: "Issue",
+          id: hit.id,
+          lastEditedAt: hit.changes?.lastEditedAt ?? null,
+          userContentEdits: { nodes: [] },
+          comments: {
+            nodes: (hit.changes?.comments ?? []).map((comment) => ({
+              id: comment.id,
+              createdAt: comment.createdAt,
+              author: {
+                __typename: "User",
+                id: comment.author === "viewer" ? VIEWER_USER_ID : "U_other",
+              },
+            })),
+          },
+        };
+      }),
+    },
+  });
+}
+
+/**
+ * ログインしているユーザーのコメントの本文を読む問い合わせ(`gh-issues.ts` の `COMMENT_BODY_QUERY`)の答えを作る。
+ *
+ * 置き場にないコメントは、null で答える。
+ *
+ * @param ids 問い合わせたコメントの ID。
+ * @param entries 置き場にある Issue。
+ */
+export function issueCommentBodiesAnswer(
+  ids: readonly string[],
+  entries: readonly FakeIssueEntry[],
+): Answer {
+  const comments = entries.flatMap((entry) => entry.changes?.comments ?? []);
+  return json({
+    data: {
+      nodes: ids.map((id) => {
+        const hit = comments.find((comment) => comment.id === id);
+        return hit === undefined
+          ? null
+          : { __typename: "IssueComment", id: hit.id, body: hit.body };
       }),
     },
   });
@@ -2409,6 +2505,7 @@ async function readIssueEntries(
         repository: name.slice(0, -".json".length),
         number: issue.number,
         state: issue.state ?? "OPEN",
+        changes: issue.changes,
       });
     }
   }
@@ -2620,26 +2717,40 @@ async function main(): Promise<number> {
                           .filter((id) => id !== ""),
                         await readIssueEntries(stateDir),
                       )
-                    : isCommentMetaQuery(call.query)
-                      ? await commentMeta(
-                          call.variables,
-                          stateDir,
-                          originsDir,
-                          gitPath,
+                    : isIssueChangesQuery(call.query)
+                      ? issueChangesAnswer(
+                          (call.variables.ids ?? "")
+                            .split("\n")
+                            .filter((id) => id !== ""),
+                          await readIssueEntries(stateDir),
                         )
-                      : isCommentContentQuery(call.query)
-                        ? await commentContent(
-                            call.variables.ids ?? "",
-                            stateDir,
-                            originsDir,
-                            gitPath,
+                      : isIssueCommentBodiesQuery(call.query)
+                        ? issueCommentBodiesAnswer(
+                            (call.variables.ids ?? "")
+                              .split("\n")
+                              .filter((id) => id !== ""),
+                            await readIssueEntries(stateDir),
                           )
-                        : isIssuesQuery(call.query)
-                          ? await issues(call, stateDir, originsDir)
-                          : graphqlAnswer(
-                              call,
-                              await readRepositories(stateDir, originsDir),
-                            );
+                        : isCommentMetaQuery(call.query)
+                          ? await commentMeta(
+                              call.variables,
+                              stateDir,
+                              originsDir,
+                              gitPath,
+                            )
+                          : isCommentContentQuery(call.query)
+                            ? await commentContent(
+                                call.variables.ids ?? "",
+                                stateDir,
+                                originsDir,
+                                gitPath,
+                              )
+                            : isIssuesQuery(call.query)
+                              ? await issues(call, stateDir, originsDir)
+                              : graphqlAnswer(
+                                  call,
+                                  await readRepositories(stateDir, originsDir),
+                                );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

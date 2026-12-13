@@ -326,6 +326,7 @@ MCP の入口には、渡していません。
 - 調査の結果を完了にする操作
 - 入力待ちの項目に、補足を渡して続ける操作
 - 入力待ちの項目を、変更不要で完了にする操作
+- 元の Issue の変更の知らせを、確認済みにする操作
 - 確認待ちの調査を、やり直す操作と消す操作
   - ツールはありますが、その項目には断ります
   - `retry_work_item` は `not_retryable` を返します
@@ -369,6 +370,7 @@ MCP の入口から足した作業項目は、詳細の画面の属性に「追�
   - API の本文では、名乗れません
 - Issue から足した作業項目の追加元は、いつも `github_issue` です（[issues.md](./issues.md)）
   - MCP の入口は、元の Issue のリンクを返しません
+  - 足した後の、元の Issue の変更の知らせ（`issue.changes`）も、返しません
 - PR から足した作業項目の追加元は、いつも `github_pull_request` です（[pull-request-reviews.md](./pull-request-reviews.md)）
   - MCP の入口は、元の PR のリンクを返しません
   - 種別 `review` は、MCP の入口から足せず、変えられません

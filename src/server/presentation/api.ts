@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { validator } from "hono/validator";
 import { z } from "zod";
 
+import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -160,6 +161,7 @@ export type ApiUseCases = {
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly closeAndCancelWorkItem: CloseAndCancelWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
+  readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
   readonly pauseWorkItem: PauseWorkItem;
@@ -294,6 +296,12 @@ const closePullRequestBody = z.strictObject({
 
 // 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
 const confirmBody = z.strictObject({ runId: entityId });
+
+// 「確認済みにする」の本文。人が見た変化のいちばん新しい時刻(詳細の `issue.changes.latestAt`)は必須である。
+// 画面を開いた後に見つけた変化を、見ないまま消さないため、サーバーは、これより新しい変化を残す。余計な項目を持つ本文は断る。
+const acknowledgeIssueChangesBody = z.strictObject({
+  latestAt: z.iso.datetime(),
+});
 
 // 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
 // 補足は、省けない文字列である。補足なしで続けるときは、空の文字列を送る。空白だけの文も、補足なしとして扱う。上限は domain が見る。
@@ -615,6 +623,15 @@ export function toDetailResponse(item: WorkItemDetail) {
             repository: item.issue.repository,
             number: item.issue.number,
             url: item.issue.url,
+            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口には出さない。
+            changes:
+              item.issue.changes === null
+                ? null
+                : {
+                    bodyEditedAt: toIsoOrNull(item.issue.changes.bodyEditedAt),
+                    newComments: item.issue.changes.newComments,
+                    latestAt: item.issue.changes.latestAt.toISOString(),
+                  },
           },
     // 作業項目の元になった GitHub の PR。PR から足したレビューの項目だけが持つ。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
     pullRequest:
@@ -1588,6 +1605,19 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
         return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/issue-changes/ack",
+      pathParams(idPath),
+      jsonBody(acknowledgeIssueChangesBody),
+      (c) => {
+        const result = useCases.acknowledgeIssueChanges(
+          c.req.valid("param").id,
+          { seenAt: new Date(c.req.valid("json").latestAt) },
+        );
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
       },
     )
     .post(

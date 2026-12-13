@@ -85,6 +85,7 @@ describe("afkctl complete-no-change", () => {
             repository: "acme/blog",
             number: 12,
             url: "https://github.com/acme/blog/issues/12",
+            changes: null,
           },
         }),
       ),

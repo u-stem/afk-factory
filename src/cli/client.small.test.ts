@@ -891,6 +891,41 @@ describe("continueWorkItem", () => {
   });
 });
 
+describe("acknowledgeIssueChanges", () => {
+  const SEEN = "2026-12-10T10:00:00.000Z";
+  const ROUTE = `POST /api/work-items/${ID}/issue-changes/ack`;
+
+  test("returns ok on 204", async () => {
+    const { api } = clientFor({ [ROUTE]: noContent() });
+
+    expect(await api.acknowledgeIssueChanges(ID, SEEN)).toEqual({ kind: "ok" });
+  });
+
+  test("sends the time of the change that the person saw", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    await api.acknowledgeIssueChanges(ID, SEEN);
+
+    expect(calls.at(-1)?.body).toEqual({ latestAt: SEEN });
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.acknowledgeIssueChanges(ID, SEEN)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect(
+      (await errorOf(api.acknowledgeIssueChanges(ID, SEEN))).message,
+    ).toContain("HTTP 500");
+  });
+});
+
 describe("withdrawChangeRequest", () => {
   const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
 

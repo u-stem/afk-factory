@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -109,6 +110,9 @@ const HEADERS = { Host: "127.0.0.1:3000" };
 let db: AppDatabase;
 let api: ReturnType<typeof createApi>;
 
+// 見張りの回をすぐ流すよう頼まれた回数。
+let rounds: number;
+
 // GitHub へ ID で問い合わせた回数と、一覧を読んだ回数。実物の gh とネットワークには出ない。
 let asked: { byId: number; lists: number };
 
@@ -186,6 +190,7 @@ const workTree: {
 // GitHub、claude のログイン、git の portsだけは偽物にする。
 beforeEach(() => {
   db = openDatabase(":memory:");
+  rounds = 0;
   asked = { byId: 0, lists: 0 };
   pullRequestState = "open";
   closeSucceeds = true;
@@ -314,6 +319,13 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       clock: systemClock,
+    }),
+    acknowledgeIssueChanges: createAcknowledgeIssueChanges({
+      workItems: repository,
+      issues: createSqliteIssueIntakeStore(db, () => {}),
+      requestRound: () => {
+        rounds += 1;
+      },
     }),
     addWorkItem: createAddWorkItem({
       repository,
@@ -3672,5 +3684,97 @@ describe("assembled readiness API", () => {
     await Promise.resolve(response).catch(() => undefined);
 
     expect(readinessAgent.requests[0]?.signal.aborted).toBe(true);
+  });
+});
+
+describe("assembled issue changes API", () => {
+  const store = () => createSqliteIssueIntakeStore(db, () => {});
+  const EDITED = new Date("2026-12-10T09:00:00.000Z");
+  const COMMENTED = new Date("2026-12-10T10:00:00.000Z");
+
+  // Issue から足した項目と同じ行を、項目に結ぶ。
+  async function addIssueItem(): Promise<string> {
+    const id = await addItem();
+    db.update(workItems)
+      .set({ source: "github_issue" })
+      .where(eq(workItems.id, id))
+      .run();
+    db.insert(githubIssues)
+      .values({
+        githubNodeId: "I_1",
+        repositoryFullName: "acme/web",
+        repositoryGithubId: "R_1",
+        number: 7,
+        url: "https://github.com/acme/web/issues/7",
+        disposition: "added",
+        workItemId: id,
+        decidedAt: new Date("2026-12-09T10:00:00.000Z"),
+      })
+      .run();
+    return id;
+  }
+
+  function acknowledge(id: string, latestAt: Date) {
+    return api.request(`/api/work-items/${id}/issue-changes/ack`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ latestAt: latestAt.toISOString() }),
+    });
+  }
+
+  test("tells the changes that the round recorded", async () => {
+    const id = await addIssueItem();
+    store().recordChanges(id, {
+      bodyEditedAt: EDITED,
+      newComments: 2,
+      latestCommentAt: COMMENTED,
+    });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      issue: {
+        changes: {
+          bodyEditedAt: EDITED.toISOString(),
+          newComments: 2,
+          latestAt: COMMENTED.toISOString(),
+        },
+      },
+    });
+  });
+
+  test("returns 204 and tells no change after it is acknowledged", async () => {
+    const id = await addIssueItem();
+    store().recordChanges(id, {
+      bodyEditedAt: EDITED,
+      newComments: 0,
+      latestCommentAt: null,
+    });
+
+    const response = await acknowledge(id, EDITED);
+
+    expect([response.status, await get(`/api/work-items/${id}`)]).toMatchObject(
+      [204, { issue: { changes: null } }],
+    );
+  });
+
+  test("keeps what the person did not see, and asks for a round to count it again", async () => {
+    const id = await addIssueItem();
+    store().recordChanges(id, {
+      bodyEditedAt: EDITED,
+      newComments: 2,
+      latestCommentAt: COMMENTED,
+    });
+
+    await acknowledge(id, EDITED);
+
+    expect([rounds, await get(`/api/work-items/${id}`)]).toMatchObject([
+      1,
+      { issue: { changes: { newComments: 2 } } },
+    ]);
+  });
+
+  test("returns 404 for an item that is not there", async () => {
+    const response = await acknowledge(crypto.randomUUID(), EDITED);
+
+    expect(response.status).toBe(404);
   });
 });

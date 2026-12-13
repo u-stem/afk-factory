@@ -987,6 +987,25 @@ export async function withdrawChangeRequest(
 }
 
 /**
+ * 元の Issue の、本文の編集とコメントの追加の知らせを、確認済みにする。
+ *
+ * 知らせがなくても成功する。失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param latestAt 画面が見せた変化の、いちばん新しい時刻(`issue.changes.latestAt`)。これより新しい変化は、消えない。
+ * @returns 成功か、失敗の理由。
+ */
+export async function acknowledgeIssueChanges(
+  id: string,
+  latestAt: string,
+): Promise<ItemActionResult> {
+  const response = await workItems[":id"]["issue-changes"].ack
+    .$post({ param: { id: encodeURIComponent(id) }, json: { latestAt } })
+    .catch(() => undefined);
+  return toItemActionResult(response);
+}
+
+/**
  * PR をマージせずに閉じた実行に、閉じた理由を記録する。選び直しも同じ。
  *
  * 失敗しても例外は投げず、理由を返す。閉じた PR を持たない実行では `conflict` になる。

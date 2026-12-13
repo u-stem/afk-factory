@@ -142,6 +142,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl confirm <項目> --run <回>`                           | 確認待ちの調査とレビューを、結果を読んで完了にする                            |
 | `afkctl continue <項目> [--note <文>]`                       | 入力待ちの項目に、補足を渡して続ける                                          |
 | `afkctl complete-no-change <項目> [--keep-issue]`            | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
+| `afkctl mark-issue-seen <項目>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                   |
 | `afkctl request-changes <項目> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                        |
 | `afkctl resolve-conflict <項目>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                          |
 | `afkctl withdraw-change-request <項目>...`                   | 実行を始めていない修正依頼を、取り下げる                                      |
@@ -637,6 +638,34 @@ afkctl complete-no-change 16 --keep-issue
   - 元が Issue でない項目では、`--keep-issue` は何も変えません
   - Issue を閉じる流れは、[issues.md](./issues.md) の「変更不要で完了にしたとき」にあります
 - 止まった実行は、失敗のまま残ります
+- MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+
+### 元の Issue の変更を確認済みにする
+
+Issue から足した項目の元の Issue に、足した後の本文の編集か、コメントがあると、知らせが出ます。
+その知らせを、確認済みにします。
+画面の「状況」のタブにある、知らせの「確認済みにする」と同じ操作です。
+知らせの意味は、[issues.md](./issues.md) の「足した後に Issue が変わったとき」にあります。
+
+```bash
+afkctl show 16
+afkctl mark-issue-seen 16
+```
+
+- 項目を1つだけ指します
+- 知らせは、`afkctl show <項目>` の「追加元」の下に、1行で出ます
+  - 何が変わったかと、このコマンドを添えます
+  - 本文もコメントの文も、書いた人の名前も出ません
+  - 読むのは、元の Issue です
+  - URL は、追加元の行にあります
+- 確認済みにするのは、コマンドが読んだ時点までの変化です
+  - 読んだ後に付いた変化は、消えません
+  - 消えなかったときは、もう一度 `afkctl show <項目>` で読んでください
+- 説明は、このコマンドでは変わりません
+  - 取り込むときは、`afkctl edit <項目>` で説明を直します
+  - 確認待ちの PR の項目は、`afkctl request-changes <項目>` で伝えます
+- 知らせがないときは、何も変えずに、その旨を出して終了コード 0 で終わります
+- Issue から足した項目でないときは、終了コード 1 で止まります
 - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
 
 ### まとめて操作する
