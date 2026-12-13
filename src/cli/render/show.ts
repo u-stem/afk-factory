@@ -712,6 +712,7 @@ function reviewLines(
   post: Safe<Run>["reviewPost"],
   fixes: Safe<Run>["findingFixes"],
   env: RenderEnv,
+  canRetry: boolean,
 ): string[] {
   const { style } = env;
   const findings = report.findings.flatMap((finding, index) => {
@@ -756,7 +757,7 @@ function reviewLines(
     ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
     ...(report.truncated ? ["", `  ${style.dim(REPORT_TRUNCATED_TEXT)}`] : []),
     "",
-    ...postLines(post, env),
+    ...postLines(post, env, canRetry),
   ];
 }
 
@@ -765,11 +766,16 @@ function reviewLines(
  *
  * ファクトリーが決めた文だけなので、結果を出さない出力にも、添える。
  * 書いたレビューのリンクがあれば、最後に出す。
+ * 項目をやり直せるとき(`canRetry`)だけ、止まった投稿の文に、「やり直す」でやり直せることが添わる(`reviewPostFacts`)。
  */
-function postLines(post: Safe<Run>["reviewPost"], env: RenderEnv): string[] {
+function postLines(
+  post: Safe<Run>["reviewPost"],
+  env: RenderEnv,
+  canRetry: boolean,
+): string[] {
   if (post === null) return [];
   const { style } = env;
-  const facts = reviewPostFacts(post);
+  const facts = reviewPostFacts(post, canRetry);
   const reads = reviewReadsText(post);
   const rerun = rereviewFacts(post);
   return [
@@ -809,6 +815,8 @@ function resultLines(
   const { style } = env;
   const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
   if (detail.kind === "review") {
+    // やり直せるのは、確認待ちの項目である(画面の帯の「やり直す」と同じ。`itemActionsOf`)。
+    const canRetry = detail.status === "reported";
     const heading = style.bold(REVIEW_RESULT_LABEL);
     const when = `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`;
     if (run.reviewReport === null) {
@@ -822,14 +830,20 @@ function resultLines(
         heading,
         when,
         `  ${style.dim(`結果は端末でないため出していません。端末で afkctl show ${detail.number} を開いて読んでください`)}`,
-        ...postLines(run.reviewPost, env),
+        ...postLines(run.reviewPost, env, canRetry),
         "",
       ];
     }
     return [
       heading,
       when,
-      ...reviewLines(run.reviewReport, run.reviewPost, run.findingFixes, env),
+      ...reviewLines(
+        run.reviewReport,
+        run.reviewPost,
+        run.findingFixes,
+        env,
+        canRetry,
+      ),
       ...(detail.confirmRunId === null
         ? []
         : [

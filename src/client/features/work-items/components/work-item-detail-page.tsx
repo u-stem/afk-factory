@@ -869,11 +869,14 @@ function Result({
   itemId,
   view,
   kind,
+  canRetry,
   onFail,
 }: {
   itemId: string;
   view: ResultView;
   kind: WorkItemKind;
+  /** 帯に、「やり直す」の操作があるか。レビューの結果の文が、「やり直す」でやり直せることを添えるかを決める。 */
+  canRetry: boolean;
   onFail: (runId: string) => void;
 }) {
   if (view.kind === "review") {
@@ -892,6 +895,7 @@ function Result({
           report={view.report}
           reviewPost={view.reviewPost}
           findingFixes={view.findingFixes}
+          canRetry={canRetry}
         />
       </RenderGuard>
     );
@@ -1426,6 +1430,7 @@ function WorkItemDetailView({
                 itemId={item.id}
                 view={resultView}
                 kind={item.kind}
+                canRetry={actions.includes("retry")}
                 onFail={setFailedRunId}
               />
             </>

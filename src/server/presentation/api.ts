@@ -885,7 +885,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
             state: post.state,
             reason: post.reason,
             attempts: post.attempts,
-            // もう試されないか。画面が、「N 回試して終えました。「やり直す」でレビューをもう一度行います」と伝える。
+            // もう試されないか。画面が、「N 回試して終えました。」と伝え、やり直せるときは「やり直す」でやり直せることを添える。
             final: isFinalReviewPost(post),
             url: post.url,
             draft: post.draft,
