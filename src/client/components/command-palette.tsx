@@ -4,6 +4,7 @@ import {
   BellOffIcon,
   BotIcon,
   BotOffIcon,
+  ChartColumnIcon,
   CheckIcon,
   CircleDotDashedIcon,
   CircleDotIcon,
@@ -137,7 +138,7 @@ export function CommandPalette({
   // 選んだらすぐ閉じてから実行する(closeAndRun)。テーマの円の演出は使わない(パレットが閉じる動きと重なるため)。
   // 移動は、移り終えてから解決する Promise を返す。閉じた後のフォーカスを、移り終えるまで決めずに待たせるため。
   // 一覧は4つのタブが同じ画面なので、どのタブにいても、すでにその画面にいるものとして動かさない。
-  const go = (to: "/" | "/settings") => {
+  const go = (to: "/" | "/settings" | "/stats") => {
     const here =
       to === "/" ? isListViewPath(pathname, "") : isOnScreen(pathname, to);
     closeAndRun(() => (here ? undefined : navigate({ to })));
@@ -320,6 +321,13 @@ export function CommandPalette({
               >
                 <ListTodoIcon />
                 作業項目
+              </CommandItem>
+              <CommandItem
+                keywords={["stats", "metrics", "数字", "集計"]}
+                onSelect={() => go("/stats")}
+              >
+                <ChartColumnIcon />
+                統計
               </CommandItem>
               {products.map((product) => (
                 // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。

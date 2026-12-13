@@ -233,6 +233,23 @@ const WAIT_FOR_MENU = `Promise.race([
   }),
 ])`;
 
+// 統計の棒グラフの、最後の区切りの枠を押して、その区切りを選ぶ。狭い幅では、グラフが画面の外にあるので、先に画面の中央へ運ぶ。
+// 選ぶと、グラフの上の読み出しに、区切りの数が出る。
+async function pickLastStatsSlot(view: Bun.WebView): Promise<void> {
+  const json = await view.evaluate(`(() => {
+    const slots = document.querySelectorAll("[data-slot-since]");
+    const last = slots[slots.length - 1];
+    if (!last) return null;
+    last.scrollIntoView({ block: "center" });
+    const box = last.getBoundingClientRect();
+    return JSON.stringify({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  })()`);
+  if (typeof json !== "string") throw new Error("No slot in the stats chart");
+  const { x, y } = pointSchema.parse(JSON.parse(json));
+  await view.click(Math.round(x), Math.round(y));
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 上の帯の「…」を押して、メニューを開く。
 async function openMoreMenu(view: Bun.WebView): Promise<void> {
   await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
@@ -435,6 +452,9 @@ export async function performOpener(
       return;
     case "request-changes":
       await openRequestDialog(view);
+      return;
+    case "stats-pick":
+      await pickLastStatsSlot(view);
       return;
     case "more-menu":
       await openMoreMenu(view);

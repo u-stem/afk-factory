@@ -325,6 +325,10 @@ const PATHS = [
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
+  // 統計。期間の既定(4週)と、ほかの2つの期間。数字は、見本の流れが作った PR のものになる。
+  "/stats",
+  "/stats?period=7d",
+  "/stats?period=12w",
   "/settings",
   "/settings/agent",
   "/settings/github",
@@ -339,12 +343,14 @@ type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
+// 統計は、終わった PR がない期間の表示を撮る。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
   "/auto",
   "/held",
   "/done",
+  "/stats",
 ];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
@@ -457,7 +463,8 @@ export type Opener =
   | "stop-message-link"
   | "outline-open"
   | "outline-jump"
-  | "outline-jump-last";
+  | "outline-jump-last"
+  | "stats-pick";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
 const OPENER_PAGES: readonly (readonly [
@@ -465,6 +472,8 @@ const OPENER_PAGES: readonly (readonly [
   Path,
   readonly number[] | undefined,
 ])[] = [
+  // 統計の棒グラフで、最後の区切りを選んだ形。上の読み出しの行に、区切りの数が出る。
+  ["stats-pick", "/stats?period=7d", undefined],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],
@@ -809,7 +818,7 @@ export function seededPaths(
  * 撮影の条件から、画像のファイル名(拡張子なし)を作る。
  *
  * @param scenario 撮影の条件。
- * @returns `<画面>-<テーマ>-<色>-<幅>`。操作つきの撮影は、画面の名前の後に操作の名前を付ける(`products-store-id-add-config-missing`)。一覧の根(`/`)は `items` と呼び、タブはパスのとおり `attention`、`auto`、`held`、`done` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。修正の実行が進行中になってからは `-revising` を付ける(`auto-revising`)。
+ * @returns `<画面>-<テーマ>-<色>-<幅>`。操作つきの撮影は、画面の名前の後に操作の名前を付ける(`products-store-id-add-config-missing`)。一覧の根(`/`)は `items` と呼び、タブはパスのとおり `attention`、`auto`、`held`、`done` と呼ぶ。見本を登録する前は、画面の名前の後に `-empty` を付ける(`items-empty`、`done-empty`)。問い合わせのあるパスは、`?` と `=` を `-` にして続ける(`stats-period-7d`)。修正の実行が進行中になってからは `-revising` を付ける(`auto-revising`)。
  */
 export function scenarioName({
   path,
@@ -822,7 +831,12 @@ export function scenarioName({
   const page =
     path === "/"
       ? "items"
-      : path.slice(1).replaceAll("/", "-").replaceAll(":", "");
+      : path
+          .slice(1)
+          .replaceAll("/", "-")
+          .replaceAll(":", "")
+          // 問い合わせは、`?period=7d` を `-period-7d` にする。
+          .replaceAll(/[?=]/g, "-");
   const state = data === "seeded" ? "" : `-${data}`;
   const opened = opener === undefined ? "" : `-${opener}`;
   return `${page}${state}${opened}-${theme}-${accent}-${width}`;
