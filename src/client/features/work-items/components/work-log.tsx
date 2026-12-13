@@ -61,6 +61,7 @@ import {
   WORK_LOG_TEXTS,
 } from "@/client/features/work-items/lib/work-log";
 import { ROW_PRESENCE, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import { formatDateTime } from "@/shared/date-format";
 
@@ -366,7 +367,7 @@ function LastMessageLink({ itemId }: { itemId: string }) {
       <Link
         to="/items/$id/runs"
         params={{ id: itemId }}
-        className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className={TEXT_LINK_CLASS_NAME}
       >
         {WORK_LOG_TEXTS.lastMessageLink}
       </Link>
