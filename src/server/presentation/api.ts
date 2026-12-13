@@ -735,13 +735,13 @@ function toEntryResponse(
             location: entryLocation(entry.github) ?? null,
             outdated: entry.github.outdated,
           },
-    // レビューの指摘の出どころ。画面と CLI が、出どころの印と、場所と、重さと題に使う。`location` は `ファイル:行` で、PR 全体への指摘は null になる。指摘でない種別は null。
+    // レビューの指摘の出どころ。画面と CLI が、出どころの印と、場所と、印と題に使う。`location` は `ファイル:行` で、PR 全体への指摘は null になる。指摘でない種別は null。
     finding:
       entry.finding == null
         ? null
         : {
             location: findingLocation(entry.finding) ?? null,
-            severity: entry.finding.severity,
+            label: entry.finding.label,
             title: entry.finding.title,
           },
     reply:

@@ -229,7 +229,7 @@ type ReviewOutput = {
   readonly findings: readonly {
     readonly path: string | null;
     readonly line: number | null;
-    readonly severity: "critical" | "major" | "minor";
+    readonly label: "must" | "imo" | "nits" | "q";
     readonly title: string;
     readonly body: string;
   }[];
@@ -238,28 +238,28 @@ type ReviewOutput = {
 
 const FINDINGS_OUTPUT: ReviewOutput = {
   summary:
-    "商品の一覧に、キーワードの検索欄を足す変更を読んだ。検索の条件は、アドレスの q に残り、一覧は、その値で絞り込まれる。テストは流して、通ることを確かめた。空の語と、特殊な文字の扱いに、直したほうがよい点が2つある。",
+    "商品の一覧に、キーワードの検索欄を足す変更を読んだ。検索の条件は、アドレスの q に残り、一覧は、その値で絞り込まれる。テストは流して、通ることを確かめた。空の語の扱いに、直す点が1つある。履歴の書き方に小さな点が1つ、仕様について質問が1つある。",
   findings: [
     {
       path: "src/search/filter-products.ts",
       line: 24,
-      severity: "major",
+      label: "must",
       title: "空の語で、全件を返してしまう",
       body: 'q が空白だけのとき、絞り込みの条件が空になり、全件が一覧に並ぶ。空白だけの語は、検索なしとして扱い、URL から q を外すのがよい。\n\n```suggestion\n  const keyword = query.q?.trim() ?? "";\n```',
     },
     {
       path: "src/search/search-box.tsx",
       line: 41,
-      severity: "minor",
+      label: "nits",
       title: "入力のたびに、URL の履歴が増える",
       body: "1文字打つごとに、履歴を足している。戻るボタンで、検索の前の画面に戻れなくなる。\n\n- 履歴は、`replace` で書く\n- 入力が止まってから書く",
     },
     {
       path: null,
       line: null,
-      severity: "minor",
-      title: "検索の仕様が、PR の説明に書かれていない",
-      body: "空の語と特殊な文字の扱いを加えて、説明を書き直すとよい。レビューする人が、期待する動きを確かめられる。",
+      label: "q",
+      title: "空の語の扱いは、仕様として決まっているか",
+      body: "空白だけの語を、検索なしとして扱うのか、エラーにするのかが、PR の説明からは読み取れなかった。どちらに決まっているか？",
     },
   ],
   unverified: ["実際のブラウザで、日本語の変換中の入力を確かめていない"],

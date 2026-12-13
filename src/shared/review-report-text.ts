@@ -1,11 +1,12 @@
 import type { ReviewFinding, ReviewReport } from "@/shared/api-types";
 
-/** レビュー報告の指摘の重さの表示名。画面と `afkctl show` が、同じ言葉を使う。 */
-export const REVIEW_SEVERITY_LABELS = {
-  critical: "重大",
-  major: "重要",
-  minor: "軽微",
-} as const satisfies Record<ReviewFinding["severity"], string>;
+/** レビュー報告の指摘の印の表示名。画面と `afkctl show` が、同じ言葉を使う。 */
+export const REVIEW_FINDING_LABEL_TEXT = {
+  must: "MUST",
+  imo: "IMO",
+  nits: "NITS",
+  q: "Q",
+} as const satisfies Record<ReviewFinding["label"], string>;
 
 /** レビューの項目の、結果のタブの名前。 */
 export const REVIEW_RESULT_LABEL = "レビュー結果";

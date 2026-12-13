@@ -153,7 +153,7 @@ function fromFinding(
       reviewRunId: "run-review",
       index: 0,
       reviewedHeadSha: "a".repeat(40),
-      severity: "major",
+      label: "imo",
       path: "src/a.ts",
       line: 3,
       title: `Title of ${id}`,

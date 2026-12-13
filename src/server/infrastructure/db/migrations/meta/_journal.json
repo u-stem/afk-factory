@@ -572,8 +572,22 @@
     {
       "idx": 81,
       "version": "6",
-      "when": 1797121251693,
-      "tag": "0081_add_issue_changes_to_github_issues",
+      "when": 1797120735782,
+      "tag": "0081_rename_finding_severity_to_label",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1797120751362,
+      "tag": "0082_map_finding_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "6",
+      "when": 1797123683087,
+      "tag": "0083_add_issue_changes_to_github_issues",
       "breakpoints": true
     }
   ]

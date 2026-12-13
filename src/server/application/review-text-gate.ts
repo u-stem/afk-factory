@@ -17,7 +17,7 @@ export type RenderedReviewText = {
   readonly unverified: readonly string[];
   /** 指摘ごとの、書く文。報告の指摘と同じ並び。`path` は、この Mac のフォルダを書き換えただけで、`@` は包まない(コードの範囲に入れて書くため)。 */
   readonly findings: readonly {
-    readonly severity: ReviewFinding["severity"];
+    readonly label: ReviewFinding["label"];
     readonly title: string;
     readonly path: string | null;
     readonly line: number | null;
@@ -91,7 +91,7 @@ export function createReviewTextGate(deps: {
       const path =
         finding.path === null ? "" : preparePostPath(finding.path, deps.local);
       return {
-        severity: finding.severity,
+        label: finding.label,
         title: prose(finding.title, "inline"),
         path: path === "" ? null : path,
         line: path === "" ? null : finding.line,

@@ -16,7 +16,7 @@ const REPORT: ReviewReport = {
   unverified: [],
   findings: [
     {
-      severity: "major",
+      label: "imo",
       title: "Reads twice",
       path: "src/a.ts",
       line: 3,

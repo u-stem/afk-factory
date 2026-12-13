@@ -34,14 +34,14 @@ describe("reviewPlainText", () => {
             {
               path: "src/a.ts",
               line: 3,
-              severity: "major",
+              label: "imo",
               title: "Title",
               body: "  Body with `code`.  ",
             },
           ],
         }),
       ),
-    ).toContain("src/a.ts:3 重要\nTitle\nBody with `code`.");
+    ).toContain("src/a.ts:3 IMO\nTitle\nBody with `code`.");
   });
 
   test("writes the word for the whole pull request when there is no path", () => {
@@ -52,14 +52,14 @@ describe("reviewPlainText", () => {
             {
               path: null,
               line: null,
-              severity: "minor",
+              label: "nits",
               title: "",
               body: "",
             },
           ],
         }),
       ),
-    ).toContain("PR 全体 軽微");
+    ).toContain("PR 全体 NITS");
   });
 
   test("writes the reason that the review stopped before the summary", () => {

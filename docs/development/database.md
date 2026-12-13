@@ -1133,7 +1133,7 @@
 | `review_run_id`     | text    | 指摘が書かれたレビューの実行。`runs.id` への外部キー。NULL なら、その実行を完全に消した後 |
 | `finding_index`     | integer | レビュー報告の中での指摘の位置。NOT NULL。0 から数える                                    |
 | `reviewed_head_sha` | text    | レビューした PR の先頭のコミット。NOT NULL                                                |
-| `severity`          | text    | 指摘の重さ。NOT NULL。値は domain が決める（`FindingSeverity`）                           |
+| `label`             | text    | 指摘の印。NOT NULL。値は domain が決める（`FindingLabel`）                                |
 | `path`              | text    | 指摘するファイルのパス。NULL なら、PR 全体への指摘                                        |
 | `line`              | integer | 指摘する行。NULL を許す                                                                   |
 | `title`             | text    | 指摘の見出し。NOT NULL                                                                    |
@@ -1152,7 +1152,7 @@
     - 判断の行が、主キーで、渡す回を1回にする
     - 同じ先頭の古い指摘は並んでいる間は、新しい指摘に置き換える
   - マイグレーションは `0073_carry_review_findings` である
-- `severity` に CHECK を付けない（「列と制約の決まり」）
+- `label` に CHECK を付けない（「列と制約の決まり」）
 - 作業項目を完全に消すときはその項目の中身の行を、中身より先に消す（消す順は「削除」を参照）
   - 別の項目の中身が持つ行は消えるレビューの実行を指す列だけを NULL にする
     - 指摘の写しは、依頼に残る

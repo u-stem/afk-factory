@@ -37,7 +37,7 @@ import {
   isGithubEntryKind,
   type NewChangeRequestEntry,
 } from "@/server/domain/change-request";
-import { isFindingSeverity } from "@/server/domain/pull-request-review";
+import { isFindingLabel } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -199,7 +199,7 @@ function insertFindingOrigins(
         reviewRunId: finding.reviewRunId,
         findingIndex: finding.index,
         reviewedHeadSha: finding.reviewedHeadSha,
-        severity: finding.severity,
+        label: finding.label,
         path: finding.path,
         line: finding.line,
         title: finding.title,
@@ -365,16 +365,16 @@ function toFindingOrigin(
       `Invalid change request entry row ${entryId}: finding origin missing`,
     );
   }
-  if (!isFindingSeverity(row.severity)) {
+  if (!isFindingLabel(row.label)) {
     throw new Error(
-      `Invalid change request entry row ${entryId}: severity invalid_value`,
+      `Invalid change request entry row ${entryId}: label invalid_value`,
     );
   }
   return {
     reviewRunId: row.reviewRunId,
     index: row.findingIndex,
     reviewedHeadSha: row.reviewedHeadSha,
-    severity: row.severity,
+    label: row.label,
     path: row.path,
     line: row.line,
     title: row.title,

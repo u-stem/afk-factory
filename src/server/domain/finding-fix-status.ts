@@ -6,12 +6,14 @@ import type { RunResult } from "@/server/domain/run";
  *
  * - `fixing`: 依頼が並んでいるか、修正の実行が動いている
  * - `fixed`: 修正の実行が、直したと答え、コミットを push した
- * - `declined`: 修正の実行が、直さないと決めたか、直す必要はないと答えた
+ * - `declined`: 修正の実行が、直さないと決めた
+ * - `answered`: 修正の実行が、指摘に答えた。直す必要があるかは、答えの文が言う
  * - `failed`: 指摘を運んだ修正の実行が、失敗したか、中止された。新しい依頼が、持ち越していない
  *
  * 状態は保存しない。依頼の中身、依頼、修正の実行の記録から、読むたびに決める。
  */
-export type FindingFixStatus = "fixing" | "fixed" | "declined" | "failed";
+export type FindingFixStatus =
+  "fixing" | "fixed" | "declined" | "answered" | "failed";
 
 /**
  * 指摘を運んだ依頼の中身1件についての、記録から読んだ材料。
@@ -45,8 +47,8 @@ export type FindingFixJudgement = { readonly requestId: string } & (
       readonly phase: "queued" | "running";
     }
   | { readonly status: "fixed" | "failed" }
-  /** `reason` は、見送った理由として修正の実行が書いた答え。 */
-  | { readonly status: "declined"; readonly reason: string }
+  /** `reply` は、見送った理由か、指摘への答えとして、修正の実行が書いた文。 */
+  | { readonly status: "declined" | "answered"; readonly reply: string }
 );
 
 // 依頼した時刻の新しい順。同じ時刻なら、依頼の ID の大きい順(依頼の保存先の並びと同じ)。
@@ -65,10 +67,10 @@ function newerFirst(a: FindingEntryFacts, b: FindingEntryFacts): number {
  * - 依頼を取り下げた: 状態なし。人が頼まないと決めたもので、直す予定はない
  * - 実行が動いているか、止めてある: `fixing`(`running`)
  * - 実行が失敗したか、中止された: `failed`
- * - 実行が成功した: 答えの種別で決める。`fix` は、コミットを push していれば `fixed`。`decline` と `answer` は `declined`
+ * - 実行が成功した: 答えの種別で決める。`fix` は、コミットを push していれば `fixed`。`decline` は `declined`。`answer` は `answered`
  * 答えのない成功と、コミットのない `fix` と、実行が消えた依頼は、言えることがないので、状態なし。
  *
- * `answer` は、指摘への「直す必要はない」という答えなので、直さなかった指摘として `declined` にする。
+ * `answer` は、質問への答えや、直す必要はないという答えである。直さないと決めた `declined` とは分けて、`answered` にする。
  *
  * @param entries 指摘を運んだ中身。並びは問わない。
  * @returns 状態。中身がないか、言えることがなければ null。
@@ -97,7 +99,11 @@ export function judgeFindingFix(
       if (reply.kind === "fix") {
         return fixRun.pushed ? { requestId, status: "fixed" } : null;
       }
-      return { requestId, status: "declined", reason: reply.body };
+      return {
+        requestId,
+        status: reply.kind === "answer" ? "answered" : "declined",
+        reply: reply.body,
+      };
   }
 }
 

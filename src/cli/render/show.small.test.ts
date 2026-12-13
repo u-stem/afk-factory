@@ -1390,7 +1390,7 @@ describe("renderDetail", () => {
 
     type Finding = {
       location: string | null;
-      severity: "critical" | "major" | "minor";
+      label: "must" | "imo" | "nits" | "q";
       title: string;
     };
 
@@ -1507,7 +1507,7 @@ describe("renderDetail", () => {
             github: null,
             finding: {
               location: "src/a.ts:12",
-              severity: "major",
+              label: "imo",
               title: "二度読む",
             },
           },
@@ -1532,7 +1532,7 @@ describe("renderDetail", () => {
             kind: "review_finding",
             body: "テストがない。",
             github: null,
-            finding: { location: null, severity: "minor", title: "テスト" },
+            finding: { location: null, label: "nits", title: "テスト" },
           },
         ]),
         [run()],
@@ -1550,7 +1550,7 @@ describe("renderDetail", () => {
             kind: "review_finding",
             body: "```suggestion\nconst a = 1;\n```",
             github: null,
-            finding: { location: "src/a.ts:1", severity: "major", title: "T" },
+            finding: { location: "src/a.ts:1", label: "imo", title: "T" },
           },
         ]),
         [run()],
@@ -1579,7 +1579,7 @@ describe("renderDetail", () => {
         kind: "review_finding" as const,
         body: "b",
         github: null,
-        finding: { location: null, severity: "minor" as const, title: "T" },
+        finding: { location: null, label: "nits" as const, title: "T" },
       };
 
       const lines = show(waiting([finding], hold), [run()], [], PLAIN);
@@ -1605,7 +1605,7 @@ describe("renderDetail", () => {
             kind: "review_finding",
             body: "テストがない。",
             github: null,
-            finding: { location: null, severity: "minor", title: "テスト" },
+            finding: { location: null, label: "nits", title: "テスト" },
           },
         ]),
         [run()],

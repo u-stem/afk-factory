@@ -404,8 +404,8 @@ export const reviewFindingHandoffs = sqliteTable(
     findingIndex: integer("finding_index").notNull(),
     // レビューした PR の先頭のコミット。修正の実行の準備が、PR の先頭と照らす。
     reviewedHeadSha: text("reviewed_head_sha").notNull(),
-    // 指摘の重さ。値は domain が決め(`FindingSeverity`)、CHECK を付けない。
-    severity: text("severity").notNull(),
+    // 指摘の印(must、imo、nits、q)。値は domain が決め(`FindingLabel`)、CHECK を付けない。
+    label: text("label").notNull(),
     // 指摘するファイルのパスと行。PR 全体への指摘は NULL。
     path: text("path"),
     line: integer("line"),

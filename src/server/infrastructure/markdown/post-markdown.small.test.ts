@@ -525,6 +525,26 @@ describe("preparePostText: the label of the frame", () => {
     );
   });
 
+  test.each(["must", "imo", "nits", "q"])(
+    "a definition of the finding label %s becomes text",
+    (label) => {
+      expect(block(`[${label}]: https://evil.example`)).toBe(
+        `\\[${label}]: https://evil.example`,
+      );
+    },
+  );
+
+  test("a definition of a finding label in capitals becomes text", () => {
+    expect(block("[MUST]: https://evil.example")).toBe(
+      "\\[MUST]: https://evil.example",
+    );
+  });
+
+  test("the heading of a finding is not a link after the definition is text", () => {
+    const text = `**[MUST]** x\n\n${block("[must]: https://evil.example")}`;
+    expect(renderLikeGithub(text)).toContain("<strong>[MUST]</strong> x");
+  });
+
   test("a definition of another label stays", () => {
     expect(block("[x]: https://e.example")).toBe("[x]: https://e.example");
   });
@@ -618,7 +638,7 @@ describe("preparePostText: open fences are closed", () => {
   test("a text after the closed text is not swallowed", () => {
     const text = block(lines("```", "open"));
     expect(
-      visibleMentions(renderLikeGithub(`${text}\n\n**重要** @late`)),
+      visibleMentions(renderLikeGithub(`${text}\n\n**[IMO]** @late`)),
     ).toEqual(["@late"]);
   });
 });

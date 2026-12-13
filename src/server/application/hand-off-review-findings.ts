@@ -318,7 +318,7 @@ function findingEntries(
       reviewRunId: runId,
       index,
       reviewedHeadSha: report.headSha,
-      severity: finding.severity,
+      label: finding.label,
       path: finding.path,
       line: finding.line,
       title: finding.title,

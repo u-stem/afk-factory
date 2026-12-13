@@ -3,6 +3,7 @@ import {
   CircleCheckIcon,
   CircleSlashIcon,
   type LucideIcon,
+  MessageSquareReplyIcon,
   WrenchIcon,
 } from "lucide-react";
 import { memo, type ReactNode } from "react";
@@ -16,8 +17,8 @@ import { sameReport } from "@/client/features/work-items/lib/investigation-resul
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport, Run } from "@/shared/api-types";
 import {
-  FINDING_DECLINE_REASON_LABEL,
   FINDING_FIX_LABELS,
+  FINDING_REPLY_LABELS,
   type FindingFixStatus,
 } from "@/shared/finding-fix-text";
 import {
@@ -32,7 +33,7 @@ import {
 import {
   findingLocationText,
   NO_FINDINGS_TEXT,
-  REVIEW_SEVERITY_LABELS,
+  REVIEW_FINDING_LABEL_TEXT,
   reviewModeText,
   reviewStopReasonLabel,
   shortSha,
@@ -44,10 +45,11 @@ const FINDING_FIX_ICONS = {
   fixing: WrenchIcon,
   fixed: CircleCheckIcon,
   declined: CircleSlashIcon,
+  answered: MessageSquareReplyIcon,
   failed: CircleAlertIcon,
 } as const satisfies Record<FindingFixStatus, LucideIcon>;
 
-// 指摘の直し方の状態。重さの文字と同じ行に、同じ濃さの文字で置く。
+// 指摘の直し方の状態。印の文字と同じ行に、同じ濃さの文字で置く。
 // アイコンは、文字の行に載せる(flex にしない)。flex の箱は、アイコンの下端を基準にして、文字が上にずれるため。
 function FindingFixLabel({ status }: { status: FindingFixStatus }) {
   const Icon = FINDING_FIX_ICONS[status];
@@ -114,24 +116,22 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// 見送った指摘の下に出す、修正の実行が書いた理由。エージェントの文なので、Markdown として出し、リンクは押せる形にしない。
+// 見送った指摘と答えた指摘の下に出す、修正の実行が書いた文。見出しは、見送りの理由か、回答。エージェントの文なので、Markdown として出し、リンクは押せる形にしない。
 // 指摘の本文と見分けるため、左に細い線を引く。色では分けない(依頼の答えと同じ字組み)。
-function DeclineReason({ reason }: { reason: string }) {
+function FixReply({ caption, reply }: { caption: string; reply: string }) {
   return (
     <div className="mt-3 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
-      <p className="text-xs text-muted-foreground">
-        {FINDING_DECLINE_REASON_LABEL}
-      </p>
+      <p className="text-xs text-muted-foreground">{caption}</p>
       <div className="mt-0.5">
         <RenderGuard
-          resetKey={reason}
+          resetKey={reply}
           fallback={
             <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
-              {reason}
+              {reply}
             </p>
           }
         >
-          <AgentMarkdown source={reason} headingBase={4} size="card" />
+          <AgentMarkdown source={reply} headingBase={4} size="card" />
         </RenderGuard>
       </div>
     </div>
@@ -145,11 +145,11 @@ function DeclineReason({ reason }: { reason: string }) {
  * 指摘の題だけは、見出しに出す1行なので、平文のまま出す。
  * 方式、レビューした版は、ファクトリーが決めた事実なので、エージェントの文とは分けて、先頭の事実の欄に出す。
  * 動かさなかった理由は、エージェントが書いた文を含むので、事実の行には混ぜず、引用として別の行に出す。
- * 色では分けない。指摘の重さは、文字で伝える。
+ * 色では分けない。指摘の印は、文字で伝える。
  *
  * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
- * - 指摘: 1件ごとに、場所(`path:line`)、重さ、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
+ * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
  * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)
  * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
@@ -238,7 +238,7 @@ export const ReviewResultView = memo(
                         )}
                         <MetaItem>
                           <span className="font-sans font-medium text-foreground">
-                            {REVIEW_SEVERITY_LABELS[finding.severity]}
+                            {REVIEW_FINDING_LABEL_TEXT[finding.label]}
                           </span>
                         </MetaItem>
                         {fix !== undefined && (
@@ -265,8 +265,11 @@ export const ReviewResultView = memo(
                           />
                         </div>
                       )}
-                      {fix?.reason != null && (
-                        <DeclineReason reason={fix.reason} />
+                      {fix !== undefined && "reply" in fix && (
+                        <FixReply
+                          caption={FINDING_REPLY_LABELS[fix.status]}
+                          reply={fix.reply}
+                        />
                       )}
                     </li>
                   );

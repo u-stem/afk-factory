@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3d2cd60a-0d8d-42ef-8a76-bf293f453e6b",
+  "id": "7aca7602-80f6-41bc-9164-f0aa235f9db9",
   "prevId": "6a5c8706-8a58-4632-b841-39b0489de632",
   "tables": {
     "change_request_entries": {
@@ -729,35 +729,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
-        },
-        "changes_seen_at": {
-          "name": "changes_seen_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "body_edited_at": {
-          "name": "body_edited_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "new_comment_count": {
-          "name": "new_comment_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "latest_comment_at": {
-          "name": "latest_comment_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -2065,8 +2036,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "severity": {
-          "name": "severity",
+        "label": {
+          "name": "label",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -2995,7 +2966,9 @@
   "_meta": {
     "schemas": {},
     "tables": {},
-    "columns": {}
+    "columns": {
+      "\"review_finding_handoffs\".\"severity\"": "\"review_finding_handoffs\".\"label\""
+    }
   },
   "internal": {
     "indexes": {}

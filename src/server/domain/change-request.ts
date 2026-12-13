@@ -1,4 +1,4 @@
-import type { FindingSeverity } from "@/server/domain/pull-request-review";
+import type { FindingLabel } from "@/server/domain/pull-request-review";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -506,7 +506,7 @@ export type FindingEntryOrigin = {
   readonly index: number;
   /** レビューした PR の先頭のコミット。修正の実行の準備が、先頭と照らす。 */
   readonly reviewedHeadSha: string;
-  readonly severity: FindingSeverity;
+  readonly label: FindingLabel;
   /** 指摘するファイルのパス。PR 全体への指摘は null。 */
   readonly path: string | null;
   /** 指摘する行。ファイル全体と PR 全体への指摘は null。 */

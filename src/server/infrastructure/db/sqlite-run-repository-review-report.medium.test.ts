@@ -23,7 +23,7 @@ const REPORT: ReviewReport = {
     {
       path: "src/cache.ts",
       line: 12,
-      severity: "major",
+      label: "imo",
       title: "Reads twice",
       body: "The second read can be stale.",
     },

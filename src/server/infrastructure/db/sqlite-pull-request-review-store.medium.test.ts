@@ -824,7 +824,7 @@ function addFix(
     sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES ('entry-1', 'request-1', 0, 'review_finding', 'Body')`,
   );
   db.run(
-    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, title) VALUES ('entry-1', ${options.findingRunId === undefined ? "run-1" : options.findingRunId}, 0, ${HEAD}, 'major', 'One')`,
+    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title) VALUES ('entry-1', ${options.findingRunId === undefined ? "run-1" : options.findingRunId}, 0, ${HEAD}, 'must', 'One')`,
   );
   waiting("fix");
 }

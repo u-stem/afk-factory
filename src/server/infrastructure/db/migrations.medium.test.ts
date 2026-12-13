@@ -1833,3 +1833,172 @@ describe("0076_backfill_fix_rereview", () => {
     ).toEqual([["started"]]);
   });
 });
+
+describe("0082_map_finding_labels", () => {
+  const FILE = "0082_map_finding_labels.sql";
+
+  function insertFinding(entry: string, label: string) {
+    db.run(
+      `INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title)
+       VALUES (?, NULL, 0, 'abc', ?, 'Title')`,
+      [entry, label],
+    );
+  }
+
+  function insertRun(id: string, reviewReport: string | null) {
+    db.run(
+      `INSERT INTO runs (id, work_item_id, attempt, repository, branch, phase, fix_count, result, started_at, finished_at, active_ms, cost_usd, paused_ms, review_report)
+       VALUES (?, 'item-a', 1, 'acme/web', 'feature/afk-1', 'reporting', 0, 'succeeded', 1000, 2000, 0, 0, 0, ?)`,
+      [id, reviewReport],
+    );
+  }
+
+  function finding(severity: string, title: string) {
+    return { path: "a.ts", line: 1, severity, title, body: "Body." };
+  }
+
+  function storedReport(runId: string): unknown {
+    const row = db
+      .query("SELECT review_report FROM runs WHERE id = ?")
+      .values(runId);
+    return JSON.parse(String(row[0]?.[0]));
+  }
+
+  function labelsOf(runId: string): unknown {
+    const report = storedReport(runId);
+    return z
+      .object({ findings: z.array(z.object({ label: z.string() })) })
+      .parse(report)
+      .findings.map((one) => one.label);
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+    db.run(
+      `INSERT INTO work_items (id, title, kind, description, position, status, created_at, updated_at, number)
+       VALUES ('item-a', 't', 'feature', '', 0, 'todo', 0, 0, 1)`,
+    );
+    insertFinding("entry-critical", "critical");
+    insertFinding("entry-major", "major");
+    insertFinding("entry-minor", "minor");
+    insertRun(
+      "run-reviewed",
+      JSON.stringify({
+        outcome: "reviewed",
+        summary: "S",
+        findings: [
+          finding("minor", "One"),
+          finding("critical", "Two"),
+          finding("major", "Three"),
+        ],
+        unverified: ["U"],
+      }),
+    );
+    insertRun("run-empty", JSON.stringify({ summary: "S", findings: [] }));
+    insertRun(
+      "run-with-a-non-object",
+      JSON.stringify({ summary: "S", findings: ["x"] }),
+    );
+    insertRun(
+      "run-mixed",
+      JSON.stringify({
+        summary: "S",
+        findings: [
+          finding("major", "Old"),
+          { path: "a.ts", line: 1, label: "q", title: "New", body: "Body." },
+        ],
+      }),
+    );
+    insertRun("run-not-json", "{");
+    insertRun("run-no-findings", JSON.stringify({ summary: "S" }));
+    insertRun("run-without-report", null);
+    runMigration(FILE);
+  });
+
+  test.each([
+    ["entry-critical", "must"],
+    ["entry-major", "must"],
+    ["entry-minor", "nits"],
+  ])("writes the label of the handed-off finding %s as %s", (entry, label) => {
+    expect(
+      db
+        .query("SELECT label FROM review_finding_handoffs WHERE entry_id = ?")
+        .values(entry),
+    ).toEqual([[label]]);
+  });
+
+  test("writes the labels of the stored findings in the same order", () => {
+    expect(labelsOf("run-reviewed")).toEqual(["nits", "must", "must"]);
+  });
+
+  test("keeps the other fields of a stored finding", () => {
+    expect(storedReport("run-reviewed")).toMatchObject({
+      summary: "S",
+      unverified: ["U"],
+      findings: [
+        { path: "a.ts", line: 1, title: "One", body: "Body." },
+        { title: "Two" },
+        { title: "Three" },
+      ],
+    });
+  });
+
+  test("leaves no severity in a stored finding", () => {
+    expect(JSON.stringify(storedReport("run-reviewed"))).not.toContain(
+      "severity",
+    );
+  });
+
+  test("keeps a report whose findings are not all objects as it is", () => {
+    expect(storedReport("run-with-a-non-object")).toEqual({
+      summary: "S",
+      findings: ["x"],
+    });
+  });
+
+  test("leaves a finding that has no severity as it is, beside one that has", () => {
+    expect(labelsOf("run-mixed")).toEqual(["must", "q"]);
+  });
+
+  test("gives the same result when it runs again", () => {
+    const once = db
+      .query("SELECT id, review_report FROM runs ORDER BY id")
+      .values();
+    runMigration(FILE);
+
+    expect(
+      db.query("SELECT id, review_report FROM runs ORDER BY id").values(),
+    ).toEqual(once);
+  });
+
+  test("keeps the labels of the stored findings when it runs again", () => {
+    runMigration(FILE);
+
+    expect(labelsOf("run-reviewed")).toEqual(["nits", "must", "must"]);
+  });
+
+  test("keeps a report without findings as it is", () => {
+    expect(storedReport("run-empty")).toEqual({ summary: "S", findings: [] });
+  });
+
+  test("keeps a report that has no findings field as it is", () => {
+    expect(storedReport("run-no-findings")).toEqual({ summary: "S" });
+  });
+
+  test("keeps a value that is not JSON as it is", () => {
+    expect(
+      db
+        .query("SELECT review_report FROM runs WHERE id = 'run-not-json'")
+        .values(),
+    ).toEqual([["{"]]);
+  });
+
+  test("keeps a run without a report empty", () => {
+    expect(
+      db
+        .query("SELECT review_report FROM runs WHERE id = 'run-without-report'")
+        .values(),
+    ).toEqual([[null]]);
+  });
+});

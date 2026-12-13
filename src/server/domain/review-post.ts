@@ -500,35 +500,33 @@ export function matchInlineComments(
   return matched;
 }
 
-// 指摘の重さの、ファクトリーが決める見出し。
-const SEVERITY_LABELS = {
-  critical: "重大",
-  major: "重要",
-  minor: "軽微",
-} as const satisfies Record<ReviewFinding["severity"], string>;
+// 指摘の印の、ファクトリーが決める見出し。レビューコメントの慣習の前置きで、大文字を角括弧で囲む。
+const LABEL_HEADINGS = {
+  must: "[MUST]",
+  imo: "[IMO]",
+  nits: "[NITS]",
+  q: "[Q]",
+} as const satisfies Record<ReviewFinding["label"], string>;
 
-// 指摘の1行目。重さの見出しと題。題は、エージェントが書いた、1行の Markdown である。
-function findingHeadline(
-  severity: ReviewFinding["severity"],
-  title: string,
-): string {
+// 指摘の1行目。印の見出しと題。題は、エージェントが書いた、1行の Markdown である。
+function findingHeadline(label: ReviewFinding["label"], title: string): string {
   return title === ""
-    ? `**${SEVERITY_LABELS[severity]}**`
-    : `**${SEVERITY_LABELS[severity]}** ${title}`;
+    ? `**${LABEL_HEADINGS[label]}**`
+    : `**${LABEL_HEADINGS[label]}** ${title}`;
 }
 
 /**
  * 行のコメントの全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
  *
- * 重さの見出しと印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
+ * 印の見出しと投稿の印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
  * 2行目は、投稿の印(`reviewMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
- * 3行目は、見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
+ * 3行目は、印の見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
  * 本文に、`suggestion` の囲みを書いてよい。コメントを付けた行を、囲みの中身に置き換える提案になる。囲みの中に、印は入らない。
  *
- * @param input `severity` は指摘の重さ。`title` は題で、1行。`body` は本文。`postId` は、投稿の記録の ID。
+ * @param input `label` は指摘の印。`title` は題で、1行。`body` は本文。`postId` は、投稿の記録の ID。
  */
 export function composeFindingComment(input: {
-  readonly severity: ReviewFinding["severity"];
+  readonly label: ReviewFinding["label"];
   readonly title: string;
   readonly body: string;
   readonly postId: string;
@@ -536,7 +534,7 @@ export function composeFindingComment(input: {
   return [
     AUTO_REPLY_MARKER,
     reviewMarker(input.postId),
-    findingHeadline(input.severity, input.title),
+    findingHeadline(input.label, input.title),
     ...(input.body === "" ? [] : ["", input.body]),
   ].join("\n");
 }
@@ -547,7 +545,7 @@ export function composeFindingComment(input: {
  * `title` と `body` は、呼ぶ側が `preparePostText` に通したものである。`path` は、この Mac の名前を書き換えたもの(`cleanPostText`)である。
  */
 type TextFinding = {
-  readonly severity: ReviewFinding["severity"];
+  readonly label: ReviewFinding["label"];
   readonly title: string;
   /** 指摘するファイルのパス。PR 全体への指摘は null。 */
   readonly path: string | null;
@@ -587,7 +585,7 @@ export type ReviewBodyInput = {
  * 3. コードを動かさずに終えた理由(あるときだけ)
  * 4. 概要。理由があるときは、「概要(エージェントが書いた文):」の行を前に置く。理由と概要を、続けて置かないため
  * 5. 「指摘はありません。」か、行への指摘の件数
- * 6. 行のコメントにしなかった指摘。1件ごとに、1行目は重さと題(`**重要** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
+ * 6. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
  * 7. 省いた指摘の件数
  * 8. 確かめていないこと。箇条書き
  * エージェントの文は、`preparePostText` が、閉じていない囲みを閉じてあるので、後ろの段落を巻き込まない。
@@ -654,7 +652,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
   for (const finding of shown) {
     sections.push(
       [
-        findingHeadline(finding.severity, finding.title),
+        findingHeadline(finding.label, finding.title),
         ...findingPlace(finding),
         ...(finding.body === "" ? [] : ["", finding.body]),
       ].join("\n"),

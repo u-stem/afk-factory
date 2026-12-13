@@ -5,19 +5,20 @@ import type {
   ReviewTriageFormat,
 } from "@/server/application/ports/review-report";
 import {
+  FINDING_LABELS,
   type ReviewReport,
   toReviewReport,
   toReviewTriage,
 } from "@/server/domain/pull-request-review";
 
-// 指摘の重さ。画面と CLI が、この値から日本語の語を決める。
-const severitySchema = z.enum(["critical", "major", "minor"]);
+// 指摘の印。値は domain が決める(`FINDING_LABELS`)。
+const labelSchema = z.enum(FINDING_LABELS);
 
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toReviewReport`)。
 // 並びの欄は、省かれたら空とみなす。概要は、なくてはならない。
 // 指摘のパスは、なくてもよい(null か空)。パスがなければ、PR 全体への指摘にする(domain)。
 // 指摘の行は、数でなくてもよい。1 以上の整数でなければ、ファイル全体への指摘にする(domain)。
-// 重さが、決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
+// 印が、決まった語でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
 const draftSchema = z.object({
   summary: z.string(),
   findings: z
@@ -25,7 +26,7 @@ const draftSchema = z.object({
       z.object({
         path: z.string().nullish(),
         line: z.number().nullish(),
-        severity: severitySchema,
+        label: labelSchema,
         title: z.string(),
         body: z.string(),
       }),
@@ -53,11 +54,11 @@ export const REVIEW_REPORT_FORMAT: ReviewReportFormat = {
           properties: {
             path: { type: ["string", "null"] },
             line: { type: ["integer", "null"] },
-            severity: { type: "string", enum: ["critical", "major", "minor"] },
+            label: { type: "string", enum: [...FINDING_LABELS] },
             title: { type: "string" },
             body: { type: "string" },
           },
-          required: ["path", "line", "severity", "title", "body"],
+          required: ["path", "line", "label", "title", "body"],
         },
       },
       unverified: { type: "array", items: { type: "string" } },
@@ -108,7 +109,7 @@ const storedSchema = z.object({
         .nullable()
         .transform((path) => (path === "" ? null : path)),
       line: z.number().int().min(1).nullable(),
-      severity: severitySchema,
+      label: labelSchema,
       title: z.string(),
       body: z.string(),
     }),

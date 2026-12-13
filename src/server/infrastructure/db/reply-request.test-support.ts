@@ -285,6 +285,6 @@ function seedFinding(
     );
   }
   db.run(
-    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, severity, path, line, title) VALUES (${entry.id}, ${thread === "run_gone" ? null : reviewRun}, ${index}, ${PUSHED_SHA}, 'major', ${finding.path === undefined ? "src/a.ts" : finding.path}, ${finding.line === undefined ? 3 : finding.line}, 'Title')`,
+    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, path, line, title) VALUES (${entry.id}, ${thread === "run_gone" ? null : reviewRun}, ${index}, ${PUSHED_SHA}, 'must', ${finding.path === undefined ? "src/a.ts" : finding.path}, ${finding.line === undefined ? 3 : finding.line}, 'Title')`,
   );
 }
