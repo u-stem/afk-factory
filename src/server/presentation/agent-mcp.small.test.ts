@@ -617,13 +617,15 @@ describe("tools/list", () => {
     ).toEqual(TOOLS);
   });
 
-  test("tells the agent, in the instructions, that some tools may be missing", async () => {
+  test("tells the agent, in the instructions, which tools a narrowed run gets", async () => {
     const { github } = fakeGithub();
 
     const response = await rpc(github, "initialize", INITIALIZE);
 
     expect(await resultOf(response)).toMatchObject({
-      instructions: expect.stringContaining("the other tools are not offered"),
+      instructions: expect.stringContaining(
+        "only get_pull_request and get_pull_request_diff are offered",
+      ),
     });
   });
 

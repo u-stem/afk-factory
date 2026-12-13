@@ -220,6 +220,17 @@ describe("peek", () => {
     expect(sessions.peek(token)).toEqual({ ok: false });
   });
 
+  test("keeps the token of a run that is not active, so that use works when it is active again", () => {
+    const active = new Set(["run-1"]);
+    const sessions = setUp({ active: (runId) => active.has(runId) });
+    const token = sessions.open("run-1", "acme/blog");
+    active.delete("run-1");
+    sessions.peek(token);
+    active.add("run-1");
+
+    expect(sessions.use(token)).toEqual(BLOG_OK);
+  });
+
   test("still answers after the limit of calls is reached", () => {
     const sessions = setUp({ callLimit: 1 });
     const token = sessions.open("run-1", "acme/blog", SCOPE);
