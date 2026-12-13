@@ -28,6 +28,7 @@ import type {
   Factory,
   FinishedList,
   Metrics,
+  MetricsSeries,
   ProductSummary,
   RepeatedFailures,
   Run,
@@ -79,6 +80,20 @@ type ActionResult =
 
 /** 入力が決まりに合わなかったときの、欄ごとの誤り。 */
 export type FieldErrors = readonly ApiFieldError[];
+
+/** 区切った期間の数字の問い合わせ。`until` を省くと今日までである。 */
+type MetricsSeriesQuery = {
+  readonly since: string;
+  readonly until: string | undefined;
+  readonly by: InferRequestType<
+    Client["api"]["metrics"]["series"]["$get"]
+  >["query"]["by"];
+};
+
+/** 区切った期間の数字の結果。`invalid` は、区切りが多すぎるか、始まりが今日より後であること。 */
+type MetricsSeriesResult =
+  | { readonly kind: "ok"; readonly series: MetricsSeries }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
 /** 追加の結果。 */
 type AddResult =
@@ -250,6 +265,10 @@ export type AfkApi = {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<Metrics>;
+  /** 期間の数字を、始まりから順に、連続する区切りごとに返す。日付の決まりは `getMetrics` と同じで、形は、呼ぶ側が確かめる。 */
+  readonly getMetricsSeries: (
+    query: MetricsSeriesQuery,
+  ) => Promise<MetricsSeriesResult>;
   /** 期間の中で繰り返している失敗。日付の決まりは `getMetrics` と同じである。 */
   readonly getRepeatedFailures: (period: {
     readonly since: string | undefined;
@@ -822,6 +841,28 @@ export function createClient(
       const status: number = response.status;
       if (response.status === 200) {
         return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async getMetricsSeries({ since, until, by }) {
+      const response = await send(
+        (options) =>
+          api.metrics.series.$get(
+            { query: { since, by, ...(until === undefined ? {} : { until }) } },
+            options,
+          ),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return {
+          kind: "ok",
+          series: await readJson(() => response.json(), status),
+        };
+      }
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
       }
       throw unexpected(status, base);
     },

@@ -1,6 +1,7 @@
 import type { RenderEnv } from "@/cli/context";
 import { displayWidth } from "@/cli/lib/text";
-import type { Metrics } from "@/shared/api-types";
+import { formatTable } from "@/cli/table";
+import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import {
   REVIEW_FINDING_LABEL_TEXT,
@@ -152,4 +153,66 @@ export function renderMetrics(
     const label = line.part ? line.label : env.style.dim(line.label);
     return `${label}${pad}${line.value}`;
   });
+}
+
+// 割合の分子と分母を、そのまま書く。分母が 0 でも「0 / 0」と書き、その区切りに数える対象がなかったことを見せる。
+function fractionText({
+  numerator,
+  denominator,
+}: Metrics["stoppedRuns"]): string {
+  return `${numerator} / ${denominator}`;
+}
+
+/**
+ * 区切った期間の数字を、区切りごとの1行の表にする。
+ *
+ * 行は古い順に並べる。数字は、期間の数字(`renderMetrics`)と同じ意味で、同じ見出しを使う。
+ * 割合は「分子 / 分母」と書く。出せない費用は「—」にする。
+ * 見出しは縮めてあり、期間は切らない。端末の幅が足りなければ、折り返しを端末に任せる。
+ *
+ * @param series 区切った期間の数字。
+ * @param env 端末の状態。
+ * @returns 出力する行。1行目は見出し。
+ */
+export function renderMetricsSeries(
+  series: MetricsSeries,
+  env: RenderEnv,
+): string[] {
+  // 見出しは、80桁の端末に収まるよう、期間の数字(`renderMetrics`)の見出しを縮めたものにする。対応は docs/guide/metrics.md の「区切りごとの数字」にある。
+  const header = [
+    "期間",
+    "PR",
+    "マージ",
+    "人の手を入れずに",
+    "止まった",
+    "費用",
+  ];
+  return formatTable(
+    [
+      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
+      ...series.buckets.map((bucket) => ({
+        cells: [
+          {
+            // 1日の区切りは、始まりの日だけで足りる。
+            text:
+              series.by === "day"
+                ? bucket.since
+                : `${bucket.since} 〜 ${bucket.until}`,
+          },
+          { text: String(bucket.metrics.pullRequestCount) },
+          { text: String(bucket.metrics.mergedCount) },
+          { text: fractionText(bucket.metrics.mergedUntouched) },
+          { text: fractionText(bucket.metrics.stoppedRuns) },
+          { text: usdText(bucket.metrics.costUsdPerMerge) },
+        ],
+      })),
+    ],
+    {
+      align: ["left", "right", "right", "right", "right", "right"],
+      flex: 0,
+      indent: "",
+      // 端末の幅に合わせて切らない。期間の列を切ると、行を見分けられなくなる。端末が狭いときは、折り返しを端末に任せる。
+      width: undefined,
+    },
+  );
 }

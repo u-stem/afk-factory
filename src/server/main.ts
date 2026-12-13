@@ -48,6 +48,7 @@ import { createFinishReviewItemsOfPullRequest } from "@/server/application/finis
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
+import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -230,6 +231,7 @@ import {
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
+import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
 import { createPwaRoutes } from "@/server/presentation/pwa-routes";
 
@@ -1269,6 +1271,7 @@ const startFixRereviews = createStartFixRereviews({
     console.error("Error in the re-review after the fix:", error);
   },
 });
+const getMetrics = createGetMetrics({ source: createSqliteMetricsSource(db) });
 const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
@@ -1443,7 +1446,12 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
-  getMetrics: createGetMetrics({ source: createSqliteMetricsSource(db) }),
+  getMetrics,
+  getMetricsSeries: createGetMetricsSeries({
+    // 区切りの日付を、`GET /metrics` と同じ規則で期間にする。
+    getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+    clock: systemClock,
+  }),
   getRepeatedFailures: createGetRepeatedFailures({
     source: createSqliteRepeatedFailureSource(db),
     grouping: { byCheck: true },
@@ -1646,6 +1654,7 @@ const mcp = createMcp(
     listProducts: apiUseCases.listProducts,
     getFactory: apiUseCases.getFactory,
     getMetrics: apiUseCases.getMetrics,
+    getMetricsSeries: apiUseCases.getMetricsSeries,
     // MCP の入口には、失敗した検証の名前で分けない読みだけを渡す。名前を、ここから先へ持ち越さない。
     getRepeatedFailuresByKind: createGetRepeatedFailures({
       source: createSqliteRepeatedFailureSource(db),

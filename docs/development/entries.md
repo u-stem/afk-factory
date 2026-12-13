@@ -33,7 +33,8 @@
 
 - 作業項目の読み取り・追加・修正・並べ替え・状態の変更が、これに当たる
 - 期間の報告の読み取りも、これに当たる
-  - 期間ごとの数字（`GET /api/metrics`）と、繰り返している失敗（`GET /api/repeated-failures`）である
+  - 期間ごとの数字（`GET /api/metrics`）と、その区切りごとの数字（`GET /api/metrics/series`）である
+  - 繰り返している失敗（`GET /api/repeated-failures`）も、これに当たる
   - どちらも、何も書かず、作業項目も作らない
   - 返さないものは、[mcp.md](../guide/mcp.md) の「返さないもの」にある
 - 足す前の確かめ（`POST /api/work-items/readiness`）も、これに当たる

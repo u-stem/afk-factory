@@ -124,6 +124,12 @@ export type RepositorySetup = InferResponseType<
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = InferResponseType<Client["api"]["metrics"]["$get"], 200>;
 
+/** 期間の数字を、連続する区切りごとに分けたもの。古い順。 */
+export type MetricsSeries = InferResponseType<
+  Client["api"]["metrics"]["series"]["$get"],
+  200
+>;
+
 /** 繰り返している失敗の報告。 */
 export type RepeatedFailures = InferResponseType<
   Client["api"]["repeated-failures"]["$get"],

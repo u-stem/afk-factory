@@ -2,6 +2,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
+import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
@@ -313,6 +314,21 @@ export const metrics = z.object({
     withoutFindings: ratio,
     withMust: ratio,
   }),
+});
+
+/**
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)と同じ形である。
+ * 日付は JST で、両端を含む。古い順。
+ */
+export const metricsSeries = z.object({
+  by: z.enum(SERIES_STEPS),
+  buckets: z.array(
+    z.object({
+      since: z.string(),
+      until: z.string(),
+      metrics,
+    }),
+  ),
 });
 
 /**

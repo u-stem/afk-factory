@@ -15,6 +15,7 @@ import {
   fakeServer,
   json,
   metrics,
+  metricsSeries,
   noContent,
   product,
   repeatedFailures,
@@ -214,6 +215,56 @@ describe("getMetrics", () => {
     expect(calls.map((call) => call.path)).toEqual([
       "/api/metrics?until=2026-12-06",
     ]);
+  });
+});
+
+describe("getMetricsSeries", () => {
+  const SERIES = metricsSeries("week");
+
+  test("returns the series", async () => {
+    const { api } = clientFor({
+      "GET /api/metrics/series?since=2026-12-01&by=week": json(SERIES),
+    });
+
+    expect(
+      await api.getMetricsSeries({
+        since: "2026-12-01",
+        until: undefined,
+        by: "week",
+      }),
+    ).toEqual({ kind: "ok", series: SERIES });
+  });
+
+  test("sends the end only when it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/metrics/series?since=2026-12-01&by=day&until=2026-12-06":
+        json(SERIES),
+    });
+
+    await api.getMetricsSeries({
+      since: "2026-12-01",
+      until: "2026-12-06",
+      by: "day",
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/metrics/series?since=2026-12-01&by=day&until=2026-12-06",
+    ]);
+  });
+
+  test("returns the errors of a refused query", async () => {
+    const errors = [{ field: "since", code: "invalid_type" }] as const;
+    const { api } = clientFor({
+      "GET /api/metrics/series?since=2026-01-01&by=day": json({ errors }, 400),
+    });
+
+    expect(
+      await api.getMetricsSeries({
+        since: "2026-01-01",
+        until: undefined,
+        by: "day",
+      }),
+    ).toEqual({ kind: "invalid", errors });
   });
 });
 
@@ -1115,6 +1166,16 @@ describe("failures of the connection", () => {
       "getMetrics",
       (api: AfkApi) => api.getMetrics({ since: undefined, until: undefined }),
       "GET /api/metrics",
+    ],
+    [
+      "getMetricsSeries",
+      (api: AfkApi) =>
+        api.getMetricsSeries({
+          since: "2026-12-01",
+          until: undefined,
+          by: "day",
+        }),
+      "GET /api/metrics/series?since=2026-12-01&by=day",
     ],
     [
       "getRepeatedFailures",

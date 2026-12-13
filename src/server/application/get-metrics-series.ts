@@ -1,0 +1,69 @@
+import type { Clock } from "@/server/application/ports/clock";
+import type { Metrics } from "@/server/domain/metrics";
+import {
+  jstDayOf,
+  type SeriesStep,
+  splitDays,
+  type SplitFailure,
+} from "@/server/domain/metrics-series";
+
+/** 期間の数字の問い合わせ。`until` を省くと、今日(JST)までにする。 */
+export type MetricsSeriesInput = {
+  readonly since: string;
+  readonly until?: string | undefined;
+  readonly by: SeriesStep;
+};
+
+/** 区切り1つ。`since` と `until` は、含む両端の JST の日付。 */
+type MetricsBucket = {
+  readonly since: string;
+  readonly until: string;
+  readonly metrics: Metrics;
+};
+
+type MetricsSeries = {
+  readonly by: SeriesStep;
+  /** 古い順。 */
+  readonly buckets: readonly MetricsBucket[];
+};
+
+type GetMetricsSeriesResult =
+  | { readonly ok: true; readonly value: MetricsSeries }
+  | { readonly ok: false; readonly reason: SplitFailure };
+
+export type GetMetricsSeries = (
+  input: MetricsSeriesInput,
+) => GetMetricsSeriesResult;
+
+/**
+ * 期間の数字を、連続する区切りごとに返すユースケースを作る。
+ *
+ * 区切りごとの数字は、同じ期間を `getMetrics` に渡した数字と同じである。計算はここで繰り返さない。
+ *
+ * @param deps 日付の範囲の数字を返す関数と、今日を決める時計。
+ * @returns 問い合わせを受け取り、区切りごとの数字か、区切れない理由を返す関数。
+ */
+export function createGetMetricsSeries(deps: {
+  /** JST の含む両端の日付の範囲の数字。`GET /metrics` と同じ数字を返す。 */
+  readonly getMetrics: (since: string, until: string) => Metrics;
+  readonly clock: Clock;
+}): GetMetricsSeries {
+  return ({ since, until, by }) => {
+    const split = splitDays(
+      since,
+      until ?? jstDayOf(deps.clock.now().getTime()),
+      by,
+    );
+    if (!split.ok) return split;
+    return {
+      ok: true,
+      value: {
+        by,
+        buckets: split.value.map((range) => ({
+          ...range,
+          metrics: deps.getMetrics(range.since, range.until),
+        })),
+      },
+    };
+  };
+}

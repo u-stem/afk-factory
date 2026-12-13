@@ -18,6 +18,7 @@ import { runCli } from "@/cli/run";
 import type {
   Factory,
   Metrics,
+  MetricsSeries,
   RepeatedFailures,
   WorkItemSummary,
 } from "@/shared/api-types";
@@ -426,6 +427,28 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
       withMust: { numerator: 1, denominator: 4 },
     },
     ...overrides,
+  };
+}
+
+/** 区切った期間の数字の見本。1つ目の区切りは `metrics()` と同じ数字で、2つ目は PR のない区切り。 */
+export function metricsSeries(by: MetricsSeries["by"] = "week"): MetricsSeries {
+  return {
+    by,
+    buckets: [
+      { since: "2026-12-01", until: "2026-12-07", metrics: metrics() },
+      {
+        since: "2026-12-08",
+        until: "2026-12-10",
+        metrics: metrics({
+          pullRequestCount: 0,
+          mergedCount: 0,
+          closedCount: 0,
+          mergedUntouched: { numerator: 0, denominator: 0 },
+          stoppedRuns: { numerator: 0, denominator: 0 },
+          costUsdPerMerge: null,
+        }),
+      },
+    ],
   };
 }
 

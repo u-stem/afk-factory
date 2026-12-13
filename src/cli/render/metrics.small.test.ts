@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import type { RenderEnv } from "@/cli/context";
-import { metrics, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
+import {
+  metrics,
+  metricsSeries,
+  NOW,
+  TIME_ZONE,
+} from "@/cli/fakes.test-support";
 import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
-import { renderMetrics } from "@/cli/render/metrics";
+import { renderMetrics, renderMetricsSeries } from "@/cli/render/metrics";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -226,5 +231,106 @@ describe("renderMetrics", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
 
     expect(renderMetrics(metrics(), PERIOD, colored)[0]).toContain("\u001b[2m");
+  });
+});
+
+describe("renderMetricsSeries", () => {
+  test("lists a week bucket as a table, oldest first", () => {
+    expect(renderMetricsSeries(metricsSeries("week"), PLAIN)).toEqual([
+      "期間                      PR  マージ  人の手を入れずに  止まった   費用",
+      "2026-12-01 〜 2026-12-07   4       3             1 / 3     1 / 6  $2.31",
+      "2026-12-08 〜 2026-12-10   0       0             0 / 0     0 / 0      —",
+    ]);
+  });
+
+  test("names a day bucket by its day", () => {
+    const lines = renderMetricsSeries(metricsSeries("day"), PLAIN);
+
+    expect(lines.slice(1).map((line) => line.slice(0, 10))).toEqual([
+      "2026-12-01",
+      "2026-12-08",
+    ]);
+  });
+
+  test("dims the header", () => {
+    const env: RenderEnv = { ...PLAIN, style: createStyle(true) };
+
+    expect(renderMetricsSeries(metricsSeries(), env)[0]).toContain("\u001b[2m");
+  });
+
+  test("aligns every row to the same width", () => {
+    const widths = renderMetricsSeries(metricsSeries(), PLAIN).map((line) =>
+      displayWidth(line),
+    );
+
+    expect(new Set(widths).size).toBe(1);
+  });
+
+  // 2桁の件数と「10 / 12」の割合と「$12.34」を持つ、実際に近い数字。
+  function busySeries(by: "day" | "week") {
+    const busy = metrics({
+      pullRequestCount: 12,
+      mergedCount: 10,
+      mergedUntouched: { numerator: 10, denominator: 12 },
+      stoppedRuns: { numerator: 10, denominator: 12 },
+      costUsdPerMerge: 12.34,
+    });
+    return {
+      by,
+      buckets: [
+        { since: "2026-12-01", until: "2026-12-07", metrics: busy },
+        { since: "2026-12-08", until: "2026-12-14", metrics: busy },
+      ],
+    };
+  }
+
+  const NARROW: RenderEnv = { ...PLAIN, width: 80 };
+
+  test("fits a week table in 80 columns", () => {
+    const widest = Math.max(
+      ...renderMetricsSeries(busySeries("week"), NARROW).map((line) =>
+        displayWidth(line),
+      ),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("fits a day table in 80 columns", () => {
+    const widest = Math.max(
+      ...renderMetricsSeries(busySeries("day"), NARROW).map((line) =>
+        displayWidth(line),
+      ),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("writes the whole period of a week in a table of 80 columns", () => {
+    const [, first = ""] = renderMetricsSeries(busySeries("week"), NARROW);
+
+    expect(first.startsWith("2026-12-01 〜 2026-12-07  ")).toBe(true);
+  });
+
+  test("writes the whole day of a day in a table of 80 columns", () => {
+    const [, first = ""] = renderMetricsSeries(busySeries("day"), NARROW);
+
+    expect(first.startsWith("2026-12-01  ")).toBe(true);
+  });
+
+  test("lays out a week table of 80 columns", () => {
+    expect(renderMetricsSeries(busySeries("week"), NARROW)).toEqual([
+      "期間                      PR  マージ  人の手を入れずに  止まった    費用",
+      "2026-12-01 〜 2026-12-07  12      10           10 / 12   10 / 12  $12.34",
+      "2026-12-08 〜 2026-12-14  12      10           10 / 12   10 / 12  $12.34",
+    ]);
+  });
+
+  test("never cuts the period when the terminal is narrower than the table", () => {
+    const env: RenderEnv = { ...PLAIN, width: 40 };
+
+    const [, first = ""] = renderMetricsSeries(busySeries("week"), env);
+
+    expect(first.startsWith("2026-12-01 〜 2026-12-07  ")).toBe(true);
   });
 });

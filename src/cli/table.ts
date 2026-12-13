@@ -116,8 +116,10 @@ export function formatTable(
           column === options.flex ? truncate(cell.text, width) : cell.text;
         const painted = paintOf(cell, text);
         const gap = " ".repeat(Math.max(0, width - displayWidth(text)));
-        // 最後の列の右には、空白を足さない。
-        if (column === row.cells.length - 1) return painted;
+        // 最後の列の右には、空白を足さない。右に寄せる列だけは、左に足してそろえる。
+        if (column === row.cells.length - 1) {
+          return options.align[column] === "right" ? gap + painted : painted;
+        }
         return options.align[column] === "right"
           ? gap + painted
           : painted + gap;

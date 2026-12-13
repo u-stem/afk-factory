@@ -771,6 +771,7 @@ afkctl list --done --limit 10
 afkctl show 16
 afkctl status
 afkctl metrics --since 2026-12-01 --until 2026-12-06
+afkctl metrics --since 2026-11-01 --by week
 afkctl failures --since 2026-12-01 --until 2026-12-06
 ```
 
@@ -897,6 +898,8 @@ afkctl failures --since 2026-12-01 --until 2026-12-06
   - 日付の形が違うか、暦にない日付か、`--since` が `--until` より後なら、使い方の誤りとして終了コード 2 で止まります
   - 日付の検査は、サーバーを呼ぶ前に `afkctl` が行います
   - サーバーが止まっていても、同じ誤りは終了コード 2 です
+- `--by day` と `--by week` で、期間を区切って、区切りごとの数字を表にします
+  - `--since` の決まり、区切りの切り方、数の上限は、[metrics.md](./metrics.md) の「区切りごとの数字」にあります
 - 数字の意味と、どの期間に数えるかは、[metrics.md](./metrics.md) にあります
 - 表には、出せない数字を「—」にして並べます
 - `--json` は、API の応答をそのまま出します
