@@ -45,6 +45,21 @@ export type AgentGithubSessions = {
         readonly scope: AgentGithubScope | null;
       }
     | { readonly ok: false; readonly reason: "unknown_session" | "call_limit" };
+  /**
+   * トークンの実行が、範囲を狭められているかを見る。呼び出しの回数には数えない。
+   *
+   * ツールを並べる前に、どの道具を渡すかを決めるために使う。上限に達していても、答える。
+   * 実行が動いていなくても、トークンは忘れずに残す。忘れるのは `use` と `open` だけである。
+   * 渡さなかった道具の呼び出しは、`use` に届かないので、上限に数えない。何も読まないので、これでよい。
+   *
+   * @param token `open` が返したトークン。
+   * @returns 使えるトークンなら、範囲を狭める印(なければ null)。使えなければ `ok: false`。
+   */
+  peek(
+    token: string,
+  ):
+    | { readonly ok: true; readonly scope: AgentGithubScope | null }
+    | { readonly ok: false };
 };
 
 type Session = {
@@ -101,6 +116,13 @@ export function createAgentGithubSessions(deps: {
         repository: session.repository,
         scope: session.scope,
       };
+    },
+    peek(token) {
+      const session = sessions.get(token);
+      if (session === undefined || !deps.isActive(session.runId)) {
+        return { ok: false };
+      }
+      return { ok: true, scope: session.scope };
     },
   };
 }
