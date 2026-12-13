@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import type { IssueDeclineReason } from "@/server/domain/issue-intake";
 import {
   addedNoticeText,
@@ -17,7 +17,9 @@ import {
 
 describe("addedNoticeText", () => {
   test("starts with the marker of the replies of the factory", () => {
-    expect(addedNoticeText(27).startsWith(`${AUTO_REPLY_MARKER}\n`)).toBe(true);
+    expect(addedNoticeText(27).startsWith(`${FACTORY_POST_MARKER}\n`)).toBe(
+      true,
+    );
   });
 
   test("tells the number of the work item", () => {
@@ -53,7 +55,7 @@ describe("declineNoticeText", () => {
     "starts with the marker of the replies of the factory (%s)",
     (reason) => {
       expect(
-        declineNoticeText(reason)?.startsWith(`${AUTO_REPLY_MARKER}\n`),
+        declineNoticeText(reason)?.startsWith(`${FACTORY_POST_MARKER}\n`),
       ).toBe(true);
     },
   );

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
   CLOSE_ISSUE_EXPIRY_MS,
   isClosureExpired,
@@ -46,7 +46,7 @@ describe("issueCloseStateOf", () => {
 
 describe("issueClosingNoticeText", () => {
   test("starts with the mark of a comment that the factory wrote", () => {
-    expect(issueClosingNoticeText(7).split("\n")[0]).toBe(AUTO_REPLY_MARKER);
+    expect(issueClosingNoticeText(7).split("\n")[0]).toBe(FACTORY_POST_MARKER);
   });
 
   test("names the work item without a hash, which GitHub would read as a link", () => {

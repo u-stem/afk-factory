@@ -1,0 +1,1 @@
+ALTER TABLE `change_request_entries` ADD `in_foreign_thread` integer;

@@ -2,7 +2,7 @@ import {
   REVIEW_DRAFTS,
   type ReviewDraft,
 } from "@/server/domain/factory-settings";
-import { AUTO_REPLY_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { codeSpan } from "@/server/domain/markdown-code";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
@@ -298,6 +298,13 @@ export const MAX_REVIEW_INLINE_COMMENTS = 20;
 /** 本文の長さの上限(UTF-16 の単位の数)。GitHub の上限(65536)より小さくする。 */
 export const REVIEW_BODY_MAX_LENGTH = 60_000;
 
+/**
+ * レビューの本文の最後に置く、自動のレビューであることを伝える1行。小さな文字で出る。
+ *
+ * エージェントの文は、HTML のタグを文字にして書くので、この行を偽造できない。
+ */
+export const REVIEW_FOOTER = "<sub>AFK Factory による自動のレビューです</sub>";
+
 // ファクトリーの印の、postId の前までの部分。
 const REVIEW_MARKER_PREFIX = "<!-- afk-factory-review:";
 
@@ -516,8 +523,9 @@ function findingHeadline(label: ReviewFinding["label"], title: string): string {
 }
 
 /**
- * 行のコメントの全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
+ * 行のコメントの全文を作る。1行目は、いつも `FACTORY_POST_MARKER` である。
  *
+ * 行のコメントには、「自動のレビューです」の末尾の行(`REVIEW_FOOTER`)を付けない。指摘のたびに出ると、うるさいため。レビューの本文が、その1行を持つ。
  * 印の見出しと投稿の印は、ファクトリーが決める。題と本文は、呼ぶ側が、`preparePostText` に通したものを渡す。
  * 2行目は、投稿の印(`reviewMarker`)である。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込んだり、`suggestion` の囲みの中に入れたりしないため。
  * 3行目は、印の見出しと題である。空行を挟んで、本文を、エージェントが書いた Markdown のまま置く。引用にしない。
@@ -532,7 +540,7 @@ export function composeFindingComment(input: {
   readonly postId: string;
 }): string {
   return [
-    AUTO_REPLY_MARKER,
+    FACTORY_POST_MARKER,
     reviewMarker(input.postId),
     findingHeadline(input.label, input.title),
     ...(input.body === "" ? [] : ["", input.body]),
@@ -577,10 +585,10 @@ export type ReviewBodyInput = {
 };
 
 /**
- * レビューの本文の全文を作る。1行目は、いつも `AUTO_REPLY_MARKER` である。
+ * レビューの本文の全文を作る。1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `REVIEW_FOOTER` である。
  *
  * 枠は、ファクトリーが決める。次の順に並べる。段落の間は、空行を1つ挟む。
- * 1. 枠の行: 書いたのがファクトリーであること、レビューしたコミット、コードを動かしたか、PR が動いたこと
+ * 1. 枠の行: レビューしたコミット、コードを動かしたか、PR が動いたこと
  * 2. 投稿の印(`reviewMarker`)。エージェントが書いた文より前に置く。エージェントの文が、印を巻き込まないため
  * 3. コードを動かさずに終えた理由(あるときだけ)
  * 4. 概要。理由があるときは、「概要(エージェントが書いた文):」の行を前に置く。理由と概要を、続けて置かないため
@@ -588,6 +596,7 @@ export type ReviewBodyInput = {
  * 6. 行のコメントにしなかった指摘。1件ごとに、1行目は印と題(`**[IMO]** 題`)、2行目は場所(`` `path:line` ``。PR 全体への指摘は、場所の行を書かない)、空行を挟んで本文
  * 7. 省いた指摘の件数
  * 8. 確かめていないこと。箇条書き
+ * 9. 自動のレビューであることを伝える、小さな1行(`REVIEW_FOOTER`)
  * エージェントの文は、`preparePostText` が、閉じていない囲みを閉じてあるので、後ろの段落を巻き込まない。
  * エージェントの文と文の間には、ファクトリーが書く、字下げのない行が入る。前の文が、箇条書きや引用で終わっても、後ろの文を、その続きに読ませないため。
  * 段落は、エージェントが書いた Markdown を、そのまま置く。引用にしない。
@@ -616,9 +625,8 @@ function findingPlace(finding: TextFinding): string[] {
 }
 
 function buildBody(input: ReviewBodyInput, kept: number): string {
-  const lines: string[] = [AUTO_REPLY_MARKER];
+  const lines: string[] = [FACTORY_POST_MARKER];
   lines.push(
-    "afk-factory が書いたレビューです。",
     `レビューしたコミット: \`${input.headSha}\``,
     input.executed
       ? "コードを動かして確かめました。"
@@ -669,7 +677,7 @@ function buildBody(input: ReviewBodyInput, kept: number): string {
       `確かめていないこと:\n\n${input.unverified.map((item) => `- ${item}`).join("\n")}`,
     );
   }
-  return [lines.join("\n"), ...sections].join("\n\n");
+  return [lines.join("\n"), ...sections, REVIEW_FOOTER].join("\n\n");
 }
 
 /**

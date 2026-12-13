@@ -4300,6 +4300,7 @@ describe("change requests", () => {
           diffHunk: null,
           commitOid: null,
           outdated: false,
+          inForeignThread: false,
           commentedAt: NOW,
         },
         body: "Rename the helper.",

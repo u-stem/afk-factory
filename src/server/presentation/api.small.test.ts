@@ -6826,6 +6826,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
     diffHunk: "@@ -1 +1 @@",
     commitOid: "abc",
     outdated: true,
+    inForeignThread: false,
     commentedAt: UPDATED_AT,
   };
 

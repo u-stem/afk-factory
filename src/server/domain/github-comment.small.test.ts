@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  AUTO_REPLY_MARKER,
+  FACTORY_POST_MARKER,
   type GithubCommentContent,
   type GithubCommentMeta,
   type GithubPullRequestComments,
-  hasOtherAuthors,
+  hasFactoryMarker,
   INTAKE_QUIET_PERIOD_MS,
+  isFactoryPost,
+  isInForeignThread,
   isQuiet,
   judgeBody,
   judgeComment,
@@ -186,7 +188,7 @@ describe("judgeComment", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -201,7 +203,7 @@ describe("judgeComment", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: false,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -215,7 +217,7 @@ describe("judgeComment", () => {
         author: { kind: "user", id: "U_other" },
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -288,7 +290,7 @@ describe("the review that the factory wrote", () => {
     ).toEqual({ verdict: "candidate" });
   });
 
-  test("takes a comment of a thread whose first comment is not known", () => {
+  test("does not decide a comment of a thread whose first comment is not known", () => {
     expect(
       judgeWith({
         id: "PRRC_own",
@@ -296,7 +298,7 @@ describe("the review that the factory wrote", () => {
         state: "SUBMITTED",
         thread: inThread(null),
       }),
-    ).toEqual({ verdict: "candidate" });
+    ).toEqual({ verdict: "ignored", gate: "thread_root" });
   });
 
   test("still ignores the comment that another user wrote under the review", () => {
@@ -320,53 +322,100 @@ describe("the review that the factory wrote", () => {
 describe("a thread that someone else wrote in", () => {
   const OTHER = { kind: "user", id: "U_other" } as const;
 
-  function judgeInThread(authors: GithubCommentMeta["thread"]) {
+  function judgeInThread(
+    thread: GithubCommentMeta["thread"],
+    overrides: Partial<GithubCommentMeta> = {},
+  ) {
     return judgeComment(
-      meta({ kind: "review_comment", state: "SUBMITTED", thread: authors }),
+      meta({
+        kind: "review_comment",
+        state: "SUBMITTED",
+        thread,
+        ...overrides,
+      }),
       "U_me",
       ENABLED_AT,
       NO_FACTORY_NODES,
     );
   }
 
-  test("marks the comment of a thread where another user wrote too", () => {
+  test("takes the comment of the viewer in a thread where another user wrote too", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
-        rootId: null,
+        rootId: "PRRC_root",
         resolved: false,
         authors: [ME, OTHER],
       }),
-    ).toEqual({ verdict: "shared_thread" });
+    ).toEqual({ verdict: "candidate" });
   });
 
-  test("marks the comment of a thread where a non-user wrote too", () => {
+  test("takes the comment of the viewer in a thread that another user started", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
-        rootId: null,
+        rootId: "PRRC_root",
+        resolved: false,
+        authors: [OTHER, ME],
+      }),
+    ).toEqual({ verdict: "candidate" });
+  });
+
+  test("takes the comment of the viewer in a thread where a non-user wrote too", () => {
+    expect(
+      judgeInThread({
+        id: "PRRT_1",
+        rootId: "PRRC_root",
         resolved: false,
         authors: [ME, { kind: "other" }],
       }),
-    ).toEqual({ verdict: "shared_thread" });
+    ).toEqual({ verdict: "candidate" });
   });
 
-  test("marks the comment of a thread where another user wrote even when it is resolved", () => {
+  test("ignores the comment of another user in the same thread at the gate of the author", () => {
+    expect(
+      judgeInThread(
+        {
+          id: "PRRT_1",
+          rootId: "PRRC_root",
+          resolved: false,
+          authors: [ME, OTHER],
+        },
+        { author: OTHER },
+      ),
+    ).toEqual({ verdict: "ignored", gate: "author" });
+  });
+
+  test("ignores the comment of a non-user in the same thread at the gate of the author", () => {
+    expect(
+      judgeInThread(
+        {
+          id: "PRRT_1",
+          rootId: "PRRC_root",
+          resolved: false,
+          authors: [ME, { kind: "other" }],
+        },
+        { author: { kind: "other" } },
+      ),
+    ).toEqual({ verdict: "ignored", gate: "author" });
+  });
+
+  test("still marks the comment of the viewer in a resolved thread as resolved", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
-        rootId: null,
+        rootId: "PRRC_root",
         resolved: true,
         authors: [OTHER, ME],
       }),
-    ).toEqual({ verdict: "shared_thread" });
+    ).toEqual({ verdict: "resolved" });
   });
 
   test("takes the comment of a thread that only the viewer wrote in", () => {
     expect(
       judgeInThread({
         id: "PRRT_1",
-        rootId: null,
+        rootId: "PRRC_root",
         resolved: false,
         authors: [ME, ME],
       }),
@@ -374,54 +423,95 @@ describe("a thread that someone else wrote in", () => {
   });
 });
 
-describe("hasOtherAuthors", () => {
-  test("is false when only the viewer wrote", () => {
+describe("a thread whose first comment cannot be read", () => {
+  test("is ignored at the gate of the thread root and not recorded", () => {
     expect(
-      hasOtherAuthors(
-        [
-          meta({ id: "a" }),
-          meta({ id: "b", kind: "review", state: "COMMENTED" }),
-        ],
+      judgeComment(
+        meta({
+          kind: "review_comment",
+          state: "SUBMITTED",
+          thread: {
+            id: "PRRT_1",
+            rootId: null,
+            resolved: false,
+            authors: [ME],
+          },
+        }),
         "U_me",
+        ENABLED_AT,
+        NO_FACTORY_NODES,
       ),
-    ).toBe(false);
+    ).toEqual({ verdict: "ignored", gate: "thread_root" });
   });
 
-  test("is true when another user wrote a comment", () => {
+  test("is ignored even when the thread is resolved", () => {
     expect(
-      hasOtherAuthors(
-        [meta({ author: { kind: "user", id: "U_other" } })],
+      judgeComment(
+        meta({
+          kind: "review_comment",
+          state: "SUBMITTED",
+          thread: { id: "PRRT_1", rootId: null, resolved: true, authors: [ME] },
+        }),
         "U_me",
+        ENABLED_AT,
+        NO_FACTORY_NODES,
       ),
-    ).toBe(true);
+    ).toEqual({ verdict: "ignored", gate: "thread_root" });
   });
 
-  test("is true when a non-user wrote a comment", () => {
-    expect(hasOtherAuthors([meta({ author: { kind: "other" } })], "U_me")).toBe(
+  test("does not hide a conversation comment, which has no thread", () => {
+    expect(judgeComment(meta(), "U_me", ENABLED_AT, NO_FACTORY_NODES)).toEqual({
+      verdict: "candidate",
+    });
+  });
+});
+
+describe("isInForeignThread", () => {
+  const OTHER = { kind: "user", id: "U_other" } as const;
+
+  function inThread(
+    authors: readonly GithubCommentMeta["author"][],
+    rootId: string | null,
+    id = "PRRC_1",
+  ) {
+    return meta({
+      kind: "review_comment",
+      id,
+      state: "SUBMITTED",
+      thread: { id: "PRRT_1", rootId, resolved: false, authors },
+    });
+  }
+
+  test("is true for a reply of the viewer in a thread that someone else started", () => {
+    expect(isInForeignThread(inThread([OTHER, ME], "PRRC_0"), "U_me")).toBe(
       true,
     );
   });
 
-  test("is true when someone else wrote in a thread that the viewer started", () => {
+  test("is true for a reply of the viewer in a thread that the viewer started and someone else wrote in", () => {
+    expect(isInForeignThread(inThread([ME, OTHER, ME], "PRRC_0"), "U_me")).toBe(
+      true,
+    );
+  });
+
+  test("is true when a non-user wrote in the thread", () => {
     expect(
-      hasOtherAuthors(
-        [
-          meta({
-            thread: {
-              id: "PRRT_1",
-              rootId: null,
-              resolved: false,
-              authors: [ME, { kind: "user", id: "U_other" }],
-            },
-          }),
-        ],
-        "U_me",
-      ),
+      isInForeignThread(inThread([{ kind: "other" }, ME], "PRRC_0"), "U_me"),
     ).toBe(true);
   });
 
-  test("is false when there is no comment", () => {
-    expect(hasOtherAuthors([], "U_me")).toBe(false);
+  test("is false for the first comment of the viewer, even when someone else replied", () => {
+    expect(
+      isInForeignThread(inThread([ME, OTHER], "PRRC_1", "PRRC_1"), "U_me"),
+    ).toBe(false);
+  });
+
+  test("is false in a thread that only the viewer wrote in", () => {
+    expect(isInForeignThread(inThread([ME, ME], "PRRC_0"), "U_me")).toBe(false);
+  });
+
+  test("is false for a comment outside a review thread", () => {
+    expect(isInForeignThread(meta(), "U_me")).toBe(false);
   });
 });
 
@@ -471,26 +561,29 @@ describe("keepPositionOfPushedCommit", () => {
   };
 
   test("keeps the content whose commit the factory pushed", () => {
-    expect(keepPositionOfPushedCommit(positioned, new Set([PUSHED]))).toEqual(
-      positioned,
-    );
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set([PUSHED]), false),
+    ).toEqual(positioned);
   });
 
   test("drops the path of a comment on a commit that the factory did not push", () => {
     expect(
-      keepPositionOfPushedCommit(positioned, new Set(["b".repeat(40)])).path,
+      keepPositionOfPushedCommit(positioned, new Set(["b".repeat(40)]), false)
+        .path,
     ).toBeNull();
   });
 
   test("drops the diff hunk of a comment on a commit that the factory did not push", () => {
     expect(
-      keepPositionOfPushedCommit(positioned, new Set(["b".repeat(40)]))
+      keepPositionOfPushedCommit(positioned, new Set(["b".repeat(40)]), false)
         .diffHunk,
     ).toBeNull();
   });
 
   test("keeps the body and the lines of a comment on a commit that the factory did not push", () => {
-    expect(keepPositionOfPushedCommit(positioned, new Set())).toMatchObject({
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set(), false),
+    ).toMatchObject({
       body: "Rename it.",
       line: 12,
       originalLine: 10,
@@ -503,8 +596,113 @@ describe("keepPositionOfPushedCommit", () => {
       keepPositionOfPushedCommit(
         { ...positioned, commitOid: null },
         new Set([PUSHED]),
+        false,
       ),
     ).toMatchObject({ path: null, diffHunk: null });
+  });
+});
+
+describe("keepPositionOfPushedCommit in a thread that someone else wrote in", () => {
+  const PUSHED = "a".repeat(40);
+  const positioned: GithubCommentContent = {
+    kind: "review_comment",
+    id: "PRRC_1",
+    updatedAt: WRITTEN_AT,
+    editor: null,
+    isMinimized: false,
+    body: "OK, please do that.",
+    path: "src/a.ts",
+    line: 12,
+    originalLine: 10,
+    startLine: 9,
+    diffHunk: "@@ -1 +1 @@",
+    commitOid: PUSHED,
+    outdated: false,
+  };
+
+  test("keeps the place of a comment on a commit that the factory pushed", () => {
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set([PUSHED]), true),
+    ).toEqual(positioned);
+  });
+
+  test("drops the lines of a comment on a commit that the factory did not push", () => {
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set(), true),
+    ).toMatchObject({ line: null, originalLine: null, startLine: null });
+  });
+
+  test("drops the path and the diff hunk of a comment on a commit that the factory did not push", () => {
+    expect(
+      keepPositionOfPushedCommit(positioned, new Set(), true),
+    ).toMatchObject({ path: null, diffHunk: null });
+  });
+
+  test("keeps the body of a comment on a commit that the factory did not push", () => {
+    expect(keepPositionOfPushedCommit(positioned, new Set(), true).body).toBe(
+      "OK, please do that.",
+    );
+  });
+
+  test("drops the whole place of a comment without a commit", () => {
+    expect(
+      keepPositionOfPushedCommit(
+        { ...positioned, commitOid: null },
+        new Set([PUSHED]),
+        true,
+      ),
+    ).toMatchObject({ path: null, line: null, diffHunk: null });
+  });
+});
+
+describe("hasFactoryMarker", () => {
+  test.each([
+    ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
+    ["the hidden marker after blanks", `\n  ${FACTORY_POST_MARKER}`],
+    [
+      "the old first line, which posts on GitHub still carry",
+      "[自動返信]\nDone.",
+    ],
+  ] as const)("is true for %s", (_case, body) => {
+    expect(hasFactoryMarker(body)).toBe(true);
+  });
+
+  test.each([
+    ["a plain body", "Rename it."],
+    ["a marker in the middle", `See ${FACTORY_POST_MARKER}`],
+    ["a quote of the marker", `> ${FACTORY_POST_MARKER}`],
+    ["another HTML comment", "<!-- afk-factory-review:p -->"],
+    ["an empty body", ""],
+  ] as const)("is false for %s", (_case, body) => {
+    expect(hasFactoryMarker(body)).toBe(false);
+  });
+});
+
+describe("isFactoryPost", () => {
+  test.each([
+    ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
+    ["the old first line", "[自動返信]\nDone."],
+  ] as const)(
+    "is true for the viewer's post that starts with %s",
+    (_case, body) => {
+      expect(isFactoryPost({ authorIsViewer: true, body })).toBe(true);
+    },
+  );
+
+  test.each([
+    ["the hidden marker", `${FACTORY_POST_MARKER}\nDone.`],
+    ["the old first line", "[自動返信]\nDone."],
+  ] as const)(
+    "is false for the post of someone else that starts with %s",
+    (_case, body) => {
+      expect(isFactoryPost({ authorIsViewer: false, body })).toBe(false);
+    },
+  );
+
+  test("is false for a plain post of the viewer", () => {
+    expect(isFactoryPost({ authorIsViewer: true, body: "Rename it." })).toBe(
+      false,
+    );
   });
 });
 
@@ -513,16 +711,22 @@ describe("judgeBody", () => {
     ["a body", "Rename it.", "ok"],
     ["an empty body", "", "empty"],
     ["a body of blanks", " \n\t", "empty"],
-    ["the mark of a reply", AUTO_REPLY_MARKER, "auto_reply"],
-    ["a reply of the factory", `${AUTO_REPLY_MARKER}\nDone.`, "auto_reply"],
+    ["the mark of a post", FACTORY_POST_MARKER, "auto_reply"],
+    ["a reply of the factory", `${FACTORY_POST_MARKER}\nDone.`, "auto_reply"],
     [
       "a reply with blanks before the mark",
-      `  \n${AUTO_REPLY_MARKER} Done.`,
+      `  \n${FACTORY_POST_MARKER} Done.`,
       "auto_reply",
     ],
-    ["the mark in the middle of a body", `See ${AUTO_REPLY_MARKER}`, "ok"],
+    [
+      "a reply that starts with the old first line",
+      "[自動返信]\nDone.",
+      "auto_reply",
+    ],
+    ["the mark in the middle of a body", `See ${FACTORY_POST_MARKER}`, "ok"],
+    ["the old first line in the middle of a body", "See [自動返信]", "ok"],
   ] as const)("judges %s", (_case, body, expected) => {
-    expect(judgeBody(body, "issue_comment", false)).toBe(expected);
+    expect(judgeBody(body)).toBe(expected);
   });
 
   test.each([
@@ -531,28 +735,17 @@ describe("judgeBody", () => {
     ["a quote after blanks", "Look:\n   > Rename it."],
     ["a quote after a tab", "Look:\n\t> Rename it."],
     ["a quote after a Windows line break", "Look:\r\n> Rename it."],
-  ] as const)("refuses %s when someone else commented", (_case, body) => {
-    expect(judgeBody(body, "issue_comment", true)).toBe("quoting");
-  });
-
-  test("refuses a quote in the body of a review when someone else commented", () => {
-    expect(judgeBody("> Rename it.", "review", true)).toBe("quoting");
-  });
-
-  test("takes a quote when nobody else commented", () => {
-    expect(judgeBody("> Rename it.", "issue_comment", false)).toBe("ok");
-  });
-
-  test("takes a quote in a review comment, which the thread rule covers", () => {
-    expect(judgeBody("> Rename it.", "review_comment", true)).toBe("ok");
+    ["only a quote", "> Rename it."],
+  ] as const)("takes %s as the whole body", (_case, body) => {
+    expect(judgeBody(body)).toBe("ok");
   });
 
   test.each([
     ["a sign in the middle of a line", "a > b"],
     ["an arrow", "x => y"],
     ["a sign after text on a line", "Rename it > now"],
-  ] as const)("takes %s when someone else commented", (_case, body) => {
-    expect(judgeBody(body, "issue_comment", true)).toBe("ok");
+  ] as const)("takes %s", (_case, body) => {
+    expect(judgeBody(body)).toBe("ok");
   });
 });
 
@@ -646,13 +839,14 @@ describe("toGithubEntry", () => {
           databaseId: 77,
           thread: {
             id: "PRRT_1",
-            rootId: null,
+            rootId: "PRRC_root",
             resolved: false,
             authors: [{ kind: "user", id: "U_me" }],
           },
         }),
         content,
         "entry-1",
+        false,
       ),
     ).toEqual({
       id: "entry-1",
@@ -669,15 +863,26 @@ describe("toGithubEntry", () => {
         diffHunk: "@@ -1 +1 @@",
         commitOid: "abc",
         outdated: true,
+        inForeignThread: false,
         commentedAt: WRITTEN_AT,
       },
     });
   });
 
+  test("keeps the fact that the comment replies in a thread that someone else wrote in", () => {
+    expect(
+      toGithubEntry(meta(), content, "entry-1", true).github.inForeignThread,
+    ).toBe(true);
+  });
+
   test("has no thread for a comment outside a review thread", () => {
     expect(
-      toGithubEntry(meta(), { ...content, kind: "issue_comment" }, "entry-1")
-        .github.threadNodeId,
+      toGithubEntry(
+        meta(),
+        { ...content, kind: "issue_comment" },
+        "entry-1",
+        false,
+      ).github.threadNodeId,
     ).toBeNull();
   });
 });

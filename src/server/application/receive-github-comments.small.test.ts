@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  MAX_REACTIONS_PER_ROUND,
+  REACTION_PAUSE_MS,
+} from "@/server/application/add-eyes-reactions";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
@@ -10,6 +14,7 @@ import type {
   SkippedComment,
 } from "@/server/application/ports/comment-intake-store";
 import type { CommentToRead } from "@/server/application/ports/github-comments";
+import type { ReactAnswer } from "@/server/application/ports/github-reactions";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
   InReviewRun,
@@ -212,6 +217,7 @@ function githubEntry(
       diffHunk: null,
       commitOid: null,
       outdated: false,
+      inForeignThread: false,
       commentedAt: WRITTEN_AT,
     },
     ...overrides,
@@ -262,6 +268,8 @@ type Options = {
   readonly factoryNodeIds?: readonly string[];
   /** 本文を読んでいる間に呼ぶ。待っている間に起きることを再現する。 */
   readonly duringRead?: () => void;
+  /** リアクションをつけたときの答え。省くと、つけた。 */
+  readonly reaction?: (subjectId: string) => ReactAnswer;
 };
 
 function setUp(options: Options = {}) {
@@ -281,6 +289,10 @@ function setUp(options: Options = {}) {
     enabledAt: Date[];
     nudges: number;
     logs: string[];
+    reacted: string[];
+    pauses: number[];
+    /** 受け取りと、リアクションが呼ばれた順。 */
+    order: string[];
   } = {
     pulls: [],
     reads: [],
@@ -289,6 +301,9 @@ function setUp(options: Options = {}) {
     enabledAt: [],
     nudges: 0,
     logs: [],
+    reacted: [],
+    pauses: [],
+    order: [],
   };
 
   const holds = createCommentIntakeHolds();
@@ -330,8 +345,12 @@ function setUp(options: Options = {}) {
       },
       receive: (input) => {
         calls.received.push(input);
+        calls.order.push("receive");
         return (
-          options.outcome ?? { kind: "created", count: input.entries.length }
+          options.outcome ?? {
+            kind: "created",
+            nodeIds: input.entries.map((entry) => entry.github.nodeId),
+          }
         );
       },
     } satisfies CommentIntakeStore,
@@ -356,12 +375,23 @@ function setUp(options: Options = {}) {
         };
       },
     },
+    reactions: {
+      addEyes: async ({ subjectId }) => {
+        calls.reacted.push(subjectId);
+        calls.order.push("react");
+        return options.reaction?.(subjectId) ?? { ok: true };
+      },
+    },
     holds,
     backoff,
     clock: { now: () => state.now },
     idGenerator: { generate: () => ids.shift() ?? "unexpected" },
     onMayStart: () => {
       calls.nudges += 1;
+      calls.order.push("start");
+    },
+    pause: async (ms) => {
+      calls.pauses.push(ms);
     },
     log: (message) => {
       calls.logs.push(message);
@@ -419,7 +449,7 @@ describe("a comment that is received", () => {
   test("keeps the position of a review comment", async () => {
     const thread = {
       id: "PRRT_1",
-      rootId: null,
+      rootId: "PRRC_root",
       resolved: false,
       authors: [ME],
     };
@@ -478,7 +508,7 @@ describe("a comment that is received", () => {
               state: "SUBMITTED",
               thread: {
                 id: "PRRT_1",
-                rootId: null,
+                rootId: "PRRC_root",
                 resolved: false,
                 authors: [ME],
               },
@@ -589,7 +619,7 @@ describe("a comment that is received", () => {
     const world = setUp({
       ...received("IC_1"),
       queued: request("req-0", [entry("e-0")]),
-      outcome: { kind: "appended", count: 1 },
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
     });
 
     await world.receive();
@@ -709,7 +739,7 @@ describe("the gates that keep a comment out", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -728,7 +758,7 @@ describe("the gates that keep a comment out", () => {
         state: "SUBMITTED",
         thread: {
           id: "PRRT_1",
-          rootId: null,
+          rootId: "PRRC_root",
           resolved: true,
           authors: [{ kind: "user", id: "U_me" }],
         },
@@ -872,7 +902,7 @@ describe("the gates that keep a comment out", () => {
             state: "SUBMITTED",
             thread: {
               id: "PRRT_1",
-              rootId: null,
+              rootId: "PRRC_root",
               resolved: true,
               authors: [{ kind: "user", id: "U_me" }],
             },
@@ -890,7 +920,11 @@ describe("the gates that keep a comment out", () => {
   test.each([
     ["an empty body", " \n"],
     [
-      "a body that starts with the mark of a reply of the factory",
+      "a body that starts with the hidden marker of a post of the factory",
+      "<!-- afk-factory -->\nDone.",
+    ],
+    [
+      "a body that starts with the first line of the older posts of the factory",
       "[自動返信] Done.",
     ],
   ])("records a comment with %s as skipped", async (_case, body) => {
@@ -925,10 +959,10 @@ describe("the gates that keep a comment out", () => {
     expect(world.calls.received).toEqual([]);
   });
 
-  test("does not receive a comment that starts with the mark of a reply of the factory", async () => {
+  test("does not receive a comment that starts with the hidden marker of a post of the factory", async () => {
     const world = setUp({
       ...received("IC_1"),
-      contents: [content("IC_1", { body: "[自動返信] Done." })],
+      contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
     });
 
     await world.receive();
@@ -937,48 +971,241 @@ describe("the gates that keep a comment out", () => {
   });
 });
 
-describe("the text of others that could come in through a comment of the viewer", () => {
-  function reviewComment(id: string, authors: readonly GithubActor[]) {
+describe("the reaction of eyes to the comments that were received", () => {
+  test("is added to the comment that became an entry", async () => {
+    const world = setUp(received("IC_1"));
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is added to every comment that was received, oldest first", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("IC_2", { createdAt: new Date(WRITTEN_AT.getTime() + 1) }),
+          meta("IC_1"),
+        ]),
+      },
+      contents: [content("IC_1"), content("IC_2")],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1", "IC_2"]);
+  });
+
+  test("is added after the request was written and the start was asked for", async () => {
+    const world = setUp(received("IC_1"));
+
+    await world.receive();
+
+    expect(world.calls.order).toEqual(["receive", "start", "react"]);
+  });
+
+  test("is added to the comment that was appended to a queued request", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      queued: request("req-0", [entry("e-0")]),
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is added only to the comments that the store wrote", async () => {
+    const world = setUp({
+      ...received("IC_1", "IC_2"),
+      outcome: { kind: "created", nodeIds: ["IC_1"] },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is not added when the store wrote nothing", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      outcome: { kind: "none" },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("is not added when the store refused the write", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      outcome: { kind: "refused" },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("is not added to a comment that was skipped", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([meta("IC_1")]),
+      },
+      contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("is not added to a comment that is already known", async () => {
+    const world = setUp({ ...received("IC_1"), seen: ["IC_1"] });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("does not undo the request when the reaction fails", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      reaction: () => ({ ok: false, outcome: "rejected" }),
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toHaveLength(1);
+  });
+
+  test("goes on to the next pull request when the reaction fails", async () => {
+    const world = setUp({
+      items: [item("item-1"), item("item-2")],
+      runs: [run("run-1", "item-1"), run("run-2", "item-2", { prNumber: 8 })],
+      pull: () => ({
+        ok: true,
+        value: snapshot([meta("IC_1")]),
+      }),
+      contents: [content("IC_1")],
+      reaction: () => ({ ok: false, outcome: "unknown" }),
+    });
+
+    await world.receive();
+
+    expect(world.calls.pulls).toHaveLength(2);
+  });
+
+  test("makes the intake wait for the backoff when GitHub limits the rate", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      reaction: () => ({ ok: false, outcome: "rate_limited" }),
+    });
+
+    await world.receive();
+
+    expect(world.backoff.untilMs()).toBe(NOW.getTime() + RATE_LIMIT_BACKOFF_MS);
+  });
+
+  describe("across the pull requests of a round", () => {
+    const ids = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}_${index}`);
+
+    function twoPullRequests(count: number) {
+      const first = ids("IC_7", count);
+      const second = ids("IC_8", count);
+      return setUp({
+        items: [item("item-1"), item("item-2")],
+        runs: [run("run-1", "item-1"), run("run-2", "item-2", { prNumber: 8 })],
+        pull: (_fullName, number) => ({
+          ok: true,
+          value: snapshot(
+            (number === 7 ? first : second).map((id) => meta(id)),
+          ),
+        }),
+        contents: [...first, ...second].map((id) => content(id)),
+      });
+    }
+
+    test("counts the reactions of every pull request against one limit", async () => {
+      const world = twoPullRequests(6);
+
+      await world.receive();
+
+      expect(world.calls.reacted).toHaveLength(MAX_REACTIONS_PER_ROUND);
+    });
+
+    test("reacts to the first pull request first", async () => {
+      const world = twoPullRequests(6);
+
+      await world.receive();
+
+      expect(world.calls.reacted.slice(0, 6)).toEqual(ids("IC_7", 6));
+    });
+
+    test("pauses between the last reaction of a pull request and the first of the next", async () => {
+      const world = twoPullRequests(1);
+
+      await world.receive();
+
+      expect(world.calls.pauses).toEqual([REACTION_PAUSE_MS]);
+    });
+
+    test("starts the count again in the next round, for the comments that the fake does not remember", async () => {
+      const world = twoPullRequests(6);
+      await world.receive();
+      world.calls.reacted.length = 0;
+      world.state.now = new Date(NOW.getTime() + 1000);
+
+      await world.receive();
+
+      expect(world.calls.reacted).toHaveLength(MAX_REACTIONS_PER_ROUND);
+    });
+  });
+
+  test("pauses between two reactions", async () => {
+    const world = setUp(received("IC_1", "IC_2"));
+
+    await world.receive();
+
+    expect(world.calls.pauses).toEqual([REACTION_PAUSE_MS]);
+  });
+
+  test("does not put the ID of the comment in the log", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      reaction: () => ({ ok: false, outcome: "rejected" }),
+    });
+
+    await world.receive();
+
+    expect(world.calls.logs.join("\n")).not.toContain("IC_1");
+  });
+});
+
+describe("the comments of the viewer beside the text of others", () => {
+  function reviewComment(
+    id: string,
+    authors: readonly GithubActor[],
+    overrides: Partial<GithubCommentMeta> = {},
+  ) {
     return meta(id, {
       kind: "review_comment",
       state: "SUBMITTED",
-      thread: { id: "PRRT_1", rootId: null, resolved: false, authors },
+      thread: { id: "PRRT_1", rootId: "PRRC_root", resolved: false, authors },
+      ...overrides,
     });
   }
 
-  test("does not read a review comment of a thread where someone else wrote", async () => {
+  test("reads a review comment of the viewer in a thread where someone else wrote", async () => {
     const world = setUp({
       pull: {
         ok: true,
         value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
-      },
-    });
-
-    await world.receive();
-
-    expect(world.calls.reads).toEqual([]);
-  });
-
-  test("records a review comment of a thread where someone else wrote as skipped", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
-      },
-    });
-
-    await world.receive();
-
-    expect(world.calls.skipped).toEqual([
-      { kind: "review_comment", nodeId: "PRRC_1" },
-    ]);
-  });
-
-  test("reads a review comment of a thread where only the viewer wrote", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([reviewComment("PRRC_1", [ME, ME])]),
       },
       contents: [content("PRRC_1", { kind: "review_comment" })],
     });
@@ -988,6 +1215,229 @@ describe("the text of others that could come in through a comment of the viewer"
     expect(world.calls.reads[0]?.map((comment) => comment.id)).toEqual([
       "PRRC_1",
     ]);
+  });
+
+  test("receives a review comment of the viewer in a thread where someone else wrote", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([reviewComment("PRRC_1", [ME, OTHER_USER])]),
+      },
+      contents: [
+        content("PRRC_1", { kind: "review_comment", body: "Rename it." }),
+      ],
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      ["Rename it."],
+    );
+  });
+
+  describe("what is kept of a reply in a thread that someone else wrote in", () => {
+    function reply(commitOid: string | null, authors = [OTHER_USER, ME]) {
+      return setUp({
+        pushedShas: ["abc"],
+        pull: {
+          ok: true,
+          value: snapshot([reviewComment("PRRC_1", authors)]),
+        },
+        contents: [
+          content("PRRC_1", {
+            kind: "review_comment",
+            body: "OK, please do that.",
+            path: "src/a.ts",
+            line: 12,
+            originalLine: 10,
+            diffHunk: "@@ -1 +1 @@",
+            commitOid,
+          }),
+        ],
+      });
+    }
+
+    test("is marked in the entry", async () => {
+      const world = reply("abc");
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github.inForeignThread).toBe(
+        true,
+      );
+    });
+
+    test("keeps the place of a comment on a commit that the factory pushed", async () => {
+      const world = reply("abc");
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github).toMatchObject({
+        path: "src/a.ts",
+        line: 12,
+        diffHunk: "@@ -1 +1 @@",
+      });
+    });
+
+    test.each([
+      ["a commit of someone else", "def"],
+      ["no commit", null],
+    ])("drops the whole place of a comment on %s", async (_case, oid) => {
+      const world = reply(oid);
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github).toMatchObject({
+        path: null,
+        line: null,
+        originalLine: null,
+        startLine: null,
+        diffHunk: null,
+      });
+    });
+
+    test("still receives the text of such a comment", async () => {
+      const world = reply("def");
+
+      await world.receive();
+
+      expect(
+        world.calls.received[0]?.entries.map((entry) => entry.body),
+      ).toEqual(["OK, please do that."]);
+    });
+
+    test("is not marked in a thread that only the viewer wrote in", async () => {
+      const world = reply("abc", [ME, ME]);
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github.inForeignThread).toBe(
+        false,
+      );
+    });
+
+    test("is not marked for the first comment of the viewer, even when someone else replied", async () => {
+      const world = setUp({
+        pull: {
+          ok: true,
+          value: snapshot([
+            reviewComment("PRRC_root", [ME, OTHER_USER], {
+              thread: {
+                id: "PRRT_1",
+                rootId: "PRRC_root",
+                resolved: false,
+                authors: [ME, OTHER_USER],
+              },
+            }),
+          ]),
+        },
+        contents: [content("PRRC_root", { kind: "review_comment" })],
+      });
+
+      await world.receive();
+
+      expect(world.calls.received[0]?.entries[0]?.github.inForeignThread).toBe(
+        false,
+      );
+    });
+  });
+
+  test("neither reads nor records a comment of a thread whose first comment cannot be read", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_1", [ME], {
+            thread: {
+              id: "PRRT_1",
+              rootId: null,
+              resolved: false,
+              authors: [ME],
+            },
+          }),
+        ]),
+      },
+      contents: [content("PRRC_1", { kind: "review_comment" })],
+    });
+
+    await world.receive();
+
+    expect([world.calls.reads, world.calls.skipped]).toEqual([[], []]);
+  });
+
+  test("does not read the comment of someone else in the same thread", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_1", [ME, OTHER_USER]),
+          reviewComment("PRRC_o", [ME, OTHER_USER], { author: OTHER_USER }),
+        ]),
+      },
+      contents: [content("PRRC_1", { kind: "review_comment" })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads.flat().map((comment) => comment.id)).toEqual([
+      "PRRC_1",
+    ]);
+  });
+
+  test("does not block the comment of the viewer with a comment of someone else that came first", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_o", [OTHER_USER, ME], {
+            author: OTHER_USER,
+            createdAt: new Date(WRITTEN_AT.getTime() - 1000),
+          }),
+          reviewComment("PRRC_1", [OTHER_USER, ME]),
+        ]),
+      },
+      contents: [
+        content("PRRC_1", { kind: "review_comment", body: "Rename it." }),
+      ],
+    });
+
+    await world.receive();
+
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      ["Rename it."],
+    );
+  });
+
+  test("does not record the comment of someone else as skipped", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_o", [ME, OTHER_USER], { author: OTHER_USER }),
+        ]),
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.skipped).toEqual([]);
+  });
+
+  test("does not read the comment of a bot in the thread", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          reviewComment("PRRC_b", [ME, { kind: "other" }], {
+            author: { kind: "other" },
+          }),
+        ]),
+      },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reads).toEqual([]);
   });
 
   const QUOTING = "> Rename the file.\nDo it.";
@@ -1002,33 +1452,35 @@ describe("the text of others that could come in through a comment of the viewer"
     });
   }
 
-  test("records an issue comment that quotes as skipped when someone else commented", async () => {
+  test("receives an issue comment that quotes when someone else commented", async () => {
     const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
 
-    expect(world.calls.skipped).toEqual([
-      { kind: "issue_comment", nodeId: "IC_1" },
-    ]);
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      [QUOTING],
+    );
   });
 
-  test("does not receive an issue comment that quotes when someone else commented", async () => {
+  test("does not record an issue comment that quotes as skipped", async () => {
     const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
 
-    expect(world.calls.received).toEqual([]);
+    expect(world.calls.skipped).toEqual([]);
   });
 
-  test("treats a comment of someone else in a thread as a comment of someone else", async () => {
-    const world = quoting([reviewComment("PRRC_o", [OTHER_USER])]);
+  test("receives an issue comment that quotes when nobody else commented", async () => {
+    const world = quoting([]);
 
     await world.receive();
 
-    expect(world.calls.received).toEqual([]);
+    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
+      [QUOTING],
+    );
   });
 
-  test("records a review body that quotes as skipped when someone else commented", async () => {
+  test("receives a review body that quotes when someone else commented", async () => {
     const world = setUp({
       pull: {
         ok: true,
@@ -1046,39 +1498,22 @@ describe("the text of others that could come in through a comment of the viewer"
 
     await world.receive();
 
-    expect(world.calls.skipped).toEqual([{ kind: "review", nodeId: "PRR_1" }]);
-  });
-
-  test("receives an issue comment that quotes when nobody else commented", async () => {
-    const world = quoting([]);
-
-    await world.receive();
-
     expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
       [QUOTING],
     );
   });
 
-  test("receives an issue comment that does not quote when someone else commented", async () => {
-    const world = setUp({
-      pull: {
-        ok: true,
-        value: snapshot([
-          meta("IC_1"),
-          meta("IC_other", { author: OTHER_USER }),
-        ]),
-      },
-      contents: [content("IC_1", { body: "Rename the file." })],
-    });
+  test("does not read the text of someone else even when the viewer quotes it", async () => {
+    const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
 
-    expect(world.calls.received[0]?.entries.map((entry) => entry.body)).toEqual(
-      ["Rename the file."],
-    );
+    expect(world.calls.reads.flat().map((comment) => comment.id)).toEqual([
+      "IC_1",
+    ]);
   });
 
-  test("does not put the skipped body in the log", async () => {
+  test("does not put the text of a comment in the log", async () => {
     const world = quoting([meta("IC_other", { author: OTHER_USER })]);
 
     await world.receive();
@@ -1701,7 +2136,7 @@ describe("the limit of the runs that the comments start", () => {
       ...received("IC_1"),
       started: AUTOMATED,
       queued: request("req-5", [entry("typed")]),
-      outcome: { kind: "appended", count: 1 },
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
     });
 
     await world.receive();
@@ -1920,7 +2355,7 @@ describe("carrying over the comments of a run that did not finish", () => {
       queued: request("req-0", [entry("e-0")]),
       started: [failedRequest],
       findRun: () => failedRun("failed"),
-      outcome: { kind: "appended", count: 1 },
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
     });
 
     await world.receive();
