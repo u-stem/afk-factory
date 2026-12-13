@@ -108,6 +108,7 @@ describe("notificationContent", () => {
       key: "failures:run-2",
       kind: "repeated_failure",
       failureKind: "checks_failed",
+      stopped: false,
       workItemId: "item-2",
       title: "Fix the layout",
     };
@@ -204,6 +205,7 @@ describe("notificationContent", () => {
       key: "failures:run-2",
       kind: "repeated_failure",
       failureKind: "checks_failed",
+      stopped: false,
       workItemId: "a/b",
       title: "t",
     };
