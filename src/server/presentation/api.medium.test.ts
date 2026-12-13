@@ -21,6 +21,7 @@ import { createContinueWorkItem } from "@/server/application/continue-work-item"
 import { createCreateExtensionRepository } from "@/server/application/create-extension-repository";
 import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
+import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
 import { createGetMetrics } from "@/server/application/get-metrics";
@@ -83,6 +84,7 @@ import {
 import { githubIssues, workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
+import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
@@ -234,6 +236,28 @@ beforeEach(() => {
       value: { viewerLogin: "me", repository: fakeRepository(fullName) },
     }),
   };
+  const reviewLinks = createResolveReviewOrigin({
+    repository,
+    runs: runRepository,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    issues: createSqliteIssueIntakeStore(db, () => {}),
+    products: productRepository,
+  });
+  const findingFixes = createFindingFixProgress({
+    entries: createSqliteFindingFixStore(db),
+    handoffs: createSqliteReviewHandoffStore(db),
+    fixRereviews: createSqliteFixRereviewStore(db),
+    changeRequests: changeRequestRepository,
+    settings: settingsRepository,
+    workItems: repository,
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    origins: reviewLinks,
+    runs: runRepository,
+    clock: systemClock,
+    findingHolds: { labelOf: () => undefined },
+    automatedIdle: () => undefined,
+    onError: () => undefined,
+  });
   const blocks = createStartBlocks();
   const control = createRunControl();
   const ports = { clock: systemClock, idGenerator: uuidV7IdGenerator };
@@ -297,6 +321,7 @@ beforeEach(() => {
       ...ports,
     }),
     listWorkItems: createListWorkItems({
+      findingFixes,
       repository,
       runs: runRepository,
       products: productRepository,
@@ -310,6 +335,7 @@ beforeEach(() => {
       runs: runRepository,
     }),
     getWorkItem: createGetWorkItem({
+      findingFixes,
       repository,
       products: productRepository,
       runs: runRepository,
@@ -324,13 +350,7 @@ beforeEach(() => {
       backoff: createCommentIntakeBackoff(),
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
-      reviewLinks: createResolveReviewOrigin({
-        repository,
-        runs: runRepository,
-        pullRequests: createSqlitePullRequestIntakeStore(db),
-        issues: createSqliteIssueIntakeStore(db, () => {}),
-        products: productRepository,
-      }),
+      reviewLinks,
       settings: createSqliteFactorySettingsRepository(db),
       clock: systemClock,
     }),
@@ -457,6 +477,7 @@ beforeEach(() => {
       onError: () => undefined,
     }),
     getFactory: createGetFactory({
+      findingFixes,
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },
       settings: settingsRepository,
       status: {
@@ -496,6 +517,7 @@ beforeEach(() => {
       onPullRequestReviewChanged: () => {},
     }),
     listRuns: createListRuns({
+      findingFixes,
       runs: runRepository,
       changeRequests: changeRequestRepository,
       posts: createSqliteReplyPostStore(db),
@@ -760,6 +782,7 @@ describe("assembled API", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             inputState: null,
+            findingFixWait: null,
           },
         ],
         doneCount: 0,
@@ -788,6 +811,7 @@ describe("assembled API", () => {
         cancelReason: null,
         rereviewPending: null,
         relabelKept: false,
+        findingFixWait: null,
         review: null,
         originItem: null,
         cause: null,
@@ -3225,6 +3249,7 @@ describe("assembled continue API", () => {
             status: "awaiting_input",
             run: { failureKind: "checks_failed" },
             inputState: null,
+            findingFixWait: null,
           },
         ],
       });

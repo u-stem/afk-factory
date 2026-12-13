@@ -110,6 +110,27 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("names what the review waits for instead of its findings", () => {
+    const lines = show(
+      detail({
+        status: "in_review",
+        review: {
+          id: "0192ce07-0000-7000-8000-000000000021",
+          number: 21,
+          status: "reported",
+          findingCount: 5,
+          rereviewPending: false,
+          findingFixWait: "fix_running",
+        },
+      }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines).toContain("  レビュー  #21 指摘を修正中");
+  });
+
   test("names the review of the pull request that an item made, with its number and state", () => {
     const lines = show(
       detail({
@@ -120,6 +141,7 @@ describe("renderDetail", () => {
           status: "reported",
           findingCount: 5,
           rereviewPending: false,
+          findingFixWait: null,
         },
       }),
       [],
@@ -465,6 +487,18 @@ describe("renderDetail", () => {
       ]);
     },
   );
+
+  test("tells that a reported review item waits for the fix of its findings", () => {
+    const item = detail({
+      kind: "review",
+      status: "reported",
+      findingFixWait: "fix_running",
+    });
+
+    const lines = show(item, [], [], PLAIN);
+
+    expect(lines[4]).toBe("            指摘を直す修正を実行しています。");
+  });
 
   test("tells that a reported review item keeps a re-label that waits for the post", () => {
     const item = detail({

@@ -133,6 +133,40 @@ describe("afkctl show of a review", () => {
     );
   });
 
+  test("prints the state of a finding after its place", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          findingFixes: [{ index: 0, status: "fixed", reason: null }],
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain("  1. IMO · src/search.ts:12 · 修正済み\n");
+  });
+
+  test("prints the reason for declining a finding in a quotation", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          findingFixes: [
+            { index: 0, status: "declined", reason: "すでに直っています。" },
+          ],
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "     見送りの理由(引用)\n  │ すでに直っています。\n",
+    );
+  });
+
   test("prints a finding of the whole file by its path only", async () => {
     const result = await cli(
       ["show", "16", "--result"],

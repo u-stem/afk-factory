@@ -1,12 +1,25 @@
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleSlashIcon,
+  type LucideIcon,
+  WrenchIcon,
+} from "lucide-react";
 import { memo, type ReactNode } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { PathText } from "@/client/components/path-text";
+import { RenderGuard } from "@/client/components/render-guard";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { proseHeadingClassName } from "@/client/features/work-items/components/markdown-prose";
 import { sameReport } from "@/client/features/work-items/lib/investigation-result";
 import { cn } from "@/client/lib/utils";
-import type { ReviewReport } from "@/shared/api-types";
+import type { ReviewReport, Run } from "@/shared/api-types";
+import {
+  FINDING_DECLINE_REASON_LABEL,
+  FINDING_FIX_LABELS,
+  type FindingFixStatus,
+} from "@/shared/finding-fix-text";
 import {
   rereviewFacts,
   REVIEW_POST_LABEL,
@@ -25,6 +38,42 @@ import {
   shortSha,
 } from "@/shared/review-report-text";
 import { REPORT_TRUNCATED_TEXT } from "@/shared/run-labels";
+
+// 指摘の直し方の状態のアイコン。色では分けないので、アイコンと文字で示す。飾りなので、読み上げは隣の文字が担う。
+const FINDING_FIX_ICONS = {
+  fixing: WrenchIcon,
+  fixed: CircleCheckIcon,
+  declined: CircleSlashIcon,
+  failed: CircleAlertIcon,
+} as const satisfies Record<FindingFixStatus, LucideIcon>;
+
+// 指摘の直し方の状態。印の文字と同じ行に、同じ濃さの文字で置く。
+// アイコンは、文字の行に載せる(flex にしない)。flex の箱は、アイコンの下端を基準にして、文字が上にずれるため。
+function FindingFixLabel({ status }: { status: FindingFixStatus }) {
+  const Icon = FINDING_FIX_ICONS[status];
+  return (
+    <span className="font-sans font-medium text-foreground">
+      <Icon
+        aria-hidden="true"
+        className="mr-1 inline size-3.5 align-[-0.2em]"
+      />
+      {FINDING_FIX_LABELS[status]}
+    </span>
+  );
+}
+
+// 場所の行の項目。前の項目との区切りの点を、後ろの項目と1つにして、折り返しても、点だけが行の端に残らないようにする。
+function MetaItem({ children }: { children: ReactNode }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span aria-hidden="true" className="px-1.5">
+        ·
+      </span>
+      <span className="sr-only">、</span>
+      {children}
+    </span>
+  );
+}
 
 // 引用の字組み。エージェントの文を、事実の欄で、ファクトリーの文と見分けるために、線を引く。
 const QUOTE = "border-l-2 border-border pl-3 text-muted-foreground";
@@ -65,6 +114,30 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+// 見送った指摘の下に出す、修正の実行が書いた理由。エージェントの文なので、Markdown として出し、リンクは押せる形にしない。
+// 指摘の本文と見分けるため、左に細い線を引く。色では分けない(依頼の答えと同じ字組み)。
+function DeclineReason({ reason }: { reason: string }) {
+  return (
+    <div className="mt-3 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
+      <p className="text-xs text-muted-foreground">
+        {FINDING_DECLINE_REASON_LABEL}
+      </p>
+      <div className="mt-0.5">
+        <RenderGuard
+          resetKey={reason}
+          fallback={
+            <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+              {reason}
+            </p>
+          }
+        >
+          <AgentMarkdown source={reason} headingBase={4} size="card" />
+        </RenderGuard>
+      </div>
+    </div>
+  );
+}
+
 /**
  * 「レビュー結果」のタブの本文。レビュー報告を、概要、指摘、確かめていないことの節に、1つの文書として組む。
  *
@@ -76,7 +149,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  *
  * - 事実の欄: コードを動かしたか、動かさなかった理由(あれば、引用で)、レビューした版(先頭のコミット)、再レビューなら始まり方
  * - 概要: エージェントが書いた総評。決まった形で書けなかった報告(`unstructured`)は、書いた平文がここに入る
- * - 指摘: 1件ごとに、場所(`path:line`)、印、題、本文。なければ「指摘はありません。」の1行
+ * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
  * - 投稿: GitHub に書いたか、書いていないか、その理由。書いたレビューへのリンク(あれば)
  * - 読んだ場所: 読むだけの実行で、作業のフォルダの外を読んだか
@@ -87,9 +160,12 @@ export const ReviewResultView = memo(
   function ReviewResultView({
     report,
     reviewPost,
+    findingFixes,
   }: {
     report: ReviewReport;
     reviewPost: ReviewPostView | null;
+    /** 指摘ごとの、直し方の状態。状態を言えない指摘は含まない。 */
+    findingFixes: Run["findingFixes"];
   }) {
     const post = reviewPost === null ? null : reviewPostFacts(reviewPost);
     const reads = reviewPost === null ? null : reviewReadsText(reviewPost);
@@ -145,45 +221,56 @@ export const ReviewResultView = memo(
               <p className="text-muted-foreground">{NO_FINDINGS_TEXT}</p>
             ) : (
               <ol className="space-y-8">
-                {report.findings.map((finding, index) => (
-                  // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
-                  <li key={`${index}-${finding.path}-${finding.title}`}>
-                    <p className="font-mono text-xs/5 text-muted-foreground">
-                      {finding.path === null ? (
-                        <span className="font-sans">
-                          {findingLocationText(finding)}
-                        </span>
-                      ) : (
-                        <PathText text={findingLocationText(finding)} />
-                      )}
-                      <span aria-hidden="true" className="px-1.5">
-                        ·
-                      </span>
-                      <span className="sr-only">、</span>
-                      <span className="font-sans font-medium whitespace-nowrap text-foreground">
-                        {REVIEW_FINDING_LABEL_TEXT[finding.label]}
-                      </span>
-                    </p>
-                    {finding.title !== "" && (
-                      <h3
-                        className={cn(
-                          proseHeadingClassName(3),
-                          "mt-1 text-pretty wrap-anywhere",
+                {report.findings.map((finding, index) => {
+                  const fix = findingFixes.find(
+                    (entry) => entry.index === index,
+                  );
+                  return (
+                    // 同じ報告からは、いつも同じ並びになるので、位置を key にしてよい。
+                    <li key={`${index}-${finding.path}-${finding.title}`}>
+                      <p className="font-mono text-xs/5 text-muted-foreground">
+                        {finding.path === null ? (
+                          <span className="font-sans">
+                            {findingLocationText(finding)}
+                          </span>
+                        ) : (
+                          <PathText text={findingLocationText(finding)} />
                         )}
-                      >
-                        {finding.title}
-                      </h3>
-                    )}
-                    {finding.body !== "" && (
-                      <div className="mt-2">
-                        <AgentMarkdown
-                          source={finding.body}
-                          headingBase={finding.title === "" ? 3 : 4}
-                        />
-                      </div>
-                    )}
-                  </li>
-                ))}
+                        <MetaItem>
+                          <span className="font-sans font-medium text-foreground">
+                            {REVIEW_FINDING_LABEL_TEXT[finding.label]}
+                          </span>
+                        </MetaItem>
+                        {fix !== undefined && (
+                          <MetaItem>
+                            <FindingFixLabel status={fix.status} />
+                          </MetaItem>
+                        )}
+                      </p>
+                      {finding.title !== "" && (
+                        <h3
+                          className={cn(
+                            proseHeadingClassName(3),
+                            "mt-1 text-pretty wrap-anywhere",
+                          )}
+                        >
+                          {finding.title}
+                        </h3>
+                      )}
+                      {finding.body !== "" && (
+                        <div className="mt-2">
+                          <AgentMarkdown
+                            source={finding.body}
+                            headingBase={finding.title === "" ? 3 : 4}
+                          />
+                        </div>
+                      )}
+                      {fix?.reason != null && (
+                        <DeclineReason reason={fix.reason} />
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </Section>
@@ -210,5 +297,7 @@ export const ReviewResultView = memo(
   },
   (before, after) =>
     JSON.stringify(before.reviewPost) === JSON.stringify(after.reviewPost) &&
+    JSON.stringify(before.findingFixes) ===
+      JSON.stringify(after.findingFixes) &&
     sameReport(before.report, after.report),
 );

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
-import type { ReviewReport } from "@/shared/api-types";
+import type { ReviewReport, Run } from "@/shared/api-types";
 import type { ReviewPostView } from "@/shared/review-post-text";
 
 const REPORT: ReviewReport = {
@@ -59,9 +59,14 @@ const POSTED: ReviewPostView = {
 function render(
   report: ReviewReport,
   reviewPost: ReviewPostView | null = null,
+  findingFixes: Run["findingFixes"] = [],
 ): string {
   return renderToStaticMarkup(
-    <ReviewResultView report={report} reviewPost={reviewPost} />,
+    <ReviewResultView
+      report={report}
+      reviewPost={reviewPost}
+      findingFixes={findingFixes}
+    />,
   );
 }
 
@@ -388,5 +393,58 @@ describe("ReviewResultView re-rendering", () => {
         { report: REPORT, reviewPost: POSTED },
       ),
     ).toBe(false);
+  });
+});
+
+describe("the state of a finding", () => {
+  function fixText(findingFixes: Run["findingFixes"]): string {
+    return render(REPORT, null, findingFixes).replaceAll(/<[^>]*>/g, "");
+  }
+
+  test.each([
+    ["fixing", "修正中"],
+    ["fixed", "修正済み"],
+    ["declined", "見送り"],
+    ["failed", "修正に失敗"],
+  ] as const)("is shown after the finding label (%s)", (status, label) => {
+    expect(fixText([{ index: 0, status, reason: null }])).toContain(
+      `IMO·、${label}`,
+    );
+  });
+
+  test("is shown only for the finding that has one", () => {
+    const markup = render(REPORT, null, [
+      { index: 1, status: "fixed", reason: null },
+    ]);
+
+    expect(markup.split("修正済み")).toHaveLength(2);
+  });
+
+  test("is not shown for a finding that was not handed off", () => {
+    expect(fixText([])).not.toContain("修正");
+  });
+
+  test("shows the reason that the agent wrote for declining", () => {
+    expect(
+      fixText([{ index: 0, status: "declined", reason: "Already fixed." }]),
+    ).toContain("見送りの理由Already fixed.");
+  });
+
+  test("shows no reason for a finding that was not declined", () => {
+    expect(
+      fixText([{ index: 0, status: "fixed", reason: null }]),
+    ).not.toContain("見送りの理由");
+  });
+
+  test("does not make a link of a reason", () => {
+    const markup = render(REPORT, null, [
+      {
+        index: 0,
+        status: "declined",
+        reason: "See [the docs](https://example.com).",
+      },
+    ]);
+
+    expect(markup).not.toContain("<a ");
   });
 });

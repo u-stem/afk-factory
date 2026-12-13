@@ -1,0 +1,586 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  createFindingFixProgress,
+  type FindingFixProgress,
+} from "@/server/application/finding-fix-progress";
+import type { FindingEntryRecord } from "@/server/application/ports/finding-fix-store";
+import type { FixRereviewState } from "@/server/application/ports/fix-rereview-store";
+import type {
+  HandoffCandidate,
+  HandoffRecord,
+} from "@/server/application/ports/review-handoff-store";
+import type {
+  ChangeRequest,
+  ChangeRequestEntryKind,
+} from "@/server/domain/change-request";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
+import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { ReviewPostState } from "@/server/domain/review-post";
+import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
+
+const AT = new Date("2026-12-12T09:00:00.000Z");
+const REVIEW_RUN = "run-review";
+
+function facts(overrides: Partial<FindingEntryFacts> = {}): FindingEntryFacts {
+  return {
+    requestId: "request-1",
+    requestedAt: AT,
+    request: "queued",
+    fixRun: null,
+    reply: null,
+    ...overrides,
+  };
+}
+
+function record(
+  findingIndex: number,
+  overrides: Partial<FindingEntryFacts> = {},
+): FindingEntryRecord {
+  return {
+    reviewRunId: REVIEW_RUN,
+    findingIndex,
+    workItemId: "origin",
+    facts: facts(overrides),
+  };
+}
+
+function queuedRequest(kind: ChangeRequestEntryKind): ChangeRequest {
+  return {
+    id: "request-1",
+    workItemId: "origin",
+    originRunId: "run-origin",
+    entries: [{ id: "entry-1", kind, body: "Body", github: null, reply: null }],
+    requestedAt: AT,
+    runId: null,
+    withdrawnAt: null,
+  };
+}
+
+const HEAD = "a".repeat(40);
+
+function workItem(status: WorkItemStatus): WorkItem {
+  return {
+    id: "item",
+    source: "ui",
+    number: 1,
+    title: "Item",
+    kind: "feature",
+    description: "",
+    productId: null,
+    repository: null,
+    status,
+    position: 0,
+    effectiveProductId: null,
+    createdAt: AT,
+    updatedAt: AT,
+  };
+}
+
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Done.",
+  findings: [{ path: null, line: null, label: "nits", title: "T", body: "B" }],
+  unverified: [],
+  headSha: HEAD,
+  mode: "executing",
+  executed: true,
+  unstructured: false,
+  truncated: false,
+};
+
+/** まだ判断していないレビューの実行。 */
+type Undecided = {
+  readonly post: ReviewPostState | null;
+  readonly trusted?: boolean;
+  readonly originStatus?: WorkItemStatus;
+};
+
+function progress(
+  options: {
+    /** 元の項目が消えている。 */
+    readonly originGone?: boolean;
+    /** 判断していない実行。省くと、候補がない。 */
+    readonly undecided?: Undecided;
+    readonly throws?: boolean;
+    readonly onError?: (error: unknown) => void;
+    readonly records?: readonly FindingEntryRecord[];
+    readonly handoff?: HandoffRecord["outcome"] | null;
+    readonly rereview?: FixRereviewState;
+    readonly settings?: Partial<FactorySettings>;
+    readonly queued?: ChangeRequest;
+    readonly labelPresent?: boolean;
+    readonly idle?:
+      "auto_run_off" | "usage_limited" | "usage_threshold" | undefined;
+  } = {},
+): FindingFixProgress {
+  const handoff =
+    options.handoff === undefined ? "handed_off" : options.handoff;
+  const undecided = options.undecided;
+  const candidate: HandoffCandidate | undefined =
+    undecided === undefined
+      ? undefined
+      : {
+          runId: REVIEW_RUN,
+          reviewItemId: "review",
+          pullRequest: {
+            id: "PR_1",
+            repository: "acme/blog",
+            repositoryId: "R_1",
+            number: 7,
+            url: "https://github.com/acme/blog/pull/7",
+          },
+          report: REPORT,
+          findingCount: 1,
+          trusted: undecided.trusted ?? true,
+          post: undecided.post,
+          finishedAt: AT,
+          rounds: 0,
+        };
+  return createFindingFixProgress({
+    entries: {
+      listByReviewRun: () => {
+        if (options.throws === true) throw new Error("invalid row");
+        return options.records ?? [];
+      },
+    },
+    handoffs: {
+      findByRunId: () =>
+        handoff === null
+          ? undefined
+          : { outcome: handoff, findingCount: 2, decidedAt: AT },
+      findUndecided: () => candidate,
+    },
+    workItems: {
+      findById: (id) =>
+        id === "review"
+          ? workItem("reported")
+          : options.originGone === true
+            ? undefined
+            : workItem("in_review"),
+    },
+    pullRequests: { findByWorkItem: () => undefined },
+    origins: {
+      originForHandoff: () => ({
+        item: workItem(undecided?.originStatus ?? "in_review"),
+        originRunId: "run-origin",
+        verified: true,
+        current: true,
+      }),
+    },
+    runs: { lastPushedSha: () => HEAD },
+    clock: { now: () => AT },
+    onError: options.onError ?? (() => undefined),
+    fixRereviews: {
+      listByWorkItem: () =>
+        new Map(
+          options.rereview === undefined
+            ? []
+            : [[REVIEW_RUN, options.rereview] as const],
+        ),
+    },
+    changeRequests: { findQueued: () => options.queued },
+    settings: {
+      get: () => ({
+        ...DEFAULT_FACTORY_SETTINGS,
+        pullRequestReview: true,
+        pullRequestReviewPosting: true,
+        ...options.settings,
+      }),
+    },
+    findingHolds: {
+      labelOf: () => (options.labelPresent === false ? "gone" : "present"),
+    },
+    automatedIdle: () => options.idle,
+  });
+}
+
+const REVIEW = { id: "review", status: "reported", runId: REVIEW_RUN } as const;
+
+describe("findingsOf", () => {
+  test("returns nothing for a review that was not handed off", () => {
+    expect(progress().findingsOf(REVIEW_RUN)).toEqual([]);
+  });
+
+  test("returns the status of each finding in order of the finding", () => {
+    const records = [
+      record(1, {
+        request: "started",
+        fixRun: { result: "failed", pushed: false },
+      }),
+      record(0),
+    ];
+
+    expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
+      { index: 0, status: "fixing", reason: null },
+      { index: 1, status: "failed", reason: null },
+    ]);
+  });
+
+  test("carries the reason of a declined finding", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: false },
+        reply: { kind: "decline", body: "Not needed." },
+      }),
+    ];
+
+    expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
+      { index: 0, status: "declined", reason: "Not needed." },
+    ]);
+  });
+
+  test("leaves out a finding that has nothing to say", () => {
+    const records = [record(0, { request: "withdrawn" })];
+
+    expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([]);
+  });
+
+  test("reads the newest entry of a finding that was carried over", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "failed", pushed: false },
+      }),
+      record(0, {
+        requestId: "request-2",
+        requestedAt: new Date(AT.getTime() + 1),
+      }),
+    ];
+
+    expect(progress({ records }).findingsOf(REVIEW_RUN)).toEqual([
+      { index: 0, status: "fixing", reason: null },
+    ]);
+  });
+});
+
+describe("waitOf", () => {
+  test("does not wait when the review is not waiting for the person", () => {
+    const wait = progress({ records: [record(0)] }).waitOf({
+      ...REVIEW,
+      status: "todo",
+    });
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait for a review that has no run", () => {
+    const wait = progress({ records: [record(0)] }).waitOf({
+      ...REVIEW,
+      runId: null,
+    });
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait when the findings were not handed off", () => {
+    const wait = progress({ records: [record(0)], handoff: null }).waitOf(
+      REVIEW,
+    );
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait when the hand-off was refused", () => {
+    const wait = progress({
+      records: [record(0)],
+      handoff: "limit_reached",
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("waits for a queued request that will start", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+    }).waitOf(REVIEW);
+
+    expect(wait).toBe("fix_queued");
+  });
+
+  test("waits for a queued request when the queue cannot be read", () => {
+    const wait = progress({ records: [record(0)] }).waitOf(REVIEW);
+
+    expect(wait).toBe("fix_queued");
+  });
+
+  test("waits for a fix run that is running", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "running", pushed: false },
+      }),
+    ];
+
+    expect(progress({ records }).waitOf(REVIEW)).toBe("fix_running");
+  });
+
+  test("does not wait for a request that the setting holds back", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      settings: { reviewFindingFix: false },
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait for a request whose label is gone", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      labelPresent: false,
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait for a finding-only request while auto run is off", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "auto_run_off",
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("waits for a request that a person asked for even when auto run is off", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("screen"),
+      idle: "auto_run_off",
+    }).waitOf(REVIEW);
+
+    expect(wait).toBe("fix_queued");
+  });
+
+  test("tells the usage limit that holds a queued request", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "usage_limited",
+    }).waitOf(REVIEW);
+
+    expect(wait).toBe("fix_usage_limit");
+  });
+
+  test("tells the usage threshold that holds a finding-only request", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      idle: "usage_threshold",
+    }).waitOf(REVIEW);
+
+    expect(wait).toBe("fix_usage_threshold");
+  });
+
+  test("does not tell the usage threshold for a request that a person asked for", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("screen"),
+      idle: "usage_threshold",
+    }).waitOf(REVIEW);
+
+    expect(wait).toBe("fix_queued");
+  });
+
+  test("waits for the re-review after the fix was pushed", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "fix", body: "Fixed." },
+      }),
+    ];
+
+    expect(
+      progress({ records, rereview: { kind: "pending" } }).waitOf(REVIEW),
+    ).toBe("rereview_pending");
+  });
+
+  test("does not wait for the re-review that was decided", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "fix", body: "Fixed." },
+      }),
+    ];
+
+    expect(
+      progress({
+        records,
+        rereview: { kind: "decided", outcome: "head_moved" },
+      }).waitOf(REVIEW),
+    ).toBeNull();
+  });
+
+  test("does not wait for the re-review when the setting is off", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "fix", body: "Fixed." },
+      }),
+    ];
+
+    expect(
+      progress({
+        records,
+        rereview: { kind: "pending" },
+        settings: { reviewFindingFix: false },
+      }).waitOf(REVIEW),
+    ).toBeNull();
+  });
+
+  test("does not wait for the re-review when the review is off", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "succeeded", pushed: true },
+        reply: { kind: "fix", body: "Fixed." },
+      }),
+    ];
+
+    expect(
+      progress({
+        records,
+        rereview: { kind: "pending" },
+        settings: { pullRequestReview: false },
+      }).waitOf(REVIEW),
+    ).toBeNull();
+  });
+
+  test("does not wait once every finding failed", () => {
+    const records = [
+      record(0, {
+        request: "started",
+        fixRun: { result: "failed", pushed: false },
+      }),
+    ];
+
+    expect(progress({ records }).waitOf(REVIEW)).toBeNull();
+  });
+});
+
+describe("waitOf when the origin item was deleted", () => {
+  const fixed = record(0, {
+    request: "started",
+    fixRun: { result: "succeeded", pushed: true },
+    reply: { kind: "fix", body: "Fixed." },
+  });
+
+  test("does not wait for a queued request that will never start", () => {
+    const wait = progress({
+      records: [record(0)],
+      queued: queuedRequest("review_finding"),
+      originGone: true,
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait for the re-review of a deleted origin", () => {
+    const wait = progress({
+      records: [fixed],
+      rereview: { kind: "pending" },
+      originGone: true,
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("gives no fixing state to a finding of a deleted origin", () => {
+    expect(
+      progress({ records: [record(0)], originGone: true }).findingsOf(
+        REVIEW_RUN,
+      ),
+    ).toEqual([]);
+  });
+
+  test("keeps the settled state of a finding of a deleted origin", () => {
+    expect(
+      progress({ records: [fixed], originGone: true }).findingsOf(REVIEW_RUN),
+    ).toEqual([{ index: 0, status: "fixed", reason: null }]);
+  });
+});
+
+describe("waitOf when a row cannot be read", () => {
+  test("returns no wait, so that the review stays the person's turn", () => {
+    const wait = progress({ throws: true }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("hands the error to onError", () => {
+    const errors: unknown[] = [];
+
+    progress({ throws: true, onError: (error) => errors.push(error) }).waitOf(
+      REVIEW,
+    );
+
+    expect(errors).toHaveLength(1);
+  });
+});
+
+describe("waitOf before the hand-off is decided", () => {
+  const undecided = (options: Undecided) =>
+    progress({ handoff: null, undecided: options }).waitOf(REVIEW);
+
+  test("waits while the post is not settled", () => {
+    expect(undecided({ post: null })).toBe("handoff_pending");
+  });
+
+  test("waits while the origin item is busy", () => {
+    expect(undecided({ post: "posted", originStatus: "running" })).toBe(
+      "handoff_pending",
+    );
+  });
+
+  test("does not wait when the hand-off would be refused", () => {
+    expect(undecided({ post: "posted", trusted: false })).toBeNull();
+  });
+
+  test("does not wait when the records let the hand-off go on to GitHub", () => {
+    expect(undecided({ post: "posted" })).toBeNull();
+  });
+
+  test.each(["posted_draft", "waiting_pending_review"] as const)(
+    "does not wait for a post that a person has to settle (%s)",
+    (post) => {
+      expect(undecided({ post })).toBeNull();
+    },
+  );
+
+  test("does not wait when no run is waiting to be decided", () => {
+    expect(progress({ handoff: null }).waitOf(REVIEW)).toBeNull();
+  });
+
+  test("does not wait while the review is off, because no round runs", () => {
+    const wait = progress({
+      handoff: null,
+      undecided: { post: null },
+      settings: { pullRequestReview: false },
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+
+  test("does not wait when the setting refuses the hand-off", () => {
+    const wait = progress({
+      handoff: null,
+      undecided: { post: null },
+      settings: { reviewFindingFix: false },
+    }).waitOf(REVIEW);
+
+    expect(wait).toBeNull();
+  });
+});

@@ -150,6 +150,7 @@ function listRuns(
     reviewPosts: { listByWorkItem: () => reviewViews },
     handoffs: { listByWorkItem: () => new Map() },
     fixRereviews: { listByWorkItem: () => fixRereviews },
+    findingFixes: { findingsOf: () => [] },
     fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
     inputRequests: { listByWorkItem: () => stops },
@@ -157,6 +158,53 @@ function listRuns(
     clock: { now: () => NOW },
   });
 }
+
+describe("createListRuns and the findings that were handed off", () => {
+  function listWith(outcome: "handed_off" | "limit_reached" | null) {
+    return createListRuns({
+      runs: {
+        listByWorkItem: () => [RUN],
+        closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
+      },
+      changeRequests: { listStartedByWorkItem: () => [] },
+      posts: { listByWorkItem: () => [] },
+      reviewPosts: { listByWorkItem: () => new Map() },
+      handoffs: {
+        listByWorkItem: () =>
+          outcome === null
+            ? new Map()
+            : new Map([[RUN.id, { outcome, findingCount: 1, decidedAt: NOW }]]),
+      },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      findingFixes: {
+        findingsOf: (runId) =>
+          runId === RUN.id
+            ? [{ index: 0, status: "declined", reason: "Not needed." }]
+            : [],
+      },
+      fixRereviewWaits: { reasonOf: () => undefined },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      inputRequests: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
+    });
+  }
+
+  test("adds the state of each finding to a run that handed them off", () => {
+    expect(listWith("handed_off")("item-1")?.[0]?.findingFixes).toEqual([
+      { index: 0, status: "declined", reason: "Not needed." },
+    ]);
+  });
+
+  test("adds no state to a run whose hand-off was refused", () => {
+    expect(listWith("limit_reached")("item-1")?.[0]?.findingFixes).toEqual([]);
+  });
+
+  test("adds no state to a run that was not decided", () => {
+    expect(listWith(null)("item-1")?.[0]?.findingFixes).toEqual([]);
+  });
+});
 
 describe("createListRuns and the re-review after a fix", () => {
   function rereviewOf(
@@ -234,6 +282,7 @@ describe("createListRuns", () => {
         continuesInputRequest: null,
         reviewPost: null,
         handoff: null,
+        findingFixes: [],
         fixRereview: null,
       },
     ]);
@@ -251,6 +300,7 @@ describe("createListRuns", () => {
       reviewPosts: { listByWorkItem: () => new Map() },
       handoffs: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
+      findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
       inputRequests: { listByWorkItem: () => [] },

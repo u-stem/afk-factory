@@ -5,6 +5,7 @@ import {
   abnormalSectionNote,
   groupWorkItems,
   isFinished,
+  listedStatusOf,
   sectionFactory,
   sectionNote,
 } from "@/shared/work-item-sections";
@@ -105,6 +106,47 @@ describe("groupWorkItems", () => {
       expect(sections).toEqual([{ id: "todo", items: [item("b", "todo")] }]);
     },
   );
+});
+
+describe("groupWorkItems for a review that waits for the fix of its findings", () => {
+  test("puts the review in the running section, not in the section of the reported items", () => {
+    const waiting = {
+      ...item("waiting", "reported"),
+      findingFixWait: "fix_running" as const,
+    };
+    const settled = { ...item("settled", "reported"), findingFixWait: null };
+
+    const sections = groupWorkItems([waiting, settled]);
+
+    expect(sections).toEqual([
+      { id: "in_review", items: [settled] },
+      { id: "running", items: [waiting] },
+    ]);
+  });
+});
+
+describe("listedStatusOf", () => {
+  test("keeps the status of a reported item that waits for nothing", () => {
+    expect(listedStatusOf({ status: "reported", findingFixWait: null })).toBe(
+      "reported",
+    );
+  });
+
+  test("keeps the status of an item that has no such field", () => {
+    expect(listedStatusOf({ status: "reported" })).toBe("reported");
+  });
+
+  test("puts a reported review that waits for the fix among the running items", () => {
+    expect(
+      listedStatusOf({ status: "reported", findingFixWait: "fix_queued" }),
+    ).toBe("running");
+  });
+
+  test("keeps the status of an item that is not reported", () => {
+    expect(
+      listedStatusOf({ status: "todo", findingFixWait: "fix_queued" }),
+    ).toBe("todo");
+  });
 });
 
 describe("isFinished", () => {

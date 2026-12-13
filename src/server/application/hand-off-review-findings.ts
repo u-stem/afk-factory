@@ -1,4 +1,5 @@
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
+import { handoffVerdictFromRecords } from "@/server/application/handoff-record-verdict";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
@@ -30,8 +31,6 @@ import {
 import {
   type HandoffRefusal,
   judgeHandoffFromPullRequest,
-  judgeHandoffFromRecords,
-  postStandingForHandoff,
 } from "@/server/domain/review-handoff";
 
 export type HandOffReviewFindings = () => Promise<void>;
@@ -94,41 +93,7 @@ export function createHandOffReviewFindings(deps: {
     candidate: HandoffCandidate,
     settings: FactorySettings,
   ) {
-    const item = deps.workItems.findById(candidate.reviewItemId);
-    // 項目が消えていれば、判断しない。次の回は、候補に挙がらない。
-    if (item === undefined) return undefined;
-    const target = deps.pullRequests.findByWorkItem(candidate.reviewItemId);
-    const origin = deps.origins.originForHandoff(
-      target,
-      candidate.reviewItemId,
-    );
-    return {
-      item,
-      origin,
-      verdict: judgeHandoffFromRecords({
-        report: candidate.report,
-        settings: { reviewFindingFix: settings.reviewFindingFix },
-        reviewStatus: item.status,
-        origin:
-          origin === null
-            ? null
-            : {
-                verified: origin.verified,
-                current: origin.current,
-                status: origin.item.status,
-                kind: origin.item.kind,
-              },
-        trusted: candidate.trusted,
-        ageMs: deps.clock.now().getTime() - candidate.finishedAt.getTime(),
-        post: postStandingForHandoff(
-          candidate.post,
-          settings.pullRequestReviewPosting,
-        ),
-        rounds: candidate.rounds,
-        lastPushedSha:
-          origin === null ? null : deps.runs.lastPushedSha(origin.originRunId),
-      }),
-    };
+    return handoffVerdictFromRecords(deps, candidate, settings);
   }
 
   function refuse(candidate: HandoffCandidate, reason: HandoffRefusal): void {

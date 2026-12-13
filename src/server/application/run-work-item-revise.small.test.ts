@@ -52,6 +52,7 @@ import type {
   CommitLeakFinding,
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import type { FindingLabel } from "@/server/domain/pull-request-review";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -2171,27 +2172,28 @@ describe("a revision run", () => {
 
   describe("a request that holds review findings", () => {
     // レビューの指摘の依頼。指摘は、`reviewedHeadSha` の上で書かれた。
-    function findings(reviewedHeadSha: string): ChangeRequest {
+    function findings(
+      reviewedHeadSha: string,
+      labels: readonly FindingLabel[] = ["imo"],
+    ): ChangeRequest {
       return {
         ...REQUEST,
-        entries: [
-          {
-            id: "entry-f",
-            kind: "review_finding",
-            github: null,
-            finding: {
-              reviewRunId: "run-review",
-              index: 0,
-              reviewedHeadSha,
-              label: "imo",
-              path: "src/a.ts",
-              line: 3,
-              title: "Reads twice",
-            },
-            body: "The second read can be stale.",
-            reply: null,
+        entries: labels.map((label, index) => ({
+          id: `entry-f${index}`,
+          kind: "review_finding",
+          github: null,
+          finding: {
+            reviewRunId: "run-review",
+            index,
+            reviewedHeadSha,
+            label,
+            path: "src/a.ts",
+            line: 3,
+            title: "Reads twice",
           },
-        ],
+          body: "The second read can be stale.",
+          reply: null,
+        })),
       };
     }
     const FINDINGS = findings(REMOTE_HEAD);
@@ -2260,20 +2262,7 @@ describe("a revision run", () => {
     });
 
     describe("when every finding is a question", () => {
-      const QUESTIONS: ChangeRequest = {
-        ...FINDINGS,
-        entries: [0, 1].map((index) => {
-          const [entry] = FINDINGS.entries;
-          if (entry === undefined || entry.finding === undefined) {
-            throw new Error("the request has a finding entry");
-          }
-          return {
-            ...entry,
-            id: `entry-q${index}`,
-            finding: { ...entry.finding, index, label: "q" },
-          };
-        }),
-      };
+      const QUESTIONS = findings(REMOTE_HEAD, ["q", "q"]);
       const answers: EntryReplyDraft[] = [1, 2].map((entry) => ({
         entry,
         kind: "answer",

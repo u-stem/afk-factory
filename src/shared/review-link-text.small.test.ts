@@ -2,6 +2,40 @@ import { describe, expect, test } from "bun:test";
 
 import { reviewStateText } from "@/shared/review-link-text";
 
+describe("reviewStateText for a review that waits for the factory", () => {
+  test.each([
+    ["handoff_pending", "指摘を渡す待ち"],
+    ["fix_queued", "指摘の修正待ち"],
+    ["fix_usage_threshold", "指摘の修正待ち"],
+    ["fix_usage_limit", "指摘の修正待ち"],
+    ["fix_running", "指摘を修正中"],
+    ["rereview_pending", "再レビュー待ち"],
+  ] as const)(
+    "says what it waits for instead of the state (%s)",
+    (wait, text) => {
+      expect(
+        reviewStateText({
+          status: "reported",
+          findingCount: 5,
+          rereviewPending: false,
+          findingFixWait: wait,
+        }),
+      ).toBe(text);
+    },
+  );
+
+  test("keeps the state of a review that waits for nothing", () => {
+    expect(
+      reviewStateText({
+        status: "reported",
+        findingCount: 5,
+        rereviewPending: false,
+        findingFixWait: null,
+      }),
+    ).toBe("確認待ち・指摘 5 件");
+  });
+});
+
 describe("reviewStateText", () => {
   test("says the number of findings of a review that waits for a person", () => {
     expect(

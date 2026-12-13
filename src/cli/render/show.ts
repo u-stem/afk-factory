@@ -13,6 +13,10 @@ import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
+  FINDING_DECLINE_REASON_LABEL,
+  FINDING_FIX_LABELS,
+} from "@/shared/finding-fix-text";
+import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
 } from "@/shared/input-request-text";
@@ -691,15 +695,27 @@ type ReviewReport = NonNullable<Safe<Run>["reviewReport"]>;
 function reviewLines(
   report: ReviewReport,
   post: Safe<Run>["reviewPost"],
+  fixes: Safe<Run>["findingFixes"],
   env: RenderEnv,
 ): string[] {
   const { style } = env;
-  const findings = report.findings.flatMap((finding, index) => [
-    ...(index === 0 ? [] : [""]),
-    `  ${index + 1}. ${style.dim(`${REVIEW_FINDING_LABEL_TEXT[finding.label]} · ${toOneLine(findingLocationText(finding))}`)}`,
-    ...(finding.title === "" ? [] : [`     ${toOneLine(finding.title)}`]),
-    ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
-  ]);
+  const findings = report.findings.flatMap((finding, index) => {
+    const fix = fixes.find((entry) => entry.index === index);
+    const place = `${REVIEW_FINDING_LABEL_TEXT[finding.label]} · ${toOneLine(findingLocationText(finding))}`;
+    return [
+      ...(index === 0 ? [] : [""]),
+      `  ${index + 1}. ${style.dim(fix === undefined ? place : `${place} · ${FINDING_FIX_LABELS[fix.status]}`)}`,
+      ...(finding.title === "" ? [] : [`     ${toOneLine(finding.title)}`]),
+      ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
+      // 見送った理由は、修正の実行が書いた文なので、線を付けて出す。
+      ...(fix?.reason == null
+        ? []
+        : [
+            `     ${style.dim(`${FINDING_DECLINE_REASON_LABEL}(引用)`)}`,
+            ...bordered(fix.reason, "", env),
+          ]),
+    ];
+  });
   return [
     `  ${reviewModeText(report)}`,
     // 動かさなかった理由は、エージェントが書いた文を含む。方式の行には混ぜず、線を付けて別に出す。
@@ -798,7 +814,7 @@ function resultLines(
     return [
       heading,
       when,
-      ...reviewLines(run.reviewReport, run.reviewPost, env),
+      ...reviewLines(run.reviewReport, run.reviewPost, run.findingFixes, env),
       ...(detail.confirmRunId === null
         ? []
         : [

@@ -1,4 +1,5 @@
 import type { Factory, WorkItemStatus } from "@/shared/api-types";
+import type { FindingFixWait } from "@/shared/finding-fix-text";
 
 /** 要対応、自動、保留のタブの、状態ごとの区切り。 */
 export type SectionId =
@@ -113,6 +114,24 @@ const SECTION_OF = {
 } as const satisfies Record<WorkItemStatus, SectionId | undefined>;
 
 /**
+ * 一覧が、項目を置く状態を答える。タブと区切りは、この状態で決める。
+ *
+ * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではない。ファクトリーが進めているので、進行中に置く。
+ * 待っているかは、サーバーが決める(`findingFixWait`)。人の出番の通知も、同じ答えで決める。
+ * ほかの項目は、自分の状態に置く。
+ *
+ * @param item 項目の状態と、指摘の修正を待っているか。
+ */
+export function listedStatusOf(item: {
+  readonly status: WorkItemStatus;
+  readonly findingFixWait?: FindingFixWait | null | undefined;
+}): WorkItemStatus {
+  return item.status === "reported" && item.findingFixWait != null
+    ? "running"
+    : item.status;
+}
+
+/**
  * 状態が並ぶ区切りを答える。
  *
  * @param status 項目の状態。
@@ -140,11 +159,18 @@ export function isFinished(status: WorkItemStatus): boolean {
  * @param items 一覧の並び順の項目。
  * @returns 区切りと、その中の項目。各区切りの中は、一覧の並び順のまま。
  */
-export function groupWorkItems<T extends { readonly status: WorkItemStatus }>(
+export function groupWorkItems<
+  T extends {
+    readonly status: WorkItemStatus;
+    readonly findingFixWait?: FindingFixWait | null | undefined;
+  },
+>(
   items: readonly T[],
 ): readonly { readonly id: SectionId; readonly items: readonly T[] }[] {
   return SECTION_ORDER.flatMap((id) => {
-    const inSection = items.filter((item) => sectionOf(item.status) === id);
+    const inSection = items.filter(
+      (item) => sectionOf(listedStatusOf(item)) === id,
+    );
     return inSection.length === 0 ? [] : [{ id, items: inSection }];
   });
 }

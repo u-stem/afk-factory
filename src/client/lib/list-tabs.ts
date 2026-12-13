@@ -1,6 +1,11 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { WorkItemStatus } from "@/shared/api-types";
-import { SECTION_ORDER, type SectionId } from "@/shared/work-item-sections";
+import type { FindingFixWait } from "@/shared/finding-fix-text";
+import {
+  listedStatusOf,
+  SECTION_ORDER,
+  type SectionId,
+} from "@/shared/work-item-sections";
 
 /**
  * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
@@ -42,13 +47,22 @@ const TAB_OF_STATUS = {
   canceled: "done",
 } as const satisfies Record<WorkItemStatus, ListTab>;
 
+/** 項目が並ぶタブを決める材料。 */
+type TabItem = {
+  readonly status: WorkItemStatus;
+  /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
+  readonly findingFixWait?: FindingFixWait | null | undefined;
+};
+
 /**
- * 項目の状態から、その項目が並ぶタブを決める。
+ * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
- * @param status 項目の状態。
+ * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`listedStatusOf`)。
+ *
+ * @param item 項目の状態と、指摘の修正を待っているか。
  */
-export function tabOfStatus(status: WorkItemStatus): ListTab {
-  return TAB_OF_STATUS[status];
+export function tabOfItem(item: TabItem): ListTab {
+  return TAB_OF_STATUS[listedStatusOf(item)];
 }
 
 /**
@@ -72,16 +86,13 @@ export type TabCounts = Readonly<Record<SectionTab, number>>;
  * @param productId 数えるプロダクトの ID(効いているプロダクトで比べる)。undefined なら絞らない。
  */
 export function tabCounts(
-  items: readonly {
-    readonly status: WorkItemStatus;
-    readonly productId: string | null;
-  }[],
+  items: readonly (TabItem & { readonly productId: string | null })[],
   productId: string | undefined,
 ): TabCounts {
   const counts = { attention: 0, auto: 0, held: 0 };
   for (const item of items) {
     if (productId !== undefined && item.productId !== productId) continue;
-    const tab = tabOfStatus(item.status);
+    const tab = tabOfItem(item);
     if (tab !== "done") counts[tab] += 1;
   }
   return counts;
@@ -140,10 +151,9 @@ export function bareRedirectTab(
     readonly status: string;
     readonly loaderData?:
       | {
-          readonly items: readonly {
-            readonly status: WorkItemStatus;
+          readonly items: readonly (TabItem & {
             readonly productId: string | null;
-          }[];
+          })[];
         }
       | undefined;
   },
@@ -188,13 +198,13 @@ export function tabPath(tab: ListTab, base = ""): string {
 }
 
 /**
- * 状態の項目が並ぶタブのパスを作る。詳細の「戻る」の、上の階層に使う。
+ * 項目が並ぶタブのパスを作る。詳細の「戻る」の、上の階層に使う。
  *
- * @param status 項目の状態。
+ * @param item 項目の状態と、指摘の修正を待っているか。
  * @param base 一覧の根のパス。全体の一覧は空、プロダクトのページは `/products/<ID>`。
  */
-export function listPathOfStatus(status: WorkItemStatus, base = ""): string {
-  return tabPath(tabOfStatus(status), base);
+export function listPathOfItem(item: TabItem, base = ""): string {
+  return tabPath(tabOfItem(item), base);
 }
 
 /**
