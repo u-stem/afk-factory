@@ -35,14 +35,20 @@ type ChangeTableColumn = {
   readonly width: number;
 };
 
+/** 「変更」のタブの表の値1つ。 */
+type ChangeTableCell = {
+  readonly id: string;
+  readonly text: string;
+};
+
 /** 「変更」のタブの表の行。 */
 type ChangeTableRow = {
   readonly id: string;
   readonly label: string;
   /** 変更の要約の記録がない行か。控えめに出す。 */
   readonly unrecorded: boolean;
-  /** 列と同じ順の値。 */
-  readonly cells: readonly string[];
+  /** 列と同じ順の値。`id` は、その値の列の `id` である。 */
+  readonly cells: readonly ChangeTableCell[];
 };
 
 /** 「変更」のタブの表1つ。 */
@@ -71,10 +77,10 @@ const SIZE_ROW_HEADER = "大きさ";
 // 割合の列は、名前に「割合」を付けない。値の形(「67%（8 / 12）」)が、割合だと言うため。
 const PULL_REQUEST_COLUMNS: readonly ChangeTableColumn[] = [
   { id: "pullRequestCount", label: "PR", width: 4 },
-  { id: "mergedCount", label: "マージ", width: 4.5 },
+  { id: "mergedCount", label: "マージ", width: 4 },
   { id: "mergedUntouched", label: METRIC_LABELS.mergedUntouched, width: 10 },
-  { id: "revertedMerges", label: "revert", width: 7.5 },
-  { id: "laterDefects", label: "後からの不具合", width: 7.5 },
+  { id: "revertedMerges", label: "revert", width: 10 },
+  { id: "laterDefects", label: "後からの不具合", width: 10 },
 ];
 
 const REVIEW_COLUMNS: readonly ChangeTableColumn[] = [
@@ -84,25 +90,29 @@ const REVIEW_COLUMNS: readonly ChangeTableColumn[] = [
   { id: "withMust", label: reviewWithMustTileLabel(), width: 11 },
 ];
 
-function pullRequestCells(group: PullRequestGroup): readonly string[] {
+function pullRequestCells(group: PullRequestGroup): readonly ChangeTableCell[] {
   return [
-    String(group.pullRequestCount),
-    String(group.mergedCount),
-    ratioRowText(group.mergedUntouched),
-    ratioRowText(group.revertedMerges),
-    ratioRowText(group.laterDefects),
+    { id: "pullRequestCount", text: String(group.pullRequestCount) },
+    { id: "mergedCount", text: String(group.mergedCount) },
+    { id: "mergedUntouched", text: ratioRowText(group.mergedUntouched) },
+    { id: "revertedMerges", text: ratioRowText(group.revertedMerges) },
+    { id: "laterDefects", text: ratioRowText(group.laterDefects) },
   ];
 }
 
 // 1回あたりの指摘は、指摘について何か言えるレビューの数で割る。その数が 0 なら、出せない。
-function reviewCells(group: ReviewGroup): readonly string[] {
+function reviewCells(group: ReviewGroup): readonly ChangeTableCell[] {
   return [
-    String(group.count),
-    usdText(group.costUsdPerReview),
-    group.findingReviewCount === 0
-      ? METRIC_NONE_TEXT
-      : averageText(group.findingTotal / group.findingReviewCount),
-    ratioRowText(group.withMust),
+    { id: "count", text: String(group.count) },
+    { id: "costUsdPerReview", text: usdText(group.costUsdPerReview) },
+    {
+      id: "findingsPerReview",
+      text:
+        group.findingReviewCount === 0
+          ? METRIC_NONE_TEXT
+          : averageText(group.findingTotal / group.findingReviewCount),
+    },
+    { id: "withMust", text: ratioRowText(group.withMust) },
   ];
 }
 

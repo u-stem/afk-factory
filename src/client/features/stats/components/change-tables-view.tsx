@@ -30,15 +30,12 @@ function ChangeTableView({ table }: { table: ChangeTable }) {
   const captionId = useId();
   return (
     <StatsSection title={table.title}>
-      {/* 狭い幅では、表だけを箱の中で横にスクロールさせ、ページの幅は動かさない。箱は、あふれている間だけ、領域の名前と止まり先を持つ(`watchTableOverflow`)。 */}
-      <div
-        ref={watchTableOverflow}
-        aria-labelledby={captionId}
-        className="scroll-shadow-x overflow-x-auto"
-      >
+      {/* 狭い幅では、表だけを箱の中で横にスクロールさせ、ページの幅は動かさない。箱は、あふれている間だけ、領域の役割と、表題を指す名前と、止まり先を持つ(`watchTableOverflow`)。 */}
+      <div ref={watchTableOverflow} className="scroll-shadow-x overflow-x-auto">
+        {/* 見出しの行は、上の余白を、下の余白より広く取る。最後の行の下の余白だけを詰める(`tbody` の中に限る)。見出しの字が、最初の行の線に付かないようにするため。 */}
         {/* 行の間の線は、セルに引く。`border-collapse` では、横にスクロールしたとき、名前の列の線が置いていかれる。 */}
         {/* 列の幅は、列ごとに決める(`table-fixed`)。同じ種類の表が、列の位置をそろえる。幅の合計より狭い所では、箱の中で横にスクロールする。 */}
-        <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums [&_tr:last-child>*]:pb-0">
+        <table className="w-full table-fixed border-separate border-spacing-0 text-sm tabular-nums [&_tbody_tr:last-child>*]:pb-0">
           <colgroup>
             <col className={LABEL_WIDTH[table.labelWidth]} />
             {table.columns.map((column) => (
@@ -82,17 +79,17 @@ function ChangeTableView({ table }: { table: ChangeTable }) {
                 >
                   {row.label}
                 </th>
-                {row.cells.map((cell, index) => (
+                {row.cells.map((cell) => (
                   <td
-                    key={table.columns[index]?.id}
+                    key={cell.id}
                     className={cn(
                       CELL_GAP,
                       "border-t border-border/60 py-2 text-right whitespace-nowrap [font-feature-settings:'halt']",
-                      (row.unrecorded || cell === METRIC_NONE_TEXT) &&
+                      (row.unrecorded || cell.text === METRIC_NONE_TEXT) &&
                         "text-muted-foreground",
                     )}
                   >
-                    {cell}
+                    {cell.text}
                   </td>
                 ))}
               </tr>

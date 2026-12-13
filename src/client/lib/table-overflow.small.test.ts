@@ -53,6 +53,45 @@ describe("applyOverflowAttributes", () => {
     });
   });
 
+  test("names an overflowing box after the caption of its table", () => {
+    const box = attributeBox();
+
+    applyOverflowAttributes(box, true, "caption-1");
+
+    expect(Object.fromEntries(box.attributes)).toEqual({
+      role: "region",
+      "aria-labelledby": "caption-1",
+      tabindex: "0",
+    });
+  });
+
+  test("lets the caption replace a name set before", () => {
+    const box = attributeBox();
+    applyOverflowAttributes(box, true);
+
+    applyOverflowAttributes(box, true, "caption-1");
+
+    expect(box.attributes.has("aria-label")).toBe(false);
+  });
+
+  test("goes back to the plain name when the caption goes away", () => {
+    const box = attributeBox();
+    applyOverflowAttributes(box, true, "caption-1");
+
+    applyOverflowAttributes(box, true);
+
+    expect(box.attributes.has("aria-labelledby")).toBe(false);
+  });
+
+  test("takes the name off with the region once the box stops overflowing", () => {
+    const box = attributeBox();
+    applyOverflowAttributes(box, true, "caption-1");
+
+    applyOverflowAttributes(box, false, "caption-1");
+
+    expect([...box.attributes]).toEqual([]);
+  });
+
   test("gives a box that does not overflow no attribute", () => {
     const box = attributeBox();
 
@@ -121,6 +160,7 @@ describe("watchTableOverflow", () => {
     scrollWidth: number;
     clientWidth: number;
     child: object | null;
+    captionId?: string;
   }) {
     const attributes = attributeBox();
     const box = {
@@ -128,6 +168,9 @@ describe("watchTableOverflow", () => {
       scrollWidth: init.scrollWidth,
       clientWidth: init.clientWidth,
       firstElementChild: init.child,
+      // 表題を探す。`id` のない表題は、ないものとして扱う。
+      querySelector: () =>
+        init.captionId === undefined ? null : { id: init.captionId },
     };
     return { box, attributes: attributes.attributes };
   }
@@ -151,6 +194,28 @@ describe("watchTableOverflow", () => {
     });
 
     expect(attributes.get("role")).toBe("region");
+  });
+
+  test("names the box after the caption of its table", () => {
+    const { attributes } = watch({
+      scrollWidth: 900,
+      clientWidth: 600,
+      child: {},
+      captionId: "caption-1",
+    });
+
+    expect(attributes.get("aria-labelledby")).toBe("caption-1");
+  });
+
+  test("names the box plainly when the caption has no id", () => {
+    const { attributes } = watch({
+      scrollWidth: 900,
+      clientWidth: 600,
+      child: {},
+      captionId: "",
+    });
+
+    expect(attributes.get("aria-label")).toBe("表");
   });
 
   test("leaves the box bare when it does not overflow", () => {

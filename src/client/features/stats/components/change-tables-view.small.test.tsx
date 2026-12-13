@@ -49,10 +49,16 @@ describe("ChangeTables", () => {
     expect(render()).toContain(">変更の印（PR）</caption>");
   });
 
-  test("names the scroll box by the caption", () => {
-    const html = render();
-    const id = html.match(/<caption id="([^"]+)"/)?.[1];
-    expect(html).toContain(`aria-labelledby="${id}"`);
+  test("gives the caption an id for the scroll box to be named by", () => {
+    expect(render()).toMatch(/<caption id="[^"]+"/);
+  });
+
+  test("leaves the name of the scroll box to the overflow watcher", () => {
+    expect(render()).toContain('<div class="scroll-shadow-x overflow-x-auto">');
+  });
+
+  test("keeps the padding under the header cells", () => {
+    expect(render()).toContain("pt-3 pb-2");
   });
 
   test("gives every column header a scope", () => {
@@ -124,6 +130,6 @@ describe("ChangeTables", () => {
   });
 
   test("leaves the bottom of the last row without padding", () => {
-    expect(render()).toContain("[&amp;_tr:last-child&gt;*]:pb-0");
+    expect(render()).toContain("[&amp;_tbody_tr:last-child&gt;*]:pb-0");
   });
 });

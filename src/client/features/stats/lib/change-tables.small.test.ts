@@ -78,6 +78,20 @@ describe("the label column", () => {
   });
 });
 
+describe("the cells of a row", () => {
+  test("are in the order of the columns, each with the id of its column", () => {
+    expect(
+      changeTables(metrics()).every((item) =>
+        item.rows.every(
+          (row) =>
+            row.cells.map((cell) => cell.id).join() ===
+            item.columns.map((column) => column.id).join(),
+        ),
+      ),
+    ).toBe(true);
+  });
+});
+
 describe("the widths of the columns", () => {
   test("are the same in the two tables of the pull requests, so the columns line up", () => {
     expect(
@@ -113,26 +127,18 @@ describe("the pull request size table", () => {
         bySize: SIZES_WITH_PULL_REQUESTS,
       },
     });
-    expect(table(source, "pullRequestSize").rows[0]?.cells).toEqual([
-      "7",
-      "6",
-      "67%（4 / 6）",
-      "0%（0 / 6）",
-      "1 / 3",
-    ]);
+    expect(
+      table(source, "pullRequestSize").rows[0]?.cells.map((cell) => cell.text),
+    ).toEqual(["7", "6", "67%（4 / 6）", "0%（0 / 6）", "1 / 3"]);
   });
 
   test("writes a dash for a ratio without a denominator", () => {
     const source = withChanges({
       pullRequests: { bySize: SIZES_WITH_PULL_REQUESTS },
     });
-    expect(table(source, "pullRequestSize").rows[4]?.cells).toEqual([
-      "2",
-      "2",
-      "—",
-      "—",
-      "—",
-    ]);
+    expect(
+      table(source, "pullRequestSize").rows[4]?.cells.map((cell) => cell.text),
+    ).toEqual(["2", "2", "—", "—", "—"]);
   });
 
   test("marks only the unrecorded row", () => {
@@ -186,9 +192,11 @@ describe("the pull request flag table", () => {
         },
       },
     });
-    expect(table(source, "pullRequestFlag").rows[1]?.cells.slice(0, 2)).toEqual(
-      ["5", "4"],
-    );
+    expect(
+      table(source, "pullRequestFlag")
+        .rows[1]?.cells.slice(0, 2)
+        .map((cell) => cell.text),
+    ).toEqual(["5", "4"]);
   });
 
   test("marks only the unrecorded row", () => {
@@ -231,20 +239,14 @@ describe("the review size table", () => {
         },
       },
     });
-    expect(table(source, "reviewSize").rows[2]?.cells).toEqual([
-      "12",
-      "$1.23",
-      "1.5",
-      "50%（3 / 6）",
-    ]);
+    expect(
+      table(source, "reviewSize").rows[2]?.cells.map((cell) => cell.text),
+    ).toEqual(["12", "$1.23", "1.5", "50%（3 / 6）"]);
   });
 
   test("writes a dash for the findings per review when no review can tell", () => {
-    expect(table(metrics(), "reviewSize").rows[0]?.cells).toEqual([
-      "0",
-      "—",
-      "—",
-      "—",
-    ]);
+    expect(
+      table(metrics(), "reviewSize").rows[0]?.cells.map((cell) => cell.text),
+    ).toEqual(["0", "—", "—", "—"]);
   });
 });
