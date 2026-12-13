@@ -1,9 +1,157 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  isEditedByNonUser,
+  isForeignHead,
   isTrustedAssociation,
   isTrustedAuthor,
+  isTrustedItemAuthor,
+  trustedAssociationsText,
 } from "@/server/domain/agent-github";
+
+describe("trustedAssociationsText", () => {
+  test("lists the trusted associations for a sentence", () => {
+    expect(trustedAssociationsText()).toBe("OWNER, MEMBER or COLLABORATOR");
+  });
+});
+
+describe("isTrustedItemAuthor", () => {
+  const BASE = {
+    author: "alice",
+    authorType: "User",
+    authorAssociation: "MEMBER",
+    viewerDidAuthor: false,
+  };
+
+  test("trusts a user with a trusted association", () => {
+    expect(isTrustedItemAuthor(BASE)).toBe(true);
+  });
+
+  test.each(["OWNER", "COLLABORATOR"])("trusts a user of %s", (value) => {
+    expect(isTrustedItemAuthor({ ...BASE, authorAssociation: value })).toBe(
+      true,
+    );
+  });
+
+  test.each(["NONE", "CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", null])(
+    "does not trust a user whose association is %p",
+    (value) => {
+      expect(isTrustedItemAuthor({ ...BASE, authorAssociation: value })).toBe(
+        false,
+      );
+    },
+  );
+
+  test("trusts the user who runs the factory without an association", () => {
+    expect(
+      isTrustedItemAuthor({
+        ...BASE,
+        authorAssociation: "NONE",
+        viewerDidAuthor: true,
+      }),
+    ).toBe(true);
+  });
+
+  test("does not trust a login that only looks like the viewer's", () => {
+    expect(
+      isTrustedItemAuthor({
+        ...BASE,
+        author: "me-2",
+        authorAssociation: "NONE",
+        viewerDidAuthor: false,
+      }),
+    ).toBe(false);
+  });
+
+  test.each(["Bot", "Organization", "Mannequin", "Something", null])(
+    "does not trust an account of type %p even with a trusted association",
+    (authorType) => {
+      expect(isTrustedItemAuthor({ ...BASE, authorType })).toBe(false);
+    },
+  );
+
+  test("does not trust a deleted author even with a trusted association", () => {
+    expect(isTrustedItemAuthor({ ...BASE, author: null })).toBe(false);
+  });
+});
+
+describe("isEditedByNonUser", () => {
+  test("is false when nobody edited", () => {
+    expect(isEditedByNonUser(null)).toBe(false);
+  });
+
+  test("is false when a user edited", () => {
+    expect(isEditedByNonUser("User")).toBe(false);
+  });
+
+  test.each(["Bot", "Organization", "Mannequin", "Unknown"])(
+    "is true when an account of type %s edited",
+    (type) => {
+      expect(isEditedByNonUser(type)).toBe(true);
+    },
+  );
+});
+
+describe("isForeignHead", () => {
+  const OWNERS = { author: "alice", viewerLogin: "me" };
+
+  test("is false for a branch in the repository of the pull request", () => {
+    expect(
+      isForeignHead({ isCrossRepository: false, headOwner: "acme" }, OWNERS),
+    ).toBe(false);
+  });
+
+  test("is false for a fork owned by the author", () => {
+    expect(
+      isForeignHead({ isCrossRepository: true, headOwner: "alice" }, OWNERS),
+    ).toBe(false);
+  });
+
+  test("is false for a fork owned by the user", () => {
+    expect(
+      isForeignHead({ isCrossRepository: true, headOwner: "me" }, OWNERS),
+    ).toBe(false);
+  });
+
+  test("compares the owner without regard to case", () => {
+    expect(
+      isForeignHead({ isCrossRepository: true, headOwner: "ALICE" }, OWNERS),
+    ).toBe(false);
+  });
+
+  test("is true for a fork owned by someone else", () => {
+    expect(
+      isForeignHead({ isCrossRepository: true, headOwner: "mallory" }, OWNERS),
+    ).toBe(true);
+  });
+
+  test("is true for a fork owned by an organization", () => {
+    expect(
+      isForeignHead({ isCrossRepository: true, headOwner: "evil-org" }, OWNERS),
+    ).toBe(true);
+  });
+
+  test("is true for a fork whose owner is unknown", () => {
+    expect(
+      isForeignHead({ isCrossRepository: true, headOwner: null }, OWNERS),
+    ).toBe(true);
+  });
+
+  test("is true for a fork when the author account is gone", () => {
+    expect(
+      isForeignHead(
+        { isCrossRepository: true, headOwner: "alice" },
+        { author: null, viewerLogin: "me" },
+      ),
+    ).toBe(true);
+  });
+
+  test("is false for a branch in the repository even when the owner is unknown", () => {
+    expect(
+      isForeignHead({ isCrossRepository: false, headOwner: null }, OWNERS),
+    ).toBe(false);
+  });
+});
 
 describe("isTrustedAssociation", () => {
   test.each(["OWNER", "MEMBER", "COLLABORATOR"])("%s is trusted", (value) => {

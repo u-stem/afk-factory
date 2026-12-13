@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { z } from "zod";
 
 import type {
-  AuthorStanding,
   GithubReader,
   IssueDetail,
-  IssueState,
+  ItemStanding,
   PullRequestCheck,
+  PullRequestContent,
   PullRequestDetail,
-  PullRequestState,
+  PullRequestStanding,
   Viewed,
 } from "@/server/application/ports/github-reader";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -26,12 +26,16 @@ import {
 import {
   ISSUE_AUTHOR_QUERY,
   ISSUE_LIST_QUERY,
+  ISSUE_STATES,
   ISSUE_STATES_OF,
+  LIST_LIMIT_MAX,
   parseIssueList,
+  parseIssueStanding,
   parsePullRequestList,
-  parseStanding,
+  parsePullRequestStanding,
   PULL_REQUEST_AUTHOR_QUERY,
   PULL_REQUEST_LIST_QUERY,
+  PULL_REQUEST_STATES,
   PULL_REQUEST_STATES_OF,
 } from "@/server/infrastructure/gh/gh-reader-graphql";
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
@@ -55,17 +59,9 @@ const NUMBER_NOT_FOUND =
 // PR の URL の末尾。`gh issue view` は PR の番号を渡すと、エラーにせず PR を返すので、URL で見分ける。
 const PULL_REQUEST_URL = /\/pull\/\d+$/;
 
-const PULL_REQUEST_STATES: Readonly<
-  Record<"OPEN" | "CLOSED" | "MERGED", PullRequestState>
-> = { OPEN: "open", CLOSED: "closed", MERGED: "merged" };
-
-const ISSUE_STATES: Readonly<Record<"OPEN" | "CLOSED", IssueState>> = {
-  OPEN: "open",
-  CLOSED: "closed",
-};
-
-// 書いた人。アカウントが消えていると、`author` が null か、`login` が空になる。
-const authorSchema = z
+// `gh --json` が返す、書いた人のログイン名。アカウントが消えていると、`author` が null か、`login` が空になる。
+// ボットは `app/<名前>` で返る。コメントとレビューの書いた人は、ボットにも `app/` が付かず、種類も分からない。
+const ghLoginSchema = z
   .object({ login: z.string().optional() })
   .nullish()
   .transform((author) => {
@@ -89,7 +85,7 @@ const optionalText = z
 // 会話のコメントとレビューの立場。ないか空なら、読めなかったものとして null にする(渡してよい立場に数えない)。
 const commentsSchema = z.array(
   z.object({
-    author: authorSchema,
+    author: ghLoginSchema,
     authorAssociation: optionalText,
     body: z.string(),
     createdAt: z.string(),
@@ -101,7 +97,7 @@ const pullRequestSummaryShape = {
   title: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]),
   isDraft: z.boolean(),
-  author: authorSchema,
+  author: ghLoginSchema,
   headRefName: z.string(),
   baseRefName: z.string(),
   labels: labelsSchema,
@@ -110,9 +106,18 @@ const pullRequestSummaryShape = {
   url: z.string(),
 };
 
-// `optionalText` を小文字にしたもの。GitHub の `conclusion` は大文字で返る。
+// CI の状態と結論は、小文字の英字と `_` だけにする。GitHub の値は大文字で返るので、小文字にしてから確かめる。
+// 形の違う値は、固定の `other` にする。書いた人のワークフローが決める文字列を、件数の欄(`checkCounts`)に通さないため。
+const CHECK_STATE = /^[a-z_]+$/;
+
+function checkState(value: string): string {
+  const lowered = value.toLowerCase();
+  return CHECK_STATE.test(lowered) ? lowered : "other";
+}
+
+// `optionalText` を、`checkState` の形にしたもの。
 const optionalLowercase = optionalText.transform((value) =>
-  value === null ? null : value.toLowerCase(),
+  value === null ? null : checkState(value),
 );
 
 // `statusCheckRollup` は、CheckRun(`name`、`status`、`conclusion`)と、
@@ -127,7 +132,7 @@ const checkSchema = z.discriminatedUnion("__typename", [
     })
     .transform((check): PullRequestCheck => ({
       name: check.name,
-      status: check.status.toLowerCase(),
+      status: checkState(check.status),
       conclusion: check.conclusion,
     })),
   z
@@ -137,7 +142,7 @@ const checkSchema = z.discriminatedUnion("__typename", [
       state: z.string(),
     })
     .transform((status): PullRequestCheck => {
-      const state = status.state.toLowerCase();
+      const state = checkState(status.state);
       const pending = state === "pending" || state === "expected";
       return {
         name: status.context,
@@ -165,7 +170,7 @@ const pullRequestDetailSchema = z.object({
   comments: commentsSchema,
   reviews: z.array(
     z.object({
-      author: authorSchema,
+      author: ghLoginSchema,
       authorAssociation: optionalText,
       state: z.string(),
       body: z.string(),
@@ -179,7 +184,7 @@ const issueDetailSchema = z.object({
   number: z.number().int(),
   title: z.string(),
   state: z.enum(["OPEN", "CLOSED"]),
-  author: authorSchema,
+  author: ghLoginSchema,
   labels: labelsSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -191,18 +196,16 @@ const issueDetailSchema = z.object({
 // `gh issue view` が PR を返したかを見分けるため、URL だけを先に読む。
 const urlOnlySchema = z.object({ url: z.string() });
 
-// `gh pr view` が読んだ中身に、GraphQL が読んだ書いた人の立場を足して、PR の中身にする。
-function toPullRequestDetail(
+// `gh pr view` が読んだ中身を、書いた人の事実を持たない、PR の中身にする。
+function toPullRequestContent(
   raw: z.infer<typeof pullRequestDetailSchema>,
-  authorAssociation: string | null,
-): PullRequestDetail {
+): PullRequestContent {
   return {
     number: raw.number,
     title: raw.title,
     state: PULL_REQUEST_STATES[raw.state],
     draft: raw.isDraft,
     author: raw.author,
-    authorAssociation,
     head: raw.headRefName,
     base: raw.baseRefName,
     labels: raw.labels,
@@ -225,16 +228,24 @@ function toPullRequestDetail(
   };
 }
 
+// 中身に、GraphQL が読んだ、書いた人の事実を足して、PR の中身にする。書いた人は、事実のほうを使う。
+function toPullRequestDetail(
+  raw: z.infer<typeof pullRequestDetailSchema>,
+  standing: PullRequestStanding,
+): PullRequestDetail {
+  return { ...toPullRequestContent(raw), ...standing };
+}
+
+// 同じく、Issue の中身にする。
 function toIssueDetail(
   raw: z.infer<typeof issueDetailSchema>,
-  authorAssociation: string | null,
+  standing: ItemStanding,
 ): IssueDetail {
   return {
     number: raw.number,
     title: raw.title,
     state: ISSUE_STATES[raw.state],
-    author: raw.author,
-    authorAssociation,
+    ...standing,
     labels: raw.labels,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
@@ -259,6 +270,11 @@ const UNEXPECTED: GithubAnswer<never> = {
 
 function isPositiveInteger(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 1;
+}
+
+// 一覧の件数。GraphQL の1回の問い合わせで読める上限(`LIST_LIMIT_MAX`)を超えたら、読まずに断る。
+function isListLimit(value: number): boolean {
+  return isPositiveInteger(value) && value <= LIST_LIMIT_MAX;
 }
 
 /**
@@ -364,18 +380,33 @@ export function createGhReader(options: {
     });
   }
 
-  // PR か Issue を書いた人と、立場を読む。
-  async function readStanding(
-    kind: "pullRequest" | "issue",
+  // PR を書いた人と、ブランチの事実を読む。
+  async function readPullRequestStanding(
     fullName: string,
     number: number,
-  ): Promise<GithubAnswer<Viewed<AuthorStanding> | null>> {
-    const answer = await queryGraphql(
-      kind === "pullRequest" ? PULL_REQUEST_AUTHOR_QUERY : ISSUE_AUTHOR_QUERY,
-      [...repositoryVariables(fullName), "-F", `number=${number}`],
-    );
+  ): Promise<GithubAnswer<Viewed<PullRequestStanding> | null>> {
+    const answer = await queryGraphql(PULL_REQUEST_AUTHOR_QUERY, [
+      ...repositoryVariables(fullName),
+      "-F",
+      `number=${number}`,
+    ]);
     if (!answer.ok) return answer;
-    const standing = parseStanding(kind, answer.value);
+    const standing = parsePullRequestStanding(answer.value);
+    return standing === undefined ? UNEXPECTED : { ok: true, value: standing };
+  }
+
+  // Issue を書いた人の事実を読む。
+  async function readIssueStanding(
+    fullName: string,
+    number: number,
+  ): Promise<GithubAnswer<Viewed<ItemStanding> | null>> {
+    const answer = await queryGraphql(ISSUE_AUTHOR_QUERY, [
+      ...repositoryVariables(fullName),
+      "-F",
+      `number=${number}`,
+    ]);
+    if (!answer.ok) return answer;
+    const standing = parseIssueStanding(answer.value);
     return standing === undefined ? UNEXPECTED : { ok: true, value: standing };
   }
 
@@ -433,7 +464,7 @@ export function createGhReader(options: {
 
   return {
     async listPullRequests(fullName, filter) {
-      if (!isFullName(fullName) || !isPositiveInteger(filter.limit)) {
+      if (!isFullName(fullName) || !isListLimit(filter.limit)) {
         return UNEXPECTED;
       }
       const answer = await queryGraphql(PULL_REQUEST_LIST_QUERY, [
@@ -457,7 +488,7 @@ export function createGhReader(options: {
       // 中身と立場は、続けずに並べて読む。立場が読めなければ、中身も返さない。
       const [detail, standing] = await Promise.all([
         viewPullRequest(fullName, number),
-        readStanding("pullRequest", fullName, number),
+        readPullRequestStanding(fullName, number),
       ]);
       if (!detail.ok) return detail;
       if (detail.value === null) return { ok: true, value: null };
@@ -468,10 +499,7 @@ export function createGhReader(options: {
         ok: true,
         value: {
           viewerLogin: standing.value.viewerLogin,
-          value: toPullRequestDetail(
-            detail.value,
-            standing.value.value.authorAssociation,
-          ),
+          value: toPullRequestDetail(detail.value, standing.value.value),
         },
       };
     },
@@ -482,13 +510,11 @@ export function createGhReader(options: {
       }
       const detail = await viewPullRequest(fullName, number);
       if (!detail.ok) return detail;
-      // 立場は読まない。null は、読んでいないことを表す。
+      // 書いた人の事実は読まない。
       return {
         ok: true,
         value:
-          detail.value === null
-            ? null
-            : toPullRequestDetail(detail.value, null),
+          detail.value === null ? null : toPullRequestContent(detail.value),
       };
     },
 
@@ -496,7 +522,7 @@ export function createGhReader(options: {
       if (!isFullName(fullName) || !isPositiveInteger(number)) {
         return UNEXPECTED;
       }
-      return readStanding("pullRequest", fullName, number);
+      return readPullRequestStanding(fullName, number);
     },
 
     async readPullRequestDiff(fullName, number) {
@@ -511,7 +537,7 @@ export function createGhReader(options: {
     },
 
     async listIssues(fullName, filter) {
-      if (!isFullName(fullName) || !isPositiveInteger(filter.limit)) {
+      if (!isFullName(fullName) || !isListLimit(filter.limit)) {
         return UNEXPECTED;
       }
       const answer = await queryGraphql(ISSUE_LIST_QUERY, [
@@ -546,7 +572,7 @@ export function createGhReader(options: {
           ],
           true,
         ),
-        readStanding("issue", fullName, number),
+        readIssueStanding(fullName, number),
       ]);
       const detail = parseWithMissing(
         judged,
@@ -568,10 +594,7 @@ export function createGhReader(options: {
         ok: true,
         value: {
           viewerLogin: standing.value.viewerLogin,
-          value: toIssueDetail(
-            detail.value,
-            standing.value.value.authorAssociation,
-          ),
+          value: toIssueDetail(detail.value, standing.value.value),
         },
       };
     },

@@ -1,37 +1,47 @@
 import { z } from "zod";
 
 import type {
-  AuthorStanding,
   IssueState,
   IssueSummary,
+  ItemStanding,
+  PullRequestStanding,
   PullRequestState,
   PullRequestSummary,
   Viewed,
 } from "@/server/application/ports/github-reader";
 
-// 一覧と、書いた人の立場を、GraphQL で読む。`gh pr list` と `gh issue list`、`gh pr view` と `gh issue view` の `--json` は、
+// 一覧と、書いた人の事実を、GraphQL で読む。`gh pr list` と `gh issue list`、`gh pr view` と `gh issue view` の `--json` は、
 // PR と Issue 自体の立場(`authorAssociation`)を返さないため(会話のコメントとレビューには、ある)。
-// 立場は、一覧の1回の問い合わせに含める。1件ずつ問い合わせ直さない。
+// 書いた人の事実は、一覧の1回の問い合わせに含める。1件ずつ問い合わせ直さない。
 // 並びは、`gh pr list` と `gh issue list` と同じく、作られた新しい順にする。
 // 外から来た値は、問い合わせの文に埋め込まず、変数に渡す。
+
+/** 1回の問い合わせで読める件数の上限。GraphQL の `first` の上限である。 */
+export const LIST_LIMIT_MAX = 100;
 
 // ユーザーのログイン名は、読み手の印として、どの問い合わせにも含める。書いた人が、ユーザーかを決めるため。
 const VIEWER = "viewer { login }";
 
-// 書いた人。ボットは `__typename` が `Bot` で、`login` に `app/` を付けて、`gh` の `--json` と同じ形にする。
-const AUTHOR = "author { __typename login } authorAssociation";
+// 書いた人と、本文を最後に編集した人。
+// `viewerDidAuthor` は、ユーザーが書いたかを、GitHub が答える。ログイン名の比べ合いで決めない。
+// アカウントの種類(`__typename`)は、`User`、`Bot` などである。
+const ORIGIN =
+  "author { __typename login } authorAssociation viewerDidAuthor editor { __typename login }";
+
+// PR のブランチがあるリポジトリ。フォークかと、その持ち主を読む。
+const HEAD = "isCrossRepository headRepositoryOwner { login }";
 
 /** PR の一覧の問い合わせ。 */
-export const PULL_REQUEST_LIST_QUERY = `query($owner: String!, $name: String!, $first: Int!, $states: [PullRequestState!]) { ${VIEWER} repository(owner: $owner, name: $name) { pullRequests(first: $first, states: $states, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title state isDraft ${AUTHOR} headRefName baseRefName labels(first: 100) { nodes { name } } createdAt updatedAt url } } } }`;
+export const PULL_REQUEST_LIST_QUERY = `query($owner: String!, $name: String!, $first: Int!, $states: [PullRequestState!]) { ${VIEWER} repository(owner: $owner, name: $name) { pullRequests(first: $first, states: $states, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title state isDraft ${ORIGIN} ${HEAD} headRefName baseRefName labels(first: 100) { nodes { name } } createdAt updatedAt url } } } }`;
 
 /** Issue の一覧の問い合わせ。PR は含まない。 */
-export const ISSUE_LIST_QUERY = `query($owner: String!, $name: String!, $first: Int!, $states: [IssueState!]) { ${VIEWER} repository(owner: $owner, name: $name) { issues(first: $first, states: $states, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title state ${AUTHOR} labels(first: 100) { nodes { name } } createdAt updatedAt url } } } }`;
+export const ISSUE_LIST_QUERY = `query($owner: String!, $name: String!, $first: Int!, $states: [IssueState!]) { ${VIEWER} repository(owner: $owner, name: $name) { issues(first: $first, states: $states, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title state ${ORIGIN} labels(first: 100) { nodes { name } } createdAt updatedAt url } } } }`;
 
-/** PR を書いた人と立場の問い合わせ。 */
-export const PULL_REQUEST_AUTHOR_QUERY = `query($owner: String!, $name: String!, $number: Int!) { ${VIEWER} repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${AUTHOR} } } }`;
+/** PR を書いた人とブランチの問い合わせ。 */
+export const PULL_REQUEST_AUTHOR_QUERY = `query($owner: String!, $name: String!, $number: Int!) { ${VIEWER} repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${ORIGIN} ${HEAD} } } }`;
 
-/** Issue を書いた人と立場の問い合わせ。PR の番号では、Issue がないものとして答える。 */
-export const ISSUE_AUTHOR_QUERY = `query($owner: String!, $name: String!, $number: Int!) { ${VIEWER} repository(owner: $owner, name: $name) { issue(number: $number) { ${AUTHOR} } } }`;
+/** Issue を書いた人の問い合わせ。PR の番号では、Issue がないものとして答える。 */
+export const ISSUE_AUTHOR_QUERY = `query($owner: String!, $name: String!, $number: Int!) { ${VIEWER} repository(owner: $owner, name: $name) { issue(number: $number) { ${ORIGIN} } } }`;
 
 /** `PullRequestState` の絞り込みを、GraphQL の `states` にする。 */
 export const PULL_REQUEST_STATES_OF = {
@@ -48,40 +58,73 @@ export const ISSUE_STATES_OF = {
   all: ["OPEN", "CLOSED"],
 } as const;
 
-const PULL_REQUEST_STATES: Readonly<
+/** GitHub の PR の状態を、`PullRequestState` にする。 */
+export const PULL_REQUEST_STATES: Readonly<
   Record<"OPEN" | "CLOSED" | "MERGED", PullRequestState>
 > = { OPEN: "open", CLOSED: "closed", MERGED: "merged" };
 
-const ISSUE_STATES: Readonly<Record<"OPEN" | "CLOSED", IssueState>> = {
+/** GitHub の Issue の状態を、`IssueState` にする。 */
+export const ISSUE_STATES: Readonly<Record<"OPEN" | "CLOSED", IssueState>> = {
   OPEN: "open",
   CLOSED: "closed",
 };
 
 const viewerSchema = z.object({ login: z.string().min(1) });
 
-// 書いた人。アカウントが消えていると null か、`login` が空になる。
-const authorSchema = z
-  .object({ __typename: z.string(), login: z.string() })
-  .nullable()
-  .transform((author) => {
-    if (author === null || author.login === "") return null;
-    return author.__typename === "Bot" ? `app/${author.login}` : author.login;
-  });
+// アカウント。消えたアカウントは、null か、`login` が空になる。
+const actorSchema = z
+  .object({ __typename: z.string().min(1), login: z.string() })
+  .nullable();
+
+// 書いた人。ボットは `__typename` が `Bot` で、`login` に `app/` を付けて、`gh` の `--json` と同じ形にする。
+const authorSchema = actorSchema.transform((author) => {
+  if (author === null || author.login === "") {
+    return { login: null, type: null };
+  }
+  return {
+    login: author.__typename === "Bot" ? `app/${author.login}` : author.login,
+    type: author.__typename,
+  };
+});
+
+// 本文を最後に編集した人。編集がなければ null。種類だけを持つ。
+const editorSchema = actorSchema.transform((editor) =>
+  editor === null ? null : editor.__typename,
+);
 
 // 立場は、GitHub の値のまま持つ。知らない値も、そのまま渡して、判断は domain に任せる。空文字は、読めなかったものとして断る。
 const associationSchema = z.string().min(1);
 
+// ブランチのあるリポジトリの持ち主。リポジトリが消えると null になる。
+const headOwnerSchema = z
+  .object({ login: z.string().min(1) })
+  .nullable()
+  .transform((owner) => (owner === null ? null : owner.login));
+
 const labelsSchema = z
   .object({ nodes: z.array(z.object({ name: z.string() })) })
   .transform((labels) => labels.nodes.map((label) => label.name));
+
+// 書いた人の事実。どれも、読めなければ、問い合わせの答えの形が違うことにして断る。
+const originShape = {
+  author: authorSchema,
+  authorAssociation: associationSchema,
+  viewerDidAuthor: z.boolean(),
+  editor: editorSchema,
+};
+
+const headShape = {
+  isCrossRepository: z.boolean(),
+  headRepositoryOwner: headOwnerSchema,
+};
 
 const pullRequestNodeSchema = z.object({
   number: z.number().int(),
   title: z.string(),
   state: z.enum(["OPEN", "CLOSED", "MERGED"]),
   isDraft: z.boolean(),
-  author: authorSchema,
-  authorAssociation: associationSchema,
+  ...originShape,
+  ...headShape,
   headRefName: z.string(),
   baseRefName: z.string(),
   labels: labelsSchema,
@@ -94,8 +137,7 @@ const issueNodeSchema = z.object({
   number: z.number().int(),
   title: z.string(),
   state: z.enum(["OPEN", "CLOSED"]),
-  author: authorSchema,
-  authorAssociation: associationSchema,
+  ...originShape,
   labels: labelsSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -121,25 +163,43 @@ const issueListSchema = z.object({
   }),
 });
 
-const standingSchema = z.object({
-  author: authorSchema,
-  authorAssociation: associationSchema,
-});
-
 // 番号の PR か Issue がなければ、それは null になる(`NOT_FOUND` の誤りが添う)。
 const pullRequestStandingSchema = z.object({
   data: z.object({
     viewer: viewerSchema,
-    repository: z.object({ pullRequest: standingSchema.nullable() }),
+    repository: z.object({
+      pullRequest: z.object({ ...originShape, ...headShape }).nullable(),
+    }),
   }),
 });
 
 const issueStandingSchema = z.object({
   data: z.object({
     viewer: viewerSchema,
-    repository: z.object({ issue: standingSchema.nullable() }),
+    repository: z.object({ issue: z.object(originShape).nullable() }),
   }),
 });
+
+// 書いた人の事実を、ports の形にする。
+function itemStandingOf(node: z.infer<z.ZodObject<typeof originShape>>) {
+  return {
+    author: node.author.login,
+    authorAssociation: node.authorAssociation,
+    authorType: node.author.type,
+    viewerDidAuthor: node.viewerDidAuthor,
+    editorType: node.editor,
+  } satisfies ItemStanding;
+}
+
+function pullRequestStandingOf(
+  node: z.infer<z.ZodObject<typeof originShape & typeof headShape>>,
+) {
+  return {
+    ...itemStandingOf(node),
+    isCrossRepository: node.isCrossRepository,
+    headOwner: node.headRepositoryOwner,
+  } satisfies PullRequestStanding;
+}
 
 /**
  * PR の一覧の答えを読む。形が読めなければ undefined。
@@ -159,8 +219,7 @@ export function parsePullRequestList(
       title: node.title,
       state: PULL_REQUEST_STATES[node.state],
       draft: node.isDraft,
-      author: node.author,
-      authorAssociation: node.authorAssociation,
+      ...pullRequestStandingOf(node),
       head: node.headRefName,
       base: node.baseRefName,
       labels: node.labels,
@@ -188,8 +247,7 @@ export function parseIssueList(
       number: node.number,
       title: node.title,
       state: ISSUE_STATES[node.state],
-      author: node.author,
-      authorAssociation: node.authorAssociation,
+      ...itemStandingOf(node),
       labels: node.labels,
       createdAt: node.createdAt,
       updatedAt: node.updatedAt,
@@ -199,29 +257,43 @@ export function parseIssueList(
 }
 
 /**
- * PR か Issue を書いた人と立場の答えを読む。
+ * PR を書いた人とブランチの答えを読む。
  *
- * 形が読めなければ undefined。番号のものがなければ null。
+ * 形が読めなければ undefined。番号の PR がなければ null。
  *
- * @param kind 読むのが、PR か Issue か。
  * @param body `gh api graphql` の標準出力の JSON。
  */
-export function parseStanding(
-  kind: "pullRequest" | "issue",
+export function parsePullRequestStanding(
   body: unknown,
-): Viewed<AuthorStanding> | null | undefined {
-  if (kind === "pullRequest") {
-    const parsed = pullRequestStandingSchema.safeParse(body);
-    if (!parsed.success) return undefined;
-    const { viewer, repository } = parsed.data.data;
-    return repository.pullRequest === null
-      ? null
-      : { viewerLogin: viewer.login, value: repository.pullRequest };
-  }
+): Viewed<PullRequestStanding> | null | undefined {
+  const parsed = pullRequestStandingSchema.safeParse(body);
+  if (!parsed.success) return undefined;
+  const { viewer, repository } = parsed.data.data;
+  return repository.pullRequest === null
+    ? null
+    : {
+        viewerLogin: viewer.login,
+        value: pullRequestStandingOf(repository.pullRequest),
+      };
+}
+
+/**
+ * Issue を書いた人の答えを読む。
+ *
+ * 形が読めなければ undefined。番号の Issue がなければ null。
+ *
+ * @param body `gh api graphql` の標準出力の JSON。
+ */
+export function parseIssueStanding(
+  body: unknown,
+): Viewed<ItemStanding> | null | undefined {
   const parsed = issueStandingSchema.safeParse(body);
   if (!parsed.success) return undefined;
   const { viewer, repository } = parsed.data.data;
   return repository.issue === null
     ? null
-    : { viewerLogin: viewer.login, value: repository.issue };
+    : {
+        viewerLogin: viewer.login,
+        value: itemStandingOf(repository.issue),
+      };
 }

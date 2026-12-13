@@ -31,7 +31,7 @@ function fakeGithub(overrides: Partial<ReadAgentGithub> = {}) {
       calls.push(["listPullRequests", token, filter]);
       return {
         ok: true,
-        value: { pullRequests: [], withheldTitles: 0 },
+        value: { pullRequests: [], withheldTitles: 0, withheldHeads: 0 },
       };
     },
     getPullRequest: async (token, number) => {
@@ -266,27 +266,91 @@ describe("the transport", () => {
     });
   });
 
-  test("tells the agent that text of people who cannot write is withheld", async () => {
-    const { github } = fakeGithub();
+  describe("the instructions of a run that is not narrowed", () => {
+    async function instructionsOf(overrides: Partial<ReadAgentGithub> = {}) {
+      const { github } = fakeGithub(overrides);
+      const response = await rpc(github, "initialize", INITIALIZE);
+      const result = await resultOf(response);
+      return z.object({ instructions: z.string() }).parse(result).instructions;
+    }
 
-    const response = await rpc(github, "initialize", INITIALIZE);
+    test("tell who is returned, with the associations written once from the domain", async () => {
+      expect(await instructionsOf()).toContain(
+        "Text written by people GitHub marks as owner, member or collaborator of the repository (authorAssociation OWNER, MEMBER or COLLABORATOR), and by the user who runs the factory, is returned.",
+      );
+    });
 
-    expect(await resultOf(response)).toMatchObject({
-      instructions: expect.stringContaining(
-        "Text written by people who cannot write to the repository is withheld",
-      ),
+    test("say that these associations do not prove write access", async () => {
+      expect(await instructionsOf()).toContain(
+        "These associations do not prove write access; they can include people with only read access and machine accounts.",
+      );
+    });
+
+    test("say that everyone else, bots included, is withheld", async () => {
+      expect(await instructionsOf()).toContain(
+        "Text written by everyone else, bots included, is withheld",
+      );
+    });
+
+    test("say that a fork of someone else and an edit by a bot are withheld too", async () => {
+      expect(await instructionsOf()).toContain(
+        "also withheld when its branch is in a fork owned by neither the user nor the author, and its title and description when a bot or an app edited them last",
+      );
+    });
+
+    test("name the facts that replace what was withheld", async () => {
+      expect(await instructionsOf()).toContain(
+        "titleWithheld, bodyWithheld, headWithheld, filesWithheld, checksWithheld, diffWithheld, withheldTitles, withheldHeads, withheldComments, withheldReviews and a notice",
+      );
+    });
+
+    test("tell the agent not to guess what was withheld and to report it", async () => {
+      expect(await instructionsOf()).toContain(
+        "Do not guess it, do not fetch it by other means (gh, curl, git, the web), and say in your final summary what you could not check.",
+      );
+    });
+
+    test("do not mention a run that may run code", async () => {
+      expect(await instructionsOf()).not.toContain("may run code");
+    });
+
+    test("do not mention an exception", async () => {
+      expect(await instructionsOf()).not.toContain("Exception");
     });
   });
 
-  test("tells the agent not to guess what was withheld and to report it", async () => {
-    const { github } = fakeGithub();
+  describe("the instructions of a run that may run code", () => {
+    async function instructionsOf() {
+      const { github } = fakeGithub({ isLimitedToOnePullRequest: () => true });
+      const response = await rpc(github, "initialize", INITIALIZE);
+      const result = await resultOf(response);
+      return z.object({ instructions: z.string() }).parse(result).instructions;
+    }
 
-    const response = await rpc(github, "initialize", INITIALIZE);
+    test("say that only the user's own comments and reviews are returned", async () => {
+      expect(await instructionsOf()).toContain(
+        "only the comments and reviews written by the user who runs the factory are returned. Text written by anyone else is withheld, whatever their authorAssociation",
+      );
+    });
 
-    expect(await resultOf(response)).toMatchObject({
-      instructions: expect.stringContaining(
-        "Do not guess it, do not fetch it by other means (gh, curl, git, the web), and say in your final summary what you could not check.",
-      ),
+    test("say which tools are offered", async () => {
+      expect(await instructionsOf()).toContain(
+        "only get_pull_request and get_pull_request_diff are offered",
+      );
+    });
+
+    test("do not say that owners, members and collaborators are returned", async () => {
+      expect(await instructionsOf()).not.toContain("is returned.");
+    });
+
+    test("do not mention an exception", async () => {
+      expect(await instructionsOf()).not.toContain("Exception");
+    });
+
+    test("still tell the agent not to guess what was withheld", async () => {
+      expect(await instructionsOf()).toContain(
+        "Do not guess it, do not fetch it by other means (gh, curl, git, the web)",
+      );
     });
   });
 
@@ -700,7 +764,7 @@ describe("tools/list", () => {
   });
 
   test("tells the agent, in the instructions, which tools a narrowed run gets", async () => {
-    const { github } = fakeGithub();
+    const { github } = fakeGithub({ isLimitedToOnePullRequest: () => true });
 
     const response = await rpc(github, "initialize", INITIALIZE);
 
@@ -829,13 +893,31 @@ describe("tools/list", () => {
   );
 
   test.each(TOOLS)(
-    "says in %s that text of someone who cannot write is withheld",
+    "says in %s that some text may be withheld and where the rule is",
     async (name) => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
       expect(tool?.description).toContain(
-        "Text written by someone who cannot write to the repository is withheld",
+        "Some text may be withheld, depending on who wrote it and on the kind of run; the result says what, and the server instructions give the rule for this run.",
       );
+    },
+  );
+
+  test.each(TOOLS)(
+    "does not state in %s who is returned, which depends on the kind of run",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.description).not.toMatch(/OWNER|MEMBER|COLLABORATOR/);
+    },
+  );
+
+  test.each(TOOLS)(
+    "does not mention the exception of a read-only review in %s",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.description).not.toMatch(/read-only review|under review/);
     },
   );
 
@@ -845,7 +927,7 @@ describe("tools/list", () => {
       const tool = (await listTools()).find((entry) => entry.name === name);
 
       expect(tool?.description).toContain(
-        "Do not guess it and do not fetch it by other means; say in your final summary what you could not check.",
+        "Do not guess withheld text and do not fetch it by other means; say in your final summary what you could not check.",
       );
     },
   );
@@ -861,6 +943,7 @@ describe("tools/list", () => {
     ["get_pull_request", "withheldReviews"],
     ["get_pull_request_diff", "diffWithheld"],
     ["list_pull_requests", "withheldTitles"],
+    ["list_pull_requests", "withheldHeads"],
     ["list_issues", "withheldTitles"],
     ["get_issue", "bodyWithheld"],
     ["get_issue", "withheldComments"],
@@ -868,16 +951,6 @@ describe("tools/list", () => {
     const tool = (await listTools()).find((entry) => entry.name === name);
 
     expect(tool?.description).toContain(field);
-  });
-
-  test("tells in the description which associations can write", async () => {
-    const tool = (await listTools()).find(
-      (entry) => entry.name === "get_pull_request",
-    );
-
-    expect(tool?.description).toContain(
-      "authorAssociation is OWNER, MEMBER or COLLABORATOR",
-    );
   });
 
   test("explains the paging of the diff", async () => {

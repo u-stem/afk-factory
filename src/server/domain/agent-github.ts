@@ -26,8 +26,12 @@ export const AGENT_GITHUB_TOOLS = [
 /**
  * 書いた文を、エージェントに渡してよいとみなす、GitHub の立場(`authorAssociation`)の一覧。
  *
- * リポジトリに書き込める人の立場である。ほかの立場の人は、公開のリポジトリで、だれでもなれる(`CONTRIBUTOR`、`NONE` など)。
- * `MEMBER` は、リポジトリを持つ Organization の一員で、このリポジトリへの書き込みの権限があるとは限らない。許す範囲として受け入れる。
+ * GitHub が、リポジトリの持ち主、メンバー、協力者と記す人の立場である。ほかの立場の人は、公開のリポジトリで、だれでもなれる(`CONTRIBUTOR`、`NONE` など)。
+ * この立場は、書き込みの権限を保証しない。
+ * `MEMBER` は、リポジトリを持つ Organization の一員で、読む権限しか持たないことがある。
+ * `COLLABORATOR` は、読む権限や triage の権限だけの人も含む。
+ * ユーザーの種類のアカウントで動く機械(ボットではないもの)も、この立場で返ることがある。
+ * 許す範囲として受け入れる。権限の問い合わせは、しない。
  * この一覧にない値は、GitHub が足した新しい値も含めて、渡さない。
  */
 const TRUSTED_ASSOCIATIONS: readonly string[] = [
@@ -35,6 +39,19 @@ const TRUSTED_ASSOCIATIONS: readonly string[] = [
   "MEMBER",
   "COLLABORATOR",
 ];
+
+/**
+ * 渡してよい立場を、エージェントへの文に書く形にする。例: `OWNER, MEMBER or COLLABORATOR`。
+ *
+ * 道具の指示文と、返さなかったことを伝える文が、同じ一覧を書くための1か所である。
+ */
+export function trustedAssociationsText(): string {
+  const last = TRUSTED_ASSOCIATIONS.at(-1);
+  return `${TRUSTED_ASSOCIATIONS.slice(0, -1).join(", ")} or ${last}`;
+}
+
+// GitHub が、人のアカウントに付ける種類の名前。ボットなどは、別の名前である。
+const USER_ACCOUNT_TYPE = "User";
 
 // `gh` が、ボットのログイン名の前に付ける印。
 const BOT_LOGIN_PREFIX = "app/";
@@ -73,6 +90,70 @@ export function isTrustedAuthor(
   }
   if (post.author.toLowerCase() === viewerLogin.toLowerCase()) return true;
   return isTrustedAssociation(post.authorAssociation);
+}
+
+/**
+ * PR か Issue 自体を書いた人の文を、エージェントに渡してよいかを答える。
+ *
+ * 会話のコメントとレビューの `isTrustedAuthor` と違い、GraphQL が返す、アカウントの種類と、ユーザー自身が書いたかを使う。
+ * ログインしているユーザーが書いたなら、渡す。`viewerDidAuthor` は GitHub が決めるので、ログイン名の比べ合いは使わない。
+ * ほかの人は、アカウントの種類が `User` で、書き込める立場(`isTrustedAssociation`)のときだけ渡す。
+ * 種類が `User` であることを求めるので、ボットや、知らない種類は、立場によらず渡さない。
+ *
+ * @param item `author` は書いた人のログイン名(消えていれば null)。`authorType` は、アカウントの種類。読めなければ null。
+ *   `authorAssociation` はその人の立場。`viewerDidAuthor` は、ログインしているユーザーが書いたか。
+ */
+export function isTrustedItemAuthor(item: {
+  readonly author: string | null;
+  readonly authorType: string | null;
+  readonly authorAssociation: string | null;
+  readonly viewerDidAuthor: boolean;
+}): boolean {
+  if (item.viewerDidAuthor) return true;
+  return (
+    item.author !== null &&
+    item.authorType === USER_ACCOUNT_TYPE &&
+    isTrustedAssociation(item.authorAssociation)
+  );
+}
+
+/**
+ * PR か Issue の本文を最後に編集した人が、人のアカウント以外かを答える。
+ *
+ * ボットや App が書き換えた本文とタイトルは、書いた人が信頼できても、渡さない。
+ * 人が編集したときは、渡す。他人の文を編集できるのは、書き込める人だけとみなす(確かめていない)。
+ *
+ * @param editorType 最後に編集した人のアカウントの種類。編集した人がいなければ null。
+ */
+export function isEditedByNonUser(editorType: string | null): boolean {
+  return editorType !== null && editorType !== USER_ACCOUNT_TYPE;
+}
+
+/**
+ * PR のブランチが、ユーザーも書いた人も持たないリポジトリにあるかを答える。
+ *
+ * ブランチのあるリポジトリが、PR の先のリポジトリと違い(フォーク)、持ち主が、ログインしているユーザーでも、書いた人でもなければ、true。
+ * その場合、ブランチ、変えたファイル、CI の結果、差分は、書いた人が信頼できても、渡さない。
+ * ブランチの持ち主が分からないとき(リポジトリが消えたなど)も、フォークなら true。
+ * ログイン名は、大文字と小文字を区別しない。
+ *
+ * @param head `isCrossRepository` は、フォークか。`headOwner` は、ブランチのあるリポジトリの持ち主のログイン名。読めなければ null。
+ * @param owners `author` は PR を書いた人のログイン名。`viewerLogin` はログインしているユーザーのログイン名。
+ */
+export function isForeignHead(
+  head: {
+    readonly isCrossRepository: boolean;
+    readonly headOwner: string | null;
+  },
+  owners: { readonly author: string | null; readonly viewerLogin: string },
+): boolean {
+  if (!head.isCrossRepository) return false;
+  if (head.headOwner === null) return true;
+  const owner = head.headOwner.toLowerCase();
+  return (
+    owner !== owners.viewerLogin.toLowerCase() &&
+    owner !== owners.author?.toLowerCase()
+  );
 }
 
 /**
