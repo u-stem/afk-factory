@@ -30,9 +30,20 @@ function pairs(lines: readonly string[]): [string, string][] {
   });
 }
 
+// 見出しと値の組の行。表の前の空行より上である。
+function pairLines(lines: readonly string[]): string[] {
+  const blank = lines.indexOf("");
+  return blank < 0 ? [...lines] : lines.slice(0, blank);
+}
+
+// 空行より下の、指摘の結果の表の行。
+function tableLines(lines: readonly string[]): string[] {
+  return lines.slice(lines.indexOf("") + 1);
+}
+
 describe("renderMetrics", () => {
   test("lists the numbers with their labels", () => {
-    expect(pairs(renderMetrics(metrics(), PERIOD, PLAIN))).toEqual([
+    expect(pairs(pairLines(renderMetrics(metrics(), PERIOD, PLAIN)))).toEqual([
       ["期間", "2026-12-01 〜 2026-12-06（JST）"],
       ["PR の件数", "4"],
       ["マージした", "3"],
@@ -69,6 +80,7 @@ describe("renderMetrics", () => {
       ["Q", "2"],
       ["指摘のないレビューの割合", "25%（1 / 4）"],
       ["MUST のあるレビューの割合", "25%（1 / 4）"],
+      ["元の項目に渡した指摘", "8"],
     ]);
   });
 
@@ -82,13 +94,42 @@ describe("renderMetrics", () => {
   });
 
   test("starts every value at the same display column", () => {
-    const lines = renderMetrics(metrics(), PERIOD, PLAIN);
+    const lines = pairLines(renderMetrics(metrics(), PERIOD, PLAIN));
     const values = pairs(lines).map(([, value]) => value);
     const starts = lines.map((line, index) =>
       displayWidth(line.slice(0, line.length - (values[index] ?? "").length)),
     );
 
     expect(new Set(starts).size).toBe(1);
+  });
+
+  test("lays out the outcomes of the findings by label as a table", () => {
+    expect(tableLines(renderMetrics(metrics(), PERIOD, PLAIN))).toEqual([
+      "指摘の印  修正済み  見送り  回答済み  修正に失敗  修正中  状態なし  計",
+      "MUST             1       0         0           0       0         0   1",
+      "IMO              2       1         0           1       0         0   4",
+      "NITS             0       1         1           0       0         0   2",
+      "Q                0       0         0           0       1         0   1",
+      "計               3       2         1           1       1         0   8",
+    ]);
+  });
+
+  test("keeps the table in 80 columns", () => {
+    const widest = Math.max(
+      ...tableLines(renderMetrics(metrics(), PERIOD, PLAIN)).map((line) =>
+        displayWidth(line),
+      ),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("dims the header of the table when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+
+    expect(tableLines(renderMetrics(metrics(), PERIOD, colored))[0]).toContain(
+      "\u001b[2m",
+    );
   });
 
   test("leaves out the numbers that only check the count", () => {

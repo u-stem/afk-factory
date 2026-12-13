@@ -36,6 +36,7 @@ export const REVIEW_METRIC_LABELS = {
   activeMsPerReview: "レビュー1回あたりの動いていた時間",
   findingTotal: "指摘の件数",
   withoutFindings: "指摘のないレビューの割合",
+  findingHandedOffCount: "元の項目に渡した指摘",
 } as const;
 
 /**
