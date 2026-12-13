@@ -10,14 +10,14 @@ const GROUPS: readonly DetailGroup[] = [
     id: "pullRequests",
     title: "PR",
     rows: [
-      { id: "count", label: "PR の件数", value: "12", nested: false },
-      { id: "reason", label: "方針違い", value: "1", nested: true },
+      { id: "count", label: "PR の件数", value: "12" },
+      { id: "reason", label: "閉じた理由: 方針違い", value: "1" },
     ],
   },
   {
     id: "flow",
     title: "流れ",
-    rows: [{ id: "retry", label: "やり直した回数", value: "0", nested: false }],
+    rows: [{ id: "retry", label: "やり直した回数", value: "0" }],
   },
 ];
 
@@ -44,7 +44,7 @@ describe("StatDetails", () => {
           {
             id: "g",
             title: "流れ",
-            rows: [{ id: "r", label: "名前", value: "—", nested: false }],
+            rows: [{ id: "r", label: "名前", value: "—" }],
           },
         ]}
       />,
@@ -62,8 +62,8 @@ describe("StatDetails", () => {
     expect(html).toContain("last:pb-0");
   });
 
-  test("indents a nested row", () => {
+  test("writes every row at the same size and left edge", () => {
     const html = renderToStaticMarkup(<StatDetails groups={GROUPS} />);
-    expect(html).toContain("pl-4");
+    expect(html).not.toContain("pl-4");
   });
 });

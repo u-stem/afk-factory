@@ -10,7 +10,11 @@ import {
 } from "@/client/features/stats/lib/stat-format";
 import type { Metrics } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
-import { CLOSE_REASON_UNSET_LABEL, METRIC_LABELS } from "@/shared/metrics-text";
+import {
+  CLOSE_REASON_UNSET_LABEL,
+  closeReasonRowLabel,
+  METRIC_LABELS,
+} from "@/shared/metrics-text";
 
 /** 画面の上に大きく並べる数字1つ。 */
 export type StatTile = {
@@ -26,8 +30,6 @@ type DetailRow = {
   readonly id: string;
   readonly label: string;
   readonly value: string;
-  /** 内訳の行か。上の行の下に、字下げして出す。 */
-  readonly nested: boolean;
 };
 
 /** 明細の、同じ種類の数字のまとまり。 */
@@ -77,7 +79,7 @@ export function statTiles(metrics: Metrics): readonly StatTile[] {
 }
 
 function row(id: string, label: string, value: string): DetailRow {
-  return { id, label, value, nested: false };
+  return { id, label, value };
 }
 
 // 閉じた PR の、理由ごとの数の行。数が 0 の理由は出さない。
@@ -99,16 +101,15 @@ function closeReasonRows(metrics: Metrics): DetailRow[] {
     .filter((reason) => reason.count > 0)
     .map((reason) => ({
       id: reason.id,
-      label: reason.label,
+      label: closeReasonRowLabel(reason.label),
       value: String(reason.count),
-      nested: true,
     }));
 }
 
 /**
  * 明細の、3つのまとまりを作る。上の4つの数字に出さない数字が並ぶ。
  *
- * 閉じた理由の内訳は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の下に並べる。
+ * 閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
  *
  * @param metrics 期間の数字。
  * @returns 「PR」「マージの後」「流れ」のまとまり。

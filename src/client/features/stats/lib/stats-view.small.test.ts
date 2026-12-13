@@ -107,20 +107,8 @@ describe("detailGroups", () => {
   test("lists only the close reasons that were used", () => {
     const rows = detailGroups(metrics())[0]?.rows.slice(4);
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["方針違い", "1"],
-      ["まだ選んでいない", "1"],
-    ]);
-  });
-
-  test("nests the close reasons under the closed count", () => {
-    const rows = detailGroups(metrics())[0]?.rows;
-    expect(rows?.map((row) => row.nested)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      true,
-      true,
+      ["閉じた理由: 方針違い", "1"],
+      ["閉じた理由: まだ選んでいない", "1"],
     ]);
   });
 
