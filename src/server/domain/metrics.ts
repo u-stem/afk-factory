@@ -1,4 +1,9 @@
 import type { PostMergeCi } from "@/server/domain/post-merge";
+import {
+  FINDING_LABELS,
+  type FindingLabel,
+  type ReviewReport,
+} from "@/server/domain/pull-request-review";
 import type { CloseReason, RunResult } from "@/server/domain/run";
 
 /**
@@ -65,6 +70,49 @@ export type StartedRun = {
 /** 実行の費用(米ドル)と、動いていた時間(ミリ秒)。 */
 type RunCost = { readonly costUsd: number; readonly activeMs: number };
 
+/** 期間の中に始めた、報告を残したレビューの実行。 */
+export type ReviewOutcome = {
+  /**
+   * コードを動かし始めたか。方式ではなく、動かし始めたかで決める。
+   * 動かし始めた後に止めたレビュー(`stopped`)も真である。読むだけのレビューと、動かし始める前に動かさないと決めたレビューは偽。
+   */
+  readonly executed: boolean;
+  readonly costUsd: number;
+  readonly activeMs: number;
+  /** 報告の指摘の印。報告が指摘について何も言えないとき(決まった形の報告が得られなかったか、動かさずに終えたか、省いて指摘が残らなかった)は null。 */
+  readonly findingLabels: readonly FindingLabel[] | null;
+};
+
+/**
+ * レビューの報告から、数える1件を作る。
+ *
+ * 決まった形の報告が得られなかったとき(`unstructured`)と、動かすつもりで動かさずに終えたとき(`stopped`)は、
+ * 指摘が空でも、指摘がないとは言えないので、指摘の印は null にする。
+ * 長さか件数の上限で省いた報告(`truncated`)も、指摘が1件も残っていなければ、指摘がないとは言えないので、null にする。
+ * 指摘が残っていれば、印を数える。指摘は強い順に並べてから省くので、`must` の有無は変わらない。件数は、省いた分だけ小さくなりうる。
+ *
+ * @param report 保存したレビュー報告。
+ * @param costUsd その実行の費用(米ドル)。
+ * @param activeMs その実行の動いていた時間(ミリ秒)。
+ */
+export function reviewOutcomeOf(
+  report: ReviewReport,
+  costUsd: number,
+  activeMs: number,
+): ReviewOutcome {
+  return {
+    executed: report.executed,
+    costUsd,
+    activeMs,
+    findingLabels:
+      report.unstructured ||
+      report.outcome === "stopped" ||
+      (report.truncated && report.findings.length === 0)
+        ? null
+        : report.findings.map((finding) => finding.label),
+  };
+}
+
 /** 数字の計算に使う、記録から読んだもの。 */
 export type MetricsInput = {
   readonly pullRequests: readonly PullRequestOutcome[];
@@ -73,6 +121,31 @@ export type MetricsInput = {
   readonly retryCount: number;
   /** 期間の中でマージされた作業項目の、すべての実行(失敗した回を含む)。 */
   readonly mergedItemRuns: readonly RunCost[];
+  /** 期間の中に始めた、レビューの流れの項目の実行のうち、報告を残したもの。失敗した実行と、中止した実行と、動いている実行は入らない。 */
+  readonly reviews: readonly ReviewOutcome[];
+};
+
+/** レビューの数字。出せない数字は null。 */
+type ReviewMetrics = {
+  readonly count: number;
+  /** コードを動かし始めたレビューの数。動かし始めた後に止めたレビューも入る。 */
+  readonly executedCount: number;
+  /** コードを動かし始めなかったレビューの数。読むだけの方式のレビューと、動かし始める前に動かさないと決めたレビューを含む。 */
+  readonly readOnlyCount: number;
+  /** レビュー1回あたりの費用(米ドル)。失敗した実行と、中止した実行は入らない。 */
+  readonly costUsdPerReview: number | null;
+  readonly costUsdPerExecutedReview: number | null;
+  readonly costUsdPerReadOnlyReview: number | null;
+  /** レビュー1回あたりの動いていた時間(ミリ秒)。 */
+  readonly activeMsPerReview: number | null;
+  /** 指摘の印ごとの件数の合計。指摘について何も言えないレビュー(`findingLabels` が null)は入らない。上限で省いたレビューの分は、省いた指摘を含まないので、実際より小さいことがある。 */
+  readonly findingCounts: Readonly<Record<FindingLabel, number>>;
+  /** `findingCounts` の合計。 */
+  readonly findingTotal: number;
+  /** 指摘が1件もなかったレビューの割合。分母は、指摘について何か言えるレビュー。 */
+  readonly withoutFindings: Ratio;
+  /** `must` の指摘が1件以上あったレビューの割合。分母は、指摘について何か言えるレビュー。 */
+  readonly withMust: Ratio;
 };
 
 /** 期間の数字。出せない数字は null。 */
@@ -110,6 +183,7 @@ export type Metrics = {
   readonly medianMsInReview: number | null;
   readonly costUsdPerMerge: number | null;
   readonly activeMsPerMerge: number | null;
+  readonly reviews: ReviewMetrics;
 };
 
 function sum(values: readonly number[]): number {
@@ -186,6 +260,51 @@ export function inReviewMs(
   );
 }
 
+function computeReviewMetrics(
+  reviews: readonly ReviewOutcome[],
+): ReviewMetrics {
+  const executed = reviews.filter((review) => review.executed);
+  const readOnly = reviews.filter((review) => !review.executed);
+  const costOf = (group: readonly ReviewOutcome[]) =>
+    average(group.map((review) => review.costUsd));
+  // 指摘について何か言えるレビューの、指摘の印の並び。
+  const labelLists = reviews.flatMap((review) =>
+    review.findingLabels === null ? [] : [review.findingLabels],
+  );
+  const findingCounts: Record<FindingLabel, number> = {
+    must: 0,
+    imo: 0,
+    nits: 0,
+    q: 0,
+  };
+  for (const label of FINDING_LABELS) {
+    findingCounts[label] = sum(
+      labelLists.map(
+        (labels) => labels.filter((found) => found === label).length,
+      ),
+    );
+  }
+  return {
+    count: reviews.length,
+    executedCount: executed.length,
+    readOnlyCount: readOnly.length,
+    costUsdPerReview: costOf(reviews),
+    costUsdPerExecutedReview: costOf(executed),
+    costUsdPerReadOnlyReview: costOf(readOnly),
+    activeMsPerReview: average(reviews.map((review) => review.activeMs)),
+    findingCounts,
+    findingTotal: sum(Object.values(findingCounts)),
+    withoutFindings: {
+      numerator: labelLists.filter((labels) => labels.length === 0).length,
+      denominator: labelLists.length,
+    },
+    withMust: {
+      numerator: labelLists.filter((labels) => labels.includes("must")).length,
+      denominator: labelLists.length,
+    },
+  };
+}
+
 /**
  * 期間の数字を計算する。
  *
@@ -200,6 +319,7 @@ export function inReviewMs(
  * 後から不具合が見つかった割合(`laterDefects`)は、マージした PR を分母にし、不具合の項目が結んである作業項目のマージを分子にする。不具合の項目を結ぶたびに、期間の数字が変わる。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
+ * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  *
  * @param input 記録から読んだもの。
  * @returns 期間の数字。
@@ -278,5 +398,6 @@ export function computeMetrics(input: MetricsInput): Metrics {
       input.mergedItemRuns.map((run) => run.activeMs),
       merged.length,
     ),
+    reviews: computeReviewMetrics(input.reviews),
   };
 }

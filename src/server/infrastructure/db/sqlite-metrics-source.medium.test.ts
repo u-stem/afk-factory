@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { MetricsPeriod } from "@/server/domain/metrics";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
   openDatabase,
@@ -40,7 +41,7 @@ afterEach(() => {
 
 function addItem(
   id: string,
-  kind: "feature" | "setup" | "investigation" = "feature",
+  kind: "feature" | "setup" | "investigation" | "review" = "feature",
 ) {
   createSqliteWorkItemRepository(db).add({
     id,
@@ -1217,5 +1218,112 @@ describe("bugs found after a merge", () => {
     addBug("bug-b", "item-a");
 
     expect(laterDefects()).toEqual([true]);
+  });
+});
+
+describe("the reviews", () => {
+  const REPORT: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Looks fine",
+    findings: [
+      { path: null, line: null, label: "must", title: "t", body: "b" },
+      { path: "a.ts", line: 1, label: "q", title: "t", body: "b" },
+    ],
+    unverified: [],
+    headSha: "a".repeat(40),
+    mode: "executing",
+    executed: true,
+    unstructured: false,
+    truncated: false,
+  };
+
+  test("reads the review of a review item with its cost and findings", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, {
+      result: "succeeded",
+      costUsd: 1.25,
+      activeMs: 300,
+      reviewReport: REPORT,
+    });
+
+    expect(read().reviews).toEqual([
+      {
+        executed: true,
+        costUsd: 1.25,
+        activeMs: 300,
+        findingLabels: ["must", "q"],
+      },
+    ]);
+  });
+
+  // 同じ項目、同じ期間に、報告のある実行と並べる。報告の条件がなければ、費用 9 の実行も数える。
+  test.each(["failed", "canceled"] as const)(
+    "reads no review from a %s run without a report",
+    (result) => {
+      addItem("item-review", "review");
+      addRun("run-without", "item-review", INSIDE, { result, costUsd: 9 });
+      addRun("run-with", "item-review", LATER, {
+        result: "succeeded",
+        costUsd: 2,
+        reviewReport: REPORT,
+      });
+
+      expect(read().reviews.map((review) => review.costUsd)).toEqual([2]);
+    },
+  );
+
+  test("reads no review from a report that cannot be read back", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, { result: "succeeded" });
+    db.run(sql`UPDATE runs SET review_report = 'nope' WHERE id = 'run-1'`);
+
+    expect(read().reviews).toEqual([]);
+  });
+
+  test("reads no review from the items of the other flows", () => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "succeeded" });
+    db.run(
+      sql`UPDATE runs SET review_report = ${JSON.stringify(REPORT)} WHERE id = 'run-1'`,
+    );
+
+    expect(read().reviews).toEqual([]);
+  });
+
+  test("reads only the reviews started in the period", () => {
+    addItem("item-review", "review");
+    addRun("run-before", "item-review", CREATED_AT, { reviewReport: REPORT });
+    addRun("run-inside", "item-review", INSIDE, {
+      reviewReport: REPORT,
+      costUsd: 2,
+    });
+    addRun("run-after", "item-review", OUTSIDE, { reviewReport: REPORT });
+
+    expect(read().reviews.map((review) => review.costUsd)).toEqual([2]);
+  });
+
+  test("reads every run of a review item as a review of its own", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, { reviewReport: REPORT });
+    addRun("run-2", "item-review", LATER, { reviewReport: REPORT });
+
+    expect(read().reviews).toHaveLength(2);
+  });
+
+  test("leaves a review that stopped without findings to count", () => {
+    addItem("item-review", "review");
+    addRun("run-1", "item-review", INSIDE, {
+      reviewReport: {
+        ...REPORT,
+        outcome: "stopped",
+        stopReason: "setup failed",
+        executed: false,
+      },
+    });
+
+    expect(read().reviews.map((review) => review.findingLabels)).toEqual([
+      null,
+    ]);
   });
 });
