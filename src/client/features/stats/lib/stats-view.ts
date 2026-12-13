@@ -1,4 +1,8 @@
 import {
+  REVIEW_ROW_LABELS,
+  reviewFindingRowLabel,
+} from "@/client/features/stats/lib/review-labels";
+import {
   averageText,
   durationParts,
   durationText,
@@ -15,7 +19,6 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   REVIEW_METRIC_LABELS,
-  reviewFindingRowLabel,
   reviewWithMustLabel,
 } from "@/shared/metrics-text";
 import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
@@ -116,12 +119,12 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
     row("review.count", REVIEW_METRIC_LABELS.count, String(reviews.count)),
     row(
       "review.executedCount",
-      REVIEW_METRIC_LABELS.executedCount,
+      REVIEW_ROW_LABELS.executedCount,
       String(reviews.executedCount),
     ),
     row(
       "review.readOnlyCount",
-      REVIEW_METRIC_LABELS.readOnlyCount,
+      REVIEW_ROW_LABELS.readOnlyCount,
       String(reviews.readOnlyCount),
     ),
     row(
@@ -131,12 +134,12 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
     ),
     row(
       "review.costUsdPerExecutedReview",
-      REVIEW_METRIC_LABELS.costUsdPerExecutedReview,
+      REVIEW_ROW_LABELS.costUsdPerExecutedReview,
       usdText(reviews.costUsdPerExecutedReview),
     ),
     row(
       "review.costUsdPerReadOnlyReview",
-      REVIEW_METRIC_LABELS.costUsdPerReadOnlyReview,
+      REVIEW_ROW_LABELS.costUsdPerReadOnlyReview,
       usdText(reviews.costUsdPerReadOnlyReview),
     ),
     row(
@@ -148,8 +151,14 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
 }
 
 // 指摘の件数と割合の行。印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
+// 先頭の「指摘を数えたレビュー」は、2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
 function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
   return [
+    row(
+      "finding.base",
+      REVIEW_ROW_LABELS.findingBase,
+      String(reviews.withoutFindings.denominator),
+    ),
     row(
       "finding.total",
       REVIEW_METRIC_LABELS.findingTotal,
@@ -179,10 +188,9 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
  * 明細の、5つのまとまりを作る。上の4つの数字に出さない数字が並ぶ。
  *
  * 閉じた理由ごとの行は、閉じた PR があるときだけ、数が 0 でない理由の分を、閉じた件数の直後に並べる。
- *
- * @param metrics 期間の数字。
  * レビューの2つのまとまりは、レビューがなくても、行をすべて残す。
  *
+ * @param metrics 期間の数字。
  * @returns 「PR」「マージの後」「流れ」「レビュー」「指摘」のまとまり。
  */
 export function detailGroups(metrics: Metrics): readonly DetailGroup[] {

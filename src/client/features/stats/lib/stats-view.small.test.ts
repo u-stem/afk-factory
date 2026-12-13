@@ -9,6 +9,7 @@ import {
   detailGroups,
   statTiles,
 } from "@/client/features/stats/lib/stats-view";
+import type { Metrics } from "@/shared/api-types";
 
 function textOf(value: readonly { readonly text: string }[]): string {
   return value.map((part) => part.text).join("");
@@ -85,23 +86,24 @@ describe("statTiles", () => {
   });
 });
 
-// 報告を残したレビューがある期間の数字。
-function reviewedMetrics() {
-  return metrics({
-    reviews: {
-      count: 12,
-      executedCount: 5,
-      readOnlyCount: 7,
-      costUsdPerReview: 0.5,
-      costUsdPerExecutedReview: 0.8,
-      costUsdPerReadOnlyReview: 0.3,
-      activeMsPerReview: 6 * 60_000,
-      findingCounts: { must: 2, imo: 4, nits: 6, q: 0 },
-      findingTotal: 12,
-      withoutFindings: { numerator: 3, denominator: 9 },
-      withMust: { numerator: 2, denominator: 3 },
-    },
-  });
+type Reviews = Metrics["reviews"];
+
+// 報告を残したレビューがある期間のレビューの数字。割合の分母は12で、レビューの回数より小さい。
+function reviews(overrides: Partial<Reviews> = {}): Reviews {
+  return {
+    count: 14,
+    executedCount: 2,
+    readOnlyCount: 12,
+    costUsdPerReview: 0.5,
+    costUsdPerExecutedReview: 0.8,
+    costUsdPerReadOnlyReview: 0.3,
+    activeMsPerReview: 6 * 60_000,
+    findingCounts: { must: 5, imo: 0, nits: 5, q: 5 },
+    findingTotal: 15,
+    withoutFindings: { numerator: 7, denominator: 12 },
+    withMust: { numerator: 5, denominator: 12 },
+    ...overrides,
+  };
 }
 
 describe("detailGroups", () => {
@@ -159,7 +161,23 @@ describe("detailGroups", () => {
 
   test("writes dashes for numbers that cannot be given", () => {
     const rows = detailGroups(emptyMetrics()).flatMap((group) => group.rows);
-    expect(rows.filter((row) => row.value === "—").length).toBe(13);
+    expect(
+      rows.filter((row) => row.value === "—").map((row) => row.id),
+    ).toEqual([
+      "mergedWithoutHumanCommits",
+      "revertedMerges",
+      "postMergeCiFailures",
+      "laterDefects",
+      "medianMsToPullRequest",
+      "averageFixCount",
+      "activeMsPerMerge",
+      "review.costUsdPerReview",
+      "review.costUsdPerExecutedReview",
+      "review.costUsdPerReadOnlyReview",
+      "review.activeMsPerReview",
+      "finding.withoutFindings",
+      "finding.withMust",
+    ]);
   });
 
   test("gives every row its own id", () => {
@@ -170,11 +188,11 @@ describe("detailGroups", () => {
   });
 
   test("writes the numbers of the reviews", () => {
-    const rows = detailGroups(reviewedMetrics())[3]?.rows;
+    const rows = detailGroups(metrics({ reviews: reviews() }))[3]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["レビューの回数", "12"],
-      ["コードを動かしたレビュー", "5"],
-      ["読むだけのレビュー", "7"],
+      ["レビューの回数", "14"],
+      ["コードを動かしたレビュー", "2"],
+      ["読むだけのレビュー", "12"],
       ["レビュー1回あたりの費用", "$0.50"],
       ["コードを動かしたレビューの費用", "$0.80"],
       ["読むだけのレビューの費用", "$0.30"],
@@ -182,16 +200,34 @@ describe("detailGroups", () => {
     ]);
   });
 
-  test("writes the findings with one row for each mark in order", () => {
-    const rows = detailGroups(reviewedMetrics())[4]?.rows;
+  test("writes the findings with the base of the ratios first", () => {
+    const rows = detailGroups(metrics({ reviews: reviews() }))[4]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["指摘の件数", "12"],
-      ["MUST の指摘", "2"],
-      ["IMO の指摘", "4"],
-      ["NITS の指摘", "6"],
-      ["Q の指摘", "0"],
-      ["指摘のないレビューの割合", "33%（3 / 9）"],
-      ["MUST のあるレビューの割合", "2 / 3"],
+      ["指摘を数えたレビュー", "12"],
+      ["指摘の件数", "15"],
+      ["MUST の指摘", "5"],
+      ["IMO の指摘", "0"],
+      ["NITS の指摘", "5"],
+      ["Q の指摘", "5"],
+      ["指摘のないレビューの割合", "58%（7 / 12）"],
+      ["MUST のあるレビューの割合", "42%（5 / 12）"],
+    ]);
+  });
+
+  test("writes the ratios of the findings as counts on a small base", () => {
+    const small = reviews({
+      withoutFindings: { numerator: 1, denominator: 3 },
+      withMust: { numerator: 2, denominator: 3 },
+    });
+    const rows = detailGroups(metrics({ reviews: small }))[4]?.rows.slice(-2);
+    expect(rows?.map((row) => row.value)).toEqual(["1 / 3", "2 / 3"]);
+  });
+
+  test("shows a base smaller than the number of reviews", () => {
+    const rows = detailGroups(metrics({ reviews: reviews() }));
+    expect([rows[3]?.rows[0]?.value, rows[4]?.rows[0]?.value]).toEqual([
+      "14",
+      "12",
     ]);
   });
 
@@ -211,6 +247,7 @@ describe("detailGroups", () => {
   test("keeps every row of the findings when there is none", () => {
     const rows = detailGroups(metrics())[4]?.rows;
     expect(rows?.map((row) => row.value)).toEqual([
+      "0",
       "0",
       "0",
       "0",

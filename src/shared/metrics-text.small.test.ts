@@ -5,7 +5,6 @@ import {
   METRIC_LABELS,
   METRIC_NONE_TEXT,
   REVIEW_METRIC_LABELS,
-  reviewFindingRowLabel,
   reviewWithMustLabel,
 } from "@/shared/metrics-text";
 
@@ -32,12 +31,6 @@ describe("REVIEW_METRIC_LABELS", () => {
   test("gives every number its own label", () => {
     const labels = Object.values(REVIEW_METRIC_LABELS);
     expect(new Set(labels).size).toBe(labels.length);
-  });
-});
-
-describe("reviewFindingRowLabel", () => {
-  test("puts the mark before the word for findings", () => {
-    expect(reviewFindingRowLabel("nits")).toBe("NITS の指摘");
   });
 });
 

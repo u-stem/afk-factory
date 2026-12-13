@@ -4,8 +4,9 @@
 
 - 画面は、期間の数字を、`afkctl metrics` と同じ数字で見せる
   - 数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) にある
-  - 数字の名前は、`src/shared/metrics-text.ts` に1つだけ持つ
-    - 画面と `afkctl` は、同じ名前で呼ぶ
+  - 数字の名前は、画面と `afkctl` が、同じ名前で呼ぶ
+    - 同じ名前で呼ぶものは、`src/shared/metrics-text.ts` に1つだけ持つ
+    - 画面だけのものは、画面の側に持つ（「明細」にある）
 - 2つ以上の画面にまたがる決まりは [principles.md](./principles.md) にある
 
 ## 場所
@@ -295,6 +296,7 @@
     - 「読むだけのレビューの費用」
     - 「レビュー1回あたりの動いていた時間」
   - 「指摘」
+    - 「指摘を数えたレビュー」
     - 「指摘の件数」
     - 「MUST の指摘」「IMO の指摘」「NITS の指摘」「Q の指摘」の順にする
       - 4つとも、0 件でも出す
@@ -310,11 +312,24 @@
 - レビューの数字の意味と数え方は、[docs/guide/metrics.md](../guide/metrics.md) の「レビュー」にある
   - 「コードを動かしたレビュー」は、コードを動かし始めたレビューである
     - 動かし始めた後に止めたものも含む
-  - 「読むだけのレビュー」は、動かし始める前に、動かさないと決めたレビューである
+  - 「読むだけのレビュー」は、コードを動かし始めなかったレビューである
+- 「指摘を数えたレビュー」は、2つの割合の分母である
+  - 「指摘のないレビューの割合」と「MUST のあるレビューの割合」で、同じ数を使う
+  - 「レビューの回数」より小さいことがある
+    - 指摘がないとは言えないレビューを、分母から外すため
+    - 外すレビューの種類は、[docs/guide/metrics.md](../guide/metrics.md) の「レビュー」にある
+  - 分母を数として出さないと、割合が、レビューの回数に対する割合に読める
+    - 例: 14回のレビューで「58%（7 / 12）」
+  - 分母が 0 でも、行は残す
+- 指摘の件数は、指摘を省いたレビューがあると、実際より小さいことがある
+  - 省く決まりは、[docs/guide/metrics.md](../guide/metrics.md) の「レビュー」にある
 - 費用は大きな数字と同じ書き方、時間は「マージ1件あたりの動いていた時間」と同じ書き方にする
 - 割合は、「割合の見せ方」の明細の書き方にする
-- 名前は、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` に持つ
-  - 「MUST の指摘」の形の名前は、`reviewFindingRowLabel` が作る
+- 名前は、画面と `afkctl metrics` が同じ名前で呼ぶものと、画面だけのものに分ける
+  - 同じ名前で呼ぶものは、`src/shared/metrics-text.ts` の `REVIEW_METRIC_LABELS` に持つ
+  - 画面だけのものは、`src/client/features/stats/lib/review-labels.ts` に持つ
+    - 内訳の名前と「指摘を数えたレビュー」は、画面だけである
+    - 「MUST の指摘」の形の名前は、`reviewFindingRowLabel` が作る
   - `afkctl metrics` は、内訳を字下げした行に、短い名前で出す
     - 短い名前は、`afkctl` の側が持つ
 - 決める関数は、`src/client/features/stats/lib/stats-view.ts` の `detailGroups` である
