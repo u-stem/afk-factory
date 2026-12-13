@@ -153,6 +153,7 @@ const OWN: PullRequestSnapshot = {
   authorId: "U_me",
   isCrossRepository: false,
   headSha: HEAD,
+  baseRefName: "main",
   repositoryId: REPOSITORY_ID,
   repositoryName: "acme/blog",
   bodyEditedByOther: false,

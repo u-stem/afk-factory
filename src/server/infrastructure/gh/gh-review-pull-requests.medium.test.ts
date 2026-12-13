@@ -708,6 +708,7 @@ describe("readPullRequest", () => {
             state: "OPEN",
             isCrossRepository: false,
             headRefOid: HEAD,
+            baseRefName: "main",
             lastEditedAt: null,
             editor: null,
             author: USER,
@@ -747,6 +748,7 @@ describe("readPullRequest", () => {
         authorId: "U_me",
         isCrossRepository: false,
         headSha: HEAD,
+        baseRefName: "main",
         repositoryId: "R_1",
         repositoryName: "acme/blog",
         bodyEditedByOther: false,
@@ -854,6 +856,36 @@ describe("readPullRequest", () => {
       "titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1)",
     );
   });
+
+  test("asks for the name of the base branch in the same request", async () => {
+    await reader(fakeGh([snapshot()])).readPullRequest("PR_1");
+
+    expect(argsOf(1).join(" ")).toContain("headRefOid baseRefName");
+  });
+
+  test("reads the name of the base branch", async () => {
+    const answer = await reader(
+      fakeGh([snapshot({ baseRefName: "release/1.x" })]),
+    ).readPullRequest("PR_1");
+
+    expect(answer.ok && answer.value?.baseRefName).toBe("release/1.x");
+  });
+
+  test.each<[string, Record<string, unknown>]>([
+    ["missing", { baseRefName: undefined }],
+    ["null", { baseRefName: null }],
+    ["empty", { baseRefName: "" }],
+    ["not a string", { baseRefName: 7 }],
+  ])(
+    "reads the pull request without a base branch name when it is %s",
+    async (_case, override) => {
+      const answer = await reader(fakeGh([snapshot(override)])).readPullRequest(
+        "PR_1",
+      );
+
+      expect(answer.ok && answer.value?.baseRefName).toBeNull();
+    },
+  );
 
   test("reads a pull request from a fork", async () => {
     const answer = await reader(

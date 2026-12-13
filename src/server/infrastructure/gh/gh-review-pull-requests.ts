@@ -43,7 +43,7 @@ const STATE_QUERY =
 
 // PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
 // ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
+const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;
@@ -130,6 +130,12 @@ const snapshotNodeSchema = z.object({
   state: stateSchema,
   isCrossRepository: z.boolean(),
   headRefOid: z.string().regex(/^[0-9a-f]{40,64}$/),
+  // 変更の要約のためだけに読む。欠けていても、形が違っても、空でも、PR を読めないものにせず、null として読む。
+  baseRefName: z
+    .string()
+    .nullish()
+    .catch(null)
+    .transform((name) => (name === undefined || name === "" ? null : name)),
   lastEditedAt: z.string().nullable(),
   editor: actorSchema,
   author: actorSchema,
@@ -375,6 +381,7 @@ export function createGhReviewPullRequests(options: {
             node.data.author?.kind === "user" ? node.data.author.id : null,
           isCrossRepository: node.data.isCrossRepository,
           headSha: node.data.headRefOid,
+          baseRefName: node.data.baseRefName,
           repositoryId: node.data.repository.id,
           repositoryName: node.data.repository.nameWithOwner,
           // 編集した人が、ユーザーでないか、消えたときも、ログインしているユーザー以外として数える。
