@@ -8,6 +8,12 @@ import {
   FINDING_OUTCOMES,
 } from "@/shared/finding-fix-text";
 import {
+  CHANGE_FLAG_GROUP_KEYS,
+  CHANGE_FLAG_GROUP_LABELS,
+  CHANGE_FLAG_KIND_LABELS,
+  CHANGE_FLAG_KINDS,
+  CHANGE_SIZE_KEYS,
+  CHANGE_SIZE_LABELS,
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
   METRIC_LABELS,
@@ -28,6 +34,9 @@ const GAP = 2;
 
 // 内訳の見出しの字下げ。
 const INDENT = "  ";
+
+// 区分の表で、印の種類の行の頭に付ける印。表のセルは、前後の空白を除くので、空白で字下げできない。
+const KIND_MARK = "・";
 
 type Row = {
   readonly label: string;
@@ -144,12 +153,140 @@ function findingOutcomeTable(
   );
 }
 
+// 区分の表は、割合を「分子 / 分母」と書く。区分の件数は少なく、百分率にすると、小さな分母の割合を大きく見せるため。
+// 分母が 0 でも「0 / 0」と書き、その区分に数える対象がなかったことを見せる(`renderMetricsSeries` と同じ)。
+type PullRequestGroup =
+  Metrics["byChange"]["pullRequests"]["bySize"]["under_50"];
+type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
+
+// 区分の表を作る。見出しの行は薄くし、数字の列は右に寄せる。幅は、日本語の見出しを含めても、80桁に収まる。端末に合わせて切らない。
+function groupTable(
+  header: readonly string[],
+  rows: readonly (readonly string[])[],
+  env: RenderEnv,
+): string[] {
+  return formatTable(
+    [
+      { cells: header.map((text) => ({ text, paint: env.style.dim })) },
+      ...rows.map((cells) => ({ cells: cells.map((text) => ({ text })) })),
+    ],
+    {
+      align: header.map((_, column) => (column === 0 ? "left" : "right")),
+      flex: 0,
+      indent: "",
+      width: undefined,
+    },
+  );
+}
+
+// PR の区分の1行。
+function pullRequestGroupRow(label: string, group: PullRequestGroup): string[] {
+  return [
+    label,
+    String(group.pullRequestCount),
+    String(group.mergedCount),
+    fractionText(group.mergedUntouched),
+    fractionText(group.revertedMerges),
+    fractionText(group.laterDefects),
+  ];
+}
+
+// PR の区分の見出しの、先頭の列を除く部分。見出しは縮めてあり、対応は docs/guide/metrics.md の「変更の大きさと印ごとの数字」にある。
+const PULL_REQUEST_GROUP_HEADER = [
+  "PR",
+  "マージ",
+  "人の手を入れずに",
+  "revert",
+  "不具合",
+];
+
+// PR を、変更の大きさで分けた表。要約のない PR も、1つの行にする。区分に PR がなくても、行は残す。
+function pullRequestSizeTable(
+  bySize: Metrics["byChange"]["pullRequests"]["bySize"],
+  env: RenderEnv,
+): string[] {
+  return groupTable(
+    ["変更の大きさ（PR）", ...PULL_REQUEST_GROUP_HEADER],
+    CHANGE_SIZE_KEYS.map((key) =>
+      pullRequestGroupRow(CHANGE_SIZE_LABELS[key], bySize[key]),
+    ),
+    env,
+  );
+}
+
+// PR を、人の確認が要る変更の印で分けた表。印の種類の行は、「あり」の下に、頭に印を付けて並べる。
+// 種類の行は、PR のない種類を省く。印が複数の種類に当たった PR は、それぞれの種類の行に入る。
+function pullRequestFlagTable(
+  pullRequests: Metrics["byChange"]["pullRequests"],
+  env: RenderEnv,
+): string[] {
+  const kinds = CHANGE_FLAG_KINDS.flatMap((kind) =>
+    pullRequests.byFlagKind[kind].pullRequestCount === 0
+      ? []
+      : [
+          pullRequestGroupRow(
+            `${KIND_MARK}${CHANGE_FLAG_KIND_LABELS[kind]}`,
+            pullRequests.byFlagKind[kind],
+          ),
+        ],
+  );
+  return groupTable(
+    ["変更の印（PR）", ...PULL_REQUEST_GROUP_HEADER],
+    CHANGE_FLAG_GROUP_KEYS.flatMap((key) => [
+      pullRequestGroupRow(
+        CHANGE_FLAG_GROUP_LABELS[key],
+        pullRequests.byFlag[key],
+      ),
+      ...(key === "flagged" ? kinds : []),
+    ]),
+    env,
+  );
+}
+
+// レビューの区分の1行。レビュー1回あたりの指摘の件数は、指摘について何か言えるレビューの数で割る。
+function reviewGroupRow(label: string, group: ReviewGroup): string[] {
+  return [
+    label,
+    String(group.count),
+    usdText(group.costUsdPerReview),
+    group.findingReviewCount === 0
+      ? NONE
+      : (group.findingTotal / group.findingReviewCount).toFixed(1),
+    fractionText(group.withMust),
+  ];
+}
+
+// レビューを、レビューした PR の変更の大きさで分けた表。要約のないレビューも、1つの行にする。
+function reviewSizeTable(
+  bySize: Metrics["byChange"]["reviews"]["bySize"],
+  env: RenderEnv,
+): string[] {
+  return groupTable(
+    [
+      "変更の大きさ（レビュー）",
+      "回数",
+      "費用",
+      "指摘/回",
+      `${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+    ],
+    CHANGE_SIZE_KEYS.map((key) =>
+      reviewGroupRow(CHANGE_SIZE_LABELS[key], bySize[key]),
+    ),
+    env,
+  );
+}
+
 /**
  * 期間の数字を、見出しと値の2列の表にする。
  *
  * 見出しの幅は、全角の字を2として数え、値の始まりをそろえる。
  * 出せない数字は「—」にする。
- * 表の下に、元の項目に渡した指摘の結果を、印ごとの表にして続ける。表の前は空行である。
+ * 表の下に、次の表を続ける。表の前は空行である。
+ * - 元の項目に渡した指摘の結果を、印ごとにした表
+ * - PR を、変更の大きさで分けた表と、人の確認が要る変更の印で分けた表
+ * - レビューを、レビューした PR の変更の大きさで分けた表
+ * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさの行は、PR がなくても残す。
+ * 区分の人の修正依頼の合計(`humanChangeRequestTotal`)は、幅が足りないので表に出さない。`--json` が返す。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
  * @param metrics 期間の数字。
@@ -219,6 +356,12 @@ export function renderMetrics(
     }),
     "",
     ...findingOutcomeTable(metrics.reviews.findingOutcomes, env),
+    "",
+    ...pullRequestSizeTable(metrics.byChange.pullRequests.bySize, env),
+    "",
+    ...pullRequestFlagTable(metrics.byChange.pullRequests, env),
+    "",
+    ...reviewSizeTable(metrics.byChange.reviews.bySize, env),
   ];
 }
 

@@ -22,6 +22,11 @@ afkctl metrics --since 2026-12-01 --until 2026-12-06
     - 列は、修正済み、見送り、回答済み、修正に失敗、修正中、状態なし、合計です
     - 意味は、下の「渡した指摘のその後」にあります
     - `--by` で区切った表には、入りません
+  - さらに、変更の要約の区分の表を、3つ続けます
+    - PR を、変更の大きさで分けた表
+    - PR を、人の確認が要る変更の印で分けた表
+    - レビューを、レビューした PR の変更の大きさで分けた表
+    - 見方は、下の「変更の大きさと印ごとの数字」の「`afkctl metrics` の表」にあります
 - `--json` を付けると、サーバーの応答を、そのまま JSON で出します
   - 表に出さない次の4つも入ります
     - `humanCommitTotal`
@@ -354,6 +359,49 @@ afkctl metrics --since 2026-11-01 --by week
     - 外すレビューは、上の「レビュー」の決まりと同じです
   - `withMust`: `must` の指摘が1件以上あったレビューの割合の、分子と分母です
     - 分母は、`findingReviewCount` と同じです
+
+#### `afkctl metrics` の表
+
+- 区分の表は、割合を「分子 / 分母」の形で書きます
+  - 区分の件数は少ないので、百分率にしません
+  - 分母が 0 の区分は、「0 / 0」です
+- 大きさの行は、PR かレビューがなくても、残します
+  - 5つの行は、小さい順で、最後が「記録なし」です
+- PR の表の列は、次のとおりです
+  - PR: PR の件数です
+  - マージ: マージした件数です
+  - 人の手を入れずに: `mergedUntouched` です
+  - revert: `revertedMerges` です
+  - 不具合: `laterDefects` です
+  - `humanChangeRequestTotal` は、幅に収めるため、表に出しません
+    - `--json` が返します
+- 印の表は、「あり」「なし」「記録なし」の行を並べます
+  - 「あり」の下に、種類ごとの行を、頭に「・」を付けて並べます
+  - PR のない種類の行は、省きます
+  - 種類の短い名前は、次のとおりです
+
+| 鍵                   | 表の名前         |
+| -------------------- | ---------------- |
+| `agent_instructions` | エージェント指示 |
+| `claude_settings`    | Claude 設定      |
+| `mcp_config`         | MCP 設定         |
+| `factory_config`     | ファクトリー設定 |
+| `test_deleted`       | テスト削除       |
+| `tooling_config`     | ツール設定       |
+| `dependencies`       | 依存             |
+| `deploy_config`      | デプロイ設定     |
+| `migrations`         | マイグレーション |
+| `protected_paths`    | 保護パス         |
+| `ci_files`           | CI               |
+| `closing_reference`  | 閉じる語         |
+| `unread_commits`     | 未読コミット     |
+
+- レビューの表の列は、次のとおりです
+  - 回数: `count` です
+  - 費用: `costUsdPerReview` です
+  - 指摘/回: `findingTotal` を `findingReviewCount` で割った値です
+    - `findingReviewCount` が 0 なら、「—」です
+  - MUST あり: `withMust` です
 
 ### マージの後の監視
 

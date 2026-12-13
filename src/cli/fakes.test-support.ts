@@ -509,6 +509,48 @@ function changeBreakdown(): Metrics["byChange"] {
   };
 }
 
+/** PR もレビューもない期間の、変更の要約の区分の見本。どの区分も、何も数えない。 */
+export function emptyChangeBreakdown(): Metrics["byChange"] {
+  const none = pullRequestGroup();
+  const noReviews = reviewGroup();
+  return {
+    pullRequests: {
+      bySize: {
+        under_50: none,
+        "50_to_199": none,
+        "200_to_499": none,
+        "500_or_more": none,
+        unrecorded: none,
+      },
+      byFlag: { flagged: none, unflagged: none, unrecorded: none },
+      byFlagKind: {
+        agent_instructions: none,
+        claude_settings: none,
+        mcp_config: none,
+        factory_config: none,
+        test_deleted: none,
+        tooling_config: none,
+        dependencies: none,
+        deploy_config: none,
+        migrations: none,
+        protected_paths: none,
+        ci_files: none,
+        closing_reference: none,
+        unread_commits: none,
+      },
+    },
+    reviews: {
+      bySize: {
+        under_50: noReviews,
+        "50_to_199": noReviews,
+        "200_to_499": noReviews,
+        "500_or_more": noReviews,
+        unrecorded: noReviews,
+      },
+    },
+  };
+}
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
