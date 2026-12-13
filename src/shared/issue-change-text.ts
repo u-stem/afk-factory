@@ -46,6 +46,7 @@ function commentCountText(count: number): string {
  * 変化の中身(本文と、コメントの文)は、画面にも出さない。時刻と数だけで言う。
  *
  * @param changes 本文の編集があったか(`bodyEditedAt`)と、新しいコメントの数(`newComments`)。
+ * @returns 主語を持たない1文。コメントの数は「件」で言い、上限に達したときは「100 件以上」と言う。
  */
 export function issueChangeSummary(changes: IssueChangesText): string {
   const comments = `新しいコメントが ${commentCountText(changes.newComments)}あります`;
@@ -80,6 +81,7 @@ export function issueChangeNotice(
  *
  * @param changes 詳細の応答の、元の Issue の変化。
  * @param command 確認済みにするコマンド。
+ * @returns 端末に出す1行。
  */
 export function issueChangeHint(
   changes: IssueChangesText,

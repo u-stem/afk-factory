@@ -54,6 +54,7 @@ export function isFactoryComment(
  *
  * @param since 監視の起点。この時刻より後の編集とコメントだけを数える。
  * @param observed 今の GitHub の事実。
+ * @returns 起点より後の編集の時刻(なければ null)と、新しいコメントの数と、いちばん新しい作成時刻(なければ null)。
  */
 export function judgeIssueChanges(
   since: Date,
@@ -79,7 +80,7 @@ export function judgeIssueChanges(
 }
 
 /**
- * 変化のうち、いちばん新しい時刻を返す。確認済みにするときの、新しい起点になる。
+ * 変化のうち、いちばん新しい時刻を返す。確認済みにするときに、利用者が見た時刻と比べる。
  *
  * @returns 何も起きていなければ null。
  */

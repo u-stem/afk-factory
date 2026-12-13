@@ -261,6 +261,11 @@ const bodyNodeSchema = z.object({
   body: z.string(),
 });
 
+// 種別が Issue のノードか。形が読めなかったノードを、消えた Issue(null)や Issue でないものと分けて数えるために使う。
+function isIssueNode(node: unknown): boolean {
+  return z.object({ __typename: z.literal("Issue") }).safeParse(node).success;
+}
+
 // 本文を最後に編集した時刻。編集の記録の最新と、Issue 自身の最後の編集の、遅いほう。編集がなければ null。
 // 編集の記録は、記録した時刻と編集した時刻の、遅いほうを使う(`editSchema` と同じ)。
 function latestBodyEdit(node: z.infer<typeof changeNodeSchema>): Date | null {
@@ -558,12 +563,18 @@ export function createGhIssues(options: {
       return { ok: true, value: states };
     },
 
-    async readIssueChanges(ids) {
+    async readIssueChanges(requests) {
       const facts = new Map<string, IssueChangeFacts>();
       // 外から来た値は、gh に渡す前に確かめる。
-      if (!ids.every((id) => NODE_ID.test(id))) {
+      if (!requests.every((request) => NODE_ID.test(request.id))) {
         return { ok: false, failure: "gh_unexpected" };
       }
+      const sinceOf = new Map(
+        requests.map((request) => [request.id, request.since]),
+      );
+      const ids = requests.map((request) => request.id);
+      // 形が読めなかった Issue の数。GitHub の側の形が変わったとき、気づけるようにする。
+      let unreadable = 0;
       for (let start = 0; start < ids.length; start += CHANGE_CHUNK) {
         const { result, envToken } = await run([
           "api",
@@ -582,21 +593,32 @@ export function createGhIssues(options: {
         const { viewer, nodes } = parsed.data.data;
         const issues = nodes.flatMap((node) => {
           const issue = changeNodeSchema.safeParse(node);
-          return issue.success ? [issue.data] : [];
+          if (!issue.success && isIssueNode(node)) unreadable += 1;
+          const since = issue.success ? sinceOf.get(issue.data.id) : undefined;
+          return issue.success && since !== undefined
+            ? [{ issue: issue.data, since }]
+            : [];
         });
-        // 本文は、ログインしているユーザーが書いたコメントだけを読む。ほかの人のコメントの本文は、読まない。
+        // 本文は、ログインしているユーザーが書いたコメントのうち、起点より後のものだけを読む。
+        // 起点以前のコメントは、変化に数えないので、ファクトリーのものか分ける要がない。ほかの人のコメントの本文は、読まない。
         const isOwn = (comment: { readonly author: GithubActor }) =>
           comment.author.kind === "user" && comment.author.id === viewer.id;
+        const isNew = (comment: { readonly createdAt: Date }, since: Date) =>
+          comment.createdAt.getTime() > since.getTime();
         const bodies = await readCommentBodies(
-          issues.flatMap((issue) =>
-            issue.comments.nodes.filter(isOwn).map((comment) => comment.id),
+          issues.flatMap(({ issue, since }) =>
+            issue.comments.nodes
+              .filter((comment) => isOwn(comment) && isNew(comment, since))
+              .map((comment) => comment.id),
           ),
         );
         if (!bodies.ok) return bodies;
-        for (const issue of issues) {
+        for (const { issue, since } of issues) {
           const commentTimes = issue.comments.nodes
             .filter((comment) => {
               if (!isOwn(comment)) return true;
+              // 起点以前の自分のコメントは、本文を読まずに外す。判定も、起点より後のものしか数えない。
+              if (!isNew(comment, since)) return false;
               const body = bodies.value.get(comment.id);
               // 本文を読んでいる間に消えたコメントは、数えない。
               return (
@@ -610,6 +632,12 @@ export function createGhIssues(options: {
             commentTimes,
           });
         }
+      }
+      // 件数だけを書く。形の誤りの文も、Issue の中身も書かない。
+      if (unreadable > 0) {
+        options.log(
+          `Skipped ${unreadable} Issue(s) in the change check: their shape could not be read`,
+        );
       }
       return { ok: true, value: facts };
     },

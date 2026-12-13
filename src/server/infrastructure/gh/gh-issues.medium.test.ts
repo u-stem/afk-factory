@@ -1327,8 +1327,16 @@ describe("readIssueChanges", () => {
     };
   }
 
-  async function factsOf(command: string, id = "I_1") {
-    const answer = await issues(command).readIssueChanges([id]);
+  // 起点は、足した後の時刻より前にする。
+  const SINCE = new Date("2026-12-10T00:00:00Z");
+
+  function want(ids: readonly string[], since = SINCE) {
+    return ids.map((id) => ({ id, since }));
+  }
+
+  async function factsOf(command: string, since = SINCE) {
+    const id = "I_1";
+    const answer = await issues(command).readIssueChanges(want([id], since));
     if (!answer.ok) throw new Error(`failed: ${answer.failure}`);
     return answer.value.get(id);
   }
@@ -1547,7 +1555,7 @@ describe("readIssueChanges", () => {
   test("does not ask for any text or name in the first query", async () => {
     const command = fakeGh([meta([])]);
 
-    await issues(command).readIssueChanges(["I_1"]);
+    await issues(command).readIssueChanges(want(["I_1"]));
 
     const query = argsOf(1).find((arg) => arg.startsWith("query=")) ?? "";
     expect(query).not.toMatch(/\bbody\b|\blogin\b|\bname\b|\btitle\b/);
@@ -1575,7 +1583,7 @@ describe("readIssueChanges", () => {
   test("passes the IDs as variables with -f, not in the text of the query", async () => {
     const command = fakeGh([meta([])]);
 
-    await issues(command).readIssueChanges(["I_1", "I_2"]);
+    await issues(command).readIssueChanges(want(["I_1", "I_2"]));
 
     expect(
       argsOf(1)
@@ -1587,7 +1595,7 @@ describe("readIssueChanges", () => {
   test("does not put an ID in the query", async () => {
     const command = fakeGh([meta([])]);
 
-    await issues(command).readIssueChanges(["I_1"]);
+    await issues(command).readIssueChanges(want(["I_1"]));
 
     expect(
       argsOf(1)
@@ -1600,7 +1608,7 @@ describe("readIssueChanges", () => {
     const command = fakeGh([meta([]), meta([]), meta([])]);
     const ids = Array.from({ length: 41 }, (_, index) => `I_${index}`);
 
-    await issues(command).readIssueChanges(ids);
+    await issues(command).readIssueChanges(want(ids));
 
     expect(calls()).toBe(3);
   });
@@ -1612,7 +1620,7 @@ describe("readIssueChanges", () => {
       meta([changeNode("I_20")]),
     ]);
 
-    const answer = await issues(command).readIssueChanges(ids);
+    const answer = await issues(command).readIssueChanges(want(ids));
 
     expect(answer.ok && answer.value.size).toBe(21);
   });
@@ -1620,7 +1628,7 @@ describe("readIssueChanges", () => {
   test("does not call gh when there is no ID", async () => {
     const command = fakeGh([]);
 
-    await issues(command).readIssueChanges([]);
+    await issues(command).readIssueChanges(want([]));
 
     expect(calls()).toBe(0);
   });
@@ -1630,7 +1638,9 @@ describe("readIssueChanges", () => {
       meta([{ __typename: "PullRequest", id: "PR_1" }, changeNode("I_2")]),
     ]);
 
-    const answer = await issues(command).readIssueChanges(["PR_1", "I_2"]);
+    const answer = await issues(command).readIssueChanges(
+      want(["PR_1", "I_2"]),
+    );
 
     expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
   });
@@ -1646,7 +1656,7 @@ describe("readIssueChanges", () => {
       },
     ]);
 
-    const answer = await issues(command).readIssueChanges(["I_1", "I_2"]);
+    const answer = await issues(command).readIssueChanges(want(["I_1", "I_2"]));
 
     expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
   });
@@ -1656,7 +1666,7 @@ describe("readIssueChanges", () => {
       meta([changeNode("I_1", { comments: "many" }), changeNode("I_2")]),
     ]);
 
-    const answer = await issues(command).readIssueChanges(["I_1", "I_2"]);
+    const answer = await issues(command).readIssueChanges(want(["I_1", "I_2"]));
 
     expect(answer.ok && [...answer.value.keys()]).toEqual(["I_2"]);
   });
@@ -1664,7 +1674,7 @@ describe("readIssueChanges", () => {
   test("fails for an answer in a shape that it does not know", async () => {
     const command = fakeGh([{ json: { data: {} } }]);
 
-    expect(await issues(command).readIssueChanges(["I_1"])).toEqual({
+    expect(await issues(command).readIssueChanges(want(["I_1"]))).toEqual({
       ok: false,
       failure: "gh_unexpected",
     });
@@ -1673,7 +1683,7 @@ describe("readIssueChanges", () => {
   test("fails for an ID that is not a node ID", async () => {
     const command = fakeGh([meta([])]);
 
-    expect(await issues(command).readIssueChanges(["a b"])).toEqual({
+    expect(await issues(command).readIssueChanges(want(["a b"]))).toEqual({
       ok: false,
       failure: "gh_unexpected",
     });
@@ -1682,7 +1692,7 @@ describe("readIssueChanges", () => {
   test("fails when gh asks for a login", async () => {
     const command = fakeGh([{ exitCode: 4, stderr: "gh auth login" }]);
 
-    expect(await issues(command).readIssueChanges(["I_1"])).toEqual({
+    expect(await issues(command).readIssueChanges(want(["I_1"]))).toEqual({
       ok: false,
       failure: "gh_unauthenticated",
     });
@@ -1703,6 +1713,225 @@ describe("readIssueChanges", () => {
     expect((await factsOf(command))?.commentTimes).toEqual([]);
   });
 
+  test("reads the edit time of the first edit, which GitHub records twice", async () => {
+    // 最初の編集は、記録が2つ付く。1つは新しい文の編集の時刻で、もう1つは元の文の記録である。元の文の記録の編集時刻は、Issue を作った時刻である。
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          lastEditedAt: "2026-12-10T09:00:00Z",
+          userContentEdits: {
+            nodes: [
+              {
+                createdAt: "2026-12-10T09:00:00Z",
+                editedAt: "2026-12-10T09:00:00Z",
+              },
+              {
+                createdAt: "2026-12-10T09:00:00Z",
+                editedAt: "2026-12-01T00:00:00Z",
+              },
+            ],
+          },
+        }),
+      ]),
+    ]);
+
+    expect((await factsOf(command))?.bodyEditedAt).toEqual(
+      new Date("2026-12-10T09:00:00Z"),
+    );
+  });
+
+  test("reads the edit time from the records alone, never later than the real edit", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          userContentEdits: {
+            nodes: [
+              {
+                createdAt: "2026-12-10T09:00:00Z",
+                editedAt: "2026-12-10T09:00:00Z",
+              },
+              {
+                createdAt: "2026-12-10T09:00:00Z",
+                editedAt: "2026-12-01T00:00:00Z",
+              },
+            ],
+          },
+        }),
+      ]),
+    ]);
+
+    expect((await factsOf(command))?.bodyEditedAt).toEqual(
+      new Date("2026-12-10T09:00:00Z"),
+    );
+  });
+
+  test("reads no edit for a change of the title alone, which leaves no edit time", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          lastEditedAt: null,
+          userContentEdits: { nodes: [] },
+        }),
+      ]),
+    ]);
+
+    expect((await factsOf(command))?.bodyEditedAt).toBeNull();
+  });
+
+  test("asks for the bodies of the comments of the viewer after the starting point only", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          comments: {
+            nodes: [
+              comment("C_old", "2026-12-09T09:00:00Z", USER),
+              comment("C_notice", "2026-12-10T09:00:00Z", USER),
+            ],
+          },
+        }),
+      ]),
+      bodies([["C_notice", `${MARKER}\nadded`]]),
+    ]);
+
+    await factsOf(command);
+
+    expect(argsOf(2).filter((arg) => arg.startsWith("ids[]="))).toEqual([
+      "ids[]=C_notice",
+    ]);
+  });
+
+  test("leaves out the notice of the factory that was written after the item was added", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          comments: {
+            nodes: [
+              comment("C_notice", "2026-12-10T00:00:05Z", USER),
+              comment("C_other", "2026-12-10T01:00:00Z", OTHER),
+            ],
+          },
+        }),
+      ]),
+      bodies([["C_notice", `${MARKER}\nafk-factory added this Issue.`]]),
+    ]);
+
+    expect((await factsOf(command))?.commentTimes).toEqual([
+      new Date("2026-12-10T01:00:00Z"),
+    ]);
+  });
+
+  test("does not ask for any body when the comments of the viewer are not after the starting point", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          comments: {
+            nodes: [
+              comment("C_1", "2026-12-09T09:00:00Z", USER),
+              comment("C_2", "2026-12-10T00:00:00Z", USER),
+            ],
+          },
+        }),
+      ]),
+    ]);
+
+    await factsOf(command);
+
+    expect(calls()).toBe(1);
+  });
+
+  test("leaves out the comments of the viewer that are not after the starting point", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          comments: {
+            nodes: [
+              comment("C_1", "2026-12-09T09:00:00Z", USER),
+              comment("C_2", "2026-12-10T00:00:00Z", USER),
+            ],
+          },
+        }),
+      ]),
+    ]);
+
+    expect((await factsOf(command))?.commentTimes).toEqual([]);
+  });
+
+  test("uses the starting point of each Issue", async () => {
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", {
+          comments: {
+            nodes: [comment("C_1", "2026-12-10T09:00:00Z", USER)],
+          },
+        }),
+        changeNode("I_2", {
+          comments: {
+            nodes: [comment("C_2", "2026-12-10T09:00:00Z", USER)],
+          },
+        }),
+      ]),
+      bodies([["C_1", "plain"]]),
+    ]);
+
+    await issues(command).readIssueChanges([
+      { id: "I_1", since: new Date("2026-12-10T00:00:00Z") },
+      { id: "I_2", since: new Date("2026-12-11T00:00:00Z") },
+    ]);
+
+    expect(argsOf(2).filter((arg) => arg.startsWith("ids[]="))).toEqual([
+      "ids[]=C_1",
+    ]);
+  });
+
+  test("leaves out an Issue that it did not ask for", async () => {
+    const command = fakeGh([meta([changeNode("I_9")])]);
+
+    const answer = await issues(command).readIssueChanges(want(["I_1"]));
+
+    expect(answer.ok && answer.value.size).toBe(0);
+  });
+
+  test("logs the number of the Issues whose shape it could not read, without any text", async () => {
+    const logs: string[] = [];
+    const command = fakeGh([
+      meta([
+        changeNode("I_1", { comments: "many" }),
+        changeNode("I_2", { lastEditedAt: 5 }),
+        changeNode("I_3"),
+      ]),
+    ]);
+
+    await issues(command, {
+      log: (message) => logs.push(message),
+    }).readIssueChanges(want(["I_1", "I_2", "I_3"]));
+
+    expect(logs).toEqual([
+      "Skipped 2 Issue(s) in the change check: their shape could not be read",
+    ]);
+  });
+
+  test("logs nothing for an Issue that is gone, or a node that is not an Issue", async () => {
+    const logs: string[] = [];
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: {
+            viewer: { id: "U_me" },
+            nodes: [null, { __typename: "PullRequest", id: "PR_1" }],
+          },
+          errors: [{ type: "NOT_FOUND", path: ["nodes", 0] }],
+        },
+      },
+    ]);
+
+    await issues(command, {
+      log: (message) => logs.push(message),
+    }).readIssueChanges(want(["I_1", "PR_1"]));
+
+    expect(logs).toEqual([]);
+  });
+
   test("fails when the bodies cannot be read", async () => {
     const command = fakeGh([
       meta([
@@ -1715,7 +1944,7 @@ describe("readIssueChanges", () => {
       { exitCode: 4, stderr: "gh auth login" },
     ]);
 
-    expect(await issues(command).readIssueChanges(["I_1"])).toEqual({
+    expect(await issues(command).readIssueChanges(want(["I_1"]))).toEqual({
       ok: false,
       failure: "gh_unauthenticated",
     });
@@ -1733,7 +1962,7 @@ describe("readIssueChanges", () => {
       { json: { data: {} } },
     ]);
 
-    expect(await issues(command).readIssueChanges(["I_1"])).toEqual({
+    expect(await issues(command).readIssueChanges(want(["I_1"]))).toEqual({
       ok: false,
       failure: "gh_unexpected",
     });

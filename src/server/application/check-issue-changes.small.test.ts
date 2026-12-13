@@ -29,7 +29,7 @@ function watched(n: number, since = SINCE): ChangeWatchItem {
 }
 
 let lists: (readonly ChangeWatchItem[])[];
-let reads: (readonly string[])[];
+let reads: (readonly { readonly id: string; readonly since: Date }[])[];
 let recorded: { workItemId: string; changes: IssueChanges }[];
 let logs: string[];
 let errors: unknown[];
@@ -70,8 +70,8 @@ function round() {
     },
   };
   const github: Pick<GithubIssues, "readIssueChanges"> = {
-    readIssueChanges: async (ids) => {
-      reads.push(ids);
+    readIssueChanges: async (requests) => {
+      reads.push(requests);
       afterRead();
       return answer;
     },
@@ -110,7 +110,17 @@ describe("createCheckIssueChanges", () => {
 
     await round()();
 
-    expect(reads).toEqual([["I_1", "I_2"]]);
+    expect(reads.map((request) => request.map((one) => one.id))).toEqual([
+      ["I_1", "I_2"],
+    ]);
+  });
+
+  test("asks with the starting point of each Issue", async () => {
+    lists = [[watched(1, SINCE), watched(2, LATER)]];
+
+    await round()();
+
+    expect(reads[0]?.map((request) => request.since)).toEqual([SINCE, LATER]);
   });
 
   test("records an edit of the body after the starting point", async () => {
