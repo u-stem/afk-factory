@@ -256,7 +256,7 @@ export function canTryReviewPost(post: ReviewPost | null, now: Date): boolean {
 }
 
 /**
- * 投稿が、もう試されないかを答える。画面が、「N 回試して終えました。「やり直す」でレビューをもう一度行います」と伝える。
+ * 投稿が、もう試されないかを答える。画面が、「N 回試して終えました。」と伝え、やり直せるときは「やり直す」でやり直せることを添える。
  *
  * - 確かに断られた(`rejected`)投稿が、回数の上限(`MAX_REVIEW_POST_ATTEMPTS`)を使い切った
  * - 期間を過ぎて、書いたかを確かめるのをやめた(`unknown_expired`)

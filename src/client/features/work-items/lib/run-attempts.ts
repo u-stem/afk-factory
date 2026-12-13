@@ -212,7 +212,8 @@ export function attemptPostNote(
   if (reviewPost === null || reviewPost.post === null) return undefined;
   if (!UNPOSTED_STATES.has(reviewPost.post.state)) return undefined;
   // 最初の文だけを使う。文の並びは、いつも1つ以上ある。
-  const first = reviewPostFacts(reviewPost).lines.slice(0, 1).join("");
+  // 結果が破棄された回は、やり直した後なので、「やり直す」でやり直せることは添えない(`canRetry` は偽)。
+  const first = reviewPostFacts(reviewPost, false).lines.slice(0, 1).join("");
   const { post } = reviewPost;
   // 指摘を直す流れに引き継いだ回は、再レビューの実行が足されたので、試し直しを待っていた投稿も、もう試さない。
   const retryable =

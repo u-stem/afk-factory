@@ -70,6 +70,19 @@ const POSTED: NonNullable<Run["reviewPost"]> = {
   },
 };
 
+// 人が捨てた下書き。やり直すまで、書き直されない。
+const DISCARDED: NonNullable<NonNullable<Run["reviewPost"]>["post"]> = {
+  state: "discarded",
+  reason: null,
+  attempts: 1,
+  final: false,
+  unwatched: false,
+  url: null,
+  draft: true,
+  status: null,
+  updatedAt: "2026-12-10T00:00:00.000Z",
+};
+
 function routesOf(
   detailOverrides: Parameters<typeof detail>[0],
   runOverrides: Parameters<typeof run>[0],
@@ -350,8 +363,46 @@ describe("afkctl show of a review", () => {
     );
 
     expect(result.stdout).toContain(
-      "  投稿: 書いていません。「レビューの投稿」が切れています。\n",
+      "  投稿: GitHub には書いていません。「レビューの投稿」が切れています。\n",
     );
+  });
+
+  test("tells to press the retry button of a review that waits for a check", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            post: DISCARDED,
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "    「やり直す」でもう一度レビューできます。\n",
+    );
+  });
+
+  test("does not tell to press the retry button of a review that is done", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        { status: "done" },
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            post: DISCARDED,
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).not.toContain("「やり直す」");
   });
 
   test("tells the places that were read", async () => {

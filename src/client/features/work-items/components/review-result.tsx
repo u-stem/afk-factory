@@ -15,7 +15,7 @@ import { reviewIsOnGithub } from "@/shared/review-post-text";
  * 開いている状態と、縮めるかは、保存しない。タブを離れるか、見せる実行が替わるときは、呼ぶ側が `key` を替えて、決め直す。
  * ボタンは、サーバーが頼めると言ったとき(`reviewPost.requestable`)だけ出す。
  *
- * @param props `itemId` は項目の ID。`runId` は、見せる結果の実行の ID。
+ * @param props `itemId` は項目の ID。`runId` は、見せる結果の実行の ID。`canRetry` は、項目に「やり直す」の操作があるか。
  */
 export function ReviewResult({
   itemId,
@@ -23,12 +23,14 @@ export function ReviewResult({
   report,
   reviewPost,
   findingFixes,
+  canRetry,
 }: {
   itemId: string;
   runId: string;
   report: ReviewReport;
   reviewPost: Run["reviewPost"];
   findingFixes: Run["findingFixes"];
+  canRetry: boolean;
 }) {
   // 縮めるかは、タブを開いたときの投稿の状態で決め、その実行を見ている間は替えない。
   // 開いている間に、投稿が済んで状態が替わっても、読んでいる並びを、読む人の下で組み替えないためである。
@@ -58,6 +60,7 @@ export function ReviewResult({
       openFindings={open}
       onToggleFinding={toggle}
       postAction={postAction}
+      canRetry={canRetry}
     />
   );
 }

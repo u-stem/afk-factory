@@ -12,6 +12,7 @@ import { memo, type ReactNode, useId } from "react";
 
 import { ExternalLink } from "@/client/components/external-link";
 import { PathText } from "@/client/components/path-text";
+import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import {
   AgentMarkdown,
@@ -290,7 +291,11 @@ function CompactFinding({
  * - 指摘: 1件ごとに、場所(`path:line`)、印、直し方の状態(渡した指摘だけ)、題、本文。見送った指摘には、修正の実行が書いた理由を添える。なければ「指摘はありません。」の1行
  * - 確かめていないこと: 項目がなければ、節ごと出さない
  * - 投稿: GitHub に書いていないとき(まだ、頼んだ、止めた、失敗、下書き)だけ、その文を出す。書いたときは何も出さない。あとから投稿できるレビューには、「GitHub に投稿する」のボタン(`postAction`)を、文の下に添える
- * - 読んだ場所: 作業のフォルダの外を読んだ(読んだかどうか分からない)ときだけ、注意の一文を出す
+ *   - 結果のタブには「投稿」のラベルがないので、文は、GitHub か投稿を名指しして、文だけで読める
+ *   - 「やり直す」でやり直せることは、やり直せるとき(`canRetry`)だけ、文の次の行に添える
+ * - 読んだ場所: 作業のフォルダの外を読んだ(読んだかどうか分からない)ときだけ、注意の一文を出す。読んだ場所のために投稿を止めたときは、止めた文が言っているので出さない
+ *
+ * 先頭の文は、文節の切れ目でだけ折り返す(`Phrases`)。
  *
  * 縮めて出すか(`compact`)は、呼ぶ側が決める。GitHub に送られているとき(`reviewIsOnGithub`)に、縮める。
  * 概要と確かめていないことは、GitHub のレビューにあり、リンクが投稿の行にあるので、出さない。
@@ -309,6 +314,7 @@ export const ReviewResultView = memo(
     openFindings,
     onToggleFinding,
     postAction,
+    canRetry,
   }: {
     report: ReviewReport;
     reviewPost: ReviewPostView | null;
@@ -322,8 +328,11 @@ export const ReviewResultView = memo(
     onToggleFinding: (index: number) => void;
     /** 投稿の行の、文の下に添える操作。「GitHub に投稿する」。出さないときは null。 */
     postAction: ReactNode;
+    /** 読む人が、項目を「やり直す」で、やり直せるか。止まった投稿の文に、「やり直す」でやり直せることを添えるかを決める。 */
+    canRetry: boolean;
   }) {
-    const post = reviewPost === null ? null : reviewPostLine(reviewPost);
+    const post =
+      reviewPost === null ? null : reviewPostLine(reviewPost, canRetry);
     const readsNote = reviewPost === null ? null : reviewReadsNote(reviewPost);
     const hasHead =
       (post !== null && (post.lines.length > 0 || post.url !== null)) ||
@@ -338,7 +347,7 @@ export const ReviewResultView = memo(
             {post !== null &&
               post.lines.map((line) => (
                 <p key={line} className="text-[15px]/relaxed">
-                  {line}
+                  <Phrases text={line} />
                 </p>
               ))}
             {post !== null && post.url !== null && (
@@ -348,7 +357,9 @@ export const ReviewResultView = memo(
             )}
             {postAction !== null && <div>{postAction}</div>}
             {readsNote !== null && (
-              <p className="text-[13px]/6 text-muted-foreground">{readsNote}</p>
+              <p className="text-[13px]/6 text-muted-foreground">
+                <Phrases text={readsNote} />
+              </p>
             )}
           </div>
         )}
@@ -434,5 +445,6 @@ export const ReviewResultView = memo(
     before.openFindings === after.openFindings &&
     before.onToggleFinding === after.onToggleFinding &&
     before.postAction === after.postAction &&
+    before.canRetry === after.canRetry &&
     sameReport(before.report, after.report),
 );

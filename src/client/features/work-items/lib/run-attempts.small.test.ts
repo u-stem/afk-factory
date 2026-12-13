@@ -441,7 +441,7 @@ describe("attemptPostNote", () => {
         "discarded",
       ),
     ).toBe(
-      "投稿: 投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
+      "投稿: GitHub に投稿しませんでした。このレビューが終わった後に「レビューの投稿」を入れたためです。",
     );
   });
 
@@ -451,7 +451,9 @@ describe("attemptPostNote", () => {
         reviewed({ state: "held", reason: "leak_found" }),
         "discarded",
       ),
-    ).toBe("投稿: 止めました。レビューに秘密の値に見えるものがあります。");
+    ).toBe(
+      "投稿: GitHub への投稿を止めました。レビューに秘密の値に見えるものがあります。",
+    );
   });
 
   test("tells that a review could not be written", () => {
@@ -461,7 +463,7 @@ describe("attemptPostNote", () => {
         "discarded",
       ),
     ).toBe(
-      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。",
+      "投稿: GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。",
     );
   });
 
@@ -472,7 +474,7 @@ describe("attemptPostNote", () => {
         "continued",
       ),
     ).toBe(
-      "投稿: 書けませんでした。GitHub の回数の上限に当たりました。間を空けて試し直します。この回の投稿は修正の後の再レビューに進んだので試し直しません。",
+      "投稿: GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。この回の投稿は修正の後の再レビューに進んだので試し直しません。",
     );
   });
 
@@ -497,7 +499,9 @@ describe("attemptPostNote", () => {
         reviewed({ state: "held", reason: "leak_found" }),
         "continued",
       ),
-    ).toBe("投稿: 止めました。レビューに秘密の値に見えるものがあります。");
+    ).toBe(
+      "投稿: GitHub への投稿を止めました。レビューに秘密の値に見えるものがあります。",
+    );
   });
 
   test("does not add it to a post that was tried the last time", () => {
@@ -530,7 +534,7 @@ describe("attemptPostNote", () => {
         reviewed({ state: "unknown", reason: "unknown_outcome" }),
         "discarded",
       ),
-    ).toStartWith("投稿: 書けたか分かりません。");
+    ).toStartWith("投稿: GitHub に書けたか分かりません。");
   });
 
   test("tells that the post waits for a pending review", () => {
@@ -539,7 +543,7 @@ describe("attemptPostNote", () => {
         reviewed({ state: "waiting_pending_review" }),
         "discarded",
       ),
-    ).toStartWith("投稿: 待っています。");
+    ).toStartWith("投稿: GitHub への投稿を待っています。");
   });
 
   test("leaves out the lines that follow the first sentence", () => {
