@@ -15,8 +15,8 @@ import {
   SquareTerminalIcon,
   WrenchIcon,
 } from "lucide-react";
-import { AnimatePresence, m } from "motion/react";
-import { memo, type ReactNode, useId, useLayoutEffect } from "react";
+import { AnimatePresence, frame, m } from "motion/react";
+import { memo, type ReactNode, useId, useLayoutEffect, useRef } from "react";
 
 import { HeightReveal } from "@/client/components/height-reveal";
 import { RenderGuard } from "@/client/components/render-guard";
@@ -40,6 +40,7 @@ import {
   logSectionKey,
   pendingToolIndexes,
   previewLine,
+  revealTargetOf,
   type RowGap,
   type RowLayout,
   rowLayoutsOf,
@@ -478,7 +479,9 @@ function EntryRowView({
     // 高さの動きのために、はみ出しは切る。行のボタンは、ホバーの地を左右に 8px 広げるので、
     // この項目も左右に 8px 広げ(`-mx-2`)、中身を同じだけ戻す(`px-2`)。字の位置は動かず、地が切られない。
     // 切る縁の指定(`overflow-clip-margin`)に頼らない。使わない環境(WebKit)でも、地が切れない。
+    // `data-log-entry` は、リンクで着いたとき、最後の文へ移る先(`revealTargetOf`)を見つける印である。
     <m.li
+      data-log-entry={entry.id}
       className="-mx-2 overflow-clip px-2"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: "auto", opacity: 1 }}
@@ -704,6 +707,7 @@ function SectionView({
  * @param states 行(`logEntryKey`)と区切り(`logSectionKey`)の、開閉の状態の表。値は、開いているか。画面が持つので、タブを移っても、読み直しても残る。表にない行は閉じている。表にない区切りは、`sectionOpenOf` が決める。
  * @param onToggle 行か区切りを開閉したときに、鍵と、開いたかを渡す。描き直しをまたいで同じ関数を渡す。
  * @param onRecord 初めて見せた区切りの開閉(鍵は `logSectionKey`、値は開いているか)を渡す。画面は、状態の表へ書き残す。描き直しをまたいで同じ関数を渡す。
+ * @param focusLast 問い合わせ `at` が、最後の文を求めているか。求めていれば、読めた後に1回だけ、最後の文を含む区切りを開き、その文が見える位置へ、動かさずに移る(`revealTargetOf`)。人が区切りを閉じても、引き戻さない。
  * @param onSelectRun 回を選んだときに、実行の ID を渡す。
  * @param now 今の時刻(エポックからのミリ秒)。日付を書き分けるのに使う。
  */
@@ -717,6 +721,7 @@ export function WorkLogView({
   states,
   onToggle,
   onRecord,
+  focusLast,
   onSelectRun,
   now,
 }: {
@@ -732,6 +737,7 @@ export function WorkLogView({
   states: ReadonlyMap<string, boolean>;
   onToggle: (key: string, open: boolean) => void;
   onRecord: (record: ReadonlyMap<string, boolean>) => void;
+  focusLast: boolean;
   onSelectRun: (runId: string) => void;
   now: number;
 }) {
@@ -743,17 +749,46 @@ export function WorkLogView({
   const linkedId = linkedStatementId({ stop, run, entries });
   const { head, sections } = logBlocksOf(entries);
   const lastSection = sections.at(-1);
+  // 最後の文へ移ったかを、実行の ID で覚える。描き直しでは忘れず、実行を替えるまで、もう移らない。
+  const revealedRun = useRef<string | null>(null);
+  const reveal = revealTargetOf({
+    focusLast,
+    revealedRunId: revealedRun.current,
+    runId,
+    entries,
+  });
   const { open: openSections, record } = sectionOpenOf({
     runId,
     sections,
     running,
     states,
+    reveal: reveal?.sectionId ?? null,
   });
   // 初めて見せた区切りの開閉は、画面に描く前に書き残す(開いても閉じても)。描く前の決め方(`sectionOpenOf`)と同じ値なので、見た目は変わらない。
   // 描いた後(`useEffect`)だと、その前に、古い表から決め直す描画が割り込み、開いた区切りが1枠だけ閉じうる。
   // 書き残すと、次の描画で `record` は空になるので、繰り返さない。
   useLayoutEffect(() => {
     if (record.size > 0) onRecord(record);
+  });
+  // リンクで着いたとき、最初の描画で開いた区切りを、状態の表へ書き、最後の文が見える位置へ移る。
+  // 区切りは、描く時点で開いているので、高さの動きはなく、移る位置は描いた直後に決まる。
+  // 移る動きは付けない(`behavior: "instant"`)。書いた後の描画から `reveal` は null になり、人が閉じれば閉じたままになる。
+  // 移るのは、motion が行の高さを測り終えた後にする。測るとき、motion は、測り始めのスクロールの位置へ戻すので(`height: "auto"` への動き)、
+  // 描いた直後に移っても、その位置に打ち消される。測りは次の枠の描画の前に終わる。それより後の枠の、描いた後(`postRender`)に移る。
+  useLayoutEffect(() => {
+    if (reveal === null) return;
+    revealedRun.current = runId;
+    if (reveal.sectionId !== null) {
+      onToggle(logSectionKey(runId, reveal.sectionId), true);
+    }
+    const target = `[data-log-entry="${CSS.escape(reveal.entryId)}"]`;
+    frame.postRender(() =>
+      frame.postRender(() =>
+        document
+          .querySelector(target)
+          ?.scrollIntoView({ block: "start", behavior: "instant" }),
+      ),
+    );
   });
   useFollowBottom({
     runId: run?.id ?? null,

@@ -174,13 +174,15 @@ function AttemptPullRequest({
 // 止まりの回の中身に置く、作業ログの最後の文へのリンクの1行(`stopMessageLinkOf`)。全文は作業ログに1か所だけ置き、ここには同じ文を出さない。
 // 見た目は、見出しの下の「調査結果を開く」(`AttemptReportNote`)と同じ控えめなリンクにする。行き先は、作業ログのタブで、この回を選んだ状態である。
 // 回の中身にあり、見出しのボタンの面の外なので、重ねる指定(`relative z-10`)は要らない。
+// 着く位置は、作業ログのタブが決める(`at`)。ルーターが、描いた後に先頭へ戻して、その位置を打ち消さないよう、スクロールは戻さない(`resetScroll`)。
 function StopMessageLink({ itemId, runId }: { itemId: string; runId: string }) {
   return (
     <p className="text-[13px] text-muted-foreground">
       <Link
         to="/items/$id/log"
         params={{ id: itemId }}
-        search={{ run: runId }}
+        search={{ run: runId, at: "last" }}
+        resetScroll={false}
         className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {STOP_MESSAGE_LINK_TEXT}

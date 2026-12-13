@@ -305,11 +305,16 @@ export function linkedStatementId(input: {
   if (stop.agentMessage === null || run?.inputRequest?.id !== stop.id) {
     return null;
   }
-  const last = entries.findLast(
-    (entry) => entry.kind === "text" && !entry.nested,
-  );
+  const last = lastStatementOf(entries);
   if (last?.kind !== "text" || last.cut) return null;
   return last.text === stop.agentMessage ? last.id : null;
+}
+
+// いちばん後ろの、入れ子でない文の件。エージェントが最後に書いた文として、リンクの置き換え(`linkedStatementId`)と、リンクで着く先(`revealTargetOf`)が使う。
+function lastStatementOf(
+  entries: readonly WorkLogEntry[],
+): WorkLogEntry | undefined {
+  return entries.findLast((entry) => entry.kind === "text" && !entry.nested);
 }
 
 /** 実行の回のうち、作業ログの選択に使う分。 */
@@ -331,6 +336,51 @@ export type LogRunSelection<T extends LogRun> =
  */
 export function parseLogRun(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
+}
+
+/**
+ * URL の問い合わせ `at` の値を読む。
+ *
+ * 状況のタブの止まりの回のリンクが、最後の文に着くために付ける(`last`)。
+ * ほかの値と、文字列でないものは、指定なしとして扱う。
+ *
+ * @param value 問い合わせの値。
+ * @returns 最後の文を求めていれば `last`。指定なしなら undefined。
+ */
+export function parseLogAt(value: unknown): "last" | undefined {
+  return value === "last" ? "last" : undefined;
+}
+
+/** リンクで着いたときに、見せる文の件と、それを含む区切り。`sectionId` は区切りの起動の件の鍵で、最初の起動より前の件なら null。 */
+export type RevealTarget = {
+  readonly entryId: string;
+  readonly sectionId: string | null;
+};
+
+/**
+ * リンクで着いたときに、見えるようにする最後の文を決める。
+ *
+ * 最後の文は、リンクの文言(「エージェントが最後に書いた文」)に合わせて、いちばん後ろの、入れ子でない文である。
+ * 実行ごとに1回だけ移る。人が後から区切りを閉じたり、スクロールしたりしても、読み直しで引き戻さないため。
+ * 件が読めていないときと、文がないときは何もしない。読めた後の描画で、あらためて決まる。
+ *
+ * @param input `focusLast` は問い合わせ `at` が最後の文を求めているか。`revealedRunId` は、もう移った実行の ID(まだなら null)。`runId` は見せている実行の ID。`entries` は作業ログの件。
+ * @returns 見せる文の件と区切り。何もしないときは null。
+ */
+export function revealTargetOf(input: {
+  readonly focusLast: boolean;
+  readonly revealedRunId: string | null;
+  readonly runId: string;
+  readonly entries: readonly WorkLogEntry[];
+}): RevealTarget | null {
+  const { focusLast, revealedRunId, runId, entries } = input;
+  if (!focusLast || revealedRunId === runId) return null;
+  const last = lastStatementOf(entries);
+  if (last === undefined) return null;
+  const section = logBlocksOf(entries).sections.find((candidate) =>
+    candidate.members.some((member) => member.entry.id === last.id),
+  );
+  return { entryId: last.id, sectionId: section?.launch.id ?? null };
 }
 
 /**
@@ -606,8 +656,10 @@ export type SectionOpen = {
  * 一度見せた区切りは、人が替えるまで変わらない。`record` を、状態の表へ書き残すと、
  * 起動が終わっても、実行が終わっても、区切りが足されても落ちても、開いた区切りは閉じず、閉じた区切りは開かない。
  * 開閉の状態の表に鍵があれば、その値が、そのまま開閉になる。
+ * 例外は、リンクで着いて見せる区切り(`reveal`)で、表の値によらず、開く。最後の文を、着いた所で見えるようにするため。
+ * 開いたことは、呼ぶ側が表へ書く。書いた後は `reveal` を渡さなくなるので、人が閉じれば、閉じたままになる。
  *
- * @param input `runId` は見せている実行の ID。`sections` は区切りの並び(`logBlocksOf`)。`running` は見せている実行が進行中か。`states` は、人が開閉した区切りと、書き残した区切りの表(鍵は `logSectionKey`)。
+ * @param input `runId` は見せている実行の ID。`sections` は区切りの並び(`logBlocksOf`)。`running` は見せている実行が進行中か。`states` は、人が開閉した区切りと、書き残した区切りの表(鍵は `logSectionKey`)。`reveal` は、リンクで着いて開く区切りの、起動の件の鍵。なければ null。
  * @returns 開いている区切りと、まだ表にない区切りの、初めの開閉。
  */
 export function sectionOpenOf(input: {
@@ -615,21 +667,23 @@ export function sectionOpenOf(input: {
   readonly sections: readonly LogSection[];
   readonly running: boolean;
   readonly states: ReadonlyMap<string, boolean>;
+  readonly reveal: string | null;
 }): SectionOpen {
-  const { runId, sections, running, states } = input;
+  const { runId, sections, running, states, reveal } = input;
   const open = new Set<string>();
   const record = new Map<string, boolean>();
   sections.forEach((section, position) => {
     const key = logSectionKey(runId, section.launch.id);
     const stored = states.get(key);
     const isOpen =
-      stored ??
-      (sections.length === 1 ||
-        isRunningSection({
-          members: section.members,
-          running,
-          last: position === sections.length - 1,
-        }));
+      section.launch.id === reveal ||
+      (stored ??
+        (sections.length === 1 ||
+          isRunningSection({
+            members: section.members,
+            running,
+            last: position === sections.length - 1,
+          })));
     if (stored === undefined) record.set(key, isOpen);
     if (isOpen) open.add(section.launch.id);
   });

@@ -15,9 +15,11 @@ import {
   logEntryKey,
   logRunOptions,
   logSectionKey,
+  parseLogAt,
   parseLogRun,
   pendingToolIndexes,
   previewLine,
+  revealTargetOf,
   rowLayoutsOf,
   sameLogEntry,
   type SectionEntry,
@@ -91,6 +93,19 @@ describe("parseLogRun", () => {
     "reads %p as no choice",
     (value) => {
       expect(parseLogRun(value)).toBeUndefined();
+    },
+  );
+});
+
+describe("parseLogAt", () => {
+  test("keeps the value that asks for the last statement", () => {
+    expect(parseLogAt("last")).toBe("last");
+  });
+
+  test.each([[undefined], [""], ["first"], ["LAST"], [["last"]], [3], [null]])(
+    "reads %p as no choice",
+    (value) => {
+      expect(parseLogAt(value)).toBeUndefined();
     },
   );
 });
@@ -808,6 +823,7 @@ describe("sectionOpenOf", () => {
       running?: boolean;
       states?: ReadonlyMap<string, boolean>;
       runId?: string;
+      reveal?: string | null;
     } = {},
   ) {
     return sectionOpenOf({
@@ -815,8 +831,36 @@ describe("sectionOpenOf", () => {
       sections: logBlocksOf(entries).sections,
       running: options.running ?? false,
       states: options.states ?? new Map(),
+      reveal: options.reveal ?? null,
     });
   }
+
+  test("opens the section to reveal even though there are several and none is running", () => {
+    expect([...openOf([...first, ...second], { reveal: "0:0" }).open]).toEqual([
+      "0:0",
+    ]);
+  });
+
+  test("opens the section to reveal over a closed state that was recorded", () => {
+    const states = new Map([[logSectionKey("run-1", "0:0"), false]]);
+    expect([
+      ...openOf([...first, ...second], { reveal: "0:0", states }).open,
+    ]).toEqual(["0:0"]);
+  });
+
+  test("keeps the other sections as they would start", () => {
+    expect(
+      openOf([...first, ...second], { reveal: "0:0" }).open.has("2:0"),
+    ).toBe(false);
+  });
+
+  test("asks to record the section to reveal as open", () => {
+    expect(
+      openOf([...first, ...second], { reveal: "0:0" }).record.get(
+        logSectionKey("run-1", "0:0"),
+      ),
+    ).toBe(true);
+  });
 
   test("starts every section closed when there are several and none is running", () => {
     expect([...openOf([...first, ...second]).open]).toEqual([]);
@@ -1263,5 +1307,62 @@ describe("linkedStatementId", () => {
       thinkingEntry("2:0"),
     ];
     expect(linkedStatementId({ stop, run, entries: toolsOnly })).toBeNull();
+  });
+});
+
+describe("revealTargetOf", () => {
+  const entries: readonly WorkLogEntry[] = [
+    launchEntry("0:0", "preparing"),
+    textEntry("1:0"),
+    endEntry("2:0", true),
+    launchEntry("3:0", "implementing"),
+    textEntry("4:0"),
+    tool(null, "5:0"),
+    textEntry("6:0", true),
+    endEntry("7:0", true),
+  ];
+  const ask = {
+    focusLast: true,
+    revealedRunId: null,
+    runId: "run-1",
+    entries,
+  };
+
+  test("points at the last statement that is not nested", () => {
+    expect(revealTargetOf(ask)?.entryId).toBe("4:0");
+  });
+
+  test("points at the section that holds the statement", () => {
+    expect(revealTargetOf(ask)?.sectionId).toBe("3:0");
+  });
+
+  test("has no section for a statement before the first launch", () => {
+    expect(
+      revealTargetOf({ ...ask, entries: [textEntry("0:0")] })?.sectionId,
+    ).toBeNull();
+  });
+
+  test("does nothing when the last statement was not asked for", () => {
+    expect(revealTargetOf({ ...ask, focusLast: false })).toBeNull();
+  });
+
+  test("does nothing once the run has been revealed", () => {
+    expect(revealTargetOf({ ...ask, revealedRunId: "run-1" })).toBeNull();
+  });
+
+  test("reveals again for another run", () => {
+    expect(revealTargetOf({ ...ask, revealedRunId: "run-0" })?.entryId).toBe(
+      "4:0",
+    );
+  });
+
+  test("does nothing for a log without a statement", () => {
+    expect(
+      revealTargetOf({ ...ask, entries: [launchEntry("0:0"), tool(null)] }),
+    ).toBeNull();
+  });
+
+  test("does nothing while the log is not read", () => {
+    expect(revealTargetOf({ ...ask, entries: [] })).toBeNull();
   });
 });
