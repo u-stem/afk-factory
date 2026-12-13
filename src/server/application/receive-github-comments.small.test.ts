@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { REACTION_PAUSE_MS } from "@/server/application/add-eyes-reactions";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
@@ -10,6 +11,7 @@ import type {
   SkippedComment,
 } from "@/server/application/ports/comment-intake-store";
 import type { CommentToRead } from "@/server/application/ports/github-comments";
+import type { ReactAnswer } from "@/server/application/ports/github-reactions";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
   InReviewRun,
@@ -262,6 +264,8 @@ type Options = {
   readonly factoryNodeIds?: readonly string[];
   /** 本文を読んでいる間に呼ぶ。待っている間に起きることを再現する。 */
   readonly duringRead?: () => void;
+  /** リアクションをつけたときの答え。省くと、つけた。 */
+  readonly reaction?: (subjectId: string) => ReactAnswer;
 };
 
 function setUp(options: Options = {}) {
@@ -281,6 +285,10 @@ function setUp(options: Options = {}) {
     enabledAt: Date[];
     nudges: number;
     logs: string[];
+    reacted: string[];
+    pauses: number[];
+    /** 受け取りと、リアクションが呼ばれた順。 */
+    order: string[];
   } = {
     pulls: [],
     reads: [],
@@ -289,6 +297,9 @@ function setUp(options: Options = {}) {
     enabledAt: [],
     nudges: 0,
     logs: [],
+    reacted: [],
+    pauses: [],
+    order: [],
   };
 
   const holds = createCommentIntakeHolds();
@@ -330,8 +341,12 @@ function setUp(options: Options = {}) {
       },
       receive: (input) => {
         calls.received.push(input);
+        calls.order.push("receive");
         return (
-          options.outcome ?? { kind: "created", count: input.entries.length }
+          options.outcome ?? {
+            kind: "created",
+            nodeIds: input.entries.map((entry) => entry.github.nodeId),
+          }
         );
       },
     } satisfies CommentIntakeStore,
@@ -356,12 +371,23 @@ function setUp(options: Options = {}) {
         };
       },
     },
+    reactions: {
+      addEyes: async ({ subjectId }) => {
+        calls.reacted.push(subjectId);
+        calls.order.push("react");
+        return options.reaction?.(subjectId) ?? { ok: true };
+      },
+    },
     holds,
     backoff,
     clock: { now: () => state.now },
     idGenerator: { generate: () => ids.shift() ?? "unexpected" },
     onMayStart: () => {
       calls.nudges += 1;
+      calls.order.push("start");
+    },
+    pause: async (ms) => {
+      calls.pauses.push(ms);
     },
     log: (message) => {
       calls.logs.push(message);
@@ -589,7 +615,7 @@ describe("a comment that is received", () => {
     const world = setUp({
       ...received("IC_1"),
       queued: request("req-0", [entry("e-0")]),
-      outcome: { kind: "appended", count: 1 },
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
     });
 
     await world.receive();
@@ -938,6 +964,166 @@ describe("the gates that keep a comment out", () => {
     await world.receive();
 
     expect(world.calls.received).toEqual([]);
+  });
+});
+
+describe("the reaction of eyes to the comments that were received", () => {
+  test("is added to the comment that became an entry", async () => {
+    const world = setUp(received("IC_1"));
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is added to every comment that was received, oldest first", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([
+          meta("IC_2", { createdAt: new Date(WRITTEN_AT.getTime() + 1) }),
+          meta("IC_1"),
+        ]),
+      },
+      contents: [content("IC_1"), content("IC_2")],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1", "IC_2"]);
+  });
+
+  test("is added after the request was written and the start was asked for", async () => {
+    const world = setUp(received("IC_1"));
+
+    await world.receive();
+
+    expect(world.calls.order).toEqual(["receive", "start", "react"]);
+  });
+
+  test("is added to the comment that was appended to a queued request", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      queued: request("req-0", [entry("e-0")]),
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is added only to the comments that the store wrote", async () => {
+    const world = setUp({
+      ...received("IC_1", "IC_2"),
+      outcome: { kind: "created", nodeIds: ["IC_1"] },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual(["IC_1"]);
+  });
+
+  test("is not added when the store wrote nothing", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      outcome: { kind: "none" },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("is not added when the store refused the write", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      outcome: { kind: "refused" },
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("is not added to a comment that was skipped", async () => {
+    const world = setUp({
+      pull: {
+        ok: true,
+        value: snapshot([meta("IC_1")]),
+      },
+      contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("is not added to a comment that is already known", async () => {
+    const world = setUp({ ...received("IC_1"), seen: ["IC_1"] });
+
+    await world.receive();
+
+    expect(world.calls.reacted).toEqual([]);
+  });
+
+  test("does not undo the request when the reaction fails", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      reaction: () => ({ ok: false, outcome: "rejected" }),
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toHaveLength(1);
+  });
+
+  test("goes on to the next pull request when the reaction fails", async () => {
+    const world = setUp({
+      items: [item("item-1"), item("item-2")],
+      runs: [run("run-1", "item-1"), run("run-2", "item-2", { prNumber: 8 })],
+      pull: () => ({
+        ok: true,
+        value: snapshot([meta("IC_1")]),
+      }),
+      contents: [content("IC_1")],
+      reaction: () => ({ ok: false, outcome: "unknown" }),
+    });
+
+    await world.receive();
+
+    expect(world.calls.pulls).toHaveLength(2);
+  });
+
+  test("makes the intake wait for the backoff when GitHub limits the rate", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      reaction: () => ({ ok: false, outcome: "rate_limited" }),
+    });
+
+    await world.receive();
+
+    expect(world.backoff.untilMs()).toBe(NOW.getTime() + RATE_LIMIT_BACKOFF_MS);
+  });
+
+  test("pauses between two reactions", async () => {
+    const world = setUp(received("IC_1", "IC_2"));
+
+    await world.receive();
+
+    expect(world.calls.pauses).toEqual([REACTION_PAUSE_MS]);
+  });
+
+  test("does not put the ID of the comment in the log", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      reaction: () => ({ ok: false, outcome: "rejected" }),
+    });
+
+    await world.receive();
+
+    expect(world.calls.logs.join("\n")).not.toContain("IC_1");
   });
 });
 
@@ -1760,7 +1946,7 @@ describe("the limit of the runs that the comments start", () => {
       ...received("IC_1"),
       started: AUTOMATED,
       queued: request("req-5", [entry("typed")]),
-      outcome: { kind: "appended", count: 1 },
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
     });
 
     await world.receive();
@@ -1979,7 +2165,7 @@ describe("carrying over the comments of a run that did not finish", () => {
       queued: request("req-0", [entry("e-0")]),
       started: [failedRequest],
       findRun: () => failedRun("failed"),
-      outcome: { kind: "appended", count: 1 },
+      outcome: { kind: "appended", nodeIds: ["IC_1"] },
     });
 
     await world.receive();

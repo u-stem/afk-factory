@@ -526,6 +526,7 @@ async function waitForPosts(
  * - `revised`: 1回目と3回目は書かれ、2回目は止められる(この Mac のパスが残る)
  * - `closed`: 見送りの答えが、この Mac のパスを案内するので、止められる(`local_path`)
  * - 偽の gh が受けた書き込みは、すべて見えない印(`FACTORY_POST_MARKER`)で始まり、自動の返信の1行(`REPLY_FOOTER`)で終わる
+ * - 受け取ったコメントには、目のリアクションがつく
  * - 書き込みの本文(最初の空行より後)は、引用の印(`> `)で始まる行を持たず、エージェントが書いた Markdown のままである
  *
  * @throws 食い違えば `Error`。撮る画面が、意図した状態でなくなるため。
@@ -575,6 +576,26 @@ async function assertReplyPosts(
   ) {
     throw new Error(
       `Expected 4 posts that start with the marker and carry no typed request, got ${JSON.stringify(bodies)}`,
+    );
+  }
+  // 受け取ったコメントには、目のリアクションがつく。
+  const reacted = new Set(
+    (await Bun.file(join(fakes.ghState, "reactions.jsonl")).text())
+      .split("\n")
+      .flatMap(
+        (line) =>
+          z.object({ subject: z.string() }).safeParse(JSON.parse(line || "{}"))
+            .data?.subject ?? [],
+      ),
+  );
+  const unreacted = [
+    ...GITHUB_COMMENTS.answered,
+    ...GITHUB_COMMENTS.revised,
+    ...GITHUB_COMMENTS.declined,
+  ].filter((comment) => !reacted.has(comment.id));
+  if (unreacted.length > 0) {
+    throw new Error(
+      `Expected a reaction to every received comment, missing ${JSON.stringify(unreacted.map((comment) => comment.id))}`,
     );
   }
   // 枠は、最初の空行までである。その後の本文は、引用にしない。末尾の1行は、本文でない。

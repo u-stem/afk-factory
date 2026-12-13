@@ -6,6 +6,7 @@ import {
 } from "@/server/domain/github-comment";
 import {
   ADD_COMMENT_MUTATION,
+  ADD_EYES_MUTATION,
   CLOSE_ISSUE_MUTATION,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
@@ -1122,6 +1123,47 @@ describe("writes", () => {
     ).toEqual({
       data: {
         resolveReviewThread: { thread: { id: "PRRT_1", isResolved: true } },
+      },
+    });
+  });
+
+  test("reads the reaction of eyes", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({
+          query: ADD_EYES_MUTATION,
+          variables: { subject: "IC_1" },
+        }),
+      ),
+    ).toEqual({ kind: "add_eyes", subject: "IC_1" });
+  });
+
+  test("refuses the reaction of eyes without its subject", () => {
+    expect(
+      parseMutation(
+        JSON.stringify({ query: ADD_EYES_MUTATION, variables: {} }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("does not find a pull request for the reaction of eyes", () => {
+    expect(
+      mutationTarget({ kind: "add_eyes", subject: "IC_1" }, new Map()),
+    ).toBeUndefined();
+  });
+
+  test("answers the reaction of eyes with the reaction and the subject", () => {
+    expect(
+      JSON.parse(
+        mutationAnswer(
+          { kind: "add_eyes", subject: "IC_1" },
+          { repository: "", number: 0 },
+          0,
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        addReaction: { reaction: { content: "EYES" }, subject: { id: "IC_1" } },
       },
     });
   });

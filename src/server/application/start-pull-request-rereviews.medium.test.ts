@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { GithubComments } from "@/server/application/ports/github-comments";
+import type {
+  GithubReactions,
+  ReactAnswer,
+} from "@/server/application/ports/github-reactions";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type {
   GithubReviewReplies,
@@ -193,6 +197,9 @@ type Fakes = {
   readonly reads: string[];
   readonly roles: string[];
   readonly contents: string[][];
+  /** 目のリアクションをつけたコメントの ID。 */
+  readonly reacted: string[];
+  readonly reactions: GithubReactions;
 };
 
 function content(
@@ -223,14 +230,23 @@ function fakes(options: {
   readonly contents?: (
     ids: readonly string[],
   ) => GithubAnswer<readonly GithubCommentContent[]>;
+  readonly reaction?: (subjectId: string) => ReactAnswer;
 }): Fakes {
   const reads: string[] = [];
   const roles: string[] = [];
   const contents: string[][] = [];
+  const reacted: string[] = [];
   return {
     reads,
     roles,
     contents,
+    reacted,
+    reactions: {
+      addEyes: async ({ subjectId }) => {
+        reacted.push(subjectId);
+        return options.reaction?.(subjectId) ?? { ok: true };
+      },
+    },
     github: {
       readReplies: async (fullName, number) => {
         reads.push(`${fullName}#${number}`);
@@ -268,6 +284,8 @@ function round(parts: Fakes) {
     reviewPosts: createSqliteReviewPostStore(db),
     github: parts.github,
     comments: parts.comments,
+    reactions: parts.reactions,
+    pause: async () => undefined,
     clock: { now: () => now },
     onMayStart: () => {
       mayStart += 1;
@@ -294,6 +312,107 @@ function replyRows(): unknown[][] {
     sql`SELECT github_node_id, disposition, reason, author_is_viewer FROM pull_request_review_replies ORDER BY created_at, github_node_id`,
   );
 }
+
+describe("the reaction of eyes to a reply", () => {
+  test("is added to the reply that started a re-review", async () => {
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+    });
+
+    await round(parts)();
+
+    expect(parts.reacted).toEqual(["reply-1"]);
+  });
+
+  test("is added to every reply that was counted", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan([reply("reply-1"), reply("reply-2")])),
+      },
+    });
+
+    await round(parts)();
+
+    expect(parts.reacted).toEqual(["reply-1", "reply-2"]);
+  });
+
+  test("is not added to a reply that was ignored", async () => {
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan([reply("reply-1"), reply("reply-2")])),
+      },
+      contents: (ids) => ({
+        ok: true,
+        value: ids.map((id) =>
+          content(id, id === "reply-1" ? { isMinimized: true } : {}),
+        ),
+      }),
+    });
+
+    await round(parts)();
+
+    expect(parts.reacted).toEqual(["reply-2"]);
+  });
+
+  test("is not added when no reply was counted", async () => {
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+      contents: (ids) => ({
+        ok: true,
+        value: ids.map((id) => content(id, { isMinimized: true })),
+      }),
+    });
+
+    await round(parts)();
+
+    expect(parts.reacted).toEqual([]);
+  });
+
+  test("is not added again in a later round", async () => {
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+    });
+    const run = round(parts);
+    await run();
+
+    await run();
+
+    expect(parts.reacted).toEqual(["reply-1"]);
+  });
+
+  test("does not undo the re-review when the reaction fails", async () => {
+    const parts = fakes({
+      scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
+      reaction: () => ({ ok: false, outcome: "rejected" }),
+    });
+
+    await round(parts)();
+
+    expect(statusOf()).toBe("todo");
+  });
+
+  test("stops reading the other pull requests when GitHub limits the rate", async () => {
+    addReview("2", {
+      item: "item-2",
+      pullRequest: "PR_2",
+      number: 8,
+      comments: ["root-8"],
+    });
+    const parts = fakes({
+      scans: {
+        "acme/blog#7": ok(scan([reply("reply-1")])),
+        "acme/blog#8": ok(
+          scan([reply("reply-8", { rootId: "root-8" })], { id: "PR_2" }),
+        ),
+      },
+      reaction: () => ({ ok: false, outcome: "rate_limited" }),
+    });
+
+    await round(parts)();
+
+    expect(parts.reads).toEqual(["acme/blog#7"]);
+  });
+});
 
 describe("when a reply is under a finding", () => {
   test("starts a re-review of a reply that the viewer wrote", async () => {

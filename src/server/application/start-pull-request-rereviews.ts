@@ -1,6 +1,8 @@
+import { addEyesReactions } from "@/server/application/add-eyes-reactions";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubComments } from "@/server/application/ports/github-comments";
+import type { GithubReactions } from "@/server/application/ports/github-reactions";
 import type { GithubReviewReplies } from "@/server/application/ports/github-review-replies";
 import type { ReviewPostStore } from "@/server/application/ports/review-post-store";
 import type {
@@ -68,10 +70,13 @@ function ignored(
  * 5. 数える候補を、古い順に上限(`REREVIEW_REPLIES_MAX`)まで取り、本文を読んで、もう一度決める(`judgeReplyContent`)。上限を超えた返信は、見たものとして記録する
  * 6. 決めたことを書き、数えた返信が1つでもあれば、同じトランザクションで項目を待機中に戻す(`ReviewReplyStore.record`)。履歴の理由は `rereview`
  * 数えた返信を、再レビューの準備が、実行の記録に結ぶ。同意した先頭のコミットは、書き換えない。
- * GitHub には、何も書かない。ログには、固定の文と、PR の場所だけを書く。返信の本文と書いた人は書かない。
+ * 再レビューを始めたときは、数えた返信に、目(`EYES`)のリアクションをつける(`addEyesReactions`)。再レビューの記録を書いた後に、1回だけ試す。つけられなくても、再レビューは止めない。
+ * GitHub に書くのは、このリアクションだけである。
+ * ログには、固定の文と、PR の場所だけを書く。返信の本文と書いた人は書かない。
  * 1つの項目の例外は、`onError` に渡し、次の項目に進む。回数の上限に当たったときは、残りの項目も、この回は読まない。
  *
- * @param deps 設定、返信の記録の保存先、レビューの投稿の保存先(ファクトリーが書いた ID を読む)、返信と権限を読む ports、本文を読む ports、時刻の ports、再レビューを始めた後に着手の確かめを促す関数、記録の出し先。
+ * @param deps 設定、返信の記録の保存先、レビューの投稿の保存先(ファクトリーが書いた ID を読む)、返信と権限を読む ports、本文を読む ports、リアクションをつける ports、時刻の ports、再レビューを始めた後に着手の確かめを促す関数、記録の出し先。
+ *   `pause` は、続けてリアクションをつける2つの間の待ち(ミリ秒を渡す)。テストは、眠らずに長さだけを控える。
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createStartPullRequestRereviews(deps: {
@@ -80,7 +85,11 @@ export function createStartPullRequestRereviews(deps: {
   readonly reviewPosts: Pick<ReviewPostStore, "factoryNodeIds">;
   readonly github: GithubReviewReplies;
   readonly comments: Pick<GithubComments, "readContents">;
+  /** 数えた返信に、目のリアクションをつける。 */
+  readonly reactions: GithubReactions;
   readonly clock: Clock;
+  /** 続けてリアクションをつける2つの間の待ち。ミリ秒を渡す。 */
+  readonly pause: (ms: number) => Promise<void>;
   /** 再レビューを始めた後に呼ぶ。着手の確かめを、次の間隔を待たずに始めるため。 */
   readonly onMayStart: () => void;
   readonly log: (message: string) => void;
@@ -263,7 +272,7 @@ export function createStartPullRequestRereviews(deps: {
     const byId = new Map(
       contents.value.map((content) => [content.id, content]),
     );
-    let counted = 0;
+    const countedIds: string[] = [];
     for (const survivor of counting) {
       const { meta, authorIsViewer } = survivor;
       const content = byId.get(meta.id);
@@ -289,7 +298,7 @@ export function createStartPullRequestRereviews(deps: {
         decisions.push(ignored(meta, authorIsViewer, verdict.reason));
         continue;
       }
-      counted += 1;
+      countedIds.push(meta.id);
       decisions.push({
         id: meta.id,
         reviewCommentId: meta.rootId,
@@ -304,13 +313,17 @@ export function createStartPullRequestRereviews(deps: {
         },
       });
     }
-    const outcome = write(counted > 0);
+    const outcome = write(countedIds.length > 0);
     if (outcome === "started") {
       deps.log(
-        `Started a re-review of the pull request ${where}: ${counted} reply(ies) to the findings`,
+        `Started a re-review of the pull request ${where}: ${countedIds.length} reply(ies) to the findings`,
       );
       deps.onMayStart();
-    } else if (outcome === "item_moved") {
+      // 再レビューを始めた後に、数えた返信へ、受け取ったことを伝える。
+      const reacted = await addEyesReactions(deps, countedIds, where);
+      return { stop: stop || reacted === "backoff" };
+    }
+    if (outcome === "item_moved") {
       note(
         `moved|${target.pullRequestId}`,
         `Did not start a re-review of the pull request ${where}: its review item is no longer waiting for a reader`,

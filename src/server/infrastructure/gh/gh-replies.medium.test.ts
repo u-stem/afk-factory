@@ -14,7 +14,9 @@ import { z } from "zod";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import {
   ADD_COMMENT_MUTATION,
+  ADD_EYES_MUTATION,
   CLOSE_ISSUE_MUTATION,
+  createGhReactions,
   createGhReplies,
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
@@ -156,6 +158,14 @@ describe("the mutation that resolves a thread", () => {
   test("resolves the thread and asks only for the ID and the state", () => {
     expect(RESOLVE_THREAD_MUTATION).toBe(
       "mutation($thread: ID!) { resolveReviewThread(input: {threadId: $thread}) { thread { id isResolved } } }",
+    );
+  });
+});
+
+describe("the mutation that adds the reaction of eyes", () => {
+  test("adds EYES to the subject and asks only for the reaction and the ID", () => {
+    expect(ADD_EYES_MUTATION).toBe(
+      "mutation($subject: ID!) { addReaction(input: {subjectId: $subject, content: EYES}) { reaction { content } subject { id } } }",
     );
   });
 });
@@ -710,6 +720,109 @@ describe("resolveThread", () => {
   test("rejects a thread of a wrong shape without calling gh", async () => {
     const answer = await replies(fakeGh({ stdout: RESOLVE_OK })).resolveThread({
       threadId: 'PRRT_1"; x',
+    });
+
+    expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
+  });
+});
+
+describe("addEyes", () => {
+  const EYES_OK = JSON.stringify({
+    data: {
+      addReaction: {
+        reaction: { content: "EYES" },
+        subject: { id: "IC_1" },
+      },
+    },
+  });
+
+  function reactions(command: string, timeoutMs = TIMEOUT_MS) {
+    return createGhReactions({
+      command,
+      timeoutMs,
+      maxStdoutBytes: MAX_STDOUT_BYTES,
+      log: () => undefined,
+    });
+  }
+
+  test("sends the mutation with the subject and answers that it was added", async () => {
+    const answer = await reactions(fakeGh({ stdout: EYES_OK })).addEyes({
+      subjectId: "IC_1",
+    });
+
+    expect([answer, request()]).toEqual([
+      { ok: true },
+      { query: ADD_EYES_MUTATION, variables: { subject: "IC_1" } },
+    ]);
+  });
+
+  test("passes nothing but the endpoint and the input flag on the command line", async () => {
+    await reactions(fakeGh({ stdout: EYES_OK })).addEyes({ subjectId: "IC_1" });
+
+    expect(args()).toEqual(["api", "graphql", "--input", "-"]);
+  });
+
+  test("does not say added when the reaction in the answer is another one", async () => {
+    const answer = await reactions(
+      fakeGh({
+        stdout: JSON.stringify({
+          data: {
+            addReaction: {
+              reaction: { content: "THUMBS_UP" },
+              subject: { id: "IC_1" },
+            },
+          },
+        }),
+      }),
+    ).addEyes({ subjectId: "IC_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("answers rejected when every error says that the subject is not found", async () => {
+    const answer = await reactions(
+      fakeGh({
+        exitCode: 1,
+        stdout: JSON.stringify({
+          data: { addReaction: null },
+          errors: [{ type: "NOT_FOUND", message: "x" }],
+        }),
+      }),
+    ).addEyes({ subjectId: "IC_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("answers rate_limited for a rate limit", async () => {
+    const answer = await reactions(
+      fakeGh({
+        exitCode: 1,
+        stdout: JSON.stringify({ errors: [{ type: "RATE_LIMITED" }] }),
+      }),
+    ).addEyes({ subjectId: "IC_1" });
+
+    expect(answer).toEqual({ ok: false, outcome: "rate_limited" });
+  });
+
+  test("answers unknown for an answer that cannot be read", async () => {
+    const answer = await reactions(fakeGh({ stdout: "not json" })).addEyes({
+      subjectId: "IC_1",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "unknown" });
+  });
+
+  test("answers rejected when gh cannot start, because nothing was sent", async () => {
+    const answer = await reactions(join(folder, "missing")).addEyes({
+      subjectId: "IC_1",
+    });
+
+    expect(answer).toEqual({ ok: false, outcome: "rejected" });
+  });
+
+  test("rejects a subject of a wrong shape without calling gh", async () => {
+    const answer = await reactions(fakeGh({ stdout: EYES_OK })).addEyes({
+      subjectId: 'IC_1"; x',
     });
 
     expect([answer, calls()]).toEqual([{ ok: false, outcome: "rejected" }, 0]);
