@@ -140,7 +140,7 @@ describe("afkctl show of a review", () => {
         {},
         {
           reviewReport: REPORT,
-          findingFixes: [{ index: 0, status: "fixed", reason: null }],
+          findingFixes: [{ index: 0, status: "fixed" }],
         },
       ),
     );
@@ -156,7 +156,7 @@ describe("afkctl show of a review", () => {
         {
           reviewReport: REPORT,
           findingFixes: [
-            { index: 0, status: "declined", reason: "すでに直っています。" },
+            { index: 0, status: "declined", reply: "すでに直っています。" },
           ],
         },
       ),
@@ -165,6 +165,42 @@ describe("afkctl show of a review", () => {
     expect(result.stdout).toContain(
       "     見送りの理由(引用)\n  │ すでに直っています。\n",
     );
+  });
+
+  test("prints the answer to a finding in a quotation under its own caption", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          findingFixes: [
+            { index: 0, status: "answered", reply: "わざとそうしています。" },
+          ],
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "     回答(引用)\n  │ わざとそうしています。\n",
+    );
+  });
+
+  test("prints the state of an answered finding after its place", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          findingFixes: [
+            { index: 0, status: "answered", reply: "わざとそうしています。" },
+          ],
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(" · 回答済み\n");
   });
 
   test("prints a finding of the whole file by its path only", async () => {

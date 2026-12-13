@@ -3,6 +3,7 @@ import {
   CircleCheckIcon,
   CircleSlashIcon,
   type LucideIcon,
+  MessageSquareReplyIcon,
   WrenchIcon,
 } from "lucide-react";
 import { memo, type ReactNode } from "react";
@@ -16,8 +17,8 @@ import { sameReport } from "@/client/features/work-items/lib/investigation-resul
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport, Run } from "@/shared/api-types";
 import {
-  FINDING_DECLINE_REASON_LABEL,
   FINDING_FIX_LABELS,
+  FINDING_REPLY_LABELS,
   type FindingFixStatus,
 } from "@/shared/finding-fix-text";
 import {
@@ -44,6 +45,7 @@ const FINDING_FIX_ICONS = {
   fixing: WrenchIcon,
   fixed: CircleCheckIcon,
   declined: CircleSlashIcon,
+  answered: MessageSquareReplyIcon,
   failed: CircleAlertIcon,
 } as const satisfies Record<FindingFixStatus, LucideIcon>;
 
@@ -114,24 +116,22 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-// 見送った指摘の下に出す、修正の実行が書いた理由。エージェントの文なので、Markdown として出し、リンクは押せる形にしない。
+// 見送った指摘と答えた指摘の下に出す、修正の実行が書いた文。見出しは、見送りの理由か、回答。エージェントの文なので、Markdown として出し、リンクは押せる形にしない。
 // 指摘の本文と見分けるため、左に細い線を引く。色では分けない(依頼の答えと同じ字組み)。
-function DeclineReason({ reason }: { reason: string }) {
+function FixReply({ caption, reply }: { caption: string; reply: string }) {
   return (
     <div className="mt-3 border-l-2 border-border pl-3 dark:border-muted-foreground/30">
-      <p className="text-xs text-muted-foreground">
-        {FINDING_DECLINE_REASON_LABEL}
-      </p>
+      <p className="text-xs text-muted-foreground">{caption}</p>
       <div className="mt-0.5">
         <RenderGuard
-          resetKey={reason}
+          resetKey={reply}
           fallback={
             <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
-              {reason}
+              {reply}
             </p>
           }
         >
-          <AgentMarkdown source={reason} headingBase={4} size="card" />
+          <AgentMarkdown source={reply} headingBase={4} size="card" />
         </RenderGuard>
       </div>
     </div>
@@ -265,8 +265,11 @@ export const ReviewResultView = memo(
                           />
                         </div>
                       )}
-                      {fix?.reason != null && (
-                        <DeclineReason reason={fix.reason} />
+                      {fix !== undefined && "reply" in fix && (
+                        <FixReply
+                          caption={FINDING_REPLY_LABELS[fix.status]}
+                          reply={fix.reply}
+                        />
                       )}
                     </li>
                   );

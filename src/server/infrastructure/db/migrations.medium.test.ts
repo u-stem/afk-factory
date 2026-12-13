@@ -1896,6 +1896,20 @@ describe("0082_map_finding_labels", () => {
       }),
     );
     insertRun("run-empty", JSON.stringify({ summary: "S", findings: [] }));
+    insertRun(
+      "run-with-a-non-object",
+      JSON.stringify({ summary: "S", findings: ["x"] }),
+    );
+    insertRun(
+      "run-mixed",
+      JSON.stringify({
+        summary: "S",
+        findings: [
+          finding("major", "Old"),
+          { path: "a.ts", line: 1, label: "q", title: "New", body: "Body." },
+        ],
+      }),
+    );
     insertRun("run-not-json", "{");
     insertRun("run-no-findings", JSON.stringify({ summary: "S" }));
     insertRun("run-without-report", null);
@@ -1934,6 +1948,34 @@ describe("0082_map_finding_labels", () => {
     expect(JSON.stringify(storedReport("run-reviewed"))).not.toContain(
       "severity",
     );
+  });
+
+  test("keeps a report whose findings are not all objects as it is", () => {
+    expect(storedReport("run-with-a-non-object")).toEqual({
+      summary: "S",
+      findings: ["x"],
+    });
+  });
+
+  test("leaves a finding that has no severity as it is, beside one that has", () => {
+    expect(labelsOf("run-mixed")).toEqual(["must", "q"]);
+  });
+
+  test("gives the same result when it runs again", () => {
+    const once = db
+      .query("SELECT id, review_report FROM runs ORDER BY id")
+      .values();
+    runMigration(FILE);
+
+    expect(
+      db.query("SELECT id, review_report FROM runs ORDER BY id").values(),
+    ).toEqual(once);
+  });
+
+  test("keeps the labels of the stored findings when it runs again", () => {
+    runMigration(FILE);
+
+    expect(labelsOf("run-reviewed")).toEqual(["nits", "must", "must"]);
   });
 
   test("keeps a report without findings as it is", () => {

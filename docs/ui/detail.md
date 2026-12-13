@@ -1948,7 +1948,7 @@
      - 本文は、Markdown として出す（`AgentMarkdown`）
        - 見出しは、題の下の段から始める
      - 渡した指摘には、印の後ろに、直し方の状態を出す
-       - 「修正中」「修正済み」「見送り」「修正に失敗」の4つである
+       - 「修正中」「修正済み」「見送り」「回答済み」「修正に失敗」の5つである
        - 色では分けない
        - 状態のアイコンと文字で示す
        - 渡していない指摘、人が取り下げた依頼の指摘には、出さない
@@ -1957,6 +1957,8 @@
        - 決め方の SSOT は [pipeline.md](../factory/pipeline.md) の「指摘ごとの状態と、人の出番」である
        - 文の SSOT は `src/shared/finding-fix-text.ts` の `FINDING_FIX_LABELS` である
      - 見送った指摘には、本文の下に、「見送りの理由」を出す
+     - 答えた指摘には、本文の下に、「回答」を出す
+       - 文の SSOT は `src/shared/finding-fix-text.ts` の `FINDING_REPLY_LABELS` である
        - 修正の実行が書いた答えで、Markdown として出す（`AgentMarkdown`）
        - リンクは押せる形にしない
        - 左に細い線を引く

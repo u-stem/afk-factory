@@ -6978,14 +6978,15 @@ describe("GET /api/work-items/:id/runs with the decision of a hand-off", () => {
 });
 
 describe("GET /api/work-items/:id/runs with the state of the findings", () => {
-  test("returns the state of each finding and the reason of a declined one", async () => {
+  test("returns the state of each finding and the reply of a declined or answered one", async () => {
     const useCases = fakeUseCases({
       listRuns: () => [
         {
           ...LISTED_RUN,
           findingFixes: [
-            { index: 0, status: "fixed", reason: null },
-            { index: 1, status: "declined", reason: "Not needed." },
+            { index: 0, status: "fixed" },
+            { index: 1, status: "declined", reply: "Not needed." },
+            { index: 2, status: "answered", reply: "It is on purpose." },
           ],
         },
       ],
@@ -6998,8 +6999,9 @@ describe("GET /api/work-items/:id/runs with the state of the findings", () => {
         items: [
           {
             findingFixes: [
-              { index: 0, status: "fixed", reason: null },
-              { index: 1, status: "declined", reason: "Not needed." },
+              { index: 0, status: "fixed" },
+              { index: 1, status: "declined", reply: "Not needed." },
+              { index: 2, status: "answered", reply: "It is on purpose." },
             ],
           },
         ],

@@ -13,8 +13,8 @@ import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { formatDateTime } from "@/shared/date-format";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
-  FINDING_DECLINE_REASON_LABEL,
   FINDING_FIX_LABELS,
+  FINDING_REPLY_LABELS,
 } from "@/shared/finding-fix-text";
 import {
   INPUT_REQUEST_TEXTS,
@@ -707,12 +707,12 @@ function reviewLines(
       `  ${index + 1}. ${style.dim(fix === undefined ? place : `${place} · ${FINDING_FIX_LABELS[fix.status]}`)}`,
       ...(finding.title === "" ? [] : [`     ${toOneLine(finding.title)}`]),
       ...(finding.body.trim() === "" ? [] : bordered(finding.body, "", env)),
-      // 見送った理由は、修正の実行が書いた文なので、線を付けて出す。
-      ...(fix?.reason == null
+      // 見送った理由と答えは、修正の実行が書いた文なので、線を付けて出す。
+      ...(fix === undefined || !("reply" in fix)
         ? []
         : [
-            `     ${style.dim(`${FINDING_DECLINE_REASON_LABEL}(引用)`)}`,
-            ...bordered(fix.reason, "", env),
+            `     ${style.dim(`${FINDING_REPLY_LABELS[fix.status]}(引用)`)}`,
+            ...bordered(fix.reply, "", env),
           ]),
     ];
   });

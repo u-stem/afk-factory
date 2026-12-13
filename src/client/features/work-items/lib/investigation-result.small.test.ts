@@ -323,7 +323,7 @@ describe("resultViewOf", () => {
   });
 
   test("gives the state of each finding of the review report", () => {
-    const fixes = [{ index: 0, status: "fixed", reason: null }] as const;
+    const fixes = [{ index: 0, status: "fixed" }] as const;
 
     expect(
       resultViewOf({ kind: "review", status: "reported" }, [
@@ -546,7 +546,7 @@ describe("reportLayoutOf", () => {
     (_case, reason) => {
       expect(
         reportLayoutOf({ ...STRUCTURED, confidenceReason: reason }),
-      ).toMatchObject({ confidence: { level: "medium", reason: null } });
+      ).toMatchObject({ confidence: { level: "medium" } });
     },
   );
 

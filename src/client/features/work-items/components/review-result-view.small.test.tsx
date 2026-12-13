@@ -404,18 +404,22 @@ describe("the state of a finding", () => {
   test.each([
     ["fixing", "修正中"],
     ["fixed", "修正済み"],
-    ["declined", "見送り"],
     ["failed", "修正に失敗"],
   ] as const)("is shown after the finding label (%s)", (status, label) => {
-    expect(fixText([{ index: 0, status, reason: null }])).toContain(
+    expect(fixText([{ index: 0, status }])).toContain(`IMO·、${label}`);
+  });
+
+  test.each([
+    ["declined", "見送り"],
+    ["answered", "回答済み"],
+  ] as const)("is shown after the finding label (%s)", (status, label) => {
+    expect(fixText([{ index: 0, status, reply: "x" }])).toContain(
       `IMO·、${label}`,
     );
   });
 
   test("is shown only for the finding that has one", () => {
-    const markup = render(REPORT, null, [
-      { index: 1, status: "fixed", reason: null },
-    ]);
+    const markup = render(REPORT, null, [{ index: 1, status: "fixed" }]);
 
     expect(markup.split("修正済み")).toHaveLength(2);
   });
@@ -426,14 +430,26 @@ describe("the state of a finding", () => {
 
   test("shows the reason that the agent wrote for declining", () => {
     expect(
-      fixText([{ index: 0, status: "declined", reason: "Already fixed." }]),
+      fixText([{ index: 0, status: "declined", reply: "Already fixed." }]),
     ).toContain("見送りの理由Already fixed.");
   });
 
-  test("shows no reason for a finding that was not declined", () => {
+  test("shows the answer that the agent wrote under its own caption", () => {
     expect(
-      fixText([{ index: 0, status: "fixed", reason: null }]),
+      fixText([{ index: 0, status: "answered", reply: "On purpose." }]),
+    ).toContain("回答On purpose.");
+  });
+
+  test("does not call an answer a reason", () => {
+    expect(
+      fixText([{ index: 0, status: "answered", reply: "On purpose." }]),
     ).not.toContain("見送りの理由");
+  });
+
+  test("shows no reason for a finding that was not declined", () => {
+    expect(fixText([{ index: 0, status: "fixed" }])).not.toContain(
+      "見送りの理由",
+    );
   });
 
   test("does not make a link of a reason", () => {
@@ -441,7 +457,7 @@ describe("the state of a finding", () => {
       {
         index: 0,
         status: "declined",
-        reason: "See [the docs](https://example.com).",
+        reply: "See [the docs](https://example.com).",
       },
     ]);
 

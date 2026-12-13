@@ -382,6 +382,20 @@ describe("toReviewReport", () => {
     expect(report?.findings[0]?.title).toBe("Must");
   });
 
+  test("keeps a must finding written last when the findings do not fit the total", () => {
+    const big = "y".repeat(LIMITS.findingBody);
+    const findings = [
+      ...Array.from({ length: LIMITS.findings - 1 }, (_, index) =>
+        finding({ label: "nits", title: `Nit ${index}`, body: big }),
+      ),
+      finding({ label: "must", title: "Must", body: big }),
+    ];
+
+    const report = toReviewReport(draft({ findings }), FACTS);
+
+    expect(report?.findings[0]?.title).toBe("Must");
+  });
+
   test("keeps the lines that are not unverified and drops the empty ones", () => {
     const report = toReviewReport(
       draft({ unverified: ["  ", "The tests were not run"] }),
