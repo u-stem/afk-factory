@@ -173,6 +173,19 @@ export type ReadAgentGithub = {
     token: string,
     number: number,
   ): Promise<AgentGithubAnswer<TrimmedIssue>>;
+  /**
+   * トークンの実行が、1つの PR だけを読めるように狭められているかを返す。呼び出しの回数には数えない。
+   *
+   * 範囲を狭めた実行は、PR の一覧と、Issue の一覧と中身を読めない(`not_allowed`)。
+   * 読めない道具を渡すと、断られた呼び出しが、作業の記録に誤りとして残るだけで、エージェントには何も伝わらない。
+   * そのため、呼ぶ側は、この実行には、読める道具(`getPullRequest` と `getPullRequestDiff`)だけを渡す。
+   * 使えないトークンには false を返す。道具を並べたうえで、呼び出しが、使えない理由を伝える。
+   * 断る側(`listPullRequests`、`listIssues`、`getIssue`)は、守りとして残す。
+   *
+   * @param token 実行のトークン。
+   * @returns 範囲を狭められた実行なら true。
+   */
+  isLimitedToOnePullRequest(token: string): boolean;
 };
 
 // 先頭から残す。切った件数を添える。
@@ -326,13 +339,13 @@ function trimPullRequest(pullRequest: PullRequestDetail): TrimmedPullRequest {
 /**
  * `ReadAgentGithub` を作る。
  *
- * @param deps.sessions トークンを確かめて、呼び出しを数える。
+ * @param deps.sessions トークンを確かめて、呼び出しを数える。数えずに、範囲を狭めた実行かも見る。
  * @param deps.reader GitHub を読む。
  * @param deps.snapshots 範囲を狭めた実行が PR を読む前に、PR の先頭と、本文の編集を確かめる。
  * @returns 呼び出しのたびに、トークンから読むリポジトリを決めるユースケース。
  */
 export function createReadAgentGithub(deps: {
-  readonly sessions: Pick<AgentGithubSessions, "use">;
+  readonly sessions: Pick<AgentGithubSessions, "use" | "peek">;
   readonly reader: GithubReader;
   readonly snapshots: Pick<GithubReviewPullRequests, "readPullRequest">;
 }): ReadAgentGithub {
@@ -446,5 +459,9 @@ export function createReadAgentGithub(deps: {
         (repository) => deps.reader.readIssue(repository, number),
         (detail) => (detail === null ? null : trimIssue(detail)),
       ),
+    isLimitedToOnePullRequest: (token) => {
+      const session = deps.sessions.peek(token);
+      return session.ok && session.scope !== null;
+    },
   };
 }

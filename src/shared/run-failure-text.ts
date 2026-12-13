@@ -12,7 +12,7 @@ export const FAILURE_TEXTS = {
   time_exceeded: "時間の上限に達しました",
   budget_exceeded: "金額の上限に達しました",
   extension_mismatch: "拡張に食い違いがありました",
-  agent_error: "エージェントが途中で止まりました",
+  agent_error: "エージェントが異常終了しました",
   leak_found: "push する変更に秘密の値が見つかりました",
   leak_scan_failed: "秘密の値の走査ができませんでした",
   publish_failed: "push か PR の作成が通りませんでした",
