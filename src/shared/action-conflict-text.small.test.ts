@@ -16,10 +16,13 @@ import {
   conflictText,
   CONTINUE_CONFLICT_TEXTS,
   continueConflictOf,
+  isReviewPostReadFailed,
   requestConflictReasonOf,
   requestConflictText,
   resolutionConflictReasonOf,
   resolutionConflictText,
+  REVIEW_POST_CONFLICT_TEXTS,
+  reviewPostConflictOf,
 } from "@/shared/action-conflict-text";
 
 const TEXTS: readonly (readonly [ConflictAction, string, string])[] = [
@@ -335,5 +338,52 @@ describe("completeNoChangeConflictOf", () => {
       work_changed:
         "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
     });
+  });
+});
+
+describe("reviewPostConflictOf", () => {
+  test.each([
+    ["a reason that says the run changed", { reason: "run_changed" }],
+    [
+      "a reason that says the pull request is not open",
+      { reason: "pull_request_not_open" },
+    ],
+    ["a reason that says the head moved", { reason: "head_moved" }],
+  ] as const)("reads %s", (_case, body) => {
+    expect(reviewPostConflictOf(body)).toBe(body.reason);
+  });
+
+  test.each([
+    ["a reason that says it cannot be posted", { reason: "not_postable" }],
+    ["a reason that is unknown", { reason: "new" }],
+    ["a body without a reason", {}],
+    ["a body that is null", null],
+    ["a body that is a string", "x"],
+  ])("reads %s as a refusal of the state", (_case, body) => {
+    expect(reviewPostConflictOf(body)).toBe("not_postable");
+  });
+
+  test("tells each reason in a sentence", () => {
+    expect(REVIEW_POST_CONFLICT_TEXTS).toEqual({
+      not_postable: "このレビューはいま GitHub に投稿できません。",
+      run_changed: "レビューの結果が確かめたものから変わっています。",
+      pull_request_not_open: "PR が開いていないので投稿できません。",
+      head_moved:
+        "PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でレビューをもう一度行います。",
+    });
+  });
+});
+
+describe("isReviewPostReadFailed", () => {
+  test("knows the code of a read that failed", () => {
+    expect(isReviewPostReadFailed({ code: "read_failed" })).toBe(true);
+  });
+
+  test.each([
+    ["another code", { code: "close_failed" }],
+    ["a body without a code", {}],
+    ["a body that is null", null],
+  ])("does not take %s for it", (_case, body) => {
+    expect(isReviewPostReadFailed(body)).toBe(false);
   });
 });

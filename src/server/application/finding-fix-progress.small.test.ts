@@ -96,6 +96,7 @@ const REPORT: ReviewReport = {
 
 /** まだ判断していないレビューの実行。 */
 type Undecided = {
+  readonly postRequested?: boolean;
   readonly post: ReviewPostState | null;
   readonly trusted?: boolean;
   readonly originStatus?: WorkItemStatus;
@@ -139,6 +140,7 @@ function progress(
           findingCount: 1,
           trusted: undecided.trusted ?? true,
           post: undecided.post,
+          postRequested: undecided.postRequested ?? false,
           finishedAt: AT,
           rounds: 0,
         };

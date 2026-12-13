@@ -717,6 +717,65 @@ describe("a review that the posting did not pass through the gate", () => {
   });
 });
 
+describe("a review that a human asked to post", () => {
+  beforeEach(() => {
+    addOrigin();
+  });
+
+  // 人が「GitHub に投稿する」を頼んだ印を付ける。
+  function askForPost() {
+    db.run(
+      sql`UPDATE pull_request_reviews SET post_requested_at = ${START.getTime()} WHERE id = 'review-record'`,
+    );
+  }
+
+  test("waits for the post while the posting is off, and reads nothing", async () => {
+    addReview();
+    askForPost();
+    const { world, store, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+
+    await round();
+
+    expect([store.findByRunId("run-review"), world.reads, world.gates]).toEqual(
+      [undefined, 0, 0],
+    );
+  });
+
+  test("hands off the findings of the review after it was posted, while the posting is off", async () => {
+    addReview({ postState: "posted" });
+    askForPost();
+    const { world, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+
+  test("does not run the gate again for a review that was posted", async () => {
+    addReview({ postState: "posted" });
+    askForPost();
+    const { world, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+
+    await round();
+
+    expect(world.gates).toBe(0);
+  });
+
+  test("hands off the findings once, however often the round runs", async () => {
+    addReview({ postState: "posted" });
+    askForPost();
+    const { world, round } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+    await round();
+    await round();
+
+    expect(request()?.entries).toHaveLength(2);
+  });
+});
+
 describe("the window after the review finished", () => {
   beforeEach(() => {
     addOrigin();

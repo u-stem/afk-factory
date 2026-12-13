@@ -89,6 +89,7 @@ import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createRequestReviewPost } from "@/server/application/request-review-post";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRestoreProduct } from "@/server/application/restore-product";
 import { createRestoreRepository } from "@/server/application/restore-repository";
@@ -647,6 +648,16 @@ const ciExposure = createGhCiExposure({
 const githubReviewPullRequests = createGhReviewPullRequests({
   command: "gh",
   timeoutMs: GH_ISSUES_TIMEOUT_MS,
+  pageCap: GH_ISSUES_PAGE_CAP,
+  maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
+  log: (message) => {
+    console.log(message);
+  },
+});
+// 人が「GitHub に投稿する」を押したときに、PR を1つ読む。API の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い GH_TIMEOUT_MS にする。
+const githubReviewPullRequestsForRequest = createGhReviewPullRequests({
+  command: "gh",
+  timeoutMs: GH_TIMEOUT_MS,
   pageCap: GH_ISSUES_PAGE_CAP,
   maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
   log: (message) => {
@@ -1475,6 +1486,15 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     clock: systemClock,
+  }),
+  // 人が「GitHub に投稿する」を押したときだけ、投稿していないレビューを、あとから投稿するよう頼む。MCP の入口には渡さない。書くのは、見張りの投稿の段である。
+  requestReviewPost: createRequestReviewPost({
+    settings: settingsRepository,
+    workItems: repository,
+    store: reviewPostStore,
+    github: githubReviewPullRequestsForRequest,
+    clock: systemClock,
+    onRequested: pullRequestReviewSoon,
   }),
   // 人が、元の Issue の変化を確認済みにするときだけ。MCP の入口には渡さない。知らせは、人に文を見せるためにあるので、エージェントが消せると隠せてしまう。
   acknowledgeIssueChanges: createAcknowledgeIssueChanges({

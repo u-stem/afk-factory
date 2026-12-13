@@ -58,7 +58,7 @@ import { ProgressNote } from "@/client/features/work-items/components/progress-n
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { ReportView } from "@/client/features/work-items/components/report-view";
 import { RequestChangesDialog } from "@/client/features/work-items/components/request-changes-dialog";
-import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
+import { ReviewResult } from "@/client/features/work-items/components/review-result";
 import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
 import { StallNotice } from "@/client/features/work-items/components/stall-notice";
 import { WithdrawChangeRequestDialog } from "@/client/features/work-items/components/withdraw-change-request-dialog";
@@ -858,10 +858,12 @@ function emptyResultText(view: "unreadable" | "empty", kind: WorkItemKind) {
 // 結果を読める状態(確認待ちと完了)のときだけ、報告を出す(`resultViewOf`)。やり直した後は、前の回の報告を出さない。
 // `onFail` は、報告を描けず、代わりの文を出したときに、その報告の実行の ID を渡して呼ぶ。目次は、代わりの文には移る先がないので、画面が外す。
 function Result({
+  itemId,
   view,
   kind,
   onFail,
 }: {
+  itemId: string;
   view: ResultView;
   kind: WorkItemKind;
   onFail: (runId: string) => void;
@@ -874,7 +876,11 @@ function Result({
         onFail={onFail}
         fallback={<PlainReview report={view.report} />}
       >
-        <ReviewResultView
+        <ReviewResult
+          // 見せる実行が替わったら、開いている指摘を閉じた状態に戻す。
+          key={view.runId}
+          itemId={itemId}
+          runId={view.runId}
           report={view.report}
           reviewPost={view.reviewPost}
           findingFixes={view.findingFixes}
@@ -1409,6 +1415,7 @@ function WorkItemDetailView({
                 </div>
               )}
               <Result
+                itemId={item.id}
                 view={resultView}
                 kind={item.kind}
                 onFail={setFailedRunId}

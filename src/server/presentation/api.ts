@@ -59,6 +59,7 @@ import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
 import type { RequestChanges } from "@/server/application/request-changes";
 import type { RequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import type { RequestReviewPost } from "@/server/application/request-review-post";
 import type { RestoreProduct } from "@/server/application/restore-product";
 import type { RestoreRepository } from "@/server/application/restore-repository";
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
@@ -161,6 +162,7 @@ export type ApiUseCases = {
   readonly closeAndRetryWorkItem: CloseAndRetryWorkItem;
   readonly closeAndCancelWorkItem: CloseAndCancelWorkItem;
   readonly confirmWorkItem: ConfirmWorkItem;
+  readonly requestReviewPost: RequestReviewPost;
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
@@ -296,6 +298,8 @@ const closePullRequestBody = z.strictObject({
 
 // 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
 const confirmBody = z.strictObject({ runId: entityId });
+// 人が読んだ結果の実行。投稿の頼みも、完了と同じく、読んでいない新しい結果に効かせない。
+const reviewPostBody = z.strictObject({ runId: entityId });
 
 // 「確認済みにする」の本文。人が見た変化のいちばん新しい時刻(詳細の `issue.changes.latestAt`)は必須である。
 // 画面を開いた後に見つけた変化を、見ないまま消さないため、サーバーは、これより新しい変化を残す。余計な項目を持つ本文は断る。
@@ -867,6 +871,11 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     rereviewLimit: REREVIEW_LIMIT,
     // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
     lineComments: view.lineComments,
+    // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
+    requested: view.requested,
+    // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
+    reviewOn: view.reviewOn,
+    requestable: view.postRequest === "requestable",
     readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
     readCount: view.reads.reads,
     post:
@@ -1606,6 +1615,24 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         });
         if (result.ok) return c.body(null, 204);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/review-post",
+      pathParams(idPath),
+      jsonBody(reviewPostBody),
+      async (c) => {
+        const result = await useCases.requestReviewPost(
+          c.req.valid("param").id,
+          { runId: c.req.valid("json").runId },
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // GitHub で PR を読めなかったのは、状態の食い違いではなく、手元の環境か GitHub の側の問題なので、503 にする。何も変えていない。
+        if (result.reason === "read_failed") {
+          return c.json({ code: result.reason }, 503);
+        }
         return c.json(conflict(result.reason), 409);
       },
     )

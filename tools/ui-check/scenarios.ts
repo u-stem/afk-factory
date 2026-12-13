@@ -174,6 +174,9 @@ export const REVIEW_UNCONFIRMED_RESULT_PATH =
 /** 確認待ちのレビュー(返信で、続けて3回、再レビューを始めた)の、レビュー結果のタブの置き場のパス。返信で始めた再レビューの行と、上限に達した行を撮る。 */
 export const REVIEW_CAPPED_RESULT_PATH = "/items/:review-capped-id/result";
 
+/** 確認待ちのレビュー(返信で、続けて3回、再レビューを始めた)の、状況のタブの置き場のパス。いちばん新しい回の下の、上限に達した一行を撮る。 */
+export const REVIEW_CAPPED_RUNS_PATH = "/items/:review-capped-id/runs";
+
 /** 再レビューを待つ待機中のレビューの、状況のタブの置き場のパス。知らせの帯の、再レビューを待っている文を撮る。 */
 export const REVIEW_PENDING_RUNS_PATH = "/items/:review-pending-id/runs";
 
@@ -305,6 +308,7 @@ const PATHS = [
   REVIEW_STOPPED_RESULT_PATH,
   REVIEW_UNCONFIRMED_RESULT_PATH,
   REVIEW_CAPPED_RESULT_PATH,
+  REVIEW_CAPPED_RUNS_PATH,
   REVIEW_PENDING_RUNS_PATH,
   REVIEW_FINISHED_RUNS_PATH,
   REVIEW_RETRIED_RUNS_PATH,
@@ -745,6 +749,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.reviewUnconfirmedItem}/result`;
     case REVIEW_CAPPED_RESULT_PATH:
       return `/items/${ids.reviewCappedItem}/result`;
+    case REVIEW_CAPPED_RUNS_PATH:
+      return `/items/${ids.reviewCappedItem}/runs`;
     case REVIEW_PENDING_RUNS_PATH:
       return `/items/${ids.reviewWaitingItem}/runs`;
     case REVIEW_FINISHED_RUNS_PATH:

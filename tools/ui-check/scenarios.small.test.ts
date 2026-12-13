@@ -48,6 +48,7 @@ import {
   PRODUCT_SETTINGS_PATH,
   resolvePath,
   REVIEW_CAPPED_RESULT_PATH,
+  REVIEW_CAPPED_RUNS_PATH,
   REVIEW_DISCARDED_RESULT_PATH,
   REVIEW_FACTORY_DRAFT_RESULT_PATH,
   REVIEW_FINISHED_RUNS_PATH,
@@ -133,8 +134,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 466 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(466);
+  test("takes 470 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(470);
   });
 
   test("never takes the same shot twice", () => {
@@ -427,7 +428,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(452);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(456);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -502,6 +503,7 @@ describe("resolvePath", () => {
     [REVIEW_STOPPED_RESULT_PATH, "/items/0190-review-stopped/result"],
     [REVIEW_UNCONFIRMED_RESULT_PATH, "/items/0190-review-unconfirmed/result"],
     [REVIEW_CAPPED_RESULT_PATH, "/items/0190-review-capped/result"],
+    [REVIEW_CAPPED_RUNS_PATH, "/items/0190-review-capped/runs"],
     [REVIEW_PENDING_RUNS_PATH, "/items/0190-review-waiting/runs"],
     [REVIEW_FINISHED_RUNS_PATH, "/items/0190-review-discarded/runs"],
     [REVIEW_RETRIED_RUNS_PATH, "/items/0190-review-held/runs"],
