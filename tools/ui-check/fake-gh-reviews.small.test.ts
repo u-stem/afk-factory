@@ -218,6 +218,22 @@ describe("reviewReadAnswer", () => {
     ]);
   });
 
+  test("answers the comments of the pull request from the newest when asked for descending order", () => {
+    const answer = reviewReadAnswer(
+      {
+        kind: "rest_read",
+        path: "repos/acme/store-web/pulls/71/comments",
+        fields: { per_page: "100", page: "1", direction: "desc" },
+      },
+      [ENTRY],
+      [REVIEW],
+    );
+
+    expect(
+      JSON.parse(answer.stdout).map(({ node_id }: never) => node_id),
+    ).toEqual(["PRRC_7001_1", "PRRC_7001_0"]);
+  });
+
   test("answers only the comments of the pull request that is asked", () => {
     const answer = reviewReadAnswer(
       read("repos/acme/store-web/pulls/71/comments"),

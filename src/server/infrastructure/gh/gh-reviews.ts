@@ -263,22 +263,25 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
   }
 
   // 一覧を、1ページ100件ずつ、`pageCap` ページまで読む。
-  // `truncated` は、上限のページまで読んでも、一覧が終わらなかったこと。GitHub が断ったなら null。
+  // `query` は、ページのほかに渡す問い合わせの項目。`enough` が真を返したら、一覧の終わりまで読まずに止める。
+  // `truncated` は、止めず、上限のページまで読んでも、一覧が終わらなかったこと。GitHub が断ったなら null。
   async function readPages<T>(
     path: string,
     parse: (body: unknown) => readonly T[] | undefined,
+    query: readonly string[] = [],
+    enough: (items: readonly T[]) => boolean = () => false,
   ): Promise<GithubAnswer<{ items: T[]; truncated: boolean } | null>> {
     const items: T[] = [];
     for (let page = 1; page <= options.pageCap; page += 1) {
       const answer = await readRest(
         path,
-        [`per_page=${PAGE_SIZE}`, `page=${page}`],
+        [`per_page=${PAGE_SIZE}`, `page=${page}`, ...query],
         parse,
       );
       if (!answer.ok) return answer;
       if (answer.value === null) return { ok: true, value: null };
       items.push(...answer.value);
-      if (answer.value.length < PAGE_SIZE) {
+      if (answer.value.length < PAGE_SIZE || enough(items)) {
         return { ok: true, value: { items, truncated: false } };
       }
     }
@@ -440,7 +443,7 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       );
     },
 
-    async readReviewComments(repository, number, reviewId) {
+    async readReviewComments(repository, number, reviewId, readOptions) {
       if (
         !isFullName(repository) ||
         !Number.isSafeInteger(number) ||
@@ -460,28 +463,46 @@ export function createGhReviews(options: GhReviewsOptions): GithubReviews {
       );
       if (!own.ok) return own;
       if (own.value === null) return { ok: true, value: null };
+      // `truncated` は見ない。1つのレビューの行のコメントは `MAX_COMMENTS`(20件)までで、1ページ(100件)に収まる。
       const comments = own.value.items.toSorted((a, b) => a.id - b.id);
       if (comments.length === 0) return { ok: true, value: [] };
       // ファイルの行は、PR 全体の一覧から、ノードの ID で引く。レビューの一覧は、行を返さない。
+      // 探すのは、書いたばかりのコメントなので、新しい順に読み、揃ったところで止める。古い順だと、コメントの多い PR で、上限のページに届く前に切れる。
+      const wanted = comments.map((comment) => comment.node_id);
       const wide = await readPages(
         `repos/${repository}/pulls/${number}/comments`,
         (body) => {
           const listed = pullCommentsSchema.safeParse(body);
           return listed.success ? listed.data : undefined;
         },
+        ["sort=created", "direction=desc"],
+        (items) => {
+          const seen = new Set(items.map((listed) => listed.node_id));
+          return wanted.every((id) => seen.has(id));
+        },
       );
       if (!wide.ok) return wide;
-      // 読めなかったか、読み切れなかったときは、行をどれも持たせない。一部の行だけで結ぶと、誤って結びかねない。
-      // ID は、行がなくても記録できる。読み戻しは、記録すると、やり直さない。
       const places = new Map(
-        wide.value === null || wide.value.truncated
+        wide.value === null
           ? []
           : wide.value.items.map((listed) => [listed.node_id, listed]),
       );
+      const found = wanted.every((id) => places.has(id));
+      // 一覧を読み切ったのに、書いたコメントがない。書いた直後の GitHub の遅れなので、最後の試しでなければ、読み直させる。
+      if (
+        !found &&
+        wide.value !== null &&
+        !wide.value.truncated &&
+        !readOptions.lastTry
+      ) {
+        return { ok: false, failure: "gh_unexpected" };
+      }
+      // 読めなかったか、揃わなかったときは、行をどれも持たせない。一部の行だけで結ぶと、誤って結びかねない。
+      // ID は、行がなくても記録できる。読み戻しは、記録すると、やり直さない。
       return {
         ok: true,
         value: comments.map((comment): ReadBackComment => {
-          const place = places.get(comment.node_id);
+          const place = found ? places.get(comment.node_id) : undefined;
           return {
             nodeId: comment.node_id,
             path: comment.path,

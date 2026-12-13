@@ -138,17 +138,22 @@ export interface GithubReviews {
    *
    * ID とパスは、レビュー自身の一覧から、すべて読む。ファイルの行は、PR 全体の一覧から引く。
    * レビュー自身の一覧は、ファイルの行を返さないためである。
-   * PR 全体の一覧を読めなかったか、読み切れなかったときは、どのコメントも行を持たない(`line` と `originalLine` が null)。
+   * PR 全体の一覧は、新しい順に読み、探すコメントが揃ったところで止める。
+   * 読めなかったか、上限のページまで読んでも揃わなかったときは、どのコメントも行を持たない(`line` と `originalLine` が null)。
+   * 一覧を読み切っても、探すコメントが揃わないのは、書いた直後の GitHub の遅れとみなす。
+   * そのときは、`lastTry` が偽なら失敗(`gh_unexpected`)にして、読み直させる。真なら、行を持たないコメントを返す。
    *
    * @param repository リポジトリの正式な表記(`owner/name`)。
    * @param number PR の番号。
    * @param reviewId レビューの整数の ID。
+   * @param options `lastTry` は、読み直さない最後の試しか。
    * @returns 行のコメント。ID の小さい順に並べる。レビューが引けなかったときは null。
    */
   readReviewComments(
     repository: string,
     number: number,
     reviewId: number,
+    options: { readonly lastTry: boolean },
   ): Promise<GithubAnswer<readonly ReadBackComment[] | null>>;
 
   /**

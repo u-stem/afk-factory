@@ -1554,7 +1554,7 @@ const UNSUPPORTED_REST = (path: string): Answer => ({
  * 差分(`files`)は、置き場の PR のファイルを、1ページ目だけに返す。2ページ目からは空である。
  * レビューの行コメント(`reviews/<ID>/comments`)は、作ったレビューの行コメントの数だけ、ID とノードの ID とパスを返す。
  * GitHub の実物と同じ古い形で、ファイルの行(`line`、`original_line`)は null で、差分の中の位置(`position`)を持つ。
- * PR 全体の行コメント(`comments`)は、その PR のレビューの行コメントを、ID の小さい順に返す。ファイルの行(`line`、`original_line`)と、レビューの ID を持つ。
+ * PR 全体の行コメント(`comments`)は、その PR のレビューの行コメントを、ID の小さい順に返す。`direction=desc` を渡されたら、大きい順に返す。ファイルの行(`line`、`original_line`)と、レビューの ID を持つ。
  * 知らない PR とレビューは、HTTP 404 で答える。ほかのパスは 2 で終わる。
  *
  * @param call 読んだ呼び出し。
@@ -1585,18 +1585,22 @@ export function reviewReadAnswer(
     );
   }
   if (match[3] === "comments") {
+    const listed = reviews.filter(ofPullRequest).flatMap((review) =>
+      review.comments.map((comment, index) => ({
+        id: reviewCommentDatabaseId(review, index),
+        node_id: reviewCommentId(review, index),
+        pull_request_review_id: review.id,
+        path: comment.path,
+        line: comment.line,
+        original_line: comment.line,
+      })),
+    );
+    // 並びは、作った順(ID の小さい順)が既定で、`direction=desc` なら新しい順。
     return json(
       firstPage
-        ? reviews.filter(ofPullRequest).flatMap((review) =>
-            review.comments.map((comment, index) => ({
-              id: reviewCommentDatabaseId(review, index),
-              node_id: reviewCommentId(review, index),
-              pull_request_review_id: review.id,
-              path: comment.path,
-              line: comment.line,
-              original_line: comment.line,
-            })),
-          )
+        ? call.fields.direction === "desc"
+          ? listed.toReversed()
+          : listed
         : [],
     );
   }

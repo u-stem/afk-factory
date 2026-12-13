@@ -793,8 +793,10 @@ describe("readReviewComments", () => {
   const full = (make: (index: number) => unknown) =>
     json(Array.from({ length: 100 }, (_, i) => make(i)));
   const NOT_FOUND = { stderr: "gh: Not Found (HTTP 404)", exitCode: 1 };
-  const read = (command: string, pageCap = 3) =>
-    reviews(command, { pageCap }).readReviewComments("acme/blog", 7, 77);
+  const read = (command: string, pageCap = 3, lastTry = false) =>
+    reviews(command, { pageCap }).readReviewComments("acme/blog", 7, 77, {
+      lastTry,
+    });
 
   test("reads the ids from the review and the lines from the pull request", async () => {
     const command = fakeGh(
@@ -837,6 +839,10 @@ describe("readReviewComments", () => {
         "per_page=100",
         "-f",
         "page=1",
+        "-f",
+        "sort=created",
+        "-f",
+        "direction=desc",
       ],
     ]);
   });
@@ -937,15 +943,56 @@ describe("readReviewComments", () => {
     });
   });
 
-  test("keeps the id of a comment that the pull request does not list", async () => {
+  test("fails to read again later when the list of the pull request is complete but lacks a comment", async () => {
     const command = fakeGh(
       json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
       json([wide(1, "PRRC_1", 3)]),
     );
 
     expect(await read(command)).toEqual({
+      ok: false,
+      failure: "gh_unexpected",
+    });
+  });
+
+  test("keeps the ids with no lines when the list lacks a comment and it is the last try", async () => {
+    const command = fakeGh(
+      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
+      json([wide(1, "PRRC_1", 3)]),
+    );
+
+    expect(await read(command, 3, true)).toEqual({
       ok: true,
-      value: [place("PRRC_1", 3), noLines("PRRC_2")],
+      value: [noLines("PRRC_1"), noLines("PRRC_2")],
+    });
+  });
+
+  test("stops reading the pull request as soon as the comments are found", async () => {
+    const command = fakeGh(
+      json([own(1, "PRRC_1")]),
+      json([
+        wide(1, "PRRC_1", 3),
+        ...Array.from({ length: 99 }, (_, i) =>
+          wide(100 + i, `PRRC_other${i}`, 9, 55),
+        ),
+      ]),
+    );
+
+    await read(command);
+
+    expect(calls()).toBe(2);
+  });
+
+  test("finds the comments on a later page when the newest comments are others", async () => {
+    const command = fakeGh(
+      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
+      full((i) => wide(100 + i, `PRRC_other${i}`, 9, 55)),
+      json([wide(2, "PRRC_2", 5), wide(1, "PRRC_1", 3)]),
+    );
+
+    expect(await read(command)).toEqual({
+      ok: true,
+      value: [place("PRRC_1", 3), place("PRRC_2", 5)],
     });
   });
 
@@ -955,7 +1002,7 @@ describe("readReviewComments", () => {
       json([own(500, "PRRC_x")]),
       json([]),
     );
-    const answer = await read(command);
+    const answer = await read(command, 3, true);
 
     expect([calls(), answer.ok && answer.value?.length]).toEqual([3, 101]);
   });
@@ -973,22 +1020,23 @@ describe("readReviewComments", () => {
     });
   });
 
-  test("keeps the ids with no lines when the pull request is read only in part", async () => {
+  test("keeps the ids with no lines when the comments are not all found at the cap", async () => {
     const command = fakeGh(
-      json([own(1, "PRRC_1")]),
-      full((i) => wide(i + 1, i === 0 ? "PRRC_1" : `PRRC_other${i}`, 3)),
+      json([own(1, "PRRC_1"), own(2, "PRRC_2")]),
+      full((i) => wide(i + 1, i === 0 ? "PRRC_2" : `PRRC_other${i}`, 3)),
+      full((i) => wide(i + 101, `PRRC_other${i + 100}`, 3)),
     );
 
     expect(await read(command, 2)).toEqual({
       ok: true,
-      value: [noLines("PRRC_1")],
+      value: [noLines("PRRC_1"), noLines("PRRC_2")],
     });
   });
 
-  test("ties nothing when the pull request is read only in part", async () => {
+  test("ties nothing when the comments are not all found at the cap", async () => {
     const command = fakeGh(
       json([own(1, "PRRC_1")]),
-      full((i) => wide(i + 1, i === 0 ? "PRRC_1" : `PRRC_other${i}`, 3)),
+      full((i) => wide(i + 1, `PRRC_other${i}`, 3)),
     );
     const answer = await read(command, 2);
 
@@ -1124,6 +1172,7 @@ describe("readReviewComments", () => {
       repository,
       number,
       id,
+      { lastTry: false },
     );
 
     expect([answer, calls()]).toEqual([
