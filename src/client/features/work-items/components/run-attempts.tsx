@@ -52,6 +52,7 @@ import {
   ROW_PRESENCE,
   SIDEBAR_LABEL_TRANSITION,
 } from "@/client/lib/motion";
+import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
@@ -184,7 +185,7 @@ function StopMessageLink({ itemId, runId }: { itemId: string; runId: string }) {
         params={{ id: itemId }}
         search={{ run: runId, at: "last" }}
         resetScroll={false}
-        className="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className={TEXT_LINK_CLASS_NAME}
       >
         {STOP_MESSAGE_LINK_TEXT}
       </Link>
@@ -210,7 +211,7 @@ function AttemptReportNote({
         <Link
           to="/items/$id/result"
           params={{ id: itemId }}
-          className="relative z-10 rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className={cn("relative z-10", TEXT_LINK_CLASS_NAME)}
         >
           {itemKind === "review" ? "レビュー結果を開く" : "調査結果を開く"}
         </Link>

@@ -19,6 +19,7 @@ import { STALE_NOTICE_DELAY_MS } from "@/client/features/factory/lib/live-pollin
 import { useDelayedTrue } from "@/client/hooks/use-delayed-true";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { useStaleData } from "@/client/hooks/use-stale-data";
+import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { StatusTone } from "@/shared/idle-status";
 
@@ -47,8 +48,11 @@ function ToneIcon({ tone }: { tone: StatusTone }) {
   );
 }
 
-const LINK_CLASS_NAME =
-  "ml-1 rounded-sm font-medium whitespace-nowrap text-foreground underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+// 下線と輪は、ほかの1行のリンクと同じ(`TEXT_LINK_CLASS_NAME`)。ここでは、文との間隔と太さを足す。
+const LINK_CLASS_NAME = cn(
+  "ml-1 font-medium whitespace-nowrap",
+  TEXT_LINK_CLASS_NAME,
+);
 
 // 文の後ろのリンク。すでに指す先の画面にいるときは出さない。
 // 名前は、行き先を示す語を付ける(docs/ui/principles.md の「設定へ移る名前」)。失敗の繰り返しは、新しい失敗の項目の「状況」のタブへ移る。
