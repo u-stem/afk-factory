@@ -49,6 +49,20 @@ export function parseStatsPeriod(value: unknown): StatsPeriod | undefined {
   return isStatsPeriod(value) ? value : undefined;
 }
 
+/**
+ * 期間を、URL の `period` に書く値にする。
+ *
+ * 既定の期間は書かない。既定の期間を指す URL を、`/stats` と `/stats?period=4w` の2つにしないため。
+ *
+ * @param period 選んだ期間。省いたときは undefined。
+ * @returns URL に書く期間。既定の期間と、省いたときは undefined(書かない)。
+ */
+export function periodSearchValue(
+  period: StatsPeriod | undefined,
+): StatsPeriod | undefined {
+  return period === DEFAULT_STATS_PERIOD ? undefined : period;
+}
+
 // エポックからのミリ秒を、JST の暦の日付(`YYYY-MM-DD`)にする。
 function jstDay(epochMs: number): string {
   return new Date(epochMs + JST_OFFSET_MS).toISOString().slice(0, 10);

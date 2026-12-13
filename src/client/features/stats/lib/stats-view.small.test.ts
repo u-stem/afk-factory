@@ -18,25 +18,35 @@ describe("statTiles", () => {
   test("lists the four headline numbers in order", () => {
     expect(statTiles(metrics()).map((tile) => tile.label)).toEqual([
       "人の手を入れずにマージ",
-      "マージ1件あたりの費用",
-      "確認待ちの時間の中央値",
       "止まった割合",
+      "確認待ちの時間の中央値",
+      "マージ1件あたりの費用",
     ]);
   });
 
-  test("shows the untouched merges as a percentage with the count", () => {
+  test("shows the untouched merges as a percentage with what was counted", () => {
     const [tile] = statTiles(metrics());
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
       "67%",
-      "8 / 12",
+      "PR 8 / 12",
     ]);
   });
 
-  test("shows the cost per merge with the number of merges", () => {
+  test("shows the stopped runs as a percentage when there are enough", () => {
     const tile = statTiles(metrics())[1];
     expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
-      "$2.31",
-      "マージ 10 件",
+      "7%",
+      "実行 1 / 14",
+    ]);
+  });
+
+  test("shows a small base as a count and names only what was counted", () => {
+    const tile = statTiles(
+      metrics({ stoppedRuns: { numerator: 2, denominator: 3 } }),
+    )[1];
+    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
+      "2 / 3",
+      "実行",
     ]);
   });
 
@@ -48,9 +58,12 @@ describe("statTiles", () => {
     ]);
   });
 
-  test("shows the stopped runs as a percentage when there are enough", () => {
+  test("shows the cost per merge with the number of merges", () => {
     const tile = statTiles(metrics())[3];
-    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual(["7%", "1 / 14"]);
+    expect([textOf(tile?.value ?? []), tile?.detail]).toEqual([
+      "$2.31",
+      "マージ 10 件",
+    ]);
   });
 
   test("shows dashes for a period with nothing in it", () => {
@@ -62,8 +75,13 @@ describe("statTiles", () => {
     ]);
   });
 
-  test("still says how many merges the cost was spread over", () => {
-    expect(statTiles(emptyMetrics())[1]?.detail).toBe("マージ 0 件");
+  test("leaves out the line under every dash", () => {
+    expect(statTiles(emptyMetrics()).map((tile) => tile.detail)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });
 
@@ -77,16 +95,17 @@ describe("detailGroups", () => {
   });
 
   test("lists the counts of pull requests", () => {
-    const rows = detailGroups(metrics())[0]?.rows.slice(0, 3);
+    const rows = detailGroups(metrics())[0]?.rows.slice(0, 4);
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["PR の件数", "12"],
       ["マージした", "10"],
+      ["人がコミットを足さずにマージ", "75%（9 / 12）"],
       ["閉じた", "2"],
     ]);
   });
 
   test("lists only the close reasons that were used", () => {
-    const rows = detailGroups(metrics())[0]?.rows.slice(3);
+    const rows = detailGroups(metrics())[0]?.rows.slice(4);
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
       ["方針違い", "1"],
       ["まだ選んでいない", "1"],
@@ -99,6 +118,7 @@ describe("detailGroups", () => {
       false,
       false,
       false,
+      false,
       true,
       true,
     ]);
@@ -106,13 +126,12 @@ describe("detailGroups", () => {
 
   test("leaves out the close reasons when nothing was closed", () => {
     const group = detailGroups(metrics({ closedCount: 0, mergedCount: 12 }))[0];
-    expect(group?.rows.length).toBe(3);
+    expect(group?.rows.length).toBe(4);
   });
 
   test("writes the ratios of the merges after the merge", () => {
     const rows = detailGroups(metrics())[1]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["人がコミットを足さずにマージ", "75%（9 / 12）"],
       ["マージ後に revert された割合", "10%（1 / 10）"],
       ["マージ後の CI が失敗した割合", "0 / 3"],
       ["後から不具合が見つかった割合", "0%（0 / 10）"],

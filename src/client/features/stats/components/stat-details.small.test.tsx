@@ -37,6 +37,31 @@ describe("StatDetails", () => {
     expect(html).toContain("text-right tabular-nums");
   });
 
+  test("writes a dash in the muted colour", () => {
+    const html = renderToStaticMarkup(
+      <StatDetails
+        groups={[
+          {
+            id: "g",
+            title: "流れ",
+            rows: [{ id: "r", label: "名前", value: "—", nested: false }],
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("&#x27;] text-muted-foreground");
+  });
+
+  test("keeps the normal colour for a value", () => {
+    const html = renderToStaticMarkup(<StatDetails groups={GROUPS} />);
+    expect(html).not.toContain("&#x27;] text-muted-foreground");
+  });
+
+  test("leaves the bottom of the last row without padding", () => {
+    const html = renderToStaticMarkup(<StatDetails groups={GROUPS} />);
+    expect(html).toContain("last:pb-0");
+  });
+
   test("indents a nested row", () => {
     const html = renderToStaticMarkup(<StatDetails groups={GROUPS} />);
     expect(html).toContain("pl-4");

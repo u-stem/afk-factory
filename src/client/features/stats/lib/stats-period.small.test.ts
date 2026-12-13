@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_STATS_PERIOD,
   parseStatsPeriod,
+  periodSearchValue,
   STATS_PERIODS,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
@@ -30,6 +31,26 @@ describe("parseStatsPeriod", () => {
 describe("DEFAULT_STATS_PERIOD", () => {
   test("is four weeks", () => {
     expect(DEFAULT_STATS_PERIOD).toBe("4w");
+  });
+});
+
+describe("periodSearchValue", () => {
+  test.each([
+    ["7d", "7d"],
+    ["12w", "12w"],
+  ] as const)(
+    "keeps a period that is not the default (%s)",
+    (period, expected) => {
+      expect(periodSearchValue(period)).toBe(expected);
+    },
+  );
+
+  test("leaves the default period out of the URL", () => {
+    expect(periodSearchValue(DEFAULT_STATS_PERIOD)).toBeUndefined();
+  });
+
+  test("leaves out a period that was not given", () => {
+    expect(periodSearchValue(undefined)).toBeUndefined();
   });
 });
 

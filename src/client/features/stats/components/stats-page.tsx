@@ -5,7 +5,10 @@ import { StatDetails } from "@/client/features/stats/components/stat-details";
 import { StatTiles } from "@/client/features/stats/components/stat-tiles";
 import { StatsSection } from "@/client/features/stats/components/stats-section";
 import { TrendChart } from "@/client/features/stats/components/trend-chart";
-import { chartModel } from "@/client/features/stats/lib/stats-chart";
+import {
+  chartModel,
+  trendTitle,
+} from "@/client/features/stats/lib/stats-chart";
 import type { StatsPeriod } from "@/client/features/stats/lib/stats-period";
 import {
   detailGroups,
@@ -35,7 +38,7 @@ export function StatsPage({
       <div className="mt-9">
         <StatTiles tiles={statTiles(stats.metrics)} />
       </div>
-      <StatsSection title="推移">
+      <StatsSection title={trendTitle(stats.series.by)}>
         <TrendChart model={chartModel(stats.series, stats.range.until)} />
       </StatsSection>
       {/* 行(`SettingRow`)が、上の余白(py-6)を持つ。 */}

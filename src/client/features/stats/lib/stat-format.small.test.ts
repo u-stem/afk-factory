@@ -16,38 +16,49 @@ const DAY = 24 * HOUR;
 
 describe("ratioTile", () => {
   test("shows a dash and no detail when nothing was counted", () => {
-    expect(ratioTile({ numerator: 0, denominator: 0 })).toEqual({
+    expect(ratioTile({ numerator: 0, denominator: 0 }, "PR")).toEqual({
       value: NO_VALUE,
       detail: undefined,
     });
   });
 
   test.each([
-    ["one", { numerator: 1, denominator: 1 }, "1 / 1"],
-    ["a few", { numerator: 2, denominator: 3 }, "2 / 3"],
-    ["just under the threshold", { numerator: 0, denominator: 4 }, "0 / 4"],
+    ["one", { numerator: 1, denominator: 1 }, "1", " / 1"],
+    ["a few", { numerator: 2, denominator: 3 }, "2", " / 3"],
+    ["just under the threshold", { numerator: 0, denominator: 4 }, "0", " / 4"],
   ])(
-    "shows the count form with no detail for a small base (%s)",
-    (_case, ratio, text) => {
-      expect(ratioTile(ratio)).toEqual({
-        value: [{ text, unit: false }],
-        detail: undefined,
-      });
+    "shows the count with the base as a small unit for a small base (%s)",
+    (_case, ratio, amount, base) => {
+      expect(ratioTile(ratio, "PR").value).toEqual([
+        { text: amount, kind: "amount" },
+        { text: base, kind: "unit" },
+      ]);
     },
   );
 
-  test("shows a percentage with the count as detail from five on", () => {
-    expect(ratioTile({ numerator: 8, denominator: 12 })).toEqual({
-      value: [
-        { text: "67", unit: false },
-        { text: "%", unit: true },
-      ],
-      detail: "8 / 12",
-    });
+  test("names only what was counted under a small base", () => {
+    expect(ratioTile({ numerator: 2, denominator: 3 }, "実行").detail).toBe(
+      "実行",
+    );
+  });
+
+  test("shows a percentage from five on", () => {
+    expect(ratioTile({ numerator: 8, denominator: 12 }, "PR").value).toEqual([
+      { text: "67", kind: "amount" },
+      { text: "%", kind: "unit" },
+    ]);
+  });
+
+  test("names what was counted with the count under a percentage", () => {
+    expect(ratioTile({ numerator: 8, denominator: 12 }, "PR").detail).toBe(
+      "PR 8 / 12",
+    );
   });
 
   test("starts the percentage at the threshold", () => {
-    expect(ratioTile({ numerator: 1, denominator: 5 }).detail).toBe("1 / 5");
+    expect(ratioTile({ numerator: 1, denominator: 5 }, "実行").detail).toBe(
+      "実行 1 / 5",
+    );
   });
 });
 
@@ -81,10 +92,17 @@ describe("durationText", () => {
 describe("durationParts", () => {
   test("separates amounts from units", () => {
     expect(durationParts(2 * DAY + 3 * HOUR)).toEqual([
-      { text: "2", unit: false },
-      { text: "日", unit: true },
-      { text: "3", unit: false },
-      { text: "時間", unit: true },
+      { text: "2", kind: "amount" },
+      { text: "日", kind: "unit" },
+      { text: "3", kind: "amount" },
+      { text: "時間", kind: "unit" },
+    ]);
+  });
+
+  test("shows less than one with a minute unit under a minute", () => {
+    expect(durationParts(20_000)).toEqual([
+      { text: "<1", kind: "amount" },
+      { text: "分", kind: "unit" },
     ]);
   });
 

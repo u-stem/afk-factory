@@ -38,6 +38,7 @@ import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
   DEFAULT_STATS_PERIOD,
   parseStatsPeriod,
+  periodSearchValue,
   type StatsPeriod,
   statsRange,
 } from "@/client/features/stats/lib/stats-period";
@@ -448,11 +449,12 @@ const workItemLogRoute = createRoute({
 });
 
 // 統計の画面の、URL の問い合わせ。`period` は数える期間で、省くか読めない値なら、既定の期間(`DEFAULT_STATS_PERIOD`)で読む。
+// 既定の期間は、問い合わせに書かない(`periodSearchValue`)。既定の期間を指す URL が、2つにならないため。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残すため。
 function validateStatsSearch(search: Record<string, unknown>): {
   period?: StatsPeriod | undefined;
 } {
-  return { period: parseStatsPeriod(search["period"]) };
+  return { period: periodSearchValue(parseStatsPeriod(search["period"])) };
 }
 
 // 期間の数字は、期間の終わり(今日)を、読むたびに決める。日付をまたいで開いたままでも、次の読み直しで今日になる。
@@ -483,7 +485,7 @@ function StatsRoute() {
       // 期間を替えても履歴は足さず、スクロールの位置も保つ。
       onChangePeriod={(next) => {
         void navigate({
-          search: { period: next },
+          search: { period: periodSearchValue(next) },
           replace: true,
           resetScroll: false,
         });

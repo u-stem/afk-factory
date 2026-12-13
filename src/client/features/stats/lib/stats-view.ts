@@ -2,6 +2,7 @@ import {
   averageText,
   durationParts,
   durationText,
+  NO_VALUE,
   ratioRowText,
   ratioTile,
   type StatValue,
@@ -45,19 +46,18 @@ export type DetailGroup = {
  * @returns 4つの数字。
  */
 export function statTiles(metrics: Metrics): readonly StatTile[] {
-  const untouched = ratioTile(metrics.mergedUntouched);
-  const stopped = ratioTile(metrics.stoppedRuns);
+  const cost = metrics.costUsdPerMerge;
   return [
     {
       id: "mergedUntouched",
       label: METRIC_LABELS.mergedUntouched,
-      ...untouched,
+      // 分母は、人のコミットを数えられたマージと、閉じた PR である。数えられなかったマージを含まないので、「終わった PR」とは書かない。
+      ...ratioTile(metrics.mergedUntouched, "PR"),
     },
     {
-      id: "costUsdPerMerge",
-      label: METRIC_LABELS.costUsdPerMerge,
-      value: [{ text: usdText(metrics.costUsdPerMerge), unit: false }],
-      detail: `マージ ${metrics.mergedCount} 件`,
+      id: "stoppedRuns",
+      label: METRIC_LABELS.stoppedRuns,
+      ...ratioTile(metrics.stoppedRuns, "実行"),
     },
     {
       id: "medianMsInReview",
@@ -65,7 +65,14 @@ export function statTiles(metrics: Metrics): readonly StatTile[] {
       value: durationParts(metrics.medianMsInReview),
       detail: undefined,
     },
-    { id: "stoppedRuns", label: METRIC_LABELS.stoppedRuns, ...stopped },
+    {
+      id: "costUsdPerMerge",
+      label: METRIC_LABELS.costUsdPerMerge,
+      value:
+        cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
+      // 値が「—」の数字には、小さな行を付けない。
+      detail: cost === null ? undefined : `マージ ${metrics.mergedCount} 件`,
+    },
   ];
 }
 
@@ -123,6 +130,11 @@ export function detailGroups(metrics: Metrics): readonly DetailGroup[] {
           String(metrics.mergedCount),
         ),
         row(
+          "mergedWithoutHumanCommits",
+          METRIC_LABELS.mergedWithoutHumanCommits,
+          ratioRowText(metrics.mergedWithoutHumanCommits),
+        ),
+        row(
           "closedCount",
           METRIC_LABELS.closedCount,
           String(metrics.closedCount),
@@ -134,11 +146,6 @@ export function detailGroups(metrics: Metrics): readonly DetailGroup[] {
       id: "afterMerge",
       title: "マージの後",
       rows: [
-        row(
-          "mergedWithoutHumanCommits",
-          METRIC_LABELS.mergedWithoutHumanCommits,
-          ratioRowText(metrics.mergedWithoutHumanCommits),
-        ),
         row(
           "revertedMerges",
           METRIC_LABELS.revertedMerges,
