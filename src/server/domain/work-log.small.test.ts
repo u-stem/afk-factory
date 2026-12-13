@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import type { RunPhase } from "@/server/domain/run";
-import { buildWorkLog, type WorkLogLine } from "@/server/domain/work-log";
+import {
+  buildWorkLog,
+  isLaunchLabel,
+  type LaunchLabel,
+  REPLYING_LAUNCH,
+  type WorkLogLine,
+} from "@/server/domain/work-log";
 
 const AT = "2026-12-05T08:25:24.287Z";
 
@@ -19,10 +24,10 @@ function nextId(): string {
 // 印のない `system/init` の起動。`marked` を真にすると、ファクトリーが書いた起動の印になる。
 function launch(
   at: string | null = AT,
-  phase: RunPhase | null = null,
+  label: LaunchLabel | null = null,
   marked = false,
 ): WorkLogLine {
-  return { kind: "launch", entryId: nextId(), at, phase, marked };
+  return { kind: "launch", entryId: nextId(), at, label, marked };
 }
 
 function end(): WorkLogLine {
@@ -75,7 +80,7 @@ describe("buildWorkLog", () => {
 
   test("keeps the order of the lines", () => {
     expect(buildWorkLog([launch(), text("a"), thinking("b"), end()])).toEqual([
-      { kind: "launch", id: "e0", at: AT, phase: null },
+      { kind: "launch", id: "e0", at: AT, label: null },
       { kind: "text", id: "e1", at: AT, text: "a", cut: false, nested: false },
       {
         kind: "thinking",
@@ -91,15 +96,31 @@ describe("buildWorkLog", () => {
 
   test("keeps a time that could not be read as null", () => {
     expect(buildWorkLog([launch(null)])).toEqual([
-      { kind: "launch", id: "e0", at: null, phase: null },
+      { kind: "launch", id: "e0", at: null, label: null },
     ]);
   });
 
   describe("a launch", () => {
-    test("takes its phase from the marker of the factory", () => {
+    test("takes its label from the marker of the factory", () => {
       expect(
         buildWorkLog([launch(AT, "fixing", true), text("a")]),
-      ).toMatchObject([{ kind: "launch", phase: "fixing" }, { kind: "text" }]);
+      ).toMatchObject([{ kind: "launch", label: "fixing" }, { kind: "text" }]);
+    });
+
+    test("takes the launch that writes the replies from the marker, and keeps it apart from the phase before it", () => {
+      expect(
+        buildWorkLog([
+          launch(AT, "implementing", true),
+          text("a"),
+          launch(AT, REPLYING_LAUNCH, true),
+          text("b"),
+        ]),
+      ).toMatchObject([
+        { kind: "launch", label: "implementing" },
+        { kind: "text" },
+        { kind: "launch", label: "replying" },
+        { kind: "text" },
+      ]);
     });
 
     test("does not start another launch at the system/init that follows a marker", () => {
@@ -110,14 +131,14 @@ describe("buildWorkLog", () => {
           text("a"),
         ]),
       ).toMatchObject([
-        { kind: "launch", id: "e0", at: AT, phase: "fixing" },
+        { kind: "launch", id: "e0", at: AT, label: "fixing" },
         { kind: "text" },
       ]);
     });
 
-    test("starts a launch without a phase at a system/init with no marker before it", () => {
+    test("starts a launch without a label at a system/init with no marker before it", () => {
       expect(buildWorkLog([launch(), text("a")])).toMatchObject([
-        { kind: "launch", phase: null },
+        { kind: "launch", label: null },
         { kind: "text" },
       ]);
     });
@@ -126,9 +147,9 @@ describe("buildWorkLog", () => {
       expect(
         buildWorkLog([launch(AT, "implementing", true), text("a"), launch()]),
       ).toMatchObject([
-        { kind: "launch", phase: "implementing" },
+        { kind: "launch", label: "implementing" },
         { kind: "text" },
-        { kind: "launch", phase: null },
+        { kind: "launch", label: null },
       ]);
     });
 
@@ -139,8 +160,8 @@ describe("buildWorkLog", () => {
           launch(AT, "fixing", true),
         ]),
       ).toMatchObject([
-        { kind: "launch", phase: "implementing" },
-        { kind: "launch", phase: "fixing" },
+        { kind: "launch", label: "implementing" },
+        { kind: "launch", label: "fixing" },
       ]);
     });
 
@@ -428,4 +449,24 @@ describe("buildWorkLog", () => {
       ]);
     });
   });
+});
+
+describe("isLaunchLabel", () => {
+  test.each(["preparing", "implementing", "verifying", "fixing", "publishing"])(
+    "accepts the phase %s",
+    (value) => {
+      expect(isLaunchLabel(value)).toBe(true);
+    },
+  );
+
+  test("accepts the launch that writes the replies", () => {
+    expect(isLaunchLabel(REPLYING_LAUNCH)).toBe(true);
+  });
+
+  test.each(["", "reply", "Replying", "<b>x</b>"])(
+    "rejects the unknown name %s",
+    (value) => {
+      expect(isLaunchLabel(value)).toBe(false);
+    },
+  );
 });

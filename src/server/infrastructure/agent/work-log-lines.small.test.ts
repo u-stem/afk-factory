@@ -46,7 +46,7 @@ describe("parseWorkLogLine", () => {
           kind: "launch",
           entryId: "120:0",
           at: TIME,
-          phase: null,
+          label: null,
           marked: false,
         },
       ]);
@@ -59,21 +59,27 @@ describe("parseWorkLogLine", () => {
         at: TIME,
       };
 
-      test("reads a marker as a marked launch with its phase and time", () => {
+      test("reads a marker as a marked launch with its label and time", () => {
         expect(parse(MARKER)).toEqual([
           {
             kind: "launch",
             entryId: "120:0",
             at: TIME,
-            phase: "fixing",
+            label: "fixing",
             marked: true,
           },
         ]);
       });
 
-      test("reads an unknown phase as no phase", () => {
+      test("reads the launch that writes the replies as a marked launch with that name", () => {
+        expect(parse({ ...MARKER, phase: "replying" })).toMatchObject([
+          { kind: "launch", label: "replying", marked: true },
+        ]);
+      });
+
+      test("reads an unknown name as no label", () => {
         expect(parse({ ...MARKER, phase: "<script>" })).toMatchObject([
-          { kind: "launch", phase: null, marked: true },
+          { kind: "launch", label: null, marked: true },
         ]);
       });
 
@@ -151,7 +157,7 @@ describe("parseWorkLogLine", () => {
           kind: "launch",
           entryId: "120:0",
           at: expected,
-          phase: null,
+          label: null,
           marked: false,
         },
       ]);

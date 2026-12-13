@@ -133,7 +133,7 @@ const WORK_LOG: WorkLog = {
       kind: "launch",
       id: "0:0",
       at: "2026-12-05T08:25:24.287Z",
-      phase: "implementing",
+      label: "implementing",
     },
     WORK_LOG_TOOL,
   ],

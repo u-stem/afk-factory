@@ -4,6 +4,7 @@ import type {
   Run,
   RunPhase,
   RunResult,
+  WorkItemKind,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import {
@@ -71,7 +72,7 @@ const LAUNCH = {
   kind: "launch",
   id: "0:0",
   at: AT,
-  phase: null,
+  label: null,
 } as const satisfies WorkLogEntry;
 const END = {
   kind: "end",
@@ -653,8 +654,9 @@ const thinkingEntry = (id: string) =>
     cut: false,
     nested: false,
   }) as const satisfies WorkLogEntry;
-const launchEntry = (id: string, phase: RunPhase | null = null) =>
-  ({ kind: "launch", id, at: AT, phase }) as const satisfies WorkLogEntry;
+type LaunchEntryLabel = Extract<WorkLogEntry, { kind: "launch" }>["label"];
+const launchEntry = (id: string, label: LaunchEntryLabel = null) =>
+  ({ kind: "launch", id, at: AT, label }) as const satisfies WorkLogEntry;
 const endEntry = (id: string, ok: boolean) =>
   ({ kind: "end", id, at: AT, ok }) as const satisfies WorkLogEntry;
 
@@ -746,8 +748,29 @@ describe("launchLabelOf", () => {
     expect(launchLabelOf("fixing", "bug")).toBe("直し");
   });
 
-  test("names a launch without a phase 起動", () => {
+  test("names a launch without a label 起動", () => {
     expect(launchLabelOf(null, "feature")).toBe("起動");
+  });
+
+  test.each<WorkItemKind>(["feature", "investigation", "review"])(
+    "names the launch that writes the replies 回答 for a %s",
+    (kind) => {
+      expect(launchLabelOf("replying", kind)).toBe("回答");
+    },
+  );
+
+  test("titles the sections of a revision run with replies 実装 then 回答", () => {
+    const blocks = logBlocksOf([
+      launchEntry("0:0", "implementing"),
+      textEntry("1:0"),
+      launchEntry("2:0", "replying"),
+      textEntry("3:0"),
+    ]);
+    expect(
+      blocks.sections.map((section) =>
+        launchLabelOf(section.launch.label, "feature"),
+      ),
+    ).toEqual(["実装", "回答"]);
   });
 });
 

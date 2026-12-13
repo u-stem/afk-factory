@@ -226,10 +226,10 @@ async function runClaude(
   const elapsed = () => Math.round(performance.now() - startedAt);
   // 起動の印は、起動が始まらなかったときも残すため、子を起こす前に書く。
   // 印は、エージェントの行ではないので、行の読み手(`observe`、`audit`)には渡さない。
-  if (request.launchPhase !== null) {
+  if (request.launchLabel !== null) {
     appendFileSync(
       request.logFile,
-      `${launchMarkerLine(request.launchPhase, options.clock.now())}\n`,
+      `${launchMarkerLine(request.launchLabel, options.clock.now())}\n`,
     );
   }
   const child = spawnClaude(options, request);

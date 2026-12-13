@@ -76,7 +76,7 @@ const SOURCE: WorkLogSource = {
       kind: "launch",
       entryId: "0:0",
       at: null,
-      phase: null,
+      label: null,
       marked: false,
     },
     {
@@ -118,7 +118,7 @@ describe("createReadWorkLog", () => {
       ok: true,
       value: {
         entries: [
-          { kind: "launch", id: "0:0", at: null, phase: null },
+          { kind: "launch", id: "0:0", at: null, label: null },
           {
             kind: "text",
             id: "40:0",

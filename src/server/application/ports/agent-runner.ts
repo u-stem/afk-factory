@@ -1,6 +1,6 @@
 import type { ExpectedInit } from "@/server/domain/extension";
-import type { RunPhase } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
+import type { LaunchLabel } from "@/server/domain/work-log";
 
 /** エージェントが最後に知らせた、利用の上限の状態。 */
 export type RateLimitInfo = {
@@ -48,13 +48,13 @@ export type AgentRequest = {
   /** エージェントの出力を追記するファイルの絶対パス。フォルダは先にあること。 */
   readonly logFile: string;
   /**
-   * 起動した時点の、実行の段階。
+   * 起動の名前。起動した時点の実行の段階か、答えを書く起動の名前(`REPLYING_LAUNCH`)である。
    *
-   * 段階があれば、ファクトリーが、起動の最初の行として、起動の印(`launchMarkerLine`)を `logFile` に書く。
-   * 作業ログが、起動を区切り、段階の名前を付けるため。起動が始まらなくても、印は残る。
+   * 名前があれば、ファクトリーが、起動の最初の行として、起動の印(`launchMarkerLine`)を `logFile` に書く。
+   * 作業ログが、起動を区切り、名前を付けるため。起動が始まらなくても、印は残る。
    * 実行の外の起動(登録の前の確かめ)は、作業ログを持たないので null で、印を書かない。
    */
-  readonly launchPhase: RunPhase | null;
+  readonly launchLabel: LaunchLabel | null;
   /**
    * 起動時の `system/init` を受けたときに、セッションの ID を知らせる。
    *

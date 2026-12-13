@@ -549,7 +549,7 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
   );
 }
 
-// 起動の区切りの見出し。段階の名前、起動した時刻、印、開閉の矢印を、1行に並べる。
+// 起動の区切りの見出し。起動の名前、起動した時刻、印、開閉の矢印を、1行に並べる。
 // 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
 function SectionHeader({
@@ -692,7 +692,7 @@ function SectionView({
 /**
  * 作業ログのタブ。エージェントの出力を、起動ごとの区切りに分けて、古い順に並べる。
  *
- * 区切りは、段階の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、閉じている(例外は `sectionOpenOf`)。
+ * 区切りは、起動の名前と起動した時刻の見出しを持ち、押すと畳める。初めは、閉じている(例外は `sectionOpenOf`)。
  * エージェントの文は、Markdown として出す(リンクは押せない文字)。考えと道具の行は、1行にたたんであり、押すと中身が開く。
  * 実行が2つ以上あれば、上に回を選ぶ欄を置く。
  * 進行中の実行では、画面が終わりにいて、いちばん後ろの区切りが開いているとき、増えた行に付いていく(`useFollowBottom`)。
@@ -704,7 +704,7 @@ function SectionView({
  * @param stop 状況のタブの入力待ちのカードが見せている止まり(`shownInputRequest`)。カードが出ていなければ null。
  * @param runs 作業項目の実行。新しい順。
  * @param run 見せている実行。実行がなければ null。
- * @param kind 作業項目の種別。区切りの段階の名前を、項目の流れに合わせて書く。
+ * @param kind 作業項目の種別。区切りの起動の名前を、項目の流れに合わせて書く。
  * @param log 見せている実行の作業ログ。実行がなければ null。
  * @param states 行(`logEntryKey`)と区切り(`logSectionKey`)の、開閉の状態の表。値は、開いているか。画面が持つので、タブを移っても、読み直しても残る。表にない行は閉じている。表にない区切りは、`sectionOpenOf` が決める。
  * @param onToggle 行か区切りを開閉したときに、鍵と、開いたかを渡す。描き直しをまたいで同じ関数を渡す。
@@ -863,7 +863,7 @@ export function WorkLogView({
                 // 区切りの鍵は、起動の行の位置から決まるので、読む範囲が動いても変わらない。
                 key={section.launch.id}
                 section={section}
-                label={launchLabelOf(section.launch.phase, kind)}
+                label={launchLabelOf(section.launch.label, kind)}
                 first={position === 0 && !hasHead}
                 open={openSections.has(section.launch.id)}
                 marks={sectionMarksOf({
