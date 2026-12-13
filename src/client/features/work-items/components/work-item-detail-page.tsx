@@ -129,7 +129,7 @@ import {
 } from "@/client/lib/config-issue-text";
 import { extensionIssueText } from "@/client/lib/extension-issue-text";
 import { firstHoldingCandidate } from "@/client/lib/focus-holder";
-import { listPathOfStatus, tabOfStatus } from "@/client/lib/list-tabs";
+import { listPathOfItem, tabOfItem } from "@/client/lib/list-tabs";
 import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import {
   HEIGHT_REVEAL,
@@ -868,7 +868,11 @@ function Result({
         onFail={onFail}
         fallback={<PlainReview report={view.report} />}
       >
-        <ReviewResultView report={view.report} reviewPost={view.reviewPost} />
+        <ReviewResultView
+          report={view.report}
+          reviewPost={view.reviewPost}
+          findingFixes={view.findingFixes}
+        />
       </RenderGuard>
     );
   }
@@ -1082,10 +1086,13 @@ function WorkItemDetailView({
   const outlineEntries =
     tab === "result" ? outlineEntriesFor(resultView, failedRunId) : NO_OUTLINE;
   // 直前の画面がわからないとき(直接開いたときなど)に、「戻る」で移る上の階層。項目の状態が並ぶタブにする。
-  const { status } = item;
+  const { status, findingFixWait } = item;
   const parent = useMemo<ScreenLink>(
-    () => ({ title: "作業項目", href: listPathOfStatus(status) }),
-    [status],
+    () => ({
+      title: "作業項目",
+      href: listPathOfItem({ status, findingFixWait }),
+    }),
+    [status, findingFixWait],
   );
   // 消した後は、「戻る」と同じ一覧へ移る。
   const back = useBackTarget(parent);
@@ -1093,7 +1100,7 @@ function WorkItemDetailView({
     id: item.id,
     title: item.title,
     productId: item.productId,
-    tab: tabOfStatus(status),
+    tab: tabOfItem({ status, findingFixWait }),
     backHref: back.href,
   });
   // 今の実行が修正の実行なら、中止しても元に戻せない(項目は確認待ちに戻る)。

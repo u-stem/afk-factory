@@ -318,7 +318,18 @@ describe("resultViewOf", () => {
       runId: "run-3",
       report: REVIEW,
       reviewPost: null,
+      findingFixes: [],
     });
+  });
+
+  test("gives the state of each finding of the review report", () => {
+    const fixes = [{ index: 0, status: "fixed", reason: null }] as const;
+
+    expect(
+      resultViewOf({ kind: "review", status: "reported" }, [
+        { ...REVIEWED, findingFixes: fixes },
+      ]),
+    ).toMatchObject({ kind: "review", findingFixes: fixes });
   });
 
   test("shows no review report of a review that waits again", () => {

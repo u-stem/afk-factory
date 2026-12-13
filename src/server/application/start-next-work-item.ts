@@ -5,6 +5,7 @@ import type {
   CheckRepository,
   RepositoryCheckOutcome,
 } from "@/server/application/check-repository";
+import { findingSwitchOf } from "@/server/application/finding-fix-hold";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import {
@@ -65,7 +66,6 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
-import { findingSwitchReason } from "@/server/domain/finding-fix-eligibility";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
@@ -675,7 +675,10 @@ function revisionCandidate(
 ): RevisionCandidate | undefined {
   const queued = deps.changeRequests.listQueued();
   if (queued.length === 0) return undefined;
-  const { reviewFindingFix, pullRequestReview } = deps.settings.get();
+  const switches = {
+    settings: deps.settings.get(),
+    findingHolds: deps.findingHolds,
+  };
   // 新しい順に並ぶので、項目ごとに最初の実行が、今の PR を作った実行である。
   const inReview = deps.runs.listInReview();
   for (const request of queued) {
@@ -689,11 +692,7 @@ function revisionCandidate(
     // 人が今頼んだ中身や、GitHub のコメントと並んだ依頼は、指摘だけではないので、人の規則に従う。指摘は、始めた後の指示で、直さず見送らせる。
     if (
       isFindingOnly(request.entries) &&
-      findingSwitchReason({
-        findingFixOn: reviewFindingFix,
-        reviewOn: pullRequestReview,
-        labelPresent: deps.findingHolds.labelOf(request.id) === "present",
-      }) !== undefined
+      findingSwitchOf(request, switches) !== undefined
     ) {
       continue;
     }

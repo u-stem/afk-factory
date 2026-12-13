@@ -1,6 +1,7 @@
 import { type Attention, listAttention } from "@/server/application/attention";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
   livePausedRuns,
@@ -180,6 +181,8 @@ export function createGetFactory(deps: {
     ProductExtensionChecks,
     "last" | "requestedAt"
   >;
+  /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。 */
+  readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** PR の取り込みの、次に鳴る時刻。 */
@@ -383,7 +386,15 @@ export function createGetFactory(deps: {
         answeredRevisions: answeredRevisions(),
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
-        reportedRuns: deps.runs.listReported(),
+        // 指摘の修正かその後の再レビューを待っているレビューの項目は、人の出番ではない。
+        reportedRuns: deps.runs.listReported().filter(
+          (run) =>
+            deps.findingFixes.waitOf({
+              id: run.workItemId,
+              status: "reported",
+              runId: run.id,
+            }) === null,
+        ),
         conflictingPullRequests: conflictingPullRequests(
           automatedWorkIdle({
             rateLimit: deps.status.lastRateLimit(),

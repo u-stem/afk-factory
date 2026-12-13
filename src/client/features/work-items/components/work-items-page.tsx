@@ -78,7 +78,7 @@ import {
   showsSectionHeadings,
   tabCountOf,
   type TabCounts,
-  tabOfStatus,
+  tabOfItem,
 } from "@/client/lib/list-tabs";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { EASE_OUT, ROW_PRESENCE, SELECTION_FADE } from "@/client/lib/motion";
@@ -778,9 +778,7 @@ function SectionList({
   const tabSections = sectionsOfTab(tab);
   // 並べ替える待機中がこのタブに入るかで、順位の欄を取るかを決める。
   const hasTodo = tabSections.includes("todo");
-  const tabItems = order.items.filter(
-    (item) => tabOfStatus(item.status) === tab,
-  );
+  const tabItems = order.items.filter((item) => tabOfItem(item) === tab);
   // 時刻とともに変わる文(進行中の経った時間、一時停止の解除の時刻)を出す行があるときだけ、分の境目ごとに描き直す。
   const now = useMinuteClock(
     tabItems.some((item) => item.run !== null && hasClockText(item.run)),
@@ -982,7 +980,7 @@ export function OpenWorkItems({
   const order = useWorkItemOrder(items, productId);
   // 空かどうかは、このタブに並べる件数で決める。
   const shownCount = order.items.filter(
-    (item) => tabOfStatus(item.status) === tab,
+    (item) => tabOfItem(item) === tab,
   ).length;
   const hasBeenEmpty = useHasBeenEmpty(shownCount);
   return (

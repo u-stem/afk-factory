@@ -15,6 +15,7 @@ import type { StartBlocks } from "@/server/application/start-blocks";
 import type { ChangeRequest } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type {
   InputRequest,
   InputRequestFacts,
@@ -229,6 +230,8 @@ function setUp(
     others?: readonly WorkItem[];
     /** 項目を原因として結んだ、不具合の項目へのリンク。省くと、ない。 */
     defects?: readonly WorkItemLink[];
+    /** 指摘の修正の読みが返す待ち。省くと、待っていない。 */
+    findingFixWait?: FindingFixWait;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -334,6 +337,7 @@ function setUp(
     backoff: { untilMs: () => intake.backoffUntilMs ?? 0 },
     automatedIdle: () => intake.automatedIdle,
     findingHolds: { labelOf: () => intake.findingLabel },
+    findingFixes: { waitOf: () => intake.findingFixWait ?? null },
     reviewLinks: {
       reviewOf: () => intake.review ?? null,
       originItemOf: () => intake.originItem ?? null,
@@ -395,6 +399,7 @@ describe("createGetWorkItem", () => {
       cancelReason: null,
       rereviewPending: null,
       relabelKept: false,
+      findingFixWait: null,
       doneReason: null,
       issueClose: null,
       review: null,
@@ -1589,7 +1594,27 @@ describe("the links between an item and the review of its pull request", () => {
       review: REVIEW_LINK,
     });
 
-    expect(getWorkItem("id-1")?.review).toEqual(REVIEW_LINK);
+    expect(getWorkItem("id-1")?.review).toEqual({
+      ...REVIEW_LINK,
+      findingFixWait: null,
+    });
+  });
+
+  test("tells what the review of its pull request waits for", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      review: REVIEW_LINK,
+      findingFixWait: "fix_running",
+    });
+
+    expect(getWorkItem("id-1")?.review?.findingFixWait).toBe("fix_running");
+  });
+
+  test("gives no review link, and asks for no wait, when the item has none", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      findingFixWait: "fix_running",
+    });
+
+    expect(getWorkItem("id-1")?.review).toBeNull();
   });
 
   test("gives an item no link to an origin item", () => {
@@ -1614,6 +1639,37 @@ describe("the links between an item and the review of its pull request", () => {
     });
 
     expect(getWorkItem("id-1")?.review).toBeNull();
+  });
+});
+
+describe("the wait of a review for the fix of its findings", () => {
+  const REVIEW_ITEM: WorkItem = {
+    ...ITEM,
+    kind: "review",
+    source: "github_pull_request",
+    status: "reported",
+  };
+
+  test("gives a review item the wait that the reader returns", () => {
+    const getWorkItem = setUp(REVIEW_ITEM, undefined, null, undefined, [], {
+      findingFixWait: "fix_running",
+    });
+
+    expect(getWorkItem("id-1")?.findingFixWait).toBe("fix_running");
+  });
+
+  test("gives a review item no wait when the reader returns none", () => {
+    const getWorkItem = setUp(REVIEW_ITEM);
+
+    expect(getWorkItem("id-1")?.findingFixWait).toBeNull();
+  });
+
+  test("gives an item that is not a review no wait", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      findingFixWait: "fix_running",
+    });
+
+    expect(getWorkItem("id-1")?.findingFixWait).toBeNull();
   });
 });
 

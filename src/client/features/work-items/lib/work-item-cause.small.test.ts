@@ -34,6 +34,7 @@ function item(overrides: Partial<WorkItemSummary>): WorkItemSummary {
     changeRequestQueued: false,
     pullRequestConflicting: false,
     inputState: null,
+    findingFixWait: null,
     ...overrides,
   };
 }

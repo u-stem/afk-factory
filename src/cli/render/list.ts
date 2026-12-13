@@ -8,6 +8,7 @@ import { formatDate } from "@/shared/date-format";
 import { doneEmptyText, unfinishedEmptyText } from "@/shared/empty-text";
 import { KIND_LABELS, STATUS_LABELS } from "@/shared/work-item-labels";
 import {
+  listedStatusOf,
   SECTION_ORDER,
   type SectionFactory,
   sectionNote,
@@ -136,7 +137,7 @@ export function renderUnfinished(
   const minWidths = columnWidths(all);
   const lines: string[] = [];
   // 項目ごとの区切り。確認待ちの区切りには、PR の確認待ちと、調査の結果の確認待ちが一緒に入る。
-  const sectionIds = items.map((item) => sectionOf(item.status));
+  const sectionIds = items.map((item) => sectionOf(listedStatusOf(item)));
   for (const id of SECTION_ORDER) {
     const inSection = all.filter((_, index) => sectionIds[index] === id);
     if (inSection.length === 0) continue;

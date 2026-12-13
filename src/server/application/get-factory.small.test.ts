@@ -17,6 +17,7 @@ import type {
   ChangeRequestEntryKind,
 } from "@/server/domain/change-request";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { StoredRepository } from "@/server/domain/repository-identity";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -149,6 +150,8 @@ type Options = {
   failedRevisions?: readonly Run[];
   answeredRevisions?: readonly AnsweredRevision[];
   reportedRuns?: readonly Run[];
+  /** 指摘の修正かその後の再レビューを待っているレビューの実行。鍵は実行の ID。 */
+  findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
   /** 確認待ちの項目の、PR を作った実行。新しい順。 */
   inReviewRuns?: readonly InReviewRun[];
   /** 実行を始めた依頼。新しい順。 */
@@ -309,6 +312,10 @@ function setUp(options: Options = {}) {
         options.extensionRequestedAt?.[githubId.slice(2)],
     },
     control: { hasActive: () => options.active ?? false },
+    findingFixes: {
+      waitOf: ({ runId }) =>
+        runId === null ? null : (options.findingFixWaits?.[runId] ?? null),
+    },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
     pullRequestSchedule: {
@@ -627,6 +634,52 @@ describe("createGetFactory", () => {
         title: "Title of item-1",
       },
     ]);
+  });
+
+  test("leaves out a review that waits for the fix of its findings", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({
+      reportedRuns: [reported],
+      findingFixWaits: { "run-reported": "fix_running" },
+    });
+
+    expect((await getFactory()).attention).toEqual([]);
+  });
+
+  test("leaves out a review whose hand-off is still pending", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({
+      reportedRuns: [reported],
+      findingFixWaits: { "run-reported": "handoff_pending" },
+    });
+
+    expect((await getFactory()).attention).toEqual([]);
+  });
+
+  test("lists the other reported item next to a review that waits for the fix", async () => {
+    const waiting: Run = { ...RUNNING, id: "run-waiting", result: "succeeded" };
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      workItemId: "item-2",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({
+      reportedRuns: [waiting, reported],
+      findingFixWaits: { "run-waiting": "rereview_pending" },
+    });
+
+    expect(
+      (await getFactory()).attention.map((attention) => attention.key),
+    ).toEqual(["investigation_reported:run-reported"]);
   });
 
   describe("a pause of the receipt of GitHub comments", () => {
