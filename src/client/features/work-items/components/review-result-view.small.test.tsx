@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ReactNode } from "react";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ReviewResultView } from "@/client/features/work-items/components/review-result-view";
@@ -773,5 +773,51 @@ describe("the action of the posting", () => {
     expect(render(REPORT, null, [], { postAction: ASK })).not.toContain(
       "GitHub に投稿する",
     );
+  });
+});
+
+// 要素の属性。要素の型は、属性を unknown で持つ。
+function propsOf(element: ReactElement): Record<string, unknown> {
+  const props: unknown = element.props;
+  return typeof props === "object" && props !== null
+    ? Object.fromEntries(Object.entries(props))
+    : {};
+}
+
+// 要素の木から、述語に合う要素を集める。
+function collect(
+  node: unknown,
+  matches: (props: Record<string, unknown>) => boolean,
+): ReactElement[] {
+  if (Array.isArray(node)) {
+    return node.flatMap((child) => collect(child, matches));
+  }
+  if (!isValidElement(node)) return [];
+  const props = propsOf(node);
+  return [
+    ...(matches(props) ? [node] : []),
+    ...collect(props.children, matches),
+  ];
+}
+
+describe("pressing a row of a finding", () => {
+  test("tells which finding was pressed", () => {
+    const pressed: number[] = [];
+    const inner: unknown = Reflect.get(ReviewResultView, "type");
+    if (typeof inner !== "function") throw new Error("not memo");
+    const tree: unknown = inner({
+      report: REPORT,
+      reviewPost: POSTED,
+      findingFixes: [],
+      openFindings: new Set<number>(),
+      onToggleFinding: (index: number) => pressed.push(index),
+      postAction: null,
+    });
+    const rows = collect(tree, (props) => "onToggle" in props);
+    const onToggle =
+      rows[1] === undefined ? undefined : propsOf(rows[1]).onToggle;
+    if (typeof onToggle === "function") onToggle();
+
+    expect(pressed).toEqual([1]);
   });
 });
