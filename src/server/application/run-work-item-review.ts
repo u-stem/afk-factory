@@ -24,7 +24,10 @@ import {
   reviewReportPrompt,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
-import { readReviewChangeSummary } from "@/server/application/run-work-item-review-summary";
+import {
+  readReviewChangeSummary,
+  writeReviewChangeSummary,
+} from "@/server/application/run-work-item-review-summary";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { fixConsentedHead } from "@/server/domain/finding-fix-rereview";
 import {
@@ -161,8 +164,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
     protectedPaths: config?.protectedPaths ?? [],
   });
   stop.check();
-  if (summary !== undefined)
-    deps.runs.update(run.id, { changeSummary: summary });
+  if (summary !== undefined) writeReviewChangeSummary(flow, summary);
   deps.reviews.record({
     id: deps.ids.generate(),
     pullRequestId: location.id,

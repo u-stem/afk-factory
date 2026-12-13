@@ -26,7 +26,15 @@ type ReviewRangeTarget = {
  *
  * 記録するだけで、レビューの流れは変えない。範囲を決められないときと、読めなかったときは、要約を作らず、レビューはそのまま進める。
  * 読めなかったことは、ログに残す。レビューを失敗にも、一時停止にも、しない。
- * 範囲は、PR の取り込み先のブランチの先頭と、レビューする先頭の、共通の祖先(merge base)から、レビューする先頭までである。
+ * 止める合図が出ているときは、読めなかったことをログに残さない。止めた後の失敗は、利用者の操作の結果で、誤りではない。止めることは、呼ぶ側の `check` が受ける。
+ *
+ * 取り込み先が既定のブランチの PR だけを記録する。ほかのブランチの PR は、記録しない(undefined)。
+ * 理由は、既定のブランチの先頭は、準備で複製を最新にしたときに読んであり、新しく待つことも、複製の参照を書き換えることもないため。
+ * ほかのブランチの先頭を読むには、複製をもう一度最新にして、ほかの実行と同じ複製の参照を書き換える必要がある。
+ * 複製の参照(`refs/remotes/origin/*`)は、残ったプロセスが書き換えられるので、読まない。
+ * 既定のブランチの先頭は、複製を最新にした時のものなので、その後の数秒に進んだ分は含まない。
+ *
+ * 範囲は、既定のブランチの先頭と、レビューする先頭の、共通の祖先(merge base)から、レビューする先頭までである。
  * GitHub が PR の差分として見せる範囲と同じで、同じリポジトリのブランチの PR も、フォークの PR も、同じ手順で決める。
  * フォークの PR の先頭も、リポジトリの側の参照(`refs/pull/<番号>/head`)から複製に取り込んである(`fetchPullRequestHead`)ためである。
  *
@@ -35,26 +43,23 @@ type ReviewRangeTarget = {
  * - `closing_reference` と `unread_commits` は、決めない。コミットのメッセージを読まないため
  * 設定は、既定のブランチの先頭から読んだもの(PR の設定ではない)を使う。PR を書いた人が、印を減らせないため。
  *
- * 待つのは、git だけである。取り込み先が既定のブランチと違うときだけ、その先頭を読むために複製を最新にする。
- * 中止と一時停止は、ここでは受けない。呼ぶ側が、戻った後に確かめる。
+ * 待つのは、複製のオブジェクトだけを読む git(`merge-base`、`diff`、シンボリックリンクの一覧)である。ネットワークには出ない。
  *
  * @param flow 実行の流れ。
  * @param target 範囲を決める材料。
  * @returns 変更の要約。範囲を決められないか、読めなければ undefined。
  */
 export async function readReviewChangeSummary(
-  flow: Pick<RunFlow, "deps" | "run">,
+  flow: Pick<RunFlow, "deps" | "run" | "stop">,
   target: ReviewRangeTarget,
 ): Promise<ChangeSummary | undefined> {
-  const { deps, run } = flow;
+  const { deps, run, stop } = flow;
   const { baseRefName, headSha } = target;
-  if (baseRefName === null) return undefined;
+  if (baseRefName !== target.defaultBranch) return undefined;
   try {
-    const baseTip = await readBaseTip(flow, target, baseRefName);
-    if (baseTip === undefined) return undefined;
     const mergeBase = await deps.git.mergeBase(
       run.repository,
-      baseTip,
+      target.defaultSha,
       headSha,
     );
     if (mergeBase === undefined) return undefined;
@@ -74,24 +79,35 @@ export async function readReviewChangeSummary(
     );
     return toChangeSummary(diff, flags);
   } catch (error) {
-    deps.logError(
-      `Failed to read the change summary of review run ${run.id}:`,
-      error,
-    );
+    if (!stop.signal.aborted) {
+      deps.logError(
+        `Failed to read the change summary of review run ${run.id}:`,
+        error,
+      );
+    }
     return undefined;
   }
 }
 
-// 取り込み先のブランチの先頭。ブランチが origin になければ undefined。
-// 既定のブランチなら、準備で複製を最新にしたときの先頭を使い、読み直さない。
-// ほかのブランチは、複製を最新にして、その fetch の結果から読む。複製の参照は、残ったプロセスが書き換えられるため、読まない。
-async function readBaseTip(
+/**
+ * 変更の要約を、実行に書く。
+ *
+ * 記録するだけなので、書けなかったときは、ログに残し、レビューはそのまま進める。
+ *
+ * @param flow 実行の流れ。
+ * @param summary 書く要約。
+ */
+export function writeReviewChangeSummary(
   flow: Pick<RunFlow, "deps" | "run">,
-  target: ReviewRangeTarget,
-  baseRefName: string,
-): Promise<string | undefined> {
-  if (baseRefName === target.defaultBranch) return target.defaultSha;
-  const synced = await flow.deps.git.sync(flow.run.repository, baseRefName);
-  if (!synced.ok) throw new Error(synced.detail);
-  return synced.branchHead;
+  summary: ChangeSummary,
+): void {
+  const { deps, run } = flow;
+  try {
+    deps.runs.update(run.id, { changeSummary: summary });
+  } catch (error) {
+    deps.logError(
+      `Failed to write the change summary of review run ${run.id}:`,
+      error,
+    );
+  }
 }

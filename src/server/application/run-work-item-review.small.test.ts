@@ -310,8 +310,10 @@ type Options = {
     readonly diff: readonly TreeDiffEntry[];
     readonly diffFails?: boolean;
   };
-  /** 取り込み先のブランチを取り込むときの答え。省くと、ブランチの先頭を返す。 */
-  baseSync?: { ok: true; branchHead?: string } | { ok: false; detail: string };
+  /** 変更の要約を読んでいる間に、実行を止める(一時停止と中止が使う合図)か。 */
+  stopsWhileReading?: boolean;
+  /** 変更の要約を実行に書けないか。 */
+  summaryWriteFails?: boolean;
 };
 
 function setUp(options: Options = {}) {
@@ -328,6 +330,7 @@ function setUp(options: Options = {}) {
   const reads: string[] = [];
   const logged: [string, unknown][] = [];
   const syncs: (string | undefined)[] = [];
+  const control = createRunControl();
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
   const adopted: [string, Date][] = [];
@@ -372,7 +375,12 @@ function setUp(options: Options = {}) {
             }
           : undefined,
       update: (_id, changes) => {
-        if (changes.changeSummary !== undefined) events.push("summary");
+        if (changes.changeSummary !== undefined) {
+          if (options.summaryWriteFails === true) {
+            throw new Error("database is locked");
+          }
+          events.push("summary");
+        }
         updates.push(changes);
         return true;
       },
@@ -416,15 +424,6 @@ function setUp(options: Options = {}) {
         syncs.push(branch);
         if (options.syncFails === true) {
           return { ok: false, detail: "offline" };
-        }
-        if (branch !== undefined && options.baseSync !== undefined) {
-          return options.baseSync.ok
-            ? {
-                defaultBranch: "trunk",
-                sha: SHA,
-                ...options.baseSync,
-              }
-            : options.baseSync;
         }
         return {
           ok: true,
@@ -477,6 +476,7 @@ function setUp(options: Options = {}) {
         inspected.push("writePatch");
       },
       treeDiff: async () => {
+        if (options.stopsWhileReading === true) control.stop(RUN.id);
         if (options.range?.diffFails === true) throw new Error("git failed");
         return options.range?.diff ?? [];
       },
@@ -603,7 +603,7 @@ function setUp(options: Options = {}) {
     status: { recordRateLimit: () => {} },
     clock: { now: () => NOW },
     cleanups: { schedule: () => {}, take: () => undefined },
-    control: createRunControl(),
+    control,
     pullRequestConflicts: { set: () => undefined },
     findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
@@ -1899,18 +1899,7 @@ describe("a review that may run the code", () => {
       );
     });
 
-    test("does not fetch again when the base branch is the default branch", async () => {
-      const world = setUp({
-        snapshots: [{ ok: true, value: TRUNK }],
-        range: RANGE,
-      });
-
-      await world.start();
-
-      expect(world.syncs).toEqual([undefined]);
-    });
-
-    test("fetches the base branch when it is not the default branch", async () => {
+    test("does not fetch the base branch, whatever it is", async () => {
       const world = setUp({
         snapshots: [
           { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
@@ -1920,7 +1909,7 @@ describe("a review that may run the code", () => {
 
       await world.start();
 
-      expect(world.syncs).toEqual([undefined, "release/1.x"]);
+      expect(world.syncs).toEqual([undefined]);
     });
 
     test.each<[string, Partial<Parameters<typeof setUp>[0]>]>([
@@ -1932,18 +1921,11 @@ describe("a review that may run the code", () => {
         },
       ],
       [
-        "the base branch is gone from origin",
+        "the base branch is not the default branch",
         {
-          snapshots: [{ ok: true, value: { ...TRUNK, baseRefName: "gone" } }],
-          baseSync: { ok: true },
-          range: RANGE,
-        },
-      ],
-      [
-        "the base branch cannot be fetched",
-        {
-          snapshots: [{ ok: true, value: { ...TRUNK, baseRefName: "gone" } }],
-          baseSync: { ok: false, detail: "offline" },
+          snapshots: [
+            { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
+          ],
           range: RANGE,
         },
       ],
@@ -1960,6 +1942,14 @@ describe("a review that may run the code", () => {
           range: { ...RANGE, diffFails: true },
         },
       ],
+      [
+        "the write fails",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: RANGE,
+          summaryWriteFails: true,
+        },
+      ],
     ])("is not written when %s", async (_case, options) => {
       const world = setUp(options);
 
@@ -1968,30 +1958,79 @@ describe("a review that may run the code", () => {
       expect(world.latest().changeSummary).toBeUndefined();
     });
 
-    test.each<[string, Partial<Parameters<typeof setUp>[0]>]>([
-      [
-        "the base branch cannot be fetched",
-        {
-          snapshots: [{ ok: true, value: { ...TRUNK, baseRefName: "gone" } }],
-          baseSync: { ok: false, detail: "offline" },
-          range: RANGE,
-        },
-      ],
+    test("is not logged when the base branch is not the default branch", async () => {
+      const world = setUp({
+        snapshots: [
+          { ok: true, value: { ...TRUNK, baseRefName: "release/1.x" } },
+        ],
+        range: RANGE,
+      });
+
+      await world.start();
+
+      expect(world.logged).toEqual([]);
+    });
+
+    test.each<[string, Partial<Parameters<typeof setUp>[0]>, string]>([
       [
         "the diff cannot be read",
         {
           snapshots: [{ ok: true, value: TRUNK }],
           range: { ...RANGE, diffFails: true },
         },
+        "Failed to read the change summary of review run run-1:",
       ],
-    ])("is logged when %s", async (_case, options) => {
+      [
+        "the write fails",
+        {
+          snapshots: [{ ok: true, value: TRUNK }],
+          range: RANGE,
+          summaryWriteFails: true,
+        },
+        "Failed to write the change summary of review run run-1:",
+      ],
+    ])("is logged when %s", async (_case, options, message) => {
       const world = setUp(options);
 
       await world.start();
 
-      expect(world.logged.map(([message]) => message)).toEqual([
-        "Failed to read the change summary of review run run-1:",
-      ]);
+      expect(world.logged.map(([logged]) => logged)).toEqual([message]);
+    });
+
+    test("still reaches the report when the write fails", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+        summaryWriteFails: true,
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+    });
+
+    test("stops the flow without recording the preparation when the run is stopped during the read", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+        stopsWhileReading: true,
+      });
+
+      await world.start();
+
+      expect(world.recorded).toEqual([]);
+    });
+
+    test("writes no summary when the run is stopped during the read", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: TRUNK }],
+        range: RANGE,
+        stopsWhileReading: true,
+      });
+
+      await world.start();
+
+      expect(world.latest().changeSummary).toBeUndefined();
     });
 
     test("leaves the review as it is when the diff cannot be read", async () => {

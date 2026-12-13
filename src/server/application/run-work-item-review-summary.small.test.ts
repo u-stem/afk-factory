@@ -4,15 +4,18 @@ import type {
   GitWorkspace,
   TreeDiffEntry,
 } from "@/server/application/ports/git-workspace";
+import { createRunControl } from "@/server/application/run-control";
 import {
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
-import { readReviewChangeSummary } from "@/server/application/run-work-item-review-summary";
+import {
+  readReviewChangeSummary,
+  writeReviewChangeSummary,
+} from "@/server/application/run-work-item-review-summary";
 
 const NOW = new Date("2026-12-13T09:00:00.000Z");
 const DEFAULT_SHA = "d".repeat(40);
-const RELEASE_SHA = "e".repeat(40);
 const MERGE_BASE = "f".repeat(40);
 const HEAD = "b".repeat(40);
 
@@ -47,34 +50,35 @@ const DIFF: readonly TreeDiffEntry[] = [
 type Options = {
   diff?: readonly TreeDiffEntry[];
   mergeBase?: string | undefined;
-  synced?: { ok: true; branchHead?: string } | { ok: false; detail: string };
   symlinks?: readonly { path: string }[];
   treeDiffFails?: boolean;
+  /** 差分を読んでいる間に、実行を止めるか。 */
+  stopsWhileReading?: boolean;
+  /** 実行への書き込みが失敗するか。 */
+  updateFails?: boolean;
 };
 
 function setUp(options: Options = {}) {
   const calls: string[] = [];
   const logged: unknown[] = [];
+  const written: unknown[] = [];
+  const control = createRunControl();
+  const stop = control.begin("run-1");
   const git: GitWorkspace = {
     ...NO_GIT,
-    sync: async (_repository, branch) => {
-      calls.push(`sync ${branch}`);
-      const synced = options.synced ?? { ok: true, branchHead: RELEASE_SHA };
-      return synced.ok
-        ? {
-            defaultBranch: "trunk",
-            sha: DEFAULT_SHA,
-            ...synced,
-          }
-        : synced;
-    },
     mergeBase: async (_repository, first, second) => {
       calls.push(`mergeBase ${first} ${second}`);
       return "mergeBase" in options ? options.mergeBase : MERGE_BASE;
     },
     treeDiff: async (_repository, from, to) => {
       calls.push(`treeDiff ${from} ${to}`);
-      if (options.treeDiffFails === true) throw new Error("git failed");
+      if (options.stopsWhileReading === true) control.stop("run-1");
+      if (
+        options.treeDiffFails === true ||
+        options.stopsWhileReading === true
+      ) {
+        throw new Error("git failed");
+      }
       return options.diff ?? DIFF;
     },
     listSymlinks: async (_repository, sha) => {
@@ -83,14 +87,27 @@ function setUp(options: Options = {}) {
     },
   };
   const context = fakeContext(NOW, {
+    stop,
     deps: {
       git,
+      runs: {
+        findById: () => undefined,
+        update: (_id, changes) => {
+          if (options.updateFails === true)
+            throw new Error("database is locked");
+          written.push(changes);
+          return true;
+        },
+        lastPushedSha: () => null,
+        targetShas: () => [],
+        listByWorkItem: () => [],
+      },
       logError: (message, error) => {
         logged.push([message, error]);
       },
     },
   });
-  return { context, calls, logged };
+  return { context, calls, logged, written };
 }
 
 describe("the change summary of a reviewed pull request", () => {
@@ -119,29 +136,13 @@ describe("the change summary of a reviewed pull request", () => {
     expect(world.calls).toContain(`treeDiff ${MERGE_BASE} ${HEAD}`);
   });
 
-  test("takes the tip of the default branch from the preparation without a new fetch", async () => {
+  test("reads only the local objects, from the tip the preparation synced", async () => {
     const world = setUp();
 
     await readReviewChangeSummary(world.context, TARGET);
 
     expect(world.calls).toEqual([
       `mergeBase ${DEFAULT_SHA} ${HEAD}`,
-      `treeDiff ${MERGE_BASE} ${HEAD}`,
-      `listSymlinks ${MERGE_BASE}`,
-    ]);
-  });
-
-  test("reads the tip of another base branch from a fetch of that branch", async () => {
-    const world = setUp();
-
-    await readReviewChangeSummary(world.context, {
-      ...TARGET,
-      baseRefName: "release/1.x",
-    });
-
-    expect(world.calls).toEqual([
-      "sync release/1.x",
-      `mergeBase ${RELEASE_SHA} ${HEAD}`,
       `treeDiff ${MERGE_BASE} ${HEAD}`,
       `listSymlinks ${MERGE_BASE}`,
     ]);
@@ -210,53 +211,18 @@ describe("the change summary of a reviewed pull request", () => {
 });
 
 describe("the cases that leave the change summary out", () => {
-  test("reads nothing when the name of the base branch is unknown", async () => {
+  test.each<[string, string | null]>([
+    ["the name of the base branch is unknown", null],
+    ["the base branch is not the default branch", "release/1.x"],
+  ])("reads nothing when %s", async (_case, baseRefName) => {
     const world = setUp();
 
     const summary = await readReviewChangeSummary(world.context, {
       ...TARGET,
-      baseRefName: null,
+      baseRefName,
     });
 
-    expect([summary, world.calls]).toEqual([undefined, []]);
-  });
-
-  test("reads nothing when the base branch is gone from origin", async () => {
-    const world = setUp({ synced: { ok: true } });
-
-    const summary = await readReviewChangeSummary(world.context, {
-      ...TARGET,
-      baseRefName: "release/1.x",
-    });
-
-    expect([summary, world.calls]).toEqual([undefined, ["sync release/1.x"]]);
-  });
-
-  test("reads nothing when the fetch of the base branch fails", async () => {
-    const world = setUp({ synced: { ok: false, detail: "offline" } });
-
-    const summary = await readReviewChangeSummary(world.context, {
-      ...TARGET,
-      baseRefName: "release/1.x",
-    });
-
-    expect(summary).toBeUndefined();
-  });
-
-  test("logs the fetch that failed", async () => {
-    const world = setUp({ synced: { ok: false, detail: "offline" } });
-
-    await readReviewChangeSummary(world.context, {
-      ...TARGET,
-      baseRefName: "release/1.x",
-    });
-
-    expect(world.logged).toEqual([
-      [
-        "Failed to read the change summary of review run run-1:",
-        new Error("offline"),
-      ],
-    ]);
+    expect([summary, world.calls, world.logged]).toEqual([undefined, [], []]);
   });
 
   test("reads no diff when there is no merge base", async () => {
@@ -282,6 +248,45 @@ describe("the cases that leave the change summary out", () => {
           "Failed to read the change summary of review run run-1:",
           new Error("git failed"),
         ],
+      ],
+    ]);
+  });
+
+  test("does not log a failure that follows a stop of the run", async () => {
+    const world = setUp({ stopsWhileReading: true });
+
+    const summary = await readReviewChangeSummary(world.context, TARGET);
+
+    expect([summary, world.logged]).toEqual([undefined, []]);
+  });
+});
+
+describe("writing the change summary of a review", () => {
+  const SUMMARY = {
+    fileCount: 1,
+    addedLines: 1,
+    deletedLines: 0,
+    binaryFileCount: 0,
+    flags: [],
+  };
+
+  test("writes it on the run", () => {
+    const world = setUp();
+
+    writeReviewChangeSummary(world.context, SUMMARY);
+
+    expect(world.written).toEqual([{ changeSummary: SUMMARY }]);
+  });
+
+  test("logs a write that fails and goes on", () => {
+    const world = setUp({ updateFails: true });
+
+    writeReviewChangeSummary(world.context, SUMMARY);
+
+    expect(world.logged).toEqual([
+      [
+        "Failed to write the change summary of review run run-1:",
+        new Error("database is locked"),
       ],
     ]);
   });
