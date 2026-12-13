@@ -87,6 +87,7 @@ const RUNNING_RUN: Run = {
   reportUnreadable: false,
   reviewReport: null,
   reviewReportUnreadable: false,
+  changeSummary: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -4855,6 +4856,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reportUnreadable: false,
             reviewReport: null,
             reviewReportUnreadable: false,
+            changeSummary: null,
             reviewPost: null,
             reviewPostState: null,
             handoff: null,
@@ -5104,6 +5106,46 @@ describe("GET /api/work-items/:id/runs", () => {
       expect(body).toMatchObject({
         items: [{ reviewPost: { readsCheck: null } }],
       });
+    });
+  });
+
+  test("returns the change summary of a run, with the reason of each kind", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          result: "succeeded",
+          changeSummary: {
+            fileCount: 3,
+            addedLines: 40,
+            deletedLines: 5,
+            binaryFileCount: 1,
+            flags: [{ kind: "dependencies", count: 2 }],
+          },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          changeSummary: {
+            fileCount: 3,
+            addedLines: 40,
+            deletedLines: 5,
+            binaryFileCount: 1,
+            flags: [
+              {
+                kind: "dependencies",
+                reason: "依存の宣言かロックファイルを変えた",
+                count: 2,
+              },
+            ],
+          },
+        },
+      ],
     });
   });
 

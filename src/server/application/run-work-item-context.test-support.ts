@@ -106,6 +106,7 @@ function runAt(now: Date): Run {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: false,
+    changeSummary: null,
     targetSha: null,
     conflictHeadSha: null,
   };
@@ -207,7 +208,7 @@ export function fakeContext(
       pullRequestConflicts: { set: unused },
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
-      logError: unused,
+      logError: () => {},
       readProductStage: unused,
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,

@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+
+import type { ChangeSummary } from "@/server/domain/change-summary";
+import {
+  parseStoredChangeSummary,
+  stringifyChangeSummary,
+} from "@/server/infrastructure/change-summary";
+
+const SUMMARY: ChangeSummary = {
+  fileCount: 3,
+  addedLines: 20,
+  deletedLines: 4,
+  binaryFileCount: 1,
+  flags: [{ kind: "dependencies", count: 2 }],
+};
+
+describe("parseStoredChangeSummary", () => {
+  test("reports that nothing is stored for a NULL column", () => {
+    expect(parseStoredChangeSummary(null)).toEqual({ kind: "none" });
+  });
+
+  test("reads back a summary that was stringified", () => {
+    expect(parseStoredChangeSummary(stringifyChangeSummary(SUMMARY))).toEqual({
+      kind: "summary",
+      summary: SUMMARY,
+    });
+  });
+
+  test("reads a summary without flags", () => {
+    const empty = { ...SUMMARY, flags: [] };
+
+    expect(parseStoredChangeSummary(JSON.stringify(empty))).toEqual({
+      kind: "summary",
+      summary: empty,
+    });
+  });
+
+  test.each([
+    ["text that is not JSON", "{"],
+    ["a JSON value that is not an object", "[]"],
+    ["a missing key", JSON.stringify({ ...SUMMARY, fileCount: undefined })],
+    ["an extra key", JSON.stringify({ ...SUMMARY, paths: ["a"] })],
+    ["a negative count", JSON.stringify({ ...SUMMARY, addedLines: -1 })],
+    ["a fractional count", JSON.stringify({ ...SUMMARY, fileCount: 1.5 })],
+    [
+      "an unknown flag kind",
+      JSON.stringify({ ...SUMMARY, flags: [{ kind: "other", count: 1 }] }),
+    ],
+    [
+      "an extra key in a flag",
+      JSON.stringify({
+        ...SUMMARY,
+        flags: [{ kind: "dependencies", count: 1, paths: ["a"] }],
+      }),
+    ],
+  ])("reports a stored value as unreadable (%s)", (_case, text) => {
+    expect(parseStoredChangeSummary(text)).toEqual({ kind: "unreadable" });
+  });
+});

@@ -87,6 +87,7 @@ function run(id: string, workItemId: string): InReviewRun {
     reportUnreadable: false,
     reviewReport: null,
     reviewReportUnreadable: false,
+    changeSummary: null,
     targetSha: null,
     conflictHeadSha: null,
     workItemKind: "feature",

@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { pullRequestBase } from "@/server/application/pull-request-base";
 import { workTreePath } from "@/server/application/run-paths";
+import { summariseChanges } from "@/server/application/run-work-item-change-summary";
 import {
   type ConflictResolutionContext,
   outputTail,
@@ -812,6 +813,8 @@ async function publishRevision(
     ciFilePaths(changes, links),
     closingReferences,
   );
+  // 印を決めた範囲の大きさを、実行に残す。残せなくても、実行は変えない。
+  const summary = await summariseChanges(context, verified.head, flags);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -841,6 +844,7 @@ async function publishRevision(
     // 衝突の解消の実行は、検証したコミットではなく、きれいなマージのコミットである。
     pushedSha: toPush,
     finishedAt,
+    ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。

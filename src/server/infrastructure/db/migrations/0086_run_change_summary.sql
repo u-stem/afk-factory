@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `change_summary` text;

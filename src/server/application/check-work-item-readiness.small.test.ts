@@ -127,6 +127,7 @@ const PAUSED_FOR_LIMIT: Run = {
   conflictHeadSha: null,
   reviewReport: null,
   reviewReportUnreadable: false,
+  changeSummary: null,
 };
 
 const PAUSED_ITEM: WorkItem = {

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
+import type { RunChanges } from "@/server/application/ports/run-repository";
 import { RunPaused } from "@/server/application/run-work-item-context";
 import {
   BASE,
@@ -35,6 +37,15 @@ function change(path: string): TreeChange {
   return { status: "M", path, oldMode: "100644", newMode: "100644" };
 }
 
+// 行の数を添えた差分の項目。数えなかったファイル(バイナリ)は、行を null にする。
+function counted(
+  path: string,
+  added: number | null,
+  deleted: number | null,
+): TreeDiffEntry {
+  return { ...change(path), oldOid: null, newOid: null, added, deleted };
+}
+
 const WORKFLOW = change(".github/workflows/ci.yml");
 const MANIFEST = change("package.json");
 
@@ -43,6 +54,8 @@ type Options = {
   readonly base?: string;
   /** 比べる起点のコミットごとの、変わったファイル。ないコミットは、変更なし。 */
   readonly changes?: Readonly<Record<string, readonly TreeChange[]>>;
+  /** 比べる起点のコミットごとの、行の数を添えた差分。ないコミットは、空。Error なら、読めない。 */
+  readonly counts?: Readonly<Record<string, readonly TreeDiffEntry[]>> | Error;
   /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
   readonly links?: Readonly<Record<string, readonly string[]>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
@@ -64,6 +77,9 @@ type Options = {
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
 function setUp(options: Options = {}) {
   const diffFrom: string[] = [];
+  const countReads: { from: string; to: string }[] = [];
+  const logged: string[] = [];
+  const finished: (RunChanges | undefined)[] = [];
   const scans: LeakScanInput[] = [];
   const symlinkReads: string[] = [];
   const created: { title: string; body: string }[] = [];
@@ -78,6 +94,11 @@ function setUp(options: Options = {}) {
         changesSince: async (_path, from) => {
           diffFrom.push(from);
           return options.changes?.[from] ?? [];
+        },
+        treeDiff: async (_fullName, from, to) => {
+          countReads.push({ from, to });
+          if (options.counts instanceof Error) throw options.counts;
+          return options.counts?.[from] ?? [];
         },
         listSymlinks: async (_fullName, sha) => {
           symlinkReads.push(sha);
@@ -136,9 +157,15 @@ function setUp(options: Options = {}) {
       },
       workItems: {
         findById: () => undefined,
-        setStatus: () => true,
+        setStatus: (_id, _from, _to, change) => {
+          finished.push(change.run);
+          return true;
+        },
         finish: () => true,
         parkForInput: () => false,
+      },
+      logError: (message, error) => {
+        logged.push(`${message} ${String(error)}`);
       },
       issues: { findByWorkItem: () => options.issue },
       products: {
@@ -177,6 +204,9 @@ function setUp(options: Options = {}) {
   return {
     run,
     diffFrom,
+    countReads,
+    logged,
+    finished,
     scans,
     symlinkReads,
     created,
@@ -320,6 +350,99 @@ describe("publish", () => {
 
       expect(world.diffFrom).toEqual([START]);
     });
+  });
+});
+
+describe("the summary of the changes", () => {
+  test("records the size and the flags of the whole pull request on the success of the run", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST, change("logo.png")] },
+      counts: {
+        [START]: [
+          counted("package.json", 3, 1),
+          counted("logo.png", null, null),
+        ],
+      },
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary).toEqual({
+      fileCount: 2,
+      addedLines: 3,
+      deletedLines: 1,
+      binaryFileCount: 1,
+      flags: [{ kind: "dependencies", count: 1 }],
+    });
+  });
+
+  test("reads the diff from the start commit to the verified head, the range of the flags", async () => {
+    const world = setUp();
+
+    await world.run();
+
+    expect(world.countReads).toEqual([{ from: START, to: HEAD }]);
+  });
+
+  test("counts a closing reference of the commit messages as a flag", async () => {
+    const world = setUp({ messages: ["Fixes #12"] });
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary?.flags).toEqual([
+      { kind: "closing_reference", count: 1 },
+    ]);
+  });
+
+  test("still creates the pull request when the diff cannot be read", async () => {
+    const world = setUp({ counts: new Error("git failed") });
+
+    await world.run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("leaves the summary out of the success of the run when the diff cannot be read", async () => {
+    const world = setUp({ counts: new Error("git failed") });
+
+    await world.run();
+
+    expect(world.finished[0]).not.toHaveProperty("changeSummary");
+  });
+
+  test("logs that the diff could not be read", async () => {
+    const world = setUp({ counts: new Error("git failed") });
+
+    await world.run();
+
+    expect(world.logged).toEqual([
+      "Failed to summarise the changes of run run-1: Error: git failed",
+    ]);
+  });
+
+  test("writes the same pull request whether or not the diff can be read", async () => {
+    const read = setUp({ changes: { [START]: [MANIFEST] } });
+    const failed = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: new Error("git failed"),
+    });
+
+    await read.run();
+    await failed.run();
+
+    expect(failed.created).toEqual(read.created);
+  });
+
+  test("records the summary also when it reuses the pull request of a previous flow", async () => {
+    const world = setUp({
+      reusedBody:
+        "<details>\n\n<summary>ファクトリーの記録</summary>\n\n</details>",
+      counts: { [START]: [counted("src/a.ts", 5, 0)] },
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary?.fileCount).toBe(1);
   });
 });
 

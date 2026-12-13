@@ -102,6 +102,7 @@ const RUN: Run = {
   reportUnreadable: false,
   reviewReport: null,
   reviewReportUnreadable: false,
+  changeSummary: null,
 };
 
 // 準備を終えて、読む途中で止まった実行。

@@ -242,6 +242,7 @@
 | `extension_sha`        | text    | 着手の前の確かめが判定した、拡張リポジトリの既定のブランチの先頭。NULL なら結んでいない                                       |
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 | `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
+| `change_summary`       | text    | push した変更の要約の JSON 文字列。NULL なら、要約を残していない                                                              |
 
 - 実行のたびに、1 行を足す
   - 作業項目を完全に消すときは、その項目の `runs` も消す（消す順は「削除」を参照）
@@ -381,6 +382,34 @@
     - 読み戻せない値は、読めなかったことの印（実行の記録の `reviewReportUnreadable`）を立てる
   - 一覧と要約の応答には、出さない
   - 調査の報告の列（`report`）とは、分けて持つ
+- `change_summary` は、変更を push した実行が、成功で終えるときに書く
+  - 書くのは、PR を作る実行（初期設定の項目を含む）と、コミットを足した修正の実行である
+  - 書く場面と差分の範囲は、[pipeline.md](../factory/pipeline.md) の「変更の要約の記録」にある
+  - 値の形は、domain の `ChangeSummary` である（`src/server/domain/change-summary.ts`）
+    - ファイルの数、足した行と消した行の数、行を数えられなかったファイルの数を持つ
+    - 当たった種類と、種類ごとの数を持つ
+    - パスは持たない
+  - 種類の鍵は、`src/server/domain/review-flags.ts` の `REVIEW_FLAG_KINDS` である
+  - 実行の成功と同じ書き込みで書く
+  - ほかの実行は、NULL である
+    - 答えだけで終えた修正の実行
+    - 失敗した実行
+    - 差分を読めなかった実行
+    - レビューの実行
+    - この列を足す前の実行
+  - JSON のまま持ち、列を分けない
+    - 枠は、ファクトリーが決めるので、枠の変更で表を作り直さないため
+  - 読み戻すときに、infrastructure が zod で確かめる
+    - 関数は、次のものである
+      - `src/server/infrastructure/change-summary.ts` の `parseStoredChangeSummary`
+    - 余分なキーと、足りないキーと、決めていない種類は、読めない値として断る
+    - 読み戻せない値は、その実行の要約なしとして扱う
+    - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
+    - ほかの実行と、一覧は、読める
+  - 書くだけで、消さない
+  - 一覧と要約の応答には、出さない（API の実行の記録だけが返す）
+    - 一覧の行のための読み出し（`listLatest`）は、この列を読まない
+    - 型は `RunSummary` で、`changeSummary` を持たない
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める

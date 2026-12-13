@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test";
+
+import { toChangeSummary } from "@/server/domain/change-summary";
+import type { ReviewFlag } from "@/server/domain/review-flags";
+
+function counted(added: number, deleted: number) {
+  return { added, deleted };
+}
+
+const BINARY = { added: null, deleted: null };
+
+describe("toChangeSummary", () => {
+  test("counts the files of the diff", () => {
+    const diff = [counted(1, 0), counted(2, 3), BINARY];
+
+    expect(toChangeSummary(diff, []).fileCount).toBe(3);
+  });
+
+  test("sums the added lines", () => {
+    const diff = [counted(10, 1), counted(5, 2)];
+
+    expect(toChangeSummary(diff, []).addedLines).toBe(15);
+  });
+
+  test("sums the deleted lines", () => {
+    const diff = [counted(10, 1), counted(5, 2)];
+
+    expect(toChangeSummary(diff, []).deletedLines).toBe(3);
+  });
+
+  test("counts the files whose lines are unknown, apart from the sums", () => {
+    const diff = [counted(10, 1), BINARY, BINARY];
+
+    expect(toChangeSummary(diff, [])).toEqual({
+      fileCount: 3,
+      addedLines: 10,
+      deletedLines: 1,
+      binaryFileCount: 2,
+      flags: [],
+    });
+  });
+
+  test("treats a file with only one unknown count as unknown", () => {
+    const diff = [{ added: 4, deleted: null }];
+
+    expect(toChangeSummary(diff, []).binaryFileCount).toBe(1);
+  });
+
+  test("keeps the kind of each flag with how many paths matched, and drops the paths", () => {
+    const flags: readonly ReviewFlag[] = [
+      {
+        kind: "dependencies",
+        reason: "依存の宣言かロックファイルを変えた",
+        paths: ["package.json", "bun.lock"],
+      },
+      {
+        kind: "closing_reference",
+        reason: "閉じる",
+        paths: ["#12"],
+      },
+    ];
+
+    expect(toChangeSummary([], flags).flags).toEqual([
+      { kind: "dependencies", count: 2 },
+      { kind: "closing_reference", count: 1 },
+    ]);
+  });
+
+  test("returns an empty summary for an empty diff", () => {
+    expect(toChangeSummary([], [])).toEqual({
+      fileCount: 0,
+      addedLines: 0,
+      deletedLines: 0,
+      binaryFileCount: 0,
+      flags: [],
+    });
+  });
+});

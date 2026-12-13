@@ -10,6 +10,7 @@ import {
 } from "@/cli/lib/text";
 import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
+import { changeSummaryLine } from "@/shared/change-summary-text";
 import { formatDateTime } from "@/shared/date-format";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
@@ -551,6 +552,13 @@ function handoffNote(
   );
 }
 
+// 回の下に添える、push した変更の要約の1行。残していない実行は持たない。
+function changeSummaryNote(run: Safe<Run>): string | undefined {
+  return run.changeSummary === null
+    ? undefined
+    : changeSummaryLine(run.changeSummary);
+}
+
 // 実行の結果の色。失敗は赤にする。止まりは赤にせず、入力待ちの節の見出しと同じ太字にする。人の答えを待つ質問なので、事故の色にしない。
 function runResultPaint(
   run: Safe<Run>,
@@ -575,8 +583,12 @@ function runRow(
     formatUsd(run.costUsd),
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
   ].join(" · ");
-  // 失敗か一時停止の理由と、指摘を渡したかの行は、同じ回に並ばない。
-  const reason = runReason(run, env) ?? handoffNote(run, originItem);
+  // 失敗か一時停止の理由と、指摘を渡したかの行と、push した変更の要約の行は、同じ回に並ばない。
+  // 要約は、push した成功の実行だけが持ち、指摘を渡す判断は、レビューの実行だけが持つ。
+  const reason =
+    runReason(run, env) ??
+    handoffNote(run, originItem) ??
+    changeSummaryNote(run);
   return {
     cells: [
       { text: `${run.attempt} 回目`, paint: style.dim },

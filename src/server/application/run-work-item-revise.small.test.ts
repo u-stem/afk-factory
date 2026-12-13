@@ -12,6 +12,7 @@ import type {
   GitWorkspace,
   MergeForResolution,
   SealMergeInput,
+  TreeDiffEntry,
 } from "@/server/application/ports/git-workspace";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
 import type {
@@ -278,6 +279,24 @@ function fileChange(path: string): TreeChange {
   return { status: "M", path, oldMode: "100644", newMode: "100644" };
 }
 
+// 変わったファイルのない差分の要約。
+const EMPTY_SUMMARY = {
+  fileCount: 0,
+  addedLines: 0,
+  deletedLines: 0,
+  binaryFileCount: 0,
+  flags: [],
+};
+
+// 行の数を添えた差分の項目。数えなかったファイル(バイナリ)は、行を null にする。
+function countedChange(
+  path: string,
+  added: number | null,
+  deleted: number | null,
+): TreeDiffEntry {
+  return { ...fileChange(path), oldOid: null, newOid: null, added, deleted };
+}
+
 type Options = {
   run?: Run;
   /** 作業項目の今の状態。省くと進行中。 */
@@ -337,6 +356,8 @@ type Options = {
   clean?: boolean;
   /** 範囲の起点から先頭までの差分。省くと、変更なし。 */
   addedChanges?: readonly TreeChange[];
+  /** 着手のコミットから先頭までの、行の数を添えた差分。省くと、空。Error なら、差分を読めない。 */
+  treeDiff?: readonly TreeDiffEntry[] | Error;
   /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
   links?: Readonly<Record<string, readonly string[]>>;
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
@@ -437,6 +458,8 @@ function setUp(options: Options = {}) {
   const configReads: string[] = [];
   const stageReads: string[] = [];
   const diffs: [string, string][] = [];
+  // 行の数を添えた差分を読んだ呼び出し(元、先)。
+  const diffReads: [string, string][] = [];
   const leakScans: LeakScanInput[] = [];
   const identityReads: string[] = [];
   const objectReads: string[] = [];
@@ -584,6 +607,12 @@ function setUp(options: Options = {}) {
       throw new Error(
         `changesSince was asked from an unexpected commit: ${from}`,
       );
+    },
+    treeDiff: async (_fullName, from, to) => {
+      diffReads.push([from, to]);
+      const read = options.treeDiff ?? [];
+      if (read instanceof Error) throw read;
+      return read;
     },
     listSymlinks: async (_fullName, sha) =>
       (options.links?.[sha] ?? []).map((path) => ({ path })),
@@ -840,6 +869,7 @@ function setUp(options: Options = {}) {
     configReads,
     stageReads,
     diffs,
+    diffReads,
     leakScans,
     identityReads,
     objectReads,
@@ -886,6 +916,96 @@ describe("a revision run", () => {
         result: "succeeded",
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
+        changeSummary: EMPTY_SUMMARY,
+      });
+    });
+
+    describe("the summary of the changes", () => {
+      test("records the size and the flags of the whole pull request", async () => {
+        const world = setUp({
+          prChanges: [fileChange("CLAUDE.md"), fileChange("logo.png")],
+          treeDiff: [
+            countedChange("CLAUDE.md", 10, 2),
+            countedChange("logo.png", null, null),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.changes[0]?.[2].run?.changeSummary).toEqual({
+          fileCount: 2,
+          addedLines: 10,
+          deletedLines: 2,
+          binaryFileCount: 1,
+          flags: [{ kind: "agent_instructions", count: 1 }],
+        });
+      });
+
+      test("reads the diff of the whole pull request, from the start commit to the pushed head", async () => {
+        const world = setUp();
+
+        await world.start();
+
+        expect(world.diffReads).toEqual([[START, NEW_COMMIT]]);
+      });
+
+      test("reads the diff from the same commit as the flags, when the pull request base moved", async () => {
+        const world = setUp({ mergeBase: MERGED });
+
+        await world.start();
+
+        expect(world.diffReads).toEqual([[MERGED, NEW_COMMIT]]);
+      });
+
+      test("does not read the diff of a run that fails before the push", async () => {
+        const world = setUp({ clean: false });
+
+        await world.start();
+
+        expect(world.diffReads).toEqual([]);
+      });
+
+      test("still succeeds when the diff cannot be read", async () => {
+        const world = setUp({ treeDiff: new Error("git failed") });
+
+        await world.start();
+
+        expect(world.changes[0]?.[2].run).toEqual({
+          result: "succeeded",
+          pushedSha: NEW_COMMIT,
+          finishedAt: NOW,
+        });
+      });
+
+      test("logs that the diff could not be read", async () => {
+        const world = setUp({ treeDiff: new Error("git failed") });
+
+        await world.start();
+
+        expect(world.logged).toEqual([
+          "Failed to summarise the changes of run run-2: Error: git failed",
+        ]);
+      });
+
+      test("still pushes the commit when the diff cannot be read", async () => {
+        const world = setUp({ treeDiff: new Error("git failed") });
+
+        await world.start();
+
+        expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${NEW_COMMIT}`]);
+      });
+
+      test("writes the same record into the pull request body whether or not the diff can be read", async () => {
+        const read = setUp({ prChanges: [fileChange("CLAUDE.md")] });
+        const failed = setUp({
+          prChanges: [fileChange("CLAUDE.md")],
+          treeDiff: new Error("git failed"),
+        });
+
+        await read.start();
+        await failed.start();
+
+        expect(failed.rewritten).toEqual(read.rewritten);
       });
     });
 
@@ -1212,6 +1332,7 @@ describe("a revision run", () => {
         result: "succeeded",
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
+        changeSummary: EMPTY_SUMMARY,
         failureDetail: "could not rewrite the factory record: forbidden",
       });
     });
@@ -1225,6 +1346,7 @@ describe("a revision run", () => {
         result: "succeeded",
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
+        changeSummary: EMPTY_SUMMARY,
         failureDetail: "work item moved before review",
       });
     });
@@ -4355,6 +4477,7 @@ describe("publishing a conflict resolution", () => {
       result: "succeeded",
       pushedSha: SEALED,
       finishedAt: NOW,
+      changeSummary: EMPTY_SUMMARY,
     });
   });
 

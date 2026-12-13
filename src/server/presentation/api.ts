@@ -77,6 +77,7 @@ import {
   entryLocation,
   findingLocation,
 } from "@/server/domain/change-request";
+import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -111,6 +112,7 @@ import type {
   RepositoryFieldError,
 } from "@/server/domain/repository";
 import { isFullName } from "@/server/domain/repository-name";
+import { reviewFlagReason } from "@/server/domain/review-flags";
 import { isFinalReviewPost } from "@/server/domain/review-post";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
@@ -933,6 +935,19 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
   };
 }
 
+// 変更の要約は、種類に、人に見せる理由を添えて返す。理由は domain が種類から決める(`reviewFlagReason`)。
+function toChangeSummaryResponse(summary: ChangeSummary | null) {
+  return summary === null
+    ? null
+    : {
+        ...summary,
+        flags: summary.flags.map((flag) => ({
+          ...flag,
+          reason: reviewFlagReason(flag.kind),
+        })),
+      };
+}
+
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
 // 作業項目の ID は、パスで指したものなので返さない。
 export function toRunResponse(run: ListedRun) {
@@ -983,6 +998,8 @@ export function toRunResponse(run: ListedRun) {
     reviewPost: toReviewPostResponse(run.reviewPost),
     // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
     reviewPostState: run.reviewPost?.post?.state ?? null,
+    // push した変更の大きさと、人の確認が要る変更の種類(`reason` は、種類の日本語の理由)。画面の変更はまだなく、`afkctl show` と MCP の入口が読む。残していない実行は null。
+    changeSummary: toChangeSummaryResponse(run.changeSummary),
     // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
     handoff:
       run.handoff === null

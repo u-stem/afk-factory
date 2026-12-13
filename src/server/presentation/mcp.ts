@@ -245,6 +245,8 @@ function toRunResult(run: ListedRun) {
     originRunId: run.originRunId,
     // 投稿の状態を表す語だけ。投稿の理由、URL、読んだ場所の確かめは、返さない。
     reviewPostState: run.reviewPost?.post?.state ?? null,
+    // 大きさの数と、種類の鍵と数だけ。パスと、人に見せる理由の文は返さない。残していない実行は null。
+    changeSummary: run.changeSummary,
   };
 }
 
