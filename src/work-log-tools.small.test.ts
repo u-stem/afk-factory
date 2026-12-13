@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   KNOWN_TOOLS,
+  launchLabelOf,
   toolKindOf,
 } from "@/client/features/work-items/lib/work-log";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
+import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 import { SUMMARIZED_TOOLS } from "@/server/domain/work-log-summary";
 
 // 作業ログの道具の名前の表は、2つの層に分かれている。
@@ -26,5 +28,13 @@ describe("the tool tables of the work log", () => {
 
   test("agree on the name of the tool that submits the answer", () => {
     expect(toolKindOf(STRUCTURED_OUTPUT_TOOL)).toBe("submit");
+  });
+});
+
+// 答えを書く起動の名前は、サーバーの `REPLYING_LAUNCH` が書き、画面の `launchLabelOf` が読む。
+// 画面は、サーバーを import できないので、同じ文字を持つ。ここで突き合わせる。
+describe("the name of the launch that writes the replies", () => {
+  test("is titled 回答 by the screen", () => {
+    expect(launchLabelOf(REPLYING_LAUNCH, "feature")).toBe("回答");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 import {
   LAUNCH_MARKER_TYPE,
   launchMarkerLine,
@@ -26,7 +27,25 @@ describe("launchMarkerLine", () => {
       parseLaunchMarker(
         JSON.parse(launchMarkerLine("publishing", new Date(AT))),
       ),
-    ).toEqual({ phase: "publishing", at: AT });
+    ).toEqual({ label: "publishing", at: AT });
+  });
+
+  test("writes the launch that writes the replies in the same shape as a phase", () => {
+    expect(JSON.parse(launchMarkerLine(REPLYING_LAUNCH, new Date(AT)))).toEqual(
+      {
+        type: "afk_factory_launch",
+        phase: "replying",
+        at: AT,
+      },
+    );
+  });
+
+  test("reads the launch that writes the replies back", () => {
+    expect(
+      parseLaunchMarker(
+        JSON.parse(launchMarkerLine(REPLYING_LAUNCH, new Date(AT))),
+      ),
+    ).toEqual({ label: REPLYING_LAUNCH, at: AT });
   });
 });
 
@@ -38,20 +57,21 @@ describe("parseLaunchMarker", () => {
     "fixing",
     "publishing",
     "reporting",
-  ])("reads the phase %s", (phase) => {
+    "replying",
+  ])("reads the name %s", (phase) => {
     expect(
       parseLaunchMarker({ type: LAUNCH_MARKER_TYPE, phase, at: AT }),
-    ).toEqual({ phase, at: AT });
+    ).toEqual({ label: phase, at: AT });
   });
 
-  test("reads an unknown phase as no phase, never as the raw string", () => {
+  test("reads an unknown name as no label, never as the raw string", () => {
     expect(
       parseLaunchMarker({
         type: LAUNCH_MARKER_TYPE,
         phase: "<b>x</b>",
         at: AT,
       }),
-    ).toEqual({ phase: null, at: AT });
+    ).toEqual({ label: null, at: AT });
   });
 
   test.each<[string, unknown]>([

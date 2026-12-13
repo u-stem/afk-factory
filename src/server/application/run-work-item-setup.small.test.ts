@@ -744,7 +744,7 @@ describe("a setup item", () => {
 
       await world.start();
 
-      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
         "implementing",
         "publishing",
       ]);

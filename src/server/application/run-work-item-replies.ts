@@ -11,6 +11,7 @@ import {
   FALLBACK_FIX_REPLY_BODY,
   isConflictEntryKind,
 } from "@/server/domain/change-request";
+import { REPLYING_LAUNCH } from "@/server/domain/work-log";
 
 // 答えを頼む回数。1回目が決まった形でなければ、もう1回だけ頼む。
 const MAX_ASKS = 2;
@@ -64,6 +65,8 @@ export async function recordEntryReplies(
     const outcome = await context.session.answer(
       entryRepliesPrompt(entries.length, ask > 0),
       deps.entryReplies.jsonSchema,
+      // 答えを書く起動は、段階ではなく、答えを書く起動として区切る。起動した時点の段階は、何のための起動かを言わないため。
+      REPLYING_LAUNCH,
     );
     const drafts = deps.entryReplies.parse(
       outcome.structuredOutput,

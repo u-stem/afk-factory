@@ -1,11 +1,15 @@
 import type {
   Run,
-  RunPhase,
   WorkItemKind,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { attemptText } from "@/client/features/work-items/lib/run-labels";
-import { PHASE_LABELS, phaseText, runResultLabelOf } from "@/shared/run-labels";
+import {
+  PHASE_LABELS,
+  phaseText,
+  REPLY_KIND_LABELS,
+  runResultLabelOf,
+} from "@/shared/run-labels";
 
 /** 作業ログのタブに出す、ファクトリーが書いた文。エージェントの文とは混ぜない。 */
 export const WORK_LOG_TEXTS = {
@@ -139,19 +143,22 @@ export function logBlocksOf(entries: readonly WorkLogEntry[]): LogBlocks {
  *
  * 調査とレビューの項目は、状況のタブと同じく、実装の段階を「調査」「レビュー」と書く(`phaseText`)。
  * 直しは、何回目かを書かない(直しの回数は、起動の印に持たない)。
+ * 依頼の中身への答えを書く起動は、段階ではなく「回答」と書く。答えの種類の「回答」(`REPLY_KIND_LABELS`)と同じ言葉である。
+ * 段階の名前では、何のための起動かが伝わらず、同じ名前の区切りが並んでしまうため。
  *
- * @param phase 起動した時点の段階。印を書く前の出力は null。
+ * @param label 起動の名前。印を書く前の出力は null。
  * @param kind 作業項目の種別。
- * @returns 段階がなければ「起動」。
+ * @returns 名前がなければ「起動」。
  */
 export function launchLabelOf(
-  phase: RunPhase | null,
+  label: LaunchEntry["label"],
   kind: WorkItemKind,
 ): string {
-  if (phase === null) return WORK_LOG_TEXTS.launch;
-  return phase === "fixing"
+  if (label === null) return WORK_LOG_TEXTS.launch;
+  if (label === "replying") return REPLY_KIND_LABELS.answer;
+  return label === "fixing"
     ? PHASE_LABELS.fixing
-    : phaseText(phase, 0, undefined, kind);
+    : phaseText(label, 0, undefined, kind);
 }
 
 /** 区切りが、いま動いている起動か。進行中の実行の、最後の起動で、終了の件がまだない区切り。 */

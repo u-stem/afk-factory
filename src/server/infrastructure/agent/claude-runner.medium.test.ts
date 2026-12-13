@@ -158,7 +158,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     jsonSchema: null,
     readOnly: false,
     logFile,
-    launchPhase: null,
+    launchLabel: null,
     onInit: () => {},
     signal: new AbortController().signal,
     ...overrides,
@@ -346,7 +346,7 @@ describe("createClaudeRunner", () => {
       const command = fakeClaude(stream);
       writeFileSync(logFile, "earlier\n");
 
-      await runner(command).run(request({ launchPhase: "fixing" }));
+      await runner(command).run(request({ launchLabel: "fixing" }));
 
       expect(readFileSync(logFile, "utf8")).toBe(
         `earlier\n${MARKER}\n${stream}`,
@@ -355,17 +355,31 @@ describe("createClaudeRunner", () => {
 
     test("is written even when the agent cannot start", async () => {
       await runner(join(folder, "missing")).run(
-        request({ launchPhase: "fixing" }),
+        request({ launchLabel: "fixing" }),
       );
 
       expect(readFileSync(logFile, "utf8")).toBe(`${MARKER}\n`);
     });
 
-    test("is not written when there is no phase", async () => {
+    test("names the launch that writes the replies, which is no phase", async () => {
+      const command = fakeClaude(lines(INIT, ASSISTANT, SUCCESS));
+
+      await runner(command).run(request({ launchLabel: "replying" }));
+
+      expect(readFileSync(logFile, "utf8").split("\n")[0]).toBe(
+        JSON.stringify({
+          type: "afk_factory_launch",
+          phase: "replying",
+          at: NOW.toISOString(),
+        }),
+      );
+    });
+
+    test("is not written when there is no label", async () => {
       const stream = lines(INIT, ASSISTANT, SUCCESS);
       const command = fakeClaude(stream);
 
-      await runner(command).run(request({ launchPhase: null }));
+      await runner(command).run(request({ launchLabel: null }));
 
       expect(readFileSync(logFile, "utf8")).toBe(stream);
     });
@@ -374,7 +388,7 @@ describe("createClaudeRunner", () => {
       const command = fakeClaude(lines(INIT, SUCCESS));
 
       const outcome = await runner(command).run(
-        request({ launchPhase: "implementing", readOnly: true }),
+        request({ launchLabel: "implementing", readOnly: true }),
       );
 
       expect(outcome).toMatchObject({ readAudit: { unknown: 0 } });

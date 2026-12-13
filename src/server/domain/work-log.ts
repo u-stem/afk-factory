@@ -1,4 +1,4 @@
-import type { RunPhase } from "@/server/domain/run";
+import { isRunPhase, type RunPhase } from "@/server/domain/run";
 import {
   stripInvisibleCharacters,
   truncateText,
@@ -8,6 +8,26 @@ import {
   TOOL_NAME,
   type ToolSummary,
 } from "@/server/domain/work-log-summary";
+
+/** 答えを書かせる起動(修正の実行の、依頼の中身ごとの答え)の、起動の名前。実行の段階ではない。 */
+export const REPLYING_LAUNCH = "replying";
+
+/**
+ * 起動の名前。作業ログの区切りの見出しになる。
+ *
+ * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`)である。
+ * 実行の段階の並び(`RUN_PHASES`)は増やさない。段階は、状況のタブと `afkctl show` の段階の行の元で、起動の名前とは別である。
+ */
+export type LaunchLabel = RunPhase | typeof REPLYING_LAUNCH;
+
+/**
+ * 値が `LaunchLabel` かを答える。
+ *
+ * @param value 起動の印から読んだ文字列。
+ */
+export function isLaunchLabel(value: string): value is LaunchLabel {
+  return value === REPLYING_LAUNCH || isRunPhase(value);
+}
 
 /**
  * エージェントの出力(`agent.jsonl`)の1行から読んだ、作業ログの素材。
@@ -21,8 +41,8 @@ export type WorkLogLine =
       readonly kind: "launch";
       readonly entryId: string;
       readonly at: string | null;
-      /** 起動した時点の、実行の段階。ファクトリーが書いた印がなければ null。 */
-      readonly phase: RunPhase | null;
+      /** 起動の名前。ファクトリーが書いた印がなければ、知らない名前の印でも null。 */
+      readonly label: LaunchLabel | null;
       /** ファクトリーが書いた起動の印の行か。エージェントの `system/init` の行なら false。 */
       readonly marked: boolean;
     }
@@ -82,8 +102,8 @@ export type WorkLogEntry =
       readonly kind: "launch";
       readonly id: string;
       readonly at: string | null;
-      /** 起動した時点の、実行の段階。段階を知らない起動(印を書く前の出力)は null。 */
-      readonly phase: RunPhase | null;
+      /** 起動の名前。名前を知らない起動(印を書く前の出力)は null。 */
+      readonly label: LaunchLabel | null;
     }
   | {
       readonly kind: "text" | "thinking";
@@ -159,7 +179,7 @@ export function buildWorkLog(
           kind: "launch",
           id: line.entryId,
           at: line.at,
-          phase: line.phase,
+          label: line.label,
         });
         break;
       case "text":

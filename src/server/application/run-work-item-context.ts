@@ -54,6 +54,7 @@ import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { WorkItem } from "@/server/domain/work-item";
+import type { LaunchLabel } from "@/server/domain/work-log";
 
 /** 作業項目を進める流れが使う ports と、`main.ts` が渡す infrastructure の値。 */
 export type RunWorkItemDeps = {
@@ -254,8 +255,16 @@ export type AgentSession = {
    *
    * ファイルもブランチも変えられないようにするため、道具を渡さない。
    * 完了しなければ、その種類の `RunFailure` を投げる。
+   *
+   * `label` は、この起動の名前で、作業ログの区切りの見出しになる。
+   * 省くと、起動する時点の実行の段階が名前になる。
+   * 段階の名前では、何のための起動かが伝わらないときだけ渡す(依頼の中身への答え)。
    */
-  answer(prompt: string, jsonSchema: string): Promise<CompletedOutcome>;
+  answer(
+    prompt: string,
+    jsonSchema: string,
+    label?: LaunchLabel,
+  ): Promise<CompletedOutcome>;
 };
 
 /**

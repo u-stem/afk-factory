@@ -111,7 +111,7 @@ export function parseWorkLogLine(
   } catch {
     return [];
   }
-  // ファクトリーが書いた起動の印。形が合うものだけを読み、段階は、知っているものだけを持たせる。
+  // ファクトリーが書いた起動の印。形が合うものだけを読み、起動の名前は、知っているものだけを持たせる。
   const marker = parseLaunchMarker(json);
   if (marker !== null) {
     return [
@@ -119,7 +119,7 @@ export function parseWorkLogLine(
         kind: "launch",
         entryId: entryIdOf(offset, 0),
         at: toIsoTime(marker.at),
-        phase: marker.phase,
+        label: marker.label,
         marked: true,
       },
     ];
@@ -134,7 +134,7 @@ export function parseWorkLogLine(
           kind: "launch",
           entryId: entryIdOf(offset, 0),
           at: toIsoTime(event.written_at),
-          phase: null,
+          label: null,
           marked: false,
         },
       ];

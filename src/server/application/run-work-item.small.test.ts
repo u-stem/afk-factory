@@ -1725,7 +1725,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.launchPhase).toBe("implementing");
+      expect(world.requests[0]?.launchLabel).toBe("implementing");
     });
 
     test("records fixing for the fix after a failed check", async () => {
@@ -1735,7 +1735,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests[1]?.launchPhase).toBe("fixing");
+      expect(world.requests[1]?.launchLabel).toBe("fixing");
     });
 
     test("records publishing for the pull request text", async () => {
@@ -1743,7 +1743,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests.at(-1)?.launchPhase).toBe("publishing");
+      expect(world.requests.at(-1)?.launchLabel).toBe("publishing");
     });
   });
 
@@ -3685,7 +3685,7 @@ describe("createRunWorkItem", () => {
 
       await world.start();
 
-      expect(world.requests[0]?.launchPhase).toBe("fixing");
+      expect(world.requests[0]?.launchLabel).toBe("fixing");
     });
 
     test("continues a fix without moving back to implementing", async () => {

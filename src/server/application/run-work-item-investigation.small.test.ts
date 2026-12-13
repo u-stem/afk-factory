@@ -670,7 +670,7 @@ describe("an investigation", () => {
 
       await world.start();
 
-      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
         "implementing",
         "reporting",
       ]);

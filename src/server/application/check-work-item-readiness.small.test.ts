@@ -397,7 +397,7 @@ describe("createCheckWorkItemReadiness", () => {
 
       await run(check);
 
-      expect(calls.requests[0]?.launchPhase).toBeNull();
+      expect(calls.requests[0]?.launchLabel).toBeNull();
     });
 
     test("passes no tool and no MCP server to the session", async () => {

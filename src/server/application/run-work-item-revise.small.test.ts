@@ -978,14 +978,38 @@ describe("a revision run", () => {
       ]);
     });
 
-    test("records implementing for the work and verifying for the replies, which are asked after the checks", async () => {
+    test("records implementing for the work and replying for the replies, which are asked after the checks", async () => {
       const world = setUp();
 
       await world.start();
 
-      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
         "implementing",
-        "verifying",
+        "replying",
+      ]);
+    });
+
+    test("records fixing for the fix after a failed check, and replying for the replies after it", async () => {
+      const world = setUp({ commandResults: { "bun test": [false, true] } });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
+        "implementing",
+        "fixing",
+        "replying",
+      ]);
+    });
+
+    test("records replying again for the second ask when the first answer is unusable", async () => {
+      const world = setUp({ replies: [undefined, FIXED] });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
+        "implementing",
+        "replying",
+        "replying",
       ]);
     });
 
@@ -1441,14 +1465,14 @@ describe("a revision run", () => {
       ]);
     });
 
-    test("records implementing for the work and for the replies", async () => {
+    test("records implementing for the work and replying for the replies", async () => {
       const world = setUp({ ...UNTOUCHED, replies: [[answer(1)]] });
 
       await world.start();
 
-      expect(world.requests.map((request) => request.launchPhase)).toEqual([
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
         "implementing",
-        "implementing",
+        "replying",
       ]);
     });
 

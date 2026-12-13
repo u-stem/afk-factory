@@ -1223,7 +1223,7 @@ describe("a review that only reads", () => {
 
     await world.start();
 
-    expect(world.requests.map((request) => request.launchPhase)).toEqual([
+    expect(world.requests.map((request) => request.launchLabel)).toEqual([
       "implementing",
       "reporting",
     ]);
@@ -1616,7 +1616,7 @@ describe("a review that may run the code", () => {
 
     await world.start();
 
-    expect(world.requests.map((request) => request.launchPhase)).toEqual([
+    expect(world.requests.map((request) => request.launchLabel)).toEqual([
       "implementing",
       "implementing",
       "verifying",
