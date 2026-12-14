@@ -386,6 +386,7 @@ const metricsSchema = z.object({
   mergedCount: z.number(),
   humanCommitTotal: z.number(),
   uncountedMergeCount: z.number(),
+  revertedMerges: ratioSchema,
   postMergeCiFailures: ratioSchema,
 });
 
@@ -424,7 +425,7 @@ const postMergeSchema = z.object({
  * マージした項目に、マージの後の問題(CI の失敗)が付くのを待ち、期間の数字にも、1件の失敗が数えられたことを確かめる。
  *
  * 偽の gh は、マージのコミットのチェックを、失敗として答える(`mergeChecksAnswer`)。見張りは、サーバーの起動の直後に読む。
- * 数字は画面の「主な指標」に出るので、1件の失敗が、分母の1件に数えられていることを確かめる。
+ * 数字は画面の「主な指標」に出るので、1件の失敗が、分母の1件に数えられ、revert は1件も数えられていないことを確かめる。
  *
  * @param baseUrl サーバーの URL。
  * @param id マージした項目の ID。
@@ -456,12 +457,14 @@ async function waitForPostMergeProblem(
   const metrics = metricsSchema.parse(
     await (await call(baseUrl, "GET", "api/metrics")).json(),
   );
+  // 偽の git の履歴には、マージを revert したコミットがないので、revert は1件も数えない。
   if (
     metrics.postMergeCiFailures.numerator !== 1 ||
-    metrics.postMergeCiFailures.denominator !== 1
+    metrics.postMergeCiFailures.denominator !== 1 ||
+    metrics.revertedMerges.numerator !== 0
   ) {
     throw new Error(
-      `Expected one failed CI after the merge, got ${JSON.stringify(metrics)}`,
+      `Expected one failed CI and no revert after the merge, got ${JSON.stringify(metrics)}`,
     );
   }
 }
