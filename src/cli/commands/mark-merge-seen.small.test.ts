@@ -33,17 +33,33 @@ const LISTS: Record<string, Route> = {
 const DETAIL = `GET /api/work-items/${ITEM.id}`;
 const ACK = `POST /api/work-items/${ITEM.id}/post-merge/ack`;
 
-function withPostMerge(postMerge: WorkItemDetail["postMerge"]) {
+const bodyOf = (postMerge: WorkItemDetail["postMerge"]) =>
+  detail({ id: ITEM.id, number: 16, postMerge });
+
+// 詳細を読むたびに、`reads` の次の中身を返す。最後の中身は、読み続けても返す。
+function withPostMerge(
+  ...reads: readonly [
+    WorkItemDetail["postMerge"],
+    ...WorkItemDetail["postMerge"][],
+  ]
+) {
+  let count = 0;
   return {
     ...LISTS,
-    [DETAIL]: json(detail({ id: ITEM.id, number: 16, postMerge })),
+    [DETAIL]: () => {
+      const postMerge = reads[Math.min(count, reads.length - 1)] ?? null;
+      count += 1;
+      return json(bodyOf(postMerge));
+    },
   };
 }
+
+const UNSEEN = { problem: "ci_failed", seen: false } as const;
 
 describe("afkctl mark-merge-seen", () => {
   test("acknowledges the problem and says so", async () => {
     const result = await cli(["mark-merge-seen", "16"], {
-      ...withPostMerge({ problem: "ci_failed", seen: false }),
+      ...withPostMerge(UNSEEN, { problem: "ci_failed", seen: true }),
       [ACK]: noContent(),
     });
 
@@ -55,11 +71,16 @@ describe("afkctl mark-merge-seen", () => {
 
   test("sends the problem that it read", async () => {
     const result = await cli(["mark-merge-seen", "16"], {
-      ...withPostMerge({ problem: "both", seen: false }),
+      ...withPostMerge(
+        { problem: "both", seen: false },
+        { problem: "both", seen: true },
+      ),
       [ACK]: noContent(),
     });
 
-    expect(result.calls.at(-1)?.body).toEqual({ problem: "both" });
+    expect(
+      result.calls.find((call) => call.path.endsWith("/ack"))?.body,
+    ).toEqual({ problem: "both" });
   });
 
   test("says that there is nothing to acknowledge", async () => {
@@ -88,9 +109,41 @@ describe("afkctl mark-merge-seen", () => {
     expect(result.calls.some((call) => call.path.endsWith("/ack"))).toBe(false);
   });
 
+  test("exits with 1 and does not say it marked the problem when a new one came after the read", async () => {
+    const result = await cli(["mark-merge-seen", "16"], {
+      ...withPostMerge(UNSEEN, { problem: "both", seen: false }),
+      [ACK]: noContent(),
+    });
+
+    expect([result.code, result.stdout, result.stderr]).toEqual([
+      1,
+      "",
+      "afkctl: #16 「検索を足す」に、読んだ後で、別のマージの後の問題が見つかりました。確認済みにしていません。\n  afkctl show 16 で読んでから、もう一度実行してください。\n",
+    ]);
+  });
+
+  test("says it marked the problem when the item cannot be read the second time", async () => {
+    let count = 0;
+    const result = await cli(["mark-merge-seen", "16"], {
+      ...LISTS,
+      [DETAIL]: () => {
+        count += 1;
+        return count === 1
+          ? json(bodyOf(UNSEEN))
+          : json({ error: "Not Found" }, 404);
+      },
+      [ACK]: noContent(),
+    });
+
+    expect([result.code, result.stdout]).toEqual([
+      0,
+      "#16 「検索を足す」のマージの後の問題を確認済みにしました。\n",
+    ]);
+  });
+
   test("exits with 1 when the item is gone after it is read", async () => {
     const result = await cli(["mark-merge-seen", "16"], {
-      ...withPostMerge({ problem: "ci_failed", seen: false }),
+      ...withPostMerge(UNSEEN),
       [ACK]: json({ error: "Not Found" }, 404),
     });
 

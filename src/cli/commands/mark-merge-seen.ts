@@ -1,6 +1,7 @@
 import { type CommandSpec, type ParsedArgs, takeOne } from "@/cli/command";
 import { itemNotFound } from "@/cli/commands/shared";
 import { type Context, println } from "@/cli/context";
+import { failure } from "@/cli/errors";
 import { createItemResolver, nameOf } from "@/cli/resolve";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
@@ -22,6 +23,18 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     postMerge.problem,
   );
   if (result.kind === "not_found") throw itemNotFound();
+  // 読んだ後に別の問題が増えていたときは、サーバーは何も書かず、成功を返す。もう一度読んで、確認済みになったかを確かめる。
+  const after = await context.api.getWorkItem(item.id);
+  if (
+    after !== undefined &&
+    after.postMerge !== null &&
+    !after.postMerge.seen
+  ) {
+    throw failure(
+      `${nameOf(item)}に、読んだ後で、別のマージの後の問題が見つかりました。確認済みにしていません。`,
+      `afkctl show ${item.number} で読んでから、もう一度実行してください。`,
+    );
+  }
   println(context, `${nameOf(item)}のマージの後の問題を確認済みにしました。`);
 }
 
