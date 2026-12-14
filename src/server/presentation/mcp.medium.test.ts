@@ -65,6 +65,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
@@ -165,6 +166,7 @@ beforeEach(async () => {
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     listWorkItems: createListWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       findingFixes,
       repository,
       runs: runRepository,
@@ -176,6 +178,7 @@ beforeEach(async () => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       repository,
       runs: runRepository,
     }),
@@ -187,6 +190,7 @@ beforeEach(async () => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: createSqliteChangeRequestRepository(db),
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      postMerge: createSqlitePostMergeWatchStore(db),
       closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
@@ -309,6 +313,7 @@ beforeEach(async () => {
       products: productRepository,
       configs: { last: () => undefined },
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      postMerge: createSqlitePostMergeWatchStore(db),
       blocks,
       state: createStartState(),
       pullRequestSchedule: createTickSchedule({

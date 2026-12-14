@@ -369,6 +369,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     confirmWorkItem: () => ({ ok: true }),
     requestReviewPost: async () => ({ ok: true }),
     acknowledgeIssueChanges: () => ({ ok: true }),
+    acknowledgePostMergeProblem: () => ({ ok: true }),
     continueWorkItem: async () => ({ ok: true }),
     completeNoChange: async () => ({ ok: true }),
     closeAndRetryWorkItem: async () => ({ ok: true }),
@@ -510,6 +511,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
             effectiveRepository: null,
@@ -541,6 +543,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
             repository: null,
@@ -587,6 +590,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
             effectiveRepository: "acme/blog",
@@ -632,6 +636,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
             repository: "acme/blog",
@@ -665,6 +670,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: true,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
           },
@@ -705,6 +711,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: true,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
           },
@@ -742,6 +749,7 @@ describe("GET /api/work-items", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
             effectiveRepository: null,
@@ -805,6 +813,7 @@ describe("GET /api/work-items/done", () => {
               changeRequestQueued: false,
               pullRequestConflicting: false,
               issueChanged: false,
+              postMergeProblem: false,
               inputState: null,
               findingFixWait: null,
             },
@@ -840,6 +849,7 @@ describe("GET /api/work-items/done", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
           },
@@ -923,6 +933,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -966,6 +977,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1013,6 +1025,7 @@ describe("GET /api/work-items/:id", () => {
       originItem: null,
       cause: null,
       defects: [],
+      postMerge: null,
       doneReason: null,
       issueClose: null,
       issue: {
@@ -1104,6 +1117,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1164,6 +1178,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -1205,6 +1220,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
       },
     },
     {
@@ -1248,6 +1264,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -1281,6 +1298,11 @@ describe("GET /api/work-items/:id", () => {
         cause: { id: "id-5", number: 5, title: "Search", status: "done" },
         defects: [],
       },
+    },
+    {
+      name: "the problem after the merge of the pull request",
+      overrides: { postMerge: { problem: "both" as const, seen: false } },
+      expected: { postMerge: { problem: "both", seen: false } },
     },
     {
       name: "the bugs that were found in an item",
@@ -1329,6 +1351,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -1377,6 +1400,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         inputRequest: null,
@@ -1423,6 +1447,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1474,6 +1499,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1525,6 +1551,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         changeRequest: null,
@@ -1570,6 +1597,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1617,6 +1645,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1673,6 +1702,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -1735,6 +1765,7 @@ describe("GET /api/work-items/:id", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -6181,6 +6212,55 @@ describe("POST /api/work-items/:id/issue-changes/ack", () => {
   });
 });
 
+describe("POST /api/work-items/:id/post-merge/ack", () => {
+  const PATH = `/api/work-items/${ID}/post-merge/ack`;
+  const BODY = JSON.stringify({ problem: "ci_failed" });
+
+  test("returns 204 after it acknowledges the problem", async () => {
+    expect(await statusOf(fakeUseCases(), PATH, post(BODY))).toBe(204);
+  });
+
+  test("passes the id and the problem that the person saw to the use case", async () => {
+    const calls: unknown[] = [];
+    const useCases = fakeUseCases({
+      acknowledgePostMergeProblem: (id, input) => {
+        calls.push([id, input]);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, { seen: "ci_failed" }]]);
+  });
+
+  test("returns 404 for an item that is not there", async () => {
+    const useCases = fakeUseCases({
+      acknowledgePostMergeProblem: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 404,
+      body: { error: "Not Found" },
+    });
+  });
+
+  test.each([
+    ["no keys", "{}"],
+    ["a problem that is unknown", JSON.stringify({ problem: "slow" })],
+    ["a problem that is not a string", JSON.stringify({ problem: 1 })],
+    ["an extra key", JSON.stringify({ problem: "both", all: true })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/post-merge/ack";
+
+    expect(await statusOf(fakeUseCases(), path, post(BODY))).toBe(404);
+  });
+});
+
 describe("POST /api/work-items/:id/continue", () => {
   const PATH = `/api/work-items/${ID}/continue`;
   const REQUEST_ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03e";
@@ -7130,6 +7210,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -7225,6 +7306,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,
@@ -7325,6 +7407,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         issue: null,

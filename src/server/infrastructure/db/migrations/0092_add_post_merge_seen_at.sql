@@ -1,0 +1,1 @@
+ALTER TABLE `runs` ADD `post_merge_seen_at` integer;

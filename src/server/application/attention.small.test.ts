@@ -148,6 +148,7 @@ function attentionOf(
     heldReplies: input.heldReplies ?? [],
     conflictingPullRequests: input.conflictingPullRequests ?? [],
     issueChanges: input.issueChanges ?? [],
+    mergeProblems: input.mergeProblems ?? [],
     stops: {
       findByRunId: (runId) =>
         input.stoppedRunIds?.includes(runId) === true
@@ -1029,6 +1030,87 @@ describe("a change of the Issue that the item came from", () => {
       "start_blocked",
       "pull_request_conflicting",
       "investigation_reported",
+      "issue_changed",
+    ]);
+  });
+});
+
+describe("a problem after the merge of a pull request", () => {
+  const PROBLEM = {
+    runId: "run-1",
+    workItemId: "item-1",
+    problem: "ci_failed",
+    seen: false,
+  } as const;
+
+  test("lists the item with its title and the problem", () => {
+    expect(attentionOf({ mergeProblems: [PROBLEM] })).toEqual([
+      {
+        key: "post_merge:run-1:ci_failed",
+        kind: "post_merge_problem",
+        workItemId: "item-1",
+        title: "Title of item-1",
+        problem: "ci_failed",
+      },
+    ]);
+  });
+
+  test("lists one entry that names both problems of one run", () => {
+    expect(
+      attentionOf({ mergeProblems: [{ ...PROBLEM, problem: "both" }] }),
+    ).toMatchObject([{ kind: "post_merge_problem", problem: "both" }]);
+  });
+
+  test("changes the key when a later problem joins an earlier one, so it notifies again", () => {
+    const [entry] = attentionOf({
+      mergeProblems: [{ ...PROBLEM, problem: "both" }],
+    });
+
+    expect(entry?.key).toBe("post_merge:run-1:both");
+  });
+
+  test("keeps the key on every round while the problem stays", () => {
+    expect(attentionOf({ mergeProblems: [PROBLEM] })).toEqual(
+      attentionOf({ mergeProblems: [PROBLEM] }),
+    );
+  });
+
+  test("lists nothing when no problem is pending", () => {
+    expect(attentionOf({ mergeProblems: [] })).toEqual([]);
+  });
+
+  test("skips an item that is gone", () => {
+    expect(attentionOf({ mergeProblems: [PROBLEM], items: [] })).toEqual([]);
+  });
+
+  test("carries only the item and the problem, not the text of a commit", () => {
+    const [entry] = attentionOf({ mergeProblems: [PROBLEM] });
+
+    expect(Object.keys(entry ?? {}).sort()).toEqual([
+      "key",
+      "kind",
+      "problem",
+      "title",
+      "workItemId",
+    ]);
+  });
+
+  test("lists the problems after the reported results and before the Issue changes", () => {
+    const kinds = attentionOf({
+      reportedRuns: [{ ...RUN, id: "run-reported", result: "succeeded" }],
+      mergeProblems: [PROBLEM],
+      issueChanges: [
+        {
+          workItemId: "item-2",
+          changes: { bodyEditedAt: NOW, newComments: 0, latestAt: NOW },
+          since: NOW,
+        },
+      ],
+    }).map((entry) => entry.kind);
+
+    expect(kinds).toEqual([
+      "investigation_reported",
+      "post_merge_problem",
       "issue_changed",
     ]);
   });

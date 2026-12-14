@@ -55,6 +55,7 @@ const SUMMARY: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   issueChanged: false,
+  postMergeProblem: false,
   inputState: null,
   findingFixWait: null,
 };
@@ -89,6 +90,7 @@ const DETAIL: WorkItemDetail = {
   originItem: null,
   cause: null,
   defects: [],
+  postMerge: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,

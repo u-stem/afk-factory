@@ -19,6 +19,35 @@ export function isPostMergeCi(value: string): value is PostMergeCi {
 }
 
 /**
+ * マージの後に起きた、人に知らせる問題。
+ *
+ * `ci_failed` はマージの後の CI の失敗、`reverted` はマージの revert、`both` は両方である。
+ * 問題がないことは、この型に含めない(`postMergeProblemOf` が null を返す)。
+ */
+export type PostMergeProblem = "ci_failed" | "reverted" | "both";
+
+/**
+ * マージの後の結果から、人に知らせる問題を決める。
+ *
+ * 知らせるのは、CI の失敗(`failed`)と、revert を見つけたことだけである。
+ * 成功、CI がないこと、まだ決まっていないことは、問題にしない。
+ *
+ * @param ci マージの後の CI の結果。まだ決まっていなければ null。
+ * @param revertedAt revert を見つけた時刻。見つけていなければ null。
+ * @returns 問題。知らせることがなければ null。
+ */
+export function postMergeProblemOf(
+  ci: PostMergeCi | null,
+  revertedAt: Date | null,
+): PostMergeProblem | null {
+  const ciFailed = ci === "failed";
+  const reverted = revertedAt !== null;
+  if (ciFailed && reverted) return "both";
+  if (ciFailed) return "ci_failed";
+  return reverted ? "reverted" : null;
+}
+
+/**
  * GitHub が答えた、コミットのチェックの状態。
  *
  * `success` と `failure` は終わった結果、`pending` はまだ終わっていないこと、

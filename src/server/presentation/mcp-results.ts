@@ -257,6 +257,14 @@ const attention = z.discriminatedUnion("kind", [
     bodyEdited: z.boolean(),
     newComments: count,
   }),
+  // マージの後の問題は、起きた問題だけを返す。コミットのメッセージも、CI のログも、サーバーは持たない。
+  z.object({
+    key: z.string(),
+    kind: z.literal("post_merge_problem"),
+    workItemId: z.string(),
+    title: z.string(),
+    problem: z.enum(["ci_failed", "reverted", "both"]),
+  }),
 ]);
 
 /** ファクトリーの今の状態。 */

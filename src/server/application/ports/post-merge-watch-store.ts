@@ -1,4 +1,4 @@
-import type { PostMergeCi } from "@/server/domain/post-merge";
+import type { PostMergeCi, PostMergeProblem } from "@/server/domain/post-merge";
 
 /** マージの後の監視の対象になる、マージされた PR。PR を作った実行ごとに1つである。 */
 export type WatchedMerge = {
@@ -18,6 +18,17 @@ export type WatchedMerge = {
   readonly postMergeCi: PostMergeCi | null;
   /** マージを revert したコミットを見つけた時刻。見つけていなければ null。 */
   readonly revertedAt: Date | null;
+};
+
+/** マージの後の問題(CI の失敗か revert)を持つ、PR を作った実行。 */
+export type MergeProblem = {
+  /** PR を作った実行。 */
+  readonly runId: string;
+  readonly workItemId: string;
+  /** 起きた問題。 */
+  readonly problem: PostMergeProblem;
+  /** 人が、この問題を確認済みにしたか。 */
+  readonly seen: boolean;
 };
 
 /**
@@ -43,6 +54,7 @@ export interface PostMergeWatchStore {
    * マージの後の CI の結果を書く。
    *
    * まだ決まっていない実行にだけ書く。決まった結果は、後から変えない。
+   * `failed` を書くときは、確認済みの印を外す。確認済みにした問題より、新しい問題だからである。
    *
    * @param runId PR を作った実行の ID。
    * @param result 書く結果。
@@ -54,10 +66,49 @@ export interface PostMergeWatchStore {
    * マージを revert したコミットを見つけた時刻を書く。
    *
    * まだ見つけていない実行にだけ書く。見つけた時刻は、後から変えない。
+   * 確認済みの印は外す。確認済みにした問題より、新しい問題だからである。
    *
    * @param runId PR を作った実行の ID。
    * @param at 見つけた回の時計の時刻。コミットの日時ではない。
    * @returns 書いたか。実行がないか、もう見つけていれば false。
    */
   recordRevert(runId: string, at: Date): boolean;
+
+  /**
+   * 確認済みにしていない、マージの後の問題を返す。
+   *
+   * 問題は、CI の失敗と、revert を見つけたことである(`postMergeProblemOf`)。
+   * 削除した作業項目の実行は、含めない。
+   * 並びは、実行を始めた古い順にする。同じ時刻なら、実行の ID の順にする。
+   */
+  listUnseenProblems(): readonly MergeProblem[];
+
+  /**
+   * 作業項目の、マージの後の問題を返す。
+   *
+   * 問題は、マージのコミットを持つ、いちばん新しい実行のものである。
+   * 確認済みにしたものも返す。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 問題。問題がないか、マージのコミットを持つ実行がなければ null。
+   */
+  findProblem(workItemId: string): MergeProblem | null;
+
+  /**
+   * 作業項目の、マージの後の問題を、確認済みにする。
+   *
+   * 人が見た問題(`seen`)が、今の問題と同じときだけ書く。
+   * 見た後に新しい問題が増えていたら、書かずに、増えた問題を知らせたままにする。
+   * 確認済みの時刻は、最後に確認済みにした時刻に更新する。
+   *
+   * @param workItemId 作業項目の ID。
+   * @param seen 人が見た問題。
+   * @param at 確認済みにした時刻。
+   * @returns 書いたか。問題がないか、見た問題が今と違えば false。
+   */
+  markProblemSeen(
+    workItemId: string,
+    seen: PostMergeProblem,
+    at: Date,
+  ): boolean;
 }

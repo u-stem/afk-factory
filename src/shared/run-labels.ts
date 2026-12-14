@@ -20,6 +20,7 @@ import {
   USAGE_THRESHOLD_WAIT_TEXT,
 } from "@/shared/idle-status";
 import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
+import { POST_MERGE_ROW_TEXT } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
@@ -818,11 +819,14 @@ export type RowNote = (
  * 一覧の行の、タイトルの下に付け足すものを決める。
  *
  * 元の Issue が変わった項目(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
+ * マージの後に問題が起きた項目(`postMergeProblem`)にも、同じく、その文(`POST_MERGE_ROW_TEXT`)を続ける。完了の項目にも付く。
+ * 両方あれば、元の Issue の文の後に、マージの後の文を、「 · 」で続ける。
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
  *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
+ *   `postMergeProblem` は、マージの後の問題を、確認済みにしていないか。省くと、ないとする。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined。
  * @param now 今の時刻(エポックからのミリ秒)。一時停止の解除の時刻を書くのに使う。
  * @param timeZone 時刻を書く時間帯(IANA の名前)。省くと、表示する場所の時間帯。
@@ -842,19 +846,26 @@ export function rowNoteOf(
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly issueChanged?: boolean | undefined;
+      readonly postMergeProblem?: boolean | undefined;
     },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
   const note = stateRowNoteOf(item, fixLimit, now, timeZone);
-  if (item.issueChanged !== true) return note;
+  const trailing = [
+    item.issueChanged === true ? ISSUE_CHANGED_ROW_TEXT : undefined,
+    item.postMergeProblem === true ? POST_MERGE_ROW_TEXT : undefined,
+  ]
+    .filter((text) => text !== undefined)
+    .join(" · ");
+  if (trailing === "") return note;
   return note === undefined
-    ? { kind: "text", text: ISSUE_CHANGED_ROW_TEXT }
-    : { ...note, trailing: ISSUE_CHANGED_ROW_TEXT };
+    ? { kind: "text", text: trailing }
+    : { ...note, trailing };
 }
 
-// 項目の状態から決める、タイトルの下に付け足すもの。元の Issue の変化は含めない(`rowNoteOf`)。
+// 項目の状態から決める、タイトルの下に付け足すもの。元の Issue の変化と、マージの後の問題は含めない(`rowNoteOf`)。
 function stateRowNoteOf(
   item: Pick<
     WorkItemSummary,
