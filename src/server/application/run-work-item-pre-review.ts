@@ -1,0 +1,303 @@
+import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
+import {
+  type RunContext,
+  RunFailure,
+  SessionCapReached,
+} from "@/server/application/run-work-item-context";
+import {
+  preReviewPrompt,
+  preReviewReportPrompt,
+} from "@/server/application/run-work-item-pre-review-prompts";
+import {
+  PRE_PR_REVIEW_LIMITS,
+  type PrePrReview,
+  type PrePrReviewFailureReason,
+  type PrePrReviewSkipReason,
+  prePrReviewSkipReason,
+} from "@/server/domain/pre-pr-review";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { FailureKind } from "@/server/domain/run";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
+import { flowOf } from "@/server/domain/work-item";
+
+// PR 前のレビューのセッションの役割。
+const ROLE: SecondarySessionRole = "pre_review";
+
+// 記録する結果。見送りと失敗は理由を、レビューした結果は報告を持つ。
+type Outcome =
+  | { readonly outcome: "reviewed"; readonly report: ReviewReport }
+  | { readonly outcome: "failed"; readonly reason: PrePrReviewFailureReason }
+  | { readonly outcome: "skipped"; readonly reason: PrePrReviewSkipReason };
+
+// 結果によらない欄に、結果を足して、記録にする。
+function recordOf(
+  base: Pick<
+    PrePrReview,
+    | "runId"
+    | "headSha"
+    | "costUsd"
+    | "activeMs"
+    | "outsideReadCount"
+    | "createdAt"
+  >,
+  result: Outcome,
+): PrePrReview {
+  switch (result.outcome) {
+    case "reviewed":
+      return {
+        ...base,
+        outcome: "reviewed",
+        reason: null,
+        report: result.report,
+      };
+    case "failed":
+      return {
+        ...base,
+        outcome: "failed",
+        reason: result.reason,
+        report: null,
+      };
+    case "skipped":
+      return {
+        ...base,
+        outcome: "skipped",
+        reason: result.reason,
+        report: null,
+      };
+  }
+}
+
+// 差分のパッチを置く、実行のフォルダの中のファイル。作業のフォルダの外なので、検証したブランチの作業ツリーを汚さない。
+const PATCH_FILE = "pre-pr-review.patch";
+
+/**
+ * PR を作る前に、実装の実行が、検証した変更を、新しいセッションでレビューし、結果を記録する。
+ *
+ * 記録するだけである。PR の文も、実行の結果も、ブランチも、変えない。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
+ * 働くのは、設定の「PR 前のレビュー」(`prePrReview`)が入っていて、PR を作る実装の流れのときだけである。
+ * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
+ * 実行がコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
+ *
+ * 次の場合は、レビューせず、理由を付けて見送りを記録する(`prePrReviewSkipReason`)。
+ * - 差分が空
+ * - 実行の金額か時間の残りが、レビューの上限と、PR の題と本文を書かせる分の予備(`PRE_PR_REVIEW_LIMITS`)の合計に足りない
+ *
+ * レビューは、読む道具だけの、新しいセッションで行う。作業項目のタイトルと説明と、変更のパッチのファイルだけを渡す。
+ * 主のセッションの文脈も、実装したエージェントの文も、渡さない。主のセッションの ID と最後の文は、変えない。
+ * 新しいセッションは、同じ役割の前のセッションを続けない(`fresh`)。前の先頭のコミットの文脈を、持ち越さないため。
+ * 決まった形の報告は、形に沿わなければ1回だけ頼み直す。それでも得られなければ、失敗(`no_report`)を記録する。平文は、残さない。
+ * エージェントの起動が、実行の上限か、レビューの上限で終わらなかったときは、失敗を記録して進める。
+ * 一時停止と中止、利用の上限は、止めずに通す。記録が書かれる前に通れば、次の入口が、レビューをやり直す。
+ *
+ * 記録する費用と時間は、このレビューだけの分である。役割の合計の、レビューの前後の差を取る。
+ * 実行の合計には、起動のたびに数えて書いてある。
+ *
+ * @param context 検証を通った実行。
+ * @param head 検証した、push するコミット。
+ * @param diff PR ぜんたいの差分。読めなければ undefined。空なら、見送る。
+ */
+export async function reviewBeforePullRequest(
+  context: RunContext,
+  head: string,
+  diff: readonly TreeDiffEntry[] | undefined,
+): Promise<void> {
+  const { deps, run, item } = context;
+  if (
+    flowOf(item.kind) !== "implementation" ||
+    !deps.settings.get().prePrReview
+  ) {
+    return;
+  }
+  const recordedReviews = deps.prePrReviews.listByRun(run.id);
+  if (recordedReviews.some((one) => one.headSha === head)) {
+    return;
+  }
+  // 作業のフォルダの外を読んだ数。起動のたびに、確かめが知らせる分を足す。
+  let outsideReads = 0;
+  const record = (
+    result: Outcome,
+    spent: { readonly costUsd: number; readonly activeMs: number },
+  ) => {
+    deps.prePrReviews.record(
+      recordOf(
+        {
+          runId: run.id,
+          headSha: head,
+          ...spent,
+          outsideReadCount: outsideReads,
+          createdAt: deps.clock.now(),
+        },
+        result,
+      ),
+    );
+    // 数だけを残す。読んだ場所は、エージェントの出力なので、ログに残さない。
+    if (outsideReads > 0) {
+      deps.logError(
+        `The pre-PR review of run ${run.id} read outside the worktree:`,
+        outsideReads,
+      );
+    }
+  };
+  const skipped = prePrReviewSkipReason({
+    empty: diff?.length === 0,
+    budgetLeftUsd: leftOf(() => context.usage.budgetLeft()),
+    timeLeftMs: leftOf(() => context.usage.timeLeft()),
+  });
+  if (skipped !== undefined) {
+    record(
+      { outcome: "skipped", reason: skipped },
+      { costUsd: 0, activeMs: 0 },
+    );
+    return;
+  }
+  // 記録した分だけを、このレビューの前の分とする。記録がない途中の入口が使った分は、含めない。
+  // 含めると、入口のたびに上限が積み上がる。記録のない分は、次に記録する費用に入る。
+  const recorded = {
+    costUsd: sum(recordedReviews.map((one) => one.costUsd)),
+    activeMs: sum(recordedReviews.map((one) => one.activeMs)),
+  };
+  const finish = (result: Outcome) => {
+    const after = roleUsage(context);
+    record(result, {
+      costUsd: after.costUsd - recorded.costUsd,
+      activeMs: after.activeMs - recorded.activeMs,
+    });
+  };
+  try {
+    finish(
+      await review(context, head, recorded, (count) => {
+        outsideReads += count;
+      }),
+    );
+  } catch (error) {
+    const failed = failureOf(error);
+    if (failed === undefined) throw error;
+    deps.logError(
+      `The pre-PR review of run ${run.id} did not finish:`,
+      failed.log,
+    );
+    finish({ outcome: "failed", reason: failed.reason });
+  }
+}
+
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
+}
+
+// 起動の例外のうち、記録して進めるもの。実行の上限か、レビューの上限か、エージェントの誤り。
+// 一時停止、中止、利用の上限などは、undefined を返し、呼ぶ側が、そのまま通す。
+// `log` は、ログに残す文。理由と、実行の失敗の種類だけである。エージェントの文は含めない。
+// 種類が `extension_mismatch` のときだけ、食い違いの内容を足す。ファクトリーが自分で書いた文だからである。
+function failureOf(
+  error: unknown,
+):
+  | { readonly reason: PrePrReviewFailureReason; readonly log: string }
+  | undefined {
+  if (error instanceof SessionCapReached) {
+    const reason = error.limit === "budget" ? "budget_cap" : "time_cap";
+    return { reason, log: `reason=${reason}` };
+  }
+  if (error instanceof RunFailure) {
+    const reason = reasonOf(error.kind);
+    const log = `reason=${reason} kind=${error.kind}`;
+    return {
+      reason,
+      log:
+        error.kind === "extension_mismatch"
+          ? `${log} detail=${error.message}`
+          : log,
+    };
+  }
+  return undefined;
+}
+
+function reasonOf(kind: FailureKind): PrePrReviewFailureReason {
+  switch (kind) {
+    case "budget_exceeded":
+    case "time_exceeded":
+      return "run_limit";
+    case "extension_mismatch":
+      return "extension_mismatch";
+    default:
+      return "agent_error";
+  }
+}
+
+// 実行の金額と時間の残り。使い切っていれば、数えるものが投げる失敗を、0 に読み替える。残りがないことの判断は、見送りに使う。
+function leftOf(read: () => number): number {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof RunFailure) return 0;
+    throw error;
+  }
+}
+
+// この役割が、いままでに使った金額と時間の合計。まだ使っていなければ 0。
+function roleUsage(context: RunContext): {
+  readonly costUsd: number;
+  readonly activeMs: number;
+} {
+  const session = context.deps.runSessions
+    .list(context.run.id)
+    .find((one) => one.role === ROLE);
+  return { costUsd: session?.costUsd ?? 0, activeMs: session?.activeMs ?? 0 };
+}
+
+// 差分のパッチを書き、新しいセッションで読ませて、報告を書かせる。
+// パッチを書けなければ、`diff_unreadable`。形に沿った報告を、2回頼んでも得られなければ、`no_report`。
+async function review(
+  context: RunContext,
+  head: string,
+  recorded: { readonly costUsd: number; readonly activeMs: number },
+  onOutsideReads: (count: number) => void,
+): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
+  const { deps, run, item } = context;
+  const patchPath = `${deps.dirs.runs}/${run.id}/${PATCH_FILE}`;
+  try {
+    // 空かどうかを測った差分(`treeDiff`)と同じ起点(`configSha`)から書く。別の起点だと、見送りの判断と、レビューが読む変更が、食い違う。
+    await deps.git.writePatch(context.worktree, context.configSha, patchPath);
+  } catch (error) {
+    // 止めた後の失敗は、誤りではない。止めることは、呼ぶ側が通す。
+    context.stop.check();
+    deps.logError(
+      `Failed to write the patch for the pre-PR review of run ${run.id}:`,
+      error,
+    );
+    return { outcome: "failed", reason: "diff_unreadable" };
+  }
+  context.stop.check();
+  // 上限は、役割の合計に掛かる。記録した前のレビューの分の上に、このレビューの分を足す。
+  // 記録のない中断した入口の分は足さないので、入口をやり直しても、上限は1回分である。
+  const session = context.secondarySession(ROLE, {
+    cap: {
+      budgetUsd: recorded.costUsd + PRE_PR_REVIEW_LIMITS.capUsd,
+      timeMs: recorded.activeMs + PRE_PR_REVIEW_LIMITS.capMs,
+    },
+    fresh: true,
+    onReadAudit: (audit) => onOutsideReads(audit?.outside ?? 0),
+  });
+  // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
+  await session.read(
+    preReviewPrompt({ item, patchPath, headSha: head }, () =>
+      deps.ids.generate(),
+    ),
+    [patchPath],
+  );
+  // 方式は、読むだけ。コードは動かしていない。
+  const facts = {
+    headSha: head,
+    mode: "read_only",
+    executed: false,
+    stopReason: null,
+  } as const;
+  for (const retry of [false, true]) {
+    const answered = await session.answer(
+      preReviewReportPrompt(retry),
+      deps.reviewReport.jsonSchema,
+    );
+    const report = deps.reviewReport.parse(answered.structuredOutput, facts);
+    if (report !== undefined) return { outcome: "reviewed", report };
+  }
+  return { outcome: "failed", reason: "no_report" };
+}

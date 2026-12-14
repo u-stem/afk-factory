@@ -2033,6 +2033,18 @@ export async function seedAndRun(input: {
       },
     ],
   );
+  // PR 前のレビューの見本は、設定を入れた間に、この項目だけを流す。ほかの項目は、PR 前のレビューを受けない。
+  // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
+  await send(url, "PATCH", "api/factory/settings", { prePrReview: true });
+  const prePrReviewed = await add(STORE_WORK_ITEMS.prePrReviewed);
+  await waitFor(url, "the item with a review before its pull request", [
+    {
+      label: "item with a review before its pull request",
+      id: prePrReviewed,
+      status: "in_review",
+    },
+  ]);
+  await send(url, "PATCH", "api/factory/settings", { prePrReview: false });
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
   await waitForReviewPostStates(url, [
     [reviewItems.findings, "posted"],
@@ -2291,6 +2303,7 @@ export async function seedAndRun(input: {
       investigationLongItem: investigationLong,
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
+      prePrReviewItem: prePrReviewed,
       awaitingInputItem: awaitingInput,
       closingStopItem: closingStop,
       unchangedStopItem: unchangedStop,

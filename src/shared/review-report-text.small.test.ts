@@ -58,6 +58,18 @@ describe("findingLocationText for the whole pull request", () => {
   test("gives the word for a finding without a path", () => {
     expect(findingLocationText({ path: null, line: null })).toBe("PR 全体");
   });
+
+  test("gives the word the caller passes for a finding without a path", () => {
+    expect(findingLocationText({ path: null, line: null }, "変更全体")).toBe(
+      "変更全体",
+    );
+  });
+
+  test("keeps the path of a finding when the caller passes a word", () => {
+    expect(findingLocationText({ path: "src/a.ts", line: 3 }, "変更全体")).toBe(
+      "src/a.ts:3",
+    );
+  });
 });
 
 describe("shortSha", () => {

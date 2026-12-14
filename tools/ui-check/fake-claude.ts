@@ -10,6 +10,7 @@
  * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面を撮るため、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
  * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
+ * PR 前のレビューの呼び出し(プロンプトが、変更を別の目で読む頼みの文)は、動き方によらず、コミットしない。報告を頼まれたら、見本の報告を返す(`pre-review-fixtures.ts`)。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
  * ただし、依頼の中身が、質問(末尾が「?」)か、書き直しの頼み(「書き直」を含む)だけのときは、コミットしない(`replyKindOf`)。
@@ -32,6 +33,7 @@ import {
   investigationOutputFor,
   investigationWorkText,
 } from "./investigation-fixtures";
+import { preReviewOutput } from "./pre-review-fixtures";
 import {
   READINESS_FAILED_TITLE,
   READINESS_MISSING_TEXTS,
@@ -313,11 +315,13 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。
  * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
+ * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
  */
 type Session = {
   readonly costUsd: number;
   readonly title: string | null;
   readonly afterFix?: boolean | undefined;
+  readonly preReview?: boolean | undefined;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
   readonly replyLocalPath?: readonly boolean[] | undefined;
 };
@@ -326,6 +330,7 @@ const sessionSchema = z.object({
   costUsd: z.number(),
   title: z.string().nullable(),
   afterFix: z.boolean().optional(),
+  preReview: z.boolean().optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
   replyLocalPath: z.array(z.boolean()).optional(),
 });
@@ -435,6 +440,9 @@ export function nextSession(
       reviewTitleOf(call.prompt),
     ...(previous?.afterFix === true || isAfterFixPrompt(call.prompt)
       ? { afterFix: true }
+      : {}),
+    ...(previous?.preReview === true || isPreReviewPrompt(call.prompt)
+      ? { preReview: true }
       : {}),
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyLocalPath === undefined ? {} : { replyLocalPath }),
@@ -608,6 +616,19 @@ export function isReviewTriageSchema(jsonSchema: string): boolean {
 
 // サーバーのレビューの頼みの文(`run-work-item-review-prompts.ts` の `reviewPrompt`)の、最初の文。
 const REVIEW_PROMPT = /^次の作業項目は、PR #(\d+) のレビューです。/;
+
+// サーバーの PR 前のレビューの頼みの文(`run-work-item-pre-review-prompts.ts` の `preReviewPrompt`)の、最初の文。
+const PRE_REVIEW_PROMPT_START =
+  "次の作業項目のために書かれた変更を、別の目で読んで、";
+
+/**
+ * 渡されたプロンプトが、PR を作る前に、変更をレビューする頼みかを答える。この頼みは、コードを変えない。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isPreReviewPrompt(prompt: string): boolean {
+  return prompt.startsWith(PRE_REVIEW_PROMPT_START);
+}
 
 // サーバーの、コードを動かして確かめる頼みの文(`REVIEW_EXECUTE_PROMPT`)の、最初の文。
 const REVIEW_EXECUTE_PROMPT_START =
@@ -1007,7 +1028,10 @@ function structuredAnswer(
   }
   if (isReviewReportSchema(schema)) {
     return {
-      value: reviewOutputFor(session.title, session.afterFix === true),
+      value:
+        session.preReview === true
+          ? preReviewOutput()
+          : reviewOutputFor(session.title, session.afterFix === true),
       viaTool: false,
     };
   }
@@ -1073,9 +1097,13 @@ async function main(): Promise<void> {
     const revisionSleeps =
       isRevisionPrompt(call.prompt) &&
       existsSync(join(stateDir, REVISION_SLEEP_FILE));
-    // 調査とレビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
+    // 調査とレビューと PR 前のレビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
-    if (!isInvestigationPrompt(call.prompt) && !isReviewPrompt(call.prompt)) {
+    if (
+      !isInvestigationPrompt(call.prompt) &&
+      !isReviewPrompt(call.prompt) &&
+      !isPreReviewPrompt(call.prompt)
+    ) {
       for (const line of workLines({
         title: session.title,
         flavor: workFlavorOf(call),
@@ -1097,8 +1125,12 @@ async function main(): Promise<void> {
       console.error("fake claude: stopped without a result");
       process.exit(1);
     }
-    // 調査とレビューは、コードを変えない。動き方によらず、コミットしない。
-    if (isInvestigationPrompt(call.prompt) || isReviewPrompt(call.prompt)) {
+    // 調査とレビューと PR 前のレビューは、コードを変えない。動き方によらず、コミットしない。
+    if (
+      isInvestigationPrompt(call.prompt) ||
+      isReviewPrompt(call.prompt) ||
+      isPreReviewPrompt(call.prompt)
+    ) {
       // 何もしない。
     } else if (mode === "workflow") await commitWorkflow(session.title);
     else if (mode === "setup") await commitSetup(session.title);

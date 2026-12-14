@@ -1,0 +1,1 @@
+ALTER TABLE `factory_settings` ADD `pre_pr_review` integer DEFAULT false NOT NULL;

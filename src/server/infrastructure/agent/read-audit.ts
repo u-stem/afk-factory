@@ -132,11 +132,13 @@ function isMissing(error: unknown): boolean {
  *
  * @param cwd 作業のフォルダの絶対パス。読んでよい範囲である。
  * @param onUnknownType 知らない種類の行か項目を見たときの、種類の名前の受け口。同じ名前は、1回だけ渡す。
+ * @param readableFiles 作業のフォルダの外にあっても、中とみなすファイル。そのファイルそのものだけで、同じフォルダの別のファイルは含まない。
  * @returns 行を1つずつ渡す `observe` と、今までの数を返す `result`。
  */
 export function createReadAuditor(
   cwd: string,
   onUnknownType: (name: string) => void,
+  readableFiles: readonly string[] = [],
 ): {
   readonly observe: (line: string) => void;
   readonly result: () => ReadAudit;
@@ -150,10 +152,14 @@ export function createReadAuditor(
   const calls = new Map<string, string>();
   const answered = new Set<string>();
   const reported = new Set<string>();
+  // 作業のフォルダの外にあっても、読んでよいファイル(呼ぶ側が決めた、実行が自分で書いたファイル)。そのファイルそのものだけで、同じフォルダの別のファイルは含まない。
+  const readable = new Set(
+    readableFiles.flatMap((file) => realLocation(file) ?? []),
+  );
   const isInside = (path: string): boolean | undefined => {
     const real = realLocation(path);
     if (root === undefined || real === undefined) return undefined;
-    return real === root || real.startsWith(root + sep);
+    return real === root || real.startsWith(root + sep) || readable.has(real);
   };
   return {
     observe(line) {

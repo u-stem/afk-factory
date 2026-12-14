@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type {
   AgentOutcome,
   AgentRequest,
+  ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
@@ -37,6 +38,8 @@ type Reply = {
   readonly durationMs: number;
   /** 完了せず、この終わり方で止まる。費用は知らせない。 */
   readonly stop?: "budget_exceeded" | "timed_out";
+  /** 読むだけの起動が、結果に持たせる、読んだ場所の確かめ。 */
+  readonly audit?: ReadAudit;
 };
 
 // 実行と、主のセッションのほかに持つセッションを、メモリの保存先に持つ。
@@ -68,6 +71,7 @@ function scenario(replies: readonly Reply[]) {
           detail: `stopped: ${reply.stop}`,
           durationMs: reply.durationMs,
           rateLimit: null,
+          readAudit: reply.audit,
         };
       }
       return {
@@ -78,6 +82,7 @@ function scenario(replies: readonly Reply[]) {
         structuredOutput: null,
         durationMs: reply.durationMs,
         rateLimit: null,
+        readAudit: reply.audit,
       };
     },
   };
@@ -109,7 +114,7 @@ function scenario(replies: readonly Reply[]) {
           expected: {
             tools: ["Bash", "Edit"],
             disallowedTools: [],
-            mcpServers: [],
+            mcpServers: ["afk-github"],
             pluginName: "afk",
             skills: [],
             agents: [],
@@ -300,6 +305,89 @@ describe("createAgentSessions", () => {
     await world.open().secondarySession("pre_review").read("review");
 
     expect(world.reads).toEqual({ begin: 0, end: 0 });
+  });
+
+  test("gives a read launch of the main session the GitHub-reading server", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.read("read");
+
+    expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
+  });
+
+  test("gives a read launch of a secondary session no MCP server", async () => {
+    const world = scenario([REVIEW]);
+
+    await world.open().secondarySession("pre_review").read("review");
+
+    expect(world.requests[0]?.expected.mcpServers).toEqual([]);
+  });
+
+  test("gives a read launch of a secondary session only the tools to read", async () => {
+    const world = scenario([REVIEW]);
+
+    await world.open().secondarySession("pre_review").read("review");
+
+    expect(world.requests[0]?.expected.tools).toEqual(["Read", "Grep", "Glob"]);
+  });
+
+  test("passes the files that may be read outside the worktree to the launch", async () => {
+    const world = scenario([REVIEW]);
+
+    await world
+      .open()
+      .secondarySession("pre_review")
+      .read("review", ["/data/runs/run-1/pre-pr-review.patch"]);
+
+    expect(world.requests[0]?.readableFiles).toEqual([
+      "/data/runs/run-1/pre-pr-review.patch",
+    ]);
+  });
+
+  const AUDIT: ReadAudit = {
+    reads: 4,
+    matched: 4,
+    outside: 2,
+    unconfirmed: 0,
+    unknown: 0,
+  };
+
+  test("hands the check of the read places of a secondary session to the caller", async () => {
+    const world = scenario([{ ...REVIEW, audit: AUDIT }]);
+    const audits: (ReadAudit | undefined)[] = [];
+
+    await world
+      .open()
+      .secondarySession("pre_review", { onReadAudit: (a) => audits.push(a) })
+      .read("review");
+
+    expect(audits).toEqual([AUDIT]);
+  });
+
+  test("hands over the check of a launch that stopped midway too", async () => {
+    const world = scenario([{ ...REVIEW, stop: "timed_out", audit: AUDIT }]);
+    const audits: (ReadAudit | undefined)[] = [];
+
+    await caught(
+      world
+        .open()
+        .secondarySession("pre_review", { onReadAudit: (a) => audits.push(a) })
+        .read("review"),
+    );
+
+    expect(audits).toEqual([AUDIT]);
+  });
+
+  test("does not hand over a check for an answer launch, which reads nothing", async () => {
+    const world = scenario([REVIEW]);
+    const audits: (ReadAudit | undefined)[] = [];
+
+    await world
+      .open()
+      .secondarySession("pre_review", { onReadAudit: (a) => audits.push(a) })
+      .answer("answer", "{}");
+
+    expect(audits).toEqual([]);
   });
 
   test("passes the budget of the cap to a launch of the secondary session", async () => {

@@ -863,6 +863,44 @@ describe("createClaudeRunner", () => {
       ]);
     });
 
+    test("gives a read-only session that expects no MCP server no MCP config at all", async () => {
+      const command = fakeClaude(
+        lines({ ...INIT, tools: ["Read", "Grep", "Glob"] }, SUCCESS),
+      );
+
+      await runner(command).run(
+        request({
+          expected: {
+            ...EXPECTED,
+            tools: ["Read", "Grep", "Glob"],
+            mcpServers: [],
+          },
+          readOnly: true,
+        }),
+      );
+
+      expect(writtenArgs()).not.toContain("--mcp-config");
+    });
+
+    test("still refuses every MCP server for a read-only session that expects none", async () => {
+      const command = fakeClaude(
+        lines({ ...INIT, tools: ["Read", "Grep", "Glob"] }, SUCCESS),
+      );
+
+      await runner(command).run(
+        request({
+          expected: {
+            ...EXPECTED,
+            tools: ["Read", "Grep", "Glob"],
+            mcpServers: [],
+          },
+          readOnly: true,
+        }),
+      );
+
+      expect(writtenArgs()).toContain("--strict-mcp-config");
+    });
+
     test("gives a session with tools the settings file that keeps the hooks", async () => {
       const command = fakeClaude(lines(INIT, SUCCESS));
 
@@ -1013,6 +1051,25 @@ describe("createClaudeRunner reading audit", () => {
       unconfirmed: 0,
       unknown: 0,
     });
+  });
+
+  test("does not count a read of a file that the request allows outside the worktree", async () => {
+    const { work, outside } = worktree();
+    const allowed = join(outside, "token.txt");
+    const command = fakeClaude(
+      lines(
+        INIT,
+        toolUse("Read", { file_path: allowed }),
+        toolResult(),
+        SUCCESS,
+      ),
+    );
+
+    const outcome = await runner(command).run(
+      request({ cwd: work, readOnly: true, readableFiles: [allowed] }),
+    );
+
+    expect(outcome.readAudit?.outside).toBe(0);
   });
 
   test("counts a read outside the worktree as outside", async () => {

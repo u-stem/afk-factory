@@ -87,7 +87,10 @@ describe("isAttemptExpandable", () => {
     ["succeeded", false],
   ])("has a body to open unless it succeeded (%s)", (result, expected) => {
     expect(
-      isAttemptExpandable({ result, changeRequest: null }, "feature"),
+      isAttemptExpandable(
+        { result, changeRequest: null, prePrReviews: [] },
+        "feature",
+      ),
     ).toBe(expected);
   });
 
@@ -95,7 +98,10 @@ describe("isAttemptExpandable", () => {
     "has a body to open for an investigation, whatever its result (%s)",
     (result) => {
       expect(
-        isAttemptExpandable({ result, changeRequest: null }, "investigation"),
+        isAttemptExpandable(
+          { result, changeRequest: null, prePrReviews: [] },
+          "investigation",
+        ),
       ).toBe(true);
     },
   );
@@ -103,7 +109,7 @@ describe("isAttemptExpandable", () => {
   test("has a body to open for a review that succeeded", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: null },
+        { result: "succeeded", changeRequest: null, prePrReviews: [] },
         "review",
       ),
     ).toBe(true);
@@ -112,7 +118,7 @@ describe("isAttemptExpandable", () => {
   test("has no body to open for a setup that succeeded", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: null },
+        { result: "succeeded", changeRequest: null, prePrReviews: [] },
         "setup",
       ),
     ).toBe(false);
@@ -121,7 +127,7 @@ describe("isAttemptExpandable", () => {
   test("has a body to open when a revision that succeeded shows its request", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: REQUEST },
+        { result: "succeeded", changeRequest: REQUEST, prePrReviews: [] },
         "feature",
       ),
     ).toBe(true);
@@ -133,11 +139,44 @@ describe("isAttemptExpandable", () => {
         {
           result: "succeeded",
           changeRequest: null,
+          prePrReviews: [],
           continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
         },
         "feature",
       ),
     ).toBe(true);
+  });
+
+  test("has a body to open when a run that succeeded shows its pre-PR review", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [
+            {
+              headSha: "a".repeat(40),
+              outcome: "skipped",
+              reason: "empty_diff",
+              report: null,
+              costUsd: 0,
+              activeMs: 0,
+              createdAt: "2026-12-04T09:10:00.000Z",
+            },
+          ],
+        },
+        "feature",
+      ),
+    ).toBe(true);
+  });
+
+  test("has no body to open when a run that succeeded has no pre-PR review", () => {
+    expect(
+      isAttemptExpandable(
+        { result: "succeeded", changeRequest: null, prePrReviews: [] },
+        "feature",
+      ),
+    ).toBe(false);
   });
 
   test("has no body to open when a run went on without a note", () => {
@@ -146,6 +185,7 @@ describe("isAttemptExpandable", () => {
         {
           result: "succeeded",
           changeRequest: null,
+          prePrReviews: [],
           continuesInputRequest: { id: "stop-1", note: null },
         },
         "feature",

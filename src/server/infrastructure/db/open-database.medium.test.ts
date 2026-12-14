@@ -317,6 +317,7 @@ describe("openDatabase", () => {
       ["github_pull_requests"],
       ["improvement_proposals"],
       ["input_requests"],
+      ["pre_pr_reviews"],
       ["products"],
       ["pull_request_review_comments"],
       ["pull_request_review_posts"],

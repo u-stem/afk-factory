@@ -11,6 +11,7 @@ import type {
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
   HandoffRecord,
@@ -36,6 +37,7 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import {
   REVIEW_DRAFT_WATCH_MS,
   type ReviewPostRequestStanding,
@@ -57,6 +59,7 @@ import {
  * `reviewOn` は、「PR のレビュー」が入っているか。切れている間は、見張りが投稿を流さないので、頼んだ投稿も書かれない。
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
+ * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と `afkctl` が、実行の回に出す。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
  * また、決めずに待っている理由(`waiting`)も持つ。ラベルを確かめられないか、承認と自動マージを読めないときの理由で、ほかの待ちは null。
@@ -101,6 +104,8 @@ export type ListedRun = Run & {
   readonly handoff: HandoffRecord | null;
   readonly findingFixes?: readonly FindingFixView[] | undefined;
   readonly fixRereview?: ListedFixRereview | null | undefined;
+  /** PR 前のレビューの記録。記録した順で、新しいものが最後。PR 前にレビューしていない実行は空。 */
+  readonly prePrReviews: readonly PrePrReview[];
 };
 
 // 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかと、待っている理由を添える。
@@ -129,6 +134,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * レビューの実行には、指摘を元の項目に渡したか(`handoff`)も添える。画面と `afkctl` が、結果の下に、1行で出すため。
  * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
  * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
+ * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -149,6 +155,7 @@ export function createListRuns(deps: {
     "listByWorkItem" | "findRequestable"
   >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
+  readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
@@ -172,6 +179,7 @@ export function createListRuns(deps: {
     const recorded = deps.posts.listByWorkItem(workItemId);
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
+    const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
@@ -216,6 +224,7 @@ export function createListRuns(deps: {
                   (reviewed.post !== null || item.status === "reported"),
               },
         handoff: handoffs.get(run.id) ?? null,
+        prePrReviews: prePrReviews.get(run.id) ?? [],
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)

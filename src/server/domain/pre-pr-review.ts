@@ -1,0 +1,163 @@
+import type {
+  FindingLabel,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
+
+/** PR 前のレビューの結果の値。レビューした(`reviewed`)、レビューを終えられなかった(`failed`)、レビューしなかった(`skipped`)。 */
+export const PRE_PR_REVIEW_OUTCOMES = [
+  "reviewed",
+  "failed",
+  "skipped",
+] as const;
+
+/**
+ * レビューしなかった理由の値。
+ *
+ * - `empty_diff`: 差分が空
+ * - `budget_short`: 実行の金額の残りが、レビューの上限と、PR の文を書かせる分の予備に足りない
+ * - `time_short`: 実行の時間の残りが、同じく足りない
+ */
+const SKIP_REASONS = ["empty_diff", "budget_short", "time_short"] as const;
+
+/**
+ * レビューを終えられなかった理由の値。
+ *
+ * - `diff_unreadable`: レビューに渡す差分を読めなかった
+ * - `budget_cap`: レビューの金額の上限(`PRE_PR_REVIEW_LIMITS.capUsd`)を使い切った
+ * - `time_cap`: レビューの時間の上限(`PRE_PR_REVIEW_LIMITS.capMs`)を使い切った
+ * - `run_limit`: 実行の金額か時間の上限を使い切った
+ * - `extension_mismatch`: 書いた拡張のファイルが、書いた後に変わっていた(起動の前の確かめ)。主のセッションの次の起動も、同じ確かめをする
+ * - `agent_error`: エージェントの起動が、上限のほかの理由で終わらなかった
+ * - `no_report`: 決まった形の報告を、2回頼んでも得られなかった
+ * - `unreadable_record`: 保存した報告を読み戻せなかった(読み戻すときだけ付ける。書き込みでは使わない)
+ */
+const FAILURE_REASONS = [
+  "diff_unreadable",
+  "budget_cap",
+  "time_cap",
+  "run_limit",
+  "extension_mismatch",
+  "agent_error",
+  "no_report",
+  "unreadable_record",
+] as const;
+
+/** PR 前のレビューの、見送りと失敗の理由の値。 */
+export const PRE_PR_REVIEW_REASONS = [
+  ...SKIP_REASONS,
+  ...FAILURE_REASONS,
+] as const;
+
+/** レビューしなかった理由。 */
+export type PrePrReviewSkipReason = (typeof SKIP_REASONS)[number];
+
+/** レビューを終えられなかった理由。 */
+export type PrePrReviewFailureReason = (typeof FAILURE_REASONS)[number];
+
+/** 値が `PrePrReviewSkipReason` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
+export function isPrePrReviewSkipReason(
+  value: string | null,
+): value is PrePrReviewSkipReason {
+  return SKIP_REASONS.some((reason) => reason === value);
+}
+
+/** 値が `PrePrReviewFailureReason` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
+export function isPrePrReviewFailureReason(
+  value: string | null,
+): value is PrePrReviewFailureReason {
+  return FAILURE_REASONS.some((reason) => reason === value);
+}
+
+/**
+ * PR 前のレビューの、金額と時間の上限。設定にはしない。
+ *
+ * `capUsd` と `capMs` は、レビューのセッションに掛ける上限で、実行の上限の内側で効く。
+ * `reserveUsd` と `reserveMs` は、レビューの後に、PR の題と本文を書かせる分として、実行の残りに取っておく。
+ * 実行の残りが、上限と予備の合計に足りないときは、レビューしない(`prePrReviewSkipReason`)。
+ */
+export const PRE_PR_REVIEW_LIMITS = {
+  capUsd: 2,
+  capMs: 10 * 60_000,
+  reserveUsd: 0.5,
+  reserveMs: 5 * 60_000,
+} as const;
+
+/**
+ * PR 前のレビューを見送る理由を決める。
+ *
+ * 見送らないなら、レビューを頼む。理由が複数あるときは、差分、金額、時間の順に1つを返す。
+ *
+ * @param input `empty` は、レビューする差分が空か。`budgetLeftUsd` と `timeLeftMs` は、実行の金額と時間の残り。
+ * @returns 見送る理由。見送らないなら undefined。
+ */
+export function prePrReviewSkipReason(input: {
+  readonly empty: boolean;
+  readonly budgetLeftUsd: number;
+  readonly timeLeftMs: number;
+}): PrePrReviewSkipReason | undefined {
+  const { capUsd, capMs, reserveUsd, reserveMs } = PRE_PR_REVIEW_LIMITS;
+  if (input.empty) return "empty_diff";
+  if (input.budgetLeftUsd < capUsd + reserveUsd) return "budget_short";
+  if (input.timeLeftMs < capMs + reserveMs) return "time_short";
+  return undefined;
+}
+
+/** PR 前のレビューの記録のうち、結果によらない欄。 */
+type PrePrReviewBase = {
+  readonly runId: string;
+  /** レビューした、検証済みのコミット。 */
+  readonly headSha: string;
+  /** このレビューが使った金額(米ドル)。役割の合計から、前の記録の合計を引いた値で、前の入口が途中で止まって記録を書かなかった分も含む。見送ったときは 0。 */
+  readonly costUsd: number;
+  /** このレビューが使った時間(ミリ秒)。見送ったときは 0。 */
+  readonly activeMs: number;
+  /**
+   * このレビューの読む起動が、作業のフォルダの外を読んだ数。自分の patch のファイルは数えない。
+   * 確かめて、ログに残すだけで、画面には出さない。見送ったときと、読む起動がなかったときは 0。
+   */
+  readonly outsideReadCount: number;
+  readonly createdAt: Date;
+};
+
+/**
+ * PR 前のレビューの記録。実行ごと、検証済みのコミットごとに1件である。
+ *
+ * レビューした(`reviewed`)ときだけ、報告を持つ。報告の方式は読むだけ、コードは動かしていない。
+ */
+export type PrePrReview = PrePrReviewBase &
+  (
+    | {
+        readonly outcome: "reviewed";
+        readonly reason: null;
+        readonly report: ReviewReport;
+      }
+    | {
+        readonly outcome: "failed";
+        readonly reason: PrePrReviewFailureReason;
+        readonly report: null;
+      }
+    | {
+        readonly outcome: "skipped";
+        readonly reason: PrePrReviewSkipReason;
+        readonly report: null;
+      }
+  );
+
+/**
+ * 報告の指摘を、印ごとに数える。指摘の文は、含めない。
+ *
+ * @param report レビュー報告。
+ * @returns 印ごとの件数。指摘のない印は 0。
+ */
+export function findingCountsOf(
+  report: Pick<ReviewReport, "findings">,
+): Readonly<Record<FindingLabel, number>> {
+  const count = (label: FindingLabel) =>
+    report.findings.filter((finding) => finding.label === label).length;
+  return {
+    must: count("must"),
+    imo: count("imo"),
+    nits: count("nits"),
+    q: count("q"),
+  };
+}

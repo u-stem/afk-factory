@@ -1,14 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
+import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
 import {
+  isPreReviewPrompt,
   isReviewPrompt,
   isReviewReportSchema,
   isReviewTriageSchema,
   reviewReadEvents,
   reviewTitleOf,
 } from "./fake-claude";
+import { preReviewOutput } from "./pre-review-fixtures";
 import {
   REVIEW_ITEM_TITLES,
   reviewOutputFor,
@@ -32,6 +35,26 @@ describe("isReviewPrompt", () => {
 
   test("leaves the prompt of an implementation", () => {
     expect(isReviewPrompt("次の作業項目を実装してください。")).toBe(false);
+  });
+});
+
+describe("isPreReviewPrompt", () => {
+  test("takes the prompt that asks to read the change before the pull request", () => {
+    expect(
+      isPreReviewPrompt(
+        "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。",
+      ),
+    ).toBe(true);
+  });
+
+  test("leaves the prompt of an implementation", () => {
+    expect(isPreReviewPrompt("次の作業項目を実装してください。")).toBe(false);
+  });
+
+  test("leaves the prompt of a review of a pull request", () => {
+    expect(isPreReviewPrompt("次の作業項目は、PR #1 のレビューです。")).toBe(
+      false,
+    );
   });
 });
 
@@ -211,5 +234,25 @@ describe("reviewTriageFor", () => {
 
   test("allows the others", () => {
     expect(reviewTriageFor(null).safeToExecute).toBe(true);
+  });
+});
+
+describe("preReviewOutput", () => {
+  test("is a report that the server reads, with a finding that must be fixed and a small one", () => {
+    const report = REVIEW_REPORT_FORMAT.parse(preReviewOutput(), {
+      headSha: "a".repeat(40),
+      mode: "read_only",
+      executed: false,
+      stopReason: null,
+    });
+
+    expect(report?.findings.map((finding) => finding.label)).toEqual([
+      "must",
+      "nits",
+    ]);
+  });
+
+  test("leaves one thing unverified", () => {
+    expect(preReviewOutput().unverified).toHaveLength(1);
   });
 });

@@ -15,6 +15,7 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
+import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
@@ -726,6 +727,12 @@ function Attempt({
           />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
+            {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
+            {run.prePrReviews.length > 0 && (
+              <BodyPart key="pre-pr-review">
+                <PrePrReviews reviews={run.prePrReviews} />
+              </BodyPart>
+            )}
             {failure !== undefined && (
               <BodyPart key="failure">
                 <div className="flex flex-col gap-3">
@@ -823,7 +830,7 @@ function QueuedAttempt({
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
  * 止まりの回には、エージェントの最後の文を作業ログで読むリンクを、1行置く(`stopMessageLinkOf`)。
- * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。
+ * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。PR 前のレビューの記録を持つ回も、結果を出すので、開ける(`PrePrReviews`)。
  * 修正の実行の回には、回数の後ろに「修正」の印を置き、開くと、頼まれたこと(「依頼の内容」)を段階の並びの上に出す。
  * 実行を始めていない修正依頼があれば、一番上に、その回を足す(「修正待ち」)。回数は、実行の回数に続ける。
  * PR を閉じた回は、見出しの下に、閉じた理由を選ぶ並びを置く。

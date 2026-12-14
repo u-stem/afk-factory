@@ -169,6 +169,7 @@ import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
+import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
@@ -680,9 +681,11 @@ const agentRunner = createClaudeRunner({
 });
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
+const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
+  prePrReviews: prePrReviewRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
@@ -1492,6 +1495,7 @@ const apiUseCases: ApiUseCases = {
     posts: replyPostStore,
     reviewPosts: reviewPostStore,
     handoffs: reviewHandoffStore,
+    prePrReviews: prePrReviewRepository,
     fixRereviews: fixRereviewStore,
     findingFixes: findingFixProgress,
     fixRereviewWaits,

@@ -19,6 +19,14 @@ import {
   type UntrustedPart,
 } from "@/server/domain/untrusted-text";
 
+/** レビューで見る点と、挙げる指摘の基準の行。PR のレビューと、PR 前のレビューが、同じ基準で読むために共有する。 */
+export const REVIEW_ASPECTS_LINE =
+  "- 見るのは、動作の誤り、見落とされた場合分け、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです。好みの指摘は避け、直す理由を言えるものだけを挙げてください。";
+
+/** 見つけた点を、後の報告のために覚えさせる行。 */
+export const REVIEW_REMEMBER_LINE =
+  "- 見つけた点は、ファイルのパスと行を覚えておいてください。後で、報告を頼みます。確かめていないことは、確かめていないと分かるように覚えておいてください。";
+
 // 前のレビューの結果を、頼みに写す長さの上限(コードポイント)。
 const PREVIOUS_REVIEW_MAX = 12_000;
 
@@ -46,8 +54,8 @@ export function reviewPrompt(input: {
     "- 読むだけです。ファイルを書き換えないでください。コミットしないでください。push も、PR へのコメントも、ブランチの切り替えもしないでください。あなたは、GitHub に何も書けません。結果は、ファクトリーが扱います。",
     `- 作業のフォルダは、PR の先頭のコミット(${input.headSha})を取り出したものです。ファイルは、Read、Grep、Glob で読めます。`,
     `- PR の題、説明、変更したファイル、差分、会話は、\`afk-github\` の道具(\`mcp__afk-github__get_pull_request\`、\`mcp__afk-github__get_pull_request_diff\`)で、PR #${input.pullRequestNumber} を読んでください。差分は、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
-    "- 見るのは、動作の誤り、見落とされた場合分け、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです。好みの指摘は避け、直す理由を言えるものだけを挙げてください。",
-    "- 見つけた点は、ファイルのパスと行を覚えておいてください。後で、報告を頼みます。確かめていないことは、確かめていないと分かるように覚えておいてください。",
+    REVIEW_ASPECTS_LINE,
+    REVIEW_REMEMBER_LINE,
     "- 指示にある、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ参照を続けて書かない決まりは、あなたが文を書くときの決まりです。レビューの基準にしません。",
     "- ファクトリーが作った PR の本文には、`Closes #12` のような、Issue を閉じる行があります。ファクトリーが足した行です。指摘しないでください。",
     ...(input.mode === "executing"
@@ -99,6 +107,63 @@ export const REVIEW_EXECUTE_CONTINUE_PROMPT =
   "コードを動かして確かめる作業は一時停止していました。止まったところから、続けてください。ファイルを書き換えないでください。コミットも push もしないでください。";
 
 /**
+ * レビュー報告の、見る範囲の呼び方。指摘の場所の欄の説明に入れる。
+ *
+ * - `whole`: 範囲ぜんたいへの指摘の呼び方(「PR 全体」)
+ * - `examples`: 範囲ぜんたいへの指摘の例
+ * - `lines`: 行番号が、何のファイルの行かの言い方
+ */
+type ReportScope = {
+  readonly whole: string;
+  readonly examples: string;
+  readonly lines: string;
+};
+
+// PR のレビューの範囲。
+const PULL_REQUEST_SCOPE: ReportScope = {
+  whole: "PR 全体",
+  examples: "設計、方針、PR の分け方、足りないテスト全般など",
+  lines: "PR の先頭のコミットのファイルの行番号",
+};
+
+/**
+ * レビュー報告の欄の決まりを書いた行を作る。概要、指摘(場所、印、題、本文)、確かめていないことの順である。
+ *
+ * 指摘の印(`must`、`imo`、`nits`、`q`)の定義と、欄の長さと件数は、ここに1つだけ持つ。
+ * PR のレビューの報告(`reviewReportPrompt`)と、PR 前のレビューの報告が、同じ決まりで書かせるために共有する。
+ * 書き方の決まり(GitHub に書く文のこと)と、全体の長さの上限は、含めない。呼ぶ側が足す。
+ *
+ * @param scope 指摘の場所の欄の説明に入れる、範囲の呼び方。
+ * @returns 行の並び。
+ */
+export function reviewReportFieldLines(scope: ReportScope): readonly string[] {
+  const limits = REVIEW_REPORT_LIMITS;
+  return [
+    `- \`summary\`(概要): 何を読み、全体としてどう見たかを、${limits.summary} 文字までで書いてください。必須です。指摘が1件もないときは、そう書いてください。`,
+    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings} 件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
+    `  - \`path\`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、${scope.whole}への指摘(${scope.examples})は、\`null\` にしてください。パスを作らないでください。`,
+    `  - \`line\`: 指摘する行です。${scope.lines}で、1 以上の整数にしてください。ファイル全体への指摘と、\`path\` が \`null\` の指摘は、\`null\` にしてください。`,
+    "  - `label`: 指摘の印です。次の4つのどれか1つにしてください。",
+    "    - `must`: マージの前に、直さなければならない点です。壊れる、安全でない、データを失う、決まりに反する、あなたならマージしない本物の欠陥、のどれかです。",
+    "    - `imo`: あなたが、変更か別の案を勧める点です。決めるのは、書いた側です。",
+    "    - `nits`: 小さな点です。名前、綴り、書き方などで、マージを止めません。",
+    "    - `q`: 質問です。答えが出るまで、直しは求めません。コードを読んでも、動かしても、あなたが決められなかったことだけを、質問にしてください。直してほしい点を、質問の形で書かないでください。",
+    "  - 指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
+    `  - \`title\`(${limits.findingTitle} 文字まで)は短い見出し、\`body\`(${limits.findingBody} 文字まで)は、何が起きるかと、直し方です。\`title\` は、1行の文にしてください。`,
+    `- \`unverified\`(確かめていないこと): 確かめられなかったことを、${limits.unverified} 件まで、1件1行で書いてください(${limits.unverifiedItem} 文字まで)。なければ空にしてください。`,
+  ];
+}
+
+/**
+ * レビュー報告の、全体の長さの上限を書いた行。
+ *
+ * @returns 上限と、超えたときの扱い。
+ */
+export function reviewReportTotalLine(): string {
+  return `- 全部を合わせて ${REVIEW_REPORT_LIMITS.total} 文字までです。超えた分は、後ろから切られます。`;
+}
+
+/**
  * レビュー報告を書くよう頼む文を作る。
  *
  * 道具を渡さずに、レビューの続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
@@ -120,7 +185,6 @@ export function reviewReportPrompt(
   },
   nextNonce: () => string,
 ): string {
-  const limits = REVIEW_REPORT_LIMITS;
   const fenced =
     input.stopReason === null
       ? undefined
@@ -150,21 +214,10 @@ export function reviewReportPrompt(
             "- コードは、動かしていません。動かさないと確かめられない点は、確かめていないこととして書いてください。",
           ]),
     "- 言葉は、PR が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
-    `- \`summary\`(概要): 何を読み、全体としてどう見たかを、${limits.summary} 文字までで書いてください。必須です。指摘が1件もないときは、そう書いてください。`,
-    `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings} 件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
-    "  - `path`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、PR 全体への指摘(設計、方針、PR の分け方、足りないテスト全般など)は、`null` にしてください。パスを作らないでください。",
-    "  - `line`: 指摘する行です。PR の先頭のコミットのファイルの行番号で、1 以上の整数にしてください。ファイル全体への指摘と、`path` が `null` の指摘は、`null` にしてください。",
-    "  - `label`: 指摘の印です。次の4つのどれか1つにしてください。",
-    "    - `must`: マージの前に、直さなければならない点です。壊れる、安全でない、データを失う、決まりに反する、あなたならマージしない本物の欠陥、のどれかです。",
-    "    - `imo`: あなたが、変更か別の案を勧める点です。決めるのは、書いた側です。",
-    "    - `nits`: 小さな点です。名前、綴り、書き方などで、マージを止めません。",
-    "    - `q`: 質問です。答えが出るまで、直しは求めません。コードを読んでも、動かしても、あなたが決められなかったことだけを、質問にしてください。直してほしい点を、質問の形で書かないでください。",
-    "  - 指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
-    `  - \`title\`(${limits.findingTitle} 文字まで)は短い見出し、\`body\`(${limits.findingBody} 文字まで)は、何が起きるかと、直し方です。\`title\` は、1行の文にしてください。`,
-    `- \`unverified\`(確かめていないこと): 確かめられなかったことを、${limits.unverified} 件まで、1件1行で書いてください(${limits.unverifiedItem} 文字まで)。なければ空にしてください。`,
+    ...reviewReportFieldLines(PULL_REQUEST_SCOPE),
     ...postMarkdownGuide("`summary`、`body`、`unverified`"),
     ...SUGGESTION_GUIDE,
-    `- 全部を合わせて ${limits.total} 文字までです。超えた分は、後ろから切られます。`,
+    reviewReportTotalLine(),
     ...(fenced === undefined
       ? []
       : [

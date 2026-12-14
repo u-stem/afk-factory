@@ -43,6 +43,7 @@ import {
   parseFilters,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
+  PRE_PR_REVIEW_RUNS_PATH,
   PRODUCT_DONE_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
@@ -98,6 +99,7 @@ const IDS = {
   ciFilesItem: "0190-ci-files",
   setupItem: "0190-setup",
   conflictItem: "0190-conflict",
+  prePrReviewItem: "0190-pre-pr-review",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
@@ -136,8 +138,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 516 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(516);
+  test("takes 524 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(524);
   });
 
   test("never takes the same shot twice", () => {
@@ -368,6 +370,13 @@ describe("buildScenarios", () => {
     expect(shots.map((s) => s.width)).toEqual([1280, 1280]);
   });
 
+  test("shoots the opened review before the pull request at every width and theme", () => {
+    const shots = buildScenarios({ path: PRE_PR_REVIEW_RUNS_PATH }).filter(
+      (s) => s.opener === "pre-pr-review-open",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the opened outline only at the width of a phone", () => {
     const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
       (s) => s.opener === "outline-open",
@@ -439,7 +448,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(502);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(510);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -467,6 +476,7 @@ describe("resolvePath", () => {
     [NO_PUSH_RUNS_PATH, "/items/0190-no-push/runs"],
     [SETUP_RUNS_PATH, "/items/0190-setup/runs"],
     [CONFLICT_RUNS_PATH, "/items/0190-conflict/runs"],
+    [PRE_PR_REVIEW_RUNS_PATH, "/items/0190-pre-pr-review/runs"],
     [STORE_PATH, "/products/0190-store"],
     [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],

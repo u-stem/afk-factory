@@ -52,6 +52,13 @@ export const SETUP_RUNS_PATH = "/items/:setup-id/runs";
  */
 export const CONFLICT_RUNS_PATH = "/items/:conflict-id/runs";
 
+/**
+ * PR を作る前に、変更をレビューされた、確認待ちの項目の、状況のタブの置き場のパス。回の中の「PR 前のレビュー」の1行と、指摘の一覧を撮る。
+ *
+ * 見本の流れが、設定の「PR 前のレビュー」を入れた間に、この項目だけを流す。
+ */
+export const PRE_PR_REVIEW_RUNS_PATH = "/items/:pre-pr-review-id/runs";
+
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、状況のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
 export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
 
@@ -274,6 +281,7 @@ const PATHS = [
   NO_PUSH_RUNS_PATH,
   SETUP_RUNS_PATH,
   CONFLICT_RUNS_PATH,
+  PRE_PR_REVIEW_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
@@ -377,6 +385,7 @@ export type SeededIds = {
   readonly noPushItem: string;
   readonly setupItem: string;
   readonly conflictItem: string;
+  readonly prePrReviewItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
@@ -440,6 +449,7 @@ export type SeededIds = {
  * - `log-open-tool`: 作業ログのタブで、閉じている起動の区切りをすべて開き、最初の道具の行(Grep)を開く
  * - `log-open-section`: 作業ログのタブで、最初の起動の区切り(実装)を開く。区切りは初めは閉じているので、開いた区切りの中の行と、エラーの道具の呼び出しの印が写る
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
+ * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -470,6 +480,7 @@ export type Opener =
   | "log-open-tool"
   | "log-open-section"
   | "stop-message-link"
+  | "pre-pr-review-open"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last"
@@ -519,6 +530,8 @@ const OPENER_PAGES: readonly (readonly [
   ["log-open-section", AWAITING_INPUT_LOG_PATH, undefined],
   // 状況のタブの止まりの回のリンクを押して、作業ログのタブの最後の文に着いた位置を撮る。広い幅だけで足りる。
   ["stop-message-link", NO_CHANGE_DONE_RUNS_PATH, [1280]],
+  // PR 前のレビューの指摘の一覧と、最初の指摘の本文を開く。
+  ["pre-pr-review-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
@@ -697,6 +710,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.setupItem}/runs`;
     case CONFLICT_RUNS_PATH:
       return `/items/${ids.conflictItem}/runs`;
+    case PRE_PR_REVIEW_RUNS_PATH:
+      return `/items/${ids.prePrReviewItem}/runs`;
     case CI_FILES_RUNS_PATH:
       return `/items/${ids.ciFilesItem}/runs`;
     case FAILED_RUNS_PATH:

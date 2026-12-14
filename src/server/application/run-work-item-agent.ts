@@ -45,7 +45,7 @@ const FAILURE_KINDS = {
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
- * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。フックは切る(`AgentRequest.readOnly`)。
+ * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  *
  * @param deps エージェントと、利用の上限の記録先。
@@ -69,6 +69,8 @@ function createAgentSession(
     readonly onWorkCompleted: (resultText: string) => void;
     /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
     readonly projectNames?: readonly string[];
+    /** 真なら、`read` の起動に、MCP サーバーを1つも渡さない。主のセッションのほかに持つセッションが、GitHub も読まずに、ファイルだけを読むため。 */
+    readonly withoutMcp?: boolean;
     /** 起動の名前の既定。省くと、起動する時点の実行の段階を使う。役割を持つセッションが、主のセッションの起動と見分けるために渡す。 */
     readonly launchLabel?: LaunchLabel;
     /** 読む起動が、読んだ場所の確かめを残す先。レビューの実行だけが残し、ほかの実行は何もしない関数を渡す。 */
@@ -83,7 +85,7 @@ function createAgentSession(
   const start = async (
     request: Pick<
       AgentRequest,
-      "prompt" | "expected" | "jsonSchema" | "readOnly"
+      "prompt" | "expected" | "jsonSchema" | "readOnly" | "readableFiles"
     >,
     label?: LaunchLabel,
   ) => {
@@ -152,13 +154,22 @@ function createAgentSession(
       return outcome;
     },
     // 読むだけの起動の文は、`onWorkCompleted` に渡さない。入力待ちの止まりに残す文は、作業の起動のものだけである。
-    read: (prompt) =>
-      start({
+    read: (prompt, readableFiles) => {
+      const expected = readOnlyExpected(
+        extensions.expected,
+        input.projectNames,
+      );
+      return start({
         prompt,
-        expected: readOnlyExpected(extensions.expected, input.projectNames),
+        expected:
+          input.withoutMcp === true
+            ? { ...expected, mcpServers: [] }
+            : expected,
         jsonSchema: null,
         readOnly: true,
-      }),
+        readableFiles,
+      });
+    },
     answer: (prompt, jsonSchema, label) =>
       start(
         {
@@ -180,7 +191,8 @@ function createAgentSession(
  * 役割を持つセッションは、`usage.openSession` が数える、別のセッションで始める。
  * 主のセッションの文脈も、ID も、続けない。
  * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文は、主のセッションのものだけである。
- * 読んだ場所の確かめ(`reads`)も、主のセッションのものだけである。
+ * 読んだ場所の確かめは、実行の記録(`reads`)には、主のセッションのものだけを書く。役割を持つセッションの確かめは、`SecondarySessionOptions.onReadAudit` で、呼ぶ側に渡す。
+ * 役割を持つセッションの `read` は、MCP サーバーを渡さない。
  * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
  *
  * @param deps エージェントと、利用の上限の記録先。
@@ -204,7 +216,12 @@ export function createAgentSessions(
         usage: input.usage.openSession(role, options),
         launchLabel: launchLabelOfRole(role),
         onWorkCompleted: () => {},
-        reads: { begin: () => {}, end: () => {} },
+        withoutMcp: true,
+        // 確かめは、実行の記録には書かない。呼ぶ側が決めた受け口に渡す。
+        reads: {
+          begin: () => {},
+          end: (audit) => options?.onReadAudit?.(audit),
+        },
       }),
   };
 }

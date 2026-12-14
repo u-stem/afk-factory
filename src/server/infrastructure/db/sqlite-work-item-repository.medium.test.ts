@@ -23,6 +23,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -1008,6 +1009,39 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT run_id FROM run_sessions`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the pre-PR reviews of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqlitePrePrReviewRepository(db).record({
+        runId: `run-of-${id}`,
+        headSha: "a".repeat(40),
+        outcome: "skipped",
+        reason: "empty_diff",
+        report: null,
+        costUsd: 0,
+        activeMs: 0,
+        outsideReadCount: 0,
+        createdAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM pre_pr_reviews`)).toEqual([
       ["run-of-alive"],
     ]);
   });

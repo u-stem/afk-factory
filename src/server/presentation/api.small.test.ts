@@ -106,6 +106,7 @@ const LISTED_RUN: ListedRun = {
   continuesInputRequest: null,
   reviewPost: null,
   handoff: null,
+  prePrReviews: [],
   changeRequest: null,
 };
 
@@ -4491,6 +4492,7 @@ describe("GET /api/factory", () => {
           pullRequestReviewPosting: false,
           reviewDraft: "others",
           reviewFindingFix: true,
+          prePrReview: false,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -4800,6 +4802,11 @@ describe("PATCH /api/factory/settings", () => {
       '{"reviewFindingFix":"yes"}',
       [{ field: "reviewFindingFix", code: "invalid_type" }],
     ],
+    [
+      "wrong type for prePrReview",
+      '{"prePrReview":"yes"}',
+      [{ field: "prePrReview", code: "invalid_type" }],
+    ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
     const result = await send(
@@ -4880,6 +4887,7 @@ describe("GET /api/work-items/:id/runs", () => {
             handoff: null,
             findingFixes: [],
             fixRereview: null,
+            prePrReviews: [],
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -4895,6 +4903,111 @@ describe("GET /api/work-items/:id/runs", () => {
           },
         ],
       },
+    });
+  });
+
+  describe("the pre-PR reviews", () => {
+    const CREATED = new Date("2026-12-04T09:10:00.000Z");
+    const REPORT = {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "Looks fine.",
+      findings: [
+        {
+          path: "src/a.ts",
+          line: 3,
+          label: "must",
+          title: "A title",
+          body: "A body",
+        },
+      ],
+      unverified: ["Did not run it"],
+      headSha: SHA,
+      mode: "read_only",
+      executed: false,
+      unstructured: false,
+      truncated: false,
+    } as const;
+
+    function reviewsOf(prePrReviews: ListedRun["prePrReviews"]) {
+      const useCases = fakeUseCases({
+        listRuns: () => [{ ...LISTED_RUN, prePrReviews }],
+      });
+      return send(useCases, `/api/work-items/${ID}/runs`);
+    }
+
+    test("returns a reviewed record with its report and an ISO time", async () => {
+      const result = await reviewsOf([
+        {
+          runId: RUN_ID,
+          headSha: SHA,
+          outcome: "reviewed",
+          reason: null,
+          report: REPORT,
+          costUsd: 0.75,
+          activeMs: 4000,
+          outsideReadCount: 0,
+          createdAt: CREATED,
+        },
+      ]);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: {
+          items: [
+            {
+              prePrReviews: [
+                {
+                  headSha: SHA,
+                  outcome: "reviewed",
+                  reason: null,
+                  report: REPORT,
+                  costUsd: 0.75,
+                  activeMs: 4000,
+                  createdAt: "2026-12-04T09:10:00.000Z",
+                },
+              ],
+            },
+          ],
+        },
+      });
+    });
+
+    test("returns a skipped record with its reason and no report", async () => {
+      const result = await reviewsOf([
+        {
+          runId: RUN_ID,
+          headSha: SHA,
+          outcome: "skipped",
+          reason: "budget_short",
+          report: null,
+          costUsd: 0,
+          activeMs: 0,
+          outsideReadCount: 0,
+          createdAt: CREATED,
+        },
+      ]);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: {
+          items: [
+            {
+              prePrReviews: [
+                {
+                  headSha: SHA,
+                  outcome: "skipped",
+                  reason: "budget_short",
+                  report: null,
+                  costUsd: 0,
+                  activeMs: 0,
+                  createdAt: "2026-12-04T09:10:00.000Z",
+                },
+              ],
+            },
+          ],
+        },
+      });
     });
   });
 

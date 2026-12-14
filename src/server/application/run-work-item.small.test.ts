@@ -36,7 +36,10 @@ import type {
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { SessionCapReached } from "@/server/application/run-work-item-context";
-import { createFakeRunSessions } from "@/server/application/run-work-item-context.test-support";
+import {
+  createFakePrePrReviews,
+  createFakeRunSessions,
+} from "@/server/application/run-work-item-context.test-support";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -60,6 +63,8 @@ import {
   prTextLeakDetail,
   type PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { FailureKind } from "@/server/domain/run";
 import type {
   WorkItem,
@@ -217,6 +222,9 @@ const PR_OUTPUT = {
   body: "## 何を変えたか\n\n検索",
 };
 
+// エージェントが形に沿って返した、PR 前のレビューの報告。偽の読み方は、この値だけを読める。
+const REVIEW_OUTPUT = { summary: "Reviewed the change." };
+
 const SIGNED_COMMIT = {
   sha: "b".repeat(40),
   message: `feat: add search\n\n${TRAILER}`,
@@ -356,6 +364,8 @@ type Options = {
   parkRefused?: boolean;
   /** 入力待ちにしようとしたときに、保存先が書けず、例外を投げることにする(開いた止まりが残っていた、など)。 */
   parkThrows?: boolean;
+  /** はじめから持つ、PR 前のレビューの記録。省くと、ない。 */
+  prePrReviews?: readonly PrePrReview[];
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
   /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
@@ -464,6 +474,11 @@ function setUp(options: Options = {}) {
     path: undefined,
   });
   const run = options.run === undefined ? RUN : options.run;
+  // 主のセッションのほかのセッションが、実行に書く合計は、実物の保存先と同じく、実行の更新に映す。
+  const runSessions = createFakeRunSessions([], (totals) => {
+    updates.push(totals);
+  });
+  const prePrReviews = createFakePrePrReviews(options.prePrReviews);
   const control = createRunControl();
   // 止めようとしたときに、止められたか。
   const canStop: boolean[] = [];
@@ -508,7 +523,8 @@ function setUp(options: Options = {}) {
       listByWorkItem: () => [],
       targetShas: () => [],
     },
-    runSessions: createFakeRunSessions(),
+    runSessions,
+    prePrReviews,
     inputRequests: {
       findByContinuationRunId: (id) =>
         options.stop?.continuationRunId === id ? options.stop : undefined,
@@ -816,8 +832,25 @@ function setUp(options: Options = {}) {
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
     // 実装の項目は、調査の報告を使わない。
     investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },
-    // この項目の流れは、レビューを使わない。
-    reviewReport: { jsonSchema: "{}", parse: () => undefined },
+    // PR 前のレビューが使う。形に沿った報告は、`REVIEW_OUTPUT` だけである。
+    reviewReport: {
+      jsonSchema: SCHEMA,
+      parse: (value, facts): ReviewReport | undefined =>
+        value === REVIEW_OUTPUT
+          ? {
+              outcome: "reviewed",
+              stopReason: null,
+              summary: "Reviewed the change.",
+              findings: [],
+              unverified: [],
+              headSha: facts.headSha,
+              mode: facts.mode,
+              executed: facts.executed,
+              unstructured: false,
+              truncated: false,
+            }
+          : undefined,
+    },
     reviewTriage: { jsonSchema: "{}", parse: () => undefined },
     pullRequestIntake: {
       findByWorkItem: () => undefined,
@@ -843,6 +876,8 @@ function setUp(options: Options = {}) {
   return {
     start: () => runWorkItem(RUN.id),
     updates,
+    runSessions,
+    prePrReviews,
     parks,
     diffReads,
     latest,
@@ -3931,6 +3966,328 @@ describe("createRunWorkItem", () => {
       expect(world.requests.map((request) => request.jsonSchema)).toEqual([
         null,
       ]);
+    });
+  });
+
+  describe("the review before the pull request", () => {
+    const CHANGE: TreeDiffEntry = {
+      ...fileChange("M", "src/search.ts"),
+      oldOid: null,
+      newOid: null,
+      added: 3,
+      deleted: 1,
+    };
+
+    // 実装、PR 前のレビューの読む起動と報告の起動、PR の文の順に、エージェントが答える。主のセッションと、レビューのセッションの ID は、別である。
+    const REVIEWED_OUTCOMES = [
+      completed({ sessionId: "session-1", totalCostUsd: 1 }),
+      completed({
+        sessionId: "session-pre",
+        totalCostUsd: 0.4,
+        durationMs: 10_000,
+        structuredOutput: undefined,
+      }),
+      completed({
+        sessionId: "session-pre",
+        totalCostUsd: 0.9,
+        durationMs: 5000,
+        structuredOutput: REVIEW_OUTPUT,
+      }),
+      completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+    ];
+
+    const ON = {
+      settings: { prePrReview: true },
+      diff: [CHANGE],
+      outcomes: REVIEWED_OUTCOMES,
+    } satisfies Options;
+
+    test("asks the agent in the order: implement, read, report, pull request text", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.launchLabel,
+          request.readOnly,
+          request.jsonSchema === null ? "text" : "json",
+        ]),
+      ).toEqual([
+        ["implementing", false, "text"],
+        ["pre_reviewing", true, "text"],
+        ["pre_reviewing", false, "json"],
+        ["publishing", false, "json"],
+      ]);
+    });
+
+    test("starts the review in a new session, not in the main one", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.requests[1]?.resumeSessionId).toBeNull();
+    });
+
+    test("continues the session of the review for the report", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.requests[2]?.resumeSessionId).toBe("session-pre");
+    });
+
+    test("resumes the main session for the text of the pull request", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.requests[3]?.resumeSessionId).toBe("session-1");
+    });
+
+    test("gives the review only the tools to read, and the report no tools", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(
+        world.requests.slice(1, 3).map((request) => request.expected.tools),
+      ).toEqual([["Read", "Grep", "Glob"], []]);
+    });
+
+    test("keeps the session id of the run as the main session's", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBe("session-1");
+    });
+
+    test("keeps the session id of the review in its own row", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(
+        world.runSessions.rows().map((row) => [row.role, row.sessionId]),
+      ).toEqual([["pre_review", "session-pre"]]);
+    });
+
+    test("adds the cost of the review to the cost of the run", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.latest().costUsd).toBe(1.5 + 0.9);
+    });
+
+    test("adds the time of the review to the time of the run", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.latest().activeMs).toBe(60_000 + 10_000 + 5000 + 60_000);
+    });
+
+    test("records the review with its own cost and time", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(
+        world.prePrReviews
+          .rows()
+          .map((review) => [
+            review.outcome,
+            review.headSha,
+            review.costUsd,
+            review.activeMs,
+          ]),
+      ).toEqual([["reviewed", SIGNED_COMMIT.sha, 0.9, 15_000]]);
+    });
+
+    test("writes the patch into the run folder, from the start commit", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.cleanups).toContain(
+        `patch ${RUNS_DIR}/run-1/pre-pr-review.patch`,
+      );
+    });
+
+    test("creates the pull request and puts the item in review", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("creates the same pull request as without the review", async () => {
+      const off = setUp();
+      const on = setUp(ON);
+      await off.start();
+      await on.start();
+
+      expect(on.created).toEqual(off.created);
+    });
+
+    test("does not review when the setting is off", async () => {
+      const world = setUp({ ...ON, settings: { prePrReview: false } });
+
+      await world.start();
+
+      expect(world.requests).toHaveLength(2);
+    });
+
+    test("does not review a setup item", async () => {
+      const world = setUp({ ...ON, kind: "setup", files: {} });
+
+      await world.start();
+
+      expect(world.prePrReviews.rows()).toEqual([]);
+    });
+
+    test("skips an empty diff and records it", async () => {
+      const world = setUp({ ...ON, diff: [] });
+
+      await world.start();
+
+      expect(
+        world.prePrReviews
+          .rows()
+          .map((review) => [review.outcome, review.reason]),
+      ).toEqual([["skipped", "empty_diff"]]);
+    });
+
+    test("skips when the budget left cannot hold the review and the pull request text", async () => {
+      const world = setUp({
+        ...ON,
+        settings: { prePrReview: true, budgetUsd: 3 },
+      });
+
+      await world.start();
+
+      expect(
+        world.prePrReviews
+          .rows()
+          .map((review) => [review.outcome, review.reason]),
+      ).toEqual([["skipped", "budget_short"]]);
+    });
+
+    test("still asks for the pull request text after a skipped review", async () => {
+      const world = setUp({
+        ...ON,
+        settings: { prePrReview: true, budgetUsd: 3 },
+      });
+
+      await world.start();
+
+      expect(world.created).toHaveLength(1);
+    });
+
+    test("records a review that the agent could not finish, and creates the pull request", async () => {
+      const world = setUp({
+        ...ON,
+        outcomes: [
+          completed({ sessionId: "session-1", totalCostUsd: 1 }),
+          stopped("error"),
+          completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.prePrReviews.rows().map((review) => review.reason),
+        world.created.length,
+      ]).toEqual([["agent_error"], 1]);
+    });
+
+    test("records a review that used up its own budget as budget_cap", async () => {
+      const world = setUp({
+        ...ON,
+        outcomes: [
+          completed({ sessionId: "session-1", totalCostUsd: 1 }),
+          stopped("budget_exceeded"),
+          completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.prePrReviews.rows().map((review) => review.reason)).toEqual([
+        "budget_cap",
+      ]);
+    });
+
+    test("limits the review to its cap, in the budget and the time given to the agent", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect([
+        world.requests[1]?.budgetUsd,
+        world.requests[1]?.timeoutMs,
+      ]).toEqual([2, 600_000]);
+    });
+
+    test("pauses the run at the usage limit of the review, without a record", async () => {
+      const world = setUp({
+        ...ON,
+        outcomes: [
+          completed({ sessionId: "session-1", totalCostUsd: 1 }),
+          stopped("usage_limited", REJECTED),
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().result,
+        world.latest().pauseReason,
+        world.prePrReviews.rows(),
+      ]).toEqual(["paused", "usage_limit", []]);
+    });
+
+    test("does not review the head again when the run resumes after its record", async () => {
+      const world = setUp({
+        ...ON,
+        run: PUBLISHING,
+        prePrReviews: [
+          {
+            runId: "run-1",
+            headSha: SIGNED_COMMIT.sha,
+            outcome: "skipped",
+            reason: "empty_diff",
+            report: null,
+            costUsd: 0,
+            activeMs: 0,
+            outsideReadCount: 0,
+            createdAt: NOW,
+          },
+        ],
+        outcomes: [completed({ sessionId: "session-0", totalCostUsd: 2.5 })],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
+        "publishing",
+      ]);
+    });
+
+    test("does not review when it uses a pull request that a previous flow opened", async () => {
+      const world = setUp({
+        ...ON,
+        run: PUBLISHING,
+        openPullRequest: OPEN_PR,
+      });
+
+      await world.start();
+
+      expect(world.prePrReviews.rows()).toEqual([]);
     });
   });
 

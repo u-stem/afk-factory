@@ -42,9 +42,17 @@ export type AgentRequest = {
    * 読むだけの起動か。
    *
    * 真なら、MCP の設定は、GitHub を読むサーバーだけの設定のファイル(`MCP_READ_ONLY_FILE`)から渡し、フックはすべて切る。
+   * `expected.mcpServers` が空なら、MCP の設定を渡さない(`--strict-mcp-config` だけが残り、どのサーバーもつながらない)。
    * 渡す道具は、呼ぶ側が `expected.tools` で絞る。
    */
   readonly readOnly: boolean;
+  /**
+   * 読むだけの起動で、読んだ場所の確かめ(`ReadAudit`)が、作業のフォルダの中とみなす、外のファイル。
+   *
+   * 実行が自分で書いたファイル(PR 前のレビューに渡す patch)を、外を読んだ数に入れないために使う。ファイルそのものだけで、同じフォルダの別のファイルは含まない。
+   * 省くと、作業のフォルダの中だけが、中である。
+   */
+  readonly readableFiles?: readonly string[] | undefined;
   /** エージェントの出力を追記するファイルの絶対パス。フォルダは先にあること。 */
   readonly logFile: string;
   /**

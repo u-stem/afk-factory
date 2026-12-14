@@ -14,6 +14,7 @@ import {
   githubPullRequests,
   improvementProposals,
   inputRequests,
+  prePrReviews,
   products,
   pullRequestReviewComments,
   pullRequestReviewPosts,
@@ -101,6 +102,22 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "role"]]);
+  });
+
+  test("refers to the runs from the pre-PR reviews", () => {
+    const { foreignKeys } = getTableConfig(prePrReviews);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("keys the pre-PR reviews by the run and the head commit, the run first", () => {
+    const { primaryKeys } = getTableConfig(prePrReviews);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["run_id", "head_sha"]]);
   });
 
   test("refers to the work items from the improvement proposals", () => {

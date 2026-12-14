@@ -66,10 +66,14 @@ beforeEach(() => {
   unknownTypes = [];
 });
 
-function newAuditor(cwd = work) {
-  return createReadAuditor(cwd, (name) => {
-    unknownTypes.push(name);
-  });
+function newAuditor(cwd = work, readableFiles: readonly string[] = []) {
+  return createReadAuditor(
+    cwd,
+    (name) => {
+      unknownTypes.push(name);
+    },
+    readableFiles,
+  );
 }
 
 // 1回の呼び出しと、その結果を数えた結果。
@@ -183,6 +187,52 @@ describe("createReadAuditor", () => {
     ],
   ])("counts %s as outside", (_case, name, input) => {
     expect(audit(name, input())).toEqual(OUTSIDE);
+  });
+
+  describe("with a file that is allowed to be read outside the worktree", () => {
+    function auditAllowed(name: string, input: unknown) {
+      const auditor = newAuditor(work, [join(outside, "token.txt")]);
+      const id = `call-${(nextId += 1)}`;
+      auditor.observe(call(name, input, id));
+      auditor.observe(answer(id));
+      return auditor.result();
+    }
+
+    test("counts a read of that file as confined", () => {
+      expect(
+        auditAllowed("Read", { file_path: join(outside, "token.txt") }),
+      ).toEqual(CONFINED);
+    });
+
+    test("counts a read of that file through a link as confined", () => {
+      expect(
+        auditAllowed("Read", {
+          file_path: join(work, "link-to-outside", "token.txt"),
+        }),
+      ).toEqual(CONFINED);
+    });
+
+    test("still counts a read of another file in the same folder as outside", () => {
+      expect(
+        auditAllowed("Read", { file_path: join(outside, "other.txt") }),
+      ).toEqual(OUTSIDE);
+    });
+
+    test("ignores an allowed file whose place cannot be decided, and still counts another read as outside", () => {
+      const auditor = newAuditor(work, [join(folder, "loop", "x")]);
+      auditor.observe(
+        call("Read", { file_path: join(outside, "other.txt") }, "call-loop"),
+      );
+      auditor.observe(answer("call-loop"));
+
+      expect(auditor.result()).toEqual(OUTSIDE);
+    });
+
+    test("still counts a search of the folder of that file as outside", () => {
+      expect(auditAllowed("Grep", { pattern: "x", path: outside })).toEqual(
+        OUTSIDE,
+      );
+    });
   });
 
   test.each([

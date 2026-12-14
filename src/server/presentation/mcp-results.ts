@@ -8,6 +8,10 @@ import {
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
 import { FINDING_OUTCOMES } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
+import {
+  PRE_PR_REVIEW_OUTCOMES,
+  PRE_PR_REVIEW_REASONS,
+} from "@/server/domain/pre-pr-review";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
@@ -136,6 +140,18 @@ export const runRecord = z.object({
   originRunId: z.string().nullable(),
   // レビューの実行の、GitHub への投稿の状態を表す語だけ。投稿の理由、URL、読んだ場所の確かめは返さない。記録がなければ null。
   reviewPostState: z.enum(REVIEW_POST_STATES).nullable(),
+  // PR 前のレビューの記録。結果の語と、理由の語と、印ごとの指摘の数と、費用だけを返す。指摘と概要の文は、エージェントが書いた文なので、返さない。記録した順で、新しいものが最後。
+  prePrReviews: z.array(
+    z.object({
+      outcome: z.enum(PRE_PR_REVIEW_OUTCOMES),
+      reason: z.enum(PRE_PR_REVIEW_REASONS).nullable(),
+      costUsd: z.number(),
+      // レビューした記録だけが持つ。それ以外は null。
+      findingCounts: z
+        .object({ must: count, imo: count, nits: count, q: count })
+        .nullable(),
+    }),
+  ),
   // push した変更の大きさと、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
   changeSummary: z
     .object({

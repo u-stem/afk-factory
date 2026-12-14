@@ -46,6 +46,12 @@ export type FactorySettings = {
    * 入れても、GitHub には何も書かず、ほかの人の PR の指摘も渡さない。切る操作も、利用者の側の MCP の入口には出さない。
    */
   readonly reviewFindingFix: boolean;
+  /**
+   * true なら、PR を作る実装の実行が、PR を作る前に、自分の変更を新しいセッションでレビューし、結果を記録する。
+   * 記録するだけで、PR にも実行の結果にも影響しない。「PR のレビュー」(`pullRequestReview`)とは独立で、切れていても働く。
+   * 費用がかかるので、既定は false。切る操作と入れる操作は、利用者の側の MCP の入口には出さない。
+   */
+  readonly prePrReview: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -69,6 +75,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   pullRequestReviewPosting: false,
   reviewDraft: "others",
   reviewFindingFix: true,
+  prePrReview: false,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -99,6 +106,7 @@ const BOOLEAN_FIELDS = [
   "pullRequestReview",
   "pullRequestReviewPosting",
   "reviewFindingFix",
+  "prePrReview",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // ラベルの接頭辞の項目。

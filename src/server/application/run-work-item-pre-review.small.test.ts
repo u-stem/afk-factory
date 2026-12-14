@@ -1,0 +1,1003 @@
+import { describe, expect, test } from "bun:test";
+
+import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
+import type { RunSession } from "@/server/application/ports/run-session-repository";
+import { RunStopped } from "@/server/application/run-control";
+import {
+  type AgentSession,
+  type RunContext,
+  RunFailure,
+  RunPaused,
+  type SecondarySessionOptions,
+  SessionCapReached,
+  UsageLimitReached,
+} from "@/server/application/run-work-item-context";
+import {
+  createFakePrePrReviews,
+  createFakeRunSessions,
+  fakeContext,
+  HEAD,
+  NO_GIT,
+  START,
+} from "@/server/application/run-work-item-context.test-support";
+import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  PRE_PR_REVIEW_LIMITS,
+  type PrePrReview,
+} from "@/server/domain/pre-pr-review";
+import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { WorkItemKind } from "@/server/domain/work-item";
+
+const NOW = new Date("2026-12-09T09:00:00.000Z");
+const OTHER_HEAD = "d".repeat(40);
+
+const ENTRY: TreeDiffEntry = {
+  status: "M",
+  path: "src/a.ts",
+  oldMode: "100644",
+  newMode: "100644",
+  oldOid: null,
+  newOid: null,
+  added: 1,
+  deleted: 0,
+};
+
+const REPORT: ReviewReport = {
+  outcome: "reviewed",
+  stopReason: null,
+  summary: "Looks fine.",
+  findings: [],
+  unverified: [],
+  headSha: HEAD,
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
+
+// 完了した起動の結果。中身は使わない。
+const COMPLETED = {
+  kind: "completed",
+  sessionId: "session-x",
+  totalCostUsd: 0,
+  resultText: "done",
+  structuredOutput: { ok: true },
+  durationMs: 0,
+  rateLimit: null,
+} as const;
+
+type Options = {
+  /** 設定の「PR 前のレビュー」。省くと入。 */
+  readonly on?: boolean;
+  readonly kind?: WorkItemKind;
+  /** 実行の金額の残り(米ドル)。省くと、十分。数でなく Error なら、残りを数えるものが、その失敗を投げる。 */
+  readonly budgetLeft?: number | Error;
+  readonly timeLeft?: number | Error;
+  readonly initial?: readonly PrePrReview[];
+  readonly roleRow?: RunSession;
+  /** 報告を頼む起動ごとの答え。省くと、形に沿った報告を返す。 */
+  readonly answers?: readonly (
+    { readonly structured: unknown } | { readonly throws: Error }
+  )[];
+  readonly readThrows?: Error;
+  readonly patchThrows?: Error;
+  /** 報告を頼む起動が、役割の行に足す金額と時間。 */
+  readonly spend?: { readonly costUsd: number; readonly activeMs: number };
+  /** 報告を頼む起動が、足した後に、一時停止や中止で中断するか。 */
+  readonly interrupt?: boolean;
+  /** 起動が、渡された上限に達したら、`SessionCapReached` を投げるか。実際の数えるものと同じ働きにする。 */
+  readonly enforceCap?: boolean;
+  /** 読む起動が知らせる、作業のフォルダの外を読んだ数。省くと、確かめが得られなかった起動になる。 */
+  readonly outside?: number;
+  readonly stopBeforePatch?: boolean;
+};
+
+function setUp(options: Options = {}) {
+  const reviews = createFakePrePrReviews(options.initial);
+  const sessions = createFakeRunSessions(
+    options.roleRow === undefined ? [] : [options.roleRow],
+  );
+  const calls: string[] = [];
+  const opened: {
+    role: SecondarySessionRole;
+    options: SecondarySessionOptions | undefined;
+  }[] = [];
+  const prompts: string[] = [];
+  const readable: (readonly string[] | undefined)[] = [];
+  const patches: { path: string; sha: string; file: string }[] = [];
+  const logged: string[] = [];
+  const parsed: unknown[] = [];
+  let ask = 0;
+  // 実行の途中で、起動ごとの足す分と中断を変えられるように、変えられる入れ物に持つ。
+  const plan = {
+    spend: options.spend,
+    interrupt: options.interrupt ?? false,
+  };
+  const checkCap = () => {
+    const budget = opened.at(-1)?.options?.cap?.budgetUsd;
+    const row = sessions.rows()[0];
+    if (!options.enforceCap || budget === undefined || row === undefined) {
+      return;
+    }
+    if (row.costUsd >= budget) {
+      throw new SessionCapReached("pre_review", "budget", "cap");
+    }
+  };
+  const session: AgentSession = {
+    work: () => {
+      throw new Error("the pre-PR review must not call work");
+    },
+    read: async (prompt, readableFiles) => {
+      calls.push("read");
+      prompts.push(prompt);
+      readable.push(readableFiles);
+      opened.at(-1)?.options?.onReadAudit?.(
+        options.outside === undefined
+          ? undefined
+          : {
+              reads: 1,
+              matched: 1,
+              outside: options.outside,
+              unconfirmed: 0,
+              unknown: 0,
+            },
+      );
+      if (options.readThrows !== undefined) throw options.readThrows;
+      checkCap();
+      return COMPLETED;
+    },
+    answer: async (prompt) => {
+      calls.push("answer");
+      prompts.push(prompt);
+      const planned = options.answers?.[ask] ?? { structured: { ok: true } };
+      ask += 1;
+      if ("throws" in planned) throw planned.throws;
+      checkCap();
+      if (plan.spend !== undefined) {
+        const row = sessions.rows()[0];
+        sessions.save({
+          runId: "run-1",
+          role: "pre_review",
+          sessionId: "s",
+          settledCostUsd: row?.settledCostUsd ?? 0,
+          costUsd: (row?.costUsd ?? 0) + plan.spend.costUsd,
+          activeMs: (row?.activeMs ?? 0) + plan.spend.activeMs,
+        });
+      }
+      checkCap();
+      if (plan.interrupt) throw new RunStopped();
+      return { ...COMPLETED, structuredOutput: planned.structured };
+    },
+  };
+  const base = fakeContext(NOW, {
+    item: { ...fakeContext(NOW).item, kind: options.kind ?? "feature" },
+    usage: {
+      ...fakeContext(NOW).usage,
+      budgetLeft: () => {
+        if (options.budgetLeft instanceof Error) throw options.budgetLeft;
+        return options.budgetLeft ?? 100;
+      },
+      timeLeft: () => {
+        if (options.timeLeft instanceof Error) throw options.timeLeft;
+        return options.timeLeft ?? 100 * 60_000;
+      },
+    },
+    secondarySession: (role, sessionOptions) => {
+      opened.push({ role, options: sessionOptions });
+      return session;
+    },
+    deps: {
+      settings: {
+        get: () => ({
+          ...DEFAULT_FACTORY_SETTINGS,
+          prePrReview: options.on ?? true,
+        }),
+      },
+      prePrReviews: reviews,
+      runSessions: sessions,
+      git: {
+        ...NO_GIT,
+        writePatch: async (path, sha, file) => {
+          calls.push("writePatch");
+          patches.push({ path, sha, file });
+          if (options.patchThrows !== undefined) throw options.patchThrows;
+        },
+      },
+      reviewReport: {
+        jsonSchema: '{"type":"object"}',
+        parse: (value, facts) => {
+          parsed.push(facts);
+          return value !== null &&
+            typeof value === "object" &&
+            "ok" in value &&
+            value.ok === true
+            ? { ...REPORT, headSha: facts.headSha }
+            : undefined;
+        },
+      },
+      logError: (message, error) => {
+        logged.push(`${message} ${String(error)}`);
+      },
+    },
+  });
+  const context: RunContext = options.stopBeforePatch
+    ? {
+        ...base,
+        stop: {
+          ...base.stop,
+          check: () => {
+            throw new RunStopped();
+          },
+        },
+      }
+    : base;
+  return {
+    run: (head = HEAD, diff: readonly TreeDiffEntry[] | undefined = [ENTRY]) =>
+      reviewBeforePullRequest(context, head, diff),
+    reviews,
+    sessions,
+    calls,
+    opened,
+    prompts,
+    readable,
+    plan,
+    patches,
+    logged,
+    parsed,
+  };
+}
+
+// 役割の行。まだ記録していない分を含む、役割の合計。
+function roleRowOf(costUsd: number, activeMs: number): RunSession {
+  return {
+    runId: "run-1",
+    role: "pre_review",
+    sessionId: "old",
+    costUsd,
+    settledCostUsd: 0,
+    activeMs,
+  };
+}
+
+// 別の先頭のコミットの、レビューした記録。
+function recordOf(
+  headSha: string,
+  costUsd: number,
+  activeMs: number,
+): PrePrReview {
+  return {
+    runId: "run-1",
+    headSha,
+    outcome: "reviewed",
+    reason: null,
+    report: { ...REPORT, headSha },
+    costUsd,
+    activeMs,
+    outsideReadCount: 0,
+    createdAt: NOW,
+  };
+}
+
+async function thrown(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+}
+
+describe("reviewBeforePullRequest", () => {
+  describe("when it runs", () => {
+    test("records a reviewed result with the report", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.reviews.rows()).toEqual([
+        {
+          runId: "run-1",
+          headSha: HEAD,
+          outcome: "reviewed",
+          reason: null,
+          report: REPORT,
+          costUsd: 0,
+          activeMs: 0,
+          outsideReadCount: 0,
+          createdAt: NOW,
+        },
+      ]);
+    });
+
+    test("writes the patch of the change since the start the diff was counted from, into the run folder", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.patches).toEqual([
+        {
+          path: "/data/runs/run-1/worktree",
+          sha: START,
+          file: "/data/runs/run-1/pre-pr-review.patch",
+        },
+      ]);
+    });
+
+    test("writes the patch before it opens the session", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.calls).toEqual(["writePatch", "read", "answer"]);
+    });
+
+    test("gives the reader the patch file, the commit and the item text", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "/data/runs/run-1/pre-pr-review.patch",
+      );
+    });
+
+    test("opens the session with the role of the pre-PR review", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.opened.map((one) => one.role)).toEqual(["pre_review"]);
+    });
+
+    test("opens the session fresh, so that it never continues an earlier review", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.opened[0]?.options?.fresh).toBe(true);
+    });
+
+    test("caps the session at the cap of the review", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.opened[0]?.options?.cap).toEqual({
+        budgetUsd: PRE_PR_REVIEW_LIMITS.capUsd,
+        timeMs: PRE_PR_REVIEW_LIMITS.capMs,
+      });
+    });
+
+    test("gives the review the whole cap on top of what earlier records of the run spent", async () => {
+      const world = setUp({
+        initial: [recordOf(OTHER_HEAD, 1.5, 120_000)],
+        roleRow: roleRowOf(1.5, 120_000),
+      });
+
+      await world.run();
+
+      expect(world.opened[0]?.options?.cap).toEqual({
+        budgetUsd: 1.5 + PRE_PR_REVIEW_LIMITS.capUsd,
+        timeMs: 120_000 + PRE_PR_REVIEW_LIMITS.capMs,
+      });
+    });
+
+    test("does not add what an interrupted entry spent without a record to the cap", async () => {
+      const world = setUp({ roleRow: roleRowOf(1.5, 120_000) });
+
+      await world.run();
+
+      expect(world.opened[0]?.options?.cap).toEqual({
+        budgetUsd: PRE_PR_REVIEW_LIMITS.capUsd,
+        timeMs: PRE_PR_REVIEW_LIMITS.capMs,
+      });
+    });
+
+    test("gives every entry the same cap after interrupted entries, so that the review is bounded by one cap", async () => {
+      const world = setUp({
+        spend: { costUsd: 1, activeMs: 60_000 },
+        interrupt: true,
+      });
+      await thrown(world.run());
+      await thrown(world.run());
+      await thrown(world.run());
+
+      expect(world.opened.map((one) => one.options?.cap)).toEqual([
+        { budgetUsd: 2, timeMs: PRE_PR_REVIEW_LIMITS.capMs },
+        { budgetUsd: 2, timeMs: PRE_PR_REVIEW_LIMITS.capMs },
+        { budgetUsd: 2, timeMs: PRE_PR_REVIEW_LIMITS.capMs },
+      ]);
+    });
+
+    test("ends the third entry at the cap that two interrupted entries already used up", async () => {
+      const world = setUp({
+        enforceCap: true,
+        spend: { costUsd: 0.9, activeMs: 60_000 },
+        interrupt: true,
+      });
+      await thrown(world.run());
+      await thrown(world.run());
+      world.plan.interrupt = false;
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "budget_cap",
+      ]);
+    });
+
+    test("records the whole spend of the interrupted entries on the record that ends the review", async () => {
+      const world = setUp({
+        spend: { costUsd: 1, activeMs: 60_000 },
+        interrupt: true,
+      });
+      await thrown(world.run());
+      world.plan.interrupt = false;
+      world.plan.spend = { costUsd: 0.5, activeMs: 1000 };
+
+      await world.run();
+
+      expect(
+        world.reviews.rows().map((one) => [one.costUsd, one.activeMs]),
+      ).toEqual([[1.5, 61_000]]);
+    });
+
+    test("parses the report as the one of a read-only review that did not run the code", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.parsed).toEqual([
+        { headSha: HEAD, mode: "read_only", executed: false, stopReason: null },
+      ]);
+    });
+
+    test("records the cost and the time of this review on top of the earlier records", async () => {
+      const world = setUp({
+        initial: [recordOf(OTHER_HEAD, 1, 1000)],
+        roleRow: roleRowOf(1, 1000),
+        spend: { costUsd: 0.75, activeMs: 4000 },
+      });
+
+      await world.run();
+
+      expect(
+        world.reviews
+          .rows()
+          .map((one) => [one.headSha, one.costUsd, one.activeMs]),
+      ).toEqual([
+        [OTHER_HEAD, 1, 1000],
+        [HEAD, 0.75, 4000],
+      ]);
+    });
+
+    test("asks once more for a report that was malformed, then records it", async () => {
+      const world = setUp({
+        answers: [{ structured: "garbage" }, { structured: { ok: true } }],
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
+        "reviewed",
+      ]);
+    });
+
+    test("says that the previous answer was malformed in the second ask", async () => {
+      const world = setUp({
+        answers: [{ structured: "garbage" }, { structured: { ok: true } }],
+      });
+
+      await world.run();
+
+      expect(world.prompts[2]).toContain(
+        "前の答えは、決まった形ではありませんでした。",
+      );
+    });
+  });
+
+  describe("when it does not run", () => {
+    test("does nothing when the setting is off", async () => {
+      const world = setUp({ on: false });
+
+      await world.run();
+
+      expect(world.reviews.rows()).toEqual([]);
+    });
+
+    test("does not open a session when the setting is off", async () => {
+      const world = setUp({ on: false });
+
+      await world.run();
+
+      expect(world.opened).toEqual([]);
+    });
+
+    test.each<WorkItemKind>(["investigation", "review", "setup"])(
+      "does nothing for the flow of a %s item",
+      async (kind) => {
+        const world = setUp({ kind });
+
+        await world.run();
+
+        expect(world.reviews.rows()).toEqual([]);
+      },
+    );
+
+    test.each<WorkItemKind>(["feature", "bug", "chore"])(
+      "reviews the flow of a %s item",
+      async (kind) => {
+        const world = setUp({ kind });
+
+        await world.run();
+
+        expect(world.reviews.rows()).toHaveLength(1);
+      },
+    );
+
+    test("does nothing when the run already has a record for the head", async () => {
+      const record: PrePrReview = {
+        runId: "run-1",
+        headSha: HEAD,
+        outcome: "skipped",
+        reason: "empty_diff",
+        report: null,
+        costUsd: 0,
+        activeMs: 0,
+        outsideReadCount: 0,
+        createdAt: NOW,
+      };
+      const world = setUp({ initial: [record] });
+
+      await world.run();
+
+      expect(world.reviews.rows()).toEqual([record]);
+    });
+
+    test("does not open a session when the run already has a record for the head", async () => {
+      const world = setUp({
+        initial: [
+          {
+            runId: "run-1",
+            headSha: HEAD,
+            outcome: "failed",
+            reason: "no_report",
+            report: null,
+            costUsd: 0,
+            activeMs: 0,
+            outsideReadCount: 0,
+            createdAt: NOW,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.opened).toEqual([]);
+    });
+
+    test("reviews a new head after a record for another head, and keeps the old record", async () => {
+      const world = setUp({
+        initial: [
+          {
+            runId: "run-1",
+            headSha: OTHER_HEAD,
+            outcome: "failed",
+            reason: "no_report",
+            report: null,
+            costUsd: 0,
+            activeMs: 0,
+            outsideReadCount: 0,
+            createdAt: NOW,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.headSha)).toEqual([
+        OTHER_HEAD,
+        HEAD,
+      ]);
+    });
+
+    test("does not mistake a record of another run for its own", async () => {
+      const world = setUp({
+        initial: [
+          {
+            runId: "run-2",
+            headSha: HEAD,
+            outcome: "skipped",
+            reason: "empty_diff",
+            report: null,
+            costUsd: 0,
+            activeMs: 0,
+            outsideReadCount: 0,
+            createdAt: NOW,
+          },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.runId)).toEqual([
+        "run-2",
+        "run-1",
+      ]);
+    });
+  });
+
+  describe("when it skips", () => {
+    test("records an empty diff as skipped with its reason, at no cost", async () => {
+      const world = setUp();
+
+      await world.run(HEAD, []);
+
+      expect(
+        world.reviews
+          .rows()
+          .map((one) => [one.outcome, one.reason, one.costUsd, one.activeMs]),
+      ).toEqual([["skipped", "empty_diff", 0, 0]]);
+    });
+
+    test("does not write a patch or open a session for an empty diff", async () => {
+      const world = setUp();
+
+      await world.run(HEAD, []);
+
+      expect(world.calls).toEqual([]);
+    });
+
+    test("does not skip a diff that could not be read, and tries the patch", async () => {
+      const world = setUp();
+
+      await world.run(HEAD, undefined);
+
+      expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
+        "reviewed",
+      ]);
+    });
+
+    test("skips when the budget left is under the cap and the reserve", async () => {
+      const world = setUp({ budgetLeft: 2.49 });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "budget_short",
+      ]);
+    });
+
+    test("skips when the time left is under the cap and the reserve", async () => {
+      const world = setUp({ timeLeft: 15 * 60_000 - 1 });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "time_short",
+      ]);
+    });
+
+    test("reviews when the budget and the time left are exactly the cap and the reserve", async () => {
+      const world = setUp({ budgetLeft: 2.5, timeLeft: 15 * 60_000 });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
+        "reviewed",
+      ]);
+    });
+
+    test("skips when the run has used up its budget, instead of failing the run", async () => {
+      const world = setUp({
+        budgetLeft: new RunFailure("budget_exceeded", "used up"),
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "budget_short",
+      ]);
+    });
+
+    test("skips when the run has used up its time, instead of failing the run", async () => {
+      const world = setUp({
+        timeLeft: new RunFailure("time_exceeded", "used up"),
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "time_short",
+      ]);
+    });
+
+    test("lets an error that is not a failure of the run go through", async () => {
+      const world = setUp({ budgetLeft: new Error("broken") });
+
+      expect(await thrown(world.run())).toEqual(new Error("broken"));
+    });
+  });
+
+  describe("when it fails", () => {
+    test("records diff_unreadable when the patch cannot be written, and opens no session", async () => {
+      const world = setUp({ patchThrows: new Error("git failed") });
+
+      await world.run();
+
+      expect(
+        world.reviews.rows().map((one) => [one.outcome, one.reason]),
+      ).toEqual([["failed", "diff_unreadable"]]);
+    });
+
+    test("opens no session when the patch cannot be written", async () => {
+      const world = setUp({ patchThrows: new Error("git failed") });
+
+      await world.run();
+
+      expect(world.opened).toEqual([]);
+    });
+
+    test("logs why the patch could not be written", async () => {
+      const world = setUp({ patchThrows: new Error("git failed") });
+
+      await world.run();
+
+      expect(world.logged).toEqual([
+        "Failed to write the patch for the pre-PR review of run run-1: Error: git failed",
+      ]);
+    });
+
+    test("lets a stop through when the patch failed because the run was stopped", async () => {
+      const world = setUp({
+        patchThrows: new Error("killed"),
+        stopBeforePatch: true,
+      });
+
+      expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+    });
+
+    test("records no_report when two answers are malformed, with no fallback text", async () => {
+      const world = setUp({
+        answers: [{ structured: "garbage" }, { structured: 3 }],
+      });
+
+      await world.run();
+
+      expect(
+        world.reviews
+          .rows()
+          .map((one) => [one.outcome, one.reason, one.report]),
+      ).toEqual([["failed", "no_report", null]]);
+    });
+
+    test("asks only twice for a report", async () => {
+      const world = setUp({
+        answers: [{ structured: "garbage" }, { structured: 3 }],
+      });
+
+      await world.run();
+
+      expect(world.calls).toEqual(["writePatch", "read", "answer", "answer"]);
+    });
+
+    test("records budget_cap when the session used up the budget it was given", async () => {
+      const world = setUp({
+        readThrows: new SessionCapReached("pre_review", "budget", "cap"),
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "budget_cap",
+      ]);
+    });
+
+    test("records time_cap when the session used up the time it was given", async () => {
+      const world = setUp({
+        answers: [
+          { throws: new SessionCapReached("pre_review", "time", "cap") },
+        ],
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.reason)).toEqual([
+        "time_cap",
+      ]);
+    });
+
+    test.each([
+      ["budget_exceeded", "run_limit"],
+      ["time_exceeded", "run_limit"],
+      ["agent_error", "agent_error"],
+      ["extension_mismatch", "extension_mismatch"],
+    ] as const)(
+      "records a %s failure of the run as %s",
+      async (kind, reason) => {
+        const world = setUp({ readThrows: new RunFailure(kind, "detail") });
+
+        await world.run();
+
+        expect(world.reviews.rows().map((one) => one.reason)).toEqual([reason]);
+      },
+    );
+
+    test("records the cost the failed review spent before it failed", async () => {
+      const world = setUp({
+        spend: { costUsd: 1.25, activeMs: 9000 },
+        answers: [{ throws: new RunFailure("agent_error", "x") }],
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.costUsd)).toEqual([0]);
+    });
+
+    test("records the cost that a failed review spent after a malformed answer", async () => {
+      const world = setUp({
+        spend: { costUsd: 1.25, activeMs: 9000 },
+        answers: [{ structured: "garbage" }, { structured: 3 }],
+      });
+
+      await world.run();
+
+      expect(
+        world.reviews.rows().map((one) => [one.costUsd, one.activeMs]),
+      ).toEqual([[2.5, 18_000]]);
+    });
+
+    test("logs the reason and the kind of a failure, not the text of the agent", async () => {
+      const world = setUp({
+        readThrows: new RunFailure("agent_error", "SECRET agent text"),
+      });
+
+      await world.run();
+
+      expect(world.logged).toEqual([
+        "The pre-PR review of run run-1 did not finish: reason=agent_error kind=agent_error",
+      ]);
+    });
+
+    test("logs the kind of a failure of the run that is mapped to run_limit", async () => {
+      const world = setUp({
+        readThrows: new RunFailure("budget_exceeded", "SECRET agent text"),
+      });
+
+      await world.run();
+
+      expect(world.logged).toEqual([
+        "The pre-PR review of run run-1 did not finish: reason=run_limit kind=budget_exceeded",
+      ]);
+    });
+
+    test("logs the mismatches of an extension, which the factory writes itself", async () => {
+      const world = setUp({
+        readThrows: new RunFailure("extension_mismatch", "file changed"),
+      });
+
+      await world.run();
+
+      expect(world.logged).toEqual([
+        "The pre-PR review of run run-1 did not finish: reason=extension_mismatch kind=extension_mismatch detail=file changed",
+      ]);
+    });
+
+    test("logs the reason of a cap, which has no kind", async () => {
+      const world = setUp({
+        readThrows: new SessionCapReached("pre_review", "time", "cap"),
+      });
+
+      await world.run();
+
+      expect(world.logged).toEqual([
+        "The pre-PR review of run run-1 did not finish: reason=time_cap",
+      ]);
+    });
+  });
+
+  describe("reads outside the worktree", () => {
+    test("lets the reader read the patch file that is outside the worktree", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.readable).toEqual([
+        ["/data/runs/run-1/pre-pr-review.patch"],
+      ]);
+    });
+
+    test("records the number of reads outside the worktree", async () => {
+      const world = setUp({ outside: 3 });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outsideReadCount)).toEqual([
+        3,
+      ]);
+    });
+
+    test("records zero when the audit did not reach the run", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outsideReadCount)).toEqual([
+        0,
+      ]);
+    });
+
+    test("records the number of reads outside the worktree of a review that failed", async () => {
+      const world = setUp({
+        outside: 2,
+        readThrows: new RunFailure("agent_error", "x"),
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outsideReadCount)).toEqual([
+        2,
+      ]);
+    });
+
+    test("logs only the number of the reads outside the worktree", async () => {
+      const world = setUp({ outside: 2 });
+
+      await world.run();
+
+      expect(world.logged).toEqual([
+        "The pre-PR review of run run-1 read outside the worktree: 2",
+      ]);
+    });
+
+    test("logs nothing when nothing was read outside the worktree", async () => {
+      const world = setUp({ outside: 0 });
+
+      await world.run();
+
+      expect(world.logged).toEqual([]);
+    });
+
+    test("records zero for a review that was skipped", async () => {
+      const world = setUp();
+
+      await world.run(HEAD, []);
+
+      expect(world.reviews.rows().map((one) => one.outsideReadCount)).toEqual([
+        0,
+      ]);
+    });
+  });
+
+  describe("signals that stop the run", () => {
+    test.each([
+      ["a stop", new RunStopped()],
+      ["a pause before the push", new RunPaused(HEAD)],
+      ["the usage limit", new UsageLimitReached(null)],
+    ])("lets %s through", async (_name, error) => {
+      const world = setUp({ readThrows: error });
+
+      expect(await thrown(world.run())).toBe(error);
+    });
+
+    test("records nothing when a signal goes through, so that the next entry reviews again", async () => {
+      const world = setUp({ readThrows: new RunStopped() });
+      await thrown(world.run());
+
+      expect(world.reviews.rows()).toEqual([]);
+    });
+
+    test("reviews again at the next entry after a signal", async () => {
+      const world = setUp({
+        answers: [{ throws: new UsageLimitReached(null) }],
+      });
+      await thrown(world.run());
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
+        "reviewed",
+      ]);
+    });
+  });
+});

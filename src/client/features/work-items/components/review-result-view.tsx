@@ -135,16 +135,18 @@ type FindingFix = Run["findingFixes"][number];
 function FindingMeta({
   finding,
   fix,
+  whole,
 }: {
   finding: ReviewFinding;
   fix: FindingFix | undefined;
+  whole: string | undefined;
 }) {
   return (
     <>
       {finding.path === null ? (
-        <span className="font-sans">{findingLocationText(finding)}</span>
+        <span className="font-sans">{findingLocationText(finding, whole)}</span>
       ) : (
-        <PathText text={findingLocationText(finding)} />
+        <PathText text={findingLocationText(finding, whole)} />
       )}
       <MetaItem>
         <span className="font-sans font-medium text-foreground">
@@ -200,14 +202,17 @@ function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
 // 開く矢印は右端に置き、いつも見せる(状況のタブの回と同じ)。行の字の位置を動かさない。開く先のない行には、矢印を出さない。
 // フォーカスの輪は、行の内側に描く(`ring-inset`)。外の箱に切られないため。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
-function CompactFinding({
+export function CompactFinding({
   finding,
   fix,
+  whole,
   open,
   onToggle,
 }: {
   finding: ReviewFinding;
   fix: FindingFix | undefined;
+  /** パスのない指摘の場所の言葉。省くと「PR 全体」(`findingLocationText`)。 */
+  whole?: string | undefined;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -215,7 +220,7 @@ function CompactFinding({
   const heading = (
     <>
       <span className="block font-mono text-xs/5 text-muted-foreground">
-        <FindingMeta finding={finding} fix={fix} />
+        <FindingMeta finding={finding} fix={fix} whole={whole} />
       </span>
       {finding.title !== "" && (
         <span className="mt-0.5 block text-[15px]/6 font-medium text-pretty wrap-anywhere text-foreground">
@@ -276,6 +281,26 @@ function CompactFinding({
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+/**
+ * 「確かめていないこと」の項目の並び。項目は、エージェントが書いた文なので、Markdown として出す。
+ *
+ * @param props `items` は、確かめていないことの項目。
+ */
+export function UnverifiedList({ items }: { items: readonly string[] }) {
+  return (
+    <ul className="space-y-2">
+      {items.map((item, index) => (
+        <li
+          key={`${index}-${item}`}
+          className="relative pl-4 before:absolute before:top-[.8em] before:left-0.5 before:size-1 before:rounded-full before:bg-muted-foreground"
+        >
+          <AgentMarkdown source={item} headingBase={4} size="item" />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -391,7 +416,11 @@ export const ReviewResultView = memo(
                       ) : (
                         <>
                           <p className="font-mono text-xs/5 text-muted-foreground">
-                            <FindingMeta finding={finding} fix={fix} />
+                            <FindingMeta
+                              finding={finding}
+                              fix={fix}
+                              whole={undefined}
+                            />
                           </p>
                           {finding.title !== "" && (
                             <h3
@@ -419,16 +448,7 @@ export const ReviewResultView = memo(
         )}
         {!compact && report.unverified.length > 0 && (
           <Section id="review-unverified" title="確かめていないこと">
-            <ul className="space-y-2">
-              {report.unverified.map((item, index) => (
-                <li
-                  key={`${index}-${item}`}
-                  className="relative pl-4 before:absolute before:top-[.8em] before:left-0.5 before:size-1 before:rounded-full before:bg-muted-foreground"
-                >
-                  <AgentMarkdown source={item} headingBase={4} size="item" />
-                </li>
-              ))}
-            </ul>
+            <UnverifiedList items={report.unverified} />
           </Section>
         )}
         {report.truncated && (

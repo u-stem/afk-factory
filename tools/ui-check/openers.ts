@@ -328,6 +328,19 @@ async function openOutline(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 状況のタブの回の「PR 前のレビュー」の行を押して、指摘の一覧を開き、最初の指摘の行を押して、本文も開く。高さの動きが終わるまで待つ。
+// 行の文言は、`src/shared/pre-pr-review-text.ts` の `PRE_PR_REVIEW_LABEL` で始まる。最初の指摘の題は、`pre-review-fixtures.ts` の見本の1件目である。
+async function openPrePrReview(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button[aria-controls]", "PR 前のレビュー");
+  await Bun.sleep(MOTION_SETTLE_MS);
+  await clickWithText(
+    view,
+    "button[aria-controls]",
+    "価格のない商品が、先頭に並んでしまう",
+  );
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 作業ログの、最初の起動の区切り(実装)の見出しを押して、開く。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
 async function openFirstLogSection(view: Bun.WebView): Promise<void> {
   await clickWithText(
@@ -497,6 +510,9 @@ export async function performOpener(
       return;
     case "stop-message-link":
       await pressStopMessageLink(view);
+      return;
+    case "pre-pr-review-open":
+      await openPrePrReview(view);
       return;
     case "outline-open":
       await openOutline(view);

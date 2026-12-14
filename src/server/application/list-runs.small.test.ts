@@ -19,6 +19,7 @@ import {
 import type { FixRereviewWaitReason } from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -160,6 +161,7 @@ function listRuns(
       findRequestable: () => candidate,
     },
     handoffs: { listByWorkItem: () => new Map() },
+    prePrReviews: { listByWorkItem: () => new Map() },
     fixRereviews: { listByWorkItem: () => fixRereviews },
     findingFixes: { findingsOf: () => [] },
     fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
@@ -190,6 +192,7 @@ describe("createListRuns and the findings that were handed off", () => {
             ? new Map()
             : new Map([[RUN.id, { outcome, findingCount: 1, decidedAt: NOW }]]),
       },
+      prePrReviews: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: {
         findingsOf: (runId) =>
@@ -298,6 +301,7 @@ describe("createListRuns", () => {
         handoff: null,
         findingFixes: [],
         fixRereview: null,
+        prePrReviews: [],
       },
     ]);
   });
@@ -316,6 +320,7 @@ describe("createListRuns", () => {
         findRequestable: () => undefined,
       },
       handoffs: { listByWorkItem: () => new Map() },
+      prePrReviews: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -878,5 +883,60 @@ describe("createListRuns", () => {
         },
       );
     });
+  });
+});
+
+describe("createListRuns and the pre-PR reviews", () => {
+  const SKIPPED: PrePrReview = {
+    runId: "run-1",
+    headSha: "a".repeat(40),
+    outcome: "skipped",
+    reason: "empty_diff",
+    report: null,
+    costUsd: 0,
+    activeMs: 0,
+    outsideReadCount: 0,
+    createdAt: NOW,
+  };
+
+  function reviewsOf(reviews: ReadonlyMap<string, readonly PrePrReview[]>) {
+    return createListRuns({
+      runs: {
+        listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
+        closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
+      },
+      changeRequests: { listStartedByWorkItem: () => [] },
+      posts: { listByWorkItem: () => [] },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
+      handoffs: { listByWorkItem: () => new Map() },
+      prePrReviews: { listByWorkItem: () => reviews },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      findingFixes: { findingsOf: () => [] },
+      fixRereviewWaits: { reasonOf: () => undefined },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      inputRequests: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
+    })("item-1");
+  }
+
+  test("adds the records of a run to that run", () => {
+    expect(
+      reviewsOf(new Map([["run-1", [SKIPPED]]]))?.map(
+        (run) => run.prePrReviews,
+      ),
+    ).toEqual([[SKIPPED], []]);
+  });
+
+  test("keeps the order of the records, the newest last", () => {
+    const later: PrePrReview = { ...SKIPPED, headSha: "b".repeat(40) };
+
+    expect(
+      reviewsOf(new Map([["run-1", [SKIPPED, later]]]))?.[0]?.prePrReviews,
+    ).toEqual([SKIPPED, later]);
   });
 });

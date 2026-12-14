@@ -9,6 +9,7 @@ import { RunPaused } from "@/server/application/run-work-item-context";
 import {
   BASE,
   BRANCH,
+  createFakePrePrReviews,
   fakeContext,
   HEAD,
   NO_GIT,
@@ -21,6 +22,7 @@ import {
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import type { TreeChange } from "@/server/domain/ci-files";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 const SIGNED = { sha: HEAD, message: `feat: add search\n\n${TRAILER}` };
@@ -45,6 +47,17 @@ function counted(
 ): TreeDiffEntry {
   return { ...change(path), oldOid: null, newOid: null, added, deleted };
 }
+
+// 完了した起動の結果。中身は使わない。
+const COMPLETED = {
+  kind: "completed",
+  sessionId: "session-x",
+  totalCostUsd: 0,
+  resultText: "done",
+  structuredOutput: {},
+  durationMs: 0,
+  rateLimit: null,
+} as const;
 
 const WORKFLOW = change(".github/workflows/ci.yml");
 const MANIFEST = change("package.json");
@@ -72,6 +85,8 @@ type Options = {
   readonly reusedBody?: string;
   /** 範囲のコミットのメッセージ。省くと、末尾の行だけのコミット1つ。 */
   readonly messages?: readonly string[];
+  /** PR 前のレビューを入れる。レビューのセッションの起動と、パッチの書き込みは、`order` に残す。 */
+  readonly review?: true;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -87,11 +102,52 @@ function setUp(options: Options = {}) {
   const messageReads: { from: string; to: string }[] = [];
   const rewritten: string[] = [];
   const written: (readonly TreeChange[])[] = [];
+  const prePrReviews = createFakePrePrReviews();
   const base = fakeContext(NOW, {
     base: options.base ?? BASE,
+    usage: {
+      ...fakeContext(NOW).usage,
+      budgetLeft: () => 100,
+      timeLeft: () => 100 * 60_000,
+    },
+    secondarySession: () => ({
+      work: () => {
+        throw new Error("the pre-PR review must not call work");
+      },
+      read: async () => {
+        order.push("review");
+        return COMPLETED;
+      },
+      answer: async () => COMPLETED,
+    }),
     deps: {
+      settings: {
+        get: () => ({
+          ...DEFAULT_FACTORY_SETTINGS,
+          prePrReview: options.review === true,
+        }),
+      },
+      prePrReviews,
+      reviewReport: {
+        jsonSchema: "{}",
+        parse: (_value, facts) => ({
+          outcome: "reviewed",
+          stopReason: null,
+          summary: "ok",
+          findings: [],
+          unverified: [],
+          headSha: facts.headSha,
+          mode: facts.mode,
+          executed: facts.executed,
+          unstructured: false,
+          truncated: false,
+        }),
+      },
       git: {
         ...NO_GIT,
+        writePatch: async () => {
+          order.push("patch");
+        },
         changesSince: async (_path, from) => {
           diffFrom.push(from);
           return options.changes?.[from] ?? [];
@@ -203,6 +259,7 @@ function setUp(options: Options = {}) {
         };
   const run = () =>
     publish(context, VERIFIED, async (changes) => {
+      if (options.review === true) order.push("text");
       written.push(changes);
       return {
         title: options.title ?? TEXT.title,
@@ -222,6 +279,7 @@ function setUp(options: Options = {}) {
     written,
     messageReads,
     rewritten,
+    prePrReviews,
   };
 }
 
@@ -359,6 +417,73 @@ describe("publish", () => {
 
       expect(world.diffFrom).toEqual([START]);
     });
+  });
+});
+
+describe("the review before the pull request", () => {
+  const CHANGED = { [START]: [counted("src/a.ts", 1, 0)] };
+
+  test("reviews after the leak scan and the checks before the push, and before the text of the pull request", async () => {
+    const world = setUp({ review: true, counts: CHANGED });
+
+    await world.run();
+
+    expect(world.order.filter((step) => step !== "treeDiff")).toEqual([
+      "patch",
+      "review",
+      "text",
+      "branchHead",
+      "push",
+    ]);
+  });
+
+  test("records the review of the verified head", async () => {
+    const world = setUp({ review: true, counts: CHANGED });
+
+    await world.run();
+
+    expect(
+      world.prePrReviews
+        .rows()
+        .map((review) => [review.headSha, review.outcome]),
+    ).toEqual([[HEAD, "reviewed"]]);
+  });
+
+  test("does not review when the setting is off", async () => {
+    const world = setUp({ counts: CHANGED });
+
+    await world.run();
+
+    expect(world.prePrReviews.rows()).toEqual([]);
+  });
+
+  test("does not review before a pause for the CI files, which stops before the text too", async () => {
+    const world = setUp({
+      review: true,
+      counts: CHANGED,
+      changes: { [BASE]: [WORKFLOW] },
+    });
+    await thrown(world.run());
+
+    expect(world.prePrReviews.rows()).toEqual([]);
+  });
+
+  test("does not review when it reuses the pull request of a previous flow", async () => {
+    const world = setUp({ review: true, counts: CHANGED, reusedBody: "body" });
+
+    await world.run();
+
+    expect(world.prePrReviews.rows()).toEqual([]);
+  });
+
+  test("hands the same diff that it read for the summary to the review", async () => {
+    const world = setUp({ review: true });
+
+    await world.run();
+
+    expect(world.prePrReviews.rows().map((review) => review.reason)).toEqual([
+      "empty_diff",
+    ]);
   });
 });
 

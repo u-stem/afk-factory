@@ -13,6 +13,7 @@ import {
   RunPaused,
   setPhase,
 } from "@/server/application/run-work-item-context";
+import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import { prTextPrompt } from "@/server/application/run-work-item-prompts";
 import {
   committedShas,
@@ -69,6 +70,8 @@ const REPOSITORY_TEMPLATES = [
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
+ * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、設定が入っていれば、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
+ * 記録するだけで、PR の文も、この後の流れも、変えない。使う PR があるときは、しない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
  * push するのは、検証した HEAD のコミット。人の確認が要る変更の印も、そのコミットまでの変更から決める。
@@ -135,6 +138,11 @@ export async function publish(
   );
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
+  // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
+  // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
+  if (existing === undefined) {
+    await reviewBeforePullRequest(context, verified.head, counted);
+  }
   const target: Target =
     existing === undefined
       ? await newTarget(context, () => writeText(changes))
