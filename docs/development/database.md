@@ -1505,6 +1505,7 @@
 | `pull_request_review_posting`    | integer | レビューの結果を GitHub に書くか。NOT NULL。0 か 1。既定値 0                             |
 | `review_draft`                   | text    | レビューの書き方。NOT NULL。`all`、`others`、`none`。既定値 `others`                     |
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
+| `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -1519,6 +1520,7 @@
   - `pull_request_review_posting`
   - `review_draft`
   - `review_finding_fix`
+  - `pre_pr_review`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 
@@ -1560,6 +1562,42 @@
 - 部分 UNIQUE インデックスの条件（`where`）には、値を埋め込まない
   - drizzle-kit は SQL の文だけを取り、埋め込んだ値を捨てるため
 
+### pre_pr_reviews
+
+| 列           | 型      | 意味                                                                                            |
+| ------------ | ------- | ----------------------------------------------------------------------------------------------- |
+| `run_id`     | text    | NOT NULL。レビューした実行。`runs.id` への外部キー。主キーの1つ目                               |
+| `head_sha`   | text    | NOT NULL。レビューした、検証済みのコミット。主キーの2つ目                                       |
+| `outcome`    | text    | NOT NULL。結果。`reviewed`（レビューした）、`failed`（終えられなかった）、`skipped`（見送った） |
+| `reason`     | text    | 失敗か見送りの理由。`reviewed` の行は NULL                                                      |
+| `report`     | text    | レビュー報告の JSON 文字列。`reviewed` の行だけが持つ。ほかは NULL                              |
+| `cost_usd`   | real    | NOT NULL。このレビューが使った金額（米ドル）。見送った行は 0                                    |
+| `active_ms`  | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
+| `created_at` | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
+
+- PR を作る前のレビュー（[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」）の記録を持つ
+  - 記録するだけで、ファクトリーの動きは変えない
+- 主キーは `(run_id, head_sha)` である
+  - 実行ごとに、検証済みのコミットごとに1行を持つ
+  - 同じコミットの記録は、足さない
+    - 一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため
+  - 実行がコミットを直した後は、新しいコミットの行を足す
+    - 前のコミットの行は、残す
+  - 先頭の `run_id` が外部キーの子の列を兼ねる
+    - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+- `outcome` と `reason` の値は、domain が決める
+  - 値の定数は、`src/server/domain/pre-pr-review.ts` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+- `report` の形は、domain の `ReviewReport` である
+  - 読み戻すときに、厳密な形で確かめる（`parseStoredReviewReport`）
+  - 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の記録として読む
+    - ほかの記録と一覧を、読めなくしないため
+- `cost_usd` と `active_ms` は、このレビューだけの分である
+  - 役割のセッション（`run_sessions` の `pre_review`）の値の、レビューの前後の差である
+  - 同じ役割の値は、始め直しても足し続けるので、差を取る
+  - 実行の合計（`runs.cost_usd` と `runs.active_ms`）には、すでに含まれる
+- 画面と `afkctl` が、実行ごとに、記録した順（`created_at`、同じ時刻なら足した順）に読む
+
 ## 削除
 
 - 作業項目は論理削除にする
@@ -1575,7 +1613,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の15個を、この順に消す
+  - 消すときは先にその項目の次の16個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -1589,6 +1627,7 @@
     - 指摘を渡す判断（`review_handoffs`）
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
+    - PR 前のレビューの記録（`pre_pr_reviews`）
     - 実行（`runs`）
     - 改善の提案の元の失敗（`improvement_proposals`）
   - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
@@ -1617,6 +1656,7 @@
     - 指摘を渡す判断が、実行を指す
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す
+    - PR 前のレビューの記録が、実行を指す
     - 実行が、作業項目を指す
     - 改善の提案の元の失敗が、作業項目を指す
   - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない

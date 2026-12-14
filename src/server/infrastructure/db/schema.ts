@@ -307,6 +307,38 @@ export const runSessions = sqliteTable(
   ],
 );
 
+// PR 前のレビューの記録。PR を作る実装の実行が、PR を作る前に、検証済みのコミットを新しいセッションでレビューしたときに足す。
+// 記録するだけで、ファクトリーの動きは変えない。実行ごと、検証済みのコミットごとに1行である。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const prePrReviews = sqliteTable(
+  "pre_pr_reviews",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // レビューした、検証済みのコミット。
+    headSha: text("head_sha").notNull(),
+    // 結果。値は domain が決め(`PRE_PR_REVIEW_OUTCOMES`)、CHECK を付けない(同上)。
+    outcome: text("outcome").notNull(),
+    // 失敗か見送りの理由。値は domain が決める(`pre-pr-review.ts`)。レビューした行は NULL。
+    reason: text("reason"),
+    // レビュー報告の JSON 文字列。レビューした行だけが持つ。ほかは NULL。
+    // 形は domain の `ReviewReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReviewReport`)。
+    report: text("report"),
+    // このレビューが使った金額(米ドル)。役割のセッションの費用の、レビューの前後の差。見送った行は 0。
+    costUsd: real("cost_usd").notNull(),
+    // このレビューが使った時間(ミリ秒)。同じく前後の差。見送った行は 0。
+    activeMs: integer("active_ms").notNull(),
+    // 記録した時刻。UTC のミリ秒。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 実行ごとに、検証済みのコミットごとに1つ。外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.headSha] }),
+  ],
+);
+
 // 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
 // 作業項目の状態の列は、今の値の写しとして残す。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
