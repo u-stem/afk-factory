@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   emptyMetrics,
   metrics,
+  prePrReviewMetrics,
 } from "@/client/features/stats/lib/metrics.test-support";
 import { NO_VALUE } from "@/client/features/stats/lib/stat-format";
 import {
@@ -323,16 +324,19 @@ describe("pullRequestDetails", () => {
 });
 
 describe("reviewDetails", () => {
-  test("has a left column of the reviews and the outcomes of the findings", () => {
+  test("has a left column of the reviews, the outcomes of the findings and the pre-PR reviews", () => {
     expect(reviewDetails(metrics())[0]?.map((group) => group.title)).toEqual([
       "レビュー",
       "指摘の結果",
+      "PR 前のレビュー",
     ]);
   });
 
-  test("has a right column of the findings", () => {
+  test("has a right column of the findings, the findings of the pre-PR reviews and the agreement", () => {
     expect(reviewDetails(metrics())[1]?.map((group) => group.title)).toEqual([
       "指摘",
+      "PR 前のレビューの指摘",
+      "PR 前と PR 後の突き合わせ",
     ]);
   });
 
@@ -510,6 +514,146 @@ describe("reviewDetails of the outcomes of the findings", () => {
 
   test("gives every row its own id", () => {
     const ids = outcomeRows(outcomes()).map((row) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+type PrePr = Metrics["prePrReviews"];
+
+// PR 前のレビューを記録した期間の数字。レビューが5回、終えられなかったものが2回、見送ったものが1回ある。
+function prePr(overrides: Partial<PrePr> = {}): PrePr {
+  return prePrReviewMetrics({
+    outcomeCounts: { reviewed: 5, failed: 2, skipped: 1 },
+    failureReasonCounts: {
+      ...prePrReviewMetrics().failureReasonCounts,
+      budget_cap: 1,
+      no_report: 1,
+    },
+    skipReasonCounts: { empty_diff: 1, budget_short: 0, time_short: 0 },
+    costUsdPerReview: 0.75,
+    findingCounts: { must: 2, imo: 3, nits: 4, q: 1 },
+    findingTotal: 10,
+    withoutFindings: { numerator: 1, denominator: 4 },
+    withMust: { numerator: 2, denominator: 4 },
+    agreement: {
+      pairCount: 12,
+      bothMust: 3,
+      preOnlyMust: 1,
+      postOnlyMust: 2,
+      neitherMust: 6,
+    },
+    ...overrides,
+  });
+}
+
+function prePrGroup(
+  id: string,
+  source: Metrics = metrics({ prePrReviews: prePr() }),
+) {
+  return reviewDetails(source)
+    .flat()
+    .find((group) => group.id === id);
+}
+
+function valuesOf(id: string, source?: Metrics) {
+  return prePrGroup(id, source)?.rows.map((one) => [one.label, one.value]);
+}
+
+describe("reviewDetails of the pre-PR reviews", () => {
+  test("writes the outcomes, the reasons that were used and the cost", () => {
+    expect(valuesOf("prePrReviews")).toEqual([
+      ["PR 前にレビューした", "5"],
+      ["PR 前のレビューを終えられなかった", "2"],
+      ["終えられなかった理由: レビューの金額の上限", "1"],
+      ["終えられなかった理由: 報告が得られない", "1"],
+      ["PR 前のレビューを見送った", "1"],
+      ["見送った理由: 差分が空", "1"],
+      ["PR 前のレビュー1回あたりの費用", "$0.75"],
+    ]);
+  });
+
+  test("leaves out the reasons that were not used", () => {
+    expect(valuesOf("prePrReviews", metrics())).toEqual([
+      ["PR 前にレビューした", "0"],
+      ["PR 前のレビューを終えられなかった", "0"],
+      ["PR 前のレビューを見送った", "0"],
+      ["PR 前のレビュー1回あたりの費用", "—"],
+    ]);
+  });
+
+  test("writes the findings with the base of the ratios first, and every label", () => {
+    expect(valuesOf("prePrFindings")).toEqual([
+      ["PR 前の指摘を数えたレビュー", "4"],
+      ["PR 前の指摘のないレビュー", "1 / 4"],
+      ["PR 前の MUST のあるレビュー", "2 / 4"],
+      ["PR 前の MUST の指摘", "2"],
+      ["PR 前の IMO の指摘", "3"],
+      ["PR 前の NITS の指摘", "4"],
+      ["PR 前の Q の指摘", "1"],
+    ]);
+  });
+
+  test("writes the ratios of the findings by the ratio rule of the screen", () => {
+    const source = metrics({
+      prePrReviews: prePr({
+        withoutFindings: { numerator: 3, denominator: 12 },
+        withMust: { numerator: 8, denominator: 12 },
+      }),
+    });
+
+    expect(valuesOf("prePrFindings", source)?.slice(1, 3)).toEqual([
+      ["PR 前の指摘のないレビュー", "25%（3 / 12）"],
+      ["PR 前の MUST のあるレビュー", "67%（8 / 12）"],
+    ]);
+  });
+
+  test("writes the agreement as the ratios of the pairs, with the count of the pairs first", () => {
+    expect(valuesOf("prePrAgreement")).toEqual([
+      ["PR 前と PR 後の両方をレビューした PR", "12"],
+      ["PR 前も PR 後も MUST あり", "25%（3 / 12）"],
+      ["PR 前だけ MUST あり", "8%（1 / 12）"],
+      ["PR 後だけ MUST あり", "17%（2 / 12）"],
+      ["PR 前も PR 後も MUST なし", "50%（6 / 12）"],
+    ]);
+  });
+
+  test("writes a small number of pairs as counts", () => {
+    const source = metrics({
+      prePrReviews: prePr({
+        agreement: {
+          pairCount: 3,
+          bothMust: 1,
+          preOnlyMust: 0,
+          postOnlyMust: 1,
+          neitherMust: 1,
+        },
+      }),
+    });
+
+    expect(
+      valuesOf("prePrAgreement", source)?.map(([, value]) => value),
+    ).toEqual(["3", "1 / 3", "0 / 3", "1 / 3", "1 / 3"]);
+  });
+
+  test("keeps every row of the agreement without pairs, with dashes", () => {
+    expect(
+      valuesOf("prePrAgreement", metrics())?.map(([, value]) => value),
+    ).toEqual(["0", "—", "—", "—", "—"]);
+  });
+
+  test("keeps the same number of rows in the groups of a period that never had a pre-PR review", () => {
+    expect(
+      ["prePrFindings", "prePrAgreement"].map(
+        (id) => prePrGroup(id, metrics())?.rows.length,
+      ),
+    ).toEqual([7, 5]);
+  });
+
+  test("gives every row its own id", () => {
+    const ids = rowsOf(
+      reviewDetails(metrics({ reviews: reviews(), prePrReviews: prePr() })),
+    ).map((one) => one.id);
+
     expect(new Set(ids).size).toBe(ids.length);
   });
 });

@@ -572,3 +572,206 @@ describe("renderMetrics by the change", () => {
     ]).toEqual([6, 4, 6]);
   });
 });
+
+const PRE_PR_BLOCK = 5;
+const PRE_PR_RESULT_TABLE = 6;
+const PRE_PR_AGREEMENT_TABLE = 7;
+
+describe("renderMetrics of the pre-PR reviews", () => {
+  test("lists the numbers under the name of the pre-PR reviews", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
+      PRE_PR_BLOCK
+    ];
+
+    expect(pairs(lines ?? [])).toEqual([
+      ["PR 前のレビュー", ""],
+      ["PR 前にレビューした", "5"],
+      ["PR 前のレビューを終えられなかった", "2"],
+      ["終えられなかった理由: レビューの金額の上限", "1"],
+      ["終えられなかった理由: 報告が得られない", "1"],
+      ["PR 前のレビューを見送った", "1"],
+      ["見送った理由: 差分が空", "1"],
+      ["PR 前のレビュー1回あたりの費用", "$0.75"],
+      ["PR 前の指摘の件数", "10"],
+      ["PR 前の MUST の指摘", "2"],
+      ["PR 前の IMO の指摘", "3"],
+      ["PR 前の NITS の指摘", "4"],
+      ["PR 前の Q の指摘", "1"],
+      ["PR 前の指摘のないレビュー", "25%（1 / 4）"],
+      ["PR 前の MUST のあるレビュー", "50%（2 / 4）"],
+    ]);
+  });
+
+  test("leaves out the reasons that have no review", () => {
+    const base = metrics().prePrReviews;
+    const lines = renderMetrics(
+      metrics({
+        prePrReviews: {
+          ...base,
+          failureReasonCounts: {
+            ...base.failureReasonCounts,
+            budget_cap: 0,
+            no_report: 0,
+          },
+          skipReasonCounts: { empty_diff: 0, budget_short: 0, time_short: 0 },
+        },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+
+    expect(
+      (sections(lines)[PRE_PR_BLOCK] ?? []).filter((line) =>
+        line.includes("理由"),
+      ),
+    ).toEqual([]);
+  });
+
+  test("lays out the pull requests by the result of the review as a table", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
+      PRE_PR_RESULT_TABLE
+    ];
+
+    expect(lines).toEqual([
+      "PR 前のレビューの結果（PR）  PR  マージ  人の手を入れずに  revert  不具合",
+      "MUST の指摘あり               1       1             0 / 1   1 / 1   1 / 1",
+      "MUST の指摘なし               2       2             2 / 2   0 / 2   0 / 2",
+      "レビューなし                  1       0             0 / 1   0 / 0   0 / 0",
+    ]);
+  });
+
+  test("lays out the must of the two reviews as a table with the totals", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
+      PRE_PR_AGREEMENT_TABLE
+    ];
+
+    expect(lines).toEqual([
+      "PR 前と PR 後のレビュー（PR）  PR 後 MUST あり  PR 後 MUST なし  計",
+      "PR 前 MUST あり                              1                0   1",
+      "PR 前 MUST なし                              1                1   2",
+      "計                                           2                1   3",
+    ]);
+  });
+
+  test("keeps the table by the result in 80 columns with three-digit counts", () => {
+    const big = {
+      pullRequestCount: 999,
+      mergedCount: 999,
+      mergedUntouched: { numerator: 999, denominator: 999 },
+      revertedMerges: { numerator: 999, denominator: 999 },
+      laterDefects: { numerator: 999, denominator: 999 },
+      humanChangeRequestTotal: 999,
+    };
+    const base = metrics().prePrReviews;
+    const lines = renderMetrics(
+      metrics({
+        prePrReviews: {
+          ...base,
+          byResult: { with_must: big, without_must: big, not_reviewed: big },
+        },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+    const widest = Math.max(
+      ...(sections(lines)[PRE_PR_RESULT_TABLE] ?? []).map((line) =>
+        displayWidth(line),
+      ),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("keeps the table of the two reviews in 80 columns with four-digit counts", () => {
+    const base = metrics().prePrReviews;
+    const lines = renderMetrics(
+      metrics({
+        prePrReviews: {
+          ...base,
+          agreement: {
+            pairCount: 9999,
+            bothMust: 9999,
+            preOnlyMust: 9999,
+            postOnlyMust: 9999,
+            neitherMust: 9999,
+          },
+        },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+    const widest = Math.max(
+      ...(sections(lines)[PRE_PR_AGREEMENT_TABLE] ?? []).map((line) =>
+        displayWidth(line),
+      ),
+    );
+
+    expect(widest).toBeLessThanOrEqual(80);
+  });
+
+  test("dims the heading and the headers when colors are on", () => {
+    const colored = { ...PLAIN, style: createStyle(true) };
+    const heads = [
+      PRE_PR_BLOCK,
+      PRE_PR_RESULT_TABLE,
+      PRE_PR_AGREEMENT_TABLE,
+    ].map(
+      (index) =>
+        sections(renderMetrics(metrics(), PERIOD, colored))[index]?.[0] ?? "",
+    );
+
+    expect(heads.every((head) => head.includes("\u001b[2m"))).toBe(true);
+  });
+
+  test("keeps every row for a period without pre-PR reviews", () => {
+    const none = metrics().prePrReviews;
+    const lines = renderMetrics(
+      metrics({
+        prePrReviews: {
+          ...none,
+          outcomeCounts: { reviewed: 0, failed: 0, skipped: 0 },
+          failureReasonCounts: {
+            diff_unreadable: 0,
+            budget_cap: 0,
+            time_cap: 0,
+            run_limit: 0,
+            extension_mismatch: 0,
+            agent_error: 0,
+            no_report: 0,
+            unreadable_record: 0,
+          },
+          skipReasonCounts: { empty_diff: 0, budget_short: 0, time_short: 0 },
+          costUsdPerReview: null,
+          findingCounts: { must: 0, imo: 0, nits: 0, q: 0 },
+          findingTotal: 0,
+          withoutFindings: { numerator: 0, denominator: 0 },
+          withMust: { numerator: 0, denominator: 0 },
+          agreement: {
+            pairCount: 0,
+            bothMust: 0,
+            preOnlyMust: 0,
+            postOnlyMust: 0,
+            neitherMust: 0,
+          },
+        },
+      }),
+      PERIOD,
+      PLAIN,
+    );
+
+    expect(pairs(sections(lines)[PRE_PR_BLOCK] ?? [])).toEqual([
+      ["PR 前のレビュー", ""],
+      ["PR 前にレビューした", "0"],
+      ["PR 前のレビューを終えられなかった", "0"],
+      ["PR 前のレビューを見送った", "0"],
+      ["PR 前のレビュー1回あたりの費用", "—"],
+      ["PR 前の指摘の件数", "0"],
+      ["PR 前の MUST の指摘", "0"],
+      ["PR 前の IMO の指摘", "0"],
+      ["PR 前の NITS の指摘", "0"],
+      ["PR 前の Q の指摘", "0"],
+      ["PR 前の指摘のないレビュー", "—"],
+      ["PR 前の MUST のあるレビュー", "—"],
+    ]);
+  });
+});

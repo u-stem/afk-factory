@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { eq, sql } from "drizzle-orm";
 
@@ -13,7 +13,10 @@ import {
 import {
   changeRequestEntries,
   changeRequests,
+  githubPullRequests,
   inputRequests,
+  prePrReviews,
+  pullRequestReviews,
   reviewFindingHandoffs,
   runs,
   workItemStatusChanges,
@@ -1681,5 +1684,405 @@ describe("the handed off findings", () => {
     addFinding("req-1", { label: "other" });
 
     expect(() => read()).toThrow("label invalid_value");
+  });
+});
+
+describe("the pre-PR reviews", () => {
+  const HEAD = "a".repeat(40);
+  const OTHER_HEAD = "b".repeat(40);
+
+  function report(
+    overrides: Partial<ReviewReport> = {},
+    labels: readonly ReviewReport["findings"][number]["label"][] = [],
+  ): ReviewReport {
+    return {
+      outcome: "reviewed",
+      stopReason: null,
+      summary: "Looks fine",
+      findings: labels.map((label) => ({
+        path: null,
+        line: null,
+        label,
+        title: "t",
+        body: "b",
+      })),
+      unverified: [],
+      headSha: HEAD,
+      mode: "read_only",
+      executed: false,
+      unstructured: false,
+      truncated: false,
+      ...overrides,
+    };
+  }
+
+  // PR 前のレビューの記録を足す。報告を渡すと、レビューした記録になる。
+  function addPrePr(
+    runId: string,
+    columns: {
+      readonly headSha?: string;
+      readonly outcome?: string;
+      readonly reason?: string | null;
+      readonly report?: string | null;
+      readonly createdAt?: Date;
+    } = {},
+  ) {
+    db.insert(prePrReviews)
+      .values({
+        runId,
+        headSha: columns.headSha ?? HEAD,
+        outcome: columns.outcome ?? "reviewed",
+        reason: columns.reason ?? null,
+        report:
+          columns.report === undefined
+            ? JSON.stringify(report({}, ["must"]))
+            : columns.report,
+        costUsd: 0.5,
+        activeMs: 1000,
+        outsideReadCount: 0,
+        createdAt: columns.createdAt ?? INSIDE,
+      })
+      .run();
+  }
+
+  // PR を作った実行を足す。PR は、期間の中でマージされる。
+  function addPullRequest(itemId: string, runId: string, prNumber: number) {
+    addItem(itemId);
+    addRun(runId, itemId, CREATED_AT, {
+      result: "succeeded",
+      prNumber,
+      pushedSha: HEAD,
+    });
+    addChange(itemId, runId, {
+      from: "in_review",
+      to: "done",
+      at: INSIDE,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+  }
+
+  describe("the records", () => {
+    beforeEach(() => {
+      addItem("item-a");
+      addRun("run-a", "item-a", CREATED_AT, { result: "succeeded" });
+    });
+
+    test("reads a review with the labels and the cost", () => {
+      addPrePr("run-a");
+
+      expect(read().prePrReviews.records).toEqual([
+        { outcome: "reviewed", costUsd: 0.5, findingLabels: ["must"] },
+      ]);
+    });
+
+    test("reads a failure and a skip with their reasons", () => {
+      addPrePr("run-a", {
+        headSha: HEAD,
+        outcome: "failed",
+        reason: "no_report",
+        report: null,
+      });
+      addPrePr("run-a", {
+        headSha: OTHER_HEAD,
+        outcome: "skipped",
+        reason: "empty_diff",
+        report: null,
+        createdAt: LATER,
+      });
+
+      expect(read().prePrReviews.records).toEqual([
+        { outcome: "failed", reason: "no_report" },
+        { outcome: "skipped", reason: "empty_diff" },
+      ]);
+    });
+
+    test("counts a report that cannot be read as a failure and does not log it", () => {
+      addPrePr("run-a", { report: "{broken" });
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+
+      const { records } = read().prePrReviews;
+      logged.mockRestore();
+
+      expect({ records, logged: logged.mock.calls.length }).toEqual({
+        records: [{ outcome: "failed", reason: "unreadable_record" }],
+        logged: 0,
+      });
+    });
+
+    test("takes the records by the time they were made", () => {
+      addPrePr("run-a", { headSha: "1".repeat(40), createdAt: CREATED_AT });
+      addPrePr("run-a", { headSha: "2".repeat(40), createdAt: INSIDE });
+      addPrePr("run-a", { headSha: "3".repeat(40), createdAt: OUTSIDE });
+
+      expect(read().prePrReviews.records).toHaveLength(1);
+    });
+
+    test("reads the records of the implementation flow only", () => {
+      addItem("item-setup", "setup");
+      addRun("run-setup", "item-setup", CREATED_AT, { result: "succeeded" });
+      addPrePr("run-setup");
+
+      expect(read().prePrReviews.records).toEqual([]);
+    });
+  });
+
+  describe("the review at a pull request", () => {
+    test("reads the review of the head the pull request was made with", () => {
+      addPullRequest("item-a", "run-a", 7);
+      addPrePr("run-a");
+
+      expect(read().prePrReviews.atPullRequests).toEqual([
+        {
+          runId: "run-a",
+          record: {
+            outcome: "reviewed",
+            costUsd: 0.5,
+            findingLabels: ["must"],
+          },
+        },
+      ]);
+    });
+
+    test("leaves out a review of a head that was not pushed", () => {
+      addPullRequest("item-a", "run-a", 7);
+      addPrePr("run-a", { headSha: OTHER_HEAD });
+
+      expect(read().prePrReviews.atPullRequests).toEqual([]);
+    });
+
+    test("reads the review of the head that was pushed when the run reviewed two heads", () => {
+      addPullRequest("item-a", "run-a", 7);
+      addPrePr("run-a", {
+        headSha: OTHER_HEAD,
+        report: JSON.stringify(report({}, ["imo"])),
+      });
+      addPrePr("run-a", { headSha: HEAD });
+
+      expect(
+        read().prePrReviews.atPullRequests.map((one) => one.record),
+      ).toEqual([
+        { outcome: "reviewed", costUsd: 0.5, findingLabels: ["must"] },
+      ]);
+    });
+
+    test("reads a skip of the head that was pushed", () => {
+      addPullRequest("item-a", "run-a", 7);
+      addPrePr("run-a", {
+        outcome: "skipped",
+        reason: "time_short",
+        report: null,
+      });
+
+      expect(
+        read().prePrReviews.atPullRequests.map((one) => one.record),
+      ).toEqual([{ outcome: "skipped", reason: "time_short" }]);
+    });
+
+    test("reads nothing for a pull request that was not merged or closed in the period", () => {
+      addPullRequest("item-a", "run-a", 7);
+      addPrePr("run-a");
+
+      expect(
+        read({ since: LATER, until: OUTSIDE }).prePrReviews.atPullRequests,
+      ).toEqual([]);
+    });
+  });
+
+  describe("the pairs with the review after the pull request", () => {
+    beforeEach(() => {
+      addPullRequest("item-origin", "run-origin", 7);
+      addPrePr("run-origin");
+      addItem("item-review", "review");
+      db.insert(githubPullRequests)
+        .values({
+          githubNodeId: "pr-node",
+          repositoryFullName: "Acme/Web",
+          repositoryGithubId: "repo-1",
+          number: 7,
+          url: "https://github.com/acme/web/pull/7",
+          trigger: "label",
+          disposition: "added",
+          workItemId: "item-review",
+          decidedAt: CREATED_AT,
+        })
+        .run();
+    });
+
+    // PR 後のレビューの実行を足す。
+    function addPostReview(
+      id: string,
+      columns: {
+        readonly headSha?: string;
+        readonly startedAt?: Date;
+        readonly report?: ReviewReport;
+      } = {},
+    ) {
+      addRun(id, "item-review", columns.startedAt ?? INSIDE, {
+        result: "succeeded",
+        reviewReport: columns.report ?? report({}, ["imo", "must"]),
+      });
+      db.insert(pullRequestReviews)
+        .values({
+          id: `review-${id}`,
+          githubNodeId: "pr-node",
+          runId: id,
+          headSha: columns.headSha ?? HEAD,
+          viewerLogin: "viewer",
+          configSha: "c".repeat(40),
+          mode: "read_only",
+          trigger: "label",
+          createdAt: columns.startedAt ?? INSIDE,
+        })
+        .run();
+    }
+
+    test("pairs the labels of the two reviews of the same head", () => {
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["imo", "must"] },
+      ]);
+    });
+
+    test("leaves out a review of another head", () => {
+      addPostReview("run-post", { headSha: OTHER_HEAD });
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("takes the first review of the head and not the ones after it", () => {
+      addPostReview("run-first", {
+        startedAt: INSIDE,
+        report: report({}, ["nits"]),
+      });
+      addPostReview("run-second", {
+        startedAt: LATER,
+        report: report({}, ["must"]),
+      });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["nits"] },
+      ]);
+    });
+
+    test("takes the first review even when it began before the period", () => {
+      addPostReview("run-first", {
+        startedAt: CREATED_AT,
+        report: report({}, ["nits"]),
+      });
+      addPostReview("run-second", { startedAt: INSIDE });
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("pairs a first review that cannot tell its findings with null", () => {
+      addPostReview("run-post", {
+        report: report({ unstructured: true }),
+      });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: null },
+      ]);
+    });
+
+    test("leaves out a review that began outside the period", () => {
+      addPostReview("run-post", { startedAt: OUTSIDE });
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("leaves out a pull request whose pre-PR review did not review", () => {
+      db.run(
+        sql`UPDATE pre_pr_reviews SET outcome = 'skipped', reason = 'empty_diff', report = NULL`,
+      );
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("leaves out a pull request whose pre-PR review cannot be read", () => {
+      db.run(sql`UPDATE pre_pr_reviews SET report = '{broken'`);
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("leaves out a review whose report cannot be read", () => {
+      addPostReview("run-post");
+      db.run(
+        sql`UPDATE runs SET review_report = '{broken' WHERE id = 'run-post'`,
+      );
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("leaves out a pull request of another repository", () => {
+      db.run(
+        sql`UPDATE github_pull_requests SET repository_full_name = 'acme/api'`,
+      );
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("leaves out a pull request of another number", () => {
+      db.run(sql`UPDATE github_pull_requests SET number = 8`);
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("leaves out a run that has the id of another repository", () => {
+      db.update(runs)
+        .set({ repositoryId: "repo-2" })
+        .where(eq(runs.id, "run-origin"))
+        .run();
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("pairs a run that has the same id of the repository", () => {
+      db.update(runs)
+        .set({ repositoryId: "repo-1" })
+        .where(eq(runs.id, "run-origin"))
+        .run();
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toHaveLength(1);
+    });
+
+    test("leaves out a fix run that has the number of the pull request", () => {
+      db.update(runs)
+        .set({ originRunId: "run-origin" })
+        .where(eq(runs.id, "run-origin"))
+        .run();
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
+
+    test("pairs a review once when two runs made the same pull request at the same head", () => {
+      addItem("item-again");
+      addRun("run-again", "item-again", INSIDE, {
+        result: "succeeded",
+        prNumber: 7,
+        pushedSha: HEAD,
+      });
+      addPrePr("run-again");
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toHaveLength(1);
+    });
+
+    test("leaves out a review of the flow other than the review", () => {
+      addPostReview("run-post");
+      db.run(
+        sql`UPDATE work_items SET kind = 'feature' WHERE id = 'item-review'`,
+      );
+
+      expect(read().prePrReviews.pairs).toEqual([]);
+    });
   });
 });

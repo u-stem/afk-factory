@@ -47,11 +47,12 @@ const SIZES_WITH_PULL_REQUESTS = {
 };
 
 describe("changeTables", () => {
-  test("lists the tables in the order of the pull request sizes, the flags and the review sizes", () => {
+  test("lists the tables in the order of the pull request sizes, the flags, the review sizes and the pre-PR review results", () => {
     expect(changeTables(metrics()).map((item) => item.id)).toEqual([
       "pullRequestSize",
       "pullRequestFlag",
       "reviewSize",
+      "prePrResult",
     ]);
   });
 
@@ -60,6 +61,7 @@ describe("changeTables", () => {
       "変更の大きさ（PR）",
       "変更の印（PR）",
       "変更の大きさ（レビュー）",
+      "PR 前のレビューの結果（PR）",
     ]);
   });
 });
@@ -67,14 +69,19 @@ describe("changeTables", () => {
 describe("the label column", () => {
   test("is short in the size tables, whose names are short", () => {
     expect(
-      changeTables(metrics())
-        .filter((item) => item.id !== "pullRequestFlag")
-        .map((item) => item.labelWidth),
+      ["pullRequestSize", "reviewSize"].map(
+        (id) =>
+          changeTables(metrics()).find((item) => item.id === id)?.labelWidth,
+      ),
     ).toEqual(["short", "short"]);
   });
 
   test("is long in the flag table, which can name a kind", () => {
     expect(table(metrics(), "pullRequestFlag").labelWidth).toBe("long");
+  });
+
+  test("is long in the table of the pre-PR review results, whose names are long", () => {
+    expect(table(metrics(), "prePrResult").labelWidth).toBe("long");
   });
 });
 
@@ -98,6 +105,14 @@ describe("the widths of the columns", () => {
       table(metrics(), "pullRequestSize").columns.map((column) => column.width),
     ).toEqual(
       table(metrics(), "pullRequestFlag").columns.map((column) => column.width),
+    );
+  });
+
+  test("are the same in the table of the pre-PR review results, so the columns line up", () => {
+    expect(
+      table(metrics(), "prePrResult").columns.map((column) => column.width),
+    ).toEqual(
+      table(metrics(), "pullRequestSize").columns.map((column) => column.width),
     );
   });
 });
@@ -248,5 +263,67 @@ describe("the review size table", () => {
     expect(
       table(metrics(), "reviewSize").rows[0]?.cells.map((cell) => cell.text),
     ).toEqual(["0", "—", "—", "—"]);
+  });
+});
+
+describe("the pre-PR review result table", () => {
+  const BY_RESULT = {
+    with_must: pullRequestGroup({
+      pullRequestCount: 6,
+      mergedCount: 5,
+      mergedUntouched: { numerator: 1, denominator: 5 },
+      revertedMerges: { numerator: 2, denominator: 5 },
+      laterDefects: { numerator: 1, denominator: 3 },
+    }),
+    without_must: pullRequestGroup({ pullRequestCount: 2 }),
+    not_reviewed: pullRequestGroup(),
+  };
+
+  function withResults(): Metrics {
+    return metrics({
+      prePrReviews: { ...metrics().prePrReviews, byResult: BY_RESULT },
+    });
+  }
+
+  test("names the columns as the pull request tables do", () => {
+    expect(
+      table(metrics(), "prePrResult").columns.map((column) => column.label),
+    ).toEqual(
+      table(metrics(), "pullRequestSize").columns.map((column) => column.label),
+    );
+  });
+
+  test("names the rows so that each reads on its own", () => {
+    expect(
+      table(metrics(), "prePrResult").rows.map((row) => row.label),
+    ).toEqual(["MUST の指摘あり", "MUST の指摘なし", "レビューなし"]);
+  });
+
+  test("keeps the three rows when nothing was counted", () => {
+    expect(
+      table(emptyMetrics(), "prePrResult").rows.map((row) => row.id),
+    ).toEqual(["with_must", "without_must", "not_reviewed"]);
+  });
+
+  test("writes the counts and the ratios of a row by the ratio rule of the screen", () => {
+    expect(
+      table(withResults(), "prePrResult").rows[0]?.cells.map(
+        (cell) => cell.text,
+      ),
+    ).toEqual(["6", "5", "20%（1 / 5）", "40%（2 / 5）", "1 / 3"]);
+  });
+
+  test("writes a dash for a ratio without a denominator", () => {
+    expect(
+      table(emptyMetrics(), "prePrResult").rows[0]?.cells.map(
+        (cell) => cell.text,
+      ),
+    ).toEqual(["0", "0", "—", "—", "—"]);
+  });
+
+  test("marks no row as unrecorded", () => {
+    expect(
+      table(metrics(), "prePrResult").rows.map((row) => row.unrecorded),
+    ).toEqual([false, false, false]);
   });
 });

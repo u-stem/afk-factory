@@ -4,6 +4,11 @@ import {
   CHANGE_FLAG_GROUP_KEYS as SERVER_FLAG_GROUPS,
   CHANGE_SIZE_KEYS as SERVER_SIZES,
 } from "@/server/domain/change-size";
+import { PRE_PR_RESULT_KEYS as SERVER_PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
+import {
+  PRE_PR_REVIEW_FAILURE_REASONS as SERVER_FAILURE_REASONS,
+  PRE_PR_REVIEW_SKIP_REASONS as SERVER_SKIP_REASONS,
+} from "@/server/domain/pre-pr-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import {
   CHANGE_FLAG_GROUP_KEYS,
@@ -16,6 +21,16 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  PRE_PR_AGREEMENT_LABELS,
+  PRE_PR_FAILURE_REASONS,
+  PRE_PR_REASON_LABELS,
+  PRE_PR_RESULT_KEYS,
+  PRE_PR_RESULT_LABELS,
+  PRE_PR_REVIEW_METRIC_LABELS,
+  PRE_PR_SKIP_REASONS,
+  prePrReasonRowLabel,
+  prePrReviewFindingLabel,
+  prePrReviewWithMustLabel,
   REVIEW_METRIC_LABELS,
   reviewWithMustLabel,
 } from "@/shared/metrics-text";
@@ -99,5 +114,84 @@ describe("CHANGE_TABLE_TITLES", () => {
   test("gives every table its own title", () => {
     const titles = Object.values(CHANGE_TABLE_TITLES);
     expect(new Set(titles).size).toBe(titles.length);
+  });
+});
+
+describe("PRE_PR_RESULT_KEYS", () => {
+  test("is the same list, in the same order, as the server's", () => {
+    expect(PRE_PR_RESULT_KEYS).toEqual([...SERVER_PRE_PR_RESULT_KEYS]);
+  });
+});
+
+describe("PRE_PR_RESULT_LABELS", () => {
+  test("names each group so that it reads on its own", () => {
+    expect(PRE_PR_RESULT_KEYS.map((key) => PRE_PR_RESULT_LABELS[key])).toEqual([
+      "MUST の指摘あり",
+      "MUST の指摘なし",
+      "レビューなし",
+    ]);
+  });
+});
+
+describe("PRE_PR_FAILURE_REASONS", () => {
+  test("is the same list, in the same order, as the server's", () => {
+    expect(PRE_PR_FAILURE_REASONS).toEqual([...SERVER_FAILURE_REASONS]);
+  });
+});
+
+describe("PRE_PR_SKIP_REASONS", () => {
+  test("is the same list, in the same order, as the server's", () => {
+    expect(PRE_PR_SKIP_REASONS).toEqual([...SERVER_SKIP_REASONS]);
+  });
+});
+
+describe("PRE_PR_REASON_LABELS", () => {
+  test("gives every reason its own label", () => {
+    const labels = Object.values(PRE_PR_REASON_LABELS);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("prePrReasonRowLabel", () => {
+  test("puts the reason after the name of the failures", () => {
+    expect(prePrReasonRowLabel("failed", "no_report")).toBe(
+      "終えられなかった理由: 報告が得られない",
+    );
+  });
+
+  test("puts the reason after the name of the skips", () => {
+    expect(prePrReasonRowLabel("skipped", "empty_diff")).toBe(
+      "見送った理由: 差分が空",
+    );
+  });
+});
+
+describe("PRE_PR_REVIEW_METRIC_LABELS", () => {
+  test("gives every number its own label", () => {
+    const labels = Object.values(PRE_PR_REVIEW_METRIC_LABELS);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("prePrReviewWithMustLabel", () => {
+  test("names the ratio of the pre-PR reviews that have a must finding", () => {
+    expect(prePrReviewWithMustLabel()).toBe("PR 前の MUST のあるレビュー");
+  });
+});
+
+describe("prePrReviewFindingLabel", () => {
+  test("names the findings of a label of the pre-PR reviews", () => {
+    expect(prePrReviewFindingLabel("must")).toBe("PR 前の MUST の指摘");
+  });
+});
+
+describe("PRE_PR_AGREEMENT_LABELS", () => {
+  test("names each cell so that it reads on its own", () => {
+    expect(Object.values(PRE_PR_AGREEMENT_LABELS)).toEqual([
+      "PR 前も PR 後も MUST あり",
+      "PR 前だけ MUST あり",
+      "PR 後だけ MUST あり",
+      "PR 前も PR 後も MUST なし",
+    ]);
   });
 });

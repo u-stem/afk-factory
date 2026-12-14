@@ -2,9 +2,11 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
   inArray,
   isNotNull,
+  isNull,
   ne,
   not,
   or,
@@ -21,9 +23,13 @@ import {
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
+  findingLabelsOf,
   type HandedOffFinding,
   inReviewMs,
+  type MetricsInput,
   type MetricsPeriod,
+  type PrePrReviewPair,
+  prePrReviewRecordOf,
   type PullRequestOutcome,
   type ReviewOutcome,
   reviewOutcomeOf,
@@ -43,7 +49,10 @@ import {
 import {
   changeRequestEntries,
   changeRequests,
+  githubPullRequests,
   inputRequests,
+  prePrReviews,
+  pullRequestReviews,
   reviewFindingHandoffs,
   runs,
   workItems,
@@ -53,6 +62,7 @@ import {
   findingEntryFactsOf,
   findingEntryQuery,
 } from "@/server/infrastructure/db/sqlite-finding-fix-store";
+import { readPrePrReview } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
 // 実行ごとに、作業項目が確認待ちに移った最初の行の通し番号と時刻(UTC のミリ秒)。
@@ -488,6 +498,156 @@ function readHandedOffFindings(
   return [...findings.values()];
 }
 
+// PR 前のレビューの記録の行を、数える1件にする。
+// 読み戻せない行は、失敗(`unreadable_record`)として数え、ログには書かない(実行の記録を読むとき(`sqlite-pre-pr-review-repository`)だけ、ログに残す)。
+// 読み戻せない値で、ほかの数字を読めなくしないため。
+function recordOf(row: typeof prePrReviews.$inferSelect) {
+  return prePrReviewRecordOf(readPrePrReview(row, () => undefined));
+}
+
+// 期間の中に記録した、PR 前のレビュー。記録した時刻で期間に入れる。
+// 実装の流れの項目の実行だけを数える(PR の数字と同じ)。
+function readPrePrRecords(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): MetricsInput["prePrReviews"]["records"] {
+  return db
+    .select({ review: prePrReviews })
+    .from(prePrReviews)
+    .innerJoin(runs, eq(runs.id, prePrReviews.runId))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(and(within(prePrReviews.createdAt, period), IMPLEMENTATION_ONLY))
+    .orderBy(asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`)
+    .all()
+    .map((row) => recordOf(row.review));
+}
+
+// PR を作った実行ごとに、PR を作ったときの先頭のコミットの PR 前のレビュー。
+// PR を作った実行が push したコミット(`pushed_sha`)は、レビューしたコミットと同じなので、実行とコミットの主キーで引く。
+// 同じ実行が、コミットを直して、別のコミットもレビューしていても、PR になったコミットの記録だけを取る。
+function readPrePrRecordsAtPullRequests(
+  db: AppDatabase,
+  runIds: readonly string[],
+): MetricsInput["prePrReviews"]["atPullRequests"] {
+  // 空の `IN ()` は書けないので、読まずに返す。
+  if (runIds.length === 0) return [];
+  return db
+    .select({ review: prePrReviews })
+    .from(prePrReviews)
+    .innerJoin(
+      runs,
+      and(
+        eq(runs.id, prePrReviews.runId),
+        eq(runs.pushedSha, prePrReviews.headSha),
+      ),
+    )
+    .where(inArray(prePrReviews.runId, [...runIds]))
+    .orderBy(asc(prePrReviews.runId))
+    .all()
+    .map((row) => ({
+      runId: row.review.runId,
+      record: recordOf(row.review),
+    }));
+}
+
+// 期間の中に始めた PR 後のレビューのうち、PR を作った実行が、同じ先頭のコミットで PR 前のレビューを終えているもの。
+// PR 後のレビューは、PR 前のレビューと同じ先頭のコミットを読んだ、最初に報告を残した実行である。
+// 同じ先頭のコミットの再レビューは、返信を受けて始めるので、突き合わせに入れない。
+// レビューの項目から PR を作った実行への結びは、元の項目の探し方(`resolve-review-origin`)と同じ決まりである。
+// - リポジトリの表記(大文字と小文字を区別しない)と PR の番号が同じ
+// - PR を作った実行(`origin_run_id` がない実行)で、実行が GitHub の ID を持てば、PR の記録の ID と同じ
+//   ID を持たない実行は、元の Issue の記録とプロダクトの登録の ID を照らさず、表記と番号だけで結ぶ
+// 同じ PR を作った実行が複数あって、同じコミットを push していれば、いちばん新しい実行を取る。
+// PR 後のレビューの報告は、読み戻せなければ組から外す(`readReviews` と同じ)。
+// 指摘について何も言えない報告は、組に入れるが、数えるときに外す。
+function readPrePrPairs(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): PrePrReviewPair[] {
+  const postRuns = alias(runs, "post_runs");
+  const creationRuns = alias(runs, "creation_runs");
+  const earlierReviews = alias(pullRequestReviews, "earlier_reviews");
+  const earlierRuns = alias(runs, "earlier_runs");
+  // 同じ PR の同じ先頭のコミットで、先に報告を残した実行があるか。
+  const hasEarlierReport = sql`exists (
+    select 1
+    from ${pullRequestReviews} as earlier_reviews
+    inner join ${runs} as earlier_runs on ${earlierRuns.id} = ${earlierReviews.runId}
+    where ${earlierReviews.githubNodeId} = ${pullRequestReviews.githubNodeId}
+      and ${earlierReviews.headSha} = ${pullRequestReviews.headSha}
+      and ${earlierRuns.reviewReport} is not null
+      and (${earlierRuns.startedAt} < ${postRuns.startedAt}
+        or (${earlierRuns.startedAt} = ${postRuns.startedAt} and ${earlierRuns.id} < ${postRuns.id}))
+  )`;
+  const rows = db
+    .select({
+      reviewId: pullRequestReviews.id,
+      post: postRuns.reviewReport,
+      pre: prePrReviews,
+    })
+    .from(pullRequestReviews)
+    .innerJoin(postRuns, eq(postRuns.id, pullRequestReviews.runId))
+    .innerJoin(workItems, eq(workItems.id, postRuns.workItemId))
+    .innerJoin(
+      githubPullRequests,
+      eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+    )
+    .innerJoin(
+      creationRuns,
+      and(
+        isNull(creationRuns.originRunId),
+        eq(creationRuns.prNumber, githubPullRequests.number),
+        eq(
+          sql<string>`lower(${creationRuns.repository})`,
+          sql<string>`lower(${githubPullRequests.repositoryFullName})`,
+        ),
+        or(
+          isNull(creationRuns.repositoryId),
+          eq(creationRuns.repositoryId, githubPullRequests.repositoryGithubId),
+        ),
+        eq(creationRuns.pushedSha, pullRequestReviews.headSha),
+      ),
+    )
+    .innerJoin(
+      prePrReviews,
+      and(
+        eq(prePrReviews.runId, creationRuns.id),
+        eq(prePrReviews.headSha, pullRequestReviews.headSha),
+        eq(prePrReviews.outcome, "reviewed"),
+      ),
+    )
+    .where(
+      and(
+        within(postRuns.startedAt, period),
+        isNotNull(postRuns.reviewReport),
+        REVIEW_ONLY,
+        not(hasEarlierReport),
+      ),
+    )
+    .orderBy(
+      asc(postRuns.startedAt),
+      asc(postRuns.id),
+      desc(creationRuns.startedAt),
+      desc(creationRuns.id),
+    )
+    .all();
+  const seen = new Set<string>();
+  return rows.flatMap((row) => {
+    if (seen.has(row.reviewId)) return [];
+    seen.add(row.reviewId);
+    const pre = recordOf(row.pre);
+    const post = parseStoredReviewReport(row.post);
+    // 読み戻せなかった行は、`reviewed` でなくなる。報告を読み戻せない PR 後のレビューも、`readReviews` と同じく外す。
+    if (pre.outcome !== "reviewed" || post.kind !== "report") return [];
+    return [
+      {
+        pre: pre.findingLabels,
+        post: findingLabelsOf(post.report),
+      },
+    ];
+  });
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -536,6 +696,14 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 .all(),
         reviews: readReviews(db, period),
         handedOffFindings: readHandedOffFindings(db, period),
+        prePrReviews: {
+          records: readPrePrRecords(db, period),
+          atPullRequests: readPrePrRecordsAtPullRequests(
+            db,
+            pullRequests.map((pr) => pr.runId),
+          ),
+          pairs: readPrePrPairs(db, period),
+        },
       };
     },
   };

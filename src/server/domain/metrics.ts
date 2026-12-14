@@ -15,6 +15,11 @@ import {
 } from "@/server/domain/finding-fix-status";
 import type { PostMergeCi } from "@/server/domain/post-merge";
 import {
+  type PrePrReview,
+  type PrePrReviewFailureReason,
+  type PrePrReviewSkipReason,
+} from "@/server/domain/pre-pr-review";
+import {
   FINDING_LABELS,
   type FindingLabel,
   type ReviewReport,
@@ -104,12 +109,30 @@ export type ReviewOutcome = {
 };
 
 /**
- * レビューの報告から、数える1件を作る。
+ * レビューの報告から、指摘の印の並びを作る。
  *
  * 決まった形の報告が得られなかったとき(`unstructured`)と、動かすつもりで動かさずに終えたとき(`stopped`)は、
- * 指摘が空でも、指摘がないとは言えないので、指摘の印は null にする。
+ * 指摘が空でも、指摘がないとは言えないので、null にする。
  * 長さか件数の上限で省いた報告(`truncated`)も、指摘が1件も残っていなければ、指摘がないとは言えないので、null にする。
- * 指摘が残っていれば、印を数える。指摘は強い順に並べてから省くので、`must` の有無は変わらない。件数は、省いた分だけ小さくなりうる。
+ * 指摘が残っていれば、印を並べる。指摘は強い順に並べてから省くので、`must` の有無は変わらない。件数は、省いた分だけ小さくなりうる。
+ *
+ * @param report 保存したレビュー報告。
+ * @returns 指摘の印。指摘について何も言えないときは null。
+ */
+export function findingLabelsOf(
+  report: ReviewReport,
+): readonly FindingLabel[] | null {
+  return report.unstructured ||
+    report.outcome === "stopped" ||
+    (report.truncated && report.findings.length === 0)
+    ? null
+    : report.findings.map((finding) => finding.label);
+}
+
+/**
+ * レビューの報告から、数える1件を作る。
+ *
+ * 指摘の印は、`findingLabelsOf` の決まりで決める。
  *
  * @param report 保存したレビュー報告。
  * @param costUsd その実行の費用(米ドル)。
@@ -126,12 +149,7 @@ export function reviewOutcomeOf(
     executed: report.executed,
     costUsd,
     activeMs,
-    findingLabels:
-      report.unstructured ||
-      report.outcome === "stopped" ||
-      (report.truncated && report.findings.length === 0)
-        ? null
-        : report.findings.map((finding) => finding.label),
+    findingLabels: findingLabelsOf(report),
     changeSummary,
   };
 }
@@ -168,6 +186,70 @@ export type HandedOffFinding = {
   readonly originExists: boolean;
 };
 
+/**
+ * PR 前のレビューの記録1件から、数えるもの。
+ *
+ * レビューした(`reviewed`)ときだけ、費用と指摘の印を持つ。
+ * 指摘の印は、報告が指摘について何も言えないとき(`findingLabelsOf`)は null。
+ */
+export type PrePrReviewRecord =
+  | {
+      readonly outcome: "reviewed";
+      readonly costUsd: number;
+      readonly findingLabels: readonly FindingLabel[] | null;
+    }
+  | {
+      readonly outcome: "failed";
+      readonly reason: PrePrReviewFailureReason;
+    }
+  | {
+      readonly outcome: "skipped";
+      readonly reason: PrePrReviewSkipReason;
+    };
+
+/**
+ * PR 前のレビューの記録から、数える1件を作る。
+ *
+ * @param review 保存した PR 前のレビューの記録。
+ */
+export function prePrReviewRecordOf(review: PrePrReview): PrePrReviewRecord {
+  if (review.outcome === "reviewed") {
+    return {
+      outcome: "reviewed",
+      costUsd: review.costUsd,
+      findingLabels: findingLabelsOf(review.report),
+    };
+  }
+  return review.outcome === "failed"
+    ? { outcome: "failed", reason: review.reason }
+    : { outcome: "skipped", reason: review.reason };
+}
+
+/** 同じ先頭のコミットに付いた、PR 前のレビューと、PR 後のレビューの1組。どちらも指摘の印で、言えないときは null。 */
+export type PrePrReviewPair = {
+  readonly pre: readonly FindingLabel[] | null;
+  readonly post: readonly FindingLabel[] | null;
+};
+
+/** PR 前のレビューの数字の計算に使う、記録から読んだもの。 */
+type PrePrReviewInput = {
+  /** 期間の中に記録した PR 前のレビュー。記録した時刻で期間に入れる。 */
+  readonly records: readonly PrePrReviewRecord[];
+  /**
+   * 期間の中に終わった PR を作った実行の、PR を作ったときの先頭のコミットの記録。
+   * 記録のない PR は入らない。
+   */
+  readonly atPullRequests: readonly {
+    readonly runId: string;
+    readonly record: PrePrReviewRecord;
+  }[];
+  /**
+   * 期間の中に始めた PR 後のレビューのうち、PR を作った実行が、同じ先頭のコミットで、レビューした記録を持つもの。
+   * PR 後のレビューは、その先頭のコミットで最初に報告を残した実行である。
+   */
+  readonly pairs: readonly PrePrReviewPair[];
+};
+
 /** 数字の計算に使う、記録から読んだもの。 */
 export type MetricsInput = {
   readonly pullRequests: readonly PullRequestOutcome[];
@@ -183,6 +265,8 @@ export type MetricsInput = {
    * 渡していない指摘と、レビューの項目を完全に消して実行が分からなくなった指摘は入らない。
    */
   readonly handedOffFindings: readonly HandedOffFinding[];
+  /** PR 前のレビュー。 */
+  readonly prePrReviews: PrePrReviewInput;
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -281,8 +365,64 @@ type ChangeBreakdown = {
   };
 };
 
-/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)を除いたもの。 */
-export type SeriesMetrics = Omit<Metrics, "byChange">;
+/**
+ * PR を、PR を作った実行の、PR 前のレビューの結果で分けた区分。並びは、画面と `afkctl metrics` が出す順である。
+ *
+ * - `with_must`: レビューして、`must` の指摘が1件以上あった
+ * - `without_must`: レビューして、`must` の指摘が1件もなかった
+ * - `not_reviewed`: 記録がないか、見送ったか、終えられなかったか、指摘について何も言えなかった
+ */
+export const PRE_PR_RESULT_KEYS = [
+  "with_must",
+  "without_must",
+  "not_reviewed",
+] as const;
+
+/** PR 前のレビューの結果の区分の鍵。 */
+type PrePrResultKey = (typeof PRE_PR_RESULT_KEYS)[number];
+
+/** 同じ先頭のコミットの、PR 前と PR 後のレビューが、`must` を見たかの組み合わせごとの数。 */
+type PrePrReviewAgreement = {
+  /** 数えた組の数。どちらかのレビューが、指摘について何も言えない組は入らない。 */
+  readonly pairCount: number;
+  /** どちらも `must` を見た。 */
+  readonly bothMust: number;
+  /** PR 前だけが `must` を見た。 */
+  readonly preOnlyMust: number;
+  /** PR 後だけが `must` を見た。PR 前のレビューが見逃したもの。 */
+  readonly postOnlyMust: number;
+  /** どちらも `must` を見なかった。 */
+  readonly neitherMust: number;
+};
+
+/** PR 前のレビューの数字。 */
+type PrePrReviewMetrics = {
+  /** 結果ごとの件数。 */
+  readonly outcomeCounts: Readonly<Record<PrePrReview["outcome"], number>>;
+  /** 終えられなかった(`failed`)レビューの、理由ごとの件数。 */
+  readonly failureReasonCounts: Readonly<
+    Record<PrePrReviewFailureReason, number>
+  >;
+  /** 見送った(`skipped`)レビューの、理由ごとの件数。 */
+  readonly skipReasonCounts: Readonly<Record<PrePrReviewSkipReason, number>>;
+  /** レビューした(`reviewed`)レビュー1回あたりの費用(米ドル)。1回もなければ null。 */
+  readonly costUsdPerReview: number | null;
+  /** 指摘の印ごとの件数の合計。PR のレビュー(`ReviewMetrics`)と同じ決まりで数える。 */
+  readonly findingCounts: Readonly<Record<FindingLabel, number>>;
+  /** `findingCounts` の合計。 */
+  readonly findingTotal: number;
+  /** 指摘が1件もなかったレビューの割合。分母は、指摘について何か言えるレビュー。 */
+  readonly withoutFindings: Ratio;
+  /** `must` の指摘が1件以上あったレビューの割合。分母は、指摘について何か言えるレビュー。 */
+  readonly withMust: Ratio;
+  /** PR を、PR を作った実行の、PR 前のレビューの結果で分けた数字。 */
+  readonly byResult: Readonly<Record<PrePrResultKey, PullRequestGroupMetrics>>;
+  /** PR 前と PR 後のレビューの突き合わせ。 */
+  readonly agreement: PrePrReviewAgreement;
+};
+
+/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いたもの。 */
+export type SeriesMetrics = Omit<Metrics, "byChange" | "prePrReviews">;
 
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = {
@@ -322,6 +462,8 @@ export type Metrics = {
   readonly reviews: ReviewMetrics;
   /** 変更の要約の区分ごとの数字。 */
   readonly byChange: ChangeBreakdown;
+  /** PR 前のレビューの数字。 */
+  readonly prePrReviews: PrePrReviewMetrics;
 };
 
 function sum(values: readonly number[]): number {
@@ -439,32 +581,9 @@ function labelListsOf(
   );
 }
 
-function reviewGroupMetrics(
-  reviews: readonly ReviewOutcome[],
-): ReviewGroupMetrics {
-  const labelLists = labelListsOf(reviews);
-  return {
-    count: reviews.length,
-    costUsdPerReview: average(reviews.map((review) => review.costUsd)),
-    findingTotal: sum(labelLists.map((labels) => labels.length)),
-    findingReviewCount: labelLists.length,
-    withMust: {
-      numerator: labelLists.filter((labels) => labels.includes("must")).length,
-      denominator: labelLists.length,
-    },
-  };
-}
-
-function computeReviewMetrics(
-  reviews: readonly ReviewOutcome[],
-  handedOffFindings: readonly HandedOffFinding[],
-): ReviewMetrics {
-  const executed = reviews.filter((review) => review.executed);
-  const readOnly = reviews.filter((review) => !review.executed);
-  const costOf = (group: readonly ReviewOutcome[]) =>
-    average(group.map((review) => review.costUsd));
-  const labelLists = labelListsOf(reviews);
-  const group = reviewGroupMetrics(reviews);
+// 指摘について何か言えるレビューの、指摘の印の並びから、指摘の件数と2つの割合を数える。
+// PR のレビューと、PR 前のレビューが、同じ数え方を使う。
+function findingTally(labelLists: readonly (readonly FindingLabel[])[]) {
   const findingCounts: Record<FindingLabel, number> = {
     must: 0,
     imo: 0,
@@ -479,6 +598,44 @@ function computeReviewMetrics(
     );
   }
   return {
+    findingCounts,
+    findingTotal: sum(labelLists.map((labels) => labels.length)),
+    withoutFindings: {
+      numerator: labelLists.filter((labels) => labels.length === 0).length,
+      denominator: labelLists.length,
+    },
+    withMust: {
+      numerator: labelLists.filter((labels) => labels.includes("must")).length,
+      denominator: labelLists.length,
+    },
+  };
+}
+
+function reviewGroupMetrics(
+  reviews: readonly ReviewOutcome[],
+): ReviewGroupMetrics {
+  const labelLists = labelListsOf(reviews);
+  const { findingTotal, withMust } = findingTally(labelLists);
+  return {
+    count: reviews.length,
+    costUsdPerReview: average(reviews.map((review) => review.costUsd)),
+    findingTotal,
+    findingReviewCount: labelLists.length,
+    withMust,
+  };
+}
+
+function computeReviewMetrics(
+  reviews: readonly ReviewOutcome[],
+  handedOffFindings: readonly HandedOffFinding[],
+): ReviewMetrics {
+  const executed = reviews.filter((review) => review.executed);
+  const readOnly = reviews.filter((review) => !review.executed);
+  const costOf = (group: readonly ReviewOutcome[]) =>
+    average(group.map((review) => review.costUsd));
+  const group = reviewGroupMetrics(reviews);
+  const tally = findingTally(labelListsOf(reviews));
+  return {
     count: group.count,
     executedCount: executed.length,
     readOnlyCount: readOnly.length,
@@ -486,13 +643,7 @@ function computeReviewMetrics(
     costUsdPerExecutedReview: costOf(executed),
     costUsdPerReadOnlyReview: costOf(readOnly),
     activeMsPerReview: average(reviews.map((review) => review.activeMs)),
-    findingCounts,
-    findingTotal: group.findingTotal,
-    withoutFindings: {
-      numerator: labelLists.filter((labels) => labels.length === 0).length,
-      denominator: labelLists.length,
-    },
-    withMust: group.withMust,
+    ...tally,
     findingOutcomes: computeFindingOutcomes(handedOffFindings),
   };
 }
@@ -570,6 +721,87 @@ function computeChangeBreakdown(
   };
 }
 
+// PR を作った実行の、PR 前のレビューの結果の区分。`must` の有無を言えないものは、レビューなしに入れる。
+function prePrResultOf(record: PrePrReviewRecord | undefined): PrePrResultKey {
+  const labels = record?.outcome === "reviewed" ? record.findingLabels : null;
+  if (labels === null) return "not_reviewed";
+  return labels.includes("must") ? "with_must" : "without_must";
+}
+
+function computeAgreement(
+  pairs: readonly PrePrReviewPair[],
+): PrePrReviewAgreement {
+  const counted = pairs.flatMap(({ pre, post }) =>
+    pre === null || post === null
+      ? []
+      : [{ pre: pre.includes("must"), post: post.includes("must") }],
+  );
+  const count = (pre: boolean, post: boolean) =>
+    counted.filter((pair) => pair.pre === pre && pair.post === post).length;
+  return {
+    pairCount: counted.length,
+    bothMust: count(true, true),
+    preOnlyMust: count(true, false),
+    postOnlyMust: count(false, true),
+    neitherMust: count(false, false),
+  };
+}
+
+function computePrePrReviewMetrics(
+  input: PrePrReviewInput,
+  pullRequests: readonly PullRequestOutcome[],
+): PrePrReviewMetrics {
+  const outcomeCounts = { reviewed: 0, failed: 0, skipped: 0 };
+  const failureReasonCounts: Record<PrePrReviewFailureReason, number> = {
+    diff_unreadable: 0,
+    budget_cap: 0,
+    time_cap: 0,
+    run_limit: 0,
+    extension_mismatch: 0,
+    agent_error: 0,
+    no_report: 0,
+    unreadable_record: 0,
+  };
+  const skipReasonCounts: Record<PrePrReviewSkipReason, number> = {
+    empty_diff: 0,
+    budget_short: 0,
+    time_short: 0,
+  };
+  const reviewed = input.records.flatMap((record) =>
+    record.outcome === "reviewed" ? [record] : [],
+  );
+  const labelLists = reviewed.flatMap((record) =>
+    record.findingLabels === null ? [] : [record.findingLabels],
+  );
+  for (const record of input.records) {
+    outcomeCounts[record.outcome] += 1;
+    if (record.outcome === "failed") failureReasonCounts[record.reason] += 1;
+    if (record.outcome === "skipped") skipReasonCounts[record.reason] += 1;
+  }
+  const resultOfRun = new Map(
+    input.atPullRequests.map(({ runId, record }) => [runId, record]),
+  );
+  const groupOf = (key: PrePrResultKey) =>
+    pullRequestGroupMetrics(
+      pullRequests.filter(
+        (pr) => prePrResultOf(resultOfRun.get(pr.runId)) === key,
+      ),
+    );
+  return {
+    outcomeCounts,
+    failureReasonCounts,
+    skipReasonCounts,
+    costUsdPerReview: average(reviewed.map((record) => record.costUsd)),
+    ...findingTally(labelLists),
+    byResult: {
+      with_must: groupOf("with_must"),
+      without_must: groupOf("without_must"),
+      not_reviewed: groupOf("not_reviewed"),
+    },
+    agreement: computeAgreement(input.pairs),
+  };
+}
+
 /**
  * 期間の数字を計算する。
  *
@@ -587,6 +819,8 @@ function computeChangeBreakdown(
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
  * 変更の要約の区分(`byChange`)は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
+ * PR 前のレビュー(`prePrReviews`)の件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
+ * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
  *
  * @param input 記録から読んだもの。
  * @returns 期間の数字。
@@ -652,6 +886,10 @@ export function computeMetrics(input: MetricsInput): Metrics {
     ),
     reviews: computeReviewMetrics(input.reviews, input.handedOffFindings),
     byChange: computeChangeBreakdown(input.pullRequests, input.reviews),
+    prePrReviews: computePrePrReviewMetrics(
+      input.prePrReviews,
+      input.pullRequests,
+    ),
   };
 }
 
@@ -659,9 +897,13 @@ export function computeMetrics(input: MetricsInput): Metrics {
  * 期間の数字から、区切りごとの数字に入れる分だけを取り出す。
  *
  * @param metrics 期間の数字。
- * @returns 変更の要約の区分(`byChange`)を除いた数字。
+ * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いた数字。
  */
 export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
-  const { byChange: _byChange, ...series } = metrics;
+  const {
+    byChange: _byChange,
+    prePrReviews: _prePrReviews,
+    ...series
+  } = metrics;
   return series;
 }

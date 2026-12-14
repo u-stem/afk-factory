@@ -6,11 +6,13 @@ import {
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
-import { FINDING_OUTCOMES } from "@/server/domain/metrics";
+import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import {
+  PRE_PR_REVIEW_FAILURE_REASONS,
   PRE_PR_REVIEW_OUTCOMES,
   PRE_PR_REVIEW_REASONS,
+  PRE_PR_REVIEW_SKIP_REASONS,
 } from "@/server/domain/pre-pr-review";
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
@@ -336,6 +338,29 @@ const changeBreakdown = z.object({
   }),
 });
 
+// PR 前のレビューの数字。鍵は domain の一覧から作る。結果や理由を足したときに、この定義を直し忘れて、結果から落とさないため。
+// 数字だけを返す。指摘の文と報告の概要は、エージェントが書いた文なので、持たない。
+const prePrReviewMetrics = z.object({
+  outcomeCounts: z.record(z.enum(PRE_PR_REVIEW_OUTCOMES), count),
+  failureReasonCounts: z.record(z.enum(PRE_PR_REVIEW_FAILURE_REASONS), count),
+  skipReasonCounts: z.record(z.enum(PRE_PR_REVIEW_SKIP_REASONS), count),
+  costUsdPerReview: z.number().nullable(),
+  findingCounts: z.record(z.enum(FINDING_LABELS), count),
+  findingTotal: count,
+  withoutFindings: ratio,
+  withMust: ratio,
+  // PR を、PR を作った実行の、PR 前のレビューの結果で分けた数字。
+  byResult: z.record(z.enum(PRE_PR_RESULT_KEYS), pullRequestGroup),
+  // PR 前と PR 後のレビューの突き合わせ。4つの数の合計は `pairCount` と一致する。
+  agreement: z.object({
+    pairCount: count,
+    bothMust: count,
+    preOnlyMust: count,
+    postOnlyMust: count,
+    neitherMust: count,
+  }),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -388,13 +413,15 @@ export const metrics = z.object({
   }),
   // 変更の要約の区分ごとの数字。区切りごとの数字には入らない(`seriesMetrics`)。
   byChange: changeBreakdown,
+  // PR 前のレビューの数字。区切りごとの数字には入らない(`seriesMetrics`)。
+  prePrReviews: prePrReviewMetrics,
 });
 
-/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
-const seriesMetrics = metrics.omit({ byChange: true });
+/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+const seriesMetrics = metrics.omit({ byChange: true, prePrReviews: true });
 
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)を除いた形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いた形である。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({

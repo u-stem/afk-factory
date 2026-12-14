@@ -19,9 +19,18 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  PRE_PR_FAILURE_REASONS,
+  PRE_PR_RESULT_KEYS,
+  PRE_PR_RESULT_LABELS,
+  PRE_PR_REVIEW_METRIC_LABELS,
+  PRE_PR_SKIP_REASONS,
+  prePrReasonRowLabel,
+  prePrReviewFindingLabel,
+  prePrReviewWithMustLabel,
   REVIEW_METRIC_LABELS,
   reviewWithMustLabel,
 } from "@/shared/metrics-text";
+import { PRE_PR_REVIEW_LABEL } from "@/shared/pre-pr-review-text";
 import {
   REVIEW_FINDING_LABEL_TEXT,
   REVIEW_FINDING_LABELS,
@@ -35,6 +44,9 @@ const GAP = 2;
 
 // 内訳の見出しの字下げ。
 const INDENT = "  ";
+
+// PR 前と PR 後のレビューの、2×2の表の見出し。括弧の中は、数えるものを言う(`CHANGE_TABLE_TITLES`)。
+const PRE_PR_AGREEMENT_TITLE = "PR 前と PR 後のレビュー（PR）";
 
 // 区分の表で、印の種類の行の頭に付ける印。表のセルは、前後の空白を除くので、空白で字下げできない。
 const KIND_MARK = "・";
@@ -277,6 +289,106 @@ function reviewSizeTable(
   );
 }
 
+// 見出しと値の行を、値の始まりをそろえて並べる。見出しの幅は、全角の字を2として数える。
+// 内訳の行(`part`)は、字下げしてあるので、見出しを薄くしない。
+function alignedRows(rows: readonly Row[], env: RenderEnv): string[] {
+  const width = Math.max(...rows.map((line) => displayWidth(line.label)));
+  return rows.map((line) => {
+    const pad = " ".repeat(width - displayWidth(line.label) + GAP);
+    const label = line.part ? line.label : env.style.dim(line.label);
+    return `${label}${pad}${line.value}`;
+  });
+}
+
+// PR 前のレビューの数字の行。理由ごとの件数は、1件以上ある理由だけを、結果の直後に並べる。0件の理由は、`--json` が返す。
+// 指摘の印の見出しは、PR のレビューの行と同じ表示名を使う(`REVIEW_FINDING_LABEL_TEXT`)。
+function prePrReviewRows(prePr: Metrics["prePrReviews"]): Row[] {
+  const { outcomeCounts, failureReasonCounts, skipReasonCounts } = prePr;
+  return [
+    row(PRE_PR_REVIEW_METRIC_LABELS.reviewed, String(outcomeCounts.reviewed)),
+    row(PRE_PR_REVIEW_METRIC_LABELS.failed, String(outcomeCounts.failed)),
+    ...PRE_PR_FAILURE_REASONS.flatMap((reason) =>
+      failureReasonCounts[reason] === 0
+        ? []
+        : [
+            part(
+              prePrReasonRowLabel("failed", reason),
+              String(failureReasonCounts[reason]),
+            ),
+          ],
+    ),
+    row(PRE_PR_REVIEW_METRIC_LABELS.skipped, String(outcomeCounts.skipped)),
+    ...PRE_PR_SKIP_REASONS.flatMap((reason) =>
+      skipReasonCounts[reason] === 0
+        ? []
+        : [
+            part(
+              prePrReasonRowLabel("skipped", reason),
+              String(skipReasonCounts[reason]),
+            ),
+          ],
+    ),
+    row(
+      PRE_PR_REVIEW_METRIC_LABELS.costUsdPerReview,
+      usdText(prePr.costUsdPerReview),
+    ),
+    row(PRE_PR_REVIEW_METRIC_LABELS.findingTotal, String(prePr.findingTotal)),
+    ...REVIEW_FINDING_LABELS.map((label) =>
+      part(prePrReviewFindingLabel(label), String(prePr.findingCounts[label])),
+    ),
+    row(
+      PRE_PR_REVIEW_METRIC_LABELS.withoutFindings,
+      ratioText(prePr.withoutFindings),
+    ),
+    row(prePrReviewWithMustLabel(), ratioText(prePr.withMust)),
+  ];
+}
+
+// PR を、PR 前のレビューの結果で分けた表。区分に PR がなくても、3つの行は残す。
+function prePrResultTable(
+  byResult: Metrics["prePrReviews"]["byResult"],
+  env: RenderEnv,
+): string[] {
+  return groupTable(
+    [CHANGE_TABLE_TITLES.prePrResult, ...PULL_REQUEST_GROUP_HEADER],
+    PRE_PR_RESULT_KEYS.map((key) =>
+      pullRequestGroupRow(PRE_PR_RESULT_LABELS[key], byResult[key]),
+    ),
+    env,
+  );
+}
+
+// PR 前と PR 後のレビューが、`must` を見たかの、2×2の表。最後の行と最後の列は、合計である。
+// 行が PR 前、列が PR 後。左下の「PR 前は見なかったが、PR 後は見た」が、PR 前のレビューの見逃しである。
+function prePrAgreementTable(
+  agreement: Metrics["prePrReviews"]["agreement"],
+  env: RenderEnv,
+): string[] {
+  const must = REVIEW_FINDING_LABEL_TEXT.must;
+  const preYes = agreement.bothMust + agreement.preOnlyMust;
+  const preNo = agreement.postOnlyMust + agreement.neitherMust;
+  const lines: readonly (readonly (string | number)[])[] = [
+    [`PR 前 ${must} あり`, agreement.bothMust, agreement.preOnlyMust, preYes],
+    [
+      `PR 前 ${must} なし`,
+      agreement.postOnlyMust,
+      agreement.neitherMust,
+      preNo,
+    ],
+    [
+      "計",
+      agreement.bothMust + agreement.postOnlyMust,
+      agreement.preOnlyMust + agreement.neitherMust,
+      agreement.pairCount,
+    ],
+  ];
+  return groupTable(
+    [PRE_PR_AGREEMENT_TITLE, `PR 後 ${must} あり`, `PR 後 ${must} なし`, "計"],
+    lines.map((cells) => cells.map(String)),
+    env,
+  );
+}
+
 /**
  * 期間の数字を、見出しと値の2列の表にする。
  *
@@ -348,13 +460,8 @@ export function renderMetrics(
     row(METRIC_LABELS.activeMsPerMerge, minutesText(metrics.activeMsPerMerge)),
     ...reviewRows(metrics.reviews),
   ];
-  const width = Math.max(...rows.map((line) => displayWidth(line.label)));
   return [
-    ...rows.map((line) => {
-      const pad = " ".repeat(width - displayWidth(line.label) + GAP);
-      const label = line.part ? line.label : env.style.dim(line.label);
-      return `${label}${pad}${line.value}`;
-    }),
+    ...alignedRows(rows, env),
     "",
     ...findingOutcomeTable(metrics.reviews.findingOutcomes, env),
     "",
@@ -363,6 +470,13 @@ export function renderMetrics(
     ...pullRequestFlagTable(metrics.byChange.pullRequests, env),
     "",
     ...reviewSizeTable(metrics.byChange.reviews.bySize, env),
+    "",
+    env.style.dim(PRE_PR_REVIEW_LABEL),
+    ...alignedRows(prePrReviewRows(metrics.prePrReviews), env),
+    "",
+    ...prePrResultTable(metrics.prePrReviews.byResult, env),
+    "",
+    ...prePrAgreementTable(metrics.prePrReviews.agreement, env),
   ];
 }
 

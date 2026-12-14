@@ -265,7 +265,17 @@ const METRICS: Metrics = {
     mergedItemRuns: [],
     reviews: [],
     handedOffFindings: [],
+    prePrReviews: { records: [], atPullRequests: [], pairs: [] },
   }).byChange,
+  prePrReviews: computeMetrics({
+    pullRequests: [],
+    startedRuns: [],
+    retryCount: 0,
+    mergedItemRuns: [],
+    reviews: [],
+    handedOffFindings: [],
+    prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+  }).prePrReviews,
 };
 
 const REPEATED_FAILURES: RepeatedFailures = {

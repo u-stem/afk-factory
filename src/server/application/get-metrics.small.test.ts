@@ -15,6 +15,7 @@ const INPUT: MetricsInput = {
   mergedItemRuns: [],
   reviews: [],
   handedOffFindings: [],
+  prePrReviews: { records: [], atPullRequests: [], pairs: [] },
 };
 
 describe("createGetMetrics", () => {

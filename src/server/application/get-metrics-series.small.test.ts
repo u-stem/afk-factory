@@ -14,6 +14,7 @@ const EMPTY: Metrics = computeMetrics({
   mergedItemRuns: [],
   reviews: [],
   handedOffFindings: [],
+  prePrReviews: { records: [], atPullRequests: [], pairs: [] },
 });
 
 // 2026-12-06 の昼(JST)。
