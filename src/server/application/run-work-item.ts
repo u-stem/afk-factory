@@ -923,6 +923,7 @@ function reviewTask(context: RunContext): string {
         mode: target.mode,
         previous: rereview.previous,
         replies: rereview.replies,
+        changedFiles: target.changedFiles,
       },
       () => context.deps.ids.generate(),
     ),

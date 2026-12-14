@@ -33,6 +33,7 @@ import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
  * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
  * - `head_moved`: PR の先頭が、レビューした版と違う
  * - `head_unknown`: ファクトリーが最後に push したコミットの記録がない
+ * - `minor_only`: 指摘を渡した回がすでにある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューの項目は確認待ちのまま、人が決める
  * - `limit_reached`: PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達している
  * - `before_handoff`: 指摘を渡す機能の前に終えたか、前に始めたレビューである
  *
@@ -65,6 +66,7 @@ export const HANDOFF_REFUSALS = [
   "label_not_yours",
   "head_moved",
   "head_unknown",
+  "minor_only",
   "limit_reached",
   "before_handoff",
 ] as const;
@@ -147,7 +149,7 @@ export type HandoffRecordFacts = {
   readonly post: ReturnType<typeof postStandingForHandoff>;
   /** レビューが終わってから、今までの時間(ミリ秒)。 */
   readonly ageMs: number;
-  /** これまでに指摘を渡した回数(`findingFixRounds`)。 */
+  /** これまでに指摘を渡した回数(`findingFixRoundsBefore`)。 */
   readonly rounds: number;
   /** ファクトリーが、PR に最後に push したコミット。記録がなければ null。 */
   readonly lastPushedSha: string | null;
@@ -191,8 +193,9 @@ export type HandoffVerdict =
  * 7. 投稿が、止められても捨てられてもいない。書き込みの途中や下書きは待つ
  * 8. 元の項目が、完了、中止、失敗の終わりでない
  * 9. ファクトリーが最後に push したコミットが、レビューした版である
- * 10. 元の項目が、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
- * 11. PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達していない
+ * 10. 指摘を渡した回が、すでにあるときは、報告の指摘に `must` が1件以上ある(`minor_only`)。`imo`、`nits`、`q` だけなら、渡さない。`must` が1件でもあれば、全件を渡す。1回目のレビューは、この確かめをしない。待っても変わらないので、元の項目の状態を待つ前に断る。上限に達していても、先に当たるので、この理由になる
+ * 11. 元の項目が、修正依頼を受けられる状態になっている。実行中、一時停止、入力待ちなどの間は、待つ(`judgeChangeRequest`)
+ * 12. PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達していない
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
  *
  * @param facts 記録から読んだ材料。
@@ -256,6 +259,13 @@ export function judgeHandoffFromRecords(
   }
   if (facts.lastPushedSha !== report.headSha) {
     return { kind: "refuse", reason: "head_moved" };
+  }
+  // 指摘を渡した回がすでにあれば(再レビュー)、MUST がなければ渡さない。きっかけは見ない。待っても報告と回数は変わらないので、元の項目を待たずに断る。
+  if (
+    facts.rounds >= 1 &&
+    report.findings.every((finding) => finding.label !== "must")
+  ) {
+    return { kind: "refuse", reason: "minor_only" };
   }
   if (!acceptsRequests) return { kind: "wait" };
   if (facts.rounds >= FINDING_FIX_LIMIT) {

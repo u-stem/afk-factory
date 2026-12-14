@@ -112,10 +112,15 @@ export function replyStreak(triggers: readonly ReviewTrigger[]): number {
  */
 export const FINDING_FIX_LIMIT = 3;
 
+// 指摘を渡した回の数え直しの起点か。利用者が付けたラベル(`label`、`relabel`)のレビューが、起点である。きっかけを足したときは、ここで決める。
+function restartsFindingFixRounds(trigger: ReviewTrigger): boolean {
+  return trigger === "label" || trigger === "relabel";
+}
+
 /**
  * 新しい側から、指摘を渡した回を数える。利用者が付けたラベルのレビューで止める。
  *
- * @param reviewsNewestFirst ある PR のレビューの記録。新しい順に並べる。判断をまだしていないレビュー(これから渡すレビュー)は含めない。
+ * @param reviewsNewestFirst ある PR のレビューの記録。新しい順に並べる。
  *   `trigger` はレビューのきっかけ。`handedOff` は、その実行の指摘を渡したか。
  */
 export function findingFixRounds(
@@ -127,10 +132,28 @@ export function findingFixRounds(
   let rounds = 0;
   for (const review of reviewsNewestFirst) {
     if (review.handedOff) rounds += 1;
-    // 利用者が付けたラベルのレビューから、数え直す。きっかけを足したときは、ここで数え直すかを決める。
-    if (review.trigger === "label" || review.trigger === "relabel") break;
+    if (restartsFindingFixRounds(review.trigger)) break;
   }
   return rounds;
+}
+
+/**
+ * これから渡すレビューの前に、指摘を渡した回数を数える。
+ *
+ * これから渡すレビュー自身が、利用者が付けたラベルのレビューなら、それが数え直しの起点なので、0 である。
+ * そうでなければ、自身の前のレビューから、新しい側へ向けて数える(`findingFixRounds`)。
+ *
+ * @param chainNewestFirst ある PR のレビューの記録のうち、これから渡すレビューから前の連なり。新しい順に並べ、先頭がこれから渡すレビュー自身である。空なら、記録のない実行で、0 である。
+ */
+export function findingFixRoundsBefore(
+  chainNewestFirst: readonly {
+    readonly trigger: ReviewTrigger;
+    readonly handedOff: boolean;
+  }[],
+): number {
+  const [own, ...earlier] = chainNewestFirst;
+  if (own === undefined || restartsFindingFixRounds(own.trigger)) return 0;
+  return findingFixRounds(earlier);
 }
 
 /**

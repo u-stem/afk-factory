@@ -18,7 +18,7 @@ import type {
 } from "@/server/application/ports/review-handoff-store";
 import { FINDING_ENTRY_KINDS } from "@/server/domain/change-request";
 import {
-  findingFixRounds,
+  findingFixRoundsBefore,
   isReviewTrigger,
   type ReviewTrigger,
 } from "@/server/domain/pull-request-review";
@@ -217,7 +217,7 @@ export function createSqliteReviewHandoffStore(
             post: row.postState,
             postRequested: row.postRequestedAt !== null,
             finishedAt: new Date(row.finishedAt),
-            rounds: findingFixRounds(chain.slice(1)),
+            rounds: findingFixRoundsBefore(chain),
           },
         };
       } catch (error) {
@@ -311,8 +311,8 @@ export function createSqliteReviewHandoffStore(
           ) {
             return refuse("head_moved");
           }
-          const rounds = findingFixRounds(
-            chainFrom(reviewsOf(tx, input.pullRequestId), input.runId).slice(1),
+          const rounds = findingFixRoundsBefore(
+            chainFrom(reviewsOf(tx, input.pullRequestId), input.runId),
           );
           if (rounds >= input.roundLimit) return refuse("limit_reached");
           // 指摘だけの依頼にだけ、足す。人の中身や、GitHub のコメント、衝突の解消と並べると、設定と PR の状態を見る確かめが、指摘だけの依頼のものと食い違う。

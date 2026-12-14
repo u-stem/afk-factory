@@ -473,6 +473,13 @@ export type ReviewContext = {
   readonly executed: boolean;
   /** コードを動かすつもりだったが、動かさなかった理由。再開した実行は、記録から読む。 */
   readonly stopReason: string | null;
+  /**
+   * 修正の後の再レビューで、前のレビューの先頭から今の先頭までに変わったファイルのパス。
+   *
+   * 準備のときに読む。読めなかったとき(前のコミットが複製にないなど)と、修正の後の再レビューでないときは null。
+   * 再開した実行は、記録に持たないので null で、最初の頼みを作り直すときも、一覧なしで頼む。
+   */
+  readonly changedFiles: readonly string[] | null;
 };
 
 /** 1つの実行の、準備で決まった値。手順ごとの関数が受け取る。 */
