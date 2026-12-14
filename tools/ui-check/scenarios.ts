@@ -257,6 +257,9 @@ export const IMPROVEMENT_ITEM_PATH = "/items/:improvement-id";
 /** マージされた PR を見直すために、ファクトリーが調査の項目として足した、監査の詳細の画面の置き場のパス。「追加元」の行に、「監査」が写る。 */
 export const AUDIT_ITEM_PATH = "/items/:audit-id";
 
+/** 結果が出て確認待ちになった監査の、調査結果のタブの置き場のパス。「指摘あり」と、重さ付きの指摘を撮る。 */
+export const AUDIT_RESULT_PATH = "/items/:audit-id/result";
+
 /** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目の、詳細の画面の置き場のパス。「追加元」の行と、元の Issue へのリンクを撮るため。 */
 export const ISSUE_ITEM_PATH = "/items/:issue-id";
 
@@ -349,6 +352,7 @@ const PATHS = [
   MCP_ITEM_PATH,
   IMPROVEMENT_ITEM_PATH,
   AUDIT_ITEM_PATH,
+  AUDIT_RESULT_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
@@ -846,6 +850,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.improvementItem}`;
     case AUDIT_ITEM_PATH:
       return `/items/${ids.auditItem}`;
+    case AUDIT_RESULT_PATH:
+      return `/items/${ids.auditItem}/result`;
     case ISSUE_ITEM_PATH:
       return `/items/${ids.issueItem}`;
     case ISSUE_UNDECIDED_ITEM_PATH:

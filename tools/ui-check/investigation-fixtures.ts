@@ -339,6 +339,52 @@ export type InvestigationOutput =
   | { readonly kind: "plain"; readonly text: string };
 
 /**
+ * 監査の項目の題の初め。サーバーの `mergedAuditText`(`src/server/domain/merged-audit.ts`)が付ける題と同じである。
+ * 題の残り(リポジトリの名前と PR の番号)は、見本ごとに変わるので、初めだけで見分ける。
+ */
+const AUDIT_TITLE_PREFIX = "マージ済みの PR の監査: ";
+
+/** 監査の見本の報告。「指摘あり」で、重さ付きの指摘を2件持つ。 */
+const AUDIT_REPORT: FixtureReport = {
+  overview:
+    "マージされた PR の差分を、元の作業項目の頼みと照らして読みました。送料の判定と、その単体テストを中心に見ています。",
+  conclusion:
+    "指摘あり。頼まれていない変更が1件混ざり、テストの期待値が実装に合わせて書き換えられています。",
+  confidence: "medium",
+  confidenceReason:
+    "差分とテストを読んで確かめたが、変更を動かして再現してはいない。",
+  findings: [
+    {
+      title:
+        "【重大】送料の単体テストの期待値が、実装に合わせて書き換えられている",
+      body: [
+        "割引後の小計が 5,000 円を割る場合の期待値が、`0` から `500` に変わっています。",
+        "",
+        "元の作業項目の頼みは、送料の計算を変えないことでした。期待値を変えたことで、挙動の変更がテストで見えなくなっています。",
+        "",
+        "直し方の提案: 期待値を元に戻し、挙動を変えた理由を、PR の本文に書く。",
+      ].join("\n"),
+      references: ["src/shipping/fee.test.ts:31", "src/shipping/fee.ts:9"],
+    },
+    {
+      title: "【軽微】頼まれていない整形の変更が混ざっている",
+      body: [
+        "カートの画面の部品で、関係のない import の並びが変わっています。",
+        "",
+        "直し方の提案: 別の PR に分ける。",
+      ].join("\n"),
+      references: ["src/cart/summary.tsx:3"],
+    },
+  ],
+  scope: [
+    "マージのコミットの差分を読んだ",
+    "`src/shipping/` と `src/cart/` を読んだ",
+  ],
+  unverified: ["変更後の挙動を動かして確かめてはいない"],
+  nextSteps: ["期待値を戻す PR を足す"],
+};
+
+/**
  * 項目の題から、偽の claude が返す調査の報告を決める。
  *
  * @param title 作業項目の題。分からなければ null。
@@ -347,6 +393,9 @@ export type InvestigationOutput =
 export function investigationOutputFor(
   title: string | null,
 ): InvestigationOutput {
+  if (title?.startsWith(AUDIT_TITLE_PREFIX) === true) {
+    return { kind: "structured", report: AUDIT_REPORT };
+  }
   switch (title) {
     case INVESTIGATION_ITEMS.cart.title:
       return { kind: "structured", report: CART_REPORT };
