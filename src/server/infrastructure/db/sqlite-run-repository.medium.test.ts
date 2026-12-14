@@ -1397,6 +1397,65 @@ describe("lastPushedSha", () => {
   });
 });
 
+describe("lastPrBody", () => {
+  test("returns the body that the run which created the pull request wrote", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { prBody: "first body" });
+
+    expect(repository.lastPrBody("run-1")).toBe("first body");
+  });
+
+  test("returns the body of the latest revision run that wrote one", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { prBody: "first body" });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { prBody: "second body" });
+
+    expect(repository.lastPrBody("run-1")).toBe("second body");
+  });
+
+  test("skips a later revision run that wrote no body", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { prBody: "first body" });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+
+    expect(repository.lastPrBody("run-1")).toBe("first body");
+  });
+
+  test("does not read the body of another pull request of the same item", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.add(
+      newRun("run-3", {
+        workItemId: "item-a",
+        attempt: 3,
+        startedAt: new Date(STARTED_AT.getTime() + 5000),
+      }),
+    );
+    repository.update("run-3", { prBody: "other body" });
+
+    expect(repository.lastPrBody("run-1")).toBeNull();
+  });
+
+  test("returns null when no run wrote a body", () => {
+    addWorkItem("item-a");
+    addSucceededRun("run-1", "item-a");
+
+    expect(createSqliteRunRepository(db).lastPrBody("run-1")).toBeNull();
+  });
+});
+
 describe("pushedAfter", () => {
   const SHA = "2".repeat(40);
 

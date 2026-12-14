@@ -454,6 +454,21 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
 
     lastPushedSha: (originRunId) => readLastPushedSha(db, originRunId),
 
+    lastPrBody(originRunId) {
+      const row = db
+        .select({ prBody: runs.prBody })
+        .from(runs)
+        .where(
+          and(
+            or(eq(runs.id, originRunId), eq(runs.originRunId, originRunId)),
+            isNotNull(runs.prBody),
+          ),
+        )
+        .orderBy(desc(runs.startedAt), desc(runs.attempt))
+        .get();
+      return row?.prBody ?? null;
+    },
+
     pushedAfter(originRunId, runId) {
       const self = db
         .select({ startedAt: runs.startedAt, attempt: runs.attempt })

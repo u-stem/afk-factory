@@ -212,6 +212,11 @@ export type RunChanges = Partial<
   readonly reviewReport?: ReviewReport;
   readonly changeSummary?: ChangeSummary;
   readonly mergeCommitSha?: string;
+  /**
+   * この実行が PR に公開した、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
+   * 書くだけで、`Run` には持たない。読むのは `lastPrBody` だけである。
+   */
+  readonly prBody?: string;
 };
 
 /**
@@ -305,6 +310,17 @@ export interface RunRepository {
    * @returns コミット。push した実行がなければ null。この列を足す前の PR は、すべて null になる。
    */
   lastPushedSha(originRunId: string): string | null;
+
+  /**
+   * PR の本文のうち、ファクトリーが最後に書いたエージェントの文を返す(`RunChanges.prBody`)。
+   *
+   * PR を作った実行と、その PR への修正の実行のうち、文を書いた実行の最後のものの値である。
+   * 文を書かなかった修正の実行は飛ばす。後に書かれた本文を、人が書き換えていないかを確かめる控えに使う。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @returns 文。書いた実行がなければ null。この列を足す前の PR と、前の流れが作った PR を使った実行は、null になる。
+   */
+  lastPrBody(originRunId: string): string | null;
 
   /**
    * `runId` の実行より後に、同じ PR への実行が push したかを答える。

@@ -725,6 +725,22 @@ describe("revisionPrompt", () => {
     );
   });
 
+  test("says that a stale pull request body is fixed by returning the body, not by editing files", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "PR の本文が今のコードと合っていないという依頼や指摘は、本文を書き直して直します。本文は、コミットを足した実行の、作業の後に、別に書き直させます。本文のために、ファイルを編集しないでください。",
+    );
+  });
+
+  test("says that the body is updated only when the run adds commits", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(
+      "コミットを足さない実行では、本文は更新されません。",
+    );
+  });
+
   test("says that the answer for each entry is asked for afterwards", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
@@ -1347,6 +1363,104 @@ describe("entryRepliesPrompt", () => {
     const prompt = entryRepliesPrompt(1, false);
 
     expect(prompt).not.toContain("前の答え");
+  });
+});
+
+describe("entryRepliesPrompt for the pull request body", () => {
+  const REVISE = {
+    kind: "revise",
+    current: "## 何を変えたか\n\n古い文",
+    template: "## テンプレートの見出し",
+    base: "abc1234",
+    nextNonce: nonce,
+  } as const;
+
+  test("asks for the body when the run added commits and the factory has a copy", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "PR の本文のうち、エージェントが書いた部分を、今の PR に合わせて書き直し、答えの `prBody` に入れてください。",
+    );
+  });
+
+  test("fences the current body", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      `<current-pr-body-${NONCE}>\n## 何を変えたか\n\n古い文\n</current-pr-body-${NONCE}>`,
+    );
+  });
+
+  test("fences the template", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      `<pr-template-${NONCE}>\n## テンプレートの見出し\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("tells to write from the final diff of the whole pull request", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 本文は、PR ぜんたいの最終の差分(`git diff abc1234..HEAD`)から書いてください。",
+    );
+  });
+
+  test("tells not to add a history of the fixes", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 修正の履歴は足さず、今の PR がどうなっているかだけを書いてください。",
+    );
+  });
+
+  test("tells to keep what is still true and to fix what is not", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 今の本文を元にして、今も正しい文は残し、正しくない文は直すか消してください。",
+    );
+  });
+
+  test("tells to write only what the agent ran in this run", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- テストや確かめたことは、あなたがこの実行で実際に動かしたものだけを書いてください。",
+    );
+  });
+
+  test("tells to return the current body when it is already true", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 本文が今も正しいときは、今の本文をそのまま入れてください。",
+    );
+  });
+
+  test("tells that a request about a stale body is answered as a fix", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- PR の本文が今のコードと合っていないという依頼や指摘は、`prBody` を入れて、`fix` と答えてください。",
+    );
+  });
+
+  test("tells the limit of the body", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 本文は 20000 文字までです。",
+    );
+  });
+
+  test("tells not to write a closing word before a reference", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "- 本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
+    );
+  });
+
+  test("tells that the title is not changed", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).toContain(
+      "PR の題は変わりません。",
+    );
+  });
+
+  test("does not ask for the body when the factory has no copy", () => {
+    expect(entryRepliesPrompt(1, false, { kind: "keep" })).toContain(
+      "この PR の本文は、今回は書き換えません。`prBody` は入れないでください。",
+    );
+  });
+
+  test("tells to decline a request about the body when the factory has no copy", () => {
+    expect(entryRepliesPrompt(1, false, { kind: "keep" })).toContain(
+      "本文が今のコードと合っていないという依頼や指摘は、`decline` にして、書き換えない理由を書いてください。",
+    );
+  });
+
+  test("does not talk about the body when the run added no commits", () => {
+    expect(entryRepliesPrompt(1, false)).not.toContain("prBody");
   });
 });
 

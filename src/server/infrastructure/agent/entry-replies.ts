@@ -18,8 +18,14 @@ const repliesSchema = z.object({
   ),
 });
 
+// 更新した本文は、答えとは別に読む。形に沿わない本文で、答えまで捨てないため。
+// 長さの上限は、ここでは掛けない。上限を超えた本文を理由つきで見送るのは、公開の側(`publishRevision`)である。
+const prBodySchema = z.object({ prBody: z.string().trim().min(1) });
+
 /**
  * 依頼の中身ごとの答えの形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
+ *
+ * 答えと並べて、省いてよい `prBody`(更新した PR の本文)も受ける。
  */
 export const ENTRY_REPLIES_FORMAT: EntryRepliesFormat = {
   jsonSchema: JSON.stringify({
@@ -37,9 +43,14 @@ export const ENTRY_REPLIES_FORMAT: EntryRepliesFormat = {
           required: ["entry", "kind", "body"],
         },
       },
+      prBody: { type: "string" },
     },
     required: ["replies"],
   }),
+  parsePrBody(value) {
+    const parsed = prBodySchema.safeParse(value);
+    return parsed.success ? parsed.data.prBody : undefined;
+  },
   parse(value, entryCount) {
     const parsed = repliesSchema.safeParse(value);
     if (!parsed.success) return undefined;

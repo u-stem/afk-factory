@@ -19,6 +19,7 @@ import {
 import {
   publish,
   withRecord,
+  withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
 import type { TreeChange } from "@/server/domain/ci-files";
@@ -835,6 +836,41 @@ describe("the closing words of the commit messages", () => {
   });
 });
 
+describe("the copy of the body that the factory wrote", () => {
+  test("keeps the text of the agent as it was published, without the closing line and the record", async () => {
+    const world = setUp({
+      issue: {
+        id: "I_27",
+        repository: "acme/blog",
+        repositoryId: "R_1",
+        number: 27,
+        url: "https://github.com/acme/blog/issues/27",
+      },
+      body: "Added search.",
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.prBody).toBe("Added search.");
+  });
+
+  test("keeps the text with the closing words wrapped, as published", async () => {
+    const world = setUp({ body: "Fixes #12" });
+
+    await world.run();
+
+    expect(world.finished[0]?.prBody).toBe("`Fixes` #12");
+  });
+
+  test("keeps no copy of a pull request that a previous flow made", async () => {
+    const world = setUp({ reusedBody: "Old." });
+
+    await world.run();
+
+    expect(world.finished[0]?.prBody).toBeUndefined();
+  });
+});
+
 describe("a pull request of a previous flow", () => {
   const ISSUE = {
     id: "I_27",
@@ -857,6 +893,100 @@ describe("a pull request of a previous flow", () => {
     expect(world.rewritten[0]).toStartWith(
       "`Fixes` #12\n\nCloses #27\n\n<details>",
     );
+  });
+});
+
+describe("withRefreshedProse", () => {
+  const OLD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
+  const RECORD =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n新しい記録\n\n</details>";
+  const REFRESH = { stored: "古い文", prose: "新しい文" };
+
+  test("replaces the text above the record when it is the text that the factory wrote", () => {
+    expect(withRefreshedProse(`古い文\n\n${OLD}`, REFRESH, RECORD, [])).toEqual(
+      { body: `新しい文\n\n${RECORD}`, replaced: true },
+    );
+  });
+
+  test("keeps the closing line of the factory between the new text and the record", () => {
+    expect(
+      withRefreshedProse(`古い文\n\nCloses #27\n\n${OLD}`, REFRESH, RECORD, [
+        "Closes #27",
+      ]),
+    ).toEqual({ body: `新しい文\n\nCloses #27\n\n${RECORD}`, replaced: true });
+  });
+
+  test("keeps the text a person added below the record byte for byte", () => {
+    expect(
+      withRefreshedProse(
+        `古い文\n\n${OLD}\n\n\nメモ  \n\n`,
+        REFRESH,
+        RECORD,
+        [],
+      ),
+    ).toEqual({
+      body: `新しい文\n\n${RECORD}\n\n\nメモ  \n\n`,
+      replaced: true,
+    });
+  });
+
+  test("takes a body that GitHub changed to CRLF for the same text", () => {
+    const crlf = `古い文\n\n${OLD}`.replaceAll("\n", "\r\n");
+
+    expect(withRefreshedProse(crlf, REFRESH, RECORD, []).replaced).toBe(true);
+  });
+
+  test("takes a body that lost its trailing blanks for the same text", () => {
+    expect(
+      withRefreshedProse(`古い文  \n\n${OLD}`, REFRESH, RECORD, []).replaced,
+    ).toBe(true);
+  });
+
+  test("closes a comment or a fold that the stored text left open, as it was published", () => {
+    const stored = "<details>\n\n中身";
+
+    expect(
+      withRefreshedProse(
+        `${stored}\n\n</details>\n\n${OLD}`,
+        { stored, prose: "新しい文" },
+        RECORD,
+        [],
+      ).replaced,
+    ).toBe(true);
+  });
+
+  test("replaces the text of a body that has no record", () => {
+    expect(withRefreshedProse("古い文", REFRESH, RECORD, [])).toEqual({
+      body: `新しい文\n\n${RECORD}`,
+      replaced: true,
+    });
+  });
+
+  test("keeps the text and rewrites the record when a person edited the text", () => {
+    expect(
+      withRefreshedProse(`人が直した文\n\n${OLD}`, REFRESH, RECORD, []),
+    ).toEqual({ body: `人が直した文\n\n${RECORD}`, replaced: false });
+  });
+
+  test("takes a line that a person added above the record as an edit", () => {
+    expect(
+      withRefreshedProse(`古い文\n\n足した行\n\n${OLD}`, REFRESH, RECORD, [])
+        .replaced,
+    ).toBe(false);
+  });
+
+  test("takes a missing closing line as an edit", () => {
+    expect(
+      withRefreshedProse(`古い文\n\n${OLD}`, REFRESH, RECORD, ["Closes #27"])
+        .replaced,
+    ).toBe(false);
+  });
+
+  test("wraps the closing words of a text that a person edited, as the record rewrite does", () => {
+    expect(
+      withRefreshedProse(`Fixes #12\n\n${OLD}`, REFRESH, RECORD, []).body,
+    ).toBe(`\`Fixes\` #12\n\n${RECORD}`);
   });
 });
 

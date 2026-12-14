@@ -208,6 +208,11 @@ export async function publish(
     finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
+    // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
+    // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
+    ...(target.kind === "new" && !created.reused
+      ? { prBody: target.text.body }
+      : {}),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
@@ -403,7 +408,10 @@ async function newTarget(
 
 // エージェントが書いた題と本文を走査する。記録の折りたたみを足す前の文で、push の前に行う。
 // `enterCritical` より前なので、走査の間も一時停止と中止を受ける(`scanPullRequestText`)。
-async function scanPrText(context: RunContext, text: PrText): Promise<void> {
+export async function scanPrText(
+  context: RunContext,
+  text: PrText,
+): Promise<void> {
   failOnLeak(
     await scanPullRequestText(context.deps.leaks, context.stop, {
       title: text.title,
@@ -523,6 +531,40 @@ export function withRecord(
     safe(cut === undefined ? normalized : normalized.slice(0, cut)),
     record,
   );
+}
+
+/**
+ * 本文の、記録の前の、エージェントが書いた文を、書き直した文に置き換える。記録も書き換える。
+ *
+ * 置き換えるのは、記録の前の文が、ファクトリーが前に公開した文(`stored`に、ファクトリーの閉じる行を足したもの)と同じときだけ。違えば、人が書き換えたので、文は残し、記録だけを書き換える(`withRecord`)。
+ * 比べるときは、改行を LF にそろえ、記録の前の文の末尾の空白を除く。GitHub の画面で直すと、改行が CRLF になるため。
+ * 置き換えたときの本文は、書き直した文、ファクトリーの閉じる行、記録の順に並べる(`joinBody`)。記録の後の文は、人が足したものなので、そのまま残す。
+ * 記録を人が消していれば、本文ぜんたいを、記録の前の文として比べる。
+ *
+ * @param body 今の本文。
+ * @param text `stored` は、ファクトリーが前に公開した文。`prose` は、書き直した文。閉じる語を包んである。
+ * @param record 新しい記録の折りたたみ。
+ * @param keepLines ファクトリーの閉じる行。
+ * @returns 新しい本文と、文を置き換えたか。
+ */
+export function withRefreshedProse(
+  body: string,
+  text: { readonly stored: string; readonly prose: string },
+  record: string,
+  keepLines: readonly string[],
+): { readonly body: string; readonly replaced: boolean } {
+  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
+  const end = start === undefined ? -1 : body.indexOf(RECORD_END, start);
+  const head = start === undefined ? body : body.slice(0, start);
+  const published = joinBody(text.stored, ...keepLines);
+  if (head.replaceAll("\r\n", "\n").trimEnd() !== published) {
+    return { body: withRecord(body, record, keepLines), replaced: false };
+  }
+  const tail = end === -1 ? "" : body.slice(end + RECORD_END.length);
+  return {
+    body: `${joinBody(text.prose, ...keepLines, record)}${tail}`,
+    replaced: true,
+  };
 }
 
 /**

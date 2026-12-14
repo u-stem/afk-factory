@@ -2,7 +2,11 @@ import {
   type RunContext,
   RunFailure,
 } from "@/server/application/run-work-item-context";
-import { entryRepliesPrompt } from "@/server/application/run-work-item-prompts";
+import {
+  entryRepliesPrompt,
+  type PrBodyAsk,
+} from "@/server/application/run-work-item-prompts";
+import { findTemplate } from "@/server/application/run-work-item-publish";
 import {
   type ChangeRequest,
   type ChangeRequestEntry,
@@ -34,6 +38,28 @@ function replyOf(
     : { entryId: entry.id, kind, body };
 }
 
+/** 答えを書かせた結果。 */
+export type RepliesResult = {
+  readonly kinds: readonly ChangeRequestReplyKind[];
+  readonly prBody: string | undefined;
+};
+
+// 本文をどう頼むか。控えがあれば、テンプレートと PR の基点を添えて書き直させ、なければ書き換えないと伝える。頼まないとき(コミットを足していない)は undefined。
+async function prBodyAsk(
+  context: RunContext,
+  body: { readonly current: string | null } | undefined,
+): Promise<PrBodyAsk | undefined> {
+  if (body === undefined) return undefined;
+  if (body.current === null) return { kind: "keep" };
+  return {
+    kind: "revise",
+    current: body.current,
+    template: await findTemplate(context),
+    base: context.configSha,
+    nextNonce: () => context.deps.ids.generate(),
+  };
+}
+
 /**
  * 修正の実行の作業の後に、依頼の中身ごとの答えを、エージェントに書かせて保存する。
  *
@@ -48,22 +74,27 @@ function replyOf(
  * @param context 準備を終えた修正の実行。
  * @param request 実行を始めた修正依頼。中身の並びが、答えの番号(1 から)になる。
  * @param committed この実行がコミットを足したか。形に沿った答えが得られないときの扱いを決める。
- * @returns 中身の並び順の、答えの種別。
+ * @param body コミットを足した実行が、PR の本文の書き直しを頼むときの、ファクトリーが前に書いた本文(`current`)。控えがなければ null で、頼まない。省くと、本文のことを頼まない。
+ * @returns `kinds` は中身の並び順の、答えの種別。`prBody` は、エージェントが書き直した本文。頼まなかったとき、書かなかったとき、保存した答えを返したとき、形に沿った答えが得られなかったときは undefined。
  */
 export async function recordEntryReplies(
   context: RunContext,
   request: ChangeRequest,
   committed: boolean,
-): Promise<readonly ChangeRequestReplyKind[]> {
+  body?: { readonly current: string | null },
+): Promise<RepliesResult> {
   const { deps } = context;
   const { entries } = request;
   const stored = entries.flatMap((entry) =>
     entry.reply === null ? [] : [entry.reply.kind],
   );
-  if (stored.length === entries.length) return stored;
+  if (stored.length === entries.length) {
+    return { kinds: stored, prBody: undefined };
+  }
+  const bodyAsk = await prBodyAsk(context, body);
   for (let ask = 0; ask < MAX_ASKS; ask += 1) {
     const outcome = await context.session.answer(
-      entryRepliesPrompt(entries.length, ask > 0),
+      entryRepliesPrompt(entries.length, ask > 0, bodyAsk),
       deps.entryReplies.jsonSchema,
       // 答えを書く起動は、段階ではなく、答えを書く起動として区切る。起動した時点の段階は、何のための起動かを言わないため。
       REPLYING_LAUNCH,
@@ -81,7 +112,14 @@ export async function recordEntryReplies(
     });
     if (replies.length === entries.length) {
       deps.changeRequests.recordReplies(replies, deps.clock.now());
-      return replies.map((reply) => reply.kind);
+      return {
+        kinds: replies.map((reply) => reply.kind),
+        // 控えがないか、コミットを足していなければ、本文は頼んでいないので、書いてあっても受けない。
+        prBody:
+          bodyAsk?.kind === "revise"
+            ? deps.entryReplies.parsePrBody(outcome.structuredOutput)
+            : undefined,
+      };
     }
   }
   if (!committed) {
@@ -94,5 +132,5 @@ export async function recordEntryReplies(
     replyOf(context, entry, "fix", FALLBACK_FIX_REPLY_BODY),
   );
   deps.changeRequests.recordReplies(fallback, deps.clock.now());
-  return fallback.map((reply) => reply.kind);
+  return { kinds: fallback.map((reply) => reply.kind), prBody: undefined };
 }

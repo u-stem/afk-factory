@@ -25,4 +25,14 @@ export type EntryRepliesFormat = {
     value: unknown,
     entryCount: number,
   ): readonly EntryReplyDraft[] | undefined;
+  /**
+   * エージェントの結果から、更新した PR の本文(`prBody`)を読む。
+   *
+   * 答えの形(`parse`)とは別に読む。本文の形が合わなくても、答えは受ける。
+   * 前後の空白は除く。長さは確かめない。
+   *
+   * @param value `AgentOutcome` の `structuredOutput`。中身は検証していない。
+   * @returns 本文。省かれたか、文字列でないか、空白だけなら undefined。
+   */
+  parsePrBody(value: unknown): string | undefined;
 };

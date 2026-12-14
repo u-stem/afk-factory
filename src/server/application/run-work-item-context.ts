@@ -64,7 +64,12 @@ import type { LaunchLabel } from "@/server/domain/work-log";
 export type RunWorkItemDeps = {
   readonly runs: Pick<
     RunRepository,
-    "findById" | "update" | "lastPushedSha" | "targetShas" | "listByWorkItem"
+    | "findById"
+    | "update"
+    | "lastPushedSha"
+    | "lastPrBody"
+    | "targetShas"
+    | "listByWorkItem"
   >;
   /** 主のセッションのほかに持つセッションの、ID と費用と時間を、起動のたびに書き、再開で読む。 */
   readonly runSessions: Pick<

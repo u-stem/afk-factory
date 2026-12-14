@@ -98,3 +98,50 @@ describe("ENTRY_REPLIES_FORMAT.jsonSchema", () => {
     expect(() => JSON.parse(ENTRY_REPLIES_FORMAT.jsonSchema)).not.toThrow();
   });
 });
+
+describe("ENTRY_REPLIES_FORMAT.parsePrBody", () => {
+  test("reads the updated body next to the replies", () => {
+    const value = { replies: [reply(1)], prBody: "## Summary\n\nNew." };
+
+    expect(ENTRY_REPLIES_FORMAT.parsePrBody(value)).toBe("## Summary\n\nNew.");
+  });
+
+  test("returns undefined when the body is missing", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parsePrBody({ replies: [reply(1)] }),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined when the body is only whitespace", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parsePrBody({ replies: [], prBody: " \n " }),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined when the body is not a string", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parsePrBody({ replies: [], prBody: 3 }),
+    ).toBeUndefined();
+  });
+
+  test("returns undefined when the value is not an object", () => {
+    expect(ENTRY_REPLIES_FORMAT.parsePrBody("done")).toBeUndefined();
+  });
+
+  test("keeps the replies readable when the body is not a string", () => {
+    const value = { replies: [reply(1)], prBody: 3 };
+
+    expect(ENTRY_REPLIES_FORMAT.parse(value, 1)).toHaveLength(1);
+  });
+});
+
+describe("ENTRY_REPLIES_FORMAT.jsonSchema of the body", () => {
+  test("offers the body as an optional string", () => {
+    const schema: unknown = JSON.parse(ENTRY_REPLIES_FORMAT.jsonSchema);
+
+    expect(schema).toMatchObject({
+      properties: { prBody: { type: "string" } },
+      required: ["replies"],
+    });
+  });
+});

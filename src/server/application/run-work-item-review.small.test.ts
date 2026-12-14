@@ -389,6 +389,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      lastPrBody: () => null,
       listByWorkItem: () => [run, ...(options.otherRuns ?? [])],
       targetShas: () => [],
     },
@@ -641,7 +642,11 @@ function setUp(options: Options = {}) {
       return text === "config" ? startConfig : { kind: "missing" };
     },
     prText: { jsonSchema: "{}", parse: () => undefined },
-    entryReplies: { jsonSchema: "{}", parse: () => undefined },
+    entryReplies: {
+      jsonSchema: "{}",
+      parse: () => undefined,
+      parsePrBody: () => undefined,
+    },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,

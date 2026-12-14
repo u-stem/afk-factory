@@ -38,7 +38,9 @@ import {
   factoryRecord,
   scanForLeaks,
   scanMergeCommitObject,
+  scanPrText,
   withRecord,
+  withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
@@ -53,9 +55,11 @@ import {
   CONFLICT_GONE_REPLY_BODY,
   isFindingOnly,
   judgeNoCommitEnding,
+  PR_BODY_MAX_LENGTH,
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import { toChangeSummary } from "@/server/domain/change-summary";
+import { neutraliseClosingKeywords } from "@/server/domain/closing-reference";
 import {
   type FindingDeclineReason,
   findingDeclineReason,
@@ -635,6 +639,7 @@ function requestOf(context: RunContext): ChangeRequest {
  *
  * 答えは、検証を通った後、秘密の値の走査と push の前に頼む(`recordEntryReplies`)。
  * 直しの後のコミットを、答えに反映させるため。走査か push で失敗しても、答えは残る。
+ * 同じ呼び出しで、PR の本文のうち、エージェントが書いた文も、書き直させる。ファクトリーが前に書いた文(控え)を、PR を作った実行から引いて渡す。
  *
  * コミットがなく、作業ツリーが手つかずのときだけ、成功で終われる(`finishWithoutCommits`)。
  * 手つかずでなければ、コミットがないことは、これまでどおり `no_commits` の失敗である。
@@ -642,8 +647,12 @@ function requestOf(context: RunContext): ChangeRequest {
  * 答えと見送りも、解消の代わりにならない。
  *
  * @param context 作業を終えた、修正の実行。
+ * @param originRunId PR を作った実行の ID。本文の控えを引くのに使う。
  */
-export async function reviseWork(context: RunContext): Promise<void> {
+export async function reviseWork(
+  context: RunContext,
+  originRunId: string,
+): Promise<void> {
   let verified: Verified;
   try {
     verified = await verifyWithFixes(context);
@@ -666,8 +675,12 @@ export async function reviseWork(context: RunContext): Promise<void> {
     }
     throw error;
   }
-  await recordEntryReplies(context, requestOf(context), true);
-  await publishRevision(context, verified);
+  // ファクトリーが前に書いた本文(控え)は、書き直させる前に引く。人が書き換えていないかの確かめにも、同じ値を使う。
+  const copy = context.deps.runs.lastPrBody(originRunId);
+  const replied = await recordEntryReplies(context, requestOf(context), true, {
+    current: copy,
+  });
+  await publishRevision(context, verified, { copy, prBody: replied.prBody });
 }
 
 // 作業ツリーが手つかずか。コミットがないと分かった後に、コミットしていない変更がなく、ブランチの先頭が範囲の起点のままかを見る。
@@ -694,7 +707,11 @@ async function untouched(context: RunContext): Promise<boolean> {
  * @param context 作業を終えた、修正の実行。コミットも、コミットしていない変更もない。
  */
 async function finishWithoutCommits(context: RunContext): Promise<void> {
-  const kinds = await recordEntryReplies(context, requestOf(context), false);
+  const { kinds } = await recordEntryReplies(
+    context,
+    requestOf(context),
+    false,
+  );
   const reason = judgeNoCommitEnding(kinds);
   if (reason === undefined) {
     throw new RunFailure(
@@ -731,27 +748,75 @@ function finishAnswered(
   }
 }
 
+// 書き直した本文を使わなかった理由。実行の失敗の詳細に残す。
+const NO_COPY_NOTE =
+  "the pull request body was not updated: the factory has no copy of the body that it wrote";
+const NO_BODY_NOTE =
+  "the pull request body was not updated: the agent did not return a new body";
+const PROSE_EDITED_NOTE =
+  "the pull request body was not updated: a person edited it after the factory wrote it";
+
+// 書き直した本文を使うか決める。使うなら、走査にかけ、閉じる語を包んだ文を返す。
+// 使えない理由は、控えがない、エージェントが返さなかった、上限を超えた、の3つ。人が書き換えたかは、本文を読んだ後でないと分からないので、ここでは決めない。
+// 走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` で失敗にする。`enterCritical` より前なので、走査の間も一時停止と中止を受ける。
+async function readyProse(
+  context: RunContext,
+  body: { readonly copy: string | null; readonly prBody: string | undefined },
+): Promise<{
+  readonly text:
+    { readonly stored: string; readonly prose: string } | undefined;
+  readonly notes: readonly string[];
+}> {
+  const { copy, prBody } = body;
+  if (copy === null) return { text: undefined, notes: [NO_COPY_NOTE] };
+  if (prBody === undefined) return { text: undefined, notes: [NO_BODY_NOTE] };
+  if (prBody.length > PR_BODY_MAX_LENGTH) {
+    return {
+      text: undefined,
+      notes: [
+        `the pull request body was not updated: the new body is ${prBody.length} characters, over the limit of ${PR_BODY_MAX_LENGTH}`,
+      ],
+    };
+  }
+  await scanPrText(context, { title: "", body: prBody });
+  return {
+    text: { stored: copy, prose: neutraliseClosingKeywords(prBody) },
+    notes: [],
+  };
+}
+
 /**
  * 修正の実行の作業を、同じ PR に push して、確認待ちへ戻す。
  *
- * PR を作る実行の `publish` とは別の手順である。PR の題と本文は、エージェントに書かせず、変えない。
- * 変えるのは、本文の末尾の、ファクトリーの記録の折りたたみと、記録の前の文の閉じる語の包みだけである(`withRecord`)。PR にコメントは書かない。
+ * PR を作る実行の `publish` とは別の手順である。PR の題は、変えない。PR にコメントは書かない。
+ * 本文は、1回の書き換えで、次のものを変える(`withRefreshedProse`、`withRecord`)。
+ * - 末尾の、ファクトリーの記録の折りたたみ
+ * - 記録の前の文の閉じる語の包み
+ * - 記録の前の、エージェントが書いた文。エージェントが書き直した本文を返し、人が書き換えていないときだけ、置き換える
+ *
+ * 書き直した本文を使わないとき(返さなかった、上限を超えた、控えがない、人が書き換えた)は、文は前のまま残し、そのことを実行の失敗の詳細に残す。実行は成功にする。
+ * 書き直した本文は、PR を作るときと同じに、秘密の値の走査にかけ、閉じる語を包む。走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` にする。
  *
  * 次の順に進める。
  * 1. 範囲の起点(`base_sha`)の後から検証した HEAD までを、秘密の値の走査にかける。見つかれば `leak_found`、走査できなければ `leak_scan_failed`
  * 2. push の向き先を確かめ、範囲の起点の後の差分が CI のファイルに触れるときは、実行を一時停止にする(`publish` と同じ決まり)
  * 3. PR がまだ開いているかを確かめる。開いていなければ `publish_failed`。ファクトリーが並べた依頼(`auto_conflict`だけ)は、承認も自動マージもないことも確かめる。違うか読めなければ `review_state_unsafe`
- * 4. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
- * 5. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
- * 6. ファクトリーの記録を、PR の基点から HEAD までの変更で書き換える。書き換えられなくても、実行は成功にする
- * 7. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す(`pr_updated`)
+ * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
+ * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
+ * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
+ * 7. 本文を書き換える。記録は、PR の基点から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
+ * 8. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す(`pr_updated`)。本文の文を置き換えたときは、同じ書き込みで、その文を控えとして実行に書く
+ *
+ * 本文の書き換え(7)は、作業項目を確認待ちへ戻す(8)より前に済む。確認待ちへ戻った後に始まる再レビューが、書き換えた後の本文を読むため。
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
+ * @param body 本文の書き直し。`copy` はファクトリーが前に書いた文(なければ null)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
  */
 async function publishRevision(
   context: RunContext,
   verified: Verified,
+  body: { readonly copy: string | null; readonly prBody: string | undefined },
 ): Promise<void> {
   const { deps, run } = context;
   const { prNumber } = pullRequestOf(run);
@@ -802,6 +867,8 @@ async function publishRevision(
         : "push the fix",
     );
   }
+  // 書き直した本文を使えるかを、走査と同じく、push の前に決める。決めた理由は、実行の失敗の詳細に残す。
+  const refresh = await readyProse(context, body);
   await ensureVerifiedBranch(context, verified);
   // 衝突の解消の実行は、承認と確かめがすべて済んだ今、検証した木で、きれいなマージのコミットを作る。push するのは、そのコミットだけである。
   const toPush = await commitToPush(context, verified.head);
@@ -838,14 +905,27 @@ async function publishRevision(
   }
   const record = factoryRecord(context, verified, flags);
   // 書き換えられなくても、push は済んでいるので、成功にして確認待ちへ戻し、そのことだけを残す。
+  // 本文は、読んだ後に、1回だけ書く。文を置き換えるかは、読んだ本文で決める(`withRefreshedProse`)。
+  const closing = factoryClosingLines(context);
+  let replaced = false;
   const rewritten = await deps.pullRequests.rewriteBody({
     fullName: run.repository,
     number: prNumber,
-    rewrite: (body) => withRecord(body, record, factoryClosingLines(context)),
+    rewrite: (current) => {
+      if (refresh.text === undefined) {
+        return withRecord(current, record, closing);
+      }
+      const result = withRefreshedProse(current, refresh.text, record, closing);
+      replaced = result.replaced;
+      return result.body;
+    },
   });
-  const notes = rewritten.ok
-    ? []
-    : [`could not rewrite the factory record: ${rewritten.detail}`];
+  const notes = [...refresh.notes];
+  if (!rewritten.ok) {
+    notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
+  } else if (refresh.text !== undefined && !replaced) {
+    notes.push(PROSE_EDITED_NOTE);
+  }
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {
     result: "succeeded",
@@ -855,6 +935,10 @@ async function publishRevision(
     finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
+    // 置き換えた文だけを、次の修正の実行が人の書き換えを確かめる控えとして残す。
+    ...(rewritten.ok && replaced && refresh.text !== undefined
+      ? { prBody: refresh.text.prose }
+      : {}),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR は更新したので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
