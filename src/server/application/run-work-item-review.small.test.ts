@@ -29,7 +29,10 @@ import type {
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
-import { createFakeRunSessions } from "@/server/application/run-work-item-context.test-support";
+import {
+  createFakePrePrReviews,
+  createFakeRunSessions,
+} from "@/server/application/run-work-item-context.test-support";
 import { reviewTargetOf } from "@/server/application/run-work-item-review";
 import {
   REVIEW_CONTINUE_PROMPT,
@@ -390,6 +393,7 @@ function setUp(options: Options = {}) {
       targetShas: () => [],
     },
     runSessions: createFakeRunSessions(),
+    prePrReviews: createFakePrePrReviews(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,

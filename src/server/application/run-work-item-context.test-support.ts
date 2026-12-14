@@ -1,4 +1,5 @@
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   RunSession,
@@ -11,6 +12,7 @@ import type {
 } from "@/server/application/run-work-item-context";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 着手のコミット。 */
@@ -98,6 +100,27 @@ export function createFakeRunSessions(
       onRunTotals(totals);
     },
     rows,
+  };
+}
+
+/**
+ * メモリに持つ、PR 前のレビューの記録の保存先。
+ *
+ * @param initial はじめから持つ記録。
+ * @returns 保存先。`rows` は、足した順の記録を返す。
+ */
+export function createFakePrePrReviews(
+  initial: readonly PrePrReview[] = [],
+): Pick<PrePrReviewRepository, "listByRun" | "record"> & {
+  rows(): readonly PrePrReview[];
+} {
+  const stored = [...initial];
+  return {
+    listByRun: (runId) => stored.filter((review) => review.runId === runId),
+    record: (review) => {
+      stored.push(review);
+    },
+    rows: () => stored,
   };
 }
 
@@ -209,6 +232,7 @@ export function fakeContext(
         listByWorkItem: unused,
       },
       runSessions: createFakeRunSessions(),
+      prePrReviews: createFakePrePrReviews(),
       workItems: {
         findById: unused,
         setStatus: unused,

@@ -24,6 +24,7 @@ import type {
   PrTextFormat,
   SetupPrTextFormat,
 } from "@/server/application/ports/pr-text";
+import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReadProductStage } from "@/server/application/ports/product-stage";
 import type { PullRequestHost } from "@/server/application/ports/pull-request-host";
@@ -69,6 +70,8 @@ export type RunWorkItemDeps = {
     RunSessionRepository,
     "list" | "save" | "saveWithRunTotals"
   >;
+  /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
+  readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,
