@@ -617,6 +617,7 @@ function Attempt({
   currentPrUrl,
   originNumber,
   shownStopId,
+  gatedRunId,
   now,
 }: {
   itemId: string;
@@ -633,6 +634,7 @@ function Attempt({
   currentPrUrl: string | null;
   originNumber: number | null;
   shownStopId: string | null;
+  gatedRunId: string | null;
   now: number;
 }) {
   const bodyId = useId();
@@ -733,9 +735,10 @@ function Attempt({
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
             {/* 設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
-            {run.design !== null && (
+            {/* 「設計の確認」の節が同じ設計を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
+            {run.design !== null && run.id !== gatedRunId && (
               <BodyPart key="design">
-                <RunDesign design={run.design} />
+                <RunDesign design={run.design} now={now} />
               </BodyPart>
             )}
             {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
@@ -861,6 +864,7 @@ function QueuedAttempt({
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
+ * @param gatedRunId 「設計の確認」の節が、設計を開いて出している実行の ID。その回には、設計の閉じた行を出さない。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
@@ -876,6 +880,7 @@ export function RunAttempts({
   currentPrUrl,
   originNumber,
   shownStopId,
+  gatedRunId,
   now,
 }: {
   itemId: string;
@@ -892,6 +897,8 @@ export function RunAttempts({
   originNumber: number | null;
   /** 入力待ちのカードが見せている止まりの ID。カードが出ていなければ null。 */
   shownStopId: string | null;
+  /** 「設計の確認」の節が、設計を開いて出している実行の ID。出していなければ null。その回には、設計の閉じた行を重ねて出さない。 */
+  gatedRunId: string | null;
   now: number;
 }) {
   // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
@@ -936,6 +943,7 @@ export function RunAttempts({
               currentPrUrl={currentPrUrl}
               originNumber={originNumber}
               shownStopId={shownStopId}
+              gatedRunId={gatedRunId}
               now={now}
             />
           ))}

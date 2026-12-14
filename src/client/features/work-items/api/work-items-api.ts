@@ -175,11 +175,11 @@ export async function fetchCiFiles(
 }
 
 /**
- * 「承認して進める」の結果。
+ * 「承認して進める」と「この設計で進める」の結果。
  *
- * `stale` は、画面が見せたコミットが止めたコミットと違うか、もう許せない(409)こと。
+ * `stale` は、画面が見せたもの(コミットか設計の指紋)が今と違うか、もう許せない(409)こと。
  */
-export type PushApprovalResult =
+export type ApprovalResult =
   | { readonly ok: true }
   | {
       readonly ok: false;
@@ -200,11 +200,40 @@ export async function approvePush(
   id: string,
   runId: string,
   head: string,
-): Promise<PushApprovalResult> {
+): Promise<ApprovalResult> {
   const response = await workItems[":id"].runs[":runId"]["push-approval"]
     .$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { head },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  if (response.status === 200) return { ok: true };
+  if (response.status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 409) return { ok: false, reason: "stale" };
+  // 本文の形の誤り(400)と、RPC の型にない状態(500 など)も届きうる。
+  return { ok: false, reason: "server" };
+}
+
+/**
+ * 設計の門で止めた実行の、設計を承認する。承認したら、ファクトリーが再開する。
+ *
+ * 失敗しても例外は投げず、理由を返す。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param digest 画面が見せた設計の指紋。
+ * @returns 成功か、失敗の理由。
+ */
+export async function approveDesign(
+  id: string,
+  runId: string,
+  digest: string,
+): Promise<ApprovalResult> {
+  const response = await workItems[":id"].runs[":runId"]["design-approval"]
+    .$post({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: { digest },
     })
     .catch(() => undefined);
   if (response === undefined) return { ok: false, reason: "network" };

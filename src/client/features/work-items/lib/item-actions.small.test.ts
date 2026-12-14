@@ -130,6 +130,16 @@ describe("hidesResume", () => {
       { resumeRequested: false, pauseReason: "ci_files_changed" },
       true,
     ],
+    [
+      "a design that waits for a check",
+      { resumeRequested: false, pauseReason: "design_review" },
+      true,
+    ],
+    [
+      "the usage limit",
+      { resumeRequested: false, pauseReason: "usage_limit" },
+      false,
+    ],
   ] as const)(
     "decides whether to hide the resume (%s)",
     (_case, run, expected) => {

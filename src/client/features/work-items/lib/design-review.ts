@@ -1,0 +1,56 @@
+import type { Run } from "@/client/features/work-items/api/work-items-api";
+import { formatDateTime } from "@/shared/date-format";
+
+/** 設計の門の判断に使う、実行の項目。 */
+type GateFields = Pick<
+  Run,
+  "result" | "pauseReason" | "resumeRequested" | "design"
+>;
+
+/** 設計の確認を待っている実行と、その設計。 */
+export type DesignGate<T> = {
+  readonly run: T;
+  readonly design: NonNullable<Run["design"]>;
+};
+
+/**
+ * 状況のタブの「設計の確認」の節に出す実行を決める。
+ *
+ * 一番新しい実行が、設計の門で止めた一時停止(`design_review`)で、設計を持ち、「再開」を求めていないときだけ。
+ * 「この設計で進める」を押して再開を求めたら、節は消える。
+ * 承認せずに押した「再開」は、実行が同じ理由で止め直し、「再開」の記録を消すので、節が戻る。
+ *
+ * @param runs 作業項目の実行。新しい順。
+ * @returns 節に出す実行と設計。出さないときは undefined。
+ */
+export function designGateOf<T extends GateFields>(
+  runs: readonly T[],
+): DesignGate<T> | undefined {
+  const [run] = runs;
+  if (
+    run === undefined ||
+    run.result !== "paused" ||
+    run.pauseReason !== "design_review" ||
+    run.resumeRequested ||
+    run.design === null
+  ) {
+    return undefined;
+  }
+  return { run, design: run.design };
+}
+
+/**
+ * 設計の行に添える、人が承認した事実の文。
+ *
+ * @param design 実行の設計。
+ * @param now 今の時刻(エポックからのミリ秒)。日付を、今日なら省いて書くのに使う。
+ * @returns 承認の文(`12月15日 0:20 に承認`)。承認していなければ undefined。
+ */
+export function approvedTextOf(
+  design: Pick<NonNullable<Run["design"]>, "approvedAt">,
+  now: number,
+): string | undefined {
+  return design.approvedAt === null
+    ? undefined
+    : `${formatDateTime(new Date(design.approvedAt), new Date(now))} に承認`;
+}

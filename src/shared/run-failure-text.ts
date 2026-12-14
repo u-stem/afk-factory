@@ -49,3 +49,15 @@ export const DECISION_PAUSE_TEXTS = {
   ci_files_changed: "ワークフローの変更を確かめてください",
   design_review: "設計の確認を待っています",
 } as const;
+
+/**
+ * 一時停止の理由が、人の判断を待つものかを答える。
+ *
+ * サーバーの `isDecisionPauseReason`(src/server/domain/run.ts)と同じ答えである。キーは `DECISION_PAUSE_TEXTS` と同じで、テストが確かめる。
+ * 人の判断を待つ一時停止には、「再開」を出さない。承認せずに再開しても、また止まるだけであるため。
+ *
+ * @param reason 実行の一時停止の理由。一時停止していなければ null。
+ */
+export function isDecisionPauseReason(reason: string | null): boolean {
+  return reason !== null && Object.hasOwn(DECISION_PAUSE_TEXTS, reason);
+}

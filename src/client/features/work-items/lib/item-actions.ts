@@ -10,6 +10,7 @@ import {
   CONFIRM_CONFLICT_TEXTS,
   conflictText,
 } from "@/shared/action-conflict-text";
+import { isDecisionPauseReason } from "@/shared/run-failure-text";
 
 /**
  * 詳細の画面の上の帯と ⌘K に置く操作。
@@ -100,8 +101,8 @@ const CONFIRM_TRY_AGAIN_MESSAGE =
  * 一時停止の項目で、「再開」を隠すかを決める。
  *
  * 「再開」を押して、再開を待っているときは、もう一度押せないよう隠す。
- * CI のファイルの変更で止めた一時停止(`ci_files_changed`)も隠す。
- * 承認せずに再開しても、また止まるだけであるため。承認するのは、状況のタブの「承認して進める」である。
+ * 人の判断を待つ一時停止(`ci_files_changed`、`design_review`)も隠す。
+ * 承認せずに再開しても、また止まるだけであるため。承認するのは、状況のタブの「承認して進める」と「この設計で進める」である。
  *
  * @param run 今の実行の、「再開」を押したかと、一時停止の理由。実行がなければ undefined。
  */
@@ -115,7 +116,7 @@ export function hidesResume(
 ): boolean {
   return (
     run !== undefined &&
-    (run.resumeRequested || run.pauseReason === "ci_files_changed")
+    (run.resumeRequested || isDecisionPauseReason(run.pauseReason))
   );
 }
 

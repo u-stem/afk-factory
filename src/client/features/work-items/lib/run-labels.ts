@@ -26,7 +26,7 @@ export function attemptText(attempt: number): string {
 /**
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
  *
- * CI のファイルの変更で止めた回(`ci_files_changed`)は「再開」を出さないので、代わりに進むきっかけを書く。
+ * 人の判断を待つ回(`ci_files_changed`、`design_review`)は「再開」を出さないので、代わりに進むきっかけを書く。
  * 「承認して進める」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか。
@@ -36,6 +36,9 @@ export function pausedRunHint(
 ): string {
   if (!run.resumeRequested && run.pauseReason === "ci_files_changed") {
     return "承認するとこの回の続きから進めます。";
+  }
+  if (!run.resumeRequested && run.pauseReason === "design_review") {
+    return "設計を承認するとこの回の続きから進めます。";
   }
   return "再開するとこの回の続きから進めます。";
 }
