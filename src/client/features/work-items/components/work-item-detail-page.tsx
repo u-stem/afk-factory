@@ -107,6 +107,7 @@ import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
+  currentRiskOf,
   currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsTarget } from "@/client/features/work-items/lib/settings-link";
@@ -158,6 +159,7 @@ import {
   REVIEW_RESULT_LABEL,
   REVIEW_UNREADABLE_TEXT,
 } from "@/shared/review-report-text";
+import { RISK_LABEL, RISK_TIER_LABELS } from "@/shared/risk-tier-text";
 import {
   doneReasonText,
   isRevisionRun,
@@ -173,6 +175,9 @@ import {
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
+
+// 項目の今の PR の危険度。段階と、理由の鍵と文。
+type CurrentRisk = NonNullable<Run["risk"]>;
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
 const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
@@ -539,6 +544,34 @@ function PullRequestProperty({
   );
 }
 
+// 項目の今の PR の「危険度」の行。決めた実行があるときだけ出す。PR の行と同じく、行が高さごと出入りする。
+// 値は段階の語だけで、色は付けない。警告に見えるのは、低と中には、そぐわないため。
+// 理由は、値の下に、控えめな色の文で並べる。ツールチップに隠さず、読めるようにするため。理由がない(低)ときは、下の文を出さない。
+// 決まりは、画面には書かない。決めるのはサーバーで、今は記録するだけである。
+function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
+  return (
+    <AnimatePresence initial={false}>
+      {risk !== undefined && (
+        <RevealedProperty key="risk" label={RISK_LABEL} stacked>
+          {/* 理由が下に入っても、段階の語がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+          <span className="flex min-h-7 items-center">
+            {RISK_TIER_LABELS[risk.tier]}
+          </span>
+          <BelowFieldReveal show={risk.reasons.length > 0}>
+            <ul className="pb-1 text-pretty text-muted-foreground">
+              {risk.reasons.map((reason) => (
+                <li key={reason.code}>
+                  <Phrases text={reason.reason} />
+                </li>
+              ))}
+            </ul>
+          </BelowFieldReveal>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 項目の行き先を指すリンクの見た目。属性の行のリンクは、どれも同じ見た目にする。
 const ITEM_LINK =
   "min-w-0 rounded-sm font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -696,6 +729,7 @@ function Properties({
   item,
   products,
   pullRequest,
+  risk,
   nextCheckText,
   progress,
   now,
@@ -703,6 +737,7 @@ function Properties({
   item: WorkItemDetail;
   products: readonly ProductOption[];
   pullRequest: CurrentPullRequest | undefined;
+  risk: CurrentRisk | undefined;
   nextCheckText: string | undefined;
   progress: RunProgressNote | undefined;
   now: number;
@@ -741,6 +776,7 @@ function Properties({
         pullRequest={pullRequest}
         nextCheckText={nextCheckText}
       />
+      <RiskProperty risk={risk} />
       <ReviewProperty review={item.review} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
@@ -1066,6 +1102,7 @@ function WorkItemDetailView({
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
   };
   const pullRequest = currentPullRequestOf(run);
+  const risk = currentRiskOf(item.status, runs);
   const nextCheckText = nextPullRequestCheckText(
     item.status,
     nextPullRequestCheckAt,
@@ -1330,6 +1367,7 @@ function WorkItemDetailView({
                 item={item}
                 products={products}
                 pullRequest={pullRequest}
+                risk={risk}
                 nextCheckText={nextCheckText}
                 progress={progress}
                 now={now}
