@@ -1182,6 +1182,10 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 返信1つの本文は、4000字までにして、エージェントに渡す
 - 再レビューに渡す、前のレビューの結果は、12000字までにする
   - 超えた分は、後ろから切る
+- 修正の後の再レビューに渡す、変わったファイルの一覧は、100件までにする
+  - 超えた分は、渡さず、残りの件数だけを書く
+  - パス1件は、300字までにする
+  - 値は、レビュー報告の指摘のパスの上限（`REVIEW_REPORT_LIMITS.findingPath`）と同じである
 - 修正の後の再レビューに渡す、修正の実行の答え1件は、1500字までにする
   - 答えは、1件10000字まで、すべてで30000字まで書ける
     - そのまま渡すと、再レビューの頼みが、答えで膨らむ
@@ -1204,6 +1208,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - `src/server/domain/github-comment.ts` の `INTAKE_QUIET_PERIOD_MS`
   - `src/server/application/run-work-item-review-prompts.ts` の `PREVIOUS_REVIEW_MAX`
   - 同じファイルの `FIX_ANSWER_MAX`
+  - 同じファイルの `CHANGED_FILES_MAX` と `CHANGED_FILE_PATH_MAX`
 - 設定にはしない
   - 返信を書く人が、上限を外せないようにするため
 - 返信を読む間隔は、PR のレビューの見張りと同じ5分である
