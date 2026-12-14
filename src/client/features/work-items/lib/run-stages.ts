@@ -8,6 +8,7 @@ import {
   defaultPatternOf,
   FLOW_PATTERN_STAGES,
   STAGE_PARTS,
+  type StagePart,
 } from "@/shared/flow-pattern";
 import { isStopRun, PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
@@ -28,16 +29,32 @@ function stageIdOf(phase: RunPhase): Exclude<RunPhase, "fixing"> {
   return phase === "fixing" ? "verifying" : phase;
 }
 
-// 種別が通る、段階の並びを、パターンの工程の部品から作る。
-// 部品が動く間の段階のうち、先頭を並びの段階にする。同じ段階の部品が続けば、1つにまとめる(PR 前のレビューと PR)。
-// 先頭と別の段階にも動く部品は、その段階を `alsoAt` に持つ(レビューの、動かして確かめる段階)。
-function stagesOf(kind: WorkItemKind): readonly RunStage[] {
+/**
+ * 工程の部品の並びから、段階の並びを作る。
+ *
+ * 部品が動く間の段階のうち、先頭を並びの段階にする。
+ * 同じ段階の部品が続けば、1つにまとめる(PR 前のレビューと PR)。まとめた部品の `alsoAt` も、1つにまとめる。先に持った値を残す。
+ * 先頭と別の段階にも動く部品は、その段階を `alsoAt` に持つ(レビューの、動かして確かめる段階)。
+ *
+ * @param kind 作業項目の種別。段階の名前を決める。
+ * @param parts 工程の部品の並び。
+ */
+export function stagesOfParts(
+  kind: WorkItemKind,
+  parts: readonly StagePart[],
+): readonly RunStage[] {
   const stages: RunStage[] = [];
-  for (const part of FLOW_PATTERN_STAGES[defaultPatternOf(kind)]) {
+  for (const part of parts) {
     const [first, ...rest] = STAGE_PARTS[part].phases;
     const id = stageIdOf(first);
-    if (stages.at(-1)?.id === id) continue;
     const alsoAt = rest.map(stageIdOf).find((other) => other !== id);
+    const previous = stages.at(-1);
+    if (previous?.id === id) {
+      if (previous.alsoAt === undefined && alsoAt !== undefined) {
+        stages[stages.length - 1] = { ...previous, alsoAt };
+      }
+      continue;
+    }
     stages.push({
       id,
       label: phaseText(id, 0, undefined, kind),
@@ -45,6 +62,11 @@ function stagesOf(kind: WorkItemKind): readonly RunStage[] {
     });
   }
   return stages;
+}
+
+// 種別が通る、段階の並びを、種別の既定のパターンから作る。
+function stagesOf(kind: WorkItemKind): readonly RunStage[] {
+  return stagesOfParts(kind, FLOW_PATTERN_STAGES[defaultPatternOf(kind)]);
 }
 
 // 種別ごとの、段階の並び。画面が描き直すたびに、同じ並びを返すため、先に作っておく。

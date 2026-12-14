@@ -9,6 +9,7 @@ import {
   type RunStage,
   runStagesOf,
   stageProgress,
+  stagesOfParts,
   type StageState,
 } from "@/client/features/work-items/lib/run-stages";
 
@@ -223,6 +224,34 @@ describe("stageProgress", () => {
     const progress = stageProgress(run("fixing", "running"), 2, stages);
 
     expect([progress.label, progress.position]).toEqual(["検証", undefined]);
+  });
+});
+
+describe("stagesOfParts", () => {
+  test("merges the parts that start in the same phase into one stage", () => {
+    expect(
+      stagesOfParts("feature", ["implement", "implement"]).map(
+        (stage) => stage.id,
+      ),
+    ).toEqual(["implementing"]);
+  });
+
+  test("keeps the also-at phase of a later part that merges into a stage", () => {
+    expect(stagesOfParts("review", ["implement", "review"])).toEqual([
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+    ]);
+  });
+
+  test("keeps the also-at phase of the first part when a later part merges", () => {
+    expect(stagesOfParts("review", ["review", "implement"])).toEqual([
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+    ]);
+  });
+
+  test("keeps the first also-at phase when both parts have one", () => {
+    expect(stagesOfParts("review", ["review", "review"])).toEqual([
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+    ]);
   });
 });
 
