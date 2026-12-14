@@ -1,7 +1,7 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 
-import { DESIGN_FIRST_TITLE } from "./design-fixtures";
+import { DESIGN_FIRST_TITLE, DESIGN_GATE_TITLE } from "./design-fixtures";
 import type { FakeCommentsFile } from "./fake-gh";
 import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
 import { BLOG_EXTENSION, FIRST_EXTENSION, STORE_ORIGINS } from "./origins";
@@ -380,6 +380,14 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "期間を選んで、注文の履歴を CSV で書き出せるようにする。",
+  },
+  designGate: {
+    title: DESIGN_GATE_TITLE,
+    kind: "feature",
+    pattern: "design_first",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "期間を決めて、注文の件数を数えて見られるようにする。",
   },
   invalidConfig: {
     title: "商品の検索に、絞り込みの条件を足す",

@@ -18,6 +18,7 @@ import {
   DEFECT_ITEM_PATH,
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
+  DESIGN_GATE_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -103,6 +104,7 @@ const IDS = {
   conflictItem: "0190-conflict",
   prePrReviewItem: "0190-pre-pr-review",
   designFirstItem: "0190-design-first",
+  designGateItem: "0190-design-gate",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
@@ -141,8 +143,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 540 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(540);
+  test("takes 544 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(544);
   });
 
   test("never takes the same shot twice", () => {
@@ -466,7 +468,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(526);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(530);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -497,6 +499,7 @@ describe("resolvePath", () => {
     [PRE_PR_REVIEW_RUNS_PATH, "/items/0190-pre-pr-review/runs"],
     [DESIGN_FIRST_ITEM_PATH, "/items/0190-design-first"],
     [DESIGN_FIRST_RUNS_PATH, "/items/0190-design-first/runs"],
+    [DESIGN_GATE_RUNS_PATH, "/items/0190-design-gate/runs"],
     [STORE_PATH, "/products/0190-store"],
     [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],

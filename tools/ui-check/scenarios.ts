@@ -69,6 +69,13 @@ export const DESIGN_FIRST_ITEM_PATH = "/items/:design-first-id";
 /** 設計から始めるパターンの項目の、状況のタブの置き場のパス。段階の並びの「設計」と、回の中の「設計」の行を撮る。 */
 export const DESIGN_FIRST_RUNS_PATH = "/items/:design-first-id/runs";
 
+/**
+ * 設計の門で止まって、人の承認を待つ項目の、状況のタブの置き場のパス。「設計の確認」の節と、知らせの帯を撮る。
+ *
+ * 見本の流れが、設計を書かせ、承認しないまま残す。
+ */
+export const DESIGN_GATE_RUNS_PATH = "/items/:design-gate-id/runs";
+
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、状況のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
 export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
 
@@ -294,6 +301,7 @@ const PATHS = [
   PRE_PR_REVIEW_RUNS_PATH,
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
+  DESIGN_GATE_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
@@ -399,6 +407,7 @@ export type SeededIds = {
   readonly conflictItem: string;
   readonly prePrReviewItem: string;
   readonly designFirstItem: string;
+  readonly designGateItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
@@ -737,6 +746,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.designFirstItem}`;
     case DESIGN_FIRST_RUNS_PATH:
       return `/items/${ids.designFirstItem}/runs`;
+    case DESIGN_GATE_RUNS_PATH:
+      return `/items/${ids.designGateItem}/runs`;
     case CI_FILES_RUNS_PATH:
       return `/items/${ids.ciFilesItem}/runs`;
     case FAILED_RUNS_PATH:

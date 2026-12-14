@@ -188,6 +188,48 @@ async function postForId(
   return createdSchema.parse(await response.json()).id;
 }
 
+/**
+ * 設計の門で止まった項目の設計を、画面のボタンと同じ API で承認する。
+ *
+ * 一番新しい実行の設計の指紋を読み、その指紋を送る。
+ *
+ * @throws 設計がないときと、承認が通らなかったとき。
+ */
+async function approveDesign(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const response = await call(
+    baseUrl,
+    "GET",
+    `api/work-items/${workItemId}/runs`,
+  );
+  const [run] = z
+    .object({
+      items: z.array(
+        z.object({
+          id: z.string(),
+          design: z.object({ digest: z.string() }).nullable(),
+        }),
+      ),
+    })
+    .parse(await response.json()).items;
+  if (run === undefined || run.design === null) {
+    throw new Error(`The item ${workItemId} has no design to approve`);
+  }
+  const approved = await call(
+    baseUrl,
+    "POST",
+    `api/work-items/${workItemId}/runs/${run.id}/design-approval`,
+    { digest: run.design.digest },
+  );
+  if (approved.status !== 200) {
+    throw new Error(
+      `Failed to approve the design: ${approved.status} ${await approved.text()}`,
+    );
+  }
+}
+
 /** 本文を返さない API(204)を呼ぶ。 */
 async function send(
   baseUrl: string,
@@ -2098,14 +2140,35 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { prePrReview: false });
-  // 設計から始める項目の見本は、設計の段階を通ってから、確認待ちになる。
+  // 設計から始める項目の見本は、設計を書いて、設計の門で止まる。人が承認すると、実装に進み、確認待ちになる。
   // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
   const designFirst = await add(STORE_WORK_ITEMS.designFirst);
+  await waitFor(url, "the item that waits for the check of its design", [
+    {
+      label: "item that waits for the check of its design",
+      id: designFirst,
+      status: "paused",
+      phase: "designing",
+    },
+  ]);
+  // 承認は、画面のボタンと同じ API で押す。画面が見せる設計の指紋を、読んで送る。
+  await approveDesign(url, designFirst);
   await waitFor(url, "the item that starts with a design", [
     {
       label: "item that starts with a design",
       id: designFirst,
       status: "in_review",
+    },
+  ]);
+  // もう1つの設計から始める項目は、設計の門で止まったまま、人の承認を待つ。見本の流れの最後まで、承認しない。
+  // 止まった項目は、実行の枠を使わないので、後の段の着手を止めない。確認待ちの上限(20)には数える。
+  const designGate = await add(STORE_WORK_ITEMS.designGate);
+  await waitFor(url, "the item that waits at the gate after its design", [
+    {
+      label: "item that waits at the gate after its design",
+      id: designGate,
+      status: "paused",
+      phase: "designing",
     },
   ]);
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
@@ -2376,6 +2439,7 @@ export async function seedAndRun(input: {
       conflictItem: conflict,
       prePrReviewItem: prePrReviewed,
       designFirstItem: designFirst,
+      designGateItem: designGate,
       awaitingInputItem: awaitingInput,
       closingStopItem: closingStop,
       unchangedStopItem: unchangedStop,
