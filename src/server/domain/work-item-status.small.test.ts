@@ -88,6 +88,7 @@ describe("isStatusChangeReason", () => {
     ["the reason of a person giving input", "input_given"],
     ["the reason of a cancel", "cancel"],
     ["the reason of completing without a change", "no_change_needed"],
+    ["the reason of completing a review without findings", "review_clean"],
   ])("accepts %s", (_case, value) => {
     expect(isStatusChangeReason(value)).toBe(true);
   });

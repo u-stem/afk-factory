@@ -579,6 +579,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         db
           .select({
             postId: pullRequestReviewPosts.id,
+            workItemId: runs.workItemId,
             pullRequestId: pullRequestReviews.githubNodeId,
             repository: githubPullRequests.repositoryFullName,
             number: githubPullRequests.number,
@@ -590,6 +591,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             pullRequestReviews,
             eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
           )
+          .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
           .innerJoin(
             githubPullRequests,
             eq(

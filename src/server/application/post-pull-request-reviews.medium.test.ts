@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
 import type { PullRequestSnapshot } from "@/server/application/ports/github-review-pull-requests";
@@ -262,6 +263,10 @@ type World = {
   scanned: string[];
   throwOnCreate: boolean;
   ids: number;
+  /** 完了にする関数に渡された、項目の ID。 */
+  completions: string[];
+  /** 渡された項目の ID を、記録のほかに受ける関数。本物の完了を、つなぐときに使う。 */
+  alsoComplete: ((workItemId: string) => void) | undefined;
 };
 
 // ports を作り、1回分の投稿を流す世界。テストは、`world` の値を書き換えて、場面を作る。
@@ -311,6 +316,8 @@ function setUp(local: LocalNames = LOCAL) {
     scanned: [],
     throwOnCreate: false,
     ids: 0,
+    completions: [],
+    alsoComplete: undefined,
   };
   const reviews: GithubReviews = {
     readViewerLogin: async () => {
@@ -366,6 +373,12 @@ function setUp(local: LocalNames = LOCAL) {
     clock: { now: () => world.now },
     pause: async (ms) => {
       pauses.push(ms);
+    },
+    cleanReviews: {
+      complete: (workItemId) => {
+        world.completions.push(workItemId);
+        world.alsoComplete?.(workItemId);
+      },
     },
     idGenerator: { generate: () => `id-${(world.ids += 1)}` },
     log: (message) => logs.push(message),
@@ -1953,6 +1966,223 @@ describe("the pending review of the user", () => {
     await run();
 
     expect(post()).toBeNull();
+  });
+});
+
+describe("the completion of a clean review", () => {
+  test("is asked for once the review is sent", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.completions).toEqual(["item-1"]);
+  });
+
+  test("is asked for after the comments of the review cannot be read back", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_rate_limited" });
+
+    await run();
+
+    expect(world.completions).toEqual(["item-1"]);
+  });
+
+  test("is not asked for while the review is only a draft", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewDraft: "all" };
+
+    await run();
+
+    expect(world.completions).toEqual([]);
+  });
+
+  test("is asked for when the user sent the draft", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewDraft: "all" };
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_77",
+            databaseId: 77,
+            state: "COMMENTED",
+            body: "text",
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    world.now = new Date(START.getTime() + 16 * 60 * 1000);
+
+    await run();
+
+    expect(world.completions).toEqual(["item-1"]);
+  });
+
+  test("is not asked for when the user threw the draft away", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, reviewDraft: "all" };
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: { reviews: [], complete: true },
+    });
+    world.now = new Date(START.getTime() + 16 * 60 * 1000);
+
+    await run();
+
+    expect(world.completions).toEqual([]);
+  });
+
+  test("is asked for when a result that was not known is found as sent", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect(world.completions).toEqual(["item-1"]);
+  });
+
+  test("is not asked for when a result that was not known is found as a draft", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "PENDING",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect(world.completions).toEqual([]);
+  });
+
+  test("is not asked for when GitHub refuses the review", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "rejected" }));
+
+    await run();
+
+    expect(world.completions).toEqual([]);
+  });
+
+  test("is not asked for when the review is held at the gate", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.leak = { kind: "found", findings: [] };
+
+    await run();
+
+    expect(world.completions).toEqual([]);
+  });
+
+  // 完了にする関数を、本物の保存先でつなぐ。
+  function wireCompletion(world: World) {
+    const item = createSqliteWorkItemRepository(db);
+    const completion = createCleanReviewCompletion({
+      workItems: item,
+      runs: createSqliteRunRepository(db),
+      pullRequests: createSqlitePullRequestIntakeStore(db),
+      posts: createSqliteReviewPostStore(db),
+      findingFixes: { waitOf: () => null },
+      settings: { get: () => world.settings },
+      clock: { now: () => world.now },
+      log: () => {},
+      onError: (error) => {
+        throw error;
+      },
+    });
+    world.alsoComplete = completion.complete;
+    return { item, completion };
+  }
+
+  test("finishes the item as the factory when it is wired to the real completion", async () => {
+    addReview();
+    const { world, run } = setUp();
+    const { item } = wireCompletion(world);
+
+    await run();
+
+    expect([
+      item.findById("item-1")?.status,
+      item.lastStatusChange("item-1"),
+    ]).toEqual([
+      "done",
+      { from: "reported", to: "done", reason: "review_clean", runId: "run-1" },
+    ]);
+  });
+
+  test("records the factory as the one that moved the item", async () => {
+    addReview();
+    const { world, run } = setUp();
+    wireCompletion(world);
+
+    await run();
+
+    expect(
+      db.all<{ actor: string }>(
+        sql`SELECT actor FROM work_item_status_changes WHERE work_item_id = 'item-1' AND to_status = 'done'`,
+      ),
+    ).toEqual([{ actor: "factory" }]);
+  });
+
+  test("keeps the item waiting for a person when the review has a finding", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    const { item } = wireCompletion(world);
+
+    await run();
+
+    expect(item.findById("item-1")?.status).toBe("reported");
+  });
+
+  test("does nothing to the item when it is asked a second time", async () => {
+    addReview();
+    const { world, run } = setUp();
+    const { item, completion } = wireCompletion(world);
+    await run();
+
+    completion.complete("item-1");
+
+    expect(item.lastStatusChange("item-1")?.reason).toBe("review_clean");
   });
 });
 

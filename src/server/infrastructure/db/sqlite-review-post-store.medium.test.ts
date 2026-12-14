@@ -1468,6 +1468,7 @@ describe("the drafts that are watched", () => {
     expect(store.listDrafts(NOW.getTime() - 1000)).toEqual([
       {
         postId: "post-1",
+        workItemId: "item-1",
         pullRequestId: "PR_1",
         repository: "acme/blog",
         number: 1,

@@ -300,12 +300,15 @@
   - 文の SSOT は、`src/shared/run-labels.ts` の次の定数と関数である
     - `NO_CHANGE_DONE_TEXT`
     - `PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`
+    - `REVIEW_CLEAN_DONE_TEXT`
     - `ISSUE_CLOSING_TEXT`、`ISSUE_CLOSED_TEXT`
     - `ISSUE_LEFT_OPEN_TEXT`、`ISSUE_NOT_CLOSED_TEXT`
     - `doneReasonText`
   - 理由は、詳細の API の `doneReason` が返す
     - 履歴の最後の理由 `no_change_needed` で決める（[pipeline.md](../factory/pipeline.md) の「変更不要で完了」）
     - レビューの項目は、`pr_merged` と `pr_closed` でも決める（[pipeline.md](../factory/pipeline.md) の「PR が閉じられたとき」）
+    - レビューの項目は、`review_clean` でも決める（[pipeline.md](../factory/pipeline.md) の「指摘がなかったレビューの完了」）
+      - 文は「指摘がなかったので完了にしました。」である
   - 元の Issue の扱いは、詳細の API の `issueClose` が返す
     - 値は `keep_open`、`pending`、`closed`、`failed` である（[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」）
     - 元が Issue でない項目は、null で、2文目を出さない

@@ -539,6 +539,19 @@ describe("createGetWorkItem", () => {
     });
   });
 
+  test("gives the reason of a review item that the factory finished because it found nothing", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done", source: "github_pull_request" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { lastReason: "review_clean" },
+    );
+
+    expect(getWorkItem("id-1")?.doneReason).toBe("review_clean");
+  });
+
   test.each([
     ["merged", "pr_merged"],
     ["closed", "pr_closed"],

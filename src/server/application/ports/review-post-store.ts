@@ -129,6 +129,8 @@ type StatusDue = {
 /** 見張る下書き。あなたが送ったか、捨てたかを、読み戻して確かめる。 */
 type WatchedDraft = {
   readonly postId: string;
+  /** レビューの項目の ID。 */
+  readonly workItemId: string;
   /** PR の ID(GraphQL のノードの ID)。 */
   readonly pullRequestId: string;
   readonly repository: string;

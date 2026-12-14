@@ -694,7 +694,7 @@ export function toDetailResponse(item: WorkItemDetail) {
     relabelKept: item.relabelKept,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
     findingFixWait: item.findingFixWait,
-    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
     doneReason: item.doneReason,
     // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
     issueClose: item.issueClose,

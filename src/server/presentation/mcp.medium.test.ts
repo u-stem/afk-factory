@@ -284,6 +284,7 @@ beforeEach(async () => {
     }),
     getFactory: createGetFactory({
       findingFixes,
+      cleanReviews: { awaitsPost: () => false },
       extensionChecks: { last: () => undefined, requestedAt: () => undefined },
       settings: settingsRepository,
       status: {

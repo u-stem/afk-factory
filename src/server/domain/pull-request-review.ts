@@ -347,6 +347,18 @@ export function completedFindingCount(report: ReviewReport): number | null {
 }
 
 /**
+ * 報告が、何も見つけず、確かめていないことも残さなかったと言ってよいかを答える。
+ *
+ * 件数を言える報告(`completedFindingCount`)で、指摘が 0 件で、確かめていないこと(`unverified`)もないときだけ、真である。
+ * 成功のステータスと、指摘のないレビューの項目の自動の完了が、同じ条件を使う。
+ *
+ * @param report レビュー報告。
+ */
+export function isCleanReport(report: ReviewReport): boolean {
+  return completedFindingCount(report) === 0 && report.unverified.length === 0;
+}
+
+/**
  * エージェントが埋めた欄。形は確かめてあり、長さと件数はまだ見ていない。
  *
  * 概要だけが、なくてはならない。指摘の行は、なくてもよい。

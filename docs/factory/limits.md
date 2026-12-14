@@ -1559,7 +1559,7 @@
 | `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                | `reply_held:<実行の ID>`               |
 | `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
 | `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |
-| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正を待っている間を除く）                                | `review_reported:<実行の ID>`          |
+| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）    | `review_reported:<実行の ID>`          |
 | `issue_changed`            | 終わっていない項目の、元の Issue の変化を、確認済みにしていない                                   | `issue_changed:<項目の ID>:<起点>`     |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである

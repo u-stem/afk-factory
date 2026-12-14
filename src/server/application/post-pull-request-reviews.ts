@@ -1,3 +1,4 @@
+import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
@@ -37,6 +38,7 @@ import {
 import type { LocalNames } from "@/server/domain/local-names";
 import {
   completedFindingCount,
+  isCleanReport,
   readsVerdict,
 } from "@/server/domain/pull-request-review";
 import {
@@ -99,6 +101,7 @@ const READS_HELD_REASONS = {
  * レビューが終わってから `REVIEW_POST_WINDOW_MS` を過ぎたものも、投稿せずに記録する(`window_expired`)。
  * 例外は、人が「GitHub に投稿する」を頼んだレビュー(`PostableReview.requestedAt`)である。人が押したことが、この1件の同意なので、「レビューの投稿」が切れていても書く。入った時刻には縛られず、期間は、頼んだ時刻から数える。
  * 「PR のレビュー」が切れていれば、頼んだレビューも書かない。頼みは残り、入れ直した回に、期間(頼んだ時刻から数える)の中なら書き、過ぎていれば `window_expired` にする。
+ * 書き終えた(下書きでなく、送った)レビューには、指摘のないレビューの項目を完了にする関数を呼ぶ(`CleanReviewCompletion`)。呼ぶのは、書けたとき、結果が分からなかった投稿を見つけたとき、下書きをあなたが送ったときである。完了にするかは、その関数が決める。
  * 項目を完了にしたら、頼みは取り下げたものとして、書かない(`ReviewPostStore.listPostable`)。書く関所(本文の関所、読んだ場所、秘密の値の走査、PR とラベルの確かめ、下書きにするか、書く数の上限、試し直し)は、ふつうの投稿と同じである。
  * 頼んだ後に、PR の先頭がレビューした版から動いていれば、書かずに記録する(`head_moved`)。ふつうの投稿は、動いたと断って本文だけで書くが、人が頼んだ投稿は、今の PR についての文として読まれるためである。
  * 「レビューの投稿」が切れている回は、頼んだレビューの後始末(ステータス、下書きの読み戻し、行のコメントの読み戻し)だけを流す。
@@ -138,6 +141,8 @@ export function createPostPullRequestReviews(deps: {
   readonly local: LocalNames;
   /** エージェントの Markdown を、GitHub に書く文にする。 */
   readonly markdown: PostTextPreparer;
+  /** レビューが GitHub に届いた(下書きでなく、送った)ときに、指摘のないレビューの項目を完了にする。投げない。 */
+  readonly cleanReviews: Pick<CleanReviewCompletion, "complete">;
   readonly clock: Clock;
   /** 続けて書く2つの間の待ち。ミリ秒を渡す。テストは、眠らずに長さだけを控える。 */
   readonly pause: (ms: number) => Promise<void>;
@@ -276,6 +281,8 @@ export function createPostPullRequestReviews(deps: {
         deps.clock.now(),
       );
       deps.log(`Found the review of ${where} that was written: it is posted`);
+      if (found.state !== "PENDING")
+        deps.cleanReviews.complete(review.workItemId);
       return readBackComments(
         postId,
         review.repository,
@@ -459,6 +466,7 @@ export function createPostPullRequestReviews(deps: {
           deps.log(
             `The draft review of ${draft.repository}#${draft.number} was sent by the user`,
           );
+          deps.cleanReviews.complete(draft.workItemId);
         }
       } else if (answer.value.complete) {
         // 全部を読めて、下書きがなければ、捨てられている。
@@ -661,10 +669,7 @@ export function createPostPullRequestReviews(deps: {
     const clean = completedFindingCount(report) === 0;
     // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
     const statusEligible =
-      clean &&
-      report.unverified.length === 0 &&
-      authorIsViewer &&
-      !snapshot.isCrossRepository;
+      isCleanReport(report) && authorIsViewer && !snapshot.isCrossRepository;
     const placement = placeFindings(report.findings, diff);
     const inlineAt = new Map(
       placement.inline.map((place) => [place.index, place]),
@@ -799,6 +804,8 @@ export function createPostPullRequestReviews(deps: {
     );
     loggedWaits.delete(review.reviewId);
     deps.log(`Posted the review of ${where} (${draft ? "draft" : "sent"})`);
+    // 指摘のないレビューは、書き終えたここで完了にする。行のコメントの読み戻しで回を終えても、完了にする機会が、ほかにないため。
+    if (!draft) deps.cleanReviews.complete(review.workItemId);
     // 行のコメントを書いていなければ、読み戻すものがない。書き終えたことだけを記録する。
     if (fallbackOf === null && comments.length > 0) {
       const readBack = await readBackComments(

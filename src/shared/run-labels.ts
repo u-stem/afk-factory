@@ -449,6 +449,12 @@ export const PR_MERGED_DONE_TEXT = "PR がマージされたので完了にし�
 export const PR_CLOSED_DONE_TEXT = "PR が閉じられたので完了にしました。";
 
 /**
+ * レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にした項目の、理由の文。
+ * 置き場所は `NO_CHANGE_DONE_TEXT` と同じである。
+ */
+export const REVIEW_CLEAN_DONE_TEXT = "指摘がなかったので完了にしました。";
+
+/**
  * 変更不要で完了にした項目が、元の Issue から足したものであるときに、理由の文へ添える文。Issue の扱いで、4つに言い分ける(`doneReasonText`)。
  * 人が閉じないと選んだときは、人が閉じるまで開いたままであることを伝える。
  */
@@ -476,12 +482,18 @@ const ISSUE_CLOSE_TEXTS = {
  * 完了の項目の、人の選びか、ファクトリーが決めた理由。詳細の API が返す(`doneReason`)。一覧の行は持たない。
  * `no_change_needed` は、入力待ちから、変更不要で完了にしたこと。
  * `pr_merged` と `pr_closed` は、レビューの対象の PR がマージされたか、マージされずに閉じられて、ファクトリーが完了にしたこと。
+ * `review_clean` は、レビューが何も見つけず、GitHub に書き終えて、ファクトリーが完了にしたこと。
  * ほかの完了(ファクトリーが作った PR のマージ、調査の確認)と、完了でない項目は、null か省く。
  * `issueClose` は、変更不要で完了にした項目の、元の Issue の扱い。元が Issue でない項目は、null か省く。
  */
 export type DoneReasonField = {
   readonly doneReason?:
-    "no_change_needed" | "pr_merged" | "pr_closed" | null | undefined;
+    | "no_change_needed"
+    | "pr_merged"
+    | "pr_closed"
+    | "review_clean"
+    | null
+    | undefined;
   readonly issueClose?: IssueClose | null | undefined;
 };
 
@@ -492,6 +504,7 @@ type IssueClose = "keep_open" | "pending" | "closed" | "failed";
  * 完了にした項目の、理由の文を決める。詳細の知らせの帯と、`afkctl show` の「状態」の下に出す。
  *
  * レビューの対象の PR が終わって完了にした項目は、PR がマージされたか、閉じられたかを言う(`PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`)。
+ * レビューが何も見つけず、ファクトリーが完了にした項目は、指摘がなかったことを言う(`REVIEW_CLEAN_DONE_TEXT`)。
  * 元が GitHub の Issue なら、元の Issue の扱い(`issueClose`)を言う2文目を添える。人が閉じないと選んだときは、開いたままであること。閉じる予定のときは、これから閉じること。
  * 閉じたとき(すでに閉じていたときを含む)は、閉じたこと。期限を過ぎて閉じられなかったときは、GitHub で閉じること。
  * 進まない理由ではないので、`stallReasonText` には入れない。一覧の行と、人の出番を決める `hasStallReason` に、完了の項目を当てないため。
@@ -508,6 +521,8 @@ export function doneReasonText(
       return PR_MERGED_DONE_TEXT;
     case "pr_closed":
       return PR_CLOSED_DONE_TEXT;
+    case "review_clean":
+      return REVIEW_CLEAN_DONE_TEXT;
     case "no_change_needed":
       return item.issueClose === null || item.issueClose === undefined
         ? NO_CHANGE_DONE_TEXT
