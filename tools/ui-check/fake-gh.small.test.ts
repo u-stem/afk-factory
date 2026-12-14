@@ -32,6 +32,7 @@ import {
   isIssueCommentBodiesQuery,
   isIssuesQuery,
   isIssueStatesQuery,
+  isMergeChecksQuery,
   issueChangesAnswer,
   issueCommentBodiesAnswer,
   issuesAnswer,
@@ -40,6 +41,8 @@ import {
   labelCreateAnswer,
   labelRecord,
   labelsPath,
+  MERGE_COMMIT_SHA,
+  mergeChecksAnswer,
   mutationAnswer,
   mutationTarget,
   parseCommentsFile,
@@ -250,7 +253,11 @@ describe("pullRequestUrl", () => {
 
 describe("stateJson", () => {
   test.each([
-    ["merged", "MERGED\n", '{"state":"MERGED"}'],
+    [
+      "merged",
+      "MERGED\n",
+      `{"state":"MERGED","mergeCommit":{"oid":"${MERGE_COMMIT_SHA}"}}`,
+    ],
     ["closed", "CLOSED", '{"state":"CLOSED"}'],
     [
       "nothing written",
@@ -279,6 +286,65 @@ describe("stateJson and the head of the pull request", () => {
       expect(JSON.parse(stateJson(saved))).not.toHaveProperty("headRefOid");
     },
   );
+});
+
+describe("isMergeChecksQuery", () => {
+  test("recognizes the query of the checks of a commit", () => {
+    expect(
+      isMergeChecksQuery(
+        "query($owner: String!) { repository(owner: $owner) { c0: object(oid: $o0) { __typename ... on Commit { statusCheckRollup { state } } } } }",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not take the query of the blobs of the workflows for it", () => {
+    expect(
+      isMergeChecksQuery(
+        "query { repository(owner: $owner) { f0: object(oid: $o0) { ... on Blob { text } } } }",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("mergeChecksAnswer", () => {
+  const call = (variables: Record<string, string>) => ({
+    kind: "graphql" as const,
+    query: "statusCheckRollup",
+    variables,
+  });
+
+  test("answers that the checks of the merge commit failed", () => {
+    expect(
+      JSON.parse(
+        mergeChecksAnswer(
+          call({ owner: "acme", name: "web", o0: MERGE_COMMIT_SHA }),
+        ).stdout,
+      ),
+    ).toEqual({
+      data: {
+        repository: {
+          c0: { __typename: "Commit", statusCheckRollup: { state: "FAILURE" } },
+        },
+      },
+    });
+  });
+
+  test("answers null for a commit that it does not know", () => {
+    expect(
+      JSON.parse(mergeChecksAnswer(call({ o0: "d".repeat(40) })).stdout),
+    ).toEqual({ data: { repository: { c0: null } } });
+  });
+
+  test("answers each commit under the alias of its variable", () => {
+    expect(
+      Object.keys(
+        JSON.parse(
+          mergeChecksAnswer(call({ o0: "d".repeat(40), o1: MERGE_COMMIT_SHA }))
+            .stdout,
+        ).data.repository,
+      ),
+    ).toEqual(["c0", "c1"]);
+  });
 });
 
 describe("pullRequestStateOf", () => {

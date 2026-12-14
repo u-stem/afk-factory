@@ -386,7 +386,6 @@ const metricsSchema = z.object({
   mergedCount: z.number(),
   humanCommitTotal: z.number(),
   uncountedMergeCount: z.number(),
-  revertedMerges: ratioSchema,
   postMergeCiFailures: ratioSchema,
 });
 
@@ -394,7 +393,7 @@ const metricsSchema = z.object({
  * マージした PR の人のコミットが、1つとして数えられたことを、期間の数字の API から確かめる。
  *
  * 数は画面に出ないので、偽の git の包みで数える道が動いたかを、画像では確かめられないため。
- * マージの後の数字は、偽の gh がマージのコミットを答えないので、どちらも分母が 0 のままになる。見張りが何も読まなかったことを確かめる。
+ * マージの後の数字は、見張りが読んだ後でないと決まらないので、ここでは見ない(`waitForPostMergeProblem`)。
  *
  * @throws 合わなければ、読んだ値を添えた `Error`。
  */
@@ -415,13 +414,54 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
       `Expected one merge with one human commit, got ${JSON.stringify(metrics)}`,
     );
   }
-  const unwatched = { numerator: 0, denominator: 0 };
+}
+
+const postMergeSchema = z.object({
+  postMerge: z.object({ problem: z.string(), seen: z.boolean() }).nullable(),
+});
+
+/**
+ * マージした項目に、マージの後の問題(CI の失敗)が付くのを待ち、期間の数字にも、1件の失敗が数えられたことを確かめる。
+ *
+ * 偽の gh は、マージのコミットのチェックを、失敗として答える(`mergeChecksAnswer`)。見張りは、サーバーの起動の直後に読む。
+ * 数字は画面の「主な指標」に出るので、1件の失敗が、分母の1件に数えられていることを確かめる。
+ *
+ * @param baseUrl サーバーの URL。
+ * @param id マージした項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても問題が付かないか、数字が合わなければ、読んだ値を添えた `Error`。
+ */
+async function waitForPostMergeProblem(
+  baseUrl: string,
+  id: string,
+): Promise<void> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", `api/work-items/${id}`);
+    const { postMerge } = postMergeSchema.parse(await response.json());
+    if (postMerge !== null) {
+      if (postMerge.problem !== "ci_failed" || postMerge.seen) {
+        throw new Error(
+          `Expected a failed CI that is not seen, got ${JSON.stringify(postMerge)}`,
+        );
+      }
+      break;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the problem after the merge`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+  const metrics = metricsSchema.parse(
+    await (await call(baseUrl, "GET", "api/metrics")).json(),
+  );
   if (
-    JSON.stringify(metrics.revertedMerges) !== JSON.stringify(unwatched) ||
-    JSON.stringify(metrics.postMergeCiFailures) !== JSON.stringify(unwatched)
+    metrics.postMergeCiFailures.numerator !== 1 ||
+    metrics.postMergeCiFailures.denominator !== 1
   ) {
     throw new Error(
-      `Expected no merge to be watched after the merge, got ${JSON.stringify(metrics)}`,
+      `Expected one failed CI after the merge, got ${JSON.stringify(metrics)}`,
     );
   }
 }
@@ -2123,7 +2163,7 @@ export async function seedAndRun(input: {
 
   // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
   url = await input.restart();
-  await waitFor(url, "the pull requests to be synced", [
+  const synced: readonly Expectation[] = [
     { label: "merged item", id: merged, status: "done" },
     { label: "closed item", id: closed, status: "canceled" },
     {
@@ -2138,10 +2178,18 @@ export async function seedAndRun(input: {
       status: "in_review",
       pullRequestConflicting: true,
     },
-  ]);
+  ];
+  await waitFor(url, "the pull requests to be synced", synced);
 
   // 数は、完了への移り変わりと同じトランザクションで書くので、完了が見えた時点で読める。
   await assertHumanCommitCounted(url);
+
+  // マージの後の見張りは、サーバーの起動の直後に読む。上の起動では、マージを取り込む前に読み終わる。
+  // マージを取り込んだ後に、もう一度起動し直して、マージのコミットのチェックを読ませる。
+  // 衝突の印は、起動のたびに、取り込みの回が付け直す。
+  url = await input.restart();
+  await waitForPostMergeProblem(url, merged);
+  await waitFor(url, "the pull requests to be synced again", synced);
 
   // 起動の直後の回が、繰り返している失敗に、改善の提案を足す。store-api の、検証 `test` が通らなかった3つの項目が、元になる。
   // 足すのは保留の項目なので、自動進行が切れていても、入っていても、始まらない。最後に足す不具合の項目より先なので、その番号が1つ後になる。
