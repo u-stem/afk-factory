@@ -4946,6 +4946,7 @@ describe("GET /api/work-items/:id/runs", () => {
           report: REPORT,
           costUsd: 0.75,
           activeMs: 4000,
+          outsideReadCount: 0,
           createdAt: CREATED,
         },
       ]);
@@ -4982,6 +4983,7 @@ describe("GET /api/work-items/:id/runs", () => {
           report: null,
           costUsd: 0,
           activeMs: 0,
+          outsideReadCount: 0,
           createdAt: CREATED,
         },
       ]);

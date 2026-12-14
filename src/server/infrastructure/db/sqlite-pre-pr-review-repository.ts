@@ -18,12 +18,6 @@ type Row = typeof prePrReviews.$inferSelect;
 // 記録した順に並べる。同じ時刻の記録は、足した順(rowid)に並べる。
 const ORDER = [asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`];
 
-function invalid(row: Row, field: string, value: string | null): Error {
-  return new Error(
-    `Invalid pre-PR review row of run ${row.runId}: ${field} ${value}`,
-  );
-}
-
 /**
  * SQLite に保存する `PrePrReviewRepository` を作る。
  *
@@ -33,8 +27,28 @@ function invalid(row: Row, field: string, value: string | null): Error {
 export function createSqlitePrePrReviewRepository(
   db: AppDatabase,
 ): PrePrReviewRepository {
-  // 読み戻せない報告は、実行と先頭のコミットの組を覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
+  // 読み戻せない行は、実行と先頭のコミットの組を覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
   const logged = new Set<string>();
+
+  // 読み戻せない行(報告の形が合わない、結果や理由の値を知らない、結果と理由の組が合わない)は、その記録の失敗にする。
+  // ほかの記録と、実行の一覧と、PR を作る流れを、読めなくしないため。
+  function unreadable(
+    row: Row,
+    base: Omit<PrePrReview, "outcome" | "reason" | "report">,
+  ): PrePrReview {
+    const key = `${row.runId}:${row.headSha}`;
+    if (!logged.has(key)) {
+      logged.add(key);
+      // 行の中身は、エージェントが書いた文を含みうるので、記録しない。実行の ID だけを書く。
+      console.error(`Unreadable pre-PR review record in run ${row.runId}`);
+    }
+    return {
+      ...base,
+      outcome: "failed",
+      reason: "unreadable_record",
+      report: null,
+    };
+  }
 
   function toReview(row: Row): PrePrReview {
     const base = {
@@ -42,31 +56,14 @@ export function createSqlitePrePrReviewRepository(
       headSha: row.headSha,
       costUsd: row.costUsd,
       activeMs: row.activeMs,
+      outsideReadCount: row.outsideReadCount,
       createdAt: row.createdAt,
     };
     if (row.outcome === "reviewed") {
       const stored = parseStoredReviewReport(row.report);
-      if (stored.kind === "report") {
-        return {
-          ...base,
-          outcome: "reviewed",
-          reason: null,
-          report: stored.report,
-        };
-      }
-      const key = `${row.runId}:${row.headSha}`;
-      if (!logged.has(key)) {
-        logged.add(key);
-        // 報告の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
-        console.error(`Unreadable pre-PR review report in run ${row.runId}`);
-      }
-      // 読み戻せない報告は、その記録の失敗にする。ほかの記録と一覧を、読めなくしないため。
-      return {
-        ...base,
-        outcome: "failed",
-        reason: "unreadable_record",
-        report: null,
-      };
+      return stored.kind === "report"
+        ? { ...base, outcome: "reviewed", reason: null, report: stored.report }
+        : unreadable(row, base);
     }
     if (row.outcome === "failed" && isPrePrReviewFailureReason(row.reason)) {
       return { ...base, outcome: "failed", reason: row.reason, report: null };
@@ -74,9 +71,7 @@ export function createSqlitePrePrReviewRepository(
     if (row.outcome === "skipped" && isPrePrReviewSkipReason(row.reason)) {
       return { ...base, outcome: "skipped", reason: row.reason, report: null };
     }
-    throw row.outcome === "failed" || row.outcome === "skipped"
-      ? invalid(row, "reason", row.reason)
-      : invalid(row, "outcome", row.outcome);
+    return unreadable(row, base);
   }
 
   return {

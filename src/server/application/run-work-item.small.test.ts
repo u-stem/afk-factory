@@ -4264,6 +4264,7 @@ describe("createRunWorkItem", () => {
             report: null,
             costUsd: 0,
             activeMs: 0,
+            outsideReadCount: 0,
             createdAt: NOW,
           },
         ],

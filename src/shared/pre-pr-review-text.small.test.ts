@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { PRE_PR_REVIEW_REASONS } from "@/server/domain/pre-pr-review";
 import {
   prePrReviewLine,
-  prePrReviewReasonText,
   prePrReviewResultText,
   type PrePrReviewView,
 } from "@/shared/pre-pr-review-text";
@@ -109,11 +108,18 @@ describe("prePrReviewLine", () => {
   });
 });
 
-describe("prePrReviewReasonText", () => {
+describe("the sentence of a reason", () => {
   test.each(PRE_PR_REVIEW_REASONS)(
-    "has a sentence for the reason %s",
+    "ends the result of a failed record with the reason %s as a sentence",
     (reason) => {
-      expect(prePrReviewReasonText(reason)).toMatch(/ため$/);
+      expect(
+        prePrReviewResultText({
+          ...reviewed([]),
+          outcome: "failed",
+          reason,
+          report: null,
+        }),
+      ).toMatch(/ため）$/);
     },
   );
 });

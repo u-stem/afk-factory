@@ -45,6 +45,7 @@ const REVIEWED: PrePrReview = {
   report: REPORT,
   costUsd: 0.75,
   activeMs: 4000,
+  outsideReadCount: 2,
   createdAt: new Date("2026-12-01T01:00:00.000Z"),
 };
 
@@ -218,7 +219,7 @@ describe("createSqlitePrePrReviewRepository", () => {
     repository.listByRun("run-1");
 
     expect(error).toHaveBeenCalledWith(
-      "Unreadable pre-PR review report in run run-1",
+      "Unreadable pre-PR review record in run run-1",
     );
     error.mockRestore();
   });
@@ -235,18 +236,26 @@ describe("createSqlitePrePrReviewRepository", () => {
     error.mockRestore();
   });
 
-  test("throws for a row whose outcome is unknown", () => {
+  test("reads a row whose outcome is unknown as a failed record", () => {
     const repository = createSqlitePrePrReviewRepository(db);
+    const error = spyOn(console, "error").mockImplementation(() => {});
     repository.record(REVIEWED);
     db.run(sql`UPDATE pre_pr_reviews SET outcome = 'maybe'`);
 
-    expect(() => repository.listByRun("run-1")).toThrow(
-      "Invalid pre-PR review row of run run-1: outcome maybe",
-    );
+    expect(repository.listByRun("run-1")).toEqual([
+      {
+        ...REVIEWED,
+        outcome: "failed",
+        reason: "unreadable_record",
+        report: null,
+      },
+    ]);
+    error.mockRestore();
   });
 
-  test("throws for a failed row whose reason is not a failure reason", () => {
+  test("reads a failed row whose reason is not a failure reason as a failed record", () => {
     const repository = createSqlitePrePrReviewRepository(db);
+    const error = spyOn(console, "error").mockImplementation(() => {});
     repository.record({
       ...REVIEWED,
       outcome: "failed",
@@ -255,13 +264,15 @@ describe("createSqlitePrePrReviewRepository", () => {
     });
     db.run(sql`UPDATE pre_pr_reviews SET reason = 'empty_diff'`);
 
-    expect(() => repository.listByRun("run-1")).toThrow(
-      "Invalid pre-PR review row of run run-1: reason empty_diff",
-    );
+    expect(
+      repository.listByRun("run-1").map((review) => review.reason),
+    ).toEqual(["unreadable_record"]);
+    error.mockRestore();
   });
 
-  test("throws for a skipped row whose reason is not a skip reason", () => {
+  test("reads a skipped row whose reason is not a skip reason as a failed record", () => {
     const repository = createSqlitePrePrReviewRepository(db);
+    const error = spyOn(console, "error").mockImplementation(() => {});
     repository.record({
       ...REVIEWED,
       outcome: "skipped",
@@ -270,8 +281,33 @@ describe("createSqlitePrePrReviewRepository", () => {
     });
     db.run(sql`UPDATE pre_pr_reviews SET reason = 'agent_error'`);
 
-    expect(() => repository.listByRun("run-1")).toThrow(
-      "Invalid pre-PR review row of run run-1: reason agent_error",
+    expect(
+      repository.listByRun("run-1").map((review) => review.outcome),
+    ).toEqual(["failed"]);
+    error.mockRestore();
+  });
+
+  test("keeps listing the other records when one row cannot be read", () => {
+    const repository = createSqlitePrePrReviewRepository(db);
+    const error = spyOn(console, "error").mockImplementation(() => {});
+    repository.record(REVIEWED);
+    repository.record({
+      ...REVIEWED,
+      headSha: HEAD_B,
+      createdAt: new Date("2026-12-01T02:00:00.000Z"),
+    });
+    db.run(
+      sql`UPDATE pre_pr_reviews SET outcome = 'maybe' WHERE head_sha = ${HEAD_A}`,
     );
+
+    expect(repository.listByWorkItem("item-1").get("run-1")).toHaveLength(2);
+    error.mockRestore();
+  });
+
+  test("reads back the count of the reads outside the worktree", () => {
+    const repository = createSqlitePrePrReviewRepository(db);
+    repository.record({ ...REVIEWED, outsideReadCount: 3 });
+
+    expect(repository.listByRun("run-1")[0]?.outsideReadCount).toBe(3);
   });
 });

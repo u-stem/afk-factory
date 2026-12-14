@@ -326,10 +326,12 @@ export const prePrReviews = sqliteTable(
     // レビュー報告の JSON 文字列。レビューした行だけが持つ。ほかは NULL。
     // 形は domain の `ReviewReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReviewReport`)。
     report: text("report"),
-    // このレビューが使った金額(米ドル)。役割のセッションの費用の、レビューの前後の差。見送った行は 0。
+    // このレビューが使った金額(米ドル)。役割のセッションの費用の合計から、前の記録の合計を引いた値。前の入口が途中で止まって記録を書かなかった分も含む。見送った行は 0。
     costUsd: real("cost_usd").notNull(),
     // このレビューが使った時間(ミリ秒)。同じく前後の差。見送った行は 0。
     activeMs: integer("active_ms").notNull(),
+    // このレビューの読む起動が、作業のフォルダの外を読んだ数(自分の patch のファイルを除く)。確かめるだけで、画面には出さない。見送った行と、読む起動がなかった行は 0。
+    outsideReadCount: integer("outside_read_count").notNull(),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },

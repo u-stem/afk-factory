@@ -1564,18 +1564,19 @@
 
 ### pre_pr_reviews
 
-| 列           | 型      | 意味                                                                                            |
-| ------------ | ------- | ----------------------------------------------------------------------------------------------- |
-| `run_id`     | text    | NOT NULL。レビューした実行。`runs.id` への外部キー。主キーの1つ目                               |
-| `head_sha`   | text    | NOT NULL。レビューした、検証済みのコミット。主キーの2つ目                                       |
-| `outcome`    | text    | NOT NULL。結果。`reviewed`（レビューした）、`failed`（終えられなかった）、`skipped`（見送った） |
-| `reason`     | text    | 失敗か見送りの理由。`reviewed` の行は NULL                                                      |
-| `report`     | text    | レビュー報告の JSON 文字列。`reviewed` の行だけが持つ。ほかは NULL                              |
-| `cost_usd`   | real    | NOT NULL。このレビューが使った金額（米ドル）。見送った行は 0                                    |
-| `active_ms`  | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
-| `created_at` | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
+| 列                   | 型      | 意味                                                                                            |
+| -------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `run_id`             | text    | NOT NULL。レビューした実行。`runs.id` への外部キー。主キーの1つ目                               |
+| `head_sha`           | text    | NOT NULL。レビューした、検証済みのコミット。主キーの2つ目                                       |
+| `outcome`            | text    | NOT NULL。結果。`reviewed`（レビューした）、`failed`（終えられなかった）、`skipped`（見送った） |
+| `reason`             | text    | 失敗か見送りの理由。`reviewed` の行は NULL                                                      |
+| `report`             | text    | レビュー報告の JSON 文字列。`reviewed` の行だけが持つ。ほかは NULL                              |
+| `cost_usd`           | real    | NOT NULL。このレビューが使った金額（米ドル）。見送った行は 0                                    |
+| `active_ms`          | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
+| `outside_read_count` | integer | NOT NULL。作業のフォルダの外を読んだ数。数えなかった行は 0                                      |
+| `created_at`         | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
 
-- PR を作る前のレビュー（[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」）の記録を持つ
+- PR 前のレビュー（[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」）の記録を持つ
   - 記録するだけで、ファクトリーの動きは変えない
 - 主キーは `(run_id, head_sha)` である
   - 実行ごとに、検証済みのコミットごとに1行を持つ
@@ -1592,10 +1593,17 @@
   - 読み戻すときに、厳密な形で確かめる（`parseStoredReviewReport`）
   - 読み戻せない行は、`failed` で、`reason` が `unreadable_record` の記録として読む
     - ほかの記録と一覧を、読めなくしないため
+  - 知らない `outcome` と、結果に合わない `reason` の行も、同じに読む
+    - 読み戻しは、例外を投げない
+    - 行ごとに、ログに1回だけ書く
 - `cost_usd` と `active_ms` は、このレビューだけの分である
-  - 役割のセッション（`run_sessions` の `pre_review`）の値の、レビューの前後の差である
+  - 役割のセッション（`run_sessions` の `pre_review`）の値から、前の記録の合計を引いた分である
   - 同じ役割の値は、始め直しても足し続けるので、差を取る
+  - 記録のない、中断した入口が使った分は、次の記録に入る
   - 実行の合計（`runs.cost_usd` と `runs.active_ms`）には、すでに含まれる
+- `outside_read_count` は、読む道具の呼び出しの確かめが数えた、作業のフォルダの外を読んだ数である
+  - 渡したパッチのファイルは、数えない（[agent.md](../factory/agent.md) の「PR 前のレビュー」）
+  - 画面と API には、出さない
 - 画面と `afkctl` が、実行ごとに、記録した順（`created_at`、同じ時刻なら足した順）に読む
 
 ## 削除

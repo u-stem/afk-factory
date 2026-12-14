@@ -26,6 +26,7 @@ const SKIP_REASONS = ["empty_diff", "budget_short", "time_short"] as const;
  * - `budget_cap`: レビューの金額の上限(`PRE_PR_REVIEW_LIMITS.capUsd`)を使い切った
  * - `time_cap`: レビューの時間の上限(`PRE_PR_REVIEW_LIMITS.capMs`)を使い切った
  * - `run_limit`: 実行の金額か時間の上限を使い切った
+ * - `extension_mismatch`: 書いた拡張のファイルが、書いた後に変わっていた(起動の前の確かめ)。主のセッションの次の起動も、同じ確かめをする
  * - `agent_error`: エージェントの起動が、上限のほかの理由で終わらなかった
  * - `no_report`: 決まった形の報告を、2回頼んでも得られなかった
  * - `unreadable_record`: 保存した報告を読み戻せなかった(読み戻すときだけ付ける。書き込みでは使わない)
@@ -35,6 +36,7 @@ const FAILURE_REASONS = [
   "budget_cap",
   "time_cap",
   "run_limit",
+  "extension_mismatch",
   "agent_error",
   "no_report",
   "unreadable_record",
@@ -105,10 +107,15 @@ type PrePrReviewBase = {
   readonly runId: string;
   /** レビューした、検証済みのコミット。 */
   readonly headSha: string;
-  /** このレビューが使った金額(米ドル)。見送ったときは 0。 */
+  /** このレビューが使った金額(米ドル)。役割の合計から、前の記録の合計を引いた値で、前の入口が途中で止まって記録を書かなかった分も含む。見送ったときは 0。 */
   readonly costUsd: number;
   /** このレビューが使った時間(ミリ秒)。見送ったときは 0。 */
   readonly activeMs: number;
+  /**
+   * このレビューの読む起動が、作業のフォルダの外を読んだ数。自分の patch のファイルは数えない。
+   * 確かめて、ログに残すだけで、画面には出さない。見送ったときと、読む起動がなかったときは 0。
+   */
+  readonly outsideReadCount: number;
   readonly createdAt: Date;
 };
 

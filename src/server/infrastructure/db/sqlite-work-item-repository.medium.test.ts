@@ -1034,6 +1034,7 @@ describe("number", () => {
         report: null,
         costUsd: 0,
         activeMs: 0,
+        outsideReadCount: 0,
         createdAt: CREATED_AT,
       });
     }

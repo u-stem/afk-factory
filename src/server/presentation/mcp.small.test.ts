@@ -1810,6 +1810,7 @@ describe("tools/call: results", () => {
       },
       costUsd: 0.75,
       activeMs: 4000,
+      outsideReadCount: 0,
       createdAt: STARTED_AT,
     } as const;
     const SKIPPED = {
@@ -1820,6 +1821,7 @@ describe("tools/call: results", () => {
       report: null,
       costUsd: 0,
       activeMs: 0,
+      outsideReadCount: 0,
       createdAt: STARTED_AT,
     } as const;
 

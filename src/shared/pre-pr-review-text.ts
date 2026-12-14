@@ -7,6 +7,9 @@ export type PrePrReviewView = Run["prePrReviews"][number];
 /** PR 前のレビューの名前。画面と `afkctl show` が、同じ言葉を使う。 */
 export const PRE_PR_REVIEW_LABEL = "PR 前のレビュー";
 
+/** PR 前のレビューの、パスのない指摘の場所の言葉。まだ PR がないので、「PR 全体」とは言わない。 */
+export const PRE_PR_REVIEW_WHOLE_TEXT = "変更全体";
+
 // 見送りと失敗の理由の文。サーバーの理由の値(`src/server/domain/pre-pr-review.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
   empty_diff: "変更がなかったため",
@@ -16,17 +19,13 @@ const REASON_TEXTS = {
   budget_cap: "レビューの金額の上限に達したため",
   time_cap: "レビューの時間の上限に達したため",
   run_limit: "実行の上限に達したため",
+  extension_mismatch: "拡張のファイルが書いた後に変わっていたため",
   agent_error: "エージェントの起動が終わらなかったため",
   no_report: "決まった形の報告が得られなかったため",
   unreadable_record: "保存した報告を読み込めなかったため",
 } as const satisfies Record<NonNullable<PrePrReviewView["reason"]>, string>;
 
-/**
- * 見送りと失敗の理由を、1つの句にする。
- *
- * @param reason 記録の理由。
- */
-export function prePrReviewReasonText(
+function prePrReviewReasonText(
   reason: NonNullable<PrePrReviewView["reason"]>,
 ): string {
   return REASON_TEXTS[reason];

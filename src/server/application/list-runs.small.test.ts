@@ -895,6 +895,7 @@ describe("createListRuns and the pre-PR reviews", () => {
     report: null,
     costUsd: 0,
     activeMs: 0,
+    outsideReadCount: 0,
     createdAt: NOW,
   };
 

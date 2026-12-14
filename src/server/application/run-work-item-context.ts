@@ -4,6 +4,7 @@ import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type {
   AgentOutcome,
   AgentRunner,
+  ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
@@ -281,10 +282,17 @@ export type AgentSession = {
    * 読む道具だけで作業させる。前のセッションを続ける。
    *
    * 渡す道具は、ファイルを読む、探すだけである(`READ_ONLY_TOOLS`)。MCP サーバーは、GitHub を読むサーバーだけを渡し、フックは動かさない。
+   * 主のセッションのほかに持つセッションの `read` は、MCP サーバーも渡さない。ファイルを読む道具だけになる。
    * ファイルもブランチも変えられず、コマンドも動かせない。
    * 完了しなければ、その種類の `RunFailure` を投げる。
+   *
+   * @param prompt 頼む文。
+   * @param readableFiles 作業のフォルダの外にあっても、読んだ場所の確かめが、中とみなすファイル(`AgentRequest.readableFiles`)。省くと、作業のフォルダの中だけが中である。
    */
-  read(prompt: string): Promise<CompletedOutcome>;
+  read(
+    prompt: string,
+    readableFiles?: readonly string[],
+  ): Promise<CompletedOutcome>;
   /**
    * 道具を1つも渡さずに、前のセッションを続けて、形の決まった答えを書かせる。
    *
@@ -362,6 +370,13 @@ type SessionCap = {
 export type SecondarySessionOptions = {
   /** その役割だけの上限。省くと、実行の上限だけが効く。 */
   readonly cap?: SessionCap;
+  /**
+   * `read` の起動のたびに、起動が終わった後(途中で終わったときも)、読んだ場所の確かめを受け取る。
+   *
+   * 主のセッションの確かめ(レビューの実行の記録)とは別である。役割を持つセッションの確かめは、呼ぶ側が受けて使う。
+   * 確かめが得られなかった起動(起動できなかったときなど)は、undefined を受ける。
+   */
+  readonly onReadAudit?: ((audit: ReadAudit | undefined) => void) | undefined;
   /**
    * 前のセッションを続けず、新しい空のセッションで始め直すか。省くと、続ける。
    *
