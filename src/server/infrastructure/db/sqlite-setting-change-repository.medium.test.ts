@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { settingChanges } from "@/server/infrastructure/db/schema";
+import {
+  createSqliteSettingChangeRepository,
+  type NewSettingChange,
+  recordSettingChange,
+} from "@/server/infrastructure/db/sqlite-setting-change-repository";
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+const NO_BOUNDS = { since: null, until: null, limit: 100 };
+
+function change(overrides: Partial<NewSettingChange> = {}): NewSettingChange {
+  return {
+    scope: "factory",
+    targetId: null,
+    targetLabel: null,
+    key: "autoRun",
+    before: false,
+    after: true,
+    changedAt: new Date("2026-12-10T01:00:00.000Z"),
+    entry: "api",
+    ...overrides,
+  };
+}
+
+// 検査のない列に、読み戻しが弾くべき値を、直に書く。
+function insertRaw(values: Partial<typeof settingChanges.$inferInsert>): void {
+  db.insert(settingChanges)
+    .values({
+      scope: "factory",
+      key: "autoRun",
+      changedAt: new Date("2026-12-10T01:00:00.000Z"),
+      actor: "human",
+      entry: "api",
+      ...values,
+    })
+    .run();
+}
+
+describe("recordSettingChange and list", () => {
+  test("reads a change back as it was written", () => {
+    recordSettingChange(db, change());
+
+    expect(createSqliteSettingChangeRepository(db).list(NO_BOUNDS)).toEqual([
+      { id: 1, ...change(), actor: "human" },
+    ]);
+  });
+
+  test.each<[string, NewSettingChange["before"]]>([
+    ["a boolean", true],
+    ["a number", 12.5],
+    ["a string", "others"],
+    ["a pair of strings", { fullName: "acme/web", githubId: "R_1" }],
+    ["nothing", null],
+  ])("keeps %s as the value", (_case, value) => {
+    recordSettingChange(db, change({ before: value }));
+
+    expect(
+      createSqliteSettingChangeRepository(db).list(NO_BOUNDS)[0]?.before,
+    ).toEqual(value);
+  });
+
+  test.each<[SettingChangeEntry, "human" | "factory"]>([
+    ["api", "human"],
+    ["mcp", "human"],
+    ["factory", "factory"],
+  ])("writes who changed from the entry (%s)", (entry, actor) => {
+    recordSettingChange(db, change({ entry }));
+
+    expect(
+      createSqliteSettingChangeRepository(db).list(NO_BOUNDS)[0]?.actor,
+    ).toBe(actor);
+  });
+
+  test("lists the newest first, and the later row first at the same time", () => {
+    recordSettingChange(db, change({ key: "first" }));
+    recordSettingChange(db, change({ key: "second" }));
+    recordSettingChange(
+      db,
+      change({ key: "third", changedAt: new Date("2026-12-11T01:00:00.000Z") }),
+    );
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list(NO_BOUNDS)
+        .map((row) => row.key),
+    ).toEqual(["third", "second", "first"]);
+  });
+
+  test("includes the start of the period and excludes the end", () => {
+    const at = (iso: string) => ({ changedAt: new Date(iso) });
+    recordSettingChange(
+      db,
+      change({ key: "before", ...at("2026-12-09T23:59:59.999Z") }),
+    );
+    recordSettingChange(
+      db,
+      change({ key: "start", ...at("2026-12-10T00:00:00.000Z") }),
+    );
+    recordSettingChange(
+      db,
+      change({ key: "end", ...at("2026-12-11T00:00:00.000Z") }),
+    );
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list({
+          since: new Date("2026-12-10T00:00:00.000Z"),
+          until: new Date("2026-12-11T00:00:00.000Z"),
+          limit: 100,
+        })
+        .map((row) => row.key),
+    ).toEqual(["start"]);
+  });
+
+  test("stops at the limit", () => {
+    for (const key of ["a", "b", "c"]) recordSettingChange(db, change({ key }));
+
+    expect(
+      createSqliteSettingChangeRepository(db).list({ ...NO_BOUNDS, limit: 2 })
+        .length,
+    ).toBe(2);
+  });
+
+  test("returns nothing when nothing was written", () => {
+    expect(createSqliteSettingChangeRepository(db).list(NO_BOUNDS)).toEqual([]);
+  });
+});
+
+describe("list on a row that was written wrongly", () => {
+  test.each<[string, Partial<typeof settingChanges.$inferInsert>, string]>([
+    ["a scope that is not known", { scope: "run" }, "scope"],
+    ["an entry that is not known", { entry: "cli" }, "entry"],
+    ["an actor that does not match the entry", { actor: "factory" }, "actor"],
+    ["a value that is not JSON", { before: "{" }, "before"],
+    ["a value of a wrong shape", { after: "[1]" }, "after"],
+  ])("throws with the row ID for %s", (_case, values, field) => {
+    insertRaw(values);
+
+    expect(() =>
+      createSqliteSettingChangeRepository(db).list(NO_BOUNDS),
+    ).toThrow(`Invalid setting change row 1: ${field} invalid_value`);
+  });
+});

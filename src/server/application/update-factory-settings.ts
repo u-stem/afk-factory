@@ -3,6 +3,7 @@ import {
   type FactorySettings,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
 import type { Result } from "@/server/domain/validation";
 
 export type UpdateFactorySettings = (
@@ -34,11 +35,13 @@ const START_LIMITS = [
  * - 切れていた PR のレビューが入った
  * - Issue のラベルの接頭辞が、前と違う値になった。PR も、同じラベルを使う
  *
- * @param deps 設定の保存先と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数。
+ * @param deps 設定の保存先と、変える入口と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
  */
 export function createUpdateFactorySettings(deps: {
   readonly settings: Pick<FactorySettingsRepository, "get" | "update">;
+  /** この関数を呼ぶ入口。設定の履歴に書く。入口ごとに、1つずつ作る。 */
+  readonly entry: SettingChangeEntry;
   /** 保存したときに呼ぶ。変えた設定を、すぐ反映させるため。 */
   readonly onSaved: () => void;
   /** 保存した変更で、着手できるようになったかもしれないときに呼ぶ。次の見張りを待たずに確かめるため。 */
@@ -52,7 +55,7 @@ export function createUpdateFactorySettings(deps: {
     const changes = validateFactorySettingsChanges(input);
     if (!changes.ok) return changes;
     const before = deps.settings.get();
-    const value = deps.settings.update(changes.value);
+    const value = deps.settings.update(changes.value, deps.entry);
     const mayStart =
       !before.autoRun ||
       START_LIMITS.some((limit) => before[limit] !== value[limit]);

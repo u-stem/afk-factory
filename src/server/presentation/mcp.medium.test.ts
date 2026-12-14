@@ -75,6 +75,7 @@ import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlit
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -139,6 +140,7 @@ beforeEach(async () => {
   });
   const updateFactorySettings = createUpdateFactorySettings({
     settings: settingsRepository,
+    entry: "mcp",
     onSaved: () => {},
     onMayStart: () => {},
     onIssueIntakeChanged: () => {},
@@ -1028,16 +1030,42 @@ describe("the MCP entry with a real database", () => {
   });
 
   test("turns auto-run off", async () => {
-    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+    createSqliteFactorySettingsRepository(db).update({ autoRun: true }, "api");
 
     await call("stop_auto_run");
 
     expect(createSqliteFactorySettingsRepository(db).get().autoRun).toBe(false);
   });
 
+  test("records that the MCP entry stopped auto-run", async () => {
+    createSqliteFactorySettingsRepository(db).update({ autoRun: true }, "api");
+
+    await call("stop_auto_run");
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list({ since: null, until: null, limit: 1 })
+        .map(({ key, before, after, entry, actor }) => ({
+          key,
+          before,
+          after,
+          entry,
+          actor,
+        })),
+    ).toEqual([
+      {
+        key: "autoRun",
+        before: true,
+        after: false,
+        entry: "mcp",
+        actor: "human",
+      },
+    ]);
+  });
+
   test("leaves the other settings as they were when auto-run is stopped", async () => {
     const settings = createSqliteFactorySettingsRepository(db);
-    settings.update({ autoRun: true, budgetUsd: 42 });
+    settings.update({ autoRun: true, budgetUsd: 42 }, "api");
 
     await call("stop_auto_run");
 
@@ -1045,7 +1073,7 @@ describe("the MCP entry with a real database", () => {
   });
 
   test("returns the status of the factory", async () => {
-    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+    createSqliteFactorySettingsRepository(db).update({ autoRun: true }, "api");
 
     const result = await call("get_factory_status");
 

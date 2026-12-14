@@ -157,7 +157,10 @@ function addProduct(
 }
 
 function turnOn() {
-  createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
+  createSqliteFactorySettingsRepository(db).update(
+    { issueIntake: true },
+    "api",
+  );
 }
 
 function round(github: ReadingGithub) {
@@ -451,10 +454,10 @@ describe("routing", () => {
   });
 
   test("uses the label of the factory when the prefix of the factory changes", async () => {
-    createSqliteFactorySettingsRepository(db).update({
-      issueIntake: true,
-      issueLabelPrefix: "team",
-    });
+    createSqliteFactorySettingsRepository(db).update(
+      { issueIntake: true, issueLabelPrefix: "team" },
+      "api",
+    );
     addProduct("p1", [BLOG]);
     const github = fakeGithub({});
 
@@ -1613,7 +1616,7 @@ describe("a round that is cut short", () => {
     const settings = createSqliteFactorySettingsRepository(db);
     const github: ReadingGithub = {
       readLabeledIssues: async () => {
-        settings.update({ issueIntake: false });
+        settings.update({ issueIntake: false }, "api");
         return ok(labeledIssues([issue("I_1")]));
       },
       createLabel: async () => ({ ok: true, outcome: "exists" }),
@@ -1631,7 +1634,7 @@ describe("a round that is cut short", () => {
     const created: string[] = [];
     const github: ReadingGithub = {
       readLabeledIssues: async () => {
-        settings.update({ issueIntake: false });
+        settings.update({ issueIntake: false }, "api");
         return ok(labeledIssues([], { labelExists: false }));
       },
       createLabel: async (fullName, label) => {
@@ -1657,7 +1660,7 @@ describe("a round that is cut short", () => {
         ok(labeledIssues([issue("I_1")], { labelExists: false })),
       createLabel: async (fullName, label) => {
         created.push(`${fullName}|${label}`);
-        settings.update({ issueIntake: false });
+        settings.update({ issueIntake: false }, "api");
         return { ok: true, outcome: "created" };
       },
     };

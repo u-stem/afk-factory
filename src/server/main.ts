@@ -439,7 +439,9 @@ const repository = finishedRuns.trackWorkItems(
   createSqliteWorkItemRepository(db),
 );
 const inputRequestRepository = createSqliteInputRequestRepository(db);
-const productRepository = createSqliteProductRepository(db);
+const productRepository = createSqliteProductRepository(db, {
+  clock: systemClock,
+});
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -462,7 +464,9 @@ await clearScratchSpaces(dirs.scratch, systemClock.now());
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
-const settingsRepository = createSqliteFactorySettingsRepository(db);
+const settingsRepository = createSqliteFactorySettingsRepository(db, {
+  clock: systemClock,
+});
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
 // Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
@@ -1140,16 +1144,24 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   },
   logError,
 });
-const updateFactorySettings = createUpdateFactorySettings({
-  settings: settingsRepository,
-  // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
-  onSaved: reconcileKeepAwake,
-  onMayStart: startSoon,
-  // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
-  onIssueIntakeChanged: issueIntakeSoon,
-  // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
-  onPullRequestReviewChanged: pullRequestReviewSoon,
-});
+// 設定を変えるユースケースは、入口ごとに1つ作る。入口は、設定の履歴に書く。
+function updateFactorySettingsFrom(entry: "api" | "mcp") {
+  return createUpdateFactorySettings({
+    settings: settingsRepository,
+    entry,
+    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+    onSaved: reconcileKeepAwake,
+    onMayStart: startSoon,
+    // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
+    onIssueIntakeChanged: issueIntakeSoon,
+    // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
+    onPullRequestReviewChanged: pullRequestReviewSoon,
+  });
+}
+// 画面と `afkctl` は、同じ API を通る。サーバーからは、見分けられない。
+const updateFactorySettings = updateFactorySettingsFrom("api");
+// MCP の入口の、自動進行を止める操作。
+const stopAutoRun = updateFactorySettingsFrom("mcp");
 // 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
 const retryWorkItem = createRetryWorkItem({
   workItems: repository,
@@ -1717,7 +1729,7 @@ const mcp = createMcp(
       add: addWorkItem,
       workItems: repository,
     }),
-    stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+    stopAutoRun: () => stopAutoRun({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
   },
   {

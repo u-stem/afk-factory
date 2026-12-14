@@ -182,9 +182,10 @@ function addProduct(
 }
 
 function turnOn() {
-  createSqliteFactorySettingsRepository(db).update({
-    pullRequestReview: true,
-  });
+  createSqliteFactorySettingsRepository(db).update(
+    { pullRequestReview: true },
+    "api",
+  );
 }
 
 function round(
@@ -1144,7 +1145,7 @@ describe("a round that is cut short", () => {
       ...fake({}),
       github: {
         readLabeledPullRequests: async () => {
-          settings.update({ pullRequestReview: false });
+          settings.update({ pullRequestReview: false }, "api");
           return ok(labeledPullRequests([pullRequest("PR_31")]));
         },
       },
@@ -1164,7 +1165,7 @@ describe("a round that is cut short", () => {
       ...fake({}),
       github: {
         readLabeledPullRequests: async () => {
-          settings.update({ pullRequestReview: false });
+          settings.update({ pullRequestReview: false }, "api");
           return ok(labeledPullRequests([], { labelExists: false }));
         },
       },
@@ -1199,7 +1200,7 @@ describe("a round that is cut short", () => {
       labels: {
         createLabel: async (fullName, label) => {
           created.push(`${fullName}|${label}`);
-          settings.update({ pullRequestReview: false });
+          settings.update({ pullRequestReview: false }, "api");
           return { ok: true, outcome: "created" };
         },
       },
@@ -1505,9 +1506,10 @@ describe("the consent of a pull request", () => {
 
   test("waits for the post of the finished review when the posting is on", async () => {
     await first();
-    createSqliteFactorySettingsRepository(db).update({
-      pullRequestReviewPosting: true,
-    });
+    createSqliteFactorySettingsRepository(db).update(
+      { pullRequestReviewPosting: true },
+      "api",
+    );
     db.run(sql`UPDATE work_items SET status = 'running'`);
     now = new Date(at(12).getTime() + 5 * MINUTE_MS);
     const again = labeledAgain();

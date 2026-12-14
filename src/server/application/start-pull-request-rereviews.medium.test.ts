@@ -68,10 +68,10 @@ beforeEach(() => {
     githubId: "R_1",
     createdAt: REVIEW_AT,
   });
-  createSqliteFactorySettingsRepository(db).update({
-    pullRequestReview: true,
-    pullRequestReviewPosting: true,
-  });
+  createSqliteFactorySettingsRepository(db).update(
+    { pullRequestReview: true, pullRequestReviewPosting: true },
+    "api",
+  );
   addReview("1", {});
 });
 
@@ -1484,9 +1484,10 @@ describe("the failures", () => {
 
 describe("the switches", () => {
   test("does not call GitHub when the pull request review is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({
-      pullRequestReview: false,
-    });
+    createSqliteFactorySettingsRepository(db).update(
+      { pullRequestReview: false },
+      "api",
+    );
     const parts = fakes({
       scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
     });
@@ -1497,9 +1498,10 @@ describe("the switches", () => {
   });
 
   test("does not call GitHub when the posting of the reviews is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({
-      pullRequestReviewPosting: false,
-    });
+    createSqliteFactorySettingsRepository(db).update(
+      { pullRequestReviewPosting: false },
+      "api",
+    );
     const parts = fakes({
       scans: { "acme/blog#7": ok(scan([reply("reply-1")])) },
     });
@@ -1516,9 +1518,10 @@ describe("the switches", () => {
     const github: GithubReviewReplies = {
       ...parts.github,
       readReplies: async (fullName, number) => {
-        createSqliteFactorySettingsRepository(db).update({
-          pullRequestReview: false,
-        });
+        createSqliteFactorySettingsRepository(db).update(
+          { pullRequestReview: false },
+          "api",
+        );
         return parts.github.readReplies(fullName, number);
       },
     };
@@ -1535,9 +1538,10 @@ describe("the switches", () => {
     const github: GithubReviewReplies = {
       ...parts.github,
       readRole: async (fullName, login) => {
-        createSqliteFactorySettingsRepository(db).update({
-          pullRequestReviewPosting: false,
-        });
+        createSqliteFactorySettingsRepository(db).update(
+          { pullRequestReviewPosting: false },
+          "api",
+        );
         return parts.github.readRole(fullName, login);
       },
     };
@@ -1553,9 +1557,10 @@ describe("the switches", () => {
     });
     const comments: Fakes["comments"] = {
       readContents: async (requested) => {
-        createSqliteFactorySettingsRepository(db).update({
-          pullRequestReview: false,
-        });
+        createSqliteFactorySettingsRepository(db).update(
+          { pullRequestReview: false },
+          "api",
+        );
         return parts.comments.readContents(requested);
       },
     };

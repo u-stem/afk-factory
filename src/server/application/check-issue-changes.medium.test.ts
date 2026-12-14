@@ -31,7 +31,10 @@ let asked: number;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
+  createSqliteFactorySettingsRepository(db).update(
+    { issueIntake: true },
+    "api",
+  );
   facts = { bodyEditedAt: null, commentTimes: [] };
   asked = 0;
   const products = createSqliteProductRepository(db);
@@ -108,7 +111,10 @@ describe("the changes of the Issue of a work item", () => {
   });
 
   test("are not looked at when the Issue intake is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({ issueIntake: false });
+    createSqliteFactorySettingsRepository(db).update(
+      { issueIntake: false },
+      "api",
+    );
 
     await round()();
 

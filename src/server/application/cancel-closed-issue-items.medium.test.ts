@@ -27,7 +27,10 @@ let state: IssueState;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
+  createSqliteFactorySettingsRepository(db).update(
+    { issueIntake: true },
+    "api",
+  );
   state = "closed";
   // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
   const products = createSqliteProductRepository(db);
@@ -155,7 +158,10 @@ describe("a work item whose Issue was closed before it started", () => {
   });
 
   test("is not canceled while the intake of Issues is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({ issueIntake: false });
+    createSqliteFactorySettingsRepository(db).update(
+      { issueIntake: false },
+      "api",
+    );
 
     await round()();
 

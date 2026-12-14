@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 
+import type { Clock } from "@/server/application/ports/clock";
 import type {
   ProductRepository,
   RepositoryRemoval,
@@ -33,6 +34,12 @@ import {
 } from "@/server/domain/repository-identity";
 import { judgeRepositoryRemoval } from "@/server/domain/repository-removal";
 import { isRunResult, type RunResult } from "@/server/domain/run";
+import type {
+  ProductChangeKey,
+  RepositoryChangeKey,
+  SettingChangeEntry,
+  SettingValue,
+} from "@/server/domain/setting-change";
 import type { FieldError, Result } from "@/server/domain/validation";
 import {
   isWorkItemStatus,
@@ -48,6 +55,11 @@ import {
   repositories,
   workItems,
 } from "@/server/infrastructure/db/schema";
+import {
+  type NewSettingChange,
+  recordSettingChange,
+} from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 生きている(削除の印のない)プロダクト。
 const ALIVE = isNull(products.deletedAt);
@@ -168,29 +180,48 @@ function allWorkRepositories(
     .all();
 }
 
-// 生きているプロダクトの、今の拡張リポジトリを読む。生きているプロダクトがなければ undefined、結んでいなければ null。
+// 生きているプロダクトの、名前と今の拡張リポジトリを読む。生きているプロダクトがなければ undefined。
+// 拡張リポジトリは、結んでいなければ null。名前は、設定の履歴の行の見出しに使う。
 function currentExtension(
   executor: Pick<AppDatabase, "select">,
   productId: string,
-): ProductExtension | null | undefined {
+): { name: string; extension: ProductExtension | null } | undefined {
   const row = executor
     .select({
       id: products.id,
+      name: products.name,
       extensionFullName: products.extensionFullName,
       extensionGithubId: products.extensionGithubId,
     })
     .from(products)
     .where(and(eq(products.id, productId), ALIVE))
     .get();
-  return row === undefined ? undefined : readExtension(row);
+  return row === undefined
+    ? undefined
+    : { name: row.name, extension: readExtension(row) };
 }
 
 // 生きているプロダクトを ID で選ぶ問い合わせ。副問い合わせにも、トランザクションの中の読み出しにも使う。
+// 名前は、設定の履歴の行の見出しに使う。
 function aliveProduct(executor: Pick<AppDatabase, "select">, id: string) {
   return executor
-    .select({ id: products.id })
+    .select({ id: products.id, name: products.name })
     .from(products)
     .where(and(eq(products.id, id), ALIVE));
+}
+
+// 設定の履歴の、リポジトリの行の値。どのプロダクトに属していたかを残す。
+function membership(owner: { id: string; name: string }): SettingValue {
+  return { productId: owner.id, productName: owner.name };
+}
+
+// 設定の履歴の、拡張リポジトリの値。結んでいなければ、値がないことにする。
+function extensionValue(
+  extension: ProductExtension | null,
+): SettingValue | null {
+  return extension === null
+    ? null
+    : { fullName: extension.fullName, githubId: extension.githubId };
 }
 
 // プロダクトの生きている作業項目の、状態、選んだリポジトリ、最新の実行の結果、開いた入力待ちの止まりがあるかを読む。登録と外す操作が、トランザクションの中で使う。
@@ -289,28 +320,91 @@ function readLabeledRows(db: AppDatabase) {
 /**
  * SQLite に保存する `ProductRepository` を作る。
  *
+ * 範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。
+ * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`)は、入口 `api` で足す。
+ * プロダクトとリポジトリの管理の入口は、画面の API だけである。
+ * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`、`recordRepositoryCheck` の重なった行の削除)は、入口 `factory` で足す。
+ *
  * @param db `openDatabase` で開いた接続。
+ * @param options `clock` は、履歴に書く時刻を決める。省くと、実際の時刻を使う。
  * @returns プロダクトとリポジトリの保存先。
  */
 export function createSqliteProductRepository(
   db: AppDatabase,
+  options: { readonly clock?: Clock } = {},
 ): ProductRepository {
+  const clock = options.clock ?? systemClock;
+
+  // 履歴に1行足す。書き込みと同じトランザクションの `tx` で呼ぶ。
+  function record(
+    tx: Pick<AppDatabase, "insert">,
+    entry: SettingChangeEntry,
+    change: Omit<NewSettingChange, "changedAt" | "entry">,
+  ): void {
+    recordSettingChange(tx, { ...change, changedAt: clock.now(), entry });
+  }
+
+  // プロダクトの範囲の変更の行。
+  function productChange(
+    product: { id: string; name: string },
+    key: ProductChangeKey,
+    before: SettingValue | null,
+    after: SettingValue | null,
+  ): Omit<NewSettingChange, "changedAt" | "entry"> {
+    return {
+      scope: "product",
+      targetId: product.id,
+      targetLabel: product.name,
+      key,
+      before,
+      after,
+    };
+  }
+
+  // リポジトリの行の範囲の変更の行。`owner` は、行が属していたプロダクト。
+  function repositoryChange(
+    row: { id: string; fullName: string },
+    key: RepositoryChangeKey,
+    owner: { id: string; name: string },
+    direction: "in" | "out",
+  ): Omit<NewSettingChange, "changedAt" | "entry"> {
+    return {
+      scope: "repository",
+      targetId: row.id,
+      targetLabel: row.fullName,
+      key,
+      before: direction === "out" ? membership(owner) : null,
+      after: direction === "in" ? membership(owner) : null,
+    };
+  }
+
   return {
     add(product) {
-      const added = catchConflict(
-        () =>
-          db
-            .insert(products)
-            .values({
-              id: product.id,
-              name: product.name,
-              createdAt: product.createdAt,
-              updatedAt: product.updatedAt,
-            })
-            .run(),
-        NAME_CONFLICT,
+      return db.transaction(
+        (tx): "added" | "name_taken" => {
+          const added = catchConflict(
+            () =>
+              tx
+                .insert(products)
+                .values({
+                  id: product.id,
+                  name: product.name,
+                  createdAt: product.createdAt,
+                  updatedAt: product.updatedAt,
+                })
+                .run(),
+            NAME_CONFLICT,
+          );
+          if (added === CONFLICT) return "name_taken";
+          record(
+            tx,
+            "api",
+            productChange(product, "added", null, product.name),
+          );
+          return "added";
+        },
+        { behavior: "immediate" },
       );
-      return added === CONFLICT ? "name_taken" : "added";
     },
 
     list() {
@@ -392,43 +486,81 @@ export function createSqliteProductRepository(
     },
 
     rename(id, name, updatedAt) {
-      const renamed = catchConflict(
-        () =>
-          db
-            .update(products)
-            .set({ name, updatedAt })
-            .where(and(eq(products.id, id), ALIVE))
-            .returning({ id: products.id })
-            .all().length > 0,
-        NAME_CONFLICT,
+      return db.transaction(
+        (tx): "renamed" | "not_found" | "name_taken" => {
+          const current = aliveProduct(tx, id).get();
+          if (current === undefined) return "not_found";
+          const renamed = catchConflict(
+            () =>
+              tx
+                .update(products)
+                .set({ name, updatedAt })
+                .where(eq(products.id, id))
+                .run(),
+            NAME_CONFLICT,
+          );
+          if (renamed === CONFLICT) return "name_taken";
+          // 同じ名前に変えたときは、値が変わっていないので、履歴に書かない。
+          if (current.name !== name) {
+            record(
+              tx,
+              "api",
+              productChange({ id, name }, "name", current.name, name),
+            );
+          }
+          return "renamed";
+        },
+        { behavior: "immediate" },
       );
-      if (renamed === CONFLICT) return "name_taken";
-      return renamed ? "renamed" : "not_found";
     },
 
     markDeleted(id, deletedAt) {
-      const marked = db
-        .update(products)
-        .set({ deletedAt })
-        .where(and(eq(products.id, id), ALIVE))
-        .returning({ id: products.id })
-        .all();
-      return marked.length > 0;
+      return db.transaction(
+        (tx) => {
+          const current = aliveProduct(tx, id).get();
+          if (current === undefined) return false;
+          tx.update(products)
+            .set({ deletedAt })
+            .where(eq(products.id, id))
+            .run();
+          record(tx, "api", productChange(current, "deleted", null, null));
+          return true;
+        },
+        { behavior: "immediate" },
+      );
     },
 
     restore(id) {
-      const restored = catchConflict(
-        () =>
-          db
-            .update(products)
-            .set({ deletedAt: null })
+      return db.transaction(
+        (tx): "restored" | "not_found" | "name_taken" => {
+          const current = tx
+            .select({ name: products.name, deletedAt: products.deletedAt })
+            .from(products)
             .where(eq(products.id, id))
-            .returning({ id: products.id })
-            .all().length > 0,
-        NAME_CONFLICT,
+            .get();
+          if (current === undefined) return "not_found";
+          const restored = catchConflict(
+            () =>
+              tx
+                .update(products)
+                .set({ deletedAt: null })
+                .where(eq(products.id, id))
+                .run(),
+            NAME_CONFLICT,
+          );
+          if (restored === CONFLICT) return "name_taken";
+          // 削除の印のないプロダクトは、何も変わらないので、履歴に書かない。
+          if (current.deletedAt !== null) {
+            record(
+              tx,
+              "api",
+              productChange({ id, name: current.name }, "restored", null, null),
+            );
+          }
+          return "restored";
+        },
+        { behavior: "immediate" },
       );
-      if (restored === CONFLICT) return "name_taken";
-      return restored ? "restored" : "not_found";
     },
 
     purgeDeletedBefore(thresholdMs) {
@@ -442,6 +574,12 @@ export function createSqliteProductRepository(
           const expired = lte(products.deletedAt, new Date(thresholdMs));
           const expiredIds = () =>
             tx.select({ id: products.id }).from(products).where(expired);
+          // 完全に消すことは、ファクトリー自身が、範囲を変えるので、行を消す前に名前を読んで履歴に残す。
+          const doomed = tx
+            .select({ id: products.id, name: products.name })
+            .from(products)
+            .where(expired)
+            .all();
           // 論理削除した作業項目も未定にする。残すと、外部キーがプロダクトの削除を止めるため。
           // 掃除は項目自身の値の変更ではないので、updated_at は変えない。
           tx.update(workItems)
@@ -451,11 +589,11 @@ export function createSqliteProductRepository(
           tx.delete(repositories)
             .where(inArray(repositories.productId, expiredIds()))
             .run();
-          return tx
-            .delete(products)
-            .where(expired)
-            .returning({ id: products.id })
-            .all().length;
+          tx.delete(products).where(expired).run();
+          for (const product of doomed) {
+            record(tx, "factory", productChange(product, "purged", null, null));
+          }
+          return doomed.length;
         },
         { behavior: "immediate" },
       );
@@ -473,9 +611,8 @@ export function createSqliteProductRepository(
           | "product_not_found"
           | "already_registered"
           | "registered_as_extension" => {
-          if (aliveProduct(tx, repository.productId).get() === undefined) {
-            return "product_not_found";
-          }
+          const owner = aliveProduct(tx, repository.productId).get();
+          if (owner === undefined) return "product_not_found";
           // 拡張リポジトリは、消したプロダクトのものも数える。確かめと書き込みは、同じトランザクションで行う。
           if (includesRepository(allExtensions(tx), repository)) {
             return "registered_as_extension";
@@ -501,6 +638,11 @@ export function createSqliteProductRepository(
             REPOSITORY_CONFLICTS,
           );
           if (added === CONFLICT) return "already_registered";
+          record(
+            tx,
+            "api",
+            repositoryChange(repository, "registered", owner, "in"),
+          );
           // 選ばずに前のリポジトリを使っていた項目に、その名前を残す。書く項目は `judgeRepositoryAddition` が決める。
           // 項目自身の値の変更ではないので、updated_at は変えない(外すときと同じ)。
           const pin = judgeRepositoryAddition({
@@ -523,9 +665,8 @@ export function createSqliteProductRepository(
       // 使う作業項目を数えてから消すまでの間に、着手や状態の変化が入らないよう、IMMEDIATE で始める。
       return db.transaction(
         (tx): RepositoryRemoval => {
-          if (aliveProduct(tx, productId).get() === undefined) {
-            return { kind: "not_found" };
-          }
+          const owner = aliveProduct(tx, productId).get();
+          if (owner === undefined) return { kind: "not_found" };
           const registered = tx
             .select({ id: repositories.id, fullName: repositories.fullName })
             .from(repositories)
@@ -550,6 +691,7 @@ export function createSqliteProductRepository(
           tx.delete(repositories)
             .where(eq(repositories.id, repositoryId))
             .run();
+          record(tx, "api", repositoryChange(target, "removed", owner, "out"));
           // 選ばずに使っていた項目に、外したリポジトリの名前を残す。ほかのリポジトリへ黙って移らないため。
           // 元に戻せば、同じ名前のリポジトリが戻るので、そのまま使える。項目自身の値の変更ではないので、updated_at は変えない。
           if (decision.pin.length > 0) {
@@ -576,10 +718,11 @@ export function createSqliteProductRepository(
           | "occupied" => {
           const current = currentExtension(tx, productId);
           if (current === undefined) return "product_not_found";
+          const previous = current.extension;
           if (
             options?.ifEmpty === true &&
-            current !== null &&
-            current.githubId !== extension.githubId
+            previous !== null &&
+            previous.githubId !== extension.githubId
           ) {
             return "occupied";
           }
@@ -594,6 +737,22 @@ export function createSqliteProductRepository(
             })
             .where(eq(products.id, productId))
             .run();
+          // 同じものを結び直したときは、値が変わっていないので、履歴に書かない。
+          if (
+            previous?.fullName !== extension.fullName ||
+            previous.githubId !== extension.githubId
+          ) {
+            record(
+              tx,
+              "api",
+              productChange(
+                { id: productId, name: current.name },
+                "extension",
+                extensionValue(previous),
+                extensionValue(extension),
+              ),
+            );
+          }
           return "set";
         },
         { behavior: "immediate" },
@@ -606,11 +765,23 @@ export function createSqliteProductRepository(
         (tx): "cleared" | "product_not_found" | "changed" => {
           const current = currentExtension(tx, productId);
           if (current === undefined) return "product_not_found";
-          if (current?.githubId !== expectedGithubId) return "changed";
+          if (current.extension?.githubId !== expectedGithubId) {
+            return "changed";
+          }
           tx.update(products)
             .set({ extensionFullName: null, extensionGithubId: null })
             .where(eq(products.id, productId))
             .run();
+          record(
+            tx,
+            "api",
+            productChange(
+              { id: productId, name: current.name },
+              "extension",
+              extensionValue(current.extension),
+              null,
+            ),
+          );
           return "cleared";
         },
         { behavior: "immediate" },
@@ -618,10 +789,43 @@ export function createSqliteProductRepository(
     },
 
     renameExtension(githubId, fullName) {
-      db.update(products)
-        .set({ extensionFullName: fullName })
-        .where(eq(products.extensionGithubId, githubId))
-        .run();
+      db.transaction(
+        (tx) => {
+          // 名前が変わるプロダクトだけを、履歴に書く。消したプロダクトの行も書き換わる。
+          const renamed = tx
+            .select({
+              id: products.id,
+              name: products.name,
+              extensionFullName: products.extensionFullName,
+              extensionGithubId: products.extensionGithubId,
+            })
+            .from(products)
+            .where(
+              and(
+                eq(products.extensionGithubId, githubId),
+                ne(products.extensionFullName, fullName),
+              ),
+            )
+            .all();
+          tx.update(products)
+            .set({ extensionFullName: fullName })
+            .where(eq(products.extensionGithubId, githubId))
+            .run();
+          for (const product of renamed) {
+            record(
+              tx,
+              "factory",
+              productChange(
+                product,
+                "extension",
+                extensionValue(readExtension(product)),
+                { fullName, githubId },
+              ),
+            );
+          }
+        },
+        { behavior: "immediate" },
+      );
     },
 
     listExtensionRepositories() {
@@ -744,9 +948,33 @@ export function createSqliteProductRepository(
             const plan = planRepositoryIdentity(repositoryId, identity, rows);
             // 消す行を先に消す。残す行を新しい名前に変えるとき、一意の制約に当たらないため。
             if (plan.removals.length > 0) {
+              // 行は、同じリポジトリの重なりである。範囲は変わらないが、行が消えたことを、ファクトリー自身の書き込みとして履歴に残す。
+              const removed = tx
+                .select({
+                  id: repositories.id,
+                  fullName: repositories.fullName,
+                  productId: products.id,
+                  productName: products.name,
+                })
+                .from(repositories)
+                .innerJoin(products, eq(products.id, repositories.productId))
+                .where(inArray(repositories.id, [...plan.removals]))
+                .all();
               tx.delete(repositories)
                 .where(inArray(repositories.id, [...plan.removals]))
                 .run();
+              for (const row of removed) {
+                record(
+                  tx,
+                  "factory",
+                  repositoryChange(
+                    row,
+                    "duplicateRemoved",
+                    { id: row.productId, name: row.productName },
+                    "out",
+                  ),
+                );
+              }
             }
             for (const update of plan.updates) {
               tx.update(repositories)
@@ -817,13 +1045,39 @@ export function createSqliteProductRepository(
     },
 
     setIssueLabelPrefix(productId, prefix) {
-      const written = db
-        .update(products)
-        .set({ issueLabelPrefix: prefix })
-        .where(and(eq(products.id, productId), ALIVE))
-        .returning({ id: products.id })
-        .all();
-      return written.length > 0 ? "set" : "not_found";
+      return db.transaction(
+        (tx): "set" | "not_found" => {
+          const current = tx
+            .select({
+              id: products.id,
+              name: products.name,
+              issueLabelPrefix: products.issueLabelPrefix,
+            })
+            .from(products)
+            .where(and(eq(products.id, productId), ALIVE))
+            .get();
+          if (current === undefined) return "not_found";
+          tx.update(products)
+            .set({ issueLabelPrefix: prefix })
+            .where(eq(products.id, productId))
+            .run();
+          // 値が変わらなかったときは、履歴に書かない。値がないこと(null)は、ファクトリー全体の接頭辞に合わせることである。
+          if (current.issueLabelPrefix !== prefix) {
+            record(
+              tx,
+              "api",
+              productChange(
+                current,
+                "issueLabelPrefix",
+                current.issueLabelPrefix,
+                prefix,
+              ),
+            );
+          }
+          return "set";
+        },
+        { behavior: "immediate" },
+      );
     },
 
     listLabeledProducts() {

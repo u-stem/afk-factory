@@ -27,7 +27,10 @@ let state: PullRequestState;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update({ pullRequestReview: true });
+  createSqliteFactorySettingsRepository(db).update(
+    { pullRequestReview: true },
+    "api",
+  );
   state = "closed";
   // PR のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
   const products = createSqliteProductRepository(db);
@@ -156,9 +159,10 @@ describe("a work item whose pull request was closed before it started", () => {
   });
 
   test("is not canceled while the pull request review is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({
-      pullRequestReview: false,
-    });
+    createSqliteFactorySettingsRepository(db).update(
+      { pullRequestReview: false },
+      "api",
+    );
 
     await round()();
 

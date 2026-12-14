@@ -558,6 +558,7 @@ beforeEach(() => {
     }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
+      entry: "api",
       onSaved: () => {},
       onMayStart: () => {},
       onIssueIntakeChanged: () => {},

@@ -27,7 +27,10 @@ let answer: WriteAnswer;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
+  createSqliteFactorySettingsRepository(db).update(
+    { issueIntake: true },
+    "api",
+  );
   // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
   const products = createSqliteProductRepository(db);
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
