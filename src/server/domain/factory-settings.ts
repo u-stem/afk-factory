@@ -52,6 +52,12 @@ export type FactorySettings = {
    * 費用がかかるので、既定は false。切る操作と入れる操作は、利用者の側の MCP の入口には出さない。
    */
   readonly prePrReview: boolean;
+  /**
+   * true なら、ファクトリーが、マージされた自分の PR を1日に1件選び、見直す調査の項目として足す(`merged-audit.ts`)。
+   * 足した項目は、ふつうの調査と同じにエージェントを起こすので、費用がかかる。そのため、既定は false で、入れる操作と切る操作は、利用者の側の MCP の入口には出さない。
+   * 切れている間は、何も読まず、何も足さない。
+   */
+  readonly mergedAudit: boolean;
   /** 1回の実行に使える時間の上限(分)。 */
   readonly timeLimitMinutes: number;
   /** 1回の実行に使える金額の上限(米ドル)。 */
@@ -76,6 +82,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   reviewDraft: "others",
   reviewFindingFix: true,
   prePrReview: false,
+  mergedAudit: false,
   timeLimitMinutes: 60,
   budgetUsd: 10,
   usageThresholdPercent: 80,
@@ -107,6 +114,7 @@ const BOOLEAN_FIELDS = [
   "pullRequestReviewPosting",
   "reviewFindingFix",
   "prePrReview",
+  "mergedAudit",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // ラベルの接頭辞の項目。

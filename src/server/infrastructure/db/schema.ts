@@ -1053,6 +1053,29 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
+// 同じ PR を、もう一度監査しないことと、1日に足す数を決めるために持つ。作業項目を完全に消すときに、この行も消す。
+export const audits = sqliteTable(
+  "audits",
+  {
+    // 監査の作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .primaryKey()
+      .references(() => workItems.id),
+    // 見直す PR を作った実行。外部キーにしない。PR を作った作業項目を、先に完全に消しても、監査は残るため。
+    runId: text("run_id").notNull(),
+    // 見直すマージのコミット。足した時点の `runs.merge_commit_sha` を写す。
+    mergeCommitSha: text("merge_commit_sha").notNull(),
+    // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
+    // 探す問い合わせの索引も兼ねる。
+    uniqueIndex("audits_run_id_unique").on(table.runId),
+  ],
+);
+
 // gh で読んだ、登録の候補の一覧。`id` が常に 1 の 1 行だけを持つ。読み直すたびに、行を丸ごと置き換える。
 // 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
 // 候補が 0 件でも、読んだ時刻を覚えるために行を書く。
@@ -1094,6 +1117,10 @@ export const factorySettings = sqliteTable("factory_settings", {
     .default(true),
   // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   prePrReview: integer("pre_pr_review", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  mergedAudit: integer("merged_audit", { mode: "boolean" })
     .notNull()
     .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),

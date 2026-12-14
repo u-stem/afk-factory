@@ -52,7 +52,7 @@ const REASONS = {
   human_confirmation:
     "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
   settings_history:
-    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, and the limits of money and time. An MCP entry that returned it would show those settings.",
+    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;
 
 type Reason = keyof typeof REASONS;

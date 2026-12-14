@@ -39,6 +39,7 @@ const ALL_CHANGED: FactorySettings = {
   reviewDraft: "none",
   reviewFindingFix: false,
   prePrReview: true,
+  mergedAudit: true,
   timeLimitMinutes: 30,
   budgetUsd: 2.5,
   usageThresholdPercent: 50,
@@ -133,6 +134,17 @@ describe("createSqliteFactorySettingsRepository", () => {
     expect(repository.get().keepAwake).toBe(true);
   });
 
+  test("reads the merged audit as off for a row saved without it", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(repository.get().mergedAudit).toBe(false);
+  });
+
   test("reads the weekly threshold as 90 for a row saved without it", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
@@ -212,6 +224,29 @@ describe("the history of the settings", () => {
         key: "timeLimitMinutes",
         before: 60,
         after: 30,
+        changedAt: NOW,
+        actor: "human",
+        entry: "api",
+      },
+    ]);
+  });
+
+  test("records the switch of the merged audit with the entry that made it", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: CLOCK,
+    });
+
+    repository.update({ mergedAudit: true }, "api");
+
+    expect(history()).toEqual([
+      {
+        id: 1,
+        scope: "factory",
+        targetId: null,
+        targetLabel: null,
+        key: "mergedAudit",
+        before: false,
+        after: true,
         changedAt: NOW,
         actor: "human",
         entry: "api",

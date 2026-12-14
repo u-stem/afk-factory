@@ -380,6 +380,8 @@ const CASES: readonly Case[] = [
         "Turning it on lets fix runs start from the findings of a review without a person asking, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       prePrReview:
         "Turning it on makes every implementation run spend extra money on a review before its pull request, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
+      mergedAudit:
+        "Turning it on makes the factory start an investigation of a merged pull request every day and spend money on it, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,
