@@ -893,18 +893,26 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
       )[0]?.[0];
     }
 
-    test("is a review written in the body: the plan becomes empty", () => {
+    test("is a review written in the body when its result was not seen: the plan becomes empty", () => {
+      postedWithPlan();
+
+      store.recordComments("post-1", [], true);
+
+      expect(plan()).toBe("[]");
+    });
+
+    test("keeps the plan when the result was seen, so that a late read-back does not take the threads away", () => {
       postedWithPlan();
 
       store.recordComments("post-1", []);
 
-      expect(plan()).toBe("[]");
+      expect(plan()).toBe(JSON.stringify(PLAN));
     });
 
     test("keeps the plan when the review could not be read", () => {
       postedWithPlan();
 
-      store.recordComments("post-1", null);
+      store.recordComments("post-1", null, true);
 
       expect(plan()).toBe(JSON.stringify(PLAN));
     });
@@ -920,7 +928,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     test("keeps the plan when a comment was read back", () => {
       postedWithPlan();
 
-      store.recordComments("post-1", [commentAt("PRRC_1")]);
+      store.recordComments("post-1", [commentAt("PRRC_1")], true);
 
       expect(plan()).toBe(JSON.stringify(PLAN));
     });
@@ -929,7 +937,7 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
       postedWithPlan();
       store.recordComments("post-1", [commentAt("PRRC_1")]);
 
-      store.recordComments("post-1", []);
+      store.recordComments("post-1", [], true);
 
       expect(plan()).toBe(JSON.stringify(PLAN));
     });

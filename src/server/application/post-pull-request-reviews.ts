@@ -205,11 +205,14 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // 行のコメントの ID を読み戻して、記録に書く。読めなければ、次の回に読み直す。
+  // `unobserved` は、書いた結果を、ファクトリーが見ていない(印で見つけた)投稿のときに真にする。控えの書き直しを、そのときだけ許すため。
+  // 読み戻しを、次の回に読み直すときは、その事実を持たないので、偽になる。
   async function readBackComments(
     postId: string,
     repository: string,
     number: number,
     reviewId: number,
+    unobserved = false,
   ): Promise<Next> {
     const answer = await deps.reviews.readReviewComments(
       repository,
@@ -232,7 +235,7 @@ export function createPostPullRequestReviews(deps: {
       deps.store.recordComments(postId, null);
       return "go";
     }
-    deps.store.recordComments(postId, answer.value);
+    deps.store.recordComments(postId, answer.value, unobserved);
     return "go";
   }
 
@@ -288,6 +291,7 @@ export function createPostPullRequestReviews(deps: {
         review.repository,
         review.number,
         found.databaseId,
+        true,
       );
     }
     // 読み切れなかったときは、印がないことを、書かれていない証拠にできない。

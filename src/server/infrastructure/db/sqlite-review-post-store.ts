@@ -722,7 +722,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         });
     },
 
-    recordComments(postId, comments) {
+    recordComments(postId, comments, unobserved = false) {
       db.transaction(
         (tx) => {
           // 外部キーで、投稿の行は必ずある。
@@ -737,8 +737,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
           const plan = toInlineFindings(row?.inline ?? null);
           const read = comments ?? [];
           const matched = matchInlineComments(plan, postId, read);
-          // 読み切って、行のコメントが1件もないのに、控えが指摘を持つ。レビューは、本文だけに書かれている。
+          // 結果を見ていない投稿が、読み切って、行のコメントが1件もないのに、控えが指摘を持つ。レビューは、本文だけに書かれている。
+          // 結果を見た投稿の控えは、渡したものを表す。読み戻しの遅れで、書き直さない。
           const bodyOnly =
+            unobserved &&
             comments !== null &&
             comments.length === 0 &&
             row?.commentsRead === false &&

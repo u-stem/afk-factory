@@ -1876,31 +1876,16 @@ describe("a review that GitHub refuses", () => {
     ]).toEqual([["comment"], true, [["f1", "posted", null]]]);
   });
 
-  test("records that the review is in the body when the read-back finds no line comment", async () => {
+  test("keeps the record of the line comments that it wrote when the read-back finds no line comment", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
     world.readBack = () => ({ ok: true, value: [] });
 
     await run();
 
-    expect(inlineFindingsOf()).toBe("[]");
-  });
-
-  test("keeps the record of the line comments when the read-back fails, and decides when it reads again", async () => {
-    addReview("1", { report: report({ findings: [FINDING] }) });
-    const { world, run } = setUp();
-    world.readBack = () => ({ ok: false, failure: "gh_network" });
-    await run();
-    const kept = inlineFindingsOf();
-    world.readBack = () => ({ ok: true, value: [] });
-    world.now = new Date(world.now.getTime() + READ_RETRY_BASE_MS);
-
-    await run();
-
-    expect([kept, inlineFindingsOf()]).toEqual([
+    expect(inlineFindingsOf()).toBe(
       '[{"index":0,"path":"src/cache.ts","line":12}]',
-      "[]",
-    ]);
+    );
   });
 
   test("keeps the record of the line comments when the review cannot be read", async () => {
@@ -1910,6 +1895,39 @@ describe("a review that GitHub refuses", () => {
 
     await run();
 
+    expect(inlineFindingsOf()).toBe(
+      '[{"index":0,"path":"src/cache.ts","line":12}]',
+    );
+  });
+
+  test("keeps the record of the line comments when a review that was not known is found, its read-back fails, and a later read-back finds none", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    world.readBack = () => ({ ok: true, value: [] });
+    world.now = new Date(world.now.getTime() + READ_RETRY_BASE_MS);
+
+    await run();
+
+    // 次の回の読み直しは、結果を見ていない事実を持たない。控えは、そのままにする。
     expect(inlineFindingsOf()).toBe(
       '[{"index":0,"path":"src/cache.ts","line":12}]',
     );
