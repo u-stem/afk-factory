@@ -31,7 +31,10 @@ export const STAGE_PARTS = {
   pre_pr_review: { phases: ["publishing"] },
   publish: { phases: ["publishing"] },
   report: { phases: ["reporting"] },
-} as const satisfies Record<string, { readonly phases: readonly RunPhase[] }>;
+} as const satisfies Record<
+  string,
+  { readonly phases: readonly [RunPhase, ...RunPhase[]] }
+>;
 
 export type StagePart = keyof typeof STAGE_PARTS;
 
