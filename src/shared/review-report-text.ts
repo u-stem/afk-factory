@@ -72,11 +72,13 @@ const REVIEW_PR_LEVEL_TEXT = "PR 全体";
  * 指摘の場所を、`path:line` の形で書く。行がなければ、パスだけである。パスがなければ(PR 全体への指摘)、`REVIEW_PR_LEVEL_TEXT` である。
  *
  * @param finding 指摘の、パスと行。
+ * @param whole パスがないときに出す言葉。省くと「PR 全体」。PR のレビューではないレビュー(PR 前のレビュー)は、まだ PR がないので、別の言葉を渡す。
  */
 export function findingLocationText(
   finding: Pick<ReviewFinding, "path" | "line">,
+  whole: string = REVIEW_PR_LEVEL_TEXT,
 ): string {
-  if (finding.path === null) return REVIEW_PR_LEVEL_TEXT;
+  if (finding.path === null) return whole;
   return finding.line === null
     ? finding.path
     : `${finding.path}:${finding.line}`;

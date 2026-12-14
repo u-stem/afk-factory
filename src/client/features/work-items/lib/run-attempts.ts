@@ -79,15 +79,15 @@ export function isAttemptOpen(
  * @param kind 作業項目の種別。
  */
 export function isAttemptExpandable(
-  run: Pick<Run, "result" | "changeRequest"> &
-    Partial<Pick<Run, "continuesInputRequest" | "prePrReviews">>,
+  run: Pick<Run, "result" | "changeRequest" | "prePrReviews"> &
+    Partial<Pick<Run, "continuesInputRequest">>,
   kind: WorkItemKind,
 ): boolean {
   return (
     run.result !== "succeeded" ||
     run.changeRequest !== null ||
     continuationNoteOf(run) !== undefined ||
-    (run.prePrReviews?.length ?? 0) > 0 ||
+    run.prePrReviews.length > 0 ||
     kind === "investigation" ||
     kind === "review"
   );

@@ -55,7 +55,7 @@ export const CONFLICT_RUNS_PATH = "/items/:conflict-id/runs";
 /**
  * PR を作る前に、変更をレビューされた、確認待ちの項目の、状況のタブの置き場のパス。回の中の「PR 前のレビュー」の1行と、指摘の一覧を撮る。
  *
- * 見本の流れが、設定の「PR を出す前のレビュー」を入れた間に、この項目だけを流す。
+ * 見本の流れが、設定の「PR 前のレビュー」を入れた間に、この項目だけを流す。
  */
 export const PRE_PR_REVIEW_RUNS_PATH = "/items/:pre-pr-review-id/runs";
 

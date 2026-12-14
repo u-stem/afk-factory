@@ -3,14 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import {
-  type PrePrReview,
-  PrePrReviewView,
-} from "@/client/features/work-items/components/pre-pr-review-view";
+import { PrePrReviewRow } from "@/client/features/work-items/components/pre-pr-review-view";
+import type { PrePrReviewView } from "@/shared/pre-pr-review-text";
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 
-const REVIEWED: PrePrReview = {
+const REVIEWED: PrePrReviewView = {
   headSha: HEAD,
   outcome: "reviewed",
   reason: null,
@@ -34,7 +32,7 @@ const REVIEWED: PrePrReview = {
         body: "",
       },
     ],
-    unverified: [],
+    unverified: ["The tests were not run"],
     headSha: HEAD,
     mode: "read_only",
     executed: false,
@@ -46,12 +44,12 @@ const REVIEWED: PrePrReview = {
   createdAt: "2026-12-04T09:10:00.000Z",
 };
 
-const CLEAN: PrePrReview = {
+const CLEAN: PrePrReviewView = {
   ...REVIEWED,
   report: REVIEWED.report && { ...REVIEWED.report, findings: [] },
 };
 
-const SKIPPED: PrePrReview = {
+const SKIPPED: PrePrReviewView = {
   ...REVIEWED,
   outcome: "skipped",
   reason: "budget_short",
@@ -66,8 +64,8 @@ type Options = {
   readonly onToggleFinding?: (index: number) => void;
 };
 
-function view(review: PrePrReview, options: Options = {}) {
-  return PrePrReviewView({
+function view(review: PrePrReviewView, options: Options = {}) {
+  return PrePrReviewRow({
     review,
     showHead: options.showHead ?? false,
     bodyId: "body-1",
@@ -78,7 +76,7 @@ function view(review: PrePrReview, options: Options = {}) {
   });
 }
 
-function html(review: PrePrReview, options: Options = {}): string {
+function html(review: PrePrReviewView, options: Options = {}): string {
   return renderToStaticMarkup(view(review, options));
 }
 
@@ -110,7 +108,7 @@ function collect(
   ];
 }
 
-describe("PrePrReviewView", () => {
+describe("PrePrReviewRow", () => {
   test("says the number of the findings and of the ones that must be fixed", () => {
     expect(textOf(html(REVIEWED))).toContain(
       "PR 前のレビュー: 指摘 2 件（MUST 1）",
@@ -139,8 +137,8 @@ describe("PrePrReviewView", () => {
     expect(html(REVIEWED)).toContain("<button");
   });
 
-  test("puts no button on a review without findings", () => {
-    expect(html(CLEAN)).not.toContain("<button");
+  test("puts a button on a review without findings, which still has a summary to read", () => {
+    expect(html(CLEAN)).toContain("<button");
   });
 
   test("puts no button on a skipped review", () => {
@@ -175,6 +173,56 @@ describe("PrePrReviewView", () => {
 
   test("shows the place and the label of a finding when it is open", () => {
     expect(textOf(html(REVIEWED, { open: true }))).toContain("src/cache.ts:12");
+  });
+
+  test("shows the summary when it is open", () => {
+    expect(textOf(html(CLEAN, { open: true }))).toContain("A summary");
+  });
+
+  test("does not show the summary while it is closed", () => {
+    expect(textOf(html(CLEAN))).not.toContain("A summary");
+  });
+
+  test("shows the things that were not verified when it is open", () => {
+    expect(textOf(html(CLEAN, { open: true }))).toContain(
+      "The tests were not run",
+    );
+  });
+
+  test("names the list of the things that were not verified", () => {
+    expect(textOf(html(CLEAN, { open: true }))).toContain("確かめていないこと");
+  });
+
+  test("leaves out the list of the things that were not verified when there is none", () => {
+    const none = {
+      ...CLEAN,
+      report: CLEAN.report && { ...CLEAN.report, unverified: [] },
+    };
+
+    expect(textOf(html(none, { open: true }))).not.toContain(
+      "確かめていないこと",
+    );
+  });
+
+  test("shows that the report was cut when it is open", () => {
+    const cut = {
+      ...CLEAN,
+      report: CLEAN.report && { ...CLEAN.report, truncated: true },
+    };
+
+    expect(textOf(html(cut, { open: true }))).toContain("省いています");
+  });
+
+  test("does not say that the report was cut for a whole one", () => {
+    expect(textOf(html(CLEAN, { open: true }))).not.toContain("省いています");
+  });
+
+  test("calls a finding without a place the whole change, not the whole PR", () => {
+    expect(textOf(html(REVIEWED, { open: true }))).toContain("変更全体");
+  });
+
+  test("does not call a finding without a place the whole PR", () => {
+    expect(textOf(html(REVIEWED, { open: true }))).not.toContain("PR 全体");
   });
 
   test("shows the body of an open finding", () => {

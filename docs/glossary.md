@@ -155,9 +155,9 @@
   - 「レビュー」は、ラベルを付けた PR を読む、種別 `review` の作業項目である
   - PR 前のレビューは、PR を作る実装の実行の中で行い、作業項目を足さない
   - 記録するだけで、PR の文も、実行の結果も、変えない
-  - 設定の名前は「PR を出す前のレビュー」である
+  - 設定の名前は「PR 前のレビュー」である
 - 定義: [pipeline.md](./factory/pipeline.md) の「PR 前のレビュー」
-- 使い方: [pull-request-reviews.md](./guide/pull-request-reviews.md) の「PR を出す前のレビュー」
+- 使い方: [pull-request-reviews.md](./guide/pull-request-reviews.md) の「PR 前のレビュー」
 
 ### 原因の項目
 
