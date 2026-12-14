@@ -1,6 +1,7 @@
 import { judgeChangeRequest } from "@/server/domain/change-request";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
 import {
+  completedFindingCount,
   FINDING_FIX_LIMIT,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
@@ -13,8 +14,8 @@ import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 /**
  * 指摘を渡さなかった理由。判断の記録(`review_handoffs.outcome`)に書き、画面が一行の文にする。
  *
- * - `no_findings`: 報告に指摘がない
- * - `incomplete_report`: 最後まで終えた決まった形の報告でない(動かさずに終えた、決まった形にならなかった、読み戻せない)
+ * - `no_findings`: 最後まで終えた決まった形の報告に、指摘がない(`completedFindingCount` が 0)
+ * - `incomplete_report`: 最後まで終えた決まった形の報告でない(動かさずに終えた、決まった形にならなかった、読み戻せない)か、長さで省いた報告に、指摘が残っていない
  * - `setting_off`: 設定の「指摘の自動修正」が切れている
  * - `review_closed`: レビューの項目が、完了か中止になった
  * - `not_factory_pull_request`: ファクトリーが作った PR でない
@@ -181,7 +182,7 @@ export type HandoffVerdict =
  * ファクトリーが作った PR のレビューの指摘を、元の項目に渡すかを、保存した記録から決める。
  *
  * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
- * 1. 報告が、最後まで終えた決まった形で、指摘を持つ
+ * 1. 報告が、最後まで終えた決まった形で、指摘を持つ。長さで省いた報告は、指摘が残っていれば持つと数え、残っていなければ、指摘がないとは言えない
  * 2. 設定の「指摘の自動修正」が入っている
  * 3. レビューが終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎていない
  * 4. レビューの項目が、確認待ちである(完了と中止は渡さない)
@@ -205,7 +206,14 @@ export function judgeHandoffFromRecords(
     return { kind: "refuse", reason: "incomplete_report" };
   }
   if (report.findings.length === 0) {
-    return { kind: "refuse", reason: "no_findings" };
+    // 省いた報告は、指摘が空でも、指摘がないとは言えない(`completedFindingCount`)。
+    return {
+      kind: "refuse",
+      reason:
+        completedFindingCount(report) === 0
+          ? "no_findings"
+          : "incomplete_report",
+    };
   }
   if (!facts.settings.reviewFindingFix) {
     return { kind: "refuse", reason: "setting_off" };

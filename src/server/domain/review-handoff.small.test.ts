@@ -78,6 +78,13 @@ describe("judgeHandoffFromRecords", () => {
     });
   });
 
+  test("goes on with the findings that a report kept after it left something out", () => {
+    expect(
+      judgeHandoffFromRecords(facts({ report: report({ truncated: true }) }))
+        .kind,
+    ).toBe("read_pull_request");
+  });
+
   test("asks for the text gate when the post did not pass it", () => {
     expect(judgeHandoffFromRecords(facts({ post: "unchecked" }))).toEqual({
       kind: "read_pull_request",
@@ -114,6 +121,11 @@ describe("judgeHandoffFromRecords", () => {
       "a report without findings",
       { report: report({ findings: [] }) },
       "no_findings",
+    ],
+    [
+      "a report that left something out and kept no finding",
+      { report: report({ findings: [], truncated: true }) },
+      "incomplete_report",
     ],
     [
       "the switch turned off",
