@@ -362,6 +362,14 @@ export const STORE_WORK_ITEMS = {
     repository: "acme/store-web",
     description: "期間は、30 日、90 日、1 年から選べるようにする。",
   },
+  prePrReviewed: {
+    title: "商品の一覧を、価格の順に並べ替えられるようにする",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description:
+      "安い順と高い順を選べるようにする。選んだ順は、アドレスに残す。",
+  },
   invalidConfig: {
     title: "商品の検索に、絞り込みの条件を足す",
     kind: "feature",

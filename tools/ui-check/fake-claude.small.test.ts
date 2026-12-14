@@ -391,6 +391,37 @@ describe("nextSession", () => {
     ).toBeUndefined();
   });
 
+  test("remembers that the first prompt is a review before the pull request", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt:
+          "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。",
+      }).preReview,
+    ).toBe(true);
+  });
+
+  test("keeps that the session is a review before the pull request", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "t", preReview: true },
+        { resume: "s", jsonSchema: "{}", prompt: "Answer." },
+      ).preReview,
+    ).toBe(true);
+  });
+
+  test("does not mark an implementation as a review before the pull request", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt:
+          "次の作業項目を実装し、作業ブランチにコミットまで行ってください。",
+      }).preReview,
+    ).toBeUndefined();
+  });
+
   test("keeps the title of the session when fixing", () => {
     expect(
       nextSession(
