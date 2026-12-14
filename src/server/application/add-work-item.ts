@@ -42,7 +42,7 @@ export type AddWorkItem = (
  * 作業項目を追加するユースケースを作る。
  *
  * 返す関数は、値の形（文字列か、配列か）を呼び出し側が検査済みであるとする。
- * ここで検査するのは、値が決まりに合うかどうかだけである。
+ * ここで検査するのは、値が決まりに合うかどうかと、入口がパターンを選べるか(MCP の入口は選べない)だけである。
  *
  * @param deps 保存先、プロダクトの保存先、時刻と ID の ports。プロダクトの保存先は、送られたプロダクトが生きているかと、リポジトリがそのプロダクトにあるかを確かめるのに使う。保存先は、原因の項目を引くのにも使う。
  * @returns 値が決まりに合えば、入口と状態を付けて保存し、ID を返す。合わなければ理由をすべて返す関数。
@@ -55,6 +55,11 @@ export function createAddWorkItem(deps: {
 }): AddWorkItem {
   const assembler = createWorkItemAssembler(deps);
   return (input, entry) => {
+    // MCP の入口は、パターンを選べない(docs/development/entries.md)。入口が入力に載せなくても、ここでも断る。
+    // 「設計から始める」を選ぶと、設計の費用と時間がかかるので、エージェントが自分で決められないようにするため。
+    if (entry.source === "mcp" && input.pattern !== undefined) {
+      return { ok: false, errors: [{ field: "pattern", code: "locked" }] };
+    }
     // 決まりに合うと分かってから、ID と時刻を使う。合わない入力で ID を使い切らないため。
     // bun:sqlite は同期で、このユースケースも同期で走る。確かめてから書くまでに、プロダクトは消されない。
     const fields = assembler.validate(input);

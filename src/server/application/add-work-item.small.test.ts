@@ -138,6 +138,26 @@ describe("createAddWorkItem", () => {
     expect(added.map((item) => item.pattern)).toEqual(["design_first"]);
   });
 
+  test.each([["design_first"], ["implementation"], [null]] as const)(
+    "rejects a pattern (%s) from the MCP entry",
+    (pattern) => {
+      const { addWorkItem } = setUp();
+
+      expect(addWorkItem(input({ pattern }), { source: "mcp" })).toEqual({
+        ok: false,
+        errors: [{ field: "pattern", code: "locked" }],
+      });
+    },
+  );
+
+  test("stores nothing and draws no id for a pattern from the MCP entry", () => {
+    const { addWorkItem, added, issuedCount } = setUp();
+
+    addWorkItem(input({ pattern: "design_first" }), { source: "mcp" });
+
+    expect([added, issuedCount()]).toEqual([[], 0]);
+  });
+
   test("rejects a pattern that the kind cannot choose", () => {
     const { addWorkItem } = setUp();
 

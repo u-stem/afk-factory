@@ -707,6 +707,7 @@ export type ValidWorkItemChanges = {
  * 調査の結果を出した後と、レビューの結果を出した後(`hasResult`)は、プロダクトとリポジトリも、上と同じく断る。
  * MCP の入口(`item.entry` が `mcp`)からは、改善の提案(追加元が `improvement`)の、どの状態でも、送ったどの値の変更も `locked` で断る。今の値と同じ値を送っても、断る。
  * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目と、入力待ちから中止した項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
+ * MCP の入口からは、パターンを送った変更も、今の値と同じでも `locked` で断る。パターンを選ぶと、設計の費用と時間がかかるため。
  * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
  * パターンは、選べるもの(`patternChoicesOf`)だけを受ける。作業を始めた後(`locksPattern`)は、今の値と違う値にする変更を `locked` で断る。
@@ -871,6 +872,9 @@ export function validateWorkItemChanges(
     patternIssue.value !== (item.pattern ?? null) &&
     locksPattern(item);
 
+  // MCP の入口は、パターンを送ったら、今の値と同じでも断る。入口が入力に載せなくても、ここでも断る(docs/development/entries.md)。
+  const patternRefusedForEntry = item.entry === "mcp" && pattern !== undefined;
+
   const errors = [
     ...(title === undefined
       ? []
@@ -887,7 +891,9 @@ export function validateWorkItemChanges(
       : descriptionLocked
         ? locked("description")
         : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
-    ...(patternLocked ? locked("pattern") : patternIssue.errors),
+    ...(patternLocked || patternRefusedForEntry
+      ? locked("pattern")
+      : patternIssue.errors),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 

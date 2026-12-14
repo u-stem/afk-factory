@@ -4836,6 +4836,32 @@ describe("createRunWorkItem", () => {
         );
       });
 
+      // 設計が決まっていない点を残すと、実装のセッションが、人に問いを書いて止まることがある。人が答えて「続ける」を押した後の頼みにも、設計を渡す。
+      test("hands the design to the continuation after the agent stopped to ask a question and a person answered", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          stop: { ...STOP, failureKind: "no_commits", note: "Use option B." },
+          stoppedRun: { ...STOPPED, failureKind: "no_commits" },
+          designs: [{ ...RECORDED_DESIGN, runId: "run-0" }],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "no_commits",
+              note: "Use option B.",
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+            DESIGN,
+          ),
+        );
+      });
+
       test("does not write a design again", async () => {
         const world = setUp({
           ...WITH_STOP,

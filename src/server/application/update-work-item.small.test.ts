@@ -350,6 +350,27 @@ describe("createUpdateWorkItem", () => {
     ]);
   });
 
+  test.each([["design_first"], ["implementation"], [null]] as const)(
+    "refuses a pattern (%s) from the MCP entry",
+    (pattern) => {
+      const { updateWorkItem } = setUp();
+
+      expect(updateWorkItem("item-a", { pattern }, "mcp")).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "pattern", code: "locked" }],
+      });
+    },
+  );
+
+  test("writes nothing for a pattern from the MCP entry", () => {
+    const { updateWorkItem, updates } = setUp();
+
+    updateWorkItem("item-a", { pattern: "design_first" }, "mcp");
+
+    expect(updates).toEqual([]);
+  });
+
   test("refuses to change the pattern of a running item", () => {
     const { updateWorkItem, updates } = setUp({ ...ITEM, status: "running" });
 
