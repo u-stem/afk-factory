@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   FINDING_FIX_LIMIT,
+  type FindingLabel,
   type ReviewFinding,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
@@ -20,11 +21,11 @@ import {
 
 const HEAD = "a".repeat(40);
 
-function finding(): ReviewFinding {
+function finding(label: FindingLabel = "imo"): ReviewFinding {
   return {
     path: "src/cache.ts",
     line: 12,
-    label: "imo",
+    label,
     title: "Reads the cache twice",
     body: "The second read can see a stale value.",
   };
@@ -210,7 +211,19 @@ describe("judgeHandoffFromRecords", () => {
       { lastPushedSha: "b".repeat(40) },
       "head_moved",
     ],
-    ["the limit of the rounds", { rounds: FINDING_FIX_LIMIT }, "limit_reached"],
+    [
+      "the limit of the rounds",
+      {
+        rounds: FINDING_FIX_LIMIT,
+        report: report({ findings: [finding("must")] }),
+      },
+      "limit_reached",
+    ],
+    [
+      "findings that are all minor, after a round was handed off",
+      { rounds: 1 },
+      "minor_only",
+    ],
   ])("refuses for %s", (_case, overrides, reason) => {
     expect(judgeHandoffFromRecords(facts(overrides))).toEqual({
       kind: "refuse",
@@ -220,8 +233,81 @@ describe("judgeHandoffFromRecords", () => {
 
   test("hands off at the round before the limit", () => {
     expect(
-      judgeHandoffFromRecords(facts({ rounds: FINDING_FIX_LIMIT - 1 })).kind,
+      judgeHandoffFromRecords(
+        facts({
+          rounds: FINDING_FIX_LIMIT - 1,
+          report: report({ findings: [finding("must")] }),
+        }),
+      ).kind,
     ).toBe("read_pull_request");
+  });
+
+  test.each<FindingLabel>(["imo", "nits", "q"])(
+    "refuses a %s finding alone after a round was handed off",
+    (label) => {
+      expect(
+        judgeHandoffFromRecords(
+          facts({ rounds: 1, report: report({ findings: [finding(label)] }) }),
+        ),
+      ).toEqual({ kind: "refuse", reason: "minor_only" });
+    },
+  );
+
+  test("hands off every finding when a must is among them after a round was handed off", () => {
+    const withMust = report({
+      findings: [finding("must"), finding("imo"), finding("nits")],
+    });
+
+    expect(
+      judgeHandoffFromRecords(facts({ rounds: 1, report: withMust })),
+    ).toEqual({ kind: "read_pull_request", report: withMust, textGate: false });
+  });
+
+  test.each<FindingLabel>(["imo", "nits", "q"])(
+    "hands off a %s finding alone in the first review",
+    (label) => {
+      expect(
+        judgeHandoffFromRecords(
+          facts({ report: report({ findings: [finding(label)] }) }),
+        ).kind,
+      ).toBe("read_pull_request");
+    },
+  );
+
+  test("names the minor findings, not the limit, when both apply", () => {
+    expect(
+      judgeHandoffFromRecords(facts({ rounds: FINDING_FIX_LIMIT })),
+    ).toEqual({ kind: "refuse", reason: "minor_only" });
+  });
+
+  test("refuses minor findings even while the item is running", () => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({
+          rounds: 1,
+          origin: {
+            verified: true,
+            current: true,
+            status: "running",
+            kind: "feature",
+          },
+        }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "minor_only" });
+  });
+
+  test("names a moved head before the minor findings", () => {
+    expect(
+      judgeHandoffFromRecords(
+        facts({ rounds: 1, lastPushedSha: "b".repeat(40) }),
+      ),
+    ).toEqual({ kind: "refuse", reason: "head_moved" });
+  });
+
+  test("waits for the post before it judges the minor findings", () => {
+    expect(
+      judgeHandoffFromRecords(facts({ rounds: 1, post: "waiting" })),
+    ).toEqual({ kind: "wait" });
   });
 
   test("waits while the post is not settled", () => {
@@ -412,6 +498,10 @@ describe("isHandoffOutcome", () => {
 
   test("accepts a reason", () => {
     expect(isHandoffOutcome("limit_reached")).toBe(true);
+  });
+
+  test("accepts the reason for minor findings that wait for a person", () => {
+    expect(isHandoffOutcome("minor_only")).toBe(true);
   });
 
   test("refuses another word", () => {

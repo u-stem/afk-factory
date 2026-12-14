@@ -1182,10 +1182,8 @@ describe("the reasons that nothing is handed off", () => {
     expect(await outcomeOf()).toBe("head_unknown");
   });
 
-  test.each([
-    ["replies", ["label", "reply", "reply"]],
-    ["re-reviews after a fix", ["label", "fix", "fix"]],
-  ])("records the limit of the rounds of %s", async (_name, triggers) => {
+  // 前のレビューを、指摘を渡した判断つきで足す。今の実行(`run-review`)が、項目の最新の実行のままであるよう、今の実行の始めた時刻を、後ろにする。
+  function addHandedOffReviews(triggers: readonly string[]): void {
     for (const [index, trigger] of triggers.entries()) {
       const id = `earlier-${index}`;
       db.run(
@@ -1198,12 +1196,75 @@ describe("the reasons that nothing is handed off", () => {
         sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES (${id}, 'handed_off', 1, 1)`,
       );
     }
-    // 前の実行は、今の実行ではない。今の実行(`run-review`)が、項目の最新の実行のままであるよう、実行の始めた時刻を、後ろにする。
     db.run(
       sql`UPDATE runs SET started_at = ${START.getTime()}, attempt = 20 WHERE id = 'run-review'`,
     );
+    // 今のレビューは、修正の後の再レビューである。利用者が付けたラベルのレビューは、数え直す。
+    db.run(
+      sql`UPDATE pull_request_reviews SET trigger = 'fix' WHERE id = 'review-record'`,
+    );
+  }
+
+  // 指摘が `must` 1件だけの報告にする。
+  function reportWithMust(): void {
+    const withMust = report({
+      findings: [
+        {
+          path: "src/cache.ts",
+          line: 12,
+          label: "must",
+          title: "Reads twice",
+          body: "The second read can be stale.",
+        },
+      ],
+    });
+    db.run(
+      sql`UPDATE runs SET review_report = ${JSON.stringify(withMust)} WHERE id = 'run-review'`,
+    );
+  }
+
+  test.each([
+    ["replies", ["label", "reply", "reply"]],
+    ["re-reviews after a fix", ["label", "fix", "fix"]],
+  ])("records the limit of the rounds of %s", async (_name, triggers) => {
+    addHandedOffReviews(triggers);
+    reportWithMust();
 
     expect(await outcomeOf()).toBe("limit_reached");
+  });
+
+  test("records minor findings of a re-review after a fix, without reading the pull request", async () => {
+    addHandedOffReviews(["label"]);
+    const { world, store, round } = setUp();
+
+    await round();
+
+    expect([store.findByRunId("run-review")?.outcome, world.reads]).toEqual([
+      "minor_only",
+      0,
+    ]);
+  });
+
+  test("records minor findings, not the limit, when both apply", async () => {
+    addHandedOffReviews(["label", "fix", "fix"]);
+
+    expect(await outcomeOf()).toBe("minor_only");
+  });
+
+  test("hands off minor findings of a review that a person asked for by labeling again", async () => {
+    addHandedOffReviews(["label"]);
+    db.run(
+      sql`UPDATE pull_request_reviews SET trigger = 'relabel' WHERE id = 'review-record'`,
+    );
+
+    expect(await outcomeOf()).toBe("handed_off");
+  });
+
+  test("hands off a re-review that has a must", async () => {
+    addHandedOffReviews(["label"]);
+    reportWithMust();
+
+    expect(await outcomeOf()).toBe("handed_off");
   });
 });
 

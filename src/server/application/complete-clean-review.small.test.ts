@@ -11,6 +11,7 @@ import {
 } from "@/server/domain/factory-settings";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type {
+  FindingLabel,
   ReviewFinding,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
@@ -349,6 +350,22 @@ describe("complete", () => {
 
     expect(finishes).toEqual([]);
   });
+
+  // 修正の後の再レビューの、MUST のない指摘は、修正に渡さない(`minor_only`)。渡さない指摘を持つレビューは、人の確認に残す。
+  test.each<FindingLabel>(["imo", "nits", "q"])(
+    "keeps a review whose only %s finding was not handed to a fix",
+    (label) => {
+      const { completion, finishes } = setUp({
+        runs: [
+          run({ reviewReport: report({ findings: [{ ...FINDING, label }] }) }),
+        ],
+      });
+
+      completion.complete("item-1");
+
+      expect(finishes).toEqual([]);
+    },
+  );
 
   test("finishes a review of a pull request that has no record of its own", () => {
     const { completion, finishes } = setUp({ target: undefined });
