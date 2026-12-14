@@ -30,6 +30,7 @@ import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqli
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const UPDATED_AT = new Date("2026-12-01T10:30:00.456Z");
@@ -68,7 +69,7 @@ function newItem(id: string): NewWorkItem {
 
 // 生きているプロダクトを1つ足す。作業項目の外部キーの先にするため。
 function addProduct(id: string) {
-  createSqliteProductRepository(db).add({
+  createSqliteProductRepository(db, { clock: systemClock, entry: "api" }).add({
     id,
     name: `Name of ${id}`,
     createdAt: CREATED_AT,
@@ -293,7 +294,10 @@ describe("createSqliteWorkItemRepository", () => {
     addProduct("p");
     const repository = createSqliteWorkItemRepository(db);
     repository.add({ ...newItem("item-a"), productId: "p" });
-    createSqliteProductRepository(db).markDeleted("p", DELETED_AT);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("p", DELETED_AT);
 
     expect(repository.findById("item-a")?.effectiveProductId).toBeNull();
   });
@@ -302,7 +306,10 @@ describe("createSqliteWorkItemRepository", () => {
     addProduct("p");
     const repository = createSqliteWorkItemRepository(db);
     repository.add({ ...newItem("item-a"), productId: "p" });
-    createSqliteProductRepository(db).markDeleted("p", DELETED_AT);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("p", DELETED_AT);
 
     expect(repository.findById("item-a")?.productId).toBe("p");
   });
@@ -311,7 +318,10 @@ describe("createSqliteWorkItemRepository", () => {
     addProduct("p");
     const repository = createSqliteWorkItemRepository(db);
     repository.add({ ...newItem("item-a"), productId: "p" });
-    const products = createSqliteProductRepository(db);
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     products.markDeleted("p", DELETED_AT);
     products.restore("p");
 
@@ -334,7 +344,10 @@ describe("createSqliteWorkItemRepository", () => {
     repository.add({ ...newItem("item-a"), productId: "alive" });
     repository.add({ ...newItem("item-b"), productId: "gone" });
     repository.add(newItem("item-c"));
-    createSqliteProductRepository(db).markDeleted("gone", DELETED_AT);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("gone", DELETED_AT);
 
     expect(
       repository.listUnfinished().map((item) => item.effectiveProductId),
@@ -1654,7 +1667,10 @@ describe("finished items", () => {
   test("leaves the items of a deleted product out of that product", () => {
     addProduct("p");
     addFinished("in-p", at(1), { productId: "p" });
-    createSqliteProductRepository(db).markDeleted("p", DELETED_AT);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("p", DELETED_AT);
 
     expect(finishedIds({ productId: "p" })).toEqual([]);
   });
@@ -1712,7 +1728,10 @@ describe("finished items", () => {
     addFinished("p-2", at(2), { productId: "p", status: "canceled" });
     addFinished("gone-1", at(3), { productId: "gone" });
     addFinished("undecided", at(4));
-    createSqliteProductRepository(db).markDeleted("gone", DELETED_AT);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("gone", DELETED_AT);
 
     expect(createSqliteWorkItemRepository(db).countFinished()).toEqual(
       new Map<string | null, number>([

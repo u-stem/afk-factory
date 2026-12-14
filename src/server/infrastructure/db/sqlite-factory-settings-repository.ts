@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 
+import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import {
   DEFAULT_FACTORY_SETTINGS,
@@ -8,6 +9,7 @@ import {
 } from "@/server/domain/factory-settings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { factorySettings } from "@/server/infrastructure/db/schema";
+import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 
 // 設定の行の `id`。1 行だけを持つので、常にこの値にする。
 const SETTINGS_ID = 1;
@@ -44,15 +46,25 @@ function restore(
   throw new Error(`Invalid factory settings row: ${reasons}`);
 }
 
+// 設定の項目名。履歴に、変わった項目を、この並びで書く。
+const SETTING_KEYS = Object.keys(COLUMNS).filter(
+  (key): key is keyof typeof COLUMNS => key in COLUMNS,
+);
+
 /**
  * SQLite に保存する `FactorySettingsRepository` を作る。
  *
+ * 値が変わった項目ごとに、設定の履歴に1行、設定と同じトランザクションで足す。
+ *
  * @param db `openDatabase` で開いた接続。
+ * @param options `clock` は、履歴に書く時刻を決める。
  * @returns ファクトリー全体の設定の保存先。
  */
 export function createSqliteFactorySettingsRepository(
   db: AppDatabase,
+  options: { readonly clock: Clock },
 ): FactorySettingsRepository {
+  const { clock } = options;
   // 行がなければ既定値。`db` にも、トランザクションの `tx` にも使う。
   function read(source: Pick<AppDatabase, "select">): FactorySettings {
     const row = source
@@ -66,7 +78,7 @@ export function createSqliteFactorySettingsRepository(
   return {
     get: () => read(db),
 
-    update(changes) {
+    update(changes, entry) {
       // 読んでから書くまでの間に、別の書き込みが入らないよう、1つのトランザクションにする。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
       return db.transaction(
@@ -79,6 +91,21 @@ export function createSqliteFactorySettingsRepository(
             .values({ id: SETTINGS_ID, ...next })
             .onConflictDoUpdate({ target: factorySettings.id, set: next })
             .run();
+          // 値が変わらなかった項目は、送られていても、履歴に書かない。
+          const changedAt = clock.now();
+          for (const key of SETTING_KEYS) {
+            if (current[key] === next[key]) continue;
+            recordSettingChange(tx, {
+              scope: "factory",
+              targetId: null,
+              targetLabel: null,
+              key,
+              before: current[key],
+              after: next[key],
+              changedAt,
+              entry,
+            });
+          }
           return next;
         },
         { behavior: "immediate" },

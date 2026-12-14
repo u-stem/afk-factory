@@ -5,16 +5,24 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
 
-function setUp(autoRun = false, before: Partial<FactorySettings> = {}) {
+function setUp(
+  autoRun = false,
+  before: Partial<FactorySettings> = {},
+  entry: SettingChangeEntry = "api",
+) {
   const saved: Partial<FactorySettings>[] = [];
+  const entries: SettingChangeEntry[] = [];
   const events: string[] = [];
   const update = createUpdateFactorySettings({
+    entry,
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before }),
-      update: (changes) => {
+      update: (changes, enteredBy) => {
         events.push("saved");
         saved.push(changes);
+        entries.push(enteredBy);
         return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before, ...changes };
       },
     },
@@ -31,10 +39,21 @@ function setUp(autoRun = false, before: Partial<FactorySettings> = {}) {
       events.push("pull_requests");
     },
   });
-  return { update, saved, events };
+  return { update, saved, entries, events };
 }
 
 describe("createUpdateFactorySettings", () => {
+  test.each<SettingChangeEntry>(["api", "mcp"])(
+    "saves the changes with the entry that it was made for (%s)",
+    (entry) => {
+      const { update, entries } = setUp(false, {}, entry);
+
+      update({ autoRun: true });
+
+      expect(entries).toEqual([entry]);
+    },
+  );
+
   test("saves the valid changes", () => {
     const { update, saved } = setUp();
 

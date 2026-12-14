@@ -20,6 +20,7 @@ import type {
   Metrics,
   MetricsSeries,
   RepeatedFailures,
+  SettingChanges,
   WorkItemSummary,
 } from "@/shared/api-types";
 
@@ -814,6 +815,56 @@ export function repeatedFailures(
         ],
       },
     ],
+    ...overrides,
+  };
+}
+
+/**
+ * 設定の履歴の見本。新しい順に、ファクトリー全体の設定、プロダクトの拡張リポジトリ、ファクトリー自身が完全に消したプロダクトを持つ。
+ */
+export function settingChanges(
+  overrides: Partial<SettingChanges> = {},
+): SettingChanges {
+  return {
+    items: [
+      {
+        id: 3,
+        scope: "product",
+        targetId: "p-2",
+        targetLabel: "Docs",
+        key: "purged",
+        before: null,
+        after: null,
+        changedAt: "2026-12-10T10:00:00.000Z",
+        actor: "factory",
+        entry: "factory",
+      },
+      {
+        id: 2,
+        scope: "product",
+        targetId: "p-1",
+        targetLabel: "Web",
+        key: "extension",
+        before: null,
+        after: { fullName: "acme/ext", githubId: "R_1" },
+        changedAt: "2026-12-10T09:30:00.000Z",
+        actor: "human",
+        entry: "api",
+      },
+      {
+        id: 1,
+        scope: "factory",
+        targetId: null,
+        targetLabel: null,
+        key: "pullRequestReviewPosting",
+        before: false,
+        after: true,
+        changedAt: "2026-12-09T22:00:00.000Z",
+        actor: "human",
+        entry: "mcp",
+      },
+    ],
+    hasMore: false,
     ...overrides,
   };
 }

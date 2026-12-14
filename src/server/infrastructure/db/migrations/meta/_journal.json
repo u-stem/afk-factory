@@ -680,6 +680,13 @@
       "when": 1797262746897,
       "tag": "0096_add_run_pattern",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "6",
+      "when": 1797265066672,
+      "tag": "0097_setting_changes",
+      "breakpoints": true
     }
   ]
 }

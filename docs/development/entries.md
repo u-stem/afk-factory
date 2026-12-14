@@ -50,6 +50,14 @@
   - MCP の入口だけは、頼める数を抑える
     - 1時間に 10 回までで、超えたら `too_many_checks` の失敗を返す
     - 画面と CLI には掛けない
+- 設定の履歴の読み取り（`GET /api/setting-changes`）は、CLI にだけ出す
+  - `afkctl history` である
+  - 何も書かず、作業項目も作らない
+  - MCP の入口には、出さない
+    - 履歴は、MCP の入口が入力にも結果にも出さない設定の値を含むため
+    - 該当するのは、レビューの投稿、指摘の自動修正、PR 前のレビュー、お金と制限の設定である
+  - 画面には、置かない
+  - 履歴の残し方は、[database.md](./database.md) の「setting_changes」にある
 - 出す入口は、操作の意味ごとに決める
   - CLI と MCP の入口で、違ってよい
 
@@ -349,6 +357,10 @@ presentation には、もう1つ、実行の中のエージェントが GitHub �
     - 足せる種別の SSOT は `src/server/domain/work-item.ts` の `ADDABLE_KINDS` である
     - 画面と CLI の側の一覧は、`src/shared/work-item-labels.ts` の `ADDABLE_KINDS` である
   - 名乗りの扱いは、[safety.md](../guide/safety.md) にある
+- 設定を変えた入口は、設定の履歴に書く
+  - 入口は、`main.ts` が、設定を変えるユースケースと、プロダクトの保存先を作るときに決めて渡す
+  - MCP の入口が止める操作は、別のユースケースを作り、`mcp` を渡す
+  - 値と、誰が変えたかの決め方と、残すものは、[database.md](./database.md) の「setting_changes」にある
 - 入口ごとの違い（MCP の追加の上限など）は、`main.ts` が、入口ごとに包んだユースケースで足す
 - 時間のかかるユースケース（足す前の確かめ）には、要求の止める合図を渡す
   - API は、要求の接続が切れたときの合図を渡す

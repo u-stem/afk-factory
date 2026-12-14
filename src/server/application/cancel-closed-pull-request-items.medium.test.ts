@@ -12,6 +12,7 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const PULL_REQUEST = {
@@ -27,10 +28,16 @@ let state: PullRequestState;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update({ pullRequestReview: true });
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+    { pullRequestReview: true },
+    "api",
+  );
   state = "closed";
   // PR のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
   products.addRepository({
     id: "r1",
@@ -65,7 +72,7 @@ afterEach(() => {
 
 function round() {
   return createCancelClosedPullRequestItems({
-    settings: createSqliteFactorySettingsRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
     store: createSqlitePullRequestIntakeStore(db),
     github: {
       readPullRequestStates: async (ids) => ({
@@ -148,7 +155,10 @@ describe("a work item whose pull request was closed before it started", () => {
   });
 
   test("is not canceled when its repository is no longer registered", async () => {
-    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).removeRepository("p1", "r1", true);
 
     await round()();
 
@@ -156,9 +166,10 @@ describe("a work item whose pull request was closed before it started", () => {
   });
 
   test("is not canceled while the pull request review is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({
-      pullRequestReview: false,
-    });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { pullRequestReview: false },
+      "api",
+    );
 
     await round()();
 

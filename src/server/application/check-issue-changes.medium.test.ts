@@ -11,6 +11,7 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const ADDED = new Date("2026-12-09T13:00:00.000Z");
 const BEFORE = new Date("2026-12-09T12:00:00.000Z");
@@ -31,10 +32,16 @@ let asked: number;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update({ issueIntake: true });
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+    { issueIntake: true },
+    "api",
+  );
   facts = { bodyEditedAt: null, commentTimes: [] };
   asked = 0;
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: ADDED, updatedAt: ADDED });
   products.addRepository({
     id: "r1",
@@ -70,7 +77,7 @@ const store = () => createSqliteIssueIntakeStore(db, () => {});
 
 function round() {
   return createCheckIssueChanges({
-    settings: createSqliteFactorySettingsRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
     store: store(),
     github: {
       readIssueChanges: async (requests) => {
@@ -108,7 +115,10 @@ describe("the changes of the Issue of a work item", () => {
   });
 
   test("are not looked at when the Issue intake is off", async () => {
-    createSqliteFactorySettingsRepository(db).update({ issueIntake: false });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { issueIntake: false },
+      "api",
+    );
 
     await round()();
 

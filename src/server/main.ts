@@ -67,6 +67,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
+import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
@@ -187,6 +188,7 @@ import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sql
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
+import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
@@ -441,7 +443,11 @@ const repository = finishedRuns.trackWorkItems(
   createSqliteWorkItemRepository(db),
 );
 const inputRequestRepository = createSqliteInputRequestRepository(db);
-const productRepository = createSqliteProductRepository(db);
+// プロダクトとリポジトリの管理の入口は、画面の API だけである。人の操作は、入口 `api` で、設定の履歴に書く。
+const productRepository = createSqliteProductRepository(db, {
+  clock: systemClock,
+  entry: "api",
+});
 const githubRepositories = createGhRepositories({
   command: "gh",
   timeoutMs: GH_TIMEOUT_MS,
@@ -464,7 +470,9 @@ await clearScratchSpaces(dirs.scratch, systemClock.now());
 
 const runRepository = finishedRuns.trackRuns(rawRunRepository);
 const runCleanupRepository = createSqliteRunCleanupRepository(db);
-const settingsRepository = createSqliteFactorySettingsRepository(db);
+const settingsRepository = createSqliteFactorySettingsRepository(db, {
+  clock: systemClock,
+});
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
 // Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
@@ -775,7 +783,8 @@ const productExtensionChecks = createProductExtensionChecks({
   git,
   github: githubRepositories,
   renameExtension: (githubId, fullName) => {
-    productRepository.renameExtension(githubId, fullName);
+    // 名前に追従するのは、着手の前の確かめで、ファクトリー自身である。
+    productRepository.renameExtension(githubId, fullName, "factory");
   },
   readStage: (fullName, sha) =>
     readProductStage(git, fullName, sha, [
@@ -1145,16 +1154,24 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   },
   logError,
 });
-const updateFactorySettings = createUpdateFactorySettings({
-  settings: settingsRepository,
-  // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
-  onSaved: reconcileKeepAwake,
-  onMayStart: startSoon,
-  // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
-  onIssueIntakeChanged: issueIntakeSoon,
-  // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
-  onPullRequestReviewChanged: pullRequestReviewSoon,
-});
+// 設定を変えるユースケースは、入口ごとに1つ作る。入口は、設定の履歴に書く。
+function updateFactorySettingsFrom(entry: "api" | "mcp") {
+  return createUpdateFactorySettings({
+    settings: settingsRepository,
+    entry,
+    // スリープの防止の設定を変えたとき、15 秒ごとの確かめを待たずに合わせる。
+    onSaved: reconcileKeepAwake,
+    onMayStart: startSoon,
+    // Issue からの追加を入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに Issue を読み、足りないラベルを作る。
+    onIssueIntakeChanged: issueIntakeSoon,
+    // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
+    onPullRequestReviewChanged: pullRequestReviewSoon,
+  });
+}
+// 画面と `afkctl` は、同じ API を通る。サーバーからは、見分けられない。
+const updateFactorySettings = updateFactorySettingsFrom("api");
+// MCP の入口の、自動進行を止める操作。
+const stopAutoRun = updateFactorySettingsFrom("mcp");
 // 画面の API、MCP の入口、「PR を閉じてやり直す」が、同じやり直すを使う。
 const retryWorkItem = createRetryWorkItem({
   workItems: repository,
@@ -1507,6 +1524,10 @@ const apiUseCases: ApiUseCases = {
     source: createSqliteRepeatedFailureSource(db),
     grouping: { byCheck: true },
   }),
+  // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
+  listSettingChanges: createListSettingChanges({
+    repository: createSqliteSettingChangeRepository(db),
+  }),
   updateFactorySettings,
   listRuns: createListRuns({
     runs: runRepository,
@@ -1723,7 +1744,7 @@ const mcp = createMcp(
       add: addWorkItem,
       workItems: repository,
     }),
-    stopAutoRun: () => updateFactorySettings({ autoRun: false }),
+    stopAutoRun: () => stopAutoRun({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
   },
   {

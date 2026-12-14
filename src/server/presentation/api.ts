@@ -41,6 +41,7 @@ import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
 import type { ListedRun, ListRuns } from "@/server/application/list-runs";
+import type { ListSettingChanges } from "@/server/application/list-setting-changes";
 import type {
   ListedWorkItem,
   ListWorkItems,
@@ -136,6 +137,7 @@ import {
 } from "@/server/presentation/jst-date";
 import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
+import { toSettingChangesResponse } from "@/server/presentation/setting-changes-response";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
 export type ApiUseCases = {
@@ -169,6 +171,7 @@ export type ApiUseCases = {
   readonly getMetrics: GetMetrics;
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
+  readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
   readonly retryWorkItem: RetryWorkItem;
@@ -382,6 +385,22 @@ export const jstDay = z
 // 形が合う日付は、文字列のまま日の順に比べられる。
 export const metricsQuery = z
   .object({ since: jstDay.optional(), until: jstDay.optional() })
+  .refine(
+    (query) =>
+      query.since === undefined ||
+      query.until === undefined ||
+      query.since <= query.until,
+    { path: ["until"] },
+  );
+
+// 設定の履歴の問い合わせ。期間の決まりは `metricsQuery` と同じで、件数の上限を足す。
+// 件数は、省くと 50 件で、1000 件まで読める。終わった項目の一覧(`finishedWorkItemsQuery`)と同じである。
+const settingChangesQuery = z
+  .object({
+    since: jstDay.optional(),
+    until: jstDay.optional(),
+    limit: z.coerce.number().int().positive().max(1000).default(50),
+  })
   .refine(
     (query) =>
       query.since === undefined ||
@@ -1668,6 +1687,18 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       return c.json(
         toRepeatedFailuresResponse(
           useCases.getRepeatedFailures(jstPeriod(since, until)),
+        ),
+        200,
+      );
+    })
+    .get("/setting-changes", queryParams(settingChangesQuery), (c) => {
+      const { since, until, limit } = c.req.valid("query");
+      return c.json(
+        toSettingChangesResponse(
+          useCases.listSettingChanges({
+            period: jstPeriod(since, until),
+            limit,
+          }),
         ),
         200,
       );

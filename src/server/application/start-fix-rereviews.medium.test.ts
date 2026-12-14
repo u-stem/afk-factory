@@ -31,6 +31,7 @@ import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const START = new Date("2026-12-11T09:00:00.000Z");
 const FIX_FINISHED = new Date("2026-12-11T10:00:00.000Z");
@@ -42,7 +43,10 @@ let db: AppDatabase;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: START, updatedAt: START });
   products.addRepository({
     id: "r1",
@@ -314,7 +318,10 @@ function setUp(
     store,
     waits,
     workItems: overrides.workItems ?? createSqliteWorkItemRepository(db),
-    products: createSqliteProductRepository(db),
+    products: createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }),
     github: {
       readPullRequest: async () => {
         world.reads += 1;
@@ -672,7 +679,10 @@ describe("the review item finished because the pull request of the origin item e
         runs,
         pullRequests: createSqlitePullRequestIntakeStore(db),
         issues: createSqliteIssueIntakeStore(db, () => {}),
-        products: createSqliteProductRepository(db),
+        products: createSqliteProductRepository(db, {
+          clock: systemClock,
+          entry: "api",
+        }),
       }),
       clock: { now: () => FIX_FINISHED },
       log: () => {},

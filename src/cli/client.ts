@@ -32,6 +32,7 @@ import type {
   ProductSummary,
   RepeatedFailures,
   Run,
+  SettingChanges,
   WorkItemDetail,
   WorkItemList,
   WorkItemReadiness,
@@ -280,6 +281,12 @@ export type AfkApi = {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<RepeatedFailures>;
+  /** 設定の履歴。新しい順に、上限の件数まで。日付の決まりは `getMetrics` と同じで、件数の範囲は、呼ぶ側が確かめる。 */
+  readonly listSettingChanges: (query: {
+    readonly since: string | undefined;
+    readonly until: string | undefined;
+    readonly limit: number;
+  }) => Promise<SettingChanges>;
   /** 自動進行を入れるか切る。ほかの設定は送らない。 */
   readonly setAutoRun: (on: boolean) => Promise<void>;
 };
@@ -889,6 +896,27 @@ export function createClient(
           api["repeated-failures"].$get(
             {
               query: {
+                ...(since === undefined ? {} : { since }),
+                ...(until === undefined ? {} : { until }),
+              },
+            },
+            options,
+          ),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async listSettingChanges({ since, until, limit }) {
+      const response = await send(
+        (options) =>
+          api["setting-changes"].$get(
+            {
+              query: {
+                limit: String(limit),
                 ...(since === undefined ? {} : { since }),
                 ...(until === undefined ? {} : { until }),
               },

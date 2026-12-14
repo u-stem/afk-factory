@@ -1657,6 +1657,92 @@
   - `pre_pr_review`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
+- 設定を変えた記録は、`setting_changes` に残す
+
+### setting_changes
+
+| 列             | 型      | 意味                                                                                                                     |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`           | integer | 主キー。NOT NULL。足した順の通し番号（AUTOINCREMENT）                                                                    |
+| `scope`        | text    | 変えたものの範囲。NOT NULL。`factory`（ファクトリー全体の設定）、`product`（プロダクト）、`repository`（リポジトリの行） |
+| `target_id`    | text    | 変えたものの ID。NULL なら、ファクトリー全体の設定                                                                       |
+| `target_label` | text    | 変えた時点の、プロダクトの名前か `owner/name`。NULL なら、ファクトリー全体の設定                                         |
+| `key`          | text    | 変えた設定の項目名か、操作の名前。NOT NULL                                                                               |
+| `before`       | text    | 変える前の値の JSON 文字列。NULL なら、値がなかった                                                                      |
+| `after`        | text    | 変えた後の値の JSON 文字列。NULL なら、値がなくなった                                                                    |
+| `changed_at`   | integer | 変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                     |
+| `actor`        | text    | 変えたのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL                                                         |
+| `entry`        | text    | 変えた入口。NOT NULL。`api`（画面と `afkctl`）、`mcp`（MCP の入口）、`factory`（ファクトリー自身）                       |
+
+- 設定を書くたびに、書いたのと同じトランザクションで、変わった項目ごとに1行足す
+  - 値が変わらなかった項目は、足さない
+  - 足すだけで、書き換えも消しもしない
+  - 足すのは、設定とプロダクトの保存先である
+    - 足す関数は、`recordSettingChange` である
+  - 読む関数は、`createSqliteSettingChangeRepository` である
+  - 2つの関数は、`sqlite-setting-change-repository.ts` にある
+- 外部キーを付けない
+  - プロダクトとリポジトリの行を完全に消した後も、履歴を残すため
+  - 作業項目を完全に消すときも、この表には触れない
+- `target_label` は、変えた時点の名前を持つ
+  - 行が後で消えても、何を変えたかを読めるようにするため
+- `scope` が `factory` の行は、`key` が設定の項目名である
+  - 項目は、`factory_settings` のすべての列に当たる
+  - `before` と `after` は、真偽、数、文字の JSON である
+- `scope` が `product` と `repository` の行は、範囲や振る舞いを変える操作だけを書く
+  - `key` は、下の表の値である
+  - 値は domain が決める（`src/server/domain/setting-change.ts`）
+  - 読み戻すときは、`key` を確かめない
+
+| `scope`      | `key`              | `before`             | `after`          | 足す場面                                                 |
+| ------------ | ------------------ | -------------------- | ---------------- | -------------------------------------------------------- |
+| `product`    | `added`            | NULL                 | 名前             | プロダクトを追加した                                     |
+| `product`    | `name`             | 前の名前             | 新しい名前       | 名前を変えた                                             |
+| `product`    | `deleted`          | NULL                 | NULL             | 削除の印を付けた                                         |
+| `product`    | `restored`         | NULL                 | NULL             | 削除の印を外した                                         |
+| `product`    | `purged`           | NULL                 | NULL             | 保持期間を過ぎて、完全に消した。ファクトリー自身が書く   |
+| `product`    | `extension`        | 結んでいたもの       | 結んだもの       | 拡張リポジトリを、結ぶか、結び直すか、外すか、改名に追う |
+| `product`    | `issueLabelPrefix` | 前の接頭辞           | 新しい接頭辞     | プロダクトのラベルの接頭辞を変えた                       |
+| `repository` | `registered`       | NULL                 | 属するプロダクト | リポジトリを登録した。元に戻すも含む                     |
+| `repository` | `removed`          | 属していたプロダクト | NULL             | リポジトリを外した                                       |
+
+- 値の形は、次のとおりである
+  - 拡張リポジトリは、`{"fullName": …, "githubId": …}` である
+  - 属するプロダクトは、`{"productId": …, "productName": …}` である
+  - `issueLabelPrefix` の NULL は、ファクトリー全体の接頭辞に合わせることである
+- この表が、何を書くかの SSOT である
+  - 書くのは、上の表の操作と、`factory_settings` の変更である
+  - 書かないものは、次のとおりである
+    - 値が変わらなかった書き込み
+    - 確かめが、GitHub の ID と名前を書き戻し、重なった行を消す書き込み
+      - 同じリポジトリのままで、範囲は変わらないため
+      - 作業項目の `repository` の書き換えも、同じである
+    - 確かめた結果（`check_result` と `checked_at`）
+    - 登録と外す操作が、作業項目の `repository` に名前を残す書き込み
+    - マイグレーションによる書き換え
+- `entry` は、入口を渡す側が決める
+  - `api` と `mcp` は、組み立てが、保存先かユースケースを作るときに渡す
+  - `factory` は、ファクトリー自身の書き込み（完全な消去と、拡張リポジトリの改名への追従）の呼び出し側が渡す
+  - `api` は、画面と `afkctl` を分けない
+    - 2つは同じ API を通り、サーバーからは見分けられないため
+    - エージェントが API を直接呼んだ場合も含む
+- `actor` は、`entry` から決まる
+  - `factory` だけが `factory` で、`api` と `mcp` は `human` である
+  - `human` は、人の操作として数える印で、人が操作した証明ではない
+  - MCP の入口の操作も、人として記録し、MCP 用の値は足さない
+    - 状態の履歴と同じである
+  - 読み戻したときに、決まる値と違う行は、読めない行にする
+- `scope`、`actor`、`entry` に CHECK を付けない（「列と制約の決まり」）
+  - 読み戻すときに、infrastructure で弾く
+- `before` と `after` は、読み戻すときに zod で形を確かめる
+- 読み戻せない列を持つ行は、読めない行として返す
+  - 持つのは、行の ID と、読めなかった列の名前だけである
+  - 1行のために、一覧の全体を読めなくしないため
+  - 黙って飛ばさない
+- `changed_at` に索引を置く
+  - 期間で絞って、新しい順に、件数を区切って読むため
+- 並びは、変えた時刻の新しい順にする
+  - 同じ時刻なら、足した順の新しい方を先にする
 
 ### counters
 

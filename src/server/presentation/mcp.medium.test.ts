@@ -50,6 +50,7 @@ import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { isReadableSettingChange } from "@/server/domain/setting-change";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -76,6 +77,7 @@ import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-r
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -105,9 +107,14 @@ let agentRun: (request: AgentRequest) => Promise<AgentOutcome>;
 beforeEach(async () => {
   db = openDatabase(":memory:");
   const repository = createSqliteWorkItemRepository(db);
-  const productRepository = createSqliteProductRepository(db);
+  const productRepository = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   const runRepository = createSqliteRunRepository(db);
-  const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const settingsRepository = createSqliteFactorySettingsRepository(db, {
+    clock: systemClock,
+  });
   const reviewLinks = createResolveReviewOrigin({
     repository,
     runs: runRepository,
@@ -140,6 +147,7 @@ beforeEach(async () => {
   });
   const updateFactorySettings = createUpdateFactorySettings({
     settings: settingsRepository,
+    entry: "mcp",
     onSaved: () => {},
     onMayStart: () => {},
     onIssueIntakeChanged: () => {},
@@ -215,7 +223,9 @@ beforeEach(async () => {
       runDesigns: createSqliteRunDesignRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
       clock: systemClock,
@@ -1030,16 +1040,54 @@ describe("the MCP entry with a real database", () => {
   });
 
   test("turns auto-run off", async () => {
-    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { autoRun: true },
+      "api",
+    );
 
     await call("stop_auto_run");
 
-    expect(createSqliteFactorySettingsRepository(db).get().autoRun).toBe(false);
+    expect(
+      createSqliteFactorySettingsRepository(db, { clock: systemClock }).get()
+        .autoRun,
+    ).toBe(false);
+  });
+
+  test("records that the MCP entry stopped auto-run", async () => {
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { autoRun: true },
+      "api",
+    );
+
+    await call("stop_auto_run");
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list({ since: null, until: null, limit: 1 })
+        .filter(isReadableSettingChange)
+        .map(({ key, before, after, entry, actor }) => ({
+          key,
+          before,
+          after,
+          entry,
+          actor,
+        })),
+    ).toEqual([
+      {
+        key: "autoRun",
+        before: true,
+        after: false,
+        entry: "mcp",
+        actor: "human",
+      },
+    ]);
   });
 
   test("leaves the other settings as they were when auto-run is stopped", async () => {
-    const settings = createSqliteFactorySettingsRepository(db);
-    settings.update({ autoRun: true, budgetUsd: 42 });
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    settings.update({ autoRun: true, budgetUsd: 42 }, "api");
 
     await call("stop_auto_run");
 
@@ -1047,7 +1095,10 @@ describe("the MCP entry with a real database", () => {
   });
 
   test("returns the status of the factory", async () => {
-    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { autoRun: true },
+      "api",
+    );
 
     const result = await call("get_factory_status");
 

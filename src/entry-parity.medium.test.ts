@@ -51,6 +51,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
     "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
+  settings_history:
+    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;
 
 type Reason = keyof typeof REASONS;
@@ -179,6 +181,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /metrics/series": both("get_metrics_series"),
   // 失敗の繰り返しの報告。読むだけで、何も書かず、作業項目も作らない。CLI と MCP の入口に出す。
   "GET /repeated-failures": both("get_repeated_failures"),
+  // 設定の履歴。読むだけだが、MCP の入口が見せない設定の値(レビューの投稿、金額と時間の上限など)を含むので、CLI にだけ出す。
+  "GET /setting-changes": { cli: true, mcp: "settings_history" },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
   // 金額と時間の上限などの設定と、自動進行を入れる操作(MCP の入口だけ)は、画面に残す。
   "PATCH /factory/settings": { cli: true, mcp: tool("stop_auto_run") },
@@ -220,6 +224,7 @@ const API_USE_CASES: ApiUseCases = {
   getMetrics: unused,
   getMetricsSeries: unused,
   getRepeatedFailures: unused,
+  listSettingChanges: unused,
   updateFactorySettings: unused,
   listRuns: unused,
   retryWorkItem: unused,
@@ -364,6 +369,8 @@ const CALLS: Readonly<{
     api.getMetricsSeries({ since: "2026-12-01", until: undefined, by: "day" }),
   getRepeatedFailures: (api) =>
     api.getRepeatedFailures({ since: undefined, until: undefined }),
+  listSettingChanges: (api) =>
+    api.listSettingChanges({ since: undefined, until: undefined, limit: 50 }),
   setAutoRun: (api) => api.setAutoRun(true),
 };
 
