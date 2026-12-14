@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1b047f24-f3be-4ea8-bf15-f0e01b132654",
+  "id": "f3a0fbd3-ad8c-4165-8903-bb6717d2c805",
   "prevId": "de4e71bd-951f-40fe-974f-8969a09a45c8",
   "tables": {
     "change_request_entries": {
@@ -2338,6 +2338,13 @@
         },
         "cost_usd": {
           "name": "cost_usd",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settled_cost_usd": {
+          "name": "settled_cost_usd",
           "type": "real",
           "primaryKey": false,
           "notNull": true,

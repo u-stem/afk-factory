@@ -18,6 +18,7 @@ import {
   RunFailure,
   RunPaused,
   type RunWorkItemDeps,
+  SessionCapReached,
   setPhase,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
@@ -905,10 +906,16 @@ async function settle(
     cancelForTakenPullRequest(deps, run);
     return;
   }
+  // 受けられなかった役割の上限は、実行の上限と同じ種類の失敗にする。詳細に、役割の名前が残る。
   const failure =
     error instanceof RunFailure
       ? error
-      : new RunFailure("agent_error", String(error));
+      : error instanceof SessionCapReached
+        ? new RunFailure(
+            error.limit === "budget" ? "budget_exceeded" : "time_exceeded",
+            error.message,
+          )
+        : new RunFailure("agent_error", String(error));
   if (await park(deps, run, workspace, lastMessage, failure)) return;
   await fail(deps, run, workspace, failure);
 }

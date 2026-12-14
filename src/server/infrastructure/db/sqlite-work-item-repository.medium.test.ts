@@ -1000,6 +1000,7 @@ describe("number", () => {
         role: "pre_review",
         sessionId: `session-of-${id}`,
         costUsd: 0.5,
+        settledCostUsd: 0,
         activeMs: 1000,
       });
     }

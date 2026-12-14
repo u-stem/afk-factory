@@ -7,7 +7,11 @@ import type {
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createAgentSessions } from "@/server/application/run-work-item-agent";
-import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
+import {
+  MS_PER_MINUTE,
+  RunFailure,
+  SessionCapReached,
+} from "@/server/application/run-work-item-context";
 import {
   createFakeRunSessions,
   fakeContext,
@@ -17,10 +21,22 @@ import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
 const NOW = new Date("2026-12-14T00:00:00.000Z");
 
+// 失敗した約束の理由を取り出す。成功したら、失敗として知らせる。
+async function caught(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  return new Error("did not fail");
+}
+
 type Reply = {
   readonly sessionId: string;
   readonly totalCostUsd: number;
   readonly durationMs: number;
+  /** 完了せず、この終わり方で止まる。費用は知らせない。 */
+  readonly stop?: "budget_exceeded" | "timed_out";
 };
 
 // 実行と、主のセッションのほかに持つセッションを、メモリの保存先に持つ。
@@ -29,7 +45,9 @@ type Reply = {
 // 渡されれば、その ID のセッションを続ける。費用は、`replies` の次の答えの値を、セッションの合計として知らせる。
 function scenario(replies: readonly Reply[]) {
   let run: Run = fakeContext(NOW).run;
-  const runSessions = createFakeRunSessions();
+  const runSessions = createFakeRunSessions([], (totals) => {
+    run = { ...run, ...totals };
+  });
   const requests: AgentRequest[] = [];
   const completed: string[] = [];
   const reads = { begin: 0, end: 0 };
@@ -42,6 +60,16 @@ function scenario(replies: readonly Reply[]) {
       if (reply === undefined) throw new Error("no reply is left");
       const sessionId = request.resumeSessionId ?? reply.sessionId;
       request.onInit(sessionId);
+      if (reply.stop !== undefined) {
+        return {
+          kind: reply.stop,
+          sessionId,
+          totalCostUsd: null,
+          detail: `stopped: ${reply.stop}`,
+          durationMs: reply.durationMs,
+          rateLimit: null,
+        };
+      }
       return {
         kind: "completed",
         sessionId,
@@ -126,6 +154,11 @@ const REVIEW: Reply = {
   totalCostUsd: 0.4,
   durationMs: 3000,
 };
+const REVIEW_AGAIN: Reply = {
+  sessionId: "review-session-2",
+  totalCostUsd: 0.3,
+  durationMs: 1000,
+};
 const ANSWER: Reply = { ...MAIN, totalCostUsd: 1.5, durationMs: 200 };
 
 describe("createAgentSessions", () => {
@@ -173,6 +206,7 @@ describe("createAgentSessions", () => {
         role: "pre_review",
         sessionId: "review-session",
         costUsd: 0.4,
+        settledCostUsd: 0,
         activeMs: 3000,
       },
     ]);
@@ -273,7 +307,7 @@ describe("createAgentSessions", () => {
 
     await world
       .open()
-      .secondarySession("pre_review", { budgetUsd: 2 })
+      .secondarySession("pre_review", { cap: { budgetUsd: 2 } })
       .read("review");
 
     expect(world.requests[0]?.budgetUsd).toBe(2);
@@ -284,7 +318,7 @@ describe("createAgentSessions", () => {
 
     await world
       .open()
-      .secondarySession("pre_review", { timeMs: 90_000 })
+      .secondarySession("pre_review", { cap: { timeMs: 90_000 } })
       .read("review");
 
     expect(world.requests[0]?.timeoutMs).toBe(90_000);
@@ -315,5 +349,170 @@ describe("createAgentSessions", () => {
     expect(world.requests[2]?.budgetUsd).toBe(
       DEFAULT_FACTORY_SETTINGS.budgetUsd - 1.4,
     );
+  });
+
+  test("labels a launch of the main session with the phase of the run", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.read("read");
+
+    expect(world.requests[0]?.launchLabel).toBe("implementing");
+  });
+
+  test.each(["work", "read"] as const)(
+    "labels a %s launch of a secondary session with the name of its role",
+    async (method) => {
+      const world = scenario([REVIEW]);
+
+      await world.open().secondarySession("pre_review")[method]("review");
+
+      expect(world.requests[0]?.launchLabel).toBe("pre_reviewing");
+    },
+  );
+
+  test("labels an answer launch of a secondary session with the name of its role", async () => {
+    const world = scenario([REVIEW]);
+
+    await world.open().secondarySession("pre_review").answer("review", "{}");
+
+    expect(world.requests[0]?.launchLabel).toBe("pre_reviewing");
+  });
+
+  test("lets an answer launch of a secondary session name itself", async () => {
+    const world = scenario([REVIEW]);
+
+    await world
+      .open()
+      .secondarySession("pre_review")
+      .answer("review", "{}", "replying");
+
+    expect(world.requests[0]?.launchLabel).toBe("replying");
+  });
+
+  test("throws the cap of a secondary session when a launch stopped at its budget", async () => {
+    const world = scenario([{ ...REVIEW, stop: "budget_exceeded" }]);
+
+    const error = await caught(
+      world
+        .open()
+        .secondarySession("pre_review", { cap: { budgetUsd: 2 } })
+        .read("review"),
+    );
+
+    expect(error).toEqual(
+      new SessionCapReached(
+        "pre_review",
+        "budget",
+        "the pre_review session stopped at the budget of $2 it was given",
+      ),
+    );
+  });
+
+  test("throws the cap of a secondary session when a launch stopped at its time", async () => {
+    const world = scenario([{ ...REVIEW, stop: "timed_out" }]);
+
+    const error = await caught(
+      world
+        .open()
+        .secondarySession("pre_review", { cap: { timeMs: 90_000 } })
+        .read("review"),
+    );
+
+    expect(error).toBeInstanceOf(SessionCapReached);
+  });
+
+  test("throws the failure of the run when a launch stopped at the budget of the run, not at the cap", async () => {
+    const world = scenario([{ ...REVIEW, stop: "budget_exceeded" }]);
+
+    const error = await caught(
+      world
+        .open()
+        .secondarySession("pre_review", { cap: { budgetUsd: 50 } })
+        .read("review"),
+    );
+
+    expect(error).toEqual(
+      new RunFailure("budget_exceeded", "stopped: budget_exceeded"),
+    );
+  });
+
+  test("throws the failure of the run when a secondary session without a cap stopped", async () => {
+    const world = scenario([{ ...REVIEW, stop: "timed_out" }]);
+
+    const error = await caught(
+      world.open().secondarySession("pre_review").read("review"),
+    );
+
+    expect(error).toEqual(
+      new RunFailure("time_exceeded", "stopped: timed_out"),
+    );
+  });
+
+  test("throws the failure of the run when the main session stopped", async () => {
+    const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
+
+    const error = await caught(world.open().session.work("implement"));
+
+    expect(error).toEqual(
+      new RunFailure("budget_exceeded", "stopped: budget_exceeded"),
+    );
+  });
+
+  test("starts a new empty session when asked to start fresh", async () => {
+    const world = scenario([REVIEW, REVIEW_AGAIN]);
+    await world.open().secondarySession("pre_review").read("review");
+
+    await world
+      .open()
+      .secondarySession("pre_review", { fresh: true })
+      .read("review again");
+
+    expect(world.requests[1]?.resumeSessionId).toBeNull();
+  });
+
+  test("keeps the cost of the finished session when starting fresh", async () => {
+    const world = scenario([REVIEW, REVIEW_AGAIN]);
+    await world.open().secondarySession("pre_review").read("review");
+
+    await world
+      .open()
+      .secondarySession("pre_review", { fresh: true })
+      .read("review again");
+
+    expect(world.run().costUsd).toBe(0.7);
+  });
+
+  test("keeps the settled cost and the new session id in the row when starting fresh", async () => {
+    const world = scenario([REVIEW, REVIEW_AGAIN]);
+    await world.open().secondarySession("pre_review").read("review");
+
+    await world
+      .open()
+      .secondarySession("pre_review", { fresh: true })
+      .read("review again");
+
+    expect(world.runSessions.rows()).toEqual([
+      {
+        runId: "run-1",
+        role: "pre_review",
+        sessionId: "review-session-2",
+        costUsd: 0.7,
+        settledCostUsd: 0.4,
+        activeMs: 4000,
+      },
+    ]);
+  });
+
+  test("continues the new session after starting fresh", async () => {
+    const world = scenario([REVIEW, REVIEW_AGAIN, REVIEW_AGAIN]);
+    await world.open().secondarySession("pre_review").read("review");
+    await world
+      .open()
+      .secondarySession("pre_review", { fresh: true })
+      .read("review again");
+
+    await world.open().secondarySession("pre_review").read("go on");
+
+    expect(world.requests[2]?.resumeSessionId).toBe("review-session-2");
   });
 });

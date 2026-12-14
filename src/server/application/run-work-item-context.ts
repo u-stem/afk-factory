@@ -65,7 +65,10 @@ export type RunWorkItemDeps = {
     "findById" | "update" | "lastPushedSha" | "targetShas" | "listByWorkItem"
   >;
   /** 主のセッションのほかに持つセッションの、ID と費用と時間を、起動のたびに書き、再開で読む。 */
-  readonly runSessions: Pick<RunSessionRepository, "list" | "save">;
+  readonly runSessions: Pick<
+    RunSessionRepository,
+    "list" | "save" | "saveWithRunTotals"
+  >;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,
@@ -187,6 +190,31 @@ export class RunFailure extends Error {
 }
 
 /**
+ * 主のセッションのほかに持つセッションが、そのセッションだけの上限(`SessionCap`)を使い切ったことを知らせる例外。
+ *
+ * 実行の上限を使い切ったときの `RunFailure` とは、別の例外である。呼ぶ側が、この例外だけを受けて、実行を進められるようにするため。
+ * 実行の上限が先に尽きたときは、この例外ではなく `RunFailure` になる。
+ * 受けなければ、`settle` が、同じ種類の上限の失敗(`budget_exceeded`、`time_exceeded`)にする。
+ */
+export class SessionCapReached extends Error {
+  /** 上限を使い切ったセッションの役割。 */
+  readonly role: SecondarySessionRole;
+  /** 使い切った上限。金額(`budget`)か、時間(`time`)か。 */
+  readonly limit: "budget" | "time";
+
+  constructor(
+    role: SecondarySessionRole,
+    limit: "budget" | "time",
+    detail: string,
+  ) {
+    super(detail);
+    this.name = "SessionCapReached";
+    this.role = role;
+    this.limit = limit;
+  }
+}
+
+/**
  * レビューする PR が、閉じられたか、マージされていたことを知らせる例外。
  * 実行を失敗にせず、作業項目を中止か完了にするために使う。閉じた PR は、レビューする意味がなく、利用者にも失敗として見せないため。
  */
@@ -278,22 +306,35 @@ export type AgentSession = {
  */
 export type SessionUsage = {
   /**
-   * 金額の上限の残り(米ドル)。残りがなければ `budget_exceeded` の `RunFailure` を投げる。
+   * 金額の上限の残り(米ドル)。実行の残りがなければ `budget_exceeded` の `RunFailure` を投げる。
    *
-   * 実行の合計(全セッションの合計)から数える。セッションに上限(`SessionCap`)があれば、その残りと小さいほうを返す。
+   * 実行の合計(全セッションの合計)から数える。実行の残りを先に確かめる。
+   * セッションに上限(`SessionCap`)があれば、その残りと小さいほうを返す。
+   * 役割の費用の合計(終えたセッションの分を含む)が上限に達していれば、`SessionCapReached` を投げる。
    */
   budgetLeft(): number;
   /**
-   * 時間の上限の残り(ミリ秒)。残りがなければ `time_exceeded` の `RunFailure` を投げる。
+   * 時間の上限の残り(ミリ秒)。実行の残りがなければ `time_exceeded` の `RunFailure` を投げる。
    *
-   * 実行の合計から数える。セッションに上限があれば、その残りと小さいほうを返す。
+   * 実行の合計から数える。実行の残りを先に確かめる。
+   * セッションに上限があれば、その残りと小さいほうを返す。上限に達していれば、`SessionCapReached` を投げる。
    */
   timeLeft(): number;
   /** 続けるセッションの ID。まだなければ null。 */
   sessionId(): string | null;
   /** セッションの ID を、受けた時点で書く。起動が終わるのを待たないため。 */
   recordSession(sessionId: string): void;
-  /** エージェントの起動1回の分を数える。金額はセッションの合計なので、足さずにそのセッションの分を置き換える。 */
+  /**
+   * 起動が、金額か時間の上限で止まったときに、その上限が、このセッションだけの上限だったかを答える。
+   *
+   * 直前に渡した残り(`budgetLeft`、`timeLeft`)が、セッションの上限で決まっていたときだけ、例外を返す。
+   * 実行の上限で決まっていたときと、主のセッションは、undefined を返す。
+   *
+   * @param limit 止まった上限。
+   * @returns 投げるべき `SessionCapReached`。セッションの上限でなければ undefined。
+   */
+  capReached(limit: "budget" | "time"): SessionCapReached | undefined;
+  /** エージェントの起動1回の分を数える。金額は、そのセッションの合計なので、足さずに、いまのセッションの分を置き換える。 */
   addAgent(outcome: {
     readonly totalCostUsd: number | null;
     readonly durationMs: number;
@@ -303,13 +344,28 @@ export type SessionUsage = {
 /**
  * 主のセッションのほかに持つセッションの、金額と時間の上限。
  *
- * 実行の上限の内側で、そのセッションだけに掛ける。省いた欄は、実行の上限だけが効く。
+ * 実行の上限の内側で、その役割だけに掛ける。省いた欄は、実行の上限だけが効く。
+ * 数えるのは、役割の合計である。新しいセッションで始め直した後も、終えたセッションの分を含む。
+ * 値は、有限の数でなければならない。そうでなければ、開くときに例外を投げる。
  */
-export type SessionCap = {
-  /** そのセッションの費用の合計の上限(米ドル)。 */
+type SessionCap = {
+  /** その役割の費用の合計の上限(米ドル)。 */
   readonly budgetUsd?: number;
-  /** そのセッションの起動に使える時間の合計の上限(ミリ秒)。 */
+  /** その役割の起動に使える時間の合計の上限(ミリ秒)。 */
   readonly timeMs?: number;
+};
+
+/** 主のセッションのほかに持つセッションを開くときの指定。 */
+export type SecondarySessionOptions = {
+  /** その役割だけの上限。省くと、実行の上限だけが効く。 */
+  readonly cap?: SessionCap;
+  /**
+   * 前のセッションを続けず、新しい空のセッションで始め直すか。省くと、続ける。
+   *
+   * 前のセッションの ID は捨てる。費用は、役割の合計に残す。時間も、足し続ける。
+   * 対象の差分が変わったときなど、前のセッションの文脈を持ち越したくないときに使う。
+   */
+  readonly fresh?: boolean;
 };
 
 /**
@@ -324,13 +380,18 @@ export type RunUsage = SessionUsage & {
    *
    * 実行の費用と動いた時間は、主のセッションと、このセッションの分の合計になる。
    * 続けるセッションの ID は、このセッションが持ち、主のセッションの ID(`sessionId`)を変えない。
-   * 同じ実行の同じ役割は、1つのセッションである。再開した実行は、前のセッションの ID と費用と時間を引き継ぐ。
+   * 同じ実行の同じ役割は、1つの行である。再開した実行は、前のセッションの ID と、費用と時間の合計を引き継ぐ。
+   * 新しいセッションで始め直しても(`fresh`)、費用と時間は、役割の合計として残る。
    *
    * @param role セッションの役割。
-   * @param cap このセッションだけの上限。省くと、実行の上限だけが効く。
+   * @param options 上限と、始め直すか。
    * @returns そのセッションの金額と時間を数えるもの。
+   * @throws 上限の値が有限の数でないとき。
    */
-  openSession(role: SecondarySessionRole, cap?: SessionCap): SessionUsage;
+  openSession(
+    role: SecondarySessionRole,
+    options?: SecondarySessionOptions,
+  ): SessionUsage;
   /**
    * worktree の中でコマンドを1つ流し、かかった時間を数える。
    *
@@ -428,14 +489,24 @@ export type RunContext = {
    * 主のセッションのほかに、役割を持つセッションを開く。
    *
    * 主のセッションの文脈を持たない、新しいセッションで始める。再開した実行は、同じ役割の前のセッションを続ける。
+   * 前のセッションを続けず、空のセッションで始め直すときは、`options.fresh` を渡す。役割の費用と時間は、残る。
    * 費用と時間は、実行の合計に入り、実行の上限が効く。主のセッションの ID(`usage.sessionId()`)は変えない。
    * 最後の文は、入力待ちの止まりに残さない(`onWorkCompleted`)。読んだ場所の確かめも、書かない。
+   * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)である。`answer` に名前を渡せば、それを使う。
+   *
+   * 主のセッションと、同じ作業のフォルダと、同じ拡張(本体、プロダクト、リポジトリの重ね)を使う。
+   * `work` は、道具を絞らず、作業のフォルダに書ける。差分を読むだけの役割(レビュー)は、`read` か `answer` だけを使い、`work` を使わない。
+   * 実行の上限を使い切ったときは `RunFailure`、役割の上限を使い切ったときは `SessionCapReached` を投げる。
    *
    * @param role セッションの役割。
-   * @param cap このセッションだけの上限。省くと、実行の上限だけが効く。
+   * @param options 上限と、始め直すか。
    * @returns 呼ぶたびに、同じセッションを続けるもの。
+   * @throws 上限の値が有限の数でないとき。
    */
-  secondarySession(role: SecondarySessionRole, cap?: SessionCap): AgentSession;
+  secondarySession(
+    role: SecondarySessionRole,
+    options?: SecondarySessionOptions,
+  ): AgentSession;
   readonly stop: RunStop;
 };
 

@@ -35,6 +35,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { SessionCapReached } from "@/server/application/run-work-item-context";
 import { createFakeRunSessions } from "@/server/application/run-work-item-context.test-support";
 import {
   continuationPrompt,
@@ -3126,6 +3127,31 @@ describe("createRunWorkItem", () => {
         world.latest().failureDetail,
       ]).toEqual(["agent_error", "Error: disk full"]);
     });
+
+    test.each<["budget" | "time", FailureKind]>([
+      ["budget", "budget_exceeded"],
+      ["time", "time_exceeded"],
+    ])(
+      "ends the run for a session cap nobody caught like the limit of the run (%s)",
+      async (limit, kind) => {
+        const world = setUp({
+          writeExtensions: async () => {
+            throw new SessionCapReached(
+              "pre_review",
+              limit,
+              "used up the cap of the pre_review session",
+            );
+          },
+        });
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.latest().failureDetail,
+        ]).toEqual([kind, "used up the cap of the pre_review session"]);
+      },
+    );
   });
 
   describe("at the usage limit", () => {

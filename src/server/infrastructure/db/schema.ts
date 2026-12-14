@@ -279,6 +279,7 @@ export const runs = sqliteTable(
 );
 
 // 実行が、主のセッションのほかに持つセッション。実行ごとに、役割ごとに1行を持つ。
+// 役割は、新しいセッションで始め直せる。行は1つのまま、session_id を替え、終えたセッションの費用を settled_cost_usd に残す。
 // 主のセッションは、この表に入れず、実行の行(`runs.session_id`)が持つ。実行の費用(`runs.cost_usd`)と動いた時間(`runs.active_ms`)は、この表の分も含む合計である。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runSessions = sqliteTable(
@@ -292,8 +293,11 @@ export const runSessions = sqliteTable(
     role: text("role").notNull(),
     // 起動時に知らされたセッションの ID。知らされる前に終わった起動だけなら NULL。
     sessionId: text("session_id"),
-    // セッションの費用の合計(米ドル)。最後に知らされた値で、足さずに置き換える。
+    // この役割の費用の合計(米ドル)。終えたセッションの分(settled_cost_usd)に、いまのセッションが最後に知らせた合計を足した値である。
+    // いまのセッションの分は、足さずに置き換える。
     costUsd: real("cost_usd").notNull(),
+    // 終えたセッションの費用の合計(米ドル)。新しいセッションで始め直すときに、それまでの cost_usd を写す。始め直したことがなければ 0。
+    settledCostUsd: real("settled_cost_usd").notNull(),
     // このセッションの起動に使った時間の合計(ミリ秒)。
     activeMs: integer("active_ms").notNull(),
   },

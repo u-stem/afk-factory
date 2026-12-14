@@ -9,6 +9,7 @@ import { createRunControl } from "@/server/application/run-control";
 import {
   MS_PER_MINUTE,
   RunFailure,
+  SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
   createFakeRunSessions,
@@ -24,6 +25,7 @@ const REVIEW_SESSION: RunSession = {
   role: "pre_review",
   sessionId: "review-session",
   costUsd: 0.4,
+  settledCostUsd: 0,
   activeMs: 3000,
 };
 
@@ -37,7 +39,9 @@ function setup(
   } = {},
 ) {
   const updates: RunChanges[] = [];
-  const runSessions = createFakeRunSessions(options.sessions);
+  const runSessions = createFakeRunSessions(options.sessions, (totals) =>
+    updates.push(totals),
+  );
   const base = fakeContext(NOW);
   const { deps, run: fakeRun } = base;
   const run = { ...fakeRun, ...options.run };
@@ -67,6 +71,16 @@ function setup(
     },
   );
   return { usage, updates, runSessions };
+}
+
+// 投げた例外を取り出す。投げなければ、投げなかったことを知らせる値を返す。
+function thrown(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  return "did not throw";
 }
 
 const outcome = (totalCostUsd: number | null, durationMs: number) => ({
@@ -174,6 +188,7 @@ describe("createRunUsage of a secondary session", () => {
         role: "pre_review",
         sessionId: "review-session",
         costUsd: 0,
+        settledCostUsd: 0,
         activeMs: 0,
       },
     ]);
@@ -200,6 +215,7 @@ describe("createRunUsage of a secondary session", () => {
         role: "pre_review",
         sessionId: null,
         costUsd: 0,
+        settledCostUsd: 0,
         activeMs: 700,
       },
     ]);
@@ -321,17 +337,17 @@ describe("createRunUsage with the cap of a secondary session", () => {
   test("leaves the budget of the cap when the cap is smaller than what the run has left", () => {
     const { usage } = setup({ run: { costUsd: 1 }, budgetUsd: 10 });
 
-    expect(usage.openSession("pre_review", { budgetUsd: 2 }).budgetLeft()).toBe(
-      2,
-    );
+    expect(
+      usage.openSession("pre_review", { cap: { budgetUsd: 2 } }).budgetLeft(),
+    ).toBe(2);
   });
 
   test("leaves the budget of the run when it is smaller than the cap", () => {
     const { usage } = setup({ run: { costUsd: 9 }, budgetUsd: 10 });
 
-    expect(usage.openSession("pre_review", { budgetUsd: 2 }).budgetLeft()).toBe(
-      1,
-    );
+    expect(
+      usage.openSession("pre_review", { cap: { budgetUsd: 2 } }).budgetLeft(),
+    ).toBe(1);
   });
 
   test("takes the cost the secondary session already used out of its cap", () => {
@@ -341,27 +357,47 @@ describe("createRunUsage with the cap of a secondary session", () => {
       budgetUsd: 10,
     });
 
-    expect(usage.openSession("pre_review", { budgetUsd: 2 }).budgetLeft()).toBe(
-      1.5,
-    );
+    expect(
+      usage.openSession("pre_review", { cap: { budgetUsd: 2 } }).budgetLeft(),
+    ).toBe(1.5);
   });
 
-  test("fails when the secondary session used up its own budget", () => {
+  test("throws the cap error when the secondary session used up its own budget", () => {
     const { usage } = setup({ budgetUsd: 10 });
-    const review = usage.openSession("pre_review", { budgetUsd: 0.5 });
+    const review = usage.openSession("pre_review", { cap: { budgetUsd: 0.5 } });
     review.addAgent(outcome(0.5, 0));
 
-    expect(() => review.budgetLeft()).toThrow(
-      new RunFailure(
-        "budget_exceeded",
+    expect(thrown(() => review.budgetLeft())).toEqual(
+      new SessionCapReached(
+        "pre_review",
+        "budget",
         "used up the budget of $0.5 for the pre_review session",
       ),
     );
   });
 
+  test("tells the budget cap apart from the failure of the run", () => {
+    const { usage } = setup({ budgetUsd: 10 });
+    const review = usage.openSession("pre_review", { cap: { budgetUsd: 0.5 } });
+    review.addAgent(outcome(0.5, 0));
+
+    expect(thrown(() => review.budgetLeft())).toBeInstanceOf(SessionCapReached);
+  });
+
+  test("names the role and the limit in the budget cap error", () => {
+    const { usage } = setup({ budgetUsd: 10 });
+    const review = usage.openSession("pre_review", { cap: { budgetUsd: 0.5 } });
+    review.addAgent(outcome(0.5, 0));
+
+    expect(thrown(() => review.budgetLeft())).toMatchObject({
+      role: "pre_review",
+      limit: "budget",
+    });
+  });
+
   test("lets the main session go on when a secondary session used up its own budget", () => {
     const { usage } = setup({ budgetUsd: 10 });
-    const review = usage.openSession("pre_review", { budgetUsd: 0.5 });
+    const review = usage.openSession("pre_review", { cap: { budgetUsd: 0.5 } });
     review.addAgent(outcome(0.5, 0));
 
     expect(usage.budgetLeft()).toBe(9.5);
@@ -370,9 +406,11 @@ describe("createRunUsage with the cap of a secondary session", () => {
   test("fails with the budget of the run before the cap when the run used it up", () => {
     const { usage } = setup({ run: { costUsd: 10 }, budgetUsd: 10 });
 
-    expect(() =>
-      usage.openSession("pre_review", { budgetUsd: 2 }).budgetLeft(),
-    ).toThrow(new RunFailure("budget_exceeded", "used up the budget of $10"));
+    expect(
+      thrown(() =>
+        usage.openSession("pre_review", { cap: { budgetUsd: 2 } }).budgetLeft(),
+      ),
+    ).toBeInstanceOf(RunFailure);
   });
 
   test("leaves the time of the run when there is no cap", () => {
@@ -384,9 +422,9 @@ describe("createRunUsage with the cap of a secondary session", () => {
   test("leaves the time of the cap when the cap is smaller than what the run has left", () => {
     const { usage } = setup({ timeLimitMinutes: 60 });
 
-    expect(usage.openSession("pre_review", { timeMs: 90_000 }).timeLeft()).toBe(
-      90_000,
-    );
+    expect(
+      usage.openSession("pre_review", { cap: { timeMs: 90_000 } }).timeLeft(),
+    ).toBe(90_000);
   });
 
   test("leaves the time of the run when it is smaller than the cap", () => {
@@ -396,34 +434,36 @@ describe("createRunUsage with the cap of a secondary session", () => {
     });
 
     expect(
-      usage.openSession("pre_review", { timeMs: 5 * MS_PER_MINUTE }).timeLeft(),
+      usage
+        .openSession("pre_review", { cap: { timeMs: 5 * MS_PER_MINUTE } })
+        .timeLeft(),
     ).toBe(MS_PER_MINUTE);
   });
 
   test("takes the time the secondary session already used out of its cap", () => {
     const { usage } = setup({ sessions: [REVIEW_SESSION] });
 
-    expect(usage.openSession("pre_review", { timeMs: 10_000 }).timeLeft()).toBe(
-      7000,
-    );
+    expect(
+      usage.openSession("pre_review", { cap: { timeMs: 10_000 } }).timeLeft(),
+    ).toBe(7000);
   });
 
-  test("fails when the secondary session used up its own time", () => {
+  test("throws the cap error when the secondary session used up its own time", () => {
     const { usage } = setup();
-    const review = usage.openSession("pre_review", { timeMs: 1000 });
+    const review = usage.openSession("pre_review", { cap: { timeMs: 1000 } });
     review.addAgent(outcome(0, 1000));
 
-    expect(() => review.timeLeft()).toThrow(
-      new RunFailure(
-        "time_exceeded",
-        "used up the time limit of 1000 ms for the pre_review session",
-      ),
-    );
+    expect(thrown(() => review.timeLeft())).toMatchObject({
+      name: "SessionCapReached",
+      role: "pre_review",
+      limit: "time",
+      message: "used up the time limit of 1000 ms for the pre_review session",
+    });
   });
 
   test("lets the main session go on when a secondary session used up its own time", () => {
     const { usage } = setup({ timeLimitMinutes: 60 });
-    const review = usage.openSession("pre_review", { timeMs: 1000 });
+    const review = usage.openSession("pre_review", { cap: { timeMs: 1000 } });
     review.addAgent(outcome(0, 1000));
 
     expect(usage.timeLeft()).toBe(60 * MS_PER_MINUTE - 1000);
@@ -436,9 +476,231 @@ describe("createRunUsage with the cap of a secondary session", () => {
     });
 
     expect(() =>
-      usage.openSession("pre_review", { timeMs: 1000 }).timeLeft(),
+      usage.openSession("pre_review", { cap: { timeMs: 1000 } }).timeLeft(),
     ).toThrow(
       new RunFailure("time_exceeded", "used up the time limit of 60 minutes"),
     );
+  });
+});
+
+describe("createRunUsage when a secondary session starts fresh", () => {
+  const SPENT: RunSession = {
+    ...REVIEW_SESSION,
+    costUsd: 0.4,
+    settledCostUsd: 0,
+    activeMs: 3000,
+  };
+
+  test("drops the id of the session", () => {
+    const { usage } = setup({ sessions: [SPENT] });
+
+    expect(
+      usage.openSession("pre_review", { fresh: true }).sessionId(),
+    ).toBeNull();
+  });
+
+  test("continues the session when not asked to start fresh", () => {
+    const { usage } = setup({ sessions: [SPENT] });
+
+    expect(usage.openSession("pre_review", {}).sessionId()).toBe(
+      "review-session",
+    );
+  });
+
+  test("moves the cost spent so far to the settled cost", () => {
+    const { usage, runSessions } = setup({ sessions: [SPENT] });
+
+    usage.openSession("pre_review", { fresh: true });
+
+    expect(runSessions.rows()).toEqual([
+      { ...SPENT, sessionId: null, settledCostUsd: 0.4 },
+    ]);
+  });
+
+  test("adds the total of the new session to the settled cost", () => {
+    const { usage, runSessions } = setup({
+      run: { costUsd: 0.4, activeMs: 3000 },
+      sessions: [SPENT],
+    });
+    const review = usage.openSession("pre_review", { fresh: true });
+
+    review.addAgent(outcome(0.3, 1000));
+
+    expect(runSessions.rows()).toEqual([
+      {
+        ...SPENT,
+        sessionId: null,
+        costUsd: 0.7,
+        settledCostUsd: 0.4,
+        activeMs: 4000,
+      },
+    ]);
+  });
+
+  test("writes the cost of both sessions to the run", () => {
+    const { usage, updates } = setup({
+      run: { costUsd: 1.4, activeMs: 3000 },
+      sessions: [SPENT],
+    });
+    const review = usage.openSession("pre_review", { fresh: true });
+
+    review.addAgent(outcome(0.3, 1000));
+
+    expect(updates[0]?.costUsd).toBeCloseTo(1.7, 10);
+  });
+
+  test("replaces only the share of the new session when it reports a total again", () => {
+    const { usage, runSessions } = setup({ sessions: [SPENT] });
+    const review = usage.openSession("pre_review", { fresh: true });
+    review.addAgent(outcome(0.3, 1000));
+
+    review.addAgent(outcome(0.5, 1000));
+
+    expect(runSessions.rows()[0]?.costUsd).toBe(0.9);
+  });
+
+  test("keeps the cost when the new session reports no total", () => {
+    const { usage, runSessions } = setup({ sessions: [SPENT] });
+    const review = usage.openSession("pre_review", { fresh: true });
+
+    review.addAgent(outcome(null, 1000));
+
+    expect(runSessions.rows()[0]?.costUsd).toBe(0.4);
+  });
+
+  test("counts the settled cost against the cap of the role", () => {
+    const { usage } = setup({
+      run: { costUsd: 0.4 },
+      sessions: [SPENT],
+      budgetUsd: 10,
+    });
+    const review = usage.openSession("pre_review", {
+      fresh: true,
+      cap: { budgetUsd: 1 },
+    });
+    review.addAgent(outcome(0.3, 0));
+
+    expect(review.budgetLeft()).toBeCloseTo(0.3, 10);
+  });
+
+  test("counts the time spent so far against the cap of the role", () => {
+    const { usage } = setup({ sessions: [SPENT] });
+
+    expect(
+      usage
+        .openSession("pre_review", { fresh: true, cap: { timeMs: 10_000 } })
+        .timeLeft(),
+    ).toBe(7000);
+  });
+
+  test("writes nothing when the role has no session yet", () => {
+    const { usage, runSessions } = setup();
+
+    usage.openSession("pre_review", { fresh: true });
+
+    expect(runSessions.rows()).toEqual([]);
+  });
+
+  test("leaves the session id of the main session alone", () => {
+    const { usage } = setup({
+      run: { sessionId: "main-session" },
+      sessions: [SPENT],
+    });
+
+    usage.openSession("pre_review", { fresh: true });
+
+    expect(usage.sessionId()).toBe("main-session");
+  });
+});
+
+describe("createRunUsage telling which limit stopped a launch", () => {
+  test("blames the cap when the budget handed over was the cap", () => {
+    const { usage } = setup({ budgetUsd: 10 });
+    const review = usage.openSession("pre_review", { cap: { budgetUsd: 2 } });
+    review.budgetLeft();
+
+    expect(review.capReached("budget")).toMatchObject({
+      role: "pre_review",
+      limit: "budget",
+    });
+  });
+
+  test("blames the run when the budget handed over was what the run had left", () => {
+    const { usage } = setup({ run: { costUsd: 9 }, budgetUsd: 10 });
+    const review = usage.openSession("pre_review", { cap: { budgetUsd: 2 } });
+    review.budgetLeft();
+
+    expect(review.capReached("budget")).toBeUndefined();
+  });
+
+  test("blames the cap when the time handed over was the cap", () => {
+    const { usage } = setup();
+    const review = usage.openSession("pre_review", { cap: { timeMs: 5000 } });
+    review.timeLeft();
+
+    expect(review.capReached("time")).toMatchObject({
+      role: "pre_review",
+      limit: "time",
+    });
+  });
+
+  test("blames the run when the time handed over was what the run had left", () => {
+    const { usage } = setup({
+      run: { activeMs: 59 * MS_PER_MINUTE },
+      timeLimitMinutes: 60,
+    });
+    const review = usage.openSession("pre_review", {
+      cap: { timeMs: 5 * MS_PER_MINUTE },
+    });
+    review.timeLeft();
+
+    expect(review.capReached("time")).toBeUndefined();
+  });
+
+  test("blames nobody when the secondary session has no cap", () => {
+    const { usage } = setup();
+    const review = usage.openSession("pre_review");
+    review.budgetLeft();
+
+    expect(review.capReached("budget")).toBeUndefined();
+  });
+
+  test("blames the run for the main session", () => {
+    const { usage } = setup();
+    usage.budgetLeft();
+
+    expect(usage.capReached("budget")).toBeUndefined();
+  });
+});
+
+describe("createRunUsage with a cap that is not a number", () => {
+  test.each([
+    ["not a number budget", { budgetUsd: Number.NaN }],
+    ["infinite budget", { budgetUsd: Number.POSITIVE_INFINITY }],
+    ["not a number time", { timeMs: Number.NaN }],
+    ["infinite time", { timeMs: Number.POSITIVE_INFINITY }],
+  ])("refuses to open the session (%s)", (_case, cap) => {
+    const { usage } = setup();
+
+    expect(() => usage.openSession("pre_review", { cap })).toThrow(
+      "of a session cap must be a finite number",
+    );
+  });
+});
+
+describe("createRunUsage reading back a run with a secondary session", () => {
+  // 主のセッションの分は、費用から、ほかのセッションの合計を引いて求める。引き算の丸めは、浮動小数点の1桁を超えない。
+  test("writes a total that differs from the stored one by no more than the rounding of the subtraction", () => {
+    const stored = 0.1 + 0.2;
+    const { usage, updates } = setup({
+      run: { costUsd: stored },
+      sessions: [{ ...REVIEW_SESSION, costUsd: 0.2 }],
+    });
+
+    usage.addAgent(outcome(null, 0));
+
+    expect(
+      Math.abs((updates[0]?.costUsd ?? Number.NaN) - stored),
+    ).toBeLessThanOrEqual(Number.EPSILON);
   });
 });

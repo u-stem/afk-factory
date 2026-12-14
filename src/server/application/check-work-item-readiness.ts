@@ -217,7 +217,7 @@ async function judge(
       cwd: space.dir,
       prompt: readinessPrompt(subject, () => deps.ids.generate()),
       extensionDir: extensions.dir,
-      // 道具を1つも渡さない起動には、MCP サーバーも渡さない。実行の答えを書かせる起動(`createAgentSession` の `answer`)と同じである。
+      // 道具を1つも渡さない起動には、MCP サーバーも渡さない。実行の答えを書かせる起動(`AgentSession` の `answer`)と同じである。
       expected: { ...extensions.expected, tools: [], mcpServers: [] },
       budgetUsd: READINESS_LIMITS.budgetUsd,
       timeoutMs: READINESS_LIMITS.timeoutMs,

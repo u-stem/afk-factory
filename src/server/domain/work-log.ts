@@ -12,13 +12,17 @@ import {
 /** 答えを書かせる起動(修正の実行の、依頼の中身ごとの答え)の、起動の名前。実行の段階ではない。 */
 export const REPLYING_LAUNCH = "replying";
 
+/** PR を作る前に、新しいセッションで差分をレビューさせる起動(`pre_review` の役割のセッション)の、起動の名前。実行の段階ではない。 */
+export const PRE_REVIEWING_LAUNCH = "pre_reviewing";
+
 /**
  * 起動の名前。作業ログの区切りの見出しになる。
  *
- * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`)である。
+ * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`、`PRE_REVIEWING_LAUNCH`)である。
  * 実行の段階の並び(`RUN_PHASES`)は増やさない。段階は、状況のタブと `afkctl show` の段階の行の元で、起動の名前とは別である。
  */
-export type LaunchLabel = RunPhase | typeof REPLYING_LAUNCH;
+export type LaunchLabel =
+  RunPhase | typeof REPLYING_LAUNCH | typeof PRE_REVIEWING_LAUNCH;
 
 /**
  * 値が `LaunchLabel` かを答える。
@@ -26,7 +30,11 @@ export type LaunchLabel = RunPhase | typeof REPLYING_LAUNCH;
  * @param value 起動の印から読んだ文字列。
  */
 export function isLaunchLabel(value: string): value is LaunchLabel {
-  return value === REPLYING_LAUNCH || isRunPhase(value);
+  return (
+    value === REPLYING_LAUNCH ||
+    value === PRE_REVIEWING_LAUNCH ||
+    isRunPhase(value)
+  );
 }
 
 /**
