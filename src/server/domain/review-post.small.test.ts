@@ -104,6 +104,7 @@ function post(overrides: Partial<ReviewPost>): ReviewPost {
     attempts: 1,
     url: null,
     draft: false,
+    headMoved: null,
     status: null,
     updatedAt: new Date(NOW.getTime() - REVIEW_POST_RETRY_DELAY_MS),
     ...overrides,

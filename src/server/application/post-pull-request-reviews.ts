@@ -715,6 +715,7 @@ export function createPostPullRequestReviews(deps: {
       { reviewId: review.reviewId, postId },
       deps.clock.now(),
       inline,
+      moved,
     );
     if (begun.kind === "repository_unregistered") {
       settle(review, postId, "skipped", "repository_unregistered");

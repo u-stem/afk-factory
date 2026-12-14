@@ -50,6 +50,7 @@ const SKIPPED: ReviewPost = {
   attempts: 0,
   url: null,
   draft: false,
+  headMoved: null,
   status: null,
   updatedAt: NOW,
 };

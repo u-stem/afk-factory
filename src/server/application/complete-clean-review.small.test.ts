@@ -14,7 +14,11 @@ import type {
   ReviewFinding,
   ReviewReport,
 } from "@/server/domain/pull-request-review";
-import type { ReviewPost, ReviewPostState } from "@/server/domain/review-post";
+import {
+  REVIEW_POST_WINDOW_MS,
+  type ReviewPost,
+  type ReviewPostState,
+} from "@/server/domain/review-post";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-14T09:00:00.000Z");
@@ -111,13 +115,17 @@ function run(overrides: Partial<Run> = {}): Run {
   };
 }
 
-function postOf(state: ReviewPostState): ReviewPost {
+function postOf(
+  state: ReviewPostState,
+  extra: Pick<Options, "postReason" | "headMoved"> = {},
+): ReviewPost {
   return {
     state,
-    reason: null,
+    reason: extra.postReason ?? null,
     attempts: 1,
     url: null,
     draft: state === "posted_draft",
+    headMoved: "headMoved" in extra ? (extra.headMoved ?? null) : false,
     status: null,
     updatedAt: NOW,
   };
@@ -159,8 +167,16 @@ const TARGET: PullRequestTarget = {
 type Options = {
   readonly item?: WorkItem | undefined;
   readonly runs?: readonly Run[];
-  /** 最新の実行(`run-1`)の投稿の状態。省くと送った(`posted`)。null は、投稿の記録がない。 */
+  /** 実行 `run-1` の投稿の状態。省くと送った(`posted`)。null は、投稿の記録がない。 */
   readonly post?: ReviewPostState | null;
+  /** 投稿の理由。省くと理由なし。 */
+  readonly postReason?: ReviewPost["reason"];
+  /** 投稿の記録の、先頭が動いたか。省くと、動いていない(false)。 */
+  readonly headMoved?: boolean | null;
+  /** 実行ごとの投稿の状態。渡した実行の分は、`post` より優先する。 */
+  readonly postsOf?: Readonly<Record<string, ReviewPostState | null>>;
+  /** 今の時刻。省くと `NOW`。 */
+  readonly now?: Date;
   readonly target?: PullRequestTarget | undefined;
   readonly wait?: FindingFixWait | null;
   readonly settings?: Partial<FactorySettings>;
@@ -195,12 +211,18 @@ function setUp(options: Options = {}) {
     },
     posts: {
       listByWorkItem: () =>
-        new Map([
-          [
-            "run-1",
-            viewOf(post === null || post === undefined ? null : postOf(post)),
-          ],
-        ]),
+        new Map(
+          Object.entries({ "run-1": post, ...options.postsOf }).map(
+            ([runId, state]) => [
+              runId,
+              viewOf(
+                state === null || state === undefined
+                  ? null
+                  : postOf(state, options),
+              ),
+            ],
+          ),
+        ),
     },
     findingFixes: { waitOf: () => options.wait ?? null },
     settings: {
@@ -211,7 +233,7 @@ function setUp(options: Options = {}) {
         ...options.settings,
       }),
     },
-    clock: { now: () => NOW },
+    clock: { now: () => options.now ?? NOW },
     log: (message) => logs.push(message),
     onError: (error) => errors.push(error),
   });
@@ -302,6 +324,18 @@ describe("complete", () => {
       { target: { ...TARGET, rereviewPending: "reply" } },
     ],
     ["findings that are being fixed", { wait: "fix_running" }],
+    ["a post written after the head had moved", { headMoved: true }],
+    [
+      "a post that does not say whether the head had moved",
+      { headMoved: null },
+    ],
+    [
+      "an older run that was posted while the newest run has no post",
+      {
+        runs: [run({ id: "run-2" }), run({ id: "run-1" })],
+        postsOf: { "run-1": "posted", "run-2": null },
+      },
+    ],
   ])("does not finish %s", (_case, options) => {
     const { completion, finishes } = setUp(options);
 
@@ -359,6 +393,58 @@ describe("awaitsPost", () => {
     ],
   ])("is false for a clean review with %s", (_case, options) => {
     const { completion } = setUp({ ...options });
+
+    expect(completion.awaitsPost("item-1")).toBe(false);
+  });
+
+  test("is false for a post that stopped checking whether it was written", () => {
+    const { completion } = setUp({
+      post: "unknown",
+      postReason: "unknown_expired",
+    });
+
+    expect(completion.awaitsPost("item-1")).toBe(false);
+  });
+
+  test("is true for a review without a record inside the window", () => {
+    const { completion } = setUp({
+      post: null,
+      now: new Date(NOW.getTime() + REVIEW_POST_WINDOW_MS - 1),
+    });
+
+    expect(completion.awaitsPost("item-1")).toBe(true);
+  });
+
+  test.each<[string, Options]>([
+    ["no post record", { post: null }],
+    ["a post that is being written", { post: "posting" }],
+    ["a post whose outcome is unknown", { post: "unknown" }],
+  ])(
+    "is false for a clean review with %s after the window",
+    (_case, options) => {
+      const { completion } = setUp({
+        ...options,
+        now: new Date(NOW.getTime() + REVIEW_POST_WINDOW_MS),
+      });
+
+      expect(completion.awaitsPost("item-1")).toBe(false);
+    },
+  );
+
+  test("is false for a run that has no finish time", () => {
+    const { completion } = setUp({
+      post: null,
+      runs: [run({ finishedAt: null })],
+    });
+
+    expect(completion.awaitsPost("item-1")).toBe(false);
+  });
+
+  test.each<[string, boolean | null]>([
+    ["had moved", true],
+    ["is not known", null],
+  ])("is false for a post written when the head %s", (_case, headMoved) => {
+    const { completion } = setUp({ post: "posting", headMoved });
 
     expect(completion.awaitsPost("item-1")).toBe(false);
   });

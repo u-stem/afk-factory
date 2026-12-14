@@ -1631,6 +1631,30 @@ describe("reading failures", () => {
 });
 
 describe("a pull request that moved after the review", () => {
+  function headMoved(): boolean | null | undefined {
+    return createSqliteReviewPostStore(db).listByWorkItem("item-1").get("run-1")
+      ?.post?.headMoved;
+  }
+
+  test("records that the head had moved when the post is written", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+
+    await run();
+
+    expect(headMoved()).toBe(true);
+  });
+
+  test("records that the head had not moved when the post is written", async () => {
+    addReview();
+    const { run } = setUp();
+
+    await run();
+
+    expect(headMoved()).toBe(false);
+  });
+
   test("says so in the body, still points at the reviewed commit, and writes the findings as text", async () => {
     addReview("1", { report: report({ findings: [FINDING] }) });
     const { world, run } = setUp();
@@ -1969,6 +1993,26 @@ describe("the pending review of the user", () => {
   });
 });
 
+// 完了にする関数を、本物の保存先でつなぐ。
+function wireCompletion(world: World) {
+  const item = createSqliteWorkItemRepository(db);
+  const completion = createCleanReviewCompletion({
+    workItems: item,
+    runs: createSqliteRunRepository(db),
+    pullRequests: createSqlitePullRequestIntakeStore(db),
+    posts: createSqliteReviewPostStore(db),
+    findingFixes: { waitOf: () => null },
+    settings: { get: () => world.settings },
+    clock: { now: () => world.now },
+    log: () => {},
+    onError: (error) => {
+      throw error;
+    },
+  });
+  world.alsoComplete = completion.complete;
+  return { item, completion };
+}
+
 describe("the completion of a clean review", () => {
   test("is asked for once the review is sent", async () => {
     addReview();
@@ -2114,26 +2158,6 @@ describe("the completion of a clean review", () => {
     expect(world.completions).toEqual([]);
   });
 
-  // 完了にする関数を、本物の保存先でつなぐ。
-  function wireCompletion(world: World) {
-    const item = createSqliteWorkItemRepository(db);
-    const completion = createCleanReviewCompletion({
-      workItems: item,
-      runs: createSqliteRunRepository(db),
-      pullRequests: createSqlitePullRequestIntakeStore(db),
-      posts: createSqliteReviewPostStore(db),
-      findingFixes: { waitOf: () => null },
-      settings: { get: () => world.settings },
-      clock: { now: () => world.now },
-      log: () => {},
-      onError: (error) => {
-        throw error;
-      },
-    });
-    world.alsoComplete = completion.complete;
-    return { item, completion };
-  }
-
   test("finishes the item as the factory when it is wired to the real completion", async () => {
     addReview();
     const { world, run } = setUp();
@@ -2148,6 +2172,145 @@ describe("the completion of a clean review", () => {
       "done",
       { from: "reported", to: "done", reason: "review_clean", runId: "run-1" },
     ]);
+  });
+
+  test("keeps the item waiting for a person when the head had moved at the post", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    const { item } = wireCompletion(world);
+
+    await run();
+
+    expect(item.findById("item-1")?.status).toBe("reported");
+  });
+
+  test("keeps the item waiting for a person when a result that was not known is found after the head had moved", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    const { item } = wireCompletion(world);
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect([state(), item.findById("item-1")?.status]).toEqual([
+      "posted",
+      "reported",
+    ]);
+  });
+
+  test("finishes the item when a result that was not known is found after the head had not moved", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    const { item } = wireCompletion(world);
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect(item.findById("item-1")?.status).toBe("done");
+  });
+
+  // 下書きを書いた後に、利用者が送ったと読み戻す世界。
+  async function draftSent(moved: boolean) {
+    addReview();
+    const setup = setUp();
+    const { world, run } = setup;
+    world.settings = { ...world.settings, reviewDraft: "all" };
+    if (moved) {
+      world.snapshot = () => ({
+        ok: true,
+        value: snapshot({ headSha: MOVED }),
+      });
+    }
+    const wired = wireCompletion(world);
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_77",
+            databaseId: 77,
+            state: "COMMENTED",
+            body: "text",
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    world.now = new Date(START.getTime() + 16 * 60 * 1000);
+    await run();
+    return wired.item.findById("item-1")?.status;
+  }
+
+  test("finishes the item when the user sent a draft that was written with the head not moved", async () => {
+    expect(await draftSent(false)).toBe("done");
+  });
+
+  test("keeps the item waiting for a person when the user sent a draft that was written after the head had moved", async () => {
+    expect(await draftSent(true)).toBe("reported");
+  });
+
+  test("keeps the item waiting for a person when the post does not say whether the head had moved", async () => {
+    addReview();
+    const { world, run } = setUp();
+    const { item } = wireCompletion(world);
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    db.run(sql`UPDATE pull_request_review_posts SET head_moved = NULL`);
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+
+    await run();
+
+    expect(item.findById("item-1")?.status).toBe("reported");
   });
 
   test("records the factory as the one that moved the item", async () => {
@@ -3325,6 +3488,16 @@ describe("a post that a human asked for", () => {
   }
 
   const ASKED = new Date(START.getTime() - 60_000);
+
+  test("finishes a clean review that a person asked for while the posting is off", async () => {
+    addReview("1", { requestedAt: ASKED });
+    const { world, run } = postingOff(setUp());
+    const { item } = wireCompletion(world);
+
+    await run();
+
+    expect(item.findById("item-1")?.status).toBe("done");
+  });
 
   test("writes the review while the posting is off", async () => {
     addReview("1", { requestedAt: ASKED });

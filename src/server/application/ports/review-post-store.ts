@@ -235,11 +235,13 @@ export interface ReviewPostStore {
    * @param target 書く対象。
    * @param at 今の時刻。
    * @param inline GitHub に渡す行のコメントが、どの指摘のものかの控え。渡す順に並べる。省くか空なら、控えを持たない。試し直すときは、書き換える。
+   * @param headMoved 書く直前の PR の先頭が、レビューした版から動いていたか。記録に書く。試し直すときは、書き換える。省くと、分からないものとして書く(null)。
    */
   begin(
     target: PostTarget,
     at: Date,
     inline?: readonly InlineFinding[],
+    headMoved?: boolean,
   ): BeginResult;
 
   /**

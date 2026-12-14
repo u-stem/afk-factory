@@ -206,6 +206,8 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  // 指摘の修正の待ちを読んだ、項目の ID。
+  const waitOfReads: string[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
@@ -328,8 +330,12 @@ function setUp(options: Options = {}) {
     },
     control: { hasActive: () => options.active ?? false },
     findingFixes: {
-      waitOf: ({ runId }) =>
-        runId === null ? null : (options.findingFixWaits?.[runId] ?? null),
+      waitOf: ({ id, runId }) => {
+        waitOfReads.push(id);
+        return runId === null
+          ? null
+          : (options.findingFixWaits?.[runId] ?? null);
+      },
     },
     cleanReviews: {
       awaitsPost: (workItemId) =>
@@ -346,7 +352,7 @@ function setUp(options: Options = {}) {
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
-  return { getFactory, loginTimeouts, clock, login, reads };
+  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads };
 }
 
 /** 答えを返した後の、後片付け(答えの記録)まで進める。 */
@@ -737,6 +743,22 @@ describe("createGetFactory", () => {
     });
 
     expect((await getFactory()).attention).toEqual([]);
+  });
+
+  test("does not read the wait for the fix of a review that waits for its post", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory, waitOfReads } = setUp({
+      reportedRuns: [reported],
+      cleanReviewsAwaitingPost: ["item-1"],
+    });
+
+    await getFactory();
+
+    expect(waitOfReads).toEqual([]);
   });
 
   test("lists the other reported item next to a review that waits for its post", async () => {
