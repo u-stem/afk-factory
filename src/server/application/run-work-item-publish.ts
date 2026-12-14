@@ -753,12 +753,14 @@ export function riskOf(
  * 選んだ値は、実行には書かない。実行が決めた値だけを、実行に残す。
  *
  * @param context 修正の実行。
+ * @param originRunId PR を作った実行の ID。
  * @returns 前の実行の危険度。なければ undefined。
  */
-export function carriedRisk(context: RunContext): RiskAssessment | undefined {
+export function carriedRisk(
+  context: RunContext,
+  originRunId: string,
+): RiskAssessment | undefined {
   const { deps, run } = context;
-  const originRunId = run.originRunId;
-  if (originRunId === null) return undefined;
   return (
     deps.runs
       .listByWorkItem(run.workItemId)

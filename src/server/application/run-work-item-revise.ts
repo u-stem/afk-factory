@@ -684,7 +684,11 @@ export async function reviseWork(
   const replied = await recordEntryReplies(context, requestOf(context), true, {
     current: copies[0] ?? null,
   });
-  await publishRevision(context, verified, { copies, prBody: replied.prBody });
+  await publishRevision(context, verified, {
+    originRunId,
+    copies,
+    prBody: replied.prBody,
+  });
 }
 
 // 作業ツリーが手つかずか。コミットがないと分かった後に、コミットしていない変更がなく、ブランチの先頭が範囲の起点のままかを見る。
@@ -834,12 +838,13 @@ async function readyProse(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
+ * @param body 本文の書き直し。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
  */
 async function publishRevision(
   context: RunContext,
   verified: Verified,
   body: {
+    readonly originRunId: string;
     readonly copies: readonly string[];
     readonly prBody: string | undefined;
   },
@@ -920,7 +925,7 @@ async function publishRevision(
   // 危険度は、要約と同じ差分から決める。衝突の解消の実行と、差分を読めなかった実行は、決めない。
   // 決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
   const risk = riskOf(context, summary);
-  const shownRisk = risk ?? carriedRisk(context);
+  const shownRisk = risk ?? carriedRisk(context, body.originRunId);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
