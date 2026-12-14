@@ -3,7 +3,9 @@ import {
   FACTORY_POST_MARKER,
   type GithubCommentKind,
 } from "@/server/domain/github-comment";
+import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
+import { findingHeadline } from "@/server/domain/review-post";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 
 const REPLY_POST_STATES = [
@@ -286,6 +288,29 @@ function shortCommit(sha: string): string | undefined {
 }
 
 /**
+ * 答えの種類ごとに決まる、返信の枠の1行を作る。
+ *
+ * @param kind 答えの種類。
+ * @param commitSha この実行が push したコミット。push していなければ null。
+ * @returns 枠の1行。`fix` なのに、使えるコミットがなければ undefined。
+ */
+export function replyHead(
+  kind: ChangeRequestReplyKind,
+  commitSha: string | null,
+): string | undefined {
+  switch (kind) {
+    case "answer":
+      return ANSWER_LINE;
+    case "decline":
+      return DECLINE_LINE;
+    case "fix": {
+      const sha = commitSha === null ? undefined : shortCommit(commitSha);
+      return sha === undefined ? undefined : `\`${sha}\` で対応しました。`;
+    }
+  }
+}
+
+/**
  * 返信のコメントの全文を作る。1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `REPLY_FOOTER` である。
  *
  * 枠は、ファクトリーが決める。名前や宛先は入れない。
@@ -303,19 +328,7 @@ export function composeReply(input: {
   readonly replyLink: string | null;
   readonly body: string;
 }): string | undefined {
-  const head = (() => {
-    switch (input.kind) {
-      case "answer":
-        return ANSWER_LINE;
-      case "decline":
-        return DECLINE_LINE;
-      case "fix": {
-        const sha =
-          input.commitSha === null ? undefined : shortCommit(input.commitSha);
-        return sha === undefined ? undefined : `\`${sha}\` で対応しました。`;
-      }
-    }
-  })();
+  const head = replyHead(input.kind, input.commitSha);
   if (head === undefined) return undefined;
   const lines = [FACTORY_POST_MARKER, head];
   if (input.replyLink !== null) lines.push(`返信先: ${input.replyLink}`);
@@ -324,6 +337,98 @@ export function composeReply(input: {
     ...(input.body === "" ? [] : [input.body]),
     REPLY_FOOTER,
   ].join("\n\n");
+}
+
+/**
+ * レビューの本文に書いた指摘への、答え1件。題と本文は、呼ぶ側が書く文にしたもの(`PostTextPreparer.prepare`)である。
+ */
+export type FindingAnswer = {
+  /** 指摘の中身の ID。 */
+  readonly id: string;
+  readonly label: ReviewFinding["label"];
+  /** 題。1行の文(`inline`)にしたもの。 */
+  readonly title: string;
+  /** 答えの種類ごとの枠の1行(`replyHead`)。 */
+  readonly head: string;
+  readonly body: string;
+};
+
+// 本文に書いた指摘への返信の、枠の2行目。
+const FINDING_ANSWERS_LINE = "レビューの本文に書いた指摘に答えます。";
+
+/**
+ * PR の会話の1つのコメントの長さの上限(UTF-16 の単位の数)。GitHub の上限(65536)より小さくする。
+ *
+ * 本文に書いた指摘への返信は、これを超えるときだけ、複数のコメントに分ける(`packFindingAnswers`)。
+ */
+export const REPLY_COMMENT_MAX_LENGTH = 60_000;
+
+/**
+ * レビューの本文に書いた指摘への答えを、1つのコメントにまとめた全文を作る。
+ *
+ * 1行目は、いつも `FACTORY_POST_MARKER`、最後の行は、いつも `REPLY_FOOTER` である。
+ * 2行目は決まった文で、`reviewLink` があれば、3行目に「返信先」の行を足す。
+ * 答えは、渡した順に並べる。1件ごとに、指摘の1行目(`findingHeadline`)、答えの種類の枠の行、空行、本文を書く。
+ * 本文が空なら、空行も本文も書かない。
+ *
+ * @param input `reviewLink` は、書いたレビューの URL。`replyLink` が作ったものだけを渡す。`answers` は、答え。
+ */
+export function composeFindingAnswers(input: {
+  readonly reviewLink: string | null;
+  readonly answers: readonly FindingAnswer[];
+}): string {
+  const frame = [FACTORY_POST_MARKER, FINDING_ANSWERS_LINE];
+  if (input.reviewLink !== null) frame.push(`返信先: ${input.reviewLink}`);
+  return [
+    frame.join("\n"),
+    ...input.answers.map((answer) =>
+      [
+        findingHeadline(answer.label, answer.title),
+        answer.head,
+        ...(answer.body === "" ? [] : ["", answer.body]),
+      ].join("\n"),
+    ),
+    REPLY_FOOTER,
+  ].join("\n\n");
+}
+
+/**
+ * 答えを、長さの上限(`REPLY_COMMENT_MAX_LENGTH`)に収まる、少ない数のコメントに分ける。
+ *
+ * 渡した順に、先頭から詰める。次の答えを足すと、上限を超えるときに、次のコメントを始める。
+ * 1件だけで上限を超える答えは、そのまま1件のコメントにする。
+ *
+ * @param input `composeFindingAnswers` と同じ。
+ * @returns コメントの全文と、そこに入れた答えの ID。答えがなければ空。
+ */
+export function packFindingAnswers(input: {
+  readonly reviewLink: string | null;
+  readonly answers: readonly FindingAnswer[];
+}): readonly { readonly text: string; readonly ids: readonly string[] }[] {
+  const comments: { text: string; ids: string[] }[] = [];
+  let current: FindingAnswer[] = [];
+  const flush = (): void => {
+    if (current.length === 0) return;
+    comments.push({
+      text: composeFindingAnswers({ ...input, answers: current }),
+      ids: current.map((answer) => answer.id),
+    });
+  };
+  for (const answer of input.answers) {
+    const grown = [...current, answer];
+    if (
+      current.length > 0 &&
+      composeFindingAnswers({ ...input, answers: grown }).length >
+        REPLY_COMMENT_MAX_LENGTH
+    ) {
+      flush();
+      current = [answer];
+    } else {
+      current = grown;
+    }
+  }
+  flush();
+  return comments;
 }
 
 /**

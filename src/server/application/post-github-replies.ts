@@ -6,6 +6,7 @@ import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
 import type { PostTextPreparer } from "@/server/application/ports/post-text-preparer";
 import type {
+  PostableBodyFinding,
   PostableEntry,
   PostableFinding,
   PostableRequest,
@@ -24,7 +25,10 @@ import {
   canRetryResolve,
   composeReply,
   FAILURE_NOTICE,
+  type FindingAnswer,
+  packFindingAnswers,
   POST_WINDOW_MS,
+  replyHead,
   replyLink,
   type ReplyPost,
   type ReplyPostReason,
@@ -83,12 +87,19 @@ type FindingJob = {
   readonly reply: Reply;
   readonly replyOpen: boolean;
 };
-type Job = EntryJob | NoticeJob | FindingJob;
+// レビューの本文に書いた指摘への返信。スレッドを持たないので、解決はない。同じレビューの指摘は、PR の会話の1つのコメントにまとめて書く。
+type BodyJob = {
+  readonly target: PostTarget;
+  readonly bodyFinding: PostableBodyFinding;
+  readonly reply: Reply;
+};
+type Job = EntryJob | NoticeJob | FindingJob | BodyJob;
 // 依頼ごとに、知らせ(失敗か中止の実行)か、中身ごとの返信(成功した実行)のどちらかだけが入る。
 type Plan = {
   readonly notices: readonly NoticeJob[];
   readonly entries: readonly EntryJob[];
   readonly findings: readonly FindingJob[];
+  readonly bodyFindings: readonly BodyJob[];
 };
 
 // 投稿するコメントの種別と、書く先。受け取り記録に書く種別は、書く先で決まる。
@@ -102,13 +113,14 @@ const NO_RESULT = undefined;
 /**
  * ファクトリーの返信を、GitHub に投稿するユースケースを作る。
  *
- * 投稿するのは、GitHub のコメントから受け取った中身への返信と、失敗か中止で終わった依頼への、PR の1つの知らせだけである。
+ * 投稿するのは、GitHub のコメントから受け取った中身への返信と、ファクトリーのレビューの指摘への返信と、失敗か中止で終わった依頼への、PR の1つの知らせだけである。
+ * レビューの本文に書いた指摘への返信は、スレッドがないので、同じレビューの指摘ごとに、PR の会話の1つのコメントにまとめる。指摘ごとに記録を持つ。
  * 画面と CLI で打った依頼と、その答えは、投稿しない。対象は保存先が決める(`ReplyPostStore.listPostable`)。
  * 投稿は、依頼の実行が終わった後に流す。実行の結果と作業項目の状態は、変えない。
  * 初めて流した時刻(`ReplyPostStore.enabledAt`)より前に終わった実行は、対象にしない。止まっていた間に終わった実行の返信を、後からまとめて投稿しないため。
  *
  * 1つの依頼は、次の順に進める。
- * 1. 結果が成功なら、答えを持つ中身ごとの返信を、失敗か中止なら、依頼ごとの知らせを、投稿の対象にする。記録が終わった(試し直せない)ものは除く
+ * 1. 結果が成功なら、答えを持つ中身ごとの返信と、レビューの指摘ごとの返信を、失敗か中止なら、依頼ごとの知らせを、投稿の対象にする。記録が終わった(試し直せない)ものは除く
  * 2. 知らせは、その実行の後に、同じ PR への実行が push していたら、書かずに `skipped` を書く(`newer_push`)。「PR は変わっていません」が、事実と違うため
  *    関所5: PR を GitHub から読む。PR が開いていて、先頭が、ファクトリーが最後に push したコミットのときだけ進む。違えば、何も投稿せず、`skipped` を書く
  * 3. 知らせは、決まった文(`FAILURE_NOTICE`)を PR の会話に投稿する。本文がないので、次の関所は掛けない
@@ -118,7 +130,7 @@ const NO_RESULT = undefined;
  *    - 関所3の2: 書き換えても、この Mac のパスかユーザー名が残れば、止める(`local_path`)
  *    - 関所4: 秘密の値の走査にかける。見つかったか、走査できなければ、止める
  * 5. 書く直前に、PR の状態と先頭を、軽い問い合わせで読み直す(`readPullRequestHead`)。関所5と同じ決まりで、違えば、`skipped` を書いて、書かない
- *    投稿の権利を取る(`begin`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
+ *    投稿の権利を取る(`beginAll`)。GitHub を呼ぶ前に書くので、結果が分からない呼び出しは、試し直さない
  * 6. 投稿し、結果を記録する。確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない
  *
  * 止めた返信は、自動では試し直さない。GitHub を読めなかったときは、何も記録せず、次の回に回す。
@@ -254,11 +266,13 @@ export function createPostGithubReplies(deps: {
   }
 
   // 権利を取り、投稿し、結果を書く。権利を取れなければ(記録がある)、何もしない。
+  // 1つのコメントに、複数の対象を含めてよい(`jobs`)。対象ごとに記録を持ち、権利を取り、同じ結果を書く。1回の書き込みに数える。
+  // 権利は、すべての対象について、1つのトランザクションで取る(`beginAll`)。1つでも取れなければ、書かず、何も記録しない。含めた対象を、記録できないためである。
   // GitHub を呼んだ後に、結果を書く前に止まると、記録は `posting` のまま残り、結果が分からないものになる。
   // 書く前の確かめ(`guardWrite`)を通ってから、権利を取る。
   async function send(
     request: PostableRequest,
-    job: Job,
+    jobs: readonly Job[],
     round: Round,
     input: {
       readonly text: string;
@@ -267,10 +281,11 @@ export function createPostGithubReplies(deps: {
     },
   ): Promise<Sent> {
     const guard = await guardWrite(request, round, (reason) => {
-      settle(job, "skipped", reason);
+      for (const job of jobs) settle(job, "skipped", reason);
     });
     if (guard !== undefined) return guard;
-    if (!deps.store.begin(job.target, id(), deps.clock.now())) return "go";
+    const starts = jobs.map((job) => ({ target: job.target, id: id() }));
+    if (!deps.store.beginAll(starts, deps.clock.now())) return "go";
     round.writes += 1;
     const answer =
       input.destination.kind === "thread"
@@ -284,11 +299,13 @@ export function createPostGithubReplies(deps: {
           });
     const at = deps.clock.now();
     if (!answer.ok) {
-      deps.store.fail(
-        job.target,
-        answer.outcome === "unknown" ? "unknown_outcome" : answer.outcome,
-        at,
-      );
+      for (const job of jobs) {
+        deps.store.fail(
+          job.target,
+          answer.outcome === "unknown" ? "unknown_outcome" : answer.outcome,
+          at,
+        );
+      }
       if (answer.outcome === "rate_limited") {
         deps.log(
           `Stopped posting to GitHub for a while: a rate limit on the reply of the change request ${request.requestId}`,
@@ -302,16 +319,18 @@ export function createPostGithubReplies(deps: {
     }
     const kind: GithubCommentKind =
       input.destination.kind === "thread" ? "review_comment" : "issue_comment";
-    deps.store.complete(
-      job.target,
-      {
-        nodeId: answer.comment.nodeId,
-        url: trustedCommentUrl(answer.comment.url, request.repository),
-        kind,
-        originRunId: request.originRunId,
-      },
-      at,
-    );
+    for (const job of jobs) {
+      deps.store.complete(
+        job.target,
+        {
+          nodeId: answer.comment.nodeId,
+          url: trustedCommentUrl(answer.comment.url, request.repository),
+          kind,
+          originRunId: request.originRunId,
+        },
+        at,
+      );
+    }
     deps.log(
       `Posted a reply of the change request ${request.requestId} to ${request.repository}#${request.prNumber}`,
     );
@@ -406,7 +425,7 @@ export function createPostGithubReplies(deps: {
       settle(job, "held", leak);
       return "go";
     }
-    return send(request, job, round, {
+    return send(request, [job], round, {
       text,
       destination: input.destination,
       pullRequestId: input.pullRequestId,
@@ -440,6 +459,7 @@ export function createPostGithubReplies(deps: {
             : [],
         entries: [],
         findings: [],
+        bodyFindings: [],
       };
     }
     return {
@@ -474,7 +494,138 @@ export function createPostGithubReplies(deps: {
             ]
           : [];
       }),
+      bodyFindings: request.bodyFindings.flatMap((bodyFinding): BodyJob[] => {
+        const { reply } = bodyFinding;
+        return reply !== null && open(bodyFinding.post)
+          ? [
+              {
+                target: {
+                  requestId: request.requestId,
+                  entryId: bodyFinding.id,
+                },
+                bodyFinding,
+                reply,
+              },
+            ]
+          : [];
+      }),
     };
+  }
+
+  // レビューの本文に書いた指摘への返信を、投稿する。同じレビューの指摘ごとに、PR の会話に1つのコメントにまとめる。
+  // まとめるのは、書く対象(記録がなく、試し直せるもの)だけである。書き終えた指摘は、含めない。
+  async function postBodyFindings(
+    request: PostableRequest,
+    jobs: readonly BodyJob[],
+    round: Round,
+    context: { readonly pullRequestId: string },
+  ): Promise<Next> {
+    const byReview = Map.groupBy(jobs, (job) => job.bodyFinding.reviewRunId);
+    for (const group of byReview.values()) {
+      const next = await postBundle(request, group, round, context);
+      if (next !== "go") return next;
+    }
+    return "go";
+  }
+
+  // 1つのレビューの、本文に書いた指摘への返信を、報告の並びで1つにまとめて、投稿する。
+  // 直したと答えて、コミットがない指摘は、その指摘だけ書かない(`no_pushed_commit`)。ほかは、書く。
+  // 題と本文は、書く文にする。書き換えが落ち着かなかった指摘は、その指摘だけを止める。
+  // 組み立てた全文を、関所に通す。全文を見る関所(この Mac の名前、秘密の値の走査、書く直前の確かめ)が止めたときは、そのコメントに含めた指摘すべてに、同じ結果を書く。
+  // 長さが上限を超えるときは、報告の並びのまま、少ない数のコメントに分ける(`packFindingAnswers`)。
+  async function postBundle(
+    request: PostableRequest,
+    group: readonly BodyJob[],
+    round: Round,
+    context: { readonly pullRequestId: string },
+  ): Promise<Next> {
+    const ordered = group.toSorted(
+      (a, b) => a.bodyFinding.findingIndex - b.bodyFinding.findingIndex,
+    );
+    const writable = ordered.flatMap((job) => {
+      const head = replyHead(job.reply.kind, request.pushedSha);
+      if (head === undefined) {
+        settle(job, "skipped", "no_pushed_commit");
+        return [];
+      }
+      return [{ job, head }];
+    });
+    const rewritten = writable.map(({ job, head }) => ({
+      job,
+      head,
+      title: deps.markdown.prepare(job.bodyFinding.title, deps.local, "inline"),
+      body: deps.markdown.prepare(job.reply.body, deps.local),
+    }));
+    // 関所3。書き換えが落ち着かなかった題か答えを持つ指摘だけを、止める。ほかの指摘は、まとめて書く。
+    const prepared = rewritten.filter(({ job, title, body }) => {
+      if (title.settled && body.settled) return true;
+      settle(job, "held", "mention_found");
+      return false;
+    });
+    const answers = prepared.map(
+      ({ job, head, title, body }): FindingAnswer => ({
+        id: job.bodyFinding.id,
+        label: job.bodyFinding.label,
+        title: title.text,
+        head,
+        body: body.text,
+      }),
+    );
+    const databaseId = ordered[0]?.bodyFinding.reviewDatabaseId ?? null;
+    const reviewLink =
+      databaseId === null
+        ? null
+        : replyLink({
+            repository: request.repository,
+            prNumber: request.prNumber,
+            kind: "review",
+            databaseId,
+          });
+    for (const comment of packFindingAnswers({ reviewLink, answers })) {
+      const included = prepared.filter(({ job }) =>
+        comment.ids.includes(job.bodyFinding.id),
+      );
+      const next = await postComment(
+        request,
+        included.map(({ job }) => job),
+        round,
+        {
+          text: comment.text,
+          titles: included.map(({ title }) => title.text),
+          pullRequestId: context.pullRequestId,
+        },
+      );
+      if (next !== "go" && next !== "posted") return next;
+    }
+    return "go";
+  }
+
+  // 組み立てたコメントの全文を関所に通して、PR の会話に投稿する。止めたときは、含めた指摘すべてに、同じ結果を書く。
+  async function postComment(
+    request: PostableRequest,
+    jobs: readonly BodyJob[],
+    round: Round,
+    input: {
+      readonly text: string;
+      readonly titles: readonly string[];
+      readonly pullRequestId: string;
+    },
+  ): Promise<Sent> {
+    // 関所3の2。この Mac の名前が残るときは、止める。
+    if (revealsLocalName(input.text, deps.local)) {
+      for (const job of jobs) settle(job, "held", "local_path");
+      return "go";
+    }
+    const leak = await scan(input.titles.join("\n"), input.text);
+    if (leak !== undefined) {
+      for (const job of jobs) settle(job, "held", leak);
+      return "go";
+    }
+    return send(request, jobs, round, {
+      text: input.text,
+      destination: { kind: "conversation" },
+      pullRequestId: input.pullRequestId,
+    });
   }
 
   // レビューの指摘1件への返信を投稿し、直したと答えたものは、スレッドを解決する。
@@ -614,10 +765,17 @@ export function createPostGithubReplies(deps: {
           (job) => pullRequestReviewPosting || job.finding.reviewPostRequested,
         )
       : [];
+    const bodyFindings = pullRequestReview
+      ? plan.bodyFindings.filter(
+          (job) =>
+            pullRequestReviewPosting || job.bodyFinding.reviewPostRequested,
+        )
+      : [];
     const jobs: readonly Job[] = [
       ...plan.notices,
       ...plan.entries,
       ...findings,
+      ...bodyFindings,
     ];
     if (jobs.length === 0) return "go";
     const where = `${request.repository}#${request.prNumber}`;
@@ -654,7 +812,7 @@ export function createPostGithubReplies(deps: {
     // 知らせには本文がないので、本文の関所は要らない。
     if (plan.notices.length > 0) {
       for (const notice of plan.notices) {
-        const next = await send(request, notice, round, {
+        const next = await send(request, [notice], round, {
           text: FAILURE_NOTICE,
           destination: { kind: "conversation" },
           pullRequestId: pullRequest.id,
@@ -669,14 +827,24 @@ export function createPostGithubReplies(deps: {
       });
       if (next !== "go" && next !== "posted") return next;
     }
+    // スレッドを探すために、コメントを読み切れていなければ(`later`)、その回は、残りのスレッドを飛ばす。
+    // 本文に書いた指摘への返信は、スレッドを探さないので、続けて書く。回数の上限や、書く数の上限は、回を終える。
+    let threads: Next = "go";
     for (const job of findings) {
       const next = await postFinding(request, job, round, {
         pullRequestId: pullRequest.id,
         snapshot: snapshot.value,
       });
+      if (next === "later") {
+        threads = next;
+        break;
+      }
       if (next !== "go") return next;
     }
-    return "go";
+    const bodies = await postBodyFindings(request, bodyFindings, round, {
+      pullRequestId: pullRequest.id,
+    });
+    return bodies === "go" ? threads : bodies;
   }
 
   return async () => {

@@ -663,8 +663,18 @@ const LABEL_HEADINGS = {
   q: "[Q]",
 } as const satisfies Record<ReviewFinding["label"], string>;
 
-// 指摘の1行目。印の見出しと題。題は、エージェントが書いた、1行の Markdown である。
-function findingHeadline(label: ReviewFinding["label"], title: string): string {
+/**
+ * 指摘の1行目を作る。印の見出しと題である。
+ *
+ * レビューの本文と、行のコメントと、本文に書いた指摘への返信(`composeFindingAnswers`)が、同じ形で書く。
+ *
+ * @param label 指摘の印。
+ * @param title 題。呼ぶ側が、1行の文(`inline`)にしたもの。空なら、印の見出しだけを書く。
+ */
+export function findingHeadline(
+  label: ReviewFinding["label"],
+  title: string,
+): string {
   return title === ""
     ? `**${LABEL_HEADINGS[label]}**`
     : `**${LABEL_HEADINGS[label]}** ${title}`;

@@ -1,5 +1,9 @@
 import { sql } from "drizzle-orm";
 
+import type {
+  PostTarget,
+  ReplyPostStore,
+} from "@/server/application/ports/reply-post-store";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import { isGithubEntryKind } from "@/server/domain/change-request";
@@ -18,6 +22,24 @@ export const FINISHED_AT = new Date("2026-12-02T00:00:00.000Z");
 export const PUSHED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 /**
+ * 1つの対象だけの、投稿を始める印を書く。複数の対象をまとめる `beginAll` を、1つの対象で呼ぶ。
+ *
+ * @param store 返信の投稿の記録の保存先。
+ * @param target 投稿の対象。
+ * @param id 行を足すときの ID。
+ * @param at 今の時刻。
+ * @returns 権利を取れたら true。
+ */
+export function beginOne(
+  store: Pick<ReplyPostStore, "beginAll">,
+  target: PostTarget,
+  id: string,
+  at: Date,
+): boolean {
+  return store.beginAll([{ target, id }], at);
+}
+
+/**
  * レビューの指摘の中身(`review_finding`)が指す、レビューの投稿の状態。
  *
  * - `mapped`: 行のコメントを書いて、読み戻し、この指摘に結んだ(既定)
@@ -26,6 +48,7 @@ export const PUSHED_SHA = "0123456789abcdef0123456789abcdef01234567";
  * - `unread`: レビューを送ったが、行のコメントを、まだ読み戻し終えていない
  * - `body_only`: 控えがあり、この指摘は、行のコメントにせず、本文に書いた
  * - `not_posted`: レビューを送っていない(止めた)
+ * - `draft`: レビューを未送信の下書きとして書いた
  * - `no_post`: レビューの投稿の記録がない
  * - `run_gone`: レビューの項目を完全に消して、実行を指せない
  */
@@ -36,6 +59,7 @@ export type FindingThreadState =
   | "unread"
   | "body_only"
   | "not_posted"
+  | "draft"
   | "no_post"
   | "run_gone";
 
@@ -58,6 +82,22 @@ export type SeededEntry = {
     readonly thread?: FindingThreadState;
     /** 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。既定は偽。 */
     readonly requested?: boolean;
+    /**
+     * 指摘を書いたレビューの名前。同じ名前の指摘は、同じレビューに書かれる。既定は、中身の ID(指摘ごとに別のレビュー)。
+     * レビューの投稿の状態と控えは、その名前で最初に足した指摘のものになる。
+     */
+    readonly review?: string;
+    /**
+     * すでにある、レビューの実行。指定すると、レビューの投稿は足さず、指摘の出どころだけを、その実行に結ぶ。
+     * 本物のレビューの投稿(`post-pull-request-reviews`)が書いた記録に、結ぶために使う。
+     */
+    readonly existingReviewRun?: string;
+    /** 指摘の印。既定は `must`。 */
+    readonly label?: string;
+    /** 指摘の題。既定は `Title`。 */
+    readonly title?: string;
+    /** 書いたレビューの整数の ID。既定は 9001。null なら、記録にない。 */
+    readonly reviewDatabaseId?: number | null;
   };
 };
 
@@ -219,8 +259,11 @@ export function seedReplyRequest(
         .run();
     },
   );
+  const seededReviews = new Set<string>();
   for (const entry of options.entries ?? []) {
-    if (entry.finding !== undefined) seedFinding(db, entry, entry.finding);
+    if (entry.finding !== undefined) {
+      seedFinding(db, entry, entry.finding, seededReviews);
+    }
   }
   if (options.deleted === true) items.markDeleted(item, FINISHED_AT);
   return {
@@ -236,57 +279,72 @@ function seedFinding(
   db: AppDatabase,
   entry: SeededEntry,
   finding: NonNullable<SeededEntry["finding"]>,
+  seeded: Set<string>,
 ): void {
   const thread = finding.thread ?? "mapped";
   const index = finding.index ?? 0;
-  const reviewItem = `review-item-of-${entry.id}`;
-  const reviewRun = `review-run-of-${entry.id}`;
+  const key = finding.review ?? entry.id;
+  const reviewItem = `review-item-of-${key}`;
+  const reviewRun = finding.existingReviewRun ?? `review-run-of-${key}`;
   const at = CREATED_AT.getTime();
   db.run(
     sql`INSERT OR IGNORE INTO github_pull_requests (github_node_id, repository_full_name, repository_github_id, number, url, trigger, disposition, decided_at) VALUES ('PR_node', 'acme/web', 'R_1', 7, 'https://github.com/acme/web/pull/7', 'label', 'added', ${at})`,
   );
-  createSqliteWorkItemRepository(db).add({
-    id: reviewItem,
-    source: "github_pull_request",
-    title: `Review of ${entry.id}`,
-    kind: "review",
-    description: "",
-    productId: null,
-    repository: null,
-    status: "reported",
-    createdAt: CREATED_AT,
-    updatedAt: CREATED_AT,
-  });
-  createSqliteRunRepository(db).add({
-    id: reviewRun,
-    workItemId: reviewItem,
-    attempt: 1,
-    repository: "acme/web",
-    extensionRepository: null,
-    extensionSha: null,
-    branch: `review/${reviewRun}`,
-    startedAt: CREATED_AT,
-  });
-  db.run(
-    sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at, post_requested_at) VALUES (${`review-of-${entry.id}`}, ${reviewRun}, 'PR_node', ${PUSHED_SHA}, 'me', ${PUSHED_SHA}, 'executing', 'label', 'others', 0, ${at}, ${finding.requested === true ? at : null})`,
-  );
-  if (thread !== "no_post") {
-    const plan =
-      thread === "old"
-        ? null
-        : JSON.stringify(
-            thread === "body_only"
-              ? []
-              : [{ index, path: finding.path ?? "src/a.ts", line: 3 }],
-          );
+  if (finding.existingReviewRun === undefined && !seeded.has(key)) {
+    seeded.add(key);
+    createSqliteWorkItemRepository(db).add({
+      id: reviewItem,
+      source: "github_pull_request",
+      title: `Review of ${key}`,
+      kind: "review",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "reported",
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+    createSqliteRunRepository(db).add({
+      id: reviewRun,
+      workItemId: reviewItem,
+      attempt: 1,
+      repository: "acme/web",
+      extensionRepository: null,
+      extensionSha: null,
+      branch: `review/${reviewRun}`,
+      startedAt: CREATED_AT,
+    });
     db.run(
-      sql`INSERT INTO pull_request_review_posts (id, review_id, state, attempts, draft, comments_read, inline_findings, updated_at) VALUES (${`post-of-${entry.id}`}, ${`review-of-${entry.id}`}, ${thread === "not_posted" ? "held" : "posted"}, 1, 0, ${thread === "unread" ? 0 : 1}, ${plan}, ${at})`,
+      sql`INSERT INTO pull_request_reviews (id, run_id, github_node_id, head_sha, viewer_login, config_sha, mode, trigger, draft_policy, executed, created_at, post_requested_at) VALUES (${`review-of-${key}`}, ${reviewRun}, 'PR_node', ${PUSHED_SHA}, 'me', ${PUSHED_SHA}, 'executing', 'label', 'others', 0, ${at}, ${finding.requested === true ? at : null})`,
     );
-    db.run(
-      sql`INSERT INTO pull_request_review_comments (github_node_id, post_id, finding_index) VALUES (${findingCommentId(entry.id)}, ${`post-of-${entry.id}`}, ${thread === "mapped" ? index : null})`,
-    );
+    if (thread !== "no_post") {
+      const postState =
+        thread === "not_posted"
+          ? "held"
+          : thread === "draft"
+            ? "posted_draft"
+            : "posted";
+      const reviewDatabaseId =
+        finding.reviewDatabaseId === undefined
+          ? 9001
+          : finding.reviewDatabaseId;
+      const plan =
+        thread === "old"
+          ? null
+          : JSON.stringify(
+              thread === "body_only" || finding.path === null
+                ? []
+                : [{ index, path: finding.path ?? "src/a.ts", line: 3 }],
+            );
+      db.run(
+        sql`INSERT INTO pull_request_review_posts (id, review_id, state, attempts, draft, github_review_id, comments_read, inline_findings, updated_at) VALUES (${`post-of-${key}`}, ${`review-of-${key}`}, ${postState}, 1, 0, ${reviewDatabaseId}, ${thread === "unread" ? 0 : 1}, ${plan}, ${at})`,
+      );
+      db.run(
+        sql`INSERT INTO pull_request_review_comments (github_node_id, post_id, finding_index) VALUES (${findingCommentId(entry.id)}, ${`post-of-${key}`}, ${thread === "mapped" ? index : null})`,
+      );
+    }
   }
   db.run(
-    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, path, line, title) VALUES (${entry.id}, ${thread === "run_gone" ? null : reviewRun}, ${index}, ${PUSHED_SHA}, 'must', ${finding.path === undefined ? "src/a.ts" : finding.path}, ${finding.line === undefined ? 3 : finding.line}, 'Title')`,
+    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, path, line, title) VALUES (${entry.id}, ${thread === "run_gone" ? null : reviewRun}, ${index}, ${PUSHED_SHA}, ${finding.label ?? "must"}, ${finding.path === undefined ? "src/a.ts" : finding.path}, ${finding.line === undefined ? 3 : finding.line}, ${finding.title ?? "Title"})`,
   );
 }
