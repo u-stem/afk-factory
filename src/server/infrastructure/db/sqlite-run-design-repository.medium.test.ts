@@ -104,6 +104,8 @@ describe("createSqliteRunDesignRepository", () => {
     expect(repository.findByRun("run-1")).toEqual({
       ...DESIGN,
       digest: digestOfDesign(DESIGN),
+      approvedAt: null,
+      approvedDigest: null,
     });
   });
 
@@ -130,6 +132,73 @@ describe("createSqliteRunDesignRepository", () => {
     ).toThrow();
 
     expect(repository.findByRun("run-1")?.summary).toBe("Add a search box");
+  });
+
+  describe("the approval", () => {
+    const AT = new Date("2026-12-01T02:00:00.000Z");
+
+    test("writes the approved digest and the time next to the design", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      repository.approve("run-1", { digest: digestOfDesign(DESIGN), at: AT });
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: digestOfDesign(DESIGN),
+      });
+    });
+
+    test("says that it wrote the approval", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      expect(repository.approve("run-1", { digest: "d1", at: AT })).toBe(true);
+    });
+
+    test("does not change an approval that is already written", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      repository.approve("run-1", { digest: "d1", at: AT });
+
+      repository.approve("run-1", {
+        digest: "d2",
+        at: new Date("2026-12-01T03:00:00.000Z"),
+      });
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: "d1",
+      });
+    });
+
+    test("says that it wrote nothing when the approval is already written", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      repository.approve("run-1", { digest: "d1", at: AT });
+
+      expect(repository.approve("run-1", { digest: "d2", at: AT })).toBe(false);
+    });
+
+    test("says that it wrote nothing for a run without a design", () => {
+      expect(
+        createSqliteRunDesignRepository(db).approve("run-2", {
+          digest: "d1",
+          at: AT,
+        }),
+      ).toBe(false);
+    });
+
+    test("leaves the content and the digest of the design as they were", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      repository.approve("run-1", { digest: "d1", at: AT });
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        summary: DESIGN.summary,
+        digest: digestOfDesign(DESIGN),
+      });
+    });
   });
 
   test("lists the designs of the runs of an item, by run", () => {

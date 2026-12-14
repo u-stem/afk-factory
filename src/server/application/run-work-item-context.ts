@@ -54,6 +54,7 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
+import type { Gate } from "@/server/domain/flow-pattern";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
@@ -275,6 +276,17 @@ export class RunPaused extends Error {
   constructor(heldSha: string) {
     super("the run was paused before the push: ci_files_changed");
     this.heldSha = heldSha;
+  }
+}
+
+/** 門(`gateAfter`)で、人の確認を待つために、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。 */
+export class GateReached extends Error {
+  /** 止めたときの、一時停止の理由。 */
+  readonly pauseReason: Gate["pauseReason"];
+
+  constructor(pauseReason: Gate["pauseReason"]) {
+    super(`the run was paused at the gate: ${pauseReason}`);
+    this.pauseReason = pauseReason;
   }
 }
 

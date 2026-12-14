@@ -1966,6 +1966,8 @@ describe("tools/call: results", () => {
       costUsd: 0.5,
       activeMs: 4000,
       createdAt: STARTED_AT,
+      approvedAt: null,
+      approvedDigest: null,
     };
 
     const designed = () =>

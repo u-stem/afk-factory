@@ -1,4 +1,5 @@
 import {
+  GateReached,
   MS_PER_MINUTE,
   roleUsageOf,
   type RunContext,
@@ -9,8 +10,9 @@ import {
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
-import { designCap } from "@/server/domain/design";
+import { designApproved, designCap } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
 // 設計のセッションの役割。
@@ -128,4 +130,27 @@ export async function designBeforeImplementing(
     }
   }
   throw new RunFailure("no_design", "the agent wrote no valid design");
+}
+
+/**
+ * 設計を書いた後に、パターンが門を持つなら、人が設計を承認するまで、実行を止める。
+ *
+ * 実装を始める前に呼ぶ。設計が記録してあり、人の承認が、今の設計の指紋と合っていれば、何もしない。
+ * そうでなければ、`GateReached` を投げる。`settle` が、実行を一時停止にする(段階は設計のまま、作業のフォルダは残す)。
+ * 再開した実行も、ここを通る。設計の記録があれば、新しい設計を書かせず(費用もかけず)、承認だけを確かめる。
+ * 承認せずに「再開」を押しても、同じ理由で止まる。実装のセッションは、承認の後にしか始まらない。
+ *
+ * @param context 設計を書いた(記録した)実行。
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ */
+export function holdForDesignReview(
+  context: RunContext,
+  pattern: FlowPattern,
+): void {
+  const gate = gateAfter(pattern, "design");
+  if (gate === undefined) return;
+  const design = context.deps.runDesigns.findByRun(context.run.id);
+  if (design !== undefined && designApproved(design)) return;
+  context.stop.check();
+  throw new GateReached(gate.pauseReason);
 }

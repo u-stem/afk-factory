@@ -5168,6 +5168,8 @@ describe("GET /api/work-items/:id/runs", () => {
       costUsd: 0.5,
       activeMs: 4000,
       createdAt: CREATED,
+      approvedAt: null,
+      approvedDigest: null,
     };
 
     function designOf(design: ListedRun["design"]) {

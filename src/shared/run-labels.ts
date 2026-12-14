@@ -23,7 +23,7 @@ import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import { POST_MERGE_ROW_TEXT } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
-import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
@@ -99,7 +99,7 @@ export function failureText(run: {
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
-  ...CI_PAUSE_TEXTS,
+  ...DECISION_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
 /**

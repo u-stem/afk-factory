@@ -8,7 +8,7 @@ import type {
   WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
-import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
+import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   confidenceLabelText,
   doneReasonText,
@@ -1721,11 +1721,12 @@ const REPLY_KINDS: Record<EntryReplyKind, true> = {
   decline: true,
 };
 
-const CI_PAUSE_REASONS: Record<
-  Extract<PauseReason, "ci_files_changed">,
+const DECISION_PAUSE_REASONS: Record<
+  Extract<PauseReason, "ci_files_changed" | "design_review">,
   true
 > = {
   ci_files_changed: true,
+  design_review: true,
 };
 
 describe("the shared texts", () => {
@@ -1749,9 +1750,9 @@ describe("the shared texts", () => {
     expect(REPLY_KIND_LABELS[kind]).toBe(name);
   });
 
-  test("have a pause sentence for every CI pause reason and no other", () => {
-    expect(Object.keys(CI_PAUSE_TEXTS).sort()).toEqual(
-      Object.keys(CI_PAUSE_REASONS).sort(),
+  test("have a pause sentence for every pause reason that waits for a decision and no other", () => {
+    expect(Object.keys(DECISION_PAUSE_TEXTS).sort()).toEqual(
+      Object.keys(DECISION_PAUSE_REASONS).sort(),
     );
   });
 });

@@ -2,7 +2,7 @@ import type { Factory } from "@/shared/api-types";
 import { issueChangeTitle } from "@/shared/issue-change-text";
 import { postMergeTitle } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
-import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 import {
   INVESTIGATION_REPORTED_TEXT,
   REVIEW_REPORTED_TEXT,
@@ -77,7 +77,7 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
 /**
  * 人の出番の1件を、題と本文の文にする。ブラウザの通知と、`afkctl status` が使う。
  *
- * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
+ * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`DECISION_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 入力待ちの本文は、項目の名前にする。止まったのが、その項目であるため。エージェントの最後の文は、通知に出さない。
  * 失敗の繰り返しの題は、比べた2回がどちらも入力待ちで止まった実行(`stopped`)なら「止まりました」、そうでなければ「失敗しました」にする。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
@@ -108,7 +108,7 @@ export function attentionText(entry: AttentionEntry): AttentionText {
         ),
       };
     case "decision_needed":
-      return { title: CI_PAUSE_TEXTS[entry.reason], body: entry.title };
+      return { title: DECISION_PAUSE_TEXTS[entry.reason], body: entry.title };
     case "input_needed":
       return { title: INPUT_NEEDED_TITLE, body: entry.title };
     case "repeated_failure":

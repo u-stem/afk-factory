@@ -382,6 +382,11 @@ export const runDesigns = sqliteTable("run_designs", {
   activeMs: integer("active_ms").notNull(),
   // 記録した時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  // 人が「この設計で進める」を押した時刻。UTC のミリ秒。NULL なら、承認していない。
+  // 設計の内容は書き換えないが、承認だけは、1回、後から書く。書いたら、変えない。approved_digest と一緒に書く。
+  approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+  // 人が承認したときに見ていた設計の指紋。NULL なら、承認していない。承認が有効なのは、今の設計の指紋と同じときだけ(domain の `designApproved`)。
+  approvedDigest: text("approved_digest"),
 });
 
 // 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。

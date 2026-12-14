@@ -2,6 +2,7 @@ import { postMarkdownGuide } from "@/server/application/post-markdown-guide";
 import {
   designLines,
   designParts,
+  type PlannedDesign,
 } from "@/server/application/run-work-item-design-prompts";
 import {
   type ChangeRequestEntry,
@@ -16,7 +17,6 @@ import {
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
-import type { Design } from "@/server/domain/design";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import type { InputRequestFacts } from "@/server/domain/input-request";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
@@ -101,7 +101,7 @@ const ASK_INSTEAD_OF_GUESS =
 export function implementPrompt(
   item: Pick<WorkItem, "title" | "description">,
   nextNonce: () => string,
-  design?: Design,
+  design?: PlannedDesign,
 ): string {
   const fenced = fenceUntrusted(
     [
@@ -190,7 +190,7 @@ export function continuationPrompt(
   item: Pick<WorkItem, "title" | "description">,
   stop: ContinuationStop,
   nextNonce: () => string,
-  design?: Design,
+  design?: PlannedDesign,
 ): string {
   const { note, failedCheck, facts } = stop;
   const committed = facts?.changes?.paths ?? [];

@@ -150,7 +150,28 @@ export type RunDesign = Design & {
   /** 設計のセッションの起動に使った時間(ミリ秒)。役割の合計である。 */
   readonly activeMs: number;
   readonly createdAt: Date;
+  /** 人が「この設計で進める」を押した時刻。承認していなければ null。 */
+  readonly approvedAt: Date | null;
+  /** 人が承認したときに見ていた設計の指紋。承認していなければ null。承認は1回だけ書き、書き換えない。 */
+  readonly approvedDigest: string | null;
 };
 
-/** 記録する設計。指紋は、保存先が付ける。 */
-export type NewRunDesign = Omit<RunDesign, "digest">;
+/** 記録する設計。指紋は、保存先が付ける。承認は、記録した後に、人が書く。 */
+export type NewRunDesign = Omit<
+  RunDesign,
+  "digest" | "approvedAt" | "approvedDigest"
+>;
+
+/**
+ * 設計を、人が承認したかを答える。
+ *
+ * 承認した指紋が、今の設計の指紋と同じときだけ、承認したことになる。
+ * 指紋は、読むときに保存した文から計算し直した値と確かめてある(`RunDesignRepository.findByRun`)ので、人が見た文と同じ文である。
+ *
+ * @param design 実行の設計。
+ */
+export function designApproved(
+  design: Pick<RunDesign, "digest" | "approvedDigest">,
+): boolean {
+  return design.approvedDigest === design.digest;
+}

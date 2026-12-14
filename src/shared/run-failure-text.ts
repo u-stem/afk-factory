@@ -41,10 +41,11 @@ export const FAILURE_TEXTS = {
 export const NO_COMMITS_DETAIL = "the agent made no commits";
 
 /**
- * CI のファイルの変更で止めた一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed` である。
+ * 人の判断を待つ一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed` と `design_review` である。
  *
  * 一覧の行と詳細と、ブラウザの通知が使う。
  */
-export const CI_PAUSE_TEXTS = {
+export const DECISION_PAUSE_TEXTS = {
   ci_files_changed: "ワークフローの変更を確かめてください",
+  design_review: "設計の確認を待っています",
 } as const;
