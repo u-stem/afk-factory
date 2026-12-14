@@ -6,6 +6,7 @@ import { serve } from "bun";
 
 import index from "@/client/index.html";
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
+import { createAcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import { createAddGithubIssues } from "@/server/application/add-github-issues";
 import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
@@ -468,6 +469,8 @@ const commentIntakeStore = createSqliteCommentIntakeStore(db);
 const issueIntakeStore = createSqliteIssueIntakeStore(db, (message) => {
   console.log(message);
 });
+// マージの後の見張りの保存先。見張る回と、人の出番と、作業項目の詳細(マージの後の問題)と、確認済みにする操作が使う。
+const postMergeWatchStore = createSqlitePostMergeWatchStore(db);
 // 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)が使う。
 const issueClosureStore = createSqliteIssueClosureStore(db);
 // PR の扱いの保存先。レビューの項目を足す回と、作業項目の詳細(元の PR のリンク)が使う。
@@ -1337,6 +1340,8 @@ const apiUseCases: ApiUseCases = {
     closures: issueClosureStore,
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
+    postMerge: postMergeWatchStore,
+
     pullRequests: pullRequestIntakeStore,
     blocks,
     holds: commentIntakeHolds,
@@ -1477,6 +1482,7 @@ const apiUseCases: ApiUseCases = {
     findingFixes: findingFixProgress,
     cleanReviews,
     issues: issueIntakeStore,
+    postMerge: postMergeWatchStore,
     blocks,
     state: startState,
     pullRequestSchedule,
@@ -1554,6 +1560,12 @@ const apiUseCases: ApiUseCases = {
     issues: issueIntakeStore,
     // 人が見ていない変化を残したとき、見張りの回をすぐ流して、数を直す。
     requestRound: issueIntakeSoon,
+  }),
+  // 人が、マージの後の問題(CI の失敗と revert)を確認済みにするときだけ。MCP の入口には渡さない。知らせは、人に読ませるためにあるので、エージェントが消せると隠せてしまう。
+  acknowledgePostMergeProblem: createAcknowledgePostMergeProblem({
+    workItems: repository,
+    store: postMergeWatchStore,
+    clock: systemClock,
   }),
   // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
   continueWorkItem: createContinueWorkItem({
@@ -1945,7 +1957,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
 const watchMergedPullRequests = createWatcher(
   "watch the merged pull requests",
   createWatchMergedPullRequests({
-    store: createSqlitePostMergeWatchStore(db),
+    store: postMergeWatchStore,
     products: productRepository,
     github: createGhMergeChecks({
       command: "gh",

@@ -6,6 +6,7 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 
 import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
+import type { AcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -172,6 +173,7 @@ export type ApiUseCases = {
   readonly confirmWorkItem: ConfirmWorkItem;
   readonly requestReviewPost: RequestReviewPost;
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
+  readonly acknowledgePostMergeProblem: AcknowledgePostMergeProblem;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
   readonly pauseWorkItem: PauseWorkItem;
@@ -313,6 +315,12 @@ const reviewPostBody = z.strictObject({ runId: entityId });
 // 画面を開いた後に見つけた変化を、見ないまま消さないため、サーバーは、これより新しい変化を残す。余計な項目を持つ本文は断る。
 const acknowledgeIssueChangesBody = z.strictObject({
   latestAt: z.iso.datetime(),
+});
+
+// 「確認済みにする」(マージの後の問題)の本文。人が見た問題(詳細の `postMerge.problem`)は必須である。
+// 見た後に別の問題が増えたときは、サーバーは確認済みにせず、増えた問題を知らせたままにする。余計な項目を持つ本文は断る。
+const acknowledgePostMergeProblemBody = z.strictObject({
+  problem: z.enum(["ci_failed", "reverted", "both"]),
 });
 
 // 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
@@ -720,6 +728,11 @@ export function toDetailResponse(item: WorkItemDetail) {
     cause: item.cause === null ? null : toLinkResponse(item.cause),
     // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
     defects: item.defects.map(toLinkResponse),
+    // マージした PR の、マージの後の問題(`ci_failed`、`reverted`、`both`)と、確認済みにしたか。問題がなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    postMerge:
+      item.postMerge === null
+        ? null
+        : { problem: item.postMerge.problem, seen: item.postMerge.seen },
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -1716,6 +1729,19 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         const result = useCases.acknowledgeIssueChanges(
           c.req.valid("param").id,
           { seenAt: new Date(c.req.valid("json").latestAt) },
+        );
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
+      },
+    )
+    .post(
+      "/work-items/:id/post-merge/ack",
+      pathParams(idPath),
+      jsonBody(acknowledgePostMergeProblemBody),
+      (c) => {
+        const result = useCases.acknowledgePostMergeProblem(
+          c.req.valid("param").id,
+          { seen: c.req.valid("json").problem },
         );
         if (result.ok) return c.body(null, 204);
         return c.json(NOT_FOUND, 404);

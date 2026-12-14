@@ -144,6 +144,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl continue <項目> [--note <文>]`                       | 入力待ちの項目に、補足を渡して続ける                                          |
 | `afkctl complete-no-change <項目> [--keep-issue]`            | 手つかずで止まった入力待ちの項目を、変更不要で完了にする                      |
 | `afkctl mark-issue-seen <項目>`                              | 元の Issue の本文の編集とコメントの知らせを、確認済みにする                   |
+| `afkctl mark-merge-seen <項目>`                              | マージの後の CI の失敗と revert の知らせを、確認済みにする                    |
 | `afkctl request-changes <項目> --content <文>`               | 確認待ちの PR の修正や、質問を依頼する                                        |
 | `afkctl resolve-conflict <項目>`                             | 確認待ちの PR の、既定のブランチとの衝突の解消を頼む                          |
 | `afkctl withdraw-change-request <項目>...`                   | 実行を始めていない修正依頼を、取り下げる                                      |
@@ -699,6 +700,28 @@ afkctl complete-no-change 16 --keep-issue
   - Issue を閉じる流れは、[issues.md](./issues.md) の「変更不要で完了にしたとき」にあります
 - 止まった実行は、失敗のまま残ります
 - MCP の入口には、この操作はありません（[mcp.md](./mcp.md) の「渡していない操作」）
+
+### マージの後の問題を確認済みにする
+
+ファクトリーが作った PR をマージした後に、CI が失敗したか、マージが revert されると、知らせが出ます。
+その知らせを、確認済みにします。
+画面の詳細の「マージ後」の行にある、「確認済みにする」と同じ操作です。
+
+```bash
+afkctl show 16
+afkctl mark-merge-seen 16
+```
+
+- 項目を1つだけ指します
+- 問題は、`afkctl show <項目>` の「PR」の下の「マージ後」の行に出ます
+  - 「CI が失敗」「revert された」「CI が失敗し、revert された」のどれかです
+  - 確認済みにしていなければ、次の行に、このコマンドを添えます
+  - revert したコミットのメッセージは出ません
+- 確認済みにするのは、コマンドが読んだ時点の問題です
+  - 読んだ後に、別の問題が増えたときは、確認済みになりません
+  - そのときは、もう一度 `afkctl show <項目>` で読んでください
+- 問題がないときと、確認済みのときは、何もせずに終わります
+- PR も、項目も、変わりません
 
 ### 元の Issue の変更を確認済みにする
 
