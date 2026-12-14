@@ -9,6 +9,7 @@ import {
 } from "@/client/features/work-items/lib/add-form";
 import { toCauseChoice } from "@/client/features/work-items/lib/work-item-cause";
 import { type DraftRead, parseStored } from "@/client/lib/draft";
+import { isFlowPattern } from "@/shared/flow-pattern";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
 // 知らないキーを持つ下書きは、読めないものとして捨てる。空の入力から始まり、マウント時の下書きの書き込みで、そのキーも消える。
@@ -30,6 +31,9 @@ const draftSchema = z.strictObject({
     .strictObject({ id: z.string(), number: z.int(), title: z.string() })
     .nullable()
     .optional(),
+  // 選んだときだけ持つ。キーのない下書き(パターンを足す前のものも含む)は、選んでいないとして読む。
+  // 知らないパターンは、選んでいないとして読む。後でパターンが減っても、ほかの入力は残すため。
+  pattern: z.string().optional(),
   // 初期設定の初めのタイトルのまま、人が手を入れていないとき真。偽のときは持たない。
   titlePrefilled: z.boolean().optional(),
 });
@@ -49,6 +53,10 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
         productId: draft.productId,
         repository: draft.repository,
         causedBy: draft.causedBy ?? null,
+        pattern:
+          draft.pattern !== undefined && isFlowPattern(draft.pattern)
+            ? draft.pattern
+            : null,
         titlePrefilled: draft.titlePrefilled === true,
       };
 }
@@ -56,7 +64,7 @@ export function parseDraft(saved: string | null): AddFormValues | undefined {
 /**
  * ダイアログの入力を、保存する文字列にする。
  *
- * プロダクトとリポジトリと原因の項目は、選んだときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
+ * プロダクトとリポジトリと原因の項目とパターンは、選んだときだけ保存する。タイトルが初めの文のままなら、そのことも保存する。
  *
  * @param values ダイアログの入力。
  * @returns 保存する文字列。何も書いていなければ null で、保存を消すことを表す。プロダクトかリポジトリか原因の項目だけを選んだ入力も、何も書いていないとみなす。
@@ -75,6 +83,7 @@ export function serializeDraft(values: AddFormValues): string | null {
     ...(values.causedBy === null
       ? {}
       : { causedBy: toCauseChoice(values.causedBy) }),
+    ...(values.pattern === null ? {} : { pattern: values.pattern }),
     ...(values.titlePrefilled ? { titlePrefilled: true } : {}),
   });
 }

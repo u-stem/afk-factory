@@ -35,10 +35,27 @@ describe("parseDraft", () => {
       kind: "bug",
       description: "Body",
       causedBy: null,
+      pattern: null,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,
     });
+  });
+
+  test("restores the pattern that was chosen", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, pattern: "design_first" }))?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("reads a draft without a pattern as no pattern", () => {
+    expect(parseDraft(draftOf(SAVED))?.pattern).toBeNull();
+  });
+
+  test("reads a pattern that is not one as no pattern", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, pattern: "epic" }))?.pattern,
+    ).toBeNull();
   });
 
   test("restores the cause that was chosen", () => {
@@ -123,6 +140,42 @@ describe("parseDraft", () => {
 
   test("reads a draft without the mark as an edited title", () => {
     expect(parseDraft(draftOf(SAVED))?.titlePrefilled).toBe(false);
+  });
+});
+
+describe("the pattern in the draft", () => {
+  test("restores the pattern that was chosen", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, pattern: "design_first" }))?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("reads a draft without a pattern as no pattern", () => {
+    expect(parseDraft(draftOf(SAVED))?.pattern).toBeNull();
+  });
+
+  test("reads a pattern that is not one as no pattern", () => {
+    expect(
+      parseDraft(draftOf({ ...SAVED, pattern: "epic" }))?.pattern,
+    ).toBeNull();
+  });
+
+  test("writes the pattern that was chosen", () => {
+    expect(
+      JSON.parse(
+        serializeDraft({
+          ...createEmptyForm(),
+          title: "t",
+          pattern: "design_first",
+        }) ?? "{}",
+      ),
+    ).toMatchObject({ pattern: "design_first" });
+  });
+
+  test("writes no pattern when none was chosen", () => {
+    expect(
+      JSON.parse(serializeDraft({ ...createEmptyForm(), title: "t" }) ?? "{}"),
+    ).not.toHaveProperty("pattern");
   });
 });
 

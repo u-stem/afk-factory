@@ -5,8 +5,8 @@ import type {
   WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
 import {
-  defaultPatternOf,
   FLOW_PATTERN_STAGES,
+  type FlowPattern,
   STAGE_PARTS,
   type StagePart,
 } from "@/shared/flow-pattern";
@@ -15,7 +15,7 @@ import { isStopRun, PHASE_LABELS, phaseText } from "@/shared/run-labels";
 /**
  * 実行の段階の並びの1つ。`id` は、実行の段階(`RunPhase`)の名前で、直し(`fixing`)は検証の中の段階として扱う。
  *
- * 並びはデータで渡す。今は種別の既定のパターンから作る(`runStagesOf`)が、実行ごとの並びをサーバーから受け取る形に置き換えられるようにするため。
+ * 並びはデータで渡す。項目のパターンから作る(`runStagesOf`)が、実行ごとの並びをサーバーから受け取る形に置き換えられるようにするため。
  */
 export type RunStage = {
   readonly id: string;
@@ -64,31 +64,30 @@ export function stagesOfParts(
   return stages;
 }
 
-// 種別が通る、段階の並びを、種別の既定のパターンから作る。
-function stagesOf(kind: WorkItemKind): readonly RunStage[] {
-  return stagesOfParts(kind, FLOW_PATTERN_STAGES[defaultPatternOf(kind)]);
-}
-
-// 種別ごとの、段階の並び。画面が描き直すたびに、同じ並びを返すため、先に作っておく。
-const STAGES_OF_KIND = {
-  feature: stagesOf("feature"),
-  bug: stagesOf("bug"),
-  chore: stagesOf("chore"),
-  setup: stagesOf("setup"),
-  investigation: stagesOf("investigation"),
-  review: stagesOf("review"),
-} as const satisfies Record<WorkItemKind, readonly RunStage[]>;
+// 種別とパターンの組ごとの、段階の並び。画面が描き直すたびに、同じ並びを返すため、作った並びを覚える。
+const STAGES_OF = new Map<string, readonly RunStage[]>();
 
 /**
- * 項目の種別が通る、段階の並び。
+ * 項目が通る、段階の並び。
  *
- * 種別が選ぶ既定のパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
- * 調査は、準備、調査、報告の3つ。レビューは、準備、レビュー、報告の3つ。ほかは、準備、実装、検証、PR の4つ。
+ * 項目のパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
+ * 調査は、準備、調査、報告の3つ。レビューは、準備、レビュー、報告の3つ。
+ * ほかは、準備、実装、検証、PR の4つ。設計から始めるパターン(`design_first`)は、準備の後に設計が入る。
+ * 同じ種別とパターンには、同じ並びを返す。
  *
- * @param kind 作業項目の種別。
+ * @param kind 作業項目の種別。段階の名前を決める。
+ * @param pattern 項目が使うパターン(`patternOf`)。
  */
-export function runStagesOf(kind: WorkItemKind): readonly RunStage[] {
-  return STAGES_OF_KIND[kind];
+export function runStagesOf(
+  kind: WorkItemKind,
+  pattern: FlowPattern,
+): readonly RunStage[] {
+  const key = `${kind}/${pattern}`;
+  const known = STAGES_OF.get(key);
+  if (known !== undefined) return known;
+  const made = stagesOfParts(kind, FLOW_PATTERN_STAGES[pattern]);
+  STAGES_OF.set(key, made);
+  return made;
 }
 
 /**
@@ -154,7 +153,7 @@ function stateOf(
  *
  * @param run 実行の段階、結果、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
- * @param stages 段階の並び。省くと、実装の流れの4つ。
+ * @param stages 段階の並び。省くと、実装の流れの4つ(通常のパターン)。
  * @returns 段階の並びと、示す段階の名前と位置、直しの回数。
  */
 export function stageProgress(
@@ -165,7 +164,7 @@ export function stageProgress(
     readonly inputRequest: Run["inputRequest"];
   },
   fixLimit: number | undefined,
-  stages: readonly RunStage[] = STAGES_OF_KIND.feature,
+  stages: readonly RunStage[] = runStagesOf("feature", "implementation"),
 ): StageProgress {
   const id = stageIdOf(run.phase);
   const stopped = isStopRun(run);

@@ -16,6 +16,7 @@ import {
   resolveRepositoryChoice,
 } from "@/client/features/work-items/lib/work-item-repository";
 import { parseStored } from "@/client/lib/draft";
+import { type FlowPattern, isFlowPattern } from "@/shared/flow-pattern";
 import { isWorkItemKind } from "@/shared/work-item-labels";
 
 /**
@@ -46,7 +47,8 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
- * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目も同じである。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンも同じである。
+ * 知らないパターンは、保存したパターンに戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
  * @param savedValues 項目の保存した値。種別、プロダクト、リポジトリ、原因の項目を補うのに使う。
@@ -71,6 +73,7 @@ export function parseEditDraft(
         .strictObject({ id: z.string(), number: z.int(), title: z.string() })
         .nullable()
         .optional(),
+      pattern: z.string().nullable().optional(),
     }),
   );
   if (draft === undefined) return undefined;
@@ -84,7 +87,18 @@ export function parseEditDraft(
         : draft.repository,
     causedBy:
       draft.causedBy === undefined ? savedValues.causedBy : draft.causedBy,
+    pattern: patternOfDraft(draft.pattern, savedValues.pattern),
   };
+}
+
+// 下書きのパターンを、入力のパターンにする。キーがなければ保存した値、null なら既定に戻す選び、知らない値は保存した値で読む。
+function patternOfDraft(
+  draft: string | null | undefined,
+  saved: FlowPattern | null,
+): FlowPattern | null {
+  if (draft === undefined) return saved;
+  if (draft === null) return null;
+  return isFlowPattern(draft) ? draft : saved;
 }
 
 /**
@@ -115,6 +129,7 @@ export function changedFields(
     ...(sameCause(values.causedBy, saved.causedBy)
       ? {}
       : { causedBy: values.causedBy }),
+    ...(values.pattern === saved.pattern ? {} : { pattern: values.pattern }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -122,7 +137,7 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトとリポジトリと原因の項目は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * プロダクトとリポジトリと原因の項目とパターンは、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
  * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
@@ -147,6 +162,7 @@ export function serializeEditDraft(
     ...(sameCause(values.causedBy, saved.causedBy)
       ? {}
       : { causedBy: toCauseChoice(values.causedBy) }),
+    ...(values.pattern === saved.pattern ? {} : { pattern: values.pattern }),
   });
 }
 
@@ -187,6 +203,8 @@ export function rebaseEditValues(
       causedBy: sameCause(values.causedBy, baseline.causedBy)
         ? saved.causedBy
         : values.causedBy,
+      pattern:
+        values.pattern === baseline.pattern ? saved.pattern : values.pattern,
     },
     saved,
     aliveProductIds,

@@ -16,6 +16,7 @@ import type {
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
+import { RunDesign } from "@/client/features/work-items/components/run-design";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
 import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
@@ -57,6 +58,7 @@ import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import type { FlowPattern } from "@/shared/flow-pattern";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import {
   REPLY_POST_LINK_LABEL,
@@ -604,6 +606,7 @@ function AttemptBody({
 function Attempt({
   itemId,
   itemKind,
+  itemPattern,
   runs,
   run,
   newest,
@@ -620,6 +623,7 @@ function Attempt({
 }: {
   itemId: string;
   itemKind: WorkItemKind;
+  itemPattern: FlowPattern;
   runs: readonly Run[];
   run: Run;
   newest: boolean;
@@ -723,10 +727,20 @@ function Attempt({
             </div>
           )}
           <RunProgress
-            progress={stageProgress(run, fixLimit, runStagesOf(itemKind))}
+            progress={stageProgress(
+              run,
+              fixLimit,
+              runStagesOf(itemKind, itemPattern),
+            )}
           />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
+            {/* 設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
+            {run.design !== null && (
+              <BodyPart key="design">
+                <RunDesign design={run.design} />
+              </BodyPart>
+            )}
             {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
             {run.prePrReviews.length > 0 && (
               <BodyPart key="pre-pr-review">
@@ -830,7 +844,7 @@ function QueuedAttempt({
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
  * 止まりの回には、エージェントの最後の文を作業ログで読むリンクを、1行置く(`stopMessageLinkOf`)。
- * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。PR 前のレビューの記録を持つ回も、結果を出すので、開ける(`PrePrReviews`)。
+ * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。設計を持つ回(`RunDesign`)と、PR 前のレビューの記録を持つ回も、結果を出すので、開ける(`PrePrReviews`)。
  * 修正の実行の回には、回数の後ろに「修正」の印を置き、開くと、頼まれたこと(「依頼の内容」)を段階の並びの上に出す。
  * 実行を始めていない修正依頼があれば、一番上に、その回を足す(「修正待ち」)。回数は、実行の回数に続ける。
  * PR を閉じた回は、見出しの下に、閉じた理由を選ぶ並びを置く。
@@ -848,6 +862,7 @@ function QueuedAttempt({
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
  * @param rereviewPending 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
+ * @param itemPattern 作業項目が使うパターン。段階の並びを決める(設計から始めるパターンは、準備の後に設計が入る)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
@@ -862,6 +877,7 @@ export function RunAttempts({
   itemStatus,
   rereviewPending,
   itemKind,
+  itemPattern,
   currentPrUrl,
   originNumber,
   shownStopId,
@@ -876,6 +892,7 @@ export function RunAttempts({
   itemStatus: WorkItemStatus;
   rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   itemKind: WorkItemKind;
+  itemPattern: FlowPattern;
   currentPrUrl: string | null;
   /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */
   originNumber: number | null;
@@ -913,6 +930,7 @@ export function RunAttempts({
               key={run.id}
               itemId={itemId}
               itemKind={itemKind}
+              itemPattern={itemPattern}
               runs={runs}
               run={run}
               newest={isNewestRun(index, queued !== null)}
