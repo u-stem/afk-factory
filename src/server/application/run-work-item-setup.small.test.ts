@@ -22,6 +22,7 @@ import {
   createFakePrePrReviews,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
+import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { CiSettings } from "@/server/domain/ci-exposure";
@@ -729,6 +730,18 @@ describe("a setup item", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(CONTINUE_PROMPT);
+    });
+  });
+
+  describe("the phases", () => {
+    test("writes the phases that the setup pattern declares", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        ...declaredPhases("setup", ["fixing"]),
+      ]);
     });
   });
 

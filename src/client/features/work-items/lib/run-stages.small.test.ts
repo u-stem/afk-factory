@@ -9,6 +9,7 @@ import {
   type RunStage,
   runStagesOf,
   stageProgress,
+  stagesOfParts,
   type StageState,
 } from "@/client/features/work-items/lib/run-stages";
 
@@ -226,7 +227,65 @@ describe("stageProgress", () => {
   });
 });
 
+describe("stagesOfParts", () => {
+  test("merges the parts that start in the same phase into one stage", () => {
+    expect(
+      stagesOfParts("feature", ["implement", "implement"]).map(
+        (stage) => stage.id,
+      ),
+    ).toEqual(["implementing"]);
+  });
+
+  test("keeps the also-at phase of a later part that merges into a stage", () => {
+    expect(stagesOfParts("review", ["implement", "review"])).toEqual([
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+    ]);
+  });
+
+  test("keeps the also-at phase of the first part when a later part merges", () => {
+    expect(stagesOfParts("review", ["review", "implement"])).toEqual([
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+    ]);
+  });
+
+  test("keeps the first also-at phase when both parts have one", () => {
+    expect(stagesOfParts("review", ["review", "review"])).toEqual([
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+    ]);
+  });
+});
+
 describe("runStagesOf", () => {
+  const IMPLEMENTATION_STAGES = [
+    { id: "preparing", label: "準備" },
+    { id: "implementing", label: "実装" },
+    { id: "verifying", label: "検証" },
+    { id: "publishing", label: "PR" },
+  ];
+
+  test.each(["feature", "bug", "chore", "setup"] as const)(
+    "gives the kind %s the stages of an implementation",
+    (kind) => {
+      expect(runStagesOf(kind)).toEqual(IMPLEMENTATION_STAGES);
+    },
+  );
+
+  test("gives an investigation its ids and labels", () => {
+    expect(runStagesOf("investigation")).toEqual([
+      { id: "preparing", label: "準備" },
+      { id: "implementing", label: "調査" },
+      { id: "reporting", label: "報告" },
+    ]);
+  });
+
+  test("gives a review its ids and labels, counting verifying as the review", () => {
+    expect(runStagesOf("review")).toEqual([
+      { id: "preparing", label: "準備" },
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+      { id: "reporting", label: "報告" },
+    ]);
+  });
+
   test("names the stages of an investigation prepare, investigate and report", () => {
     expect(runStagesOf("investigation").map((stage) => stage.label)).toEqual([
       "準備",

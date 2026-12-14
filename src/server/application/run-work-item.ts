@@ -84,6 +84,7 @@ import {
   extensionIssueText,
 } from "@/server/domain/extension-issue";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
+import { patternOf } from "@/server/domain/flow-pattern";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
@@ -98,7 +99,7 @@ import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
 import {
   flowOf,
   followsPullRequest,
-  type WorkItemKind,
+  type WorkItem,
 } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
@@ -190,7 +191,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
 
 async function prepare(flow: RunFlow): Promise<RunContext> {
   // レビューの項目は、PR の先頭のコミットを取り出す準備をする。`setup` は、動かしてよいと判断した後に流す。
-  if (flowOf(flow.item.kind) === "review") {
+  if (patternOf(flow.item) === "review") {
     return openSession(flow, await prepareReview(flow));
   }
   const { deps, run, stop } = flow;
@@ -303,7 +304,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   }
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。レビューの実行は、準備のときに取り出した PR の先頭。
   const reviewing =
-    flowOf(flow.item.kind) === "review" ? reopenReview(flow) : null;
+    patternOf(flow.item) === "review" ? reopenReview(flow) : null;
   const base = reviewing?.base ?? rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   // 衝突の解消の実行は、準備のときに書いた値から、マージの材料を読み直す。ネットワークには出ない。
@@ -424,7 +425,7 @@ async function configOf(
   sha: string,
   preparing: boolean,
 ): Promise<RepoConfig | null> {
-  switch (flowOf(flow.item.kind)) {
+  switch (patternOf(flow.item)) {
     case "setup":
       if (preparing) await refuseExistingConfig(flow, sha);
       return null;
@@ -442,9 +443,9 @@ async function configOf(
 // コミットしないことは、調査の頼み(`investigationPrompt`)とレビューの頼み(`reviewPrompt`)が伝える。
 function factoryStageOf(
   deps: RunWorkItemDeps,
-  kind: WorkItemKind,
+  item: WorkItem,
 ): StageExtensions {
-  switch (flowOf(kind)) {
+  switch (patternOf(item)) {
     case "setup":
       return deps.factorySetupStage;
     case "implementation":
@@ -558,7 +559,7 @@ async function layerStages(
 ): Promise<readonly StageExtensions[]> {
   const { deps, run, item } = flow;
   // 本体は流れごとに選ぶ(`factoryStageOf`)。プロダクトの拡張と、リポジトリの拡張は、どの流れでも同じに重ねる。
-  const bundled = factoryStageOf(deps, item.kind);
+  const bundled = factoryStageOf(deps, item);
   // GitHub を読む MCP サーバーは、実行ごとに接続の値が変わるので、段を組み立てるたびに足す。
   // どの流れの実行にも同じに渡す。
   const factory = {
@@ -746,16 +747,28 @@ async function writeExtensions(
 // セッションがまだなければ(起動の報告の前に止まったとき)、実装から頼み直す。
 // 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
 async function work(context: RunContext): Promise<void> {
-  const flow = flowOf(context.item.kind);
-  // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
-  if (flow === "investigation") {
-    await investigate(context, () => taskPrompt(context));
-    return;
+  // パターンを漏れなく分ける。新しいパターンが、実装の道に黙って落ちないため。
+  const pattern = patternOf(context.item);
+  switch (pattern) {
+    // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
+    case "investigation":
+      await investigate(context, () => taskPrompt(context));
+      return;
+    case "review":
+      await review(context, () => taskPrompt(context));
+      return;
+    case "implementation":
+    case "setup":
+      await workToPullRequest(context, pattern);
+      return;
   }
-  if (flow === "review") {
-    await review(context, () => taskPrompt(context));
-    return;
-  }
+}
+
+// PR を作るパターン(実装、初期設定)の実行を、止まった段階から進める。
+async function workToPullRequest(
+  context: RunContext,
+  pattern: "implementation" | "setup",
+): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
   if (isRevision(context.run) && endsWithoutAgent(context)) {
     finishConflictGone(context);
@@ -781,11 +794,14 @@ async function work(context: RunContext): Promise<void> {
     return;
   }
   const verified = await verifyWithFixes(context);
-  await publish(context, verified, (changes) =>
-    flow === "setup"
-      ? writeSetupPrText(context, changes)
-      : writePrText(context),
-  );
+  await publish(context, verified, (changes) => {
+    switch (pattern) {
+      case "setup":
+        return writeSetupPrText(context, changes);
+      case "implementation":
+        return writePrText(context);
+    }
+  });
 }
 
 // 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
@@ -827,7 +843,7 @@ function taskPrompt(
   if (isRevision(context.run)) return revisionTask(context, declines);
   if (isContinuation(context.run)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
-  switch (flowOf(context.item.kind)) {
+  switch (patternOf(context.item)) {
     case "setup":
       return setupPrompt(context.item, nextNonce);
     case "investigation":
@@ -1008,6 +1024,7 @@ async function park(
   if (
     current === undefined ||
     item?.status !== "running" ||
+    // 入力待ちで止めてよいかは、流れの性質で、工程の組み立てではないので、パターンでなく流れを読む。
     flowOf(item.kind) !== "implementation" ||
     isRevision(current) ||
     !isParkableStop(failure.kind, current.phase)

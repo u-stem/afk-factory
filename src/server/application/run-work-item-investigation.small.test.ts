@@ -21,6 +21,7 @@ import {
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
+import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import type {
   MergedExtensions,
@@ -675,6 +676,18 @@ describe("an investigation", () => {
           changes.phase === undefined ? [] : [changes.phase],
         ),
       ).toEqual(["preparing", "implementing", "reporting"]);
+    });
+
+    test("writes the phases that the investigation pattern declares", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(
+        world.updates.flatMap((changes) =>
+          changes.phase === undefined ? [] : [changes.phase],
+        ),
+      ).toEqual([...declaredPhases("investigation")]);
     });
   });
 

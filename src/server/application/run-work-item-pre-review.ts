@@ -8,6 +8,7 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
+import { patternHasStage, patternOf } from "@/server/domain/flow-pattern";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -18,7 +19,6 @@ import {
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { FailureKind } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
-import { flowOf } from "@/server/domain/work-item";
 
 // PR 前のレビューのセッションの役割。
 const ROLE: SecondarySessionRole = "pre_review";
@@ -103,7 +103,7 @@ export async function reviewBeforePullRequest(
 ): Promise<void> {
   const { deps, run, item } = context;
   if (
-    flowOf(item.kind) !== "implementation" ||
+    !patternHasStage(patternOf(item), "pre_pr_review") ||
     !deps.settings.get().prePrReview
   ) {
     return;

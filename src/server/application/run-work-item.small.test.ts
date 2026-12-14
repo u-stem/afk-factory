@@ -40,6 +40,7 @@ import {
   createFakePrePrReviews,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
+import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -1077,6 +1078,16 @@ describe("createRunWorkItem", () => {
         "implementing",
         "verifying",
         "publishing",
+      ]);
+    });
+
+    test("writes the phases that the implementation pattern declares", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        ...declaredPhases("implementation", ["fixing"]),
       ]);
     });
 
