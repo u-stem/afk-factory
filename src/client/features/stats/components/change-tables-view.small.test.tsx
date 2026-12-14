@@ -124,9 +124,26 @@ describe("ChangeTables", () => {
     expect(render()).toContain('&#x27;] text-muted-foreground">0</td>');
   });
 
-  test("explains the unrecorded rows once, under the tables", () => {
-    expect(render()).toContain(
-      "「記録なし」には、記録を始める前の変更などが入ります。</p>",
+  test("explains the unrecorded rows once", () => {
+    expect(
+      render().match(/「記録なし」には、記録を始める前の変更などが入ります。/g)
+        ?.length,
+    ).toBe(1);
+  });
+
+  test("puts the explanation under the last table that has an unrecorded row", () => {
+    const html = render();
+    const note = html.indexOf("「記録なし」には");
+
+    expect([
+      html.indexOf(">変更の大きさ（レビュー）</h2>") < note,
+      note < html.indexOf(">PR 前のレビューの結果（PR）</h2>"),
+    ]).toEqual([true, true]);
+  });
+
+  test("puts the explanation right after the table, with nothing between", () => {
+    expect(render()).toMatch(
+      /<\/table><\/div><\/div><\/section><p class="mt-4 text-\[13px\] text-muted-foreground">「記録なし」には/,
     );
   });
 

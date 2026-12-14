@@ -243,7 +243,7 @@ export const PRE_PR_REASON_LABELS = {
   time_cap: "レビューの時間の上限",
   run_limit: "実行の上限",
   extension_mismatch: "拡張の変更",
-  agent_error: "エージェントの起動の失敗",
+  agent_error: "エージェントの失敗",
   no_report: "報告が得られない",
   unreadable_record: "記録を読み込めない",
 } as const satisfies Record<PrePrFailureReason | PrePrSkipReason, string>;
@@ -302,17 +302,35 @@ export function prePrReviewFindingLabel(
   return `PR 前の ${REVIEW_FINDING_LABEL_TEXT[label]} の指摘`;
 }
 
+type PrePrAgreementCell = Exclude<
+  keyof PrePrReviewMetrics["agreement"],
+  "pairCount"
+>;
+
 /**
- * PR 前と PR 後のレビューの突き合わせの、4つの行の名前。`afkctl metrics` の表は、行と列の見出しで言い、画面は行の名前で言う。
+ * PR 前と PR 後のレビューの突き合わせの、4つの行。並びと名前を、ここに1つだけ持つ。
  *
+ * `cell` は、数字(`agreement`)の鍵である。`afkctl metrics` の表は、行と列の見出しで言い、画面は `label` を行の名前にする。
  * PR 後のレビューは、PR を作った後に、人がラベルを付けて頼んだレビューである。どの名前も、その行だけで意味が通る。
  */
-export const PRE_PR_AGREEMENT_LABELS = {
-  bothMust: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
-  preOnlyMust: `PR 前だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
-  postOnlyMust: `PR 後だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
-  neitherMust: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} なし`,
-} as const satisfies Record<
-  Exclude<keyof PrePrReviewMetrics["agreement"], "pairCount">,
-  string
->;
+export const PRE_PR_AGREEMENT_ROWS = [
+  {
+    cell: "bothMust",
+    label: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+  },
+  {
+    cell: "preOnlyMust",
+    label: `PR 前だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+  },
+  {
+    cell: "postOnlyMust",
+    label: `PR 後だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+  },
+  {
+    cell: "neitherMust",
+    label: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} なし`,
+  },
+] as const satisfies readonly {
+  readonly cell: PrePrAgreementCell;
+  readonly label: string;
+}[];

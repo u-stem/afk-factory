@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { Fragment, useId } from "react";
 
 import { StatsSection } from "@/client/features/stats/components/stats-section";
 import {
@@ -109,17 +109,27 @@ function ChangeTableView({ table }: { table: ChangeTable }) {
  * `metrics` は、枠のルートが読んだ期間の数字である(`changeTables` が表にする)。
  * 大きな数字と推移は持たない。区切りごとの数字は、変更の要約の区分を持たないため。
  * 最初の節は、タブの並びの下から、一覧のタブと同じ広さだけ空ける。ほかのタブが、大きな数字から始まるのと同じである。
+ * 「記録なし」の行の意味を伝える1文は、その行を持つ最後の表の下に置く。
  */
 export function ChangeTables({ metrics }: { metrics: Metrics }) {
+  const tables = changeTables(metrics);
+  // 「記録なし」の行を持つ、最後の表。1文は、その表の直下に置く。後ろの表には、その行がないので、後ろに置くと、どの行を指すかが読めない。
+  const noted = tables.findLast((table) =>
+    table.rows.some((row) => row.unrecorded),
+  );
   return (
     // 最初の節の上の余白(`mt-9`)は、枠(`StatsPage`)の余白が取っているので、重ねない。
     <div className="[&>section:first-child]:mt-0">
-      {changeTables(metrics).map((table) => (
-        <ChangeTableView key={table.id} table={table} />
+      {tables.map((table) => (
+        <Fragment key={table.id}>
+          <ChangeTableView table={table} />
+          {table === noted && (
+            <p className="mt-4 text-[13px] text-muted-foreground">
+              {UNRECORDED_NOTE}
+            </p>
+          )}
+        </Fragment>
       ))}
-      <p className="mt-4 text-[13px] text-muted-foreground">
-        {UNRECORDED_NOTE}
-      </p>
     </div>
   );
 }

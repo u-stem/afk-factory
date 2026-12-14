@@ -22,7 +22,7 @@ import {
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
   METRIC_LABELS,
-  PRE_PR_AGREEMENT_LABELS,
+  PRE_PR_AGREEMENT_ROWS,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_REVIEW_METRIC_LABELS,
   PRE_PR_SKIP_REASONS,
@@ -334,12 +334,10 @@ function prePrAgreementRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
       PRE_PR_REVIEW_METRIC_LABELS.pairCount,
       String(agreement.pairCount),
     ),
-    ...(
-      ["bothMust", "preOnlyMust", "postOnlyMust", "neitherMust"] as const
-    ).map((cell) =>
+    ...PRE_PR_AGREEMENT_ROWS.map(({ cell, label }) =>
       row(
         `prePr.agreement.${cell}`,
-        PRE_PR_AGREEMENT_LABELS[cell],
+        label,
         ratioRowText({
           numerator: agreement[cell],
           denominator: agreement.pairCount,
