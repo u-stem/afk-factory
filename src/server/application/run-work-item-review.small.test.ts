@@ -60,6 +60,8 @@ const NOW = new Date("2026-12-10T09:00:00.000Z");
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const MOVED = "c".repeat(40);
+// 前のレビューがレビューした先頭(`PREVIOUS.headSha`)。
+const PREVIOUS_HEAD = "c".repeat(40);
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 const REPOSITORY_ID = "R_blog";
@@ -316,6 +318,12 @@ type Options = {
     readonly diff: readonly TreeDiffEntry[];
     readonly diffFails?: boolean;
   };
+  /** 前のレビューの先頭から PR の先頭までに、変わったファイルのパス。省くと、変わったファイルはない。 */
+  changedSincePrevious?: readonly string[];
+  /** 前のレビューの先頭から PR の先頭までの差分を、読めないか(前のコミットが複製にない)。 */
+  changedSincePreviousFails?: boolean;
+  /** 前のレビューの先頭からの差分を読んでいる間に、実行を止めるか。 */
+  stopsWhileReadingChangedFiles?: boolean;
   /** 変更の要約を読んでいる間に、実行を止める(一時停止と中止が使う合図)か。 */
   stopsWhileReading?: boolean;
   /** 変更の要約を実行に書けないか。 */
@@ -339,6 +347,7 @@ function setUp(options: Options = {}) {
   const control = createRunControl();
   const settled: ReviewExecution[] = [];
   const fetched: [string, number][] = [];
+  const treeDiffs: [string, string][] = [];
   const adopted: [string, Date][] = [];
   let adoptedBeforeLookup = false;
   const worktrees: [string, string, string][] = [];
@@ -484,7 +493,27 @@ function setUp(options: Options = {}) {
       writePatch: async () => {
         inspected.push("writePatch");
       },
-      treeDiff: async () => {
+      treeDiff: async (_repository, from, to) => {
+        treeDiffs.push([from, to]);
+        // 前のレビューの先頭からの差分は、変更の要約の差分とは別に答える。
+        if (from === PREVIOUS_HEAD) {
+          if (options.stopsWhileReadingChangedFiles === true) {
+            control.stop(RUN.id);
+          }
+          if (options.changedSincePreviousFails === true) {
+            throw new Error("the commit is gone");
+          }
+          return (options.changedSincePrevious ?? []).map((path) => ({
+            status: "M",
+            path,
+            oldMode: "100644",
+            newMode: "100644",
+            oldOid: null,
+            newOid: null,
+            added: 1,
+            deleted: 1,
+          }));
+        }
         if (options.stopsWhileReading === true) control.stop(RUN.id);
         if (options.range?.diffFails === true) throw new Error("git failed");
         return options.range?.diff ?? [];
@@ -706,6 +735,7 @@ function setUp(options: Options = {}) {
     syncs,
     settled,
     fetched,
+    treeDiffs,
     adopted,
     adoptedBeforeLookup: () => adoptedBeforeLookup,
     worktrees,
@@ -2512,6 +2542,7 @@ describe("reviewTargetOf", () => {
       viewerLogin: "me",
       executed: false,
       stopReason: null,
+      changedFiles: null,
     } as const;
 
     expect(reviewTargetOf({ review })).toBe(review);
@@ -2704,6 +2735,108 @@ describe("the preparation of a re-review", () => {
       await world.start();
 
       expect(world.recorded[0]?.trigger).toBe("fix");
+    });
+
+    test("reads the files that changed between the previous head and the head", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+      });
+
+      await world.start();
+
+      expect(world.treeDiffs).toContainEqual([PREVIOUS.headSha, HEAD]);
+    });
+
+    test("gives the changed files to the prompt of the re-review", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+        changedSincePrevious: ["src/cache.ts", "src/cache.small.test.ts"],
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toContain(
+        "src/cache.ts\nsrc/cache.small.test.ts\n</changed-files-",
+      );
+    });
+
+    test("asks for the changed files without the list when the previous commit is gone", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+        changedSincePreviousFails: true,
+      });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("<changed-files-");
+    });
+
+    test("logs that the changed files could not be read", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+        changedSincePreviousFails: true,
+      });
+
+      await world.start();
+
+      expect(world.logged.map(([message]) => message)).toEqual([
+        `Failed to read the files changed since the previous review of review run ${RUN.id}:`,
+      ]);
+    });
+
+    test("does not log the changed files that could not be read when the run was stopped", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+        changedSincePreviousFails: true,
+        stopsWhileReadingChangedFiles: true,
+      });
+
+      await world.start();
+
+      expect(world.logged).toEqual([]);
+    });
+
+    test("does not read the changed files for a re-review that a reply started", async () => {
+      const world = setUp({ rereview: reply([REPLY_BY_VIEWER]) });
+
+      await world.start();
+
+      expect(
+        world.treeDiffs.filter(([from]) => from === PREVIOUS.headSha),
+      ).toEqual([]);
+    });
+
+    test("tells the run of the code how to see the change of the fix", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS),
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.requests[2]?.prompt).toContain(
+        `git diff ${PREVIOUS.headSha}..HEAD`,
+      );
+    });
+
+    test("tells the run of the code nothing of the fix when the previous review cannot be trusted", async () => {
+      const world = setUp({
+        location: AFTER_LABEL,
+        rereview: afterFix(FIX_FACTS, {
+          previous: { ...PREVIOUS, trusted: false },
+        }),
+        outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      });
+
+      await world.start();
+
+      expect(world.requests[2]?.prompt).toBe(REVIEW_EXECUTE_PROMPT);
     });
 
     test("reads only when the head is not the commit that the fix run pushed", async () => {

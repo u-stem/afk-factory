@@ -20,11 +20,12 @@ import { readOptionalConfig } from "@/server/application/run-work-item-investiga
 import {
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
-  REVIEW_EXECUTE_PROMPT,
+  reviewExecutePrompt,
   reviewReportPrompt,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import {
+  readChangedFiles,
   readReviewChangeSummary,
   writeReviewChangeSummary,
 } from "@/server/application/run-work-item-review-summary";
@@ -165,6 +166,12 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
   });
   stop.check();
   if (summary !== undefined) writeReviewChangeSummary(flow, summary);
+  // 修正の後の再レビューには、修正が変えたファイルの一覧を渡す。前のレビューの先頭は、ファクトリーの記録から取る。
+  const changedFiles =
+    rereview.trigger === "fix" && rereview.previous !== null
+      ? await readChangedFiles(flow, rereview.previous.headSha, pinned.headSha)
+      : null;
+  stop.check();
   deps.reviews.record({
     id: deps.ids.generate(),
     pullRequestId: location.id,
@@ -199,6 +206,7 @@ export async function prepareReview(flow: RunFlow): Promise<PreparedRun> {
       viewerLogin: pinned.viewerLogin,
       executed: false,
       stopReason: null,
+      changedFiles,
     },
     usage,
   };
@@ -317,6 +325,7 @@ export function reopenReview(flow: RunFlow): {
       viewerLogin: record.viewerLogin,
       executed: record.executed,
       stopReason: record.stopReason,
+      changedFiles: null,
     },
     base: record.headSha,
   };
@@ -456,6 +465,20 @@ async function triage(context: RunContext): Promise<ReviewTriage> {
   return { safeToExecute: false, reason: TRIAGE_UNREADABLE_REASON };
 }
 
+// 修正の後の再レビューで、前のレビューの結果を渡している(コードを動かす方式では、連なりが信頼できる)ときの、前のレビューがレビューした先頭。
+// コードを動かす段階の頼みに、修正が変えた所を `git diff` で見られると足すために読む。ほかのときは null。
+// 記録は準備のときに書き終えているので、再開した実行も、同じ答えを読める。
+function previousHeadOfFix(context: RunContext): string | null {
+  const { deps, run } = context;
+  const rereview = deps.reviews.findRereview(
+    run.id,
+    reviewTargetOf(context).pullRequestId,
+  );
+  return rereview.trigger === "fix" && rereview.previous?.trusted === true
+    ? rereview.previous.headSha
+    : null;
+}
+
 // コードを動かして確かめる。`resumed` なら、`setup` を流し終えて動かし始めた実行の続きなので、`setup` を流し直さない。
 // `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
 async function execute(
@@ -478,7 +501,7 @@ async function execute(
   await context.session.work(
     resumed && context.usage.sessionId() !== null
       ? REVIEW_EXECUTE_CONTINUE_PROMPT
-      : REVIEW_EXECUTE_PROMPT,
+      : reviewExecutePrompt(previousHeadOfFix(context)),
   );
   return { executed: true, stopReason: null };
 }

@@ -90,6 +90,38 @@ export async function readReviewChangeSummary(
 }
 
 /**
+ * 修正の後の再レビューに渡す、変わったファイルのパスを読む。
+ *
+ * 前のレビューがレビューした先頭から、今の先頭までの、木の差分である。複製のオブジェクトだけを読み、ネットワークには出ない。
+ * 前のコミットが複製になくなっているとき(履歴の書き換え)と、読めなかったときは、null を返す。再レビューは、一覧なしで頼む。
+ * 読めなかったことは、ログに残す。レビューを失敗にも、一時停止にも、しない。止める合図が出ているときは、ログに残さない。
+ *
+ * @param flow 実行の流れ。
+ * @param from 前のレビューがレビューした先頭のコミット。ファクトリーの記録から取る。
+ * @param to 今レビューする先頭のコミット。
+ * @returns 変わったファイルのパス。差分の順(パスの名前の順)。読めなければ null。
+ */
+export async function readChangedFiles(
+  flow: Pick<RunFlow, "deps" | "run" | "stop">,
+  from: string,
+  to: string,
+): Promise<readonly string[] | null> {
+  const { deps, run, stop } = flow;
+  try {
+    const diff = await deps.git.treeDiff(run.repository, from, to);
+    return diff.map((entry) => entry.path);
+  } catch (error) {
+    if (!stop.signal.aborted) {
+      deps.logError(
+        `Failed to read the files changed since the previous review of review run ${run.id}:`,
+        error,
+      );
+    }
+    return null;
+  }
+}
+
+/**
  * 変更の要約を、実行に書く。
  *
  * 記録するだけなので、書けなかったときは、ログに残し、レビューはそのまま進める。

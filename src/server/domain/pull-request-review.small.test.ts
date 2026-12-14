@@ -5,6 +5,7 @@ import {
   consentedHead,
   FINDING_FIX_LIMIT,
   findingFixRounds,
+  findingFixRoundsBefore,
   hasNoFindings,
   hasNoFindingsAndNoUnverified,
   isFindingLabel,
@@ -850,6 +851,42 @@ describe("findingFixRounds", () => {
         { trigger: "label", ...NOT_HANDED },
       ]),
     ).toBe(0);
+  });
+});
+
+describe("findingFixRoundsBefore", () => {
+  const HANDED = { handedOff: true } as const;
+  const NOT_HANDED = { handedOff: false } as const;
+
+  test("counts the reviews before the review itself", () => {
+    expect(
+      findingFixRoundsBefore([
+        { trigger: "fix", ...NOT_HANDED },
+        { trigger: "fix", ...HANDED },
+        { trigger: "label", ...HANDED },
+      ]),
+    ).toBe(2);
+  });
+
+  test.each(["label", "relabel"] as const)(
+    "is zero for a review that a person asked for by the %s",
+    (trigger) => {
+      expect(
+        findingFixRoundsBefore([
+          { trigger, ...NOT_HANDED },
+          { trigger: "fix", ...HANDED },
+          { trigger: "label", ...HANDED },
+        ]),
+      ).toBe(0);
+    },
+  );
+
+  test("does not count the review itself", () => {
+    expect(findingFixRoundsBefore([{ trigger: "reply", ...HANDED }])).toBe(0);
+  });
+
+  test("is zero without a record of the review itself", () => {
+    expect(findingFixRoundsBefore([])).toBe(0);
   });
 });
 
