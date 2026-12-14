@@ -33,6 +33,7 @@ import {
   createFakePrePrReviews,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
+import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { reviewTargetOf } from "@/server/application/run-work-item-review";
 import {
   REVIEW_CONTINUE_PROMPT,
@@ -1249,6 +1250,18 @@ describe("a review that only reads", () => {
     ).toEqual(["preparing", "implementing", "reporting"]);
   });
 
+  test("writes the phases that the review pattern declares, without the run", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(
+      world.updates.flatMap((changes) =>
+        changes.phase === undefined ? [] : [changes.phase],
+      ),
+    ).toEqual([...declaredPhases("review", ["verifying"])]);
+  });
+
   test("reads with the tools that read, then writes the report with no tool", async () => {
     const world = setUp({ ...readOnly });
 
@@ -1660,6 +1673,20 @@ describe("a review that may run the code", () => {
         changes.phase === undefined ? [] : [changes.phase],
       ),
     ).toEqual(["preparing", "implementing", "verifying", "reporting"]);
+  });
+
+  test("writes the phases that the review pattern declares, with the run", async () => {
+    const world = setUp({
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(
+      world.updates.flatMap((changes) =>
+        changes.phase === undefined ? [] : [changes.phase],
+      ),
+    ).toEqual([...declaredPhases("review")]);
   });
 
   test("records implementing for the read and the decision, verifying for the run and reporting for the report", async () => {

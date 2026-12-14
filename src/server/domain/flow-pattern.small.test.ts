@@ -40,7 +40,9 @@ describe("FLOW_PATTERNS", () => {
     ["investigation", ["prepare", "investigate", "report"]],
     ["review", ["prepare", "review", "report"]],
   ])("orders the stages of %s", (pattern, stages) => {
-    expect(FLOW_PATTERNS[pattern].stages).toEqual(stages);
+    const declared: readonly StagePart[] = FLOW_PATTERNS[pattern].stages;
+
+    expect(declared).toEqual(stages);
   });
 
   test("has no gate in any pattern yet", () => {
@@ -61,7 +63,9 @@ describe("STAGE_PARTS", () => {
     ["publish", ["publishing"]],
     ["report", ["reporting"]],
   ])("runs %s in the run phases %p", (part, phases) => {
-    expect(STAGE_PARTS[part].phases).toEqual(phases);
+    const declared: readonly string[] = STAGE_PARTS[part].phases;
+
+    expect(declared).toEqual(phases);
   });
 });
 
