@@ -86,6 +86,8 @@ type Options = {
   readonly reusedBody?: string;
   /** 範囲のコミットのメッセージ。省くと、末尾の行だけのコミット1つ。 */
   readonly messages?: readonly string[];
+  /** true なら、作業項目は初期設定の項目。 */
+  readonly setup?: true;
   /** PR 前のレビューを入れる。レビューのセッションの起動と、パッチの書き込みは、`order` に残す。 */
   readonly review?: true;
 };
@@ -248,9 +250,13 @@ function setUp(options: Options = {}) {
       },
     },
   });
+  const withKind =
+    options.setup === true
+      ? { ...base, item: { ...base.item, kind: "setup" as const } }
+      : base;
   const withProduct = options.noProduct
-    ? { ...base, item: { ...base.item, effectiveProductId: null } }
-    : base;
+    ? { ...withKind, item: { ...withKind.item, effectiveProductId: null } }
+    : withKind;
   const context =
     options.reusedBody === undefined
       ? withProduct
@@ -563,7 +569,7 @@ describe("the summary of the changes", () => {
     ]);
   });
 
-  test("writes the same pull request whether or not the diff can be read", async () => {
+  test("writes the same pull request, apart from the risk line, whether or not the diff can be read", async () => {
     const read = setUp({ changes: { [START]: [MANIFEST] } });
     const failed = setUp({
       changes: { [START]: [MANIFEST] },
@@ -573,7 +579,9 @@ describe("the summary of the changes", () => {
     await read.run();
     await failed.run();
 
-    expect(failed.created).toEqual(read.created);
+    expect(failed.created[0]?.body).toBe(
+      read.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
+    );
   });
 
   test("records the summary also when it reuses the pull request of a previous flow", async () => {
@@ -586,6 +594,103 @@ describe("the summary of the changes", () => {
     await world.run();
 
     expect(world.finished[0]?.changeSummary?.fileCount).toBe(1);
+  });
+});
+
+describe("the risk of the changes", () => {
+  test("records the tier and the reasons on the success of the run", async () => {
+    const world = setUp({ changes: { [START]: [MANIFEST] } });
+
+    await world.run();
+
+    expect(world.finished[0]?.risk).toEqual({
+      tier: "high",
+      reasons: ["dependencies"],
+    });
+  });
+
+  test("records the low tier with no reasons for a small change with no flags", async () => {
+    const world = setUp({ counts: { [START]: [counted("src/a.ts", 5, 0)] } });
+
+    await world.run();
+
+    expect(world.finished[0]?.risk).toEqual({ tier: "low", reasons: [] });
+  });
+
+  test("decides the tier from the size of the whole diff", async () => {
+    const world = setUp({ counts: { [START]: [counted("src/a.ts", 250, 0)] } });
+
+    await world.run();
+
+    expect(world.finished[0]?.risk).toEqual({
+      tier: "medium",
+      reasons: ["medium_change"],
+    });
+  });
+
+  test("writes one line of the tier and the reasons in the record of the pull request", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: { [START]: [counted("package.json", 600, 0)] },
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（依存、500行以上）\n\n#### 人の確認が要る変更",
+    );
+  });
+
+  test("writes only the tier in the record when there are no reasons", async () => {
+    const world = setUp({ counts: { [START]: [counted("src/a.ts", 5, 0)] } });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("\n\n危険度: 低\n\n");
+  });
+
+  test("rewrites the line in the record of the pull request of a previous flow", async () => {
+    const world = setUp({
+      reusedBody:
+        "<details>\n\n<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\n</details>",
+      changes: { [START]: [MANIFEST] },
+    });
+
+    await world.run();
+
+    expect(world.rewritten[0]).toContain("危険度: 高（依存）");
+  });
+
+  test("leaves the tier out of the success of the run when the diff cannot be read", async () => {
+    const world = setUp({ counts: new Error("git failed") });
+
+    await world.run();
+
+    expect(world.finished[0]).not.toHaveProperty("risk");
+  });
+
+  test("leaves the line out of the record when the diff cannot be read", async () => {
+    const world = setUp({ counts: new Error("git failed") });
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain("危険度");
+  });
+
+  test("does not decide the tier for the work item of the initial setup", async () => {
+    const world = setUp({ setup: true, changes: { [START]: [MANIFEST] } });
+
+    await world.run();
+
+    expect(world.finished[0]).not.toHaveProperty("risk");
+  });
+
+  test("leaves the line out of the record for the work item of the initial setup", async () => {
+    const world = setUp({ setup: true, changes: { [START]: [MANIFEST] } });
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain("危険度");
   });
 });
 

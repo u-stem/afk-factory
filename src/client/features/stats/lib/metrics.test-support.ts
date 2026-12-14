@@ -63,6 +63,12 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
       closing_reference: NO_PULL_REQUESTS,
       unread_commits: NO_PULL_REQUESTS,
     },
+    byRisk: {
+      low: NO_PULL_REQUESTS,
+      medium: NO_PULL_REQUESTS,
+      high: NO_PULL_REQUESTS,
+      unrecorded: NO_PULL_REQUESTS,
+    },
   },
   reviews: {
     bySize: {

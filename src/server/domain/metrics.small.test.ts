@@ -53,6 +53,7 @@ function merged(
     reverted: false,
     hasLaterDefect: false,
     changeSummary: null,
+    riskTier: null,
   };
 }
 
@@ -1408,5 +1409,64 @@ describe("computeSeriesMetrics", () => {
     expect(computeSeriesMetrics(input)).toEqual(
       toSeriesMetrics(computeMetrics(input)),
     );
+  });
+});
+
+function risked(
+  pullRequest: PullRequestOutcome,
+  riskTier: PullRequestOutcome["riskTier"],
+): PullRequestOutcome {
+  return { ...pullRequest, riskTier };
+}
+
+describe("computeMetrics by the risk of the change", () => {
+  test("has every group without pull requests, ending with unrecorded", () => {
+    const { byRisk } = computeMetrics(EMPTY).byChange.pullRequests;
+
+    expect(Object.keys(byRisk)).toEqual([
+      "low",
+      "medium",
+      "high",
+      "unrecorded",
+    ]);
+  });
+
+  test("counts the pull requests of each tier, with the unrecorded ones", () => {
+    const { byRisk } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [
+        risked(merged(), "low"),
+        risked(closed(), "low"),
+        risked(merged(), "high"),
+        merged(),
+      ],
+    }).byChange.pullRequests;
+
+    expect(
+      Object.values(byRisk).map((group) => group.pullRequestCount),
+    ).toEqual([2, 0, 1, 1]);
+  });
+
+  test("counts the merged pull requests of a tier", () => {
+    const { byRisk } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [risked(merged(), "medium"), risked(closed(), "medium")],
+    }).byChange.pullRequests;
+
+    expect(byRisk.medium.mergedCount).toBe(1);
+  });
+
+  test("sums the groups to the count of the pull requests", () => {
+    const { byChange, pullRequestCount } = computeMetrics({
+      ...EMPTY,
+      pullRequests: [risked(merged(), "high"), merged(), closed()],
+    });
+
+    expect(
+      Object.values(byChange.pullRequests.byRisk).reduce(
+        (total, group) => total + group.pullRequestCount,
+        0,
+      ),
+    ).toBe(pullRequestCount);
   });
 });

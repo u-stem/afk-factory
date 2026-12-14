@@ -93,6 +93,7 @@ const RUNNING_RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
+  risk: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -4923,6 +4924,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewReport: null,
             reviewReportUnreadable: false,
             changeSummary: null,
+            risk: null,
             reviewPost: null,
             reviewPostState: null,
             handoff: null,
@@ -5320,6 +5322,42 @@ describe("GET /api/work-items/:id/runs", () => {
         },
       ],
     });
+  });
+
+  test("returns the risk of a run, with the reason of each code", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          result: "succeeded",
+          risk: { tier: "high", reasons: ["migrations", "large_change"] },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          risk: {
+            tier: "high",
+            reasons: [
+              { code: "migrations", reason: "マイグレーション" },
+              { code: "large_change", reason: "500行以上" },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns no risk for a run that did not record one", async () => {
+    const useCases = fakeUseCases({ listRuns: () => [LISTED_RUN] });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ risk: null }] });
   });
 
   test("returns the run that created the pull request and the request of a revision run", async () => {

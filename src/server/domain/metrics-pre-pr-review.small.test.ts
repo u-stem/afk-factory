@@ -53,6 +53,7 @@ function pullRequest(
     reverted: false,
     hasLaterDefect: false,
     changeSummary: null,
+    riskTier: null,
     ...overrides,
   };
 }
