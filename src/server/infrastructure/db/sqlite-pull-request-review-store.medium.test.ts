@@ -553,6 +553,7 @@ describe("findRereview", () => {
     expect(store.findRereview("run-2", "PR_1").previous).toEqual({
       headSha: HEAD,
       report: report("First"),
+      answers: new Map(),
       trusted: false,
     });
   });
@@ -940,5 +941,197 @@ describe("findRereview of a re-review after a fix", () => {
     );
 
     expect(store.findRereview("run-3", "PR_1").fix?.pushedSha).toBe(PUSHED);
+  });
+});
+
+// 修正の実行が運んだ、レビューの指摘の中身を足す。`addFix` の `entry-1` は、`run-1` の指摘 0 番を運ぶ。
+function addFinding(
+  id: string,
+  options: {
+    readonly findingIndex?: number;
+    readonly reviewRunId?: string;
+    readonly requestId?: string;
+  } = {},
+) {
+  db.run(
+    sql`INSERT INTO change_request_entries (id, change_request_id, position, kind, body) VALUES (${id}, ${options.requestId ?? "request-1"}, 1, 'review_finding', 'Body')`,
+  );
+  db.run(
+    sql`INSERT INTO review_finding_handoffs (entry_id, review_run_id, finding_index, reviewed_head_sha, label, title) VALUES (${id}, ${options.reviewRunId ?? "run-1"}, ${options.findingIndex ?? 0}, ${HEAD}, 'q', 'Two')`,
+  );
+}
+
+// 失敗した修正の実行の指摘を持ち越した、2つ目の修正の依頼を足す。
+function addSecondRequest() {
+  createSqliteRunRepository(db).add({
+    id: "run-fix-2",
+    workItemId: "origin",
+    attempt: 2,
+    repository: "acme/blog",
+    branch: "feature/origin",
+    startedAt: NOW,
+    extensionRepository: null,
+    extensionSha: null,
+  });
+  db.run(
+    sql`INSERT INTO change_requests (id, work_item_id, origin_run_id, requested_at, run_id) VALUES ('request-2', 'origin', 'run-fix', 0, 'run-fix-2')`,
+  );
+}
+
+// 中身に、修正の実行の答えを書く。
+function answer(
+  id: string,
+  kind: string | null,
+  body: string | null,
+  repliedAt = 1000,
+) {
+  db.run(
+    sql`UPDATE change_request_entries SET reply_kind = ${kind}, reply_body = ${body}, replied_at = ${repliedAt} WHERE id = ${id}`,
+  );
+}
+
+describe("findRereview of a re-review after a fix and the answers of the fix run", () => {
+  test("reads the answer that the fix run gave to a finding, with the position of the finding", () => {
+    addFix();
+    answer("entry-1", "answer", "It is a cache of 5 s.");
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers).toEqual(
+      new Map([[0, { kind: "answer", body: "It is a cache of 5 s." }]]),
+    );
+  });
+
+  test("leaves out a finding that the fix run did not answer", () => {
+    addFix();
+    addFinding("entry-2", { findingIndex: 1 });
+    answer("entry-2", "decline", "It is on purpose.");
+
+    expect([
+      ...(store.findRereview("run-2", "PR_1").previous?.answers.keys() ?? []),
+    ]).toEqual([1]);
+  });
+
+  test("reads the answers of several findings by their positions", () => {
+    addFix();
+    addFinding("entry-2", { findingIndex: 1 });
+    answer("entry-1", "fix", "Read it once.");
+    answer("entry-2", "decline", "It is on purpose.");
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers).toEqual(
+      new Map([
+        [0, { kind: "fix", body: "Read it once." }],
+        [1, { kind: "decline", body: "It is on purpose." }],
+      ]),
+    );
+  });
+
+  test("reads no answer when the fix run did not answer", () => {
+    addFix();
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers.size).toBe(0);
+  });
+
+  test("takes the newest answer of a finding that was carried over to a second fix run", () => {
+    addFix();
+    addSecondRequest();
+    addFinding("entry-2", { requestId: "request-2" });
+    answer("entry-1", "decline", "First answer.", 1000);
+    answer("entry-2", "fix", "Second answer.", 2000);
+
+    expect(
+      store.findRereview("run-2", "PR_1").previous?.answers.get(0),
+    ).toEqual({ kind: "fix", body: "Second answer." });
+  });
+
+  test("takes the newest answer even when the entry of the older answer sorts last", () => {
+    addFix();
+    addSecondRequest();
+    addFinding("entry-0", { requestId: "request-2" });
+    answer("entry-1", "decline", "Newer answer.", 2000);
+    answer("entry-0", "fix", "Older answer.", 1000);
+
+    expect(
+      store.findRereview("run-2", "PR_1").previous?.answers.get(0),
+    ).toEqual({ kind: "decline", body: "Newer answer." });
+  });
+
+  test("keeps the answer of the first fix run when the second run left the finding without one", () => {
+    addFix();
+    addSecondRequest();
+    addFinding("entry-2", { requestId: "request-2" });
+    answer("entry-1", "answer", "First answer.");
+
+    expect(
+      store.findRereview("run-2", "PR_1").previous?.answers.get(0),
+    ).toEqual({ kind: "answer", body: "First answer." });
+  });
+
+  test("takes the answer of the entry with the larger id when two answers have the same time", () => {
+    addFix();
+    addSecondRequest();
+    addFinding("entry-2", { requestId: "request-2" });
+    answer("entry-1", "decline", "Answer of entry 1.", 1000);
+    answer("entry-2", "fix", "Answer of entry 2.", 1000);
+
+    expect(
+      store.findRereview("run-2", "PR_1").previous?.answers.get(0),
+    ).toEqual({ kind: "fix", body: "Answer of entry 2." });
+  });
+
+  test("does not read an answer to a finding of another review", () => {
+    addFix();
+    addFinding("entry-2", { reviewRunId: "run-3" });
+    answer("entry-2", "answer", "Answer to another review.");
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers.size).toBe(0);
+  });
+
+  test("does not read an answer to a finding whose review run is gone", () => {
+    addFix({ findingRunId: null });
+    answer("entry-1", "answer", "Answer.");
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers.size).toBe(0);
+  });
+
+  test("reads no answers for a re-review that replies started", () => {
+    addFix();
+    answer("entry-1", "answer", "Answer.");
+    waiting("reply");
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers.size).toBe(0);
+  });
+
+  test("reads no answers for a re-review that the label started", () => {
+    addFix();
+    answer("entry-1", "answer", "Answer.");
+    waiting("relabel");
+
+    expect(store.findRereview("run-2", "PR_1").previous?.answers.size).toBe(0);
+  });
+
+  test("throws for an answer that has a kind and no text", () => {
+    addFix();
+    answer("entry-1", "answer", null);
+
+    expect(() => store.findRereview("run-2", "PR_1")).toThrow(
+      "Invalid finding entry row entry-1: replyBody invalid_value",
+    );
+  });
+
+  test("throws for an answer that has text and no kind", () => {
+    addFix();
+    answer("entry-1", null, "Answer.");
+
+    expect(() => store.findRereview("run-2", "PR_1")).toThrow(
+      "Invalid finding entry row entry-1: replyKind invalid_value",
+    );
+  });
+
+  test("throws for an answer whose kind is not known", () => {
+    addFix();
+    answer("entry-1", "odd", "Answer.");
+
+    expect(() => store.findRereview("run-2", "PR_1")).toThrow(
+      "Invalid finding entry row entry-1: replyKind invalid_value",
+    );
   });
 });

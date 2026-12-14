@@ -1,4 +1,5 @@
 import type { ReadAudit } from "@/server/application/ports/agent-runner";
+import type { ChangeRequestReplyKind } from "@/server/domain/change-request";
 import type { ReviewDraft } from "@/server/domain/factory-settings";
 import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import type {
@@ -38,11 +39,28 @@ export type ReviewReply = {
   readonly createdAt: Date;
 };
 
+/**
+ * 修正の実行が、前のレビューの指摘1件に返した答え。
+ *
+ * 本文は、エージェントが書いた文で、PR の文を含みうる。信頼しない文なので、エージェントに渡すときは、区切りに入れる。
+ */
+export type FindingAnswer = {
+  readonly kind: ChangeRequestReplyKind;
+  readonly body: string;
+};
+
 /** 前のレビュー。再レビューの頼みに、前の指摘を添えるために読む。 */
 export type PreviousReview = {
   /** 前のレビューがレビューした、PR の先頭のコミット。 */
   readonly headSha: string;
   readonly report: ReviewReport;
+  /**
+   * 修正の実行が、前のレビューの指摘に返した答え。キーは、報告の中での指摘の位置(0 から数える)。
+   *
+   * 読むのは、きっかけが `fix` の再レビューだけで、ほかのきっかけは空である。答えを返していない指摘は、キーを持たない。
+   * 同じ指摘を、修正の実行が2回以上運んだとき(失敗した実行の指摘の持ち越し)は、最も新しい答えを持つ。
+   */
+  readonly answers: ReadonlyMap<number, FindingAnswer>;
   /**
    * 結果の文に、ほかの人が書いた文が混ざっていないと言えるか。
    *
@@ -58,7 +76,7 @@ export type PreviousReview = {
  *
  * `trigger` は、実行のきっかけ。記録がある実行は記録の値、まだない実行は、受け取り待ちの再レビュー(なければ `label`)である。
  * `replies` は、`reply` の実行のきっかけになった返信を、書いた古い順に並べたもの。ほかのきっかけは空。
- * `previous` は、同じ PR の、前のレビューのうち、報告を読み戻せる新しいもの。なければ null。
+ * `previous` は、同じ PR の、前のレビューのうち、報告を読み戻せる新しいもの。なければ null。`fix` の実行は、前のレビューの指摘への、修正の実行の答えも持つ(`PreviousReview.answers`)。
  * `fix` は、`fix` の実行だけが持つ。前のレビューの指摘を運んで push した修正の実行から読んだ、コードを動かしてよいかを決める材料(`fixConsentedHead`)。引けなければ null。省いたときも、同意を延ばさない。
  */
 export type RereviewContext = {

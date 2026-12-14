@@ -2509,6 +2509,7 @@ describe("the preparation of a re-review", () => {
   };
   const PREVIOUS = {
     trusted: true,
+    answers: new Map(),
     headSha: "c".repeat(40),
     report: {
       outcome: "reviewed",
