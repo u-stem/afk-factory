@@ -401,7 +401,7 @@ export function createGetFactory(deps: {
         heldReplies: deps.posts.listHeld(),
         // 指摘の修正かその後の再レビューを待っているレビューの項目は、人の出番ではない。
         // 指摘がなく、GitHub への投稿が片づくのを待っているレビューの項目も、片づけばファクトリーが完了にするので、人の出番ではない。
-        // 投稿を待つ読みを先に流す。その読みは、軽い確かめ(レビューの項目か、報告がきれいか)から行い、指摘の修正の待ちは、最後に1回だけ読む。
+        // 投稿を待つ読みを先に流す。その読みは、軽い確かめ(レビューの項目か、報告に指摘がないか)から行い、指摘の修正の待ちは、最後に1回だけ読む。
         reportedRuns: deps.runs.listReported().filter(
           (run) =>
             !deps.cleanReviews.awaitsPost(run.workItemId) &&

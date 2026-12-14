@@ -482,6 +482,22 @@ describe("awaitsPost", () => {
     expect(completion.awaitsPost("item-1")).toBe(false);
   });
 
+  test.each<[string, Partial<ReviewReport>]>([
+    ["stopped", { outcome: "stopped", stopReason: "Unsafe to run." }],
+    ["unstructured", { unstructured: true }],
+    ["truncated", { truncated: true }],
+  ])(
+    "is false for a %s report without findings while its post is pending",
+    (_case, overrides) => {
+      const { completion } = setUp({
+        post: "posting",
+        runs: [run({ reviewReport: report(overrides) })],
+      });
+
+      expect(completion.awaitsPost("item-1")).toBe(false);
+    },
+  );
+
   test("is false for a review that has a finding", () => {
     const { completion } = setUp({
       post: null,
