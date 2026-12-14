@@ -546,7 +546,8 @@ function PullRequestProperty({
 
 // 項目の今の PR の「危険度」の行。決めた実行があるときだけ出す。PR の行と同じく、行が高さごと出入りする。
 // 値は段階の語だけで、色は付けない。警告に見えるのは、低と中には、そぐわないため。
-// 理由は、値の下に、控えめな色の文で並べる。ツールチップに隠さず、読めるようにするため。理由がない(低)ときは、下の文を出さない。
+// 理由は、値の下に、控えめな色の文で、1つずつ行を分けて並べる。ツールチップに隠さず、読めるようにするため。理由がない(低)ときは、下の文を出さない。
+// 値の列は狭いので、折り返しは、文節の切れ目にこだわらず、行の終わりで折る(「原因の項目」のタイトルと同じ)。文節で折ると、1行目が短くなり、行が増える。
 // 決まりは、画面には書かない。決めるのはサーバーで、今は記録するだけである。
 function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
   return (
@@ -560,9 +561,7 @@ function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
           <BelowFieldReveal show={risk.reasons.length > 0}>
             <ul className="pb-1 text-pretty text-muted-foreground">
               {risk.reasons.map((reason) => (
-                <li key={reason.code}>
-                  <Phrases text={reason.reason} />
-                </li>
+                <li key={reason.code}>{reason.reason}</li>
               ))}
             </ul>
           </BelowFieldReveal>
