@@ -29,6 +29,7 @@ import { z } from "zod";
 
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 
+import { designOutput } from "./design-fixtures";
 import {
   investigationOutputFor,
   investigationWorkText,
@@ -317,12 +318,14 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
  * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
+ * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
  */
 type Session = {
   readonly costUsd: number;
   readonly title: string | null;
   readonly afterFix?: boolean | undefined;
   readonly preReview?: boolean | undefined;
+  readonly design?: boolean | undefined;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
   readonly replyLocalPath?: readonly boolean[] | undefined;
 };
@@ -332,6 +335,7 @@ const sessionSchema = z.object({
   title: z.string().nullable(),
   afterFix: z.boolean().optional(),
   preReview: z.boolean().optional(),
+  design: z.boolean().optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
   replyLocalPath: z.array(z.boolean()).optional(),
 });
@@ -444,6 +448,9 @@ export function nextSession(
       : {}),
     ...(previous?.preReview === true || isPreReviewPrompt(call.prompt)
       ? { preReview: true }
+      : {}),
+    ...(previous?.design === true || isDesignPrompt(call.prompt)
+      ? { design: true }
       : {}),
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyLocalPath === undefined ? {} : { replyLocalPath }),
@@ -629,6 +636,33 @@ const PRE_REVIEW_PROMPT_START =
  */
 export function isPreReviewPrompt(prompt: string): boolean {
   return prompt.startsWith(PRE_REVIEW_PROMPT_START);
+}
+
+// サーバーの設計の頼みの文(`run-work-item-design-prompts.ts` の `designPrompt`)の、最初の文。
+const DESIGN_PROMPT_START =
+  "次の作業項目を実装する前に、何をどう変えるかを設計してください。";
+
+/**
+ * 渡されたプロンプトが、実装の前に、設計を書く頼みかを答える。この頼みは、コードを変えない。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isDesignPrompt(prompt: string): boolean {
+  return prompt.startsWith(DESIGN_PROMPT_START);
+}
+
+/**
+ * 渡された形が、設計のものかを答える。`approach` と `openQuestions` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isDesignSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success &&
+    Object.hasOwn(parsed.data.properties, "approach") &&
+    Object.hasOwn(parsed.data.properties, "openQuestions")
+  );
 }
 
 // サーバーの、コードを動かして確かめる頼みの文(`REVIEW_EXECUTE_PROMPT`)の、最初の文。
@@ -1029,6 +1063,7 @@ function structuredAnswer(
   }
   const schema = call.jsonSchema;
   if (schema === null) return { value: null, viaTool: false };
+  if (isDesignSchema(schema)) return { value: designOutput(), viaTool: false };
   if (isReviewTriageSchema(schema)) {
     return { value: reviewTriageFor(session.title), viaTool: false };
   }
@@ -1103,12 +1138,13 @@ async function main(): Promise<void> {
     const revisionSleeps =
       isRevisionPrompt(call.prompt) &&
       existsSync(join(stateDir, REVISION_SLEEP_FILE));
-    // 調査とレビューと PR 前のレビューは、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
+    // 調査とレビューと PR 前のレビューと設計は、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (
       !isInvestigationPrompt(call.prompt) &&
       !isReviewPrompt(call.prompt) &&
-      !isPreReviewPrompt(call.prompt)
+      !isPreReviewPrompt(call.prompt) &&
+      !isDesignPrompt(call.prompt)
     ) {
       for (const line of workLines({
         title: session.title,
@@ -1131,11 +1167,12 @@ async function main(): Promise<void> {
       console.error("fake claude: stopped without a result");
       process.exit(1);
     }
-    // 調査とレビューと PR 前のレビューは、コードを変えない。動き方によらず、コミットしない。
+    // 調査とレビューと PR 前のレビューと設計は、コードを変えない。動き方によらず、コミットしない。
     if (
       isInvestigationPrompt(call.prompt) ||
       isReviewPrompt(call.prompt) ||
-      isPreReviewPrompt(call.prompt)
+      isPreReviewPrompt(call.prompt) ||
+      isDesignPrompt(call.prompt)
     ) {
       // 何もしない。
     } else if (mode === "workflow") await commitWorkflow(session.title);
