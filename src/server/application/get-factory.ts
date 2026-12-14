@@ -1,6 +1,7 @@
 import { type Attention, listAttention } from "@/server/application/attention";
 import { LOGIN_CACHE_MS } from "@/server/application/cached-login-status";
 import { commentIntakeOf } from "@/server/application/comment-intake-state";
+import type { CleanReviewCompletion } from "@/server/application/complete-clean-review";
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
@@ -185,6 +186,8 @@ export function createGetFactory(deps: {
   >;
   /** 確認待ちのレビューの項目が、指摘の修正を待っているかを決める読み。待っている間は、人の出番にしない。 */
   readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
+  /** 確認待ちのレビューの項目が、指摘がなく、GitHub への投稿が片づくのを待っているかを決める読み。待っている間は、人の出番にしない。 */
+  readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   /** 元の Issue の変化。知らせる変化を持つ項目を、人の出番にするために、1回でまとめて読む。 */
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
   readonly blocks: StartBlocks;
@@ -397,8 +400,11 @@ export function createGetFactory(deps: {
         pausedIntakes: pausedIntakes(),
         heldReplies: deps.posts.listHeld(),
         // 指摘の修正かその後の再レビューを待っているレビューの項目は、人の出番ではない。
+        // 指摘がなく、GitHub への投稿が片づくのを待っているレビューの項目も、片づけばファクトリーが完了にするので、人の出番ではない。
+        // 投稿を待つ読みを先に流す。その読みは、軽い確かめ(レビューの項目か、報告がきれいか)から行い、指摘の修正の待ちは、最後に1回だけ読む。
         reportedRuns: deps.runs.listReported().filter(
           (run) =>
+            !deps.cleanReviews.awaitsPost(run.workItemId) &&
             deps.findingFixes.waitOf({
               id: run.workItemId,
               status: "reported",

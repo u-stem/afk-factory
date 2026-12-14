@@ -195,6 +195,11 @@ export type ReviewPost = {
   /** 書いたレビューの URL。GitHub が返した、同じリポジトリの PR の URL だけを持つ。 */
   readonly url: string | null;
   readonly draft: boolean;
+  /**
+   * 書く直前に、PR の先頭が、レビューした版から動いていたか。GitHub を呼ぶ前に記録する。
+   * 呼ばずに決めた記録と、記録を足す前の投稿は null(分からない)。
+   */
+  readonly headMoved: boolean | null;
   /** コミットステータスの結果。付けなかったら null。 */
   readonly status: ReviewStatusState | null;
   /** 状態を最後に書いた時刻。 */

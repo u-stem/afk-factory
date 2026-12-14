@@ -919,6 +919,59 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     ).toEqual([["[]"]]);
   });
 
+  test("writes whether the head had moved when the begin takes it", () => {
+    addReview();
+    store.begin(target(), NOW, [], true);
+
+    expect(
+      db.values(
+        sql`SELECT head_moved FROM pull_request_review_posts WHERE id = 'post-1'`,
+      ),
+    ).toEqual([[1]]);
+  });
+
+  test("writes no answer about the head when the begin takes none", () => {
+    addReview();
+    store.begin(target(), NOW);
+
+    expect(
+      db.values(
+        sql`SELECT head_moved FROM pull_request_review_posts WHERE id = 'post-1'`,
+      ),
+    ).toEqual([[null]]);
+  });
+
+  test("writes the answer about the head of the last begin when the post is tried again", () => {
+    addReview();
+    store.begin(target(), NOW, [], true);
+    store.fail("post-1", "rejected", NOW);
+    store.begin(target(), LATER, [], false);
+
+    expect(
+      db.values(
+        sql`SELECT head_moved FROM pull_request_review_posts WHERE id = 'post-1'`,
+      ),
+    ).toEqual([[0]]);
+  });
+
+  test("reads the answer about the head back as a boolean", () => {
+    addReview();
+    store.begin(target(), NOW, [], false);
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.post?.headMoved).toBe(
+      false,
+    );
+  });
+
+  test("reads no answer about the head as null", () => {
+    addReview();
+    store.settle(target(), { state: "held", reason: "local_path" }, NOW);
+
+    expect(store.listByWorkItem("item-1").get("run-1")?.post?.headMoved).toBe(
+      null,
+    );
+  });
+
   test("writes nothing for a post that does not exist when there are no comments", () => {
     expect(() => store.recordComments("missing", [])).not.toThrow();
   });
@@ -1008,6 +1061,7 @@ describe("listByWorkItem", () => {
               attempts: 0,
               url: null,
               draft: false,
+              headMoved: null,
               status: null,
               updatedAt: NOW,
             },
@@ -1468,6 +1522,7 @@ describe("the drafts that are watched", () => {
     expect(store.listDrafts(NOW.getTime() - 1000)).toEqual([
       {
         postId: "post-1",
+        workItemId: "item-1",
         pullRequestId: "PR_1",
         repository: "acme/blog",
         number: 1,

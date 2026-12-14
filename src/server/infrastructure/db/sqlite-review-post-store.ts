@@ -83,6 +83,7 @@ function toPost(row: PostRow): ReviewPost {
     attempts: row.attempts,
     url: row.reviewUrl,
     draft: row.draft,
+    headMoved: row.headMoved,
     status,
     updatedAt: row.updatedAt,
   };
@@ -351,7 +352,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       );
     },
 
-    begin(target, at, inline) {
+    begin(target, at, inline, headMoved) {
       return db.transaction(
         (tx) => {
           const scope = tx
@@ -393,6 +394,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
                 statusState: null,
                 commentsRead: false,
                 inlineFindings: fromInlineFindings(inline),
+                headMoved: headMoved ?? null,
                 updatedAt: at,
               })
               .run();
@@ -408,6 +410,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               reason: null,
               attempts: existing.attempts + 1,
               inlineFindings: fromInlineFindings(inline),
+              headMoved: headMoved ?? null,
               updatedAt: at,
             })
             .where(eq(pullRequestReviewPosts.id, existing.id))
@@ -579,6 +582,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         db
           .select({
             postId: pullRequestReviewPosts.id,
+            workItemId: runs.workItemId,
             pullRequestId: pullRequestReviews.githubNodeId,
             repository: githubPullRequests.repositoryFullName,
             number: githubPullRequests.number,
@@ -590,6 +594,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             pullRequestReviews,
             eq(pullRequestReviews.id, pullRequestReviewPosts.reviewId),
           )
+          .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
           .innerJoin(
             githubPullRequests,
             eq(

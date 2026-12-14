@@ -1024,6 +1024,7 @@
 | `status_state`     | text    | コミットステータスの結果と予定。「status_state の値」を参照。NULL なら、付けていない                                                          |
 | `comments_read`    | integer | 行のコメントの ID を、読み戻して書き終えたか。NOT NULL。0 か 1                                                                                |
 | `inline_findings`  | text    | GitHub に渡した行のコメントが、どの指摘のものかの控え。JSON 文字列。NULL なら、控えがない                                                     |
+| `head_moved`       | integer | 書く直前に、PR の先頭がレビューした版から動いていたか。0 か 1。NULL なら、分からない                                                          |
 | `updated_at`       | integer | 状態を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                              |
 
 - ファクトリーが GitHub に書くレビューの記録を、レビューごとに1行で持つ
@@ -1048,6 +1049,10 @@
   - 行のコメントを読み戻すときに、コメントと指摘を結ぶために使う
     - 使うのは、位置とパスである
     - 控えがないこと（NULL）と、行のコメントがないこと（`[]`）を、見分けるためにも持つ
+- `head_moved` は、GitHub を呼ぶ前に、保存先の `begin` が書く
+  - 試し直すときは、書き換える
+  - 呼ばずに決めた記録と、列を足す前の記録は、NULL にする
+  - 指摘のないレビューを完了にするかの判断が読む（[pipeline.md](../factory/pipeline.md) の「指摘がなかったレビューの完了」）
 - `status_state` の値は、次のとおりである
   - `due`: 成功を付ける予定
     - 書いた記録と同じトランザクションで書く

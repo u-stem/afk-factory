@@ -693,8 +693,9 @@ describe("renderDetail", () => {
   test.each([
     ["pr_merged", "PR がマージされたので完了にしました。"],
     ["pr_closed", "PR が閉じられたので完了にしました。"],
+    ["review_clean", "指摘がなかったので完了にしました。"],
   ] as const)(
-    "tells why the factory finished a review item whose pull request ended (%s)",
+    "tells why the factory finished a review item (%s)",
     (doneReason, text) => {
       const item = detail({ status: "done", doneReason });
 

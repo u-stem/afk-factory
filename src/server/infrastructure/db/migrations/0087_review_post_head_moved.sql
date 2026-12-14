@@ -1,0 +1,1 @@
+ALTER TABLE `pull_request_review_posts` ADD `head_moved` integer;

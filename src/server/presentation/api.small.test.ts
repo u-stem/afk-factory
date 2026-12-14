@@ -4906,6 +4906,7 @@ describe("GET /api/work-items/:id/runs", () => {
       attempts: 1,
       url: "https://github.com/acme/blog/pull/7#pullrequestreview-77",
       draft: true,
+      headMoved: null,
       status: null,
       updatedAt: POSTED_AT,
     } as const;

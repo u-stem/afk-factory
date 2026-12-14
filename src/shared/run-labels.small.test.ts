@@ -33,6 +33,7 @@ import {
   REREVIEW_RELABEL_PENDING_TEXT,
   REREVIEW_REPLY_PENDING_TEXT,
   rereviewPendingText,
+  REVIEW_CLEAN_DONE_TEXT,
   REVISION_MARK,
   revisionMarkOf,
   revisionNoticeText,
@@ -1237,10 +1238,21 @@ describe("doneReasonText", () => {
     expect(doneReasonText({ status: "done", doneReason })).toBe(text);
   });
 
+  test("tells that the review found nothing", () => {
+    expect(doneReasonText({ status: "done", doneReason: "review_clean" })).toBe(
+      "指摘がなかったので完了にしました。",
+    );
+  });
+
   test("is made of the shared texts of the pull request", () => {
-    expect([PR_MERGED_DONE_TEXT, PR_CLOSED_DONE_TEXT]).toEqual([
+    expect([
+      PR_MERGED_DONE_TEXT,
+      PR_CLOSED_DONE_TEXT,
+      REVIEW_CLEAN_DONE_TEXT,
+    ]).toEqual([
       "PR がマージされたので完了にしました。",
       "PR が閉じられたので完了にしました。",
+      "指摘がなかったので完了にしました。",
     ]);
   });
 

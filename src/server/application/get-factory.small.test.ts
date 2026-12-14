@@ -154,6 +154,8 @@ type Options = {
   reportedRuns?: readonly Run[];
   /** 指摘の修正かその後の再レビューを待っているレビューの実行。鍵は実行の ID。 */
   findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
+  /** 指摘がなく、GitHub への投稿が片づくのを待っている、レビューの項目の ID。 */
+  cleanReviewsAwaitingPost?: readonly string[];
   /** 確認待ちの項目の、PR を作った実行。新しい順。 */
   inReviewRuns?: readonly InReviewRun[];
   /** 実行を始めた依頼。新しい順。 */
@@ -204,6 +206,8 @@ type Options = {
 
 function setUp(options: Options = {}) {
   const loginTimeouts: (number | undefined)[] = [];
+  // 指摘の修正の待ちを読んだ、項目の ID。
+  const waitOfReads: string[] = [];
   // 次のログインの読み出しが返す答え。`hold` にすると、`release` を呼ぶまで返さない。`reject` にすると、答えずに投げる。
   const login: {
     answer: LoginAnswer;
@@ -326,8 +330,16 @@ function setUp(options: Options = {}) {
     },
     control: { hasActive: () => options.active ?? false },
     findingFixes: {
-      waitOf: ({ runId }) =>
-        runId === null ? null : (options.findingFixWaits?.[runId] ?? null),
+      waitOf: ({ id, runId }) => {
+        waitOfReads.push(id);
+        return runId === null
+          ? null
+          : (options.findingFixWaits?.[runId] ?? null);
+      },
+    },
+    cleanReviews: {
+      awaitsPost: (workItemId) =>
+        options.cleanReviewsAwaitingPost?.includes(workItemId) === true,
     },
     issues: {
       listChanges: () => new Map(Object.entries(options.issueChanges ?? {})),
@@ -340,7 +352,7 @@ function setUp(options: Options = {}) {
     clock: { now: () => clock.now },
     loginTimeoutMs: LOGIN_TIMEOUT_MS,
   });
-  return { getFactory, loginTimeouts, clock, login, reads };
+  return { getFactory, loginTimeouts, clock, login, reads, waitOfReads };
 }
 
 /** 答えを返した後の、後片付け(答えの記録)まで進める。 */
@@ -717,6 +729,54 @@ describe("createGetFactory", () => {
     });
 
     expect((await getFactory()).attention).toEqual([]);
+  });
+
+  test("leaves out a review without findings that waits for its post", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({
+      reportedRuns: [reported],
+      cleanReviewsAwaitingPost: ["item-1"],
+    });
+
+    expect((await getFactory()).attention).toEqual([]);
+  });
+
+  test("does not read the wait for the fix of a review that waits for its post", async () => {
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      result: "succeeded",
+    };
+    const { getFactory, waitOfReads } = setUp({
+      reportedRuns: [reported],
+      cleanReviewsAwaitingPost: ["item-1"],
+    });
+
+    await getFactory();
+
+    expect(waitOfReads).toEqual([]);
+  });
+
+  test("lists the other reported item next to a review that waits for its post", async () => {
+    const waiting: Run = { ...RUNNING, id: "run-waiting", result: "succeeded" };
+    const reported: Run = {
+      ...RUNNING,
+      id: "run-reported",
+      workItemId: "item-2",
+      result: "succeeded",
+    };
+    const { getFactory } = setUp({
+      reportedRuns: [waiting, reported],
+      cleanReviewsAwaitingPost: ["item-1"],
+    });
+
+    expect(
+      (await getFactory()).attention.map((attention) => attention.key),
+    ).toEqual(["investigation_reported:run-reported"]);
   });
 
   test("lists the other reported item next to a review that waits for the fix", async () => {

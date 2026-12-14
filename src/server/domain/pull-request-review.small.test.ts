@@ -5,6 +5,7 @@ import {
   consentedHead,
   FINDING_FIX_LIMIT,
   findingFixRounds,
+  isCleanReport,
   isFindingLabel,
   isReviewTrigger,
   judgeReviewMode,
@@ -664,6 +665,54 @@ describe("completedFindingCount", () => {
 
   test("does not count the findings of a report that left something out", () => {
     expect(completedFindingCount({ ...COMPLETED, truncated: true })).toBeNull();
+  });
+});
+
+describe("isCleanReport", () => {
+  const CLEAN: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Done.",
+    findings: [],
+    unverified: [],
+    headSha: "a".repeat(40),
+    mode: "read_only",
+    executed: false,
+    unstructured: false,
+    truncated: false,
+  };
+
+  test("accepts a completed, structured report that kept everything and found nothing", () => {
+    expect(isCleanReport(CLEAN)).toBe(true);
+  });
+
+  test("rejects a report that has a finding", () => {
+    expect(
+      isCleanReport({
+        ...CLEAN,
+        findings: [
+          { path: null, line: null, label: "q", title: "One", body: "Body." },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  test("rejects a report that names something it could not check", () => {
+    expect(isCleanReport({ ...CLEAN, unverified: ["The build."] })).toBe(false);
+  });
+
+  test("rejects a report that left something out", () => {
+    expect(isCleanReport({ ...CLEAN, truncated: true })).toBe(false);
+  });
+
+  test("rejects a report that has no structure", () => {
+    expect(isCleanReport({ ...CLEAN, unstructured: true })).toBe(false);
+  });
+
+  test("rejects a report that stopped before running the code", () => {
+    expect(
+      isCleanReport({ ...CLEAN, outcome: "stopped", stopReason: "Unsafe." }),
+    ).toBe(false);
   });
 });
 

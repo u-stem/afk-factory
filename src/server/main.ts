@@ -34,6 +34,7 @@ import { createCloseAndRetryWorkItem } from "@/server/application/close-and-retr
 import { createCloseIssues } from "@/server/application/close-issues";
 import { createCommentIntakeBackoff } from "@/server/application/comment-intake-backoff";
 import { createCommentIntakeHolds } from "@/server/application/comment-intake-holds";
+import { createCleanReviewCompletion } from "@/server/application/complete-clean-review";
 import { createCompleteNoChange } from "@/server/application/complete-no-change";
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
 import { createContinueWorkItem } from "@/server/application/continue-work-item";
@@ -1067,33 +1068,6 @@ const postGithubReplies = createPostGithubReplies({
     console.log(message);
   },
 });
-// レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
-// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
-const postPullRequestReviews = createPostPullRequestReviews({
-  settings: settingsRepository,
-  store: reviewPostStore,
-  pullRequests: githubReviewPullRequests,
-  reviews: createGhReviews({
-    command: "gh",
-    timeoutMs: GH_REVIEWS_TIMEOUT_MS,
-    pageCap: GH_REVIEWS_PAGE_CAP,
-    maxStdoutBytes: GH_REVIEWS_MAX_STDOUT_BYTES,
-    log: (message) => {
-      console.log(message);
-    },
-  }),
-  leaks: leakScanner,
-  workItems: repository,
-  products: productRepository,
-  local,
-  markdown: postTextPreparer,
-  clock: systemClock,
-  pause: (ms) => Bun.sleep(ms),
-  idGenerator: uuidV7IdGenerator,
-  log: (message) => {
-    console.log(message);
-  },
-});
 // ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub に書くのは、受け取った返信への目のリアクションだけである。PR のレビューの見張りの最後の段で流す。
 const startPullRequestRereviews = createStartPullRequestRereviews({
   settings: settingsRepository,
@@ -1214,6 +1188,55 @@ const findingFixProgress = createFindingFixProgress({
       "Error in the fix state of the review findings:",
       error instanceof Error ? error.name : "unknown",
     );
+  },
+});
+// 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。
+// 指摘の修正を待っているかは、人の出番から外す判断と同じ読みで決める。
+const cleanReviews = createCleanReviewCompletion({
+  workItems: repository,
+  runs: runRepository,
+  pullRequests: pullRequestIntakeStore,
+  posts: reviewPostStore,
+  findingFixes: findingFixProgress,
+  settings: settingsRepository,
+  clock: systemClock,
+  log: (message) => {
+    console.log(message);
+  },
+  // 例外の文は書かない。保存先の例外の文には、行の値が入ることがあるため。名前だけを書く。
+  onError: (error) => {
+    console.error(
+      "Error in finishing a review item that found nothing:",
+      error instanceof Error ? error.name : "unknown",
+    );
+  },
+});
+// レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
+// 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
+const postPullRequestReviews = createPostPullRequestReviews({
+  settings: settingsRepository,
+  store: reviewPostStore,
+  pullRequests: githubReviewPullRequests,
+  reviews: createGhReviews({
+    command: "gh",
+    timeoutMs: GH_REVIEWS_TIMEOUT_MS,
+    pageCap: GH_REVIEWS_PAGE_CAP,
+    maxStdoutBytes: GH_REVIEWS_MAX_STDOUT_BYTES,
+    log: (message) => {
+      console.log(message);
+    },
+  }),
+  leaks: leakScanner,
+  workItems: repository,
+  products: productRepository,
+  local,
+  markdown: postTextPreparer,
+  cleanReviews,
+  clock: systemClock,
+  pause: (ms) => Bun.sleep(ms),
+  idGenerator: uuidV7IdGenerator,
+  log: (message) => {
+    console.log(message);
   },
 });
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
@@ -1442,6 +1465,7 @@ const apiUseCases: ApiUseCases = {
     configs: repositoryConfigs,
     extensionChecks: productExtensionChecks,
     findingFixes: findingFixProgress,
+    cleanReviews,
     issues: issueIntakeStore,
     blocks,
     state: startState,
