@@ -261,6 +261,16 @@ describe("complete", () => {
     ]);
   });
 
+  test("finishes a review that found nothing although it lists things it could not check", () => {
+    const { completion, finishes } = setUp({
+      runs: [run({ reviewReport: report({ unverified: ["The build."] }) })],
+    });
+
+    completion.complete("item-1");
+
+    expect(finishes).toHaveLength(1);
+  });
+
   test("logs that it finished the item", () => {
     const { completion, logs } = setUp();
 
@@ -275,10 +285,6 @@ describe("complete", () => {
     [
       "a report with a finding",
       { runs: [run({ reviewReport: report({ findings: [FINDING] }) })] },
-    ],
-    [
-      "a report with something that was not checked",
-      { runs: [run({ reviewReport: report({ unverified: ["The build."] }) })] },
     ],
     [
       "a report that left something out",
@@ -397,6 +403,15 @@ describe("awaitsPost", () => {
     expect(completion.awaitsPost("item-1")).toBe(false);
   });
 
+  test("is true for a review that lists things it could not check while its post is pending", () => {
+    const { completion } = setUp({
+      post: "posting",
+      runs: [run({ reviewReport: report({ unverified: ["The build."] }) })],
+    });
+
+    expect(completion.awaitsPost("item-1")).toBe(true);
+  });
+
   test("is false for a post that stopped checking whether it was written", () => {
     const { completion } = setUp({
       post: "unknown",
@@ -466,6 +481,22 @@ describe("awaitsPost", () => {
 
     expect(completion.awaitsPost("item-1")).toBe(false);
   });
+
+  test.each<[string, Partial<ReviewReport>]>([
+    ["stopped", { outcome: "stopped", stopReason: "Unsafe to run." }],
+    ["unstructured", { unstructured: true }],
+    ["truncated", { truncated: true }],
+  ])(
+    "is false for a %s report without findings while its post is pending",
+    (_case, overrides) => {
+      const { completion } = setUp({
+        post: "posting",
+        runs: [run({ reviewReport: report(overrides) })],
+      });
+
+      expect(completion.awaitsPost("item-1")).toBe(false);
+    },
+  );
 
   test("is false for a review that has a finding", () => {
     const { completion } = setUp({

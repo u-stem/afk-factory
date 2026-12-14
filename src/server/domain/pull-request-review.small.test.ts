@@ -5,7 +5,8 @@ import {
   consentedHead,
   FINDING_FIX_LIMIT,
   findingFixRounds,
-  isCleanReport,
+  hasNoFindings,
+  hasNoFindingsAndNoUnverified,
   isFindingLabel,
   isReviewTrigger,
   judgeReviewMode,
@@ -668,7 +669,55 @@ describe("completedFindingCount", () => {
   });
 });
 
-describe("isCleanReport", () => {
+describe("hasNoFindings", () => {
+  const CLEAN: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Done.",
+    findings: [],
+    unverified: [],
+    headSha: "a".repeat(40),
+    mode: "read_only",
+    executed: false,
+    unstructured: false,
+    truncated: false,
+  };
+
+  test("accepts a completed, structured report that found nothing", () => {
+    expect(hasNoFindings(CLEAN)).toBe(true);
+  });
+
+  test("accepts a report that names something it could not check", () => {
+    expect(hasNoFindings({ ...CLEAN, unverified: ["The build."] })).toBe(true);
+  });
+
+  test("rejects a report that has a finding", () => {
+    expect(
+      hasNoFindings({
+        ...CLEAN,
+        findings: [
+          { path: null, line: null, label: "q", title: "One", body: "Body." },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  test("rejects a report that left something out", () => {
+    expect(hasNoFindings({ ...CLEAN, truncated: true })).toBe(false);
+  });
+
+  test("rejects a report that has no structure", () => {
+    expect(hasNoFindings({ ...CLEAN, unstructured: true })).toBe(false);
+  });
+
+  test("rejects a report that stopped before running the code", () => {
+    expect(
+      hasNoFindings({ ...CLEAN, outcome: "stopped", stopReason: "Unsafe." }),
+    ).toBe(false);
+  });
+});
+
+describe("hasNoFindingsAndNoUnverified", () => {
   const CLEAN: ReviewReport = {
     outcome: "reviewed",
     stopReason: null,
@@ -683,12 +732,12 @@ describe("isCleanReport", () => {
   };
 
   test("accepts a completed, structured report that kept everything and found nothing", () => {
-    expect(isCleanReport(CLEAN)).toBe(true);
+    expect(hasNoFindingsAndNoUnverified(CLEAN)).toBe(true);
   });
 
   test("rejects a report that has a finding", () => {
     expect(
-      isCleanReport({
+      hasNoFindingsAndNoUnverified({
         ...CLEAN,
         findings: [
           { path: null, line: null, label: "q", title: "One", body: "Body." },
@@ -698,20 +747,30 @@ describe("isCleanReport", () => {
   });
 
   test("rejects a report that names something it could not check", () => {
-    expect(isCleanReport({ ...CLEAN, unverified: ["The build."] })).toBe(false);
+    expect(
+      hasNoFindingsAndNoUnverified({ ...CLEAN, unverified: ["The build."] }),
+    ).toBe(false);
   });
 
   test("rejects a report that left something out", () => {
-    expect(isCleanReport({ ...CLEAN, truncated: true })).toBe(false);
+    expect(hasNoFindingsAndNoUnverified({ ...CLEAN, truncated: true })).toBe(
+      false,
+    );
   });
 
   test("rejects a report that has no structure", () => {
-    expect(isCleanReport({ ...CLEAN, unstructured: true })).toBe(false);
+    expect(hasNoFindingsAndNoUnverified({ ...CLEAN, unstructured: true })).toBe(
+      false,
+    );
   });
 
   test("rejects a report that stopped before running the code", () => {
     expect(
-      isCleanReport({ ...CLEAN, outcome: "stopped", stopReason: "Unsafe." }),
+      hasNoFindingsAndNoUnverified({
+        ...CLEAN,
+        outcome: "stopped",
+        stopReason: "Unsafe.",
+      }),
     ).toBe(false);
   });
 });

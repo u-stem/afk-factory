@@ -6,7 +6,7 @@ import type { ReviewPostStore } from "@/server/application/ports/review-post-sto
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { judgeConfirm } from "@/server/domain/investigation";
-import { isCleanReport } from "@/server/domain/pull-request-review";
+import { hasNoFindings } from "@/server/domain/pull-request-review";
 import {
   REVIEW_POST_WINDOW_MS,
   type ReviewPostState,
@@ -49,7 +49,7 @@ const UNSETTLED_POSTS: readonly ReviewPostState[] = ["posting", "unknown"];
  *
  * 次をすべて満たすときだけ、確認待ちから完了へ移す。
  * - 人が「完了にする」を押せる項目と実行である(`judgeConfirm`)。最新の実行が成功で、報告を持ち、確認待ちである
- * - 報告が、最後まで終えた決まった形で、省いたものがなく、指摘も確かめていないこともない(`isCleanReport`)
+ * - 報告が、最後まで終えた決まった形で、省いたものがなく、指摘がない(`hasNoFindings`)。確かめていないこと(`unverified`)が残っていても、完了にする
  * - レビューが GitHub に書き終えている(投稿の状態が `posted`)。下書き、止めた、投稿しなかった、失敗は含まない
  * - 書く直前に、PR の先頭が、レビューした版から動いていない(`ReviewPost.headMoved` が false)。動いた先頭は、誰もレビューしておらず、完了は戻せないため。分からない投稿(null)は、完了にしない
  * - ラベルの付け直しも、再レビューの受け取り待ちもない
@@ -75,8 +75,8 @@ export function createCleanReviewCompletion(deps: {
   readonly onError: (error: unknown) => void;
 }): CleanReviewCompletion {
   // 軽い条件を満たすレビューの、最新の実行。満たさなければ undefined。
-  // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューの項目で、報告がきれいかを確かめる。
-  function cleanRunOf(workItemId: string) {
+  // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューの項目で、報告に指摘がないかを確かめる。
+  function findingFreeRunOf(workItemId: string) {
     const item = deps.workItems.findById(workItemId);
     if (item === undefined || flowOf(item.kind) !== "review") return undefined;
     const latest = latestImplementationRun(
@@ -89,7 +89,7 @@ export function createCleanReviewCompletion(deps: {
       seenRunId: latest.id,
     });
     if (!judged.ok) return undefined;
-    if (latest.reviewReport === null || !isCleanReport(latest.reviewReport)) {
+    if (latest.reviewReport === null || !hasNoFindings(latest.reviewReport)) {
       return undefined;
     }
     return { item, runId: judged.runId, finishedAt: latest.finishedAt };
@@ -98,7 +98,7 @@ export function createCleanReviewCompletion(deps: {
   // 重い条件。再レビューが待っていないか、指摘の修正が待っていないか。最後に読む。
   function isWaitedOn(
     workItemId: string,
-    clean: NonNullable<ReturnType<typeof cleanRunOf>>,
+    findingFree: NonNullable<ReturnType<typeof findingFreeRunOf>>,
   ): boolean {
     // 付け直しの再レビューも、受け取り待ちの再レビューも、この項目を待機中に戻す。完了にすると、始まらない。
     const target = deps.pullRequests.findByWorkItem(workItemId);
@@ -112,8 +112,8 @@ export function createCleanReviewCompletion(deps: {
     return (
       deps.findingFixes.waitOf({
         id: workItemId,
-        status: clean.item.status,
-        runId: clean.runId,
+        status: findingFree.item.status,
+        runId: findingFree.runId,
       }) !== null
     );
   }
@@ -121,19 +121,19 @@ export function createCleanReviewCompletion(deps: {
   return {
     complete: (workItemId) => {
       try {
-        const clean = cleanRunOf(workItemId);
-        if (clean === undefined) return;
+        const findingFree = findingFreeRunOf(workItemId);
+        if (findingFree === undefined) return;
         const post = deps.posts
           .listByWorkItem(workItemId)
-          .get(clean.runId)?.post;
+          .get(findingFree.runId)?.post;
         // 書く直前に、先頭が動いていた投稿は、動いた先頭を、誰もレビューしていない。分からない投稿も、完了にしない。
         if (post?.state !== "posted" || post.headMoved !== false) return;
-        if (isWaitedOn(workItemId, clean)) return;
+        if (isWaitedOn(workItemId, findingFree)) return;
         const finished = deps.workItems.finish(workItemId, "reported", "done", {
           at: deps.clock.now(),
           actor: "factory",
           reason: "review_clean",
-          runId: clean.runId,
+          runId: findingFree.runId,
         });
         if (finished) {
           deps.log(
@@ -147,8 +147,9 @@ export function createCleanReviewCompletion(deps: {
 
     awaitsPost: (workItemId) => {
       try {
-        const clean = cleanRunOf(workItemId);
-        if (clean === undefined || clean.finishedAt === null) return false;
+        const findingFree = findingFreeRunOf(workItemId);
+        if (findingFree === undefined || findingFree.finishedAt === null)
+          return false;
         const settings = deps.settings.get();
         if (!settings.pullRequestReview || !settings.pullRequestReviewPosting) {
           return false;
@@ -156,11 +157,11 @@ export function createCleanReviewCompletion(deps: {
         // 投稿する期間(`reviewPostWindowStart`)を過ぎれば、投稿は来ない。人が頼んだ時刻は、読まない。期間を短く数える側に倒す。
         const waited =
           deps.clock.now().getTime() -
-          reviewPostWindowStart(clean.finishedAt, null).getTime();
+          reviewPostWindowStart(findingFree.finishedAt, null).getTime();
         if (waited >= REVIEW_POST_WINDOW_MS) return false;
         const post = deps.posts
           .listByWorkItem(workItemId)
-          .get(clean.runId)?.post;
+          .get(findingFree.runId)?.post;
         if (post !== null && post !== undefined) {
           // 確かめるのをやめた投稿と、先頭が動いたか分からない投稿は、完了にならない。
           if (
@@ -171,7 +172,7 @@ export function createCleanReviewCompletion(deps: {
             return false;
           }
         }
-        return !isWaitedOn(workItemId, clean);
+        return !isWaitedOn(workItemId, findingFree);
       } catch (error) {
         deps.onError(error);
         return false;
