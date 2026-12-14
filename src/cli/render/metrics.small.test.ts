@@ -54,7 +54,8 @@ function tableLines(lines: readonly string[]): string[] {
 
 const SIZE_TABLE = 2;
 const FLAG_TABLE = 3;
-const REVIEW_TABLE = 4;
+const RISK_TABLE = 4;
+const REVIEW_TABLE = 5;
 
 // 区分の表の見出しと値の組。表の値は、右に寄せた列なので、空白で区切って読む。
 function cells(line: string | undefined): string[] {
@@ -475,6 +476,18 @@ describe("renderMetrics by the change", () => {
     ]);
   });
 
+  test("lays out the pull requests by the risk of the change as a table", () => {
+    const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[RISK_TABLE];
+
+    expect(lines).toEqual([
+      "危険度（PR）  PR  マージ  人の手を入れずに  revert  不具合",
+      "低             1       1             1 / 1   0 / 1   0 / 1",
+      "中             1       1             0 / 1   1 / 1   1 / 1",
+      "高             1       0             0 / 1   0 / 0   0 / 0",
+      "記録なし       1       1             0 / 0   0 / 1   0 / 1",
+    ]);
+  });
+
   test("lays out the reviews by the size of the change as a table", () => {
     const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[
       REVIEW_TABLE
@@ -501,6 +514,7 @@ describe("renderMetrics by the change", () => {
   test.each([
     ["sizes of the pull requests", SIZE_TABLE],
     ["flags of the pull requests", FLAG_TABLE],
+    ["risks of the pull requests", RISK_TABLE],
     ["sizes of the reviews", REVIEW_TABLE],
   ])("keeps the table of the %s in 80 columns", (_name, index) => {
     const widest = Math.max(
@@ -550,7 +564,7 @@ describe("renderMetrics by the change", () => {
 
   test("dims the headers of the tables when colors are on", () => {
     const colored = { ...PLAIN, style: createStyle(true) };
-    const headers = [SIZE_TABLE, FLAG_TABLE, REVIEW_TABLE].map(
+    const headers = [SIZE_TABLE, FLAG_TABLE, RISK_TABLE, REVIEW_TABLE].map(
       (index) =>
         sections(renderMetrics(metrics(), PERIOD, colored))[index]?.[0] ?? "",
     );
@@ -573,9 +587,9 @@ describe("renderMetrics by the change", () => {
   });
 });
 
-const PRE_PR_BLOCK = 5;
-const PRE_PR_RESULT_TABLE = 6;
-const PRE_PR_AGREEMENT_TABLE = 7;
+const PRE_PR_BLOCK = 6;
+const PRE_PR_RESULT_TABLE = 7;
+const PRE_PR_AGREEMENT_TABLE = 8;
 
 describe("renderMetrics of the pre-PR reviews", () => {
   test("lists the numbers under the name of the pre-PR reviews", () => {

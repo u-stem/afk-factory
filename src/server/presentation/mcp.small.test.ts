@@ -55,6 +55,7 @@ const SUMMARY: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   issueChanged: false,
+  postMergeProblem: false,
   inputState: null,
   findingFixWait: null,
 };
@@ -89,6 +90,7 @@ const DETAIL: WorkItemDetail = {
   originItem: null,
   cause: null,
   defects: [],
+  postMerge: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -150,6 +152,7 @@ const FAILED_RUN: ListedRun = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
+  risk: null,
   targetSha: null,
   conflictHeadSha: null,
   prClosed: false,
@@ -1781,6 +1784,7 @@ describe("tools/call: results", () => {
           pausedMs: 0,
           resumesAt: null,
           changeSummary: null,
+          risk: null,
           prePrReviews: [],
           closeReason: null,
           prClosed: false,
@@ -1975,6 +1979,34 @@ describe("tools/call: results", () => {
 
       expect(JSON.stringify(result.structuredContent)).not.toContain(
         "ロックファイル",
+      );
+    });
+  });
+
+  describe("a run that recorded the risk", () => {
+    const assessed = () =>
+      fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            risk: { tier: "high", reasons: ["migrations", "large_change"] },
+          },
+        ],
+      }).useCases;
+
+    test("returns the tier and the codes of the reasons", async () => {
+      const result = await callTool(assessed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { risk: { tier: "high", reasons: ["migrations", "large_change"] } },
+      ]);
+    });
+
+    test("returns no sentence about the reasons", async () => {
+      const result = await callTool(assessed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result.structuredContent)).not.toContain(
+        "マイグレーション",
       );
     });
   });

@@ -26,7 +26,10 @@ import {
   scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
-import { toChangeSummary } from "@/server/domain/change-summary";
+import {
+  type ChangeSummary,
+  toChangeSummary,
+} from "@/server/domain/change-summary";
 import {
   isCiFile,
   pushApproved,
@@ -39,8 +42,15 @@ import {
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
+import {
+  assessRisk,
+  RISK_TIER_LABELS,
+  type RiskAssessment,
+  riskReasonLabel,
+} from "@/server/domain/risk-tier";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
+import { flowOf } from "@/server/domain/work-item";
 
 // プロダクトの拡張リポジトリの、PR のテンプレートのパス。
 const PRODUCT_TEMPLATE = "pr-template.md";
@@ -82,6 +92,7 @@ const REPOSITORY_TEMPLATES = [
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
  * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
+ * 変更の要約を作れたときは、同じ差分から変更の危険度も決め(`riskOf`)、記録の1行に書き、実行に残す。初期設定の実行は決めない。
  * 自分で PR を作ったときは、書かせた本文(閉じる語を包んだ後で、閉じる行と記録の前)を、成功と同じ書き込みで `runs.pr_body` に残す。
  * 修正の実行が、人が本文を書き換えていないかを確かめる控えである。使う PR には残さない。本文を書いたのが、この実行とは限らないため。
  *
@@ -160,6 +171,7 @@ export async function publish(
   // 印を決めた範囲の大きさを、実行に残す。読めていなければ、残さない。ここでは待たない。
   const summary =
     counted === undefined ? undefined : toChangeSummary(counted, flags);
+  const risk = riskOf(context, summary);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -168,7 +180,7 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  const record = factoryRecord(context, verified, flags);
+  const record = factoryRecord(context, verified, flags, risk);
   const created =
     target.kind === "existing"
       ? { ...target.pullRequest, reused: true }
@@ -209,6 +221,7 @@ export async function publish(
     pushedSha: verified.head,
     finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
+    ...(risk === undefined ? {} : { risk }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
     // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
     // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
@@ -659,13 +672,15 @@ function proseNoticeLine(notice: ProseNotice): string {
 }
 
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
-// 修正の実行が、エージェントが書いた文を置き換えなかったときは、見出しの次に、そのわけの1行を足す(`proseNoticeLine`)。
+// 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
+// 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
   context: RunContext,
   verified: Verified,
   flags: readonly ReviewFlag[],
+  risk: RiskAssessment | undefined,
   notice?: ProseNotice,
 ): string {
   const summary =
@@ -679,6 +694,7 @@ export function factoryRecord(
   return [
     "<details>",
     `<summary>${summary}</summary>`,
+    ...(risk === undefined ? [] : [riskLine(risk)]),
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
     bullets(
@@ -706,6 +722,64 @@ export function factoryRecord(
     ),
     "</details>",
   ].join("\n\n");
+}
+
+/**
+ * この実行が push する変更の、危険度を決める。
+ *
+ * 変更の要約と同じ差分から決める(`assessRisk`)ので、要約を作れなかった実行は、決めない。
+ * 初期設定の実行も決めない。ファクトリーの設定のファイルを足す PR は、いつも `high` になり、危険度が何も分けないため。
+ * 記録するだけで、この値で、実行の流れは変えない。
+ *
+ * @param context 実行。
+ * @param summary 変更の要約。作れなかったときは undefined。
+ * @returns 危険度と理由。決めなかったときは undefined。
+ */
+export function riskOf(
+  context: RunContext,
+  summary: ChangeSummary | undefined,
+): RiskAssessment | undefined {
+  return summary === undefined || flowOf(context.item.kind) === "setup"
+    ? undefined
+    : assessRisk(summary);
+}
+
+/**
+ * 修正の実行が決めなかったときに、PR の本文の記録に残す危険度を選ぶ。
+ *
+ * 衝突の解消の実行と、差分を読めなかった実行は、危険度を決めない。そのとき、記録の行を消さず、同じ PR の、前の実行の値を使う。
+ * 同じ PR の実行は、PR を作った実行と、その修正の実行である。そのうち、危険度を持つ、いちばん新しい実行の値を選ぶ。
+ * 画面(`currentRiskOf`)と統計の表(`sqlite-metrics-source.ts`)が、同じ決まりで選ぶ。3つは、同じ値を言う。
+ * 選んだ値は、実行には書かない。実行が決めた値だけを、実行に残す。
+ *
+ * @param context 修正の実行。
+ * @param originRunId PR を作った実行の ID。
+ * @returns 前の実行の危険度。なければ undefined。
+ */
+export function carriedRisk(
+  context: RunContext,
+  originRunId: string,
+): RiskAssessment | undefined {
+  const { deps, run } = context;
+  return (
+    deps.runs
+      .listByWorkItem(run.workItemId)
+      .find(
+        (earlier) =>
+          earlier.id !== run.id &&
+          (earlier.id === originRunId || earlier.originRunId === originRunId) &&
+          earlier.risk !== null,
+      )?.risk ?? undefined
+  );
+}
+
+// 記録の1行。危険度の段階と、その理由。理由がなければ(`low`)、段階だけを書く。
+// 理由は、ファクトリーが決めた短い名前だけで、リポジトリとエージェントから来た名前は入れない。
+function riskLine(risk: RiskAssessment): string {
+  const label = `危険度: ${RISK_TIER_LABELS[risk.tier]}`;
+  return risk.reasons.length === 0
+    ? label
+    : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
 }
 
 // 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。

@@ -71,6 +71,7 @@ const RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
+  risk: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -132,6 +133,8 @@ function setUp(
     readonly queuedInputItemIds?: readonly string[];
     /** 元の Issue の変化を、知らせているとする作業項目の ID。 */
     readonly changedItemIds?: readonly string[];
+    /** マージの後の問題を、確認済みにしていないとする作業項目の ID。 */
+    readonly problemItemIds?: readonly string[];
     /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
     readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
   } = {},
@@ -192,6 +195,15 @@ function setUp(
       waitOf: ({ id, status }) =>
         status === "reported" ? (options.findingFixWaits?.[id] ?? null) : null,
     },
+    postMerge: {
+      listUnseenProblems: () =>
+        (options.problemItemIds ?? []).map((workItemId) => ({
+          runId: `run-of-${workItemId}`,
+          workItemId,
+          problem: "ci_failed" as const,
+          seen: false,
+        })),
+    },
     issues: {
       listChanges: () => {
         changeReads += 1;
@@ -244,6 +256,7 @@ describe("createListWorkItems", () => {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         issueChanged: false,
+        postMergeProblem: false,
         inputState: null,
         findingFixWait: null,
       },
@@ -276,6 +289,18 @@ describe("createListWorkItems", () => {
     });
 
     expect(listWorkItems().items[0]?.issueChanged).toBe(false);
+  });
+
+  test("tells an item whose problem after the merge is not seen", () => {
+    const listWorkItems = setUp([SUMMARY], { problemItemIds: ["id-1"] });
+
+    expect(listWorkItems().items[0]?.postMergeProblem).toBe(true);
+  });
+
+  test("tells no problem for an item that has none", () => {
+    const listWorkItems = setUp([SUMMARY], { problemItemIds: ["id-2"] });
+
+    expect(listWorkItems().items[0]?.postMergeProblem).toBe(false);
   });
 
   test("reads the changes once for all of the items", () => {
@@ -338,6 +363,7 @@ describe("createListWorkItems", () => {
         },
       },
       issues: { listChanges: () => new Map() },
+      postMerge: { listUnseenProblems: () => [] },
     });
 
     listWorkItems();

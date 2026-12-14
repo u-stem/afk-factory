@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs.post_merge_seen_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -219,6 +219,9 @@ export const runs = sqliteTable(
     // マージを revert したコミットを、マージの後の見張りが見つけた時刻。UTC のミリ秒。見つけた回の時計の時刻で、コミットの日時ではない。
     // 見つけていないか、見張っていなければ NULL。見つけたら、後から変えない。
     revertedAt: integer("reverted_at", { mode: "timestamp_ms" }),
+    // マージの後の問題(CI の失敗と revert)を、人が確認済みにした時刻。UTC のミリ秒。
+    // 確認済みにしていないか、知らせる問題がなければ NULL。確認済みにした後に新しい問題を書くと、NULL に戻す。
+    postMergeSeenAt: integer("post_merge_seen_at", { mode: "timestamp_ms" }),
     // 修正の実行が指す、PR を作った実行。NULL なら、PR を作る実行である。
     // 修正の実行は、この実行の作業のフォルダと PR を使う。ON DELETE の動作は付けない。
     originRunId: text("origin_run_id").references(
@@ -259,6 +262,13 @@ export const runs = sqliteTable(
     // 形は domain の `ChangeSummary` で、読み戻すときに infrastructure で確かめる(`parseStoredChangeSummary`)。
     // 書かなかった実行(push しなかった実行、失敗した実行、衝突の解消の実行、数えられなかった実行)と、この列を足す前の実行は NULL。
     changeSummary: text("change_summary"),
+    // 実行が push した変更の、危険度の段階(`low`、`medium`、`high`)。変更の要約と同じ実行が、同じ書き込みで書く。記録するだけで、ファクトリーの動きは変えない。
+    // 値の決まりは domain の `RiskTier` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
+    // 書かなかった実行(変更の要約を書かなかった実行、レビューの流れと調査と初期設定の実行)と、この列を足す前の実行は NULL。
+    riskTier: text("risk_tier"),
+    // 危険度の段階にした理由の鍵の JSON 配列。`risk_tier` と同じ実行が書き、`risk_tier` が NULL のときは NULL。`low` は `[]`。
+    // 鍵は domain の `RISK_REASON_CODES` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
+    riskReasons: text("risk_reasons"),
     // この実行が PR に公開した、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
     // PR を作った実行が、自分で PR を作ったときと、修正の実行が、文を置き換えたときに、成功と同じ書き込みで書く。
     // 修正の実行が、人が書き換えていないかを確かめる控えである。PR ごとに、PR を作った実行と修正の実行のうち、書いた最新の実行のものを使う。

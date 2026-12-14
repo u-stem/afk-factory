@@ -6,6 +6,7 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 
 import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
+import type { AcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -114,6 +115,10 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import { reviewFlagReason } from "@/server/domain/review-flags";
 import { isFinalReviewPost } from "@/server/domain/review-post";
+import {
+  type RiskAssessment,
+  riskReasonLabel,
+} from "@/server/domain/risk-tier";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
@@ -172,6 +177,7 @@ export type ApiUseCases = {
   readonly confirmWorkItem: ConfirmWorkItem;
   readonly requestReviewPost: RequestReviewPost;
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
+  readonly acknowledgePostMergeProblem: AcknowledgePostMergeProblem;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
   readonly pauseWorkItem: PauseWorkItem;
@@ -313,6 +319,12 @@ const reviewPostBody = z.strictObject({ runId: entityId });
 // 画面を開いた後に見つけた変化を、見ないまま消さないため、サーバーは、これより新しい変化を残す。余計な項目を持つ本文は断る。
 const acknowledgeIssueChangesBody = z.strictObject({
   latestAt: z.iso.datetime(),
+});
+
+// 「確認済みにする」(マージの後の問題)の本文。人が見た問題(詳細の `postMerge.problem`)は必須である。
+// 見た後に別の問題が増えたときは、サーバーは確認済みにせず、増えた問題を知らせたままにする。余計な項目を持つ本文は断る。
+const acknowledgePostMergeProblemBody = z.strictObject({
+  problem: z.enum(["ci_failed", "reverted", "both"]),
 });
 
 // 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
@@ -599,6 +611,8 @@ export function toSummaryResponse(item: ListedWorkItem) {
     pullRequestConflicting: item.pullRequestConflicting,
     // 元の Issue に、確認済みにしていない変化があるか。変化の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `issue_changed` で知らせる)。
     issueChanged: item.issueChanged,
+    // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    postMergeProblem: item.postMergeProblem,
     // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
     inputState: item.inputState,
     // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
@@ -720,6 +734,11 @@ export function toDetailResponse(item: WorkItemDetail) {
     cause: item.cause === null ? null : toLinkResponse(item.cause),
     // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
     defects: item.defects.map(toLinkResponse),
+    // マージした PR の、マージの後の問題(`ci_failed`、`reverted`、`both`)と、確認済みにしたか。問題がなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    postMerge:
+      item.postMerge === null
+        ? null
+        : { problem: item.postMerge.problem, seen: item.postMerge.seen },
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -950,6 +969,19 @@ function toChangeSummaryResponse(summary: ChangeSummary | null) {
       };
 }
 
+// 危険度は、段階と、理由の鍵に、人に見せる短い名前を添えて返す。名前は domain が鍵から決める(`riskReasonLabel`)。
+function toRiskResponse(risk: RiskAssessment | null) {
+  return risk === null
+    ? null
+    : {
+        tier: risk.tier,
+        reasons: risk.reasons.map((code) => ({
+          code,
+          reason: riskReasonLabel(code),
+        })),
+      };
+}
+
 // 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
 // 作業項目の ID は、パスで指したものなので返さない。
 export function toRunResponse(run: ListedRun) {
@@ -1002,6 +1034,8 @@ export function toRunResponse(run: ListedRun) {
     reviewPostState: run.reviewPost?.post?.state ?? null,
     // push した変更の大きさと、人の確認が要る変更の種類(`reason` は、種類の日本語の理由)。画面の変更はまだなく、`afkctl show` と MCP の入口が読む。残していない実行は null。
     changeSummary: toChangeSummaryResponse(run.changeSummary),
+    // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の右の欄の「危険度」と、`afkctl show` が読む。決めていない実行は null。
+    risk: toRiskResponse(run.risk),
     // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
     handoff:
       run.handoff === null
@@ -1716,6 +1750,19 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         const result = useCases.acknowledgeIssueChanges(
           c.req.valid("param").id,
           { seenAt: new Date(c.req.valid("json").latestAt) },
+        );
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
+      },
+    )
+    .post(
+      "/work-items/:id/post-merge/ack",
+      pathParams(idPath),
+      jsonBody(acknowledgePostMergeProblemBody),
+      (c) => {
+        const result = useCases.acknowledgePostMergeProblem(
+          c.req.valid("param").id,
+          { seen: c.req.valid("json").problem },
         );
         if (result.ok) return c.body(null, 204);
         return c.json(NOT_FOUND, 404);

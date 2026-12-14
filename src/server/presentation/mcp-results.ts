@@ -18,6 +18,11 @@ import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
 import {
+  RISK_GROUP_KEYS,
+  RISK_REASON_CODES,
+  RISK_TIERS,
+} from "@/server/domain/risk-tier";
+import {
   CLOSE_REASONS,
   FAILURE_KINDS,
   PAUSE_REASONS,
@@ -164,6 +169,13 @@ export const runRecord = z.object({
       flags: z.array(z.object({ kind: z.enum(REVIEW_FLAG_KINDS), count })),
     })
     .nullable(),
+  // push した変更の危険度の段階と、理由の鍵。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。理由の文は返さない。決めていない実行は null。
+  risk: z
+    .object({
+      tier: z.enum(RISK_TIERS),
+      reasons: z.array(z.enum(RISK_REASON_CODES)),
+    })
+    .nullable(),
 });
 
 const attention = z.discriminatedUnion("kind", [
@@ -257,6 +269,14 @@ const attention = z.discriminatedUnion("kind", [
     bodyEdited: z.boolean(),
     newComments: count,
   }),
+  // マージの後の問題は、起きた問題だけを返す。コミットのメッセージも、CI のログも、サーバーは持たない。
+  z.object({
+    key: z.string(),
+    kind: z.literal("post_merge_problem"),
+    workItemId: z.string(),
+    title: z.string(),
+    problem: z.enum(["ci_failed", "reverted", "both"]),
+  }),
 ]);
 
 /** ファクトリーの今の状態。 */
@@ -332,6 +352,7 @@ const changeBreakdown = z.object({
     bySize: z.record(z.enum(CHANGE_SIZE_KEYS), pullRequestGroup),
     byFlag: z.record(z.enum(CHANGE_FLAG_GROUP_KEYS), pullRequestGroup),
     byFlagKind: z.record(z.enum(REVIEW_FLAG_KINDS), pullRequestGroup),
+    byRisk: z.record(z.enum(RISK_GROUP_KEYS), pullRequestGroup),
   }),
   reviews: z.object({
     bySize: z.record(z.enum(CHANGE_SIZE_KEYS), reviewGroup),

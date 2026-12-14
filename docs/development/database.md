@@ -232,6 +232,7 @@
 | `merge_commit_sha`     | text    | PR のマージのコミットの SHA。NULL ならマージされていないか、gh が答えなかったか、この列を足す前のマージ                       |
 | `post_merge_ci`        | text    | マージのコミットの、マージの後の CI の結果。`passed`、`failed`、`none`。NULL ならまだ決まっていないか、見張っていない         |
 | `reverted_at`          | integer | マージを revert したコミットを見つけた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら見つけていないか、見張っていない         |
+| `post_merge_seen_at`   | integer | マージの後の問題(CI の失敗と revert)を、人が確認済みにした時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら確認済みにしていない |
 | `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行                                            |
 | `continues_run_id`     | text    | 作業のフォルダを持つ実行。`runs.id` への外部キー。NULL ならふつうの実行                                                       |
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                           |
@@ -243,6 +244,8 @@
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 | `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
 | `change_summary`       | text    | push した変更か、レビューした PR の差分の要約の JSON 文字列。NULL なら、要約を残していない                                    |
+| `risk_tier`            | text    | push した変更の危険度の段階（`low`、`medium`、`high`）。NULL なら、危険度を残していない                                       |
+| `risk_reasons`         | text    | 危険度の段階にした理由の鍵の JSON 配列。NULL なら、危険度を残していない。`low` は `[]`                                        |
 | `pr_body`              | text    | この実行が PR に公開した本文のうち、エージェントが書いた文。NULL なら、書いていない                                           |
 
 - 実行のたびに、1 行を足す
@@ -443,6 +446,34 @@
   - 一覧と要約の応答には、出さない（API の実行の記録だけが返す）
     - 一覧の行のための読み出し（`listLatest`）は、この列を読まない
     - 型は `RunSummary` で、`changeSummary` を持たない
+- `risk_tier` と `risk_reasons` は、変更の危険度を記録する
+  - 2つは、一緒に書き、一緒に NULL になる
+  - 書くのは、変更の要約を書く、push した実行（PR を作る実行と、コミットを足した修正の実行）だけである
+    - 変更の要約と同じ差分から決め、成功と同じ書き込みで書く
+    - 決め方と書く場面は、[pipeline.md](../factory/pipeline.md) の「変更の危険度の記録」にある
+  - レビューの実行と、ほかの実行と、この列を足す前の実行は NULL である
+    - 衝突の解消の実行も、差分を読まないので NULL である
+  - `risk_tier` の値は、domain が決める（`src/server/domain/risk-tier.ts` の `RISK_TIERS`）
+  - `risk_reasons` は、理由の鍵の JSON 配列である
+    - 鍵は、domain が決める（同じファイルの `RISK_REASON_CODES`）
+    - 段階を `low` にした実行は、空の配列を持つ
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、infrastructure が確かめる
+    - 関数は、`src/server/infrastructure/risk-assessment.ts` の `parseStoredRisk` である
+    - 決めていない段階、理由の並びでない値、片方だけの値は、読めない値として断る
+    - 読み戻せない値は、その実行の危険度なしとして扱う
+    - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
+  - 理由の鍵を足すことは、自由である
+  - 理由の鍵を消すか、名前を変えたときは、保存した値を、書き換えない
+    - 読み戻すときに、今の鍵にない理由だけを落とす
+    - 段階と、残りの理由は、そのまま読む
+    - 落としたことは、ログに書かない（読み戻せない値ではないため）
+    - 古い実行の理由を残したいときは、マイグレーションで、保存した値を書き換える
+  - 理由の鍵に、行の数を入れない
+    - 変更の大きさの境界を変えても、保存した鍵が嘘にならないため
+  - 書くだけで、消さない
+  - 一覧の行のための読み出し（`listLatest`）は、この2列を読まない
+    - 型は `RunSummary` で、`risk` を持たない
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める
@@ -493,6 +524,16 @@
   - 書く保存先は `recordRevert` である
   - 探し方は、[pipeline.md](../factory/pipeline.md) の「マージの後の見張り」にある
   - NULL は、見つけていないことで、revert されていないことを保証しない
+- `post_merge_seen_at` は、人が、マージの後の問題を確認済みにしたときに書く
+  - 書く保存先は `markProblemSeen` である
+  - 書くのは、人が見た問題と今の問題が、同じときだけである
+    - 問題は、`post_merge_ci` が `failed` か、`reverted_at` が NULL でないかで決める
+    - 見た後に、別の問題が増えていれば、書かない
+  - 新しい問題を書くときに、NULL に戻す
+    - `recordCi` が `failed` を書くときと、`recordRevert` が書くときである
+    - 確認済みにした後の、新しい問題を、また知らせるため
+  - 知らせる問題がなくても、NULL のままである
+  - 読み方は、[limits.md](../factory/limits.md) の「人の出番」の `post_merge_problem` にある
 - マージの後の見張りの対象は、次の4つを満たす実行である
   - 作業項目の種別が、実装の流れのものである（初期設定の項目は見張らない）
   - `merge_commit_sha` を持つ

@@ -21,7 +21,9 @@ export type ChangeSizeKey = (typeof CHANGE_SIZE_KEYS)[number];
 /**
  * 区分ごとの、変わった行の数の上限(含まない)。最後の区分(`500_or_more`)に上限はない。
  *
- * 境界は暫定である。分布を読むための区切りで、段階の決まりに使う前に、数字を見て決め直す。
+ * 境界は暫定である。数字を見て、決め直すことがある。
+ * 変更の危険度(`assessRisk`)も、この境界を使う。`200_to_499` と `500_or_more` が、中と高の大きさの理由になる。
+ * 境界を変えると、これから決める危険度の境目も変わる。保存した危険度は、書き換えない。
  * 境界の SSOT はここだけで、鍵(`CHANGE_SIZE_KEYS`)と文書(`docs/guide/metrics.md`)が、同じ値を持つ。
  */
 const UPPER_LIMITS = {
@@ -29,6 +31,18 @@ const UPPER_LIMITS = {
   "50_to_199": 200,
   "200_to_499": 500,
 } as const;
+
+/**
+ * 危険度の理由に使う区分の、行の数の範囲を、短い名前にする。境界は `UPPER_LIMITS` から作り、別に持たない。
+ *
+ * @param key 危険度の理由になる区分。
+ * @returns `200〜499行` や `500行以上` の形の名前。画面の表の名前(`CHANGE_SIZE_LABELS`)と同じ。
+ */
+export function changeSizeRangeText(key: "200_to_499" | "500_or_more"): string {
+  return key === "200_to_499"
+    ? `${UPPER_LIMITS["50_to_199"]}〜${UPPER_LIMITS["200_to_499"] - 1}行`
+    : `${UPPER_LIMITS["200_to_499"]}行以上`;
+}
 
 /**
  * 変更の大きさの区分を決める。

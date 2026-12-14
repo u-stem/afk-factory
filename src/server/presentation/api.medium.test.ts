@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
+import { createAcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -99,6 +100,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
+import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
@@ -339,6 +341,11 @@ beforeEach(() => {
       clock: systemClock,
     }),
     requestReviewPost: async () => ({ ok: true }),
+    acknowledgePostMergeProblem: createAcknowledgePostMergeProblem({
+      workItems: repository,
+      store: createSqlitePostMergeWatchStore(db),
+      clock: systemClock,
+    }),
     acknowledgeIssueChanges: createAcknowledgeIssueChanges({
       workItems: repository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
@@ -352,6 +359,7 @@ beforeEach(() => {
       ...ports,
     }),
     listWorkItems: createListWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       findingFixes,
       repository,
       runs: runRepository,
@@ -363,6 +371,7 @@ beforeEach(() => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       repository,
       runs: runRepository,
     }),
@@ -374,6 +383,7 @@ beforeEach(() => {
       inputRequests: createSqliteInputRequestRepository(db),
       changeRequests: changeRequestRepository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      postMerge: createSqlitePostMergeWatchStore(db),
       closures: createSqliteIssueClosureStore(db),
       pullRequests: createSqlitePullRequestIntakeStore(db),
       blocks,
@@ -526,6 +536,7 @@ beforeEach(() => {
       products: productRepository,
       configs: { last: () => undefined },
       issues: createSqliteIssueIntakeStore(db, () => {}),
+      postMerge: createSqlitePostMergeWatchStore(db),
       blocks,
       state: createStartState(),
       pullRequestSchedule: createTickSchedule({
@@ -819,6 +830,7 @@ describe("assembled API", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
           },
@@ -854,6 +866,7 @@ describe("assembled API", () => {
         originItem: null,
         cause: null,
         defects: [],
+        postMerge: null,
         doneReason: null,
         issueClose: null,
         pullRequestConflicting: false,
@@ -1942,6 +1955,7 @@ describe("assembled work item cause API", () => {
 
     expect(await get(`/api/work-items/${causeId}`)).toMatchObject({
       defects: [],
+      postMerge: null,
     });
   });
 

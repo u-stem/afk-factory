@@ -119,7 +119,7 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
  * 一覧の行が開く、詳細のタブを決める。
  *
  * 進まない理由を持つ項目は、その理由と直し方がある「状況」のタブを開く。
- * 元の Issue が変わった項目(`issueChanged`)も、知らせがある「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
+ * 元の Issue が変わった項目(`issueChanged`)と、マージの後に問題が起きた項目(`postMergeProblem`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
  * ほかは、項目の中身がある「説明」のタブを開く。
  * 入口が決めるだけで、`/items/:id` を直接開いたときは、いつも「説明」のタブである。
@@ -136,9 +136,18 @@ export function detailEntryOf(
     | "changeRequestQueued"
     | "pullRequestConflicting"
     | "inputState"
-  > & { readonly issueChanged?: boolean | undefined },
+  > & {
+    readonly issueChanged?: boolean | undefined;
+    readonly postMergeProblem?: boolean | undefined;
+  },
 ): Exclude<DetailTab, "log"> {
-  if (hasStallReason(item) || item.issueChanged === true) return "runs";
+  if (
+    hasStallReason(item) ||
+    item.issueChanged === true ||
+    item.postMergeProblem === true
+  ) {
+    return "runs";
+  }
   return isReportEntry(item) ? "result" : "description";
 }
 

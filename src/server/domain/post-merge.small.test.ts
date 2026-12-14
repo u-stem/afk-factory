@@ -4,6 +4,7 @@ import {
   isPostMergeCi,
   judgePostMergeCi,
   POST_MERGE_CI_NONE_AFTER_MS,
+  postMergeProblemOf,
   revertsCommit,
 } from "@/server/domain/post-merge";
 
@@ -115,5 +116,32 @@ describe("revertsCommit", () => {
     const message = `This reverts commit ${SHA}ff.\nThis reverts commit ${SHA}.`;
 
     expect(revertsCommit(message, SHA)).toBe(true);
+  });
+});
+
+describe("postMergeProblemOf", () => {
+  const REVERTED_AT = new Date("2026-12-02T00:00:00.000Z");
+
+  test("names a failed CI", () => {
+    expect(postMergeProblemOf("failed", null)).toBe("ci_failed");
+  });
+
+  test("names a revert", () => {
+    expect(postMergeProblemOf(null, REVERTED_AT)).toBe("reverted");
+  });
+
+  test("names both when the CI failed and the merge was reverted", () => {
+    expect(postMergeProblemOf("failed", REVERTED_AT)).toBe("both");
+  });
+
+  test.each(["passed", "none", null] as const)(
+    "names nothing for the result %s",
+    (ci) => {
+      expect(postMergeProblemOf(ci, null)).toBeNull();
+    },
+  );
+
+  test("names only the revert when the CI passed", () => {
+    expect(postMergeProblemOf("passed", REVERTED_AT)).toBe("reverted");
   });
 });

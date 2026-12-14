@@ -45,6 +45,7 @@ import {
   reviewReadsOutside,
   reviewTriageFor,
 } from "./review-fixtures";
+import { riskFilesFor } from "./risk-fixtures";
 import {
   AWAITING_INPUT_QUESTION,
   CLOSING_STOP_COMMIT_CLOSING,
@@ -962,13 +963,18 @@ function git(args: readonly string[]): void {
   }
 }
 
-// 1行のファイルを足して、末尾の行を付けてコミットする。
+// 1行のファイルを足して、末尾の行を付けてコミットする。危険度の見本の題は、ほかのファイルも足す(`risk-fixtures.ts`)。
 async function commit(title: string | null): Promise<void> {
   const folder = "ui-check-changes";
   const count = existsSync(folder) ? readdirSync(folder).length : 0;
   const file = join(folder, `${count + 1}.md`);
   await Bun.write(file, `- ${title ?? FALLBACK_TITLE}\n`);
   git(["add", "--", file]);
+  // 危険度の見本の題は、同じコミットに、危険度の理由になるファイルも足す。
+  for (const extra of riskFilesFor(title)) {
+    await Bun.write(extra.path, extra.text);
+    git(["add", "--", extra.path]);
+  }
   const closing = commitClosingParagraph(title);
   git([
     "commit",

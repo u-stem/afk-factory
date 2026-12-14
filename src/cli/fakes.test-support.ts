@@ -195,6 +195,7 @@ export function summary(
     changeRequestQueued: false,
     pullRequestConflicting: false,
     issueChanged: false,
+    postMergeProblem: false,
     inputState: null,
     findingFixWait: null,
     ...overrides,
@@ -234,6 +235,7 @@ export function detail(
     originItem: null,
     cause: null,
     defects: [],
+    postMerge: null,
     doneReason: null,
     issueClose: null,
     changeRequest: null,
@@ -323,6 +325,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewPost: null,
     reviewPostState: null,
     changeSummary: null,
+    risk: null,
     handoff: null,
     findingFixes: [],
     fixRereview: null,
@@ -476,6 +479,7 @@ function changeBreakdown(): Metrics["byChange"] {
         closing_reference: none,
         unread_commits: none,
       },
+      byRisk: { low: small, medium: middle, high: closed, unrecorded },
     },
     reviews: {
       bySize: {
@@ -540,6 +544,7 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
         closing_reference: none,
         unread_commits: none,
       },
+      byRisk: { low: none, medium: none, high: none, unrecorded: none },
     },
     reviews: {
       bySize: {

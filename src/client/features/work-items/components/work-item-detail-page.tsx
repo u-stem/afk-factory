@@ -54,6 +54,7 @@ import {
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
+import { NoticeActionButton } from "@/client/features/work-items/components/notice-action-button";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { ReportView } from "@/client/features/work-items/components/report-view";
@@ -69,6 +70,7 @@ import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/u
 import {
   type ActionControl,
   useAcknowledgeIssueChangesAction,
+  useAcknowledgePostMergeProblemAction,
   useConfirmAction,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
@@ -107,6 +109,7 @@ import { hasClockText } from "@/client/features/work-items/lib/run-labels";
 import {
   type CurrentPullRequest,
   currentPullRequestOf,
+  currentRiskOf,
   currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsTarget } from "@/client/features/work-items/lib/settings-link";
@@ -143,6 +146,7 @@ import {
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import { POST_MERGE_ACK_LABEL, postMergeValue } from "@/shared/post-merge-text";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   pullRequestConflictNotice,
@@ -159,6 +163,11 @@ import {
   REVIEW_UNREADABLE_TEXT,
 } from "@/shared/review-report-text";
 import {
+  RISK_LABEL,
+  RISK_TIER_LABELS,
+  riskReasonsText,
+} from "@/shared/risk-tier-text";
+import {
   doneReasonText,
   isRevisionRun,
   progressNoteOf,
@@ -173,6 +182,9 @@ import {
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
+
+// 項目の今の PR の危険度。段階と、理由の鍵と文。
+type CurrentRisk = NonNullable<Run["risk"]>;
 
 // 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
 const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
@@ -539,6 +551,83 @@ function PullRequestProperty({
   );
 }
 
+// 項目の今の PR の「危険度」の行。決めた実行があるときだけ出す。PR の行と同じく、行が高さごと出入りする。
+// 値は段階の語だけで、色は付けない。警告に見えるのは、低と中には、そぐわないため。
+// 理由は、値の下に、短い名前を「、」でつないだ1行で、控えめな色で並べる。ツールチップに隠さず、読めるようにするため。理由がない(低)ときは、下の文を出さない。
+// 決まりは、画面には書かない。決めるのはサーバーで、今は記録するだけである。
+function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
+  return (
+    <AnimatePresence initial={false}>
+      {risk !== undefined && (
+        <RevealedProperty key="risk" label={RISK_LABEL} stacked>
+          {/* 理由が下に入っても、段階の語がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+          <span className="flex min-h-7 items-center">
+            {RISK_TIER_LABELS[risk.tier]}
+          </span>
+          <BelowFieldReveal show={risk.reasons.length > 0}>
+            <p className="pb-1 text-pretty text-muted-foreground">
+              <Phrases text={riskReasonsText(risk)} />
+            </p>
+          </BelowFieldReveal>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// 「マージ後」の行の「確認済みにする」。値の下の箱(`BelowFieldReveal`)が出ていく間は、押しても何もしない。
+// 出ていく間のボタンは、フォーカスを持てないものとして扱われる(`cannotHoldFocus`)。押した後のフォーカスが、見出しへ移るため。
+// 箱が出ていく間の中身は、描き直されないので、出ていくことは、この部品が自分で読む。
+function PostMergeAckButton({ control }: { control: ActionControl }) {
+  const present = useIsPresent();
+  return (
+    <NoticeActionButton
+      control={control}
+      present={present}
+      pendingText="確認中"
+    >
+      {POST_MERGE_ACK_LABEL}
+    </NoticeActionButton>
+  );
+}
+
+// マージした PR の「マージ後」の行。CI の失敗か revert があるときだけ出す。成功、CI がないこと、まだ決まっていないことは、出さない。
+// 確認済みにするまでは、値の下に「確認済みにする」を置く。確認済みにした後も、行は残る。何が起きたかを、後から読めるようにするため。
+// 確認済みにした後に別の問題が増えると、ボタンが戻る。読み直しで出入りするので、行も、ボタンの箱も、高さごと動かす。
+function PostMergeProperty({
+  id,
+  postMerge,
+}: {
+  id: string;
+  postMerge: WorkItemDetail["postMerge"];
+}) {
+  const acknowledge = useAcknowledgePostMergeProblemAction(
+    id,
+    postMerge?.problem ?? null,
+  );
+  return (
+    <AnimatePresence initial={false}>
+      {postMerge !== null && (
+        <RevealedProperty
+          key="post-merge"
+          label={ATTRIBUTE_LABELS.postMerge}
+          stacked
+        >
+          {/* 下にボタンが入っても、値がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
+          <span className="flex min-h-7 items-center text-pretty">
+            <Phrases text={postMergeValue(postMerge.problem)} />
+          </span>
+          <BelowFieldReveal show={!postMerge.seen}>
+            <div className="pt-1 pb-1">
+              <PostMergeAckButton control={acknowledge} />
+            </div>
+          </BelowFieldReveal>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 項目の行き先を指すリンクの見た目。属性の行のリンクは、どれも同じ見た目にする。
 const ITEM_LINK =
   "min-w-0 rounded-sm font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -696,6 +785,7 @@ function Properties({
   item,
   products,
   pullRequest,
+  risk,
   nextCheckText,
   progress,
   now,
@@ -703,6 +793,7 @@ function Properties({
   item: WorkItemDetail;
   products: readonly ProductOption[];
   pullRequest: CurrentPullRequest | undefined;
+  risk: CurrentRisk | undefined;
   nextCheckText: string | undefined;
   progress: RunProgressNote | undefined;
   now: number;
@@ -741,6 +832,8 @@ function Properties({
         pullRequest={pullRequest}
         nextCheckText={nextCheckText}
       />
+      <RiskProperty risk={risk} />
+      <PostMergeProperty id={item.id} postMerge={item.postMerge} />
       <ReviewProperty review={item.review} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
@@ -1066,6 +1159,7 @@ function WorkItemDetailView({
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
   };
   const pullRequest = currentPullRequestOf(run);
+  const risk = currentRiskOf(item.status, runs);
   const nextCheckText = nextPullRequestCheckText(
     item.status,
     nextPullRequestCheckAt,
@@ -1330,6 +1424,7 @@ function WorkItemDetailView({
                 item={item}
                 products={products}
                 pullRequest={pullRequest}
+                risk={risk}
                 nextCheckText={nextCheckText}
                 progress={progress}
                 now={now}

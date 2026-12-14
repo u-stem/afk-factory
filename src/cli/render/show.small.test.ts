@@ -357,6 +357,51 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("変更 ");
     });
 
+    test("says the risk after the summary, joined to it", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            result: "succeeded",
+            prNumber: 7,
+            changeSummary: SUMMARY,
+            risk: {
+              tier: "high",
+              reasons: [
+                {
+                  code: "dependencies",
+                  reason: "依存",
+                },
+              ],
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件） · 危険度: 高（依存）",
+      );
+    });
+
+    test("says only the tier of a low risk", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            result: "succeeded",
+            prNumber: 7,
+            risk: { tier: "low", reasons: [] },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("                危険度: 低");
+    });
+
     test("cleans the text of a kind before it goes to the terminal", () => {
       const lines = show(
         detail({ kind: "feature" }),
@@ -623,6 +668,46 @@ describe("renderDetail", () => {
       number: 12,
       url: "https://github.com/acme/blog/issues/12",
     };
+
+    test("tells the problem after the merge with the command to acknowledge", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          postMerge: { problem: "ci_failed", seen: false },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "            確認したら: afkctl mark-merge-seen 16",
+      );
+    });
+
+    test("tells the problem after the merge in the row of the merge", () => {
+      const lines = show(
+        detail({ number: 16, postMerge: { problem: "both", seen: true } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("  マージ後  CI が失敗し、revert された");
+    });
+
+    test("does not tell how to acknowledge a problem that is seen", () => {
+      const lines = show(
+        detail({ number: 16, postMerge: { problem: "reverted", seen: true } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("mark-merge-seen"))).toBe(
+        false,
+      );
+    });
 
     test("tells in one line what changed, with the command to acknowledge", () => {
       const lines = show(

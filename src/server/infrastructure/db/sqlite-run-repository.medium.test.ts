@@ -134,6 +134,7 @@ describe("createSqliteRunRepository", () => {
       reviewReport: null,
       reviewReportUnreadable: false,
       changeSummary: null,
+      risk: null,
       targetSha: null,
       conflictHeadSha: null,
     });
@@ -438,6 +439,7 @@ describe("createSqliteRunRepository", () => {
       reviewReport: null,
       reviewReportUnreadable: false,
       changeSummary: null,
+      risk: null,
       targetSha: null,
       conflictHeadSha: null,
     });

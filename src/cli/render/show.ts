@@ -22,6 +22,7 @@ import {
   inputFactRows,
 } from "@/shared/input-request-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
+import { postMergeHint, postMergeValue } from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultText,
@@ -56,6 +57,7 @@ import {
   reviewStopReasonLabel,
   shortSha,
 } from "@/shared/review-report-text";
+import { riskLine } from "@/shared/risk-tier-text";
 import {
   confidenceLabelText,
   doneReasonText,
@@ -170,6 +172,19 @@ function attributes(
   }
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
+  }
+  // マージした PR に、マージの後の問題があるときは、画面の「マージ後」の行と同じ文を出す。確認済みにしていなければ、確認済みにするコマンドを添える。
+  if (detail.postMerge !== null) {
+    add(LABELS.postMerge, postMergeValue(detail.postMerge.problem));
+    if (!detail.postMerge.seen) {
+      pairs.push([
+        { text: "" },
+        {
+          text: postMergeHint(`afkctl mark-merge-seen ${detail.number}`),
+          paint: style.dim,
+        },
+      ]);
+    }
   }
   // ファクトリーが作った PR のレビューの項目。番号と、画面の「レビュー」の行と同じ状態の文を出す。
   if (detail.review !== null) {
@@ -597,6 +612,11 @@ function changeSummaryNote(run: Safe<Run>): string | undefined {
     : changeSummaryLine(run.changeSummary);
 }
 
+// 回の下に添える、push した変更の危険度の1行。決めていない実行は持たない。
+function riskNote(run: Safe<Run>): string | undefined {
+  return run.risk === null ? undefined : riskLine(run.risk);
+}
+
 // 回の下に添える行を、あるものだけ、点でつなぐ。1つもなければ undefined。
 function joinedNotes(
   ...notes: readonly (string | undefined)[]
@@ -630,11 +650,16 @@ function runRow(
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
   ].join(" · ");
   // 失敗か一時停止の理由は、その回の行を1つだけで使う。
-  // 指摘を渡したかの行と、変更の要約の行は、両方あれば、点でつなぐ。指摘の行が先である。
+  // 指摘を渡したかの行と、変更の要約の行と、危険度の行は、あるものを点でつなぐ。この順である。
   // 要約は、push した実行と、レビューの実行が持つ。指摘を渡す判断は、レビューの実行だけが持つ。
+  // 危険度は、push した実行だけが持つ。
   const reason =
     runReason(run, env) ??
-    joinedNotes(handoffNote(run, originItem), changeSummaryNote(run));
+    joinedNotes(
+      handoffNote(run, originItem),
+      changeSummaryNote(run),
+      riskNote(run),
+    );
   return {
     cells: [
       { text: `${run.attempt} 回目`, paint: style.dim },
