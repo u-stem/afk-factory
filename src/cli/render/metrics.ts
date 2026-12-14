@@ -12,6 +12,8 @@ import {
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
   CHANGE_FLAG_KINDS,
+  CHANGE_RISK_KEYS,
+  CHANGE_RISK_LABELS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
   CHANGE_TABLE_TITLES,
@@ -256,6 +258,20 @@ function pullRequestFlagTable(
   );
 }
 
+// PR を、危険度で分けた表。記録のない PR も、1つの行にする。区分に PR がなくても、行は残す。
+function pullRequestRiskTable(
+  byRisk: Metrics["byChange"]["pullRequests"]["byRisk"],
+  env: RenderEnv,
+): string[] {
+  return groupTable(
+    [CHANGE_TABLE_TITLES.pullRequestRisk, ...PULL_REQUEST_GROUP_HEADER],
+    CHANGE_RISK_KEYS.map((key) =>
+      pullRequestGroupRow(CHANGE_RISK_LABELS[key], byRisk[key]),
+    ),
+    env,
+  );
+}
+
 // レビューの区分の1行。レビュー1回あたりの指摘の件数は、指摘について何か言えるレビューの数で割る。
 function reviewGroupRow(label: string, group: ReviewGroup): string[] {
   return [
@@ -396,9 +412,9 @@ function prePrAgreementTable(
  * 出せない数字は「—」にする。
  * 表の下に、次の表を続ける。表の前は空行である。
  * - 元の項目に渡した指摘の結果を、印ごとにした表
- * - PR を、変更の大きさで分けた表と、人の確認が要る変更の印で分けた表
+ * - PR を、変更の大きさで分けた表と、人の確認が要る変更の印で分けた表と、危険度で分けた表
  * - レビューを、レビューした PR の変更の大きさで分けた表
- * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさの行は、PR がなくても残す。
+ * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさと危険度の行は、PR がなくても残す。
  * 区分の人の修正依頼の合計(`humanChangeRequestTotal`)は、幅が足りないので表に出さない。`--json` が返す。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
  *
@@ -468,6 +484,8 @@ export function renderMetrics(
     ...pullRequestSizeTable(metrics.byChange.pullRequests.bySize, env),
     "",
     ...pullRequestFlagTable(metrics.byChange.pullRequests, env),
+    "",
+    ...pullRequestRiskTable(metrics.byChange.pullRequests.byRisk, env),
     "",
     ...reviewSizeTable(metrics.byChange.reviews.bySize, env),
     "",

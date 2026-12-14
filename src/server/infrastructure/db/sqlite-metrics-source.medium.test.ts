@@ -153,6 +153,7 @@ describe("createSqliteMetricsSource", () => {
         reverted: false,
         hasLaterDefect: false,
         changeSummary: null,
+        riskTier: null,
       },
     ]);
   });
@@ -634,6 +635,80 @@ describe("the change summary of a pull request", () => {
     });
 
     expect(summaries()).toEqual([10, 40]);
+  });
+});
+
+describe("the risk tier of a pull request", () => {
+  beforeEach(() => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, { result: "succeeded", prNumber: 7 });
+    addChange("item-a", "run-1", {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+  });
+
+  function tiers(scope: "full" | "series" = "full") {
+    return createSqliteMetricsSource(db)
+      .read(PERIOD, scope)
+      .pullRequests.map((pr) => pr.riskTier);
+  }
+
+  // PR を作った実行を指す、修正の実行。
+  function addRevision(id: string, startedAt: Date, changes: RunChanges = {}) {
+    addRun(id, "item-a", startedAt, { result: "succeeded", ...changes });
+    db.update(runs).set({ originRunId: "run-1" }).where(eq(runs.id, id)).run();
+  }
+
+  test("is the tier of the run that created the pull request", () => {
+    db.update(runs)
+      .set({ riskTier: "medium", riskReasons: '["size_200"]' })
+      .where(eq(runs.id, "run-1"))
+      .run();
+
+    expect(tiers()).toEqual(["medium"]);
+  });
+
+  test("is the tier of the newest revision run that has one", () => {
+    db.update(runs)
+      .set({ riskTier: "high", riskReasons: '["migrations"]' })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRevision("run-2", LATER, { risk: { tier: "low", reasons: [] } });
+
+    expect(tiers()).toEqual(["low"]);
+  });
+
+  test("skips a newer run that has no tier", () => {
+    db.update(runs)
+      .set({ riskTier: "high", riskReasons: '["migrations"]' })
+      .where(eq(runs.id, "run-1"))
+      .run();
+    addRevision("run-2", LATER);
+
+    expect(tiers()).toEqual(["high"]);
+  });
+
+  test("has no tier for a pull request whose runs recorded none", () => {
+    expect(tiers()).toEqual([null]);
+  });
+
+  test("has no tier when the stored one is not a tier", () => {
+    db.run(sql`UPDATE runs SET risk_tier = 'critical' WHERE id = 'run-1'`);
+
+    expect(tiers()).toEqual([null]);
+  });
+
+  test("leaves the tier unread in the series scope", () => {
+    db.update(runs)
+      .set({ riskTier: "high", riskReasons: '["migrations"]' })
+      .where(eq(runs.id, "run-1"))
+      .run();
+
+    expect(tiers("series")).toEqual([null]);
   });
 });
 

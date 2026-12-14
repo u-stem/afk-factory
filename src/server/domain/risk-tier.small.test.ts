@@ -8,9 +8,12 @@ import {
 import {
   assessRisk,
   isRiskTier,
+  mapRiskGroups,
+  RISK_GROUP_KEYS,
   RISK_REASON_CODES,
   RISK_TIER_LABELS,
   RISK_TIERS,
+  riskGroupOf,
   type RiskReasonCode,
   riskReasonText,
 } from "@/server/domain/risk-tier";
@@ -143,5 +146,32 @@ describe("riskReasonText", () => {
 
   test.each(RISK_REASON_CODES)("has a text for %s", (code) => {
     expect(riskReasonText(code).length).toBeGreaterThan(0);
+  });
+});
+
+describe("RISK_GROUP_KEYS", () => {
+  test("lists the tiers from low to high and ends with unrecorded", () => {
+    expect(RISK_GROUP_KEYS).toEqual(["low", "medium", "high", "unrecorded"]);
+  });
+});
+
+describe("riskGroupOf", () => {
+  test("is the tier itself", () => {
+    expect(riskGroupOf("medium")).toBe("medium");
+  });
+
+  test("is unrecorded when no tier was recorded", () => {
+    expect(riskGroupOf(null)).toBe("unrecorded");
+  });
+});
+
+describe("mapRiskGroups", () => {
+  test("makes a value for every group", () => {
+    expect(mapRiskGroups((key) => key.length)).toEqual({
+      low: 3,
+      medium: 6,
+      high: 4,
+      unrecorded: 10,
+    });
   });
 });

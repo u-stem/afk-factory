@@ -141,3 +141,41 @@ export function assessRisk(summary: ChangeSummary): RiskAssessment {
     ? { tier: "medium", reasons: medium }
     : { tier: "low", reasons: [] };
 }
+
+/**
+ * 危険度の区分の鍵。低い順で、最後が、危険度を持たないもの。
+ *
+ * 保存はしない。数字の集計(`computeMetrics`)の鍵として、API と `afkctl metrics` が使う。
+ */
+export const RISK_GROUP_KEYS = [...RISK_TIERS, "unrecorded"] as const;
+
+/** 危険度の区分の鍵。 */
+export type RiskGroupKey = (typeof RISK_GROUP_KEYS)[number];
+
+/**
+ * 危険度の区分を決める。
+ *
+ * @param tier 実行が記録した危険度の段階。記録がなければ null。
+ * @returns 区分の鍵。記録がなければ `unrecorded`。
+ */
+export function riskGroupOf(tier: RiskTier | null): RiskGroupKey {
+  return tier ?? "unrecorded";
+}
+
+/**
+ * 危険度の区分のすべてに、値を作って並べる。
+ *
+ * 区分を足したときに、ここを直し忘れると、型が通らない。
+ *
+ * @param make 区分から値を作る関数。
+ */
+export function mapRiskGroups<Value>(
+  make: (key: RiskGroupKey) => Value,
+): Record<RiskGroupKey, Value> {
+  return {
+    low: make("low"),
+    medium: make("medium"),
+    high: make("high"),
+    unrecorded: make("unrecorded"),
+  };
+}

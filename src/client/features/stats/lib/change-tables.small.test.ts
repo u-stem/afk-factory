@@ -46,11 +46,23 @@ const SIZES_WITH_PULL_REQUESTS = {
   unrecorded: pullRequestGroup({ pullRequestCount: 2, mergedCount: 2 }),
 };
 
+const SIZES_WITH_PULL_REQUESTS_BY_RISK = {
+  low: pullRequestGroup(),
+  medium: pullRequestGroup(),
+  high: pullRequestGroup({
+    pullRequestCount: 3,
+    mergedCount: 2,
+    mergedUntouched: { numerator: 1, denominator: 2 },
+  }),
+  unrecorded: pullRequestGroup(),
+};
+
 describe("changeTables", () => {
-  test("lists the tables in the order of the pull request sizes, the flags, the review sizes and the pre-PR review results", () => {
+  test("lists the tables in the order of the pull request sizes, the flags, the risks, the review sizes and the pre-PR review results", () => {
     expect(changeTables(metrics()).map((item) => item.id)).toEqual([
       "pullRequestSize",
       "pullRequestFlag",
+      "pullRequestRisk",
       "reviewSize",
       "prePrResult",
     ]);
@@ -60,6 +72,7 @@ describe("changeTables", () => {
     expect(changeTables(metrics()).map((item) => item.title)).toEqual([
       "変更の大きさ（PR）",
       "変更の印（PR）",
+      "危険度（PR）",
       "変更の大きさ（レビュー）",
       "PR 前のレビューの結果（PR）",
     ]);
@@ -160,6 +173,41 @@ describe("the pull request size table", () => {
     expect(
       table(metrics(), "pullRequestSize").rows.map((row) => row.unrecorded),
     ).toEqual([false, false, false, false, true]);
+  });
+});
+
+describe("the pull request risk table", () => {
+  test("keeps every group in order, the unrecorded last, even when empty", () => {
+    expect(
+      table(emptyMetrics(), "pullRequestRisk").rows.map((row) => row.label),
+    ).toEqual(["低", "中", "高", "記録なし"]);
+  });
+
+  test("marks only the unrecorded row", () => {
+    expect(
+      table(metrics(), "pullRequestRisk").rows.map((row) => row.unrecorded),
+    ).toEqual([false, false, false, true]);
+  });
+
+  test("has the columns of the size table, so the columns line up", () => {
+    expect(
+      table(metrics(), "pullRequestRisk").columns.map((column) => column.width),
+    ).toEqual(
+      table(metrics(), "pullRequestSize").columns.map((column) => column.width),
+    );
+  });
+
+  test("is short in the label column", () => {
+    expect(table(metrics(), "pullRequestRisk").labelWidth).toBe("short");
+  });
+
+  test("writes the counts and the ratios of a row by the ratio rule of the screen", () => {
+    const source = withChanges({
+      pullRequests: { byRisk: SIZES_WITH_PULL_REQUESTS_BY_RISK },
+    });
+    expect(
+      table(source, "pullRequestRisk").rows[2]?.cells.map((cell) => cell.text),
+    ).toEqual(["3", "2", "1 / 2", "—", "—"]);
   });
 });
 

@@ -17,7 +17,11 @@ import {
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
-import { RISK_REASON_CODES, RISK_TIERS } from "@/server/domain/risk-tier";
+import {
+  RISK_GROUP_KEYS,
+  RISK_REASON_CODES,
+  RISK_TIERS,
+} from "@/server/domain/risk-tier";
 import {
   CLOSE_REASONS,
   FAILURE_KINDS,
@@ -340,6 +344,7 @@ const changeBreakdown = z.object({
     bySize: z.record(z.enum(CHANGE_SIZE_KEYS), pullRequestGroup),
     byFlag: z.record(z.enum(CHANGE_FLAG_GROUP_KEYS), pullRequestGroup),
     byFlagKind: z.record(z.enum(REVIEW_FLAG_KINDS), pullRequestGroup),
+    byRisk: z.record(z.enum(RISK_GROUP_KEYS), pullRequestGroup),
   }),
   reviews: z.object({
     bySize: z.record(z.enum(CHANGE_SIZE_KEYS), reviewGroup),
