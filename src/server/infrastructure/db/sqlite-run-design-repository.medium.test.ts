@@ -113,22 +113,23 @@ describe("createSqliteRunDesignRepository", () => {
     ).toBeUndefined();
   });
 
-  test("replaces the design of the run and gives it a new digest", () => {
+  test("refuses a second design of the run, naming the run", () => {
     const repository = createSqliteRunDesignRepository(db);
     repository.record(DESIGN);
-    repository.record({ ...DESIGN, summary: "Another summary" });
 
-    expect(repository.findByRun("run-1")?.digest).toBe(
-      digestOfDesign({ ...DESIGN, summary: "Another summary" }),
-    );
+    expect(() =>
+      repository.record({ ...DESIGN, summary: "Another summary" }),
+    ).toThrow("The run run-1 already has a design");
   });
 
-  test("keeps one design per run", () => {
+  test("keeps the first design when it refuses a second", () => {
     const repository = createSqliteRunDesignRepository(db);
     repository.record(DESIGN);
-    repository.record({ ...DESIGN, summary: "Another summary" });
+    expect(() =>
+      repository.record({ ...DESIGN, summary: "Another summary" }),
+    ).toThrow();
 
-    expect(db.values(sql`SELECT count(*) FROM run_designs`)).toEqual([[1]]);
+    expect(repository.findByRun("run-1")?.summary).toBe("Add a search box");
   });
 
   test("lists the designs of the runs of an item, by run", () => {
@@ -196,11 +197,55 @@ describe("createSqliteRunDesignRepository", () => {
       }
     });
 
-    test("lets a new design replace the unreadable row", () => {
+    test("refuses a new design for the run of the unreadable row", () => {
       const repository = createSqliteRunDesignRepository(db);
-      repository.record(DESIGN);
 
-      expect(repository.findByRun("run-1")?.summary).toBe("Add a search box");
+      expect(() => repository.record(DESIGN)).toThrow(
+        "The run run-1 already has a design",
+      );
+    });
+  });
+
+  describe("with a row whose digest is not the digest of its text", () => {
+    beforeEach(() => {
+      createSqliteRunDesignRepository(db).record(DESIGN);
+      db.run(sql`UPDATE run_designs SET digest = 'stale'`);
+    });
+
+    test("treats the row as no design", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunDesignRepository(db).findByRun("run-1"),
+        ).toBeUndefined();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("leaves the row out of the list of the item", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunDesignRepository(db).listByWorkItem("item-1").size,
+        ).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("writes the id of the run once", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const repository = createSqliteRunDesignRepository(db);
+        repository.findByRun("run-1");
+        repository.findByRun("run-1");
+        expect(spy.mock.calls).toEqual([
+          ["Unreadable design record in run run-1"],
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });

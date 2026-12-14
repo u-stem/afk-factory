@@ -144,6 +144,9 @@ export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
   return {
     findByRun: (runId) => stored.get(runId),
     record: (design: NewRunDesign) => {
+      if (stored.has(design.runId)) {
+        throw new Error(`The run ${design.runId} already has a design`);
+      }
       stored.set(design.runId, {
         ...design,
         digest: `digest of ${design.summary}`,

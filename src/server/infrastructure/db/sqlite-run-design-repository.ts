@@ -39,7 +39,8 @@ export function createSqliteRunDesignRepository(
 
   function toDesign(row: Row): RunDesign | undefined {
     const design = parseStoredDesign(row.design);
-    if (design === undefined) {
+    // 人に見せる指紋は、見せる文の指紋でなければならない。文から計算し直した値と違う行は、読み戻せない行として扱う。
+    if (design === undefined || digestOfDesign(design) !== row.digest) {
       if (!logged.has(row.runId)) {
         logged.add(row.runId);
         // 行の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
@@ -59,16 +60,24 @@ export function createSqliteRunDesignRepository(
 
   return {
     record(design) {
-      const values = {
-        design: stringifyDesign(design),
-        digest: digestOfDesign(design),
-        costUsd: design.costUsd,
-        activeMs: design.activeMs,
-        createdAt: design.createdAt,
-      };
+      // 設計は、実行ごとに1件で、書き換えない。人が確かめた設計と、実装が読んだ設計が、ずれないようにするため。
+      const existing = db
+        .select({ runId: runDesigns.runId })
+        .from(runDesigns)
+        .where(eq(runDesigns.runId, design.runId))
+        .get();
+      if (existing !== undefined) {
+        throw new Error(`The run ${design.runId} already has a design`);
+      }
       db.insert(runDesigns)
-        .values({ runId: design.runId, ...values })
-        .onConflictDoUpdate({ target: runDesigns.runId, set: values })
+        .values({
+          runId: design.runId,
+          design: stringifyDesign(design),
+          digest: digestOfDesign(design),
+          costUsd: design.costUsd,
+          activeMs: design.activeMs,
+          createdAt: design.createdAt,
+        })
         .run();
     },
 

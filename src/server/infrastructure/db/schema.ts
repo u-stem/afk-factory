@@ -374,13 +374,13 @@ export const runDesigns = sqliteTable("run_designs", {
   // 設計の JSON 文字列。形は domain の `Design` で、読み戻すときに infrastructure で確かめる(`parseStoredDesign`)。
   design: text("design").notNull(),
   // 設計の内容の指紋。設計の文字列(`canonicalDesignText`)の SHA-256 の16進。保存するときに、保存先が付ける。
-  // 人の承認を、承認した内容に結ぶための値で、設計を置き換えると変わる。
+  // 人の承認を、承認した内容に結ぶための値。行は足すだけで書き換えず、読むときに、文から計算し直した値と合うかを確かめる。
   digest: text("digest").notNull(),
   // 設計のセッションが使った金額(米ドル)。役割のセッションの費用の合計。
   costUsd: real("cost_usd").notNull(),
   // 設計のセッションの起動に使った時間(ミリ秒)。
   activeMs: integer("active_ms").notNull(),
-  // 記録した時刻。UTC のミリ秒。置き換えたときは、置き換えた時刻。
+  // 記録した時刻。UTC のミリ秒。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
