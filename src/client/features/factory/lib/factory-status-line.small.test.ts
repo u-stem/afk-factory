@@ -25,6 +25,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       pullRequestReviewPosting: false,
       reviewDraft: "others",
       reviewFindingFix: true,
+      prePrReview: false,
       timeLimitMinutes: 30,
       budgetUsd: 5,
       usageThresholdPercent: 80,

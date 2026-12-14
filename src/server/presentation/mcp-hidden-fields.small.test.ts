@@ -369,6 +369,8 @@ const CASES: readonly Case[] = [
         "It decides whether a posted review is a draft or is sent at once; it goes with the posting setting, which is for the screen.",
       reviewFindingFix:
         "Turning it on lets fix runs start from the findings of a review without a person asking, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
+      prePrReview:
+        "Turning it on makes every implementation run spend extra money on a review before its pull request, and turning it off would let the caller stop it silently, so the user changes it on the screen only (docs/development/entries.md).",
       timeLimitMinutes: SETTING_HIDDEN,
       budgetUsd: SETTING_HIDDEN,
       usageThresholdPercent: SETTING_HIDDEN,

@@ -137,6 +137,11 @@ function GitHubSettingRows({
   pullRequestReview: SwitchState;
 }) {
   const { settings } = factory;
+  const prePrReview = useFactorySwitch(
+    "prePrReview",
+    settings.prePrReview,
+    "PR を出す前のレビューを切り替えられませんでした。もう一度お試しください。",
+  );
 
   return (
     <>
@@ -172,14 +177,21 @@ function GitHubSettingRows({
           </HeightReveal>
         )}
       </AnimatePresence>
+      {/* 「PR を出す前のレビュー」は、「PR のレビュー」とは別の設定なので、その入切によらず、いつも出す。 */}
+      <SwitchSettingRow
+        title="PR を出す前のレビュー"
+        description="PR を出す前に、ファクトリーが自分の変更をレビューし、結果を記録します。"
+        checked={prePrReview.checked}
+        onCheckedChange={(next) => void prePrReview.setChecked(next)}
+      />
     </>
   );
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR を出す前のレビューの行を置く。
  *
- * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
+ * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR を出す前のレビュー)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。

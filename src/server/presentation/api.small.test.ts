@@ -4491,6 +4491,7 @@ describe("GET /api/factory", () => {
           pullRequestReviewPosting: false,
           reviewDraft: "others",
           reviewFindingFix: true,
+          prePrReview: false,
           timeLimitMinutes: 60,
           budgetUsd: 10,
           usageThresholdPercent: 80,
@@ -4799,6 +4800,11 @@ describe("PATCH /api/factory/settings", () => {
       "wrong type for reviewFindingFix",
       '{"reviewFindingFix":"yes"}',
       [{ field: "reviewFindingFix", code: "invalid_type" }],
+    ],
+    [
+      "wrong type for prePrReview",
+      '{"prePrReview":"yes"}',
+      [{ field: "prePrReview", code: "invalid_type" }],
     ],
     ["not JSON", "{", [{ field: "", code: "invalid_type" }]],
   ])("returns 400 for a malformed body (%s)", async (_case, body, errors) => {
