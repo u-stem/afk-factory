@@ -27,7 +27,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const historyCommand: CommandSpec = {
   name: "history",
   group: "ファクトリー",
-  summary: "設定の変更の履歴（いつ、誰が、何を、何から何へ）",
+  summary: "設定の変更の履歴（いつ、どの入口が、何を、何から何へ）",
   positionals: [],
   options: {
     since: SINCE_OPTION,
