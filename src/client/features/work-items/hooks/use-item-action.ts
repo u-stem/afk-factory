@@ -23,8 +23,8 @@ import {
   uncancelWorkItem,
   withdrawChangeRequest,
 } from "@/client/features/work-items/api/work-items-api";
+import { acknowledgeFailureOf } from "@/client/features/work-items/lib/acknowledge-failure";
 import { conflictResolutionFailureOf } from "@/client/features/work-items/lib/conflict-resolution";
-import { issueChangeAckFailureOf } from "@/client/features/work-items/lib/issue-change";
 import {
   type CallAction,
   CANCELED_REVISION_MESSAGE,
@@ -354,7 +354,7 @@ function acknowledge(
       focusMainHeadingIfLost();
       return;
     }
-    const failure = issueChangeAckFailureOf(result.reason);
+    const failure = acknowledgeFailureOf(result.reason);
     if (failure.reload) await router.invalidate().catch(() => undefined);
     focusMainHeadingIfLost();
     notifyError(failure.message);
@@ -406,7 +406,7 @@ function acknowledgePostMerge(
       focusMainHeadingIfLost();
       return;
     }
-    const failure = issueChangeAckFailureOf(result.reason);
+    const failure = acknowledgeFailureOf(result.reason);
     if (failure.reload) await router.invalidate().catch(() => undefined);
     focusMainHeadingIfLost();
     notifyError(failure.message);
