@@ -59,7 +59,7 @@ export const SETTING_CHANGE_SCOPE_LABELS: Readonly<
 export const SETTING_CHANGE_ENTRY_LABELS: Readonly<
   Record<SettingChange["entry"], string>
 > = {
-  api: "画面か CLI",
+  api: "API（画面か CLI）",
   mcp: "MCP",
   factory: "ファクトリー",
 };
@@ -103,17 +103,16 @@ export function settingChangeTargetText(
 }
 
 /**
- * 変えた者を、書く文字列にする。
+ * 変えた入口を、書く文字列にする。
  *
- * @param change 変えた者と、入口。
- * @returns ファクトリー自身なら「ファクトリー」。人なら「人（入口）」の形。
+ * 「人」とは書かない。API の入口は、エージェントが直接呼んだ場合も含み、人が操作した証明ではないため。
+ *
+ * @param change 変えた入口。
  */
-export function settingChangeActorText(
-  change: Pick<SettingChange, "actor" | "entry">,
+export function settingChangeEntryText(
+  change: Pick<SettingChange, "entry">,
 ): string {
-  return change.actor === "factory"
-    ? SETTING_CHANGE_ENTRY_LABELS.factory
-    : `人（${SETTING_CHANGE_ENTRY_LABELS[change.entry]}）`;
+  return SETTING_CHANGE_ENTRY_LABELS[change.entry];
 }
 
 // 拡張リポジトリとリポジトリの行の値が持つ、読む人に見せる名前の欄。

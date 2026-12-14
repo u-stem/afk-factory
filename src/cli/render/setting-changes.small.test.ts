@@ -24,11 +24,48 @@ function render(env: RenderEnv = PLAIN): string[] {
 describe("renderSettingChanges", () => {
   test("puts a change on a row, with the one who changed and the value before and after", () => {
     expect(render()).toEqual([
-      "日時            変えた者          対象                項目            前  後",
-      "12月10日 19:00  ファクトリー      Docs（プロダクト）  完全に削除      —   —",
-      "12月10日 18:30  人（画面か CLI）  Web（プロダクト）   拡張リポジトリ  —   acme/ext",
-      "12月10日 7:00   人（MCP）         ファクトリー        レビューの投稿  切  入",
+      "日時            入口               対象                項目            前  後",
+      "12月10日 19:00  ファクトリー       Docs（プロダクト）  完全に削除      —   —",
+      "12月10日 18:30  API（画面か CLI）  Web（プロダクト）   拡張リポジトリ  —   acme/ext",
+      "12月10日 7:00   MCP                ファクトリー        レビューの投稿  切  入",
     ]);
+  });
+
+  test("shows a row that could not be read on one line, between the others", () => {
+    const [first, ...rest] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(
+        first === undefined
+          ? []
+          : [first, { id: 9, unreadable: "before" as const }, ...rest],
+      ),
+      PLAIN,
+    );
+
+    expect(lines[2]).toBe(
+      "—               —                  読めない行（#9）    読めなかった列: before  —   —",
+    );
+  });
+
+  test("cuts a long value, so that it does not squeeze the target", () => {
+    const [change] = settingChanges().items;
+    const long = "x".repeat(80);
+    const lines = renderSettingChanges(
+      toSafe(change === undefined ? [] : [{ ...change, after: long }]),
+      PLAIN,
+    );
+
+    expect(lines[1]).toEndWith(`${"x".repeat(23)}…`);
+  });
+
+  test("puts a value of several lines on one line", () => {
+    const [change] = settingChanges().items;
+    const lines = renderSettingChanges(
+      toSafe(change === undefined ? [] : [{ ...change, after: "a\nb" }]),
+      PLAIN,
+    );
+
+    expect(lines).toHaveLength(2);
   });
 
   test("says that nothing changed", () => {

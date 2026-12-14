@@ -3,6 +3,15 @@ import { describe, expect, test } from "bun:test";
 import { toSettingChangesResponse } from "@/server/presentation/setting-changes-response";
 
 describe("toSettingChangesResponse", () => {
+  test("passes a row that could not be read as its ID and the column", () => {
+    expect(
+      toSettingChangesResponse({
+        items: [{ id: 3, unreadable: "before" }],
+        hasMore: false,
+      }),
+    ).toEqual({ items: [{ id: 3, unreadable: "before" }], hasMore: false });
+  });
+
   test("turns the time into an ISO string and keeps the rest", () => {
     expect(
       toSettingChangesResponse({

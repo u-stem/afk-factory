@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  isReadableSettingChange,
   isSettingChangeEntry,
   isSettingChangeScope,
   SETTING_CHANGE_ENTRIES,
@@ -16,6 +17,29 @@ describe("settingChangeActor", () => {
     ["factory", "factory"],
   ])("decides who changed from the entry (%s)", (entry, actor) => {
     expect(settingChangeActor(entry)).toBe(actor);
+  });
+});
+
+describe("isReadableSettingChange", () => {
+  test("accepts a row that was read", () => {
+    expect(
+      isReadableSettingChange({
+        id: 1,
+        scope: "factory",
+        targetId: null,
+        targetLabel: null,
+        key: "autoRun",
+        before: false,
+        after: true,
+        changedAt: new Date("2026-12-10T01:00:00.000Z"),
+        actor: "human",
+        entry: "api",
+      }),
+    ).toBe(true);
+  });
+
+  test("rejects a row that could not be read", () => {
+    expect(isReadableSettingChange({ id: 1, unreadable: "scope" })).toBe(false);
   });
 });
 

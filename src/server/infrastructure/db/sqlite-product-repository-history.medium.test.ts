@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type { ProductValues } from "@/server/domain/product";
 import type { NewRepository } from "@/server/domain/repository";
+import { isReadableSettingChange } from "@/server/domain/setting-change";
 import {
   type AppDatabase,
   openDatabase,
@@ -49,6 +50,7 @@ function repositoryOf(
 function history() {
   return createSqliteSettingChangeRepository(db)
     .list({ since: null, until: null, limit: 100 })
+    .filter(isReadableSettingChange)
     .toReversed()
     .map(
       ({ scope, targetId, targetLabel, key, before, after, actor, entry }) => ({
@@ -93,11 +95,9 @@ describe("add", () => {
     setUp().add(product("p"));
 
     expect(
-      createSqliteSettingChangeRepository(db).list({
-        since: null,
-        until: null,
-        limit: 1,
-      })[0]?.changedAt,
+      createSqliteSettingChangeRepository(db)
+        .list({ since: null, until: null, limit: 1 })
+        .filter(isReadableSettingChange)[0]?.changedAt,
     ).toEqual(NOW);
   });
 

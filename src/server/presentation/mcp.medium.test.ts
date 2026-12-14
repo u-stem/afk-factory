@@ -50,6 +50,7 @@ import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { isReadableSettingChange } from "@/server/domain/setting-change";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -1047,6 +1048,7 @@ describe("the MCP entry with a real database", () => {
     expect(
       createSqliteSettingChangeRepository(db)
         .list({ since: null, until: null, limit: 1 })
+        .filter(isReadableSettingChange)
         .map(({ key, before, after, entry, actor }) => ({
           key,
           before,

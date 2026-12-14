@@ -1,6 +1,6 @@
 import type { SettingChangeRepository } from "@/server/application/ports/setting-change-repository";
 import type { MetricsPeriod } from "@/server/domain/metrics";
-import type { SettingChange } from "@/server/domain/setting-change";
+import type { SettingChangeRecord } from "@/server/domain/setting-change";
 
 /** 設定の履歴を読む条件。期間の決まりは、期間ごとの数字と同じである(`since` は含み、`until` は含まない)。 */
 export type SettingChangeListQuery = {
@@ -11,7 +11,7 @@ export type SettingChangeListQuery = {
 
 /** 設定の履歴。新しい順に並ぶ。`hasMore` は、上限より古い変更が、期間の中に残っているか。 */
 export type SettingChangeList = {
-  readonly items: readonly SettingChange[];
+  readonly items: readonly SettingChangeRecord[];
   readonly hasMore: boolean;
 };
 

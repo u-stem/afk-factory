@@ -6,6 +6,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import { isReadableSettingChange } from "@/server/domain/setting-change";
 import {
   type AppDatabase,
   openDatabase,
@@ -46,11 +47,9 @@ const ALL_CHANGED: FactorySettings = {
 };
 
 function history() {
-  return createSqliteSettingChangeRepository(db).list({
-    since: null,
-    until: null,
-    limit: 100,
-  });
+  return createSqliteSettingChangeRepository(db)
+    .list({ since: null, until: null, limit: 100 })
+    .filter(isReadableSettingChange);
 }
 
 describe("createSqliteFactorySettingsRepository", () => {

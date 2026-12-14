@@ -142,8 +142,14 @@ export type SettingChanges = InferResponseType<
   200
 >;
 
-/** 設定の履歴の1行。 */
-export type SettingChange = SettingChanges["items"][number];
+/** 設定の履歴の1行。読めた行か、読めなかった行。 */
+export type SettingChangeItem = SettingChanges["items"][number];
+
+/** 設定の履歴の、読めた1行。 */
+export type SettingChange = Extract<SettingChangeItem, { changedAt: string }>;
+
+/** 設定の履歴の、読めなかった1行。行の ID と、読めなかった列の名前だけを持つ。 */
+export type UnreadableSettingChange = Exclude<SettingChangeItem, SettingChange>;
 
 /** 登録の前の確かめの答え。`ready` は、足りないものがなく、エージェントが判断を返したか。 */
 export type WorkItemReadiness = InferResponseType<

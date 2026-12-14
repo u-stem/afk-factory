@@ -65,6 +65,31 @@ export type SettingChange = {
 };
 
 /**
+ * 読み戻せなかった履歴の1行。
+ *
+ * 1行が読めなくても、ほかの行を読めるようにするため、値を持たずに、行の ID と、読めなかった列の名前だけを持つ。
+ */
+export type UnreadableSettingChange = {
+  readonly id: number;
+  /** 読めなかった列の名前。 */
+  readonly unreadable: "scope" | "entry" | "actor" | "before" | "after";
+};
+
+/** 履歴の1行。読めた行か、読めなかった行。 */
+export type SettingChangeRecord = SettingChange | UnreadableSettingChange;
+
+/**
+ * 履歴の1行が、読めた行かを答える。
+ *
+ * @param record 履歴の1行。
+ */
+export function isReadableSettingChange(
+  record: SettingChangeRecord,
+): record is SettingChange {
+  return !("unreadable" in record);
+}
+
+/**
  * 値が `SettingChangeScope` かを答える。DB の列は検査しないので、読み戻すときに使う。
  *
  * @param value 確かめる値。

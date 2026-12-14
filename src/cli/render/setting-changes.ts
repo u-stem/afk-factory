@@ -1,14 +1,26 @@
 import type { RenderEnv } from "@/cli/context";
 import type { Safe } from "@/cli/lib/safe";
+import { toOneLine, truncate } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
-import type { SettingChange } from "@/shared/api-types";
+import type { SettingChange, SettingChangeItem } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 import {
-  settingChangeActorText,
+  settingChangeEntryText,
   settingChangeKeyText,
   settingChangeTargetText,
   settingValueText,
 } from "@/shared/setting-change-text";
+
+// 値がないことの印と、読めなかった行の空き。
+const NONE = "—";
+
+// 「前」と「後」の列の、最も広い幅。長い値が、対象の列を潰さないようにする。
+const VALUE_WIDTH = 24;
+
+// 値を、1行にして、幅に収める。値は、サーバーが返した文字列を含むので、改行を畳んでから切る。
+function valueCell(value: Safe<SettingChange>["before"]): string {
+  return truncate(toOneLine(settingValueText(value)), VALUE_WIDTH);
+}
 
 /** 変更が1つもないときの文。 */
 export const NO_SETTING_CHANGES_TEXT = "この期間に設定の変更はありません。";
@@ -24,30 +36,49 @@ export const NO_SETTING_CHANGES_TEXT = "この期間に設定の変更はあり�
  * @returns 出力する行。1つもなければ、ないことを伝える1行。
  */
 export function renderSettingChanges(
-  items: readonly Safe<SettingChange>[],
+  items: readonly Safe<SettingChangeItem>[],
   env: RenderEnv,
 ): string[] {
   if (items.length === 0) return [NO_SETTING_CHANGES_TEXT];
-  const header = ["日時", "変えた者", "対象", "項目", "前", "後"];
+  const header = ["日時", "入口", "対象", "項目", "前", "後"];
   return formatTable(
     [
       { cells: header.map((text) => ({ text, paint: env.style.dim })) },
-      ...items.map((change) => ({
-        cells: [
-          {
-            text: formatDateTime(
-              new Date(change.changedAt),
-              env.now,
-              env.timeZone,
-            ),
-          },
-          { text: settingChangeActorText(change) },
-          { text: settingChangeTargetText(change), paint: env.style.bold },
-          { text: settingChangeKeyText(change) },
-          { text: settingValueText(change.before) },
-          { text: settingValueText(change.after) },
-        ],
-      })),
+      ...items.map((change) =>
+        "unreadable" in change
+          ? {
+              cells: [
+                { text: NONE },
+                { text: NONE },
+                {
+                  text: `読めない行（#${change.id}）`,
+                  paint: env.style.bold,
+                },
+                { text: `読めなかった列: ${change.unreadable}` },
+                { text: NONE },
+                { text: NONE },
+              ],
+            }
+          : {
+              cells: [
+                {
+                  text: formatDateTime(
+                    new Date(change.changedAt),
+                    env.now,
+                    env.timeZone,
+                  ),
+                },
+                { text: settingChangeEntryText(change) },
+                {
+                  text: settingChangeTargetText(change),
+                  paint: env.style.bold,
+                },
+                { text: settingChangeKeyText(change) },
+                { text: valueCell(change.before) },
+                { text: valueCell(change.after) },
+              ],
+            },
+      ),
     ],
     {
       align: ["left", "left", "left", "left", "left", "left"],

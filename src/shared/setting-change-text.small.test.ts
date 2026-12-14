@@ -13,7 +13,7 @@ import {
   REPOSITORY_CHANGE_LABELS,
   SETTING_CHANGE_ENTRY_LABELS,
   SETTING_CHANGE_SCOPE_LABELS,
-  settingChangeActorText,
+  settingChangeEntryText,
   settingChangeKeyText,
   settingChangeTargetText,
   settingValueText,
@@ -78,18 +78,17 @@ describe("settingChangeTargetText", () => {
   });
 });
 
-describe("settingChangeActorText", () => {
+describe("settingChangeEntryText", () => {
   test.each([
     [
-      "a human at the screen or the terminal",
-      "human",
+      "the API, which the screen and the terminal both use",
       "api",
-      "人（画面か CLI）",
+      "API（画面か CLI）",
     ],
-    ["a human behind the MCP entry", "human", "mcp", "人（MCP）"],
-    ["the factory", "factory", "factory", "ファクトリー"],
-  ] as const)("names %s", (_case, actor, entry, expected) => {
-    expect(settingChangeActorText({ actor, entry })).toBe(expected);
+    ["the MCP entry", "mcp", "MCP"],
+    ["the factory", "factory", "ファクトリー"],
+  ] as const)("names %s", (_case, entry, expected) => {
+    expect(settingChangeEntryText({ entry })).toBe(expected);
   });
 });
 
