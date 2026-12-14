@@ -747,16 +747,28 @@ async function writeExtensions(
 // セッションがまだなければ(起動の報告の前に止まったとき)、実装から頼み直す。
 // 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
 async function work(context: RunContext): Promise<void> {
+  // パターンを漏れなく分ける。新しいパターンが、実装の道に黙って落ちないため。
   const pattern = patternOf(context.item);
-  // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
-  if (pattern === "investigation") {
-    await investigate(context, () => taskPrompt(context));
-    return;
+  switch (pattern) {
+    // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
+    case "investigation":
+      await investigate(context, () => taskPrompt(context));
+      return;
+    case "review":
+      await review(context, () => taskPrompt(context));
+      return;
+    case "implementation":
+    case "setup":
+      await workToPullRequest(context, pattern);
+      return;
   }
-  if (pattern === "review") {
-    await review(context, () => taskPrompt(context));
-    return;
-  }
+}
+
+// PR を作るパターン(実装、初期設定)の実行を、止まった段階から進める。
+async function workToPullRequest(
+  context: RunContext,
+  pattern: "implementation" | "setup",
+): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
   if (isRevision(context.run) && endsWithoutAgent(context)) {
     finishConflictGone(context);
@@ -782,11 +794,14 @@ async function work(context: RunContext): Promise<void> {
     return;
   }
   const verified = await verifyWithFixes(context);
-  await publish(context, verified, (changes) =>
-    pattern === "setup"
-      ? writeSetupPrText(context, changes)
-      : writePrText(context),
-  );
+  await publish(context, verified, (changes) => {
+    switch (pattern) {
+      case "setup":
+        return writeSetupPrText(context, changes);
+      case "implementation":
+        return writePrText(context);
+    }
+  });
 }
 
 // 入力待ちから続けた実行に、最初に頼む仕事の文。止まった理由と、人の補足と、止まったときの事実を渡す。
@@ -1009,6 +1024,7 @@ async function park(
   if (
     current === undefined ||
     item?.status !== "running" ||
+    // 入力待ちで止めてよいかは、流れの性質で、工程の組み立てではないので、パターンでなく流れを読む。
     flowOf(item.kind) !== "implementation" ||
     isRevision(current) ||
     !isParkableStop(failure.kind, current.phase)
