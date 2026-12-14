@@ -58,6 +58,7 @@ CLI では変えられません（[cli.md](./cli.md) の「できないこと」
   - 数え方は、[docs/factory/limits.md](../factory/limits.md) の「PR の確認待ちの上限」にあります
 - 「スリープの防止」の手順は、[running.md](./running.md) の「スリープの防止」にあります
 - 自動進行の今の状態は、`afkctl status` で読めます（[cli.md](./cli.md)）
+- 設定を変えた記録は、`afkctl history` で読めます（[safety.md](./safety.md) の「設定の履歴について」）
 
 ## 一時停止と再開
 

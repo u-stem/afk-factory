@@ -13,6 +13,10 @@ import { HTTPException } from "hono/http-exception";
 import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
+import type {
+  SettingChangeList,
+  SettingChangeListQuery,
+} from "@/server/application/list-setting-changes";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
@@ -279,6 +283,24 @@ const METRICS: Metrics = {
   }).prePrReviews,
 };
 
+const SETTING_CHANGES: SettingChangeList = {
+  items: [
+    {
+      id: 2,
+      scope: "factory",
+      targetId: null,
+      targetLabel: null,
+      key: "autoRun",
+      before: true,
+      after: false,
+      changedAt: new Date("2026-12-10T01:00:00.000Z"),
+      actor: "human",
+      entry: "mcp",
+    },
+  ],
+  hasMore: true,
+};
+
 const REPEATED_FAILURES: RepeatedFailures = {
   threshold: 3,
   groups: [
@@ -411,6 +433,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
+    listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
 }
@@ -7865,6 +7888,80 @@ describe("GET /api/repeated-failures", () => {
     ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
   ])("rejects a bad period (%s)", async (_case, query, field) => {
     const result = await send(fakeUseCases(), `/api/repeated-failures${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("GET /api/setting-changes", () => {
+  test("returns the changes with the time as an ISO string", async () => {
+    const result = await send(fakeUseCases(), "/api/setting-changes");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: 2,
+            scope: "factory",
+            targetId: null,
+            targetLabel: null,
+            key: "autoRun",
+            before: true,
+            after: false,
+            changedAt: "2026-12-10T01:00:00.000Z",
+            actor: "human",
+            entry: "mcp",
+          },
+        ],
+        hasMore: true,
+      },
+    });
+  });
+
+  test.each([
+    ["no query", "", { period: { since: null, until: null }, limit: 50 }],
+    [
+      "both dates and a limit",
+      "?since=2026-12-01&until=2026-12-06&limit=1000",
+      {
+        period: {
+          since: new Date("2026-11-30T15:00:00.000Z"),
+          until: new Date("2026-12-06T15:00:00.000Z"),
+        },
+        limit: 1000,
+      },
+    ],
+  ])(
+    "reads the period in JST and the limit (%s)",
+    async (_case, query, expected) => {
+      const queries: SettingChangeListQuery[] = [];
+      const useCases = fakeUseCases({
+        listSettingChanges: (asked) => {
+          queries.push(asked);
+          return SETTING_CHANGES;
+        },
+      });
+
+      await send(useCases, `/api/setting-changes${query}`);
+
+      expect(queries).toEqual([expected]);
+    },
+  );
+
+  test.each([
+    ["a date of the wrong shape", "?since=2026/12/01", "since"],
+    ["a day that does not exist", "?until=2026-02-30", "until"],
+    ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
+    ["a limit of zero", "?limit=0", "limit"],
+    ["a limit above the ceiling", "?limit=1001", "limit"],
+    ["a limit that is not a whole number", "?limit=1.5", "limit"],
+    ["a limit that is not a number", "?limit=many", "limit"],
+  ])("rejects a bad query (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/setting-changes${query}`);
 
     expect(result).toEqual({
       status: 400,

@@ -5,7 +5,7 @@ import {
   stringOption,
 } from "@/cli/command";
 import type { Choice } from "@/cli/command";
-import { JSON_OPTION } from "@/cli/commands/shared";
+import { JSON_OPTION, readLimit } from "@/cli/commands/shared";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
@@ -86,18 +86,6 @@ export function parseStatuses(text: string): readonly WorkItemStatus[] {
   );
 }
 
-function parseLimit(args: ParsedArgs): number {
-  const text = stringOption(args, "limit");
-  if (text === undefined) return DEFAULT_LIMIT;
-  const limit = Number(text);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-    throw usageError(
-      `--limit は 1 から ${MAX_LIMIT} の整数にしてください: ${text}`,
-    );
-  }
-  return limit;
-}
-
 // 待機中の見出しの横の文を決めるために、自動進行の入切を読む。
 // 読めなければ(接続の失敗も含む)、入切は分からないものとして、今までの文のままにする。一覧そのものは、すでに読めているため。
 async function readSectionFactory(
@@ -127,7 +115,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (!done && stringOption(args, "limit") !== undefined) {
     throw usageError("--limit は --done と一緒に使います。");
   }
-  const limit = parseLimit(args);
+  const limit = readLimit(args, { fallback: DEFAULT_LIMIT, max: MAX_LIMIT });
   const products = toSafe(await context.api.listProducts());
   const productText = stringOption(args, "product");
   const only =

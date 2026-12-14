@@ -25,6 +25,7 @@ import {
   statusCommand,
 } from "@/cli/commands/factory";
 import { failuresCommand } from "@/cli/commands/failures";
+import { historyCommand } from "@/cli/commands/history";
 import { listCommand } from "@/cli/commands/list";
 import { markIssueSeenCommand } from "@/cli/commands/mark-issue-seen";
 import { markMergeSeenCommand } from "@/cli/commands/mark-merge-seen";
@@ -62,6 +63,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   autoCommand,
   metricsCommand,
   failuresCommand,
+  historyCommand,
   createCompletionCommand(() => COMMANDS),
   versionCommand,
 ];

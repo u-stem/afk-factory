@@ -476,6 +476,29 @@ export function editOption(description: string) {
   return { type: "boolean", short: "e", description } as const;
 }
 
+/**
+ * `--limit` から、読む件数を読む。
+ *
+ * @param args 解釈した引数。
+ * @param range 省いたときの件数(`fallback`)と、件数の上限(`max`)。
+ * @returns 件数。
+ * @throws 1 から `max` の整数でないときは、使い方の誤り(終了コード 2)。
+ */
+export function readLimit(
+  args: ParsedArgs,
+  range: { readonly fallback: number; readonly max: number },
+): number {
+  const text = stringOption(args, "limit");
+  if (text === undefined) return range.fallback;
+  const limit = Number(text);
+  if (!Number.isInteger(limit) || limit < 1 || limit > range.max) {
+    throw usageError(
+      `--limit は 1 から ${range.max} の整数にしてください: ${text}`,
+    );
+  }
+  return limit;
+}
+
 /** 応答の本文を持つコマンドが受ける `--json` の定義。 */
 export const JSON_OPTION = {
   type: "boolean",

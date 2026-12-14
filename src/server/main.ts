@@ -67,6 +67,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
+import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseInterruptedRuns } from "@/server/application/pause-interrupted-runs";
@@ -186,6 +187,7 @@ import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
+import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
@@ -1513,6 +1515,10 @@ const apiUseCases: ApiUseCases = {
   getRepeatedFailures: createGetRepeatedFailures({
     source: createSqliteRepeatedFailureSource(db),
     grouping: { byCheck: true },
+  }),
+  // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
+  listSettingChanges: createListSettingChanges({
+    repository: createSqliteSettingChangeRepository(db),
   }),
   updateFactorySettings,
   listRuns: createListRuns({

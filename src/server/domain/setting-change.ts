@@ -28,17 +28,26 @@ export type SettingValue =
   string | number | boolean | { readonly [name: string]: string };
 
 /** プロダクトの範囲の履歴の `key`。足す、消すなどの操作の名前と、変えた項目の名前。 */
-export type ProductChangeKey =
-  | "added"
-  | "name"
-  | "deleted"
-  | "restored"
-  | "purged"
-  | "extension"
-  | "issueLabelPrefix";
+export const PRODUCT_CHANGE_KEYS = [
+  "added",
+  "name",
+  "deleted",
+  "restored",
+  "purged",
+  "extension",
+  "issueLabelPrefix",
+] as const;
+
+export type ProductChangeKey = (typeof PRODUCT_CHANGE_KEYS)[number];
 
 /** リポジトリの行の範囲の履歴の `key`。 */
-export type RepositoryChangeKey = "registered" | "removed" | "duplicateRemoved";
+export const REPOSITORY_CHANGE_KEYS = [
+  "registered",
+  "removed",
+  "duplicateRemoved",
+] as const;
+
+export type RepositoryChangeKey = (typeof REPOSITORY_CHANGE_KEYS)[number];
 
 /** 設定の履歴の1行。 */
 export type SettingChange = {

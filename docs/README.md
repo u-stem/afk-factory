@@ -34,6 +34,7 @@
   - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/guide/change-requests.md](./guide/change-requests.md)
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/guide/investigation.md](./guide/investigation.md)
   - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/guide/safety.md](./guide/safety.md)
+    - 設定の履歴に残るものと、読むときの限界も、同じ文書にある
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)
   - 期間ごとの数字の出し方と、数字の意味: [docs/guide/metrics.md](./guide/metrics.md)
   - 繰り返している失敗の報告の出し方と、数え方: [docs/guide/repeated-failures.md](./guide/repeated-failures.md)

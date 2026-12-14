@@ -136,6 +136,15 @@ export type RepeatedFailures = InferResponseType<
   200
 >;
 
+/** 設定の履歴。新しい順。`hasMore` は、上限より古い変更が、期間の中に残っているか。 */
+export type SettingChanges = InferResponseType<
+  Client["api"]["setting-changes"]["$get"],
+  200
+>;
+
+/** 設定の履歴の1行。 */
+export type SettingChange = SettingChanges["items"][number];
+
 /** 登録の前の確かめの答え。`ready` は、足りないものがなく、エージェントが判断を返したか。 */
 export type WorkItemReadiness = InferResponseType<
   WorkItemsRoute["readiness"]["$post"],
