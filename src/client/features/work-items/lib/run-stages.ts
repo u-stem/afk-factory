@@ -4,12 +4,17 @@ import type {
   RunResult,
   WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
+import {
+  defaultPatternOf,
+  FLOW_PATTERN_STAGES,
+  STAGE_PARTS,
+} from "@/shared/flow-pattern";
 import { isStopRun, PHASE_LABELS, phaseText } from "@/shared/run-labels";
 
 /**
  * 実行の段階の並びの1つ。`id` は、実行の段階(`RunPhase`)の名前で、直し(`fixing`)は検証の中の段階として扱う。
  *
- * 並びはデータで渡す。今は固定の4つ(`RUN_STAGES`)だが、実行ごとの並びをサーバーから受け取る形に置き換えられるようにするため。
+ * 並びはデータで渡す。今は種別の既定のパターンから作る(`runStagesOf`)が、実行ごとの並びをサーバーから受け取る形に置き換えられるようにするため。
  */
 export type RunStage = {
   readonly id: string;
@@ -18,60 +23,50 @@ export type RunStage = {
   readonly alsoAt?: string;
 };
 
-// 今の実行の段階の並び(準備、実装、検証、PR)。
-const RUN_STAGES: readonly RunStage[] = [
-  { id: "preparing", label: PHASE_LABELS.preparing },
-  { id: "implementing", label: PHASE_LABELS.implementing },
-  { id: "verifying", label: PHASE_LABELS.verifying },
-  { id: "publishing", label: PHASE_LABELS.publishing },
-];
+// 段階の並びの中の段階の名前。直しは、検証の中の段階として扱う。
+function stageIdOf(phase: RunPhase): Exclude<RunPhase, "fixing"> {
+  return phase === "fixing" ? "verifying" : phase;
+}
 
-// 調査の流れの段階の並び(準備、調査、報告)。実装の段階を「調査」と呼び、検証と PR は通らない。
-const INVESTIGATION_STAGES: readonly RunStage[] = [
-  {
-    id: "preparing",
-    label: phaseText("preparing", 0, undefined, "investigation"),
-  },
-  {
-    id: "implementing",
-    label: phaseText("implementing", 0, undefined, "investigation"),
-  },
-  {
-    id: "reporting",
-    label: phaseText("reporting", 0, undefined, "investigation"),
-  },
-];
+// 種別が通る、段階の並びを、パターンの工程の部品から作る。
+// 部品が動く間の段階のうち、先頭を並びの段階にする。同じ段階の部品が続けば、1つにまとめる(PR 前のレビューと PR)。
+// 先頭と別の段階にも動く部品は、その段階を `alsoAt` に持つ(レビューの、動かして確かめる段階)。
+function stagesOf(kind: WorkItemKind): readonly RunStage[] {
+  const stages: RunStage[] = [];
+  for (const part of FLOW_PATTERN_STAGES[defaultPatternOf(kind)]) {
+    const [first, ...rest] = STAGE_PARTS[part].phases;
+    const id = stageIdOf(first);
+    if (stages.at(-1)?.id === id) continue;
+    const alsoAt = rest.map(stageIdOf).find((other) => other !== id);
+    stages.push({
+      id,
+      label: phaseText(id, 0, undefined, kind),
+      ...(alsoAt === undefined ? {} : { alsoAt }),
+    });
+  }
+  return stages;
+}
 
-// レビューの流れの段階の並び(準備、レビュー、報告)。読む段階(実装)と、動かして確かめる段階(検証)は、どちらも「レビュー」に数える。
-const REVIEW_STAGES: readonly RunStage[] = [
-  { id: "preparing", label: phaseText("preparing", 0, undefined, "review") },
-  {
-    id: "implementing",
-    label: phaseText("implementing", 0, undefined, "review"),
-    alsoAt: "verifying",
-  },
-  { id: "reporting", label: phaseText("reporting", 0, undefined, "review") },
-];
+// 種別ごとの、段階の並び。画面が描き直すたびに、同じ並びを返すため、先に作っておく。
+const STAGES_OF_KIND = {
+  feature: stagesOf("feature"),
+  bug: stagesOf("bug"),
+  chore: stagesOf("chore"),
+  setup: stagesOf("setup"),
+  investigation: stagesOf("investigation"),
+  review: stagesOf("review"),
+} as const satisfies Record<WorkItemKind, readonly RunStage[]>;
 
 /**
  * 項目の種別が通る、段階の並び。
  *
+ * 種別が選ぶ既定のパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
  * 調査は、準備、調査、報告の3つ。レビューは、準備、レビュー、報告の3つ。ほかは、準備、実装、検証、PR の4つ。
  *
  * @param kind 作業項目の種別。
  */
 export function runStagesOf(kind: WorkItemKind): readonly RunStage[] {
-  switch (kind) {
-    case "investigation":
-      return INVESTIGATION_STAGES;
-    case "review":
-      return REVIEW_STAGES;
-    case "feature":
-    case "bug":
-    case "chore":
-    case "setup":
-      return RUN_STAGES;
-  }
+  return STAGES_OF_KIND[kind];
 }
 
 /**
@@ -103,11 +98,6 @@ export type StageProgress = {
   readonly position: string | undefined;
   readonly fixNote: string | undefined;
 };
-
-// 段階の並びの中の段階の名前。直しは、検証の中の段階として扱う。
-function stageIdOf(phase: RunPhase): Exclude<RunPhase, "fixing"> {
-  return phase === "fixing" ? "verifying" : phase;
-}
 
 // 終わっていない実行が今いる段階の状態。結果ごとに、止まった段階の印を変える。
 const STATE_AT = {
@@ -142,7 +132,7 @@ function stateOf(
  *
  * @param run 実行の段階、結果、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
- * @param stages 段階の並び。省くと今の4つ(`RUN_STAGES`)。
+ * @param stages 段階の並び。省くと、実装の流れの4つ。
  * @returns 段階の並びと、示す段階の名前と位置、直しの回数。
  */
 export function stageProgress(
@@ -153,7 +143,7 @@ export function stageProgress(
     readonly inputRequest: Run["inputRequest"];
   },
   fixLimit: number | undefined,
-  stages: readonly RunStage[] = RUN_STAGES,
+  stages: readonly RunStage[] = STAGES_OF_KIND.feature,
 ): StageProgress {
   const id = stageIdOf(run.phase);
   const stopped = isStopRun(run);

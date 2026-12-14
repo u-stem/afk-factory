@@ -227,6 +227,36 @@ describe("stageProgress", () => {
 });
 
 describe("runStagesOf", () => {
+  const IMPLEMENTATION_STAGES = [
+    { id: "preparing", label: "準備" },
+    { id: "implementing", label: "実装" },
+    { id: "verifying", label: "検証" },
+    { id: "publishing", label: "PR" },
+  ];
+
+  test.each(["feature", "bug", "chore", "setup"] as const)(
+    "gives the kind %s the stages of an implementation",
+    (kind) => {
+      expect(runStagesOf(kind)).toEqual(IMPLEMENTATION_STAGES);
+    },
+  );
+
+  test("gives an investigation its ids and labels", () => {
+    expect(runStagesOf("investigation")).toEqual([
+      { id: "preparing", label: "準備" },
+      { id: "implementing", label: "調査" },
+      { id: "reporting", label: "報告" },
+    ]);
+  });
+
+  test("gives a review its ids and labels, counting verifying as the review", () => {
+    expect(runStagesOf("review")).toEqual([
+      { id: "preparing", label: "準備" },
+      { id: "implementing", label: "レビュー", alsoAt: "verifying" },
+      { id: "reporting", label: "報告" },
+    ]);
+  });
+
   test("names the stages of an investigation prepare, investigate and report", () => {
     expect(runStagesOf("investigation").map((stage) => stage.label)).toEqual([
       "準備",
