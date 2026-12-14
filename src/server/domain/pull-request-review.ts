@@ -113,7 +113,20 @@ export function replyStreak(triggers: readonly ReviewTrigger[]): number {
 export const FINDING_FIX_LIMIT = 3;
 
 /**
+ * このきっかけのレビューが、指摘を渡した回の数え直しの起点か。
+ *
+ * 利用者が付けたラベル(`label`、`relabel`)のレビューが、起点である。きっかけを足したときは、ここで決める。
+ *
+ * @param trigger レビューのきっかけ。
+ */
+export function restartsFindingFixRounds(trigger: ReviewTrigger): boolean {
+  return trigger === "label" || trigger === "relabel";
+}
+
+/**
  * 新しい側から、指摘を渡した回を数える。利用者が付けたラベルのレビューで止める。
+ *
+ * これから渡すレビュー自身が利用者が付けたラベルのレビューなら、それより前は数えない(呼ぶ側が、自身のきっかけを見て、0 とする)。
  *
  * @param reviewsNewestFirst ある PR のレビューの記録。新しい順に並べる。判断をまだしていないレビュー(これから渡すレビュー)は含めない。
  *   `trigger` はレビューのきっかけ。`handedOff` は、その実行の指摘を渡したか。
@@ -127,8 +140,7 @@ export function findingFixRounds(
   let rounds = 0;
   for (const review of reviewsNewestFirst) {
     if (review.handedOff) rounds += 1;
-    // 利用者が付けたラベルのレビューから、数え直す。きっかけを足したときは、ここで数え直すかを決める。
-    if (review.trigger === "label" || review.trigger === "relabel") break;
+    if (restartsFindingFixRounds(review.trigger)) break;
   }
   return rounds;
 }

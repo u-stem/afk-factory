@@ -523,6 +523,21 @@ describe("the rounds that handed off findings", () => {
     expect(undecided()[0]?.rounds).toBe(1);
   });
 
+  test("counts nothing for a review that a person asked for by labeling again", () => {
+    decide(
+      addReview("review-a", {
+        createdAt: new Date("2026-12-09T09:00:00.000Z"),
+      }),
+      "handed_off",
+    );
+    addReview("review-b", {
+      trigger: "relabel",
+      createdAt: new Date("2026-12-09T10:00:00.000Z"),
+    });
+
+    expect(undecided()[0]?.rounds).toBe(0);
+  });
+
   test("counts the re-reviews after a fix as rounds of the same count", () => {
     decide(
       addReview("review-a", {
@@ -1083,6 +1098,25 @@ describe("handOff", () => {
     const runId = addReview("review-e", {
       trigger: "reply",
       createdAt: new Date("2026-12-09T05:00:00.000Z"),
+    });
+
+    expect(store.handOff(handOff(runId)).kind).toBe("created");
+  });
+
+  test("hands off a review that a person asked for by labeling again, after the limit was reached", () => {
+    addOrigin();
+    for (const [name, trigger, hour] of [
+      ["a", "label", "01"],
+      ["b", "fix", "02"],
+      ["c", "fix", "03"],
+    ] as const) {
+      db.run(
+        sql`INSERT INTO review_handoffs (run_id, outcome, finding_count, decided_at) VALUES (${addReview(`review-${name}`, { trigger, createdAt: new Date(`2026-12-09T${hour}:00:00.000Z`) })}, 'handed_off', 1, ${NOW.getTime()})`,
+      );
+    }
+    const runId = addReview("review-d", {
+      trigger: "relabel",
+      createdAt: new Date("2026-12-09T04:00:00.000Z"),
     });
 
     expect(store.handOff(handOff(runId)).kind).toBe("created");
