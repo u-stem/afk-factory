@@ -6,7 +6,7 @@ import type { ReviewPostStore } from "@/server/application/ports/review-post-sto
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { judgeConfirm } from "@/server/domain/investigation";
-import { isCleanReport } from "@/server/domain/pull-request-review";
+import { hasNoFindings } from "@/server/domain/pull-request-review";
 import {
   REVIEW_POST_WINDOW_MS,
   type ReviewPostState,
@@ -49,7 +49,7 @@ const UNSETTLED_POSTS: readonly ReviewPostState[] = ["posting", "unknown"];
  *
  * 次をすべて満たすときだけ、確認待ちから完了へ移す。
  * - 人が「完了にする」を押せる項目と実行である(`judgeConfirm`)。最新の実行が成功で、報告を持ち、確認待ちである
- * - 報告が、最後まで終えた決まった形で、省いたものがなく、指摘も確かめていないこともない(`isCleanReport`)
+ * - 報告が、最後まで終えた決まった形で、省いたものがなく、指摘がない(`hasNoFindings`)。確かめていないこと(`unverified`)が残っていても、完了にする
  * - レビューが GitHub に書き終えている(投稿の状態が `posted`)。下書き、止めた、投稿しなかった、失敗は含まない
  * - 書く直前に、PR の先頭が、レビューした版から動いていない(`ReviewPost.headMoved` が false)。動いた先頭は、誰もレビューしておらず、完了は戻せないため。分からない投稿(null)は、完了にしない
  * - ラベルの付け直しも、再レビューの受け取り待ちもない
@@ -75,7 +75,7 @@ export function createCleanReviewCompletion(deps: {
   readonly onError: (error: unknown) => void;
 }): CleanReviewCompletion {
   // 軽い条件を満たすレビューの、最新の実行。満たさなければ undefined。
-  // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューの項目で、報告がきれいかを確かめる。
+  // 設定、投稿、付け直し、指摘の修正の待ちを読む前に、レビューの項目で、報告に指摘がないかを確かめる。
   function cleanRunOf(workItemId: string) {
     const item = deps.workItems.findById(workItemId);
     if (item === undefined || flowOf(item.kind) !== "review") return undefined;
@@ -89,7 +89,7 @@ export function createCleanReviewCompletion(deps: {
       seenRunId: latest.id,
     });
     if (!judged.ok) return undefined;
-    if (latest.reviewReport === null || !isCleanReport(latest.reviewReport)) {
+    if (latest.reviewReport === null || !hasNoFindings(latest.reviewReport)) {
       return undefined;
     }
     return { item, runId: judged.runId, finishedAt: latest.finishedAt };

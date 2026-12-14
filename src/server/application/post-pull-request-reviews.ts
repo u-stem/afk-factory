@@ -37,8 +37,8 @@ import {
 } from "@/server/application/review-text-gate";
 import type { LocalNames } from "@/server/domain/local-names";
 import {
-  completedFindingCount,
-  isCleanReport,
+  hasNoFindings,
+  hasNoFindingsAndNoUnverified,
   readsVerdict,
 } from "@/server/domain/pull-request-review";
 import {
@@ -666,10 +666,12 @@ export function createPostPullRequestReviews(deps: {
       draft: strictestDraft(review.draftPolicy, settings.reviewDraft),
     });
     // 最後まで終えた(コードを動かすつもりが、動かさずに終えたのではない)、決まった形の報告で、指摘がないときだけ、指摘がないと言う。
-    const clean = completedFindingCount(report) === 0;
+    const clean = hasNoFindings(report);
     // 成功のステータスは、自分の同じリポジトリの PR だけに付ける。確かめていないことが残るレビューには、付けない。
     const statusEligible =
-      isCleanReport(report) && authorIsViewer && !snapshot.isCrossRepository;
+      hasNoFindingsAndNoUnverified(report) &&
+      authorIsViewer &&
+      !snapshot.isCrossRepository;
     const placement = placeFindings(report.findings, diff);
     const inlineAt = new Map(
       placement.inline.map((place) => [place.index, place]),

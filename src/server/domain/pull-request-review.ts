@@ -347,15 +347,29 @@ export function completedFindingCount(report: ReviewReport): number | null {
 }
 
 /**
- * 報告が、何も見つけず、確かめていないことも残さなかったと言ってよいかを答える。
+ * 報告が、何も見つけなかったと言ってよいかを答える。
  *
- * 件数を言える報告(`completedFindingCount`)で、指摘が 0 件で、確かめていないこと(`unverified`)もないときだけ、真である。
- * 成功のステータスと、指摘のないレビューの項目の自動の完了が、同じ条件を使う。
+ * 件数を言える報告(`completedFindingCount`)で、指摘が 0 件のときだけ、真である。
+ * 確かめていないこと(`unverified`)が残っていても、真になる。
+ * 指摘のないレビューの項目の自動の完了と、完了を待つかの判断が、この条件を使う。
+ * 成功のステータスは、これより厳しい `hasNoFindingsAndNoUnverified` を使う。
  *
  * @param report レビュー報告。
  */
-export function isCleanReport(report: ReviewReport): boolean {
-  return completedFindingCount(report) === 0 && report.unverified.length === 0;
+export function hasNoFindings(report: ReviewReport): boolean {
+  return completedFindingCount(report) === 0;
+}
+
+/**
+ * 報告が、何も見つけず、確かめていないことも残さなかったと言ってよいかを答える。
+ *
+ * 何も見つけなかった報告(`hasNoFindings`)で、確かめていないこと(`unverified`)もないときだけ、真である。
+ * 成功のステータスが、この条件を使う。
+ *
+ * @param report レビュー報告。
+ */
+export function hasNoFindingsAndNoUnverified(report: ReviewReport): boolean {
+  return hasNoFindings(report) && report.unverified.length === 0;
 }
 
 /**

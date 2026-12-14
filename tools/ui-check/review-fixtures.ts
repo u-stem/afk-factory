@@ -45,7 +45,7 @@ export type ReviewPullRequestFixture = {
  * - stopped: 自分の PR で、コードを動かすつもりが、動かさずに終わる(動かしてよいかを、エージェントが断る)。指摘はない
  * - unconfirmed: ほかの人の PR で、偽の claude が、読む道具を1回も呼ばない。読んだ場所を確かめられず、投稿は止まる
  * - capped: 自分の PR で、書き込める人の返信を、続けて3回受ける。自動の再レビューの上限に達する
- * - clean: 自分の PR で、指摘も確かめていないこともない。送った後に、ファクトリーが完了にする
+ * - clean: 自分の PR で、指摘がない。送った後に、ファクトリーが完了にする
  */
 export const REVIEW_PULL_REQUESTS = {
   findings: {
@@ -307,7 +307,7 @@ const STOPPED_OUTPUT: ReviewOutput = {
   unverified: ["外の決済の接続先を呼ぶテストは、流していない"],
 };
 
-// 指摘も、確かめていないことも、ない結果。送った後に、ファクトリーが項目を完了にする。
+// 指摘がない結果。送った後に、ファクトリーが項目を完了にする。
 const CLEAN_OUTPUT: ReviewOutput = {
   summary:
     "検索欄の、プレースホルダの文言を直す変更を読んだ。直したのは1行だけで、画面の動きは変わらない。指摘はない。",
