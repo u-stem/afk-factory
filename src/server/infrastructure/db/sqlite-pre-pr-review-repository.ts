@@ -19,6 +19,52 @@ type Row = typeof prePrReviews.$inferSelect;
 const ORDER = [asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`];
 
 /**
+ * 保存した行から、PR 前のレビューの記録を読み戻す。
+ *
+ * 読み戻せない行(報告の形が合わない、結果や理由の値を知らない、結果と理由の組が合わない)は、その記録の失敗(`unreadable_record`)にする。
+ * ほかの記録と、実行の一覧と、PR を作る流れと、数字の集計を、読めなくしないため。
+ *
+ * @param row 保存した行。
+ * @param onUnreadable 読み戻せない行を見つけたときに呼ぶ。行の中身は、エージェントが書いた文を含みうる。
+ * @returns PR 前のレビューの記録。
+ */
+export function readPrePrReview(
+  row: Row,
+  onUnreadable: (row: Row) => void,
+): PrePrReview {
+  const base = {
+    runId: row.runId,
+    headSha: row.headSha,
+    costUsd: row.costUsd,
+    activeMs: row.activeMs,
+    outsideReadCount: row.outsideReadCount,
+    createdAt: row.createdAt,
+  };
+  const unreadable = (): PrePrReview => {
+    onUnreadable(row);
+    return {
+      ...base,
+      outcome: "failed",
+      reason: "unreadable_record",
+      report: null,
+    };
+  };
+  if (row.outcome === "reviewed") {
+    const stored = parseStoredReviewReport(row.report);
+    return stored.kind === "report"
+      ? { ...base, outcome: "reviewed", reason: null, report: stored.report }
+      : unreadable();
+  }
+  if (row.outcome === "failed" && isPrePrReviewFailureReason(row.reason)) {
+    return { ...base, outcome: "failed", reason: row.reason, report: null };
+  }
+  if (row.outcome === "skipped" && isPrePrReviewSkipReason(row.reason)) {
+    return { ...base, outcome: "skipped", reason: row.reason, report: null };
+  }
+  return unreadable();
+}
+
+/**
  * SQLite に保存する `PrePrReviewRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
@@ -30,48 +76,14 @@ export function createSqlitePrePrReviewRepository(
   // 読み戻せない行は、実行と先頭のコミットの組を覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
   const logged = new Set<string>();
 
-  // 読み戻せない行(報告の形が合わない、結果や理由の値を知らない、結果と理由の組が合わない)は、その記録の失敗にする。
-  // ほかの記録と、実行の一覧と、PR を作る流れを、読めなくしないため。
-  function unreadable(
-    row: Row,
-    base: Omit<PrePrReview, "outcome" | "reason" | "report">,
-  ): PrePrReview {
-    const key = `${row.runId}:${row.headSha}`;
-    if (!logged.has(key)) {
+  function toReview(row: Row): PrePrReview {
+    return readPrePrReview(row, () => {
+      const key = `${row.runId}:${row.headSha}`;
+      if (logged.has(key)) return;
       logged.add(key);
       // 行の中身は、エージェントが書いた文を含みうるので、記録しない。実行の ID だけを書く。
       console.error(`Unreadable pre-PR review record in run ${row.runId}`);
-    }
-    return {
-      ...base,
-      outcome: "failed",
-      reason: "unreadable_record",
-      report: null,
-    };
-  }
-
-  function toReview(row: Row): PrePrReview {
-    const base = {
-      runId: row.runId,
-      headSha: row.headSha,
-      costUsd: row.costUsd,
-      activeMs: row.activeMs,
-      outsideReadCount: row.outsideReadCount,
-      createdAt: row.createdAt,
-    };
-    if (row.outcome === "reviewed") {
-      const stored = parseStoredReviewReport(row.report);
-      return stored.kind === "report"
-        ? { ...base, outcome: "reviewed", reason: null, report: stored.report }
-        : unreadable(row, base);
-    }
-    if (row.outcome === "failed" && isPrePrReviewFailureReason(row.reason)) {
-      return { ...base, outcome: "failed", reason: row.reason, report: null };
-    }
-    if (row.outcome === "skipped" && isPrePrReviewSkipReason(row.reason)) {
-      return { ...base, outcome: "skipped", reason: row.reason, report: null };
-    }
-    return unreadable(row, base);
+    });
   }
 
   return {
