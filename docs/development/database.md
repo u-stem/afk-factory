@@ -232,6 +232,7 @@
 | `merge_commit_sha`     | text    | PR のマージのコミットの SHA。NULL ならマージされていないか、gh が答えなかったか、この列を足す前のマージ                       |
 | `post_merge_ci`        | text    | マージのコミットの、マージの後の CI の結果。`passed`、`failed`、`none`。NULL ならまだ決まっていないか、見張っていない         |
 | `reverted_at`          | integer | マージを revert したコミットを見つけた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら見つけていないか、見張っていない         |
+| `post_merge_seen_at`   | integer | マージの後の問題(CI の失敗と revert)を、人が確認済みにした時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら確認済みにしていない |
 | `origin_run_id`        | text    | 修正の実行が指す、PR を作った実行。`runs.id` への外部キー。NULL なら PR を作る実行                                            |
 | `continues_run_id`     | text    | 作業のフォルダを持つ実行。`runs.id` への外部キー。NULL ならふつうの実行                                                       |
 | `base_sha`             | text    | 修正の実行が、始めたときの PR の先頭。NULL なら PR を作る実行か、まだ決まっていない                                           |
@@ -493,6 +494,16 @@
   - 書く保存先は `recordRevert` である
   - 探し方は、[pipeline.md](../factory/pipeline.md) の「マージの後の見張り」にある
   - NULL は、見つけていないことで、revert されていないことを保証しない
+- `post_merge_seen_at` は、人が、マージの後の問題を確認済みにしたときに書く
+  - 書く保存先は `markProblemSeen` である
+  - 書くのは、人が見た問題と今の問題が、同じときだけである
+    - 問題は、`post_merge_ci` が `failed` か、`reverted_at` が NULL でないかで決める
+    - 見た後に、別の問題が増えていれば、書かない
+  - 新しい問題を書くときに、NULL に戻す
+    - `recordCi` が `failed` を書くときと、`recordRevert` が書くときである
+    - 確認済みにした後の、新しい問題を、また知らせるため
+  - 知らせる問題がなくても、NULL のままである
+  - 読み方は、[limits.md](../factory/limits.md) の「人の出番」の `post_merge_problem` にある
 - マージの後の見張りの対象は、次の4つを満たす実行である
   - 作業項目の種別が、実装の流れのものである（初期設定の項目は見張らない）
   - `merge_commit_sha` を持つ

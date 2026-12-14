@@ -31,6 +31,8 @@ function addMerge(
   id: string,
   options: {
     changes?: RunChanges;
+    /** マージの後の結果。実行の更新(`RunChanges`)には、この列がないため、別に書く。 */
+    results?: { postMergeCi?: string; revertedAt?: Date };
     merged?: Date;
     reason?: string;
     kind?: "feature" | "bug" | "setup";
@@ -65,6 +67,9 @@ function addMerge(
     mergeCommitSha: SHA,
     ...options.changes,
   });
+  if (options.results !== undefined) {
+    db.update(runs).set(options.results).where(eq(runs.id, id)).run();
+  }
   if (options.merged !== undefined) {
     db.insert(workItemStatusChanges)
       .values({
@@ -304,6 +309,296 @@ describe("recordRevert", () => {
   test("answers false for a run that does not exist", () => {
     expect(
       createSqlitePostMergeWatchStore(db).recordRevert("nope", FOUND_AT),
+    ).toBe(false);
+  });
+});
+
+describe("recordCi and recordRevert against a seen mark", () => {
+  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+  const SEEN_AT = new Date("2026-12-07T00:00:00.000Z");
+
+  function seenAtOf(runId: string) {
+    return db
+      .select({ at: runs.postMergeSeenAt })
+      .from(runs)
+      .where(eq(runs.id, runId))
+      .get()?.at;
+  }
+
+  test("clears the mark when a revert is found after a failed CI was seen", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+    db.update(runs).set({ postMergeSeenAt: SEEN_AT }).run();
+
+    createSqlitePostMergeWatchStore(db).recordRevert("run-1", FOUND_AT);
+
+    expect(seenAtOf("run-1")).toBeNull();
+  });
+
+  test("clears the mark when a failed CI is decided after a revert was seen", () => {
+    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+    db.update(runs).set({ postMergeSeenAt: SEEN_AT }).run();
+
+    createSqlitePostMergeWatchStore(db).recordCi("run-1", "failed");
+
+    expect(seenAtOf("run-1")).toBeNull();
+  });
+
+  test("keeps the mark when a passed CI is decided after a revert was seen", () => {
+    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+    db.update(runs).set({ postMergeSeenAt: SEEN_AT }).run();
+
+    createSqlitePostMergeWatchStore(db).recordCi("run-1", "passed");
+
+    expect(seenAtOf("run-1")).toEqual(SEEN_AT);
+  });
+});
+
+describe("listUnseenProblems", () => {
+  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+
+  test("returns a run whose CI failed", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+
+    expect(createSqlitePostMergeWatchStore(db).listUnseenProblems()).toEqual([
+      {
+        runId: "run-1",
+        workItemId: "item-run-1",
+        problem: "ci_failed",
+        seen: false,
+      },
+    ]);
+  });
+
+  test("returns a run whose merge was reverted", () => {
+    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+
+    expect(
+      createSqlitePostMergeWatchStore(db)
+        .listUnseenProblems()
+        .map((found) => found.problem),
+    ).toEqual(["reverted"]);
+  });
+
+  test("names both problems of one run once", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed", revertedAt: FOUND_AT },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db)
+        .listUnseenProblems()
+        .map((found) => found.problem),
+    ).toEqual(["both"]);
+  });
+
+  test("leaves out a run whose CI passed", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "passed" },
+    });
+
+    expect(createSqlitePostMergeWatchStore(db).listUnseenProblems()).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out a run whose problem was marked seen", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+    db.update(runs).set({ postMergeSeenAt: FOUND_AT }).run();
+
+    expect(createSqlitePostMergeWatchStore(db).listUnseenProblems()).toEqual(
+      [],
+    );
+  });
+
+  test("leaves out a run of a deleted item", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+    createSqliteWorkItemRepository(db).markDeleted("item-run-1", FOUND_AT);
+
+    expect(createSqlitePostMergeWatchStore(db).listUnseenProblems()).toEqual(
+      [],
+    );
+  });
+
+  test("lists the runs from the oldest started", () => {
+    addMerge("run-b", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+    addMerge("run-a", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db)
+        .listUnseenProblems()
+        .map((found) => found.runId),
+    ).toEqual(["run-a", "run-b"]);
+  });
+
+  test("throws for a CI result that is not a known value", () => {
+    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+    db.update(runs).set({ postMergeCi: "green" }).run();
+
+    expect(() =>
+      createSqlitePostMergeWatchStore(db).listUnseenProblems(),
+    ).toThrow("Invalid run row run-1: postMergeCi invalid_value");
+  });
+});
+
+describe("findProblem", () => {
+  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+
+  test("returns the problem of the item, seen or not", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+    db.update(runs).set({ postMergeSeenAt: FOUND_AT }).run();
+
+    expect(
+      createSqlitePostMergeWatchStore(db).findProblem("item-run-1"),
+    ).toEqual({
+      runId: "run-1",
+      workItemId: "item-run-1",
+      problem: "ci_failed",
+      seen: true,
+    });
+  });
+
+  test("returns null for an item whose CI passed", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "passed" },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).findProblem("item-run-1"),
+    ).toBeNull();
+  });
+
+  test("returns null for an item without a merge", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+    db.update(runs).set({ mergeCommitSha: null }).run();
+
+    expect(
+      createSqlitePostMergeWatchStore(db).findProblem("item-run-1"),
+    ).toBeNull();
+  });
+
+  test("returns null for an item that does not exist", () => {
+    expect(createSqlitePostMergeWatchStore(db).findProblem("nope")).toBeNull();
+  });
+});
+
+describe("markProblemSeen", () => {
+  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+  const SEEN_AT = new Date("2026-12-07T00:00:00.000Z");
+
+  function seenAtOf(runId: string) {
+    return db
+      .select({ at: runs.postMergeSeenAt })
+      .from(runs)
+      .where(eq(runs.id, runId))
+      .get()?.at;
+  }
+
+  test("writes the time when the problem matches what was seen", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed" },
+    });
+
+    createSqlitePostMergeWatchStore(db).markProblemSeen(
+      "item-run-1",
+      "ci_failed",
+      SEEN_AT,
+    );
+
+    expect(seenAtOf("run-1")).toEqual(SEEN_AT);
+  });
+
+  test("answers true when it wrote", () => {
+    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).markProblemSeen(
+        "item-run-1",
+        "reverted",
+        SEEN_AT,
+      ),
+    ).toBe(true);
+  });
+
+  test("keeps the problem unseen when a newer problem came after what was seen", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed", revertedAt: FOUND_AT },
+    });
+
+    createSqlitePostMergeWatchStore(db).markProblemSeen(
+      "item-run-1",
+      "ci_failed",
+      SEEN_AT,
+    );
+
+    expect(seenAtOf("run-1")).toBeNull();
+  });
+
+  test("answers false when what was seen differs from the problem", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "failed", revertedAt: FOUND_AT },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).markProblemSeen(
+        "item-run-1",
+        "ci_failed",
+        SEEN_AT,
+      ),
+    ).toBe(false);
+  });
+
+  test("answers false for an item without a problem", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      results: { postMergeCi: "passed" },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).markProblemSeen(
+        "item-run-1",
+        "ci_failed",
+        SEEN_AT,
+      ),
+    ).toBe(false);
+  });
+
+  test("answers false for an item that does not exist", () => {
+    expect(
+      createSqlitePostMergeWatchStore(db).markProblemSeen(
+        "nope",
+        "ci_failed",
+        SEEN_AT,
+      ),
     ).toBe(false);
   });
 });
