@@ -14,6 +14,10 @@ export function createPurgeDeletedProducts(deps: {
   readonly repository: ProductRepository;
   readonly clock: Clock;
 }): PurgeDeletedProducts {
+  // 完全に消すのは、ファクトリー自身である。
   return () =>
-    deps.repository.purgeDeletedBefore(purgeThreshold(deps.clock.now()));
+    deps.repository.purgeDeletedBefore(
+      purgeThreshold(deps.clock.now()),
+      "factory",
+    );
 }

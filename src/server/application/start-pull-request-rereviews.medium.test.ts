@@ -34,6 +34,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const REVIEW_AT = new Date("2026-12-11T08:00:00.000Z");
 const ROOT_AT = new Date("2026-12-11T08:30:00.000Z");
@@ -54,7 +55,10 @@ beforeEach(() => {
   errors = [];
   mayStart = 0;
   now = NOW;
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({
     id: "p1",
     name: "Blog",
@@ -68,7 +72,7 @@ beforeEach(() => {
     githubId: "R_1",
     createdAt: REVIEW_AT,
   });
-  createSqliteFactorySettingsRepository(db).update(
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { pullRequestReview: true, pullRequestReviewPosting: true },
     "api",
   );
@@ -280,7 +284,7 @@ function fakes(options: {
 
 function round(parts: Fakes) {
   return createStartPullRequestRereviews({
-    settings: createSqliteFactorySettingsRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
     store: createSqliteReviewReplyStore(db),
     reviewPosts: createSqliteReviewPostStore(db),
     github: parts.github,
@@ -1484,7 +1488,7 @@ describe("the failures", () => {
 
 describe("the switches", () => {
   test("does not call GitHub when the pull request review is off", async () => {
-    createSqliteFactorySettingsRepository(db).update(
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
       { pullRequestReview: false },
       "api",
     );
@@ -1498,7 +1502,7 @@ describe("the switches", () => {
   });
 
   test("does not call GitHub when the posting of the reviews is off", async () => {
-    createSqliteFactorySettingsRepository(db).update(
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
       { pullRequestReviewPosting: false },
       "api",
     );
@@ -1518,10 +1522,9 @@ describe("the switches", () => {
     const github: GithubReviewReplies = {
       ...parts.github,
       readReplies: async (fullName, number) => {
-        createSqliteFactorySettingsRepository(db).update(
-          { pullRequestReview: false },
-          "api",
-        );
+        createSqliteFactorySettingsRepository(db, {
+          clock: systemClock,
+        }).update({ pullRequestReview: false }, "api");
         return parts.github.readReplies(fullName, number);
       },
     };
@@ -1538,10 +1541,9 @@ describe("the switches", () => {
     const github: GithubReviewReplies = {
       ...parts.github,
       readRole: async (fullName, login) => {
-        createSqliteFactorySettingsRepository(db).update(
-          { pullRequestReviewPosting: false },
-          "api",
-        );
+        createSqliteFactorySettingsRepository(db, {
+          clock: systemClock,
+        }).update({ pullRequestReviewPosting: false }, "api");
         return parts.github.readRole(fullName, login);
       },
     };
@@ -1557,10 +1559,9 @@ describe("the switches", () => {
     });
     const comments: Fakes["comments"] = {
       readContents: async (requested) => {
-        createSqliteFactorySettingsRepository(db).update(
-          { pullRequestReview: false },
-          "api",
-        );
+        createSqliteFactorySettingsRepository(db, {
+          clock: systemClock,
+        }).update({ pullRequestReview: false }, "api");
         return parts.comments.readContents(requested);
       },
     };

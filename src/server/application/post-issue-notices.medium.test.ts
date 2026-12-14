@@ -10,6 +10,7 @@ import {
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
@@ -27,12 +28,15 @@ let answer: WriteAnswer;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update(
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",
   );
   // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
   products.addRepository({
     id: "r1",
@@ -60,7 +64,7 @@ function decline(reason: IssueDeclineReason, notice: boolean) {
 
 function round() {
   return createPostIssueNotices({
-    settings: createSqliteFactorySettingsRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
     store: createSqliteIssueIntakeStore(db, () => {}),
     github: {
       commentOnIssue: async ({ body }) => {
@@ -102,7 +106,10 @@ describe("the reasons that are told to an Issue", () => {
 
   test("tells nothing for a repository that is no longer registered", async () => {
     decline("edited_by_other", true);
-    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).removeRepository("p1", "r1", true);
 
     await round()();
 

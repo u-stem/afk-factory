@@ -29,6 +29,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 保存先は本物(SQLite)、GitHub と git は偽で、元の項目が PR の終わりを取り込んだとき、
 // その PR のレビューの項目が、5分ごとの見張りの回と同じ形で終わるかを確かめる。
@@ -58,7 +59,10 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   errors = [];
   logs = [];
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: AT, updatedAt: AT });
   products.addRepository({
     id: "r1",
@@ -201,7 +205,10 @@ function build(
     runs: createSqliteRunRepository(db),
     pullRequests: store,
     issues: createSqliteIssueIntakeStore(db, () => {}),
-    products: createSqliteProductRepository(db),
+    products: createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }),
   });
   const finishReviews: FinishReviewItemsOfPullRequest =
     createFinishReviewItemsOfPullRequest({
@@ -433,7 +440,10 @@ describe("the review items of a pull request that ended", () => {
     // 実行も、Issue の記録も、プロダクトの登録も、リポジトリの ID を持たない。表記と番号だけでは、作り直したリポジトリの項目と区別できない。
     addOrigin({ repositoryId: null, productId: null });
     // 作り直したリポジトリは、別のプロダクトに、同じ表記で登録されている。
-    const products = createSqliteProductRepository(db);
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     products.add({ id: "p2", name: "Blog 2", createdAt: AT, updatedAt: AT });
     products.addRepository({
       id: "r2",

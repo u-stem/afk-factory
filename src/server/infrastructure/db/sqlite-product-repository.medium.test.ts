@@ -20,6 +20,7 @@ import {
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const CREATED_AT = new Date("2026-12-01T09:00:00.123Z");
 const LATER = new Date("2026-12-01T10:00:00.456Z");
@@ -55,13 +56,13 @@ function repositoryOf(
 }
 
 function listIds(): string[] {
-  return createSqliteProductRepository(db)
+  return createSqliteProductRepository(db, { clock: systemClock, entry: "api" })
     .list()
     .map((summary) => summary.id);
 }
 
 function fullNamesOf(id: string): string[] | undefined {
-  return createSqliteProductRepository(db)
+  return createSqliteProductRepository(db, { clock: systemClock, entry: "api" })
     .findById(id)
     ?.repositories.map((repository) => repository.fullName);
 }
@@ -89,7 +90,10 @@ function countRows(table: typeof products | typeof repositories): number {
 // 境目の1ミリ秒前、ちょうど、1ミリ秒後に消したプロダクトと、消していないプロダクトを作る。
 // どのプロダクトにも、リポジトリを1つずつ付ける。
 function deletedAroundThreshold() {
-  const repository = createSqliteProductRepository(db);
+  const repository = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   for (const id of ["before", "at", "after", "alive"]) {
     repository.add(product(id));
     repository.addRepository(repositoryOf(id, "acme/app"));
@@ -130,7 +134,10 @@ function rawProductIdOf(id: string): string | null | undefined {
 
 describe("createSqliteProductRepository", () => {
   test("finds an added product without repositories", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
 
     repository.add(product("p"));
 
@@ -143,27 +150,39 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("returns added for a new product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
 
     expect(repository.add(product("p"))).toBe("added");
   });
 
   test("rejects a second alive product with the same name", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
 
     expect(repository.add(product("q", "ブログ"))).toBe("name_taken");
   });
 
   test("tells names apart by case", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "blog"));
 
     expect(repository.add(product("q", "Blog"))).toBe("added");
   });
 
   test("allows the name of a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -171,7 +190,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("rethrows a write error other than a name conflict", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
 
     expect(() => repository.add(product("p", "日記"))).toThrow(
@@ -180,7 +202,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("lists the alive products in the order they were created", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("b", "B", CREATED_AT));
     repository.add(product("a", "A", LATER));
 
@@ -188,7 +213,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("lists products created at the same time in id order", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("b", "B"));
     repository.add(product("a", "A"));
 
@@ -196,7 +224,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("lists each product by its id, name, and repositories", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
 
     expect(repository.list()).toEqual([
@@ -205,7 +236,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("lists the repositories of each product in the order of findById", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/web"));
@@ -221,7 +255,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("leaves a deleted product out of the list", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -229,7 +266,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("finds nothing for a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -237,7 +277,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("stops at a row with a broken time", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     db.run(sql`UPDATE products SET created_at = 'not a time'`);
 
@@ -247,7 +290,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("renames a product with the update time", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
 
     repository.rename("p", "日記", LATER);
@@ -260,14 +306,20 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("returns renamed after renaming", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
 
     expect(repository.rename("p", "日記", LATER)).toBe("renamed");
   });
 
   test("does not rename a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -275,7 +327,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("rejects a rename to the name of another alive product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
     repository.add(product("q", "日記"));
 
@@ -283,14 +338,20 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("marks an alive product as deleted", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.markDeleted("p", DELETED_AT)).toBe(true);
   });
 
   test("does not mark a product twice", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -298,7 +359,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("restores a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -308,20 +372,29 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("returns restored for an alive product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.restore("p")).toBe("restored");
   });
 
   test("returns not_found when restoring an unknown product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
 
     expect(repository.restore("x")).toBe("not_found");
   });
 
   test("does not restore a product whose name is taken", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p", "ブログ"));
     repository.markDeleted("p", DELETED_AT);
     repository.add(product("q", "ブログ"));
@@ -330,7 +403,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("registers a repository to an alive product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.addRepository(repositoryOf("p", "acme/blog"))).toBe(
@@ -339,7 +415,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("shows the registered repository on the product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
@@ -349,7 +428,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("does not register a repository to a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -359,7 +441,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("rejects the same repository twice on one product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r1"));
 
@@ -369,7 +454,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("registers one repository to two products", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog"));
@@ -380,7 +468,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("orders the repositories by name without regard to case", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "Zeta/app"));
     repository.addRepository(repositoryOf("p", "acme/web"));
@@ -390,7 +481,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("orders repositories that differ only in case by case", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/app"));
     repository.addRepository(repositoryOf("p", "acme/App"));
@@ -399,7 +493,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("removes a repository of the product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
@@ -409,7 +506,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("returns removed after removing a repository", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
@@ -419,7 +519,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("does not remove a repository of another product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
@@ -430,7 +533,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("does not remove a repository of a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     repository.markDeleted("p", DELETED_AT);
@@ -441,7 +547,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("refuses to delete a product row that still has repositories", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog"));
 
@@ -452,7 +561,10 @@ describe("createSqliteProductRepository", () => {
   });
 
   test("refuses to delete a product row that still has work items", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     db.insert(workItems)
       .values({
@@ -478,13 +590,16 @@ describe("createSqliteProductRepository", () => {
   test("purges the products deleted at or before the threshold", () => {
     const repository = deletedAroundThreshold();
 
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), "factory");
 
     expect(countRows(products)).toBe(2);
   });
 
   test("counts the alive work items of the product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     const items = createSqliteWorkItemRepository(db);
@@ -509,7 +624,7 @@ describe("createSqliteProductRepository", () => {
       items.add(workItemOf("w", "before"));
       if (deleted) items.markDeleted("w", DELETED_AT);
 
-      repository.purgeDeletedBefore(THRESHOLD.getTime());
+      repository.purgeDeletedBefore(THRESHOLD.getTime(), "factory");
 
       expect(rawProductIdOf("w")).toBeNull();
     },
@@ -520,7 +635,7 @@ describe("createSqliteProductRepository", () => {
     const items = createSqliteWorkItemRepository(db);
     items.add(workItemOf("w", "before"));
 
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), "factory");
 
     expect(items.findById("w")?.updatedAt).toEqual(CREATED_AT);
   });
@@ -529,7 +644,7 @@ describe("createSqliteProductRepository", () => {
     const repository = deletedAroundThreshold();
     createSqliteWorkItemRepository(db).add(workItemOf("w", "after"));
 
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), "factory");
 
     expect(rawProductIdOf("w")).toBe("after");
   });
@@ -537,7 +652,7 @@ describe("createSqliteProductRepository", () => {
   test("purges the repositories of the purged products", () => {
     const repository = deletedAroundThreshold();
 
-    repository.purgeDeletedBefore(THRESHOLD.getTime());
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), "factory");
 
     expect(countRows(repositories)).toBe(2);
   });
@@ -545,13 +660,18 @@ describe("createSqliteProductRepository", () => {
   test("returns the number of purged products", () => {
     const repository = deletedAroundThreshold();
 
-    expect(repository.purgeDeletedBefore(THRESHOLD.getTime())).toBe(2);
+    expect(repository.purgeDeletedBefore(THRESHOLD.getTime(), "factory")).toBe(
+      2,
+    );
   });
 });
 
 describe("findRepository", () => {
   test("finds the repository of the product by its name", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
 
@@ -565,7 +685,10 @@ describe("findRepository", () => {
   });
 
   test("reads back the stored check", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
     const check = { result: "archived", checkedAt: CHECKED_AT } as const;
@@ -580,7 +703,10 @@ describe("findRepository", () => {
     ["another product", "q", "acme/blog"],
     ["another case", "p", "Acme/Blog"],
   ])("finds nothing (%s)", (_case, productId, fullName) => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog"));
@@ -589,7 +715,10 @@ describe("findRepository", () => {
   });
 
   test("finds nothing in a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog"));
     repository.markDeleted("p", DELETED_AT);
@@ -598,7 +727,10 @@ describe("findRepository", () => {
   });
 
   test("stops at a row with an unknown check result", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
     db.update(repositories)
@@ -613,7 +745,10 @@ describe("findRepository", () => {
 
 describe("addRepository with a GitHub id", () => {
   test("rejects the same GitHub id under another name in one product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/old", "r1", "R_1"));
 
@@ -626,7 +761,10 @@ describe("addRepository with a GitHub id", () => {
 describe("addRepository with work items", () => {
   // p に acme/blog だけを登録し、選ばずに使う作業項目 w を、指定の状態で足した保存先を返す。
   function holding(status: string, deleted = false) {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     const items = createSqliteWorkItemRepository(db);
@@ -685,7 +823,10 @@ describe("addRepository with work items", () => {
 
 describe("listRepositoryRegistrations", () => {
   test("returns when each row of a live product was registered", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r1", "R_1"));
@@ -700,7 +841,10 @@ describe("listRepositoryRegistrations", () => {
 
 describe("listRepositoryChecks", () => {
   test("returns the last check of each row that has one, by row id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r1", "R_1"));
     repository.addRepository(repositoryOf("p", "acme/api", "r2", "R_2"));
@@ -711,7 +855,10 @@ describe("listRepositoryChecks", () => {
   });
 
   test("returns nothing for a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r1", "R_1"));
     repository.recordRepositoryCheck("r1", {
@@ -727,7 +874,10 @@ describe("listRepositoryChecks", () => {
 describe("recordRepositoryCheck", () => {
   // p と q に同じリポジトリ(R_1、古い名前 acme/old)を登録した保存先を返す。z にはリポジトリがない。
   function registeredTwice() {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.add(product("z"));
@@ -806,7 +956,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("stores a denial on a row without an id in another product when the name is the same", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog", "rp", "R_1"));
@@ -821,7 +974,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("does not store a denial on a row of another repository without an id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/blog", "rp", "R_1"));
@@ -834,7 +990,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("stores a denial on a row without an id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     const denied = { result: "not_found", checkedAt: CHECKED_AT } as const;
@@ -847,7 +1006,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("fills the id of a repository registered without one", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
 
@@ -862,7 +1024,10 @@ describe("recordRepositoryCheck", () => {
   describe("when the repository is the extension repository of a product", () => {
     // 改名の前に登録した、ID のない行 acme/old と、同じリポジトリ(R_1)を結んだ拡張リポジトリ。
     function legacyAndExtension() {
-      const repository = createSqliteProductRepository(db);
+      const repository = createSqliteProductRepository(db, {
+        clock: systemClock,
+        entry: "api",
+      });
       repository.add(product("p"));
       repository.add(product("q"));
       repository.addRepository(repositoryOf("p", "acme/old", "r"));
@@ -905,7 +1070,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("merges an old row without an id into the row that has the id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/old", "legacy"));
     repository.addRepository(repositoryOf("p", "acme/new", "current", "R_1"));
@@ -919,7 +1087,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("removes the row without an id before renaming the row with the id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/old", "rp", "R_1"));
     repository.addRepository(repositoryOf("p", "acme/new", "x"));
@@ -975,7 +1146,10 @@ describe("recordRepositoryCheck", () => {
   });
 
   test("leaves the other rows alone for a repository that is gone", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/web", "r", "R_1"));
 
@@ -991,7 +1165,10 @@ describe("recordRepositoryCheck", () => {
 describe("removeRepository with work items", () => {
   // p に acme/blog と acme/api を登録し、acme/blog を選んだ作業項目 w を足した保存先を返す。
   function withItem(deleted = false) {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     repository.addRepository(repositoryOf("p", "acme/api", "a"));
@@ -1144,7 +1321,10 @@ describe("removeRepository with work items", () => {
   });
 
   test("pins an item that used the only repository without choosing it", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     createSqliteWorkItemRepository(db).add(workItemOf("w", "p"));
@@ -1155,7 +1335,10 @@ describe("removeRepository with work items", () => {
   });
 
   test("keeps the update time of a pinned item", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r"));
     createSqliteWorkItemRepository(db).add(workItemOf("w", "p"));
@@ -1166,7 +1349,10 @@ describe("removeRepository with work items", () => {
   });
 
   test("renames the pinned name once the restored repository is renamed", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "acme/blog", "r", "R_1"));
     createSqliteWorkItemRepository(db).add(workItemOf("w", "p"));
@@ -1199,7 +1385,10 @@ describe("removeRepository with work items", () => {
 
 describe("listRegisteredRepositories", () => {
   test("lists the repositories of live products by name, ignoring case", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p1"));
     repository.add(product("p2"));
     repository.add(product("p3"));
@@ -1214,7 +1403,10 @@ describe("listRegisteredRepositories", () => {
   });
 
   test("lists the same repository of two products by row ID", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p1"));
     repository.add(product("p2"));
     repository.addRepository(repositoryOf("p2", "acme/web", "b"));
@@ -1231,14 +1423,20 @@ const OTHER_EXTENSION = { fullName: "acme/other", githubId: "R_other" };
 
 describe("the extension repository", () => {
   test("is empty on a new product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.findById("p")?.extension).toBeNull();
   });
 
   test("is shown on the product once set", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1246,14 +1444,20 @@ describe("the extension repository", () => {
   });
 
   test("returns set after setting", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.setExtension("p", EXTENSION)).toBe("set");
   });
 
   test("replaces the earlier extension repository", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.setExtension("p", OTHER_EXTENSION);
@@ -1262,7 +1466,10 @@ describe("the extension repository", () => {
   });
 
   test("lets two products share one extension repository", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.setExtension("p", EXTENSION);
@@ -1271,7 +1478,10 @@ describe("the extension repository", () => {
   });
 
   test("is not set on a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.markDeleted("p", DELETED_AT);
 
@@ -1279,13 +1489,19 @@ describe("the extension repository", () => {
   });
 
   test("is not set on an unknown product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
 
     expect(repository.setExtension("p", EXTENSION)).toBe("product_not_found");
   });
 
   test("refuses a work repository of any product by its GitHub id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(
@@ -1298,7 +1514,10 @@ describe("the extension repository", () => {
   });
 
   test("refuses a work repository without an id by its name in any case", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.addRepository(repositoryOf("p", "Acme/Blog-Kit"));
 
@@ -1308,7 +1527,10 @@ describe("the extension repository", () => {
   });
 
   test("refuses a work repository of a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(
@@ -1322,7 +1544,10 @@ describe("the extension repository", () => {
   });
 
   test("keeps the earlier extension repository when it refuses", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.addRepository(repositoryOf("p", "acme/web", "r", "R_web"));
@@ -1333,7 +1558,10 @@ describe("the extension repository", () => {
   });
 
   test("clears the extension repository", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1343,7 +1571,10 @@ describe("the extension repository", () => {
   });
 
   test("returns cleared after clearing", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1351,7 +1582,10 @@ describe("the extension repository", () => {
   });
 
   test("returns changed when another repository is linked now", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", OTHER_EXTENSION);
 
@@ -1359,7 +1593,10 @@ describe("the extension repository", () => {
   });
 
   test("keeps another repository that is linked now", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", OTHER_EXTENSION);
 
@@ -1369,14 +1606,20 @@ describe("the extension repository", () => {
   });
 
   test("returns changed when clearing a product that has none", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.clearExtension("p", EXTENSION.githubId)).toBe("changed");
   });
 
   test("returns product_not_found when clearing a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
@@ -1387,7 +1630,10 @@ describe("the extension repository", () => {
   });
 
   test("sets the repository when it is set only if empty and nothing is linked", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
     expect(repository.setExtension("p", EXTENSION, { ifEmpty: true })).toBe(
@@ -1396,7 +1642,10 @@ describe("the extension repository", () => {
   });
 
   test("returns occupied when it is set only if empty and another is linked", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", OTHER_EXTENSION);
 
@@ -1406,7 +1655,10 @@ describe("the extension repository", () => {
   });
 
   test("keeps the linked repository when it is occupied", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", OTHER_EXTENSION);
 
@@ -1416,7 +1668,10 @@ describe("the extension repository", () => {
   });
 
   test("sets again when it is set only if empty and the same one is linked", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1426,7 +1681,10 @@ describe("the extension repository", () => {
   });
 
   test("keeps the extension repository of a deleted product it does not clear", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
@@ -1437,7 +1695,10 @@ describe("the extension repository", () => {
   });
 
   test("comes back with a restored product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
@@ -1448,18 +1709,24 @@ describe("the extension repository", () => {
   });
 
   test("goes away with a purged product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
 
-    repository.purgeDeletedBefore(DELETED_AT.getTime());
+    repository.purgeDeletedBefore(DELETED_AT.getTime(), "factory");
 
     expect(repository.listExtensionRepositories()).toEqual([]);
   });
 
   test("stops at a row with only one of the two columns", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     db.update(products)
       .set({ extensionFullName: "acme/blog-kit" })
@@ -1474,7 +1741,10 @@ describe("the extension repository", () => {
 
 describe("addRepository next to the extension repositories", () => {
   test("refuses the extension repository of another product by its GitHub id", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.setExtension("q", EXTENSION);
@@ -1487,7 +1757,10 @@ describe("addRepository next to the extension repositories", () => {
   });
 
   test("refuses the extension repository of the same product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1499,7 +1772,10 @@ describe("addRepository next to the extension repositories", () => {
   });
 
   test("refuses the extension repository of a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.setExtension("q", EXTENSION);
@@ -1513,7 +1789,10 @@ describe("addRepository next to the extension repositories", () => {
   });
 
   test("refuses a repository without an id by its name in any case", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1523,7 +1802,10 @@ describe("addRepository next to the extension repositories", () => {
   });
 
   test("does not write the refused repository", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
 
@@ -1535,7 +1817,10 @@ describe("addRepository next to the extension repositories", () => {
   });
 
   test("registers a repository once its product stopped using it as the extension", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.clearExtension("p", EXTENSION.githubId);
@@ -1550,7 +1835,10 @@ describe("addRepository next to the extension repositories", () => {
 
 describe("listLiveExtensions", () => {
   test("lists the extensions of the live products, one per product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.add(product("none"));
@@ -1561,7 +1849,10 @@ describe("listLiveExtensions", () => {
   });
 
   test("leaves out the extension of a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", EXTENSION);
     repository.markDeleted("p", DELETED_AT);
@@ -1574,33 +1865,42 @@ describe("renameExtension", () => {
   const RENAMED = { fullName: "acme/blog-kit-new", githubId: "R_kit" };
 
   test("writes the new name to every product that links the id, live or deleted", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.setExtension("p", EXTENSION);
     repository.setExtension("q", EXTENSION);
     repository.markDeleted("q", DELETED_AT);
 
-    repository.renameExtension("R_kit", RENAMED.fullName);
+    repository.renameExtension("R_kit", RENAMED.fullName, "factory");
 
     expect(repository.listExtensionRepositories()).toEqual([RENAMED, RENAMED]);
   });
 
   test("leaves the extension of another id alone", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.setExtension("p", OTHER_EXTENSION);
 
-    repository.renameExtension("R_kit", RENAMED.fullName);
+    repository.renameExtension("R_kit", RENAMED.fullName, "factory");
 
     expect(repository.listExtensionRepositories()).toEqual([OTHER_EXTENSION]);
   });
 
   test("leaves a product without an extension without one", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
 
-    repository.renameExtension("R_kit", RENAMED.fullName);
+    repository.renameExtension("R_kit", RENAMED.fullName, "factory");
 
     expect(repository.findById("p")?.extension).toBeNull();
   });
@@ -1608,7 +1908,10 @@ describe("renameExtension", () => {
 
 describe("listExtensionRepositories and listWorkRepositories", () => {
   test("lists the extension repositories of every product, deleted ones included", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.add(product("none"));
@@ -1623,7 +1926,10 @@ describe("listExtensionRepositories and listWorkRepositories", () => {
   });
 
   test("lists the work repositories of every product, deleted ones included", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("p"));
     repository.add(product("q"));
     repository.addRepository(repositoryOf("p", "acme/web", "a", "R_web"));
@@ -1639,14 +1945,20 @@ describe("listExtensionRepositories and listWorkRepositories", () => {
 
 describe("the issue label prefix", () => {
   test("reads null for a product that has none", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
 
     expect(repository.listLabeledProducts()[0]?.issueLabelPrefix).toBeNull();
   });
 
   test("reads the prefix that was set", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     repository.setIssueLabelPrefix("a", "blog");
 
@@ -1654,7 +1966,10 @@ describe("the issue label prefix", () => {
   });
 
   test("reads null again after the prefix is cleared", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     repository.setIssueLabelPrefix("a", "blog");
     repository.setIssueLabelPrefix("a", null);
@@ -1663,20 +1978,29 @@ describe("the issue label prefix", () => {
   });
 
   test("returns set for a live product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
 
     expect(repository.setIssueLabelPrefix("a", "blog")).toBe("set");
   });
 
   test("returns not_found for a product that does not exist", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
 
     expect(repository.setIssueLabelPrefix("missing", "blog")).toBe("not_found");
   });
 
   test("returns not_found for a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     repository.markDeleted("a", DELETED_AT);
 
@@ -1684,7 +2008,10 @@ describe("the issue label prefix", () => {
   });
 
   test("leaves the update time of the product as it is", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     repository.setIssueLabelPrefix("a", "blog");
 
@@ -1692,7 +2019,10 @@ describe("the issue label prefix", () => {
   });
 
   test("still reads the product when the stored prefix is invalid", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
 
@@ -1700,7 +2030,10 @@ describe("the issue label prefix", () => {
   });
 
   test("still lists the product when the stored prefix is invalid", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
 
@@ -1710,7 +2043,10 @@ describe("the issue label prefix", () => {
 
 describe("listLabeledProducts", () => {
   test("returns the live products in the order they were made, with their repositories", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a", "A", CREATED_AT));
     repository.add(product("b", "B", LATER));
     repository.setIssueLabelPrefix("b", "blog");
@@ -1734,14 +2070,20 @@ describe("listLabeledProducts", () => {
   });
 
   test("returns a product without repositories", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
 
     expect(repository.listLabeledProducts()[0]?.repositories).toEqual([]);
   });
 
   test("leaves out a deleted product", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     repository.add(product("b", "B", LATER));
     repository.markDeleted("b", DELETED_AT);
@@ -1752,7 +2094,10 @@ describe("listLabeledProducts", () => {
   });
 
   test("throws for a row with an invalid prefix", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);
 
@@ -1762,7 +2107,10 @@ describe("listLabeledProducts", () => {
   });
 
   test("throws for a row with an empty prefix instead of reading it as NULL", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a"));
     db.run(sql`UPDATE products SET issue_label_prefix = '' WHERE id = 'a'`);
 
@@ -1774,7 +2122,10 @@ describe("listLabeledProducts", () => {
 
 describe("listIntakeProducts", () => {
   test("returns the products that listLabeledProducts returns", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a", "A", CREATED_AT));
     repository.add(product("b", "B", LATER));
     repository.setIssueLabelPrefix("b", "blog");
@@ -1787,7 +2138,10 @@ describe("listIntakeProducts", () => {
   });
 
   test("leaves out a product with an invalid prefix and names it", () => {
-    const repository = createSqliteProductRepository(db);
+    const repository = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     repository.add(product("a", "A", CREATED_AT));
     repository.add(product("b", "B", LATER));
     db.run(sql`UPDATE products SET issue_label_prefix = 'Blog' WHERE id = 'a'`);

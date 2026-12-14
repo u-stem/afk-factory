@@ -27,6 +27,7 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const NOW = new Date("2026-12-09T13:00:00.000Z");
@@ -143,7 +144,10 @@ function addProduct(
   repositories: readonly { fullName: string; githubId: string | null }[],
   createdAt = CREATED_AT,
 ) {
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id, name: `Name of ${id}`, createdAt, updatedAt: createdAt });
   for (const repository of repositories) {
     products.addRepository({
@@ -157,7 +161,7 @@ function addProduct(
 }
 
 function turnOn() {
-  createSqliteFactorySettingsRepository(db).update(
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",
   );
@@ -165,8 +169,11 @@ function turnOn() {
 
 function round(github: ReadingGithub) {
   return createAddGithubIssues({
-    settings: createSqliteFactorySettingsRepository(db),
-    products: createSqliteProductRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
+    products: createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }),
     workItems: createSqliteWorkItemRepository(db),
     github,
     store: createSqliteIssueIntakeStore(db, () => {}),
@@ -441,7 +448,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG, { fullName: "acme/shop", githubId: "R_2" }]);
     addProduct("p2", [{ fullName: "acme/news", githubId: "R_3" }]);
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "news");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "news");
     const github = fakeGithub({});
 
     await round(github)();
@@ -454,7 +464,7 @@ describe("routing", () => {
   });
 
   test("uses the label of the factory when the prefix of the factory changes", async () => {
-    createSqliteFactorySettingsRepository(db).update(
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
       { issueIntake: true, issueLabelPrefix: "team" },
       "api",
     );
@@ -504,7 +514,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const github = fakeGithub({
       "acme/blog|afk-agent": ok(labeledIssues([])),
       "acme/blog|shop-agent": ok(
@@ -526,7 +539,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const both = issue("I_1", {
       labels: ["afk-agent", "shop-agent"],
       events: [
@@ -548,7 +564,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const github = fakeGithub({
       "acme/blog|afk-agent": ok(labeledIssues([])),
       "acme/blog|shop-agent": ok(labeledIssues([])),
@@ -566,7 +585,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const both = issue("I_1", {
       labels: ["afk-agent", "shop-agent"],
       events: [
@@ -588,7 +610,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const both = issue("I_1", {
       labels: ["afk-agent", "shop-agent"],
       events: [
@@ -612,7 +637,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const both = issue("I_1", {
       labels: ["afk-agent", "shop-agent"],
       events: [
@@ -636,7 +664,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const declined = issue("I_1", {
       labels: ["afk-agent"],
       events: [labeledEvent("afk-agent", at(11), OTHER)],
@@ -667,7 +698,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const declined = issue("I_1", {
       labels: ["afk-agent"],
       events: [labeledEvent("afk-agent", at(10), OTHER)],
@@ -698,7 +732,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const github = fakeGithub({
       "acme/blog|afk-agent": ok(labeledIssues([issue("I_1")])),
       "acme/blog|shop-agent": fail("gh_network"),
@@ -713,7 +750,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const github = fakeGithub({
       "acme/blog|afk-agent": ok(labeledIssues([])),
       "acme/blog|shop-agent": ok(labeledIssues([], { labelExists: false })),
@@ -799,10 +839,15 @@ describe("a log line that would repeat every round", () => {
   // 組み立てた回のうち、プロダクトを引けないものを使う。読んだプロダクトは、引けなくなったものを答える。
   function roundThatCannotPlace(github: ReadingGithub) {
     return createAddGithubIssues({
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       products: {
         listIntakeProducts: () =>
-          createSqliteProductRepository(db).listIntakeProducts(),
+          createSqliteProductRepository(db, {
+            clock: systemClock,
+            entry: "api",
+          }).listIntakeProducts(),
         findById: () => undefined,
       },
       workItems: createSqliteWorkItemRepository(db),
@@ -1315,7 +1360,10 @@ describe("an Issue that is declined", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const both = issue("I_1", {
       title: "",
       labels: ["afk-agent", "shop-agent"],
@@ -1585,8 +1633,13 @@ describe("an Issue that was added while the round was running", () => {
       findRecords: () => new Map(),
     };
     const run = createAddGithubIssues({
-      settings: createSqliteFactorySettingsRepository(db),
-      products: createSqliteProductRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
+      products: createSqliteProductRepository(db, {
+        clock: systemClock,
+        entry: "api",
+      }),
       workItems: createSqliteWorkItemRepository(db),
       github,
       store: forgetful,
@@ -1613,7 +1666,9 @@ describe("a round that is cut short", () => {
   test("adds nothing when the switch was turned off while GitHub was read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const settings = createSqliteFactorySettingsRepository(db);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     const github: ReadingGithub = {
       readLabeledIssues: async () => {
         settings.update({ issueIntake: false }, "api");
@@ -1630,7 +1685,9 @@ describe("a round that is cut short", () => {
   test("does not create the label when the switch was turned off while GitHub was read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const settings = createSqliteFactorySettingsRepository(db);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     const created: string[] = [];
     const github: ReadingGithub = {
       readLabeledIssues: async () => {
@@ -1652,8 +1709,13 @@ describe("a round that is cut short", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
-    const settings = createSqliteFactorySettingsRepository(db);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     const created: string[] = [];
     const github: ReadingGithub = {
       readLabeledIssues: async () =>
@@ -1690,7 +1752,10 @@ describe("a round that is cut short", () => {
   test("leaves an Issue whose product disappeared for the next round", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const products = createSqliteProductRepository(db);
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     const github: ReadingGithub = {
       readLabeledIssues: async () => {
         products.markDeleted("p1", CREATED_AT);

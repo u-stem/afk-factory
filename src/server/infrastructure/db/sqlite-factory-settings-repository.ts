@@ -10,7 +10,6 @@ import {
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { factorySettings } from "@/server/infrastructure/db/schema";
 import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-change-repository";
-import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 設定の行の `id`。1 行だけを持つので、常にこの値にする。
 const SETTINGS_ID = 1;
@@ -58,14 +57,14 @@ const SETTING_KEYS = Object.keys(COLUMNS).filter(
  * 値が変わった項目ごとに、設定の履歴に1行、設定と同じトランザクションで足す。
  *
  * @param db `openDatabase` で開いた接続。
- * @param options `clock` は、履歴に書く時刻を決める。省くと、実際の時刻を使う。
+ * @param options `clock` は、履歴に書く時刻を決める。
  * @returns ファクトリー全体の設定の保存先。
  */
 export function createSqliteFactorySettingsRepository(
   db: AppDatabase,
-  options: { readonly clock?: Clock } = {},
+  options: { readonly clock: Clock },
 ): FactorySettingsRepository {
-  const clock = options.clock ?? systemClock;
+  const { clock } = options;
   // 行がなければ既定値。`db` にも、トランザクションの `tx` にも使う。
   function read(source: Pick<AppDatabase, "select">): FactorySettings {
     const row = source

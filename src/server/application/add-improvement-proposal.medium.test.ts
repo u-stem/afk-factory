@@ -14,6 +14,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-13T00:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,7 +26,10 @@ let ids: number;
 beforeEach(() => {
   db = openDatabase(":memory:");
   ids = 0;
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({
     id: "p1",
     name: "Web",
@@ -105,7 +109,10 @@ function round() {
   const run = createAddImprovementProposal({
     failures: createSqliteRepeatedFailureSource(db),
     workItems: createSqliteWorkItemRepository(db),
-    products: createSqliteProductRepository(db),
+    products: createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }),
     proposals: createSqliteImprovementProposalStore(db),
     clock: { now: () => NOW },
     idGenerator: { generate: () => `proposal-${(ids += 1)}` },

@@ -29,6 +29,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { stringifyReviewReport } from "@/server/infrastructure/review-report";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 // 回を流す時刻。既定は、足すラベル(10時)の5分後。
@@ -168,7 +169,10 @@ function addProduct(
   repositories: readonly { fullName: string; githubId: string | null }[],
   createdAt = CREATED_AT,
 ) {
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id, name: `Name of ${id}`, createdAt, updatedAt: createdAt });
   for (const repository of repositories) {
     products.addRepository({
@@ -182,7 +186,7 @@ function addProduct(
 }
 
 function turnOn() {
-  createSqliteFactorySettingsRepository(db).update(
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { pullRequestReview: true },
     "api",
   );
@@ -193,8 +197,11 @@ function round(
   store = createSqlitePullRequestIntakeStore(db),
 ) {
   return createAddGithubPullRequests({
-    settings: createSqliteFactorySettingsRepository(db),
-    products: createSqliteProductRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
+    products: createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }),
     workItems: createSqliteWorkItemRepository(db),
     github: parts.github,
     labels: parts.labels,
@@ -398,7 +405,10 @@ describe("a trusted pull request", () => {
   test("is added to a product that also has a label of its own, by that label", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    createSqliteProductRepository(db).setIssueLabelPrefix("p1", "blog");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p1", "blog");
     const github = fake({
       "acme/blog|blog-agent": ok(
         labeledPullRequests([
@@ -421,7 +431,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG, { fullName: "acme/shop", githubId: "R_2" }]);
     addProduct("p2", [{ fullName: "acme/news", githubId: "R_3" }]);
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "news");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "news");
     const github = fake({});
 
     await round(github)();
@@ -459,7 +472,10 @@ describe("routing", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
     const both = pullRequest("PR_31", {
       labels: ["afk-agent", "shop-agent"],
       events: [
@@ -1140,7 +1156,9 @@ describe("a round that is cut short", () => {
   test("adds nothing when the switch was turned off while GitHub was read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const settings = createSqliteFactorySettingsRepository(db);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     const github: Fake = {
       ...fake({}),
       github: {
@@ -1159,7 +1177,9 @@ describe("a round that is cut short", () => {
   test("does not create the label when the switch was turned off while GitHub was read", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const settings = createSqliteFactorySettingsRepository(db);
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     const created: string[] = [];
     const github: Fake = {
       ...fake({}),
@@ -1186,8 +1206,13 @@ describe("a round that is cut short", () => {
     turnOn();
     addProduct("p1", [BLOG]);
     addProduct("p2", [BLOG], new Date("2026-12-02T00:00:00.000Z"));
-    createSqliteProductRepository(db).setIssueLabelPrefix("p2", "shop");
-    const settings = createSqliteFactorySettingsRepository(db);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).setIssueLabelPrefix("p2", "shop");
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     const created: string[] = [];
     const github: Fake = {
       ...fake({}),
@@ -1217,7 +1242,10 @@ describe("a round that is cut short", () => {
   test("leaves a pull request whose product disappeared for the next round", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const products = createSqliteProductRepository(db);
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     const github: Fake = {
       ...fake({}),
       github: {
@@ -1239,7 +1267,10 @@ describe("a round that is cut short", () => {
   test("does not write the line of a pull request that still cannot be placed again", async () => {
     turnOn();
     addProduct("p1", [BLOG]);
-    const products = createSqliteProductRepository(db);
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     const github: Fake = {
       ...fake({}),
       github: {
@@ -1506,7 +1537,7 @@ describe("the consent of a pull request", () => {
 
   test("waits for the post of the finished review when the posting is on", async () => {
     await first();
-    createSqliteFactorySettingsRepository(db).update(
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
       { pullRequestReviewPosting: true },
       "api",
     );
@@ -1661,7 +1692,10 @@ describe("the consent of a pull request", () => {
     db.run(sql`UPDATE work_items SET status = 'done'`);
     now = new Date(at(12).getTime() + 5 * MINUTE_MS);
     logs.length = 0;
-    const products = createSqliteProductRepository(db);
+    const products = createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    });
     // 読んでいる間に、プロダクトが消える。
     const github: Fake = {
       ...fake({}),

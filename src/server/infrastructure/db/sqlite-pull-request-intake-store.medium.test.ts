@@ -17,6 +17,7 @@ import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { stringifyReviewReport } from "@/server/infrastructure/review-report";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const REPORT: ReviewReport = {
   outcome: "reviewed",
@@ -44,7 +45,10 @@ beforeEach(() => {
   db = openDatabase(":memory:");
   store = createSqlitePullRequestIntakeStore(db);
   // PR のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
   products.addRepository({
     id: "r1",
@@ -1284,14 +1288,20 @@ describe("listUnstartedItems", () => {
 
   test("leaves out an item whose repository is no longer registered", () => {
     add();
-    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).removeRepository("p1", "r1", true);
 
     expect(store.listUnstartedItems()).toEqual([]);
   });
 
   test("leaves out an item whose product was deleted", () => {
     add();
-    createSqliteProductRepository(db).markDeleted("p1", NOW);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("p1", NOW);
 
     expect(store.listUnstartedItems()).toEqual([]);
   });

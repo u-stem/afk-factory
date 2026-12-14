@@ -443,8 +443,10 @@ const repository = finishedRuns.trackWorkItems(
   createSqliteWorkItemRepository(db),
 );
 const inputRequestRepository = createSqliteInputRequestRepository(db);
+// プロダクトとリポジトリの管理の入口は、画面の API だけである。人の操作は、入口 `api` で、設定の履歴に書く。
 const productRepository = createSqliteProductRepository(db, {
   clock: systemClock,
+  entry: "api",
 });
 const githubRepositories = createGhRepositories({
   command: "gh",
@@ -781,7 +783,8 @@ const productExtensionChecks = createProductExtensionChecks({
   git,
   github: githubRepositories,
   renameExtension: (githubId, fullName) => {
-    productRepository.renameExtension(githubId, fullName);
+    // 名前に追従するのは、着手の前の確かめで、ファクトリー自身である。
+    productRepository.renameExtension(githubId, fullName, "factory");
   },
   readStage: (fullName, sha) =>
     readProductStage(git, fullName, sha, [

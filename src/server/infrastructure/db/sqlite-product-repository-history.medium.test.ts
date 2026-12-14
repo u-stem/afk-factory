@@ -30,7 +30,10 @@ afterEach(() => {
 });
 
 function setUp() {
-  return createSqliteProductRepository(db, { clock: { now: () => NOW } });
+  return createSqliteProductRepository(db, {
+    clock: { now: () => NOW },
+    entry: "api",
+  });
 }
 
 function product(id: string, name = `Name of ${id}`): ProductValues {
@@ -91,14 +94,35 @@ describe("add", () => {
     ]);
   });
 
-  test("records the time of the clock", () => {
-    setUp().add(product("p"));
+  test("records the time of the clock for a write that has no time of its own", () => {
+    const repository = setUp();
+    repository.add(product("p"));
+    repository.setIssueLabelPrefix("p", "team");
 
     expect(
       createSqliteSettingChangeRepository(db)
         .list({ since: null, until: null, limit: 1 })
         .filter(isReadableSettingChange)[0]?.changedAt,
     ).toEqual(NOW);
+  });
+
+  test("records the entry that the repository was made for", () => {
+    createSqliteProductRepository(db, {
+      clock: { now: () => NOW },
+      entry: "mcp",
+    }).add(product("p"));
+
+    expect(history()[0]).toMatchObject({ entry: "mcp", actor: "human" });
+  });
+
+  test("records the time of the product for an addition, not the time of the clock", () => {
+    setUp().add(product("p"));
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list({ since: null, until: null, limit: 1 })
+        .filter(isReadableSettingChange)[0]?.changedAt,
+    ).toEqual(CREATED_AT);
   });
 
   test("records nothing when the name is taken", () => {
@@ -142,6 +166,20 @@ describe("rename", () => {
         ...HUMAN,
       },
     ]);
+  });
+
+  test("records the time that the caller gave, so that it matches the update time", () => {
+    const repository = setUp();
+    repository.add(product("p", "Blog"));
+    const later = new Date("2026-12-03T00:00:00.000Z");
+
+    repository.rename("p", "Diary", later);
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list({ since: null, until: null, limit: 1 })
+        .filter(isReadableSettingChange)[0]?.changedAt,
+    ).toEqual(later);
   });
 
   test.each([
@@ -240,7 +278,7 @@ describe("purgeDeletedBefore", () => {
     repository.add(product("q", "Diary"));
     repository.markDeleted("p", CREATED_AT);
 
-    repository.purgeDeletedBefore(NOW.getTime());
+    repository.purgeDeletedBefore(NOW.getTime(), "factory");
 
     expect(historyAfter(3)).toEqual([
       {
@@ -260,7 +298,7 @@ describe("purgeDeletedBefore", () => {
     repository.add(product("p"));
     repository.markDeleted("p", CREATED_AT);
 
-    repository.purgeDeletedBefore(NOW.getTime());
+    repository.purgeDeletedBefore(NOW.getTime(), "factory");
 
     expect(history().map((row) => row.key)).toEqual([
       "added",
@@ -274,7 +312,7 @@ describe("purgeDeletedBefore", () => {
     repository.add(product("p"));
     repository.markDeleted("p", NOW);
 
-    repository.purgeDeletedBefore(CREATED_AT.getTime());
+    repository.purgeDeletedBefore(CREATED_AT.getTime(), "factory");
 
     expect(historyAfter(2)).toEqual([]);
   });
@@ -485,7 +523,7 @@ describe("renameExtension", () => {
     repository.setExtension("q", { fullName: "acme/old", githubId: "R_1" });
     repository.markDeleted("q", NOW);
 
-    repository.renameExtension("R_1", "acme/new");
+    repository.renameExtension("R_1", "acme/new", "factory");
 
     expect(
       historyAfter(5).map(({ targetLabel, before, after, actor, entry }) => ({
@@ -510,7 +548,7 @@ describe("renameExtension", () => {
     repository.add(product("p"));
     repository.setExtension("p", { fullName: "acme/new", githubId: "R_1" });
 
-    repository.renameExtension("R_1", "acme/new");
+    repository.renameExtension("R_1", "acme/new", "factory");
 
     expect(historyAfter(2)).toEqual([]);
   });
@@ -520,7 +558,7 @@ describe("renameExtension", () => {
     repository.add(product("p"));
     repository.setExtension("p", { fullName: "acme/old", githubId: "R_2" });
 
-    repository.renameExtension("R_1", "acme/new");
+    repository.renameExtension("R_1", "acme/new", "factory");
 
     expect(historyAfter(2)).toEqual([]);
   });

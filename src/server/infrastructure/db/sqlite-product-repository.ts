@@ -59,7 +59,6 @@ import {
   type NewSettingChange,
   recordSettingChange,
 } from "@/server/infrastructure/db/sqlite-setting-change-repository";
-import { systemClock } from "@/server/infrastructure/system-clock";
 
 // 生きている(削除の印のない)プロダクト。
 const ALIVE = isNull(products.deletedAt);
@@ -321,27 +320,28 @@ function readLabeledRows(db: AppDatabase) {
  * SQLite に保存する `ProductRepository` を作る。
  *
  * 範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。
- * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`)は、入口 `api` で足す。
- * プロダクトとリポジトリの管理の入口は、画面の API だけである。
- * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、入口 `factory` で足す。`recordRepositoryCheck` は、何も足さない。
+ * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`)は、組み立てが渡した入口(`options.entry`)で足す。
+ * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、呼ぶ側が入口を渡す。`recordRepositoryCheck` は、何も足さない。
+ * 時刻は、書き込みが時刻の引数を持つもの(`add`、`rename`、`markDeleted`、`addRepository`)ではその時刻で、ほかは `options.clock` で決める。
  *
  * @param db `openDatabase` で開いた接続。
- * @param options `clock` は、履歴に書く時刻を決める。省くと、実際の時刻を使う。
+ * @param options 履歴に書く時刻の時計(`clock`)と、人の操作の入口(`entry`)。
  * @returns プロダクトとリポジトリの保存先。
  */
 export function createSqliteProductRepository(
   db: AppDatabase,
-  options: { readonly clock?: Clock } = {},
+  options: { readonly clock: Clock; readonly entry: SettingChangeEntry },
 ): ProductRepository {
-  const clock = options.clock ?? systemClock;
+  const { clock, entry } = options;
 
-  // 履歴に1行足す。書き込みと同じトランザクションの `tx` で呼ぶ。
+  // 履歴に1行足す。書き込みと同じトランザクションの `tx` で呼ぶ。`at` を省くと、時計の今の時刻で書く。
   function record(
     tx: Pick<AppDatabase, "insert">,
-    entry: SettingChangeEntry,
+    by: SettingChangeEntry,
     change: Omit<NewSettingChange, "changedAt" | "entry">,
+    at: Date = clock.now(),
   ): void {
-    recordSettingChange(tx, { ...change, changedAt: clock.now(), entry });
+    recordSettingChange(tx, { ...change, changedAt: at, entry: by });
   }
 
   // プロダクトの範囲の変更の行。
@@ -398,8 +398,9 @@ export function createSqliteProductRepository(
           if (added === CONFLICT) return "name_taken";
           record(
             tx,
-            "api",
+            entry,
             productChange(product, "added", null, product.name),
+            product.createdAt,
           );
           return "added";
         },
@@ -504,8 +505,9 @@ export function createSqliteProductRepository(
           if (current.name !== name) {
             record(
               tx,
-              "api",
+              entry,
               productChange({ id, name }, "name", current.name, name),
+              updatedAt,
             );
           }
           return "renamed";
@@ -523,7 +525,12 @@ export function createSqliteProductRepository(
             .set({ deletedAt })
             .where(eq(products.id, id))
             .run();
-          record(tx, "api", productChange(current, "deleted", null, null));
+          record(
+            tx,
+            entry,
+            productChange(current, "deleted", null, null),
+            deletedAt,
+          );
           return true;
         },
         { behavior: "immediate" },
@@ -553,7 +560,7 @@ export function createSqliteProductRepository(
           if (current.deletedAt !== null) {
             record(
               tx,
-              "api",
+              entry,
               productChange({ id, name: current.name }, "restored", null, null),
             );
           }
@@ -563,7 +570,7 @@ export function createSqliteProductRepository(
       );
     },
 
-    purgeDeletedBefore(thresholdMs) {
+    purgeDeletedBefore(thresholdMs, by) {
       // 外部キーが、作業項目とリポジトリの残るプロダクトの削除を止める。
       // 作業項目を未定にし、リポジトリ、プロダクトの順に消す。
       // drizzle の bun:sqlite のトランザクションは、async の関数を渡すと待つ前にコミットされるので、同期で書く。
@@ -591,7 +598,7 @@ export function createSqliteProductRepository(
             .run();
           tx.delete(products).where(expired).run();
           for (const product of doomed) {
-            record(tx, "factory", productChange(product, "purged", null, null));
+            record(tx, by, productChange(product, "purged", null, null));
           }
           return doomed.length;
         },
@@ -640,8 +647,9 @@ export function createSqliteProductRepository(
           if (added === CONFLICT) return "already_registered";
           record(
             tx,
-            "api",
+            entry,
             repositoryChange(repository, "registered", owner, "in"),
+            repository.createdAt,
           );
           // 選ばずに前のリポジトリを使っていた項目に、その名前を残す。書く項目は `judgeRepositoryAddition` が決める。
           // 項目自身の値の変更ではないので、updated_at は変えない(外すときと同じ)。
@@ -691,7 +699,7 @@ export function createSqliteProductRepository(
           tx.delete(repositories)
             .where(eq(repositories.id, repositoryId))
             .run();
-          record(tx, "api", repositoryChange(target, "removed", owner, "out"));
+          record(tx, entry, repositoryChange(target, "removed", owner, "out"));
           // 選ばずに使っていた項目に、外したリポジトリの名前を残す。ほかのリポジトリへ黙って移らないため。
           // 元に戻せば、同じ名前のリポジトリが戻るので、そのまま使える。項目自身の値の変更ではないので、updated_at は変えない。
           if (decision.pin.length > 0) {
@@ -744,7 +752,7 @@ export function createSqliteProductRepository(
           ) {
             record(
               tx,
-              "api",
+              entry,
               productChange(
                 { id: productId, name: current.name },
                 "extension",
@@ -774,7 +782,7 @@ export function createSqliteProductRepository(
             .run();
           record(
             tx,
-            "api",
+            entry,
             productChange(
               { id: productId, name: current.name },
               "extension",
@@ -788,7 +796,7 @@ export function createSqliteProductRepository(
       );
     },
 
-    renameExtension(githubId, fullName) {
+    renameExtension(githubId, fullName, by) {
       db.transaction(
         (tx) => {
           // 名前が変わるプロダクトだけを、履歴に書く。消したプロダクトの行も書き換わる。
@@ -814,7 +822,7 @@ export function createSqliteProductRepository(
           for (const product of renamed) {
             record(
               tx,
-              "factory",
+              by,
               productChange(
                 product,
                 "extension",
@@ -1042,7 +1050,7 @@ export function createSqliteProductRepository(
           if (current.issueLabelPrefix !== prefix) {
             record(
               tx,
-              "api",
+              entry,
               productChange(
                 current,
                 "issueLabelPrefix",

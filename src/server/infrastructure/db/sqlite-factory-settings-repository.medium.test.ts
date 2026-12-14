@@ -13,6 +13,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 let db: AppDatabase;
 
@@ -54,13 +55,17 @@ function history() {
 
 describe("createSqliteFactorySettingsRepository", () => {
   test("returns the defaults when nothing is saved", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(repository.get()).toEqual(DEFAULT_FACTORY_SETTINGS);
   });
 
   test("reads back the updated values", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update(ALL_CHANGED, "api");
 
@@ -68,7 +73,9 @@ describe("createSqliteFactorySettingsRepository", () => {
   });
 
   test("returns the settings after the update", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(repository.update({ budgetUsd: 2.5 }, "api")).toEqual({
       ...DEFAULT_FACTORY_SETTINGS,
@@ -77,7 +84,9 @@ describe("createSqliteFactorySettingsRepository", () => {
   });
 
   test("keeps the fields that an update leaves out", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     repository.update({ budgetUsd: 2.5 }, "api");
 
     repository.update({ usageThresholdPercent: 50 }, "api");
@@ -86,13 +95,17 @@ describe("createSqliteFactorySettingsRepository", () => {
   });
 
   test("returns the defaults for an update with no changes", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(repository.update({}, "api")).toEqual(DEFAULT_FACTORY_SETTINGS);
   });
 
   test("adds no row for an update with no changes", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update({}, "api");
 
@@ -100,7 +113,9 @@ describe("createSqliteFactorySettingsRepository", () => {
   });
 
   test("keeps a single row", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     repository.update({ autoRun: true }, "api");
     repository.update({ autoRun: false }, "api");
 
@@ -111,7 +126,9 @@ describe("createSqliteFactorySettingsRepository", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
     );
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(repository.get().keepAwake).toBe(true);
   });
@@ -120,7 +137,9 @@ describe("createSqliteFactorySettingsRepository", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
     );
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(repository.get().weeklyUsageThresholdPercent).toBe(90);
   });
@@ -129,7 +148,9 @@ describe("createSqliteFactorySettingsRepository", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 1, 60, 10, 80, 3)`,
     );
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(repository.get().issueLabelPrefix).toBe("afk");
   });
@@ -138,7 +159,9 @@ describe("createSqliteFactorySettingsRepository", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, issue_label_prefix) VALUES (1, 0, 60, 10, 80, 3, 'Afk')`,
     );
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(() => repository.get()).toThrow(
       "Invalid factory settings row: issueLabelPrefix invalid_value",
@@ -149,7 +172,9 @@ describe("createSqliteFactorySettingsRepository", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 0, 1, 10, 80, 3)`,
     );
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(() => repository.get()).toThrow(
       "Invalid factory settings row: timeLimitMinutes out_of_range",
@@ -160,7 +185,9 @@ describe("createSqliteFactorySettingsRepository", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 0, 1, 10, 80, 3)`,
     );
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     expect(() => repository.update({ autoRun: true }, "api")).toThrow(
       "Invalid factory settings row: timeLimitMinutes out_of_range",
@@ -193,7 +220,9 @@ describe("the history of the settings", () => {
   });
 
   test("records every setting that changes, once each", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update(ALL_CHANGED, "api");
 
@@ -205,7 +234,9 @@ describe("the history of the settings", () => {
   });
 
   test("records the setting that a second update changes against the first", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     repository.update({ autoRun: true }, "api");
 
     repository.update({ autoRun: false }, "api");
@@ -214,7 +245,9 @@ describe("the history of the settings", () => {
   });
 
   test("leaves out a setting that was sent with the value it already has", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update({ autoRun: false, budgetUsd: 2.5 }, "api");
 
@@ -222,7 +255,9 @@ describe("the history of the settings", () => {
   });
 
   test("records nothing for an update with no changes", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update({}, "api");
 
@@ -230,7 +265,9 @@ describe("the history of the settings", () => {
   });
 
   test("records the entry, and a human behind the MCP entry", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update({ autoRun: true }, "mcp");
 
@@ -238,7 +275,9 @@ describe("the history of the settings", () => {
   });
 
   test("records the factory as the actor for an entry of the factory", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
 
     repository.update({ autoRun: true }, "factory");
 
@@ -246,7 +285,9 @@ describe("the history of the settings", () => {
   });
 
   test("writes no setting when the history cannot be written", () => {
-    const repository = createSqliteFactorySettingsRepository(db);
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
     db.run(sql`DROP TABLE setting_changes`);
 
     try {

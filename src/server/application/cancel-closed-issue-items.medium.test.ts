@@ -12,6 +12,7 @@ import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/d
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-09T13:00:00.000Z");
 const ISSUE = {
@@ -27,13 +28,16 @@ let state: IssueState;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  createSqliteFactorySettingsRepository(db).update(
+  createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
     { issueIntake: true },
     "api",
   );
   state = "closed";
   // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
   products.addRepository({
     id: "r1",
@@ -67,7 +71,7 @@ afterEach(() => {
 
 function round() {
   return createCancelClosedIssueItems({
-    settings: createSqliteFactorySettingsRepository(db),
+    settings: createSqliteFactorySettingsRepository(db, { clock: systemClock }),
     store: createSqliteIssueIntakeStore(db, () => {}),
     github: {
       readIssueStates: async (ids) => ({
@@ -150,7 +154,10 @@ describe("a work item whose Issue was closed before it started", () => {
   });
 
   test("is not canceled when its repository is no longer registered", async () => {
-    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).removeRepository("p1", "r1", true);
 
     await round()();
 
@@ -158,7 +165,7 @@ describe("a work item whose Issue was closed before it started", () => {
   });
 
   test("is not canceled while the intake of Issues is off", async () => {
-    createSqliteFactorySettingsRepository(db).update(
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
       { issueIntake: false },
       "api",
     );

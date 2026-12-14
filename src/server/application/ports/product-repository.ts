@@ -12,6 +12,7 @@ import type {
   RepositoryOwner,
   StoredRepository,
 } from "@/server/domain/repository-identity";
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
 
 /** 保存したリポジトリの1行と、最後に GitHub で確かめた結果。まだ確かめていなければ `lastCheck` は null。 */
 export type RepositoryRow = StoredRepository & {
@@ -43,8 +44,8 @@ export type RepositoryRemoval =
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
  *
  * ファクトリーの範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。値が変わらなかった書き込みは、足さない。
- * 人の操作は、入口 `api` で足す。プロダクトとリポジトリの管理の入口は、画面の API だけである。
- * ファクトリー自身の書き込みは、入口 `factory` で足す。`purgeDeletedBefore` と `renameExtension` である。
+ * 人の操作の入口は、保存先を作るときに、組み立てが決める。プロダクトとリポジトリの管理の入口は、画面の API だけである。
+ * ファクトリー自身の書き込み(`purgeDeletedBefore` と `renameExtension`)は、入口を、呼ぶ側が引数で渡す。
  * 確かめの結果(`recordRepositoryCheck`)は、足さない。GitHub の ID と名前を書き戻し、重なった行を消すだけで、範囲は変わらないため。
  */
 export interface ProductRepository {
@@ -74,8 +75,12 @@ export interface ProductRepository {
    */
   restore(id: string): "restored" | "not_found" | "name_taken";
 
-  /** 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属する作業項目(消したものも含む)を未定にし、リポジトリと一緒に消す。消したプロダクトの数を返す。 */
-  purgeDeletedBefore(thresholdMs: number): number;
+  /**
+   * 削除の時刻(UTC のミリ秒)が `thresholdMs` 以前のプロダクトを、1つのトランザクションで完全に消す。属する作業項目(消したものも含む)を未定にし、リポジトリと一緒に消す。消したプロダクトの数を返す。
+   *
+   * @param entry 消した入口。設定の履歴に書く。
+   */
+  purgeDeletedBefore(thresholdMs: number, entry: SettingChangeEntry): number;
 
   /**
    * 生きているプロダクトに、リポジトリを足す。
@@ -127,8 +132,14 @@ export interface ProductRepository {
    *
    * その `githubId` を結んでいる、消したプロダクトも含むすべてのプロダクトの行を、1つの文で書き換える。ID と、結んだプロダクトは変えない。
    * 着手の前の確かめが、改名に気づいたときに呼ぶ。
+   *
+   * @param entry 書き換えた入口。設定の履歴に書く。
    */
-  renameExtension(githubId: string, fullName: string): void;
+  renameExtension(
+    githubId: string,
+    fullName: string,
+    entry: SettingChangeEntry,
+  ): void;
 
   /** 消したプロダクトのものも含めて、すべてのプロダクトの拡張リポジトリを返す。作業するリポジトリの候補から除くために使う。 */
   listExtensionRepositories(): readonly RepositoryOwner[];

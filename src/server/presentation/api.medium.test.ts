@@ -228,9 +228,14 @@ beforeEach(() => {
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
-  const productRepository = createSqliteProductRepository(db);
+  const productRepository = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   const runRepository = createSqliteRunRepository(db);
-  const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const settingsRepository = createSqliteFactorySettingsRepository(db, {
+    clock: systemClock,
+  });
   const changeRequestRepository = createSqliteChangeRequestRepository(db);
   const github: GithubRepositories = {
     listViewerRepositories: async () => {
@@ -396,7 +401,9 @@ beforeEach(() => {
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
       reviewLinks,
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({
@@ -581,7 +588,9 @@ beforeEach(() => {
       runDesigns: createSqliteRunDesignRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
       clock: systemClock,
