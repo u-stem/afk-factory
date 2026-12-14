@@ -23,6 +23,7 @@ import {
   reviewFindingHandoffs,
   reviewHandoffs,
   runs,
+  runSessions,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -84,6 +85,22 @@ describe("schema", () => {
           ),
         ),
     ).toEqual([["origin_run_id"], ["continues_run_id"]]);
+  });
+
+  test("refers to the runs from the extra agent sessions", () => {
+    const { foreignKeys } = getTableConfig(runSessions);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("keys the extra agent sessions by the run and the role, the run first", () => {
+    const { primaryKeys } = getTableConfig(runSessions);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["run_id", "role"]]);
   });
 
   test("refers to the work items from the improvement proposals", () => {

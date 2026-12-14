@@ -35,6 +35,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { createFakeRunSessions } from "@/server/application/run-work-item-context.test-support";
 import {
   continuationPrompt,
   CONTINUE_PROMPT,
@@ -506,6 +507,7 @@ function setUp(options: Options = {}) {
       listByWorkItem: () => [],
       targetShas: () => [],
     },
+    runSessions: createFakeRunSessions(),
     inputRequests: {
       findByContinuationRunId: (id) =>
         options.stop?.continuationRunId === id ? options.stop : undefined,

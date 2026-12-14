@@ -278,6 +278,31 @@ export const runs = sqliteTable(
   ],
 );
 
+// 実行が、主のセッションのほかに持つセッション。実行ごとに、役割ごとに1行を持つ。
+// 主のセッションは、この表に入れず、実行の行(`runs.session_id`)が持つ。実行の費用(`runs.cost_usd`)と動いた時間(`runs.active_ms`)は、この表の分も含む合計である。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runSessions = sqliteTable(
+  "run_sessions",
+  {
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // セッションの役割。値は domain が決め(`SECONDARY_SESSION_ROLES`)、CHECK を付けない(同上)。
+    role: text("role").notNull(),
+    // 起動時に知らされたセッションの ID。知らされる前に終わった起動だけなら NULL。
+    sessionId: text("session_id"),
+    // セッションの費用の合計(米ドル)。最後に知らされた値で、足さずに置き換える。
+    costUsd: real("cost_usd").notNull(),
+    // このセッションの起動に使った時間の合計(ミリ秒)。
+    activeMs: integer("active_ms").notNull(),
+  },
+  (table) => [
+    // 実行ごとに、役割ごとに1つ。外部キーの子の列(run_id)が先頭なので、実行ごとの読み出しと完全に消すときの確かめが、表を総なめにしない。
+    primaryKey({ columns: [table.runId, table.role] }),
+  ],
+);
+
 // 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
 // 作業項目の状態の列は、今の値の写しとして残す。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

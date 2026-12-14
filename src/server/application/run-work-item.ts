@@ -6,7 +6,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
-import { createAgentSession } from "@/server/application/run-work-item-agent";
+import { createAgentSessions } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
   currentPhase,
@@ -665,7 +665,7 @@ async function openSession(
     review: prepared.review,
     record: extensions.record,
     usage: prepared.usage,
-    session: createAgentSession(deps, {
+    ...createAgentSessions(deps, {
       usage: prepared.usage,
       cwd: prepared.worktree,
       extensions,

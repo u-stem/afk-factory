@@ -42,6 +42,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { RunControl, RunStop } from "@/server/application/run-control";
@@ -53,6 +54,7 @@ import type { GitIdentity } from "@/server/domain/git-identity";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
@@ -62,6 +64,8 @@ export type RunWorkItemDeps = {
     RunRepository,
     "findById" | "update" | "lastPushedSha" | "targetShas" | "listByWorkItem"
   >;
+  /** 主のセッションのほかに持つセッションの、ID と費用と時間を、起動のたびに書き、再開で読む。 */
+  readonly runSessions: Pick<RunSessionRepository, "list" | "save">;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,
@@ -234,7 +238,7 @@ export class RunPaused extends Error {
 /** 完了したエージェントの起動の結果。 */
 type CompletedOutcome = Extract<AgentOutcome, { kind: "completed" }>;
 
-/** 1つの実行の中で、同じセッションを続けてエージェントを起動する。 */
+/** 1つのセッションの中で、同じセッションを続けてエージェントを起動する。 */
 export type AgentSession = {
   /**
    * 許した道具で作業させる。2回目からは、前のセッションを続ける。
@@ -268,24 +272,65 @@ export type AgentSession = {
 };
 
 /**
- * 1つの実行の金額と動いた時間を数え、実行に書く。
+ * セッション1つ分の、金額と時間の上限の残りと、続けるセッションの ID。
  *
- * 動いた時間には、エージェントの時間と、setup と checks のコマンドの時間を数える。
+ * 数えた値は、実行の合計(`runs.cost_usd` と `runs.active_ms`)に入る。
  */
-export type RunUsage = {
-  /** 金額の上限の残り(米ドル)。残りがなければ `budget_exceeded` の `RunFailure` を投げる。 */
+export type SessionUsage = {
+  /**
+   * 金額の上限の残り(米ドル)。残りがなければ `budget_exceeded` の `RunFailure` を投げる。
+   *
+   * 実行の合計(全セッションの合計)から数える。セッションに上限(`SessionCap`)があれば、その残りと小さいほうを返す。
+   */
   budgetLeft(): number;
-  /** 時間の上限の残り(ミリ秒)。残りがなければ `time_exceeded` の `RunFailure` を投げる。 */
+  /**
+   * 時間の上限の残り(ミリ秒)。残りがなければ `time_exceeded` の `RunFailure` を投げる。
+   *
+   * 実行の合計から数える。セッションに上限があれば、その残りと小さいほうを返す。
+   */
   timeLeft(): number;
   /** 続けるセッションの ID。まだなければ null。 */
   sessionId(): string | null;
-  /** セッションの ID を、受けた時点で実行に書く。起動が終わるのを待たないため。 */
+  /** セッションの ID を、受けた時点で書く。起動が終わるのを待たないため。 */
   recordSession(sessionId: string): void;
-  /** エージェントの起動1回の分を数える。金額はセッションの合計なので、足さずに置き換える。 */
+  /** エージェントの起動1回の分を数える。金額はセッションの合計なので、足さずにそのセッションの分を置き換える。 */
   addAgent(outcome: {
     readonly totalCostUsd: number | null;
     readonly durationMs: number;
   }): void;
+};
+
+/**
+ * 主のセッションのほかに持つセッションの、金額と時間の上限。
+ *
+ * 実行の上限の内側で、そのセッションだけに掛ける。省いた欄は、実行の上限だけが効く。
+ */
+export type SessionCap = {
+  /** そのセッションの費用の合計の上限(米ドル)。 */
+  readonly budgetUsd?: number;
+  /** そのセッションの起動に使える時間の合計の上限(ミリ秒)。 */
+  readonly timeMs?: number;
+};
+
+/**
+ * 1つの実行の金額と動いた時間を数え、実行に書く。
+ *
+ * 動いた時間には、エージェントの時間と、setup と checks のコマンドの時間を数える。
+ * 自身は、実行の主のセッションの分を数える。主のセッションのほかのセッションは `openSession` で開く。
+ */
+export type RunUsage = SessionUsage & {
+  /**
+   * 主のセッションのほかに持つセッションの、金額と時間を数えるものを開く。
+   *
+   * 実行の費用と動いた時間は、主のセッションと、このセッションの分の合計になる。
+   * 続けるセッションの ID は、このセッションが持ち、主のセッションの ID(`sessionId`)を変えない。
+   * 同じ実行の同じ役割は、1つのセッションである。再開した実行は、前のセッションの ID と費用と時間を引き継ぐ。
+   *
+   * @param role セッションの役割。
+   * @param cap このセッションだけの上限。省くと、実行の上限だけが効く。
+   * @returns そのセッションの金額と時間を数えるもの。
+   */
+  openSession(role: SecondarySessionRole, cap?: SessionCap): SessionUsage;
   /**
    * worktree の中でコマンドを1つ流し、かかった時間を数える。
    *
@@ -377,7 +422,20 @@ export type RunContext = {
   /** 渡した拡張の記録。 */
   readonly record: MergedExtensions["record"];
   readonly usage: RunUsage;
+  /** 主のセッション。実行の最初の起動から、続きの起動まで、同じセッションを続ける。 */
   readonly session: AgentSession;
+  /**
+   * 主のセッションのほかに、役割を持つセッションを開く。
+   *
+   * 主のセッションの文脈を持たない、新しいセッションで始める。再開した実行は、同じ役割の前のセッションを続ける。
+   * 費用と時間は、実行の合計に入り、実行の上限が効く。主のセッションの ID(`usage.sessionId()`)は変えない。
+   * 最後の文は、入力待ちの止まりに残さない(`onWorkCompleted`)。読んだ場所の確かめも、書かない。
+   *
+   * @param role セッションの役割。
+   * @param cap このセッションだけの上限。省くと、実行の上限だけが効く。
+   * @returns 呼ぶたびに、同じセッションを続けるもの。
+   */
+  secondarySession(role: SecondarySessionRole, cap?: SessionCap): AgentSession;
   readonly stop: RunStop;
 };
 

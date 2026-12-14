@@ -52,6 +52,7 @@ import {
   reviewHandoffs,
   runCleanups,
   runs,
+  runSessions,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -581,6 +582,10 @@ export function createSqliteWorkItemRepository(
                   .where(inArray(runs.workItemId, expiredIds)),
               ),
             )
+            .run();
+          // 主のセッションのほかに持つセッションは、実行を指すので、実行より先に消す。
+          tx.delete(runSessions)
+            .where(inArray(runSessions.runId, purgedRunIds))
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
           // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。

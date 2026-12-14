@@ -180,6 +180,7 @@ import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-r
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
@@ -681,6 +682,7 @@ const agentRunner = createClaudeRunner({
 const extensionStore = createExtensionStore();
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
+  runSessions: createSqliteRunSessionRepository(db),
   workItems: repository,
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
