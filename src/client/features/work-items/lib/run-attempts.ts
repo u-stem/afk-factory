@@ -18,7 +18,7 @@ import {
   REVIEW_POST_LABEL,
   reviewPostFacts,
 } from "@/shared/review-post-text";
-import { FAILURE_LABELS, isStopRun } from "@/shared/run-labels";
+import { failureText, isStopRun } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
 export const QUEUED_ATTEMPT_ID = "queued";
@@ -273,7 +273,10 @@ export type AttemptFailure = {
  * @returns 出すもの。失敗していない回と、出すものが何もない回は undefined(中身の箱ごと出さず、空の余白を残さないため)。
  */
 export function attemptFailureOf(
-  run: Pick<Run, "result" | "failureKind" | "failedCheck" | "failureDetail">,
+  run: Pick<
+    Run,
+    "result" | "phase" | "failureKind" | "failedCheck" | "failureDetail"
+  >,
   newest: boolean,
   itemStatus: WorkItemStatus,
 ): AttemptFailure | undefined {
@@ -282,7 +285,7 @@ export function attemptFailureOf(
     run.failureKind === null ||
     (newest && (itemStatus === "failed" || itemStatus === "awaiting_input"))
       ? undefined
-      : FAILURE_LABELS[run.failureKind];
+      : failureText({ failureKind: run.failureKind, phase: run.phase });
   const output = failureOutput(run);
   if (reason === undefined && run.failedCheck === null && output === null) {
     return undefined;

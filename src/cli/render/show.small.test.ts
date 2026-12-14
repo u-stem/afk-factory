@@ -1706,6 +1706,18 @@ describe("renderDetail", () => {
     expect(lines.at(-1)).not.toContain("修正");
   });
 
+  test("says that the design ran out of the limit under the run", () => {
+    const failed = run({
+      result: "failed",
+      phase: "designing",
+      failureKind: "budget_exceeded",
+    });
+
+    const lines = show(detail({ status: "failed" }), [failed], [], PLAIN);
+
+    expect(lines.join("\n")).toContain("設計の段階で、金額の上限に達しました");
+  });
+
   test("colors a failed result in red and dims the secondary text", () => {
     const item = detail({ status: "failed" });
     const failed = run({ result: "failed", failureKind: "time_exceeded" });

@@ -67,7 +67,7 @@ import { riskLine } from "@/shared/risk-tier-text";
 import {
   confidenceLabelText,
   doneReasonText,
-  FAILURE_LABELS,
+  failureText,
   isStopRun,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
@@ -645,7 +645,9 @@ function designLines(
 
 // 回の下に添える、失敗や一時停止の理由。
 function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
-  if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
+  if (run.failureKind !== null) {
+    return failureText({ failureKind: run.failureKind, phase: run.phase });
+  }
   return pauseText(run, env);
 }
 

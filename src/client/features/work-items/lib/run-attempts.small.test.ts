@@ -387,6 +387,7 @@ describe("attemptFigures", () => {
 describe("attemptFailureOf", () => {
   const FAILED = {
     result: "failed" as const,
+    phase: "verifying" as const,
     failureKind: "checks_failed" as const,
     failedCheck: "test",
     failureDetail: "check test failed:\nexpected 1\n",
@@ -440,6 +441,7 @@ describe("attemptFailureOf", () => {
       attemptFailureOf(
         {
           result: "failed",
+          phase: "verifying",
           failureKind: "time_exceeded",
           failedCheck: null,
           failureDetail: null,
@@ -453,6 +455,7 @@ describe("attemptFailureOf", () => {
   describe("an attempt that made no commits", () => {
     const NO_COMMITS = {
       result: "failed" as const,
+      phase: "implementing" as const,
       failureKind: "no_commits" as const,
       failedCheck: null,
       failureDetail: "the agent made no commits",
@@ -475,6 +478,44 @@ describe("attemptFailureOf", () => {
         output: null,
       });
     });
+  });
+
+  test.each([
+    ["budget_exceeded", "設計の段階で、金額の上限に達しました"],
+    ["time_exceeded", "設計の段階で、時間の上限に達しました"],
+  ] as const)(
+    "says that the design ran out of the limit (%s)",
+    (failureKind, text) => {
+      expect(
+        attemptFailureOf(
+          {
+            result: "failed",
+            phase: "designing",
+            failureKind,
+            failedCheck: null,
+            failureDetail: "boom",
+          },
+          false,
+          "failed",
+        )?.reason,
+      ).toBe(text);
+    },
+  );
+
+  test("keeps the sentence of the failure kind for another failure of the design", () => {
+    expect(
+      attemptFailureOf(
+        {
+          result: "failed",
+          phase: "designing",
+          failureKind: "no_design",
+          failedCheck: null,
+          failureDetail: "boom",
+        },
+        false,
+        "failed",
+      )?.reason,
+    ).toBe("設計をエージェントが書きませんでした");
   });
 
   test("gives nothing for an attempt that did not fail", () => {

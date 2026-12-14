@@ -63,6 +63,35 @@ export const FAILURE_LABELS = FAILURE_TEXTS satisfies Record<
   string
 >;
 
+// 設計の段階で上限に達した実行の、失敗の理由の文。失敗の種類は、実行の上限と同じで、どの段階の上限かは、止まった段階で分かる。
+const DESIGN_LIMIT_LABELS = {
+  budget_exceeded: "設計の段階で、金額の上限に達しました",
+  time_exceeded: "設計の段階で、時間の上限に達しました",
+} as const satisfies Partial<Record<FailureKind, string>>;
+
+/**
+ * 失敗した実行の、理由の文を答える。
+ *
+ * 失敗の種類の文(`FAILURE_LABELS`)を使う。ただし、設計の段階で止まった、金額か時間の上限の失敗は、設計の段階で上限に達したと言う。
+ * 実行の上限と同じ失敗の種類を使うので、段階を見ないと、どの段階で足りなかったかが伝わらないため。
+ *
+ * @param run 失敗した実行の、失敗の種類と、止まった段階。
+ */
+export function failureText(run: {
+  readonly failureKind: FailureKind;
+  readonly phase: RunPhase;
+}): string {
+  if (run.phase === "designing") {
+    if (run.failureKind === "budget_exceeded") {
+      return DESIGN_LIMIT_LABELS.budget_exceeded;
+    }
+    if (run.failureKind === "time_exceeded") {
+      return DESIGN_LIMIT_LABELS.time_exceeded;
+    }
+  }
+  return FAILURE_LABELS[run.failureKind];
+}
+
 /**
  * 一時停止の理由の文。出す場所と添えるものは `pauseText` が決める。
  * 利用者が止めた一時停止には、文を持たない。止めた本人には、言わなくても分かるため。
@@ -660,7 +689,7 @@ export function stallReasonText(
     case "failed":
       return run === null || run.failureKind === null
         ? undefined
-        : FAILURE_LABELS[run.failureKind];
+        : failureText({ failureKind: run.failureKind, phase: run.phase });
     case "awaiting_input": {
       const blocked = startBlockerText(item);
       if (blocked !== undefined) return blocked;
@@ -669,7 +698,7 @@ export function stallReasonText(
       }
       return run === null || run.failureKind === null
         ? undefined
-        : FAILURE_LABELS[run.failureKind];
+        : failureText({ failureKind: run.failureKind, phase: run.phase });
     }
     case "paused": {
       const blocked = startBlockerText(item);

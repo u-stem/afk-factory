@@ -22,7 +22,10 @@ import {
   setPhase,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
-import { designBeforeImplementing } from "@/server/application/run-work-item-design";
+import {
+  assertDesignAffordable,
+  designBeforeImplementing,
+} from "@/server/application/run-work-item-design";
 import {
   failureChanges,
   pinnedExtension,
@@ -199,6 +202,10 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
+  // 設計の段階を払えない設定なら、準備の仕事(複製、作業のフォルダ、setup)をする前に失敗にする。
+  if (patternHasStage(patternOfRun(run, flow.item.kind), "design")) {
+    assertDesignAffordable(flow);
+  }
   const worktree = workTreePath(deps.dirs, run.id);
   setPhase({ deps, run }, "preparing");
   // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。

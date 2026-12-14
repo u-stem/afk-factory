@@ -4545,6 +4545,53 @@ describe("createRunWorkItem", () => {
       expect([world.requests.length, designOf(world)]).toEqual([2, undefined]);
     });
 
+    describe("when the settings leave too little for the design", () => {
+      // 設定の最小の金額(0.5 米ドル)は、設計の予備(0.5 米ドル)に、設計の分が残らない。
+      const SMALL_BUDGET = { ...FIRST, settings: { budgetUsd: 0.5 } };
+      // 設定の最小の時間(5 分)も、設計の予備(5 分)に、設計の分が残らない。
+      const SMALL_TIME = { ...FIRST, settings: { timeLimitMinutes: 5 } };
+
+      test.each([
+        ["money", SMALL_BUDGET, "budget_exceeded"],
+        ["time", SMALL_TIME, "time_exceeded"],
+      ] as const)(
+        "fails with the failure of the limit before the preparation when the run keeps too little %s",
+        async (_name, options, kind) => {
+          const world = setUp(options);
+
+          await world.start();
+
+          expect([world.latest().failureKind, world.syncs]).toEqual([kind, []]);
+        },
+      );
+
+      test("writes the designing phase before it fails", async () => {
+        const world = setUp(SMALL_BUDGET);
+
+        await world.start();
+
+        expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+          ["designing"],
+        );
+      });
+
+      test("does not start the agent", async () => {
+        const world = setUp(SMALL_BUDGET);
+
+        await world.start();
+
+        expect(world.requests).toEqual([]);
+      });
+
+      test("prepares an item of the default pattern as usual", async () => {
+        const world = setUp({ settings: { budgetUsd: 0.5 } });
+
+        await world.start();
+
+        expect(world.syncs).toHaveLength(1);
+      });
+    });
+
     test("fails the run when the agent writes no valid design twice", async () => {
       const world = setUp({
         ...FIRST,
