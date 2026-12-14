@@ -52,6 +52,10 @@ type Options = {
   latest?: Date | null;
   candidates?: readonly AuditCandidate[];
   evidence?: AuditEvidence | undefined;
+  /** 実行の ID ごとの記録。`throw` は、読むと例外になる。ないものは `evidence` に従う。 */
+  evidenceOf?: Readonly<Record<string, AuditEvidence | undefined | "throw">>;
+  /** 保存先が、書く前の読み直しで、足してはいけないと答える。 */
+  refused?: boolean;
   /** 登録しているリポジトリ。省くと、プロダクトの `acme/web`。 */
   registered?: readonly string[];
   product?: Product | undefined;
@@ -65,6 +69,7 @@ function setUp(options: Options = {}) {
   const sinceRead: number[] = [];
   const logs: string[] = [];
   const errors: unknown[] = [];
+  const tried: string[] = [];
   let counter = 0;
   let stopped = options.stopped === true;
   let reads = 0;
@@ -75,10 +80,23 @@ function setUp(options: Options = {}) {
       if (options.readError !== undefined) throw options.readError;
       return options.candidates ?? [CANDIDATE];
     },
-    readEvidence: () => ("evidence" in options ? options.evidence : EVIDENCE),
+    readEvidence: (candidate) => {
+      tried.push(candidate.runId);
+      const answer = options.evidenceOf?.[candidate.runId];
+      if (answer === "throw") throw new Error("unreadable");
+      if (
+        options.evidenceOf !== undefined &&
+        candidate.runId in options.evidenceOf
+      ) {
+        return answer;
+      }
+      return "evidence" in options ? options.evidence : EVIDENCE;
+    },
     latestAddedAt: () => options.latest ?? null,
     add: (input) => {
+      if (options.refused === true) return false;
       added.push(input);
+      return true;
     },
   };
   const run = createAddMergedAudit({
@@ -120,7 +138,7 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { run, added, sinceRead, logs, errors, reads: () => reads };
+  return { run, added, sinceRead, logs, errors, tried, reads: () => reads };
 }
 
 describe("createAddMergedAudit", () => {
@@ -168,7 +186,7 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(added[0]?.item.description).toContain(
-      "<audit-original-title-id-1>\nAdd a search box\n</audit-original-title-id-1>",
+      "```\n<audit-original-title-id-1>\nAdd a search box\n</audit-original-title-id-1>\n```",
     );
   });
 
@@ -287,6 +305,104 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(added).toEqual([]);
+  });
+
+  function candidates(...ids: string[]): AuditCandidate[] {
+    return ids.map((runId, index) => ({
+      ...CANDIDATE,
+      runId,
+      prNumber: 10 + index,
+      // 先に挙げたものほど、新しい。
+      mergedAt: new Date(CANDIDATE.mergedAt.getTime() - index * 1000),
+    }));
+  }
+
+  test("tries the next candidate when the records of the first are gone", async () => {
+    const { run, added } = setUp({
+      candidates: candidates("a", "b"),
+      evidenceOf: { a: undefined },
+    });
+
+    await run();
+
+    expect(added.map((entry) => entry.audit)).toEqual([
+      { runId: "b", mergeCommitSha: CANDIDATE.mergeCommitSha },
+    ]);
+  });
+
+  test("tries the next candidate when the records of the first cannot be read", async () => {
+    const { run, added, errors } = setUp({
+      candidates: candidates("a", "b"),
+      evidenceOf: { a: "throw" },
+    });
+
+    await run();
+
+    expect([added.length, errors.length]).toEqual([1, 1]);
+  });
+
+  test("tries the next candidate when the first does not fit the rules of an item", async () => {
+    const { run, tried } = setUp({
+      candidates: candidates("a", "b"),
+      product: undefined,
+    });
+
+    await run();
+
+    expect(tried).toEqual(["a", "b"]);
+  });
+
+  test("stops after the largest number of tries", async () => {
+    const { run, tried } = setUp({
+      candidates: candidates("a", "b", "c", "d", "e"),
+      evidence: undefined,
+    });
+
+    await run();
+
+    expect(tried).toEqual(["a", "b", "c"]);
+  });
+
+  test("ends the round once an audit was added", async () => {
+    const { run, tried } = setUp({ candidates: candidates("a", "b") });
+
+    await run();
+
+    expect(tried).toEqual(["a"]);
+  });
+
+  test("ends the round without trying more when the store refuses to add", async () => {
+    const { run, tried, logs } = setUp({
+      candidates: candidates("a", "b"),
+      refused: true,
+    });
+
+    await run();
+
+    expect([tried, logs]).toEqual([
+      ["a"],
+      ["Skipped the audit of acme/web#10: another audit was added first"],
+    ]);
+  });
+
+  test("says in the log that the time of the last audit is later than now", async () => {
+    const { run, logs } = setUp({ latest: new Date(NOW.getTime() + 1000) });
+
+    await run();
+
+    expect(logs).toEqual([
+      "Skipped the audit: the time of the last audit is later than now",
+    ]);
+  });
+
+  test("says nothing in the log when an audit is not due yet", async () => {
+    const { run, logs } = setUp({
+      latest: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
+    });
+
+    await run();
+
+    expect(logs).toEqual([]);
   });
 
   test("passes an error to the handler and ends the round", async () => {

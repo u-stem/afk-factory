@@ -59,7 +59,12 @@ export interface MergedAuditStore {
    * 途中で止まっても、記録のない監査の項目が残らない。
    * 記録の `createdAt` は、作業項目の登録日時と同じにする。
    *
+   * 書く前に、同じトランザクションの中で、足してよいかを読み直す(`mayAudit`)。
+   * 終わっていない監査の数と、前の監査の時刻は、作業項目の登録日時を今として確かめる。
+   * 読んでから書くまでの間に、別の書き込みが入っても、上限を超えない。
+   *
    * @param input 足す作業項目(状態と入口は決めてある)と、見直す PR。
+   * @returns 足したか。足してはいけない状態に変わっていたときは、何も書かずに false。
    */
-  add(input: { readonly item: NewWorkItem; readonly audit: NewAudit }): void;
+  add(input: { readonly item: NewWorkItem; readonly audit: NewAudit }): boolean;
 }

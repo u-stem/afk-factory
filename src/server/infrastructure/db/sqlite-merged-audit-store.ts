@@ -6,15 +6,22 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
+  notInArray,
   type SQL,
   sql,
 } from "drizzle-orm";
 
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
 import { entryKindsAnswering } from "@/server/domain/change-request";
-import { type AuditCandidate, highestRisk } from "@/server/domain/merged-audit";
+import {
+  type AuditCandidate,
+  highestRisk,
+  mayAudit,
+} from "@/server/domain/merged-audit";
 import { isPostMergeCi } from "@/server/domain/post-merge";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
+import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   audits,
@@ -32,6 +39,9 @@ import { parseStoredRisk } from "@/server/infrastructure/risk-assessment";
 
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
 const PR_MERGED = "pr_merged";
+
+// 監査の作業項目の、追加元。値は domain が決める(`WorkItemSource`)。
+const AUDIT = "audit";
 
 // 指摘を、元の項目の修正に渡した判断。値は domain が決める(`HandoffOutcome`)。
 const HANDED_OFF = "handed_off";
@@ -124,10 +134,7 @@ export function createSqliteMergedAuditStore(
         .orderBy(desc(workItemStatusChanges.changedAt), runs.id)
         .all();
       // 同じ実行に、マージの履歴が2行あっても、1つとして返す。
-      const unique = rows.filter(
-        (row, index) =>
-          rows.findIndex((other) => other.runId === row.runId) === index,
-      );
+      const unique = [...new Map(rows.map((row) => [row.runId, row])).values()];
       const revisions = revisionRisks(unique.map((row) => row.runId));
       return unique.map(
         ({ riskTier, riskReasons, ...row }): AuditCandidate => ({
@@ -223,8 +230,37 @@ export function createSqliteMergedAuditStore(
     add({ item, audit }) {
       // 作業項目と記録は、1つのトランザクションで書く。記録のない監査の項目が残ると、1日の数と、同じ PR を2度見ないことの確かめが、効かなくなるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
-      db.transaction(
+      // 終わっていない監査の数と、前の監査の時刻は、書く前に、同じトランザクションの中で読み直す。読んでから書くまでの間に、別の書き込みが入っても、上限を超えないため。
+      return db.transaction(
         (tx) => {
+          const open = tx
+            .select({ total: count() })
+            .from(workItems)
+            .where(
+              and(
+                eq(workItems.source, AUDIT),
+                isNull(workItems.deletedAt),
+                notInArray(workItems.status, [...FINISHED_WORK_ITEM_STATUSES]),
+              ),
+            )
+            .all()
+            .reduce((sum, row) => sum + row.total, 0);
+          const latest =
+            tx
+              .select({ createdAt: audits.createdAt })
+              .from(audits)
+              .orderBy(desc(audits.createdAt))
+              .limit(1)
+              .get()?.createdAt ?? null;
+          if (
+            !mayAudit({
+              openCount: open,
+              latestAddedAt: latest,
+              now: item.createdAt,
+            })
+          ) {
+            return false;
+          }
           insertWorkItem(tx, item);
           tx.insert(audits)
             .values({
@@ -234,6 +270,7 @@ export function createSqliteMergedAuditStore(
               createdAt: item.createdAt,
             })
             .run();
+          return true;
         },
         { behavior: "immediate" },
       );

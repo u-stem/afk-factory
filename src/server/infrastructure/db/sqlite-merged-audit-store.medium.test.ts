@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import { AUDIT_MIN_INTERVAL_MS } from "@/server/domain/merged-audit";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -132,8 +133,8 @@ function addStatusChange(runId: string, reason: string, at: Date) {
 }
 
 // 監査の項目を足す。見直す PR は、実行の ID で指す。
-function addAudit(id: string, runId: string, at: Date = MERGED_AT) {
-  store().add({
+function addAudit(id: string, runId: string, at: Date = MERGED_AT): boolean {
+  return store().add({
     item: newItem(id, {
       kind: "investigation",
       source: "audit",
@@ -141,6 +142,16 @@ function addAudit(id: string, runId: string, at: Date = MERGED_AT) {
       updatedAt: at,
     }),
     audit: { runId, mergeCommitSha: SHA },
+  });
+}
+
+// 監査の項目を、完了にする。
+function finishAudit(id: string) {
+  createSqliteWorkItemRepository(db).finish(id, "todo", "done", {
+    at: MERGED_AT,
+    actor: "human",
+    reason: "confirmed",
+    runId: null,
   });
 }
 
@@ -524,8 +535,9 @@ describe("latestAddedAt", () => {
   test("returns the time of the newest audit", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addMerge("run-2", { merged: MERGED_AT });
-    const newer = new Date(MERGED_AT.getTime() + 1000);
+    const newer = new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS);
     addAudit("audit-1", "run-1");
+    finishAudit("audit-1");
     addAudit("audit-2", "run-2", newer);
 
     expect(store().latestAddedAt()).toEqual(newer);
@@ -563,11 +575,89 @@ describe("add", () => {
     ).toEqual([["audit-1", "run-1", SHA, MERGED_AT.getTime()]]);
   });
 
+  test("returns true for an audit that was added", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+
+    expect(addAudit("audit-1", "run-1")).toBe(true);
+  });
+
   test("refuses a second audit of the same pull request", () => {
     addMerge("run-1", { merged: MERGED_AT });
     addAudit("audit-1", "run-1");
+    finishAudit("audit-1");
 
-    expect(() => addAudit("audit-2", "run-1")).toThrow();
+    expect(() =>
+      addAudit(
+        "audit-2",
+        "run-1",
+        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+      ),
+    ).toThrow();
+  });
+
+  test("returns false and writes nothing while an audit is not finished", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+
+    expect([
+      addAudit(
+        "audit-2",
+        "run-2",
+        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+      ),
+      db.values(sql`SELECT work_item_id FROM audits`),
+    ]).toEqual([false, [["audit-1"]]]);
+  });
+
+  test("returns false within the interval of the last audit, even when it was finished", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    finishAudit("audit-1");
+
+    expect(
+      addAudit(
+        "audit-2",
+        "run-2",
+        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS - 1),
+      ),
+    ).toBe(false);
+  });
+
+  test("leaves no item behind when it returns false", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    addAudit("audit-2", "run-2");
+
+    expect(
+      db.values(sql`SELECT id FROM work_items WHERE id = 'audit-2'`),
+    ).toEqual([]);
+  });
+
+  test("does not count a deleted audit as unfinished", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    addMerge("run-2", { merged: MERGED_AT });
+    addAudit("audit-1", "run-1");
+    createSqliteWorkItemRepository(db).markDeleted("audit-1", MERGED_AT);
+
+    expect(
+      addAudit(
+        "audit-2",
+        "run-2",
+        new Date(MERGED_AT.getTime() + AUDIT_MIN_INTERVAL_MS),
+      ),
+    ).toBe(true);
+  });
+
+  test("counts only audits as unfinished", () => {
+    addMerge("run-1", { merged: MERGED_AT });
+    createSqliteWorkItemRepository(db).add(
+      newItem("other", { kind: "investigation", source: "ui" }),
+    );
+
+    expect(addAudit("audit-1", "run-1")).toBe(true);
   });
 
   test("leaves no item behind when the record cannot be written", () => {
