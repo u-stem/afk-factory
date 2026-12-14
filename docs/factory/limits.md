@@ -1614,7 +1614,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 
 - ファクトリーは、人の出番になるものを、状態の API（`GET /api/factory`）の `attention` で返す
   - 人が何かをしないと進まないものが、ほとんどである
-  - 例外は、元の Issue の変化（`issue_changed`）である
+  - 例外は、元の Issue の変化（`issue_changed`）と、マージの後の問題（`post_merge_problem`）である
     - 何も止まっていないが、人は気づく必要がある
   - 画面は、これを元にブラウザの通知を出す
     - 画面の決まりは [docs/ui/principles.md](../ui/principles.md) の「通知」にある
@@ -1643,6 +1643,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 | `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
 | `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |
 | `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）    | `review_reported:<実行の ID>`          |
+| `post_merge_problem`       | マージした PR の、マージの後の CI が失敗したか、マージが revert されて、確認済みにしていない      | `post_merge:<実行の ID>:<問題>`        |
 | `issue_changed`            | 終わっていない項目の、元の Issue の変化を、確認済みにしていない                                   | `issue_changed:<項目の ID>:<起点>`     |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
@@ -1821,6 +1822,39 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 渡した指摘の修正かその後の再レビューを待っている間は、現れない
     - 待っているかの決め方は、[pipeline.md](./pipeline.md) の「指摘ごとの状態と、人の出番」にある
   - 結果の文は、通知にも、状態の API にも、MCP の入口にも出さない
+
+- `post_merge_problem` の対象は、次の3つを満たす実行である
+  - マージのコミットを持つ、PR を作った実行である
+  - マージの後の CI の結果が `failed` か、revert を見つけた時刻がある
+    - 見つけ方は、[pipeline.md](./pipeline.md) の「マージの後の見張り」にある
+    - 成功、CI がないこと、まだ決まっていないことは、知らせない
+  - 確認済みにしていない
+    - 印は、`runs.post_merge_seen_at` である
+- `post_merge_problem` は、1つの実行に1件である
+  - CI の失敗と revert の両方が起きても、1件にする
+  - 題は、起きたことを言う
+    - 例は、「マージの後の CI が失敗しました」「マージが revert されました」である
+    - 両方のときは、「マージの後の CI が失敗し、マージが revert されました」である
+  - 完了の項目の PR が対象で、項目が完了でも現れる
+  - 削除の印がある項目は、現れない
+  - 並びは、`issue_changed` の前に置く
+- `post_merge_problem` は、確認済みにするまで、現れ続ける
+  - 画面の「確認済みにする」か、`afkctl mark-merge-seen` で、現れなくなる
+  - 確認済みにした後に、別の問題が増えれば、また現れる
+    - 例は、CI の失敗を確認済みにした後に、revert を見つけたときである
+    - 確認済みの印は、新しい問題を書くときに外す（`recordCi` の `failed` と `recordRevert`）
+- `post_merge_problem` の `key` は、PR を作った実行の ID と、起きた問題で決める
+  - 問題は、`ci_failed`、`reverted`、`both` のどれかである
+  - 確認済みにするまでの間は、`key` が変わらず、通知し直さない
+  - 確認済みにした後に別の問題が増えると、問題が変わるので、`key` も変わる
+    - 画面が、現れなくなったことを見ていなくても、通知する
+- `post_merge_problem` には、次の2つだけを添える
+  - 項目の名前
+  - 起きた問題（`problem`）
+  - revert を見つけたコミットのメッセージは、載せない
+    - 外から来た文を、通知にも、状態の API にも、MCP の入口にも出さないため
+  - 行き先は、項目の「状況」のタブである
+- `post_merge_problem` の対象は、状態の API を読むたびに、1回の問い合わせで調べる
 
 - `issue_changed` の対象は、次の3つを満たす項目である
   - Issue から足した項目である

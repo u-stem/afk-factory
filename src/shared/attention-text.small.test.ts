@@ -242,6 +242,42 @@ describe("attentionText", () => {
       "元の Issue の本文が編集され、新しいコメントが 2 件あります",
       "検索を足す",
     ],
+    [
+      "a failed CI after the merge",
+      {
+        key: "a",
+        kind: "post_merge_problem",
+        workItemId: "w",
+        title: "検索を足す",
+        problem: "ci_failed",
+      },
+      "マージの後の CI が失敗しました",
+      "検索を足す",
+    ],
+    [
+      "a merge that was reverted",
+      {
+        key: "a",
+        kind: "post_merge_problem",
+        workItemId: "w",
+        title: "検索を足す",
+        problem: "reverted",
+      },
+      "マージが revert されました",
+      "検索を足す",
+    ],
+    [
+      "a merge whose CI failed and that was reverted",
+      {
+        key: "a",
+        kind: "post_merge_problem",
+        workItemId: "w",
+        title: "検索を足す",
+        problem: "both",
+      },
+      "マージの後の CI が失敗し、マージが revert されました",
+      "検索を足す",
+    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });
@@ -287,6 +323,7 @@ describe("ATTENTION_CONDITIONS", () => {
       "pull_request_conflicting",
       "investigation_reported",
       "review_reported",
+      "post_merge_problem",
       "issue_changed",
     ]);
   });

@@ -19,6 +19,7 @@ import type {
 } from "@/server/application/ports/factory-status";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
+import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import type {
@@ -190,6 +191,8 @@ export function createGetFactory(deps: {
   readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   /** 元の Issue の変化。知らせる変化を持つ項目を、人の出番にするために、1回でまとめて読む。 */
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
+  /** マージの後の問題。確認済みにしていない問題を、人の出番にするために読む。 */
+  readonly postMerge: Pick<PostMergeWatchStore, "listUnseenProblems">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** PR の取り込みの、次に鳴る時刻。 */
@@ -424,6 +427,7 @@ export function createGetFactory(deps: {
           deps.issues,
           (id) => findById(id)?.status,
         ),
+        mergeProblems: deps.postMerge.listUnseenProblems(),
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
