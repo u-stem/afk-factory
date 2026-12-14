@@ -44,8 +44,8 @@ export type RepositoryRemoval =
  *
  * ファクトリーの範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。値が変わらなかった書き込みは、足さない。
  * 人の操作は、入口 `api` で足す。プロダクトとリポジトリの管理の入口は、画面の API だけである。
- * ファクトリー自身の書き込みは、入口 `factory` で足す。`purgeDeletedBefore` と `renameExtension` と、`recordRepositoryCheck` が消す重なった行である。
- * GitHub の ID と名前を書き戻すだけの確かめの結果は、足さない。
+ * ファクトリー自身の書き込みは、入口 `factory` で足す。`purgeDeletedBefore` と `renameExtension` である。
+ * 確かめの結果(`recordRepositoryCheck`)は、足さない。GitHub の ID と名前を書き戻し、重なった行を消すだけで、範囲は変わらないため。
  */
 export interface ProductRepository {
   /** プロダクトを追加する。生きているプロダクトと名前がぶつかれば、書かずに `name_taken` を返す。 */

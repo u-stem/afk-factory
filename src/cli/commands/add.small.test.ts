@@ -90,6 +90,47 @@ describe("afkctl add", () => {
     ).toMatchObject({ kind });
   });
 
+  test.each([
+    ["the API name", "design_first"],
+    ["the name on the screen", "設計から始める"],
+  ])("takes the pattern by %s", async (_case, text) => {
+    const result = await cli(["add", "t", "--pattern", text], routes());
+
+    expect(
+      result.calls.find((call) => call.method === "POST")?.body,
+    ).toMatchObject({ pattern: "design_first" });
+  });
+
+  test("sends no pattern when none is given", async () => {
+    const result = await cli(["add", "t"], routes());
+
+    expect(
+      result.calls.find((call) => call.method === "POST")?.body,
+    ).not.toHaveProperty("pattern");
+  });
+
+  test("lists the error of a pattern that the kind cannot choose", async () => {
+    const result = await cli(
+      ["add", "t", "--kind", "setup", "--pattern", "design_first"],
+      {
+        ...routes(),
+        "POST /api/work-items": json(
+          { errors: [{ field: "pattern", code: "invalid_value" }] },
+          400,
+        ),
+      },
+    );
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: 入力に誤りがあります。",
+        "  パターン: この種別では選べないパターンです。",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
   test("sends the id of the cause that is given by number", async () => {
     const result = await cli(
       ["add", "t", "--kind", "bug", "--caused-by", "12"],
@@ -352,6 +393,7 @@ describe("afkctl add", () => {
       "both a product and --no-product",
       ["add", "t", "--product", "ストア", "--no-product"],
     ],
+    ["an unknown pattern", ["add", "t", "--pattern", "fast"]],
     ["an unknown option", ["add", "t", "--bogus"]],
   ])("exits with 2 for %s", async (_case, argv) => {
     const result = await cli(argv, routes());

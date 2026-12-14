@@ -162,6 +162,7 @@ const FAILED_RUN: ListedRun = {
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  design: null,
   changeRequest: null,
 };
 
@@ -1121,6 +1122,15 @@ describe("tools/list", () => {
     },
   );
 
+  test.each(["add_work_item", "update_work_item", "check_work_item"])(
+    "does not offer the pattern in %s",
+    async (name) => {
+      const tool = (await listTools()).find((entry) => entry.name === name);
+
+      expect(tool?.inputSchema.properties).not.toHaveProperty("pattern");
+    },
+  );
+
   test("does not offer the cause in check_work_item", async () => {
     const tool = (await listTools()).find(
       (entry) => entry.name === "check_work_item",
@@ -1524,6 +1534,53 @@ describe("tools/call: the use case behind each tool", () => {
     expect(calls).toEqual([["addWorkItem", expect.anything(), "todo"]]);
   });
 
+  test("ignores a pattern sent to add_work_item", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "add_work_item", {
+      title: "Add it",
+      pattern: "design_first",
+    });
+
+    expect(calls).toEqual([
+      [
+        "addWorkItem",
+        {
+          title: "Add it",
+          kind: "feature",
+          description: "",
+          productId: null,
+          repository: null,
+          causedBy: null,
+        },
+        "todo",
+      ],
+    ]);
+  });
+
+  test("does not let update_work_item change the pattern", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "update_work_item", {
+      id: ID,
+      title: "New title",
+      pattern: "design_first",
+    });
+
+    expect(calls).toEqual([["updateWorkItem", ID, { title: "New title" }]]);
+  });
+
+  test("refuses an update_work_item that sends only the pattern", async () => {
+    const { useCases, calls } = fakeUseCases();
+
+    await callTool(useCases, "update_work_item", {
+      id: ID,
+      pattern: "design_first",
+    });
+
+    expect(calls).toEqual([]);
+  });
+
   test("ignores a source sent to add_work_item", async () => {
     const { useCases, calls } = fakeUseCases();
 
@@ -1737,6 +1794,18 @@ describe("tools/call: results", () => {
     );
   });
 
+  test("returns the pattern that a run started with", async () => {
+    const { useCases } = fakeUseCases({
+      listRuns: () => [{ ...FAILED_RUN, pattern: "design_first" }],
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent?.runs).toMatchObject([
+      { pattern: "design_first" },
+    ]);
+  });
+
   test("returns the item with its runs", async () => {
     const { useCases } = fakeUseCases({ listRuns: () => [FAILED_RUN] });
 
@@ -1757,6 +1826,7 @@ describe("tools/call: results", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        pattern: null,
         cause: null,
         defects: [],
         createdAt: "2026-12-01T09:00:00.123Z",
@@ -1786,9 +1856,11 @@ describe("tools/call: results", () => {
           changeSummary: null,
           risk: null,
           prePrReviews: [],
+          design: null,
           closeReason: null,
           prClosed: false,
           originRunId: null,
+          pattern: null,
           reviewPostState: null,
         },
       ],
@@ -1880,6 +1952,45 @@ describe("tools/call: results", () => {
       expect(JSON.stringify(result.structuredContent?.runs)).not.toContain(
         "headSha",
       );
+    });
+  });
+
+  describe("a run that wrote a design", () => {
+    const DESIGN = {
+      runId: "run-1",
+      summary: "SECRET summary",
+      approach: "SECRET approach",
+      files: ["SECRET/path.ts"],
+      openQuestions: ["SECRET question"],
+      digest: "d".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: STARTED_AT,
+    };
+
+    const designed = () =>
+      fakeUseCases({
+        listRuns: () => [{ ...FAILED_RUN, design: DESIGN }],
+      }).useCases;
+
+    test("returns that a design exists, with its cost and time", async () => {
+      const result = await callTool(designed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { costUsd: 0.5, activeMs: 4000 } },
+      ]);
+    });
+
+    test("returns none of the text that the agent wrote", async () => {
+      const result = await callTool(designed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    });
+
+    test("does not return the digest of the design", async () => {
+      const result = await callTool(designed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("d".repeat(64));
     });
   });
 

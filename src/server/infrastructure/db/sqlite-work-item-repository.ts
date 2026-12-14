@@ -52,6 +52,7 @@ import {
   reviewFindingHandoffs,
   reviewHandoffs,
   runCleanups,
+  runDesigns,
   runs,
   runSessions,
   workItems,
@@ -102,6 +103,7 @@ const ITEM_COLUMNS = {
   source: workItems.source,
   status: workItems.status,
   causedBy: workItems.causedByWorkItemId,
+  pattern: workItems.pattern,
   createdAt: workItems.createdAt,
   updatedAt: workItems.updatedAt,
   effectiveProductId: products.id,
@@ -279,6 +281,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       source: item.source,
       status: item.status,
       causedByWorkItemId: item.causedBy,
+      pattern: item.pattern ?? null,
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     })
@@ -394,6 +397,7 @@ export function createSqliteWorkItemRepository(
           productId: values.productId,
           repository: values.repository,
           causedByWorkItemId: values.causedBy,
+          pattern: values.pattern,
           updatedAt: values.updatedAt,
         })
         .where(and(eq(workItems.id, id), ALIVE))
@@ -590,6 +594,10 @@ export function createSqliteWorkItemRepository(
             .run();
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))
+            .run();
+          // 設計も、実行を指すので、実行より先に消す。
+          tx.delete(runDesigns)
+            .where(inArray(runDesigns.runId, purgedRunIds))
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
           // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。

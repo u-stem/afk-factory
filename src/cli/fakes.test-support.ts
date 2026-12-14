@@ -221,6 +221,7 @@ export function detail(
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,
+    pattern: null,
     inputRequest: null,
     commentIntake: null,
     commentIntakeResumesAt: null,
@@ -296,6 +297,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     branch: "afk/1",
     startSha: "a".repeat(40),
     phase: "implementing",
+    pattern: null,
     fixCount: 0,
     result: "succeeded",
     failureKind: null,
@@ -330,6 +332,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     handoff: null,
     findingFixes: [],
     fixRereview: null,
+    design: null,
     prePrReviews: [],
     changeRequest: null,
     ...overrides,
@@ -817,7 +820,7 @@ export function repeatedFailures(
 }
 
 /**
- * 設定の履歴の見本。新しい順に、ファクトリー全体の設定、プロダクトの拡張リポジトリ、ファクトリー自身が消した行を持つ。
+ * 設定の履歴の見本。新しい順に、ファクトリー全体の設定、プロダクトの拡張リポジトリ、ファクトリー自身が完全に消したプロダクトを持つ。
  */
 export function settingChanges(
   overrides: Partial<SettingChanges> = {},
@@ -826,11 +829,11 @@ export function settingChanges(
     items: [
       {
         id: 3,
-        scope: "repository",
-        targetId: "r-1",
-        targetLabel: "acme/old",
-        key: "duplicateRemoved",
-        before: { productId: "p-1", productName: "Web" },
+        scope: "product",
+        targetId: "p-2",
+        targetLabel: "Docs",
+        key: "purged",
+        before: null,
         after: null,
         changedAt: "2026-12-10T10:00:00.000Z",
         actor: "factory",

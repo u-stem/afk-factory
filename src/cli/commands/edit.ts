@@ -15,6 +15,8 @@ import {
   itemNotFound,
   KIND_CHOICES,
   parseKind,
+  parsePattern,
+  PATTERN_OPTION,
   readDescription,
   requireTerminal,
 } from "@/cli/commands/shared";
@@ -64,11 +66,15 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const productText = stringOption(args, "product");
   const repo = stringOption(args, "repo");
   const causeText = stringOption(args, "caused-by");
+  const patternText = stringOption(args, "pattern");
 
   const input: UpdateInput = {
     ...(title === undefined ? {} : { title }),
     ...(kindText === undefined ? {} : { kind: parseKind(kindText) }),
     ...(description === undefined ? {} : { description }),
+    ...(patternText === undefined
+      ? {}
+      : { pattern: parsePattern(patternText) }),
     ...(repo === undefined ? {} : { repository: repo }),
     ...(flagOption(args, "no-repo") ? { repository: null } : {}),
     ...(flagOption(args, "no-product") ? { productId: null } : {}),
@@ -81,7 +87,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   if (Object.keys(input).length === 0 && causeText === undefined && !edit) {
     throw usageError(
       "変える項目を指定してください。",
-      "--title、--kind、--description、--edit、--product、--repo、--caused-by などで指定できます。",
+      "--title、--kind、--pattern、--description、--edit、--product、--repo、--caused-by などで指定できます。",
     );
   }
 
@@ -118,7 +124,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const editCommand: CommandSpec = {
   name: "edit",
   group: "足す・直す",
-  summary: "作業項目のタイトル、種別、説明などを直す",
+  summary: "作業項目のタイトル、種別、パターン、説明などを直す",
   positionals: [{ name: "項目", candidates: "item" }],
   options: {
     title: {
@@ -134,6 +140,7 @@ export const editCommand: CommandSpec = {
       description: "feature、bug、chore。初期設定・調査とは変更不可",
       candidates: KIND_CHOICES,
     },
+    pattern: PATTERN_OPTION,
     description: {
       type: "string",
       short: "d",
@@ -168,6 +175,8 @@ export const editCommand: CommandSpec = {
   examples: [
     ["afkctl edit 16 --title 新しいタイトル", "タイトルを直す"],
     ["afkctl edit 16 --edit", "説明をエディタで直す"],
+    ["afkctl edit 16 --pattern design_first", "実装の前に設計を書かせる"],
+    ["afkctl edit 16 --pattern 通常", "設計から始めるのをやめる"],
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",
       "プロダクトとリポジトリを決める",

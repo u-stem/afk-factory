@@ -185,10 +185,12 @@ import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlit
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 import { createGhCiExposure } from "@/server/infrastructure/gh/gh-ci-exposure";
 import { createGhComments } from "@/server/infrastructure/gh/gh-comments";
 import { createGhIssues } from "@/server/infrastructure/gh/gh-issues";
@@ -694,10 +696,12 @@ const agentRunner = createClaudeRunner({
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
+const runDesignRepository = createSqliteRunDesignRepository(db);
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
   prePrReviews: prePrReviewRepository,
+  runDesigns: runDesignRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
@@ -754,6 +758,7 @@ const runWorkItem = createRunWorkItem({
   prText: PR_TEXT_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
+  designFormat: DESIGN_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
   reviewTriage: REVIEW_TRIAGE_FORMAT,
@@ -1528,6 +1533,7 @@ const apiUseCases: ApiUseCases = {
     reviewPosts: reviewPostStore,
     handoffs: reviewHandoffStore,
     prePrReviews: prePrReviewRepository,
+    runDesigns: runDesignRepository,
     fixRereviews: fixRereviewStore,
     findingFixes: findingFixProgress,
     fixRereviewWaits,

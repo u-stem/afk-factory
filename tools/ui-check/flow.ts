@@ -2098,6 +2098,16 @@ export async function seedAndRun(input: {
     },
   ]);
   await send(url, "PATCH", "api/factory/settings", { prePrReview: false });
+  // 設計から始める項目の見本は、設計の段階を通ってから、確認待ちになる。
+  // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
+  const designFirst = await add(STORE_WORK_ITEMS.designFirst);
+  await waitFor(url, "the item that starts with a design", [
+    {
+      label: "item that starts with a design",
+      id: designFirst,
+      status: "in_review",
+    },
+  ]);
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
   await waitForReviewPostStates(url, [
     [reviewItems.findings, "posted"],
@@ -2365,6 +2375,7 @@ export async function seedAndRun(input: {
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
       prePrReviewItem: prePrReviewed,
+      designFirstItem: designFirst,
       awaitingInputItem: awaitingInput,
       closingStopItem: closingStop,
       unchangedStopItem: unchangedStop,

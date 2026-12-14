@@ -1,5 +1,6 @@
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
+import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type {
   RunSession,
@@ -10,6 +11,7 @@ import type {
   RunContext,
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
+import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
@@ -119,6 +121,36 @@ export function createFakePrePrReviews(
     listByRun: (runId) => stored.filter((review) => review.runId === runId),
     record: (review) => {
       stored.push(review);
+    },
+    rows: () => stored,
+  };
+}
+
+/**
+ * メモリに持つ、実行ごとの設計の保存先。
+ *
+ * 指紋は、設計の要約を使った見本の値にする。本物の指紋は、保存先のテストが確かめる。
+ *
+ * @param initial はじめから持つ設計。
+ * @returns 保存先。`rows` は、実行の ID ごとの設計を返す。
+ */
+export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
+  RunDesignRepository,
+  "findByRun" | "record"
+> & {
+  rows(): ReadonlyMap<string, RunDesign>;
+} {
+  const stored = new Map(initial.map((design) => [design.runId, design]));
+  return {
+    findByRun: (runId) => stored.get(runId),
+    record: (design: NewRunDesign) => {
+      if (stored.has(design.runId)) {
+        throw new Error(`The run ${design.runId} already has a design`);
+      }
+      stored.set(design.runId, {
+        ...design,
+        digest: `digest of ${design.summary}`,
+      });
     },
     rows: () => stored,
   };
@@ -235,6 +267,7 @@ export function fakeContext(
       },
       runSessions: createFakeRunSessions(),
       prePrReviews: createFakePrePrReviews(),
+      runDesigns: createFakeRunDesigns(),
       workItems: {
         findById: unused,
         setStatus: unused,
@@ -290,6 +323,7 @@ export function fakeContext(
         parsePrBody: unused,
       },
       setupPrText: { jsonSchema: "{}", parse: unused },
+      designFormat: { jsonSchema: "{}", parse: unused },
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },
       reviewTriage: { jsonSchema: "{}", parse: unused },

@@ -146,6 +146,7 @@ import {
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import { defaultPatternOf } from "@/shared/flow-pattern";
 import { POST_MERGE_ACK_LABEL, postMergeValue } from "@/shared/post-merge-text";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
@@ -179,6 +180,7 @@ import {
 import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
+  PATTERN_LABELS,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -752,6 +754,24 @@ function DefectsProperty({ defects }: { defects: WorkItemDetail["defects"] }) {
   );
 }
 
+// 「パターン」の行。種別の既定と違うパターンを選んだ項目だけに出す。既定のままの項目は、出すことがない。
+// 編集で選び直すと、読み直しで現れるので、レビューの行と同じく高さごと出入りする。説明の文は足さない。
+function PatternProperty({ item }: { item: WorkItemDetail }) {
+  const shown =
+    item.pattern !== null && item.pattern !== defaultPatternOf(item.kind);
+  return (
+    <AnimatePresence initial={false}>
+      {shown && item.pattern !== null && (
+        <RevealedProperty key="pattern" label={ATTRIBUTE_LABELS.pattern}>
+          <span className="flex min-w-0 text-pretty">
+            <Phrases text={PATTERN_LABELS[item.pattern]} />
+          </span>
+        </RevealedProperty>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // 元の Issue と元の PR が持つ、場所の3つの値。どちらも同じ形で、リンクの文字と先を決める。
 type OriginReference = {
   readonly repository: string;
@@ -813,6 +833,7 @@ function Properties({
       <Property label={ATTRIBUTE_LABELS.kind}>
         <KindLabel kind={item.kind} />
       </Property>
+      <PatternProperty item={item} />
       <Property label={ATTRIBUTE_LABELS.status} stacked>
         {/* 2行目(進行中の段階と経った時間)が下に入っても、状態の文字がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
         <span className="flex min-h-7 items-center">

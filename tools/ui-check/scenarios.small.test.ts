@@ -16,6 +16,8 @@ import {
   CONFLICT_RUNS_PATH,
   DECLINED_RUNS_PATH,
   DEFECT_ITEM_PATH,
+  DESIGN_FIRST_ITEM_PATH,
+  DESIGN_FIRST_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -100,6 +102,7 @@ const IDS = {
   setupItem: "0190-setup",
   conflictItem: "0190-conflict",
   prePrReviewItem: "0190-pre-pr-review",
+  designFirstItem: "0190-design-first",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
@@ -138,8 +141,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 524 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(524);
+  test("takes 540 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(540);
   });
 
   test("never takes the same shot twice", () => {
@@ -318,9 +321,10 @@ describe("buildScenarios", () => {
         "add-bug-cause-outside",
         "add-readiness-ready",
         "add-readiness-stale",
+        "add-pattern",
       ]),
     );
-    expect(shots.length).toBe(36);
+    expect(shots.length).toBe(40);
   });
 
   test("shoots the edit dialog of the bug that points at a cause", () => {
@@ -373,6 +377,20 @@ describe("buildScenarios", () => {
   test("shoots the opened review before the pull request at every width and theme", () => {
     const shots = buildScenarios({ path: PRE_PR_REVIEW_RUNS_PATH }).filter(
       (s) => s.opener === "pre-pr-review-open",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the opened design at every width and theme", () => {
+    const shots = buildScenarios({ path: DESIGN_FIRST_RUNS_PATH }).filter(
+      (s) => s.opener === "design-open",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the add dialog with the pattern chosen at every width and theme", () => {
+    const shots = buildScenarios({ path: STORE_PATH }).filter(
+      (s) => s.opener === "add-pattern",
     );
     expect(shots.length).toBe(4);
   });
@@ -448,7 +466,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(510);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(526);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -477,6 +495,8 @@ describe("resolvePath", () => {
     [SETUP_RUNS_PATH, "/items/0190-setup/runs"],
     [CONFLICT_RUNS_PATH, "/items/0190-conflict/runs"],
     [PRE_PR_REVIEW_RUNS_PATH, "/items/0190-pre-pr-review/runs"],
+    [DESIGN_FIRST_ITEM_PATH, "/items/0190-design-first"],
+    [DESIGN_FIRST_RUNS_PATH, "/items/0190-design-first/runs"],
     [STORE_PATH, "/products/0190-store"],
     [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],

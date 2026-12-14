@@ -21,6 +21,7 @@ import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
+import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type {
   Run,
   RunRepository,
@@ -31,6 +32,7 @@ import type {
   ChangeRequestEntry,
   NoCommitEnding,
 } from "@/server/domain/change-request";
+import type { RunDesign } from "@/server/domain/design";
 import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
@@ -60,6 +62,7 @@ import {
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と `afkctl` が、実行の回に出す。
+ * `design` は、設計の段階が書いた設計と、内容の指紋と、設計が使った費用と時間。設計の段階を通らない実行と、設計を記録していない実行は null。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
  * また、決めずに待っている理由(`waiting`)も持つ。ラベルを確かめられないか、承認と自動マージを読めないときの理由で、ほかの待ちは null。
@@ -106,6 +109,8 @@ export type ListedRun = Run & {
   readonly fixRereview?: ListedFixRereview | null | undefined;
   /** PR 前のレビューの記録。記録した順で、新しいものが最後。PR 前にレビューしていない実行は空。 */
   readonly prePrReviews: readonly PrePrReview[];
+  /** 設計の段階の設計。設計の段階を通らない実行と、設計を記録していない実行は null。 */
+  readonly design: RunDesign | null;
 };
 
 // 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかと、待っている理由を添える。
@@ -135,6 +140,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
  * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
  * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
+ * 設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、設計を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -156,6 +162,7 @@ export function createListRuns(deps: {
   >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
+  readonly runDesigns: Pick<RunDesignRepository, "listByWorkItem">;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
@@ -180,6 +187,7 @@ export function createListRuns(deps: {
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
     const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
+    const designs = deps.runDesigns.listByWorkItem(workItemId);
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
@@ -225,6 +233,7 @@ export function createListRuns(deps: {
               },
         handoff: handoffs.get(run.id) ?? null,
         prePrReviews: prePrReviews.get(run.id) ?? [],
+        design: designs.get(run.id) ?? null,
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)

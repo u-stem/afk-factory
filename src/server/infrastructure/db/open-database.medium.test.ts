@@ -330,6 +330,7 @@ describe("openDatabase", () => {
       ["review_handoffs"],
       ["review_posting"],
       ["run_cleanups"],
+      ["run_designs"],
       ["run_sessions"],
       ["runs"],
       ["setting_changes"],

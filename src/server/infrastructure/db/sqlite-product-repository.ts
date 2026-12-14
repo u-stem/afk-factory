@@ -323,7 +323,7 @@ function readLabeledRows(db: AppDatabase) {
  * 範囲や振る舞いを変える書き込みは、書くのと同じトランザクションで、設定の履歴に足す。
  * 人の操作(`add`、`rename`、`markDeleted`、`restore`、`addRepository`、`removeRepository`、`setExtension`、`clearExtension`、`setIssueLabelPrefix`)は、入口 `api` で足す。
  * プロダクトとリポジトリの管理の入口は、画面の API だけである。
- * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`、`recordRepositoryCheck` の重なった行の削除)は、入口 `factory` で足す。
+ * ファクトリー自身の書き込み(`purgeDeletedBefore`、`renameExtension`)は、入口 `factory` で足す。`recordRepositoryCheck` は、何も足さない。
  *
  * @param db `openDatabase` で開いた接続。
  * @param options `clock` は、履歴に書く時刻を決める。省くと、実際の時刻を使う。
@@ -948,33 +948,10 @@ export function createSqliteProductRepository(
             const plan = planRepositoryIdentity(repositoryId, identity, rows);
             // 消す行を先に消す。残す行を新しい名前に変えるとき、一意の制約に当たらないため。
             if (plan.removals.length > 0) {
-              // 行は、同じリポジトリの重なりである。範囲は変わらないが、行が消えたことを、ファクトリー自身の書き込みとして履歴に残す。
-              const removed = tx
-                .select({
-                  id: repositories.id,
-                  fullName: repositories.fullName,
-                  productId: products.id,
-                  productName: products.name,
-                })
-                .from(repositories)
-                .innerJoin(products, eq(products.id, repositories.productId))
-                .where(inArray(repositories.id, [...plan.removals]))
-                .all();
+              // 消す行は、同じリポジトリの重なりで、同じリポジトリは残る。範囲は変わらないので、履歴には書かない。
               tx.delete(repositories)
                 .where(inArray(repositories.id, [...plan.removals]))
                 .run();
-              for (const row of removed) {
-                record(
-                  tx,
-                  "factory",
-                  repositoryChange(
-                    row,
-                    "duplicateRemoved",
-                    { id: row.productId, name: row.productName },
-                    "out",
-                  ),
-                );
-              }
             }
             for (const update of plan.updates) {
               tx.update(repositories)

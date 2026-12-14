@@ -39,6 +39,10 @@ import {
   causeIdToSend,
 } from "@/client/features/work-items/lib/work-item-cause";
 import {
+  patternChoiceOf,
+  patternOfKind,
+} from "@/client/features/work-items/lib/work-item-pattern";
+import {
   initialProductId,
   type ProductOption,
   resolveProductChoice,
@@ -55,6 +59,7 @@ import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
 import { finishDescription } from "@/shared/description-template";
+import type { FlowPattern } from "@/shared/flow-pattern";
 import { ADDABLE_KINDS, isWorkItemKind } from "@/shared/work-item-labels";
 
 // 下書きを置く localStorage のキー。
@@ -274,6 +279,8 @@ export function useAddWorkItemForm(
         repository,
         // 不具合以外の入力は、選びが残っていても送らない。
         causedBy: causeIdToSend(submitted.kind, submitted.causedBy),
+        // 選べない種別の入力は、選びが残っていても送らない。選んでいなければ、種別の既定を使う。
+        pattern: patternOfKind(submitted.kind, submitted.pattern),
       });
       if (result.ok) {
         const title = submitted.title.trim();
@@ -438,6 +445,8 @@ export function useAddWorkItemForm(
       change({ productId: next, repository: undefined }),
     setRepository: (next: string | null) => change({ repository: next }),
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
+    setPattern: (picked: FlowPattern) =>
+      change({ pattern: patternChoiceOf(values.kind, picked) }),
     focusTitle: () => focusField("title"),
     save,
     discard,

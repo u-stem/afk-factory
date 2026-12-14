@@ -20,6 +20,7 @@ const SAVED = {
   productId: null,
   repository: null,
   causedBy: null,
+  pattern: null,
 } as const;
 
 const CAUSE = { id: "item-16", number: 16, title: "Login" } as const;
@@ -58,6 +59,7 @@ describe("parseEditDraft", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
     });
   });
 
@@ -74,6 +76,7 @@ describe("parseEditDraft", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
     });
   });
 
@@ -123,6 +126,114 @@ describe("parseEditDraft", () => {
         { ...SAVED, repository: "acme/web" },
       )?.repository,
     ).toBe("acme/web");
+  });
+});
+
+describe("the pattern in the edit form", () => {
+  test("reads the pattern of a saved draft", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          pattern: "design_first",
+        }),
+        SAVED,
+      )?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("reads a draft that returned to the default as no pattern", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          pattern: null,
+        }),
+        { ...SAVED, pattern: "design_first" },
+      )?.pattern,
+    ).toBeNull();
+  });
+
+  test("reads a draft without the pattern as the saved pattern", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "T", kind: "feature", description: "" }),
+        { ...SAVED, pattern: "design_first" },
+      )?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("falls back to the saved pattern for a pattern that is not one", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          pattern: "epic",
+        }),
+        { ...SAVED, pattern: "design_first" },
+      )?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("finds the pattern among the fields that changed", () => {
+    expect(changedFields({ ...SAVED, pattern: "design_first" }, SAVED)).toEqual(
+      { pattern: "design_first" },
+    );
+  });
+
+  test("finds a pattern that returned to the default", () => {
+    expect(changedFields(SAVED, { ...SAVED, pattern: "design_first" })).toEqual(
+      { pattern: null },
+    );
+  });
+
+  test("writes the pattern into the draft only when it changed", () => {
+    const written = serializeEditDraft(
+      { ...SAVED, title: "New", pattern: "design_first" },
+      SAVED,
+    );
+
+    expect(JSON.parse(written ?? "{}")).toMatchObject({
+      pattern: "design_first",
+    });
+  });
+
+  test("does not write the pattern into the draft when it did not change", () => {
+    const written = serializeEditDraft({ ...SAVED, title: "New" }, SAVED);
+
+    expect(JSON.parse(written ?? "{}")).not.toHaveProperty("pattern");
+  });
+
+  test("follows the reloaded pattern when it was not touched", () => {
+    const reloaded = { ...SAVED, pattern: "design_first" } as const;
+
+    expect(rebaseEditValues(SAVED, SAVED, reloaded, new Set()).pattern).toBe(
+      "design_first",
+    );
+  });
+
+  test("keeps the pattern that the user picked when the item is reloaded", () => {
+    const picked = { ...SAVED, pattern: "design_first" } as const;
+
+    expect(rebaseEditValues(picked, SAVED, SAVED, new Set()).pattern).toBe(
+      "design_first",
+    );
+  });
+
+  test("sends the pattern in the body of the update", () => {
+    expect(updateBody({ pattern: "design_first" }, SAVED)).toEqual({
+      pattern: "design_first",
+    });
+  });
+
+  test("sends null to return to the default pattern", () => {
+    expect(updateBody({ pattern: null }, SAVED)).toEqual({ pattern: null });
   });
 });
 
@@ -214,6 +325,120 @@ describe("serializeEditDraft for the cause", () => {
     ).toBe(
       JSON.stringify({ title: "New", kind: "feature", description: "Body" }),
     );
+  });
+});
+
+describe("the pattern in the edit form", () => {
+  test("reads the pattern of a saved draft", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          pattern: "design_first",
+        }),
+        SAVED,
+      )?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("reads a draft that returned to the default as no pattern", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          pattern: null,
+        }),
+        { ...SAVED, pattern: "design_first" },
+      )?.pattern,
+    ).toBeNull();
+  });
+
+  test("reads a draft without the pattern as the saved pattern", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "T", kind: "feature", description: "" }),
+        { ...SAVED, pattern: "design_first" },
+      )?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("falls back to the saved pattern for a pattern that is not one", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          pattern: "epic",
+        }),
+        { ...SAVED, pattern: "design_first" },
+      )?.pattern,
+    ).toBe("design_first");
+  });
+
+  test("finds the pattern among the fields that changed", () => {
+    expect(changedFields({ ...SAVED, pattern: "design_first" }, SAVED)).toEqual(
+      { pattern: "design_first" },
+    );
+  });
+
+  test("finds a pattern that returned to the default", () => {
+    expect(changedFields(SAVED, { ...SAVED, pattern: "design_first" })).toEqual(
+      { pattern: null },
+    );
+  });
+
+  test("writes the pattern into the draft only when it changed", () => {
+    expect(
+      JSON.parse(
+        serializeEditDraft(
+          { ...SAVED, title: "New", pattern: "design_first" },
+          SAVED,
+        ) ?? "{}",
+      ),
+    ).toMatchObject({ pattern: "design_first" });
+  });
+
+  test("does not write the pattern into the draft when it did not change", () => {
+    expect(
+      JSON.parse(serializeEditDraft({ ...SAVED, title: "New" }, SAVED) ?? "{}"),
+    ).not.toHaveProperty("pattern");
+  });
+
+  test("follows the reloaded pattern when it was not touched", () => {
+    expect(
+      rebaseEditValues(
+        SAVED,
+        SAVED,
+        { ...SAVED, pattern: "design_first" },
+        new Set(),
+      ).pattern,
+    ).toBe("design_first");
+  });
+
+  test("keeps the pattern that the user picked when the item is reloaded", () => {
+    expect(
+      rebaseEditValues(
+        { ...SAVED, pattern: "design_first" },
+        SAVED,
+        SAVED,
+        new Set(),
+      ).pattern,
+    ).toBe("design_first");
+  });
+
+  test("sends the pattern in the body of the update", () => {
+    expect(updateBody({ pattern: "design_first" }, SAVED)).toEqual({
+      pattern: "design_first",
+    });
+  });
+
+  test("sends null to return to the default pattern", () => {
+    expect(updateBody({ pattern: null }, SAVED)).toEqual({ pattern: null });
   });
 });
 
@@ -362,6 +587,7 @@ describe("rebaseEditValues", () => {
     productId: null,
     repository: null,
     causedBy: null,
+    pattern: null,
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
@@ -378,6 +604,7 @@ describe("rebaseEditValues", () => {
       productId: null,
       repository: "acme/typed",
       causedBy: null,
+      pattern: null,
     } as const;
     expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
   });

@@ -791,6 +791,33 @@ describe("stallReasonText", () => {
     expect(stallReasonText(failed, NOW_MS)).toBe("検証が通りませんでした");
   });
 
+  test.each([
+    ["budget_exceeded", "設計の段階で、金額の上限に達しました"],
+    ["time_exceeded", "設計の段階で、時間の上限に達しました"],
+  ] as const)(
+    "says that the design ran out of the limit for a failed item (%s)",
+    (failureKind, text) => {
+      const failed = item("failed", {
+        run: { ...RUN, result: "failed", phase: "designing", failureKind },
+      });
+
+      expect(stallReasonText(failed, NOW_MS)).toBe(text);
+    },
+  );
+
+  test("keeps the sentence of the limit for a failure in another stage", () => {
+    const failed = item("failed", {
+      run: {
+        ...RUN,
+        result: "failed",
+        phase: "implementing",
+        failureKind: "budget_exceeded",
+      },
+    });
+
+    expect(stallReasonText(failed, NOW_MS)).toBe("金額の上限に達しました");
+  });
+
   test("tells the failure of the stopped run for an item that waits for input", () => {
     const waiting = item("awaiting_input", {
       run: { ...RUN, result: "failed", failureKind: "checks_failed" },
@@ -1682,6 +1709,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   branch_diverged: true,
   head_changed: true,
   no_result: true,
+  no_design: true,
   conflict_unsupported: true,
   conflict_unresolved: true,
   review_state_unsafe: true,

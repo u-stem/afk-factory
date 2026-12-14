@@ -18,6 +18,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakePrePrReviews,
+  createFakeRunDesigns,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
@@ -260,6 +261,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
+    runDesigns: createFakeRunDesigns(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,
@@ -460,6 +462,7 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
     // この項目の流れは、レビューを使わない。
     reviewReport: { jsonSchema: "{}", parse: () => undefined },

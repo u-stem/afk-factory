@@ -102,6 +102,7 @@ describe("validateWorkItemInput", () => {
         productId: null,
         repository: null,
         causedBy: null,
+        pattern: null,
       },
     });
   });
@@ -300,6 +301,7 @@ describe("createWorkItem", () => {
     productId: null,
     repository: null,
     causedBy: null,
+    pattern: null,
   } as const;
 
   const supply = {
@@ -322,6 +324,7 @@ describe("createWorkItem", () => {
       source: "ui",
       status: "todo",
       causedBy: null,
+      pattern: null,
       createdAt: CREATED_AT,
       updatedAt: CREATED_AT,
     });
@@ -370,6 +373,7 @@ describe("createWorkItem", () => {
         productId: ALIVE_PRODUCT,
         repository: null,
         causedBy: null,
+        pattern: null,
       },
       supply,
       UI_TODO,
@@ -401,6 +405,7 @@ const STORED = {
   position: 3,
   source: "mcp",
   status: "todo",
+  pattern: null,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
 };
@@ -1335,6 +1340,7 @@ describe("applyWorkItemChanges", () => {
         productId: null,
         repository: null,
         causedBy: null,
+        pattern: null,
       },
     ],
     [
@@ -1347,6 +1353,7 @@ describe("applyWorkItemChanges", () => {
         productId: null,
         repository: null,
         causedBy: null,
+        pattern: null,
       },
     ],
     [
@@ -1359,6 +1366,7 @@ describe("applyWorkItemChanges", () => {
         productId: null,
         repository: null,
         causedBy: null,
+        pattern: null,
       },
     ],
   ] as const)(

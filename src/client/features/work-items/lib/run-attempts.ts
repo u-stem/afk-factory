@@ -18,7 +18,7 @@ import {
   REVIEW_POST_LABEL,
   reviewPostFacts,
 } from "@/shared/review-post-text";
-import { FAILURE_LABELS, isStopRun } from "@/shared/run-labels";
+import { failureText, isStopRun } from "@/shared/run-labels";
 
 /** 実行を始めていない修正依頼の回の ID。実行の ID とぶつからない。開閉の状態と、一番新しい回の判断に使う。 */
 export const QUEUED_ATTEMPT_ID = "queued";
@@ -72,14 +72,14 @@ export function isAttemptOpen(
  *
  * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
  * 入力を受けて続けた回も、人が渡した補足があれば出す(`continuationNoteOf`)。
- * PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
+ * 設計(`design`)と PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
  * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
  * @param kind 作業項目の種別。
  */
 export function isAttemptExpandable(
-  run: Pick<Run, "result" | "changeRequest" | "prePrReviews"> &
+  run: Pick<Run, "result" | "changeRequest" | "prePrReviews" | "design"> &
     Partial<Pick<Run, "continuesInputRequest">>,
   kind: WorkItemKind,
 ): boolean {
@@ -88,6 +88,7 @@ export function isAttemptExpandable(
     run.changeRequest !== null ||
     continuationNoteOf(run) !== undefined ||
     run.prePrReviews.length > 0 ||
+    run.design !== null ||
     kind === "investigation" ||
     kind === "review"
   );
@@ -272,7 +273,10 @@ export type AttemptFailure = {
  * @returns 出すもの。失敗していない回と、出すものが何もない回は undefined(中身の箱ごと出さず、空の余白を残さないため)。
  */
 export function attemptFailureOf(
-  run: Pick<Run, "result" | "failureKind" | "failedCheck" | "failureDetail">,
+  run: Pick<
+    Run,
+    "result" | "phase" | "failureKind" | "failedCheck" | "failureDetail"
+  >,
   newest: boolean,
   itemStatus: WorkItemStatus,
 ): AttemptFailure | undefined {
@@ -281,7 +285,7 @@ export function attemptFailureOf(
     run.failureKind === null ||
     (newest && (itemStatus === "failed" || itemStatus === "awaiting_input"))
       ? undefined
-      : FAILURE_LABELS[run.failureKind];
+      : failureText({ failureKind: run.failureKind, phase: run.phase });
   const output = failureOutput(run);
   if (reason === undefined && run.failedCheck === null && output === null) {
     return undefined;

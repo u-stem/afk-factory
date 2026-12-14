@@ -32,6 +32,16 @@ describe("describeFieldError", () => {
       "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。",
     ],
     [
+      "pattern that the kind cannot choose",
+      { field: "pattern", code: "invalid_value" },
+      "この種別では選べないパターンです。",
+    ],
+    [
+      "locked pattern",
+      { field: "pattern", code: "locked" },
+      "着手した後は、パターンを変えられません。",
+    ],
+    [
       "locked",
       { field: "repository", code: "locked" },
       "進行中、一時停止、入力待ち、確認待ちの間と、調査の結果が出た後は変えられません。",

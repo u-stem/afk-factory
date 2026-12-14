@@ -241,6 +241,16 @@ describe("isParkableStop", () => {
     },
   );
 
+  test.each([
+    "checks_failed",
+    "missing_trailer",
+    "no_commits",
+    "time_exceeded",
+    "budget_exceeded",
+  ] as const)("fails %s while the design is written", (kind) => {
+    expect(isParkableStop(kind, "designing")).toBe(false);
+  });
+
   test.each(["time_exceeded", "budget_exceeded"] as const)(
     "fails %s while the run prepares and reports",
     (kind) => {

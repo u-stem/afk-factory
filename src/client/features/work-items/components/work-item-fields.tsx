@@ -11,6 +11,7 @@ import { Label } from "@/client/components/ui/label";
 import { CausePicker } from "@/client/features/work-items/components/cause-picker";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
+import { PatternPicker } from "@/client/features/work-items/components/pattern-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
@@ -26,6 +27,7 @@ import {
   showsCauseField,
 } from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
+import { showsPatternField } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   repositoriesOf,
@@ -33,6 +35,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { isComposing } from "@/client/lib/keyboard";
 import type { TextPart } from "@/client/lib/text-parts";
+import type { FlowPattern } from "@/shared/flow-pattern";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
 /**
@@ -69,6 +72,8 @@ export function WorkItemFields({
   kindNote,
   onTitleChange,
   onKindChange,
+  patternLocked = false,
+  onPatternChange,
   onCausedByChange,
   causedByOwnerId,
   onDescriptionChange,
@@ -100,6 +105,10 @@ export function WorkItemFields({
   kindNote?: readonly TextPart[] | undefined;
   onTitleChange: (title: string) => void;
   onKindChange: (kind: string) => void;
+  /** パターンを、項目の今の状態では変えられないか。変えられなければ、欄を出さない。 */
+  patternLocked?: boolean;
+  /** パターンを選んだときに呼ぶ。 */
+  onPatternChange: (pattern: FlowPattern) => void;
   /** 原因の項目を選んだときに呼ぶ。「なし」を選んだときは null を渡す。 */
   onCausedByChange: (cause: CauseChoice | null) => void;
   /** 編集している項目の ID。原因の候補から除く。追加のときは undefined。 */
@@ -115,6 +124,7 @@ export function WorkItemFields({
     title: `${id}-title`,
     kindLabel: `${id}-kind`,
     kindNote: `${id}-kind-note`,
+    patternLabel: `${id}-pattern`,
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
@@ -144,7 +154,11 @@ export function WorkItemFields({
   const placementNoteId =
     placementNote === undefined ? undefined : ids.placementNote;
   const questionLocked = questionLockedNote !== undefined;
+  // パターンは、選べるパターンが2つ以上の種別(機能、不具合、改善)で、変えられる間だけ出す。
   // エラーの文が行き場をなくさないよう、欄にエラーがあるときは、種別によらず出す。
+  const showsPattern =
+    (showsPatternField(values.kind) && !patternLocked) ||
+    errors.fields.pattern !== undefined;
   const showsCause =
     showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
 
@@ -289,6 +303,36 @@ export function WorkItemFields({
           id={ids.error("kind")}
           message={errors.fields.kind}
         />
+        {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
+        {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
+        <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
+          <div className="pt-6">
+            <div className="grid gap-2">
+              <span
+                id={ids.patternLabel}
+                className="text-sm leading-none font-medium"
+              >
+                {FIELD_LABELS.pattern}
+              </span>
+              <PatternPicker
+                ref={(group) => {
+                  elements.pattern = group;
+                }}
+                kind={values.kind}
+                value={values.pattern}
+                onChange={onPatternChange}
+                labelledBy={ids.patternLabel}
+                describedBy={describedBy("pattern")}
+                invalid={errors.fields.pattern !== undefined}
+              />
+            </div>
+            <FieldError
+              key={session}
+              id={ids.error("pattern")}
+              message={errors.fields.pattern}
+            />
+          </div>
+        </BelowFieldReveal>
         {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
         {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
         <BelowFieldReveal key={`cause-${session}`} show={showsCause}>

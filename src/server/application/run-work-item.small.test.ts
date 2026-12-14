@@ -38,6 +38,7 @@ import { createRunWorkItem } from "@/server/application/run-work-item";
 import { SessionCapReached } from "@/server/application/run-work-item-context";
 import {
   createFakePrePrReviews,
+  createFakeRunDesigns,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -49,6 +50,7 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
+import type { RunDesign } from "@/server/domain/design";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -57,6 +59,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InputRequest } from "@/server/domain/input-request";
 import {
   type CommitLeakFinding,
@@ -224,6 +227,26 @@ const PR_OUTPUT = {
   body: "## 何を変えたか\n\n検索",
 };
 
+// エージェントが形に沿って返した、設計。偽の読み方は、この値だけを読める。
+const DESIGN_OUTPUT = { summary: "Add a search box" };
+
+const DESIGN = {
+  summary: "Add a search box",
+  approach: "Filter the posts by title in the list component.",
+  files: ["src/list.ts"],
+  openQuestions: [],
+};
+
+// 実行 `run-1` の、記録済みの設計。
+const RECORDED_DESIGN: RunDesign = {
+  ...DESIGN,
+  runId: "run-1",
+  digest: "digest of Add a search box",
+  costUsd: 0.4,
+  activeMs: 1000,
+  createdAt: NOW,
+};
+
 // エージェントが形に沿って返した、PR 前のレビューの報告。偽の読み方は、この値だけを読める。
 const REVIEW_OUTPUT = { summary: "Reviewed the change." };
 
@@ -368,6 +391,12 @@ type Options = {
   parkThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの記録。省くと、ない。 */
   prePrReviews?: readonly PrePrReview[];
+  /** 項目が選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
+  pattern?: FlowPattern;
+  /** 実行が始めたときに決めたパターン。項目のパターンが選び直された後を表す。省くと、項目のパターンと同じ。null なら、記録がない。 */
+  runPattern?: FlowPattern | null;
+  /** はじめから持つ、実行ごとの設計。省くと、ない。 */
+  designs?: readonly RunDesign[];
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
   /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
@@ -475,12 +504,24 @@ function setUp(options: Options = {}) {
   const nextExtensionChange = sequence(options.extensionChanges ?? [], {
     path: undefined,
   });
-  const run = options.run === undefined ? RUN : options.run;
+  const startedRun = options.run === undefined ? RUN : options.run;
+  // 実行のパターンは、省くと、項目のパターンと同じ。実行の工程は、実行のパターンで決まる。
+  const run =
+    startedRun === null
+      ? null
+      : {
+          ...startedRun,
+          pattern:
+            options.runPattern === undefined
+              ? (startedRun.pattern ?? options.pattern ?? null)
+              : options.runPattern,
+        };
   // 主のセッションのほかのセッションが、実行に書く合計は、実物の保存先と同じく、実行の更新に映す。
   const runSessions = createFakeRunSessions([], (totals) => {
     updates.push(totals);
   });
   const prePrReviews = createFakePrePrReviews(options.prePrReviews);
+  const runDesigns = createFakeRunDesigns(options.designs);
   const control = createRunControl();
   // 止めようとしたときに、止められたか。
   const canStop: boolean[] = [];
@@ -528,6 +569,7 @@ function setUp(options: Options = {}) {
     },
     runSessions,
     prePrReviews,
+    runDesigns,
     inputRequests: {
       findByContinuationRunId: (id) =>
         options.stop?.continuationRunId === id ? options.stop : undefined,
@@ -541,7 +583,12 @@ function setUp(options: Options = {}) {
         const status =
           options.itemStatus === undefined ? "running" : options.itemStatus;
         return id === ITEM.id && status !== null
-          ? { ...ITEM, kind: options.kind ?? ITEM.kind, status }
+          ? {
+              ...ITEM,
+              kind: options.kind ?? ITEM.kind,
+              pattern: options.pattern ?? null,
+              status,
+            }
           : undefined;
       },
       setStatus: (_id, from, to, change) => {
@@ -838,6 +885,11 @@ function setUp(options: Options = {}) {
     },
     // 実装の項目は、初期設定の PR の文を使わない。
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
+    // 設計の段階が使う。形に沿った設計は、`DESIGN_OUTPUT` だけである。
+    designFormat: {
+      jsonSchema: SCHEMA,
+      parse: (value) => (value === DESIGN_OUTPUT ? DESIGN : undefined),
+    },
     // 実装の項目は、調査の報告を使わない。
     investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },
     // PR 前のレビューが使う。形に沿った報告は、`REVIEW_OUTPUT` だけである。
@@ -886,6 +938,7 @@ function setUp(options: Options = {}) {
     updates,
     runSessions,
     prePrReviews,
+    runDesigns,
     parks,
     diffReads,
     latest,
@@ -4309,6 +4362,526 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.prePrReviews.rows()).toEqual([]);
+    });
+  });
+
+  describe("the design stage", () => {
+    // 設計の読む起動と、設計の起動、実装、PR の文の順に、エージェントが答える。主のセッションと、設計のセッションの ID は、別である。
+    const DESIGN_OUTCOMES = [
+      completed({
+        sessionId: "session-design",
+        totalCostUsd: 0.2,
+        durationMs: 8000,
+        structuredOutput: undefined,
+      }),
+      completed({
+        sessionId: "session-design",
+        totalCostUsd: 0.5,
+        durationMs: 2000,
+        structuredOutput: DESIGN_OUTPUT,
+      }),
+      completed({ sessionId: "session-1", totalCostUsd: 1 }),
+      completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+    ];
+
+    const FIRST = {
+      pattern: "design_first",
+      outcomes: DESIGN_OUTCOMES,
+    } satisfies Options;
+
+    // 設計を記録した実行の、設計。
+    const designOf = (world: ReturnType<typeof setUp>) =>
+      world.runDesigns.rows().get("run-1");
+
+    test("writes the phases that the pattern declares", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
+        ...declaredPhases("design_first", ["fixing"]),
+      ]);
+    });
+
+    test("asks the agent in the order: read, design, implement, pull request text", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.launchLabel,
+          request.readOnly,
+          request.jsonSchema === null ? "text" : "json",
+        ]),
+      ).toEqual([
+        ["designing", true, "text"],
+        ["designing", false, "json"],
+        ["implementing", false, "text"],
+        ["publishing", false, "json"],
+      ]);
+    });
+
+    test("gives the design only the tools to read, and the answer no tools", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(
+        world.requests.slice(0, 2).map((request) => request.expected.tools),
+      ).toEqual([["Read", "Grep", "Glob"], []]);
+    });
+
+    test("starts the design in a new session, not in the main one", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.requests[0]?.resumeSessionId).toBeNull();
+    });
+
+    test("continues the session of the design for the answer", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.requests[1]?.resumeSessionId).toBe("session-design");
+    });
+
+    test("starts the implementation in a new main session", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.requests[2]?.resumeSessionId).toBeNull();
+    });
+
+    test("records the design of the run with its own cost and time", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(designOf(world)).toEqual({
+        ...DESIGN,
+        runId: "run-1",
+        digest: "digest of Add a search box",
+        costUsd: 0.5,
+        activeMs: 10_000,
+        createdAt: NOW,
+      });
+    });
+
+    test("hands the recorded design to the implementation as the plan", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.requests[2]?.prompt).toBe(
+        implementPrompt(ITEM, () => NONCE, DESIGN),
+      );
+    });
+
+    test("keeps the session id of the run as the main session's", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.latest().sessionId).toBe("session-1");
+    });
+
+    test("keeps the session id of the design in its own row", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(
+        world.runSessions.rows().map((row) => [row.role, row.sessionId]),
+      ).toEqual([["design", "session-design"]]);
+    });
+
+    test("adds the cost and the time of the design to the run", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect([world.latest().costUsd, world.latest().activeMs]).toEqual([
+        1.5 + 0.5,
+        60_000 + 8000 + 2000 + 60_000,
+      ]);
+    });
+
+    test("creates the pull request and puts the item in review", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("does not write a design for the default pattern", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect([world.requests.length, designOf(world)]).toEqual([2, undefined]);
+    });
+
+    test("writes the design of a run that started as design_first after the item was set back to the default", async () => {
+      const world = setUp({
+        outcomes: DESIGN_OUTCOMES,
+        runPattern: "design_first",
+      });
+
+      await world.start();
+
+      expect(designOf(world)?.runId).toBe("run-1");
+    });
+
+    test("writes no design for a run that started with the default pattern after the item was set to design_first", async () => {
+      const world = setUp({ pattern: "design_first", runPattern: null });
+
+      await world.start();
+
+      expect([world.requests.length, designOf(world)]).toEqual([2, undefined]);
+    });
+
+    describe("when the settings leave too little for the design", () => {
+      // 設定の最小の金額(0.5 米ドル)は、設計の予備(0.5 米ドル)に、設計の分が残らない。
+      const SMALL_BUDGET = { ...FIRST, settings: { budgetUsd: 0.5 } };
+      // 設定の最小の時間(5 分)も、設計の予備(5 分)に、設計の分が残らない。
+      const SMALL_TIME = { ...FIRST, settings: { timeLimitMinutes: 5 } };
+
+      test.each([
+        ["money", SMALL_BUDGET, "budget_exceeded"],
+        ["time", SMALL_TIME, "time_exceeded"],
+      ] as const)(
+        "fails with the failure of the limit before the preparation when the run keeps too little %s",
+        async (_name, options, kind) => {
+          const world = setUp(options);
+
+          await world.start();
+
+          expect([world.latest().failureKind, world.syncs]).toEqual([kind, []]);
+        },
+      );
+
+      test("writes the designing phase before it fails", async () => {
+        const world = setUp(SMALL_BUDGET);
+
+        await world.start();
+
+        expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+          ["designing"],
+        );
+      });
+
+      test("does not start the agent", async () => {
+        const world = setUp(SMALL_BUDGET);
+
+        await world.start();
+
+        expect(world.requests).toEqual([]);
+      });
+
+      test("prepares an item of the default pattern as usual", async () => {
+        const world = setUp({ settings: { budgetUsd: 0.5 } });
+
+        await world.start();
+
+        expect(world.syncs).toHaveLength(1);
+      });
+    });
+
+    test("fails the run when the agent writes no valid design twice", async () => {
+      const world = setUp({
+        ...FIRST,
+        outcomes: [
+          completed({ structuredOutput: undefined }),
+          completed({ structuredOutput: { nope: 1 } }),
+          completed({ structuredOutput: { nope: 2 } }),
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().result,
+        world.latest().failureKind,
+        world.statuses,
+      ]).toEqual(["failed", "no_design", [["running", "failed"]]]);
+    });
+
+    test("does not start the implementation without a design", async () => {
+      const world = setUp({
+        ...FIRST,
+        outcomes: [
+          completed({ structuredOutput: undefined }),
+          completed({ structuredOutput: { nope: 1 } }),
+          completed({ structuredOutput: { nope: 2 } }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.launchLabel)).toEqual([
+        "designing",
+        "designing",
+        "designing",
+      ]);
+    });
+
+    test("fails the run, and does not wait for input, when the design is out of money", async () => {
+      const world = setUp({
+        ...FIRST,
+        outcomes: [stopped("budget_exceeded")],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().phase,
+        world.parks,
+      ]).toEqual(["budget_exceeded", "designing", []]);
+    });
+
+    test("fails the run when the agent fails to design", async () => {
+      const world = setUp({ ...FIRST, outcomes: [stopped("error")] });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.parks]).toEqual([
+        "agent_error",
+        [],
+      ]);
+    });
+
+    test("pauses the run at the usage limit of the design", async () => {
+      const world = setUp({
+        ...FIRST,
+        outcomes: [stopped("usage_limited", REJECTED)],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "paused"]]);
+    });
+
+    test("writes nothing about the run when it is stopped while it designs", async () => {
+      const world = setUp({ ...FIRST, stopDuring: "agent" });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([]);
+    });
+
+    describe("when the run resumes", () => {
+      const DESIGNING: Run = {
+        ...RESUMED,
+        phase: "designing",
+        sessionId: null,
+        costUsd: 0,
+        activeMs: 0,
+      };
+
+      test("writes the design again from a new session when none is recorded", async () => {
+        const world = setUp({
+          run: DESIGNING,
+          pattern: "design_first",
+          outcomes: DESIGN_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(
+          world.requests.map((request) => [
+            request.launchLabel,
+            request.resumeSessionId,
+          ]),
+        ).toEqual([
+          ["designing", null],
+          ["designing", "session-design"],
+          ["implementing", null],
+          ["publishing", "session-1"],
+        ]);
+      });
+
+      test("does not write the design again when it is recorded", async () => {
+        const world = setUp({
+          run: DESIGNING,
+          pattern: "design_first",
+          designs: [RECORDED_DESIGN],
+          outcomes: [
+            completed({ sessionId: "session-1", totalCostUsd: 1 }),
+            completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.requests.map((request) => request.launchLabel)).toEqual([
+          "implementing",
+          "publishing",
+        ]);
+      });
+
+      test("hands the recorded design to the implementation", async () => {
+        const world = setUp({
+          run: DESIGNING,
+          pattern: "design_first",
+          designs: [RECORDED_DESIGN],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          implementPrompt(ITEM, () => NONCE, DESIGN),
+        );
+      });
+
+      test("continues the session of the implementation without a design stage", async () => {
+        const world = setUp({ run: RESUMED, pattern: "design_first" });
+
+        await world.start();
+
+        expect(world.requests[0]).toMatchObject({
+          resumeSessionId: "session-0",
+          prompt: CONTINUE_PROMPT,
+        });
+      });
+
+      test("asks for the task with the design when the implementation has no session yet", async () => {
+        const world = setUp({
+          run: { ...RESUMED, sessionId: null },
+          pattern: "design_first",
+          designs: [RECORDED_DESIGN],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          implementPrompt(ITEM, () => NONCE, DESIGN),
+        );
+      });
+
+      test("fails when the implementation has no session and the design is gone", async () => {
+        const world = setUp({
+          run: { ...RESUMED, sessionId: null },
+          pattern: "design_first",
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_design");
+      });
+    });
+
+    describe("a continuation run", () => {
+      const CONTINUATION: Run = {
+        ...RUN,
+        attempt: 2,
+        startSha: SHA,
+        defaultBranch: "main",
+        continuesRunId: "run-0",
+      };
+      const STOP: InputRequest = {
+        id: "input-1",
+        workItemId: "item-1",
+        runId: "run-0",
+        failureKind: "checks_failed",
+        facts: null,
+        factsUnreadable: false,
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: NOW,
+        note: null,
+        answeredAt: NOW,
+        continuationRunId: "run-1",
+        closedAt: null,
+      };
+      const STOPPED: Run = {
+        ...RUN,
+        id: "run-0",
+        result: "failed",
+        failureKind: "checks_failed",
+        failureDetail: "check test failed:\n1 fail",
+      };
+      const WITH_STOP = {
+        run: CONTINUATION,
+        stop: STOP,
+        stoppedRun: STOPPED,
+        pattern: "design_first",
+      } satisfies Options;
+
+      test("hands the design of the first run of the chain to the continuation", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          designs: [{ ...RECORDED_DESIGN, runId: "run-0" }],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "checks_failed",
+              note: null,
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+            DESIGN,
+          ),
+        );
+      });
+
+      // 設計が決まっていない点を残すと、実装のセッションが、人に問いを書いて止まることがある。人が答えて「続ける」を押した後の頼みにも、設計を渡す。
+      test("hands the design to the continuation after the agent stopped to ask a question and a person answered", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          stop: { ...STOP, failureKind: "no_commits", note: "Use option B." },
+          stoppedRun: { ...STOPPED, failureKind: "no_commits" },
+          designs: [{ ...RECORDED_DESIGN, runId: "run-0" }],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "no_commits",
+              note: "Use option B.",
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+            DESIGN,
+          ),
+        );
+      });
+
+      test("does not write a design again", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          designs: [{ ...RECORDED_DESIGN, runId: "run-0" }],
+        });
+
+        await world.start();
+
+        expect(world.requests.filter((request) => request.readOnly)).toEqual(
+          [],
+        );
+      });
+
+      test("fails when the first run of the chain has no design", async () => {
+        const world = setUp(WITH_STOP);
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_design");
+      });
     });
   });
 

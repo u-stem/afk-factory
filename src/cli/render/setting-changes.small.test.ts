@@ -24,10 +24,10 @@ function render(env: RenderEnv = PLAIN): string[] {
 describe("renderSettingChanges", () => {
   test("puts a change on a row, with the one who changed and the value before and after", () => {
     expect(render()).toEqual([
-      "日時            変えた者          対象                    項目              前   後",
-      "12月10日 19:00  ファクトリー      acme/old（リポジトリ）  重なった行を削除  Web  —",
-      "12月10日 18:30  人（画面か CLI）  Web（プロダクト）       拡張リポジトリ    —    acme/ext",
-      "12月10日 7:00   人（MCP）         ファクトリー            レビューの投稿    切   入",
+      "日時            変えた者          対象                項目            前  後",
+      "12月10日 19:00  ファクトリー      Docs（プロダクト）  完全に削除      —   —",
+      "12月10日 18:30  人（画面か CLI）  Web（プロダクト）   拡張リポジトリ  —   acme/ext",
+      "12月10日 7:00   人（MCP）         ファクトリー        レビューの投稿  切  入",
     ]);
   });
 

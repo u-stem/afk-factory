@@ -123,10 +123,53 @@ describe("createAddWorkItem", () => {
         source: "ui",
         status: "todo",
         causedBy: null,
+        pattern: null,
         createdAt: NOW,
         updatedAt: NOW,
       },
     ]);
+  });
+
+  test("stores the pattern that a person chose", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ pattern: "design_first" }), FROM_SCREEN);
+
+    expect(added.map((item) => item.pattern)).toEqual(["design_first"]);
+  });
+
+  test.each([["design_first"], ["implementation"], [null]] as const)(
+    "rejects a pattern (%s) from the MCP entry",
+    (pattern) => {
+      const { addWorkItem } = setUp();
+
+      expect(addWorkItem(input({ pattern }), { source: "mcp" })).toEqual({
+        ok: false,
+        errors: [{ field: "pattern", code: "locked" }],
+      });
+    },
+  );
+
+  test("stores nothing and draws no id for a pattern from the MCP entry", () => {
+    const { addWorkItem, added, issuedCount } = setUp();
+
+    addWorkItem(input({ pattern: "design_first" }), { source: "mcp" });
+
+    expect([added, issuedCount()]).toEqual([[], 0]);
+  });
+
+  test("rejects a pattern that the kind cannot choose", () => {
+    const { addWorkItem } = setUp();
+
+    expect(
+      addWorkItem(
+        input({ kind: "setup", pattern: "design_first" }),
+        FROM_SCREEN,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "pattern", code: "invalid_value" }],
+    });
   });
 
   test.each<["ui" | "mcp"]>([["ui"], ["mcp"]])(

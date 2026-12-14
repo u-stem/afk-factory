@@ -2940,8 +2940,19 @@ describe("createStartNextWorkItem", () => {
         repositoryId: null,
         branch: "feature/afk-12-3",
         startedAt: NOW,
+        pattern: "implementation",
       },
     ]);
+  });
+
+  test("writes the pattern that the item has when the run starts", async () => {
+    const { startNext, added } = setUp({
+      items: { "item-a": { pattern: "design_first" } },
+    });
+
+    await startNext();
+
+    expect(added.map((run) => run.pattern)).toEqual(["design_first"]);
   });
 
   test("records the GitHub ID of the repository that the product registered", async () => {
@@ -4228,6 +4239,7 @@ describe("change requests", () => {
           prNumber: 7,
           prUrl: "https://github.com/acme/web/pull/7",
           defaultBranch: "main",
+          pattern: null,
         },
         change: {
           at: NOW,
@@ -4236,6 +4248,19 @@ describe("change requests", () => {
           runId: "run-1",
         },
       },
+    ]);
+  });
+
+  test("copies the pattern of the run that made the pull request to the revision run", async () => {
+    const world = setUp({
+      ...WITH_REQUEST,
+      origins: [{ ...ORIGIN, pattern: "design_first" }],
+    });
+
+    await world.startNext();
+
+    expect(world.revisions.map((started) => started.run.pattern)).toEqual([
+      "design_first",
     ]);
   });
 
@@ -5595,6 +5620,19 @@ describe("continuing a stop that a person answered", () => {
     expect(await world.startNext()).toEqual({ started: "item-s" });
   });
 
+  test("copies the pattern of the run that stopped to the continuation run", async () => {
+    const world = setUp({
+      ...WITH_ANSWER,
+      itemRuns: { "item-s": [{ ...STOPPED, pattern: "design_first" }] },
+    });
+
+    await world.startNext();
+
+    expect(world.continuations.map((started) => started.run.pattern)).toEqual([
+      "design_first",
+    ]);
+  });
+
   test("launches the run that it added", async () => {
     const world = setUp(WITH_ANSWER);
 
@@ -5633,6 +5671,7 @@ describe("continuing a stop that a person answered", () => {
           continuesRunId: "run-s",
           startSha: SHA,
           defaultBranch: "main",
+          pattern: null,
         },
         change: {
           at: NOW,

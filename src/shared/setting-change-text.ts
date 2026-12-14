@@ -40,7 +40,6 @@ export const PRODUCT_CHANGE_LABELS: Readonly<Record<string, string>> = {
 export const REPOSITORY_CHANGE_LABELS: Readonly<Record<string, string>> = {
   registered: "登録",
   removed: "外す",
-  duplicateRemoved: "重なった行を削除",
 };
 
 /** 変えたものの範囲の呼び名。 */

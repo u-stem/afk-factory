@@ -529,7 +529,7 @@ describe("renameExtension", () => {
 describe("recordRepositoryCheck", () => {
   const RENAMED = { githubId: "R_1", fullName: "acme/new" };
 
-  test("records a row that was merged into another row, as an act of the factory", () => {
+  test("records nothing when it merges a row into another row of the same repository", () => {
     const repository = setUp();
     repository.add(product("p", "Blog"));
     repository.addRepository(repositoryOf("p", "acme/old", "legacy"));
@@ -540,17 +540,7 @@ describe("recordRepositoryCheck", () => {
       identity: RENAMED,
     });
 
-    expect(historyAfter(3)).toEqual([
-      {
-        scope: "repository",
-        targetId: "legacy",
-        targetLabel: "acme/old",
-        key: "duplicateRemoved",
-        before: { productId: "p", productName: "Blog" },
-        after: null,
-        ...FACTORY,
-      },
-    ]);
+    expect(historyAfter(3)).toEqual([]);
   });
 
   test("records nothing when it only writes back the id and the name", () => {

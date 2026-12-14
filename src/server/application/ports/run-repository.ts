@@ -1,5 +1,6 @@
 import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
@@ -37,6 +38,13 @@ export type NewRun = {
    * この実行は、以後このコミットだけを、複製から読む。準備でも、再開でも、ネットワークには出ない。
    */
   readonly extensionSha: string | null;
+  /**
+   * 実行が通る工程のパターン。始めるときに、項目のパターン(`patternOf`)から決める。
+   * 項目のパターンは、実行の間に選び直せるので、実行ごとに写す。実行の工程は、この値で決める(`patternOfRun`)。
+   * 続きの実行は連なりの最初の実行から、修正の実行は PR を作った実行から写す。
+   * 省くか null なら、記録がない。この列を足す前の実行で、種別の既定のパターンとして読む。
+   */
+  readonly pattern?: FlowPattern | null;
 };
 
 /**

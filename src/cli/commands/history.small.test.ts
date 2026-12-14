@@ -8,7 +8,7 @@ describe("afkctl history", () => {
       "GET /api/setting-changes?limit=50": json(settingChanges()),
     });
 
-    expect(result.stdout.split("\n")[1]).toContain("acme/old（リポジトリ）");
+    expect(result.stdout.split("\n")[1]).toContain("Docs（プロダクト）");
   });
 
   test("says that nothing changed in the period", async () => {

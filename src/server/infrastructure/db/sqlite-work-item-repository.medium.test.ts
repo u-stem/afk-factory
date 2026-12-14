@@ -26,6 +26,7 @@ import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/s
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -59,6 +60,7 @@ function newItem(id: string): NewWorkItem {
     source: "ui",
     status: "todo",
     causedBy: null,
+    pattern: null,
     createdAt: CREATED_AT,
     updatedAt: UPDATED_AT,
   };
@@ -345,6 +347,53 @@ describe("createSqliteWorkItemRepository", () => {
     expect(repository.findById("item-x")).toBeUndefined();
   });
 
+  test("reads back the pattern that a person chose", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add({ ...newItem("item-a"), pattern: "design_first" });
+
+    expect(repository.findById("item-a")?.pattern).toBe("design_first");
+  });
+
+  test("reads back an item without a pattern as no pattern", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(repository.findById("item-a")?.pattern).toBeNull();
+  });
+
+  test("changes the pattern and clears it again", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    const values = {
+      title: "Title",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      causedBy: null,
+      updatedAt: new Date("2026-12-02T08:00:00.000Z"),
+    } as const;
+
+    repository.update("item-a", { ...values, pattern: "design_first" });
+    const changed = repository.findById("item-a")?.pattern;
+    repository.update("item-a", { ...values, pattern: null });
+
+    expect([changed, repository.findById("item-a")?.pattern]).toEqual([
+      "design_first",
+      null,
+    ]);
+  });
+
+  test("refuses to read a row whose pattern is not a pattern", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    db.run(sql`UPDATE work_items SET pattern = 'epic'`);
+
+    expect(() => repository.findById("item-a")).toThrow(
+      "Invalid work item row item-a: pattern invalid_value",
+    );
+  });
+
   test("changes the title, kind, description, and update time", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));
@@ -357,6 +406,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
       updatedAt: changedAt,
     });
 
@@ -403,6 +453,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: null,
       causedBy: "cause",
+      pattern: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -421,6 +472,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -490,6 +542,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
       updatedAt: new Date("2026-12-02T08:00:00.789Z"),
     });
 
@@ -566,6 +619,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
       updatedAt: DELETED_AT,
     });
 
@@ -723,6 +777,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: "p",
       repository: null,
       causedBy: null,
+      pattern: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -748,6 +803,7 @@ describe("createSqliteWorkItemRepository", () => {
       productId: null,
       repository: "acme/api",
       causedBy: null,
+      pattern: null,
       updatedAt: UPDATED_AT,
     });
 
@@ -1042,6 +1098,38 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT run_id FROM pre_pr_reviews`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the designs of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteRunDesignRepository(db).record({
+        runId: `run-of-${id}`,
+        summary: "Summary",
+        approach: "Approach",
+        files: [],
+        openQuestions: [],
+        costUsd: 0.5,
+        activeMs: 1000,
+        createdAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM run_designs`)).toEqual([
       ["run-of-alive"],
     ]);
   });

@@ -41,11 +41,7 @@ export const PRODUCT_CHANGE_KEYS = [
 export type ProductChangeKey = (typeof PRODUCT_CHANGE_KEYS)[number];
 
 /** リポジトリの行の範囲の履歴の `key`。 */
-export const REPOSITORY_CHANGE_KEYS = [
-  "registered",
-  "removed",
-  "duplicateRemoved",
-] as const;
+export const REPOSITORY_CHANGE_KEYS = ["registered", "removed"] as const;
 
 export type RepositoryChangeKey = (typeof REPOSITORY_CHANGE_KEYS)[number];
 

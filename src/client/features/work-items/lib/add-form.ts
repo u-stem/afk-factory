@@ -40,6 +40,7 @@ export function createEmptyForm(): AddFormValues {
     kind: DEFAULT_KIND,
     description: descriptionTemplate(DEFAULT_KIND),
     causedBy: null,
+    pattern: null,
     productId: undefined,
     repository: undefined,
     titlePrefilled: false,
@@ -47,7 +48,7 @@ export function createEmptyForm(): AddFormValues {
 }
 
 /**
- * まだ何も書いていないかを判定する。種別、プロダクト、リポジトリ、原因の項目は見ない。
+ * まだ何も書いていないかを判定する。種別、パターン、プロダクト、リポジトリ、原因の項目は見ない。
  * 説明は、テンプレートのままでも、空とみなす(`isBlankDescription`)。
  * タイトルも、初めの文のまま手を入れていなければ、空とみなす。
  *
