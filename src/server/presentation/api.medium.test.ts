@@ -110,6 +110,7 @@ import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -571,6 +572,7 @@ beforeEach(() => {
       reviewPosts: createSqliteReviewPostStore(db),
       handoffs: createSqliteReviewHandoffStore(db),
       prePrReviews: createSqlitePrePrReviewRepository(db),
+      runDesigns: createSqliteRunDesignRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
       settings: createSqliteFactorySettingsRepository(db),
@@ -852,6 +854,7 @@ describe("assembled API", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        pattern: null,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,

@@ -108,6 +108,7 @@ const LISTED_RUN: ListedRun = {
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  design: null,
   changeRequest: null,
 };
 
@@ -921,6 +922,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        pattern: "design_first",
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -965,6 +967,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        pattern: "design_first",
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAt: null,
@@ -1839,6 +1842,51 @@ describe("POST /api/work-items", () => {
     ]);
   });
 
+  test("passes the pattern that the body chooses", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(
+      useCases,
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, pattern: "design_first" })),
+    );
+
+    expect(received.map((input) => input.pattern)).toEqual(["design_first"]);
+  });
+
+  test("passes no pattern when the body has none", async () => {
+    const received: AddInput[] = [];
+    const useCases = fakeUseCases({
+      addWorkItem: (input) => {
+        received.push(input);
+        return { ok: true, value: { id: ID } };
+      },
+    });
+
+    await send(useCases, "/api/work-items", post(JSON.stringify(VALID_BODY)));
+
+    expect(received.map((input) => input.pattern)).toEqual([undefined]);
+  });
+
+  test("rejects a pattern that is not text", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/work-items",
+      post(JSON.stringify({ ...VALID_BODY, pattern: 1 })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "pattern", code: "invalid_type" }] },
+    });
+  });
+
   test("adds the item as one from the screen", async () => {
     const entries: AddEntry[] = [];
     const useCases = fakeUseCases({
@@ -2350,6 +2398,48 @@ describe("PATCH /api/work-items/:id", () => {
     );
 
     expect(status).toBe(204);
+  });
+
+  test.each([
+    ["a pattern", "design_first"],
+    ["the default of the kind", null],
+  ])("passes a body with only the pattern (%s)", async (_case, pattern) => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ pattern })),
+    );
+
+    expect(calls).toEqual([[ID, { pattern }]]);
+  });
+
+  test("returns the error of a pattern that is locked", async () => {
+    const useCases = fakeUseCases({
+      updateWorkItem: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "pattern", code: "locked" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ pattern: "design_first" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "pattern", code: "locked" }] },
+    });
   });
 
   test.each([
@@ -4930,6 +5020,7 @@ describe("GET /api/work-items/:id/runs", () => {
             handoff: null,
             findingFixes: [],
             fixRereview: null,
+            design: null,
             prePrReviews: [],
             pauseReason: null,
             resumeRequested: false,
@@ -5050,6 +5141,67 @@ describe("GET /api/work-items/:id/runs", () => {
             },
           ],
         },
+      });
+    });
+  });
+
+  describe("the design of a run", () => {
+    const CREATED = new Date("2026-12-04T09:10:00.000Z");
+    const DESIGN = {
+      runId: RUN_ID,
+      summary: "Add a search box",
+      approach: "Filter the posts by title.",
+      files: ["src/list.ts"],
+      openQuestions: ["Should the search ignore case?"],
+      digest: "d".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: CREATED,
+    };
+
+    function designOf(design: ListedRun["design"]) {
+      const useCases = fakeUseCases({
+        listRuns: () => [{ ...LISTED_RUN, design }],
+      });
+      return send(useCases, `/api/work-items/${ID}/runs`);
+    }
+
+    test("returns the design with its digest and an ISO time", async () => {
+      const result = await designOf(DESIGN);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: {
+          items: [
+            {
+              design: {
+                summary: "Add a search box",
+                approach: "Filter the posts by title.",
+                files: ["src/list.ts"],
+                openQuestions: ["Should the search ignore case?"],
+                digest: "d".repeat(64),
+                costUsd: 0.5,
+                activeMs: 4000,
+                createdAt: "2026-12-04T09:10:00.000Z",
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    test("does not return the id of the run inside the design", async () => {
+      const result = await designOf(DESIGN);
+
+      expect(JSON.stringify(result.body)).not.toContain('"runId":"run-1"}');
+    });
+
+    test("returns null for a run without a design", async () => {
+      const result = await designOf(null);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: { items: [{ design: null }] },
       });
     });
   });

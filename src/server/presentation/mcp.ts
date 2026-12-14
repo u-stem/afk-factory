@@ -250,6 +250,11 @@ function toRunResult(run: ListedRun) {
     changeSummary: run.changeSummary,
     // 段階と、理由の鍵だけ。理由の文は返さない。決めていない実行は null。
     risk: run.risk,
+    // 設計の段階の設計があることと、費用と時間だけ。設計の文は、エージェントが書いた文なので返さない。
+    design:
+      run.design === null
+        ? null
+        : { costUsd: run.design.costUsd, activeMs: run.design.activeMs },
     // PR 前のレビューの、結果と理由の語、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,

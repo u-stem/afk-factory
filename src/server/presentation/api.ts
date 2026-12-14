@@ -250,39 +250,58 @@ const addWorkItemBody = z.object({
 // 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
 // `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
 // `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
+// `pattern` は、人が選ぶパターンで、省くか null なら種別の既定のパターンを使う。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
 const addWorkItemApiBody = addWorkItemBody.extend({
   source: z.literal("cli").optional(),
   hold: z.boolean().optional(),
   causedBy: entityId.nullable().optional(),
+  pattern: z.string().nullable().optional(),
 });
 
 // 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
 // リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
 // 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
 // 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
-export const updateWorkItemBody = z
+// 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口だけが持つので、`updateWorkItemApiBody` が足す。
+const updateWorkItemFields = {
+  title: z.string().optional(),
+  kind: z.string().optional(),
+  description: z.string().optional(),
+  productId: entityId.nullable().optional(),
+  repository: z.string().nullable().optional(),
+  causedBy: entityId.nullable().optional(),
+};
+
+export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
+  (body) =>
+    body.title !== undefined ||
+    body.kind !== undefined ||
+    body.description !== undefined ||
+    body.productId !== undefined ||
+    body.repository !== undefined ||
+    body.causedBy !== undefined,
+  // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
+  // 文は MCP の入口が、そのまま誤りとして返す。
+  {
+    path: [],
+    message:
+      "at least one of title, kind, description, productId, repository, causedBy is required",
+  },
+);
+
+// API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
+const updateWorkItemApiBody = z
   .object({
-    title: z.string().optional(),
-    kind: z.string().optional(),
-    description: z.string().optional(),
-    productId: entityId.nullable().optional(),
-    repository: z.string().nullable().optional(),
-    causedBy: entityId.nullable().optional(),
+    ...updateWorkItemFields,
+    pattern: z.string().nullable().optional(),
   })
   .refine(
     (body) =>
-      body.title !== undefined ||
-      body.kind !== undefined ||
-      body.description !== undefined ||
-      body.productId !== undefined ||
-      body.repository !== undefined ||
-      body.causedBy !== undefined,
-    // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
-    // 文は MCP の入口が、そのまま誤りとして返す。
+      body.pattern !== undefined || updateWorkItemBody.safeParse(body).success,
     {
       path: [],
       message:
-        "at least one of title, kind, description, productId, repository, causedBy is required",
+        "at least one of title, kind, description, productId, repository, causedBy, pattern is required",
     },
   );
 
@@ -647,6 +666,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
+    // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
+    pattern: item.pattern ?? null,
     // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
     // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
     inputRequest:
@@ -1058,6 +1079,20 @@ export function toRunResponse(run: ListedRun) {
       activeMs: review.activeMs,
       createdAt: review.createdAt.toISOString(),
     })),
+    // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
+    design:
+      run.design === null
+        ? null
+        : {
+            summary: run.design.summary,
+            approach: run.design.approach,
+            files: run.design.files,
+            openQuestions: run.design.openQuestions,
+            digest: run.design.digest,
+            costUsd: run.design.costUsd,
+            activeMs: run.design.activeMs,
+            createdAt: run.design.createdAt.toISOString(),
+          },
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
@@ -1259,7 +1294,7 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .patch(
       "/work-items/:id",
       pathParams(idPath),
-      jsonBody(updateWorkItemBody),
+      jsonBody(updateWorkItemApiBody),
       (c) => {
         const { id } = c.req.valid("param");
         const result = useCases.updateWorkItem(id, c.req.valid("json"));
