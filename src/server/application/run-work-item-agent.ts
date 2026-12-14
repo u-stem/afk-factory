@@ -7,13 +7,20 @@ import type { WrittenExtensions } from "@/server/application/ports/extension-sto
 import type { RunStop } from "@/server/application/run-control";
 import {
   type AgentSession,
+  type RunContext,
   RunFailure,
   type RunUsage,
   type RunWorkItemDeps,
+  type SecondarySessionOptions,
+  type SessionUsage,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import { readOnlyExpected } from "@/server/domain/extension";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
+import {
+  launchLabelOfRole,
+  type SecondarySessionRole,
+} from "@/server/domain/run-session";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
 const FAILURE_KINDS = {
@@ -32,6 +39,7 @@ const FAILURE_KINDS = {
  * 1つの実行のための、エージェントのセッションを作る。
  *
  * 金額、動いた時間、セッションは、起動のたびに `usage` が数えて実行に書く。
+ * 主のセッションと、主のセッションのほかに持つセッションは、`usage` の違いだけで見分ける。
  * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
  * 利用の上限の知らせがあれば、記録する。
@@ -41,17 +49,17 @@ const FAILURE_KINDS = {
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  *
  * @param deps エージェントと、利用の上限の記録先。
- * @param input `usage` は実行の金額と時間を数えるもの。`cwd` は worktree。
+ * @param input `usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
  *   `phase` は、起動する時点の、実行の段階を返す。起動のたびに呼び、起動の印(`AgentRequest.launchLabel`)に書かせる。
  *   起動が名前を持つとき(`AgentSession.answer` の `label`)は、段階の代わりにその名前を書かせる。
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
-export function createAgentSession(
+function createAgentSession(
   deps: Pick<RunWorkItemDeps, "agent" | "status">,
   input: {
-    readonly usage: RunUsage;
+    readonly usage: SessionUsage;
     readonly cwd: string;
     readonly extensions: WrittenExtensions;
     readonly logFile: string;
@@ -61,6 +69,8 @@ export function createAgentSession(
     readonly onWorkCompleted: (resultText: string) => void;
     /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
     readonly projectNames?: readonly string[];
+    /** 起動の名前の既定。省くと、起動する時点の実行の段階を使う。役割を持つセッションが、主のセッションの起動と見分けるために渡す。 */
+    readonly launchLabel?: LaunchLabel;
     /** 読む起動が、読んだ場所の確かめを残す先。レビューの実行だけが残し、ほかの実行は何もしない関数を渡す。 */
     readonly reads: {
       readonly begin: () => void;
@@ -69,7 +79,7 @@ export function createAgentSession(
   },
 ): AgentSession {
   const { usage, extensions } = input;
-  // `label` を渡さない起動は、起動する時点の実行の段階を、起動の名前にする。
+  // `label` を渡さない起動は、`input.launchLabel` を、それもなければ、起動する時点の実行の段階を、起動の名前にする。
   const start = async (
     request: Pick<
       AgentRequest,
@@ -97,7 +107,7 @@ export function createAgentSession(
       // 次の段階と修正が、同じセッションを続ける。
       persistSession: true,
       logFile: input.logFile,
-      launchLabel: label ?? input.phase(),
+      launchLabel: label ?? input.launchLabel ?? input.phase(),
       onInit: (sessionId) => usage.recordSession(sessionId),
       signal: input.stop.signal,
     });
@@ -118,7 +128,17 @@ export function createAgentSession(
     if (outcome.kind === "usage_limited") {
       throw new UsageLimitReached(outcome.rateLimit?.resetsAt ?? null);
     }
-    throw new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail);
+    // 役割の上限で止まった起動は、実行の上限の失敗とは別の例外にする(`SessionCapReached`)。
+    const limit =
+      outcome.kind === "budget_exceeded"
+        ? "budget"
+        : outcome.kind === "timed_out"
+          ? "time"
+          : undefined;
+    throw (
+      (limit === undefined ? undefined : usage.capReached(limit)) ??
+      new RunFailure(FAILURE_KINDS[outcome.kind], outcome.detail)
+    );
   };
   return {
     work: async (prompt) => {
@@ -150,5 +170,41 @@ export function createAgentSession(
         },
         label,
       ),
+  };
+}
+
+/**
+ * 1つの実行のための、主のセッションと、役割を持つセッションを開くものを作る。
+ *
+ * 主のセッションは `createAgentSession` で作る。
+ * 役割を持つセッションは、`usage.openSession` が数える、別のセッションで始める。
+ * 主のセッションの文脈も、ID も、続けない。
+ * 役割を持つセッションの `work` が完了しても、その最後の文は `onWorkCompleted` に渡さない。入力待ちの止まりに残す文は、主のセッションのものだけである。
+ * 読んだ場所の確かめ(`reads`)も、主のセッションのものだけである。
+ * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
+ *
+ * @param deps エージェントと、利用の上限の記録先。
+ * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。
+ * @returns 主のセッション(`session`)と、役割を持つセッションを開く関数(`secondarySession`)。
+ */
+export function createAgentSessions(
+  deps: Pick<RunWorkItemDeps, "agent" | "status">,
+  input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
+    readonly usage: RunUsage;
+  },
+): Pick<RunContext, "session" | "secondarySession"> {
+  return {
+    session: createAgentSession(deps, input),
+    secondarySession: (
+      role: SecondarySessionRole,
+      options?: SecondarySessionOptions,
+    ) =>
+      createAgentSession(deps, {
+        ...input,
+        usage: input.usage.openSession(role, options),
+        launchLabel: launchLabelOfRole(role),
+        onWorkCompleted: () => {},
+        reads: { begin: () => {}, end: () => {} },
+      }),
   };
 }

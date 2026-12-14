@@ -4,6 +4,7 @@ import {
   buildWorkLog,
   isLaunchLabel,
   type LaunchLabel,
+  PRE_REVIEWING_LAUNCH,
   REPLYING_LAUNCH,
   type WorkLogLine,
 } from "@/server/domain/work-log";
@@ -461,6 +462,10 @@ describe("isLaunchLabel", () => {
 
   test("accepts the launch that writes the replies", () => {
     expect(isLaunchLabel(REPLYING_LAUNCH)).toBe(true);
+  });
+
+  test("accepts the launch of the review before the pull request", () => {
+    expect(isLaunchLabel(PRE_REVIEWING_LAUNCH)).toBe(true);
   });
 
   test.each(["", "reply", "Replying", "<b>x</b>"])(

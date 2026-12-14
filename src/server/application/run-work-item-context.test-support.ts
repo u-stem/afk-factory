@@ -1,5 +1,9 @@
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { Run } from "@/server/application/ports/run-repository";
+import type {
+  RunSession,
+  RunSessionRepository,
+} from "@/server/application/ports/run-session-repository";
 import { createRunControl } from "@/server/application/run-control";
 import type {
   RunContext,
@@ -61,6 +65,41 @@ export const NO_GIT: GitWorkspace = {
 };
 
 export const BRANCH = "feature/afk-12";
+
+/**
+ * メモリに持つ、主のセッションのほかに持つセッションの保存先。
+ *
+ * @param initial はじめから持つセッション。
+ * @param onRunTotals `saveWithRunTotals` が、実行に書く合計を受け取る関数。実行の行は持たないので、呼ぶ側が受け取って確かめる。
+ * @returns 保存先。`rows` は、書いた後の行を、実行と役割の順に返す。
+ */
+export function createFakeRunSessions(
+  initial: readonly RunSession[] = [],
+  onRunTotals: (totals: {
+    costUsd: number;
+    activeMs: number;
+  }) => void = () => {},
+): RunSessionRepository & { rows(): readonly RunSession[] } {
+  const stored = new Map<string, RunSession>(
+    initial.map((session) => [`${session.runId}/${session.role}`, session]),
+  );
+  const rows = (): readonly RunSession[] =>
+    [...stored.values()].sort((a, b) =>
+      `${a.runId}/${a.role}`.localeCompare(`${b.runId}/${b.role}`),
+    );
+  const save = (session: RunSession): void => {
+    stored.set(`${session.runId}/${session.role}`, session);
+  };
+  return {
+    list: (runId) => rows().filter((session) => session.runId === runId),
+    save,
+    saveWithRunTotals: (session, totals) => {
+      save(session);
+      onRunTotals(totals);
+    },
+    rows,
+  };
+}
 
 function runAt(now: Date): Run {
   return {
@@ -169,6 +208,7 @@ export function fakeContext(
         targetShas: unused,
         listByWorkItem: unused,
       },
+      runSessions: createFakeRunSessions(),
       workItems: {
         findById: unused,
         setStatus: unused,
@@ -260,10 +300,13 @@ export function fakeContext(
       timeLeft: unused,
       sessionId: unused,
       recordSession: unused,
+      capReached: unused,
       addAgent: unused,
+      openSession: unused,
       runCommand: unused,
     },
     session: { work: unused, read: unused, answer: unused },
+    secondarySession: unused,
     stop: createRunControl().begin("run-1"),
     ...rest,
   };

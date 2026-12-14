@@ -16,6 +16,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { createFakeRunSessions } from "@/server/application/run-work-item-context.test-support";
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
 import type {
@@ -251,6 +252,7 @@ function setUp(options: Options = {}) {
       listByWorkItem: () => [],
       targetShas: () => [],
     },
+    runSessions: createFakeRunSessions(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,

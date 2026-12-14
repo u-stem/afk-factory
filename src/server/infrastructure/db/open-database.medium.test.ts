@@ -329,6 +329,7 @@ describe("openDatabase", () => {
       ["review_handoffs"],
       ["review_posting"],
       ["run_cleanups"],
+      ["run_sessions"],
       ["runs"],
       // AUTOINCREMENT の主キー(`work_item_status_changes.id`)の最後の値を、SQLite が持つ表。
       ["sqlite_sequence"],

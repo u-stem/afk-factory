@@ -211,9 +211,9 @@
 | `failed_check`         | text    | 最後の検証で通らなかった検証の名前。NULL なら通ったか、検証の前                                                               |
 | `started_at`           | integer | 始めた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                          |
 | `finished_at`          | integer | 終わった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                         |
-| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドの時間を含む。NOT NULL                                              |
-| `cost_usd`             | real    | 最後に知らされた、セッションの費用の合計（米ドル）。NOT NULL                                                                  |
-| `session_id`           | text    | エージェントのセッションの ID。`system/init` を受けた時点で書く。NULL ならない                                                |
+| `active_ms`            | integer | 実行が動いていた時間（ミリ秒）。setup と checks のコマンドと、すべてのセッションの時間を含む。NOT NULL                        |
+| `cost_usd`             | real    | すべてのセッションの費用の合計（米ドル）。各セッションは、最後に知らされた合計を数える。NOT NULL                              |
+| `session_id`           | text    | 主のセッションの ID。`system/init` を受けた時点で書く。ほかのセッションは書かない（`run_sessions`）。NULL ならない            |
 | `pr_number`            | integer | 作った PR の番号。NULL ならない                                                                                               |
 | `pr_url`               | text    | 作った PR の URL。NULL ならない                                                                                               |
 | `extensions`           | text    | 本体と拡張の記録の JSON 文字列。NULL ならない。保存先は中身を読まない                                                         |
@@ -270,11 +270,16 @@
 - `failed_check` は、`failure_kind` が `checks_failed` の実行だけが値を持つ
   - 値は、`.afk-factory/config.json` の `checks` の `name` である
   - 直している途中で通らなかった検証は、次の検証で通れば NULL に戻る
-- `cost_usd` は、完了した起動が知らせた合計の、最後の値である
+- `cost_usd` は、実行が持つセッションごとの費用の合計である
+  - 数えるセッションは、主のセッションと、`run_sessions` の行のセッションである
+  - 各セッションの費用は、完了した起動が知らせた合計の、最後の値である
   - 時間切れ、停止、利用の上限、拡張の食い違いで止まった起動は、合計を知らせない
   - `result` を知らせずに終わった起動も、合計を知らせない
   - 合計を知らせない起動の費用は、`cost_usd` に入らない
     - 実際の費用より小さいことがある
+  - 主のセッションの費用は、`cost_usd` から `run_sessions` の費用の合計を引いた値である
+    - `run_sessions` に行がない実行は、`cost_usd` がそのまま主のセッションの費用である
+- `active_ms` は、`run_sessions` の行のセッションの起動の時間も含む
 - `phase`、`result`、`failure_kind` の値は、domain が決める
 - `result` が `paused` の実行だけが、一時停止の列に値を持つ
   - 一時停止の列は、`pause_reason`、`paused_at`、`resume_at`、`resume_requested_at` である
@@ -474,6 +479,48 @@
   - `merge_commit_sha` を持つ
   - 状態の履歴の理由 `pr_merged` の時刻が、7日以内である
   - `post_merge_ci` と `reverted_at` の、どちらかが NULL である
+
+### run_sessions
+
+| 列                 | 型      | 意味                                                                                          |
+| ------------------ | ------- | --------------------------------------------------------------------------------------------- |
+| `run_id`           | text    | NOT NULL。セッションを持つ実行。`runs.id` への外部キー。主キーの1つ目                         |
+| `role`             | text    | NOT NULL。セッションの役割。主キーの2つ目                                                     |
+| `session_id`       | text    | いまのセッションの ID。`system/init` を受けた時点で書く。NULL なら、知る前か、始め直した直後  |
+| `cost_usd`         | real    | NOT NULL。この役割の費用の合計（米ドル）。`settled_cost_usd` に、いまのセッションの合計を足す |
+| `settled_cost_usd` | real    | NOT NULL。終えたセッションの費用の合計（米ドル）。始め直したことがなければ 0                  |
+| `active_ms`        | integer | NOT NULL。この役割の起動に使った時間の合計（ミリ秒）。起動のたびに足す                        |
+
+- 実行が、主のセッションのほかに持つセッションを、役割ごとに1行で持つ
+  - 主のセッションは、この表に入れず、`runs.session_id` が持つ
+  - 続きの実行、修正の実行、再開は、主のセッションを `runs.session_id` から続ける
+    - この表の行は、主のセッションの ID を変えない
+- 主キーは `(run_id, role)` である
+  - 実行ごとに、役割ごとに1行を持つ
+  - 一時停止の後に再開した実行は、同じ役割の行のセッションを続ける
+  - 先頭の `run_id` が外部キーの子の列を兼ねる
+    - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+- 役割は、新しいセッションで始め直せる
+  - 行は1つのままである
+  - `session_id` を NULL にして、前のセッションを続けないようにする
+  - そのときの `cost_usd` を `settled_cost_usd` に写し、費用を残す
+  - 時間は、始め直しても、足し続ける
+- `cost_usd` は、起動が知らせた合計で、いまのセッションの分を置き換える
+  - 値は、`settled_cost_usd` に、いまのセッションが最後に知らせた合計を足したものである
+  - 別のセッションの分は、足す
+- `role` の値は、domain が決める
+  - 値の定数は、`src/server/domain/run-session.ts` の `SECONDARY_SESSION_ROLES` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
+- 費用と時間は、実行の合計（`runs.cost_usd` と `runs.active_ms`）にも含まれる
+  - この表の行は、合計の内訳である
+  - 合計は、起動のたびに、主のセッションの分と、この表の分から数え直して書く
+- 起動のたびに、実行の合計と、この表の行を、同じトランザクションで書く
+  - 別々に書くと、間で止まったときに、再開が同じ分を二重に数えるため
+  - 書く保存先は `saveWithRunTotals` である
+  - ID と始め直しの書き込みは、実行の合計を変えないので、行だけを書く（`save`）
+- 行は、セッションの最初の書き込みで足す
+  - 起動が `system/init` の前に終わっても、時間は残すため、`session_id` は NULL を許す
+- 実行を完全に消すときは、先にこの表の行を消す（「削除」）
 
 ### change_requests
 
@@ -1528,7 +1575,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の14個を、この順に消す
+  - 消すときは先にその項目の次の15個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -1541,6 +1588,7 @@
     - 返信の記録（`pull_request_review_replies`）のうち、消すレビューの実行ごとの記録に結んだもの
     - 指摘を渡す判断（`review_handoffs`）
     - レビューの実行ごとの記録（`pull_request_reviews`）
+    - 主のセッションのほかに持つセッション（`run_sessions`）
     - 実行（`runs`）
     - 改善の提案の元の失敗（`improvement_proposals`）
   - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
@@ -1568,6 +1616,7 @@
     - 返信の記録が、レビューの実行ごとの記録を指す
     - 指摘を渡す判断が、実行を指す
     - レビューの実行ごとの記録が、実行を指す
+    - 主のセッションのほかに持つセッションが、実行を指す
     - 実行が、作業項目を指す
     - 改善の提案の元の失敗が、作業項目を指す
   - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない
