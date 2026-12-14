@@ -1527,8 +1527,10 @@ async function start(
     branch,
     startedAt,
     // 確かめたときの今の名前と、判定したコミットを、実行に写す。以後、この実行は、そのコミットだけを複製から読む。
-    extensionRepository: checked?.fullName ?? null,
-    extensionSha: checked?.sha ?? null,
+    // 監査(追加元が `audit`)には写さない。監査は、作る側のプロダクトの拡張から独立に、PR を見直すため。
+    extensionRepository:
+      item.source === "audit" ? null : (checked?.fullName ?? null),
+    extensionSha: item.source === "audit" ? null : (checked?.sha ?? null),
     // 項目のパターンは、実行の間に選び直せるので、始めるときの値を実行に写す。実行の工程は、実行のパターンで決まる。
     pattern: patternOf(item),
   });

@@ -65,6 +65,7 @@ import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -152,6 +153,7 @@ beforeEach(async () => {
     onMayStart: () => {},
     onIssueIntakeChanged: () => {},
     onPullRequestReviewChanged: () => {},
+    onMergedAuditEnabled: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
   const metricsSource = createSqliteMetricsSource(db);
@@ -732,6 +734,51 @@ describe("the MCP entry with a real database", () => {
       })(id);
 
       expect(statusOf(id)).toBe("todo");
+    });
+  });
+
+  // 監査は、ファクトリーが調査の項目として足す。頼みの文は決まった文なので、MCP の入口からは変えられない。
+  describe("an audit that the factory added for a merged pull request", () => {
+    function addAudit() {
+      const now = new Date();
+      const id = uuidV7IdGenerator.generate();
+      createSqliteMergedAuditStore(db).add({
+        item: {
+          id,
+          title: "マージ済みの PR の監査: acme/web#7",
+          kind: "investigation",
+          description: "",
+          productId: null,
+          repository: null,
+          source: "audit",
+          status: "todo",
+          createdAt: now,
+          updatedAt: now,
+        },
+        audit: { runId: "run-1", mergeCommitSha: "a".repeat(40) },
+      });
+      return id;
+    }
+
+    test("is not updated from the MCP entry", async () => {
+      const id = addAudit();
+
+      expect(
+        await failureOf("update_work_item", { id, description: "Other" }),
+      ).toEqual({
+        isError: true,
+        body: { errors: [{ field: "description", code: "locked" }] },
+      });
+    });
+
+    test("keeps its description when the MCP entry tries to update it", async () => {
+      const id = addAudit();
+
+      await call("update_work_item", { id, description: "Other" });
+
+      expect(createSqliteWorkItemRepository(db).findById(id)?.description).toBe(
+        "",
+      );
     });
   });
 

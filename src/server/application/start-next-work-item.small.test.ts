@@ -3459,6 +3459,32 @@ describe("GitHub checks before start", () => {
     ]).toEqual([null, null]);
   });
 
+  // 監査は、作る側の設定から独立に見直すので、プロダクトの拡張を実行に写さない。着手の前の確かめは、ほかの項目と同じである。
+  test("adds the run of an audit without the extension repository of the product", async () => {
+    const world = setUp({
+      extensions: { web: "acme/kit" },
+      configs: { "acme/web": "config" },
+      items: { "item-a": { source: "audit" } },
+    });
+
+    await world.startNext();
+
+    expect([
+      world.added[0]?.extensionRepository,
+      world.added[0]?.extensionSha,
+    ]).toEqual([null, null]);
+  });
+
+  test("still starts an audit when the extension repository of the product is valid", async () => {
+    const world = setUp({
+      extensions: { web: "acme/kit" },
+      configs: { "acme/web": "config" },
+      items: { "item-a": { source: "audit" } },
+    });
+
+    expect(await world.startNext()).toEqual({ started: "item-a" });
+  });
+
   test("adds the run of a renamed repository under its new name", async () => {
     const world = setUp({
       renamedTo: { "acme/web": "acme/site" },

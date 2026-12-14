@@ -1,0 +1,242 @@
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+
+import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
+import { entryKindsAnswering } from "@/server/domain/change-request";
+import { type AuditCandidate, highestRisk } from "@/server/domain/merged-audit";
+import { isPostMergeCi } from "@/server/domain/post-merge";
+import type { RiskAssessment } from "@/server/domain/risk-tier";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import {
+  audits,
+  changeRequestEntries,
+  changeRequests,
+  githubPullRequests,
+  pullRequestReviews,
+  reviewHandoffs,
+  runs,
+  workItems,
+  workItemStatusChanges,
+} from "@/server/infrastructure/db/schema";
+import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { parseStoredRisk } from "@/server/infrastructure/risk-assessment";
+
+// マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
+const PR_MERGED = "pr_merged";
+
+// 指摘を、元の項目の修正に渡した判断。値は domain が決める(`HandoffOutcome`)。
+const HANDED_OFF = "handed_off";
+
+// 保存した危険度を、判定にする。読み戻せない値は、記録がないものとして扱う(危険度は記録するだけで、ファクトリーの動きを決めないため)。
+function readRisk(
+  tier: string | null,
+  reasons: string | null,
+): RiskAssessment | null {
+  const stored = parseStoredRisk(tier, reasons);
+  return stored.kind === "risk" ? stored.risk : null;
+}
+
+// 人が頼んだ中身(`isCountedAsHumanRequest`)を、1件でも持つ依頼かを問う条件。値は束縛して渡す。
+function hasHumanEntry(): SQL {
+  const list = sql.join(
+    entryKindsAnswering("isCountedAsHumanRequest").map((kind) => sql`${kind}`),
+    sql`, `,
+  );
+  return sql`exists (select 1 from ${changeRequestEntries} where ${changeRequestEntries.changeRequestId} = ${changeRequests.id} and ${changeRequestEntries.kind} in (${list}))`;
+}
+
+/**
+ * SQLite に保存する `MergedAuditStore` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns 監査の対象と記録の保存先。
+ */
+export function createSqliteMergedAuditStore(
+  db: AppDatabase,
+): MergedAuditStore {
+  // PR を作った実行ごとに、その PR への修正の実行の危険度を読む。
+  function revisionRisks(
+    runIds: readonly string[],
+  ): ReadonlyMap<string, RiskAssessment[]> {
+    const grouped = new Map<string, RiskAssessment[]>();
+    // 空の `IN ()` は書けないので、読まずに返す。
+    if (runIds.length === 0) return grouped;
+    const rows = db
+      .select({
+        originRunId: runs.originRunId,
+        riskTier: runs.riskTier,
+        riskReasons: runs.riskReasons,
+      })
+      .from(runs)
+      .where(inArray(runs.originRunId, [...runIds]))
+      .all();
+    for (const row of rows) {
+      const risk = readRisk(row.riskTier, row.riskReasons);
+      if (row.originRunId === null || risk === null) continue;
+      grouped.set(row.originRunId, [
+        ...(grouped.get(row.originRunId) ?? []),
+        risk,
+      ]);
+    }
+    return grouped;
+  }
+
+  return {
+    listCandidates(sinceMs) {
+      const rows = db
+        .select({
+          runId: runs.id,
+          workItemId: runs.workItemId,
+          repository: runs.repository,
+          // 条件で NULL を除くので、NULL でない値として読む。
+          prNumber: sql<number>`${runs.prNumber}`,
+          prUrl: runs.prUrl,
+          mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
+          mergedAt: workItemStatusChanges.changedAt,
+          riskTier: runs.riskTier,
+          riskReasons: runs.riskReasons,
+        })
+        .from(runs)
+        .innerJoin(
+          workItemStatusChanges,
+          and(
+            eq(workItemStatusChanges.runId, runs.id),
+            eq(workItemStatusChanges.reason, PR_MERGED),
+          ),
+        )
+        .where(
+          and(
+            isNotNull(runs.mergeCommitSha),
+            isNotNull(runs.prNumber),
+            gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
+            sql`not exists (select 1 from ${audits} where ${audits.runId} = ${runs.id})`,
+          ),
+        )
+        .orderBy(desc(workItemStatusChanges.changedAt), runs.id)
+        .all();
+      // 同じ実行に、マージの履歴が2行あっても、1つとして返す。
+      const unique = rows.filter(
+        (row, index) =>
+          rows.findIndex((other) => other.runId === row.runId) === index,
+      );
+      const revisions = revisionRisks(unique.map((row) => row.runId));
+      return unique.map(
+        ({ riskTier, riskReasons, ...row }): AuditCandidate => ({
+          ...row,
+          risk: highestRisk([
+            readRisk(riskTier, riskReasons),
+            ...(revisions.get(row.runId) ?? []),
+          ]),
+        }),
+      );
+    },
+
+    readEvidence(candidate) {
+      const item = db
+        .select({ title: workItems.title, description: workItems.description })
+        .from(workItems)
+        .where(eq(workItems.id, candidate.workItemId))
+        .get();
+      const run = db
+        .select({
+          humanCommitCount: runs.humanCommitCount,
+          postMergeCi: runs.postMergeCi,
+          revertedAt: runs.revertedAt,
+        })
+        .from(runs)
+        .where(eq(runs.id, candidate.runId))
+        .get();
+      if (item === undefined || run === undefined) return undefined;
+      // 結果は DB では検査しない文字列なので、読み戻すときに確かめる。
+      if (run.postMergeCi !== null && !isPostMergeCi(run.postMergeCi)) {
+        throw new Error(
+          `Invalid run row ${candidate.runId}: postMergeCi invalid_value`,
+        );
+      }
+      // この PR を読んだレビューの実行の、判断を数える。PR は、リポジトリの表記(大文字と小文字を区別しない)と番号で指す。
+      // 集計は常に1行を返す。
+      const reviews = db
+        .select({
+          findings: sql<number>`coalesce(sum(${reviewHandoffs.findingCount}), 0)`,
+          handoffs: sql<number>`coalesce(sum(case when ${reviewHandoffs.outcome} = ${HANDED_OFF} then 1 else 0 end), 0)`,
+        })
+        .from(reviewHandoffs)
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.runId, reviewHandoffs.runId),
+        )
+        .innerJoin(
+          githubPullRequests,
+          eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+        )
+        .where(
+          and(
+            sql`lower(${githubPullRequests.repositoryFullName}) = ${candidate.repository.toLowerCase()}`,
+            eq(githubPullRequests.number, candidate.prNumber),
+          ),
+        )
+        .all();
+      // 人が頼んで、修正の実行を始めた依頼を数える。ファクトリーが自分で並べた依頼は数えない。
+      const requests = db
+        .select({ total: count() })
+        .from(changeRequests)
+        .where(
+          and(
+            eq(changeRequests.originRunId, candidate.runId),
+            isNotNull(changeRequests.runId),
+            hasHumanEntry(),
+          ),
+        )
+        .all();
+      return {
+        originalTitle: item.title,
+        originalDescription: item.description,
+        reviewFindingCount: reviews.reduce((sum, row) => sum + row.findings, 0),
+        reviewHandoffCount: reviews.reduce((sum, row) => sum + row.handoffs, 0),
+        humanCommitCount: run.humanCommitCount,
+        changeRequestCount: requests.reduce((sum, row) => sum + row.total, 0),
+        postMergeCi: run.postMergeCi,
+        reverted: run.revertedAt !== null,
+      };
+    },
+
+    latestAddedAt() {
+      return (
+        db
+          .select({ createdAt: audits.createdAt })
+          .from(audits)
+          .orderBy(desc(audits.createdAt))
+          .limit(1)
+          .get()?.createdAt ?? null
+      );
+    },
+
+    add({ item, audit }) {
+      // 作業項目と記録は、1つのトランザクションで書く。記録のない監査の項目が残ると、1日の数と、同じ PR を2度見ないことの確かめが、効かなくなるため。
+      // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
+      db.transaction(
+        (tx) => {
+          insertWorkItem(tx, item);
+          tx.insert(audits)
+            .values({
+              workItemId: item.id,
+              runId: audit.runId,
+              mergeCommitSha: audit.mergeCommitSha,
+              createdAt: item.createdAt,
+            })
+            .run();
+        },
+        { behavior: "immediate" },
+      );
+    },
+  };
+}

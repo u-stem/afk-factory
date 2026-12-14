@@ -11,6 +11,7 @@ import { createAddGithubIssues } from "@/server/application/add-github-issues";
 import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
 import { createAddMcpWorkItem } from "@/server/application/add-mcp-work-item";
+import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -172,6 +173,7 @@ import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -307,6 +309,11 @@ const POST_MERGE_INTERVAL_MS = 60 * 60 * 1000;
 // 提案は、30日の失敗を数え、1件ずつしか足さない(`IMPROVEMENT_OPEN_ITEM_LIMIT`)ので、1日に1回で足りる。
 // 起動のときにも、1回流す。
 const IMPROVEMENT_PROPOSAL_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+// マージされた PR に、監査の調査の項目を足すかを調べる間隔。
+// 監査は、1日に1件しか足さない(`AUDIT_MIN_INTERVAL_MS`)ので、1日に1回で足りる。
+// 起動のときにも、1回流す。起こし直しを重ねても、足した時刻の記録が、1日の数を守る。
+const MERGED_AUDIT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 // git のコマンドを1つ諦めるまでの時間。大きなリポジトリの最初の複製に間に合う長さにする。
 const GIT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -607,6 +614,10 @@ function issueIntakeSoon() {
 // ラベルを付けた PR を、レビューの項目として、次の間隔を待たずに流す。`issueIntakeSoon` と同じ考え方で、設定を入れたとき、ラベルが変わったとき、リポジトリを登録したときに呼ぶ。
 function pullRequestReviewSoon() {
   if (!stopped) pullRequestReviewWatcher.request();
+}
+// 監査を足すかを、次の1日の間隔を待たずに調べる。前の回が流れている間は、見張りが飛ばす。
+function mergedAuditSoon() {
+  if (!stopped) watchMergedAudit();
 }
 // Issue と PR のラベルが変わったら、どちらも読み直す。ラベルは、同じ接頭辞で決まるため。
 function labelsChanged() {
@@ -1166,6 +1177,8 @@ function updateFactorySettingsFrom(entry: "api" | "mcp") {
     onIssueIntakeChanged: issueIntakeSoon,
     // PR のレビューを入れたときと、ラベルの接頭辞を変えたとき、間隔を待たずに PR を読み、足りないラベルを作る。
     onPullRequestReviewChanged: pullRequestReviewSoon,
+    // マージした PR の監査を入れたとき、1日の間隔を待たずに、監査を足すかを調べる。足す間隔は、記録から確かめるので、入れ切りを繰り返しても増えない。
+    onMergedAuditEnabled: mergedAuditSoon,
   });
 }
 // 画面と `afkctl` は、同じ API を通る。サーバーからは、見分けられない。
@@ -2034,6 +2047,32 @@ const watchImprovementProposals = createWatcher(
   }),
 );
 
+// マージされた、ファクトリー自身の PR を1件選び、見直す調査の項目として足す。設定の「マージした PR の監査」が入っているときだけ動く。
+// 記録だけを読み、GitHub には何も書かず、この回ではエージェントを起こさない。足した項目の着手は、ふつうの調査と同じに、着手の確かめが決める。
+// 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
+const watchMergedAudit = createWatcher(
+  "audit the merged pull requests",
+  createAddMergedAudit({
+    settings: settingsRepository,
+    workItems: repository,
+    products: productRepository,
+    audits: createSqliteMergedAuditStore(db),
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
+    isStopped: () => stopped,
+    log: (message) => {
+      console.log(message);
+    },
+    // 例外の文は書かない。保存先の例外の文には、問い合わせの値が入ることがあるため。名前だけを書く。
+    onError: (error) => {
+      console.error(
+        "Error in the merged pull request audit:",
+        error instanceof Error ? error.name : "unknown",
+      );
+    },
+  }),
+);
+
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
 // 投稿は、1回までにする。重なった回があっても、保存先の `beginAll` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher("post the replies to GitHub", () =>
@@ -2058,6 +2097,7 @@ issueIntakeWatcher.tick();
 pullRequestReviewWatcher.tick();
 watchMergedPullRequests();
 watchImprovementProposals();
+watchMergedAudit();
 const startTimer = setInterval(watchStart, START_INTERVAL_MS);
 const pullRequestTimer = setInterval(
   watchPullRequests,
@@ -2081,6 +2121,10 @@ const improvementProposalTimer = setInterval(
   watchImprovementProposals,
   IMPROVEMENT_PROPOSAL_INTERVAL_MS,
 );
+const mergedAuditTimer = setInterval(
+  watchMergedAudit,
+  MERGED_AUDIT_INTERVAL_MS,
+);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   clearInterval(startTimer);
@@ -2091,6 +2135,7 @@ Reflect.set(globalThis, RUNNER_SLOT, () => {
   clearInterval(pullRequestReviewTimer);
   clearInterval(postMergeTimer);
   clearInterval(improvementProposalTimer);
+  clearInterval(mergedAuditTimer);
   control.stopAll();
   registry.stopAll();
 });
