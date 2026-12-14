@@ -775,9 +775,9 @@ async function work(context: RunContext): Promise<void> {
       asksTask ? taskPrompt(context, declines) : CONTINUE_PROMPT,
     );
   }
-  // 修正の実行は、同じ PR を更新する。PR の文は書かせず、依頼の中身ごとの答えを書かせる。
+  // 修正の実行は、同じ PR を更新する。題は書かせず、依頼の中身ごとの答えと、書き直した本文を書かせる。
   if (isRevision(context.run)) {
-    await reviseWork(context);
+    await reviseWork(context, context.run.originRunId);
     return;
   }
   const verified = await verifyWithFixes(context);

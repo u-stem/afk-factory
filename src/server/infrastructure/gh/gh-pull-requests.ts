@@ -457,9 +457,13 @@ export function createGhPullRequests(options: {
         ["pr", "edit", String(number), "-R", fullName, "--body-file", "-"],
         rewrite(body),
       );
-      return edited?.exitCode === 0
-        ? { ok: true, detail: "" }
-        : { ok: false, detail: failureDetail("gh pr edit", edited) };
+      if (edited?.exitCode === 0) return { ok: true, detail: "" };
+      // gh が終わりを返さなかったとき(時間切れ、止められた、動かせなかった)は、GitHub が書いた後かもしれない。
+      return {
+        ok: false,
+        detail: failureDetail("gh pr edit", edited),
+        ...(edited === undefined ? { unconfirmed: true } : {}),
+      };
     },
 
     async close({ fullName, number }) {

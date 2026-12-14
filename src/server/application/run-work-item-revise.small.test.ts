@@ -38,6 +38,7 @@ import {
   type ChangeRequest,
   CONFLICT_ENTRY_BODY,
   FALLBACK_FIX_REPLY_BODY,
+  PR_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
 import type {
@@ -224,8 +225,13 @@ const ISSUE = {
   url: "https://github.com/acme/blog/issues/27",
 };
 
-const PR_BODY =
-  "人が書いた本文\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
+// ファクトリーが前に書いた、エージェントの文(控え)。
+const PR_PROSE = "人が書いた本文";
+
+const OLD_RECORD =
+  "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
+
+const PR_BODY = `${PR_PROSE}\n\n${OLD_RECORD}`;
 
 function completed(
   overrides: Partial<Extract<AgentOutcome, { kind: "completed" }>> = {},
@@ -375,9 +381,15 @@ type Options = {
   push?: { ok: boolean; detail: string };
   leakScan?: LeakScanResult<CommitLeakFinding>;
   pushTarget?: PushTargetOutcome;
-  rewrite?: { ok: boolean; detail: string };
+  rewrite?: { ok: boolean; detail: string; unconfirmed?: boolean };
   /** PR の今の本文。省くと、`PR_BODY`。 */
   prBody?: string;
+  /** ファクトリーが書いた、エージェントの文(控え)。新しい順。省くと、`PR_PROSE` だけ。空なら、控えがない。 */
+  prCopies?: readonly string[];
+  /** 答えと並べて、エージェントが返す、書き直した本文。省くと、`PR_PROSE`(今と同じ文)。null なら、返さない。 */
+  newBody?: string | null;
+  /** 書き直した本文を走査した結果。省くと、見つからない。 */
+  bodyScan?: LeakScanResult<PrTextLeakFinding>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
   issue?: IssueLocation;
   worktreeExists?: boolean;
@@ -414,6 +426,10 @@ const REPLIES_SCHEMA = "replies-schema";
 
 // 答えを頼んだときに、エージェントが返す結果の印。`parse` が、印を見て、その回の答えを返す。
 const REPLIES_VALUE = "replies-value";
+
+// 本文だけを頼む呼び出しの、結果の形と、返す結果の印。
+const BODY_SCHEMA = "body-schema";
+const BODY_VALUE = "body-value";
 
 function setUp(options: Options = {}) {
   const run = options.run ?? REVISION;
@@ -465,6 +481,12 @@ function setUp(options: Options = {}) {
   const objectReads: string[] = [];
   const objectScans: LeakTextInput[] = [];
   const rewritten: { number: number; body: string }[] = [];
+  // 本文の走査、push、PR の本文の書き換え、作業項目を確認待ちへ戻す書き込みが起きた順。
+  const publishOrder: string[] = [];
+  // 書き直した本文の走査。
+  const bodyScans: LeakTextInput[] = [];
+  // 控えを引いた、PR を作った実行の ID。
+  const copyReads: string[] = [];
   const control = createRunControl();
   const nextOutcome = sequence(options.outcomes ?? [], completed());
   const nextReplies = sequence(
@@ -521,7 +543,9 @@ function setUp(options: Options = {}) {
         : ancestor === START
           ? (options.isAncestor ?? true)
           : (options.baseIsAncestor ?? true),
-    readFile: async (_fullName, sha) => {
+    readFile: async (_fullName, sha, path) => {
+      // PR のテンプレートは、答えの頼みが読む。設定を読んだ回数には数えない。
+      if (path.endsWith("pull_request_template.md")) return "template";
       configReads.push(sha);
       return "config";
     },
@@ -651,11 +675,17 @@ function setUp(options: Options = {}) {
           : undefined,
       update: (_id: string, changes: RunChanges) => {
         updates.push(changes);
+        if (typeof changes.prBody === "string") publishOrder.push("keep copy");
+        if (changes.prBody === null) publishOrder.push("clear copy");
         return true;
       },
       listByWorkItem: () => [],
       lastPushedSha: () =>
         options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
+      prBodies: (originRunId: string) => {
+        copyReads.push(originRunId);
+        return options.prCopies ?? [PR_PROSE];
+      },
       targetShas: (originRunId: string) => {
         tipReads.push(originRunId);
         return options.recordedTips ?? [MERGED];
@@ -677,6 +707,7 @@ function setUp(options: Options = {}) {
       ) => {
         changes.push([from, to, change]);
         if (to === "in_review") events.push("finish");
+        if (to === "in_review") publishOrder.push("finish");
         const written = from === itemStatus && to !== options.movedBefore;
         if (written && change.run !== undefined) updates.push(change.run);
         return written;
@@ -695,6 +726,14 @@ function setUp(options: Options = {}) {
         requests.push(request);
         if (options.stopDuring === "agent") control.stop(run.id);
         if (options.agentError !== undefined) throw options.agentError;
+        // 本文だけの頼みも、作業の結果の並びを使わない。
+        if (request.jsonSchema === BODY_SCHEMA) {
+          order.push("ask body");
+          return completed({
+            durationMs: REPLY_DURATION_MS,
+            structuredOutput: BODY_VALUE,
+          });
+        }
         // 答えの頼みは、作業の結果の並びを使わない。
         if (request.jsonSchema === REPLIES_SCHEMA) {
           currentReplies = nextReplies().drafts;
@@ -722,6 +761,7 @@ function setUp(options: Options = {}) {
       }) => {
         pushes.push(`${fullName} ${branch} ${sha}`);
         order.push("push");
+        publishOrder.push("push");
         events.push("push");
         return options.push ?? { ok: true, detail: "" };
       },
@@ -739,6 +779,7 @@ function setUp(options: Options = {}) {
         number: number;
         rewrite: (body: string) => string;
       }) => {
+        publishOrder.push("rewrite");
         rewritten.push({ number, body: rewrite(options.prBody ?? PR_BODY) });
         return options.rewrite ?? { ok: true, detail: "" };
       },
@@ -767,8 +808,14 @@ function setUp(options: Options = {}) {
     },
     entryReplies: {
       jsonSchema: REPLIES_SCHEMA,
+      prBodyJsonSchema: BODY_SCHEMA,
       parse: (value: unknown) =>
         value === REPLIES_VALUE ? currentReplies : undefined,
+      parsePrBody: (value: unknown) =>
+        (value === REPLIES_VALUE || value === BODY_VALUE) &&
+        options.newBody !== null
+          ? (options.newBody ?? PR_PROSE)
+          : undefined,
     },
     leaks: {
       scan: async (input: LeakScanInput) => {
@@ -776,6 +823,15 @@ function setUp(options: Options = {}) {
         return options.leakScan ?? { kind: "clean" as const };
       },
       scanText: async (input: LeakTextInput) => {
+        // 書き直した本文の走査は、マージのコミットのオブジェクトの走査と見分ける。
+        if (
+          options.newBody !== null &&
+          input.body === (options.newBody ?? PR_PROSE)
+        ) {
+          bodyScans.push(input);
+          publishOrder.push("scan body");
+          return options.bodyScan ?? { kind: "clean" as const };
+        }
         objectScans.push(input);
         events.push("scan object");
         return options.objectScan ?? { kind: "clean" as const };
@@ -875,6 +931,9 @@ function setUp(options: Options = {}) {
     objectReads,
     objectScans,
     rewritten,
+    publishOrder,
+    bodyScans,
+    copyReads,
     control,
     recordedReplies,
     order,
@@ -1349,6 +1408,478 @@ describe("a revision run", () => {
         changeSummary: EMPTY_SUMMARY,
         failureDetail: "work item moved before review",
       });
+    });
+  });
+
+  describe("the body of the pull request", () => {
+    const NEW_PROSE = "新しい本文";
+    const NO_COPY =
+      "the pull request body was not updated: the factory has no copy of the body that it wrote";
+    const NO_BODY =
+      "the pull request body was not updated: the agent did not return a new body";
+    const EDITED =
+      "the pull request body was not updated: a person edited it after the factory wrote it";
+    const detailOf = (world: ReturnType<typeof setUp>) =>
+      world.changes[0]?.[2].run?.failureDetail;
+
+    test("replaces the text of the agent above the record with the new body", async () => {
+      const world = setUp({ newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        `${NEW_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録</summary>`,
+      );
+    });
+
+    test("writes the body of the pull request once", async () => {
+      const world = setUp({ newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.rewritten).toHaveLength(1);
+    });
+
+    test("rewrites the record in the same write", async () => {
+      const world = setUp({ newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("古い記録");
+    });
+
+    test("keeps the closing line of the factory between the new body and the record", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        issue: ISSUE,
+        prBody: `${PR_PROSE}\n\nCloses #27\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(
+        `${NEW_PROSE}\n\nCloses #27\n\n<details>`,
+      );
+    });
+
+    test("remembers the new text as the copy that a later run compares with", async () => {
+      const world = setUp({ newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.latest().prBody).toBe(NEW_PROSE);
+    });
+
+    test("wraps the closing words of the new body, and remembers the wrapped text", async () => {
+      const world = setUp({ newBody: "Fixes #12" });
+
+      await world.start();
+
+      expect([
+        world.rewritten[0]?.body.slice(0, 11),
+        world.latest().prBody,
+      ]).toEqual(["`Fixes` #12", "`Fixes` #12"]);
+    });
+
+    test("reads the copy of the run that created the pull request", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.copyReads).toEqual(["run-1"]);
+    });
+
+    test("gives the agent the copy in a fence, when it asks for the replies", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        `<current-pr-body-nonce>\n${PR_PROSE}\n</current-pr-body-nonce>`,
+      );
+    });
+
+    test("asks for the body in the same call as the replies", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.requests).toHaveLength(2);
+    });
+
+    test("scans the new body", async () => {
+      const world = setUp({ newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.bodyScans.map((scan) => scan.body)).toEqual([NEW_PROSE]);
+    });
+
+    test("scans the new body before the push, keeps the copy before it writes, and writes before the work item goes back to review", async () => {
+      const world = setUp({ newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.publishOrder).toEqual([
+        "scan body",
+        "push",
+        "keep copy",
+        "rewrite",
+        "finish",
+      ]);
+    });
+
+    test("fails with leak_found, and pushes nothing, when the new body holds a secret", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        bodyScan: {
+          kind: "found",
+          findings: [{ kind: "pr_text", rule: "rule", field: "body", line: 1 }],
+        },
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.pushes,
+        world.rewritten,
+      ]).toEqual(["leak_found", [], []]);
+    });
+
+    test("fails with leak_scan_failed, and pushes nothing, when the new body cannot be scanned", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        bodyScan: { kind: "failed", detail: "gitleaks is missing" },
+      });
+
+      await world.start();
+
+      expect([world.latest().failureKind, world.pushes]).toEqual([
+        "leak_scan_failed",
+        [],
+      ]);
+    });
+
+    test("keeps the text and notes it when the agent returns no body", async () => {
+      const world = setUp({ newBody: null });
+
+      await world.start();
+
+      expect([
+        world.rewritten[0]?.body.slice(0, PR_PROSE.length),
+        detailOf(world),
+      ]).toEqual([PR_PROSE, NO_BODY]);
+    });
+
+    test("still rewrites the record when the agent returns no body", async () => {
+      const world = setUp({ newBody: null });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("古い記録");
+    });
+
+    test("keeps the text and notes it when the factory has no copy", async () => {
+      const world = setUp({ prCopies: [], newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect([
+        world.rewritten[0]?.body.slice(0, PR_PROSE.length),
+        detailOf(world),
+      ]).toEqual([PR_PROSE, NO_COPY]);
+    });
+
+    test("tells the agent that the body is not rewritten when the factory has no copy", async () => {
+      const world = setUp({ prCopies: [] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "この PR の本文は、今回は書き換えません。",
+      );
+    });
+
+    test("does not scan a body that it does not use", async () => {
+      const world = setUp({ prCopies: [], newBody: NEW_PROSE });
+
+      await world.start();
+
+      expect(world.bodyScans).toEqual([]);
+    });
+
+    test("keeps the text and notes it when a person edited the body", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        prBody: `人が直した本文\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect([world.rewritten[0]?.body.slice(0, 7), detailOf(world)]).toEqual([
+        "人が直した本文",
+        EDITED,
+      ]);
+    });
+
+    test("still rewrites the record when a person edited the body", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        prBody: `人が直した本文\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("古い記録");
+    });
+
+    test("keeps what a person added below the record when it replaces the text", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        prBody: `${PR_PROSE}\n\n${OLD_RECORD}\n\n人が足した文`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toEndWith("</details>\n\n人が足した文");
+    });
+
+    test("clears the copy that it kept before the write when the text was not replaced", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        prBody: `人が直した本文\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect(world.latest().prBody).toBeNull();
+    });
+
+    test("keeps the text and notes the limit when the new body is too long", async () => {
+      const world = setUp({ newBody: "a".repeat(PR_BODY_MAX_LENGTH + 1) });
+
+      await world.start();
+
+      expect([
+        world.rewritten[0]?.body.slice(0, PR_PROSE.length),
+        detailOf(world),
+      ]).toEqual([
+        PR_PROSE,
+        `the pull request body was not updated: the new body is ${PR_BODY_MAX_LENGTH + 1} characters, over the limit of ${PR_BODY_MAX_LENGTH}`,
+      ]);
+    });
+
+    test("uses a new body of exactly the limit", async () => {
+      const world = setUp({ newBody: "a".repeat(PR_BODY_MAX_LENGTH) });
+
+      await world.start();
+
+      expect(world.latest().prBody).toHaveLength(PR_BODY_MAX_LENGTH);
+    });
+
+    test("clears the copy and notes the failure when the write is known to have failed", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        rewrite: { ok: false, detail: "forbidden" },
+      });
+
+      await world.start();
+
+      expect([world.latest().prBody, detailOf(world)]).toEqual([
+        null,
+        "could not rewrite the factory record: forbidden",
+      ]);
+    });
+
+    test("keeps the copy when it is not known whether the write happened", async () => {
+      const world = setUp({
+        newBody: NEW_PROSE,
+        rewrite: { ok: false, detail: "timed out", unconfirmed: true },
+      });
+
+      await world.start();
+
+      expect([world.latest().prBody, detailOf(world)]).toEqual([
+        NEW_PROSE,
+        "could not rewrite the factory record: timed out",
+      ]);
+    });
+
+    test("refreshes the next time when the write happened but its result was lost", async () => {
+      // 前の実行が書いた文(新しい控え)が GitHub にあり、控えには、古い文もある。
+      const world = setUp({
+        newBody: "もっと新しい本文",
+        prCopies: [NEW_PROSE, PR_PROSE],
+        prBody: `${NEW_PROSE}\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect([world.rewritten[0]?.body.slice(0, 8), detailOf(world)]).toEqual([
+        "もっと新しい本文",
+        undefined,
+      ]);
+    });
+
+    test("refreshes when the run stopped after it kept the copy and before it wrote", async () => {
+      // 控えは新しい文だが、GitHub には、まだ古い文がある。
+      const world = setUp({
+        newBody: "もっと新しい本文",
+        prCopies: [NEW_PROSE, PR_PROSE],
+        prBody: `${PR_PROSE}\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith("もっと新しい本文");
+    });
+
+    test("gives the agent the newest copy as the current body", async () => {
+      const world = setUp({ prCopies: [NEW_PROSE, PR_PROSE] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        `<current-pr-body-nonce>\n${NEW_PROSE}\n</current-pr-body-nonce>`,
+      );
+    });
+
+    test("still takes a text that matches no copy as the edit of a person", async () => {
+      const world = setUp({
+        newBody: "もっと新しい本文",
+        prCopies: [NEW_PROSE, PR_PROSE],
+        prBody: `人が直した本文\n\n${OLD_RECORD}`,
+      });
+
+      await world.start();
+
+      expect([world.rewritten[0]?.body.slice(0, 7), detailOf(world)]).toEqual([
+        "人が直した本文",
+        EDITED,
+      ]);
+    });
+
+    describe("the line in the record", () => {
+      const LINE =
+        "本文のエージェントが書いた部分は、直近の push で更新していません。理由: ";
+
+      test("is absent when the text was replaced", async () => {
+        const world = setUp({ newBody: NEW_PROSE });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).not.toContain("更新していません");
+      });
+
+      test("says that the body was changed when a person edited it", async () => {
+        const world = setUp({
+          newBody: NEW_PROSE,
+          prBody: `人が直した本文\n\n${OLD_RECORD}`,
+        });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          `${LINE}ファクトリーが書いた後に、本文が変わっていました`,
+        );
+      });
+
+      test("says that the factory has no copy", async () => {
+        const world = setUp({ prCopies: [] });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          `${LINE}ファクトリーが前に書いた本文の控えがありません`,
+        );
+      });
+
+      test("says that the agent returned no body", async () => {
+        const world = setUp({ newBody: null });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          `${LINE}エージェントが、書き直した本文を返しませんでした`,
+        );
+      });
+
+      test("says that the body was too long", async () => {
+        const world = setUp({ newBody: "a".repeat(PR_BODY_MAX_LENGTH + 1) });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          `${LINE}書き直した本文が、長さの上限を超えました`,
+        );
+      });
+
+      test("sits inside the record, under its summary", async () => {
+        const world = setUp({ newBody: null });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          `<summary>ファクトリーの記録</summary>\n\n${LINE}`,
+        );
+      });
+    });
+
+    test("still succeeds when the body is not updated", async () => {
+      const world = setUp({ newBody: null });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].run?.result).toBe("succeeded");
+    });
+
+    test("does not ask for the body of a run that adds no commit", async () => {
+      const world = setUp({
+        commits: [[]],
+        branchHeads: [REMOTE_HEAD],
+        replies: [[{ entry: 1, kind: "answer", body: "On purpose." }]],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("prBody");
+    });
+
+    test("does not write the body of a run that adds no commit", async () => {
+      const world = setUp({
+        commits: [[]],
+        branchHeads: [REMOTE_HEAD],
+        replies: [[{ entry: 1, kind: "answer", body: "On purpose." }]],
+      });
+
+      await world.start();
+
+      expect(world.rewritten).toEqual([]);
+    });
+
+    test("asks for the body alone and refreshes it when the run resumes with the replies already stored", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        request: REPLIED,
+        newBody: NEW_PROSE,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toStartWith(NEW_PROSE);
+    });
+
+    test("keeps the text and notes it when the run resumes and the agent returns no body", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        request: REPLIED,
+        newBody: null,
+      });
+
+      await world.start();
+
+      expect(detailOf(world)).toBe(NO_BODY);
     });
   });
 
@@ -2855,8 +3386,22 @@ describe("a revision run", () => {
       expect([world.syncs, world.commands]).toEqual([[], ["bun test"]]);
     });
 
-    test("does not wake the agent after the work was done", async () => {
+    test("does not ask for the work or the replies again after the work was done, only for the body", async () => {
       const world = setUp({ run: PUBLISHING, request: REPLIED });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.jsonSchema)).toEqual([
+        BODY_SCHEMA,
+      ]);
+    });
+
+    test("does not ask for anything after the work was done when the factory has no copy", async () => {
+      const world = setUp({
+        run: PUBLISHING,
+        request: REPLIED,
+        prCopies: [],
+      });
 
       await world.start();
 

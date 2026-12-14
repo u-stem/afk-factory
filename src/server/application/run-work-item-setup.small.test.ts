@@ -288,6 +288,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],
     },
@@ -486,7 +487,12 @@ function setUp(options: Options = {}) {
     },
     prText: { jsonSchema: '{"type":"object"}', parse: () => undefined },
     // 初期設定の項目は、修正の実行ではないので、答えを書かせない。
-    entryReplies: { jsonSchema: '{"type":"object"}', parse: () => undefined },
+    entryReplies: {
+      jsonSchema: '{"type":"object"}',
+      prBodyJsonSchema: '{"type":"object"}',
+      parse: () => undefined,
+      parsePrBody: () => undefined,
+    },
     setupPrText: {
       jsonSchema: '{"type":"setup"}',
       parse: () =>

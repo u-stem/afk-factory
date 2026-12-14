@@ -520,6 +520,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],
     },
@@ -827,7 +828,12 @@ function setUp(options: Options = {}) {
         value === PR_OUTPUT ? PR_OUTPUT : undefined,
     },
     // 実装の項目は、修正の実行ではないので、答えを書かせない。
-    entryReplies: { jsonSchema: SCHEMA, parse: () => undefined },
+    entryReplies: {
+      jsonSchema: SCHEMA,
+      prBodyJsonSchema: SCHEMA,
+      parse: () => undefined,
+      parsePrBody: () => undefined,
+    },
     // 実装の項目は、初期設定の PR の文を使わない。
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
     // 実装の項目は、調査の報告を使わない。
@@ -985,6 +991,7 @@ describe("createRunWorkItem", () => {
           binaryFileCount: 0,
           flags: [],
         },
+        prBody: PR_OUTPUT.body,
       });
     });
 

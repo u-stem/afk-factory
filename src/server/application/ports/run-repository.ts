@@ -212,6 +212,12 @@ export type RunChanges = Partial<
   readonly reviewReport?: ReviewReport;
   readonly changeSummary?: ChangeSummary;
   readonly mergeCommitSha?: string;
+  /**
+   * この実行が PR に書いた(書こうとした)、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
+   * null は、前に書いた値を消す。書かなかったと分かったときに使う。
+   * 書くだけで、`Run` には持たない。読むのは `prBodies` だけである。
+   */
+  readonly prBody?: string | null;
 };
 
 /**
@@ -305,6 +311,18 @@ export interface RunRepository {
    * @returns コミット。push した実行がなければ null。この列を足す前の PR は、すべて null になる。
    */
   lastPushedSha(originRunId: string): string | null;
+
+  /**
+   * PR の本文のうち、ファクトリーが書いたエージェントの文を、新しい順に、すべて返す(`RunChanges.prBody`)。
+   *
+   * PR を作った実行と、その PR への修正の実行の値を、実行の開始の新しい順に並べる。文を書かなかった実行は飛ばす。
+   * 先頭が、エージェントに渡す今の本文である。人が書き換えていないかは、どれか1つと同じかで確かめる。
+   * 書いたかどうか分からない書き込み(GitHub が答えなかった)も、残る。
+   *
+   * @param originRunId PR を作った実行の ID。
+   * @returns 文の並び。書いた実行がなければ空。この列を足す前の PR と、前の流れが作った PR を使った実行は、空になる。
+   */
+  prBodies(originRunId: string): readonly string[];
 
   /**
    * `runId` の実行より後に、同じ PR への実行が push したかを答える。

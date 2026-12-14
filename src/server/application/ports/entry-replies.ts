@@ -25,4 +25,20 @@ export type EntryRepliesFormat = {
     value: unknown,
     entryCount: number,
   ): readonly EntryReplyDraft[] | undefined;
+  /**
+   * 更新した PR の本文(`prBody`)だけを書かせるときの、結果の形の JSON Schema の文字列。
+   *
+   * 答えを保存済みの実行(一時停止から再開した実行)が、本文だけを頼むときに使う。`parsePrBody` で読める。
+   */
+  readonly prBodyJsonSchema: string;
+  /**
+   * エージェントの結果から、更新した PR の本文(`prBody`)を読む。
+   *
+   * 答えの形(`parse`)とは別に読む。本文の形が合わなくても、答えは受ける。
+   * 末尾の空白は除く。前の空白は、字下げかもしれないので残す。長さは確かめない。
+   *
+   * @param value `AgentOutcome` の `structuredOutput`。中身は検証していない。
+   * @returns 本文。省かれたか、文字列でないか、空白だけなら undefined。
+   */
+  parsePrBody(value: unknown): string | undefined;
 };

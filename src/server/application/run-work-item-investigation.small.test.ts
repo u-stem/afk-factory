@@ -252,6 +252,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
+      prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],
     },
@@ -450,7 +451,12 @@ function setUp(options: Options = {}) {
     parseRepoConfig: (text) =>
       text === "config" ? fixedRead : { kind: "missing" },
     prText: { jsonSchema: "{}", parse: () => undefined },
-    entryReplies: { jsonSchema: "{}", parse: () => undefined },
+    entryReplies: {
+      jsonSchema: "{}",
+      prBodyJsonSchema: "{}",
+      parse: () => undefined,
+      parsePrBody: () => undefined,
+    },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
     // この項目の流れは、レビューを使わない。

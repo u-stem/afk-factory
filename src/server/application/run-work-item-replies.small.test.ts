@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import type { AgentOutcome } from "@/server/application/ports/agent-runner";
 import type { EntryReply } from "@/server/application/ports/change-request-repository";
 import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
-import { fakeContext } from "@/server/application/run-work-item-context.test-support";
+import {
+  fakeContext,
+  NO_GIT,
+} from "@/server/application/run-work-item-context.test-support";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import {
   type ChangeRequest,
@@ -79,12 +82,18 @@ function setUp(options: { answers: readonly unknown[] }) {
     deps: {
       entryReplies: {
         jsonSchema: "SCHEMA",
+        prBodyJsonSchema: "BODY_SCHEMA",
         parse: (value, count) => {
           parsedWith.push([value, count]);
           if (value === "short") return DRAFTS.slice(0, 1);
-          return value === "valid" ? DRAFTS : undefined;
+          return value === "valid" || value === "valid-with-body"
+            ? DRAFTS
+            : undefined;
         },
+        parsePrBody: (value) =>
+          value === "valid-with-body" ? "New body" : undefined,
       },
+      git: { ...NO_GIT, readFile: async () => "Template" },
       changeRequests: {
         findByRunId: () => undefined,
         recordReplies: (replies, at) => {
@@ -135,7 +144,7 @@ describe("recordEntryReplies", () => {
   test("returns the kinds of the replies in the order of the entries", async () => {
     const world = setUp({ answers: ["valid"] });
 
-    const kinds = await recordEntryReplies(world.context, TWO, true);
+    const { kinds } = await recordEntryReplies(world.context, TWO, true);
 
     expect(kinds).toEqual(["fix", "answer"]);
   });
@@ -202,7 +211,7 @@ describe("recordEntryReplies", () => {
   test("returns fix for every entry after the fallback", async () => {
     const world = setUp({ answers: ["broken", "broken"] });
 
-    const kinds = await recordEntryReplies(world.context, TWO, true);
+    const { kinds } = await recordEntryReplies(world.context, TWO, true);
 
     expect(kinds).toEqual(["fix", "fix"]);
   });
@@ -243,7 +252,7 @@ describe("recordEntryReplies", () => {
     ]);
     const world = setUp({ answers: [] });
 
-    const kinds = await recordEntryReplies(world.context, replied, false);
+    const { kinds } = await recordEntryReplies(world.context, replied, false);
 
     expect(kinds).toEqual(["decline", "answer"]);
   });
@@ -258,5 +267,186 @@ describe("recordEntryReplies", () => {
     await recordEntryReplies(world.context, partly, true);
 
     expect(world.asked).toHaveLength(1);
+  });
+});
+
+describe("recordEntryReplies for the pull request body", () => {
+  const COPY = { current: "Old body" };
+
+  test("returns the body that the agent wrote next to the replies", async () => {
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(replied.prBody).toBe("New body");
+  });
+
+  test("returns no body when the agent did not write one", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(replied.prBody).toBeUndefined();
+  });
+
+  test("asks for the body with the copy, the template and the base of the pull request", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(world.asked[0]?.prompt).toContain(
+      "<current-pr-body-nonce>\nOld body\n</current-pr-body-nonce>",
+    );
+  });
+
+  test("gives the template of the repository", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(world.asked[0]?.prompt).toContain(
+      "<pr-template-nonce>\nTemplate\n</pr-template-nonce>",
+    );
+  });
+
+  test("does not ask for the body when the factory has no copy", async () => {
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    await recordEntryReplies(world.context, TWO, true, { current: null });
+
+    expect(world.asked[0]?.prompt).toContain(
+      "この PR の本文は、今回は書き換えません。",
+    );
+  });
+
+  test("returns no body when the factory has no copy, even if the agent wrote one", async () => {
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, {
+      current: null,
+    });
+
+    expect(replied.prBody).toBeUndefined();
+  });
+
+  test("does not talk about the body when the run added no commits", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, false);
+
+    expect(world.asked[0]?.prompt).not.toContain("prBody");
+  });
+
+  test("returns no body when the run added no commits, even if the agent wrote one", async () => {
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, false);
+
+    expect(replied.prBody).toBeUndefined();
+  });
+
+  test("reads the body of the answer that it accepted, after asking again", async () => {
+    const world = setUp({ answers: ["broken", "valid-with-body"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(replied.prBody).toBe("New body");
+  });
+
+  test("returns no body after the fallback", async () => {
+    const world = setUp({ answers: ["broken", "broken"] });
+
+    const replied = await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(replied.prBody).toBeUndefined();
+  });
+
+  describe("when the replies are already stored", () => {
+    const STORED = requestOf([
+      entry("entry-1", { kind: "fix", body: "Done.", repliedAt: NOW }),
+    ]);
+
+    test("asks for the body alone, with the schema of the body", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, COPY);
+
+      expect(world.asked.map((call) => call.jsonSchema)).toEqual([
+        "BODY_SCHEMA",
+      ]);
+    });
+
+    test("asks with the prompt of the body alone", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, COPY);
+
+      expect(world.asked[0]?.prompt).toStartWith(
+        "作業は終わり、修正依頼への答えは、もう保存してあります。",
+      );
+    });
+
+    test("returns the body that the agent wrote", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.prBody).toBe("New body");
+    });
+
+    test("returns the stored kinds", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.kinds).toEqual(["fix"]);
+    });
+
+    test("returns no body when the agent returns none", async () => {
+      const world = setUp({ answers: ["nothing"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.prBody).toBeUndefined();
+    });
+
+    test("stores no reply again", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, COPY);
+
+      expect(world.recorded).toEqual([]);
+    });
+
+    test("does not ask when the factory has no copy", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, { current: null });
+
+      expect(world.asked).toEqual([]);
+    });
+
+    test("does not ask when the run added no commit", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, false);
+
+      expect(world.asked).toEqual([]);
+    });
   });
 });

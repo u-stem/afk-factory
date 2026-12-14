@@ -82,6 +82,8 @@ const REPOSITORY_TEMPLATES = [
  * 使う PR の本文は、ファクトリーの記録を、今回検証したコミットの記録に書き換える。
  * 書き換えられなくても、実行は成功にし、作業項目を確認待ちにする。書き換えられなかったことは `failureDetail` に残す。
  * 記録の前後の文は、そのまま残す(`withRecord`)。人が記録の後に足した文も消さない。
+ * 自分で PR を作ったときは、書かせた本文(閉じる語を包んだ後で、閉じる行と記録の前)を、成功と同じ書き込みで `runs.pr_body` に残す。
+ * 修正の実行が、人が本文を書き換えていないかを確かめる控えである。使う PR には残さない。本文を書いたのが、この実行とは限らないため。
  *
  * 題と本文を決める手順(`writeText`)は、呼ぶ側が渡す。実装の実行は `writePrText`、初期設定の実行は `writeSetupPrText` を渡す。
  *
@@ -208,6 +210,11 @@ export async function publish(
     finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
+    // 修正の実行が、人が本文を書き換えていないかを確かめる控え。この実行が書いた本文だけを残す。
+    // 作ろうとして、既に開いていた PR を使った場合(`reused`)の本文は、ここで書いた文とは限らないので、残さない。
+    ...(target.kind === "new" && !created.reused
+      ? { prBody: target.text.body }
+      : {}),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
@@ -401,9 +408,20 @@ async function newTarget(
   };
 }
 
-// エージェントが書いた題と本文を走査する。記録の折りたたみを足す前の文で、push の前に行う。
-// `enterCritical` より前なので、走査の間も一時停止と中止を受ける(`scanPullRequestText`)。
-async function scanPrText(context: RunContext, text: PrText): Promise<void> {
+/**
+ * エージェントが書いた題と本文を、秘密の値の走査にかける。
+ *
+ * 記録の折りたたみを足す前の文で、push の前に行う。
+ * `enterCritical` より前なので、走査の間も一時停止と中止を受ける(`scanPullRequestText`)。
+ * 見つかれば `leak_found`、走査できなければ `leak_scan_failed` で失敗にする。
+ *
+ * @param context 検証を通った実行。
+ * @param text 走査する題と本文。題を書き直さないときは、題を空にする。
+ */
+export async function scanPrText(
+  context: RunContext,
+  text: PrText,
+): Promise<void> {
   failOnLeak(
     await scanPullRequestText(context.deps.leaks, context.stop, {
       title: text.title,
@@ -526,6 +544,47 @@ export function withRecord(
 }
 
 /**
+ * 本文の、記録の前の、エージェントが書いた文を、書き直した文に置き換える。記録も書き換える。
+ *
+ * 置き換えるのは、記録の前の文が、ファクトリーが書いた文(`copies` のどれか1つに、ファクトリーの閉じる行を足したもの)と同じときだけ。
+ * どれとも違えば、人が書き換えたので、文は残し、記録だけを書き換える(`withRecord`)。
+ * ファクトリーが書いた文と同じ文は、人が書き換えた文ではない。書いたかどうか分からない書き込み(GitHub が答えなかった)の文も、`copies` に入れて、通す。
+ * 比べるときは、両方の改行を LF にそろえ、記録の前の文の末尾の空白を除く。GitHub の画面で直すと、改行が CRLF になるため。
+ * 置き換えたときの本文は、書き直した文、ファクトリーの閉じる行、記録の順に並べる(`joinBody`)。記録の後の文は、人が足したものなので、そのまま残す。
+ * 記録を人が消していれば、本文ぜんたいを、記録の前の文として比べる。
+ *
+ * @param body 今の本文。
+ * @param text `copies` は、ファクトリーが書いた文(新しい順でなくてよい)。`prose` は、書き直した文。閉じる語を包んである。
+ * @param records 新しい記録の折りたたみ。`replaced` は文を置き換えるとき、`kept` は置き換えないときに書く。
+ * @param keepLines ファクトリーの閉じる行。
+ * @returns 新しい本文と、文を置き換えたか。
+ */
+export function withRefreshedProse(
+  body: string,
+  text: { readonly copies: readonly string[]; readonly prose: string },
+  records: { readonly replaced: string; readonly kept: string },
+  keepLines: readonly string[],
+): { readonly body: string; readonly replaced: boolean } {
+  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
+  const end = start === undefined ? -1 : body.indexOf(RECORD_END, start);
+  const head = start === undefined ? body : body.slice(0, start);
+  const current = head.replaceAll("\r\n", "\n").trimEnd();
+  const written = text.copies.some(
+    (copy) =>
+      joinBody(copy.replaceAll("\r\n", "\n"), ...keepLines).trimEnd() ===
+      current,
+  );
+  if (!written) {
+    return { body: withRecord(body, records.kept, keepLines), replaced: false };
+  }
+  const tail = end === -1 ? "" : body.slice(end + RECORD_END.length);
+  return {
+    body: `${joinBody(text.prose, ...keepLines, records.replaced)}${tail}`,
+    replaced: true,
+  };
+}
+
+/**
  * 本文の後に、ファクトリーの文を足す。
  *
  * 足す前に、本文が閉じずに残したコメントと折りたたみを閉じる。足す文が隠れないようにするため。
@@ -572,13 +631,42 @@ function closeOpenBlocks(body: string): string[] {
   ];
 }
 
+/**
+ * 修正の実行が、本文の、エージェントが書いた文を、置き換えなかったわけ。記録の1行になる。
+ *
+ * - `edited`: ファクトリーが書いた文と、今の文が違った
+ * - `no_copy`: ファクトリーが書いた文の控えがなかった
+ * - `no_body`: エージェントが、書き直した本文を返さなかった
+ * - `too_long`: 書き直した本文が、長さの上限を超えた
+ */
+export type ProseNotice = "edited" | "no_copy" | "no_body" | "too_long";
+
+// 記録の1行に書く、置き換えなかったわけ。決まった文だけで、エージェントの文は入れない。
+const PROSE_NOTICE_REASONS: Readonly<Record<ProseNotice, string>> = {
+  edited: "ファクトリーが書いた後に、本文が変わっていました",
+  no_copy: "ファクトリーが前に書いた本文の控えがありません",
+  no_body: "エージェントが、書き直した本文を返しませんでした",
+  too_long: "書き直した本文が、長さの上限を超えました",
+};
+
+/**
+ * 記録の1行。本文の、エージェントが書いた部分を、直近の push で置き換えなかったことと、そのわけを書く。
+ *
+ * @param notice 置き換えなかったわけ。
+ */
+function proseNoticeLine(notice: ProseNotice): string {
+  return `本文のエージェントが書いた部分は、直近の push で更新していません。理由: ${PROSE_NOTICE_REASONS[notice]}`;
+}
+
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
+// 修正の実行が、エージェントが書いた文を置き換えなかったときは、見出しの次に、そのわけの1行を足す(`proseNoticeLine`)。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
 // `@org/team` のような名前で人に通知が飛ばず、HTML としても読まれないため。
 export function factoryRecord(
   context: RunContext,
   verified: Verified,
   flags: readonly ReviewFlag[],
+  notice?: ProseNotice,
 ): string {
   const summary =
     flags.length === 0
@@ -591,6 +679,7 @@ export function factoryRecord(
   return [
     "<details>",
     `<summary>${summary}</summary>`,
+    ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
     bullets(
       flags.length === 0
