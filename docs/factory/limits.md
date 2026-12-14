@@ -1180,6 +1180,16 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 古い返信から数える
     - 超えた返信は、見たものとして記録し、数えない
 - 返信1つの本文は、4000字までにして、エージェントに渡す
+- 再レビューに渡す、前のレビューの結果は、12000字までにする
+  - 超えた分は、後ろから切る
+- 修正の後の再レビューに渡す、修正の実行の答え1件は、1500字までにする
+  - 答えは、1件10000字まで、すべてで30000字まで書ける
+    - そのまま渡すと、再レビューの頼みが、答えで膨らむ
+  - 指摘の本文の上限（3000字）の半分にした
+    - 質問への答えは、結論と根拠を数文で書くので、先頭の1500字で確かめられる
+  - 超えたときは、先頭だけを渡し、切ったことを書く
+  - 答えの分だけ、前のレビューの結果の上限を広げる
+    - 指摘の本文が、答えで押し出されないようにするため
 - 「すべてすぐ送る」のときも、PR を書いた人の返信だけで、続けて3回まで再レビューが走る
   - 走るたびに、レビューが GitHub に公開される
   - 公開の回数は、この上限が決める
@@ -1187,6 +1197,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - `src/server/domain/pull-request-review.ts` の `REREVIEW_LIMIT`
   - `src/server/domain/review-reply.ts` の `REREVIEW_REPLIES_MAX` と `REPLY_BODY_MAX`
   - `src/server/domain/github-comment.ts` の `INTAKE_QUIET_PERIOD_MS`
+  - `src/server/application/run-work-item-review-prompts.ts` の `PREVIOUS_REVIEW_MAX`
+  - 同じファイルの `FIX_ANSWER_MAX`
 - 設定にはしない
   - 返信を書く人が、上限を外せないようにするため
 - 返信を読む間隔は、PR のレビューの見張りと同じ5分である

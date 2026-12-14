@@ -13,10 +13,12 @@ import {
 } from "drizzle-orm";
 
 import type {
+  FindingAnswer,
   PreviousReview,
   PullRequestReviewStore,
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
+import { isChangeRequestReplyKind } from "@/server/domain/change-request";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import {
@@ -199,6 +201,60 @@ function fixConsentOf(
     preparedHeadSha: fixRun.conflictHeadSha ?? fixRun.baseSha,
     pushedSha: fixRun.pushedSha,
   };
+}
+
+// 修正の実行が、レビューの指摘に返した答えを、指摘の位置ごとに読む。
+// `reviewRunId` は、指摘を書いたレビューの実行。その実行の指摘を運んだ中身の、答えを読む。
+// 失敗した修正の実行の指摘を持ち越すと、同じ指摘が2つの中身に並ぶ。答えを返した中身のうち、返した時刻が新しいものを取る(同じ時刻なら、中身の ID が大きいもの)。
+// 答えの2つの列が片方だけ NULL の行と、知らない種別は、書いた側の誤りなので、飛ばさず、例外にする。
+function fixAnswersOf(
+  source: Pick<AppDatabase, "select">,
+  reviewRunId: string,
+): ReadonlyMap<number, FindingAnswer> {
+  const rows = source
+    .select({
+      id: changeRequestEntries.id,
+      findingIndex: reviewFindingHandoffs.findingIndex,
+      replyKind: changeRequestEntries.replyKind,
+      replyBody: changeRequestEntries.replyBody,
+    })
+    .from(reviewFindingHandoffs)
+    .innerJoin(
+      changeRequestEntries,
+      eq(changeRequestEntries.id, reviewFindingHandoffs.entryId),
+    )
+    .where(
+      and(
+        eq(reviewFindingHandoffs.reviewRunId, reviewRunId),
+        or(
+          isNotNull(changeRequestEntries.replyKind),
+          isNotNull(changeRequestEntries.replyBody),
+        ),
+      ),
+    )
+    .orderBy(
+      desc(changeRequestEntries.repliedAt),
+      desc(changeRequestEntries.id),
+    )
+    .all();
+  const answers = new Map<number, FindingAnswer>();
+  for (const row of rows) {
+    const { replyKind, replyBody } = row;
+    if (
+      replyKind === null ||
+      replyBody === null ||
+      !isChangeRequestReplyKind(replyKind)
+    ) {
+      throw new Error(
+        `Invalid change request entry row ${row.id}: reply invalid_value`,
+      );
+    }
+    // 新しい順に並べたので、先に入れた答えが、最も新しい。
+    if (!answers.has(row.findingIndex)) {
+      answers.set(row.findingIndex, { kind: replyKind, body: replyBody });
+    }
+  }
+  return answers;
 }
 
 function invalid(id: string, field: string): never {
@@ -395,6 +451,11 @@ export function createSqlitePullRequestReviewStore(
           previous = {
             headSha: candidate.headSha,
             report: stored.report,
+            // 修正の後の再レビューだけが、前のレビューの指摘への、修正の実行の答えを読む。
+            answers:
+              trigger === FIX_TRIGGER
+                ? fixAnswersOf(db, candidate.runId)
+                : new Map(),
             trusted: isTrustedChain(
               earlier.slice(earlier.indexOf(candidate)),
               notFromViewer(db, pullRequestId),
