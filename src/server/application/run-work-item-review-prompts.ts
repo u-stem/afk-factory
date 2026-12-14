@@ -16,6 +16,8 @@ import {
 import { LOGIN_SHAPE } from "@/server/domain/review-reply";
 import {
   fenceUntrusted,
+  stripHiddenHtml,
+  stripInvisibleCharacters,
   toSingleLine,
   truncateText,
   type UntrustedPart,
@@ -261,9 +263,14 @@ function answersOfFindings(
 }
 
 // 指摘の下に添える、修正の実行の答えの行。長い答えは、先頭だけにして、切ったことを書く。
+// 答えは、エージェントが書いた文で、保存のときに文字を除いていない。返信の本文(`judgeReplyContent`)と同じく、見えない文字と、描画されない HTML を、切る前に除く。
+// 端末を操る文字や、並びを偽る向きの文字、隠した文が、再レビューのエージェントに届かないようにするためである。
 function answerLine(answer: FindingAnswer | undefined): string {
   if (answer === undefined) return "修正の実行の答え: なし";
-  const cut = truncateText(answer.body, FIX_ANSWER_MAX, "start");
+  const visible = stripHiddenHtml(
+    stripInvisibleCharacters(answer.body),
+  ).text.trim();
+  const cut = truncateText(visible, FIX_ANSWER_MAX, "start");
   return `修正の実行の答え(${ANSWER_KIND_NAMES[answer.kind]}): ${cut.text}${cut.truncated ? `…(長いので、先頭の ${FIX_ANSWER_MAX} 文字までです)` : ""}`;
 }
 
