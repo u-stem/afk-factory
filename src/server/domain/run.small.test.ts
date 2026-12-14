@@ -11,6 +11,7 @@ import {
   isCanceledMidRun,
   isCloseReason,
   isContinuation,
+  isDecisionPauseReason,
   isFailureKind,
   isParkableStop,
   isPauseReason,
@@ -384,4 +385,24 @@ describe("countHumanCommits", () => {
       expect(countHumanCommits(commits)).toBe(expected);
     },
   );
+});
+
+describe("isDecisionPauseReason", () => {
+  test.each(["ci_files_changed", "design_review"] as const)(
+    "is true for the reason %s",
+    (reason) => {
+      expect(isDecisionPauseReason(reason)).toBe(true);
+    },
+  );
+
+  test.each(["user", "factory_stopped", "usage_limit"] as const)(
+    "is false for the reason %s",
+    (reason) => {
+      expect(isDecisionPauseReason(reason)).toBe(false);
+    },
+  );
+
+  test("is false for a run that is not paused", () => {
+    expect(isDecisionPauseReason(null)).toBe(false);
+  });
 });

@@ -29,6 +29,21 @@ export function livePausedRuns(deps: {
 }
 
 /**
+ * 設計の門で、人の承認を待っている実行の数を返す。PR の確認待ちの上限に数える。
+ *
+ * 承認して「再開」を押した後の実行は、もう人を待っていないので数えない。
+ * 承認せずに押した「再開」は、実行が同じ理由で止め直して消すので、待ち続ける実行は数える。
+ *
+ * @param paused 生きている一時停止の実行(`livePausedRuns`)。
+ */
+export function countDesignReviews(paused: readonly Run[]): number {
+  return paused.filter(
+    (run) =>
+      run.pauseReason === "design_review" && run.resumeRequestedAt === null,
+  ).length;
+}
+
+/**
  * 利用の上限で止めた実行を、ファクトリーが自分で再開してよくなる時刻を返す。
  *
  * @param run 一時停止の実行。

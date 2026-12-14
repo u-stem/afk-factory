@@ -13,6 +13,7 @@ import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { formatDateTime } from "@/shared/date-format";
 import {
+  DESIGN_APPROVAL_HINT,
   DESIGN_LABEL,
   DESIGN_SECTION_LABELS,
   designWithheldText,
@@ -183,6 +184,17 @@ function attributes(
         doneReasonText(detail));
   if (note !== undefined) {
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
+  }
+  // 設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
+  if (
+    detail.status === "paused" &&
+    run?.pauseReason === "design_review" &&
+    !run.resumeRequested
+  ) {
+    pairs.push([
+      { text: "" },
+      { text: DESIGN_APPROVAL_HINT, paint: style.dim },
+    ]);
   }
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);

@@ -323,6 +323,7 @@ const FACTORY: Factory = {
   inReviewCount: 2,
   pausedCount: 1,
   awaitingInputCount: 1,
+  designReviewCount: 0,
   inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
@@ -1983,6 +1984,56 @@ describe("tools/call: results", () => {
       ]);
     });
 
+    test("returns that the design was not approved", async () => {
+      const result = await callTool(designed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { approved: false } },
+      ]);
+    });
+
+    test("returns that the design was approved by a person", async () => {
+      const approved = fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            design: {
+              ...DESIGN,
+              approvedAt: STARTED_AT,
+              approvedDigest: DESIGN.digest,
+            },
+          },
+        ],
+      }).useCases;
+
+      const result = await callTool(approved, "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { approved: true } },
+      ]);
+    });
+
+    test("returns that the design was not approved when the approval was for another text", async () => {
+      const stale = fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            design: {
+              ...DESIGN,
+              approvedAt: STARTED_AT,
+              approvedDigest: "e".repeat(64),
+            },
+          },
+        ],
+      }).useCases;
+
+      const result = await callTool(stale, "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { design: { approved: false } },
+      ]);
+    });
+
     test("returns none of the text that the agent wrote", async () => {
       const result = await callTool(designed(), "get_work_item", { id: ID });
 
@@ -2505,6 +2556,7 @@ describe("tools/call: results", () => {
       inReviewCount: 2,
       pausedCount: 1,
       awaitingInputCount: 1,
+      designReviewCount: 0,
       usageLimitEndsAt: "2026-12-07T12:00:00.000Z",
       attention: FACTORY.attention,
     });

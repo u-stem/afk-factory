@@ -107,6 +107,7 @@ export const DESIGN_TEXT: Readonly<
   },
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
+  approvedAt: { kind: "shown", why: FACTORY },
 };
 
 /** 作業項目の項目のうち、MCP の入口が返さないもの。 */

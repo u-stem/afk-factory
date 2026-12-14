@@ -380,6 +380,7 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
     inReviewCount: 0,
     pausedCount: 0,
     awaitingInputCount: 0,
+    designReviewCount: 0,
     inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,

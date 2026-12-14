@@ -169,6 +169,7 @@ const FACTORY = toFactoryResponse({
   inReviewCount: 0,
   pausedCount: 0,
   awaitingInputCount: 0,
+  designReviewCount: 0,
   inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: null,

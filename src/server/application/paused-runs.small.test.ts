@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   autoResumeAtMs,
+  countDesignReviews,
   livePausedRuns,
   resumesByItself,
   usageLimitEndsMs,
@@ -195,5 +196,51 @@ describe("resumesByItself", () => {
         pauseReason: "ci_files_changed",
       }),
     ).toBe(false);
+  });
+});
+
+describe("resumesByItself for the gate after the design", () => {
+  test("does not resume a pause that waits for the approval of a design", () => {
+    expect(
+      resumesByItself({
+        ...pausedRun("run-d", "item-d"),
+        pauseReason: "design_review",
+      }),
+    ).toBe(false);
+  });
+
+  test("does not resume it when the usage limit lifts", () => {
+    expect(
+      resumesByItself({
+        ...limited(LATER),
+        pauseReason: "design_review",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("countDesignReviews", () => {
+  const waiting = (id: string) => ({
+    ...pausedRun(id, `item-${id}`),
+    pauseReason: "design_review" as const,
+  });
+
+  test("counts the runs that wait at the gate after the design", () => {
+    expect(countDesignReviews([waiting("a"), waiting("b")])).toBe(2);
+  });
+
+  test("leaves out a run whose approval asked to resume", () => {
+    expect(
+      countDesignReviews([{ ...waiting("a"), resumeRequestedAt: NOW }]),
+    ).toBe(0);
+  });
+
+  test("leaves out the pauses for other reasons", () => {
+    expect(
+      countDesignReviews([
+        pausedRun("c", "item-c"),
+        { ...pausedRun("d", "item-d"), pauseReason: "ci_files_changed" },
+      ]),
+    ).toBe(0);
   });
 });

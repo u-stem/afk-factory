@@ -81,6 +81,7 @@ const DESIGN: NonNullable<Run["design"]> = {
   costUsd: 0.5,
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
+  approvedAt: null,
 };
 
 const REQUESTED_AT = "2026-12-04T00:45:00.000Z";

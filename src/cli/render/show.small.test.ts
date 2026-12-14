@@ -225,6 +225,7 @@ describe("renderDetail", () => {
       costUsd: 0.5,
       activeMs: 4000,
       createdAt: "2026-12-04T00:20:00.000Z",
+      approvedAt: null,
     };
 
     const designOf = (design: Run["design"], showReview = true) =>
@@ -1239,6 +1240,56 @@ describe("renderDetail", () => {
     const lines = show(item, [paused], [], PLAIN);
 
     expect(lines.at(-1)).toBe("                    ファクトリーが止まりました");
+  });
+
+  describe("a run that waits at the gate after the design", () => {
+    const waiting = (overrides: Parameters<typeof run>[0] = {}) =>
+      run({
+        result: "paused",
+        phase: "designing",
+        pauseReason: "design_review",
+        ...overrides,
+      });
+
+    test("tells that the item waits for the check of the design", () => {
+      const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
+
+      expect(lines).toContain("                    設計の確認を待っています");
+    });
+
+    test("tells that the approval is done on the screen", () => {
+      const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
+
+      expect(lines).toContain(
+        "            承認は、画面の「この設計で進める」で行います",
+      );
+    });
+
+    test("does not tell it again after the approval asked to resume", () => {
+      const lines = show(
+        detail({ status: "paused" }),
+        [waiting({ resumeRequested: true })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("この設計で進める"))).toBe(
+        false,
+      );
+    });
+
+    test("does not tell it for a pause for another reason", () => {
+      const lines = show(
+        detail({ status: "paused" }),
+        [waiting({ pauseReason: "factory_stopped" })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("この設計で進める"))).toBe(
+        false,
+      );
+    });
   });
 
   describe("a change request that waits", () => {

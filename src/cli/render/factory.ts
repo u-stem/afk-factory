@@ -31,6 +31,13 @@ export function renderStatus(factory: Safe<Factory>, env: RenderEnv): string[] {
   add("ファクトリー", factory.running ? "動いています" : "動いていません");
   add("PR の確認待ち", `${factory.inReviewCount} 件`);
   add("入力待ち", `${factory.awaitingInputCount} 件`);
+  // 設計の門を使う項目だけの数なので、0件のときは出さない。
+  add(
+    "設計の確認待ち",
+    factory.designReviewCount === 0
+      ? undefined
+      : `${factory.designReviewCount} 件`,
+  );
   add("一時停止", `${factory.pausedCount} 件`);
   const idle = idleStatus(factory, env.now, env.timeZone)?.text;
   const alreadyListed = factory.attention.some(

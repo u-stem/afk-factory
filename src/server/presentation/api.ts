@@ -10,6 +10,7 @@ import type { AcknowledgePostMergeProblem } from "@/server/application/acknowled
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
+import type { ApproveDesign } from "@/server/application/approve-design";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { CheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
@@ -79,6 +80,7 @@ import {
   findingLocation,
 } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import { designApproved } from "@/server/domain/design";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -190,6 +192,7 @@ export type ApiUseCases = {
   readonly readCiFile: ReadCiFile;
   readonly readWorkLog: ReadWorkLog;
   readonly approvePush: ApprovePush;
+  readonly approveDesign: ApproveDesign;
   readonly recordCloseReason: RecordCloseReason;
   readonly requestChanges: RequestChanges;
   readonly requestConflictResolution: RequestConflictResolution;
@@ -317,6 +320,11 @@ const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
 
 // 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 const pushApprovalBody = z.strictObject({ head: commitSha });
+
+// 「この設計で進める」の本文。画面が見せた設計の指紋(SHA-256 の16進)を送る。余計な項目を持つ本文は断る。
+const designApprovalBody = z.strictObject({
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+});
 
 // 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
 const changeRequestBody = z.strictObject({ content: z.string() });
@@ -911,6 +919,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
     awaitingInputCount: factory.awaitingInputCount,
+    designReviewCount: factory.designReviewCount,
     // 答えた後で、続きの枠を待っている止まりの数。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
     inputQueuedCount: factory.inputQueuedCount,
     configsUnread: factory.configsUnread,
@@ -1094,6 +1103,11 @@ export function toRunResponse(run: ListedRun) {
             costUsd: run.design.costUsd,
             activeMs: run.design.activeMs,
             createdAt: run.design.createdAt.toISOString(),
+            // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
+            approvedAt:
+              designApproved(run.design) && run.design.approvedAt !== null
+                ? run.design.approvedAt.toISOString()
+                : null,
           },
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
@@ -1960,6 +1974,22 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       async (c) => {
         const { id, runId } = c.req.valid("param");
         const result = await useCases.approvePush(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/design-approval",
+      pathParams(runPath),
+      jsonBody(designApprovalBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.approveDesign(
           id,
           runId,
           c.req.valid("json"),

@@ -15,6 +15,7 @@ const DESIGN: DesignView = {
   costUsd: 0.5,
   activeMs: 4000,
   createdAt: "2026-12-04T09:10:00.000Z",
+  approvedAt: null,
 };
 
 type Options = { readonly open?: boolean; readonly onToggle?: () => void };

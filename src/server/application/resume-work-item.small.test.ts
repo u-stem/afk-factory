@@ -82,6 +82,8 @@ type Options = {
   /** null なら、実行はない。 */
   runResult?: RunResult | null;
   requestedAt?: Date | null;
+  /** 実行の一時停止の理由。省くと、利用者が止めた一時停止。 */
+  pauseReason?: Run["pauseReason"];
 };
 
 function setUp(options: Options = {}) {
@@ -103,6 +105,7 @@ function setUp(options: Options = {}) {
                 ...RUN,
                 result: options.runResult ?? "paused",
                 resumeRequestedAt: options.requestedAt ?? null,
+                pauseReason: options.pauseReason ?? "user",
               },
             ],
       update: (id, changes) => {
@@ -146,6 +149,19 @@ describe("createResumeWorkItem", () => {
   test("succeeds", () => {
     expect(setUp().resume("item-1")).toEqual({ ok: true });
   });
+
+  // 設計の門と CI のファイルの変更で止めた実行も、「再開」を受け付ける。承認がなければ、再開した実行が同じ理由で止め直す。
+  test.each(["design_review", "ci_files_changed"] as const)(
+    "accepts the request of a run paused for %s, and leaves the approval to the run",
+    (pauseReason) => {
+      const { resume, updates } = setUp({ pauseReason });
+
+      expect([resume("item-1"), updates]).toEqual([
+        { ok: true },
+        [["run-1", { resumeRequestedAt: NOW }]],
+      ]);
+    },
+  );
 
   test("answers not found for a missing item", () => {
     expect(setUp({ status: null }).resume("item-1")).toEqual({
