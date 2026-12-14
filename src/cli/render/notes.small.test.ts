@@ -170,6 +170,11 @@ describe("rowNote", () => {
       "元の Issue が変わりました",
     ],
     [
+      "that a problem came after the merge of a finished item",
+      summary({ status: "done", postMergeProblem: true }),
+      "マージの後に問題が起きました",
+    ],
+    [
       "that the Issue changed after the pull request of an item in review",
       summary({
         status: "in_review",

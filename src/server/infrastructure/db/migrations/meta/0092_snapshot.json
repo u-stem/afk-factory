@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5d1496c5-91dd-4c79-8090-07b377d1c401",
+  "id": "bd6236a5-f839-4b03-b4eb-1f51b169565e",
   "prevId": "45dd4a34-ab1e-450c-b244-e5d2d9e47567",
   "tables": {
     "change_request_entries": {
@@ -2745,6 +2745,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "post_merge_seen_at": {
+          "name": "post_merge_seen_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "origin_run_id": {
           "name": "origin_run_id",
           "type": "text",
@@ -2817,20 +2824,6 @@
         },
         "change_summary": {
           "name": "change_summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "risk_tier": {
-          "name": "risk_tier",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "risk_reasons": {
-          "name": "risk_reasons",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

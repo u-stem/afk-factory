@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
+import type { MergeProblem } from "@/server/application/ports/post-merge-watch-store";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -237,6 +238,8 @@ function setUp(
     defects?: readonly WorkItemLink[];
     /** 指摘の修正の読みが返す待ち。省くと、待っていない。 */
     findingFixWait?: FindingFixWait;
+    /** マージの後の問題を読む保存先が返す値。省くと、問題がない。 */
+    mergeProblem?: MergeProblem;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -289,6 +292,7 @@ function setUp(
       findChanges: () => intake.issueChanges ?? null,
       wasCanceledForClosedIssue: () => intake.canceledForClosedIssue === true,
     },
+    postMerge: { findProblem: () => intake.mergeProblem ?? null },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
       pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
@@ -412,6 +416,7 @@ describe("createGetWorkItem", () => {
       originItem: null,
       cause: null,
       defects: [],
+      postMerge: null,
     });
   });
 
@@ -1844,4 +1849,52 @@ describe("the links between a bug and the item that caused it", () => {
       expect(getWorkItem("id-1")?.defects).toEqual([]);
     },
   );
+});
+
+describe("the problem after the merge", () => {
+  const PROBLEM = {
+    runId: "run-1",
+    workItemId: "id-1",
+    problem: "ci_failed",
+    seen: false,
+  } as const;
+
+  test("gives the problem and that it is not seen", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      mergeProblem: PROBLEM,
+    });
+
+    expect(getWorkItem("id-1")?.postMerge).toEqual({
+      problem: "ci_failed",
+      seen: false,
+    });
+  });
+
+  test("gives that the problem is seen once it was marked", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      mergeProblem: { ...PROBLEM, problem: "both", seen: true },
+    });
+
+    expect(getWorkItem("id-1")?.postMerge).toEqual({
+      problem: "both",
+      seen: true,
+    });
+  });
+
+  test("gives none for an item without a problem", () => {
+    const getWorkItem = setUp(ITEM);
+
+    expect(getWorkItem("id-1")?.postMerge).toBeNull();
+  });
+
+  test("does not carry the run into the detail", () => {
+    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
+      mergeProblem: PROBLEM,
+    });
+
+    expect(Object.keys(getWorkItem("id-1")?.postMerge ?? {}).sort()).toEqual([
+      "problem",
+      "seen",
+    ]);
+  });
 });

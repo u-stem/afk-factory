@@ -437,11 +437,16 @@ export function pullRequestStateOf(
   return word === "MERGED" || word === "CLOSED" ? word : "OPEN";
 }
 
+/** 偽の gh が、マージした PR のマージのコミットとして答える SHA。 */
+export const MERGE_COMMIT_SHA = "c".repeat(40);
+
 /**
  * `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit` の出力を作る。
  *
  * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
- * @returns 終わった PR は、状態だけを答える。マージのコミット(`mergeCommit`)も答えないので、マージの後の監視は、撮影の中では何も見ない。
+ * @returns マージした PR は、状態と、マージのコミット(`mergeCommit`)を答える。コミットは、いつも `MERGE_COMMIT_SHA` である。
+ *   マージの後の監視が、このコミットのチェックを読む(`mergeChecksAnswer`)。
+ *   閉じた PR は、状態だけを答える。
  *   開いた PR は、`CONFLICTING` が書かれていれば衝突(`CONFLICTING`)、ほかは衝突していない(`MERGEABLE`)ものとして答える。
  *   取り込み先は、いつも `main`(偽のリポジトリの既定のブランチ)である。
  *   先頭のコミット(`headRefOid`)は答えない。サーバーは null として読み、ファクトリーが push したコミットとは確かめられないものとして扱う。
@@ -450,6 +455,9 @@ export function pullRequestStateOf(
  */
 export function stateJson(saved: string | undefined): string {
   const state = pullRequestStateOf(saved);
+  if (state === "MERGED") {
+    return JSON.stringify({ state, mergeCommit: { oid: MERGE_COMMIT_SHA } });
+  }
   if (state !== "OPEN") return JSON.stringify({ state });
   return JSON.stringify({
     state,
@@ -1170,6 +1178,35 @@ export function issueStatesAnswer(
       }),
     },
   });
+}
+
+/** マージのコミットのチェックの状態を読む問い合わせか。`gh-merge-checks.ts` の問い合わせだけが、`statusCheckRollup` で引く。 */
+export function isMergeChecksQuery(query: string): boolean {
+  return query.includes("statusCheckRollup");
+}
+
+/**
+ * マージのコミットのチェックの状態の問い合わせに答える。
+ *
+ * マージのコミット(`MERGE_COMMIT_SHA`)は、チェックが失敗したものとして答える(`FAILURE`)。
+ * マージの後の問題の知らせを、撮るためである。ほかのコミットは、ないものとして答える(null)。
+ * 引いたコミットの別名は `c<添字>`、変数は `o<添字>` である。
+ *
+ * @param call 読んだ `api graphql` の呼び出し。
+ * @returns リポジトリの下に、別名ごとのコミットを並べた答え。
+ */
+export function mergeChecksAnswer(
+  call: Extract<GhCall, { readonly kind: "graphql" }>,
+): Answer {
+  const commits = Object.entries(call.variables)
+    .filter(([key]) => /^o\d+$/.test(key))
+    .map(([key, oid]) => [
+      `c${key.slice(1)}`,
+      oid === MERGE_COMMIT_SHA
+        ? { __typename: "Commit", statusCheckRollup: { state: "FAILURE" } }
+        : null,
+    ]);
+  return json({ data: { repository: Object.fromEntries(commits) } });
 }
 
 /** Issue の足した後の変化を読む問い合わせか。`gh-issues.ts` の `CHANGE_QUERY` だけが、`comments(last:` で引く。 */
@@ -2729,71 +2766,76 @@ async function main(): Promise<number> {
     case "graphql": {
       // Issue と PR の状態の問い合わせも `nodes(ids:` で引くので、コメントの本文の問い合わせより先に見分ける。
       // PR の姿の問い合わせは `node(id:` で引くので、リポジトリの ID を引く問い合わせより先に見分ける。
-      const answer = isViewerLoginQuery(call.query)
-        ? viewerLoginAnswer()
-        : isReplyScanQuery(call.query)
-          ? await replyScan(call.variables, stateDir)
-          : isViewerReviewsQuery(call.query)
-            ? viewerReviewsAnswer(
-                call.variables.id ?? "",
-                await readPullRequestEntries(stateDir),
-                await readReviews(stateDir),
-              )
-            : isPullRequestStatesQuery(call.query)
-              ? pullRequestStatesAnswer(
-                  (call.variables.ids ?? "")
-                    .split("\n")
-                    .filter((id) => id !== ""),
+      const answer = isMergeChecksQuery(call.query)
+        ? mergeChecksAnswer(call)
+        : isViewerLoginQuery(call.query)
+          ? viewerLoginAnswer()
+          : isReplyScanQuery(call.query)
+            ? await replyScan(call.variables, stateDir)
+            : isViewerReviewsQuery(call.query)
+              ? viewerReviewsAnswer(
+                  call.variables.id ?? "",
                   await readPullRequestEntries(stateDir),
+                  await readReviews(stateDir),
                 )
-              : isPullRequestSnapshotQuery(call.query)
-                ? pullRequestSnapshotAnswer(
-                    call.variables.id ?? "",
+              : isPullRequestStatesQuery(call.query)
+                ? pullRequestStatesAnswer(
+                    (call.variables.ids ?? "")
+                      .split("\n")
+                      .filter((id) => id !== ""),
                     await readPullRequestEntries(stateDir),
                   )
-                : isPullRequestsQuery(call.query)
-                  ? await pullRequests(call, stateDir, originsDir)
-                  : isIssueStatesQuery(call.query)
-                    ? issueStatesAnswer(
-                        (call.variables.ids ?? "")
-                          .split("\n")
-                          .filter((id) => id !== ""),
-                        await readIssueEntries(stateDir),
-                      )
-                    : isIssueChangesQuery(call.query)
-                      ? issueChangesAnswer(
+                : isPullRequestSnapshotQuery(call.query)
+                  ? pullRequestSnapshotAnswer(
+                      call.variables.id ?? "",
+                      await readPullRequestEntries(stateDir),
+                    )
+                  : isPullRequestsQuery(call.query)
+                    ? await pullRequests(call, stateDir, originsDir)
+                    : isIssueStatesQuery(call.query)
+                      ? issueStatesAnswer(
                           (call.variables.ids ?? "")
                             .split("\n")
                             .filter((id) => id !== ""),
                           await readIssueEntries(stateDir),
                         )
-                      : isIssueCommentBodiesQuery(call.query)
-                        ? issueCommentBodiesAnswer(
+                      : isIssueChangesQuery(call.query)
+                        ? issueChangesAnswer(
                             (call.variables.ids ?? "")
                               .split("\n")
                               .filter((id) => id !== ""),
                             await readIssueEntries(stateDir),
                           )
-                        : isCommentMetaQuery(call.query)
-                          ? await commentMeta(
-                              call.variables,
-                              stateDir,
-                              originsDir,
-                              gitPath,
+                        : isIssueCommentBodiesQuery(call.query)
+                          ? issueCommentBodiesAnswer(
+                              (call.variables.ids ?? "")
+                                .split("\n")
+                                .filter((id) => id !== ""),
+                              await readIssueEntries(stateDir),
                             )
-                          : isCommentContentQuery(call.query)
-                            ? await commentContent(
-                                call.variables.ids ?? "",
+                          : isCommentMetaQuery(call.query)
+                            ? await commentMeta(
+                                call.variables,
                                 stateDir,
                                 originsDir,
                                 gitPath,
                               )
-                            : isIssuesQuery(call.query)
-                              ? await issues(call, stateDir, originsDir)
-                              : graphqlAnswer(
-                                  call,
-                                  await readRepositories(stateDir, originsDir),
-                                );
+                            : isCommentContentQuery(call.query)
+                              ? await commentContent(
+                                  call.variables.ids ?? "",
+                                  stateDir,
+                                  originsDir,
+                                  gitPath,
+                                )
+                              : isIssuesQuery(call.query)
+                                ? await issues(call, stateDir, originsDir)
+                                : graphqlAnswer(
+                                    call,
+                                    await readRepositories(
+                                      stateDir,
+                                      originsDir,
+                                    ),
+                                  );
       process.stdout.write(answer.stdout);
       process.stderr.write(answer.stderr);
       return answer.exitCode;

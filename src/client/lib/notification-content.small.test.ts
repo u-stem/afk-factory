@@ -167,6 +167,23 @@ describe("notificationContent", () => {
     });
   });
 
+  test("tells a problem after the merge with the name of the item and opens the status tab", () => {
+    const entry: AttentionEntry = {
+      key: "post_merge:run-3:reverted",
+      kind: "post_merge_problem",
+      workItemId: "item-2",
+      title: "Add search",
+      problem: "reverted",
+    };
+
+    expect(notificationContent(entry)).toEqual({
+      title: "マージが revert されました",
+      body: "Add search",
+      tag: "post_merge:run-3:reverted",
+      url: "/items/item-2/runs",
+    });
+  });
+
   test("tells an investigation result with the name of the item and opens the result", () => {
     const entry: AttentionEntry = {
       key: "investigation_reported:run-3",

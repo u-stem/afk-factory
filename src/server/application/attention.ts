@@ -1,6 +1,7 @@
 import { isAbortedRun } from "@/server/application/aborted-runs";
 import type { PendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
+import type { MergeProblem } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
@@ -12,6 +13,7 @@ import {
   type StartIdleReason,
 } from "@/server/application/start-state";
 import type { InputRequest } from "@/server/domain/input-request";
+import type { PostMergeProblem } from "@/server/domain/post-merge";
 import type { FailureKind } from "@/server/domain/run";
 import { flowOf } from "@/server/domain/work-item";
 
@@ -165,6 +167,22 @@ export type Attention =
       readonly bodyEdited: boolean;
       /** 新しいコメントの数。文に書く。100 に達したときは、それ以上ある。 */
       readonly newComments: number;
+    }
+  | {
+      readonly key: string;
+      /**
+       * マージした PR に、マージの後の問題が起きた。CI が失敗したか、マージが revert されたか、その両方である。
+       * ファクトリーが作った PR のマージを見張る回が見つける(`PostMergeWatchStore`)。
+       * 鍵は、PR を作った実行と、起きた問題で決める。問題が同じ間は、鍵が変わらず、通知し直さない。
+       * 別の問題が増えると(例は、`ci_failed` の後の `both`)、問題が変わるので、鍵も変わり、また知らせる。
+       * 確認済みにする前でも、確認済みにした後でも、同じである。
+       * revert を見つけた回の文は、ファクトリーが書いたものではないので、載せない。載せるのは、起きた問題だけである。
+       */
+      readonly kind: "post_merge_problem";
+      readonly workItemId: string;
+      readonly title: string;
+      /** 起きた問題。文に書く。 */
+      readonly problem: PostMergeProblem;
     };
 
 // 着手しなかった理由から、人の出番の項目を作る。人の出番でない理由は、何も作らない。
@@ -231,7 +249,7 @@ function isAcceptedStop(
  * 今、人の出番になっているものを集める。
  *
  * 「今何が本当か」だけを返す。前に知らせたかは見ない。知らせるかの判断は、画面が持つ。
- * 人の出番は、次の14種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
+ * 人の出番は、次の15種類である(`change_request_answered` と `change_request_declined` は、1つの項目にまとめて書く)。
  *
  * - 着手の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まっている(`classifyIdleReason`)
  * - PR の確認待ちと、人の答えを待っている入力待ちの止まりが、合わせて上限に達している
@@ -258,6 +276,9 @@ function isAcceptedStop(
  *
  * - 終わっていない項目の、元の Issue が、足した後に変わった(`issue_changed`)。
  *   確認済みにするか、項目が終わると、現れなくなる
+ * - マージした PR に、マージの後の問題が起きた(`post_merge_problem`)。CI の失敗か、revert か、その両方である。
+ *   完了した項目の PR が対象で、確認済みにするまで、現れ続ける。1つの PR に1件で、両方が起きても1件である。
+ *   確認済みにした後に、別の問題が増えると、また現れる
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
@@ -275,10 +296,11 @@ function isAcceptedStop(
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
  *   `issueChanges` は、知らせる元の Issue の変化を持つ、終わっていない項目(`listPendingChangeItems`)。
+ *   `mergeProblems` は、確認済みにしていない、マージの後の問題(`PostMergeWatchStore.listUnseenProblems`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
- * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果、元の Issue の変化の順。
- *   元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
+ * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果、マージの後の問題、元の Issue の変化の順。
+ *   マージの後の問題と元の Issue の変化を最後に置くのは、何も止まっていない知らせだけだからである。ほかは、人が手を付けないと、項目か着手が進まない。
  */
 export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
@@ -299,6 +321,7 @@ export function listAttention(input: {
     /** 見張りの起点。鍵に使う。 */
     readonly since: Date;
   }[];
+  readonly mergeProblems: readonly MergeProblem[];
   readonly stops: Pick<InputRequestRepository, "findByRunId">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
@@ -487,6 +510,23 @@ export function listAttention(input: {
     },
   );
 
+  // 鍵は、PR を作った実行と、起きた問題で決める。問題が変われば、鍵が変わり、確認済みにした後の新しい問題を、また知らせる。
+  const mergeProblems = input.mergeProblems.flatMap(
+    ({ runId, workItemId, problem }): Attention[] => {
+      const owner = input.workItems.findById(workItemId);
+      if (owner === undefined) return [];
+      return [
+        {
+          key: `post_merge:${runId}:${problem}`,
+          kind: "post_merge_problem",
+          workItemId,
+          title: owner.title,
+          problem,
+        },
+      ];
+    },
+  );
+
   return [
     ...idleAttention(
       input.idleReason,
@@ -502,6 +542,7 @@ export function listAttention(input: {
     ...heldReplies,
     ...conflicts,
     ...reported,
+    ...mergeProblems,
     ...issueChanged,
   ];
 }

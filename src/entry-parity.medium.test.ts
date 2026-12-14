@@ -45,6 +45,8 @@ const REASONS = {
     "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
+  human_post_merge_review:
+    "The notice of a failed CI or a revert after the merge exists to make a human look at what the factory's pull request did to the default branch. An agent that could clear it would hide that from the human.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
@@ -136,6 +138,12 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     mcp: "human_issue_review",
   },
 
+  // マージの後の問題(CI の失敗と revert)の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  "POST /work-items/:id/post-merge/ack": {
+    cli: true,
+    mcp: "human_post_merge_review",
+  },
+
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/change-request": { cli: true, mcp: "human_request" },
   "DELETE /work-items/:id/change-request": { cli: true, mcp: "human_request" },
@@ -220,6 +228,7 @@ const API_USE_CASES: ApiUseCases = {
   confirmWorkItem: unused,
   requestReviewPost: unused,
   acknowledgeIssueChanges: unused,
+  acknowledgePostMergeProblem: unused,
   continueWorkItem: unused,
   completeNoChange: unused,
   pauseWorkItem: unused,
@@ -344,6 +353,8 @@ const CALLS: Readonly<{
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   acknowledgeIssueChanges: (api) =>
     api.acknowledgeIssueChanges(ID, "2026-12-10T10:00:00.000Z"),
+  acknowledgePostMergeProblem: (api) =>
+    api.acknowledgePostMergeProblem(ID, "ci_failed"),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   resolveConflict: (api) => api.resolveConflict(ID),
   listProducts: (api) => api.listProducts(),

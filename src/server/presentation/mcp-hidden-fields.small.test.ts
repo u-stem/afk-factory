@@ -106,6 +106,7 @@ const LISTED: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   issueChanged: false,
+  postMergeProblem: false,
   inputState: null,
   findingFixWait: null,
 };
@@ -140,6 +141,7 @@ const DETAIL: WorkItemDetail = {
   originItem: null,
   cause: null,
   defects: [],
+  postMerge: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -223,6 +225,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       issueChanged:
         "A hint for the row on the screen; the caller reads issue_changed in the attention of the factory instead.",
+      postMergeProblem:
+        "A hint for the row on the screen; the caller reads post_merge_problem in the attention of the factory instead.",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
       findingFixWait:
@@ -275,6 +279,8 @@ const CASES: readonly Case[] = [
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
+      postMerge:
+        "Which problem (a failed CI or a revert) followed the merge of the pull request, and whether it is seen, for the screen and afkctl; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
     },
   },
   {

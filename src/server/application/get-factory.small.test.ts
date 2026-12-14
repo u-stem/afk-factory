@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import type { MergeProblem } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
@@ -201,6 +202,8 @@ type Options = {
   nextPullRequestCheckAtMs?: number;
   /** 保存先が持つ、元の Issue の変化。鍵は作業項目の ID。 */
   issueChanges?: Readonly<Record<string, IssueChanges & { since: Date }>>;
+  /** 保存先が持つ、確認済みにしていない、マージの後の問題。 */
+  mergeProblems?: readonly MergeProblem[];
   /** 作業項目の状態。省いた項目は、一時停止の実行があれば一時停止、なければ進行中。 */
   itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
 };
@@ -344,6 +347,9 @@ function setUp(options: Options = {}) {
     },
     issues: {
       listChanges: () => new Map(Object.entries(options.issueChanges ?? {})),
+    },
+    postMerge: {
+      listUnseenProblems: () => options.mergeProblems ?? [],
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -796,6 +802,29 @@ describe("createGetFactory", () => {
     expect(
       (await getFactory()).attention.map((attention) => attention.key),
     ).toEqual(["investigation_reported:run-reported"]);
+  });
+
+  test("lists a problem after the merge with its item", async () => {
+    const { getFactory } = setUp({
+      mergeProblems: [
+        {
+          runId: "run-1",
+          workItemId: "item-1",
+          problem: "reverted",
+          seen: false,
+        },
+      ],
+    });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "post_merge:run-1:reverted",
+        kind: "post_merge_problem",
+        workItemId: "item-1",
+        title: "Title of item-1",
+        problem: "reverted",
+      },
+    ]);
   });
 
   describe("a change of the Issue that the item came from", () => {

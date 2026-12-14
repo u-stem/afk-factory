@@ -22,6 +22,7 @@ import {
   inputFactRows,
 } from "@/shared/input-request-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
+import { postMergeHint, postMergeValue } from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultText,
@@ -171,6 +172,19 @@ function attributes(
   }
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
+  }
+  // マージした PR に、マージの後の問題があるときは、画面の「マージ後」の行と同じ文を出す。確認済みにしていなければ、確認済みにするコマンドを添える。
+  if (detail.postMerge !== null) {
+    add(LABELS.postMerge, postMergeValue(detail.postMerge.problem));
+    if (!detail.postMerge.seen) {
+      pairs.push([
+        { text: "" },
+        {
+          text: postMergeHint(`afkctl mark-merge-seen ${detail.number}`),
+          paint: style.dim,
+        },
+      ]);
+    }
   }
   // ファクトリーが作った PR のレビューの項目。番号と、画面の「レビュー」の行と同じ状態の文を出す。
   if (detail.review !== null) {

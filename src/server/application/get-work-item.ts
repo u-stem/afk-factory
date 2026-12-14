@@ -17,6 +17,7 @@ import type {
   IssueIntakeStore,
   IssueLocation,
 } from "@/server/application/ports/issue-intake-store";
+import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import type {
   PullRequestIntakeStore,
@@ -61,6 +62,7 @@ import {
   type IssueCloseState,
   issueCloseStateOf,
 } from "@/server/domain/issue-closure";
+import type { PostMergeProblem } from "@/server/domain/post-merge";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import {
@@ -213,6 +215,16 @@ export type WorkItemDetail = WorkItem & {
    * 実装の流れの項目だけが持つ。ほかは空。画面と `afkctl show` と MCP の入口が使う。
    */
   readonly defects: readonly WorkItemLink[];
+  /**
+   * マージした PR の、マージの後の問題。CI の失敗(`ci_failed`)、revert(`reverted`)、その両方(`both`)。
+   * `seen` は、人が確認済みにしたか。確認済みにした後に、別の問題が増えると、偽に戻る。
+   * 問題がないか、マージのコミットを持つ実行がなければ null。結果が決まっていないときと、成功か CI がないときも null。
+   * 画面と `afkctl show` が、行と、確認済みにする操作を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+   */
+  readonly postMerge: {
+    readonly problem: PostMergeProblem;
+    readonly seen: boolean;
+  } | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -305,6 +317,13 @@ function causeOf(
       };
 }
 
+// マージの後の問題。画面と CLI が使うのは、問題と、確認済みにしたかだけである。
+function postMergeOf(
+  found: ReturnType<PostMergeWatchStore["findProblem"]>,
+): WorkItemDetail["postMerge"] {
+  return found === null ? null : { problem: found.problem, seen: found.seen };
+}
+
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。
 function postingOn(settings: {
   readonly pullRequestReview: boolean;
@@ -342,6 +361,8 @@ export function createGetWorkItem(deps: {
     IssueIntakeStore,
     "findByWorkItem" | "wasCanceledForClosedIssue" | "findChanges"
   >;
+  /** マージの後の問題を読む保存先。 */
+  readonly postMerge: Pick<PostMergeWatchStore, "findProblem">;
   /** 作業項目の元になった PR を読む保存先。 */
   readonly pullRequests: Pick<
     PullRequestIntakeStore,
@@ -503,6 +524,7 @@ export function createGetWorkItem(deps: {
         flowOf(item.kind) === "implementation"
           ? deps.repository.listDefects(id)
           : [],
+      postMerge: postMergeOf(deps.postMerge.findProblem(id)),
     };
   };
 }
