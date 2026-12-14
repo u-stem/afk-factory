@@ -4,6 +4,7 @@ import { ACCENT_IDS } from "@/client/lib/accent";
 
 import {
   ANSWERED_RUNS_PATH,
+  AUDIT_ITEM_PATH,
   AWAITING_INPUT_LOG_PATH,
   AWAITING_INPUT_RUNS_PATH,
   BLOCKED_RUNS_PATH,
@@ -108,6 +109,7 @@ const IDS = {
   closedItem: "0190-closed",
   mcpItem: "0190-mcp",
   improvementItem: "0190-improvement",
+  auditItem: "0190-audit",
   issueItem: "0190-issue",
   issueUndecidedItem: "0190-issue-undecided",
   issueClosedItem: "0190-issue-closed",
@@ -141,8 +143,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 540 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(540);
+  test("takes 544 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(544);
   });
 
   test("never takes the same shot twice", () => {
@@ -233,6 +235,7 @@ describe("buildScenarios", () => {
     ISSUE_NO_CHANGE_DONE_RUNS_PATH,
     MCP_ITEM_PATH,
     IMPROVEMENT_ITEM_PATH,
+    AUDIT_ITEM_PATH,
     ISSUE_ITEM_PATH,
     ISSUE_UNDECIDED_ITEM_PATH,
     ISSUE_CLOSED_RUNS_PATH,
@@ -466,7 +469,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(526);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(530);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -511,6 +514,7 @@ describe("resolvePath", () => {
     [CLOSED_RUNS_PATH, "/items/0190-closed/runs"],
     [MCP_ITEM_PATH, "/items/0190-mcp"],
     [IMPROVEMENT_ITEM_PATH, "/items/0190-improvement"],
+    [AUDIT_ITEM_PATH, "/items/0190-audit"],
     [ISSUE_ITEM_PATH, "/items/0190-issue"],
     [ISSUE_UNDECIDED_ITEM_PATH, "/items/0190-issue-undecided"],
     [ISSUE_CLOSED_RUNS_PATH, "/items/0190-issue-closed/runs"],
