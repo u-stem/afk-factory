@@ -54,6 +54,10 @@ import {
   parseStoredReviewReport,
   stringifyReviewReport,
 } from "@/server/infrastructure/review-report";
+import {
+  parseStoredRisk,
+  stringifyRiskReasons,
+} from "@/server/infrastructure/risk-assessment";
 
 // 読み戻す列。`work_items` を結ぶ問い合わせでも、`runs` の列だけを読むため、名指しする。
 const RUN_COLUMNS = {
@@ -101,13 +105,17 @@ const RUN_COLUMNS = {
   report: runs.report,
   reviewReport: runs.reviewReport,
   changeSummary: runs.changeSummary,
+  riskTier: runs.riskTier,
+  riskReasons: runs.riskReasons,
 };
 
-// 一覧の行が使う列。調査報告とレビュー報告は、長い JSON なので、読まない。変更の要約も、一覧の行が使わないので読まない(`RunSummary`)。
+// 一覧の行が使う列。調査報告とレビュー報告は、長い JSON なので、読まない。変更の要約と危険度も、一覧の行が使わないので読まない(`RunSummary`)。
 const {
   report: _report,
   reviewReport: _reviewReport,
   changeSummary: _changeSummary,
+  riskTier: _riskTier,
+  riskReasons: _riskReasons,
   ...RUN_SUMMARY_COLUMNS
 } = RUN_COLUMNS;
 
@@ -123,10 +131,13 @@ type RunRow = Omit<
   | "reviewReport"
   | "reviewReportUnreadable"
   | "changeSummary"
+  | "risk"
 > & {
   readonly report: string | null;
   readonly reviewReport: string | null;
   readonly changeSummary: string | null;
+  readonly riskTier: string | null;
+  readonly riskReasons: string | null;
   readonly phase: string;
   readonly result: string;
   readonly failureKind: string | null;
@@ -187,7 +198,10 @@ export function isLatestRunOfItem(db: AppDatabase) {
 }
 
 function toRunSummary(
-  row: Omit<RunRow, "report" | "reviewReport" | "changeSummary">,
+  row: Omit<
+    RunRow,
+    "report" | "reviewReport" | "changeSummary" | "riskTier" | "riskReasons"
+  >,
 ): RunSummary {
   const { phase, result, failureKind, pauseReason, closeReason } = row;
   if (
@@ -234,8 +248,14 @@ function readRun(row: RunRow, logged: Set<string>): Run {
     logged.add(row.id);
     console.error(`Unreadable change summary in run ${row.id}`);
   }
+  const storedRisk = parseStoredRisk(row.riskTier, row.riskReasons);
+  if (storedRisk.kind === "unreadable" && !logged.has(row.id)) {
+    logged.add(row.id);
+    console.error(`Unreadable risk tier in run ${row.id}`);
+  }
+  const { riskTier: _riskTier, riskReasons: _riskReasons, ...rest } = row;
   return {
-    ...toRunSummary(row),
+    ...toRunSummary(rest),
     // 読み戻せない報告は、その実行の報告なしにし、読み戻せなかったことの印を立てる。ほかの実行と一覧を、読めなくしないため。
     report: stored.kind === "report" ? stored.report : null,
     reportUnreadable: stored.kind === "unreadable",
@@ -244,6 +264,8 @@ function readRun(row: RunRow, logged: Set<string>): Run {
     // 読み戻せない要約は、その実行の要約なしにする。記録だけの値なので、読めなかった印は持たない。
     changeSummary:
       storedSummary.kind === "summary" ? storedSummary.summary : null,
+    // 読み戻せない危険度も、その実行の危険度なしにする。
+    risk: storedRisk.kind === "risk" ? storedRisk.risk : null,
   };
 }
 
@@ -255,7 +277,7 @@ function readRun(row: RunRow, logged: Set<string>): Run {
  * @param changes 書き換える列。送らなかった列は含めない。
  */
 export function toRunSet(changes: RunChanges) {
-  const { report, reviewReport, changeSummary, ...rest } = changes;
+  const { report, reviewReport, changeSummary, risk, ...rest } = changes;
   return {
     ...rest,
     ...(report === undefined ? {} : { report: stringifyReport(report) }),
@@ -265,6 +287,12 @@ export function toRunSet(changes: RunChanges) {
     ...(changeSummary === undefined
       ? {}
       : { changeSummary: stringifyChangeSummary(changeSummary) }),
+    ...(risk === undefined
+      ? {}
+      : {
+          riskTier: risk.tier,
+          riskReasons: stringifyRiskReasons(risk.reasons),
+        }),
   };
 }
 

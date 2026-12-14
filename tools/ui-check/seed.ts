@@ -4,6 +4,7 @@ import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import type { FakeCommentsFile } from "./fake-gh";
 import { INVESTIGATION_ITEMS } from "./investigation-fixtures";
 import { BLOG_EXTENSION, FIRST_EXTENSION, STORE_ORIGINS } from "./origins";
+import { RISK_TITLES } from "./risk-fixtures";
 import { STOP_ITEMS } from "./stop-fixtures";
 
 /** 実行を流す見本のプロダクトの名前。 */
@@ -265,7 +266,8 @@ export const ISSUE_STOP_ITEMS = {
 /**
  * 「ストア」の見本の作業項目。流し方(`flow.ts`)が、役ごとに決まった時に足して、状態を作る。
  *
- * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる
+ * - `review`、`merged`、`closed`: store-web で PR まで進める。後で、`merged` は完了に、`closed` は中止になる。
+ *   変更の危険度は、`review` と `closed` が高(migration と依存の宣言)、`merged` が中(型検査の設定)になる(`risk-fixtures.ts`)
  * - `defect`: store-web の不具合の項目。完了した `merged` を原因の項目として結ぶ(流し方が、`merged` の ID を足して送る)。保留で足すので、着手しない。
  *   原因の項目と見つかった不具合の、2つの行(詳細の右の欄)と、追加と編集のダイアログの「原因の項目」の欄を撮る。ほかの項目の番号を動かさないよう、最後に足す
  * - `failed`: store-api で、偽の claude が結果を出さずに終わり、`agent_error` で失敗する(検証の失敗は入力待ちになるので、この項目では使わない)
@@ -298,14 +300,14 @@ export const ISSUE_STOP_ITEMS = {
  */
 export const STORE_WORK_ITEMS = {
   review: {
-    title: "商品の一覧に、在庫の数を出す",
+    title: RISK_TITLES.high,
     kind: "feature",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "在庫が 5 個以下のときは、数を強調して出す。",
   },
   merged: {
-    title: "カートの合計が、送料を足す前の額になる",
+    title: RISK_TITLES.medium,
     kind: "bug",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
@@ -320,7 +322,7 @@ export const STORE_WORK_ITEMS = {
     hold: true,
   },
   closed: {
-    title: "商品の画像の読み込みを遅らせて、最初の表示を軽くする",
+    title: RISK_TITLES.closed,
     kind: "chore",
     product: STORE_PRODUCT,
     repository: "acme/store-web",

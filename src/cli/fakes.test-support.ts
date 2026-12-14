@@ -325,6 +325,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     reviewPost: null,
     reviewPostState: null,
     changeSummary: null,
+    risk: null,
     handoff: null,
     findingFixes: [],
     fixRereview: null,
@@ -478,6 +479,7 @@ function changeBreakdown(): Metrics["byChange"] {
         closing_reference: none,
         unread_commits: none,
       },
+      byRisk: { low: small, medium: middle, high: closed, unrecorded },
     },
     reviews: {
       bySize: {
@@ -542,6 +544,7 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
         closing_reference: none,
         unread_commits: none,
       },
+      byRisk: { low: none, medium: none, high: none, unrecorded: none },
     },
     reviews: {
       bySize: {

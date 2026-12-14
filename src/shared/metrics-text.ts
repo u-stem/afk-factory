@@ -1,5 +1,6 @@
 import type { Metrics } from "@/shared/api-types";
 import { REVIEW_FINDING_LABEL_TEXT } from "@/shared/review-report-text";
+import { RISK_TIER_LABELS } from "@/shared/risk-tier-text";
 
 /**
  * 期間の数字の名前。`afkctl metrics` と、画面の「統計」が、同じ数字を同じ名前で呼ぶために、ここに1つだけ持つ。
@@ -76,6 +77,9 @@ export type ChangeSizeKey = keyof ChangeBreakdown["reviews"]["bySize"];
 export type ChangeFlagGroupKey =
   keyof ChangeBreakdown["pullRequests"]["byFlag"];
 
+/** 危険度の区分の鍵。 */
+export type ChangeRiskKey = keyof ChangeBreakdown["pullRequests"]["byRisk"];
+
 /** 人の確認が要る変更の印の種類。 */
 export type ChangeFlagKind =
   keyof ChangeBreakdown["pullRequests"]["byFlagKind"];
@@ -121,6 +125,24 @@ export const CHANGE_FLAG_GROUP_LABELS = {
 } as const satisfies Record<ChangeFlagGroupKey, string>;
 
 /**
+ * 危険度の区分の並び。低い順で、最後が記録のないもの。
+ *
+ * サーバーの `RISK_GROUP_KEYS`(`src/server/domain/risk-tier.ts`)を写したものである。テストが、サーバーの並びと突き合わせる。
+ */
+export const CHANGE_RISK_KEYS: readonly ChangeRiskKey[] = [
+  "low",
+  "medium",
+  "high",
+  "unrecorded",
+];
+
+/** 危険度の区分の表示名。段階の語は、画面のほかの場所と同じである(`RISK_TIER_LABELS`)。 */
+export const CHANGE_RISK_LABELS = {
+  ...RISK_TIER_LABELS,
+  unrecorded: CHANGE_SIZE_LABELS.unrecorded,
+} as const satisfies Record<ChangeRiskKey, string>;
+
+/**
  * 区分の表の見出し。`afkctl metrics` と画面の「統計」の「変更」のタブが、同じ名前で呼ぶ。
  *
  * 括弧の中は、何を数えた表かを言う。PR の表とレビューの表は、数える対象も列も違う。
@@ -128,6 +150,7 @@ export const CHANGE_FLAG_GROUP_LABELS = {
 export const CHANGE_TABLE_TITLES = {
   pullRequestSize: "変更の大きさ（PR）",
   pullRequestFlag: "変更の印（PR）",
+  pullRequestRisk: "危険度（PR）",
   reviewSize: "変更の大きさ（レビュー）",
   prePrResult: "PR 前のレビューの結果（PR）",
 } as const;

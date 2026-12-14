@@ -10,6 +10,8 @@ import {
   CHANGE_FLAG_GROUP_LABELS,
   CHANGE_FLAG_KIND_LABELS,
   CHANGE_FLAG_KINDS,
+  CHANGE_RISK_KEYS,
+  CHANGE_RISK_LABELS,
   CHANGE_SIZE_KEYS,
   CHANGE_SIZE_LABELS,
   CHANGE_TABLE_TITLES,
@@ -56,7 +58,11 @@ type ChangeTableRow = {
 /** 「変更」のタブの表1つ。 */
 export type ChangeTable = {
   readonly id:
-    "pullRequestSize" | "pullRequestFlag" | "reviewSize" | "prePrResult";
+    | "pullRequestSize"
+    | "pullRequestFlag"
+    | "pullRequestRisk"
+    | "reviewSize"
+    | "prePrResult";
   readonly title: string;
   /** 行の名前の列の名前。画面には出さず、読み上げだけが読む。 */
   readonly rowHeader: string;
@@ -75,6 +81,9 @@ type ReviewGroup = Metrics["byChange"]["reviews"]["bySize"]["under_50"];
 
 // 大きさの表の、行の名前の列の名前。
 const SIZE_ROW_HEADER = "大きさ";
+
+// 危険度の表の、行の名前の列の名前。
+const RISK_ROW_HEADER = "危険度";
 
 // 画面の表だけが使う、列の名前。`afkctl metrics` は、80桁に収めるため、これを縮めて呼ぶ。
 // 割合の列は、名前に「割合」を付けない。値の形(「67%（8 / 12）」)が、割合だと言うため。
@@ -178,6 +187,25 @@ function pullRequestFlagTable(
   };
 }
 
+// 危険度の行は、大きさの行と同じく、PR がなくても4つとも残す。記録のない PR は、「記録なし」の行に入る。
+function pullRequestRiskTable(
+  byRisk: Metrics["byChange"]["pullRequests"]["byRisk"],
+): ChangeTable {
+  return {
+    id: "pullRequestRisk",
+    title: CHANGE_TABLE_TITLES.pullRequestRisk,
+    rowHeader: RISK_ROW_HEADER,
+    labelWidth: "short",
+    columns: PULL_REQUEST_COLUMNS,
+    rows: CHANGE_RISK_KEYS.map((key) => ({
+      id: key,
+      label: CHANGE_RISK_LABELS[key],
+      unrecorded: key === "unrecorded",
+      cells: pullRequestCells(byRisk[key]),
+    })),
+  };
+}
+
 function reviewSizeTable(
   bySize: Metrics["byChange"]["reviews"]["bySize"],
 ): ChangeTable {
@@ -217,20 +245,21 @@ function prePrResultTable(
 }
 
 /**
- * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を印で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
+ * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を印で分けた表、PR を危険度で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
  *
  * 数字の意味と数え方は `docs/guide/metrics.md` の「変更の大きさと印ごとの数字」と「PR 前のレビュー」にある。
  * 割合は、画面のほかの明細の行と同じ書き方にする(`ratioRowText`)。`afkctl metrics` の表は、「分子 / 分母」と書く。
- * 大きさの行は、PR もレビューもなくても、5つとも残す。印の種類の行は、PR のない種類を省く。
+ * 大きさと危険度の行は、PR もレビューもなくても、すべて残す。印の種類の行は、PR のない種類を省く。
  *
  * @param metrics 期間の数字。
- * @returns 4つの表。
+ * @returns 5つの表。
  */
 export function changeTables(metrics: Metrics): readonly ChangeTable[] {
   const { pullRequests, reviews } = metrics.byChange;
   return [
     pullRequestSizeTable(pullRequests.bySize),
     pullRequestFlagTable(pullRequests),
+    pullRequestRiskTable(pullRequests.byRisk),
     reviewSizeTable(reviews.bySize),
     prePrResultTable(metrics.prePrReviews.byResult),
   ];
