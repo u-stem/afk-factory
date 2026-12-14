@@ -40,6 +40,7 @@ import {
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
+import { patternOf } from "@/server/domain/flow-pattern";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 import {
@@ -50,7 +51,6 @@ import {
 } from "@/server/domain/risk-tier";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
-import { flowOf } from "@/server/domain/work-item";
 
 // プロダクトの拡張リポジトリの、PR のテンプレートのパス。
 const PRODUCT_TEMPLATE = "pr-template.md";
@@ -739,7 +739,7 @@ export function riskOf(
   context: RunContext,
   summary: ChangeSummary | undefined,
 ): RiskAssessment | undefined {
-  return summary === undefined || flowOf(context.item.kind) === "setup"
+  return summary === undefined || patternOf(context.item) === "setup"
     ? undefined
     : assessRisk(summary);
 }
