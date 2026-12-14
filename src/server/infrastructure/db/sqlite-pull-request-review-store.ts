@@ -240,13 +240,14 @@ function fixAnswersOf(
   const answers = new Map<number, FindingAnswer>();
   for (const row of rows) {
     const { replyKind, replyBody } = row;
-    if (
-      replyKind === null ||
-      replyBody === null ||
-      !isChangeRequestReplyKind(replyKind)
-    ) {
+    if (replyKind === null || !isChangeRequestReplyKind(replyKind)) {
       throw new Error(
-        `Invalid change request entry row ${row.id}: reply invalid_value`,
+        `Invalid finding entry row ${row.id}: replyKind invalid_value`,
+      );
+    }
+    if (replyBody === null) {
+      throw new Error(
+        `Invalid finding entry row ${row.id}: replyBody invalid_value`,
       );
     }
     // 新しい順に並べたので、先に入れた答えが、最も新しい。

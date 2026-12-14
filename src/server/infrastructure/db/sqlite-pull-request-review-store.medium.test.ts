@@ -1113,7 +1113,7 @@ describe("findRereview of a re-review after a fix and the answers of the fix run
     answer("entry-1", "answer", null);
 
     expect(() => store.findRereview("run-2", "PR_1")).toThrow(
-      "Invalid change request entry row entry-1: reply invalid_value",
+      "Invalid finding entry row entry-1: replyBody invalid_value",
     );
   });
 
@@ -1122,7 +1122,7 @@ describe("findRereview of a re-review after a fix and the answers of the fix run
     answer("entry-1", null, "Answer.");
 
     expect(() => store.findRereview("run-2", "PR_1")).toThrow(
-      "Invalid change request entry row entry-1: reply invalid_value",
+      "Invalid finding entry row entry-1: replyKind invalid_value",
     );
   });
 
@@ -1131,7 +1131,7 @@ describe("findRereview of a re-review after a fix and the answers of the fix run
     answer("entry-1", "odd", "Answer.");
 
     expect(() => store.findRereview("run-2", "PR_1")).toThrow(
-      "Invalid change request entry row entry-1: reply invalid_value",
+      "Invalid finding entry row entry-1: replyKind invalid_value",
     );
   });
 });
