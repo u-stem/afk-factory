@@ -88,7 +88,7 @@ describe("isAttemptExpandable", () => {
   ])("has a body to open unless it succeeded (%s)", (result, expected) => {
     expect(
       isAttemptExpandable(
-        { result, changeRequest: null, prePrReviews: [] },
+        { result, changeRequest: null, prePrReviews: [], design: null },
         "feature",
       ),
     ).toBe(expected);
@@ -99,7 +99,7 @@ describe("isAttemptExpandable", () => {
     (result) => {
       expect(
         isAttemptExpandable(
-          { result, changeRequest: null, prePrReviews: [] },
+          { result, changeRequest: null, prePrReviews: [], design: null },
           "investigation",
         ),
       ).toBe(true);
@@ -109,7 +109,12 @@ describe("isAttemptExpandable", () => {
   test("has a body to open for a review that succeeded", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: null, prePrReviews: [] },
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          design: null,
+        },
         "review",
       ),
     ).toBe(true);
@@ -118,7 +123,12 @@ describe("isAttemptExpandable", () => {
   test("has no body to open for a setup that succeeded", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: null, prePrReviews: [] },
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          design: null,
+        },
         "setup",
       ),
     ).toBe(false);
@@ -127,7 +137,12 @@ describe("isAttemptExpandable", () => {
   test("has a body to open when a revision that succeeded shows its request", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: REQUEST, prePrReviews: [] },
+        {
+          result: "succeeded",
+          changeRequest: REQUEST,
+          prePrReviews: [],
+          design: null,
+        },
         "feature",
       ),
     ).toBe(true);
@@ -140,6 +155,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          design: null,
           continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
         },
         "feature",
@@ -153,6 +169,7 @@ describe("isAttemptExpandable", () => {
         {
           result: "succeeded",
           changeRequest: null,
+          design: null,
           prePrReviews: [
             {
               headSha: "a".repeat(40),
@@ -173,10 +190,38 @@ describe("isAttemptExpandable", () => {
   test("has no body to open when a run that succeeded has no pre-PR review", () => {
     expect(
       isAttemptExpandable(
-        { result: "succeeded", changeRequest: null, prePrReviews: [] },
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          design: null,
+        },
         "feature",
       ),
     ).toBe(false);
+  });
+
+  test("has a body to open when a run that succeeded shows its design", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          design: {
+            summary: "Add a search box",
+            approach: "Filter the posts.",
+            files: [],
+            openQuestions: [],
+            digest: "d".repeat(64),
+            costUsd: 0.5,
+            activeMs: 4000,
+            createdAt: "2026-12-04T09:10:00.000Z",
+          },
+        },
+        "feature",
+      ),
+    ).toBe(true);
   });
 
   test("has no body to open when a run went on without a note", () => {
@@ -186,6 +231,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          design: null,
           continuesInputRequest: { id: "stop-1", note: null },
         },
         "feature",
@@ -341,6 +387,7 @@ describe("attemptFigures", () => {
 describe("attemptFailureOf", () => {
   const FAILED = {
     result: "failed" as const,
+    phase: "verifying" as const,
     failureKind: "checks_failed" as const,
     failedCheck: "test",
     failureDetail: "check test failed:\nexpected 1\n",
@@ -394,6 +441,7 @@ describe("attemptFailureOf", () => {
       attemptFailureOf(
         {
           result: "failed",
+          phase: "verifying",
           failureKind: "time_exceeded",
           failedCheck: null,
           failureDetail: null,
@@ -407,6 +455,7 @@ describe("attemptFailureOf", () => {
   describe("an attempt that made no commits", () => {
     const NO_COMMITS = {
       result: "failed" as const,
+      phase: "implementing" as const,
       failureKind: "no_commits" as const,
       failedCheck: null,
       failureDetail: "the agent made no commits",
@@ -429,6 +478,44 @@ describe("attemptFailureOf", () => {
         output: null,
       });
     });
+  });
+
+  test.each([
+    ["budget_exceeded", "設計の段階で、金額の上限に達しました"],
+    ["time_exceeded", "設計の段階で、時間の上限に達しました"],
+  ] as const)(
+    "says that the design ran out of the limit (%s)",
+    (failureKind, text) => {
+      expect(
+        attemptFailureOf(
+          {
+            result: "failed",
+            phase: "designing",
+            failureKind,
+            failedCheck: null,
+            failureDetail: "boom",
+          },
+          false,
+          "failed",
+        )?.reason,
+      ).toBe(text);
+    },
+  );
+
+  test("keeps the sentence of the failure kind for another failure of the design", () => {
+    expect(
+      attemptFailureOf(
+        {
+          result: "failed",
+          phase: "designing",
+          failureKind: "no_design",
+          failedCheck: null,
+          failureDetail: "boom",
+        },
+        false,
+        "failed",
+      )?.reason,
+    ).toBe("設計をエージェントが書きませんでした");
   });
 
   test("gives nothing for an attempt that did not fail", () => {

@@ -25,6 +25,7 @@ describe("createEmptyForm", () => {
       kind: "feature",
       description: descriptionTemplate("feature"),
       causedBy: null,
+      pattern: null,
       productId: undefined,
       repository: undefined,
       titlePrefilled: false,

@@ -8,10 +8,12 @@ import type {
 import {
   type RunStage,
   runStagesOf,
+  runStagesOfRun,
   stageProgress,
   stagesOfParts,
   type StageState,
 } from "@/client/features/work-items/lib/run-stages";
+import { defaultPatternOf } from "@/shared/flow-pattern";
 
 // 段階が増えたときの並び。今はサーバーが返さないので、テストでだけ使う。
 const LONG_STAGES: readonly RunStage[] = [
@@ -23,6 +25,9 @@ const LONG_STAGES: readonly RunStage[] = [
   { id: "publishing", label: "PR" },
   { id: "review", label: "レビュー" },
 ];
+
+// 通常のパターンの、実装の流れの4つ。
+const NORMAL_STAGES = runStagesOf("feature", "implementation");
 
 function run(
   phase: RunPhase,
@@ -36,7 +41,7 @@ function run(
 function states(
   phase: RunPhase,
   result: RunResult,
-  stages?: readonly RunStage[],
+  stages: readonly RunStage[] = NORMAL_STAGES,
 ): readonly StageState[] {
   return stageProgress(run(phase, result), 2, stages).stages.map(
     (stage) => stage.state,
@@ -73,7 +78,9 @@ describe("stageProgress", () => {
       });
 
       expect(
-        stageProgress(stopped, 2).stages.map((stage) => stage.state),
+        stageProgress(stopped, 2, NORMAL_STAGES).stages.map(
+          (stage) => stage.state,
+        ),
       ).toEqual(["done", "stopped", "upcoming", "upcoming"]);
     },
   );
@@ -86,7 +93,9 @@ describe("stageProgress", () => {
     });
 
     expect(
-      stageProgress(running, 2).stages.map((stage) => stage.state),
+      stageProgress(running, 2, NORMAL_STAGES).stages.map(
+        (stage) => stage.state,
+      ),
     ).toEqual(["done", "current", "upcoming", "upcoming"]);
   });
 
@@ -145,7 +154,11 @@ describe("stageProgress", () => {
   });
 
   test("names the stages in order", () => {
-    const { stages } = stageProgress(run("preparing", "running"), 2);
+    const { stages } = stageProgress(
+      run("preparing", "running"),
+      2,
+      NORMAL_STAGES,
+    );
 
     expect(stages.map((stage) => stage.label)).toEqual([
       "準備",
@@ -165,7 +178,7 @@ describe("stageProgress", () => {
   ])(
     "names the stage to show and its position (%s)",
     (_case, phase, result, label, position) => {
-      const progress = stageProgress(run(phase, result), 2);
+      const progress = stageProgress(run(phase, result), 2, NORMAL_STAGES);
 
       expect([progress.label, progress.position]).toEqual([label, position]);
     },
@@ -181,9 +194,9 @@ describe("stageProgress", () => {
   ])(
     "adds the fixing attempt (%s)",
     (_case, phase, result, fixLimit, expected) => {
-      expect(stageProgress(run(phase, result, 1), fixLimit).fixNote).toBe(
-        expected,
-      );
+      expect(
+        stageProgress(run(phase, result, 1), fixLimit, NORMAL_STAGES).fixNote,
+      ).toBe(expected);
     },
   );
 
@@ -266,12 +279,80 @@ describe("runStagesOf", () => {
   test.each(["feature", "bug", "chore", "setup"] as const)(
     "gives the kind %s the stages of an implementation",
     (kind) => {
-      expect(runStagesOf(kind)).toEqual(IMPLEMENTATION_STAGES);
+      expect(runStagesOf(kind, defaultPatternOf(kind))).toEqual(
+        IMPLEMENTATION_STAGES,
+      );
     },
   );
 
+  test("gives an implementation that starts with a design a stage for the design after the preparing", () => {
+    expect(runStagesOf("feature", "design_first")).toEqual([
+      { id: "preparing", label: "準備" },
+      { id: "designing", label: "設計" },
+      { id: "implementing", label: "実装" },
+      { id: "verifying", label: "検証" },
+      { id: "publishing", label: "PR" },
+    ]);
+  });
+
+  test("gives the same stages for the same kind and pattern", () => {
+    expect(runStagesOf("bug", "design_first")).toBe(
+      runStagesOf("bug", "design_first"),
+    );
+  });
+
+  test("gives another stages for another pattern of the same kind", () => {
+    expect(runStagesOf("bug", "design_first")).not.toBe(
+      runStagesOf("bug", "implementation"),
+    );
+  });
+
+  test("shows the position among the five stages of a design first run", () => {
+    const progress = stageProgress(
+      run("designing", "running"),
+      2,
+      runStagesOf("feature", "design_first"),
+    );
+
+    expect([progress.label, progress.position]).toEqual(["設計", "2/5"]);
+  });
+
+  test("marks the design done and the implementation current", () => {
+    const progress = stageProgress(
+      run("implementing", "running"),
+      2,
+      runStagesOf("feature", "design_first"),
+    );
+
+    expect(progress.stages.map((stage) => stage.state)).toEqual([
+      "done",
+      "done",
+      "current",
+      "upcoming",
+      "upcoming",
+    ]);
+  });
+
+  test("marks the design failed when the run fails while it designs", () => {
+    const progress = stageProgress(
+      run("designing", "failed"),
+      2,
+      runStagesOf("feature", "design_first"),
+    );
+
+    expect(progress.stages.map((stage) => stage.state)).toEqual([
+      "done",
+      "failed",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+    ]);
+  });
+
   test("gives an investigation its ids and labels", () => {
-    expect(runStagesOf("investigation")).toEqual([
+    expect(
+      runStagesOf("investigation", defaultPatternOf("investigation")),
+    ).toEqual([
       { id: "preparing", label: "準備" },
       { id: "implementing", label: "調査" },
       { id: "reporting", label: "報告" },
@@ -279,7 +360,7 @@ describe("runStagesOf", () => {
   });
 
   test("gives a review its ids and labels, counting verifying as the review", () => {
-    expect(runStagesOf("review")).toEqual([
+    expect(runStagesOf("review", defaultPatternOf("review"))).toEqual([
       { id: "preparing", label: "準備" },
       { id: "implementing", label: "レビュー", alsoAt: "verifying" },
       { id: "reporting", label: "報告" },
@@ -287,45 +368,44 @@ describe("runStagesOf", () => {
   });
 
   test("names the stages of an investigation prepare, investigate and report", () => {
-    expect(runStagesOf("investigation").map((stage) => stage.label)).toEqual([
-      "準備",
-      "調査",
-      "報告",
-    ]);
+    expect(
+      runStagesOf("investigation", defaultPatternOf("investigation")).map(
+        (stage) => stage.label,
+      ),
+    ).toEqual(["準備", "調査", "報告"]);
   });
 
   test("names the stages of a review prepare, review and report", () => {
-    expect(runStagesOf("review").map((stage) => stage.label)).toEqual([
-      "準備",
-      "レビュー",
-      "報告",
-    ]);
+    expect(
+      runStagesOf("review", defaultPatternOf("review")).map(
+        (stage) => stage.label,
+      ),
+    ).toEqual(["準備", "レビュー", "報告"]);
   });
 
   test("counts the verifying phase of a review as the review stage", () => {
     const progress = stageProgress(
       run("verifying", "running"),
       2,
-      runStagesOf("review"),
+      runStagesOf("review", defaultPatternOf("review")),
     );
 
     expect([progress.label, progress.position]).toEqual(["レビュー", "2/3"]);
   });
 
   test("names the stages of the other kinds prepare, implement, verify and pull request", () => {
-    expect(runStagesOf("feature").map((stage) => stage.label)).toEqual([
-      "準備",
-      "実装",
-      "検証",
-      "PR",
-    ]);
+    expect(
+      runStagesOf("feature", defaultPatternOf("feature")).map(
+        (stage) => stage.label,
+      ),
+    ).toEqual(["準備", "実装", "検証", "PR"]);
   });
 
   test("ends the stages of a succeeded investigation at the report", () => {
     const progress = stageProgress(
       run("reporting", "succeeded"),
       2,
-      runStagesOf("investigation"),
+      runStagesOf("investigation", defaultPatternOf("investigation")),
     );
 
     expect(progress.stages.map((stage) => stage.state)).toEqual([
@@ -339,7 +419,7 @@ describe("runStagesOf", () => {
     const progress = stageProgress(
       run("implementing", "running"),
       2,
-      runStagesOf("investigation"),
+      runStagesOf("investigation", defaultPatternOf("investigation")),
     );
 
     expect([progress.label, progress.position]).toEqual(["調査", "2/3"]);
@@ -349,7 +429,7 @@ describe("runStagesOf", () => {
     const progress = stageProgress(
       run("reporting", "failed"),
       2,
-      runStagesOf("investigation"),
+      runStagesOf("investigation", defaultPatternOf("investigation")),
     );
 
     expect(progress.stages.map((stage) => stage.state)).toEqual([
@@ -357,5 +437,36 @@ describe("runStagesOf", () => {
       "done",
       "failed",
     ]);
+  });
+});
+
+describe("runStagesOfRun", () => {
+  // 項目が、今は通常に選び直されていても、設計から始めた回は、設計の段階を持つ。
+  test("keeps the stage of the design for a run that started with a design", () => {
+    const stages = runStagesOfRun("feature", { pattern: "design_first" });
+
+    expect(
+      stageProgress(run("designing", "failed"), 2, stages).stages.map(
+        (stage) => stage.state,
+      ),
+    ).toEqual(["done", "failed", "upcoming", "upcoming", "upcoming"]);
+  });
+
+  // 項目が、今は設計から始めるに選び直されていても、通常で始めた回は、設計の段階を持たない。
+  test("gives a run that started with the default pattern no stage for the design", () => {
+    const stages = runStagesOfRun("feature", { pattern: "implementation" });
+
+    expect(stages.map((stage) => stage.id)).toEqual([
+      "preparing",
+      "implementing",
+      "verifying",
+      "publishing",
+    ]);
+  });
+
+  test("gives a run with no record the stages of the default pattern of the kind", () => {
+    const stages = runStagesOfRun("investigation", { pattern: null });
+
+    expect(stages).toBe(runStagesOf("investigation", "investigation"));
   });
 });

@@ -66,6 +66,7 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { patternOf } from "@/server/domain/flow-pattern";
 import type { GhFailure } from "@/server/domain/gh-failure";
 import type { InputRequest } from "@/server/domain/input-request";
 import { INVESTIGATION_REPORTED_LIMIT } from "@/server/domain/investigation";
@@ -830,6 +831,8 @@ function continueRun(
       defaultBranch: stopped.defaultBranch,
       extensionRepository: stopped.extensionRepository,
       extensionSha: stopped.extensionSha,
+      // 連なりの最初の実行のパターンを引き継ぐ。止まった実行が続きの実行でも、最初の実行の値を写してあるので同じである。
+      pattern: stopped.pattern ?? null,
     },
     change: {
       at: startedAt,
@@ -907,6 +910,8 @@ function reviseRun(deps: StartNextDeps, candidate: RevisionCandidate): boolean {
       // 拡張リポジトリとそのコミットも写す。修正の実行は、PR を作った実行と同じ拡張を使う。
       extensionRepository: origin.extensionRepository,
       extensionSha: origin.extensionSha,
+      // PR を作った実行のパターンを写す。修正の実行は、その実行と同じ工程の続きである。
+      pattern: origin.pattern ?? null,
     },
     change: {
       at: startedAt,
@@ -1524,6 +1529,8 @@ async function start(
     // 確かめたときの今の名前と、判定したコミットを、実行に写す。以後、この実行は、そのコミットだけを複製から読む。
     extensionRepository: checked?.fullName ?? null,
     extensionSha: checked?.sha ?? null,
+    // 項目のパターンは、実行の間に選び直せるので、始めるときの値を実行に写す。実行の工程は、実行のパターンで決まる。
+    pattern: patternOf(item),
   });
   if (
     !deps.workItems.setStatus(item.id, "todo", "running", {

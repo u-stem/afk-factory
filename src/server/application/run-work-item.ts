@@ -23,6 +23,10 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
+  assertDesignAffordable,
+  designBeforeImplementing,
+} from "@/server/application/run-work-item-design";
+import {
   failureChanges,
   pinnedExtension,
   type PreparedRun,
@@ -69,6 +73,7 @@ import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
+import type { Design } from "@/server/domain/design";
 import {
   type ExtensionError,
   type ExtensionStage,
@@ -84,7 +89,11 @@ import {
   extensionIssueText,
 } from "@/server/domain/extension-issue";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
-import { patternOf } from "@/server/domain/flow-pattern";
+import {
+  type FlowPattern,
+  patternHasStage,
+  patternOfRun,
+} from "@/server/domain/flow-pattern";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
@@ -96,11 +105,7 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
-import {
-  flowOf,
-  followsPullRequest,
-  type WorkItem,
-} from "@/server/domain/work-item";
+import { flowOf, followsPullRequest } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
@@ -191,12 +196,16 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
 
 async function prepare(flow: RunFlow): Promise<RunContext> {
   // レビューの項目は、PR の先頭のコミットを取り出す準備をする。`setup` は、動かしてよいと判断した後に流す。
-  if (patternOf(flow.item) === "review") {
+  if (patternOfRun(flow.run, flow.item.kind) === "review") {
     return openSession(flow, await prepareReview(flow));
   }
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
+  // 設計の段階を払えない設定なら、準備の仕事(複製、作業のフォルダ、setup)をする前に失敗にする。
+  if (patternHasStage(patternOfRun(run, flow.item.kind), "design")) {
+    assertDesignAffordable(flow);
+  }
   const worktree = workTreePath(deps.dirs, run.id);
   setPhase({ deps, run }, "preparing");
   // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。
@@ -304,7 +313,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   }
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。レビューの実行は、準備のときに取り出した PR の先頭。
   const reviewing =
-    patternOf(flow.item) === "review" ? reopenReview(flow) : null;
+    patternOfRun(run, flow.item.kind) === "review" ? reopenReview(flow) : null;
   const base = reviewing?.base ?? rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   // 衝突の解消の実行は、準備のときに書いた値から、マージの材料を読み直す。ネットワークには出ない。
@@ -425,7 +434,7 @@ async function configOf(
   sha: string,
   preparing: boolean,
 ): Promise<RepoConfig | null> {
-  switch (patternOf(flow.item)) {
+  switch (patternOfRun(flow.run, flow.item.kind)) {
     case "setup":
       if (preparing) await refuseExistingConfig(flow, sha);
       return null;
@@ -433,6 +442,7 @@ async function configOf(
     case "review":
       return readOptionalConfig(flow, sha);
     case "implementation":
+    case "design_first":
       return readConfig(flow, sha);
   }
 }
@@ -443,12 +453,13 @@ async function configOf(
 // コミットしないことは、調査の頼み(`investigationPrompt`)とレビューの頼み(`reviewPrompt`)が伝える。
 function factoryStageOf(
   deps: RunWorkItemDeps,
-  item: WorkItem,
+  pattern: FlowPattern,
 ): StageExtensions {
-  switch (patternOf(item)) {
+  switch (pattern) {
     case "setup":
       return deps.factorySetupStage;
     case "implementation":
+    case "design_first":
     case "investigation":
     case "review":
       return deps.factoryStage;
@@ -559,7 +570,7 @@ async function layerStages(
 ): Promise<readonly StageExtensions[]> {
   const { deps, run, item } = flow;
   // 本体は流れごとに選ぶ(`factoryStageOf`)。プロダクトの拡張と、リポジトリの拡張は、どの流れでも同じに重ねる。
-  const bundled = factoryStageOf(deps, item);
+  const bundled = factoryStageOf(deps, patternOfRun(run, item.kind));
   // GitHub を読む MCP サーバーは、実行ごとに接続の値が変わるので、段を組み立てるたびに足す。
   // どの流れの実行にも同じに渡す。
   const factory = {
@@ -748,7 +759,7 @@ async function writeExtensions(
 // 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
 async function work(context: RunContext): Promise<void> {
   // パターンを漏れなく分ける。新しいパターンが、実装の道に黙って落ちないため。
-  const pattern = patternOf(context.item);
+  const pattern = patternOfRun(context.run, context.item.kind);
   switch (pattern) {
     // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
     case "investigation":
@@ -758,16 +769,20 @@ async function work(context: RunContext): Promise<void> {
       await review(context, () => taskPrompt(context));
       return;
     case "implementation":
+    case "design_first":
     case "setup":
       await workToPullRequest(context, pattern);
       return;
   }
 }
 
-// PR を作るパターン(実装、初期設定)の実行を、止まった段階から進める。
+// PR を作るパターン(実装、設計から始める実装、初期設定)の実行を、止まった段階から進める。
+// 設計の段階を持つパターンの、新しく着手した実行は、準備か設計の段階から始まると、実装の前に設計を書かせる。
+// 設計は、実行ごとに1件で、記録があれば書き直さない。設計の段階で止まった実行は、記録がなければ、設計から書き直す。
+// 実装の段階以降で止まった実行は、実装のパターンと同じに進む。
 async function workToPullRequest(
   context: RunContext,
-  pattern: "implementation" | "setup",
+  pattern: "implementation" | "design_first" | "setup",
 ): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
   if (isRevision(context.run) && endsWithoutAgent(context)) {
@@ -775,11 +790,27 @@ async function workToPullRequest(
     return;
   }
   const { phase } = context.run;
-  if (phase === "preparing" || phase === "implementing" || phase === "fixing") {
+  // 修正の実行と、入力待ちから続けた実行は、設計の段階を通らない。続きの実行は、連なりの最初の実行の設計を、頼みに渡す。
+  if (
+    patternHasStage(pattern, "design") &&
+    !isRevision(context.run) &&
+    !isContinuation(context.run) &&
+    (phase === "preparing" || phase === "designing")
+  ) {
+    await designBeforeImplementing(context);
+  }
+  if (
+    phase === "preparing" ||
+    phase === "designing" ||
+    phase === "implementing" ||
+    phase === "fixing"
+  ) {
     if (phase !== "fixing") setPhase(context, "implementing");
     // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
     const asksTask =
-      phase === "preparing" || context.usage.sessionId() === null;
+      phase === "preparing" ||
+      phase === "designing" ||
+      context.usage.sessionId() === null;
     const declines =
       asksTask && isRevision(context.run)
         ? await findingDeclinesOf(context)
@@ -799,6 +830,7 @@ async function workToPullRequest(
       case "setup":
         return writeSetupPrText(context, changes);
       case "implementation":
+      case "design_first":
         return writePrText(context);
     }
   });
@@ -831,7 +863,26 @@ function continuationTask(context: RunContext): string {
       facts: stop.facts,
     },
     () => deps.ids.generate(),
+    designOf(context),
   );
+}
+
+// 実装の頼みに渡す設計。設計の段階を持つパターンの実行だけが持つ。
+// 続きの実行は、連なりの最初の実行(作業のフォルダを持つ実行)の設計を使う。修正の実行は、設計を渡さない。
+function designOf(context: RunContext): Design | undefined {
+  if (
+    !patternHasStage(patternOfRun(context.run, context.item.kind), "design") ||
+    isRevision(context.run)
+  ) {
+    return undefined;
+  }
+  const found = context.deps.runDesigns.findByRun(
+    isContinuation(context.run) ? workTreeOwnerId(context.run) : context.run.id,
+  );
+  if (found === undefined) {
+    throw new RunFailure("no_design", "the run has no design to implement");
+  }
+  return found;
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
@@ -843,7 +894,7 @@ function taskPrompt(
   if (isRevision(context.run)) return revisionTask(context, declines);
   if (isContinuation(context.run)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
-  switch (patternOf(context.item)) {
+  switch (patternOfRun(context.run, context.item.kind)) {
     case "setup":
       return setupPrompt(context.item, nextNonce);
     case "investigation":
@@ -852,6 +903,8 @@ function taskPrompt(
       return reviewTask(context);
     case "implementation":
       return implementPrompt(context.item, nextNonce);
+    case "design_first":
+      return implementPrompt(context.item, nextNonce, designOf(context));
   }
 }
 

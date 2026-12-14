@@ -1,0 +1,78 @@
+import type {
+  WorkItemKind,
+  WorkItemStatus,
+} from "@/client/features/work-items/api/work-items-api";
+import { locksPlacement } from "@/client/features/work-items/lib/work-item-repository";
+import {
+  defaultPatternOf,
+  type FlowPattern,
+  patternChoicesOf,
+} from "@/shared/flow-pattern";
+
+/**
+ * 種別の項目が、パターンを選べるかを答える。
+ *
+ * 選べるパターンが2つ以上の種別(機能、不具合、改善)だけが、選ぶ欄を持つ。初期設定と調査は、パターンが1つなので、欄を出さない。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function showsPatternField(kind: WorkItemKind): boolean {
+  return patternChoicesOf(kind).length > 1;
+}
+
+/**
+ * 項目のパターンが、今の状態では変えられないかを答える。
+ *
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了、続きのある中止)は変えられない。
+ * 分け方は、サーバーの `locksPattern`(src/server/domain/work-item.ts)と揃える。
+ *
+ * @param status 作業項目の状態。
+ * @param canceledMidRun 進行中か一時停止から中止したか。詳細の API が返す値。
+ */
+export function locksPattern(
+  status: WorkItemStatus,
+  canceledMidRun: boolean,
+): boolean {
+  return locksPlacement(status, canceledMidRun) || status === "done";
+}
+
+/**
+ * 選ぶ欄が選んで見せるパターン。選んでいなければ、種別の既定のパターンである。
+ *
+ * @param kind 作業項目の種別。
+ * @param pattern 入力が持つ、選んだパターン。種別の既定を選んだとき(と選んでいないとき)は null。
+ */
+export function shownPatternOf(
+  kind: WorkItemKind,
+  pattern: FlowPattern | null,
+): FlowPattern {
+  return pattern ?? defaultPatternOf(kind);
+}
+
+/**
+ * 選ぶ欄で選んだパターンを、入力が持つ値にする。種別の既定を選んだときは、選んでいないこと(null)にする。
+ *
+ * @param kind 作業項目の種別。
+ * @param picked 選ぶ欄で選んだパターン。
+ */
+export function patternChoiceOf(
+  kind: WorkItemKind,
+  picked: FlowPattern,
+): FlowPattern | null {
+  return picked === defaultPatternOf(kind) ? null : picked;
+}
+
+/**
+ * 種別によらず入力が持つ選びのうち、種別が選べるものだけを返す。
+ *
+ * 選べない種別(初期設定、調査)にした間は、選びを残したまま、選んでいないものとして扱う。選べる種別に戻せば、選びが戻る。
+ *
+ * @param kind 作業項目の種別。
+ * @param pattern 入力が持つ、選んだパターン。
+ */
+export function patternOfKind(
+  kind: WorkItemKind,
+  pattern: FlowPattern | null,
+): FlowPattern | null {
+  return showsPatternField(kind) ? pattern : null;
+}

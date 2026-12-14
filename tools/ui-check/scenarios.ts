@@ -59,6 +59,16 @@ export const CONFLICT_RUNS_PATH = "/items/:conflict-id/runs";
  */
 export const PRE_PR_REVIEW_RUNS_PATH = "/items/:pre-pr-review-id/runs";
 
+/**
+ * 設計から始めるパターンの、確認待ちの項目の置き場のパス。説明のタブで、右の欄の「パターン」の行を撮る。
+ *
+ * 見本の流れが、この項目だけを流す。設計を書いてから、実装し、PR を作る。
+ */
+export const DESIGN_FIRST_ITEM_PATH = "/items/:design-first-id";
+
+/** 設計から始めるパターンの項目の、状況のタブの置き場のパス。段階の並びの「設計」と、回の中の「設計」の行を撮る。 */
+export const DESIGN_FIRST_RUNS_PATH = "/items/:design-first-id/runs";
+
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、状況のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
 export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
 
@@ -282,6 +292,8 @@ const PATHS = [
   SETUP_RUNS_PATH,
   CONFLICT_RUNS_PATH,
   PRE_PR_REVIEW_RUNS_PATH,
+  DESIGN_FIRST_ITEM_PATH,
+  DESIGN_FIRST_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
@@ -386,6 +398,7 @@ export type SeededIds = {
   readonly setupItem: string;
   readonly conflictItem: string;
   readonly prePrReviewItem: string;
+  readonly designFirstItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
@@ -450,6 +463,8 @@ export type SeededIds = {
  * - `log-open-section`: 作業ログのタブで、最初の起動の区切り(実装)を開く。区切りは初めは閉じているので、開いた区切りの中の行と、エラーの道具の呼び出しの印が写る
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
  * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
+ * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
+ * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、パターンの「設計から始める」を選ぶ。種別が機能、不具合、改善のときだけ、パターンの欄が出る
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -481,6 +496,8 @@ export type Opener =
   | "log-open-section"
   | "stop-message-link"
   | "pre-pr-review-open"
+  | "design-open"
+  | "add-pattern"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last"
@@ -532,6 +549,10 @@ const OPENER_PAGES: readonly (readonly [
   ["stop-message-link", NO_CHANGE_DONE_RUNS_PATH, [1280]],
   // PR 前のレビューの指摘の一覧と、最初の指摘の本文を開く。
   ["pre-pr-review-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
+  // 設計の行を開く。段階の並びの「設計」と、開いた設計が、1枚に写る。
+  ["design-open", DESIGN_FIRST_RUNS_PATH, undefined],
+  // 追加のダイアログのパターンの欄。「設計から始める」を選んだ形を撮る。
+  ["add-pattern", STORE_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
@@ -712,6 +733,10 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.conflictItem}/runs`;
     case PRE_PR_REVIEW_RUNS_PATH:
       return `/items/${ids.prePrReviewItem}/runs`;
+    case DESIGN_FIRST_ITEM_PATH:
+      return `/items/${ids.designFirstItem}`;
+    case DESIGN_FIRST_RUNS_PATH:
+      return `/items/${ids.designFirstItem}/runs`;
     case CI_FILES_RUNS_PATH:
       return `/items/${ids.ciFilesItem}/runs`;
     case FAILED_RUNS_PATH:

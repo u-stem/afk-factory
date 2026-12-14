@@ -700,6 +700,7 @@ function setUp(options: Options = {}) {
       findById: () => ({
         ...fakeContext(NOW).item,
         ...(options.itemKind === undefined ? {} : { kind: options.itemKind }),
+        pattern: null,
         status: itemStatus,
       }),
       setStatus: (
@@ -954,6 +955,27 @@ const PUBLISHING: Run = {
 };
 
 describe("a revision run", () => {
+  describe("for a run that started with a design", () => {
+    test("does not write a design and asks the agent no read-only request", async () => {
+      const world = setUp({ run: { ...REVISION, pattern: "design_first" } });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.readOnly)).toEqual([
+        false,
+        false,
+      ]);
+    });
+
+    test("does not hand a design over in the request of the fix", async () => {
+      const world = setUp({ run: { ...REVISION, pattern: "design_first" } });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("設計");
+    });
+  });
+
   describe("when everything passes", () => {
     test("puts the work item back in review as a pull request update", async () => {
       const world = setUp();

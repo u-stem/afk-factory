@@ -341,6 +341,13 @@ async function openPrePrReview(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 状況のタブの回の「設計」の行を押して、設計を開く。高さの動きが終わるまで待つ。
+// 行の文言は、`src/shared/design-text.ts` の `DESIGN_LABEL` で始まる。
+async function openDesign(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button[aria-controls]", "設計");
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 作業ログの、最初の起動の区切り(実装)の見出しを押して、開く。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
 async function openFirstLogSection(view: Bun.WebView): Promise<void> {
   await clickWithText(
@@ -510,6 +517,13 @@ export async function performOpener(
       return;
     case "stop-message-link":
       await pressStopMessageLink(view);
+      return;
+    case "design-open":
+      await openDesign(view);
+      return;
+    case "add-pattern":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "設計から始める");
       return;
     case "pre-pr-review-open":
       await openPrePrReview(view);

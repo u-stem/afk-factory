@@ -40,7 +40,7 @@ import {
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
-import { patternOf } from "@/server/domain/flow-pattern";
+import { patternOfRun } from "@/server/domain/flow-pattern";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 import {
@@ -739,7 +739,8 @@ export function riskOf(
   context: RunContext,
   summary: ChangeSummary | undefined,
 ): RiskAssessment | undefined {
-  return summary === undefined || patternOf(context.item) === "setup"
+  return summary === undefined ||
+    patternOfRun(context.run, context.item.kind) === "setup"
     ? undefined
     : assessRisk(summary);
 }

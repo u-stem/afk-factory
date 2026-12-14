@@ -200,6 +200,7 @@ export function AddWorkItemDialog({
         kindNote={form.kindNote}
         onTitleChange={form.setTitle}
         onKindChange={form.setKind}
+        onPatternChange={form.setPattern}
         onCausedByChange={form.setCausedBy}
         onDescriptionChange={form.setDescription}
         // プレビューには、保存される説明を出す。テンプレートのままなら、空の表示になる。

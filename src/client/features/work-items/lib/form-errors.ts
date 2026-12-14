@@ -11,15 +11,22 @@ import { describeFieldError } from "@/shared/field-error-text";
 
 /** エラーを結ぶ欄の名前。 */
 export type ErrorField =
-  "title" | "kind" | "productId" | "repository" | "causedBy" | "description";
+  | "title"
+  | "kind"
+  | "pattern"
+  | "productId"
+  | "repository"
+  | "causedBy"
+  | "description";
 
 // 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
-// 原因の項目は、種別が不具合のときだけ出る欄なので、種別の下に置く。
+// パターンは、種別の下に置く。原因の項目は、種別が不具合のときだけ出る欄なので、パターンの下に置く。
 const FIELD_ORDER = [
   "title",
   "productId",
   "repository",
   "kind",
+  "pattern",
   "causedBy",
   "description",
 ] as const satisfies readonly ErrorField[];

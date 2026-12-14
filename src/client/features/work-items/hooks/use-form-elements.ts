@@ -6,6 +6,7 @@ import type { ErrorField } from "@/client/features/work-items/lib/form-errors";
 export type FormElements = {
   title: HTMLInputElement | null;
   kind: HTMLDivElement | null;
+  pattern: HTMLDivElement | null;
   product: HTMLButtonElement | null;
   repository: HTMLButtonElement | null;
   causedBy: HTMLButtonElement | null;
@@ -36,6 +37,11 @@ function focusField(field: ErrorField, elements: FormElements) {
         ?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
         ?.focus();
       return;
+    case "pattern":
+      elements.pattern
+        ?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
+        ?.focus();
+      return;
     case "productId":
       elements.product?.focus();
       return;
@@ -55,13 +61,14 @@ function focusField(field: ErrorField, elements: FormElements) {
  * 作業項目の入力の欄の要素を持ち、欄へフォーカスを移す。追加と編集のフォームが使う。
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
- *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ移す。
+ *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別とパターンでは選ばれた項目へ移す。
  *   プロダクトとリポジトリと原因の項目では選択欄の引き金へ移す。
  */
 export function useFormElements() {
   const elements = useRef<FormElements>({
     title: null,
     kind: null,
+    pattern: null,
     product: null,
     repository: null,
     causedBy: null,

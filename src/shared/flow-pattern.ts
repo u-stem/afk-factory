@@ -8,6 +8,7 @@ import type { RunPhase, WorkItemKind } from "@/shared/api-types";
  */
 export const STAGE_PARTS = {
   prepare: { phases: ["preparing"] },
+  design: { phases: ["designing"] },
   implement: { phases: ["implementing"] },
   investigate: { phases: ["implementing"] },
   review: { phases: ["implementing", "verifying"] },
@@ -36,22 +37,38 @@ export const FLOW_PATTERN_STAGES = {
     "pre_pr_review",
     "publish",
   ],
+  design_first: [
+    "prepare",
+    "design",
+    "implement",
+    "verify",
+    "pre_pr_review",
+    "publish",
+  ],
   setup: ["prepare", "implement", "verify", "publish"],
   investigation: ["prepare", "investigate", "report"],
   review: ["prepare", "review", "report"],
 } as const satisfies Record<string, readonly StagePart[]>;
 
-type FlowPattern = keyof typeof FLOW_PATTERN_STAGES;
+/** パターンの名前。 */
+export type FlowPattern = keyof typeof FLOW_PATTERN_STAGES;
 
-// 種別ごとの、既定のパターン。サーバーの `defaultPatternOf` と同じ答えである。
-const DEFAULT_PATTERNS = {
-  feature: "implementation",
-  bug: "implementation",
-  chore: "implementation",
-  setup: "setup",
-  investigation: "investigation",
-  review: "review",
-} as const satisfies Record<WorkItemKind, FlowPattern>;
+// 実装の流れの種別が選べるパターン。先頭が、既定である。
+const IMPLEMENTATION_CHOICES = ["implementation", "design_first"] as const;
+
+// 種別ごとの、選べるパターン。先頭が、既定のパターンである。
+// サーバーの `patternChoicesOf` と同じ答えである。
+const PATTERN_CHOICES = {
+  feature: IMPLEMENTATION_CHOICES,
+  bug: IMPLEMENTATION_CHOICES,
+  chore: IMPLEMENTATION_CHOICES,
+  setup: ["setup"],
+  investigation: ["investigation"],
+  review: ["review"],
+} as const satisfies Record<
+  WorkItemKind,
+  readonly [FlowPattern, ...FlowPattern[]]
+>;
 
 /**
  * 種別が、既定で使うパターンを答える。
@@ -61,5 +78,40 @@ const DEFAULT_PATTERNS = {
  * @param kind 作業項目の種別。
  */
 export function defaultPatternOf(kind: WorkItemKind): FlowPattern {
-  return DEFAULT_PATTERNS[kind];
+  return PATTERN_CHOICES[kind][0];
+}
+
+/**
+ * 種別の項目が選べるパターンを、既定を先頭にして答える。
+ *
+ * サーバーの `patternChoicesOf`(src/server/domain/flow-pattern.ts)と同じ答えである。
+ * 1つだけなら、選ぶ欄を出さない。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function patternChoicesOf(kind: WorkItemKind): readonly FlowPattern[] {
+  return PATTERN_CHOICES[kind];
+}
+
+/**
+ * 値が `FlowPattern` かを答える。
+ *
+ * @param value 調べる文字列。コマンドの引数など、外から来た値。
+ */
+export function isFlowPattern(value: string): value is FlowPattern {
+  return Object.hasOwn(FLOW_PATTERN_STAGES, value);
+}
+
+/**
+ * 項目が使うパターンを答える。
+ *
+ * サーバーの `patternOf`(src/server/domain/flow-pattern.ts)と同じ答えである。
+ *
+ * @param item 作業項目の種別と、人が選んだパターン。選んでいなければ null。
+ */
+export function patternOf(item: {
+  readonly kind: WorkItemKind;
+  readonly pattern: FlowPattern | null;
+}): FlowPattern {
+  return item.pattern ?? defaultPatternOf(item.kind);
 }

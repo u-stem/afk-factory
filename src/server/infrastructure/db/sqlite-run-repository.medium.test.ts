@@ -91,6 +91,24 @@ describe("createSqliteRunRepository", () => {
     expect(repository.findById("run-1")?.extensionSha).toBe("e".repeat(40));
   });
 
+  test("reads back the pattern the run was added with", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    repository.add(newRun("run-1", { pattern: "design_first" }));
+
+    expect(repository.findById("run-1")?.pattern).toBe("design_first");
+  });
+
+  test("reads a run added without a pattern as one with no record", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+
+    repository.add(newRun("run-1"));
+
+    expect(repository.findById("run-1")?.pattern).toBeNull();
+  });
+
   test("reads back an added run with the initial values", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
@@ -126,6 +144,7 @@ describe("createSqliteRunRepository", () => {
       closeReason: null,
       humanCommitCount: null,
       originRunId: null,
+      pattern: null,
       continuesRunId: null,
       baseSha: null,
       pushedSha: null,
@@ -431,6 +450,7 @@ describe("createSqliteRunRepository", () => {
       closeReason: null,
       humanCommitCount: null,
       originRunId: null,
+      pattern: null,
       continuesRunId: null,
       baseSha: null,
       pushedSha: null,
@@ -675,6 +695,7 @@ describe("createSqliteRunRepository", () => {
       productId: null,
       repository: null,
       causedBy: null,
+      pattern: null,
       updatedAt: STARTED_AT,
     });
     addSucceededRun("run-1", "item-a");
@@ -701,6 +722,7 @@ describe("createSqliteRunRepository", () => {
     ["result", "result", "unknown"],
     ["failure_kind", "failureKind", "unknown"],
     ["close_reason", "closeReason", "unknown"],
+    ["pattern", "pattern", "unknown"],
   ])("throws for a row with an invalid %s", (column, field, value) => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);

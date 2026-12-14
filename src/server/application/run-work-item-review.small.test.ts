@@ -31,6 +31,7 @@ import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import {
   createFakePrePrReviews,
+  createFakeRunDesigns,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -406,6 +407,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
+    runDesigns: createFakeRunDesigns(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,
@@ -680,6 +682,7 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,
     reviewTriage: REVIEW_TRIAGE_FORMAT,

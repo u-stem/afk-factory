@@ -12,11 +12,17 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { formatDateTime } from "@/shared/date-format";
+import {
+  DESIGN_LABEL,
+  DESIGN_SECTION_LABELS,
+  designWithheldText,
+} from "@/shared/design-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
   FINDING_FIX_LABELS,
   FINDING_REPLY_LABELS,
 } from "@/shared/finding-fix-text";
+import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
@@ -61,7 +67,7 @@ import { riskLine } from "@/shared/risk-tier-text";
 import {
   confidenceLabelText,
   doneReasonText,
-  FAILURE_LABELS,
+  failureText,
   isStopRun,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
@@ -75,6 +81,7 @@ import { issueReference, sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
+  PATTERN_LABELS,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -145,6 +152,13 @@ function attributes(
     }
   };
   add(LABELS.kind, KIND_LABELS[detail.kind]);
+  // 種別の既定と違うパターンを選んだ項目だけに出す。画面の「パターン」の行と同じ語である。
+  if (
+    detail.pattern !== null &&
+    detail.pattern !== defaultPatternOf(detail.kind)
+  ) {
+    add(LABELS.pattern, PATTERN_LABELS[detail.pattern]);
+  }
   add(LABELS.status, STATUS_LABELS[detail.status]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちの PR は、PR の行に出る。
   const run = currentRun(detail, runs);
@@ -585,9 +599,55 @@ function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
     : [env.style.bold(PRE_PR_REVIEW_LABEL), ...rows];
 }
 
+/**
+ * 設計の節の行。設計を記録した回ごとに、回、費用、設計の中身を並べる。画面の「設計」の行を開いたときと同じ順と名前である。
+ *
+ * 設計の文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+ * Markdown としては読まず、そのままの文字で出す。ファイルと決まっていない点は、1行に直して出す。
+ * 端末でない出力(`showReview` が偽)では、文を出さず、読み方を1行で出す。
+ * どの回にも設計がなければ、節ごと出さない。
+ */
+function designLines(
+  runs: Runs,
+  number: number,
+  env: RenderEnv,
+  showReview: boolean,
+): string[] {
+  const { style } = env;
+  const blocks = runs.flatMap((run) => {
+    const { design } = run;
+    if (design === null) return [];
+    const head = `  ${style.dim(`${run.attempt} 回目 · ${formatUsd(design.costUsd)}`)}`;
+    if (!showReview) {
+      return [[head, `  ${style.dim(designWithheldText(number))}`]];
+    }
+    return [
+      [
+        head,
+        ...bordered(design.summary, "", env),
+        "",
+        `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,
+        ...bordered(design.approach, "", env),
+        ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files),
+        ...listLines(
+          style.bold(DESIGN_SECTION_LABELS.openQuestions),
+          design.openQuestions,
+        ),
+      ],
+    ];
+  });
+  if (blocks.length === 0) return [];
+  return [
+    style.bold(DESIGN_LABEL),
+    ...blocks.flatMap((block, index) => (index === 0 ? block : ["", ...block])),
+  ];
+}
+
 // 回の下に添える、失敗や一時停止の理由。
 function runReason(run: Safe<Run>, env: RenderEnv): string | undefined {
-  if (run.failureKind !== null) return FAILURE_LABELS[run.failureKind];
+  if (run.failureKind !== null) {
+    return failureText({ failureKind: run.failureKind, phase: run.phase });
+  }
   return pauseText(run, env);
 }
 
@@ -1031,6 +1091,8 @@ export function renderDetail(
   for (const section of replyLines(runs, env, detail.number, showReview)) {
     lines.push("", ...section);
   }
+  const design = designLines(runs, detail.number, env, showReview);
+  if (design.length > 0) lines.push("", ...design);
   const prePrReviews = prePrReviewLines(runs, env);
   if (prePrReviews.length > 0) lines.push("", ...prePrReviews);
   return lines;

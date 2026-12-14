@@ -409,6 +409,37 @@ describe("afkctl edit", () => {
     });
   });
 
+  test.each([
+    ["the API name", "design_first", "design_first"],
+    ["the name on the screen", "設計から始める", "design_first"],
+    ["the default by its name on the screen", "通常", "implementation"],
+  ])("takes the pattern by %s", async (_case, text, pattern) => {
+    const result = await cli(["edit", "16", "--pattern", text], ROUTES);
+
+    expect(patchBody(result.calls)).toEqual({ pattern });
+  });
+
+  test("exits with 2 for a pattern that is not one", async () => {
+    const result = await cli(["edit", "16", "--pattern", "fast"], ROUTES);
+
+    expect(result.code).toBe(2);
+  });
+
+  test("lists the error when the pattern is locked", async () => {
+    const result = await cli(["edit", "16", "--pattern", "design_first"], {
+      ...ROUTES,
+      [`PATCH /api/work-items/${ITEM.id}`]: json(
+        { errors: [{ field: "pattern", code: "locked" }] },
+        400,
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining("パターン: "),
+    ]);
+  });
+
   test("takes the product by name", async () => {
     const result = await cli(["edit", "16", "--product", "ストア"], ROUTES);
 

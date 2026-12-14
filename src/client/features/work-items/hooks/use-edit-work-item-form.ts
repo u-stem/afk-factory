@@ -33,6 +33,11 @@ import {
   toCauseChoice,
 } from "@/client/features/work-items/lib/work-item-cause";
 import {
+  locksPattern,
+  patternChoiceOf,
+  patternOfKind,
+} from "@/client/features/work-items/lib/work-item-pattern";
+import {
   type ProductOption,
   undecideDeletedProduct,
 } from "@/client/features/work-items/lib/work-item-product";
@@ -46,6 +51,7 @@ import { useSaveState } from "@/client/hooks/use-save-state";
 import type { DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 function savedValues(item: WorkItemDetail): EditFormValues {
   return {
@@ -55,6 +61,7 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     productId: item.productId,
     repository: item.repository,
     causedBy: toCauseChoice(item.cause),
+    pattern: item.pattern,
   };
 }
 
@@ -132,9 +139,18 @@ export function useEditWorkItemForm(
     : placed;
   // 原因の項目は、種別が不具合のときだけ持つ。不具合以外にした間は、選びを残したまま、結んでいないものとして扱う。
   // 不具合に戻せば、選びが戻る。保存した値と比べるので、不具合から替えるときは、結びを外す変更になる。
-  const shown = showsCauseField(unlocked.kind)
+  const caused = showsCauseField(unlocked.kind)
     ? unlocked
     : { ...unlocked, causedBy: null };
+  // パターンは、着手した後(`locksPattern`)は変えられない。欄を出さないので、下書きの値も保存した値に戻して扱う。
+  // 選べない種別の項目は、選びを持たない。
+  const patternLocked = locksPattern(item.status, item.canceledMidRun);
+  const shown = {
+    ...caused,
+    pattern: patternLocked
+      ? baseline.pattern
+      : patternOfKind(caused.kind, caused.pattern),
+  };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -386,6 +402,9 @@ export function useEditWorkItemForm(
       }),
     setRepository: (repository: string | null) => change({ repository }),
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
+    setPattern: (picked: FlowPattern) =>
+      change({ pattern: patternChoiceOf(values.kind, picked) }),
+    patternLocked,
     focusTitle: () => focusField("title"),
     save,
     discard,

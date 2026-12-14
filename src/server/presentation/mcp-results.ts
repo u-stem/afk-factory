@@ -6,6 +6,7 @@ import {
   CHANGE_SIZE_KEYS,
 } from "@/server/domain/change-size";
 import { EXTENSION_PROBLEMS } from "@/server/domain/extension-issue";
+import { FLOW_PATTERN_NAMES } from "@/server/domain/flow-pattern";
 import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import {
@@ -113,6 +114,8 @@ export const workItemDetail = z.object({
     .object({ items: z.array(extensionIssue), omitted: count })
     .nullable(),
   canceledMidRun: z.boolean(),
+  // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。ファクトリーが決めた語だけで、文はない。この入口は、パターンを選ばせない(`add_work_item` と `update_work_item` は受けない)。
+  pattern: z.enum(FLOW_PATTERN_NAMES).nullable(),
   // 不具合の項目が結んだ、原因の項目。結んでいなければ null。
   cause: workItemLink.nullable(),
   // この項目を原因として結んだ不具合の項目。古い順。
@@ -129,6 +132,8 @@ export const runRecord = z.object({
   branch: z.string(),
   startSha: z.string().nullable(),
   phase: z.enum(RUN_PHASES),
+  // 実行が通った工程のパターン。ファクトリーが決めた値で、エージェントの文ではない。記録のない古い実行は null(種別の既定)。
+  pattern: z.enum(FLOW_PATTERN_NAMES).nullable(),
   fixCount: count,
   result: z.enum(RUN_RESULTS),
   failureKind: z.enum(FAILURE_KINDS).nullable(),
@@ -159,6 +164,8 @@ export const runRecord = z.object({
         .nullable(),
     }),
   ),
+  // 設計の段階の設計があることと、その費用と時間だけを返す。設計の文(要約、方針、ファイル、決まっていない点)は、エージェントがリポジトリを読んで書いた文なので、返さない。内容の指紋も返さない。設計のない実行は null。
+  design: z.object({ costUsd: z.number(), activeMs: count }).nullable(),
   // push した変更の大きさと、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
   changeSummary: z
     .object({

@@ -20,6 +20,8 @@ type UpdateWorkItemInput = {
   readonly repository?: string | null | undefined;
   /** 原因の項目の ID。null なら、結びを外す。 */
   readonly causedBy?: string | null | undefined;
+  /** パターン。null なら、種別の既定のパターンに戻す。 */
+  readonly pattern?: string | null | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -46,6 +48,7 @@ export type UpdateWorkItem = (
  * 返す関数は、値の形を呼び出し側が検査済みであるとする。送られた項目だけを変える。
  * 値が変わらないときは、書かず、更新日時も進めない。
  * 原因の項目は、送ったときだけ変える。結べるかは、削除していない実装の項目かで決める(`validateWorkItemChanges`)。
+ * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  *
  * レビューの項目は、行き先を、元の PR のリポジトリにだけ変えられる(`reviewPlacementErrors`)。プロダクトかリポジトリを変えるときだけ確かめる。見分けは、GitHub の ID で行う。
  * MCP の入口(`entry` が `mcp`)は、入力待ちの項目の、タイトルと説明を変えられない(`locked`)。人が止まりを読んで「続ける」を押した後に、続きの頼みが変わらないようにするため。

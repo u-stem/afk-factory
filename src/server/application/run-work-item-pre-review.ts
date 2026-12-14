@@ -1,5 +1,6 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import {
+  roleUsageOf,
   type RunContext,
   RunFailure,
   SessionCapReached,
@@ -8,7 +9,7 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
-import { patternHasStage, patternOf } from "@/server/domain/flow-pattern";
+import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -103,7 +104,7 @@ export async function reviewBeforePullRequest(
 ): Promise<void> {
   const { deps, run, item } = context;
   if (
-    !patternHasStage(patternOf(item), "pre_pr_review") ||
+    !patternHasStage(patternOfRun(run, item.kind), "pre_pr_review") ||
     !deps.settings.get().prePrReview
   ) {
     return;
@@ -157,7 +158,7 @@ export async function reviewBeforePullRequest(
     activeMs: sum(recordedReviews.map((one) => one.activeMs)),
   };
   const finish = (result: Outcome) => {
-    const after = roleUsage(context);
+    const after = roleUsageOf(context, ROLE);
     record(result, {
       costUsd: after.costUsd - recorded.costUsd,
       activeMs: after.activeMs - recorded.activeMs,
@@ -231,17 +232,6 @@ function leftOf(read: () => number): number {
     if (error instanceof RunFailure) return 0;
     throw error;
   }
-}
-
-// この役割が、いままでに使った金額と時間の合計。まだ使っていなければ 0。
-function roleUsage(context: RunContext): {
-  readonly costUsd: number;
-  readonly activeMs: number;
-} {
-  const session = context.deps.runSessions
-    .list(context.run.id)
-    .find((one) => one.role === ROLE);
-  return { costUsd: session?.costUsd ?? 0, activeMs: session?.activeMs ?? 0 };
 }
 
 // 差分のパッチを書き、新しいセッションで読ませて、報告を書かせる。

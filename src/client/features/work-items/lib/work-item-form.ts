@@ -1,15 +1,19 @@
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import type { CauseChoice } from "@/client/features/work-items/lib/work-item-cause";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 /**
  * 作業項目の入力のダイアログの入力。追加と編集で同じ項目を持つ。
  *
  * `causedBy` は、選んだ原因の項目。種別が不具合のときだけ欄に出し、保存に送る(`causeIdToSend`)。
  * 種別を不具合以外にして欄が隠れても、選びは残す。不具合に戻したときに、選び直さなくてよいため。
+ * `pattern` は、選んだパターン。種別の既定を選んだときと、選んでいないときは null。
+ * 選べない種別(初期設定、調査)にして欄が隠れても、選びは残す。保存には、選べる種別のときだけ送る(`patternOfKind`)。
  */
 export type WorkItemFormValues = {
   readonly title: string;
   readonly kind: WorkItemKind;
   readonly description: string;
   readonly causedBy: CauseChoice | null;
+  readonly pattern: FlowPattern | null;
 };
