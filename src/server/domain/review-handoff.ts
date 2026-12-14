@@ -149,7 +149,7 @@ export type HandoffRecordFacts = {
   readonly post: ReturnType<typeof postStandingForHandoff>;
   /** レビューが終わってから、今までの時間(ミリ秒)。 */
   readonly ageMs: number;
-  /** これまでに指摘を渡した回数(`findingFixRounds`)。 */
+  /** これまでに指摘を渡した回数(`findingFixRoundsBefore`)。 */
   readonly rounds: number;
   /** ファクトリーが、PR に最後に push したコミット。記録がなければ null。 */
   readonly lastPushedSha: string | null;

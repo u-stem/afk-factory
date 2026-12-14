@@ -18,9 +18,8 @@ import type {
 } from "@/server/application/ports/review-handoff-store";
 import { FINDING_ENTRY_KINDS } from "@/server/domain/change-request";
 import {
-  findingFixRounds,
+  findingFixRoundsBefore,
   isReviewTrigger,
-  restartsFindingFixRounds,
   type ReviewTrigger,
 } from "@/server/domain/pull-request-review";
 import {
@@ -121,13 +120,6 @@ function chainFrom(
   return own === -1 ? [] : reviews.slice(own);
 }
 
-// 連なりの先頭(この実行)より前に、指摘を渡した回数。この実行が利用者が付けたラベルのレビューなら、ここから数え直すので 0 である。
-function roundsBefore(chain: readonly PullRequestReview[]): number {
-  const [own, ...earlier] = chain;
-  if (own !== undefined && restartsFindingFixRounds(own.trigger)) return 0;
-  return findingFixRounds(earlier);
-}
-
 // 判断は DB では検査しない文字列なので、読み戻すときに確かめる。
 function toRecord(row: typeof reviewHandoffs.$inferSelect): HandoffRecord {
   if (!isHandoffOutcome(row.outcome)) {
@@ -225,7 +217,7 @@ export function createSqliteReviewHandoffStore(
             post: row.postState,
             postRequested: row.postRequestedAt !== null,
             finishedAt: new Date(row.finishedAt),
-            rounds: roundsBefore(chain),
+            rounds: findingFixRoundsBefore(chain),
           },
         };
       } catch (error) {
@@ -319,7 +311,7 @@ export function createSqliteReviewHandoffStore(
           ) {
             return refuse("head_moved");
           }
-          const rounds = roundsBefore(
+          const rounds = findingFixRoundsBefore(
             chainFrom(reviewsOf(tx, input.pullRequestId), input.runId),
           );
           if (rounds >= input.roundLimit) return refuse("limit_reached");

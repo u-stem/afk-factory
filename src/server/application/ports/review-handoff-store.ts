@@ -43,7 +43,7 @@ export type HandoffCandidate = {
   readonly postRequested: boolean;
   /** レビューの実行が終わった時刻。投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎたレビューは、渡さない。 */
   readonly finishedAt: Date;
-  /** この PR で、これまでに指摘を渡した回数。利用者が付けたラベルのレビューから数える(`findingFixRounds`)。 */
+  /** この PR で、これまでに指摘を渡した回数。利用者が付けたラベルのレビューから数える(`findingFixRoundsBefore`)。 */
   readonly rounds: number;
 };
 

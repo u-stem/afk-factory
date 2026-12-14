@@ -1183,7 +1183,11 @@ describe("the reasons that nothing is handed off", () => {
   });
 
   // 前のレビューを、指摘を渡した判断つきで足す。今の実行(`run-review`)が、項目の最新の実行のままであるよう、今の実行の始めた時刻を、後ろにする。
-  function addHandedOffReviews(triggers: readonly string[]): void {
+  // 今のレビューのきっかけは、`current`(省くと、修正の後の再レビュー)である。
+  function addHandedOffReviews(
+    triggers: readonly string[],
+    current = "fix",
+  ): void {
     for (const [index, trigger] of triggers.entries()) {
       const id = `earlier-${index}`;
       db.run(
@@ -1199,9 +1203,9 @@ describe("the reasons that nothing is handed off", () => {
     db.run(
       sql`UPDATE runs SET started_at = ${START.getTime()}, attempt = 20 WHERE id = 'run-review'`,
     );
-    // 今のレビューは、修正の後の再レビューである。利用者が付けたラベルのレビューは、数え直す。
+    // 利用者が付けたラベルのレビューは、数え直すので、今のレビューは、ラベルのレビューにしない。
     db.run(
-      sql`UPDATE pull_request_reviews SET trigger = 'fix' WHERE id = 'review-record'`,
+      sql`UPDATE pull_request_reviews SET trigger = ${current} WHERE id = 'review-record'`,
     );
   }
 
@@ -1224,13 +1228,22 @@ describe("the reasons that nothing is handed off", () => {
   }
 
   test.each([
-    ["replies", ["label", "reply", "reply"]],
-    ["re-reviews after a fix", ["label", "fix", "fix"]],
-  ])("records the limit of the rounds of %s", async (_name, triggers) => {
-    addHandedOffReviews(triggers);
-    reportWithMust();
+    ["replies", ["label", "reply", "reply"], "reply"],
+    ["re-reviews after a fix", ["label", "fix", "fix"], "fix"],
+  ])(
+    "records the limit of the rounds of %s",
+    async (_name, triggers, current) => {
+      addHandedOffReviews(triggers, current);
+      reportWithMust();
 
-    expect(await outcomeOf()).toBe("limit_reached");
+      expect(await outcomeOf()).toBe("limit_reached");
+    },
+  );
+
+  test("records minor findings of a re-review that a reply started, after a round was handed off", async () => {
+    addHandedOffReviews(["label"], "reply");
+
+    expect(await outcomeOf()).toBe("minor_only");
   });
 
   test("records minor findings of a re-review after a fix, without reading the pull request", async () => {
