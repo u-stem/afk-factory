@@ -53,7 +53,7 @@ const REFUSAL_SENTENCES: Readonly<
   head_unknown: (count) =>
     `指摘 ${count} 件はファクトリーが最後に push したコミットの記録がなかったので渡していません`,
   minor_only: (count) =>
-    `指摘 ${count} 件は修正の後の再レビューに MUST の指摘がないので、修正には渡さず確認を待っています`,
+    `指摘 ${count} 件は再レビューに MUST の指摘がないので、修正には渡さず確認を待っています`,
   limit_reached: (count) =>
     `この PR の自動の修正は上限に達したので残りの指摘 ${count} 件は渡していません`,
 };

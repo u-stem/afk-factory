@@ -33,7 +33,7 @@ import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
  * - `label_not_yours`: ラベルを付けたのが、利用者でないと確かめられた
  * - `head_moved`: PR の先頭が、レビューした版と違う
  * - `head_unknown`: ファクトリーが最後に push したコミットの記録がない
- * - `minor_only`: 指摘を渡した回がすでにあるレビュー(修正の後の再レビューなど)の指摘に、`must` が1件もない。レビューの項目は確認待ちのまま、人が決める
+ * - `minor_only`: 指摘を渡した回がすでにある PR の再レビューの指摘に、`must` が1件もない(きっかけは問わない)。レビューの項目は確認待ちのまま、人が決める
  * - `limit_reached`: PR の自動の修正が、上限(`FINDING_FIX_LIMIT`)に達している
  * - `before_handoff`: 指摘を渡す機能の前に終えたか、前に始めたレビューである
  *
@@ -260,7 +260,7 @@ export function judgeHandoffFromRecords(
   if (facts.lastPushedSha !== report.headSha) {
     return { kind: "refuse", reason: "head_moved" };
   }
-  // 修正の後の再レビューは、MUST がなければ渡さない。待っても報告と回数は変わらないので、元の項目を待たずに断る。
+  // 指摘を渡した回がすでにあれば(再レビュー)、MUST がなければ渡さない。きっかけは見ない。待っても報告と回数は変わらないので、元の項目を待たずに断る。
   if (
     facts.rounds >= 1 &&
     report.findings.every((finding) => finding.label !== "must")

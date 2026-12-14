@@ -107,7 +107,7 @@ describe("reviewHandoffLine", () => {
     ],
     [
       "minor_only",
-      "指摘 2 件は修正の後の再レビューに MUST の指摘がないので、修正には渡さず確認を待っています",
+      "指摘 2 件は再レビューに MUST の指摘がないので、修正には渡さず確認を待っています",
     ],
     [
       "limit_reached",
