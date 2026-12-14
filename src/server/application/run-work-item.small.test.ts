@@ -992,6 +992,7 @@ describe("createRunWorkItem", () => {
           binaryFileCount: 0,
           flags: [],
         },
+        risk: { tier: "low", reasons: [] },
         prBody: PR_OUTPUT.body,
       });
     });
@@ -1197,6 +1198,7 @@ describe("createRunWorkItem", () => {
           "検索",
           "<details>",
           "<summary>ファクトリーの記録</summary>",
+          "危険度: 低",
           "#### 人の確認が要る変更",
           "- なし",
           "#### 検証",
@@ -2472,7 +2474,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
+        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（Claude Code の設定（.claude/）を変えた）\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
       );
     });
 

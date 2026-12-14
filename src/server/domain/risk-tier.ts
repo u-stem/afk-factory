@@ -16,6 +16,17 @@ export const RISK_TIERS = ["low", "medium", "high"] as const;
 export type RiskTier = (typeof RISK_TIERS)[number];
 
 /**
+ * 段階の、人に見せる語。PR の本文に書く。
+ *
+ * 画面と `afkctl` の語は、`src/shared/risk-tier-text.ts` の `RISK_TIER_LABELS` で、同じ語を持つ。
+ */
+export const RISK_TIER_LABELS = {
+  low: "低",
+  medium: "中",
+  high: "高",
+} as const satisfies Record<RiskTier, string>;
+
+/**
  * 値が、危険度の段階かを答える。
  *
  * @param value 保存した値など、段階かどうか分からない文字列。

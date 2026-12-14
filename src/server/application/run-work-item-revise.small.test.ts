@@ -976,6 +976,7 @@ describe("a revision run", () => {
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         changeSummary: EMPTY_SUMMARY,
+        risk: { tier: "low", reasons: [] },
       });
     });
 
@@ -1036,6 +1037,41 @@ describe("a revision run", () => {
         });
       });
 
+      test("records the tier and the reasons of the whole pull request", async () => {
+        const world = setUp({
+          prChanges: [fileChange("CLAUDE.md")],
+          treeDiff: [countedChange("CLAUDE.md", 10, 2)],
+        });
+
+        await world.start();
+
+        expect(world.changes[0]?.[2].run?.risk).toEqual({
+          tier: "high",
+          reasons: ["agent_instructions"],
+        });
+      });
+
+      test("writes the line of the tier into the record of the body", async () => {
+        const world = setUp({
+          prChanges: [fileChange("CLAUDE.md")],
+          treeDiff: [countedChange("CLAUDE.md", 10, 2)],
+        });
+
+        await world.start();
+
+        expect(world.rewritten[0]?.body).toContain(
+          "危険度: 高（エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた）",
+        );
+      });
+
+      test("records no tier when the diff cannot be read", async () => {
+        const world = setUp({ treeDiff: new Error("git failed") });
+
+        await world.start();
+
+        expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
+      });
+
       test("logs that the diff could not be read", async () => {
         const world = setUp({ treeDiff: new Error("git failed") });
 
@@ -1064,7 +1100,9 @@ describe("a revision run", () => {
         await read.start();
         await failed.start();
 
-        expect(failed.rewritten).toEqual(read.rewritten);
+        expect(failed.rewritten[0]?.body).toBe(
+          read.rewritten[0]?.body.replace(/^危険度: .*\n\n/m, ""),
+        );
       });
     });
 
@@ -1392,6 +1430,7 @@ describe("a revision run", () => {
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         changeSummary: EMPTY_SUMMARY,
+        risk: { tier: "low", reasons: [] },
         failureDetail: "could not rewrite the factory record: forbidden",
       });
     });
@@ -1406,6 +1445,7 @@ describe("a revision run", () => {
         pushedSha: NEW_COMMIT,
         finishedAt: NOW,
         changeSummary: EMPTY_SUMMARY,
+        risk: { tier: "low", reasons: [] },
         failureDetail: "work item moved before review",
       });
     });
@@ -1821,7 +1861,7 @@ describe("a revision run", () => {
         await world.start();
 
         expect(world.rewritten[0]?.body).toContain(
-          `<summary>ファクトリーの記録</summary>\n\n${LINE}`,
+          `<summary>ファクトリーの記録</summary>\n\n危険度: 低\n\n${LINE}`,
         );
       });
     });
@@ -5031,6 +5071,14 @@ describe("publishing a conflict resolution", () => {
     await world.start();
 
     expect(world.changes[0]?.[2].run).not.toHaveProperty("changeSummary");
+  });
+
+  test("records no tier, because no change summary is made", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
   });
 
   test("does not read the counted diff of the pull request", async () => {

@@ -9,6 +9,7 @@ import {
   assessRisk,
   isRiskTier,
   RISK_REASON_CODES,
+  RISK_TIER_LABELS,
   RISK_TIERS,
   type RiskReasonCode,
   riskReasonText,
@@ -30,6 +31,12 @@ function summary(
 describe("RISK_TIERS", () => {
   test("lists the tiers from low to high", () => {
     expect(RISK_TIERS).toEqual(["low", "medium", "high"]);
+  });
+});
+
+describe("RISK_TIER_LABELS", () => {
+  test("names every tier", () => {
+    expect(Object.keys(RISK_TIER_LABELS)).toEqual([...RISK_TIERS]);
   });
 });
 
