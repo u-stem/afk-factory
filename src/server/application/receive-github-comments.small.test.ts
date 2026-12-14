@@ -37,6 +37,7 @@ import {
   INTAKE_QUIET_PERIOD_MS,
   REQUEST_ENTRIES_MAX,
 } from "@/server/domain/github-comment";
+import { composeFindingAnswers } from "@/server/domain/github-reply";
 import type {
   WorkItem,
   WorkItemKind,
@@ -964,6 +965,35 @@ describe("the gates that keep a comment out", () => {
     const world = setUp({
       ...received("IC_1"),
       contents: [content("IC_1", { body: "<!-- afk-factory -->\nDone." })],
+    });
+
+    await world.receive();
+
+    expect(world.calls.received).toEqual([]);
+  });
+});
+
+describe("the answers to the findings in the review body that the factory wrote in the conversation", () => {
+  test("are not received as a request", async () => {
+    const world = setUp({
+      ...received("IC_1"),
+      contents: [
+        content("IC_1", {
+          body: composeFindingAnswers({
+            reviewLink:
+              "https://github.com/acme/web/pull/7#pullrequestreview-9",
+            answers: [
+              {
+                id: "f1",
+                label: "must",
+                title: "Guard",
+                head: "質問に回答します。",
+                body: "Rename it to `load`.",
+              },
+            ],
+          }),
+        }),
+      ],
     });
 
     await world.receive();

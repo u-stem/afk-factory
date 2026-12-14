@@ -1,18 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
-import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
+import { FACTORY_POST_MARKER, judgeBody } from "@/server/domain/github-comment";
 import {
   canRetryPost,
   canRetryResolve,
+  composeFindingAnswers,
   composeReply,
   FAILURE_NOTICE,
+  type FindingAnswer,
   isReplyPostReason,
   isReplyPostState,
   isThreadResolveReason,
   isThreadResolveState,
   MAX_POST_ATTEMPTS,
+  packFindingAnswers,
   POST_RETRY_DELAY_MS,
+  REPLY_COMMENT_MAX_LENGTH,
   REPLY_FOOTER,
+  replyHead,
   replyLink,
   type ReplyPost,
   resolvesThread,
@@ -143,6 +148,174 @@ describe("composeReply", () => {
       "<!-- afk-factory -->",
       "<sub>AFK Factory による自動の返信です</sub>",
     ]);
+  });
+});
+
+describe("replyHead", () => {
+  test("writes the short commit for a fix", () => {
+    expect(replyHead("fix", SHA)).toBe("`0123456` で対応しました。");
+  });
+
+  test("refuses a fix without a commit", () => {
+    expect(replyHead("fix", null)).toBeUndefined();
+  });
+
+  test("writes the answer line for an answer, with no commit", () => {
+    expect(replyHead("answer", null)).toBe("質問に回答します。");
+  });
+
+  test("writes the decline line for a decline", () => {
+    expect(replyHead("decline", null)).toBe("対応を見送りました。");
+  });
+});
+
+const FIX_ANSWER: FindingAnswer = {
+  id: "f1",
+  label: "must",
+  title: "Null check",
+  head: "`0123456` で対応しました。",
+  body: "null を弾きました。",
+};
+
+const QUESTION_ANSWER: FindingAnswer = {
+  id: "f2",
+  label: "q",
+  title: "Why a map?",
+  head: "質問に回答します。",
+  body: "順序が要らないためです。",
+};
+
+const REVIEW_LINK = "https://github.com/o/r/pull/3#pullrequestreview-55";
+
+describe("composeFindingAnswers", () => {
+  test("bundles the answers in the frame, in the order given", () => {
+    expect(
+      composeFindingAnswers({
+        reviewLink: REVIEW_LINK,
+        answers: [FIX_ANSWER, QUESTION_ANSWER],
+      }),
+    ).toBe(
+      [
+        FACTORY_POST_MARKER,
+        "レビューの本文に書いた指摘に答えます。",
+        `返信先: ${REVIEW_LINK}`,
+        "",
+        "**[MUST]** Null check",
+        "`0123456` で対応しました。",
+        "",
+        "null を弾きました。",
+        "",
+        "**[Q]** Why a map?",
+        "質問に回答します。",
+        "",
+        "順序が要らないためです。",
+        "",
+        REPLY_FOOTER,
+      ].join("\n"),
+    );
+  });
+
+  test("leaves out the link line when the review has no trusted link", () => {
+    expect(
+      composeFindingAnswers({ reviewLink: null, answers: [QUESTION_ANSWER] }),
+    ).not.toContain("返信先:");
+  });
+
+  test("writes only the headline of a finding with no title", () => {
+    expect(
+      composeFindingAnswers({
+        reviewLink: null,
+        answers: [{ ...QUESTION_ANSWER, title: "" }],
+      }).split("\n")[3],
+    ).toBe("**[Q]**");
+  });
+
+  test("leaves out the blank line and the body of an empty answer", () => {
+    expect(
+      composeFindingAnswers({
+        reviewLink: null,
+        answers: [{ ...QUESTION_ANSWER, body: "" }],
+      }),
+    ).toBe(
+      [
+        FACTORY_POST_MARKER,
+        "レビューの本文に書いた指摘に答えます。",
+        "",
+        "**[Q]** Why a map?",
+        "質問に回答します。",
+        "",
+        REPLY_FOOTER,
+      ].join("\n"),
+    );
+  });
+
+  test("is a post of the factory that the receipt leaves alone", () => {
+    expect(
+      judgeBody(
+        composeFindingAnswers({ reviewLink: null, answers: [FIX_ANSWER] }),
+      ),
+    ).toBe("auto_reply");
+  });
+});
+
+describe("packFindingAnswers", () => {
+  const big = (id: string): FindingAnswer => ({
+    ...FIX_ANSWER,
+    id,
+    body: "a".repeat(25_000),
+  });
+
+  test("puts all the answers in one comment when they fit", () => {
+    expect(
+      packFindingAnswers({
+        reviewLink: null,
+        answers: [FIX_ANSWER, QUESTION_ANSWER],
+      }).map((comment) => comment.ids),
+    ).toEqual([["f1", "f2"]]);
+  });
+
+  test("starts a new comment before the length limit of a comment", () => {
+    expect(
+      packFindingAnswers({
+        reviewLink: null,
+        answers: [big("a"), big("b"), big("c")],
+      }).map((comment) => comment.ids),
+    ).toEqual([["a", "b"], ["c"]]);
+  });
+
+  test("keeps every comment within the limit", () => {
+    expect(
+      packFindingAnswers({
+        reviewLink: REVIEW_LINK,
+        answers: [big("a"), big("b"), big("c")],
+      }).every((comment) => comment.text.length <= REPLY_COMMENT_MAX_LENGTH),
+    ).toBe(true);
+  });
+
+  test("keeps the text of each comment the same as the one composed from its answers", () => {
+    expect(
+      packFindingAnswers({
+        reviewLink: null,
+        answers: [big("a"), big("b"), big("c")],
+      })[1]?.text,
+    ).toBe(composeFindingAnswers({ reviewLink: null, answers: [big("c")] }));
+  });
+
+  test("keeps an answer that is over the limit alone in its own comment", () => {
+    expect(
+      packFindingAnswers({
+        reviewLink: null,
+        answers: [
+          FIX_ANSWER,
+          { ...QUESTION_ANSWER, body: "a".repeat(70_000) },
+          FIX_ANSWER,
+        ].map((answer, index) => ({ ...answer, id: `x${index}` })),
+      }).map((comment) => comment.ids),
+    ).toEqual([["x0"], ["x1"], ["x2"]]);
+  });
+
+  test("returns no comment for no answer", () => {
+    expect(packFindingAnswers({ reviewLink: null, answers: [] })).toEqual([]);
   });
 });
 

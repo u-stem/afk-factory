@@ -205,11 +205,14 @@ export function createPostPullRequestReviews(deps: {
   }
 
   // 行のコメントの ID を読み戻して、記録に書く。読めなければ、次の回に読み直す。
+  // `unobserved` は、書いた結果を、ファクトリーが見ていない(印で見つけた)投稿のときに真にする。控えの書き直しを、そのときだけ許すため。
+  // 読み戻しを、次の回に読み直すときは、その事実を持たないので、偽になる。
   async function readBackComments(
     postId: string,
     repository: string,
     number: number,
     reviewId: number,
+    unobserved = false,
   ): Promise<Next> {
     const answer = await deps.reviews.readReviewComments(
       repository,
@@ -225,14 +228,14 @@ export function createPostPullRequestReviews(deps: {
         : "go";
     }
     if (answer.value === null) {
-      // 消えたレビューは、何度読んでも読めない。読んだが、行のコメントはなかったと記録して、読み戻しを終える。
+      // 消えたレビューは、何度読んでも読めない。読み戻しを終えたと記録する。読めなかったので、行のコメントがないとは言えず、控えは書き直さない。
       deps.log(
-        `Could not read back the comments of the review of ${repository}#${number}: the review is not readable; recorded as read with none`,
+        `Could not read back the comments of the review of ${repository}#${number}: the review is not readable; recorded as read`,
       );
-      deps.store.recordComments(postId, []);
+      deps.store.recordComments(postId, null);
       return "go";
     }
-    deps.store.recordComments(postId, answer.value);
+    deps.store.recordComments(postId, answer.value, unobserved);
     return "go";
   }
 
@@ -288,6 +291,7 @@ export function createPostPullRequestReviews(deps: {
         review.repository,
         review.number,
         found.databaseId,
+        true,
       );
     }
     // 読み切れなかったときは、印がないことを、書かれていない証拠にできない。
@@ -795,6 +799,8 @@ export function createPostPullRequestReviews(deps: {
       {
         draft,
         reason,
+        // 本文だけに書き直したレビューは、行のコメントを持たない。控えも、そう書く。
+        inline: fallbackOf === null ? inline : [],
         reviewId: created.databaseId,
         nodeId: created.nodeId,
         url: trustedReviewUrl(created.url, review.repository),

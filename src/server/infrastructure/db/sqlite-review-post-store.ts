@@ -510,6 +510,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               githubNodeId: posted.nodeId,
               reviewUrl: posted.url,
               statusState: posted.statusDue === true ? "due" : null,
+              ...(posted.inline === undefined
+                ? {}
+                : { inlineFindings: fromInlineFindings(posted.inline) }),
               updatedAt: at,
             })
             .where(
@@ -719,19 +722,31 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
         });
     },
 
-    recordComments(postId, comments) {
+    recordComments(postId, comments, unobserved = false) {
       db.transaction(
         (tx) => {
           // 外部キーで、投稿の行は必ずある。
-          const plan = toInlineFindings(
-            tx
-              .select({ inline: pullRequestReviewPosts.inlineFindings })
-              .from(pullRequestReviewPosts)
-              .where(eq(pullRequestReviewPosts.id, postId))
-              .get()?.inline ?? null,
-          );
-          const matched = matchInlineComments(plan, postId, comments);
-          for (const comment of comments) {
+          const row = tx
+            .select({
+              inline: pullRequestReviewPosts.inlineFindings,
+              commentsRead: pullRequestReviewPosts.commentsRead,
+            })
+            .from(pullRequestReviewPosts)
+            .where(eq(pullRequestReviewPosts.id, postId))
+            .get();
+          const plan = toInlineFindings(row?.inline ?? null);
+          const read = comments ?? [];
+          const matched = matchInlineComments(plan, postId, read);
+          // 結果を見ていない投稿が、読み切って、行のコメントが1件もないのに、控えが指摘を持つ。レビューは、本文だけに書かれている。
+          // 結果を見た投稿の控えは、渡したものを表す。読み戻しの遅れで、書き直さない。
+          const bodyOnly =
+            unobserved &&
+            comments !== null &&
+            comments.length === 0 &&
+            row?.commentsRead === false &&
+            plan !== null &&
+            plan.length > 0;
+          for (const comment of read) {
             tx.insert(pullRequestReviewComments)
               .values({
                 githubNodeId: comment.nodeId,
@@ -742,7 +757,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .run();
           }
           tx.update(pullRequestReviewPosts)
-            .set({ commentsRead: true })
+            .set({
+              commentsRead: true,
+              ...(bodyOnly ? { inlineFindings: fromInlineFindings([]) } : {}),
+            })
             .where(eq(pullRequestReviewPosts.id, postId))
             .run();
         },

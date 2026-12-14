@@ -96,6 +96,11 @@ type PostedReview = {
   readonly draft: boolean;
   /** 行のコメントをやめた理由。ふつうに書けたなら null。 */
   readonly reason: ReviewPostReason | null;
+  /**
+   * 実際に渡した行のコメントの控え。省けば、`begin` で書いた控えのままにする。
+   * 本文だけに書き直したときは、空を渡す。控えは、レビューに実際に書いた行のコメントと、同じにする。
+   */
+  readonly inline?: readonly InlineFinding[];
   /** 書いたレビューの整数の ID。 */
   readonly reviewId: number;
   /** 書いたレビューの ID(GraphQL のノードの ID)。 */
@@ -311,11 +316,20 @@ export interface ReviewPostStore {
    * 修正依頼の受け取りが、これらのコメントと、その下の返信を、依頼にしないために読む(`factoryNodeIds`)。
    * `begin` で控えた、渡した行のコメントと、コメントの本文の印とパスが合うときは、コメントが書いた指摘の位置も書く(`matchInlineComments`)。
    * 合わないコメントは、ID だけを書き、指摘とは結ばない。
+   * 書いた結果を、ファクトリーが見ていない投稿(`unobserved`)は、読み戻しが、行のコメントを1件も返さず、控えが指摘を持つとき、本文だけに書かれている。
+   * そのときは、控えを空に書き直す。行のコメントが書かれなかったのに、指摘が、スレッドも本文の返信も持たないままにならないため。
+   * ファクトリーが書いた結果を見た投稿は、控えが、渡したものを正しく表す(`complete` の `inline`)。読み戻しが空でも、控えは書き直さない。読み戻しの遅れで、スレッドを失わないため。
+   * 書き直すのは、読み戻しを書き終える前(`commentsRead` が偽)だけである。スレッドへの返信は、読み戻しを書き終えた後に始まるので、返信を書いた指摘は、本文の返信の対象にならない。
    *
    * @param postId 投稿の記録の ID。
-   * @param comments 読み戻した行のコメント。GitHub が返した順に並べる。
+   * @param comments 読み戻した行のコメント。GitHub が返した順に並べる。読み切って、1件もなければ空。レビューが読めなかったなら null で、控えは書き直さない。
+   * @param unobserved 結果が分からず、あとで印で見つけた投稿の、最初の読み戻しなら真。既定は偽。
    */
-  recordComments(postId: string, comments: readonly ReadBackComment[]): void;
+  recordComments(
+    postId: string,
+    comments: readonly ReadBackComment[] | null,
+    unobserved?: boolean,
+  ): void;
 
   /**
    * 行のコメントを、まだ読み戻していない投稿を返す。読み戻しに失敗した投稿を、次の回に読み直すために使う。

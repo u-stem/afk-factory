@@ -1988,7 +1988,7 @@ const watchImprovementProposals = createWatcher(
 );
 
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ投稿を重ねないため。
-// 投稿は、1回までにする。重なった回があっても、保存先の `begin` が、1つの返信に1回しか権利を渡さない。
+// 投稿は、1回までにする。重なった回があっても、保存先の `beginAll` が、1つの返信に1回しか権利を渡さない。
 const watchReplies = createWatcher("post the replies to GitHub", () =>
   stopped ? Promise.resolve() : postGithubReplies(),
 );

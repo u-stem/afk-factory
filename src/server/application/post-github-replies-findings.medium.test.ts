@@ -422,7 +422,7 @@ describe("the reply to a finding", () => {
     expect(events).toEqual([]);
   });
 
-  test("is not written for a finding on the whole pull request", async () => {
+  test("is written into the conversation, and not into a thread, for a finding on the whole pull request", async () => {
     const { post, events } = setUp({ threads: {} });
     seed({
       entries: [{ ...FIX, finding: { path: null, line: null } }],
@@ -430,7 +430,8 @@ describe("the reply to a finding", () => {
 
     await post();
 
-    expect([events, replyRecords()]).toEqual([[], []]);
+    // PR 全体への指摘は、スレッドを持たない。決まりは、`post-github-replies-body-findings.medium.test.ts` が確かめる。
+    expect(events).toEqual(["comment"]);
   });
 
   test("is recorded as skipped when the review kept no way to find the comment", async () => {

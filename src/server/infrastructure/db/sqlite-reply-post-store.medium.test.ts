@@ -12,6 +12,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  beginOne,
   findingCommentId,
   type FindingThreadState,
   PUSHED_SHA as SHA,
@@ -137,6 +138,7 @@ describe("listPostable", () => {
           },
         ],
         findings: [],
+        bodyFindings: [],
         notice: null,
       },
     ]);
@@ -230,7 +232,7 @@ describe("listPostable", () => {
     const { request } = seed({
       entries: [{ id: "e1", kind: "issue_comment" }],
     });
-    createSqliteReplyPostStore(db).begin(target(request, "e1"), "p1", NOW);
+    beginOne(createSqliteReplyPostStore(db), target(request, "e1"), "p1", NOW);
     db.update(githubPosts).set({ state: "weird" }).run();
 
     expect([listPostable(), invalid]).toEqual([[], [request]]);
@@ -240,7 +242,7 @@ describe("listPostable", () => {
     const { request } = seed({
       entries: [{ id: "e1", kind: "issue_comment" }],
     });
-    createSqliteReplyPostStore(db).begin(target(request, "e1"), "p1", NOW);
+    beginOne(createSqliteReplyPostStore(db), target(request, "e1"), "p1", NOW);
     db.update(githubPosts).set({ reason: "weird" }).run();
 
     expect([listPostable(), invalid]).toEqual([[], [request]]);
@@ -249,7 +251,12 @@ describe("listPostable", () => {
   test("leaves out the request whose notice is not valid, and keeps the others", () => {
     const bad = seed({ item: "item-bad", result: "failed" });
     seed({ item: "item-ok", result: "failed" });
-    createSqliteReplyPostStore(db).begin(target(bad.request, null), "p1", NOW);
+    beginOne(
+      createSqliteReplyPostStore(db),
+      target(bad.request, null),
+      "p1",
+      NOW,
+    );
     db.update(githubPosts).set({ state: "weird" }).run();
 
     expect([
@@ -310,8 +317,8 @@ describe("listPostable", () => {
   test("returns the records of the posts with the entries and the notice", () => {
     const { request } = seed({ result: "failed" });
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
-    store.begin(target(request, null), "p2", NOW);
+    beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW);
+    beginOne(store, target(request, null), "p2", NOW);
 
     const [listed] = listPostable();
 
@@ -322,21 +329,81 @@ describe("listPostable", () => {
   });
 });
 
-describe("begin", () => {
+describe("beginAll", () => {
+  const BOTH = ["f1", "f2"] as const;
+
+  function seedTwo() {
+    return seed({
+      entries: BOTH.map((id) => ({ id, kind: "review_finding" as const })),
+    });
+  }
+
+  test("writes the intent of every target", () => {
+    const { request } = seedTwo();
+
+    createSqliteReplyPostStore(db).beginAll(
+      BOTH.map((id) => ({ target: target(request, id), id: `p-${id}` })),
+      NOW,
+    );
+
+    expect(posts().map((row) => row.slice(0, 4))).toEqual([
+      ["f1", "posting", null, 1],
+      ["f2", "posting", null, 1],
+    ]);
+  });
+
+  test("writes nothing when one target cannot start", () => {
+    const { request } = seedTwo();
+    const store = createSqliteReplyPostStore(db);
+    beginOne(store, target(request, "f2"), "p2", NOW);
+    store.fail(target(request, "f2"), "unknown_outcome", NOW);
+
+    const begun = store.beginAll(
+      BOTH.map((id) => ({ target: target(request, id), id: `q-${id}` })),
+      NOW,
+    );
+
+    expect([begun, posts().map((row) => row.slice(0, 4))]).toEqual([
+      false,
+      [["f2", "failed", "unknown_outcome", 1]],
+    ]);
+  });
+
+  test("starts a refused target again together with a new one, with the attempts counted", () => {
+    const { request } = seedTwo();
+    const store = createSqliteReplyPostStore(db);
+    beginOne(store, target(request, "f1"), "p1", NOW);
+    store.fail(target(request, "f1"), "rejected", NOW);
+    const later = new Date(NOW.getTime() + POST_RETRY_DELAY_MS);
+
+    store.beginAll(
+      BOTH.map((id) => ({ target: target(request, id), id: `q-${id}` })),
+      later,
+    );
+
+    expect(posts().map((row) => row.slice(0, 4))).toEqual([
+      ["f1", "posting", null, 2],
+      ["f2", "posting", null, 1],
+    ]);
+  });
+});
+
+describe("beginAll with one target", () => {
   test("takes the right to post once", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
 
     expect([
-      store.begin(target(request, "entry-a-of-item-1"), "p1", NOW),
-      store.begin(target(request, "entry-a-of-item-1"), "p2", NOW),
+      beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW),
+      beginOne(store, target(request, "entry-a-of-item-1"), "p2", NOW),
     ]).toEqual([true, false]);
   });
 
   test("writes the intent before anything is posted", () => {
     const { request } = seed();
 
-    createSqliteReplyPostStore(db).begin(
+    beginOne(
+      createSqliteReplyPostStore(db),
       target(request, "entry-a-of-item-1"),
       "p1",
       NOW,
@@ -350,24 +417,24 @@ describe("begin", () => {
   test("keeps a notice apart from the posts of the entries", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
+    beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW);
 
-    expect(store.begin(target(request, null), "p2", NOW)).toBe(true);
+    expect(beginOne(store, target(request, null), "p2", NOW)).toBe(true);
   });
 
   test("gives the right of a notice only once per request", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, null), "p1", NOW);
+    beginOne(store, target(request, null), "p1", NOW);
 
-    expect(store.begin(target(request, null), "p2", NOW)).toBe(false);
+    expect(beginOne(store, target(request, null), "p2", NOW)).toBe(false);
   });
 
   test("refuses a post that ended in any state but a rejection", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
     const entry = target(request, "entry-a-of-item-1");
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.complete(
       entry,
       {
@@ -380,7 +447,12 @@ describe("begin", () => {
     );
 
     expect(
-      store.begin(entry, "p2", new Date(NOW.getTime() + POST_RETRY_DELAY_MS)),
+      beginOne(
+        store,
+        entry,
+        "p2",
+        new Date(NOW.getTime() + POST_RETRY_DELAY_MS),
+      ),
     ).toBe(false);
   });
 });
@@ -389,21 +461,21 @@ describe("a post whose outcome is unknown", () => {
   test("is not given a second right after a server restart", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
-    createSqliteReplyPostStore(db).begin(entry, "p1", NOW);
+    beginOne(createSqliteReplyPostStore(db), entry, "p1", NOW);
     // GitHub を呼んだ後、結果を書く前にサーバーが止まった。同じファイルを開き直す。
     db.$client.close();
     db = openDatabase(join(dir, "app.db"));
     const store = createSqliteReplyPostStore(db);
 
     expect(
-      store.begin(entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
+      beginOne(store, entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
     ).toBe(false);
   });
 
   test("is written as unknown once it is old enough", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
+    beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW);
 
     store.abandonStale(NOW.getTime() + 1, new Date(NOW.getTime() + 2));
 
@@ -416,18 +488,18 @@ describe("a post whose outcome is unknown", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.abandonStale(NOW.getTime() + 1, NOW);
 
     expect(
-      store.begin(entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
+      beginOne(store, entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
     ).toBe(false);
   });
 
   test("is left as it is while it is younger than the limit", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
+    beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW);
 
     expect(store.abandonStale(NOW.getTime(), NOW)).toBe(0);
   });
@@ -435,8 +507,8 @@ describe("a post whose outcome is unknown", () => {
   test("counts the rows that it wrote as unknown", () => {
     const { request } = seed();
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "entry-a-of-item-1"), "p1", NOW);
-    store.begin(target(request, null), "p2", NOW);
+    beginOne(store, target(request, "entry-a-of-item-1"), "p1", NOW);
+    beginOne(store, target(request, null), "p2", NOW);
 
     expect(
       store.abandonStale(NOW.getTime() + 1, new Date(NOW.getTime() + 2)),
@@ -449,11 +521,16 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rejected", NOW);
 
     expect(
-      store.begin(entry, "p2", new Date(NOW.getTime() + POST_RETRY_DELAY_MS)),
+      beginOne(
+        store,
+        entry,
+        "p2",
+        new Date(NOW.getTime() + POST_RETRY_DELAY_MS),
+      ),
     ).toBe(true);
   });
 
@@ -461,9 +538,9 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rejected", NOW);
-    store.begin(entry, "p2", new Date(NOW.getTime() + POST_RETRY_DELAY_MS));
+    beginOne(store, entry, "p2", new Date(NOW.getTime() + POST_RETRY_DELAY_MS));
 
     expect(posts()).toEqual([
       ["entry-a-of-item-1", "posting", null, 2, null, null],
@@ -474,11 +551,12 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rejected", NOW);
 
     expect(
-      store.begin(
+      beginOne(
+        store,
         entry,
         "p2",
         new Date(NOW.getTime() + POST_RETRY_DELAY_MS - 1),
@@ -493,7 +571,7 @@ describe("fail", () => {
     let at = NOW;
     const grants: boolean[] = [];
     for (let round = 0; round < 5; round += 1) {
-      grants.push(store.begin(entry, `p${round}`, at));
+      grants.push(beginOne(store, entry, `p${round}`, at));
       if (grants.at(-1) === true) store.fail(entry, "rejected", at);
       at = new Date(at.getTime() + POST_RETRY_DELAY_MS);
     }
@@ -505,7 +583,7 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
 
     store.fail(entry, "rate_limited", NOW);
 
@@ -521,7 +599,7 @@ describe("fail", () => {
     let at = NOW;
     const grants: boolean[] = [];
     for (let round = 0; round < 6; round += 1) {
-      grants.push(store.begin(entry, `p${round}`, at));
+      grants.push(beginOne(store, entry, `p${round}`, at));
       store.fail(entry, "rate_limited", at);
       at = new Date(at.getTime() + POST_RETRY_DELAY_MS);
     }
@@ -533,11 +611,12 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rate_limited", NOW);
 
     expect(
-      store.begin(
+      beginOne(
+        store,
         entry,
         "p2",
         new Date(NOW.getTime() + POST_RETRY_DELAY_MS - 1),
@@ -549,10 +628,10 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rejected", NOW);
     const later = new Date(NOW.getTime() + POST_RETRY_DELAY_MS);
-    store.begin(entry, "p2", later);
+    beginOne(store, entry, "p2", later);
 
     store.fail(entry, "rate_limited", later);
 
@@ -565,11 +644,11 @@ describe("fail", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "unknown_outcome", NOW);
 
     expect(
-      store.begin(entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
+      beginOne(store, entry, "p2", new Date(NOW.getTime() + 24 * 3_600_000)),
     ).toBe(false);
   });
 
@@ -598,7 +677,7 @@ describe("complete", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
 
     store.complete(entry, comment, NOW);
 
@@ -618,7 +697,7 @@ describe("complete", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
 
     store.complete(entry, comment, NOW);
 
@@ -659,7 +738,7 @@ describe("complete", () => {
     const { request } = seed();
     const entry = target(request, null);
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     db.insert(githubComments)
       .values({
         kind: "review_comment",
@@ -712,7 +791,7 @@ describe("settle", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rejected", NOW);
 
     store.settle(entry, { state: "held", reason: "leak_found" }, "p2", NOW);
@@ -726,7 +805,7 @@ describe("settle", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
     store.fail(entry, "rate_limited", NOW);
 
     store.settle(
@@ -745,7 +824,7 @@ describe("settle", () => {
     const { request } = seed();
     const entry = target(request, "entry-a-of-item-1");
     const store = createSqliteReplyPostStore(db);
-    store.begin(entry, "p1", NOW);
+    beginOne(store, entry, "p1", NOW);
 
     expect(
       store.settle(entry, { state: "held", reason: "local_path" }, "p2", NOW),
@@ -763,7 +842,7 @@ describe("listByWorkItem", () => {
       "p1",
       NOW,
     );
-    store.begin(target(request, null), "p2", NOW);
+    beginOne(store, target(request, null), "p2", NOW);
 
     expect(
       store.listByWorkItem(item).map((row) => [row.entryId, row.post.state]),
@@ -951,6 +1030,174 @@ function findingsOf(thread: FindingThreadState) {
   return listPostable().flatMap((request) => request.findings);
 }
 
+function bodyFindingsOf(
+  finding: NonNullable<SeededEntry["finding"]>,
+  options: { readonly reply?: SeededEntry["reply"] } = {},
+) {
+  seed({
+    entries: [
+      {
+        id: "f1",
+        kind: "review_finding",
+        reply: options.reply === undefined ? FIXED : options.reply,
+        finding,
+      },
+    ],
+  });
+  return listPostable().flatMap((request) => request.bodyFindings);
+}
+
+const FIXED = { kind: "fix", body: "Fixed." } as const;
+
+describe("listPostable and the findings that the review wrote in its body", () => {
+  test("returns a finding for the whole pull request with the review that holds it", () => {
+    expect(bodyFindingsOf({ path: null, line: null })).toEqual([
+      {
+        id: "f1",
+        reviewRunId: "review-run-of-f1",
+        findingIndex: 0,
+        label: "must",
+        title: "Title",
+        reviewDatabaseId: 9001,
+        reviewPostRequested: false,
+        reply: FIXED,
+        post: null,
+      },
+    ]);
+  });
+
+  test("returns a finding that could not be placed in a line of the diff", () => {
+    expect(
+      bodyFindingsOf({ thread: "body_only" }).map((finding) => finding.id),
+    ).toEqual(["f1"]);
+  });
+
+  test("returns a finding for the whole pull request of a review that kept no inline plan", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, thread: "old" }).map(
+        (finding) => finding.id,
+      ),
+    ).toEqual(["f1"]);
+  });
+
+  test("returns a finding for the whole pull request before the inline comments are read back", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, thread: "unread" }).map(
+        (finding) => finding.id,
+      ),
+    ).toEqual(["f1"]);
+  });
+
+  test("returns the label and the title of the finding as they were written", () => {
+    expect(
+      bodyFindingsOf({
+        path: null,
+        line: null,
+        label: "imo",
+        title: "T <b>",
+      }).map((finding) => [finding.label, finding.title]),
+    ).toEqual([["imo", "T <b>"]]);
+  });
+
+  test("returns a finding the run has not answered yet with no reply", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null }, { reply: null }).map(
+        (finding) => finding.reply,
+      ),
+    ).toEqual([null]);
+  });
+
+  test("tells that the review was posted on the request of the user", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, requested: true }).map(
+        (finding) => finding.reviewPostRequested,
+      ),
+    ).toEqual([true]);
+  });
+
+  test("returns no ID of the review when the post record has none", () => {
+    expect(
+      bodyFindingsOf({
+        path: null,
+        line: null,
+        reviewDatabaseId: null,
+      }).map((finding) => finding.reviewDatabaseId),
+    ).toEqual([null]);
+  });
+
+  test("keeps the position of the finding in the report", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, index: 3 }).map(
+        (finding) => finding.findingIndex,
+      ),
+    ).toEqual([3]);
+  });
+
+  test.each([
+    ["a review that was not posted", "not_posted"],
+    ["a review that was written as a draft", "draft"],
+    ["a review that has no post record", "no_post"],
+    ["a review whose item was removed for good", "run_gone"],
+  ] as const)("leaves out the finding of %s", (_name, thread) => {
+    expect(bodyFindingsOf({ path: null, line: null, thread })).toEqual([]);
+  });
+
+  test("leaves out a finding that was written as an inline comment", () => {
+    expect(bodyFindingsOf({ thread: "mapped" })).toEqual([]);
+  });
+
+  test("leaves out a finding of a review that kept no inline plan when it has a file", () => {
+    expect(bodyFindingsOf({ thread: "old" })).toEqual([]);
+  });
+
+  test("returns a request that has only findings in the body, with no GitHub entry", () => {
+    seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: { path: null } }],
+    });
+
+    expect(
+      listPostable().map((request) => [
+        request.entries,
+        request.findings,
+        request.bodyFindings.length,
+      ]),
+    ).toEqual([[[], [], 1]]);
+  });
+
+  test("returns the post record of a finding", () => {
+    const { request } = seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: { path: null } }],
+    });
+    const store = createSqliteReplyPostStore(db);
+    store.settle(
+      target(request, "f1"),
+      { state: "skipped", reason: "head_changed" },
+      "p1",
+      NOW,
+    );
+
+    expect(
+      listPostable().flatMap((found) =>
+        found.bodyFindings.map((finding) => finding.post?.reason),
+      ),
+    ).toEqual(["head_changed"]);
+  });
+
+  test("leaves out the request whose finding has a label that it does not know", () => {
+    const { request } = seed({
+      entries: [
+        {
+          id: "f1",
+          kind: "review_finding",
+          finding: { path: null, label: "weird" },
+        },
+      ],
+    });
+
+    expect([listPostable(), invalid]).toEqual([[], [request]]);
+  });
+});
+
 describe("listPostable and the findings of a review", () => {
   test("returns a finding with the inline comment that it was written in", () => {
     expect(findingsOf("mapped")).toEqual([
@@ -1038,7 +1285,7 @@ describe("listPostable and the findings of a review", () => {
     expect(findingsOf(thread)).toEqual([]);
   });
 
-  test("leaves out a finding for the whole pull request", () => {
+  test("leaves a finding for the whole pull request out of the findings with a thread", () => {
     seed({
       entries: [
         {
@@ -1049,7 +1296,7 @@ describe("listPostable and the findings of a review", () => {
       ],
     });
 
-    expect(listPostable()).toEqual([]);
+    expect(listPostable().flatMap((request) => request.findings)).toEqual([]);
   });
 
   test("leaves out a finding that has no origin record", () => {
@@ -1063,7 +1310,7 @@ describe("listPostable and the findings of a review", () => {
       entries: [{ id: "f1", kind: "review_finding", finding: {} }],
     });
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "f1"), "p1", NOW);
+    beginOne(store, target(request, "f1"), "p1", NOW);
     store.complete(
       target(request, "f1"),
       {
@@ -1096,7 +1343,7 @@ describe("listPostable and the findings of a review", () => {
       entries: [{ id: "f1", kind: "review_finding", finding: {} }],
     });
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "f1"), "p1", NOW);
+    beginOne(store, target(request, "f1"), "p1", NOW);
     db.update(githubPosts)
       .set({
         resolveState: state,
@@ -1112,7 +1359,7 @@ describe("listPostable and the findings of a review", () => {
     const { request } = seed({
       entries: [{ id: "f1", kind: "review_finding", finding: {} }],
     });
-    createSqliteReplyPostStore(db).begin(target(request, "f1"), "p1", NOW);
+    beginOne(createSqliteReplyPostStore(db), target(request, "f1"), "p1", NOW);
     db.update(githubPosts).set({ resolveState: "resolved" }).run();
 
     expect([listPostable(), invalid]).toEqual([[], [request]]);
@@ -1125,7 +1372,7 @@ describe("the resolve of a thread", () => {
       entries: [{ id: "f1", kind: "review_finding", finding: {} }],
     });
     const store = createSqliteReplyPostStore(db);
-    store.begin(target(request, "f1"), "p1", NOW);
+    beginOne(store, target(request, "f1"), "p1", NOW);
     store.complete(
       target(request, "f1"),
       {
