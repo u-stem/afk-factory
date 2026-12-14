@@ -1034,6 +1034,41 @@ describe("the values of a proposal of the factory", () => {
   });
 });
 
+describe("the values of an audit of the factory", () => {
+  const audit = {
+    ...workItem(),
+    source: "audit" as const,
+    kind: "investigation" as const,
+    status: "todo" as const,
+  };
+
+  test.each<[string, Changes, string]>([
+    ["a new title", { title: "Other" }, "title"],
+    ["a new description", { description: "Other" }, "description"],
+    ["a new repository", { repository: null }, "repository"],
+  ])("rejects %s from the MCP entry", (_case, changes, field) => {
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...audit, entry: "mcp" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: false, errors: [{ field, code: "locked" }] });
+  });
+
+  test("accepts a new description from the screen and the CLI", () => {
+    const changes = { description: "Other" };
+
+    expect(
+      validateWorkItemChanges(
+        changes,
+        { ...audit, entry: "human" },
+        repositoriesOf,
+      ),
+    ).toEqual({ ok: true, value: changes });
+  });
+});
+
 describe("the title and the description of an investigation with a result", () => {
   const reported = {
     ...workItem(),

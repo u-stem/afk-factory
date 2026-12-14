@@ -142,6 +142,11 @@ function GitHubSettingRows({
     settings.prePrReview,
     "PR 前のレビューを切り替えられませんでした。もう一度お試しください。",
   );
+  const mergedAudit = useFactorySwitch(
+    "mergedAudit",
+    settings.mergedAudit,
+    "マージした PR の監査を切り替えられませんでした。もう一度お試しください。",
+  );
 
   return (
     <>
@@ -184,14 +189,21 @@ function GitHubSettingRows({
         checked={prePrReview.checked}
         onCheckedChange={(next) => void prePrReview.setChecked(next)}
       />
+      {/* 「マージした PR の監査」は、PR のレビューとは別の設定で、ファクトリー自身の PR を見直す。ほかの設定の入切によらず、いつも出す。 */}
+      <SwitchSettingRow
+        title="マージした PR の監査"
+        description="ファクトリーが作ってマージされた PR を1日に1件選び、エージェントが見直して調査として残します。"
+        checked={mergedAudit.checked}
+        onCheckedChange={(next) => void mergedAudit.setChecked(next)}
+      />
     </>
   );
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビューの行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査の行を置く。
  *
- * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
+ * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。

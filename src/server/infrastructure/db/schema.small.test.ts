@@ -4,6 +4,7 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  audits,
   changeRequestEntries,
   changeRequests,
   githubComments,
@@ -138,6 +139,27 @@ describe("schema", () => {
         ),
       ),
     ).toEqual([["changed_at"]]);
+  });
+
+  test("refers to the work items only, not to the runs, from the audits", () => {
+    const { foreignKeys } = getTableConfig(audits);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
+  });
+
+  test("allows one audit for a pull request, by a unique index on the run", () => {
+    const { indexes } = getTableConfig(audits);
+
+    expect(
+      indexes.map((index) => [
+        index.config.unique,
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ]),
+    ).toEqual([[true, ["run_id"]]]);
   });
 
   test("refers to the runs from the designs", () => {

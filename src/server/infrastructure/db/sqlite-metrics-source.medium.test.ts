@@ -1342,6 +1342,51 @@ describe("work items of the investigation kind", () => {
   });
 });
 
+// ファクトリーが足した監査(追加元が `audit`)は、調査の項目なので、人が頼んだ作業の数字に入らない。
+describe("an audit that the factory added", () => {
+  function addAudit() {
+    createSqliteWorkItemRepository(db).add({
+      id: "item-audit",
+      source: "audit",
+      title: "Audit of a pull request",
+      kind: "investigation",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "todo",
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+    addRun("run-audit", "item-audit", INSIDE, { result: "succeeded" });
+    addChange("item-audit", "run-audit", {
+      from: "reported",
+      to: "done",
+      at: INSIDE,
+      reason: "confirmed",
+      actor: "human",
+    });
+    addChange("item-audit", null, {
+      from: "failed",
+      to: "todo",
+      at: INSIDE,
+      reason: "retry",
+      actor: "human",
+    });
+  }
+
+  test("is left out of the runs and the retries", () => {
+    addAudit();
+
+    expect(read()).toMatchObject({ startedRuns: [], retryCount: 0 });
+  });
+
+  test("is left out of the pull requests and the merged items", () => {
+    addAudit();
+
+    expect(read()).toMatchObject({ pullRequests: [], mergedItemRuns: [] });
+  });
+});
+
 describe("bugs found after a merge", () => {
   function addMergedItem(id: string, runId: string) {
     addItem(id);

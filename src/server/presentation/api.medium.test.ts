@@ -576,6 +576,7 @@ beforeEach(() => {
       onMayStart: () => {},
       onIssueIntakeChanged: () => {},
       onPullRequestReviewChanged: () => {},
+      onMergedAuditEnabled: () => {},
     }),
     listRuns: createListRuns({
       findingFixes,

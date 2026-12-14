@@ -54,6 +54,12 @@ describe("the words for the history of the settings", () => {
 describe("settingChangeKeyText", () => {
   test.each([
     ["a setting of the factory", "factory", "autoRun", "自動進行"],
+    [
+      "the audit of merged pull requests",
+      "factory",
+      "mergedAudit",
+      "マージした PR の監査",
+    ],
     ["a key of a product", "product", "name", "名前"],
     ["a key of a repository", "repository", "removed", "外す"],
     [

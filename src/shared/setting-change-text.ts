@@ -17,6 +17,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   reviewDraft: "レビューの書き方",
   reviewFindingFix: "指摘の自動修正",
   prePrReview: "PR 前のレビュー",
+  mergedAudit: "マージした PR の監査",
   timeLimitMinutes: "1回の実行の時間の上限（分）",
   budgetUsd: "1回の実行の金額の上限（米ドル）",
   usageThresholdPercent: "新しく着手しない使用率（5時間の枠、%）",

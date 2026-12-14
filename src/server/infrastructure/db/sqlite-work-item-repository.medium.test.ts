@@ -12,6 +12,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  audits,
   changeRequestEntries,
   changeRequests,
   githubComments,
@@ -1252,6 +1253,27 @@ describe("number", () => {
     expect(
       db.values(sql`SELECT work_item_id FROM improvement_proposals`),
     ).toEqual([["alive"]]);
+  });
+
+  // 監査が見直す PR の記録は作業項目を指すので、作業項目より先に消さないと、外部キーが作業項目の削除を止める。
+  test("purges the audits of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      db.insert(audits)
+        .values({
+          workItemId: id,
+          runId: `run-of-${id}`,
+          mergeCommitSha: "a".repeat(40),
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT work_item_id FROM audits`)).toEqual([
+      ["alive"],
+    ]);
   });
 
   // 原因の項目を指す不具合の項目が残っていると、外部キーが原因の項目の削除を止める。指す先を外し、不具合の項目は残す。

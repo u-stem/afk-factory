@@ -35,7 +35,10 @@ const START_LIMITS = [
  * - 切れていた PR のレビューが入った
  * - Issue のラベルの接頭辞が、前と違う値になった。PR も、同じラベルを使う
  *
- * @param deps 設定の保存先と、変える入口と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数。
+ * 保存の後に、マージした PR の監査が、切れていたところから入ったときは、監査を足すかを調べるよう知らせる。
+ * 調べても、前の監査から間隔が過ぎていなければ、足さない(`AUDIT_MIN_INTERVAL_MS`)ので、入れ切りを繰り返しても、1日に足す数は増えない。
+ *
+ * @param deps 設定の保存先と、変える入口と、保存を知らせる関数と、着手を確かめるよう知らせる関数と、Issue と PR を読み直すよう知らせる関数と、監査を調べるよう知らせる関数。
  * @returns 変えた後の設定か、決まりに合わない理由のすべてを返す関数。
  */
 export function createUpdateFactorySettings(deps: {
@@ -50,6 +53,8 @@ export function createUpdateFactorySettings(deps: {
   readonly onIssueIntakeChanged: () => void;
   /** PR のレビューが入ったか、ラベルが変わったときに呼ぶ。次の見張りを待たずに、PR を読み、ラベルを作るため。 */
   readonly onPullRequestReviewChanged: () => void;
+  /** マージした PR の監査が入ったときに呼ぶ。次の見張りの1日を待たずに、監査を足すかを調べるため。 */
+  readonly onMergedAuditEnabled: () => void;
 }): UpdateFactorySettings {
   return (input) => {
     const changes = validateFactorySettingsChanges(input);
@@ -77,6 +82,7 @@ export function createUpdateFactorySettings(deps: {
     ) {
       deps.onPullRequestReviewChanged();
     }
+    if (value.mergedAudit && !before.mergedAudit) deps.onMergedAuditEnabled();
     return { ok: true, value };
   };
 }

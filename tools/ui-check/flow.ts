@@ -1560,6 +1560,40 @@ async function waitForImprovementProposal(baseUrl: string): Promise<string> {
   }
 }
 
+/**
+ * マージされた PR を見直すために、ファクトリーが足した、監査の項目を、待って返す。
+ *
+ * 足すのは、設定の「マージした PR の監査」を入れた直後の回である。見本の流れでマージされた PR が、元になる。
+ * 見本の流れは、監査の項目を足さない。ファクトリーが、本物の流れで足した項目を読む。
+ *
+ * @returns 監査の項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても足されなければ、読んだ項目を添えた `Error`。監査が1つでも、待機中でも、調査の種別でもなければ、その値を添えた `Error`。
+ */
+async function waitForAudit(baseUrl: string): Promise<string> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(baseUrl, "GET", "api/work-items");
+    const audits = proposalItemsSchema
+      .parse(await response.json())
+      .items.filter((item) => item.source === "audit");
+    const [audit, ...others] = audits;
+    if (audit !== undefined) {
+      if (others.length > 0 || audit.status !== "todo") {
+        throw new Error(
+          `Expected one audit that is waiting, got ${JSON.stringify(audits)}`,
+        );
+      }
+      return audit.id;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the audit to be added`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
 const issueCloseSchema = z.object({ issueClose: z.string().nullable() });
 
 /**
@@ -2208,6 +2242,13 @@ export async function seedAndRun(input: {
   // 足すのは保留の項目なので、自動進行が切れていても、入っていても、始まらない。最後に足す不具合の項目より先なので、その番号が1つ後になる。
   const improvement = await waitForImprovementProposal(url);
 
+  // マージした PR の監査。設定を入れた直後の回が、完了した `merged` の PR を、調査の項目として足す。マージの後の CI の結果は、もう決まっている。
+  // 偽の claude は、監査の題に、重さ付きの指摘を2件持つ報告を返す。自動進行を入れた後に、止められるまで動く `running` より先に着手させるため、列の先頭へ動かす。
+  // 設定は、入れたまま残す。設定の画面(`/settings/github`)の行が、入った形で写る。
+  await send(url, "PATCH", "api/factory/settings", { mergedAudit: true });
+  const audit = await waitForAudit(url);
+  await send(url, "POST", `api/work-items/${audit}/move`, { afterId: null });
+
   // 閉じた PR の回に、閉じた理由を付ける。状況のタブで、選んだ見た目を撮るため。
   const closedRunId = await pullRequestRunIdOf(url, closed);
   await send(url, "PATCH", `api/work-items/${closed}/runs/${closedRunId}`, {
@@ -2267,6 +2308,7 @@ export async function seedAndRun(input: {
     { label: "held item", id: held, status: "on_hold" },
     { label: "item added through MCP", id: mcpItem, status: "on_hold" },
     { label: "improvement proposal", id: improvement, status: "on_hold" },
+    { label: "audit", id: audit, status: "reported" },
     {
       label: "running item",
       id: running,
@@ -2360,6 +2402,7 @@ export async function seedAndRun(input: {
       closedItem: closed,
       mcpItem,
       improvementItem: improvement,
+      auditItem: audit,
       issueItem: issueItems.decided,
       issueUndecidedItem: issueItems.undecided,
       issueClosedItem: issueItems.closed,
