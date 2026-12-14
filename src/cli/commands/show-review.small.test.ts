@@ -626,6 +626,79 @@ describe("afkctl show of a review whose result is withheld", () => {
   });
 });
 
+describe("afkctl show --json of a run with a review before its pull request", () => {
+  const PRE: Run["prePrReviews"][number] = {
+    headSha: "a".repeat(40),
+    outcome: "reviewed",
+    reason: null,
+    report: { ...REPORT, summary: "SECRET summary" },
+    costUsd: 0.5,
+    activeMs: 1000,
+    createdAt: "2026-12-04T09:10:00.000Z",
+  };
+  const routes = () => routesOf({}, { prePrReviews: [PRE] });
+
+  test("leaves the report out of the JSON when the output is not a terminal", async () => {
+    const result = await cli(["show", "16", "--json"], routes());
+
+    expect(result.stdout).not.toContain("SECRET");
+  });
+
+  test("keeps the outcome and the cost in the JSON when the output is not a terminal", async () => {
+    const result = await cli(["show", "16", "--json"], routes());
+
+    expect(JSON.parse(result.stdout).runs[0].prePrReviews).toEqual([
+      { ...PRE, report: null },
+    ]);
+  });
+
+  test("tells that the result is withheld", async () => {
+    const result = await cli(["show", "16", "--json"], routes());
+
+    expect(JSON.parse(result.stdout).reviewResultWithheld).toBe(true);
+  });
+
+  test("does not mark the JSON when the review has no report to withhold", async () => {
+    const result = await cli(
+      ["show", "16", "--json"],
+      routesOf(
+        {},
+        {
+          prePrReviews: [
+            { ...PRE, outcome: "skipped", reason: "empty_diff", report: null },
+          ],
+        },
+      ),
+    );
+
+    expect(JSON.parse(result.stdout).reviewResultWithheld).toBeUndefined();
+  });
+
+  test("keeps the report in the JSON when it is asked for", async () => {
+    const result = await cli(["show", "16", "--json", "--result"], routes());
+
+    expect(
+      JSON.parse(result.stdout).runs[0].prePrReviews[0].report.summary,
+    ).toBe("SECRET summary");
+  });
+
+  test("keeps the report in the JSON on a terminal", async () => {
+    const result = await cli(["show", "16", "--json"], routes(), {
+      outIsTty: true,
+    });
+
+    expect(
+      JSON.parse(result.stdout).runs[0].prePrReviews[0].report.summary,
+    ).toBe("SECRET summary");
+  });
+
+  test("does not print the text of the report in the text output", async () => {
+    const result = await cli(["show", "16", "--result"], routes());
+
+    expect(result.stdout).not.toContain("SECRET");
+  });
+});
+
 describe("afkctl show of a review that did not run the code", () => {
   const STOPPED: NonNullable<Run["reviewReport"]> = {
     ...REPORT,
