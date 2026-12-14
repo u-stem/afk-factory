@@ -218,6 +218,16 @@ describe("createReadAuditor", () => {
       ).toEqual(OUTSIDE);
     });
 
+    test("ignores an allowed file whose place cannot be decided, and still counts another read as outside", () => {
+      const auditor = newAuditor(work, [join(folder, "loop", "x")]);
+      auditor.observe(
+        call("Read", { file_path: join(outside, "other.txt") }, "call-loop"),
+      );
+      auditor.observe(answer("call-loop"));
+
+      expect(auditor.result()).toEqual(OUTSIDE);
+    });
+
     test("still counts a search of the folder of that file as outside", () => {
       expect(auditAllowed("Grep", { pattern: "x", path: outside })).toEqual(
         OUTSIDE,
