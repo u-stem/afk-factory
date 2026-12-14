@@ -44,12 +44,6 @@ describe("FLOW_PATTERNS", () => {
 
     expect(declared).toEqual(stages);
   });
-
-  test("has no gate in any pattern yet", () => {
-    expect(
-      Object.values(FLOW_PATTERNS).map((definition) => definition.gates),
-    ).toEqual([[], [], [], []]);
-  });
 });
 
 describe("STAGE_PARTS", () => {

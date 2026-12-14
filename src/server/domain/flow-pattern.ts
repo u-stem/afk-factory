@@ -38,22 +38,13 @@ export const STAGE_PARTS = {
 
 export type StagePart = keyof typeof STAGE_PARTS;
 
-/**
- * 工程と工程の間の、人の確認。`after` の部品が終わった後で、人の確認を待つ。
- *
- * 今は、どのパターンも持たない。
- */
-type Gate = { readonly after: StagePart };
-
 type PatternDefinition = {
   /** 工程の部品を、通る順に並べたもの。 */
   readonly stages: readonly StagePart[];
-  /** 人の確認を待つ位置。 */
-  readonly gates: readonly Gate[];
 };
 
 /**
- * パターン。工程の部品の並びと、人の確認の位置を決める。
+ * パターン。工程の部品の並びを決める。
  *
  * 作業項目の種別が選ぶのは、パターンの既定である(`defaultPatternOf`)。種別とパターンは、別の概念である。
  * 種別はブランチの名前の区切りなど、変更の性質を表す。パターンは、実行が通る工程を表す。
@@ -64,19 +55,15 @@ type PatternDefinition = {
 export const FLOW_PATTERNS = {
   implementation: {
     stages: ["prepare", "implement", "verify", "pre_pr_review", "publish"],
-    gates: [],
   },
   setup: {
     stages: ["prepare", "implement", "verify", "publish"],
-    gates: [],
   },
   investigation: {
     stages: ["prepare", "investigate", "report"],
-    gates: [],
   },
   review: {
     stages: ["prepare", "review", "report"],
-    gates: [],
   },
 } as const satisfies Record<string, PatternDefinition>;
 

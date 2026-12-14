@@ -20,13 +20,13 @@ export const STAGE_PARTS = {
   { readonly phases: readonly [RunPhase, ...RunPhase[]] }
 >;
 
-type StagePart = keyof typeof STAGE_PARTS;
+/** 工程の部品の名前。 */
+export type StagePart = keyof typeof STAGE_PARTS;
 
 /**
  * パターンごとの、工程の部品の並び。
  *
  * サーバーの `FLOW_PATTERNS` の `stages`(src/server/domain/flow-pattern.ts)と同じ値である。
- * 人の確認の位置(`gates`)は、画面が読まないので、写さない。
  */
 export const FLOW_PATTERN_STAGES = {
   implementation: [
