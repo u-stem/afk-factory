@@ -1,14 +1,15 @@
 import {
   and,
   asc,
-  desc,
   eq,
   gte,
   isNotNull,
   isNull,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
+import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type {
   MergeProblem,
@@ -70,6 +71,12 @@ function problemOf(row: ProblemRow | undefined): MergeProblem | null {
       };
 }
 
+// 作業項目の、マージのコミットを持つ、いちばん新しい実行の ID。
+// 問題を探す3つの読み(一覧、詳細、確認済みにする操作)が、同じ実行を指すよう、この1つの決めを使う。
+function latestMergeRunId(workItemId: SQL | AnySQLiteColumn): SQL {
+  return sql`(select r.id from runs r where r.work_item_id = ${workItemId} and r.merge_commit_sha is not null order by r.started_at desc, r.id desc limit 1)`;
+}
+
 // 作業項目の、マージのコミットを持つ、いちばん新しい実行。
 function latestMergeOf(
   source: Pick<AppDatabase, "select">,
@@ -78,9 +85,7 @@ function latestMergeOf(
   return source
     .select(PROBLEM_COLUMNS)
     .from(runs)
-    .where(and(eq(runs.workItemId, workItemId), isNotNull(runs.mergeCommitSha)))
-    .orderBy(desc(runs.startedAt), desc(runs.id))
-    .limit(1)
+    .where(eq(runs.id, latestMergeRunId(sql`${workItemId}`)))
     .get();
 }
 
@@ -169,7 +174,8 @@ export function createSqlitePostMergeWatchStore(
           .innerJoin(workItems, eq(workItems.id, runs.workItemId))
           .where(
             and(
-              isNotNull(runs.mergeCommitSha),
+              // 作業項目ごとに、マージのコミットを持つ、いちばん新しい実行だけを見る(`findProblem` と同じ決め)。
+              eq(runs.id, latestMergeRunId(runs.workItemId)),
               isNull(runs.postMergeSeenAt),
               isNull(workItems.deletedAt),
               or(eq(runs.postMergeCi, "failed"), isNotNull(runs.revertedAt)),

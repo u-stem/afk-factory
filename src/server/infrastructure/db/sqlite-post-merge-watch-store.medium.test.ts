@@ -602,3 +602,87 @@ describe("markProblemSeen", () => {
     ).toBe(false);
   });
 });
+
+describe("an item with two runs that have a merge commit", () => {
+  const LATER = new Date("2026-12-03T00:00:00.000Z");
+  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+
+  // 作業項目 `item-run-old` に、あとから始めた2つ目の実行を足す。どちらも、マージのコミットを持つ。
+  function addTwoRuns(results: {
+    old: { postMergeCi?: string; revertedAt?: Date };
+    newer: { postMergeCi?: string; revertedAt?: Date };
+  }) {
+    addMerge("run-old", { merged: MERGED_AT, results: results.old });
+    const repository = createSqliteRunRepository(db);
+    repository.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-new",
+      workItemId: "item-run-old",
+      attempt: 2,
+      repository: "acme/web",
+      branch: "feature/afk-run-new",
+      startedAt: LATER,
+    });
+    repository.update("run-new", { prNumber: 8, mergeCommitSha: SHA });
+    db.update(runs).set(results.newer).where(eq(runs.id, "run-new")).run();
+  }
+
+  test("lists no problem when only the older run has one", () => {
+    addTwoRuns({
+      old: { postMergeCi: "failed" },
+      newer: { postMergeCi: "passed" },
+    });
+
+    expect(createSqlitePostMergeWatchStore(db).listUnseenProblems()).toEqual(
+      [],
+    );
+  });
+
+  test("finds no problem of the item when only the older run has one", () => {
+    addTwoRuns({
+      old: { postMergeCi: "failed" },
+      newer: { postMergeCi: "passed" },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).findProblem("item-run-old"),
+    ).toBeNull();
+  });
+
+  test("lists the problem of the newer run when only it has one", () => {
+    addTwoRuns({
+      old: { postMergeCi: "passed" },
+      newer: { revertedAt: FOUND_AT },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db)
+        .listUnseenProblems()
+        .map((found) => [found.runId, found.problem]),
+    ).toEqual([["run-new", "reverted"]]);
+  });
+
+  test("finds the problem of the newer run when only it has one", () => {
+    addTwoRuns({
+      old: { postMergeCi: "passed" },
+      newer: { revertedAt: FOUND_AT },
+    });
+
+    expect(
+      createSqlitePostMergeWatchStore(db).findProblem("item-run-old")?.runId,
+    ).toBe("run-new");
+  });
+
+  test("marks the problem of the newer run as seen", () => {
+    addTwoRuns({
+      old: { postMergeCi: "passed" },
+      newer: { revertedAt: FOUND_AT },
+    });
+    const store = createSqlitePostMergeWatchStore(db);
+
+    store.markProblemSeen("item-run-old", "reverted", FOUND_AT);
+
+    expect(store.listUnseenProblems()).toEqual([]);
+  });
+});
