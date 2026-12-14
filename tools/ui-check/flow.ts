@@ -53,6 +53,10 @@ import {
 // API の1回の呼び出しを諦めるまでの時間。サーバーが止まっても、ui-check が止まらずに失敗にする。
 const REQUEST_TIMEOUT_MS = 12_000;
 
+// 本文に書いた指摘への返信の、枠の2行目。`github-reply.ts` の `FINDING_ANSWERS_LINE` と同じ文である。
+// knip は `tools/ui-check/` を入口に数えないので、src の定数を export して使えない。
+const FINDING_ANSWERS_LINE = "レビューの本文に書いた指摘に答えます。";
+
 // 状態が揃うのを待つ間に、一覧を読み直す間隔と、1つの待ちを諦めるまでの時間。
 const POLL_INTERVAL_MS = 500;
 const WAIT_LIMIT_MS = 120_000;
@@ -1139,17 +1143,19 @@ async function followFixOfFindings(
 }
 
 /**
- * 渡した指摘への返信が、レビューのスレッドに書かれ、解決されるのを待ち、書かれたものを確かめる。
+ * 渡した指摘への返信が、書かれ、スレッドが解決されるのを待ち、書かれたものを確かめる。
  *
  * 見張りの回とは別に、返信の投稿が、修正の実行が終わった直後に流す。投稿の途中で止めると、結果が分からない記録が残り、撮る画面が変わるため、待つ。
- * - 差分の行への指摘の2件は、返信が書かれ(`posted`)、スレッドが解決される(`resolved`)
- * - PR 全体への指摘の1件は、スレッドを持たないので、返信の記録を持たない
- * - 偽の gh が受けた書き込みは、2件の返信と、2つのスレッドの解決である。返信は見えない印で始まり、自動の返信の1行で終わり、引用の行を持たない
+ * - 差分の行への指摘の2件は、返信がスレッドに書かれ(`posted`)、スレッドが解決される(`resolved`)
+ * - PR 全体への指摘の1件は、スレッドを持たないので、返信が PR の会話のコメントに書かれ(`posted`)、スレッドの解決の記録を持たない(`none`)
+ * - 偽の gh が受けた書き込みは、スレッドへの2件の返信と、会話への1件のコメントと、2つのスレッドの解決である
+ *   - どの書き込みも、見えない印で始まり、自動の返信の1行で終わり、引用の行を持たない
+ *   - 会話のコメントは、本文に書いた指摘への答えの枠の行(`FINDING_ANSWERS_LINE`)を持つ
  *
  * @param originId 指摘を直した元の項目。
  * @throws `INTAKE_WAIT_LIMIT_MS` を過ぎても揃わなければ、`Error`。
  */
-async function waitForFindingThreads(
+async function waitForFindingAnswers(
   baseUrl: string,
   fakes: Fakes,
   originId: string,
@@ -1165,13 +1171,13 @@ async function waitForFindingThreads(
             ],
       ),
     );
-  const expected = ["none:none", "posted:resolved", "posted:resolved"];
+  const expected = ["posted:none", "posted:resolved", "posted:resolved"];
   for (;;) {
     const actual = (await summarize()).toSorted();
     if (JSON.stringify(actual) === JSON.stringify(expected)) break;
     if (performance.now() > deadline) {
       throw new Error(
-        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the threads of the findings to be answered: ${JSON.stringify(actual)}`,
+        `Timed out after ${INTAKE_WAIT_LIMIT_MS} ms waiting for the findings to be answered: ${JSON.stringify(actual)}`,
       );
     }
     await Bun.sleep(POLL_INTERVAL_MS);
@@ -1181,31 +1187,35 @@ async function waitForFindingThreads(
       .split("\n")
       .filter((line) => line !== "")
       .map((line): unknown => JSON.parse(line));
-  // 指摘への返信は、置き場の記録の最後の2件である。前の見本の返信は、その前にある。
-  const mine = (await lines("posted.jsonl"))
-    .flatMap(
+  const written = await lines("posted.jsonl");
+  const bodiesOf = (kind: "thread_reply" | "add_comment") =>
+    written.flatMap(
       (line) =>
-        z
-          .object({ kind: z.literal("thread_reply"), body: z.string() })
-          .safeParse(line).data?.body ?? [],
-    )
-    .slice(-2);
+        z.object({ kind: z.literal(kind), body: z.string() }).safeParse(line)
+          .data?.body ?? [],
+    );
+  // スレッドへの返信は、置き場の記録の最後の2件である。前の見本の返信は、その前にある。
+  const inThreads = bodiesOf("thread_reply").slice(-2);
+  // 会話へのコメントは、前の見本のものと、答えの枠の行で見分ける。
+  const inConversation = bodiesOf("add_comment").filter((body) =>
+    body.includes(`\n${FINDING_ANSWERS_LINE}\n`),
+  );
   const resolved = await lines("resolved-threads.jsonl");
+  const isFactoryReply = (body: string) =>
+    body.startsWith(`${FACTORY_POST_MARKER}\n`) &&
+    body.endsWith(`\n\n${REPLY_FOOTER}`) &&
+    !body
+      .split("\n")
+      .slice(1, -1)
+      .some((line) => line.startsWith(">"));
   if (
     resolved.length !== 2 ||
-    mine.length !== 2 ||
-    mine.some(
-      (body) =>
-        !body.startsWith(`${FACTORY_POST_MARKER}\n`) ||
-        !body.endsWith(`\n\n${REPLY_FOOTER}`) ||
-        body
-          .split("\n")
-          .slice(1, -1)
-          .some((line) => line.startsWith(">")),
-    )
+    inThreads.length !== 2 ||
+    inConversation.length !== 1 ||
+    ![...inThreads, ...inConversation].every(isFactoryReply)
   ) {
     throw new Error(
-      `Expected 2 replies in the threads and 2 resolved threads, got ${JSON.stringify({ bodies: mine, resolved })}`,
+      `Expected 2 replies in the threads, 1 comment in the conversation and 2 resolved threads, got ${JSON.stringify({ inThreads, inConversation, resolved })}`,
     );
   }
 }
@@ -2062,7 +2072,7 @@ export async function seedAndRun(input: {
     origin: review,
     review: reviewItems.findings,
   });
-  await waitForFindingThreads(url, input.fakes, review);
+  await waitForFindingAnswers(url, input.fakes, review);
   // 再レビューの見本は、「レビューの投稿」が入っている間に作る。返信で始めるのは、GitHub に送ったレビューだけである。
   const rereviewItems = await addRereviews(
     url,
