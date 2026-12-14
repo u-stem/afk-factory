@@ -542,6 +542,22 @@ function PullRequestProperty({
   );
 }
 
+// 「マージ後」の行の「確認済みにする」。値の下の箱(`BelowFieldReveal`)が出ていく間は、押しても何もしない。
+// 出ていく間のボタンは、フォーカスを持てないものとして扱われる(`cannotHoldFocus`)。押した後のフォーカスが、見出しへ移るため。
+// 箱が出ていく間の中身は、描き直されないので、出ていくことは、この部品が自分で読む。
+function PostMergeAckButton({ control }: { control: ActionControl }) {
+  const present = useIsPresent();
+  return (
+    <NoticeActionButton
+      control={control}
+      present={present}
+      pendingText="確認中"
+    >
+      {POST_MERGE_ACK_LABEL}
+    </NoticeActionButton>
+  );
+}
+
 // マージした PR の「マージ後」の行。CI の失敗か revert があるときだけ出す。成功、CI がないこと、まだ決まっていないことは、出さない。
 // 確認済みにするまでは、値の下に「確認済みにする」を置く。確認済みにした後も、行は残る。何が起きたかを、後から読めるようにするため。
 // 確認済みにした後に別の問題が増えると、ボタンが戻る。読み直しで出入りするので、行も、ボタンの箱も、高さごと動かす。
@@ -570,13 +586,7 @@ function PostMergeProperty({
           </span>
           <BelowFieldReveal show={!postMerge.seen}>
             <div className="pt-1 pb-1">
-              <NoticeActionButton
-                control={acknowledge}
-                present={!postMerge.seen}
-                pendingText="確認中"
-              >
-                {POST_MERGE_ACK_LABEL}
-              </NoticeActionButton>
+              <PostMergeAckButton control={acknowledge} />
             </div>
           </BelowFieldReveal>
         </RevealedProperty>
