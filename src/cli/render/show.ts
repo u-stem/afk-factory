@@ -499,6 +499,11 @@ function replyLines(
     const line = threadResolveLine(post);
     return line === null ? [] : [`  ${style.dim(line)}`];
   };
+  // レビューの指摘への答えは、結果の一部である。結果と同じく、端末でない出力には、頼まれたときだけ出す。
+  const isWithheldReply = (entry: Entry) =>
+    !showReview &&
+    entry.reply !== null &&
+    (entry.kind === "review_finding" || entry.finding !== null);
   return runs.flatMap((run) => {
     const request = run.changeRequest;
     if (
@@ -525,9 +530,8 @@ function replyLines(
             ? []
             : [
                 `  ${style.dim(REPLY_KIND_LABELS[entry.reply.kind])}`,
-                // レビューの指摘への答えは、結果の一部である。結果と同じく、端末でない出力には、頼まれたときだけ出す。
-                ...(entry.finding !== null && !showReview
-                  ? [`  ${style.dim(replyWithheldText(number))}`]
+                ...(isWithheldReply(entry)
+                  ? []
                   : bordered(entry.reply.body, "内容はありません。", env)),
                 ...(entry.reply.post === null
                   ? []
@@ -537,6 +541,9 @@ function replyLines(
                     ]),
               ]),
         ]),
+        ...(request.entries.some(isWithheldReply)
+          ? ["", `  ${style.dim(replyWithheldText(number))}`]
+          : []),
         ...(request.notice === null
           ? []
           : ["", postText(request.notice, "notice")]),

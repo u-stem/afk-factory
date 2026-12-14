@@ -83,46 +83,42 @@ const PRE: Run["prePrReviews"][number] = {
   createdAt: "2026-12-04T09:10:00.000Z",
 };
 
-function routes() {
+const DETAIL = detail({
+  id: ITEM.id,
+  number: 16,
+  title: ITEM.title,
+  kind: "review",
+  status: "reported",
+  changeRequest: {
+    entries: [...ENTRIES],
+    requestedAt: "2026-12-04T00:45:00.000Z",
+    willStart: true,
+    findingHold: null,
+  },
+});
+
+const RUN = run({
+  phase: "reporting",
+  reviewReport: REPORT,
+  report: INVESTIGATION,
+  findingFixes: [{ index: 0, status: "declined", reply: "MARK-fix-reply" }],
+  prePrReviews: [PRE],
+  changeRequest: {
+    entries: [...ENTRIES],
+    requestedAt: "2026-12-04T00:45:00.000Z",
+    notice: null,
+  },
+});
+
+function routes(runs: readonly Run[] = [RUN]) {
   return {
     "GET /api/work-items": json({
       items: [ITEM],
       doneCount: 0,
       doneCountByProduct: {},
     }),
-    [`GET /api/work-items/${ITEM.id}`]: json(
-      detail({
-        id: ITEM.id,
-        number: 16,
-        title: ITEM.title,
-        kind: "review",
-        status: "reported",
-        changeRequest: {
-          entries: [...ENTRIES],
-          requestedAt: "2026-12-04T00:45:00.000Z",
-          willStart: true,
-          findingHold: null,
-        },
-      }),
-    ),
-    [`GET /api/work-items/${ITEM.id}/runs`]: json({
-      items: [
-        run({
-          phase: "reporting",
-          reviewReport: REPORT,
-          report: INVESTIGATION,
-          findingFixes: [
-            { index: 0, status: "declined", reply: "MARK-fix-reply" },
-          ],
-          prePrReviews: [PRE],
-          changeRequest: {
-            entries: [...ENTRIES],
-            requestedAt: "2026-12-04T00:45:00.000Z",
-            notice: null,
-          },
-        }),
-      ],
-    }),
+    [`GET /api/work-items/${ITEM.id}`]: json(DETAIL),
+    [`GET /api/work-items/${ITEM.id}/runs`]: json({ items: runs }),
     "GET /api/products": json({ items: [] }),
     "GET /api/work-items/done?limit=1000": json({ items: [], hasMore: false }),
   };
@@ -191,6 +187,61 @@ describe("afkctl show outside a terminal", () => {
     expect(result.stdout).toContain(
       "  答えは端末でないため出していません。端末で afkctl show 16 を開いて読んでください\n",
     );
+  });
+});
+
+describe("afkctl show outside a terminal with two answers to findings", () => {
+  test("tells once that the answers were not printed", async () => {
+    const entries = [...ENTRIES, { ...ENTRIES[0], id: "e-2" }];
+    const result = await cli(
+      ["show", "16"],
+      routes([
+        run({
+          changeRequest: {
+            entries,
+            requestedAt: "2026-12-04T00:45:00.000Z",
+            notice: null,
+          },
+        }),
+      ]),
+    );
+
+    expect(result.stdout.split("答えは端末でないため").length - 1).toBe(1);
+  });
+});
+
+describe("afkctl show outside a terminal with an answer to an entry that has a finding record", () => {
+  test("does not print the answer although the kind is not the finding kind", async () => {
+    const result = await cli(
+      ["show", "16"],
+      routes([
+        run({
+          changeRequest: {
+            entries: [{ ...ENTRIES[0], kind: "review_comment" }],
+            requestedAt: "2026-12-04T00:45:00.000Z",
+            notice: null,
+          },
+        }),
+      ]),
+    );
+
+    expect(result.stdout).not.toContain("MARK-entry-reply");
+  });
+});
+
+describe("afkctl show --json on a terminal or with --result, as it is", () => {
+  test("prints the item and the runs as they are on a terminal", async () => {
+    const result = await cli(["show", "16", "--json"], routes(), {
+      outIsTty: true,
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual({ item: DETAIL, runs: [RUN] });
+  });
+
+  test("prints the item and the runs as they are with --result", async () => {
+    const result = await cli(["show", "16", "--json", "--result"], routes());
+
+    expect(JSON.parse(result.stdout)).toEqual({ item: DETAIL, runs: [RUN] });
   });
 });
 

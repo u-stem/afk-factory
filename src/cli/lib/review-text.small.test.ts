@@ -158,6 +158,22 @@ describe("withoutReviewText", () => {
     expect(runOf(result).changeRequest).toBeNull();
   });
 
+  test("empties the body of an entry of the finding kind that has no finding record", () => {
+    const result = withoutReviewText({
+      item: detail({
+        changeRequest: {
+          entries: [{ ...FINDING_ENTRY, finding: null }],
+          requestedAt: REQUESTED_AT,
+          willStart: true,
+          findingHold: null,
+        },
+      }),
+      runs: [],
+    });
+
+    expect(result.item.changeRequest?.entries[0]?.body).toBe("");
+  });
+
   test("keeps a finding entry that has no reply without one", () => {
     const result = withoutReviewText({
       item: detail({

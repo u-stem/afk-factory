@@ -11,6 +11,8 @@ import type { Run, WorkItemDetail } from "@/shared/api-types";
 // MCP の入口の結果(`mcp-results.ts`)に出ない項目は、下の表のどれかに入れる。入れ忘れると、型検査が通らない。
 // MCP の入口に出る項目は、エージェントが書いた文を含まない作りなので、表に入れない。
 // `shown` の項目に、エージェントの文を含むものがあるときは、出す理由を `why` に書く。
+// 型検査が確かめるのは、最上位の項目の名前だけである。
+// API と MCP の入口が、どちらも持つ項目の中にある文(たとえば `prePrReviews` の中)は、人が確かめる。
 
 /** 項目の扱い。`withheld` は、端末でなく `--result` もないとき、文を外す。`shown` は、そのまま出す。 */
 type TextClass = {
@@ -56,17 +58,15 @@ export const RUN_TEXT: Readonly<
     why: "The reason and the answer that a fix run wrote for a finding of the review result.",
   },
   fixRereview: { kind: "shown", why: FACTORY },
-  inputRequest: {
-    kind: "shown",
-    why: `The stop that waits for input, with the last message of the agent. ${SHOWN_BY_DESIGN}`,
-  },
+  // 実行の止まりは、ID、状態、行き先と、最後の文があるかだけを持つ。文は、作業項目の `inputRequest` にある。
+  inputRequest: { kind: "shown", why: FACTORY },
   continuesInputRequest: {
     kind: "shown",
     why: `The note that a person gave to continue a stop. ${SHOWN_BY_DESIGN}`,
   },
   changeRequest: {
     kind: "withheld",
-    why: "The body of a finding of the review result, and the reply that a fix run wrote to it. The requests and replies of people stay.",
+    why: "The body of a finding of the review result, and the answer that a fix run wrote to it. The requests that people wrote, and the answer that a fix run wrote to them, stay (docs/guide/safety.md).",
   },
 };
 
@@ -89,7 +89,7 @@ export const DETAIL_TEXT: Readonly<
 > = {
   changeRequest: {
     kind: "withheld",
-    why: "The body of a finding of the review result. The requests of people stay.",
+    why: "The body of a finding of the review result. The requests that people wrote stay (docs/guide/safety.md).",
   },
   commentIntake: { kind: "shown", why: FACTORY },
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
@@ -112,9 +112,9 @@ export const DETAIL_TEXT: Readonly<
 };
 
 // 指摘の依頼の中身は、本文と、それへの答えの文を空にする。題は、「見出しだけを出す」と決めてあるので、残す(docs/factory/pipeline.md の「中身」)。
-// 人が書いた依頼と、その答えは、残す。
+// 人が書いた依頼と、修正の実行がそれに書いた答えは、残す(docs/guide/safety.md)。
 function withoutFindingText(entry: Entry): Entry {
-  if (entry.finding === null) return entry;
+  if (entry.kind !== "review_finding" && entry.finding === null) return entry;
   return {
     ...entry,
     body: "",

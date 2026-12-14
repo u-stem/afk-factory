@@ -27,7 +27,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     return printJson(context, {
       ...visible,
       // 何かを外したときだけ、外したことを伝える。
-      ...(Bun.deepEquals(shown, visible, true)
+      ...(showReview || Bun.deepEquals(shown, visible, true)
         ? {}
         : { reviewResultWithheld: true }),
     });
