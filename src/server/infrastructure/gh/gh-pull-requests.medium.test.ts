@@ -1130,6 +1130,39 @@ describe("rewriteBody", () => {
       }),
     ).toEqual({ ok: false, detail });
   });
+
+  test("reports an edit that did not finish in time as unconfirmed", async () => {
+    const gh = fakeGh(
+      `${VIEW_BODY}\nif [ "$ACTION" = edit ]; then exec sleep 5; fi`,
+    );
+
+    expect(
+      await host({ command: gh, timeoutMs: 1000 }).rewriteBody({
+        fullName: FULL_NAME,
+        number: 42,
+        rewrite,
+      }),
+    ).toEqual({
+      ok: false,
+      detail: "gh pr edit could not run or did not finish",
+      unconfirmed: true,
+    });
+  });
+
+  test("does not report a view that did not finish in time as unconfirmed", async () => {
+    const gh = fakeGh(`if [ "$ACTION" = view ]; then exec sleep 5; fi`);
+
+    expect(
+      await host({ command: gh, timeoutMs: 1000 }).rewriteBody({
+        fullName: FULL_NAME,
+        number: 42,
+        rewrite,
+      }),
+    ).toEqual({
+      ok: false,
+      detail: "gh pr view could not run or did not finish",
+    });
+  });
 });
 
 describe("state", () => {

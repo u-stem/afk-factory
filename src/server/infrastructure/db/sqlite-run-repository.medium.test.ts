@@ -1397,17 +1397,17 @@ describe("lastPushedSha", () => {
   });
 });
 
-describe("lastPrBody", () => {
+describe("prBodies", () => {
   test("returns the body that the run which created the pull request wrote", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
     addSucceededRun("run-1", "item-a");
     repository.update("run-1", { prBody: "first body" });
 
-    expect(repository.lastPrBody("run-1")).toBe("first body");
+    expect(repository.prBodies("run-1")).toEqual(["first body"]);
   });
 
-  test("returns the body of the latest revision run that wrote one", () => {
+  test("returns the bodies of the pull request, the newest first", () => {
     addWorkItem("item-a");
     const repository = createSqliteRunRepository(db);
     addSucceededRun("run-1", "item-a");
@@ -1417,7 +1417,7 @@ describe("lastPrBody", () => {
     });
     repository.update("run-2", { prBody: "second body" });
 
-    expect(repository.lastPrBody("run-1")).toBe("second body");
+    expect(repository.prBodies("run-1")).toEqual(["second body", "first body"]);
   });
 
   test("skips a later revision run that wrote no body", () => {
@@ -1429,7 +1429,21 @@ describe("lastPrBody", () => {
       startedAt: new Date(STARTED_AT.getTime() + 1000),
     });
 
-    expect(repository.lastPrBody("run-1")).toBe("first body");
+    expect(repository.prBodies("run-1")).toEqual(["first body"]);
+  });
+
+  test("skips a body that the run cleared", () => {
+    addWorkItem("item-a");
+    const repository = createSqliteRunRepository(db);
+    addSucceededRun("run-1", "item-a");
+    repository.update("run-1", { prBody: "first body" });
+    addRevisionRun("run-2", "item-a", "run-1", {
+      startedAt: new Date(STARTED_AT.getTime() + 1000),
+    });
+    repository.update("run-2", { prBody: "second body" });
+    repository.update("run-2", { prBody: null });
+
+    expect(repository.prBodies("run-1")).toEqual(["first body"]);
   });
 
   test("does not read the body of another pull request of the same item", () => {
@@ -1445,14 +1459,14 @@ describe("lastPrBody", () => {
     );
     repository.update("run-3", { prBody: "other body" });
 
-    expect(repository.lastPrBody("run-1")).toBeNull();
+    expect(repository.prBodies("run-1")).toEqual([]);
   });
 
-  test("returns null when no run wrote a body", () => {
+  test("returns nothing when no run wrote a body", () => {
     addWorkItem("item-a");
     addSucceededRun("run-1", "item-a");
 
-    expect(createSqliteRunRepository(db).lastPrBody("run-1")).toBeNull();
+    expect(createSqliteRunRepository(db).prBodies("run-1")).toEqual([]);
   });
 });
 

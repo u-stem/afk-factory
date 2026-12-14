@@ -99,7 +99,7 @@ function setUp(options: Options = {}) {
           return true;
         },
         lastPushedSha: () => null,
-        lastPrBody: () => null,
+        prBodies: () => [],
         targetShas: () => [],
         listByWorkItem: () => [],
       },

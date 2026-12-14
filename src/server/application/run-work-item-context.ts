@@ -67,7 +67,7 @@ export type RunWorkItemDeps = {
     | "findById"
     | "update"
     | "lastPushedSha"
-    | "lastPrBody"
+    | "prBodies"
     | "targetShas"
     | "listByWorkItem"
   >;

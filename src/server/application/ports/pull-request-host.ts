@@ -118,16 +118,23 @@ export interface PullRequestHost {
    *
    * 題は変えない。今の本文のどこを残すかは、`rewrite` が決める。
    * 読んでから書くまでの間に、人が本文を変えると、その変更は失われる。
+   * 守る手段は、GitHub にない(本文の比べ書きができない)。
    *
    * @param input `fullName` はプルリクエストのあるリポジトリ、`number` はその番号。
    *   `rewrite` は、今の本文から新しい本文を作る関数。
    * @returns 置き換えたか。失敗なら、その理由を `detail` に持つ。成功のときの `detail` は空。
+   *   失敗のうち `unconfirmed` が真なのは、書く gh が終わりを返さなかったとき(時間切れ、止められた、動かせなかった)である。
+   *   GitHub が書いた後かもしれず、書いていないとは言えない。本文を読めなかったときと、gh が終わりを返して失敗したときは、持たない。
    */
   rewriteBody(input: {
     readonly fullName: string;
     readonly number: number;
     readonly rewrite: (body: string) => string;
-  }): Promise<{ readonly ok: boolean; readonly detail: string }>;
+  }): Promise<{
+    readonly ok: boolean;
+    readonly detail: string;
+    readonly unconfirmed?: boolean;
+  }>;
   /**
    * プルリクエストを閉じる。
    *

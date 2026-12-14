@@ -588,21 +588,24 @@ const CLOSING_WORD_RULE =
 /**
  * 修正の実行で、PR の本文のうち、エージェントが書いた部分を、どう頼むか。
  *
- * - `revise`: 書き直させる。`current` は、ファクトリーが最後に書いた文(控え)。`template` は PR のテンプレート。`base` は PR の基点のコミット
+ * - `revise`: 書き直させる。`current` は、ファクトリーが最後に書いた文(控え)。`template` は PR のテンプレート
  * - `keep`: 書き直させない。ファクトリーが書いた文の控えがない PR である
+ *
+ * 本文を頼む呼び出しには、道具がない。エージェントに差分を読ませず、今の本文と、エージェントが作業でしたことから書かせる。
+ * PR ぜんたいの変更の要約は、渡さない。`changeSummary` は、この呼び出しの後(公開の途中)で決まり、行の数と印の数だけで、パスを持たないため。
  */
 export type PrBodyAsk =
   | {
       readonly kind: "revise";
       readonly current: string;
       readonly template: string;
-      readonly base: string;
       readonly nextNonce: () => string;
     }
   | { readonly kind: "keep" };
 
 // 本文を書き直させるときの頼み。信頼しない文(今の本文とテンプレート)は、閉じられない区切りに入れて渡す。
-function prBodyLines(ask: PrBodyAsk): string[] {
+// `withReplies` は、答えと並べて頼むか。本文だけを頼むときは、答えの種別の頼みを省く。
+function prBodyLines(ask: PrBodyAsk, withReplies: boolean): string[] {
   if (ask.kind === "keep") {
     return [
       "この PR の本文は、今回は書き換えません。`prBody` は入れないでください。ファクトリーが前に書いた本文の控えがないためです。",
@@ -618,13 +621,19 @@ function prBodyLines(ask: PrBodyAsk): string[] {
   );
   return [
     "PR にコミットを足したので、PR の本文も今のコードに合わせます。PR の題は変わりません。",
-    "- PR の本文のうち、エージェントが書いた部分を、今の PR に合わせて書き直し、答えの `prBody` に入れてください。",
-    `- 本文は、PR ぜんたいの最終の差分(\`git diff ${ask.base}..HEAD\`)から書いてください。`,
+    withReplies
+      ? "- PR の本文のうち、エージェントが書いた部分を、今の PR に合わせて書き直し、答えの `prBody` に入れてください。"
+      : "- PR の本文のうち、エージェントが書いた部分を、今の PR に合わせて書き直し、`prBody` に入れてください。",
+    "- この呼び出しでは、ファイルもコマンドも使えません。本文は、今の本文と、あなたがこの作業でしたことと、実際に動かした確認から書いてください。",
     "- 修正の履歴は足さず、今の PR がどうなっているかだけを書いてください。",
     "- 今の本文を元にして、今も正しい文は残し、正しくない文は直すか消してください。",
     "- 本文が今も正しいときは、今の本文をそのまま入れてください。",
     "- テストや確かめたことは、あなたがこの実行で実際に動かしたものだけを書いてください。動かしていないものは、今の本文にあっても消してください。件数や範囲は、今の値に直してください。",
-    "- PR の本文が今のコードと合っていないという依頼や指摘は、`prBody` を入れて、`fix` と答えてください。",
+    ...(withReplies
+      ? [
+          "- PR の本文が今のコードと合っていないという依頼や指摘は、`prBody` を入れて、`fix` と答えてください。",
+        ]
+      : []),
     "- 本文は、下のテンプレートの見出しと、各欄のコメントに従って書いてください。",
     "- 検証の結果と拡張の記録は、ファクトリーが本文の末尾に足すので、書かなくてよいです。Issue を閉じる行も、ファクトリーが足します。",
     CLOSING_WORD_RULE,
@@ -664,7 +673,25 @@ export function entryRepliesPrompt(
     "- コミットを足していないときは、`fix` と答えないでください。",
     `- 答えの文は、修正依頼を出した人に向けて、日本語で書いてください。1件につき ${REPLY_BODY_MAX_LENGTH} 文字まで、全部で ${REPLIES_TOTAL_MAX_LENGTH} 文字までです。`,
     ...postMarkdownGuide("答えの文"),
-    ...(prBody === undefined ? [] : ["", ...prBodyLines(prBody)]),
+    ...(prBody === undefined ? [] : ["", ...prBodyLines(prBody, true)]),
+  ].join("\n");
+}
+
+/**
+ * PR の本文のうち、エージェントが書いた部分だけを、書き直すよう頼む文を作る。
+ *
+ * 修正依頼への答えを、もう保存してある実行(一時停止から再開した実行)が使う。道具を渡さずに、前のセッションで頼む。
+ * 頼む中身は、答えと並べて頼むとき(`entryRepliesPrompt`)と同じである。
+ *
+ * @param ask 書き直させるときの頼み。控えがある場合(`revise`)だけを渡す。
+ * @returns エージェントに渡す文。
+ */
+export function prBodyPrompt(
+  ask: Extract<PrBodyAsk, { kind: "revise" }>,
+): string {
+  return [
+    "作業は終わり、修正依頼への答えは、もう保存してあります。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    ...prBodyLines(ask, false),
   ].join("\n");
 }
 

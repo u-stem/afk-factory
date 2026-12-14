@@ -106,6 +106,15 @@ describe("ENTRY_REPLIES_FORMAT.parsePrBody", () => {
     expect(ENTRY_REPLIES_FORMAT.parsePrBody(value)).toBe("## Summary\n\nNew.");
   });
 
+  test("keeps the whitespace at the start of the body, and removes the whitespace at the end", () => {
+    expect(
+      ENTRY_REPLIES_FORMAT.parsePrBody({
+        replies: [],
+        prBody: "    indented first line\n\nText.\n\n",
+      }),
+    ).toBe("    indented first line\n\nText.");
+  });
+
   test("returns undefined when the body is missing", () => {
     expect(
       ENTRY_REPLIES_FORMAT.parsePrBody({ replies: [reply(1)] }),
@@ -132,6 +141,17 @@ describe("ENTRY_REPLIES_FORMAT.parsePrBody", () => {
     const value = { replies: [reply(1)], prBody: 3 };
 
     expect(ENTRY_REPLIES_FORMAT.parse(value, 1)).toHaveLength(1);
+  });
+});
+
+describe("ENTRY_REPLIES_FORMAT.prBodyJsonSchema", () => {
+  test("asks for the body alone, as a required string", () => {
+    const schema: unknown = JSON.parse(ENTRY_REPLIES_FORMAT.prBodyJsonSchema);
+
+    expect(schema).toMatchObject({
+      properties: { prBody: { type: "string" } },
+      required: ["prBody"],
+    });
   });
 });
 

@@ -520,7 +520,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
-      lastPrBody: () => null,
+      prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],
     },
@@ -830,6 +830,7 @@ function setUp(options: Options = {}) {
     // 実装の項目は、修正の実行ではないので、答えを書かせない。
     entryReplies: {
       jsonSchema: SCHEMA,
+      prBodyJsonSchema: SCHEMA,
       parse: () => undefined,
       parsePrBody: () => undefined,
     },

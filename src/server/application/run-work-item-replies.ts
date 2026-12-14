@@ -5,6 +5,7 @@ import {
 import {
   entryRepliesPrompt,
   type PrBodyAsk,
+  prBodyPrompt,
 } from "@/server/application/run-work-item-prompts";
 import { findTemplate } from "@/server/application/run-work-item-publish";
 import {
@@ -44,7 +45,7 @@ export type RepliesResult = {
   readonly prBody: string | undefined;
 };
 
-// 本文をどう頼むか。控えがあれば、テンプレートと PR の基点を添えて書き直させ、なければ書き換えないと伝える。頼まないとき(コミットを足していない)は undefined。
+// 本文をどう頼むか。控えがあれば、テンプレートを添えて書き直させ、なければ書き換えないと伝える。頼まないとき(コミットを足していない)は undefined。
 async function prBodyAsk(
   context: RunContext,
   body: { readonly current: string | null } | undefined,
@@ -55,9 +56,24 @@ async function prBodyAsk(
     kind: "revise",
     current: body.current,
     template: await findTemplate(context),
-    base: context.configSha,
     nextNonce: () => context.deps.ids.generate(),
   };
+}
+
+// 答えを保存済みの実行に、本文だけを書かせる。前のセッションを続ける。
+// セッションがなければ、新しいセッションで頼む。そのセッションは、今の本文とテンプレートだけを知っているので、本文は、今の本文に近い文になる。
+// 完了しなければ、答えを頼むときと同じく、その種類の `RunFailure` を投げる。形に沿わない答えは、本文なしとして扱う。
+async function askPrBodyAlone(
+  context: RunContext,
+  ask: Extract<PrBodyAsk, { kind: "revise" }>,
+): Promise<string | undefined> {
+  const { entryReplies } = context.deps;
+  const outcome = await context.session.answer(
+    prBodyPrompt(ask),
+    entryReplies.prBodyJsonSchema,
+    REPLYING_LAUNCH,
+  );
+  return entryReplies.parsePrBody(outcome.structuredOutput);
 }
 
 /**
@@ -69,13 +85,14 @@ async function prBodyAsk(
  * コミットがないときは、答えが決まらないので、`no_commits` の失敗にする。何も保存しない。
  * 衝突がもうなかった衝突の解消の依頼の中身には、エージェントの答えによらず、決まった文の `answer` を書く(`CONFLICT_GONE_REPLY_BODY`)。
  * 保存は、すべての中身を1つのトランザクションで書く。その後に実行が失敗しても、答えは残る。
- * すべての中身が答えを持っているとき(一時停止から再開した実行)は、頼まずに、保存した答えを返す。
+ * すべての中身が答えを持っているとき(一時停止から再開した実行)は、答えを頼まずに、保存した答えを返す。
+ * このとき、本文を頼む場合(コミットを足した実行で、控えがある)は、本文だけを1回頼む(`prBodyPrompt`)。
  *
  * @param context 準備を終えた修正の実行。
  * @param request 実行を始めた修正依頼。中身の並びが、答えの番号(1 から)になる。
  * @param committed この実行がコミットを足したか。形に沿った答えが得られないときの扱いを決める。
  * @param body コミットを足した実行が、PR の本文の書き直しを頼むときの、ファクトリーが前に書いた本文(`current`)。控えがなければ null で、頼まない。省くと、本文のことを頼まない。
- * @returns `kinds` は中身の並び順の、答えの種別。`prBody` は、エージェントが書き直した本文。頼まなかったとき、書かなかったとき、保存した答えを返したとき、形に沿った答えが得られなかったときは undefined。
+ * @returns `kinds` は中身の並び順の、答えの種別。`prBody` は、エージェントが書き直した本文。頼まなかったとき、書かなかったとき、形に沿った答えが得られなかったときは undefined。
  */
 export async function recordEntryReplies(
   context: RunContext,
@@ -88,10 +105,17 @@ export async function recordEntryReplies(
   const stored = entries.flatMap((entry) =>
     entry.reply === null ? [] : [entry.reply.kind],
   );
-  if (stored.length === entries.length) {
-    return { kinds: stored, prBody: undefined };
-  }
   const bodyAsk = await prBodyAsk(context, body);
+  if (stored.length === entries.length) {
+    // 答えは、もう保存してある。本文だけを頼む。
+    return {
+      kinds: stored,
+      prBody:
+        bodyAsk?.kind === "revise"
+          ? await askPrBodyAlone(context, bodyAsk)
+          : undefined,
+    };
+  }
   for (let ask = 0; ask < MAX_ASKS; ask += 1) {
     const outcome = await context.session.answer(
       entryRepliesPrompt(entries.length, ask > 0, bodyAsk),

@@ -252,7 +252,7 @@ function setUp(options: Options = {}) {
         return true;
       },
       lastPushedSha: () => null,
-      lastPrBody: () => null,
+      prBodies: () => [],
       listByWorkItem: () => [],
       targetShas: () => [],
     },
@@ -453,6 +453,7 @@ function setUp(options: Options = {}) {
     prText: { jsonSchema: "{}", parse: () => undefined },
     entryReplies: {
       jsonSchema: "{}",
+      prBodyJsonSchema: "{}",
       parse: () => undefined,
       parsePrBody: () => undefined,
     },

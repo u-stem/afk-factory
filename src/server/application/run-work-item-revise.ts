@@ -36,6 +36,7 @@ import {
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
+  type ProseNotice,
   scanForLeaks,
   scanMergeCommitObject,
   scanPrText,
@@ -675,12 +676,13 @@ export async function reviseWork(
     }
     throw error;
   }
-  // ファクトリーが前に書いた本文(控え)は、書き直させる前に引く。人が書き換えていないかの確かめにも、同じ値を使う。
-  const copy = context.deps.runs.lastPrBody(originRunId);
+  // ファクトリーが書いた本文(控え)は、書き直させる前に引く。人が書き換えていないかの確かめにも、同じ値を使う。
+  // 先頭が新しい控えで、エージェントに渡す今の本文になる。
+  const copies = context.deps.runs.prBodies(originRunId);
   const replied = await recordEntryReplies(context, requestOf(context), true, {
-    current: copy,
+    current: copies[0] ?? null,
   });
-  await publishRevision(context, verified, { copy, prBody: replied.prBody });
+  await publishRevision(context, verified, { copies, prBody: replied.prBody });
 }
 
 // 作業ツリーが手つかずか。コミットがないと分かった後に、コミットしていない変更がなく、ブランチの先頭が範囲の起点のままかを見る。
@@ -756,32 +758,49 @@ const NO_BODY_NOTE =
 const PROSE_EDITED_NOTE =
   "the pull request body was not updated: a person edited it after the factory wrote it";
 
+// 書き直した本文を使うか。使うなら、ファクトリーが書いた文(`copies`)と、閉じる語を包んだ新しい文(`prose`)を持つ。
+// 使わないなら、記録に書くわけ(`notice`)と、実行の失敗の詳細に残す文(`note`)を持つ。
+type ProseDecision =
+  | {
+      readonly kind: "use";
+      readonly copies: readonly string[];
+      readonly prose: string;
+    }
+  | {
+      readonly kind: "keep";
+      readonly notice: ProseNotice;
+      readonly note: string;
+    };
+
 // 書き直した本文を使うか決める。使うなら、走査にかけ、閉じる語を包んだ文を返す。
 // 使えない理由は、控えがない、エージェントが返さなかった、上限を超えた、の3つ。人が書き換えたかは、本文を読んだ後でないと分からないので、ここでは決めない。
 // 走査で見つかれば `leak_found`、走査できなければ `leak_scan_failed` で失敗にする。`enterCritical` より前なので、走査の間も一時停止と中止を受ける。
 async function readyProse(
   context: RunContext,
-  body: { readonly copy: string | null; readonly prBody: string | undefined },
-): Promise<{
-  readonly text:
-    { readonly stored: string; readonly prose: string } | undefined;
-  readonly notes: readonly string[];
-}> {
-  const { copy, prBody } = body;
-  if (copy === null) return { text: undefined, notes: [NO_COPY_NOTE] };
-  if (prBody === undefined) return { text: undefined, notes: [NO_BODY_NOTE] };
+  body: {
+    readonly copies: readonly string[];
+    readonly prBody: string | undefined;
+  },
+): Promise<ProseDecision> {
+  const { copies, prBody } = body;
+  if (copies.length === 0) {
+    return { kind: "keep", notice: "no_copy", note: NO_COPY_NOTE };
+  }
+  if (prBody === undefined) {
+    return { kind: "keep", notice: "no_body", note: NO_BODY_NOTE };
+  }
   if (prBody.length > PR_BODY_MAX_LENGTH) {
     return {
-      text: undefined,
-      notes: [
-        `the pull request body was not updated: the new body is ${prBody.length} characters, over the limit of ${PR_BODY_MAX_LENGTH}`,
-      ],
+      kind: "keep",
+      notice: "too_long",
+      note: `the pull request body was not updated: the new body is ${prBody.length} characters, over the limit of ${PR_BODY_MAX_LENGTH}`,
     };
   }
   await scanPrText(context, { title: "", body: prBody });
   return {
-    text: { stored: copy, prose: neutraliseClosingKeywords(prBody) },
-    notes: [],
+    kind: "use",
+    copies,
+    prose: neutraliseClosingKeywords(prBody),
   };
 }
 
@@ -805,18 +824,23 @@ async function readyProse(
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
  * 7. 本文を書き換える。記録は、PR の基点から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
- * 8. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す(`pr_updated`)。本文の文を置き換えたときは、同じ書き込みで、その文を控えとして実行に書く
+ *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
+ *    - 文を置き換えなかったときは、記録に、そのわけの1行を書く(`proseNoticeLine`)
+ * 8. 1つのトランザクションで、実行を成功にし、作業項目を確認待ちへ戻す(`pr_updated`)
  *
  * 本文の書き換え(7)は、作業項目を確認待ちへ戻す(8)より前に済む。確認待ちへ戻った後に始まる再レビューが、書き換えた後の本文を読むため。
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`copy` はファクトリーが前に書いた文(なければ null)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
+ * @param body 本文の書き直し。`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
  */
 async function publishRevision(
   context: RunContext,
   verified: Verified,
-  body: { readonly copy: string | null; readonly prBody: string | undefined },
+  body: {
+    readonly copies: readonly string[];
+    readonly prBody: string | undefined;
+  },
 ): Promise<void> {
   const { deps, run } = context;
   const { prNumber } = pullRequestOf(run);
@@ -903,28 +927,52 @@ async function publishRevision(
   if (context.resolution !== null && isRevision(run)) {
     deps.pullRequestConflicts.set(run.originRunId, false);
   }
-  const record = factoryRecord(context, verified, flags);
+  // 記録は2通り作る。文を置き換えるときは、わけの1行がない記録。置き換えないときは、わけの1行がある記録。
+  // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。
+  const records = {
+    replaced: factoryRecord(context, verified, flags),
+    kept: factoryRecord(
+      context,
+      verified,
+      flags,
+      refresh.kind === "keep" ? refresh.notice : "edited",
+    ),
+  };
+  const closing = factoryClosingLines(context);
+  // 書き込みの結果が分からなくなっても(時間切れ、実行が途中で止まる)、置き換えるつもりの文を、書く前に実行に残す。
+  // 次の修正の実行が、GitHub にある文を、人が書き換えた文と取り違えないため(`prBodies`)。
+  if (refresh.kind === "use") {
+    deps.runs.update(run.id, { prBody: refresh.prose });
+  }
   // 書き換えられなくても、push は済んでいるので、成功にして確認待ちへ戻し、そのことだけを残す。
   // 本文は、読んだ後に、1回だけ書く。文を置き換えるかは、読んだ本文で決める(`withRefreshedProse`)。
-  const closing = factoryClosingLines(context);
   let replaced = false;
   const rewritten = await deps.pullRequests.rewriteBody({
     fullName: run.repository,
     number: prNumber,
     rewrite: (current) => {
-      if (refresh.text === undefined) {
-        return withRecord(current, record, closing);
+      if (refresh.kind === "keep") {
+        return withRecord(current, records.kept, closing);
       }
-      const result = withRefreshedProse(current, refresh.text, record, closing);
+      const result = withRefreshedProse(current, refresh, records, closing);
       replaced = result.replaced;
       return result.body;
     },
   });
-  const notes = [...refresh.notes];
+  const notes: string[] = refresh.kind === "keep" ? [refresh.note] : [];
   if (!rewritten.ok) {
     notes.push(`could not rewrite the factory record: ${rewritten.detail}`);
-  } else if (refresh.text !== undefined && !replaced) {
+  } else if (refresh.kind === "use" && !replaced) {
     notes.push(PROSE_EDITED_NOTE);
+  }
+  // 文を書かなかったと分かったときは、残した文を消す。書いたかどうか分からないとき(`unconfirmed`)は、残す。
+  // 残しても、人の書き換えとは取り違えないが、次の実行に渡す今の本文が、GitHub と違うことがある。
+  if (
+    refresh.kind === "use" &&
+    !(rewritten.ok && replaced) &&
+    rewritten.unconfirmed !== true
+  ) {
+    deps.runs.update(run.id, { prBody: null });
   }
   const finishedAt = deps.clock.now();
   const succeeded: RunChanges = {
@@ -935,10 +983,6 @@ async function publishRevision(
     finishedAt,
     ...(summary === undefined ? {} : { changeSummary: summary }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
-    // 置き換えた文だけを、次の修正の実行が人の書き換えを確かめる控えとして残す。
-    ...(rewritten.ok && replaced && refresh.text !== undefined
-      ? { prBody: refresh.text.prose }
-      : {}),
   };
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR は更新したので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。

@@ -8,6 +8,7 @@ import {
   entryRepliesPrompt,
   fixPrompt,
   implementPrompt,
+  prBodyPrompt,
   prTextPrompt,
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
@@ -1371,7 +1372,6 @@ describe("entryRepliesPrompt for the pull request body", () => {
     kind: "revise",
     current: "## 何を変えたか\n\n古い文",
     template: "## テンプレートの見出し",
-    base: "abc1234",
     nextNonce: nonce,
   } as const;
 
@@ -1393,10 +1393,14 @@ describe("entryRepliesPrompt for the pull request body", () => {
     );
   });
 
-  test("tells to write from the final diff of the whole pull request", () => {
+  test("tells to write from what the agent has, because it has no tool in this call", () => {
     expect(entryRepliesPrompt(1, false, REVISE)).toContain(
-      "- 本文は、PR ぜんたいの最終の差分(`git diff abc1234..HEAD`)から書いてください。",
+      "- この呼び出しでは、ファイルもコマンドも使えません。本文は、今の本文と、あなたがこの作業でしたことと、実際に動かした確認から書いてください。",
     );
+  });
+
+  test("does not send the agent to read a diff that it cannot read", () => {
+    expect(entryRepliesPrompt(1, false, REVISE)).not.toContain("git diff");
   });
 
   test("tells not to add a history of the fixes", () => {
@@ -1461,6 +1465,37 @@ describe("entryRepliesPrompt for the pull request body", () => {
 
   test("does not talk about the body when the run added no commits", () => {
     expect(entryRepliesPrompt(1, false)).not.toContain("prBody");
+  });
+});
+
+describe("prBodyPrompt", () => {
+  const REVISE = {
+    kind: "revise",
+    current: "古い文",
+    template: "## テンプレートの見出し",
+    nextNonce: nonce,
+  } as const;
+
+  test("says that the replies are already stored and asks for the body alone", () => {
+    expect(prBodyPrompt(REVISE)).toStartWith(
+      "作業は終わり、修正依頼への答えは、もう保存してあります。次に、PR の本文を書いてください。ファイルを編集したり、コミットしたりしないでください。",
+    );
+  });
+
+  test("asks to put the body in prBody", () => {
+    expect(prBodyPrompt(REVISE)).toContain(
+      "- PR の本文のうち、エージェントが書いた部分を、今の PR に合わせて書き直し、`prBody` に入れてください。",
+    );
+  });
+
+  test("fences the current body and the template", () => {
+    expect(prBodyPrompt(REVISE)).toEndWith(
+      `<current-pr-body-${NONCE}>\n古い文\n</current-pr-body-${NONCE}>\n\n<pr-template-${NONCE}>\n## テンプレートの見出し\n</pr-template-${NONCE}>`,
+    );
+  });
+
+  test("does not ask to answer a request, because no reply is asked", () => {
+    expect(prBodyPrompt(REVISE)).not.toContain("`fix` と答えてください");
   });
 });
 

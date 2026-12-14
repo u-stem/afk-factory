@@ -6,7 +6,6 @@ import type { EntryReplyDraft } from "@/server/application/ports/entry-replies";
 import {
   fakeContext,
   NO_GIT,
-  START,
 } from "@/server/application/run-work-item-context.test-support";
 import { recordEntryReplies } from "@/server/application/run-work-item-replies";
 import {
@@ -83,6 +82,7 @@ function setUp(options: { answers: readonly unknown[] }) {
     deps: {
       entryReplies: {
         jsonSchema: "SCHEMA",
+        prBodyJsonSchema: "BODY_SCHEMA",
         parse: (value, count) => {
           parsedWith.push([value, count]);
           if (value === "short") return DRAFTS.slice(0, 1);
@@ -309,14 +309,6 @@ describe("recordEntryReplies for the pull request body", () => {
     );
   });
 
-  test("names the base of the pull request for the diff", async () => {
-    const world = setUp({ answers: ["valid"] });
-
-    await recordEntryReplies(world.context, TWO, true, COPY);
-
-    expect(world.asked[0]?.prompt).toContain(`git diff ${START}..HEAD`);
-  });
-
   test("does not ask for the body when the factory has no copy", async () => {
     const world = setUp({ answers: ["valid-with-body"] });
 
@@ -369,14 +361,92 @@ describe("recordEntryReplies for the pull request body", () => {
     expect(replied.prBody).toBeUndefined();
   });
 
-  test("returns no body when it does not ask because the replies are stored", async () => {
-    const replied = requestOf([
+  describe("when the replies are already stored", () => {
+    const STORED = requestOf([
       entry("entry-1", { kind: "fix", body: "Done.", repliedAt: NOW }),
     ]);
-    const world = setUp({ answers: [] });
 
-    const result = await recordEntryReplies(world.context, replied, true, COPY);
+    test("asks for the body alone, with the schema of the body", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
 
-    expect(result.prBody).toBeUndefined();
+      await recordEntryReplies(world.context, STORED, true, COPY);
+
+      expect(world.asked.map((call) => call.jsonSchema)).toEqual([
+        "BODY_SCHEMA",
+      ]);
+    });
+
+    test("asks with the prompt of the body alone", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, COPY);
+
+      expect(world.asked[0]?.prompt).toStartWith(
+        "作業は終わり、修正依頼への答えは、もう保存してあります。",
+      );
+    });
+
+    test("returns the body that the agent wrote", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.prBody).toBe("New body");
+    });
+
+    test("returns the stored kinds", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.kinds).toEqual(["fix"]);
+    });
+
+    test("returns no body when the agent returns none", async () => {
+      const world = setUp({ answers: ["nothing"] });
+
+      const result = await recordEntryReplies(
+        world.context,
+        STORED,
+        true,
+        COPY,
+      );
+
+      expect(result.prBody).toBeUndefined();
+    });
+
+    test("stores no reply again", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, COPY);
+
+      expect(world.recorded).toEqual([]);
+    });
+
+    test("does not ask when the factory has no copy", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, true, { current: null });
+
+      expect(world.asked).toEqual([]);
+    });
+
+    test("does not ask when the run added no commit", async () => {
+      const world = setUp({ answers: ["valid-with-body"] });
+
+      await recordEntryReplies(world.context, STORED, false);
+
+      expect(world.asked).toEqual([]);
+    });
   });
 });

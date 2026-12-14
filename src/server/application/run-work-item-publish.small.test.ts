@@ -901,31 +901,35 @@ describe("withRefreshedProse", () => {
     "<details>\n\n<summary>ファクトリーの記録</summary>\n\n古い記録\n\n</details>";
   const RECORD =
     "<details>\n\n<summary>ファクトリーの記録</summary>\n\n新しい記録\n\n</details>";
-  const REFRESH = { stored: "古い文", prose: "新しい文" };
+  // 文を置き換えなかったときに書く記録。置き換えたときの記録とは、中身を変える。
+  const KEPT =
+    "<details>\n\n<summary>ファクトリーの記録</summary>\n\n置き換えなかった記録\n\n</details>";
+  const RECORDS = { replaced: RECORD, kept: KEPT };
+  const REFRESH = { copies: ["古い文"], prose: "新しい文" };
+  const refresh = (
+    body: string,
+    text: {
+      readonly copies: readonly string[];
+      readonly prose: string;
+    } = REFRESH,
+    keepLines: readonly string[] = [],
+  ) => withRefreshedProse(body, text, RECORDS, keepLines);
 
   test("replaces the text above the record when it is the text that the factory wrote", () => {
-    expect(withRefreshedProse(`古い文\n\n${OLD}`, REFRESH, RECORD, [])).toEqual(
-      { body: `新しい文\n\n${RECORD}`, replaced: true },
-    );
+    expect(refresh(`古い文\n\n${OLD}`)).toEqual({
+      body: `新しい文\n\n${RECORD}`,
+      replaced: true,
+    });
   });
 
   test("keeps the closing line of the factory between the new text and the record", () => {
     expect(
-      withRefreshedProse(`古い文\n\nCloses #27\n\n${OLD}`, REFRESH, RECORD, [
-        "Closes #27",
-      ]),
+      refresh(`古い文\n\nCloses #27\n\n${OLD}`, REFRESH, ["Closes #27"]),
     ).toEqual({ body: `新しい文\n\nCloses #27\n\n${RECORD}`, replaced: true });
   });
 
   test("keeps the text a person added below the record byte for byte", () => {
-    expect(
-      withRefreshedProse(
-        `古い文\n\n${OLD}\n\n\nメモ  \n\n`,
-        REFRESH,
-        RECORD,
-        [],
-      ),
-    ).toEqual({
+    expect(refresh(`古い文\n\n${OLD}\n\n\nメモ  \n\n`)).toEqual({
       body: `新しい文\n\n${RECORD}\n\n\nメモ  \n\n`,
       replaced: true,
     });
@@ -934,59 +938,74 @@ describe("withRefreshedProse", () => {
   test("takes a body that GitHub changed to CRLF for the same text", () => {
     const crlf = `古い文\n\n${OLD}`.replaceAll("\n", "\r\n");
 
-    expect(withRefreshedProse(crlf, REFRESH, RECORD, []).replaced).toBe(true);
+    expect(refresh(crlf).replaced).toBe(true);
+  });
+
+  test("takes a copy with CRLF for the same text as a body with LF", () => {
+    expect(
+      refresh(`古い\n文\n\n${OLD}`, { copies: ["古い\r\n文"], prose: "新" })
+        .replaced,
+    ).toBe(true);
   });
 
   test("takes a body that lost its trailing blanks for the same text", () => {
-    expect(
-      withRefreshedProse(`古い文  \n\n${OLD}`, REFRESH, RECORD, []).replaced,
-    ).toBe(true);
+    expect(refresh(`古い文  \n\n${OLD}`).replaced).toBe(true);
   });
 
   test("closes a comment or a fold that the stored text left open, as it was published", () => {
     const stored = "<details>\n\n中身";
 
     expect(
-      withRefreshedProse(
-        `${stored}\n\n</details>\n\n${OLD}`,
-        { stored, prose: "新しい文" },
-        RECORD,
-        [],
-      ).replaced,
+      refresh(`${stored}\n\n</details>\n\n${OLD}`, {
+        copies: [stored],
+        prose: "新しい文",
+      }).replaced,
     ).toBe(true);
   });
 
   test("replaces the text of a body that has no record", () => {
-    expect(withRefreshedProse("古い文", REFRESH, RECORD, [])).toEqual({
+    expect(refresh("古い文")).toEqual({
       body: `新しい文\n\n${RECORD}`,
       replaced: true,
     });
   });
 
-  test("keeps the text and rewrites the record when a person edited the text", () => {
+  test("takes a text that matches an older copy as the text of the factory", () => {
     expect(
-      withRefreshedProse(`人が直した文\n\n${OLD}`, REFRESH, RECORD, []),
-    ).toEqual({ body: `人が直した文\n\n${RECORD}`, replaced: false });
+      refresh(`古い文\n\n${OLD}`, {
+        copies: ["新しすぎる文", "古い文"],
+        prose: "新しい文",
+      }).replaced,
+    ).toBe(true);
+  });
+
+  test("keeps the text and writes the kept record when a person edited the text", () => {
+    expect(refresh(`人が直した文\n\n${OLD}`)).toEqual({
+      body: `人が直した文\n\n${KEPT}`,
+      replaced: false,
+    });
+  });
+
+  test("takes a body as an edit when the factory has no copy at all", () => {
+    expect(
+      refresh(`古い文\n\n${OLD}`, { copies: [], prose: "新しい文" }).replaced,
+    ).toBe(false);
   });
 
   test("takes a line that a person added above the record as an edit", () => {
-    expect(
-      withRefreshedProse(`古い文\n\n足した行\n\n${OLD}`, REFRESH, RECORD, [])
-        .replaced,
-    ).toBe(false);
+    expect(refresh(`古い文\n\n足した行\n\n${OLD}`).replaced).toBe(false);
   });
 
   test("takes a missing closing line as an edit", () => {
-    expect(
-      withRefreshedProse(`古い文\n\n${OLD}`, REFRESH, RECORD, ["Closes #27"])
-        .replaced,
-    ).toBe(false);
+    expect(refresh(`古い文\n\n${OLD}`, REFRESH, ["Closes #27"]).replaced).toBe(
+      false,
+    );
   });
 
   test("wraps the closing words of a text that a person edited, as the record rewrite does", () => {
-    expect(
-      withRefreshedProse(`Fixes #12\n\n${OLD}`, REFRESH, RECORD, []).body,
-    ).toBe(`\`Fixes\` #12\n\n${RECORD}`);
+    expect(refresh(`Fixes #12\n\n${OLD}`).body).toBe(
+      `\`Fixes\` #12\n\n${KEPT}`,
+    );
   });
 });
 

@@ -213,10 +213,11 @@ export type RunChanges = Partial<
   readonly changeSummary?: ChangeSummary;
   readonly mergeCommitSha?: string;
   /**
-   * この実行が PR に公開した、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
-   * 書くだけで、`Run` には持たない。読むのは `lastPrBody` だけである。
+   * この実行が PR に書いた(書こうとした)、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
+   * null は、前に書いた値を消す。書かなかったと分かったときに使う。
+   * 書くだけで、`Run` には持たない。読むのは `prBodies` だけである。
    */
-  readonly prBody?: string;
+  readonly prBody?: string | null;
 };
 
 /**
@@ -312,15 +313,16 @@ export interface RunRepository {
   lastPushedSha(originRunId: string): string | null;
 
   /**
-   * PR の本文のうち、ファクトリーが最後に書いたエージェントの文を返す(`RunChanges.prBody`)。
+   * PR の本文のうち、ファクトリーが書いたエージェントの文を、新しい順に、すべて返す(`RunChanges.prBody`)。
    *
-   * PR を作った実行と、その PR への修正の実行のうち、文を書いた実行の最後のものの値である。
-   * 文を書かなかった修正の実行は飛ばす。後に書かれた本文を、人が書き換えていないかを確かめる控えに使う。
+   * PR を作った実行と、その PR への修正の実行の値を、実行の開始の新しい順に並べる。文を書かなかった実行は飛ばす。
+   * 先頭が、エージェントに渡す今の本文である。人が書き換えていないかは、どれか1つと同じかで確かめる。
+   * 書いたかどうか分からない書き込み(GitHub が答えなかった)も、残る。
    *
    * @param originRunId PR を作った実行の ID。
-   * @returns 文。書いた実行がなければ null。この列を足す前の PR と、前の流れが作った PR を使った実行は、null になる。
+   * @returns 文の並び。書いた実行がなければ空。この列を足す前の PR と、前の流れが作った PR を使った実行は、空になる。
    */
-  lastPrBody(originRunId: string): string | null;
+  prBodies(originRunId: string): readonly string[];
 
   /**
    * `runId` の実行より後に、同じ PR への実行が push したかを答える。
