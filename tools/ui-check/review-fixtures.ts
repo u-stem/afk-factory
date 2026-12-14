@@ -45,6 +45,7 @@ export type ReviewPullRequestFixture = {
  * - stopped: 自分の PR で、コードを動かすつもりが、動かさずに終わる(動かしてよいかを、エージェントが断る)。指摘はない
  * - unconfirmed: ほかの人の PR で、偽の claude が、読む道具を1回も呼ばない。読んだ場所を確かめられず、投稿は止まる
  * - capped: 自分の PR で、書き込める人の返信を、続けて3回受ける。自動の再レビューの上限に達する
+ * - clean: 自分の PR で、指摘も確かめていないこともない。送った後に、ファクトリーが完了にする
  */
 export const REVIEW_PULL_REQUESTS = {
   findings: {
@@ -132,6 +133,13 @@ export const REVIEW_PULL_REQUESTS = {
     labeledNow: true,
     files: ["src/search/filter-products.ts", "src/search/search-box.tsx"],
   },
+  clean: {
+    repository: "acme/store-web",
+    id: "PR_store_web_75",
+    number: 75,
+    labeledAt: "2026-12-02T11:00:00.000Z",
+    files: ["src/search/search-box.tsx"],
+  },
 } as const satisfies Record<string, ReviewPullRequestFixture>;
 
 /** 見本の PR の名前を、足す順に並べたもの。 */
@@ -146,6 +154,7 @@ export const REVIEW_FIXTURE_KEYS = [
   "stopped",
   "unconfirmed",
   "capped",
+  "clean",
 ] as const;
 
 /** 見本の項目の題。ファクトリーが PR から足す項目の題と同じ。 */
@@ -160,6 +169,7 @@ export const REVIEW_ITEM_TITLES = {
   stopped: reviewTitle(REVIEW_PULL_REQUESTS.stopped),
   unconfirmed: reviewTitle(REVIEW_PULL_REQUESTS.unconfirmed),
   capped: reviewTitle(REVIEW_PULL_REQUESTS.capped),
+  clean: reviewTitle(REVIEW_PULL_REQUESTS.clean),
 } as const;
 
 /**
@@ -297,6 +307,14 @@ const STOPPED_OUTPUT: ReviewOutput = {
   unverified: ["外の決済の接続先を呼ぶテストは、流していない"],
 };
 
+// 指摘も、確かめていないことも、ない結果。送った後に、ファクトリーが項目を完了にする。
+const CLEAN_OUTPUT: ReviewOutput = {
+  summary:
+    "検索欄の、プレースホルダの文言を直す変更を読んだ。直したのは1行だけで、画面の動きは変わらない。指摘はない。",
+  findings: [],
+  unverified: [],
+};
+
 const READ_ONLY_OUTPUT: ReviewOutput = {
   summary:
     "導入の手順の、誤字を直す変更を読んだ。直しは、文書の3か所だけで、コードには触れない。直した語は、どれも正しい。指摘はない。",
@@ -337,6 +355,8 @@ export function reviewOutputFor(
       return SHORT_OUTPUT;
     case REVIEW_ITEM_TITLES.capped:
       return FINDINGS_OUTPUT;
+    case REVIEW_ITEM_TITLES.clean:
+      return CLEAN_OUTPUT;
     default:
       return {
         summary: "ui-check の偽の claude が書いた、レビューの概要です。",

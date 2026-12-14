@@ -137,6 +137,13 @@ describe("reviewOutputFor", () => {
     );
   });
 
+  test("gives a result that has nothing to fix and nothing unchecked for the clean pull request", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.clean)).toMatchObject({
+      findings: [],
+      unverified: [],
+    });
+  });
+
   test("gives a short review for another title", () => {
     expect(reviewOutputFor(null).findings).toEqual([]);
   });

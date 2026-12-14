@@ -831,6 +831,7 @@ const POSTED_REVIEWS = [
   "discarded",
   "stopped",
   "unconfirmed",
+  "clean",
 ] as const;
 
 // PR を足した時点の姿。先頭のコミットと、ラベルを付けた時刻。書き直しても、動かさない。
@@ -1929,6 +1930,7 @@ export async function seedAndRun(input: {
     discarded: reviewItemOf(postedItems, "discarded"),
     stopped: reviewItemOf(postedItems, "stopped"),
     unconfirmed: reviewItemOf(postedItems, "unconfirmed"),
+    clean: reviewItemOf(postedItems, "clean"),
   };
   // 変更は要らないと結論する2項目は、最後に足す。ほかの項目の番号を、動かさないため。
   const unchangedStop = await add(STORE_WORK_ITEMS.unchangedStop);
@@ -2024,6 +2026,11 @@ export async function seedAndRun(input: {
         id: reviewItems.unconfirmed,
         status: "reported",
       },
+      {
+        label: "review that found nothing and was finished by the factory",
+        id: reviewItems.clean,
+        status: "done",
+      },
     ],
   );
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
@@ -2036,6 +2043,7 @@ export async function seedAndRun(input: {
     [reviewItems.discarded, "discarded"],
     [reviewItems.stopped, "posted"],
     [reviewItems.unconfirmed, "held"],
+    [reviewItems.clean, "posted"],
   ]);
   // 指摘が元の項目の修正に渡り、直された後に、もう一度レビューされる。「自動進行」が入っている間に流す。
   await followFixOfFindings(url, {
@@ -2297,6 +2305,7 @@ export async function seedAndRun(input: {
       reviewDiscardedItem: reviewItems.discarded,
       reviewStoppedItem: reviewItems.stopped,
       reviewUnconfirmedItem: reviewItems.unconfirmed,
+      reviewCleanItem: reviewItems.clean,
       reviewCappedItem: rereviewItems.capped,
       reviewOffItem: reviewOff,
     },
