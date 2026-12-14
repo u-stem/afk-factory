@@ -259,6 +259,13 @@ export const runs = sqliteTable(
     // 形は domain の `ChangeSummary` で、読み戻すときに infrastructure で確かめる(`parseStoredChangeSummary`)。
     // 書かなかった実行(push しなかった実行、失敗した実行、衝突の解消の実行、数えられなかった実行)と、この列を足す前の実行は NULL。
     changeSummary: text("change_summary"),
+    // 実行が push した変更の、危険度の段階(`low`、`medium`、`high`)。変更の要約と同じ実行が、同じ書き込みで書く。記録するだけで、ファクトリーの動きは変えない。
+    // 値の決まりは domain の `RiskTier` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
+    // 書かなかった実行(変更の要約を書かなかった実行、レビューの流れと調査と初期設定の実行)と、この列を足す前の実行は NULL。
+    riskTier: text("risk_tier"),
+    // 危険度の段階にした理由の鍵の JSON 配列。`risk_tier` と同じ実行が書き、`risk_tier` が NULL のときは NULL。`low` は `[]`。
+    // 鍵は domain の `RISK_REASON_CODES` で、読み戻すときに infrastructure で確かめる(`parseStoredRisk`)。
+    riskReasons: text("risk_reasons"),
     // この実行が PR に公開した、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
     // PR を作った実行が、自分で PR を作ったときと、修正の実行が、文を置き換えたときに、成功と同じ書き込みで書く。
     // 修正の実行が、人が書き換えていないかを確かめる控えである。PR ごとに、PR を作った実行と修正の実行のうち、書いた最新の実行のものを使う。

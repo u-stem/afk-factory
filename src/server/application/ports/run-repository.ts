@@ -2,6 +2,7 @@ import type { NoCommitEnding } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type {
   CloseReason,
   FailureKind,
@@ -164,6 +165,13 @@ export type Run = NewRun & {
    * 保存した値が読み戻せない実行も null になる。
    */
   readonly changeSummary: ChangeSummary | null;
+  /**
+   * この実行が push した変更の危険度と、その理由。変更の要約と同じ実行が、同じ書き込みで、同じ差分から決めて書く(`assessRisk`)。記録するだけで、ファクトリーの動きは変えない。
+   *
+   * 変更の要約を書かなかった実行(レビューの実行を含む)と、この列を足す前の実行は null。
+   * 保存した値が読み戻せない実行も null になる。
+   */
+  readonly risk: RiskAssessment | null;
 };
 
 /** PR を作った実行と、その作業項目。 */
@@ -193,7 +201,7 @@ export type AnsweredRevision = {
 /**
  * 実行の書き換える列。送らなかった列は変えない。
  *
- * 調査報告とレビュー報告と変更の要約は、書くだけで、消さない。持つ実行が、持たない実行に戻ることはない。
+ * 調査報告とレビュー報告と変更の要約と危険度は、書くだけで、消さない。持つ実行が、持たない実行に戻ることはない。
  * `mergeCommitSha` は、PR のマージのコミットの SHA。マージを見つけたときに、PR を作った実行に書くだけで、`Run` には持たない。
  * 読むのは、マージの後の監視の保存先(`PostMergeWatchStore`)だけである。
  */
@@ -206,11 +214,13 @@ export type RunChanges = Partial<
     | "reviewReport"
     | "reviewReportUnreadable"
     | "changeSummary"
+    | "risk"
   >
 > & {
   readonly report?: InvestigationReport;
   readonly reviewReport?: ReviewReport;
   readonly changeSummary?: ChangeSummary;
+  readonly risk?: RiskAssessment;
   readonly mergeCommitSha?: string;
   /**
    * この実行が PR に書いた(書こうとした)、本文のうち、エージェントが書いた文。ファクトリーが足す閉じる行と記録の折りたたみは含まない。
@@ -221,10 +231,10 @@ export type RunChanges = Partial<
 };
 
 /**
- * 調査報告とレビュー報告と変更の要約を読まない実行。一覧の行が使う。
+ * 調査報告とレビュー報告と変更の要約と危険度を読まない実行。一覧の行が使う。
  *
  * 報告は、エージェントが書いた長い文なので、一覧の読み直しのたびには、読んで解かない。
- * 変更の要約は、一覧の行が使わないので、読まない。
+ * 変更の要約と危険度は、一覧の行が使わないので、読まない。
  */
 export type RunSummary = Omit<
   Run,
@@ -233,6 +243,7 @@ export type RunSummary = Omit<
   | "reviewReport"
   | "reviewReportUnreadable"
   | "changeSummary"
+  | "risk"
 >;
 
 /**

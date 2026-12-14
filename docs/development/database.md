@@ -243,6 +243,8 @@
 | `report`               | text    | 調査報告の JSON 文字列。NULL なら、調査報告を残していない                                                                     |
 | `review_report`        | text    | レビュー報告の JSON 文字列。NULL なら、レビュー報告を残していない                                                             |
 | `change_summary`       | text    | push した変更か、レビューした PR の差分の要約の JSON 文字列。NULL なら、要約を残していない                                    |
+| `risk_tier`            | text    | push した変更の危険度の段階（`low`、`medium`、`high`）。NULL なら、危険度を残していない                                       |
+| `risk_reasons`         | text    | 危険度の段階にした理由の鍵の JSON 配列。NULL なら、危険度を残していない。`low` は `[]`                                        |
 | `pr_body`              | text    | この実行が PR に公開した本文のうち、エージェントが書いた文。NULL なら、書いていない                                           |
 
 - 実行のたびに、1 行を足す
@@ -443,6 +445,26 @@
   - 一覧と要約の応答には、出さない（API の実行の記録だけが返す）
     - 一覧の行のための読み出し（`listLatest`）は、この列を読まない
     - 型は `RunSummary` で、`changeSummary` を持たない
+- `risk_tier` と `risk_reasons` は、変更の危険度を記録する
+  - 2つは、一緒に書き、一緒に NULL になる
+  - 書くのは、変更の要約を書く、push した実行（PR を作る実行と、コミットを足した修正の実行）だけである
+    - 変更の要約と同じ差分から決め、成功と同じ書き込みで書く
+    - 決め方と書く場面は、[pipeline.md](../factory/pipeline.md) の「変更の危険度の記録」にある
+  - レビューの実行と、ほかの実行と、この列を足す前の実行は NULL である
+    - 衝突の解消の実行も、差分を読まないので NULL である
+  - `risk_tier` の値は、domain が決める（`src/server/domain/risk-tier.ts` の `RISK_TIERS`）
+  - `risk_reasons` は、理由の鍵の JSON 配列である
+    - 鍵は、domain が決める（同じファイルの `RISK_REASON_CODES`）
+    - 段階を `low` にした実行は、空の配列を持つ
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、infrastructure が確かめる
+    - 関数は、`src/server/infrastructure/risk-assessment.ts` の `parseStoredRisk` である
+    - 決めていない段階と理由、片方だけの値は、読めない値として断る
+    - 読み戻せない値は、その実行の危険度なしとして扱う
+    - サーバーのログに、実行の ID だけの固定の1行を、実行ごとに1回書く
+  - 書くだけで、消さない
+  - 一覧の行のための読み出し（`listLatest`）は、この2列を読まない
+    - 型は `RunSummary` で、`risk` を持たない
 - 一時停止から再開しても、行は増やさない
   - 同じ実行を続きから進める
 - `pause_reason` の値は、domain が決める

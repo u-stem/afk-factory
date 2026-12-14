@@ -93,6 +93,7 @@ const RUNNING_RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
+  risk: null,
   targetSha: null,
   conflictHeadSha: null,
 };
@@ -4892,6 +4893,7 @@ describe("GET /api/work-items/:id/runs", () => {
             reviewReport: null,
             reviewReportUnreadable: false,
             changeSummary: null,
+            risk: null,
             reviewPost: null,
             reviewPostState: null,
             handoff: null,

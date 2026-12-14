@@ -62,6 +62,7 @@ const RUN: Run = {
   reviewReport: null,
   reviewReportUnreadable: false,
   changeSummary: null,
+  risk: null,
   targetSha: null,
   conflictHeadSha: null,
 };
