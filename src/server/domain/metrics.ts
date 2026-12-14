@@ -250,6 +250,14 @@ type PrePrReviewInput = {
   readonly pairs: readonly PrePrReviewPair[];
 };
 
+/**
+ * 記録から、どこまで読むか。
+ *
+ * - `full`: 期間の数字のすべて
+ * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。変更の要約と、PR 前のレビューは読まない
+ */
+export type MetricsScope = "full" | "series";
+
 /** 数字の計算に使う、記録から読んだもの。 */
 export type MetricsInput = {
   readonly pullRequests: readonly PullRequestOutcome[];
@@ -803,7 +811,7 @@ function computePrePrReviewMetrics(
 }
 
 /**
- * 期間の数字を計算する。
+ * 区切りごとの数字に入る分の、期間の数字を計算する。
  *
  * 主な指標の分母は、マージされた PR と閉じられた PR の合計である。開いている PR は入れない。
  * 人のコミットの数が null のマージは、分母と分子の両方から外す。閉じた PR は数えないので、null でも分母に入れる。
@@ -818,14 +826,12 @@ function computePrePrReviewMetrics(
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
- * 変更の要約の区分(`byChange`)は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
- * PR 前のレビュー(`prePrReviews`)の件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
- * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
+ * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)は、ここでは数えない(`computeMetrics`)。
  *
- * @param input 記録から読んだもの。
- * @returns 期間の数字。
+ * @param input 記録から読んだもの。`series` の範囲で読んだものでよい。
+ * @returns 区切りごとの数字に入る数字。
  */
-export function computeMetrics(input: MetricsInput): Metrics {
+export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
   const merged = input.pullRequests.filter((pr) => pr.outcome === "merged");
   const closed = input.pullRequests.filter((pr) => pr.outcome === "closed");
   const counts = merged.flatMap((pr) =>
@@ -885,6 +891,23 @@ export function computeMetrics(input: MetricsInput): Metrics {
       merged.length,
     ),
     reviews: computeReviewMetrics(input.reviews, input.handedOffFindings),
+  };
+}
+
+/**
+ * 期間の数字を計算する。
+ *
+ * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を足す。
+ * 変更の要約の区分は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
+ * PR 前のレビューの件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
+ * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
+ *
+ * @param input 記録から読んだもの。`full` の範囲で読んだもの。
+ * @returns 期間の数字。
+ */
+export function computeMetrics(input: MetricsInput): Metrics {
+  return {
+    ...computeSeriesMetrics(input),
     byChange: computeChangeBreakdown(input.pullRequests, input.reviews),
     prePrReviews: computePrePrReviewMetrics(
       input.prePrReviews,

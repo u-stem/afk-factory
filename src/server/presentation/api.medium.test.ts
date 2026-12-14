@@ -25,7 +25,10 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
-import { createGetMetrics } from "@/server/application/get-metrics";
+import {
+  createGetMetrics,
+  createGetSeriesMetrics,
+} from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
@@ -217,9 +220,9 @@ beforeEach(() => {
   };
   createdRepositories = { created: [], templates: [] };
   const repository = createSqliteWorkItemRepository(db);
-  const getMetrics = createGetMetrics({
-    source: createSqliteMetricsSource(db),
-  });
+  const metricsSource = createSqliteMetricsSource(db);
+  const getMetrics = createGetMetrics({ source: metricsSource });
+  const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
@@ -534,7 +537,8 @@ beforeEach(() => {
     }),
     getMetrics,
     getMetricsSeries: createGetMetricsSeries({
-      getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+      getSeriesMetrics: (since, until) =>
+        getSeriesMetrics(jstPeriod(since, until)),
       clock: systemClock,
     }),
     getRepeatedFailures: createGetRepeatedFailures({

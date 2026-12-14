@@ -1966,6 +1966,47 @@ describe("the pre-PR reviews", () => {
       ]);
     });
 
+    test("takes the smaller id as the first review of two that began at the same time", () => {
+      addPostReview("run-b", { report: report({}, ["must"]) });
+      addPostReview("run-a", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["nits"] },
+      ]);
+    });
+
+    test("takes the first review that left a report when an earlier run left none", () => {
+      addRun("run-failed", "item-review", CREATED_AT, { result: "failed" });
+      db.insert(pullRequestReviews)
+        .values({
+          id: "review-run-failed",
+          githubNodeId: "pr-node",
+          runId: "run-failed",
+          headSha: HEAD,
+          viewerLogin: "viewer",
+          configSha: "c".repeat(40),
+          mode: "read_only",
+          trigger: "label",
+          createdAt: CREATED_AT,
+        })
+        .run();
+      addPostReview("run-post", { report: report({}, ["nits"]) });
+
+      expect(read().prePrReviews.pairs).toEqual([
+        { pre: ["must"], post: ["nits"] },
+      ]);
+    });
+
+    test("pairs a run that has no id of the repository by the name and the number only", () => {
+      db.update(runs)
+        .set({ repositoryId: null })
+        .where(eq(runs.id, "run-origin"))
+        .run();
+      addPostReview("run-post");
+
+      expect(read().prePrReviews.pairs).toHaveLength(1);
+    });
+
     test("takes the first review even when it began before the period", () => {
       addPostReview("run-first", {
         startedAt: CREATED_AT,
@@ -2084,5 +2125,134 @@ describe("the pre-PR reviews", () => {
 
       expect(read().prePrReviews.pairs).toEqual([]);
     });
+  });
+});
+
+describe("the series scope", () => {
+  // 接続が準備した文を、すべて控える。
+  function sqlTexts<T>(run: () => T): {
+    readonly result: T;
+    readonly texts: string[];
+  } {
+    const texts: string[] = [];
+    const client = db.$client;
+    const prepare = client.prepare.bind(client);
+    const query = client.query.bind(client);
+    // oxlint-disable-next-line typescript/no-explicit-any -- 文を控えるために、接続の関数を差し替える
+    const patched: any = client;
+    patched.prepare = (text: string) => {
+      texts.push(text);
+      return prepare(text);
+    };
+    patched.query = (text: string) => {
+      texts.push(text);
+      return query(text);
+    };
+    try {
+      return { result: run(), texts };
+    } finally {
+      patched.prepare = prepare;
+      patched.query = query;
+    }
+  }
+
+  beforeEach(() => {
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE, {
+      result: "succeeded",
+      prNumber: 7,
+      pushedSha: "a".repeat(40),
+      changeSummary: summary(70),
+    });
+    addChange("item-a", "run-1", {
+      from: "in_review",
+      to: "done",
+      at: LATER,
+      reason: "pr_merged",
+      actor: "factory",
+    });
+    db.insert(prePrReviews)
+      .values({
+        runId: "run-1",
+        headSha: "a".repeat(40),
+        outcome: "skipped",
+        reason: "empty_diff",
+        report: null,
+        costUsd: 0,
+        activeMs: 0,
+        outsideReadCount: 0,
+        createdAt: INSIDE,
+      })
+      .run();
+  });
+
+  test("reads nothing from the pre-PR reviews", () => {
+    const { texts } = sqlTexts(() =>
+      createSqliteMetricsSource(db).read(PERIOD, "series"),
+    );
+
+    expect(texts.filter((text) => text.includes("pre_pr_reviews"))).toEqual([]);
+  });
+
+  test("gives no pre-PR reviews", () => {
+    expect(
+      createSqliteMetricsSource(db).read(PERIOD, "series").prePrReviews,
+    ).toEqual({
+      records: [],
+      atPullRequests: [],
+      pairs: [],
+    });
+  });
+
+  test("leaves the change summary of a pull request unread", () => {
+    expect(
+      createSqliteMetricsSource(db)
+        .read(PERIOD, "series")
+        .pullRequests.map((pr) => pr.changeSummary),
+    ).toEqual([null]);
+  });
+
+  test("reads the change summary of a pull request in the full scope", () => {
+    expect(
+      createSqliteMetricsSource(db)
+        .read(PERIOD, "full")
+        .pullRequests.map((pr) => pr.changeSummary),
+    ).toEqual([summary(70)]);
+  });
+
+  test("reads the pre-PR reviews in the full scope", () => {
+    expect(
+      createSqliteMetricsSource(db).read(PERIOD, "full").prePrReviews.records,
+    ).toHaveLength(1);
+  });
+
+  test("reads everything when the scope is left out", () => {
+    expect(read().prePrReviews.records).toHaveLength(1);
+  });
+
+  test("leaves the change summary of a review unread", () => {
+    addItem("item-review", "review");
+    addRun("run-review", "item-review", INSIDE, {
+      result: "succeeded",
+      reviewReport: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "ok",
+        findings: [],
+        unverified: [],
+        headSha: "a".repeat(40),
+        mode: "read_only",
+        executed: false,
+        unstructured: false,
+        truncated: false,
+      },
+      changeSummary: summary(70),
+    });
+
+    expect(
+      createSqliteMetricsSource(db)
+        .read(PERIOD, "series")
+        .reviews.map((review) => review.changeSummary),
+    ).toEqual([null]);
   });
 });

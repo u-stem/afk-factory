@@ -1,4 +1,8 @@
-import type { MetricsInput, MetricsPeriod } from "@/server/domain/metrics";
+import type {
+  MetricsInput,
+  MetricsPeriod,
+  MetricsScope,
+} from "@/server/domain/metrics";
 
 /** 期間の数字の計算に使うものを、記録から読む。 */
 export interface MetricsSource {
@@ -10,6 +14,9 @@ export interface MetricsSource {
    * レビューの指摘のその後は、指摘を書いたレビューの実行を始めた時刻で期間に入れる。
    * 削除の印を付けた作業項目も読む。完全に消すまでは、記録が残るため。
    * 読み戻した値が正しくなければ、行の ID を付けた例外を投げる。
+   *
+   * @param period 期間。
+   * @param scope どこまで読むか。省くと `full`。`series` は、区切りごとの数字が使わない分(PR とレビューの変更の要約と、PR 前のレビュー)を読まず、空か null にする。区切りは100まであり、区切りごとに読むため。
    */
-  read(period: MetricsPeriod): MetricsInput;
+  read(period: MetricsPeriod, scope?: MetricsScope): MetricsInput;
 }

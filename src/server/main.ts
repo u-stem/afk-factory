@@ -48,7 +48,10 @@ import { createFinishClosedPullRequestItems } from "@/server/application/finish-
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
-import { createGetMetrics } from "@/server/application/get-metrics";
+import {
+  createGetMetrics,
+  createGetSeriesMetrics,
+} from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
@@ -1299,7 +1302,9 @@ const startFixRereviews = createStartFixRereviews({
     console.error("Error in the re-review after the fix:", error);
   },
 });
-const getMetrics = createGetMetrics({ source: createSqliteMetricsSource(db) });
+const metricsSource = createSqliteMetricsSource(db);
+const getMetrics = createGetMetrics({ source: metricsSource });
+const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
 // 追加のダイアログと、プロダクトの設定の画面の行が、同じ決まりで初期設定の進み具合を読むために、1つを共有する。
 const listRepositorySetups = createListRepositorySetups({
   products: productRepository,
@@ -1481,7 +1486,8 @@ const apiUseCases: ApiUseCases = {
   getMetrics,
   getMetricsSeries: createGetMetricsSeries({
     // 区切りの日付を、`GET /metrics` と同じ規則で期間にする。
-    getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+    getSeriesMetrics: (since, until) =>
+      getSeriesMetrics(jstPeriod(since, until)),
     clock: systemClock,
   }),
   getRepeatedFailures: createGetRepeatedFailures({

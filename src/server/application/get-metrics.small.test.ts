@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { createGetMetrics } from "@/server/application/get-metrics";
-import type { MetricsInput, MetricsPeriod } from "@/server/domain/metrics";
+import {
+  createGetMetrics,
+  createGetSeriesMetrics,
+} from "@/server/application/get-metrics";
+import type {
+  MetricsInput,
+  MetricsPeriod,
+  MetricsScope,
+} from "@/server/domain/metrics";
 
 const PERIOD: MetricsPeriod = {
   since: new Date("2026-11-30T15:00:00.000Z"),
@@ -39,5 +46,49 @@ describe("createGetMetrics", () => {
     const getMetrics = createGetMetrics({ source: { read: () => INPUT } });
 
     expect(getMetrics(PERIOD).retryCount).toBe(2);
+  });
+});
+
+describe("createGetMetrics", () => {
+  test("reads everything for the numbers of a period", () => {
+    const scopes: (MetricsScope | undefined)[] = [];
+    const getMetrics = createGetMetrics({
+      source: {
+        read: (_period, scope) => {
+          scopes.push(scope);
+          return INPUT;
+        },
+      },
+    });
+
+    getMetrics(PERIOD);
+
+    expect(scopes).toEqual(["full"]);
+  });
+});
+
+describe("createGetSeriesMetrics", () => {
+  test("reads only what the numbers of a bucket use", () => {
+    const scopes: (MetricsScope | undefined)[] = [];
+    const getSeriesMetrics = createGetSeriesMetrics({
+      source: {
+        read: (_period, scope) => {
+          scopes.push(scope);
+          return INPUT;
+        },
+      },
+    });
+
+    getSeriesMetrics(PERIOD);
+
+    expect(scopes).toEqual(["series"]);
+  });
+
+  test("computes the numbers from what it read, without the breakdowns", () => {
+    const getSeriesMetrics = createGetSeriesMetrics({
+      source: { read: () => INPUT },
+    });
+
+    expect(Object.keys(getSeriesMetrics(PERIOD))).not.toContain("byChange");
   });
 });

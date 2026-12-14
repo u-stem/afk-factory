@@ -4,6 +4,7 @@ import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
   computeMetrics,
+  computeSeriesMetrics,
   type HandedOffFinding,
   inReviewMs,
   type MetricsInput,
@@ -1391,6 +1392,21 @@ describe("toSeriesMetrics", () => {
       Object.keys(metrics).filter(
         (key) => key !== "byChange" && key !== "prePrReviews",
       ),
+    );
+  });
+});
+
+describe("computeSeriesMetrics", () => {
+  test("gives the numbers of the whole period without the breakdowns", () => {
+    const input = {
+      ...EMPTY,
+      pullRequests: [merged(), closed("intent")],
+      reviews: [reviewed(["must"])],
+      retryCount: 3,
+    };
+
+    expect(computeSeriesMetrics(input)).toEqual(
+      toSeriesMetrics(computeMetrics(input)),
     );
   });
 });

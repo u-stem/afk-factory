@@ -28,6 +28,7 @@ import {
   inReviewMs,
   type MetricsInput,
   type MetricsPeriod,
+  type MetricsScope,
   type PrePrReviewPair,
   prePrReviewRecordOf,
   type PullRequestOutcome,
@@ -278,12 +279,17 @@ function summaryOf(stored: string | null): ChangeSummary | null {
 function readPullRequests(
   db: AppDatabase,
   period: MetricsPeriod,
+  scope: MetricsScope,
 ): PullRequestOutcome[] {
   // PR の変更の要約は、PR を push した実行(PR を作った実行と、その修正の実行)のうち、要約を持つ最新の実行のもの。
   // 修正の実行は、PR を作った実行を `origin_run_id` で指す。衝突の解消の実行は要約を持たないので、読み飛ばす。
   // 行ごとの相関副問い合わせで引く。`runs_origin_run_id_idx` と主キーで引けるので、PR ごとに実行を読み直さない。
   const pushRuns = alias(runs, "push_runs");
-  const latestSummary = sql<string | null>`(
+  // 区切りごとの数字(`series`)は、要約を使わないので、副問い合わせを流さない。
+  const latestSummary =
+    scope === "series"
+      ? sql<string | null>`null`
+      : sql<string | null>`(
     select ${pushRuns.changeSummary}
     from ${runs} as push_runs
     where (${pushRuns.id} = ${runs.id} or ${pushRuns.originRunId} = ${runs.id})
@@ -413,7 +419,11 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
 // 報告を残していない実行(失敗、中止、動いている実行)は、費用も数えない。
 // 報告を読み戻せない実行も入れない。動かしたかも、指摘も分からないため。ほかの実行と数字を読めなくしないよう、投げない。
 // 動かしたかは、報告の事実を使う。報告は、レビューの記録(`pull_request_reviews`)の事実を書き写したもので、記録のない実行は報告を持たない。
-function readReviews(db: AppDatabase, period: MetricsPeriod): ReviewOutcome[] {
+function readReviews(
+  db: AppDatabase,
+  period: MetricsPeriod,
+  scope: MetricsScope,
+): ReviewOutcome[] {
   return db
     .select({
       reviewReport: runs.reviewReport,
@@ -440,7 +450,8 @@ function readReviews(db: AppDatabase, period: MetricsPeriod): ReviewOutcome[] {
               stored.report,
               row.costUsd,
               row.activeMs,
-              summaryOf(row.changeSummary),
+              // 区切りごとの数字(`series`)は、要約を使わない。
+              scope === "series" ? null : summaryOf(row.changeSummary),
             ),
           ]
         : [];
@@ -656,8 +667,8 @@ function readPrePrPairs(
  */
 export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
   return {
-    read(period) {
-      const pullRequests = readPullRequests(db, period);
+    read(period, scope = "full") {
+      const pullRequests = readPullRequests(db, period, scope);
       const mergedItemIds = [
         ...new Set(
           pullRequests
@@ -694,16 +705,20 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 .where(inArray(runs.workItemId, mergedItemIds))
                 .orderBy(asc(runs.startedAt), asc(runs.id))
                 .all(),
-        reviews: readReviews(db, period),
+        reviews: readReviews(db, period, scope),
         handedOffFindings: readHandedOffFindings(db, period),
-        prePrReviews: {
-          records: readPrePrRecords(db, period),
-          atPullRequests: readPrePrRecordsAtPullRequests(
-            db,
-            pullRequests.map((pr) => pr.runId),
-          ),
-          pairs: readPrePrPairs(db, period),
-        },
+        // 区切りごとの数字(`series`)は、PR 前のレビューを使わないので、読まない。
+        prePrReviews:
+          scope === "series"
+            ? { records: [], atPullRequests: [], pairs: [] }
+            : {
+                records: readPrePrRecords(db, period),
+                atPullRequests: readPrePrRecordsAtPullRequests(
+                  db,
+                  pullRequests.map((pr) => pr.runId),
+                ),
+                pairs: readPrePrPairs(db, period),
+              },
       };
     },
   };
