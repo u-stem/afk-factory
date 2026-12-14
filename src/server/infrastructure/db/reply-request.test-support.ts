@@ -65,6 +65,11 @@ export type SeededEntry = {
      * レビューの投稿の状態と控えは、その名前で最初に足した指摘のものになる。
      */
     readonly review?: string;
+    /**
+     * すでにある、レビューの実行。指定すると、レビューの投稿は足さず、指摘の出どころだけを、その実行に結ぶ。
+     * 本物のレビューの投稿(`post-pull-request-reviews`)が書いた記録に、結ぶために使う。
+     */
+    readonly existingReviewRun?: string;
     /** 指摘の印。既定は `must`。 */
     readonly label?: string;
     /** 指摘の題。既定は `Title`。 */
@@ -258,12 +263,12 @@ function seedFinding(
   const index = finding.index ?? 0;
   const key = finding.review ?? entry.id;
   const reviewItem = `review-item-of-${key}`;
-  const reviewRun = `review-run-of-${key}`;
+  const reviewRun = finding.existingReviewRun ?? `review-run-of-${key}`;
   const at = CREATED_AT.getTime();
   db.run(
     sql`INSERT OR IGNORE INTO github_pull_requests (github_node_id, repository_full_name, repository_github_id, number, url, trigger, disposition, decided_at) VALUES ('PR_node', 'acme/web', 'R_1', 7, 'https://github.com/acme/web/pull/7', 'label', 'added', ${at})`,
   );
-  if (!seeded.has(key)) {
+  if (finding.existingReviewRun === undefined && !seeded.has(key)) {
     seeded.add(key);
     createSqliteWorkItemRepository(db).add({
       id: reviewItem,

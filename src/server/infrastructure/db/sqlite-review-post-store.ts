@@ -510,6 +510,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               githubNodeId: posted.nodeId,
               reviewUrl: posted.url,
               statusState: posted.statusDue === true ? "due" : null,
+              ...(posted.inline === undefined
+                ? {}
+                : { inlineFindings: fromInlineFindings(posted.inline) }),
               updatedAt: at,
             })
             .where(

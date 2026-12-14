@@ -323,6 +323,65 @@ describe("listPostable", () => {
   });
 });
 
+describe("beginAll", () => {
+  const BOTH = ["f1", "f2"] as const;
+
+  function seedTwo() {
+    return seed({
+      entries: BOTH.map((id) => ({ id, kind: "review_finding" as const })),
+    });
+  }
+
+  test("writes the intent of every target", () => {
+    const { request } = seedTwo();
+
+    createSqliteReplyPostStore(db).beginAll(
+      BOTH.map((id) => ({ target: target(request, id), id: `p-${id}` })),
+      NOW,
+    );
+
+    expect(posts().map((row) => row.slice(0, 4))).toEqual([
+      ["f1", "posting", null, 1],
+      ["f2", "posting", null, 1],
+    ]);
+  });
+
+  test("writes nothing when one target cannot start", () => {
+    const { request } = seedTwo();
+    const store = createSqliteReplyPostStore(db);
+    store.begin(target(request, "f2"), "p2", NOW);
+    store.fail(target(request, "f2"), "unknown_outcome", NOW);
+
+    const begun = store.beginAll(
+      BOTH.map((id) => ({ target: target(request, id), id: `q-${id}` })),
+      NOW,
+    );
+
+    expect([begun, posts().map((row) => row.slice(0, 4))]).toEqual([
+      false,
+      [["f2", "failed", "unknown_outcome", 1]],
+    ]);
+  });
+
+  test("starts a refused target again together with a new one, with the attempts counted", () => {
+    const { request } = seedTwo();
+    const store = createSqliteReplyPostStore(db);
+    store.begin(target(request, "f1"), "p1", NOW);
+    store.fail(target(request, "f1"), "rejected", NOW);
+    const later = new Date(NOW.getTime() + POST_RETRY_DELAY_MS);
+
+    store.beginAll(
+      BOTH.map((id) => ({ target: target(request, id), id: `q-${id}` })),
+      later,
+    );
+
+    expect(posts().map((row) => row.slice(0, 4))).toEqual([
+      ["f1", "posting", null, 2],
+      ["f2", "posting", null, 1],
+    ]);
+  });
+});
+
 describe("begin", () => {
   test("takes the right to post once", () => {
     const { request } = seed();

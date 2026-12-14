@@ -209,6 +209,21 @@ export interface ReplyPostStore {
   begin(target: PostTarget, id: string, at: Date): boolean;
 
   /**
+   * 1つのコメントにまとめる複数の対象の、投稿を始める印を、すべて書く。1つのトランザクションで行う。
+   *
+   * 1つでも、権利を取れない(`begin` が false を返す)対象があれば、何も書かない。
+   * 取れるなら、すべての対象に、`begin` と同じ印を書く。
+   *
+   * @param starts 対象と、行を足すときの ID。
+   * @param at 今の時刻。
+   * @returns すべての権利を取れたら true。1つでも取れなければ false。
+   */
+  beginAll(
+    starts: readonly { readonly target: PostTarget; readonly id: string }[],
+    at: Date,
+  ): boolean;
+
+  /**
    * GitHub を呼ばずに決めた結果を書く。止めたか、投稿しなかった。
    *
    * 記録がないか、確かに書かれていない(`rejected`、`rate_limited`)記録のときだけ書く。

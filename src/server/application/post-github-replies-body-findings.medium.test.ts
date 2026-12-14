@@ -6,7 +6,10 @@ import type { GithubComments } from "@/server/application/ports/github-comments"
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
-import { createPostGithubReplies } from "@/server/application/post-github-replies";
+import {
+  createPostGithubReplies,
+  READ_RETRY_BASE_MS,
+} from "@/server/application/post-github-replies";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -57,6 +60,8 @@ type Config = {
   leak: LeakScanResult<PrTextLeakFinding>;
   folders: readonly { path: string; placeholder: string }[];
   settings: FactorySettings;
+  /** 読んだ PR のコメントを、読み切れなかったか。 */
+  truncated: boolean;
 };
 
 function setUp(
@@ -82,11 +87,13 @@ function setUp(
       pullRequestReview: true,
       pullRequestReviewPosting: true,
     },
+    truncated: false,
     ...overrides,
   };
   // 書いた PR の会話のコメントの本文と、呼ばれた順の記録。
   const comments: string[] = [];
   const events: string[] = [];
+  const reads: string[] = [];
   const scans: { title: string; body: string }[] = [];
   let nextId = 0;
   const base = createSqliteReplyPostStore(db);
@@ -95,20 +102,23 @@ function setUp(
     settings: { get: () => config.settings },
     store: wrapStore(base),
     comments: {
-      readPullRequest: async () => ({
-        ok: true,
-        value: {
-          viewerId: "U_me",
-          pullRequest: {
-            id: "PR_node",
-            author: { kind: "user", id: "U_me" },
-            headSha: PUSHED_SHA,
-            state: "OPEN",
+      readPullRequest: async () => {
+        reads.push("pull request");
+        return {
+          ok: true,
+          value: {
+            viewerId: "U_me",
+            pullRequest: {
+              id: "PR_node",
+              author: { kind: "user", id: "U_me" },
+              headSha: PUSHED_SHA,
+              state: "OPEN",
+            },
+            comments: [],
+            truncated: config.truncated,
           },
-          comments: [],
-          truncated: false,
-        },
-      }),
+        };
+      },
       readPullRequestHead: async () => config.head(),
     },
     replies: {
@@ -145,7 +155,7 @@ function setUp(
     },
     log: () => {},
   });
-  return { config, post, comments, events, scans };
+  return { config, post, comments, events, reads, scans };
 }
 
 const WHOLE_FIX: SeededEntry = {
@@ -517,9 +527,9 @@ describe("the gates of the answers to the findings in the body", () => {
     ]);
   });
 
-  test("hold every finding when the rewriting of a text does not settle", async () => {
+  test("hold only the finding whose rewriting does not settle, and bundle the others", async () => {
     // 書き換えた名前が、また同じパスに当たる。書き換えが、いつまでも落ち着かない。
-    const { post } = setUp({
+    const { post, comments } = setUp({
       folders: [{ path: "/Users/alice", placeholder: "/Users/alice/a" }],
     });
     seed({
@@ -534,9 +544,66 @@ describe("the gates of the answers to the findings in the body", () => {
 
     await post();
 
+    expect([
+      comments.length,
+      comments[0]?.includes("Guard"),
+      comments[0]?.includes("Why a map?"),
+      records().map((record) => record.slice(0, 3)),
+    ]).toEqual([
+      1,
+      false,
+      true,
+      [
+        ["f1", "held", "mention_found"],
+        ["f2", "posted", null],
+      ],
+    ]);
+  });
+
+  test("hold the finding whose title does not settle", async () => {
+    const { post } = setUp({
+      folders: [{ path: "/Users/alice", placeholder: "/Users/alice/a" }],
+    });
+    seed({
+      entries: [
+        {
+          ...WHOLE_FIX,
+          finding: { ...WHOLE_FIX.finding, title: "see /Users/alice" },
+        },
+        WHOLE_ANSWER,
+      ],
+    });
+
+    await post();
+
     expect(records().map((record) => record.slice(1, 3))).toEqual([
       ["held", "mention_found"],
-      ["held", "mention_found"],
+      ["posted", null],
+    ]);
+  });
+
+  test("write no comment when every finding is held for its rewriting", async () => {
+    const { post, events } = setUp({
+      folders: [{ path: "/Users/alice", placeholder: "/Users/alice/a" }],
+    });
+    seed({
+      entries: [
+        { ...WHOLE_FIX, reply: { kind: "fix", body: "see /Users/alice" } },
+        {
+          ...WHOLE_ANSWER,
+          reply: { kind: "answer", body: "see /Users/alice" },
+        },
+      ],
+    });
+
+    await post();
+
+    expect([events, records().map((record) => record.slice(1, 3))]).toEqual([
+      [],
+      [
+        ["held", "mention_found"],
+        ["held", "mention_found"],
+      ],
     ]);
   });
 
@@ -708,21 +775,49 @@ describe("the write of the answers to the findings in the body", () => {
     ]);
   });
 
-  test("does not write the comment when a record of the bundle cannot start, and lets the others try again", async () => {
+  test("writes nothing, not even a record, when the right to write cannot be taken for the whole bundle", async () => {
+    // 別の書き手が先に記録を書いて、権利を、全部は取れない。
     const { post, events } = setUp({}, (store) => ({
       ...store,
-      // 2件目の権利が取れない(別の書き手が先に記録を書いた)。
-      begin: (target, id, at) =>
-        target.entryId === "f2" ? false : store.begin(target, id, at),
+      beginAll: () => false,
     }));
     seed();
 
     await post();
 
-    expect([events, records()]).toEqual([
-      [],
-      [["f1", "failed", "rejected", 1, null]],
-    ]);
+    expect([events, records()]).toEqual([[], []]);
+  });
+});
+
+describe("the answers to the findings in the body, beside the threads that cannot be found yet", () => {
+  // 行のコメントの指摘。読んだ PR にスレッドがなく、コメントを読み切れていないので、スレッドがないとは言えない。
+  const INLINE: SeededEntry = {
+    id: "f3",
+    kind: "review_finding",
+    reply: { kind: "fix", body: "直しました。" },
+    finding: { index: 2, review: "r3", thread: "mapped" },
+  };
+
+  test("are written in the round, and the thread is tried again later", async () => {
+    const { post, comments, reads } = setUp({ truncated: true });
+    seed({ entries: [INLINE, WHOLE_FIX] });
+
+    await post();
+    after(READ_RETRY_BASE_MS);
+    await post();
+
+    expect([comments.length, reads.length]).toEqual([1, 2]);
+  });
+
+  test("are not written again when the thread is tried again", async () => {
+    const { post, events } = setUp({ truncated: true });
+    seed({ entries: [INLINE, WHOLE_FIX] });
+
+    await post();
+    after(READ_RETRY_BASE_MS);
+    await post();
+
+    expect(events).toEqual(["comment"]);
   });
 });
 

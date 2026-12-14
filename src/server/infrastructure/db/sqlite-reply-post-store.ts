@@ -368,6 +368,54 @@ function writeResolve(
  * @returns GitHub への返信の投稿の記録の保存先。
  */
 export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
+  // 1つのトランザクションで、すべての対象の権利を取る。
+  const beginAll: ReplyPostStore["beginAll"] = (starts, at) => {
+    return db.transaction(
+      (tx) => {
+        // 1つでも権利を取れなければ、何も書かない。
+        const rows = starts.map((start) => findPost(tx, start.target));
+        if (
+          rows.some(
+            (existing) =>
+              existing !== undefined && !canRetryPost(toPost(existing), at),
+          )
+        ) {
+          return false;
+        }
+        starts.forEach(({ target, id }, index) => {
+          const existing = rows[index];
+          if (existing === undefined) {
+            tx.insert(githubPosts)
+              .values({
+                id,
+                changeRequestId: target.requestId,
+                entryId: target.entryId,
+                state: "posting",
+                reason: null,
+                attempts: 1,
+                commentNodeId: null,
+                commentUrl: null,
+                updatedAt: at,
+              })
+              .run();
+            return;
+          }
+          tx.update(githubPosts)
+            .set({
+              state: "posting",
+              reason: null,
+              attempts: existing.attempts + 1,
+              updatedAt: at,
+            })
+            .where(eq(githubPosts.id, existing.id))
+            .run();
+        });
+        return true;
+      },
+      { behavior: "immediate" },
+    );
+  };
+
   return {
     enabledAt(now) {
       return db.transaction(
@@ -549,40 +597,10 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     },
 
     begin(target, id, at) {
-      return db.transaction(
-        (tx) => {
-          const existing = findPost(tx, target);
-          if (existing === undefined) {
-            tx.insert(githubPosts)
-              .values({
-                id,
-                changeRequestId: target.requestId,
-                entryId: target.entryId,
-                state: "posting",
-                reason: null,
-                attempts: 1,
-                commentNodeId: null,
-                commentUrl: null,
-                updatedAt: at,
-              })
-              .run();
-            return true;
-          }
-          if (!canRetryPost(toPost(existing), at)) return false;
-          tx.update(githubPosts)
-            .set({
-              state: "posting",
-              reason: null,
-              attempts: existing.attempts + 1,
-              updatedAt: at,
-            })
-            .where(eq(githubPosts.id, existing.id))
-            .run();
-          return true;
-        },
-        { behavior: "immediate" },
-      );
+      return beginAll([{ target, id }], at);
     },
+
+    beginAll,
 
     settle(target, result, id, at) {
       return db.transaction(

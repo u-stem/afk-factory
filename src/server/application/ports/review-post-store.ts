@@ -96,6 +96,11 @@ type PostedReview = {
   readonly draft: boolean;
   /** 行のコメントをやめた理由。ふつうに書けたなら null。 */
   readonly reason: ReviewPostReason | null;
+  /**
+   * 実際に渡した行のコメントの控え。省けば、`begin` で書いた控えのままにする。
+   * 本文だけに書き直したときは、空を渡す。控えは、レビューに実際に書いた行のコメントと、同じにする。
+   */
+  readonly inline?: readonly InlineFinding[];
   /** 書いたレビューの整数の ID。 */
   readonly reviewId: number;
   /** 書いたレビューの ID(GraphQL のノードの ID)。 */

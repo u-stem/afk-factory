@@ -14,7 +14,10 @@ import type {
   WriteResult,
 } from "@/server/application/ports/github-reviews";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
-import { READ_RETRY_BASE_MS } from "@/server/application/post-github-replies";
+import {
+  createPostGithubReplies,
+  READ_RETRY_BASE_MS,
+} from "@/server/application/post-github-replies";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
 import {
@@ -43,9 +46,15 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import {
+  FINISHED_AT as FIX_FINISHED_AT,
+  PUSHED_SHA as FIX_PUSHED_SHA,
+  seedReplyRequest,
+} from "@/server/infrastructure/db/reply-request.test-support";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/sqlite-pull-request-intake-store";
 import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
+import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -389,6 +398,13 @@ function setUp(local: LocalNames = LOCAL) {
 function post(itemId = "item-1") {
   const views = createSqliteReviewPostStore(db).listByWorkItem(itemId);
   return [...views.values()][0]?.post ?? null;
+}
+
+// 投稿の記録の、渡した行のコメントの控え。
+function inlineFindingsOf(): unknown {
+  return db.values(
+    sql`SELECT inline_findings FROM pull_request_review_posts`,
+  )[0]?.[0];
 }
 
 function state(itemId = "item-1"): string | undefined {
@@ -1736,6 +1752,128 @@ describe("a review that GitHub refuses", () => {
     await run();
 
     expect(store.factoryNodeIds("PR_1")).toEqual(new Set(["PRR_77"]));
+  });
+
+  test("records that no line comment was written when it writes the findings again in the body", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe("[]");
+  });
+
+  test("keeps the record of the line comments that it wrote when no write is refused", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { run } = setUp();
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe(
+      '[{"index":0,"path":"src/cache.ts","line":12}]',
+    );
+  });
+
+  test("records that no line comment was written when it writes again without the commit", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.snapshot = () => ({ ok: true, value: snapshot({ headSha: MOVED }) });
+    world.creates.push(() => ({ ok: false, outcome: "commit_rejected" }));
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe("[]");
+  });
+
+  test("lets the answer of the fix run reach the conversation, and not a thread, for a finding written again in the body", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+    await run();
+    seedReplyRequest(db, {
+      item: "fix-item",
+      entries: [
+        {
+          id: "f1",
+          kind: "review_finding",
+          reply: { kind: "fix", body: "Read once." },
+          finding: {
+            path: "src/cache.ts",
+            line: 12,
+            index: 0,
+            existingReviewRun: "run-1",
+          },
+        },
+      ],
+    });
+    const written: string[] = [];
+    const events: string[] = [];
+    const replyStore = createSqliteReplyPostStore(db);
+    replyStore.enabledAt(new Date(FIX_FINISHED_AT.getTime() - 3_600_000));
+    const reply = createPostGithubReplies({
+      settings: { get: () => world.settings },
+      store: replyStore,
+      comments: {
+        readPullRequest: async () => ({
+          ok: true,
+          value: {
+            viewerId: "U_me",
+            pullRequest: {
+              id: "PR_node",
+              author: { kind: "user", id: "U_me" },
+              headSha: FIX_PUSHED_SHA,
+              state: "OPEN",
+            },
+            comments: [],
+            truncated: false,
+          },
+        }),
+        readPullRequestHead: async () => ({
+          ok: true,
+          value: { id: "PR_node", state: "OPEN", headSha: FIX_PUSHED_SHA },
+        }),
+      },
+      replies: {
+        replyToThread: async () => {
+          events.push("thread");
+          return { ok: false, outcome: "rejected" };
+        },
+        commentOnPullRequest: async (input) => {
+          events.push("comment");
+          written.push(input.body);
+          return {
+            ok: true,
+            comment: {
+              nodeId: "IC_1",
+              url: "https://github.com/acme/web/pull/7#issuecomment-1",
+            },
+          };
+        },
+        resolveThread: async () => {
+          events.push("resolve");
+          return { ok: true };
+        },
+      },
+      leaks: { scanText: async () => ({ kind: "clean" }) },
+      runs: createSqliteRunRepository(db),
+      local: LOCAL,
+      markdown: createPostTextPreparer(),
+      clock: { now: () => new Date(FIX_FINISHED_AT.getTime() + 60_000) },
+      pause: async () => {},
+      idGenerator: { generate: () => `reply-id-${(world.ids += 1)}` },
+      log: () => {},
+    });
+
+    await reply();
+
+    expect([
+      events,
+      written[0]?.includes(
+        "返信先: https://github.com/acme/web/pull/7#pullrequestreview-77",
+      ),
+      db.values(sql`SELECT entry_id, state, reason FROM github_posts`),
+    ]).toEqual([["comment"], true, [["f1", "posted", null]]]);
   });
 
   test("tries only once more", async () => {

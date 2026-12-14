@@ -795,6 +795,8 @@ export function createPostPullRequestReviews(deps: {
       {
         draft,
         reason,
+        // 本文だけに書き直したレビューは、行のコメントを持たない。控えも、そう書く。
+        inline: fallbackOf === null ? inline : [],
         reviewId: created.databaseId,
         nodeId: created.nodeId,
         url: trustedReviewUrl(created.url, review.repository),

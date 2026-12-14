@@ -267,7 +267,7 @@ export function createPostGithubReplies(deps: {
 
   // 権利を取り、投稿し、結果を書く。権利を取れなければ(記録がある)、何もしない。
   // 1つのコメントに、複数の対象を含めてよい(`jobs`)。対象ごとに記録を持ち、権利を取り、同じ結果を書く。1回の書き込みに数える。
-  // 1つでも権利を取れなければ、書かない。含めた対象を、記録できないためである。権利を取れた対象は、書かれていないので、確かに断られたものとして書く。
+  // 権利は、すべての対象について、1つのトランザクションで取る(`beginAll`)。1つでも取れなければ、書かず、何も記録しない。含めた対象を、記録できないためである。
   // GitHub を呼んだ後に、結果を書く前に止まると、記録は `posting` のまま残り、結果が分からないものになる。
   // 書く前の確かめ(`guardWrite`)を通ってから、権利を取る。
   async function send(
@@ -284,15 +284,8 @@ export function createPostGithubReplies(deps: {
       for (const job of jobs) settle(job, "skipped", reason);
     });
     if (guard !== undefined) return guard;
-    const begun = jobs.filter((job) =>
-      deps.store.begin(job.target, id(), deps.clock.now()),
-    );
-    if (begun.length < jobs.length) {
-      for (const job of begun) {
-        deps.store.fail(job.target, "rejected", deps.clock.now());
-      }
-      return "go";
-    }
+    const starts = jobs.map((job) => ({ target: job.target, id: id() }));
+    if (!deps.store.beginAll(starts, deps.clock.now())) return "go";
     round.writes += 1;
     const answer =
       input.destination.kind === "thread"
@@ -537,8 +530,8 @@ export function createPostGithubReplies(deps: {
 
   // 1つのレビューの、本文に書いた指摘への返信を、報告の並びで1つにまとめて、投稿する。
   // 直したと答えて、コミットがない指摘は、その指摘だけ書かない(`no_pushed_commit`)。ほかは、書く。
-  // 題と本文は、書く文にする。1つでも書き換えが落ち着かなければ、全部を止める。
-  // 組み立てた全文を、関所に通す。止めたときは、そのコメントに含めた指摘すべてに、同じ結果を書く。
+  // 題と本文は、書く文にする。書き換えが落ち着かなかった指摘は、その指摘だけを止める。
+  // 組み立てた全文を、関所に通す。全文を見る関所(この Mac の名前、秘密の値の走査、書く直前の確かめ)が止めたときは、そのコメントに含めた指摘すべてに、同じ結果を書く。
   // 長さが上限を超えるときは、報告の並びのまま、少ない数のコメントに分ける(`packFindingAnswers`)。
   async function postBundle(
     request: PostableRequest,
@@ -557,17 +550,18 @@ export function createPostGithubReplies(deps: {
       }
       return [{ job, head }];
     });
-    const prepared = writable.map(({ job, head }) => ({
+    const rewritten = writable.map(({ job, head }) => ({
       job,
       head,
       title: deps.markdown.prepare(job.bodyFinding.title, deps.local, "inline"),
       body: deps.markdown.prepare(job.reply.body, deps.local),
     }));
-    // 関所3。書き換えが落ち着かなかった文が1つでもあれば、止める。
-    if (prepared.some((item) => !item.title.settled || !item.body.settled)) {
-      for (const { job } of prepared) settle(job, "held", "mention_found");
-      return "go";
-    }
+    // 関所3。書き換えが落ち着かなかった題か答えを持つ指摘だけを、止める。ほかの指摘は、まとめて書く。
+    const prepared = rewritten.filter(({ job, title, body }) => {
+      if (title.settled && body.settled) return true;
+      settle(job, "held", "mention_found");
+      return false;
+    });
     const answers = prepared.map(
       ({ job, head, title, body }): FindingAnswer => ({
         id: job.bodyFinding.id,
@@ -833,16 +827,24 @@ export function createPostGithubReplies(deps: {
       });
       if (next !== "go" && next !== "posted") return next;
     }
+    // スレッドを探すために、コメントを読み切れていなければ(`later`)、その回は、残りのスレッドを飛ばす。
+    // 本文に書いた指摘への返信は、スレッドを探さないので、続けて書く。回数の上限や、書く数の上限は、回を終える。
+    let threads: Next = "go";
     for (const job of findings) {
       const next = await postFinding(request, job, round, {
         pullRequestId: pullRequest.id,
         snapshot: snapshot.value,
       });
+      if (next === "later") {
+        threads = next;
+        break;
+      }
       if (next !== "go") return next;
     }
-    return postBodyFindings(request, bodyFindings, round, {
+    const bodies = await postBodyFindings(request, bodyFindings, round, {
       pullRequestId: pullRequest.id,
     });
+    return bodies === "go" ? threads : bodies;
   }
 
   return async () => {

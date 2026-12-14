@@ -1410,7 +1410,7 @@ describe("a read that fails for a reason other than a rate limit", () => {
   test("is not tried again at once after the request threw", async () => {
     const { post, reads } = setUp({}, (store) => ({
       ...store,
-      begin: () => {
+      beginAll: () => {
         throw new Error("database failure");
       },
     }));
@@ -1429,11 +1429,13 @@ describe("a request that goes wrong", () => {
   function throwingFirst(store: ReplyPostStore): ReplyPostStore {
     return {
       ...store,
-      begin: (target, id, at) => {
-        if (target.requestId === "request-of-item-1") {
+      beginAll: (starts, at) => {
+        if (
+          starts.some(({ target }) => target.requestId === "request-of-item-1")
+        ) {
           throw new Error("SECRET database failure");
         }
-        return store.begin(target, id, at);
+        return store.beginAll(starts, at);
       },
     };
   }
@@ -2004,7 +2006,7 @@ describe("a record that another process wrote first", () => {
   test("does not call GitHub when the right to post is taken meanwhile", async () => {
     const { post, posted } = setUp({}, (store) => ({
       ...store,
-      begin: () => false,
+      beginAll: () => false,
     }));
     seed({ entries: [REVIEW_COMMENT] });
 
