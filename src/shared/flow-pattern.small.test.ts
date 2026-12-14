@@ -3,12 +3,18 @@ import { describe, expect, test } from "bun:test";
 import {
   defaultPatternOf as serverDefaultPatternOf,
   FLOW_PATTERNS as SERVER_FLOW_PATTERNS,
+  isFlowPattern as serverIsFlowPattern,
+  patternChoicesOf as serverPatternChoicesOf,
+  patternOf as serverPatternOf,
   STAGE_PARTS as SERVER_STAGE_PARTS,
 } from "@/server/domain/flow-pattern";
 import { WORK_ITEM_KINDS as SERVER_WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import {
   defaultPatternOf,
   FLOW_PATTERN_STAGES,
+  isFlowPattern,
+  patternChoicesOf,
+  patternOf,
   STAGE_PARTS,
 } from "@/shared/flow-pattern";
 
@@ -39,6 +45,41 @@ describe("defaultPatternOf", () => {
     "gives the kind %s the same pattern as the server",
     (kind) => {
       expect(defaultPatternOf(kind)).toBe(serverDefaultPatternOf(kind));
+    },
+  );
+});
+
+describe("patternChoicesOf", () => {
+  test.each(SERVER_WORK_ITEM_KINDS)(
+    "gives the kind %s the same choices as the server",
+    (kind) => {
+      expect(patternChoicesOf(kind)).toEqual(serverPatternChoicesOf(kind));
+    },
+  );
+});
+
+describe("patternOf", () => {
+  test.each(SERVER_WORK_ITEM_KINDS)(
+    "gives an item of the kind %s without a chosen pattern the same pattern as the server",
+    (kind) => {
+      expect(patternOf({ kind, pattern: null })).toBe(
+        serverPatternOf({ kind }),
+      );
+    },
+  );
+
+  test("gives an item the pattern that a person chose", () => {
+    expect(patternOf({ kind: "feature", pattern: "design_first" })).toBe(
+      "design_first",
+    );
+  });
+});
+
+describe("isFlowPattern", () => {
+  test.each(["implementation", "design_first", "setup", "toString", ""])(
+    "answers like the server for %p",
+    (value) => {
+      expect(isFlowPattern(value)).toBe(serverIsFlowPattern(value));
     },
   );
 });

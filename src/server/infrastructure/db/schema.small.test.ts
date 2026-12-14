@@ -23,6 +23,7 @@ import {
   repositories,
   reviewFindingHandoffs,
   reviewHandoffs,
+  runDesigns,
   runs,
   runSessions,
   workItems,
@@ -118,6 +119,22 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "head_sha"]]);
+  });
+
+  test("refers to the runs from the designs", () => {
+    const { foreignKeys } = getTableConfig(runDesigns);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("keys the designs by the run alone", () => {
+    const { columns } = getTableConfig(runDesigns);
+
+    expect(
+      columns.filter((column) => column.primary).map((column) => column.name),
+    ).toEqual(["run_id"]);
   });
 
   test("refers to the work items from the improvement proposals", () => {

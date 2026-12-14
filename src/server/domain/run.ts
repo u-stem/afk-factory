@@ -18,6 +18,7 @@ export const FAILURE_KINDS = [
   "branch_diverged",
   "head_changed",
   "no_result",
+  "no_design",
   "conflict_unsupported",
   "conflict_unresolved",
   "review_state_unsafe",
@@ -25,6 +26,7 @@ export const FAILURE_KINDS = [
 
 export const RUN_PHASES = [
   "preparing",
+  "designing",
   "implementing",
   "verifying",
   "fixing",
@@ -138,7 +140,8 @@ const WORKING_PHASES: readonly RunPhase[] = [
  * - `time_exceeded`、`budget_exceeded`: 作業の段階に加えて、PR の文を書かせている間(`publishing`)も止める。検証を通った作業を捨てないため。
  *   push の前なので、まだ何も push していない
  *
- * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
+ * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、設計の段階の失敗(時間切れ、金額の上限、設計が書かれなかったなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
+ * 設計の段階は、作業を何も書かず、人が補足を渡しても、同じ設計をやり直すだけなので、作業の段階に数えない。
  * 拡張の食い違い、秘密の値の検出、push の失敗、作業のフォルダがない、エージェントの失敗は、種類が失敗である。
  *
  * @param kind 失敗の種類。

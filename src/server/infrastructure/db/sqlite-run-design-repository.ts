@@ -1,0 +1,99 @@
+import { eq } from "drizzle-orm";
+
+import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import { canonicalDesignText, type RunDesign } from "@/server/domain/design";
+import type { AppDatabase } from "@/server/infrastructure/db/open-database";
+import { runDesigns, runs } from "@/server/infrastructure/db/schema";
+import {
+  parseStoredDesign,
+  stringifyDesign,
+} from "@/server/infrastructure/design-format";
+
+type Row = typeof runDesigns.$inferSelect;
+
+/**
+ * 設計の内容の指紋を取る。
+ *
+ * @param design 指紋を取る設計。
+ * @returns 設計の文字列の SHA-256 を、16進で書いた64文字。
+ */
+export function digestOfDesign(
+  design: Parameters<typeof canonicalDesignText>[0],
+) {
+  return new Bun.CryptoHasher("sha256")
+    .update(canonicalDesignText(design))
+    .digest("hex");
+}
+
+/**
+ * SQLite に保存する `RunDesignRepository` を作る。
+ *
+ * @param db `openDatabase` で開いた接続。
+ * @returns 実行ごとの設計の保存先。
+ */
+export function createSqliteRunDesignRepository(
+  db: AppDatabase,
+): RunDesignRepository {
+  // 読み戻せない行は、実行の ID を覚え、1回だけ `console.error` に書く。読み直しのたびには書かない。
+  const logged = new Set<string>();
+
+  function toDesign(row: Row): RunDesign | undefined {
+    const design = parseStoredDesign(row.design);
+    if (design === undefined) {
+      if (!logged.has(row.runId)) {
+        logged.add(row.runId);
+        // 行の中身は、エージェントが書いた文なので、記録しない。実行の ID だけを書く。
+        console.error(`Unreadable design record in run ${row.runId}`);
+      }
+      return undefined;
+    }
+    return {
+      ...design,
+      runId: row.runId,
+      digest: row.digest,
+      costUsd: row.costUsd,
+      activeMs: row.activeMs,
+      createdAt: row.createdAt,
+    };
+  }
+
+  return {
+    record(design) {
+      const values = {
+        design: stringifyDesign(design),
+        digest: digestOfDesign(design),
+        costUsd: design.costUsd,
+        activeMs: design.activeMs,
+        createdAt: design.createdAt,
+      };
+      db.insert(runDesigns)
+        .values({ runId: design.runId, ...values })
+        .onConflictDoUpdate({ target: runDesigns.runId, set: values })
+        .run();
+    },
+
+    findByRun(runId) {
+      const row = db
+        .select()
+        .from(runDesigns)
+        .where(eq(runDesigns.runId, runId))
+        .get();
+      return row === undefined ? undefined : toDesign(row);
+    },
+
+    listByWorkItem(workItemId) {
+      const found = new Map<string, RunDesign>();
+      const rows = db
+        .select({ design: runDesigns })
+        .from(runDesigns)
+        .innerJoin(runs, eq(runs.id, runDesigns.runId))
+        .where(eq(runs.workItemId, workItemId))
+        .all();
+      for (const { design: row } of rows) {
+        const design = toDesign(row);
+        if (design !== undefined) found.set(row.runId, design);
+      }
+      return found;
+    },
+  };
+}

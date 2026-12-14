@@ -1682,6 +1682,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   branch_diverged: true,
   head_changed: true,
   no_result: true,
+  no_design: true,
   conflict_unsupported: true,
   conflict_unresolved: true,
   review_state_unsafe: true,

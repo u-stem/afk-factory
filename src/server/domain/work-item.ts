@@ -1,4 +1,10 @@
 import {
+  defaultPatternOf,
+  type FlowPattern,
+  isFlowPattern,
+  patternChoicesOf,
+} from "@/server/domain/flow-pattern";
+import {
   countGraphemes,
   type FieldError,
   type Result,
@@ -231,6 +237,24 @@ export function locksQuestion(item: {
   }
 }
 
+/**
+ * 項目の、パターンが今は変えられないかを答える。
+ *
+ * 実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了)と、進行中か一時停止から中止した項目は、変えない。
+ * 実行の流れが、再開のたびにパターンを読み直しても、同じ工程で続くようにするため。
+ * 待機中、保留、失敗、続きのない中止の項目は、変えられる。次の実行が、新しいパターンで始まる。
+ *
+ * @param item 項目の状態と、進行中か一時停止から中止したか。
+ */
+export function locksPattern(item: {
+  readonly status: WorkItemStatus;
+  readonly canceledMidRun: boolean;
+}): boolean {
+  return (
+    locksPlacement(item.status, item.canceledMidRun) || item.status === "done"
+  );
+}
+
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number];
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[number];
 
@@ -343,6 +367,14 @@ export type NewWorkItem = {
    * 省くと、null と同じ(結んでいない)。保存先が読み戻す項目は、いつも持つ。
    */
   readonly causedBy?: string | null;
+  /**
+   * 人が選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
+   *
+   * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。画面と CLI の入口だけが選ばせる。
+   * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目は、いつも null である。
+   * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
+   */
+  readonly pattern?: FlowPattern | null;
   readonly createdAt: Date;
   /**
    * 項目自身の値(タイトル、種別、説明、プロダクト、リポジトリ、原因の項目)を最後に変えた時刻。
@@ -390,7 +422,7 @@ export type WorkItemLink = Pick<WorkItem, "id" | "number" | "title" | "status">;
  */
 export type WorkItemSummary = Omit<
   WorkItem,
-  "description" | "updatedAt" | "productId" | "causedBy"
+  "description" | "updatedAt" | "productId" | "causedBy" | "pattern"
 > & {
   /** 完了か中止になった時刻。終わっていなければ null。終了の一覧の並びと日付に使う。 */
   readonly finishedAt: Date | null;
@@ -405,6 +437,8 @@ type WorkItemInput = {
   readonly repository: string | null;
   /** 原因の項目の ID。省くか null なら、結ばない。 */
   readonly causedBy?: string | null | undefined;
+  /** パターン。省くか null なら、種別の既定のパターンを使う。 */
+  readonly pattern?: string | null | undefined;
 };
 
 /**
@@ -418,6 +452,8 @@ export type ValidWorkItemInput = {
   readonly productId: string | null;
   readonly repository: string | null;
   readonly causedBy: string | null;
+  /** 選んだパターン。既定のパターンを選んだときも、選ばなかったときも null。 */
+  readonly pattern: FlowPattern | null;
 };
 
 /**
@@ -446,7 +482,9 @@ type StoredFields = {
   readonly createdAt: Date;
 };
 
-type StoredWorkItem = Omit<WorkItem, keyof StoredFields> & StoredFields;
+// パターンは、DB では検査しない文字列なので、読み戻すときに確かめる。一覧の行は持たない。省くと、null と同じ。
+type StoredWorkItem = Omit<WorkItem, keyof StoredFields | "pattern"> &
+  StoredFields & { readonly pattern?: string | null };
 
 type StoredWorkItemSummary = Omit<WorkItemSummary, keyof StoredFields> &
   StoredFields;
@@ -549,6 +587,29 @@ function causeErrors(
     : invalidValue("causedBy");
 }
 
+// 種別の項目が選べるパターンかを答える。
+function allowsPattern(kind: WorkItemKind, pattern: FlowPattern): boolean {
+  return patternChoicesOf(kind).some((choice) => choice === pattern);
+}
+
+// 送られたパターンが、種別の項目の選べるものかを確かめる。null(既定を使う)と、送らなかった値は確かめない。
+// 返す値は、保存する値で、種別の既定のパターンは、選ばなかったことにして null にする。
+function patternChoice(
+  kind: WorkItemKind,
+  pattern: string | null | undefined,
+): { readonly errors: FieldError[]; readonly value: FlowPattern | null } {
+  if (pattern === null || pattern === undefined) {
+    return { errors: [], value: null };
+  }
+  if (!isFlowPattern(pattern) || !allowsPattern(kind, pattern)) {
+    return { errors: invalidValue("pattern"), value: null };
+  }
+  return {
+    errors: [],
+    value: pattern === defaultPatternOf(kind) ? null : pattern,
+  };
+}
+
 /**
  * 作業項目にする入力が、決まりに合うかを確かめる。
  *
@@ -576,6 +637,9 @@ export function validateWorkItemInput(
 
   // 消えたプロダクトのリポジトリは確かめられない。同じ原因のエラーを2つ出さない。
   const productIssues = productErrors(productId, repositories);
+  const patternIssue = kindIsValid
+    ? patternChoice(kind, input.pattern)
+    : { errors: [], value: null };
 
   const errors = [
     ...requiredText("title", title, TITLE_MAX_LENGTH),
@@ -588,6 +652,7 @@ export function validateWorkItemInput(
     ...(kindIsValid
       ? causeErrors({ kind, causedBy: input.causedBy }, findCause)
       : []),
+    ...patternIssue.errors,
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -600,6 +665,7 @@ export function validateWorkItemInput(
       productId,
       repository,
       causedBy: input.causedBy ?? null,
+      pattern: patternIssue.value,
     },
   };
 }
@@ -613,6 +679,8 @@ type WorkItemChangesInput = {
   readonly repository?: string | null | undefined;
   /** 原因の項目の ID。null なら、結びを外す。 */
   readonly causedBy?: string | null | undefined;
+  /** パターン。null なら、種別の既定のパターンに戻す。 */
+  readonly pattern?: string | null | undefined;
 };
 
 /** 決まりに合うと確かめた変更。送られた項目だけを持つ。タイトルは、前後の空白を除いてある。 */
@@ -623,6 +691,8 @@ export type ValidWorkItemChanges = {
   readonly productId?: string | null;
   readonly repository?: string | null;
   readonly causedBy?: string | null;
+  /** 保存するパターン。種別の既定のパターンは、null で持つ。 */
+  readonly pattern?: FlowPattern | null;
 };
 
 /**
@@ -639,6 +709,8 @@ export type ValidWorkItemChanges = {
  * MCP の入口(`item.entry` が `mcp`)からは、入力待ちの項目と、入力待ちから中止した項目の、タイトルと説明を、今の値と違う値にする変更も `locked` で断る。
  * 画面と CLI の入口は、変えられる。人が自分で見て変えるため。
  * 今使っている値とは、効いているプロダクト(`effectiveProductId`)と、`effectiveRepository` が決めるリポジトリである。
+ * パターンは、選べるもの(`patternChoicesOf`)だけを受ける。作業を始めた後(`locksPattern`)は、今の値と違う値にする変更を `locked` で断る。
+ * 今の値と同じなら、断らない。画面は、今の値を送るため。種別の既定のパターンは、null として扱う。
  * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
  * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
  * ただし、結んだ原因の項目が削除されていて見えないときは、断らずに、同じ更新で結びを外す。
@@ -661,6 +733,7 @@ export function validateWorkItemChanges(
     | "repository"
     | "status"
     | "causedBy"
+    | "pattern"
     | "source"
   > & {
     /** 今の作業項目の ID。原因に、自分自身を選べなくするのに使う。 */
@@ -675,7 +748,7 @@ export function validateWorkItemChanges(
   findCause: CauseLookup = () => undefined,
 ): Result<ValidWorkItemChanges> {
   const title = input.title?.trim();
-  const { kind, description, productId, repository, causedBy } = input;
+  const { kind, description, productId, repository, causedBy, pattern } = input;
 
   // 改善の提案(追加元が `improvement`)は、MCP の入口から、どの状態でも、送ったどの値も変えられない。
   // 人が読んで承認する文を、呼んだ Claude が書き換えたり、承認の後に書き換えて、やり直させたりしないため。
@@ -689,6 +762,7 @@ export function validateWorkItemChanges(
         ["productId", productId],
         ["repository", repository],
         ["causedBy", causedBy],
+        ["pattern", pattern],
       ] as const
     ).filter(([, value]) => value !== undefined);
     if (sent.length > 0) {
@@ -786,6 +860,17 @@ export function validateWorkItemChanges(
             item,
           );
 
+  // 送ったパターンは、変更後の種別で確かめる。種別が変わるときも、流れをまたがないので、選べるパターンは同じである。
+  const patternIssue =
+    nextKind === undefined
+      ? { errors: [], value: null }
+      : patternChoice(nextKind, pattern);
+  const patternLocked =
+    pattern !== undefined &&
+    patternIssue.errors.length === 0 &&
+    patternIssue.value !== (item.pattern ?? null) &&
+    locksPattern(item);
+
   const errors = [
     ...(title === undefined
       ? []
@@ -802,6 +887,7 @@ export function validateWorkItemChanges(
       : descriptionLocked
         ? locked("description")
         : optionalText("description", description, DESCRIPTION_MAX_LENGTH)),
+    ...(patternLocked ? locked("pattern") : patternIssue.errors),
   ];
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
@@ -818,6 +904,7 @@ export function validateWorkItemChanges(
         : causedBy === undefined
           ? {}
           : { causedBy }),
+      ...(pattern === undefined ? {} : { pattern: patternIssue.value }),
     },
   };
 }
@@ -832,6 +919,16 @@ function nextRepository(
   return productId === item.productId ? item.repository : null;
 }
 
+// 当てた後のパターン。送らなければ今のパターンを残すが、変更後の種別が選べないパターンなら、選んでいなかったことにする。
+function nextPattern(
+  current: FlowPattern | null,
+  changed: FlowPattern | null | undefined,
+  kind: WorkItemKind,
+): FlowPattern | null {
+  if (changed !== undefined) return changed;
+  return current !== null && allowsPattern(kind, current) ? current : null;
+}
+
 /**
  * 今の作業項目に変更を当てる。
  *
@@ -839,8 +936,9 @@ function nextRepository(
  * @param changes `validateWorkItemChanges` が確かめた変更。
  * プロダクトは生の値と比べる。消したプロダクトに null を送ると、変わったとして書く。
  * リポジトリを送らずにプロダクトを変えると、リポジトリを null にする。同じプロダクトを送っても、リポジトリは残す。
+ * パターンを送らずに種別を変えると、パターンは残す。ただし、変更後の種別が選べないパターンなら、null にする。
  *
- * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目。変わらなければ undefined で、書かなくてよいことを表す。
+ * @returns 値が変わるなら、当てた後のタイトル、種別、説明、プロダクト、リポジトリ、原因の項目、パターン。変わらなければ undefined で、書かなくてよいことを表す。
  */
 export function applyWorkItemChanges(
   item: WorkItem,
@@ -850,13 +948,16 @@ export function applyWorkItemChanges(
   const productId =
     changes.productId === undefined ? item.productId : changes.productId;
   const current = item.causedBy ?? null;
+  const kind = changes.kind ?? item.kind;
+  const currentPattern = item.pattern ?? null;
   const next = {
     title: changes.title ?? item.title,
-    kind: changes.kind ?? item.kind,
+    kind,
     description: changes.description ?? item.description,
     productId,
     repository: nextRepository(item, changes, productId),
     causedBy: changes.causedBy === undefined ? current : changes.causedBy,
+    pattern: nextPattern(currentPattern, changes.pattern, kind),
   };
   const changed =
     next.title !== item.title ||
@@ -864,7 +965,8 @@ export function applyWorkItemChanges(
     next.description !== item.description ||
     next.productId !== item.productId ||
     next.repository !== item.repository ||
-    next.causedBy !== current;
+    next.causedBy !== current ||
+    next.pattern !== currentPattern;
   return changed ? next : undefined;
 }
 
@@ -896,6 +998,7 @@ export function createWorkItem(
     source: entry.source,
     status: entry.status,
     causedBy: input.causedBy,
+    pattern: input.pattern,
     createdAt: now,
     updatedAt: now,
   };
@@ -940,13 +1043,29 @@ function restore<T extends StoredFields>(
  */
 export function restoreWorkItem(stored: StoredWorkItem): Result<WorkItem> {
   const restored = restore(stored);
+  const storedPattern = stored.pattern ?? null;
+  const pattern =
+    storedPattern === null || isFlowPattern(storedPattern)
+      ? storedPattern
+      : undefined;
   // `restore` は一覧と共用で、一覧の行は更新日時を持たないので、ここで足して確かめる。
-  if (!Number.isNaN(stored.updatedAt.getTime())) return restored;
+  // パターンも一覧の行は持たないので、ここで確かめる。種別が読めないときは、種別の選べるパターンを調べられないので、値の形だけを見る。
   const errors = [
     ...(restored.ok ? [] : restored.errors),
-    ...invalidValue("updatedAt"),
+    ...(Number.isNaN(stored.updatedAt.getTime())
+      ? invalidValue("updatedAt")
+      : []),
+    ...(pattern === undefined ||
+    (restored.ok &&
+      pattern !== null &&
+      !allowsPattern(restored.value.kind, pattern))
+      ? invalidValue("pattern")
+      : []),
   ];
-  return { ok: false, errors };
+  if (!restored.ok || pattern === undefined || errors.length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value: { ...restored.value, pattern } };
 }
 
 /**

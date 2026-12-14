@@ -123,10 +123,33 @@ describe("createAddWorkItem", () => {
         source: "ui",
         status: "todo",
         causedBy: null,
+        pattern: null,
         createdAt: NOW,
         updatedAt: NOW,
       },
     ]);
+  });
+
+  test("stores the pattern that a person chose", () => {
+    const { addWorkItem, added } = setUp();
+
+    addWorkItem(input({ pattern: "design_first" }), FROM_SCREEN);
+
+    expect(added.map((item) => item.pattern)).toEqual(["design_first"]);
+  });
+
+  test("rejects a pattern that the kind cannot choose", () => {
+    const { addWorkItem } = setUp();
+
+    expect(
+      addWorkItem(
+        input({ kind: "setup", pattern: "design_first" }),
+        FROM_SCREEN,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "pattern", code: "invalid_value" }],
+    });
   });
 
   test.each<["ui" | "mcp"]>([["ui"], ["mcp"]])(

@@ -1,0 +1,156 @@
+import { clip, lines, oneLine, type Tally } from "@/server/domain/report-text";
+
+/**
+ * 設計の、金額と時間の上限。設定にはしない。
+ *
+ * `capUsd` と `capMs` は、設計のセッションに掛ける上限で、実行の上限の内側で効く。
+ * 中断して再開した分も含め、設計の起動の合計に掛ける。
+ * `reserveUsd` と `reserveMs` は、設計の後に、実装を始める分として、実行の残りに取っておく。
+ * 実行の残りから予備を引いた分が、上限に足りないときは、その分まで上限を狭める(`designCap`)。
+ */
+export const DESIGN_LIMITS = {
+  capUsd: 2,
+  capMs: 10 * 60_000,
+  reserveUsd: 0.5,
+  reserveMs: 5 * 60_000,
+} as const;
+
+/**
+ * 設計の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
+ *
+ * 上限を超えても、受け付けずに断らず、上限まで切る。設計した作業を、長さのために無駄にしないため。
+ */
+export const DESIGN_FIELD_LIMITS = {
+  summary: 300,
+  approach: 8000,
+  files: 30,
+  file: 200,
+  openQuestions: 10,
+  openQuestion: 300,
+} as const;
+
+/**
+ * 設計。エージェントが、実装の前に、何をどう変えるかを書いたもの。
+ *
+ * 実装のセッションの最初の頼みに、計画として渡す。人が読んで承認する前の文でもあるので、エージェントが書いた文である。
+ */
+export type Design = {
+  /** 設計の要約。1行。 */
+  readonly summary: string;
+  /** 何をどう変えるか。Markdown を使ってよい。 */
+  readonly approach: string;
+  /** 変える見込みのファイルのパス。空でもよい。 */
+  readonly files: readonly string[];
+  /** 実装の前に決まっていない点。空でもよい。 */
+  readonly openQuestions: readonly string[];
+};
+
+/**
+ * エージェントが埋めた欄。形(文字列と並び)は確かめてあり、長さと件数はまだ見ていない。
+ */
+export type DesignDraft = {
+  readonly summary: string;
+  readonly approach: string;
+  readonly files: readonly string[];
+  readonly openQuestions: readonly string[];
+};
+
+/**
+ * エージェントが埋めた欄を、上限に収めた設計にする。
+ *
+ * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の行は落とす。
+ * 要約は、1行にする。改行と続く空白は、空白1つにする。ファイルと未決の点は、1行ずつにそろえる。
+ * 要約か方針が空なら、設計にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
+ *
+ * @param draft 形を確かめた、エージェントの欄。
+ * @returns 上限に収めた設計。要約か方針が空なら undefined。
+ */
+export function toDesign(draft: DesignDraft): Design | undefined {
+  const limits = DESIGN_FIELD_LIMITS;
+  const tally: Tally = { truncated: false };
+  const summary = oneLine(draft.summary, limits.summary, tally);
+  const approach = clip(draft.approach, limits.approach, tally);
+  if (summary === "" || approach === "") return undefined;
+  return {
+    summary,
+    approach,
+    files: lines(draft.files, limits.files, limits.file, tally),
+    openQuestions: lines(
+      draft.openQuestions,
+      limits.openQuestions,
+      limits.openQuestion,
+      tally,
+    ),
+  };
+}
+
+/**
+ * 設計を、同じ設計なら同じ文字列になる形にする。内容の指紋(digest)を取る前の文字列である。
+ *
+ * 欄の順を固定した JSON にする。欄を足したときは、ここに足す。足さないと、その欄の違いが指紋に表れない。
+ *
+ * @param design 設計。
+ */
+export function canonicalDesignText(design: Design): string {
+  return JSON.stringify([
+    design.summary,
+    design.approach,
+    design.files,
+    design.openQuestions,
+  ]);
+}
+
+/**
+ * 設計のセッションに掛ける、役割の合計の上限を決める。
+ *
+ * 実行の残りから、実装を始める分(`DESIGN_LIMITS` の予備)を引いた分が、上限に足りなければ、その分まで狭める。
+ * 役割の合計は、中断した前の起動の分を含むので、すでに使った分を足して返す。
+ *
+ * @param input `spent` は、設計の役割がすでに使った金額と時間。`left` は、実行の金額と時間の残り。
+ * @returns 役割の合計の上限。狭めた後に、使える分がなければ、足りない上限の種類(`budget` か `time`)。金額を先に見る。
+ */
+export function designCap(input: {
+  readonly spent: { readonly costUsd: number; readonly activeMs: number };
+  readonly left: { readonly budgetUsd: number; readonly timeMs: number };
+}):
+  | {
+      readonly kind: "cap";
+      readonly budgetUsd: number;
+      readonly timeMs: number;
+    }
+  | { readonly kind: "short"; readonly limit: "budget" | "time" } {
+  const { capUsd, capMs, reserveUsd, reserveMs } = DESIGN_LIMITS;
+  const roomUsd = Math.min(
+    capUsd - input.spent.costUsd,
+    input.left.budgetUsd - reserveUsd,
+  );
+  if (roomUsd <= 0) return { kind: "short", limit: "budget" };
+  const roomMs = Math.min(
+    capMs - input.spent.activeMs,
+    input.left.timeMs - reserveMs,
+  );
+  if (roomMs <= 0) return { kind: "short", limit: "time" };
+  return {
+    kind: "cap",
+    budgetUsd: input.spent.costUsd + roomUsd,
+    timeMs: input.spent.activeMs + roomMs,
+  };
+}
+
+/** 実行ごとに記録した設計。設計のセッションが使った金額と時間と、内容の指紋を持つ。 */
+export type RunDesign = Design & {
+  readonly runId: string;
+  /**
+   * 設計の内容の指紋。設計の文字列(`canonicalDesignText`)の SHA-256 を、16進で書いた64文字。
+   * 人の承認を、承認した内容に結ぶための値である。同じ設計なら同じ値になり、1文字でも変われば別の値になる。
+   */
+  readonly digest: string;
+  /** 設計のセッションが使った金額(米ドル)。役割の合計である。 */
+  readonly costUsd: number;
+  /** 設計のセッションの起動に使った時間(ミリ秒)。役割の合計である。 */
+  readonly activeMs: number;
+  readonly createdAt: Date;
+};
+
+/** 記録する設計。指紋は、保存先が付ける。 */
+export type NewRunDesign = Omit<RunDesign, "digest">;

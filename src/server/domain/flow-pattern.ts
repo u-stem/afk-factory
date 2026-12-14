@@ -1,9 +1,5 @@
 import type { RunPhase } from "@/server/domain/run";
-import {
-  flowOf,
-  type WorkItemFlow,
-  type WorkItemKind,
-} from "@/server/domain/work-item";
+import type { WorkItemKind } from "@/server/domain/work-item";
 
 /**
  * 工程の部品。実行が通る工程の1つで、パターンはこれを並べて作る。
@@ -12,6 +8,7 @@ import {
  * 段階の一覧(`RUN_PHASES`)は、部品とは別に持つ。画面と記録が、段階で実行の位置を示すため。
  *
  * - `prepare`: 複製を最新にして、作業のフォルダと設定と拡張を整える
+ * - `design`: 読む道具だけの新しいセッションで、変更の設計を決まった形で書かせて記録する。何も書き換えない。失敗したら、実装に進まず、実行が失敗する
  * - `implement`: エージェントが、コミットを書く。初期設定の実行では、設定のファイルを書く
  * - `investigate`: エージェントが、コミットを書かずに調べる。何も push しない
  * - `review`: 読む道具だけで PR を読む。方式が動かす方式なら、動かしてよいかを判断し、動かして確かめる
@@ -24,6 +21,7 @@ import {
  */
 export const STAGE_PARTS = {
   prepare: { phases: ["preparing"] },
+  design: { phases: ["designing"] },
   implement: { phases: ["implementing"] },
   investigate: { phases: ["implementing"] },
   review: { phases: ["implementing", "verifying"] },
@@ -48,13 +46,28 @@ type PatternDefinition = {
  *
  * 作業項目の種別が選ぶのは、パターンの既定である(`defaultPatternOf`)。種別とパターンは、別の概念である。
  * 種別はブランチの名前の区切りなど、変更の性質を表す。パターンは、実行が通る工程を表す。
+ * 項目は、種別が選べるパターンの中から、別のパターンを選べる(`patternChoicesOf`)。
  *
- * 今は、流れ(`WorkItemFlow`)ごとに1つだけ持つ。パターンを足したときは、ここに並びを足す。
+ * - `implementation`: 実装して、検証し、PR を作る。実装の流れの既定
+ * - `design_first`: 実装の前に、設計を書かせて記録する。実装の流れの項目だけが選べる
+ * - `setup`、`investigation`、`review`: それぞれの流れの、ただ1つのパターン
+ *
+ * パターンを足したときは、ここに並びを足す。
  * 並びのない鍵を足せないので、並びを決めずにパターンを足すと、型の検査が断る。
  */
 export const FLOW_PATTERNS = {
   implementation: {
     stages: ["prepare", "implement", "verify", "pre_pr_review", "publish"],
+  },
+  design_first: {
+    stages: [
+      "prepare",
+      "design",
+      "implement",
+      "verify",
+      "pre_pr_review",
+      "publish",
+    ],
   },
   setup: {
     stages: ["prepare", "implement", "verify", "publish"],
@@ -69,13 +82,31 @@ export const FLOW_PATTERNS = {
 
 export type FlowPattern = keyof typeof FLOW_PATTERNS;
 
-// 流れごとの、既定のパターン。流れを足したときは、ここに足さないと、型の検査が断る。
-const DEFAULT_PATTERN_OF_FLOW = {
-  implementation: "implementation",
-  setup: "setup",
-  investigation: "investigation",
-  review: "review",
-} as const satisfies Record<WorkItemFlow, FlowPattern>;
+/** パターンの名前の並び。外へ出す値の形(列挙)に使う。`FLOW_PATTERNS` の鍵と同じで、テストが確かめる。 */
+export const FLOW_PATTERN_NAMES = [
+  "implementation",
+  "design_first",
+  "setup",
+  "investigation",
+  "review",
+] as const satisfies readonly FlowPattern[];
+
+// 実装の流れの種別が選べるパターン。先頭が、既定である。
+const IMPLEMENTATION_CHOICES = ["implementation", "design_first"] as const;
+
+// 種別ごとの、選べるパターン。先頭が、既定のパターンである。
+// 種別を足したときは、ここに足さないと、型の検査が断る。流れをまたぐ種別の変更は断る(`crossesFlowBoundary`)ので、選べるパターンは、流れの中で決まる。
+const PATTERN_CHOICES_OF_KIND = {
+  feature: IMPLEMENTATION_CHOICES,
+  bug: IMPLEMENTATION_CHOICES,
+  chore: IMPLEMENTATION_CHOICES,
+  setup: ["setup"],
+  investigation: ["investigation"],
+  review: ["review"],
+} as const satisfies Record<
+  WorkItemKind,
+  readonly [FlowPattern, ...FlowPattern[]]
+>;
 
 /**
  * 種別が、既定で使うパターンを答える。
@@ -83,18 +114,41 @@ const DEFAULT_PATTERN_OF_FLOW = {
  * @param kind 作業項目の種別。
  */
 export function defaultPatternOf(kind: WorkItemKind): FlowPattern {
-  return DEFAULT_PATTERN_OF_FLOW[flowOf(kind)];
+  return PATTERN_CHOICES_OF_KIND[kind][0];
+}
+
+/**
+ * 種別の項目が選べるパターンを、既定を先頭にして答える。
+ *
+ * 選べるパターンが1つだけの種別は、パターンを選ぶ入口を持たない。
+ *
+ * @param kind 作業項目の種別。
+ */
+export function patternChoicesOf(kind: WorkItemKind): readonly FlowPattern[] {
+  return PATTERN_CHOICES_OF_KIND[kind];
+}
+
+/**
+ * 値が `FlowPattern` かを答える。DB の列は検査しない文字列なので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isFlowPattern(value: string): value is FlowPattern {
+  return FLOW_PATTERN_NAMES.some((pattern) => pattern === value);
 }
 
 /**
  * 項目が使うパターンを答える。実行の工程を分ける所は、種別でなく、この答えを漏れなく分ける。
  *
- * 今は、種別の既定のパターンである。
+ * 人が選んだパターンがあればそれを、なければ種別の既定のパターンを使う。
  *
- * @param item 作業項目。
+ * @param item 作業項目の種別と、人が選んだパターン。選んでいなければ null か省く。
  */
-export function patternOf(item: { readonly kind: WorkItemKind }): FlowPattern {
-  return defaultPatternOf(item.kind);
+export function patternOf(item: {
+  readonly kind: WorkItemKind;
+  readonly pattern?: FlowPattern | null | undefined;
+}): FlowPattern {
+  return item.pattern ?? defaultPatternOf(item.kind);
 }
 
 /**

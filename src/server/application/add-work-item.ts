@@ -19,6 +19,8 @@ type AddWorkItemInput = {
   readonly repository: string | null;
   /** 原因の項目の ID。省くか null なら、結ばない。種別が不具合のときだけ結べる。 */
   readonly causedBy?: string | null | undefined;
+  /** パターン。省くか null なら、種別の既定のパターンを使う。選べるのは、種別が選べるパターンだけ。 */
+  readonly pattern?: string | null | undefined;
 };
 
 /**

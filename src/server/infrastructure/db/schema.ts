@@ -56,6 +56,9 @@ export const workItems = sqliteTable(
     causedByWorkItemId: text("caused_by_work_item_id").references(
       (): AnySQLiteColumn => workItems.id,
     ),
+    // 人が選んだパターン。値は domain が決め(`flow-pattern.ts`)、CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
+    // NULL なら、種別の既定のパターンを使う。人が既定と別のパターンを選んだときだけ、値を書く。
+    pattern: text("pattern"),
   },
   (table) => [
     uniqueIndex("work_items_number_unique").on(table.number),
@@ -355,6 +358,27 @@ export const prePrReviews = sqliteTable(
     primaryKey({ columns: [table.runId, table.headSha] }),
   ],
 );
+
+// 実行ごとの設計。設計の段階を通る実行(パターンが `design_first`)が、実装の前に、新しいセッションで書いた設計を残す。
+// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runDesigns = sqliteTable("run_designs", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 設計の JSON 文字列。形は domain の `Design` で、読み戻すときに infrastructure で確かめる(`parseStoredDesign`)。
+  design: text("design").notNull(),
+  // 設計の内容の指紋。設計の文字列(`canonicalDesignText`)の SHA-256 の16進。保存するときに、保存先が付ける。
+  // 人の承認を、承認した内容に結ぶための値で、設計を置き換えると変わる。
+  digest: text("digest").notNull(),
+  // 設計のセッションが使った金額(米ドル)。役割のセッションの費用の合計。
+  costUsd: real("cost_usd").notNull(),
+  // 設計のセッションの起動に使った時間(ミリ秒)。
+  activeMs: integer("active_ms").notNull(),
+  // 記録した時刻。UTC のミリ秒。置き換えたときは、置き換えた時刻。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
 // 作業項目の状態の列は、今の値の写しとして残す。

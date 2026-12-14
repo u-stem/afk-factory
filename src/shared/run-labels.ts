@@ -28,6 +28,7 @@ import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
   preparing: "準備",
+  designing: "設計",
   implementing: "実装",
   verifying: "検証",
   fixing: "直し",

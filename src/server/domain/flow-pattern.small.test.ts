@@ -2,14 +2,17 @@ import { describe, expect, test } from "bun:test";
 
 import {
   defaultPatternOf,
+  FLOW_PATTERN_NAMES,
   FLOW_PATTERNS,
   type FlowPattern,
+  isFlowPattern,
+  patternChoicesOf,
   patternHasStage,
   patternOf,
   STAGE_PARTS,
   type StagePart,
 } from "@/server/domain/flow-pattern";
-import type { WorkItemKind } from "@/server/domain/work-item";
+import { WORK_ITEM_KINDS, type WorkItemKind } from "@/server/domain/work-item";
 
 describe("defaultPatternOf", () => {
   test.each<[WorkItemKind, FlowPattern]>([
@@ -24,9 +27,57 @@ describe("defaultPatternOf", () => {
   });
 });
 
+describe("patternChoicesOf", () => {
+  test.each<[WorkItemKind, readonly FlowPattern[]]>([
+    ["feature", ["implementation", "design_first"]],
+    ["bug", ["implementation", "design_first"]],
+    ["chore", ["implementation", "design_first"]],
+    ["setup", ["setup"]],
+    ["investigation", ["investigation"]],
+    ["review", ["review"]],
+  ])("lists the patterns that the kind %s can choose", (kind, patterns) => {
+    expect(patternChoicesOf(kind)).toEqual(patterns);
+  });
+
+  test.each(WORK_ITEM_KINDS)(
+    "puts the default pattern of the kind %s first",
+    (kind) => {
+      expect(patternChoicesOf(kind)[0]).toBe(defaultPatternOf(kind));
+    },
+  );
+});
+
 describe("patternOf", () => {
   test("gives an item the default pattern of its kind", () => {
     expect(patternOf({ kind: "bug" })).toBe("implementation");
+  });
+
+  test("gives an item without a chosen pattern the default of its kind", () => {
+    expect(patternOf({ kind: "bug", pattern: null })).toBe("implementation");
+  });
+
+  test("gives an item the pattern that a person chose", () => {
+    expect(patternOf({ kind: "bug", pattern: "design_first" })).toBe(
+      "design_first",
+    );
+  });
+});
+
+describe("isFlowPattern", () => {
+  test("is true for a pattern", () => {
+    expect(isFlowPattern("design_first")).toBe(true);
+  });
+
+  test("is false for a word that is not a pattern", () => {
+    expect(isFlowPattern("toString")).toBe(false);
+  });
+});
+
+describe("FLOW_PATTERN_NAMES", () => {
+  test("lists the keys of the patterns", () => {
+    const names: readonly string[] = FLOW_PATTERN_NAMES;
+
+    expect([...names].sort()).toEqual(Object.keys(FLOW_PATTERNS).sort());
   });
 });
 
@@ -35,6 +86,10 @@ describe("FLOW_PATTERNS", () => {
     [
       "implementation",
       ["prepare", "implement", "verify", "pre_pr_review", "publish"],
+    ],
+    [
+      "design_first",
+      ["prepare", "design", "implement", "verify", "pre_pr_review", "publish"],
     ],
     ["setup", ["prepare", "implement", "verify", "publish"]],
     ["investigation", ["prepare", "investigate", "report"]],
@@ -49,6 +104,7 @@ describe("FLOW_PATTERNS", () => {
 describe("STAGE_PARTS", () => {
   test.each<[StagePart, readonly string[]]>([
     ["prepare", ["preparing"]],
+    ["design", ["designing"]],
     ["implement", ["implementing"]],
     ["investigate", ["implementing"]],
     ["review", ["implementing", "verifying"]],
@@ -70,5 +126,13 @@ describe("patternHasStage", () => {
 
   test("is false for a part the pattern does not list", () => {
     expect(patternHasStage("setup", "pre_pr_review")).toBe(false);
+  });
+
+  test("is true for the design part of the pattern that starts with a design", () => {
+    expect(patternHasStage("design_first", "design")).toBe(true);
+  });
+
+  test("is false for the design part of the default implementation pattern", () => {
+    expect(patternHasStage("implementation", "design")).toBe(false);
   });
 });

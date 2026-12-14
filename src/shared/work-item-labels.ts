@@ -1,4 +1,5 @@
 import type { WorkItemKind, WorkItemStatus } from "@/shared/api-types";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 /** 種別の表示名。サーバーの種別が増えたら、型の検査がここの漏れを知らせる。 */
 export const KIND_LABELS = {
@@ -9,6 +10,18 @@ export const KIND_LABELS = {
   investigation: "調査",
   review: "レビュー",
 } as const satisfies Record<WorkItemKind, string>;
+
+/**
+ * パターンの表示名。実装の流れの項目が選べる2つは、選ぶ欄の語である。
+ * ほかのパターンは、流れの種別と同じ名前で、選べないので、欄には出ない。
+ */
+export const PATTERN_LABELS = {
+  implementation: "通常",
+  design_first: "設計から始める",
+  setup: KIND_LABELS.setup,
+  investigation: KIND_LABELS.investigation,
+  review: KIND_LABELS.review,
+} as const satisfies Record<FlowPattern, string>;
 
 /**
  * 状態の表示名。詳細の属性と、一覧の区切りの見出しに使う。
@@ -56,6 +69,7 @@ export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
 export const FIELD_LABELS = {
   title: "タイトル",
   kind: "種別",
+  pattern: "パターン",
   productId: "プロダクト",
   repository: "リポジトリ",
   causedBy: "原因の項目",
@@ -67,6 +81,7 @@ export const FIELD_LABELS = {
 /** 詳細の属性の見出し。画面の右の欄と、`afkctl show` が、同じ言葉を使う。 */
 export const ATTRIBUTE_LABELS = {
   kind: FIELD_LABELS.kind,
+  pattern: FIELD_LABELS.pattern,
   status: "状態",
   pullRequest: "PR",
   postMerge: "マージ後",

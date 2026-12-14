@@ -7,15 +7,18 @@ import {
  * 実行が、主のセッションのほかに持つセッションの役割の値。
  *
  * `pre_review` は、PR を作る前に、新しいセッションで差分をレビューさせる起動である。
+ * `design` は、実装の前に、新しいセッションで設計を書かせる起動である。
  * 値の SSOT は、この定数である。主のセッション(`runs.session_id`)には、役割を付けない。
  */
-const SECONDARY_SESSION_ROLES = ["pre_review"] as const;
+const SECONDARY_SESSION_ROLES = ["pre_review", "design"] as const;
 
 /** 実行が、主のセッションのほかに持つセッションの役割。 */
 export type SecondarySessionRole = (typeof SECONDARY_SESSION_ROLES)[number];
 
+// 設計の起動の名前は、実行の段階(`designing`)と同じである。設計は、設計の段階の中だけで起動する。
 const LAUNCH_LABELS = {
   pre_review: PRE_REVIEWING_LAUNCH,
+  design: "designing",
 } as const satisfies Record<SecondarySessionRole, LaunchLabel>;
 
 /**

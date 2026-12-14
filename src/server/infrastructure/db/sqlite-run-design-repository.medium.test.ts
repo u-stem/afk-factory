@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { NewRunDesign } from "@/server/domain/design";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import {
+  createSqliteRunDesignRepository,
+  digestOfDesign,
+} from "@/server/infrastructure/db/sqlite-run-design-repository";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
+
+const DESIGN: NewRunDesign = {
+  runId: "run-1",
+  summary: "Add a search box",
+  approach: "Filter the posts by title.\n\n```ts\nfilter();\n```",
+  files: ["src/list.ts", "src/list.test.ts"],
+  openQuestions: ["Should the search ignore case?"],
+  costUsd: 0.75,
+  activeMs: 4000,
+  createdAt: new Date("2026-12-01T01:00:00.000Z"),
+};
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  const items = createSqliteWorkItemRepository(db);
+  for (const id of ["item-1", "item-2"]) {
+    items.add({
+      id,
+      source: "ui",
+      title: "Title",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "todo",
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+  }
+  const runs = createSqliteRunRepository(db);
+  for (const [id, workItemId] of [
+    ["run-1", "item-1"],
+    ["run-2", "item-1"],
+    ["run-3", "item-2"],
+  ] as const) {
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id,
+      workItemId,
+      attempt: 1,
+      repository: "acme/web",
+      branch: `feature/afk-${id}`,
+      startedAt: CREATED_AT,
+    });
+  }
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+describe("digestOfDesign", () => {
+  test("is 64 hexadecimal characters", () => {
+    expect(digestOfDesign(DESIGN)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("is the same for the same design", () => {
+    expect(digestOfDesign({ ...DESIGN })).toBe(digestOfDesign(DESIGN));
+  });
+
+  test("is another value for a design that differs in one character", () => {
+    expect(
+      digestOfDesign({ ...DESIGN, approach: `${DESIGN.approach}.` }),
+    ).not.toBe(digestOfDesign(DESIGN));
+  });
+
+  test("does not depend on the cost, the time or the run", () => {
+    const other: NewRunDesign = {
+      ...DESIGN,
+      runId: "run-2",
+      costUsd: 9,
+      activeMs: 1,
+    };
+
+    expect(digestOfDesign(other)).toBe(digestOfDesign(DESIGN));
+  });
+});
+
+describe("createSqliteRunDesignRepository", () => {
+  test("reads back a design with its digest, cost and time", () => {
+    const repository = createSqliteRunDesignRepository(db);
+    repository.record(DESIGN);
+
+    expect(repository.findByRun("run-1")).toEqual({
+      ...DESIGN,
+      digest: digestOfDesign(DESIGN),
+    });
+  });
+
+  test("finds nothing for a run without a design", () => {
+    expect(
+      createSqliteRunDesignRepository(db).findByRun("run-2"),
+    ).toBeUndefined();
+  });
+
+  test("replaces the design of the run and gives it a new digest", () => {
+    const repository = createSqliteRunDesignRepository(db);
+    repository.record(DESIGN);
+    repository.record({ ...DESIGN, summary: "Another summary" });
+
+    expect(repository.findByRun("run-1")?.digest).toBe(
+      digestOfDesign({ ...DESIGN, summary: "Another summary" }),
+    );
+  });
+
+  test("keeps one design per run", () => {
+    const repository = createSqliteRunDesignRepository(db);
+    repository.record(DESIGN);
+    repository.record({ ...DESIGN, summary: "Another summary" });
+
+    expect(db.values(sql`SELECT count(*) FROM run_designs`)).toEqual([[1]]);
+  });
+
+  test("lists the designs of the runs of an item, by run", () => {
+    const repository = createSqliteRunDesignRepository(db);
+    repository.record(DESIGN);
+    repository.record({ ...DESIGN, runId: "run-2", summary: "Second" });
+    repository.record({ ...DESIGN, runId: "run-3", summary: "Other item" });
+
+    expect(
+      [...repository.listByWorkItem("item-1")].map(([runId, design]) => [
+        runId,
+        design.summary,
+      ]),
+    ).toEqual([
+      ["run-1", "Add a search box"],
+      ["run-2", "Second"],
+    ]);
+  });
+
+  test("lists nothing for an item whose runs have no design", () => {
+    expect(
+      createSqliteRunDesignRepository(db).listByWorkItem("item-2").size,
+    ).toBe(0);
+  });
+
+  describe("with a row that cannot be read", () => {
+    beforeEach(() => {
+      createSqliteRunDesignRepository(db).record(DESIGN);
+      db.run(sql`UPDATE run_designs SET design = 'not json'`);
+    });
+
+    test("treats the row as no design", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunDesignRepository(db).findByRun("run-1"),
+        ).toBeUndefined();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("leaves the row out of the list of the item", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunDesignRepository(db).listByWorkItem("item-1").size,
+        ).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("writes the id of the run once, and not the text of the row", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const repository = createSqliteRunDesignRepository(db);
+        repository.findByRun("run-1");
+        repository.findByRun("run-1");
+        expect(spy.mock.calls).toEqual([
+          ["Unreadable design record in run run-1"],
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("lets a new design replace the unreadable row", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      expect(repository.findByRun("run-1")?.summary).toBe("Add a search box");
+    });
+  });
+});
