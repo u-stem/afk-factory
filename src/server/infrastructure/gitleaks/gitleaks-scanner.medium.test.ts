@@ -495,7 +495,8 @@ describe("createGitleaksScanner", () => {
           { kind: "message", rule: "github-pat", line: 4, commit: head },
         ],
       });
-    });
+      // コミットを6つ作り、gitleaks を3回起こすので、並行して流すと、既定の5秒を超えることがある。
+    }, 20_000);
 
     test("fails the scan when a single commit is larger than one gitleaks run takes", async () => {
       const head = commit({ "a.txt": "a\n" }, `fix\n\n${"-".repeat(70_000)}`);
