@@ -288,6 +288,10 @@ Issue からの追加（[issues.md](./issues.md)）を入れると、GitHub に�
   - エディタの側でも、modeline を切ってください
     - 切るには、vim は `set nomodeline`、Emacs は `(setq enable-local-variables nil)` です
 - `afkctl show --json` は、MCP の入口が返さないと決めている文を返します
+  - 返さないのは、レビューの結果の文です
+    - 端末でなく、`--result` もないときは、外します
+    - 指摘に修正の実行が書いた理由と答えも、外します
+    - 決まりは、[cli.md](./cli.md) の「見る」の `afkctl show` にあります
   - 実行の記録の、失敗の詳細、失敗した検証の名前、本体と拡張の名前、エージェントのセッションの ID です（[mcp.md](./mcp.md) の「返さないもの」）
   - 調査の報告（`report`）も返します
     - MCP の入口は、実行の `report` を返しません

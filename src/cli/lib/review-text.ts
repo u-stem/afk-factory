@@ -1,0 +1,176 @@
+import type { z } from "zod";
+
+import type {
+  runRecord,
+  workItemDetail,
+} from "@/server/presentation/mcp-results";
+import type { Run, WorkItemDetail } from "@/shared/api-types";
+
+// 端末でない出力(エージェントが読みうる)から外す文を決める。
+// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文である(docs/guide/safety.md の「PR のレビューについて」)。
+// MCP の入口の結果(`mcp-results.ts`)に出ない項目は、下の表のどれかに入れる。入れ忘れると、型検査が通らない。
+// MCP の入口に出る項目は、エージェントが書いた文を含まない作りなので、表に入れない。
+// `shown` の項目に、エージェントの文を含むものがあるときは、出す理由を `why` に書く。
+
+/** 項目の扱い。`withheld` は、端末でなく `--result` もないとき、文を外す。`shown` は、そのまま出す。 */
+type TextClass = {
+  readonly kind: "withheld" | "shown";
+  readonly why: string;
+};
+
+type McpRun = z.infer<typeof runRecord>;
+type McpDetail = z.infer<typeof workItemDetail>;
+type PrePrReview = Run["prePrReviews"][number];
+type McpPrePrReview = McpRun["prePrReviews"][number];
+type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
+
+const SAFETY =
+  "docs/guide/safety.md, section about letting an agent use afkctl";
+const SHOWN_BY_DESIGN = `Text of the agent or the repository, which afkctl show returns on purpose (${SAFETY}).`;
+const FACTORY =
+  "Made by the factory: a state word, a number, a time or a link.";
+
+/** 実行の項目のうち、MCP の入口が返さないもの。 */
+export const RUN_TEXT: Readonly<
+  Record<Exclude<keyof Run, keyof McpRun>, TextClass>
+> = {
+  failureDetail: { kind: "shown", why: SHOWN_BY_DESIGN },
+  failedCheck: { kind: "shown", why: SHOWN_BY_DESIGN },
+  sessionId: { kind: "shown", why: SHOWN_BY_DESIGN },
+  extensions: { kind: "shown", why: SHOWN_BY_DESIGN },
+  noCommitEnding: { kind: "shown", why: FACTORY },
+  report: {
+    kind: "shown",
+    why: `The report of an investigation. ${SHOWN_BY_DESIGN}`,
+  },
+  reportUnreadable: { kind: "shown", why: FACTORY },
+  reviewReport: {
+    kind: "withheld",
+    why: "The result of a review, written by the agent.",
+  },
+  reviewReportUnreadable: { kind: "shown", why: FACTORY },
+  reviewPost: { kind: "shown", why: FACTORY },
+  handoff: { kind: "shown", why: FACTORY },
+  findingFixes: {
+    kind: "withheld",
+    why: "The reason and the answer that a fix run wrote for a finding of the review result.",
+  },
+  fixRereview: { kind: "shown", why: FACTORY },
+  inputRequest: {
+    kind: "shown",
+    why: `The stop that waits for input, with the last message of the agent. ${SHOWN_BY_DESIGN}`,
+  },
+  continuesInputRequest: {
+    kind: "shown",
+    why: `The note that a person gave to continue a stop. ${SHOWN_BY_DESIGN}`,
+  },
+  changeRequest: {
+    kind: "withheld",
+    why: "The body of a finding of the review result, and the reply that a fix run wrote to it. The requests and replies of people stay.",
+  },
+};
+
+/** 実行の PR 前のレビューの項目のうち、MCP の入口が返さないもの。 */
+export const PRE_PR_REVIEW_TEXT: Readonly<
+  Record<Exclude<keyof PrePrReview, keyof McpPrePrReview>, TextClass>
+> = {
+  headSha: { kind: "shown", why: FACTORY },
+  report: {
+    kind: "withheld",
+    why: "The report of a review before the pull request, written by the agent.",
+  },
+  activeMs: { kind: "shown", why: FACTORY },
+  createdAt: { kind: "shown", why: FACTORY },
+};
+
+/** 作業項目の項目のうち、MCP の入口が返さないもの。 */
+export const DETAIL_TEXT: Readonly<
+  Record<Exclude<keyof WorkItemDetail, keyof McpDetail>, TextClass>
+> = {
+  changeRequest: {
+    kind: "withheld",
+    why: "The body of a finding of the review result. The requests of people stay.",
+  },
+  commentIntake: { kind: "shown", why: FACTORY },
+  commentIntakeResumesAt: { kind: "shown", why: FACTORY },
+  confirmRunId: { kind: "shown", why: FACTORY },
+  pullRequestConflicting: { kind: "shown", why: FACTORY },
+  inputRequest: {
+    kind: "shown",
+    why: `The stop that waits for input, with the last message of the agent. ${SHOWN_BY_DESIGN}`,
+  },
+  issue: { kind: "shown", why: FACTORY },
+  pullRequest: { kind: "shown", why: FACTORY },
+  cancelReason: { kind: "shown", why: FACTORY },
+  rereviewPending: { kind: "shown", why: FACTORY },
+  relabelKept: { kind: "shown", why: FACTORY },
+  findingFixWait: { kind: "shown", why: FACTORY },
+  doneReason: { kind: "shown", why: FACTORY },
+  issueClose: { kind: "shown", why: FACTORY },
+  review: { kind: "shown", why: FACTORY },
+  originItem: { kind: "shown", why: FACTORY },
+};
+
+// 指摘の依頼の中身は、本文と、それへの答えの文を空にする。題は、「見出しだけを出す」と決めてあるので、残す(docs/factory/pipeline.md の「中身」)。
+// 人が書いた依頼と、その答えは、残す。
+function withoutFindingText(entry: Entry): Entry {
+  if (entry.finding === null) return entry;
+  return {
+    ...entry,
+    body: "",
+    reply: entry.reply === null ? null : { ...entry.reply, body: "" },
+  };
+}
+
+function withoutReviewTextOfRun(run: Run): Run {
+  return {
+    ...run,
+    reviewReport: null,
+    findingFixes: run.findingFixes.map((fix) =>
+      "reply" in fix ? { ...fix, reply: "" } : fix,
+    ),
+    prePrReviews: run.prePrReviews.map((review) => ({
+      ...review,
+      report: null,
+    })),
+    changeRequest:
+      run.changeRequest === null
+        ? null
+        : {
+            ...run.changeRequest,
+            entries: run.changeRequest.entries.map(withoutFindingText),
+          },
+  };
+}
+
+function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
+  return {
+    ...detail,
+    changeRequest:
+      detail.changeRequest === null
+        ? null
+        : {
+            ...detail.changeRequest,
+            entries: detail.changeRequest.entries.map(withoutFindingText),
+          },
+  };
+}
+
+/**
+ * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
+ *
+ * 外すのは、レビュー報告、PR 前のレビューの報告、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答えである。
+ * 文は、報告は null に、ほかは空の文字列にする。状態の語と、数と、費用は残す。
+ *
+ * @param value 項目と、その実行の記録。
+ * @returns 文を外した項目と実行の記録。渡した値は変えない。
+ */
+export function withoutReviewText(value: {
+  readonly item: WorkItemDetail;
+  readonly runs: readonly Run[];
+}): { item: WorkItemDetail; runs: Run[] } {
+  return {
+    item: withoutReviewTextOfDetail(value.item),
+    runs: value.runs.map(withoutReviewTextOfRun),
+  };
+}

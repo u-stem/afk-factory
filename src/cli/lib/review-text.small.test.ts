@@ -1,0 +1,270 @@
+import { describe, expect, test } from "bun:test";
+
+import { detail, run } from "@/cli/fakes.test-support";
+import {
+  DETAIL_TEXT,
+  PRE_PR_REVIEW_TEXT,
+  RUN_TEXT,
+  withoutReviewText,
+} from "@/cli/lib/review-text";
+import { runRecord, workItemDetail } from "@/server/presentation/mcp-results";
+import type { Run, WorkItemDetail } from "@/shared/api-types";
+
+type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
+
+const REPORT: NonNullable<Run["reviewReport"]> = {
+  outcome: "reviewed",
+  stopReason: "MARK-stop",
+  summary: "MARK-summary",
+  findings: [
+    {
+      path: "src/a.ts",
+      line: 1,
+      label: "imo",
+      title: "MARK-title",
+      body: "MARK-body",
+    },
+  ],
+  unverified: [],
+  headSha: "0123456789abcdef0123456789abcdef01234567",
+  mode: "read_only",
+  executed: false,
+  unstructured: false,
+  truncated: false,
+};
+
+const FINDING_ENTRY: Entry = {
+  id: "e-1",
+  kind: "review_finding",
+  body: "MARK-entry-body",
+  github: null,
+  finding: { location: "src/a.ts:1", label: "imo", title: "MARK-heading" },
+  reply: {
+    kind: "decline",
+    body: "MARK-entry-reply",
+    repliedAt: "2026-12-04T00:50:00.000Z",
+    post: null,
+  },
+};
+
+const HUMAN_ENTRY: Entry = {
+  id: "e-2",
+  kind: "screen",
+  body: "MARK-human-body",
+  github: null,
+  finding: null,
+  reply: {
+    kind: "answer",
+    body: "MARK-human-reply",
+    repliedAt: "2026-12-04T00:50:00.000Z",
+    post: null,
+  },
+};
+
+const PRE: Run["prePrReviews"][number] = {
+  headSha: "a".repeat(40),
+  outcome: "reviewed",
+  reason: null,
+  report: REPORT,
+  costUsd: 0.5,
+  activeMs: 1000,
+  createdAt: "2026-12-04T09:10:00.000Z",
+};
+
+const REQUESTED_AT = "2026-12-04T00:45:00.000Z";
+
+const FULL_RUN: Run = run({
+  reviewReport: REPORT,
+  findingFixes: [
+    { index: 0, status: "declined", reply: "MARK-fix-reply" },
+    { index: 1, status: "fixed" },
+  ],
+  prePrReviews: [PRE],
+  changeRequest: {
+    entries: [FINDING_ENTRY, HUMAN_ENTRY],
+    requestedAt: REQUESTED_AT,
+    notice: null,
+  },
+});
+
+const FULL_DETAIL: WorkItemDetail = detail({
+  changeRequest: {
+    entries: [FINDING_ENTRY, HUMAN_ENTRY],
+    requestedAt: REQUESTED_AT,
+    willStart: true,
+    findingHold: null,
+  },
+});
+
+function withheld(): { item: WorkItemDetail; runs: Run[] } {
+  return withoutReviewText({ item: FULL_DETAIL, runs: [FULL_RUN] });
+}
+
+function runOf(value: { runs: Run[] }): Run {
+  const [first] = value.runs;
+  if (first === undefined) throw new Error("expected a run");
+  return first;
+}
+
+describe("withoutReviewText", () => {
+  test("takes the review report out", () => {
+    expect(runOf(withheld()).reviewReport).toBeNull();
+  });
+
+  test("takes the report out of a review before the pull request and keeps the rest", () => {
+    expect(runOf(withheld()).prePrReviews).toEqual([{ ...PRE, report: null }]);
+  });
+
+  test("empties the reply of a finding fix and keeps its state", () => {
+    expect(runOf(withheld()).findingFixes).toEqual([
+      { index: 0, status: "declined", reply: "" },
+      { index: 1, status: "fixed" },
+    ]);
+  });
+
+  test("empties the body and the reply of a finding entry of a run", () => {
+    const [entry] = runOf(withheld()).changeRequest?.entries ?? [];
+
+    expect([entry?.body, entry?.reply?.body]).toEqual(["", ""]);
+  });
+
+  test("keeps the reply kind and the heading of a finding entry", () => {
+    const [entry] = runOf(withheld()).changeRequest?.entries ?? [];
+
+    expect([entry?.reply?.kind, entry?.finding?.title]).toEqual([
+      "decline",
+      "MARK-heading",
+    ]);
+  });
+
+  test("empties the body of a finding entry of the item", () => {
+    const [entry] = withheld().item.changeRequest?.entries ?? [];
+
+    expect(entry?.body).toBe("");
+  });
+
+  test("keeps an entry that a person wrote and its reply", () => {
+    const entries = runOf(withheld()).changeRequest?.entries ?? [];
+
+    expect(entries[1]).toEqual(HUMAN_ENTRY);
+  });
+
+  test("leaves a run without a change request without one", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ changeRequest: null })],
+    });
+
+    expect(runOf(result).changeRequest).toBeNull();
+  });
+
+  test("keeps a finding entry that has no reply without one", () => {
+    const result = withoutReviewText({
+      item: detail({
+        changeRequest: {
+          entries: [{ ...FINDING_ENTRY, reply: null }],
+          requestedAt: REQUESTED_AT,
+          willStart: true,
+          findingHold: null,
+        },
+      }),
+      runs: [],
+    });
+
+    expect(result.item.changeRequest?.entries[0]?.reply).toBeNull();
+  });
+
+  test("does not change the values it was given", () => {
+    const before = structuredClone(FULL_RUN);
+
+    withheld();
+
+    expect(FULL_RUN).toEqual(before);
+  });
+});
+
+describe("the classification of the fields against the MCP results", () => {
+  const withheldRun = runOf(withheld());
+  const withheldPre = withheldRun.prePrReviews[0];
+
+  const runFields = Object.entries(RUN_TEXT).map(([key, value]) => ({
+    key,
+    kind: value.kind,
+  }));
+  const detailFields = Object.entries(DETAIL_TEXT).map(([key, value]) => ({
+    key,
+    kind: value.kind,
+  }));
+  const preFields = Object.entries(PRE_PR_REVIEW_TEXT).map(([key, value]) => ({
+    key,
+    kind: value.kind,
+  }));
+
+  test("classifies every field of a run that the MCP result does not carry", () => {
+    expect(
+      Object.keys(FULL_RUN).filter(
+        (key) => !(key in RUN_TEXT) && !(key in runRecord.shape),
+      ),
+    ).toEqual([]);
+  });
+
+  test("classifies every field of an item that the MCP result does not carry", () => {
+    expect(
+      Object.keys(FULL_DETAIL).filter(
+        (key) => !(key in DETAIL_TEXT) && !(key in workItemDetail.shape),
+      ),
+    ).toEqual([]);
+  });
+
+  test("does not classify a field that the MCP result carries", () => {
+    expect([
+      ...Object.keys(RUN_TEXT).filter((key) => key in runRecord.shape),
+      ...Object.keys(DETAIL_TEXT).filter((key) => key in workItemDetail.shape),
+    ]).toEqual([]);
+  });
+
+  test("lists only fields that a run still has", () => {
+    expect(runFields.filter(({ key }) => !(key in FULL_RUN))).toEqual([]);
+  });
+
+  test("lists only fields that an item still has", () => {
+    expect(detailFields.filter(({ key }) => !(key in FULL_DETAIL))).toEqual([]);
+  });
+
+  test("lists only fields that a review before the pull request still has", () => {
+    expect(preFields.filter(({ key }) => !(key in PRE))).toEqual([]);
+  });
+
+  test.each(runFields)(
+    "changes the field $key of a run only when it is classified as withheld ($kind)",
+    ({ key, kind }) => {
+      const changed =
+        JSON.stringify(Reflect.get(withheldRun, key)) !==
+        JSON.stringify(Reflect.get(FULL_RUN, key));
+
+      expect(changed).toBe(kind === "withheld");
+    },
+  );
+
+  test.each(detailFields)(
+    "changes the field $key of an item only when it is classified as withheld ($kind)",
+    ({ key, kind }) => {
+      const changed =
+        JSON.stringify(Reflect.get(withheld().item, key)) !==
+        JSON.stringify(Reflect.get(FULL_DETAIL, key));
+
+      expect(changed).toBe(kind === "withheld");
+    },
+  );
+
+  test.each(preFields)(
+    "changes the field $key of a review before the pull request only when it is classified as withheld ($kind)",
+    ({ key, kind }) => {
+      const changed =
+        JSON.stringify(Reflect.get(withheldPre ?? {}, key)) !==
+        JSON.stringify(Reflect.get(PRE, key));
+
+      expect(changed).toBe(kind === "withheld");
+    },
+  );
+});
