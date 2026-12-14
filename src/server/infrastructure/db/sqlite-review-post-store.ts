@@ -726,15 +726,25 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       db.transaction(
         (tx) => {
           // 外部キーで、投稿の行は必ずある。
-          const plan = toInlineFindings(
-            tx
-              .select({ inline: pullRequestReviewPosts.inlineFindings })
-              .from(pullRequestReviewPosts)
-              .where(eq(pullRequestReviewPosts.id, postId))
-              .get()?.inline ?? null,
-          );
-          const matched = matchInlineComments(plan, postId, comments);
-          for (const comment of comments) {
+          const row = tx
+            .select({
+              inline: pullRequestReviewPosts.inlineFindings,
+              commentsRead: pullRequestReviewPosts.commentsRead,
+            })
+            .from(pullRequestReviewPosts)
+            .where(eq(pullRequestReviewPosts.id, postId))
+            .get();
+          const plan = toInlineFindings(row?.inline ?? null);
+          const read = comments ?? [];
+          const matched = matchInlineComments(plan, postId, read);
+          // 読み切って、行のコメントが1件もないのに、控えが指摘を持つ。レビューは、本文だけに書かれている。
+          const bodyOnly =
+            comments !== null &&
+            comments.length === 0 &&
+            row?.commentsRead === false &&
+            plan !== null &&
+            plan.length > 0;
+          for (const comment of read) {
             tx.insert(pullRequestReviewComments)
               .values({
                 githubNodeId: comment.nodeId,
@@ -745,7 +755,10 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
               .run();
           }
           tx.update(pullRequestReviewPosts)
-            .set({ commentsRead: true })
+            .set({
+              commentsRead: true,
+              ...(bodyOnly ? { inlineFindings: fromInlineFindings([]) } : {}),
+            })
             .where(eq(pullRequestReviewPosts.id, postId))
             .run();
         },

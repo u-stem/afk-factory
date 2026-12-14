@@ -816,7 +816,7 @@ describe("a review with findings", () => {
     await run();
 
     expect(logs).toContain(
-      "Could not read back the comments of the review of acme/blog#1: the review is not readable; recorded as read with none",
+      "Could not read back the comments of the review of acme/blog#1: the review is not readable; recorded as read",
     );
   });
 
@@ -1874,6 +1874,72 @@ describe("a review that GitHub refuses", () => {
       ),
       db.values(sql`SELECT entry_id, state, reason FROM github_posts`),
     ]).toEqual([["comment"], true, [["f1", "posted", null]]]);
+  });
+
+  test("records that the review is in the body when the read-back finds no line comment", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: true, value: [] });
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe("[]");
+  });
+
+  test("keeps the record of the line comments when the read-back fails, and decides when it reads again", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: false, failure: "gh_network" });
+    await run();
+    const kept = inlineFindingsOf();
+    world.readBack = () => ({ ok: true, value: [] });
+    world.now = new Date(world.now.getTime() + READ_RETRY_BASE_MS);
+
+    await run();
+
+    expect([kept, inlineFindingsOf()]).toEqual([
+      '[{"index":0,"path":"src/cache.ts","line":12}]',
+      "[]",
+    ]);
+  });
+
+  test("keeps the record of the line comments when the review cannot be read", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.readBack = () => ({ ok: true, value: null });
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe(
+      '[{"index":0,"path":"src/cache.ts","line":12}]',
+    );
+  });
+
+  test("records that the review is in the body when a review that was not known is found with no line comment", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unknown" }));
+    await run();
+    world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_9",
+            databaseId: 9,
+            state: "COMMENTED",
+            body: reviewMarker("id-1"),
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    world.readBack = () => ({ ok: true, value: [] });
+
+    await run();
+
+    expect(inlineFindingsOf()).toBe("[]");
   });
 
   test("tries only once more", async () => {

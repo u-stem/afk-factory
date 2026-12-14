@@ -225,11 +225,11 @@ export function createPostPullRequestReviews(deps: {
         : "go";
     }
     if (answer.value === null) {
-      // 消えたレビューは、何度読んでも読めない。読んだが、行のコメントはなかったと記録して、読み戻しを終える。
+      // 消えたレビューは、何度読んでも読めない。読み戻しを終えたと記録する。読めなかったので、行のコメントがないとは言えず、控えは書き直さない。
       deps.log(
-        `Could not read back the comments of the review of ${repository}#${number}: the review is not readable; recorded as read with none`,
+        `Could not read back the comments of the review of ${repository}#${number}: the review is not readable; recorded as read`,
       );
-      deps.store.recordComments(postId, []);
+      deps.store.recordComments(postId, null);
       return "go";
     }
     deps.store.recordComments(postId, answer.value);

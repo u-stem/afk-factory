@@ -868,6 +868,73 @@ describe("recordComments, listUnreadComments and factoryNodeIds", () => {
     ).toEqual([[null]]);
   });
 
+  describe("a review that has no line comment although the plan has findings", () => {
+    const PLAN = [{ index: 0, path: "src/a.ts", line: 3 }];
+
+    function postedWithPlan() {
+      addReview();
+      store.begin(target(), NOW, PLAN);
+      store.complete(
+        "post-1",
+        {
+          draft: false,
+          reason: null,
+          reviewId: 10,
+          nodeId: "PRR_1",
+          url: null,
+        },
+        NOW,
+      );
+    }
+
+    function plan(): unknown {
+      return db.values(
+        sql`SELECT inline_findings FROM pull_request_review_posts`,
+      )[0]?.[0];
+    }
+
+    test("is a review written in the body: the plan becomes empty", () => {
+      postedWithPlan();
+
+      store.recordComments("post-1", []);
+
+      expect(plan()).toBe("[]");
+    });
+
+    test("keeps the plan when the review could not be read", () => {
+      postedWithPlan();
+
+      store.recordComments("post-1", null);
+
+      expect(plan()).toBe(JSON.stringify(PLAN));
+    });
+
+    test("still records that the comments were read when the review could not be read", () => {
+      postedWithPlan();
+
+      store.recordComments("post-1", null);
+
+      expect(store.listUnreadComments()).toEqual([]);
+    });
+
+    test("keeps the plan when a comment was read back", () => {
+      postedWithPlan();
+
+      store.recordComments("post-1", [commentAt("PRRC_1")]);
+
+      expect(plan()).toBe(JSON.stringify(PLAN));
+    });
+
+    test("keeps the plan after the comments were read once, so that a thread reply that may exist stays valid", () => {
+      postedWithPlan();
+      store.recordComments("post-1", [commentAt("PRRC_1")]);
+
+      store.recordComments("post-1", []);
+
+      expect(plan()).toBe(JSON.stringify(PLAN));
+    });
+  });
+
   test("ties two comments on the same line to their own findings", () => {
     addReview();
     store.begin(target(), NOW, [

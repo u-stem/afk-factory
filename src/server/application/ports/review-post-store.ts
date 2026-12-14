@@ -316,11 +316,17 @@ export interface ReviewPostStore {
    * 修正依頼の受け取りが、これらのコメントと、その下の返信を、依頼にしないために読む(`factoryNodeIds`)。
    * `begin` で控えた、渡した行のコメントと、コメントの本文の印とパスが合うときは、コメントが書いた指摘の位置も書く(`matchInlineComments`)。
    * 合わないコメントは、ID だけを書き、指摘とは結ばない。
+   * 読み戻しが、行のコメントを1件も返さず、控えが指摘を持つときは、レビューは本文だけに書かれている。
+   * そのときは、控えを空に書き直す。行のコメントが書かれなかったのに、指摘が、スレッドも本文の返信も持たないままにならないため。
+   * 書き直すのは、読み戻しを書き終える前(`commentsRead` が偽)だけである。スレッドへの返信は、読み戻しを書き終えた後に始まるので、返信を書いた指摘は、本文の返信の対象にならない。
    *
    * @param postId 投稿の記録の ID。
-   * @param comments 読み戻した行のコメント。GitHub が返した順に並べる。
+   * @param comments 読み戻した行のコメント。GitHub が返した順に並べる。読み切って、1件もなければ空。レビューが読めなかったなら null で、控えは書き直さない。
    */
-  recordComments(postId: string, comments: readonly ReadBackComment[]): void;
+  recordComments(
+    postId: string,
+    comments: readonly ReadBackComment[] | null,
+  ): void;
 
   /**
    * 行のコメントを、まだ読み戻していない投稿を返す。読み戻しに失敗した投稿を、次の回に読み直すために使う。
