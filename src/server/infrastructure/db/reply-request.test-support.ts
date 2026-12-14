@@ -1,5 +1,9 @@
 import { sql } from "drizzle-orm";
 
+import type {
+  PostTarget,
+  ReplyPostStore,
+} from "@/server/application/ports/reply-post-store";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeRequestEntryKind } from "@/server/domain/change-request";
 import { isGithubEntryKind } from "@/server/domain/change-request";
@@ -16,6 +20,24 @@ import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlit
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 export const FINISHED_AT = new Date("2026-12-02T00:00:00.000Z");
 export const PUSHED_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+/**
+ * 1つの対象だけの、投稿を始める印を書く。複数の対象をまとめる `beginAll` を、1つの対象で呼ぶ。
+ *
+ * @param store 返信の投稿の記録の保存先。
+ * @param target 投稿の対象。
+ * @param id 行を足すときの ID。
+ * @param at 今の時刻。
+ * @returns 権利を取れたら true。
+ */
+export function beginOne(
+  store: Pick<ReplyPostStore, "beginAll">,
+  target: PostTarget,
+  id: string,
+  at: Date,
+): boolean {
+  return store.beginAll([{ target, id }], at);
+}
 
 /**
  * レビューの指摘の中身(`review_finding`)が指す、レビューの投稿の状態。

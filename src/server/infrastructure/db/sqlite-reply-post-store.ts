@@ -596,10 +596,6 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
       });
     },
 
-    begin(target, id, at) {
-      return beginAll([{ target, id }], at);
-    },
-
     beginAll,
 
     settle(target, result, id, at) {

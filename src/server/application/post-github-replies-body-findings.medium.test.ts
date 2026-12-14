@@ -25,6 +25,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  beginOne,
   FINISHED_AT,
   PUSHED_SHA,
   type SeededEntry,
@@ -745,7 +746,7 @@ describe("the write of the answers to the findings in the body", () => {
     const { request } = seed();
     // 1件目だけ、前に書き終えた記録がある。続きに、書き終えていない1件が残る。
     const store = createSqliteReplyPostStore(db);
-    store.begin({ requestId: request, entryId: "f1" }, "p1", now);
+    beginOne(store, { requestId: request, entryId: "f1" }, "p1", now);
     store.complete(
       { requestId: request, entryId: "f1" },
       {

@@ -158,8 +158,8 @@ type PostedComment = {
 /**
  * GitHub への返信の投稿の記録の保存先。
  *
- * 投稿は、1回までにする。`begin` が、GitHub を呼ぶ前に、呼ぶ権利を1つのトランザクションで取る。
- * 呼んだ結果が分からないものは、`posting` のまま残るか、`fail` で分からなかったと書く。どちらも、`begin` は二度と許さない。
+ * 投稿は、1回までにする。`beginAll` が、GitHub を呼ぶ前に、呼ぶ権利を1つのトランザクションで取る。
+ * 呼んだ結果が分からないものは、`posting` のまま残るか、`fail` で分からなかったと書く。どちらも、`beginAll` は二度と許さない。
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。ただし、投稿の候補の読み出し(`listPostable`)は、その行の依頼だけを外す。
  */
 export interface ReplyPostStore {
@@ -194,25 +194,12 @@ export interface ReplyPostStore {
   ): readonly PostableRequest[];
 
   /**
-   * 投稿を始める印を書き、GitHub を呼ぶ権利を取る。
+   * 1つのコメントに書く、1つ以上の対象の、投稿を始める印を書き、GitHub を呼ぶ権利を取る。
    *
-   * 確かめと書き込みは、1つのトランザクションで行う。
+   * 確かめと書き込みは、すべての対象について、1つのトランザクションで行う。
    * - 記録がなければ、`posting` の行を足す。呼ぶ回数は 1
    * - 確かに書かれていない(`rejected`、`rate_limited`)記録を、試し直してよいとき(`canRetryPost`)は、`posting` に戻し、回数を 1 足す
-   * - それ以外は、何も書かない
-   *
-   * @param target 投稿の対象。
-   * @param id 行を足すときの ID。
-   * @param at 今の時刻。
-   * @returns 権利を取れたら true。記録があるか、試し直せなければ false。
-   */
-  begin(target: PostTarget, id: string, at: Date): boolean;
-
-  /**
-   * 1つのコメントにまとめる複数の対象の、投稿を始める印を、すべて書く。1つのトランザクションで行う。
-   *
-   * 1つでも、権利を取れない(`begin` が false を返す)対象があれば、何も書かない。
-   * 取れるなら、すべての対象に、`begin` と同じ印を書く。
+   * - 1つでも、記録があって試し直せない対象があれば、何も書かない
    *
    * @param starts 対象と、行を足すときの ID。
    * @param at 今の時刻。
