@@ -17,6 +17,7 @@ import {
 import { FINDING_LABELS } from "@/server/domain/pull-request-review";
 import { REVIEW_FLAG_KINDS } from "@/server/domain/review-flags";
 import { REVIEW_POST_STATES } from "@/server/domain/review-post";
+import { RISK_REASON_CODES, RISK_TIERS } from "@/server/domain/risk-tier";
 import {
   CLOSE_REASONS,
   FAILURE_KINDS,
@@ -162,6 +163,13 @@ export const runRecord = z.object({
       deletedLines: count,
       binaryFileCount: count,
       flags: z.array(z.object({ kind: z.enum(REVIEW_FLAG_KINDS), count })),
+    })
+    .nullable(),
+  // push した変更の危険度の段階と、理由の鍵。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。理由の文は返さない。決めていない実行は null。
+  risk: z
+    .object({
+      tier: z.enum(RISK_TIERS),
+      reasons: z.array(z.enum(RISK_REASON_CODES)),
     })
     .nullable(),
 });

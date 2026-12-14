@@ -5293,6 +5293,42 @@ describe("GET /api/work-items/:id/runs", () => {
     });
   });
 
+  test("returns the risk of a run, with the reason of each code", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          result: "succeeded",
+          risk: { tier: "high", reasons: ["migrations", "size_500"] },
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({
+      items: [
+        {
+          risk: {
+            tier: "high",
+            reasons: [
+              { code: "migrations", reason: "DB の migration を変えた" },
+              { code: "size_500", reason: "変更が 500 行以上" },
+            ],
+          },
+        },
+      ],
+    });
+  });
+
+  test("returns no risk for a run that did not record one", async () => {
+    const useCases = fakeUseCases({ listRuns: () => [LISTED_RUN] });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ risk: null }] });
+  });
+
   test("returns the run that created the pull request and the request of a revision run", async () => {
     const useCases = fakeUseCases({
       listRuns: () => [

@@ -357,6 +357,51 @@ describe("renderDetail", () => {
       expect(lines.join("\n")).not.toContain("変更 ");
     });
 
+    test("says the risk after the summary, joined to it", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            result: "succeeded",
+            prNumber: 7,
+            changeSummary: SUMMARY,
+            risk: {
+              tier: "high",
+              reasons: [
+                {
+                  code: "dependencies",
+                  reason: "依存の宣言かロックファイルを変えた",
+                },
+              ],
+            },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "                変更 12 ファイル（+340 −45） · 人の確認が要る変更: 依存の宣言かロックファイルを変えた（2 件） · 危険度: 高（依存の宣言かロックファイルを変えた）",
+      );
+    });
+
+    test("says only the tier of a low risk", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            result: "succeeded",
+            prNumber: 7,
+            risk: { tier: "low", reasons: [] },
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("                危険度: 低");
+    });
+
     test("cleans the text of a kind before it goes to the terminal", () => {
       const lines = show(
         detail({ kind: "feature" }),

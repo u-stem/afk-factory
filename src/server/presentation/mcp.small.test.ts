@@ -1981,6 +1981,34 @@ describe("tools/call: results", () => {
     });
   });
 
+  describe("a run that recorded the risk", () => {
+    const assessed = () =>
+      fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            risk: { tier: "high", reasons: ["migrations", "size_500"] },
+          },
+        ],
+      }).useCases;
+
+    test("returns the tier and the codes of the reasons", async () => {
+      const result = await callTool(assessed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { risk: { tier: "high", reasons: ["migrations", "size_500"] } },
+      ]);
+    });
+
+    test("returns no sentence about the reasons", async () => {
+      const result = await callTool(assessed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result.structuredContent)).not.toContain(
+        "migration を変えた",
+      );
+    });
+  });
+
   describe("an item blocked by its extension repository", () => {
     const blocked = () =>
       fakeUseCases({

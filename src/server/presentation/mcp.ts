@@ -248,6 +248,8 @@ function toRunResult(run: ListedRun) {
     reviewPostState: run.reviewPost?.post?.state ?? null,
     // 大きさの数と、種類の鍵と数だけ。パスと、人に見せる理由の文は返さない。残していない実行は null。
     changeSummary: run.changeSummary,
+    // 段階と、理由の鍵だけ。理由の文は返さない。決めていない実行は null。
+    risk: run.risk,
     // PR 前のレビューの、結果と理由の語、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,
