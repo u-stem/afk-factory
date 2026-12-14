@@ -18,11 +18,16 @@ const DESIGN: DesignView = {
   approvedAt: null,
 };
 
-type Options = { readonly open?: boolean; readonly onToggle?: () => void };
+type Options = {
+  readonly open?: boolean;
+  readonly onToggle?: () => void;
+  readonly approvedText?: string;
+};
 
 function view(design: DesignView, options: Options = {}) {
   return DesignRow({
     design,
+    approvedText: options.approvedText,
     bodyId: "body-1",
     open: options.open ?? false,
     onToggle: options.onToggle ?? (() => {}),
@@ -66,6 +71,18 @@ describe("DesignRow", () => {
     expect(textOf(html(DESIGN))).toContain(
       "設計: ファイル 2 件、決まっていない点 1 件",
     );
+  });
+
+  test("adds when a person approved the design to the closed row", () => {
+    expect(
+      textOf(html(DESIGN, { approvedText: "12月15日 0:20 に承認" })),
+    ).toContain(
+      "設計: ファイル 2 件、決まっていない点 1 件 · 12月15日 0:20 に承認",
+    );
+  });
+
+  test("adds nothing about an approval to a design that nobody approved", () => {
+    expect(textOf(html(DESIGN))).not.toContain("承認");
   });
 
   test("says only that a design was recorded when it has no file and no open point", () => {
