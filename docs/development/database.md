@@ -25,6 +25,7 @@
 | `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                           |
 | `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案） |
 | `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                 |
+| `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                               |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -38,6 +39,13 @@
   - 自分自身を指す外部キーで、ON DELETE の動作は付けない（「列と制約の決まり」）
   - 持てるのは、種別が不具合の項目だけである
     - 決まりは domain が持つ（`src/server/domain/work-item.ts` の `causeErrors`）
+- `pattern` は、項目が選んだ、実行が通る工程の並びである（[pipeline.md](../factory/pipeline.md) の「パターン」）
+  - NULL は、種別の既定を使うという正式な状態である
+  - 既定と同じ値を選んだときは、NULL として保存する
+    - 同じ意味の値が、2通りにならないため
+  - 値は、domain が決める（`src/server/domain/flow-pattern.ts` の `FLOW_PATTERN_NAMES`）
+  - CHECK を付けず、読み戻すときに domain で弾く（「列と制約の決まり」）
+  - 種別で選べない値は、保存する前に domain が断る
     - 種別は DB では検査しない（「列と制約の決まり」）
     - 保存先は、読み戻したときに種別との組み合わせを確かめない
   - 結ぶ先は、削除していない、実装の流れの項目である
@@ -581,6 +589,45 @@
 - 行は、セッションの最初の書き込みで足す
   - 起動が `system/init` の前に終わっても、時間は残すため、`session_id` は NULL を許す
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
+
+### run_designs
+
+| 列           | 型      | 意味                                                                               |
+| ------------ | ------- | ---------------------------------------------------------------------------------- |
+| `run_id`     | text    | 主キー。設計を書いた実行。`runs.id` への外部キー                                   |
+| `design`     | text    | NOT NULL。設計の JSON 文字列                                                       |
+| `digest`     | text    | NOT NULL。設計の内容の指紋。SHA-256 の16進                                         |
+| `cost_usd`   | real    | NOT NULL。設計が使った金額（米ドル）。設計の役割の合計                             |
+| `active_ms`  | integer | NOT NULL。設計が使った時間（ミリ秒）。設計の役割の合計                             |
+| `created_at` | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）。置き換えたときは、その時刻 |
+
+- 設計（[pipeline.md](../factory/pipeline.md) の「設計」）の記録を持つ
+  - 設計を通る実行（パターンが `design_first`）だけが、行を持つ
+- 主キーは `run_id` である
+  - 実行ごとに1行を持つ
+  - 主キーが、外部キーの子の列の索引を兼ねる
+    - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+- 行は、設計を書けたときにだけ足す
+  - 書けなかった設計は、記録しない
+  - 実行が失敗した理由は、実行の失敗の種類が持つ
+- 同じ実行の行は、置き換えられる
+  - 置き換えると、`digest` も変わる
+- `design` の形は、domain の `Design` である
+  - 欄は、要約、方針、変える見込みのファイル、決まっていない点である
+  - 読み戻すときに、厳密な形で確かめる（`parseStoredDesign`）
+  - 読み戻せない行は、設計がないものとして読む
+    - 実行の一覧を、読めなくしないため
+    - 行ごとに、ログに1回だけ書く
+- `digest` は、保存先が、保存するときに付ける
+  - 元の文は、設計の4つの欄を決まった形に直した文である
+  - 文を作る関数は、`src/server/domain/design.ts` の `canonicalDesignText` である
+  - 計算は、`Bun.CryptoHasher` の SHA-256 である
+  - 人の承認を、承認した設計の内容に結ぶための値である
+- `cost_usd` と `active_ms` は、設計の役割のセッション（`run_sessions` の `design`）の値である
+  - 設計は、実行ごとに1回しか書かないので、差を取らない
+  - 実行の合計（`runs.cost_usd` と `runs.active_ms`）には、すでに含まれる
+- 画面と API が、実行ごとに読む
+  - MCP の入口には、文を出さない
 
 ### change_requests
 
@@ -1690,7 +1737,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の16個を、この順に消す
+  - 消すときは先にその項目の次の17個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -1705,6 +1752,7 @@
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
+    - 設計の記録（`run_designs`）
     - 実行（`runs`）
     - 改善の提案の元の失敗（`improvement_proposals`）
   - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
@@ -1734,6 +1782,7 @@
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す
     - PR 前のレビューの記録が、実行を指す
+    - 設計の記録が、実行を指す
     - 実行が、作業項目を指す
     - 改善の提案の元の失敗が、作業項目を指す
   - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない
