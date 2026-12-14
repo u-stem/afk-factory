@@ -9,6 +9,7 @@ import {
 } from "@/client/components/toaster";
 import {
   acknowledgeIssueChanges,
+  acknowledgePostMergeProblem,
   cancelWorkItem,
   confirmWorkItem,
   holdWorkItem,
@@ -39,6 +40,7 @@ import {
   createKeyedSingleFlight,
   createSingleFlight,
 } from "@/client/lib/single-flight";
+import type { PostMergeProblemText } from "@/shared/post-merge-text";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -378,6 +380,58 @@ export function useAcknowledgeIssueChangesAction(
   const send = useCallback(
     () => acknowledge(router, id, latestAt),
     [router, id, latestAt],
+  );
+  return useSerializedAction(send);
+}
+
+// 確認済みにしている途中の、マージの後の問題は、重ねて送らない。
+const acknowledgePostMergeOnce = createKeyedSingleFlight<string>();
+
+// マージの後の問題を、確認済みにする。失敗は、エラーのトーストで知らせる。
+// 成功は、ボタンが消えることで伝わるので、トーストは出さない。
+// 画面が見せた問題を送る。開いた後に別の問題が増えたときは、確認済みにならず、読み直した画面に、増えた問題が出る。
+function acknowledgePostMerge(
+  router: Router,
+  id: string,
+  problem: PostMergeProblemText | null,
+): Promise<void> {
+  // 問題を持たないときは、ボタンを出さない。ほかの入口から呼ばれても、送らない。
+  if (problem === null) return Promise.resolve();
+  return acknowledgePostMergeOnce(id, async () => {
+    const result = await acknowledgePostMergeProblem(id, problem);
+    if (result.ok) {
+      // 読み直しに失敗しても、操作はできている。
+      await router.invalidate().catch(() => undefined);
+      // 押したボタンは、確認済みになると、なくなる。行き場を失ったフォーカスを、見出しへ移す。
+      focusMainHeadingIfLost();
+      return;
+    }
+    const failure = issueChangeAckFailureOf(result.reason);
+    if (failure.reload) await router.invalidate().catch(() => undefined);
+    focusMainHeadingIfLost();
+    notifyError(failure.message);
+  });
+}
+
+/**
+ * マージの後の問題を、確認済みにする操作を返す。詳細の「マージ後」の行のボタンが使う。
+ *
+ * 画面が見せた問題を送る。見た後に別の問題が増えていたときは、確認済みにならない。
+ * 成功したら、読み直しを待って終える。トーストは出さない。ボタンが消えることで伝わるため。
+ * 失敗したら、エラーのトーストで知らせる。項目がなかったときは、読み直してから知らせる。
+ *
+ * @param id 作業項目の ID。
+ * @param problem 画面が見せている問題(`postMerge.problem`)。問題がなければ null。
+ * @returns `useItemAction` と同じ、送っている途中か、保存中の表示を出すか、始める関数。
+ */
+export function useAcknowledgePostMergeProblemAction(
+  id: string,
+  problem: PostMergeProblemText | null,
+): ActionControl {
+  const router = useRouter();
+  const send = useCallback(
+    () => acknowledgePostMerge(router, id, problem),
+    [router, id, problem],
   );
   return useSerializedAction(send);
 }

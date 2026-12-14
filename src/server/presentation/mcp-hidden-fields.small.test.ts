@@ -139,6 +139,7 @@ const DETAIL: WorkItemDetail = {
   originItem: null,
   cause: null,
   defects: [],
+  postMerge: null,
   doneReason: null,
   issueClose: null,
   changeRequest: null,
@@ -274,6 +275,8 @@ const CASES: readonly Case[] = [
         "The link from an item whose pull request the factory made to the review of that pull request, with its state and the number of findings, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
       originItem:
         "The link from a review item to the item that made the reviewed pull request, for the screen and afkctl; the MCP entry does not return review results (docs/guide/mcp.md).",
+      postMerge:
+        "Which problem (a failed CI or a revert) followed the merge of the pull request, and whether it is seen, for the screen and afkctl; the caller reads post_merge_problem in the attention of the factory, and the MCP entry has no operation to mark it seen (docs/development/entries.md).",
     },
   },
   {

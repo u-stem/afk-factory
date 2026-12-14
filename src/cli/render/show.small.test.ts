@@ -624,6 +624,46 @@ describe("renderDetail", () => {
       url: "https://github.com/acme/blog/issues/12",
     };
 
+    test("tells the problem after the merge with the command to acknowledge", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          postMerge: { problem: "ci_failed", seen: false },
+        }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "            確認したら: afkctl mark-merge-seen 16",
+      );
+    });
+
+    test("tells the problem after the merge in the row of the merge", () => {
+      const lines = show(
+        detail({ number: 16, postMerge: { problem: "both", seen: true } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("  マージ後  CI が失敗し、revert された");
+    });
+
+    test("does not tell how to acknowledge a problem that is seen", () => {
+      const lines = show(
+        detail({ number: 16, postMerge: { problem: "reverted", seen: true } }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("mark-merge-seen"))).toBe(
+        false,
+      );
+    });
+
     test("tells in one line what changed, with the command to acknowledge", () => {
       const lines = show(
         detail({

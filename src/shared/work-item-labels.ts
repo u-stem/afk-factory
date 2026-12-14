@@ -69,6 +69,7 @@ export const ATTRIBUTE_LABELS = {
   kind: FIELD_LABELS.kind,
   status: "状態",
   pullRequest: "PR",
+  postMerge: "マージ後",
   review: "レビュー",
   originItem: "元の項目",
   cause: FIELD_LABELS.causedBy,
