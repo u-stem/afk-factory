@@ -1318,6 +1318,7 @@ const apiUseCases: ApiUseCases = {
   addWorkItem,
   checkWorkItemReadiness,
   listWorkItems: createListWorkItems({
+    postMerge: postMergeWatchStore,
     repository,
     runs: runRepository,
     products: productRepository,
@@ -1329,6 +1330,7 @@ const apiUseCases: ApiUseCases = {
     issues: issueIntakeStore,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
+    postMerge: postMergeWatchStore,
     repository,
     runs: runRepository,
   }),

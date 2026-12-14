@@ -1,4 +1,5 @@
 import type { ListedWorkItem } from "@/server/application/list-work-items";
+import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 
@@ -30,11 +31,16 @@ export type ListFinishedWorkItems = (query: {
 export function createListFinishedWorkItems(deps: {
   readonly repository: Pick<WorkItemRepository, "listFinished">;
   readonly runs: Pick<RunRepository, "listLatest">;
+  /** マージの後の問題。確認済みにしていない問題を持つ項目を、一覧の行の印にするために読む。 */
+  readonly postMerge: Pick<PostMergeWatchStore, "listUnseenProblems">;
 }): ListFinishedWorkItems {
   return ({ limit, productId }) => {
     const rows = deps.repository.listFinished({ limit: limit + 1, productId });
     const page = rows.slice(0, limit);
     const latestRuns = deps.runs.listLatest(page.map((item) => item.id));
+    const problemItemIds = new Set(
+      deps.postMerge.listUnseenProblems().map((found) => found.workItemId),
+    );
     return {
       items: page.map((item) => ({
         ...item,
@@ -43,6 +49,7 @@ export function createListFinishedWorkItems(deps: {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         issueChanged: false,
+        postMergeProblem: problemItemIds.has(item.id),
         inputState: null,
         findingFixWait: null,
       })),

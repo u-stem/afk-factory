@@ -191,6 +191,12 @@ describe("detailEntryOf", () => {
     ).toBe("runs");
   });
 
+  test("opens the runs of a done item when a problem came after the merge, as the notification does", () => {
+    expect(
+      detailEntryOf({ ...ENTRY_BASE, status: "done", postMergeProblem: true }),
+    ).toBe("runs");
+  });
+
   test("opens the description of an item that waits to start when its Issue did not change", () => {
     expect(
       detailEntryOf({ ...ENTRY_BASE, status: "todo", issueChanged: false }),

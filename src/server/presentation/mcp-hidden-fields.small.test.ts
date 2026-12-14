@@ -105,6 +105,7 @@ const LISTED: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   issueChanged: false,
+  postMergeProblem: false,
   inputState: null,
   findingFixWait: null,
 };
@@ -223,6 +224,8 @@ const CASES: readonly Case[] = [
         "A hint for the row on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
       issueChanged:
         "A hint for the row on the screen; the caller reads issue_changed in the attention of the factory instead.",
+      postMergeProblem:
+        "A hint for the row on the screen; the caller reads post_merge_problem in the attention of the factory instead.",
       inputState:
         "A hint for the row on the screen about the stop that the user answers; the MCP entry has no continue operation (docs/development/entries.md).",
       findingFixWait:

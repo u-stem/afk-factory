@@ -350,7 +350,8 @@ MCP の入口から足した、終わっていない作業項目は、20 件ま�
 - 返すのは、項目の名前と、起きた問題（`problem`）だけです
   - 問題は、`ci_failed`、`reverted`、`both` のどれかです
   - revert したコミットのメッセージは、返しません
-- 詳細（`get_work_item`）は、この問題を返しません
+- 詳細（`get_work_item`）は、この問題（`postMerge`）を返しません
+- 一覧の行の印（`postMergeProblem`）も、返しません
 - 人の出番の `key` には、PR を作った実行の ID と、問題が入ります
 - 確認済みにする操作が、MCP の入口にないので、画面か `afkctl mark-merge-seen` で押します
 

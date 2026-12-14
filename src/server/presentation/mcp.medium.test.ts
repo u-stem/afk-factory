@@ -166,6 +166,7 @@ beforeEach(async () => {
     stopAutoRun: () => updateFactorySettings({ autoRun: false }),
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     listWorkItems: createListWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       findingFixes,
       repository,
       runs: runRepository,
@@ -177,6 +178,7 @@ beforeEach(async () => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       repository,
       runs: runRepository,
     }),

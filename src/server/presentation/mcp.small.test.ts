@@ -55,6 +55,7 @@ const SUMMARY: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   issueChanged: false,
+  postMergeProblem: false,
   inputState: null,
   findingFixWait: null,
 };

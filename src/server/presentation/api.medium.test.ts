@@ -359,6 +359,7 @@ beforeEach(() => {
       ...ports,
     }),
     listWorkItems: createListWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       findingFixes,
       repository,
       runs: runRepository,
@@ -370,6 +371,7 @@ beforeEach(() => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
+      postMerge: createSqlitePostMergeWatchStore(db),
       repository,
       runs: runRepository,
     }),
@@ -828,6 +830,7 @@ describe("assembled API", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
+            postMergeProblem: false,
             inputState: null,
             findingFixWait: null,
           },

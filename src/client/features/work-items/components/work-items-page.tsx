@@ -403,9 +403,6 @@ function RowContent({
   );
 }
 
-// 終了のタブの行の付け足し。完了と中止の行には、何も付け足さない(rowNoteOf)。
-const NO_NOTES: ReadonlyMap<string, RowNote> = new Map();
-
 /** 行の描き方のうち、区切りをまたいで同じもの。 */
 type RowShared = {
   products: readonly ProductOption[];
@@ -1073,10 +1070,17 @@ export function DoneWorkItems({
   // 経った時間を出す行はないので、時計は動かさない。
   // 日付の年を省くかどうかは、表示を描いた時刻で決める。
   const now = useMinuteClock(false);
+  // 終了のタブの行には、状態の文は付かない。付くのは、マージの後に問題が起きて、確認済みにしていない項目の文だけである(`rowNoteOf`)。
+  const notes = new Map(
+    items.flatMap((item) => {
+      const note = rowNoteOf(item, undefined, now);
+      return note === undefined ? [] : [[item.id, note] as const];
+    }),
+  );
   const shared: RowShared = {
     products,
     showProductColumn: products.length > 0,
-    notes: NO_NOTES,
+    notes,
     now,
     reordering: false,
   };

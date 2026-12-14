@@ -540,6 +540,41 @@ describe("rowNoteOf for an item whose Issue changed", () => {
     ).toEqual({ kind: "text", text: "元の Issue が変わりました" });
   });
 
+  test("says that a problem came after the merge of a finished item", () => {
+    expect(
+      rowNoteOf({ ...item("done"), postMergeProblem: true }, 2, NOW_MS),
+    ).toEqual({ kind: "text", text: "マージの後に問題が起きました" });
+  });
+
+  test("follows the other sentence with the problem after the merge", () => {
+    expect(
+      rowNoteOf(
+        { ...item("in_review", { run: PULL_REQUEST }), postMergeProblem: true },
+        2,
+        NOW_MS,
+      ),
+    ).toMatchObject({ trailing: "マージの後に問題が起きました" });
+  });
+
+  test("tells the change of the Issue before the problem after the merge", () => {
+    expect(
+      rowNoteOf(
+        { ...item("todo"), issueChanged: true, postMergeProblem: true },
+        2,
+        NOW_MS,
+      ),
+    ).toEqual({
+      kind: "text",
+      text: "元の Issue が変わりました · マージの後に問題が起きました",
+    });
+  });
+
+  test("adds nothing when the problem after the merge is seen", () => {
+    expect(
+      rowNoteOf({ ...item("done"), postMergeProblem: false }, 2, NOW_MS),
+    ).toBeUndefined();
+  });
+
   test("adds nothing when the Issue did not change", () => {
     expect(
       rowNoteOf({ ...item("todo"), issueChanged: false }, 2, NOW_MS),

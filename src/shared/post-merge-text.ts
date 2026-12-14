@@ -26,6 +26,12 @@ const VALUES = {
 } as const satisfies Record<PostMergeProblemText, string>;
 
 /**
+ * 一覧の行に添える、マージの後に問題が起きたことを伝える文。
+ * 何が起きたかは、行には書かない。短く、2行目の他の文の後ろに続けるため。詳しくは、詳細の「マージ後」の行と、人の出番の通知の題が言う。
+ */
+export const POST_MERGE_ROW_TEXT = "マージの後に問題が起きました";
+
+/**
  * 人の出番の通知の題。何が起きたかを言う。
  * 項目の名前は、本文に出す。
  *
