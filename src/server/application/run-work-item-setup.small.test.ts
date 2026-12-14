@@ -20,6 +20,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakePrePrReviews,
+  createFakeRunDesigns,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -296,6 +297,7 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
+    runDesigns: createFakeRunDesigns(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,
@@ -501,6 +503,7 @@ function setUp(options: Options = {}) {
         Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
     },
     // 初期設定の項目は、調査の報告を使わない。
+    designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: {
       jsonSchema: '{"type":"object"}',
       parse: () => undefined,

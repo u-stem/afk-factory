@@ -10,6 +10,7 @@ import type { ChangeRequestRepository } from "@/server/application/ports/change-
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
+import type { DesignFormat } from "@/server/application/ports/design-format";
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -40,6 +41,7 @@ import type {
   ReviewTriageFormat,
 } from "@/server/application/ports/review-report";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
+import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type {
   Run,
   RunRepository,
@@ -78,6 +80,8 @@ export type RunWorkItemDeps = {
   >;
   /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
+  /** 実行ごとの設計を、設計の段階が書き、再開と実装の頼みが読む。 */
+  readonly runDesigns: Pick<RunDesignRepository, "findByRun" | "record">;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,
@@ -166,6 +170,8 @@ export type RunWorkItemDeps = {
   readonly entryReplies: EntryRepliesFormat;
   /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
+  /** 設計の段階の設計を、エージェントに書かせる形。 */
+  readonly designFormat: DesignFormat;
   /** 調査の項目の報告を、エージェントに書かせる形。 */
   readonly investigationReport: InvestigationReportFormat;
   /** レビューの項目の報告を、エージェントに書かせる形。 */
@@ -546,6 +552,24 @@ const OUTPUT_TAIL_LIMIT = 4000;
  */
 export function outputTail(output: string): string {
   return output.slice(-OUTPUT_TAIL_LIMIT);
+}
+
+/**
+ * 実行が、役割のセッションで、いままでに使った金額と時間の合計を読む。まだ使っていなければ 0。
+ *
+ * 新しいセッションで始め直した後の分(`fresh`)と、中断した前の入口の分を含む。
+ *
+ * @param context 実行と、その保存先。
+ * @param role セッションの役割。
+ */
+export function roleUsageOf(
+  context: Pick<RunContext, "deps" | "run">,
+  role: SecondarySessionRole,
+): { readonly costUsd: number; readonly activeMs: number } {
+  const session = context.deps.runSessions
+    .list(context.run.id)
+    .find((one) => one.role === role);
+  return { costUsd: session?.costUsd ?? 0, activeMs: session?.activeMs ?? 0 };
 }
 
 /**

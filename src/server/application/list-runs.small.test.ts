@@ -12,6 +12,7 @@ import type {
   ChangeRequest,
   NoCommitEnding,
 } from "@/server/domain/change-request";
+import type { RunDesign } from "@/server/domain/design";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -163,6 +164,7 @@ function listRuns(
     },
     handoffs: { listByWorkItem: () => new Map() },
     prePrReviews: { listByWorkItem: () => new Map() },
+    runDesigns: { listByWorkItem: () => new Map() },
     fixRereviews: { listByWorkItem: () => fixRereviews },
     findingFixes: { findingsOf: () => [] },
     fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
@@ -194,6 +196,7 @@ describe("createListRuns and the findings that were handed off", () => {
             : new Map([[RUN.id, { outcome, findingCount: 1, decidedAt: NOW }]]),
       },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runDesigns: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: {
         findingsOf: (runId) =>
@@ -303,6 +306,7 @@ describe("createListRuns", () => {
         findingFixes: [],
         fixRereview: null,
         prePrReviews: [],
+        design: null,
       },
     ]);
   });
@@ -322,6 +326,7 @@ describe("createListRuns", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runDesigns: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -915,6 +920,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => reviews },
+      runDesigns: { listByWorkItem: () => new Map() },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -939,5 +945,51 @@ describe("createListRuns and the pre-PR reviews", () => {
     expect(
       reviewsOf(new Map([["run-1", [SKIPPED, later]]]))?.[0]?.prePrReviews,
     ).toEqual([SKIPPED, later]);
+  });
+});
+
+describe("createListRuns and the design", () => {
+  const DESIGN: RunDesign = {
+    runId: "run-1",
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: ["src/list.ts"],
+    openQuestions: [],
+    digest: "d".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    createdAt: NOW,
+  };
+
+  function designsOf(designs: ReadonlyMap<string, RunDesign>) {
+    return createListRuns({
+      runs: {
+        listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
+        closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
+      },
+      changeRequests: { listStartedByWorkItem: () => [] },
+      posts: { listByWorkItem: () => [] },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
+      handoffs: { listByWorkItem: () => new Map() },
+      prePrReviews: { listByWorkItem: () => new Map() },
+      runDesigns: { listByWorkItem: () => designs },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      findingFixes: { findingsOf: () => [] },
+      fixRereviewWaits: { reasonOf: () => undefined },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      inputRequests: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
+    })("item-1");
+  }
+
+  test("adds the design of a run to that run and leaves the others without one", () => {
+    expect(
+      designsOf(new Map([["run-1", DESIGN]]))?.map((run) => run.design),
+    ).toEqual([DESIGN, null]);
   });
 });

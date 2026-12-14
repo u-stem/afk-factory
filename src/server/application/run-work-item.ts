@@ -22,6 +22,7 @@ import {
   setPhase,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
+import { designBeforeImplementing } from "@/server/application/run-work-item-design";
 import {
   failureChanges,
   pinnedExtension,
@@ -69,6 +70,7 @@ import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
+import type { Design } from "@/server/domain/design";
 import {
   type ExtensionError,
   type ExtensionStage,
@@ -84,7 +86,7 @@ import {
   extensionIssueText,
 } from "@/server/domain/extension-issue";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
-import { patternOf } from "@/server/domain/flow-pattern";
+import { patternHasStage, patternOf } from "@/server/domain/flow-pattern";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
@@ -433,6 +435,7 @@ async function configOf(
     case "review":
       return readOptionalConfig(flow, sha);
     case "implementation":
+    case "design_first":
       return readConfig(flow, sha);
   }
 }
@@ -449,6 +452,7 @@ function factoryStageOf(
     case "setup":
       return deps.factorySetupStage;
     case "implementation":
+    case "design_first":
     case "investigation":
     case "review":
       return deps.factoryStage;
@@ -758,16 +762,20 @@ async function work(context: RunContext): Promise<void> {
       await review(context, () => taskPrompt(context));
       return;
     case "implementation":
+    case "design_first":
     case "setup":
       await workToPullRequest(context, pattern);
       return;
   }
 }
 
-// PR を作るパターン(実装、初期設定)の実行を、止まった段階から進める。
+// PR を作るパターン(実装、設計から始める実装、初期設定)の実行を、止まった段階から進める。
+// 設計の段階を持つパターンの、新しく着手した実行は、準備か設計の段階から始まると、実装の前に設計を書かせる。
+// 設計は、実行ごとに1件で、記録があれば書き直さない。設計の段階で止まった実行は、記録がなければ、設計から書き直す。
+// 実装の段階以降で止まった実行は、実装のパターンと同じに進む。
 async function workToPullRequest(
   context: RunContext,
-  pattern: "implementation" | "setup",
+  pattern: "implementation" | "design_first" | "setup",
 ): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
   if (isRevision(context.run) && endsWithoutAgent(context)) {
@@ -775,11 +783,27 @@ async function workToPullRequest(
     return;
   }
   const { phase } = context.run;
-  if (phase === "preparing" || phase === "implementing" || phase === "fixing") {
+  // 修正の実行と、入力待ちから続けた実行は、設計の段階を通らない。続きの実行は、連なりの最初の実行の設計を、頼みに渡す。
+  if (
+    patternHasStage(pattern, "design") &&
+    !isRevision(context.run) &&
+    !isContinuation(context.run) &&
+    (phase === "preparing" || phase === "designing")
+  ) {
+    await designBeforeImplementing(context);
+  }
+  if (
+    phase === "preparing" ||
+    phase === "designing" ||
+    phase === "implementing" ||
+    phase === "fixing"
+  ) {
     if (phase !== "fixing") setPhase(context, "implementing");
     // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
     const asksTask =
-      phase === "preparing" || context.usage.sessionId() === null;
+      phase === "preparing" ||
+      phase === "designing" ||
+      context.usage.sessionId() === null;
     const declines =
       asksTask && isRevision(context.run)
         ? await findingDeclinesOf(context)
@@ -799,6 +823,7 @@ async function workToPullRequest(
       case "setup":
         return writeSetupPrText(context, changes);
       case "implementation":
+      case "design_first":
         return writePrText(context);
     }
   });
@@ -831,7 +856,26 @@ function continuationTask(context: RunContext): string {
       facts: stop.facts,
     },
     () => deps.ids.generate(),
+    designOf(context),
   );
+}
+
+// 実装の頼みに渡す設計。設計の段階を持つパターンの実行だけが持つ。
+// 続きの実行は、連なりの最初の実行(作業のフォルダを持つ実行)の設計を使う。修正の実行は、設計を渡さない。
+function designOf(context: RunContext): Design | undefined {
+  if (
+    !patternHasStage(patternOf(context.item), "design") ||
+    isRevision(context.run)
+  ) {
+    return undefined;
+  }
+  const found = context.deps.runDesigns.findByRun(
+    isContinuation(context.run) ? workTreeOwnerId(context.run) : context.run.id,
+  );
+  if (found === undefined) {
+    throw new RunFailure("no_design", "the run has no design to implement");
+  }
+  return found;
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
@@ -852,6 +896,8 @@ function taskPrompt(
       return reviewTask(context);
     case "implementation":
       return implementPrompt(context.item, nextNonce);
+    case "design_first":
+      return implementPrompt(context.item, nextNonce, designOf(context));
   }
 }
 

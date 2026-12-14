@@ -49,6 +49,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type {
   CommitLeakFinding,
@@ -336,6 +337,8 @@ type Options = {
   merge?: MergeForResolution | Error;
   /** 作業項目の種別。省くと、`fakeContext` の種別。 */
   itemKind?: WorkItemKind;
+  /** 作業項目が選んだパターン。省くと、選んでいない。 */
+  itemPattern?: FlowPattern;
   /** この作業項目の、これより前の実行。新しい順。省くと、なし。 */
   earlierRuns?: readonly Run[];
   /**
@@ -700,6 +703,7 @@ function setUp(options: Options = {}) {
       findById: () => ({
         ...fakeContext(NOW).item,
         ...(options.itemKind === undefined ? {} : { kind: options.itemKind }),
+        pattern: options.itemPattern ?? null,
         status: itemStatus,
       }),
       setStatus: (
@@ -954,6 +958,27 @@ const PUBLISHING: Run = {
 };
 
 describe("a revision run", () => {
+  describe("for an item that starts with a design", () => {
+    test("does not write a design and asks the agent no read-only request", async () => {
+      const world = setUp({ itemPattern: "design_first" });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.readOnly)).toEqual([
+        false,
+        false,
+      ]);
+    });
+
+    test("does not hand a design over in the request of the fix", async () => {
+      const world = setUp({ itemPattern: "design_first" });
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).not.toContain("設計");
+    });
+  });
+
   describe("when everything passes", () => {
     test("puts the work item back in review as a pull request update", async () => {
       const world = setUp();
