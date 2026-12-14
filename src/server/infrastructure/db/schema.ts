@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs.post_merge_seen_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs.reverted_at`、`runs.post_merge_seen_at`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -1058,6 +1058,29 @@ export const improvementProposals = sqliteTable("improvement_proposals", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+// ファクトリーが足した、監査(`source` が `audit` の作業項目)が見直す、マージされた PR。監査1つにつき1行で、作業項目と同じトランザクションで足す。
+// 同じ PR を、もう一度監査しないことと、1日に足す数を決めるために持つ。作業項目を完全に消すときに、この行も消す。
+export const audits = sqliteTable(
+  "audits",
+  {
+    // 監査の作業項目。主キーの索引が、外部キーの子の列の索引を兼ねる。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .primaryKey()
+      .references(() => workItems.id),
+    // 見直す PR を作った実行。外部キーにしない。PR を作った作業項目を、先に完全に消しても、監査は残るため。
+    runId: text("run_id").notNull(),
+    // 見直すマージのコミット。足した時点の `runs.merge_commit_sha` を写す。
+    mergeCommitSha: text("merge_commit_sha").notNull(),
+    // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
+    // 探す問い合わせの索引も兼ねる。
+    uniqueIndex("audits_run_id_unique").on(table.runId),
+  ],
+);
+
 // gh で読んだ、登録の候補の一覧。`id` が常に 1 の 1 行だけを持つ。読み直すたびに、行を丸ごと置き換える。
 // 中身は、候補の並び(ID、正式な名前、非公開か)の JSON 文字列。読み戻すときに zod で形を確かめる。
 // 候補が 0 件でも、読んだ時刻を覚えるために行を書く。
@@ -1101,6 +1124,10 @@ export const factorySettings = sqliteTable("factory_settings", {
   prePrReview: integer("pre_pr_review", { mode: "boolean" })
     .notNull()
     .default(false),
+  // 既定値 false を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
+  mergedAudit: integer("merged_audit", { mode: "boolean" })
+    .notNull()
+    .default(false),
   timeLimitMinutes: integer("time_limit_minutes").notNull(),
   budgetUsd: real("budget_usd").notNull(),
   usageThresholdPercent: integer("usage_threshold_percent").notNull(),
@@ -1112,3 +1139,33 @@ export const factorySettings = sqliteTable("factory_settings", {
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
 });
+
+// 設定の変更の履歴。追記だけで、書き換えも消しもしない。
+// 設定を書くのと同じトランザクションで、変わった項目ごとに1行足す。
+// 外部キーを付けない。プロダクトとリポジトリの行を完全に消した後も、履歴は残すため。
+export const settingChanges = sqliteTable(
+  "setting_changes",
+  {
+    // 足した順の通し番号。同じ時刻の変更でも、順を崩さないため。消した番号を使い直さない。
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    // 変えたものの範囲、変えた者、入口は、CHECK を付けない。値は domain が決める(`setting-change.ts`)。
+    scope: text("scope").notNull(),
+    // 変えたものの ID。ファクトリー全体の設定なら NULL。
+    targetId: text("target_id"),
+    // 変えた時点のプロダクトの名前か `owner/name`。ファクトリー全体の設定なら NULL。
+    targetLabel: text("target_label"),
+    // 変えた設定の項目名か、操作の名前。
+    key: text("key").notNull(),
+    // 変える前と後の値の JSON 文字列。なかったときと、なくなったときは NULL。
+    before: text("before"),
+    after: text("after"),
+    // 変えた時刻。UTC のミリ秒。DB の既定値は付けない。
+    changedAt: integer("changed_at", { mode: "timestamp_ms" }).notNull(),
+    actor: text("actor").notNull(),
+    entry: text("entry").notNull(),
+  },
+  (table) => [
+    // 期間で絞り、新しい順に件数を区切って読む。表を総なめにしないため。
+    index("setting_changes_changed_at_idx").on(table.changedAt),
+  ],
+);

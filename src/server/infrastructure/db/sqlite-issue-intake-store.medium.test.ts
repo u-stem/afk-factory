@@ -14,6 +14,7 @@ import {
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const LABELED_AT = new Date("2026-12-09T10:00:00.000Z");
 const LATER_LABELED_AT = new Date("2026-12-09T12:00:00.000Z");
@@ -29,7 +30,10 @@ beforeEach(() => {
   reports = [];
   store = createSqliteIssueIntakeStore(db, (message) => reports.push(message));
   // Issue のリポジトリは、生きているプロダクトに、同じ GitHub の ID で登録してある。
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
   products.addRepository({
     id: "r1",
@@ -942,7 +946,10 @@ describe("listChangeWatchItems", () => {
 
   test("does not list a work item after its repository was removed", () => {
     add();
-    createSqliteProductRepository(db).removeRepository("p1", "r1", true);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).removeRepository("p1", "r1", true);
 
     expect(store.listChangeWatchItems()).toEqual([]);
   });
@@ -1252,7 +1259,8 @@ describe("listChanges", () => {
 });
 
 describe("the repositories that are registered", () => {
-  const products = () => createSqliteProductRepository(db);
+  const products = () =>
+    createSqliteProductRepository(db, { clock: systemClock, entry: "api" });
   const decision = {
     reason: "edited_by_other",
     labeledAt: LABELED_AT,

@@ -43,6 +43,7 @@ import { createListProducts } from "@/server/application/list-products";
 import { createListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import { createListRepositorySetups } from "@/server/application/list-repository-setups";
 import { createListRuns } from "@/server/application/list-runs";
+import { createListSettingChanges } from "@/server/application/list-setting-changes";
 import { createListWorkItems } from "@/server/application/list-work-items";
 import { createMoveWorkItem } from "@/server/application/move-work-item";
 import { createPauseWorkItem } from "@/server/application/pause-work-item";
@@ -113,6 +114,7 @@ import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-r
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -227,9 +229,14 @@ beforeEach(() => {
   const metricsSource = createSqliteMetricsSource(db);
   const getMetrics = createGetMetrics({ source: metricsSource });
   const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
-  const productRepository = createSqliteProductRepository(db);
+  const productRepository = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   const runRepository = createSqliteRunRepository(db);
-  const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const settingsRepository = createSqliteFactorySettingsRepository(db, {
+    clock: systemClock,
+  });
   const changeRequestRepository = createSqliteChangeRequestRepository(db);
   const github: GithubRepositories = {
     listViewerRepositories: async () => {
@@ -395,7 +402,9 @@ beforeEach(() => {
       automatedIdle: () => undefined,
       findingHolds: { labelOf: () => undefined },
       reviewLinks,
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       clock: systemClock,
     }),
     updateWorkItem: createUpdateWorkItem({
@@ -558,12 +567,17 @@ beforeEach(() => {
       source: createSqliteRepeatedFailureSource(db),
       grouping: { byCheck: true },
     }),
+    listSettingChanges: createListSettingChanges({
+      repository: createSqliteSettingChangeRepository(db),
+    }),
     updateFactorySettings: createUpdateFactorySettings({
       settings: settingsRepository,
+      entry: "api",
       onSaved: () => {},
       onMayStart: () => {},
       onIssueIntakeChanged: () => {},
       onPullRequestReviewChanged: () => {},
+      onMergedAuditEnabled: () => {},
     }),
     listRuns: createListRuns({
       findingFixes,
@@ -576,7 +590,9 @@ beforeEach(() => {
       runDesigns: createSqliteRunDesignRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
       clock: systemClock,
@@ -1498,6 +1514,45 @@ describe("assembled issue label API", () => {
       status: response.status,
       prefix: (await issueLabelOf(id)).prefix,
     }).toEqual({ status: 400, prefix: "blog" });
+  });
+
+  test("reads back the changes of the settings and the products that it made", async () => {
+    const id = await addProduct("ブログ");
+    await send("PATCH", "/api/factory/settings", { budgetUsd: 2.5 });
+    await send("PATCH", `/api/products/${id}`, { name: "日記" });
+
+    const response = await api.request("/api/setting-changes", {
+      headers: HEADERS,
+    });
+
+    expect(
+      z
+        .object({
+          items: z.array(
+            z.object({
+              scope: z.string(),
+              key: z.string(),
+              before: z.unknown(),
+              after: z.unknown(),
+              actor: z.string(),
+              entry: z.string(),
+            }),
+          ),
+        })
+        .parse(await response.json())
+        .items.map(({ scope, key, before, after, actor, entry }) => [
+          scope,
+          key,
+          before,
+          after,
+          actor,
+          entry,
+        ]),
+    ).toEqual([
+      ["product", "name", "ブログ", "日記", "human", "api"],
+      ["factory", "budgetUsd", 10, 2.5, "human", "api"],
+      ["product", "added", null, "ブログ", "human", "api"],
+    ]);
   });
 
   test("rejects a prefix of the factory that breaks the rules", async () => {

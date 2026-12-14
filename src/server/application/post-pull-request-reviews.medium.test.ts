@@ -59,6 +59,7 @@ import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-r
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const START = new Date("2026-12-11T09:00:00.000Z");
 const FINISHED = new Date("2026-12-11T08:00:00.000Z");
@@ -72,7 +73,10 @@ let db: AppDatabase;
 
 beforeEach(() => {
   db = openDatabase(":memory:");
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: START, updatedAt: START });
   products.addRepository({
     id: "r1",
@@ -376,7 +380,10 @@ function setUp(local: LocalNames = LOCAL) {
       },
     },
     workItems: createSqliteWorkItemRepository(db),
-    products: createSqliteProductRepository(db),
+    products: createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }),
     local,
     markdown: createPostTextPreparer(),
     clock: { now: () => world.now },
@@ -1393,7 +1400,10 @@ describe("the check of the pull request before posting", () => {
 
   test("skips a review whose item has no product any more", async () => {
     addReview();
-    createSqliteProductRepository(db).markDeleted("p1", START);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("p1", START);
     const { world, run } = setUp();
 
     await run();

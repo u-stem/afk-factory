@@ -1,0 +1,70 @@
+import type {
+  AuditCandidate,
+  AuditEvidence,
+} from "@/server/domain/merged-audit";
+import type { NewWorkItem } from "@/server/domain/work-item";
+
+/** 足す監査が見直す、マージされた PR。 */
+type NewAudit = {
+  /** PR を作った実行。 */
+  readonly runId: string;
+  /** 見直すマージのコミット。 */
+  readonly mergeCommitSha: string;
+};
+
+/**
+ * 監査(追加元が `audit` の作業項目)の、見直す PR の記録の保存先。
+ *
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
+ * 記録が持つのは、足した事実だけである。監査の結果は、調査の実行の報告に残る。
+ */
+export interface MergedAuditStore {
+  /**
+   * 監査の対象にできる、マージされた PR を返す。
+   *
+   * 次をすべて満たす PR を、PR を作った実行ごとに返す。
+   * - マージのコミットと PR の番号を持つ
+   * - 状態の履歴に、理由 `pr_merged` の行があり、その時刻が `sinceMs` 以後である
+   * - その実行の監査を、まだ足していない。足した監査の作業項目に、削除の印があっても、足したものとして数える
+   *
+   * 作業項目の種別は問わない。削除の印のある項目の PR も含める。
+   * 危険度は、PR を作った実行と、その PR への修正の実行の、記録のあるもののうち、いちばん高いものである(`highestRisk`)。
+   * 読み戻せない危険度は、記録がないものとして扱う。
+   * 並びは決めない。選ぶのは domain である(`chooseAudit`)。
+   *
+   * @param sinceMs この時刻(UTC のミリ秒)以後にマージを取り込んだものだけを返す。
+   */
+  listCandidates(sinceMs: number): readonly AuditCandidate[];
+
+  /**
+   * 監査の頼みに添える、ファクトリーの記録を返す。
+   *
+   * @param candidate `listCandidates` が返した PR。
+   * @returns 記録。PR を作った作業項目が、もう完全に消えていれば undefined。
+   */
+  readEvidence(candidate: AuditCandidate): AuditEvidence | undefined;
+
+  /**
+   * 前の監査を足した時刻を返す。
+   *
+   * 完全に消した作業項目の監査は、含めない。
+   *
+   * @returns いちばん新しい監査を足した時刻。1つもなければ null。
+   */
+  latestAddedAt(): Date | null;
+
+  /**
+   * 監査を足す。作業項目と、見直す PR の記録を、1つのトランザクションで書く。
+   *
+   * 途中で止まっても、記録のない監査の項目が残らない。
+   * 記録の `createdAt` は、作業項目の登録日時と同じにする。
+   *
+   * 書く前に、同じトランザクションの中で、足してよいかを読み直す(`mayAudit`)。
+   * 終わっていない監査の数と、前の監査の時刻は、作業項目の登録日時を今として確かめる。
+   * 読んでから書くまでの間に、別の書き込みが入っても、上限を超えない。
+   *
+   * @param input 足す作業項目(状態と入口は決めてある)と、見直す PR。
+   * @returns 足したか。足してはいけない状態に変わっていたときは、何も書かずに false。
+   */
+  add(input: { readonly item: NewWorkItem; readonly audit: NewAudit }): boolean;
+}

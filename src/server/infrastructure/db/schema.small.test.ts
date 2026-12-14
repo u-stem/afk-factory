@@ -4,6 +4,7 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  audits,
   changeRequestEntries,
   changeRequests,
   githubComments,
@@ -26,6 +27,7 @@ import {
   runDesigns,
   runs,
   runSessions,
+  settingChanges,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -119,6 +121,45 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "head_sha"]]);
+  });
+
+  test("refers to nothing from the setting changes, so that they outlive the rows they changed", () => {
+    const { foreignKeys } = getTableConfig(settingChanges);
+
+    expect(foreignKeys).toEqual([]);
+  });
+
+  test("indexes the setting changes by the time of the change", () => {
+    const { indexes } = getTableConfig(settingChanges);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["changed_at"]]);
+  });
+
+  test("refers to the work items only, not to the runs, from the audits", () => {
+    const { foreignKeys } = getTableConfig(audits);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["work_items"]);
+  });
+
+  test("allows one audit for a pull request, by a unique index on the run", () => {
+    const { indexes } = getTableConfig(audits);
+
+    expect(
+      indexes.map((index) => [
+        index.config.unique,
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ]),
+    ).toEqual([[true, ["run_id"]]]);
   });
 
   test("refers to the runs from the designs", () => {

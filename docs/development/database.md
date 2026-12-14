@@ -8,24 +8,24 @@
 
 ### work_items
 
-| 列                       | 型      | 意味                                                                                                                                                                                      |
-| ------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                          |
-| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                        |
-| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                            |
-| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                  |
-| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                          |
-| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                            |
-| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                    |
-| `updated_at`             | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                      |
-| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                                             |
-| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                                                        |
-| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                               |
-| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                       |
-| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                           |
-| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案） |
-| `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                 |
-| `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                               |
+| 列                       | 型      | 意味                                                                                                                                                                                                       |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | text    | 主キー。NOT NULL                                                                                                                                                                                           |
+| `title`                  | text    | タイトル。NOT NULL                                                                                                                                                                                         |
+| `kind`                   | text    | 種別。NOT NULL                                                                                                                                                                                             |
+| `description`            | text    | 説明。NOT NULL。ないときは空文字を入れる                                                                                                                                                                   |
+| `position`               | integer | 並び順。NOT NULL                                                                                                                                                                                           |
+| `status`                 | text    | 状態。NOT NULL                                                                                                                                                                                             |
+| `created_at`             | integer | 作成した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                                                                                                     |
+| `updated_at`             | integer | 項目自身の値を最後に変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。作ったときは `created_at` と同じ。並び順の変更では変えない                                                                       |
+| `deleted_at`             | integer | 削除の印を付けた時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら生きている項目                                                                                                                              |
+| `number`                 | integer | 作った順の通し番号。NOT NULL。一意。消した項目の番号を再び使わない                                                                                                                                         |
+| `product_id`             | text    | 属するプロダクト。`products.id` への外部キー。NULL なら未定                                                                                                                                                |
+| `repository`             | text    | 選んだリポジトリの正式な表記（`owner/name`）。NULL なら選んでいない                                                                                                                                        |
+| `finished_at`            | integer | 完了か中止になった時刻。UTC のミリ秒（`timestamp_ms`）。NULL なら終わっていない                                                                                                                            |
+| `source`                 | text    | 作った入口。NOT NULL。既定値 `ui`。`ui`（画面）、`mcp`（MCP の入口）、`cli`（CLI）、`github_issue`（GitHub の Issue）、`github_pull_request`（GitHub の PR）、`improvement`（改善の提案）、`audit`（監査） |
+| `caused_by_work_item_id` | text    | 不具合の項目が、原因として結んだ項目。`work_items.id` への外部キー。NULL なら結んでいない                                                                                                                  |
+| `pattern`                | text    | 項目が選んだパターン。NULL なら、種別の既定のパターンを使う                                                                                                                                                |
 
 - `number` は、作業項目を作った順に 1 から振る
   - 振るのは保存先で、追加と同じトランザクションの中で `counters` の値を進めて使う
@@ -59,6 +59,7 @@
   - 決め方は [entries.md](./entries.md) の「入口の作り」にある
   - 作った後は変えない
   - 値 `improvement` は、改善の提案を足すユースケースだけが書く
+  - 値 `audit` は、監査を足すユースケースだけが書く
   - 値は domain が決める（`src/server/domain/work-item.ts` の `WORK_ITEM_SOURCES`）
   - CHECK 制約は付けない（「列と制約の決まり」）
   - 既定値 `ui` を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
@@ -1631,6 +1632,37 @@
   - 読むときに、作業項目の行と結んで読む
 - 作業項目を完全に消すときは、その項目の行も消す（消す順は「削除」を参照）
 
+### audits
+
+| 列                 | 型      | 意味                                                                          |
+| ------------------ | ------- | ----------------------------------------------------------------------------- |
+| `work_item_id`     | text    | 主キー。NOT NULL。監査の作業項目。`work_items.id` への外部キー                |
+| `run_id`           | text    | 見直す PR を作った実行。NOT NULL。外部キーにしない                            |
+| `merge_commit_sha` | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
+| `created_at`       | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
+
+- ファクトリーが足した監査（追加元が `audit` の作業項目）が見直す、マージされた PR を、1件1行で持つ
+  - 同じ PR をもう一度監査しないことと、1日に足す数を決めるために使う（[limits.md](../factory/limits.md) の「監査の数と間隔」）
+  - 書くのは、監査を足すユースケースである（[pipeline.md](../factory/pipeline.md) の「マージした PR の監査」）
+  - 作業項目と同じトランザクションで足す
+- `work_item_id` は、主キーである
+  - 主キーの索引が、外部キーの子の列の索引を兼ねる
+    - 作業項目を完全に消すときの確かめが、表を総なめにしない
+  - 作業項目は、1つの監査だけを持つ
+- `run_id` は、UNIQUE にする
+  - 1つの PR の監査は、1つまでにするため
+  - 見直す PR を探す問い合わせの索引も兼ねる
+- `run_id` は、外部キーにしない
+  - 見直す PR を作った作業項目を、先に完全に消しても、監査は残るため
+  - 完全に消えた実行を指していても、困らない
+    - この列から実行の行を引かず、実行の ID と照らすだけであるため
+- 作業項目の削除の印と、状態は、この表に写さない
+  - 読むときに、作業項目の行と結んで読む
+- 作業項目を完全に消すときは、その項目の行も消す（消す順は「削除」を参照）
+- 行が消えた PR は、もう一度、監査の対象になりうる
+  - 完全に消えるのは、削除から30日の後で、そのときには、PR が14日の外にある
+  - そのため、消した監査の PR を、選び直すことは、実際にはない
+
 ### factory_settings
 
 | 列                               | 型      | 意味                                                                                     |
@@ -1650,6 +1682,7 @@
 | `review_draft`                   | text    | レビューの書き方。NOT NULL。`all`、`others`、`none`。既定値 `others`                     |
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
+| `merged_audit`                   | integer | マージした PR を、監査の調査の項目として足すか。NOT NULL。0 か 1。既定値 0               |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -1665,8 +1698,95 @@
   - `review_draft`
   - `review_finding_fix`
   - `pre_pr_review`
+  - `merged_audit`
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
+- 設定を変えた記録は、`setting_changes` に残す
+
+### setting_changes
+
+| 列             | 型      | 意味                                                                                                                     |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`           | integer | 主キー。NOT NULL。足した順の通し番号（AUTOINCREMENT）                                                                    |
+| `scope`        | text    | 変えたものの範囲。NOT NULL。`factory`（ファクトリー全体の設定）、`product`（プロダクト）、`repository`（リポジトリの行） |
+| `target_id`    | text    | 変えたものの ID。NULL なら、ファクトリー全体の設定                                                                       |
+| `target_label` | text    | 変えた時点の、プロダクトの名前か `owner/name`。NULL なら、ファクトリー全体の設定                                         |
+| `key`          | text    | 変えた設定の項目名か、操作の名前。NOT NULL                                                                               |
+| `before`       | text    | 変える前の値の JSON 文字列。NULL なら、値がなかった                                                                      |
+| `after`        | text    | 変えた後の値の JSON 文字列。NULL なら、値がなくなった                                                                    |
+| `changed_at`   | integer | 変えた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                                                     |
+| `actor`        | text    | 変えたのが、ファクトリー（`factory`）か人（`human`）か。NOT NULL                                                         |
+| `entry`        | text    | 変えた入口。NOT NULL。`api`（画面と `afkctl`）、`mcp`（MCP の入口）、`factory`（ファクトリー自身）                       |
+
+- 設定を書くたびに、書いたのと同じトランザクションで、変わった項目ごとに1行足す
+  - 値が変わらなかった項目は、足さない
+  - 足すだけで、書き換えも消しもしない
+  - 足すのは、設定とプロダクトの保存先である
+    - 足す関数は、`recordSettingChange` である
+  - 読む関数は、`createSqliteSettingChangeRepository` である
+  - 2つの関数は、`sqlite-setting-change-repository.ts` にある
+- 外部キーを付けない
+  - プロダクトとリポジトリの行を完全に消した後も、履歴を残すため
+  - 作業項目を完全に消すときも、この表には触れない
+- `target_label` は、変えた時点の名前を持つ
+  - 行が後で消えても、何を変えたかを読めるようにするため
+- `scope` が `factory` の行は、`key` が設定の項目名である
+  - 項目は、`factory_settings` のすべての列に当たる
+  - `before` と `after` は、真偽、数、文字の JSON である
+- `scope` が `product` と `repository` の行は、範囲や振る舞いを変える操作だけを書く
+  - `key` は、下の表の値である
+  - 値は domain が決める（`src/server/domain/setting-change.ts`）
+  - 読み戻すときは、`key` を確かめない
+
+| `scope`      | `key`              | `before`             | `after`          | 足す場面                                                 |
+| ------------ | ------------------ | -------------------- | ---------------- | -------------------------------------------------------- |
+| `product`    | `added`            | NULL                 | 名前             | プロダクトを追加した                                     |
+| `product`    | `name`             | 前の名前             | 新しい名前       | 名前を変えた                                             |
+| `product`    | `deleted`          | NULL                 | NULL             | 削除の印を付けた                                         |
+| `product`    | `restored`         | NULL                 | NULL             | 削除の印を外した                                         |
+| `product`    | `purged`           | NULL                 | NULL             | 保持期間を過ぎて、完全に消した。ファクトリー自身が書く   |
+| `product`    | `extension`        | 結んでいたもの       | 結んだもの       | 拡張リポジトリを、結ぶか、結び直すか、外すか、改名に追う |
+| `product`    | `issueLabelPrefix` | 前の接頭辞           | 新しい接頭辞     | プロダクトのラベルの接頭辞を変えた                       |
+| `repository` | `registered`       | NULL                 | 属するプロダクト | リポジトリを登録した。元に戻すも含む                     |
+| `repository` | `removed`          | 属していたプロダクト | NULL             | リポジトリを外した                                       |
+
+- 値の形は、次のとおりである
+  - 拡張リポジトリは、`{"fullName": …, "githubId": …}` である
+  - 属するプロダクトは、`{"productId": …, "productName": …}` である
+  - `issueLabelPrefix` の NULL は、ファクトリー全体の接頭辞に合わせることである
+- この表が、何を書くかの SSOT である
+  - 書くのは、上の表の操作と、`factory_settings` の変更である
+  - 書かないものは、次のとおりである
+    - 値が変わらなかった書き込み
+    - 確かめが、GitHub の ID と名前を書き戻し、重なった行を消す書き込み
+      - 同じリポジトリのままで、範囲は変わらないため
+      - 作業項目の `repository` の書き換えも、同じである
+    - 確かめた結果（`check_result` と `checked_at`）
+    - 登録と外す操作が、作業項目の `repository` に名前を残す書き込み
+    - マイグレーションによる書き換え
+- `entry` は、入口を渡す側が決める
+  - `api` と `mcp` は、組み立てが、保存先かユースケースを作るときに渡す
+  - `factory` は、ファクトリー自身の書き込み（完全な消去と、拡張リポジトリの改名への追従）の呼び出し側が渡す
+  - `api` は、画面と `afkctl` を分けない
+    - 2つは同じ API を通り、サーバーからは見分けられないため
+    - エージェントが API を直接呼んだ場合も含む
+- `actor` は、`entry` から決まる
+  - `factory` だけが `factory` で、`api` と `mcp` は `human` である
+  - `human` は、人の操作として数える印で、人が操作した証明ではない
+  - MCP の入口の操作も、人として記録し、MCP 用の値は足さない
+    - 状態の履歴と同じである
+  - 読み戻したときに、決まる値と違う行は、読めない行にする
+- `scope`、`actor`、`entry` に CHECK を付けない（「列と制約の決まり」）
+  - 読み戻すときに、infrastructure で弾く
+- `before` と `after` は、読み戻すときに zod で形を確かめる
+- 読み戻せない列を持つ行は、読めない行として返す
+  - 持つのは、行の ID と、読めなかった列の名前だけである
+  - 1行のために、一覧の全体を読めなくしないため
+  - 黙って飛ばさない
+- `changed_at` に索引を置く
+  - 期間で絞って、新しい順に、件数を区切って読むため
+- 並びは、変えた時刻の新しい順にする
+  - 同じ時刻なら、足した順の新しい方を先にする
 
 ### counters
 
@@ -1765,7 +1885,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の17個を、この順に消す
+  - 消すときは先にその項目の次の18個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -1783,6 +1903,7 @@
     - 設計の記録（`run_designs`）
     - 実行（`runs`）
     - 改善の提案の元の失敗（`improvement_proposals`）
+    - 監査が見直す PR（`audits`）
   - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
     - 消す項目を原因にしていた不具合の項目は、行を残す
     - 消す項目どうしで結んでいても、同じように NULL にする
@@ -1813,6 +1934,7 @@
     - 設計の記録が、実行を指す
     - 実行が、作業項目を指す
     - 改善の提案の元の失敗が、作業項目を指す
+    - 監査が見直す PR が、作業項目を指す
   - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない
     - 消える実行を指す `review_run_id` だけを、NULL にする
     - 実行を消す前に行う

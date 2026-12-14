@@ -21,6 +21,7 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { systemClock } from "@/server/infrastructure/system-clock";
 
 const NOW = new Date("2026-12-11T09:00:00.000Z");
 const LATER = new Date("2026-12-11T09:10:00.000Z");
@@ -146,7 +147,10 @@ function postable(): string[] {
 beforeEach(() => {
   db = openDatabase(":memory:");
   store = createSqliteReviewPostStore(db);
-  const products = createSqliteProductRepository(db);
+  const products = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   products.add({ id: "p1", name: "Blog", createdAt: NOW, updatedAt: NOW });
   products.addRepository({
     id: "r1",
@@ -509,7 +513,10 @@ describe("begin", () => {
 
   test("writes nothing when the product of the repository is deleted", () => {
     addReview();
-    createSqliteProductRepository(db).markDeleted("p1", NOW);
+    createSqliteProductRepository(db, {
+      clock: systemClock,
+      entry: "api",
+    }).markDeleted("p1", NOW);
 
     expect(store.begin(target(), NOW)).toEqual({
       kind: "repository_unregistered",

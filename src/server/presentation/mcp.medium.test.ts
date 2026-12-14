@@ -50,6 +50,7 @@ import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
+import { isReadableSettingChange } from "@/server/domain/setting-change";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -64,6 +65,7 @@ import { createSqliteImprovementProposalStore } from "@/server/infrastructure/db
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteIssueClosureStore } from "@/server/infrastructure/db/sqlite-issue-closure-store";
 import { createSqliteIssueIntakeStore } from "@/server/infrastructure/db/sqlite-issue-intake-store";
+import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
 import { createSqlitePostMergeWatchStore } from "@/server/infrastructure/db/sqlite-post-merge-watch-store";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
@@ -76,6 +78,7 @@ import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-r
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -105,9 +108,14 @@ let agentRun: (request: AgentRequest) => Promise<AgentOutcome>;
 beforeEach(async () => {
   db = openDatabase(":memory:");
   const repository = createSqliteWorkItemRepository(db);
-  const productRepository = createSqliteProductRepository(db);
+  const productRepository = createSqliteProductRepository(db, {
+    clock: systemClock,
+    entry: "api",
+  });
   const runRepository = createSqliteRunRepository(db);
-  const settingsRepository = createSqliteFactorySettingsRepository(db);
+  const settingsRepository = createSqliteFactorySettingsRepository(db, {
+    clock: systemClock,
+  });
   const reviewLinks = createResolveReviewOrigin({
     repository,
     runs: runRepository,
@@ -140,10 +148,12 @@ beforeEach(async () => {
   });
   const updateFactorySettings = createUpdateFactorySettings({
     settings: settingsRepository,
+    entry: "mcp",
     onSaved: () => {},
     onMayStart: () => {},
     onIssueIntakeChanged: () => {},
     onPullRequestReviewChanged: () => {},
+    onMergedAuditEnabled: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
   const metricsSource = createSqliteMetricsSource(db);
@@ -215,7 +225,9 @@ beforeEach(async () => {
       runDesigns: createSqliteRunDesignRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
-      settings: createSqliteFactorySettingsRepository(db),
+      settings: createSqliteFactorySettingsRepository(db, {
+        clock: systemClock,
+      }),
       inputRequests: createSqliteInputRequestRepository(db),
       workItems: repository,
       clock: systemClock,
@@ -725,6 +737,51 @@ describe("the MCP entry with a real database", () => {
     });
   });
 
+  // 監査は、ファクトリーが調査の項目として足す。頼みの文は決まった文なので、MCP の入口からは変えられない。
+  describe("an audit that the factory added for a merged pull request", () => {
+    function addAudit() {
+      const now = new Date();
+      const id = uuidV7IdGenerator.generate();
+      createSqliteMergedAuditStore(db).add({
+        item: {
+          id,
+          title: "マージ済みの PR の監査: acme/web#7",
+          kind: "investigation",
+          description: "",
+          productId: null,
+          repository: null,
+          source: "audit",
+          status: "todo",
+          createdAt: now,
+          updatedAt: now,
+        },
+        audit: { runId: "run-1", mergeCommitSha: "a".repeat(40) },
+      });
+      return id;
+    }
+
+    test("is not updated from the MCP entry", async () => {
+      const id = addAudit();
+
+      expect(
+        await failureOf("update_work_item", { id, description: "Other" }),
+      ).toEqual({
+        isError: true,
+        body: { errors: [{ field: "description", code: "locked" }] },
+      });
+    });
+
+    test("keeps its description when the MCP entry tries to update it", async () => {
+      const id = addAudit();
+
+      await call("update_work_item", { id, description: "Other" });
+
+      expect(createSqliteWorkItemRepository(db).findById(id)?.description).toBe(
+        "",
+      );
+    });
+  });
+
   test("refuses to hold an item that is already on hold", async () => {
     const id = await addItem({ hold: true });
 
@@ -1030,16 +1087,54 @@ describe("the MCP entry with a real database", () => {
   });
 
   test("turns auto-run off", async () => {
-    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { autoRun: true },
+      "api",
+    );
 
     await call("stop_auto_run");
 
-    expect(createSqliteFactorySettingsRepository(db).get().autoRun).toBe(false);
+    expect(
+      createSqliteFactorySettingsRepository(db, { clock: systemClock }).get()
+        .autoRun,
+    ).toBe(false);
+  });
+
+  test("records that the MCP entry stopped auto-run", async () => {
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { autoRun: true },
+      "api",
+    );
+
+    await call("stop_auto_run");
+
+    expect(
+      createSqliteSettingChangeRepository(db)
+        .list({ since: null, until: null, limit: 1 })
+        .filter(isReadableSettingChange)
+        .map(({ key, before, after, entry, actor }) => ({
+          key,
+          before,
+          after,
+          entry,
+          actor,
+        })),
+    ).toEqual([
+      {
+        key: "autoRun",
+        before: true,
+        after: false,
+        entry: "mcp",
+        actor: "human",
+      },
+    ]);
   });
 
   test("leaves the other settings as they were when auto-run is stopped", async () => {
-    const settings = createSqliteFactorySettingsRepository(db);
-    settings.update({ autoRun: true, budgetUsd: 42 });
+    const settings = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+    settings.update({ autoRun: true, budgetUsd: 42 }, "api");
 
     await call("stop_auto_run");
 
@@ -1047,7 +1142,10 @@ describe("the MCP entry with a real database", () => {
   });
 
   test("returns the status of the factory", async () => {
-    createSqliteFactorySettingsRepository(db).update({ autoRun: true });
+    createSqliteFactorySettingsRepository(db, { clock: systemClock }).update(
+      { autoRun: true },
+      "api",
+    );
 
     const result = await call("get_factory_status");
 

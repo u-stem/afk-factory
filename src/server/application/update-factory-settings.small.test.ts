@@ -5,16 +5,24 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { SettingChangeEntry } from "@/server/domain/setting-change";
 
-function setUp(autoRun = false, before: Partial<FactorySettings> = {}) {
+function setUp(
+  autoRun = false,
+  before: Partial<FactorySettings> = {},
+  entry: SettingChangeEntry = "api",
+) {
   const saved: Partial<FactorySettings>[] = [];
+  const entries: SettingChangeEntry[] = [];
   const events: string[] = [];
   const update = createUpdateFactorySettings({
+    entry,
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before }),
-      update: (changes) => {
+      update: (changes, enteredBy) => {
         events.push("saved");
         saved.push(changes);
+        entries.push(enteredBy);
         return { ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before, ...changes };
       },
     },
@@ -30,11 +38,25 @@ function setUp(autoRun = false, before: Partial<FactorySettings> = {}) {
     onPullRequestReviewChanged: () => {
       events.push("pull_requests");
     },
+    onMergedAuditEnabled: () => {
+      events.push("audit");
+    },
   });
-  return { update, saved, events };
+  return { update, saved, entries, events };
 }
 
 describe("createUpdateFactorySettings", () => {
+  test.each<SettingChangeEntry>(["api", "mcp"])(
+    "saves the changes with the entry that it was made for (%s)",
+    (entry) => {
+      const { update, entries } = setUp(false, {}, entry);
+
+      update({ autoRun: true });
+
+      expect(entries).toEqual([entry]);
+    },
+  );
+
   test("saves the valid changes", () => {
     const { update, saved } = setUp();
 
@@ -284,6 +306,31 @@ describe("createUpdateFactorySettings and the pull request reviews", () => {
       expect(events).not.toContain("pull_requests");
     },
   );
+
+  test("asks to look for an audit when the merged audit is turned on", () => {
+    const { update, events } = setUp();
+
+    update({ mergedAudit: true });
+
+    expect(events).toEqual(["saved", "reconcile", "audit"]);
+  });
+
+  test.each<[string, Partial<FactorySettings>, Partial<FactorySettings>]>([
+    ["it stays on", { mergedAudit: true }, { mergedAudit: true }],
+    ["it is turned off", { mergedAudit: true }, { mergedAudit: false }],
+    [
+      "another setting changes while on",
+      { mergedAudit: true },
+      { budgetUsd: 5 },
+    ],
+    ["another setting changes while off", {}, { budgetUsd: 5 }],
+  ])("does not ask to look for an audit when %s", (_case, before, input) => {
+    const { update, events } = setUp(false, before);
+
+    update(input);
+
+    expect(events).not.toContain("audit");
+  });
 
   test("does not read the Issues again for the review switch alone", () => {
     const { update, events } = setUp();

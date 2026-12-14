@@ -26,6 +26,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
       reviewDraft: "others",
       reviewFindingFix: true,
       prePrReview: false,
+      mergedAudit: false,
       timeLimitMinutes: 30,
       budgetUsd: 5,
       usageThresholdPercent: 80,

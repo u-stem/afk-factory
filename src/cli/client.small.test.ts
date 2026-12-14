@@ -21,6 +21,7 @@ import {
   repeatedFailures,
   type Route,
   run,
+  settingChanges,
   summary,
 } from "@/cli/fakes.test-support";
 
@@ -303,6 +304,57 @@ describe("getRepeatedFailures", () => {
 
     expect(calls.map((call) => call.path)).toEqual([
       "/api/repeated-failures?until=2026-12-06",
+    ]);
+  });
+});
+
+describe("listSettingChanges", () => {
+  test("returns the history that the server answers", async () => {
+    const history = settingChanges();
+    const { api } = clientFor({
+      "GET /api/setting-changes?limit=50": json(history),
+    });
+
+    expect(
+      await api.listSettingChanges({
+        since: undefined,
+        until: undefined,
+        limit: 50,
+      }),
+    ).toEqual(history);
+  });
+
+  test("sends the dates and the limit it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/setting-changes?limit=5&since=2026-12-01&until=2026-12-06":
+        json(settingChanges()),
+    });
+
+    await api.listSettingChanges({
+      since: "2026-12-01",
+      until: "2026-12-06",
+      limit: 5,
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/setting-changes?limit=5&since=2026-12-01&until=2026-12-06",
+    ]);
+  });
+
+  test("sends only the date it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/setting-changes?limit=50&until=2026-12-06":
+        json(settingChanges()),
+    });
+
+    await api.listSettingChanges({
+      since: undefined,
+      until: "2026-12-06",
+      limit: 50,
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/setting-changes?limit=50&until=2026-12-06",
     ]);
   });
 });
@@ -1218,6 +1270,16 @@ describe("failures of the connection", () => {
       (api: AfkApi) =>
         api.getRepeatedFailures({ since: undefined, until: undefined }),
       "GET /api/repeated-failures",
+    ],
+    [
+      "listSettingChanges",
+      (api: AfkApi) =>
+        api.listSettingChanges({
+          since: undefined,
+          until: undefined,
+          limit: 50,
+        }),
+      "GET /api/setting-changes?limit=50",
     ],
   ])("%s fails on an unexpected status", async (_name, call, route) => {
     const { api } = clientFor({ [route]: json({}, 500) });

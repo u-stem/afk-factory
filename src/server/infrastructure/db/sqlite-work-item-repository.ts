@@ -33,6 +33,7 @@ import { planMove } from "@/server/domain/work-item-order";
 import { isStatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  audits,
   changeRequestEntries,
   changeRequests,
   counters,
@@ -604,6 +605,8 @@ export function createSqliteWorkItemRepository(
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
             .run();
+          // 監査が見直す PR の記録も、作業項目を指すので、作業項目より先に消す。
+          tx.delete(audits).where(inArray(audits.workItemId, expiredIds)).run();
           // Issue と PR の記録は、作業項目を指す。行は消さず、指す先だけを外す。作業項目を消した後も、その Issue と PR を二度と足さないため。
           tx.update(githubIssues)
             .set({ workItemId: null })
