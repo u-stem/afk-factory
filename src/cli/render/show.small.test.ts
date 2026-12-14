@@ -185,6 +185,120 @@ describe("renderDetail", () => {
     expect(lines).toContain("  元の項目  #18");
   });
 
+  describe("the pattern of the item", () => {
+    test("shows the pattern that differs from the default of the kind", () => {
+      const lines = show(
+        detail({ kind: "feature", pattern: "design_first" }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("  パターン  設計から始める");
+    });
+
+    test("shows no pattern for an item that has none", () => {
+      const lines = show(detail({ kind: "feature" }), [], [], PLAIN);
+
+      expect(lines.some((line) => line.includes("パターン"))).toBe(false);
+    });
+
+    test("shows no pattern that is the default of the kind", () => {
+      const lines = show(
+        detail({ kind: "feature", pattern: "implementation" }),
+        [],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("パターン"))).toBe(false);
+    });
+  });
+
+  describe("the lines of the design of runs", () => {
+    const DESIGN: NonNullable<Run["design"]> = {
+      summary: "Add a search box",
+      approach: "Filter the posts by title.\n\nKeep the list sorted.",
+      files: ["src/list.ts", "src/list.test.ts"],
+      openQuestions: ["Should the search ignore case?"],
+      digest: "d".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: "2026-12-04T00:20:00.000Z",
+    };
+
+    const designOf = (design: Run["design"], showReview = true) =>
+      renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([run({ design })]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        showReview,
+      );
+
+    test("prints the design after the table of the runs, in the order of the screen", () => {
+      const lines = designOf(DESIGN);
+
+      expect(lines.slice(lines.indexOf("設計"))).toEqual([
+        "設計",
+        "  1 回目 · $0.50",
+        "  │ Add a search box",
+        "",
+        "  方針",
+        "  │ Filter the posts by title.",
+        "  │",
+        "  │ Keep the list sorted.",
+        "",
+        "  変える見込みのファイル",
+        "    - src/list.ts",
+        "    - src/list.test.ts",
+        "",
+        "  決まっていない点",
+        "    - Should the search ignore case?",
+      ]);
+    });
+
+    test("leaves out the lists that are empty", () => {
+      const lines = designOf({ ...DESIGN, files: [], openQuestions: [] });
+
+      expect(lines.join("\n")).not.toContain("変える見込みのファイル");
+    });
+
+    test("gives no section for runs without a design", () => {
+      expect(designOf(null)).not.toContain("設計");
+    });
+
+    test("does not print the text of the design outside a terminal", () => {
+      const lines = designOf(DESIGN, false);
+
+      expect(lines.slice(lines.indexOf("設計"))).toEqual([
+        "設計",
+        "  1 回目 · $0.50",
+        "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+      ]);
+    });
+
+    test("separates the designs of two runs with an empty line", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({ attempt: 2, design: DESIGN }),
+          run({ attempt: 1, design: DESIGN }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        false,
+      );
+
+      expect(lines.filter((line) => line.includes("回目 · $0.50"))).toEqual([
+        "  2 回目 · $0.50",
+        "  1 回目 · $0.50",
+      ]);
+    });
+  });
+
   describe("the lines of the pre-PR reviews of runs", () => {
     const HEAD = "a".repeat(40);
     const REVIEWED: Run["prePrReviews"][number] = {

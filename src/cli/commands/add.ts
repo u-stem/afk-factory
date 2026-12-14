@@ -16,6 +16,8 @@ import {
   ITEM_FIELD_OPTIONS,
   JSON_OPTION,
   kindOption,
+  parsePattern,
+  PATTERN_OPTION,
   readDescription,
   requireTerminal,
 } from "@/cli/commands/shared";
@@ -110,6 +112,9 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const { product, implied } = await chooseProduct(args, context);
   const hold = flagOption(args, "hold");
   const causeText = stringOption(args, "caused-by");
+  const patternText = stringOption(args, "pattern");
+  const pattern =
+    patternText === undefined ? undefined : parsePattern(patternText);
   // 原因の項目は、ほかの指定を確かめた後に引く。指定が読めなければ、何も足さない。
   const cause =
     causeText === undefined
@@ -129,6 +134,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
     productId: product?.id ?? null,
     repository: stringOption(args, "repo") ?? null,
     ...(cause === undefined ? {} : { causedBy: cause.id }),
+    ...(pattern === undefined ? {} : { pattern }),
   };
 
   const result = await context.api.addWorkItem(input, hold);
@@ -191,6 +197,7 @@ export const addCommand: CommandSpec = {
   options: {
     ...ITEM_FIELD_OPTIONS,
     "caused-by": CAUSED_BY_OPTION,
+    pattern: PATTERN_OPTION,
     edit: editOption("エディタ（VISUAL か EDITOR）で説明を書く"),
     hold: {
       type: "boolean",
@@ -203,6 +210,10 @@ export const addCommand: CommandSpec = {
     [
       "afkctl add 決済の二重請求を直す --kind bug --caused-by 16",
       "原因の項目（不具合だけが持てる）を結んで足す",
+    ],
+    [
+      "afkctl add 検索を足す --pattern design_first",
+      "実装の前に設計を書かせる（既定は通常）",
     ],
     ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で足す"],
     [

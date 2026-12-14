@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { detail, run } from "@/cli/fakes.test-support";
 import {
+  DESIGN_TEXT,
   DETAIL_TEXT,
   PRE_PR_REVIEW_TEXT,
   RUN_TEXT,
@@ -71,6 +72,17 @@ const PRE: Run["prePrReviews"][number] = {
   createdAt: "2026-12-04T09:10:00.000Z",
 };
 
+const DESIGN: NonNullable<Run["design"]> = {
+  summary: "MARK-design-summary",
+  approach: "MARK-design-approach",
+  files: ["MARK-design-file"],
+  openQuestions: ["MARK-design-question"],
+  digest: "d".repeat(64),
+  costUsd: 0.5,
+  activeMs: 4000,
+  createdAt: "2026-12-04T09:10:00.000Z",
+};
+
 const REQUESTED_AT = "2026-12-04T00:45:00.000Z";
 
 const FULL_RUN: Run = run({
@@ -80,6 +92,7 @@ const FULL_RUN: Run = run({
     { index: 1, status: "fixed" },
   ],
   prePrReviews: [PRE],
+  design: DESIGN,
   changeRequest: {
     entries: [FINDING_ENTRY, HUMAN_ENTRY],
     requestedAt: REQUESTED_AT,
@@ -113,6 +126,25 @@ describe("withoutReviewText", () => {
 
   test("takes the report out of a review before the pull request and keeps the rest", () => {
     expect(runOf(withheld()).prePrReviews).toEqual([{ ...PRE, report: null }]);
+  });
+
+  test("empties the text of the design and keeps its digest, cost and time", () => {
+    expect(runOf(withheld()).design).toEqual({
+      ...DESIGN,
+      summary: "",
+      approach: "",
+      files: [],
+      openQuestions: [],
+    });
+  });
+
+  test("leaves a run without a design without one", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ design: null })],
+    });
+
+    expect(runOf(result).design).toBeNull();
   });
 
   test("empties the reply of a finding fix and keeps its state", () => {
@@ -202,6 +234,7 @@ describe("withoutReviewText", () => {
 describe("the classification of the fields against the MCP results", () => {
   const withheldRun = runOf(withheld());
   const withheldPre = withheldRun.prePrReviews[0];
+  const withheldDesign = withheldRun.design;
 
   const runFields = Object.entries(RUN_TEXT).map(([key, value]) => ({
     key,
@@ -215,6 +248,36 @@ describe("the classification of the fields against the MCP results", () => {
     key,
     kind: value.kind,
   }));
+
+  const designFields = Object.entries(DESIGN_TEXT).map(([key, value]) => ({
+    key,
+    kind: value.kind,
+  }));
+
+  test("classifies every field of a design that the MCP result does not carry", () => {
+    expect(
+      Object.keys(DESIGN).filter(
+        (key) =>
+          !(key in DESIGN_TEXT) &&
+          !(key in runRecord.shape.design.unwrap().shape),
+      ),
+    ).toEqual([]);
+  });
+
+  test("lists only fields that a design still has", () => {
+    expect(designFields.filter(({ key }) => !(key in DESIGN))).toEqual([]);
+  });
+
+  test.each(designFields)(
+    "changes the field $key of a design only when it is classified as withheld ($kind)",
+    ({ key, kind }) => {
+      const changed =
+        JSON.stringify(Reflect.get(withheldDesign ?? {}, key)) !==
+        JSON.stringify(Reflect.get(DESIGN, key));
+
+      expect(changed).toBe(kind === "withheld");
+    },
+  );
 
   test("classifies every field of a run that the MCP result does not carry", () => {
     expect(

@@ -24,6 +24,8 @@ type McpRun = z.infer<typeof runRecord>;
 type McpDetail = z.infer<typeof workItemDetail>;
 type PrePrReview = Run["prePrReviews"][number];
 type McpPrePrReview = McpRun["prePrReviews"][number];
+type Design = NonNullable<Run["design"]>;
+type McpDesign = NonNullable<McpRun["design"]>;
 type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
 
 const SAFETY =
@@ -83,6 +85,30 @@ export const PRE_PR_REVIEW_TEXT: Readonly<
   createdAt: { kind: "shown", why: FACTORY },
 };
 
+/** 実行の設計の項目のうち、MCP の入口が返さないもの。 */
+export const DESIGN_TEXT: Readonly<
+  Record<Exclude<keyof Design, keyof McpDesign>, TextClass>
+> = {
+  summary: {
+    kind: "withheld",
+    why: "The summary of the design of a run, written by the agent from the repository.",
+  },
+  approach: {
+    kind: "withheld",
+    why: "The approach of the design of a run, written by the agent from the repository.",
+  },
+  files: {
+    kind: "withheld",
+    why: "The paths that the design of a run expects to change, written by the agent from the repository.",
+  },
+  openQuestions: {
+    kind: "withheld",
+    why: "The points that the design of a run left open, written by the agent from the repository.",
+  },
+  digest: { kind: "shown", why: FACTORY },
+  createdAt: { kind: "shown", why: FACTORY },
+};
+
 /** 作業項目の項目のうち、MCP の入口が返さないもの。 */
 export const DETAIL_TEXT: Readonly<
   Record<Exclude<keyof WorkItemDetail, keyof McpDetail>, TextClass>
@@ -130,6 +156,16 @@ function withoutReviewTextOfRun(run: Run): Run {
     findingFixes: run.findingFixes.map((fix) =>
       "reply" in fix ? { ...fix, reply: "" } : fix,
     ),
+    design:
+      run.design === null
+        ? null
+        : {
+            ...run.design,
+            summary: "",
+            approach: "",
+            files: [],
+            openQuestions: [],
+          },
     prePrReviews: run.prePrReviews.map((review) => ({
       ...review,
       report: null,
@@ -160,8 +196,8 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 /**
  * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
  *
- * 外すのは、レビュー報告、PR 前のレビューの報告、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答えである。
- * 文は、報告は null に、ほかは空の文字列にする。状態の語と、数と、費用は残す。
+ * 外すのは、レビュー報告、PR 前のレビューの報告、設計の文、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答えである。
+ * 文は、報告は null に、設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、設計の指紋は残す。
  *
  * @param value 項目と、その実行の記録。
  * @returns 文を外した項目と実行の記録。渡した値は変えない。
