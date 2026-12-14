@@ -1295,6 +1295,9 @@
 
 - ファクトリーが GitHub に投稿する返信を、1件1行で持つ
   - 依頼の中身への返信は、中身ごとに1行になる
+  - レビューの本文に書いた指摘への返信も、指摘ごとに1行になる
+    - 返信は、PR の会話の1つのコメントにまとめて書く
+    - 同じコメントに含めた行は、同じ `comment_node_id` と `comment_url` を持つ
   - 実行が失敗か中止で終わったときの、PR への1つの知らせは、依頼ごとに1行になる
     - この行は `entry_id` が NULL である
   - 何を投稿するかは、[change-requests.md](../guide/change-requests.md) の「GitHub への返信」にある
@@ -1337,7 +1340,8 @@
   - 使えるのは、同じリポジトリの `https://github.com/` の PR を指す URL である
   - 形は `trustedCommentUrl` が決める
   - 画面は、この列があるときだけリンクを出す
-- `resolve_state` は、レビューの指摘（種別 `review_finding`）への返信だけが持つ
+- `resolve_state` は、行のコメントになったレビューの指摘（種別 `review_finding`）への返信だけが持つ
+  - レビューの本文に書いた指摘は、スレッドがないので、持たない
   - 返信したスレッドを、解決した結果を書く
   - 返信を投稿した（`posted`）行にだけ書く（保存先の `skipResolve`、`completeResolve`、`failResolve`）
   - 値と理由は、domain が決める（`ThreadResolveState`、`ThreadResolveReason`）

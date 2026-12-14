@@ -14,6 +14,7 @@ import {
 
 import type {
   HeldRequest,
+  PostableBodyFinding,
   PostableEntry,
   PostableFinding,
   PostableRequest,
@@ -40,6 +41,7 @@ import {
   type ReplyPostState,
   type ThreadResolve,
 } from "@/server/domain/github-reply";
+import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { toInlineFindings } from "@/server/infrastructure/db/inline-findings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -173,18 +175,23 @@ type FindingThread = {
   readonly postRequested: boolean;
 };
 
-// 返信の候補になる、レビューの指摘の中身から、返信先の行のコメントを引く。
-// 返すのは、行のコメントを持つはずの指摘だけである。次の指摘は、返さない。
-// - PR 全体への指摘(パスがない)。レビューの本文に書くので、スレッドを持たない
-// - レビューを GitHub に書いていない(投稿の記録がないか、送っていない)。書く前に、返信しない
-// - 行のコメントを、まだ読み戻し終えていない。結べるかが決まるまで待つ
-// - 控えがあり、控えに含まれない指摘。行のコメントにせず、レビューの本文に書いた
-// 行のコメントに結べなかった指摘は、`commentNodeId` が null である。控えを持たない前のレビューも含む。
-function findingThreads(
+// レビューの本文に書いた指摘の、出どころ。`label` は、DB の列のままの文字列で、読み戻すときに確かめる。
+type BodyOrigin = {
+  readonly reviewRunId: string;
+  readonly findingIndex: number;
+  readonly label: string;
+  readonly title: string;
+  readonly reviewDatabaseId: number | null;
+  readonly postRequested: boolean;
+};
+
+// 指摘の出どころの行と、指摘を書いたレビューの投稿(送ったものだけ)を読む。
+// レビューの投稿の行は、行のコメントごとに1行ずつ並ぶ。レビューの実行の ID で、まとめる。
+function findingOrigins(
   db: AppDatabase,
   entries: readonly (typeof changeRequestEntries.$inferSelect)[],
-): ReadonlyMap<string, FindingThread> {
-  if (entries.length === 0) return new Map();
+) {
+  if (entries.length === 0) return undefined;
   const handoffs = db
     .select()
     .from(reviewFindingHandoffs)
@@ -207,6 +214,7 @@ function findingThreads(
             commentsRead: pullRequestReviewPosts.commentsRead,
             postRequestedAt: pullRequestReviews.postRequestedAt,
             inline: pullRequestReviewPosts.inlineFindings,
+            reviewDatabaseId: pullRequestReviewPosts.githubReviewId,
             nodeId: pullRequestReviewComments.githubNodeId,
             findingIndex: pullRequestReviewComments.findingIndex,
           })
@@ -226,7 +234,23 @@ function findingThreads(
             ),
           )
           .all();
-  const reviewOf = Map.groupBy(reviews, (row) => row.runId);
+  return { handoffs, reviewOf: Map.groupBy(reviews, (row) => row.runId) };
+}
+
+type FindingOrigins = NonNullable<ReturnType<typeof findingOrigins>>;
+
+// 返信の候補になる、レビューの指摘の中身から、返信先の行のコメントを引く。
+// 返すのは、行のコメントを持つはずの指摘だけである。次の指摘は、返さない。
+// - PR 全体への指摘(パスがない)。レビューの本文に書くので、スレッドを持たない
+// - レビューを GitHub に書いていない(投稿の記録がないか、送っていない)。書く前に、返信しない
+// - 行のコメントを、まだ読み戻し終えていない。結べるかが決まるまで待つ
+// - 控えがあり、控えに含まれない指摘。行のコメントにせず、レビューの本文に書いた
+// 行のコメントに結べなかった指摘は、`commentNodeId` が null である。控えを持たない前のレビューも含む。
+function findingThreads(
+  origins: FindingOrigins | undefined,
+): ReadonlyMap<string, FindingThread> {
+  if (origins === undefined) return new Map();
+  const { handoffs, reviewOf } = origins;
   return new Map(
     handoffs.flatMap((handoff): (readonly [string, FindingThread])[] => {
       if (handoff.path === null) return [];
@@ -259,6 +283,49 @@ function findingThreads(
           {
             commentNodeId: commentOf.get(handoff.findingIndex) ?? null,
             // 投稿の記録は、送った(`posted`)ものだけを読んでいる。
+            postRequested: first.postRequestedAt !== null,
+          },
+        ],
+      ];
+    }),
+  );
+}
+
+// 返信の候補になる、レビューの本文に書いた指摘の出どころを引く。返すのは、次の指摘だけである。
+// - PR 全体への指摘(パスがない)。いつも、本文に書く
+// - 控えがあり、控えに含まれない指摘。行のコメントにせず、本文に書いた
+// どちらも、レビューを GitHub に送って(`posted`)いるときだけである。送っていないか、下書きか、記録がなければ、書く前に、返信しない。
+// 行のコメントを読み戻し終えているかは、問わない。本文に書いた指摘は、読み戻しに関わらない。
+// 控えを持たない前のレビューの、パスがある指摘は、本文に書いたか分からないので、返さない。
+// レビューの項目を完全に消した後は、レビューを指せないので、返さない。
+function bodyOrigins(
+  origins: FindingOrigins | undefined,
+): ReadonlyMap<string, BodyOrigin> {
+  if (origins === undefined) return new Map();
+  const { handoffs, reviewOf } = origins;
+  return new Map(
+    handoffs.flatMap((handoff): (readonly [string, BodyOrigin])[] => {
+      if (handoff.reviewRunId === null) return [];
+      const [first] = reviewOf.get(handoff.reviewRunId) ?? [];
+      if (first === undefined) return [];
+      if (handoff.path !== null) {
+        const plan = toInlineFindings(first.inline);
+        if (
+          plan === null ||
+          plan.some((placed) => placed.index === handoff.findingIndex)
+        ) {
+          return [];
+        }
+      }
+      return [
+        [
+          handoff.entryId,
+          {
+            reviewRunId: handoff.reviewRunId,
+            findingIndex: handoff.findingIndex,
+            label: handoff.label,
+            title: handoff.title,
+            reviewDatabaseId: first.reviewDatabaseId,
             postRequested: first.postRequestedAt !== null,
           },
         ],
@@ -363,10 +430,12 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
         .where(inArray(githubPosts.changeRequestId, requestIds))
         .all();
       const postRowsOf = Map.groupBy(posts, (row) => row.changeRequestId);
-      const threads = findingThreads(
+      const origins = findingOrigins(
         db,
         entryRows.filter((row) => row.kind === FINDING_KIND),
       );
+      const threads = findingThreads(origins);
+      const bodies = bodyOrigins(origins);
       return requests.flatMap((request): PostableRequest[] => {
         const { result, prNumber } = request;
         // 正しくない行は、その行の依頼だけを外す。ほかの依頼の投稿を、止めないため。
@@ -421,8 +490,34 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
                 },
               ];
             });
+          const bodyFindings = entryRows
+            .filter((row) => row.changeRequestId === request.requestId)
+            .flatMap((row): PostableBodyFinding[] => {
+              const origin = bodies.get(row.id);
+              if (origin === undefined) return [];
+              if (!isFindingLabel(origin.label)) {
+                throw new Error(
+                  `Invalid review finding handoff row ${row.id}: label invalid_value`,
+                );
+              }
+              return [
+                {
+                  id: row.id,
+                  reviewRunId: origin.reviewRunId,
+                  findingIndex: origin.findingIndex,
+                  label: origin.label,
+                  title: origin.title,
+                  reviewDatabaseId: origin.reviewDatabaseId,
+                  reviewPostRequested: origin.postRequested,
+                  reply: toReply(row),
+                  post: postOfEntry.get(row.id) ?? null,
+                },
+              ];
+            });
           if (
-            (entries.length === 0 && findings.length === 0) ||
+            (entries.length === 0 &&
+              findings.length === 0 &&
+              bodyFindings.length === 0) ||
             prNumber === null ||
             (result !== "succeeded" &&
               result !== "failed" &&
@@ -442,6 +537,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
               pushedSha: request.pushedSha,
               entries,
               findings,
+              bodyFindings,
               notice: noticeRow === undefined ? null : toPost(noticeRow),
             },
           ];

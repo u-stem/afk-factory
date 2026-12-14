@@ -137,6 +137,7 @@ describe("listPostable", () => {
           },
         ],
         findings: [],
+        bodyFindings: [],
         notice: null,
       },
     ]);
@@ -951,6 +952,174 @@ function findingsOf(thread: FindingThreadState) {
   return listPostable().flatMap((request) => request.findings);
 }
 
+function bodyFindingsOf(
+  finding: NonNullable<SeededEntry["finding"]>,
+  options: { readonly reply?: SeededEntry["reply"] } = {},
+) {
+  seed({
+    entries: [
+      {
+        id: "f1",
+        kind: "review_finding",
+        reply: options.reply === undefined ? FIXED : options.reply,
+        finding,
+      },
+    ],
+  });
+  return listPostable().flatMap((request) => request.bodyFindings);
+}
+
+const FIXED = { kind: "fix", body: "Fixed." } as const;
+
+describe("listPostable and the findings that the review wrote in its body", () => {
+  test("returns a finding for the whole pull request with the review that holds it", () => {
+    expect(bodyFindingsOf({ path: null, line: null })).toEqual([
+      {
+        id: "f1",
+        reviewRunId: "review-run-of-f1",
+        findingIndex: 0,
+        label: "must",
+        title: "Title",
+        reviewDatabaseId: 9001,
+        reviewPostRequested: false,
+        reply: FIXED,
+        post: null,
+      },
+    ]);
+  });
+
+  test("returns a finding that could not be placed in a line of the diff", () => {
+    expect(
+      bodyFindingsOf({ thread: "body_only" }).map((finding) => finding.id),
+    ).toEqual(["f1"]);
+  });
+
+  test("returns a finding for the whole pull request of a review that kept no inline plan", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, thread: "old" }).map(
+        (finding) => finding.id,
+      ),
+    ).toEqual(["f1"]);
+  });
+
+  test("returns a finding for the whole pull request before the inline comments are read back", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, thread: "unread" }).map(
+        (finding) => finding.id,
+      ),
+    ).toEqual(["f1"]);
+  });
+
+  test("returns the label and the title of the finding as they were written", () => {
+    expect(
+      bodyFindingsOf({
+        path: null,
+        line: null,
+        label: "imo",
+        title: "T <b>",
+      }).map((finding) => [finding.label, finding.title]),
+    ).toEqual([["imo", "T <b>"]]);
+  });
+
+  test("returns a finding the run has not answered yet with no reply", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null }, { reply: null }).map(
+        (finding) => finding.reply,
+      ),
+    ).toEqual([null]);
+  });
+
+  test("tells that the review was posted on the request of the user", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, requested: true }).map(
+        (finding) => finding.reviewPostRequested,
+      ),
+    ).toEqual([true]);
+  });
+
+  test("returns no ID of the review when the post record has none", () => {
+    expect(
+      bodyFindingsOf({
+        path: null,
+        line: null,
+        reviewDatabaseId: null,
+      }).map((finding) => finding.reviewDatabaseId),
+    ).toEqual([null]);
+  });
+
+  test("keeps the position of the finding in the report", () => {
+    expect(
+      bodyFindingsOf({ path: null, line: null, index: 3 }).map(
+        (finding) => finding.findingIndex,
+      ),
+    ).toEqual([3]);
+  });
+
+  test.each([
+    ["a review that was not posted", "not_posted"],
+    ["a review that was written as a draft", "draft"],
+    ["a review that has no post record", "no_post"],
+    ["a review whose item was removed for good", "run_gone"],
+  ] as const)("leaves out the finding of %s", (_name, thread) => {
+    expect(bodyFindingsOf({ path: null, line: null, thread })).toEqual([]);
+  });
+
+  test("leaves out a finding that was written as an inline comment", () => {
+    expect(bodyFindingsOf({ thread: "mapped" })).toEqual([]);
+  });
+
+  test("leaves out a finding of a review that kept no inline plan when it has a file", () => {
+    expect(bodyFindingsOf({ thread: "old" })).toEqual([]);
+  });
+
+  test("returns a request that has only findings in the body, with no GitHub entry", () => {
+    seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: { path: null } }],
+    });
+
+    expect(
+      listPostable().map((request) => [
+        request.entries,
+        request.findings,
+        request.bodyFindings.length,
+      ]),
+    ).toEqual([[[], [], 1]]);
+  });
+
+  test("returns the post record of a finding", () => {
+    const { request } = seed({
+      entries: [{ id: "f1", kind: "review_finding", finding: { path: null } }],
+    });
+    const store = createSqliteReplyPostStore(db);
+    store.settle(
+      target(request, "f1"),
+      { state: "skipped", reason: "head_changed" },
+      "p1",
+      NOW,
+    );
+
+    expect(
+      listPostable().flatMap((found) =>
+        found.bodyFindings.map((finding) => finding.post?.reason),
+      ),
+    ).toEqual(["head_changed"]);
+  });
+
+  test("leaves out the request whose finding has a label that it does not know", () => {
+    const { request } = seed({
+      entries: [
+        {
+          id: "f1",
+          kind: "review_finding",
+          finding: { path: null, label: "weird" },
+        },
+      ],
+    });
+
+    expect([listPostable(), invalid]).toEqual([[], [request]]);
+  });
+});
+
 describe("listPostable and the findings of a review", () => {
   test("returns a finding with the inline comment that it was written in", () => {
     expect(findingsOf("mapped")).toEqual([
@@ -1038,7 +1207,7 @@ describe("listPostable and the findings of a review", () => {
     expect(findingsOf(thread)).toEqual([]);
   });
 
-  test("leaves out a finding for the whole pull request", () => {
+  test("leaves a finding for the whole pull request out of the findings with a thread", () => {
     seed({
       entries: [
         {
@@ -1049,7 +1218,7 @@ describe("listPostable and the findings of a review", () => {
       ],
     });
 
-    expect(listPostable()).toEqual([]);
+    expect(listPostable().flatMap((request) => request.findings)).toEqual([]);
   });
 
   test("leaves out a finding that has no origin record", () => {

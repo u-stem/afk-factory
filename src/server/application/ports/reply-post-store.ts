@@ -5,6 +5,7 @@ import type {
   ReplyPostReason,
   ThreadResolve,
 } from "@/server/domain/github-reply";
+import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
 /**
  * 投稿の対象。依頼の中身への返信か、依頼ごとの知らせ。
@@ -40,7 +41,7 @@ export type PostableEntry = {
 /**
  * 投稿の候補になる、ファクトリーのレビューの指摘(`review_finding`)。
  *
- * 行のコメントになった指摘だけを返す。PR 全体への指摘は、スレッドを持たないので、返さない。
+ * 行のコメントになった指摘だけを返す。PR 全体への指摘と、本文に書いた指摘は、スレッドを持たないので、返さない(`PostableBodyFinding`)。
  * レビューの投稿が、GitHub に書いた行のコメントを読み戻し終えていないときも、返さない。
  */
 export type PostableFinding = {
@@ -66,6 +67,40 @@ export type PostableFinding = {
   readonly resolve: ThreadResolve | null;
 };
 
+/**
+ * 投稿の候補になる、レビューの本文に書いた、ファクトリーのレビューの指摘(`review_finding`)。
+ *
+ * PR 全体への指摘と、行のコメントにできずに本文に書いた指摘である。スレッドを持たないので、返信は、PR の会話に1つにまとめて書く。
+ * 書いたレビューが、送った(`posted`)ものだけを返す。レビューを書いていないか、下書きのときは、返さない。
+ */
+export type PostableBodyFinding = {
+  readonly id: string;
+  /** 指摘を書いたレビューの実行。同じレビューの指摘は、1つのコメントにまとめる。 */
+  readonly reviewRunId: string;
+  /** レビュー報告の中での指摘の位置。0 から数える。まとめるときの並びに使う。 */
+  readonly findingIndex: number;
+  readonly label: ReviewFinding["label"];
+  /** 題。エージェントが書いたままの文で、書く文にする前のもの。 */
+  readonly title: string;
+  /**
+   * 書いたレビューの整数の ID。リンクを作る(`replyLink`)ために使う。
+   * 記録にないときは null。
+   */
+  readonly reviewDatabaseId: number | null;
+  /**
+   * 指摘を書いたレビューを、人が「GitHub に投稿する」と頼んで書いたか。
+   * 頼んだレビューの指摘には、「レビューの投稿」が切れていても、返信する。
+   */
+  readonly reviewPostRequested: boolean;
+  /** 修正の実行の答え。まだ答えていなければ null。 */
+  readonly reply: {
+    readonly kind: ChangeRequestReplyKind;
+    readonly body: string;
+  } | null;
+  /** 返信の投稿の記録。まだ何も書いていなければ null。 */
+  readonly post: ReplyPost | null;
+};
+
 /** 実行が終わった、GitHub のコメントかレビューの指摘を含む依頼。 */
 export type PostableRequest = {
   readonly requestId: string;
@@ -85,6 +120,8 @@ export type PostableRequest = {
   readonly entries: readonly PostableEntry[];
   /** レビューの指摘の中身。並び順に。 */
   readonly findings: readonly PostableFinding[];
+  /** レビューの本文に書いた、レビューの指摘の中身。並び順に。 */
+  readonly bodyFindings: readonly PostableBodyFinding[];
   /** 依頼ごとの知らせの記録。まだ何も書いていなければ null。 */
   readonly notice: ReplyPost | null;
 };
@@ -141,7 +178,7 @@ export interface ReplyPostStore {
    * 次をすべて満たす依頼だけを返す。
    * - 実行を始めていて、その実行が `sinceMs` 以降に、成功、失敗、中止のどれかで終わった
    * - 作業項目が消えておらず、実行が PR を持つ
-   * - GitHub のコメントから受け取った中身か、スレッドを持つレビューの指摘(`PostableFinding`)を、1つ以上持つ
+   * - GitHub のコメントから受け取った中身か、スレッドを持つレビューの指摘(`PostableFinding`)か、レビューの本文に書いた指摘(`PostableBodyFinding`)を、1つ以上持つ
    *
    * 中身は、種別が GitHub のコメントで、GitHub の ID を持つものだけを返す。画面と CLI で打った中身は返さない。
    * 並びは、実行が終わった古い順にする。
