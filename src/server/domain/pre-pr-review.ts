@@ -1,14 +1,14 @@
-import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type {
+  FindingLabel,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
 
-/** PR 前のレビューの結果の値。 */
+/** PR 前のレビューの結果の値。レビューした(`reviewed`)、レビューを終えられなかった(`failed`)、レビューしなかった(`skipped`)。 */
 export const PRE_PR_REVIEW_OUTCOMES = [
   "reviewed",
   "failed",
   "skipped",
 ] as const;
-
-/** PR 前のレビューの結果。レビューした(`reviewed`)、レビューを終えられなかった(`failed`)、レビューしなかった(`skipped`)。 */
-export type PrePrReviewOutcome = (typeof PRE_PR_REVIEW_OUTCOMES)[number];
 
 /**
  * レビューしなかった理由の値。
@@ -38,6 +38,12 @@ const FAILURE_REASONS = [
   "agent_error",
   "no_report",
   "unreadable_record",
+] as const;
+
+/** PR 前のレビューの、見送りと失敗の理由の値。 */
+export const PRE_PR_REVIEW_REASONS = [
+  ...SKIP_REASONS,
+  ...FAILURE_REASONS,
 ] as const;
 
 /** レビューしなかった理由。 */
@@ -129,3 +135,22 @@ export type PrePrReview = PrePrReviewBase &
         readonly report: null;
       }
   );
+
+/**
+ * 報告の指摘を、印ごとに数える。指摘の文は、含めない。
+ *
+ * @param report レビュー報告。
+ * @returns 印ごとの件数。指摘のない印は 0。
+ */
+export function findingCountsOf(
+  report: Pick<ReviewReport, "findings">,
+): Readonly<Record<FindingLabel, number>> {
+  const count = (label: FindingLabel) =>
+    report.findings.filter((finding) => finding.label === label).length;
+  return {
+    must: count("must"),
+    imo: count("imo"),
+    nits: count("nits"),
+    q: count("q"),
+  };
+}

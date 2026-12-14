@@ -200,7 +200,7 @@ function opensFinding(finding: ReviewFinding, fix: FindingFix | undefined) {
 // 開く矢印は右端に置き、いつも見せる(状況のタブの回と同じ)。行の字の位置を動かさない。開く先のない行には、矢印を出さない。
 // フォーカスの輪は、行の内側に描く(`ring-inset`)。外の箱に切られないため。
 // 開いたときと読み直したときは、元からある中身を動かさない(外の `AnimatePresence` の `initial={false}`)。
-function CompactFinding({
+export function CompactFinding({
   finding,
   fix,
   open,

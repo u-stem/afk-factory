@@ -158,6 +158,7 @@ const FAILED_RUN: ListedRun = {
   continuesInputRequest: null,
   reviewPost: null,
   handoff: null,
+  prePrReviews: [],
   changeRequest: null,
 };
 
@@ -1769,12 +1770,99 @@ describe("tools/call: results", () => {
           pausedMs: 0,
           resumesAt: null,
           changeSummary: null,
+          prePrReviews: [],
           closeReason: null,
           prClosed: false,
           originRunId: null,
           reviewPostState: null,
         },
       ],
+    });
+  });
+
+  describe("a run with pre-PR reviews", () => {
+    const REVIEWED = {
+      runId: "run-1",
+      headSha: "a".repeat(40),
+      outcome: "reviewed",
+      reason: null,
+      report: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "SECRET summary written by the agent",
+        findings: [
+          {
+            path: "src/a.ts",
+            line: 1,
+            label: "must",
+            title: "SECRET title",
+            body: "SECRET body",
+          },
+          { path: null, line: null, label: "nits", title: "t", body: "b" },
+          { path: null, line: null, label: "must", title: "t", body: "b" },
+        ],
+        unverified: ["SECRET unverified"],
+        headSha: "a".repeat(40),
+        mode: "read_only",
+        executed: false,
+        unstructured: false,
+        truncated: false,
+      },
+      costUsd: 0.75,
+      activeMs: 4000,
+      createdAt: STARTED_AT,
+    } as const;
+    const SKIPPED = {
+      runId: "run-1",
+      headSha: "b".repeat(40),
+      outcome: "skipped",
+      reason: "empty_diff",
+      report: null,
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: STARTED_AT,
+    } as const;
+
+    const reviewed = () =>
+      fakeUseCases({
+        listRuns: () => [{ ...FAILED_RUN, prePrReviews: [REVIEWED, SKIPPED] }],
+      }).useCases;
+
+    test("returns the outcome, the reason, the cost and the counts by label", async () => {
+      const result = await callTool(reviewed(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        {
+          prePrReviews: [
+            {
+              outcome: "reviewed",
+              reason: null,
+              costUsd: 0.75,
+              findingCounts: { must: 2, imo: 0, nits: 1, q: 0 },
+            },
+            {
+              outcome: "skipped",
+              reason: "empty_diff",
+              costUsd: 0,
+              findingCounts: null,
+            },
+          ],
+        },
+      ]);
+    });
+
+    test("returns none of the text that the agent wrote", async () => {
+      const result = await callTool(reviewed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    });
+
+    test("returns neither the head commit nor the time of the record", async () => {
+      const result = await callTool(reviewed(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result.structuredContent?.runs)).not.toContain(
+        "headSha",
+      );
     });
   });
 

@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  findingCountsOf,
   isPrePrReviewFailureReason,
   isPrePrReviewSkipReason,
   PRE_PR_REVIEW_LIMITS,
+  PRE_PR_REVIEW_REASONS,
   prePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
+import type { ReviewFinding } from "@/server/domain/pull-request-review";
 
 const ROOMY = {
   empty: false,
@@ -96,5 +99,44 @@ describe("the reason guards", () => {
 
   test("refuses a skip reason as a failure reason", () => {
     expect(isPrePrReviewFailureReason("empty_diff")).toBe(false);
+  });
+});
+
+function finding(label: ReviewFinding["label"]): ReviewFinding {
+  return { path: null, line: null, label, title: "t", body: "b" };
+}
+
+describe("findingCountsOf", () => {
+  test("counts the findings by label", () => {
+    expect(
+      findingCountsOf({
+        findings: [
+          finding("must"),
+          finding("nits"),
+          finding("must"),
+          finding("q"),
+        ],
+      }),
+    ).toEqual({ must: 2, imo: 0, nits: 1, q: 1 });
+  });
+
+  test("counts nothing for a report without findings", () => {
+    expect(findingCountsOf({ findings: [] })).toEqual({
+      must: 0,
+      imo: 0,
+      nits: 0,
+      q: 0,
+    });
+  });
+});
+
+describe("PRE_PR_REVIEW_REASONS", () => {
+  test("holds the skip reasons and the failure reasons together", () => {
+    expect(
+      PRE_PR_REVIEW_REASONS.every(
+        (reason) =>
+          isPrePrReviewSkipReason(reason) || isPrePrReviewFailureReason(reason),
+      ),
+    ).toBe(true);
   });
 });

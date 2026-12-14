@@ -83,6 +83,7 @@ const RUN: ListedRun = {
   continuesInputRequest: null,
   reviewPost: null,
   handoff: null,
+  prePrReviews: [],
   changeRequest: null,
 };
 

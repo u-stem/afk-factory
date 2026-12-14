@@ -1014,6 +1014,16 @@ export function toRunResponse(run: ListedRun) {
     findingFixes: run.findingFixes ?? [],
     // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
     fixRereview: toFixRereviewResponse(run.fixRereview),
+    // PR 前のレビューの記録。記録した順で、新しいものが最後。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
+    prePrReviews: run.prePrReviews.map((review) => ({
+      headSha: review.headSha,
+      outcome: review.outcome,
+      reason: review.reason,
+      report: review.report,
+      costUsd: review.costUsd,
+      activeMs: review.activeMs,
+      createdAt: review.createdAt.toISOString(),
+    })),
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。

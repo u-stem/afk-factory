@@ -1495,6 +1495,7 @@ const apiUseCases: ApiUseCases = {
     posts: replyPostStore,
     reviewPosts: reviewPostStore,
     handoffs: reviewHandoffStore,
+    prePrReviews: prePrReviewRepository,
     fixRereviews: fixRereviewStore,
     findingFixes: findingFixProgress,
     fixRereviewWaits,

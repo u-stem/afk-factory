@@ -13,6 +13,7 @@ import {
   MAX_SERIES_BUCKETS,
   SERIES_STEPS,
 } from "@/server/domain/metrics-series";
+import { findingCountsOf } from "@/server/domain/pre-pr-review";
 import { FULL_NAME_PATTERN } from "@/server/domain/repository-name";
 import {
   ADDABLE_KINDS,
@@ -247,6 +248,14 @@ function toRunResult(run: ListedRun) {
     reviewPostState: run.reviewPost?.post?.state ?? null,
     // 大きさの数と、種類の鍵と数だけ。パスと、人に見せる理由の文は返さない。残していない実行は null。
     changeSummary: run.changeSummary,
+    // PR 前のレビューの、結果と理由の語、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
+    prePrReviews: run.prePrReviews.map((review) => ({
+      outcome: review.outcome,
+      reason: review.reason,
+      costUsd: review.costUsd,
+      findingCounts:
+        review.report === null ? null : findingCountsOf(review.report),
+    })),
   };
 }
 

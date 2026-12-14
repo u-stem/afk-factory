@@ -140,6 +140,38 @@ describe("isAttemptExpandable", () => {
     ).toBe(true);
   });
 
+  test("has a body to open when a run that succeeded shows its pre-PR review", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [
+            {
+              headSha: "a".repeat(40),
+              outcome: "skipped",
+              reason: "empty_diff",
+              report: null,
+              costUsd: 0,
+              activeMs: 0,
+              createdAt: "2026-12-04T09:10:00.000Z",
+            },
+          ],
+        },
+        "feature",
+      ),
+    ).toBe(true);
+  });
+
+  test("has no body to open when a run that succeeded has no pre-PR review", () => {
+    expect(
+      isAttemptExpandable(
+        { result: "succeeded", changeRequest: null, prePrReviews: [] },
+        "feature",
+      ),
+    ).toBe(false);
+  });
+
   test("has no body to open when a run went on without a note", () => {
     expect(
       isAttemptExpandable(

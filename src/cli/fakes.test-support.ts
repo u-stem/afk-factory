@@ -326,6 +326,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     handoff: null,
     findingFixes: [],
     fixRereview: null,
+    prePrReviews: [],
     changeRequest: null,
     ...overrides,
   };

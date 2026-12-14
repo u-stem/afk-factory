@@ -185,6 +185,84 @@ describe("renderDetail", () => {
     expect(lines).toContain("  元の項目  #18");
   });
 
+  describe("the lines of the pre-PR reviews of runs", () => {
+    const HEAD = "a".repeat(40);
+    const REVIEWED: Run["prePrReviews"][number] = {
+      headSha: HEAD,
+      outcome: "reviewed",
+      reason: null,
+      report: {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "SECRET summary",
+        findings: [
+          {
+            path: "src/a.ts",
+            line: 1,
+            label: "must",
+            title: "SECRET title",
+            body: "SECRET body",
+          },
+          { path: null, line: null, label: "nits", title: "t", body: "b" },
+        ],
+        unverified: [],
+        headSha: HEAD,
+        mode: "read_only",
+        executed: false,
+        unstructured: false,
+        truncated: false,
+      },
+      costUsd: 0.75,
+      activeMs: 4000,
+      createdAt: "2026-12-04T00:20:00.000Z",
+    };
+    const SKIPPED: Run["prePrReviews"][number] = {
+      ...REVIEWED,
+      headSha: "b".repeat(40),
+      outcome: "skipped",
+      reason: "empty_diff",
+      report: null,
+      costUsd: 0,
+    };
+
+    test("gives one line for each review of a run, with its head, result and cost", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [run({ prePrReviews: [REVIEWED, SKIPPED] })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain("PR 前のレビュー");
+      expect(
+        lines.filter(
+          (line) =>
+            line.includes(" · aaaaaaa ") || line.includes(" · bbbbbbb "),
+        ),
+      ).toEqual([
+        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · $0.75",
+        "  1 回目 · bbbbbbb · 見送り（変更がなかったため） · $0.00",
+      ]);
+    });
+
+    test("gives no section for runs without a review", () => {
+      const lines = show(detail({ kind: "feature" }), [run()], [], PLAIN);
+
+      expect(lines).not.toContain("PR 前のレビュー");
+    });
+
+    test("does not print the text that the agent wrote", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [run({ prePrReviews: [REVIEWED] })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.join("\n")).not.toContain("SECRET");
+    });
+  });
+
   describe("the line of the change summary of a run", () => {
     const SUMMARY: Run["changeSummary"] = {
       fileCount: 12,
