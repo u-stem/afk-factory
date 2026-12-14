@@ -45,7 +45,7 @@ import {
   pausedRunHint,
 } from "@/client/features/work-items/lib/run-labels";
 import {
-  runStagesOf,
+  runStagesOfRun,
   stageProgress,
 } from "@/client/features/work-items/lib/run-stages";
 import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
@@ -58,7 +58,6 @@ import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
-import type { FlowPattern } from "@/shared/flow-pattern";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import {
   REPLY_POST_LINK_LABEL,
@@ -606,7 +605,6 @@ function AttemptBody({
 function Attempt({
   itemId,
   itemKind,
-  itemPattern,
   runs,
   run,
   newest,
@@ -623,7 +621,6 @@ function Attempt({
 }: {
   itemId: string;
   itemKind: WorkItemKind;
-  itemPattern: FlowPattern;
   runs: readonly Run[];
   run: Run;
   newest: boolean;
@@ -730,7 +727,7 @@ function Attempt({
             progress={stageProgress(
               run,
               fixLimit,
-              runStagesOf(itemKind, itemPattern),
+              runStagesOfRun(itemKind, run),
             )}
           />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
@@ -862,7 +859,6 @@ function QueuedAttempt({
  * @param itemStatus 作業項目の状態。知らせの帯に失敗の理由が出ているかの判断に使う。
  * @param rereviewPending 待機中のレビューの項目が、再レビューを待っているときの、きっかけ。待っている間も、前の回の報告を、結果のタブが出す。
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
- * @param itemPattern 作業項目が使うパターン。段階の並びを決める(設計から始めるパターンは、準備の後に設計が入る)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
@@ -877,7 +873,6 @@ export function RunAttempts({
   itemStatus,
   rereviewPending,
   itemKind,
-  itemPattern,
   currentPrUrl,
   originNumber,
   shownStopId,
@@ -892,7 +887,6 @@ export function RunAttempts({
   itemStatus: WorkItemStatus;
   rereviewPending?: "reply" | "relabel" | "fix" | null | undefined;
   itemKind: WorkItemKind;
-  itemPattern: FlowPattern;
   currentPrUrl: string | null;
   /** レビューの項目の、元の項目の番号。ファクトリーが作った PR のレビューでなければ null。 */
   originNumber: number | null;
@@ -930,7 +924,6 @@ export function RunAttempts({
               key={run.id}
               itemId={itemId}
               itemKind={itemKind}
-              itemPattern={itemPattern}
               runs={runs}
               run={run}
               newest={isNewestRun(index, queued !== null)}

@@ -8,6 +8,7 @@ import type {
 import {
   type RunStage,
   runStagesOf,
+  runStagesOfRun,
   stageProgress,
   stagesOfParts,
   type StageState,
@@ -25,6 +26,9 @@ const LONG_STAGES: readonly RunStage[] = [
   { id: "review", label: "レビュー" },
 ];
 
+// 通常のパターンの、実装の流れの4つ。
+const NORMAL_STAGES = runStagesOf("feature", "implementation");
+
 function run(
   phase: RunPhase,
   result: RunResult,
@@ -37,7 +41,7 @@ function run(
 function states(
   phase: RunPhase,
   result: RunResult,
-  stages?: readonly RunStage[],
+  stages: readonly RunStage[] = NORMAL_STAGES,
 ): readonly StageState[] {
   return stageProgress(run(phase, result), 2, stages).stages.map(
     (stage) => stage.state,
@@ -74,7 +78,9 @@ describe("stageProgress", () => {
       });
 
       expect(
-        stageProgress(stopped, 2).stages.map((stage) => stage.state),
+        stageProgress(stopped, 2, NORMAL_STAGES).stages.map(
+          (stage) => stage.state,
+        ),
       ).toEqual(["done", "stopped", "upcoming", "upcoming"]);
     },
   );
@@ -87,7 +93,9 @@ describe("stageProgress", () => {
     });
 
     expect(
-      stageProgress(running, 2).stages.map((stage) => stage.state),
+      stageProgress(running, 2, NORMAL_STAGES).stages.map(
+        (stage) => stage.state,
+      ),
     ).toEqual(["done", "current", "upcoming", "upcoming"]);
   });
 
@@ -146,7 +154,11 @@ describe("stageProgress", () => {
   });
 
   test("names the stages in order", () => {
-    const { stages } = stageProgress(run("preparing", "running"), 2);
+    const { stages } = stageProgress(
+      run("preparing", "running"),
+      2,
+      NORMAL_STAGES,
+    );
 
     expect(stages.map((stage) => stage.label)).toEqual([
       "準備",
@@ -166,7 +178,7 @@ describe("stageProgress", () => {
   ])(
     "names the stage to show and its position (%s)",
     (_case, phase, result, label, position) => {
-      const progress = stageProgress(run(phase, result), 2);
+      const progress = stageProgress(run(phase, result), 2, NORMAL_STAGES);
 
       expect([progress.label, progress.position]).toEqual([label, position]);
     },
@@ -182,9 +194,9 @@ describe("stageProgress", () => {
   ])(
     "adds the fixing attempt (%s)",
     (_case, phase, result, fixLimit, expected) => {
-      expect(stageProgress(run(phase, result, 1), fixLimit).fixNote).toBe(
-        expected,
-      );
+      expect(
+        stageProgress(run(phase, result, 1), fixLimit, NORMAL_STAGES).fixNote,
+      ).toBe(expected);
     },
   );
 
@@ -425,5 +437,36 @@ describe("runStagesOf", () => {
       "done",
       "failed",
     ]);
+  });
+});
+
+describe("runStagesOfRun", () => {
+  // 項目が、今は通常に選び直されていても、設計から始めた回は、設計の段階を持つ。
+  test("keeps the stage of the design for a run that started with a design", () => {
+    const stages = runStagesOfRun("feature", { pattern: "design_first" });
+
+    expect(
+      stageProgress(run("designing", "failed"), 2, stages).stages.map(
+        (stage) => stage.state,
+      ),
+    ).toEqual(["done", "failed", "upcoming", "upcoming", "upcoming"]);
+  });
+
+  // 項目が、今は設計から始めるに選び直されていても、通常で始めた回は、設計の段階を持たない。
+  test("gives a run that started with the default pattern no stage for the design", () => {
+    const stages = runStagesOfRun("feature", { pattern: "implementation" });
+
+    expect(stages.map((stage) => stage.id)).toEqual([
+      "preparing",
+      "implementing",
+      "verifying",
+      "publishing",
+    ]);
+  });
+
+  test("gives a run with no record the stages of the default pattern of the kind", () => {
+    const stages = runStagesOfRun("investigation", { pattern: null });
+
+    expect(stages).toBe(runStagesOf("investigation", "investigation"));
   });
 });

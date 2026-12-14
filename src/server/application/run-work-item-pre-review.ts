@@ -9,7 +9,7 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
-import { patternHasStage, patternOf } from "@/server/domain/flow-pattern";
+import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -104,7 +104,7 @@ export async function reviewBeforePullRequest(
 ): Promise<void> {
   const { deps, run, item } = context;
   if (
-    !patternHasStage(patternOf(item), "pre_pr_review") ||
+    !patternHasStage(patternOfRun(run, item.kind), "pre_pr_review") ||
     !deps.settings.get().prePrReview
   ) {
     return;

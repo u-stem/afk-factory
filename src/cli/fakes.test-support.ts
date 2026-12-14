@@ -296,6 +296,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     branch: "afk/1",
     startSha: "a".repeat(40),
     phase: "implementing",
+    pattern: null,
     fixCount: 0,
     result: "succeeded",
     failureKind: null,

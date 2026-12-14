@@ -4962,6 +4962,16 @@ describe("PATCH /api/factory/settings", () => {
 });
 
 describe("GET /api/work-items/:id/runs", () => {
+  test("returns the pattern that the run started with", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [{ ...LISTED_RUN, pattern: "design_first" }],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result.body).toMatchObject({ items: [{ pattern: "design_first" }] });
+  });
+
   test("returns the runs with ISO times and the extensions as JSON", async () => {
     const useCases = fakeUseCases({
       listRuns: () => [
@@ -4997,6 +5007,7 @@ describe("GET /api/work-items/:id/runs", () => {
             branch: "feature/afk-12",
             startSha: SHA,
             phase: "publishing",
+            pattern: null,
             fixCount: 1,
             result: "failed",
             failureKind: "publish_failed",

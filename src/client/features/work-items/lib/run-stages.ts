@@ -7,6 +7,7 @@ import type {
 import {
   FLOW_PATTERN_STAGES,
   type FlowPattern,
+  patternOf,
   STAGE_PARTS,
   type StagePart,
 } from "@/shared/flow-pattern";
@@ -91,6 +92,22 @@ export function runStagesOf(
 }
 
 /**
+ * 実行が通った、段階の並び。
+ *
+ * 実行が始めたときに決めたパターンで作る。項目のパターンは、実行の間に選び直せるので、今の項目のパターンでは作らない。
+ * 実行がパターンを持たなければ(記録を足す前の実行)、種別の既定のパターンの並びになる。
+ *
+ * @param kind 作業項目の種別。
+ * @param run 実行の、始めたときに決めたパターン。
+ */
+export function runStagesOfRun(
+  kind: WorkItemKind,
+  run: Pick<Run, "pattern">,
+): readonly RunStage[] {
+  return runStagesOf(kind, patternOf({ kind, pattern: run.pattern }));
+}
+
+/**
  * 段階の状態。`failed`、`paused`、`canceled` は、その結果の実行が止まった段階。
  * `stopped` は、入力待ちの止まりで止まった実行が止まった段階(`isStopRun`)。結果の記録は失敗のままだが、失敗の印にはしない。
  */
@@ -153,7 +170,7 @@ function stateOf(
  *
  * @param run 実行の段階、結果、直しに入った回数、止まった入力待ちの止まりの行き先(`inputRequest`)。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、分母を出さない。
- * @param stages 段階の並び。省くと、実装の流れの4つ(通常のパターン)。
+ * @param stages 段階の並び。実行のパターンから作る(`runStagesOf`)。
  * @returns 段階の並びと、示す段階の名前と位置、直しの回数。
  */
 export function stageProgress(
@@ -164,7 +181,7 @@ export function stageProgress(
     readonly inputRequest: Run["inputRequest"];
   },
   fixLimit: number | undefined,
-  stages: readonly RunStage[] = runStagesOf("feature", "implementation"),
+  stages: readonly RunStage[],
 ): StageProgress {
   const id = stageIdOf(run.phase);
   const stopped = isStopRun(run);

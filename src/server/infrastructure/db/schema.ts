@@ -254,6 +254,10 @@ export const runs = sqliteTable(
     // 準備のときに読んだ、拡張リポジトリの既定のブランチの先頭のコミット。再開のときに、ネットワークに出ずに拡張を組み直すために持つ。
     // 拡張リポジトリを持たない実行と、準備を終えていない実行は NULL。
     extensionSha: text("extension_sha"),
+    // 実行を始めたときに決めた、実行が通る工程のパターン。項目のパターンは、実行の間に選び直せるので、実行ごとに写す。
+    // 続きの実行は連なりの最初の実行から、修正の実行は PR を作った実行から写す。この列を足す前の実行は NULL(種別の既定)。
+    // 値は domain が決め、CHECK を付けず、読み戻すときに infrastructure で弾く(docs/development/database.md の「列と制約の決まり」)。
+    pattern: text("pattern"),
     // 調査報告の JSON 文字列。調査の流れの実行だけが、成功で終えるときに書く。ほかの実行と、報告を残せなかった実行は NULL。
     // 形は domain の `InvestigationReport` で、読み戻すときに infrastructure で確かめる(`parseStoredReport`)。
     report: text("report"),

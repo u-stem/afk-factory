@@ -132,6 +132,8 @@ export const runRecord = z.object({
   branch: z.string(),
   startSha: z.string().nullable(),
   phase: z.enum(RUN_PHASES),
+  // 実行が通った工程のパターン。ファクトリーが決めた値で、エージェントの文ではない。記録のない古い実行は null(種別の既定)。
+  pattern: z.enum(FLOW_PATTERN_NAMES).nullable(),
   fixCount: count,
   result: z.enum(RUN_RESULTS),
   failureKind: z.enum(FAILURE_KINDS).nullable(),

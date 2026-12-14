@@ -28,6 +28,7 @@ import type {
   RunRepository,
   RunSummary,
 } from "@/server/application/ports/run-repository";
+import { isFlowPattern } from "@/server/domain/flow-pattern";
 import {
   isCloseReason,
   isFailureKind,
@@ -102,6 +103,7 @@ const RUN_COLUMNS = {
   pushedSha: runs.pushedSha,
   extensionRepository: runs.extensionRepository,
   extensionSha: runs.extensionSha,
+  pattern: runs.pattern,
   report: runs.report,
   reviewReport: runs.reviewReport,
   changeSummary: runs.changeSummary,
@@ -126,6 +128,7 @@ type RunRow = Omit<
   | "failureKind"
   | "pauseReason"
   | "closeReason"
+  | "pattern"
   | "report"
   | "reportUnreadable"
   | "reviewReport"
@@ -143,6 +146,7 @@ type RunRow = Omit<
   readonly failureKind: string | null;
   readonly pauseReason: string | null;
   readonly closeReason: string | null;
+  readonly pattern: string | null;
 };
 
 /**
@@ -203,15 +207,24 @@ function toRunSummary(
     "report" | "reviewReport" | "changeSummary" | "riskTier" | "riskReasons"
   >,
 ): RunSummary {
-  const { phase, result, failureKind, pauseReason, closeReason } = row;
+  const { phase, result, failureKind, pauseReason, closeReason, pattern } = row;
   if (
     isRunPhase(phase) &&
     isRunResult(result) &&
     (failureKind === null || isFailureKind(failureKind)) &&
     (pauseReason === null || isPauseReason(pauseReason)) &&
-    (closeReason === null || isCloseReason(closeReason))
+    (closeReason === null || isCloseReason(closeReason)) &&
+    (pattern === null || isFlowPattern(pattern))
   ) {
-    return { ...row, phase, result, failureKind, pauseReason, closeReason };
+    return {
+      ...row,
+      phase,
+      result,
+      failureKind,
+      pauseReason,
+      closeReason,
+      pattern,
+    };
   }
   const fields = [
     ...(isRunPhase(phase) ? [] : ["phase"]),
@@ -225,6 +238,7 @@ function toRunSummary(
     ...(closeReason === null || isCloseReason(closeReason)
       ? []
       : ["closeReason"]),
+    ...(pattern === null || isFlowPattern(pattern) ? [] : ["pattern"]),
   ];
   const reasons = fields.map((field) => `${field} invalid_value`).join(", ");
   throw new Error(`Invalid run row ${row.id}: ${reasons}`);

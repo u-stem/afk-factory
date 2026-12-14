@@ -152,6 +152,22 @@ export function patternOf(item: {
 }
 
 /**
+ * 実行が使うパターンを答える。実行の工程は、項目の今のパターンでなく、この答えで決める。
+ *
+ * 実行は、始めたときに決めたパターンを持つ。項目のパターンは、実行の間に選び直せるためである。
+ * 実行がパターンを持たなければ(この記録を足す前の実行)、種別の既定のパターンを使う。
+ *
+ * @param run 実行の、始めたときに決めたパターン。持たなければ null か省く。
+ * @param kind 作業項目の種別。
+ */
+export function patternOfRun(
+  run: { readonly pattern?: FlowPattern | null | undefined },
+  kind: WorkItemKind,
+): FlowPattern {
+  return patternOf({ kind, pattern: run.pattern });
+}
+
+/**
  * パターンが、工程の部品を持つかを答える。
  *
  * @param pattern パターン。

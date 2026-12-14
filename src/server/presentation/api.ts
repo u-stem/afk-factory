@@ -1013,6 +1013,8 @@ export function toRunResponse(run: ListedRun) {
     branch: run.branch,
     startSha: run.startSha,
     phase: run.phase,
+    // 実行が通った工程のパターン。画面が、回ごとに段階の並びを作る。記録のない古い実行は null(種別の既定)。
+    pattern: run.pattern ?? null,
     fixCount: run.fixCount,
     result: run.result,
     failureKind: run.failureKind,

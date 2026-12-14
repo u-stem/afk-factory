@@ -391,8 +391,10 @@ type Options = {
   parkThrows?: boolean;
   /** はじめから持つ、PR 前のレビューの記録。省くと、ない。 */
   prePrReviews?: readonly PrePrReview[];
-  /** 項目が選んだパターン。省くと、選んでいない。 */
+  /** 項目が選んだパターン。省くと、選んでいない。実行のパターンも、`runPattern` を省くと、これと同じになる。 */
   pattern?: FlowPattern;
+  /** 実行が始めたときに決めたパターン。項目のパターンが選び直された後を表す。省くと、項目のパターンと同じ。null なら、記録がない。 */
+  runPattern?: FlowPattern | null;
   /** はじめから持つ、実行ごとの設計。省くと、ない。 */
   designs?: readonly RunDesign[];
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
@@ -502,7 +504,18 @@ function setUp(options: Options = {}) {
   const nextExtensionChange = sequence(options.extensionChanges ?? [], {
     path: undefined,
   });
-  const run = options.run === undefined ? RUN : options.run;
+  const startedRun = options.run === undefined ? RUN : options.run;
+  // 実行のパターンは、省くと、項目のパターンと同じ。実行の工程は、実行のパターンで決まる。
+  const run =
+    startedRun === null
+      ? null
+      : {
+          ...startedRun,
+          pattern:
+            options.runPattern === undefined
+              ? (startedRun.pattern ?? options.pattern ?? null)
+              : options.runPattern,
+        };
   // 主のセッションのほかのセッションが、実行に書く合計は、実物の保存先と同じく、実行の更新に映す。
   const runSessions = createFakeRunSessions([], (totals) => {
     updates.push(totals);
@@ -4507,6 +4520,25 @@ describe("createRunWorkItem", () => {
 
     test("does not write a design for the default pattern", async () => {
       const world = setUp();
+
+      await world.start();
+
+      expect([world.requests.length, designOf(world)]).toEqual([2, undefined]);
+    });
+
+    test("writes the design of a run that started as design_first after the item was set back to the default", async () => {
+      const world = setUp({
+        outcomes: DESIGN_OUTCOMES,
+        runPattern: "design_first",
+      });
+
+      await world.start();
+
+      expect(designOf(world)?.runId).toBe("run-1");
+    });
+
+    test("writes no design for a run that started with the default pattern after the item was set to design_first", async () => {
+      const world = setUp({ pattern: "design_first", runPattern: null });
 
       await world.start();
 

@@ -146,7 +146,7 @@ import {
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
-import { defaultPatternOf, patternOf } from "@/shared/flow-pattern";
+import { defaultPatternOf } from "@/shared/flow-pattern";
 import { POST_MERGE_ACK_LABEL, postMergeValue } from "@/shared/post-merge-text";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
@@ -1625,7 +1625,6 @@ function WorkItemDetailView({
                 itemStatus={item.status}
                 rereviewPending={item.rereviewPending}
                 itemKind={item.kind}
-                itemPattern={patternOf(item)}
                 currentPrUrl={pullRequest?.url ?? null}
                 originNumber={item.originItem?.number ?? null}
                 shownStopId={

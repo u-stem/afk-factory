@@ -1794,6 +1794,18 @@ describe("tools/call: results", () => {
     );
   });
 
+  test("returns the pattern that a run started with", async () => {
+    const { useCases } = fakeUseCases({
+      listRuns: () => [{ ...FAILED_RUN, pattern: "design_first" }],
+    });
+
+    const result = await callTool(useCases, "get_work_item", { id: ID });
+
+    expect(result.structuredContent?.runs).toMatchObject([
+      { pattern: "design_first" },
+    ]);
+  });
+
   test("returns the item with its runs", async () => {
     const { useCases } = fakeUseCases({ listRuns: () => [FAILED_RUN] });
 
@@ -1848,6 +1860,7 @@ describe("tools/call: results", () => {
           closeReason: null,
           prClosed: false,
           originRunId: null,
+          pattern: null,
           reviewPostState: null,
         },
       ],

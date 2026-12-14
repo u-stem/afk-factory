@@ -228,6 +228,7 @@ function toRunResult(run: ListedRun) {
     branch: run.branch,
     startSha: run.startSha,
     phase: run.phase,
+    pattern: run.pattern ?? null,
     fixCount: run.fixCount,
     result: run.result,
     failureKind: run.failureKind,

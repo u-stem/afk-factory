@@ -86,7 +86,11 @@ import {
   extensionIssueText,
 } from "@/server/domain/extension-issue";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
-import { patternHasStage, patternOf } from "@/server/domain/flow-pattern";
+import {
+  type FlowPattern,
+  patternHasStage,
+  patternOfRun,
+} from "@/server/domain/flow-pattern";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
@@ -98,11 +102,7 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
-import {
-  flowOf,
-  followsPullRequest,
-  type WorkItem,
-} from "@/server/domain/work-item";
+import { flowOf, followsPullRequest } from "@/server/domain/work-item";
 
 export type RunWorkItem = (runId: string) => Promise<void>;
 
@@ -193,7 +193,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
 
 async function prepare(flow: RunFlow): Promise<RunContext> {
   // レビューの項目は、PR の先頭のコミットを取り出す準備をする。`setup` は、動かしてよいと判断した後に流す。
-  if (patternOf(flow.item) === "review") {
+  if (patternOfRun(flow.run, flow.item.kind) === "review") {
     return openSession(flow, await prepareReview(flow));
   }
   const { deps, run, stop } = flow;
@@ -306,7 +306,7 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   }
   // 範囲の起点は、着手のコミット。修正の実行は、始めたときの PR の先頭。レビューの実行は、準備のときに取り出した PR の先頭。
   const reviewing =
-    patternOf(flow.item) === "review" ? reopenReview(flow) : null;
+    patternOfRun(run, flow.item.kind) === "review" ? reopenReview(flow) : null;
   const base = reviewing?.base ?? rangeBaseOf({ ...run, startSha: sha });
   flow.workspace.current = { worktree, base };
   // 衝突の解消の実行は、準備のときに書いた値から、マージの材料を読み直す。ネットワークには出ない。
@@ -427,7 +427,7 @@ async function configOf(
   sha: string,
   preparing: boolean,
 ): Promise<RepoConfig | null> {
-  switch (patternOf(flow.item)) {
+  switch (patternOfRun(flow.run, flow.item.kind)) {
     case "setup":
       if (preparing) await refuseExistingConfig(flow, sha);
       return null;
@@ -446,9 +446,9 @@ async function configOf(
 // コミットしないことは、調査の頼み(`investigationPrompt`)とレビューの頼み(`reviewPrompt`)が伝える。
 function factoryStageOf(
   deps: RunWorkItemDeps,
-  item: WorkItem,
+  pattern: FlowPattern,
 ): StageExtensions {
-  switch (patternOf(item)) {
+  switch (pattern) {
     case "setup":
       return deps.factorySetupStage;
     case "implementation":
@@ -563,7 +563,7 @@ async function layerStages(
 ): Promise<readonly StageExtensions[]> {
   const { deps, run, item } = flow;
   // 本体は流れごとに選ぶ(`factoryStageOf`)。プロダクトの拡張と、リポジトリの拡張は、どの流れでも同じに重ねる。
-  const bundled = factoryStageOf(deps, item);
+  const bundled = factoryStageOf(deps, patternOfRun(run, item.kind));
   // GitHub を読む MCP サーバーは、実行ごとに接続の値が変わるので、段を組み立てるたびに足す。
   // どの流れの実行にも同じに渡す。
   const factory = {
@@ -752,7 +752,7 @@ async function writeExtensions(
 // 検証か PR の途中で止まったときは、エージェントを起こさずに、検証からやり直す。
 async function work(context: RunContext): Promise<void> {
   // パターンを漏れなく分ける。新しいパターンが、実装の道に黙って落ちないため。
-  const pattern = patternOf(context.item);
+  const pattern = patternOfRun(context.run, context.item.kind);
   switch (pattern) {
     // 調査とレビューは、検証も PR も通らない。結果の文を残して終える。
     case "investigation":
@@ -864,7 +864,7 @@ function continuationTask(context: RunContext): string {
 // 続きの実行は、連なりの最初の実行(作業のフォルダを持つ実行)の設計を使う。修正の実行は、設計を渡さない。
 function designOf(context: RunContext): Design | undefined {
   if (
-    !patternHasStage(patternOf(context.item), "design") ||
+    !patternHasStage(patternOfRun(context.run, context.item.kind), "design") ||
     isRevision(context.run)
   ) {
     return undefined;
@@ -887,7 +887,7 @@ function taskPrompt(
   if (isRevision(context.run)) return revisionTask(context, declines);
   if (isContinuation(context.run)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
-  switch (patternOf(context.item)) {
+  switch (patternOfRun(context.run, context.item.kind)) {
     case "setup":
       return setupPrompt(context.item, nextNonce);
     case "investigation":

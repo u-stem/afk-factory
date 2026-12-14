@@ -9,6 +9,7 @@ import {
   patternChoicesOf,
   patternHasStage,
   patternOf,
+  patternOfRun,
   STAGE_PARTS,
   type StagePart,
 } from "@/server/domain/flow-pattern";
@@ -60,6 +61,24 @@ describe("patternOf", () => {
     expect(patternOf({ kind: "bug", pattern: "design_first" })).toBe(
       "design_first",
     );
+  });
+});
+
+describe("patternOfRun", () => {
+  test("gives a run the pattern that it started with", () => {
+    expect(patternOfRun({ pattern: "design_first" }, "bug")).toBe(
+      "design_first",
+    );
+  });
+
+  test("gives a run with no record the default pattern of the kind", () => {
+    expect(patternOfRun({ pattern: null }, "investigation")).toBe(
+      "investigation",
+    );
+  });
+
+  test("gives a run that omits the pattern the default pattern of the kind", () => {
+    expect(patternOfRun({}, "bug")).toBe("implementation");
   });
 });
 
