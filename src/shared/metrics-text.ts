@@ -129,6 +129,7 @@ export const CHANGE_TABLE_TITLES = {
   pullRequestSize: "変更の大きさ（PR）",
   pullRequestFlag: "変更の印（PR）",
   reviewSize: "変更の大きさ（レビュー）",
+  prePrResult: "PR 前のレビューの結果（PR）",
 } as const;
 
 /**
@@ -171,3 +172,165 @@ export const CHANGE_FLAG_KIND_LABELS = {
   closing_reference: "閉じる語",
   unread_commits: "未読コミット",
 } as const satisfies Record<ChangeFlagKind, string>;
+
+type PrePrReviewMetrics = Metrics["prePrReviews"];
+
+/** PR 前のレビューの結果の区分の鍵。 */
+export type PrePrResultKey = keyof PrePrReviewMetrics["byResult"];
+
+/**
+ * PR 前のレビューの結果の区分の並び。サーバーの `PRE_PR_RESULT_KEYS`(`src/server/domain/metrics.ts`)を同じ順で写したもの。
+ * 値と順の SSOT はサーバー側にある。テストが、サーバーの並びと突き合わせる。
+ */
+export const PRE_PR_RESULT_KEYS: readonly PrePrResultKey[] = [
+  "with_must",
+  "without_must",
+  "not_reviewed",
+];
+
+/**
+ * PR 前のレビューの結果の区分の表示名。`afkctl metrics` と画面の「変更」のタブが、同じ名前で呼ぶ。
+ *
+ * どの名前も、その行だけで意味が通るよう、何があったかを含める。表の見出し(`CHANGE_TABLE_TITLES.prePrResult`)が、PR 前のレビューの結果で分けた表だと言う。
+ * 「レビューなし」には、レビューを終えられなかったものと、見送ったものと、`must` の有無を言えなかったものも入る(`docs/guide/metrics.md`)。
+ */
+export const PRE_PR_RESULT_LABELS = {
+  with_must: `${REVIEW_FINDING_LABEL_TEXT.must} の指摘あり`,
+  without_must: `${REVIEW_FINDING_LABEL_TEXT.must} の指摘なし`,
+  not_reviewed: "レビューなし",
+} as const satisfies Record<PrePrResultKey, string>;
+
+type PrePrFailureReason = keyof PrePrReviewMetrics["failureReasonCounts"];
+type PrePrSkipReason = keyof PrePrReviewMetrics["skipReasonCounts"];
+
+/**
+ * PR 前のレビューを終えられなかった理由の並び。サーバーの `PRE_PR_REVIEW_FAILURE_REASONS`(`src/server/domain/pre-pr-review.ts`)を同じ順で写したもの。
+ * 値と順の SSOT はサーバー側にある。テストが、サーバーの並びと突き合わせる。
+ */
+export const PRE_PR_FAILURE_REASONS: readonly PrePrFailureReason[] = [
+  "diff_unreadable",
+  "budget_cap",
+  "time_cap",
+  "run_limit",
+  "extension_mismatch",
+  "agent_error",
+  "no_report",
+  "unreadable_record",
+];
+
+/**
+ * PR 前のレビューを見送った理由の並び。サーバーの `PRE_PR_REVIEW_SKIP_REASONS` を同じ順で写したもの。
+ * 値と順の SSOT はサーバー側にある。テストが、サーバーの並びと突き合わせる。
+ */
+export const PRE_PR_SKIP_REASONS: readonly PrePrSkipReason[] = [
+  "empty_diff",
+  "budget_short",
+  "time_short",
+];
+
+/**
+ * PR 前のレビューの、終えられなかった理由と見送った理由の短い名前。
+ *
+ * 実行の画面が出す、1文の理由(`src/shared/pre-pr-review-text.ts`)とは別である。ここは、行の名前の後ろに続けるための、名詞の句である。
+ * 値が増えたら、型検査が名前を足すまで通らない。
+ */
+export const PRE_PR_REASON_LABELS = {
+  empty_diff: "差分が空",
+  budget_short: "実行の金額の残りが足りない",
+  time_short: "実行の時間の残りが足りない",
+  diff_unreadable: "差分を読めない",
+  budget_cap: "レビューの金額の上限",
+  time_cap: "レビューの時間の上限",
+  run_limit: "実行の上限",
+  extension_mismatch: "拡張の変更",
+  agent_error: "エージェントの失敗",
+  no_report: "報告が得られない",
+  unreadable_record: "記録を読み込めない",
+} as const satisfies Record<PrePrFailureReason | PrePrSkipReason, string>;
+
+/**
+ * PR 前のレビューの、理由ごとの件数の行の名前を作る。
+ * `afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ *
+ * @param outcome 理由の種類。終えられなかった(`failed`)か、見送った(`skipped`)。
+ * @param reason 理由。
+ * @returns 行の名前。
+ */
+export function prePrReasonRowLabel(
+  outcome: "failed" | "skipped",
+  reason: PrePrFailureReason | PrePrSkipReason,
+): string {
+  const name = outcome === "failed" ? "終えられなかった理由" : "見送った理由";
+  return `${name}: ${PRE_PR_REASON_LABELS[reason]}`;
+}
+
+/**
+ * PR 前のレビューの数字の名前。`afkctl metrics` と画面の「統計」が、同じ名前で呼ぶ。
+ *
+ * どの名前も、その行だけで意味が通るよう、「PR 前のレビュー」を含める。割合の名前に「割合」は付けない。値の形が、割合だと言うため。
+ * 数字の意味と数え方は `docs/guide/metrics.md` の「PR 前のレビュー」にある。
+ */
+export const PRE_PR_REVIEW_METRIC_LABELS = {
+  reviewed: "PR 前にレビューした",
+  failed: "PR 前のレビューを終えられなかった",
+  skipped: "PR 前のレビューを見送った",
+  costUsdPerReview: "PR 前のレビュー1回あたりの費用",
+  findingTotal: "PR 前の指摘の件数",
+  findingBase: "PR 前の指摘を数えたレビュー",
+  withoutFindings: "PR 前の指摘のないレビュー",
+  pairCount: "PR 前と PR 後の両方をレビューした PR",
+} as const;
+
+/**
+ * `must` の指摘が1件以上あった、PR 前のレビューの名前を作る。
+ *
+ * @returns 行の名前。
+ */
+export function prePrReviewWithMustLabel(): string {
+  return `PR 前の ${REVIEW_FINDING_LABEL_TEXT.must} のあるレビュー`;
+}
+
+/**
+ * PR 前のレビューの、指摘の印ごとの件数の行の名前を作る(「PR 前の MUST の指摘」)。
+ *
+ * @param label 指摘の印。
+ * @returns 行の名前。
+ */
+export function prePrReviewFindingLabel(
+  label: keyof typeof REVIEW_FINDING_LABEL_TEXT,
+): string {
+  return `PR 前の ${REVIEW_FINDING_LABEL_TEXT[label]} の指摘`;
+}
+
+type PrePrAgreementCell = Exclude<
+  keyof PrePrReviewMetrics["agreement"],
+  "pairCount"
+>;
+
+/**
+ * PR 前と PR 後のレビューの突き合わせの、4つの行。並びと名前を、ここに1つだけ持つ。
+ *
+ * `cell` は、数字(`agreement`)の鍵である。`afkctl metrics` の表は、行と列の見出しで言い、画面は `label` を行の名前にする。
+ * PR 後のレビューは、PR を作った後に、人がラベルを付けて頼んだレビューである。どの名前も、その行だけで意味が通る。
+ */
+export const PRE_PR_AGREEMENT_ROWS = [
+  {
+    cell: "bothMust",
+    label: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+  },
+  {
+    cell: "preOnlyMust",
+    label: `PR 前だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+  },
+  {
+    cell: "postOnlyMust",
+    label: `PR 後だけ ${REVIEW_FINDING_LABEL_TEXT.must} あり`,
+  },
+  {
+    cell: "neitherMust",
+    label: `PR 前も PR 後も ${REVIEW_FINDING_LABEL_TEXT.must} なし`,
+  },
+] as const satisfies readonly {
+  readonly cell: PrePrAgreementCell;
+  readonly label: string;
+}[];

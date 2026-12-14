@@ -553,6 +553,57 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
   };
 }
 
+/** PR 前のレビューの数字の見本。`metrics()` の4つの PR を、レビューの結果に分けたもの。 */
+function prePrReviews(): Metrics["prePrReviews"] {
+  return {
+    outcomeCounts: { reviewed: 5, failed: 2, skipped: 1 },
+    failureReasonCounts: {
+      diff_unreadable: 0,
+      budget_cap: 1,
+      time_cap: 0,
+      run_limit: 0,
+      extension_mismatch: 0,
+      agent_error: 0,
+      no_report: 1,
+      unreadable_record: 0,
+    },
+    skipReasonCounts: { empty_diff: 1, budget_short: 0, time_short: 0 },
+    costUsdPerReview: 0.75,
+    findingCounts: { must: 2, imo: 3, nits: 4, q: 1 },
+    findingTotal: 10,
+    withoutFindings: { numerator: 1, denominator: 4 },
+    withMust: { numerator: 2, denominator: 4 },
+    byResult: {
+      with_must: pullRequestGroup({
+        pullRequestCount: 1,
+        mergedCount: 1,
+        mergedUntouched: { numerator: 0, denominator: 1 },
+        revertedMerges: { numerator: 1, denominator: 1 },
+        laterDefects: { numerator: 1, denominator: 1 },
+        humanChangeRequestTotal: 1,
+      }),
+      without_must: pullRequestGroup({
+        pullRequestCount: 2,
+        mergedCount: 2,
+        mergedUntouched: { numerator: 2, denominator: 2 },
+        revertedMerges: { numerator: 0, denominator: 2 },
+        laterDefects: { numerator: 0, denominator: 2 },
+      }),
+      not_reviewed: pullRequestGroup({
+        pullRequestCount: 1,
+        mergedUntouched: { numerator: 0, denominator: 1 },
+      }),
+    },
+    agreement: {
+      pairCount: 3,
+      bothMust: 1,
+      preOnlyMust: 0,
+      postOnlyMust: 1,
+      neitherMust: 1,
+    },
+  };
+}
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
@@ -643,15 +694,20 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
       },
     },
     byChange: changeBreakdown(),
+    prePrReviews: prePrReviews(),
     ...overrides,
   };
 }
 
-// 区切りごとの数字は、変更の要約の区分(`byChange`)を持たない。
+// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を持たない。
 function seriesMetrics(
   overrides: Partial<Metrics> = {},
 ): MetricsSeries["buckets"][number]["metrics"] {
-  const { byChange: _byChange, ...series } = metrics(overrides);
+  const {
+    byChange: _byChange,
+    prePrReviews: _prePrReviews,
+    ...series
+  } = metrics(overrides);
   return series;
 }
 

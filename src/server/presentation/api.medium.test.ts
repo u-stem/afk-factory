@@ -25,7 +25,10 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
-import { createGetMetrics } from "@/server/application/get-metrics";
+import {
+  createGetMetrics,
+  createGetSeriesMetrics,
+} from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
@@ -217,9 +220,9 @@ beforeEach(() => {
   };
   createdRepositories = { created: [], templates: [] };
   const repository = createSqliteWorkItemRepository(db);
-  const getMetrics = createGetMetrics({
-    source: createSqliteMetricsSource(db),
-  });
+  const metricsSource = createSqliteMetricsSource(db);
+  const getMetrics = createGetMetrics({ source: metricsSource });
+  const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
   const productRepository = createSqliteProductRepository(db);
   const runRepository = createSqliteRunRepository(db);
   const settingsRepository = createSqliteFactorySettingsRepository(db);
@@ -534,7 +537,8 @@ beforeEach(() => {
     }),
     getMetrics,
     getMetricsSeries: createGetMetricsSeries({
-      getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+      getSeriesMetrics: (since, until) =>
+        getSeriesMetrics(jstPeriod(since, until)),
       clock: systemClock,
     }),
     getRepeatedFailures: createGetRepeatedFailures({
@@ -3924,14 +3928,18 @@ describe("assembled metrics series API", () => {
     ).toEqual([1, 1]);
   });
 
-  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the breakdown by the change", async () => {
+  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the breakdown by the change and the pre-PR reviews", async () => {
     await addPullRequests();
 
     const body = await get(
       "/api/metrics/series?since=2026-12-02&until=2026-12-08&by=week",
     );
-    const { byChange: _byChange, ...numbers } = z
-      .looseObject({ byChange: z.unknown() })
+    const {
+      byChange: _byChange,
+      prePrReviews: _prePrReviews,
+      ...numbers
+    } = z
+      .looseObject({ byChange: z.unknown(), prePrReviews: z.unknown() })
       .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
 
     expect(body).toEqual({
@@ -3958,5 +3966,21 @@ describe("assembled metrics series API", () => {
     expect(body.byChange.pullRequests.bySize.unrecorded.pullRequestCount).toBe(
       2,
     );
+  });
+
+  test("gives GET /api/metrics the pre-PR reviews, and each pull request in one group", async () => {
+    await addPullRequests();
+
+    const body = z
+      .object({
+        prePrReviews: z.object({
+          byResult: z.object({
+            not_reviewed: z.object({ pullRequestCount: z.number() }),
+          }),
+        }),
+      })
+      .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
+
+    expect(body.prePrReviews.byResult.not_reviewed.pullRequestCount).toBe(2);
   });
 });

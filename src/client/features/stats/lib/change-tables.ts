@@ -15,6 +15,8 @@ import {
   CHANGE_TABLE_TITLES,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  PRE_PR_RESULT_KEYS,
+  PRE_PR_RESULT_LABELS,
 } from "@/shared/metrics-text";
 
 /**
@@ -53,13 +55,14 @@ type ChangeTableRow = {
 
 /** 「変更」のタブの表1つ。 */
 export type ChangeTable = {
-  readonly id: "pullRequestSize" | "pullRequestFlag" | "reviewSize";
+  readonly id:
+    "pullRequestSize" | "pullRequestFlag" | "reviewSize" | "prePrResult";
   readonly title: string;
   /** 行の名前の列の名前。画面には出さず、読み上げだけが読む。 */
   readonly rowHeader: string;
   /**
    * 行の名前の列の幅。狭い幅で、名前が折り返さずに収まる広さを選ぶ。
-   * `long` は、「印: ファクトリー設定」のような、長い名前が入る表である。
+   * `long` は、「印: ファクトリー設定」や「MUST の指摘あり」のような、長い名前が入る表である。
    */
   readonly labelWidth: "short" | "long";
   readonly columns: readonly ChangeTableColumn[];
@@ -193,15 +196,35 @@ function reviewSizeTable(
   };
 }
 
+// PR を、PR を作った実行の、PR 前のレビューの結果で分けた表。結果が3つの区分のどれかに必ず入るので、3つの行を残す。
+// 「記録なし」の行はない。レビューの記録がない PR は、「レビューなし」の行に入る。
+function prePrResultTable(
+  byResult: Metrics["prePrReviews"]["byResult"],
+): ChangeTable {
+  return {
+    id: "prePrResult",
+    title: CHANGE_TABLE_TITLES.prePrResult,
+    rowHeader: "PR 前のレビューの結果",
+    labelWidth: "long",
+    columns: PULL_REQUEST_COLUMNS,
+    rows: PRE_PR_RESULT_KEYS.map((key) => ({
+      id: key,
+      label: PRE_PR_RESULT_LABELS[key],
+      unrecorded: false,
+      cells: pullRequestCells(byResult[key]),
+    })),
+  };
+}
+
 /**
- * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を印で分けた表、レビューを変更の大きさで分けた表である。
+ * 「変更」のタブの表を、並びの順に作る。PR を変更の大きさで分けた表、PR を印で分けた表、レビューを変更の大きさで分けた表、PR を PR 前のレビューの結果で分けた表である。
  *
- * 数字の意味と数え方は `docs/guide/metrics.md` の「変更の大きさと印ごとの数字」にある。
+ * 数字の意味と数え方は `docs/guide/metrics.md` の「変更の大きさと印ごとの数字」と「PR 前のレビュー」にある。
  * 割合は、画面のほかの明細の行と同じ書き方にする(`ratioRowText`)。`afkctl metrics` の表は、「分子 / 分母」と書く。
  * 大きさの行は、PR もレビューもなくても、5つとも残す。印の種類の行は、PR のない種類を省く。
  *
  * @param metrics 期間の数字。
- * @returns 3つの表。
+ * @returns 4つの表。
  */
 export function changeTables(metrics: Metrics): readonly ChangeTable[] {
   const { pullRequests, reviews } = metrics.byChange;
@@ -209,5 +232,6 @@ export function changeTables(metrics: Metrics): readonly ChangeTable[] {
     pullRequestSizeTable(pullRequests.bySize),
     pullRequestFlagTable(pullRequests),
     reviewSizeTable(reviews.bySize),
+    prePrResultTable(metrics.prePrReviews.byResult),
   ];
 }

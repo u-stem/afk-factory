@@ -4,6 +4,7 @@ import type { ChangeSummary } from "@/server/domain/change-summary";
 import type { FindingEntryFacts } from "@/server/domain/finding-fix-status";
 import {
   computeMetrics,
+  computeSeriesMetrics,
   type HandedOffFinding,
   inReviewMs,
   type MetricsInput,
@@ -26,6 +27,7 @@ const EMPTY: MetricsInput = {
   mergedItemRuns: [],
   reviews: [],
   handedOffFindings: [],
+  prePrReviews: { records: [], atPullRequests: [], pairs: [] },
 };
 
 function merged(
@@ -1383,11 +1385,28 @@ describe("computeMetrics of the reviews by the size of the change", () => {
 });
 
 describe("toSeriesMetrics", () => {
-  test("drops the breakdown by the change and keeps the other numbers", () => {
+  test("drops the breakdown by the change and the pre-PR reviews and keeps the other numbers", () => {
     const metrics = computeMetrics(EMPTY);
 
     expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
-      Object.keys(metrics).filter((key) => key !== "byChange"),
+      Object.keys(metrics).filter(
+        (key) => key !== "byChange" && key !== "prePrReviews",
+      ),
+    );
+  });
+});
+
+describe("computeSeriesMetrics", () => {
+  test("gives the numbers of the whole period without the breakdowns", () => {
+    const input = {
+      ...EMPTY,
+      pullRequests: [merged(), closed("intent")],
+      reviews: [reviewed(["must"])],
+      retryCount: 3,
+    };
+
+    expect(computeSeriesMetrics(input)).toEqual(
+      toSeriesMetrics(computeMetrics(input)),
     );
   });
 });

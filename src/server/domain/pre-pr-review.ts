@@ -17,7 +17,11 @@ export const PRE_PR_REVIEW_OUTCOMES = [
  * - `budget_short`: 実行の金額の残りが、レビューの上限と、PR の文を書かせる分の予備に足りない
  * - `time_short`: 実行の時間の残りが、同じく足りない
  */
-const SKIP_REASONS = ["empty_diff", "budget_short", "time_short"] as const;
+export const PRE_PR_REVIEW_SKIP_REASONS = [
+  "empty_diff",
+  "budget_short",
+  "time_short",
+] as const;
 
 /**
  * レビューを終えられなかった理由の値。
@@ -31,7 +35,7 @@ const SKIP_REASONS = ["empty_diff", "budget_short", "time_short"] as const;
  * - `no_report`: 決まった形の報告を、2回頼んでも得られなかった
  * - `unreadable_record`: 保存した報告を読み戻せなかった(読み戻すときだけ付ける。書き込みでは使わない)
  */
-const FAILURE_REASONS = [
+export const PRE_PR_REVIEW_FAILURE_REASONS = [
   "diff_unreadable",
   "budget_cap",
   "time_cap",
@@ -44,28 +48,29 @@ const FAILURE_REASONS = [
 
 /** PR 前のレビューの、見送りと失敗の理由の値。 */
 export const PRE_PR_REVIEW_REASONS = [
-  ...SKIP_REASONS,
-  ...FAILURE_REASONS,
+  ...PRE_PR_REVIEW_SKIP_REASONS,
+  ...PRE_PR_REVIEW_FAILURE_REASONS,
 ] as const;
 
 /** レビューしなかった理由。 */
-export type PrePrReviewSkipReason = (typeof SKIP_REASONS)[number];
+export type PrePrReviewSkipReason = (typeof PRE_PR_REVIEW_SKIP_REASONS)[number];
 
 /** レビューを終えられなかった理由。 */
-export type PrePrReviewFailureReason = (typeof FAILURE_REASONS)[number];
+export type PrePrReviewFailureReason =
+  (typeof PRE_PR_REVIEW_FAILURE_REASONS)[number];
 
 /** 値が `PrePrReviewSkipReason` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
 export function isPrePrReviewSkipReason(
   value: string | null,
 ): value is PrePrReviewSkipReason {
-  return SKIP_REASONS.some((reason) => reason === value);
+  return PRE_PR_REVIEW_SKIP_REASONS.some((reason) => reason === value);
 }
 
 /** 値が `PrePrReviewFailureReason` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
 export function isPrePrReviewFailureReason(
   value: string | null,
 ): value is PrePrReviewFailureReason {
-  return FAILURE_REASONS.some((reason) => reason === value);
+  return PRE_PR_REVIEW_FAILURE_REASONS.some((reason) => reason === value);
 }
 
 /**

@@ -17,7 +17,10 @@ import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import { createGetFactory } from "@/server/application/get-factory";
-import { createGetMetrics } from "@/server/application/get-metrics";
+import {
+  createGetMetrics,
+  createGetSeriesMetrics,
+} from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -141,9 +144,9 @@ beforeEach(async () => {
     onPullRequestReviewChanged: () => {},
   });
   const pullRequestConflicts = createPullRequestConflicts();
-  const getMetrics = createGetMetrics({
-    source: createSqliteMetricsSource(db),
-  });
+  const metricsSource = createSqliteMetricsSource(db);
+  const getMetrics = createGetMetrics({ source: metricsSource });
+  const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
   agentRun = async () => AGENT_ANSWER;
   app = createMcp({
     checkWorkItemReadiness: createCheckMcpWorkItemReadiness({
@@ -277,7 +280,8 @@ beforeEach(async () => {
     listProducts: createListProducts({ repository: productRepository }),
     getMetrics,
     getMetricsSeries: createGetMetricsSeries({
-      getMetrics: (since, until) => getMetrics(jstPeriod(since, until)),
+      getSeriesMetrics: (since, until) =>
+        getSeriesMetrics(jstPeriod(since, until)),
       clock: systemClock,
     }),
     getRepeatedFailuresByKind: createGetRepeatedFailures({

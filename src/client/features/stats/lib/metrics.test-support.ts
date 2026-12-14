@@ -75,6 +75,48 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
   },
 };
 
+type PrePrReviews = Metrics["prePrReviews"];
+
+// 既定は、PR 前のレビューを1件も記録していない期間にする。
+const NO_PRE_PR_REVIEWS: PrePrReviews = {
+  outcomeCounts: { reviewed: 0, failed: 0, skipped: 0 },
+  failureReasonCounts: {
+    diff_unreadable: 0,
+    budget_cap: 0,
+    time_cap: 0,
+    run_limit: 0,
+    extension_mismatch: 0,
+    agent_error: 0,
+    no_report: 0,
+    unreadable_record: 0,
+  },
+  skipReasonCounts: { empty_diff: 0, budget_short: 0, time_short: 0 },
+  costUsdPerReview: null,
+  findingCounts: { must: 0, imo: 0, nits: 0, q: 0 },
+  findingTotal: 0,
+  withoutFindings: { numerator: 0, denominator: 0 },
+  withMust: { numerator: 0, denominator: 0 },
+  byResult: {
+    with_must: NO_PULL_REQUESTS,
+    without_must: NO_PULL_REQUESTS,
+    not_reviewed: NO_PULL_REQUESTS,
+  },
+  agreement: {
+    pairCount: 0,
+    bothMust: 0,
+    preOnlyMust: 0,
+    postOnlyMust: 0,
+    neitherMust: 0,
+  },
+};
+
+/** PR 前のレビューの数字の見本。何も数えていない形から、決めたいものだけを替える。 */
+export function prePrReviewMetrics(
+  overrides: Partial<PrePrReviews> = {},
+): PrePrReviews {
+  return { ...NO_PRE_PR_REVIEWS, ...overrides };
+}
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
@@ -165,6 +207,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
       },
     },
     byChange: NO_BREAKDOWN,
+    prePrReviews: NO_PRE_PR_REVIEWS,
     ...overrides,
   };
 }
@@ -198,11 +241,11 @@ export function emptyMetrics(): Metrics {
   });
 }
 
-// 区切りの数字は、変更の要約の区分(`byChange`)を持たない。
+// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を持たない。
 function withoutBreakdown(
   full: Metrics,
 ): MetricsSeries["buckets"][number]["metrics"] {
-  const { byChange: _byChange, ...series } = full;
+  const { byChange: _byChange, prePrReviews: _prePrReviews, ...series } = full;
   return series;
 }
 

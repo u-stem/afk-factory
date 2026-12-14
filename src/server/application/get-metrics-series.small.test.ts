@@ -14,6 +14,7 @@ const EMPTY: Metrics = computeMetrics({
   mergedItemRuns: [],
   reviews: [],
   handedOffFindings: [],
+  prePrReviews: { records: [], atPullRequests: [], pairs: [] },
 });
 
 // 2026-12-06 の昼(JST)。
@@ -22,9 +23,9 @@ const NOW = new Date("2026-12-06T03:00:00.000Z");
 function setup() {
   const asked: [string, string][] = [];
   const getMetricsSeries = createGetMetricsSeries({
-    getMetrics: (since, until) => {
+    getSeriesMetrics: (since, until) => {
       asked.push([since, until]);
-      return { ...EMPTY, retryCount: asked.length };
+      return toSeriesMetrics({ ...EMPTY, retryCount: asked.length });
     },
     clock: { now: () => NOW },
   });
@@ -72,21 +73,6 @@ describe("createGetMetricsSeries", () => {
     });
   });
 
-  test("leaves the breakdown by the change out of each bucket", () => {
-    const { getMetricsSeries } = setup();
-
-    const result = getMetricsSeries({
-      since: "2026-12-01",
-      until: "2026-12-01",
-      by: "day",
-    });
-
-    expect(
-      result.ok &&
-        result.value.buckets.map((bucket) => "byChange" in bucket.metrics),
-    ).toEqual([false]);
-  });
-
   test("ends at today in Japan time when the end is omitted", () => {
     const { asked, getMetricsSeries } = setup();
 
@@ -98,9 +84,9 @@ describe("createGetMetricsSeries", () => {
   test("uses the day in Japan time, not in UTC, as today", () => {
     const asked: [string, string][] = [];
     const getMetricsSeries = createGetMetricsSeries({
-      getMetrics: (since, until) => {
+      getSeriesMetrics: (since, until) => {
         asked.push([since, until]);
-        return EMPTY;
+        return toSeriesMetrics(EMPTY);
       },
       clock: { now: () => new Date("2026-12-05T15:30:00.000Z") },
     });

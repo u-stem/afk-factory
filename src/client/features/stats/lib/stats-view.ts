@@ -22,6 +22,13 @@ import {
   CLOSE_REASON_UNSET_LABEL,
   closeReasonRowLabel,
   METRIC_LABELS,
+  PRE_PR_AGREEMENT_ROWS,
+  PRE_PR_FAILURE_REASONS,
+  PRE_PR_REVIEW_METRIC_LABELS,
+  PRE_PR_SKIP_REASONS,
+  prePrReasonRowLabel,
+  prePrReviewFindingLabel,
+  prePrReviewWithMustLabel,
   REVIEW_METRIC_LABELS,
 } from "@/shared/metrics-text";
 import { REVIEW_FINDING_LABELS } from "@/shared/review-report-text";
@@ -243,6 +250,103 @@ function findingOutcomeRows(reviews: Metrics["reviews"]): DetailRow[] {
   ];
 }
 
+// PR 前のレビューの、結果の行。理由ごとの行は、数が 0 でない理由だけを、結果の直後に並べる(閉じた理由の行と同じ)。
+// 最後に、レビューした回の費用を置く。レビューがなければ「—」である。
+function prePrReviewRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
+  const { outcomeCounts, failureReasonCounts, skipReasonCounts } = prePr;
+  return [
+    row(
+      "prePr.reviewed",
+      PRE_PR_REVIEW_METRIC_LABELS.reviewed,
+      String(outcomeCounts.reviewed),
+    ),
+    row(
+      "prePr.failed",
+      PRE_PR_REVIEW_METRIC_LABELS.failed,
+      String(outcomeCounts.failed),
+    ),
+    ...PRE_PR_FAILURE_REASONS.filter(
+      (reason) => failureReasonCounts[reason] > 0,
+    ).map((reason) =>
+      row(
+        `prePr.failure.${reason}`,
+        prePrReasonRowLabel("failed", reason),
+        String(failureReasonCounts[reason]),
+      ),
+    ),
+    row(
+      "prePr.skipped",
+      PRE_PR_REVIEW_METRIC_LABELS.skipped,
+      String(outcomeCounts.skipped),
+    ),
+    ...PRE_PR_SKIP_REASONS.filter((reason) => skipReasonCounts[reason] > 0).map(
+      (reason) =>
+        row(
+          `prePr.skip.${reason}`,
+          prePrReasonRowLabel("skipped", reason),
+          String(skipReasonCounts[reason]),
+        ),
+    ),
+    row(
+      "prePr.costUsdPerReview",
+      PRE_PR_REVIEW_METRIC_LABELS.costUsdPerReview,
+      usdText(prePr.costUsdPerReview),
+    ),
+  ];
+}
+
+// PR 前のレビューの指摘の行。先頭は、2つの割合の分母になる、指摘を数えたレビューの数である。
+// 印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
+function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
+  return [
+    row(
+      "prePr.finding.base",
+      PRE_PR_REVIEW_METRIC_LABELS.findingBase,
+      String(prePr.withMust.denominator),
+    ),
+    row(
+      "prePr.finding.withoutFindings",
+      PRE_PR_REVIEW_METRIC_LABELS.withoutFindings,
+      ratioRowText(prePr.withoutFindings),
+    ),
+    row(
+      "prePr.finding.withMust",
+      prePrReviewWithMustLabel(),
+      ratioRowText(prePr.withMust),
+    ),
+    ...REVIEW_FINDING_LABELS.map((label) =>
+      row(
+        `prePr.finding.${label}`,
+        prePrReviewFindingLabel(label),
+        String(prePr.findingCounts[label]),
+      ),
+    ),
+  ];
+}
+
+// PR 前と PR 後のレビューの突き合わせの行。先頭は、数えた組の数で、4つの行は、その数を分母にした割合で書く(`ratioRowText`)。
+// 組がなくても、行は残す。
+function prePrAgreementRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
+  const { agreement } = prePr;
+  return [
+    row(
+      "prePr.agreement.pairCount",
+      PRE_PR_REVIEW_METRIC_LABELS.pairCount,
+      String(agreement.pairCount),
+    ),
+    ...PRE_PR_AGREEMENT_ROWS.map(({ cell, label }) =>
+      row(
+        `prePr.agreement.${cell}`,
+        label,
+        ratioRowText({
+          numerator: agreement[cell],
+          denominator: agreement.pairCount,
+        }),
+      ),
+    ),
+  ];
+}
+
 /**
  * 「PR」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
  *
@@ -338,8 +442,9 @@ export function pullRequestDetails(metrics: Metrics): DetailColumns {
 /**
  * 「レビュー」のタブの明細を、2つの列に分けて作る。上の4つの数字に出さない数字が並ぶ。
  *
- * 左の列は「レビュー」と「指摘の結果」、右の列は「指摘」である。
+ * 左の列は「レビュー」と「指摘の結果」と「PR 前のレビュー」、右の列は「指摘」と「PR 前のレビューの指摘」と「PR 前と PR 後の突き合わせ」である。
  * 「指摘の結果」は、元の項目に渡した指摘のその後で、割合の分母は渡した指摘の件数である。
+ * 「PR 前のレビュー」の3つのまとまりは、PR 前のレビューを一度も記録していない期間も、行を残す。理由ごとの行だけは、数が 0 でない理由に限る。
  * レビューがなくても、行をすべて残す。
  *
  * @param metrics 期間の数字。
@@ -354,7 +459,24 @@ export function reviewDetails(metrics: Metrics): DetailColumns {
         title: "指摘の結果",
         rows: findingOutcomeRows(metrics.reviews),
       },
+      {
+        id: "prePrReviews",
+        title: "PR 前のレビュー",
+        rows: prePrReviewRows(metrics.prePrReviews),
+      },
     ],
-    [{ id: "findings", title: "指摘", rows: findingRows(metrics.reviews) }],
+    [
+      { id: "findings", title: "指摘", rows: findingRows(metrics.reviews) },
+      {
+        id: "prePrFindings",
+        title: "PR 前のレビューの指摘",
+        rows: prePrFindingRows(metrics.prePrReviews),
+      },
+      {
+        id: "prePrAgreement",
+        title: "PR 前と PR 後の突き合わせ",
+        rows: prePrAgreementRows(metrics.prePrReviews),
+      },
+    ],
   ];
 }
