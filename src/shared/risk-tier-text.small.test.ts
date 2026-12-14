@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  isRiskReasonCode,
   RISK_TIER_LABELS as SERVER_RISK_TIER_LABELS,
   RISK_TIERS as SERVER_RISK_TIERS,
+  riskReasonLabel,
 } from "@/server/domain/risk-tier";
+import {
+  CHANGE_FLAG_KIND_LABELS,
+  CHANGE_SIZE_LABELS,
+} from "@/shared/metrics-text";
 import {
   RISK_TIER_KEYS,
   RISK_TIER_LABELS,
@@ -14,10 +20,7 @@ import {
 
 const HIGH: RiskView = {
   tier: "high",
-  reasons: [
-    { reason: "DB の migration を変えた" },
-    { reason: "変更が 500 行以上" },
-  ],
+  reasons: [{ reason: "マイグレーション" }, { reason: "500行以上" }],
 };
 
 describe("RISK_TIER_KEYS", () => {
@@ -32,11 +35,31 @@ describe("RISK_TIER_LABELS", () => {
   });
 });
 
-describe("riskReasonsText", () => {
-  test("joins the reasons with a slash", () => {
-    expect(riskReasonsText(HIGH)).toBe(
-      "DB の migration を変えた / 変更が 500 行以上",
+describe("the names of the reasons", () => {
+  test.each(
+    Object.entries(CHANGE_FLAG_KIND_LABELS).flatMap(([kind, label]) =>
+      isRiskReasonCode(kind) ? [[kind, label] as const] : [],
+    ),
+  )("are the names of the rows of the flag table (%s)", (kind, label) => {
+    expect(riskReasonLabel(kind)).toBe(label);
+  });
+
+  test("are the names of the size rows for the large change", () => {
+    expect(riskReasonLabel("large_change")).toBe(
+      CHANGE_SIZE_LABELS["500_or_more"],
     );
+  });
+
+  test("are the names of the size rows for the medium change", () => {
+    expect(riskReasonLabel("medium_change")).toBe(
+      CHANGE_SIZE_LABELS["200_to_499"],
+    );
+  });
+});
+
+describe("riskReasonsText", () => {
+  test("joins the reasons with a comma", () => {
+    expect(riskReasonsText(HIGH)).toBe("マイグレーション、500行以上");
   });
 
   test("is empty when there are no reasons", () => {
@@ -46,9 +69,7 @@ describe("riskReasonsText", () => {
 
 describe("riskLine", () => {
   test("says the tier and the reasons", () => {
-    expect(riskLine(HIGH)).toBe(
-      "危険度: 高（DB の migration を変えた / 変更が 500 行以上）",
-    );
+    expect(riskLine(HIGH)).toBe("危険度: 高（マイグレーション、500行以上）");
   });
 
   test("says only the tier when there are no reasons", () => {

@@ -624,7 +624,7 @@ describe("the risk of the changes", () => {
 
     expect(world.finished[0]?.risk).toEqual({
       tier: "medium",
-      reasons: ["size_200"],
+      reasons: ["medium_change"],
     });
   });
 
@@ -637,7 +637,7 @@ describe("the risk of the changes", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（依存の宣言かロックファイルを変えた / 変更が 500 行以上）\n\n#### 人の確認が要る変更",
+      "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（依存、500行以上）\n\n#### 人の確認が要る変更",
     );
   });
 
@@ -658,7 +658,7 @@ describe("the risk of the changes", () => {
 
     await world.run();
 
-    expect(world.rewritten[0]).toContain("危険度: 高（依存の宣言");
+    expect(world.rewritten[0]).toContain("危険度: 高（依存）");
   });
 
   test("leaves the tier out of the success of the run when the diff cannot be read", async () => {

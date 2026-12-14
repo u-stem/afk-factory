@@ -24,7 +24,7 @@ export const RISK_LABEL = "危険度";
 export type RiskView = {
   readonly tier: RiskTierKey;
   readonly reasons: readonly {
-    /** 人に見せる理由。 */
+    /** 理由の短い名前。表の行の名前と同じ(「マイグレーション」「500行以上」)。 */
     readonly reason: string;
   }[];
 };
@@ -33,17 +33,17 @@ export type RiskView = {
  * 理由を、1つの文字列にする。
  *
  * @param risk API の実行の `risk`。
- * @returns 理由を「 / 」でつないだ文。理由がなければ(低)空文字。
+ * @returns 理由の名前を「、」でつないだ文字列。理由がなければ(低)空文字。
  */
 export function riskReasonsText(risk: RiskView): string {
-  return risk.reasons.map((reason) => reason.reason).join(" / ");
+  return risk.reasons.map((reason) => reason.reason).join("、");
 }
 
 /**
  * 危険度を、1行にする。PR の本文の記録と同じ書き方である。
  *
  * @param risk API の実行の `risk`。
- * @returns 「危険度: 高（理由 / 理由）」の形の文。理由がなければ(低)、段階だけを書く。
+ * @returns 「危険度: 高（マイグレーション、依存）」の形の文。理由がなければ(低)、段階だけを書く。
  */
 export function riskLine(risk: RiskView): string {
   const label = `${RISK_LABEL}: ${RISK_TIER_LABELS[risk.tier]}`;

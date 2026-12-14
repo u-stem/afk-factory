@@ -665,7 +665,7 @@ describe("the risk tier of a pull request", () => {
 
   test("is the tier of the run that created the pull request", () => {
     db.update(runs)
-      .set({ riskTier: "medium", riskReasons: '["size_200"]' })
+      .set({ riskTier: "medium", riskReasons: '["medium_change"]' })
       .where(eq(runs.id, "run-1"))
       .run();
 

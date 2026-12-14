@@ -114,7 +114,10 @@ import type {
 import { isFullName } from "@/server/domain/repository-name";
 import { reviewFlagReason } from "@/server/domain/review-flags";
 import { isFinalReviewPost } from "@/server/domain/review-post";
-import { type RiskAssessment, riskReasonText } from "@/server/domain/risk-tier";
+import {
+  type RiskAssessment,
+  riskReasonLabel,
+} from "@/server/domain/risk-tier";
 import { CLOSE_REASONS } from "@/server/domain/run";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
@@ -951,7 +954,7 @@ function toChangeSummaryResponse(summary: ChangeSummary | null) {
       };
 }
 
-// 危険度は、段階と、理由の鍵に、人に見せる理由の文を添えて返す。文は domain が鍵から決める(`riskReasonText`)。
+// 危険度は、段階と、理由の鍵に、人に見せる短い名前を添えて返す。名前は domain が鍵から決める(`riskReasonLabel`)。
 function toRiskResponse(risk: RiskAssessment | null) {
   return risk === null
     ? null
@@ -959,7 +962,7 @@ function toRiskResponse(risk: RiskAssessment | null) {
         tier: risk.tier,
         reasons: risk.reasons.map((code) => ({
           code,
-          reason: riskReasonText(code),
+          reason: riskReasonLabel(code),
         })),
       };
 }

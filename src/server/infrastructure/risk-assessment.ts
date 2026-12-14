@@ -1,13 +1,14 @@
 import { z } from "zod";
 
 import {
+  isRiskReasonCode,
   isRiskTier,
-  RISK_REASON_CODES,
   type RiskAssessment,
   type RiskReasonCode,
 } from "@/server/domain/risk-tier";
 
-const reasonsSchema = z.array(z.enum(RISK_REASON_CODES));
+// 理由は、文字列の並びとして読む。今の鍵かどうかは、読んだ後に1つずつ見る。
+const reasonsSchema = z.array(z.string());
 
 /** 保存した危険度の読み戻しの結果。 */
 type StoredRisk =
@@ -18,8 +19,10 @@ type StoredRisk =
 /**
  * 保存した危険度の2つの列を、判定に読み戻す。
  *
- * 読み戻せない値(段階が決めた語でない、理由が JSON でないか形が合わない、片方だけがある)は、`unreadable` として返す。
+ * 読み戻せない値(段階が決めた語でない、理由が JSON でない、文字列の並びでない、片方だけがある)は、`unreadable` として返す。
  * 投げない。ほかの実行と一覧を、読めなくしないため。記録がないこと(`none`)とは分ける。
+ * 今の鍵にない理由(消したか、名前を変えた鍵)は、その鍵だけを落として、段階と残りの理由を返す。ログには書かない。
+ * 保存した値は、書き換えない。
  *
  * @param tier `runs.risk_tier` の値。
  * @param reasons `runs.risk_reasons` の値。
@@ -36,7 +39,10 @@ export function parseStoredRisk(
   try {
     const parsed = reasonsSchema.safeParse(JSON.parse(reasons));
     return parsed.success
-      ? { kind: "risk", risk: { tier, reasons: parsed.data } }
+      ? {
+          kind: "risk",
+          risk: { tier, reasons: parsed.data.filter(isRiskReasonCode) },
+        }
       : { kind: "unreadable" };
   } catch {
     return { kind: "unreadable" };

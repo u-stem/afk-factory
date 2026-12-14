@@ -1,8 +1,11 @@
-import { changeSizeKeyOf } from "@/server/domain/change-size";
+import {
+  changeSizeKeyOf,
+  changeSizeRangeText,
+} from "@/server/domain/change-size";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import {
+  REVIEW_FLAG_KINDS,
   type ReviewFlagKind,
-  reviewFlagReason,
 } from "@/server/domain/review-flags";
 
 /**
@@ -35,62 +38,85 @@ export function isRiskTier(value: string): value is RiskTier {
   return RISK_TIERS.some((tier) => tier === value);
 }
 
-// 危険度を `high` にする、人の確認が要る変更の印の種類。並べた順が、理由の並びになる。
+// 印の種類ごとの、危険度への効き方。`high` は危険度を高に、`medium` は中にする。`none` は、危険度に使わない。
+// 表は、印の種類のすべてを持つ。印の種類(`REVIEW_FLAG_KINDS`)を足すと、ここに足すまで型検査が通らない。
 // 印は、変わったファイルの形から決めた事実で(`reviewFlags`)、同じ範囲の差分を読み直さずに使う。
 // 印の決め方(どのパスが当たるか)は `review-flags.ts` が SSOT で、ここでは複製しない。
-// 保護するパス(`protected_paths`)は、リポジトリの `.afk-factory/config.json` の `protectedPaths` に書かれたパスで、危険度でも `high` にする。
-// コミットのメッセージの印(`closing_reference`、`unread_commits`)は、ファイルの変更ではないので入れない。
-const HIGH_FLAG_KINDS = [
-  // DB の migration。戻しにくく、データに触れる。
-  "migrations",
-  // 依存の宣言とロックファイル。ツールの版の指定(`mise.toml` など)も含む。
-  "dependencies",
-  // CI のファイル。ファクトリーの外で、権限を持つコードが動く。
-  "ci_files",
-  // デプロイの設定。
-  "deploy_config",
+const FLAG_RISKS = {
   // エージェントへの指示、Claude Code の設定、MCP の設定、ファクトリーの設定。エージェントの振る舞いを変える。
-  "agent_instructions",
-  "claude_settings",
-  "mcp_config",
-  "factory_config",
-  // リポジトリの持ち主が、触れる前に人の目を求めたパス。
-  "protected_paths",
+  agent_instructions: "high",
+  claude_settings: "high",
+  mcp_config: "high",
+  factory_config: "high",
   // テストのファイルを消した。検証を弱められる。
-  "test_deleted",
-] as const satisfies readonly ReviewFlagKind[];
+  test_deleted: "high",
+  // テスト、lint、カバレッジ、型検査の設定。検証を弱められるが、テストの削除ほどではない。
+  tooling_config: "medium",
+  // 依存の宣言とロックファイル。ツールの版の指定(`mise.toml` など)も含む。
+  dependencies: "high",
+  // デプロイの設定。
+  deploy_config: "high",
+  // DB の migration。戻しにくく、データに触れる。
+  migrations: "high",
+  // リポジトリの持ち主が、触れる前に人の目を求めたパス(`.afk-factory/config.json` の `protectedPaths`)。
+  protected_paths: "high",
+  // CI のファイル。ファクトリーの外で、権限を持つコードが動く。
+  ci_files: "high",
+  // コミットのメッセージの印は、ファイルの変更ではないので、危険度に使わない。
+  closing_reference: "none",
+  unread_commits: "none",
+} as const satisfies Record<ReviewFlagKind, "high" | "medium" | "none">;
 
-// 危険度を `medium` にする印の種類。テスト、lint、カバレッジ、型検査の設定。
-const MEDIUM_FLAG_KINDS = [
-  "tooling_config",
-] as const satisfies readonly ReviewFlagKind[];
+/** 危険度の理由になる印の種類。 */
+type RiskFlagKind = {
+  [Kind in ReviewFlagKind]: (typeof FLAG_RISKS)[Kind] extends "none"
+    ? never
+    : Kind;
+}[ReviewFlagKind];
+
+// 表で、段階に効く印の種類を、`REVIEW_FLAG_KINDS` の順に返す。
+function kindsAt(level: "high" | "medium"): readonly RiskFlagKind[] {
+  return REVIEW_FLAG_KINDS.filter(
+    (kind): kind is RiskFlagKind => FLAG_RISKS[kind] === level,
+  );
+}
+
+const HIGH_FLAG_KINDS = kindsAt("high");
+const MEDIUM_FLAG_KINDS = kindsAt("medium");
 
 /**
- * 変更の大きさによる理由。
- * 区分の境界は、変更の大きさの区分(`changeSizeKeyOf`)をそのまま使い、別の境界を持たない。
+ * 変更の大きさによる理由の鍵。区分の境界は、変更の大きさの区分(`changeSizeKeyOf`)をそのまま使い、別の境界を持たない。
+ * 鍵に数字を入れない。境界を変えても、保存した鍵が嘘にならないため。
  *
- * - `size_500`: 変わった行が 500 以上(`500_or_more`)。`high`
- * - `size_200`: 変わった行が 200 から 499(`200_to_499`)。`medium`
+ * - `large_change`: 変更の大きさの区分が `500_or_more`。`high`
+ * - `medium_change`: 変更の大きさの区分が `200_to_499`。`medium`
  */
-const SIZE_REASON_TEXTS = {
-  size_500: "変更が 500 行以上",
-  size_200: "変更が 200 行以上",
-} as const;
+const SIZE_REASON_CODES = ["large_change", "medium_change"] as const;
 
 /**
  * 危険度の理由の鍵。保存する値なので、決めた名前を変えない。
  *
- * 印の種類(`ReviewFlagKind`)の名前をそのまま使う。変更の大きさの理由だけ、`size_` で始まる。
+ * 印の種類(`ReviewFlagKind`)の名前をそのまま使う。変更の大きさの理由だけ、`large_change` と `medium_change` である。
+ * 並びは、高の印、`large_change`、中の印、`medium_change` の順で、理由の並びになる。
  */
-export const RISK_REASON_CODES = [
+export const RISK_REASON_CODES: readonly RiskReasonCode[] = [
   ...HIGH_FLAG_KINDS,
-  "size_500",
+  "large_change",
   ...MEDIUM_FLAG_KINDS,
-  "size_200",
-] as const;
+  "medium_change",
+];
 
 /** 危険度の理由の鍵。 */
-export type RiskReasonCode = (typeof RISK_REASON_CODES)[number];
+export type RiskReasonCode = RiskFlagKind | (typeof SIZE_REASON_CODES)[number];
+
+/**
+ * 値が、危険度の理由の鍵かを答える。
+ *
+ * @param value 保存した値など、鍵かどうか分からない文字列。
+ */
+export function isRiskReasonCode(value: string): value is RiskReasonCode {
+  return RISK_REASON_CODES.some((code) => code === value);
+}
 
 /** 変更の危険度の判定。段階と、その段階にした理由。 */
 export type RiskAssessment = {
@@ -99,27 +125,49 @@ export type RiskAssessment = {
   readonly reasons: readonly RiskReasonCode[];
 };
 
+// 印の種類の短い名前。画面の表の行の名前(`src/shared/metrics-text.ts` の `CHANGE_FLAG_KIND_LABELS`)と同じ。
+// サーバーは shared を import しないので写してある。テストが突き合わせる。
+const FLAG_LABELS = {
+  agent_instructions: "エージェント指示",
+  claude_settings: "Claude 設定",
+  mcp_config: "MCP 設定",
+  factory_config: "ファクトリー設定",
+  test_deleted: "テスト削除",
+  tooling_config: "ツール設定",
+  dependencies: "依存",
+  deploy_config: "デプロイ設定",
+  migrations: "マイグレーション",
+  protected_paths: "保護パス",
+  ci_files: "CI",
+} as const satisfies Record<RiskFlagKind, string>;
+
 /**
- * 理由の鍵の、人に見せる文を返す。
+ * 理由の鍵の、人に見せる短い名前を返す。PR の本文と、API の `reason` と、画面と `afkctl` が、同じ名前を使う。
  *
- * 印の理由は、印の文(`reviewFlagReason`)と同じである。PR の本文に書く文と同じ。
+ * 印の種類は、表の行の名前と同じである。大きさの理由は、区分の名前(`changeSizeRangeText`)で、境界の数字を区分の定義から作る。
  *
  * @param code 危険度の理由の鍵。
- * @returns 日本語の理由。
+ * @returns 名詞の短い名前。
  */
-export function riskReasonText(code: RiskReasonCode): string {
-  return code === "size_500" || code === "size_200"
-    ? SIZE_REASON_TEXTS[code]
-    : reviewFlagReason(code);
+export function riskReasonLabel(code: RiskReasonCode): string {
+  switch (code) {
+    case "large_change":
+      return changeSizeRangeText("500_or_more");
+    case "medium_change":
+      return changeSizeRangeText("200_to_499");
+    default:
+      return FLAG_LABELS[code];
+  }
 }
 
 /**
  * 変更の要約から、変更の危険度を決める。決まりは固定で、エージェントの判断は入れない。
  *
- * - `high`: 人の確認が要る変更の印のうち `HIGH_FLAG_KINDS` のどれかがあるか、変わった行が 500 以上
- * - `medium`: `high` でなく、`MEDIUM_FLAG_KINDS` の印があるか、変わった行が 200 から 499
+ * - `high`: 人の確認が要る変更の印のうち、表(`FLAG_RISKS`)で高になる種類があるか、変更の大きさの区分が `500_or_more`
+ * - `medium`: `high` でなく、表で中になる種類の印があるか、変更の大きさの区分が `200_to_499`
  * - `low`: それ以外
  *
+ * 行を数えなかったファイル(バイナリなど)は、変わった行に入らない。バイナリだけの変更は、行が 0 で、低になりうる。
  * 理由は、決めた段階にした理由だけを返す。`high` のときは、`medium` の理由は並べない。
  * 今は記録するだけで、ファクトリーの動きは、危険度で変えない。
  *
@@ -130,12 +178,12 @@ export function assessRisk(summary: ChangeSummary): RiskAssessment {
   const size = changeSizeKeyOf(summary);
   const high: readonly RiskReasonCode[] = [
     ...HIGH_FLAG_KINDS.filter((kind) => kinds.has(kind)),
-    ...(size === "500_or_more" ? (["size_500"] as const) : []),
+    ...(size === "500_or_more" ? (["large_change"] as const) : []),
   ];
   if (high.length > 0) return { tier: "high", reasons: high };
   const medium: readonly RiskReasonCode[] = [
     ...MEDIUM_FLAG_KINDS.filter((kind) => kinds.has(kind)),
-    ...(size === "200_to_499" ? (["size_200"] as const) : []),
+    ...(size === "200_to_499" ? (["medium_change"] as const) : []),
   ];
   return medium.length > 0
     ? { tier: "medium", reasons: medium }

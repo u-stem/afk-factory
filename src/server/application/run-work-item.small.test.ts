@@ -2474,7 +2474,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（Claude Code の設定（.claude/）を変えた）\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
+        "<summary>ファクトリーの記録（人の確認が要る変更あり）</summary>\n\n危険度: 高（Claude 設定）\n\n#### 人の確認が要る変更\n\n- Claude Code の設定（.claude/）を変えた: `.claude/settings.json`",
       );
     });
 

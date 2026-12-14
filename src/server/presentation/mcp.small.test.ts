@@ -1987,7 +1987,7 @@ describe("tools/call: results", () => {
         listRuns: () => [
           {
             ...FAILED_RUN,
-            risk: { tier: "high", reasons: ["migrations", "size_500"] },
+            risk: { tier: "high", reasons: ["migrations", "large_change"] },
           },
         ],
       }).useCases;
@@ -1996,7 +1996,7 @@ describe("tools/call: results", () => {
       const result = await callTool(assessed(), "get_work_item", { id: ID });
 
       expect(result.structuredContent?.runs).toMatchObject([
-        { risk: { tier: "high", reasons: ["migrations", "size_500"] } },
+        { risk: { tier: "high", reasons: ["migrations", "large_change"] } },
       ]);
     });
 
@@ -2004,7 +2004,7 @@ describe("tools/call: results", () => {
       const result = await callTool(assessed(), "get_work_item", { id: ID });
 
       expect(JSON.stringify(result.structuredContent)).not.toContain(
-        "migration を変えた",
+        "マイグレーション",
       );
     });
   });

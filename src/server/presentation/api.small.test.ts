@@ -5299,7 +5299,7 @@ describe("GET /api/work-items/:id/runs", () => {
         {
           ...LISTED_RUN,
           result: "succeeded",
-          risk: { tier: "high", reasons: ["migrations", "size_500"] },
+          risk: { tier: "high", reasons: ["migrations", "large_change"] },
         },
       ],
     });
@@ -5312,8 +5312,8 @@ describe("GET /api/work-items/:id/runs", () => {
           risk: {
             tier: "high",
             reasons: [
-              { code: "migrations", reason: "DB の migration を変えた" },
-              { code: "size_500", reason: "変更が 500 行以上" },
+              { code: "migrations", reason: "マイグレーション" },
+              { code: "large_change", reason: "500行以上" },
             ],
           },
         },

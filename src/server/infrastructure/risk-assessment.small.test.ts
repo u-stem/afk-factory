@@ -8,7 +8,7 @@ import {
 
 const HIGH: RiskAssessment = {
   tier: "high",
-  reasons: ["migrations", "size_500"],
+  reasons: ["migrations", "large_change"],
 };
 
 describe("parseStoredRisk", () => {
@@ -29,13 +29,29 @@ describe("parseStoredRisk", () => {
     });
   });
 
+  test("drops only the reasons that are not known now and keeps the tier", () => {
+    expect(
+      parseStoredRisk("high", JSON.stringify(["size_500", "migrations"])),
+    ).toEqual({
+      kind: "risk",
+      risk: { tier: "high", reasons: ["migrations"] },
+    });
+  });
+
+  test("keeps the tier when every reason was dropped", () => {
+    expect(parseStoredRisk("high", JSON.stringify(["gone"]))).toEqual({
+      kind: "risk",
+      risk: { tier: "high", reasons: [] },
+    });
+  });
+
   test.each([
     ["an unknown tier", "critical", "[]"],
     ["a tier without reasons", "high", null],
     ["reasons without a tier", null, "[]"],
     ["reasons that are not JSON", "high", "["],
     ["reasons that are not an array", "high", "{}"],
-    ["an unknown reason", "high", JSON.stringify(["other"])],
+    ["reasons that are not strings", "high", JSON.stringify([1])],
   ])("reports a stored value as unreadable (%s)", (_case, tier, reasons) => {
     expect(parseStoredRisk(tier, reasons)).toEqual({ kind: "unreadable" });
   });

@@ -55,6 +55,7 @@ import type {
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
+import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
@@ -335,6 +336,8 @@ type Options = {
   merge?: MergeForResolution | Error;
   /** 作業項目の種別。省くと、`fakeContext` の種別。 */
   itemKind?: WorkItemKind;
+  /** この作業項目の、これより前の実行。新しい順。省くと、なし。 */
+  earlierRuns?: readonly Run[];
   /**
    * 検証のたびに、衝突の印が残るファイルとして返すパスの並び。尽きたら最後の並びを返し続ける。
    * 省くと、印は残っていない。Error なら、git が失敗する。
@@ -679,7 +682,7 @@ function setUp(options: Options = {}) {
         if (changes.prBody === null) publishOrder.push("clear copy");
         return true;
       },
-      listByWorkItem: () => [],
+      listByWorkItem: () => options.earlierRuns ?? [],
       lastPushedSha: () =>
         options.lastPushed === undefined ? REMOTE_HEAD : options.lastPushed,
       prBodies: (originRunId: string) => {
@@ -1060,7 +1063,7 @@ describe("a revision run", () => {
         await world.start();
 
         expect(world.rewritten[0]?.body).toContain(
-          "危険度: 高（エージェントへの指示（CLAUDE.md、AGENTS.md）を変えた）",
+          "危険度: 高（エージェント指示）",
         );
       });
 
@@ -5071,6 +5074,91 @@ describe("publishing a conflict resolution", () => {
     await world.start();
 
     expect(world.changes[0]?.[2].run).not.toHaveProperty("changeSummary");
+  });
+
+  describe("the line of the risk in the record, when the run decides no tier", () => {
+    const HIGH_RISK: RiskAssessment = { tier: "high", reasons: ["migrations"] };
+    const LOW_RISK: RiskAssessment = { tier: "low", reasons: [] };
+    const ORIGIN: Run = { ...BASE_RUN, id: "run-1", risk: HIGH_RISK };
+
+    test("keeps the line of the pull request, for a conflict resolution run", async () => {
+      const world = setUp({ ...RESOLVED, earlierRuns: [ORIGIN] });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "危険度: 高（マイグレーション）",
+      );
+    });
+
+    test("keeps the line of the pull request, when the diff cannot be read", async () => {
+      const world = setUp({
+        treeDiff: new Error("git failed"),
+        earlierRuns: [ORIGIN],
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "危険度: 高（マイグレーション）",
+      );
+    });
+
+    test("takes the newest earlier run of the pull request that has a tier", async () => {
+      const revised: Run = {
+        ...BASE_RUN,
+        id: "run-1b",
+        originRunId: "run-1",
+        risk: LOW_RISK,
+      };
+      const silent: Run = {
+        ...BASE_RUN,
+        id: "run-1c",
+        originRunId: "run-1",
+        risk: null,
+      };
+      const world = setUp({
+        ...RESOLVED,
+        earlierRuns: [silent, revised, ORIGIN],
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain("危険度: 低");
+    });
+
+    test("does not take the tier of another pull request", async () => {
+      const other: Run = {
+        ...BASE_RUN,
+        id: "run-9",
+        originRunId: "run-8",
+        risk: HIGH_RISK,
+      };
+      const world = setUp({ ...RESOLVED, earlierRuns: [other] });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("危険度");
+    });
+
+    test("writes no line when no earlier run recorded a tier", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        earlierRuns: [{ ...BASE_RUN, id: "run-1", risk: null }],
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("危険度");
+    });
+
+    test("still records no tier on the run itself", async () => {
+      const world = setUp({ ...RESOLVED, earlierRuns: [ORIGIN] });
+
+      await world.start();
+
+      expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
+    });
   });
 
   test("records no tier, because no change summary is made", async () => {

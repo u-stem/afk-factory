@@ -46,7 +46,7 @@ import {
   assessRisk,
   RISK_TIER_LABELS,
   type RiskAssessment,
-  riskReasonText,
+  riskReasonLabel,
 } from "@/server/domain/risk-tier";
 import { workTreeOwnerId } from "@/server/domain/run";
 import { SHORT_SHA_LENGTH } from "@/server/domain/short-sha";
@@ -744,13 +744,40 @@ export function riskOf(
     : assessRisk(summary);
 }
 
+/**
+ * 修正の実行が決めなかったときに、PR の本文の記録に残す危険度を選ぶ。
+ *
+ * 衝突の解消の実行と、差分を読めなかった実行は、危険度を決めない。そのとき、記録の行を消さず、同じ PR の、前の実行の値を使う。
+ * 同じ PR の実行は、PR を作った実行と、その修正の実行である。そのうち、危険度を持つ、いちばん新しい実行の値を選ぶ。
+ * 画面(`currentRiskOf`)と統計の表(`sqlite-metrics-source.ts`)が、同じ決まりで選ぶ。3つは、同じ値を言う。
+ * 選んだ値は、実行には書かない。実行が決めた値だけを、実行に残す。
+ *
+ * @param context 修正の実行。
+ * @returns 前の実行の危険度。なければ undefined。
+ */
+export function carriedRisk(context: RunContext): RiskAssessment | undefined {
+  const { deps, run } = context;
+  const originRunId = run.originRunId;
+  if (originRunId === null) return undefined;
+  return (
+    deps.runs
+      .listByWorkItem(run.workItemId)
+      .find(
+        (earlier) =>
+          earlier.id !== run.id &&
+          (earlier.id === originRunId || earlier.originRunId === originRunId) &&
+          earlier.risk !== null,
+      )?.risk ?? undefined
+  );
+}
+
 // 記録の1行。危険度の段階と、その理由。理由がなければ(`low`)、段階だけを書く。
-// 理由は、ファクトリーが決めた文だけで、リポジトリとエージェントから来た名前は入れない。
+// 理由は、ファクトリーが決めた短い名前だけで、リポジトリとエージェントから来た名前は入れない。
 function riskLine(risk: RiskAssessment): string {
   const label = `危険度: ${RISK_TIER_LABELS[risk.tier]}`;
   return risk.reasons.length === 0
     ? label
-    : `${label}（${risk.reasons.map(riskReasonText).join(" / ")}）`;
+    : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
 }
 
 // 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。

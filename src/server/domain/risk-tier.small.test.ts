@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ChangeSummary } from "@/server/domain/change-summary";
-import {
-  type ReviewFlagKind,
-  reviewFlagReason,
-} from "@/server/domain/review-flags";
+import type { ReviewFlagKind } from "@/server/domain/review-flags";
 import {
   assessRisk,
+  isRiskReasonCode,
   isRiskTier,
   mapRiskGroups,
   RISK_GROUP_KEYS,
@@ -15,7 +13,7 @@ import {
   RISK_TIERS,
   riskGroupOf,
   type RiskReasonCode,
-  riskReasonText,
+  riskReasonLabel,
 } from "@/server/domain/risk-tier";
 
 function summary(
@@ -69,20 +67,20 @@ describe("assessRisk", () => {
   test("is high with the size reason from 500 changed lines", () => {
     expect(assessRisk(summary([], 500))).toEqual({
       tier: "high",
-      reasons: ["size_500"],
+      reasons: ["large_change"],
     });
   });
 
   test("counts the deleted lines in the size", () => {
     expect(
       assessRisk({ ...summary(), addedLines: 300, deletedLines: 200 }),
-    ).toEqual({ tier: "high", reasons: ["size_500"] });
+    ).toEqual({ tier: "high", reasons: ["large_change"] });
   });
 
   test("is medium with the size reason from 200 to 499 changed lines", () => {
     expect(assessRisk(summary([], 200))).toEqual({
       tier: "medium",
-      reasons: ["size_200"],
+      reasons: ["medium_change"],
     });
   });
 
@@ -100,7 +98,7 @@ describe("assessRisk", () => {
   test("lists every medium reason when the tier is medium", () => {
     expect(assessRisk(summary(["tooling_config"], 300)).reasons).toEqual([
       "tooling_config",
-      "size_200",
+      "medium_change",
     ]);
   });
 
@@ -115,13 +113,33 @@ describe("assessRisk", () => {
     expect(
       assessRisk(summary(["test_deleted", "dependencies", "ci_files"], 600))
         .reasons,
-    ).toEqual(["dependencies", "ci_files", "test_deleted", "size_500"]);
+    ).toEqual(["test_deleted", "dependencies", "ci_files", "large_change"]);
   });
 
   test("ignores the flags that are not about the changed files", () => {
     expect(
       assessRisk(summary(["closing_reference", "unread_commits"])).tier,
     ).toBe("low");
+  });
+});
+
+describe("RISK_REASON_CODES", () => {
+  test("has no number in a code", () => {
+    expect(RISK_REASON_CODES.filter((code) => /\d/.test(code))).toEqual([]);
+  });
+});
+
+describe("isRiskReasonCode", () => {
+  test("accepts a code", () => {
+    expect(isRiskReasonCode("large_change")).toBe(true);
+  });
+
+  test("rejects a flag that does not count toward the tier", () => {
+    expect(isRiskReasonCode("closing_reference")).toBe(false);
+  });
+
+  test("rejects a code that was renamed", () => {
+    expect(isRiskReasonCode("size_500")).toBe(false);
   });
 });
 
@@ -135,17 +153,21 @@ describe("isRiskTier", () => {
   });
 });
 
-describe("riskReasonText", () => {
-  test("reuses the text of the review flag for a flag reason", () => {
-    expect(riskReasonText("migrations")).toBe(reviewFlagReason("migrations"));
+describe("riskReasonLabel", () => {
+  test("is a short noun label for a flag reason", () => {
+    expect(riskReasonLabel("migrations")).toBe("マイグレーション");
   });
 
-  test("says the changed lines for a size reason", () => {
-    expect(riskReasonText("size_500")).toBe("変更が 500 行以上");
+  test("is the name of the size bucket for the large change", () => {
+    expect(riskReasonLabel("large_change")).toBe("500行以上");
+  });
+
+  test("is the name of the size bucket for the medium change", () => {
+    expect(riskReasonLabel("medium_change")).toBe("200〜499行");
   });
 
   test.each(RISK_REASON_CODES)("has a text for %s", (code) => {
-    expect(riskReasonText(code).length).toBeGreaterThan(0);
+    expect(riskReasonLabel(code).length).toBeGreaterThan(0);
   });
 });
 

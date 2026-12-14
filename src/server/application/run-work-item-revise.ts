@@ -30,6 +30,7 @@ import {
   revisionPrompt,
 } from "@/server/application/run-work-item-prompts";
 import {
+  carriedRisk,
   checkBeforePush,
   ciFilePaths,
   ciLinks,
@@ -916,8 +917,10 @@ async function publishRevision(
   // 衝突の解消の実行でなければ、push するコミットは、読んだ先頭(`verified.head`)と同じである(`commitToPush`)。
   const summary =
     counted === undefined ? undefined : toChangeSummary(counted, flags);
-  // 危険度は、要約と同じ差分から決める。衝突の解消の実行は、差分を読まないので決めず、記録の1行も書かない。
+  // 危険度は、要約と同じ差分から決める。衝突の解消の実行と、差分を読めなかった実行は、決めない。
+  // 決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
   const risk = riskOf(context, summary);
+  const shownRisk = risk ?? carriedRisk(context);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({
@@ -933,12 +936,12 @@ async function publishRevision(
   // 記録は2通り作る。文を置き換えるときは、わけの1行がない記録。置き換えないときは、わけの1行がある記録。
   // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。
   const records = {
-    replaced: factoryRecord(context, verified, flags, risk),
+    replaced: factoryRecord(context, verified, flags, shownRisk),
     kept: factoryRecord(
       context,
       verified,
       flags,
-      risk,
+      shownRisk,
       refresh.kind === "keep" ? refresh.notice : "edited",
     ),
   };
