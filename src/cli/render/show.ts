@@ -478,11 +478,17 @@ function inputRequestLines(detail: Detail, env: RenderEnv): string[] {
  * 実行の数と、依頼した時刻の下に、中身を並び順に出す。答えのある中身は、その下に、答えの種類と答えを出す。
  * 中身も答えも、エージェントか人が書いた文なので、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * Markdown としては読まず、そのままの文字で出す。
+ * レビューの指摘への答えは、結果を出さない出力(`showReview` が偽)では、中身を出さず、読み方を1行で出す。
  * 答えの下には、GitHub への返信の投稿の状態を、1行で出す。書いたコメントがあれば、その URL も添える。
  * 失敗か中止で終わった依頼には、PR への知らせの投稿の状態を、中身の後に出す。
  * 中身が何も答えを持たず、知らせもない実行は、出さない。
  */
-function replyLines(runs: Runs, env: RenderEnv): string[][] {
+function replyLines(
+  runs: Runs,
+  env: RenderEnv,
+  number: number,
+  showReview: boolean,
+): string[][] {
   const { style } = env;
   const postText = (post: Post, kind: "reply" | "notice") => {
     const line = replyPostLine(post, kind);
@@ -493,6 +499,11 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
     const line = threadResolveLine(post);
     return line === null ? [] : [`  ${style.dim(line)}`];
   };
+  // レビューの指摘への答えは、結果の一部である。結果と同じく、端末でない出力には、頼まれたときだけ出す。
+  const isWithheldReply = (entry: Entry) =>
+    !showReview &&
+    entry.reply !== null &&
+    (entry.kind === "review_finding" || entry.finding !== null);
   return runs.flatMap((run) => {
     const request = run.changeRequest;
     if (
@@ -519,7 +530,9 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
             ? []
             : [
                 `  ${style.dim(REPLY_KIND_LABELS[entry.reply.kind])}`,
-                ...bordered(entry.reply.body, "内容はありません。", env),
+                ...(isWithheldReply(entry)
+                  ? []
+                  : bordered(entry.reply.body, "内容はありません。", env)),
                 ...(entry.reply.post === null
                   ? []
                   : [
@@ -528,6 +541,9 @@ function replyLines(runs: Runs, env: RenderEnv): string[][] {
                     ]),
               ]),
         ]),
+        ...(request.entries.some(isWithheldReply)
+          ? ["", `  ${style.dim(replyWithheldText(number))}`]
+          : []),
         ...(request.notice === null
           ? []
           : ["", postText(request.notice, "notice")]),
@@ -838,6 +854,11 @@ function postLines(
   ];
 }
 
+// 結果を出さない出力で、レビューの指摘への答えの代わりに出す1行。
+function replyWithheldText(number: number): string {
+  return `答えは端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;
+}
+
 // レビュー報告の小見出し。
 const REVIEW_LABELS = { summary: "概要", findings: "指摘" } as const;
 
@@ -940,7 +961,7 @@ function resultLines(
  * @param products 生きているプロダクト。名前を引く。
  * @param env 端末の状態と時刻。
  * @param screen この項目の画面の URL。属性の最後の行に出す。
- * @param showReview レビューの結果の中身を出すか。出さないときは、読み方を1行で出す。
+ * @param showReview レビューの結果と、その指摘への答えの中身を出すか。出さないときは、読み方を1行で出す。
  * @returns 出力する行。
  */
 export function renderDetail(
@@ -982,7 +1003,9 @@ export function renderDetail(
       },
     ),
   );
-  for (const section of replyLines(runs, env)) lines.push("", ...section);
+  for (const section of replyLines(runs, env, detail.number, showReview)) {
+    lines.push("", ...section);
+  }
   const prePrReviews = prePrReviewLines(runs, env);
   if (prePrReviews.length > 0) lines.push("", ...prePrReviews);
   return lines;
