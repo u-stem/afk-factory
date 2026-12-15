@@ -577,6 +577,10 @@ export async function performOpener(
       await openAddDialog(view, "acme/store-web");
       await chooseKind(view, "設計から始める");
       return;
+    case "add-pattern-requirements":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "要件から始める");
+      return;
     case "pre-pr-review-open":
       await openPrePrReview(view);
       return;

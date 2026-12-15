@@ -1,7 +1,7 @@
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
-import type { GateDocument } from "@/server/domain/gate-document";
+import { byDocument, type GateDocument } from "@/server/domain/gate-document";
 
 /**
  * 実行の文書(要件か設計)を読む。
@@ -27,9 +27,10 @@ export function findDocument(
       readonly approvedDigest: string | null;
     }
   | undefined {
-  return document === "design"
-    ? deps.runDesigns.findByRun(runId)
-    : deps.runRequirements.findByRun(runId);
+  return byDocument(document, {
+    requirements: () => deps.runRequirements.findByRun(runId),
+    design: () => deps.runDesigns.findByRun(runId),
+  });
 }
 
 /**
@@ -42,5 +43,8 @@ export function redosOf<R extends Partial<GateRedoRepository>>(
   deps: { readonly designRedos: R; readonly requirementsRedos: R },
   document: GateDocument,
 ): R {
-  return document === "design" ? deps.designRedos : deps.requirementsRedos;
+  return byDocument(document, {
+    requirements: () => deps.requirementsRedos,
+    design: () => deps.designRedos,
+  });
 }

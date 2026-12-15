@@ -552,7 +552,7 @@ describe("renderDetail", () => {
       },
       costUsd: 0.75,
       activeMs: 4000,
-      forcedByRisk: false,
+      forcedReason: null,
       createdAt: "2026-12-04T00:20:00.000Z",
     };
     const SKIPPED: Run["prePrReviews"][number] = {
@@ -587,13 +587,30 @@ describe("renderDetail", () => {
     test("adds that the risk made the change a target, after the result", () => {
       const lines = show(
         detail({ kind: "feature" }),
-        [run({ prePrReviews: [{ ...REVIEWED, forcedByRisk: true }] })],
+        [run({ prePrReviews: [{ ...REVIEWED, forcedReason: "risk" }] })],
         [],
         PLAIN,
       );
 
       expect(lines).toContain(
         "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 危険度が高いため対象（設定は切） · $0.75",
+      );
+    });
+
+    test("adds that the criteria made the change a target, after the result", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [
+          run({
+            prePrReviews: [{ ...REVIEWED, forcedReason: "requirements" }],
+          }),
+        ],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 受け入れ条件があるため対象（設定は切） · $0.75",
       );
     });
 

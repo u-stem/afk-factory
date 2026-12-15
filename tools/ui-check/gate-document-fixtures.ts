@@ -17,7 +17,8 @@ export const REQUIREMENTS_GATE_TITLE =
   "注文の確認メールに、配達の予定日を載せる";
 
 // 形は src/server/infrastructure/requirements-format.ts の入力と同じ。
-const REQUIREMENTS_OUTPUT = {
+// 項目の題ごとに持つ。要件が、項目の題と説明に合うようにするため。
+const PRICE_SORT_OUTPUT = {
   summary:
     "商品の一覧で、価格の安い順と高い順を選べるようにする。選んだ順は、アドレスに残す。",
   acceptanceCriteria: [
@@ -32,13 +33,34 @@ const REQUIREMENTS_OUTPUT = {
   ],
 } as const;
 
+const DELIVERY_DATE_OUTPUT = {
+  summary:
+    "注文の確認メールに、配達の予定日を載せる。予定日は、注文を確定した時点のものにする。",
+  acceptanceCriteria: [
+    "注文を確定すると届く確認メールに、配達の予定日が日付で書かれている",
+    "予定日は、注文を確定した時点で決まった日で、メールを開いた日によって変わらない",
+    "予定日が決まらない注文のメールには、「お届け日は、決まり次第お知らせします」と書かれている",
+    "予定日を書く行は、メールの本文の、注文の内容の次にある",
+  ],
+  outOfScope: [
+    "予定日が変わったときの、メールの送り直し",
+    "配送業者の追跡番号",
+  ],
+  openQuestions: [
+    "予定日は、配達の時間帯まで書くか(日付だけにすることを勧める)。",
+  ],
+} as const;
+
 /**
  * 偽の claude が、要件を頼まれたときの答え。
  *
+ * @param title 項目の題。要件の確認を待つ項目(`REQUIREMENTS_GATE_TITLE`)なら、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
  * @returns 要約、受け入れ条件4件、対象外2件、決まっていない点1件の要件。
  */
-export function requirementsOutput() {
-  return REQUIREMENTS_OUTPUT;
+export function requirementsOutput(title?: string | null) {
+  return title === REQUIREMENTS_GATE_TITLE
+    ? DELIVERY_DATE_OUTPUT
+    : PRICE_SORT_OUTPUT;
 }
 
 /** 見本の項目の題。偽の claude は、設計の頼みの区切りから、この題を読む。 */

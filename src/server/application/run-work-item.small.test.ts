@@ -948,7 +948,9 @@ function setUp(options: Options = {}) {
     requirementsFormat: {
       jsonSchema: SCHEMA,
       parse: (value) =>
-        value === REQUIREMENTS_OUTPUT ? REQUIREMENTS : undefined,
+        value === REQUIREMENTS_OUTPUT
+          ? { kind: "read", requirements: REQUIREMENTS }
+          : { kind: "invalid" },
     },
     // 設計の段階が使う。形に沿った設計は、`DESIGN_OUTPUT` だけである。
     designFormat: {
@@ -4405,7 +4407,7 @@ describe("createRunWorkItem", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
-            forcedByRisk: false,
+            forcedReason: null,
             createdAt: NOW,
           },
         ],

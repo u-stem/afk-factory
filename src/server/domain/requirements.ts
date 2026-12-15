@@ -1,4 +1,4 @@
-import { lines, oneLine, type Tally } from "@/server/domain/report-text";
+import { oneLine, type Tally } from "@/server/domain/report-text";
 
 /**
  * 要件の、金額と時間の上限。設定にはしない。
@@ -16,7 +16,7 @@ export const REQUIREMENTS_LIMITS = {
 /**
  * 要件の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
  *
- * 上限を超えても、受け付けずに断らず、上限まで切る。要件を書いた作業を、長さのために無駄にしないため。
+ * 上限を超えた答えは、切らずに、受け取らない(`readRequirements`)。書き直させる。
  */
 export const REQUIREMENTS_FIELD_LIMITS = {
   summary: 300,
@@ -45,42 +45,110 @@ export type Requirements = {
   readonly openQuestions: readonly string[];
 };
 
+/** 上限を超えた欄の名前。 */
+export type RequirementsField =
+  | "summary"
+  | "acceptanceCriterion"
+  | "acceptanceCriteria"
+  | "outOfScopeItem"
+  | "outOfScope"
+  | "openQuestion"
+  | "openQuestions";
+
 /**
- * エージェントが埋めた欄を、上限に収めた要件にする。
+ * 上限を超えた欄。`limit` は、その欄の上限(長さはコードポイント、件数は件)。
+ * 並びの1件が長さの上限を超えたときは、`position` に、空でない行の中の何件目か(1から)を書く。
+ */
+export type ExceededLimit = {
+  readonly field: RequirementsField;
+  readonly limit: number;
+  readonly position?: number;
+};
+
+/**
+ * エージェントの要件の読み取り結果。
  *
- * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の行は落とす。
- * 要約と、並びの1件は、1行にする。改行と続く空白は、空白1つにする。
- * 要約が空か、受け入れ条件が1件も残らなければ、要件にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
+ * 上限を超えた答えは、切って受け取らず、受け取らない(`over_limit`)。切ると、条件の後ろの但し書きや、対象外の1件、決まっていない点の1件が、黙って消えるため。
+ * 人は、切られた要件を、書かれたとおりのものと思って承認してしまう。呼ぶ側が、超えた上限を伝えて、短く書き直させる。
+ */
+export type RequirementsReading =
+  | { readonly kind: "read"; readonly requirements: Requirements }
+  | { readonly kind: "invalid" }
+  | {
+      readonly kind: "over_limit";
+      readonly exceeded: readonly ExceededLimit[];
+    };
+
+// 並びの空でない行を、上限と照らす。長さを超えた行と、件数を超えたことを、`exceeded` に足す。
+function checkList(
+  items: readonly string[],
+  limits: { count: number; max: number },
+  fields: { list: RequirementsField; item: RequirementsField },
+  exceeded: ExceededLimit[],
+): string[] {
+  const kept: string[] = [];
+  for (const item of items) {
+    const tally: Tally = { truncated: false };
+    const text = oneLine(item, limits.max, tally);
+    if (text === "") continue;
+    kept.push(text);
+    if (tally.truncated) {
+      exceeded.push({
+        field: fields.item,
+        limit: limits.max,
+        position: kept.length,
+      });
+    }
+  }
+  if (kept.length > limits.count) {
+    exceeded.push({ field: fields.list, limit: limits.count });
+  }
+  return kept;
+}
+
+/**
+ * エージェントが埋めた欄を、上限と照らして、要件にする。
+ *
+ * 上限を超えた欄があれば、要件にしない。超えた欄と上限を返す(`over_limit`)。
+ * 要約と、並びの1件は、1行にする。改行と続く空白は、空白1つにする。空の行は落とす。
+ * 要約が空か、受け入れ条件が1件も残らなければ、要件にならない(`invalid`)。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
  *
  * @param draft 形(文字列と並び)を確かめた、エージェントの欄。長さと件数はまだ見ていない。
- * @returns 上限に収めた要件。要約が空か、受け入れ条件がなければ undefined。
+ * @returns 要件か、読めなかった理由。
  */
-export function toRequirements(draft: Requirements): Requirements | undefined {
+export function readRequirements(draft: Requirements): RequirementsReading {
   const limits = REQUIREMENTS_FIELD_LIMITS;
-  const tally: Tally = { truncated: false };
-  const summary = oneLine(draft.summary, limits.summary, tally);
-  const acceptanceCriteria = lines(
+  const exceeded: ExceededLimit[] = [];
+  const summaryTally: Tally = { truncated: false };
+  const summary = oneLine(draft.summary, limits.summary, summaryTally);
+  if (summaryTally.truncated) {
+    exceeded.push({ field: "summary", limit: limits.summary });
+  }
+  const acceptanceCriteria = checkList(
     draft.acceptanceCriteria,
-    limits.acceptanceCriteria,
-    limits.acceptanceCriterion,
-    tally,
+    { count: limits.acceptanceCriteria, max: limits.acceptanceCriterion },
+    { list: "acceptanceCriteria", item: "acceptanceCriterion" },
+    exceeded,
   );
-  if (summary === "" || acceptanceCriteria.length === 0) return undefined;
+  const outOfScope = checkList(
+    draft.outOfScope,
+    { count: limits.outOfScope, max: limits.outOfScopeItem },
+    { list: "outOfScope", item: "outOfScopeItem" },
+    exceeded,
+  );
+  const openQuestions = checkList(
+    draft.openQuestions,
+    { count: limits.openQuestions, max: limits.openQuestion },
+    { list: "openQuestions", item: "openQuestion" },
+    exceeded,
+  );
+  if (exceeded.length > 0) return { kind: "over_limit", exceeded };
+  if (summary === "" || acceptanceCriteria.length === 0) {
+    return { kind: "invalid" };
+  }
   return {
-    summary,
-    acceptanceCriteria,
-    outOfScope: lines(
-      draft.outOfScope,
-      limits.outOfScope,
-      limits.outOfScopeItem,
-      tally,
-    ),
-    openQuestions: lines(
-      draft.openQuestions,
-      limits.openQuestions,
-      limits.openQuestion,
-      tally,
-    ),
+    kind: "read",
+    requirements: { summary, acceptanceCriteria, outOfScope, openQuestions },
   };
 }
 

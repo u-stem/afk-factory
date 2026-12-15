@@ -1907,7 +1907,7 @@ describe("tools/call: results", () => {
       costUsd: 0.75,
       activeMs: 4000,
       outsideReadCount: 0,
-      forcedByRisk: false,
+      forcedReason: null,
       createdAt: STARTED_AT,
     } as const;
     const SKIPPED = {
@@ -1919,7 +1919,7 @@ describe("tools/call: results", () => {
       costUsd: 0,
       activeMs: 0,
       outsideReadCount: 0,
-      forcedByRisk: false,
+      forcedReason: null,
       createdAt: STARTED_AT,
     } as const;
 
@@ -1957,7 +1957,7 @@ describe("tools/call: results", () => {
           listRuns: () => [
             {
               ...FAILED_RUN,
-              prePrReviews: [{ ...SKIPPED, forcedByRisk: true }],
+              prePrReviews: [{ ...SKIPPED, forcedReason: "risk" }],
             },
           ],
         }).useCases,
@@ -1966,7 +1966,7 @@ describe("tools/call: results", () => {
       );
 
       expect(result.structuredContent?.runs).toMatchObject([
-        { prePrReviews: [{ forcedByRisk: true }] },
+        { prePrReviews: [{ forcedReason: "risk" }] },
       ]);
     });
 

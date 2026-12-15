@@ -43,6 +43,7 @@ import {
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
 import { patternOfRun } from "@/server/domain/flow-pattern";
 import {
+  byDocument,
   documentApproved,
   GATE_DOCUMENT_NAMES,
   type GateDocument,
@@ -87,7 +88,7 @@ const REPOSITORY_TEMPLATES = [
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
  * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約と危険度を決める。
- * 設定が入っているか、危険度が高なら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
+ * 設定が入っているか、危険度が高いか、人が承認した要件があるなら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
  * 危険度は、レビューの判断と PR の記録が、同じ値を読む。決め直さない。
  * 記録するだけで、PR の文も、この後の流れも、変えない。使う PR があるときは、しない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
@@ -807,10 +808,10 @@ function gateReviewLines(context: RunContext): string[] {
   const { deps } = context;
   const owner = workTreeOwnerId(context.run);
   return GATE_DOCUMENT_NAMES.flatMap((document) => {
-    const latest =
-      document === "design"
-        ? deps.runDesigns.findLatestOfFlow(owner)
-        : deps.runRequirements.findLatestOfFlow(owner);
+    const latest = byDocument(document, {
+      requirements: () => deps.runRequirements.findLatestOfFlow(owner),
+      design: () => deps.runDesigns.findLatestOfFlow(owner),
+    });
     if (latest === undefined || !documentApproved(latest)) return [];
     const redone = redosOf(deps, document).countInFlow(owner);
     const label = GATE_RECORD_LABELS[document];

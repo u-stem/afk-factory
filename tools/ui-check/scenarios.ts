@@ -515,6 +515,7 @@ export type SeededIds = {
  * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
  * - `design-redo`: 設計の確認を待つ項目の状況のタブで、「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、パターンの「設計から始める」を選ぶ。種別が機能、不具合、改善のときだけ、パターンの欄が出る
+ * - `add-pattern-requirements`: 同じく、パターンの「要件から始める」を選ぶ。流れの線に「要件」と「人の承認」が出る
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -552,6 +553,7 @@ export type Opener =
   | "design-open"
   | "design-redo"
   | "add-pattern"
+  | "add-pattern-requirements"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last"
@@ -616,6 +618,8 @@ const OPENER_PAGES: readonly (readonly [
   ["design-redo", DESIGN_GATE_RUNS_PATH, undefined],
   // 追加のダイアログのパターンの欄。「設計から始める」を選んだ形を撮る。
   ["add-pattern", STORE_PATH, undefined],
+  // 同じ欄の、「要件から始める」を選んだ形。
+  ["add-pattern-requirements", STORE_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],

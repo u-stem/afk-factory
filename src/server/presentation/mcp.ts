@@ -274,7 +274,7 @@ function toRunResult(run: ListedRun) {
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,
       reason: review.reason,
-      forcedByRisk: review.forcedByRisk,
+      forcedReason: review.forcedReason,
       costUsd: review.costUsd,
       findingCounts:
         review.report === null ? null : findingCountsOf(review.report),

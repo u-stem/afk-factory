@@ -27,7 +27,10 @@ describe("REQUIREMENTS_FORMAT.jsonSchema", () => {
 
 describe("REQUIREMENTS_FORMAT.parse", () => {
   test("reads an answer of the shape", () => {
-    expect(REQUIREMENTS_FORMAT.parse(VALID)).toEqual(VALID);
+    expect(REQUIREMENTS_FORMAT.parse(VALID)).toEqual({
+      kind: "read",
+      requirements: VALID,
+    });
   });
 
   test("takes the lists that were left out as empty", () => {
@@ -37,22 +40,28 @@ describe("REQUIREMENTS_FORMAT.parse", () => {
         acceptanceCriteria: ["C"],
       }),
     ).toEqual({
-      summary: "S",
-      acceptanceCriteria: ["C"],
-      outOfScope: [],
-      openQuestions: [],
+      kind: "read",
+      requirements: {
+        summary: "S",
+        acceptanceCriteria: ["C"],
+        outOfScope: [],
+        openQuestions: [],
+      },
     });
   });
 
-  test("cuts a field over the limit and keeps the answer", () => {
-    const requirements = REQUIREMENTS_FORMAT.parse({
-      ...VALID,
-      summary: "s".repeat(REQUIREMENTS_FIELD_LIMITS.summary + 10),
+  test("does not cut a field over the limit, and says which one", () => {
+    expect(
+      REQUIREMENTS_FORMAT.parse({
+        ...VALID,
+        summary: "s".repeat(REQUIREMENTS_FIELD_LIMITS.summary + 10),
+      }),
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [
+        { field: "summary", limit: REQUIREMENTS_FIELD_LIMITS.summary },
+      ],
     });
-
-    expect(Array.from(requirements?.summary ?? "").length).toBe(
-      REQUIREMENTS_FIELD_LIMITS.summary,
-    );
   });
 
   test.each([
@@ -67,7 +76,7 @@ describe("REQUIREMENTS_FORMAT.parse", () => {
     ["no acceptance criteria", { ...VALID, acceptanceCriteria: [] }],
     ["only blank acceptance criteria", { ...VALID, acceptanceCriteria: [" "] }],
   ])("reads nothing from %s", (_case, value) => {
-    expect(REQUIREMENTS_FORMAT.parse(value)).toBeUndefined();
+    expect(REQUIREMENTS_FORMAT.parse(value)).toEqual({ kind: "invalid" });
   });
 });
 

@@ -153,8 +153,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 582 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(582);
+  test("takes 586 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(586);
   });
 
   test("never takes the same shot twice", () => {
@@ -338,9 +338,10 @@ describe("buildScenarios", () => {
         "add-readiness-ready",
         "add-readiness-stale",
         "add-pattern",
+        "add-pattern-requirements",
       ]),
     );
-    expect(shots.length).toBe(40);
+    expect(shots.length).toBe(44);
   });
 
   test("shoots the edit dialog of the bug that points at a cause", () => {
@@ -439,6 +440,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the add dialog with the requirements-first pattern chosen at every width and theme", () => {
+    const shots = buildScenarios({ path: STORE_PATH }).filter(
+      (s) => s.opener === "add-pattern-requirements",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the opened outline only at the width of a phone", () => {
     const shots = buildScenarios({ path: INVESTIGATION_RESULT_PATH }).filter(
       (s) => s.opener === "outline-open",
@@ -510,7 +518,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(568);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(572);
   });
 
   test("uses the requested width for the accent sweep too", () => {

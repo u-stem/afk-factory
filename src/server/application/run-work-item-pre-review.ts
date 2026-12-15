@@ -9,12 +9,17 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
-import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
+import {
+  documentOf,
+  patternHasStage,
+  patternOfRun,
+} from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
   type PrePrReviewFailureReason,
+  type PrePrReviewForcedReason,
   type PrePrReviewSkipReason,
   prePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
@@ -41,7 +46,7 @@ function recordOf(
     | "costUsd"
     | "activeMs"
     | "outsideReadCount"
-    | "forcedByRisk"
+    | "forcedReason"
     | "createdAt"
   >,
   result: Outcome,
@@ -71,6 +76,36 @@ function recordOf(
   }
 }
 
+// 設定が切れているのに働く理由。設定が入っていれば、理由は設定なので null(危険度が高くても、受け入れ条件があっても、残さない)。
+// 設定が切れていて、どちらにも当たらなければ、働かないので null。呼ぶ側が、設定と合わせて決める。
+function forcedReasonOf(input: {
+  readonly enabled: boolean;
+  readonly highRisk: boolean;
+  readonly hasCriteria: boolean;
+}): PrePrReviewForcedReason | null {
+  if (input.enabled) return null;
+  if (input.highRisk) return "risk";
+  return input.hasCriteria ? "requirements" : null;
+}
+
+// レビューの物差しにする、人が承認した受け入れ条件。要件のパターンの実行だけが持つ。
+// 要件のパターンなのに、要件を読み戻せないときは、物差しのないレビューにせず、実装の頼みと同じ失敗にする。
+// 承認のない要件(門を持たなかった前の記録)は、渡さない。
+function approvedCriteriaOf(context: RunContext): readonly string[] {
+  const { deps, run, item } = context;
+  if (documentOf(patternOfRun(run, item.kind)) !== "requirements") return [];
+  const requirements = deps.runRequirements.findLatestOfFlow(
+    workTreeOwnerId(run),
+  );
+  if (requirements === undefined) {
+    throw new RunFailure(
+      "no_requirements",
+      "the run has no requirements to review against",
+    );
+  }
+  return documentApproved(requirements) ? requirements.acceptanceCriteria : [];
+}
+
 // 差分のパッチを置く、実行のフォルダの中のファイル。作業のフォルダの外なので、検証したブランチの作業ツリーを汚さない。
 const PATCH_FILE = "pre-pr-review.patch";
 
@@ -78,9 +113,11 @@ const PATCH_FILE = "pre-pr-review.patch";
  * PR を作る前に、実装の実行が、検証した変更を、新しいセッションでレビューし、結果を記録する。
  *
  * 記録するだけである。PR の文も、実行の結果も、ブランチも、変えない。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
- * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、変更の危険度が高(`high`)のときである。
- * 危険度が高のときは、設定が切れていても働く。そのときの記録は、危険度が理由で対象にしたこと(`forcedByRisk`)を持つ。
+ * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、変更の危険度が高(`high`)か、人が承認した要件の受け入れ条件があるときである。
+ * 危険度が高のときと、受け入れ条件があるときは、設定が切れていても働く。そのときの記録は、対象にした理由(`forcedReason`)を持つ。
+ * 両方に当たるときの理由は、危険度(`risk`)である。
  * 中と低は、設定にしたがう。危険度を決めなかった実行(`risk` が undefined)も、設定にしたがう。
+ * 要件のパターンの実行で、要件を読み戻せなければ、受け入れ条件なしでレビューせずに、実行を失敗(`no_requirements`)にする。実装の頼みと同じ失敗である(`plannedOf`)。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
  * 実行がコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
  *
@@ -101,7 +138,7 @@ const PATCH_FILE = "pre-pr-review.patch";
  * @param context 検証を通った実行。
  * @param head 検証した、push するコミット。
  * @param diff PR ぜんたいの差分。読めなければ undefined。空なら、見送る。
- * @param risk PR に書くのと同じ判定の、変更の危険度。働くかの判断と、記録の `forcedByRisk` に使う。決めなかった実行は undefined。
+ * @param risk PR に書くのと同じ判定の、変更の危険度。働くかの判断と、記録の `forcedReason` に使う。決めなかった実行は undefined。
  */
 export async function reviewBeforePullRequest(
   context: RunContext,
@@ -112,15 +149,15 @@ export async function reviewBeforePullRequest(
   const { deps, run, item } = context;
   const enabled = deps.settings.get().prePrReview;
   const highRisk = risk?.tier === "high";
-  if (
-    !patternHasStage(patternOfRun(run, item.kind), "pre_pr_review") ||
-    !(enabled || highRisk)
-  ) {
-    return;
-  }
-  // 設定が切れているのに働くのは、危険度が高だからである。そのときだけ、記録に「危険度が理由」と残す。
-  // 設定が入っていれば、危険度が高くても、理由は設定なので、残さない。
-  const forcedByRisk = !enabled;
+  const pattern = patternOfRun(run, item.kind);
+  if (!patternHasStage(pattern, "pre_pr_review")) return;
+  const criteria = approvedCriteriaOf(context);
+  const forcedReason = forcedReasonOf({
+    enabled,
+    highRisk,
+    hasCriteria: criteria.length > 0,
+  });
+  if (!enabled && forcedReason === null) return;
   const recordedReviews = deps.prePrReviews.listByRun(run.id);
   if (recordedReviews.some((one) => one.headSha === head)) {
     return;
@@ -138,7 +175,7 @@ export async function reviewBeforePullRequest(
           headSha: head,
           ...spent,
           outsideReadCount: outsideReads,
-          forcedByRisk,
+          forcedReason,
           createdAt: deps.clock.now(),
         },
         result,
@@ -179,7 +216,7 @@ export async function reviewBeforePullRequest(
   };
   try {
     finish(
-      await review(context, head, recorded, (count) => {
+      await review(context, head, recorded, criteria, (count) => {
         outsideReads += count;
       }),
     );
@@ -253,6 +290,7 @@ async function review(
   context: RunContext,
   head: string,
   recorded: { readonly costUsd: number; readonly activeMs: number },
+  criteria: readonly string[],
   onOutsideReads: (count: number) => void,
 ): Promise<Extract<Outcome, { outcome: "reviewed" | "failed" }>> {
   const { deps, run, item } = context;
@@ -280,14 +318,6 @@ async function review(
     fresh: true,
     onReadAudit: (audit) => onOutsideReads(audit?.outside ?? 0),
   });
-  // 人が承認した要件があれば、受け入れ条件を物差しとして渡す。承認のない要件は、渡さない。
-  const requirements = deps.runRequirements.findLatestOfFlow(
-    workTreeOwnerId(run),
-  );
-  const criteria =
-    requirements !== undefined && documentApproved(requirements)
-      ? requirements.acceptanceCriteria
-      : [];
   // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
     preReviewPrompt({ item, patchPath, headSha: head, criteria }, () =>

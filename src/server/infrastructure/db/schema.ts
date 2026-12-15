@@ -354,10 +354,8 @@ export const prePrReviews = sqliteTable(
     activeMs: integer("active_ms").notNull(),
     // このレビューの読む起動が、作業のフォルダの外を読んだ数(自分の patch のファイルを除く)。確かめるだけで、画面には出さない。見送った行と、読む起動がなかった行は 0。
     outsideReadCount: integer("outside_read_count").notNull(),
-    // 設定の「PR 前のレビュー」が切れていたが、変更の危険度が高だったので、対象にしたか。設定が入っていたときは false。この列を足す前の行は false。
-    forcedByRisk: integer("forced_by_risk", { mode: "boolean" })
-      .notNull()
-      .default(false),
+    // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)か `requirements`(人が承認した要件の受け入れ条件がある)。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
+    forcedReason: text("forced_reason"),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },

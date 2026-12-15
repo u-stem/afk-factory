@@ -196,7 +196,7 @@ describe("isAttemptExpandable", () => {
               report: null,
               costUsd: 0,
               activeMs: 0,
-              forcedByRisk: false,
+              forcedReason: null,
               createdAt: "2026-12-04T09:10:00.000Z",
             },
           ],

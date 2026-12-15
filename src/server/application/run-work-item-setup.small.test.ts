@@ -510,7 +510,10 @@ function setUp(options: Options = {}) {
         Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
     },
     // 初期設定の項目は、調査の報告を使わない。
-    requirementsFormat: { jsonSchema: "{}", parse: () => undefined },
+    requirementsFormat: {
+      jsonSchema: "{}",
+      parse: () => ({ kind: "invalid" }),
+    },
     designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: {
       jsonSchema: '{"type":"object"}',

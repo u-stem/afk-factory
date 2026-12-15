@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import type { RequirementsFormat } from "@/server/application/ports/requirements-format";
 import {
+  readRequirements,
   type Requirements,
-  toRequirements,
 } from "@/server/domain/requirements";
 
-// エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toRequirements`)。
+// エージェントの出力の形。長さと件数は、ここでは見ない。domain が上限と照らし、超えていれば受け取らない(`readRequirements`)。
 // 並びの欄は、省かれたら空とみなす。要約は、なくてはならない。受け入れ条件が空かは、domain が見る。
 const draftSchema = z.object({
   summary: z.string(),
@@ -18,8 +18,8 @@ const draftSchema = z.object({
 /**
  * 要件の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  *
- * 長さと件数の上限は、JSON Schema には書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため。
- * 上限は、頼む文(`requirementsReportPrompt`)で伝える。
+ * 長さと件数の上限は、JSON Schema には書かない。上限は、頼む文(`requirementsReportPrompt`)で伝える。
+ * 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える。
  */
 export const REQUIREMENTS_FORMAT: RequirementsFormat = {
   jsonSchema: JSON.stringify({
@@ -34,7 +34,7 @@ export const REQUIREMENTS_FORMAT: RequirementsFormat = {
   }),
   parse(value) {
     const parsed = draftSchema.safeParse(value);
-    return parsed.success ? toRequirements(parsed.data) : undefined;
+    return parsed.success ? readRequirements(parsed.data) : { kind: "invalid" };
   },
 };
 

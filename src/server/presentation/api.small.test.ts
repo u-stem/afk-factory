@@ -5166,7 +5166,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0.75,
           activeMs: 4000,
           outsideReadCount: 0,
-          forcedByRisk: false,
+          forcedReason: null,
           createdAt: CREATED,
         },
       ]);
@@ -5204,14 +5204,14 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
-          forcedByRisk: true,
+          forcedReason: "risk",
           createdAt: CREATED,
         },
       ]);
 
       expect(result).toMatchObject({
         status: 200,
-        body: { items: [{ prePrReviews: [{ forcedByRisk: true }] }] },
+        body: { items: [{ prePrReviews: [{ forcedReason: "risk" }] }] },
       });
     });
 
@@ -5226,7 +5226,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
-          forcedByRisk: false,
+          forcedReason: null,
           createdAt: CREATED,
         },
       ]);

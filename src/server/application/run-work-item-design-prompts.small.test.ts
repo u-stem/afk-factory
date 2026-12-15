@@ -227,6 +227,18 @@ describe("designLines for a design that a person approved", () => {
     expect(designLines(DESIGN, "x").join("\n")).not.toContain("承認");
   });
 
+  test("does not say that a person approved a design that nobody approved, though it has notes", () => {
+    expect(
+      designLines({ ...DESIGN, notes: ["Keep the API."] }, "x").join("\n"),
+    ).not.toContain("承認");
+  });
+
+  test("says that a person approved the design written for the notes, when they approved", () => {
+    expect(
+      designLines({ ...APPROVED, notes: ["Keep the API."] }, "x").join("\n"),
+    ).toContain("満たすように書かれ、人が承認しています。");
+  });
+
   test("keeps the sentence for a design with approved: false", () => {
     expect(designLines({ ...DESIGN, approved: false }, "x")).toEqual(
       designLines(DESIGN, "x"),

@@ -23,13 +23,14 @@ import type { Design } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
 import {
+  byDocument,
   DOCUMENT_LIMITS,
   documentApproved,
   documentCap,
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import type { Requirements } from "@/server/domain/requirements";
+import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
 import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -142,12 +143,18 @@ type DocumentKit<D> = {
     nextNonce: () => string,
     redo: RedoMaterial<D> | undefined,
   ) => string;
-  /** 文書を決まった形で書くよう頼む文。 */
-  readonly reportPrompt: (retry: boolean) => string;
-  /** 結果の形。 */
+  /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。 */
+  readonly reportPrompt: (
+    retry: boolean,
+    exceeded: readonly ExceededLimit[],
+  ) => string;
+  /** 結果の形。読めなければ `content` が undefined で、上限を超えたためなら、超えた欄を `exceeded` に返す。 */
   readonly format: (deps: RunContext["deps"]) => {
     readonly jsonSchema: string;
-    readonly parse: (value: unknown) => D | undefined;
+    readonly parse: (value: unknown) => {
+      readonly content: D | undefined;
+      readonly exceeded: readonly ExceededLimit[];
+    };
   };
 };
 
@@ -158,7 +165,16 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements> = {
     deps.runRequirements.record({ ...content, ...run }),
   prompt: requirementsPrompt,
   reportPrompt: requirementsReportPrompt,
-  format: (deps) => deps.requirementsFormat,
+  format: (deps) => ({
+    jsonSchema: deps.requirementsFormat.jsonSchema,
+    parse: (value) => {
+      const reading = deps.requirementsFormat.parse(value);
+      return {
+        content: reading.kind === "read" ? reading.requirements : undefined,
+        exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
+      };
+    },
+  }),
 };
 
 const DESIGN_KIT: DocumentKit<Design> = {
@@ -168,7 +184,13 @@ const DESIGN_KIT: DocumentKit<Design> = {
     deps.runDesigns.record({ ...content, ...run }),
   prompt: designPrompt,
   reportPrompt: designReportPrompt,
-  format: (deps) => deps.designFormat,
+  format: (deps) => ({
+    jsonSchema: deps.designFormat.jsonSchema,
+    parse: (value) => ({
+      content: deps.designFormat.parse(value),
+      exceeded: [],
+    }),
+  }),
 };
 
 // 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。
@@ -222,9 +244,10 @@ export function writeDocumentBeforeImplementing(
   context: RunContext,
   document: GateDocument,
 ): Promise<void> {
-  return document === "design"
-    ? writeWith(context, DESIGN_KIT)
-    : writeWith(context, REQUIREMENTS_KIT);
+  return byDocument(document, {
+    requirements: () => writeWith(context, REQUIREMENTS_KIT),
+    design: () => writeWith(context, DESIGN_KIT),
+  });
 }
 
 async function writeWith<D>(
@@ -263,12 +286,15 @@ async function writeWith<D>(
   });
   const format = kit.format(deps);
   await session.read(kit.prompt(item, () => deps.ids.generate(), redo));
+  let exceeded: readonly ExceededLimit[] = [];
   for (const retry of [false, true]) {
     const answered = await session.answer(
-      kit.reportPrompt(retry),
+      kit.reportPrompt(retry, exceeded),
       format.jsonSchema,
     );
-    const content = format.parse(answered.structuredOutput);
+    const reading = format.parse(answered.structuredOutput);
+    const content = reading.content;
+    exceeded = reading.exceeded;
     if (content !== undefined) {
       kit.record(
         deps,

@@ -11,7 +11,7 @@ import {
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
-import type { Requirements } from "@/server/domain/requirements";
+import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
 
@@ -148,6 +148,27 @@ describe("requirementsLines", () => {
       "requirements-out-of-scope",
       "requirements-open-questions",
     ]);
+  });
+
+  test("hands the notes of a redone flow, without saying a person approved, when nobody approved", () => {
+    const text = requirementsLines(
+      { ...REQUIREMENTS, notes: ["Keep it short."] },
+      "x",
+    ).join("\n");
+
+    expect([
+      text.includes("書かれています。"),
+      text.includes("人が承認しています"),
+    ]).toEqual([true, false]);
+  });
+
+  test("says that a person approved the requirements written for the notes, when they approved", () => {
+    expect(
+      requirementsLines(
+        { ...REQUIREMENTS, approved: true, notes: ["Keep it short."] },
+        "x",
+      ).join("\n"),
+    ).toContain("満たすように書かれ、人が承認しています。");
   });
 
   test("puts the notes of a redone flow in a fence, oldest first", () => {
@@ -310,6 +331,61 @@ describe("requirementsReportPrompt", () => {
   test("does not say it for the first request", () => {
     expect(requirementsReportPrompt(false)).not.toContain(
       "前の答えは、決まった形ではありませんでした。",
+    );
+  });
+
+  test.each<[string, ExceededLimit, string]>([
+    [
+      "a summary that is too long",
+      { field: "summary", limit: 300 },
+      "要約が 300 文字を超えていました。",
+    ],
+    [
+      "a criterion that is too long",
+      { field: "acceptanceCriterion", limit: 300, position: 3 },
+      "受け入れ条件の 3 件目が 300 文字を超えていました。",
+    ],
+    [
+      "too many criteria",
+      { field: "acceptanceCriteria", limit: 20 },
+      "受け入れ条件が 20 件を超えていました。",
+    ],
+    [
+      "an out-of-scope item that is too long",
+      { field: "outOfScopeItem", limit: 300, position: 1 },
+      "対象外の 1 件目が 300 文字を超えていました。",
+    ],
+    [
+      "too many out-of-scope items",
+      { field: "outOfScope", limit: 10 },
+      "対象外が 10 件を超えていました。",
+    ],
+    [
+      "an open question that is too long",
+      { field: "openQuestion", limit: 300, position: 2 },
+      "決まっていない点の 2 件目が 300 文字を超えていました。",
+    ],
+    [
+      "too many open questions",
+      { field: "openQuestions", limit: 10 },
+      "決まっていない点が 10 件を超えていました。",
+    ],
+  ])(
+    "tells which limit the first answer exceeded (%s)",
+    (_name, exceeded, text) => {
+      expect(requirementsReportPrompt(true, [exceeded])).toContain(text);
+    },
+  );
+
+  test("asks to shorten the answer, not to cut it, after an answer over a limit", () => {
+    expect(
+      requirementsReportPrompt(true, [{ field: "summary", limit: 300 }]),
+    ).toContain("切らずに、短く言い直してください。");
+  });
+
+  test("says that an answer over a limit is not accepted, in the first request too", () => {
+    expect(requirementsReportPrompt(false)).toContain(
+      "上限を超えた答えは、受け取りません。",
     );
   });
 });

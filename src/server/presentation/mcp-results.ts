@@ -11,6 +11,7 @@ import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,
+  PRE_PR_REVIEW_FORCED_REASONS,
   PRE_PR_REVIEW_OUTCOMES,
   PRE_PR_REVIEW_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS,
@@ -157,8 +158,8 @@ export const runRecord = z.object({
     z.object({
       outcome: z.enum(PRE_PR_REVIEW_OUTCOMES),
       reason: z.enum(PRE_PR_REVIEW_REASONS).nullable(),
-      // 設定が切れていたが、変更の危険度が高だったので、対象にしたか。
-      forcedByRisk: z.boolean(),
+      // 設定が切れていたのに、対象にした理由。設定が理由なら null。
+      forcedReason: z.enum(PRE_PR_REVIEW_FORCED_REASONS).nullable(),
       costUsd: z.number(),
       // レビューした記録だけが持つ。それ以外は null。
       findingCounts: z

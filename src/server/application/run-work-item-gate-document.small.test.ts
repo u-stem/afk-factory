@@ -206,6 +206,11 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "ok" in value &&
     value.ok === true;
+  const overLimit = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "over" in value &&
+    value.over === true;
   const context: RunContext = {
     ...base,
     usage: {
@@ -232,7 +237,20 @@ function setUp(document: GateDocument, options: Options = {}) {
       requirementsFormat: {
         jsonSchema: '{"type":"object"}',
         parse: (value) =>
-          shaped(value) ? CASES.requirements.content : undefined,
+          shaped(value)
+            ? { kind: "read", requirements: CASES.requirements.content }
+            : overLimit(value)
+              ? {
+                  kind: "over_limit",
+                  exceeded: [
+                    {
+                      field: "acceptanceCriterion",
+                      limit: 300,
+                      position: 2,
+                    },
+                  ],
+                }
+              : { kind: "invalid" },
       },
       designFormat: {
         jsonSchema: '{"type":"object"}',
@@ -509,6 +527,49 @@ describe.each(GATE_DOCUMENT_NAMES)(
     });
   },
 );
+
+describe("writeDocumentBeforeImplementing for requirements over a limit", () => {
+  const OVER = { structured: { over: true } };
+  const run = (options: Options = {}) => setUp("requirements", options);
+
+  test("does not record requirements that exceed a limit, though they are in the shape", async () => {
+    const world = run({ answers: [OVER, OVER] });
+    await world.run().catch(() => undefined);
+
+    expect(world.rows().size).toBe(0);
+  });
+
+  test("says in the second request which limit the first answer exceeded", async () => {
+    const world = run({ answers: [OVER, { structured: { ok: true } }] });
+
+    await world.run();
+
+    expect(world.prompts.at(-1)).toContain(
+      "前の答えは、上限を超えていたので、受け取りませんでした。受け入れ条件の 2 件目が 300 文字を超えていました。",
+    );
+  });
+
+  test("records the requirements of the second answer when they fit", async () => {
+    const world = run({ answers: [OVER, { structured: { ok: true } }] });
+
+    await world.run();
+
+    expect(world.rows().get("run-1")?.summary).toBe(CASES.requirements.summary);
+  });
+
+  test("fails with no_requirements when both answers exceed a limit", async () => {
+    const world = run({ answers: [OVER, OVER] });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "no_requirements",
+        "the agent wrote no valid requirements",
+      ),
+    );
+  });
+});
 
 describe.each(GATE_DOCUMENT_NAMES)("holdForReview for the %s", (document) => {
   const found = CASES[document];

@@ -689,7 +689,10 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
-    requirementsFormat: { jsonSchema: "{}", parse: () => undefined },
+    requirementsFormat: {
+      jsonSchema: "{}",
+      parse: () => ({ kind: "invalid" }),
+    },
     designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,

@@ -498,7 +498,10 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
-    requirementsFormat: { jsonSchema: "{}", parse: () => undefined },
+    requirementsFormat: {
+      jsonSchema: "{}",
+      parse: () => ({ kind: "invalid" }),
+    },
     designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
     // この項目の流れは、レビューを使わない。

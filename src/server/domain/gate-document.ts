@@ -53,6 +53,26 @@ export const GATE_DOCUMENTS = {
 /** 確認の対象の文書の名前。 */
 export type GateDocument = keyof typeof GATE_DOCUMENTS;
 
+/**
+ * 文書ごとの処理から、文書に合うものを選んで呼ぶ。
+ *
+ * 全部の文書の分を書かないと、型が通らない。文書が増えると、この関数の型が通らなくなり、呼び出しをすべて見直せる。
+ * 増えた文書が、別の文書の処理へ黙って落ちないため。
+ *
+ * @param document 文書の名前。
+ * @param cases 文書ごとの処理。
+ * @returns 選んだ処理の結果。
+ */
+export function byDocument<Requirements, Design>(
+  document: GateDocument,
+  cases: {
+    readonly requirements: () => Requirements;
+    readonly design: () => Design;
+  },
+): Requirements | Design {
+  return cases[document]();
+}
+
 /** 確認の対象の文書の名前の並び。 */
 export const GATE_DOCUMENT_NAMES = [
   "requirements",

@@ -188,15 +188,41 @@ describe("isRequirementsSchema", () => {
   });
 });
 
+describe("requirementsOutput for the title of an item", () => {
+  test("is about the delivery date for the item at the requirements gate", () => {
+    expect(requirementsOutput(REQUIREMENTS_GATE_TITLE).summary).toContain(
+      "配達の予定日",
+    );
+  });
+
+  test("is about the sort by price for another title", () => {
+    expect(
+      requirementsOutput("商品の一覧を、価格の順に並べ替えられるようにする")
+        .summary,
+    ).toContain("価格の安い順");
+  });
+
+  test("is read by the server for the delivery date as well", () => {
+    expect(
+      REQUIREMENTS_FORMAT.parse(requirementsOutput(REQUIREMENTS_GATE_TITLE))
+        .kind,
+    ).toBe("read");
+  });
+});
+
 describe("requirementsOutput", () => {
   test("is requirements that the server reads, with a point that is not decided", () => {
-    const requirements = REQUIREMENTS_FORMAT.parse(requirementsOutput());
+    const reading = REQUIREMENTS_FORMAT.parse(requirementsOutput());
 
-    expect([
-      requirements?.acceptanceCriteria.length,
-      requirements?.outOfScope.length,
-      requirements?.openQuestions.length,
-    ]).toEqual([4, 2, 1]);
+    expect(
+      reading.kind === "read"
+        ? [
+            reading.requirements.acceptanceCriteria.length,
+            reading.requirements.outOfScope.length,
+            reading.requirements.openQuestions.length,
+          ]
+        : reading.kind,
+    ).toEqual([4, 2, 1]);
   });
 });
 

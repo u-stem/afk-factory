@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { DESIGN_LIMITS } from "@/server/domain/design";
 import { STAGE_PARTS } from "@/server/domain/flow-pattern";
 import {
+  byDocument,
   DOCUMENT_LIMITS,
   documentApproved,
   documentCap,
@@ -13,6 +14,25 @@ import {
   validateRedoNote,
 } from "@/server/domain/gate-document";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
+
+describe("byDocument", () => {
+  test.each(GATE_DOCUMENT_NAMES)("calls only the case of %s", (document) => {
+    const called: string[] = [];
+
+    byDocument(document, {
+      requirements: () => called.push("requirements"),
+      design: () => called.push("design"),
+    });
+
+    expect(called).toEqual([document]);
+  });
+
+  test("returns what the case returns", () => {
+    expect(
+      byDocument("design", { requirements: () => 1, design: () => "two" }),
+    ).toBe("two");
+  });
+});
 
 describe("documentCap", () => {
   const PLENTY = { budgetUsd: 100, timeMs: 100 * 60_000 };

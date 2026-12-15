@@ -19,7 +19,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
-import { GATE_DOCUMENTS } from "@/server/domain/gate-document";
+import { byDocument, GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import type { Result } from "@/server/domain/validation";
 import {
   FINISHED_WORK_ITEM_STATUSES,
@@ -185,27 +185,28 @@ export function recordStatusChange(
       approvedAt: change.at,
       approvedDigest: change.approval.digest,
     };
-    if (change.approval.document === "design") {
-      tx.update(runDesigns)
-        .set(approved)
-        .where(
-          and(
-            eq(runDesigns.runId, change.runId),
-            isNull(runDesigns.approvedDigest),
-          ),
-        )
-        .run();
-    } else {
-      tx.update(runRequirements)
-        .set(approved)
-        .where(
-          and(
-            eq(runRequirements.runId, change.runId),
-            isNull(runRequirements.approvedDigest),
-          ),
-        )
-        .run();
-    }
+    const runId = change.runId;
+    byDocument(change.approval.document, {
+      requirements: () =>
+        tx
+          .update(runRequirements)
+          .set(approved)
+          .where(
+            and(
+              eq(runRequirements.runId, runId),
+              isNull(runRequirements.approvedDigest),
+            ),
+          )
+          .run(),
+      design: () =>
+        tx
+          .update(runDesigns)
+          .set(approved)
+          .where(
+            and(eq(runDesigns.runId, runId), isNull(runDesigns.approvedDigest)),
+          )
+          .run(),
+    });
   }
   // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
   if (change.withdrawRequests === true) {
@@ -927,28 +928,30 @@ export function createSqliteWorkItemRepository(
             .get();
           if (gate === undefined) return false;
           // 人がもう承認した文書は、やり直させない。承認は、文書の行に、1回だけ書く。
-          const approved =
-            document === "design"
-              ? tx
-                  .select({ runId: runDesigns.runId })
-                  .from(runDesigns)
-                  .where(
-                    and(
-                      eq(runDesigns.runId, previousRunId),
-                      isNotNull(runDesigns.approvedDigest),
-                    ),
-                  )
-                  .get()
-              : tx
-                  .select({ runId: runRequirements.runId })
-                  .from(runRequirements)
-                  .where(
-                    and(
-                      eq(runRequirements.runId, previousRunId),
-                      isNotNull(runRequirements.approvedDigest),
-                    ),
-                  )
-                  .get();
+          const approved = byDocument(document, {
+            requirements: () =>
+              tx
+                .select({ runId: runRequirements.runId })
+                .from(runRequirements)
+                .where(
+                  and(
+                    eq(runRequirements.runId, previousRunId),
+                    isNotNull(runRequirements.approvedDigest),
+                  ),
+                )
+                .get(),
+            design: () =>
+              tx
+                .select({ runId: runDesigns.runId })
+                .from(runDesigns)
+                .where(
+                  and(
+                    eq(runDesigns.runId, previousRunId),
+                    isNotNull(runDesigns.approvedDigest),
+                  ),
+                )
+                .get(),
+          });
           if (approved !== undefined) return false;
           // 止めた時刻(`pausedAt`)は残す。中止と同じ。
           tx.update(runs)
@@ -968,11 +971,10 @@ export function createSqliteWorkItemRepository(
             note,
             createdAt: change.at,
           };
-          if (document === "design") {
-            tx.insert(designRedos).values(redo).run();
-          } else {
-            tx.insert(requirementsRedos).values(redo).run();
-          }
+          byDocument(document, {
+            requirements: () => tx.insert(requirementsRedos).values(redo).run(),
+            design: () => tx.insert(designRedos).values(redo).run(),
+          });
           recordStatusChange(tx, run.workItemId, "paused", "paused", change);
           return true;
         },

@@ -322,7 +322,7 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
  * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
- * `requirements` は、実装の前に、要件を書くセッションか。要件を頼まれたら、見本の要件(`requirementsOutput`)を返す。
+ * `requirements` は、実装の前に、要件を書くセッションか。要件を頼まれたら、項目の題に合う見本の要件(`requirementsOutput`)を返す。
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
  * `designRedo` は、設計のやり直しのセッションか。設計を頼まれたら、書き直した見本の設計(`redoneDesignOutput`)を返す。
  */
@@ -1118,7 +1118,7 @@ function structuredAnswer(
   const schema = call.jsonSchema;
   if (schema === null) return { value: null, viaTool: false };
   if (isRequirementsSchema(schema)) {
-    return { value: requirementsOutput(), viaTool: false };
+    return { value: requirementsOutput(session.title), viaTool: false };
   }
   if (isDesignSchema(schema)) {
     return {
