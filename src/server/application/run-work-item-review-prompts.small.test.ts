@@ -318,7 +318,7 @@ describe("reviewExecutePrompt", () => {
     expect(
       executePrompt({ checks: [KNIP_CHECK, { name: "a\nb", run: "bun" }] }),
     ).toContain(
-      "設定にある検証のうち、ほか 1 件は、改行か制御文字を含むか、長すぎる(名前は 100 字、コマンドは 1000 字まで)か、件数の上限(20 件)を超えるので、渡していません。",
+      "設定にある検証のうち、ほか 1 件は、改行か制御文字を含むか、長すぎる(名前は 100 字、コマンドは 1000 字まで)か、件数の上限(20 件)を超えるので、渡していません。渡さなかった検証があったことは、報告に書いてください。",
     );
   });
 
@@ -331,10 +331,27 @@ describe("reviewExecutePrompt", () => {
     expect(executePrompt({ checks: many })).not.toContain("check-20:");
   });
 
-  test("adds nothing when every check is withheld", () => {
-    expect(executePrompt({ checks: [{ name: "a\nb", run: "bun test" }] })).toBe(
-      executePrompt(),
+  test("says how many checks it did not give when it withheld every one", () => {
+    expect(
+      executePrompt({
+        checks: [
+          { name: "a\nb", run: "bun test" },
+          { name: "c", run: "d".repeat(1001) },
+        ],
+      }),
+    ).toEndWith(
+      "設定には、検証のコマンドが 2 件ありますが、改行か制御文字を含むか、長すぎる(名前は 100 字、コマンドは 1000 字まで)ので、渡していません。渡さなかった検証があったことは、報告に書いてください。",
     );
+  });
+
+  test("does not open a fence when it withheld every check", () => {
+    expect(
+      executePrompt({ checks: [{ name: "a\nb", run: "bun test" }] }),
+    ).not.toContain("<repository-checks-");
+  });
+
+  test("adds nothing when the configuration has no check", () => {
+    expect(executePrompt({ checks: [] })).toBe(executePrompt());
   });
 
   test("draws a new fence value when a command holds the first one", () => {
