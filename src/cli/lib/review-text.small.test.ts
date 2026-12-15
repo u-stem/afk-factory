@@ -69,6 +69,7 @@ const PRE: Run["prePrReviews"][number] = {
   report: REPORT,
   costUsd: 0.5,
   activeMs: 1000,
+  forcedByRisk: false,
   createdAt: "2026-12-04T09:10:00.000Z",
 };
 

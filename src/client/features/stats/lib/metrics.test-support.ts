@@ -57,6 +57,7 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
       tooling_config: NO_PULL_REQUESTS,
       dependencies: NO_PULL_REQUESTS,
       deploy_config: NO_PULL_REQUESTS,
+      infra_config: NO_PULL_REQUESTS,
       migrations: NO_PULL_REQUESTS,
       protected_paths: NO_PULL_REQUESTS,
       ci_files: NO_PULL_REQUESTS,

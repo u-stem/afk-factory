@@ -261,10 +261,11 @@ function toRunResult(run: ListedRun) {
             activeMs: run.design.activeMs,
             approved: designApproved(run.design),
           },
-    // PR 前のレビューの、結果と理由の語、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
+    // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,
       reason: review.reason,
+      forcedByRisk: review.forcedByRisk,
       costUsd: review.costUsd,
       findingCounts:
         review.report === null ? null : findingCountsOf(review.report),

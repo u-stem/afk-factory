@@ -1948,6 +1948,7 @@
 | `cost_usd`           | real    | NOT NULL。このレビューが使った金額（米ドル）。見送った行は 0                                    |
 | `active_ms`          | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
 | `outside_read_count` | integer | NOT NULL。作業のフォルダの外を読んだ数。数えなかった行は 0                                      |
+| `forced_by_risk`     | integer | NOT NULL。既定は false。設定が切れていて、変更の危険度が高だったので、対象にしたか              |
 | `created_at`         | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
 
 - PR 前のレビュー（[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」）の記録を持つ
@@ -1960,6 +1961,11 @@
     - 前のコミットの行は、残す
   - 先頭の `run_id` が外部キーの子の列を兼ねる
     - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
+- `forced_by_risk` は、設定が切れていたのに、危険度が高で行ったかを残す
+  - 設定は、あとから変えられるので、実行や設定の今の値からは、決められない
+  - 設定が入っていたときは、危険度が高くても false である
+  - 見送りと失敗の行も、対象にしたなら true である
+  - この列を足す前の行は、false である
 - `outcome` と `reason` の値は、domain が決める
   - 値の定数は、`src/server/domain/pre-pr-review.ts` である
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）

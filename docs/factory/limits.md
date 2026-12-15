@@ -801,6 +801,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 値の SSOT は `src/server/domain/pre-pr-review.ts` の `PRE_PR_REVIEW_LIMITS` である
 - 上限は設定にしない
   - 入れるか切るかだけを、利用者が決める（`prePrReview`）
+  - 切れていても、危険度が高なら行う
+    - 上限は、同じである
   - 1回のレビューの費用を、利用者の設定に任せないため
 - 実行の金額と時間には、数える
   - レビューの費用は、実行の合計（`runs.cost_usd` と `runs.active_ms`）に含まれる

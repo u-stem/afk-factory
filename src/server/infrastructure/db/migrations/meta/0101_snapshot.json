@@ -1,149 +1,9 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a58bd560-8ea2-4611-9afb-00ef1558dcea",
+  "id": "53f54919-1b6d-4bee-b06d-895c1465e866",
   "prevId": "5a39deaa-d617-44f7-a437-0860697d5e0e",
   "tables": {
-    "audit_proposal_sightings": {
-      "name": "audit_proposal_sightings",
-      "columns": {
-        "work_item_id": {
-          "name": "work_item_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "finding_index": {
-          "name": "finding_index",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "proposal_number": {
-          "name": "proposal_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "severity": {
-          "name": "severity",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "fix_target": {
-          "name": "fix_target",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "audit_proposal_sightings_proposal_number_idx": {
-          "name": "audit_proposal_sightings_proposal_number_idx",
-          "columns": [
-            "proposal_number"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "audit_proposal_sightings_work_item_id_work_items_id_fk": {
-          "name": "audit_proposal_sightings_work_item_id_work_items_id_fk",
-          "tableFrom": "audit_proposal_sightings",
-          "tableTo": "work_items",
-          "columnsFrom": [
-            "work_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "audit_proposal_sightings_proposal_number_audit_proposals_number_fk": {
-          "name": "audit_proposal_sightings_proposal_number_audit_proposals_number_fk",
-          "tableFrom": "audit_proposal_sightings",
-          "tableTo": "audit_proposals",
-          "columnsFrom": [
-            "proposal_number"
-          ],
-          "columnsTo": [
-            "number"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "audit_proposal_sightings_work_item_id_finding_index_pk": {
-          "columns": [
-            "work_item_id",
-            "finding_index"
-          ],
-          "name": "audit_proposal_sightings_work_item_id_finding_index_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "audit_proposals": {
-      "name": "audit_proposals",
-      "columns": {
-        "number": {
-          "name": "number",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "stage": {
-          "name": "stage",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "treatment": {
-          "name": "treatment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "audits": {
       "name": "audits",
       "columns": {
@@ -174,14 +34,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "unreadable_proposal_count": {
-          "name": "unreadable_proposal_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
         }
       },
       "indexes": {
@@ -1662,6 +1514,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "forced_by_risk": {
+          "name": "forced_by_risk",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "created_at": {
           "name": "created_at",

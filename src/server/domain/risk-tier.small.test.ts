@@ -51,6 +51,7 @@ describe("assessRisk", () => {
     ["dependencies"],
     ["ci_files"],
     ["deploy_config"],
+    ["infra_config"],
     ["agent_instructions"],
     ["claude_settings"],
     ["mcp_config"],

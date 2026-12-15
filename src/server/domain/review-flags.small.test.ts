@@ -140,6 +140,11 @@ describe("reviewFlags", () => {
     ["docker-compose.override.yaml"],
     ["compose.yml"],
     ["compose.yaml"],
+    ["wrangler.toml"],
+    ["apps/edge/wrangler.jsonc"],
+    ["firebase.json"],
+    ["services/api/app.yaml"],
+    ["serverless.yml"],
   ])("flags a deploy file: %s", (path) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
       {
@@ -150,18 +155,45 @@ describe("reviewFlags", () => {
     ]);
   });
 
-  test.each([["db/migrations/0001_init.sql"], ["migrations/0002.sql"]])(
-    "flags a migration: %s",
-    (path) => {
-      expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
-        {
-          kind: "migrations",
-          reason: "DB の migration を変えた",
-          paths: [path],
-        },
-      ]);
-    },
-  );
+  test.each([
+    ["db/migrations/0001_init.sql"],
+    ["migrations/0002.sql"],
+    ["prisma/schema.prisma"],
+    ["packages/db/schema.prisma"],
+    ["prisma/migrations/20240101_init/migration.sql"],
+    ["drizzle/0000_init.sql"],
+    ["db/migrate/20240101_create_users.rb"],
+    ["alembic/versions/abc_add_column.py"],
+  ])("flags a migration or a schema definition: %s", (path) => {
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
+      {
+        kind: "migrations",
+        reason: "DB の migration かスキーマの定義を変えた",
+        paths: [path],
+      },
+    ]);
+  });
+
+  test.each([
+    ["main.tf"],
+    ["infra/prod/vars.tfvars"],
+    [".terraform.lock.hcl"],
+    ["charts/api/Chart.yaml"],
+    ["charts/api/values.yaml"],
+    ["charts/api/values-prod.yaml"],
+    ["deploy/kustomization.yaml"],
+    ["k8s/deployment.yaml"],
+    ["deploy/kubernetes/service.yaml"],
+    ["ops/helm/templates/ingress.yaml"],
+  ])("flags an infrastructure definition: %s", (path) => {
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
+      {
+        kind: "infra_config",
+        reason: "インフラの定義（Terraform、Helm、Kubernetes など）を変えた",
+        paths: [path],
+      },
+    ]);
+  });
 
   test.each([
     ["my-package.json"],
@@ -170,6 +202,12 @@ describe("reviewFlags", () => {
     ["MyDockerfile"],
     ["xcompose.yml"],
     ["src/migrations.ts"],
+    ["src/main.tf.ts"],
+    ["docs/k8s-notes.md"],
+    ["src/helmet.ts"],
+    ["myvalues.yaml"],
+    ["src/db/schema.ts"],
+    ["my-firebase.json"],
   ])("does not flag a lookalike path: %s", (path) => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([]);
   });
@@ -189,6 +227,7 @@ describe("reviewFlags", () => {
     ["package.json", "dependencies"],
     ["Dockerfile", "deploy_config"],
     ["db/migrations/0001.sql", "migrations"],
+    ["main.tf", "infra_config"],
   ])("gives the stable kind to a changed file (%s)", (path, kind) => {
     expect(
       reviewFlags([modified(path)], [], [], NO_CLOSING).map(
@@ -208,7 +247,7 @@ describe("reviewFlags", () => {
   test("gives the protected_paths kind to a protected path", () => {
     expect(
       reviewFlags(
-        [modified("infra/main.tf")],
+        [modified("infra/main.ts")],
         ["infra/**"],
         [],
         NO_CLOSING,
@@ -234,13 +273,13 @@ describe("reviewFlags", () => {
   });
 
   test("flags a path in protectedPaths", () => {
-    const changes = [modified("infra/prod/main.tf")];
+    const changes = [modified("infra/prod/main.ts")];
 
     expect(reviewFlags(changes, ["infra/**"], [], NO_CLOSING)).toEqual([
       {
         kind: "protected_paths",
         reason: "protectedPaths に書いたパスを変えた",
-        paths: ["infra/prod/main.tf"],
+        paths: ["infra/prod/main.ts"],
       },
     ]);
   });

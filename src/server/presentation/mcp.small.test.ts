@@ -1902,6 +1902,7 @@ describe("tools/call: results", () => {
       costUsd: 0.75,
       activeMs: 4000,
       outsideReadCount: 0,
+      forcedByRisk: false,
       createdAt: STARTED_AT,
     } as const;
     const SKIPPED = {
@@ -1913,6 +1914,7 @@ describe("tools/call: results", () => {
       costUsd: 0,
       activeMs: 0,
       outsideReadCount: 0,
+      forcedByRisk: false,
       createdAt: STARTED_AT,
     } as const;
 
@@ -1941,6 +1943,25 @@ describe("tools/call: results", () => {
             },
           ],
         },
+      ]);
+    });
+
+    test("returns whether the risk made the change a target", async () => {
+      const result = await callTool(
+        fakeUseCases({
+          listRuns: () => [
+            {
+              ...FAILED_RUN,
+              prePrReviews: [{ ...SKIPPED, forcedByRisk: true }],
+            },
+          ],
+        }).useCases,
+        "get_work_item",
+        { id: ID },
+      );
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { prePrReviews: [{ forcedByRisk: true }] },
       ]);
     });
 

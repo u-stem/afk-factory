@@ -1271,6 +1271,7 @@ describe("computeMetrics by the flags of the change", () => {
       "tooling_config",
       "dependencies",
       "deploy_config",
+      "infra_config",
       "migrations",
       "protected_paths",
       "ci_files",
@@ -1303,7 +1304,7 @@ describe("computeMetrics by the flags of the change", () => {
 
     expect(
       Object.values(byFlagKind).map((group) => group.pullRequestCount),
-    ).toEqual(Array.from({ length: 13 }, () => 0));
+    ).toEqual(Array.from({ length: 14 }, () => 0));
   });
 });
 
