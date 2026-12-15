@@ -174,7 +174,7 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// 追加のダイアログの「実装の前に」の、チェックボックスを入れる。名前を押して入れ、流れの線が替わるのが終わるまで待つ。
+// 追加のダイアログの「流れ」の、チェックボックスを入れる。名前を押して入れ、人の承認の出入りが終わるまで待つ。
 async function checkBeforeImplementation(
   view: Bun.WebView,
   labels: readonly string[],
@@ -206,6 +206,14 @@ async function openCausePicker(
   view: Bun.WebView,
   triggerText = "なし",
 ): Promise<void> {
+  // 流れの欄が高いので、低い画面では、欄が本文の下にはみ出す。先に、欄を見える位置へ運ぶ。
+  await view.evaluate(`(() => {
+    [...document.querySelectorAll('[role="dialog"] [role="combobox"]')]
+      .find((element) => (element.textContent ?? "").includes(${JSON.stringify(triggerText)}))
+      ?.scrollIntoView({ block: "center", behavior: "instant" });
+    return true;
+  })()`);
+  await Bun.sleep(300);
   await clickWithText(view, '[role="dialog"] [role="combobox"]', triggerText);
   // 候補は、開くたびに API から読む。行が出るまで待つ。時間内に出なければ、一覧が読めていない。
   const loaded = await view.evaluate(`Promise.race([

@@ -4,6 +4,9 @@ import { ADDABLE_KINDS as SERVER_ADDABLE_KINDS } from "@/server/domain/work-item
 import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   ADDABLE_KINDS,
+  ATTRIBUTE_LABELS,
+  FIELD_LABELS,
+  FLOW_FIELD_LABEL,
   isWorkItemKind,
   KIND_LABELS,
   PRE_IMPLEMENTATION_LABELS,
@@ -91,5 +94,19 @@ describe("PRE_IMPLEMENTATION_LABELS", () => {
       requirements: "要件を決める",
       design: "設計を書く",
     });
+  });
+});
+
+describe("the labels of the pattern", () => {
+  test("names the field of the dialogs after the whole flow", () => {
+    expect(FLOW_FIELD_LABEL).toBe("流れ");
+  });
+
+  test("keeps the words of the errors of afkctl for the chosen documents", () => {
+    expect(FIELD_LABELS.pattern).toBe("実装の前に");
+  });
+
+  test("keeps the words of the attribute for the chosen documents", () => {
+    expect(ATTRIBUTE_LABELS.pattern).toBe("実装の前に");
   });
 });

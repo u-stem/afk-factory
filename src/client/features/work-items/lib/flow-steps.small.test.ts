@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  flowStepsOf,
-  flowTextOf,
-} from "@/client/features/work-items/lib/flow-steps";
+import { flowStepsOf } from "@/client/features/work-items/lib/flow-steps";
 import { runStagesOf } from "@/client/features/work-items/lib/run-stages";
 import { FLOW_PATTERN_GATES } from "@/shared/flow-pattern";
 
@@ -106,13 +103,5 @@ describe("flowStepsOf", () => {
     );
 
     expect(new Set(ids).size).toBe(ids.length);
-  });
-});
-
-describe("flowTextOf", () => {
-  test("joins the labels in the order of the flow", () => {
-    expect(flowTextOf(flowStepsOf("feature", "design_first"))).toBe(
-      "準備、設計、人の承認、実装、検証、PR、人の確認、マージ後の CI",
-    );
   });
 });

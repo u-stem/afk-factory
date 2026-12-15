@@ -10,9 +10,8 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { CausePicker } from "@/client/features/work-items/components/cause-picker";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
+import { FlowList } from "@/client/features/work-items/components/flow-list";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
-import { PatternFlow } from "@/client/features/work-items/components/pattern-flow";
-import { PatternPicker } from "@/client/features/work-items/components/pattern-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
@@ -28,10 +27,7 @@ import {
   showsCauseField,
 } from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
-import {
-  shownPatternOf,
-  showsPatternField,
-} from "@/client/features/work-items/lib/work-item-pattern";
+import { showsPatternField } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   repositoriesOf,
@@ -41,7 +37,7 @@ import { isComposing } from "@/client/lib/keyboard";
 import type { TextPart } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 import type { FlowPattern } from "@/shared/flow-pattern";
-import { FIELD_LABELS } from "@/shared/work-item-labels";
+import { FIELD_LABELS, FLOW_FIELD_LABEL } from "@/shared/work-item-labels";
 
 // 広い幅の2つの欄。左は書く幅を保ち、右は種別の選択欄が折り返さずに収まる幅にする。
 // 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
@@ -58,7 +54,7 @@ const DESCRIPTION_AREA =
 const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
 
 /**
- * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、パターン、原因の項目、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、流れ(パターン)、原因の項目、説明と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
  * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明、右にそれ以外の欄を置く。
  * 並びの順(Tab の順、エラーのある最初の欄へ移す順)は、どの幅でも、上の順のままにする。欄の置き場は、格子の置き場(`col-start`、`row-start`)で決め、並べ替えない。
@@ -154,7 +150,6 @@ export function WorkItemFields({
     kindLabel: `${id}-kind`,
     kindNote: `${id}-kind-note`,
     patternLabel: `${id}-pattern`,
-    patternFlow: `${id}-pattern-flow`,
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
@@ -189,13 +184,6 @@ export function WorkItemFields({
   const showsPattern =
     (showsPatternField(values.kind) && !patternLocked) ||
     errors.fields.pattern !== undefined;
-  // 流れは、選べるパターンが2つ以上の種別にだけ出す。描くかと、選ぶ欄の説明に結ぶかは、この1つの値で決める。
-  const showsFlow = showsPatternField(values.kind);
-  // パターンの欄は、流れを選ぶ欄の説明として結ぶ。エラーの文とは、両方を結ぶ。
-  const patternDescribedBy =
-    [showsFlow ? ids.patternFlow : undefined, describedBy("pattern")]
-      .filter((value) => value !== undefined)
-      .join(" ") || undefined;
   const showsCause =
     showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
 
@@ -364,9 +352,9 @@ export function WorkItemFields({
                   id={ids.patternLabel}
                   className="text-sm leading-none font-medium"
                 >
-                  {FIELD_LABELS.pattern}
+                  {FLOW_FIELD_LABEL}
                 </span>
-                <PatternPicker
+                <FlowList
                   ref={(group) => {
                     elements.pattern = group;
                   }}
@@ -374,16 +362,9 @@ export function WorkItemFields({
                   value={values.pattern}
                   onChange={onPatternChange}
                   labelledBy={ids.patternLabel}
-                  describedBy={patternDescribedBy}
+                  describedBy={describedBy("pattern")}
                   invalid={errors.fields.pattern !== undefined}
                 />
-                {showsFlow && (
-                  <PatternFlow
-                    kind={values.kind}
-                    pattern={shownPatternOf(values.kind, values.pattern)}
-                    id={ids.patternFlow}
-                  />
-                )}
               </div>
               <FieldError
                 key={session}

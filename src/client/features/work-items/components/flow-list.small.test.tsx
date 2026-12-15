@@ -1,0 +1,224 @@
+import { describe, expect, test } from "bun:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { FlowList } from "@/client/features/work-items/components/flow-list";
+import type { FlowPattern } from "@/shared/flow-pattern";
+
+function render(
+  value: FlowPattern | null,
+  options: { readonly invalid?: boolean; readonly describedBy?: string } = {},
+): string {
+  return renderToStaticMarkup(
+    <FlowList
+      ref={() => {}}
+      kind="feature"
+      value={value}
+      onChange={() => {}}
+      labelledBy="label"
+      describedBy={options.describedBy}
+      invalid={options.invalid ?? false}
+    />,
+  );
+}
+
+// チェックボックス(role="checkbox" のボタン)の開きタグを、順に取り出す。
+function checkboxTagsOf(html: string): readonly string[] {
+  return html.match(/<button\b[^>]*role="checkbox"[^>]*>/g) ?? [];
+}
+
+function checkedOf(html: string): readonly string[] {
+  return checkboxTagsOf(html).map(
+    (tag) => /aria-checked="([^"]*)"/.exec(tag)?.[1] ?? "",
+  );
+}
+
+// 行(li)の中身を、順に取り出す。行の中に行はない。
+function rowsOf(html: string): readonly string[] {
+  return [...html.matchAll(/<li\b[^>]*>(.*?)<\/li>/g)].map(
+    (match) => match[1] ?? "",
+  );
+}
+
+function textOf(fragment: string): string {
+  return fragment.replace(/<[^>]*>/g, "");
+}
+
+describe("FlowList", () => {
+  test("groups the list under the label of the field", () => {
+    expect(render(null)).toMatch(
+      /<div\b[^>]*role="group"[^>]*aria-labelledby="label"/,
+    );
+  });
+
+  test("describes the group by what the caller passes", () => {
+    expect(render(null, { describedBy: "flow error" })).toContain(
+      'aria-describedby="flow error"',
+    );
+  });
+
+  test("lists the flow as an ordered list", () => {
+    expect(render(null)).toContain("<ol");
+  });
+
+  test("has one row for each stage, with the two choices in their places", () => {
+    expect(rowsOf(render(null)).map(textOf)).toEqual([
+      "準備",
+      "要件を決める",
+      "設計を書く",
+      "実装",
+      "検証",
+      "PR",
+      "人の確認",
+      "マージ後の CI",
+    ]);
+  });
+
+  test("keeps the same rows whatever is chosen so that the height does not change", () => {
+    expect(
+      rowsOf(render("requirements_design_first")).map((row) =>
+        textOf(row).replace("人の承認", ""),
+      ),
+    ).toEqual(rowsOf(render(null)).map(textOf));
+  });
+
+  test("puts each box in the row of its own", () => {
+    expect(
+      rowsOf(render(null)).filter((row) => row.includes('role="checkbox"')),
+    ).toHaveLength(2);
+  });
+
+  test("puts the requirements first and the design second", () => {
+    expect(
+      [...render(null).matchAll(/<label\b[^>]*>(.*?)<\/label>/g)].map(
+        (match) => match[1],
+      ),
+    ).toEqual(["要件を決める", "設計を書く"]);
+  });
+
+  test("leaves both boxes unchecked for the default pattern", () => {
+    expect(checkedOf(render(null))).toEqual(["false", "false"]);
+  });
+
+  test.each<[FlowPattern, readonly string[]]>([
+    ["requirements_first", ["true", "false"]],
+    ["design_first", ["false", "true"]],
+    ["requirements_design_first", ["true", "true"]],
+    ["implementation", ["false", "false"]],
+  ])("checks the boxes of the pattern %s", (pattern, checked) => {
+    expect(checkedOf(render(pattern))).toEqual(checked);
+  });
+
+  test("gives each box a label of its own that points at it", () => {
+    const html = render(null);
+    const ids = checkboxTagsOf(html).map(
+      (tag) => /\sid="([^"]*)"/.exec(tag)?.[1],
+    );
+    const targets = [...html.matchAll(/<label\b[^>]*for="([^"]*)"/g)].map(
+      (match) => match[1],
+    );
+
+    expect(targets).toEqual(ids);
+  });
+
+  test("lets the label take the whole row", () => {
+    expect(render(null)).toContain("after:absolute after:inset-0");
+  });
+
+  test("marks the boxes invalid when the field has an error", () => {
+    expect(
+      checkboxTagsOf(render(null, { invalid: true })).every((tag) =>
+        tag.includes('aria-invalid="true"'),
+      ),
+    ).toBe(true);
+  });
+
+  test("marks no box invalid when the field has no error", () => {
+    expect(
+      checkboxTagsOf(render(null)).some((tag) => /\saria-invalid="/.test(tag)),
+    ).toBe(false);
+  });
+});
+
+describe("the rows that are skipped", () => {
+  test("mutes the name of a box that is not checked", () => {
+    expect(render(null)).toMatch(
+      /<label\b[^>]*text-muted-foreground[^>]*>要件を決める/,
+    );
+  });
+
+  test("does not mute the name of a box that is checked", () => {
+    expect(render("requirements_first")).not.toMatch(
+      /<label\b[^>]*text-muted-foreground[^>]*>要件を決める/,
+    );
+  });
+
+  test("shows no approval for the pattern without a document", () => {
+    expect(render(null)).not.toContain("人の承認");
+  });
+
+  test("shows the approval only after the box that is checked", () => {
+    expect(
+      rowsOf(render("design_first")).map((row) => row.includes("人の承認")),
+    ).toEqual([false, false, true, false, false, false, false, false]);
+  });
+
+  test("shows an approval after each box when both are checked", () => {
+    expect(render("requirements_design_first").match(/人の承認/g)).toHaveLength(
+      2,
+    );
+  });
+});
+
+describe("the arrow and the approval", () => {
+  test("puts an arrow before the approval", () => {
+    expect(render("design_first")).toMatch(
+      /lucide-arrow-right[^>]*>(?:<[^>]*>)*<\/svg>人の承認/,
+    );
+  });
+
+  test("puts no mark before the confirmation, so that the names share one edge", () => {
+    expect(
+      rowsOf(render(null)).find((row) => row.includes("人の確認")),
+    ).toMatch(/>人の確認<\/span>$/);
+  });
+
+  test("uses no icon but the arrow and the check", () => {
+    expect(
+      (
+        render("requirements_design_first").match(/lucide-[a-z-]+/g) ?? []
+      ).every(
+        (name) => name === "lucide-arrow-right" || name === "lucide-check",
+      ),
+    ).toBe(true);
+  });
+
+  test("keeps the icons out of the reading order", () => {
+    expect(
+      (render("requirements_design_first").match(/<svg\b[^>]*>/g) ?? []).every(
+        (tag) => tag.includes('aria-hidden="true"'),
+      ),
+    ).toBe(true);
+  });
+
+  test("ties the approval to the box as its description", () => {
+    const html = render("design_first");
+    const describedBy = /<button\b[^>]*aria-describedby="([^"]*)"/.exec(
+      html,
+    )?.[1];
+
+    expect(html).toContain(`<span id="${describedBy}"`);
+  });
+
+  test("gives a box that is not checked no description", () => {
+    expect(
+      checkboxTagsOf(render(null)).some((tag) =>
+        tag.includes("aria-describedby"),
+      ),
+    ).toBe(false);
+  });
+
+  test("leaves no status region, since the list itself says the flow", () => {
+    expect(render("design_first")).not.toContain('role="status"');
+  });
+});
