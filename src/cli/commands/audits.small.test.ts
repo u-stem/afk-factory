@@ -73,6 +73,22 @@ describe("afkctl audits", () => {
     );
   });
 
+  test("reads a number with a leading zero as the number, like an item", async () => {
+    const result = await cli(["audits", "03"], {
+      "GET /api/audit-proposals": json(auditProposals()),
+    });
+
+    expect(result.stdout.split("\n")[0]).toBe("#3  レビューに差分を渡す");
+  });
+
+  test("exits with 1 for zero, which no proposal has", async () => {
+    const result = await cli(["audits", "0"], {
+      "GET /api/audit-proposals": json(auditProposals()),
+    });
+
+    expect(result.code).toBe(1);
+  });
+
   test("sends the dates when it shows the evidence", async () => {
     const result = await cli(["audits", "3", "--since", "2026-12-01"], {
       "GET /api/audit-proposals?since=2026-12-01": json(auditProposals()),
@@ -98,15 +114,14 @@ describe("afkctl audits", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 提案 #9 は、この期間に見つかりません。\n  afkctl audits で、この期間の提案の番号を確かめてください。\n",
+      "afkctl: 案 #9 は、この期間に見つかりません。\n  afkctl audits で、この期間の案の番号を確かめてください。\n",
     ]);
   });
 
   test.each([
     ["a word", "three"],
-    ["zero", "0"],
-    ["a number with a leading zero", "03"],
     ["a negative number", "-3"],
+    ["a number with a letter", "3a"],
   ])("exits with 2 before asking the server for %s", async (_case, text) => {
     const result = await cli(["audits", "--", text], {});
 

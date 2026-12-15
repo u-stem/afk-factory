@@ -1,5 +1,4 @@
 import { AUDIT_SEVERITY_MARKS } from "@/server/domain/audit-verdict";
-import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import {
   stripHiddenHtml,
   stripInvisibleCharacters,
@@ -309,8 +308,10 @@ export function isAuditSeverity(value: string): value is AuditSeverity {
  * - 「改善の案」の値が、`#<番号>`(番号は `knownNumbers` にあるもの)、`新規: <題>`(整えて空でないもの)、`なし` のどれでもない
  *
  * 見出しは、全角と半角のコロンのどちらでも、前後の空白があっても受ける。
+ * 番号と「なし」は、後ろに行末、空白、コロン、かっこ、角かっこ、句点のどれかが続けば読み、後ろの文は捨てる。番号が2つある行は、読めない。
  * 「改善の案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`sightings` に入れない。
- * 先頭から `INVESTIGATION_REPORT_LIMITS.findings` 件より後ろの指摘は、読まずに、読めないものとして数える。1つの監査が作れる新しい案を、指摘の上限までにするため。
+ * 新しい案を挙げる指摘は、先頭から `AUDIT_NEW_PROPOSALS_MAX` 件までを読む。超えた分は、読めないものとして数える。
+ * 報告の指摘は、調査の報告の上限(8件)に、すでに切られている。
  *
  * @param findings 報告の指摘。並びの位置が、`index` になる。
  * @param knownNumbers いまある案の番号。
@@ -334,7 +335,6 @@ export function readAuditFindings(
         ? undefined
         : readProposalValue(head.proposal, knownNumbers);
     if (
-      index >= INVESTIGATION_REPORT_LIMITS.findings ||
       severity === undefined ||
       head === undefined ||
       !isAuditPreventableStage(head.stage) ||

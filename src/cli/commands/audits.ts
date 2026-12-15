@@ -9,14 +9,15 @@ import {
   renderAuditProposalEvidence,
   renderAuditProposals,
 } from "@/cli/render/audit-proposals";
+import { NUMBER_REF } from "@/cli/resolve";
 
-// 案の番号。`#3` と `3` のどちらも受ける。0 と、先頭が 0 の数は断る。
+// 案の番号。項目の番号と同じ書き方(`NUMBER_REF`)で読む。そのような案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
-  const match = /^#?([1-9]\d{0,8})$/u.exec(text);
-  if (match === null) {
+  const match = NUMBER_REF.exec(text);
+  if (match?.[1] === undefined) {
     throw usageError(
-      `提案の番号を読めません: ${excerpt(text)}`,
-      "1 以上の整数を書いてください（例: 3 か #3）。",
+      `案の番号を読めません: ${excerpt(text)}`,
+      "整数を書いてください（例: 3 か #3）。",
     );
   }
   return Number(match[1]);
@@ -36,8 +37,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   const proposal = report.proposals.find((entry) => entry.number === number);
   if (proposal === undefined) {
     throw failure(
-      `提案 #${number} は、この期間に見つかりません。`,
-      "afkctl audits で、この期間の提案の番号を確かめてください。",
+      `案 #${number} は、この期間に見つかりません。`,
+      "afkctl audits で、この期間の案の番号を確かめてください。",
     );
   }
   if (context.json) return printJson(context, proposal);

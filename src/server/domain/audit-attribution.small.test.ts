@@ -464,16 +464,6 @@ describe("readAuditFindings", () => {
     });
   });
 
-  test("reads only the first eight findings", () => {
-    const nine = Array.from({ length: 9 }, () =>
-      finding([...LINES, "改善の案: #3"]),
-    );
-
-    const result = readAuditFindings(nine, KNOWN);
-
-    expect([result.sightings.length, result.unreadable]).toEqual([8, 1]);
-  });
-
   test("reads the first three new proposals of an audit", () => {
     const four = Array.from({ length: 4 }, (_, index) =>
       finding([...LINES, `改善の案: 新規: 案 ${index}`]),
