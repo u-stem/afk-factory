@@ -424,7 +424,7 @@ describe("requirementsForDesign", () => {
 
   test("leaves out the line of the scope when the requirements have none", () => {
     expect(lines({ ...REQUIREMENTS, outOfScope: [] })).not.toContain(
-      "今回はしないこと",
+      "今回はしないことは、",
     );
   });
 
@@ -451,6 +451,36 @@ describe("requirementsForDesign", () => {
       lines({ ...REQUIREMENTS, approved: true, notes: ["Keep it short."] }),
     ).toContain(
       "人は、要件を書き直させたとき、<requirements-human-notes-x> の区切りの中の注文を添えました。",
+    );
+  });
+
+  test("tells not to pick silently between the requirements and a conflicting note", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "どちらかを黙って選ばないでください。",
+    );
+  });
+
+  test("tells to write the design that satisfies the requirements as far as it can", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "要件を満たせる範囲で設計を書き",
+    );
+  });
+
+  test("tells to record the conflict as one open question that names the criterion and the note", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "食い違いを、設計の決まっていない点に1件書いてください。その1件には、食い違う受け入れ条件か、しないことと、食い違う注文を挙げ",
+    );
+  });
+
+  test("tells to recommend that the requirements be redone", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "要件をやり直すことを勧めてください。",
+    );
+  });
+
+  test("tells the same for requirements that nobody approved", () => {
+    expect(lines(REQUIREMENTS)).toContain(
+      "どちらかを黙って選ばないでください。",
     );
   });
 

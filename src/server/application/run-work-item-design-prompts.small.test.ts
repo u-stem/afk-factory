@@ -575,6 +575,20 @@ describe("designPrompt with approved requirements", () => {
     expect(designPrompt(ITEM, nonce)).not.toContain("要件");
   });
 
+  test("tells, in the redo of the design too, that a note against the requirements is recorded and not followed silently", () => {
+    const redone = designPrompt(
+      ITEM,
+      nonce,
+      { previous: DESIGN, notes: ["Name the file docs/how-to-use.md."] },
+      requirementsForDesign({ ...REQUIREMENTS, approved: true }),
+    );
+
+    expect([
+      redone.includes("どちらかを黙って選ばないでください。"),
+      redone.includes("要件をやり直すことを勧めてください。"),
+    ]).toEqual([true, true]);
+  });
+
   test("keeps the notes of the requirements apart from the notes of the redo of the design", () => {
     const withNotes = designPrompt(
       ITEM,
