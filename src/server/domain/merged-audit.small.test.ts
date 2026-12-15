@@ -55,7 +55,6 @@ function evidence(overrides: Partial<AuditEvidence> = {}): AuditEvidence {
     humanCommitCount: 2,
     changeRequestCount: 1,
     postMergeCi: "passed",
-    reverted: false,
     ...overrides,
   };
 }
@@ -378,7 +377,6 @@ describe("mergedAuditText", () => {
         "- 人が足したコミット: 2 個",
         "- 修正依頼: 1 件",
         "- マージの後の CI: 成功（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブを含むかは分かりません）",
-        "- revert: 見つけていません",
       ].join("\n"),
     );
   });
@@ -414,7 +412,7 @@ describe("mergedAuditText", () => {
   test.each([
     ["passed", "成功（マージのコミットに付いたチェックの総合の結果です。"],
     ["failed", "失敗（マージのコミットに付いたチェックの総合の結果です。"],
-    ["none", "CI なし（マージを取り込んでから 24 時間が過ぎても、"],
+    ["none", "CI なし（マージを取り込んでから 10 分が過ぎても、"],
     [null, "まだ決まっていない\n"],
   ] as const)("writes the CI after the merge (%s)", (ci, word) => {
     expect(text({ evidence: { postMergeCi: ci } }).description).toContain(
@@ -422,8 +420,8 @@ describe("mergedAuditText", () => {
     );
   });
 
-  test("builds the hours of the no-CI wait from the constant of the watch", () => {
-    expect(POST_MERGE_CI_NONE_AFTER_MS).toBe(24 * 60 * 60 * 1000);
+  test("builds the minutes of the no-CI wait from the constant of the watch", () => {
+    expect(POST_MERGE_CI_NONE_AFTER_MS).toBe(10 * 60 * 1000);
   });
 
   test.each(["passed", "failed"] as const)(
@@ -434,12 +432,6 @@ describe("mergedAuditText", () => {
       );
     },
   );
-
-  test("says that a revert was found", () => {
-    expect(text({ evidence: { reverted: true } }).description).toContain(
-      "- revert: 見つけました",
-    );
-  });
 
   test("puts the fenced title in a code block under its heading", () => {
     expect(text().description).toContain(

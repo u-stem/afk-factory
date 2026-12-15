@@ -25,7 +25,7 @@ import {
   isIssueDisposition,
   type IssueDisposition,
 } from "@/server/domain/issue-intake";
-import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
+import { ISSUE_CHANGES_IGNORED_STATUSES } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
@@ -411,7 +411,7 @@ export function createSqliteIssueIntakeStore(
           and(
             eq(githubIssues.disposition, ADDED),
             isNull(workItems.deletedAt),
-            notInArray(workItems.status, [...FINISHED_WORK_ITEM_STATUSES]),
+            notInArray(workItems.status, [...ISSUE_CHANGES_IGNORED_STATUSES]),
             registered(),
           ),
         )
@@ -475,7 +475,7 @@ export function createSqliteIssueIntakeStore(
             and(
               eq(githubIssues.disposition, ADDED),
               isNull(workItems.deletedAt),
-              notInArray(workItems.status, [...FINISHED_WORK_ITEM_STATUSES]),
+              notInArray(workItems.status, [...ISSUE_CHANGES_IGNORED_STATUSES]),
               // 変化がある行だけ。`findChanges` が null にする行と同じ決めである。
               or(
                 isNotNull(githubIssues.bodyEditedAt),

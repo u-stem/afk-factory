@@ -48,9 +48,7 @@ function merged(
     createdAt: 0,
     reviewedAt: HOUR,
     inReviewMs: 3 * HOUR,
-    revertSearchable: true,
     postMergeCi: null,
-    reverted: false,
     hasLaterDefect: false,
     changeSummary: null,
     riskTier: null,
@@ -59,9 +57,7 @@ function merged(
 
 // マージの後の見張りの結果を持つ、マージした PR。
 function watched(
-  overrides: Partial<
-    Pick<PullRequestOutcome, "revertSearchable" | "postMergeCi" | "reverted">
-  >,
+  overrides: Partial<Pick<PullRequestOutcome, "postMergeCi">>,
 ): PullRequestOutcome {
   return { ...merged(), ...overrides };
 }
@@ -409,33 +405,6 @@ function step(id: number, toStatus: string, atHour: number): StatusStep {
 }
 
 describe("computeMetrics after the merge", () => {
-  test("rates the merges that were reverted among the merges with a merge commit", () => {
-    const metrics = computeMetrics({
-      ...EMPTY,
-      pullRequests: [watched({ reverted: true }), watched({}), watched({})],
-    });
-
-    expect(metrics.revertedMerges).toEqual({ numerator: 1, denominator: 3 });
-  });
-
-  test("leaves a merge whose revert cannot be searched out of the revert rate", () => {
-    const metrics = computeMetrics({
-      ...EMPTY,
-      pullRequests: [watched({ revertSearchable: false }), watched({})],
-    });
-
-    expect(metrics.revertedMerges).toEqual({ numerator: 0, denominator: 1 });
-  });
-
-  test("leaves a closed pull request out of the revert rate", () => {
-    const metrics = computeMetrics({
-      ...EMPTY,
-      pullRequests: [closed(), watched({})],
-    });
-
-    expect(metrics.revertedMerges).toEqual({ numerator: 0, denominator: 1 });
-  });
-
   test("rates the merges whose CI failed among the merges whose CI passed or failed", () => {
     const metrics = computeMetrics({
       ...EMPTY,
@@ -491,10 +460,10 @@ describe("computeMetrics after the merge", () => {
   test("has no rates without merges", () => {
     const metrics = computeMetrics(EMPTY);
 
-    expect([metrics.revertedMerges, metrics.postMergeCiFailures]).toEqual([
-      { numerator: 0, denominator: 0 },
-      { numerator: 0, denominator: 0 },
-    ]);
+    expect(metrics.postMergeCiFailures).toEqual({
+      numerator: 0,
+      denominator: 0,
+    });
   });
 
   test("counts the merges that a bug points at over all the merges", () => {
@@ -528,7 +497,7 @@ describe("computeMetrics after the merge", () => {
   test("does not change the other rates", () => {
     const metrics = computeMetrics({
       ...EMPTY,
-      pullRequests: [watched({ reverted: true, postMergeCi: "failed" })],
+      pullRequests: [watched({ postMergeCi: "failed" })],
     });
 
     expect(metrics.mergedUntouched).toEqual({ numerator: 1, denominator: 1 });
@@ -1158,23 +1127,6 @@ describe("computeMetrics by the size of the change", () => {
     expect(bySize.under_50.mergedUntouched).toEqual({
       numerator: 1,
       denominator: 3,
-    });
-  });
-
-  test("counts the reverted merges of a size against the ones that can be searched", () => {
-    const { bySize } = computeMetrics({
-      ...EMPTY,
-      pullRequests: [
-        summarized(watched({ reverted: true }), 300),
-        summarized(watched({}), 300),
-        summarized(watched({ revertSearchable: false }), 300),
-        summarized(watched({ reverted: true }), 10),
-      ],
-    }).byChange.pullRequests;
-
-    expect(bySize["200_to_499"].revertedMerges).toEqual({
-      numerator: 1,
-      denominator: 2,
     });
   });
 

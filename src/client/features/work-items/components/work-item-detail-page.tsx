@@ -56,7 +56,6 @@ import {
   StatusLabel,
 } from "@/client/features/work-items/components/kind-status-label";
 import { MarkdownBody } from "@/client/features/work-items/components/markdown-body";
-import { NoticeActionButton } from "@/client/features/work-items/components/notice-action-button";
 import { ProgressNote } from "@/client/features/work-items/components/progress-note";
 import { ReportOutline } from "@/client/features/work-items/components/report-outline";
 import { ReportView } from "@/client/features/work-items/components/report-view";
@@ -72,7 +71,6 @@ import { useDropStaleInputNoteDraft } from "@/client/features/work-items/hooks/u
 import {
   type ActionControl,
   useAcknowledgeIssueChangesAction,
-  useAcknowledgePostMergeProblemAction,
   useConfirmAction,
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
@@ -154,7 +152,10 @@ import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
 import { defaultPatternOf } from "@/shared/flow-pattern";
-import { POST_MERGE_ACK_LABEL, postMergeValue } from "@/shared/post-merge-text";
+import {
+  postMergeProblemOfState,
+  postMergeValue,
+} from "@/shared/post-merge-text";
 import {
   PULL_REQUEST_CONFLICT_ASK_LABEL,
   pullRequestConflictNotice,
@@ -584,53 +585,21 @@ function RiskProperty({ risk }: { risk: CurrentRisk | undefined }) {
   );
 }
 
-// 「マージ後」の行の「確認済みにする」。値の下の箱(`BelowFieldReveal`)が出ていく間は、押しても何もしない。
-// 出ていく間のボタンは、フォーカスを持てないものとして扱われる(`cannotHoldFocus`)。押した後のフォーカスが、見出しへ移るため。
-// 箱が出ていく間の中身は、描き直されないので、出ていくことは、この部品が自分で読む。
-function PostMergeAckButton({ control }: { control: ActionControl }) {
-  const present = useIsPresent();
-  return (
-    <NoticeActionButton
-      control={control}
-      present={present}
-      pendingText="確認中"
-    >
-      {POST_MERGE_ACK_LABEL}
-    </NoticeActionButton>
-  );
-}
-
-// マージした PR の「マージ後」の行。CI の失敗か revert があるときだけ出す。成功、CI がないこと、まだ決まっていないことは、出さない。
-// 確認済みにするまでは、値の下に「確認済みにする」を置く。確認済みにした後も、行は残る。何が起きたかを、後から読めるようにするため。
-// 確認済みにした後に別の問題が増えると、ボタンが戻る。読み直しで出入りするので、行も、ボタンの箱も、高さごと動かす。
+// マージした PR の「マージ後」の行。マージのコミットの CI の様子を、短い文で出す(`postMergeValue`)。見せるものがない項目は、出さない。
+// 完了にする操作は、行には置かない。ほかの状態と同じ、帯の操作が受け持つ(`itemActionsOf`)。
+// 読み直しで出入りするので、行は高さごと動かす。
 function PostMergeProperty({
-  id,
   postMerge,
 }: {
-  id: string;
   postMerge: WorkItemDetail["postMerge"];
 }) {
-  const acknowledge = useAcknowledgePostMergeProblemAction(
-    id,
-    postMerge?.problem ?? null,
-  );
   return (
     <AnimatePresence initial={false}>
       {postMerge !== null && (
-        <RevealedProperty
-          key="post-merge"
-          label={ATTRIBUTE_LABELS.postMerge}
-          stacked
-        >
-          {/* 下にボタンが入っても、値がラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
-          <span className="flex min-h-7 items-center text-pretty">
-            <Phrases text={postMergeValue(postMerge.problem)} />
+        <RevealedProperty key="post-merge" label={ATTRIBUTE_LABELS.postMerge}>
+          <span className="text-pretty">
+            <Phrases text={postMergeValue(postMerge)} />
           </span>
-          <BelowFieldReveal show={!postMerge.seen}>
-            <div className="pt-1 pb-1">
-              <PostMergeAckButton control={acknowledge} />
-            </div>
-          </BelowFieldReveal>
         </RevealedProperty>
       )}
     </AnimatePresence>
@@ -861,7 +830,7 @@ function Properties({
         nextCheckText={nextCheckText}
       />
       <RiskProperty risk={risk} />
-      <PostMergeProperty id={item.id} postMerge={item.postMerge} />
+      <PostMergeProperty postMerge={item.postMerge} />
       <ReviewProperty review={item.review} />
       <ProductProperty productId={item.productId} products={products} />
       {/* リポジトリが1つのプロダクトでは、それに決まるので出さない。選んだリポジトリを外されて決まらない項目では出す。入力の欄と揃える。 */}
@@ -1189,6 +1158,8 @@ function WorkItemDetailView({
     inputState: item.inputRequest?.state ?? null,
     // 人が頼んでいない依頼は、自動進行が切れているか、使用率などで止められていると始まらない。帯が、その理由を言う。
     changeRequestWait: changeRequestWaitOf(item.changeRequest, autoRun),
+    // マージのコミットの CI が失敗したか終わらないときは、人が決める。帯が、起きたことと、することを言う。
+    postMergeProblem: postMergeProblemOfState(item.status, item.postMerge),
   };
   const pullRequest = currentPullRequestOf(run);
   const risk = currentRiskOf(item.status, runs);

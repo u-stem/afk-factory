@@ -6,7 +6,6 @@ import { validator } from "hono/validator";
 import { z } from "zod";
 
 import type { AcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
-import type { AcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
@@ -189,7 +188,6 @@ export type ApiUseCases = {
   readonly confirmWorkItem: ConfirmWorkItem;
   readonly requestReviewPost: RequestReviewPost;
   readonly acknowledgeIssueChanges: AcknowledgeIssueChanges;
-  readonly acknowledgePostMergeProblem: AcknowledgePostMergeProblem;
   readonly continueWorkItem: ContinueWorkItem;
   readonly completeNoChange: CompleteNoChange;
   readonly pauseWorkItem: PauseWorkItem;
@@ -378,12 +376,6 @@ const acknowledgeIssueChangesBody = z.strictObject({
   latestAt: z.iso.datetime(),
 });
 
-// 「確認済みにする」(マージの後の問題)の本文。人が見た問題(詳細の `postMerge.problem`)は必須である。
-// 見た後に別の問題が増えたときは、サーバーは確認済みにせず、増えた問題を知らせたままにする。余計な項目を持つ本文は断る。
-const acknowledgePostMergeProblemBody = z.strictObject({
-  problem: z.enum(["ci_failed", "reverted", "both"]),
-});
-
 // 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
 // 補足は、省けない文字列である。補足なしで続けるときは、空の文字列を送る。空白だけの文も、補足なしとして扱う。上限は domain が見る。
 const continueBody = z.strictObject({
@@ -476,7 +468,7 @@ export function seriesFailureErrors(reason: SplitFailure): InvalidType[] {
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
-// 外す要求の本文。待機中か失敗の項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
+// 外す要求の本文。待機中、失敗、マージ後の CI 待ちの項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
 const removeRepositoryBody = z.object({
   confirmed: z.boolean().default(false),
 });
@@ -810,11 +802,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     cause: item.cause === null ? null : toLinkResponse(item.cause),
     // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
     defects: item.defects.map(toLinkResponse),
-    // マージした PR の、マージの後の問題(`ci_failed`、`reverted`、`both`)と、確認済みにしたか。問題がなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
-    postMerge:
-      item.postMerge === null
-        ? null
-        : { problem: item.postMerge.problem, seen: item.postMerge.seen },
+    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    postMerge: item.postMerge,
     // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
     changeRequest:
       item.changeRequest === null
@@ -1918,19 +1907,6 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         const result = useCases.acknowledgeIssueChanges(
           c.req.valid("param").id,
           { seenAt: new Date(c.req.valid("json").latestAt) },
-        );
-        if (result.ok) return c.body(null, 204);
-        return c.json(NOT_FOUND, 404);
-      },
-    )
-    .post(
-      "/work-items/:id/post-merge/ack",
-      pathParams(idPath),
-      jsonBody(acknowledgePostMergeProblemBody),
-      (c) => {
-        const result = useCases.acknowledgePostMergeProblem(
-          c.req.valid("param").id,
-          { seen: c.req.valid("json").problem },
         );
         if (result.ok) return c.body(null, 204);
         return c.json(NOT_FOUND, 404);

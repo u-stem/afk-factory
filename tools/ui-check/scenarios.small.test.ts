@@ -54,6 +54,9 @@ import {
   parseFilters,
   PAUSED_ITEM_PATH,
   PAUSED_RUNS_PATH,
+  POST_MERGE_FAILED_ITEM_PATH,
+  POST_MERGE_FAILED_RUNS_PATH,
+  POST_MERGE_WAITING_ITEM_PATH,
   PRE_PR_REVIEW_RUNS_PATH,
   PRODUCT_DONE_PATH,
   PRODUCT_PATH,
@@ -111,6 +114,8 @@ const IDS = {
   ciFilesItem: "0190-ci-files",
   setupItem: "0190-setup",
   conflictItem: "0190-conflict",
+  postMergeWaitingItem: "0190-post-merge-waiting",
+  postMergeFailedItem: "0190-post-merge-failed",
   prePrReviewItem: "0190-pre-pr-review",
   requirementsGateItem: "0190-requirements-gate",
   designFirstItem: "0190-design-first",
@@ -157,8 +162,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 628 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(628);
+  test("takes 640 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(640);
   });
 
   test("never takes the same shot twice", () => {
@@ -564,7 +569,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(614);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(626);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -592,6 +597,9 @@ describe("resolvePath", () => {
     [NO_PUSH_RUNS_PATH, "/items/0190-no-push/runs"],
     [SETUP_RUNS_PATH, "/items/0190-setup/runs"],
     [CONFLICT_RUNS_PATH, "/items/0190-conflict/runs"],
+    [POST_MERGE_WAITING_ITEM_PATH, "/items/0190-post-merge-waiting"],
+    [POST_MERGE_FAILED_ITEM_PATH, "/items/0190-post-merge-failed"],
+    [POST_MERGE_FAILED_RUNS_PATH, "/items/0190-post-merge-failed/runs"],
     [PRE_PR_REVIEW_RUNS_PATH, "/items/0190-pre-pr-review/runs"],
     [REQUIREMENTS_GATE_RUNS_PATH, "/items/0190-requirements-gate/runs"],
     [DESIGN_FIRST_ITEM_PATH, "/items/0190-design-first"],

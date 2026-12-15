@@ -213,6 +213,11 @@ function setUp(options: Options = {}) {
         statuses.push([id, from, to, change]);
         return options.finished ?? true;
       },
+      setStatus: (id, from, to, change) => {
+        calls.push("set status");
+        statuses.push([id, from, to, change]);
+        return options.finished ?? true;
+      },
     },
     clock: { now: () => SYNCED_AT },
     pullRequests: {
@@ -341,6 +346,90 @@ describe("createSyncPullRequests", () => {
     await sync();
 
     expect(statuses[0]?.[3].run).toEqual({ mergeCommitSha: "e".repeat(40) });
+  });
+
+  describe("the wait for the CI after the merge", () => {
+    const SHA = "e".repeat(40);
+    const MERGED = {
+      states: { 7: "merged" },
+      mergeCommits: { 7: SHA },
+    } as const;
+
+    test("moves an item of the implementation flow to the wait for the CI with the merge commit", async () => {
+      const { sync, statuses } = setUp(MERGED);
+
+      await sync();
+
+      expect(statuses).toEqual([
+        [
+          "item-1",
+          "in_review",
+          "merge_checking",
+          {
+            at: SYNCED_AT,
+            actor: "factory",
+            reason: "pr_merged",
+            runId: "run-1",
+            run: { humanCommitCount: 0, mergeCommitSha: SHA },
+            withdrawRequests: true,
+          },
+        ],
+      ]);
+    });
+
+    test("does not finish the item", async () => {
+      const { sync, calls } = setUp(MERGED);
+
+      await sync();
+
+      expect(calls).not.toContain("finish");
+    });
+
+    test("still removes the worktree", async () => {
+      const { sync, removed } = setUp(MERGED);
+
+      await sync();
+
+      expect(removed).toHaveLength(1);
+    });
+
+    test("finishes the item at once when the merge commit could not be read", async () => {
+      const { sync, statuses } = setUp({ states: { 7: "merged" } });
+
+      await sync();
+
+      expect(statuses[0]?.[2]).toBe("done");
+    });
+
+    test("finishes an item of the setup flow at once even with a merge commit", async () => {
+      const { sync, statuses } = setUp({
+        ...MERGED,
+        runs: [setupRun("run-1", "item-1", 7)],
+      });
+
+      await sync();
+
+      expect(statuses[0]?.[2]).toBe("done");
+    });
+
+    test("cancels the item when the pull request is closed", async () => {
+      const { sync, statuses } = setUp({
+        states: { 7: "closed" },
+        mergeCommits: { 7: SHA },
+      });
+
+      await sync();
+
+      expect(statuses[0]?.[2]).toBe("canceled");
+    });
+
+    test("leaves the worktree when the item could not be moved", async () => {
+      const { sync, removed } = setUp({ ...MERGED, finished: false });
+
+      await sync();
+
+      expect(removed).toEqual([]);
+    });
   });
 
   test("records no merge commit when the pull request is closed", async () => {
@@ -988,6 +1077,28 @@ describe("createSyncPullRequests", () => {
         ],
       ]);
     });
+
+    test.each([
+      ["running", RUNNING],
+      ["paused", PAUSED],
+    ] as const)(
+      "moves a %s item to the wait for the CI in one change when the pull request is merged with a merge commit",
+      async (status, current) => {
+        const { sync, statuses } = revising(current, {
+          states: { 7: "merged" },
+          mergeCommits: { 7: "e".repeat(40) },
+          byId: { "run-1": ORIGIN, "run-2": current },
+        });
+
+        await sync();
+
+        expect(statuses[0]?.slice(0, 3)).toEqual([
+          "item-1",
+          status,
+          "merge_checking",
+        ]);
+      },
+    );
 
     test("cancels a paused item in one change when the pull request is closed", async () => {
       const { sync, statuses } = revising(PAUSED, {

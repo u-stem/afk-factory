@@ -9,7 +9,9 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // 入力待ちから完了へは、エージェントが変更は要らないと結論して手つかずで止まった項目を、人が変更不要で完了にするときだけ移る(`no_change_needed`)。
 // PR を閉じての中止は、状態の履歴の理由(`pr_closed`)で、利用者の中止(`cancel`)と見分けられる。
 // 確認待ちから進行中へは、修正依頼で修正の実行を始めるときだけ移る。修正の実行は、終わるか失敗するか中止されると、確認待ちへ戻る。
-// 修正の実行が進行中か一時停止の間に、PR がマージされたか閉じられたときは、進行中と一時停止から完了と中止へ、直に移る。
+// 実装の流れの項目の PR がマージされたときは、確認待ちから、マージのコミットの CI を待つ状態(`merge_checking`)へ移る。CI が決まるか、人が完了にすると、完了へ移る。
+// マージのコミットを記録できなかったマージと、初期設定の項目のマージは、待たずに完了へ直に移る。
+// 修正の実行が進行中か一時停止の間に、PR がマージされたか閉じられたときは、進行中と一時停止から、マージは CI を待つ状態か完了へ、閉じたときは中止へ、直に移る。
 // 一時停止の修正の実行を中止すると、一時停止から確認待ちへ戻る。
 // 調査は、結果を残して、進行中から確認待ち(`reported`)へ移る。人が完了にするか、やり直して待機中へ戻す。
 // 待機中と保留から中止へは、ファクトリーが、元の Issue が閉じられた項目を、着手する前に中止にするときだけ移る(`issue_closed`)。人の操作では移らない。
@@ -31,6 +33,7 @@ const TRANSITIONS: ReadonlyMap<
       "awaiting_input",
       "in_review",
       "reported",
+      "merge_checking",
       "done",
       "failed",
       "canceled",
@@ -38,14 +41,24 @@ const TRANSITIONS: ReadonlyMap<
   ],
   [
     "paused",
-    new Set<WorkItemStatus>(["running", "in_review", "done", "canceled"]),
+    new Set<WorkItemStatus>([
+      "running",
+      "in_review",
+      "merge_checking",
+      "done",
+      "canceled",
+    ]),
   ],
   [
     "awaiting_input",
     new Set<WorkItemStatus>(["running", "todo", "canceled", "done"]),
   ],
-  ["in_review", new Set<WorkItemStatus>(["running", "done", "canceled"])],
+  [
+    "in_review",
+    new Set<WorkItemStatus>(["running", "merge_checking", "done", "canceled"]),
+  ],
   ["reported", new Set<WorkItemStatus>(["done", "todo"])],
+  ["merge_checking", new Set<WorkItemStatus>(["done"])],
   ["failed", new Set<WorkItemStatus>(["todo", "canceled"])],
   [
     "canceled",
@@ -94,6 +107,9 @@ const OWN_STATUS_CHANGE_REASONS = [
   "review_clean",
   "audit_clean",
   "audit_recorded",
+  "post_merge_ci_passed",
+  "post_merge_ci_none",
+  "post_merge_unwatched",
 ] as const;
 
 /**
@@ -117,6 +133,10 @@ const OWN_STATUS_CHANGE_REASONS = [
  * 前者は、すべての中身に答えたとき。後者は、直さないと決めた中身があるとき。どちらも、PR は更新していない。
  * 修正の実行が失敗して確認待ちへ戻るときは、失敗の種類を理由にする。利用者が中止して戻るときは、`cancel`。
  * `pr_merged` と `pr_closed` は、修正の実行が進行中か一時停止の間に PR が終わったときも使う。進行中か一時停止から、完了か中止へ直に移る。
+ * `pr_merged` は、実装の流れの項目では、完了ではなく、マージのコミットの CI を待つ状態(`merge_checking`)へ移すときに使う。待たない項目では、完了へ移す。
+ * `post_merge_ci_passed` と `post_merge_ci_none` は、マージのコミットの CI が成功したか、CI がないと決まって、ファクトリーが CI を待つ状態から完了へ移したとき。
+ * `post_merge_unwatched` は、CI を見張れなくなった(リポジトリをプロダクトから外した)ため、ファクトリーが CI を待つ状態から、結果を決めずに完了へ移したとき。
+ * CI が失敗したか終わらないときは、人が「完了にする」を押して、`confirmed` で完了へ移す。
  * `reported` は、調査が結果を残して、確認待ちへ移ったとき。`confirmed` は、人が「完了にする」を押して、確認待ちから完了へ移ったとき。
  * `no_change_needed` は、人が「変更不要で完了にする」を押して、入力待ちから完了へ移ったとき。
  * `issue_closed` は、Issue から足した項目の Issue が、着手する前に閉じられたため、ファクトリーが待機中か保留から中止にしたとき。

@@ -202,8 +202,11 @@ export function createSqliteMergedAuditStore(
             eq(workItemStatusChanges.reason, PR_MERGED),
           ),
         )
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
         .where(
           and(
+            // マージのコミットの CI を待っている間は、見直さない。CI の結果が決まってから、完了した項目を見直す。
+            eq(workItems.status, "done"),
             isNotNull(runs.mergeCommitSha),
             isNotNull(runs.prNumber),
             gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
@@ -236,7 +239,6 @@ export function createSqliteMergedAuditStore(
         .select({
           humanCommitCount: runs.humanCommitCount,
           postMergeCi: runs.postMergeCi,
-          revertedAt: runs.revertedAt,
         })
         .from(runs)
         .where(eq(runs.id, candidate.runId))
@@ -294,7 +296,6 @@ export function createSqliteMergedAuditStore(
         humanCommitCount: run.humanCommitCount,
         changeRequestCount: requests.reduce((sum, row) => sum + row.total, 0),
         postMergeCi: run.postMergeCi,
-        reverted: run.revertedAt !== null,
       };
     },
 

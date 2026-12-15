@@ -48,9 +48,7 @@ function pullRequest(
     createdAt: 0,
     reviewedAt: null,
     inReviewMs: null,
-    revertSearchable: true,
     postMergeCi: null,
-    reverted: false,
     hasLaterDefect: false,
     changeSummary: null,
     riskTier: null,
@@ -268,7 +266,7 @@ describe("computeMetrics of the pull requests by the pre-PR review", () => {
   test("counts each group by the rules of the whole period", () => {
     const groups = byResult(
       [
-        pullRequest("a", { humanChangeRequestCount: 2, reverted: true }),
+        pullRequest("a", { humanChangeRequestCount: 2 }),
         pullRequest("b", { humanCommitCount: 1 }),
         pullRequest("c", { outcome: "closed", humanCommitCount: null }),
       ],
@@ -283,7 +281,6 @@ describe("computeMetrics of the pull requests by the pre-PR review", () => {
       pullRequestCount: 3,
       mergedCount: 2,
       mergedUntouched: { numerator: 0, denominator: 3 },
-      revertedMerges: { numerator: 1, denominator: 2 },
       laterDefects: { numerator: 0, denominator: 2 },
       humanChangeRequestTotal: 2,
     });

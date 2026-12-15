@@ -1,8 +1,20 @@
-/** マージの後の監視を続ける長さ(ミリ秒)。マージを取り込んだ時刻から数える。過ぎた後に残る NULL は、そのまま残す。 */
-export const POST_MERGE_WATCH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+import {
+  flowOf,
+  type WorkItemKind,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 
-/** CI がないとみなすまでの長さ(ミリ秒)。マージを取り込んでから、この長さが過ぎても、チェックが1つも付かなければ CI がないとみなす。 */
-export const POST_MERGE_CI_NONE_AFTER_MS = 24 * 60 * 60 * 1000;
+/**
+ * CI がないとみなすまでの長さ(ミリ秒)。マージを取り込んでから、この長さが過ぎても、チェックが1つも付かなければ CI がないとみなす。
+ * マージのコミットへの push で、チェックは数秒から数分で付く。付かないリポジトリを、長く待たせないための長さである。
+ */
+export const POST_MERGE_CI_NONE_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * マージの後の CI が終わらないとき、人に知らせるまでの長さ(ミリ秒)。マージを取り込んだ時刻から数える。
+ * 長い CI も3時間あれば終わる。過ぎても終わらないのは、止まっているか、読めていないかなので、人が見る。
+ */
+export const POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS = 3 * 60 * 60 * 1000;
 
 /** マージのコミットの、マージの後の CI の結果。`none` は、リポジトリに CI がないこと。 */
 export type PostMergeCi = "passed" | "failed" | "none";
@@ -19,32 +31,88 @@ export function isPostMergeCi(value: string): value is PostMergeCi {
 }
 
 /**
- * マージの後に起きた、人に知らせる問題。
+ * マージの後の CI を待つ項目の、様子。画面と `afkctl show` の「マージ後」の行が使う。
  *
- * `ci_failed` はマージの後の CI の失敗、`reverted` はマージの revert、`both` は両方である。
- * 問題がないことは、この型に含めない(`postMergeProblemOf` が null を返す)。
+ * - `waiting`: 結果が出ていない。知らせるまでの長さ(`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`)は、まだ過ぎていない
+ * - `pending`: 結果が出ないまま、知らせるまでの長さが過ぎた
+ * - `passed`、`failed`、`none`: 決まった結果(`PostMergeCi`)
  */
-export type PostMergeProblem = "ci_failed" | "reverted" | "both";
+export type PostMergeState = "waiting" | "pending" | PostMergeCi;
 
 /**
- * マージの後の結果から、人に知らせる問題を決める。
+ * マージの後に起きた、人に知らせる問題。
  *
- * 知らせるのは、CI の失敗(`failed`)と、revert を見つけたことだけである。
- * 成功、CI がないこと、まだ決まっていないことは、問題にしない。
+ * `ci_failed` はマージの後の CI の失敗、`ci_pending` は CI が終わらないまま、知らせるまでの長さが過ぎたことである。
+ * 問題がないことは、この型に含めない(`postMergeProblemOf` が null を返す)。
+ */
+export type PostMergeProblem = "ci_failed" | "ci_pending";
+
+/**
+ * マージの後の CI を待つ項目の、様子を決める。
  *
- * @param ci マージの後の CI の結果。まだ決まっていなければ null。
- * @param revertedAt revert を見つけた時刻。見つけていなければ null。
+ * 結果が決まっていれば、その結果である。決まっていなければ、マージを取り込んでからの長さで、待っているか(`waiting`)、終わらないか(`pending`)を決める。
+ * 結果が決まっていなくて、マージの後の CI を待つ状態でもない項目(完了にした後など)は、見せる様子がない。
+ *
+ * @param input `status` は項目の状態。`ci` は結果。まだ決まっていなければ null。`mergedAt` はマージを取り込んだ時刻。
+ * @param now 今の時刻。
+ * @returns 様子。見せるものがなければ null。
+ */
+export function postMergeStateOf(
+  input: {
+    readonly status: WorkItemStatus;
+    readonly ci: PostMergeCi | null;
+    readonly mergedAt: Date;
+  },
+  now: Date,
+): PostMergeState | null {
+  if (input.ci !== null) return input.ci;
+  if (input.status !== "merge_checking") return null;
+  return now.getTime() - input.mergedAt.getTime() >=
+    POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS
+    ? "pending"
+    : "waiting";
+}
+
+/**
+ * マージの後の CI を待つ項目の、人に知らせる問題を決める。
+ *
+ * 知らせるのは、CI の失敗と、CI が終わらないまま長さが過ぎたことだけである。待っている間と、完了にした後は、問題にしない。
+ *
+ * @param input 項目の状態と、結果と、マージを取り込んだ時刻(`postMergeStateOf` と同じ)。
+ * @param now 今の時刻。
  * @returns 問題。知らせることがなければ null。
  */
 export function postMergeProblemOf(
-  ci: PostMergeCi | null,
-  revertedAt: Date | null,
+  input: Parameters<typeof postMergeStateOf>[0],
+  now: Date,
 ): PostMergeProblem | null {
-  const ciFailed = ci === "failed";
-  const reverted = revertedAt !== null;
-  if (ciFailed && reverted) return "both";
-  if (ciFailed) return "ci_failed";
-  return reverted ? "reverted" : null;
+  if (input.status !== "merge_checking") return null;
+  switch (postMergeStateOf(input, now)) {
+    case "failed":
+      return "ci_failed";
+    case "pending":
+      return "ci_pending";
+    case "waiting":
+    case "passed":
+    case "none":
+    case null:
+      return null;
+  }
+}
+
+/**
+ * マージの後の CI を待ってから完了にする項目かを答える。
+ *
+ * 実装の流れの項目で、マージのコミットを記録したものだけである。初期設定の項目と、マージのコミットを記録できなかったマージは、待たずに完了にする。
+ *
+ * @param kind 項目の種別。
+ * @param mergeCommitSha 記録したマージのコミットの SHA。記録できなければ undefined。
+ */
+export function waitsForPostMergeCi(
+  kind: WorkItemKind,
+  mergeCommitSha: string | undefined,
+): boolean {
+  return flowOf(kind) === "implementation" && mergeCommitSha !== undefined;
 }
 
 /**
@@ -83,31 +151,5 @@ export function judgePostMergeCi(
       return now.getTime() - mergedAt.getTime() > POST_MERGE_CI_NONE_AFTER_MS
         ? "none"
         : null;
-  }
-}
-
-// `git revert` と GitHub の Revert ボタンが、コミットのメッセージの本文に書く、決まった文。
-const REVERT_MARKER = "This reverts commit ";
-
-/**
- * コミットのメッセージが、`sha` のコミットを revert したと書いているか。
- *
- * 決まった文 `This reverts commit <sha>` を、`sha` の全体で探す。短くした SHA は、一致とみなさない。
- * SHA の後ろに16進数の文字が続くものも、一致とみなさない。別の長い SHA の一部を、取り違えないため。
- * 題や本文の意味は読まない。手で書いた取り消しは、文がなければ見つからない。
- * メッセージは外から来た文なので、読むだけにして、返さず、残さない。
- *
- * @param message コミットのメッセージ。
- * @param sha revert されたかを確かめるコミットの SHA(全体)。
- */
-export function revertsCommit(message: string, sha: string): boolean {
-  const marker = `${REVERT_MARKER}${sha}`;
-  let from = 0;
-  for (;;) {
-    const at = message.indexOf(marker, from);
-    if (at < 0) return false;
-    const next = message[at + marker.length];
-    if (next === undefined || !/[0-9a-fA-F]/.test(next)) return true;
-    from = at + 1;
   }
 }

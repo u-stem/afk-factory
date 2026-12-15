@@ -7,6 +7,7 @@ import {
   CircleSlashIcon,
   ClipboardCheckIcon,
   FileCogIcon,
+  GitMergeIcon,
   GitPullRequestIcon,
   HandIcon,
   LoaderIcon,
@@ -48,6 +49,8 @@ const STATUS_ICONS = {
   // PR のアイコンにすると、調査の項目に PR の印が付くため。PR かどうかは、行の2行目(PR の番号)が言う。
   in_review: ClipboardCheckIcon,
   reported: ClipboardCheckIcon,
+  // マージ後の CI 待ちは、マージしたことを言うアイコンにする。確認待ちと違い、人はまだ何もしない。
+  merge_checking: GitMergeIcon,
   done: CircleCheckIcon,
   canceled: CircleSlashIcon,
   failed: CircleAlertIcon,

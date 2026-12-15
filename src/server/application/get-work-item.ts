@@ -62,7 +62,11 @@ import {
   type IssueCloseState,
   issueCloseStateOf,
 } from "@/server/domain/issue-closure";
-import type { PostMergeProblem } from "@/server/domain/post-merge";
+import {
+  postMergeProblemOf,
+  type PostMergeState,
+  postMergeStateOf,
+} from "@/server/domain/post-merge";
 import { isCanceledMidRun, latestImplementationRun } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import {
@@ -121,8 +125,8 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly commentIntakeResumesAtMs: number | null;
   /**
-   * 「完了にする」を受けられるときの、人が見た結果の実行(最新の実行)の ID。受けられなければ null。
-   * 確認待ちの調査だけが持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
+   * 「完了にする」を受けられるときの、人が見た実行(最新の実行)の ID。受けられなければ null。
+   * 確認待ちの調査とレビューの結果と、マージのコミットの CI の失敗か、終わらないまま長さが過ぎた実装の項目が持つ。画面は、この ID を完了にする操作に添える。MCP の入口には出さない。
    */
   readonly confirmRunId: string | null;
   /**
@@ -224,15 +228,12 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly defects: readonly WorkItemLink[];
   /**
-   * マージした PR の、マージの後の問題。CI の失敗(`ci_failed`)、revert(`reverted`)、その両方(`both`)。
-   * `seen` は、人が確認済みにしたか。確認済みにした後に、別の問題が増えると、偽に戻る。
-   * 問題がないか、マージのコミットを持つ実行がなければ null。結果が決まっていないときと、成功か CI がないときも null。
-   * 画面と `afkctl show` が、行と、確認済みにする操作を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+   * マージした PR の、マージのコミットの CI の様子(`PostMergeState`)。
+   * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)のどれか。
+   * 結果が決まっていなくて、CI を待つ状態でもない項目(マージを取り込んでいないものと、結果を決めずに完了にしたもの)は null。
+   * 画面と `afkctl show` が、「マージ後」の行を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
    */
-  readonly postMerge: {
-    readonly problem: PostMergeProblem;
-    readonly seen: boolean;
-  } | null;
+  readonly postMerge: PostMergeState | null;
 };
 
 // リポジトリを使ってはいけない印が付いているか。
@@ -331,13 +332,6 @@ function causeOf(
       };
 }
 
-// マージの後の問題。画面と CLI が使うのは、問題と、確認済みにしたかだけである。
-function postMergeOf(
-  found: ReturnType<PostMergeWatchStore["findProblem"]>,
-): WorkItemDetail["postMerge"] {
-  return found === null ? null : { problem: found.problem, seen: found.seen };
-}
-
 // 付け直しが、レビューの投稿の片づくのを待つ設定か。
 function postingOn(settings: {
   readonly pullRequestReview: boolean;
@@ -375,8 +369,8 @@ export function createGetWorkItem(deps: {
     IssueIntakeStore,
     "findByWorkItem" | "wasCanceledForClosedIssue" | "findChanges"
   >;
-  /** マージの後の問題を読む保存先。 */
-  readonly postMerge: Pick<PostMergeWatchStore, "findProblem">;
+  /** マージの後の CI の記録を読む保存先。 */
+  readonly postMerge: Pick<PostMergeWatchStore, "findRecord">;
   /** 作業項目の元になった PR を読む保存先。 */
   readonly pullRequests: Pick<
     PullRequestIntakeStore,
@@ -428,6 +422,19 @@ export function createGetWorkItem(deps: {
     );
     // 実行は新しい順に並ぶので、修正の実行を除いた最初が最新である。中止の分け方は、PR を作る側の実行で決まる。
     const allRuns = deps.runs.listByWorkItem(id);
+    const now = deps.clock.now();
+    const postMerge = deps.postMerge.findRecord(id);
+    const postMergeProblem =
+      postMerge === null
+        ? null
+        : postMergeProblemOf(
+            {
+              status: item.status,
+              ci: postMerge.ci,
+              mergedAt: postMerge.mergedAt,
+            },
+            now,
+          );
     const latestRun = latestImplementationRun(allRuns);
     const queued = deps.changeRequests.findQueued(id);
     // レビューの指摘だけの依頼は、設定が入っていて、ラベルを確かめて付いているときだけ始まる(`revisionCandidate`)。
@@ -499,7 +506,8 @@ export function createGetWorkItem(deps: {
             },
       commentIntake,
       commentIntakeResumesAtMs,
-      confirmRunId: confirmableRunId({ item, latestRun }) ?? null,
+      confirmRunId:
+        confirmableRunId({ item, latestRun, postMergeProblem }) ?? null,
       // 印は取り込みの回の終わりにしか外れないので、確認待ちを離れた項目の印は読まない。
       // 印は PR を作った実行に付く。PR を閉じてやり直した項目は、閉じた PR の印を読まない。
       pullRequestConflicting:
@@ -538,7 +546,17 @@ export function createGetWorkItem(deps: {
         flowOf(item.kind) === "implementation"
           ? deps.repository.listDefects(id)
           : [],
-      postMerge: postMergeOf(deps.postMerge.findProblem(id)),
+      postMerge:
+        postMerge === null
+          ? null
+          : postMergeStateOf(
+              {
+                status: item.status,
+                ci: postMerge.ci,
+                mergedAt: postMerge.mergedAt,
+              },
+              now,
+            ),
     };
   };
 }

@@ -9,13 +9,17 @@ import {
   patternOf as serverPatternOf,
   STAGE_PARTS as SERVER_STAGE_PARTS,
 } from "@/server/domain/flow-pattern";
-import { WORK_ITEM_KINDS as SERVER_WORK_ITEM_KINDS } from "@/server/domain/work-item";
+import {
+  flowOf,
+  WORK_ITEM_KINDS as SERVER_WORK_ITEM_KINDS,
+} from "@/server/domain/work-item";
 import type { WorkItemKind } from "@/shared/api-types";
 import {
   defaultPatternOf,
   type DocumentChoice,
   documentChoiceOf,
   documentsOf,
+  FLOW_PATTERN_AFTER_RUN,
   FLOW_PATTERN_GATES,
   FLOW_PATTERN_STAGES,
   type FlowPattern,
@@ -46,6 +50,21 @@ describe("FLOW_PATTERN_STAGES", () => {
       );
 
     expect(shared).toEqual(server);
+  });
+});
+
+describe("FLOW_PATTERN_AFTER_RUN", () => {
+  test("has the steps after the run for the patterns of the implementation flow only", () => {
+    const implementationPatterns = new Set(
+      SERVER_WORK_ITEM_KINDS.filter(
+        (kind) => flowOf(kind) === "implementation",
+      ).flatMap((kind) => serverPatternChoicesOf(kind)),
+    );
+    const withSteps = Object.entries(FLOW_PATTERN_AFTER_RUN)
+      .filter(([, steps]) => steps.length > 0)
+      .map(([pattern]) => pattern);
+
+    expect(new Set(withSteps)).toEqual(implementationPatterns);
   });
 });
 

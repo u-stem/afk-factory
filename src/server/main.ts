@@ -6,7 +6,6 @@ import { serve } from "bun";
 
 import index from "@/client/index.html";
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
-import { createAcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import { createAddGithubIssues } from "@/server/application/add-github-issues";
 import { createAddGithubPullRequests } from "@/server/application/add-github-pull-requests";
 import { createAddImprovementProposal } from "@/server/application/add-improvement-proposal";
@@ -309,10 +308,10 @@ const ISSUE_INTAKE_INTERVAL_MS = 5 * 60 * 1000;
 // ラベルを付けた GitHub の PR を、レビューの作業項目として足す間隔。Issue と同じ考え方で、間隔ごとに読む。
 const PULL_REQUEST_REVIEW_INTERVAL_MS = 5 * 60 * 1000;
 
-// マージされた PR を、マージの後も見張る間隔。
-// マージの後の CI の結果は、マージの直後には出ない。数分から数十分で決まるので、1時間ごとで足りる。
-// 見張る長さの上限は、7日である(`POST_MERGE_WATCH_WINDOW_MS`)。
-const POST_MERGE_INTERVAL_MS = 60 * 60 * 1000;
+// マージのコミットの CI を待つ項目を、見張る間隔。
+// 項目は、CI が決まるまで完了にならないので、短くする。待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない。
+// 待つ項目がある間は、リポジトリごとに、1分に1回の問い合わせである。
+const POST_MERGE_INTERVAL_MS = 60 * 1000;
 
 // 繰り返している失敗に、改善の提案を足すかを調べる間隔。
 // 提案は、30日の失敗を数え、1件ずつしか足さない(`IMPROVEMENT_OPEN_ITEM_LIMIT`)ので、1日に1回で足りる。
@@ -1376,6 +1375,7 @@ const apiUseCases: ApiUseCases = {
   checkWorkItemReadiness,
   listWorkItems: createListWorkItems({
     postMerge: postMergeWatchStore,
+    clock: systemClock,
     repository,
     runs: runRepository,
     products: productRepository,
@@ -1387,7 +1387,6 @@ const apiUseCases: ApiUseCases = {
     issues: issueIntakeStore,
   }),
   listFinishedWorkItems: createListFinishedWorkItems({
-    postMerge: postMergeWatchStore,
     repository,
     runs: runRepository,
   }),
@@ -1612,10 +1611,11 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onError: logRunnerError,
   }),
-  // 人が選んだときだけ、確認待ちの調査を完了にする。MCP の入口には渡さない。
+  // 人が選んだときだけ、確認待ちの調査とレビューの結果と、マージのコミットの CI が失敗したか終わらない項目を、完了にする。MCP の入口には渡さない。
   confirmWorkItem: createConfirmWorkItem({
     workItems: repository,
     runs: runRepository,
+    postMerge: postMergeWatchStore,
     clock: systemClock,
   }),
   // 人が「GitHub に投稿する」を押したときだけ、投稿していないレビューを、あとから投稿するよう頼む。MCP の入口には渡さない。書くのは、見張りの投稿の段である。
@@ -1633,12 +1633,6 @@ const apiUseCases: ApiUseCases = {
     issues: issueIntakeStore,
     // 人が見ていない変化を残したとき、見張りの回をすぐ流して、数を直す。
     requestRound: issueIntakeSoon,
-  }),
-  // 人が、マージの後の問題(CI の失敗と revert)を確認済みにするときだけ。MCP の入口には渡さない。知らせは、人に読ませるためにあるので、エージェントが消せると隠せてしまう。
-  acknowledgePostMergeProblem: createAcknowledgePostMergeProblem({
-    workItems: repository,
-    store: postMergeWatchStore,
-    clock: systemClock,
   }),
   // 人が補足を渡したときだけ、入力待ちの項目を続ける。MCP の入口には渡さない。
   continueWorkItem: createContinueWorkItem({
@@ -2055,7 +2049,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
   }),
 );
 
-// マージされた PR を、マージの後も見張る。マージのコミットのチェックの状態を、GitHub から読む。GitHub には何も書かない。
+// マージのコミットの CI を待つ項目を見張り、CI が決まれば完了にする。マージのコミットのチェックの状態を、GitHub から読む。GitHub には何も書かない。
 // 例外は回の中で受けるので、見張りは、前の回が終わっていなければ飛ばすだけにする。
 const watchMergedPullRequests = createWatcher(
   "watch the merged pull requests",
@@ -2067,9 +2061,6 @@ const watchMergedPullRequests = createWatcher(
       timeoutMs: GH_ISSUES_TIMEOUT_MS,
       maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
     }),
-    // 向き先のブランチの履歴を探す。ファクトリー専用の複製を、ほかの git と1つずつ流す。
-    git,
-    gitTurn,
     clock: systemClock,
     isStopped: () => stopped,
     log: (message) => {

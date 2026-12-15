@@ -1164,7 +1164,7 @@ describe("handOff", () => {
     },
   );
 
-  test.each(["done", "canceled", "failed"])(
+  test.each(["merge_checking", "done", "canceled", "failed"])(
     "refuses when the origin ended as %s",
     (status) => {
       const runId = setUpRun();

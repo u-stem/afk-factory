@@ -22,7 +22,7 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 
 /**
- * 待機中か失敗の項目が使うリポジトリを外す前の、確認のダイアログ。サーバーが確かめを求めたときだけ開く。
+ * 待機中、失敗、マージ後の CI 待ちの項目が使うリポジトリを外す前の、確認のダイアログ。サーバーが確かめを求めたときだけ開く。
  *
  * 開くと「キャンセル」にフォーカスを置く(Radix の AlertDialog の既定)。外す操作を、Enter の押し間違えで選ばないため。
  * 閉じたら、開く前の要素(多くは登録の欄)へフォーカスを戻す。外した後も、トーストの「元に戻す」で戻せる。

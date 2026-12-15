@@ -1,5 +1,4 @@
 import type { ListedWorkItem } from "@/server/application/list-work-items";
-import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 
@@ -22,7 +21,7 @@ export type ListFinishedWorkItems = (query: {
  * 終わった(完了か中止の)作業項目を、終わった新しい順に、上限の件数まで返すユースケースを作る。
  *
  * 続きがあるかは、上限より1件多く読んで決める。数え直すための問い合わせを足さないため。
- * 着手できない理由と、並んでいる修正依頼と、PR の衝突と、元の Issue の変化は、終わっていない項目にしか使わないので、いつも null と false にする。
+ * 着手できない理由と、並んでいる修正依頼と、PR の衝突と、元の Issue の変化と、マージの後の問題は、終わっていない項目にしか使わないので、いつも null と false にする。
  * 実際に使うリポジトリは、決めるのにプロダクトのリポジトリを読むので、持たせない。null は「決まらない」と読めるため。
  *
  * @param deps 作業項目と実行の保存先。
@@ -31,16 +30,11 @@ export type ListFinishedWorkItems = (query: {
 export function createListFinishedWorkItems(deps: {
   readonly repository: Pick<WorkItemRepository, "listFinished">;
   readonly runs: Pick<RunRepository, "listLatest">;
-  /** マージの後の問題。確認済みにしていない問題を持つ項目を、一覧の行の印にするために読む。 */
-  readonly postMerge: Pick<PostMergeWatchStore, "listUnseenProblems">;
 }): ListFinishedWorkItems {
   return ({ limit, productId }) => {
     const rows = deps.repository.listFinished({ limit: limit + 1, productId });
     const page = rows.slice(0, limit);
     const latestRuns = deps.runs.listLatest(page.map((item) => item.id));
-    const problemItemIds = new Set(
-      deps.postMerge.listUnseenProblems().map((found) => found.workItemId),
-    );
     return {
       items: page.map((item) => ({
         ...item,
@@ -49,7 +43,7 @@ export function createListFinishedWorkItems(deps: {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         issueChanged: false,
-        postMergeProblem: problemItemIds.has(item.id),
+        postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
       })),

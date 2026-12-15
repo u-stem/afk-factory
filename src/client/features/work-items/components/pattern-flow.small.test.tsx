@@ -38,13 +38,24 @@ describe("PatternFlow", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
   test("shows the requirements and then the approval for the requirements-first pattern", () => {
     expect(
       itemTextsOf(render("requirements_first"), "requirements_first"),
-    ).toEqual(["準備", "要件", "人の承認", "実装", "検証", "PR"]);
+    ).toEqual([
+      "準備",
+      "要件",
+      "人の承認",
+      "実装",
+      "検証",
+      "PR",
+      "人の確認",
+      "マージ後の CI",
+    ]);
   });
 
   test("shows an approval after each document for the pattern that has both", () => {
@@ -62,6 +73,8 @@ describe("PatternFlow", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
@@ -71,6 +84,8 @@ describe("PatternFlow", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
@@ -94,7 +109,7 @@ describe("PatternFlow", () => {
 
   test("announces the chosen flow politely as one sentence", () => {
     expect(render("design_first")).toContain(
-      '<p id="flow" role="status" class="sr-only">流れ: 準備、設計、人の承認、実装、検証、PR</p>',
+      '<p id="flow" role="status" class="sr-only">流れ: 準備、設計、人の承認、実装、検証、PR、人の確認、マージ後の CI</p>',
     );
   });
 
@@ -103,6 +118,6 @@ describe("PatternFlow", () => {
       '<ol\\b[^>]*data-pattern="implementation"[^>]*>(.*?)</ol>',
     ).exec(render("implementation"))?.[1];
 
-    expect((list ?? "").match(/<li\b[^>]*><svg\b/g)).toHaveLength(3);
+    expect((list ?? "").match(/<li\b[^>]*><svg\b/g)).toHaveLength(5);
   });
 });

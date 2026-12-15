@@ -4,7 +4,7 @@ import {
   latestChangeAt,
 } from "@/server/domain/issue-change";
 import {
-  FINISHED_WORK_ITEM_STATUSES,
+  ISSUE_CHANGES_IGNORED_STATUSES,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
@@ -20,7 +20,7 @@ export type PendingIssueChanges = {
  * 元の Issue の変化を、知らせるものとして数えるかを決める。
  *
  * 詳細の知らせ(`issue.changes`)、一覧の行の印、人の出番(`issue_changed`)が、この1つの決めを使う。
- * 終わった項目(完了と中止)は、知らせない。時刻のない変化も、見せられないので知らせない。
+ * 終わった項目(完了と中止)と、マージ後の CI 待ちの項目は、知らせない。時刻のない変化も、見せられないので知らせない。
  *
  * @param status 作業項目の状態。
  * @param changes 保存先が持つ変化(`IssueIntakeStore.findChanges`)。なければ null。
@@ -30,7 +30,7 @@ export function pendingIssueChanges(
   status: WorkItemStatus,
   changes: IssueChanges | null,
 ): PendingIssueChanges | null {
-  if (FINISHED_WORK_ITEM_STATUSES.some((finished) => finished === status)) {
+  if (ISSUE_CHANGES_IGNORED_STATUSES.some((ignored) => ignored === status)) {
     return null;
   }
   const latestAt = changes === null ? null : latestChangeAt(changes);

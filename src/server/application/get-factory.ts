@@ -51,6 +51,7 @@ import {
   everyEntryAnswers,
 } from "@/server/domain/change-request";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import { postMergeProblemOf } from "@/server/domain/post-merge";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import {
   blockingUsageWindow,
@@ -123,6 +124,22 @@ export type GetFactory = () => Promise<Factory>;
 // 登録の直後の着手の確かめが、取り込みを終えるのに十分で、読めない理由の間は、いつまでも続けない長さにする。
 const UNREAD_CONFIG_POLLING_MS = 60 * 1000;
 
+// マージのコミットの CI を待つ項目から、人に知らせる問題を持つものを選ぶ。
+function mergeProblems(
+  checks: ReturnType<PostMergeWatchStore["listChecking"]>,
+  now: Date,
+) {
+  return checks.flatMap((check) => {
+    const problem = postMergeProblemOf(
+      { status: "merge_checking", ci: check.ci, mergedAt: check.mergedAt },
+      now,
+    );
+    return problem === null
+      ? []
+      : [{ runId: check.runId, workItemId: check.workItemId, problem }];
+  });
+}
+
 // まだ一度もログインを読めていないときの答え。
 const UNREAD_LOGIN: LoginStatus = { loggedIn: false, expiresAt: null };
 
@@ -194,8 +211,8 @@ export function createGetFactory(deps: {
   readonly cleanReviews: Pick<CleanReviewCompletion, "awaitsPost">;
   /** 元の Issue の変化。知らせる変化を持つ項目を、人の出番にするために、1回でまとめて読む。 */
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
-  /** マージの後の問題。確認済みにしていない問題を、人の出番にするために読む。 */
-  readonly postMerge: Pick<PostMergeWatchStore, "listUnseenProblems">;
+  /** マージのコミットの CI を待つ項目。CI の失敗と、終わらないまま長さが過ぎたものを、人の出番にするために読む。 */
+  readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
   /** PR の取り込みの、次に鳴る時刻。 */
@@ -433,7 +450,10 @@ export function createGetFactory(deps: {
           deps.issues,
           (id) => findById(id)?.status,
         ),
-        mergeProblems: deps.postMerge.listUnseenProblems(),
+        mergeProblems: mergeProblems(
+          deps.postMerge.listChecking(),
+          deps.clock.now(),
+        ),
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),

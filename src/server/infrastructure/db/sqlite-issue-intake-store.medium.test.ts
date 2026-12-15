@@ -901,7 +901,7 @@ describe("listChangeWatchItems", () => {
     expect(store.listChangeWatchItems()).toHaveLength(1);
   });
 
-  test.each(["done", "canceled"] as const)(
+  test.each(["done", "canceled", "merge_checking"] as const)(
     "does not list a work item that is %s",
     (status) => {
       add({ item: item("item-1", { status }) });
@@ -1223,7 +1223,7 @@ describe("listChanges", () => {
     expect(store.listChanges().get("item-1")?.newComments).toBe(1);
   });
 
-  test.each(["done", "canceled"] as const)(
+  test.each(["done", "canceled", "merge_checking"] as const)(
     "does not list a work item that is %s",
     (status) => {
       add({ item: item("item-1", { status }) });

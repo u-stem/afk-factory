@@ -42,6 +42,8 @@ import {
   labelRecord,
   labelsPath,
   MERGE_COMMIT_SHA,
+  MERGE_COMMIT_SHA_FAILED,
+  MERGE_COMMIT_SHA_PENDING,
   mergeChecksAnswer,
   mutationAnswer,
   mutationTarget,
@@ -258,6 +260,16 @@ describe("stateJson", () => {
       "MERGED\n",
       `{"state":"MERGED","mergeCommit":{"oid":"${MERGE_COMMIT_SHA}"}}`,
     ],
+    [
+      "merged and the checks failed",
+      "MERGED_FAILED",
+      `{"state":"MERGED","mergeCommit":{"oid":"${MERGE_COMMIT_SHA_FAILED}"}}`,
+    ],
+    [
+      "merged and the checks pending",
+      "MERGED_PENDING\n",
+      `{"state":"MERGED","mergeCommit":{"oid":"${MERGE_COMMIT_SHA_PENDING}"}}`,
+    ],
     ["closed", "CLOSED", '{"state":"CLOSED"}'],
     [
       "nothing written",
@@ -313,25 +325,31 @@ describe("mergeChecksAnswer", () => {
     variables,
   });
 
-  test("answers that the checks of the merge commit failed", () => {
-    expect(
-      JSON.parse(
-        mergeChecksAnswer(
-          call({ owner: "acme", name: "web", o0: MERGE_COMMIT_SHA }),
-        ).stdout,
-      ),
-    ).toEqual({
-      data: {
-        repository: {
-          c0: { __typename: "Commit", statusCheckRollup: { state: "FAILURE" } },
+  test.each([
+    ["passed", MERGE_COMMIT_SHA, "SUCCESS"],
+    ["failed", MERGE_COMMIT_SHA_FAILED, "FAILURE"],
+    ["pending", MERGE_COMMIT_SHA_PENDING, "PENDING"],
+  ])(
+    "answers the state of the checks of a %s merge commit",
+    (_case, sha, state) => {
+      expect(
+        JSON.parse(
+          mergeChecksAnswer(call({ owner: "acme", name: "web", o0: sha }))
+            .stdout,
+        ),
+      ).toEqual({
+        data: {
+          repository: {
+            c0: { __typename: "Commit", statusCheckRollup: { state } },
+          },
         },
-      },
-    });
-  });
+      });
+    },
+  );
 
   test("answers null for a commit that it does not know", () => {
     expect(
-      JSON.parse(mergeChecksAnswer(call({ o0: "d".repeat(40) })).stdout),
+      JSON.parse(mergeChecksAnswer(call({ o0: "f".repeat(40) })).stdout),
     ).toEqual({ data: { repository: { c0: null } } });
   });
 
@@ -339,7 +357,7 @@ describe("mergeChecksAnswer", () => {
     expect(
       Object.keys(
         JSON.parse(
-          mergeChecksAnswer(call({ o0: "d".repeat(40), o1: MERGE_COMMIT_SHA }))
+          mergeChecksAnswer(call({ o0: "f".repeat(40), o1: MERGE_COMMIT_SHA }))
             .stdout,
         ).data.repository,
       ),
@@ -350,6 +368,8 @@ describe("mergeChecksAnswer", () => {
 describe("pullRequestStateOf", () => {
   test.each([
     ["merged", "MERGED\n", "MERGED"],
+    ["merged and the checks failed", "MERGED_FAILED", "MERGED"],
+    ["merged and the checks pending", "MERGED_PENDING", "MERGED"],
     ["closed", "CLOSED", "CLOSED"],
     ["nothing written", undefined, "OPEN"],
     ["unknown word", "DRAFT", "OPEN"],

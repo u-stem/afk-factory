@@ -272,7 +272,7 @@ describe("confirmConflictOf", () => {
   test("tells each reason in a sentence", () => {
     expect(CONFIRM_CONFLICT_TEXTS).toEqual({
       not_confirmable: "この項目はいま完了にできません。",
-      run_changed: "調査の結果が確かめたものから変わっています。",
+      run_changed: "確かめた結果から、今の結果が変わっています。",
     });
   });
 });

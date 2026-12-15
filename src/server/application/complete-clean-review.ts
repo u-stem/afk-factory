@@ -86,6 +86,8 @@ export function createCleanReviewCompletion(deps: {
     const judged = judgeConfirm({
       item,
       latestRun: latest,
+      // レビューの項目は、マージの後の CI を待たない。
+      postMergeProblem: null,
       seenRunId: latest.id,
     });
     if (!judged.ok) return undefined;

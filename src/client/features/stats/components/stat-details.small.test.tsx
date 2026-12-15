@@ -20,7 +20,7 @@ const COLUMNS: DetailColumns = [
     {
       id: "afterMerge",
       title: "マージの後",
-      rows: [{ id: "revert", label: "revert された割合", value: "0 / 3" }],
+      rows: [{ id: "ciFailed", label: "CI が失敗した割合", value: "0 / 3" }],
     },
     {
       id: "flow",

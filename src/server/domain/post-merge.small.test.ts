@@ -4,15 +4,29 @@ import {
   isPostMergeCi,
   judgePostMergeCi,
   POST_MERGE_CI_NONE_AFTER_MS,
+  POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
+  type PostMergeCi,
   postMergeProblemOf,
-  revertsCommit,
+  postMergeStateOf,
+  waitsForPostMergeCi,
 } from "@/server/domain/post-merge";
+import type { WorkItemStatus } from "@/server/domain/work-item";
 
 const MERGED_AT = new Date("2026-12-01T00:00:00.000Z");
 
 function after(ms: number): Date {
   return new Date(MERGED_AT.getTime() + ms);
 }
+
+describe("the lengths of the wait", () => {
+  test("gives a merge without checks ten minutes before it counts as without CI", () => {
+    expect(POST_MERGE_CI_NONE_AFTER_MS).toBe(10 * 60 * 1000);
+  });
+
+  test("gives a CI three hours to finish before a person is told", () => {
+    expect(POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS).toBe(3 * 60 * 60 * 1000);
+  });
+});
 
 describe("isPostMergeCi", () => {
   test.each(["passed", "failed", "none"])("accepts %s", (value) => {
@@ -68,80 +82,116 @@ describe("judgePostMergeCi", () => {
   });
 });
 
-describe("revertsCommit", () => {
-  const SHA = "a1b2c3d4".repeat(5);
+describe("postMergeStateOf", () => {
+  const waiting: {
+    status: WorkItemStatus;
+    ci: PostMergeCi | null;
+    mergedAt: Date;
+  } = { status: "merge_checking", ci: null, mergedAt: MERGED_AT };
 
-  test.each([
-    [
-      "a message of the revert command",
-      `Revert "feat: add it"\n\nThis reverts commit ${SHA}.`,
-    ],
-    [
-      "a message without the full stop",
-      `Revert it\n\nThis reverts commit ${SHA}`,
-    ],
-    [
-      "a message with more text after the commit",
-      `Revert it\n\nThis reverts commit ${SHA}, which broke the build.\n`,
-    ],
-    [
-      "a message with more than one reverted commit",
-      `Revert two\n\nThis reverts commit ${"f".repeat(40)}.\nThis reverts commit ${SHA}.`,
-    ],
-    [
-      "a message that ends the line with the commit",
-      `x\n\nThis reverts commit ${SHA}\n`,
-    ],
-  ])("finds the commit in %s", (_case, message) => {
-    expect(revertsCommit(message, SHA)).toBe(true);
+  test("says that an item waits while the CI is not decided and the time has not passed", () => {
+    expect(postMergeStateOf(waiting, after(1000))).toBe("waiting");
   });
 
-  test.each([
-    ["an empty message", ""],
-    ["a message that does not mention it", "fix: handle the empty cart"],
-    ["an abbreviated commit id", `This reverts commit ${SHA.slice(0, 7)}.`],
-    ["a title that only says revert", `Revert "feat: add it"`],
-    ["another commit", `This reverts commit ${"b".repeat(40)}.`],
-    [
-      "a commit id that is longer",
-      `This reverts commit ${SHA}0123456789abcdef.`,
-    ],
-    ["the commit id without the sentence", `Refs ${SHA}`],
-    ["the sentence in other letters", `this reverts commit ${SHA}`],
-  ])("does not find the commit in %s", (_case, message) => {
-    expect(revertsCommit(message, SHA)).toBe(false);
+  test("says that the CI is pending once the time to tell a person has come", () => {
+    expect(
+      postMergeStateOf(
+        waiting,
+        after(POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS),
+      ),
+    ).toBe("pending");
   });
 
-  test("finds the commit after a longer commit id that starts the same", () => {
-    const message = `This reverts commit ${SHA}ff.\nThis reverts commit ${SHA}.`;
+  test("still says waiting one millisecond before that time", () => {
+    expect(
+      postMergeStateOf(
+        waiting,
+        after(POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS - 1),
+      ),
+    ).toBe("waiting");
+  });
 
-    expect(revertsCommit(message, SHA)).toBe(true);
+  test.each(["passed", "failed", "none"] satisfies PostMergeCi[])(
+    "gives the decided result %s",
+    (ci) => {
+      expect(postMergeStateOf({ ...waiting, ci }, after(1000))).toBe(ci);
+    },
+  );
+
+  test("gives a decided result also for an item that is done", () => {
+    expect(
+      postMergeStateOf({ ...waiting, status: "done", ci: "failed" }, after(1)),
+    ).toBe("failed");
+  });
+
+  test("gives nothing for a done item whose CI was never decided", () => {
+    expect(
+      postMergeStateOf({ ...waiting, status: "done" }, after(1000)),
+    ).toBeNull();
   });
 });
 
 describe("postMergeProblemOf", () => {
-  const REVERTED_AT = new Date("2026-12-02T00:00:00.000Z");
+  const waiting: {
+    status: WorkItemStatus;
+    ci: PostMergeCi | null;
+    mergedAt: Date;
+  } = { status: "merge_checking", ci: null, mergedAt: MERGED_AT };
 
   test("names a failed CI", () => {
-    expect(postMergeProblemOf("failed", null)).toBe("ci_failed");
+    expect(postMergeProblemOf({ ...waiting, ci: "failed" }, after(1))).toBe(
+      "ci_failed",
+    );
   });
 
-  test("names a revert", () => {
-    expect(postMergeProblemOf(null, REVERTED_AT)).toBe("reverted");
+  test("names a CI that is still pending after the time to tell a person", () => {
+    expect(
+      postMergeProblemOf(
+        waiting,
+        after(POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS),
+      ),
+    ).toBe("ci_pending");
   });
 
-  test("names both when the CI failed and the merge was reverted", () => {
-    expect(postMergeProblemOf("failed", REVERTED_AT)).toBe("both");
+  test("names nothing while the item waits", () => {
+    expect(postMergeProblemOf(waiting, after(1000))).toBeNull();
   });
 
-  test.each(["passed", "none", null] as const)(
+  test.each(["passed", "none"] satisfies PostMergeCi[])(
     "names nothing for the result %s",
     (ci) => {
-      expect(postMergeProblemOf(ci, null)).toBeNull();
+      expect(postMergeProblemOf({ ...waiting, ci }, after(1000))).toBeNull();
     },
   );
 
-  test("names only the revert when the CI passed", () => {
-    expect(postMergeProblemOf("passed", REVERTED_AT)).toBe("reverted");
+  test("names nothing for an item that is not waiting for the CI", () => {
+    expect(
+      postMergeProblemOf(
+        { ...waiting, status: "done", ci: "failed" },
+        after(1),
+      ),
+    ).toBeNull();
   });
+});
+
+describe("waitsForPostMergeCi", () => {
+  const SHA = "a".repeat(40);
+
+  test.each(["feature", "bug", "chore"] as const)(
+    "waits for a %s item with a merge commit",
+    (kind) => {
+      expect(waitsForPostMergeCi(kind, SHA)).toBe(true);
+    },
+  );
+
+  test("does not wait when the merge commit was not recorded", () => {
+    expect(waitsForPostMergeCi("feature", undefined)).toBe(false);
+  });
+
+  test.each(["setup", "investigation", "review"] as const)(
+    "does not wait for a %s item",
+    (kind) => {
+      expect(waitsForPostMergeCi(kind, SHA)).toBe(false);
+    },
+  );
 });

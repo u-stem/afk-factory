@@ -6,7 +6,11 @@ import type {
 } from "@/client/features/work-items/api/work-items-api";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
 import type { ReportConfidence, ReviewReport } from "@/shared/api-types";
-import { confidenceLabelText, hasStallReason } from "@/shared/run-labels";
+import {
+  confidenceLabelText,
+  hasStallReason,
+  type PostMergeProblemField,
+} from "@/shared/run-labels";
 
 /** 調査報告。エージェントが書いた文なので、信頼しないデータとして出す。 */
 export type ReportData = NonNullable<Run["report"]>;
@@ -119,7 +123,8 @@ function shownRunOf<Run extends { readonly reviewReport: unknown }>(
  * 一覧の行が開く、詳細のタブを決める。
  *
  * 進まない理由を持つ項目は、その理由と直し方がある「状況」のタブを開く。
- * 元の Issue が変わった項目(`issueChanged`)と、マージの後に問題が起きた項目(`postMergeProblem`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
+ * 元の Issue が変わった項目(`issueChanged`)も、「状況」のタブを開く。通知を押したときの行き先と、揃えるため。結果を読める項目も、同じである。
+ * マージのコミットの CI が失敗したか終わらない項目(`postMergeProblem`)も、進まない理由を持つので、「状況」のタブを開く。
  * 結果を読める調査とレビュー(`isReportEntry`)は、結果のタブを開く。戻ってきた人の出番は、結果を読むことであるため。
  * ほかは、項目の中身がある「説明」のタブを開く。
  * 入口が決めるだけで、`/items/:id` を直接開いたときは、いつも「説明」のタブである。
@@ -136,16 +141,12 @@ export function detailEntryOf(
     | "changeRequestQueued"
     | "pullRequestConflicting"
     | "inputState"
-  > & {
-    readonly issueChanged?: boolean | undefined;
-    readonly postMergeProblem?: boolean | undefined;
-  },
+  > &
+    PostMergeProblemField & {
+      readonly issueChanged?: boolean | undefined;
+    },
 ): Exclude<DetailTab, "log"> {
-  if (
-    hasStallReason(item) ||
-    item.issueChanged === true ||
-    item.postMergeProblem === true
-  ) {
+  if (hasStallReason(item) || item.issueChanged === true) {
     return "runs";
   }
   return isReportEntry(item) ? "result" : "description";

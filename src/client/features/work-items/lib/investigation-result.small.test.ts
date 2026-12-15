@@ -191,10 +191,24 @@ describe("detailEntryOf", () => {
     ).toBe("runs");
   });
 
-  test("opens the runs of a done item when a problem came after the merge, as the notification does", () => {
+  test("opens the runs of an item whose CI after the merge failed, as the notification does", () => {
     expect(
-      detailEntryOf({ ...ENTRY_BASE, status: "done", postMergeProblem: true }),
+      detailEntryOf({
+        ...ENTRY_BASE,
+        status: "merge_checking",
+        postMergeProblem: "ci_failed",
+      }),
     ).toBe("runs");
+  });
+
+  test("opens the description of an item that only waits for the CI after the merge", () => {
+    expect(
+      detailEntryOf({
+        ...ENTRY_BASE,
+        status: "merge_checking",
+        postMergeProblem: null,
+      }),
+    ).toBe("description");
   });
 
   test("opens the description of an item that waits to start when its Issue did not change", () => {

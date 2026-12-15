@@ -67,7 +67,7 @@ export function rowNote(
       readonly findingFixWait?: WorkItemSummary["findingFixWait"];
       /** 元の Issue に、確認済みにしていない変化があるか。あれば、行の最後に、変わったことを添える。 */
       readonly issueChanged?: WorkItemSummary["issueChanged"];
-      /** マージの後の問題を、確認済みにしていないか。あれば、行の最後に、問題が起きたことを添える。 */
+      /** マージのコミットの CI を待つ項目の、人に知らせる問題。あれば、PR の番号の後ろに、問題を添える。 */
       readonly postMergeProblem?: WorkItemSummary["postMergeProblem"];
     },
   env: Pick<RenderEnv, "now" | "timeZone">,

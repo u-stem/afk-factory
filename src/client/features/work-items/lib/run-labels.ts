@@ -10,6 +10,7 @@ export const SECTION_LABELS = {
   in_review: STATUS_LABELS.in_review,
   paused: STATUS_LABELS.paused,
   running: STATUS_LABELS.running,
+  merge_checking: STATUS_LABELS.merge_checking,
   todo: STATUS_LABELS.todo,
   on_hold: STATUS_LABELS.on_hold,
 } as const satisfies Record<SectionId, string>;

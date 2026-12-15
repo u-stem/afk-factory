@@ -181,6 +181,7 @@ beforeEach(async () => {
     findWorkItemIdByNumber: (number) => repository.findIdByNumber(number),
     listWorkItems: createListWorkItems({
       postMerge: createSqlitePostMergeWatchStore(db),
+      clock: systemClock,
       findingFixes,
       repository,
       runs: runRepository,
@@ -192,7 +193,6 @@ beforeEach(async () => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
-      postMerge: createSqlitePostMergeWatchStore(db),
       repository,
       runs: runRepository,
     }),
@@ -556,7 +556,6 @@ describe("the MCP entry with a real database", () => {
       pullRequestCount: 0,
       mergedUntouched: { numerator: 0, denominator: 0 },
       mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
-      revertedMerges: { numerator: 0, denominator: 0 },
       postMergeCiFailures: { numerator: 0, denominator: 0 },
       laterDefects: { numerator: 0, denominator: 0 },
       humanChangeRequestTotal: 0,

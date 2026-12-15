@@ -1,7 +1,6 @@
 import { isAbortedRun } from "@/server/application/aborted-runs";
 import type { PendingIssueChanges } from "@/server/application/pending-issue-changes";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
-import type { MergeProblem } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
@@ -178,12 +177,11 @@ export type Attention =
   | {
       readonly key: string;
       /**
-       * マージした PR に、マージの後の問題が起きた。CI が失敗したか、マージが revert されたか、その両方である。
+       * マージした PR の項目が、マージのコミットの CI を待ったまま、人の決めを待っている。CI が失敗したか(`ci_failed`)、終わらないまま長さが過ぎた(`ci_pending`)。
        * ファクトリーが作った PR のマージを見張る回が見つける(`PostMergeWatchStore`)。
        * 鍵は、PR を作った実行と、起きた問題で決める。問題が同じ間は、鍵が変わらず、通知し直さない。
-       * 別の問題が増えると(例は、`ci_failed` の後の `both`)、問題が変わるので、鍵も変わり、また知らせる。
-       * 確認済みにする前でも、確認済みにした後でも、同じである。
-       * revert を見つけた回の文は、ファクトリーが書いたものではないので、載せない。載せるのは、起きた問題だけである。
+       * 終わらなかった CI が後で失敗すると、問題が変わるので、鍵も変わり、また知らせる。
+       * CI のログは、サーバーが持たないので、載せない。載せるのは、起きた問題だけである。
        */
       readonly kind: "post_merge_problem";
       readonly workItemId: string;
@@ -285,9 +283,8 @@ function isAcceptedStop(
  *
  * - 終わっていない項目の、元の Issue が、足した後に変わった(`issue_changed`)。
  *   確認済みにするか、項目が終わると、現れなくなる
- * - マージした PR に、マージの後の問題が起きた(`post_merge_problem`)。CI の失敗か、revert か、その両方である。
- *   完了した項目の PR が対象で、確認済みにするまで、現れ続ける。1つの PR に1件で、両方が起きても1件である。
- *   確認済みにした後に、別の問題が増えると、また現れる
+ * - マージした PR の項目が、マージのコミットの CI を待ったまま、人の決めを待っている(`post_merge_problem`)。CI が失敗したか、終わらないまま長さが過ぎた。
+ *   項目が完了になる(CI が通る、人が完了にする)と、現れなくなる。1つの PR に1件である。
  *
  * 利用者が止めた一時停止と、ファクトリーが止まった一時停止は含めない。止めた本人には、言わなくても分かるため。
  * 利用の上限で止めた一時停止は、解除されれば自分で再開するので含めない。
@@ -306,7 +303,7 @@ function isAcceptedStop(
  *   `conflictingPullRequests` は、既定のブランチと衝突している、確認待ちの項目の PR。
  *   `reportedRuns` は、確認待ちの項目の、最新の実行(`listReported`)。
  *   `issueChanges` は、知らせる元の Issue の変化を持つ、終わっていない項目(`listPendingChangeItems`)。
- *   `mergeProblems` は、確認済みにしていない、マージの後の問題(`PostMergeWatchStore.listUnseenProblems`)。
+ *   `mergeProblems` は、マージのコミットの CI を待つ項目の、人に知らせる問題。CI の失敗か、終わらないまま長さが過ぎたこと(`postMergeProblemOf`)。
  *   `stops` は、実行が止まった入力待ちの止まりを引く保存先。直近の2回が、どちらも止まりかを決めるのに使う。
  *   `workItems` は、項目の名前とプロダクトを引く保存先。
  * @returns 人の出番の項目。着手、判断、入力待ち、失敗、直せなかった修正依頼、答えた修正依頼、止めた受け取り、止めた返信、衝突している PR、調査の結果、マージの後の問題、元の Issue の変化の順。
@@ -332,7 +329,12 @@ export function listAttention(input: {
     /** 見張りの起点。鍵に使う。 */
     readonly since: Date;
   }[];
-  readonly mergeProblems: readonly MergeProblem[];
+  readonly mergeProblems: readonly {
+    /** PR を作った実行。 */
+    readonly runId: string;
+    readonly workItemId: string;
+    readonly problem: PostMergeProblem;
+  }[];
   readonly stops: Pick<InputRequestRepository, "findByRunId">;
   readonly workItems: Pick<WorkItemRepository, "findById" | "lastStatusChange">;
 }): readonly Attention[] {
@@ -521,7 +523,7 @@ export function listAttention(input: {
     },
   );
 
-  // 鍵は、PR を作った実行と、起きた問題で決める。問題が変われば、鍵が変わり、確認済みにした後の新しい問題を、また知らせる。
+  // 鍵は、PR を作った実行と、起きた問題で決める。問題が変われば(終わらないから失敗へ)、鍵が変わり、また知らせる。
   const mergeProblems = input.mergeProblems.flatMap(
     ({ runId, workItemId, problem }): Attention[] => {
       const owner = input.workItems.findById(workItemId);

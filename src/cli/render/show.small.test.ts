@@ -1048,44 +1048,78 @@ describe("renderDetail", () => {
       url: "https://github.com/acme/blog/issues/12",
     };
 
-    test("tells the problem after the merge with the command to acknowledge", () => {
+    const MERGED_RUN = run({
+      attempt: 2,
+      result: "succeeded",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/blog/pull/7",
+    });
+
+    test.each([
+      ["waiting", "CI を待っています"],
+      ["pending", "CI が終わっていません"],
+      ["passed", "CI が通りました"],
+      ["failed", "CI が失敗しました"],
+      ["none", "CI なし"],
+    ] as const)(
+      "tells the state %s of the CI after the merge in the row of the merge",
+      (postMerge, text) => {
+        const lines = show(
+          detail({ number: 16, postMerge }),
+          [MERGED_RUN],
+          [],
+          PLAIN,
+        );
+
+        expect(lines).toContain(`  マージ後  ${text}`);
+      },
+    );
+
+    test("tells how to finish an item whose CI failed, with the number of the run that made the pull request", () => {
       const lines = show(
         detail({
           number: 16,
-          postMerge: { problem: "ci_failed", seen: false },
+          status: "merge_checking",
+          postMerge: "failed",
+          confirmRunId: MERGED_RUN.id,
         }),
-        [],
+        [MERGED_RUN],
         [],
         PLAIN,
       );
 
       expect(lines).toContain(
-        "            確認したら: afkctl mark-merge-seen 16",
+        "            確かめたら: afkctl confirm 16 --run 2",
       );
     });
 
-    test("tells the problem after the merge in the row of the merge", () => {
+    test("names the run that made the pull request even when a later run is the newest", () => {
       const lines = show(
-        detail({ number: 16, postMerge: { problem: "both", seen: true } }),
-        [],
+        detail({
+          number: 16,
+          status: "merge_checking",
+          postMerge: "failed",
+          confirmRunId: MERGED_RUN.id,
+        }),
+        [{ ...MERGED_RUN, id: "run-fix", attempt: 3 }, MERGED_RUN],
         [],
         PLAIN,
       );
 
-      expect(lines).toContain("  マージ後  CI が失敗し、revert された");
+      expect(lines).toContain(
+        "            確かめたら: afkctl confirm 16 --run 2",
+      );
     });
 
-    test("does not tell how to acknowledge a problem that is seen", () => {
+    test("does not tell how to finish an item that only waits for the CI", () => {
       const lines = show(
-        detail({ number: 16, postMerge: { problem: "reverted", seen: true } }),
-        [],
+        detail({ number: 16, status: "merge_checking", postMerge: "waiting" }),
+        [MERGED_RUN],
         [],
         PLAIN,
       );
 
-      expect(lines.some((line) => line.includes("mark-merge-seen"))).toBe(
-        false,
-      );
+      expect(lines.some((line) => line.includes("afkctl confirm"))).toBe(false);
     });
 
     test("tells in one line what changed, with the command to acknowledge", () => {

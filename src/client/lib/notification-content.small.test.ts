@@ -171,17 +171,17 @@ describe("notificationContent", () => {
 
   test("tells a problem after the merge with the name of the item and opens the status tab", () => {
     const entry: AttentionEntry = {
-      key: "post_merge:run-3:reverted",
+      key: "post_merge:run-3:ci_failed",
       kind: "post_merge_problem",
       workItemId: "item-2",
       title: "Add search",
-      problem: "reverted",
+      problem: "ci_failed",
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "マージが revert されました",
+      title: "マージの後の CI が失敗しました",
       body: "Add search",
-      tag: "post_merge:run-3:reverted",
+      tag: "post_merge:run-3:ci_failed",
       url: "/items/item-2/runs",
     });
   });

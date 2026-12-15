@@ -33,6 +33,7 @@ describe("itemActionsOf", () => {
     ["on_hold", false, ["release"]],
     ["in_review", false, ["requestChanges", "closeAndCancel", "closeAndRetry"]],
     ["reported", false, ["confirm", "retry"]],
+    ["merge_checking", false, ["confirm"]],
     ["done", false, []],
   ] satisfies [WorkItemStatus, boolean, ItemAction[]][])(
     "offers the actions of the state (%s, resume hidden %s)",
@@ -60,6 +61,12 @@ describe("itemActionsOf", () => {
     expect(itemActionsOf("reported", false, "available", false)).toEqual([
       "retry",
     ]);
+  });
+
+  test("offers nothing while an item only waits for the CI after the merge", () => {
+    expect(itemActionsOf("merge_checking", false, "available", false)).toEqual(
+      [],
+    );
   });
 
   test("ignores the change request of an item that is not in review", () => {
@@ -349,7 +356,7 @@ describe("confirmFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "調査の結果が確かめたものから変わっています。",
+      message: "確かめた結果から、今の結果が変わっています。",
     });
   });
 

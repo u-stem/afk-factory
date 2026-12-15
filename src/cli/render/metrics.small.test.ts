@@ -77,7 +77,6 @@ describe("renderMetrics", () => {
       ["閉じた理由: まだ選んでいない", "0"],
       ["人の手を入れずにマージ", "33%（1 / 3）"],
       ["人がコミットを足さずにマージ", "67%（2 / 3）"],
-      ["マージ後に revert された割合", "33%（1 / 3）"],
       ["マージ後の CI が失敗した割合", "0%（0 / 2）"],
       ["後から不具合が見つかった割合", "33%（1 / 3）"],
       ["直しの回数の平均", "0.5"],
@@ -216,11 +215,6 @@ describe("renderMetrics", () => {
       "no ratio",
       { mergedWithoutHumanCommits: { numerator: 0, denominator: 0 } },
       "人がコミットを足さずにマージ",
-    ],
-    [
-      "no merge to look for a revert",
-      { revertedMerges: { numerator: 0, denominator: 0 } },
-      "マージ後に revert された割合",
     ],
     [
       "no merge with a CI result",
@@ -433,12 +427,12 @@ describe("renderMetrics by the change", () => {
     const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[SIZE_TABLE];
 
     expect(lines).toEqual([
-      "変更の大きさ（PR）  PR  マージ  人の手を入れずに  revert  不具合",
-      "50行未満             1       1             1 / 1   0 / 1   0 / 1",
-      "50〜199行            1       1             0 / 1   1 / 1   1 / 1",
-      "200〜499行           1       0             0 / 1   0 / 0   0 / 0",
-      "500行以上            0       0             0 / 0   0 / 0   0 / 0",
-      "記録なし             1       1             0 / 0   0 / 1   0 / 1",
+      "変更の大きさ（PR）  PR  マージ  人の手を入れずに  不具合",
+      "50行未満             1       1             1 / 1   0 / 1",
+      "50〜199行            1       1             0 / 1   1 / 1",
+      "200〜499行           1       0             0 / 1   0 / 0",
+      "500行以上            0       0             0 / 0   0 / 0",
+      "記録なし             1       1             0 / 0   0 / 1",
     ]);
   });
 
@@ -446,12 +440,12 @@ describe("renderMetrics by the change", () => {
     const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[FLAG_TABLE];
 
     expect(lines).toEqual([
-      "変更の印（PR）      PR  マージ  人の手を入れずに  revert  不具合",
-      "あり                 1       1             0 / 1   1 / 1   1 / 1",
-      "・依存               1       1             0 / 1   1 / 1   1 / 1",
-      "・マイグレーション   1       1             0 / 1   1 / 1   1 / 1",
-      "なし                 1       1             1 / 1   0 / 1   0 / 1",
-      "記録なし             1       1             0 / 0   0 / 1   0 / 1",
+      "変更の印（PR）      PR  マージ  人の手を入れずに  不具合",
+      "あり                 1       1             0 / 1   1 / 1",
+      "・依存               1       1             0 / 1   1 / 1",
+      "・マイグレーション   1       1             0 / 1   1 / 1",
+      "なし                 1       1             1 / 1   0 / 1",
+      "記録なし             1       1             0 / 0   0 / 1",
     ]);
   });
 
@@ -472,7 +466,6 @@ describe("renderMetrics by the change", () => {
       "0",
       "0 / 0",
       "0 / 0",
-      "0 / 0",
     ]);
   });
 
@@ -480,11 +473,11 @@ describe("renderMetrics by the change", () => {
     const lines = sections(renderMetrics(metrics(), PERIOD, PLAIN))[RISK_TABLE];
 
     expect(lines).toEqual([
-      "危険度（PR）  PR  マージ  人の手を入れずに  revert  不具合",
-      "低             1       1             1 / 1   0 / 1   0 / 1",
-      "中             1       1             0 / 1   1 / 1   1 / 1",
-      "高             1       0             0 / 1   0 / 0   0 / 0",
-      "記録なし       1       1             0 / 0   0 / 1   0 / 1",
+      "危険度（PR）  PR  マージ  人の手を入れずに  不具合",
+      "低             1       1             1 / 1   0 / 1",
+      "中             1       1             0 / 1   1 / 1",
+      "高             1       0             0 / 1   0 / 0",
+      "記録なし       1       1             0 / 0   0 / 1",
     ]);
   });
 
@@ -532,7 +525,6 @@ describe("renderMetrics by the change", () => {
       pullRequestCount: 9999,
       mergedCount: 9999,
       mergedUntouched: { numerator: 9999, denominator: 9999 },
-      revertedMerges: { numerator: 9999, denominator: 9999 },
       laterDefects: { numerator: 9999, denominator: 9999 },
       humanChangeRequestTotal: 9999,
     };
@@ -647,10 +639,10 @@ describe("renderMetrics of the pre-PR reviews", () => {
     ];
 
     expect(lines).toEqual([
-      "PR 前のレビューの結果（PR）  PR  マージ  人の手を入れずに  revert  不具合",
-      "MUST の指摘あり               1       1             0 / 1   1 / 1   1 / 1",
-      "MUST の指摘なし               2       2             2 / 2   0 / 2   0 / 2",
-      "レビューなし                  1       0             0 / 1   0 / 0   0 / 0",
+      "PR 前のレビューの結果（PR）  PR  マージ  人の手を入れずに  不具合",
+      "MUST の指摘あり               1       1             0 / 1   1 / 1",
+      "MUST の指摘なし               2       2             2 / 2   0 / 2",
+      "レビューなし                  1       0             0 / 1   0 / 0",
     ]);
   });
 
@@ -672,7 +664,6 @@ describe("renderMetrics of the pre-PR reviews", () => {
       pullRequestCount: 999,
       mergedCount: 999,
       mergedUntouched: { numerator: 999, denominator: 999 },
-      revertedMerges: { numerator: 999, denominator: 999 },
       laterDefects: { numerator: 999, denominator: 999 },
       humanChangeRequestTotal: 999,
     };

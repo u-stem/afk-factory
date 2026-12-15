@@ -46,7 +46,6 @@ const EVIDENCE: AuditEvidence = {
   humanCommitCount: null,
   changeRequestCount: 0,
   postMergeCi: null,
-  reverted: false,
 };
 
 type Options = {

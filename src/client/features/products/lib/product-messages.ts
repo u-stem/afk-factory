@@ -227,11 +227,11 @@ export function removeRepositoryConfirmationTitle(fullName: string): string {
 /**
  * リポジトリを外す前の確認のダイアログの説明。
  *
- * @param workItemCount リポジトリを使う、待機中と失敗の作業項目の数。1 以上。
- * @returns 着手しなくなる作業項目の数を伝える文。
+ * @param workItemCount リポジトリを使う、待機中、失敗、マージ後の CI 待ちの作業項目の数。1 以上。
+ * @returns 外した後に起きることと、その作業項目の数を伝える文。
  */
 export function removeRepositoryConfirmationMessage(
   workItemCount: number,
 ): string {
-  return `待機中と失敗の ${workItemCount} 件の作業項目がこのリポジトリを選んでいます。外すとこれらの項目はリポジトリを選び直すまで着手しません。`;
+  return `待機中、失敗、マージ後の CI 待ちの ${workItemCount} 件の作業項目がこのリポジトリを選んでいます。外すと、待機中と失敗の項目はリポジトリを選び直すまで着手しません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。`;
 }

@@ -201,7 +201,6 @@ function pullRequestGroupRow(label: string, group: PullRequestGroup): string[] {
     String(group.pullRequestCount),
     String(group.mergedCount),
     fractionText(group.mergedUntouched),
-    fractionText(group.revertedMerges),
     fractionText(group.laterDefects),
   ];
 }
@@ -211,7 +210,6 @@ const PULL_REQUEST_GROUP_HEADER = [
   "PR",
   "マージ",
   "人の手を入れずに",
-  "revert",
   "不具合",
 ];
 
@@ -453,7 +451,6 @@ export function renderMetrics(
       METRIC_LABELS.mergedWithoutHumanCommits,
       ratioText(metrics.mergedWithoutHumanCommits),
     ),
-    row(METRIC_LABELS.revertedMerges, ratioText(metrics.revertedMerges)),
     row(
       METRIC_LABELS.postMergeCiFailures,
       ratioText(metrics.postMergeCiFailures),

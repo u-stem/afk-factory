@@ -114,7 +114,7 @@ describe("afkctl confirm", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      "afkctl: 調査の結果が確かめたものから変わっています。\n  何も変えていません。afkctl show 16 で今の結果を読んでください。\n",
+      "afkctl: 確かめた結果から、今の結果が変わっています。\n  何も変えていません。afkctl show 16 で今の結果を読んでください。\n",
     ]);
   });
 

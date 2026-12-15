@@ -103,6 +103,13 @@ describe("judgeRepositoryRemoval", () => {
     ).toEqual({ kind: "confirm", workItemCount: 2 });
   });
 
+  test("asks to confirm for an item that waits for the CI after the merge", () => {
+    expect(decide([{ status: "merge_checking", repository: WEB }])).toEqual({
+      kind: "confirm",
+      workItemCount: 1,
+    });
+  });
+
   test("counts an item that uses the only repository without choosing it", () => {
     expect(
       decide([{ status: "todo", repository: null }], {

@@ -25,6 +25,7 @@ const STATUSES = [
   "reported",
   "paused",
   "running",
+  "merge_checking",
   "todo",
   "on_hold",
   "done",
@@ -39,12 +40,28 @@ describe("tabOfItem", () => {
     ["reported", "attention"],
     ["paused", "attention"],
     ["running", "auto"],
+    ["merge_checking", "auto"],
     ["todo", "auto"],
     ["on_hold", "held"],
     ["done", "done"],
     ["canceled", "done"],
   ] as const)("puts %s on the %s tab", (status, tab) => {
     expect(tabOfItem({ status })).toBe(tab);
+  });
+
+  test.each(["ci_failed", "ci_pending"] as const)(
+    "puts an item that waits for the CI on the attention tab when the problem is %s",
+    (postMergeProblem) => {
+      expect(tabOfItem({ status: "merge_checking", postMergeProblem })).toBe(
+        "attention",
+      );
+    },
+  );
+
+  test("keeps an item that only waits for the CI on the auto tab", () => {
+    expect(
+      tabOfItem({ status: "merge_checking", postMergeProblem: null }),
+    ).toBe("auto");
   });
 
   test("covers every status with one of the four tabs", () => {
@@ -68,18 +85,23 @@ describe("tabOfItem", () => {
 
 describe("sectionsOfTab", () => {
   test.each([
-    ["attention", ["awaiting_input", "failed", "in_review", "paused"]],
-    ["auto", ["running", "todo"]],
+    [
+      "attention",
+      ["awaiting_input", "failed", "in_review", "paused", "merge_checking"],
+    ],
+    ["auto", ["running", "merge_checking", "todo"]],
     ["held", ["on_hold"]],
     ["done", []],
   ] as const)("lists the sections of the %s tab in order", (tab, sections) => {
     expect(sectionsOfTab(tab)).toEqual(sections);
   });
 
-  test("puts each section on the tab that its status belongs to", () => {
+  test("puts each section on the tab that its status belongs to, the wait for the CI on both", () => {
     const placed = LIST_TABS.every((tab) =>
       sectionsOfTab(tab).every(
-        (section) => tabOfItem({ status: section }) === tab,
+        (section) =>
+          tabOfItem({ status: section }) === tab ||
+          (section === "merge_checking" && tab === "attention"),
       ),
     );
     expect(placed).toBe(true);

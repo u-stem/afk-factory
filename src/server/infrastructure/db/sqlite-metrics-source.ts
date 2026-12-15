@@ -326,10 +326,7 @@ function readPullRequests(
       reason: workItemStatusChanges.reason,
       closeReason: runs.closeReason,
       humanCommitCount: runs.humanCommitCount,
-      mergeCommitSha: runs.mergeCommitSha,
-      defaultBranch: runs.defaultBranch,
       postMergeCi: runs.postMergeCi,
-      revertedAt: runs.revertedAt,
       fixCount: runs.fixCount,
       createdAt: workItems.createdAt,
       changeSummary: latestSummary,
@@ -389,11 +386,7 @@ function readPullRequests(
         review === undefined || history === undefined
           ? null
           : inReviewMs(history, review.id, row.endId),
-      // 向き先を知らないマージは、どのブランチの履歴を探すか決められないので、探せない。
-      revertSearchable:
-        row.mergeCommitSha !== null && row.defaultBranch !== null,
       postMergeCi,
-      reverted: row.revertedAt !== null,
       hasLaterDefect: withDefects.has(row.workItemId),
       changeSummary: summaryOf(row.changeSummary),
       riskTier: tierOf(row.riskTier),

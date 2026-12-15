@@ -91,7 +91,6 @@ const PULL_REQUEST_COLUMNS: readonly ChangeTableColumn[] = [
   { id: "pullRequestCount", label: "PR", width: 4 },
   { id: "mergedCount", label: "マージ", width: 4 },
   { id: "mergedUntouched", label: METRIC_LABELS.mergedUntouched, width: 10 },
-  { id: "revertedMerges", label: "revert", width: 10 },
   { id: "laterDefects", label: "後からの不具合", width: 10 },
 ];
 
@@ -107,7 +106,6 @@ function pullRequestCells(group: PullRequestGroup): readonly ChangeTableCell[] {
     { id: "pullRequestCount", text: String(group.pullRequestCount) },
     { id: "mergedCount", text: String(group.mergedCount) },
     { id: "mergedUntouched", text: ratioRowText(group.mergedUntouched) },
-    { id: "revertedMerges", text: ratioRowText(group.revertedMerges) },
     { id: "laterDefects", text: ratioRowText(group.laterDefects) },
   ];
 }

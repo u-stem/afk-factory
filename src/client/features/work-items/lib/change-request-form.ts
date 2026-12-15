@@ -137,12 +137,14 @@ export function dropsDraftAfterRequestFailure(
 /**
  * 項目の状態から、修正依頼の下書きが、もう使われないか。
  *
- * 完了と中止の項目には、もう依頼を出せないので、残った下書きは捨てる。
+ * 完了と中止の項目と、マージ後の CI 待ちの項目(PR はもうマージされている)には、もう依頼を出せないので、残った下書きは捨てる。
  * ほかの状態は、確認待ちに戻って依頼を出せるようになるかもしれないので、残す。
  * 例えば、別の入口(CLI など)で出した依頼で、修正の実行が動いている間である。
  *
  * @param status 作業項目の状態。
  */
 export function isChangeRequestDraftStale(status: WorkItemStatus): boolean {
-  return status === "done" || status === "canceled";
+  return (
+    status === "merge_checking" || status === "done" || status === "canceled"
+  );
 }
