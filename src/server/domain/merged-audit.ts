@@ -6,7 +6,10 @@ import {
   excerptReviewFindings,
 } from "@/server/domain/audit-review-findings";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
-import type { PostMergeCi } from "@/server/domain/post-merge";
+import {
+  POST_MERGE_CI_NONE_AFTER_MS,
+  type PostMergeCi,
+} from "@/server/domain/post-merge";
 import {
   RISK_TIER_LABELS,
   RISK_TIERS,
@@ -225,7 +228,7 @@ function ciText(ci: PostMergeCi | null): string {
     case "failed":
       return "失敗（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブが落ちたかは分かりません）";
     case "none":
-      return "CI なし（マージから1日が過ぎても、マージのコミットにチェックが1つも付かなかった）";
+      return `CI なし（マージを取り込んでから ${POST_MERGE_CI_NONE_AFTER_MS / HOUR_MS} 時間が過ぎても、マージのコミットにチェックが1つも付かなかった）`;
     case null:
       return "まだ決まっていない";
   }
