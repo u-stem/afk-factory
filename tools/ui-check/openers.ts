@@ -276,9 +276,7 @@ async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
 
 // 統計の「監査」のタブで、「見送った案」の区画を押して開く。見送った案の行が、1枚に写る。
 async function openDismissedAudits(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "button[aria-controls]", "見送った案");
-  await Bun.sleep(MOTION_SETTLE_MS);
-  // 区画は一覧の下にあり、画面の外に出るので、見出しが画面の上に来る位置まで運ぶ。
+  // 区画は一覧の下にあり、画面の外に出るので、押す前に、見出しが画面の上に来る位置まで運ぶ。
   await view.evaluate(`(() => {
     const button = [...document.querySelectorAll("button[aria-controls]")].find((element) =>
       (element.textContent ?? "").includes("見送った案"),
@@ -286,6 +284,8 @@ async function openDismissedAudits(view: Bun.WebView): Promise<void> {
     button?.scrollIntoView({ block: "start" });
   })()`);
   await Bun.sleep(MOTION_SETTLE_MS / 4);
+  await clickWithText(view, "button[aria-controls]", "見送った案");
+  await Bun.sleep(MOTION_SETTLE_MS);
 }
 
 // 上の帯の「…」を押して、メニューを開く。

@@ -41,7 +41,8 @@ function EvidenceItem({ line }: { line: EvidenceLine }) {
         </ExternalLink>
       )}
       <span className="text-muted-foreground tabular-nums">
-        {line.severity} · {line.fixTarget} · {line.at}
+        {line.severity} · {line.fixTarget} ·{" "}
+        <span className="whitespace-nowrap">{line.at}</span>
       </span>
     </li>
   );
