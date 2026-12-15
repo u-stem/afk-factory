@@ -54,13 +54,14 @@ const DESCRIPTION_AREA =
 const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
 
 /**
- * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、流れ(パターン)、原因の項目、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因の項目、流れ(パターン)、説明と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
  * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明、右にそれ以外の欄を置く。
  * 並びの順(Tab の順、エラーのある最初の欄へ移す順)は、どの幅でも、上の順のままにする。欄の置き場は、格子の置き場(`col-start`、`row-start`)で決め、並べ替えない。
  * 種別が、説明の欄を使う前に決まっている必要があるため。選べる種別はリポジトリで決まり、説明の初めの文は、種別で替わる。
  * 説明の欄がないとき(`questionLockedNote` があるとき)は、左の欄が空になるので、使う側が `twoPane` を false にして、狭い幅と同じ1列にする。
  * 原因の項目は、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
+ * 流れの欄は、右の欄の最後に置く。下の行が、ファクトリーだけで進む段階の情報なので、低い画面で下にはみ出すのは、入力の欄でなく、その行になる。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
  * 原因の項目は、不具合の種別を選んでいるとき、または原因の項目の欄にエラーがあるときだけ出す。
@@ -343,6 +344,35 @@ export function WorkItemFields({
             id={ids.error("kind")}
             message={errors.fields.kind}
           />
+          {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
+          {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
+          <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
+            <div className="pt-6">
+              <div className="grid gap-2">
+                <Label htmlFor={ids.causedBy}>
+                  {FIELD_LABELS.causedBy}
+                  <span className="font-normal text-muted-foreground">
+                    任意
+                  </span>
+                </Label>
+                <CausePicker
+                  ref={(trigger) => {
+                    elements.causedBy = trigger;
+                  }}
+                  id={ids.causedBy}
+                  value={values.causedBy}
+                  onChange={onCausedByChange}
+                  selfId={causedByOwnerId}
+                  errorId={describedBy("causedBy")}
+                />
+              </div>
+              <FieldError
+                key={session}
+                id={ids.error("causedBy")}
+                message={errors.fields.causedBy}
+              />
+            </div>
+          </BelowFieldReveal>
           {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
           {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
           <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
@@ -370,35 +400,6 @@ export function WorkItemFields({
                 key={session}
                 id={ids.error("pattern")}
                 message={errors.fields.pattern}
-              />
-            </div>
-          </BelowFieldReveal>
-          {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
-          {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
-          <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
-            <div className="pt-6">
-              <div className="grid gap-2">
-                <Label htmlFor={ids.causedBy}>
-                  {FIELD_LABELS.causedBy}
-                  <span className="font-normal text-muted-foreground">
-                    任意
-                  </span>
-                </Label>
-                <CausePicker
-                  ref={(trigger) => {
-                    elements.causedBy = trigger;
-                  }}
-                  id={ids.causedBy}
-                  value={values.causedBy}
-                  onChange={onCausedByChange}
-                  selfId={causedByOwnerId}
-                  errorId={describedBy("causedBy")}
-                />
-              </div>
-              <FieldError
-                key={session}
-                id={ids.error("causedBy")}
-                message={errors.fields.causedBy}
               />
             </div>
           </BelowFieldReveal>
