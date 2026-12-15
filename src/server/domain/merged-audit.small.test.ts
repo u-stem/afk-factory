@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  AUDIT_FIX_TARGETS,
+  AUDIT_PREVENTABLE_STAGES,
+} from "@/server/domain/audit-attribution";
 import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import {
   AUDIT_MAX_TRIES,
@@ -729,5 +733,55 @@ describe("mergedAuditText: the review findings", () => {
         unreadableReviewReportCount: 9,
       }).description.length,
     ).toBeLessThan(DESCRIPTION_MAX_LENGTH);
+  });
+});
+
+describe("mergedAuditText: the purpose and the attribution", () => {
+  function text() {
+    return mergedAuditText(
+      {
+        candidate: candidate(),
+        evidence: evidence(),
+        repository: "acme/blog",
+      },
+      counter(),
+    );
+  }
+
+  test("starts with the purpose, which is to know what the factory missed", () => {
+    expect(text().description).toStartWith(
+      [
+        "## 知りたいこと",
+        "",
+        "この監査の目的は、PR の出来を品評することではありません。",
+        "ファクトリー(PR を作り、レビューし、直す仕組み)が、何を見逃したかを知ることです。",
+      ].join("\n"),
+    );
+  });
+
+  test("asks for the stage and the target in the body of each finding", () => {
+    expect(text().description).toContain(
+      "指摘の本文の先頭に、次の2行を、この形のまま書いてください。\n\n防げた段: <語を1つ>\n直す所: <語を1つ>\n",
+    );
+  });
+
+  test.each(AUDIT_PREVENTABLE_STAGES)("offers the stage %s", (stage) => {
+    expect(text().description).toContain(`\n- ${stage}: `);
+  });
+
+  test.each(AUDIT_FIX_TARGETS)("offers the target %s", (target) => {
+    expect(text().description).toContain(`\n- ${target}: `);
+  });
+
+  test("keeps the conclusion of no problem free of the lines", () => {
+    expect(text().description).toContain(
+      "「問題なし」のときは、指摘がないので、この2行は要りません。",
+    );
+  });
+
+  test("keeps the instruction about the conclusion", () => {
+    expect(text().description).toContain(
+      "- 「問題なし」。見た範囲を、結論と調べた範囲に書く",
+    );
   });
 });

@@ -1,4 +1,5 @@
 import { agentGithubToolName } from "@/server/domain/agent-github";
+import { attributionInstructions } from "@/server/domain/audit-attribution";
 import {
   type AuditReviewFinding,
   excerptReviewFindings,
@@ -372,6 +373,9 @@ export function mergedAuditText(
     description: [
       "## 知りたいこと",
       "",
+      "この監査の目的は、PR の出来を品評することではありません。",
+      "ファクトリー(PR を作り、レビューし、直す仕組み)が、何を見逃したかを知ることです。",
+      "",
       "ファクトリーが作ってマージされた PR を、後から独立に見直します。",
       "レビューと人の確認をすり抜けた問題が、残っていないかを確かめてください。",
       "",
@@ -393,6 +397,9 @@ export function mergedAuditText(
       "指摘の見出しの先頭に、重さとして、`【重大】`、`【中】`、`【軽微】` のどれかを書いてください。",
       "指摘には、根拠のファイルと行を、`パス:行` の形で参照に添えてください。",
       "直し方は、指摘の本文に、提案として書いてください。",
+      "",
+      ...attributionInstructions(),
+      "",
       "指摘は、重い順に並べてください。",
       `調査内容は、${INVESTIGATION_REPORT_LIMITS.findings} 件まで、全部で ${INVESTIGATION_REPORT_LIMITS.total} 文字までです。超えた分は、後ろから切られます。`,
       `指摘が多いときは、重いものから ${INVESTIGATION_REPORT_LIMITS.findings} 件に絞ってください。`,
