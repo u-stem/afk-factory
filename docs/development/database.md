@@ -403,6 +403,10 @@
     - 再レビューは、前の指摘ごとの結果（`previous`）も持つ
       - 前のレビューの ID と、前の報告の中での指摘の位置ごとの結果である
       - この欄を持たない古い値は、null として読む
+      - null は、結果が残らなかったことを言う
+        - 前のレビューの結果を、見せなかったレビューは、null である
+        - 平文の報告（`unstructured`）も、見せていても、null である
+        - 見せたかどうかは、`pull_request_reviews` の `previous_review_id` が言う
     - 決まった形でなかったことの印（`unstructured`）と、省いたことの印（`truncated`）を持つ
   - 読み戻し方と、扱いは、`report` と同じである
     - 関数は、`src/server/infrastructure/review-report.ts` の `parseStoredReviewReport` である
