@@ -4,6 +4,7 @@ import {
   DESIGN_APPROVAL_WORKTREE_MISSING_MESSAGE,
 } from "@/client/features/work-items/lib/design-review-text";
 import { formatDateTime } from "@/shared/date-format";
+import { DESIGN_APPROVAL_EFFECT } from "@/shared/design-text";
 
 /** 設計の門の判断に使う、実行の項目。 */
 type GateFields = Pick<
@@ -79,4 +80,18 @@ export function designConflictMessage(
   return gate.design.digest === shownDigest
     ? DESIGN_APPROVAL_WORKTREE_MISSING_MESSAGE
     : DESIGN_APPROVAL_STALE_MESSAGE;
+}
+
+/**
+ * 「この設計で進める」の近くに添える、承認の効き目の1行。
+ *
+ * 決まっていない点があるときだけ出す。承認が、設計の勧めを受け入れることになるため(実装の頼みにも、そう伝える)。
+ *
+ * @param design 実行の設計。
+ * @returns 1行の文。決まっていない点がなければ undefined。
+ */
+export function approvalEffectOf(
+  design: Pick<NonNullable<Run["design"]>, "openQuestions">,
+): string | undefined {
+  return design.openQuestions.length === 0 ? undefined : DESIGN_APPROVAL_EFFECT;
 }

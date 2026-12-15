@@ -43,7 +43,7 @@ const DESIGN_OUTPUT = {
     "src/pages/order-history.tsx",
   ],
   openQuestions: [
-    "書き出す期間の上限を決めていない。1年を超える期間も、書き出せるようにするか。",
+    "書き出す期間の上限は、30 日と 1 年のどちらにするか(30 日を勧める)。",
   ],
 } as const;
 

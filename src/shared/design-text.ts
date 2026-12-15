@@ -18,6 +18,10 @@ export const DESIGN_SECTION_LABELS = {
 export const DESIGN_APPROVAL_HINT =
   "承認は、画面の「この設計で進める」で行います";
 
+/** 決まっていない点がある設計の、「この設計で進める」に添える1行。承認が、設計の勧めを受け入れることになる。 */
+export const DESIGN_APPROVAL_EFFECT =
+  "承認すると設計が勧める選択肢で進めます。";
+
 /** 設計の確認を待つ回の、画面の節の見出し。 */
 export const DESIGN_REVIEW_HEADING = "設計の確認";
 

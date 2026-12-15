@@ -269,6 +269,28 @@ describe("designReportPrompt", () => {
     expect(designReportPrompt(false)).toContain("8000 文字までです");
   });
 
+  test("states the length of one open question", () => {
+    expect(designReportPrompt(false)).toContain("1件は、300 文字までです");
+  });
+
+  test("asks to write the recommended choice in the sentence of the open question", () => {
+    expect(designReportPrompt(false)).toContain(
+      "勧める選択肢があるなら、同じ文の中に書いてください",
+    );
+  });
+
+  test("tells that the approval of a person accepts the recommendation", () => {
+    expect(designReportPrompt(false)).toContain(
+      "人が設計を承認すると、勧めを受け入れたことになります",
+    );
+  });
+
+  test("asks for the question alone when the designer has no recommendation", () => {
+    expect(designReportPrompt(false)).toContain(
+      "勧めがなければ、問いだけを書いてください",
+    );
+  });
+
   test("does not say that the shape was wrong at the first request", () => {
     expect(designReportPrompt(false)).not.toContain(
       "前の答えは、決まった形ではありませんでした",

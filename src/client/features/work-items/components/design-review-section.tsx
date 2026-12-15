@@ -5,7 +5,10 @@ import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
 import { DesignContent } from "@/client/features/work-items/components/design-view";
 import { useDesignApproval } from "@/client/features/work-items/hooks/use-design-approval";
-import type { DesignGate } from "@/client/features/work-items/lib/design-review";
+import {
+  approvalEffectOf,
+  type DesignGate,
+} from "@/client/features/work-items/lib/design-review";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
@@ -20,6 +23,7 @@ import {
  * 知らせの帯の下、回の並びの上に置く。知らせの帯には操作を置かない(docs/ui/detail.md の「知らせの帯」)。
  * 「この設計で進める」は、設計を読んでから押す順にするため、節の最後に置く。送るのは、画面が見せている設計の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「設計」の行に、承認した時刻が出る。
+ * 決まっていない点があるときは、ボタンの上に、承認が設計の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 設計を退けるときは、作業項目を中止する。ボタンは、承認の1つだけを置く。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
@@ -36,6 +40,7 @@ export function DesignReviewSection({
   const present = useIsPresent();
   const reduceMotion = usePrefersReducedMotion();
   const { design } = gate;
+  const effect = approvalEffectOf(design);
   const approval = useDesignApproval(
     itemId,
     gate.run.id,
@@ -57,6 +62,9 @@ export function DesignReviewSection({
         <DesignContent design={design} />
       </div>
       <div className="mt-4">
+        {effect === undefined ? null : (
+          <p className="mb-3 text-sm text-muted-foreground">{effect}</p>
+        )}
         <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
           <m.button
             type="button"

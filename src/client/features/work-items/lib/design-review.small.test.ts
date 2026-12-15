@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import {
+  approvalEffectOf,
   approvedTextOf,
   designConflictMessage,
   designGateOf,
@@ -107,5 +108,17 @@ describe("designConflictMessage", () => {
 
   test("says nothing when the item is gone", () => {
     expect(designConflictMessage(shown, undefined)).toBeUndefined();
+  });
+});
+
+describe("approvalEffectOf", () => {
+  test("tells what the approval means when open questions remain", () => {
+    expect(approvalEffectOf({ openQuestions: ["Which limit?"] })).toBe(
+      "承認すると設計が勧める選択肢で進めます。",
+    );
+  });
+
+  test("says nothing without open questions", () => {
+    expect(approvalEffectOf({ openQuestions: [] })).toBeUndefined();
   });
 });
