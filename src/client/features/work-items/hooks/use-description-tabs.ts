@@ -4,6 +4,9 @@ import { focusInput } from "@/client/features/work-items/hooks/use-form-elements
 
 export type DescriptionTab = "write" | "preview";
 
+// 追加と編集のダイアログが2つの欄に分かれる幅(Tailwind の `lg`)。
+const WIDE_QUERY = "(min-width: 1024px)";
+
 /**
  * 説明の欄の「書く」と「プレビュー」の状態と、切り替えた後のフォーカスを扱う。
  *
@@ -45,7 +48,13 @@ export function useDescriptionTabs(
       // 入力欄の高さは、中身で決まる(field-sizing)。transform に影響されない used value を読む。
       const height = Number.parseFloat(getComputedStyle(textarea).height);
       // 測れなかったときは、固定しない(NaN を style に渡さない)。
-      setPreviewHeight(Number.isFinite(height) ? height : undefined);
+      // 広い幅では、2つの欄の高さを行が決める(CSS が勝つ)ので、測った値は使わない。
+      // 使わないまま残すと、プレビュー中に狭い幅へ移ったとき、広い幅の高さが古い値として効いてしまう。
+      setPreviewHeight(
+        Number.isFinite(height) && !window.matchMedia(WIDE_QUERY).matches
+          ? height
+          : undefined,
+      );
     }
     setTab(next);
   };

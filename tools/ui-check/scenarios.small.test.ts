@@ -156,8 +156,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 610 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(610);
+  test("takes 616 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(616);
   });
 
   test("never takes the same shot twice", () => {
@@ -345,9 +345,40 @@ describe("buildScenarios", () => {
         "add-readiness-stale",
         "add-pattern",
         "add-pattern-requirements",
+        "add-preview",
       ]),
     );
-    expect(shots.length).toBe(44);
+    expect(shots.length).toBe(46);
+  });
+
+  test("shoots the add dialog with the description preview at the wide width in both themes", () => {
+    const shots = buildScenarios({ path: STORE_PATH }).filter(
+      (s) => s.opener === "add-preview",
+    );
+    expect(shots.map((s) => [s.theme, s.width])).toEqual([
+      ["light", 1280],
+      ["dark", 1280],
+    ]);
+  });
+
+  test("shoots the edit dialog of a review item, which has no description, at the wide width in both themes", () => {
+    const shots = buildScenarios({ path: REVIEW_PENDING_RUNS_PATH }).filter(
+      (s) => s.opener === "edit-review",
+    );
+    expect(shots.map((s) => [s.theme, s.width])).toEqual([
+      ["light", 1280],
+      ["dark", 1280],
+    ]);
+  });
+
+  test("shoots the edit dialog of a started item at the wide width in both themes", () => {
+    const shots = buildScenarios({ path: RUNNING_ITEM_PATH }).filter(
+      (s) => s.opener === "edit-started",
+    );
+    expect(shots.map((s) => [s.theme, s.width])).toEqual([
+      ["light", 1280],
+      ["dark", 1280],
+    ]);
   });
 
   test("shoots the edit dialog of the bug that points at a cause", () => {
@@ -524,7 +555,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(596);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(602);
   });
 
   test("uses the requested width for the accent sweep too", () => {
