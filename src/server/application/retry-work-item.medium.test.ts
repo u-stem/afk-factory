@@ -11,9 +11,11 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
+import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // 保存先は本物(SQLite)、git は偽で、やり直すが worktree を消している間に、
@@ -314,6 +316,8 @@ describe("retrying a canceled item whose runs went on after input", () => {
     return createUncancelWorkItem({
       workItems: w.repository,
       runs: w.runs,
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },
@@ -379,6 +383,8 @@ describe("retrying when the item changed while the stop was closed", () => {
     return createUncancelWorkItem({
       workItems: w.repository,
       runs: w.runs,
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },

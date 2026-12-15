@@ -12,6 +12,8 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  auditProposals,
+  auditProposalSightings,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -21,6 +23,7 @@ import {
   githubPosts,
   improvementProposals,
   inputRequests,
+  requirementsRedos,
   runs as runsTable,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -30,6 +33,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -1106,7 +1110,7 @@ describe("number", () => {
         costUsd: 0,
         activeMs: 0,
         outsideReadCount: 0,
-        forcedByRisk: false,
+        forcedReason: null,
         createdAt: CREATED_AT,
       });
     }
@@ -1147,6 +1151,70 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT run_id FROM run_designs`)).toEqual([
       ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the requirements of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteRunRequirementsRepository(db).record({
+        runId: `run-of-${id}`,
+        summary: "Summary",
+        acceptanceCriteria: ["Criterion"],
+        outOfScope: [],
+        openQuestions: [],
+        costUsd: 0.5,
+        activeMs: 1000,
+        createdAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM run_requirements`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the requirements redos of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      for (const suffix of ["first", "redo"]) {
+        createSqliteRunRepository(db).add({
+          extensionRepository: null,
+          extensionSha: null,
+          id: `run-${suffix}-of-${id}`,
+          workItemId: id,
+          attempt: suffix === "first" ? 1 : 2,
+          repository: "acme/web",
+          branch: "feature/afk-1",
+          startedAt: CREATED_AT,
+        });
+      }
+      db.insert(requirementsRedos)
+        .values({
+          runId: `run-redo-of-${id}`,
+          previousRunId: `run-first-of-${id}`,
+          note: "Note",
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM requirements_redos`)).toEqual([
+      ["run-redo-of-alive"],
     ]);
   });
 
@@ -1308,6 +1376,63 @@ describe("number", () => {
     expect(db.values(sql`SELECT work_item_id FROM audits`)).toEqual([
       ["alive"],
     ]);
+  });
+
+  // 監査の指摘が案に当たった記録も作業項目を指すので、作業項目より先に消す。案そのものは、消えた監査のものでも残す。
+  test("purges the sightings of the purged audits and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    db.insert(auditProposals)
+      .values({
+        title: "Show the diff",
+        stage: "レビュー",
+        treatment: "open",
+        createdAt: CREATED_AT,
+      })
+      .run();
+    for (const id of ["before", "alive"]) {
+      db.insert(auditProposalSightings)
+        .values({
+          workItemId: id,
+          findingIndex: 0,
+          proposalNumber: 1,
+          severity: "minor",
+          fixTarget: "両方",
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT work_item_id FROM audit_proposal_sightings`),
+    ).toEqual([["alive"]]);
+  });
+
+  test("keeps the proposals when the audits that raised them are purged", () => {
+    const repository = deletedAroundThreshold();
+    db.insert(auditProposals)
+      .values({
+        title: "Show the diff",
+        stage: "レビュー",
+        treatment: "open",
+        createdAt: CREATED_AT,
+      })
+      .run();
+    db.insert(auditProposalSightings)
+      .values({
+        workItemId: "before",
+        findingIndex: 0,
+        proposalNumber: 1,
+        severity: "minor",
+        fixTarget: "両方",
+        createdAt: CREATED_AT,
+      })
+      .run();
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT number FROM audit_proposals`)).toEqual([[1]]);
   });
 
   // 原因の項目を指す不具合の項目が残っていると、外部キーが原因の項目の削除を止める。指す先を外し、不具合の項目は残す。

@@ -19,7 +19,7 @@ export const PRE_REVIEWING_LAUNCH = "pre_reviewing";
  * 起動の名前。作業ログの区切りの見出しになる。
  *
  * 起動した時点の実行の段階か、実行の段階を持たない起動の名前(`REPLYING_LAUNCH`、`PRE_REVIEWING_LAUNCH`)である。
- * 設計の起動(`design` の役割のセッション)は、実行の段階が設計(`designing`)なので、その段階の名前を使う。
+ * 要件と設計の起動(`requirements` と `design` の役割のセッション)は、実行の段階が要件(`defining_requirements`)と設計(`designing`)なので、その段階の名前を使う。
  * 実行の段階の並び(`RUN_PHASES`)は、状況のタブと `afkctl show` の段階の行の元である。
  * 何のための起動かを、段階が言えないときだけ、段階でない名前を足す。
  */

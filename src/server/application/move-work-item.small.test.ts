@@ -32,7 +32,7 @@ function setUp(result: MoveResult) {
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
-    redoDesign: () => false,
+    redoGate: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
     listDefects: () => [],

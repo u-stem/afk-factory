@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createAddMergedAudit } from "@/server/application/add-merged-audit";
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
+import type { KnownAuditProposal } from "@/server/domain/audit-proposal";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   AUDIT_MIN_INTERVAL_MS,
@@ -63,6 +64,8 @@ type Options = {
   product?: Product | undefined;
   stopped?: boolean | "before_add";
   readError?: Error;
+  /** いまある改善の案。省くと、なし。 */
+  proposals?: readonly KnownAuditProposal[];
 };
 
 // 偽の ports で1回分を組み立て、読んだ条件と、足した項目を記録する。
@@ -120,6 +123,7 @@ function setUp(options: Options = {}) {
         })),
     },
     audits,
+    proposals: { known: () => options.proposals ?? [] },
     clock: {
       now: () => {
         if (options.stopped === "before_add") stopped = true;
@@ -189,6 +193,28 @@ describe("createAddMergedAudit", () => {
 
     expect(added[0]?.item.description).toContain(
       "```\n<audit-original-title-id-1>\nAdd a search box\n</audit-original-title-id-1>\n```",
+    );
+  });
+
+  test("lists the proposals that exist in the description", async () => {
+    const { run, added } = setUp({
+      proposals: [
+        {
+          number: 4,
+          title: "Show the diff to the review",
+          stage: "レビュー",
+          treatment: "open",
+          count: 2,
+          lastSeenAt: null,
+          createdAt: NOW,
+        },
+      ],
+    });
+
+    await run();
+
+    expect(added[0]?.item.description).toContain(
+      "<audit-proposals-id-3>\n#4 [レビュー] Show the diff to the review\n</audit-proposals-id-3>",
     );
   });
 

@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RunDesign } from "@/server/domain/design";
+import type { RunRequirements } from "@/server/domain/requirements";
 import type { RunResult } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -93,6 +94,20 @@ const DESIGN: RunDesign = {
   approvedDigest: null,
 };
 
+const REQUIREMENTS: RunRequirements = {
+  runId: "run-1",
+  summary: "Readers can search the posts by title",
+  acceptanceCriteria: ["Typing narrows the list to matching titles"],
+  outOfScope: [],
+  openQuestions: [],
+  digest: DIGEST,
+  costUsd: 0,
+  activeMs: 0,
+  createdAt: EARLIER,
+  approvedAt: null,
+  approvedDigest: null,
+};
+
 type Options = {
   /** null なら、作業項目はない。 */
   status?: WorkItemStatus | null;
@@ -103,6 +118,8 @@ type Options = {
   pauseReason?: Run["pauseReason"];
   /** 実行の設計。省くと、承認していない設計。null なら、設計の記録はない。 */
   design?: Partial<RunDesign> | null;
+  /** 実行の要件。省くと、承認していない要件。null なら、要件の記録はない。 */
+  requirements?: Partial<RunRequirements> | null;
 };
 
 function setUp(options: Options = {}) {
@@ -135,6 +152,12 @@ function setUp(options: Options = {}) {
     runDesigns: {
       findByRun: () =>
         options.design === null ? undefined : { ...DESIGN, ...options.design },
+    },
+    runRequirements: {
+      findByRun: () =>
+        options.requirements === null
+          ? undefined
+          : { ...REQUIREMENTS, ...options.requirements },
     },
     clock: { now: () => NOW },
     onMayStart: () => {
@@ -206,6 +229,34 @@ describe("createResumeWorkItem", () => {
   ])("refuses to resume a design gate with %s", (_case, options) => {
     expect(
       setUp({ pauseReason: "design_review", ...options }).resume("item-1"),
+    ).toEqual({ ok: false, reason: "not_resumable" });
+  });
+
+  test("accepts the request of a run paused for approved requirements", () => {
+    const { resume, updates } = setUp({
+      pauseReason: "requirements_review",
+      requirements: { approvedAt: NOW, approvedDigest: DIGEST },
+    });
+
+    expect([resume("item-1"), updates]).toEqual([
+      { ok: true },
+      [["run-1", { resumeRequestedAt: NOW }]],
+    ]);
+  });
+
+  // 承認のない要件の門も、設計の門と同じに、「再開」で何も変えない。
+  test.each<[string, Options]>([
+    ["requirements nobody approved", { requirements: {} }],
+    [
+      "requirements that changed after the approval",
+      { requirements: { approvedDigest: "e".repeat(64) } },
+    ],
+    ["no requirements", { requirements: null }],
+  ])("refuses to resume a requirements gate with %s", (_case, options) => {
+    expect(
+      setUp({ pauseReason: "requirements_review", ...options }).resume(
+        "item-1",
+      ),
     ).toEqual({ ok: false, reason: "not_resumable" });
   });
 

@@ -335,26 +335,31 @@ export function continueConflictOf(body: unknown): ContinueConflict {
     : "not_continuable";
 }
 
-/** 設計のやり直しが、断られた理由。 */
-export type DesignRedoConflict =
-  "stale" | "worktree_missing" | "design_unaffordable";
+/** 要件か設計のやり直しが、断られた理由。 */
+export type GateRedoConflict = "stale" | "worktree_missing" | "unaffordable";
 
 /**
- * 設計のやり直しの 409 の本文から、断られた理由を読む。
+ * 要件か設計のやり直しの 409 の本文から、断られた理由を読む。
  *
+ * サーバーは、足りない上限を、文書ごとの名前(`requirements_unaffordable`、`design_unaffordable`)で返す。どちらも `unaffordable` として読む。
  * 知らない理由と、読めない本文は、`stale` として扱う。画面は読み直すので、今の状態が出る。
  *
  * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
  * @returns 断られた理由。
  */
-export function designRedoConflictOf(body: unknown): DesignRedoConflict {
+export function gateRedoConflictOf(body: unknown): GateRedoConflict {
   if (typeof body !== "object" || body === null || !("reason" in body)) {
     return "stale";
   }
-  return body.reason === "worktree_missing" ||
-    body.reason === "design_unaffordable"
-    ? body.reason
-    : "stale";
+  switch (body.reason) {
+    case "worktree_missing":
+      return "worktree_missing";
+    case "requirements_unaffordable":
+    case "design_unaffordable":
+      return "unaffordable";
+    default:
+      return "stale";
+  }
 }
 
 /**

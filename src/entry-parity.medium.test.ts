@@ -29,8 +29,8 @@ const REASONS = {
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
-  design_gate:
-    "Approving the design, or sending it back with a note, is the user's gate before the implementation starts. An agent that could approve would pass its own design, and the user would never read it.",
+  document_gate:
+    "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. An agent that could approve would pass its own document, and the user would never read it.",
   dialog_hint:
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
@@ -53,6 +53,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
     "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
+  audit_proposals:
+    "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   settings_history:
     "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;
@@ -106,8 +108,13 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
-  "POST /work-items/:id/runs/:runId/design-approval": screenOnly("design_gate"),
-  "POST /work-items/:id/runs/:runId/design-redo": screenOnly("design_gate"),
+  "POST /work-items/:id/runs/:runId/requirements-approval":
+    screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/requirements-redo":
+    screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/design-approval":
+    screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/design-redo": screenOnly("document_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
   // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
@@ -185,6 +192,8 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /metrics/series": both("get_metrics_series"),
   // 失敗の繰り返しの報告。読むだけで、何も書かず、作業項目も作らない。CLI と MCP の入口に出す。
   "GET /repeated-failures": both("get_repeated_failures"),
+  // 監査の改善の案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
+  "GET /audit-proposals": { cli: true, mcp: "audit_proposals" },
   // 設定の履歴。読むだけだが、MCP の入口が見せない設定の値(レビューの投稿、金額と時間の上限など)を含むので、CLI にだけ出す。
   "GET /setting-changes": { cli: true, mcp: "settings_history" },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
@@ -228,6 +237,7 @@ const API_USE_CASES: ApiUseCases = {
   getMetrics: unused,
   getMetricsSeries: unused,
   getRepeatedFailures: unused,
+  getAuditProposals: unused,
   listSettingChanges: unused,
   updateFactorySettings: unused,
   listRuns: unused,
@@ -250,8 +260,8 @@ const API_USE_CASES: ApiUseCases = {
   readCiFile: unused,
   readWorkLog: unused,
   approvePush: unused,
-  approveDesign: unused,
-  redoDesign: unused,
+  approveGateDocument: unused,
+  redoGateDocument: unused,
   recordCloseReason: unused,
   requestChanges: unused,
   requestConflictResolution: unused,
@@ -375,6 +385,8 @@ const CALLS: Readonly<{
     api.getMetricsSeries({ since: "2026-12-01", until: undefined, by: "day" }),
   getRepeatedFailures: (api) =>
     api.getRepeatedFailures({ since: undefined, until: undefined }),
+  getAuditProposals: (api) =>
+    api.getAuditProposals({ since: undefined, until: undefined }),
   listSettingChanges: (api) =>
     api.listSettingChanges({ since: undefined, until: undefined, limit: 50 }),
   setAutoRun: (api) => api.setAutoRun(true),

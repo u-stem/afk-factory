@@ -41,28 +41,28 @@ export const START_BLOCKED_TEXTS = {
 export const START_BLOCKED_CONSEQUENCE = "自動進行が止まっています";
 
 /**
- * PR の確認待ちと入力待ちと設計の確認待ちが上限に達して、着手を控えているときの文。ファクトリーの知らせと、ブラウザの通知の題が使う。文の終わりの「。」は、出す側が決める。
+ * PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して、着手を控えているときの文。ファクトリーの知らせと、ブラウザの通知の題が使う。文の終わりの「。」は、出す側が決める。
  *
- * 入力待ちは、人の答えを待っている止まりだけを数える。設計の確認待ちは、設計の門で人の承認を待っている実行を数える。0件の側は、文に書かない。
+ * 入力待ちは、人の答えを待っている止まりだけを数える。要件と設計の確認待ちは、要件か設計の門で人の承認を待っている実行を数える。0件の側は、文に書かない。
  * どれも0件なら、PR の確認待ちを書く。
  *
  * @param inReviewCount 確認待ちの項目の数。
  * @param awaitingInputCount 人の答えを待っている入力待ちの止まりの数。
- * @param designReviewCount 設計の門で、人の承認を待っている実行の数。
+ * @param gateReviewCount 要件か設計の門で、人の承認を待っている実行の数。
  */
 export function reviewBacklogText(
   inReviewCount: number,
   awaitingInputCount: number,
-  designReviewCount: number,
+  gateReviewCount: number,
 ): string {
   const parts = [
     ...(inReviewCount === 0 ? [] : [`PR の確認待ちが ${inReviewCount} 件`]),
     ...(awaitingInputCount === 0
       ? []
       : [`入力待ちが ${awaitingInputCount} 件`]),
-    ...(designReviewCount === 0
+    ...(gateReviewCount === 0
       ? []
-      : [`設計の確認待ちが ${designReviewCount} 件`]),
+      : [`要件と設計の確認待ちが ${gateReviewCount} 件`]),
   ];
   return `${parts.length === 0 ? `PR の確認待ちが ${inReviewCount} 件` : parts.join("、")}あるため待っています`;
 }
@@ -74,17 +74,17 @@ export function reviewBacklogText(
  *
  * @param inReviewCount 確認待ちの項目の数。
  * @param awaitingInputCount 人の答えを待っている入力待ちの止まりの数。
- * @param designReviewCount 設計の門で、人の承認を待っている実行の数。
+ * @param gateReviewCount 要件か設計の門で、人の承認を待っている実行の数。
  */
 export function reviewBacklogConsequence(
   inReviewCount: number,
   awaitingInputCount: number,
-  designReviewCount: number,
+  gateReviewCount: number,
 ): string {
   const wanted = [
     ...(inReviewCount === 0 ? [] : ["PR を確認する"]),
     ...(awaitingInputCount === 0 ? [] : ["入力待ちに答える"]),
-    ...(designReviewCount === 0 ? [] : ["設計を確認する"]),
+    ...(gateReviewCount === 0 ? [] : ["要件と設計を確認する"]),
   ];
   // どれも0件なら、PR の確認待ちを書く(`reviewBacklogText` と同じ)。
   const actions = wanted.length === 0 ? ["PR を確認する"] : wanted;

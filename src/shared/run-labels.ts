@@ -15,6 +15,7 @@ import type {
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
+import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 import {
   USAGE_LIMIT_REACHED_TEXT,
   USAGE_THRESHOLD_WAIT_TEXT,
@@ -28,6 +29,7 @@ import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
   preparing: "準備",
+  defining_requirements: "要件",
   designing: "設計",
   implementing: "実装",
   verifying: "検証",
@@ -63,16 +65,10 @@ export const FAILURE_LABELS = FAILURE_TEXTS satisfies Record<
   string
 >;
 
-// 設計の段階で上限に達した実行の、失敗の理由の文。失敗の種類は、実行の上限と同じで、どの段階の上限かは、止まった段階で分かる。
-const DESIGN_LIMIT_LABELS = {
-  budget_exceeded: "設計の段階で、金額の上限に達しました",
-  time_exceeded: "設計の段階で、時間の上限に達しました",
-} as const satisfies Partial<Record<FailureKind, string>>;
-
 /**
  * 失敗した実行の、理由の文を答える。
  *
- * 失敗の種類の文(`FAILURE_LABELS`)を使う。ただし、設計の段階で止まった、金額か時間の上限の失敗は、設計の段階で上限に達したと言う。
+ * 失敗の種類の文(`FAILURE_LABELS`)を使う。ただし、要件か設計の段階で止まった、金額か時間の上限の失敗は、その段階で上限に達したと言う。
  * 実行の上限と同じ失敗の種類を使うので、段階を見ないと、どの段階で足りなかったかが伝わらないため。
  *
  * @param run 失敗した実行の、失敗の種類と、止まった段階。
@@ -81,12 +77,18 @@ export function failureText(run: {
   readonly failureKind: FailureKind;
   readonly phase: RunPhase;
 }): string {
-  if (run.phase === "designing") {
+  const document =
+    run.phase === "defining_requirements"
+      ? "requirements"
+      : run.phase === "designing"
+        ? "design"
+        : undefined;
+  if (document !== undefined) {
     if (run.failureKind === "budget_exceeded") {
-      return DESIGN_LIMIT_LABELS.budget_exceeded;
+      return GATE_DOCUMENT_TEXTS[document].limitText.budget_exceeded;
     }
     if (run.failureKind === "time_exceeded") {
-      return DESIGN_LIMIT_LABELS.time_exceeded;
+      return GATE_DOCUMENT_TEXTS[document].limitText.time_exceeded;
     }
   }
   return FAILURE_LABELS[run.failureKind];
@@ -99,7 +101,8 @@ export function failureText(run: {
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
-  design_redo: "設計の書き直しを待っています",
+  requirements_redo: GATE_DOCUMENT_TEXTS.requirements.redoWaitingText,
+  design_redo: GATE_DOCUMENT_TEXTS.design.redoWaitingText,
   ...DECISION_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
@@ -153,19 +156,23 @@ export function isStopRun(run: Pick<Run, "result" | "inputRequest">): boolean {
   return run.result === "failed" && run.inputRequest !== null;
 }
 
-/** 人が設計のやり直しを頼んで終えた実行の、結果の表示名。中止とは呼ばない。 */
-const DESIGN_REDONE_LABEL = "設計をやり直し";
-
 /**
- * 実行が、人が設計のやり直しを頼んで終えた実行か。
+ * 人が要件か設計のやり直しを頼んで終えた実行の、結果の表示名を返す。中止とは呼ばない。
  *
- * 結果の記録は中止のままである。人が、その回の続きを頼まないと決めて、新しい実行が設計を書き直す。
+ * 結果の記録は中止のままである。人が、その回の続きを頼まないと決めて、新しい実行が文書を書き直す。
  * 人が中止した実行ではないので、画面は「中止」と呼ばない。
  *
- * @param run 実行の結果と、やり直しを頼んで終えたかの印(`designRedone`)。
+ * @param run 実行の結果と、やり直しを頼んで終えたかの印(`requirementsRedone`、`designRedone`)。
+ * @returns 表示名。やり直しを頼んで終えた実行でなければ undefined。
  */
-function isDesignRedoneRun(run: Pick<Run, "result" | "designRedone">): boolean {
-  return run.result === "canceled" && run.designRedone;
+function redoneLabelOf(
+  run: Pick<Run, "result" | "requirementsRedone" | "designRedone">,
+): string | undefined {
+  if (run.result !== "canceled") return undefined;
+  if (run.requirementsRedone) {
+    return GATE_DOCUMENT_TEXTS.requirements.redoneLabel;
+  }
+  return run.designRedone ? GATE_DOCUMENT_TEXTS.design.redoneLabel : undefined;
 }
 
 /**
@@ -173,19 +180,20 @@ function isDesignRedoneRun(run: Pick<Run, "result" | "designRedone">): boolean {
  *
  * 止まりと呼ぶ実行(`isStopRun`)は、結果の記録が失敗のままでも「止まり」と呼ぶ。
  * エージェントは、推測せずに質問するために止まるので、失敗と呼ぶと、質問が事故に読めてしまうため。
- * 人が設計のやり直しを頼んで終えた実行(`isDesignRedoneRun`)は、「設計をやり直し」と呼ぶ。
+ * 人が要件か設計のやり直しを頼んで終えた実行は、「要件をやり直し」「設計をやり直し」と呼ぶ。
  * ほかは、結果の表示名(`RUN_RESULT_LABELS`)のままにする。
  *
- * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)と、やり直しを頼んで終えたかの印(`designRedone`)。
+ * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)と、やり直しを頼んで終えたかの印(`requirementsRedone`、`designRedone`)。
  * @returns 表示名。
  */
 export function runResultLabelOf(
-  run: Pick<Run, "result" | "inputRequest" | "designRedone">,
+  run: Pick<
+    Run,
+    "result" | "inputRequest" | "requirementsRedone" | "designRedone"
+  >,
 ): string {
   if (isStopRun(run)) return RUN_STOP_LABEL;
-  return isDesignRedoneRun(run)
-    ? DESIGN_REDONE_LABEL
-    : RUN_RESULT_LABELS[run.result];
+  return redoneLabelOf(run) ?? RUN_RESULT_LABELS[run.result];
 }
 
 /** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。進行中の行の文と、実行を始める前の回に出す。終えた回の印は、終わり方で決まる(`revisionMarkOf`)。 */
@@ -398,8 +406,8 @@ type PauseFields = Pick<
  * 一時停止の理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 「再開」を押した後は、理由の代わりに、再開を待っていることを出す。
- * ただし、設計のやり直しで足した実行(`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
- * 再開とは呼ばず、設計の書き直しを待っていることを出す。
+ * ただし、要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
+ * 再開とは呼ばず、書き直しを待っていることを出す。
  * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
  * 利用の上限のときは、解除の時刻を添える(`利用の上限に達しました · 9:05 に解除`)。
  * 「…に再開します」とは書かない。再開は自動進行の設定にもよるので、解除の時刻という事実だけを書く。
@@ -415,7 +423,12 @@ export function pauseText(
   timeZone?: string,
 ): string | undefined {
   if (run.pauseReason === null) return undefined;
-  if (run.pauseReason === "design_redo") return PAUSE_LABELS.design_redo;
+  if (
+    run.pauseReason === "requirements_redo" ||
+    run.pauseReason === "design_redo"
+  ) {
+    return PAUSE_LABELS[run.pauseReason];
+  }
   if (run.resumeRequested) return "再開を待っています";
   if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];

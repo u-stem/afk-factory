@@ -46,11 +46,32 @@ export const PRE_PR_REVIEW_FAILURE_REASONS = [
   "unreadable_record",
 ] as const;
 
+/**
+ * 設定の「PR 前のレビュー」が切れていたのに、レビューの対象にした理由の値。
+ *
+ * - `risk`: 変更の危険度が高だった
+ * - `requirements`: 人が承認した要件の、受け入れ条件があった
+ *
+ * 両方に当たるときは、`risk` にする。危険度のほうが、PR の本文にも書く、先の理由だからである。
+ */
+export const PRE_PR_REVIEW_FORCED_REASONS = ["risk", "requirements"] as const;
+
 /** PR 前のレビューの、見送りと失敗の理由の値。 */
 export const PRE_PR_REVIEW_REASONS = [
   ...PRE_PR_REVIEW_SKIP_REASONS,
   ...PRE_PR_REVIEW_FAILURE_REASONS,
 ] as const;
+
+/** 設定が切れていたのに、レビューの対象にした理由。 */
+export type PrePrReviewForcedReason =
+  (typeof PRE_PR_REVIEW_FORCED_REASONS)[number];
+
+/** 値が `PrePrReviewForcedReason` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
+export function isPrePrReviewForcedReason(
+  value: string | null,
+): value is PrePrReviewForcedReason {
+  return PRE_PR_REVIEW_FORCED_REASONS.some((reason) => reason === value);
+}
 
 /** レビューしなかった理由。 */
 export type PrePrReviewSkipReason = (typeof PRE_PR_REVIEW_SKIP_REASONS)[number];
@@ -122,11 +143,11 @@ type PrePrReviewBase = {
    */
   readonly outsideReadCount: number;
   /**
-   * 設定の「PR 前のレビュー」が切れていたが、変更の危険度が高(`high`)だったので、対象にしたか。
-   * 設定が入っているときは、危険度が高くても false である。設定が理由だからである。
-   * 見送ったときと、終えられなかったときも、対象にしたなら true である。
+   * 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。対象にしたのが設定のためなら null。
+   * 設定が入っているときは、危険度が高くても、受け入れ条件があっても null である。設定が理由だからである。
+   * 見送ったときと、終えられなかったときも、対象にしたなら理由を持つ。
    */
-  readonly forcedByRisk: boolean;
+  readonly forcedReason: PrePrReviewForcedReason | null;
   readonly createdAt: Date;
 };
 

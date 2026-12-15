@@ -16,8 +16,9 @@ import type {
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { CloseReasonPicker } from "@/client/features/work-items/components/close-reason-picker";
 import { PrePrReviews } from "@/client/features/work-items/components/pre-pr-reviews";
-import { RunDesign } from "@/client/features/work-items/components/run-design";
+import { RunGateDocument } from "@/client/features/work-items/components/run-gate-document";
 import { RunProgress } from "@/client/features/work-items/components/run-progress";
+import { recordedDocumentsOf } from "@/client/features/work-items/lib/gate-review";
 import { CONTINUATION_MARK } from "@/client/features/work-items/lib/input-request";
 import { attemptReportNote } from "@/client/features/work-items/lib/investigation-result";
 import {
@@ -32,12 +33,12 @@ import {
   attemptPullRequestOf,
   attemptRereviewLimitNote,
   continuationNoteOf,
-  designRedoNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
   newestAttemptId,
   QUEUED_ATTEMPT_ID,
+  redoNoteOf,
   STOP_MESSAGE_LINK_TEXT,
   stopMessageLinkOf,
 } from "@/client/features/work-items/lib/run-attempts";
@@ -59,7 +60,10 @@ import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
-import { DESIGN_REDO_MARK, DESIGN_REDO_NOTE_LABEL } from "@/shared/design-text";
+import {
+  GATE_DOCUMENT_TEXTS,
+  GATE_REDO_NOTE_LABEL,
+} from "@/shared/gate-document-text";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import {
   REPLY_POST_LINK_LABEL,
@@ -645,7 +649,7 @@ function Attempt({
   const failure = attemptFailureOf(run, newest, itemStatus);
   const expandable = isAttemptExpandable(run, itemKind);
   const continuationNote = continuationNoteOf(run);
-  const redoNote = designRedoNoteOf(run);
+  const redoNote = redoNoteOf(run);
   const reportNote = attemptReportNote(
     { kind: itemKind, status: itemStatus, rereviewPending },
     runs,
@@ -695,9 +699,11 @@ function Attempt({
                 ? revisionMarkOf(run)
                 : run.continuesInputRequest !== null
                   ? CONTINUATION_MARK
-                  : run.designRedo === null
-                    ? undefined
-                    : DESIGN_REDO_MARK
+                  : run.requirementsRedo !== null
+                    ? GATE_DOCUMENT_TEXTS.requirements.redoMark
+                    : run.designRedo === null
+                      ? undefined
+                      : GATE_DOCUMENT_TEXTS.design.redoMark
             }
             result={runResultLabelOf(run)}
           />
@@ -734,10 +740,10 @@ function Attempt({
               />
             </div>
           )}
-          {/* 設計をやり直した回は、人が添えた注文を、段階の並びの上に出す。 */}
+          {/* 要件か設計をやり直した回は、人が添えた注文を、段階の並びの上に出す。 */}
           {redoNote !== undefined && (
             <div className="pb-3">
-              <HumanNote heading={DESIGN_REDO_NOTE_LABEL} note={redoNote} />
+              <HumanNote heading={GATE_REDO_NOTE_LABEL} note={redoNote} />
             </div>
           )}
           <RunProgress
@@ -749,13 +755,14 @@ function Attempt({
           />
           {/* 結果ごとの中身は、それぞれ高さごと出し入れする。進行中の回が失敗したとき、下の回を一度に跳ばさないため。 */}
           <AnimatePresence initial={false}>
-            {/* 設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
-            {/* 「設計の確認」の節が同じ設計を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
-            {run.design !== null && run.id !== gatedRunId && (
-              <BodyPart key="design">
-                <RunDesign design={run.design} now={now} />
-              </BodyPart>
-            )}
+            {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
+            {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
+            {run.id !== gatedRunId &&
+              recordedDocumentsOf(run).map((recorded) => (
+                <BodyPart key={recorded.document}>
+                  <RunGateDocument {...recorded} now={now} />
+                </BodyPart>
+              ))}
             {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
             {run.prePrReviews.length > 0 && (
               <BodyPart key="pre-pr-review">
@@ -790,9 +797,10 @@ function Attempt({
               </BodyPart>
             )}
             {/* 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、最初から進める文は出さない。 */}
-            {/* 設計のやり直しで終えた回は、次の回が設計を書き直しているので、この文は出さない。 */}
+            {/* 要件か設計のやり直しで終えた回は、次の回が文書を書き直しているので、この文は出さない。 */}
             {run.result === "canceled" &&
               !isRevisionRun(run) &&
+              !run.requirementsRedone &&
               !run.designRedone && (
                 <BodyPart key="canceled">
                   <p className="text-[13px] text-pretty text-muted-foreground">
@@ -862,7 +870,7 @@ function QueuedAttempt({
  * 見出しのボタンで開閉する。一番新しい回は、既定で開いている(`isAttemptOpen`)。
  * 開いている回の中身は、段階の並びと、失敗した回なら失敗の詳細、一時停止と中止した回なら1つの文である。
  * 止まりの回には、エージェントの最後の文を作業ログで読むリンクを、1行置く(`stopMessageLinkOf`)。
- * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。設計を持つ回(`RunDesign`)と、PR 前のレビューの記録を持つ回も、結果を出すので、開ける(`PrePrReviews`)。
+ * 成功した回には、見出しより多く出すものがないので、開けない。ただし、修正の実行は、頼まれたことを出すので、開ける。要件か設計を持つ回(`RunGateDocument`)と、PR 前のレビューの記録を持つ回も、結果を出すので、開ける(`PrePrReviews`)。
  * 修正の実行の回には、回数の後ろに「修正」の印を置き、開くと、頼まれたこと(「依頼の内容」)を段階の並びの上に出す。
  * 実行を始めていない修正依頼があれば、一番上に、その回を足す(「修正待ち」)。回数は、実行の回数に続ける。
  * PR を閉じた回は、見出しの下に、閉じた理由を選ぶ並びを置く。

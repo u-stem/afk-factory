@@ -6,16 +6,17 @@ import type {
   AgentRunner,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { DesignFormat } from "@/server/application/ports/design-format";
-import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { GithubReviewPullRequests } from "@/server/application/ports/github-review-pull-requests";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -37,6 +38,7 @@ import type {
   RepoConfig,
   RepoConfigRead,
 } from "@/server/application/ports/repo-config";
+import type { RequirementsFormat } from "@/server/application/ports/requirements-format";
 import type {
   ReviewReportFormat,
   ReviewTriageFormat,
@@ -47,6 +49,7 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { RunSessionRepository } from "@/server/application/ports/run-session-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
@@ -55,7 +58,10 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import type { Gate } from "@/server/domain/flow-pattern";
+import {
+  GATE_DOCUMENTS,
+  type GateDocument,
+} from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
@@ -83,6 +89,19 @@ export type RunWorkItemDeps = {
   /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
   /**
+   * 実行ごとの要件を、要件の段階が書き、再開と実装の頼みが読む。
+   * 続きの実行と PR の記録は、流れのいちばん新しい要件(`findLatestOfFlow`)を読む。要件のやり直しの後は、やり直しの要件である。
+   */
+  readonly runRequirements: Pick<
+    RunRequirementsRepository,
+    "findByRun" | "findLatestOfFlow" | "record"
+  >;
+  /** 要件のやり直しで足された実行が、前の要件と、流れの人の注文のすべてを読む。実装の頼みも、注文のすべてを読む。PR の記録が、流れのやり直しの回数を数える。 */
+  readonly requirementsRedos: Pick<
+    GateRedoRepository,
+    "findByRun" | "listInFlow" | "countInFlow"
+  >;
+  /**
    * 実行ごとの設計を、設計の段階が書き、再開と実装の頼みが読む。
    * 続きの実行と PR の記録は、流れのいちばん新しい設計(`findLatestOfFlow`)を読む。設計のやり直しの後は、やり直しの設計である。
    */
@@ -92,7 +111,7 @@ export type RunWorkItemDeps = {
   >;
   /** 設計のやり直しで足された実行が、前の設計と、流れの人の注文のすべてを読む。実装の頼みも、注文のすべてを読む。PR の記録が、流れのやり直しの回数を数える。 */
   readonly designRedos: Pick<
-    DesignRedoRepository,
+    GateRedoRepository,
     "findByRun" | "listInFlow" | "countInFlow"
   >;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
@@ -148,6 +167,10 @@ export type RunWorkItemDeps = {
   readonly dirs: { readonly runs: string };
   /** 拡張を読めなかった理由を、ログに残す。`message` は、どの実行のどの読み出しかを書いた英語の文。 */
   readonly logError: (message: string, error: unknown) => void;
+  /** 失敗ではない出来事を、ログに残す。`message` は、どの実行の何かを書いた英語の文。 */
+  readonly log: (message: string) => void;
+  /** 監査の報告の指摘が選んだ、改善の案の番号が、実在するかを確かめる。 */
+  readonly auditProposals: Pick<AuditProposalStore, "numbers">;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
   /** リポジトリの拡張を、`configSha` のコミットの時点から読む。 */
@@ -183,6 +206,8 @@ export type RunWorkItemDeps = {
   readonly entryReplies: EntryRepliesFormat;
   /** 初期設定の項目の PR の文を、エージェントに書かせる形。 */
   readonly setupPrText: SetupPrTextFormat;
+  /** 要件の段階の要件を、エージェントに書かせる形。 */
+  readonly requirementsFormat: RequirementsFormat;
   /** 設計の段階の設計を、エージェントに書かせる形。 */
   readonly designFormat: DesignFormat;
   /** 調査の項目の報告を、エージェントに書かせる形。 */
@@ -293,12 +318,14 @@ export class RunPaused extends Error {
 
 /** 門(`gateAfter`)で、人の確認を待つために、実行を一時停止にすることを知らせる例外。失敗にせず、`settle` が一時停止を書く。 */
 export class GateReached extends Error {
-  /** 止めたときの、一時停止の理由。 */
-  readonly pauseReason: Gate["pauseReason"];
+  /** 人が確かめる文書。止めたときの一時停止の理由は、この文書が決める(`GATE_DOCUMENTS`)。 */
+  readonly document: GateDocument;
 
-  constructor(pauseReason: Gate["pauseReason"]) {
-    super(`the run was paused at the gate: ${pauseReason}`);
-    this.pauseReason = pauseReason;
+  constructor(document: GateDocument) {
+    super(
+      `the run was paused at the gate: ${GATE_DOCUMENTS[document].reviewReason}`,
+    );
+    this.document = document;
   }
 }
 

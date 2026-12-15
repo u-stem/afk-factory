@@ -5,7 +5,7 @@ import type { CleanReviewCompletion } from "@/server/application/complete-clean-
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { inReviewPullRequests } from "@/server/application/in-review-pull-requests";
 import {
-  countDesignReviews,
+  countGateReviews,
   livePausedRuns,
   usageLimitEndsMs,
 } from "@/server/application/paused-runs";
@@ -87,8 +87,8 @@ type Factory = {
   readonly pausedCount: number;
   /** 人の答えを待っている入力待ちの止まりの数。PR の確認待ちと一緒に、着手の上限に数える。 */
   readonly awaitingInputCount: number;
-  /** 設計の門で、人の承認を待っている実行の数。PR の確認待ちと入力待ちと一緒に、着手の上限に数える。 */
-  readonly designReviewCount: number;
+  /** 要件か設計の門で、人の承認を待っている実行の数。PR の確認待ちと入力待ちと一緒に、着手の上限に数える。 */
+  readonly gateReviewCount: number;
   /**
    * 人が答えて、続きの実行を始める枠を待っている止まりの数。
    * 画面が、読み直しを続けるかを決めるのに使う。MCP の入口には出さない。
@@ -370,7 +370,7 @@ export function createGetFactory(deps: {
     // 修正の実行が動いている項目も、開いた PR を持つので数える(PR の確認待ちの上限と同じ数え方)。
     const inReviewCount = deps.workItems.countOpenPullRequests();
     const awaitingInputCount = deps.inputRequests.countUnanswered();
-    const designReviewCount = countDesignReviews(paused);
+    const gateReviewCount = countGateReviews(paused);
     const settings = deps.settings.get();
     const usage = deps.status.lastRateLimit()?.info ?? null;
     return {
@@ -387,7 +387,7 @@ export function createGetFactory(deps: {
       inReviewCount,
       pausedCount: deps.workItems.countByStatus("paused"),
       awaitingInputCount,
-      designReviewCount,
+      gateReviewCount,
       inputQueuedCount: deps.inputRequests.countAnswered(),
       configsUnread: configsUnread(),
       usageLimitEndsAtMs: activeUsageLimitEndMs(
@@ -400,7 +400,7 @@ export function createGetFactory(deps: {
         idleReason,
         inReviewCount,
         awaitingInputCount,
-        designReviewCount,
+        gateReviewCount,
         inputRequests: deps.inputRequests.listUnanswered(),
         pausedRuns: paused,
         recentlyFinished: deps.finishedRuns.recent(),

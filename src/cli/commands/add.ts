@@ -215,6 +215,10 @@ export const addCommand: CommandSpec = {
       "afkctl add 検索を足す --pattern design_first",
       "実装の前に設計を書かせる（既定は通常）",
     ],
+    [
+      "afkctl add 検索を足す --pattern requirements_first",
+      "実装の前に要件を書かせる",
+    ],
     ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で足す"],
     [
       "afkctl add 仕様を実装する --description-file spec.md",

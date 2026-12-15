@@ -47,14 +47,14 @@ export type Attention =
       readonly inReviewCount: number;
       /** そのときの、人の答えを待っている入力待ちの止まりの数。確認待ちと一緒に、上限に数える。文に書く。 */
       readonly awaitingInputCount: number;
-      /** そのときの、設計の門で人の承認を待っている実行の数。確認待ちと一緒に、上限に数える。文に書く。 */
-      readonly designReviewCount: number;
+      /** そのときの、要件か設計の門で人の承認を待っている実行の数。確認待ちと一緒に、上限に数える。文に書く。 */
+      readonly gateReviewCount: number;
     }
   | {
       readonly key: string;
       /** 一時停止の項目が、人の判断を待っている。 */
       readonly kind: "decision_needed";
-      /** 待っている判断。`ci_files_changed` は CI のファイルの変更の承認、`design_review` は設計の承認である。 */
+      /** 待っている判断。`ci_files_changed` は CI のファイルの変更の承認、`requirements_review` は要件の承認、`design_review` は設計の承認である。 */
       readonly reason: DecisionPauseReason;
       readonly workItemId: string;
       readonly title: string;
@@ -197,7 +197,7 @@ function idleAttention(
   reason: StartIdleReason | null,
   inReviewCount: number,
   awaitingInputCount: number,
-  designReviewCount: number,
+  gateReviewCount: number,
 ): readonly Attention[] {
   if (reason === null) return [];
   if (reason === "review_backlog") {
@@ -208,7 +208,7 @@ function idleAttention(
         kind: "review_backlog",
         inReviewCount,
         awaitingInputCount,
-        designReviewCount,
+        gateReviewCount,
       },
     ];
   }
@@ -295,7 +295,7 @@ function isAcceptedStop(
  * @param input `idleReason` は、最後の着手の確かめが着手しなかった理由。
  *   `inReviewCount` は、PR の確認待ちの項目の数。PR の確認待ちの上限の文に書く。
  *   `awaitingInputCount` は、人の答えを待っている入力待ちの止まりの数。同じ上限の文に書く。
- *   `designReviewCount` は、設計の門で人の承認を待っている実行の数。同じ上限の文に書く。
+ *   `gateReviewCount` は、要件か設計の門で人の承認を待っている実行の数。同じ上限の文に書く。
  *   `inputRequests` は、人の答えを待っている入力待ちの止まり(`InputRequestRepository.listUnanswered`)。
  *   `pausedRuns` は、生きている一時停止の実行(`livePausedRuns`)。
  *   `recentlyFinished` は、直近に終わった実行。終わった時刻の新しい順。打ち切られた実行を除いて2件残る数を渡す。
@@ -316,7 +316,7 @@ export function listAttention(input: {
   readonly idleReason: StartIdleReason | null;
   readonly inReviewCount: number;
   readonly awaitingInputCount: number;
-  readonly designReviewCount: number;
+  readonly gateReviewCount: number;
   readonly inputRequests: readonly InputRequest[];
   readonly pausedRuns: readonly Run[];
   readonly recentlyFinished: readonly Run[];
@@ -543,7 +543,7 @@ export function listAttention(input: {
       input.idleReason,
       input.inReviewCount,
       input.awaitingInputCount,
-      input.designReviewCount,
+      input.gateReviewCount,
     ),
     ...decisions,
     ...inputs,

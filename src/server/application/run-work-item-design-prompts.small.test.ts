@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   designLines,
   designParts,
+  designPlan,
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
@@ -73,7 +74,9 @@ const IMPLEMENT_WITH_DESIGN = [
 
 describe("implementPrompt with a design", () => {
   test("gives the implementation the design as the plan, in fences", () => {
-    expect(implementPrompt(ITEM, nonce, DESIGN)).toBe(IMPLEMENT_WITH_DESIGN);
+    expect(implementPrompt(ITEM, nonce, designPlan(DESIGN))).toBe(
+      IMPLEMENT_WITH_DESIGN,
+    );
   });
 
   test("leaves the prompt without a design as it was", () => {
@@ -81,22 +84,30 @@ describe("implementPrompt with a design", () => {
   });
 
   test("tells to state a deviation from the design in the last message", () => {
-    expect(implementPrompt(ITEM, nonce, DESIGN)).toContain(
+    expect(implementPrompt(ITEM, nonce, designPlan(DESIGN))).toContain(
       "最後のメッセージに、どこをなぜ違えたかを書いてください",
     );
   });
 
   test("leaves out the fence and the line of the files when there are none", () => {
-    const prompt = implementPrompt(ITEM, nonce, { ...DESIGN, files: [] });
+    const prompt = implementPrompt(
+      ITEM,
+      nonce,
+      designPlan({ ...DESIGN, files: [] }),
+    );
 
     expect(prompt).not.toContain("design-files");
   });
 
   test("leaves out the fence and the line of the open questions when there are none", () => {
-    const prompt = implementPrompt(ITEM, nonce, {
-      ...DESIGN,
-      openQuestions: [],
-    });
+    const prompt = implementPrompt(
+      ITEM,
+      nonce,
+      designPlan({
+        ...DESIGN,
+        openQuestions: [],
+      }),
+    );
 
     expect(prompt).not.toContain("design-open-questions");
   });
@@ -113,7 +124,7 @@ describe("implementPrompt with a design", () => {
         names.push("n");
         return names.length === 1 ? "n1" : "n2";
       },
-      hostile,
+      designPlan(hostile),
     );
 
     expect(prompt).toContain("<design-approach-n2>");
@@ -129,20 +140,25 @@ describe("continuationPrompt with a design", () => {
   } as const;
 
   test("gives the continuation the design of the first run", () => {
-    expect(continuationPrompt(ITEM, STOP, nonce, DESIGN)).toContain(
+    expect(continuationPrompt(ITEM, STOP, nonce, designPlan(DESIGN))).toContain(
       "<design-approach-n1>\nFilter the posts by title.",
     );
   });
 
   test("tells to follow the design", () => {
-    expect(continuationPrompt(ITEM, STOP, nonce, DESIGN)).toContain(
+    expect(continuationPrompt(ITEM, STOP, nonce, designPlan(DESIGN))).toContain(
       "実装は、この設計を計画として従ってください",
     );
   });
 
   test("tells the continuation that a person approved the design", () => {
     expect(
-      continuationPrompt(ITEM, STOP, nonce, { ...DESIGN, approved: true }),
+      continuationPrompt(
+        ITEM,
+        STOP,
+        nonce,
+        designPlan({ ...DESIGN, approved: true }),
+      ),
     ).toContain("人が、この設計を読んで、承認しました。");
   });
 
@@ -209,6 +225,18 @@ describe("designLines for a design that a person approved", () => {
 
   test("does not say that a design nobody approved was approved", () => {
     expect(designLines(DESIGN, "x").join("\n")).not.toContain("承認");
+  });
+
+  test("does not say that a person approved a design that nobody approved, though it has notes", () => {
+    expect(
+      designLines({ ...DESIGN, notes: ["Keep the API."] }, "x").join("\n"),
+    ).not.toContain("承認");
+  });
+
+  test("says that a person approved the design written for the notes, when they approved", () => {
+    expect(
+      designLines({ ...APPROVED, notes: ["Keep the API."] }, "x").join("\n"),
+    ).toContain("満たすように書かれ、人が承認しています。");
   });
 
   test("keeps the sentence for a design with approved: false", () => {
@@ -392,7 +420,11 @@ describe("the notes of the flow in the prompt of the implementation", () => {
 
   test("reaches the implementation prompt", () => {
     expect(
-      implementPrompt(ITEM, nonce, { ...DESIGN, approved: true, notes }),
+      implementPrompt(
+        ITEM,
+        nonce,
+        designPlan({ ...DESIGN, approved: true, notes }),
+      ),
     ).toContain("<human-notes-n1>\nDo not touch the server.");
   });
 
@@ -407,7 +439,7 @@ describe("the notes of the flow in the prompt of the implementation", () => {
           facts: null,
         },
         nonce,
-        { ...DESIGN, approved: true, notes },
+        designPlan({ ...DESIGN, approved: true, notes }),
       ),
     ).toContain("<human-notes-n1>\nDo not touch the server.");
   });

@@ -1,10 +1,12 @@
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
   NewContinuationRun,
-  NewDesignRedoRun,
+  NewGateRedoRun,
   NewRevisionRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { AuditSighting } from "@/server/domain/audit-attribution";
+import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type {
   FinishedWorkItemStatus,
@@ -55,15 +57,23 @@ type CleanupChange =
  * - `cleanup`: 状態と同じトランザクションで行う、片付けの予定の変更
  * - `otherRun`: 状態と同じトランザクションで、`runId` のほかに書く実行の変更
  *   - 修正の実行が動いている間に PR が終わったときに、PR を作った実行(`runId`)の記録と一緒に、修正の実行を中止にするために渡す
- * - `designApproval`: 状態と同じトランザクションで、`runId` の実行の設計に、人の承認を書く(`digest` は、人が見ていた設計の指紋。時刻は `at`)
- *   - 設計の門の「この設計で進める」で渡す。承認だけが書けて、状態の履歴と「再開」の要求が書けない状態を残さないため
- *   - 承認は1回だけ書き、書いたら変えない。承認がすでにあるか、実行に設計がなければ、承認には何も書かない
- *   - 指紋が今の設計と合うかは、呼ぶ側が確かめる(`designApproved`)
+ * - `approval`: 状態と同じトランザクションで、`runId` の実行の文書(`document` は、要件か設計)に、人の承認を書く(`digest` は、人が見ていた文書の指紋。時刻は `at`)
+ *   - 要件か設計の門の「この要件で進める」「この設計で進める」で渡す。承認だけが書けて、状態の履歴と「再開」の要求が書けない状態を残さないため
+ *   - 承認は1回だけ書き、書いたら変えない。承認がすでにあるか、実行にその文書がなければ、承認には何も書かない
+ *   - 指紋が今の文書と合うかは、呼ぶ側が確かめる(`documentApproved`)
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、項目の並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
  *   - 項目が完了、中止、待機中へ移るときに渡す。そこから先は、並んでいる依頼を始められないため
  * - `inputRequests`: 状態と同じトランザクションで、項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
  *   - `unanswer`: 答えを消す(`answered_at` を null に戻す)。補足は残す。入力待ちの中止が、「元に戻す」の後に押さずに始まらないようにするために渡す
  *   - `close`: 閉じる(`at` を閉じた時刻にする)。入力待ちからやり直すときに渡す。続けないと決まった止まりを、次の止まりと区別するため
+ * - `auditSightings`: 状態と同じトランザクションで、項目(監査)の、指摘が改善の案に当たった記録を書き直す
+ *   - 監査の報告が確定するときに渡す。空の並びも渡す。前の実行が書いた記録を、空にするため
+ *   - 項目の前の記録をすべて消してから、渡した記録を書く。続きの実行とやり直しで、同じ指摘を二重に数えないため
+ *   - 案が `new` の記録は、題の鍵(`proposalTitleKey`)が同じ案があれば、扱いを問わず、その案に寄せる。なければ、案を作る
+ *     - 見送った案に寄せても、扱いは見送りのままである
+ *   - 記録の時刻は `at` にする
+ * - `auditUnreadable`: `auditSightings` と対にして渡す。改善の案を読めなかった指摘の数を、項目の監査の行(`audits`)に書き直す
+ *   - 渡さなければ、書き直さない
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でない項目には、足す予定がないので、何も書かない
@@ -76,8 +86,13 @@ export type StatusChange = {
   readonly run?: RunChanges;
   readonly cleanup?: CleanupChange;
   readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
-  readonly designApproval?: { readonly digest: string };
+  readonly approval?: {
+    readonly document: GateDocument;
+    readonly digest: string;
+  };
   readonly withdrawRequests?: boolean;
+  readonly auditSightings?: readonly AuditSighting[];
+  readonly auditUnreadable?: number;
   readonly inputRequests?: "unanswer" | "close";
   readonly closeIssue?: boolean;
 };
@@ -265,23 +280,24 @@ export interface WorkItemRepository {
   }): boolean;
 
   /**
-   * 人が設計のやり直しを頼む。次の4つを、1つのトランザクションで書く。
+   * 人が要件か設計のやり直しを頼む。次の4つを、1つのトランザクションで書く。
    *
-   * - 設計の門で止めた実行(`previousRunId`)を、中止で終える(止めた時刻は残し、一時停止の理由と「再開」の要求は消す)
-   * - やり直しの新しい実行の行を足す。設計の段階から始める一時停止の実行で、「再開」を押した時刻を持つ。ファクトリーが、ほかの再開と同じに、枠が空いたら始める
-   * - 設計のやり直しの行を足す(新しい実行、前の実行、注文)
+   * - 門で止めた実行(`previousRunId`)を、中止で終える(止めた時刻は残し、一時停止の理由と「再開」の要求は消す)
+   * - やり直しの新しい実行の行を足す。文書の段階から始める一時停止の実行で、「再開」を押した時刻を持つ。ファクトリーが、ほかの再開と同じに、枠が空いたら始める
+   * - 文書のやり直しの行を足す(新しい実行、前の実行、注文)。足す表は、文書(`document`)が決める
    * - 状態の履歴に1行足す(状態は一時停止のまま)
    *
-   * 作業項目が一時停止で、前の実行が、理由 `design_review` で止まった一時停止で、「再開」を求めていないときだけ書く。
+   * 作業項目が一時停止で、前の実行が、その文書の門の理由(`requirements_review`、`design_review`)で止まった一時停止で、「再開」を求めていないときだけ書く。
    * 履歴の `runId` には、新しい実行の ID を渡す。
-   * 前の実行の設計がどの指紋か、やり直しの上限に達していないかは、呼ぶ側が確かめる。
+   * 前の実行の文書がどの指紋か、やり直しの上限に達していないかは、呼ぶ側が確かめる。
    *
-   * @param input `previousRunId` は前の実行の ID。`run` は足す実行。`note` は人の注文。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
+   * @param input `document` はやり直す文書。`previousRunId` は前の実行の ID。`run` は足す実行。`note` は人の注文。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
    * @returns 書いたら true。項目が一時停止でないか、前の実行が止めた状態でなければ、何も書かずに false。
    */
-  redoDesign(input: {
+  redoGate(input: {
+    readonly document: GateDocument;
     readonly previousRunId: string;
-    readonly run: NewDesignRedoRun;
+    readonly run: NewGateRedoRun;
     readonly note: string;
     readonly change: StatusChange;
   }): boolean;

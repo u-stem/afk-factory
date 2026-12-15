@@ -1,3 +1,4 @@
+import { redosOf } from "@/server/application/gate-document-records";
 import { gatherFacts } from "@/server/application/input-request-facts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -23,13 +24,7 @@ import {
   setPhase,
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
-import {
-  assertDesignAffordable,
-  continuesInput,
-  designBeforeImplementing,
-  holdForDesignReview,
-} from "@/server/application/run-work-item-design";
-import type { PlannedDesign } from "@/server/application/run-work-item-design-prompts";
+import { designPlan } from "@/server/application/run-work-item-design-prompts";
 import {
   failureChanges,
   pinnedExtension,
@@ -38,6 +33,13 @@ import {
   type RunFlow,
   type Workspace,
 } from "@/server/application/run-work-item-flow";
+import {
+  assertDocumentAffordable,
+  continuesInput,
+  holdForReview,
+  writeDocumentBeforeImplementing,
+} from "@/server/application/run-work-item-gate-document";
+import type { PlannedDocument } from "@/server/application/run-work-item-gate-prompts";
 import {
   investigate,
   readOptionalConfig,
@@ -52,6 +54,7 @@ import {
   publish,
   writePrText,
 } from "@/server/application/run-work-item-publish";
+import { requirementsPlan } from "@/server/application/run-work-item-requirements-prompts";
 import {
   prepareReview,
   reopenReview,
@@ -77,7 +80,6 @@ import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
-import { designApproved } from "@/server/domain/design";
 import {
   type ExtensionError,
   type ExtensionStage,
@@ -94,10 +96,14 @@ import {
 } from "@/server/domain/extension-issue";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import {
+  documentOf,
   type FlowPattern,
-  patternHasStage,
   patternOfRun,
 } from "@/server/domain/flow-pattern";
+import {
+  documentApproved,
+  GATE_DOCUMENTS,
+} from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
@@ -206,10 +212,9 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
   const { deps, run, stop } = flow;
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
-  // 設計の段階を払えない設定なら、準備の仕事(複製、作業のフォルダ、setup)をする前に失敗にする。
-  if (patternHasStage(patternOfRun(run, flow.item.kind), "design")) {
-    assertDesignAffordable(flow);
-  }
+  // 要件か設計の段階を払えない設定なら、準備の仕事(複製、作業のフォルダ、setup)をする前に失敗にする。
+  const document = documentOf(patternOfRun(run, flow.item.kind));
+  if (document !== undefined) assertDocumentAffordable(flow, document);
   const worktree = workTreePath(deps.dirs, run.id);
   setPhase({ deps, run }, "preparing");
   // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。
@@ -447,6 +452,7 @@ async function configOf(
       return readOptionalConfig(flow, sha);
     case "implementation":
     case "design_first":
+    case "requirements_first":
       return readConfig(flow, sha);
   }
 }
@@ -464,6 +470,7 @@ function factoryStageOf(
       return deps.factorySetupStage;
     case "implementation":
     case "design_first":
+    case "requirements_first":
     case "investigation":
     case "review":
       return deps.factoryStage;
@@ -774,19 +781,20 @@ async function work(context: RunContext): Promise<void> {
       return;
     case "implementation":
     case "design_first":
+    case "requirements_first":
     case "setup":
       await workToPullRequest(context, pattern);
       return;
   }
 }
 
-// PR を作るパターン(実装、設計から始める実装、初期設定)の実行を、止まった段階から進める。
-// 設計の段階を持つパターンの、新しく着手した実行は、準備か設計の段階から始まると、実装の前に設計を書かせる。
-// 設計は、実行ごとに1件で、記録があれば書き直さない。設計の段階で止まった実行は、記録がなければ、設計から書き直す。
+// PR を作るパターン(実装、要件か設計から始める実装、初期設定)の実行を、止まった段階から進める。
+// 要件か設計の段階を持つパターンの、新しく着手した実行は、準備か、その文書の段階から始まると、実装の前にその文書を書かせる。
+// 文書は、実行ごとに1件で、記録があれば書き直さない。文書の段階で止まった実行は、記録がなければ、文書から書き直す。
 // 実装の段階以降で止まった実行は、実装のパターンと同じに進む。
 async function workToPullRequest(
   context: RunContext,
-  pattern: "implementation" | "design_first" | "setup",
+  pattern: "implementation" | "design_first" | "requirements_first" | "setup",
 ): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
   if (isRevision(context.run) && endsWithoutAgent(context)) {
@@ -794,20 +802,22 @@ async function workToPullRequest(
     return;
   }
   const { phase } = context.run;
-  // 修正の実行と、入力待ちから続けた実行は、設計の段階を通らない。続きの実行は、流れのいちばん新しい設計を、頼みに渡す。
-  // 設計のやり直しで足した実行は、自分で設計を書く。
+  // 修正の実行と、入力待ちから続けた実行は、要件と設計の段階を通らない。続きの実行は、流れのいちばん新しい文書を、頼みに渡す。
+  // 文書のやり直しで足した実行は、自分で文書を書く。
+  const document = documentOf(pattern);
   if (
-    patternHasStage(pattern, "design") &&
+    document !== undefined &&
     !isRevision(context.run) &&
     !continuesInput(context) &&
-    (phase === "preparing" || phase === "designing")
+    (phase === "preparing" || phase === GATE_DOCUMENTS[document].phase)
   ) {
-    await designBeforeImplementing(context);
-    // 設計を書いた後の門。人が設計を承認するまで、実装に進まない。承認の後に再開した実行は、ここを通って実装へ進む。
-    holdForDesignReview(context, pattern);
+    await writeDocumentBeforeImplementing(context, document);
+    // 文書を書いた後の門。人が文書を承認するまで、実装に進まない。承認の後に再開した実行は、ここを通って実装へ進む。
+    holdForReview(context, pattern, document);
   }
   if (
     phase === "preparing" ||
+    phase === "defining_requirements" ||
     phase === "designing" ||
     phase === "implementing" ||
     phase === "fixing"
@@ -816,6 +826,7 @@ async function workToPullRequest(
     // 最初の頼みだけが、直さず見送らせる指摘を決める。続きの頼みは、PR の状態を読まない。
     const asksTask =
       phase === "preparing" ||
+      phase === "defining_requirements" ||
       phase === "designing" ||
       context.usage.sessionId() === null;
     const declines =
@@ -838,6 +849,7 @@ async function workToPullRequest(
         return writeSetupPrText(context, changes);
       case "implementation":
       case "design_first":
+      case "requirements_first":
         return writePrText(context);
     }
   });
@@ -870,36 +882,53 @@ function continuationTask(context: RunContext): string {
       facts: stop.facts,
     },
     () => deps.ids.generate(),
-    designOf(context),
+    plannedOf(context),
   );
 }
 
-// 実装の頼みに渡す設計。設計の段階を持つパターンの実行だけが持つ。
-// 入力待ちから続けた実行は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい設計を使う。設計のやり直しの後は、やり直しの設計である。
-// ほかの実行は、自分の設計を使う。修正の実行は、設計を渡さない。
-function designOf(context: RunContext): PlannedDesign | undefined {
-  if (
-    !patternHasStage(patternOfRun(context.run, context.item.kind), "design") ||
-    isRevision(context.run)
-  ) {
-    return undefined;
-  }
-  const found = continuesInput(context)
-    ? context.deps.runDesigns.findLatestOfFlow(workTreeOwnerId(context.run))
-    : context.deps.runDesigns.findByRun(context.run.id);
-  if (found === undefined) {
-    throw new RunFailure("no_design", "the run has no design to implement");
-  }
-  // 人が承認した設計は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
-  // 設計をやり直した流れは、人の注文のすべてを、古い順に添える。承認した設計は、その注文を満たすように書かれている。
-  const notes = context.deps.designRedos
-    .listInFlow(workTreeOwnerId(context.run))
+// 実装の頼みに渡す、要件か設計。要件か設計の段階を持つパターンの実行だけが持つ。
+// 入力待ちから続けた実行は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。やり直しの後は、やり直しの文書である。
+// ほかの実行は、自分の文書を使う。修正の実行は、文書を渡さない。
+function plannedOf(context: RunContext): PlannedDocument | undefined {
+  const { deps, run } = context;
+  const document = documentOf(patternOfRun(run, context.item.kind));
+  if (document === undefined || isRevision(run)) return undefined;
+  const owner = workTreeOwnerId(run);
+  const continued = continuesInput(context);
+  // 人が承認した文書は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
+  // 文書をやり直した流れは、人の注文のすべてを、古い順に添える。承認した文書は、その注文を満たすように書かれている。
+  const notes = redosOf(deps, document)
+    .listInFlow(owner)
     .map((redo) => redo.note);
-  return {
-    ...found,
-    approved: designApproved(found),
-    ...(notes.length === 0 ? {} : { notes }),
-  };
+  const withNotes = notes.length === 0 ? {} : { notes };
+  const missing = new RunFailure(
+    GATE_DOCUMENTS[document].failureKind,
+    `the run has no ${document} to implement`,
+  );
+  switch (document) {
+    case "requirements": {
+      const found = continued
+        ? deps.runRequirements.findLatestOfFlow(owner)
+        : deps.runRequirements.findByRun(run.id);
+      if (found === undefined) throw missing;
+      return requirementsPlan({
+        ...found,
+        approved: documentApproved(found),
+        ...withNotes,
+      });
+    }
+    case "design": {
+      const found = continued
+        ? deps.runDesigns.findLatestOfFlow(owner)
+        : deps.runDesigns.findByRun(run.id);
+      if (found === undefined) throw missing;
+      return designPlan({
+        ...found,
+        approved: documentApproved(found),
+        ...withNotes,
+      });
+    }
+  }
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
@@ -921,7 +950,8 @@ function taskPrompt(
     case "implementation":
       return implementPrompt(context.item, nextNonce);
     case "design_first":
-      return implementPrompt(context.item, nextNonce, designOf(context));
+    case "requirements_first":
+      return implementPrompt(context.item, nextNonce, plannedOf(context));
   }
 }
 
@@ -1227,9 +1257,9 @@ function pauseForCiFiles(
 // 門で、人の確認を待つ実行を、一時停止にする。worktree は残し、段階は止まった段階のまま残す。
 // 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
 // 「再開」を押した時刻は書かない。実行を進行中に戻すときに消えている(`resumeRun`)。
-// ここへ来るのは、承認のない設計だけである。承認のない設計の「再開」は受け付けない(`createResumeWorkItem`)ので、
-// 止まりの理由が `design_review` の一時停止から、承認なしで再開した実行は来ない。
-// 来るのは、設計を記録した後に、一時停止の要求やサーバーの落ちで止まり、再開した実行である。この一時停止が、実行が初めて門に着いたときである。
+// ここへ来るのは、承認のない文書(要件か設計)だけである。承認のない文書の「再開」は受け付けない(`createResumeWorkItem`)ので、
+// 止まりの理由が `requirements_review` か `design_review` の一時停止から、承認なしで再開した実行は来ない。
+// 来るのは、文書を記録した後に、一時停止の要求やサーバーの落ちで止まり、再開した実行である。この一時停止が、実行が初めて門に着いたときである。
 // 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
 function pauseForGate(
   deps: RunWorkItemDeps,
@@ -1240,11 +1270,11 @@ function pauseForGate(
   return deps.workItems.setStatus(run.workItemId, "running", "paused", {
     at: now,
     actor: "factory",
-    reason: "design_written",
+    reason: GATE_DOCUMENTS[gate.document].written,
     runId: run.id,
     run: {
       result: "paused",
-      pauseReason: gate.pauseReason,
+      pauseReason: GATE_DOCUMENTS[gate.document].reviewReason,
       pausedAt: now,
       resumeAt: null,
     },

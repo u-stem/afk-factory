@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+
+import { sql } from "drizzle-orm";
+
+import type { NewRunRequirements } from "@/server/domain/requirements";
+import {
+  type AppDatabase,
+  openDatabase,
+} from "@/server/infrastructure/db/open-database";
+import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import {
+  createSqliteRunRequirementsRepository,
+  digestOfRequirements,
+} from "@/server/infrastructure/db/sqlite-run-requirements-repository";
+import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+
+const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
+
+const REQUIREMENTS: NewRunRequirements = {
+  runId: "run-1",
+  summary: "Readers can search the posts by title",
+  acceptanceCriteria: [
+    "Typing in the box narrows the list to matching titles",
+    "Clearing the box shows every post again",
+  ],
+  outOfScope: ["Searching the body of a post"],
+  openQuestions: ["Should the search ignore case?"],
+  costUsd: 0.75,
+  activeMs: 4000,
+  createdAt: new Date("2026-12-01T01:00:00.000Z"),
+};
+
+let db: AppDatabase;
+
+beforeEach(() => {
+  db = openDatabase(":memory:");
+  const items = createSqliteWorkItemRepository(db);
+  for (const id of ["item-1", "item-2"]) {
+    items.add({
+      id,
+      source: "ui",
+      title: "Title",
+      kind: "feature",
+      description: "",
+      productId: null,
+      repository: null,
+      status: "todo",
+      createdAt: CREATED_AT,
+      updatedAt: CREATED_AT,
+    });
+  }
+  const runs = createSqliteRunRepository(db);
+  for (const [id, workItemId] of [
+    ["run-1", "item-1"],
+    ["run-2", "item-1"],
+    ["run-3", "item-2"],
+  ] as const) {
+    runs.add({
+      extensionRepository: null,
+      extensionSha: null,
+      id,
+      workItemId,
+      attempt: 1,
+      repository: "acme/web",
+      branch: `feature/afk-${id}`,
+      startedAt: CREATED_AT,
+    });
+  }
+});
+
+afterEach(() => {
+  db.$client.close();
+});
+
+describe("digestOfRequirements", () => {
+  test("is 64 hexadecimal characters", () => {
+    expect(digestOfRequirements(REQUIREMENTS)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("is the same for the same design", () => {
+    expect(digestOfRequirements({ ...REQUIREMENTS })).toBe(
+      digestOfRequirements(REQUIREMENTS),
+    );
+  });
+
+  test("is another value for requirements that differs in one character", () => {
+    expect(
+      digestOfRequirements({
+        ...REQUIREMENTS,
+        acceptanceCriteria: [...REQUIREMENTS.acceptanceCriteria, "More"],
+      }),
+    ).not.toBe(digestOfRequirements(REQUIREMENTS));
+  });
+
+  test("does not depend on the cost, the time or the run", () => {
+    const other: NewRunRequirements = {
+      ...REQUIREMENTS,
+      runId: "run-2",
+      costUsd: 9,
+      activeMs: 1,
+    };
+
+    expect(digestOfRequirements(other)).toBe(
+      digestOfRequirements(REQUIREMENTS),
+    );
+  });
+});
+
+describe("createSqliteRunRequirementsRepository", () => {
+  test("reads back requirements with its digest, cost and time", () => {
+    const repository = createSqliteRunRequirementsRepository(db);
+    repository.record(REQUIREMENTS);
+
+    expect(repository.findByRun("run-1")).toEqual({
+      ...REQUIREMENTS,
+      digest: digestOfRequirements(REQUIREMENTS),
+      approvedAt: null,
+      approvedDigest: null,
+    });
+  });
+
+  test("finds nothing for a run without requirements", () => {
+    expect(
+      createSqliteRunRequirementsRepository(db).findByRun("run-2"),
+    ).toBeUndefined();
+  });
+
+  test("refuses a second design of the run, naming the run", () => {
+    const repository = createSqliteRunRequirementsRepository(db);
+    repository.record(REQUIREMENTS);
+
+    expect(() =>
+      repository.record({ ...REQUIREMENTS, summary: "Another summary" }),
+    ).toThrow("The run run-1 already has requirements");
+  });
+
+  test("keeps the first design when it refuses a second", () => {
+    const repository = createSqliteRunRequirementsRepository(db);
+    repository.record(REQUIREMENTS);
+    expect(() =>
+      repository.record({ ...REQUIREMENTS, summary: "Another summary" }),
+    ).toThrow();
+
+    expect(repository.findByRun("run-1")?.summary).toBe(
+      "Readers can search the posts by title",
+    );
+  });
+
+  // 承認は、作業項目の状態の変更と同じトランザクションで書く(`StatusChange.designApproval`)。
+  describe("the approval", () => {
+    const AT = new Date("2026-12-01T02:00:00.000Z");
+
+    function approve(
+      digest: string,
+      at: Date,
+      runId: string | null = "run-1",
+    ): boolean {
+      return createSqliteWorkItemRepository(db).setStatus(
+        "item-1",
+        "todo",
+        "todo",
+        {
+          at,
+          actor: "human",
+          reason: "requirements_approved",
+          runId,
+          approval: { document: "requirements", digest },
+        },
+      );
+    }
+
+    test("writes the approved digest and the time next to the requirements", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+
+      approve(digestOfRequirements(REQUIREMENTS), AT);
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: digestOfRequirements(REQUIREMENTS),
+      });
+    });
+
+    test("does not change an approval that is already written", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+      approve("d1", AT);
+
+      approve("d2", new Date("2026-12-01T03:00:00.000Z"));
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: "d1",
+      });
+    });
+
+    test("still writes the status change when the approval is already written", () => {
+      createSqliteRunRequirementsRepository(db).record(REQUIREMENTS);
+      approve("d1", AT);
+
+      expect(approve("d2", AT)).toBe(true);
+    });
+
+    test("writes nothing for a run without requirements", () => {
+      expect(approve("d1", AT, "run-2")).toBe(true);
+    });
+
+    test("writes nothing for a change without a run", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+
+      approve("d1", AT, null);
+
+      expect(repository.findByRun("run-1")?.approvedAt).toBeNull();
+    });
+
+    test("leaves the requirements alone when the status was different", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+      createSqliteWorkItemRepository(db).setStatus(
+        "item-1",
+        "running",
+        "running",
+        {
+          at: AT,
+          actor: "human",
+          reason: "requirements_approved",
+          runId: "run-1",
+          approval: { document: "requirements", digest: "d1" },
+        },
+      );
+
+      expect(repository.findByRun("run-1")?.approvedAt).toBeNull();
+    });
+
+    test("leaves the content and the digest of the requirements as they were", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+      repository.record(REQUIREMENTS);
+      approve("d1", AT);
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        summary: REQUIREMENTS.summary,
+        digest: digestOfRequirements(REQUIREMENTS),
+      });
+    });
+  });
+
+  test("lists the requirementss of the runs of an item, by run", () => {
+    const repository = createSqliteRunRequirementsRepository(db);
+    repository.record(REQUIREMENTS);
+    repository.record({ ...REQUIREMENTS, runId: "run-2", summary: "Second" });
+    repository.record({
+      ...REQUIREMENTS,
+      runId: "run-3",
+      summary: "Other item",
+    });
+
+    expect(
+      [...repository.listByWorkItem("item-1")].map(([runId, design]) => [
+        runId,
+        design.summary,
+      ]),
+    ).toEqual([
+      ["run-1", "Readers can search the posts by title"],
+      ["run-2", "Second"],
+    ]);
+  });
+
+  test("lists nothing for an item whose runs have no requirements", () => {
+    expect(
+      createSqliteRunRequirementsRepository(db).listByWorkItem("item-2").size,
+    ).toBe(0);
+  });
+
+  describe("with a row that cannot be read", () => {
+    beforeEach(() => {
+      createSqliteRunRequirementsRepository(db).record(REQUIREMENTS);
+      db.run(sql`UPDATE run_requirements SET requirements = 'not json'`);
+    });
+
+    test("treats the row as no requirements", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunRequirementsRepository(db).findByRun("run-1"),
+        ).toBeUndefined();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("leaves the row out of the list of the item", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunRequirementsRepository(db).listByWorkItem("item-1")
+            .size,
+        ).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("writes the id of the run once, and not the text of the row", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const repository = createSqliteRunRequirementsRepository(db);
+        repository.findByRun("run-1");
+        repository.findByRun("run-1");
+        expect(spy.mock.calls).toEqual([
+          ["Unreadable requirements record in run run-1"],
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("refuses a new design for the run of the unreadable row", () => {
+      const repository = createSqliteRunRequirementsRepository(db);
+
+      expect(() => repository.record(REQUIREMENTS)).toThrow(
+        "The run run-1 already has requirements",
+      );
+    });
+  });
+
+  describe("with a row whose digest is not the digest of its text", () => {
+    beforeEach(() => {
+      createSqliteRunRequirementsRepository(db).record(REQUIREMENTS);
+      db.run(sql`UPDATE run_requirements SET digest = 'stale'`);
+    });
+
+    test("treats the row as no requirements", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunRequirementsRepository(db).findByRun("run-1"),
+        ).toBeUndefined();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("leaves the row out of the list of the item", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect(
+          createSqliteRunRequirementsRepository(db).listByWorkItem("item-1")
+            .size,
+        ).toBe(0);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    test("writes the id of the run once", () => {
+      const spy = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const repository = createSqliteRunRequirementsRepository(db);
+        repository.findByRun("run-1");
+        repository.findByRun("run-1");
+        expect(spy.mock.calls).toEqual([
+          ["Unreadable requirements record in run run-1"],
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+});

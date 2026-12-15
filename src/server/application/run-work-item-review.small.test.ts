@@ -30,9 +30,10 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import {
-  createFakeDesignRedos,
+  createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -408,8 +409,10 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
+    runRequirements: createFakeRunRequirements(),
+    requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
-    designRedos: createFakeDesignRedos(),
+    designRedos: createFakeGateRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,
@@ -653,6 +656,8 @@ function setUp(options: Options = {}) {
     logError: (message, error) => {
       logged.push([message, error]);
     },
+    log: () => {},
+    auditProposals: { numbers: () => new Set<number>() },
     readProductStage: async () => ({
       ok: true,
       stage: options.productStage ?? PRODUCT_STAGE,
@@ -684,6 +689,10 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    requirementsFormat: {
+      jsonSchema: "{}",
+      parse: () => ({ kind: "invalid" }),
+    },
     designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,

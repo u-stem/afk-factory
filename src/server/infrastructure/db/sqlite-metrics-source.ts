@@ -57,6 +57,7 @@ import {
   inputRequests,
   prePrReviews,
   pullRequestReviews,
+  requirementsRedos,
   reviewFindingHandoffs,
   runs,
   workItems,
@@ -400,12 +401,20 @@ function readPullRequests(
   });
 }
 
-// 人が設計のやり直しを頼んで終えた実行。実行は、設計を書き直す新しい実行に替わるので、始めた実行の数に入れない。
+// 人が要件か設計のやり直しを頼んで終えた実行。実行は、文書を書き直す新しい実行に替わるので、始めた実行の数に入れない。
 // 入れると、同じ作業が2回始まったことになり、止まった割合の分母が増えて、割合が下がる。
-function endedByDesignRedo(db: AppDatabase) {
-  return notInArray(
-    runs.id,
-    db.select({ id: designRedos.previousRunId }).from(designRedos),
+function endedByGateRedo(db: AppDatabase) {
+  return and(
+    notInArray(
+      runs.id,
+      db.select({ id: designRedos.previousRunId }).from(designRedos),
+    ),
+    notInArray(
+      runs.id,
+      db
+        .select({ id: requirementsRedos.previousRunId })
+        .from(requirementsRedos),
+    ),
   );
 }
 
@@ -439,7 +448,7 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
       and(
         within(runs.startedAt, period),
         IMPLEMENTATION_ONLY,
-        endedByDesignRedo(db),
+        endedByGateRedo(db),
       ),
     )
     .orderBy(asc(runs.startedAt), asc(runs.id))

@@ -152,7 +152,7 @@ describe("createSqliteRunDesignRepository", () => {
           actor: "human",
           reason: "design_approved",
           runId,
-          designApproval: { digest },
+          approval: { document: "design", digest },
         },
       );
     }
@@ -214,7 +214,7 @@ describe("createSqliteRunDesignRepository", () => {
           actor: "human",
           reason: "design_approved",
           runId: "run-1",
-          designApproval: { digest: "d1" },
+          approval: { document: "design", digest: "d1" },
         },
       );
 

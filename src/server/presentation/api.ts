@@ -10,7 +10,7 @@ import type { AcknowledgePostMergeProblem } from "@/server/application/acknowled
 import type { AddProduct } from "@/server/application/add-product";
 import type { AddRepository } from "@/server/application/add-repository";
 import type { AddWorkItem } from "@/server/application/add-work-item";
-import type { ApproveDesign } from "@/server/application/approve-design";
+import type { ApproveGateDocument } from "@/server/application/approve-gate-document";
 import type { ApprovePush } from "@/server/application/approve-push";
 import type { CancelWorkItem } from "@/server/application/cancel-work-item";
 import type { CheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
@@ -23,6 +23,7 @@ import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { GetAuditProposals } from "@/server/application/get-audit-proposals";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
@@ -58,7 +59,7 @@ import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
 import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
-import type { RedoDesign } from "@/server/application/redo-design";
+import type { RedoGateDocument } from "@/server/application/redo-gate-document";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -82,7 +83,6 @@ import {
   findingLocation,
 } from "@/server/domain/change-request";
 import type { ChangeSummary } from "@/server/domain/change-summary";
-import { designApproved } from "@/server/domain/design";
 import {
   EXTENSION_RECORD_KINDS,
   EXTENSION_STAGES,
@@ -93,6 +93,7 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
+import { documentApproved } from "@/server/domain/gate-document";
 import {
   MAX_POST_ATTEMPTS,
   type ReplyPost,
@@ -131,6 +132,7 @@ import {
   isReady,
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
+import { toAuditProposalsResponse } from "@/server/presentation/audit-proposals-response";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import {
@@ -174,6 +176,7 @@ export type ApiUseCases = {
   readonly getMetrics: GetMetrics;
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
+  readonly getAuditProposals: GetAuditProposals;
   readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
@@ -196,8 +199,8 @@ export type ApiUseCases = {
   readonly readCiFile: ReadCiFile;
   readonly readWorkLog: ReadWorkLog;
   readonly approvePush: ApprovePush;
-  readonly approveDesign: ApproveDesign;
-  readonly redoDesign: RedoDesign;
+  readonly approveGateDocument: ApproveGateDocument;
+  readonly redoGateDocument: RedoGateDocument;
   readonly recordCloseReason: RecordCloseReason;
   readonly requestChanges: RequestChanges;
   readonly requestConflictResolution: RequestConflictResolution;
@@ -326,13 +329,13 @@ const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
 // 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
 const pushApprovalBody = z.strictObject({ head: commitSha });
 
-// 「この設計で進める」の本文。画面が見せた設計の指紋(SHA-256 の16進)を送る。余計な項目を持つ本文は断る。
-const designApprovalBody = z.strictObject({
+// 「この要件で進める」「この設計で進める」の本文。画面が見せた文書の指紋(SHA-256 の16進)を送る。余計な項目を持つ本文は断る。
+const gateApprovalBody = z.strictObject({
   digest: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
-// 「設計をやり直す」の本文。画面が見せた設計の指紋と、人の注文を送る。注文は、形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
-const designRedoBody = z.strictObject({
+// 「要件をやり直す」「設計をやり直す」の本文。画面が見せた文書の指紋と、人の注文を送る。注文は、形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
+const gateRedoBody = z.strictObject({
   digest: z.string().regex(/^[0-9a-f]{64}$/),
   note: z.string(),
 });
@@ -948,7 +951,7 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
     awaitingInputCount: factory.awaitingInputCount,
-    designReviewCount: factory.designReviewCount,
+    gateReviewCount: factory.gateReviewCount,
     // 答えた後で、続きの枠を待っている止まりの数。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
     inputQueuedCount: factory.inputQueuedCount,
     configsUnread: factory.configsUnread,
@@ -1109,7 +1112,7 @@ export function toRunResponse(run: ListedRun) {
     findingFixes: run.findingFixes ?? [],
     // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
     fixRereview: toFixRereviewResponse(run.fixRereview),
-    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedByRisk` は、設定が切れていたが、変更の危険度が高だったので対象にしたか。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
+    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedReason` は、設定が切れていたのに対象にした理由(`risk` か `requirements`)。設定が理由なら null。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
     prePrReviews: run.prePrReviews.map((review) => ({
       headSha: review.headSha,
       outcome: review.outcome,
@@ -1117,9 +1120,35 @@ export function toRunResponse(run: ListedRun) {
       report: review.report,
       costUsd: review.costUsd,
       activeMs: review.activeMs,
-      forcedByRisk: review.forcedByRisk,
+      forcedReason: review.forcedReason,
       createdAt: review.createdAt.toISOString(),
     })),
+    // 要件の段階の要件。`summary` と `acceptanceCriteria` と `outOfScope` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。要件の段階を通らない実行と、要件を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
+    requirements:
+      run.requirements === null
+        ? null
+        : {
+            summary: run.requirements.summary,
+            acceptanceCriteria: run.requirements.acceptanceCriteria,
+            outOfScope: run.requirements.outOfScope,
+            openQuestions: run.requirements.openQuestions,
+            digest: run.requirements.digest,
+            costUsd: run.requirements.costUsd,
+            activeMs: run.requirements.activeMs,
+            createdAt: run.requirements.createdAt.toISOString(),
+            // 人が「この要件で進める」を押した時刻。今の要件の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
+            approvedAt:
+              documentApproved(run.requirements) &&
+              run.requirements.approvedAt !== null
+                ? run.requirements.approvedAt.toISOString()
+                : null,
+            // 要件の確認で、人がもう1回、要件のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
+            redoable: run.requirementsRedoable,
+          },
+    // 要件のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
+    requirementsRedo: run.requirementsRedo,
+    // 人が要件のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
+    requirementsRedone: run.requirementsRedone,
     // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
     design:
       run.design === null
@@ -1135,7 +1164,7 @@ export function toRunResponse(run: ListedRun) {
             createdAt: run.design.createdAt.toISOString(),
             // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
             approvedAt:
-              designApproved(run.design) && run.design.approvedAt !== null
+              documentApproved(run.design) && run.design.approvedAt !== null
                 ? run.design.approvedAt.toISOString()
                 : null,
             // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
@@ -1722,6 +1751,15 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         200,
       );
     })
+    .get("/audit-proposals", queryParams(metricsQuery), (c) => {
+      const { since, until } = c.req.valid("query");
+      return c.json(
+        toAuditProposalsResponse(
+          useCases.getAuditProposals(jstPeriod(since, until)),
+        ),
+        200,
+      );
+    })
     .get("/setting-changes", queryParams(settingChangesQuery), (c) => {
       const { since, until, limit } = c.req.valid("query");
       return c.json(
@@ -2032,12 +2070,59 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       },
     )
     .post(
-      "/work-items/:id/runs/:runId/design-approval",
+      "/work-items/:id/runs/:runId/requirements-approval",
       pathParams(runPath),
-      jsonBody(designApprovalBody),
+      jsonBody(gateApprovalBody),
       async (c) => {
         const { id, runId } = c.req.valid("param");
-        const result = await useCases.approveDesign(
+        const result = await useCases.approveGateDocument(
+          "requirements",
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/requirements-redo",
+      pathParams(runPath),
+      jsonBody(gateRedoBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.redoGateDocument(
+          "requirements",
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(
+          conflict(
+            result.reason === "unaffordable"
+              ? "requirements_unaffordable"
+              : result.reason,
+          ),
+          409,
+        );
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/design-approval",
+      pathParams(runPath),
+      jsonBody(gateApprovalBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.approveGateDocument(
+          "design",
           id,
           runId,
           c.req.valid("json"),
@@ -2050,10 +2135,11 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
     .post(
       "/work-items/:id/runs/:runId/design-redo",
       pathParams(runPath),
-      jsonBody(designRedoBody),
+      jsonBody(gateRedoBody),
       async (c) => {
         const { id, runId } = c.req.valid("param");
-        const result = await useCases.redoDesign(
+        const result = await useCases.redoGateDocument(
+          "design",
           id,
           runId,
           c.req.valid("json"),
@@ -2065,7 +2151,14 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
           const errors: readonly ApiFieldError[] = result.errors;
           return c.json({ errors }, 400);
         }
-        return c.json(conflict(result.reason), 409);
+        return c.json(
+          conflict(
+            result.reason === "unaffordable"
+              ? "design_unaffordable"
+              : result.reason,
+          ),
+          409,
+        );
       },
     )
     .patch(

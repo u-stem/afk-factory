@@ -20,7 +20,7 @@ import type {
   AnsweredRevision,
   InReviewRun,
   NewContinuationRun,
-  NewDesignRedoRun,
+  NewGateRedoRun,
   NewRevisionRun,
   NewRun,
   RevisingRun,
@@ -30,6 +30,10 @@ import type {
   RunSummary,
 } from "@/server/application/ports/run-repository";
 import { isFlowPattern } from "@/server/domain/flow-pattern";
+import {
+  GATE_DOCUMENTS,
+  type GateDocument,
+} from "@/server/domain/gate-document";
 import {
   isCloseReason,
   isFailureKind,
@@ -331,25 +335,30 @@ export function newRunRow(run: NewRun | NewRevisionRun | NewContinuationRun) {
 }
 
 /**
- * 設計のやり直しで足す実行の行の値を返す。
+ * 要件か設計のやり直しで足す実行の行の値を返す。
  *
- * 設計の段階から始める、一時停止の実行である。「再開」を押した時刻を持つので、ファクトリーが、ほかの再開と同じに、枠が空いたら始める。
- * 一時停止の理由は、設計のやり直し(`design_redo`)にする。人が再開を押した実行ではなく、始まるのを待っている実行だと、画面が言えるようにするため。
- * 準備は、前の実行が終えているので、段階は設計から始め、数は 0 にする。
+ * 文書の段階から始める、一時停止の実行である。「再開」を押した時刻を持つので、ファクトリーが、ほかの再開と同じに、枠が空いたら始める。
+ * 一時停止の理由は、文書のやり直し(`requirements_redo`、`design_redo`)にする。人が再開を押した実行ではなく、始まるのを待っている実行だと、画面が言えるようにするため。
+ * 準備は、前の実行が終えているので、段階は文書の段階から始め、数は 0 にする。
  *
+ * @param document やり直す文書。
  * @param run 実行を始めるときに決まる値。
  * @param at やり直しを頼んだ時刻。止めた時刻と、「再開」を押した時刻になる。
  */
-export function designRedoRunRow(run: NewDesignRedoRun, at: Date) {
+export function gateRedoRunRow(
+  document: GateDocument,
+  run: NewGateRedoRun,
+  at: Date,
+) {
   return {
     ...run,
-    phase: "designing",
+    phase: GATE_DOCUMENTS[document].phase,
     fixCount: 0,
     result: "paused",
     activeMs: 0,
     costUsd: 0,
     pausedMs: 0,
-    pauseReason: "design_redo",
+    pauseReason: GATE_DOCUMENTS[document].redoReason,
     pausedAt: at,
     resumeRequestedAt: at,
   };

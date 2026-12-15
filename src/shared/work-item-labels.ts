@@ -12,12 +12,13 @@ export const KIND_LABELS = {
 } as const satisfies Record<WorkItemKind, string>;
 
 /**
- * パターンの表示名。実装の流れの項目が選べる2つは、選ぶ欄の語である。
+ * パターンの表示名。実装の流れの項目が選べる3つは、選ぶ欄の語である。
  * ほかのパターンは、流れの種別と同じ名前で、選べないので、欄には出ない。
  */
 export const PATTERN_LABELS = {
   implementation: "通常",
   design_first: "設計から始める",
+  requirements_first: "要件から始める",
   setup: KIND_LABELS.setup,
   investigation: KIND_LABELS.investigation,
   review: KIND_LABELS.review,

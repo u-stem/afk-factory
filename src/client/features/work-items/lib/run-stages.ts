@@ -73,7 +73,7 @@ const STAGES_OF = new Map<string, readonly RunStage[]>();
  *
  * 項目のパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
  * 調査は、準備、調査、報告の3つ。レビューは、準備、レビュー、報告の3つ。
- * ほかは、準備、実装、検証、PR の4つ。設計から始めるパターン(`design_first`)は、準備の後に設計が入る。
+ * ほかは、準備、実装、検証、PR の4つ。要件から始めるパターン(`requirements_first`)は、準備の後に要件が、設計から始めるパターン(`design_first`)は、準備の後に設計が入る。
  * 同じ種別とパターンには、同じ並びを返す。
  *
  * @param kind 作業項目の種別。段階の名前を決める。
@@ -173,8 +173,8 @@ function stateOf(index: number, at: number, run: StageRunView): StageState {
  * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
  * 入力待ちの止まりで止まった実行(`isStopRun`)が止まった段階は、失敗でなく `stopped` にする。その先は、失敗と同じく、まだの印のままにする。
- * 人が設計のやり直しを頼んで終えた実行は、設計までを終えた(`done`)ことにする。中止の印は付けない。人が止めたのではなく、書き直しを頼んだため。
- * 設計のやり直しで足され、まだ始まっていない実行(理由 `design_redo`)は、設計の段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
+ * 人が要件か設計のやり直しを頼んで終えた実行は、その段階までを終えた(`done`)ことにする。中止の印は付けない。人が止めたのではなく、書き直しを頼んだため。
+ * 要件か設計のやり直しで足され、まだ始まっていない実行(理由 `requirements_redo`、`design_redo`)は、その段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
  * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
  * 答えだけで終えた修正の実行(コミットを足さなかった実行)は、実装で終わる。検証と PR の段階は、通らないので、並びに出さない。
  *
@@ -190,6 +190,7 @@ export function stageProgress(
     readonly fixCount: number;
     readonly inputRequest: Run["inputRequest"];
     readonly pauseReason?: Run["pauseReason"] | undefined;
+    readonly requirementsRedone?: boolean | undefined;
     readonly designRedone?: boolean | undefined;
   },
   fixLimit: number | undefined,
@@ -199,8 +200,13 @@ export function stageProgress(
   const view: StageRunView = {
     result: run.result,
     stopped: isStopRun(run),
-    redone: run.result === "canceled" && run.designRedone === true,
-    waiting: run.result === "paused" && run.pauseReason === "design_redo",
+    redone:
+      run.result === "canceled" &&
+      (run.requirementsRedone === true || run.designRedone === true),
+    waiting:
+      run.result === "paused" &&
+      (run.pauseReason === "requirements_redo" ||
+        run.pauseReason === "design_redo"),
   };
   const at = stages.findIndex(
     (stage) => stage.id === id || stage.alsoAt === id,

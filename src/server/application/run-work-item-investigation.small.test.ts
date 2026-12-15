@@ -17,14 +17,16 @@ import type {
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
-  createFakeDesignRedos,
+  createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { INVESTIGATION_CONTINUE_PROMPT } from "@/server/application/run-work-item-investigation-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import { CONTINUE_PROMPT } from "@/server/application/run-work-item-prompts";
+import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -219,6 +221,8 @@ type Options = {
   repositoryStageError?: Error;
   /** リポジトリの拡張の指示。省くと、なし。 */
   repositoryInstructions?: StageExtensions["instructions"];
+  /** いまある改善の案の番号。省くと、なし。 */
+  proposalNumbers?: ReadonlySet<number>;
 };
 
 function setUp(options: Options = {}) {
@@ -237,6 +241,10 @@ function setUp(options: Options = {}) {
   const productReads: (readonly [string, string])[] = [];
   const repositoryReads: (readonly [string, string])[] = [];
   const logged: unknown[] = [];
+  // 状態と同じ変更で渡された、指摘が改善の案に当たった記録。状態の変更ごとに1つ。渡さなかった変更は undefined。
+  const sightings: (readonly AuditSighting[] | undefined)[] = [];
+  const unreadables: (number | undefined)[] = [];
+  const logs: string[] = [];
   const mcpTargets: { id: string; repository: string }[] = [];
   const outcomes = [...(options.outcomes ?? [])];
   const run = options.run ?? RUN;
@@ -266,8 +274,10 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
+    runRequirements: createFakeRunRequirements(),
+    requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
-    designRedos: createFakeDesignRedos(),
+    designRedos: createFakeGateRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,
@@ -276,6 +286,8 @@ function setUp(options: Options = {}) {
       finish: (_id, from, to, change) => {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
+        sightings.push(change.auditSightings);
+        unreadables.push(change.auditUnreadable);
         actors.push(change.actor);
         if (options.moved === false) return false;
         if (change.run !== undefined) updates.push(change.run);
@@ -289,6 +301,8 @@ function setUp(options: Options = {}) {
       setStatus: (_id, from, to, change) => {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
+        sightings.push(change.auditSightings);
+        unreadables.push(change.auditUnreadable);
         if (options.moved === false && to === "reported") return false;
         if (change.run !== undefined) updates.push(change.run);
         // 状態と同じトランザクションで、片付けの予定が書かれる。
@@ -445,6 +459,12 @@ function setUp(options: Options = {}) {
     logError: (message, error) => {
       logged.push([message, error]);
     },
+    log: (message) => {
+      logs.push(message);
+    },
+    auditProposals: {
+      numbers: () => options.proposalNumbers ?? new Set<number>(),
+    },
     readProductStage: async (_git, fullName, sha) => {
       productReads.push([fullName, sha]);
       return options.productStage ?? { ok: true, stage: PRODUCT_STAGE };
@@ -478,6 +498,10 @@ function setUp(options: Options = {}) {
       parsePrBody: () => undefined,
     },
     setupPrText: { jsonSchema: "{}", parse: () => undefined },
+    requirementsFormat: {
+      jsonSchema: "{}",
+      parse: () => ({ kind: "invalid" }),
+    },
     designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
     // この項目の流れは、レビューを使わない。
@@ -517,6 +541,9 @@ function setUp(options: Options = {}) {
     repositoryReads,
     mcpTargets,
     logged,
+    sightings,
+    unreadables,
+    logs,
     latest: (): RunChanges =>
       updates.reduce<RunChanges>(
         (all, changes) => ({ ...all, ...changes }),
@@ -809,6 +836,170 @@ describe("an investigation", () => {
       expect(world.statuses).toEqual([
         { from: "running", to: "done", reason: "audit_clean" },
       ]);
+    });
+
+    describe("the improvement proposals of the findings", () => {
+      const LINES = "防げた段: レビュー\n直す所: ファクトリーの仕組み";
+
+      function finding(proposal: string, title = "【中】 A boundary") {
+        return {
+          title,
+          body: `${LINES}\n改善の案: ${proposal}\n\nThe check is missing.`,
+          references: ["src/a.ts:1"],
+        };
+      }
+
+      function foundWith(...findings: ReturnType<typeof finding>[]) {
+        return { ...FOUND_ANSWER, findings };
+      }
+
+      test("passes the proposal that a finding chose, in the status change that moves it to reported", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          proposalNumbers: new Set([4]),
+          outcomes: [completed(null), completed(foundWith(finding("#4")))],
+        });
+
+        await world.start();
+
+        expect(world.sightings).toEqual([
+          [
+            {
+              index: 0,
+              severity: "moderate",
+              stage: "レビュー",
+              target: "ファクトリーの仕組み",
+              proposal: { kind: "existing", number: 4 },
+            },
+          ],
+        ]);
+      });
+
+      test("passes a new proposal with its title", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [
+            completed(null),
+            completed(foundWith(finding("新規: 検証を足す"))),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.sightings[0]?.[0]?.proposal).toEqual({
+          kind: "new",
+          title: "検証を足す",
+        });
+      });
+
+      test("passes an empty list for an audit that finished as clean, so that an earlier list is cleared", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [completed(null), completed(CLEAN_ANSWER)],
+        });
+
+        await world.start();
+
+        expect(world.sightings).toEqual([[]]);
+      });
+
+      test("does not pass the number of a proposal that does not exist", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          proposalNumbers: new Set([4]),
+          outcomes: [completed(null), completed(foundWith(finding("#9")))],
+        });
+
+        await world.start();
+
+        expect(world.sightings).toEqual([[]]);
+      });
+
+      test("logs how many findings could not be read", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [
+            completed(null),
+            completed(foundWith(finding("#9"), finding("検討中"))),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.logs).toEqual([
+          "Could not read the improvement proposal of 2 finding(s) in the report of run run-1",
+        ]);
+      });
+
+      test("passes the number of findings that could not be read with the proposals", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [
+            completed(null),
+            completed(
+              foundWith(finding("#9"), finding("検討中"), finding("なし")),
+            ),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.unreadables).toEqual([2]);
+      });
+
+      test("passes zero for an audit that finished as clean", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [completed(null), completed(CLEAN_ANSWER)],
+        });
+
+        await world.start();
+
+        expect(world.unreadables).toEqual([0]);
+      });
+
+      test("passes no number for an investigation that is not an audit", async () => {
+        const world = setUp({
+          outcomes: [completed(null), completed(foundWith(finding("#4")))],
+        });
+
+        await world.start();
+
+        expect(world.unreadables).toEqual([undefined]);
+      });
+
+      test("logs nothing when the item moved before the report was written", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          moved: false,
+          outcomes: [completed(null), completed(foundWith(finding("#9")))],
+        });
+
+        await world.start();
+
+        expect(world.logs).toEqual([]);
+      });
+
+      test("logs nothing when every finding could be read", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          outcomes: [completed(null), completed(foundWith(finding("なし")))],
+        });
+
+        await world.start();
+
+        expect(world.logs).toEqual([]);
+      });
+
+      test("passes nothing for an investigation that is not an audit", async () => {
+        const world = setUp({
+          outcomes: [completed(null), completed(foundWith(finding("#4")))],
+        });
+
+        await world.start();
+
+        expect(world.sightings).toEqual([undefined]);
+      });
     });
 
     test("leaves an audit that lists a note as a finding to a person", async () => {

@@ -11,6 +11,7 @@ import { FINDING_OUTCOMES, PRE_PR_RESULT_KEYS } from "@/server/domain/metrics";
 import { SERIES_STEPS } from "@/server/domain/metrics-series";
 import {
   PRE_PR_REVIEW_FAILURE_REASONS,
+  PRE_PR_REVIEW_FORCED_REASONS,
   PRE_PR_REVIEW_OUTCOMES,
   PRE_PR_REVIEW_REASONS,
   PRE_PR_REVIEW_SKIP_REASONS,
@@ -157,8 +158,8 @@ export const runRecord = z.object({
     z.object({
       outcome: z.enum(PRE_PR_REVIEW_OUTCOMES),
       reason: z.enum(PRE_PR_REVIEW_REASONS).nullable(),
-      // 設定が切れていたが、変更の危険度が高だったので、対象にしたか。
-      forcedByRisk: z.boolean(),
+      // 設定が切れていたのに、対象にした理由。設定が理由なら null。
+      forcedReason: z.enum(PRE_PR_REVIEW_FORCED_REASONS).nullable(),
       costUsd: z.number(),
       // レビューした記録だけが持つ。それ以外は null。
       findingCounts: z
@@ -166,6 +167,10 @@ export const runRecord = z.object({
         .nullable(),
     }),
   ),
+  // 要件の段階の要件があることと、その費用と時間だけを返す。要件の文(要約、受け入れ条件、対象外、決まっていない点)は、エージェントがリポジトリを読んで書いた文なので、返さない。内容の指紋も返さない。要件のない実行は null。
+  requirements: z
+    .object({ costUsd: z.number(), activeMs: count, approved: z.boolean() })
+    .nullable(),
   // 設計の段階の設計があることと、その費用と時間だけを返す。設計の文(要約、方針、ファイル、決まっていない点)は、エージェントがリポジトリを読んで書いた文なので、返さない。内容の指紋も返さない。設計のない実行は null。
   design: z
     .object({ costUsd: z.number(), activeMs: count, approved: z.boolean() })
@@ -200,7 +205,7 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("review_backlog"),
     inReviewCount: count,
     awaitingInputCount: count,
-    designReviewCount: count,
+    gateReviewCount: count,
   }),
   z.object({
     key: z.string(),
@@ -300,7 +305,7 @@ export const factoryStatus = z.object({
   inReviewCount: count,
   pausedCount: count,
   awaitingInputCount: count,
-  designReviewCount: count,
+  gateReviewCount: count,
   usageLimitEndsAt: isoTime.nullable(),
   attention: z.array(attention),
 });

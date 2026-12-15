@@ -18,6 +18,7 @@ export const FAILURE_KINDS = [
   "branch_diverged",
   "head_changed",
   "no_result",
+  "no_requirements",
   "no_design",
   "conflict_unsupported",
   "conflict_unresolved",
@@ -26,6 +27,7 @@ export const FAILURE_KINDS = [
 
 export const RUN_PHASES = [
   "preparing",
+  "defining_requirements",
   "designing",
   "implementing",
   "verifying",
@@ -47,6 +49,8 @@ export const PAUSE_REASONS = [
   "factory_stopped",
   "usage_limit",
   "ci_files_changed",
+  "requirements_review",
+  "requirements_redo",
   "design_review",
   "design_redo",
 ] as const;
@@ -57,6 +61,7 @@ export const PAUSE_REASONS = [
  */
 export const DECISION_PAUSE_REASONS = [
   "ci_files_changed",
+  "requirements_review",
   "design_review",
 ] as const satisfies readonly (typeof PAUSE_REASONS)[number][];
 
@@ -151,8 +156,8 @@ const WORKING_PHASES: readonly RunPhase[] = [
  * - `time_exceeded`、`budget_exceeded`: 作業の段階に加えて、PR の文を書かせている間(`publishing`)も止める。検証を通った作業を捨てないため。
  *   push の前なので、まだ何も push していない
  *
- * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、設計の段階の失敗(時間切れ、金額の上限、設計が書かれなかったなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
- * 設計の段階は、作業を何も書かず、人が補足を渡しても、同じ設計をやり直すだけなので、作業の段階に数えない。
+ * 準備の段階の失敗(`setup` のコマンドの時間切れなど)と、要件と設計の段階の失敗(時間切れ、金額の上限、要件や設計が書かれなかったなど)と、PR の段階の `checks_failed`(検証の後にブランチが動いた)は、止めずに失敗にする。
+ * 要件と設計の段階は、作業を何も書かず、人が補足を渡しても、同じ文書をやり直すだけなので、作業の段階に数えない。
  * 拡張の食い違い、秘密の値の検出、push の失敗、作業のフォルダがない、エージェントの失敗は、種類が失敗である。
  *
  * @param kind 失敗の種類。
@@ -204,9 +209,9 @@ export function isCanceledMidRun(
  *
  * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
  * `ci_files_changed` は、push する差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)であること。
- * `design_review` は、設計を書いた後に、人が設計を確かめる門で止めたこと(`gateAfter`)。
- * `design_redo` は、人が設計のやり直しを頼み、新しい実行が、まだ始まっていないこと。「再開」を押した時刻を持ち、枠が空いたら、ファクトリーが始める。
- * 人の判断を待つ一時停止ではない(`isDecisionPauseReason`)。人が待つのは、ファクトリーが始めるのである。
+ * `requirements_review` と `design_review` は、要件か設計を書いた後に、人がそれを確かめる門で止めたこと(`gateAfter`)。
+ * `requirements_redo` と `design_redo` は、人が要件か設計のやり直しを頼み、新しい実行が、まだ始まっていないこと。「再開」を押した時刻を持ち、枠が空いたら、ファクトリーが始める。
+ * やり直しの2つは、人の判断を待つ一時停止ではない(`isDecisionPauseReason`)。人が待つのは、ファクトリーが始めるのである。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 

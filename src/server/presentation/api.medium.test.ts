@@ -8,7 +8,7 @@ import { createAcknowledgePostMergeProblem } from "@/server/application/acknowle
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
-import { createApproveDesign } from "@/server/application/approve-design";
+import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
@@ -26,6 +26,7 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
   createGetMetrics,
@@ -63,7 +64,7 @@ import { createRecentFinishedRuns } from "@/server/application/recent-finished-r
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
-import { createRedoDesign } from "@/server/application/redo-design";
+import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -91,10 +92,12 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  audits,
   githubIssues,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -111,11 +114,13 @@ import { createSqlitePullRequestIntakeStore } from "@/server/infrastructure/db/s
 import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -569,6 +574,9 @@ beforeEach(() => {
       source: createSqliteRepeatedFailureSource(db),
       grouping: { byCheck: true },
     }),
+    getAuditProposals: createGetAuditProposals({
+      proposals: createSqliteAuditProposalStore(db),
+    }),
     listSettingChanges: createListSettingChanges({
       repository: createSqliteSettingChangeRepository(db),
     }),
@@ -589,6 +597,8 @@ beforeEach(() => {
       reviewPosts: createSqliteReviewPostStore(db),
       handoffs: createSqliteReviewHandoffStore(db),
       prePrReviews: createSqlitePrePrReviewRepository(db),
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
@@ -662,6 +672,7 @@ beforeEach(() => {
     resumeWorkItem: createResumeWorkItem({
       workItems: repository,
       runs: runRepository,
+      runRequirements: createSqliteRunRequirementsRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       clock: systemClock,
       onMayStart: () => {},
@@ -675,6 +686,8 @@ beforeEach(() => {
     uncancelWorkItem: createUncancelWorkItem({
       workItems: repository,
       runs: runRepository,
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },
@@ -704,18 +717,21 @@ beforeEach(() => {
       clock: systemClock,
       onMayStart: () => {},
     }),
-    approveDesign: createApproveDesign({
+    approveGateDocument: createApproveGateDocument({
       workItems: repository,
       runs: runRepository,
+      runRequirements: createSqliteRunRequirementsRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
       onMayStart: () => {},
     }),
-    redoDesign: createRedoDesign({
+    redoGateDocument: createRedoGateDocument({
       workItems: repository,
       runs: runRepository,
+      runRequirements: createSqliteRunRequirementsRepository(db),
+      requirementsRedos: createSqliteRequirementsRedoRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       settings: settingsRepository,
@@ -4430,5 +4446,81 @@ describe("assembled metrics series API", () => {
       .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
 
     expect(body.prePrReviews.byResult.not_reviewed.pullRequestCount).toBe(2);
+  });
+});
+
+describe("assembled audit proposals API", () => {
+  test("returns no audit and no proposal for an empty database", async () => {
+    expect(await get("/api/audit-proposals")).toEqual({
+      audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
+      proposals: [],
+    });
+  });
+
+  test("returns a proposal that an audit raised, with the audit and its pull request", async () => {
+    const at = new Date("2026-12-04T00:00:00.000Z");
+    const items = createSqliteWorkItemRepository(db);
+    items.add({
+      id: "audit-1",
+      title: "Audit",
+      kind: "investigation",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "audit",
+      status: "todo",
+      causedBy: null,
+      pattern: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    db.insert(audits)
+      .values({
+        workItemId: "audit-1",
+        runId: "gone",
+        mergeCommitSha: "a".repeat(40),
+        createdAt: at,
+      })
+      .run();
+    items.setStatus("audit-1", "todo", "reported", {
+      at,
+      actor: "factory",
+      reason: "reported",
+      runId: null,
+      auditSightings: [
+        {
+          index: 0,
+          severity: "critical",
+          stage: "検証",
+          target: "両方",
+          proposal: { kind: "new", title: "Run the tests in the check" },
+        },
+      ],
+    });
+
+    expect(await get("/api/audit-proposals?since=2026-12-01")).toEqual({
+      audits: { total: 1, clean: 0, found: 1, unreadable: 0 },
+      proposals: [
+        {
+          number: 1,
+          title: "Run the tests in the check",
+          stage: "検証",
+          treatment: "open",
+          count: 1,
+          severity: "critical",
+          firstAt: "2026-12-04T00:00:00.000Z",
+          lastAt: "2026-12-04T00:00:00.000Z",
+          evidence: [
+            {
+              workItemNumber: 1,
+              pullRequest: null,
+              severity: "critical",
+              fixTarget: "両方",
+              at: "2026-12-04T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
   });
 });

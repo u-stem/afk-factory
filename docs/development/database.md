@@ -606,6 +606,52 @@
   - 起動が `system/init` の前に終わっても、時間は残すため、`session_id` は NULL を許す
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
 
+### run_requirements
+
+| 列                | 型      | 意味                                                                        |
+| ----------------- | ------- | --------------------------------------------------------------------------- |
+| `run_id`          | text    | 主キー。要件を書いた実行。`runs.id` への外部キー                            |
+| `requirements`    | text    | NOT NULL。要件の JSON 文字列                                                |
+| `digest`          | text    | NOT NULL。要件の内容の指紋。SHA-256 の16進                                  |
+| `cost_usd`        | real    | NOT NULL。要件が使った金額（米ドル）。要件の役割の合計                      |
+| `active_ms`       | integer | NOT NULL。要件が使った時間（ミリ秒）。要件の役割の合計                      |
+| `created_at`      | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）                      |
+| `approved_at`     | integer | 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない |
+| `approved_digest` | text    | 人が承認したときに見ていた要件の指紋。NULL なら承認していない               |
+
+- 要件（[pipeline.md](../factory/pipeline.md) の「要件」）の記録を持つ
+  - 要件を通る実行（パターンが `requirements_first`）だけが、行を持つ
+- 作りは、`run_designs` と同じである
+  - 主キー、書けたときにだけ足すこと、内容の列を書き換えないこと、承認の2列を後から1回だけ書くことが、同じである
+  - 要件の記録は、設計の記録とは別の表に置く
+    - 要件と設計は、別々に承認し、別々に読むため
+    - どちらか一方の表を、もう一方の列で兼ねない
+- `requirements` の形は、domain の `Requirements` である
+  - 欄は、要約、受け入れ条件、対象外、決まっていない点である
+  - 読み戻すときに、厳密な形で確かめる（`parseStoredRequirements`）
+  - 読み戻せない行と、指紋が合わない行は、要件がないものとして読む
+- `digest` の元の文は、要件の4つの欄を決まった形に直した文である
+  - 文を作る関数は、`src/server/domain/requirements.ts` の `canonicalRequirementsText` である
+- 承認は、作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
+  - 承認が有効なのは、`approved_digest` が、今の要件の指紋と同じときだけである（`documentApproved`）
+- `cost_usd` と `active_ms` は、要件の役割のセッション（`run_sessions` の `requirements`）の値である
+- 画面と API が、実行ごとに読む
+  - MCP の入口には、文を出さない
+
+### requirements_redos
+
+| 列                | 型      | 意味                                                                       |
+| ----------------- | ------- | -------------------------------------------------------------------------- |
+| `run_id`          | text    | 主キー。やり直しの要件を書く、新しい実行。`runs.id` への外部キー           |
+| `previous_run_id` | text    | NOT NULL。やり直しを頼まれて終えた、前の実行。`runs.id` への外部キー。一意 |
+| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、1文字以上の文                |
+| `created_at`      | integer | NOT NULL。頼んだ時刻。UTC のミリ秒（`timestamp_ms`）                       |
+
+- 要件のやり直しの記録を持つ
+  - 人が「要件をやり直す」を押したときに、1行足す
+- 作りと足し方は、`design_redos` と同じである（次の節）
+  - 足すのは、作業項目の保存先の `redoGate` だけである
+
 ### run_designs
 
 | 列                | 型      | 意味                                                                        |
@@ -633,11 +679,11 @@
   - 人が確かめた設計と、実装が読んだ設計を、ずらさないため
 - 承認の2列（`approved_at` と `approved_digest`）だけは、後から1回、書く
   - 人が承認したときに、2列を同じ更新で書く
-    - 作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.designApproval`）
+    - 作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
     - 承認だけが書けて、履歴と要求が書けない状態を残さないため
   - 書いたら、変えない
     - 承認がすでにあれば、何も書かない
-  - 承認が有効なのは、`approved_digest` が、今の設計の指紋と同じときだけである（`designApproved`）
+  - 承認が有効なのは、`approved_digest` が、今の設計の指紋と同じときだけである（`documentApproved`）
     - 指紋は、読むときに、保存した文から計算し直した値と確かめてある
   - 承認の決まりは、[pipeline.md](../factory/pipeline.md) の「設計の門」にある
 - `design` の形は、domain の `Design` である
@@ -682,7 +728,7 @@
   - 新しい実行の `runs.continues_run_id` は、連なりの最初の実行を指す
   - 流れのやり直しの数は、この表の行のうち、新しい実行が同じ `continues_run_id` を持つものを数える
 - 行は、足すだけで、書き換えない
-- 足すのは、作業項目の保存先の `redoDesign` だけである
+- 足すのは、作業項目の保存先の `redoGate` だけである
   - 前の実行を終えることと、新しい実行と、状態の履歴と、同じトランザクションで書く
   - 実行の1行だけが書けて、やり直しの行が書けない状態を残さないため
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
@@ -1575,11 +1621,13 @@
     - `startRevision`
     - `parkForInput`
     - `startContinuation`
-    - `redoDesign`
+    - `redoGate`
   - 状態が移らなかったときは、足さない
   - 例外: 人が「承認して進める」を押したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
     - 状態は移らないが、承認したことを履歴に残すため
+  - 例外: 人が「この要件で進める」を押したときも、一時停止から一時停止への行を、理由 `requirements_approved` で足す
   - 例外: 人が「この設計で進める」を押したときも、一時停止から一時停止への行を、理由 `design_approved` で足す
+  - 例外: 人が「要件をやり直す」を押したときも、一時停止から一時停止への行を、理由 `requirements_redone` で足す
   - 例外: 人が「設計をやり直す」を押したときも、一時停止から一時停止への行を、理由 `design_redone` で足す
     - 行の `run_id` は、やり直しで足した、新しい実行である
 - マイグレーション `0019_pause_interrupted_runs` も、行を足した
@@ -1667,12 +1715,13 @@
 
 ### audits
 
-| 列                 | 型      | 意味                                                                          |
-| ------------------ | ------- | ----------------------------------------------------------------------------- |
-| `work_item_id`     | text    | 主キー。NOT NULL。監査の作業項目。`work_items.id` への外部キー                |
-| `run_id`           | text    | 見直す PR を作った実行。NOT NULL。外部キーにしない                            |
-| `merge_commit_sha` | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
-| `created_at`       | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
+| 列                          | 型      | 意味                                                                          |
+| --------------------------- | ------- | ----------------------------------------------------------------------------- |
+| `work_item_id`              | text    | 主キー。NOT NULL。監査の作業項目。`work_items.id` への外部キー                |
+| `run_id`                    | text    | 見直す PR を作った実行。NOT NULL。外部キーにしない                            |
+| `merge_commit_sha`          | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
+| `created_at`                | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
+| `unreadable_proposal_count` | integer | 報告の指摘のうち、改善の案を読めなかった数。NOT NULL。既定値 0                |
 
 - ファクトリーが足した監査（追加元が `audit` の作業項目）が見直す、マージされた PR を、1件1行で持つ
   - 同じ PR をもう一度監査しないことと、1日に足す数を決めるために使う（[limits.md](../factory/limits.md) の「監査の数と間隔」）
@@ -1689,12 +1738,88 @@
   - 見直す PR を作った作業項目を、先に完全に消しても、監査は残るため
   - 完全に消えた実行を指していても、困らない
     - この列から実行の行を引かず、実行の ID と照らすだけであるため
+- `unreadable_proposal_count` は、報告が確定するたびに、書き直す
+  - 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善の案」にある
+  - 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
+  - まだ報告がない監査と、読めない指摘がない監査は、0 である
 - 作業項目の削除の印と、状態は、この表に写さない
   - 読むときに、作業項目の行と結んで読む
 - 作業項目を完全に消すときは、その項目の行も消す（消す順は「削除」を参照）
 - 行が消えた PR は、もう一度、監査の対象になりうる
   - 完全に消えるのは、削除から30日の後で、そのときには、PR が14日の外にある
   - そのため、消した監査の PR を、選び直すことは、実際にはない
+
+### audit_proposals
+
+| 列           | 型      | 意味                                                                |
+| ------------ | ------- | ------------------------------------------------------------------- |
+| `number`     | integer | 主キー。AUTOINCREMENT。表示用の通し番号。1 から振る                 |
+| `title`      | text    | NOT NULL。整えた、1行の題。40字まで                                 |
+| `stage`      | text    | NOT NULL。案を作った指摘が答えた、防げた段の語                      |
+| `treatment`  | text    | NOT NULL。扱い。`open`（まだ決めていない）、`accepted`、`dismissed` |
+| `created_at` | integer | NOT NULL。案を作った時刻。UTC のミリ秒（`timestamp_ms`）            |
+
+- 監査の指摘が挙げた、ファクトリーの改善の案を、1件1行で持つ
+  - 同じ直し方を、何回の監査が挙げたかを数えるための台帳である（[pipeline.md](../factory/pipeline.md) の「監査の改善の案」）
+  - 書くのは、監査の実行の報告が確定する状態の変更である
+- `number` は、再び使わない
+  - AUTOINCREMENT にするため、番号は、行を消しても戻らない
+  - 人も、監査のエージェントも、番号で案を指す
+- `stage` の値は、domain が決める
+  - 型は、`src/server/domain/audit-attribution.ts` の `AuditPreventableStage` である
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、`isAuditPreventableStage` で確かめる
+- `treatment` の値は、domain が決める
+  - 型は、`src/server/domain/audit-proposal.ts` の `AuditProposalTreatment` である
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、`isAuditProposalTreatment` で確かめる
+  - 今は、案を作るときの `open` だけを書く
+- 外部キーを持たない
+  - 案は、作業項目から独立して残す
+  - 監査の項目を完全に消しても、案は消さない
+- 題の鍵が同じ案は、1つだけにする
+  - 鍵は、題を NFKC に畳み、小文字にしたものである
+    - 鍵は、比べるときに計算し、列には持たない
+    - 保存する題は、整えた原文のままである
+  - 新しい題の鍵が、すでにある案の鍵と同じなら、案を作らず、その案に目撃を寄せる
+    - 扱いは問わず、見送った案にも寄せる
+    - 寄せても、扱いは変えない
+    - 鍵の同じ案が複数あれば、番号の小さい案に寄せる
+  - 題に UNIQUE 制約は付けない
+    - 鍵は SQL で計算できないので、制約にできないため
+
+### audit_proposal_sightings
+
+| 列                | 型      | 意味                                                                  |
+| ----------------- | ------- | --------------------------------------------------------------------- |
+| `work_item_id`    | text    | NOT NULL。監査の作業項目。`work_items.id` への外部キー。主キーの1つ目 |
+| `finding_index`   | integer | NOT NULL。報告の指摘の、並びの中の位置。0 から。主キーの2つ目         |
+| `proposal_number` | integer | NOT NULL。指摘が当たった案。`audit_proposals.number` への外部キー     |
+| `severity`        | text    | NOT NULL。指摘の重さ。`critical`、`moderate`、`minor`                 |
+| `fix_target`      | text    | NOT NULL。指摘が答えた、直す所の語                                    |
+| `created_at`      | integer | NOT NULL。報告が確定した時刻。UTC のミリ秒（`timestamp_ms`）          |
+
+- 監査の報告の指摘1件が、改善の案に当たった記録を、1件1行で持つ
+  - 同じ監査の、同じ指摘は、1行である（主キーが保つ）
+  - 案が `なし` の指摘と、読めなかった指摘は、行を持たない
+- 回数は、案ごとの `work_item_id` の数である
+  - 同じ監査の中の2件は、1回と数える
+- 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善の案」にある
+  - 状態の変更と、同じトランザクションで書く
+- `work_item_id` の索引は、主キーの先頭が兼ねる
+  - 作業項目を完全に消すときの確かめが、表を総なめにしない
+- `proposal_number` に、索引を置く
+  - 案ごとの数え方と、外部キーの確かめが、表を総なめにしないため
+- `severity` と `fix_target` の値は、domain が決める
+  - 型は、`AuditSeverity` と `AuditFixTarget` である
+    - `src/server/domain/audit-attribution.ts` にある
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 読み戻すときに、`isAuditSeverity` と `isAuditFixTarget` で確かめる
+- 作業項目の削除の印と、状態は、この表に写さない
+  - 読むときに、作業項目の行と結んで読む
+  - 削除の印のある監査の行も、読む
+- 作業項目を完全に消すときは、その項目の行を消す（消す順は「削除」を参照）
+  - 案（`audit_proposals`）は、消さない
 
 ### factory_settings
 
@@ -1871,7 +1996,7 @@
 | `cost_usd`           | real    | NOT NULL。このレビューが使った金額（米ドル）。見送った行は 0                                    |
 | `active_ms`          | integer | NOT NULL。このレビューが使った時間（ミリ秒）。見送った行は 0                                    |
 | `outside_read_count` | integer | NOT NULL。作業のフォルダの外を読んだ数。数えなかった行は 0                                      |
-| `forced_by_risk`     | integer | NOT NULL。既定は false。設定が切れていて、変更の危険度が高だったので、対象にしたか              |
+| `forced_reason`      | text    | 設定が切れていたのに、対象にした理由。`risk` か `requirements`。設定が理由なら NULL             |
 | `created_at`         | integer | NOT NULL。記録した時刻。UTC のミリ秒                                                            |
 
 - PR 前のレビュー（[pipeline.md](../factory/pipeline.md) の「PR 前のレビュー」）の記録を持つ
@@ -1884,11 +2009,21 @@
     - 前のコミットの行は、残す
   - 先頭の `run_id` が外部キーの子の列を兼ねる
     - 実行ごとの読み出しと、完全に消すときの確かめが、表を総なめにしないため
-- `forced_by_risk` は、設定が切れていたのに、危険度が高で行ったかを残す
+- `forced_reason` は、設定が切れていたのに行った理由を残す
+  - `risk` は、変更の危険度が高だったことである
+  - `requirements` は、人が承認した要件の、受け入れ条件があったことである
+  - 両方に当たるときは、`risk` にする
   - 設定は、あとから変えられるので、実行や設定の今の値からは、決められない
-  - 設定が入っていたときは、危険度が高くても false である
-  - 見送りと失敗の行も、対象にしたなら true である
-  - この列を足す前の行は、false である
+  - 設定が入っていたときは、危険度が高くても、受け入れ条件があっても NULL である
+  - 見送りと失敗の行も、対象にしたなら理由を持つ
+  - 値の定数は、`src/server/domain/pre-pr-review.ts` の `PRE_PR_REVIEW_FORCED_REASONS` である
+    - CHECK を付けず、読み戻すときに infrastructure で弾く
+    - 値を知らない行は、`failed` で、`reason` が `unreadable_record` の記録として読む
+  - 前の列（`forced_by_risk`）は、3つのマイグレーションで、この列に替えた
+    - `0104_add_pre_pr_review_forced_reason`
+    - `0105_backfill_pre_pr_review_forced_reason`
+    - `0106_drop_pre_pr_review_forced_by_risk`
+    - 危険度が理由で行った行は、`risk` に移した
 - `outcome` と `reason` の値は、domain が決める
   - 値の定数は、`src/server/domain/pre-pr-review.ts` である
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
@@ -1924,7 +2059,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の19個を、この順に消す
+  - 消すときは先にその項目の次の20個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -1939,10 +2074,13 @@
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
+    - 要件のやり直しの記録（`requirements_redos`）
+    - 要件の記録（`run_requirements`）
     - 設計のやり直しの記録（`design_redos`）
     - 設計の記録（`run_designs`）
     - 実行（`runs`）
     - 改善の提案の元の失敗（`improvement_proposals`）
+    - 監査の指摘が改善の案に当たった記録（`audit_proposal_sightings`）
     - 監査が見直す PR（`audits`）
   - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
     - 消す項目を原因にしていた不具合の項目は、行を残す
@@ -1971,10 +2109,13 @@
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す
     - PR 前のレビューの記録が、実行を指す
+    - 要件のやり直しの記録が、実行を指す
+    - 要件の記録が、実行を指す
     - 設計のやり直しの記録が、実行を指す
     - 設計の記録が、実行を指す
     - 実行が、作業項目を指す
     - 改善の提案の元の失敗が、作業項目を指す
+    - 監査の指摘が改善の案に当たった記録が、作業項目を指す
     - 監査が見直す PR が、作業項目を指す
   - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない
     - 消える実行を指す `review_run_id` だけを、NULL にする

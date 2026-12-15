@@ -5,6 +5,7 @@ import {
   DESIGN_TEXT,
   DETAIL_TEXT,
   PRE_PR_REVIEW_TEXT,
+  REQUIREMENTS_TEXT,
   RUN_TEXT,
   withoutReviewText,
 } from "@/cli/lib/review-text";
@@ -69,8 +70,21 @@ const PRE: Run["prePrReviews"][number] = {
   report: REPORT,
   costUsd: 0.5,
   activeMs: 1000,
-  forcedByRisk: false,
+  forcedReason: null,
   createdAt: "2026-12-04T09:10:00.000Z",
+};
+
+const REQUIREMENTS: NonNullable<Run["requirements"]> = {
+  summary: "MARK-requirements-summary",
+  acceptanceCriteria: ["MARK-requirements-criterion"],
+  outOfScope: ["MARK-requirements-scope"],
+  openQuestions: ["MARK-requirements-question"],
+  digest: "f".repeat(64),
+  costUsd: 0.5,
+  activeMs: 4000,
+  createdAt: "2026-12-04T09:10:00.000Z",
+  approvedAt: null,
+  redoable: false,
 };
 
 const DESIGN: NonNullable<Run["design"]> = {
@@ -95,6 +109,7 @@ const FULL_RUN: Run = run({
     { index: 1, status: "fixed" },
   ],
   prePrReviews: [PRE],
+  requirements: REQUIREMENTS,
   design: DESIGN,
   changeRequest: {
     entries: [FINDING_ENTRY, HUMAN_ENTRY],
@@ -139,6 +154,25 @@ describe("withoutReviewText", () => {
       files: [],
       openQuestions: [],
     });
+  });
+
+  test("empties the text of the requirements and keeps their digest, cost and time", () => {
+    expect(runOf(withheld()).requirements).toEqual({
+      ...REQUIREMENTS,
+      summary: "",
+      acceptanceCriteria: [],
+      outOfScope: [],
+      openQuestions: [],
+    });
+  });
+
+  test("leaves a run without requirements without them", () => {
+    const result = withoutReviewText({
+      item: FULL_DETAIL,
+      runs: [run({ requirements: null })],
+    });
+
+    expect(runOf(result).requirements).toBeNull();
   });
 
   test("leaves a run without a design without one", () => {
@@ -238,6 +272,7 @@ describe("the classification of the fields against the MCP results", () => {
   const withheldRun = runOf(withheld());
   const withheldPre = withheldRun.prePrReviews[0];
   const withheldDesign = withheldRun.design;
+  const withheldRequirements = withheldRun.requirements;
 
   const runFields = Object.entries(RUN_TEXT).map(([key, value]) => ({
     key,
@@ -252,10 +287,41 @@ describe("the classification of the fields against the MCP results", () => {
     kind: value.kind,
   }));
 
+  const requirementsFields = Object.entries(REQUIREMENTS_TEXT).map(
+    ([key, value]) => ({ key, kind: value.kind }),
+  );
+
   const designFields = Object.entries(DESIGN_TEXT).map(([key, value]) => ({
     key,
     kind: value.kind,
   }));
+
+  test("classifies every field of requirements that the MCP result does not carry", () => {
+    expect(
+      Object.keys(REQUIREMENTS).filter(
+        (key) =>
+          !(key in REQUIREMENTS_TEXT) &&
+          !(key in runRecord.shape.requirements.unwrap().shape),
+      ),
+    ).toEqual([]);
+  });
+
+  test("lists only fields that requirements still have", () => {
+    expect(
+      requirementsFields.filter(({ key }) => !(key in REQUIREMENTS)),
+    ).toEqual([]);
+  });
+
+  test.each(requirementsFields)(
+    "changes the field $key of requirements only when it is classified as withheld ($kind)",
+    ({ key, kind }) => {
+      const changed =
+        JSON.stringify(Reflect.get(withheldRequirements ?? {}, key)) !==
+        JSON.stringify(Reflect.get(REQUIREMENTS, key));
+
+      expect(changed).toBe(kind === "withheld");
+    },
+  );
 
   test("classifies every field of a design that the MCP result does not carry", () => {
     expect(

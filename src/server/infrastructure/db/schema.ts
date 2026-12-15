@@ -354,10 +354,8 @@ export const prePrReviews = sqliteTable(
     activeMs: integer("active_ms").notNull(),
     // このレビューの読む起動が、作業のフォルダの外を読んだ数(自分の patch のファイルを除く)。確かめるだけで、画面には出さない。見送った行と、読む起動がなかった行は 0。
     outsideReadCount: integer("outside_read_count").notNull(),
-    // 設定の「PR 前のレビュー」が切れていたが、変更の危険度が高だったので、対象にしたか。設定が入っていたときは false。この列を足す前の行は false。
-    forcedByRisk: integer("forced_by_risk", { mode: "boolean" })
-      .notNull()
-      .default(false),
+    // 設定の「PR 前のレビュー」が切れていたのに、対象にした理由。`risk`(変更の危険度が高)か `requirements`(人が承認した要件の受け入れ条件がある)。設定が入っていたときは NULL。値は DB では検査せず、読み戻すときに確かめる。
+    forcedReason: text("forced_reason"),
     // 記録した時刻。UTC のミリ秒。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   },
@@ -366,6 +364,53 @@ export const prePrReviews = sqliteTable(
     primaryKey({ columns: [table.runId, table.headSha] }),
   ],
 );
+
+// 実行ごとの要件。要件の段階を通る実行(パターンが `requirements_first`)が、実装の前に、新しいセッションで書いた要件を残す。
+// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runRequirements = sqliteTable("run_requirements", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 要件の JSON 文字列。形は domain の `Requirements` で、読み戻すときに infrastructure で確かめる(`parseStoredRequirements`)。
+  requirements: text("requirements").notNull(),
+  // 要件の内容の指紋。要件の文字列(`canonicalRequirementsText`)の SHA-256 の16進。保存するときに、保存先が付ける。
+  // 人の承認を、承認した内容に結ぶための値。行は足すだけで書き換えず、読むときに、文から計算し直した値と合うかを確かめる。
+  digest: text("digest").notNull(),
+  // 要件のセッションが使った金額(米ドル)。役割のセッションの費用の合計。
+  costUsd: real("cost_usd").notNull(),
+  // 要件のセッションの起動に使った時間(ミリ秒)。
+  activeMs: integer("active_ms").notNull(),
+  // 記録した時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  // 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら、承認していない。
+  // 要件の内容は書き換えないが、承認だけは、1回、後から書く。書いたら、変えない。approved_digest と一緒に書く。
+  approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+  // 人が承認したときに見ていた要件の指紋。NULL なら、承認していない。承認が有効なのは、今の要件の指紋と同じときだけ(domain の `documentApproved`)。
+  approvedDigest: text("approved_digest"),
+});
+
+// 要件のやり直し。人が、要件の確認で、注文を添えて要件を書き直させたことを残す。
+// 要件は実行ごとに1件で書き換えないので、やり直しは新しい実行を足す。この表の行は、その新しい実行を指す。
+// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const requirementsRedos = sqliteTable("requirements_redos", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // やり直しを頼まれて終えた、前の実行。その要件が、やり直しの対象である。
+  // 一意の索引が、外部キーの子の列の索引を兼ねる。1つの実行の要件は、1回だけやり直される。
+  previousRunId: text("previous_run_id")
+    .notNull()
+    .unique()
+    .references(() => runs.id),
+  // 人が添えた注文。前後の空白を除いた、1文字以上の文。人が書いた文で、エージェントへの頼みにも、人の指示として渡す。
+  note: text("note").notNull(),
+  // 頼んだ時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // 実行ごとの設計。設計の段階を通る実行(パターンが `design_first`)が、実装の前に、新しいセッションで書いた設計を残す。
 // 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
@@ -389,7 +434,7 @@ export const runDesigns = sqliteTable("run_designs", {
   // 人が「この設計で進める」を押した時刻。UTC のミリ秒。NULL なら、承認していない。
   // 設計の内容は書き換えないが、承認だけは、1回、後から書く。書いたら、変えない。approved_digest と一緒に書く。
   approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
-  // 人が承認したときに見ていた設計の指紋。NULL なら、承認していない。承認が有効なのは、今の設計の指紋と同じときだけ(domain の `designApproved`)。
+  // 人が承認したときに見ていた設計の指紋。NULL なら、承認していない。承認が有効なのは、今の設計の指紋と同じときだけ(domain の `documentApproved`)。
   approvedDigest: text("approved_digest"),
 });
 
@@ -1098,11 +1143,61 @@ export const audits = sqliteTable(
     mergeCommitSha: text("merge_commit_sha").notNull(),
     // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // 報告の指摘のうち、改善の案を読めなかった数。報告が確定するたびに、書き直す。
+    // 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。まだ報告がない監査は 0 である。
+    unreadableProposalCount: integer("unreadable_proposal_count")
+      .notNull()
+      .default(0),
   },
   (table) => [
     // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
     // 探す問い合わせの索引も兼ねる。
     uniqueIndex("audits_run_id_unique").on(table.runId),
+  ],
+);
+
+// 監査の指摘が挙げた、ファクトリーの改善の案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
+// 案1つにつき1行。番号は、表示用の通し番号で、1 から振り、再び使わない(AUTOINCREMENT)。
+// 案は、作業項目と別に残す。監査の項目を完全に消しても、案は消さない。数えた記録(`audit_proposal_sightings`)だけが消える。
+export const auditProposals = sqliteTable("audit_proposals", {
+  number: integer("number").primaryKey({ autoIncrement: true }),
+  // 整えた、1行の題。長さの上限と整え方は domain が決める(`normalizeProposalTitle`)。
+  title: text("title").notNull(),
+  // 案を作った指摘が答えた、防げた段の語。値は domain が決める(`AUDIT_PREVENTABLE_STAGES`)。CHECK を付けない。
+  stage: text("stage").notNull(),
+  // 扱い(`open`、`accepted`、`dismissed`)。値は domain が決める(`AUDIT_PROPOSAL_TREATMENTS`)。CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
+  treatment: text("treatment").notNull(),
+  // 案を作った時刻。UTC のミリ秒。DB の既定値は付けない。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// 監査の報告の指摘1件が、改善の案に当たった記録。同じ監査の同じ指摘は、1行である。
+// 監査の報告が確定するたびに、その監査の行を消して書き直す。続きの実行とやり直しで、同じ指摘を二重に数えないため。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const auditProposalSightings = sqliteTable(
+  "audit_proposal_sightings",
+  {
+    // 監査の作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 報告の指摘の、並びの中の位置。0 から。
+    findingIndex: integer("finding_index").notNull(),
+    proposalNumber: integer("proposal_number")
+      .notNull()
+      .references(() => auditProposals.number),
+    // 指摘の重さと、直す所。値は domain が決める(`AUDIT_SEVERITIES`、`AUDIT_FIX_TARGETS`)。CHECK を付けない。
+    severity: text("severity").notNull(),
+    fixTarget: text("fix_target").notNull(),
+    // 報告が確定した時刻。UTC のミリ秒。DB の既定値は付けない。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workItemId, table.findingIndex] }),
+    // 外部キーの子の列に索引を置く。案ごとの数え方が、表を総なめにしないため。作業項目の側は、主キーの先頭が兼ねる。
+    index("audit_proposal_sightings_proposal_number_idx").on(
+      table.proposalNumber,
+    ),
   ],
 );
 

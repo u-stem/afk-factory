@@ -4,6 +4,8 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  auditProposals,
+  auditProposalSightings,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -23,9 +25,11 @@ import {
   pullRequestReviewReplies,
   pullRequestReviews,
   repositories,
+  requirementsRedos,
   reviewFindingHandoffs,
   reviewHandoffs,
   runDesigns,
+  runRequirements,
   runs,
   runSessions,
   settingChanges,
@@ -163,6 +167,40 @@ describe("schema", () => {
     ).toEqual([[true, ["run_id"]]]);
   });
 
+  test("refers to the work items and the proposals from the sightings of a proposal", () => {
+    const { foreignKeys } = getTableConfig(auditProposalSightings);
+
+    expect(
+      foreignKeys
+        .map((key) => getTableName(key.reference().foreignTable))
+        .sort(),
+    ).toEqual(["audit_proposals", "work_items"]);
+  });
+
+  test("keys a sighting by the audit and the position of the finding", () => {
+    const { primaryKeys } = getTableConfig(auditProposalSightings);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["work_item_id", "finding_index"]]);
+  });
+
+  test("indexes the proposal of a sighting, which is a child column of a foreign key", () => {
+    const { indexes } = getTableConfig(auditProposalSightings);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["proposal_number"]]);
+  });
+
+  test("refers to no table from the proposals, which outlive the audits", () => {
+    expect(getTableConfig(auditProposals).foreignKeys).toEqual([]);
+  });
+
   test("refers to the runs from the designs", () => {
     const { foreignKeys } = getTableConfig(runDesigns);
 
@@ -185,6 +223,38 @@ describe("schema", () => {
     expect(
       columns.filter((column) => column.isUnique).map((column) => column.name),
     ).toEqual(["previous_run_id"]);
+  });
+
+  test("refers to the runs from the requirements", () => {
+    const { foreignKeys } = getTableConfig(runRequirements);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs twice from the redos of requirements, by the new run and by the previous run", () => {
+    const { foreignKeys } = getTableConfig(requirementsRedos);
+
+    expect(
+      foreignKeys.map((key) => key.reference().columns.map((c) => c.name)),
+    ).toEqual([["run_id"], ["previous_run_id"]]);
+  });
+
+  test("redoes the requirements of a run only once, by a unique column for the previous run", () => {
+    const { columns } = getTableConfig(requirementsRedos);
+
+    expect(
+      columns.filter((column) => column.isUnique).map((column) => column.name),
+    ).toEqual(["previous_run_id"]);
+  });
+
+  test("keys the requirements by the run alone", () => {
+    const { columns } = getTableConfig(runRequirements);
+
+    expect(
+      columns.filter((column) => column.primary).map((column) => column.name),
+    ).toEqual(["run_id"]);
   });
 
   test("keys the designs by the run alone", () => {

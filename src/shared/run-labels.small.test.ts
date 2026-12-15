@@ -158,6 +158,7 @@ describe("runResultLabelOf", () => {
         runResultLabelOf({
           result: "failed",
           inputRequest: { id: "s", state, hasAgentMessage: true },
+          requirementsRedone: false,
           designRedone: false,
         }),
       ).toBe("止まり");
@@ -169,6 +170,7 @@ describe("runResultLabelOf", () => {
       runResultLabelOf({
         result: "failed",
         inputRequest: null,
+        requirementsRedone: false,
         designRedone: false,
       }),
     ).toBe("失敗");
@@ -186,6 +188,7 @@ describe("runResultLabelOf", () => {
         runResultLabelOf({
           result,
           inputRequest: { id: "s", state: "unanswered", hasAgentMessage: true },
+          requirementsRedone: false,
           designRedone: false,
         }),
       ).toBe(expected);
@@ -201,7 +204,12 @@ describe("runResultLabelOf", () => {
     "keeps the result of a run that did not stop (%s)",
     (result, expected) => {
       expect(
-        runResultLabelOf({ result, inputRequest: null, designRedone: false }),
+        runResultLabelOf({
+          result,
+          inputRequest: null,
+          requirementsRedone: false,
+          designRedone: false,
+        }),
       ).toBe(expected);
     },
   );
@@ -211,9 +219,21 @@ describe("runResultLabelOf", () => {
       runResultLabelOf({
         result: "canceled",
         inputRequest: null,
+        requirementsRedone: false,
         designRedone: true,
       }),
     ).toBe("設計をやり直し");
+  });
+
+  test("calls a canceled run that ended for a redo of its requirements a redo", () => {
+    expect(
+      runResultLabelOf({
+        result: "canceled",
+        inputRequest: null,
+        requirementsRedone: true,
+        designRedone: false,
+      }),
+    ).toBe("要件をやり直し");
   });
 
   test("keeps the result of a run that is not canceled even with the mark of a redo", () => {
@@ -221,6 +241,7 @@ describe("runResultLabelOf", () => {
       runResultLabelOf({
         result: "paused",
         inputRequest: null,
+        requirementsRedone: false,
         designRedone: true,
       }),
     ).toBe("一時停止");
@@ -753,6 +774,16 @@ describe("rowNoteOf for paused items", () => {
       { pauseReason: "design_redo", resumeRequested: true },
       "設計の書き直しを待っています",
     ],
+    [
+      "a redo of requirements that waits to start, though it has the mark of a resume",
+      { pauseReason: "requirements_redo", resumeRequested: true },
+      "要件の書き直しを待っています",
+    ],
+    [
+      "requirements that wait for a person",
+      { pauseReason: "requirements_review", resumeRequested: false },
+      "要件の確認を待っています",
+    ],
   ])("adds only the pause text (%s)", (_case, run, text) => {
     expect(
       rowNoteOf(
@@ -826,13 +857,23 @@ describe("stallReasonText", () => {
   });
 
   test.each([
-    ["budget_exceeded", "設計の段階で、金額の上限に達しました"],
-    ["time_exceeded", "設計の段階で、時間の上限に達しました"],
+    ["designing", "budget_exceeded", "設計の段階で、金額の上限に達しました"],
+    ["designing", "time_exceeded", "設計の段階で、時間の上限に達しました"],
+    [
+      "defining_requirements",
+      "budget_exceeded",
+      "要件の段階で、金額の上限に達しました",
+    ],
+    [
+      "defining_requirements",
+      "time_exceeded",
+      "要件の段階で、時間の上限に達しました",
+    ],
   ] as const)(
-    "says that the design ran out of the limit for a failed item (%s)",
-    (failureKind, text) => {
+    "says that the stage of the document (%s) ran out of the limit for a failed item (%s)",
+    (phase, failureKind, text) => {
       const failed = item("failed", {
-        run: { ...RUN, result: "failed", phase: "designing", failureKind },
+        run: { ...RUN, result: "failed", phase, failureKind },
       });
 
       expect(stallReasonText(failed, NOW_MS)).toBe(text);
@@ -1751,6 +1792,7 @@ const FAILURE_KINDS: Record<FailureKind, true> = {
   branch_diverged: true,
   head_changed: true,
   no_result: true,
+  no_requirements: true,
   no_design: true,
   conflict_unsupported: true,
   conflict_unresolved: true,

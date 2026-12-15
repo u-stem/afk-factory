@@ -26,21 +26,27 @@ export function attemptText(attempt: number): string {
 /**
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
  *
- * 人の判断を待つ回(`ci_files_changed`、`design_review`)は「再開」を出さないので、代わりに進むきっかけを書く。
+ * 人の判断を待つ回(`ci_files_changed`、`requirements_review`、`design_review`)は「再開」を出さないので、代わりに進むきっかけを書く。
  * 「承認して進める」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
- * 設計のやり直しで足した実行(`design_redo`)は、始まるのを待っているので、枠が空いたら始めることを書く。
+ * 要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、始まるのを待っているので、枠が空いたら始めることを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか。
  */
 export function pausedRunHint(
   run: Pick<WorkItemRunSummary, "pauseReason" | "resumeRequested">,
 ): string {
-  // 設計のやり直しで足した実行は、再開を押さずに、枠が空くと始まる。再開の文は、合わない。
+  // 要件か設計のやり直しで足した実行は、再開を押さずに、枠が空くと始まる。再開の文は、合わない。
+  if (run.pauseReason === "requirements_redo") {
+    return "実行の枠が空いたら要件を書き直します。";
+  }
   if (run.pauseReason === "design_redo") {
     return "実行の枠が空いたら設計を書き直します。";
   }
   if (!run.resumeRequested && run.pauseReason === "ci_files_changed") {
     return "承認するとこの回の続きから進めます。";
+  }
+  if (!run.resumeRequested && run.pauseReason === "requirements_review") {
+    return "要件を承認するとこの回の続きから進めます。";
   }
   if (!run.resumeRequested && run.pauseReason === "design_review") {
     return "設計を承認するとこの回の続きから進めます。";

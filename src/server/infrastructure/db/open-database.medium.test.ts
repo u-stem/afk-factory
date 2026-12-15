@@ -304,6 +304,8 @@ describe("openDatabase", () => {
 
     expect(tables).toEqual([
       ["__drizzle_migrations"],
+      ["audit_proposal_sightings"],
+      ["audit_proposals"],
       ["audits"],
       ["change_request_entries"],
       ["change_requests"],
@@ -328,11 +330,13 @@ describe("openDatabase", () => {
       ["reply_posting"],
       ["repositories"],
       ["repository_candidate_cache"],
+      ["requirements_redos"],
       ["review_finding_handoffs"],
       ["review_handoffs"],
       ["review_posting"],
       ["run_cleanups"],
       ["run_designs"],
+      ["run_requirements"],
       ["run_sessions"],
       ["runs"],
       ["setting_changes"],

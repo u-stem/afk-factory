@@ -1,0 +1,1 @@
+ALTER TABLE `pre_pr_reviews` DROP COLUMN `forced_by_risk`;

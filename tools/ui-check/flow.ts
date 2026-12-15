@@ -12,7 +12,6 @@ import { z } from "zod";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { REPLY_FOOTER } from "@/server/domain/github-reply";
 
-import { DESIGN_REDO_NOTE } from "./design-fixtures";
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import {
   commentsPath,
@@ -23,6 +22,7 @@ import {
   repositoryOverridePath,
 } from "./fake-gh";
 import type { Fakes } from "./fakes";
+import { DESIGN_REDO_NOTE } from "./gate-document-fixtures";
 import {
   addHumanCommit,
   addPullRequestRef,
@@ -190,43 +190,47 @@ async function postForId(
 }
 
 /**
- * 設計の門で止まった項目の設計を、画面のボタンと同じ API で承認する。
+ * 要件か設計の門で止まった項目の文書を、画面のボタンと同じ API で承認する。
  *
- * 一番新しい実行の設計の指紋を読み、その指紋を送る。
+ * 一番新しい実行の文書の指紋を読み、その指紋を送る。
  *
- * @throws 設計がないときと、承認が通らなかったとき。
+ * @throws 文書がないときと、承認が通らなかったとき。
  */
-async function approveDesign(
+async function approveGate(
   baseUrl: string,
   workItemId: string,
+  document: "requirements" | "design",
 ): Promise<void> {
   const response = await call(
     baseUrl,
     "GET",
     `api/work-items/${workItemId}/runs`,
   );
+  const digest = z.object({ digest: z.string() }).nullable();
   const [run] = z
     .object({
       items: z.array(
         z.object({
           id: z.string(),
-          design: z.object({ digest: z.string() }).nullable(),
+          requirements: digest,
+          design: digest,
         }),
       ),
     })
     .parse(await response.json()).items;
-  if (run === undefined || run.design === null) {
-    throw new Error(`The item ${workItemId} has no design to approve`);
+  const recorded = run?.[document];
+  if (run === undefined || recorded === null || recorded === undefined) {
+    throw new Error(`The item ${workItemId} has no ${document} to approve`);
   }
   const approved = await call(
     baseUrl,
     "POST",
-    `api/work-items/${workItemId}/runs/${run.id}/design-approval`,
-    { digest: run.design.digest },
+    `api/work-items/${workItemId}/runs/${run.id}/${document}-approval`,
+    { digest: recorded.digest },
   );
   if (approved.status !== 200) {
     throw new Error(
-      `Failed to approve the design: ${approved.status} ${await approved.text()}`,
+      `Failed to approve the ${document}: ${approved.status} ${await approved.text()}`,
     );
   }
 }
@@ -2260,7 +2264,18 @@ export async function seedAndRun(input: {
   // PR 前のレビューの見本は、設定を入れた間に、この項目だけを流す。ほかの項目は、PR 前のレビューを受けない。
   // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
   await send(url, "PATCH", "api/factory/settings", { prePrReview: true });
+  // この項目は、要件から始めるパターンでもある。要件を書いて、要件の門で止まるので、画面のボタンと同じ API で承認してから、実装に進める。
+  // 承認は、画面が見せる要件の指紋を、読んで送る。承認した要件の受け入れ条件は、PR 前のレビューに渡る。
   const prePrReviewed = await add(STORE_WORK_ITEMS.prePrReviewed);
+  await waitFor(url, "the item that waits for the check of its requirements", [
+    {
+      label: "item that waits for the check of its requirements",
+      id: prePrReviewed,
+      status: "paused",
+      phase: "defining_requirements",
+    },
+  ]);
+  await approveGate(url, prePrReviewed, "requirements");
   await waitFor(url, "the item with a review before its pull request", [
     {
       label: "item with a review before its pull request",
@@ -2270,7 +2285,6 @@ export async function seedAndRun(input: {
   ]);
   await send(url, "PATCH", "api/factory/settings", { prePrReview: false });
   // 設計から始める項目の見本は、設計を書いて、設計の門で止まる。人が承認すると、実装に進み、確認待ちになる。
-  // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
   const designFirst = await add(STORE_WORK_ITEMS.designFirst);
   await waitFor(url, "the item that waits for the check of its design", [
     {
@@ -2281,7 +2295,7 @@ export async function seedAndRun(input: {
     },
   ]);
   // 承認は、画面のボタンと同じ API で押す。画面が見せる設計の指紋を、読んで送る。
-  await approveDesign(url, designFirst);
+  await approveGate(url, designFirst, "design");
   await waitFor(url, "the item that starts with a design", [
     {
       label: "item that starts with a design",
@@ -2313,6 +2327,17 @@ export async function seedAndRun(input: {
   ]);
   await redoDesign(url, designRedone, DESIGN_REDO_NOTE);
   await waitForRedoneDesign(url, designRedone);
+  // 要件の門で止まった項目の見本は、要件を書いて、止まったまま、人の承認を待つ。見本の流れの最後まで、承認しない。
+  // 確認待ちの上限(20)の枠は、これで使い切る。
+  const requirementsGate = await add(STORE_WORK_ITEMS.requirementsGate);
+  await waitFor(url, "the item that waits at the gate after its requirements", [
+    {
+      label: "item that waits at the gate after its requirements",
+      id: requirementsGate,
+      status: "paused",
+      phase: "defining_requirements",
+    },
+  ]);
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
   await waitForReviewPostStates(url, [
     [reviewItems.findings, "posted"],
@@ -2599,6 +2624,7 @@ export async function seedAndRun(input: {
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
       prePrReviewItem: prePrReviewed,
+      requirementsGateItem: requirementsGate,
       designFirstItem: designFirst,
       designGateItem: designGate,
       designRedoneItem: designRedone,

@@ -1,3 +1,5 @@
+import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+
 /**
  * 実行が失敗した理由の文。キーは、サーバーの `FailureKind` である。
  *
@@ -23,7 +25,8 @@ export const FAILURE_TEXTS = {
   head_changed:
     "PR の先頭が、ファクトリーが最後に push したコミットと違うか、push の記録がないため、コメントからの修正を始めませんでした",
   no_result: "調査かレビューの結果をエージェントが書きませんでした",
-  no_design: "設計をエージェントが書きませんでした",
+  no_requirements: GATE_DOCUMENT_TEXTS.requirements.noDocumentText,
+  no_design: GATE_DOCUMENT_TEXTS.design.noDocumentText,
   conflict_unsupported: "ファクトリーでは解消できない衝突です",
   conflict_unresolved: "衝突を解消できませんでした",
   review_state_unsafe:
@@ -41,13 +44,14 @@ export const FAILURE_TEXTS = {
 export const NO_COMMITS_DETAIL = "the agent made no commits";
 
 /**
- * 人の判断を待つ一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed` と `design_review` である。
+ * 人の判断を待つ一時停止の理由の文。キーは、一時停止の理由の `ci_files_changed`、`requirements_review`、`design_review` である。
  *
  * 一覧の行と詳細と、ブラウザの通知が使う。
  */
 export const DECISION_PAUSE_TEXTS = {
   ci_files_changed: "ワークフローの変更を確かめてください",
-  design_review: "設計の確認を待っています",
+  requirements_review: GATE_DOCUMENT_TEXTS.requirements.waitingText,
+  design_review: GATE_DOCUMENT_TEXTS.design.waitingText,
 } as const;
 
 /**

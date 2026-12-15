@@ -263,7 +263,7 @@ function setUp(
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
-    redoDesign: () => false,
+    redoGate: () => false,
     lastStatusChange: () =>
       intake.lastReason === undefined
         ? undefined

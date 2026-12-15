@@ -18,6 +18,7 @@ import type {
   SettingChangeListQuery,
 } from "@/server/application/list-setting-changes";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
@@ -109,12 +110,16 @@ const LISTED_RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  requirementsRedo: null,
+  requirementsRedone: false,
+  requirementsRedoable: false,
   designRedo: null,
   designRedone: false,
   designRedoable: false,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  requirements: null,
   design: null,
   changeRequest: null,
 };
@@ -327,6 +332,31 @@ const REPEATED_FAILURES: RepeatedFailures = {
   ],
 };
 
+const AUDIT_PROPOSALS: AuditProposalReport = {
+  audits: { total: 4, clean: 1, found: 2, unreadable: 0 },
+  proposals: [
+    {
+      number: 3,
+      title: "Show the diff to the review",
+      stage: "レビュー",
+      treatment: "open",
+      count: 2,
+      severity: "moderate",
+      firstAt: new Date("2026-12-01T01:00:00.000Z"),
+      lastAt: new Date("2026-12-03T01:00:00.000Z"),
+      evidence: [
+        {
+          workItemNumber: 41,
+          pullRequest: "acme/web#7",
+          severity: "moderate",
+          fixTarget: "ファクトリーの仕組み",
+          at: new Date("2026-12-03T01:00:00.000Z"),
+        },
+      ],
+    },
+  ],
+};
+
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -379,7 +409,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       inReviewCount: 0,
       pausedCount: 0,
       awaitingInputCount: 0,
-      designReviewCount: 0,
+      gateReviewCount: 0,
       inputQueuedCount: 0,
       configsUnread: false,
       usageLimitEndsAtMs: null,
@@ -419,8 +449,8 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
     approvePush: async () => ({ ok: true }),
-    approveDesign: async () => ({ ok: true }),
-    redoDesign: async () => ({ ok: true }),
+    approveGateDocument: async () => ({ ok: true }),
+    redoGateDocument: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     requestChanges: () => ({ ok: true }),
     requestConflictResolution: () => ({ ok: true }),
@@ -440,6 +470,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
+    getAuditProposals: () => AUDIT_PROPOSALS,
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
@@ -4624,7 +4655,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 3,
         pausedCount: 1,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
         inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAtMs: 1_800_000_000_000,
@@ -4696,7 +4727,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 3,
         pausedCount: 1,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
         inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
@@ -4731,7 +4762,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 0,
         pausedCount: 0,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
         inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAtMs: null,
@@ -5069,6 +5100,7 @@ describe("GET /api/work-items/:id/runs", () => {
             handoff: null,
             findingFixes: [],
             fixRereview: null,
+            requirements: null,
             design: null,
             prePrReviews: [],
             pauseReason: null,
@@ -5081,6 +5113,8 @@ describe("GET /api/work-items/:id/runs", () => {
             noCommitEnding: null,
             inputRequest: null,
             continuesInputRequest: null,
+            requirementsRedo: null,
+            requirementsRedone: false,
             designRedo: null,
             designRedone: false,
             originRunId: null,
@@ -5132,7 +5166,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0.75,
           activeMs: 4000,
           outsideReadCount: 0,
-          forcedByRisk: false,
+          forcedReason: null,
           createdAt: CREATED,
         },
       ]);
@@ -5170,14 +5204,14 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
-          forcedByRisk: true,
+          forcedReason: "risk",
           createdAt: CREATED,
         },
       ]);
 
       expect(result).toMatchObject({
         status: 200,
-        body: { items: [{ prePrReviews: [{ forcedByRisk: true }] }] },
+        body: { items: [{ prePrReviews: [{ forcedReason: "risk" }] }] },
       });
     });
 
@@ -5192,7 +5226,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
-          forcedByRisk: false,
+          forcedReason: null,
           createdAt: CREATED,
         },
       ]);
@@ -5314,6 +5348,89 @@ describe("GET /api/work-items/:id/runs", () => {
       expect(result).toMatchObject({
         status: 200,
         body: { items: [{ design: null }] },
+      });
+    });
+  });
+
+  describe("the requirements of a run", () => {
+    const CREATED = new Date("2026-12-04T09:10:00.000Z");
+    const APPROVED = new Date("2026-12-04T09:30:00.000Z");
+    const REQUIREMENTS = {
+      runId: RUN_ID,
+      summary: "Search the posts by keyword",
+      acceptanceCriteria: ["A keyword narrows the list."],
+      outOfScope: ["Searching the body"],
+      openQuestions: ["Should the search ignore case?"],
+      digest: "d".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: CREATED,
+      approvedAt: null,
+      approvedDigest: null,
+    };
+
+    function requirementsOf(requirements: ListedRun["requirements"]) {
+      const useCases = fakeUseCases({
+        listRuns: () => [{ ...LISTED_RUN, requirements }],
+      });
+      return send(useCases, `/api/work-items/${ID}/runs`);
+    }
+
+    test("returns the requirements with their digest and an ISO time", async () => {
+      const result = await requirementsOf(REQUIREMENTS);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: {
+          items: [
+            {
+              requirements: {
+                summary: "Search the posts by keyword",
+                acceptanceCriteria: ["A keyword narrows the list."],
+                outOfScope: ["Searching the body"],
+                openQuestions: ["Should the search ignore case?"],
+                digest: "d".repeat(64),
+                createdAt: "2026-12-04T09:10:00.000Z",
+                approvedAt: null,
+              },
+            },
+          ],
+        },
+      });
+    });
+
+    test("returns the time of the approval as ISO text for requirements that a person approved", async () => {
+      const result = await requirementsOf({
+        ...REQUIREMENTS,
+        approvedAt: APPROVED,
+        approvedDigest: REQUIREMENTS.digest,
+      });
+
+      expect(result).toMatchObject({
+        body: {
+          items: [{ requirements: { approvedAt: "2026-12-04T09:30:00.000Z" } }],
+        },
+      });
+    });
+
+    test("returns no approval when the approval was for another text of the requirements", async () => {
+      const result = await requirementsOf({
+        ...REQUIREMENTS,
+        approvedAt: APPROVED,
+        approvedDigest: "e".repeat(64),
+      });
+
+      expect(result).toMatchObject({
+        body: { items: [{ requirements: { approvedAt: null } }] },
+      });
+    });
+
+    test("returns null for a run without requirements", async () => {
+      const result = await requirementsOf(null);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: { items: [{ requirements: null }] },
       });
     });
   });
@@ -7215,127 +7332,147 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
   });
 });
 
-describe("POST /api/work-items/:id/runs/:runId/design-approval", () => {
-  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/design-approval`;
-  const DIGEST = "d".repeat(64);
-  const BODY = JSON.stringify({ digest: DIGEST });
+describe.each(["requirements", "design"] as const)(
+  "POST /api/work-items/:id/runs/:runId/%s-approval",
+  (document) => {
+    const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/${document}-approval`;
+    const DIGEST = "d".repeat(64);
+    const BODY = JSON.stringify({ digest: DIGEST });
 
-  test("approves the design", async () => {
-    expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
-      status: 200,
-      body: {},
-    });
-  });
-
-  test("passes the digest of the design that the screen showed", async () => {
-    const calls: Parameters<ApiUseCases["approveDesign"]>[] = [];
-    const useCases = fakeUseCases({
-      approveDesign: async (...call) => {
-        calls.push(call);
-        return { ok: true };
-      },
+    test("approves the design", async () => {
+      expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
+        status: 200,
+        body: {},
+      });
     });
 
-    await send(useCases, PATH, post(BODY));
-
-    expect(calls).toEqual([[ID, RUN_ID, { digest: DIGEST }]]);
-  });
-
-  test.each([
-    ["not_found", 404],
-    ["conflict", 409],
-  ] as const)(
-    "returns the status of a refusal (%s)",
-    async (reason, status) => {
+    test("passes the digest of the design that the screen showed", async () => {
+      const calls: Parameters<ApiUseCases["approveGateDocument"]>[] = [];
       const useCases = fakeUseCases({
-        approveDesign: async () => ({ ok: false, reason }),
+        approveGateDocument: async (...call) => {
+          calls.push(call);
+          return { ok: true };
+        },
       });
 
-      expect((await send(useCases, PATH, post(BODY))).status).toBe(status);
-    },
-  );
+      await send(useCases, PATH, post(BODY));
 
-  test.each([
-    ["no digest", "{}"],
-    ["an extra field", JSON.stringify({ digest: DIGEST, force: true })],
-    ["an empty digest", JSON.stringify({ digest: "" })],
-    ["a digest that is not a SHA-256", JSON.stringify({ digest: "main" })],
-    ["a digest in capitals", JSON.stringify({ digest: "D".repeat(64) })],
-  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
-    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
-  });
-});
+      expect(calls).toEqual([[document, ID, RUN_ID, { digest: DIGEST }]]);
+    });
 
-describe("POST /api/work-items/:id/runs/:runId/design-redo", () => {
-  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/design-redo`;
-  const DIGEST = "d".repeat(64);
-  const BODY = JSON.stringify({ digest: DIGEST, note: "Keep the API" });
+    test.each([
+      ["not_found", 404],
+      ["conflict", 409],
+    ] as const)(
+      "returns the status of a refusal (%s)",
+      async (reason, status) => {
+        const useCases = fakeUseCases({
+          approveGateDocument: async () => ({ ok: false, reason }),
+        });
 
-  test("passes the digest and the note to the use case", async () => {
-    const calls: Parameters<ApiUseCases["redoDesign"]>[] = [];
-    const useCases = fakeUseCases({
-      redoDesign: async (...call) => {
-        calls.push(call);
-        return { ok: true };
+        expect((await send(useCases, PATH, post(BODY))).status).toBe(status);
       },
+    );
+
+    test.each([
+      ["no digest", "{}"],
+      ["an extra field", JSON.stringify({ digest: DIGEST, force: true })],
+      ["an empty digest", JSON.stringify({ digest: "" })],
+      ["a digest that is not a SHA-256", JSON.stringify({ digest: "main" })],
+      ["a digest in capitals", JSON.stringify({ digest: "D".repeat(64) })],
+    ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+      expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
     });
+  },
+);
 
-    await send(useCases, PATH, post(BODY));
+describe.each(["requirements", "design"] as const)(
+  "POST /api/work-items/:id/runs/:runId/%s-redo",
+  (document) => {
+    const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/${document}-redo`;
+    const DIGEST = "d".repeat(64);
+    const BODY = JSON.stringify({ digest: DIGEST, note: "Keep the API" });
 
-    expect(calls).toEqual([
-      [ID, RUN_ID, { digest: DIGEST, note: "Keep the API" }],
-    ]);
-  });
-
-  test("returns 404 for an item that is gone", async () => {
-    const useCases = fakeUseCases({
-      redoDesign: async () => ({ ok: false, reason: "not_found" }),
-    });
-
-    expect((await send(useCases, PATH, post(BODY))).status).toBe(404);
-  });
-
-  test.each(["conflict", "worktree_missing", "design_unaffordable"] as const)(
-    "returns 409 with the reason %s",
-    async (reason) => {
+    test("passes the digest and the note to the use case", async () => {
+      const calls: Parameters<ApiUseCases["redoGateDocument"]>[] = [];
       const useCases = fakeUseCases({
-        redoDesign: async () => ({ ok: false, reason }),
+        redoGateDocument: async (...call) => {
+          calls.push(call);
+          return { ok: true };
+        },
+      });
+
+      await send(useCases, PATH, post(BODY));
+
+      expect(calls).toEqual([
+        [document, ID, RUN_ID, { digest: DIGEST, note: "Keep the API" }],
+      ]);
+    });
+
+    test("returns 404 for an item that is gone", async () => {
+      const useCases = fakeUseCases({
+        redoGateDocument: async () => ({ ok: false, reason: "not_found" }),
+      });
+
+      expect((await send(useCases, PATH, post(BODY))).status).toBe(404);
+    });
+
+    test.each(["conflict", "worktree_missing"] as const)(
+      "returns 409 with the reason %s",
+      async (reason) => {
+        const useCases = fakeUseCases({
+          redoGateDocument: async () => ({ ok: false, reason }),
+        });
+
+        expect(await send(useCases, PATH, post(BODY))).toEqual({
+          status: 409,
+          body: { error: "Conflict", reason },
+        });
+      },
+    );
+
+    test("returns 409 with the reason that names the document when the limits are too low", async () => {
+      const useCases = fakeUseCases({
+        redoGateDocument: async () => ({ ok: false, reason: "unaffordable" }),
       });
 
       expect(await send(useCases, PATH, post(BODY))).toEqual({
         status: 409,
-        body: { error: "Conflict", reason },
+        body: { error: "Conflict", reason: `${document}_unaffordable` },
       });
-    },
-  );
-
-  test("returns 400 with the errors of the note", async () => {
-    const useCases = fakeUseCases({
-      redoDesign: async () => ({
-        ok: false,
-        reason: "invalid",
-        errors: [{ field: "note", code: "required" }],
-      }),
     });
 
-    expect(await send(useCases, PATH, post(BODY))).toEqual({
-      status: 400,
-      body: { errors: [{ field: "note", code: "required" }] },
-    });
-  });
+    test("returns 400 with the errors of the note", async () => {
+      const useCases = fakeUseCases({
+        redoGateDocument: async () => ({
+          ok: false,
+          reason: "invalid",
+          errors: [{ field: "note", code: "required" }],
+        }),
+      });
 
-  test.each([
-    ["no note", JSON.stringify({ digest: DIGEST })],
-    ["no digest", JSON.stringify({ note: "x" })],
-    ["an extra field", JSON.stringify({ digest: DIGEST, note: "x", force: 1 })],
-    [
-      "a digest that is not a SHA-256",
-      JSON.stringify({ digest: "main", note: "x" }),
-    ],
-  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
-    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
-  });
-});
+      expect(await send(useCases, PATH, post(BODY))).toEqual({
+        status: 400,
+        body: { errors: [{ field: "note", code: "required" }] },
+      });
+    });
+
+    test.each([
+      ["no note", JSON.stringify({ digest: DIGEST })],
+      ["no digest", JSON.stringify({ note: "x" })],
+      [
+        "an extra field",
+        JSON.stringify({ digest: DIGEST, note: "x", force: 1 }),
+      ],
+      [
+        "a digest that is not a SHA-256",
+        JSON.stringify({ digest: "main", note: "x" }),
+      ],
+    ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+      expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+    });
+  },
+);
 
 describe("PATCH /api/work-items/:id/runs/:runId", () => {
   const PATH = `/api/work-items/${ID}/runs/${RUN_ID}`;
@@ -8251,6 +8388,77 @@ describe("GET /api/repeated-failures", () => {
     ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
   ])("rejects a bad period (%s)", async (_case, query, field) => {
     const result = await send(fakeUseCases(), `/api/repeated-failures${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("GET /api/audit-proposals", () => {
+  test("returns the audits and the proposals, with the times as ISO strings", async () => {
+    const result = await send(fakeUseCases(), "/api/audit-proposals");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        audits: { total: 4, clean: 1, found: 2, unreadable: 0 },
+        proposals: [
+          {
+            number: 3,
+            title: "Show the diff to the review",
+            stage: "レビュー",
+            treatment: "open",
+            count: 2,
+            severity: "moderate",
+            firstAt: "2026-12-01T01:00:00.000Z",
+            lastAt: "2026-12-03T01:00:00.000Z",
+            evidence: [
+              {
+                workItemNumber: 41,
+                pullRequest: "acme/web#7",
+                severity: "moderate",
+                fixTarget: "ファクトリーの仕組み",
+                at: "2026-12-03T01:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ["no dates", "", { since: null, until: null }],
+    [
+      "both dates",
+      "?since=2026-12-01&until=2026-12-06",
+      {
+        since: new Date("2026-11-30T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+  ])("reads the dates in JST (%s)", async (_case, query, expected) => {
+    const periods: MetricsPeriod[] = [];
+    const useCases = fakeUseCases({
+      getAuditProposals: (period) => {
+        periods.push(period);
+        return AUDIT_PROPOSALS;
+      },
+    });
+
+    await send(useCases, `/api/audit-proposals${query}`);
+
+    expect(periods).toEqual([expected]);
+  });
+
+  test.each([
+    ["a date of the wrong shape", "?since=2026/12/01", "since"],
+    ["a day that does not exist", "?until=2026-02-30", "until"],
+    ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
+  ])("rejects a bad period (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/audit-proposals${query}`);
 
     expect(result).toEqual({
       status: 400,
