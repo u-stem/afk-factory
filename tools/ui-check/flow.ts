@@ -533,7 +533,7 @@ const metricsSchema = z.object({
  * マージした PR の人のコミットが、1つとして数えられたことを、期間の数字の API から確かめる。
  *
  * 数は画面に出ないので、偽の git の包みで数える道が動いたかを、画像では確かめられないため。
- * マージの後の数字は、見張りが読んだ後でないと決まらないので、ここでは見ない(`waitForPostMergeProblem`)。
+ * マージの後の数字は、見張りが読んだ後でないと決まらないので、ここでは見ない(`waitForPostMergeResults`)。
  *
  * @throws 合わなければ、読んだ値を添えた `Error`。
  */
@@ -546,49 +546,60 @@ async function assertHumanCommitCounted(baseUrl: string): Promise<void> {
   }
   const metrics = metricsSchema.parse(await response.json());
   if (
-    metrics.mergedCount !== 1 ||
+    metrics.mergedCount !== 3 ||
     metrics.humanCommitTotal !== 1 ||
     metrics.uncountedMergeCount !== 0
   ) {
     throw new Error(
-      `Expected one merge with one human commit, got ${JSON.stringify(metrics)}`,
+      `Expected three merges with one human commit, got ${JSON.stringify(metrics)}`,
     );
   }
 }
 
 const postMergeSchema = z.object({
-  postMerge: z.object({ problem: z.string(), seen: z.boolean() }).nullable(),
+  status: z.string(),
+  postMerge: z.string().nullable(),
 });
 
 /**
- * マージした項目に、マージの後の問題(CI の失敗)が付くのを待ち、期間の数字にも、1件の失敗が数えられたことを確かめる。
+ * マージした3つの項目の、マージの後の CI の結果が決まるのを待ち、期間の数字にも、1件の失敗が数えられたことを確かめる。
  *
- * 偽の gh は、マージのコミットのチェックを、失敗として答える(`mergeChecksAnswer`)。見張りは、サーバーの起動の直後に読む。
- * 数字は画面の「主な指標」に出るので、1件の失敗が、分母の1件に数えられたことを確かめる。
+ * 偽の gh は、マージのコミットのチェックを、通った(`merged`)、失敗した(`failed`)、終わらない(`waiting`)ものとして答える(`mergeChecksAnswer`)。
+ * 見張りは、サーバーの起動の直後に読む。
+ * 数字は画面の「主な指標」に出るので、通ったマージと失敗したマージの2件のうち、1件の失敗が数えられたことを確かめる。
  *
  * @param baseUrl サーバーの URL。
- * @param id マージした項目の ID。
- * @throws `WAIT_LIMIT_MS` を過ぎても問題が付かないか、数字が合わなければ、読んだ値を添えた `Error`。
+ * @param items 3つの項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても結果が決まらないか、結果や数字が合わなければ、読んだ値を添えた `Error`。
  */
-async function waitForPostMergeProblem(
+async function waitForPostMergeResults(
   baseUrl: string,
-  id: string,
+  items: {
+    readonly merged: string;
+    readonly failed: string;
+    readonly waiting: string;
+  },
 ): Promise<void> {
+  const expected = [
+    [items.merged, "done", "passed"],
+    [items.failed, "merge_checking", "failed"],
+    [items.waiting, "merge_checking", "waiting"],
+  ] as const;
   const deadline = performance.now() + WAIT_LIMIT_MS;
   for (;;) {
-    const response = await call(baseUrl, "GET", `api/work-items/${id}`);
-    const { postMerge } = postMergeSchema.parse(await response.json());
-    if (postMerge !== null) {
-      if (postMerge.problem !== "ci_failed" || postMerge.seen) {
-        throw new Error(
-          `Expected a failed CI that is not seen, got ${JSON.stringify(postMerge)}`,
-        );
-      }
-      break;
+    const reads: string[] = [];
+    for (const [id] of expected) {
+      const response = await call(baseUrl, "GET", `api/work-items/${id}`);
+      const { status, postMerge } = postMergeSchema.parse(
+        await response.json(),
+      );
+      reads.push(`${status}/${postMerge}`);
     }
+    const wanted = expected.map(([, status, ci]) => `${status}/${ci}`);
+    if (reads.join(",") === wanted.join(",")) break;
     if (performance.now() > deadline) {
       throw new Error(
-        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the problem after the merge`,
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the CI after the merge: wanted ${wanted.join(",")}, got ${reads.join(",")}`,
       );
     }
     await Bun.sleep(POLL_INTERVAL_MS);
@@ -598,10 +609,10 @@ async function waitForPostMergeProblem(
   );
   if (
     metrics.postMergeCiFailures.numerator !== 1 ||
-    metrics.postMergeCiFailures.denominator !== 1
+    metrics.postMergeCiFailures.denominator !== 2
   ) {
     throw new Error(
-      `Expected one failed CI after the merge, got ${JSON.stringify(metrics)}`,
+      `Expected one failed CI out of two after the merge, got ${JSON.stringify(metrics)}`,
     );
   }
 }
@@ -2167,6 +2178,9 @@ export async function seedAndRun(input: {
   const closingStop = await add(STORE_WORK_ITEMS.closingStop);
   // 検証が通らない失敗を、3つの項目で3回にそろえる項目も、最後に足す。改善の提案の元になる(`waitForImprovementProposal`)。
   const checksRepeat = await add(STORE_WORK_ITEMS.checksRepeat);
+  // マージの後の CI を待つ項目と、CI が失敗した項目も、最後に足す。PR まで進めてから、マージしたものとして答えさせる。
+  const postMergeWaiting = await add(STORE_WORK_ITEMS.postMergeWaiting);
+  const postMergeFailed = await add(STORE_WORK_ITEMS.postMergeFailed);
   await send(url, "PATCH", "api/factory/settings", { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -2175,6 +2189,16 @@ export async function seedAndRun(input: {
       {
         label: "item whose pull request is to conflict",
         id: conflict,
+        status: "in_review",
+      },
+      {
+        label: "item whose merge commit is to wait for its checks",
+        id: postMergeWaiting,
+        status: "in_review",
+      },
+      {
+        label: "item whose merge commit is to fail its checks",
+        id: postMergeFailed,
         status: "in_review",
       },
       {
@@ -2259,6 +2283,39 @@ export async function seedAndRun(input: {
       },
     ],
   );
+  // マージの後の CI を待つ項目と、CI が失敗した項目の PR を、マージしたものとして答えさせる。
+  // 偽の gh は、マージのコミットのチェックを、語ごとに終わらない(`MERGED_PENDING`)か失敗(`MERGED_FAILED`)として答える。
+  await Bun.write(
+    join(
+      input.fakes.ghState,
+      `pr-${prNumberOf(conflictSettled, postMergeWaiting)}`,
+    ),
+    "MERGED_PENDING",
+  );
+  await Bun.write(
+    join(
+      input.fakes.ghState,
+      `pr-${prNumberOf(conflictSettled, postMergeFailed)}`,
+    ),
+    "MERGED_FAILED",
+  );
+  // 確認待ちの上限(20)の枠を、後の段のために空ける。マージした PR の項目は、起動し直した直後の取り込みで、確認待ちを出る。
+  // 数えているのは、マージした2つの項目と、マージされた `merged` と、閉じられた `closed` である。
+  url = await input.restart();
+  await waitFor(url, "the merged pull requests to be synced", [
+    { label: "merged item", id: merged, status: "done" },
+    { label: "closed item", id: closed, status: "canceled" },
+    {
+      label: "item that waits for the checks of its merge commit",
+      id: postMergeWaiting,
+      status: "merge_checking",
+    },
+    {
+      label: "item whose merge commit failed its checks",
+      id: postMergeFailed,
+      status: "merge_checking",
+    },
+  ]);
   // PR 前のレビューの見本は、設定を入れた間に、この項目だけを流す。ほかの項目は、PR 前のレビューを受けない。
   // 保留にしていない待機中の項目は、この項目だけである。足すと、自動進行が入っているので、すぐ始まる。
   await send(url, "PATCH", "api/factory/settings", { prePrReview: true });
@@ -2419,6 +2476,16 @@ export async function seedAndRun(input: {
     { label: "merged item", id: merged, status: "done" },
     { label: "closed item", id: closed, status: "canceled" },
     {
+      label: "item that waits for the checks of its merge commit",
+      id: postMergeWaiting,
+      status: "merge_checking",
+    },
+    {
+      label: "item whose merge commit failed its checks",
+      id: postMergeFailed,
+      status: "merge_checking",
+    },
+    {
       label: "setup item with a conflicting pull request",
       id: setup,
       status: "in_review",
@@ -2440,7 +2507,11 @@ export async function seedAndRun(input: {
   // マージを取り込んだ後に、もう一度起動し直して、マージのコミットのチェックを読ませる。
   // 衝突の印は、起動のたびに、取り込みの回が付け直す。
   url = await input.restart();
-  await waitForPostMergeProblem(url, merged);
+  await waitForPostMergeResults(url, {
+    merged,
+    failed: postMergeFailed,
+    waiting: postMergeWaiting,
+  });
   await waitFor(url, "the pull requests to be synced again", synced);
 
   // 起動の直後の回が、繰り返している失敗に、改善の提案を足す。store-api の、検証 `test` が通らなかった3つの項目が、元になる。
@@ -2650,6 +2721,8 @@ export async function seedAndRun(input: {
       investigationLongItem: investigationLong,
       investigationBrokenItem: investigationBroken,
       conflictItem: conflict,
+      postMergeWaitingItem: postMergeWaiting,
+      postMergeFailedItem: postMergeFailed,
       prePrReviewItem: prePrReviewed,
       requirementsGateItem: requirementsGate,
       designFirstItem: designFirst,

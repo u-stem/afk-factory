@@ -33,7 +33,7 @@ import {
   inputFactRows,
 } from "@/shared/input-request-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
-import { postMergeHint, postMergeValue } from "@/shared/post-merge-text";
+import { postMergeValue } from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultWithNote,
@@ -165,10 +165,10 @@ function attributes(
     add(LABELS.pattern, preImplementationText(detail.pattern));
   }
   add(LABELS.status, STATUS_LABELS[detail.status]);
-  // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちの PR は、PR の行に出る。
+  // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
   const run = currentRun(detail, runs);
   const note =
-    detail.status === "in_review"
+    detail.status === "in_review" || detail.status === "merge_checking"
       ? undefined
       : // 残してあるラベルの付け直しは、確認待ちの「結果が出ました」より先に言う。待機中は、着手できない理由が先である。
         (rereviewPendingText(detail) ??
@@ -209,14 +209,15 @@ function attributes(
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
     add(LABELS.pullRequest, `#${run.prNumber} ${run.prUrl}`);
   }
-  // マージした PR に、マージの後の問題があるときは、画面の「マージ後」の行と同じ文を出す。確認済みにしていなければ、確認済みにするコマンドを添える。
+  // マージした PR の、マージのコミットの CI の様子は、画面の「マージ後」の行と同じ文を出す。
+  // CI が失敗したか終わらないときは、人が確かめて完了にできるので、完了にするコマンドを添える。
   if (detail.postMerge !== null) {
-    add(LABELS.postMerge, postMergeValue(detail.postMerge.problem));
-    if (!detail.postMerge.seen) {
+    add(LABELS.postMerge, postMergeValue(detail.postMerge));
+    if (detail.confirmRunId !== null && run !== undefined) {
       pairs.push([
         { text: "" },
         {
-          text: postMergeHint(`afkctl mark-merge-seen ${detail.number}`),
+          text: `確かめたら: afkctl confirm ${detail.number} --run ${run.attempt}`,
           paint: style.dim,
         },
       ]);

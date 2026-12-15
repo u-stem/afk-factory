@@ -53,6 +53,21 @@ export const SETUP_RUNS_PATH = "/items/:setup-id/runs";
 export const CONFLICT_RUNS_PATH = "/items/:conflict-id/runs";
 
 /**
+ * PR がマージされ、マージのコミットの CI が終わらない項目の、詳細の画面の置き場のパス。
+ * 状態「マージ後の CI 待ち」と、右の欄の「マージ後」の行(「CI を待っています」)を撮る。操作の帯には、何も出ない。
+ */
+export const POST_MERGE_WAITING_ITEM_PATH = "/items/:post-merge-waiting-id";
+
+/**
+ * PR がマージされ、マージのコミットの CI が失敗した項目の、詳細の画面の置き場のパス。
+ * 知らせの帯と、右の欄の「マージ後」の行(「CI が失敗しました」)と、操作の帯の「完了にする」を撮る。
+ */
+export const POST_MERGE_FAILED_ITEM_PATH = "/items/:post-merge-failed-id";
+
+/** `POST_MERGE_FAILED_ITEM_PATH` の項目の、状況のタブの置き場のパス。知らせの帯の「マージの後の CI が失敗しました。…」を撮る。 */
+export const POST_MERGE_FAILED_RUNS_PATH = "/items/:post-merge-failed-id/runs";
+
+/**
  * PR を作る前に、変更をレビューされた、確認待ちの項目の、状況のタブの置き場のパス。回の中の「PR 前のレビュー」の1行と、指摘の一覧を撮る。
  *
  * 見本の流れが、設定の「PR 前のレビュー」を入れた間に、この項目だけを流す。
@@ -339,6 +354,9 @@ const PATHS = [
   NO_PUSH_RUNS_PATH,
   SETUP_RUNS_PATH,
   CONFLICT_RUNS_PATH,
+  POST_MERGE_WAITING_ITEM_PATH,
+  POST_MERGE_FAILED_ITEM_PATH,
+  POST_MERGE_FAILED_RUNS_PATH,
   PRE_PR_REVIEW_RUNS_PATH,
   REQUIREMENTS_GATE_RUNS_PATH,
   DESIGN_FIRST_ITEM_PATH,
@@ -458,6 +476,8 @@ export type SeededIds = {
   readonly noPushItem: string;
   readonly setupItem: string;
   readonly conflictItem: string;
+  readonly postMergeWaitingItem: string;
+  readonly postMergeFailedItem: string;
   readonly prePrReviewItem: string;
   readonly requirementsGateItem: string;
   readonly designFirstItem: string;
@@ -842,6 +862,12 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.setupItem}/runs`;
     case CONFLICT_RUNS_PATH:
       return `/items/${ids.conflictItem}/runs`;
+    case POST_MERGE_WAITING_ITEM_PATH:
+      return `/items/${ids.postMergeWaitingItem}`;
+    case POST_MERGE_FAILED_ITEM_PATH:
+      return `/items/${ids.postMergeFailedItem}`;
+    case POST_MERGE_FAILED_RUNS_PATH:
+      return `/items/${ids.postMergeFailedItem}/runs`;
     case PRE_PR_REVIEW_RUNS_PATH:
       return `/items/${ids.prePrReviewItem}/runs`;
     case REQUIREMENTS_GATE_RUNS_PATH:

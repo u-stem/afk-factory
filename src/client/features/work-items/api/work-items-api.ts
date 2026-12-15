@@ -46,7 +46,6 @@ import type {
   WorkLogEntry,
 } from "@/shared/api-types";
 import { byDocument, type GateDocument } from "@/shared/gate-document-text";
-import type { PostMergeProblemText } from "@/shared/post-merge-text";
 
 // 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
 export type {
@@ -1165,25 +1164,6 @@ export async function acknowledgeIssueChanges(
 ): Promise<ItemActionResult> {
   const response = await workItems[":id"]["issue-changes"].ack
     .$post({ param: { id: encodeURIComponent(id) }, json: { latestAt } })
-    .catch(() => undefined);
-  return toItemActionResult(response);
-}
-
-/**
- * マージの後の問題(CI の失敗と revert)を、確認済みにする。
- *
- * 問題がなくても成功する。失敗しても例外は投げず、理由を返す。
- *
- * @param id 作業項目の ID。
- * @param problem 画面が見せた問題(`postMerge.problem`)。見た後に別の問題が増えていたときは、確認済みにならない。
- * @returns 成功か、失敗の理由。
- */
-export async function acknowledgePostMergeProblem(
-  id: string,
-  problem: PostMergeProblemText,
-): Promise<ItemActionResult> {
-  const response = await workItems[":id"]["post-merge"].ack
-    .$post({ param: { id: encodeURIComponent(id) }, json: { problem } })
     .catch(() => undefined);
   return toItemActionResult(response);
 }

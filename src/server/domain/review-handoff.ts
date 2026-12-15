@@ -129,7 +129,9 @@ export function postStandingForHandoff(
 }
 
 // 元の項目が、もう修正依頼を受けない終わりの状態か。実行中、一時停止、入力待ちなどは、終わりではないので、待つ。
+// マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
 const ENDED_ORIGIN_STATUSES: readonly WorkItemStatus[] = [
+  "merge_checking",
   "done",
   "canceled",
   "failed",

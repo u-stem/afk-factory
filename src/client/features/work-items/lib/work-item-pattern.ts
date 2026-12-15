@@ -36,7 +36,11 @@ export function locksPattern(
   status: WorkItemStatus,
   canceledMidRun: boolean,
 ): boolean {
-  return locksPlacement(status, canceledMidRun) || status === "done";
+  return (
+    locksPlacement(status, canceledMidRun) ||
+    status === "merge_checking" ||
+    status === "done"
+  );
 }
 
 /**

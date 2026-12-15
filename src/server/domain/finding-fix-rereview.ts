@@ -77,8 +77,9 @@ export function isFixRereviewOutcome(
   );
 }
 
-// 元の項目が、もう再レビューを待たない終わりの状態か。
+// 元の項目が、もう再レビューを待たない終わりの状態か。マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
 const ENDED_ORIGIN_STATUSES: readonly WorkItemStatus[] = [
+  "merge_checking",
   "done",
   "canceled",
   "failed",

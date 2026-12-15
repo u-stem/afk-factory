@@ -8,10 +8,12 @@ import type { StartBlocks } from "@/server/application/start-blocks";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { IssueChanges } from "@/server/domain/issue-change";
+import type { PostMergeCi } from "@/server/domain/post-merge";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
 
 const STARTED_AT = new Date("2026-12-01T09:00:00.000Z");
+const CLOCK_NOW = new Date("2026-12-01T12:00:00.000Z");
 
 const SUMMARY: WorkItemSummary = {
   id: "id-1",
@@ -133,8 +135,13 @@ function setUp(
     readonly queuedInputItemIds?: readonly string[];
     /** 元の Issue の変化を、知らせているとする作業項目の ID。 */
     readonly changedItemIds?: readonly string[];
-    /** マージの後の問題を、確認済みにしていないとする作業項目の ID。 */
-    readonly problemItemIds?: readonly string[];
+    /** マージのコミットの CI を待っているとする項目。項目の ID から、CI の結果と、マージを取り込んだ時刻。 */
+    readonly mergeChecks?: Readonly<
+      Record<
+        string,
+        { readonly ci: PostMergeCi | null; readonly mergedAt: Date }
+      >
+    >;
     /** 指摘の修正を待っているとする、レビューの項目の ID と、その待ち。 */
     readonly findingFixWaits?: Readonly<Record<string, FindingFixWait>>;
   } = {},
@@ -196,14 +203,19 @@ function setUp(
         status === "reported" ? (options.findingFixWaits?.[id] ?? null) : null,
     },
     postMerge: {
-      listUnseenProblems: () =>
-        (options.problemItemIds ?? []).map((workItemId) => ({
-          runId: `run-of-${workItemId}`,
-          workItemId,
-          problem: "ci_failed" as const,
-          seen: false,
-        })),
+      listChecking: () =>
+        Object.entries(options.mergeChecks ?? {}).map(
+          ([workItemId, check]) => ({
+            runId: `run-of-${workItemId}`,
+            workItemId,
+            repository: "acme/web",
+            prNumber: 7,
+            mergeCommitSha: "e".repeat(40),
+            ...check,
+          }),
+        ),
     },
+    clock: { now: () => CLOCK_NOW },
     issues: {
       listChanges: () => {
         changeReads += 1;
@@ -256,7 +268,7 @@ describe("createListWorkItems", () => {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         issueChanged: false,
-        postMergeProblem: false,
+        postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
       },
@@ -291,16 +303,41 @@ describe("createListWorkItems", () => {
     expect(listWorkItems().items[0]?.issueChanged).toBe(false);
   });
 
-  test("tells an item whose problem after the merge is not seen", () => {
-    const listWorkItems = setUp([SUMMARY], { problemItemIds: ["id-1"] });
+  test("tells a failed CI of an item that waits for the CI", () => {
+    const listWorkItems = setUp([SUMMARY], {
+      mergeChecks: { "id-1": { ci: "failed", mergedAt: CLOCK_NOW } },
+    });
 
-    expect(listWorkItems().items[0]?.postMergeProblem).toBe(true);
+    expect(listWorkItems().items[0]?.postMergeProblem).toBe("ci_failed");
+  });
+
+  test("tells a CI that did not finish three hours after the merge", () => {
+    const listWorkItems = setUp([SUMMARY], {
+      mergeChecks: {
+        "id-1": {
+          ci: null,
+          mergedAt: new Date(CLOCK_NOW.getTime() - 3 * 60 * 60 * 1000),
+        },
+      },
+    });
+
+    expect(listWorkItems().items[0]?.postMergeProblem).toBe("ci_pending");
+  });
+
+  test("tells no problem for an item that only waits for the CI", () => {
+    const listWorkItems = setUp([SUMMARY], {
+      mergeChecks: { "id-1": { ci: null, mergedAt: CLOCK_NOW } },
+    });
+
+    expect(listWorkItems().items[0]?.postMergeProblem).toBeNull();
   });
 
   test("tells no problem for an item that has none", () => {
-    const listWorkItems = setUp([SUMMARY], { problemItemIds: ["id-2"] });
+    const listWorkItems = setUp([SUMMARY], {
+      mergeChecks: { "id-2": { ci: "failed", mergedAt: CLOCK_NOW } },
+    });
 
-    expect(listWorkItems().items[0]?.postMergeProblem).toBe(false);
+    expect(listWorkItems().items[0]?.postMergeProblem).toBeNull();
   });
 
   test("reads the changes once for all of the items", () => {
@@ -363,7 +400,8 @@ describe("createListWorkItems", () => {
         },
       },
       issues: { listChanges: () => new Map() },
-      postMerge: { listUnseenProblems: () => [] },
+      postMerge: { listChecking: () => [] },
+      clock: { now: () => CLOCK_NOW },
     });
 
     listWorkItems();

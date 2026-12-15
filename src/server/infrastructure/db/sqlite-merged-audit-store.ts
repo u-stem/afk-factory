@@ -202,8 +202,11 @@ export function createSqliteMergedAuditStore(
             eq(workItemStatusChanges.reason, PR_MERGED),
           ),
         )
+        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
         .where(
           and(
+            // マージのコミットの CI を待っている間は、見直さない。CI の結果が決まってから、完了した項目を見直す。
+            eq(workItems.status, "done"),
             isNotNull(runs.mergeCommitSha),
             isNotNull(runs.prNumber),
             gte(workItemStatusChanges.changedAt, new Date(sinceMs)),

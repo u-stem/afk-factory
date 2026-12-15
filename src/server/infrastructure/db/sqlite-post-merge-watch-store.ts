@@ -1,31 +1,17 @@
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  isNotNull,
-  isNull,
-  type SQL,
-  sql,
-} from "drizzle-orm";
-import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 
 import type {
-  MergeProblem,
+  PostMergeCheck,
   PostMergeWatchStore,
 } from "@/server/application/ports/post-merge-watch-store";
-import {
-  isPostMergeCi,
-  type PostMergeCi,
-  postMergeProblemOf,
-} from "@/server/domain/post-merge";
+import { isPostMergeCi, type PostMergeCi } from "@/server/domain/post-merge";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
-import { IMPLEMENTATION_ONLY } from "@/server/infrastructure/db/run-filters";
 import {
   runs,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { recordStatusChange } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
 // 結果は DB では検査しない文字列なので、読み戻すときに確かめる。
 function readCi(runId: string, value: string | null): PostMergeCi | null {
@@ -35,155 +21,162 @@ function readCi(runId: string, value: string | null): PostMergeCi | null {
   return value;
 }
 
-// 問題を読むための列。
-const PROBLEM_COLUMNS = {
-  runId: runs.id,
-  workItemId: runs.workItemId,
-  postMergeCi: runs.postMergeCi,
-  seenAt: runs.postMergeSeenAt,
-};
+// drizzle の bun:sqlite のトランザクションの引数の型。
+type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
-type ProblemRow = {
-  readonly runId: string;
-  readonly workItemId: string;
-  readonly postMergeCi: string | null;
-  readonly seenAt: Date | null;
-};
-
-// 行から、知らせる問題を決める。問題がなければ null。
-function problemOf(row: ProblemRow | undefined): MergeProblem | null {
-  if (row === undefined) return null;
-  const problem = postMergeProblemOf(readCi(row.runId, row.postMergeCi));
-  return problem === null
-    ? null
-    : {
-        runId: row.runId,
-        workItemId: row.workItemId,
-        problem,
-        seen: row.seenAt !== null,
-      };
-}
-
-// 作業項目の、マージのコミットを持つ、いちばん新しい実行の ID。
-// 問題を探す3つの読み(一覧、詳細、確認済みにする操作)が、同じ実行を指すよう、この1つの決めを使う。
-function latestMergeRunId(workItemId: SQL | AnySQLiteColumn): SQL {
-  return sql`(select r.id from runs r where r.work_item_id = ${workItemId} and r.merge_commit_sha is not null order by r.started_at desc, r.id desc limit 1)`;
-}
-
-// 作業項目の、マージのコミットを持つ、いちばん新しい実行。
-function latestMergeOf(
-  source: Pick<AppDatabase, "select">,
-  workItemId: string,
-): ProblemRow | undefined {
-  return source
-    .select(PROBLEM_COLUMNS)
+// 項目が CI を待っていて、PR を作った実行の結果がまだ決まっていないときの、実行の項目。そうでなければ undefined。
+function waitingRun(
+  tx: Transaction,
+  runId: string,
+): { readonly workItemId: string } | undefined {
+  const row = tx
+    .select({
+      workItemId: runs.workItemId,
+      status: workItems.status,
+      ci: runs.postMergeCi,
+    })
     .from(runs)
-    .where(eq(runs.id, latestMergeRunId(sql`${workItemId}`)))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(eq(runs.id, runId))
     .get();
+  return row?.status === "merge_checking" && row.ci === null
+    ? { workItemId: row.workItemId }
+    : undefined;
 }
+
+// CI を待つ項目を完了にし、履歴に1行足す。履歴は、PR を作った実行に結ぶ。
+function finishWaiting(
+  tx: Transaction,
+  workItemId: string,
+  runId: string,
+  at: Date,
+  reason:
+    "post_merge_ci_passed" | "post_merge_ci_none" | "post_merge_unwatched",
+): void {
+  tx.update(workItems)
+    .set({ status: "done", finishedAt: at })
+    .where(eq(workItems.id, workItemId))
+    .run();
+  recordStatusChange(tx, workItemId, "merge_checking", "done", {
+    at,
+    actor: "factory",
+    reason,
+    runId,
+  });
+}
+
+// マージを取り込んだ履歴のうち、項目が今の CI の待ちに入ったときの行(項目ごとに、いちばん新しい1行)。
+const CHECKING_MERGE_ROW = sql`(select max(c.id) from work_item_status_changes c where c.work_item_id = ${workItems.id} and c.reason = 'pr_merged' and c.to_status = 'merge_checking')`;
 
 /**
  * SQLite に保存する `PostMergeWatchStore` を作る。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns マージの後の監視の保存先。
+ * @returns マージの後の CI の保存先。
  */
 export function createSqlitePostMergeWatchStore(
   db: AppDatabase,
 ): PostMergeWatchStore {
   return {
-    listWatched(sinceMs) {
-      const rows = db
+    listChecking() {
+      return db
         .select({
           runId: runs.id,
+          workItemId: workItems.id,
           repository: runs.repository,
           // 条件で NULL を除くので、NULL でない値として読む。
           prNumber: sql<number>`${runs.prNumber}`,
           mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
           mergedAt: workItemStatusChanges.changedAt,
+          ci: runs.postMergeCi,
         })
-        .from(runs)
-        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+        .from(workItems)
         .innerJoin(
           workItemStatusChanges,
-          and(
-            eq(workItemStatusChanges.runId, runs.id),
-            eq(workItemStatusChanges.reason, "pr_merged"),
-          ),
+          eq(workItemStatusChanges.id, CHECKING_MERGE_ROW),
         )
+        .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
         .where(
           and(
-            // 見張るのは、実装の流れの項目の PR だけにする。初期設定の項目の PR は、マージの後の数字に入らないため。
-            IMPLEMENTATION_ONLY,
+            eq(workItems.status, "merge_checking"),
             isNotNull(runs.mergeCommitSha),
             isNotNull(runs.prNumber),
-            gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
-            isNull(runs.postMergeCi),
           ),
         )
         .orderBy(asc(workItemStatusChanges.changedAt), asc(runs.id))
-        .all();
-      return rows;
+        .all()
+        .map((row): PostMergeCheck => ({
+          ...row,
+          ci: readCi(row.runId, row.ci),
+        }));
     },
 
-    recordCi(runId, result) {
-      return (
-        db
-          .update(runs)
-          // 失敗は、確認済みにした問題より新しい問題なので、確認済みの印を外す。
-          .set(
-            result === "failed"
-              ? { postMergeCi: result, postMergeSeenAt: null }
-              : { postMergeCi: result },
-          )
-          .where(and(eq(runs.id, runId), isNull(runs.postMergeCi)))
-          .returning({ id: runs.id })
-          .all().length > 0
+    findRecord(workItemId) {
+      const row = db
+        .select({
+          runId: runs.id,
+          mergedAt: workItemStatusChanges.changedAt,
+          ci: runs.postMergeCi,
+        })
+        .from(workItemStatusChanges)
+        .innerJoin(runs, eq(runs.id, workItemStatusChanges.runId))
+        .where(
+          and(
+            eq(workItemStatusChanges.workItemId, workItemId),
+            eq(workItemStatusChanges.reason, "pr_merged"),
+          ),
+        )
+        .orderBy(desc(workItemStatusChanges.id))
+        .limit(1)
+        .get();
+      return row === undefined
+        ? null
+        : { ...row, ci: readCi(row.runId, row.ci) };
+    },
+
+    recordCi(runId, result, at) {
+      return db.transaction(
+        (tx) => {
+          const waiting = waitingRun(tx, runId);
+          if (waiting === undefined) return false;
+          tx.update(runs)
+            .set({ postMergeCi: result })
+            .where(eq(runs.id, runId))
+            .run();
+          // 失敗は、人が決めるまで、項目を CI の待ちに残す。
+          if (result !== "failed") {
+            finishWaiting(
+              tx,
+              waiting.workItemId,
+              runId,
+              at,
+              result === "passed"
+                ? "post_merge_ci_passed"
+                : "post_merge_ci_none",
+            );
+          }
+          return true;
+        },
+        { behavior: "immediate" },
       );
     },
 
-    listUnseenProblems() {
-      return (
-        db
-          .select(PROBLEM_COLUMNS)
-          .from(runs)
-          .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-          .where(
-            and(
-              // 作業項目ごとに、マージのコミットを持つ、いちばん新しい実行だけを見る(`findProblem` と同じ決め)。
-              eq(runs.id, latestMergeRunId(runs.workItemId)),
-              isNull(runs.postMergeSeenAt),
-              isNull(workItems.deletedAt),
-              eq(runs.postMergeCi, "failed"),
-            ),
-          )
-          .orderBy(asc(runs.startedAt), asc(runs.id))
-          .all()
-          .map(problemOf)
-          // 条件で問題のある行だけを読むので、`problemOf` が null を返すことはない。型を絞るために落とす。
-          .filter((found) => found !== null)
+    releaseUnwatched(runId, at) {
+      return db.transaction(
+        (tx) => {
+          const waiting = waitingRun(tx, runId);
+          if (waiting === undefined) return false;
+          finishWaiting(
+            tx,
+            waiting.workItemId,
+            runId,
+            at,
+            "post_merge_unwatched",
+          );
+          return true;
+        },
+        { behavior: "immediate" },
       );
-    },
-
-    findProblem(workItemId) {
-      return problemOf(latestMergeOf(db, workItemId));
-    },
-
-    markProblemSeen(workItemId, seen, at) {
-      return db.transaction((tx) => {
-        const row = latestMergeOf(tx, workItemId);
-        if (
-          row === undefined ||
-          postMergeProblemOf(readCi(row.runId, row.postMergeCi)) !== seen
-        ) {
-          return false;
-        }
-        tx.update(runs)
-          .set({ postMergeSeenAt: at })
-          .where(eq(runs.id, row.runId))
-          .run();
-        return true;
-      });
     },
   };
 }

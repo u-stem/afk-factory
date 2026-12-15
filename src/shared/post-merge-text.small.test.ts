@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  POST_MERGE_ACK_LABEL,
-  postMergeHint,
+  postMergeBandText,
+  postMergeProblemOfState,
   postMergeTitle,
   postMergeValue,
 } from "@/shared/post-merge-text";
@@ -11,24 +11,60 @@ describe("postMergeTitle", () => {
   test("says that the CI failed", () => {
     expect(postMergeTitle("ci_failed")).toBe("マージの後の CI が失敗しました");
   });
-});
 
-describe("postMergeValue", () => {
-  test("says that the CI failed in a short phrase", () => {
-    expect(postMergeValue("ci_failed")).toBe("CI が失敗");
-  });
-});
-
-describe("postMergeHint", () => {
-  test("names the command that marks the problem as seen", () => {
-    expect(postMergeHint("afkctl mark-merge-seen 16")).toBe(
-      "確認したら: afkctl mark-merge-seen 16",
+  test("says that the CI has not finished", () => {
+    expect(postMergeTitle("ci_pending")).toBe(
+      "マージの後の CI が終わっていません",
     );
   });
 });
 
-describe("POST_MERGE_ACK_LABEL", () => {
-  test("is the label of the button", () => {
-    expect(POST_MERGE_ACK_LABEL).toBe("確認済みにする");
+describe("postMergeBandText", () => {
+  test.each([
+    [
+      "ci_failed",
+      "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。",
+    ],
+    [
+      "ci_pending",
+      "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
+    ],
+  ] as const)("tells what happened and what to do for %s", (problem, text) => {
+    expect(postMergeBandText(problem)).toBe(text);
+  });
+});
+
+describe("postMergeValue", () => {
+  test.each([
+    ["waiting", "CI を待っています"],
+    ["pending", "CI が終わっていません"],
+    ["passed", "CI が通りました"],
+    ["failed", "CI が失敗しました"],
+    ["none", "CI なし"],
+  ] as const)("says %s as %s", (state, text) => {
+    expect(postMergeValue(state)).toBe(text);
+  });
+});
+
+describe("postMergeProblemOfState", () => {
+  test.each([
+    ["failed", "ci_failed"],
+    ["pending", "ci_pending"],
+  ] as const)(
+    "names %s as %s while the item waits for the CI",
+    (state, problem) => {
+      expect(postMergeProblemOfState("merge_checking", state)).toBe(problem);
+    },
+  );
+
+  test.each(["waiting", "passed", "none", null] as const)(
+    "names nothing for %s while the item waits for the CI",
+    (state) => {
+      expect(postMergeProblemOfState("merge_checking", state)).toBeNull();
+    },
+  );
+
+  test("names nothing for an item that is done, even when the CI failed", () => {
+    expect(postMergeProblemOfState("done", "failed")).toBeNull();
   });
 });

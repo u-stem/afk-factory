@@ -1163,42 +1163,6 @@ describe("acknowledgeIssueChanges", () => {
   });
 });
 
-describe("acknowledgePostMergeProblem", () => {
-  const ROUTE = `POST /api/work-items/${ID}/post-merge/ack`;
-
-  test("returns ok on 204", async () => {
-    const { api } = clientFor({ [ROUTE]: noContent() });
-
-    expect(await api.acknowledgePostMergeProblem(ID, "ci_failed")).toEqual({
-      kind: "ok",
-    });
-  });
-
-  test("sends the problem that the person saw", async () => {
-    const { api, calls } = clientFor({ [ROUTE]: noContent() });
-
-    await api.acknowledgePostMergeProblem(ID, "ci_failed");
-
-    expect(calls.at(-1)?.body).toEqual({ problem: "ci_failed" });
-  });
-
-  test("returns not found on 404", async () => {
-    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
-
-    expect(await api.acknowledgePostMergeProblem(ID, "ci_failed")).toEqual({
-      kind: "not_found",
-    });
-  });
-
-  test("fails on an unexpected status", async () => {
-    const { api } = clientFor({ [ROUTE]: json({}, 500) });
-
-    expect(
-      (await errorOf(api.acknowledgePostMergeProblem(ID, "ci_failed"))).message,
-    ).toContain("HTTP 500");
-  });
-});
-
 describe("withdrawChangeRequest", () => {
   const ROUTE = `DELETE /api/work-items/${ID}/change-request`;
 

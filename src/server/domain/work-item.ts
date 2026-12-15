@@ -53,6 +53,7 @@ export const WORK_ITEM_STATUSES = [
   "awaiting_input",
   "in_review",
   "reported",
+  "merge_checking",
   "done",
   "canceled",
   "failed",
@@ -253,7 +254,9 @@ export function locksPattern(item: {
   readonly canceledMidRun: boolean;
 }): boolean {
   return (
-    locksPlacement(item.status, item.canceledMidRun) || item.status === "done"
+    locksPlacement(item.status, item.canceledMidRun) ||
+    item.status === "merge_checking" ||
+    item.status === "done"
   );
 }
 
@@ -301,6 +304,7 @@ export const UNFINISHED_WORK_ITEM_STATUSES = [
   "awaiting_input",
   "in_review",
   "reported",
+  "merge_checking",
   "failed",
 ] as const satisfies readonly UnfinishedWorkItemStatus[];
 

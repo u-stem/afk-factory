@@ -1,0 +1,1 @@
+ALTER TABLE `runs` DROP COLUMN `post_merge_seen_at`;

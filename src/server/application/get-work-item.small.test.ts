@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetWorkItem } from "@/server/application/get-work-item";
 import type { IssueLocation } from "@/server/application/ports/issue-intake-store";
-import type { MergeProblem } from "@/server/application/ports/post-merge-watch-store";
+import type { PostMergeRecord } from "@/server/application/ports/post-merge-watch-store";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type { RepoConfigIssues } from "@/server/application/ports/repo-config";
 import type { Run } from "@/server/application/ports/run-repository";
@@ -238,8 +238,8 @@ function setUp(
     defects?: readonly WorkItemLink[];
     /** 指摘の修正の読みが返す待ち。省くと、待っていない。 */
     findingFixWait?: FindingFixWait;
-    /** マージの後の問題を読む保存先が返す値。省くと、問題がない。 */
-    mergeProblem?: MergeProblem;
+    /** マージの後の CI の記録を読む保存先が返す値。省くと、記録がない。 */
+    postMergeRecord?: PostMergeRecord;
   } = {},
 ) {
   const repository: WorkItemRepository = {
@@ -293,7 +293,7 @@ function setUp(
       findChanges: () => intake.issueChanges ?? null,
       wasCanceledForClosedIssue: () => intake.canceledForClosedIssue === true,
     },
-    postMerge: { findProblem: () => intake.mergeProblem ?? null },
+    postMerge: { findRecord: () => intake.postMergeRecord ?? null },
     pullRequests: {
       findByWorkItem: () => intake.pullRequest,
       pullRequestCancelReason: () => intake.pullRequestCancelReason ?? null,
@@ -1917,50 +1917,108 @@ describe("the links between a bug and the item that caused it", () => {
   );
 });
 
-describe("the problem after the merge", () => {
-  const PROBLEM = {
+describe("the CI after the merge", () => {
+  const MERGE_CHECKING: WorkItem = { ...ITEM, status: "merge_checking" };
+  const RECORD: PostMergeRecord = {
     runId: "run-1",
-    workItemId: "id-1",
-    problem: "ci_failed",
-    seen: false,
-  } as const;
+    mergedAt: NOW,
+    ci: null,
+  };
 
-  test("gives the problem and that it is not seen", () => {
-    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      mergeProblem: PROBLEM,
-    });
+  test("says that an item waits for the CI while the CI is not decided", () => {
+    const getWorkItem = setUp(
+      MERGE_CHECKING,
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        postMergeRecord: RECORD,
+      },
+    );
 
-    expect(getWorkItem("id-1")?.postMerge).toEqual({
-      problem: "ci_failed",
-      seen: false,
-    });
+    expect(getWorkItem("id-1")?.postMerge).toBe("waiting");
   });
 
-  test("gives that the problem is seen once it was marked", () => {
-    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      mergeProblem: { ...PROBLEM, problem: "ci_failed", seen: true },
-    });
+  test("says that the CI is pending once three hours have passed", () => {
+    const getWorkItem = setUp(
+      MERGE_CHECKING,
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        postMergeRecord: {
+          ...RECORD,
+          mergedAt: new Date(NOW.getTime() - 3 * 60 * 60 * 1000),
+        },
+      },
+    );
 
-    expect(getWorkItem("id-1")?.postMerge).toEqual({
-      problem: "ci_failed",
-      seen: true,
-    });
+    expect(getWorkItem("id-1")?.postMerge).toBe("pending");
   });
 
-  test("gives none for an item without a problem", () => {
-    const getWorkItem = setUp(ITEM);
+  test("gives the decided result also after the item is done", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done" },
+      undefined,
+      null,
+      undefined,
+      [],
+      {
+        postMergeRecord: { ...RECORD, ci: "failed" },
+      },
+    );
+
+    expect(getWorkItem("id-1")?.postMerge).toBe("failed");
+  });
+
+  test("gives none for an item without a record of the merge", () => {
+    expect(setUp(ITEM)("id-1")?.postMerge).toBeNull();
+  });
+
+  test("gives none for a done item whose CI was never decided", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done" },
+      undefined,
+      null,
+      undefined,
+      [],
+      {
+        postMergeRecord: RECORD,
+      },
+    );
 
     expect(getWorkItem("id-1")?.postMerge).toBeNull();
   });
 
-  test("does not carry the run into the detail", () => {
-    const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      mergeProblem: PROBLEM,
-    });
+  test("gives the run to confirm when the CI failed", () => {
+    const getWorkItem = setUp(
+      MERGE_CHECKING,
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        postMergeRecord: { ...RECORD, ci: "failed" },
+      },
+    );
 
-    expect(Object.keys(getWorkItem("id-1")?.postMerge ?? {}).sort()).toEqual([
-      "problem",
-      "seen",
-    ]);
+    expect(getWorkItem("id-1")?.confirmRunId).toBe(RUN.id);
+  });
+
+  test("gives no run to confirm while the item only waits", () => {
+    const getWorkItem = setUp(
+      MERGE_CHECKING,
+      undefined,
+      "succeeded",
+      undefined,
+      [],
+      {
+        postMergeRecord: RECORD,
+      },
+    );
+
+    expect(getWorkItem("id-1")?.confirmRunId).toBeNull();
   });
 });

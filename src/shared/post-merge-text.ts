@@ -1,7 +1,7 @@
-import type { Factory } from "@/shared/api-types";
+import type { Factory, WorkItemDetail } from "@/shared/api-types";
 
 /**
- * マージの後の問題。CI の失敗(`ci_failed`)。
+ * マージの後の問題。CI の失敗(`ci_failed`)と、CI が終わらないまま長さが過ぎたこと(`ci_pending`)。
  *
  * 型は、人の出番の応答から導く。サーバーが問題を足すと、ここを使う関数が型検査で落ちる。
  */
@@ -10,26 +10,38 @@ export type PostMergeProblemText = Extract<
   { kind: "post_merge_problem" }
 >["problem"];
 
-/** 確認済みにする操作の名前。画面のボタンの名前になる。 */
-export const POST_MERGE_ACK_LABEL = "確認済みにする";
+/**
+ * マージのコミットの CI の様子。詳細の `postMerge` の値である。
+ * 待っている(`waiting`)、終わらないまま長さが過ぎた(`pending`)、決まった結果(`passed`、`failed`、`none`)。
+ */
+export type PostMergeStateText = NonNullable<WorkItemDetail["postMerge"]>;
 
+// 人の出番の通知の題と、一覧の行に添える文は、同じ文にする。何が起きたかを、どこでも同じ言葉で言うため。
 const TITLES = {
   ci_failed: "マージの後の CI が失敗しました",
+  ci_pending: "マージの後の CI が終わっていません",
 } as const satisfies Record<PostMergeProblemText, string>;
 
-const VALUES = {
-  ci_failed: "CI が失敗",
+// 詳細の知らせの帯の文。起きたことに、人がすることを添える。
+const BAND_TEXTS = {
+  ci_failed:
+    "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。",
+  ci_pending:
+    "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
 } as const satisfies Record<PostMergeProblemText, string>;
 
-/**
- * 一覧の行に添える、マージの後に問題が起きたことを伝える文。
- * 何が起きたかは、行には書かない。短く、2行目の他の文の後ろに続けるため。詳しくは、詳細の「マージ後」の行と、人の出番の通知の題が言う。
- */
-export const POST_MERGE_ROW_TEXT = "マージの後に問題が起きました";
+// 詳細の「マージ後」の行と、`afkctl show` の行の値。主語を持たない短い文である。
+const STATE_VALUES = {
+  waiting: "CI を待っています",
+  pending: "CI が終わっていません",
+  passed: "CI が通りました",
+  failed: "CI が失敗しました",
+  none: "CI なし",
+} as const satisfies Record<PostMergeStateText, string>;
 
 /**
- * 人の出番の通知の題。何が起きたかを言う。
- * 項目の名前は、本文に出す。
+ * 人の出番の通知の題と、一覧の行に添える文。何が起きたかを言う。
+ * 項目の名前は、通知の本文に出す。
  *
  * @param problem 起きた問題。
  * @returns 題。例は、「マージの後の CI が失敗しました」である。
@@ -39,21 +51,48 @@ export function postMergeTitle(problem: PostMergeProblemText): string {
 }
 
 /**
- * 詳細の「マージ後」の行の値と、`afkctl show` の行の値。主語を持たない短い文である。
+ * 詳細の知らせの帯の文。起きたことと、人がすることを言う。
  *
  * @param problem 起きた問題。
- * @returns 値。例は、「CI が失敗」である。
  */
-export function postMergeValue(problem: PostMergeProblemText): string {
-  return VALUES[problem];
+export function postMergeBandText(problem: PostMergeProblemText): string {
+  return BAND_TEXTS[problem];
 }
 
 /**
- * `afkctl show` に出す、確認済みにするコマンドを添える1行。
+ * 詳細の「マージ後」の行の値と、`afkctl show` の行の値。主語を持たない短い文である。
  *
- * @param command 確認済みにするコマンド。
- * @returns 端末に出す1行。
+ * @param state マージのコミットの CI の様子。
+ * @returns 値。例は、「CI が通りました」である。
  */
-export function postMergeHint(command: string): string {
-  return `確認したら: ${command}`;
+export function postMergeValue(state: PostMergeStateText): string {
+  return STATE_VALUES[state];
+}
+
+/**
+ * 項目の状態と CI の様子から、人に知らせる問題を決める。
+ *
+ * マージのコミットの CI を待っている間の、失敗と終わらないことだけが問題である。完了にした後は、結果が失敗でも問題ではない。
+ * サーバーの `postMergeProblemOf` と同じ答えである。詳細は、様子だけを持つので、画面が問題を決め直すのに使う。
+ *
+ * @param status 項目の状態。
+ * @param state マージのコミットの CI の様子。見せるものがなければ null。
+ * @returns 問題。知らせることがなければ null。
+ */
+export function postMergeProblemOfState(
+  status: WorkItemDetail["status"],
+  state: PostMergeStateText | null,
+): PostMergeProblemText | null {
+  if (status !== "merge_checking") return null;
+  switch (state) {
+    case "failed":
+      return "ci_failed";
+    case "pending":
+      return "ci_pending";
+    case "waiting":
+    case "passed":
+    case "none":
+    case null:
+      return null;
+  }
 }

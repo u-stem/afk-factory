@@ -62,7 +62,13 @@ const CANDIDATE_STATUSES = ["reported", "done", "canceled"] as const;
 const HANDED_OFF = "handed_off";
 
 // 元の項目が、もう修正依頼を受けない終わりの状態。ほかの状態は、待てば受ける。
-const ENDED_ORIGIN_STATUSES = ["done", "canceled", "failed"] as const;
+// マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
+const ENDED_ORIGIN_STATUSES = [
+  "merge_checking",
+  "done",
+  "canceled",
+  "failed",
+] as const;
 
 // 同じ PR のレビューを、新しい順に並べたもの。各行は、指摘を渡したかを持つ。
 type PullRequestReview = {

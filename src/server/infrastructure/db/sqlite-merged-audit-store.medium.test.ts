@@ -80,8 +80,9 @@ function addMerge(
     item?: Partial<NewWorkItem>;
   } = {},
 ) {
+  // 見直すのは、完了した項目である。
   createSqliteWorkItemRepository(db).add(
-    newItem(`item-${id}`, options.item ?? {}),
+    newItem(`item-${id}`, { status: "done", ...options.item }),
   );
   const repository = createSqliteRunRepository(db);
   repository.add({
@@ -162,6 +163,15 @@ function finishAudit(id: string) {
 }
 
 describe("listCandidates", () => {
+  test("leaves out an item that still waits for the CI after the merge", () => {
+    addMerge("run-1", {
+      merged: MERGED_AT,
+      item: { status: "merge_checking" },
+    });
+
+    expect(candidates()).toEqual([]);
+  });
+
   test("returns a merged pull request with the facts that the audit needs", () => {
     addMerge("run-1", { merged: MERGED_AT });
 

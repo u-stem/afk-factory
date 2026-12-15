@@ -424,27 +424,55 @@ export function pullRequestUrl(repository: string, number: number): string {
 }
 
 /**
+ * 置き場の `pr-<番号>` に書く、マージした PR の語。語ごとに、マージのコミットのチェックの結果が決まる。
+ *
+ * - `MERGED`: チェックが通った(`MERGE_COMMIT_SHA`)
+ * - `MERGED_FAILED`: チェックが失敗した(`MERGE_COMMIT_SHA_FAILED`)
+ * - `MERGED_PENDING`: チェックがまだ終わらない(`MERGE_COMMIT_SHA_PENDING`)
+ */
+export const MERGED_WORDS = ["MERGED", "MERGED_FAILED", "MERGED_PENDING"];
+
+/**
  * 置き場の `pr-<番号>` の中身から、PR の状態を読む。
  *
  * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
- * @returns `MERGED` か `CLOSED` が書かれていればその状態、ほかは `OPEN`。
+ * @returns `MERGED` 系の語(`MERGED_WORDS`)が書かれていれば `MERGED`、`CLOSED` ならその状態、ほかは `OPEN`。
  *   `CONFLICTING` も、開いている PR なので `OPEN` になる。
  */
 export function pullRequestStateOf(
   saved: string | undefined,
 ): "OPEN" | "MERGED" | "CLOSED" {
   const word = saved?.trim();
-  return word === "MERGED" || word === "CLOSED" ? word : "OPEN";
+  if (word !== undefined && MERGED_WORDS.includes(word)) return "MERGED";
+  return word === "CLOSED" ? word : "OPEN";
 }
 
-/** 偽の gh が、マージした PR のマージのコミットとして答える SHA。 */
+/** 偽の gh が、チェックが通った PR のマージのコミットとして答える SHA。 */
 export const MERGE_COMMIT_SHA = "c".repeat(40);
+
+/** 偽の gh が、チェックが失敗した PR のマージのコミットとして答える SHA。 */
+export const MERGE_COMMIT_SHA_FAILED = "d".repeat(40);
+
+/** 偽の gh が、チェックがまだ終わらない PR のマージのコミットとして答える SHA。 */
+export const MERGE_COMMIT_SHA_PENDING = "e".repeat(40);
+
+// マージの語ごとの、マージのコミット。
+function mergeCommitOf(word: string | undefined): string {
+  switch (word?.trim()) {
+    case "MERGED_FAILED":
+      return MERGE_COMMIT_SHA_FAILED;
+    case "MERGED_PENDING":
+      return MERGE_COMMIT_SHA_PENDING;
+    default:
+      return MERGE_COMMIT_SHA;
+  }
+}
 
 /**
  * `gh pr view --json state,mergeable,baseRefName,headRefOid,reviewDecision,autoMergeRequest,mergeCommit` の出力を作る。
  *
  * @param saved 置き場の `pr-<番号>` の中身。なければ undefined。
- * @returns マージした PR は、状態と、マージのコミット(`mergeCommit`)を答える。コミットは、いつも `MERGE_COMMIT_SHA` である。
+ * @returns マージした PR は、状態と、マージのコミット(`mergeCommit`)を答える。コミットは、書かれた語で決まる(`MERGED_WORDS`)。
  *   マージの後の監視が、このコミットのチェックを読む(`mergeChecksAnswer`)。
  *   閉じた PR は、状態だけを答える。
  *   開いた PR は、`CONFLICTING` が書かれていれば衝突(`CONFLICTING`)、ほかは衝突していない(`MERGEABLE`)ものとして答える。
@@ -456,7 +484,10 @@ export const MERGE_COMMIT_SHA = "c".repeat(40);
 export function stateJson(saved: string | undefined): string {
   const state = pullRequestStateOf(saved);
   if (state === "MERGED") {
-    return JSON.stringify({ state, mergeCommit: { oid: MERGE_COMMIT_SHA } });
+    return JSON.stringify({
+      state,
+      mergeCommit: { oid: mergeCommitOf(saved) },
+    });
   }
   if (state !== "OPEN") return JSON.stringify({ state });
   return JSON.stringify({
@@ -1188,8 +1219,9 @@ export function isMergeChecksQuery(query: string): boolean {
 /**
  * マージのコミットのチェックの状態の問い合わせに答える。
  *
- * マージのコミット(`MERGE_COMMIT_SHA`)は、チェックが失敗したものとして答える(`FAILURE`)。
- * マージの後の問題の知らせを、撮るためである。ほかのコミットは、ないものとして答える(null)。
+ * マージのコミットは、SHA ごとに答えを変える。通ったもの(`MERGE_COMMIT_SHA`)は成功(`SUCCESS`)、
+ * 失敗したもの(`MERGE_COMMIT_SHA_FAILED`)は失敗(`FAILURE`)、終わらないもの(`MERGE_COMMIT_SHA_PENDING`)は待ち(`PENDING`)で答える。
+ * マージの後の CI の待ちと失敗を、撮るためである。ほかのコミットは、ないものとして答える(null)。
  * 引いたコミットの別名は `c<添字>`、変数は `o<添字>` である。
  *
  * @param call 読んだ `api graphql` の呼び出し。
@@ -1200,13 +1232,21 @@ export function mergeChecksAnswer(
 ): Answer {
   const commits = Object.entries(call.variables)
     .filter(([key]) => /^o\d+$/.test(key))
-    .map(([key, oid]) => [
-      `c${key.slice(1)}`,
-      oid === MERGE_COMMIT_SHA
-        ? { __typename: "Commit", statusCheckRollup: { state: "FAILURE" } }
-        : null,
-    ]);
+    .map(([key, oid]) => [`c${key.slice(1)}`, mergeCheckOf(oid)]);
   return json({ data: { repository: Object.fromEntries(commits) } });
+}
+
+// SHA ごとのコミットの答え。知らない SHA は null。
+function mergeCheckOf(oid: unknown) {
+  const states = new Map([
+    [MERGE_COMMIT_SHA, "SUCCESS"],
+    [MERGE_COMMIT_SHA_FAILED, "FAILURE"],
+    [MERGE_COMMIT_SHA_PENDING, "PENDING"],
+  ]);
+  const state = typeof oid === "string" ? states.get(oid) : undefined;
+  return state === undefined
+    ? null
+    : { __typename: "Commit", statusCheckRollup: { state } };
 }
 
 /** Issue の足した後の変化を読む問い合わせか。`gh-issues.ts` の `CHANGE_QUERY` だけが、`comments(last:` で引く。 */

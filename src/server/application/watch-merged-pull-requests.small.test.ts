@@ -1,25 +1,26 @@
 import { describe, expect, test } from "bun:test";
 
 import type { GithubAnswer } from "@/server/application/ports/github-repositories";
-import type { WatchedMerge } from "@/server/application/ports/post-merge-watch-store";
+import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import { createWatchMergedPullRequests } from "@/server/application/watch-merged-pull-requests";
 import {
   type MergeCheckState,
   POST_MERGE_CI_NONE_AFTER_MS,
-  POST_MERGE_WATCH_WINDOW_MS,
   type PostMergeCi,
 } from "@/server/domain/post-merge";
 
 const NOW = new Date("2026-12-12T00:00:00.000Z");
-const RECENT = new Date(NOW.getTime() - 60 * 60 * 1000);
+const RECENT = new Date(NOW.getTime() - 5 * 60 * 1000);
 const OLD = new Date(NOW.getTime() - POST_MERGE_CI_NONE_AFTER_MS - 1);
 
 function merge(
   runId: string,
-  overrides: Partial<WatchedMerge> = {},
-): WatchedMerge {
+  overrides: Partial<PostMergeCheck> = {},
+): PostMergeCheck {
   return {
     runId,
+    workItemId: `item-${runId}`,
+    ci: null,
     repository: "acme/web",
     prNumber: 7,
     mergeCommitSha: runId.padEnd(40, "0"),
@@ -29,33 +30,40 @@ function merge(
 }
 
 type Options = {
-  merges?: readonly WatchedMerge[];
+  merges?: readonly PostMergeCheck[];
   /** 読む問い合わせごとの答え。リポジトリの名前から引く。ないリポジトリは、何も答えに入れない。 */
   answers?: Readonly<
     Record<string, GithubAnswer<Map<string, MergeCheckState>>>
   >;
   /** 登録しているリポジトリの正式な表記。省くと `acme/web` と `acme/api`。 */
   registered?: readonly string[];
-  stopped?: boolean | "after_first_read" | "after_first_write";
+  stopped?:
+    boolean | "after_listing" | "after_first_read" | "after_first_write";
 };
 
 // 偽の ports で1回分を組み立て、呼び出しと書き込みを記録する。
 function setUp(options: Options = {}) {
   const reads: [string, readonly string[]][] = [];
-  const recorded: [string, PostMergeCi][] = [];
-  const listed: number[] = [];
+  const recorded: [string, PostMergeCi, Date][] = [];
+  const released: [string, Date][] = [];
+  let listed = 0;
   const logs: string[] = [];
   const errors: unknown[] = [];
   let stopped = options.stopped === true;
   const watch = createWatchMergedPullRequests({
     store: {
-      listWatched: (sinceMs) => {
-        listed.push(sinceMs);
+      listChecking: () => {
+        listed += 1;
+        if (options.stopped === "after_listing") stopped = true;
         return options.merges ?? [];
       },
-      recordCi: (runId, result) => {
+      recordCi: (runId, result, at) => {
         if (options.stopped === "after_first_write") stopped = true;
-        recorded.push([runId, result]);
+        recorded.push([runId, result, at]);
+        return true;
+      },
+      releaseUnwatched: (runId, at) => {
+        released.push([runId, at]);
         return true;
       },
     },
@@ -86,7 +94,15 @@ function setUp(options: Options = {}) {
       errors.push(error);
     },
   });
-  return { watch, reads, recorded, listed, logs, errors };
+  return {
+    watch,
+    reads,
+    recorded,
+    released,
+    listed: () => listed,
+    logs,
+    errors,
+  };
 }
 
 function states(
@@ -96,16 +112,26 @@ function states(
 }
 
 describe("createWatchMergedPullRequests", () => {
-  test("looks at the merges ingested within the window", async () => {
+  test("reads the items that wait for the CI", async () => {
     const { watch, listed } = setUp();
 
     await watch();
 
-    expect(listed).toEqual([NOW.getTime() - POST_MERGE_WATCH_WINDOW_MS]);
+    expect(listed()).toBe(1);
   });
 
-  test("does not ask GitHub when there is nothing to watch", async () => {
+  test("does not ask GitHub or read the registered repositories when nothing waits", async () => {
     const { watch, reads } = setUp();
+
+    await watch();
+
+    expect(reads).toEqual([]);
+  });
+
+  test("does not read a repository for an item whose result is decided", async () => {
+    const { watch, reads } = setUp({
+      merges: [merge("a", { ci: "failed" })],
+    });
 
     await watch();
 
@@ -150,7 +176,7 @@ describe("createWatchMergedPullRequests", () => {
 
       await watch();
 
-      expect(recorded).toEqual([["a", expected]]);
+      expect(recorded).toEqual([["a", expected, NOW]]);
     },
   );
 
@@ -184,7 +210,7 @@ describe("createWatchMergedPullRequests", () => {
 
     await watch();
 
-    expect(recorded).toEqual([["a", "none"]]);
+    expect(recorded).toEqual([["a", "none", NOW]]);
   });
 
   test("changes nothing for a commit that GitHub did not answer", async () => {
@@ -195,7 +221,7 @@ describe("createWatchMergedPullRequests", () => {
 
     await watch();
 
-    expect(recorded).toEqual([["b", "passed"]]);
+    expect(recorded).toEqual([["b", "passed", NOW]]);
   });
 
   test("stops the round when GitHub cannot be read", async () => {
@@ -222,7 +248,7 @@ describe("createWatchMergedPullRequests", () => {
 
     await watch();
 
-    expect(recorded).toEqual([["a", "passed"]]);
+    expect(recorded).toEqual([["a", "passed", NOW]]);
   });
 
   test("logs a fixed sentence with the repository only when GitHub cannot be read", async () => {
@@ -273,7 +299,7 @@ describe("createWatchMergedPullRequests", () => {
 
     await watch();
 
-    expect(listed).toEqual([]);
+    expect(listed()).toBe(0);
   });
 
   test("does not read the next repository after the server is stopped", async () => {
@@ -292,10 +318,11 @@ describe("createWatchMergedPullRequests", () => {
     const errors: unknown[] = [];
     const watch = createWatchMergedPullRequests({
       store: {
-        listWatched: () => {
+        listChecking: () => {
           throw failure;
         },
         recordCi: () => false,
+        releaseUnwatched: () => false,
       },
       products: { listRegisteredRepositories: () => [] },
       github: { readMergeCheckStates: async () => states() },
@@ -322,6 +349,45 @@ describe("createWatchMergedPullRequests for repositories that were removed", () 
     await watch();
 
     expect(reads).toEqual([]);
+  });
+
+  test("finishes the item of a repository that is not registered any more without a result", async () => {
+    const { watch, released } = setUp({ ...removed, merges: [merge("a")] });
+
+    await watch();
+
+    expect(released).toEqual([["a", NOW]]);
+  });
+
+  test("does not finish the item of a repository that is still registered", async () => {
+    const { watch, released } = setUp({ merges: [merge("a")] });
+
+    await watch();
+
+    expect(released).toEqual([]);
+  });
+
+  test("leaves the item of a repository that is not registered any more alone when its failure is decided", async () => {
+    const { watch, released } = setUp({
+      ...removed,
+      merges: [merge("a", { ci: "failed" })],
+    });
+
+    await watch();
+
+    expect(released).toEqual([]);
+  });
+
+  test("does not finish another item once the server is stopped", async () => {
+    const { watch, released } = setUp({
+      ...removed,
+      merges: [merge("a")],
+      stopped: "after_listing",
+    });
+
+    await watch();
+
+    expect(released).toEqual([]);
   });
 
   test("keeps watching the registered repositories", async () => {
@@ -378,7 +444,7 @@ describe("createWatchMergedPullRequests when GitHub fails", () => {
 
       await watch();
 
-      expect(recorded).toEqual([["b", "passed"]]);
+      expect(recorded).toEqual([["b", "passed", NOW]]);
     },
   );
 

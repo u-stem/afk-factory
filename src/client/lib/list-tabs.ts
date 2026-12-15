@@ -1,6 +1,7 @@
 import { isOnScreen } from "@/client/lib/arrival-focus";
 import type { WorkItemStatus } from "@/shared/api-types";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
+import type { PostMergeProblemText } from "@/shared/post-merge-text";
 import {
   listedStatusOf,
   SECTION_ORDER,
@@ -11,7 +12,7 @@ import {
  * 作業項目の一覧のタブ。次に動くのが誰かで分ける。
  *
  * - `attention`: 次に動くのは人(失敗、確認待ち、一時停止)
- * - `auto`: 次に動くのはファクトリー(進行中、待機中)
+ * - `auto`: 次に動くのはファクトリー(進行中、待機中、マージ後の CI 待ち)
  * - `held`: 人が戻すまで、誰も動かない(保留)
  * - `done`: 終わった(完了、中止)
  *
@@ -41,6 +42,8 @@ const TAB_OF_STATUS = {
   reported: "attention",
   paused: "attention",
   running: "auto",
+  // マージ後の CI 待ちは、ファクトリーが結果を待つので自動に並ぶ。CI が失敗したか終わらないときは、人が決めるので要対応に並ぶ(`tabOfItem`)。
+  merge_checking: "auto",
   todo: "auto",
   on_hold: "held",
   done: "done",
@@ -50,6 +53,8 @@ const TAB_OF_STATUS = {
 /** 項目が並ぶタブを決める材料。 */
 type TabItem = {
   readonly status: WorkItemStatus;
+  /** マージのコミットの CI を待つ項目の、人に知らせる問題(CI の失敗か、終わらないこと)。ないときと、待つ項目でないときは null。 */
+  readonly postMergeProblem?: PostMergeProblemText | null | undefined;
   /** 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの。 */
   readonly findingFixWait?: FindingFixWait | null | undefined;
 };
@@ -58,22 +63,31 @@ type TabItem = {
  * 項目が並ぶタブを決める。人の出番かどうかで決まる、一覧のタブの唯一の決め方である。
  *
  * 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っている間は、人の出番ではないので、自動に並べる(`listedStatusOf`)。
+ * マージ後の CI 待ちの項目は、CI の失敗か、終わらないことを人に知らせるとき(`postMergeProblem`)だけ、要対応に並べる。
  *
- * @param item 項目の状態と、指摘の修正を待っているか。
+ * @param item 項目の状態と、指摘の修正を待っているかと、マージの後の問題。
  */
 export function tabOfItem(item: TabItem): ListTab {
-  return TAB_OF_STATUS[listedStatusOf(item)];
+  const status = listedStatusOf(item);
+  return status === "merge_checking" && item.postMergeProblem != null
+    ? "attention"
+    : TAB_OF_STATUS[status];
 }
 
 /**
  * タブに並べる区切りを、上から並べた順で返す。
  *
  * 順は `SECTION_ORDER` のまま、そのタブの区切りだけを取り出す。終わった項目のタブは区切らないので、空になる。
+ * マージ後の CI 待ちの区切りは、自動と要対応の両方に出る。要対応には、人に知らせる問題がある項目だけが入る(`tabOfItem`)。
  *
  * @param tab タブ。
  */
 export function sectionsOfTab(tab: ListTab): readonly SectionId[] {
-  return SECTION_ORDER.filter((id) => TAB_OF_STATUS[id] === tab);
+  return SECTION_ORDER.filter(
+    (id) =>
+      TAB_OF_STATUS[id] === tab ||
+      (id === "merge_checking" && tab === "attention"),
+  );
 }
 
 /** 区切るタブごとの、項目の数。 */

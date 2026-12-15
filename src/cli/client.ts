@@ -39,7 +39,6 @@ import type {
   WorkItemList,
   WorkItemReadiness,
 } from "@/shared/api-types";
-import type { PostMergeProblemText } from "@/shared/post-merge-text";
 
 /** HTTP を送る関数。本物は `fetch`、テストでは偽物を渡す。 */
 export type Transport = (
@@ -259,11 +258,6 @@ export type AfkApi = {
   readonly acknowledgeIssueChanges: (
     id: string,
     latestAt: string,
-  ) => Promise<ActionResult>;
-  /** マージの後の問題(CI の失敗)を、確認済みにする。人が見た問題(詳細の `postMerge.problem`)は必須。見た後に別の問題が増えていたときは、確認済みにならない。問題がなくても成功する。 */
-  readonly acknowledgePostMergeProblem: (
-    id: string,
-    problem: PostMergeProblemText,
   ) => Promise<ActionResult>;
   /** 並んでいる修正依頼を取り下げる。 */
   readonly withdrawChangeRequest: (id: string) => Promise<WithdrawResult>;
@@ -805,17 +799,6 @@ export function createClient(
         (options) =>
           items[":id"]["issue-changes"].ack.$post(
             { param: { id }, json: { latestAt } },
-            options,
-          ),
-        timeouts.write,
-      );
-      return toActionResult(response.status);
-    },
-    async acknowledgePostMergeProblem(id, problem) {
-      const response = await send(
-        (options) =>
-          items[":id"]["post-merge"].ack.$post(
-            { param: { id }, json: { problem } },
             options,
           ),
         timeouts.write,

@@ -14,13 +14,17 @@ import type {
   RunChanges,
   RunRepository,
 } from "@/server/application/ports/run-repository";
-import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import type {
+  StatusChange,
+  WorkItemRepository,
+} from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { QueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
 import type { StartBlocks } from "@/server/application/start-blocks";
+import { waitsForPostMergeCi } from "@/server/domain/post-merge";
 import {
   countHumanCommits,
   pullRequestRunId,
@@ -37,7 +41,7 @@ type SyncPullRequestsDeps = {
   >;
   /** 修正の実行の流れを止める。止められない区間(push の途中)の修正の実行は、その回は扱わない。 */
   readonly control: Pick<RunControl, "canStop" | "stop" | "isActive">;
-  readonly workItems: Pick<WorkItemRepository, "finish">;
+  readonly workItems: Pick<WorkItemRepository, "finish" | "setStatus">;
   /** 項目が PR の終わりで完了か中止になった直後に、その PR のレビューの項目を終わらせる。 */
   readonly finishReviews: FinishReviewItemsOfPullRequest;
   /** 設定のファイルの確かめの記憶。着手の確かめと同じものを渡す。 */
@@ -67,17 +71,19 @@ type SyncPullRequestsDeps = {
 /**
  * 確認待ちの PR の状態を取り込むユースケースを作る。
  *
- * マージされた PR の作業項目は完了に、マージせずに閉じた PR の作業項目は中止にし、どちらでも worktree を片付ける。
+ * マージされた PR の作業項目は、実装の流れで、マージのコミットを記録できたものは、そのコミットの CI を待つ状態(`merge_checking`)に、ほかは完了にする。
+ * マージせずに閉じた PR の作業項目は中止にする。どちらでも worktree を片付ける。
+ * CI を待つ項目は、マージの後の見張り(`createWatchMergedPullRequests`)が、CI が決まったときに完了にする。初期設定の項目と、マージのコミットを記録できなかったマージは、待てないので、すぐ完了にする。
  * マージされた PR は、完了にする前に、origin の PR の参照を読んで、人が足したコミットの数を数える(`countHumanCommits`)。
  * 数は、完了への移り変わりと同じトランザクションで、実行に書く。複製に触るので、git の順番待ち(`gitTurn`)の中で読む。
  * 数えられなければ、数を書かずに完了にする。PR の結果を作業項目に出すことを優先するため。
  * 閉じた PR では数えない。
- * マージのコミットの SHA も、同じトランザクションで、実行に書く。マージの後の監視(`createWatchMergedPullRequests`)が読む。gh が答えなければ、書かない。
+ * マージのコミットの SHA も、同じトランザクションで、実行に書く。マージの後の見張りが読む。gh が答えなければ、書かず、完了にする。
  * 修正の実行が進行中か一時停止の項目も、同じく読む。PR は開いたままで、実行が終わるまで確認待ちには戻らないため。
  * 修正の実行の間に PR が終わったときは、1つのトランザクションで、実行を中止にし、項目を完了か中止にする。
  * 履歴の理由は、確認待ちのときと同じ(`pr_merged`、`pr_closed`)で、PR を作った実行に結ぶ。そのあと、動いている流れを止める。
  * 修正の実行が止められない区間(push の途中)にいれば、何も変えない。確認待ちへ戻った後の、次の回に扱う。
- * 項目が完了か中止になったときは、並んでいる修正依頼も取り下げる。始められないため。
+ * 項目が完了か中止になったとき、CI を待つ状態に移ったときは、並んでいる修正依頼も取り下げる。始められないため。
  * 同じ PR のレビューの項目も、すぐ終わらせる(`createFinishReviewItemsOfPullRequest`)。5分ごとのレビューの見張りを待たないため。
  * 項目を終えられなかったとき(読んだ後に、項目が動いている)は、worktree もブランチも消さない。
  * 確認待ちの「やり直す」(`createCloseAndRetryWorkItem`)が、PR を閉じて先に項目を終え、やり直した後でも、新しい実行の worktree を消さないため。
@@ -85,7 +91,7 @@ type SyncPullRequestsDeps = {
  * worktree を消せなければ、片付けの予定に残し、次の片付けの回にまた試す。
  * 初期設定の項目の PR がマージされたときは、完了にした後に、そのリポジトリの設定のファイルの印(ないものと壊れているもの)を外し、設定のファイルの確かめの記憶を忘れ、着手の確かめを頼む。
  * 設定のファイルがない記憶と印のまま、確かめ直しの間隔を待たず、そのリポジトリの待機中の項目が着手できるようにするため。
- * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。
+ * 完了か中止にした時刻を、終わった時刻として書く。PR が閉じた時刻ではなく、取り込んだ時刻である。CI を待つ状態に移った時刻は、マージを取り込んだ時刻として、状態の履歴に残る。
  * 開いている PR と、読めなかった PR の作業項目は変えない。読めなかった PR は、次の回にまた読む。
  * 削除の印を付けた作業項目の PR も読む。PR は GitHub に残っていて、項目は 30 日の間は元に戻せるため。
  * 確認待ちの項目の開いている PR が、取り込み先のブランチと衝突していれば印を付け、していなければ外す(`conflicts`)。
@@ -207,29 +213,34 @@ async function finishEndedRun(
     return;
   }
   const now = deps.clock.now();
-  const finished = deps.workItems.finish(
-    run.workItemId,
-    current === undefined ? "in_review" : statusOf(current),
-    merged ? "done" : "canceled",
-    {
-      at: now,
-      actor: "factory",
-      reason: merged ? "pr_merged" : "pr_closed",
-      runId: run.id,
-      ...(humanCommitCount === null && mergeCommitSha === undefined
-        ? {}
-        : {
-            run: {
-              ...(humanCommitCount === null ? {} : { humanCommitCount }),
-              ...(mergeCommitSha === undefined ? {} : { mergeCommitSha }),
-            },
-          }),
-      ...(current === undefined
-        ? {}
-        : { otherRun: { id: current.id, changes: canceledRevision(now) } }),
-      withdrawRequests: true,
-    },
-  );
+  const from = current === undefined ? "in_review" : statusOf(current);
+  const change: StatusChange = {
+    at: now,
+    actor: "factory",
+    reason: merged ? "pr_merged" : "pr_closed",
+    runId: run.id,
+    ...(humanCommitCount === null && mergeCommitSha === undefined
+      ? {}
+      : {
+          run: {
+            ...(humanCommitCount === null ? {} : { humanCommitCount }),
+            ...(mergeCommitSha === undefined ? {} : { mergeCommitSha }),
+          },
+        }),
+    ...(current === undefined
+      ? {}
+      : { otherRun: { id: current.id, changes: canceledRevision(now) } }),
+    withdrawRequests: true,
+  };
+  // マージのコミットの CI を待つ項目は、完了にせず、待つ状態に移す。完了にするのは、マージの後の見張りである。
+  const finished = waitsForPostMergeCi(run.workItemKind, mergeCommitSha)
+    ? deps.workItems.setStatus(run.workItemId, from, "merge_checking", change)
+    : deps.workItems.finish(
+        run.workItemId,
+        from,
+        merged ? "done" : "canceled",
+        change,
+      );
   // 状態を移せなかったときは、worktree もブランチも消さない。
   // 読んでから移すまでの間に、項目が動いている。確認待ちから修正の実行が始まっていれば、その流れが使っている。
   if (!finished) return;

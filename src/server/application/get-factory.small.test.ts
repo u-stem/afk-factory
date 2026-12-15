@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { marksOf } from "@/server/application/change-request-marks.test-support";
 import { createGetFactory } from "@/server/application/get-factory";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
-import type { MergeProblem } from "@/server/application/ports/post-merge-watch-store";
+import type { PostMergeCheck } from "@/server/application/ports/post-merge-watch-store";
 import type { HeldRequest } from "@/server/application/ports/reply-post-store";
 import type {
   AnsweredRevision,
@@ -202,8 +202,8 @@ type Options = {
   nextPullRequestCheckAtMs?: number;
   /** 保存先が持つ、元の Issue の変化。鍵は作業項目の ID。 */
   issueChanges?: Readonly<Record<string, IssueChanges & { since: Date }>>;
-  /** 保存先が持つ、確認済みにしていない、マージの後の問題。 */
-  mergeProblems?: readonly MergeProblem[];
+  /** 保存先が持つ、マージのコミットの CI を待つ項目。 */
+  mergeChecks?: readonly PostMergeCheck[];
   /** 作業項目の状態。省いた項目は、一時停止の実行があれば一時停止、なければ進行中。 */
   itemStatuses?: Readonly<Record<string, WorkItemStatus>>;
 };
@@ -349,7 +349,7 @@ function setUp(options: Options = {}) {
       listChanges: () => new Map(Object.entries(options.issueChanges ?? {})),
     },
     postMerge: {
-      listUnseenProblems: () => options.mergeProblems ?? [],
+      listChecking: () => options.mergeChecks ?? [],
     },
     blocks,
     state: { lastIdleReason: () => options.idleReason ?? null },
@@ -846,27 +846,55 @@ describe("createGetFactory", () => {
     ).toEqual(["investigation_reported:run-reported"]);
   });
 
-  test("lists a problem after the merge with its item", async () => {
-    const { getFactory } = setUp({
-      mergeProblems: [
+  describe("a problem after the merge", () => {
+    function check(overrides: Partial<PostMergeCheck>): PostMergeCheck {
+      return {
+        runId: "run-1",
+        workItemId: "item-1",
+        repository: "acme/web",
+        prNumber: 7,
+        mergeCommitSha: "e".repeat(40),
+        mergedAt: NOW,
+        ci: null,
+        ...overrides,
+      };
+    }
+
+    test("lists an item whose CI failed with its item", async () => {
+      const { getFactory } = setUp({
+        mergeChecks: [check({ ci: "failed" })],
+      });
+
+      expect((await getFactory()).attention).toEqual([
         {
-          runId: "run-1",
+          key: "post_merge:run-1:ci_failed",
+          kind: "post_merge_problem",
           workItemId: "item-1",
+          title: "Title of item-1",
           problem: "ci_failed",
-          seen: false,
         },
-      ],
+      ]);
     });
 
-    expect((await getFactory()).attention).toEqual([
-      {
-        key: "post_merge:run-1:ci_failed",
-        kind: "post_merge_problem",
-        workItemId: "item-1",
-        title: "Title of item-1",
-        problem: "ci_failed",
-      },
-    ]);
+    test("lists an item whose CI has not finished three hours after the merge", async () => {
+      const { getFactory } = setUp({
+        mergeChecks: [
+          check({
+            mergedAt: new Date(NOW.getTime() - 3 * 60 * 60 * 1000),
+          }),
+        ],
+      });
+
+      expect((await getFactory()).attention).toMatchObject([
+        { key: "post_merge:run-1:ci_pending", problem: "ci_pending" },
+      ]);
+    });
+
+    test("lists nothing for an item that still waits for the CI", async () => {
+      const { getFactory } = setUp({ mergeChecks: [check({})] });
+
+      expect((await getFactory()).attention).toEqual([]);
+    });
   });
 
   describe("a change of the Issue that the item came from", () => {

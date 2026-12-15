@@ -1,15 +1,12 @@
 import type { Clock } from "@/server/application/ports/clock";
 import type { GithubMergeChecks } from "@/server/application/ports/github-merge-checks";
 import type {
+  PostMergeCheck,
   PostMergeWatchStore,
-  WatchedMerge,
 } from "@/server/application/ports/post-merge-watch-store";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
 import { failsForAllRepositories } from "@/server/domain/gh-failure";
-import {
-  judgePostMergeCi,
-  POST_MERGE_WATCH_WINDOW_MS,
-} from "@/server/domain/post-merge";
+import { judgePostMergeCi } from "@/server/domain/post-merge";
 
 export type WatchMergedPullRequests = () => Promise<void>;
 
@@ -32,16 +29,18 @@ function createLogOnce(log: (message: string) => void) {
 }
 
 /**
- * マージされた PR を、マージの後もしばらく見張るユースケースを作る。
+ * マージのコミットの CI を待つ項目を見張るユースケースを作る。
  *
- * 見張るのは、ファクトリーが作った PR のうち、マージのコミットを記録したものである(`sync-pull-requests.ts`)。
- * マージを取り込んでから `POST_MERGE_WATCH_WINDOW_MS` の間だけ見張り、その後は結果が決まっていなくても追わない。
- * 1回で、まだ決まっていない CI の結果を、次のとおりに書く。決まった結果は、後から変えない。
- * マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
- * 決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
- * 状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
+ * 見張るのは、状態が `merge_checking` の項目のうち、CI の結果がまだ決まっていないものである(`PostMergeWatchStore.listChecking`)。
+ * 項目は、CI が決まるまで完了にならないので、短い間隔で回す(`src/server/main.ts` の `POST_MERGE_INTERVAL_MS`)。待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない。
+ * 1回で、まだ決まっていない結果を、次のとおりに書く。決まった結果は、後から変えない。
+ * - CI: マージのコミットのチェックの状態を、リポジトリごとに1回の問い合わせでまとめて読む。
+ *   決め方は `judgePostMergeCi` にある。まだ終わっていないチェックと、まだ付いていないチェックは、決めずに次の回に任せる。
+ *   成功と CI がないことが決まれば、保存先が項目を完了にする。失敗が決まれば、項目は完了にならず、人が決める。
+ *   状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
+ * - 外したリポジトリ: プロダクトから外したリポジトリの項目は、GitHub に問い合わせず、結果を決めずに完了にする。見張れなくなったものを、待たせ続けないため。
+ *   外す前に失敗が決まっていた項目は、そのままにする。人が完了にする。
  * 読めなかったことのログは、固定の文と、リポジトリの名前だけを書く。同じ文は、続けては出さない。
- * 見張るのは、今も登録しているリポジトリだけである。外したリポジトリのマージは、GitHub にも問い合わせない。
  * await の後と、保存先に書く前に、サーバーを止めたかを確かめる。
  * 例外は `onError` に渡し、その回を終える。GitHub と PR には、何も書かない。
  *
@@ -49,8 +48,11 @@ function createLogOnce(log: (message: string) => void) {
  * @returns 1回分を流す関数。GitHub に問い合わせるので、数秒かかることがある。
  */
 export function createWatchMergedPullRequests(deps: {
-  readonly store: Pick<PostMergeWatchStore, "listWatched" | "recordCi">;
-  /** 今も登録しているリポジトリ。外したリポジトリの見張りをやめるために読む。 */
+  readonly store: Pick<
+    PostMergeWatchStore,
+    "listChecking" | "recordCi" | "releaseUnwatched"
+  >;
+  /** 今も登録しているリポジトリ。外したリポジトリの項目を、待たせ続けないために読む。 */
   readonly products: Pick<ProductRepository, "listRegisteredRepositories">;
   readonly github: Pick<GithubMergeChecks, "readMergeCheckStates">;
   readonly clock: Clock;
@@ -61,10 +63,10 @@ export function createWatchMergedPullRequests(deps: {
   const checkLogs = createLogOnce(deps.log);
 
   async function watchChecks(
-    merges: readonly WatchedMerge[],
+    merges: readonly PostMergeCheck[],
     now: Date,
   ): Promise<void> {
-    const byRepository = new Map<string, WatchedMerge[]>();
+    const byRepository = new Map<string, PostMergeCheck[]>();
     for (const merge of merges) {
       const group = byRepository.get(merge.repository);
       if (group === undefined) byRepository.set(merge.repository, [merge]);
@@ -93,7 +95,7 @@ export function createWatchMergedPullRequests(deps: {
           const result = judgePostMergeCi(state, merge.mergedAt, now);
           if (result === null) continue;
           if (deps.isStopped()) return;
-          deps.store.recordCi(merge.runId, result);
+          deps.store.recordCi(merge.runId, result, now);
         }
       }
     } finally {
@@ -105,17 +107,27 @@ export function createWatchMergedPullRequests(deps: {
     if (deps.isStopped()) return;
     try {
       const now = deps.clock.now();
-      const sinceMs = now.getTime() - POST_MERGE_WATCH_WINDOW_MS;
-      // 今も登録しているリポジトリだけを見張る。外したリポジトリは、GitHub にも問い合わせず、複製を作り直さない。
+      // 結果が決まっていない項目だけを見張る。失敗が決まった項目は、人が完了にするまで、そのままにする。
+      const undecided = deps.store
+        .listChecking()
+        .filter((merge) => merge.ci === null);
+      if (undecided.length === 0) return;
       // 名前は、GitHub が大文字と小文字を区別しないので、区別せずに合わせる。
       const registered = new Set(
         deps.products
           .listRegisteredRepositories()
           .map((repository) => repository.fullName.toLowerCase()),
       );
-      const watched = deps.store
-        .listWatched(sinceMs)
-        .filter((merge) => registered.has(merge.repository.toLowerCase()));
+      const watched: PostMergeCheck[] = [];
+      for (const merge of undecided) {
+        if (registered.has(merge.repository.toLowerCase())) {
+          watched.push(merge);
+        } else {
+          // 外したリポジトリは、GitHub にも問い合わせない。見張れないので、結果を決めずに完了にする。
+          if (deps.isStopped()) return;
+          deps.store.releaseUnwatched(merge.runId, now);
+        }
+      }
       await watchChecks(watched, now);
     } catch (error) {
       deps.onError(error);

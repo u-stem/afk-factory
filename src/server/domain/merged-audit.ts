@@ -40,7 +40,8 @@ import {
   TITLE_MAX_LENGTH,
 } from "@/server/domain/work-item";
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 /** 監査の対象にする、マージの新しさ。マージを取り込んだ時刻から数えた長さ(ミリ秒)。 */
@@ -239,7 +240,7 @@ function ciText(ci: PostMergeCi | null): string {
     case "failed":
       return "失敗（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブが落ちたかは分かりません）";
     case "none":
-      return `CI なし（マージを取り込んでから ${POST_MERGE_CI_NONE_AFTER_MS / HOUR_MS} 時間が過ぎても、マージのコミットにチェックが1つも付かなかった）`;
+      return `CI なし（マージを取り込んでから ${POST_MERGE_CI_NONE_AFTER_MS / MINUTE_MS} 分が過ぎても、マージのコミットにチェックが1つも付かなかった）`;
     case null:
       return "まだ決まっていない";
   }

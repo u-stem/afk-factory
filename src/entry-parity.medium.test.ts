@@ -47,12 +47,10 @@ const REASONS = {
     "Posting a review that the factory did not post publishes text under the GitHub account of the user. The press of the user is the consent for that one post, and an agent that could give it would write to GitHub without the setting of the posting.",
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
-  human_post_merge_review:
-    "The notice of a failed CI after the merge exists to make a human look at what the factory's pull request did to the default branch. An agent that could clear it would hide that from the human.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
-    "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
+    "Confirming a result is the user's own check: the result of an investigation or a review, or a merge whose CI failed or did not finish. An agent that could confirm would clear the cap of unread results (5) by itself and hide a broken default branch, and the user would never look at them.",
   human_audit_decision:
     "Whether to act on a proposal that the audit raised, or to let it go, is the user's own judgement. An agent that could decide would accept its own proposals, which then lead the next audit, or dismiss the ones that point at its own faults, and the user would never read them.",
   audit_proposals:
@@ -132,7 +130,7 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
     mcp: "closes_pull_request",
   },
 
-  // 調査の結果を、人が確かめて完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
+  // 調査とレビューの結果と、CI が失敗したか終わらないマージを、人が確かめて完了にする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
   "POST /work-items/:id/confirm": { cli: true, mcp: "human_confirmation" },
 
   // 入力待ちの項目に、補足を渡して続ける。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
@@ -151,12 +149,6 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "POST /work-items/:id/issue-changes/ack": {
     cli: true,
     mcp: "human_issue_review",
-  },
-
-  // マージの後の問題(CI の失敗と revert)の知らせを、確認済みにする。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
-  "POST /work-items/:id/post-merge/ack": {
-    cli: true,
-    mcp: "human_post_merge_review",
   },
 
   // 修正依頼。CLI は、画面と同じ立場で出す。MCP の入口には出さない。
@@ -255,7 +247,6 @@ const API_USE_CASES: ApiUseCases = {
   confirmWorkItem: unused,
   requestReviewPost: unused,
   acknowledgeIssueChanges: unused,
-  acknowledgePostMergeProblem: unused,
   continueWorkItem: unused,
   completeNoChange: unused,
   pauseWorkItem: unused,
@@ -385,8 +376,6 @@ const CALLS: Readonly<{
   requestChanges: (api) => api.requestChanges(ID, "Rename the helper."),
   acknowledgeIssueChanges: (api) =>
     api.acknowledgeIssueChanges(ID, "2026-12-10T10:00:00.000Z"),
-  acknowledgePostMergeProblem: (api) =>
-    api.acknowledgePostMergeProblem(ID, "ci_failed"),
   withdrawChangeRequest: (api) => api.withdrawChangeRequest(ID),
   resolveConflict: (api) => api.resolveConflict(ID),
   listProducts: (api) => api.listProducts(),

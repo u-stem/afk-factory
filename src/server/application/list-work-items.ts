@@ -1,6 +1,7 @@
 import type { FindingFixProgress } from "@/server/application/finding-fix-progress";
 import { listPendingChangeItems } from "@/server/application/pending-issue-changes";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
+import type { Clock } from "@/server/application/ports/clock";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { PostMergeWatchStore } from "@/server/application/ports/post-merge-watch-store";
@@ -14,6 +15,10 @@ import type { PullRequestConflicts } from "@/server/application/pull-request-con
 import { resolveWorkItemStart } from "@/server/application/resolve-work-item-start";
 import type { StartBlocks } from "@/server/application/start-blocks";
 import type { FindingFixWait } from "@/server/domain/finding-fix-status";
+import {
+  type PostMergeProblem,
+  postMergeProblemOf,
+} from "@/server/domain/post-merge";
 import { pullRequestRunId } from "@/server/domain/run";
 import type { StartBlocker } from "@/server/domain/start-blocker";
 import type { WorkItemSummary } from "@/server/domain/work-item";
@@ -36,10 +41,10 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly issueChanged: boolean;
   /**
-   * マージした PR の、マージの後の問題(CI の失敗)を、確認済みにしていないか。
-   * 詳細の `postMerge` と、人の出番の `post_merge_problem` と同じ決めである(`PostMergeWatchStore.listUnseenProblems`)。一覧の行が、項目を開かなくても気づける印を出すのに使う。
+   * マージのコミットの CI を待つ項目の、人に知らせる問題。CI の失敗(`ci_failed`)か、終わらないまま長さが過ぎたこと(`ci_pending`)。ほかの項目は null。
+   * 人の出番の `post_merge_problem` と同じ決めである(`postMergeProblemOf`)。一覧が、項目を置くタブと、行の文を決めるのに使う。
    */
-  readonly postMergeProblem: boolean;
+  readonly postMergeProblem: PostMergeProblem | null;
   /**
    * 入力待ちの項目の、開いた止まりの状態。人の答えを待っているか(`unanswered`)、答えて続きの枠を待っているか(`queued`)。
    * 一覧の行の2行目が、文を決めるのに使う。入力待ちでない項目と、開いた止まりがない項目は null。
@@ -88,7 +93,7 @@ export type ListWorkItems = () => WorkItemList;
  *   入力待ちの止まりは、入力待ちの項目の行に、答えたかを足すのに使う。
  *   指摘の修正の読みは、確認待ちのレビューの項目が、修正を待っているかを足すのに使う。
  *   元の Issue の変化は、確認済みにしていない変化がある項目を、1回の読みで決めるのに使う。
- *   マージの後の問題は、確認済みにしていない問題がある項目を、1回の読みで決めるのに使う。
+ *   マージの後の問題は、CI を待つ項目から、知らせる問題がある項目を、1回の読みで決めるのに使う。
  * @returns 並び順の順に、最後の実行と、実際に使うリポジトリと、着手できない理由と、依頼が並んでいるかと、PR が衝突しているかと、元の Issue の変化があるかと、入力待ちの止まりの状態と、指摘の修正の待ちを足した、終わっていない作業項目と、終わった項目の数を返す関数。
  */
 export function createListWorkItems(deps: {
@@ -110,8 +115,9 @@ export function createListWorkItems(deps: {
   readonly findingFixes: Pick<FindingFixProgress, "waitOf">;
   /** 元の Issue の変化。項目ごとには読まず、1回でまとめて読む。 */
   readonly issues: Pick<IssueIntakeStore, "listChanges">;
-  /** マージの後の問題。確認済みにしていない問題を持つ項目を、1回の読みで決める。 */
-  readonly postMerge: Pick<PostMergeWatchStore, "listUnseenProblems">;
+  /** マージのコミットの CI を待つ項目。人に知らせる問題を持つ項目を、1回の読みで決める。 */
+  readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
+  readonly clock: Clock;
 }): ListWorkItems {
   return () => {
     const items = deps.repository.listUnfinished();
@@ -141,8 +147,15 @@ export function createListWorkItems(deps: {
         (entry) => entry.workItemId,
       ),
     );
-    const problemItemIds = new Set(
-      deps.postMerge.listUnseenProblems().map((found) => found.workItemId),
+    const now = deps.clock.now();
+    const problems = new Map(
+      deps.postMerge.listChecking().flatMap((check) => {
+        const problem = postMergeProblemOf(
+          { status: "merge_checking", ci: check.ci, mergedAt: check.mergedAt },
+          now,
+        );
+        return problem === null ? [] : [[check.workItemId, problem] as const];
+      }),
     );
     return {
       items: items.map((item) => {
@@ -159,7 +172,7 @@ export function createListWorkItems(deps: {
           startBlocker: start.startBlocker,
           changeRequestQueued: queuedItemIds.has(item.id),
           issueChanged: changedItemIds.has(item.id),
-          postMergeProblem: problemItemIds.has(item.id),
+          postMergeProblem: problems.get(item.id) ?? null,
           inputState: inputStateOf(item, queuedInputItemIds, unansweredItemIds),
           findingFixWait:
             item.kind === "review"

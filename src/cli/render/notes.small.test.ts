@@ -170,9 +170,17 @@ describe("rowNote", () => {
       "元の Issue が変わりました",
     ],
     [
-      "that a problem came after the merge of a finished item",
-      summary({ status: "done", postMergeProblem: true }),
-      "マージの後に問題が起きました",
+      "that the CI failed after the merge, after the pull request",
+      summary({
+        status: "merge_checking",
+        postMergeProblem: "ci_failed",
+        run: runSummary({
+          result: "succeeded",
+          prNumber: 12,
+          prUrl: "https://github.com/acme/web/pull/12",
+        }),
+      }),
+      "PR #12 · マージの後の CI が失敗しました",
     ],
     [
       "that the Issue changed after the pull request of an item in review",

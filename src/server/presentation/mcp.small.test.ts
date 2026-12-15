@@ -55,7 +55,7 @@ const SUMMARY: ListedWorkItem = {
   changeRequestQueued: false,
   pullRequestConflicting: false,
   issueChanged: false,
-  postMergeProblem: false,
+  postMergeProblem: null,
   inputState: null,
   findingFixWait: null,
 };
@@ -1162,6 +1162,7 @@ describe("tools/list", () => {
           "awaiting_input",
           "in_review",
           "reported",
+          "merge_checking",
           "failed",
         ],
       },

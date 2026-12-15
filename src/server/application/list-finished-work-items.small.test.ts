@@ -76,11 +76,7 @@ function items(count: number): WorkItemSummary[] {
 }
 
 // 保存先は、受けた上限まで `stored` の先頭から返す。受けた問い合わせと、実行を読んだ ID を記録する。
-function setUp(
-  stored: WorkItemSummary[],
-  runs: readonly Run[] = [],
-  problemItemIds: readonly string[] = [],
-) {
+function setUp(stored: WorkItemSummary[], runs: readonly Run[] = []) {
   const queries: { limit: number; productId: string | undefined }[] = [];
   const runQueries: (readonly string[])[] = [];
   const listFinishedWorkItems = createListFinishedWorkItems({
@@ -89,15 +85,6 @@ function setUp(
         queries.push(query);
         return stored.slice(0, query.limit);
       },
-    },
-    postMerge: {
-      listUnseenProblems: () =>
-        problemItemIds.map((workItemId) => ({
-          runId: `run-of-${workItemId}`,
-          workItemId,
-          problem: "ci_failed" as const,
-          seen: false,
-        })),
     },
     runs: {
       listLatest: (ids) => {
@@ -163,21 +150,10 @@ describe("createListFinishedWorkItems", () => {
         changeRequestQueued: false,
         pullRequestConflicting: false,
         issueChanged: false,
-        postMergeProblem: false,
+        postMergeProblem: null,
         inputState: null,
         findingFixWait: null,
       },
-    ]);
-  });
-
-  test("tells an item whose problem after the merge is not seen", () => {
-    const { listFinishedWorkItems } = setUp(items(2), [], ["id-2"]);
-
-    const page = listFinishedWorkItems({ limit: 50, productId: undefined });
-
-    expect(page.items.map((item) => item.postMergeProblem)).toEqual([
-      false,
-      true,
     ]);
   });
 

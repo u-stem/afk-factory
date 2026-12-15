@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { createConfirmWorkItem } from "@/server/application/confirm-work-item";
+import type { PostMergeRecord } from "@/server/application/ports/post-merge-watch-store";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { InvestigationReport } from "@/server/domain/investigation";
+import { POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS } from "@/server/domain/post-merge";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-10T09:00:00.000Z");
@@ -93,6 +95,8 @@ type Options = {
   readonly item?: WorkItem | undefined;
   readonly runs?: readonly Run[];
   readonly finished?: boolean;
+  /** マージの後の CI の記録。省くと、記録がない。 */
+  readonly record?: PostMergeRecord | null;
 };
 
 function setUp(options: Options = {}) {
@@ -111,6 +115,7 @@ function setUp(options: Options = {}) {
       },
     },
     runs: { listByWorkItem: () => options.runs ?? [run("run-2")] },
+    postMerge: { findRecord: () => options.record ?? null },
     clock: { now: () => NOW },
   });
   return { confirm, finishes };
@@ -187,5 +192,65 @@ describe("createConfirmWorkItem", () => {
     expect(
       setUp({ finished: false }).confirm("item-1", { runId: "run-2" }),
     ).toEqual({ ok: false, reason: "conflict" });
+  });
+});
+
+describe("createConfirmWorkItem for an item that waits for the CI after the merge", () => {
+  const MERGED_AT = new Date(
+    NOW.getTime() - POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS,
+  );
+  const WAITING: WorkItem = {
+    ...ITEM,
+    kind: "feature",
+    status: "merge_checking",
+  };
+  const FAILED: PostMergeRecord = {
+    runId: "run-2",
+    mergedAt: MERGED_AT,
+    ci: "failed",
+  };
+
+  test("finishes the item from the waiting state as the human when the CI failed", () => {
+    const { confirm, finishes } = setUp({ item: WAITING, record: FAILED });
+
+    confirm("item-1", { runId: "run-2" });
+
+    expect(finishes).toEqual([
+      {
+        id: "item-1",
+        from: "merge_checking",
+        to: "done",
+        change: {
+          at: NOW,
+          actor: "human",
+          reason: "confirmed",
+          runId: "run-2",
+        },
+      },
+    ]);
+  });
+
+  test("finishes the item when the CI did not finish within the time", () => {
+    expect(
+      setUp({
+        item: WAITING,
+        record: { ...FAILED, ci: null },
+      }).confirm("item-1", { runId: "run-2" }),
+    ).toEqual({ ok: true });
+  });
+
+  test("answers not_confirmable while the item still waits", () => {
+    expect(
+      setUp({
+        item: WAITING,
+        record: { ...FAILED, ci: null, mergedAt: NOW },
+      }).confirm("item-1", { runId: "run-2" }),
+    ).toEqual({ ok: false, reason: "not_confirmable" });
+  });
+
+  test("answers not_confirmable when there is no record of the merge", () => {
+    expect(
+      setUp({ item: WAITING }).confirm("item-1", { runId: "run-2" }),
+    ).toEqual({ ok: false, reason: "not_confirmable" });
   });
 });

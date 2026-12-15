@@ -1438,22 +1438,35 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 
 ### マージの後の見張りの間隔と長さ
 
-- マージを取り込んだ PR を見張る長さは、7日である
+- 見張る間隔は、1分である
   - 流れは、[pipeline.md](./pipeline.md) の「マージの後の見張り」にある
-  - CI の結果は、マージの数分から数十分の後に出る
-  - 流し直しや、遅れて始まるチェックも、1週間あれば出そろう
-  - 長くすると、決まらないままの PR を、読み続ける
-  - 値の SSOT は `src/server/domain/post-merge.ts` の `POST_MERGE_WATCH_WINDOW_MS` である
-- 見張る間隔は、1時間である
-  - 結果が数分から数十分で決まるので、PR の見張り（5分）ほど短くしなくてよい
-  - 1回に読むのは、リポジトリごとに1回の問い合わせである
+  - 項目は、マージのコミットの CI が決まるまで完了にならないので、PR の見張り（5分）より短くする
+  - CI が数分で終わるリポジトリでは、決まってから1分以内に、項目が完了になる
+  - 待つ項目がなければ、保存先を読むだけで、GitHub には問い合わせない
+  - 待つ項目がある間の問い合わせは、リポジトリごとに、1分に1回である
   - 値の SSOT は `src/server/main.ts` の `POST_MERGE_INTERVAL_MS` である
-- チェックが付かないコミットを、CI がないとみなすまでは、24時間である
+- チェックが付かないコミットを、CI がないとみなすまでは、10分である
   - マージを取り込んだ時刻から数える
-  - CI は、マージの直後には、まだ始まっていないことがある
-  - 7日の最後の回を狙う方式にしない
-    - 間隔のずれで、最後の回を逃すことがあるため
+  - コミットへの push で始まる CI は、数秒から数分で、チェックが付く
+  - 長くすると、CI のないリポジトリの項目を、完了にせずに待たせる
+  - 短くすると、まだ始まっていない CI を、ないものとみなす
   - 値の SSOT は `src/server/domain/post-merge.ts` の `POST_MERGE_CI_NONE_AFTER_MS` である
+- CI が終わらないとき、人に知らせるまでは、3時間である
+  - マージを取り込んだ時刻から数える
+  - 長い CI も、3時間あれば終わる
+  - 過ぎても終わらないのは、止まっているか、読めていないかである
+  - 知らせた後も、見張りは続ける
+    - 終われば、項目は完了になる
+  - 値の SSOT は、次の定数である
+    - `src/server/domain/post-merge.ts` の
+      `POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS`
+- 見張る長さの上限は、持たない
+  - 結果が決まらない項目は、人が完了にするまで、待つ状態に残る
+  - 長く待つ項目は、3時間の後は人の出番として現れるので、気づかれないまま積み上がらない
+- 待つ状態の項目は、実行の枠も、確認待ちの上限（「PR の確認待ちの上限」）も使わない
+  - PR は、もうマージされていて、人にしてもらうことがないため
+  - MCP の入口から足した、終わっていない項目の上限（20件）には、数える
+    - 終わっていない項目だからである
 - 1回の問い合わせで引くコミットは、50件までである
   - 超えたら、50件ずつに分けて、続けて問い合わせる
   - 値の SSOT は `src/server/infrastructure/gh/gh-merge-checks.ts` の `SHA_CHUNK` である
@@ -1797,7 +1810,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 
 - ファクトリーは、人の出番になるものを、状態の API（`GET /api/factory`）の `attention` で返す
   - 人が何かをしないと進まないものが、ほとんどである
-  - 例外は、元の Issue の変化（`issue_changed`）と、マージの後の問題（`post_merge_problem`）である
+  - 例外は、元の Issue の変化（`issue_changed`）である
     - 何も止まっていないが、人は気づく必要がある
   - 画面は、これを元にブラウザの通知を出す
     - 画面の決まりは [docs/ui/principles.md](../ui/principles.md) の「通知」にある
@@ -1811,23 +1824,23 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 
 ### 人の出番になるもの
 
-| 種類                       | 当たるとき                                                                                        | `key`                                  |
-| -------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `start_blocked`            | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった               | `idle:<理由>`                          |
-| `review_backlog`           | PR の確認待ちと入力待ちと、要件と設計の確認待ちが合わせて上限に達して、着手を控えている           | `idle:review_backlog`                  |
-| `decision_needed`          | CI のファイルの変更か、要件か設計の門で一時停止した項目が、人の承認を待っている                   | `paused:<実行の ID>`                   |
-| `input_needed`             | 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている                                  | `input:<止まりの ID>`                  |
-| `repeated_failure`         | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                         | `failures:<新しい実行の ID>`           |
-| `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                     | `change_request:<実行の ID>`           |
-| `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である             | `change_request:<実行の ID>`           |
-| `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である | `change_request:<実行の ID>`           |
-| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと衝突の自動の解消を、上限のために止めている             | `comment_intake:<実行の ID>`           |
-| `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                | `reply_held:<実行の ID>`               |
-| `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
-| `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |
-| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）    | `review_reported:<実行の ID>`          |
-| `post_merge_problem`       | マージした PR の、マージの後の CI が失敗して、確認済みにしていない                                | `post_merge:<実行の ID>:<問題>`        |
-| `issue_changed`            | 終わっていない項目の、元の Issue の変化を、確認済みにしていない                                   | `issue_changed:<項目の ID>:<起点>`     |
+| 種類                       | 当たるとき                                                                                           | `key`                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `start_blocked`            | 最後の着手の前の確かめが、この Mac の前で誰かが何かをしないと解けない理由で止まった                  | `idle:<理由>`                          |
+| `review_backlog`           | PR の確認待ちと入力待ちと、要件と設計の確認待ちが合わせて上限に達して、着手を控えている              | `idle:review_backlog`                  |
+| `decision_needed`          | CI のファイルの変更か、要件か設計の門で一時停止した項目が、人の承認を待っている                      | `paused:<実行の ID>`                   |
+| `input_needed`             | 作業が行き詰まって、入力待ちになった項目が、人の答えを待っている                                     | `input:<止まりの ID>`                  |
+| `repeated_failure`         | 直近に終わった2回の実行が、同じ失敗の種類で続けて失敗した                                            | `failures:<新しい実行の ID>`           |
+| `change_request_failed`    | PR の確認待ちの項目の、最新の実行が、失敗した修正の実行である                                        | `change_request:<実行の ID>`           |
+| `change_request_answered`  | PR の確認待ちの項目の、最新の実行が、すべての中身に答えただけで終えた修正の実行である                | `change_request:<実行の ID>`           |
+| `change_request_declined`  | PR の確認待ちの項目の、最新の実行が、直さないと決めた中身がある、答えだけで終えた修正の実行である    | `change_request:<実行の ID>`           |
+| `comment_intake_paused`    | PR の確認待ちの項目の、コメントの受け取りと衝突の自動の解消を、上限のために止めている                | `comment_intake:<実行の ID>`           |
+| `reply_held`               | PR の確認待ちの項目の、最新の修正の実行の、GitHub への返信のうち、止めたものがある                   | `reply_held:<実行の ID>`               |
+| `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                            | `pull_request_conflicting:<実行の ID>` |
+| `investigation_reported`   | 調査の項目が、確認待ちである                                                                         | `investigation_reported:<実行の ID>`   |
+| `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）       | `review_reported:<実行の ID>`          |
+| `post_merge_problem`       | マージした PR の項目が、マージのコミットの CI の失敗か、終わらないことのために、人の判断を待っている | `post_merge:<実行の ID>:<問題>`        |
+| `issue_changed`            | 終わっていない項目の、元の Issue の変化を、確認済みにしていない                                      | `issue_changed:<項目の ID>:<起点>`     |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
   - 着手しない理由は、自動進行が切れていれば `auto_run_off` になる
@@ -2017,25 +2030,32 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 待っているかの決め方は、[pipeline.md](./pipeline.md) の「指摘ごとの状態と、人の出番」にある
   - 結果の文は、通知にも、状態の API にも、MCP の入口にも出さない
 
-- `post_merge_problem` の対象は、次の3つを満たす実行である
-  - マージのコミットを持つ、PR を作った実行である
-  - マージの後の CI の結果が `failed` である
-    - 見つけ方は、[pipeline.md](./pipeline.md) の「マージの後の見張り」にある
-    - 成功、CI がないこと、まだ決まっていないことは、知らせない
-  - 確認済みにしていない
-    - 印は、`runs.post_merge_seen_at` である
-- `post_merge_problem` は、1つの実行に1件である
+- `post_merge_problem` の対象は、状態がマージ後の CI 待ち（`merge_checking`）の項目で、次のどちらかを満たすものである
+  - マージのコミットの CI の結果が `failed` である
+    - 失敗は、決まった結果で、後から変えない
+  - 結果が決まらないまま、マージを取り込んでから3時間が過ぎている
+    - 長さは、`POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS` である
+    - 時刻は、状態の履歴の、理由 `pr_merged` の行のものである
+  - 待っている間と、成功か CI がないと決まった項目は、知らせない
+    - 成功と CI がないは、決まった時点で、項目が完了になる
+  - 見つけ方は、[pipeline.md](./pipeline.md) の「マージの後の見張り」にある
+- `post_merge_problem` は、1つの項目に1件である
   - 題は、起きたことを言う
-    - 例は、「マージの後の CI が失敗しました」である
-  - 完了の項目の PR が対象で、項目が完了でも現れる
+    - `ci_failed` は、「マージの後の CI が失敗しました」である
+    - `ci_pending` は、「マージの後の CI が終わっていません」である
   - 削除の印がある項目は、現れない
   - 並びは、`issue_changed` の前に置く
-- `post_merge_problem` は、確認済みにするまで、現れ続ける
-  - 画面の「確認済みにする」か、`afkctl mark-merge-seen` で、現れなくなる
-  - 確認済みの印は、CI の失敗を書くときに外す（`recordCi` の `failed`）
+- `post_merge_problem` は、項目が完了になるまで、現れ続ける
+  - 画面の「完了にする」か、`afkctl confirm` で、人が完了にする
+  - 終わらなかった CI が成功すれば、ファクトリーが完了にする
+  - 確認済みにする操作は、ない
+    - 完了になることが、決着である
 - `post_merge_problem` の `key` は、PR を作った実行の ID と、起きた問題で決める
-  - 問題は、`ci_failed` である
+  - 問題は、`ci_failed` か `ci_pending` である
   - 問題が同じ間は、`key` が変わらず、通知し直さない
+  - 終わらなかった CI が後で失敗すると、問題が変わるので、`key` も変わる
+    - 通知は、もう一度出る
+    - 画面が、現れなくなったことを見ていなくても、通知する
 - `post_merge_problem` には、次の2つだけを添える
   - 項目の名前
   - 起きた問題（`problem`）

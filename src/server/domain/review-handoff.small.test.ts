@@ -179,7 +179,7 @@ describe("judgeHandoffFromRecords", () => {
       "post_discarded",
     ],
     ["a post that was held", { post: "held" }, "post_held"],
-    ...(["done", "canceled", "failed"] as const).map(
+    ...(["merge_checking", "done", "canceled", "failed"] as const).map(
       (status): [string, Partial<HandoffRecordFacts>, HandoffRefusal] => [
         `an item that ended as ${status}`,
         {

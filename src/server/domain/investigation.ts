@@ -1,3 +1,4 @@
+import type { PostMergeProblem } from "@/server/domain/post-merge";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   capCount,
@@ -254,7 +255,7 @@ export function unstructuredInvestigationReport(
   return undefined;
 }
 
-/** `judgeConfirm` が見る、項目と最新の実行。 */
+/** `judgeConfirm` が見る、項目と最新の実行と、マージの後の問題。 */
 type ConfirmInput = {
   readonly item: {
     readonly kind: WorkItemKind;
@@ -270,14 +271,16 @@ type ConfirmInput = {
         readonly prNumber: number | null;
       }
     | undefined;
+  /** マージのコミットの CI を待つ項目の、人に知らせる問題(`postMergeProblemOf`)。ない項目は null。 */
+  readonly postMergeProblem: PostMergeProblem | null;
 };
 
 /**
- * 確認待ちの調査かレビューを、今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
+ * 項目を、人が今、完了にしてよいなら、完了にする実行(最新の実行)の ID を返す。
  *
- * 次のすべてを満たすときだけ、完了にしてよい。
- * - 調査かレビューの流れの項目で、確認待ちである
- * - 最新の実行が成功で、その流れの報告(調査は調査報告、レビューはレビュー報告)を持ち、PR を持たない
+ * 次のどちらかを満たすときだけ、完了にしてよい。
+ * - 調査かレビューの流れの項目で、確認待ちである。最新の実行が成功で、その流れの報告(調査は調査報告、レビューはレビュー報告)を持ち、PR を持たない
+ * - 実装の流れの項目で、マージのコミットの CI を待っていて、人に知らせる問題(CI の失敗か、終わらないまま長さが過ぎた)がある。PR を作った最新の実行がある
  *
  * 画面が「完了にする」を出すかと、画面が送る実行の ID に使う。
  *
@@ -286,6 +289,13 @@ type ConfirmInput = {
  */
 export function confirmableRunId(input: ConfirmInput): string | undefined {
   const { item, latestRun } = input;
+  if (flowOf(item.kind) === "implementation") {
+    return item.status === "merge_checking" &&
+      input.postMergeProblem !== null &&
+      latestRun !== undefined
+      ? latestRun.id
+      : undefined;
+  }
   if (
     !leavesResultText(item.kind) ||
     item.status !== "reported" ||
@@ -307,7 +317,7 @@ export function confirmableRunId(input: ConfirmInput): string | undefined {
  * 満たしたうえで、人が見た実行が最新の実行と違えば `run_changed`。
  * やり直した後の新しい結果を、古い画面が、読まないまま完了にしないため。
  *
- * @param input 項目の種別と状態、最新の実行、人が見た実行の ID。
+ * @param input 項目の種別と状態、最新の実行、マージの後の問題、人が見た実行の ID。
  * @returns 完了にしてよければ、完了にする実行の ID。よくなければ理由。
  */
 export function judgeConfirm(

@@ -4,7 +4,6 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { createAcknowledgeIssueChanges } from "@/server/application/acknowledge-issue-changes";
-import { createAcknowledgePostMergeProblem } from "@/server/application/acknowledge-post-merge-problem";
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
@@ -355,14 +354,10 @@ beforeEach(() => {
     confirmWorkItem: createConfirmWorkItem({
       workItems: repository,
       runs: runRepository,
+      postMerge: createSqlitePostMergeWatchStore(db),
       clock: systemClock,
     }),
     requestReviewPost: async () => ({ ok: true }),
-    acknowledgePostMergeProblem: createAcknowledgePostMergeProblem({
-      workItems: repository,
-      store: createSqlitePostMergeWatchStore(db),
-      clock: systemClock,
-    }),
     acknowledgeIssueChanges: createAcknowledgeIssueChanges({
       workItems: repository,
       issues: createSqliteIssueIntakeStore(db, () => {}),
@@ -377,6 +372,7 @@ beforeEach(() => {
     }),
     listWorkItems: createListWorkItems({
       postMerge: createSqlitePostMergeWatchStore(db),
+      clock: systemClock,
       findingFixes,
       repository,
       runs: runRepository,
@@ -388,7 +384,6 @@ beforeEach(() => {
       issues: createSqliteIssueIntakeStore(db, () => {}),
     }),
     listFinishedWorkItems: createListFinishedWorkItems({
-      postMerge: createSqlitePostMergeWatchStore(db),
       repository,
       runs: runRepository,
     }),
@@ -896,7 +891,7 @@ describe("assembled API", () => {
             changeRequestQueued: false,
             pullRequestConflicting: false,
             issueChanged: false,
-            postMergeProblem: false,
+            postMergeProblem: null,
             inputState: null,
             findingFixWait: null,
           },

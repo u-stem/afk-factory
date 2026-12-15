@@ -62,7 +62,7 @@ describe("judgeFixRereviewFromRecords", () => {
     ).toEqual({ kind: "refuse", reason: "review_superseded" });
   });
 
-  test.each(["done", "canceled", "failed"] as const)(
+  test.each(["merge_checking", "done", "canceled", "failed"] as const)(
     "refuses when the origin item is %s",
     (originStatus) => {
       expect(judgeFixRereviewFromRecords(facts({ originStatus }))).toEqual({

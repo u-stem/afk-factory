@@ -889,24 +889,42 @@ const REPORTED_REVIEW = { kind: "review", status: "reported" } as const;
 
 describe("confirmableRunId", () => {
   test("returns the id of the latest run of a reported investigation", () => {
-    expect(confirmableRunId({ item: REPORTED, latestRun: RUN })).toBe("run-2");
+    expect(
+      confirmableRunId({
+        item: REPORTED,
+        latestRun: RUN,
+        postMergeProblem: null,
+      }),
+    ).toBe("run-2");
   });
 
   test("returns the id of the latest run of a reported review", () => {
     expect(
-      confirmableRunId({ item: REPORTED_REVIEW, latestRun: REVIEW_RUN }),
+      confirmableRunId({
+        item: REPORTED_REVIEW,
+        latestRun: REVIEW_RUN,
+        postMergeProblem: null,
+      }),
     ).toBe("run-2");
   });
 
   test("returns nothing for a review whose run carries only an investigation report", () => {
     expect(
-      confirmableRunId({ item: REPORTED_REVIEW, latestRun: RUN }),
+      confirmableRunId({
+        item: REPORTED_REVIEW,
+        latestRun: RUN,
+        postMergeProblem: null,
+      }),
     ).toBeUndefined();
   });
 
   test("returns nothing for an investigation whose run carries only a review report", () => {
     expect(
-      confirmableRunId({ item: REPORTED, latestRun: REVIEW_RUN }),
+      confirmableRunId({
+        item: REPORTED,
+        latestRun: REVIEW_RUN,
+        postMergeProblem: null,
+      }),
     ).toBeUndefined();
   });
 
@@ -926,20 +944,75 @@ describe("confirmableRunId", () => {
     ["a run without a report", REPORTED, { ...RUN, report: null }],
     ["a run with a pull request", REPORTED, { ...RUN, prNumber: 3 }],
   ] as const)("returns nothing for %s", (_name, item, latestRun) => {
-    expect(confirmableRunId({ item, latestRun })).toBeUndefined();
+    expect(
+      confirmableRunId({ item, latestRun, postMergeProblem: null }),
+    ).toBeUndefined();
+  });
+});
+
+describe("confirmableRunId for an item that waits for the CI after the merge", () => {
+  const WAITING = { kind: "feature", status: "merge_checking" } as const;
+
+  test.each(["ci_failed", "ci_pending"] as const)(
+    "returns the id of the latest run when the problem is %s",
+    (postMergeProblem) => {
+      expect(
+        confirmableRunId({ item: WAITING, latestRun: RUN, postMergeProblem }),
+      ).toBe("run-2");
+    },
+  );
+
+  test("returns nothing while the item only waits", () => {
+    expect(
+      confirmableRunId({
+        item: WAITING,
+        latestRun: RUN,
+        postMergeProblem: null,
+      }),
+    ).toBeUndefined();
+  });
+
+  test("returns nothing for an item without a run", () => {
+    expect(
+      confirmableRunId({
+        item: WAITING,
+        latestRun: undefined,
+        postMergeProblem: "ci_failed",
+      }),
+    ).toBeUndefined();
+  });
+
+  test("returns nothing for an implementation item that is not waiting for the CI", () => {
+    expect(
+      confirmableRunId({
+        item: { kind: "feature", status: "in_review" },
+        latestRun: RUN,
+        postMergeProblem: "ci_failed",
+      }),
+    ).toBeUndefined();
   });
 });
 
 describe("judgeConfirm", () => {
   test("accepts the run that the person saw", () => {
     expect(
-      judgeConfirm({ item: REPORTED, latestRun: RUN, seenRunId: "run-2" }),
+      judgeConfirm({
+        item: REPORTED,
+        latestRun: RUN,
+        postMergeProblem: null,
+        seenRunId: "run-2",
+      }),
     ).toEqual({ ok: true, runId: "run-2" });
   });
 
   test("refuses a run that is not the latest one", () => {
     expect(
-      judgeConfirm({ item: REPORTED, latestRun: RUN, seenRunId: "run-1" }),
+      judgeConfirm({
+        item: REPORTED,
+        latestRun: RUN,
+        postMergeProblem: null,
+        seenRunId: "run-1",
+      }),
     ).toEqual({ ok: false, reason: "run_changed" });
   });
 
@@ -948,6 +1021,7 @@ describe("judgeConfirm", () => {
       judgeConfirm({
         item: { kind: "investigation", status: "todo" },
         latestRun: RUN,
+        postMergeProblem: null,
         seenRunId: "run-1",
       }),
     ).toEqual({ ok: false, reason: "not_confirmable" });

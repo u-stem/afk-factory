@@ -25,7 +25,11 @@ import {
   USAGE_THRESHOLD_WAIT_TEXT,
 } from "@/shared/idle-status";
 import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
-import { POST_MERGE_ROW_TEXT } from "@/shared/post-merge-text";
+import {
+  postMergeBandText,
+  type PostMergeProblemText,
+  postMergeTitle,
+} from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
 import {
@@ -510,6 +514,14 @@ export type CancelReasonField = {
 };
 
 /**
+ * マージのコミットの CI を待つ項目の、人に知らせる問題。一覧の行と詳細が持つ。
+ * `ci_failed` は CI の失敗、`ci_pending` は終わらないまま長さが過ぎたこと。待っている間と、待つ項目でない項目は、null か省く。
+ */
+export type PostMergeProblemField = {
+  readonly postMergeProblem?: PostMergeProblemText | null | undefined;
+};
+
+/**
  * 入力待ちから「変更不要で完了にする」で完了にした項目の、理由の文。
  * 詳細の知らせの帯(`doneReasonText`)と、`afkctl show` の「状態」の下に出す。
  */
@@ -751,7 +763,8 @@ export function stallReasonText(
     WorkItemSummary,
     "status" | "run" | "startBlocker" | "inputState"
   > &
-    CancelReasonField,
+    CancelReasonField &
+    PostMergeProblemField,
   now: number,
   timeZone?: string,
   surface: "row" | "band" = "row",
@@ -791,6 +804,11 @@ export function stallReasonText(
         case undefined:
           return undefined;
       }
+    // マージのコミットの CI が失敗したか、終わらないときは、人が決める。帯には、人がすることまで書く。待っている間は、進まない理由ではない。
+    case "merge_checking":
+      return item.postMergeProblem == null
+        ? undefined
+        : postMergeBandText(item.postMergeProblem);
     case "running":
     case "in_review":
     case "reported":
@@ -816,7 +834,8 @@ export function stallBandTextOf(
     WorkItemSummary,
     "status" | "run" | "startBlocker" | "changeRequestQueued" | "inputState"
   > &
-    CancelReasonField & {
+    CancelReasonField &
+    PostMergeProblemField & {
       readonly changeRequestWait?: ChangeRequestWait | undefined;
     },
   now: number,
@@ -848,7 +867,8 @@ export function hasStallReason(
     | "changeRequestQueued"
     | "pullRequestConflicting"
     | "inputState"
-  >,
+  > &
+    PostMergeProblemField,
 ): boolean {
   return (
     stallBandTextOf(item, 0) !== undefined ||
@@ -921,10 +941,9 @@ export type RowNote = (
  * 一覧の行の、タイトルの下に付け足すものを決める。
  *
  * 元の Issue が変わった項目(`issueChanged`)には、状態によらず、その文(`ISSUE_CHANGED_ROW_TEXT`)を最後に続ける。
- * マージの後に問題が起きた項目(`postMergeProblem`)にも、同じく、その文(`POST_MERGE_ROW_TEXT`)を続ける。完了の項目にも付く。
- * 両方あれば、元の Issue の文の後に、マージの後の文を、「 · 」で続ける。
  * ほかに付け足す文がなければ、その文だけを付け足す。ほかの文は、1つだけ出す決まりだが、この文は並べて出す。
  * 項目の状態とは別の事実で、ほかの文を隠さず、ほかの文にも隠されないため。
+ * マージのコミットの CI を待つ項目は、PR の番号(GitHub で CI を確かめに行ける近道)を出し、その後ろに、人に知らせる問題(`postMergeProblem`)の文を添える。
  *
  * @param item 行の作業項目。実行を始めていない修正依頼があるかと、PR が衝突しているかは、確認待ちの行の文に使う。
  *   `issueChanged` は、元の Issue に、確認済みにしていない変化があるか。省くと、変化はないとする。
@@ -944,27 +963,21 @@ export function rowNoteOf(
     | "pullRequestConflicting"
     | "inputState"
   > &
-    CancelReasonField & {
+    CancelReasonField &
+    PostMergeProblemField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
       readonly issueChanged?: boolean | undefined;
-      readonly postMergeProblem?: boolean | undefined;
     },
   fixLimit: number | undefined,
   now: number,
   timeZone?: string,
 ): RowNote | undefined {
   const note = stateRowNoteOf(item, fixLimit, now, timeZone);
-  const trailing = [
-    item.issueChanged === true ? ISSUE_CHANGED_ROW_TEXT : undefined,
-    item.postMergeProblem === true ? POST_MERGE_ROW_TEXT : undefined,
-  ]
-    .filter((text) => text !== undefined)
-    .join(" · ");
-  if (trailing === "") return note;
+  if (item.issueChanged !== true) return note;
   return note === undefined
-    ? { kind: "text", text: trailing }
-    : { ...note, trailing };
+    ? { kind: "text", text: ISSUE_CHANGED_ROW_TEXT }
+    : { ...note, trailing: ISSUE_CHANGED_ROW_TEXT };
 }
 
 // 項目の状態から決める、タイトルの下に付け足すもの。元の Issue の変化と、マージの後の問題は含めない(`rowNoteOf`)。
@@ -978,7 +991,8 @@ function stateRowNoteOf(
     | "pullRequestConflicting"
     | "inputState"
   > &
-    CancelReasonField & {
+    CancelReasonField &
+    PostMergeProblemField & {
       readonly kind?: WorkItemKind;
       readonly findingFixWait?: FindingFixWait | null | undefined;
     },
@@ -1006,6 +1020,20 @@ function stateRowNoteOf(
       text: `PR #${run.prNumber}`,
       url: run.prUrl,
       ...(after === undefined ? {} : { after }),
+    };
+  }
+  // マージのコミットの CI を待つ行にも、PR を付ける。CI が失敗したか終わらないときに、GitHub へ行ける近道になる。待っている間も、同じ形にする。
+  if (item.status === "merge_checking") {
+    if (run === null || run.prNumber === null || run.prUrl === null) {
+      return undefined;
+    }
+    return {
+      kind: "pull_request",
+      text: `PR #${run.prNumber}`,
+      url: run.prUrl,
+      ...(item.postMergeProblem == null
+        ? {}
+        : { after: postMergeTitle(item.postMergeProblem) }),
     };
   }
   // 調査とレビューの確認待ちの行にも、人の出番の理由を付ける。PR の確認待ちの行と同じ形にするため。結果は、詳細の結果のタブで読む。

@@ -179,6 +179,7 @@ export function locksPlacement(
     case "on_hold":
     case "failed":
     case "reported":
+    case "merge_checking":
     case "done":
       return false;
   }

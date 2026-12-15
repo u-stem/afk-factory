@@ -197,7 +197,7 @@ export function summary(
     changeRequestQueued: false,
     pullRequestConflicting: false,
     issueChanged: false,
-    postMergeProblem: false,
+    postMergeProblem: null,
     inputState: null,
     findingFixWait: null,
     ...overrides,

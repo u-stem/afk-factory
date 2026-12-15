@@ -51,6 +51,7 @@ export const STATUS_LABELS = {
   awaiting_input: "入力待ち",
   in_review: "確認待ち",
   reported: "確認待ち",
+  merge_checking: "マージ後の CI 待ち",
   done: "完了",
   canceled: "中止",
   failed: "失敗",

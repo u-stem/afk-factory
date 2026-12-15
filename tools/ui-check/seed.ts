@@ -298,6 +298,9 @@ export const ISSUE_STOP_ITEMS = {
  * - `running`: store-admin で、エージェントが止められるまで動き続ける
  * - `conflict`: store-web で PR まで進み、PR が既定のブランチと衝突していると書かれる。状況のタブの知らせの「衝突の解消を頼む」を撮る。
  *   ほかの項目の番号を動かさないよう、最後に足す。最後に、衝突の解消を頼み、枠が空かないので並んだまま残る(頼んだ後の画面を撮る)
+ * - `postMergeWaiting`、`postMergeFailed`: store-web で PR まで進み、流し方が、マージしたものとして答えさせる。
+ *   前者は、マージのコミットのチェックが終わらず、「マージ後の CI 待ち」のまま残る。後者は、チェックが失敗し、要対応の知らせと「完了にする」が出る。
+ *   `merged` は、チェックが通って完了になる。ほかの項目の番号を動かさないよう、最後に足す(`checksRepeat` の次)
  * - `investigationLong`: 調査の項目。調査内容が上限を超える報告を返し、ファクトリーが切って、確認待ちで終わる(省いたことを伝える一行を撮る)
  * - `investigationBroken`: 調査の項目。報告に使える文がなく、報告で失敗する(状況のタブの、失敗した調査の回を撮る)
  * - `investigation`、`investigationPlain`、`investigationDone`: 調査の項目。コードを変えず、PR も作らずに、確認待ちで終わる(`investigation-fixtures.ts` の報告を返す)。
@@ -376,6 +379,20 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "期間は、30 日、90 日、1 年から選べるようにする。",
+  },
+  postMergeWaiting: {
+    title: "商品の詳細に、サイズの表を足す",
+    kind: "feature",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "サイズごとの寸法を、表で見せる。",
+  },
+  postMergeFailed: {
+    title: "カートの合計を、割引のあとの額で出す",
+    kind: "bug",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: "割引のクーポンを使うと、合計が割引の前の額になる。",
   },
   prePrReviewed: {
     title: "商品の一覧を、価格の順に並べ替えられるようにする",

@@ -577,6 +577,96 @@ describe("rowNoteOf", () => {
   });
 });
 
+describe("rowNoteOf for an item that waits for the CI after the merge", () => {
+  const MERGED = {
+    ...RUN,
+    result: "succeeded" as const,
+    prNumber: 34,
+    prUrl: "https://github.com/example/repo/pull/34",
+  };
+
+  test("shows the pull request while the item only waits", () => {
+    expect(
+      rowNoteOf(item("merge_checking", { run: MERGED }), 2, NOW_MS),
+    ).toEqual({
+      kind: "pull_request",
+      text: "PR #34",
+      url: "https://github.com/example/repo/pull/34",
+    });
+  });
+
+  test.each([
+    ["ci_failed", "マージの後の CI が失敗しました"],
+    ["ci_pending", "マージの後の CI が終わっていません"],
+  ] as const)(
+    "follows the pull request with the problem %s",
+    (postMergeProblem, text) => {
+      expect(
+        rowNoteOf(
+          { ...item("merge_checking", { run: MERGED }), postMergeProblem },
+          2,
+          NOW_MS,
+        ),
+      ).toMatchObject({ kind: "pull_request", after: text });
+    },
+  );
+
+  test("adds nothing without a pull request", () => {
+    expect(rowNoteOf(item("merge_checking"), 2, NOW_MS)).toBeUndefined();
+  });
+
+  test("adds nothing without the address of the pull request", () => {
+    expect(
+      rowNoteOf(
+        item("merge_checking", { run: { ...MERGED, prUrl: null } }),
+        2,
+        NOW_MS,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("stallBandTextOf for an item that waits for the CI after the merge", () => {
+  test.each([
+    [
+      "ci_failed",
+      "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。",
+    ],
+    [
+      "ci_pending",
+      "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
+    ],
+  ] as const)(
+    "tells what to do for the problem %s",
+    (postMergeProblem, text) => {
+      expect(
+        stallBandTextOf(
+          { ...item("merge_checking"), postMergeProblem },
+          NOW_MS,
+        ),
+      ).toBe(text);
+    },
+  );
+
+  test("tells nothing while the item only waits", () => {
+    expect(
+      stallBandTextOf(
+        { ...item("merge_checking"), postMergeProblem: null },
+        NOW_MS,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("makes the item one that has a reason not to go on while a person has to decide", () => {
+    expect(
+      hasStallReason({
+        ...item("merge_checking"),
+        postMergeProblem: "ci_failed",
+      }),
+    ).toBe(true);
+  });
+});
+
 describe("rowNoteOf for an item whose Issue changed", () => {
   const PULL_REQUEST = {
     ...RUN,
@@ -589,41 +679,6 @@ describe("rowNoteOf for an item whose Issue changed", () => {
     expect(
       rowNoteOf({ ...item("todo"), issueChanged: true }, 2, NOW_MS),
     ).toEqual({ kind: "text", text: "元の Issue が変わりました" });
-  });
-
-  test("says that a problem came after the merge of a finished item", () => {
-    expect(
-      rowNoteOf({ ...item("done"), postMergeProblem: true }, 2, NOW_MS),
-    ).toEqual({ kind: "text", text: "マージの後に問題が起きました" });
-  });
-
-  test("follows the other sentence with the problem after the merge", () => {
-    expect(
-      rowNoteOf(
-        { ...item("in_review", { run: PULL_REQUEST }), postMergeProblem: true },
-        2,
-        NOW_MS,
-      ),
-    ).toMatchObject({ trailing: "マージの後に問題が起きました" });
-  });
-
-  test("tells the change of the Issue before the problem after the merge", () => {
-    expect(
-      rowNoteOf(
-        { ...item("todo"), issueChanged: true, postMergeProblem: true },
-        2,
-        NOW_MS,
-      ),
-    ).toEqual({
-      kind: "text",
-      text: "元の Issue が変わりました · マージの後に問題が起きました",
-    });
-  });
-
-  test("adds nothing when the problem after the merge is seen", () => {
-    expect(
-      rowNoteOf({ ...item("done"), postMergeProblem: false }, 2, NOW_MS),
-    ).toBeUndefined();
   });
 
   test("adds nothing when the Issue did not change", () => {

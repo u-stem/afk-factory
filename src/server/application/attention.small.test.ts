@@ -1068,7 +1068,6 @@ describe("a problem after the merge of a pull request", () => {
     runId: "run-1",
     workItemId: "item-1",
     problem: "ci_failed",
-    seen: false,
   } as const;
 
   test("lists the item with its title and the problem", () => {
@@ -1080,6 +1079,16 @@ describe("a problem after the merge of a pull request", () => {
         title: "Title of item-1",
         problem: "ci_failed",
       },
+    ]);
+  });
+
+  test("changes the key when a CI that did not finish fails, so it notifies again", () => {
+    const pending = attentionOf({
+      mergeProblems: [{ ...PROBLEM, problem: "ci_pending" }],
+    });
+
+    expect(pending.map((entry) => entry.key)).toEqual([
+      "post_merge:run-1:ci_pending",
     ]);
   });
 
@@ -1097,7 +1106,7 @@ describe("a problem after the merge of a pull request", () => {
     expect(attentionOf({ mergeProblems: [PROBLEM], items: [] })).toEqual([]);
   });
 
-  test("carries only the item and the problem, not the text of a commit", () => {
+  test("carries only the item and the problem, not the log of the CI", () => {
     const [entry] = attentionOf({ mergeProblems: [PROBLEM] });
 
     expect(Object.keys(entry ?? {}).sort()).toEqual([
