@@ -55,6 +55,16 @@ export const DECISION_PAUSE_TEXTS = {
 } as const;
 
 /**
+ * 人の判断を待つ一時停止を、人が承認した後の文。承認した後は、人がすることがない。
+ *
+ * 承認は、「再開」を押した時刻を書く(承認と同じトランザクション)が、人が再開を押すのではない。
+ * 実行の枠が空けば、ファクトリーが自分で続きを始める。
+ * 一覧の行、詳細の帯、`afkctl` が、同じ文を使う(`pauseText`)。
+ */
+export const APPROVED_WAITING_TEXT =
+  "承認しました。実行の枠が空いたら続きを進めます";
+
+/**
  * 一時停止の理由が、人の判断を待つものかを答える。
  *
  * サーバーの `isDecisionPauseReason`(src/server/domain/run.ts)と同じ答えである。キーは `DECISION_PAUSE_TEXTS` と同じで、テストが確かめる。

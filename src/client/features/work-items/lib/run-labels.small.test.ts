@@ -86,13 +86,18 @@ describe("pausedRunHint", () => {
     ["ci_files_changed"],
     ["requirements_review"],
     ["design_review"],
-    ["user"],
   ])(
-    "tells that the run goes on once resumed after a resume was asked for (%s)",
+    "tells that the run goes on by itself when a slot is free after the approval (%s)",
     (pauseReason) => {
       expect(pausedRunHint({ pauseReason, resumeRequested: true })).toBe(
-        "再開するとこの回の続きから進めます。",
+        "実行の枠が空いたらこの回の続きから進めます。",
       );
     },
   );
+
+  test("tells that the run goes on once resumed after a person pressed resume", () => {
+    expect(pausedRunHint({ pauseReason: "user", resumeRequested: true })).toBe(
+      "再開するとこの回の続きから進めます。",
+    );
+  });
 });

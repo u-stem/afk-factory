@@ -28,7 +28,12 @@ import { ISSUE_CHANGED_ROW_TEXT } from "@/shared/issue-change-text";
 import { POST_MERGE_ROW_TEXT } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_ROW_TEXT } from "@/shared/pull-request-conflict-text";
 import type { ChangeRequestWait } from "@/shared/request-entry-text";
-import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import {
+  APPROVED_WAITING_TEXT,
+  DECISION_PAUSE_TEXTS,
+  FAILURE_TEXTS,
+  isDecisionPauseReason,
+} from "@/shared/run-failure-text";
 
 /** 実行の段階の表示名。 */
 export const PHASE_LABELS = {
@@ -407,6 +412,8 @@ type PauseFields = Pick<
  * 一時停止の理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 「再開」を押した後は、理由の代わりに、再開を待っていることを出す。
+ * 人の判断を待つ一時停止(`isDecisionPauseReason`)は、人が承認すると「再開」を押した時刻が書かれるが、人が再開を押すのではない。
+ * 再開とは呼ばず、承認したことと、実行の枠が空いたら続きを進めることを出す(`APPROVED_WAITING_TEXT`)。
  * ただし、要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
  * 再開とは呼ばず、書き直しを待っていることを出す。
  * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
@@ -430,7 +437,11 @@ export function pauseText(
   ) {
     return PAUSE_LABELS[run.pauseReason];
   }
-  if (run.resumeRequested) return "再開を待っています";
+  if (run.resumeRequested) {
+    return isDecisionPauseReason(run.pauseReason)
+      ? APPROVED_WAITING_TEXT
+      : "再開を待っています";
+  }
   if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];
   return run.resumesAt === null

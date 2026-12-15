@@ -770,6 +770,21 @@ describe("rowNoteOf for paused items", () => {
       "再開を待っています",
     ],
     [
+      "an approval of requirements, which a person does not follow with a resume",
+      { pauseReason: "requirements_review", resumeRequested: true },
+      "承認しました。実行の枠が空いたら続きを進めます",
+    ],
+    [
+      "an approval of a design, which a person does not follow with a resume",
+      { pauseReason: "design_review", resumeRequested: true },
+      "承認しました。実行の枠が空いたら続きを進めます",
+    ],
+    [
+      "an approval of changes to the workflow files, which a person does not follow with a resume",
+      { pauseReason: "ci_files_changed", resumeRequested: true },
+      "承認しました。実行の枠が空いたら続きを進めます",
+    ],
+    [
       "a redo of a design that waits to start, though it has the mark of a resume",
       { pauseReason: "design_redo", resumeRequested: true },
       "設計の書き直しを待っています",
