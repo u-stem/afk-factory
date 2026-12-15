@@ -349,7 +349,7 @@ export function createGetFactory(deps: {
   // 既定のブランチと衝突している、確認待ちの項目の PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
-  // `listInReview` は確認待ちの項目だけを返す。印は5分おきにしか外れないので、確認待ちを離れた項目を、ここで外す。
+  // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
   function conflictingPullRequests(
     automatedIdle: ReturnType<typeof automatedWorkIdle>,
   ) {

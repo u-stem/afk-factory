@@ -58,6 +58,7 @@
   - `src/client/features/factory/lib/live-polling.ts` の `REVIEW_POLLING_INTERVAL_MS`
 - 長い間隔にするのは、PR の確認待ちの状態が、サーバーが PR を取り込むときだけ変わるため
   - 取り込みの間隔は、`PULL_REQUEST_INTERVAL_MS`（`src/server/main.ts`）である
+    - 1分で、`REVIEW_POLLING_INTERVAL_MS` と同じである
 - PR の確認待ちだけが理由のときは、画面に出ているほかの状態も、長い間隔の分だけ古いことがある
   - MCP や CLI で足された項目の表示も、同じである
 - 人が操作したときは、周期を待たずに、すぐ読み直す
