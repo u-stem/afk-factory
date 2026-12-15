@@ -293,6 +293,10 @@ describe("reviewReportPrompt", () => {
     );
   });
 
+  test("does not ask the summary to say that the code was not run, which the factory adds", () => {
+    expect(report()).not.toContain("動かさなかったときは、そのことです");
+  });
+
   test("forbids the summary to list the files and the sections that were read", () => {
     expect(report()).toContain("読んだファイルや節を、並べないでください。");
   });
@@ -311,7 +315,7 @@ describe("reviewReportPrompt", () => {
 
   test("asks a re-review for one line per previous finding in the summary, as an exception", () => {
     expect(report()).toContain(
-      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、のどれかです。この行は、上の「書き写さない」の例外です。",
+      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「書き写さない」の例外です。",
     );
   });
 
@@ -341,7 +345,7 @@ describe("reviewReportPrompt", () => {
 
   test("asks to write the labels in prose as GitHub shows them", () => {
     expect(report()).toContain(
-      "GitHub に出る形の `MUST`、`IMO`、`NITS`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
+      "大文字の `MUST`、`IMO`、`NITS`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
     );
   });
 

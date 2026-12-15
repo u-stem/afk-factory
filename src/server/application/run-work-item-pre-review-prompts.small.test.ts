@@ -148,6 +148,10 @@ describe("preReviewReportPrompt", () => {
     expect(preReviewReportPrompt(false)).toContain("変更全体への指摘");
   });
 
+  test("does not mention GitHub, to which a pre-review never writes", () => {
+    expect(preReviewReportPrompt(false, true)).not.toContain("GitHub");
+  });
+
   test("does not tell the rules for the text that is posted to GitHub", () => {
     expect(preReviewReportPrompt(false)).not.toContain("GitHub に、Markdown");
   });
@@ -186,7 +190,7 @@ describe("preReviewPrompt with criteria", () => {
 
   test("tells to remember a criterion that could not be checked as not checked", () => {
     expect(withCriteria()).toContain(
-      "確かめられなかった条件は、確かめていないこととして覚えておいてください。",
+      "確かめられなかった条件は、確かめられなかったと分かるように覚えておいてください。",
     );
   });
 
@@ -225,19 +229,38 @@ describe("preReviewPrompt with criteria", () => {
 describe("preReviewReportPrompt with criteria", () => {
   test("asks for the result of every criterion in the summary", () => {
     expect(preReviewReportPrompt(false, true)).toContain(
-      "`summary` に、条件ごとに、満たしている、満たしていない、確かめられなかった、のどれかを、1行ずつ書いてください。",
+      "結論の後に、条件ごとに1行ずつ、満たしている、満たしていない、確かめられなかった、のどれかを書いてください。",
     );
   });
 
   test("says that the result of every criterion is an exception to the rule of the summary", () => {
     expect(preReviewReportPrompt(false, true)).toContain(
-      "概要の決まりの例外として、`summary` に、条件ごとに",
+      "この行は、上の「書き写さない」と「確かめていないことは、書かないでください」の例外です。",
     );
   });
 
-  test("asks to put an unmet criterion in a must finding and an unchecked one in unverified", () => {
+  test("puts the line of the criteria under the rules of the summary, before the findings", () => {
+    const lines = preReviewReportPrompt(false, true).split("\n");
+    const at = (needle: string) =>
+      lines.findIndex((line) => line.includes(needle));
+
+    expect([
+      at(
+        "確かめていないことは、書かないでください。`unverified` に書きます。",
+      ) < at("受け入れ条件を渡したので"),
+      at("受け入れ条件を渡したので") < at("`findings`(指摘)"),
+    ]).toEqual([true, true]);
+  });
+
+  test("asks to write an unchecked criterion in the summary only, not again in unverified", () => {
     expect(preReviewReportPrompt(false, true)).toContain(
-      "満たしていない条件は `must` の指摘に、確かめられなかった条件は `unverified` にも書いてください。",
+      "確かめられなかった条件は、この行にだけ書き、`unverified` には書かないでください。",
+    );
+  });
+
+  test("asks to write an unmet criterion as a must finding", () => {
+    expect(preReviewReportPrompt(false, true)).toContain(
+      "満たしていない条件は、`must` の指摘として書いてください。",
     );
   });
 
