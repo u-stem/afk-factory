@@ -9,7 +9,7 @@ import {
 } from "@/shared/flow-pattern";
 
 /** 門の、画面での名前。門は、人が確かめるまで、次の工程に進まない所である。 */
-const GATE_LABEL = "人の承認";
+export const GATE_LABEL = "人の承認";
 
 /**
  * パターンの流れの1つ。
@@ -70,13 +70,4 @@ export function flowStepsOf(
     }),
   );
   return [...inRun, ...afterRun];
-}
-
-/**
- * 流れを、読み上げる1つの文字列にする。名前を「、」でつなぐ。
- *
- * @param steps 流れ(`flowStepsOf`)。
- */
-export function flowTextOf(steps: readonly FlowStep[]): string {
-  return steps.map((step) => step.label).join("、");
 }

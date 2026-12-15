@@ -237,7 +237,7 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
     - `requirements_first`（要件を書かせる）
     - `design_first`（設計を書かせる）
     - `requirements_design_first`（要件と設計を書かせる）
-    - 画面の「実装の前に」のチェックボックスの組み合わせが、この4つに当たります
+    - 画面の「流れ」のチェックボックスの組み合わせが、この4つに当たります
     - 画面の名前では書けません
   - 選べるのは、種別が `feature`、`bug`、`chore` のときだけです
     - 省くと、`implementation` になります

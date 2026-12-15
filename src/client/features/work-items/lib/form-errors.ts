@@ -20,14 +20,14 @@ export type ErrorField =
   | "description";
 
 // 画面の上から並べた欄。選べる種別は、リポジトリで決まるので、原因のプロダクトとリポジトリを、結果の種別より上に置く。
-// パターンは、種別の下に置く。原因の項目は、種別が不具合のときだけ出る欄なので、パターンの下に置く。
+// 原因の項目は、種別が不具合のときだけ出る欄で、種別の下に置く。流れ(パターン)は、右の欄の最後に置く。入力の欄を先にし、下の行が情報の一覧を、後にするため。
 const FIELD_ORDER = [
   "title",
   "productId",
   "repository",
   "kind",
-  "pattern",
   "causedBy",
+  "pattern",
   "description",
 ] as const satisfies readonly ErrorField[];
 

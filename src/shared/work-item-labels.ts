@@ -16,7 +16,7 @@ export const KIND_LABELS = {
 } as const satisfies Record<WorkItemKind, string>;
 
 /**
- * 「実装の前に」の選びの、チェックボックスの名前。文書ごとに、書かせるものを言う。
+ * 「流れ」の欄の、チェックボックスの名前。文書ごとに、書かせるものを言う。
  * 並べる順は、文書の並び(`GATE_DOCUMENT_NAMES`)である。
  */
 export const PRE_IMPLEMENTATION_LABELS = {
@@ -80,7 +80,13 @@ export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
 );
 
 /**
- * 入力の欄の見出し。画面の追加と編集の欄、`afkctl` の入力の誤りの文が、同じ言葉を使う。
+ * 追加と編集のダイアログの、流れの欄の見出し。欄は、実装の前に書かせる文書の選びを含む、流れ全体を見せる。
+ * 詳細の属性と `afkctl` は、選びの結果(書かせる文書)だけを言うので、別の言葉(`FIELD_LABELS.pattern`)を使う。
+ */
+export const FLOW_FIELD_LABEL = "流れ";
+
+/**
+ * 入力の欄の見出し。`afkctl` の入力の誤りの文と、詳細の属性の見出しが使う。画面の追加と編集の欄も同じ言葉を使うが、パターンの欄だけは、流れ全体を見せるので、`FLOW_FIELD_LABEL` を使う。
  * 鍵は、API が誤りで返す欄の名前である。
  */
 export const FIELD_LABELS = {

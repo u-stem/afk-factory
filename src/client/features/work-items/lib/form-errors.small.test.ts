@@ -81,6 +81,21 @@ describe("firstErrorField", () => {
 
     expect(firstErrorField(errors)).toBe("repository");
   });
+
+  test("puts the cause below the kind", () => {
+    const errors = errorsWith({ fields: { causedBy: "x", kind: "x" } });
+    expect(firstErrorField(errors)).toBe("kind");
+  });
+
+  test("puts the cause above the flow", () => {
+    const errors = errorsWith({ fields: { pattern: "x", causedBy: "x" } });
+    expect(firstErrorField(errors)).toBe("causedBy");
+  });
+
+  test("puts the flow above the description", () => {
+    const errors = errorsWith({ fields: { description: "x", pattern: "x" } });
+    expect(firstErrorField(errors)).toBe("pattern");
+  });
 });
 
 describe("saveFailureMessage", () => {

@@ -174,8 +174,8 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// 追加のダイアログの「実装の前に」の、チェックボックスを入れる。名前を押して入れ、流れの線が替わるのが終わるまで待つ。
-async function checkBeforeImplementation(
+// 追加のダイアログの「流れ」の、チェックボックスを入れる。名前を押して入れ、人の承認の出入りが終わるまで待つ。
+async function checkFlowChoices(
   view: Bun.WebView,
   labels: readonly string[],
 ): Promise<void> {
@@ -635,15 +635,15 @@ export async function performOpener(
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");
-      await checkBeforeImplementation(view, ["設計を書く"]);
+      await checkFlowChoices(view, ["設計を書く"]);
       return;
     case "add-pattern-requirements":
       await openAddDialog(view, "acme/store-web");
-      await checkBeforeImplementation(view, ["要件を決める"]);
+      await checkFlowChoices(view, ["要件を決める"]);
       return;
     case "add-pattern-both":
       await openAddDialog(view, "acme/store-web");
-      await checkBeforeImplementation(view, ["要件を決める", "設計を書く"]);
+      await checkFlowChoices(view, ["要件を決める", "設計を書く"]);
       return;
     case "pre-pr-review-open":
       await openPrePrReview(view);

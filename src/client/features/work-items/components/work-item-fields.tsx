@@ -10,9 +10,8 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { CausePicker } from "@/client/features/work-items/components/cause-picker";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
+import { FlowList } from "@/client/features/work-items/components/flow-list";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
-import { PatternFlow } from "@/client/features/work-items/components/pattern-flow";
-import { PatternPicker } from "@/client/features/work-items/components/pattern-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
 import type { DescriptionTabs } from "@/client/features/work-items/hooks/use-description-tabs";
@@ -28,10 +27,7 @@ import {
   showsCauseField,
 } from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
-import {
-  shownPatternOf,
-  showsPatternField,
-} from "@/client/features/work-items/lib/work-item-pattern";
+import { showsPatternField } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   repositoriesOf,
@@ -41,7 +37,7 @@ import { isComposing } from "@/client/lib/keyboard";
 import type { TextPart } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 import type { FlowPattern } from "@/shared/flow-pattern";
-import { FIELD_LABELS } from "@/shared/work-item-labels";
+import { FIELD_LABELS, FLOW_FIELD_LABEL } from "@/shared/work-item-labels";
 
 // 広い幅の2つの欄。左は書く幅を保ち、右は種別の選択欄が折り返さずに収まる幅にする。
 // 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
@@ -58,13 +54,14 @@ const DESCRIPTION_AREA =
 const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
 
 /**
- * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、パターン、原因の項目、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因の項目、流れ(パターン)、説明と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
  * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明、右にそれ以外の欄を置く。
  * 並びの順(Tab の順、エラーのある最初の欄へ移す順)は、どの幅でも、上の順のままにする。欄の置き場は、格子の置き場(`col-start`、`row-start`)で決め、並べ替えない。
  * 種別が、説明の欄を使う前に決まっている必要があるため。選べる種別はリポジトリで決まり、説明の初めの文は、種別で替わる。
  * 説明の欄がないとき(`questionLockedNote` があるとき)は、左の欄が空になるので、使う側が `twoPane` を false にして、狭い幅と同じ1列にする。
  * 原因の項目は、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
+ * 流れの欄は、右の欄の最後に置く。下の行が、ファクトリーだけで進む段階の情報なので、低い画面で下にはみ出すのは、入力の欄でなく、その行になる。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
  * 原因の項目は、不具合の種別を選んでいるとき、または原因の項目の欄にエラーがあるときだけ出す。
@@ -154,7 +151,6 @@ export function WorkItemFields({
     kindLabel: `${id}-kind`,
     kindNote: `${id}-kind-note`,
     patternLabel: `${id}-pattern`,
-    patternFlow: `${id}-pattern-flow`,
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
@@ -189,13 +185,6 @@ export function WorkItemFields({
   const showsPattern =
     (showsPatternField(values.kind) && !patternLocked) ||
     errors.fields.pattern !== undefined;
-  // 流れは、選べるパターンが2つ以上の種別にだけ出す。描くかと、選ぶ欄の説明に結ぶかは、この1つの値で決める。
-  const showsFlow = showsPatternField(values.kind);
-  // パターンの欄は、流れを選ぶ欄の説明として結ぶ。エラーの文とは、両方を結ぶ。
-  const patternDescribedBy =
-    [showsFlow ? ids.patternFlow : undefined, describedBy("pattern")]
-      .filter((value) => value !== undefined)
-      .join(" ") || undefined;
   const showsCause =
     showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
 
@@ -251,7 +240,7 @@ export function WorkItemFields({
         />
       </div>
 
-      {/* 右の欄。プロダクトから原因の項目までを、この1つの箱に入れ、並びの順を保つ。 */}
+      {/* 右の欄。プロダクトから流れまでを、この1つの箱に入れ、並びの順を保つ。 */}
       {/* 狭い幅では、各欄が持つ上の隙間(pt-6)で、タイトルの下に続く。広い幅では、最初の欄の上の隙間を打ち消し、タイトルの上端と揃える。 */}
       <div className={cn(twoPane && SIDE_AREA)}>
         {/* プロダクトの欄は、高さごと出し入れする。 */}
@@ -355,43 +344,6 @@ export function WorkItemFields({
             id={ids.error("kind")}
             message={errors.fields.kind}
           />
-          {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
-          {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
-          <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
-            <div className="pt-6">
-              <div className="grid gap-2">
-                <span
-                  id={ids.patternLabel}
-                  className="text-sm leading-none font-medium"
-                >
-                  {FIELD_LABELS.pattern}
-                </span>
-                <PatternPicker
-                  ref={(group) => {
-                    elements.pattern = group;
-                  }}
-                  kind={values.kind}
-                  value={values.pattern}
-                  onChange={onPatternChange}
-                  labelledBy={ids.patternLabel}
-                  describedBy={patternDescribedBy}
-                  invalid={errors.fields.pattern !== undefined}
-                />
-                {showsFlow && (
-                  <PatternFlow
-                    kind={values.kind}
-                    pattern={shownPatternOf(values.kind, values.pattern)}
-                    id={ids.patternFlow}
-                  />
-                )}
-              </div>
-              <FieldError
-                key={session}
-                id={ids.error("pattern")}
-                message={errors.fields.pattern}
-              />
-            </div>
-          </BelowFieldReveal>
           {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
           {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
           <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
@@ -418,6 +370,36 @@ export function WorkItemFields({
                 key={session}
                 id={ids.error("causedBy")}
                 message={errors.fields.causedBy}
+              />
+            </div>
+          </BelowFieldReveal>
+          {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
+          {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
+          <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
+            <div className="pt-6">
+              <div className="grid gap-2">
+                <span
+                  id={ids.patternLabel}
+                  className="text-sm leading-none font-medium"
+                >
+                  {FLOW_FIELD_LABEL}
+                </span>
+                <FlowList
+                  ref={(group) => {
+                    elements.pattern = group;
+                  }}
+                  kind={values.kind}
+                  value={values.pattern}
+                  onChange={onPatternChange}
+                  labelledBy={ids.patternLabel}
+                  describedBy={describedBy("pattern")}
+                  invalid={errors.fields.pattern !== undefined}
+                />
+              </div>
+              <FieldError
+                key={session}
+                id={ids.error("pattern")}
+                message={errors.fields.pattern}
               />
             </div>
           </BelowFieldReveal>

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import type { ErrorField } from "@/client/features/work-items/lib/form-errors";
+import { focusPatternField } from "@/client/features/work-items/lib/pattern-focus";
 
 /** フォーカスを移す先の要素。ダイアログの部品が、描画のたびに ref で登録する。 */
 export type FormElements = {
@@ -38,9 +39,7 @@ function focusField(field: ErrorField, elements: FormElements) {
         ?.focus();
       return;
     case "pattern":
-      elements.pattern
-        ?.querySelector<HTMLElement>('[role="checkbox"]')
-        ?.focus();
+      focusPatternField(elements.pattern);
       return;
     case "productId":
       elements.product?.focus();
@@ -61,7 +60,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  * 作業項目の入力の欄の要素を持ち、欄へフォーカスを移す。追加と編集のフォームが使う。
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
- *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ、パターンでは最初のチェックボックスへ移す。
+ *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ、パターンでは最初のチェックボックスへ(なければ欄の箱へ)移す。
  *   プロダクトとリポジトリと原因の項目では選択欄の引き金へ移す。
  */
 export function useFormElements() {
