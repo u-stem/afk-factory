@@ -3,8 +3,13 @@ import { describe, expect, test } from "bun:test";
 import type { Run } from "@/client/features/work-items/api/work-items-api";
 import {
   approvedTextOf,
+  designConflictMessage,
   designGateOf,
 } from "@/client/features/work-items/lib/design-review";
+import {
+  DESIGN_APPROVAL_STALE_MESSAGE,
+  DESIGN_APPROVAL_WORKTREE_MISSING_MESSAGE,
+} from "@/client/features/work-items/lib/design-review-text";
 
 const DESIGN: NonNullable<Run["design"]> = {
   summary: "Add a search box",
@@ -74,5 +79,33 @@ describe("approvedTextOf", () => {
 
   test("says nothing for a design that nobody approved", () => {
     expect(approvedTextOf({ approvedAt: null }, NOW)).toBeUndefined();
+  });
+});
+
+describe("designConflictMessage", () => {
+  const shown = DESIGN.digest;
+
+  test("says that the folder is missing when the same design still waits", () => {
+    expect(designConflictMessage(shown, [waiting()])).toBe(
+      DESIGN_APPROVAL_WORKTREE_MISSING_MESSAGE,
+    );
+  });
+
+  test("tells to check again when another design waits now", () => {
+    const next = waiting({ design: { ...DESIGN, digest: "e".repeat(64) } });
+
+    expect(designConflictMessage(shown, [next])).toBe(
+      DESIGN_APPROVAL_STALE_MESSAGE,
+    );
+  });
+
+  test("says nothing when the run already moved on", () => {
+    expect(
+      designConflictMessage(shown, [waiting({ resumeRequested: true })]),
+    ).toBeUndefined();
+  });
+
+  test("says nothing when the item is gone", () => {
+    expect(designConflictMessage(shown, undefined)).toBeUndefined();
   });
 });

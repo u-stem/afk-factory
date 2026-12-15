@@ -2,8 +2,11 @@ import { useRouter } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
-import { approveDesign } from "@/client/features/work-items/api/work-items-api";
-import { DESIGN_APPROVAL_STALE_MESSAGE } from "@/client/features/work-items/lib/design-review-text";
+import {
+  approveDesign,
+  fetchRuns,
+} from "@/client/features/work-items/api/work-items-api";
+import { designConflictMessage } from "@/client/features/work-items/lib/design-review";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
@@ -21,7 +24,8 @@ function nextFrame(): Promise<void> {
  *
  * 成功したら読み直す。トーストは出さない。知らせの帯が「再開を待っています」に替わり、節が消えることで伝わるため。
  * 押したボタンは節ごと消えるので、フォーカスが行き場を失っていれば、本文の見出しへ移す。
- * 断られたとき(409)は、読み直してから、エラーのトーストで知らせる(`DESIGN_APPROVAL_STALE_MESSAGE`)。見せた設計が替わったか、もう進んでいる。
+ * 断られたとき(409)は、実行の一覧を読み直して、文を決める(`designConflictMessage`)。
+ * もう進んでいれば、文を出さずに画面を読み直す。見せた設計が替わっていたか、作業のフォルダがなければ、読み直してからエラーのトーストで知らせる。
  * 項目か実行がもうなければ(404)、文を出さずに読み直す。通信かサーバーの失敗は、接続の失敗のトーストで知らせる。
  * 読み直しで節が消えるときは、送っている表示を、消え終わるまで残す。消える途中で表示が戻るちらつきを避けるため。
  * 続けて押されても、1回だけ送る。
@@ -59,8 +63,17 @@ export function useDesignApproval(
       if (result.ok || result.reason === "not_found") {
         await reload();
       } else if (result.reason === "stale") {
+        // 読み直せなかったときは、文を決められないので、接続の失敗として知らせる。
+        const reread = await fetchRuns(itemId).then(
+          (runs) => ({ runs }),
+          () => undefined,
+        );
         await reload();
-        notifyError(DESIGN_APPROVAL_STALE_MESSAGE);
+        const message =
+          reread === undefined
+            ? connectionFailureMessage("network")
+            : designConflictMessage(digest, reread.runs);
+        if (message !== undefined) notifyError(message);
       } else {
         notifyError(connectionFailureMessage(result.reason));
       }
