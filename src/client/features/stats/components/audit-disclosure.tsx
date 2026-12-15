@@ -15,24 +15,27 @@ import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
  * @param props.open 開いているか。
  * @param props.bodyId 開く先の要素の `id`。`aria-controls` が指す。
  * @param props.onToggle 押したときに呼ぶ。
+ * `data-*` の属性は、ボタンへそのまま渡す。
  */
 export function DisclosureButton({
   label,
   open,
   bodyId,
   onToggle,
+  ...rest
 }: {
   label: string;
   open: boolean;
   bodyId: string;
   onToggle: () => void;
-}) {
+} & Record<`data-${string}`, string | undefined>) {
   return (
     <button
       type="button"
       aria-expanded={open}
       aria-controls={bodyId}
       onClick={onToggle}
+      {...rest}
       className="-ml-2 flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <m.span

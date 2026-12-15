@@ -3,14 +3,18 @@ import { describe, expect, test } from "bun:test";
 import {
   auditCountGroup,
   auditEmptyText,
+  auditTabModel,
   dismissedHeading,
   dismissedText,
   evidenceLines,
+  findMovedProposal,
+  focusTargetAfterMove,
   proposalFacts,
   proposalGroups,
   pullRequestUrl,
   TREATMENT_FAILURE_TEXT,
   treatmentChangeHandler,
+  treatmentTone,
 } from "@/client/features/stats/lib/audit-view";
 import type { AuditProposal, AuditProposals } from "@/shared/api-types";
 
@@ -202,15 +206,16 @@ describe("evidenceLines", () => {
 
   test("names the pull request and where it is", () => {
     expect(evidenceLines(proposal(), NOW, TIME_ZONE)[0]?.pullRequest).toEqual({
+      kind: "link",
       text: "acme/web#7",
       url: "https://github.com/acme/web/pull/7",
     });
   });
 
   test("gives no pull request when the run is gone", () => {
-    expect(
-      evidenceLines(proposal(), NOW, TIME_ZONE)[1]?.pullRequest,
-    ).toBeNull();
+    expect(evidenceLines(proposal(), NOW, TIME_ZONE)[1]?.pullRequest).toEqual({
+      kind: "none",
+    });
   });
 
   test("writes the weight, the target and the time of the finding", () => {
@@ -244,7 +249,7 @@ describe("evidenceLines", () => {
         NOW,
         TIME_ZONE,
       )[0]?.pullRequest,
-    ).toEqual({ text: "unknown", url: undefined });
+    ).toEqual({ kind: "text", text: "unknown" });
   });
 });
 
@@ -282,5 +287,213 @@ describe("the sentences about the treatment", () => {
 
   test("counts the dismissed proposals in the heading of their group", () => {
     expect(dismissedHeading(3)).toBe("見送った案 3 件");
+  });
+});
+
+describe("treatmentTone", () => {
+  test("mutes the title of a dismissed proposal", () => {
+    expect(treatmentTone("dismissed").titleMuted).toBe(true);
+  });
+
+  test.each(["open", "accepted"] as const)(
+    "keeps the title of a %s proposal in the normal color",
+    (treatment) => {
+      expect(treatmentTone(treatment).titleMuted).toBe(false);
+    },
+  );
+
+  test("makes the word of an accepted proposal bold", () => {
+    expect(treatmentTone("accepted").selectBold).toBe(true);
+  });
+
+  test.each(["open", "dismissed"] as const)(
+    "keeps the word of a %s proposal normal",
+    (treatment) => {
+      expect(treatmentTone(treatment).selectBold).toBe(false);
+    },
+  );
+});
+
+describe("auditTabModel", () => {
+  function report(proposals: AuditProposal[], total = 5): AuditProposals {
+    return { audits: audits({ total }), proposals };
+  }
+
+  test("puts the counts of the audits first", () => {
+    expect(
+      auditTabModel({ report: report([proposal()]), enabled: true }).counts,
+    ).toEqual(auditCountGroup(audits()));
+  });
+
+  test("has no empty text while there are proposals", () => {
+    expect(
+      auditTabModel({ report: report([proposal()]), enabled: true }).emptyText,
+    ).toBeUndefined();
+  });
+
+  test("has the empty text when there is no proposal", () => {
+    expect(auditTabModel({ report: report([]), enabled: true }).emptyText).toBe(
+      "この期間に、監査が挙げた改善の案はありません。",
+    );
+  });
+
+  test("tells that the setting is off when nothing was audited", () => {
+    expect(
+      auditTabModel({ report: report([], 0), enabled: false }).emptyText,
+    ).toBe("マージした PR の監査が切になっています。");
+  });
+
+  test("splits the live proposals from the dismissed ones", () => {
+    const model = auditTabModel({
+      report: report([
+        proposal({ number: 1 }),
+        proposal({ number: 2, treatment: "dismissed" }),
+      ]),
+      enabled: true,
+    });
+
+    expect([
+      model.live.map((item) => item.number),
+      model.dismissed.map((item) => item.number),
+    ]).toEqual([[1], [2]]);
+  });
+
+  test("shows the list and a line between it and the dismissed group", () => {
+    const model = auditTabModel({
+      report: report([
+        proposal({ number: 1 }),
+        proposal({ number: 2, treatment: "dismissed" }),
+      ]),
+      enabled: true,
+    });
+
+    expect([model.showLive, model.separated]).toEqual([true, true]);
+  });
+
+  test("shows no list and no line when every proposal is dismissed", () => {
+    const model = auditTabModel({
+      report: report([proposal({ treatment: "dismissed" })]),
+      enabled: true,
+    });
+
+    expect([model.showLive, model.separated]).toEqual([false, false]);
+  });
+
+  test("counts the dismissed proposals in the heading of their group", () => {
+    expect(
+      auditTabModel({
+        report: report([
+          proposal({ number: 1, treatment: "dismissed" }),
+          proposal({ number: 2, treatment: "dismissed" }),
+        ]),
+        enabled: true,
+      }).dismissedHeading,
+    ).toBe("見送った案 2 件");
+  });
+
+  test("has no group when nothing is dismissed", () => {
+    expect(
+      auditTabModel({ report: report([proposal()]), enabled: true })
+        .dismissedHeading,
+    ).toBeNull();
+  });
+});
+
+describe("focusTargetAfterMove", () => {
+  test("goes to the next row of the section the row left", () => {
+    expect(
+      focusTargetAfterMove({
+        before: [1, 2, 3],
+        moved: 2,
+        hasDismissedGroup: true,
+      }),
+    ).toEqual({ kind: "row", number: 3 });
+  });
+
+  test("goes to the previous row when the row was the last one", () => {
+    expect(
+      focusTargetAfterMove({
+        before: [1, 2, 3],
+        moved: 3,
+        hasDismissedGroup: true,
+      }),
+    ).toEqual({ kind: "row", number: 2 });
+  });
+
+  test("goes to the first of the rest when the row was the first one", () => {
+    expect(
+      focusTargetAfterMove({
+        before: [1, 2],
+        moved: 1,
+        hasDismissedGroup: true,
+      }),
+    ).toEqual({ kind: "row", number: 2 });
+  });
+
+  test("goes to the heading of the dismissed group when no row is left", () => {
+    expect(
+      focusTargetAfterMove({ before: [4], moved: 4, hasDismissedGroup: true }),
+    ).toEqual({ kind: "dismissed-heading" });
+  });
+
+  test("goes to the row itself when the dismissed group is gone and no row is left", () => {
+    expect(
+      focusTargetAfterMove({
+        before: [4],
+        moved: 4,
+        hasDismissedGroup: false,
+      }),
+    ).toEqual({ kind: "row", number: 4 });
+  });
+});
+
+describe("findMovedProposal", () => {
+  test("finds a proposal that was dismissed", () => {
+    expect(
+      findMovedProposal(
+        [proposal({ number: 1 }), proposal({ number: 2 })],
+        [
+          proposal({ number: 1 }),
+          proposal({ number: 2, treatment: "dismissed" }),
+        ],
+      ),
+    ).toEqual({ moved: 2, left: [1, 2] });
+  });
+
+  test("finds a proposal that was chosen again from the dismissed group", () => {
+    expect(
+      findMovedProposal(
+        [
+          proposal({ number: 1 }),
+          proposal({ number: 2, treatment: "dismissed" }),
+        ],
+        [proposal({ number: 1 }), proposal({ number: 2 })],
+      ),
+    ).toEqual({ moved: 2, left: [2] });
+  });
+
+  test("finds nothing when a proposal only changed between the live treatments", () => {
+    expect(
+      findMovedProposal(
+        [proposal({ number: 1 })],
+        [proposal({ number: 1, treatment: "accepted" })],
+      ),
+    ).toBeUndefined();
+  });
+
+  test("finds nothing when a proposal left the period", () => {
+    expect(findMovedProposal([proposal({ number: 1 })], [])).toBeUndefined();
+  });
+
+  test("finds the first when several moved", () => {
+    expect(
+      findMovedProposal(
+        [proposal({ number: 1 }), proposal({ number: 2 })],
+        [
+          proposal({ number: 1, treatment: "dismissed" }),
+          proposal({ number: 2, treatment: "dismissed" }),
+        ],
+      )?.moved,
+    ).toBe(1);
   });
 });

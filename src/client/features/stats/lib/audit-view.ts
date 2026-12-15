@@ -120,15 +120,32 @@ export function pullRequestUrl(ref: string): string | undefined {
   return `https://github.com/${match[1]}/pull/${match[2]}`;
 }
 
+/**
+ * 見直した PR の表し方。
+ *
+ * - `none`: PR を作った実行が消えていて、PR を示せない
+ * - `text`: 表記(`owner/name#N`)の形が読めないので、文字だけで出す
+ * - `link`: GitHub のページへのリンクで出す
+ */
+export type PullRequestView =
+  | { readonly kind: "none" }
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "link"; readonly text: string; readonly url: string };
+
+function pullRequestView(ref: string | null): PullRequestView {
+  if (ref === null) return { kind: "none" };
+  const url = pullRequestUrl(ref);
+  return url === undefined
+    ? { kind: "text", text: ref }
+    : { kind: "link", text: ref, url };
+}
+
 /** 案の根拠の1行。案を挙げた監査1つにつき1行。 */
 export type EvidenceLine = {
   /** 監査の項目。`id` は詳細へ移るのに使い、`text` は押せる文字である。 */
   readonly audit: { readonly id: string; readonly text: string };
-  /** 見直した PR。PR を作った実行が消えていれば null。`url` は形が読めないときだけ undefined。 */
-  readonly pullRequest: {
-    readonly text: string;
-    readonly url: string | undefined;
-  } | null;
+  /** 見直した PR の表し方。 */
+  readonly pullRequest: PullRequestView;
   /** その監査が、この案に当てた指摘のうち、いちばん重いもの。名前を添えた文字(`重さ 中`)。 */
   readonly severity: string;
   /** 同じ指摘の、直す所。名前を添えた文字(`直す所 両方`)。 */
@@ -153,10 +170,7 @@ export function evidenceLines(
 ): readonly EvidenceLine[] {
   return proposal.evidence.map((line) => ({
     audit: { id: line.workItemId, text: `監査 #${line.workItemNumber}` },
-    pullRequest:
-      line.pullRequest === null
-        ? null
-        : { text: line.pullRequest, url: pullRequestUrl(line.pullRequest) },
+    pullRequest: pullRequestView(line.pullRequest),
     severity: `重さ ${AUDIT_SEVERITY_LABELS[line.severity]}`,
     fixTarget: `直す所 ${line.fixTarget}`,
     at: formatDateTime(new Date(line.at), now, timeZone),
@@ -200,4 +214,125 @@ export function dismissedText(number: number): string {
  */
 export function dismissedHeading(count: number): string {
   return `見送った案 ${count} 件`;
+}
+
+/**
+ * 案の行の、扱いに応じた見た目。色では区別しない(docs/ui/principles.md の「色」)。
+ *
+ * @param treatment 案の扱い。
+ * @returns `titleMuted` は題を控えめな色にするか(見送った案)。`selectBold` は選択欄の文字を太くするか(対応する案)。
+ */
+export function treatmentTone(treatment: AuditProposalTreatment): {
+  readonly titleMuted: boolean;
+  readonly selectBold: boolean;
+} {
+  return {
+    titleMuted: treatment === "dismissed",
+    selectBold: treatment === "accepted",
+  };
+}
+
+/** 「監査」のタブの本文の組み立て。部品は、これを並べるだけにする。 */
+export type AuditTabModel = {
+  /** 期間の監査の数。 */
+  readonly counts: DetailGroup;
+  /** 案が1件もないときの文。あれば、一覧の代わりに出す。 */
+  readonly emptyText: string | undefined;
+  /** 未決と対応するの案。サーバーが返した順。 */
+  readonly live: readonly AuditProposal[];
+  /** 見送った案。サーバーが返した順。 */
+  readonly dismissed: readonly AuditProposal[];
+  /** 未決と対応するの案の一覧を出すか。 */
+  readonly showLive: boolean;
+  /** 見送った案の区画の見出し。見送った案がなければ null(区画を出さない)。 */
+  readonly dismissedHeading: string | null;
+  /** 一覧と、見送った案の区画の間に、区切りの線を出すか。 */
+  readonly separated: boolean;
+};
+
+/**
+ * 「監査」のタブの本文を組み立てる。
+ *
+ * @param input `report` は期間の監査の数と案。`enabled` は設定の「マージした PR の監査」が入か。
+ */
+export function auditTabModel(input: {
+  readonly report: AuditProposals;
+  readonly enabled: boolean;
+}): AuditTabModel {
+  const { report, enabled } = input;
+  const groups = proposalGroups(report.proposals);
+  return {
+    counts: auditCountGroup(report.audits),
+    emptyText:
+      report.proposals.length === 0
+        ? auditEmptyText({ enabled, auditTotal: report.audits.total })
+        : undefined,
+    live: groups.live,
+    dismissed: groups.dismissed,
+    showLive: groups.live.length > 0,
+    dismissedHeading:
+      groups.dismissed.length === 0
+        ? null
+        : dismissedHeading(groups.dismissed.length),
+    separated: groups.live.length > 0,
+  };
+}
+
+/** 行が別の区画へ移った後に、フォーカスを移す先。 */
+export type FocusTarget =
+  | { readonly kind: "row"; readonly number: number }
+  | { readonly kind: "dismissed-heading" };
+
+/**
+ * 行が別の区画へ移った後の、フォーカスの移し先を決める。
+ *
+ * 行が消えた区画の、次の行の選択欄へ移す。次の行がなければ前の行へ移す。
+ * 区画に行が残らなければ、見送った案の見出しのボタンへ移す。
+ * 見送った案の区画がなくなったとき(最後の見送った案を選び直したとき)は、移った行の選択欄へ移す。
+ *
+ * @param input `before` は行が出た区画の、出る前の案の番号(並びの順)。`moved` は移った案の番号。`hasDismissedGroup` は、移った後に、見送った案の区画があるか。
+ */
+export function focusTargetAfterMove(input: {
+  readonly before: readonly number[];
+  readonly moved: number;
+  readonly hasDismissedGroup: boolean;
+}): FocusTarget {
+  const index = input.before.indexOf(input.moved);
+  const remaining = input.before.filter((number) => number !== input.moved);
+  const next = remaining[index];
+  if (next !== undefined) return { kind: "row", number: next };
+  const previous = remaining[index - 1];
+  if (previous !== undefined) return { kind: "row", number: previous };
+  return input.hasDismissedGroup
+    ? { kind: "dismissed-heading" }
+    : { kind: "row", number: input.moved };
+}
+
+/**
+ * 前と今の案の並びから、別の区画へ移った案を探す。
+ *
+ * @param before 前の読み込みの、案(サーバーが返した順)。
+ * @param after 今の読み込みの、案。
+ * @returns 移った案の番号と、出た区画の、出る前の番号の並び。どの案も移っていなければ undefined。複数移ったときは、先頭の1つ。
+ */
+export function findMovedProposal(
+  before: readonly AuditProposal[],
+  after: readonly AuditProposal[],
+): { readonly moved: number; readonly left: readonly number[] } | undefined {
+  const sectionOf = (proposal: AuditProposal) =>
+    proposal.treatment === "dismissed" ? "dismissed" : "live";
+  const now = new Map(
+    after.map((proposal) => [proposal.number, sectionOf(proposal)]),
+  );
+  const moved = before.find((proposal) => {
+    const section = now.get(proposal.number);
+    return section !== undefined && section !== sectionOf(proposal);
+  });
+  if (moved === undefined) return undefined;
+  return {
+    moved: moved.number,
+    left: before
+      .filter((proposal) => sectionOf(proposal) === sectionOf(moved))
+      .map((proposal) => proposal.number),
+  };
 }

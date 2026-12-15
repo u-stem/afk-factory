@@ -41,19 +41,23 @@ function TreatmentOption({ treatment }: { treatment: AuditProposalTreatment }) {
  *
  * 読み上げの名前は「案 #N の扱い」。案ごとの欄を、番号で見分けるため。
  * 選んだ扱いの見た目は、結果を待たずに替わる(呼ぶ側が値を持つ)。
- * 扱いは、アイコンと文字で示す。対応すると決めた案は、文字を濃くして、一覧の中で見分けられるようにする。
+ * 扱いは、アイコンと文字で示す。対応すると決めた案は、文字を太くして、一覧の中で見分けられるようにする。
+ * `data-audit-treatment` は、行が別の区画へ移った後に、フォーカスを戻す先を見つけるための印である。
  *
  * @param props.number 案の番号。
  * @param props.value 今の扱い。
+ * @param props.bold 文字を太くするか。対応すると決めた案で太くする(`treatmentTone`)。
  * @param props.onChange 扱いを選んだときに呼ぶ。
  */
 export function AuditTreatmentSelect({
   number,
   value,
+  bold,
   onChange,
 }: {
   number: number;
   value: AuditProposalTreatment;
+  bold: boolean;
   onChange: (treatment: AuditProposalTreatment) => void;
 }) {
   return (
@@ -61,10 +65,8 @@ export function AuditTreatmentSelect({
       <SelectTrigger
         size="sm"
         aria-label={`案 #${number} の扱い`}
-        className={cn(
-          "w-[8.5rem] text-[13px]",
-          value === "accepted" && "font-medium",
-        )}
+        data-audit-treatment={number}
+        className={cn("w-[8.5rem] text-[13px]", bold && "font-medium")}
       >
         <SelectValue>
           <TreatmentOption treatment={value} />
