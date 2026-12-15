@@ -388,7 +388,7 @@ describe("createGetFactory", () => {
       inReviewCount: 2,
       pausedCount: 0,
       awaitingInputCount: 0,
-      designReviewCount: 0,
+      gateReviewCount: 0,
       inputQueuedCount: 0,
       configsUnread: false,
       usageBlockingWindow: null,
@@ -430,7 +430,7 @@ describe("createGetFactory", () => {
         kind: "review_backlog",
         inReviewCount: 3,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
     ]);
   });
@@ -448,7 +448,7 @@ describe("createGetFactory", () => {
         kind: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
     ]);
   });
@@ -540,7 +540,7 @@ describe("createGetFactory", () => {
       (await getFactory()).attention.find(
         (entry) => entry.kind === "review_backlog",
       ),
-    ).toMatchObject({ designReviewCount: 1 });
+    ).toMatchObject({ gateReviewCount: 1 });
   });
 
   test("lists a failure that repeats", async () => {
@@ -1613,7 +1613,7 @@ describe("createGetFactory", () => {
     };
     const { getFactory } = setUp({ pausedRuns: [run] });
 
-    expect((await getFactory()).designReviewCount).toBe(1);
+    expect((await getFactory()).gateReviewCount).toBe(1);
   });
 
   test("counts the stops that a person answered and that wait for a slot", async () => {

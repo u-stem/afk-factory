@@ -111,6 +111,17 @@
       - 共有する決まりは `run-work-item-review-prompts.ts` の `reviewReportFieldLines` である
     - 起動の流れの SSOT は `src/server/application/run-work-item-pre-review.ts` である
     - 流れの決まりは、[pipeline.md](./pipeline.md) の「PR 前のレビュー」にある
+  - 要件には、作業項目の変更が満たすべきことを、リポジトリを読んで書くよう頼む
+    - 渡すのは、作業項目のタイトルと説明だけである
+      - タイトルと説明は、データとして伝える
+    - 実装の方法は、書かせない
+    - 書き換えも、コミットも、push も、させない
+    - 読み終えた後に、決まった形の要件を、別の起動で頼む
+    - 頼む文の SSOT は `src/server/application/run-work-item-requirements-prompts.ts` である
+      - 読ませる頼みは `requirementsPrompt`、要件は `requirementsReportPrompt` である
+    - 起動の流れの SSOT は `src/server/application/run-work-item-gate-document.ts` である
+      - 設計と、同じ流れの部品を使う
+    - 流れの決まりは、[pipeline.md](./pipeline.md) の「要件」にある
   - 設計には、作業項目の変更の方針を、リポジトリを読んで書くよう頼む
     - 渡すのは、作業項目のタイトルと説明だけである
       - タイトルと説明は、データとして伝える
@@ -118,8 +129,13 @@
     - 読み終えた後に、決まった形の設計を、別の起動で頼む
     - 頼む文の SSOT は `src/server/application/run-work-item-design-prompts.ts` である
       - 読ませる頼みは `designPrompt`、設計は `designReportPrompt` である
-    - 起動の流れの SSOT は `src/server/application/run-work-item-design.ts` である
+    - 起動の流れの SSOT は `src/server/application/run-work-item-gate-document.ts` である
     - 流れの決まりは、[pipeline.md](./pipeline.md) の「設計」にある
+  - 要件を書いた後の、実装の最初の頼みには、承認した要件を渡す
+    - 受け入れ条件は、この変更が満たすべきことだと伝える
+    - 要件の文は、エージェントが書いたので、データとして区切る
+    - 頼む文の SSOT は `run-work-item-requirements-prompts.ts` の `requirementsPlan` である
+    - 続きの実行の頼みにも、同じく渡す
   - 設計を書いた後の、実装の最初の頼みには、設計を渡す
     - 設計は、従う計画として渡し、外れたときは、最後の文に書かせる
     - 設計の文は、エージェントが書いたので、データとして区切る
@@ -179,7 +195,7 @@
   - 一覧にない組み込みの道具は、使わせない
   - 一覧に入れないのは、作業のフォルダの外の状態を変える道具である
     - 例: クラウドの予定、通知、ほかのセッションへの送信
-  - 設計は、読む道具（`READ_ONLY_TOOLS`）だけで書かせる
+  - 要件と設計は、読む道具（`READ_ONLY_TOOLS`）だけで書かせる
     - 新しいセッションで始め、主のセッションの文脈を持たない
     - ファイルもブランチも変えられず、コマンドも動かせない
     - MCP サーバーとフックは、渡さない
@@ -1213,6 +1229,10 @@
     - 対象が変わり、前のセッションの文脈を持ち越したくないときに使う
     - 前のセッションの ID は捨てる
     - 前のセッションの費用と時間は、役割の合計に残る
+  - 要件（役割 `requirements`）は、いつも新しいセッションで始める
+    - 再開した実行も、同じ役割の前のセッションを続けない
+    - 要件の記録がない間は、要件を初めから書かせ直すため
+    - 上限は、要件の役割の合計に掛ける（[limits.md](./limits.md) の「要件の上限」）
   - 設計（役割 `design`）は、いつも新しいセッションで始める
     - 再開した実行も、同じ役割の前のセッションを続けない
     - 設計の記録がない間は、設計を初めから書かせ直すため

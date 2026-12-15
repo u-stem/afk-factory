@@ -489,8 +489,8 @@ describe("the review before the pull request", () => {
     expect(
       world.prePrReviews
         .rows()
-        .map((review) => [review.outcome, review.forcedByRisk]),
-    ).toEqual([["reviewed", true]]);
+        .map((review) => [review.outcome, review.forcedReason]),
+    ).toEqual([["reviewed", "risk"]]);
   });
 
   test("reviews on the same risk that it records on the run", async () => {
@@ -526,9 +526,9 @@ describe("the review before the pull request", () => {
     await world.run();
 
     expect([
-      world.prePrReviews.rows().map((review) => review.forcedByRisk),
+      world.prePrReviews.rows().map((review) => review.forcedReason),
       world.finished[0]?.risk,
-    ]).toEqual([[true], { tier: "high", reasons: ["ci_files"] }]);
+    ]).toEqual([["risk"], { tier: "high", reasons: ["ci_files"] }]);
   });
 
   test("does not review a change of high risk for an initial setup item", async () => {

@@ -2002,3 +2002,37 @@ describe("0082_map_finding_labels", () => {
     ).toEqual([[null]]);
   });
 });
+
+describe("0105_backfill_pre_pr_review_forced_reason", () => {
+  const FILE = "0105_backfill_pre_pr_review_forced_reason.sql";
+
+  function insertReview(headSha: string, forcedByRisk: number) {
+    db.run(
+      `INSERT INTO pre_pr_reviews (run_id, head_sha, outcome, cost_usd, active_ms, outside_read_count, forced_by_risk, created_at)
+       VALUES ('run-1', ?, 'skipped', 0, 0, 0, ?, 3000)`,
+      [headSha, forcedByRisk],
+    );
+  }
+
+  function forcedReasonOf(headSha: string) {
+    return db
+      .query("SELECT forced_reason FROM pre_pr_reviews WHERE head_sha = ?")
+      .values(headSha);
+  }
+
+  beforeEach(() => {
+    migrateBefore(FILE);
+    db.run("PRAGMA foreign_keys = OFF");
+    insertReview("forced", 1);
+    insertReview("by-setting", 0);
+    runMigration(FILE);
+  });
+
+  test("records the risk as the reason of a review that the risk forced", () => {
+    expect(forcedReasonOf("forced")).toEqual([["risk"]]);
+  });
+
+  test("leaves the reason empty for a review that the setting asked for", () => {
+    expect(forcedReasonOf("by-setting")).toEqual([[null]]);
+  });
+});

@@ -19,7 +19,7 @@ const BACKLOG: AttentionEntry = {
   kind: "review_backlog",
   inReviewCount: 3,
   awaitingInputCount: 0,
-  designReviewCount: 0,
+  gateReviewCount: 0,
 };
 
 type Options = {

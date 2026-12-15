@@ -82,12 +82,16 @@ const RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  requirementsRedo: null,
+  requirementsRedone: false,
+  requirementsRedoable: false,
   designRedo: null,
   designRedone: false,
   designRedoable: false,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  requirements: null,
   design: null,
   changeRequest: null,
 };
@@ -172,7 +176,7 @@ const FACTORY = toFactoryResponse({
   inReviewCount: 0,
   pausedCount: 0,
   awaitingInputCount: 0,
-  designReviewCount: 0,
+  gateReviewCount: 0,
   inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: null,
@@ -342,6 +346,10 @@ const CASES: readonly Case[] = [
         "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
       continuesInputRequest:
         "The note that the user gave to the run that continued a stop; written by a person, and the MCP entry has no continue operation (docs/development/entries.md).",
+      requirementsRedo:
+        "The note that the user gave to redo the requirements; written by a person, and the MCP entry has no operation to redo requirements (docs/development/entries.md).",
+      requirementsRedone:
+        "Whether the user asked to redo the requirements of the run; it goes with the note, which the MCP entry does not carry (docs/development/entries.md).",
       designRedo:
         "The note that the user gave to redo a design; written by a person, and the MCP entry has no operation to redo a design (docs/development/entries.md).",
       designRedone:

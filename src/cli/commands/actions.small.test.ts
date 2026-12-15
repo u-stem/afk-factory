@@ -272,6 +272,53 @@ describe("resume, given an item that waits for the approval of a design", () => 
   });
 });
 
+describe("resume, given an item that waits for the approval of requirements", () => {
+  const PAUSED = summary({
+    id: "0192ce07-0000-7000-8000-000000000031",
+    number: 31,
+    title: "要件を待つ項目",
+    status: "paused",
+  });
+  const routes = (runs: Route): Record<string, Route> => ({
+    "GET /api/work-items": json({
+      items: [PAUSED, OTHER],
+      doneCount: 0,
+      doneCountByProduct: {},
+    }),
+    "GET /api/work-items/done?limit=1000": json({
+      items: [],
+      hasMore: false,
+    }),
+    [`POST /api/work-items/${PAUSED.id}/resume`]: json(
+      { error: "Conflict", reason: "not_resumable" },
+      409,
+    ),
+    [`GET /api/work-items/${PAUSED.id}/runs`]: runs,
+  });
+  const WAITING = json({
+    items: [
+      run({
+        result: "paused",
+        pauseReason: "requirements_review",
+        resumeRequested: false,
+      }),
+    ],
+  });
+
+  test("says that the requirements wait for the approval on the screen", async () => {
+    const result = await cli(["resume", "31"], routes(WAITING));
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: この項目は要件の確認を待っています。",
+        "  承認は、画面の「この要件で進める」で行います",
+        "",
+      ].join("\n"),
+    ]);
+  });
+});
+
 describe("the commands that change the status, given several items", () => {
   const POSTS = {
     ...LISTS,

@@ -78,12 +78,12 @@ export type NewContinuationRun = NewRun & {
 };
 
 /**
- * 設計のやり直しで足す実行を始めるときに決まる値。
+ * 要件か設計のやり直しで足す実行を始めるときに決まる値。
  *
- * 前の実行(設計の門で止めた実行)の、作業のフォルダとブランチを使う。入力待ちから続ける実行と同じ形の値を持つ(`NewContinuationRun`)。
- * セッションは写さない。やり直しの実行は、いつも新しいセッションで設計を書く。
+ * 前の実行(門で止めた実行)の、作業のフォルダとブランチを使う。入力待ちから続ける実行と同じ形の値を持つ(`NewContinuationRun`)。
+ * セッションは写さない。やり直しの実行は、いつも新しいセッションで文書を書く。
  */
-export type NewDesignRedoRun = NewContinuationRun;
+export type NewGateRedoRun = NewContinuationRun;
 
 /** 実行1回の記録。 */
 export type Run = NewRun & {

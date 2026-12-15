@@ -9,7 +9,7 @@ import type { DeleteMcpWorkItem } from "@/server/application/delete-mcp-work-ite
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { ListedRun } from "@/server/application/list-runs";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
-import { designApproved } from "@/server/domain/design";
+import { documentApproved } from "@/server/domain/gate-document";
 import {
   MAX_SERIES_BUCKETS,
   SERIES_STEPS,
@@ -252,6 +252,15 @@ function toRunResult(run: ListedRun) {
     changeSummary: run.changeSummary,
     // 段階と、理由の鍵だけ。理由の文は返さない。決めていない実行は null。
     risk: run.risk,
+    // 要件の段階の要件があることと、人が承認したかと、費用と時間だけ。要件の文は、エージェントが書いた文なので返さない。
+    requirements:
+      run.requirements === null
+        ? null
+        : {
+            costUsd: run.requirements.costUsd,
+            activeMs: run.requirements.activeMs,
+            approved: documentApproved(run.requirements),
+          },
     // 設計の段階の設計があることと、人が承認したかと、費用と時間だけ。設計の文は、エージェントが書いた文なので返さない。
     design:
       run.design === null
@@ -259,13 +268,13 @@ function toRunResult(run: ListedRun) {
         : {
             costUsd: run.design.costUsd,
             activeMs: run.design.activeMs,
-            approved: designApproved(run.design),
+            approved: documentApproved(run.design),
           },
     // PR 前のレビューの、結果と理由の語、危険度が理由で対象にしたか、印ごとの指摘の数、費用だけ。指摘と概要の文は、エージェントが書いた文なので返さない。
     prePrReviews: run.prePrReviews.map((review) => ({
       outcome: review.outcome,
       reason: review.reason,
-      forcedByRisk: review.forcedByRisk,
+      forcedReason: review.forcedReason,
       costUsd: review.costUsd,
       findingCounts:
         review.report === null ? null : findingCountsOf(review.report),
@@ -289,7 +298,7 @@ function toFactoryResult(
     inReviewCount: factory.inReviewCount,
     pausedCount: factory.pausedCount,
     awaitingInputCount: factory.awaitingInputCount,
-    designReviewCount: factory.designReviewCount,
+    gateReviewCount: factory.gateReviewCount,
     usageLimitEndsAt:
       factory.usageLimitEndsAtMs === null
         ? null
@@ -822,7 +831,7 @@ function registerTools(
     {
       title: "Resume a paused work item",
       description:
-        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here does not approve anything. A run that waits at the design check fails with not_resumable until the user approves the design on the screen.",
+        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here does not approve anything. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,

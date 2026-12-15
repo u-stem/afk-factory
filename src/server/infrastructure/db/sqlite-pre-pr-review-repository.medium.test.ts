@@ -46,7 +46,7 @@ const REVIEWED: PrePrReview = {
   costUsd: 0.75,
   activeMs: 4000,
   outsideReadCount: 2,
-  forcedByRisk: false,
+  forcedReason: null,
   createdAt: new Date("2026-12-01T01:00:00.000Z"),
 };
 
@@ -130,10 +130,36 @@ describe("createSqlitePrePrReviewRepository", () => {
 
   test("reads back that the risk made the change a target", () => {
     const repository = createSqlitePrePrReviewRepository(db);
-    const forced: PrePrReview = { ...REVIEWED, forcedByRisk: true };
+    const forced: PrePrReview = { ...REVIEWED, forcedReason: "risk" };
     repository.record(forced);
 
     expect(repository.listByRun("run-1")).toEqual([forced]);
+  });
+
+  test("reads back that the requirements made the change a target", () => {
+    const repository = createSqlitePrePrReviewRepository(db);
+    const forced: PrePrReview = { ...REVIEWED, forcedReason: "requirements" };
+    repository.record(forced);
+
+    expect(repository.listByRun("run-1")).toEqual([forced]);
+  });
+
+  test("reads a row whose forced reason is unknown as a failed record, with no reason", () => {
+    const repository = createSqlitePrePrReviewRepository(db);
+    const error = spyOn(console, "error").mockImplementation(() => {});
+    repository.record(REVIEWED);
+    db.run(sql`UPDATE pre_pr_reviews SET forced_reason = 'luck'`);
+
+    expect(repository.listByRun("run-1")).toEqual([
+      {
+        ...REVIEWED,
+        outcome: "failed",
+        reason: "unreadable_record",
+        report: null,
+        forcedReason: null,
+      },
+    ]);
+    error.mockRestore();
   });
 
   test("lists the records of a run oldest first", () => {

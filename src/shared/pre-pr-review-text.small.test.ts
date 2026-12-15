@@ -36,7 +36,7 @@ function reviewed(
     },
     costUsd: 0.5,
     activeMs: 1000,
-    forcedByRisk: false,
+    forcedReason: null,
     createdAt: "2026-12-04T09:10:00.000Z",
   };
 }
@@ -113,9 +113,20 @@ describe("prePrReviewResultWithNote", () => {
     expect(
       prePrReviewResultWithNote({
         ...reviewed([finding("must")]),
-        forcedByRisk: true,
+        forcedReason: "risk",
       }),
     ).toBe("指摘 1 件（MUST 1） · 危険度が高いため対象（設定は切）");
+  });
+});
+
+describe("prePrReviewResultWithNote for the requirements", () => {
+  test("adds the note after the result for a review that the criteria asked for", () => {
+    expect(
+      prePrReviewResultWithNote({
+        ...reviewed([finding("must")]),
+        forcedReason: "requirements",
+      }),
+    ).toBe("指摘 1 件（MUST 1） · 受け入れ条件があるため対象（設定は切）");
   });
 });
 
@@ -127,7 +138,7 @@ describe("prePrReviewLine", () => {
   });
 
   test("says after the result that the risk made the change a target although the setting was off", () => {
-    expect(prePrReviewLine({ ...reviewed([]), forcedByRisk: true })).toBe(
+    expect(prePrReviewLine({ ...reviewed([]), forcedReason: "risk" })).toBe(
       "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
     );
   });

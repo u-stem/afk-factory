@@ -378,30 +378,33 @@ async function openFirstRunReview(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS / 4);
 }
 
-// 状況のタブの回の「設計」の行を押して、設計を開く。高さの動きが終わるまで待つ。
-// 行の文言は、`src/shared/design-text.ts` の `DESIGN_LABEL` で始まる。
-async function openDesign(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, "button[aria-controls]", "設計");
+// 状況のタブの回の文書の行（「要件」か「設計」）を押して、文書を開く。高さの動きが終わるまで待つ。
+// 行の文言は、`src/shared/gate-document-text.ts` の `GATE_DOCUMENT_TEXTS` の `label` で始まる。
+async function openGateDocument(
+  view: Bun.WebView,
+  label: string,
+): Promise<void> {
+  await clickWithText(view, "button[aria-controls]", label);
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
-// 設計の確認の節の「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ。
-// 文言は、`src/shared/design-text.ts` の `DESIGN_REDO_LABEL` である。
-async function openDesignRedo(view: Bun.WebView): Promise<void> {
+// 門の節の「やり直す」を押して、ダイアログを開き、直してほしい点を打つ。
+// 文言は、`src/shared/gate-document-text.ts` の `GATE_DOCUMENT_TEXTS` の `redoLabel` である。
+async function openGateRedo(
+  view: Bun.WebView,
+  redoLabel: string,
+  note: string,
+): Promise<void> {
   // 節は回の並びの上にあり、見えている範囲の外にあることがある。押す前に、画面の中央へ運ぶ。
   await view.evaluate(`(() => {
     const button = [...document.querySelectorAll("button")].find((element) =>
-      (element.textContent ?? "").includes("設計をやり直す"));
+      (element.textContent ?? "").includes(${JSON.stringify(redoLabel)}));
     button?.scrollIntoView({ block: "center" });
   })()`);
   await Bun.sleep(MOTION_SETTLE_MS / 4);
-  await clickWithText(view, "button", "設計をやり直す");
+  await clickWithText(view, "button", redoLabel);
   await waitForDialog(view);
-  await typeInDialog(
-    view,
-    "textarea",
-    "既存の API の形は変えず、画面の側だけで直してほしい。",
-  );
+  await typeInDialog(view, "textarea", note);
 }
 
 // 作業ログの、最初の起動の区切り(実装)の見出しを押して、開く。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
@@ -580,15 +583,33 @@ export async function performOpener(
     case "stop-message-link":
       await pressStopMessageLink(view);
       return;
+    case "requirements-open":
+      await openGateDocument(view, "要件");
+      return;
+    case "requirements-redo":
+      await openGateRedo(
+        view,
+        "要件をやり直す",
+        "受け入れ条件は、予定日が決まらない注文のときの表示も含めてほしい。",
+      );
+      return;
     case "design-open":
-      await openDesign(view);
+      await openGateDocument(view, "設計");
       return;
     case "design-redo":
-      await openDesignRedo(view);
+      await openGateRedo(
+        view,
+        "設計をやり直す",
+        "既存の API の形は変えず、画面の側だけで直してほしい。",
+      );
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");
       await chooseKind(view, "設計から始める");
+      return;
+    case "add-pattern-requirements":
+      await openAddDialog(view, "acme/store-web");
+      await chooseKind(view, "要件から始める");
       return;
     case "pre-pr-review-open":
       await openPrePrReview(view);

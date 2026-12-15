@@ -12,12 +12,12 @@ import {
   attemptPullRequestOf,
   attemptRereviewLimitNote,
   continuationNoteOf,
-  designRedoNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
   newestAttemptId,
   QUEUED_ATTEMPT_ID,
+  redoNoteOf,
   stopMessageLinkOf,
 } from "@/client/features/work-items/lib/run-attempts";
 
@@ -89,7 +89,13 @@ describe("isAttemptExpandable", () => {
   ])("has a body to open unless it succeeded (%s)", (result, expected) => {
     expect(
       isAttemptExpandable(
-        { result, changeRequest: null, prePrReviews: [], design: null },
+        {
+          result,
+          changeRequest: null,
+          prePrReviews: [],
+          requirements: null,
+          design: null,
+        },
         "feature",
       ),
     ).toBe(expected);
@@ -100,7 +106,13 @@ describe("isAttemptExpandable", () => {
     (result) => {
       expect(
         isAttemptExpandable(
-          { result, changeRequest: null, prePrReviews: [], design: null },
+          {
+            result,
+            changeRequest: null,
+            prePrReviews: [],
+            requirements: null,
+            design: null,
+          },
           "investigation",
         ),
       ).toBe(true);
@@ -114,6 +126,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
         },
         "review",
@@ -128,6 +141,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
         },
         "setup",
@@ -142,6 +156,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: REQUEST,
           prePrReviews: [],
+          requirements: null,
           design: null,
         },
         "feature",
@@ -156,6 +171,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
           continuesInputRequest: { id: "stop-1", note: "Keep the coupons" },
         },
@@ -170,6 +186,7 @@ describe("isAttemptExpandable", () => {
         {
           result: "succeeded",
           changeRequest: null,
+          requirements: null,
           design: null,
           prePrReviews: [
             {
@@ -179,7 +196,7 @@ describe("isAttemptExpandable", () => {
               report: null,
               costUsd: 0,
               activeMs: 0,
-              forcedByRisk: false,
+              forcedReason: null,
               createdAt: "2026-12-04T09:10:00.000Z",
             },
           ],
@@ -196,6 +213,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
         },
         "feature",
@@ -210,6 +228,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: {
             summary: "Add a search box",
             approach: "Filter the posts.",
@@ -235,6 +254,7 @@ describe("isAttemptExpandable", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
           continuesInputRequest: { id: "stop-1", note: null },
         },
@@ -269,11 +289,17 @@ describe("continuationNoteOf", () => {
   });
 });
 
-describe("designRedoNoteOf", () => {
-  test("gives the note the person added to redo the design", () => {
+describe("redoNoteOf", () => {
+  test("gives the note the person added to redo the requirements", () => {
     expect(
-      designRedoNoteOf({ designRedo: { note: "Keep the API as it is" } }),
-    ).toBe("Keep the API as it is");
+      redoNoteOf({ requirementsRedo: { note: "Include the empty state" } }),
+    ).toBe("Include the empty state");
+  });
+
+  test("gives the note the person added to redo the design", () => {
+    expect(redoNoteOf({ designRedo: { note: "Keep the API as it is" } })).toBe(
+      "Keep the API as it is",
+    );
   });
 
   test.each([
@@ -281,7 +307,7 @@ describe("designRedoNoteOf", () => {
     ["a run without that field", {}],
     ["a redo with a blank note", { designRedo: { note: " \n" } }],
   ])("gives nothing for %s", (_case, run) => {
-    expect(designRedoNoteOf(run)).toBeUndefined();
+    expect(redoNoteOf(run)).toBeUndefined();
   });
 });
 
@@ -293,6 +319,7 @@ describe("isAttemptExpandable for a redo of a design", () => {
           result: "succeeded",
           changeRequest: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
           designRedo: { note: "Keep the API as it is" },
         },
@@ -796,5 +823,49 @@ describe("attemptRereviewLimitNote", () => {
     expect(
       attemptRereviewLimitNote({ reviewPost: null }, true),
     ).toBeUndefined();
+  });
+});
+
+describe("isAttemptExpandable for requirements", () => {
+  test("has a body to open for a run that succeeded with requirements", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          requirements: {
+            summary: "S",
+            acceptanceCriteria: ["C"],
+            outOfScope: [],
+            openQuestions: [],
+            digest: "d".repeat(64),
+            costUsd: 0.1,
+            activeMs: 1000,
+            createdAt: "2026-12-04T09:10:00.000Z",
+            approvedAt: null,
+            redoable: false,
+          },
+          design: null,
+        },
+        "feature",
+      ),
+    ).toBe(true);
+  });
+
+  test("has a body to open for a run that succeeded after a redo of the requirements with a note", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          requirements: null,
+          design: null,
+          requirementsRedo: { note: "Include the empty state" },
+        },
+        "feature",
+      ),
+    ).toBe(true);
   });
 });

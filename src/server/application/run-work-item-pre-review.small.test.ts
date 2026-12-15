@@ -14,6 +14,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   createFakePrePrReviews,
+  createFakeRunRequirements,
   createFakeRunSessions,
   fakeContext,
   HEAD,
@@ -22,11 +23,13 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
 } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItemKind } from "@/server/domain/work-item";
@@ -95,6 +98,13 @@ type Options = {
   /** 読む起動が知らせる、作業のフォルダの外を読んだ数。省くと、確かめが得られなかった起動になる。 */
   readonly outside?: number;
   readonly stopBeforePatch?: boolean;
+  /** 実行のパターン。省くと、`requirements` があれば要件から始めるパターン、なければ種別の既定。 */
+  readonly pattern?: FlowPattern;
+  /** はじめから持つ、実行の要件。省くと、要件の段階を通っていない実行。 */
+  readonly requirements?: Pick<
+    RunRequirements,
+    "acceptanceCriteria" | "approvedAt" | "approvedDigest" | "digest"
+  >;
 };
 
 function setUp(options: Options = {}) {
@@ -176,6 +186,12 @@ function setUp(options: Options = {}) {
   };
   const base = fakeContext(NOW, {
     item: { ...fakeContext(NOW).item, kind: options.kind ?? "feature" },
+    run: {
+      ...fakeContext(NOW).run,
+      pattern:
+        options.pattern ??
+        (options.requirements === undefined ? null : "requirements_first"),
+    },
     usage: {
       ...fakeContext(NOW).usage,
       budgetLeft: () => {
@@ -199,6 +215,22 @@ function setUp(options: Options = {}) {
         }),
       },
       prePrReviews: reviews,
+      runRequirements: createFakeRunRequirements(
+        options.requirements === undefined
+          ? []
+          : [
+              {
+                runId: "run-1",
+                summary: "Readers can search the posts by title",
+                outOfScope: [],
+                openQuestions: [],
+                costUsd: 0,
+                activeMs: 0,
+                createdAt: NOW,
+                ...options.requirements,
+              },
+            ],
+      ),
       runSessions: sessions,
       git: {
         ...NO_GIT,
@@ -279,7 +311,7 @@ function recordOf(
     costUsd,
     activeMs,
     outsideReadCount: 0,
-    forcedByRisk: false,
+    forcedReason: null,
     createdAt: NOW,
   };
 }
@@ -292,6 +324,191 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe("reviewBeforePullRequest", () => {
+  describe("with the requirements that a person approved", () => {
+    const APPROVED = {
+      acceptanceCriteria: [
+        "Typing in the box narrows the list to matching titles",
+        "Clearing the box shows every post again",
+      ],
+      digest: "d1",
+      approvedAt: NOW,
+      approvedDigest: "d1",
+    };
+
+    test("gives the criteria to the review as the yardstick, in a fence", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "<acceptance-criteria-nonce>\nTyping in the box narrows the list to matching titles\nClearing the box shows every post again\n</acceptance-criteria-nonce>",
+      );
+    });
+
+    test("asks to check every criterion", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "条件ごとに、変更が満たしているかを確かめてください",
+      );
+    });
+
+    test("asks to put an unmet criterion in a must finding", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "満たしていない条件は、指摘の印を `must` にして",
+      );
+    });
+
+    test("asks to write the result of every criterion in the summary of the report", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts.at(-1)).toContain(
+        "`summary` に、条件ごとに、満たしている、満たしていない、確かめられなかった、のどれかを、1行ずつ書いてください",
+      );
+    });
+
+    test("gives no criteria when the requirements were not approved", async () => {
+      const world = setUp({
+        requirements: { ...APPROVED, approvedAt: null, approvedDigest: null },
+      });
+
+      await world.run();
+
+      expect(world.prompts[0]).not.toContain("acceptance-criteria");
+    });
+
+    test("gives no criteria to a run that did not write requirements", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.prompts.join("\n")).not.toContain("受け入れ条件");
+    });
+
+    test("reviews even when the setting is off", async () => {
+      const world = setUp({ on: false, requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
+        "reviewed",
+      ]);
+    });
+
+    test("records the requirements as the reason when the setting is off", async () => {
+      const world = setUp({ on: false, requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        "requirements",
+      ]);
+    });
+
+    test("records the setting as the reason when the setting is on", async () => {
+      const world = setUp({ on: true, requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        null,
+      ]);
+    });
+
+    test("records the risk as the reason when the risk is high too", async () => {
+      const world = setUp({
+        on: false,
+        risk: { tier: "high", reasons: ["migrations"] },
+        requirements: APPROVED,
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        "risk",
+      ]);
+    });
+
+    test("does not review requirements that nobody approved when the setting is off", async () => {
+      const world = setUp({
+        on: false,
+        requirements: { ...APPROVED, approvedAt: null, approvedDigest: null },
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows()).toEqual([]);
+    });
+
+    test("records a skip for the lack of budget, as it does when the setting is on", async () => {
+      const world = setUp({
+        on: false,
+        requirements: APPROVED,
+        budgetLeft: 1,
+      });
+
+      await world.run();
+
+      expect(
+        world.reviews
+          .rows()
+          .map((one) => [one.outcome, one.reason, one.forcedReason]),
+      ).toEqual([["skipped", "budget_short", "requirements"]]);
+    });
+
+    test("records a skip for an empty diff, as it does when the setting is on", async () => {
+      const world = setUp({ on: false, requirements: APPROVED });
+
+      await world.run(HEAD, []);
+
+      expect(
+        world.reviews.rows().map((one) => [one.reason, one.forcedReason]),
+      ).toEqual([["empty_diff", "requirements"]]);
+    });
+
+    test("does not review a flow of another pattern whose requirements exist", async () => {
+      const world = setUp({
+        on: false,
+        pattern: "implementation",
+        requirements: APPROVED,
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows()).toEqual([]);
+    });
+  });
+
+  describe("with a pattern that starts with requirements but no readable requirements", () => {
+    test("fails the run with no_requirements, and does not review without the criteria", async () => {
+      const world = setUp({ on: true, pattern: "requirements_first" });
+
+      const failure = await thrown(world.run());
+
+      expect(failure).toEqual(
+        new RunFailure(
+          "no_requirements",
+          "the run has no requirements to review against",
+        ),
+      );
+    });
+
+    test("starts no session", async () => {
+      const world = setUp({ on: true, pattern: "requirements_first" });
+      await thrown(world.run());
+
+      expect(world.opened).toEqual([]);
+    });
+  });
+
   describe("when it runs", () => {
     test("records a reviewed result with the report", async () => {
       const world = setUp();
@@ -308,7 +525,7 @@ describe("reviewBeforePullRequest", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
-          forcedByRisk: false,
+          forcedReason: null,
           createdAt: NOW,
         },
       ]);
@@ -550,7 +767,7 @@ describe("reviewBeforePullRequest", () => {
         costUsd: 0,
         activeMs: 0,
         outsideReadCount: 0,
-        forcedByRisk: false,
+        forcedReason: null,
         createdAt: NOW,
       };
       const world = setUp({ initial: [record] });
@@ -572,7 +789,7 @@ describe("reviewBeforePullRequest", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
-            forcedByRisk: false,
+            forcedReason: null,
             createdAt: NOW,
           },
         ],
@@ -595,7 +812,7 @@ describe("reviewBeforePullRequest", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
-            forcedByRisk: false,
+            forcedReason: null,
             createdAt: NOW,
           },
         ],
@@ -621,7 +838,7 @@ describe("reviewBeforePullRequest", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
-            forcedByRisk: false,
+            forcedReason: null,
             createdAt: NOW,
           },
         ],
@@ -659,8 +876,8 @@ describe("reviewBeforePullRequest", () => {
 
       await world.run();
 
-      expect(world.reviews.rows().map((one) => one.forcedByRisk)).toEqual([
-        true,
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        "risk",
       ]);
     });
 
@@ -669,8 +886,8 @@ describe("reviewBeforePullRequest", () => {
 
       await world.run();
 
-      expect(world.reviews.rows().map((one) => one.forcedByRisk)).toEqual([
-        false,
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        null,
       ]);
     });
 
@@ -679,8 +896,8 @@ describe("reviewBeforePullRequest", () => {
 
       await world.run();
 
-      expect(world.reviews.rows().map((one) => one.forcedByRisk)).toEqual([
-        false,
+      expect(world.reviews.rows().map((one) => one.forcedReason)).toEqual([
+        null,
       ]);
     });
 
@@ -707,8 +924,8 @@ describe("reviewBeforePullRequest", () => {
       expect(
         world.reviews
           .rows()
-          .map((one) => [one.outcome, one.reason, one.forcedByRisk]),
-      ).toEqual([["skipped", "budget_short", true]]);
+          .map((one) => [one.outcome, one.reason, one.forcedReason]),
+      ).toEqual([["skipped", "budget_short", "risk"]]);
     });
 
     test("records a skip for an empty diff, as it does when the setting is on", async () => {
@@ -717,8 +934,8 @@ describe("reviewBeforePullRequest", () => {
       await world.run(HEAD, []);
 
       expect(
-        world.reviews.rows().map((one) => [one.reason, one.forcedByRisk]),
-      ).toEqual([["empty_diff", true]]);
+        world.reviews.rows().map((one) => [one.reason, one.forcedReason]),
+      ).toEqual([["empty_diff", "risk"]]);
     });
 
     test("records a failure under the same caps, as it does when the setting is on", async () => {
@@ -733,8 +950,8 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect(
-        world.reviews.rows().map((one) => [one.reason, one.forcedByRisk]),
-      ).toEqual([["time_cap", true]]);
+        world.reviews.rows().map((one) => [one.reason, one.forcedReason]),
+      ).toEqual([["time_cap", "risk"]]);
     });
 
     test.each<WorkItemKind>(["investigation", "review", "setup"])(

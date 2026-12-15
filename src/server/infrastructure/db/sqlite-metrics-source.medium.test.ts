@@ -18,6 +18,7 @@ import {
   inputRequests,
   prePrReviews,
   pullRequestReviews,
+  requirementsRedos,
   reviewFindingHandoffs,
   runs,
   workItemStatusChanges,
@@ -1252,6 +1253,24 @@ describe("work items of the setup kind", () => {
         runId: "run-b",
         previousRunId: "run-a",
         note: "Keep the API",
+        createdAt: INSIDE,
+      })
+      .run();
+
+    expect(read().startedRuns).toEqual([
+      { result: "paused", pausedByFactory: false },
+    ]);
+  });
+
+  test("leaves the run that ended for a redo of its requirements out of the started runs", () => {
+    addItem("item-a");
+    addRun("run-a", "item-a", INSIDE, { result: "canceled" });
+    addRun("run-b", "item-a", INSIDE, { result: "paused" });
+    db.insert(requirementsRedos)
+      .values({
+        runId: "run-b",
+        previousRunId: "run-a",
+        note: "Include the empty state",
         createdAt: INSIDE,
       })
       .run();

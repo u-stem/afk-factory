@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   defaultPatternOf,
+  documentOf,
   FLOW_PATTERN_NAMES,
   FLOW_PATTERNS,
   type FlowPattern,
@@ -15,6 +16,7 @@ import {
   STAGE_PARTS,
   type StagePart,
 } from "@/server/domain/flow-pattern";
+import type { GateDocument } from "@/server/domain/gate-document";
 import { WORK_ITEM_KINDS, type WorkItemKind } from "@/server/domain/work-item";
 
 describe("defaultPatternOf", () => {
@@ -32,9 +34,9 @@ describe("defaultPatternOf", () => {
 
 describe("patternChoicesOf", () => {
   test.each<[WorkItemKind, readonly FlowPattern[]]>([
-    ["feature", ["implementation", "design_first"]],
-    ["bug", ["implementation", "design_first"]],
-    ["chore", ["implementation", "design_first"]],
+    ["feature", ["implementation", "design_first", "requirements_first"]],
+    ["bug", ["implementation", "design_first", "requirements_first"]],
+    ["chore", ["implementation", "design_first", "requirements_first"]],
     ["setup", ["setup"]],
     ["investigation", ["investigation"]],
     ["review", ["review"]],
@@ -112,6 +114,17 @@ describe("FLOW_PATTERNS", () => {
       "design_first",
       ["prepare", "design", "implement", "verify", "pre_pr_review", "publish"],
     ],
+    [
+      "requirements_first",
+      [
+        "prepare",
+        "requirements",
+        "implement",
+        "verify",
+        "pre_pr_review",
+        "publish",
+      ],
+    ],
     ["setup", ["prepare", "implement", "verify", "publish"]],
     ["investigation", ["prepare", "investigate", "report"]],
     ["review", ["prepare", "review", "report"]],
@@ -125,6 +138,7 @@ describe("FLOW_PATTERNS", () => {
 describe("STAGE_PARTS", () => {
   test.each<[StagePart, readonly string[]]>([
     ["prepare", ["preparing"]],
+    ["requirements", ["defining_requirements"]],
     ["design", ["designing"]],
     ["implement", ["implementing"]],
     ["investigate", ["implementing"]],
@@ -155,6 +169,25 @@ describe("patternHasStage", () => {
 
   test("is false for the design part of the default implementation pattern", () => {
     expect(patternHasStage("implementation", "design")).toBe(false);
+  });
+
+  test("is true for the requirements part of the pattern that starts with requirements", () => {
+    expect(patternHasStage("requirements_first", "requirements")).toBe(true);
+  });
+
+  test("is false for the design part of the pattern that starts with requirements", () => {
+    expect(patternHasStage("requirements_first", "design")).toBe(false);
+  });
+});
+
+describe("documentOf", () => {
+  test.each<[FlowPattern, GateDocument | undefined]>([
+    ["requirements_first", "requirements"],
+    ["design_first", "design"],
+    ["implementation", undefined],
+    ["setup", undefined],
+  ])("gives the pattern %s the document %p", (pattern, document) => {
+    expect(documentOf(pattern)).toBe(document);
   });
 });
 
@@ -193,7 +226,14 @@ describe("gateAfter", () => {
   test("finds the gate after the design of a pattern that starts with a design", () => {
     expect(gateAfter("design_first", "design")).toEqual({
       after: "design",
-      pauseReason: "design_review",
+      document: "design",
+    });
+  });
+
+  test("finds the gate after the requirements of a pattern that starts with requirements", () => {
+    expect(gateAfter("requirements_first", "requirements")).toEqual({
+      after: "requirements",
+      document: "requirements",
     });
   });
 

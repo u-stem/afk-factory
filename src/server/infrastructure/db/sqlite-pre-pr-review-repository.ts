@@ -3,6 +3,7 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import {
   isPrePrReviewFailureReason,
+  isPrePrReviewForcedReason,
   isPrePrReviewSkipReason,
   type PrePrReview,
 } from "@/server/domain/pre-pr-review";
@@ -21,7 +22,7 @@ const ORDER = [asc(prePrReviews.createdAt), sql`${prePrReviews}.rowid`];
 /**
  * 保存した行から、PR 前のレビューの記録を読み戻す。
  *
- * 読み戻せない行(報告の形が合わない、結果や理由の値を知らない、結果と理由の組が合わない)は、その記録の失敗(`unreadable_record`)にする。
+ * 読み戻せない行(報告の形が合わない、結果や理由の値を知らない、結果と理由の組が合わない、対象にした理由の値を知らない)は、その記録の失敗(`unreadable_record`)にする。
  * ほかの記録と、実行の一覧と、PR を作る流れと、数字の集計を、読めなくしないため。
  *
  * @param row 保存した行。
@@ -32,13 +33,18 @@ export function readPrePrReview(
   row: Row,
   onUnreadable: (row: Row) => void,
 ): PrePrReview {
+  // 対象にした理由は、設定が理由なら NULL。値を知らないときは、読み戻せない行にする。
+  const forcedReason =
+    row.forcedReason === null || isPrePrReviewForcedReason(row.forcedReason)
+      ? row.forcedReason
+      : undefined;
   const base = {
     runId: row.runId,
     headSha: row.headSha,
     costUsd: row.costUsd,
     activeMs: row.activeMs,
     outsideReadCount: row.outsideReadCount,
-    forcedByRisk: row.forcedByRisk,
+    forcedReason: forcedReason ?? null,
     createdAt: row.createdAt,
   };
   const unreadable = (): PrePrReview => {
@@ -50,6 +56,7 @@ export function readPrePrReview(
       report: null,
     };
   };
+  if (forcedReason === undefined) return unreadable();
   if (row.outcome === "reviewed") {
     const stored = parseStoredReviewReport(row.report);
     return stored.kind === "report"
