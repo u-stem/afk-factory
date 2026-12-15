@@ -187,7 +187,7 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
   for (const [title, treatment] of TREATMENTS) {
     const number = numbers.get(title);
     if (number === undefined) throw new Error(`No proposal titled ${title}`);
-    store.setTreatment({ number, treatment, at: now });
+    store.setTreatment({ number, treatment });
   }
 }
 

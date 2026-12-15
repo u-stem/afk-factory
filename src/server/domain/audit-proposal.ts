@@ -111,8 +111,6 @@ export type AuditSightingRow = {
   readonly title: string;
   readonly stage: AuditPreventableStage;
   readonly treatment: AuditProposalTreatment;
-  /** 人が扱いを最後に変えた時刻。一度も変えていなければ null。 */
-  readonly treatmentChangedAt: Date | null;
   /** 指摘を挙げた監査の項目の ID。 */
   readonly workItemId: string;
   /** 指摘を挙げた監査の項目の番号。 */
@@ -156,8 +154,6 @@ type AuditProposalEntry = {
   readonly title: string;
   readonly stage: AuditPreventableStage;
   readonly treatment: AuditProposalTreatment;
-  /** 人が扱いを最後に変えた時刻。一度も変えていなければ null。 */
-  readonly treatmentChangedAt: Date | null;
   /** 期間の中で、この案を挙げた監査の数。 */
   readonly count: number;
   /** 期間の中の指摘のうち、いちばん重い重さ。 */
@@ -222,7 +218,6 @@ function toEntry(
     title: first.title,
     stage: first.stage,
     treatment: first.treatment,
-    treatmentChangedAt: first.treatmentChangedAt,
     count: perAudit.size,
     severity: rows.reduce(heavier).severity,
     firstAt,

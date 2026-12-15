@@ -578,7 +578,6 @@ beforeEach(() => {
     }),
     setAuditProposalTreatment: createSetAuditProposalTreatment({
       proposals: createSqliteAuditProposalStore(db),
-      clock: { now: () => TREATMENT_CHANGED_AT },
     }),
     listSettingChanges: createListSettingChanges({
       repository: createSqliteSettingChangeRepository(db),
@@ -4444,9 +4443,6 @@ describe("assembled metrics series API", () => {
   });
 });
 
-// 人が案の扱いを変えた時刻として、組み立てた API が使う時刻。
-const TREATMENT_CHANGED_AT = new Date("2026-12-15T09:00:00.000Z");
-
 // 監査が、新しい案「Run the tests in the check」を1つ挙げた状態を作る。案の番号は 1 になる。
 function raiseProposal() {
   const at = new Date("2026-12-04T00:00:00.000Z");
@@ -4517,7 +4513,6 @@ describe("assembled audit proposals API", () => {
           title: "Run the tests in the check",
           stage: "検証",
           treatment: "open",
-          treatmentChangedAt: null,
           count: 1,
           severity: "critical",
           firstAt: "2026-12-04T00:00:00.000Z",
@@ -4537,7 +4532,7 @@ describe("assembled audit proposals API", () => {
     });
   });
 
-  test("changes the treatment of a proposal and reads it back with the time", async () => {
+  test("changes the treatment of a proposal and reads it back", async () => {
     raiseProposal();
 
     await setTreatment("1", { treatment: "accepted" });
@@ -4548,17 +4543,11 @@ describe("assembled audit proposals API", () => {
           proposals: z.array(
             z.object({
               treatment: z.string(),
-              treatmentChangedAt: z.string().nullable(),
             }),
           ),
         })
         .parse(await get("/api/audit-proposals")).proposals,
-    ).toEqual([
-      {
-        treatment: "accepted",
-        treatmentChangedAt: "2026-12-15T09:00:00.000Z",
-      },
-    ]);
+    ).toEqual([{ treatment: "accepted" }]);
   });
 
   test("answers 204 when it changes the treatment", async () => {

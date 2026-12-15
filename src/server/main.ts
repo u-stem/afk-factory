@@ -1556,7 +1556,6 @@ const apiUseCases: ApiUseCases = {
   // 案の扱いを、人が選んで変える。MCP の入口には渡さない。
   setAuditProposalTreatment: createSetAuditProposalTreatment({
     proposals: auditProposalStore,
-    clock: systemClock,
   }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({

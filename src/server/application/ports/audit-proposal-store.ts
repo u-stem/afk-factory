@@ -40,15 +40,14 @@ export interface AuditProposalStore {
   /**
    * 案の扱いを変える。人の選びだけが呼ぶ。
    *
-   * 今の扱いと同じなら、何も書かず、変えた時刻も動かさない。
+   * 今の扱いと同じなら、何も書かない。
    * 案の題と、数えた記録は、変えない。
    *
-   * @param input `number` は案の番号。`treatment` は新しい扱い。`at` は変えた時刻。
+   * @param input `number` は案の番号。`treatment` は新しい扱い。
    * @returns その番号の案があれば true。なければ、何も書かず false。
    */
   setTreatment(input: {
     readonly number: number;
     readonly treatment: AuditProposalTreatment;
-    readonly at: Date;
   }): boolean;
 }

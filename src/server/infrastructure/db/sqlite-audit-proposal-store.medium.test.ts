@@ -811,71 +811,51 @@ describe("read: the audits of the period", () => {
 });
 
 describe("setTreatment", () => {
-  const CHANGED_AT = new Date("2026-12-10T00:00:00.000Z");
-
-  function treatmentRow() {
-    return db.values(
-      sql`SELECT treatment, treatment_changed_at FROM audit_proposals WHERE number = 1`,
-    )[0];
+  function treatmentOf(number: number) {
+    return proposalRows().find((row) => row[0] === number)?.[3];
   }
 
   test("answers false for a number that no proposal has", () => {
-    expect(
-      store().setTreatment({
-        number: 5,
-        treatment: "accepted",
-        at: CHANGED_AT,
-      }),
-    ).toBe(false);
+    expect(store().setTreatment({ number: 5, treatment: "accepted" })).toBe(
+      false,
+    );
   });
 
   test("answers true for a proposal that exists", () => {
     addAudit("a1");
     report("a1", [sighting()]);
 
-    expect(
-      store().setTreatment({
-        number: 1,
-        treatment: "accepted",
-        at: CHANGED_AT,
-      }),
-    ).toBe(true);
+    expect(store().setTreatment({ number: 1, treatment: "accepted" })).toBe(
+      true,
+    );
   });
 
-  test("writes the treatment and the time of the change", () => {
+  test("writes the treatment", () => {
     addAudit("a1");
     report("a1", [sighting()]);
 
-    store().setTreatment({ number: 1, treatment: "dismissed", at: CHANGED_AT });
+    store().setTreatment({ number: 1, treatment: "dismissed" });
 
-    expect(treatmentRow()).toEqual(["dismissed", CHANGED_AT.getTime()]);
+    expect(treatmentOf(1)).toBe("dismissed");
   });
 
-  test("starts with no time of change", () => {
+  test("answers true when the same treatment is chosen again", () => {
     addAudit("a1");
     report("a1", [sighting()]);
+    store().setTreatment({ number: 1, treatment: "accepted" });
 
-    expect(treatmentRow()).toEqual(["open", null]);
+    expect(store().setTreatment({ number: 1, treatment: "accepted" })).toBe(
+      true,
+    );
   });
 
-  test("keeps the time when the same treatment is chosen again", () => {
+  test("keeps the treatment when the same treatment is chosen again", () => {
     addAudit("a1");
     report("a1", [sighting()]);
-    store().setTreatment({ number: 1, treatment: "accepted", at: T2 });
+    store().setTreatment({ number: 1, treatment: "accepted" });
+    store().setTreatment({ number: 1, treatment: "accepted" });
 
-    store().setTreatment({ number: 1, treatment: "accepted", at: CHANGED_AT });
-
-    expect(treatmentRow()).toEqual(["accepted", T2.getTime()]);
-  });
-
-  test("moves the time when the treatment changes again", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    store().setTreatment({ number: 1, treatment: "accepted", at: T2 });
-
-    store().setTreatment({ number: 1, treatment: "open", at: CHANGED_AT });
-
-    expect(treatmentRow()).toEqual(["open", CHANGED_AT.getTime()]);
+    expect(treatmentOf(1)).toBe("accepted");
   });
 
   test("does not touch another proposal", () => {
@@ -888,7 +868,7 @@ describe("setTreatment", () => {
       }),
     ]);
 
-    store().setTreatment({ number: 1, treatment: "dismissed", at: CHANGED_AT });
+    store().setTreatment({ number: 1, treatment: "dismissed" });
 
     expect(proposalRows().map((row) => row[3])).toEqual(["dismissed", "open"]);
   });
@@ -898,24 +878,9 @@ describe("setTreatment", () => {
     report("a1", [sighting()]);
     const before = [proposalRows()[0]?.[1], sightingRows()];
 
-    store().setTreatment({ number: 1, treatment: "dismissed", at: CHANGED_AT });
+    store().setTreatment({ number: 1, treatment: "dismissed" });
 
     expect([proposalRows()[0]?.[1], sightingRows()]).toEqual(before);
-  });
-
-  test("reads the time of the change in the report", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    store().setTreatment({ number: 1, treatment: "accepted", at: CHANGED_AT });
-
-    expect(store().read(ALL).rows[0]?.treatmentChangedAt).toEqual(CHANGED_AT);
-  });
-
-  test("reads no time of change for a proposal that no human decided", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-
-    expect(store().read(ALL).rows[0]?.treatmentChangedAt).toBeNull();
   });
 
   test("reads the id of the audit item", () => {

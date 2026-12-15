@@ -23,7 +23,6 @@ function proposal(overrides: Partial<AuditProposal> = {}): AuditProposal {
     title: "Show the diff to the review",
     stage: "レビュー",
     treatment: "open",
-    treatmentChangedAt: null,
     count: 2,
     severity: "moderate",
     firstAt: "2026-12-01T01:00:00.000Z",

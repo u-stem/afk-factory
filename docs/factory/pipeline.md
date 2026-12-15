@@ -6246,14 +6246,13 @@ PR は作らず、題は変えない。
   - 読めなかった指摘の数も、期間の監査から数える
 - 扱いを選ぶ入口は、画面の API の `PATCH /api/audit-proposals/<番号>` である
   - CLI は、`afkctl audits accept`、`dismiss`、`reopen` である
-  - 選べるのは、人だけである
-    - MCP の入口には、出さない（[entries.md](../development/entries.md)）
-    - 監査のエージェントは、案の番号を指せるが、扱いは変えられない
+  - 人が選ぶ操作である
+    - MCP の入口には、出していない（[entries.md](../development/entries.md)）
   - ユースケースは、`src/server/application/set-audit-proposal-treatment.ts` である
-  - 変えるのは、扱いと、変えた時刻（`treatment_changed_at`）だけである
+  - 変えるのは、扱いだけである
     - 案の題と、数えた記録は、変えない
   - 今の扱いと同じ扱いを選んでも、成功する
-    - そのときは、変えた時刻を動かさない
+    - そのときは、何も書かない
   - 案がなければ、何も書かず、404 を返す
   - 扱いが頼みの文に効くのは、次の監査からである
     - 先に足した監査の頼みの文は、足した時点の案で作られている

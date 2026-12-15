@@ -15,7 +15,6 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
       title: proposal.title,
       stage: proposal.stage,
       treatment: proposal.treatment,
-      treatmentChangedAt: proposal.treatmentChangedAt?.toISOString() ?? null,
       count: proposal.count,
       severity: proposal.severity,
       firstAt: proposal.firstAt.toISOString(),

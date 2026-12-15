@@ -36,7 +36,6 @@ function row(overrides: Partial<AuditSightingRow> = {}): AuditSightingRow {
     title: "Show the diff to the review",
     stage: "レビュー",
     treatment: "open",
-    treatmentChangedAt: null,
     workItemId: "audit-1",
     workItemNumber: 10,
     pullRequest: "acme/blog#7",
@@ -370,21 +369,5 @@ describe("summarizeAuditProposals", () => {
         proposal.treatment,
       ]),
     ).toEqual([["Show the diff to the review", "設計", "accepted"]]);
-  });
-
-  test("keeps the time when a human changed the treatment", () => {
-    expect(
-      summarizeAuditProposals({
-        audits: NO_AUDITS,
-        rows: [row({ treatment: "dismissed", treatmentChangedAt: T3 })],
-      }).proposals[0]?.treatmentChangedAt,
-    ).toEqual(T3);
-  });
-
-  test("leaves the time empty for a proposal that no human has decided", () => {
-    expect(
-      summarizeAuditProposals({ audits: NO_AUDITS, rows: [row()] }).proposals[0]
-        ?.treatmentChangedAt,
-    ).toBeNull();
   });
 });

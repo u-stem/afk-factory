@@ -1122,8 +1122,6 @@ export const auditProposals = sqliteTable("audit_proposals", {
   stage: text("stage").notNull(),
   // 扱い(`open`、`accepted`、`dismissed`)。値は domain が決める(`AUDIT_PROPOSAL_TREATMENTS`)。CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
   treatment: text("treatment").notNull(),
-  // 人が扱いを最後に変えた時刻。UTC のミリ秒。一度も変えていなければ NULL。
-  treatmentChangedAt: integer("treatment_changed_at", { mode: "timestamp_ms" }),
   // 案を作った時刻。UTC のミリ秒。DB の既定値は付けない。
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });

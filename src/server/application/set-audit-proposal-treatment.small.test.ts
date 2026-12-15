@@ -3,13 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import type { AuditProposalTreatment } from "@/server/domain/audit-proposal";
 
-const NOW = new Date("2026-12-15T09:00:00.000Z");
-
 function setUp(options: { exists?: boolean } = {}) {
   const writes: {
     number: number;
     treatment: AuditProposalTreatment;
-    at: Date;
   }[] = [];
   const set = createSetAuditProposalTreatment({
     proposals: {
@@ -18,18 +15,17 @@ function setUp(options: { exists?: boolean } = {}) {
         return options.exists !== false;
       },
     },
-    clock: { now: () => NOW },
   });
   return { set, writes };
 }
 
 describe("createSetAuditProposalTreatment", () => {
-  test("writes the number, the treatment and the time of the clock", () => {
+  test("writes the number and the treatment", () => {
     const { set, writes } = setUp();
 
     set(3, "accepted");
 
-    expect(writes).toEqual([{ number: 3, treatment: "accepted", at: NOW }]);
+    expect(writes).toEqual([{ number: 3, treatment: "accepted" }]);
   });
 
   test("succeeds for a proposal that exists", () => {

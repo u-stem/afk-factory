@@ -13,7 +13,6 @@ function row(): AuditSightingRow {
     title: "Show the diff to the review",
     stage: "レビュー",
     treatment: "open",
-    treatmentChangedAt: null,
     workItemId: "audit-1",
     workItemNumber: 10,
     pullRequest: "acme/blog#7",
