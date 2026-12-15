@@ -292,7 +292,7 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("post_merge_problem"),
     workItemId: z.string(),
     title: z.string(),
-    problem: z.enum(["ci_failed", "reverted", "both"]),
+    problem: z.enum(["ci_failed"]),
   }),
 ]);
 
@@ -350,7 +350,6 @@ const pullRequestGroup = z.object({
   pullRequestCount: count,
   mergedCount: count,
   mergedUntouched: ratio,
-  revertedMerges: ratio,
   laterDefects: ratio,
   humanChangeRequestTotal: count,
 });
@@ -415,7 +414,6 @@ export const metrics = z.object({
   }),
   mergedUntouched: ratio,
   mergedWithoutHumanCommits: ratio,
-  revertedMerges: ratio,
   postMergeCiFailures: ratio,
   laterDefects: ratio,
   humanCommitTotal: count,

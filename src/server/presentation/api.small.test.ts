@@ -199,7 +199,6 @@ const METRICS: Metrics = {
   },
   mergedUntouched: { numerator: 0, denominator: 2 },
   mergedWithoutHumanCommits: { numerator: 0, denominator: 2 },
-  revertedMerges: { numerator: 0, denominator: 1 },
   postMergeCiFailures: { numerator: 0, denominator: 1 },
   laterDefects: { numerator: 0, denominator: 1 },
   humanCommitTotal: 1,
@@ -1368,8 +1367,8 @@ describe("GET /api/work-items/:id", () => {
     },
     {
       name: "the problem after the merge of the pull request",
-      overrides: { postMerge: { problem: "both" as const, seen: false } },
-      expected: { postMerge: { problem: "both", seen: false } },
+      overrides: { postMerge: { problem: "ci_failed" as const, seen: false } },
+      expected: { postMerge: { problem: "ci_failed", seen: false } },
     },
     {
       name: "the bugs that were found in an item",
@@ -6672,7 +6671,7 @@ describe("POST /api/work-items/:id/post-merge/ack", () => {
     ["no keys", "{}"],
     ["a problem that is unknown", JSON.stringify({ problem: "slow" })],
     ["a problem that is not a string", JSON.stringify({ problem: 1 })],
-    ["an extra key", JSON.stringify({ problem: "both", all: true })],
+    ["an extra key", JSON.stringify({ problem: "ci_failed", all: true })],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });

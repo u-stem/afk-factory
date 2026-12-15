@@ -132,8 +132,6 @@ export type AuditEvidence = {
   readonly changeRequestCount: number;
   /** マージのコミットのチェックの総合の結果。チェックの名前は記録していない。まだ決まっていなければ null。 */
   readonly postMergeCi: PostMergeCi | null;
-  /** マージを revert したコミットを見つけたか。 */
-  readonly reverted: boolean;
 };
 
 // 危険度の段階の高さ。記録がなければ、いちばん低い扱いにする。
@@ -518,7 +516,6 @@ export function mergedAuditText(
     `- 人が足したコミット: ${evidence.humanCommitCount === null ? "数えていません" : `${evidence.humanCommitCount} 個`}`,
     `- 修正依頼: ${evidence.changeRequestCount} 件`,
     `- マージの後の CI: ${ciText(evidence.postMergeCi)}`,
-    `- revert: ${evidence.reverted ? "見つけました" : "見つけていません"}`,
     "",
     `PR の本文と差分は、GitHub を読む道具(\`${agentGithubToolName("get_pull_request")}\` と \`${agentGithubToolName("get_pull_request_diff")}\`)で、PR の番号 ${candidate.prNumber} を指して読んでください。`,
     `マージのコミットは、作業のフォルダで \`git show ${candidate.mergeCommitSha}\` として読めます。`,

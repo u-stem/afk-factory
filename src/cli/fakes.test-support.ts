@@ -413,7 +413,6 @@ function pullRequestGroup(
     pullRequestCount: 0,
     mergedCount: 0,
     mergedUntouched: { numerator: 0, denominator: 0 },
-    revertedMerges: { numerator: 0, denominator: 0 },
     laterDefects: { numerator: 0, denominator: 0 },
     humanChangeRequestTotal: 0,
     ...overrides,
@@ -438,14 +437,12 @@ function changeBreakdown(): Metrics["byChange"] {
     pullRequestCount: 1,
     mergedCount: 1,
     mergedUntouched: { numerator: 1, denominator: 1 },
-    revertedMerges: { numerator: 0, denominator: 1 },
     laterDefects: { numerator: 0, denominator: 1 },
   });
   const middle = pullRequestGroup({
     pullRequestCount: 1,
     mergedCount: 1,
     mergedUntouched: { numerator: 0, denominator: 1 },
-    revertedMerges: { numerator: 1, denominator: 1 },
     laterDefects: { numerator: 1, denominator: 1 },
     humanChangeRequestTotal: 1,
   });
@@ -456,7 +453,6 @@ function changeBreakdown(): Metrics["byChange"] {
   const unrecorded = pullRequestGroup({
     pullRequestCount: 1,
     mergedCount: 1,
-    revertedMerges: { numerator: 0, denominator: 1 },
     laterDefects: { numerator: 0, denominator: 1 },
   });
   const none = pullRequestGroup();
@@ -598,7 +594,6 @@ function prePrReviews(): Metrics["prePrReviews"] {
         pullRequestCount: 1,
         mergedCount: 1,
         mergedUntouched: { numerator: 0, denominator: 1 },
-        revertedMerges: { numerator: 1, denominator: 1 },
         laterDefects: { numerator: 1, denominator: 1 },
         humanChangeRequestTotal: 1,
       }),
@@ -606,7 +601,6 @@ function prePrReviews(): Metrics["prePrReviews"] {
         pullRequestCount: 2,
         mergedCount: 2,
         mergedUntouched: { numerator: 2, denominator: 2 },
-        revertedMerges: { numerator: 0, denominator: 2 },
         laterDefects: { numerator: 0, denominator: 2 },
       }),
       not_reviewed: pullRequestGroup({
@@ -640,7 +634,6 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     },
     mergedUntouched: { numerator: 1, denominator: 3 },
     mergedWithoutHumanCommits: { numerator: 2, denominator: 3 },
-    revertedMerges: { numerator: 1, denominator: 3 },
     postMergeCiFailures: { numerator: 0, denominator: 2 },
     laterDefects: { numerator: 1, denominator: 3 },
     humanCommitTotal: 1,

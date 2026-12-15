@@ -333,17 +333,16 @@ describe("readEvidence", () => {
     });
   });
 
-  test("reads the human commits, the CI and the revert of the run", () => {
+  test("reads the human commits and the CI of the run", () => {
     addMerge("run-1", {
       merged: MERGED_AT,
       changes: { humanCommitCount: 2 },
     });
-    db.update(runs).set({ postMergeCi: "failed", revertedAt: MERGED_AT }).run();
+    db.update(runs).set({ postMergeCi: "failed" }).run();
 
     expect(evidenceOf()).toMatchObject({
       humanCommitCount: 2,
       postMergeCi: "failed",
-      reverted: true,
     });
   });
 
@@ -353,7 +352,6 @@ describe("readEvidence", () => {
     expect(evidenceOf()).toMatchObject({
       humanCommitCount: null,
       postMergeCi: null,
-      reverted: false,
     });
   });
 

@@ -11,25 +11,11 @@ describe("postMergeTitle", () => {
   test("says that the CI failed", () => {
     expect(postMergeTitle("ci_failed")).toBe("マージの後の CI が失敗しました");
   });
-
-  test("says that the merge was reverted", () => {
-    expect(postMergeTitle("reverted")).toBe("マージが revert されました");
-  });
-
-  test("says both in one sentence", () => {
-    expect(postMergeTitle("both")).toBe(
-      "マージの後の CI が失敗し、マージが revert されました",
-    );
-  });
 });
 
 describe("postMergeValue", () => {
-  test.each([
-    ["ci_failed", "CI が失敗"],
-    ["reverted", "revert された"],
-    ["both", "CI が失敗し、revert された"],
-  ] as const)("says %s as %s", (problem, text) => {
-    expect(postMergeValue(problem)).toBe(text);
+  test("says that the CI failed in a short phrase", () => {
+    expect(postMergeValue("ci_failed")).toBe("CI が失敗");
   });
 });
 

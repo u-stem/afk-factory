@@ -269,7 +269,6 @@ describe("pullRequestDetails", () => {
   test("writes the ratios of the merges after the merge", () => {
     const rows = pullRequestDetails(metrics())[1]?.[0]?.rows;
     expect(rows?.map((row) => [row.label, row.value])).toEqual([
-      ["マージ後に revert された割合", "10%（1 / 10）"],
       ["マージ後の CI が失敗した割合", "0 / 3"],
       ["後から不具合が見つかった割合", "0%（0 / 10）"],
     ]);
@@ -292,7 +291,6 @@ describe("pullRequestDetails", () => {
         .map((row) => row.id),
     ).toEqual([
       "mergedWithoutHumanCommits",
-      "revertedMerges",
       "postMergeCiFailures",
       "laterDefects",
       "medianMsToPullRequest",

@@ -21,30 +21,24 @@ export function isPostMergeCi(value: string): value is PostMergeCi {
 /**
  * マージの後に起きた、人に知らせる問題。
  *
- * `ci_failed` はマージの後の CI の失敗、`reverted` はマージの revert、`both` は両方である。
+ * `ci_failed` はマージの後の CI の失敗である。
  * 問題がないことは、この型に含めない(`postMergeProblemOf` が null を返す)。
  */
-export type PostMergeProblem = "ci_failed" | "reverted" | "both";
+export type PostMergeProblem = "ci_failed";
 
 /**
  * マージの後の結果から、人に知らせる問題を決める。
  *
- * 知らせるのは、CI の失敗(`failed`)と、revert を見つけたことだけである。
+ * 知らせるのは、CI の失敗(`failed`)だけである。
  * 成功、CI がないこと、まだ決まっていないことは、問題にしない。
  *
  * @param ci マージの後の CI の結果。まだ決まっていなければ null。
- * @param revertedAt revert を見つけた時刻。見つけていなければ null。
  * @returns 問題。知らせることがなければ null。
  */
 export function postMergeProblemOf(
   ci: PostMergeCi | null,
-  revertedAt: Date | null,
 ): PostMergeProblem | null {
-  const ciFailed = ci === "failed";
-  const reverted = revertedAt !== null;
-  if (ciFailed && reverted) return "both";
-  if (ciFailed) return "ci_failed";
-  return reverted ? "reverted" : null;
+  return ci === "failed" ? "ci_failed" : null;
 }
 
 /**
@@ -83,31 +77,5 @@ export function judgePostMergeCi(
       return now.getTime() - mergedAt.getTime() > POST_MERGE_CI_NONE_AFTER_MS
         ? "none"
         : null;
-  }
-}
-
-// `git revert` と GitHub の Revert ボタンが、コミットのメッセージの本文に書く、決まった文。
-const REVERT_MARKER = "This reverts commit ";
-
-/**
- * コミットのメッセージが、`sha` のコミットを revert したと書いているか。
- *
- * 決まった文 `This reverts commit <sha>` を、`sha` の全体で探す。短くした SHA は、一致とみなさない。
- * SHA の後ろに16進数の文字が続くものも、一致とみなさない。別の長い SHA の一部を、取り違えないため。
- * 題や本文の意味は読まない。手で書いた取り消しは、文がなければ見つからない。
- * メッセージは外から来た文なので、読むだけにして、返さず、残さない。
- *
- * @param message コミットのメッセージ。
- * @param sha revert されたかを確かめるコミットの SHA(全体)。
- */
-export function revertsCommit(message: string, sha: string): boolean {
-  const marker = `${REVERT_MARKER}${sha}`;
-  let from = 0;
-  for (;;) {
-    const at = message.indexOf(marker, from);
-    if (at < 0) return false;
-    const next = message[at + marker.length];
-    if (next === undefined || !/[0-9a-fA-F]/.test(next)) return true;
-    from = at + 1;
   }
 }

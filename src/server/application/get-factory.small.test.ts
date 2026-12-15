@@ -852,7 +852,7 @@ describe("createGetFactory", () => {
         {
           runId: "run-1",
           workItemId: "item-1",
-          problem: "reverted",
+          problem: "ci_failed",
           seen: false,
         },
       ],
@@ -860,11 +860,11 @@ describe("createGetFactory", () => {
 
     expect((await getFactory()).attention).toEqual([
       {
-        key: "post_merge:run-1:reverted",
+        key: "post_merge:run-1:ci_failed",
         kind: "post_merge_problem",
         workItemId: "item-1",
         title: "Title of item-1",
-        problem: "reverted",
+        problem: "ci_failed",
       },
     ]);
   });

@@ -48,7 +48,7 @@ const REASONS = {
   human_issue_review:
     "The notice of a change in the source Issue exists to make a human look at text that someone else wrote and that an agent must not act on by itself. An agent that could clear it would hide that text from the human.",
   human_post_merge_review:
-    "The notice of a failed CI or a revert after the merge exists to make a human look at what the factory's pull request did to the default branch. An agent that could clear it would hide that from the human.",
+    "The notice of a failed CI after the merge exists to make a human look at what the factory's pull request did to the default branch. An agent that could clear it would hide that from the human.",
   agent_output:
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:

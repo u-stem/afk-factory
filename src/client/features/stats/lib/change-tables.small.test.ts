@@ -37,7 +37,6 @@ const SIZES_WITH_PULL_REQUESTS = {
     pullRequestCount: 7,
     mergedCount: 6,
     mergedUntouched: { numerator: 4, denominator: 6 },
-    revertedMerges: { numerator: 0, denominator: 6 },
     laterDefects: { numerator: 1, denominator: 3 },
   }),
   "50_to_199": pullRequestGroup(),
@@ -134,13 +133,7 @@ describe("the pull request size table", () => {
   test("names the columns", () => {
     expect(
       table(metrics(), "pullRequestSize").columns.map((column) => column.label),
-    ).toEqual([
-      "PR",
-      "マージ",
-      "人の手を入れずにマージ",
-      "revert",
-      "後からの不具合",
-    ]);
+    ).toEqual(["PR", "マージ", "人の手を入れずにマージ", "後からの不具合"]);
   });
 
   test("keeps every size in order, the unrecorded last, even when empty", () => {
@@ -157,7 +150,7 @@ describe("the pull request size table", () => {
     });
     expect(
       table(source, "pullRequestSize").rows[0]?.cells.map((cell) => cell.text),
-    ).toEqual(["7", "6", "67%（4 / 6）", "0%（0 / 6）", "1 / 3"]);
+    ).toEqual(["7", "6", "67%（4 / 6）", "1 / 3"]);
   });
 
   test("writes a dash for a ratio without a denominator", () => {
@@ -166,7 +159,7 @@ describe("the pull request size table", () => {
     });
     expect(
       table(source, "pullRequestSize").rows[4]?.cells.map((cell) => cell.text),
-    ).toEqual(["2", "2", "—", "—", "—"]);
+    ).toEqual(["2", "2", "—", "—"]);
   });
 
   test("marks only the unrecorded row", () => {
@@ -207,7 +200,7 @@ describe("the pull request risk table", () => {
     });
     expect(
       table(source, "pullRequestRisk").rows[2]?.cells.map((cell) => cell.text),
-    ).toEqual(["3", "2", "1 / 2", "—", "—"]);
+    ).toEqual(["3", "2", "1 / 2", "—"]);
   });
 });
 
@@ -320,7 +313,6 @@ describe("the pre-PR review result table", () => {
       pullRequestCount: 6,
       mergedCount: 5,
       mergedUntouched: { numerator: 1, denominator: 5 },
-      revertedMerges: { numerator: 2, denominator: 5 },
       laterDefects: { numerator: 1, denominator: 3 },
     }),
     without_must: pullRequestGroup({ pullRequestCount: 2 }),
@@ -358,7 +350,7 @@ describe("the pre-PR review result table", () => {
       table(withResults(), "prePrResult").rows[0]?.cells.map(
         (cell) => cell.text,
       ),
-    ).toEqual(["6", "5", "20%（1 / 5）", "40%（2 / 5）", "1 / 3"]);
+    ).toEqual(["6", "5", "20%（1 / 5）", "1 / 3"]);
   });
 
   test("writes a dash for a ratio without a denominator", () => {
@@ -366,7 +358,7 @@ describe("the pre-PR review result table", () => {
       table(emptyMetrics(), "prePrResult").rows[0]?.cells.map(
         (cell) => cell.text,
       ),
-    ).toEqual(["0", "0", "—", "—", "—"]);
+    ).toEqual(["0", "0", "—", "—"]);
   });
 
   test("marks no row as unrecorded", () => {

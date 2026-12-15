@@ -32,7 +32,7 @@ function addMerge(
   options: {
     changes?: RunChanges;
     /** マージの後の結果。実行の更新(`RunChanges`)には、この列がないため、別に書く。 */
-    results?: { postMergeCi?: string; revertedAt?: Date };
+    results?: { postMergeCi?: string };
     merged?: Date;
     reason?: string;
     kind?: "feature" | "bug" | "setup";
@@ -105,10 +105,7 @@ describe("listWatched", () => {
         repository: "acme/web",
         prNumber: 7,
         mergeCommitSha: SHA,
-        defaultBranch: "main",
         mergedAt: MERGED_AT,
-        postMergeCi: null,
-        revertedAt: null,
       },
     ]);
   });
@@ -166,44 +163,13 @@ describe("listWatched", () => {
     ).toEqual([]);
   });
 
-  test("returns a merge whose CI result is decided while no revert is found", () => {
+  test("leaves out a merge whose CI result is decided", () => {
     addMerge("run-1", { merged: MERGED_AT });
     db.update(runs).set({ postMergeCi: "passed" }).run();
 
     expect(
-      createSqlitePostMergeWatchStore(db)
-        .listWatched(CREATED_AT.getTime())
-        .map((merge) => merge.postMergeCi),
-    ).toEqual(["passed"]);
-  });
-
-  test("returns a merge whose revert is found while the CI result is not decided", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-    db.update(runs).set({ revertedAt: MERGED_AT }).run();
-
-    expect(
-      createSqlitePostMergeWatchStore(db)
-        .listWatched(CREATED_AT.getTime())
-        .map((merge) => merge.revertedAt),
-    ).toEqual([MERGED_AT]);
-  });
-
-  test("leaves out a merge with both results decided", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-    db.update(runs).set({ postMergeCi: "none", revertedAt: MERGED_AT }).run();
-
-    expect(
       createSqlitePostMergeWatchStore(db).listWatched(CREATED_AT.getTime()),
     ).toEqual([]);
-  });
-
-  test("throws for a CI result that is not a known value", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-    db.update(runs).set({ postMergeCi: "green" }).run();
-
-    expect(() =>
-      createSqlitePostMergeWatchStore(db).listWatched(CREATED_AT.getTime()),
-    ).toThrow("Invalid run row run-1: postMergeCi invalid_value");
   });
 
   test("lists the merges from the oldest ingested", () => {
@@ -261,60 +227,7 @@ describe("recordCi", () => {
   });
 });
 
-describe("recordRevert", () => {
-  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
-
-  function revertedAtOf(runId: string) {
-    return db
-      .select({ at: runs.revertedAt })
-      .from(runs)
-      .where(eq(runs.id, runId))
-      .get()?.at;
-  }
-
-  test("writes the time of a run that has none yet", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-
-    createSqlitePostMergeWatchStore(db).recordRevert("run-1", FOUND_AT);
-
-    expect(revertedAtOf("run-1")).toEqual(FOUND_AT);
-  });
-
-  test("answers true when it wrote", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-
-    expect(
-      createSqlitePostMergeWatchStore(db).recordRevert("run-1", FOUND_AT),
-    ).toBe(true);
-  });
-
-  test("keeps the time that was found first", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-    const store = createSqlitePostMergeWatchStore(db);
-    store.recordRevert("run-1", FOUND_AT);
-
-    store.recordRevert("run-1", new Date(FOUND_AT.getTime() + 1000));
-
-    expect(revertedAtOf("run-1")).toEqual(FOUND_AT);
-  });
-
-  test("answers false when the time is already written", () => {
-    addMerge("run-1", { merged: MERGED_AT });
-    const store = createSqlitePostMergeWatchStore(db);
-    store.recordRevert("run-1", FOUND_AT);
-
-    expect(store.recordRevert("run-1", FOUND_AT)).toBe(false);
-  });
-
-  test("answers false for a run that does not exist", () => {
-    expect(
-      createSqlitePostMergeWatchStore(db).recordRevert("nope", FOUND_AT),
-    ).toBe(false);
-  });
-});
-
-describe("recordCi and recordRevert against a seen mark", () => {
-  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
+describe("recordCi against a seen mark", () => {
   const SEEN_AT = new Date("2026-12-07T00:00:00.000Z");
 
   function seenAtOf(runId: string) {
@@ -325,20 +238,8 @@ describe("recordCi and recordRevert against a seen mark", () => {
       .get()?.at;
   }
 
-  test("clears the mark when a revert is found after a failed CI was seen", () => {
-    addMerge("run-1", {
-      merged: MERGED_AT,
-      results: { postMergeCi: "failed" },
-    });
-    db.update(runs).set({ postMergeSeenAt: SEEN_AT }).run();
-
-    createSqlitePostMergeWatchStore(db).recordRevert("run-1", FOUND_AT);
-
-    expect(seenAtOf("run-1")).toBeNull();
-  });
-
-  test("clears the mark when a failed CI is decided after a revert was seen", () => {
-    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+  test("clears the mark when a failed CI is decided", () => {
+    addMerge("run-1", { merged: MERGED_AT });
     db.update(runs).set({ postMergeSeenAt: SEEN_AT }).run();
 
     createSqlitePostMergeWatchStore(db).recordCi("run-1", "failed");
@@ -346,8 +247,8 @@ describe("recordCi and recordRevert against a seen mark", () => {
     expect(seenAtOf("run-1")).toBeNull();
   });
 
-  test("keeps the mark when a passed CI is decided after a revert was seen", () => {
-    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+  test("keeps the mark when a passed CI is decided", () => {
+    addMerge("run-1", { merged: MERGED_AT });
     db.update(runs).set({ postMergeSeenAt: SEEN_AT }).run();
 
     createSqlitePostMergeWatchStore(db).recordCi("run-1", "passed");
@@ -373,29 +274,6 @@ describe("listUnseenProblems", () => {
         seen: false,
       },
     ]);
-  });
-
-  test("returns a run whose merge was reverted", () => {
-    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
-
-    expect(
-      createSqlitePostMergeWatchStore(db)
-        .listUnseenProblems()
-        .map((found) => found.problem),
-    ).toEqual(["reverted"]);
-  });
-
-  test("names both problems of one run once", () => {
-    addMerge("run-1", {
-      merged: MERGED_AT,
-      results: { postMergeCi: "failed", revertedAt: FOUND_AT },
-    });
-
-    expect(
-      createSqlitePostMergeWatchStore(db)
-        .listUnseenProblems()
-        .map((found) => found.problem),
-    ).toEqual(["both"]);
   });
 
   test("leaves out a run whose CI passed", () => {
@@ -451,11 +329,11 @@ describe("listUnseenProblems", () => {
   });
 
   test("throws for a CI result that is not a known value", () => {
-    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
+    addMerge("run-1", { merged: MERGED_AT });
     db.update(runs).set({ postMergeCi: "green" }).run();
 
     expect(() =>
-      createSqlitePostMergeWatchStore(db).listUnseenProblems(),
+      createSqlitePostMergeWatchStore(db).findProblem("item-run-1"),
     ).toThrow("Invalid run row run-1: postMergeCi invalid_value");
   });
 });
@@ -509,7 +387,6 @@ describe("findProblem", () => {
 });
 
 describe("markProblemSeen", () => {
-  const FOUND_AT = new Date("2026-12-06T00:00:00.000Z");
   const SEEN_AT = new Date("2026-12-07T00:00:00.000Z");
 
   function seenAtOf(runId: string) {
@@ -536,36 +413,9 @@ describe("markProblemSeen", () => {
   });
 
   test("answers true when it wrote", () => {
-    addMerge("run-1", { merged: MERGED_AT, results: { revertedAt: FOUND_AT } });
-
-    expect(
-      createSqlitePostMergeWatchStore(db).markProblemSeen(
-        "item-run-1",
-        "reverted",
-        SEEN_AT,
-      ),
-    ).toBe(true);
-  });
-
-  test("keeps the problem unseen when a newer problem came after what was seen", () => {
     addMerge("run-1", {
       merged: MERGED_AT,
-      results: { postMergeCi: "failed", revertedAt: FOUND_AT },
-    });
-
-    createSqlitePostMergeWatchStore(db).markProblemSeen(
-      "item-run-1",
-      "ci_failed",
-      SEEN_AT,
-    );
-
-    expect(seenAtOf("run-1")).toBeNull();
-  });
-
-  test("answers false when what was seen differs from the problem", () => {
-    addMerge("run-1", {
-      merged: MERGED_AT,
-      results: { postMergeCi: "failed", revertedAt: FOUND_AT },
+      results: { postMergeCi: "failed" },
     });
 
     expect(
@@ -574,7 +424,7 @@ describe("markProblemSeen", () => {
         "ci_failed",
         SEEN_AT,
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   test("answers false for an item without a problem", () => {
@@ -609,8 +459,8 @@ describe("an item with two runs that have a merge commit", () => {
 
   // 作業項目 `item-run-old` に、あとから始めた2つ目の実行を足す。どちらも、マージのコミットを持つ。
   function addTwoRuns(results: {
-    old: { postMergeCi?: string; revertedAt?: Date };
-    newer: { postMergeCi?: string; revertedAt?: Date };
+    old: { postMergeCi?: string };
+    newer: { postMergeCi?: string };
   }) {
     addMerge("run-old", { merged: MERGED_AT, results: results.old });
     const repository = createSqliteRunRepository(db);
@@ -653,20 +503,20 @@ describe("an item with two runs that have a merge commit", () => {
   test("lists the problem of the newer run when only it has one", () => {
     addTwoRuns({
       old: { postMergeCi: "passed" },
-      newer: { revertedAt: FOUND_AT },
+      newer: { postMergeCi: "failed" },
     });
 
     expect(
       createSqlitePostMergeWatchStore(db)
         .listUnseenProblems()
         .map((found) => [found.runId, found.problem]),
-    ).toEqual([["run-new", "reverted"]]);
+    ).toEqual([["run-new", "ci_failed"]]);
   });
 
   test("finds the problem of the newer run when only it has one", () => {
     addTwoRuns({
       old: { postMergeCi: "passed" },
-      newer: { revertedAt: FOUND_AT },
+      newer: { postMergeCi: "failed" },
     });
 
     expect(
@@ -677,11 +527,11 @@ describe("an item with two runs that have a merge commit", () => {
   test("marks the problem of the newer run as seen", () => {
     addTwoRuns({
       old: { postMergeCi: "passed" },
-      newer: { revertedAt: FOUND_AT },
+      newer: { postMergeCi: "failed" },
     });
     const store = createSqlitePostMergeWatchStore(db);
 
-    store.markProblemSeen("item-run-old", "reverted", FOUND_AT);
+    store.markProblemSeen("item-run-old", "ci_failed", FOUND_AT);
 
     expect(store.listUnseenProblems()).toEqual([]);
   });

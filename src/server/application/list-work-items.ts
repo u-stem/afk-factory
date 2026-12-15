@@ -36,7 +36,7 @@ export type ListedWorkItem = WorkItemSummary & {
    */
   readonly issueChanged: boolean;
   /**
-   * マージした PR の、マージの後の問題(CI の失敗と revert)を、確認済みにしていないか。
+   * マージした PR の、マージの後の問題(CI の失敗)を、確認済みにしていないか。
    * 詳細の `postMerge` と、人の出番の `post_merge_problem` と同じ決めである(`PostMergeWatchStore.listUnseenProblems`)。一覧の行が、項目を開かなくても気づける印を出すのに使う。
    */
   readonly postMergeProblem: boolean;

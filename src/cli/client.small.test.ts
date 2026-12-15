@@ -1177,15 +1177,15 @@ describe("acknowledgePostMergeProblem", () => {
   test("sends the problem that the person saw", async () => {
     const { api, calls } = clientFor({ [ROUTE]: noContent() });
 
-    await api.acknowledgePostMergeProblem(ID, "both");
+    await api.acknowledgePostMergeProblem(ID, "ci_failed");
 
-    expect(calls.at(-1)?.body).toEqual({ problem: "both" });
+    expect(calls.at(-1)?.body).toEqual({ problem: "ci_failed" });
   });
 
   test("returns not found on 404", async () => {
     const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
 
-    expect(await api.acknowledgePostMergeProblem(ID, "reverted")).toEqual({
+    expect(await api.acknowledgePostMergeProblem(ID, "ci_failed")).toEqual({
       kind: "not_found",
     });
   });

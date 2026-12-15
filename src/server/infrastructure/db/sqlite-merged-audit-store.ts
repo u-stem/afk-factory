@@ -236,7 +236,6 @@ export function createSqliteMergedAuditStore(
         .select({
           humanCommitCount: runs.humanCommitCount,
           postMergeCi: runs.postMergeCi,
-          revertedAt: runs.revertedAt,
         })
         .from(runs)
         .where(eq(runs.id, candidate.runId))
@@ -294,7 +293,6 @@ export function createSqliteMergedAuditStore(
         humanCommitCount: run.humanCommitCount,
         changeRequestCount: requests.reduce((sum, row) => sum + row.total, 0),
         postMergeCi: run.postMergeCi,
-        reverted: run.revertedAt !== null,
       };
     },
 

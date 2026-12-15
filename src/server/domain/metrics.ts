@@ -70,12 +70,8 @@ export type PullRequestOutcome = {
   readonly reviewedAt: number | null;
   /** 確認待ちの状態で、PR が人を待った時間(ミリ秒)。確認待ちの履歴がなければ null。 */
   readonly inReviewMs: number | null;
-  /** revert を探せるか。マージのコミットと、PR の向き先のブランチの、両方を記録していれば真。どちらかがなければ、探せないので、revert の割合の分母に入らない。閉じた PR は false。 */
-  readonly revertSearchable: boolean;
   /** マージの後の CI の結果。まだ決まっていないか、見張っていなければ null。 */
   readonly postMergeCi: PostMergeCi | null;
-  /** マージを revert したコミットを見つけたか。 */
-  readonly reverted: boolean;
   /** この PR の作業項目を原因として結んだ不具合の項目があるか。削除した不具合の項目も数える。完全に消えた項目は、結びも消えるので数えない。 */
   readonly hasLaterDefect: boolean;
   /** この PR の、変更の要約。PR を push した実行(PR を作った実行と修正の実行)のうち、要約を持つ最新の実行のもの。1つもなければ null。 */
@@ -332,8 +328,6 @@ type PullRequestGroupMetrics = {
   readonly mergedCount: number;
   /** 人がコミットも修正依頼も足さずにマージされた PR の割合。 */
   readonly mergedUntouched: Ratio;
-  /** revert を探せるマージの中で、マージを revert したコミットを見つけたものの割合。 */
-  readonly revertedMerges: Ratio;
   /** マージした PR のうち、その作業項目を原因の項目として結んだ不具合の項目があるものの割合。 */
   readonly laterDefects: Ratio;
   /** 終わった PR の、人の修正依頼の合計。1件あたりは、`pullRequestCount` で割る。 */
@@ -453,8 +447,6 @@ export type Metrics = {
   readonly mergedUntouched: Ratio;
   /** 人がコミットを足さずにマージされた PR の、終わった PR の中の割合。修正依頼は見ない。 */
   readonly mergedWithoutHumanCommits: Ratio;
-  /** revert を探せるマージの中で、マージを revert したコミットを見つけたものの割合。 */
-  readonly revertedMerges: Ratio;
   /** マージの後の CI の結果が決まったマージ(`passed` か `failed`)の中で、失敗したものの割合。CI がないもの(`none`)と、まだ決まっていないものは入れない。 */
   readonly postMergeCiFailures: Ratio;
   /** マージした PR のうち、その作業項目を原因の項目として結んだ不具合の項目があるものの割合。結んだ人とエージェントが足した分だけで、結んでいない不具合は数えない。 */
@@ -685,10 +677,6 @@ function pullRequestGroupMetrics(
       ).length,
       denominator: counted.length + closed.length,
     },
-    revertedMerges: {
-      numerator: merged.filter((pr) => pr.reverted).length,
-      denominator: merged.filter((pr) => pr.revertSearchable).length,
-    },
     laterDefects: {
       numerator: merged.filter((pr) => pr.hasLaterDefect).length,
       denominator: merged.length,
@@ -833,9 +821,8 @@ function computePrePrReviewMetrics(
  * 人がコミットも修正依頼も足さずにマージされた PR の割合(`mergedUntouched`)は、同じ分母を使い、
  * 分子には、人のコミットが 0 で、実行を始めた修正依頼も、人の補足で続けた入力待ちも 0 のマージだけを入れる。
  * 修正依頼と、人が補足を渡して続けた回数の合計は、マージと閉じた PR のすべてを足す。
- * マージ後に revert された割合(`revertedMerges`)は、revert を探せるマージ(`revertSearchable`)を分母にし、revert を見つけたマージを分子にする。
  * マージ後の CI が失敗した割合(`postMergeCiFailures`)は、CI の結果が `passed` か `failed` のマージを分母にし、`failed` を分子にする。
- * どちらも、見張りが結果を書くまでは、最近の期間の数字が変わりうる。
+ * 見張りが結果を書くまでは、最近の期間の数字が変わりうる。
  * 後から不具合が見つかった割合(`laterDefects`)は、マージした PR を分母にし、不具合の項目が結んである作業項目のマージを分子にする。不具合の項目を結ぶたびに、期間の数字が変わる。
  * 止まった割合は、期間の中に始めた実行のうち、失敗したものと、ファクトリーが一時停止にしたことがあるものの割合である。
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
@@ -864,7 +851,6 @@ export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
       numerator: counts.filter((count) => count === 0).length,
       denominator,
     },
-    revertedMerges: group.revertedMerges,
     postMergeCiFailures: {
       numerator: merged.filter((pr) => pr.postMergeCi === "failed").length,
       denominator: merged.filter(

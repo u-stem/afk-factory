@@ -305,30 +305,6 @@ describe("attentionText", () => {
       "マージの後の CI が失敗しました",
       "検索を足す",
     ],
-    [
-      "a merge that was reverted",
-      {
-        key: "a",
-        kind: "post_merge_problem",
-        workItemId: "w",
-        title: "検索を足す",
-        problem: "reverted",
-      },
-      "マージが revert されました",
-      "検索を足す",
-    ],
-    [
-      "a merge whose CI failed and that was reverted",
-      {
-        key: "a",
-        kind: "post_merge_problem",
-        workItemId: "w",
-        title: "検索を足す",
-        problem: "both",
-      },
-      "マージの後の CI が失敗し、マージが revert されました",
-      "検索を足す",
-    ],
   ])("tells the entry (%s)", (_case, entry, title, body) => {
     expect(attentionText(entry)).toEqual({ title, body });
   });

@@ -1083,20 +1083,6 @@ describe("a problem after the merge of a pull request", () => {
     ]);
   });
 
-  test("lists one entry that names both problems of one run", () => {
-    expect(
-      attentionOf({ mergeProblems: [{ ...PROBLEM, problem: "both" }] }),
-    ).toMatchObject([{ kind: "post_merge_problem", problem: "both" }]);
-  });
-
-  test("changes the key when a later problem joins an earlier one, so it notifies again", () => {
-    const [entry] = attentionOf({
-      mergeProblems: [{ ...PROBLEM, problem: "both" }],
-    });
-
-    expect(entry?.key).toBe("post_merge:run-1:both");
-  });
-
   test("keeps the key on every round while the problem stays", () => {
     expect(attentionOf({ mergeProblems: [PROBLEM] })).toEqual(
       attentionOf({ mergeProblems: [PROBLEM] }),

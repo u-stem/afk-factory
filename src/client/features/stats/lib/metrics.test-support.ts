@@ -8,7 +8,6 @@ const NO_PULL_REQUESTS: PullRequestGroup = {
   pullRequestCount: 0,
   mergedCount: 0,
   mergedUntouched: { numerator: 0, denominator: 0 },
-  revertedMerges: { numerator: 0, denominator: 0 },
   laterDefects: { numerator: 0, denominator: 0 },
   humanChangeRequestTotal: 0,
 };
@@ -140,7 +139,6 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     },
     mergedUntouched: { numerator: 8, denominator: 12 },
     mergedWithoutHumanCommits: { numerator: 9, denominator: 12 },
-    revertedMerges: { numerator: 1, denominator: 10 },
     postMergeCiFailures: { numerator: 0, denominator: 3 },
     laterDefects: { numerator: 0, denominator: 10 },
     humanCommitTotal: 1,
@@ -235,7 +233,6 @@ export function emptyMetrics(): Metrics {
     },
     mergedUntouched: { numerator: 0, denominator: 0 },
     mergedWithoutHumanCommits: { numerator: 0, denominator: 0 },
-    revertedMerges: { numerator: 0, denominator: 0 },
     postMergeCiFailures: { numerator: 0, denominator: 0 },
     laterDefects: { numerator: 0, denominator: 0 },
     averageFixCount: null,

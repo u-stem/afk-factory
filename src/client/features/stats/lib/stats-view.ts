@@ -393,11 +393,6 @@ export function pullRequestDetails(metrics: Metrics): DetailColumns {
         title: "マージの後",
         rows: [
           row(
-            "revertedMerges",
-            METRIC_LABELS.revertedMerges,
-            ratioRowText(metrics.revertedMerges),
-          ),
-          row(
             "postMergeCiFailures",
             METRIC_LABELS.postMergeCiFailures,
             ratioRowText(metrics.postMergeCiFailures),

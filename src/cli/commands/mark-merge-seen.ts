@@ -38,7 +38,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
   println(context, `${nameOf(item)}のマージの後の問題を確認済みにしました。`);
 }
 
-/** マージの後の問題(CI の失敗と revert)を、人が確かめて確認済みにするコマンド。 */
+/** マージの後の問題(CI の失敗)を、人が確かめて確認済みにするコマンド。 */
 export const markMergeSeenCommand: CommandSpec = {
   name: "mark-merge-seen",
   group: "状態を変える",

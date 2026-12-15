@@ -224,7 +224,7 @@ export type WorkItemDetail = WorkItem & {
    */
   readonly defects: readonly WorkItemLink[];
   /**
-   * マージした PR の、マージの後の問題。CI の失敗(`ci_failed`)、revert(`reverted`)、その両方(`both`)。
+   * マージした PR の、マージの後の問題。CI の失敗(`ci_failed`)。
    * `seen` は、人が確認済みにしたか。確認済みにした後に、別の問題が増えると、偽に戻る。
    * 問題がないか、マージのコミットを持つ実行がなければ null。結果が決まっていないときと、成功か CI がないときも null。
    * 画面と `afkctl show` が、行と、確認済みにする操作を出すのに使う。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。

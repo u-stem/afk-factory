@@ -1938,11 +1938,11 @@ describe("the problem after the merge", () => {
 
   test("gives that the problem is seen once it was marked", () => {
     const getWorkItem = setUp(ITEM, undefined, null, undefined, [], {
-      mergeProblem: { ...PROBLEM, problem: "both", seen: true },
+      mergeProblem: { ...PROBLEM, problem: "ci_failed", seen: true },
     });
 
     expect(getWorkItem("id-1")?.postMerge).toEqual({
-      problem: "both",
+      problem: "ci_failed",
       seen: true,
     });
   });

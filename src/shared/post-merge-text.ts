@@ -1,7 +1,7 @@
 import type { Factory } from "@/shared/api-types";
 
 /**
- * マージの後の問題。CI の失敗(`ci_failed`)、revert(`reverted`)、その両方(`both`)。
+ * マージの後の問題。CI の失敗(`ci_failed`)。
  *
  * 型は、人の出番の応答から導く。サーバーが問題を足すと、ここを使う関数が型検査で落ちる。
  */
@@ -15,14 +15,10 @@ export const POST_MERGE_ACK_LABEL = "確認済みにする";
 
 const TITLES = {
   ci_failed: "マージの後の CI が失敗しました",
-  reverted: "マージが revert されました",
-  both: "マージの後の CI が失敗し、マージが revert されました",
 } as const satisfies Record<PostMergeProblemText, string>;
 
 const VALUES = {
   ci_failed: "CI が失敗",
-  reverted: "revert された",
-  both: "CI が失敗し、revert された",
 } as const satisfies Record<PostMergeProblemText, string>;
 
 /**
@@ -46,7 +42,7 @@ export function postMergeTitle(problem: PostMergeProblemText): string {
  * 詳細の「マージ後」の行の値と、`afkctl show` の行の値。主語を持たない短い文である。
  *
  * @param problem 起きた問題。
- * @returns 値。例は、「CI が失敗」「revert された」である。
+ * @returns 値。例は、「CI が失敗」である。
  */
 export function postMergeValue(problem: PostMergeProblemText): string {
   return VALUES[problem];

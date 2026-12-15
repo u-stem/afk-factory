@@ -150,9 +150,7 @@ describe("createSqliteMetricsSource", () => {
         createdAt: CREATED_AT.getTime(),
         reviewedAt: INSIDE.getTime(),
         inReviewMs: LATER.getTime() - INSIDE.getTime(),
-        revertSearchable: false,
         postMergeCi: null,
-        reverted: false,
         hasLaterDefect: false,
         changeSummary: null,
         riskTier: null,
@@ -733,49 +731,14 @@ describe("after the merge", () => {
 
   function readOutcome() {
     const [outcome] = read().pullRequests;
-    return {
-      revertSearchable: outcome?.revertSearchable,
-      postMergeCi: outcome?.postMergeCi,
-      reverted: outcome?.reverted,
-    };
+    return { postMergeCi: outcome?.postMergeCi };
   }
-
-  test("reads that a revert can be searched when the merge commit and the target branch are recorded", () => {
-    addMerged({ mergeCommitSha: "e".repeat(40), defaultBranch: "main" });
-
-    expect(readOutcome().revertSearchable).toBe(true);
-  });
-
-  test("reads that a revert cannot be searched without the merge commit", () => {
-    addMerged({ defaultBranch: "main" });
-
-    expect(readOutcome().revertSearchable).toBe(false);
-  });
-
-  test("reads that a revert cannot be searched without the target branch", () => {
-    addMerged({ mergeCommitSha: "e".repeat(40) });
-
-    expect(readOutcome().revertSearchable).toBe(false);
-  });
 
   test("reads the CI result after the merge", () => {
     addMerged({ mergeCommitSha: "e".repeat(40) });
     db.run(sql`UPDATE runs SET post_merge_ci = 'failed' WHERE id = 'run-1'`);
 
     expect(readOutcome().postMergeCi).toBe("failed");
-  });
-
-  test("reads that the revert is found", () => {
-    addMerged({ mergeCommitSha: "e".repeat(40) });
-    db.run(sql`UPDATE runs SET reverted_at = 1000 WHERE id = 'run-1'`);
-
-    expect(readOutcome().reverted).toBe(true);
-  });
-
-  test("reads that the revert is not found", () => {
-    addMerged({ mergeCommitSha: "e".repeat(40) });
-
-    expect(readOutcome().reverted).toBe(false);
   });
 
   test("puts the merge in the period of the time the merge was ingested", () => {

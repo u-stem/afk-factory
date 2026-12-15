@@ -72,15 +72,15 @@ describe("afkctl mark-merge-seen", () => {
   test("sends the problem that it read", async () => {
     const result = await cli(["mark-merge-seen", "16"], {
       ...withPostMerge(
-        { problem: "both", seen: false },
-        { problem: "both", seen: true },
+        { problem: "ci_failed", seen: false },
+        { problem: "ci_failed", seen: true },
       ),
       [ACK]: noContent(),
     });
 
     expect(
       result.calls.find((call) => call.path.endsWith("/ack"))?.body,
-    ).toEqual({ problem: "both" });
+    ).toEqual({ problem: "ci_failed" });
   });
 
   test("says that there is nothing to acknowledge", async () => {
@@ -95,7 +95,7 @@ describe("afkctl mark-merge-seen", () => {
   test("says that there is nothing to acknowledge for a problem that is seen", async () => {
     const result = await cli(
       ["mark-merge-seen", "16"],
-      withPostMerge({ problem: "reverted", seen: true }),
+      withPostMerge({ problem: "ci_failed", seen: true }),
     );
 
     expect(result.stdout).toBe(
@@ -111,7 +111,7 @@ describe("afkctl mark-merge-seen", () => {
 
   test("exits with 1 and does not say it marked the problem when a new one came after the read", async () => {
     const result = await cli(["mark-merge-seen", "16"], {
-      ...withPostMerge(UNSEEN, { problem: "both", seen: false }),
+      ...withPostMerge(UNSEEN, { problem: "ci_failed", seen: false }),
       [ACK]: noContent(),
     });
 

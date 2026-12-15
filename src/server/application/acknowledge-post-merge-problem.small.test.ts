@@ -43,9 +43,9 @@ describe("createAcknowledgePostMergeProblem", () => {
   test("marks the problem that the person saw, at the time of the press", () => {
     const { acknowledge, marks } = setUp();
 
-    acknowledge("item-1", { seen: "reverted" });
+    acknowledge("item-1", { seen: "ci_failed" });
 
-    expect(marks).toEqual([{ id: "item-1", seen: "reverted", at: NOW }]);
+    expect(marks).toEqual([{ id: "item-1", seen: "ci_failed", at: NOW }]);
   });
 
   test("succeeds after marking", () => {

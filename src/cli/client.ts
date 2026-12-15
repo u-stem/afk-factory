@@ -260,7 +260,7 @@ export type AfkApi = {
     id: string,
     latestAt: string,
   ) => Promise<ActionResult>;
-  /** マージの後の問題(CI の失敗と revert)を、確認済みにする。人が見た問題(詳細の `postMerge.problem`)は必須。見た後に別の問題が増えていたときは、確認済みにならない。問題がなくても成功する。 */
+  /** マージの後の問題(CI の失敗)を、確認済みにする。人が見た問題(詳細の `postMerge.problem`)は必須。見た後に別の問題が増えていたときは、確認済みにならない。問題がなくても成功する。 */
   readonly acknowledgePostMergeProblem: (
     id: string,
     problem: PostMergeProblemText,

@@ -64,7 +64,7 @@ describe("ChangeTables", () => {
   });
 
   test("gives every column header a scope", () => {
-    expect(render().match(/<th scope="col"/g)?.length).toBe(6 + 6 + 6 + 5 + 6);
+    expect(render().match(/<th scope="col"/g)?.length).toBe(5 + 5 + 5 + 5 + 5);
   });
 
   test("gives every row a header with a scope", () => {

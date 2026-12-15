@@ -1066,18 +1066,18 @@ describe("renderDetail", () => {
 
     test("tells the problem after the merge in the row of the merge", () => {
       const lines = show(
-        detail({ number: 16, postMerge: { problem: "both", seen: true } }),
+        detail({ number: 16, postMerge: { problem: "ci_failed", seen: true } }),
         [],
         [],
         PLAIN,
       );
 
-      expect(lines).toContain("  マージ後  CI が失敗し、revert された");
+      expect(lines).toContain("  マージ後  CI が失敗");
     });
 
     test("does not tell how to acknowledge a problem that is seen", () => {
       const lines = show(
-        detail({ number: 16, postMerge: { problem: "reverted", seen: true } }),
+        detail({ number: 16, postMerge: { problem: "ci_failed", seen: true } }),
         [],
         [],
         PLAIN,

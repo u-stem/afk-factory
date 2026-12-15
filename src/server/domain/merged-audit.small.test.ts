@@ -55,7 +55,6 @@ function evidence(overrides: Partial<AuditEvidence> = {}): AuditEvidence {
     humanCommitCount: 2,
     changeRequestCount: 1,
     postMergeCi: "passed",
-    reverted: false,
     ...overrides,
   };
 }
@@ -378,7 +377,6 @@ describe("mergedAuditText", () => {
         "- 人が足したコミット: 2 個",
         "- 修正依頼: 1 件",
         "- マージの後の CI: 成功（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブを含むかは分かりません）",
-        "- revert: 見つけていません",
       ].join("\n"),
     );
   });
@@ -434,12 +432,6 @@ describe("mergedAuditText", () => {
       );
     },
   );
-
-  test("says that a revert was found", () => {
-    expect(text({ evidence: { reverted: true } }).description).toContain(
-      "- revert: 見つけました",
-    );
-  });
 
   test("puts the fenced title in a code block under its heading", () => {
     expect(text().description).toContain(

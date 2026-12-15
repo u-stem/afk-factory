@@ -1454,17 +1454,6 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 7日の最後の回を狙う方式にしない
     - 間隔のずれで、最後の回を逃すことがあるため
   - 値の SSOT は `src/server/domain/post-merge.ts` の `POST_MERGE_CI_NONE_AFTER_MS` である
-- revert を探すときは、リポジトリと向き先のブランチの組ごとに、複製を最新にする
-  - 1回の回で、組ごとに1回である
-  - 登録を外したリポジトリは、見張らないので、複製を作り直さない
-  - 複製を最新にするのは、git の順番待ちの中である
-    - 着手の前の確かめと、片付けと、PR の取り込みを、待たせることがある
-    - 複製を最新にするには、git のコマンドをいくつか動かす
-    - 時間の上限は、コマンドごとにある（`GIT_TIMEOUT_MS`）
-    - 1組の間に錠を持つ時間は、コマンド1つの上限より長くなりうる
-    - 組の全体を縛る上限は、持たない
-  - マージごとに、マージのコミットが向き先の履歴にあるかと、そこからのコミットのメッセージを読む
-    - 1回の回で読む量は、7日の間に向き先に入ったコミットの数に比例する
 - 1回の問い合わせで引くコミットは、50件までである
   - 超えたら、50件ずつに分けて、続けて問い合わせる
   - 値の SSOT は `src/server/infrastructure/gh/gh-merge-checks.ts` の `SHA_CHUNK` である
@@ -1837,7 +1826,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 | `pull_request_conflicting` | PR の確認待ちの項目の PR が、既定のブランチと衝突している                                         | `pull_request_conflicting:<実行の ID>` |
 | `investigation_reported`   | 調査の項目が、確認待ちである                                                                      | `investigation_reported:<実行の ID>`   |
 | `review_reported`          | レビューの項目が、確認待ちである（指摘の修正と、指摘のないレビューの投稿を待っている間を除く）    | `review_reported:<実行の ID>`          |
-| `post_merge_problem`       | マージした PR の、マージの後の CI が失敗したか、マージが revert されて、確認済みにしていない      | `post_merge:<実行の ID>:<問題>`        |
+| `post_merge_problem`       | マージした PR の、マージの後の CI が失敗して、確認済みにしていない                                | `post_merge:<実行の ID>:<問題>`        |
 | `issue_changed`            | 終わっていない項目の、元の Issue の変化を、確認済みにしていない                                   | `issue_changed:<項目の ID>:<起点>`     |
 
 - `start_blocked` の理由は、`classifyIdleReason` が `person` に振り分けるものである
@@ -2030,37 +2019,26 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 
 - `post_merge_problem` の対象は、次の3つを満たす実行である
   - マージのコミットを持つ、PR を作った実行である
-  - マージの後の CI の結果が `failed` か、revert を見つけた時刻がある
+  - マージの後の CI の結果が `failed` である
     - 見つけ方は、[pipeline.md](./pipeline.md) の「マージの後の見張り」にある
     - 成功、CI がないこと、まだ決まっていないことは、知らせない
   - 確認済みにしていない
     - 印は、`runs.post_merge_seen_at` である
 - `post_merge_problem` は、1つの実行に1件である
-  - CI の失敗と revert の両方が起きても、1件にする
   - 題は、起きたことを言う
-    - 例は、「マージの後の CI が失敗しました」「マージが revert されました」である
-    - 両方のときは、「マージの後の CI が失敗し、マージが revert されました」である
+    - 例は、「マージの後の CI が失敗しました」である
   - 完了の項目の PR が対象で、項目が完了でも現れる
   - 削除の印がある項目は、現れない
   - 並びは、`issue_changed` の前に置く
 - `post_merge_problem` は、確認済みにするまで、現れ続ける
   - 画面の「確認済みにする」か、`afkctl mark-merge-seen` で、現れなくなる
-  - 確認済みにした後に、別の問題が増えれば、また現れる
-    - 例は、CI の失敗を確認済みにした後に、revert を見つけたときである
-    - 確認済みの印は、新しい問題を書くときに外す（`recordCi` の `failed` と `recordRevert`）
+  - 確認済みの印は、CI の失敗を書くときに外す（`recordCi` の `failed`）
 - `post_merge_problem` の `key` は、PR を作った実行の ID と、起きた問題で決める
-  - 問題は、`ci_failed`、`reverted`、`both` のどれかである
+  - 問題は、`ci_failed` である
   - 問題が同じ間は、`key` が変わらず、通知し直さない
-  - 別の問題が増えると、問題が変わるので、`key` も変わる
-    - 例は、`ci_failed` の後に、revert を見つけて `both` になったときである
-    - 確認済みにする前でも、確認済みにした後でも、同じである
-    - 通知は、もう一度出る
-    - 画面が、現れなくなったことを見ていなくても、通知する
 - `post_merge_problem` には、次の2つだけを添える
   - 項目の名前
   - 起きた問題（`problem`）
-  - revert を見つけたコミットのメッセージは、載せない
-    - 外から来た文を、通知にも、状態の API にも、MCP の入口にも出さないため
   - 行き先は、項目の「状況」のタブである
 - `post_merge_problem` の対象は、状態の API を読むたびに、1回の問い合わせで調べる
 

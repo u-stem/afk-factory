@@ -5,7 +5,6 @@ import {
   gte,
   isNotNull,
   isNull,
-  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -14,7 +13,6 @@ import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import type {
   MergeProblem,
   PostMergeWatchStore,
-  WatchedMerge,
 } from "@/server/application/ports/post-merge-watch-store";
 import {
   isPostMergeCi,
@@ -42,7 +40,6 @@ const PROBLEM_COLUMNS = {
   runId: runs.id,
   workItemId: runs.workItemId,
   postMergeCi: runs.postMergeCi,
-  revertedAt: runs.revertedAt,
   seenAt: runs.postMergeSeenAt,
 };
 
@@ -50,17 +47,13 @@ type ProblemRow = {
   readonly runId: string;
   readonly workItemId: string;
   readonly postMergeCi: string | null;
-  readonly revertedAt: Date | null;
   readonly seenAt: Date | null;
 };
 
 // 行から、知らせる問題を決める。問題がなければ null。
 function problemOf(row: ProblemRow | undefined): MergeProblem | null {
   if (row === undefined) return null;
-  const problem = postMergeProblemOf(
-    readCi(row.runId, row.postMergeCi),
-    row.revertedAt,
-  );
+  const problem = postMergeProblemOf(readCi(row.runId, row.postMergeCi));
   return problem === null
     ? null
     : {
@@ -107,10 +100,7 @@ export function createSqlitePostMergeWatchStore(
           // 条件で NULL を除くので、NULL でない値として読む。
           prNumber: sql<number>`${runs.prNumber}`,
           mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
-          defaultBranch: runs.defaultBranch,
           mergedAt: workItemStatusChanges.changedAt,
-          postMergeCi: runs.postMergeCi,
-          revertedAt: runs.revertedAt,
         })
         .from(runs)
         .innerJoin(workItems, eq(workItems.id, runs.workItemId))
@@ -128,15 +118,12 @@ export function createSqlitePostMergeWatchStore(
             isNotNull(runs.mergeCommitSha),
             isNotNull(runs.prNumber),
             gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
-            or(isNull(runs.postMergeCi), isNull(runs.revertedAt)),
+            isNull(runs.postMergeCi),
           ),
         )
         .orderBy(asc(workItemStatusChanges.changedAt), asc(runs.id))
         .all();
-      return rows.map((row): WatchedMerge => ({
-        ...row,
-        postMergeCi: readCi(row.runId, row.postMergeCi),
-      }));
+      return rows;
     },
 
     recordCi(runId, result) {
@@ -155,17 +142,6 @@ export function createSqlitePostMergeWatchStore(
       );
     },
 
-    recordRevert(runId, at) {
-      return (
-        db
-          .update(runs)
-          .set({ revertedAt: at, postMergeSeenAt: null })
-          .where(and(eq(runs.id, runId), isNull(runs.revertedAt)))
-          .returning({ id: runs.id })
-          .all().length > 0
-      );
-    },
-
     listUnseenProblems() {
       return (
         db
@@ -178,7 +154,7 @@ export function createSqlitePostMergeWatchStore(
               eq(runs.id, latestMergeRunId(runs.workItemId)),
               isNull(runs.postMergeSeenAt),
               isNull(workItems.deletedAt),
-              or(eq(runs.postMergeCi, "failed"), isNotNull(runs.revertedAt)),
+              eq(runs.postMergeCi, "failed"),
             ),
           )
           .orderBy(asc(runs.startedAt), asc(runs.id))
@@ -198,10 +174,7 @@ export function createSqlitePostMergeWatchStore(
         const row = latestMergeOf(tx, workItemId);
         if (
           row === undefined ||
-          postMergeProblemOf(
-            readCi(row.runId, row.postMergeCi),
-            row.revertedAt,
-          ) !== seen
+          postMergeProblemOf(readCi(row.runId, row.postMergeCi)) !== seen
         ) {
           return false;
         }
