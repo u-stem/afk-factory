@@ -123,6 +123,22 @@ describe("preReviewReportPrompt", () => {
     expect(preReviewReportPrompt(false)).toContain("`unverified`");
   });
 
+  test("shares the rule that the summary opens with the verdict", () => {
+    expect(preReviewReportPrompt(false)).toContain(
+      "最初の1、2文に、結論を書いてください。",
+    );
+  });
+
+  test("shares the rule that each unverified matter is written once", () => {
+    expect(preReviewReportPrompt(false)).toContain(
+      "1つのことは、報告の中で、1回だけ書いてください。",
+    );
+  });
+
+  test("does not ask for the verdict of a re-review, which a pre-review never is", () => {
+    expect(preReviewReportPrompt(false)).not.toContain("再レビュー");
+  });
+
   test("calls the whole of the findings the whole change, not a pull request", () => {
     expect(preReviewReportPrompt(false)).toContain("変更全体への指摘");
   });
@@ -205,6 +221,12 @@ describe("preReviewReportPrompt with criteria", () => {
   test("asks for the result of every criterion in the summary", () => {
     expect(preReviewReportPrompt(false, true)).toContain(
       "`summary` に、条件ごとに、満たしている、満たしていない、確かめられなかった、のどれかを、1行ずつ書いてください。",
+    );
+  });
+
+  test("says that the result of every criterion is an exception to the rule of the summary", () => {
+    expect(preReviewReportPrompt(false, true)).toContain(
+      "概要の決まりの例外として、`summary` に、条件ごとに",
     );
   });
 

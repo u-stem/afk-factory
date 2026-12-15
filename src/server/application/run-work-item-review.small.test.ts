@@ -41,7 +41,7 @@ import { reviewTargetOf } from "@/server/application/run-work-item-review";
 import {
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
-  REVIEW_EXECUTE_PROMPT,
+  reviewExecutePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import type { ChangeSummary } from "@/server/domain/change-summary";
 import type {
@@ -68,6 +68,16 @@ const PREVIOUS_HEAD = "c".repeat(40);
 const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 const REPOSITORY_ID = "R_blog";
+// 設定(`CONFIG`)に setup のコマンドがあるときの、コードを動かす頼み。
+const EXECUTE_PROMPT = reviewExecutePrompt({
+  hasSetup: true,
+  previousHeadSha: null,
+});
+// 設定の setup のコマンドが空か、設定のファイルがないときの、コードを動かす頼み。
+const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt({
+  hasSetup: false,
+  previousHeadSha: null,
+});
 
 const RUN: Run = {
   extensionRepository: null,
@@ -1278,6 +1288,28 @@ describe("the preparation of a review", () => {
 
     expect(world.commands).toEqual([]);
   });
+
+  test("tells the run of the code that no setup was run when there is no configuration file", async () => {
+    const world = setUp({
+      startConfig: { kind: "missing" },
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[2]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
+  });
+
+  test("tells the run of the code that no setup was run when the setup of the configuration is empty", async () => {
+    const world = setUp({
+      startConfig: { kind: "present", config: { ...CONFIG, setup: [] } },
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[2]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
+  });
 });
 
 describe("a review that only reads", () => {
@@ -1768,7 +1800,7 @@ describe("a review that may run the code", () => {
 
     expect([world.requests[2]?.readOnly, world.requests[2]?.prompt]).toEqual([
       false,
-      REVIEW_EXECUTE_PROMPT,
+      EXECUTE_PROMPT,
     ]);
   });
 
@@ -2407,7 +2439,7 @@ describe("a review that resumes", () => {
 
     expect([world.commands, world.requests[0]?.prompt]).toEqual([
       ["bun install", "bun run build"],
-      REVIEW_EXECUTE_PROMPT,
+      EXECUTE_PROMPT,
     ]);
   });
 
@@ -2479,7 +2511,20 @@ describe("a review that resumes", () => {
 
     await world.start();
 
-    expect(world.requests[0]?.prompt).toBe(REVIEW_EXECUTE_PROMPT);
+    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT);
+  });
+
+  test("tells the resumed run of the code without a session that no setup was run when there is no configuration file", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", null),
+      record: record({ executed: true }),
+      startConfig: { kind: "missing" },
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
   });
 
   test("goes straight to the report when it stopped at the report", async () => {
@@ -2850,7 +2895,7 @@ describe("the preparation of a re-review", () => {
 
       await world.start();
 
-      expect(world.requests[2]?.prompt).toBe(REVIEW_EXECUTE_PROMPT);
+      expect(world.requests[2]?.prompt).toBe(EXECUTE_PROMPT);
     });
 
     test("reads only when the head is not the commit that the fix run pushed", async () => {

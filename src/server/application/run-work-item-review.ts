@@ -481,6 +481,7 @@ function previousHeadOfFix(context: RunContext): string | null {
 
 // コードを動かして確かめる。`resumed` なら、`setup` を流し終えて動かし始めた実行の続きなので、`setup` を流し直さない。
 // `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
+// 頼みには、`setup` のコマンドがあるかを伝える。ないときは何も流していないと伝える(`reviewExecutePrompt`)。再開で頼みを作り直すときも、同じ設定から決める。
 async function execute(
   context: RunContext,
   resumed: boolean,
@@ -488,8 +489,9 @@ async function execute(
   const blocked = await reasonNotToExecute(context);
   if (blocked !== undefined) return declineToExecute(context, blocked, resumed);
   setPhase(context, "verifying");
+  const setup = context.config?.setup ?? [];
   if (!resumed) {
-    for (const command of context.config?.setup ?? []) {
+    for (const command of setup) {
       const result = await context.usage.runCommand(command);
       if (!result.ok) return declineToExecute(context, SETUP_FAILED_REASON);
     }
@@ -501,7 +503,10 @@ async function execute(
   await context.session.work(
     resumed && context.usage.sessionId() !== null
       ? REVIEW_EXECUTE_CONTINUE_PROMPT
-      : reviewExecutePrompt(previousHeadOfFix(context)),
+      : reviewExecutePrompt({
+          hasSetup: setup.length > 0,
+          previousHeadSha: previousHeadOfFix(context),
+        }),
   );
   return { executed: true, stopReason: null };
 }
