@@ -46,6 +46,7 @@ const REVIEWED: PrePrReview = {
   costUsd: 0.75,
   activeMs: 4000,
   outsideReadCount: 2,
+  forcedByRisk: false,
   createdAt: new Date("2026-12-01T01:00:00.000Z"),
 };
 
@@ -125,6 +126,14 @@ describe("createSqlitePrePrReviewRepository", () => {
     repository.record(skipped);
 
     expect(repository.listByRun("run-1")).toEqual([skipped]);
+  });
+
+  test("reads back that the risk made the change a target", () => {
+    const repository = createSqlitePrePrReviewRepository(db);
+    const forced: PrePrReview = { ...REVIEWED, forcedByRisk: true };
+    repository.record(forced);
+
+    expect(repository.listByRun("run-1")).toEqual([forced]);
   });
 
   test("lists the records of a run oldest first", () => {

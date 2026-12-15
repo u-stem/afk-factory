@@ -38,6 +38,7 @@ export function readPrePrReview(
     costUsd: row.costUsd,
     activeMs: row.activeMs,
     outsideReadCount: row.outsideReadCount,
+    forcedByRisk: row.forcedByRisk,
     createdAt: row.createdAt,
   };
   const unreadable = (): PrePrReview => {

@@ -32,6 +32,7 @@ import {
 import { issueChangeHint } from "@/shared/issue-change-text";
 import { postMergeHint, postMergeValue } from "@/shared/post-merge-text";
 import {
+  PRE_PR_REVIEW_FORCED_TEXT,
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultText,
 } from "@/shared/pre-pr-review-text";
@@ -598,13 +599,14 @@ function replyLines(
  * PR 前のレビューの節の行。レビューごとに1行で、回、レビューした先頭のコミット、結果、費用を並べる。
  *
  * 指摘の文と概要は、エージェントが書いた文なので、出さない。結果は、数と理由だけである(`prePrReviewResultText`)。
+ * 危険度が理由で対象にした記録は、結果の後ろに、そのことを添える(`PRE_PR_REVIEW_FORCED_TEXT`)。
  * 画面と同じ文を使う。どの回にも記録がなければ、節ごと出さない。
  */
 function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
   const rows = runs.flatMap((run) =>
     run.prePrReviews.map(
       (review) =>
-        `  ${run.attempt} 回目 · ${shortSha(review.headSha)} · ${prePrReviewResultText(review)} · ${formatUsd(review.costUsd)}`,
+        `  ${run.attempt} 回目 · ${shortSha(review.headSha)} · ${prePrReviewResultText(review)}${review.forcedByRisk ? ` · ${PRE_PR_REVIEW_FORCED_TEXT}` : ""} · ${formatUsd(review.costUsd)}`,
     ),
   );
   return rows.length === 0

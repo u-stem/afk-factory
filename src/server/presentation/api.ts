@@ -1109,7 +1109,7 @@ export function toRunResponse(run: ListedRun) {
     findingFixes: run.findingFixes ?? [],
     // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
     fixRereview: toFixRereviewResponse(run.fixRereview),
-    // PR 前のレビューの記録。記録した順で、新しいものが最後。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
+    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedByRisk` は、設定が切れていたが、変更の危険度が高だったので対象にしたか。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
     prePrReviews: run.prePrReviews.map((review) => ({
       headSha: review.headSha,
       outcome: review.outcome,
@@ -1117,6 +1117,7 @@ export function toRunResponse(run: ListedRun) {
       report: review.report,
       costUsd: review.costUsd,
       activeMs: review.activeMs,
+      forcedByRisk: review.forcedByRisk,
       createdAt: review.createdAt.toISOString(),
     })),
     // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。

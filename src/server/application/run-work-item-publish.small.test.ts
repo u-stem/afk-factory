@@ -464,6 +464,44 @@ describe("the review before the pull request", () => {
     expect(world.prePrReviews.rows()).toEqual([]);
   });
 
+  test("reviews a change of high risk even when the setting is off, and records why", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: { [START]: [counted("package.json", 1, 0)] },
+    });
+
+    await world.run();
+
+    expect(
+      world.prePrReviews
+        .rows()
+        .map((review) => [review.outcome, review.forcedByRisk]),
+    ).toEqual([["reviewed", true]]);
+  });
+
+  test("reviews on the same risk that it records on the run", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: { [START]: [counted("package.json", 1, 0)] },
+    });
+
+    await world.run();
+
+    expect(world.finished[0]?.risk?.tier).toBe("high");
+  });
+
+  test("does not review a change of high risk for an initial setup item", async () => {
+    const world = setUp({
+      setup: true,
+      changes: { [START]: [MANIFEST] },
+      counts: { [START]: [counted("package.json", 1, 0)] },
+    });
+
+    await world.run();
+
+    expect(world.prePrReviews.rows()).toEqual([]);
+  });
+
   test("does not review before a pause for the CI files, which stops before the text too", async () => {
     const world = setUp({
       review: true,

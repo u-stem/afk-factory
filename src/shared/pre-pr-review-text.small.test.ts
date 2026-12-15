@@ -35,6 +35,7 @@ function reviewed(
     },
     costUsd: 0.5,
     activeMs: 1000,
+    forcedByRisk: false,
     createdAt: "2026-12-04T09:10:00.000Z",
   };
 }
@@ -104,6 +105,12 @@ describe("prePrReviewLine", () => {
   test("puts the name of the review before the result", () => {
     expect(prePrReviewLine(reviewed([finding("must")]))).toBe(
       "PR 前のレビュー: 指摘 1 件（MUST 1）",
+    );
+  });
+
+  test("says after the result that the risk made the change a target although the setting was off", () => {
+    expect(prePrReviewLine({ ...reviewed([]), forcedByRisk: true })).toBe(
+      "PR 前のレビュー: 指摘なし · 設定が切でも危険度が高いため対象",
     );
   });
 });

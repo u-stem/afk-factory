@@ -18,6 +18,7 @@ import {
   prePrReviewSkipReason,
 } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { FailureKind } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
@@ -39,6 +40,7 @@ function recordOf(
     | "costUsd"
     | "activeMs"
     | "outsideReadCount"
+    | "forcedByRisk"
     | "createdAt"
   >,
   result: Outcome,
@@ -75,7 +77,9 @@ const PATCH_FILE = "pre-pr-review.patch";
  * PR を作る前に、実装の実行が、検証した変更を、新しいセッションでレビューし、結果を記録する。
  *
  * 記録するだけである。PR の文も、実行の結果も、ブランチも、変えない。レビューが失敗しても、見送っても、PR を作る流れは、そのまま進む。
- * 働くのは、設定の「PR 前のレビュー」(`prePrReview`)が入っていて、PR を作る実装の流れのときだけである。
+ * 働くのは、PR を作る実装の流れで、設定の「PR 前のレビュー」(`prePrReview`)が入っているか、変更の危険度が高(`high`)のときである。
+ * 危険度が高のときは、設定が切れていても働く。そのときの記録は、危険度が理由で対象にしたこと(`forcedByRisk`)を持つ。
+ * 中と低は、設定にしたがう。危険度を決めなかった実行(`risk` が undefined)も、設定にしたがう。
  * 検証した先頭のコミットごとに1回である。同じ実行の同じコミットの記録があれば、何もしない。一時停止の後に再開した実行が、同じコミットを、もう一度レビューしないため。
  * 実行がコミットを直した後は、新しいコミットを、新しい記録としてレビューする。前の記録は残す。
  *
@@ -96,19 +100,25 @@ const PATCH_FILE = "pre-pr-review.patch";
  * @param context 検証を通った実行。
  * @param head 検証した、push するコミット。
  * @param diff PR ぜんたいの差分。読めなければ undefined。空なら、見送る。
+ * @param risk PR に書くのと同じ判定の、変更の危険度。働くかの判断と、記録の `forcedByRisk` に使う。決めなかった実行は undefined。
  */
 export async function reviewBeforePullRequest(
   context: RunContext,
   head: string,
   diff: readonly TreeDiffEntry[] | undefined,
+  risk: RiskAssessment | undefined,
 ): Promise<void> {
   const { deps, run, item } = context;
+  const enabled = deps.settings.get().prePrReview;
+  const highRisk = risk?.tier === "high";
   if (
     !patternHasStage(patternOfRun(run, item.kind), "pre_pr_review") ||
-    !deps.settings.get().prePrReview
+    !(enabled || highRisk)
   ) {
     return;
   }
+  // 設定が理由のときは、危険度が高くても、設定が理由である。
+  const forcedByRisk = !enabled;
   const recordedReviews = deps.prePrReviews.listByRun(run.id);
   if (recordedReviews.some((one) => one.headSha === head)) {
     return;
@@ -126,6 +136,7 @@ export async function reviewBeforePullRequest(
           headSha: head,
           ...spent,
           outsideReadCount: outsideReads,
+          forcedByRisk,
           createdAt: deps.clock.now(),
         },
         result,

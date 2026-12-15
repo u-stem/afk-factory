@@ -148,8 +148,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 560 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(560);
+  test("takes 562 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(562);
   });
 
   test("never takes the same shot twice", () => {
@@ -390,6 +390,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the review that the high risk made, in the first run, at the wide width only", () => {
+    const shots = buildScenarios({ path: REVIEW_RUNS_PATH }).filter(
+      (s) => s.opener === "pre-pr-review-forced",
+    );
+    expect(shots.map((s) => s.width)).toEqual([1280, 1280]);
+  });
+
   test("shoots the opened design at every width and theme", () => {
     const shots = buildScenarios({ path: DESIGN_FIRST_RUNS_PATH }).filter(
       (s) => s.opener === "design-open",
@@ -482,7 +489,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(546);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(548);
   });
 
   test("uses the requested width for the accent sweep too", () => {

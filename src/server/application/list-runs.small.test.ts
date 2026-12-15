@@ -913,6 +913,7 @@ describe("createListRuns and the pre-PR reviews", () => {
     costUsd: 0,
     activeMs: 0,
     outsideReadCount: 0,
+    forcedByRisk: false,
     createdAt: NOW,
   };
 

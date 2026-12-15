@@ -1,0 +1,1 @@
+ALTER TABLE `pre_pr_reviews` ADD `forced_by_risk` integer DEFAULT false NOT NULL;

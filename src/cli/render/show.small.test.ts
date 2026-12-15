@@ -405,6 +405,7 @@ describe("renderDetail", () => {
       },
       costUsd: 0.75,
       activeMs: 4000,
+      forcedByRisk: false,
       createdAt: "2026-12-04T00:20:00.000Z",
     };
     const SKIPPED: Run["prePrReviews"][number] = {
@@ -434,6 +435,19 @@ describe("renderDetail", () => {
         "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · $0.75",
         "  1 回目 · bbbbbbb · 見送り（変更がなかったため） · $0.00",
       ]);
+    });
+
+    test("adds that the risk made the change a target, after the result", () => {
+      const lines = show(
+        detail({ kind: "feature" }),
+        [run({ prePrReviews: [{ ...REVIEWED, forcedByRisk: true }] })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 設定が切でも危険度が高いため対象 · $0.75",
+      );
     });
 
     test("gives no section for runs without a review", () => {

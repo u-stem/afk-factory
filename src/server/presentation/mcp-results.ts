@@ -157,6 +157,8 @@ export const runRecord = z.object({
     z.object({
       outcome: z.enum(PRE_PR_REVIEW_OUTCOMES),
       reason: z.enum(PRE_PR_REVIEW_REASONS).nullable(),
+      // 設定が切れていたが、変更の危険度が高だったので、対象にしたか。
+      forcedByRisk: z.boolean(),
       costUsd: z.number(),
       // レビューした記録だけが持つ。それ以外は null。
       findingCounts: z

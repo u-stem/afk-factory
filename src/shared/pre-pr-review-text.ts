@@ -10,6 +10,13 @@ export const PRE_PR_REVIEW_LABEL = "PR 前のレビュー";
 /** PR 前のレビューの、パスのない指摘の場所の言葉。まだ PR がないので、「PR 全体」とは言わない。 */
 export const PRE_PR_REVIEW_WHOLE_TEXT = "変更全体";
 
+/**
+ * 設定が切れていたが、変更の危険度が高だったので、レビューの対象にしたことの言葉。
+ *
+ * 見送りと失敗の記録にも付くので、「実施」とは言わず、「対象」と言う。画面と `afkctl show` が、同じ言葉を使う。
+ */
+export const PRE_PR_REVIEW_FORCED_TEXT = "設定が切でも危険度が高いため対象";
+
 // 見送りと失敗の理由の文。サーバーの理由の値(`src/server/domain/pre-pr-review.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
   empty_diff: "変更がなかったため",
@@ -61,10 +68,16 @@ export function prePrReviewResultText(
 /**
  * PR 前のレビューの結果を、名前を付けた1行にする。
  *
- * @param review 記録の、結果と、理由と、報告。
+ * 危険度が理由で対象にした記録(`forcedByRisk`)は、結果の後ろに、そのことを添える(`PRE_PR_REVIEW_FORCED_TEXT`)。
+ *
+ * @param review 記録の、結果と、理由と、報告と、危険度が理由で対象にしたか。
  */
 export function prePrReviewLine(
-  review: Pick<PrePrReviewView, "outcome" | "reason" | "report">,
+  review: Pick<
+    PrePrReviewView,
+    "outcome" | "reason" | "report" | "forcedByRisk"
+  >,
 ): string {
-  return `${PRE_PR_REVIEW_LABEL}: ${prePrReviewResultText(review)}`;
+  const line = `${PRE_PR_REVIEW_LABEL}: ${prePrReviewResultText(review)}`;
+  return review.forcedByRisk ? `${line} · ${PRE_PR_REVIEW_FORCED_TEXT}` : line;
 }

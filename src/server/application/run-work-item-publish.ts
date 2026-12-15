@@ -81,7 +81,9 @@ const REPOSITORY_TEMPLATES = [
  * 走査の後、本文を書かせる前に、push の向かう先が正しいリポジトリかを確かめる。確かめられなければ、push せずに `publish_failed` にする。
  * 範囲の起点の後の差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)なら、人が承認したコミットでない限り、push せずに一時停止にする(`ci_files_changed`)。
  * 設定は、準備で読んだもの(`RunContext.configSha` のコミットから)を使う。初期設定の項目は、設定のファイルがまだないので、いつも止める。
- * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、設定が入っていれば、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
+ * 走査と、push の向き先と CI のファイルの確かめの後、PR の題と本文を書かせる前に、検証した変更の印と要約と危険度を決める。
+ * 設定が入っているか、危険度が高なら、検証した変更を新しいセッションでレビューして、記録する(`reviewBeforePullRequest`)。
+ * 危険度は、レビューの判断と PR の記録が、同じ値を読む。決め直さない。
  * 記録するだけで、PR の文も、この後の流れも、変えない。使う PR があるときは、しない。
  * 題と本文を書かせた後に、ブランチが検証の時から変わっていれば、push せずに失敗にする。
  * HEAD がブランチを離れていれば、`publish_failed` にする。ブランチの先頭が、検証したコミットとは言えないため。
@@ -152,17 +154,7 @@ export async function publish(
   );
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
-  // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
-  // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
-  if (existing === undefined) {
-    await reviewBeforePullRequest(context, verified.head, counted);
-  }
-  const target: Target =
-    existing === undefined
-      ? await newTarget(context, () => writeText(changes))
-      : { kind: "existing", pullRequest: existing };
-  // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
-  await ensureVerifiedBranch(context, verified);
+  // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
   const flags = reviewFlags(
     changes,
     verified.config.protectedPaths,
@@ -173,6 +165,17 @@ export async function publish(
   const summary =
     counted === undefined ? undefined : toChangeSummary(counted, flags);
   const risk = riskOf(context, summary);
+  // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
+  // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
+  if (existing === undefined) {
+    await reviewBeforePullRequest(context, verified.head, counted, risk);
+  }
+  const target: Target =
+    existing === undefined
+      ? await newTarget(context, () => writeText(changes))
+      : { kind: "existing", pullRequest: existing };
+  // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
+  await ensureVerifiedBranch(context, verified);
   // ここから PR を作り終えるまでは、一時停止と中止を受けない。PR を作った後に、作業項目を止めないため。
   context.stop.enterCritical();
   const pushed = await deps.pullRequests.push({

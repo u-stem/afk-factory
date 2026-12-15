@@ -491,6 +491,7 @@ export type SeededIds = {
  * - `log-open-section`: 作業ログのタブで、最初の起動の区切り(実装)を開く。区切りは初めは閉じているので、開いた区切りの中の行と、エラーの道具の呼び出しの印が写る
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
  * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
+ * - `pre-pr-review-forced`: 設定が切れていて、危険度が高いために PR 前のレビューを受けた項目の状況のタブで、最初の回を開き、その回の「PR 前のレビュー」の行を見える位置へ運ぶ
  * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
  * - `design-redo`: 設計の確認を待つ項目の状況のタブで、「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、パターンの「設計から始める」を選ぶ。種別が機能、不具合、改善のときだけ、パターンの欄が出る
@@ -525,6 +526,7 @@ export type Opener =
   | "log-open-section"
   | "stop-message-link"
   | "pre-pr-review-open"
+  | "pre-pr-review-forced"
   | "design-open"
   | "design-redo"
   | "add-pattern"
@@ -579,6 +581,9 @@ const OPENER_PAGES: readonly (readonly [
   ["stop-message-link", NO_CHANGE_DONE_RUNS_PATH, [1280]],
   // PR 前のレビューの指摘の一覧と、最初の指摘の本文を開く。
   ["pre-pr-review-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
+  // 設定が切れていて、危険度が高いために受けた PR 前のレビュー。修正を重ねた項目の、最初の回を開く。
+  // 運んだ位置は、広い幅だけが写す。
+  ["pre-pr-review-forced", REVIEW_RUNS_PATH, [1280]],
   // 設計の行を開く。段階の並びの「設計」と、開いた設計が、1枚に写る。
   ["design-open", DESIGN_FIRST_RUNS_PATH, undefined],
   // 設計の確認の節の「設計をやり直す」を押して、直してほしい点を打った形。
