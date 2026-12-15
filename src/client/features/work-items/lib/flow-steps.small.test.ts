@@ -20,6 +20,8 @@ describe("flowStepsOf", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
@@ -31,6 +33,8 @@ describe("flowStepsOf", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
@@ -44,6 +48,8 @@ describe("flowStepsOf", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
@@ -53,6 +59,8 @@ describe("flowStepsOf", () => {
       "実装",
       "検証",
       "PR",
+      "人の確認",
+      "マージ後の CI",
     ]);
   });
 
@@ -71,15 +79,25 @@ describe("flowStepsOf", () => {
 
     expect(
       flowStepsOf("feature", "design_first")
-        .filter((step) => !step.gate)
+        .filter((step) => step.kind === "stage")
         .map((step) => step.label),
     ).toEqual(stages);
   });
 
   test("marks only the approval as a gate", () => {
     expect(
-      flowStepsOf("feature", "design_first").filter((step) => step.gate),
+      flowStepsOf("feature", "design_first").filter(
+        (step) => step.kind === "gate",
+      ),
     ).toHaveLength(FLOW_PATTERN_GATES.design_first.length);
+  });
+
+  test("marks the steps after the run", () => {
+    expect(
+      flowStepsOf("feature", "implementation")
+        .filter((step) => step.kind === "after")
+        .map((step) => step.label),
+    ).toEqual(["人の確認", "マージ後の CI"]);
   });
 
   test("gives every step its own id, also when a pattern has two gates", () => {
@@ -94,7 +112,7 @@ describe("flowStepsOf", () => {
 describe("flowTextOf", () => {
   test("joins the labels in the order of the flow", () => {
     expect(flowTextOf(flowStepsOf("feature", "design_first"))).toBe(
-      "準備、設計、人の承認、実装、検証、PR",
+      "準備、設計、人の承認、実装、検証、PR、人の確認、マージ後の CI",
     );
   });
 });
