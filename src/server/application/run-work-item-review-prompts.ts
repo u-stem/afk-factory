@@ -182,12 +182,12 @@ const REREVIEW_SUMMARY_LINE =
  * 確かめていないことは、判断を変えうるものだけを、1つにつき1回書かせる。
  *
  * @param scope 指摘の場所の欄の説明に入れる、範囲の呼び方。
- * @param summaryExtra 概要の決まりの下に足す行。概要に、決まりの例外を求める頼みが、ここに入る。
+ * @param summaryExtra 概要の決まりの下に足す行。概要に、決まりの例外を求める頼みが、ここに入る。なければ空にする。
  * @returns 行の並び。
  */
 export function reviewReportFieldLines(
   scope: ReportScope,
-  summaryExtra: readonly string[] = [],
+  summaryExtra: readonly string[],
 ): readonly string[] {
   const limits = REVIEW_REPORT_LIMITS;
   return [
