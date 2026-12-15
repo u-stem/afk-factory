@@ -483,6 +483,7 @@ function previousHeadOfFix(context: RunContext): string | null {
 // コードを動かして確かめる。`resumed` なら、`setup` を流し終えて動かし始めた実行の続きなので、`setup` を流し直さない。
 // `setup` が通らなければ、動かさない。動かし始める前に、動かし始めたことを実行の記録に書く。再開した実行が、同じ事実を報告に書くため。
 // 頼みには、`setup` のコマンドがあるかを伝える。ないときは何も流していないと伝える(`reviewExecutePrompt`)。再開で頼みを作り直すときも、同じ設定から決める。
+// 設定の検証のコマンドも渡す。設定は、既定のブランチの先頭から読んだもので、PR を書いた人は変えられない。
 async function execute(
   context: RunContext,
   resumed: boolean,
@@ -504,10 +505,14 @@ async function execute(
   await context.session.work(
     resumed && context.usage.sessionId() !== null
       ? REVIEW_EXECUTE_CONTINUE_PROMPT
-      : reviewExecutePrompt({
-          hasSetup: setup.length > 0,
-          previousHeadSha: previousHeadOfFix(context),
-        }),
+      : reviewExecutePrompt(
+          {
+            hasSetup: setup.length > 0,
+            previousHeadSha: previousHeadOfFix(context),
+            checks: context.config?.checks ?? [],
+          },
+          () => context.deps.ids.generate(),
+        ),
   );
   return { executed: true, stopReason: null };
 }

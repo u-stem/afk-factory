@@ -69,15 +69,33 @@ const NONCE = "0190-nonce";
 const CONFIG_PATH = ".afk-factory/config.json";
 const REPOSITORY_ID = "R_blog";
 // 設定(`CONFIG`)に setup のコマンドがあるときの、コードを動かす頼み。
-const EXECUTE_PROMPT = reviewExecutePrompt({
-  hasSetup: true,
-  previousHeadSha: null,
-});
+const EXECUTE_PROMPT = reviewExecutePrompt(
+  {
+    hasSetup: true,
+    previousHeadSha: null,
+    checks: [],
+  },
+  () => NONCE,
+);
 // 設定の setup のコマンドが空か、設定のファイルがないときの、コードを動かす頼み。
-const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt({
-  hasSetup: false,
-  previousHeadSha: null,
-});
+const EXECUTE_PROMPT_WITHOUT_SETUP = reviewExecutePrompt(
+  {
+    hasSetup: false,
+    previousHeadSha: null,
+    checks: [],
+  },
+  () => NONCE,
+);
+// 設定に検証のコマンドがあるときの、コードを動かす頼み。
+const CHECKS = [{ name: "knip", run: "env CI=true bunx knip" }];
+const EXECUTE_PROMPT_WITH_CHECKS = reviewExecutePrompt(
+  {
+    hasSetup: true,
+    previousHeadSha: null,
+    checks: CHECKS,
+  },
+  () => NONCE,
+);
 
 const RUN: Run = {
   extensionRepository: null,
@@ -1362,6 +1380,24 @@ describe("a review that only reads", () => {
     ]);
   });
 
+  test("does not give the checks of the configuration to a review that does not run the code", async () => {
+    const world = setUp({
+      ...readOnly,
+      startConfig: {
+        kind: "present",
+        config: { ...CONFIG, checks: CHECKS },
+      },
+    });
+
+    await world.start();
+
+    expect(
+      world.requests.filter((request) =>
+        request.prompt.includes("env CI=true bunx knip"),
+      ),
+    ).toEqual([]);
+  });
+
   test("records implementing for the read and reporting for the report", async () => {
     const world = setUp({ ...readOnly });
 
@@ -1804,6 +1840,20 @@ describe("a review that may run the code", () => {
       false,
       EXECUTE_PROMPT,
     ]);
+  });
+
+  test("gives the run of the code the checks of the configuration", async () => {
+    const world = setUp({
+      startConfig: {
+        kind: "present",
+        config: { ...CONFIG, checks: CHECKS },
+      },
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[2]?.prompt).toBe(EXECUTE_PROMPT_WITH_CHECKS);
   });
 
   test("writes a report that says the code was run", async () => {
@@ -2514,6 +2564,22 @@ describe("a review that resumes", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT);
+  });
+
+  test("gives the checks to the resumed run of the code that has no session", async () => {
+    const world = setUp({
+      run: pausedAt("verifying", null),
+      record: record({ executed: true }),
+      startConfig: {
+        kind: "present",
+        config: { ...CONFIG, checks: CHECKS },
+      },
+      outcomes: [completed(null), REPORT_ANSWER],
+    });
+
+    await world.start();
+
+    expect(world.requests[0]?.prompt).toBe(EXECUTE_PROMPT_WITH_CHECKS);
   });
 
   test("tells the resumed run of the code without a session that no setup was run when there is no configuration file", async () => {
