@@ -153,8 +153,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 586 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(586);
+  test("takes 602 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(602);
   });
 
   test("never takes the same shot twice", () => {
@@ -519,7 +519,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(572);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(588);
   });
 
   test("uses the requested width for the accent sweep too", () => {
