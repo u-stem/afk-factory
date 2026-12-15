@@ -244,6 +244,57 @@ export async function approveDesign(
   return { ok: false, reason: "server" };
 }
 
+/**
+ * 設計のやり直しを頼んだ結果。
+ *
+ * `invalid` は注文が決まりに合わないこと(400)、`stale` は画面が見せた設計が今と違うか、もうやり直せない(409)こと。
+ * `not_found` は項目か実行がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
+ */
+export type RedoDesignResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid";
+      readonly errors: readonly ApiFieldError[];
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "stale" | "not_found" | "network" | "server";
+    };
+
+/**
+ * 設計の門で止めた実行の、設計を、注文を添えて書き直させる。書き直しの実行は、実行の枠が空いたときに、ファクトリーが始める。
+ *
+ * 失敗しても例外は投げず、理由を返す。入力を残したまま、理由を出すため。
+ *
+ * @param id 作業項目の ID。
+ * @param runId 実行の ID。
+ * @param digest 画面が見せた設計の指紋。今の設計と違えば、サーバーは何も変えない。
+ * @param note 人の注文。
+ * @returns 成功か、失敗の理由。
+ */
+export async function redoDesign(
+  id: string,
+  runId: string,
+  digest: string,
+  note: string,
+): Promise<RedoDesignResult> {
+  const response = await workItems[":id"].runs[":runId"]["design-redo"]
+    .$post({
+      param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
+      json: { digest, note },
+    })
+    .catch(() => undefined);
+  if (response === undefined) return { ok: false, reason: "network" };
+  // RPC の型にない状態(500 など)も届きうる。数値として比べる。
+  const status: number = response.status;
+  if (status === 200) return { ok: true };
+  if (status === 404) return { ok: false, reason: "not_found" };
+  if (response.status === 400) return readFieldErrors(response);
+  if (status === 409) return { ok: false, reason: "stale" };
+  return { ok: false, reason: "server" };
+}
+
 /** CI のファイルの変更で止めた実行の、1つのファイルの着手のときと止めたときの中身。ない側は null。 */
 type CiFileContent = InferResponseType<
   (typeof workItems)[":id"]["runs"][":runId"]["ci-files"]["content"]["$get"],

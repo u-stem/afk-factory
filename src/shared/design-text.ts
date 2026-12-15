@@ -28,11 +28,25 @@ export const DESIGN_REVIEW_HEADING = "設計の確認";
 /** 設計を承認する、画面のボタンの文字。 */
 export const DESIGN_APPROVE_LABEL = "この設計で進める";
 
+/** 設計のやり直しの、画面の操作と、ダイアログの題。 */
+export const DESIGN_REDO_LABEL = "設計をやり直す";
+
 /**
  * 設計のやり直しで、人が注文を書く欄の名前。注文を出す回の見出しも、同じ言葉を使う。
  * 人が、設計の直してほしい点を書くので、この名前にする。
  */
 export const DESIGN_REDO_NOTE_LABEL = "直してほしい点";
+
+/** 設計のやり直しで足された回の見出しに添える、短い印。 */
+export const DESIGN_REDO_MARK = "設計の書き直し";
+
+/** 設計のやり直しのダイアログの説明。注文に沿って、新しい設計を書き直し、承認を待つことを伝える。 */
+export const DESIGN_REDO_DESCRIPTION =
+  "直してほしい点を書くと、その点を踏まえて設計を書き直します。書き直した設計も、承認するまで実装には進みません。";
+
+/** 設計のやり直しの、送信のボタンの文字と、送っている間の文字。 */
+export const DESIGN_REDO_SUBMIT_LABEL = "やり直す";
+export const DESIGN_REDO_PENDING_TEXT = "やり直し中";
 
 /** 設計の文を出せないときの、1行。端末でない出力では、エージェントが書いた文を出さない。 */
 export function designWithheldText(number: number): string {

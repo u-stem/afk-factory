@@ -12,6 +12,7 @@ import {
   attemptPullRequestOf,
   attemptRereviewLimitNote,
   continuationNoteOf,
+  designRedoNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
@@ -264,6 +265,39 @@ describe("continuationNoteOf", () => {
     ],
   ])("gives nothing for %s", (_case, run) => {
     expect(continuationNoteOf(run)).toBeUndefined();
+  });
+});
+
+describe("designRedoNoteOf", () => {
+  test("gives the note the person added to redo the design", () => {
+    expect(
+      designRedoNoteOf({ designRedo: { note: "Keep the API as it is" } }),
+    ).toBe("Keep the API as it is");
+  });
+
+  test.each([
+    ["a run that does not redo a design", { designRedo: null }],
+    ["a run without that field", {}],
+    ["a redo with a blank note", { designRedo: { note: " \n" } }],
+  ])("gives nothing for %s", (_case, run) => {
+    expect(designRedoNoteOf(run)).toBeUndefined();
+  });
+});
+
+describe("isAttemptExpandable for a redo of a design", () => {
+  test("has a body to open for a run that succeeded after a redo with a note", () => {
+    expect(
+      isAttemptExpandable(
+        {
+          result: "succeeded",
+          changeRequest: null,
+          prePrReviews: [],
+          design: null,
+          designRedo: { note: "Keep the API as it is" },
+        },
+        "feature",
+      ),
+    ).toBe(true);
   });
 });
 

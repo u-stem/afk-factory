@@ -45,6 +45,7 @@ import type {
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { ClosePullRequestDialog } from "@/client/features/work-items/components/close-pull-request-dialog";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
+import { DesignRedoDialog } from "@/client/features/work-items/components/design-redo-dialog";
 import { DesignReviewSection } from "@/client/features/work-items/components/design-review-section";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
@@ -1215,6 +1216,7 @@ function WorkItemDetailView({
   const progress = progressNoteOf(itemWithRun, fixLimit);
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
+  const designRedoDialog = useScreenDialog();
   const closeAndRetryDialog = useScreenDialog();
   const closeAndCancelDialog = useScreenDialog();
   const withdrawDialog = useScreenDialog();
@@ -1305,6 +1307,7 @@ function WorkItemDetailView({
     [queuedHasGithub, withdraw, setWithdrawOpen],
   );
   const { setOpen: setRequestOpen } = requestDialog;
+  const { setOpen: setRedoOpen } = designRedoDialog;
   // 「修正依頼」は、API を呼ばずに、ダイアログを開く。
   const requestChanges = useMemo<ActionControl>(
     () => ({
@@ -1623,7 +1626,11 @@ function WorkItemDetailView({
               <AnimatePresence initial={false}>
                 {designGate !== undefined && (
                   <HeightReveal key="design-review">
-                    <DesignReviewSection itemId={item.id} gate={designGate} />
+                    <DesignReviewSection
+                      itemId={item.id}
+                      gate={designGate}
+                      onRedo={() => setRedoOpen(true)}
+                    />
                   </HeightReveal>
                 )}
               </AnimatePresence>
@@ -1651,6 +1658,11 @@ function WorkItemDetailView({
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <EditWorkItemDialog item={item} products={products} dialog={edit} />
+      <DesignRedoDialog
+        itemId={item.id}
+        gate={designGate}
+        dialog={designRedoDialog}
+      />
       <RequestChangesDialog
         itemId={item.id}
         runs={runs}

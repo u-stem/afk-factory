@@ -72,6 +72,7 @@ export function isAttemptOpen(
  *
  * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
  * 入力を受けて続けた回も、人が渡した補足があれば出す(`continuationNoteOf`)。
+ * 設計をやり直した回も、人が添えた注文があれば出す(`designRedoNoteOf`)。
  * 設計(`design`)と PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
  * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
@@ -80,13 +81,14 @@ export function isAttemptOpen(
  */
 export function isAttemptExpandable(
   run: Pick<Run, "result" | "changeRequest" | "prePrReviews" | "design"> &
-    Partial<Pick<Run, "continuesInputRequest">>,
+    Partial<Pick<Run, "continuesInputRequest" | "designRedo">>,
   kind: WorkItemKind,
 ): boolean {
   return (
     run.result !== "succeeded" ||
     run.changeRequest !== null ||
     continuationNoteOf(run) !== undefined ||
+    designRedoNoteOf(run) !== undefined ||
     run.prePrReviews.length > 0 ||
     run.design !== null ||
     kind === "investigation" ||
@@ -129,6 +131,19 @@ export function continuationNoteOf(
   run: Partial<Pick<Run, "continuesInputRequest">>,
 ): string | undefined {
   const note = run.continuesInputRequest?.note ?? null;
+  return note === null || note.trim() === "" ? undefined : note;
+}
+
+/**
+ * 設計のやり直しで足された回に、出す注文を決める。
+ *
+ * @param run 回の、設計のやり直しの注文。やり直しで足された回でなければ null。省くと、やり直しの回ではない。
+ * @returns 注文。出さないときは undefined。
+ */
+export function designRedoNoteOf(
+  run: Partial<Pick<Run, "designRedo">>,
+): string | undefined {
+  const note = run.designRedo?.note ?? null;
   return note === null || note.trim() === "" ? undefined : note;
 }
 
