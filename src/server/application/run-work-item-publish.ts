@@ -559,6 +559,9 @@ const RECORD_START = new RegExp(
   "g",
 );
 const RECORD_END = "</details>";
+// 衝突の解消の実行の記録に足す、ファクトリーが書いた1行。
+const TEST_FLAGS_UNCHECKED_LINE =
+  "この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない";
 // 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
 const RECORD_FLAG_ITEMS = 50;
 
@@ -706,6 +709,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 }
 
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
+// 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
@@ -717,10 +721,16 @@ export function factoryRecord(
   risk: RiskAssessment | undefined,
   notice?: ProseNotice,
 ): string {
+  // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
+  const testFlagsUnchecked = context.resolution !== null;
+  const headings = [
+    ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
+    ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),
+  ];
   const summary =
-    flags.length === 0
+    headings.length === 0
       ? RECORD_SUMMARY
-      : `${RECORD_SUMMARY}（人の確認が要る変更あり）`;
+      : `${RECORD_SUMMARY}（${headings.join("、")}）`;
   // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0 回なら書かない。
   const humanInputs = context.deps.inputRequests.countContinuedOn(
     workTreeOwnerId(context.run),
@@ -733,11 +743,12 @@ export function factoryRecord(
     ...gateLines,
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
-    bullets(
-      flags.length === 0
+    bullets([
+      ...(flags.length === 0
         ? ["なし"]
-        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
-    ),
+        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`)),
+      ...(testFlagsUnchecked ? [TEST_FLAGS_UNCHECKED_LINE] : []),
+    ]),
     "#### 検証",
     bullets([
       `直した回数: ${verified.fixCount}`,

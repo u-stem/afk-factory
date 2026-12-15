@@ -1611,6 +1611,14 @@ describe("a revision run", () => {
       );
     });
 
+    test("does not say that the test flags were not checked, because this run checked them", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("確かめていない");
+    });
+
     test("asks for the section of the changed tests, from the changes of the whole pull request", async () => {
       const world = setUp({ prChanges: [fileChange("src/a.test.ts")] });
 
@@ -5396,6 +5404,52 @@ describe("publishing a conflict resolution", () => {
 
     expect(world.rewritten[0]?.body).not.toContain(
       "既存のテストのファイルの行を書き換えたか消した",
+    );
+  });
+
+  test("says in the record that the test flags were not checked, when no other flag applies", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "#### 人の確認が要る変更\n\n- なし\n- この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない",
+    );
+  });
+
+  test("says it next to the other flags of the record", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("package.json")],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "- 依存の宣言かロックファイルを変えた: `package.json`\n- この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない",
+    );
+  });
+
+  test("tells in the collapsed heading that the test flags were not checked", async () => {
+    const world = setUp(RESOLVED);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "<summary>ファクトリーの記録（テストの印は未確認）</summary>",
+    );
+  });
+
+  test("tells both in the collapsed heading when other flags apply", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("package.json")],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "<summary>ファクトリーの記録（人の確認が要る変更あり、テストの印は未確認）</summary>",
     );
   });
 
