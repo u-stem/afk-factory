@@ -107,7 +107,7 @@ export function createSqliteMergedAuditStore(
   }
 
   // この PR を読んだレビューの実行の、報告の指摘の中身と、記録から分かる扱いを読む。
-  // PR は、リポジトリの表記(大文字と小文字を区別しない)と番号で指す。レビューは、古い順に、1回目から数える。
+  // PR は、リポジトリの表記(大文字と小文字を区別しない)と番号で指す。レビューの回は、報告を持つレビューだけを、古い順に、1回目から数える(報告のないレビューと、読み戻せない報告は数えない)。
   // 報告は、指摘の中身と位置を持つ。判断の記録(`review_handoffs`)が、渡したか、渡さなかった理由を持つ。
   // 渡した指摘への修正の実行の答えは、指摘の依頼の中身(`review_finding_handoffs`)から読む。
   function readReviewFindings(candidate: {
@@ -143,10 +143,12 @@ export function createSqliteMergedAuditStore(
       .all();
     const findings: AuditReviewFinding[] = [];
     let unreadableReportCount = 0;
-    rows.forEach((row, position) => {
+    let round = 0;
+    rows.forEach((row) => {
       const stored = parseStoredReviewReport(row.report);
       if (stored.kind === "unreadable") unreadableReportCount += 1;
       if (stored.kind !== "report") return;
+      round += 1;
       // 判断は DB では検査しない文字列なので、読み戻すときに確かめる。
       if (row.outcome !== null && !isHandoffOutcome(row.outcome)) {
         throw new Error(
@@ -158,7 +160,7 @@ export function createSqliteMergedAuditStore(
         outcome === HANDED_OFF ? fixAnswersOf(db, row.runId) : new Map();
       stored.report.findings.forEach((finding, index) => {
         findings.push({
-          round: position + 1,
+          round,
           index,
           label: finding.label,
           path: finding.path,

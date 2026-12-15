@@ -51,7 +51,7 @@ type AuditFindingHandling =
 
 /** 監査の頼みに載せる、レビューの指摘1件。レビューの報告の指摘と、記録から分かる扱いである。 */
 export type AuditReviewFinding = {
-  /** PR のレビューの何回目か。1 から数え、古いほうが小さい。 */
+  /** 報告を持つレビューの何回目か。1 から数え、古いほうが小さい。報告のないレビューと、読み戻せない報告は数えない。 */
   readonly round: number;
   /** レビューの報告の中での位置。0 から数える。 */
   readonly index: number;
@@ -65,7 +65,9 @@ export type AuditReviewFinding = {
   readonly handling: AuditFindingHandling;
 };
 
-// 渡さなかった理由ごとの、扱いの文。渡す指摘がないことと、機能の前のレビューは、理由ではなく事実を書く。
+// 渡さなかった理由ごとの、扱いの文。
+// `src/shared/review-handoff-text.ts` と同じ理由を、別の形で持つ。層の決まりで、server は shared を import できず、共有できない。
+// 理由を足すときは、両方に足す(`HandoffRefusal` の網羅は、型が確かめる)。渡す指摘がないことと、機能の前のレビューは、理由ではなく事実を書く。
 const REFUSAL_TEXTS: Readonly<Record<HandoffRefusal, string>> = {
   no_findings: "元の項目の修正に渡さなかった。理由: 渡す指摘がないと記録した",
   incomplete_report:

@@ -561,6 +561,28 @@ describe("readEvidence", () => {
       ]);
     });
 
+    test("counts the rounds of the reviews that have a report only", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "no_findings", findingCount: 0 });
+      addReview("review-b", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-b", [reviewFinding()]);
+
+      expect(findingsOf()?.map((entry) => entry.round)).toEqual([1]);
+    });
+
+    test("does not count a report that cannot be read as a round", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "no_findings", findingCount: 0 });
+      db.update(runs)
+        .set({ reviewReport: "{not json" })
+        .where(eq(runs.id, "review-a"))
+        .run();
+      addReview("review-b", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-b", [reviewFinding()]);
+
+      expect(findingsOf()?.map((entry) => entry.round)).toEqual([1]);
+    });
+
     test("keeps the position of a finding in its report", () => {
       addMerge("run-1", { merged: MERGED_AT });
       addReview("review-a", { outcome: "minor_only", findingCount: 2 });
