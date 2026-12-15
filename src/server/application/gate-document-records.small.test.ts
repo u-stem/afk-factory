@@ -160,6 +160,26 @@ describe("currentRedosOf", () => {
     ).toEqual([redoAt(LATER)]);
   });
 
+  test("counts only the redos of the design since the third version of the requirements", () => {
+    const FIRST = new Date("2026-12-06T08:00:00.000Z");
+    const SECOND = new Date("2026-12-06T09:00:00.000Z");
+    const THIRD = new Date("2026-12-06T10:00:00.000Z");
+    const AFTER = new Date("2026-12-06T10:30:00.000Z");
+
+    expect(
+      currentRedosOf(
+        recordsOf({
+          requirements: THIRD,
+          requirementsRedos: [SECOND, THIRD],
+          designRedos: [FIRST, SECOND, SECOND, AFTER],
+        }),
+        "requirements_design_first",
+        "design",
+        "run-1",
+      ),
+    ).toEqual([redoAt(AFTER)]);
+  });
+
   test("gives all the redos of the design in a pattern without requirements", () => {
     expect(
       currentRedosOf(

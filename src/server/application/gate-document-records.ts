@@ -121,6 +121,7 @@ export function findCurrentDesignOfFlow(
 ): ReturnType<RunDesignRepository["findLatestOfFlow"]> {
   const design = deps.runDesigns.findLatestOfFlow(ownerRunId);
   const requirements = deps.runRequirements.findLatestOfFlow(ownerRunId);
+  // 時刻の比べ方は、ほかの記録の並び(作った時刻順)と同じに、時計が戻らないことを前提にする。
   return design !== undefined &&
     requirements !== undefined &&
     requirements.createdAt > design.createdAt

@@ -770,6 +770,17 @@ describe("createRedoGateDocument of the design after the requirements were redon
     expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
   });
 
+  test("lets the design be redone after the requirements were rewritten twice, whatever the earlier versions used", async () => {
+    const OLDER = new Date("2026-12-06T08:00:00.000Z");
+    const { redo } = setUpFor("design", {
+      run: AT_DESIGN_GATE,
+      requirementsAt: NOW,
+      designRedoneAt: [OLDER, OLDER, BEFORE, BEFORE],
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
   test("counts the redos asked for the current requirements", async () => {
     const { redo } = setUp();
 
