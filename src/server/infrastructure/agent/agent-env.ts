@@ -6,6 +6,12 @@ import { childEnv } from "@/server/infrastructure/process/child-env";
 // ファクトリー自身が動かす git と gh には残す。作業のフォルダの外で動くので、shims では版が決まらないことがあるため。
 const MISE_INSTALLS = "/mise/installs/";
 
+// バックグラウンド実行を止める(`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`)ので、長いコマンドは前面で終わらせるしかない。
+// 既定の2分では、テスト全体のような長いコマンドが途中で打ち切られるため、既定を10分、頼める最大を30分にする。
+// 実行全体の時間の上限(`timeLimitMinutes`)は、これとは別に実行を止める。
+const BASH_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+const BASH_MAX_TIMEOUT_MS = 30 * 60 * 1000;
+
 function withoutMiseInstalls(path: string): string {
   return path
     .split(":")
@@ -21,7 +27,9 @@ function withoutMiseInstalls(path: string): string {
  * - `MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
  * - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` で、道具のバックグラウンド実行(`run_in_background`)を止める。ヘッドレスでは、ターンの終わりが実行の終わりで、終わりの通知を待てないため
- *   - 動かしたままのコマンドは、実行の終わりの後も作業のフォルダに書き続け、片付けを妨げる
+ *   - 終わりの通知を待つと書いて終えると、コミットのないまま実行が失敗する
+ * - `BASH_DEFAULT_TIMEOUT_MS` と `BASH_MAX_TIMEOUT_MS` で、前面の Bash の時間を、既定 10 分、最大 30 分にする。長いコマンドは前面で終わらせるしかないため
+ *   - 値は設定ではなく、固定である。実行全体は、時間の上限(`timeLimitMinutes`)が止める
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
  * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
@@ -48,6 +56,8 @@ export function agentEnv(options: {
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+    BASH_DEFAULT_TIMEOUT_MS: String(BASH_DEFAULT_TIMEOUT_MS),
+    BASH_MAX_TIMEOUT_MS: String(BASH_MAX_TIMEOUT_MS),
     GIT_TERMINAL_PROMPT: "0",
     GH_CONFIG_DIR: options.emptyGhConfig,
     GIT_CONFIG_COUNT: options.disableGitHooks ? "2" : "1",

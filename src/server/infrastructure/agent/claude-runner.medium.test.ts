@@ -983,6 +983,8 @@ describe("createClaudeRunner", () => {
       CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
+      BASH_DEFAULT_TIMEOUT_MS: "600000",
+      BASH_MAX_TIMEOUT_MS: "1800000",
       GIT_TERMINAL_PROMPT: "0",
       GH_CONFIG_DIR: "/data/gh-empty",
       GIT_CONFIG_COUNT: "2",
