@@ -13,6 +13,7 @@ import type {
 } from "@/server/application/ports/github-review-pull-requests";
 import type { PullRequestTarget } from "@/server/application/ports/pull-request-intake-store";
 import type {
+  HandedPrevious,
   PullRequestReviewRecord,
   RereviewContext,
   ReviewExecution,
@@ -60,6 +61,17 @@ import {
 } from "@/server/infrastructure/review-report";
 
 const NOW = new Date("2026-12-10T09:00:00.000Z");
+// 準備が足した直後の記録が持つ、コードを動かしたかと、読んだ場所の確かめ。
+const NOT_EXECUTED = { executed: false, stopReason: null } as const;
+const NO_READS = {
+  started: 0,
+  audited: 0,
+  reads: 0,
+  matched: 0,
+  outside: 0,
+  unconfirmed: 0,
+  unknown: 0,
+} as const;
 const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const MOVED = "c".repeat(40);
@@ -343,6 +355,8 @@ type Options = {
   repositoryStage?: Partial<StageExtensions>;
   /** 再レビューとしての文脈。省くと、最初のレビュー(`label`)。 */
   rereview?: RereviewContext;
+  /** 頼みを作った後に、DB が返す再レビューの文脈。省くと、変わらない。報告を書く間に、DB の答えが変わった場合を作る。 */
+  rereviewAfterPrompt?: RereviewContext;
   /** 変更の要約の範囲。省くと、取り込み先の先頭と PR の先頭に、共通の祖先がない。 */
   range?: {
     readonly mergeBase: string;
@@ -370,8 +384,11 @@ function setUp(options: Options = {}) {
   const written: MergedExtensions[] = [];
   const recorded: Omit<
     PullRequestReviewRecord,
-    keyof ReviewExecution | "reads"
+    keyof ReviewExecution | "reads" | "previous"
   >[] = [];
+  // 頼みが書いた、見せた前のレビューの値。書いた順。
+  const handed: (HandedPrevious | null)[] = [];
+  let stored: PullRequestReviewRecord | undefined = options.record;
   const reads: string[] = [];
   const logged: [string, unknown][] = [];
   const syncs: (string | undefined)[] = [];
@@ -742,10 +759,29 @@ function setUp(options: Options = {}) {
       record: (review) => {
         events.push("record");
         recorded.push(review);
+        // 本物の記録と同じに、準備が足した行を、報告を書くときに読み戻せるようにする。
+        stored = {
+          ...review,
+          ...NOT_EXECUTED,
+          previous: null,
+          reads: NO_READS,
+        };
       },
-      findByRunId: () => options.record,
+      findByRunId: () => stored,
+      recordPrevious: (_runId, previous) => {
+        events.push("recordPrevious");
+        handed.push(previous);
+        if (stored !== undefined) stored = { ...stored, previous };
+      },
+      // 頼みを作った後に、DB の答えが変わった場合(`rereviewAfterPrompt`)を作れる。
       findRereview: () =>
-        options.rereview ?? { trigger: "label", replies: [], previous: null },
+        handed.length > 0 && options.rereviewAfterPrompt !== undefined
+          ? options.rereviewAfterPrompt
+          : (options.rereview ?? {
+              trigger: "label",
+              replies: [],
+              previous: null,
+            }),
       settle: (_runId, execution) => {
         events.push("settle");
         settled.push(execution);
@@ -772,6 +808,7 @@ function setUp(options: Options = {}) {
     statuses,
     written,
     recorded,
+    handed,
     reads,
     logged,
     syncs,
@@ -2413,18 +2450,10 @@ describe("a review that resumes", () => {
     mode: "executing",
     trigger: "label",
     draftPolicy: "others",
-    reads: {
-      started: 0,
-      audited: 0,
-      reads: 0,
-      matched: 0,
-      outside: 0,
-      unconfirmed: 0,
-      unknown: 0,
-    },
+    previous: null,
+    reads: NO_READS,
     createdAt: NOW,
-    executed: false,
-    stopReason: null,
+    ...NOT_EXECUTED,
     ...overrides,
   });
 
@@ -2959,41 +2988,202 @@ describe("the preparation of a re-review", () => {
       ]);
     });
 
-    test("asks for the same verdicts after a pause at the report", async () => {
+    test("writes what the prompt showed into the record of the run when the prompt is built", async () => {
+      const world = setUp({ ...CARRIED, outcomes: [READ, WITH_VERDICTS] });
+
+      await world.start();
+
+      expect(world.handed).toEqual([{ reviewId: "review-0", shown: 1 }]);
+    });
+
+    test("writes that nothing was shown for a first review", async () => {
       const world = setUp({
-        ...CARRIED,
-        run: pausedAt("reporting", "session-1"),
-        record: {
-          id: "review-1",
-          pullRequestId: "PR_1",
-          runId: "run-1",
-          headSha: HEAD,
-          viewerLogin: "me",
-          configSha: SHA,
-          mode: "read_only",
-          trigger: "relabel",
-          draftPolicy: "others",
-          reads: {
-            started: 0,
-            audited: 0,
-            reads: 0,
-            matched: 0,
-            outside: 0,
-            unconfirmed: 0,
-            unknown: 0,
-          },
-          createdAt: NOW,
-          executed: false,
-          stopReason: null,
-        },
-        outcomes: [WITH_VERDICTS],
+        snapshots: [{ ok: true, value: OTHER }],
+        outcomes: [READ, WITH_VERDICTS],
       });
 
       await world.start();
 
-      expect(world.latest().reviewReport?.previous).toEqual({
-        reviewId: "review-0",
-        verdicts: [{ index: 0, verdict: "fixed" }],
+      expect(world.handed).toEqual([null]);
+    });
+
+    // 頼みを作った後に、DB が、別の前のレビューと、別の件数を返すようになった場合。
+    describe("when the answer of the store changes after the prompt was built", () => {
+      const THREE = {
+        ...PREVIOUS,
+        reviewId: "review-9",
+        report: {
+          ...PREVIOUS.report,
+          findings: Array.from({ length: 3 }, (_, index) => ({
+            ...PREVIOUS.report.findings[0],
+            line: index + 1,
+          })),
+        },
+      };
+      const DRIFTED = {
+        ...CARRIED,
+        rereviewAfterPrompt: {
+          trigger: "relabel",
+          replies: [],
+          previous: THREE,
+        },
+        outcomes: [
+          READ,
+          completed({
+            ...ANSWER,
+            previous: [
+              { index: 1, verdict: "fixed" },
+              { index: 2, verdict: "fixed" },
+            ],
+          }),
+        ],
+      } as const;
+
+      test("keeps the verdicts against the review that the prompt showed", async () => {
+        const world = setUp({ ...DRIFTED });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.previous?.reviewId).toBe(
+          "review-0",
+        );
+      });
+
+      test("drops the verdicts beyond the count that the prompt showed", async () => {
+        const world = setUp({ ...DRIFTED });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.previous?.verdicts).toEqual([
+          { index: 0, verdict: "fixed" },
+        ]);
+      });
+
+      test("does not ask for the verdicts when the prompt showed no previous result, even if the store now answers one", async () => {
+        const world = setUp({
+          ...DRIFTED,
+          rereview: { trigger: "relabel", replies: [], previous: null },
+          rereviewAfterPrompt: {
+            trigger: "relabel",
+            replies: [],
+            previous: PREVIOUS,
+          },
+        });
+
+        await world.start();
+
+        expect(world.requests[1]?.prompt).not.toContain("`previous`");
+      });
+    });
+
+    describe("after a pause", () => {
+      const resumedRecord = (
+        previous: HandedPrevious | null,
+      ): PullRequestReviewRecord => ({
+        id: "review-1",
+        pullRequestId: "PR_1",
+        runId: "run-1",
+        headSha: HEAD,
+        viewerLogin: "me",
+        configSha: SHA,
+        mode: "read_only",
+        trigger: "relabel",
+        draftPolicy: "others",
+        previous,
+        reads: NO_READS,
+        createdAt: NOW,
+        ...NOT_EXECUTED,
+      });
+
+      test("asks for the same verdicts at the report, from the values that the record kept", async () => {
+        const world = setUp({
+          ...CARRIED,
+          run: pausedAt("reporting", "session-1"),
+          record: resumedRecord({ reviewId: "review-0", shown: 1 }),
+          outcomes: [WITH_VERDICTS],
+        });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.previous).toEqual({
+          reviewId: "review-0",
+          verdicts: [{ index: 0, verdict: "fixed" }],
+        });
+      });
+
+      test("keeps the previous review that the record kept, even if the store now answers another", async () => {
+        const world = setUp({
+          ...CARRIED,
+          run: pausedAt("reporting", "session-1"),
+          record: resumedRecord({ reviewId: "review-5", shown: 2 }),
+          outcomes: [WITH_VERDICTS],
+        });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.previous).toEqual({
+          reviewId: "review-5",
+          verdicts: [
+            { index: 0, verdict: "fixed" },
+            { index: 1, verdict: "not_fixed" },
+          ],
+        });
+      });
+
+      test("keeps no verdicts for a record that kept no values, as a run from before the values were kept", async () => {
+        const world = setUp({
+          ...CARRIED,
+          run: pausedAt("reporting", "session-1"),
+          record: resumedRecord(null),
+          outcomes: [WITH_VERDICTS],
+        });
+
+        await world.start();
+
+        expect(world.latest().reviewReport?.previous).toBeNull();
+      });
+
+      test("does not ask for the verdicts for a record that kept no values", async () => {
+        const world = setUp({
+          ...CARRIED,
+          run: pausedAt("reporting", "session-1"),
+          record: resumedRecord(null),
+          outcomes: [WITH_VERDICTS],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).not.toContain("`previous`");
+      });
+
+      test("continues the same session without writing the values again", async () => {
+        const world = setUp({
+          ...CARRIED,
+          run: pausedAt("implementing", "session-1"),
+          record: resumedRecord({ reviewId: "review-0", shown: 1 }),
+          outcomes: [READ, WITH_VERDICTS],
+        });
+
+        await world.start();
+
+        expect(world.handed).toEqual([]);
+      });
+
+      test("replaces the values together with the prompt when the prompt is built again without a session", async () => {
+        const world = setUp({
+          ...CARRIED,
+          run: pausedAt("implementing", null),
+          record: resumedRecord({ reviewId: "review-5", shown: 2 }),
+          rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+          outcomes: [READ, WITH_VERDICTS],
+        });
+
+        await world.start();
+
+        expect([
+          world.handed,
+          world.latest().reviewReport?.previous?.reviewId,
+        ]).toEqual([[{ reviewId: "review-0", shown: 1 }], "review-0"]);
       });
     });
   });

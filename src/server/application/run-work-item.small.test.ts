@@ -995,6 +995,7 @@ function setUp(options: Options = {}) {
       record: () => {},
       findByRunId: () => undefined,
       findRereview: () => ({ trigger: "label", replies: [], previous: null }),
+      recordPrevious: () => {},
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},

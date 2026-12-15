@@ -68,6 +68,7 @@ import {
 import {
   rereviewPrompt,
   reviewPrompt,
+  shownPreviousFindings,
 } from "@/server/application/run-work-item-review-prompts";
 import {
   endsWithoutAgent,
@@ -1002,6 +1003,17 @@ function reviewTask(context: RunContext): string {
   const rereview = context.deps.reviews.findRereview(
     context.run.id,
     target.pullRequestId,
+  );
+  // 頼みが見せる前のレビューと件数は、この読みで1回だけ決めて、記録に残す。
+  // 報告は、記録から読む。報告を書くときに探し直すと、その間に増えた報告や答えで、見せたものと違うものを指しうる。
+  // セッションなしで頼みを作り直す再開では、新しい頼みと一緒に、値も書き換える。
+  context.deps.reviews.recordPrevious(
+    context.run.id,
+    shownPreviousFindings({
+      trigger: rereview.trigger,
+      mode: target.mode,
+      previous: rereview.previous,
+    }),
   );
   if (rereview.trigger === "label") return first;
   return [

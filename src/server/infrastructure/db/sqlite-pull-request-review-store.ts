@@ -285,6 +285,9 @@ export function createSqlitePullRequestReviewStore(
         draftPolicy: review.draftPolicy,
         executed: false,
         stopReason: null,
+        // 準備からやり直した実行は、頼みも作り直す。前の頼みが見せた値は、残さない。
+        previousReviewId: null,
+        previousShown: null,
         createdAt: review.createdAt,
       };
       // 実行ごとに1行まで。準備からやり直した実行は、同じ行を新しい値に書き換える。
@@ -510,7 +513,22 @@ export function createSqlitePullRequestReviewStore(
         },
         executed: row.executed,
         stopReason: row.stopReason,
+        // 両方の値が揃ったときだけ、見せたとみなす。
+        previous:
+          row.previousReviewId !== null && row.previousShown !== null
+            ? { reviewId: row.previousReviewId, shown: row.previousShown }
+            : null,
       };
+    },
+
+    recordPrevious(runId, previous) {
+      db.update(pullRequestReviews)
+        .set({
+          previousReviewId: previous?.reviewId ?? null,
+          previousShown: previous?.shown ?? null,
+        })
+        .where(eq(pullRequestReviews.runId, runId))
+        .run();
     },
 
     settle(runId, execution) {
