@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { DiscardButton } from "@/client/components/discard-button";
 import { FormDialog } from "@/client/components/form-dialog";
 import {
@@ -54,6 +56,16 @@ export function EditWorkItemDialog({
   const { values, errors, elements } = form;
   const locked = locksPlacement(item.status, item.canceledMidRun);
   const questionLocked = locksQuestion(item.kind, item.status);
+  // 説明の欄がない項目は、2つの欄に分ける中身がないので、広げない。
+  // 開いている間に項目の状態が変わっても、枠の大きさと欄の並びが跳ばないよう、開き方ごとに値を固定する。
+  const [fixedWide, setFixedWide] = useState({
+    session: form.session,
+    wide: !questionLocked,
+  });
+  if (fixedWide.session !== form.session) {
+    setFixedWide({ session: form.session, wide: !questionLocked });
+  }
+  const { wide } = fixedWide;
   // レビューの項目は、元の PR のリポジトリを登録したプロダクトだけを選べる。保存の検査は、フック(`products`)の全体の一覧で行う。
   const offeredProducts =
     item.kind === "review" && item.pullRequest !== null
@@ -88,6 +100,7 @@ export function EditWorkItemDialog({
         void form.save();
       }}
       onKeyDown={handleKeyDown}
+      wide={wide}
       footer={
         <>
           {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}
@@ -131,6 +144,7 @@ export function EditWorkItemDialog({
         elements={elements}
         tabs={tabs}
         session={form.session}
+        twoPane={wide}
         products={offeredProducts}
         productId={values.productId}
         onProductChange={form.setProduct}
