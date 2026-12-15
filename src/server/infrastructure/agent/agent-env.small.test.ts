@@ -51,6 +51,16 @@ describe("agentEnv", () => {
     expect(envFrom({}, false)["GIT_CONFIG_KEY_1"]).toBeUndefined();
   });
 
+  test("disables the background tasks of the agent", () => {
+    expect(envFrom({})["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]).toBe("1");
+  });
+
+  test("disables the background tasks of the command runner", () => {
+    expect(envFrom({}, false)["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]).toBe(
+      "1",
+    );
+  });
+
   test("empties the git credential helper", () => {
     const env = envFrom({});
 

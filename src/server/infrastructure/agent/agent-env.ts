@@ -20,6 +20,8 @@ function withoutMiseInstalls(path: string): string {
  * - `PATH` から、mise の `installs` のフォルダ(`/mise/installs/` を含む要素)を外す。ツールの版を、作業するリポジトリの指定に従わせるため
  * - `MISE_TRUSTED_CONFIG_PATHS` で、worktree の `mise.toml` を信頼させる。`[env]` があっても、mise が読めるようにするため
  *   - setup と checks で、そのリポジトリのコマンドをもう動かしているので、信頼の度合いは変わらない
+ * - `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` で、道具のバックグラウンド実行(`run_in_background`)を止める。ヘッドレスでは、ターンの終わりが実行の終わりで、終わりの通知を待てないため
+ *   - 動かしたままのコマンドは、実行の終わりの後も作業のフォルダに書き続け、片付けを妨げる
  * - `GH_CONFIG_DIR` は空のフォルダを指し、利用者の gh のログインを隠す
  * - `credential.helper` を空にして、push できないようにする
  * - `disableGitHooks` が真なら、`core.hooksPath` を `/dev/null` にして、リポジトリの git フック(lefthook など)をエージェントのコミットで動かさない
@@ -45,6 +47,7 @@ export function agentEnv(options: {
     CLAUDE_CONFIG_DIR: options.loginDir,
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
     GIT_TERMINAL_PROMPT: "0",
     GH_CONFIG_DIR: options.emptyGhConfig,
     GIT_CONFIG_COUNT: options.disableGitHooks ? "2" : "1",

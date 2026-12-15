@@ -982,6 +982,7 @@ describe("createClaudeRunner", () => {
       CLAUDE_CONFIG_DIR: "/data/claude",
       CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
       GIT_TERMINAL_PROMPT: "0",
       GH_CONFIG_DIR: "/data/gh-empty",
       GIT_CONFIG_COUNT: "2",
