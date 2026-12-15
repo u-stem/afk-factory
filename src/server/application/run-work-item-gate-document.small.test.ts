@@ -62,6 +62,8 @@ const CASES = {
     summary: "Search the posts by title",
     noun: "requirements",
     exceededText: "受け入れ条件の 2 件目が 300 文字を超えていました。",
+    exceededDetail: "acceptanceCriterion #2 (limit 300)",
+    countDetail: "acceptanceCriteria (limit 20)",
     failureKind: "no_requirements",
     content: {
       summary: "Search the posts by title",
@@ -79,6 +81,8 @@ const CASES = {
     noun: "design",
     exceededText:
       "変える見込みのファイルの 2 件目が 200 文字を超えていました。",
+    exceededDetail: "file #2 (limit 200)",
+    countDetail: "files (limit 30)",
     failureKind: "no_design",
     content: {
       summary: "Add a search box",
@@ -97,6 +101,8 @@ const CASES = {
     readonly summary: string;
     readonly noun: string;
     readonly exceededText: string;
+    readonly exceededDetail: string;
+    readonly countDetail: string;
     readonly failureKind: FailureKind;
     readonly content: unknown;
     readonly prompt: string;
@@ -230,6 +236,11 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "ok" in value &&
     value.ok === true;
+  const overCount = (value: unknown) =>
+    value !== null &&
+    typeof value === "object" &&
+    "overCount" in value &&
+    value.overCount === true;
   const overLimit = (value: unknown) =>
     value !== null &&
     typeof value === "object" &&
@@ -298,7 +309,12 @@ function setUp(document: GateDocument, options: Options = {}) {
                     },
                   ],
                 }
-              : { kind: "invalid" },
+              : overCount(value)
+                ? {
+                    kind: "over_limit",
+                    exceeded: [{ field: "acceptanceCriteria", limit: 20 }],
+                  }
+                : { kind: "invalid" },
       },
       designFormat: {
         jsonSchema: '{"type":"object"}',
@@ -310,7 +326,12 @@ function setUp(document: GateDocument, options: Options = {}) {
                   kind: "over_limit",
                   exceeded: [{ field: "file", limit: 200, position: 2 }],
                 }
-              : { kind: "invalid" },
+              : overCount(value)
+                ? {
+                    kind: "over_limit",
+                    exceeded: [{ field: "files", limit: 30 }],
+                  }
+                : { kind: "invalid" },
       },
       logError: (message, error) => {
         logged.push(`${message} ${String(error)}`);
@@ -616,8 +637,39 @@ describe.each(GATE_DOCUMENT_NAMES)(
       expect(world.rows().get("run-1")?.summary).toBe(found.summary);
     });
 
-    test("fails when both answers exceed a limit", async () => {
+    test("fails when both answers exceed a limit, and names the field and the limit in the detail", async () => {
       const world = run({ answers: [OVER, OVER] });
+
+      const failure = await world.run().catch((error: unknown) => error);
+
+      expect(failure).toEqual(
+        new RunFailure(
+          found.failureKind,
+          `the agent wrote no valid ${found.noun}: over the limit: ${found.exceededDetail}`,
+        ),
+      );
+    });
+
+    test("names a list over its count limit without a position", async () => {
+      const world = run({
+        answers: [
+          { structured: { overCount: true } },
+          { structured: { overCount: true } },
+        ],
+      });
+
+      const failure = await world.run().catch((error: unknown) => error);
+
+      expect(failure).toEqual(
+        new RunFailure(
+          found.failureKind,
+          `the agent wrote no valid ${found.noun}: over the limit: ${found.countDetail}`,
+        ),
+      );
+    });
+
+    test("fails with the plain detail when the last answer is malformed after one over a limit", async () => {
+      const world = run({ answers: [OVER, { structured: { nope: true } }] });
 
       const failure = await world.run().catch((error: unknown) => error);
 

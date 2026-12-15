@@ -308,6 +308,7 @@ function requirementsToDesignFrom(
  * - 文書の金額か時間の上限を使い切った(`SessionCapReached`): 呼ぶ側が、同じ種類の失敗にする
  * - エージェントの起動が失敗した: その種類の失敗
  * - 形に沿った文書を、2回頼んでも得られなかった: `no_requirements` か `no_design`
+ *   上限を超えたための失敗は、詳細に、最後の答えが超えた欄と上限を残す
  * 文書の段階の失敗は、入力待ちにしない(`isParkableStop`)。一時停止と中止、利用の上限は、通常どおり通す。
  *
  * @param context 準備を終えた実行。
@@ -387,10 +388,23 @@ async function writeWith<D, F extends string>(
       return;
     }
   }
+  // 上限を超えたための失敗は、形が合わないための失敗と見分けられるよう、最後の答えが超えた欄と上限を詳細に残す。
   throw new RunFailure(
     GATE_DOCUMENTS[document].failureKind,
-    `the agent wrote no valid ${NOUNS[document]}`,
+    exceeded.length === 0
+      ? `the agent wrote no valid ${NOUNS[document]}`
+      : `the agent wrote no valid ${NOUNS[document]}: over the limit: ${exceeded.map(exceededDetail).join(", ")}`,
   );
+}
+
+// 超えた欄を、ログと失敗の詳細に残す1つの句にする(`acceptanceCriterion #2 (limit 300)`)。欄の名前と上限と位置は、ファクトリーが決めた値で、エージェントの文は入らない。
+function exceededDetail(exceeded: {
+  readonly field: string;
+  readonly limit: number;
+  readonly position?: number;
+}): string {
+  const at = exceeded.position === undefined ? "" : ` #${exceeded.position}`;
+  return `${exceeded.field}${at} (limit ${exceeded.limit})`;
 }
 
 /**
