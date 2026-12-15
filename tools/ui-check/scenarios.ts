@@ -278,6 +278,9 @@ export const AUDIT_RESULT_PATH = "/items/:audit-id/result";
 /** 「問題なし」で、ファクトリーが完了にした監査の、状況のタブの置き場のパス。知らせの帯の、完了の理由の文を撮る。 */
 export const AUDIT_CLEAN_RUNS_PATH = "/items/:audit-clean-id/runs";
 
+/** 「問題なし」で、ファクトリーが完了にした監査の、調査結果のタブの置き場のパス。調査内容のない報告と、完了の状態を撮る。 */
+export const AUDIT_CLEAN_RESULT_PATH = "/items/:audit-clean-id/result";
+
 /** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目の、詳細の画面の置き場のパス。「追加元」の行と、元の Issue へのリンクを撮るため。 */
 export const ISSUE_ITEM_PATH = "/items/:issue-id";
 
@@ -374,6 +377,7 @@ const PATHS = [
   AUDIT_ITEM_PATH,
   AUDIT_RESULT_PATH,
   AUDIT_CLEAN_RUNS_PATH,
+  AUDIT_CLEAN_RESULT_PATH,
   ISSUE_ITEM_PATH,
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
@@ -886,6 +890,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.auditItem}/result`;
     case AUDIT_CLEAN_RUNS_PATH:
       return `/items/${ids.auditCleanItem}/runs`;
+    case AUDIT_CLEAN_RESULT_PATH:
+      return `/items/${ids.auditCleanItem}/result`;
     case ISSUE_ITEM_PATH:
       return `/items/${ids.issueItem}`;
     case ISSUE_UNDECIDED_ITEM_PATH:

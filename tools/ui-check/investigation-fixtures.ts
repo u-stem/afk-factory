@@ -407,7 +407,7 @@ export const AUDIT_CLEAN_ITEM = {
 } as const;
 
 /**
- * 「問題なし」の監査の見本の報告。結論が「問題なし」で始まり、調査内容に、重さの印も「防げた段」の行もない。
+ * 「問題なし」の監査の見本の報告。結論が「問題なし」で始まり、確信度は高、調査内容は0件で、見た範囲は調べた範囲に書く。
  * サーバーは、この報告を、確認待ちを通さずに完了にする(`isCleanAudit`)。
  */
 const AUDIT_CLEAN_REPORT: FixtureReport = {
