@@ -56,7 +56,9 @@ const FLAG_RISKS = {
   dependencies: "high",
   // デプロイの設定。
   deploy_config: "high",
-  // DB の migration。戻しにくく、データに触れる。
+  // インフラの定義(Terraform、Helm、Kubernetes など)。実行環境と権限を変える。
+  infra_config: "high",
+  // DB の migration とスキーマの定義。戻しにくく、データに触れる。
   migrations: "high",
   // リポジトリの持ち主が、触れる前に人の目を求めたパス(`.afk-factory/config.json` の `protectedPaths`)。
   protected_paths: "high",
@@ -136,6 +138,7 @@ const FLAG_LABELS = {
   tooling_config: "ツール設定",
   dependencies: "依存",
   deploy_config: "デプロイ設定",
+  infra_config: "インフラ定義",
   migrations: "マイグレーション",
   protected_paths: "保護パス",
   ci_files: "CI",

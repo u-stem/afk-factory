@@ -431,6 +431,7 @@ afkctl metrics --since 2026-11-01 --by week
 | `tooling_config`     | ツール設定       |
 | `dependencies`       | 依存             |
 | `deploy_config`      | デプロイ設定     |
+| `infra_config`       | インフラ定義     |
 | `migrations`         | マイグレーション |
 | `protected_paths`    | 保護パス         |
 | `ci_files`           | CI               |

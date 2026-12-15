@@ -2475,7 +2475,26 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
     - `docker-compose*.yaml`
     - `compose.yml`
     - `compose.yaml`
-  - DB の migration（`migrations/` の下のファイル）
+    - `wrangler.toml`
+    - `wrangler.jsonc`
+    - `firebase.json`
+    - `app.yaml`
+    - `serverless.yml`
+  - インフラの定義
+    - `*.tf`
+    - `*.tfvars`
+    - `.terraform.lock.hcl`
+    - `Chart.yaml`
+    - `values*.yaml`
+    - `kustomization.yaml`
+    - `k8s/`、`kubernetes/`、`helm/` の下のファイル
+  - DB の migration とスキーマの定義
+    - `migrations/` の下のファイル
+    - `schema.prisma`
+    - `prisma/migrations/` の下のファイル
+    - `drizzle/` の下のファイル
+    - `db/migrate/` の下のファイル
+    - `alembic/` の下のファイル
   - `.afk-factory/config.json` の `protectedPaths` に書いたパス
 - 一覧の SSOT は `src/server/domain/review-flags.ts` である
 - 印を付けるのは、検証のコマンドが使うテストと設定を、エージェントが書き換えられるためである
@@ -2600,6 +2619,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
       - `tooling_config`
       - `dependencies`
       - `deploy_config`
+      - `infra_config`
       - `migrations`
     - `protected_paths`
     - `ci_files`
@@ -2656,10 +2676,11 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
 - 決まりは、次のとおりである
   - 高にする
     - 人の確認が要る変更の印のうち、次の種類がある
-      - DB の migration（`migrations`）
+      - DB の migration とスキーマの定義（`migrations`）
       - 依存の宣言とロックファイル（`dependencies`）
       - CI のファイル（`ci_files`）
       - デプロイの設定（`deploy_config`）
+      - インフラの定義（`infra_config`）
       - エージェントへの指示、Claude Code の設定、MCP の設定、ファクトリーの設定
         - 鍵は、`agent_instructions`、`claude_settings`、`mcp_config`、`factory_config` である
       - `protectedPaths` に書いたパス（`protected_paths`）
