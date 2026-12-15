@@ -33,14 +33,15 @@ export function createSqliteDesignRedoRepository(
     },
 
     listInFlow(ownerRunId) {
+      // 並びは、新しい実行の回(`runs.attempt`)で決める。頼んだ時刻で決めると、時計が戻ったときに、頼んだ順と逆になる。
       return db
-        .select({ redo: designRedos })
+        .select({ redo: designRedos, attempt: runs.attempt })
         .from(designRedos)
         .innerJoin(runs, eq(runs.id, designRedos.runId))
         .where(eq(runs.continuesRunId, ownerRunId))
-        .orderBy(asc(designRedos.createdAt), asc(designRedos.runId))
+        .orderBy(asc(runs.attempt), asc(designRedos.runId))
         .all()
-        .map(({ redo }) => redo);
+        .map(({ redo, attempt }) => ({ ...redo, attempt }));
     },
 
     countInFlow(ownerRunId) {

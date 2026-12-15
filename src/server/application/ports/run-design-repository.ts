@@ -1,4 +1,5 @@
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
+import type { InFlow } from "@/server/domain/gate-document";
 
 /** 実行ごとの設計の保存先。実行ごとに1件である。 */
 export interface RunDesignRepository {
@@ -35,9 +36,10 @@ export interface RunDesignRepository {
    * 流れは、同じ作業のフォルダを使う実行の連なりである。設計のやり直しは、新しい実行で設計を書き直すので、流れには設計が複数ある。
    * 実装は、いちばん新しい設計(人が承認した設計)に従う。入力待ちから続けた実行は、設計を書かず、この設計を引き継ぐ。
    * いちばん新しい行が読み戻せなければ、古い設計には戻らず、ないものとして扱う(`findByRun` と同じ)。人が確かめていない設計に、黙って従わないため。
+   * 新しさは、設計を書いた実行の回(`InFlow`)で決める。記録した時刻は見ない。システムの時計が戻っても、新しい実行の設計が選ばれるため。
    *
    * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
-   * @returns 設計。流れに設計がなければ undefined。
+   * @returns 設計と、書いた実行の回。流れに設計がなければ undefined。
    */
-  findLatestOfFlow(ownerRunId: string): RunDesign | undefined;
+  findLatestOfFlow(ownerRunId: string): InFlow<RunDesign> | undefined;
 }

@@ -16,7 +16,7 @@ import type {
 import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
-import type { GateRedo } from "@/server/domain/gate-document";
+import type { GateRedo, InFlow } from "@/server/domain/gate-document";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type {
   NewRunRequirements,
@@ -139,11 +139,14 @@ export function createFakePrePrReviews(
  * 指紋は、設計の要約を使った見本の値にする。本物の指紋は、保存先のテストが確かめる。
  *
  * @param initial はじめから持つ設計。
+ * @param flowOf 実行が属する流れ(作業のフォルダを持つ実行の ID)を決める関数。省くと、実行ごとに別の流れ。
+ * @param attemptOf 実行の回を決める関数。省くと、すべて同じ回(`InFlow`)。
  * @returns 保存先。`rows` は、実行の ID ごとの設計を返す。
  */
 export function createFakeRunDesigns(
   initial: readonly RunDesign[] = [],
   flowOf: (runId: string) => string = (runId) => runId,
+  attemptOf: (runId: string) => number = () => 1,
 ): Pick<RunDesignRepository, "findByRun" | "findLatestOfFlow" | "record"> & {
   rows(): ReadonlyMap<string, RunDesign>;
 } {
@@ -151,10 +154,14 @@ export function createFakeRunDesigns(
   return {
     findByRun: (runId) => stored.get(runId),
     // 書いた順で、いちばん後の設計が新しい。流れは、`flowOf` が実行から決める(省くと、実行ごとに別の流れ)。
-    findLatestOfFlow: (ownerRunId) =>
-      [...stored.values()]
+    findLatestOfFlow: (ownerRunId) => {
+      const latest = [...stored.values()]
         .filter((design) => flowOf(design.runId) === ownerRunId)
-        .at(-1),
+        .at(-1);
+      return latest === undefined
+        ? undefined
+        : { ...latest, attempt: attemptOf(latest.runId) };
+    },
     record: (design: NewRunDesign) => {
       if (stored.has(design.runId)) {
         throw new Error(`The run ${design.runId} already has a design`);
@@ -182,6 +189,7 @@ export function createFakeRunDesigns(
 export function createFakeRunRequirements(
   initial: readonly RunRequirements[] = [],
   flowOf: (runId: string) => string = (runId) => runId,
+  attemptOf: (runId: string) => number = () => 1,
 ): Pick<
   RunRequirementsRepository,
   "findByRun" | "findLatestOfFlow" | "record"
@@ -193,10 +201,14 @@ export function createFakeRunRequirements(
   );
   return {
     findByRun: (runId) => stored.get(runId),
-    findLatestOfFlow: (ownerRunId) =>
-      [...stored.values()]
+    findLatestOfFlow: (ownerRunId) => {
+      const latest = [...stored.values()]
         .filter((requirements) => flowOf(requirements.runId) === ownerRunId)
-        .at(-1),
+        .at(-1);
+      return latest === undefined
+        ? undefined
+        : { ...latest, attempt: attemptOf(latest.runId) };
+    },
     record: (requirements: NewRunRequirements) => {
       if (stored.has(requirements.runId)) {
         throw new Error(
@@ -219,15 +231,22 @@ export function createFakeRunRequirements(
  *
  * @param initial はじめから持つやり直し。
  * @param flowOf 実行が属する流れ(作業のフォルダを持つ実行の ID)を決める関数。省くと、すべて `run-1` の流れ。
+ * @param attemptOf 実行の回を決める関数。省くと、すべて同じ回(`InFlow`)。
  */
 export function createFakeGateRedos(
   initial: readonly GateRedo[] = [],
   flowOf: (runId: string) => string = () => "run-1",
+  attemptOf: (runId: string) => number = () => 1,
 ): Pick<GateRedoRepository, "findByRun" | "listInFlow" | "countInFlow"> {
   return {
     findByRun: (runId) => initial.find((redo) => redo.runId === runId),
     listInFlow: (ownerRunId) =>
-      initial.filter((redo) => flowOf(redo.runId) === ownerRunId),
+      initial
+        .filter((redo) => flowOf(redo.runId) === ownerRunId)
+        .map((redo): InFlow<GateRedo> => ({
+          ...redo,
+          attempt: attemptOf(redo.runId),
+        })),
     countInFlow: (ownerRunId) =>
       initial.filter((redo) => flowOf(redo.runId) === ownerRunId).length,
   };
