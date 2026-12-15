@@ -279,6 +279,7 @@ beforeEach(async () => {
     resumeWorkItem: createResumeWorkItem({
       workItems: repository,
       runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
       clock: systemClock,
       onMayStart: () => {},
     }),

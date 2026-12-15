@@ -5,6 +5,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
+import type { RunDesign } from "@/server/domain/design";
 import type { RunResult } from "@/server/domain/run";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -76,6 +77,22 @@ const RUN: Run = {
   conflictHeadSha: null,
 };
 
+const DIGEST = "d".repeat(64);
+
+const DESIGN: RunDesign = {
+  runId: "run-1",
+  summary: "Add search",
+  approach: "Add a search box",
+  files: [],
+  openQuestions: [],
+  digest: DIGEST,
+  costUsd: 0,
+  activeMs: 0,
+  createdAt: EARLIER,
+  approvedAt: null,
+  approvedDigest: null,
+};
+
 type Options = {
   /** null なら、作業項目はない。 */
   status?: WorkItemStatus | null;
@@ -84,6 +101,8 @@ type Options = {
   requestedAt?: Date | null;
   /** 実行の一時停止の理由。省くと、利用者が止めた一時停止。 */
   pauseReason?: Run["pauseReason"];
+  /** 実行の設計。省くと、承認していない設計。null なら、設計の記録はない。 */
+  design?: Partial<RunDesign> | null;
 };
 
 function setUp(options: Options = {}) {
@@ -112,6 +131,10 @@ function setUp(options: Options = {}) {
         updates.push([id, changes]);
         return true;
       },
+    },
+    runDesigns: {
+      findByRun: () =>
+        options.design === null ? undefined : { ...DESIGN, ...options.design },
     },
     clock: { now: () => NOW },
     onMayStart: () => {
@@ -150,18 +173,49 @@ describe("createResumeWorkItem", () => {
     expect(setUp().resume("item-1")).toEqual({ ok: true });
   });
 
-  // 設計の門と CI のファイルの変更で止めた実行も、「再開」を受け付ける。承認がなければ、再開した実行が同じ理由で止め直す。
-  test.each(["design_review", "ci_files_changed"] as const)(
-    "accepts the request of a run paused for %s, and leaves the approval to the run",
-    (pauseReason) => {
-      const { resume, updates } = setUp({ pauseReason });
+  // CI のファイルの変更で止めた実行も、「再開」を受け付ける。承認がなければ、再開した実行が同じ理由で止め直す。
+  test("accepts the request of a run paused for ci_files_changed, and leaves the approval to the run", () => {
+    const { resume, updates } = setUp({ pauseReason: "ci_files_changed" });
 
-      expect([resume("item-1"), updates]).toEqual([
-        { ok: true },
-        [["run-1", { resumeRequestedAt: NOW }]],
-      ]);
-    },
-  );
+    expect([resume("item-1"), updates]).toEqual([
+      { ok: true },
+      [["run-1", { resumeRequestedAt: NOW }]],
+    ]);
+  });
+
+  test("accepts the request of a run paused for an approved design", () => {
+    const { resume, updates } = setUp({
+      pauseReason: "design_review",
+      design: { approvedAt: NOW, approvedDigest: DIGEST },
+    });
+
+    expect([resume("item-1"), updates]).toEqual([
+      { ok: true },
+      [["run-1", { resumeRequestedAt: NOW }]],
+    ]);
+  });
+
+  // 承認のない設計の門は、「再開」で何も変えない。承認の節が消えたり、確認待ちの数から外れたりしないため。
+  test.each<[string, Options]>([
+    ["a design nobody approved", { design: {} }],
+    [
+      "a design that changed after the approval",
+      { design: { approvedDigest: "e".repeat(64) } },
+    ],
+    ["no design", { design: null }],
+  ])("refuses to resume a design gate with %s", (_case, options) => {
+    expect(
+      setUp({ pauseReason: "design_review", ...options }).resume("item-1"),
+    ).toEqual({ ok: false, reason: "not_resumable" });
+  });
+
+  test("writes nothing and asks for no start when it refuses a design gate", () => {
+    const { resume, updates, nudges } = setUp({ pauseReason: "design_review" });
+
+    resume("item-1");
+
+    expect([updates, nudges.count]).toEqual([[], 0]);
+  });
 
   test("answers not found for a missing item", () => {
     expect(setUp({ status: null }).resume("item-1")).toEqual({

@@ -659,6 +659,7 @@ beforeEach(() => {
     resumeWorkItem: createResumeWorkItem({
       workItems: repository,
       runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
       clock: systemClock,
       onMayStart: () => {},
     }),
@@ -2733,6 +2734,39 @@ describe("assembled design approval API", () => {
       response.status,
       createSqliteRunDesignRepository(db).findByRun(HELD_RUN_ID)?.approvedAt,
     ]).toEqual([409, null]);
+  });
+
+  function resume(id: string) {
+    return api.request(`/api/work-items/${id}/resume`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  // 承認のない設計の門に「再開」を押しても、何も書かない。承認の節と確認待ちの数が、そのまま残る。
+  test("refuses a plain resume of the gate with 409", async () => {
+    const id = await addWaitingItem();
+
+    expect((await resume(id)).status).toBe(409);
+  });
+
+  test("leaves the gate as it was after a plain resume", async () => {
+    const id = await addWaitingItem();
+
+    await resume(id);
+
+    expect([
+      createSqliteRunRepository(db).findById(HELD_RUN_ID)?.resumeRequestedAt,
+      db.select().from(workItemStatusChanges).all(),
+    ]).toEqual([null, []]);
+  });
+
+  test("accepts a plain resume once the design is approved", async () => {
+    const id = await addWaitingItem();
+    await approve(id, shownDigest());
+
+    expect((await resume(id)).status).toBe(204);
   });
 });
 

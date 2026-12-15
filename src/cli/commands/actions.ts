@@ -18,9 +18,12 @@ import {
   createItemResolver,
   isFullId,
   nameOf,
+  type ResolvedItem,
   resolveItems,
 } from "@/cli/resolve";
 import { conflictReason, conflictText } from "@/shared/action-conflict-text";
+import { DESIGN_APPROVAL_HINT } from "@/shared/design-text";
+import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 type ActionCopy = {
@@ -83,6 +86,16 @@ const COPY = {
   },
 } as const satisfies Record<ItemAction, ActionCopy>;
 
+// 一時停止の項目が、人の承認を待つ設計の門で止まっているか。止まりの理由は、実行が持つ。
+async function waitsForDesign(
+  context: Context,
+  item: ResolvedItem,
+): Promise<boolean> {
+  if (item.status !== "paused") return false;
+  const [latest] = (await context.api.listRuns(item.id)) ?? [];
+  return latest?.pauseReason === "design_review" && !latest.resumeRequested;
+}
+
 function actionCommand(
   action: ItemAction,
   group: CommandSpec["group"],
@@ -114,6 +127,17 @@ function actionCommand(
             return { kind: "rejected", label, error: itemNotFound(named) };
           }
           if (result.kind === "conflict") {
+            // 承認のない設計の門で止めた項目は、「再開」を受け付けない。承認は画面でするので、それを伝える。
+            if (action === "resume" && (await waitsForDesign(context, item))) {
+              return {
+                kind: "rejected",
+                label,
+                error: failure(
+                  `${named ? "" : "この項目は"}${DECISION_PAUSE_TEXTS.design_review}。`,
+                  DESIGN_APPROVAL_HINT,
+                ),
+              };
+            }
             return {
               kind: "rejected",
               label,

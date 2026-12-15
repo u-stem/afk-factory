@@ -1647,6 +1647,7 @@ const apiUseCases: ApiUseCases = {
   resumeWorkItem: createResumeWorkItem({
     workItems: repository,
     runs: runRepository,
+    runDesigns: runDesignRepository,
     clock: systemClock,
     onMayStart: startSoon,
   }),
