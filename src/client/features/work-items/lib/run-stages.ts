@@ -74,6 +74,7 @@ const STAGES_OF = new Map<string, readonly RunStage[]>();
  * 項目のパターンの、工程の部品から作る(`src/shared/flow-pattern.ts`)。
  * 調査は、準備、調査、報告の3つ。レビューは、準備、レビュー、報告の3つ。
  * ほかは、準備、実装、検証、PR の4つ。要件から始めるパターン(`requirements_first`)は、準備の後に要件が、設計から始めるパターン(`design_first`)は、準備の後に設計が入る。
+ * 両方を書くパターン(`requirements_design_first`)は、準備の後に、要件、設計の順で入る。
  * 同じ種別とパターンには、同じ並びを返す。
  *
  * @param kind 作業項目の種別。段階の名前を決める。
