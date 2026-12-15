@@ -155,6 +155,28 @@ describe("reviewOutputFor", () => {
     ).toHaveLength(3);
   });
 
+  test("writes a verdict for each of the three earlier findings for a re-review after a fix, as the report prompt asks", () => {
+    const report = REVIEW_REPORT_FORMAT.parse(reviewOutputFor(null, true), {
+      headSha: "a".repeat(40),
+      mode: "read_only",
+      executed: false,
+      stopReason: null,
+      previous: { reviewId: "review-1", shown: 3 },
+    });
+
+    expect(report?.previous?.verdicts).toEqual([
+      { index: 0, verdict: "fixed" },
+      { index: 1, verdict: "fixed" },
+      { index: 2, verdict: "answered" },
+    ]);
+  });
+
+  test("writes the verdicts only for a re-review", () => {
+    expect(reviewOutputFor(REVIEW_ITEM_TITLES.findings)).not.toHaveProperty(
+      "previous",
+    );
+  });
+
   test("gives two findings on a line and one for the whole pull request for the pull request of the viewer", () => {
     expect(
       reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings.map(

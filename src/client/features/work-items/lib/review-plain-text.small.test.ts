@@ -13,6 +13,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     summary: "The summary.",
     findings: [],
     unverified: [],
+    previous: null,
     unstructured: false,
     truncated: false,
     ...overrides,

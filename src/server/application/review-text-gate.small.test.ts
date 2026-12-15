@@ -8,6 +8,7 @@ const REPORT: ReviewReport = {
   outcome: "reviewed",
   mode: "executing",
   executed: true,
+  previous: null,
   unstructured: false,
   truncated: false,
   headSha: "a".repeat(40),

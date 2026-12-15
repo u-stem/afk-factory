@@ -419,6 +419,7 @@ export function fakeContext(
         record: unused,
         findByRunId: unused,
         findRereview: unused,
+        recordPrevious: unused,
         settle: unused,
         beginReads: unused,
         endReads: unused,

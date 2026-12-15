@@ -51,6 +51,8 @@ export type FindingAnswer = {
 
 /** 前のレビュー。再レビューの頼みに、前の指摘を添えるために読む。 */
 export type PreviousReview = {
+  /** 前のレビューの記録の ID(`PullRequestReviewRecord.id`)。再レビューが前の指摘ごとの結果を残すとき、どのレビューの指摘かを示す。 */
+  readonly reviewId: string;
   /** 前のレビューがレビューした、PR の先頭のコミット。 */
   readonly headSha: string;
   readonly report: ReviewReport;
@@ -86,6 +88,18 @@ export type RereviewContext = {
   readonly fix?: FixConsentFacts | null | undefined;
 };
 
+/**
+ * 再レビューの頼みが、エージェントに見せた、前のレビューの結果。
+ *
+ * 頼みを作るときに1回だけ決めて、実行の記録に残す。報告は、これを読む。報告を書くときに、前のレビューを探し直すと、その間に増えた報告や答えで、見せたものと違うものを指しうるため。
+ */
+export type HandedPrevious = {
+  /** 前のレビューの記録の ID(`PreviousReview.reviewId`)。 */
+  readonly reviewId: string;
+  /** 前のレビューの指摘のうち、先頭から、エージェントに見せた件数。 */
+  readonly shown: number;
+};
+
 /** レビューの実行1回の記録。 */
 export type PullRequestReviewRecord = ReviewExecution & {
   readonly id: string;
@@ -102,6 +116,8 @@ export type PullRequestReviewRecord = ReviewExecution & {
   readonly trigger: ReviewTrigger;
   /** 準備のときに読んだ、レビューの書き方の設定。投稿のときの設定と比べて、厳しい方に合わせる。 */
   readonly draftPolicy: ReviewDraft;
+  /** 頼みが見せた、前のレビューの結果。見せていない実行と、頼みを作る前の実行は null。 */
+  readonly previous: HandedPrevious | null;
   /** 読むだけの起動が、作業のフォルダの中だけを読んだかの確かめ。レビューの結果を GitHub に書く前の関所が読む。 */
   readonly reads: ReviewReads;
   readonly createdAt: Date;
@@ -119,11 +135,15 @@ export interface PullRequestReviewStore {
    * 同じ実行の記録があれば、新しい値に書き換える。準備の途中で止まった実行が、準備からやり直すときに、PR の先頭が進んでいることがあるため。
    * 同じトランザクションで、PR の受け取り待ちの再レビューを消す。きっかけが `reply` なら、まだ結んでいない返信を、この記録に結ぶ。
    * 読んだ場所の確かめ(`reads`)は、書き換えない。準備からやり直す実行は、まだ読んでいない。
+   * 見せた前のレビューの結果(`previous`)は、消す。頼みは、準備の後に、作り直す。
    *
    * @param review 書く記録。
    */
   record(
-    review: Omit<PullRequestReviewRecord, keyof ReviewExecution | "reads">,
+    review: Omit<
+      PullRequestReviewRecord,
+      keyof ReviewExecution | "reads" | "previous"
+    >,
   ): void;
 
   /**
@@ -158,6 +178,18 @@ export interface PullRequestReviewStore {
    * @param execution 書く事実。
    */
   settle(runId: string, execution: ReviewExecution): void;
+
+  /**
+   * 頼みが、エージェントに見せた、前のレビューの結果を、実行の記録に書く。
+   *
+   * 頼みを作るたびに書く。前のレビューの結果を見せないときは null で、前に書いた値を消す。
+   * 一時停止から再開した実行が、セッションなしで頼みを作り直したときは、新しい頼みと一緒に、値を書き換える。
+   * 報告は、この値を読む。前のレビューと件数を、報告を書くときに探し直さないためである。
+   *
+   * @param runId 実行の ID。
+   * @param previous 見せた前のレビューの ID と件数。見せていなければ null。
+   */
+  recordPrevious(runId: string, previous: HandedPrevious | null): void;
 
   /**
    * 読むだけの起動を始めたことを、実行の記録に書く。

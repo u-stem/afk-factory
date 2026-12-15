@@ -40,6 +40,7 @@ const REPORT: NonNullable<Run["reviewReport"]> = {
   headSha: "0123456789abcdef0123456789abcdef01234567",
   mode: "read_only",
   executed: false,
+  previous: null,
   unstructured: false,
   truncated: false,
 };

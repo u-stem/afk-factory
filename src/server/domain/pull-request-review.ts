@@ -314,6 +314,43 @@ export const REVIEW_REPORT_LIMITS = {
   unstructured: 8000,
 } as const;
 
+/**
+ * 前の指摘1件の、再レビューの結果。保存する値である。
+ *
+ * - `fixed`: 直った
+ * - `not_fixed`: 直っていない
+ * - `decline_accepted`: 見送りに同意した
+ * - `decline_rejected`: 見送りに同意しない
+ * - `answered`: 質問が解けた
+ * - `withdrawn`: 指摘を取り下げた
+ */
+export const FINDING_VERDICTS = [
+  "fixed",
+  "not_fixed",
+  "decline_accepted",
+  "decline_rejected",
+  "answered",
+  "withdrawn",
+] as const;
+
+/** 前の指摘1件の、再レビューの結果。 */
+type FindingVerdict = (typeof FINDING_VERDICTS)[number];
+
+/**
+ * 再レビューが、前の指摘ごとに記録した結果。
+ *
+ * `reviewId` は、結果をエージェントに渡した前のレビューである。後から前のレビューを探し直さずに、結果が指す指摘を辿れる。
+ * `index` は、前のレビューの保存した報告の中での、指摘の位置(0 から数える)である。今の報告の指摘の並びではない。
+ * 結果を書かなかった指摘は、含めない。
+ */
+type PreviousVerdicts = {
+  readonly reviewId: string;
+  readonly verdicts: readonly {
+    readonly index: number;
+    readonly verdict: FindingVerdict;
+  }[];
+};
+
 /** レビュー報告の指摘1件。 */
 export type ReviewFinding = {
   /** 指摘するファイルのパス。リポジトリ直下から。PR 全体への指摘(特定のファイルに結ばない指摘)は null。 */
@@ -347,6 +384,11 @@ export type ReviewReport = {
   readonly mode: ReviewMode;
   /** コードを動かして確かめたか。`mode` が `executing` でも、動かさずに終えることがある。 */
   readonly executed: boolean;
+  /**
+   * 前の指摘ごとの、再レビューの結果。前のレビューの結果を、エージェントに渡さなかったレビューは null。
+   * 決まった形の報告が得られず、平文を概要に入れた報告(`unstructured`)も null である。
+   */
+  readonly previous: PreviousVerdicts | null;
   readonly unstructured: boolean;
   /** 長さか件数の上限で、エージェントが書いた分の一部を省いたか。 */
   readonly truncated: boolean;
@@ -410,6 +452,16 @@ export type ReviewReportDraft = {
     readonly body: string;
   }[];
   readonly unverified: readonly string[];
+  /**
+   * 前の指摘ごとの結果。`index` は、エージェントが見た番号(1 から数える)である。
+   * 形は確かめてあり、番号の範囲と重なりはまだ見ていない。
+   */
+  readonly previous?:
+    | readonly {
+        readonly index: number;
+        readonly verdict: FindingVerdict;
+      }[]
+    | undefined;
 };
 
 /** ファクトリーが決める、報告の事実。エージェントの文には任せない。 */
@@ -423,6 +475,18 @@ export type ReviewReportFacts = {
    * エージェントの判断の理由は、そのまま渡す。長さは、ここで切る。
    */
   readonly stopReason: string | null;
+  /**
+   * 前のレビューの結果を、エージェントに渡したときの、前のレビューの ID と、渡した指摘の数。
+   * 渡していなければ null か省く。
+   */
+  readonly previous?:
+    | {
+        readonly reviewId: string;
+        /** 前のレビューの指摘のうち、先頭から、エージェントが見た件数。 */
+        readonly shown: number;
+      }
+    | null
+    | undefined;
 };
 
 /**
@@ -434,6 +498,9 @@ export type ReviewReportFacts = {
  * 指摘の行が、1 以上の整数でなければ、ファイル全体への指摘(null)にする。
  * 全部の欄を合わせた上限(`total`)は、概要、止めた理由、確かめていないことを先に取り、残りを指摘に使う。収まらなくなった指摘から後ろは、まるごと落とす。
  * 切ったか、落としたものがあれば、`truncated` を立てる。
+ * 前のレビューの結果を渡したとき(`facts.previous`)は、前の指摘ごとの結果(`draft.previous`)を、前のレビューの報告の中での位置にして残す(`PreviousVerdicts`)。
+ * 渡した範囲の外の番号と、同じ番号を2回書いた結果は、断らずに落とす。件数は、指摘の件数の上限(`findings`)までである。落としても、`truncated` は立てない。
+ * 渡していないときは、書かれていても捨てて、null にする。
  * 概要が空なら、報告にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直すか、平文に落とす。
  * 止めた理由(`stopReason`)があれば、報告は `stopped` で、1行にして切る。空の理由は、理由を書かなかったことの印として、固定の語にする。
  *
@@ -500,9 +567,41 @@ export function toReviewReport(
     headSha: facts.headSha,
     mode: facts.mode,
     executed: facts.executed,
+    previous:
+      facts.previous == null
+        ? null
+        : {
+            reviewId: facts.previous.reviewId,
+            verdicts: previousVerdictsOf(draft.previous ?? [], facts.previous),
+          },
     unstructured: false,
     truncated: tally.truncated,
   };
+}
+
+// 前の指摘への結果を、前のレビューの保存した報告の中での位置(0 から数える)にする。
+// エージェントが見た番号は、1 から数え、見せた件数までである。範囲の外の番号と、同じ番号を2回書いた結果は、どちらが正しいか決められないので、落とす。
+// 落としても報告は断らず、`truncated` も立てない。今の報告の指摘は並べ替えるが、前の報告の位置は、並べ替えの影響を受けない。
+function previousVerdictsOf(
+  written: NonNullable<ReviewReportDraft["previous"]>,
+  previous: { readonly shown: number },
+): PreviousVerdicts["verdicts"] {
+  const counts = new Map<number, number>();
+  for (const { index } of written)
+    counts.set(index, (counts.get(index) ?? 0) + 1);
+  return (
+    written
+      .filter(
+        ({ index }) =>
+          Number.isInteger(index) &&
+          index >= 1 &&
+          index <= previous.shown &&
+          counts.get(index) === 1,
+      )
+      // 守りである。範囲の外と重なりを先に落とし、`shown` も指摘の件数の上限の中にあるので、実際の流れでは、ここで落ちる結果はない。
+      .slice(0, REVIEW_REPORT_LIMITS.findings)
+      .map(({ index, verdict }) => ({ index: index - 1, verdict }))
+  );
 }
 
 // パスは、1行にして切る。空なら、PR 全体への指摘にする(null)。
@@ -549,6 +648,8 @@ export function unstructuredReviewReport(
         headSha: facts.headSha,
         mode: facts.mode,
         executed: facts.executed,
+        // 決まった形の答えがないので、前の指摘ごとの結果も読めない。
+        previous: null,
         unstructured: true,
         truncated: tally.truncated,
       };

@@ -6,6 +6,7 @@ import type {
 } from "@/server/application/ports/review-report";
 import {
   FINDING_LABELS,
+  FINDING_VERDICTS,
   type ReviewReport,
   toReviewReport,
   toReviewTriage,
@@ -13,6 +14,24 @@ import {
 
 // 指摘の印。値は domain が決める(`FINDING_LABELS`)。
 const labelSchema = z.enum(FINDING_LABELS);
+
+// 前の指摘への結果1件の形。
+const verdictSchema = z.object({
+  index: z.number().int(),
+  verdict: z.enum(FINDING_VERDICTS),
+});
+
+// 前の指摘への結果の並び。報告の本体を、結果のために断らない。
+// 並びでなければ、空とみなす。形の合わない1件は、その1件だけを落とす。番号の範囲と重なりは、domain が見る(`toReviewReport`)。
+const previousSchema = z
+  .array(z.unknown())
+  .catch([])
+  .transform((entries) =>
+    entries.flatMap((entry) => {
+      const parsed = verdictSchema.safeParse(entry);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
 
 // エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toReviewReport`)。
 // 並びの欄は、省かれたら空とみなす。概要は、なくてはならない。
@@ -33,6 +52,7 @@ const draftSchema = z.object({
     )
     .default([]),
   unverified: z.array(z.string()).default([]),
+  previous: previousSchema,
 });
 
 /**
@@ -62,6 +82,18 @@ export const REVIEW_REPORT_FORMAT: ReviewReportFormat = {
         },
       },
       unverified: { type: "array", items: { type: "string" } },
+      // 前のレビューの結果を渡された再レビューだけが、書く。ほかのレビューは、書かない(書いても、ファクトリーが捨てる)。
+      previous: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            index: { type: "integer" },
+            verdict: { type: "string", enum: [...FINDING_VERDICTS] },
+          },
+          required: ["index", "verdict"],
+        },
+      },
     },
     required: ["summary", "findings", "unverified"],
   }),
@@ -118,6 +150,19 @@ const storedSchema = z.object({
   headSha: z.string(),
   mode: z.enum(["executing", "read_only"]),
   executed: z.boolean(),
+  // 前の指摘ごとの結果。この欄を持たない古い報告は、結果のない報告(null)として読む。
+  previous: z
+    .object({
+      reviewId: z.string(),
+      verdicts: z.array(
+        z.object({
+          index: z.number().int().min(0),
+          verdict: z.enum(FINDING_VERDICTS),
+        }),
+      ),
+    })
+    .nullable()
+    .default(null),
   unstructured: z.boolean(),
   truncated: z.boolean(),
 });

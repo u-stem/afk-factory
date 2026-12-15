@@ -977,6 +977,7 @@ function setUp(options: Options = {}) {
               headSha: facts.headSha,
               mode: facts.mode,
               executed: facts.executed,
+              previous: null,
               unstructured: false,
               truncated: false,
             }
@@ -994,6 +995,7 @@ function setUp(options: Options = {}) {
       record: () => {},
       findByRunId: () => undefined,
       findRereview: () => ({ trigger: "label", replies: [], previous: null }),
+      recordPrevious: () => {},
       settle: () => {},
       beginReads: () => {},
       endReads: () => {},

@@ -90,6 +90,7 @@ const REPORT: ReviewReport = {
   headSha: HEAD,
   mode: "executing",
   executed: true,
+  previous: null,
   unstructured: false,
   truncated: false,
 };

@@ -38,6 +38,7 @@ function report(overrides: Partial<ReviewReport> = {}): ReviewReport {
     headSha: HEAD,
     mode: "executing",
     executed: true,
+    previous: null,
     unstructured: false,
     truncated: false,
     ...overrides,

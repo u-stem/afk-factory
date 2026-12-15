@@ -13,6 +13,7 @@ import {
   REVIEW_REPORT_LIMITS,
   type ReviewMode,
   type ReviewReport,
+  type ReviewTrigger,
 } from "@/server/domain/pull-request-review";
 import { LOGIN_SHAPE } from "@/server/domain/review-reply";
 import {
@@ -253,6 +254,16 @@ const PULL_REQUEST_SCOPE: ReportScope = {
 const REREVIEW_SUMMARY_LINE =
   "  - 前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「書き写さない」の例外です。";
 
+// 前の指摘ごとの結果の欄(`previous`)を書かせる行。結果の6つは、概要の行(`REREVIEW_SUMMARY_LINE`)の6つと同じである。
+// 前のレビューの結果を、1件以上の指摘と一緒に渡した再レビューだけに足す。値は、`FINDING_VERDICTS` と揃える。
+const PREVIOUS_VERDICT_LINES = [
+  "- `previous`(前の指摘の結果): 前の指摘ごとに1件、`index` と `verdict` を書いてください。",
+  "  - `index`: 前のレビューの区切りの中で、指摘の先頭に付いていた番号です。",
+  "  - `verdict`: `fixed`(直った)、`not_fixed`(直っていない)、`decline_accepted`(見送りに同意した)、`decline_rejected`(見送りに同意しない)、`answered`(質問が解けた)、`withdrawn`(指摘を取り下げた)のどれかです。",
+  "  - 今のコードで確かめられなかった指摘は、書かないでください。",
+  "  - 概要の1行と、同じ結果にしてください。",
+];
+
 /**
  * レビュー報告の欄の決まりを書いた行を作る。概要、指摘(場所、印、題、本文)、確かめていないことの順である。
  *
@@ -265,11 +276,13 @@ const REREVIEW_SUMMARY_LINE =
  *
  * @param scope 指摘の場所の欄の説明に入れる、範囲の呼び方。
  * @param summaryExtra 概要の決まりの下に足す行。概要に、決まりの例外を求める頼みが、ここに入る。なければ空にする。
+ * @param previousLines 確かめていないことの決まりの下に足す行。前の指摘ごとの結果の欄(`previous`)を求める頼みが、ここに入る。なければ空にする。
  * @returns 行の並び。
  */
 export function reviewReportFieldLines(
   scope: ReportScope,
   summaryExtra: readonly string[],
+  previousLines: readonly string[],
 ): readonly string[] {
   const limits = REVIEW_REPORT_LIMITS;
   return [
@@ -294,6 +307,7 @@ export function reviewReportFieldLines(
     "  - 確かめられていたら、結論や指摘が変わりうることだけを書いてください。大事なものから並べ、5 件までを目安にしてください。",
     "  - 1つのことは、報告の中で、1回だけ書いてください。指摘の本文が、確かめていないと書いていることは、ここに書かないでください。本文には、その指摘について確かめていないことだけを、1回書いてください。",
     "  - 自分の進め方の細かい点(終了コードを見ていない、出力の末尾だけを見た、など)は、書かないでください。確かめるか、書かないかにしてください。",
+    ...previousLines,
     "- 概要、本文、確かめていないことで、印に触れるときは、大文字の `MUST`、`IMO`、`NITS`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
     "- 造語や略語を使わず、ふつうの言葉で書いてください。名前のあるものは、最初に出るとき、それが何かを一言添えてください。",
   ];
@@ -327,6 +341,7 @@ export function reviewReportPrompt(
     readonly mode: ReviewMode;
     readonly executed: boolean;
     readonly stopReason: string | null;
+    readonly previousFindings: number | null;
   },
   nextNonce: () => string,
 ): string {
@@ -359,7 +374,13 @@ export function reviewReportPrompt(
             "- コードは、動かしていません。動かさないと確かめられない点は、確かめていないこととして書いてください。",
           ]),
     "- 言葉は、PR が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
-    ...reviewReportFieldLines(PULL_REQUEST_SCOPE, [REREVIEW_SUMMARY_LINE]),
+    ...reviewReportFieldLines(
+      PULL_REQUEST_SCOPE,
+      [REREVIEW_SUMMARY_LINE],
+      input.previousFindings === null || input.previousFindings === 0
+        ? []
+        : PREVIOUS_VERDICT_LINES,
+    ),
     ...postMarkdownGuide("`summary`、`body`、`unverified`"),
     ...SUGGESTION_GUIDE,
     reviewReportTotalLine(),
@@ -412,35 +433,114 @@ function answerLine(answer: FindingAnswer | undefined): string {
 // 前のレビューの結果を、平文にする。指摘は、場所と印と題と本文を、1件ずつ並べる。
 // `answers` があれば、指摘ごとに、修正の実行の答え(なければ「なし」)を、本文の下に添える。
 // 答えの分だけ、長さの上限を広げる。答えが、指摘を押し出さないためである。
-function previousReviewText(
+// `shown` は、切った後の文に、見出し(番号から題まで)が最後まで残った指摘の件数である。先頭から数える。
+// 本文の途中で切れた指摘も、見出しが残れば数える。見出しの途中で切れた指摘と、それより後ろの指摘は、数えない。
+function previousReviewCut(
   report: ReviewReport,
   answers: ReadonlyMap<number, FindingAnswer> | null,
-): string {
+): { readonly text: string; readonly shown: number } {
   const answerLines = report.findings.map((_finding, index) =>
     answers === null ? null : answerLine(answers.get(index)),
   );
-  const findings = report.findings.map((finding, index) =>
-    [
-      `${index + 1}. ${findingPlace(finding)} [${finding.label}] ${finding.title}`,
-      finding.body,
-    ]
-      .filter((line) => line.trim() !== "")
-      .concat(answerLines[index] ?? [])
-      .join("\n"),
-  );
+  const parts = report.findings.map((finding, index) => {
+    const heading = `${index + 1}. ${findingPlace(finding)} [${finding.label}] ${finding.title}`;
+    return {
+      heading,
+      block: [heading, finding.body]
+        .filter((line) => line.trim() !== "")
+        .concat(answerLines[index] ?? [])
+        .join("\n"),
+    };
+  });
+  const head = `概要: ${report.summary}\n\n${parts.length === 0 ? "指摘: なし" : "指摘:\n"}`;
+  // 切る前の文の中で、各指摘の見出しが終わる位置(コードポイント)。指摘は、空行(2字)で区切る。
+  let offset = Array.from(head).length;
+  const headingEnds = parts.map(({ heading, block }) => {
+    const end = offset + Array.from(heading).length;
+    offset += Array.from(block).length + 2;
+    return end;
+  });
   // 答えの行の長さと、行をつなぐ改行1つの分。
   const room = answerLines.reduce(
     (sum, line) => sum + (line === null ? 0 : Array.from(line).length + 1),
     0,
   );
-  return truncateText(
-    [
-      `概要: ${report.summary}`,
-      findings.length === 0 ? "指摘: なし" : `指摘:\n${findings.join("\n\n")}`,
-    ].join("\n\n"),
-    PREVIOUS_REVIEW_MAX + room,
-    "start",
-  ).text;
+  const max = PREVIOUS_REVIEW_MAX + room;
+  return {
+    text: truncateText(
+      `${head}${parts.map(({ block }) => block).join("\n\n")}`,
+      max,
+      "start",
+    ).text,
+    shown: headingEnds.filter((end) => end <= max).length,
+  };
+}
+
+// 修正の実行の答えのうち、再レビューが受け取れるもの。修正の後の再レビューだけが受け取る。
+function answersOfRereview(
+  trigger: ReviewTrigger,
+  previous: PreviousReview | null,
+): ReadonlyMap<number, FindingAnswer> {
+  return trigger === "fix" && previous !== null
+    ? answersOfFindings(previous.report, previous.answers)
+    : new Map();
+}
+
+/**
+ * 再レビューの頼みに、前のレビューの結果を渡すかを決め、渡すなら、そのレビューを返す。
+ *
+ * 初めてのレビュー(きっかけが `label`)と、前のレビューがないときは、渡さない。
+ * コードを動かす方式では、ほかの人の文が混ざらないと言えるとき(`PreviousReview.trusted`)だけ渡す。
+ * 頼み(`rereviewPrompt`)と、報告で前の指摘ごとの結果を読む判断(`shownPreviousFindings`)が、同じ答えを使う。
+ *
+ * @param input `trigger` は実行のきっかけ。`mode` は実行の方式。`previous` は前のレビュー(なければ null)。
+ * @returns 渡す前のレビュー。渡さないときは null。
+ */
+export function carriedPrevious(input: {
+  readonly trigger: ReviewTrigger;
+  readonly mode: ReviewMode;
+  readonly previous: PreviousReview | null;
+}): PreviousReview | null {
+  const { trigger, mode, previous } = input;
+  return trigger !== "label" &&
+    previous !== null &&
+    (mode === "read_only" || previous.trusted)
+    ? previous
+    : null;
+}
+
+// エージェントに、修正の実行の答えを渡すか。前のレビューの結果を渡し、答えがあるときだけ、答えを渡す。
+function shownAnswersOf(
+  carried: PreviousReview | null,
+  answers: ReadonlyMap<number, FindingAnswer>,
+): ReadonlyMap<number, FindingAnswer> | null {
+  return carried !== null && answers.size > 0 ? answers : null;
+}
+
+/**
+ * 再レビューの頼みで、エージェントに渡した、前の指摘の数を返す。
+ *
+ * 前のレビューの結果は、長さの上限で切って渡す(`rereviewPrompt`)。切れて見えなかった指摘の結果は、エージェントが書けないので、読まない。
+ * 数は、切り方も、答えの分の広げ方も、頼みと同じ計算で出す。
+ *
+ * @param input `carriedPrevious` と同じ。
+ * @returns 渡した前のレビューの ID と、先頭から数えた、渡した指摘の数。前の結果を渡さないときは null。
+ */
+export function shownPreviousFindings(input: {
+  readonly trigger: ReviewTrigger;
+  readonly mode: ReviewMode;
+  readonly previous: PreviousReview | null;
+}): { readonly reviewId: string; readonly shown: number } | null {
+  const carried = carriedPrevious(input);
+  if (carried === null) return null;
+  const answers = shownAnswersOf(
+    carried,
+    answersOfRereview(input.trigger, input.previous),
+  );
+  return {
+    reviewId: carried.reviewId,
+    shown: previousReviewCut(carried.report, answers).shown,
+  };
 }
 
 // 修正の実行の答えの件数を、種別ごとに文にする。件数が 0 の種別は書かない。
@@ -539,17 +639,10 @@ export function rereviewPrompt(
       : input.replies;
   const withheld = input.replies.length - shown.length;
   // コードを動かす方式には、ほかの人の文が混ざりうる前の結果を渡さない。
-  const carried =
-    input.previous !== null &&
-    (input.mode === "read_only" || input.previous.trusted)
-      ? input.previous
-      : null;
+  const carried = carriedPrevious(input);
   // 修正の実行の答えは、修正の後の再レビューだけが受け取る。前のレビューの結果と同じく、エージェントが書いた文なので、結果を渡すときだけ渡す。
-  const answers =
-    input.trigger === "fix" && input.previous !== null
-      ? answersOfFindings(input.previous.report, input.previous.answers)
-      : new Map<number, FindingAnswer>();
-  const shownAnswers = carried !== null && answers.size > 0 ? answers : null;
+  const answers = answersOfRereview(input.trigger, input.previous);
+  const shownAnswers = shownAnswersOf(carried, answers);
   // 変わったファイルの一覧は、前のレビューの結果を渡す、修正の後の再レビューだけが受け取る。
   const changedFiles =
     carried !== null && input.trigger === "fix"
@@ -561,7 +654,7 @@ export function rereviewPrompt(
       : [
           {
             label: "previous-review",
-            text: previousReviewText(carried.report, shownAnswers),
+            text: previousReviewCut(carried.report, shownAnswers).text,
             note: `前のレビューは、PR の先頭のコミット ${carried.headSha} をレビューしました。結果は、次の区切りの中です。`,
           },
         ]),

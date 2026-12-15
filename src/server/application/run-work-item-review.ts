@@ -535,11 +535,18 @@ async function writeReport(
   readText: string | undefined,
 ): Promise<{ report: ReviewReport; note?: string }> {
   const { reviewReport: format } = context.deps;
+  // 前の指摘ごとの結果は、前のレビューの結果を、最初の頼みでエージェントに見せた再レビューだけが書く。
+  // 見せた前のレビューと件数は、頼みを作るときに、実行の記録に残してある(`reviewTask`)。ここで探し直さない。
+  // 探し直すと、その間に増えた報告や、修正の実行の答えで、見せたものと違うレビューや件数を指しうる。
+  // 値のない記録(見せていない実行と、値を残す前の実行)は、書かせず、書かれても捨てる。
+  const previous =
+    context.deps.reviews.findByRunId(context.run.id)?.previous ?? null;
   const facts = {
     headSha: target.headSha,
     mode: target.mode,
     executed: execution.executed,
     stopReason: execution.stopReason,
+    previous,
   };
   const nextNonce = () => context.deps.ids.generate();
   const ask = (retry: boolean) =>
@@ -550,6 +557,7 @@ async function writeReport(
           mode: target.mode,
           executed: execution.executed,
           stopReason: execution.stopReason,
+          previousFindings: previous?.shown ?? null,
         },
         nextNonce,
       ),

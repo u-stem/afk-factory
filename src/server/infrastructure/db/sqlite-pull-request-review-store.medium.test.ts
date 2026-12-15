@@ -71,7 +71,10 @@ afterEach(() => {
 
 function review(
   overrides: Partial<
-    Omit<PullRequestReviewRecord, "executed" | "stopReason" | "reads">
+    Omit<
+      PullRequestReviewRecord,
+      "executed" | "stopReason" | "reads" | "previous"
+    >
   > = {},
 ) {
   return {
@@ -88,7 +91,7 @@ function review(
     ...overrides,
   } satisfies Omit<
     PullRequestReviewRecord,
-    "executed" | "stopReason" | "reads"
+    "executed" | "stopReason" | "reads" | "previous"
   >;
 }
 
@@ -100,6 +103,7 @@ describe("record", () => {
       ...review(),
       executed: false,
       stopReason: null,
+      previous: null,
       reads: {
         started: 0,
         audited: 0,
@@ -110,6 +114,15 @@ describe("record", () => {
         unknown: 0,
       },
     });
+  });
+
+  test("forgets the previous review that was handed over when the preparation starts over", () => {
+    store.record(review());
+    store.recordPrevious("run-1", { reviewId: "review-0", shown: 3 });
+
+    store.record(review());
+
+    expect(store.findByRunId("run-1")?.previous).toBeNull();
   });
 
   test("writes the record of a run again with new values when the preparation starts over", () => {
@@ -204,6 +217,75 @@ describe("findByRunId", () => {
     store.record({ ...review(), draftPolicy: "all" });
 
     expect(store.findByRunId("run-1")?.draftPolicy).toBe("all");
+  });
+});
+
+describe("recordPrevious", () => {
+  test("keeps the previous review that the prompt showed and how many of its findings", () => {
+    store.record(review());
+
+    store.recordPrevious("run-1", { reviewId: "review-0", shown: 3 });
+
+    expect(store.findByRunId("run-1")?.previous).toEqual({
+      reviewId: "review-0",
+      shown: 3,
+    });
+  });
+
+  test("keeps a count of zero as a previous review that showed no finding", () => {
+    store.record(review());
+
+    store.recordPrevious("run-1", { reviewId: "review-0", shown: 0 });
+
+    expect(store.findByRunId("run-1")?.previous).toEqual({
+      reviewId: "review-0",
+      shown: 0,
+    });
+  });
+
+  test("replaces the values together when the prompt is built again", () => {
+    store.record(review());
+    store.recordPrevious("run-1", { reviewId: "review-0", shown: 3 });
+
+    store.recordPrevious("run-1", { reviewId: "review-9", shown: 1 });
+
+    expect(store.findByRunId("run-1")?.previous).toEqual({
+      reviewId: "review-9",
+      shown: 1,
+    });
+  });
+
+  test("clears the values when the prompt shows no previous result", () => {
+    store.record(review());
+    store.recordPrevious("run-1", { reviewId: "review-0", shown: 3 });
+
+    store.recordPrevious("run-1", null);
+
+    expect(store.findByRunId("run-1")?.previous).toBeNull();
+  });
+
+  test("reads a row that has no values as no previous review", () => {
+    store.record(review());
+
+    expect(store.findByRunId("run-1")?.previous).toBeNull();
+  });
+
+  test("reads a row that has only one of the two values as no previous review", () => {
+    store.record(review());
+    db.run(
+      sql`UPDATE pull_request_reviews SET previous_review_id = 'review-0' WHERE run_id = 'run-1'`,
+    );
+
+    expect(store.findByRunId("run-1")?.previous).toBeNull();
+  });
+
+  test("leaves the other runs as they were", () => {
+    store.record(review());
+    store.record(review({ id: "review-2", runId: "run-2" }));
+
+    store.recordPrevious("run-1", { reviewId: "review-0", shown: 3 });
+
+    expect(store.findByRunId("run-2")?.previous).toBeNull();
   });
 });
 
@@ -319,6 +401,7 @@ function report(summary: string): ReviewReport {
     headSha: HEAD,
     mode: "read_only",
     executed: false,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
@@ -551,6 +634,7 @@ describe("findRereview", () => {
     );
 
     expect(store.findRereview("run-2", "PR_1").previous).toEqual({
+      reviewId: "review-1",
       headSha: HEAD,
       report: report("First"),
       answers: new Map(),

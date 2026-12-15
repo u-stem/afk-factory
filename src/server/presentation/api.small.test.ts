@@ -5146,6 +5146,7 @@ describe("GET /api/work-items/:id/runs", () => {
       headSha: SHA,
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
     } as const;

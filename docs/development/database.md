@@ -400,6 +400,13 @@
   - 値の形は、domain の `ReviewReport` である（`src/server/domain/pull-request-review.ts`）
     - 概要、指摘、確かめていないこと、方式、レビューした版、コードを動かしたかを持つ
     - 動かさなかったときは、その理由を持つ
+    - 再レビューは、前の指摘ごとの結果（`previous`）も持つ
+      - 前のレビューの ID と、前の報告の中での指摘の位置ごとの結果である
+      - この欄を持たない古い値は、null として読む
+      - null は、結果が残らなかったことを言う
+        - 前のレビューの結果を、見せなかったレビューは、null である
+        - 平文の報告（`unstructured`）も、見せていても、null である
+        - 見せたかどうかは、`pull_request_reviews` の `previous_review_id` が言う
     - 決まった形でなかったことの印（`unstructured`）と、省いたことの印（`truncated`）を持つ
   - 読み戻し方と、扱いは、`report` と同じである
     - 関数は、`src/server/infrastructure/review-report.ts` の `parseStoredReviewReport` である
@@ -1194,28 +1201,30 @@
 
 ### pull_request_reviews
 
-| 列                  | 型      | 意味                                                                                           |
-| ------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `id`                | text    | 主キー。NOT NULL                                                                               |
-| `github_node_id`    | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー            |
-| `run_id`            | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                       |
-| `head_sha`          | text    | レビューした PR の先頭のコミット。NOT NULL                                                     |
-| `viewer_login`      | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                   |
-| `config_sha`        | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                        |
-| `mode`              | text    | 方式。NOT NULL。値は `executing`、`read_only`                                                  |
-| `trigger`           | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                                 |
-| `executed`          | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                     |
-| `stop_reason`       | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                    |
-| `reads_started`     | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                   |
-| `reads_audited`     | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                     |
-| `reads_total`       | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                               |
-| `reads_matched`     | integer | 道具を呼び、結果を受けた数。NOT NULL。既定値 0                                                 |
-| `reads_outside`     | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                               |
-| `reads_unconfirmed` | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                                 |
-| `reads_unknown`     | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                   |
-| `draft_policy`      | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`    |
-| `post_requested_at` | integer | 人が「GitHub に投稿する」を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`） |
-| `created_at`        | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                           |
+| 列                   | 型      | 意味                                                                                           |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `id`                 | text    | 主キー。NOT NULL                                                                               |
+| `github_node_id`     | text    | レビューした PR の ID。NOT NULL。`github_pull_requests.github_node_id` への外部キー            |
+| `run_id`             | text    | レビューした実行。NOT NULL。`runs.id` への外部キー。一意                                       |
+| `head_sha`           | text    | レビューした PR の先頭のコミット。NOT NULL                                                     |
+| `viewer_login`       | text    | 準備のときに読んだ、ログインしているユーザーの GitHub のログイン名。NOT NULL                   |
+| `config_sha`         | text    | 指示と拡張と `setup` を読んだ、既定のブランチの先頭のコミット。NOT NULL                        |
+| `mode`               | text    | 方式。NOT NULL。値は `executing`、`read_only`                                                  |
+| `trigger`            | text    | この実行のきっかけ。NOT NULL。値は `label`、`relabel`、`reply`                                 |
+| `executed`           | integer | コードを動かして確かめ始めたか。NOT NULL。0 か 1。既定値 0                                     |
+| `stop_reason`        | text    | コードを動かすつもりだったが、動かさなかった理由。NULL なら、そのことがない                    |
+| `previous_review_id` | text    | 頼みが見せた、前のレビューの ID。NULL なら、見せていないか、頼みを作る前                       |
+| `previous_shown`     | integer | 前のレビューの指摘のうち、先頭から見せた件数。NULL なら、`previous_review_id` と同じ           |
+| `reads_started`      | integer | 読むだけの起動を始めた数。NOT NULL。既定値 0                                                   |
+| `reads_audited`      | integer | そのうち、読んだ場所の確かめを受けた数。NOT NULL。既定値 0                                     |
+| `reads_total`        | integer | 読む道具（Read、Grep、Glob）を呼んだ数の合計。NOT NULL。既定値 0                               |
+| `reads_matched`      | integer | 道具を呼び、結果を受けた数。NOT NULL。既定値 0                                                 |
+| `reads_outside`      | integer | 読む場所が、実際に作業のフォルダの外だった数。NOT NULL。既定値 0                               |
+| `reads_unconfirmed`  | integer | 中とも外とも言えなかった数。NOT NULL。既定値 0                                                 |
+| `reads_unknown`      | integer | 知らない形の行と道具の数。NOT NULL。既定値 0                                                   |
+| `draft_policy`       | text    | 準備のときの、レビューの書き方の設定。NOT NULL。値は `review_draft` と同じ。既定値 `others`    |
+| `post_requested_at`  | integer | 人が「GitHub に投稿する」を頼んだ時刻。NULL なら、頼んでいない。UTC のミリ秒（`timestamp_ms`） |
+| `created_at`         | integer | 足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                                           |
 
 - レビューの実行1回につき、1行を持つ
   - 足すのは、準備で PR の先頭を決めたときである
@@ -1245,6 +1254,16 @@
 - `executed` と `stop_reason` は、動かし始めるときと、動かさないと決めたときに書く
   - 一時停止から再開した実行が、報告に書く事実を、読み直すために持つ
   - 既定値 0 を持たせるのは、行の追加を準備に任せ、動かし始めるときだけ書き換えるため
+- `previous_review_id` と `previous_shown` は、再レビューの頼みが、エージェントに見せた前のレビューの結果を持つ
+  - 頼みを作るたびに、2つを一緒に書く
+    - 前のレビューの結果を見せないときは、2つとも NULL にする
+  - 報告は、この値を読む（`ReviewReport.previous`）
+    - 報告を書くときに前のレビューを探し直すと、その間に増えた報告や答えで、見せたものと違うものを指しうるためである
+  - 準備からやり直す実行は、2つを NULL に戻す
+  - セッションなしで頼みを作り直した再開は、新しい頼みと一緒に書き換える
+  - 2つが揃わない行と、この列を足す前の行は、見せていないものとして読む
+  - `previous_review_id` は生の値で、外部キーを付けない
+    - 前のレビューの行を消しても、この行を止めないため
 - `reads_started` から `reads_unknown` までは、読むだけの起動が、作業のフォルダの外を読んでいないかの確かめを持つ
   - 読む起動を始めるたびに `reads_started` を足し、確かめを受けるたびに `reads_audited` と、数を足す
   - 起動の途中でサーバーが止まると、2つの数が合わなくなる

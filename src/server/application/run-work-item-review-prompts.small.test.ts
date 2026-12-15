@@ -5,12 +5,14 @@ import type {
   ReviewReply,
 } from "@/server/application/ports/pull-request-review-store";
 import {
+  carriedPrevious,
   rereviewPrompt,
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   reviewExecutePrompt,
   reviewPrompt,
   reviewReportPrompt,
+  shownPreviousFindings,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 
@@ -35,6 +37,7 @@ function report(
       mode: "read_only",
       executed: false,
       stopReason: null,
+      previousFindings: null,
       ...overrides,
     },
     () => nonce,
@@ -544,6 +547,45 @@ describe("reviewReportPrompt", () => {
       report({ mode: "executing", executed: false, stopReason: "A script." }),
     ).not.toContain("0 にしてください");
   });
+
+  describe("the verdicts on the previous findings", () => {
+    const FIELD_LINES = [
+      "- `previous`(前の指摘の結果): 前の指摘ごとに1件、`index` と `verdict` を書いてください。",
+      "  - `index`: 前のレビューの区切りの中で、指摘の先頭に付いていた番号です。",
+      "  - `verdict`: `fixed`(直った)、`not_fixed`(直っていない)、`decline_accepted`(見送りに同意した)、`decline_rejected`(見送りに同意しない)、`answered`(質問が解けた)、`withdrawn`(指摘を取り下げた)のどれかです。",
+      "  - 今のコードで確かめられなかった指摘は、書かないでください。",
+      "  - 概要の1行と、同じ結果にしてください。",
+    ];
+
+    test("asks for a verdict on each previous finding that was shown, word for word", () => {
+      expect(report({ previousFindings: 3 }).split("\n")).toEqual(
+        expect.arrayContaining(FIELD_LINES),
+      );
+    });
+
+    test("puts the field right after the lines of the unverified field", () => {
+      const lines = report({ previousFindings: 3 }).split("\n");
+      const first = lines.indexOf(FIELD_LINES[0] ?? "");
+
+      expect(lines[first - 1]).toContain("自分の進め方の細かい点");
+    });
+
+    test("does not ask for the field when the previous result was not shown", () => {
+      expect(report({ previousFindings: null })).not.toContain("`previous`");
+    });
+
+    test("does not ask for the field when no previous finding was shown", () => {
+      expect(report({ previousFindings: 0 })).not.toContain("`previous`");
+    });
+
+    test("gives the same prompt as before the field when the previous result was not shown", () => {
+      expect(report({ previousFindings: null }).split("\n")).toEqual(
+        report({ previousFindings: 3 })
+          .split("\n")
+          .filter((line) => !FIELD_LINES.includes(line)),
+      );
+    });
+  });
 });
 
 describe("rereviewPrompt", () => {
@@ -565,6 +607,7 @@ describe("rereviewPrompt", () => {
     body: "It is fixed.",
   };
   const PREVIOUS: PreviousReview = {
+    reviewId: "review-0",
     trusted: false,
     answers: new Map(),
     headSha: "c".repeat(40),
@@ -592,6 +635,7 @@ describe("rereviewPrompt", () => {
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
     },
@@ -1121,6 +1165,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
     [2, { kind: "decline", body: "The README is generated." }],
   ]);
   const PREVIOUS: PreviousReview = {
+    reviewId: "review-0",
     trusted: false,
     answers: ANSWERS,
     headSha: HEAD_C,
@@ -1133,6 +1178,7 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
       headSha: HEAD_C,
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
     },
@@ -1418,5 +1464,247 @@ describe("rereviewPrompt after a fix, with the answers of the fix run", () => {
     expect(prompt({ trigger: "relabel", replies: [] })).not.toContain(
       "修正の実行の答え",
     );
+  });
+});
+
+describe("the previous result that a re-review carries", () => {
+  const REPORT: PreviousReview["report"] = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "The cache is read twice.",
+    findings: Array.from({ length: 6 }, (_, index) => ({
+      path: "src/a.ts",
+      line: index + 1,
+      label: "imo" as const,
+      title: `Finding ${index}`,
+      body: "b".repeat(2400),
+    })),
+    unverified: [],
+    headSha: "c".repeat(40),
+    mode: "read_only",
+    executed: false,
+    previous: null,
+    unstructured: false,
+    truncated: false,
+  };
+  const PREVIOUS: PreviousReview = {
+    reviewId: "review-1",
+    trusted: false,
+    answers: new Map(),
+    headSha: "c".repeat(40),
+    report: REPORT,
+  };
+
+  describe("carriedPrevious", () => {
+    test("carries the previous review into a read-only re-review", () => {
+      expect(
+        carriedPrevious({
+          trigger: "reply",
+          mode: "read_only",
+          previous: PREVIOUS,
+        }),
+      ).toBe(PREVIOUS);
+    });
+
+    test("carries a trusted previous review into a re-review that runs the code", () => {
+      const trusted = { ...PREVIOUS, trusted: true };
+
+      expect(
+        carriedPrevious({
+          trigger: "fix",
+          mode: "executing",
+          previous: trusted,
+        }),
+      ).toBe(trusted);
+    });
+
+    test("withholds an untrusted previous review from a re-review that runs the code", () => {
+      expect(
+        carriedPrevious({
+          trigger: "fix",
+          mode: "executing",
+          previous: PREVIOUS,
+        }),
+      ).toBeNull();
+    });
+
+    test("carries nothing when there is no previous review", () => {
+      expect(
+        carriedPrevious({
+          trigger: "reply",
+          mode: "read_only",
+          previous: null,
+        }),
+      ).toBeNull();
+    });
+
+    test("carries nothing into the first review, which the label started", () => {
+      expect(
+        carriedPrevious({
+          trigger: "label",
+          mode: "read_only",
+          previous: PREVIOUS,
+        }),
+      ).toBeNull();
+    });
+  });
+
+  // 頼みの本文で、指摘の先頭に付けた番号のうち、最も大きいもの。
+  function lastNumberIn(text: string): number {
+    const numbers = [...text.matchAll(/^(\d+)\. src\/a\.ts:/gm)].map((match) =>
+      Number(match[1]),
+    );
+    return Math.max(0, ...numbers);
+  }
+
+  describe("shownPreviousFindings", () => {
+    test("names the previous review that was carried", () => {
+      expect(
+        shownPreviousFindings({
+          trigger: "reply",
+          mode: "read_only",
+          previous: PREVIOUS,
+        })?.reviewId,
+      ).toBe("review-1");
+    });
+
+    test("counts only the findings that the cut of the previous result left", () => {
+      expect(
+        shownPreviousFindings({
+          trigger: "reply",
+          mode: "read_only",
+          previous: PREVIOUS,
+        })?.shown,
+      ).toBe(5);
+    });
+
+    test("counts the findings that the prompt of the re-review shows", () => {
+      const text = rereviewPrompt(
+        {
+          trigger: "reply",
+          mode: "read_only",
+          previous: PREVIOUS,
+          replies: [],
+        },
+        () => "n1",
+      );
+
+      expect(lastNumberIn(text)).toBe(5);
+    });
+
+    test("counts every finding of a result that fits", () => {
+      const short = {
+        ...PREVIOUS,
+        report: {
+          ...REPORT,
+          findings: REPORT.findings.map((finding) => ({
+            ...finding,
+            body: "short",
+          })),
+        },
+      };
+
+      expect(
+        shownPreviousFindings({
+          trigger: "reply",
+          mode: "read_only",
+          previous: short,
+        })?.shown,
+      ).toBe(6);
+    });
+
+    // 前の結果は「概要: …」と「指摘:」の行で始まり、その後ろに指摘を空行で区切って並べる。
+    // 概要が 11,829 字なら、2件目の見出しが、切れ目(12,000 字)でちょうど終わる。
+    test.each([
+      ["ends at the cut", 11_829, 2],
+      ["is cut by one character", 11_830, 1],
+    ])(
+      "counts a finding whose heading %s",
+      (_name, summaryLength, expected) => {
+        const findings = REPORT.findings.map((finding) => ({
+          ...finding,
+          body: "b".repeat(100),
+        }));
+
+        expect(
+          shownPreviousFindings({
+            trigger: "reply",
+            mode: "read_only",
+            previous: {
+              ...PREVIOUS,
+              report: {
+                ...REPORT,
+                summary: "s".repeat(summaryLength),
+                findings,
+              },
+            },
+          })?.shown,
+        ).toBe(expected);
+      },
+    );
+
+    test("counts none when the result has no finding", () => {
+      expect(
+        shownPreviousFindings({
+          trigger: "reply",
+          mode: "read_only",
+          previous: { ...PREVIOUS, report: { ...REPORT, findings: [] } },
+        })?.shown,
+      ).toBe(0);
+    });
+
+    test("widens the cut by the answers of the fix run, as the prompt does", () => {
+      const answers = new Map(
+        REPORT.findings.map((_finding, index) => [
+          index,
+          { kind: "answer", body: "y".repeat(1500) } as const,
+        ]),
+      );
+      const withAnswers = { ...PREVIOUS, answers };
+      const text = rereviewPrompt(
+        {
+          trigger: "fix",
+          mode: "read_only",
+          previous: withAnswers,
+          replies: [],
+        },
+        () => "n1",
+      );
+
+      expect(
+        shownPreviousFindings({
+          trigger: "fix",
+          mode: "read_only",
+          previous: withAnswers,
+        })?.shown,
+      ).toBe(lastNumberIn(text));
+    });
+
+    test("does not count the answers of the fix run for a re-review that replies started", () => {
+      const answers = new Map(
+        REPORT.findings.map((_finding, index) => [
+          index,
+          { kind: "answer", body: "y".repeat(1500) } as const,
+        ]),
+      );
+
+      expect(
+        shownPreviousFindings({
+          trigger: "reply",
+          mode: "read_only",
+          previous: { ...PREVIOUS, answers },
+        })?.shown,
+      ).toBe(5);
+    });
+
+    test("counts nothing when the previous result is not carried", () => {
+      expect(
+        shownPreviousFindings({
+          trigger: "fix",
+          mode: "executing",
+          previous: PREVIOUS,
+        }),
+      ).toBeNull();
+    });
   });
 });
