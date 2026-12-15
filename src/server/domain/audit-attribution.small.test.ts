@@ -11,10 +11,12 @@ import {
 describe("the words of the attribution", () => {
   test("names the stages that could have prevented a problem", () => {
     expect(AUDIT_PREVENTABLE_STAGES).toEqual([
-      "詰め",
+      "登録の前の確かめ",
+      "設計",
       "実装",
+      "検証",
       "レビュー",
-      "修正",
+      "修正の実行",
       "PR の本文",
       "人の確認",
       "該当なし",
