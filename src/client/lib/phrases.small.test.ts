@@ -93,6 +93,16 @@ describe("splitKeptTogether", () => {
       [loose("勧め"), kept("る)。")],
     ],
     [
+      "a middle dot and the character after it",
+      "· 承認した",
+      [kept("· 承"), loose("認した")],
+    ],
+    [
+      "a middle dot after a phrase and the digit after it",
+      "件 · 12月",
+      [loose("件 "), kept("· 1"), loose("2月")],
+    ],
+    [
       "full-width punctuation",
       "設定（owner/name）を、使う",
       [

@@ -57,6 +57,9 @@ const OPENING_ASCII_BRACKET_THEN_CHARACTER = new RegExp(
   `[([{][^\\s)\\]}]${MARKS}`,
   "g",
 );
+// 中黒の区切りと、その後の空白と、後ろの1文字(付いている印を含む)。
+// 区切りだけが行の終わりに残らず、続く語と一緒に次の行へ移るため。
+const SEPARATOR_THEN_CHARACTER = new RegExp(`· [^\\s]${MARKS}`, "g");
 const STARTS_WITH_CLOSING_BRACKET = new RegExp(`^${CLOSING_BRACKETS}`);
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
@@ -253,6 +256,7 @@ export function keepTogetherClassName(text: string): string {
  * 全角の文字は、記号の連なりの部分には含めない。
  * 英数字と日本語の間の1つの空白でも、改行しない(`owner です` の `です` が行頭に来ないため)。
  * 全角の開きかっこと、その後の英数字1文字の間でも、改行しない(行の終わりに開きかっこだけが残らないため)。
+ * 中黒の区切りと、その後の1文字の間でも、改行しない(行の終わりに区切りだけが残らないため)。
  * 空白と、その両隣の1文字ずつを包む。英数字の語を丸ごと包まないので、1行に収まらない長い語も折り返せる。
  * 文節の先頭や末尾の空白は、両隣の片方が文節の外にあるので包まず、そこで改行できる。
  * 12 文字を超える密な並び(`----…` や `a/b/c/…`)は、12 文字ごとに包まない文字を1つ残し、そこで折り返せるようにする。
@@ -296,6 +300,10 @@ export function splitKeptTogether(
       }),
     ),
     ...[...phrase.matchAll(CLOSING_BRACKETS_THEN_PUNCTUATION)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    })),
+    ...[...phrase.matchAll(SEPARATOR_THEN_CHARACTER)].map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
     })),

@@ -212,9 +212,10 @@ export function GateDocumentRow({
             <Phrases text={lineOf(document)} />
             {approvedText !== undefined && (
               // 承認した事実は、行の文より控えめに、同じ行の後ろに添える。
+              // 区切りの「·」は、承認の文と同じ文に入れる。行の終わりに「·」だけが残らず、承認の文と一緒に次の行へ移る(`splitKeptTogether`)。
               <span className="text-muted-foreground">
-                {" · "}
-                <Phrases text={approvedText} />
+                {" "}
+                <Phrases text={`· ${approvedText}`} />
               </span>
             )}
           </span>
