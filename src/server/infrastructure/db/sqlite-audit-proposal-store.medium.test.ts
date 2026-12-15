@@ -202,7 +202,7 @@ describe("recording the sightings of an audit", () => {
     expect(proposalRows()).toHaveLength(1);
   });
 
-  test("makes a new proposal when the one of the same title was dismissed", () => {
+  test("gathers a dismissed proposal of the same title and makes no new one", () => {
     addAudit("a1");
     report("a1", [sighting()]);
     db.update(auditProposals).set({ treatment: "dismissed" }).run();
@@ -210,7 +210,90 @@ describe("recording the sightings of an audit", () => {
 
     report("a2", [sighting()]);
 
-    expect(proposalRows().map((row) => row[0])).toEqual([1, 2]);
+    expect(proposalRows().map((row) => row[0])).toEqual([1]);
+  });
+
+  test("points the sighting at the dismissed proposal", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    db.update(auditProposals).set({ treatment: "dismissed" }).run();
+    addAudit("a2");
+
+    report("a2", [sighting()]);
+
+    expect(sightingRows().map((row) => row[2])).toEqual([1, 1]);
+  });
+
+  test("keeps the treatment of the dismissed proposal", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    db.update(auditProposals).set({ treatment: "dismissed" }).run();
+    addAudit("a2");
+
+    report("a2", [sighting()]);
+
+    expect(proposalRows().map((row) => row[3])).toEqual(["dismissed"]);
+  });
+
+  test.each([
+    ["the case", "SHOW THE DIFF TO THE REVIEW"],
+    ["full-width letters", "Ｓｈｏｗ the diff to the review"],
+    ["half-width kana against full-width kana", "ｼｮｰ the diff"],
+  ])("gathers a title that differs only by %s", (_case, title) => {
+    addAudit("a1");
+    report("a1", [
+      sighting({
+        proposal: {
+          kind: "new",
+          title:
+            title === "ｼｮｰ the diff"
+              ? "ショー the diff"
+              : "Show the diff to the review",
+        },
+      }),
+    ]);
+    addAudit("a2");
+
+    report("a2", [sighting({ proposal: { kind: "new", title } })]);
+
+    expect(proposalRows()).toHaveLength(1);
+  });
+
+  test("keeps the title as it was written when it gathers a title that differs by the case", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    addAudit("a2");
+
+    report("a2", [
+      sighting({
+        proposal: { kind: "new", title: "SHOW THE DIFF TO THE REVIEW" },
+      }),
+    ]);
+
+    expect(proposalRows().map((row) => row[1])).toEqual([
+      "Show the diff to the review",
+    ]);
+  });
+
+  test("gathers into the smaller number when two proposals have the same key", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting({ index: 0 }),
+      sighting({ index: 1, proposal: { kind: "new", title: "Other" } }),
+    ]);
+    db.update(auditProposals)
+      .set({ title: "Show the diff to the REVIEW" })
+      .where(eq(auditProposals.number, 2))
+      .run();
+    addAudit("a2");
+
+    report("a2", [sighting({ index: 0 })]);
+
+    expect(
+      sightingRows()
+        .filter((row) => row[0] === "a2")
+        .map((row) => row[2]),
+    ).toEqual([1]);
   });
 
   test("does not gather a title that differs even by a letter", () => {

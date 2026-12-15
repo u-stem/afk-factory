@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import {
@@ -6,6 +6,7 @@ import {
   isAuditFixTarget,
   isAuditPreventableStage,
   isAuditSeverity,
+  proposalTitleKey,
 } from "@/server/domain/audit-attribution";
 import {
   type AuditSightingRow,
@@ -27,13 +28,12 @@ import {
 const AUDIT_CLEAN = "audit_clean";
 const REPORTED = "reported";
 
-// 同じ題の案に寄せる相手の扱い。見送った案には寄せない。
-const LIVE_TREATMENTS = ["open", "accepted"];
-
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
-// 新しい案の題に当たる案の番号を返す。扱いが `open` か `accepted` の、同じ題の案があれば寄せ、なければ作る。
+// 新しい案の題に当たる案の番号を返す。扱いを問わず、題の鍵(`proposalTitleKey`)が同じ案があれば、その案に寄せ、なければ作る。
+// 見送った案に寄せても、扱いは見送りのままで、新しい案を作らない。見送った直し方が、案として何度も立ち上がらないため。
+// 鍵が同じ案が複数あれば、番号の小さいほうに寄せる。
 function proposalOfTitle(
   tx: Transaction,
   input: {
@@ -42,18 +42,13 @@ function proposalOfTitle(
     readonly at: Date;
   },
 ): number {
+  const key = proposalTitleKey(input.title);
   const same = tx
-    .select({ number: auditProposals.number })
+    .select({ number: auditProposals.number, title: auditProposals.title })
     .from(auditProposals)
-    .where(
-      and(
-        eq(auditProposals.title, input.title),
-        inArray(auditProposals.treatment, LIVE_TREATMENTS),
-      ),
-    )
     .orderBy(asc(auditProposals.number))
-    .limit(1)
-    .get();
+    .all()
+    .find((row) => proposalTitleKey(row.title) === key);
   if (same !== undefined) return same.number;
   return tx
     .insert(auditProposals)

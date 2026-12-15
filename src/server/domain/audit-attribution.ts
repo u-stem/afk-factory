@@ -150,20 +150,43 @@ function readSeverity(title: string): AuditSeverity | undefined {
   return AUDIT_SEVERITIES[index];
 }
 
+// 題を1回整える。
+function tidyOnce(text: string): string {
+  const visible = stripHiddenHtml(stripInvisibleCharacters(text)).text;
+  const line = visible.replace(/\s+/gu, " ").trim();
+  return truncateText(line, AUDIT_PROPOSAL_TITLE_MAX, "start").text.trim();
+}
+
 /**
  * 改善の案の題を、保存してよい形に整える。
  *
  * 見えない文字と、描画されない HTML を除き、空白と改行を空白1つにする。長ければ、先頭の `AUDIT_PROPOSAL_TITLE_MAX` 字を残す。
- * 保存するときと、頼みの文に載せるときの、どちらも通す。
+ * 変わらなくなるまで、繰り返す。除いた後に、残った文字が、新しい構文(`<!<!-- -->-- x -->` が `<!-- x -->` になるなど)や、見えない文字を作ることがあるため。
+ * 保存するときと、頼みの文に載せるときの、どちらも通す。何回通しても、同じ題になる。
  *
  * @param text エージェントが書いた題。
  * @returns 整えた題。空になれば undefined。
  */
 export function normalizeProposalTitle(text: string): string | undefined {
-  const visible = stripHiddenHtml(stripInvisibleCharacters(text)).text;
-  const line = visible.replace(/\s+/gu, " ").trim();
-  const cut = truncateText(line, AUDIT_PROPOSAL_TITLE_MAX, "start").text.trim();
-  return cut === "" ? undefined : cut;
+  let previous = text;
+  let current = tidyOnce(text);
+  while (current !== previous) {
+    previous = current;
+    current = tidyOnce(current);
+  }
+  return current === "" ? undefined : current;
+}
+
+/**
+ * 題を、同じ題かを比べるための鍵にする。
+ *
+ * NFKC に畳み、小文字にする。保存する題は、整えた原文のままで、鍵は比べるときにだけ使う。
+ * 全角と半角、大文字と小文字だけが違う題を、同じ案に寄せるため。
+ *
+ * @param title 整えた題(`normalizeProposalTitle`)。
+ */
+export function proposalTitleKey(title: string): string {
+  return title.normalize("NFKC").toLowerCase();
 }
 
 /** 指摘が選んだ、改善の案。`existing` は既存の案の番号、`new` は新しい案の題(整えてある)。 */

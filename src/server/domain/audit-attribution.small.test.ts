@@ -16,6 +16,7 @@ import {
   isAuditPreventableStage,
   isAuditSeverity,
   normalizeProposalTitle,
+  proposalTitleKey,
   readAuditFindings,
 } from "@/server/domain/audit-attribution";
 
@@ -207,6 +208,24 @@ describe("normalizeProposalTitle", () => {
   test("does not leave a space at the cut", () => {
     expect(normalizeProposalTitle(`${"a".repeat(39)} b`)).toBe("a".repeat(39));
   });
+
+  test("removes hidden HTML that the removal of another one builds", () => {
+    expect(normalizeProposalTitle("x <!<!-- -->-- hidden -->y")).toBe("x y");
+  });
+
+  test.each([
+    "x <!<!-- -->-- hidden -->y",
+    "a\u202E\u200B  b\n\nc",
+    `${"あ".repeat(39)} <!-- x -->い`,
+    "<!<!<!-- -->-- -->-- deep -->z",
+  ])(
+    "gives a title that does not change when it is tidied again: %j",
+    (text) => {
+      const once = normalizeProposalTitle(text);
+
+      expect(normalizeProposalTitle(once ?? "")).toBe(once);
+    },
+  );
 
   test("returns nothing for an empty title", () => {
     expect(normalizeProposalTitle(" \n ")).toBeUndefined();
@@ -499,5 +518,23 @@ describe("readAuditFindings", () => {
     ];
 
     expect(readAuditFindings(findings, KNOWN).unreadable).toBe(0);
+  });
+});
+
+describe("proposalTitleKey", () => {
+  test("folds the case", () => {
+    expect(proposalTitleKey("Show The Diff")).toBe("show the diff");
+  });
+
+  test("folds full-width letters to half-width", () => {
+    expect(proposalTitleKey("Ｓｈｏｗ")).toBe("show");
+  });
+
+  test("folds half-width kana to full-width kana", () => {
+    expect(proposalTitleKey("ｼｮｰ")).toBe("ショー");
+  });
+
+  test("keeps a title that differs by a letter apart", () => {
+    expect(proposalTitleKey("a")).not.toBe(proposalTitleKey("b"));
   });
 });
