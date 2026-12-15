@@ -4,13 +4,34 @@ import {
   type FileChange,
   type ReviewFlagKind,
   reviewFlagReason,
-  reviewFlags,
+  reviewFlags as reviewFlagsOf,
 } from "@/server/domain/review-flags";
 
 const NO_CLOSING = { references: [], unread: [] };
 
+// 飛ばす書き方を足したテストのファイルは、指定しなければ、ないものとする。
+function reviewFlags(
+  changes: Parameters<typeof reviewFlagsOf>[0],
+  protectedPaths: Parameters<typeof reviewFlagsOf>[1],
+  ciPaths: Parameters<typeof reviewFlagsOf>[2],
+  closing: Parameters<typeof reviewFlagsOf>[3],
+  skippedTestPaths: Parameters<typeof reviewFlagsOf>[4] = [],
+) {
+  return reviewFlagsOf(
+    changes,
+    protectedPaths,
+    ciPaths,
+    closing,
+    skippedTestPaths,
+  );
+}
+
 function modified(path: string): FileChange {
   return { status: "M", path };
+}
+
+function added(path: string): FileChange {
+  return { status: "A", path };
 }
 
 function deleted(path: string): FileChange {
@@ -212,10 +233,90 @@ describe("reviewFlags", () => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([]);
   });
 
-  test("does not flag a test file that is only changed", () => {
+  test.each([
+    ["test", "src/a.test.ts"],
+    ["spec", "src/a.spec.tsx"],
+    ["__tests__", "src/__tests__/a.ts"],
+  ])("flags a changed test file (%s)", (_case, path) => {
+    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
+      {
+        kind: "test_changed",
+        reason: "既存のテストのファイルを変えた",
+        paths: [path],
+      },
+    ]);
+  });
+
+  test("does not flag a test file that is only added", () => {
+    expect(reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING)).toEqual(
+      [],
+    );
+  });
+
+  test("does not flag a deleted test file as changed", () => {
     expect(
-      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING),
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING).map(
+        (flag) => flag.kind,
+      ),
+    ).not.toContain("test_changed");
+  });
+
+  test("flags a test file that gained a skip marker", () => {
+    expect(
+      reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING, [
+        "src/a.test.ts",
+      ]),
+    ).toEqual([
+      {
+        kind: "test_skipped",
+        reason:
+          "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+        paths: ["src/a.test.ts"],
+      },
+    ]);
+  });
+
+  test("gives both test kinds to a changed test file that gained a skip marker", () => {
+    expect(
+      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING, [
+        "src/a.test.ts",
+      ]).map((flag) => flag.kind),
+    ).toEqual(["test_changed", "test_skipped"]);
+  });
+
+  test("does not flag a skip marker in a file that is not a test file", () => {
+    expect(
+      reviewFlags([added("src/app.ts")], [], [], NO_CLOSING, ["src/app.ts"]),
     ).toEqual([]);
+  });
+
+  test("does not flag a skip marker in a deleted test file", () => {
+    expect(
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING, [
+        "src/a.test.ts",
+      ]).map((flag) => flag.kind),
+    ).toEqual(["test_deleted"]);
+  });
+
+  test("puts the test kinds right after test_deleted", () => {
+    expect(
+      reviewFlags(
+        [
+          deleted("src/a.test.ts"),
+          modified("src/b.test.ts"),
+          modified("tsconfig.json"),
+        ],
+        [],
+        [],
+        NO_CLOSING,
+        ["src/b.test.ts"],
+      ).map((flag) => flag.kind),
+    ).toEqual([
+      "test_deleted",
+      "test_changed",
+      "test_skipped",
+      "tooling_config",
+    ]);
   });
 
   test.each<[string, ReviewFlagKind]>([

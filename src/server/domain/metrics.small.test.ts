@@ -1220,6 +1220,8 @@ describe("computeMetrics by the flags of the change", () => {
       "mcp_config",
       "factory_config",
       "test_deleted",
+      "test_changed",
+      "test_skipped",
       "tooling_config",
       "dependencies",
       "deploy_config",
@@ -1256,7 +1258,7 @@ describe("computeMetrics by the flags of the change", () => {
 
     expect(
       Object.values(byFlagKind).map((group) => group.pullRequestCount),
-    ).toEqual(Array.from({ length: 14 }, () => 0));
+    ).toEqual(Array.from({ length: 16 }, () => 0));
   });
 });
 

@@ -2723,6 +2723,15 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - エージェントへの指示（`CLAUDE.md`、`AGENTS.md`）と、Claude Code と MCP の設定
   - ファクトリーの設定（`.afk-factory/`）
   - テストのファイルの削除
+  - 既存のテストのファイルの変更
+    - 変えた（`M`）テストのファイルが当たる
+    - 足したテストのファイルは、当たらない
+  - テストを飛ばす書き方を足したテストのファイル
+    - 足したか変えたテストのファイルの、足した行を見る
+    - `test`、`it`、`describe` に付けた `.skip`、`.only`、`.todo` が当たる
+    - `.skipIf`、`.todoIf`、`.failing`、`.fails` も当たる
+    - `xit(`、`xtest(`、`xdescribe(` も当たる
+    - 見る書き方は、bun test、Vitest、Jest のものだけである
   - テスト、lint、カバレッジ、型検査の設定
   - 依存の宣言とロックファイル
     - 名前の一覧は、`src/server/domain/review-flags.ts` の `DEPENDENCY_FILE_NAMES` である
@@ -2765,7 +2774,19 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
     - 初期設定の実行は、検証するコミットの設定のファイルから読む
 - 印は知らせるだけで、実行を止めない
   - 正当なテストの整理まで、失敗にしないため
-- ファイルの中身（`test.skip` や閾値の引き下げなど）は見ない
+- ファイルの中身は、テストを飛ばす書き方の、足した行だけを見る
+  - 前の版にもある行と、消した行は、足した行に数えない
+  - 字下げだけを変えた行も、足した行に数えない
+  - 閾値の引き下げなど、ほかの中身は見ない
+  - テストの期待値の書き換えは、中身では見ず、変えたファイルの印で知らせる
+- 足した行は、複製の blob を読んで決める
+  - 作業のフォルダは使わない
+  - 1ファイルの大きさは、1 MiB までである
+  - 読むテストのファイルは、200 までである
+  - 読めなかったファイルは、サーバーのログに残し、印を付けずに進む
+    - 実行は、失敗にも、一時停止にもしない
+  - 衝突の解消の実行は、差分を読まないので、探さない
+    - 既定のブランチから取り込んだテストを、足したものと取り違えないため
 - 印の種類には、決まった鍵がある
   - 鍵の SSOT は `src/server/domain/review-flags.ts` の `REVIEW_FLAG_KINDS` である
   - 鍵は、変更の要約の記録（下の「変更の要約の記録」）が保存する
@@ -2860,6 +2881,7 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
     - 共通の祖先を求める `merge-base`
     - 差分を読む `diff`
     - 共通の祖先のシンボリックリンクを読む `ls-tree`
+    - テストのファイルの blob を読む `cat-file`
   - ネットワークには出ない
   - どれも、参照のない一時のリポジトリで動かし、複製の参照を書き換えない
   - レビューする先頭は、すでに決めて取り込んである
@@ -2878,11 +2900,14 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
       - `mcp_config`
       - `factory_config`
       - `test_deleted`
+      - `test_changed`
       - `tooling_config`
       - `dependencies`
       - `deploy_config`
       - `infra_config`
       - `migrations`
+    - `test_skipped`
+      - 足したか変えたテストのファイルの、足した行を読む
     - `protected_paths`
     - `ci_files`
   - `protected_paths` の決めは、既定のブランチの先頭の設定から読む
@@ -2949,10 +2974,12 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
         - 鍵は、`agent_instructions`、`claude_settings`、`mcp_config`、`factory_config` である
       - `protectedPaths` に書いたパス（`protected_paths`）
       - テストのファイルの削除（`test_deleted`）
+      - テストを飛ばす書き方を足した（`test_skipped`）
     - 変わった行（足した行と消した行の合計）が 500 以上（`large_change`）
   - 中にする
     - 高の理由がなく、次のどちらかがある
       - テスト、lint、カバレッジ、型検査の設定（`tooling_config`）
+      - 既存のテストのファイルの変更（`test_changed`）
       - 変わった行が 200 から 499（`medium_change`）
   - 低にする
     - 高と中の理由が、どちらもない

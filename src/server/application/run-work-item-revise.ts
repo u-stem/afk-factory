@@ -5,6 +5,7 @@ import type {
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { pullRequestBase } from "@/server/application/pull-request-base";
+import { readSkippedTestPaths } from "@/server/application/read-skipped-tests";
 import { workTreePath } from "@/server/application/run-paths";
 import { readChangeDiff } from "@/server/application/run-work-item-change-summary";
 import {
@@ -912,11 +913,20 @@ async function publishRevision(
     verified.head,
   );
   context.stop.check();
+  // 飛ばす書き方を足したテストのファイルは、印と同じ範囲の差分(`counted`)から読む。
+  // 衝突の解消の実行は、差分を読まないので(上)、探さない。既定のブランチから取り込んだテストを、エージェントが足したものと取り違えないため。
+  const skippedTests = await readSkippedTestPaths(
+    deps,
+    run.repository,
+    counted,
+  );
+  context.stop.check();
   const flags = reviewFlags(
     changes,
     verified.config.protectedPaths,
     ciFilePaths(changes, links),
     closingReferences,
+    skippedTests,
   );
   // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
   // 衝突の解消の実行でなければ、push するコミットは、読んだ先頭(`verified.head`)と同じである(`commitToPush`)。

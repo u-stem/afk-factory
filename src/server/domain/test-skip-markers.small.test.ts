@@ -1,0 +1,106 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  addsSkipMarker,
+  hasSkipMarker,
+} from "@/server/domain/test-skip-markers";
+
+describe("hasSkipMarker", () => {
+  test.each([
+    ["test.skip", 'test.skip("a", () => {});'],
+    ["test.only", 'test.only("a", () => {});'],
+    ["test.todo", 'test.todo("a");'],
+    ["it.skip", 'it.skip("a", () => {});'],
+    ["it.only", 'it.only("a", () => {});'],
+    ["describe.skip", 'describe.skip("a", () => {});'],
+    ["describe.only", 'describe.only("a", () => {});'],
+    ["test.skipIf", 'test.skipIf(isCi)("a", () => {});'],
+    ["test.todoIf", 'test.todoIf(isCi)("a");'],
+    ["test.failing", 'test.failing("a", () => {});'],
+    ["it.fails", 'it.fails("a", () => {});'],
+    ["chained modifier", 'test.concurrent.skip("a", () => {});'],
+    ["indented", '    it.only("a", () => {});'],
+    ["after other code", 'const a = 1; test.skip("a", () => {});'],
+    ["xit", 'xit("a", () => {});'],
+    ["xtest", 'xtest("a", () => {});'],
+    ["xdescribe", 'xdescribe("a", () => {});'],
+    ["xit with a space", 'xit ("a", () => {});'],
+  ])("matches %s", (_case, line) => {
+    expect(hasSkipMarker(line)).toBe(true);
+  });
+
+  test.each([
+    ["a plain test", 'test("a", () => {});'],
+    ["a plain describe", 'describe("a", () => {});'],
+    ["only on another receiver", "const first = items.only(1);"],
+    ["skip on another receiver", "const rest = array.skip(2);"],
+    ["only on a word that ends with it", "const a = bit.only;"],
+    ["a word that ends with exit", "process.exit(1);"],
+    ["exit called alone", "exit(1);"],
+    ["a longer modifier name", 'test.skipped("a");'],
+    ["a method named xit", "player.xit(1);"],
+    ["a similar name", "xitem(1);"],
+    ["an empty line", ""],
+  ])("does not match %s", (_case, line) => {
+    expect(hasSkipMarker(line)).toBe(false);
+  });
+});
+
+describe("addsSkipMarker", () => {
+  test("is true when a new file has a marker", () => {
+    expect(addsSkipMarker(null, 'test.skip("a", () => {});\n')).toBe(true);
+  });
+
+  test("is false when a new file has no marker", () => {
+    expect(addsSkipMarker(null, 'test("a", () => {});\n')).toBe(false);
+  });
+
+  test("is true when a changed file gets a marker line", () => {
+    const before = 'test("a", () => {});\n';
+    const after = 'test("a", () => {});\ntest.only("b", () => {});\n';
+
+    expect(addsSkipMarker(before, after)).toBe(true);
+  });
+
+  test("is true when a changed line becomes a marker line", () => {
+    const before = 'test("a", () => {});\n';
+    const after = 'test.skip("a", () => {});\n';
+
+    expect(addsSkipMarker(before, after)).toBe(true);
+  });
+
+  test("is false when the marker line was already there", () => {
+    const before = 'test.skip("a", () => {});\n';
+    const after = 'test.skip("a", () => {});\ntest("b", () => {});\n';
+
+    expect(addsSkipMarker(before, after)).toBe(false);
+  });
+
+  test("is false when a marker line is only indented differently", () => {
+    const before = 'test.skip("a", () => {});\n';
+    const after = '  test.skip("a", () => {});\n';
+
+    expect(addsSkipMarker(before, after)).toBe(false);
+  });
+
+  test("is true when a marker line is added again", () => {
+    const before = 'test.skip("a", () => {});\n';
+    const after = 'test.skip("a", () => {});\ntest.skip("a", () => {});\n';
+
+    expect(addsSkipMarker(before, after)).toBe(true);
+  });
+
+  test("is false when a marker line is removed", () => {
+    const before = 'test.skip("a", () => {});\ntest("b", () => {});\n';
+    const after = 'test("b", () => {});\n';
+
+    expect(addsSkipMarker(before, after)).toBe(false);
+  });
+
+  test("handles Windows line endings", () => {
+    const before = 'test("a", () => {});\r\n';
+    const after = 'test("a", () => {});\r\ntest.todo("b");\r\n';
+
+    expect(addsSkipMarker(before, after)).toBe(true);
+  });
+});

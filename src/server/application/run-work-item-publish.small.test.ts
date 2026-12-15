@@ -72,6 +72,8 @@ type Options = {
   readonly counts?: Readonly<Record<string, readonly TreeDiffEntry[]>> | Error;
   /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
   readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
+  readonly blobs?: Readonly<Record<string, string>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
   readonly issue?: IssueLocation;
   /** true なら、作業項目はプロダクトを持たない(プロダクトの行を引けない)。 */
@@ -162,6 +164,11 @@ function setUp(options: Options = {}) {
           countReads.push({ from, to });
           if (options.counts instanceof Error) throw options.counts;
           return options.counts?.[from] ?? [];
+        },
+        readBlob: async (_fullName, oid) => {
+          const text = options.blobs?.[oid];
+          if (text === undefined) throw new Error("git failed");
+          return { kind: "text", text };
         },
         listSymlinks: async (_fullName, sha) => {
           symlinkReads.push(sha);
@@ -570,6 +577,81 @@ describe("the review before the pull request", () => {
     expect(world.prePrReviews.rows().map((review) => review.reason)).toEqual([
       "empty_diff",
     ]);
+  });
+});
+
+describe("the flags of the test files", () => {
+  const OLD_OID = "a".repeat(40);
+  const NEW_OID = "b".repeat(40);
+
+  // 範囲の差分に、テストのファイルが1つ変わった(`M`)か足された(`A`)。
+  function withTest(status: "A" | "M", text: string, extra: Partial<Options>) {
+    const path = "src/a.test.ts";
+    return setUp({
+      changes: {
+        [START]: [{ ...change(path), status }],
+      },
+      counts: {
+        [START]: [
+          {
+            ...counted(path, 1, 0),
+            status,
+            oldOid: status === "A" ? null : OLD_OID,
+            newOid: NEW_OID,
+          },
+        ],
+      },
+      blobs: { [OLD_OID]: 'test("a", () => {});\n', [NEW_OID]: text },
+      ...extra,
+    });
+  }
+
+  test("flags a changed existing test file", async () => {
+    const world = withTest("M", 'test("b", () => {});\n', {});
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("既存のテストのファイルを変えた");
+  });
+
+  test("flags a test file that gained a skip marker", async () => {
+    const world = withTest("M", 'test.skip("a", () => {});\n', {});
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("テストを飛ばす書き方");
+  });
+
+  test("flags a new test file that has a skip marker", async () => {
+    const world = withTest("A", 'test.only("a", () => {});\n', {});
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("テストを飛ばす書き方");
+  });
+
+  test("does not flag a new test file without a skip marker", async () => {
+    const world = withTest("A", 'test("a", () => {});\n', {});
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary?.flags).toEqual([]);
+  });
+
+  test("still creates the pull request when the test file cannot be read", async () => {
+    const world = withTest("A", "", { blobs: {} });
+
+    await world.run();
+
+    expect(world.created).toHaveLength(1);
+  });
+
+  test("logs the test file that cannot be read", async () => {
+    const world = withTest("A", "", { blobs: {} });
+
+    await world.run();
+
+    expect(world.logged).toHaveLength(1);
   });
 });
 

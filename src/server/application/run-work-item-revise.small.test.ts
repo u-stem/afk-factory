@@ -373,6 +373,8 @@ type Options = {
   addedChanges?: readonly TreeChange[];
   /** 着手のコミットから先頭までの、行の数を添えた差分。省くと、空。Error なら、差分を読めない。 */
   treeDiff?: readonly TreeDiffEntry[] | Error;
+  /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
+  blobs?: Readonly<Record<string, string>>;
   /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
   links?: Readonly<Record<string, readonly string[]>>;
   /** 着手のコミットから先頭までの差分。省くと、`addedChanges`。 */
@@ -530,6 +532,11 @@ function setUp(options: Options = {}) {
   const { deps: base } = fakeContext(NOW);
   const git: GitWorkspace = {
     ...NO_GIT,
+    readBlob: async (_fullName, oid) => {
+      const text = options.blobs?.[oid];
+      if (text === undefined) throw new Error("git failed");
+      return { kind: "text", text };
+    },
     sync: async (fullName, branch) => {
       syncs.push(fullName);
       syncedBranches.push(branch);
@@ -1036,6 +1043,27 @@ describe("a revision run", () => {
           binaryFileCount: 1,
           flags: [{ kind: "agent_instructions", count: 1 }],
         });
+      });
+
+      test("flags a test file that gained a skip marker in the whole pull request", async () => {
+        const oid = "c".repeat(40);
+        const world = setUp({
+          prChanges: [{ ...fileChange("src/a.test.ts"), status: "A" }],
+          treeDiff: [
+            {
+              ...countedChange("src/a.test.ts", 1, 0),
+              status: "A",
+              newOid: oid,
+            },
+          ],
+          blobs: { [oid]: 'test.skip("a", () => {});\n' },
+        });
+
+        await world.start();
+
+        expect(world.changes[0]?.[2].run?.changeSummary?.flags).toEqual([
+          { kind: "test_skipped", count: 1 },
+        ]);
       });
 
       test("reads the diff of the whole pull request, from the start commit to the pushed head", async () => {

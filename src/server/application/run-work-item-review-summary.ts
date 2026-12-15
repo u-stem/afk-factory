@@ -1,4 +1,5 @@
 import { readCiLinks } from "@/server/application/held-ci-files";
+import { readSkippedTestPaths } from "@/server/application/read-skipped-tests";
 import type { RunFlow } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import {
@@ -40,6 +41,7 @@ type ReviewRangeTarget = {
  *
  * 人の確認が要る変更の印は、ほかの人の PR について分かることだけで決める。
  * - 当たりうる印は、ファイルの決め、CI のファイル、既定のブランチの設定の `protectedPaths` である
+ * - テストを飛ばす書き方の印(`test_skipped`)は、差分のテストのファイルの blob を読んで決める(`readSkippedTestPaths`)
  * - `closing_reference` と `unread_commits` は、決めない。コミットのメッセージを読まないため
  * 設定は、既定のブランチの先頭から読んだもの(PR の設定ではない)を使う。PR を書いた人が、印を減らせないため。
  *
@@ -76,6 +78,7 @@ export async function readReviewChangeSummary(
       target.protectedPaths,
       ciFilePaths(diff, links),
       { references: [], unread: [] },
+      await readSkippedTestPaths(deps, run.repository, diff),
     );
     return toChangeSummary(diff, flags);
   } catch (error) {

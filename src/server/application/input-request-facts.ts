@@ -5,6 +5,7 @@ import {
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { Run } from "@/server/application/ports/run-repository";
+import { readSkippedTestPaths } from "@/server/application/read-skipped-tests";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import type { Workspace } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
@@ -30,7 +31,9 @@ type FactsDeps = {
     | "readFile"
     | "listSymlinks"
     | "commitsBetween"
+    | "readBlob"
   >;
+  readonly logError: RunWorkItemDeps["logError"];
   readonly parseRepoConfig: RunWorkItemDeps["parseRepoConfig"];
 } & Pick<ClosingDeps, "issues" | "products">;
 
@@ -86,6 +89,7 @@ async function flagsOf(
       config.config.protectedPaths,
       ciFilePaths(diff, links),
       await readCommitClosingReferences(deps, run, productId, base, head),
+      await readSkippedTestPaths(deps, run.repository, diff),
     );
     return flags.map((flag) => {
       const limited = limitedPaths(flag.paths);

@@ -20,6 +20,8 @@ export const REVIEW_FLAG_KINDS = [
   "mcp_config",
   "factory_config",
   "test_deleted",
+  "test_changed",
+  "test_skipped",
   "tooling_config",
   "dependencies",
   "deploy_config",
@@ -41,6 +43,9 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   mcp_config: "MCP の設定（.mcp.json）を変えた",
   factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
   test_deleted: "テストのファイルを消した",
+  test_changed: "既存のテストのファイルを変えた",
+  test_skipped:
+    "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
   tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
   dependencies: "依存の宣言かロックファイルを変えた",
   deploy_config: "デプロイの設定を変えた",
@@ -72,6 +77,7 @@ export type ReviewFlag = {
    * リポジトリ直下からのパス。変わったファイルの順。
    * コミットのメッセージの印(`closing_reference`)だけは、パスの代わりに、閉じる参照(`#12`、`acme/api#3`)を持つ。
    * 読めなかった印(`unread_commits`)だけは、パスの代わりに、コミットの短い SHA を持つ。
+   * 飛ばす書き方の印(`test_skipped`)は、その書き方を足したテストのファイルのパスを持つ。
    */
   readonly paths: readonly string[];
 };
@@ -79,9 +85,30 @@ export type ReviewFlag = {
 type FlagRule = {
   readonly kind: ReviewFlagKind;
   readonly patterns: readonly string[];
-  /** true なら、消したファイルだけを数える。 */
-  readonly deletedOnly: boolean;
+  /** 数える変わり方。ここにない変わり方のファイルは数えない。 */
+  readonly statuses: readonly FileChange["status"][];
+  /** あれば、このパスのファイルだけを数える。中身を読んだ呼ぶ側が決めたパス。 */
+  readonly onlyPaths?: ReadonlySet<string>;
 };
+
+// すべての変わり方。
+const ANY_STATUS: readonly FileChange["status"][] = ["A", "M", "D"];
+
+// テストのファイルのパス。消した印(`test_deleted`)と、変えた印と、飛ばす書き方の印が、同じ形で決める。
+const TEST_FILE_PATTERNS: readonly string[] = [
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/__tests__/**",
+];
+
+/**
+ * パスが、テストのファイルの形か答える。
+ *
+ * @param path リポジトリ直下からのパス。
+ */
+export function isTestFile(path: string): boolean {
+  return TEST_FILE_PATTERNS.some((pattern) => matchesGlob(pattern, path));
+}
 
 // 依存の定義、ロックファイル、ツールの版の指定の名前。どの深さでも当たる。
 const DEPENDENCY_FILE_NAMES: readonly string[] = [
@@ -120,28 +147,40 @@ const RULES: readonly FlagRule[] = [
   {
     kind: "agent_instructions",
     patterns: ["**/CLAUDE.md", "**/AGENTS.md"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "claude_settings",
     patterns: ["**/.claude/**"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "mcp_config",
     patterns: ["**/.mcp.json"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   // ファクトリーが読むのは、リポジトリ直下の `.afk-factory/` だけ。
   {
     kind: "factory_config",
     patterns: [".afk-factory/**"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "test_deleted",
-    patterns: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
-    deletedOnly: true,
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["D"],
+  },
+  // 既存のテストは、変わり方が変えた(`M`)ファイルだけ。足したテストは、期待を書き換えたことにならない。
+  {
+    kind: "test_changed",
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["M"],
+  },
+  // 飛ばす書き方を足したかは、中身を読む呼ぶ側が決める。ここでは、足した行を持てるファイル(足したか変えたテスト)だけに絞る。
+  {
+    kind: "test_skipped",
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["A", "M"],
   },
   {
     kind: "tooling_config",
@@ -156,12 +195,12 @@ const RULES: readonly FlagRule[] = [
       "**/biome.json",
       "**/knip.json",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "dependencies",
     patterns: DEPENDENCY_FILE_NAMES.map((name) => `**/${name}`),
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "deploy_config",
@@ -182,7 +221,7 @@ const RULES: readonly FlagRule[] = [
       "**/app.yaml",
       "**/serverless.yml",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "infra_config",
@@ -197,7 +236,7 @@ const RULES: readonly FlagRule[] = [
       "**/kubernetes/**",
       "**/helm/**",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "migrations",
@@ -209,7 +248,7 @@ const RULES: readonly FlagRule[] = [
       "**/db/migrate/**",
       "**/alembic/**",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
 ];
 
@@ -217,7 +256,9 @@ const RULES: readonly FlagRule[] = [
  * エージェントの変更のうち、人の確認が要るものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
- * ファイルの中身(`test.skip` や閾値の引き下げなど)は見ない。
+ * ファイルの中身は、テストを飛ばす書き方を足したか(`test_skipped`)だけを見る。見るのは呼ぶ側で、足した行から決めたパスを渡す(`addsSkipMarker`)。
+ * 閾値の引き下げなど、ほかの中身は見ない。
+ * 既存のテストを変えた印(`test_changed`)は、変わったファイルの形だけで決める。足したテストには付けない。
  * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
@@ -225,6 +266,7 @@ const RULES: readonly FlagRule[] = [
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
+ * @param skippedTestPaths 変わったテストのファイルのうち、テストを飛ばす書き方の行を足したもののパス。呼ぶ側が、足した行を読んで決める。読めなかったファイルは含まない。
  * @returns 当たるパスのある理由。CI のファイル、閉じる語の参照、読めなかったコミット、決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
@@ -232,16 +274,21 @@ export function reviewFlags(
   protectedPaths: readonly string[],
   ciPaths: readonly string[],
   closing: CommitClosingRead,
+  skippedTestPaths: readonly string[],
 ): readonly ReviewFlag[] {
+  const skipped = new Set(skippedTestPaths);
   const rules: readonly FlagRule[] = [
-    ...RULES,
-    { kind: "protected_paths", patterns: protectedPaths, deletedOnly: false },
+    ...RULES.map((rule) =>
+      rule.kind === "test_skipped" ? { ...rule, onlyPaths: skipped } : rule,
+    ),
+    { kind: "protected_paths", patterns: protectedPaths, statuses: ANY_STATUS },
   ];
   const flags = rules.flatMap((rule) => {
     const paths = changes
       .filter(
         (change) =>
-          (!rule.deletedOnly || change.status === "D") &&
+          rule.statuses.includes(change.status) &&
+          (rule.onlyPaths === undefined || rule.onlyPaths.has(change.path)) &&
           rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
       )
       .map((change) => change.path);

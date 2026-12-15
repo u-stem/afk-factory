@@ -91,6 +91,8 @@ type Options = {
   readonly messages?: readonly string[] | "throws";
   /** 作業項目の元の Issue の番号。同じリポジトリに登録した行がある。 */
   readonly issueNumber?: number;
+  /** blob の ID から中身への表。`readBlob` が読む。 */
+  readonly blobs?: Readonly<Record<string, string>>;
 };
 
 function setUp(options: Options = {}) {
@@ -113,6 +115,7 @@ function setUp(options: Options = {}) {
     | "readFile"
     | "listSymlinks"
     | "commitsBetween"
+    | "readBlob"
   > = {
     branchHead: async (path, branch) => {
       calls.push(`branchHead ${path} ${branch}`);
@@ -141,6 +144,11 @@ function setUp(options: Options = {}) {
       if (options.symlinks === "throws") throw new Error("symlinks failed");
       return options.symlinks ?? [];
     },
+    readBlob: async (_fullName, oid) => {
+      const found = options.blobs?.[oid];
+      if (found === undefined) throw new Error("readBlob failed");
+      return { kind: "text", text: found };
+    },
     commitsBetween: async (fullName, from, to) => {
       calls.push(`commitsBetween ${fullName} ${from} ${to}`);
       if (options.messages === "throws") throw new Error("log failed");
@@ -157,6 +165,7 @@ function setUp(options: Options = {}) {
     gatherFacts(
       {
         git,
+        logError: () => {},
         issues: {
           findByWorkItem: () =>
             options.issueNumber === undefined
@@ -348,6 +357,25 @@ describe("gatherFacts", () => {
 
     expect((await gather()).reviewFlags).toEqual([
       { reason: "依存の宣言かロックファイルを変えた", paths: ["package.json"] },
+    ]);
+  });
+
+  test("flags a changed test file", async () => {
+    const { gather } = setUp({ diff: [entry("src/a.test.ts")] });
+
+    expect((await gather()).reviewFlags).toEqual([
+      { reason: "既存のテストのファイルを変えた", paths: ["src/a.test.ts"] },
+    ]);
+  });
+
+  test("flags a test file that gained a skip marker", async () => {
+    const { gather } = setUp({
+      diff: [entry("src/a.test.ts", { status: "A", oldOid: null })],
+      blobs: { ["2".repeat(40)]: 'test.skip("a", () => {});\n' },
+    });
+
+    expect((await gather()).reviewFlags?.map((flag) => flag.reason)).toEqual([
+      "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
     ]);
   });
 
