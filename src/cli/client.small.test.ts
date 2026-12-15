@@ -10,6 +10,7 @@ import {
 } from "@/cli/client";
 import { CliError } from "@/cli/errors";
 import {
+  auditProposals,
   detail,
   factory,
   fakeServer,
@@ -304,6 +305,42 @@ describe("getRepeatedFailures", () => {
 
     expect(calls.map((call) => call.path)).toEqual([
       "/api/repeated-failures?until=2026-12-06",
+    ]);
+  });
+});
+
+describe("getAuditProposals", () => {
+  test("returns the proposals when no date is given", async () => {
+    const report = auditProposals();
+    const { api } = clientFor({ "GET /api/audit-proposals": json(report) });
+
+    expect(
+      await api.getAuditProposals({ since: undefined, until: undefined }),
+    ).toEqual(report);
+  });
+
+  test("sends the dates it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/audit-proposals?since=2026-12-01&until=2026-12-06":
+        json(auditProposals()),
+    });
+
+    await api.getAuditProposals({ since: "2026-12-01", until: "2026-12-06" });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/audit-proposals?since=2026-12-01&until=2026-12-06",
+    ]);
+  });
+
+  test("sends only the date it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/audit-proposals?until=2026-12-06": json(auditProposals()),
+    });
+
+    await api.getAuditProposals({ since: undefined, until: "2026-12-06" });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/audit-proposals?until=2026-12-06",
     ]);
   });
 });
@@ -1270,6 +1307,12 @@ describe("failures of the connection", () => {
       (api: AfkApi) =>
         api.getRepeatedFailures({ since: undefined, until: undefined }),
       "GET /api/repeated-failures",
+    ],
+    [
+      "getAuditProposals",
+      (api: AfkApi) =>
+        api.getAuditProposals({ since: undefined, until: undefined }),
+      "GET /api/audit-proposals",
     ],
     [
       "listSettingChanges",

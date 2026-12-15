@@ -50,6 +50,7 @@ import { createFindingFixProgress } from "@/server/application/finding-fix-progr
 import { createFinishClosedPullRequestItems } from "@/server/application/finish-closed-pull-request-items";
 import { createFinishReviewItemsOfPullRequest } from "@/server/application/finish-review-items-of-pull-request";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
   createGetMetrics,
@@ -1549,6 +1550,8 @@ const apiUseCases: ApiUseCases = {
     source: createSqliteRepeatedFailureSource(db),
     grouping: { byCheck: true },
   }),
+  // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
+  getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({
     repository: createSqliteSettingChangeRepository(db),

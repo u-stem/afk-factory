@@ -18,6 +18,7 @@ import type {
   SettingChangeListQuery,
 } from "@/server/application/list-setting-changes";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 import type { GithubEntryOrigin } from "@/server/domain/change-request";
 import {
   EXTENSION_RECORD_KINDS,
@@ -327,6 +328,31 @@ const REPEATED_FAILURES: RepeatedFailures = {
   ],
 };
 
+const AUDIT_PROPOSALS: AuditProposalReport = {
+  audits: { total: 4, clean: 1, found: 2 },
+  proposals: [
+    {
+      number: 3,
+      title: "Show the diff to the review",
+      stage: "レビュー",
+      treatment: "open",
+      count: 2,
+      severity: "moderate",
+      firstAt: new Date("2026-12-01T01:00:00.000Z"),
+      lastAt: new Date("2026-12-03T01:00:00.000Z"),
+      evidence: [
+        {
+          workItemNumber: 41,
+          pullRequest: "acme/web#7",
+          severity: "moderate",
+          fixTarget: "ファクトリーの仕組み",
+          at: new Date("2026-12-03T01:00:00.000Z"),
+        },
+      ],
+    },
+  ],
+};
+
 function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
   return {
     addWorkItem: () => ({ ok: true, value: { id: ID } }),
@@ -440,6 +466,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       },
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
+    getAuditProposals: () => AUDIT_PROPOSALS,
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
@@ -8227,6 +8254,77 @@ describe("GET /api/repeated-failures", () => {
     ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
   ])("rejects a bad period (%s)", async (_case, query, field) => {
     const result = await send(fakeUseCases(), `/api/repeated-failures${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+});
+
+describe("GET /api/audit-proposals", () => {
+  test("returns the audits and the proposals, with the times as ISO strings", async () => {
+    const result = await send(fakeUseCases(), "/api/audit-proposals");
+
+    expect(result).toEqual({
+      status: 200,
+      body: {
+        audits: { total: 4, clean: 1, found: 2 },
+        proposals: [
+          {
+            number: 3,
+            title: "Show the diff to the review",
+            stage: "レビュー",
+            treatment: "open",
+            count: 2,
+            severity: "moderate",
+            firstAt: "2026-12-01T01:00:00.000Z",
+            lastAt: "2026-12-03T01:00:00.000Z",
+            evidence: [
+              {
+                workItemNumber: 41,
+                pullRequest: "acme/web#7",
+                severity: "moderate",
+                fixTarget: "ファクトリーの仕組み",
+                at: "2026-12-03T01:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ["no dates", "", { since: null, until: null }],
+    [
+      "both dates",
+      "?since=2026-12-01&until=2026-12-06",
+      {
+        since: new Date("2026-11-30T15:00:00.000Z"),
+        until: new Date("2026-12-06T15:00:00.000Z"),
+      },
+    ],
+  ])("reads the dates in JST (%s)", async (_case, query, expected) => {
+    const periods: MetricsPeriod[] = [];
+    const useCases = fakeUseCases({
+      getAuditProposals: (period) => {
+        periods.push(period);
+        return AUDIT_PROPOSALS;
+      },
+    });
+
+    await send(useCases, `/api/audit-proposals${query}`);
+
+    expect(periods).toEqual([expected]);
+  });
+
+  test.each([
+    ["a date of the wrong shape", "?since=2026/12/01", "since"],
+    ["a day that does not exist", "?until=2026-02-30", "until"],
+    ["a start after the end", "?since=2026-12-07&until=2026-12-06", "until"],
+  ])("rejects a bad period (%s)", async (_case, query, field) => {
+    const result = await send(fakeUseCases(), `/api/audit-proposals${query}`);
 
     expect(result).toEqual({
       status: 400,

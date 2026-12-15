@@ -6,6 +6,7 @@ import {
   restoreCommand,
 } from "@/cli/commands/actions";
 import { addCommand } from "@/cli/commands/add";
+import { auditsCommand } from "@/cli/commands/audits";
 import {
   requestChangesCommand,
   resolveConflictCommand,
@@ -63,6 +64,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   autoCommand,
   metricsCommand,
   failuresCommand,
+  auditsCommand,
   historyCommand,
   createCompletionCommand(() => COMMANDS),
   versionCommand,
