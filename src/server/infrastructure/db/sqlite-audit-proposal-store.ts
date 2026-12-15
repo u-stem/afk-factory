@@ -23,8 +23,9 @@ import {
   workItems,
 } from "@/server/infrastructure/db/schema";
 
-// 「問題なし」で完了にした監査の履歴の理由と、確認待ちに回した理由。値は domain が決める(`StatusChangeReason`)。
+// 「問題なし」で完了にした監査の履歴の理由と、ファクトリー側の指摘を記録して完了にした理由と、確認待ちに回した理由。値は domain が決める(`StatusChangeReason`)。
 const AUDIT_CLEAN = "audit_clean";
+const AUDIT_RECORDED = "audit_recorded";
 const REPORTED = "reported";
 
 // drizzle の bun:sqlite のトランザクションの引数の型。
@@ -186,14 +187,16 @@ export function createSqliteAuditProposalStore(
           clean: changed(AUDIT_CLEAN),
           unreadable: audits.unreadableProposalCount,
           reported: changed(REPORTED),
+          recorded: changed(AUDIT_RECORDED),
         })
         .from(audits)
         .where(within(audits.createdAt, period))
         .all();
       // 「問題なし」で完了にした監査は、その前に確認待ちを通っていても、問題なしと数える。
       const clean = counted.filter((row) => row.clean === 1).length;
+      // 指摘ありは、確認待ちに回した監査と、ファクトリー側の指摘を記録して完了にした監査である。後者は、確認待ちを通らない。
       const found = counted.filter(
-        (row) => row.clean !== 1 && row.reported === 1,
+        (row) => row.clean !== 1 && (row.reported === 1 || row.recorded === 1),
       ).length;
       const rows = db
         .select({

@@ -1,4 +1,8 @@
-import { AUDIT_SEVERITY_MARKS } from "@/server/domain/audit-verdict";
+import {
+  AUDIT_FIX_TARGET_FACTORY,
+  AUDIT_SEVERITY_MARKS,
+  AUDIT_STAGE_NOT_APPLICABLE,
+} from "@/server/domain/audit-verdict";
 import {
   stripHiddenHtml,
   stripInvisibleCharacters,
@@ -22,12 +26,12 @@ export const AUDIT_PREVENTABLE_STAGES = [
   "修正の実行",
   "PR の本文",
   "人の確認",
-  "該当なし",
+  AUDIT_STAGE_NOT_APPLICABLE,
 ] as const;
 
 /** 監査の指摘が答える、「直す所」の語の一覧。監査の頼みの文は、この一覧から作る。 */
 export const AUDIT_FIX_TARGETS = [
-  "ファクトリーの仕組み",
+  AUDIT_FIX_TARGET_FACTORY,
   "プロダクトのコード",
   "両方",
 ] as const;
@@ -200,6 +204,12 @@ export type AuditSighting = {
   readonly stage: AuditPreventableStage;
   readonly target: AuditFixTarget;
   readonly proposal: AuditSightingProposal;
+  /**
+   * 3行の読み方に、疑わしい所があるとき true。ないときは、キーを持たない。
+   * 本文の4行目以降に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続く。
+   * 台帳への記録は変えない。人に回すかを決める判定(`isFactoryOnlyAudit`)だけが使う。
+   */
+  readonly doubtful?: true;
 };
 
 // 先頭の3行の見出しと、その値。見出しは、全角と半角のコロンのどちらでも受ける。
@@ -214,16 +224,30 @@ function splitLabeled(
   };
 }
 
+// 3つの見出しの語。本文の4行目以降に、この語で始まる行があれば、3行の外に、別の答えが書かれている。
+const HEAD_LABELS: readonly string[] = [
+  AUDIT_STAGE_LINE_LABEL,
+  AUDIT_TARGET_LINE_LABEL,
+  AUDIT_PROPOSAL_LINE_LABEL,
+];
+
 // 番号と「なし」の後ろに続いてよい文字。行末か、空白、コロン、かっこ、角かっこ、句点のどれかが来れば、後ろの文は読まずに捨てる。
 // NFKC で畳んだ後の文字で書く。全角のコロンとかっこは、半角になっている。
 const AFTER_WORD = /^(?:$|[\s:()[\]「」『』【】。.,、，])/u;
 
 // 「改善の案」の行の値を読む。読めなければ undefined。「なし」は `null`。
 // 番号は、`#` と数字の後ろに、行末か区切り(`AFTER_WORD`)が続けばよい。後ろの文は捨てる。後ろに別の番号(`#<数字>`)があれば、どちらか決められないので読まない。
+// 捨てた文が空でないときは、`trailing` を true にする。
 function readProposalValue(
   value: string,
   known: ReadonlySet<number>,
-): AuditSightingProposal | null | undefined {
+):
+  | {
+      readonly proposal: AuditSightingProposal;
+      readonly trailing: boolean;
+    }
+  | null
+  | undefined {
   const folded = value.normalize("NFKC");
   const none = folded.startsWith(AUDIT_PROPOSAL_NONE_WORD);
   if (none && AFTER_WORD.test(folded.slice(AUDIT_PROPOSAL_NONE_WORD.length))) {
@@ -234,28 +258,36 @@ function readProposalValue(
     const rest = folded.slice(numbered[0].length);
     if (!AFTER_WORD.test(rest) || /#\s*\d/u.test(rest)) return undefined;
     const number = Number(numbered[1]);
-    return known.has(number) ? { kind: "existing", number } : undefined;
+    return known.has(number)
+      ? {
+          proposal: { kind: "existing", number },
+          trailing: rest.trim() !== "",
+        }
+      : undefined;
   }
   if (!value.startsWith(AUDIT_PROPOSAL_NEW_WORD)) return undefined;
   const rest = value.slice(AUDIT_PROPOSAL_NEW_WORD.length).trimStart();
   if (!/^[:：]/u.test(rest)) return undefined;
   const title = normalizeProposalTitle(rest.slice(1));
-  return title === undefined ? undefined : { kind: "new", title };
+  return title === undefined
+    ? undefined
+    : { proposal: { kind: "new", title }, trailing: false };
 }
 
 // 先頭の空でない3行から、3つの見出しの値を読む。順は問わない。見出しが重なるか、足りなければ undefined。
+// `laterLabeled` は、4行目以降に、見出しの語で始まる行があるか。
 function readHeadLines(body: string):
   | {
       readonly stage: string;
       readonly target: string;
       readonly proposal: string;
+      readonly laterLabeled: boolean;
     }
   | undefined {
-  const lines = stripInvisibleCharacters(body)
+  const all = stripInvisibleCharacters(body)
     .split("\n")
-    .filter((line) => line.trim() !== "")
-    .slice(0, 3)
-    .map(splitLabeled);
+    .filter((line) => line.trim() !== "");
+  const lines = all.slice(0, 3).map(splitLabeled);
   const find = (label: string): string | undefined => {
     const hits = lines.filter((line) => line?.label === label);
     return hits.length === 1 ? hits[0]?.value : undefined;
@@ -266,7 +298,12 @@ function readHeadLines(body: string):
   if (stage === undefined || target === undefined || proposal === undefined) {
     return undefined;
   }
-  return { stage, target, proposal };
+  const laterLabeled = all
+    .slice(3)
+    .some((line) =>
+      HEAD_LABELS.some((label) => line.trimStart().startsWith(label)),
+    );
+  return { stage, target, proposal, laterLabeled };
 }
 
 /**
@@ -309,6 +346,7 @@ export function isAuditSeverity(value: string): value is AuditSeverity {
  *
  * 見出しは、全角と半角のコロンのどちらでも、前後の空白があっても受ける。
  * 番号と「なし」は、後ろに行末、空白、コロン、かっこ、角かっこ、句点のどれかが続けば読み、後ろの文は捨てる。番号が2つある行は、読めない。
+ * 読めた指摘でも、本文の4行目以降に3つの見出しの語で始まる行があるか、案の番号の後ろに文が続くときは、`doubtful` を付ける。数え方は変えない。
  * 「改善の案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`sightings` に入れない。
  * 新しい案を挙げる指摘は、先頭から `AUDIT_NEW_PROPOSALS_MAX` 件までを読む。超えた分は、読めないものとして数える。
  * 報告の指摘は、調査の報告の上限(8件)に、すでに切られている。
@@ -330,7 +368,7 @@ export function readAuditFindings(
   findings.forEach((finding, index) => {
     const severity = readSeverity(finding.title);
     const head = readHeadLines(finding.body);
-    const proposal =
+    const read =
       head === undefined
         ? undefined
         : readProposalValue(head.proposal, knownNumbers);
@@ -339,12 +377,13 @@ export function readAuditFindings(
       head === undefined ||
       !isAuditPreventableStage(head.stage) ||
       !isAuditFixTarget(head.target) ||
-      proposal === undefined
+      read === undefined
     ) {
       unreadable += 1;
       return;
     }
-    if (proposal === null) return;
+    if (read === null) return;
+    const { proposal, trailing } = read;
     // 新しい案は、1つの監査で `AUDIT_NEW_PROPOSALS_MAX` 件まで。同じ題の指摘も、1件と数えず、1つずつ数える。
     if (proposal.kind === "new") {
       if (created >= AUDIT_NEW_PROPOSALS_MAX) {
@@ -359,6 +398,7 @@ export function readAuditFindings(
       stage: head.stage,
       target: head.target,
       proposal,
+      ...(trailing || head.laterLabeled ? { doubtful: true } : {}),
     });
   });
   return { sightings, unreadable };

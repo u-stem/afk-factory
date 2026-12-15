@@ -400,6 +400,97 @@ describe("readAuditFindings", () => {
     });
   });
 
+  test("marks nothing as doubtful for a plain finding", () => {
+    expect(read([...LINES, "改善の案: #3"]).sightings[0]?.doubtful).toBe(
+      undefined,
+    );
+  });
+
+  test.each([
+    ["a line of the stage", "防げた段: 設計"],
+    ["a line of the target", "直す所: プロダクトのコード"],
+    ["a line of the proposal", "改善の案: なし"],
+    ["a line with a full-width colon", "直す所：両方"],
+    ["a line with spaces before the word", "  直す所 : 両方"],
+    ["a line with a zero-width character in it", "直\u200Bす所: 両方"],
+  ])(
+    "marks a finding as doubtful when its body has %s below",
+    (_case, line) => {
+      const result = readAuditFindings(
+        [
+          {
+            title: "【軽微】名前の揺れ",
+            body: [...LINES, "改善の案: #3", "", line, "", "本文です。"].join(
+              "\n",
+            ),
+          },
+        ],
+        KNOWN,
+      );
+
+      expect(result.sightings[0]?.doubtful).toBe(true);
+    },
+  );
+
+  test("does not mark a finding whose body only mentions the words in a sentence", () => {
+    const result = readAuditFindings(
+      [
+        {
+          title: "【軽微】名前の揺れ",
+          body: [...LINES, "改善の案: #3", "", "この直す所は、広くない。"].join(
+            "\n",
+          ),
+        },
+      ],
+      KNOWN,
+    );
+
+    expect(result.sightings[0]?.doubtful).toBe(undefined);
+  });
+
+  test.each([
+    ["a colon and a title", "#3: レビューに差分を渡す"],
+    ["a bracket", "#3（本番の認証バイパスは別件）"],
+    ["a space and a sentence", "#3 同じ問題です"],
+    ["a full stop", "#3。"],
+  ])(
+    "marks a finding as doubtful when a sentence follows the number: %s",
+    (_case, value) => {
+      expect(
+        read([...LINES, `改善の案: ${value}`]).sightings[0]?.doubtful,
+      ).toBe(true);
+    },
+  );
+
+  test.each([
+    ["nothing", "#3"],
+    ["spaces", "#3   "],
+  ])(
+    "does not mark a finding as doubtful when %s follows the number",
+    (_case, value) => {
+      expect(
+        read([...LINES, `改善の案: ${value}`]).sightings[0]?.doubtful,
+      ).toBe(undefined);
+    },
+  );
+
+  test("does not mark a new proposal as doubtful for the words in its title", () => {
+    expect(
+      read([...LINES, "改善の案: 新規: 直す所を絞らせる"]).sightings[0]
+        ?.doubtful,
+    ).toBe(undefined);
+  });
+
+  test("does not read a sentence after the target", () => {
+    expect(
+      read([
+        "防げた段: レビュー",
+        "直す所: ファクトリーの仕組み(ただし本番の認証は別件)",
+        "改善の案: #3",
+      ]).unreadable,
+    ).toBe(1);
+  });
+
   test("does not read a word that only starts with none", () => {
     expect(read([...LINES, "改善の案: なしにする"]).unreadable).toBe(1);
   });

@@ -2453,6 +2453,14 @@ export async function seedAndRun(input: {
   await send(url, "POST", `api/work-items/${auditClean}/move`, {
     afterId: null,
   });
+  // ファクトリー側の指摘だけの監査。「問題なし」の監査と同じく、追加元を書き換えて足す。
+  // 偽の claude は、本物の監査が挙げた案と同じ題の案を返す。案の番号を動かさないため、本物の監査の後に着手させる。
+  // サーバーは、指摘を改善の案に記録して、確認待ちを通さずに完了にする。
+  const auditRecorded = await add(STORE_WORK_ITEMS.auditRecorded);
+  input.markAsAudit(auditRecorded);
+  await send(url, "POST", `api/work-items/${auditRecorded}/move`, {
+    afterId: audit,
+  });
 
   // 閉じた PR の回に、閉じた理由を付ける。状況のタブで、選んだ見た目を撮るため。
   const closedRunId = await pullRequestRunIdOf(url, closed);
@@ -2515,6 +2523,11 @@ export async function seedAndRun(input: {
     { label: "improvement proposal", id: improvement, status: "on_hold" },
     { label: "audit", id: audit, status: "reported" },
     { label: "audit with no problem", id: auditClean, status: "done" },
+    {
+      label: "audit with recorded findings",
+      id: auditRecorded,
+      status: "done",
+    },
     {
       label: "running item",
       id: running,
@@ -2614,6 +2627,7 @@ export async function seedAndRun(input: {
       improvementItem: improvement,
       auditItem: audit,
       auditCleanItem: auditClean,
+      auditRecordedItem: auditRecorded,
       issueItem: issueItems.decided,
       issueUndecidedItem: issueItems.undecided,
       issueClosedItem: issueItems.closed,

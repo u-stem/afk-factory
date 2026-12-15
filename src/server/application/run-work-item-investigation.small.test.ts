@@ -824,6 +824,207 @@ describe("an investigation", () => {
       ]);
     });
 
+    describe("an audit with findings that only the factory is to fix", () => {
+      const FACTORY = "防げた段: レビュー\n直す所: ファクトリーの仕組み";
+      const PRODUCT = "防げた段: 実装\n直す所: プロダクトのコード";
+
+      function finding(
+        proposal: string,
+        options: { title?: string; head?: string } = {},
+      ) {
+        return {
+          title: options.title ?? "【中】 A boundary is not checked",
+          body: `${options.head ?? FACTORY}\n改善の案: ${proposal}\n\nThe check is missing.`,
+          references: ["src/a.ts:1"],
+        };
+      }
+
+      function found(...findings: ReturnType<typeof finding>[]) {
+        return { ...FOUND_ANSWER, findings };
+      }
+
+      function endOf(...findings: ReturnType<typeof finding>[]) {
+        return setUp({
+          item: AUDIT_ITEM,
+          proposalNumbers: new Set([4]),
+          outcomes: [completed(null), completed(found(...findings))],
+        });
+      }
+
+      test("finishes the audit from running to done with the reason of the record", async () => {
+        const world = endOf(finding("新規: 検証を足す"));
+
+        await world.start();
+
+        expect(world.statuses).toEqual([
+          { from: "running", to: "done", reason: "audit_recorded" },
+        ]);
+      });
+
+      test("records the factory as the one that finished it", async () => {
+        const world = endOf(finding("#4"));
+
+        await world.start();
+
+        expect(world.actors).toEqual(["factory"]);
+      });
+
+      test("never passes through reported", async () => {
+        const world = endOf(finding("#4"));
+
+        await world.start();
+
+        expect(world.events).not.toContain("status reported");
+      });
+
+      test("records the proposals in the same status change", async () => {
+        const world = endOf(finding("#4"), finding("新規: 検証を足す"));
+
+        await world.start();
+
+        expect(
+          world.sightings[0]?.map((sighting) => sighting.proposal),
+        ).toEqual([
+          { kind: "existing", number: 4 },
+          { kind: "new", title: "検証を足す" },
+        ]);
+      });
+
+      test("keeps the report on the run that finished the audit", async () => {
+        const world = endOf(finding("#4"));
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "succeeded",
+          report: { conclusion: FOUND_ANSWER.conclusion },
+          finishedAt: NOW,
+        });
+      });
+
+      test("keeps the report on the run when the item moved before it was finished", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          moved: false,
+          proposalNumbers: new Set([4]),
+          outcomes: [completed(null), completed(found(finding("#4")))],
+        });
+
+        await world.start();
+
+        expect(world.updates.at(-1)).toMatchObject({
+          failureDetail: "work item moved before the report was written",
+        });
+      });
+
+      test("finishes it when a run that was paused is continued", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          run: { ...PAUSED_RUN, attempt: 2, phase: "reporting" },
+          proposalNumbers: new Set([4]),
+          outcomes: [completed(found(finding("#4")))],
+        });
+
+        await world.start();
+
+        expect(world.statuses.map((status) => status.reason)).toEqual([
+          "audit_recorded",
+        ]);
+      });
+
+      test.each([
+        [
+          "a finding that fixes the product",
+          [finding("なし", { head: PRODUCT })],
+        ],
+        [
+          "a finding that fixes both",
+          [
+            finding("#4", {
+              head: "防げた段: 実装\n直す所: 両方",
+            }),
+          ],
+        ],
+        ["a critical finding", [finding("#4", { title: "【重大】 A hole" })]],
+        ["a finding without a proposal", [finding("なし")]],
+        [
+          "a finding that the limit of the new proposals dropped",
+          [
+            finding("新規: A"),
+            finding("新規: B"),
+            finding("新規: C"),
+            finding("新規: D"),
+          ],
+        ],
+        ["a finding that could not be read", [finding("#9")]],
+        [
+          "a second line of the target below the first three lines",
+          [
+            {
+              ...finding("#4"),
+              body: `${FACTORY}\n改善の案: #4\n\n直す所: プロダクトのコード`,
+            },
+          ],
+        ],
+        [
+          "a sentence after the number of the proposal",
+          [finding("#4 (本番の認証バイパスは別件)")],
+        ],
+        [
+          "a stage that is not applicable",
+          [
+            finding("#4", {
+              head: "防げた段: 該当なし\n直す所: ファクトリーの仕組み",
+            }),
+          ],
+        ],
+        [
+          "the word of the critical weight in the heading",
+          [finding("#4", { title: "【軽微】【重大】認証を迂回できる" })],
+        ],
+        [
+          "a readable finding next to one that fixes the product",
+          [finding("#4"), finding("#4", { head: PRODUCT })],
+        ],
+      ])("leaves the audit to a person with %s", async (_case, findings) => {
+        const world = endOf(...findings);
+
+        await world.start();
+
+        expect(world.statuses).toEqual([
+          { from: "running", to: "reported", reason: "reported" },
+        ]);
+      });
+
+      test("leaves an audit that is not an investigation of an audit to a person", async () => {
+        const world = setUp({
+          proposalNumbers: new Set([4]),
+          outcomes: [completed(null), completed(found(finding("#4")))],
+        });
+
+        await world.start();
+
+        expect(world.statuses).toEqual([
+          { from: "running", to: "reported", reason: "reported" },
+        ]);
+      });
+
+      test("leaves an audit with a low confidence to a person", async () => {
+        const world = setUp({
+          item: AUDIT_ITEM,
+          proposalNumbers: new Set([4]),
+          outcomes: [
+            completed(null),
+            completed({ ...found(finding("#4")), confidence: "low" }),
+          ],
+        });
+
+        await world.start();
+
+        expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+      });
+    });
+
     test("finishes an audit with no problem when a run that was paused is continued", async () => {
       const world = setUp({
         item: AUDIT_ITEM,
@@ -853,7 +1054,7 @@ describe("an investigation", () => {
         return { ...FOUND_ANSWER, findings };
       }
 
-      test("passes the proposal that a finding chose, in the status change that moves it to reported", async () => {
+      test("passes the proposal that a finding chose, in the status change that moves the item", async () => {
         const world = setUp({
           item: AUDIT_ITEM,
           proposalNumbers: new Set([4]),
