@@ -63,6 +63,7 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import { toChangeSummary } from "@/server/domain/change-summary";
+import type { TreeChange } from "@/server/domain/ci-files";
 import { neutraliseClosingKeywords } from "@/server/domain/closing-reference";
 import {
   type FindingDeclineReason,
@@ -71,7 +72,7 @@ import {
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
-import { reviewFlags } from "@/server/domain/review-flags";
+import { changedTestFiles, reviewFlags } from "@/server/domain/review-flags";
 import { isRevision, workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
@@ -682,13 +683,22 @@ export async function reviseWork(
   // ファクトリーが書いた本文(控え)は、書き直させる前に引く。人が書き換えていないかの確かめにも、同じ値を使う。
   // 先頭が新しい控えで、エージェントに渡す今の本文になる。
   const copies = context.deps.runs.prBodies(originRunId);
+  // PR ぜんたいの変更。本文に頼むテストの節と、公開(`publishRevision`)の印が、同じ一覧を使う。
+  const changes = await context.deps.git.changesSince(
+    context.run.repository,
+    context.configSha,
+    verified.head,
+  );
   const replied = await recordEntryReplies(context, requestOf(context), true, {
     current: copies[0] ?? null,
+    // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、節は頼まない。
+    changedTests: context.resolution === null ? changedTestFiles(changes) : [],
   });
   await publishRevision(context, verified, {
     originRunId,
     copies,
     prBody: replied.prBody,
+    changes,
   });
 }
 
@@ -839,7 +849,7 @@ async function readyProse(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
+ * @param body 本文の書き直し。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`changes` は PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。
  */
 async function publishRevision(
   context: RunContext,
@@ -848,19 +858,15 @@ async function publishRevision(
     readonly originRunId: string;
     readonly copies: readonly string[];
     readonly prBody: string | undefined;
+    readonly changes: readonly TreeChange[];
   },
 ): Promise<void> {
   const { deps, run } = context;
+  const { changes } = body;
   const { prNumber } = pullRequestOf(run);
   context.stop.check();
   setPhase(context, "publishing");
   await scanForLeaks(context, verified.head);
-  // PR ぜんたいの変更。人の確認が要る変更の印を決める。
-  const changes = await deps.git.changesSince(
-    run.repository,
-    context.configSha,
-    verified.head,
-  );
   // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。
   // 衝突の解消の実行は、読まない。検証した先頭に、既定のブランチの取り込みが入っていて、PR の基点からの差分が、取り込んだ分だけ膨らむため。
   const counted =

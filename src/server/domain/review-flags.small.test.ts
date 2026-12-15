@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  changedTestFiles,
   type FileChange,
   type ReviewFlagKind,
   reviewFlagReason,
@@ -483,5 +484,37 @@ describe("reviewFlags", () => {
         paths: ["bbbbbbb"],
       },
     ]);
+  });
+});
+
+describe("changedTestFiles", () => {
+  test("returns the changed test files in the order of the changes", () => {
+    expect(
+      changedTestFiles([
+        modified("src/b.test.ts"),
+        modified("src/app.ts"),
+        modified("src/__tests__/a.ts"),
+      ]),
+    ).toEqual(["src/b.test.ts", "src/__tests__/a.ts"]);
+  });
+
+  test("leaves out the added and the deleted test files", () => {
+    expect(
+      changedTestFiles([added("src/a.test.ts"), deleted("src/b.test.ts")]),
+    ).toEqual([]);
+  });
+
+  test("is the same as the paths of the test_changed flag", () => {
+    const changes = [
+      modified("src/a.spec.ts"),
+      added("src/new.test.ts"),
+      modified("src/app.ts"),
+    ];
+
+    expect(
+      reviewFlagsOf(changes, [], [], NO_CLOSING, []).find(
+        (flag) => flag.kind === "test_changed",
+      )?.paths,
+    ).toEqual(changedTestFiles(changes));
   });
 });

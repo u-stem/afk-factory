@@ -253,6 +253,23 @@ const RULES: readonly FlagRule[] = [
 ];
 
 /**
+ * 変わったファイルのうち、既存のテストのファイルのパスを返す。
+ *
+ * 既存のテストを変えた印(`test_changed`)に当たるファイルと同じで、足したテストのファイルは含まない。
+ * 本文に、変えたテストの節を頼むとき(`prTextPrompt`)に、ファクトリーが決めた事実として渡す。
+ *
+ * @param changes 変わったファイル。
+ * @returns 変えた(`M`)テストのファイルのパス。変わったファイルの順。
+ */
+export function changedTestFiles(
+  changes: readonly FileChange[],
+): readonly string[] {
+  return changes
+    .filter((change) => change.status === "M" && isTestFile(change.path))
+    .map((change) => change.path);
+}
+
+/**
  * エージェントの変更のうち、人の確認が要るものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。

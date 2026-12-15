@@ -53,7 +53,11 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import { codeSpan } from "@/server/domain/markdown-code";
-import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
+import {
+  changedTestFiles,
+  type ReviewFlag,
+  reviewFlags,
+} from "@/server/domain/review-flags";
 import {
   assessRisk,
   RISK_TIER_LABELS,
@@ -477,13 +481,21 @@ function failOnLeak(verdict: LeakVerdict): void {
 /**
  * エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
  *
+ * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
+ *
  * @param context 検証を通った実装の実行。同じセッションに頼む。
+ * @param changes PR ぜんたいの変更。印と同じ範囲で、`publish` が渡す。
  * @returns PR の題と本文。`publish` の `writeText` に渡す。
  */
-export async function writePrText(context: RunContext): Promise<PrText> {
+export async function writePrText(
+  context: RunContext,
+  changes: readonly TreeChange[],
+): Promise<PrText> {
   const outcome = await context.session.answer(
-    prTextPrompt(await findTemplate(context), () =>
-      context.deps.ids.generate(),
+    prTextPrompt(
+      await findTemplate(context),
+      () => context.deps.ids.generate(),
+      changedTestFiles(changes),
     ),
     context.deps.prText.jsonSchema,
   );

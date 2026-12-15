@@ -1604,6 +1604,24 @@ describe("a revision run", () => {
       );
     });
 
+    test("asks for the section of the changed tests, from the changes of the whole pull request", async () => {
+      const world = setUp({ prChanges: [fileChange("src/a.test.ts")] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "<changed-tests-nonce>\nsrc/a.test.ts\n</changed-tests-nonce>",
+      );
+    });
+
+    test("does not ask for the section when no test changed", async () => {
+      const world = setUp({ prChanges: [fileChange("src/a.ts")] });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("既存のテスト");
+    });
+
     test("asks for the body in the same call as the replies", async () => {
       const world = setUp();
 
@@ -5279,6 +5297,19 @@ describe("publishing a conflict resolution", () => {
     await world.start();
 
     expect(world.changes[0]?.[2].run).not.toHaveProperty("risk");
+  });
+
+  test("does not ask for the section of the changed tests, because the merge brings in tests that the agent did not change", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("src/a.test.ts")],
+    });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => request.prompt).join("\n"),
+    ).not.toContain("既存のテスト");
   });
 
   test("does not read the counted diff of the pull request", async () => {

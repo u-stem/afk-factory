@@ -45,10 +45,18 @@ export type RepliesResult = {
   readonly prBody: string | undefined;
 };
 
+/** コミットを足した実行が、本文の書き直しを頼むときの材料。 */
+type PrBodyRequest = {
+  /** ファクトリーが前に書いた本文(控え)。なければ null で、頼まない。 */
+  readonly current: string | null;
+  /** PR ぜんたいで変えた既存のテストのファイル。あれば、本文にテストの節を頼む。省くと、頼まない。 */
+  readonly changedTests?: readonly string[];
+};
+
 // 本文をどう頼むか。控えがあれば、テンプレートを添えて書き直させ、なければ書き換えないと伝える。頼まないとき(コミットを足していない)は undefined。
 async function prBodyAsk(
   context: RunContext,
-  body: { readonly current: string | null } | undefined,
+  body: PrBodyRequest | undefined,
 ): Promise<PrBodyAsk | undefined> {
   if (body === undefined) return undefined;
   if (body.current === null) return { kind: "keep" };
@@ -57,6 +65,7 @@ async function prBodyAsk(
     current: body.current,
     template: await findTemplate(context),
     nextNonce: () => context.deps.ids.generate(),
+    changedTests: body.changedTests ?? [],
   };
 }
 
@@ -91,14 +100,14 @@ async function askPrBodyAlone(
  * @param context 準備を終えた修正の実行。
  * @param request 実行を始めた修正依頼。中身の並びが、答えの番号(1 から)になる。
  * @param committed この実行がコミットを足したか。形に沿った答えが得られないときの扱いを決める。
- * @param body コミットを足した実行が、PR の本文の書き直しを頼むときの、ファクトリーが前に書いた本文(`current`)。控えがなければ null で、頼まない。省くと、本文のことを頼まない。
+ * @param body コミットを足した実行が、PR の本文の書き直しを頼むときの材料。`current` はファクトリーが前に書いた本文で、控えがなければ null で、頼まない。`changedTests` は、変えた既存のテストのファイル。省くと、本文のことを頼まない。
  * @returns `kinds` は中身の並び順の、答えの種別。`prBody` は、エージェントが書き直した本文。頼まなかったとき、書かなかったとき、形に沿った答えが得られなかったときは undefined。
  */
 export async function recordEntryReplies(
   context: RunContext,
   request: ChangeRequest,
   committed: boolean,
-  body?: { readonly current: string | null },
+  body?: PrBodyRequest,
 ): Promise<RepliesResult> {
   const { deps } = context;
   const { entries } = request;
