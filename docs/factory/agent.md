@@ -159,14 +159,18 @@
     - ファクトリーが `checks` のコマンドをすべて流し、通らなければ出力を渡して直させると伝える
     - 作業の間は、変えたものに関わるテストと検証だけを流させる
     - 終える前に、すべての検証を流さなくてよいと伝える
+    - 修正の実行には、コミットを足して終わったときの話として伝える
+      - 答えだけで終える実行は、コミットがなく、検証を流さないため
     - 初期設定の実行には、伝えない
       - 初期設定の skill が、書いたコマンドを自分で流して、通ることを確かめさせるため
     - 検証を流さない調査とレビューの実行にも、伝えない
     - 本体の指示には、書かない
       - 本体の指示は、検証を流さない実行にも渡すため
     - 頼む文の SSOT は、次にある
-      - `src/server/application/run-work-item-prompts.ts` の `CHECKS_NOTICE`
-      - 使うのは、`implementPrompt` と `continuationPrompt` と `revisionPrompt` である
+      - `src/server/application/run-work-item-prompts.ts` である
+      - `CHECKS_NOTICE` を、`implementPrompt` と `continuationPrompt` が使う
+      - `CHECKS_NOTICE_ON_COMMIT` を、`revisionPrompt` が使う
+      - 2つは、同じ本文を共有する
   - 検証を通すためのテストの書き換えと特殊扱いは、本体の指示で止める
     - 頼まれた振る舞いが変わったための、テストの書き換えは、許す
       - 頼んだ変更で、テストが明らかに通らなくなったときも、止まらずに書き換えさせる
