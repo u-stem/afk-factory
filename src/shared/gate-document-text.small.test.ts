@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { GATE_DOCUMENT_NAMES as SERVER_NAMES } from "@/server/domain/gate-document";
 import {
+  byDocument,
   DESIGN_SECTION_LABELS,
   designLine,
   GATE_DOCUMENT_NAMES,
@@ -10,6 +11,28 @@ import {
   REQUIREMENTS_SECTION_LABELS,
   requirementsLine,
 } from "@/shared/gate-document-text";
+
+describe("byDocument", () => {
+  test.each(GATE_DOCUMENT_NAMES)("calls only the case of %s", (document) => {
+    const called: string[] = [];
+
+    byDocument(document, {
+      requirements: () => called.push("requirements"),
+      design: () => called.push("design"),
+    });
+
+    expect(called).toEqual([document]);
+  });
+
+  test("returns what the case returns", () => {
+    expect(
+      byDocument("requirements", {
+        requirements: () => "one",
+        design: () => 2,
+      }),
+    ).toBe("one");
+  });
+});
 
 describe("designLine", () => {
   test("names the count of the files and of the open points", () => {

@@ -16,17 +16,19 @@ import type { RunRequirementsRepository } from "@/server/application/ports/run-r
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
+import { documentsOf, patternOfRun } from "@/server/domain/flow-pattern";
 import {
-  DOCUMENT_LIMITS,
   documentApproved,
   documentCap,
   GATE_DOCUMENTS,
   type GateDocument,
+  limitsWhileWriting,
   mayRedo,
   validateRedoNote,
 } from "@/server/domain/gate-document";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
+import type { WorkItemKind } from "@/server/domain/work-item";
 
 export type RedoGateDocument = (
   document: GateDocument,
@@ -63,6 +65,7 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
  * 「再開」を押してあるか、この流れで頼めるやり直しの上限(`GATE_REDO_LIMITS`)に達しているか、作業のフォルダがなければ `conflict` にする。
  * 作業のフォルダがないときは `worktree_missing` にする。やり直しの実行が、同じ名前の失敗になるため。
  * 今の設定の金額か時間の上限が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
+ * 新しい実行は、パターンでその後の文書も書くので、その後の文書の予備も合わせて確かめる(`limitsWhileWriting`)。
  * どちらも、前の実行には触れない。人は、承認するか、設定を直してやり直すか、中止できる。
  * 作業のフォルダを確かめた後に、項目と実行と文書を読み直してから書く(`approve-gate-document.ts` と同じ形)。待つ間に承認、中止、ほかのやり直しがあれば `conflict`。
  * 文書は実行ごとに1件で書き換えないので、やり直しは新しい実行を足し、前の実行を終える(`WorkItemRepository.redoGate`)。
@@ -97,6 +100,7 @@ export function createRedoGateDocument(deps: {
     | {
         readonly ok: true;
         readonly run: Run;
+        readonly kind: WorkItemKind;
         readonly startSha: string;
       }
     | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
@@ -122,7 +126,7 @@ export function createRedoGateDocument(deps: {
     ) {
       return CONFLICT;
     }
-    return { ok: true, run, startSha: run.startSha };
+    return { ok: true, run, kind: item.kind, startSha: run.startSha };
   }
 
   return async (document, workItemId, runId, input) => {
@@ -132,8 +136,11 @@ export function createRedoGateDocument(deps: {
     if (!first.ok) return first;
     // 新しい実行は、費用と時間を0から数える。今の設定が、文書の上限と予備を払えなければ、前の実行に触れずに断る。
     // 払えないまま書くと、新しい実行が失敗にして、承認できる文書と注文が、項目の失敗の中に消えるため。
+    // やり直しの実行は、やり直す文書と、パターンでその後の文書を書く(`documentsWrittenBy`)ので、その後の文書の予備も払えるかを見る。
+    const documents = documentsOf(patternOfRun(first.run, first.kind));
+    const after = documents.slice(documents.indexOf(document) + 1);
     const settings = deps.settings.get();
-    const cap = documentCap(DOCUMENT_LIMITS[document], {
+    const cap = documentCap(limitsWhileWriting(document, after), {
       spent: { costUsd: 0, activeMs: 0 },
       left: {
         budgetUsd: settings.budgetUsd,

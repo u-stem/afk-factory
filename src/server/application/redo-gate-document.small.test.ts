@@ -14,6 +14,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
   DOCUMENT_LIMITS,
   GATE_DOCUMENT_NAMES,
@@ -224,10 +225,17 @@ function setUpFor(
   return { redo, written, worktrees, started };
 }
 
+// 文書ごとの、その文書だけを書くパターン。
+const PATTERNS = {
+  requirements: "requirements_first",
+  design: "design_first",
+} as const satisfies Record<GateDocument, FlowPattern>;
+
 // 文書の門で止めた実行。
 function waitingOf(document: GateDocument): Run {
   return {
     ...BASE_RUN,
+    pattern: PATTERNS[document],
     phase: GATE_DOCUMENTS[document].phase,
     pauseReason: GATE_DOCUMENTS[document].reviewReason,
   };
@@ -273,7 +281,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
         startedAt: NOW,
         extensionRepository: "acme/ext",
         extensionSha: "e".repeat(40),
-        pattern: "design_first",
+        pattern: PATTERNS[document],
         continuesRunId: "run-1",
         startSha: "a".repeat(40),
         defaultBranch: "main",
@@ -551,3 +559,45 @@ describe.each(GATE_DOCUMENT_NAMES)(
     });
   },
 );
+
+describe("createRedoGateDocument in the pattern that has both documents", () => {
+  const BOTH: Run = {
+    ...waitingOf("requirements"),
+    pattern: "requirements_design_first",
+  };
+  const reserved =
+    DOCUMENT_LIMITS.requirements.reserveUsd + DOCUMENT_LIMITS.design.reserveUsd;
+
+  test("answers unaffordable for the requirements when the money covers only one reserve", async () => {
+    const { redo } = setUpFor("requirements", {
+      run: BOTH,
+      settings: { budgetUsd: reserved },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "unaffordable",
+    });
+  });
+
+  test("redoes the requirements when the money covers the reserves of both", async () => {
+    const { redo } = setUpFor("requirements", {
+      run: BOTH,
+      settings: { budgetUsd: reserved + 0.1 },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
+  test("redoes the design with the reserve of the design alone, since it writes no requirements", async () => {
+    const { redo } = setUpFor("design", {
+      run: {
+        ...waitingOf("design"),
+        pattern: "requirements_design_first",
+      },
+      settings: { budgetUsd: DOCUMENT_LIMITS.design.reserveUsd + 0.1 },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+});

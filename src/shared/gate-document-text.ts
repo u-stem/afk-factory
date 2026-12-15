@@ -20,6 +20,27 @@ export const GATE_DOCUMENT_NAMES = [
 ] as const satisfies readonly GateDocument[];
 
 /**
+ * 文書ごとの処理から、文書に合うものを選んで呼ぶ。
+ *
+ * サーバーの `byDocument`(src/server/domain/gate-document.ts)と同じ形である。
+ * 全部の文書の分を書かないと、型が通らない。文書が増えると、呼び出しの型が通らなくなり、見直せる。
+ * 増えた文書が、別の文書の処理へ黙って落ちないため。
+ *
+ * @param document 文書の名前。
+ * @param cases 文書ごとの処理。
+ * @returns 選んだ処理の結果。
+ */
+export function byDocument<Requirements, Design>(
+  document: GateDocument,
+  cases: {
+    readonly requirements: () => Requirements;
+    readonly design: () => Design;
+  },
+): Requirements | Design {
+  return cases[document]();
+}
+
+/**
  * 文書ごとの言葉。画面の実行の回の行と、`afkctl show` の節が、同じ言葉を使う。
  *
  * - `label`: 文書の名前。実行の回の行と、`afkctl show` の節の見出し

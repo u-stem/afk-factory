@@ -157,18 +157,22 @@ function DesignContent({ design }: { design: DesignView }) {
  * @param props `document` は文書の名前、`content` はその文書。
  */
 export function GateDocumentContent(props: GateContent) {
-  return props.document === "requirements" ? (
-    <RequirementsContent requirements={props.content} />
-  ) : (
-    <DesignContent design={props.content} />
-  );
+  switch (props.document) {
+    case "requirements":
+      return <RequirementsContent requirements={props.content} />;
+    case "design":
+      return <DesignContent design={props.content} />;
+  }
 }
 
 // 行の文は、ファクトリーが数えた件数だけである。文書の中身は、エージェントが書いた文なので、入れない。
 function lineOf(props: GateContent): string {
-  return props.document === "requirements"
-    ? requirementsLine(props.content)
-    : designLine(props.content);
+  switch (props.document) {
+    case "requirements":
+      return requirementsLine(props.content);
+    case "design":
+      return designLine(props.content);
+  }
 }
 
 /**

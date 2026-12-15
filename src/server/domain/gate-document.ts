@@ -101,6 +101,31 @@ export const DOCUMENT_LIMITS = {
 } as const satisfies Record<GateDocument, DocumentLimits>;
 
 /**
+ * 1つの文書を書くセッションの上限を、実行がその後に書く文書の分も含めて答える。
+ *
+ * 金額と時間の上限(`capUsd`、`capMs`)は、文書自身のものである。
+ * 予備(`reserveUsd`、`reserveMs`)は、この文書と、その後に書く文書の予備の合計にする。
+ * 後に書く文書も、実装を始める分を残さなければ書けない。その分まで残してから、先の文書を書き終えるため。
+ * 後に書く文書がなければ、文書自身の予備のままである。
+ *
+ * @param document 上限を知りたい文書。
+ * @param after 実行が、この文書の後に書く文書。書かなければ空。
+ */
+export function limitsWhileWriting(
+  document: GateDocument,
+  after: readonly GateDocument[],
+): DocumentLimits {
+  const own = DOCUMENT_LIMITS[document];
+  const reserved = [document, ...after].map((one) => DOCUMENT_LIMITS[one]);
+  return {
+    capUsd: own.capUsd,
+    capMs: own.capMs,
+    reserveUsd: reserved.reduce((sum, one) => sum + one.reserveUsd, 0),
+    reserveMs: reserved.reduce((sum, one) => sum + one.reserveMs, 0),
+  };
+}
+
+/**
  * 文書のやり直しの上限。設定にはしない。要件と設計で同じ値である。
  *
  * `limit` は、1つの流れ(同じ作業のフォルダを使う実行の連なり)で、人が文書のやり直しを頼める回数である。

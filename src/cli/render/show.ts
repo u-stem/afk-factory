@@ -19,6 +19,7 @@ import {
 } from "@/shared/finding-fix-text";
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
+  byDocument,
   DESIGN_SECTION_LABELS,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
@@ -689,19 +690,23 @@ function gateDocumentLines(
     // 文書の中身と、本文の行を作る関数を、文書ごとに組にする。中身がなければ null。
     const requirements = run.requirements;
     const design = run.design;
-    const written =
-      document === "requirements"
-        ? requirements === null
+    const written = byDocument(document, {
+      requirements: () =>
+        requirements === null
           ? null
           : {
               content: requirements,
               bodyLines: () => requirementsBody(requirements, env),
-            }
-        : design === null
+            },
+      design: () =>
+        design === null
           ? null
-          : { content: design, bodyLines: () => designBody(design, env) };
-    const redo =
-      document === "requirements" ? run.requirementsRedo : run.designRedo;
+          : { content: design, bodyLines: () => designBody(design, env) },
+    });
+    const redo = byDocument(document, {
+      requirements: () => run.requirementsRedo,
+      design: () => run.designRedo,
+    });
     if (written === null && redo === null) return [];
     // やり直しの注文は、人が書いた文で、エージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
     // 文書を書き終える前の、やり直しの回も、注文を出す。

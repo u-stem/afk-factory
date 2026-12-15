@@ -14,28 +14,42 @@ import {
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
-import type { RedoMaterial } from "@/server/application/run-work-item-gate-prompts";
+import type {
+  PlannedDocument,
+  RedoMaterial,
+} from "@/server/application/run-work-item-gate-prompts";
 import {
+  requirementsForDesign,
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
 import type { Design, DesignField } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
-import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
+import {
+  documentsOf,
+  type FlowPattern,
+  gateAfter,
+  patternHasStage,
+  patternOfRun,
+} from "@/server/domain/flow-pattern";
 import {
   byDocument,
-  DOCUMENT_LIMITS,
   documentApproved,
   documentCap,
   GATE_DOCUMENTS,
   type GateDocument,
+  limitsWhileWriting,
 } from "@/server/domain/gate-document";
 import type { ExceededField } from "@/server/domain/report-text";
 import type {
   Requirements,
   RequirementsField,
 } from "@/server/domain/requirements";
-import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
+import {
+  isContinuation,
+  isRevision,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -74,11 +88,12 @@ function shortFailure(
  *
  * 設定の金額か時間の上限が、文書の予備より小さいと、文書の段階は、どの実行でも払えない。
  * 準備(複製の取り込み、作業のフォルダ、`setup`)が終わってから失敗にしないよう、始めてすぐに確かめる。
- * 失敗の種類は、文書の段階の失敗と同じである。実行の段階を文書の段階にしてから失敗にするので、画面は、その段階で止まったと書く。
+ * 文書を2つ書くパターンは、最初の文書の予備に、後の文書の予備を足して確かめる(`limitsWhileWriting`)。
+ * 失敗の種類は、文書の段階の失敗と同じである。実行の段階を最初の文書の段階にしてから失敗にするので、画面は、その段階で止まったと書く。
  * 準備を終えていない実行だけが通るので、文書の役割は、まだ何も使っていない。
  *
  * @param flow 実行の保存先と、実行の設定。
- * @param document 文書の名前。
+ * @param documents 実行が書く文書を、書く順に並べたもの。空なら、何も確かめない。
  */
 export function assertDocumentAffordable(
   flow: {
@@ -86,10 +101,12 @@ export function assertDocumentAffordable(
     readonly run: RunContext["run"];
     readonly settings: FactorySettings;
   },
-  document: GateDocument,
+  documents: readonly GateDocument[],
 ): void {
+  const [first, ...after] = documents;
+  if (first === undefined) return;
   const { deps, run, settings } = flow;
-  const cap = documentCap(DOCUMENT_LIMITS[document], {
+  const cap = documentCap(limitsWhileWriting(first, after), {
     spent: { costUsd: 0, activeMs: 0 },
     left: {
       budgetUsd: settings.budgetUsd - run.costUsd,
@@ -97,8 +114,8 @@ export function assertDocumentAffordable(
     },
   });
   if (cap.kind === "short") {
-    setPhase({ deps, run }, GATE_DOCUMENTS[document].phase);
-    throw shortFailure(document, cap.limit);
+    setPhase({ deps, run }, GATE_DOCUMENTS[first].phase);
+    throw shortFailure(first, cap.limit);
   }
 }
 
@@ -119,6 +136,28 @@ export function continuesInput(
     deps.designRedos.findByRun(run.id) === undefined &&
     deps.requirementsRedos.findByRun(run.id) === undefined
   );
+}
+
+/**
+ * 実行が、自分で書く文書を、書く順に答える。
+ *
+ * 新しく着手した実行は、パターンの文書をすべて書く。
+ * 文書のやり直しで足した実行は、やり直す文書と、パターンでその後の文書を書く。その前の文書は、書かない。
+ * 前の文書は、流れのいちばん新しい文書(人が承認したもの)を引き継ぐ。人が承認した文書を、書き直さないため。
+ * 修正の実行と、入力待ちから続けた実行は、文書を書かない。
+ *
+ * @param context 実行と、その保存先と、作業項目。
+ */
+export function documentsWrittenBy(
+  context: Pick<RunContext, "run" | "deps" | "item">,
+): readonly GateDocument[] {
+  const { deps, run, item } = context;
+  if (isRevision(run) || continuesInput(context)) return [];
+  const documents = documentsOf(patternOfRun(run, item.kind));
+  const redone = documents.findIndex(
+    (document) => redosOf(deps, document).findByRun(run.id) !== undefined,
+  );
+  return redone < 0 ? documents : documents.slice(redone);
 }
 
 /**
@@ -146,6 +185,7 @@ type DocumentKit<D, F extends string> = {
     item: Pick<WorkItem, "title" | "description">,
     nextNonce: () => string,
     redo: RedoMaterial<D> | undefined,
+    context: RunContext,
   ) => string;
   /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。 */
   readonly reportPrompt: (
@@ -186,7 +226,8 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   find: (deps, runId) => deps.runDesigns.findByRun(runId),
   record: (deps, run, content) =>
     deps.runDesigns.record({ ...content, ...run }),
-  prompt: designPrompt,
+  prompt: (item, nextNonce, redo, context) =>
+    designPrompt(item, nextNonce, redo, requirementsToDesignFrom(context)),
   reportPrompt: designReportPrompt,
   format: (deps) => ({
     jsonSchema: deps.designFormat.jsonSchema,
@@ -222,6 +263,31 @@ function redoMaterialOf<D, F extends string>(
   const upTo = flow.findIndex((item) => item.runId === run.id);
   const notes = flow.slice(0, upTo + 1).map((item) => item.note);
   return { previous, notes };
+}
+
+// 設計を書くセッションに渡す、人が承認した要件。パターンが要件の段階を通らなければ undefined。
+// 要件は、流れのいちばん新しい要件である。この実行が書いた要件か、設計のやり直しの実行が引き継いだ、人が承認した要件である。
+// 要件を読み戻せなければ、前提のない設計にせず、要件の段階の失敗にする。実装の頼みと同じ失敗である。
+function requirementsToDesignFrom(
+  context: RunContext,
+): PlannedDocument | undefined {
+  const { deps, run, item } = context;
+  if (!patternHasStage(patternOfRun(run, item.kind), "requirements")) {
+    return undefined;
+  }
+  const owner = workTreeOwnerId(run);
+  const found = deps.runRequirements.findLatestOfFlow(owner);
+  if (found === undefined) {
+    throw new RunFailure(
+      GATE_DOCUMENTS.requirements.failureKind,
+      "the run has no requirements to design against",
+    );
+  }
+  return requirementsForDesign({
+    ...found,
+    approved: documentApproved(found),
+    notes: deps.requirementsRedos.listInFlow(owner).map((redo) => redo.note),
+  });
 }
 
 /**
@@ -269,13 +335,17 @@ async function writeWith<D, F extends string>(
   const redo = redoMaterialOf(context, kit);
   const role = ROLES[document];
   // 上限は、文書の役割の合計に掛ける。中断した前の起動の分を含むので、再開のたびに、新しい上限にはならない。
-  const cap = documentCap(DOCUMENT_LIMITS[document], {
-    spent: roleUsageOf(context, role),
-    left: {
-      budgetUsd: context.usage.budgetLeft(),
-      timeMs: context.usage.timeLeft(),
+  const written = documentsWrittenBy(context);
+  const cap = documentCap(
+    limitsWhileWriting(document, written.slice(written.indexOf(document) + 1)),
+    {
+      spent: roleUsageOf(context, role),
+      left: {
+        budgetUsd: context.usage.budgetLeft(),
+        timeMs: context.usage.timeLeft(),
+      },
     },
-  });
+  );
   if (cap.kind === "short") throw shortFailure(document, cap.limit);
   const session = context.secondarySession(role, {
     cap: { budgetUsd: cap.budgetUsd, timeMs: cap.timeMs },
@@ -292,7 +362,9 @@ async function writeWith<D, F extends string>(
     },
   });
   const format = kit.format(deps);
-  await session.read(kit.prompt(item, () => deps.ids.generate(), redo));
+  await session.read(
+    kit.prompt(item, () => deps.ids.generate(), redo, context),
+  );
   let exceeded: readonly ExceededField<F>[] = [];
   for (const retry of [false, true]) {
     const answered = await session.answer(

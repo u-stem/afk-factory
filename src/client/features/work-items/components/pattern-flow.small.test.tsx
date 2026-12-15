@@ -47,6 +47,24 @@ describe("PatternFlow", () => {
     ).toEqual(["準備", "要件", "人の承認", "実装", "検証", "PR"]);
   });
 
+  test("shows an approval after each document for the pattern that has both", () => {
+    expect(
+      itemTextsOf(
+        render("requirements_design_first"),
+        "requirements_design_first",
+      ),
+    ).toEqual([
+      "準備",
+      "要件",
+      "人の承認",
+      "設計",
+      "人の承認",
+      "実装",
+      "検証",
+      "PR",
+    ]);
+  });
+
   test("keeps the flows of the other patterns in the layout so the height does not change", () => {
     expect(itemTextsOf(render("design_first"), "implementation")).toEqual([
       "準備",

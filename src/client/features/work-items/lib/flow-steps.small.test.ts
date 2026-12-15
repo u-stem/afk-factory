@@ -34,6 +34,19 @@ describe("flowStepsOf", () => {
     ]);
   });
 
+  test("puts an approval after each document for the pattern that has both", () => {
+    expect(labelsOf("feature", "requirements_design_first")).toEqual([
+      "準備",
+      "要件",
+      "人の承認",
+      "設計",
+      "人の承認",
+      "実装",
+      "検証",
+      "PR",
+    ]);
+  });
+
   test("has no approval for the pattern without a gate", () => {
     expect(labelsOf("feature", "implementation")).toEqual([
       "準備",
@@ -69,8 +82,10 @@ describe("flowStepsOf", () => {
     ).toHaveLength(FLOW_PATTERN_GATES.design_first.length);
   });
 
-  test("gives every step its own id", () => {
-    const ids = flowStepsOf("feature", "design_first").map((step) => step.id);
+  test("gives every step its own id, also when a pattern has two gates", () => {
+    const ids = flowStepsOf("feature", "requirements_design_first").map(
+      (step) => step.id,
+    );
 
     expect(new Set(ids).size).toBe(ids.length);
   });

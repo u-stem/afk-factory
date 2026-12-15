@@ -36,6 +36,7 @@ import {
 import {
   assertDocumentAffordable,
   continuesInput,
+  documentsWrittenBy,
   holdForReview,
   writeDocumentBeforeImplementing,
 } from "@/server/application/run-work-item-gate-document";
@@ -96,13 +97,15 @@ import {
 } from "@/server/domain/extension-issue";
 import type { FindingDeclineReason } from "@/server/domain/finding-fix-eligibility";
 import {
-  documentOf,
+  documentsOf,
   type FlowPattern,
   patternOfRun,
 } from "@/server/domain/flow-pattern";
 import {
+  byDocument,
   documentApproved,
   GATE_DOCUMENTS,
+  type GateDocument,
 } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
@@ -213,8 +216,10 @@ async function prepare(flow: RunFlow): Promise<RunContext> {
   // 止めた後に始まった流れ(開発中の評価し直しの後など)は、何も書かずに抜ける。
   stop.check();
   // 要件か設計の段階を払えない設定なら、準備の仕事(複製、作業のフォルダ、setup)をする前に失敗にする。
-  const document = documentOf(patternOfRun(run, flow.item.kind));
-  if (document !== undefined) assertDocumentAffordable(flow, document);
+  assertDocumentAffordable(
+    flow,
+    documentsOf(patternOfRun(run, flow.item.kind)),
+  );
   const worktree = workTreePath(deps.dirs, run.id);
   setPhase({ deps, run }, "preparing");
   // 準備の途中で止まった実行は、作りかけの worktree とブランチを消してから作り直す。
@@ -453,6 +458,7 @@ async function configOf(
     case "implementation":
     case "design_first":
     case "requirements_first":
+    case "requirements_design_first":
       return readConfig(flow, sha);
   }
 }
@@ -471,6 +477,7 @@ function factoryStageOf(
     case "implementation":
     case "design_first":
     case "requirements_first":
+    case "requirements_design_first":
     case "investigation":
     case "review":
       return deps.factoryStage;
@@ -782,6 +789,7 @@ async function work(context: RunContext): Promise<void> {
     case "implementation":
     case "design_first":
     case "requirements_first":
+    case "requirements_design_first":
     case "setup":
       await workToPullRequest(context, pattern);
       return;
@@ -789,12 +797,19 @@ async function work(context: RunContext): Promise<void> {
 }
 
 // PR を作るパターン(実装、要件か設計から始める実装、初期設定)の実行を、止まった段階から進める。
-// 要件か設計の段階を持つパターンの、新しく着手した実行は、準備か、その文書の段階から始まると、実装の前にその文書を書かせる。
-// 文書は、実行ごとに1件で、記録があれば書き直さない。文書の段階で止まった実行は、記録がなければ、文書から書き直す。
+// 要件か設計の段階を持つパターンの、新しく着手した実行は、準備か、その文書の段階から始まると、実装の前に、文書を通る順に書かせる。
+// 文書を2つ持つパターンは、要件を書いて、人が承認した後に、同じ実行が設計へ進む。承認の後に再開した実行は、承認した文書を飛ばして、続きの文書から進む。
+// 文書は、実行ごとに1件で、記録があれば書き直さない。文書の段階で止まった実行は、記録がなければ、その文書から書き直す。
+// 文書のやり直しで足した実行は、やり直す文書から書く。それより前の文書は、流れの人が承認した文書を引き継ぐ(`documentsWrittenBy`)。
 // 実装の段階以降で止まった実行は、実装のパターンと同じに進む。
 async function workToPullRequest(
   context: RunContext,
-  pattern: "implementation" | "design_first" | "requirements_first" | "setup",
+  pattern:
+    | "implementation"
+    | "design_first"
+    | "requirements_first"
+    | "requirements_design_first"
+    | "setup",
 ): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
   if (isRevision(context.run) && endsWithoutAgent(context)) {
@@ -803,17 +818,17 @@ async function workToPullRequest(
   }
   const { phase } = context.run;
   // 修正の実行と、入力待ちから続けた実行は、要件と設計の段階を通らない。続きの実行は、流れのいちばん新しい文書を、頼みに渡す。
-  // 文書のやり直しで足した実行は、自分で文書を書く。
-  const document = documentOf(pattern);
+  const written = documentsWrittenBy(context);
   if (
-    document !== undefined &&
-    !isRevision(context.run) &&
-    !continuesInput(context) &&
-    (phase === "preparing" || phase === GATE_DOCUMENTS[document].phase)
+    written.length > 0 &&
+    (phase === "preparing" ||
+      written.some((document) => GATE_DOCUMENTS[document].phase === phase))
   ) {
-    await writeDocumentBeforeImplementing(context, document);
-    // 文書を書いた後の門。人が文書を承認するまで、実装に進まない。承認の後に再開した実行は、ここを通って実装へ進む。
-    holdForReview(context, pattern, document);
+    for (const document of written) {
+      await writeDocumentBeforeImplementing(context, document);
+      // 文書を書いた後の門。人が文書を承認するまで、次の文書にも実装にも進まない。
+      holdForReview(context, pattern, document);
+    }
   }
   if (
     phase === "preparing" ||
@@ -850,6 +865,7 @@ async function workToPullRequest(
       case "implementation":
       case "design_first":
       case "requirements_first":
+      case "requirements_design_first":
         return writePrText(context);
     }
   });
@@ -886,15 +902,26 @@ function continuationTask(context: RunContext): string {
   );
 }
 
-// 実装の頼みに渡す、要件か設計。要件か設計の段階を持つパターンの実行だけが持つ。
-// 入力待ちから続けた実行は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。やり直しの後は、やり直しの文書である。
-// ほかの実行は、自分の文書を使う。修正の実行は、文書を渡さない。
-function plannedOf(context: RunContext): PlannedDocument | undefined {
+// 実装の頼みに渡す、要件と設計。パターンが通る順に並べる。要件か設計の段階を持つパターンの実行だけが持つ。
+// 自分で書いた文書は、自分の文書を使う。
+// 書かなかった文書は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。入力待ちから続けた実行と、設計のやり直しの実行が引き継ぐ要件である。
+// やり直しの後は、やり直しの文書である。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
+function plannedOf(context: RunContext): readonly PlannedDocument[] {
+  const { run, item } = context;
+  const written = documentsWrittenBy(context);
+  return documentsOf(patternOfRun(run, item.kind)).map((document) =>
+    plannedDocument(context, document, written.includes(document)),
+  );
+}
+
+// 1つの文書を、実装の頼みに渡す形にする。`written` は、この実行が自分で書いた文書か。
+function plannedDocument(
+  context: RunContext,
+  document: GateDocument,
+  written: boolean,
+): PlannedDocument {
   const { deps, run } = context;
-  const document = documentOf(patternOfRun(run, context.item.kind));
-  if (document === undefined || isRevision(run)) return undefined;
   const owner = workTreeOwnerId(run);
-  const continued = continuesInput(context);
   // 人が承認した文書は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
   // 文書をやり直した流れは、人の注文のすべてを、古い順に添える。承認した文書は、その注文を満たすように書かれている。
   const notes = redosOf(deps, document)
@@ -905,30 +932,30 @@ function plannedOf(context: RunContext): PlannedDocument | undefined {
     GATE_DOCUMENTS[document].failureKind,
     `the run has no ${document} to implement`,
   );
-  switch (document) {
-    case "requirements": {
-      const found = continued
-        ? deps.runRequirements.findLatestOfFlow(owner)
-        : deps.runRequirements.findByRun(run.id);
+  return byDocument(document, {
+    requirements: () => {
+      const found = written
+        ? deps.runRequirements.findByRun(run.id)
+        : deps.runRequirements.findLatestOfFlow(owner);
       if (found === undefined) throw missing;
       return requirementsPlan({
         ...found,
         approved: documentApproved(found),
         ...withNotes,
       });
-    }
-    case "design": {
-      const found = continued
-        ? deps.runDesigns.findLatestOfFlow(owner)
-        : deps.runDesigns.findByRun(run.id);
+    },
+    design: () => {
+      const found = written
+        ? deps.runDesigns.findByRun(run.id)
+        : deps.runDesigns.findLatestOfFlow(owner);
       if (found === undefined) throw missing;
       return designPlan({
         ...found,
         approved: documentApproved(found),
         ...withNotes,
       });
-    }
-  }
+    },
+  });
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
@@ -951,6 +978,7 @@ function taskPrompt(
       return implementPrompt(context.item, nextNonce);
     case "design_first":
     case "requirements_first":
+    case "requirements_design_first":
       return implementPrompt(context.item, nextNonce, plannedOf(context));
   }
 }

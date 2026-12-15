@@ -17,8 +17,9 @@ export const KIND_LABELS = {
  */
 export const PATTERN_LABELS = {
   implementation: "通常",
-  design_first: "設計から始める",
   requirements_first: "要件から始める",
+  design_first: "設計から始める",
+  requirements_design_first: "要件と設計から始める",
   setup: KIND_LABELS.setup,
   investigation: KIND_LABELS.investigation,
   review: KIND_LABELS.review,

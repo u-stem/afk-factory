@@ -12,6 +12,7 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import {
+  createFakeGateRedos,
   createFakeRunDesigns,
   createFakeRunRequirements,
   createFakeRunSessions,
@@ -20,10 +21,11 @@ import {
 import {
   assertDocumentAffordable,
   continuesInput,
+  documentsWrittenBy,
   holdForReview,
   writeDocumentBeforeImplementing,
 } from "@/server/application/run-work-item-gate-document";
-import { DESIGN_LIMITS } from "@/server/domain/design";
+import { DESIGN_LIMITS, type RunDesign } from "@/server/domain/design";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
@@ -31,7 +33,10 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
+import {
+  REQUIREMENTS_LIMITS,
+  type RunRequirements,
+} from "@/server/domain/requirements";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
@@ -120,12 +125,22 @@ type Options = {
   readonly spend?: { readonly costUsd: number; readonly activeMs: number };
   /** 読む起動が知らせる、作業のフォルダの外を読んだ数。省くと、確かめが得られなかった起動になる。 */
   readonly outside?: number;
+  /** 実行が使うパターン。省くと、文書の見本のパターン(`CASES`)。 */
+  readonly pattern?: FlowPattern;
+  /** 文書の種類によらず、保存先にはじめからある要件。設計の段階が前提にする、承認した要件を置く。 */
+  readonly requirementsRows?: readonly RunRequirements[];
+  /** この実行を足したやり直し。要件か設計のどちらか。前の実行の文書は、`requirementsRows` と `designRows` で置く。 */
+  readonly redo?: { readonly of: GateDocument; readonly note: string };
+  /** 流れの、この実行ではない実行のやり直しの注文。要件のやり直しの注文を、設計の段階が受け取る確かめに使う。 */
+  readonly requirementsNotes?: readonly string[];
+  /** 保存先にはじめからある設計。やり直しの前の設計を置く。 */
+  readonly designRows?: readonly RunDesign[];
 };
 
 function setUp(document: GateDocument, options: Options = {}) {
   const found = CASES[document];
-  const designs = createFakeRunDesigns(
-    document === "design" && options.existing !== undefined
+  const designs = createFakeRunDesigns([
+    ...(document === "design" && options.existing !== undefined
       ? [
           {
             ...CASES.design.content,
@@ -136,10 +151,11 @@ function setUp(document: GateDocument, options: Options = {}) {
             ...options.existing,
           },
         ]
-      : [],
-  );
-  const requirements = createFakeRunRequirements(
-    document === "requirements" && options.existing !== undefined
+      : []),
+    ...(options.designRows ?? []),
+  ]);
+  const requirements = createFakeRunRequirements([
+    ...(document === "requirements" && options.existing !== undefined
       ? [
           {
             ...CASES.requirements.content,
@@ -150,8 +166,9 @@ function setUp(document: GateDocument, options: Options = {}) {
             ...options.existing,
           },
         ]
-      : [],
-  );
+      : []),
+    ...(options.requirementsRows ?? []),
+  ]);
   const sessions = createFakeRunSessions(
     options.roleRow === undefined ? [] : [options.roleRow],
   );
@@ -218,8 +235,30 @@ function setUp(document: GateDocument, options: Options = {}) {
     typeof value === "object" &&
     "over" in value &&
     value.over === true;
+  const redoRow = (of: GateDocument) =>
+    createFakeGateRedos([
+      ...(options.redo?.of === of
+        ? [
+            {
+              runId: "run-1",
+              previousRunId: "run-0",
+              note: options.redo.note,
+              createdAt: NOW,
+            },
+          ]
+        : []),
+      ...(of === "requirements"
+        ? (options.requirementsNotes ?? []).map((note, index) => ({
+            runId: `run-note-${index}`,
+            previousRunId: "run-0",
+            note,
+            createdAt: NOW,
+          }))
+        : []),
+    ]);
   const context: RunContext = {
     ...base,
+    run: { ...base.run, pattern: options.pattern ?? found.pattern },
     usage: {
       ...base.usage,
       budgetLeft: () => options.budgetLeft ?? 100,
@@ -241,6 +280,8 @@ function setUp(document: GateDocument, options: Options = {}) {
       runSessions: sessions,
       runRequirements: requirements,
       runDesigns: designs,
+      requirementsRedos: redoRow("requirements"),
+      designRedos: redoRow("design"),
       requirementsFormat: {
         jsonSchema: '{"type":"object"}',
         parse: (value) =>
@@ -674,13 +715,13 @@ describe.each(GATE_DOCUMENT_NAMES)(
     test("lets a run through whose limits cover the reserve", () => {
       const { flow: ready } = flow(limits.reserveUsd + 1, 60);
 
-      expect(() => assertDocumentAffordable(ready, document)).not.toThrow();
+      expect(() => assertDocumentAffordable(ready, [document])).not.toThrow();
     });
 
     test("fails with budget_exceeded when the money is short", () => {
       const { flow: short } = flow(limits.reserveUsd, 60);
 
-      expect(() => assertDocumentAffordable(short, document)).toThrow(
+      expect(() => assertDocumentAffordable(short, [document])).toThrow(
         "the run has too little budget left",
       );
     });
@@ -688,7 +729,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
     test("puts the run in the phase of the document before it fails", () => {
       const { flow: short, phases } = flow(limits.reserveUsd, 60);
       try {
-        assertDocumentAffordable(short, document);
+        assertDocumentAffordable(short, [document]);
       } catch {
         // 失敗は、上の試験が確かめる。
       }
@@ -699,7 +740,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
     test("fails with time_exceeded when the time is short", () => {
       const { flow: short } = flow(100, limits.reserveMs / 60_000);
 
-      expect(() => assertDocumentAffordable(short, document)).toThrow(
+      expect(() => assertDocumentAffordable(short, [document])).toThrow(
         RunFailure,
       );
     });
@@ -747,5 +788,270 @@ describe("continuesInput", () => {
     expect(continuesInput(contextWith({ designRedos: redos(true) }))).toBe(
       false,
     );
+  });
+});
+
+const BOTH: FlowPattern = "requirements_design_first";
+
+// 人が承認した要件。設計の段階が前提にする。
+const APPROVED_REQUIREMENTS: RunRequirements = {
+  ...CASES.requirements.content,
+  runId: "run-1",
+  digest: "r1",
+  approvedAt: NOW,
+  approvedDigest: "r1",
+  costUsd: 0,
+  activeMs: 0,
+  createdAt: NOW,
+};
+
+describe("the design after the requirements, in the pattern that has both", () => {
+  const design = (options: Options = {}) =>
+    setUp("design", {
+      pattern: BOTH,
+      requirementsRows: [APPROVED_REQUIREMENTS],
+      ...options,
+    });
+
+  test("hands the approved requirements to the session of the design", async () => {
+    const world = design();
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain(
+      "人が、この要件を読んで、承認しました。",
+    );
+  });
+
+  test("fences the requirements it hands over", async () => {
+    const world = design();
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain("The list narrows to matching titles");
+  });
+
+  test("hands the notes of the redo of the requirements over with them", async () => {
+    const world = design({ requirementsNotes: ["Keep it short."] });
+
+    await world.run();
+
+    expect(world.prompts[0]).toContain("Keep it short.");
+  });
+
+  test("hands no requirements to the session of the design in a pattern without them", async () => {
+    const world = setUp("design", {
+      requirementsRows: [APPROVED_REQUIREMENTS],
+    });
+
+    await world.run();
+
+    expect(world.prompts[0]).not.toContain("要件");
+  });
+
+  test("fails with no_requirements when the requirements are gone", async () => {
+    const world = setUp("design", { pattern: BOTH });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "no_requirements",
+        "the run has no requirements to design against",
+      ),
+    );
+  });
+
+  test("does not start the agent when the requirements are gone", async () => {
+    const world = setUp("design", { pattern: BOTH });
+    await world.run().catch(() => undefined);
+
+    expect(world.calls).toEqual([]);
+  });
+
+  test("keeps only the reserve of the implementation when no document follows", async () => {
+    const world = design({ budgetLeft: DESIGN_LIMITS.reserveUsd + 1 });
+
+    await world.run();
+
+    expect(world.opened[0]?.options?.cap?.budgetUsd).toBe(1);
+  });
+
+  test("keeps the reserve of the design as well while it writes the requirements", async () => {
+    const world = setUp("requirements", {
+      pattern: BOTH,
+      budgetLeft: REQUIREMENTS_LIMITS.reserveUsd + DESIGN_LIMITS.reserveUsd + 1,
+    });
+
+    await world.run();
+
+    expect(world.opened[0]?.options?.cap?.budgetUsd).toBe(1);
+  });
+
+  test("fails while it writes the requirements when the run cannot keep the reserve of the design", async () => {
+    const world = setUp("requirements", {
+      pattern: BOTH,
+      budgetLeft: REQUIREMENTS_LIMITS.reserveUsd + DESIGN_LIMITS.reserveUsd,
+    });
+
+    const failure = await world.run().catch((error: unknown) => error);
+
+    expect(failure).toEqual(
+      new RunFailure(
+        "budget_exceeded",
+        "the run has too little budget left for the requirements and the implementation",
+      ),
+    );
+  });
+
+  test("keeps no reserve of the requirements when the run reuses them for a redo of the design", async () => {
+    const world = design({
+      redo: { of: "design", note: "Use a map." },
+      designRows: [
+        {
+          ...CASES.design.content,
+          runId: "run-0",
+          digest: "d0",
+          approvedAt: null,
+          approvedDigest: null,
+          costUsd: 0,
+          activeMs: 0,
+          createdAt: NOW,
+        },
+      ],
+      budgetLeft: DESIGN_LIMITS.reserveUsd + 1,
+    });
+
+    await world.run();
+
+    expect(world.opened[0]?.options?.cap?.budgetUsd).toBe(1);
+  });
+});
+
+describe("assertDocumentAffordable for both documents", () => {
+  const flow = (budgetUsd: number) => {
+    const base = fakeContext(NOW);
+    return {
+      deps: base.deps,
+      run: base.run,
+      settings: {
+        ...DEFAULT_FACTORY_SETTINGS,
+        budgetUsd,
+        timeLimitMinutes: 600,
+      },
+    };
+  };
+  const reserved = REQUIREMENTS_LIMITS.reserveUsd + DESIGN_LIMITS.reserveUsd;
+
+  test("lets a run through whose budget covers the reserves of both", () => {
+    expect(() =>
+      assertDocumentAffordable(flow(reserved + 1), ["requirements", "design"]),
+    ).not.toThrow();
+  });
+
+  test("fails when the budget covers the reserve of one document only", () => {
+    expect(() =>
+      assertDocumentAffordable(flow(REQUIREMENTS_LIMITS.reserveUsd + 0.1), [
+        "requirements",
+        "design",
+      ]),
+    ).toThrow("the run has too little budget left");
+  });
+
+  test("lets the same budget through for one document", () => {
+    expect(() =>
+      assertDocumentAffordable(flow(REQUIREMENTS_LIMITS.reserveUsd + 0.1), [
+        "requirements",
+      ]),
+    ).not.toThrow();
+  });
+
+  test("checks nothing for a run that writes no document", () => {
+    expect(() => assertDocumentAffordable(flow(0), [])).not.toThrow();
+  });
+});
+
+describe("documentsWrittenBy", () => {
+  const REDO = {
+    runId: "run-1",
+    previousRunId: "run-0",
+    note: "n",
+    createdAt: NOW,
+  };
+  const contextOf = (
+    pattern: FlowPattern | null,
+    options: {
+      readonly redoOf?: GateDocument;
+      readonly continuation?: boolean;
+      readonly revision?: boolean;
+    } = {},
+  ): RunContext => {
+    const base = fakeContext(NOW);
+    return {
+      ...base,
+      run: {
+        ...base.run,
+        pattern,
+        continuesRunId:
+          options.redoOf !== undefined || options.continuation === true
+            ? "run-0"
+            : null,
+        originRunId: options.revision === true ? "run-0" : null,
+      },
+      deps: {
+        ...base.deps,
+        requirementsRedos: createFakeGateRedos(
+          options.redoOf === "requirements" ? [REDO] : [],
+        ),
+        designRedos: createFakeGateRedos(
+          options.redoOf === "design" ? [REDO] : [],
+        ),
+      },
+    };
+  };
+
+  test("writes both documents, in order, for a run that starts in the pattern with both", () => {
+    expect(documentsWrittenBy(contextOf(BOTH))).toEqual([
+      "requirements",
+      "design",
+    ]);
+  });
+
+  test("writes the one document of a pattern that has one", () => {
+    expect(documentsWrittenBy(contextOf("design_first"))).toEqual(["design"]);
+  });
+
+  test("writes nothing in a pattern without documents", () => {
+    expect(documentsWrittenBy(contextOf("implementation"))).toEqual([]);
+  });
+
+  test("writes the requirements and then the design for a redo of the requirements", () => {
+    expect(
+      documentsWrittenBy(contextOf(BOTH, { redoOf: "requirements" })),
+    ).toEqual(["requirements", "design"]);
+  });
+
+  test("writes only the design for a redo of the design, and reuses the requirements", () => {
+    expect(documentsWrittenBy(contextOf(BOTH, { redoOf: "design" }))).toEqual([
+      "design",
+    ]);
+  });
+
+  test("writes the one document of a pattern that has one for a redo of it", () => {
+    expect(
+      documentsWrittenBy(
+        contextOf("requirements_first", { redoOf: "requirements" }),
+      ),
+    ).toEqual(["requirements"]);
+  });
+
+  test("writes nothing for a run that continues an input request", () => {
+    expect(documentsWrittenBy(contextOf(BOTH, { continuation: true }))).toEqual(
+      [],
+    );
+  });
+
+  test("writes nothing for a revision run", () => {
+    expect(documentsWrittenBy(contextOf(BOTH, { revision: true }))).toEqual([]);
   });
 });

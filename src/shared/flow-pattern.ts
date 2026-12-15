@@ -38,6 +38,14 @@ export const FLOW_PATTERN_STAGES = {
     "pre_pr_review",
     "publish",
   ],
+  requirements_first: [
+    "prepare",
+    "requirements",
+    "implement",
+    "verify",
+    "pre_pr_review",
+    "publish",
+  ],
   design_first: [
     "prepare",
     "design",
@@ -46,9 +54,10 @@ export const FLOW_PATTERN_STAGES = {
     "pre_pr_review",
     "publish",
   ],
-  requirements_first: [
+  requirements_design_first: [
     "prepare",
     "requirements",
+    "design",
     "implement",
     "verify",
     "pre_pr_review",
@@ -72,6 +81,7 @@ export const FLOW_PATTERN_GATES = {
   implementation: [],
   requirements_first: ["requirements"],
   design_first: ["design"],
+  requirements_design_first: ["requirements", "design"],
   setup: [],
   investigation: [],
   review: [],
@@ -80,8 +90,9 @@ export const FLOW_PATTERN_GATES = {
 // 実装の流れの種別が選べるパターン。先頭が、既定である。
 const IMPLEMENTATION_CHOICES = [
   "implementation",
-  "design_first",
   "requirements_first",
+  "design_first",
+  "requirements_design_first",
 ] as const;
 
 // 種別ごとの、選べるパターン。先頭が、既定のパターンである。

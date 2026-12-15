@@ -15,7 +15,11 @@ import type {
 import { formatReleaseTime } from "@/shared/date-format";
 import { formatMinutes } from "@/shared/duration";
 import type { FindingFixWait } from "@/shared/finding-fix-text";
-import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import { STAGE_PARTS } from "@/shared/flow-pattern";
+import {
+  GATE_DOCUMENT_NAMES,
+  GATE_DOCUMENT_TEXTS,
+} from "@/shared/gate-document-text";
 import {
   USAGE_LIMIT_REACHED_TEXT,
   USAGE_THRESHOLD_WAIT_TEXT,
@@ -77,12 +81,9 @@ export function failureText(run: {
   readonly failureKind: FailureKind;
   readonly phase: RunPhase;
 }): string {
-  const document =
-    run.phase === "defining_requirements"
-      ? "requirements"
-      : run.phase === "designing"
-        ? "design"
-        : undefined;
+  const document = GATE_DOCUMENT_NAMES.find((name) =>
+    STAGE_PARTS[name].phases.some((phase) => phase === run.phase),
+  );
   if (document !== undefined) {
     if (run.failureKind === "budget_exceeded") {
       return GATE_DOCUMENT_TEXTS[document].limitText.budget_exceeded;
