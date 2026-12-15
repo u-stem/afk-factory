@@ -1214,8 +1214,11 @@ function pauseForCiFiles(
 }
 
 // 門で、人の確認を待つ実行を、一時停止にする。worktree は残し、段階は止まった段階のまま残す。
-// 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。「再開」を押した時刻も消す。
-// 承認なしの「再開」で止め直したときに、前の「再開」が残ったまま、人の出番から外れないため。
+// 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
+// 「再開」を押した時刻は書かない。実行を進行中に戻すときに消えている(`resumeRun`)。
+// ここへ来るのは、承認のない設計だけである。承認のない設計の「再開」は受け付けない(`createResumeWorkItem`)ので、
+// 止まりの理由が `design_review` の一時停止から、承認なしで再開した実行は来ない。
+// 来るのは、設計を記録した後に、一時停止の要求やサーバーの落ちで止まり、再開した実行である。この一時停止が、実行が初めて門に着いたときである。
 // 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
 function pauseForGate(
   deps: RunWorkItemDeps,
@@ -1233,7 +1236,6 @@ function pauseForGate(
       pauseReason: gate.pauseReason,
       pausedAt: now,
       resumeAt: null,
-      resumeRequestedAt: null,
     },
   });
 }

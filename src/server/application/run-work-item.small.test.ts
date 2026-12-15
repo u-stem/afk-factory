@@ -4592,8 +4592,7 @@ describe("createRunWorkItem", () => {
           world.latest().pauseReason,
           world.latest().phase,
           world.latest().resumeAt,
-          world.latest().resumeRequestedAt,
-        ]).toEqual(["design_review", "designing", null, null]);
+        ]).toEqual(["design_review", "designing", null]);
       });
 
       test("writes the history row for the design that was written", async () => {
@@ -4646,11 +4645,10 @@ describe("createRunWorkItem", () => {
 
           await world.start();
 
-          expect([
-            world.statuses,
-            world.latest().pauseReason,
-            world.latest().resumeRequestedAt,
-          ]).toEqual([[["running", "paused"]], "design_review", null]);
+          expect([world.statuses, world.latest().pauseReason]).toEqual([
+            [["running", "paused"]],
+            "design_review",
+          ]);
         });
 
         test("does not ask the agent, so that the run costs nothing", async () => {
