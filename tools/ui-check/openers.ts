@@ -348,6 +348,25 @@ async function openDesign(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 設計の確認の節の「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ。
+// 文言は、`src/shared/design-text.ts` の `DESIGN_REDO_LABEL` である。
+async function openDesignRedo(view: Bun.WebView): Promise<void> {
+  // 節は回の並びの上にあり、見えている範囲の外にあることがある。押す前に、画面の中央へ運ぶ。
+  await view.evaluate(`(() => {
+    const button = [...document.querySelectorAll("button")].find((element) =>
+      (element.textContent ?? "").includes("設計をやり直す"));
+    button?.scrollIntoView({ block: "center" });
+  })()`);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+  await clickWithText(view, "button", "設計をやり直す");
+  await waitForDialog(view);
+  await typeInDialog(
+    view,
+    "textarea",
+    "既存の API の形は変えず、画面の側だけで直してほしい。",
+  );
+}
+
 // 作業ログの、最初の起動の区切り(実装)の見出しを押して、開く。区切りの見出しは、`ol` の直下の項目にある、開閉のボタンである。
 async function openFirstLogSection(view: Bun.WebView): Promise<void> {
   await clickWithText(
@@ -520,6 +539,9 @@ export async function performOpener(
       return;
     case "design-open":
       await openDesign(view);
+      return;
+    case "design-redo":
+      await openDesignRedo(view);
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");

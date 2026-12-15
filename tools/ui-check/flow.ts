@@ -12,6 +12,7 @@ import { z } from "zod";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import { REPLY_FOOTER } from "@/server/domain/github-reply";
 
+import { DESIGN_REDO_NOTE } from "./design-fixtures";
 import { REVISION_SLEEP_FILE } from "./fake-claude";
 import {
   commentsPath,
@@ -227,6 +228,99 @@ async function approveDesign(
     throw new Error(
       `Failed to approve the design: ${approved.status} ${await approved.text()}`,
     );
+  }
+}
+
+/**
+ * 設計の門で止まった項目の設計を、画面の操作と同じ API で、注文を添えて書き直させる。
+ *
+ * 一番新しい実行の設計の指紋を読み、その指紋と注文を送る。
+ *
+ * @throws 設計がないときと、やり直しが通らなかったとき。
+ */
+async function redoDesign(
+  baseUrl: string,
+  workItemId: string,
+  note: string,
+): Promise<void> {
+  const response = await call(
+    baseUrl,
+    "GET",
+    `api/work-items/${workItemId}/runs`,
+  );
+  const [run] = z
+    .object({
+      items: z.array(
+        z.object({
+          id: z.string(),
+          design: z.object({ digest: z.string() }).nullable(),
+        }),
+      ),
+    })
+    .parse(await response.json()).items;
+  if (run === undefined || run.design === null) {
+    throw new Error(`The item ${workItemId} has no design to redo`);
+  }
+  const redone = await call(
+    baseUrl,
+    "POST",
+    `api/work-items/${workItemId}/runs/${run.id}/design-redo`,
+    { digest: run.design.digest, note },
+  );
+  if (redone.status !== 200) {
+    throw new Error(
+      `Failed to redo the design: ${redone.status} ${await redone.text()}`,
+    );
+  }
+}
+
+/**
+ * 設計を書き直させた項目が、書き直した設計の門で止まるのを待つ。
+ *
+ * 一番新しい実行が、やり直しで足された実行で、設計の確認を待つ一時停止になっていれば、止まっている。
+ * やり直しを頼んだ直後も、項目は一時停止なので、項目の状態では、止まったかを見分けられない。
+ *
+ * @throws 時間内に止まらなかったとき。
+ */
+async function waitForRedoneDesign(
+  baseUrl: string,
+  workItemId: string,
+): Promise<void> {
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const response = await call(
+      baseUrl,
+      "GET",
+      `api/work-items/${workItemId}/runs`,
+    );
+    const [run] = z
+      .object({
+        items: z.array(
+          z.object({
+            result: z.string(),
+            pauseReason: z.string().nullable(),
+            resumeRequested: z.boolean(),
+            design: z.object({ digest: z.string() }).nullable(),
+            designRedo: z.object({ note: z.string() }).nullable(),
+          }),
+        ),
+      })
+      .parse(await response.json()).items;
+    if (
+      run?.designRedo != null &&
+      run.design !== null &&
+      run.result === "paused" &&
+      run.pauseReason === "design_review" &&
+      !run.resumeRequested
+    ) {
+      return;
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the redone design of ${workItemId}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
   }
 }
 
@@ -2205,6 +2299,19 @@ export async function seedAndRun(input: {
       phase: "designing",
     },
   ]);
+  // 設計を書き直させた項目の見本は、設計の門で止まった設計を、人が注文を添えて書き直させる。書き直した設計の門で、承認しないまま残す。
+  // 書き直させるのは、画面のボタンと同じ API である。新しい実行は、実行の枠が空くのを待ってから、設計を書き直す。
+  const designRedone = await add(STORE_WORK_ITEMS.designRedone);
+  await waitFor(url, "the item that waits for the check of its first design", [
+    {
+      label: "item that waits for the check of its first design",
+      id: designRedone,
+      status: "paused",
+      phase: "designing",
+    },
+  ]);
+  await redoDesign(url, designRedone, DESIGN_REDO_NOTE);
+  await waitForRedoneDesign(url, designRedone);
   // 投稿が終わってから、投稿を切る。切ってから足すレビューは、投稿の記録を持たない。
   await waitForReviewPostStates(url, [
     [reviewItems.findings, "posted"],
@@ -2483,6 +2590,7 @@ export async function seedAndRun(input: {
       prePrReviewItem: prePrReviewed,
       designFirstItem: designFirst,
       designGateItem: designGate,
+      designRedoneItem: designRedone,
       awaitingInputItem: awaitingInput,
       closingStopItem: closingStop,
       unchangedStopItem: unchangedStop,

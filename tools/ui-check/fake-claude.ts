@@ -29,7 +29,7 @@ import { z } from "zod";
 
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 
-import { designOutput } from "./design-fixtures";
+import { designOutput, redoneDesignOutput } from "./design-fixtures";
 import {
   investigationOutputFor,
   investigationWorkText,
@@ -319,6 +319,7 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
  * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
+ * `designRedo` は、設計のやり直しのセッションか。設計を頼まれたら、書き直した見本の設計(`redoneDesignOutput`)を返す。
  */
 type Session = {
   readonly costUsd: number;
@@ -326,6 +327,7 @@ type Session = {
   readonly afterFix?: boolean | undefined;
   readonly preReview?: boolean | undefined;
   readonly design?: boolean | undefined;
+  readonly designRedo?: boolean | undefined;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
   readonly replyLocalPath?: readonly boolean[] | undefined;
 };
@@ -336,6 +338,7 @@ const sessionSchema = z.object({
   afterFix: z.boolean().optional(),
   preReview: z.boolean().optional(),
   design: z.boolean().optional(),
+  designRedo: z.boolean().optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
   replyLocalPath: z.array(z.boolean()).optional(),
 });
@@ -451,6 +454,9 @@ export function nextSession(
       : {}),
     ...(previous?.design === true || isDesignPrompt(call.prompt)
       ? { design: true }
+      : {}),
+    ...(previous?.designRedo === true || isDesignRedoPrompt(call.prompt)
+      ? { designRedo: true }
       : {}),
     ...(replyKinds === undefined ? {} : { replyKinds }),
     ...(replyLocalPath === undefined ? {} : { replyLocalPath }),
@@ -649,6 +655,18 @@ const DESIGN_PROMPT_START =
  */
 export function isDesignPrompt(prompt: string): boolean {
   return prompt.startsWith(DESIGN_PROMPT_START);
+}
+
+// サーバーの設計のやり直しの頼みの文(`designPrompt` の `redo`)にある、決まった文。
+const DESIGN_REDO_MARK = "これは、設計のやり直しです。";
+
+/**
+ * 渡されたプロンプトが、設計のやり直しの頼みかを答える。この頼みは、設計の頼みの1つである。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isDesignRedoPrompt(prompt: string): boolean {
+  return isDesignPrompt(prompt) && prompt.includes(DESIGN_REDO_MARK);
 }
 
 /**
@@ -1063,7 +1081,13 @@ function structuredAnswer(
   }
   const schema = call.jsonSchema;
   if (schema === null) return { value: null, viaTool: false };
-  if (isDesignSchema(schema)) return { value: designOutput(), viaTool: false };
+  if (isDesignSchema(schema)) {
+    return {
+      value:
+        session.designRedo === true ? redoneDesignOutput() : designOutput(),
+      viaTool: false,
+    };
+  }
   if (isReviewTriageSchema(schema)) {
     return { value: reviewTriageFor(session.title), viaTool: false };
   }

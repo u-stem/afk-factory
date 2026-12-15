@@ -76,6 +76,14 @@ export const DESIGN_FIRST_RUNS_PATH = "/items/:design-first-id/runs";
  */
 export const DESIGN_GATE_RUNS_PATH = "/items/:design-gate-id/runs";
 
+/**
+ * 設計を、人が注文を添えて書き直させた項目の、状況のタブの置き場のパス。
+ * 書き直させた最初の回(結果は「設計をやり直し」)と、注文を添えた新しい回と、書き直した設計の「設計の確認」の節を撮る。
+ *
+ * 見本の流れが、設計の門で止めてから、画面の操作と同じ API でやり直しを頼み、書き直した設計の門で、承認しないまま残す。
+ */
+export const DESIGN_REDONE_RUNS_PATH = "/items/:design-redone-id/runs";
+
 /** 設定のファイルの形が正しくなく、着手できない印の付いた待機中の項目の、状況のタブの置き場のパス。知らせの帯の、誤りの場所の並びを撮るため。 */
 export const INVALID_CONFIG_RUNS_PATH = "/items/:invalid-config-id/runs";
 
@@ -308,6 +316,7 @@ const PATHS = [
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
   DESIGN_GATE_RUNS_PATH,
+  DESIGN_REDONE_RUNS_PATH,
   CI_FILES_RUNS_PATH,
   FAILED_RUNS_PATH,
   REVIEW_RUNS_PATH,
@@ -416,6 +425,7 @@ export type SeededIds = {
   readonly prePrReviewItem: string;
   readonly designFirstItem: string;
   readonly designGateItem: string;
+  readonly designRedoneItem: string;
   readonly ciFilesItem: string;
   readonly pausedItem: string;
   readonly canceledItem: string;
@@ -482,6 +492,7 @@ export type SeededIds = {
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
  * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
  * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
+ * - `design-redo`: 設計の確認を待つ項目の状況のタブで、「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、パターンの「設計から始める」を選ぶ。種別が機能、不具合、改善のときだけ、パターンの欄が出る
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
@@ -515,6 +526,7 @@ export type Opener =
   | "stop-message-link"
   | "pre-pr-review-open"
   | "design-open"
+  | "design-redo"
   | "add-pattern"
   | "outline-open"
   | "outline-jump"
@@ -569,6 +581,8 @@ const OPENER_PAGES: readonly (readonly [
   ["pre-pr-review-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
   // 設計の行を開く。段階の並びの「設計」と、開いた設計が、1枚に写る。
   ["design-open", DESIGN_FIRST_RUNS_PATH, undefined],
+  // 設計の確認の節の「設計をやり直す」を押して、直してほしい点を打った形。
+  ["design-redo", DESIGN_GATE_RUNS_PATH, undefined],
   // 追加のダイアログのパターンの欄。「設計から始める」を選んだ形を撮る。
   ["add-pattern", STORE_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
@@ -757,6 +771,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.designFirstItem}/runs`;
     case DESIGN_GATE_RUNS_PATH:
       return `/items/${ids.designGateItem}/runs`;
+    case DESIGN_REDONE_RUNS_PATH:
+      return `/items/${ids.designRedoneItem}/runs`;
     case CI_FILES_RUNS_PATH:
       return `/items/${ids.ciFilesItem}/runs`;
     case FAILED_RUNS_PATH:

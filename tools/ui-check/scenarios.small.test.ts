@@ -21,6 +21,7 @@ import {
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
   DESIGN_GATE_RUNS_PATH,
+  DESIGN_REDONE_RUNS_PATH,
   DETAIL_PATH,
   EMPTY_PRODUCT_PATH,
   EMPTY_PRODUCT_SETTINGS_PATH,
@@ -107,6 +108,7 @@ const IDS = {
   prePrReviewItem: "0190-pre-pr-review",
   designFirstItem: "0190-design-first",
   designGateItem: "0190-design-gate",
+  designRedoneItem: "0190-design-redone",
   pausedItem: "0190-paused",
   canceledItem: "0190-canceled",
   closedItem: "0190-closed",
@@ -146,8 +148,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 552 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(552);
+  test("takes 560 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(560);
   });
 
   test("never takes the same shot twice", () => {
@@ -395,6 +397,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the dialog to redo a design at every width and theme", () => {
+    const shots = buildScenarios({ path: DESIGN_GATE_RUNS_PATH }).filter(
+      (s) => s.opener === "design-redo",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the add dialog with the pattern chosen at every width and theme", () => {
     const shots = buildScenarios({ path: STORE_PATH }).filter(
       (s) => s.opener === "add-pattern",
@@ -473,7 +482,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(538);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(546);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -505,6 +514,7 @@ describe("resolvePath", () => {
     [DESIGN_FIRST_ITEM_PATH, "/items/0190-design-first"],
     [DESIGN_FIRST_RUNS_PATH, "/items/0190-design-first/runs"],
     [DESIGN_GATE_RUNS_PATH, "/items/0190-design-gate/runs"],
+    [DESIGN_REDONE_RUNS_PATH, "/items/0190-design-redone/runs"],
     [STORE_PATH, "/products/0190-store"],
     [CI_FILES_RUNS_PATH, "/items/0190-ci-files/runs"],
     [FAILED_RUNS_PATH, "/items/0190-failed/runs"],
