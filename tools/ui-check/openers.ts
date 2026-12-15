@@ -159,9 +159,9 @@ async function appendToDescription(
   await Bun.sleep(MOTION_SETTLE_MS / 4);
 }
 
-// 「確かめる」を押し、結果が出て、動きが終わるまで待つ。
+// 「不足を確かめる」を押し、結果が出て、動きが終わるまで待つ。
 async function pressCheck(view: Bun.WebView): Promise<void> {
-  await clickWithText(view, '[role="dialog"] button', "確かめる");
+  await clickWithText(view, '[role="dialog"] button', "不足を確かめる");
   if ((await view.evaluate(WAIT_FOR_READINESS)) !== true) {
     throw new Error("The readiness check did not answer");
   }
