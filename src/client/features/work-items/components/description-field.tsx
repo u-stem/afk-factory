@@ -192,7 +192,9 @@ export function DescriptionField({
               aria-invalid={invalid || undefined}
               aria-describedby={describedBy}
               placeholder={placeholder}
-              // 広い幅では、手で大きさを変えられない。欄の高さは、行が決める。
+              // 広い幅では、欄の高さを行が決めるので、手で大きさを変えられない。つまみ(resize)は出さない。
+              // 手で変えた大きさは、直書きの width と height として残る。狭い幅で変えてから広い幅へ移っても、
+              // 古い大きさが残らないよう、`!` で行いっぱいの大きさを勝たせる。
               className={cn(
                 DESCRIPTION_HEIGHT,
                 "lg:field-sizing-fixed lg:w-full! lg:resize-none",
