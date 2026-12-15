@@ -90,8 +90,11 @@ export type RunWorkItemDeps = {
     RunDesignRepository,
     "findByRun" | "findLatestOfFlow" | "record"
   >;
-  /** 設計のやり直しで足された実行が、前の設計と人の注文を読む。PR の記録が、流れのやり直しの回数を数える。 */
-  readonly designRedos: Pick<DesignRedoRepository, "findByRun" | "countInFlow">;
+  /** 設計のやり直しで足された実行が、前の設計と、流れの人の注文のすべてを読む。実装の頼みも、注文のすべてを読む。PR の記録が、流れのやり直しの回数を数える。 */
+  readonly designRedos: Pick<
+    DesignRedoRepository,
+    "findByRun" | "listInFlow" | "countInFlow"
+  >;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,

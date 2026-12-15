@@ -659,6 +659,7 @@ function setUp(options: Options = {}) {
     runDesigns: createFakeRunDesigns(options.designs),
     designRedos: {
       findByRun: () => undefined,
+      listInFlow: () => [],
       countInFlow: () => options.redone ?? 0,
     },
     issues: { findByWorkItem: () => options.issue },

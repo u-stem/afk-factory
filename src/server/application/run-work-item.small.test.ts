@@ -5019,7 +5019,7 @@ describe("createRunWorkItem", () => {
         expect(world.requests[0]?.prompt).toBe(
           designPrompt(ITEM, () => NONCE, {
             previous: PREVIOUS,
-            note: "Keep the API as it is.",
+            notes: ["Keep the API as it is."],
           }),
         );
       });
@@ -5064,7 +5064,61 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, { ...SECOND, approved: true }),
+          implementPrompt(ITEM, () => NONCE, {
+            ...SECOND,
+            approved: true,
+            notes: ["Keep the API as it is."],
+          }),
+        );
+      });
+
+      // 2回目のやり直し。前の注文も、設計を書き直す実行に渡す。最後が、この実行の注文である。
+      test("gives the design session every note of the flow, oldest first", async () => {
+        const first: DesignRedo = {
+          runId: "run-mid",
+          previousRunId: "run-0",
+          note: "Do not touch the server.",
+          createdAt: new Date(NOW.getTime() - 60_000),
+        };
+        const middle: RunDesign = { ...PREVIOUS, runId: "run-mid" };
+        const world = setUp({
+          ...REDOING_SETUP,
+          designs: [PREVIOUS, middle],
+          designRedos: [first, { ...REDO, previousRunId: "run-mid" }],
+          flows: { "run-mid": "run-0", "run-1": "run-0" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          designPrompt(ITEM, () => NONCE, {
+            previous: middle,
+            notes: ["Do not touch the server.", "Keep the API as it is."],
+          }),
+        );
+      });
+
+      test("gives the implementation every note of the flow, oldest first", async () => {
+        const first: DesignRedo = {
+          runId: "run-mid",
+          previousRunId: "run-0",
+          note: "Do not touch the server.",
+          createdAt: new Date(NOW.getTime() - 60_000),
+        };
+        const world = setUp({
+          ...AFTER_REDO_APPROVAL,
+          designRedos: [first, REDO],
+          flows: { "run-mid": "run-0", "run-1": "run-0" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          implementPrompt(ITEM, () => NONCE, {
+            ...SECOND,
+            approved: true,
+            notes: ["Do not touch the server.", "Keep the API as it is."],
+          }),
         );
       });
 
@@ -5171,6 +5225,49 @@ describe("createRunWorkItem", () => {
             },
             () => NONCE,
             DESIGN,
+          ),
+        );
+      });
+
+      test("hands the notes of the flow to the continuation, with the design that was written for them", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          designs: [
+            { ...RECORDED_DESIGN, runId: "run-0" },
+            {
+              ...RECORDED_DESIGN,
+              runId: "run-redo",
+              summary: "The redone design",
+            },
+          ],
+          designRedos: [
+            {
+              runId: "run-redo",
+              previousRunId: "run-0",
+              note: "Keep the API as it is.",
+              createdAt: NOW,
+            },
+          ],
+          flows: { "run-redo": "run-0" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "checks_failed",
+              note: null,
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+            {
+              ...DESIGN,
+              summary: "The redone design",
+              notes: ["Keep the API as it is."],
+            },
           ),
         );
       });

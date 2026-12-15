@@ -8,7 +8,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
-import { runs as runsTable } from "@/server/infrastructure/db/schema";
+import {
+  designRedos,
+  runs as runsTable,
+} from "@/server/infrastructure/db/schema";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -255,6 +258,55 @@ describe("createSqliteDesignRedoRepository", () => {
     expect(
       createSqliteDesignRedoRepository(db).listByWorkItem("item-2").size,
     ).toBe(0);
+  });
+
+  test("lists the redos of the flow, oldest first", () => {
+    redo("first");
+    const repository = createSqliteDesignRedoRepository(db);
+
+    expect(repository.listInFlow("run-1").map((item) => item.note)).toEqual([
+      "first",
+    ]);
+  });
+
+  test("lists two redos of a flow in the order they were asked", () => {
+    redo("first");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-3",
+      workItemId: "item-1",
+      attempt: 3,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: REDONE_AT,
+    });
+    db.update(runsTable)
+      .set({ continuesRunId: "run-1" })
+      .where(eq(runsTable.id, "run-3"))
+      .run();
+    db.insert(designRedos)
+      .values({
+        runId: "run-3",
+        previousRunId: "run-2",
+        note: "second",
+        createdAt: new Date(REDONE_AT.getTime() + 1000),
+      })
+      .run();
+
+    expect(
+      createSqliteDesignRedoRepository(db)
+        .listInFlow("run-1")
+        .map((item) => item.note),
+    ).toEqual(["first", "second"]);
+  });
+
+  test("lists nothing for a flow without redos", () => {
+    redo();
+
+    expect(createSqliteDesignRedoRepository(db).listInFlow("run-2")).toEqual(
+      [],
+    );
   });
 
   test("counts the redos of the flow of the first run", () => {

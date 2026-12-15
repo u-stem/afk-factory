@@ -14,7 +14,7 @@ import {
 import { designApproved, designCap } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
-import { isContinuation } from "@/server/domain/run";
+import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
 // 設計のセッションの役割。
@@ -90,7 +90,11 @@ function redoMaterialOf(context: RunContext): DesignRedoMaterial | undefined {
   if (previous === undefined) {
     throw new RunFailure("no_design", "the design to redo is gone");
   }
-  return { previous, note: redo.note };
+  // この流れで、この実行までに頼んだ注文を、古い順に渡す。最後が、この実行の注文である。
+  const flow = deps.designRedos.listInFlow(workTreeOwnerId(run));
+  const upTo = flow.findIndex((item) => item.runId === run.id);
+  const notes = flow.slice(0, upTo + 1).map((item) => item.note);
+  return { previous, notes };
 }
 
 /**

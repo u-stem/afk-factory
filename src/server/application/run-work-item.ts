@@ -891,7 +891,15 @@ function designOf(context: RunContext): PlannedDesign | undefined {
     throw new RunFailure("no_design", "the run has no design to implement");
   }
   // 人が承認した設計は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
-  return { ...found, approved: designApproved(found) };
+  // 設計をやり直した流れは、人の注文のすべてを、古い順に添える。承認した設計は、その注文を満たすように書かれている。
+  const notes = context.deps.designRedos
+    .listInFlow(workTreeOwnerId(context.run))
+    .map((redo) => redo.note);
+  return {
+    ...found,
+    approved: designApproved(found),
+    ...(notes.length === 0 ? {} : { notes }),
+  };
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。

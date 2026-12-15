@@ -102,7 +102,7 @@ describe("isDesignRedoPrompt", () => {
   const REDO_PROMPT = designPrompt(
     { title: DESIGN_FIRST_TITLE, description: "期間を選ぶ。" },
     () => "n1",
-    { previous: designOutput(), note: DESIGN_REDO_NOTE },
+    { previous: designOutput(), notes: [DESIGN_REDO_NOTE] },
   );
 
   test("takes the prompt that the server sends to redo a design", () => {

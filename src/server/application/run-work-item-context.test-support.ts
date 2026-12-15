@@ -177,9 +177,11 @@ export function createFakeRunDesigns(
 export function createFakeDesignRedos(
   initial: readonly DesignRedo[] = [],
   flowOf: (runId: string) => string = () => "run-1",
-): Pick<DesignRedoRepository, "findByRun" | "countInFlow"> {
+): Pick<DesignRedoRepository, "findByRun" | "listInFlow" | "countInFlow"> {
   return {
     findByRun: (runId) => initial.find((redo) => redo.runId === runId),
+    listInFlow: (ownerRunId) =>
+      initial.filter((redo) => flowOf(redo.runId) === ownerRunId),
     countInFlow: (ownerRunId) =>
       initial.filter((redo) => flowOf(redo.runId) === ownerRunId).length,
   };

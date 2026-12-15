@@ -24,6 +24,17 @@ export interface DesignRedoRepository {
   listByWorkItem(workItemId: string): ReadonlyMap<string, DesignRedo>;
 
   /**
+   * 1つの流れで頼んだやり直しを、古い順に返す。
+   *
+   * 設計を書き直す実行と、実装の実行が、人の注文をすべて読むために使う。
+   * 古い順は、頼んだ時刻の順で、同じ時刻なら実行の ID の順である。
+   *
+   * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+   * @returns やり直しの並び。やり直しのない流れは空。
+   */
+  listInFlow(ownerRunId: string): readonly DesignRedo[];
+
+  /**
    * 1つの流れで、頼んだやり直しの数を返す。
    *
    * 流れは、同じ作業のフォルダを使う実行の連なりである。やり直しの新しい実行は、連なりの最初の実行の作業のフォルダを使う。
