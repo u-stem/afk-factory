@@ -282,6 +282,48 @@ describe("a round of the audit", () => {
     expect(audits()).toHaveLength(1);
   });
 
+  // 実行が「問題なし」で終わり、ファクトリーが進行中から完了へ直に移した監査。
+  function finishByFactory() {
+    const items = createSqliteWorkItemRepository(db);
+    const id = audits()[0]?.[0] ?? "";
+    items.setStatus(id, "todo", "running", {
+      at: now,
+      actor: "factory",
+      reason: "start",
+      runId: null,
+    });
+    items.finish(id, "running", "done", {
+      at: now,
+      actor: "factory",
+      reason: "audit_clean",
+      runId: null,
+    });
+  }
+
+  test("adds no second audit within the interval after the factory finished the first", async () => {
+    addMerged("run-a", daysAgo(1));
+    addMerged("run-b", daysAgo(2));
+    await round().run();
+    finishByFactory();
+    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS - 1);
+
+    await round().run();
+
+    expect(audits()).toHaveLength(1);
+  });
+
+  test("adds the next audit once the interval passed after the factory finished the first", async () => {
+    addMerged("run-a", daysAgo(1));
+    addMerged("run-b", daysAgo(2));
+    await round().run();
+    finishByFactory();
+    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS);
+
+    await round().run();
+
+    expect(audits().map(([, runId]) => runId)).toEqual(["run-a", "run-b"]);
+  });
+
   test("does not audit the pull request of a deleted audit again", async () => {
     addMerged("run-a", daysAgo(1));
     await round().run();
