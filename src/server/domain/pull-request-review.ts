@@ -589,16 +589,19 @@ function previousVerdictsOf(
   const counts = new Map<number, number>();
   for (const { index } of written)
     counts.set(index, (counts.get(index) ?? 0) + 1);
-  return written
-    .filter(
-      ({ index }) =>
-        Number.isInteger(index) &&
-        index >= 1 &&
-        index <= previous.shown &&
-        counts.get(index) === 1,
-    )
-    .slice(0, REVIEW_REPORT_LIMITS.findings)
-    .map(({ index, verdict }) => ({ index: index - 1, verdict }));
+  return (
+    written
+      .filter(
+        ({ index }) =>
+          Number.isInteger(index) &&
+          index >= 1 &&
+          index <= previous.shown &&
+          counts.get(index) === 1,
+      )
+      // 守りである。範囲の外と重なりを先に落とし、`shown` も指摘の件数の上限の中にあるので、実際の流れでは、ここで落ちる結果はない。
+      .slice(0, REVIEW_REPORT_LIMITS.findings)
+      .map(({ index, verdict }) => ({ index: index - 1, verdict }))
+  );
 }
 
 // パスは、1行にして切る。空なら、PR 全体への指摘にする(null)。
