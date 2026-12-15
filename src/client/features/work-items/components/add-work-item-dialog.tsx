@@ -33,7 +33,7 @@ import { finishDescription } from "@/shared/description-template";
  * 作業項目を追加するダイアログ。一覧の上の帯のボタンか、コマンドパレットから開く。
  *
  * 保存したら閉じる。「続けて追加」がオンのときは、開いたまま入力を空に戻し、続けて次の項目を書けるようにする。
- * 「確かめる」は、押したときだけ、足す前に、足りないものを確かめる。結果は説明の下に出す。保存を待たせず、止めない。
+ * 「不足を確かめる」は、押したときだけ、足す前に、足りないものを確かめる。結果は説明の下に出す。保存を待たせず、止めない。
  * 閉じるときと、「続けて追加」で次の項目へ移るときは、動いている確かめをやめ、結果を消す。
  * 「続けて追加」は、開くたびにオフから始める。
  * スマホの幅では画面いっぱいに広げ、保存ボタンをキーボードの上の下端に固定する。
@@ -157,9 +157,12 @@ export function AddWorkItemDialog({
             <FormAlert message={errors.form} failures={form.failures} />
           </FooterMessageRow>
           {/* 「追加」は、切り替えとの並びの右端に置く。左の「破棄」が出入りしても、動かない。 */}
-          {/* 「確かめる」は、主な操作の「追加」より控えめにし、「破棄」から離して、右の並びの左端に置く。 */}
-          <div className="ml-auto flex shrink-0 items-center gap-3">
+          {/* 「不足を確かめる」は、主な操作の「追加」より控えめにし、「破棄」から離して、右の並びの左端に置く。 */}
+          {/* 狭い幅で3つが1行に収まらないときは、この並びの中で折り返す。「追加」が最後に残り、右端に着く。 */}
+          {/* 折り返した1行目では、「不足を確かめる」が左、切り替えが右に着く(mr-auto)。 */}
+          <div className="ml-auto flex items-center gap-3 sm:shrink-0 max-sm:min-w-0 max-sm:flex-wrap max-sm:justify-end max-sm:gap-y-2">
             <ReadinessCheckButton
+              className="max-sm:mr-auto"
               checking={readiness.checking}
               pending={readiness.pending}
               onCheck={readiness.check}

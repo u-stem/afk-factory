@@ -11,6 +11,7 @@ import {
 import { WORK_ITEM_KINDS as SERVER_WORK_ITEM_KINDS } from "@/server/domain/work-item";
 import {
   defaultPatternOf,
+  FLOW_PATTERN_GATES,
   FLOW_PATTERN_STAGES,
   isFlowPattern,
   patternChoicesOf,
@@ -38,6 +39,33 @@ describe("FLOW_PATTERN_STAGES", () => {
 
     expect(shared).toEqual(server);
   });
+});
+
+describe("FLOW_PATTERN_GATES", () => {
+  test("is the same as the parts that the gates of the server follow", () => {
+    const shared: Readonly<Record<string, readonly string[]>> =
+      FLOW_PATTERN_GATES;
+    const server: Readonly<Record<string, readonly string[]>> =
+      Object.fromEntries(
+        Object.entries(SERVER_FLOW_PATTERNS).map(([pattern, definition]) => [
+          pattern,
+          definition.gates.map((gate) => gate.after),
+        ]),
+      );
+
+    expect(shared).toEqual(server);
+  });
+
+  test.each(Object.entries(FLOW_PATTERN_GATES))(
+    "follows only parts that the stages of the pattern %s have",
+    (pattern, gated) => {
+      const stages: Readonly<Record<string, readonly string[]>> =
+        FLOW_PATTERN_STAGES;
+      const parts = stages[pattern] ?? [];
+
+      expect(gated.filter((part) => !parts.includes(part))).toEqual([]);
+    },
+  );
 });
 
 describe("defaultPatternOf", () => {
