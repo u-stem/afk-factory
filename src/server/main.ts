@@ -1592,6 +1592,7 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     posts: replyPostStore,
     reviewPosts: reviewPostStore,
+    threadResolves: reviewThreadResolveStore,
     handoffs: reviewHandoffStore,
     prePrReviews: prePrReviewRepository,
     runRequirements: runRequirementsRepository,

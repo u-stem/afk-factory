@@ -248,6 +248,58 @@ describe("listTargets", () => {
   });
 });
 
+describe("listByWorkItem", () => {
+  test("returns the records of the resolves, by the run of the re-review", () => {
+    seed();
+    store.completeResolve(KEY, null, AT);
+
+    expect(store.listByWorkItem("item-1")).toEqual(
+      new Map([
+        [
+          "run-2",
+          [{ state: "resolved", reason: null, attempts: 0, updatedAt: AT }],
+        ],
+      ]),
+    );
+  });
+
+  test("returns the records in the order of the findings", () => {
+    seed();
+    store.failResolve({ ...KEY, findingIndex: 1 }, "rejected", AT);
+    store.completeResolve(KEY, "thread_gone", AT);
+
+    expect(
+      store
+        .listByWorkItem("item-1")
+        .get("run-2")
+        ?.map((r) => r.reason),
+    ).toEqual(["thread_gone", "rejected"]);
+  });
+
+  test("returns nothing for a work item that has no record", () => {
+    seed();
+
+    expect(store.listByWorkItem("item-1")).toEqual(new Map());
+  });
+
+  test("returns nothing for another work item", () => {
+    seed();
+    store.completeResolve(KEY, null, AT);
+
+    expect(store.listByWorkItem("item-2")).toEqual(new Map());
+  });
+
+  test("throws for a record whose state is not valid", () => {
+    seed();
+    store.completeResolve(KEY, null, AT);
+    db.run(sql`UPDATE pull_request_review_thread_resolves SET state = 'odd'`);
+
+    expect(() => store.listByWorkItem("item-1")).toThrow(
+      "Invalid pull request review thread resolve row review-2/0: invalid_value",
+    );
+  });
+});
+
 describe("completeResolve", () => {
   test("writes that the factory resolved the thread, without a reason", () => {
     seed();

@@ -23,6 +23,7 @@ import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
+import type { ReviewThreadResolveStore } from "@/server/application/ports/review-thread-resolve-store";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type {
   Run,
@@ -108,6 +109,8 @@ export type ListedRun = Run & {
         readonly draftUnwatched: boolean;
         readonly postRequest: ReviewPostRequestStanding;
         readonly reviewOn: boolean;
+        /** 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果の記録。解決を試していなければ空。 */
+        readonly threadResolves: readonly ThreadResolve[];
       })
     | null;
   readonly handoff: HandoffRecord | null;
@@ -223,6 +226,7 @@ export function createListRuns(deps: {
     "listByWorkItem" | "listInFlow"
   >;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
+  readonly threadResolves: Pick<ReviewThreadResolveStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -257,6 +261,7 @@ export function createListRuns(deps: {
       [...designRedos.values()].map((redo) => redo.previousRunId),
     );
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
+    const threadResolves = deps.threadResolves.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
     // 1つの実行に、止まりは1つ、続きとして始まる止まりも1つまでである。
@@ -310,6 +315,7 @@ export function createListRuns(deps: {
                 postRequest:
                   candidate?.runId === run.id ? standing : "unavailable",
                 reviewOn: pullRequestReview,
+                threadResolves: threadResolves.get(run.id) ?? [],
                 // 頼んだ投稿は、確認待ちの間だけ、書かれる。完了にした項目と、再レビューを待つ項目では、頼みは取り下げたものとして扱う。
                 requested:
                   reviewed.requested &&

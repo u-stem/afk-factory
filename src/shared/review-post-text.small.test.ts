@@ -9,6 +9,7 @@ import {
   type ReviewPostView,
   reviewReadsNote,
   reviewReadsText,
+  threadResolveLines,
 } from "@/shared/review-post-text";
 
 type Post = NonNullable<ReviewPostView["post"]>;
@@ -36,6 +37,7 @@ function view(
     requested: false,
     requestable: false,
     reviewOn: true,
+    threadResolves: [],
     readsCheck: "confined",
     readCount: 4,
     post:
@@ -824,5 +826,108 @@ describe("rereviewFacts", () => {
     expect(
       rereviewFacts(view(null, { trigger: "reply" }))?.join("\n"),
     ).not.toMatch(/@|bob/);
+  });
+});
+
+describe("threadResolveLines", () => {
+  type Count = ReviewPostView["threadResolves"][number];
+  const resolved: Count = {
+    state: "resolved",
+    reason: null,
+    retry: true,
+    count: 2,
+  };
+  const linesOf = (...threadResolves: Count[]) =>
+    threadResolveLines(view(null, { threadResolves }));
+
+  test("says nothing when the factory did not try to resolve a thread", () => {
+    expect(linesOf()).toEqual([]);
+  });
+
+  test("says how many threads of the previous review were resolved", () => {
+    expect(linesOf(resolved)).toEqual([
+      "前の指摘のスレッドを 2 件解決しました。",
+    ]);
+  });
+
+  test("says how many threads were resolved already", () => {
+    expect(linesOf({ ...resolved, reason: "already_resolved" })).toEqual([
+      "前の指摘のスレッド 2 件は解決済みでした。",
+    ]);
+  });
+
+  test("says how many threads are gone", () => {
+    expect(linesOf({ ...resolved, reason: "thread_gone" })).toEqual([
+      "前の指摘のスレッド 2 件は消えていました。",
+    ]);
+  });
+
+  test("says why the threads were not resolved, when GitHub did not return the pull request", () => {
+    expect(
+      linesOf({
+        ...resolved,
+        state: "skipped",
+        reason: "pull_request_unreadable",
+      }),
+    ).toEqual([
+      "前の指摘のスレッド 2 件は解決していません（GitHub から PR を読めなかったため）。",
+    ]);
+  });
+
+  test("does not guess a reason that it does not know when the threads were not resolved", () => {
+    expect(
+      linesOf({ ...resolved, state: "skipped", reason: "thread_has_replies" }),
+    ).toEqual(["前の指摘のスレッド 2 件は解決していません。"]);
+  });
+
+  test("says that a refusal is tried again", () => {
+    expect(
+      linesOf({ ...resolved, state: "failed", reason: "rejected" }),
+    ).toEqual([
+      "前の指摘のスレッド 2 件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+    ]);
+  });
+
+  test("says that a refusal is not tried again any more", () => {
+    expect(
+      linesOf({
+        ...resolved,
+        state: "failed",
+        reason: "rejected",
+        retry: false,
+      }),
+    ).toEqual([
+      "前の指摘のスレッド 2 件は GitHub が解決を受け付けませんでした。試し直しは終わりました。",
+    ]);
+  });
+
+  test("says that it is not known whether the threads were resolved", () => {
+    expect(
+      linesOf({ ...resolved, state: "failed", reason: "unknown_outcome" }),
+    ).toEqual([
+      "前の指摘のスレッド 2 件は解決できたか分かりません。間を空けて試し直します。",
+    ]);
+  });
+
+  test("says that a rate limit is waited out", () => {
+    expect(
+      linesOf({ ...resolved, state: "failed", reason: "rate_limited" }),
+    ).toEqual([
+      "GitHub の回数の上限に当たりました。前の指摘のスレッド 2 件の解決は、間を空けて試し直します。",
+    ]);
+  });
+
+  test("lists the results in the order that they are given", () => {
+    expect(
+      linesOf(resolved, {
+        ...resolved,
+        count: 1,
+        state: "failed",
+        reason: "rejected",
+      }),
+    ).toEqual([
+      "前の指摘のスレッドを 2 件解決しました。",
+      "前の指摘のスレッド 1 件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+    ]);
   });
 });

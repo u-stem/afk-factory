@@ -2183,6 +2183,14 @@ describe("tools/call: results", () => {
               requested: false,
               postRequest: "unavailable",
               reviewOn: true,
+              threadResolves: [
+                {
+                  state: "resolved",
+                  reason: null,
+                  attempts: 0,
+                  updatedAt: STARTED_AT,
+                },
+              ],
             },
           },
         ],
@@ -2202,6 +2210,12 @@ describe("tools/call: results", () => {
       expect(JSON.stringify(result)).not.toMatch(
         /pullrequestreview|body_only|readsCheck/,
       );
+    });
+
+    test("returns nothing about the threads of the previous review that were resolved", async () => {
+      const result = await callTool(posted(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toMatch(/threadResolves|スレッド/);
     });
   });
 

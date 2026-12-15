@@ -315,6 +315,22 @@ const FIXED_OUTPUT: ReviewOutput = {
   ],
 };
 
+// 指摘への返信を受けた、再レビューの結果。返信は、前のレビューの最初の指摘(必須)に、当たらないと答えている。
+// 返信を読んで、最初の指摘を取り下げ、質問には答えが出たので、解けたとする。小さな点は、残る。
+// 前の指摘は、並べた順に、必須、小さな点、質問である(`FINDINGS_OUTPUT`)。概要の3行と同じ結果にする。
+// 前のレビューが1件だけの指摘を持つときは、最初の結果だけが読まれる。
+const REPLIED_OUTPUT: ReviewOutput = {
+  summary:
+    "返信を読んで、前の指摘を確かめた。残る指摘は、小さな点が1件である。\n\n- `src/search/filter-products.ts:24`: 呼び出し側で空白だけの語が除かれているので、取り下げる\n- `src/search/search-box.tsx:41`: 直っていない\n- PR 全体への質問: 返信で答えが出たので、質問が解けた",
+  findings: FINDINGS_OUTPUT.findings.slice(1, 2),
+  unverified: [],
+  previous: [
+    { index: 1, verdict: "withdrawn" },
+    { index: 2, verdict: "not_fixed" },
+    { index: 3, verdict: "answered" },
+  ],
+};
+
 // コードを動かさずに終わるレビューの結果。指摘はない。
 const STOPPED_OUTPUT: ReviewOutput = {
   summary: "マージを止める欠陥は、見つからなかった。コードは動かしていない。",
@@ -340,13 +356,16 @@ const READ_ONLY_OUTPUT: ReviewOutput = {
  *
  * @param title 作業項目の題。分からなければ null。
  * @param afterFix 渡した指摘を直す修正の後の再レビューか。そうなら、題によらず、指摘がすべて直った結果を返す。
+ * @param replyRereview 指摘への返信を受けた再レビューか。そうなら、題によらず、返信で片づいた指摘の結果を返す。
  * @returns 見本の題と一致すればその結果。ほかは、指摘のない短い結果を返す。
  */
 export function reviewOutputFor(
   title: string | null,
   afterFix = false,
+  replyRereview = false,
 ): ReviewOutput {
   if (afterFix) return FIXED_OUTPUT;
+  if (replyRereview) return REPLIED_OUTPUT;
   switch (title) {
     case REVIEW_ITEM_TITLES.findings:
       return FINDINGS_OUTPUT;

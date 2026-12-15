@@ -192,6 +192,34 @@ export function createSqliteReviewThreadResolveStore(
       });
     },
 
+    listByWorkItem(workItemId) {
+      const resolves = new Map<string, ThreadResolve[]>();
+      const rows = db
+        .select({
+          runId: runs.id,
+          resolve: pullRequestReviewThreadResolves,
+        })
+        .from(pullRequestReviewThreadResolves)
+        .innerJoin(
+          pullRequestReviews,
+          eq(pullRequestReviews.id, pullRequestReviewThreadResolves.reviewId),
+        )
+        .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+        .where(eq(runs.workItemId, workItemId))
+        .orderBy(
+          asc(pullRequestReviewThreadResolves.reviewId),
+          asc(pullRequestReviewThreadResolves.findingIndex),
+        )
+        .all();
+      for (const row of rows) {
+        const known = resolves.get(row.runId);
+        const resolve = toResolve(row.resolve);
+        if (known === undefined) resolves.set(row.runId, [resolve]);
+        else known.push(resolve);
+      }
+      return resolves;
+    },
+
     skipResolve(key, reason, at) {
       write(key, { state: "skipped", reason, attempt: 0, at });
     },

@@ -18,7 +18,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { FixRereviewWaitReason } from "@/server/domain/finding-fix-rereview";
-import type { ReplyPost } from "@/server/domain/github-reply";
+import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
@@ -167,6 +167,7 @@ function listRuns(
   item: WorkItem = ITEM,
   runs: readonly Run[] = [RUN],
   candidate?: PostableReview,
+  threadResolves: ReadonlyMap<string, readonly ThreadResolve[]> = new Map(),
 ) {
   return createListRuns({
     runs: {
@@ -187,6 +188,7 @@ function listRuns(
     runDesigns: NO_DESIGNS,
     designRedos: NO_REDOS,
     fixRereviews: { listByWorkItem: () => fixRereviews },
+    threadResolves: { listByWorkItem: () => threadResolves },
     findingFixes: { findingsOf: () => [] },
     fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
@@ -222,6 +224,7 @@ describe("createListRuns and the findings that were handed off", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: {
         findingsOf: (runId) =>
           runId === RUN.id
@@ -404,6 +407,7 @@ describe("createListRuns and the requirements", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -517,6 +521,7 @@ describe("createListRuns", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -808,8 +813,35 @@ describe("createListRuns", () => {
           draftUnwatched: false,
           postRequest: "unavailable",
           reviewOn: true,
+          threadResolves: [],
         },
       ]);
+    });
+
+    test("adds the records of the resolves of the threads of the previous review", () => {
+      const resolved: ThreadResolve = {
+        state: "resolved",
+        reason: null,
+        attempts: 0,
+        updatedAt: NOW,
+      };
+      expect(
+        listRuns(
+          [],
+          [],
+          new Map(),
+          [],
+          [],
+          new Map([["run-1", VIEW]]),
+          {},
+          new Map(),
+          new Map(),
+          ITEM,
+          [RUN],
+          undefined,
+          new Map([["run-1", [resolved]]]),
+        )("item-1")?.[0]?.reviewPost?.threadResolves,
+      ).toEqual([resolved]);
     });
 
     test("says that the posting is off when only the review is on", () => {
@@ -1116,6 +1148,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -1177,6 +1210,7 @@ describe("createListRuns and the design", () => {
       runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -1282,6 +1316,7 @@ describe("createListRuns and the redo of the design", () => {
             : [],
       },
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -1426,6 +1461,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
         listInFlow: () => (options.designRedoneAt ?? []).map(redo),
       },
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },

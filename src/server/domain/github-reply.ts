@@ -266,6 +266,52 @@ export function canRetryResolve(resolve: ThreadResolve, now: Date): boolean {
   );
 }
 
+// 解決の記録を数えた結果を並べる、状態の順。
+const COUNT_ORDER: readonly ThreadResolveState[] = [
+  "resolved",
+  "skipped",
+  "failed",
+];
+
+/** 同じ結果の、解決の記録の数。画面と CLI が、結果を数えて、1行にする。 */
+export type ThreadResolveCount = {
+  readonly state: ThreadResolveState;
+  readonly reason: ThreadResolveReason | null;
+  /** これから試し直すか。回数の上限(`MAX_POST_ATTEMPTS`)に達していなければ真。解決できなかった記録だけが、意味を持つ。 */
+  readonly retry: boolean;
+  readonly count: number;
+};
+
+/**
+ * 解決の記録を、状態と理由と試し直すかで、まとめて数える。
+ *
+ * 並びは、解決した、解決しなかった、解決できなかったの順にする。同じ状態の中は、理由の順に、試し直すものを先にする。
+ *
+ * @param resolves 解決の記録。
+ */
+export function countThreadResolves(
+  resolves: readonly ThreadResolve[],
+): readonly ThreadResolveCount[] {
+  const counts = new Map<string, ThreadResolveCount>();
+  for (const resolve of resolves) {
+    const retry = resolve.attempts < MAX_POST_ATTEMPTS;
+    const key = `${resolve.state}|${resolve.reason ?? ""}|${retry}`;
+    const known = counts.get(key);
+    counts.set(
+      key,
+      known === undefined
+        ? { state: resolve.state, reason: resolve.reason, retry, count: 1 }
+        : { ...known, count: known.count + 1 },
+    );
+  }
+  return [...counts.values()].toSorted(
+    (a, b) =>
+      COUNT_ORDER.indexOf(a.state) - COUNT_ORDER.indexOf(b.state) ||
+      (a.reason ?? "").localeCompare(b.reason ?? "") ||
+      Number(b.retry) - Number(a.retry),
+  );
+}
+
 // 返信の枠の2行目。答えの種類ごとに決まる(`fix` は、コミットを添えるので `composeReply` が作る)。
 const ANSWER_LINE = "質問に回答します。";
 const DECLINE_LINE = "対応を見送りました。";

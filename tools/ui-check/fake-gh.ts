@@ -1924,6 +1924,9 @@ const LAST_PAGE = { hasNextPage: false, endCursor: null };
 // コメントの置き場のファイルがない PR の、ファクトリーが書いたレビューの行コメントの作成の時刻。
 const REVIEW_THREAD_SINCE = "2026-12-01T00:00:00.000Z";
 
+// ブランチを引けない PR に、ファクトリーがレビューを書いたときの、PR の先頭。どのブランチの先頭でもない。
+const UNKNOWN_BRANCH_HEAD = "0".repeat(40);
+
 // ファクトリーが書いたレビューの、行コメントの ID。`reviews/<ID>/comments` の答えと同じである。
 function reviewCommentId(review: { readonly id: number }, index: number) {
   return `PRRC_${review.id}_${index}`;
@@ -1956,9 +1959,15 @@ export function commentMetaAnswer(input: {
   readonly reviews?: readonly FakeReview[];
   /** 解決済みのスレッドの ID。 */
   readonly resolved?: ReadonlySet<string>;
+  /** PR の ID(ノードの ID)。足した PR は、置き場に決めた ID を持つ。省くと、番号から決める。 */
+  readonly pullRequestId?: string;
 }): Answer {
   const { file } = input;
   const since = file?.since ?? REVIEW_THREAD_SINCE;
+  // ファクトリーが作っていない PR(足した PR)は、ブランチの先頭を引けない。ファクトリーがレビューを書いた PR は、読めるものとして、決まった先頭で答える。
+  const head =
+    input.head ??
+    ((input.reviews ?? []).length > 0 ? UNKNOWN_BRANCH_HEAD : undefined);
   const reviewThreads = (input.reviews ?? [])
     .filter((review) => !review.draft)
     .flatMap((review) =>
@@ -1992,11 +2001,11 @@ export function commentMetaAnswer(input: {
     marks: commentMarks(comment, file?.since ?? ""),
   }));
   const pullRequest =
-    input.head === undefined
+    head === undefined
       ? null
       : {
-          id: `PR_${input.number}`,
-          headRefOid: input.head,
+          id: input.pullRequestId ?? `PR_${input.number}`,
+          headRefOid: head,
           state: input.state,
           author: { __typename: "User", id: VIEWER_USER_ID },
           comments: {
@@ -2395,9 +2404,17 @@ async function commentMeta(
   const savedState = await readText(join(stateDir, `pr-${number}`));
   const fullName =
     `${variables.owner ?? ""}/${variables.name ?? ""}`.toLowerCase();
+  const placed = (await readPullRequestEntries(stateDir)).find(
+    (entry) =>
+      entry.repository.toLowerCase() === fullName && entry.number === number,
+  );
   return commentMetaAnswer({
     number,
     head,
+    // ブランチを引けるのは、偽の gh が作った PR で、ID は番号から決まる(会話へのコメントの宛先がそれを指す)。引けないのは、足した PR である。
+    ...(placed === undefined || head !== undefined
+      ? {}
+      : { pullRequestId: placed.id }),
     state: pullRequestStateOf(savedState),
     file: saved === undefined ? undefined : parseCommentsFile(saved),
     reviews: (await readReviews(stateDir)).filter(
@@ -2575,8 +2592,19 @@ async function mutation(stateDir: string): Promise<Answer> {
     number === undefined
       ? undefined
       : (await readText(join(stateDir, `pr-repo-${number}`)))?.trim();
+  // スレッドを解決する書き込みは、コメントを書かない。解決した印を、置き場に足す。
+  // 宛先のリポジトリは使わない。足した PR(偽の gh が作っていない PR)にも、答える。
+  if (parsed?.kind === "resolve_thread" && number !== undefined) {
+    const log = resolvedThreadsPath(stateDir);
+    await Bun.write(
+      log,
+      `${(await readText(log)) ?? ""}${JSON.stringify({ number, thread: parsed.thread })}\n`,
+    );
+    return mutationAnswer(parsed, { repository: repository ?? "", number }, 0);
+  }
   if (
     parsed === undefined ||
+    parsed.kind === "resolve_thread" ||
     number === undefined ||
     repository === undefined
   ) {
@@ -2585,15 +2613,6 @@ async function mutation(stateDir: string): Promise<Answer> {
       stdout: "",
       stderr: "fake gh: unsupported mutation\n",
     };
-  }
-  // スレッドを解決する書き込みは、コメントを書かない。解決した印を、置き場に足す。
-  if (parsed.kind === "resolve_thread") {
-    const log = resolvedThreadsPath(stateDir);
-    await Bun.write(
-      log,
-      `${(await readText(log)) ?? ""}${JSON.stringify({ number, thread: parsed.thread })}\n`,
-    );
-    return mutationAnswer(parsed, { repository, number }, 0);
   }
   const counter = join(stateDir, "posted-counter");
   const databaseId = Number.parseInt((await readText(counter)) ?? "0", 10) + 1;

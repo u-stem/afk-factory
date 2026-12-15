@@ -434,7 +434,27 @@ describe("the conditions to resolve", () => {
             headSha: "f".repeat(40),
             state: "OPEN",
           },
-          comments: [],
+          comments: [
+            {
+              kind: "review_comment",
+              id: "comment-0",
+              databaseId: 1,
+              createdAt: BASE,
+              updatedAt: BASE,
+              lastEditedAt: null,
+              author: { kind: "user", id: "U_me" },
+              editor: null,
+              state: "SUBMITTED",
+              isMinimized: false,
+              createdViaEmail: false,
+              thread: {
+                id: "THREAD_comment-0",
+                rootId: "comment-0",
+                resolved: false,
+                authors: [{ kind: "user", id: "U_me" }],
+              },
+            },
+          ],
           truncated: false,
         },
       };
@@ -769,6 +789,31 @@ describe("a resolve that failed", () => {
       events.filter((e) => e.startsWith("resolve")).length,
       records().map((row) => row[1]),
     ]).toEqual([MAX_POST_ATTEMPTS + 2, ["resolved"]]);
+  });
+});
+
+describe("a stored row that is not valid", () => {
+  test("is left out, and the log says which review", async () => {
+    const { run, logs, events } = setUp({
+      resolve: () => ({ ok: false, outcome: "rejected" }),
+    });
+    seed();
+    await run().next;
+    db.run(sql`UPDATE pull_request_review_thread_resolves SET state = 'odd'`);
+    after(POST_RETRY_DELAY_MS);
+    logs.length = 0;
+
+    await run().next;
+
+    expect([
+      events.filter((e) => e.startsWith("resolve")).length,
+      logs,
+    ]).toEqual([
+      1,
+      [
+        "Left out the review review-2 from resolving threads: a stored row is not valid",
+      ],
+    ]);
   });
 });
 

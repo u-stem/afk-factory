@@ -102,4 +102,17 @@ export interface ReviewThreadResolveStore {
     reason: "rejected" | "rate_limited" | "unknown_outcome",
     at: Date,
   ): void;
+
+  /**
+   * 作業項目の、再レビューの実行ごとの、解決の記録を返す。画面と CLI が、結果を出すために使う。
+   *
+   * 解決の記録を持つ再レビューの実行だけを返す。並びは、前のレビューの報告の中での、指摘の位置の順にする。
+   * 行に正しくない値があれば、行の ID を付けた例外を投げる。
+   *
+   * @param workItemId 作業項目の ID。
+   * @returns 実行の ID から、解決の記録の並びへの写し。
+   */
+  listByWorkItem(
+    workItemId: string,
+  ): ReadonlyMap<string, readonly ThreadResolve[]>;
 }
