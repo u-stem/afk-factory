@@ -49,7 +49,10 @@ export const AUDIT_PROPOSAL_NEW_WORD = "新規";
 export const AUDIT_PROPOSAL_NONE_WORD = "なし";
 
 /** 改善の案の題の長さの上限(コードポイントの数)。 */
-export const AUDIT_PROPOSAL_TITLE_MAX = 60;
+export const AUDIT_PROPOSAL_TITLE_MAX = 40;
+
+/** 1つの監査が作れる、新しい案の数の上限。超えた分の指摘は、読めないものとして数える。案の一覧を、同じ題の連投などで埋められないようにするため。 */
+export const AUDIT_NEW_PROPOSALS_MAX = 3;
 
 /** 監査の指摘の、重さ。重い順。指摘の見出しの先頭の印(`AUDIT_SEVERITY_MARKS`)と、同じ並びで対応する。 */
 export const AUDIT_SEVERITIES = ["critical", "moderate", "minor"] as const;
@@ -127,6 +130,7 @@ export function attributionInstructions(): string[] {
     `直す所が「プロダクトのコード」だけのときは、「${AUDIT_PROPOSAL_NONE_WORD}」と書きます。`,
     `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NONE_WORD}`,
     "",
+    `「${AUDIT_PROPOSAL_NEW_WORD}」は、1つの監査で${AUDIT_NEW_PROPOSALS_MAX}件までです。超えた指摘の改善の案は、数えません。`,
     "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
     "新規の題は、この PR の名前や、ファイルの名前を入れず、ほかの PR にも通じる、ファクトリーの直し方として書いてください。",
     "語は、ここに書いたとおりに、書き換えずに書いてください。複数を選ばないでください。",
@@ -298,6 +302,7 @@ export function readAuditFindings(
 } {
   const sightings: AuditSighting[] = [];
   let unreadable = 0;
+  let created = 0;
   findings.forEach((finding, index) => {
     const severity = readSeverity(finding.title);
     const head = readHeadLines(finding.body);
@@ -317,6 +322,14 @@ export function readAuditFindings(
       return;
     }
     if (proposal === null) return;
+    // 新しい案は、1つの監査で `AUDIT_NEW_PROPOSALS_MAX` 件まで。同じ題の指摘も、1件と数えず、1つずつ数える。
+    if (proposal.kind === "new") {
+      if (created >= AUDIT_NEW_PROPOSALS_MAX) {
+        unreadable += 1;
+        return;
+      }
+      created += 1;
+    }
     sightings.push({
       index,
       severity,

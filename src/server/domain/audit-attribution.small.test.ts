@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   attributionInstructions,
   AUDIT_FIX_TARGETS,
+  AUDIT_NEW_PROPOSALS_MAX,
   AUDIT_PREVENTABLE_STAGES,
   AUDIT_PROPOSAL_LINE_LABEL,
   AUDIT_PROPOSAL_NEW_WORD,
@@ -61,8 +62,12 @@ describe("the words of the attribution", () => {
     expect(AUDIT_PROPOSAL_NONE_WORD).toBe("なし");
   });
 
-  test("limits the title of a proposal to 60 characters", () => {
-    expect(AUDIT_PROPOSAL_TITLE_MAX).toBe(60);
+  test("limits the title of a proposal to 40 characters", () => {
+    expect(AUDIT_PROPOSAL_TITLE_MAX).toBe(40);
+  });
+
+  test("limits the new proposals of an audit to 3", () => {
+    expect(AUDIT_NEW_PROPOSALS_MAX).toBe(3);
   });
 
   test("names the weights from the heaviest", () => {
@@ -97,7 +102,7 @@ describe("attributionInstructions", () => {
 
   test("tells when to write a new proposal, with the limit of its length", () => {
     expect(lines).toContain(
-      "同じ問題を直す案が、まだないときは、「新規」に続けて、ファクトリーの直し方を1行で、60字まで書きます。",
+      "同じ問題を直す案が、まだないときは、「新規」に続けて、ファクトリーの直し方を1行で、40字まで書きます。",
     );
   });
 
@@ -193,14 +198,14 @@ describe("normalizeProposalTitle", () => {
     expect(normalizeProposalTitle("a\n\n  b\tc")).toBe("a b c");
   });
 
-  test("cuts the title to 60 characters", () => {
+  test("cuts the title to 40 characters", () => {
     expect(
       Array.from(normalizeProposalTitle("あ".repeat(100)) ?? ""),
-    ).toHaveLength(60);
+    ).toHaveLength(40);
   });
 
   test("does not leave a space at the cut", () => {
-    expect(normalizeProposalTitle(`${"a".repeat(59)} b`)).toBe("a".repeat(59));
+    expect(normalizeProposalTitle(`${"a".repeat(39)} b`)).toBe("a".repeat(39));
   });
 
   test("returns nothing for an empty title", () => {
@@ -442,11 +447,57 @@ describe("readAuditFindings", () => {
 
   test("reads only the first eight findings", () => {
     const nine = Array.from({ length: 9 }, () =>
-      finding([...LINES, "改善の案: 新規: 検証を足す"]),
+      finding([...LINES, "改善の案: #3"]),
     );
 
     const result = readAuditFindings(nine, KNOWN);
 
     expect([result.sightings.length, result.unreadable]).toEqual([8, 1]);
+  });
+
+  test("reads the first three new proposals of an audit", () => {
+    const four = Array.from({ length: 4 }, (_, index) =>
+      finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+    );
+
+    expect(readAuditFindings(four, KNOWN).sightings).toHaveLength(3);
+  });
+
+  test("counts a fourth new proposal as unreadable", () => {
+    const four = Array.from({ length: 4 }, (_, index) =>
+      finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+    );
+
+    expect(readAuditFindings(four, KNOWN).unreadable).toBe(1);
+  });
+
+  test("does not count a finding of an existing proposal against the limit of the new proposals", () => {
+    const findings = [
+      ...Array.from({ length: 3 }, (_, index) =>
+        finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+      ),
+      finding([...LINES, "改善の案: #3"]),
+    ];
+
+    expect(readAuditFindings(findings, KNOWN).sightings).toHaveLength(4);
+  });
+
+  test("counts a new proposal of the same title once for each finding against the limit", () => {
+    const four = Array.from({ length: 4 }, () =>
+      finding([...LINES, "改善の案: 新規: 同じ案"]),
+    );
+
+    expect(readAuditFindings(four, KNOWN).unreadable).toBe(1);
+  });
+
+  test("does not count a finding that is none against the limit of the new proposals", () => {
+    const findings = [
+      finding([...LINES, "改善の案: なし"]),
+      ...Array.from({ length: 3 }, (_, index) =>
+        finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+      ),
+    ];
+
+    expect(readAuditFindings(findings, KNOWN).unreadable).toBe(0);
   });
 });

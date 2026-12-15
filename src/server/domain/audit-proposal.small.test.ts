@@ -75,6 +75,28 @@ describe("compareProposals", () => {
     ).toEqual([2, 1]);
   });
 
+  test("puts an accepted proposal before one that was seen more often", () => {
+    expect(
+      [
+        known({ number: 1, count: 9 }),
+        known({ number: 2, count: 1, treatment: "accepted" }),
+      ]
+        .sort(compareProposals)
+        .map((proposal) => proposal.number),
+    ).toEqual([2, 1]);
+  });
+
+  test("puts the accepted proposal seen more often first among accepted ones", () => {
+    expect(
+      [
+        known({ number: 1, count: 1, treatment: "accepted" }),
+        known({ number: 2, count: 3, treatment: "accepted" }),
+      ]
+        .sort(compareProposals)
+        .map((proposal) => proposal.number),
+    ).toEqual([2, 1]);
+  });
+
   test("puts the newer proposal first when the counts are equal", () => {
     expect(
       [
@@ -107,8 +129,8 @@ describe("compareProposals", () => {
 });
 
 describe("selectProposalsForPrompt", () => {
-  test("limits the proposals to 30", () => {
-    expect(AUDIT_PROPOSALS_PROMPT_MAX).toBe(30);
+  test("limits the proposals to 15", () => {
+    expect(AUDIT_PROPOSALS_PROMPT_MAX).toBe(15);
   });
 
   test("leaves out the proposals that were dismissed", () => {
@@ -121,7 +143,7 @@ describe("selectProposalsForPrompt", () => {
     ).toEqual([2, 3]);
   });
 
-  test("keeps the first 30 in the order of the count", () => {
+  test("keeps the first 15 in the order of the count", () => {
     const proposals = Array.from({ length: 35 }, (_, index) =>
       known({ number: index + 1, count: index + 1 }),
     );
@@ -129,12 +151,12 @@ describe("selectProposalsForPrompt", () => {
     expect(selectProposalsForPrompt(proposals).shown[0]?.number).toBe(35);
   });
 
-  test("shows 30 of 35", () => {
+  test("shows 15 of 35", () => {
     const proposals = Array.from({ length: 35 }, (_, index) =>
       known({ number: index + 1 }),
     );
 
-    expect(selectProposalsForPrompt(proposals).shown).toHaveLength(30);
+    expect(selectProposalsForPrompt(proposals).shown).toHaveLength(15);
   });
 
   test("counts the proposals it left out", () => {
@@ -142,7 +164,7 @@ describe("selectProposalsForPrompt", () => {
       known({ number: index + 1 }),
     );
 
-    expect(selectProposalsForPrompt(proposals).omitted).toBe(5);
+    expect(selectProposalsForPrompt(proposals).omitted).toBe(20);
   });
 
   test("does not count a dismissed proposal as left out", () => {

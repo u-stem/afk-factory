@@ -35,7 +35,7 @@ export function isAuditProposalTreatment(
 }
 
 /** 監査の頼みの文に載せる、いまある改善の案の数の上限。 */
-export const AUDIT_PROPOSALS_PROMPT_MAX = 30;
+export const AUDIT_PROPOSALS_PROMPT_MAX = 15;
 
 /** 改善の案1つの、全期間の数え方。頼みの文に載せる案を選ぶのに使う。 */
 export type KnownAuditProposal = {
@@ -59,8 +59,15 @@ function recency(proposal: KnownAuditProposal): number {
   return (proposal.lastSeenAt ?? proposal.createdAt).getTime();
 }
 
+// 対応すると決めた案は、1。ほかは 0。
+function accepted(proposal: KnownAuditProposal): number {
+  return proposal.treatment === "accepted" ? 1 : 0;
+}
+
 /**
- * 案を並べる比較。回数の多い順、同じなら新しい順、同じなら番号の小さい順。
+ * 案を並べる比較。扱いが `accepted` の案が先、次に回数の多い順、同じなら新しい順、同じなら番号の小さい順。
+ *
+ * 対応すると決めた案は、回数が少なくても、監査のエージェントに見えるようにするため。
  *
  * @param a 比べる案。
  * @param b 比べる案。
@@ -69,7 +76,12 @@ export function compareProposals(
   a: KnownAuditProposal,
   b: KnownAuditProposal,
 ): number {
-  return b.count - a.count || recency(b) - recency(a) || a.number - b.number;
+  return (
+    accepted(b) - accepted(a) ||
+    b.count - a.count ||
+    recency(b) - recency(a) ||
+    a.number - b.number
+  );
 }
 
 /**
