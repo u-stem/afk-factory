@@ -22,7 +22,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to keep the summary short only when the work is complete as asked", () => {
     expect(instructions).toContain(
-      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分もないときだけ、要約を 1〜2 文にしてください。",
+      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分も、既存のテストを変えたことも、消したことも、飛ばしたこともないときだけ、要約を 1〜2 文にしてください。",
     );
   });
 
@@ -47,6 +47,36 @@ describe("the instructions of the factory stage", () => {
   test("tell the agent not to write a closing word before a reference", () => {
     expect(instructions).toContain(
       "- コミットのメッセージ、PR のタイトル、PR の本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
+    );
+  });
+
+  test("tell the agent not to change the expectations of existing tests only to pass the checks", () => {
+    expect(instructions).toContain(
+      "- 検証を通すためだけに、既存のテストの期待値を変えたり、テストを弱めたり、飛ばしたりしないでください。",
+    );
+  });
+
+  test("tell the agent not to add code that recognises the inputs of a test", () => {
+    expect(instructions).toContain(
+      "- 検証を通すためだけに、テストの入力を見分けて結果を変える特殊な処理を、テスト以外のコードに足さないでください。",
+    );
+  });
+
+  test("tell the agent to ask in the last message when it thinks a test is wrong", () => {
+    expect(instructions).toContain(
+      "- テストのほうが間違っていると思うときは、推測で書き換えず、人の判断がないと進められないときとして、最後のメッセージに問いとして書いて終えてください。",
+    );
+  });
+
+  test("tell the agent that it may change a test when the asked behaviour changed", () => {
+    expect(instructions).toContain(
+      "- 頼まれた振る舞いが変わったために、既存のテストを変える必要があるときは、変えてかまいません。",
+    );
+  });
+
+  test("tell the agent to name the changed tests and the reason in the last message", () => {
+    expect(instructions).toContain(
+      "- 既存のテストを変えたり、消したり、飛ばしたりしたときは、最後のメッセージに、どのテストを、なぜ変えたかを書いてください。",
     );
   });
 });
