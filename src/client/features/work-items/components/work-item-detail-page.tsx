@@ -1649,7 +1649,11 @@ function WorkItemDetailView({
                 shownStopId={
                   shownInputRequest(item.status, item.inputRequest)?.id ?? null
                 }
-                gatedRunId={gate?.run.id ?? null}
+                gate={
+                  gate === undefined
+                    ? null
+                    : { runId: gate.run.id, document: gate.document }
+                }
                 now={now}
               />
             </>

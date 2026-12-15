@@ -121,24 +121,57 @@ describe("gateOf", () => {
 describe("recordedDocumentsOf", () => {
   test("lists the requirements before the design", () => {
     expect(
-      recordedDocumentsOf({ requirements: REQUIREMENTS, design: DESIGN }).map(
-        (recorded) => recorded.document,
-      ),
+      recordedDocumentsOf({
+        id: "run-1",
+        requirements: REQUIREMENTS,
+        design: DESIGN,
+      }).map((recorded) => recorded.document),
     ).toEqual(["requirements", "design"]);
   });
 
   test("leaves out a document that the run did not record", () => {
     expect(
-      recordedDocumentsOf({ requirements: null, design: DESIGN }).map(
-        (recorded) => recorded.document,
-      ),
+      recordedDocumentsOf({
+        id: "run-1",
+        requirements: null,
+        design: DESIGN,
+      }).map((recorded) => recorded.document),
     ).toEqual(["design"]);
   });
 
+  describe("while a section shows a document of the run", () => {
+    const BOTH = { id: "run-1", requirements: REQUIREMENTS, design: DESIGN };
+
+    test("leaves out only the document that the section shows", () => {
+      expect(
+        recordedDocumentsOf(BOTH, { runId: "run-1", document: "design" }).map(
+          (recorded) => recorded.document,
+        ),
+      ).toEqual(["requirements"]);
+    });
+
+    test("keeps the document that the section does not show", () => {
+      expect(
+        recordedDocumentsOf(BOTH, {
+          runId: "run-1",
+          document: "requirements",
+        }).map((recorded) => recorded.document),
+      ).toEqual(["design"]);
+    });
+
+    test("keeps both documents of a run that the section does not show", () => {
+      expect(
+        recordedDocumentsOf(BOTH, { runId: "run-2", document: "design" }).map(
+          (recorded) => recorded.document,
+        ),
+      ).toEqual(["requirements", "design"]);
+    });
+  });
+
   test("lists nothing for a run without documents", () => {
-    expect(recordedDocumentsOf({ requirements: null, design: null })).toEqual(
-      [],
-    );
+    expect(
+      recordedDocumentsOf({ id: "run-1", requirements: null, design: null }),
+    ).toEqual([]);
   });
 });
 
