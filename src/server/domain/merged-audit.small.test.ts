@@ -830,7 +830,19 @@ describe("mergedAuditText: the purpose and the attribution", () => {
 
   test("keeps the instruction about the conclusion", () => {
     expect(text().description).toContain(
-      "- 「問題なし」。見た範囲を、結論と調べた範囲に書く",
+      "- 「問題なし」。見た範囲を、調べた範囲に書く",
+    );
+  });
+
+  test("asks to write no finding when there is no problem", () => {
+    expect(text().description).toContain(
+      "「問題なし」のときは、調査内容を1件も書かないでください。",
+    );
+  });
+
+  test("tells that a finding sends the report to a person", () => {
+    expect(text().description).toContain(
+      "調査内容が1件でもあると、人の確認に回ります。",
     );
   });
 });

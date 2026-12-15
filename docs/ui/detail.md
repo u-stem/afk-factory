@@ -283,9 +283,13 @@
   - 例外として、理由を伝える帯を出すことがある
     - 完了は、変更不要で完了にしたとき
     - 中止は、ファクトリーが中止にしたとき
-- 完了の項目は、変更不要で完了にしたときと、レビューの元の PR が終わったときだけ、帯を出す
+- 完了の項目は、次のときだけ、帯を出す
+  - 変更不要で完了にしたとき
+  - レビューの元の PR が終わったとき
+  - 「問題なし」の監査を、ファクトリーが完了にしたとき
   - 入力待ちの「変更不要で完了にする」で、完了にした項目である
   - 文は「変更不要として完了にしました。」である
+  - 「問題なし」で、ファクトリーが完了にした監査は、「問題なしだったので、ファクトリーが完了にしました。」である
   - レビューの元の PR がマージされて、ファクトリーが完了にした項目は、「PR がマージされたので完了にしました。」である
   - レビューの元の PR がマージされずに閉じられて、完了にした項目は、「PR が閉じられたので完了にしました。」である
   - 元が GitHub の Issue なら、元の Issue の扱いを言う2文目を添える
@@ -302,6 +306,7 @@
     - `NO_CHANGE_DONE_TEXT`
     - `PR_MERGED_DONE_TEXT`、`PR_CLOSED_DONE_TEXT`
     - `REVIEW_CLEAN_DONE_TEXT`
+    - `AUDIT_CLEAN_DONE_TEXT`
     - `ISSUE_CLOSING_TEXT`、`ISSUE_CLOSED_TEXT`
     - `ISSUE_LEFT_OPEN_TEXT`、`ISSUE_NOT_CLOSED_TEXT`
     - `doneReasonText`
@@ -310,6 +315,10 @@
     - レビューの項目は、`pr_merged` と `pr_closed` でも決める（[pipeline.md](../factory/pipeline.md) の「PR が閉じられたとき」）
     - レビューの項目は、`review_clean` でも決める（[pipeline.md](../factory/pipeline.md) の「指摘がなかったレビューの完了」）
       - 文は「指摘がなかったので完了にしました。」である
+    - 監査の項目は、`audit_clean` でも決める（[pipeline.md](../factory/pipeline.md) の「問題なしの監査の完了」）
+      - 文は「問題なしだったので、ファクトリーが完了にしました。」である
+      - 人が完了にしたのではないと、読めるようにするためである
+      - 人が完了にした監査（`confirmed`）には、出さない
   - 元の Issue の扱いは、詳細の API の `issueClose` が返す
     - 値は `keep_open`、`pending`、`closed`、`failed` である（[pipeline.md](../factory/pipeline.md) の「元の Issue を閉じる」）
     - 元が Issue でない項目は、null で、2文目を出さない

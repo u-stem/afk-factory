@@ -11,6 +11,7 @@
  * 仕組みと使い方は docs/development/ui-check.md にある。
  */
 
+import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -610,10 +611,24 @@ try {
     url = (await startServer(env)).url;
     return url;
   };
+  // 項目の追加元を `audit` に書き換える。画面と API の入口は、追加元を `audit` にできないので、見本の DB を直に書く。
+  const databasePath = env.DATABASE_PATH;
+  if (databasePath === undefined) throw new Error("DATABASE_PATH is not set");
+  const markAsAudit = (workItemId: string) => {
+    const database = new Database(databasePath);
+    try {
+      database.run("PRAGMA busy_timeout = 5000");
+      database.run("UPDATE work_items SET source = 'audit' WHERE id = ?", [
+        workItemId,
+      ]);
+    } finally {
+      database.close();
+    }
+  };
   if (serveMode !== undefined) {
     // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
     // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
-    const result = await seedAndRun({ url, fakes, restart });
+    const result = await seedAndRun({ url, fakes, restart, markAsAudit });
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
     }
@@ -638,7 +653,7 @@ try {
     for (const scenario of scenarios) {
       current = scenarioName(scenario);
       if (scenario.data !== "empty" && seeded === undefined) {
-        const result = await seedAndRun({ url, fakes, restart });
+        const result = await seedAndRun({ url, fakes, restart, markAsAudit });
         url = result.url;
         seeded = result.ids;
         startRevision = result.startRevision;

@@ -394,6 +394,39 @@ const AUDIT_REPORT: FixtureReport = {
 };
 
 /**
+ * 「問題なし」の監査の見本の項目。本物の足す回は、1日に1件しか足さないので、流し方(`flow.ts`)が、ふつうの調査の項目の追加元を `audit` にして足す。
+ * 題は、サーバーの `mergedAuditText` が付ける題と同じ形である。説明は、見本では読まれないので、短い。
+ */
+export const AUDIT_CLEAN_ITEM = {
+  title: `${AUDIT_TITLE_PREFIX}acme/store-web#31`,
+  description: [
+    "## 知りたいこと",
+    "",
+    "ファクトリーが作ってマージされた PR を、後から見直す。",
+  ].join("\n"),
+} as const;
+
+/**
+ * 「問題なし」の監査の見本の報告。結論が「問題なし」で始まり、確信度は高、調査内容は0件で、見た範囲は調べた範囲に書く。
+ * サーバーは、この報告を、確認待ちを通さずに完了にする(`isCleanAudit`)。
+ */
+const AUDIT_CLEAN_REPORT: FixtureReport = {
+  overview:
+    "マージされた PR の差分を、元の作業項目の頼みと照らして読みました。カートの合計の計算と、その単体テストを中心に見ています。",
+  conclusion:
+    "問題なし。差分は頼みのとおりで、テストも弱められていません。レビューが見送った指摘も、妥当でした。",
+  confidence: "high",
+  confidenceReason: "差分とテストを読み、テストを動かして確かめた。",
+  findings: [],
+  scope: [
+    "マージのコミットの差分を読んだ",
+    "`src/cart/` の単体テストを動かした",
+  ],
+  unverified: [],
+  nextSteps: [],
+};
+
+/**
  * 項目の題から、偽の claude が返す調査の報告を決める。
  *
  * @param title 作業項目の題。分からなければ null。
@@ -402,6 +435,9 @@ const AUDIT_REPORT: FixtureReport = {
 export function investigationOutputFor(
   title: string | null,
 ): InvestigationOutput {
+  if (title === AUDIT_CLEAN_ITEM.title) {
+    return { kind: "structured", report: AUDIT_CLEAN_REPORT };
+  }
   if (title?.startsWith(AUDIT_TITLE_PREFIX) === true) {
     return { kind: "structured", report: AUDIT_REPORT };
   }

@@ -1048,8 +1048,9 @@ describe("renderDetail", () => {
     ["pr_merged", "PR がマージされたので完了にしました。"],
     ["pr_closed", "PR が閉じられたので完了にしました。"],
     ["review_clean", "指摘がなかったので完了にしました。"],
+    ["audit_clean", "問題なしだったので、ファクトリーが完了にしました。"],
   ] as const)(
-    "tells why the factory finished a review item (%s)",
+    "tells why the factory finished an item (%s)",
     (doneReason, text) => {
       const item = detail({ status: "done", doneReason });
 
