@@ -572,6 +572,32 @@ describe("createGetWorkItem", () => {
     expect(getWorkItem("id-1")?.doneReason).toBe("audit_clean");
   });
 
+  test("gives the reason of an audit that the factory finished after recording its findings", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done", kind: "investigation", source: "audit" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { lastReason: "audit_recorded" },
+    );
+
+    expect(getWorkItem("id-1")?.doneReason).toBe("audit_recorded");
+  });
+
+  test("gives no reason for an item that is not an audit even with the reason of a recorded audit", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, status: "done", kind: "investigation", source: "ui" },
+      undefined,
+      "failed",
+      undefined,
+      [],
+      { lastReason: "audit_recorded" },
+    );
+
+    expect(getWorkItem("id-1")?.doneReason).toBeNull();
+  });
+
   test("gives no reason for an item that is not an audit even with the reason of an audit", () => {
     const getWorkItem = setUp(
       { ...ITEM, status: "done", kind: "investigation", source: "ui" },

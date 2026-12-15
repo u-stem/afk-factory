@@ -1,3 +1,4 @@
+import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 
@@ -6,6 +7,12 @@ export const AUDIT_VERDICT_CLEAN = "問題なし";
 
 /** 監査の結論が、指摘があるときに始まる語。 */
 export const AUDIT_VERDICT_FOUND = "指摘あり";
+
+/**
+ * 監査の指摘の「直す所」の語のうち、ファクトリーの側だけを直すもの。
+ * 「ファクトリーの側だけの監査」の判定(`isFactoryOnlyAudit`)と、頼みの文の語の一覧(`AUDIT_FIX_TARGETS`)の、唯一の元である。
+ */
+export const AUDIT_FIX_TARGET_FACTORY = "ファクトリーの仕組み";
 
 /** 監査の指摘の見出しの先頭に書かせる、重さの印。重い順。 */
 export const AUDIT_SEVERITY_MARKS = ["【重大】", "【中】", "【軽微】"] as const;
@@ -45,6 +52,12 @@ function squeezed(text: string): string {
   return stripInvisibleCharacters(text.normalize("NFKC")).replace(/\s+/gu, "");
 }
 
+// 報告の形が、自動で完了にする判定に使えるか。省いた分がなく、確信度が高か中であること。
+function isTrustedForm(report: InvestigationReport): boolean {
+  if (report.unstructured || report.truncated) return false;
+  return report.confidence === "high" || report.confidence === "medium";
+}
+
 /**
  * 監査の報告が、「問題なし」かを答える。真なら、人の確認を待たずに完了にしてよい。
  *
@@ -54,14 +67,41 @@ function squeezed(text: string): string {
  * @param report 調査の報告。
  */
 export function isCleanAudit(report: InvestigationReport): boolean {
-  if (report.unstructured || report.truncated) return false;
+  if (!isTrustedForm(report)) return false;
   if (report.findings.length > 0) return false;
-  if (report.confidence !== "high" && report.confidence !== "medium") {
-    return false;
-  }
   if (!startsWithCleanVerdict(report.conclusion)) return false;
   const conclusion = squeezed(report.conclusion);
   return ![...AUDIT_FINDING_WORDS, ...AUDIT_CONTRAST_WORDS].some((word) =>
     conclusion.includes(word),
+  );
+}
+
+/**
+ * 監査の報告が、ファクトリーの側の指摘だけで、すべてが改善の案に結び付いたかを答える。真なら、人の確認を待たずに完了にしてよい。
+ *
+ * 条件の SSOT は、`docs/factory/pipeline.md` の「ファクトリー側だけの監査の完了」である。
+ * 「直す所」はエージェントが書いた語なので、重大な指摘は、語を信じず、人が読む。
+ * 結論の文は読まない。指摘の形と、案への結び付きだけで決める。
+ * 1つでも外れれば、人が読む。
+ *
+ * @param report 調査の報告。
+ * @param reading 報告の指摘から読んだ、案に結び付いた指摘(`sightings`)と、読めなかった指摘の数(`unreadable`)。`readAuditFindings` の結果である。
+ */
+export function isFactoryOnlyAudit(
+  report: InvestigationReport,
+  reading: {
+    readonly sightings: readonly Pick<AuditSighting, "severity" | "target">[];
+    readonly unreadable: number;
+  },
+): boolean {
+  if (!isTrustedForm(report)) return false;
+  if (report.findings.length === 0) return false;
+  if (reading.unreadable > 0) return false;
+  // 「なし」の指摘と、新しい案の上限を超えた指摘は、案に結び付かない。結び付いた数が、指摘の数に届かない。
+  if (reading.sightings.length !== report.findings.length) return false;
+  return reading.sightings.every(
+    (sighting) =>
+      sighting.target === AUDIT_FIX_TARGET_FACTORY &&
+      sighting.severity !== "critical",
   );
 }

@@ -7,6 +7,8 @@ import {
   AUDIT_CLEAN_RESULT_PATH,
   AUDIT_CLEAN_RUNS_PATH,
   AUDIT_ITEM_PATH,
+  AUDIT_RECORDED_RESULT_PATH,
+  AUDIT_RECORDED_RUNS_PATH,
   AUDIT_RESULT_PATH,
   AWAITING_INPUT_LOG_PATH,
   AWAITING_INPUT_RUNS_PATH,
@@ -120,6 +122,7 @@ const IDS = {
   improvementItem: "0190-improvement",
   auditItem: "0190-audit",
   auditCleanItem: "0190-audit-clean",
+  auditRecordedItem: "0190-audit-recorded",
   issueItem: "0190-issue",
   issueUndecidedItem: "0190-issue-undecided",
   issueClosedItem: "0190-issue-closed",
@@ -153,8 +156,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 602 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(602);
+  test("takes 610 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(610);
   });
 
   test("never takes the same shot twice", () => {
@@ -250,6 +253,8 @@ describe("buildScenarios", () => {
     AUDIT_RESULT_PATH,
     AUDIT_CLEAN_RUNS_PATH,
     AUDIT_CLEAN_RESULT_PATH,
+    AUDIT_RECORDED_RUNS_PATH,
+    AUDIT_RECORDED_RESULT_PATH,
     ISSUE_ITEM_PATH,
     ISSUE_UNDECIDED_ITEM_PATH,
     ISSUE_CLOSED_RUNS_PATH,
@@ -519,7 +524,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(588);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(596);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -571,6 +576,8 @@ describe("resolvePath", () => {
     [AUDIT_RESULT_PATH, "/items/0190-audit/result"],
     [AUDIT_CLEAN_RUNS_PATH, "/items/0190-audit-clean/runs"],
     [AUDIT_CLEAN_RESULT_PATH, "/items/0190-audit-clean/result"],
+    [AUDIT_RECORDED_RUNS_PATH, "/items/0190-audit-recorded/runs"],
+    [AUDIT_RECORDED_RESULT_PATH, "/items/0190-audit-recorded/result"],
     [ISSUE_ITEM_PATH, "/items/0190-issue"],
     [ISSUE_UNDECIDED_ITEM_PATH, "/items/0190-issue-undecided"],
     [ISSUE_CLOSED_RUNS_PATH, "/items/0190-issue-closed/runs"],

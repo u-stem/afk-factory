@@ -115,19 +115,23 @@ function report(
   id: string,
   sightings: readonly AuditSighting[],
   at: Date = T2,
-  to: "reported" | "done" = "reported",
+  to: "reported" | "done" | "recorded" = "reported",
   unreadable = 0,
 ) {
   const change = {
     at,
     actor: "factory" as const,
-    reason: to === "done" ? ("audit_clean" as const) : ("reported" as const),
+    reason: {
+      reported: "reported" as const,
+      done: "audit_clean" as const,
+      recorded: "audit_recorded" as const,
+    }[to],
     runId: null,
     auditSightings: sightings,
     auditUnreadable: unreadable,
   };
-  if (to === "done") items().finish(id, "todo", "done", change);
-  else items().setStatus(id, "todo", "reported", change);
+  if (to === "reported") items().setStatus(id, "todo", "reported", change);
+  else items().finish(id, "todo", "done", change);
 }
 
 function sightingRows() {
@@ -730,6 +734,18 @@ describe("read: the audits of the period", () => {
   test("counts an audit that waits for the review of a human as found", () => {
     addAudit("a1");
     report("a1", [sighting()]);
+
+    expect(store().read(ALL).audits).toEqual({
+      total: 1,
+      clean: 0,
+      found: 1,
+      unreadable: 0,
+    });
+  });
+
+  test("counts an audit that the factory finished after recording its findings as found", () => {
+    addAudit("a1");
+    report("a1", [sighting()], T2, "recorded");
 
     expect(store().read(ALL).audits).toEqual({
       total: 1,

@@ -1,4 +1,7 @@
-import { AUDIT_SEVERITY_MARKS } from "@/server/domain/audit-verdict";
+import {
+  AUDIT_FIX_TARGET_FACTORY,
+  AUDIT_SEVERITY_MARKS,
+} from "@/server/domain/audit-verdict";
 import {
   stripHiddenHtml,
   stripInvisibleCharacters,
@@ -27,7 +30,7 @@ export const AUDIT_PREVENTABLE_STAGES = [
 
 /** 監査の指摘が答える、「直す所」の語の一覧。監査の頼みの文は、この一覧から作る。 */
 export const AUDIT_FIX_TARGETS = [
-  "ファクトリーの仕組み",
+  AUDIT_FIX_TARGET_FACTORY,
   "プロダクトのコード",
   "両方",
 ] as const;

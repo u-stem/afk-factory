@@ -10,6 +10,7 @@ import {
 } from "./gate-document-fixtures";
 import {
   AUDIT_CLEAN_ITEM,
+  AUDIT_RECORDED_ITEM,
   INVESTIGATION_ITEMS,
 } from "./investigation-fixtures";
 import { BLOG_EXTENSION, FIRST_EXTENSION, STORE_ORIGINS } from "./origins";
@@ -303,6 +304,8 @@ export const ISSUE_STOP_ITEMS = {
  *   `investigation` は決まった形の報告、`investigationPlain` は決まった形で書けず平文だけの報告。どちらも確認待ちのまま残る。
  *   `investigationDone` は、決まった形の報告を、項目の完了にする(人が結果を読んだ後の画面を撮る)
  * - `auditClean`: 調査の項目。流し方が、本物の足す回の後に、追加元を `audit` に書き換えて足す。「問題なし」の報告を返し、確認待ちを通らずに完了になる(知らせの帯の完了の理由を撮る)
+ * - `auditRecorded`: 調査の項目。`auditClean` と同じく、流し方が、追加元を `audit` に書き換えて足す。ファクトリー側の指摘を1件だけ返し、改善の案に記録して、確認待ちを通らずに完了になる(知らせの帯の完了の理由を撮る)。
+ *   本物の監査が挙げた案(#2)と同じ題に寄せるので、本物の監査より後に着手させる
  * - `revised`: store-web で PR まで進み、3回続けて修正の依頼を出して、そのつど直して確認待ちに戻る。依頼のダイアログの、修正が続いているという添え書きを撮る
  * - `failedRevision`: store-web で PR まで進む。その後、origin のブランチの履歴を書き換え、修正の依頼を出すと、ブランチの食い違いで失敗する。確認待ちのまま残る
  * - `revision`: store-web で PR まで進む。最後に修正の依頼を出し、止められるまで動く `running` が枠を取っているので、並んだまま残る。
@@ -506,6 +509,13 @@ export const STORE_WORK_ITEMS = {
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: AUDIT_CLEAN_ITEM.description,
+  },
+  auditRecorded: {
+    title: AUDIT_RECORDED_ITEM.title,
+    kind: "investigation",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description: AUDIT_RECORDED_ITEM.description,
   },
   running: {
     title: "管理画面に、返品の受付の一覧を作る",
