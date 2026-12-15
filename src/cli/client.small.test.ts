@@ -345,6 +345,42 @@ describe("getAuditProposals", () => {
   });
 });
 
+describe("setAuditProposalTreatment", () => {
+  const ROUTE = "PATCH /api/audit-proposals/3";
+
+  test("returns ok on 204", async () => {
+    const { api } = clientFor({ [ROUTE]: noContent() });
+
+    expect(await api.setAuditProposalTreatment(3, "accepted")).toEqual({
+      kind: "ok",
+    });
+  });
+
+  test("sends the treatment", async () => {
+    const { api, calls } = clientFor({ [ROUTE]: noContent() });
+
+    await api.setAuditProposalTreatment(3, "dismissed");
+
+    expect(calls.at(-1)?.body).toEqual({ treatment: "dismissed" });
+  });
+
+  test("returns not found on 404", async () => {
+    const { api } = clientFor({ [ROUTE]: json({ error: "Not Found" }, 404) });
+
+    expect(await api.setAuditProposalTreatment(3, "open")).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  test("fails on an unexpected status", async () => {
+    const { api } = clientFor({ [ROUTE]: json({}, 500) });
+
+    expect(
+      (await errorOf(api.setAuditProposalTreatment(3, "open"))).message,
+    ).toContain("HTTP 500");
+  });
+});
+
 describe("listSettingChanges", () => {
   test("returns the history that the server answers", async () => {
     const history = settingChanges();

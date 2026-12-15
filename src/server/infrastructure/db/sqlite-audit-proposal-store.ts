@@ -199,6 +199,7 @@ export function createSqliteAuditProposalStore(
           title: auditProposals.title,
           stage: auditProposals.stage,
           treatment: auditProposals.treatment,
+          treatmentChangedAt: auditProposals.treatmentChangedAt,
           workItemId: auditProposalSightings.workItemId,
           workItemNumber: workItems.number,
           repository: runs.repository,
@@ -248,6 +249,7 @@ export function createSqliteAuditProposalStore(
               stage: row.stage,
               treatment: row.treatment,
             }),
+            treatmentChangedAt: row.treatmentChangedAt,
             workItemId: row.workItemId,
             workItemNumber: row.workItemNumber,
             pullRequest:
@@ -268,6 +270,21 @@ export function createSqliteAuditProposalStore(
         },
         rows,
       };
+    },
+
+    setTreatment({ number, treatment, at }) {
+      const current = db
+        .select({ treatment: auditProposals.treatment })
+        .from(auditProposals)
+        .where(eq(auditProposals.number, number))
+        .get();
+      if (current === undefined) return false;
+      if (current.treatment === treatment) return true;
+      db.update(auditProposals)
+        .set({ treatment, treatmentChangedAt: at })
+        .where(eq(auditProposals.number, number))
+        .run();
+      return true;
     },
   };
 }

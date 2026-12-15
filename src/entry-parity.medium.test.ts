@@ -53,6 +53,8 @@ const REASONS = {
     "The work log is text that agents and repositories wrote, and it can hold secret values the agent read. No MCP entry hands such text to another agent, and an agent with a shell can run the CLI.",
   human_confirmation:
     "Confirming the result of an investigation is the user's own check. An agent that could confirm would clear the cap of unread results (5) by itself, and the user would never read them.",
+  human_audit_decision:
+    "Whether to act on a proposal that the audit raised, or to let it go, is the user's own judgement. An agent that could decide would accept its own proposals, which then lead the next audit, or dismiss the ones that point at its own faults, and the user would never read them.",
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   settings_history:
@@ -189,6 +191,11 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /repeated-failures": both("get_repeated_failures"),
   // 監査の改善の案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
   "GET /audit-proposals": { cli: true, mcp: "audit_proposals" },
+  // 監査の改善の案の扱いを選ぶ。人の判断なので、CLI は画面と同じ立場で出し、MCP の入口には出さない。
+  "PATCH /audit-proposals/:number": {
+    cli: true,
+    mcp: "human_audit_decision",
+  },
   // 設定の履歴。読むだけだが、MCP の入口が見せない設定の値(レビューの投稿、金額と時間の上限など)を含むので、CLI にだけ出す。
   "GET /setting-changes": { cli: true, mcp: "settings_history" },
   // 設定のうち、CLI が送るのは `autoRun` だけで、MCP の入口は止める(`stop_auto_run`)だけである。
@@ -233,6 +240,7 @@ const API_USE_CASES: ApiUseCases = {
   getMetricsSeries: unused,
   getRepeatedFailures: unused,
   getAuditProposals: unused,
+  setAuditProposalTreatment: unused,
   listSettingChanges: unused,
   updateFactorySettings: unused,
   listRuns: unused,
@@ -314,6 +322,9 @@ async function mcpTools(): Promise<Set<string>> {
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 
+// 改善の案の番号。送った要求のパスから、ルートの `:number` に戻すのに使う。
+const PROPOSAL_NUMBER = 3;
+
 // `act` が取る操作は、すべて呼ぶ。操作を足すと、型の検査がここの不足を知らせる。
 const ACTS: Readonly<Record<ItemAction, (api: AfkApi) => Promise<unknown>>> = {
   retry: (api) => api.act("retry", ID),
@@ -382,6 +393,8 @@ const CALLS: Readonly<{
     api.getRepeatedFailures({ since: undefined, until: undefined }),
   getAuditProposals: (api) =>
     api.getAuditProposals({ since: undefined, until: undefined }),
+  setAuditProposalTreatment: (api) =>
+    api.setAuditProposalTreatment(PROPOSAL_NUMBER, "accepted"),
   listSettingChanges: (api) =>
     api.listSettingChanges({ since: undefined, until: undefined, limit: 50 }),
   setAutoRun: (api) => api.setAutoRun(true),
@@ -398,7 +411,17 @@ async function afkApiRequests(): Promise<Set<string>> {
   const transport: Transport = async (input, init) => {
     const request = new Request(input, init);
     const { pathname } = new URL(request.url);
-    seen.add(routeKey(request.method, pathname.replaceAll(ID, ":id")));
+    seen.add(
+      routeKey(
+        request.method,
+        pathname
+          .replaceAll(ID, ":id")
+          .replace(
+            `/audit-proposals/${PROPOSAL_NUMBER}`,
+            "/audit-proposals/:number",
+          ),
+      ),
+    );
     return new Response(null, { status: 500 });
   };
   const api = createClient("http://127.0.0.1:23500", transport, {

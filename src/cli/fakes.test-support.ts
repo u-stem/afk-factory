@@ -788,12 +788,14 @@ export function auditProposals(
         title: "レビューに差分を渡す",
         stage: "レビュー",
         treatment: "open",
+        treatmentChangedAt: null,
         count: 3,
         severity: "moderate",
         firstAt: "2026-12-01T01:00:00.000Z",
         lastAt: "2026-12-03T01:00:00.000Z",
         evidence: [
           {
+            workItemId: "0192ce07-0000-7000-8000-000000000041",
             workItemNumber: 41,
             pullRequest: "acme/web#7",
             severity: "moderate",
@@ -801,6 +803,7 @@ export function auditProposals(
             at: "2026-12-03T01:00:00.000Z",
           },
           {
+            workItemId: "0192ce07-0000-7000-8000-000000000038",
             workItemNumber: 38,
             pullRequest: null,
             severity: "minor",
@@ -814,12 +817,14 @@ export function auditProposals(
         title: "テストの期待値を書き換えさせない",
         stage: "検証",
         treatment: "accepted",
+        treatmentChangedAt: "2026-12-04T01:00:00.000Z",
         count: 1,
         severity: "critical",
         firstAt: "2026-12-02T01:00:00.000Z",
         lastAt: "2026-12-02T01:00:00.000Z",
         evidence: [
           {
+            workItemId: "0192ce07-0000-7000-8000-000000000040",
             workItemNumber: 40,
             pullRequest: "acme/api#12",
             severity: "critical",

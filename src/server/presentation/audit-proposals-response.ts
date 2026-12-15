@@ -15,11 +15,13 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
       title: proposal.title,
       stage: proposal.stage,
       treatment: proposal.treatment,
+      treatmentChangedAt: proposal.treatmentChangedAt?.toISOString() ?? null,
       count: proposal.count,
       severity: proposal.severity,
       firstAt: proposal.firstAt.toISOString(),
       lastAt: proposal.lastAt.toISOString(),
       evidence: proposal.evidence.map((line) => ({
+        workItemId: line.workItemId,
         workItemNumber: line.workItemNumber,
         pullRequest: line.pullRequest,
         severity: line.severity,

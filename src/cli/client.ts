@@ -25,6 +25,7 @@ import {
 import type {
   ApiFieldError,
   AuditProposals,
+  AuditProposalTreatment,
   CloseReason,
   Factory,
   FinishedList,
@@ -287,6 +288,11 @@ export type AfkApi = {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<AuditProposals>;
+  /** 監査の改善の案の扱いを変える。案の番号は、いまある案の番号である。今の扱いと同じでも成功する。ない番号は `not_found`。 */
+  readonly setAuditProposalTreatment: (
+    number: number,
+    treatment: AuditProposalTreatment,
+  ) => Promise<{ readonly kind: "ok" } | { readonly kind: "not_found" }>;
   /** 設定の履歴。新しい順に、上限の件数まで。日付の決まりは `getMetrics` と同じで、件数の範囲は、呼ぶ側が確かめる。 */
   readonly listSettingChanges: (query: {
     readonly since: string | undefined;
@@ -934,6 +940,20 @@ export function createClient(
       if (response.status === 200) {
         return readJson(() => response.json(), status);
       }
+      throw unexpected(status, base);
+    },
+    async setAuditProposalTreatment(number, treatment) {
+      const response = await send(
+        (options) =>
+          api["audit-proposals"][":number"].$patch(
+            { param: { number: String(number) }, json: { treatment } },
+            options,
+          ),
+        timeouts.write,
+      );
+      const status: number = response.status;
+      if (response.status === 204) return { kind: "ok" };
+      if (response.status === 404) return { kind: "not_found" };
       throw unexpected(status, base);
     },
     async listSettingChanges({ since, until, limit }) {

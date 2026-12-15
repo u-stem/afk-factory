@@ -1703,13 +1703,14 @@
 
 ### audit_proposals
 
-| 列           | 型      | 意味                                                                |
-| ------------ | ------- | ------------------------------------------------------------------- |
-| `number`     | integer | 主キー。AUTOINCREMENT。表示用の通し番号。1 から振る                 |
-| `title`      | text    | NOT NULL。整えた、1行の題。40字まで                                 |
-| `stage`      | text    | NOT NULL。案を作った指摘が答えた、防げた段の語                      |
-| `treatment`  | text    | NOT NULL。扱い。`open`（まだ決めていない）、`accepted`、`dismissed` |
-| `created_at` | integer | NOT NULL。案を作った時刻。UTC のミリ秒（`timestamp_ms`）            |
+| 列                     | 型      | 意味                                                                  |
+| ---------------------- | ------- | --------------------------------------------------------------------- |
+| `number`               | integer | 主キー。AUTOINCREMENT。表示用の通し番号。1 から振る                   |
+| `title`                | text    | NOT NULL。整えた、1行の題。40字まで                                   |
+| `stage`                | text    | NOT NULL。案を作った指摘が答えた、防げた段の語                        |
+| `treatment`            | text    | NOT NULL。扱い。`open`（まだ決めていない）、`accepted`、`dismissed`   |
+| `treatment_changed_at` | integer | 人が扱いを最後に変えた時刻。UTC のミリ秒（`timestamp_ms`）。NULL あり |
+| `created_at`           | integer | NOT NULL。案を作った時刻。UTC のミリ秒（`timestamp_ms`）              |
 
 - 監査の指摘が挙げた、ファクトリーの改善の案を、1件1行で持つ
   - 同じ直し方を、何回の監査が挙げたかを数えるための台帳である（[pipeline.md](../factory/pipeline.md) の「監査の改善の案」）
@@ -1725,7 +1726,12 @@
   - 型は、`src/server/domain/audit-proposal.ts` の `AuditProposalTreatment` である
   - CHECK 制約は付けない（「列と制約の決まり」）
   - 読み戻すときに、`isAuditProposalTreatment` で確かめる
-  - 今は、案を作るときの `open` だけを書く
+  - 案を作るときは `open` を書く
+  - 人が選んだときは、扱いを書き換える（`setTreatment`）
+- `treatment_changed_at` は、人が扱いを変えた時刻である
+  - 一度も変えていない案は NULL である
+  - 今と同じ扱いを選び直しても、書き換えない
+  - 案を作った時刻や、題の寄せで、書き換えない
 - 外部キーを持たない
   - 案は、作業項目から独立して残す
   - 監査の項目を完全に消しても、案は消さない

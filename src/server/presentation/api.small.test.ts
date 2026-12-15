@@ -336,12 +336,14 @@ const AUDIT_PROPOSALS: AuditProposalReport = {
       title: "Show the diff to the review",
       stage: "レビュー",
       treatment: "open",
+      treatmentChangedAt: null,
       count: 2,
       severity: "moderate",
       firstAt: new Date("2026-12-01T01:00:00.000Z"),
       lastAt: new Date("2026-12-03T01:00:00.000Z"),
       evidence: [
         {
+          workItemId: "audit-41",
           workItemNumber: 41,
           pullRequest: "acme/web#7",
           severity: "moderate",
@@ -467,6 +469,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
     getAuditProposals: () => AUDIT_PROPOSALS,
+    setAuditProposalTreatment: () => ({ ok: true }),
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
@@ -8300,12 +8303,14 @@ describe("GET /api/audit-proposals", () => {
             title: "Show the diff to the review",
             stage: "レビュー",
             treatment: "open",
+            treatmentChangedAt: null,
             count: 2,
             severity: "moderate",
             firstAt: "2026-12-01T01:00:00.000Z",
             lastAt: "2026-12-03T01:00:00.000Z",
             evidence: [
               {
+                workItemId: "audit-41",
                 workItemNumber: 41,
                 pullRequest: "acme/web#7",
                 severity: "moderate",
@@ -8354,6 +8359,102 @@ describe("GET /api/audit-proposals", () => {
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
     });
+  });
+});
+
+describe("PATCH /api/audit-proposals/:number", () => {
+  type SetInput = Parameters<ApiUseCases["setAuditProposalTreatment"]>;
+
+  test("returns 204 after a change", async () => {
+    const status = await statusOf(
+      fakeUseCases(),
+      "/api/audit-proposals/3",
+      patch(JSON.stringify({ treatment: "accepted" })),
+    );
+
+    expect(status).toBe(204);
+  });
+
+  test("passes the number and the treatment to the use case", async () => {
+    const calls: SetInput[] = [];
+    const useCases = fakeUseCases({
+      setAuditProposalTreatment: (...input) => {
+        calls.push(input);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/audit-proposals/12",
+      patch(JSON.stringify({ treatment: "dismissed" })),
+    );
+
+    expect(calls).toEqual([[12, "dismissed"]]);
+  });
+
+  test("returns 404 for a proposal that does not exist", async () => {
+    const useCases = fakeUseCases({
+      setAuditProposalTreatment: () => ({ ok: false, reason: "not_found" }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/audit-proposals/9",
+      patch(JSON.stringify({ treatment: "open" })),
+    );
+
+    expect(result).toEqual({ status: 404, body: { error: "Not Found" } });
+  });
+
+  test.each([
+    ["zero", "0"],
+    ["a leading zero", "03"],
+    ["a sign", "-3"],
+    ["a decimal", "1.5"],
+    ["letters", "abc"],
+    ["more digits than a number can hold exactly", "9007199254740993"],
+  ])("returns 404 for %s as the number", async (_case, number) => {
+    const status = await statusOf(
+      fakeUseCases(),
+      `/api/audit-proposals/${number}`,
+      patch(JSON.stringify({ treatment: "open" })),
+    );
+
+    expect(status).toBe(404);
+  });
+
+  test.each([
+    ["a word that is not a treatment", { treatment: "later" }],
+    ["no treatment", {}],
+    ["a number", { treatment: 1 }],
+    ["an extra field", { treatment: "open", title: "x" }],
+  ])("returns 400 for %s", async (_case, body) => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/audit-proposals/3",
+      patch(JSON.stringify(body)),
+    );
+
+    expect(result.status).toBe(400);
+  });
+
+  test("does not call the use case for a bad body", async () => {
+    const calls: SetInput[] = [];
+    const useCases = fakeUseCases({
+      setAuditProposalTreatment: (...input) => {
+        calls.push(input);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/audit-proposals/3",
+      patch(JSON.stringify({ treatment: "later" })),
+    );
+
+    expect(calls).toEqual([]);
   });
 });
 

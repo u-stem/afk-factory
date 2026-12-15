@@ -71,12 +71,14 @@ import type { RestoreRepository } from "@/server/application/restore-repository"
 import type { RestoreWorkItem } from "@/server/application/restore-work-item";
 import type { ResumeWorkItem } from "@/server/application/resume-work-item";
 import type { RetryWorkItem } from "@/server/application/retry-work-item";
+import type { SetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import type { SetProductExtension } from "@/server/application/set-product-extension";
 import type { SetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
+import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 import {
   type ChangeRequestEntry,
   entryLocation,
@@ -177,6 +179,7 @@ export type ApiUseCases = {
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
   readonly getAuditProposals: GetAuditProposals;
+  readonly setAuditProposalTreatment: SetAuditProposalTreatment;
   readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
@@ -317,6 +320,19 @@ const updateWorkItemApiBody = z
   );
 
 const idPath = z.object({ id: entityId });
+
+// 監査の改善の案の番号。1 から振る通し番号で、10 進の数字だけを受ける。桁は、数として正確に読める範囲に収める。
+const auditProposalPath = z.object({
+  number: z
+    .string()
+    .regex(/^[1-9]\d{0,14}$/)
+    .transform(Number),
+});
+
+// 改善の案の扱いを選ぶ本文。余計な項目を持つ本文は断る。
+const auditProposalTreatmentBody = z.strictObject({
+  treatment: z.enum(AUDIT_PROPOSAL_TREATMENTS),
+});
 
 const runPath = z.object({ id: entityId, runId: entityId });
 
@@ -1734,6 +1750,19 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         200,
       );
     })
+    .patch(
+      "/audit-proposals/:number",
+      pathParams(auditProposalPath),
+      jsonBody(auditProposalTreatmentBody),
+      (c) => {
+        const result = useCases.setAuditProposalTreatment(
+          c.req.valid("param").number,
+          c.req.valid("json").treatment,
+        );
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
+      },
+    )
     .get("/setting-changes", queryParams(settingChangesQuery), (c) => {
       const { since, until, limit } = c.req.valid("query");
       return c.json(

@@ -1,0 +1,1 @@
+ALTER TABLE `audit_proposals` ADD `treatment_changed_at` integer;

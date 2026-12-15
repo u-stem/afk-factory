@@ -795,3 +795,119 @@ describe("read: the audits of the period", () => {
     expect(store().read({ since: null, until: T3 }).audits.total).toBe(1);
   });
 });
+
+describe("setTreatment", () => {
+  const CHANGED_AT = new Date("2026-12-10T00:00:00.000Z");
+
+  function treatmentRow() {
+    return db.values(
+      sql`SELECT treatment, treatment_changed_at FROM audit_proposals WHERE number = 1`,
+    )[0];
+  }
+
+  test("answers false for a number that no proposal has", () => {
+    expect(
+      store().setTreatment({
+        number: 5,
+        treatment: "accepted",
+        at: CHANGED_AT,
+      }),
+    ).toBe(false);
+  });
+
+  test("answers true for a proposal that exists", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(
+      store().setTreatment({
+        number: 1,
+        treatment: "accepted",
+        at: CHANGED_AT,
+      }),
+    ).toBe(true);
+  });
+
+  test("writes the treatment and the time of the change", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    store().setTreatment({ number: 1, treatment: "dismissed", at: CHANGED_AT });
+
+    expect(treatmentRow()).toEqual(["dismissed", CHANGED_AT.getTime()]);
+  });
+
+  test("starts with no time of change", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(treatmentRow()).toEqual(["open", null]);
+  });
+
+  test("keeps the time when the same treatment is chosen again", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    store().setTreatment({ number: 1, treatment: "accepted", at: T2 });
+
+    store().setTreatment({ number: 1, treatment: "accepted", at: CHANGED_AT });
+
+    expect(treatmentRow()).toEqual(["accepted", T2.getTime()]);
+  });
+
+  test("moves the time when the treatment changes again", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    store().setTreatment({ number: 1, treatment: "accepted", at: T2 });
+
+    store().setTreatment({ number: 1, treatment: "open", at: CHANGED_AT });
+
+    expect(treatmentRow()).toEqual(["open", CHANGED_AT.getTime()]);
+  });
+
+  test("does not touch another proposal", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({
+        index: 1,
+        proposal: { kind: "new", title: "Another proposal" },
+      }),
+    ]);
+
+    store().setTreatment({ number: 1, treatment: "dismissed", at: CHANGED_AT });
+
+    expect(proposalRows().map((row) => row[3])).toEqual(["dismissed", "open"]);
+  });
+
+  test("does not change the title or the sightings", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    const before = [proposalRows()[0]?.[1], sightingRows()];
+
+    store().setTreatment({ number: 1, treatment: "dismissed", at: CHANGED_AT });
+
+    expect([proposalRows()[0]?.[1], sightingRows()]).toEqual(before);
+  });
+
+  test("reads the time of the change in the report", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    store().setTreatment({ number: 1, treatment: "accepted", at: CHANGED_AT });
+
+    expect(store().read(ALL).rows[0]?.treatmentChangedAt).toEqual(CHANGED_AT);
+  });
+
+  test("reads no time of change for a proposal that no human decided", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(store().read(ALL).rows[0]?.treatmentChangedAt).toBeNull();
+  });
+
+  test("reads the id of the audit item", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(store().read(ALL).rows[0]?.workItemId).toBe("a1");
+  });
+});

@@ -12,7 +12,7 @@ import {
  * - `accepted`: 対応すると決めた
  * - `dismissed`: 見送ると決めた
  *
- * 今は、案を足すときの `open` だけを書く。値の並びは、保存した値の読み戻しの確かめにも使う。
+ * 人が選ぶ(`SetAuditProposalTreatment`)。案を足すときは `open` である。値の並びは、保存した値の読み戻しの確かめにも使う。
  */
 export const AUDIT_PROPOSAL_TREATMENTS = [
   "open",
@@ -111,6 +111,8 @@ export type AuditSightingRow = {
   readonly title: string;
   readonly stage: AuditPreventableStage;
   readonly treatment: AuditProposalTreatment;
+  /** 人が扱いを最後に変えた時刻。一度も変えていなければ null。 */
+  readonly treatmentChangedAt: Date | null;
   /** 指摘を挙げた監査の項目の ID。 */
   readonly workItemId: string;
   /** 指摘を挙げた監査の項目の番号。 */
@@ -137,6 +139,8 @@ export type AuditCounts = {
 
 /** 案の根拠。案を挙げた監査1つにつき1行。 */
 type AuditProposalEvidence = {
+  /** 監査の項目の ID。画面が詳細へ移るのに使う。 */
+  readonly workItemId: string;
   readonly workItemNumber: number;
   readonly pullRequest: string | null;
   /** この監査が、この案に当てた指摘のうち、いちばん重い重さ。 */
@@ -152,6 +156,8 @@ type AuditProposalEntry = {
   readonly title: string;
   readonly stage: AuditPreventableStage;
   readonly treatment: AuditProposalTreatment;
+  /** 人が扱いを最後に変えた時刻。一度も変えていなければ null。 */
+  readonly treatmentChangedAt: Date | null;
   /** 期間の中で、この案を挙げた監査の数。 */
   readonly count: number;
   /** 期間の中の指摘のうち、いちばん重い重さ。 */
@@ -191,6 +197,7 @@ function toEntry(
   }
   const evidence = [...perAudit.values()]
     .map((row): AuditProposalEvidence => ({
+      workItemId: row.workItemId,
       workItemNumber: row.workItemNumber,
       pullRequest: row.pullRequest,
       severity: row.severity,
@@ -215,6 +222,7 @@ function toEntry(
     title: first.title,
     stage: first.stage,
     treatment: first.treatment,
+    treatmentChangedAt: first.treatmentChangedAt,
     count: perAudit.size,
     severity: rows.reduce(heavier).severity,
     firstAt,
