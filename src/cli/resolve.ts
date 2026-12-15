@@ -13,7 +13,8 @@ const MIN_PREFIX_LENGTH = 4;
 // 候補の一覧に出すタイトルの幅。
 const CANDIDATE_TITLE_WIDTH = 40;
 
-const NUMBER_REF = /^#?(\d+)$/;
+/** 番号の指定。`3` と `#3` のどちらも受ける。項目と、`afkctl audits` の案が、同じ書き方で番号を指す。 */
+export const NUMBER_REF = /^#?(\d+)$/;
 const ID_PREFIX_REF = /^[0-9a-f-]+$/i;
 const FULL_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

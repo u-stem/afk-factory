@@ -1145,11 +1145,61 @@ export const audits = sqliteTable(
     mergeCommitSha: text("merge_commit_sha").notNull(),
     // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // 報告の指摘のうち、改善の案を読めなかった数。報告が確定するたびに、書き直す。
+    // 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。まだ報告がない監査は 0 である。
+    unreadableProposalCount: integer("unreadable_proposal_count")
+      .notNull()
+      .default(0),
   },
   (table) => [
     // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。
     // 探す問い合わせの索引も兼ねる。
     uniqueIndex("audits_run_id_unique").on(table.runId),
+  ],
+);
+
+// 監査の指摘が挙げた、ファクトリーの改善の案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
+// 案1つにつき1行。番号は、表示用の通し番号で、1 から振り、再び使わない(AUTOINCREMENT)。
+// 案は、作業項目と別に残す。監査の項目を完全に消しても、案は消さない。数えた記録(`audit_proposal_sightings`)だけが消える。
+export const auditProposals = sqliteTable("audit_proposals", {
+  number: integer("number").primaryKey({ autoIncrement: true }),
+  // 整えた、1行の題。長さの上限と整え方は domain が決める(`normalizeProposalTitle`)。
+  title: text("title").notNull(),
+  // 案を作った指摘が答えた、防げた段の語。値は domain が決める(`AUDIT_PREVENTABLE_STAGES`)。CHECK を付けない。
+  stage: text("stage").notNull(),
+  // 扱い(`open`、`accepted`、`dismissed`)。値は domain が決める(`AUDIT_PROPOSAL_TREATMENTS`)。CHECK を付けない(docs/development/database.md の「列と制約の決まり」)。
+  treatment: text("treatment").notNull(),
+  // 案を作った時刻。UTC のミリ秒。DB の既定値は付けない。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// 監査の報告の指摘1件が、改善の案に当たった記録。同じ監査の同じ指摘は、1行である。
+// 監査の報告が確定するたびに、その監査の行を消して書き直す。続きの実行とやり直しで、同じ指摘を二重に数えないため。
+// 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const auditProposalSightings = sqliteTable(
+  "audit_proposal_sightings",
+  {
+    // 監査の作業項目。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    workItemId: text("work_item_id")
+      .notNull()
+      .references(() => workItems.id),
+    // 報告の指摘の、並びの中の位置。0 から。
+    findingIndex: integer("finding_index").notNull(),
+    proposalNumber: integer("proposal_number")
+      .notNull()
+      .references(() => auditProposals.number),
+    // 指摘の重さと、直す所。値は domain が決める(`AUDIT_SEVERITIES`、`AUDIT_FIX_TARGETS`)。CHECK を付けない。
+    severity: text("severity").notNull(),
+    fixTarget: text("fix_target").notNull(),
+    // 報告が確定した時刻。UTC のミリ秒。DB の既定値は付けない。
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workItemId, table.findingIndex] }),
+    // 外部キーの子の列に索引を置く。案ごとの数え方が、表を総なめにしないため。作業項目の側は、主キーの先頭が兼ねる。
+    index("audit_proposal_sightings_proposal_number_idx").on(
+      table.proposalNumber,
+    ),
   ],
 );
 

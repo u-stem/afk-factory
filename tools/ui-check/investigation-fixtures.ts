@@ -346,7 +346,7 @@ const AUDIT_TITLE_PREFIX = "マージ済みの PR の監査: ";
 
 /**
  * 監査の見本の報告。「指摘あり」で、重さ付きの指摘を2件持つ。
- * 指摘の本文の先頭の2行(防げた段と直す所)は、サーバーの `attributionInstructions`(`src/server/domain/audit-attribution.ts`)が頼む形と同じである。
+ * 指摘の本文の先頭の3行(防げた段、直す所、改善の案)は、サーバーの `attributionInstructions`(`src/server/domain/audit-attribution.ts`)が頼む形と同じである。
  */
 const AUDIT_REPORT: FixtureReport = {
   overview:
@@ -363,6 +363,7 @@ const AUDIT_REPORT: FixtureReport = {
       body: [
         "防げた段: レビュー",
         "直す所: ファクトリーの仕組み",
+        "改善の案: 新規: 期待値を変えたテストを、レビューの必須の指摘にする",
         "",
         "割引後の小計が 5,000 円を割る場合の期待値が、`0` から `500` に変わっています。",
         "",
@@ -377,6 +378,7 @@ const AUDIT_REPORT: FixtureReport = {
       body: [
         "防げた段: 実装",
         "直す所: 両方",
+        "改善の案: 新規: 頼まれていない整形を、差分から外させる",
         "",
         "カートの画面の部品で、関係のない import の並びが変わっています。",
         "",

@@ -1552,6 +1552,8 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 元の項目の説明などが長いときは、これより小さくする
       - 作業項目の説明の上限（10,000字）に、200字の余白を残して収めるため
       - 元の項目の説明は、2,500字までにする
+      - 最低の長さ（2000文字）は、割らない
+      - 案の一覧が、先に削れる
     - 件数の上限より先に、この合計に当たることが多い
     - 返信と本文は、指摘1件の上限で、先に切れやすい
   - 重い順（`must` が先）、同じ重さなら新しいレビューの順に載せる
@@ -1562,6 +1564,28 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - `src/server/domain/audit-review-findings.ts` の `AUDIT_REVIEW_FINDINGS_MAX`
     - 同じファイルの `AUDIT_REVIEW_FINDING_MAX_LENGTH`
     - 同じファイルの `AUDIT_REVIEW_FINDINGS_TOTAL_MAX`
+- 頼みの文に載せる、いまある改善の案は、15件までにする
+  - 載せるのは、扱いが `open` か `accepted` の案である
+  - 扱いが `accepted` の案が先、次に回数の多い順、同じなら新しい順に、15件を載せる
+    - 超えた分は、省いた件数を区切りの外に書く
+  - 題は、40字までである
+    - 保存するときも、載せるときも、同じ長さに切る
+  - 案の一覧は、レビューの指摘の枠の最低の長さを残した後の余りに載せる
+    - 枠の最低の長さは、2000文字である（UTF-16 の単位で数える）
+    - 余りに入らない案は、後ろから落とす
+    - 落とした分も、省いた件数に入れる
+    - 元の項目の説明が最長（2,500字）で、案が15件でも、指摘の枠は、最低の長さを割らない
+    - 最悪の入力の長さは、`src/server/domain/merged-audit.small.test.ts` が確かめる
+      - 説明の上限（10,000字）から、200字の余白を引いた長さに収まる
+  - 値の SSOT は、次の定数である
+    - `src/server/domain/audit-proposal.ts` の `AUDIT_PROPOSALS_PROMPT_MAX`
+    - `src/server/domain/audit-attribution.ts` の `AUDIT_PROPOSAL_TITLE_MAX`
+    - `src/server/domain/audit-review-findings.ts` の `AUDIT_REVIEW_FINDINGS_FLOOR`
+- 1つの監査が作れる新しい案は、3件までにする
+  - 超えた分の指摘は、読めないものとして数える
+  - 理由は、案の一覧を、1回の監査が、題を変えた案で埋められないためである
+  - 値の SSOT は、`AUDIT_NEW_PROPOSALS_MAX` である
+    - `src/server/domain/audit-attribution.ts` にある
 - 確認待ちの調査の上限（5件）には、監査も数える
   - 監査の結果が1件あるだけで、人が頼んだ調査の枠が1つ減る
 - 上限と間隔と期間は、設定にしない

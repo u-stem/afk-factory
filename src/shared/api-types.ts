@@ -136,6 +136,12 @@ export type RepeatedFailures = InferResponseType<
   200
 >;
 
+/** 監査の改善の案の一覧。回数の多い順。 */
+export type AuditProposals = InferResponseType<
+  Client["api"]["audit-proposals"]["$get"],
+  200
+>;
+
 /** 設定の履歴。新しい順。`hasMore` は、上限より古い変更が、期間の中に残っているか。 */
 export type SettingChanges = InferResponseType<
   Client["api"]["setting-changes"]["$get"],

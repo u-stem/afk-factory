@@ -466,6 +466,8 @@ function setUp(options: Options = {}) {
     ids: { generate: () => NONCE },
     dirs: { runs: "/data/runs" },
     logError: () => {},
+    log: () => {},
+    auditProposals: { numbers: () => new Set<number>() },
     readProductStage: async () => ({
       ok: true,
       stage: {

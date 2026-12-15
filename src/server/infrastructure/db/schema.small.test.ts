@@ -4,6 +4,8 @@ import { getTableName } from "drizzle-orm";
 import { getTableConfig, SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 
 import {
+  auditProposals,
+  auditProposalSightings,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -163,6 +165,40 @@ describe("schema", () => {
         ),
       ]),
     ).toEqual([[true, ["run_id"]]]);
+  });
+
+  test("refers to the work items and the proposals from the sightings of a proposal", () => {
+    const { foreignKeys } = getTableConfig(auditProposalSightings);
+
+    expect(
+      foreignKeys
+        .map((key) => getTableName(key.reference().foreignTable))
+        .sort(),
+    ).toEqual(["audit_proposals", "work_items"]);
+  });
+
+  test("keys a sighting by the audit and the position of the finding", () => {
+    const { primaryKeys } = getTableConfig(auditProposalSightings);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["work_item_id", "finding_index"]]);
+  });
+
+  test("indexes the proposal of a sighting, which is a child column of a foreign key", () => {
+    const { indexes } = getTableConfig(auditProposalSightings);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["proposal_number"]]);
+  });
+
+  test("refers to no table from the proposals, which outlive the audits", () => {
+    expect(getTableConfig(auditProposals).foreignKeys).toEqual([]);
   });
 
   test("refers to the runs from the designs", () => {

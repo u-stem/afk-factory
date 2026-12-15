@@ -6,6 +6,7 @@ import type {
   AgentRunner,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { CiExposureSource } from "@/server/application/ports/ci-exposure-source";
 import type { Clock } from "@/server/application/ports/clock";
@@ -166,6 +167,10 @@ export type RunWorkItemDeps = {
   readonly dirs: { readonly runs: string };
   /** 拡張を読めなかった理由を、ログに残す。`message` は、どの実行のどの読み出しかを書いた英語の文。 */
   readonly logError: (message: string, error: unknown) => void;
+  /** 失敗ではない出来事を、ログに残す。`message` は、どの実行の何かを書いた英語の文。 */
+  readonly log: (message: string) => void;
+  /** 監査の報告の指摘が選んだ、改善の案の番号が、実在するかを確かめる。 */
+  readonly auditProposals: Pick<AuditProposalStore, "numbers">;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;
   /** リポジトリの拡張を、`configSha` のコミットの時点から読む。 */

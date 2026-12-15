@@ -897,6 +897,8 @@ function setUp(options: Options = {}) {
     logError: (message, error) => {
       logged.push([message, error]);
     },
+    log: () => {},
+    auditProposals: { numbers: () => new Set<number>() },
     readProductStage: async (_git, fullName, sha) => {
       productReads.push([fullName, sha]);
       if (options.productStageError !== undefined) {
