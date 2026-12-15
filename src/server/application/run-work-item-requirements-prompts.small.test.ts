@@ -472,9 +472,27 @@ describe("requirementsForDesign", () => {
     );
   });
 
-  test("tells to recommend that the requirements be redone", () => {
+  test("tells to recommend going on according to the approved requirements", () => {
     expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
-      "要件をやり直すことを勧めてください。",
+      "勧める選択肢は、承認した要件のとおりに進めることにしてください。",
+    );
+  });
+
+  test("tells to write that following the note needs the requirements redone", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "注文のとおりに進めるには、要件をやり直す必要があることも書いてください。",
+    );
+  });
+
+  test("tells that the person chooses between approving and redoing the requirements", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "承認するか、要件からやり直すかを決めます。",
+    );
+  });
+
+  test("tells to keep the conflict within the limit of the open questions by dropping the others", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "この1件を残し、ほかの点を、まとめるか、大事でないものを減らして、上限の内側に収めてください。",
     );
   });
 

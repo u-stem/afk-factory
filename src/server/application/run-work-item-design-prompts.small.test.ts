@@ -585,7 +585,9 @@ describe("designPrompt with approved requirements", () => {
 
     expect([
       redone.includes("どちらかを黙って選ばないでください。"),
-      redone.includes("要件をやり直すことを勧めてください。"),
+      redone.includes(
+        "勧める選択肢は、承認した要件のとおりに進めることにしてください。",
+      ),
     ]).toEqual([true, true]);
   });
 
