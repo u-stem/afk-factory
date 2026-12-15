@@ -29,7 +29,11 @@ import { z } from "zod";
 
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 
-import { designOutput, redoneDesignOutput } from "./design-fixtures";
+import {
+  designOutput,
+  redoneDesignOutput,
+  requirementsOutput,
+} from "./gate-document-fixtures";
 import {
   investigationOutputFor,
   investigationWorkText,
@@ -318,6 +322,7 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
  * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
+ * `requirements` は、実装の前に、要件を書くセッションか。要件を頼まれたら、見本の要件(`requirementsOutput`)を返す。
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
  * `designRedo` は、設計のやり直しのセッションか。設計を頼まれたら、書き直した見本の設計(`redoneDesignOutput`)を返す。
  */
@@ -326,6 +331,7 @@ type Session = {
   readonly title: string | null;
   readonly afterFix?: boolean | undefined;
   readonly preReview?: boolean | undefined;
+  readonly requirements?: boolean | undefined;
   readonly design?: boolean | undefined;
   readonly designRedo?: boolean | undefined;
   readonly replyKinds?: readonly ReplyKind[] | undefined;
@@ -337,6 +343,7 @@ const sessionSchema = z.object({
   title: z.string().nullable(),
   afterFix: z.boolean().optional(),
   preReview: z.boolean().optional(),
+  requirements: z.boolean().optional(),
   design: z.boolean().optional(),
   designRedo: z.boolean().optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
@@ -451,6 +458,9 @@ export function nextSession(
       : {}),
     ...(previous?.preReview === true || isPreReviewPrompt(call.prompt)
       ? { preReview: true }
+      : {}),
+    ...(previous?.requirements === true || isRequirementsPrompt(call.prompt)
+      ? { requirements: true }
       : {}),
     ...(previous?.design === true || isDesignPrompt(call.prompt)
       ? { design: true }
@@ -642,6 +652,32 @@ const PRE_REVIEW_PROMPT_START =
  */
 export function isPreReviewPrompt(prompt: string): boolean {
   return prompt.startsWith(PRE_REVIEW_PROMPT_START);
+}
+
+// サーバーの要件の頼みの文(`run-work-item-requirements-prompts.ts` の `requirementsPrompt`)の、最初の文。
+const REQUIREMENTS_PROMPT_START =
+  "次の作業項目を実装する前に、この変更が満たすべきことを、要件として書いてください。";
+
+/**
+ * 渡されたプロンプトが、実装の前に、要件を書く頼みかを答える。この頼みは、コードを変えない。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isRequirementsPrompt(prompt: string): boolean {
+  return prompt.startsWith(REQUIREMENTS_PROMPT_START);
+}
+
+/**
+ * 渡された形が、要件のものかを答える。`acceptanceCriteria` を持てばそうとみなす。
+ *
+ * @param jsonSchema `--json-schema` の値。
+ */
+export function isRequirementsSchema(jsonSchema: string): boolean {
+  const parsed = schemaShape.safeParse(JSON.parse(jsonSchema));
+  return (
+    parsed.success &&
+    Object.hasOwn(parsed.data.properties, "acceptanceCriteria")
+  );
 }
 
 // サーバーの設計の頼みの文(`run-work-item-design-prompts.ts` の `designPrompt`)の、最初の文。
@@ -1081,6 +1117,9 @@ function structuredAnswer(
   }
   const schema = call.jsonSchema;
   if (schema === null) return { value: null, viaTool: false };
+  if (isRequirementsSchema(schema)) {
+    return { value: requirementsOutput(), viaTool: false };
+  }
   if (isDesignSchema(schema)) {
     return {
       value:
@@ -1162,12 +1201,13 @@ async function main(): Promise<void> {
     const revisionSleeps =
       isRevisionPrompt(call.prompt) &&
       existsSync(join(stateDir, REVISION_SLEEP_FILE));
-    // 調査とレビューと PR 前のレビューと設計は、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
+    // 調査とレビューと PR 前のレビューと要件と設計は、作業ログに書く道具を呼ばない。ほかの作業の呼び出しは、作業ログの画面のために書く。
     // 止められるまで待つ呼び出しは、最後の道具の結果を返さないまま待つ。
     if (
       !isInvestigationPrompt(call.prompt) &&
       !isReviewPrompt(call.prompt) &&
       !isPreReviewPrompt(call.prompt) &&
+      !isRequirementsPrompt(call.prompt) &&
       !isDesignPrompt(call.prompt)
     ) {
       for (const line of workLines({
@@ -1191,11 +1231,12 @@ async function main(): Promise<void> {
       console.error("fake claude: stopped without a result");
       process.exit(1);
     }
-    // 調査とレビューと PR 前のレビューと設計は、コードを変えない。動き方によらず、コミットしない。
+    // 調査とレビューと PR 前のレビューと要件と設計は、コードを変えない。動き方によらず、コミットしない。
     if (
       isInvestigationPrompt(call.prompt) ||
       isReviewPrompt(call.prompt) ||
       isPreReviewPrompt(call.prompt) ||
+      isRequirementsPrompt(call.prompt) ||
       isDesignPrompt(call.prompt)
     ) {
       // 何もしない。

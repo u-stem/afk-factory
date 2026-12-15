@@ -73,6 +73,9 @@ const OWN_STATUS_CHANGE_REASONS = [
   "usage_limit_reset",
   "ci_files_changed",
   "push_approved",
+  "requirements_written",
+  "requirements_approved",
+  "requirements_redone",
   "design_written",
   "design_approved",
   "design_redone",
@@ -100,7 +103,9 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `usage_limit` は利用の上限で一時停止にしたとき、`usage_limit_reset` はその解除の時刻にファクトリーが再開したとき。
  * `ci_files_changed` は、push の直前に、CI のファイルの変更で一時停止にしたとき。
  * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
- * `design_written` は、設計を書いた後に、人が確かめる門で、一時停止にしたとき。
+ * `requirements_written` と `design_written` は、要件か設計を書いた後に、人が確かめる門で、一時停止にしたとき。
+ * `requirements_approved` は、人が「この要件で進める」を押したとき（状態は一時停止のまま変わらない）。
+ * `requirements_redone` は、人が注文を添えて要件のやり直しを頼んだとき（`design_redone` と同じ）。
  * `design_approved` は、人が「この設計で進める」を押したとき（状態は一時停止のまま変わらない）。
  * `design_redone` は、人が注文を添えて設計のやり直しを頼んだとき（状態は一時停止のまま変わらない）。前の実行を終え、やり直しの新しい実行を、再開を求めた一時停止として足す。
  * `input_given` は、人が補足を渡して、続きの実行を始めたとき(入力待ちから進行中へ)。進行中から入力待ちへ移るときは、失敗の種類を理由にする。

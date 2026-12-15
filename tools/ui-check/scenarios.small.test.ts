@@ -55,6 +55,7 @@ import {
   PRODUCT_DONE_PATH,
   PRODUCT_PATH,
   PRODUCT_SETTINGS_PATH,
+  REQUIREMENTS_GATE_RUNS_PATH,
   resolvePath,
   REVIEW_CAPPED_RESULT_PATH,
   REVIEW_CAPPED_RUNS_PATH,
@@ -108,6 +109,7 @@ const IDS = {
   setupItem: "0190-setup",
   conflictItem: "0190-conflict",
   prePrReviewItem: "0190-pre-pr-review",
+  requirementsGateItem: "0190-requirements-gate",
   designFirstItem: "0190-design-first",
   designGateItem: "0190-design-gate",
   designRedoneItem: "0190-design-redone",
@@ -151,8 +153,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 570 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(570);
+  test("takes 582 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(582);
   });
 
   test("never takes the same shot twice", () => {
@@ -402,6 +404,20 @@ describe("buildScenarios", () => {
     expect(shots.map((s) => s.width)).toEqual([1280, 1280]);
   });
 
+  test("shoots the opened requirements at every width and theme", () => {
+    const shots = buildScenarios({ path: PRE_PR_REVIEW_RUNS_PATH }).filter(
+      (s) => s.opener === "requirements-open",
+    );
+    expect(shots.length).toBe(4);
+  });
+
+  test("shoots the dialog to redo requirements at every width and theme", () => {
+    const shots = buildScenarios({ path: REQUIREMENTS_GATE_RUNS_PATH }).filter(
+      (s) => s.opener === "requirements-redo",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the opened design at every width and theme", () => {
     const shots = buildScenarios({ path: DESIGN_FIRST_RUNS_PATH }).filter(
       (s) => s.opener === "design-open",
@@ -494,7 +510,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(556);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(568);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -523,6 +539,7 @@ describe("resolvePath", () => {
     [SETUP_RUNS_PATH, "/items/0190-setup/runs"],
     [CONFLICT_RUNS_PATH, "/items/0190-conflict/runs"],
     [PRE_PR_REVIEW_RUNS_PATH, "/items/0190-pre-pr-review/runs"],
+    [REQUIREMENTS_GATE_RUNS_PATH, "/items/0190-requirements-gate/runs"],
     [DESIGN_FIRST_ITEM_PATH, "/items/0190-design-first"],
     [DESIGN_FIRST_RUNS_PATH, "/items/0190-design-first/runs"],
     [DESIGN_GATE_RUNS_PATH, "/items/0190-design-gate/runs"],

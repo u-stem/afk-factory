@@ -19,6 +19,7 @@ import type {
   StatusChange,
   WorkItemRepository,
 } from "@/server/application/ports/work-item-repository";
+import { GATE_DOCUMENTS } from "@/server/domain/gate-document";
 import type { Result } from "@/server/domain/validation";
 import {
   FINISHED_WORK_ITEM_STATUSES,
@@ -51,10 +52,12 @@ import {
   pullRequestReviewPosts,
   pullRequestReviewReplies,
   pullRequestReviews,
+  requirementsRedos,
   reviewFindingHandoffs,
   reviewHandoffs,
   runCleanups,
   runDesigns,
+  runRequirements,
   runs,
   runSessions,
   workItems,
@@ -63,7 +66,7 @@ import {
 import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import {
-  designRedoRunRow,
+  gateRedoRunRow,
   newRunRow,
   toRunSet,
 } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -174,20 +177,33 @@ export function recordStatusChange(
       .where(eq(runs.id, change.otherRun.id))
       .run();
   }
-  // 設計の承認は、設計の行に1回だけ書く。すでに承認があれば、書き換えない。
-  if (change.designApproval !== undefined && change.runId !== null) {
-    tx.update(runDesigns)
-      .set({
-        approvedAt: change.at,
-        approvedDigest: change.designApproval.digest,
-      })
-      .where(
-        and(
-          eq(runDesigns.runId, change.runId),
-          isNull(runDesigns.approvedDigest),
-        ),
-      )
-      .run();
+  // 要件か設計の承認は、文書の行に1回だけ書く。すでに承認があれば、書き換えない。
+  if (change.approval !== undefined && change.runId !== null) {
+    const approved = {
+      approvedAt: change.at,
+      approvedDigest: change.approval.digest,
+    };
+    if (change.approval.document === "design") {
+      tx.update(runDesigns)
+        .set(approved)
+        .where(
+          and(
+            eq(runDesigns.runId, change.runId),
+            isNull(runDesigns.approvedDigest),
+          ),
+        )
+        .run();
+    } else {
+      tx.update(runRequirements)
+        .set(approved)
+        .where(
+          and(
+            eq(runRequirements.runId, change.runId),
+            isNull(runRequirements.approvedDigest),
+          ),
+        )
+        .run();
+    }
   }
   // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
   if (change.withdrawRequests === true) {
@@ -613,12 +629,18 @@ export function createSqliteWorkItemRepository(
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))
             .run();
-          // 設計のやり直しは、実行を指す(新しい実行と前の実行の両方)ので、実行より先に消す。設計も、実行を指すので、同じ。
+          // 要件と設計のやり直しは、実行を指す(新しい実行と前の実行の両方)ので、実行より先に消す。要件と設計も、実行を指すので、同じ。
           tx.delete(designRedos)
             .where(inArray(designRedos.runId, purgedRunIds))
             .run();
           tx.delete(runDesigns)
             .where(inArray(runDesigns.runId, purgedRunIds))
+            .run();
+          tx.delete(requirementsRedos)
+            .where(inArray(requirementsRedos.runId, purgedRunIds))
+            .run();
+          tx.delete(runRequirements)
+            .where(inArray(runRequirements.runId, purgedRunIds))
             .run();
           tx.delete(runs).where(inArray(runs.workItemId, expiredIds)).run();
           // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。
@@ -864,7 +886,7 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    redoDesign({ previousRunId, run, note, change }) {
+    redoGate({ document, previousRunId, run, note, change }) {
       // 書き込みの鍵を先に取るので、確かめてから書くまでの間に、承認も中止も入らない。IMMEDIATE で始める理由は `move` と同じ。
       // 新しい実行を足してから、やり直しの行が実行を指す(外部キーの確かめは、文の終わりで行う)。
       return db.transaction(
@@ -883,23 +905,35 @@ export function createSqliteWorkItemRepository(
                 eq(runs.id, previousRunId),
                 eq(runs.workItemId, run.workItemId),
                 eq(runs.result, "paused"),
-                eq(runs.pauseReason, "design_review"),
+                eq(runs.pauseReason, GATE_DOCUMENTS[document].reviewReason),
                 isNull(runs.resumeRequestedAt),
               ),
             )
             .get();
           if (gate === undefined) return false;
-          // 人がもう承認した設計は、やり直させない。承認は、設計の行に、1回だけ書く。
-          const approved = tx
-            .select({ runId: runDesigns.runId })
-            .from(runDesigns)
-            .where(
-              and(
-                eq(runDesigns.runId, previousRunId),
-                isNotNull(runDesigns.approvedDigest),
-              ),
-            )
-            .get();
+          // 人がもう承認した文書は、やり直させない。承認は、文書の行に、1回だけ書く。
+          const approved =
+            document === "design"
+              ? tx
+                  .select({ runId: runDesigns.runId })
+                  .from(runDesigns)
+                  .where(
+                    and(
+                      eq(runDesigns.runId, previousRunId),
+                      isNotNull(runDesigns.approvedDigest),
+                    ),
+                  )
+                  .get()
+              : tx
+                  .select({ runId: runRequirements.runId })
+                  .from(runRequirements)
+                  .where(
+                    and(
+                      eq(runRequirements.runId, previousRunId),
+                      isNotNull(runRequirements.approvedDigest),
+                    ),
+                  )
+                  .get();
           if (approved !== undefined) return false;
           // 止めた時刻(`pausedAt`)は残す。中止と同じ。
           tx.update(runs)
@@ -910,15 +944,20 @@ export function createSqliteWorkItemRepository(
             })
             .where(eq(runs.id, previousRunId))
             .run();
-          tx.insert(runs).values(designRedoRunRow(run, change.at)).run();
-          tx.insert(designRedos)
-            .values({
-              runId: run.id,
-              previousRunId,
-              note,
-              createdAt: change.at,
-            })
+          tx.insert(runs)
+            .values(gateRedoRunRow(document, run, change.at))
             .run();
+          const redo = {
+            runId: run.id,
+            previousRunId,
+            note,
+            createdAt: change.at,
+          };
+          if (document === "design") {
+            tx.insert(designRedos).values(redo).run();
+          } else {
+            tx.insert(requirementsRedos).values(redo).run();
+          }
           recordStatusChange(tx, run.workItemId, "paused", "paused", change);
           return true;
         },

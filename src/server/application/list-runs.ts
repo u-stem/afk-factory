@@ -5,12 +5,12 @@ import type {
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
-import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
   FixRereviewState,
   FixRereviewStore,
 } from "@/server/application/ports/fix-rereview-store";
+import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { InputRequestRepository } from "@/server/application/ports/input-request-repository";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
@@ -27,24 +27,29 @@ import type {
   Run,
   RunRepository,
 } from "@/server/application/ports/run-repository";
+import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { requestStandingOf } from "@/server/application/review-post-request-standing";
 import type {
   ChangeRequestEntry,
   NoCommitEnding,
 } from "@/server/domain/change-request";
-import {
-  designApproved,
-  mayRedoDesign,
-  type RunDesign,
-} from "@/server/domain/design";
+import type { RunDesign } from "@/server/domain/design";
 import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
+import {
+  documentApproved,
+  GATE_DOCUMENTS,
+  type GateDocument,
+  type GateRedo,
+  mayRedo,
+} from "@/server/domain/gate-document";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type { RunRequirements } from "@/server/domain/requirements";
 import {
   REVIEW_DRAFT_WATCH_MS,
   type ReviewPostRequestStanding,
@@ -115,13 +120,21 @@ export type ListedRun = Run & {
   readonly fixRereview?: ListedFixRereview | null | undefined;
   /** PR 前のレビューの記録。記録した順で、新しいものが最後。PR 前にレビューしていない実行は空。 */
   readonly prePrReviews: readonly PrePrReview[];
+  /** 要件の段階の要件。要件の段階を通らない実行と、要件を記録していない実行は null。 */
+  readonly requirements: RunRequirements | null;
+  /** 要件のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
+  readonly requirementsRedo: { readonly note: string } | null;
+  /** 人が要件のやり直しを頼んで、終えた実行か。 */
+  readonly requirementsRedone: boolean;
+  /** 人が、要件の確認で、もう1回やり直しを頼めるか。要件の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
+  readonly requirementsRedoable: boolean;
   /** 設計の段階の設計。設計の段階を通らない実行と、設計を記録していない実行は null。 */
   readonly design: RunDesign | null;
   /** 設計のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
   readonly designRedo: { readonly note: string } | null;
   /** 人が設計のやり直しを頼んで、終えた実行か。 */
   readonly designRedone: boolean;
-  /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(`DESIGN_REDO_LIMITS`)に達していれば false。 */
+  /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
   readonly designRedoable: boolean;
 };
 
@@ -137,21 +150,44 @@ function listedFixRereview(
     : state;
 }
 
-// 設計の確認で、人がもう1回やり直しを頼めるか。頼みを受ける側(`createRedoDesign`)と、同じ条件で決める。
-// 設計の門で止めた一時停止で、設計を持ち、人がまだ承認せず、「再開」も押していなくて、流れのやり直しが上限に達していないこと。
+// 文書の確認で、人がもう1回やり直しを頼めるか。頼みを受ける側(`createRedoGateDocument`)と、同じ条件で決める。
+// 文書の門で止めた一時停止で、文書を持ち、人がまだ承認せず、「再開」も押していなくて、流れのやり直しが上限に達していないこと。
 function redoableOf(
+  document: GateDocument,
   run: Run,
-  design: RunDesign | undefined,
+  recorded:
+    | { readonly digest: string; readonly approvedDigest: string | null }
+    | undefined,
   redoneInFlow: (ownerRunId: string) => number,
 ): boolean {
   return (
     run.result === "paused" &&
-    run.pauseReason === "design_review" &&
+    run.pauseReason === GATE_DOCUMENTS[document].reviewReason &&
     run.resumeRequestedAt === null &&
-    design !== undefined &&
-    !designApproved(design) &&
-    mayRedoDesign(redoneInFlow(workTreeOwnerId(run)))
+    recorded !== undefined &&
+    !documentApproved(recorded) &&
+    mayRedo(redoneInFlow(workTreeOwnerId(run)))
   );
+}
+
+// 1つの文書(要件か設計)の、実行ごとの見え方。文書と、やり直しの注文と、やり直された印と、やり直せるかである。
+function gateViewOf<
+  D extends { readonly digest: string; readonly approvedDigest: string | null },
+>(
+  document: GateDocument,
+  run: Run,
+  documents: ReadonlyMap<string, D>,
+  redos: ReadonlyMap<string, GateRedo>,
+  redoneRunIds: ReadonlySet<string>,
+  redoneInFlow: (ownerRunId: string) => number,
+) {
+  const redo = redos.get(run.id);
+  return {
+    document: documents.get(run.id) ?? null,
+    redo: redo === undefined ? null : { note: redo.note },
+    redone: redoneRunIds.has(run.id),
+    redoable: redoableOf(document, run, documents.get(run.id), redoneInFlow),
+  };
 }
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -169,9 +205,9 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
  * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
  * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
- * 設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、設計を出すため。
- * 設計のやり直しは、足された実行に人の注文(`designRedo`)を、終えた実行に印(`designRedone`)を添える。画面が、回の見出しと注文を出すため。
- * 設計の門で止めた実行には、もう1回やり直しを頼めるか(`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
+ * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
+ * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
+ * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -193,9 +229,14 @@ export function createListRuns(deps: {
   >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
+  readonly runRequirements: Pick<RunRequirementsRepository, "listByWorkItem">;
+  readonly requirementsRedos: Pick<
+    GateRedoRepository,
+    "listByWorkItem" | "countInFlow"
+  >;
   readonly runDesigns: Pick<RunDesignRepository, "listByWorkItem">;
   readonly designRedos: Pick<
-    DesignRedoRepository,
+    GateRedoRepository,
     "listByWorkItem" | "countInFlow"
   >;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
@@ -222,10 +263,15 @@ export function createListRuns(deps: {
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
     const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
+    const requirements = deps.runRequirements.listByWorkItem(workItemId);
+    const requirementsRedos = deps.requirementsRedos.listByWorkItem(workItemId);
+    const requirementsRedone = new Set(
+      [...requirementsRedos.values()].map((redo) => redo.previousRunId),
+    );
     const designs = deps.runDesigns.listByWorkItem(workItemId);
-    const redos = deps.designRedos.listByWorkItem(workItemId);
-    const redoneRunIds = new Set(
-      [...redos.values()].map((redo) => redo.previousRunId),
+    const designRedos = deps.designRedos.listByWorkItem(workItemId);
+    const designRedone = new Set(
+      [...designRedos.values()].map((redo) => redo.previousRunId),
     );
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
@@ -249,7 +295,22 @@ export function createListRuns(deps: {
       const stopped = stoppedAt.get(run.id);
       const continued = continuedFrom.get(run.id);
       const reviewed = reviewPosts.get(run.id);
-      const redo = redos.get(run.id);
+      const requirementsGate = gateViewOf(
+        "requirements",
+        run,
+        requirements,
+        requirementsRedos,
+        requirementsRedone,
+        (owner) => deps.requirementsRedos.countInFlow(owner),
+      );
+      const designGate = gateViewOf(
+        "design",
+        run,
+        designs,
+        designRedos,
+        designRedone,
+        (owner) => deps.designRedos.countInFlow(owner),
+      );
       return {
         ...run,
         prClosed: closed.has(run.id),
@@ -273,12 +334,14 @@ export function createListRuns(deps: {
               },
         handoff: handoffs.get(run.id) ?? null,
         prePrReviews: prePrReviews.get(run.id) ?? [],
-        design: designs.get(run.id) ?? null,
-        designRedo: redo === undefined ? null : { note: redo.note },
-        designRedone: redoneRunIds.has(run.id),
-        designRedoable: redoableOf(run, designs.get(run.id), (owner) =>
-          deps.designRedos.countInFlow(owner),
-        ),
+        requirements: requirementsGate.document,
+        requirementsRedo: requirementsGate.redo,
+        requirementsRedone: requirementsGate.redone,
+        requirementsRedoable: requirementsGate.redoable,
+        design: designGate.document,
+        designRedo: designGate.redo,
+        designRedone: designGate.redone,
+        designRedoable: designGate.redoable,
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)

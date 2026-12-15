@@ -606,6 +606,52 @@
   - 起動が `system/init` の前に終わっても、時間は残すため、`session_id` は NULL を許す
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
 
+### run_requirements
+
+| 列                | 型      | 意味                                                                        |
+| ----------------- | ------- | --------------------------------------------------------------------------- |
+| `run_id`          | text    | 主キー。要件を書いた実行。`runs.id` への外部キー                            |
+| `requirements`    | text    | NOT NULL。要件の JSON 文字列                                                |
+| `digest`          | text    | NOT NULL。要件の内容の指紋。SHA-256 の16進                                  |
+| `cost_usd`        | real    | NOT NULL。要件が使った金額（米ドル）。要件の役割の合計                      |
+| `active_ms`       | integer | NOT NULL。要件が使った時間（ミリ秒）。要件の役割の合計                      |
+| `created_at`      | integer | NOT NULL。記録した時刻。UTC のミリ秒（`timestamp_ms`）                      |
+| `approved_at`     | integer | 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら承認していない |
+| `approved_digest` | text    | 人が承認したときに見ていた要件の指紋。NULL なら承認していない               |
+
+- 要件（[pipeline.md](../factory/pipeline.md) の「要件」）の記録を持つ
+  - 要件を通る実行（パターンが `requirements_first`）だけが、行を持つ
+- 作りは、`run_designs` と同じである
+  - 主キー、書けたときにだけ足すこと、内容の列を書き換えないこと、承認の2列を後から1回だけ書くことが、同じである
+  - 要件の記録は、設計の記録とは別の表に置く
+    - 要件と設計は、別々に承認し、別々に読むため
+    - どちらか一方の表を、もう一方の列で兼ねない
+- `requirements` の形は、domain の `Requirements` である
+  - 欄は、要約、受け入れ条件、対象外、決まっていない点である
+  - 読み戻すときに、厳密な形で確かめる（`parseStoredRequirements`）
+  - 読み戻せない行と、指紋が合わない行は、要件がないものとして読む
+- `digest` の元の文は、要件の4つの欄を決まった形に直した文である
+  - 文を作る関数は、`src/server/domain/requirements.ts` の `canonicalRequirementsText` である
+- 承認は、作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
+  - 承認が有効なのは、`approved_digest` が、今の要件の指紋と同じときだけである（`documentApproved`）
+- `cost_usd` と `active_ms` は、要件の役割のセッション（`run_sessions` の `requirements`）の値である
+- 画面と API が、実行ごとに読む
+  - MCP の入口には、文を出さない
+
+### requirements_redos
+
+| 列                | 型      | 意味                                                                       |
+| ----------------- | ------- | -------------------------------------------------------------------------- |
+| `run_id`          | text    | 主キー。やり直しの要件を書く、新しい実行。`runs.id` への外部キー           |
+| `previous_run_id` | text    | NOT NULL。やり直しを頼まれて終えた、前の実行。`runs.id` への外部キー。一意 |
+| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、1文字以上の文                |
+| `created_at`      | integer | NOT NULL。頼んだ時刻。UTC のミリ秒（`timestamp_ms`）                       |
+
+- 要件のやり直しの記録を持つ
+  - 人が「要件をやり直す」を押したときに、1行足す
+- 作りと足し方は、`design_redos` と同じである（次の節）
+  - 足すのは、作業項目の保存先の `redoGate` だけである
+
 ### run_designs
 
 | 列                | 型      | 意味                                                                        |
@@ -633,11 +679,11 @@
   - 人が確かめた設計と、実装が読んだ設計を、ずらさないため
 - 承認の2列（`approved_at` と `approved_digest`）だけは、後から1回、書く
   - 人が承認したときに、2列を同じ更新で書く
-    - 作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.designApproval`）
+    - 作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
     - 承認だけが書けて、履歴と要求が書けない状態を残さないため
   - 書いたら、変えない
     - 承認がすでにあれば、何も書かない
-  - 承認が有効なのは、`approved_digest` が、今の設計の指紋と同じときだけである（`designApproved`）
+  - 承認が有効なのは、`approved_digest` が、今の設計の指紋と同じときだけである（`documentApproved`）
     - 指紋は、読むときに、保存した文から計算し直した値と確かめてある
   - 承認の決まりは、[pipeline.md](../factory/pipeline.md) の「設計の門」にある
 - `design` の形は、domain の `Design` である
@@ -682,7 +728,7 @@
   - 新しい実行の `runs.continues_run_id` は、連なりの最初の実行を指す
   - 流れのやり直しの数は、この表の行のうち、新しい実行が同じ `continues_run_id` を持つものを数える
 - 行は、足すだけで、書き換えない
-- 足すのは、作業項目の保存先の `redoDesign` だけである
+- 足すのは、作業項目の保存先の `redoGate` だけである
   - 前の実行を終えることと、新しい実行と、状態の履歴と、同じトランザクションで書く
   - 実行の1行だけが書けて、やり直しの行が書けない状態を残さないため
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
@@ -1575,11 +1621,13 @@
     - `startRevision`
     - `parkForInput`
     - `startContinuation`
-    - `redoDesign`
+    - `redoGate`
   - 状態が移らなかったときは、足さない
   - 例外: 人が「承認して進める」を押したときは、一時停止から一時停止への行を、理由 `push_approved` で足す
     - 状態は移らないが、承認したことを履歴に残すため
+  - 例外: 人が「この要件で進める」を押したときも、一時停止から一時停止への行を、理由 `requirements_approved` で足す
   - 例外: 人が「この設計で進める」を押したときも、一時停止から一時停止への行を、理由 `design_approved` で足す
+  - 例外: 人が「要件をやり直す」を押したときも、一時停止から一時停止への行を、理由 `requirements_redone` で足す
   - 例外: 人が「設計をやり直す」を押したときも、一時停止から一時停止への行を、理由 `design_redone` で足す
     - 行の `run_id` は、やり直しで足した、新しい実行である
 - マイグレーション `0019_pause_interrupted_runs` も、行を足した
@@ -1939,6 +1987,8 @@
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
+    - 要件のやり直しの記録（`requirements_redos`）
+    - 要件の記録（`run_requirements`）
     - 設計のやり直しの記録（`design_redos`）
     - 設計の記録（`run_designs`）
     - 実行（`runs`）
@@ -1971,6 +2021,8 @@
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す
     - PR 前のレビューの記録が、実行を指す
+    - 要件のやり直しの記録が、実行を指す
+    - 要件の記録が、実行を指す
     - 設計のやり直しの記録が、実行を指す
     - 設計の記録が、実行を指す
     - 実行が、作業項目を指す

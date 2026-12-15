@@ -3,14 +3,15 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import {
-  approveDesign,
+  approveGateDocument,
   fetchRuns,
 } from "@/client/features/work-items/api/work-items-api";
-import { designConflictMessage } from "@/client/features/work-items/lib/design-review";
+import { gateConflictMessage } from "@/client/features/work-items/lib/gate-review";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { connectionFailureMessage } from "@/client/lib/form-errors";
 import { focusMainHeadingIfLost } from "@/client/lib/main-content";
 import { createSingleFlight } from "@/client/lib/single-flight";
+import type { GateDocument } from "@/shared/gate-document-text";
 
 // 次のフレームまで待つ。読み直した画面が描かれ、節が出ていく途中かが分かってから調べるため。
 function nextFrame(): Promise<void> {
@@ -20,25 +21,27 @@ function nextFrame(): Promise<void> {
 }
 
 /**
- * 「この設計で進める」を送る関数と、送っている間かを返す。
+ * 「この要件で進める」「この設計で進める」を送る関数と、送っている間かを返す。
  *
  * 成功したら読み直す。トーストは出さない。知らせの帯が「再開を待っています」に替わり、節が消えることで伝わるため。
  * 押したボタンは節ごと消えるので、フォーカスが行き場を失っていれば、本文の見出しへ移す。
- * 断られたとき(409)は、実行の一覧を読み直して、文を決める(`designConflictMessage`)。
- * もう進んでいれば、文を出さずに画面を読み直す。見せた設計が替わっていたか、作業のフォルダがなければ、読み直してからエラーのトーストで知らせる。
+ * 断られたとき(409)は、実行の一覧を読み直して、文を決める(`gateConflictMessage`)。
+ * もう進んでいれば、文を出さずに画面を読み直す。見せた文書が替わっていたか、作業のフォルダがなければ、読み直してからエラーのトーストで知らせる。
  * 項目か実行がもうなければ(404)、文を出さずに読み直す。通信かサーバーの失敗は、接続の失敗のトーストで知らせる。
  * 読み直しで節が消えるときは、送っている表示を、消え終わるまで残す。消える途中で表示が戻るちらつきを避けるため。
  * 続けて押されても、1回だけ送る。
  *
  * @param itemId 作業項目の ID。
  * @param runId 止めた実行の ID。
- * @param digest 画面が見せた設計の指紋。
+ * @param document 承認する文書。
+ * @param digest 画面が見せた文書の指紋。
  * @param present 節が残っているか(`useIsPresent`)。出ていく間は false。節の中から渡す。
  * @returns 送る `approve`、送っている間か `approving`、それが少し続いたか `pending`。
  */
-export function useDesignApproval(
+export function useGateApproval(
   itemId: string,
   runId: string,
+  document: GateDocument,
   digest: string,
   present: boolean,
 ) {
@@ -59,7 +62,7 @@ export function useDesignApproval(
     };
     void flight(async () => {
       setApproving(true);
-      const result = await approveDesign(itemId, runId, digest);
+      const result = await approveGateDocument(document, itemId, runId, digest);
       if (result.ok || result.reason === "not_found") {
         await reload();
       } else if (result.reason === "stale") {
@@ -72,7 +75,7 @@ export function useDesignApproval(
         const message =
           reread === undefined
             ? connectionFailureMessage("network")
-            : designConflictMessage(digest, reread.runs);
+            : gateConflictMessage(digest, reread.runs);
         if (message !== undefined) notifyError(message);
       } else {
         notifyError(connectionFailureMessage(result.reason));
@@ -80,7 +83,7 @@ export function useDesignApproval(
       await nextFrame();
       if (presentRef.current) setApproving(false);
     });
-  }, [flight, itemId, runId, digest, router]);
+  }, [flight, itemId, runId, document, digest, router]);
 
   return { approve, approving, pending };
 }

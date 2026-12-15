@@ -1,35 +1,37 @@
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState } from "react";
 
-import { redoDesign } from "@/client/features/work-items/api/work-items-api";
+import { redoGateDocument } from "@/client/features/work-items/api/work-items-api";
 import { focusInput } from "@/client/features/work-items/hooks/use-form-elements";
 import {
   isBlankRedoNote,
   redoFailureErrors,
   type RedoFormErrors,
   reloadsAfterRedoFailure,
-} from "@/client/features/work-items/lib/design-redo-form";
+} from "@/client/features/work-items/lib/gate-redo-form";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
+import type { GateDocument } from "@/shared/gate-document-text";
 
-/** やり直しを頼む設計。開いたときに画面が見せていた、実行と設計の指紋である。 */
+/** やり直しを頼む文書。開いたときに画面が見せていた、実行と文書の指紋である。 */
 export type RedoTarget = {
+  readonly document: GateDocument;
   readonly runId: string;
   readonly digest: string;
 };
 
 /**
- * 設計のやり直しのダイアログの入力、エラー、頼む操作を扱う。
+ * 要件か設計のやり直しのダイアログの入力、エラー、頼む操作を扱う。
  *
  * 注文は、ダイアログを閉じても、頼むまで残す。下書きとしては保存しない。
  * 頼むのに成功したら、画面の読み直しを待ってから閉じる。成功はトーストで知らせない。
- * 頼んだ回は新しい回に替わり、「設計の確認」の節が消えるので、回の一覧が伝える。
+ * 頼んだ回は新しい回に替わり、「要件の確認」「設計の確認」の節が消えるので、回の一覧が伝える。
  * 頼む途中に閉じて開き直されたら、前の開き方で始めた結果は、開き直した後の入力、エラー、開閉に触れない。
- * 断られたとき、見せた設計が今と違うか項目がないときは、画面を読み直してからエラーを出す(`reloadsAfterRedoFailure`)。
+ * 断られたとき、見せた文書が今と違うか項目がないときは、画面を読み直してからエラーを出す(`reloadsAfterRedoFailure`)。
  *
  * @param itemId 作業項目の ID。
- * @param target やり直しを頼む設計。開いたときに画面が見せていたもの。出していないときは undefined で、頼めない。
+ * @param target やり直しを頼む文書。開いたときに画面が見せていたもの。出していないときは undefined で、頼めない。
  * @param open ダイアログが開いているか。
  * @param close ダイアログを閉じる関数。頼むのに成功したときに呼ぶ。
  * @returns `note` と、それを変える `setNote`。`errors` は、欄の下と送る操作の近くに出すエラー。
@@ -42,7 +44,7 @@ export type RedoTarget = {
  *   `takeRedone` は、頼むのに成功して閉じたかを返して忘れる。閉じ終えたときに、フォーカスの移し先を決めるために呼ぶ。
  *   `focusField` は入力欄へフォーカスを移す。
  */
-export function useDesignRedoForm(
+export function useGateRedoForm(
   itemId: string,
   target: RedoTarget | undefined,
   open: boolean,
@@ -96,7 +98,8 @@ export function useDesignRedoForm(
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
     let holding = false;
     try {
-      const result = await redoDesign(
+      const result = await redoGateDocument(
+        target.document,
         itemId,
         target.runId,
         target.digest,
@@ -127,7 +130,7 @@ export function useDesignRedoForm(
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next = redoFailureErrors(result);
+      const next = redoFailureErrors(target.document, result);
       // 画面が古いときは、読み直して今の状態を出してから、エラーを出す。読み直しに失敗しても、エラーは出す。
       if (reloadsAfterRedoFailure(result)) {
         await router.invalidate().catch(() => undefined);

@@ -16,7 +16,7 @@ import {
   conflictText,
   CONTINUE_CONFLICT_TEXTS,
   continueConflictOf,
-  designRedoConflictOf,
+  gateRedoConflictOf,
   isReviewPostReadFailed,
   requestConflictReasonOf,
   requestConflictText,
@@ -277,7 +277,7 @@ describe("confirmConflictOf", () => {
   });
 });
 
-describe("designRedoConflictOf", () => {
+describe("gateRedoConflictOf", () => {
   test.each([
     [
       "a reason that says the worktree is gone",
@@ -285,17 +285,26 @@ describe("designRedoConflictOf", () => {
       "worktree_missing",
     ],
     [
-      "a reason that says the limits are low",
+      "a reason that says the limits are too low for a design",
       { reason: "design_unaffordable" },
-      "design_unaffordable",
+      "unaffordable",
     ],
-    ["a reason that says the design changed", { reason: "conflict" }, "stale"],
+    [
+      "a reason that says the limits are too low for requirements",
+      { reason: "requirements_unaffordable" },
+      "unaffordable",
+    ],
+    [
+      "a reason that says the document changed",
+      { reason: "conflict" },
+      "stale",
+    ],
     ["a reason that is unknown", { reason: "new" }, "stale"],
     ["a body without a reason", {}, "stale"],
     ["a body that is null", null, "stale"],
     ["a body that is a string", "x", "stale"],
   ] as const)("reads %s", (_case, body, expected) => {
-    expect(designRedoConflictOf(body)).toBe(expected);
+    expect(gateRedoConflictOf(body)).toBe(expected);
   });
 });
 

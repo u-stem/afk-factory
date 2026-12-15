@@ -37,12 +37,16 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { SessionCapReached } from "@/server/application/run-work-item-context";
 import {
-  createFakeDesignRedos,
+  createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
-import { designPrompt } from "@/server/application/run-work-item-design-prompts";
+import {
+  designPlan,
+  designPrompt,
+} from "@/server/application/run-work-item-design-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
   continuationPrompt,
@@ -50,9 +54,13 @@ import {
   fixPrompt,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
+import {
+  requirementsPlan,
+  requirementsPrompt,
+} from "@/server/application/run-work-item-requirements-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
-import type { DesignRedo, RunDesign } from "@/server/domain/design";
+import type { RunDesign } from "@/server/domain/design";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -62,6 +70,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
+import type { GateRedo } from "@/server/domain/gate-document";
 import type { InputRequest } from "@/server/domain/input-request";
 import {
   type CommitLeakFinding,
@@ -71,6 +80,7 @@ import {
 } from "@/server/domain/leak-findings";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RunRequirements } from "@/server/domain/requirements";
 import type { FailureKind } from "@/server/domain/run";
 import type {
   WorkItem,
@@ -227,6 +237,28 @@ const REPOSITORY_STAGE: StageExtensions = {
 const PR_OUTPUT = {
   title: "feat: add search",
   body: "## 何を変えたか\n\n検索",
+};
+
+// エージェントが形に沿って返した、要件。偽の読み方は、この値だけを読める。
+const REQUIREMENTS_OUTPUT = { summary: "Search the posts by title" };
+
+const REQUIREMENTS = {
+  summary: "Search the posts by title",
+  acceptanceCriteria: ["Typing in the box narrows the list to matching titles"],
+  outOfScope: ["Searching the body of a post"],
+  openQuestions: [],
+};
+
+// 実行 `run-1` の、記録済みの要件。
+const RECORDED_REQUIREMENTS: RunRequirements = {
+  ...REQUIREMENTS,
+  runId: "run-1",
+  digest: "digest of Search the posts by title",
+  costUsd: 0.4,
+  activeMs: 1000,
+  createdAt: NOW,
+  approvedAt: null,
+  approvedDigest: null,
 };
 
 // エージェントが形に沿って返した、設計。偽の読み方は、この値だけを読める。
@@ -401,8 +433,12 @@ type Options = {
   runPattern?: FlowPattern | null;
   /** はじめから持つ、実行ごとの設計。省くと、ない。 */
   designs?: readonly RunDesign[];
+  /** はじめから持つ、実行ごとの要件。省くと、ない。 */
+  requirements?: readonly RunRequirements[];
+  /** はじめから持つ、要件のやり直し。省くと、ない。 */
+  requirementsRedos?: readonly GateRedo[];
   /** はじめから持つ、設計のやり直し。省くと、ない。 */
-  designRedos?: readonly DesignRedo[];
+  designRedos?: readonly GateRedo[];
   /** 実行が属する流れ(作業のフォルダを持つ実行の ID)。実行の ID から引く。載せていない実行は、自分の流れである。 */
   flows?: Readonly<Record<string, string>>;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
@@ -531,7 +567,15 @@ function setUp(options: Options = {}) {
   const prePrReviews = createFakePrePrReviews(options.prePrReviews);
   const flowOf = (runId: string) => options.flows?.[runId] ?? runId;
   const runDesigns = createFakeRunDesigns(options.designs, flowOf);
-  const designRedos = createFakeDesignRedos(options.designRedos, flowOf);
+  const designRedos = createFakeGateRedos(options.designRedos, flowOf);
+  const runRequirements = createFakeRunRequirements(
+    options.requirements,
+    flowOf,
+  );
+  const requirementsRedos = createFakeGateRedos(
+    options.requirementsRedos,
+    flowOf,
+  );
   const control = createRunControl();
   // 止めようとしたときに、止められたか。
   const canStop: boolean[] = [];
@@ -579,6 +623,8 @@ function setUp(options: Options = {}) {
     },
     runSessions,
     prePrReviews,
+    runRequirements,
+    requirementsRedos,
     runDesigns,
     designRedos,
     inputRequests: {
@@ -896,6 +942,12 @@ function setUp(options: Options = {}) {
     },
     // 実装の項目は、初期設定の PR の文を使わない。
     setupPrText: { jsonSchema: SCHEMA, parse: () => undefined },
+    // 要件の段階が使う。形に沿った要件は、`REQUIREMENTS_OUTPUT` だけである。
+    requirementsFormat: {
+      jsonSchema: SCHEMA,
+      parse: (value) =>
+        value === REQUIREMENTS_OUTPUT ? REQUIREMENTS : undefined,
+    },
     // 設計の段階が使う。形に沿った設計は、`DESIGN_OUTPUT` だけである。
     designFormat: {
       jsonSchema: SCHEMA,
@@ -949,6 +1001,7 @@ function setUp(options: Options = {}) {
     updates,
     runSessions,
     prePrReviews,
+    runRequirements,
     runDesigns,
     parks,
     diffReads,
@@ -4377,6 +4430,440 @@ describe("createRunWorkItem", () => {
     });
   });
 
+  describe("the requirements stage", () => {
+    // 要件の読む起動と、要件の起動の順に、エージェントが答える。主のセッションと、要件のセッションの ID は、別である。
+    const REQUIREMENTS_OUTCOMES = [
+      completed({
+        sessionId: "session-requirements",
+        totalCostUsd: 0.2,
+        durationMs: 8000,
+        structuredOutput: undefined,
+      }),
+      completed({
+        sessionId: "session-requirements",
+        totalCostUsd: 0.5,
+        durationMs: 2000,
+        structuredOutput: REQUIREMENTS_OUTPUT,
+      }),
+    ];
+
+    // 人が要件を承認した後に始める、実装と PR の文の起動の答え。
+    const IMPLEMENT_OUTCOMES = [
+      completed({ sessionId: "session-1", totalCostUsd: 1 }),
+      completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
+    ];
+
+    const FIRST = {
+      pattern: "requirements_first",
+      outcomes: REQUIREMENTS_OUTCOMES,
+    } satisfies Options;
+
+    // 要件を書いて、人が承認した後に再開した実行。
+    const APPROVED: RunRequirements = {
+      ...RECORDED_REQUIREMENTS,
+      approvedAt: NOW,
+      approvedDigest: RECORDED_REQUIREMENTS.digest,
+    };
+    const DEFINING: Run = {
+      ...RESUMED,
+      phase: "defining_requirements",
+      sessionId: null,
+      costUsd: 0,
+      activeMs: 0,
+    };
+    const AFTER_APPROVAL = {
+      run: DEFINING,
+      pattern: "requirements_first",
+      requirements: [APPROVED],
+      outcomes: IMPLEMENT_OUTCOMES,
+    } satisfies Options;
+
+    test("writes the phases up to the requirements, and stops there for the gate", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+        declaredPhases("requirements_first", ["fixing"]).slice(0, 2),
+      );
+    });
+
+    test("writes the phases after the requirements when the run resumes after the approval", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+        declaredPhases("requirements_first", ["fixing"]).slice(2),
+      );
+    });
+
+    test("asks the agent for the requirements, and for nothing else, before the approval", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.launchLabel,
+          request.readOnly,
+          request.jsonSchema === null ? "text" : "json",
+        ]),
+      ).toEqual([
+        ["defining_requirements", true, "text"],
+        ["defining_requirements", false, "json"],
+      ]);
+    });
+
+    test("gives the requirements only the tools to read, and the answer no tools", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(
+        world.requests.slice(0, 2).map((request) => request.expected.tools),
+      ).toEqual([["Read", "Grep", "Glob"], []]);
+    });
+
+    test("starts the requirements in a new session, not in the main one", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.requests[0]?.resumeSessionId).toBeNull();
+    });
+
+    test("records the requirements of the run with their own cost and time", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.runRequirements.rows().get("run-1")).toEqual({
+        ...REQUIREMENTS,
+        runId: "run-1",
+        digest: "digest of Search the posts by title",
+        costUsd: 0.5,
+        activeMs: 10_000,
+        createdAt: NOW,
+        approvedAt: null,
+        approvedDigest: null,
+      });
+    });
+
+    test("keeps the session id of the requirements in its own row", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(
+        world.runSessions.rows().map((row) => [row.role, row.sessionId]),
+      ).toEqual([["requirements", "session-requirements"]]);
+    });
+
+    test("pauses the item and the run for the gate of the requirements", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect([
+        world.statuses,
+        world.latest().pauseReason,
+        world.latest().phase,
+      ]).toEqual([
+        [["running", "paused"]],
+        "requirements_review",
+        "defining_requirements",
+      ]);
+    });
+
+    test("writes the history row for the requirements that were written", async () => {
+      const world = setUp(FIRST);
+
+      await world.start();
+
+      expect(world.changes).toMatchObject([
+        { actor: "factory", reason: "requirements_written", runId: "run-1" },
+      ]);
+    });
+
+    test("pauses the run again, without asking the agent, when it resumes without the approval", async () => {
+      const world = setUp({
+        run: DEFINING,
+        pattern: "requirements_first",
+        requirements: [RECORDED_REQUIREMENTS],
+      });
+
+      await world.start();
+
+      expect([world.requests, world.latest().pauseReason]).toEqual([
+        [],
+        "requirements_review",
+      ]);
+    });
+
+    test("hands the approved requirements to the implementation, saying that a person approved them", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.requests[0]?.prompt).toBe(
+        implementPrompt(
+          ITEM,
+          () => NONCE,
+          requirementsPlan({ ...REQUIREMENTS, approved: true }),
+        ),
+      );
+    });
+
+    test("writes into the record of the pull request that a person approved the requirements", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "\n\n要件: 実装の前に人が承認\n\n",
+      );
+    });
+
+    test("does not put the text of the requirements into the body of the pull request", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain(
+        REQUIREMENTS.acceptanceCriteria[0],
+      );
+    });
+
+    test("creates the pull request and puts the item in review after the approval", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    test("fails the run when the agent writes no valid requirements twice", async () => {
+      const world = setUp({
+        ...FIRST,
+        outcomes: [
+          completed({ structuredOutput: undefined }),
+          completed({ structuredOutput: { nope: 1 } }),
+          completed({ structuredOutput: { nope: 2 } }),
+        ],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().result,
+        world.latest().failureKind,
+        world.statuses,
+      ]).toEqual(["failed", "no_requirements", [["running", "failed"]]]);
+    });
+
+    test("fails the run, and does not wait for input, when the requirements run out of money", async () => {
+      const world = setUp({
+        ...FIRST,
+        outcomes: [stopped("budget_exceeded")],
+      });
+
+      await world.start();
+
+      expect([
+        world.latest().failureKind,
+        world.latest().phase,
+        world.parks,
+      ]).toEqual(["budget_exceeded", "defining_requirements", []]);
+    });
+
+    describe("when the settings leave too little for the requirements", () => {
+      // 設定の最小の金額(0.5 米ドル)は、要件の予備(0.5 米ドル)に、要件の分が残らない。
+      const SMALL_BUDGET = { ...FIRST, settings: { budgetUsd: 0.5 } };
+
+      test("fails before the preparation, in the phase of the requirements", async () => {
+        const world = setUp(SMALL_BUDGET);
+
+        await world.start();
+
+        expect([
+          world.latest().failureKind,
+          world.syncs,
+          world.updates.flatMap((changes) => changes.phase ?? []),
+        ]).toEqual(["budget_exceeded", [], ["defining_requirements"]]);
+      });
+    });
+
+    describe("a run that redoes the requirements", () => {
+      // 前の実行 `run-0` の要件は、人が確かめて、書き直させた。この実行 `run-1` が、同じ作業のフォルダで、要件を書き直す。
+      const PREVIOUS: RunRequirements = {
+        ...RECORDED_REQUIREMENTS,
+        runId: "run-0",
+      };
+      const REDO: GateRedo = {
+        runId: "run-1",
+        previousRunId: "run-0",
+        note: "Include the empty state.",
+        createdAt: NOW,
+      };
+      const REDOING_SETUP = {
+        run: { ...DEFINING, continuesRunId: "run-0" },
+        pattern: "requirements_first",
+        requirements: [PREVIOUS],
+        requirementsRedos: [REDO],
+        flows: { "run-1": "run-0" },
+        outcomes: REQUIREMENTS_OUTCOMES,
+      } satisfies Options;
+
+      test("asks the agent to read, with the previous requirements and the note of the person", async () => {
+        const world = setUp(REDOING_SETUP);
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          requirementsPrompt(ITEM, () => NONCE, {
+            previous: PREVIOUS,
+            notes: ["Include the empty state."],
+          }),
+        );
+      });
+
+      test("keeps the previous requirements as they were", async () => {
+        const world = setUp(REDOING_SETUP);
+
+        await world.start();
+
+        expect(world.runRequirements.rows().get("run-0")).toEqual(PREVIOUS);
+      });
+
+      test("fails when the previous requirements cannot be read", async () => {
+        const world = setUp({ ...REDOING_SETUP, requirements: [] });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_requirements");
+      });
+
+      test("hands the notes of the flow to the implementation with the approved requirements", async () => {
+        const world = setUp({
+          ...REDOING_SETUP,
+          requirements: [
+            PREVIOUS,
+            {
+              ...APPROVED,
+              runId: "run-1",
+              summary: "Search the posts by title and tag",
+              digest: "digest of the second requirements",
+              approvedDigest: "digest of the second requirements",
+            },
+          ],
+          outcomes: IMPLEMENT_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          implementPrompt(
+            ITEM,
+            () => NONCE,
+            requirementsPlan({
+              ...REQUIREMENTS,
+              summary: "Search the posts by title and tag",
+              approved: true,
+              notes: ["Include the empty state."],
+            }),
+          ),
+        );
+      });
+
+      test("writes into the record of the pull request the number of redos", async () => {
+        const world = setUp({
+          ...REDOING_SETUP,
+          requirements: [PREVIOUS, { ...APPROVED, runId: "run-1" }],
+          outcomes: IMPLEMENT_OUTCOMES,
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "要件: 実装の前に人が承認（やり直し 1 回）",
+        );
+      });
+    });
+
+    describe("a continuation run", () => {
+      const CONTINUATION: Run = {
+        ...RUN,
+        attempt: 2,
+        startSha: SHA,
+        defaultBranch: "main",
+        continuesRunId: "run-0",
+      };
+      const STOP: InputRequest = {
+        id: "input-1",
+        workItemId: "item-1",
+        runId: "run-0",
+        failureKind: "checks_failed",
+        facts: null,
+        factsUnreadable: false,
+        agentMessage: null,
+        agentMessageTruncated: false,
+        askedAt: NOW,
+        note: null,
+        answeredAt: NOW,
+        continuationRunId: "run-1",
+        closedAt: null,
+      };
+      const STOPPED: Run = {
+        ...RUN,
+        id: "run-0",
+        result: "failed",
+        failureKind: "checks_failed",
+        failureDetail: "check test failed:\n1 fail",
+      };
+
+      test("hands the approved requirements of the first run of the chain to the continuation", async () => {
+        const world = setUp({
+          run: CONTINUATION,
+          stop: STOP,
+          stoppedRun: STOPPED,
+          pattern: "requirements_first",
+          requirements: [{ ...APPROVED, runId: "run-0" }],
+          flows: { "run-0": "run-0", "run-1": "run-0" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "checks_failed",
+              note: null,
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+            requirementsPlan({ ...REQUIREMENTS, approved: true }),
+          ),
+        );
+      });
+
+      test("fails when the first run of the chain has no requirements", async () => {
+        const world = setUp({
+          run: CONTINUATION,
+          stop: STOP,
+          stoppedRun: STOPPED,
+          pattern: "requirements_first",
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_requirements");
+      });
+    });
+  });
+
   describe("the design stage", () => {
     // 設計の読む起動と、設計の起動の順に、エージェントが答える。主のセッションと、設計のセッションの ID は、別である。
     const DESIGN_OUTCOMES = [
@@ -4558,7 +5045,11 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests[0]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE, { ...DESIGN, approved: true }),
+        implementPrompt(
+          ITEM,
+          () => NONCE,
+          designPlan({ ...DESIGN, approved: true }),
+        ),
       );
     });
 
@@ -4930,7 +5421,11 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, { ...DESIGN, approved: true }),
+          implementPrompt(
+            ITEM,
+            () => NONCE,
+            designPlan({ ...DESIGN, approved: true }),
+          ),
         );
       });
 
@@ -4956,7 +5451,7 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, DESIGN),
+          implementPrompt(ITEM, () => NONCE, designPlan(DESIGN)),
         );
       });
 
@@ -4975,7 +5470,7 @@ describe("createRunWorkItem", () => {
     describe("a run that redoes the design", () => {
       // 前の実行 `run-0` の設計は、人が確かめて、書き直させた。この実行 `run-1` が、同じ作業のフォルダで、設計を書き直す。
       const PREVIOUS: RunDesign = { ...RECORDED_DESIGN, runId: "run-0" };
-      const REDO: DesignRedo = {
+      const REDO: GateRedo = {
         runId: "run-1",
         previousRunId: "run-0",
         note: "Keep the API as it is.",
@@ -5065,17 +5560,21 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, {
-            ...SECOND,
-            approved: true,
-            notes: ["Keep the API as it is."],
-          }),
+          implementPrompt(
+            ITEM,
+            () => NONCE,
+            designPlan({
+              ...SECOND,
+              approved: true,
+              notes: ["Keep the API as it is."],
+            }),
+          ),
         );
       });
 
       // 2回目のやり直し。前の注文も、設計を書き直す実行に渡す。最後が、この実行の注文である。
       test("gives the design session every note of the flow, oldest first", async () => {
-        const first: DesignRedo = {
+        const first: GateRedo = {
           runId: "run-mid",
           previousRunId: "run-0",
           note: "Do not touch the server.",
@@ -5100,7 +5599,7 @@ describe("createRunWorkItem", () => {
       });
 
       test("gives the implementation every note of the flow, oldest first", async () => {
-        const first: DesignRedo = {
+        const first: GateRedo = {
           runId: "run-mid",
           previousRunId: "run-0",
           note: "Do not touch the server.",
@@ -5115,11 +5614,15 @@ describe("createRunWorkItem", () => {
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, {
-            ...SECOND,
-            approved: true,
-            notes: ["Do not touch the server.", "Keep the API as it is."],
-          }),
+          implementPrompt(
+            ITEM,
+            () => NONCE,
+            designPlan({
+              ...SECOND,
+              approved: true,
+              notes: ["Do not touch the server.", "Keep the API as it is."],
+            }),
+          ),
         );
       });
 
@@ -5199,7 +5702,7 @@ describe("createRunWorkItem", () => {
               facts: null,
             },
             () => NONCE,
-            DESIGN,
+            designPlan(DESIGN),
           ),
         );
       });
@@ -5225,7 +5728,7 @@ describe("createRunWorkItem", () => {
               facts: null,
             },
             () => NONCE,
-            DESIGN,
+            designPlan(DESIGN),
           ),
         );
       });
@@ -5264,11 +5767,11 @@ describe("createRunWorkItem", () => {
               facts: null,
             },
             () => NONCE,
-            {
+            designPlan({
               ...DESIGN,
               summary: "The redone design",
               notes: ["Keep the API as it is."],
-            },
+            }),
           ),
         );
       });
@@ -5300,7 +5803,7 @@ describe("createRunWorkItem", () => {
               facts: null,
             },
             () => NONCE,
-            { ...DESIGN, summary: "The redone design" },
+            designPlan({ ...DESIGN, summary: "The redone design" }),
           ),
         );
       });

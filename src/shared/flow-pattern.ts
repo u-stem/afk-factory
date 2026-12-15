@@ -8,6 +8,7 @@ import type { RunPhase, WorkItemKind } from "@/shared/api-types";
  */
 export const STAGE_PARTS = {
   prepare: { phases: ["preparing"] },
+  requirements: { phases: ["defining_requirements"] },
   design: { phases: ["designing"] },
   implement: { phases: ["implementing"] },
   investigate: { phases: ["implementing"] },
@@ -45,6 +46,14 @@ export const FLOW_PATTERN_STAGES = {
     "pre_pr_review",
     "publish",
   ],
+  requirements_first: [
+    "prepare",
+    "requirements",
+    "implement",
+    "verify",
+    "pre_pr_review",
+    "publish",
+  ],
   setup: ["prepare", "implement", "verify", "publish"],
   investigation: ["prepare", "investigate", "report"],
   review: ["prepare", "review", "report"],
@@ -54,7 +63,11 @@ export const FLOW_PATTERN_STAGES = {
 export type FlowPattern = keyof typeof FLOW_PATTERN_STAGES;
 
 // 実装の流れの種別が選べるパターン。先頭が、既定である。
-const IMPLEMENTATION_CHOICES = ["implementation", "design_first"] as const;
+const IMPLEMENTATION_CHOICES = [
+  "implementation",
+  "design_first",
+  "requirements_first",
+] as const;
 
 // 種別ごとの、選べるパターン。先頭が、既定のパターンである。
 // サーバーの `patternChoicesOf` と同じ答えである。

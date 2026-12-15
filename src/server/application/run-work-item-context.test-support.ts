@@ -1,8 +1,9 @@
-import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
+import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { Run } from "@/server/application/ports/run-repository";
+import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type {
   RunSession,
   RunSessionRepository,
@@ -12,14 +13,15 @@ import type {
   RunContext,
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
-import type {
-  DesignRedo,
-  NewRunDesign,
-  RunDesign,
-} from "@/server/domain/design";
+import type { NewRunDesign, RunDesign } from "@/server/domain/design";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import type { GateRedo } from "@/server/domain/gate-document";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
+import type {
+  NewRunRequirements,
+  RunRequirements,
+} from "@/server/domain/requirements";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 着手のコミット。 */
@@ -169,15 +171,59 @@ export function createFakeRunDesigns(
 }
 
 /**
- * 設計のやり直しの保存先の偽物。
+ * メモリに持つ、実行ごとの要件の保存先。
+ *
+ * 指紋は、要件の要約を使った見本の値にする。本物の指紋は、保存先のテストが確かめる。
+ *
+ * @param initial はじめから持つ要件。
+ * @param flowOf 実行が属する流れ(作業のフォルダを持つ実行の ID)を決める関数。省くと、実行ごとに別の流れ。
+ * @returns 保存先。`rows` は、実行の ID ごとの要件を返す。
+ */
+export function createFakeRunRequirements(
+  initial: readonly RunRequirements[] = [],
+  flowOf: (runId: string) => string = (runId) => runId,
+): Pick<
+  RunRequirementsRepository,
+  "findByRun" | "findLatestOfFlow" | "record"
+> & {
+  rows(): ReadonlyMap<string, RunRequirements>;
+} {
+  const stored = new Map(
+    initial.map((requirements) => [requirements.runId, requirements]),
+  );
+  return {
+    findByRun: (runId) => stored.get(runId),
+    findLatestOfFlow: (ownerRunId) =>
+      [...stored.values()]
+        .filter((requirements) => flowOf(requirements.runId) === ownerRunId)
+        .at(-1),
+    record: (requirements: NewRunRequirements) => {
+      if (stored.has(requirements.runId)) {
+        throw new Error(
+          `The run ${requirements.runId} already has requirements`,
+        );
+      }
+      stored.set(requirements.runId, {
+        ...requirements,
+        digest: `digest of ${requirements.summary}`,
+        approvedAt: null,
+        approvedDigest: null,
+      });
+    },
+    rows: () => stored,
+  };
+}
+
+/**
+ * 文書(要件か設計)のやり直しの保存先の偽物。
  *
  * @param initial はじめから持つやり直し。
  * @param flowOf 実行が属する流れ(作業のフォルダを持つ実行の ID)を決める関数。省くと、すべて `run-1` の流れ。
  */
-export function createFakeDesignRedos(
-  initial: readonly DesignRedo[] = [],
+export function createFakeGateRedos(
+  initial: readonly GateRedo[] = [],
   flowOf: (runId: string) => string = () => "run-1",
-): Pick<DesignRedoRepository, "findByRun" | "listInFlow" | "countInFlow"> {
+): Pick<GateRedoRepository, "findByRun" | "listInFlow" | "countInFlow"> {
   return {
     findByRun: (runId) => initial.find((redo) => redo.runId === runId),
     listInFlow: (ownerRunId) =>
@@ -298,8 +344,10 @@ export function fakeContext(
       },
       runSessions: createFakeRunSessions(),
       prePrReviews: createFakePrePrReviews(),
+      runRequirements: createFakeRunRequirements(),
+      requirementsRedos: createFakeGateRedos(),
       runDesigns: createFakeRunDesigns(),
-      designRedos: createFakeDesignRedos(),
+      designRedos: createFakeGateRedos(),
       workItems: {
         findById: unused,
         setStatus: unused,
@@ -355,6 +403,7 @@ export function fakeContext(
         parsePrBody: unused,
       },
       setupPrText: { jsonSchema: "{}", parse: unused },
+      requirementsFormat: { jsonSchema: "{}", parse: unused },
       designFormat: { jsonSchema: "{}", parse: unused },
       investigationReport: { jsonSchema: "{}", parse: unused },
       reviewReport: { jsonSchema: "{}", parse: unused },

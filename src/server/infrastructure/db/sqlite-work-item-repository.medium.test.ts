@@ -21,6 +21,7 @@ import {
   githubPosts,
   improvementProposals,
   inputRequests,
+  requirementsRedos,
   runs as runsTable,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
@@ -30,6 +31,7 @@ import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 import { systemClock } from "@/server/infrastructure/system-clock";
@@ -1147,6 +1149,70 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT run_id FROM run_designs`)).toEqual([
       ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the requirements of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteRunRequirementsRepository(db).record({
+        runId: `run-of-${id}`,
+        summary: "Summary",
+        acceptanceCriteria: ["Criterion"],
+        outOfScope: [],
+        openQuestions: [],
+        costUsd: 0.5,
+        activeMs: 1000,
+        createdAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM run_requirements`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the requirements redos of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      for (const suffix of ["first", "redo"]) {
+        createSqliteRunRepository(db).add({
+          extensionRepository: null,
+          extensionSha: null,
+          id: `run-${suffix}-of-${id}`,
+          workItemId: id,
+          attempt: suffix === "first" ? 1 : 2,
+          repository: "acme/web",
+          branch: "feature/afk-1",
+          startedAt: CREATED_AT,
+        });
+      }
+      db.insert(requirementsRedos)
+        .values({
+          runId: `run-redo-of-${id}`,
+          previousRunId: `run-first-of-${id}`,
+          note: "Note",
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM requirements_redos`)).toEqual([
+      ["run-redo-of-alive"],
     ]);
   });
 

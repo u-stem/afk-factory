@@ -1,22 +1,28 @@
 import { describe, expect, test } from "bun:test";
 
 import { designPrompt } from "@/server/application/run-work-item-design-prompts";
+import { requirementsPrompt } from "@/server/application/run-work-item-requirements-prompts";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
+import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 
+import {
+  isDesignPrompt,
+  isDesignRedoPrompt,
+  isDesignSchema,
+  isRequirementsPrompt,
+  isRequirementsSchema,
+  isReviewReportSchema,
+  nextSession,
+  workItemTitle,
+} from "./fake-claude";
 import {
   DESIGN_FIRST_TITLE,
   DESIGN_REDO_NOTE,
   designOutput,
   redoneDesignOutput,
-} from "./design-fixtures";
-import {
-  isDesignPrompt,
-  isDesignRedoPrompt,
-  isDesignSchema,
-  isReviewReportSchema,
-  nextSession,
-  workItemTitle,
-} from "./fake-claude";
+  REQUIREMENTS_GATE_TITLE,
+  requirementsOutput,
+} from "./gate-document-fixtures";
 
 const PROMPT = designPrompt(
   { title: DESIGN_FIRST_TITLE, description: "期間を選ぶ。" },
@@ -154,5 +160,61 @@ describe("redoneDesignOutput", () => {
     expect([design?.files.length, design?.openQuestions.length]).toEqual([
       2, 0,
     ]);
+  });
+});
+
+const REQUIREMENTS_PROMPT = requirementsPrompt(
+  { title: REQUIREMENTS_GATE_TITLE, description: "検索の欄を足す。" },
+  () => "n1",
+);
+
+describe("isRequirementsPrompt", () => {
+  test("takes the prompt that the server sends to ask for requirements", () => {
+    expect(isRequirementsPrompt(REQUIREMENTS_PROMPT)).toBe(true);
+  });
+
+  test("leaves the prompt of a design", () => {
+    expect(isRequirementsPrompt(PROMPT)).toBe(false);
+  });
+});
+
+describe("isRequirementsSchema", () => {
+  test("takes the schema of the requirements that the server sends", () => {
+    expect(isRequirementsSchema(REQUIREMENTS_FORMAT.jsonSchema)).toBe(true);
+  });
+
+  test("leaves the schema of a design", () => {
+    expect(isRequirementsSchema(DESIGN_FORMAT.jsonSchema)).toBe(false);
+  });
+});
+
+describe("requirementsOutput", () => {
+  test("is requirements that the server reads, with a point that is not decided", () => {
+    const requirements = REQUIREMENTS_FORMAT.parse(requirementsOutput());
+
+    expect([
+      requirements?.acceptanceCriteria.length,
+      requirements?.outOfScope.length,
+      requirements?.openQuestions.length,
+    ]).toEqual([4, 2, 1]);
+  });
+});
+
+describe("nextSession for requirements", () => {
+  test("remembers that the first prompt asks for requirements", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: REQUIREMENTS_PROMPT,
+      }).requirements,
+    ).toBe(true);
+  });
+
+  test("does not mark a design as requirements", () => {
+    expect(
+      nextSession(undefined, { resume: null, jsonSchema: null, prompt: PROMPT })
+        .requirements,
+    ).toBeUndefined();
   });
 });

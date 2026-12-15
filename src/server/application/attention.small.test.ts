@@ -139,7 +139,7 @@ function attentionOf(
     idleReason: input.idleReason ?? null,
     inReviewCount: input.inReviewCount ?? 0,
     awaitingInputCount: input.awaitingInputCount ?? 0,
-    designReviewCount: 0,
+    gateReviewCount: 0,
     inputRequests: input.inputRequests ?? [],
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
@@ -528,7 +528,7 @@ describe("listAttention", () => {
         kind: "review_backlog",
         inReviewCount: 3,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
     ]);
   });
@@ -539,7 +539,7 @@ describe("listAttention", () => {
         idleReason: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       }),
     ).toEqual([
       {
@@ -547,7 +547,7 @@ describe("listAttention", () => {
         kind: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
     ]);
   });

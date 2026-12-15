@@ -6,12 +6,16 @@ import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
+import type { GateContent } from "@/client/features/work-items/lib/gate-review";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import {
   DESIGN_SECTION_LABELS,
   designLine,
   type DesignView,
-} from "@/shared/design-text";
+  REQUIREMENTS_SECTION_LABELS,
+  requirementsLine,
+  type RequirementsView,
+} from "@/shared/gate-document-text";
 
 // 開いた中身の節の名前。文字を小さく、薄くして、本文と見分ける(PR 前のレビューの節の名前と同じ字組み)。
 function Caption({ children }: { children: ReactNode }) {
@@ -35,6 +39,64 @@ function Prose({ source }: { source: string }) {
 }
 
 /**
+ * 要件の中身。要約、受け入れ条件、対象外、決まっていない点の順に出す。
+ *
+ * 受け入れ条件は、1件を1つの項目として並べる。対象外と決まっていない点がなければ、その節は出さない。
+ * 要約と受け入れ条件と対象外は、書かれたとおりの文として出す。Markdown としては読まない。エージェントがリポジトリを読んで書いた文なので、記法を効かせない。
+ * 決まっていない点は、設計と同じ一覧(`UnverifiedList`)で出す。
+ * 実行の回の要件の行を開いたときと、「要件の確認」の節が、同じ中身を使う。
+ *
+ * @param props `requirements` は、実行の要件。
+ */
+function RequirementsContent({
+  requirements,
+}: {
+  requirements: RequirementsView;
+}) {
+  return (
+    <div className="space-y-3 pt-1 pb-2">
+      <div>
+        <Caption>{REQUIREMENTS_SECTION_LABELS.summary}</Caption>
+        <p className="mt-0.5 text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+          {requirements.summary}
+        </p>
+      </div>
+      <div>
+        <Caption>{REQUIREMENTS_SECTION_LABELS.acceptanceCriteria}</Caption>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
+          {requirements.acceptanceCriteria.map((criterion, index) => (
+            // 同じ要件からは、いつも同じ並びになるので、位置を key にしてよい。
+            <li key={`${index}-${criterion}`} className="wrap-anywhere">
+              {criterion}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {requirements.outOfScope.length > 0 && (
+        <div>
+          <Caption>{REQUIREMENTS_SECTION_LABELS.outOfScope}</Caption>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm/relaxed marker:text-muted-foreground">
+            {requirements.outOfScope.map((item, index) => (
+              <li key={`${index}-${item}`} className="wrap-anywhere">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {requirements.openQuestions.length > 0 && (
+        <div>
+          <Caption>{REQUIREMENTS_SECTION_LABELS.openQuestions}</Caption>
+          <div className="mt-1">
+            <UnverifiedList items={requirements.openQuestions} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * 設計の中身。要約、方針、変える見込みのファイル、決まっていない点の順に出す。
  *
  * ファイルと決まっていない点がなければ、その節は出さない。
@@ -44,7 +106,7 @@ function Prose({ source }: { source: string }) {
  *
  * @param props `design` は、実行の設計。
  */
-export function DesignContent({ design }: { design: DesignView }) {
+function DesignContent({ design }: { design: DesignView }) {
   return (
     <div className="space-y-3 pt-1 pb-2">
       <div>
@@ -88,24 +150,45 @@ export function DesignContent({ design }: { design: DesignView }) {
 }
 
 /**
- * 実行の回に出す、設計の行。設計を記録したことを1行で出し、行を押すと、設計を読める。
+ * 要件か設計の中身を、文書に合わせて出す。
  *
- * 行の文は、ファクトリーが数えた件数だけである(`designLine`)。要約、方針、ファイル、決まっていない点は、エージェントが書いた文である。
- * 人が承認した設計には、行に、承認した時刻を添える(`approvedText`)。
- * 開くと、設計の中身を出す(`DesignContent`)。
- * 開閉は、PR 前のレビューの行と同じ動きである(`HEIGHT_REVEAL`、`SIDEBAR_LABEL_TRANSITION`)。
- * 開閉の状態は、呼ぶ側が持つ(`RunDesign`)。
+ * 実行の回の行を開いたときと、「要件の確認」「設計の確認」の節が、同じ中身を使う。
  *
- * @param props `design` は、実行の設計。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。
+ * @param props `document` は文書の名前、`content` はその文書。
  */
-export function DesignRow({
-  design,
+export function GateDocumentContent(props: GateContent) {
+  return props.document === "requirements" ? (
+    <RequirementsContent requirements={props.content} />
+  ) : (
+    <DesignContent design={props.content} />
+  );
+}
+
+// 行の文は、ファクトリーが数えた件数だけである。文書の中身は、エージェントが書いた文なので、入れない。
+function lineOf(props: GateContent): string {
+  return props.document === "requirements"
+    ? requirementsLine(props.content)
+    : designLine(props.content);
+}
+
+/**
+ * 実行の回に出す、要件か設計の行。文書を記録したことを1行で出し、行を押すと、文書を読める。
+ *
+ * 行の文は、ファクトリーが数えた件数だけである(`requirementsLine`、`designLine`)。中身は、エージェントが書いた文である。
+ * 人が承認した文書には、行に、承認した時刻を添える(`approvedText`)。
+ * 開くと、文書の中身を出す(`GateDocumentContent`)。
+ * 開閉は、PR 前のレビューの行と同じ動きである(`HEIGHT_REVEAL`、`SIDEBAR_LABEL_TRANSITION`)。
+ * 開閉の状態は、呼ぶ側が持つ(`RunGateDocument`)。
+ *
+ * @param props `document` と `content` は、実行の文書。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。
+ */
+export function GateDocumentRow({
   approvedText,
   bodyId,
   open,
   onToggle,
-}: {
-  design: DesignView;
+  ...document
+}: GateContent & {
   approvedText?: string | undefined;
   bodyId: string;
   open: boolean;
@@ -122,7 +205,7 @@ export function DesignRow({
           className="group/row flex w-full items-start gap-2 rounded-md px-2 py-2 text-left transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
         >
           <span className="min-w-0 flex-1 text-sm/5 text-pretty">
-            <Phrases text={designLine(design)} />
+            <Phrases text={lineOf(document)} />
             {approvedText !== undefined && (
               // 承認した事実は、行の文より控えめに、同じ行の後ろに添える。
               <span className="text-muted-foreground">
@@ -148,7 +231,7 @@ export function DesignRow({
         <AnimatePresence initial={false}>
           {open && (
             <m.div
-              key="design"
+              key="gate-document"
               // はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
               className="overflow-clip [overflow-clip-margin:4px]"
               initial={{ height: 0, opacity: 0 }}
@@ -156,7 +239,7 @@ export function DesignRow({
               exit={{ height: 0, opacity: 0 }}
               transition={HEIGHT_REVEAL}
             >
-              <DesignContent design={design} />
+              <GateDocumentContent {...document} />
             </m.div>
           )}
         </AnimatePresence>

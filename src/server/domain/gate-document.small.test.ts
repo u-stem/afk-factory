@@ -1,0 +1,192 @@
+import { describe, expect, test } from "bun:test";
+
+import { DESIGN_LIMITS } from "@/server/domain/design";
+import { STAGE_PARTS } from "@/server/domain/flow-pattern";
+import {
+  DOCUMENT_LIMITS,
+  documentApproved,
+  documentCap,
+  GATE_DOCUMENT_NAMES,
+  GATE_DOCUMENTS,
+  GATE_REDO_LIMITS,
+  mayRedo,
+  validateRedoNote,
+} from "@/server/domain/gate-document";
+import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
+
+describe("documentCap", () => {
+  const PLENTY = { budgetUsd: 100, timeMs: 100 * 60_000 };
+  const NONE = { costUsd: 0, activeMs: 0 };
+
+  test("gives the cap of the document when the run has plenty left", () => {
+    expect(documentCap(DESIGN_LIMITS, { spent: NONE, left: PLENTY })).toEqual({
+      kind: "cap",
+      budgetUsd: DESIGN_LIMITS.capUsd,
+      timeMs: DESIGN_LIMITS.capMs,
+    });
+  });
+
+  test("narrows the money to what is left after the reserve", () => {
+    const left = { ...PLENTY, budgetUsd: DESIGN_LIMITS.reserveUsd + 0.75 };
+
+    expect(documentCap(DESIGN_LIMITS, { spent: NONE, left })).toMatchObject({
+      kind: "cap",
+      budgetUsd: 0.75,
+    });
+  });
+
+  test("narrows the time to what is left after the reserve", () => {
+    const left = { ...PLENTY, timeMs: DESIGN_LIMITS.reserveMs + 60_000 };
+
+    expect(documentCap(DESIGN_LIMITS, { spent: NONE, left })).toMatchObject({
+      kind: "cap",
+      timeMs: 60_000,
+    });
+  });
+
+  test("counts what an earlier start of the document already spent", () => {
+    const spent = { costUsd: 1.5, activeMs: 4 * 60_000 };
+
+    expect(documentCap(DESIGN_LIMITS, { spent, left: PLENTY })).toEqual({
+      kind: "cap",
+      budgetUsd: DESIGN_LIMITS.capUsd,
+      timeMs: DESIGN_LIMITS.capMs,
+    });
+  });
+
+  test("is short of money when the run keeps no more than the reserve", () => {
+    const left = { ...PLENTY, budgetUsd: DESIGN_LIMITS.reserveUsd };
+
+    expect(documentCap(DESIGN_LIMITS, { spent: NONE, left })).toEqual({
+      kind: "short",
+      limit: "budget",
+    });
+  });
+
+  test("is short of money when the cap of the document is used up", () => {
+    const spent = { costUsd: DESIGN_LIMITS.capUsd, activeMs: 0 };
+
+    expect(documentCap(DESIGN_LIMITS, { spent, left: PLENTY })).toEqual({
+      kind: "short",
+      limit: "budget",
+    });
+  });
+
+  test("is short of time when the run keeps no more than the reserve", () => {
+    const left = { ...PLENTY, timeMs: DESIGN_LIMITS.reserveMs };
+
+    expect(documentCap(DESIGN_LIMITS, { spent: NONE, left })).toEqual({
+      kind: "short",
+      limit: "time",
+    });
+  });
+
+  test("is short of time when the cap of the document is used up", () => {
+    const spent = { costUsd: 0, activeMs: DESIGN_LIMITS.capMs };
+
+    expect(documentCap(DESIGN_LIMITS, { spent, left: PLENTY })).toEqual({
+      kind: "short",
+      limit: "time",
+    });
+  });
+});
+
+describe("documentApproved", () => {
+  test("is true when the approved digest is the digest of the document", () => {
+    expect(documentApproved({ digest: "abc", approvedDigest: "abc" })).toBe(
+      true,
+    );
+  });
+
+  test("is false when nobody approved the document", () => {
+    expect(documentApproved({ digest: "abc", approvedDigest: null })).toBe(
+      false,
+    );
+  });
+
+  test("is false when the approval was for another text of the document", () => {
+    expect(documentApproved({ digest: "abc", approvedDigest: "abd" })).toBe(
+      false,
+    );
+  });
+});
+
+describe("validateRedoNote", () => {
+  test("keeps a note without the spaces around it", () => {
+    expect(validateRedoNote("  keep the API as it is\n")).toEqual({
+      ok: true,
+      value: "keep the API as it is",
+    });
+  });
+
+  test.each([
+    ["an empty note", ""],
+    ["a note of spaces only", " \n\t "],
+  ])("rejects %s", (_case, note) => {
+    expect(validateRedoNote(note)).toEqual({
+      ok: false,
+      errors: [{ field: "note", code: "required" }],
+    });
+  });
+
+  test("accepts a note of exactly the limit", () => {
+    const note = "a".repeat(GATE_REDO_LIMITS.noteMaxLength);
+
+    expect(validateRedoNote(note)).toEqual({ ok: true, value: note });
+  });
+
+  test("rejects a note over the limit", () => {
+    const note = "a".repeat(GATE_REDO_LIMITS.noteMaxLength + 1);
+
+    expect(validateRedoNote(note)).toEqual({
+      ok: false,
+      errors: [
+        {
+          field: "note",
+          code: "too_long",
+          max: GATE_REDO_LIMITS.noteMaxLength,
+        },
+      ],
+    });
+  });
+
+  test("counts a joined emoji as one character", () => {
+    const note = "👨‍👩‍👧".repeat(GATE_REDO_LIMITS.noteMaxLength);
+
+    expect(validateRedoNote(note)).toEqual({ ok: true, value: note });
+  });
+});
+
+describe("mayRedo", () => {
+  test("allows a redo while fewer than the limit are done", () => {
+    expect(mayRedo(GATE_REDO_LIMITS.limit - 1)).toBe(true);
+  });
+
+  test("refuses a redo once the limit is reached", () => {
+    expect(mayRedo(GATE_REDO_LIMITS.limit)).toBe(false);
+  });
+});
+
+describe("the table of the documents", () => {
+  test("gives the limits of each document", () => {
+    expect(DOCUMENT_LIMITS).toEqual({
+      requirements: REQUIREMENTS_LIMITS,
+      design: DESIGN_LIMITS,
+    });
+  });
+
+  test.each(GATE_DOCUMENT_NAMES)(
+    "uses the phase of the stage part that is named %s",
+    (document) => {
+      expect(STAGE_PARTS[document].phases).toEqual([
+        GATE_DOCUMENTS[document].phase,
+      ]);
+    },
+  );
+
+  test("names every document of the table", () => {
+    const names: readonly string[] = GATE_DOCUMENT_NAMES;
+
+    expect([...names].sort()).toEqual(Object.keys(GATE_DOCUMENTS).sort());
+  });
+});

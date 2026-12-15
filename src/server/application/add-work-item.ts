@@ -56,7 +56,7 @@ export function createAddWorkItem(deps: {
   const assembler = createWorkItemAssembler(deps);
   return (input, entry) => {
     // MCP の入口は、パターンを選べない(docs/development/entries.md)。入口が入力に載せなくても、ここでも断る。
-    // 「設計から始める」を選ぶと、設計の費用と時間がかかるので、エージェントが自分で決められないようにするため。
+    // 「設計から始める」「要件から始める」を選ぶと、設計や要件の費用と時間がかかるので、エージェントが自分で決められないようにするため。
     if (entry.source === "mcp" && input.pattern !== undefined) {
       return { ok: false, errors: [{ field: "pattern", code: "locked" }] };
     }

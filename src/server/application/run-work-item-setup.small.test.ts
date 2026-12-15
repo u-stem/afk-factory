@@ -19,9 +19,10 @@ import type {
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
-  createFakeDesignRedos,
+  createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
@@ -298,8 +299,10 @@ function setUp(options: Options = {}) {
     },
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
+    runRequirements: createFakeRunRequirements(),
+    requirementsRedos: createFakeGateRedos(),
     runDesigns: createFakeRunDesigns(),
-    designRedos: createFakeDesignRedos(),
+    designRedos: createFakeGateRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,
@@ -505,6 +508,7 @@ function setUp(options: Options = {}) {
         Object.hasOwn(options, "prText") ? options.prText : PR_OUTPUT,
     },
     // 初期設定の項目は、調査の報告を使わない。
+    requirementsFormat: { jsonSchema: "{}", parse: () => undefined },
     designFormat: { jsonSchema: "{}", parse: () => undefined },
     investigationReport: {
       jsonSchema: '{"type":"object"}',

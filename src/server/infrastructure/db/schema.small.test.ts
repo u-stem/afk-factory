@@ -23,9 +23,11 @@ import {
   pullRequestReviewReplies,
   pullRequestReviews,
   repositories,
+  requirementsRedos,
   reviewFindingHandoffs,
   reviewHandoffs,
   runDesigns,
+  runRequirements,
   runs,
   runSessions,
   settingChanges,
@@ -185,6 +187,38 @@ describe("schema", () => {
     expect(
       columns.filter((column) => column.isUnique).map((column) => column.name),
     ).toEqual(["previous_run_id"]);
+  });
+
+  test("refers to the runs from the requirements", () => {
+    const { foreignKeys } = getTableConfig(runRequirements);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs twice from the redos of requirements, by the new run and by the previous run", () => {
+    const { foreignKeys } = getTableConfig(requirementsRedos);
+
+    expect(
+      foreignKeys.map((key) => key.reference().columns.map((c) => c.name)),
+    ).toEqual([["run_id"], ["previous_run_id"]]);
+  });
+
+  test("redoes the requirements of a run only once, by a unique column for the previous run", () => {
+    const { columns } = getTableConfig(requirementsRedos);
+
+    expect(
+      columns.filter((column) => column.isUnique).map((column) => column.name),
+    ).toEqual(["previous_run_id"]);
+  });
+
+  test("keys the requirements by the run alone", () => {
+    const { columns } = getTableConfig(runRequirements);
+
+    expect(
+      columns.filter((column) => column.primary).map((column) => column.name),
+    ).toEqual(["run_id"]);
   });
 
   test("keys the designs by the run alone", () => {

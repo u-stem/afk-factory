@@ -1,18 +1,18 @@
 import { asc, count, eq } from "drizzle-orm";
 
-import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
+import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { designRedos, runs } from "@/server/infrastructure/db/schema";
 
 /**
- * SQLite に保存する `DesignRedoRepository` を作る。
+ * SQLite に保存する `GateRedoRepository` を作る。
  *
  * @param db `openDatabase` で開いた接続。
  * @returns 設計のやり直しの保存先。
  */
 export function createSqliteDesignRedoRepository(
   db: AppDatabase,
-): DesignRedoRepository {
+): GateRedoRepository {
   return {
     findByRun(runId) {
       return db

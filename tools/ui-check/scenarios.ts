@@ -60,6 +60,13 @@ export const CONFLICT_RUNS_PATH = "/items/:conflict-id/runs";
 export const PRE_PR_REVIEW_RUNS_PATH = "/items/:pre-pr-review-id/runs";
 
 /**
+ * 要件の門で止まって、人の承認を待つ項目の、状況のタブの置き場のパス。「要件の確認」の節と、知らせの帯を撮る。
+ *
+ * 見本の流れが、要件を書かせ、承認しないまま残す。
+ */
+export const REQUIREMENTS_GATE_RUNS_PATH = "/items/:requirements-gate-id/runs";
+
+/**
  * 設計から始めるパターンの、確認待ちの項目の置き場のパス。説明のタブで、右の欄の「パターン」の行を撮る。
  *
  * 見本の流れが、この項目だけを流す。設計を書いてから、実装し、PR を作る。
@@ -319,6 +326,7 @@ const PATHS = [
   SETUP_RUNS_PATH,
   CONFLICT_RUNS_PATH,
   PRE_PR_REVIEW_RUNS_PATH,
+  REQUIREMENTS_GATE_RUNS_PATH,
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
   DESIGN_GATE_RUNS_PATH,
@@ -431,6 +439,7 @@ export type SeededIds = {
   readonly setupItem: string;
   readonly conflictItem: string;
   readonly prePrReviewItem: string;
+  readonly requirementsGateItem: string;
   readonly designFirstItem: string;
   readonly designGateItem: string;
   readonly designRedoneItem: string;
@@ -501,6 +510,8 @@ export type SeededIds = {
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
  * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
  * - `pre-pr-review-forced`: 設定が切れていて、危険度が高いために PR 前のレビューを受けた項目の状況のタブで、最初の回を開き、その回の「PR 前のレビュー」の行を見える位置へ運ぶ
+ * - `requirements-open`: 要件から始めるパターンで、PR 前のレビューを受けた項目の状況のタブで、回の「要件」の行を押して、要件を開く
+ * - `requirements-redo`: 要件の確認を待つ項目の状況のタブで、「要件をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
  * - `design-redo`: 設計の確認を待つ項目の状況のタブで、「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、パターンの「設計から始める」を選ぶ。種別が機能、不具合、改善のときだけ、パターンの欄が出る
@@ -536,6 +547,8 @@ export type Opener =
   | "stop-message-link"
   | "pre-pr-review-open"
   | "pre-pr-review-forced"
+  | "requirements-open"
+  | "requirements-redo"
   | "design-open"
   | "design-redo"
   | "add-pattern"
@@ -593,6 +606,10 @@ const OPENER_PAGES: readonly (readonly [
   // 設定が切れていて、危険度が高いために受けた PR 前のレビュー。修正を重ねた項目の、最初の回を開く。
   // 運んだ位置は、広い幅だけが写す。
   ["pre-pr-review-forced", REVIEW_RUNS_PATH, [1280]],
+  // 要件の行を開く。段階の並びの「要件」と、開いた要件が、1枚に写る。
+  ["requirements-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
+  // 要件の確認の節の「要件をやり直す」を押して、直してほしい点を打った形。
+  ["requirements-redo", REQUIREMENTS_GATE_RUNS_PATH, undefined],
   // 設計の行を開く。段階の並びの「設計」と、開いた設計が、1枚に写る。
   ["design-open", DESIGN_FIRST_RUNS_PATH, undefined],
   // 設計の確認の節の「設計をやり直す」を押して、直してほしい点を打った形。
@@ -779,6 +796,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.conflictItem}/runs`;
     case PRE_PR_REVIEW_RUNS_PATH:
       return `/items/${ids.prePrReviewItem}/runs`;
+    case REQUIREMENTS_GATE_RUNS_PATH:
+      return `/items/${ids.requirementsGateItem}/runs`;
     case DESIGN_FIRST_ITEM_PATH:
       return `/items/${ids.designFirstItem}`;
     case DESIGN_FIRST_RUNS_PATH:

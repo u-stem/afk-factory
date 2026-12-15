@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { eq, sql } from "drizzle-orm";
 
-import type { NewDesignRedoRun } from "@/server/application/ports/run-repository";
+import type { NewGateRedoRun } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import {
   type AppDatabase,
@@ -22,7 +22,7 @@ const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const PAUSED_AT = new Date("2026-12-01T01:00:00.000Z");
 const REDONE_AT = new Date("2026-12-01T02:00:00.000Z");
 
-const REDO_RUN: NewDesignRedoRun = {
+const REDO_RUN: NewGateRedoRun = {
   extensionRepository: null,
   extensionSha: null,
   id: "run-2",
@@ -103,7 +103,8 @@ afterEach(() => {
 });
 
 function redo(note = "keep the API") {
-  return createSqliteWorkItemRepository(db).redoDesign({
+  return createSqliteWorkItemRepository(db).redoGate({
+    document: "design",
     previousRunId: "run-1",
     run: REDO_RUN,
     note,
@@ -111,7 +112,7 @@ function redo(note = "keep the API") {
   });
 }
 
-describe("redoDesign", () => {
+describe("redoGate", () => {
   test("tells that it wrote", () => {
     expect(redo()).toBe(true);
   });
@@ -244,7 +245,8 @@ describe("redoDesign", () => {
 
   test("writes nothing for a run of another item", () => {
     expect(
-      createSqliteWorkItemRepository(db).redoDesign({
+      createSqliteWorkItemRepository(db).redoGate({
+        document: "design",
         previousRunId: "run-1",
         run: { ...REDO_RUN, workItemId: "item-2" },
         note: "x",

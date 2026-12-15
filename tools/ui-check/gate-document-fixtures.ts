@@ -1,10 +1,45 @@
 /**
- * 設計の見本。偽の claude が返す設計。
+ * 要件と設計の見本。偽の claude が返す要件と設計。
  *
  * 見本の項目(`STORE_WORK_ITEMS.designFirst`)は、設計から始めるパターンの実装の項目で、実装の前に、設計を書かされる。
  * 設計は、要約、方針(Markdown とコードの囲み)、変える見込みのファイル、決まっていない点を持つ。
  * 中身は、画面で設計をどう出すかを撮るための見本で、実際の設計に近い、信じられる日本語にしてある。
+ *
+ * 要件の見本の項目(`STORE_WORK_ITEMS.prePrReviewed`、`requirementsGate`)は、要件から始めるパターンの実装の項目である。
+ * 要件は、要約、受け入れ条件、対象外、決まっていない点を持つ。
  */
+
+/**
+ * 要件の確認を待つ見本の項目(`STORE_WORK_ITEMS.requirementsGate`)の題。
+ * この項目の要件は、人が承認しないまま、見本の流れの最後まで、要件の確認の節に出る。
+ */
+export const REQUIREMENTS_GATE_TITLE =
+  "注文の確認メールに、配達の予定日を載せる";
+
+// 形は src/server/infrastructure/requirements-format.ts の入力と同じ。
+const REQUIREMENTS_OUTPUT = {
+  summary:
+    "商品の一覧で、価格の安い順と高い順を選べるようにする。選んだ順は、アドレスに残す。",
+  acceptanceCriteria: [
+    "並べ替えの欄で「安い順」を選ぶと、一覧が価格の安い商品から並ぶ",
+    "並べ替えの欄で「高い順」を選ぶと、一覧が価格の高い商品から並ぶ",
+    "選んだ順は、アドレスに残り、ページを読み直しても同じ並びになる",
+    "価格が同じ商品は、今の並びの順を保つ",
+  ],
+  outOfScope: ["価格以外の項目での並べ替え", "並べ替えの欄の見た目の作り直し"],
+  openQuestions: [
+    "セール中の商品は、セール後の価格で並べるか(セール後の価格を勧める)。",
+  ],
+} as const;
+
+/**
+ * 偽の claude が、要件を頼まれたときの答え。
+ *
+ * @returns 要約、受け入れ条件4件、対象外2件、決まっていない点1件の要件。
+ */
+export function requirementsOutput() {
+  return REQUIREMENTS_OUTPUT;
+}
 
 /** 見本の項目の題。偽の claude は、設計の頼みの区切りから、この題を読む。 */
 export const DESIGN_FIRST_TITLE = "注文の履歴を、CSV で書き出せるようにする";

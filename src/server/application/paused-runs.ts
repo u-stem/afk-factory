@@ -4,6 +4,10 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  GATE_DOCUMENT_NAMES,
+  GATE_DOCUMENTS,
+} from "@/server/domain/gate-document";
 import { usageLimitEndMs } from "@/server/domain/usage-limit";
 
 type RecordedRateLimit = ReturnType<FactoryStatus["lastRateLimit"]>;
@@ -29,17 +33,19 @@ export function livePausedRuns(deps: {
 }
 
 /**
- * 設計の門で、人の承認を待っている実行の数を返す。PR の確認待ちの上限に数える。
+ * 要件か設計の門で、人の承認を待っている実行の数を返す。PR の確認待ちの上限に数える。
  *
  * 承認して「再開」を押した後の実行は、もう人を待っていないので数えない。
  * 承認せずに押した「再開」は、実行が同じ理由で止め直して消すので、待ち続ける実行は数える。
  *
  * @param paused 生きている一時停止の実行(`livePausedRuns`)。
  */
-export function countDesignReviews(paused: readonly Run[]): number {
+export function countGateReviews(paused: readonly Run[]): number {
   return paused.filter(
     (run) =>
-      run.pauseReason === "design_review" && run.resumeRequestedAt === null,
+      GATE_DOCUMENT_NAMES.some(
+        (document) => GATE_DOCUMENTS[document].reviewReason === run.pauseReason,
+      ) && run.resumeRequestedAt === null,
   ).length;
 }
 
@@ -61,7 +67,7 @@ export function autoResumeAtMs(
  * 一時停止の実行を、この Mac の前で誰かが何かをしなくても、ファクトリーが再開するかを答える。
  *
  * 再開するのは、利用者が「再開」を押した実行と、利用の上限が解けたら自分で再開する実行(`autoResumeAtMs`)。
- * 利用者が止めた実行と、人の判断を待つ実行(CI のファイルの変更の承認と、設計の確認。`isDecisionPauseReason`)は、人が操作するまで再開しない。
+ * 利用者が止めた実行と、人の判断を待つ実行(CI のファイルの変更の承認と、要件と設計の確認。`isDecisionPauseReason`)は、人が操作するまで再開しない。
  * 時刻が過ぎたか、着手を控える理由が解けたかは見ない。待てば再開するかだけを答える。
  *
  * @param run 一時停止の実行。

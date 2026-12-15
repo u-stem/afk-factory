@@ -1,0 +1,314 @@
+import {
+  findDocument,
+  redosOf,
+} from "@/server/application/gate-document-records";
+import {
+  GateReached,
+  MS_PER_MINUTE,
+  roleUsageOf,
+  type RunContext,
+  RunFailure,
+  setPhase,
+} from "@/server/application/run-work-item-context";
+import {
+  designPrompt,
+  designReportPrompt,
+} from "@/server/application/run-work-item-design-prompts";
+import type { RedoMaterial } from "@/server/application/run-work-item-gate-prompts";
+import {
+  requirementsPrompt,
+  requirementsReportPrompt,
+} from "@/server/application/run-work-item-requirements-prompts";
+import type { Design } from "@/server/domain/design";
+import type { FactorySettings } from "@/server/domain/factory-settings";
+import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
+import {
+  DOCUMENT_LIMITS,
+  documentApproved,
+  documentCap,
+  GATE_DOCUMENTS,
+  type GateDocument,
+} from "@/server/domain/gate-document";
+import type { Requirements } from "@/server/domain/requirements";
+import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
+import type { SecondarySessionRole } from "@/server/domain/run-session";
+import type { WorkItem } from "@/server/domain/work-item";
+
+// 文書を書くセッションの役割。文書の名前と同じである。
+const ROLES = {
+  requirements: "requirements",
+  design: "design",
+} as const satisfies Record<GateDocument, SecondarySessionRole>;
+
+// 文書の呼び方。ログと失敗の詳細に使う。
+const NOUNS = {
+  requirements: "requirements",
+  design: "design",
+} as const satisfies Record<GateDocument, string>;
+
+/**
+ * 文書を書く役割の金額と時間の上限に、実行の残りが足りないとき、実行を失敗にする例外を作る。
+ *
+ * 失敗の種類は、実行の上限と同じ(`budget_exceeded`、`time_exceeded`)である。段階が文書の段階なので、画面は、その段階で上限に達したと書く。
+ *
+ * @param document 文書の名前。
+ * @param limit 足りない上限の種類。
+ */
+function shortFailure(
+  document: GateDocument,
+  limit: "budget" | "time",
+): RunFailure {
+  return new RunFailure(
+    limit === "budget" ? "budget_exceeded" : "time_exceeded",
+    `the run has too little ${limit} left for the ${NOUNS[document]} and the implementation`,
+  );
+}
+
+/**
+ * 準備を始める前に、文書の段階を払えるかを確かめ、払えなければ実行を失敗にする。
+ *
+ * 設定の金額か時間の上限が、文書の予備より小さいと、文書の段階は、どの実行でも払えない。
+ * 準備(複製の取り込み、作業のフォルダ、`setup`)が終わってから失敗にしないよう、始めてすぐに確かめる。
+ * 失敗の種類は、文書の段階の失敗と同じである。実行の段階を文書の段階にしてから失敗にするので、画面は、その段階で止まったと書く。
+ * 準備を終えていない実行だけが通るので、文書の役割は、まだ何も使っていない。
+ *
+ * @param flow 実行の保存先と、実行の設定。
+ * @param document 文書の名前。
+ */
+export function assertDocumentAffordable(
+  flow: {
+    readonly deps: RunContext["deps"];
+    readonly run: RunContext["run"];
+    readonly settings: FactorySettings;
+  },
+  document: GateDocument,
+): void {
+  const { deps, run, settings } = flow;
+  const cap = documentCap(DOCUMENT_LIMITS[document], {
+    spent: { costUsd: 0, activeMs: 0 },
+    left: {
+      budgetUsd: settings.budgetUsd - run.costUsd,
+      timeMs: settings.timeLimitMinutes * MS_PER_MINUTE - run.activeMs,
+    },
+  });
+  if (cap.kind === "short") {
+    setPhase({ deps, run }, GATE_DOCUMENTS[document].phase);
+    throw shortFailure(document, cap.limit);
+  }
+}
+
+/**
+ * 実行が、入力待ちから続けた実行かを答える。
+ *
+ * 要件か設計のやり直しで足した実行も、連なりの最初の実行の作業のフォルダを使う(`isContinuation`)が、入力待ちの続きではない。
+ * 自分で文書を書き、その文書で実装する。入力待ちの止まりも、持たない。
+ *
+ * @param context 実行。
+ */
+export function continuesInput(
+  context: Pick<RunContext, "run" | "deps">,
+): boolean {
+  const { deps, run } = context;
+  return (
+    isContinuation(run) &&
+    deps.designRedos.findByRun(run.id) === undefined &&
+    deps.requirementsRedos.findByRun(run.id) === undefined
+  );
+}
+
+/**
+ * 文書を書くセッションの、文書ごとの違い。書く手順(`writeWith`)は、文書によらず同じである。
+ *
+ * `D` は、文書の中身の型(`Requirements` か `Design`)。
+ */
+type DocumentKit<D> = {
+  readonly document: GateDocument;
+  /** 実行ごとの文書を、読む。読み戻せない行は、ないものとして扱う。 */
+  readonly find: (deps: RunContext["deps"], runId: string) => D | undefined;
+  /** 書けた文書を、実行ごとに1件記録する。費用と時間は、役割の合計である。 */
+  readonly record: (
+    deps: RunContext["deps"],
+    run: {
+      readonly runId: string;
+      readonly costUsd: number;
+      readonly activeMs: number;
+      readonly createdAt: Date;
+    },
+    content: D,
+  ) => void;
+  /** 文書を考えるよう頼む文。 */
+  readonly prompt: (
+    item: Pick<WorkItem, "title" | "description">,
+    nextNonce: () => string,
+    redo: RedoMaterial<D> | undefined,
+  ) => string;
+  /** 文書を決まった形で書くよう頼む文。 */
+  readonly reportPrompt: (retry: boolean) => string;
+  /** 結果の形。 */
+  readonly format: (deps: RunContext["deps"]) => {
+    readonly jsonSchema: string;
+    readonly parse: (value: unknown) => D | undefined;
+  };
+};
+
+const REQUIREMENTS_KIT: DocumentKit<Requirements> = {
+  document: "requirements",
+  find: (deps, runId) => deps.runRequirements.findByRun(runId),
+  record: (deps, run, content) =>
+    deps.runRequirements.record({ ...content, ...run }),
+  prompt: requirementsPrompt,
+  reportPrompt: requirementsReportPrompt,
+  format: (deps) => deps.requirementsFormat,
+};
+
+const DESIGN_KIT: DocumentKit<Design> = {
+  document: "design",
+  find: (deps, runId) => deps.runDesigns.findByRun(runId),
+  record: (deps, run, content) =>
+    deps.runDesigns.record({ ...content, ...run }),
+  prompt: designPrompt,
+  reportPrompt: designReportPrompt,
+  format: (deps) => deps.designFormat,
+};
+
+// 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。
+// 前の文書が読み戻せなければ、書き直す元がないので、文書の段階の失敗にする。
+function redoMaterialOf<D>(
+  context: RunContext,
+  kit: DocumentKit<D>,
+): RedoMaterial<D> | undefined {
+  const { deps, run } = context;
+  const redos = redosOf(deps, kit.document);
+  const redo = redos.findByRun(run.id);
+  if (redo === undefined) return undefined;
+  const previous = kit.find(deps, redo.previousRunId);
+  if (previous === undefined) {
+    throw new RunFailure(
+      GATE_DOCUMENTS[kit.document].failureKind,
+      `the ${NOUNS[kit.document]} to redo is gone`,
+    );
+  }
+  // この流れで、この実行までに頼んだ注文を、古い順に渡す。最後が、この実行の注文である。
+  const flow = redos.listInFlow(workTreeOwnerId(run));
+  const upTo = flow.findIndex((item) => item.runId === run.id);
+  const notes = flow.slice(0, upTo + 1).map((item) => item.note);
+  return { previous, notes };
+}
+
+/**
+ * 実装の前に、文書の段階が、読む道具だけの新しいセッションで文書を書かせ、実行に記録する。
+ *
+ * 要件か設計のパターンの、新しく着手した実行と、文書のやり直しで足した実行(修正の実行と、入力待ちから続けた実行を除く)だけが通る。
+ * 文書のやり直しで足した実行は、前の文書と人の注文を渡して、文書を書き直させる。
+ * 実行の段階を文書の段階(`defining_requirements`、`designing`)にして、リポジトリと作業項目のタイトルと説明を読ませる。
+ * 続けて、決まった形の文書を書かせる。形に沿わなければ、1回だけ頼み直す。
+ * 書けた文書は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、文書の役割の合計である。
+ * 主のセッションの ID と最後の文は、変えない。実装は、別のセッションで始める。
+ *
+ * この実行の文書がすでにあれば、何もしない。文書を記録した後に止まった実行が、文書をやり直さないため。
+ * 文書の段階で止まった実行は、記録がなければ、新しいセッションで、文書を初めから書かせ直す(`fresh`)。
+ *
+ * 見送らない。失敗は、記録して進めず、実行を失敗にする。文書のない実装へ、黙って進まないため。
+ * - 実行の金額か時間の残りが、実装を始める分の予備(`DOCUMENT_LIMITS`)に足りない: `budget_exceeded` か `time_exceeded`
+ * - 文書の金額か時間の上限を使い切った(`SessionCapReached`): 呼ぶ側が、同じ種類の失敗にする
+ * - エージェントの起動が失敗した: その種類の失敗
+ * - 形に沿った文書を、2回頼んでも得られなかった: `no_requirements` か `no_design`
+ * 文書の段階の失敗は、入力待ちにしない(`isParkableStop`)。一時停止と中止、利用の上限は、通常どおり通す。
+ *
+ * @param context 準備を終えた実行。
+ * @param document 書かせる文書。
+ */
+export function writeDocumentBeforeImplementing(
+  context: RunContext,
+  document: GateDocument,
+): Promise<void> {
+  return document === "design"
+    ? writeWith(context, DESIGN_KIT)
+    : writeWith(context, REQUIREMENTS_KIT);
+}
+
+async function writeWith<D>(
+  context: RunContext,
+  kit: DocumentKit<D>,
+): Promise<void> {
+  const { deps, run, item } = context;
+  const { document } = kit;
+  if (kit.find(deps, run.id) !== undefined) return;
+  setPhase(context, GATE_DOCUMENTS[document].phase);
+  context.stop.check();
+  const redo = redoMaterialOf(context, kit);
+  const role = ROLES[document];
+  // 上限は、文書の役割の合計に掛ける。中断した前の起動の分を含むので、再開のたびに、新しい上限にはならない。
+  const cap = documentCap(DOCUMENT_LIMITS[document], {
+    spent: roleUsageOf(context, role),
+    left: {
+      budgetUsd: context.usage.budgetLeft(),
+      timeMs: context.usage.timeLeft(),
+    },
+  });
+  if (cap.kind === "short") throw shortFailure(document, cap.limit);
+  const session = context.secondarySession(role, {
+    cap: { budgetUsd: cap.budgetUsd, timeMs: cap.timeMs },
+    fresh: true,
+    // 作業のフォルダの外を読んだ数は、数だけをログに残す。読んだ場所は、エージェントの出力なので、残さない。
+    onReadAudit: (audit) => {
+      const outside = audit?.outside ?? 0;
+      if (outside > 0) {
+        deps.logError(
+          `The ${NOUNS[document]} of run ${run.id} read outside the worktree:`,
+          outside,
+        );
+      }
+    },
+  });
+  const format = kit.format(deps);
+  await session.read(kit.prompt(item, () => deps.ids.generate(), redo));
+  for (const retry of [false, true]) {
+    const answered = await session.answer(
+      kit.reportPrompt(retry),
+      format.jsonSchema,
+    );
+    const content = format.parse(answered.structuredOutput);
+    if (content !== undefined) {
+      kit.record(
+        deps,
+        {
+          runId: run.id,
+          ...roleUsageOf(context, role),
+          createdAt: deps.clock.now(),
+        },
+        content,
+      );
+      return;
+    }
+  }
+  throw new RunFailure(
+    GATE_DOCUMENTS[document].failureKind,
+    `the agent wrote no valid ${NOUNS[document]}`,
+  );
+}
+
+/**
+ * 文書を書いた後に、パターンが門を持つなら、人が文書を承認するまで、実行を止める。
+ *
+ * 実装を始める前に呼ぶ。文書が記録してあり、人の承認が、今の文書の指紋と合っていれば、何もしない。
+ * そうでなければ、`GateReached` を投げる。`settle` が、実行を一時停止にする(段階は文書のまま、作業のフォルダは残す)。
+ * 再開した実行も、ここを通る。文書の記録があれば、新しい文書を書かせず(費用もかけず)、承認だけを確かめる。
+ * 承認せずに「再開」を押しても、同じ理由で止まる。実装のセッションは、承認の後にしか始まらない。
+ *
+ * @param context 文書を書いた(記録した)実行。
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param document 確かめる文書。
+ */
+export function holdForReview(
+  context: RunContext,
+  pattern: FlowPattern,
+  document: GateDocument,
+): void {
+  const gate = gateAfter(pattern, document);
+  if (gate === undefined) return;
+  const recorded = findDocument(context.deps, document, context.run.id);
+  if (recorded !== undefined && documentApproved(recorded)) return;
+  context.stop.check();
+  throw new GateReached(gate.document);
+}

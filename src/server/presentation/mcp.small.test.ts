@@ -159,12 +159,16 @@ const FAILED_RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  requirementsRedo: null,
+  requirementsRedone: false,
+  requirementsRedoable: false,
   designRedo: null,
   designRedone: false,
   designRedoable: false,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  requirements: null,
   design: null,
   changeRequest: null,
 };
@@ -326,7 +330,7 @@ const FACTORY: Factory = {
   inReviewCount: 2,
   pausedCount: 1,
   awaitingInputCount: 1,
-  designReviewCount: 0,
+  gateReviewCount: 0,
   inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
@@ -1860,6 +1864,7 @@ describe("tools/call: results", () => {
           changeSummary: null,
           risk: null,
           prePrReviews: [],
+          requirements: null,
           design: null,
           closeReason: null,
           prClosed: false,
@@ -2068,6 +2073,76 @@ describe("tools/call: results", () => {
       const result = await callTool(designed(), "get_work_item", { id: ID });
 
       expect(JSON.stringify(result)).not.toContain("d".repeat(64));
+    });
+  });
+
+  describe("a run that wrote requirements", () => {
+    const REQUIREMENTS = {
+      runId: "run-1",
+      summary: "SECRET summary",
+      acceptanceCriteria: ["SECRET criterion"],
+      outOfScope: ["SECRET scope"],
+      openQuestions: ["SECRET question"],
+      digest: "f".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: STARTED_AT,
+      approvedAt: null,
+      approvedDigest: null,
+    };
+
+    const written = () =>
+      fakeUseCases({
+        listRuns: () => [{ ...FAILED_RUN, requirements: REQUIREMENTS }],
+      }).useCases;
+
+    test("returns that requirements exist, with their cost and time", async () => {
+      const result = await callTool(written(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { requirements: { costUsd: 0.5, activeMs: 4000 } },
+      ]);
+    });
+
+    test("returns that the requirements were not approved", async () => {
+      const result = await callTool(written(), "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { requirements: { approved: false } },
+      ]);
+    });
+
+    test("returns that the requirements were approved by a person", async () => {
+      const approved = fakeUseCases({
+        listRuns: () => [
+          {
+            ...FAILED_RUN,
+            requirements: {
+              ...REQUIREMENTS,
+              approvedAt: STARTED_AT,
+              approvedDigest: REQUIREMENTS.digest,
+            },
+          },
+        ],
+      }).useCases;
+
+      const result = await callTool(approved, "get_work_item", { id: ID });
+
+      expect(result.structuredContent?.runs).toMatchObject([
+        { requirements: { approved: true } },
+      ]);
+    });
+
+    test("returns none of the text that the agent wrote", async () => {
+      const result = await callTool(written(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    });
+
+    test("does not return the digest of the requirements", async () => {
+      const result = await callTool(written(), "get_work_item", { id: ID });
+
+      expect(JSON.stringify(result)).not.toContain("f".repeat(64));
     });
   });
 
@@ -2580,7 +2655,7 @@ describe("tools/call: results", () => {
       inReviewCount: 2,
       pausedCount: 1,
       awaitingInputCount: 1,
-      designReviewCount: 0,
+      gateReviewCount: 0,
       usageLimitEndsAt: "2026-12-07T12:00:00.000Z",
       attention: FACTORY.attention,
     });

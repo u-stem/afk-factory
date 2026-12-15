@@ -10,6 +10,7 @@ import {
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
 import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
+import { documentApproved } from "@/server/domain/gate-document";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -19,7 +20,7 @@ import {
 } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
-import type { FailureKind } from "@/server/domain/run";
+import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
 // PR 前のレビューのセッションの役割。
@@ -279,9 +280,17 @@ async function review(
     fresh: true,
     onReadAudit: (audit) => onOutsideReads(audit?.outside ?? 0),
   });
+  // 人が承認した要件があれば、受け入れ条件を物差しとして渡す。承認のない要件は、渡さない。
+  const requirements = deps.runRequirements.findLatestOfFlow(
+    workTreeOwnerId(run),
+  );
+  const criteria =
+    requirements !== undefined && documentApproved(requirements)
+      ? requirements.acceptanceCriteria
+      : [];
   // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
-    preReviewPrompt({ item, patchPath, headSha: head }, () =>
+    preReviewPrompt({ item, patchPath, headSha: head, criteria }, () =>
       deps.ids.generate(),
     ),
     [patchPath],
@@ -295,7 +304,7 @@ async function review(
   } as const;
   for (const retry of [false, true]) {
     const answered = await session.answer(
-      preReviewReportPrompt(retry),
+      preReviewReportPrompt(retry, criteria.length > 0),
       deps.reviewReport.jsonSchema,
     );
     const report = deps.reviewReport.parse(answered.structuredOutput, facts);

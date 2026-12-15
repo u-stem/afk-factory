@@ -14,6 +14,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   createFakePrePrReviews,
+  createFakeRunRequirements,
   createFakeRunSessions,
   fakeContext,
   HEAD,
@@ -27,6 +28,7 @@ import {
   type PrePrReview,
 } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItemKind } from "@/server/domain/work-item";
@@ -95,6 +97,11 @@ type Options = {
   /** 読む起動が知らせる、作業のフォルダの外を読んだ数。省くと、確かめが得られなかった起動になる。 */
   readonly outside?: number;
   readonly stopBeforePatch?: boolean;
+  /** はじめから持つ、実行の要件。省くと、要件の段階を通っていない実行。 */
+  readonly requirements?: Pick<
+    RunRequirements,
+    "acceptanceCriteria" | "approvedAt" | "approvedDigest" | "digest"
+  >;
 };
 
 function setUp(options: Options = {}) {
@@ -199,6 +206,22 @@ function setUp(options: Options = {}) {
         }),
       },
       prePrReviews: reviews,
+      runRequirements: createFakeRunRequirements(
+        options.requirements === undefined
+          ? []
+          : [
+              {
+                runId: "run-1",
+                summary: "Readers can search the posts by title",
+                outOfScope: [],
+                openQuestions: [],
+                costUsd: 0,
+                activeMs: 0,
+                createdAt: NOW,
+                ...options.requirements,
+              },
+            ],
+      ),
       runSessions: sessions,
       git: {
         ...NO_GIT,
@@ -292,6 +315,76 @@ async function thrown(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe("reviewBeforePullRequest", () => {
+  describe("with the requirements that a person approved", () => {
+    const APPROVED = {
+      acceptanceCriteria: [
+        "Typing in the box narrows the list to matching titles",
+        "Clearing the box shows every post again",
+      ],
+      digest: "d1",
+      approvedAt: NOW,
+      approvedDigest: "d1",
+    };
+
+    test("gives the criteria to the review as the yardstick, in a fence", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "<acceptance-criteria-nonce>\nTyping in the box narrows the list to matching titles\nClearing the box shows every post again\n</acceptance-criteria-nonce>",
+      );
+    });
+
+    test("asks to check every criterion", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "条件ごとに、変更が満たしているかを確かめてください",
+      );
+    });
+
+    test("asks to put an unmet criterion in a must finding", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts[0]).toContain(
+        "満たしていない条件は、指摘の印を `must` にして",
+      );
+    });
+
+    test("asks to write the result of every criterion in the summary of the report", async () => {
+      const world = setUp({ requirements: APPROVED });
+
+      await world.run();
+
+      expect(world.prompts.at(-1)).toContain(
+        "`summary` に、条件ごとに、満たしている、満たしていない、確かめられなかった、のどれかを、1行ずつ書いてください",
+      );
+    });
+
+    test("gives no criteria when the requirements were not approved", async () => {
+      const world = setUp({
+        requirements: { ...APPROVED, approvedAt: null, approvedDigest: null },
+      });
+
+      await world.run();
+
+      expect(world.prompts[0]).not.toContain("acceptance-criteria");
+    });
+
+    test("gives no criteria to a run that did not write requirements", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.prompts.join("\n")).not.toContain("受け入れ条件");
+    });
+  });
+
   describe("when it runs", () => {
     test("records a reviewed result with the report", async () => {
       const world = setUp();

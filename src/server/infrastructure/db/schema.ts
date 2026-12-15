@@ -367,6 +367,53 @@ export const prePrReviews = sqliteTable(
   ],
 );
 
+// 実行ごとの要件。要件の段階を通る実行(パターンが `requirements_first`)が、実装の前に、新しいセッションで書いた要件を残す。
+// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runRequirements = sqliteTable("run_requirements", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // 要件の JSON 文字列。形は domain の `Requirements` で、読み戻すときに infrastructure で確かめる(`parseStoredRequirements`)。
+  requirements: text("requirements").notNull(),
+  // 要件の内容の指紋。要件の文字列(`canonicalRequirementsText`)の SHA-256 の16進。保存するときに、保存先が付ける。
+  // 人の承認を、承認した内容に結ぶための値。行は足すだけで書き換えず、読むときに、文から計算し直した値と合うかを確かめる。
+  digest: text("digest").notNull(),
+  // 要件のセッションが使った金額(米ドル)。役割のセッションの費用の合計。
+  costUsd: real("cost_usd").notNull(),
+  // 要件のセッションの起動に使った時間(ミリ秒)。
+  activeMs: integer("active_ms").notNull(),
+  // 記録した時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  // 人が「この要件で進める」を押した時刻。UTC のミリ秒。NULL なら、承認していない。
+  // 要件の内容は書き換えないが、承認だけは、1回、後から書く。書いたら、変えない。approved_digest と一緒に書く。
+  approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+  // 人が承認したときに見ていた要件の指紋。NULL なら、承認していない。承認が有効なのは、今の要件の指紋と同じときだけ(domain の `documentApproved`)。
+  approvedDigest: text("approved_digest"),
+});
+
+// 要件のやり直し。人が、要件の確認で、注文を添えて要件を書き直させたことを残す。
+// 要件は実行ごとに1件で書き換えないので、やり直しは新しい実行を足す。この表の行は、その新しい実行を指す。
+// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const requirementsRedos = sqliteTable("requirements_redos", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // やり直しを頼まれて終えた、前の実行。その要件が、やり直しの対象である。
+  // 一意の索引が、外部キーの子の列の索引を兼ねる。1つの実行の要件は、1回だけやり直される。
+  previousRunId: text("previous_run_id")
+    .notNull()
+    .unique()
+    .references(() => runs.id),
+  // 人が添えた注文。前後の空白を除いた、1文字以上の文。人が書いた文で、エージェントへの頼みにも、人の指示として渡す。
+  note: text("note").notNull(),
+  // 頼んだ時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // 実行ごとの設計。設計の段階を通る実行(パターンが `design_first`)が、実装の前に、新しいセッションで書いた設計を残す。
 // 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runDesigns = sqliteTable("run_designs", {
@@ -389,7 +436,7 @@ export const runDesigns = sqliteTable("run_designs", {
   // 人が「この設計で進める」を押した時刻。UTC のミリ秒。NULL なら、承認していない。
   // 設計の内容は書き換えないが、承認だけは、1回、後から書く。書いたら、変えない。approved_digest と一緒に書く。
   approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
-  // 人が承認したときに見ていた設計の指紋。NULL なら、承認していない。承認が有効なのは、今の設計の指紋と同じときだけ(domain の `designApproved`)。
+  // 人が承認したときに見ていた設計の指紋。NULL なら、承認していない。承認が有効なのは、今の設計の指紋と同じときだけ(domain の `documentApproved`)。
   approvedDigest: text("approved_digest"),
 });
 

@@ -29,8 +29,8 @@ const REASONS = {
     "Products, repositories and the GitHub candidate list decide which GitHub permissions and repositories the factory uses.",
   push_gate:
     "Reading the changes to CI files and approving the push is the user's gate before a push.",
-  design_gate:
-    "Approving the design, or sending it back with a note, is the user's gate before the implementation starts. An agent that could approve would pass its own design, and the user would never read it.",
+  document_gate:
+    "Approving the requirements or the design, or sending it back with a note, is the user's gate before the implementation starts. An agent that could approve would pass its own document, and the user would never read it.",
   dialog_hint:
     "Only the add dialog reads it, to explain which kinds fit a repository. The start rules of the server decide, so no other entry needs it.",
   close_reason:
@@ -106,8 +106,13 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /work-items/:id/runs/:runId/ci-files": screenOnly("push_gate"),
   "GET /work-items/:id/runs/:runId/ci-files/content": screenOnly("push_gate"),
   "POST /work-items/:id/runs/:runId/push-approval": screenOnly("push_gate"),
-  "POST /work-items/:id/runs/:runId/design-approval": screenOnly("design_gate"),
-  "POST /work-items/:id/runs/:runId/design-redo": screenOnly("design_gate"),
+  "POST /work-items/:id/runs/:runId/requirements-approval":
+    screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/requirements-redo":
+    screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/design-approval":
+    screenOnly("document_gate"),
+  "POST /work-items/:id/runs/:runId/design-redo": screenOnly("document_gate"),
   "PATCH /work-items/:id/runs/:runId": screenOnly("close_reason"),
   // 実行のエージェントの出力。エージェントが読んだ秘密の値を含みうるので、画面だけに出す。
   "GET /work-items/:id/runs/:runId/log": screenOnly("agent_output"),
@@ -250,8 +255,8 @@ const API_USE_CASES: ApiUseCases = {
   readCiFile: unused,
   readWorkLog: unused,
   approvePush: unused,
-  approveDesign: unused,
-  redoDesign: unused,
+  approveGateDocument: unused,
+  redoGateDocument: unused,
   recordCloseReason: unused,
   requestChanges: unused,
   requestConflictResolution: unused,

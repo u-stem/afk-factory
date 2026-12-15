@@ -39,7 +39,7 @@ describe("attentionText", () => {
         kind: "review_backlog",
         inReviewCount: 3,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
       "PR の確認待ちが 3 件あるため待っています",
       "PR を確認すると次の項目に着手します",
@@ -51,7 +51,7 @@ describe("attentionText", () => {
         kind: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
       "PR の確認待ちが 2 件、入力待ちが 1 件あるため待っています",
       "PR を確認するか、入力待ちに答えると次の項目に着手します",
@@ -63,7 +63,7 @@ describe("attentionText", () => {
         kind: "review_backlog",
         inReviewCount: 0,
         awaitingInputCount: 3,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
       "入力待ちが 3 件あるため待っています",
       "入力待ちに答えると次の項目に着手します",
@@ -75,10 +75,10 @@ describe("attentionText", () => {
         kind: "review_backlog",
         inReviewCount: 0,
         awaitingInputCount: 0,
-        designReviewCount: 2,
+        gateReviewCount: 2,
       },
-      "設計の確認待ちが 2 件あるため待っています",
-      "設計を確認すると次の項目に着手します",
+      "要件と設計の確認待ちが 2 件あるため待っています",
+      "要件と設計を確認すると次の項目に着手します",
     ],
     [
       "full review backlog of the three things",
@@ -87,10 +87,10 @@ describe("attentionText", () => {
         kind: "review_backlog",
         inReviewCount: 1,
         awaitingInputCount: 1,
-        designReviewCount: 1,
+        gateReviewCount: 1,
       },
-      "PR の確認待ちが 1 件、入力待ちが 1 件、設計の確認待ちが 1 件あるため待っています",
-      "PR を確認するか、入力待ちに答えるか、設計を確認すると次の項目に着手します",
+      "PR の確認待ちが 1 件、入力待ちが 1 件、要件と設計の確認待ちが 1 件あるため待っています",
+      "PR を確認するか、入力待ちに答えるか、要件と設計を確認すると次の項目に着手します",
     ],
     [
       "nothing counted",
@@ -99,7 +99,7 @@ describe("attentionText", () => {
         kind: "review_backlog",
         inReviewCount: 0,
         awaitingInputCount: 0,
-        designReviewCount: 0,
+        gateReviewCount: 0,
       },
       "PR の確認待ちが 0 件あるため待っています",
       "PR を確認すると次の項目に着手します",
@@ -343,7 +343,7 @@ describe("ATTENTION_CONDITIONS", () => {
 
   test("tells in the condition that the stops that wait for input and the designs that wait for a check count in the backlog", () => {
     expect(ATTENTION_CONDITIONS.review_backlog).toBe(
-      "PR の確認待ちと入力待ちと設計の確認待ちが上限に達して着手を控えているとき",
+      "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
     );
   });
 

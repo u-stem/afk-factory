@@ -16,7 +16,7 @@ import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
-import { createApproveDesign } from "@/server/application/approve-design";
+import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
@@ -91,7 +91,7 @@ import { createRecentFinishedRuns } from "@/server/application/recent-finished-r
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
-import { createRedoDesign } from "@/server/application/redo-design";
+import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -186,12 +186,14 @@ import { createSqlitePullRequestReviewStore } from "@/server/infrastructure/db/s
 import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
 import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-reply-post-store";
 import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db/sqlite-repository-candidate-cache";
+import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
 import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-review-reply-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
+import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
 import { createSqliteSettingChangeRepository } from "@/server/infrastructure/db/sqlite-setting-change-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -227,6 +229,7 @@ import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-te
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
+import { REQUIREMENTS_FORMAT } from "@/server/infrastructure/requirements-format";
 import {
   REVIEW_REPORT_FORMAT,
   REVIEW_TRIAGE_FORMAT,
@@ -714,10 +717,14 @@ const extensionStore = createExtensionStore();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
+const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
+const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
   prePrReviews: prePrReviewRepository,
+  runRequirements: runRequirementsRepository,
+  requirementsRedos: requirementsRedoRepository,
   runDesigns: runDesignRepository,
   designRedos: designRedoRepository,
   workItems: repository,
@@ -776,6 +783,7 @@ const runWorkItem = createRunWorkItem({
   prText: PR_TEXT_FORMAT,
   entryReplies: ENTRY_REPLIES_FORMAT,
   setupPrText: SETUP_PR_TEXT_FORMAT,
+  requirementsFormat: REQUIREMENTS_FORMAT,
   designFormat: DESIGN_FORMAT,
   investigationReport: INVESTIGATION_REPORT_FORMAT,
   reviewReport: REVIEW_REPORT_FORMAT,
@@ -1554,6 +1562,8 @@ const apiUseCases: ApiUseCases = {
     reviewPosts: reviewPostStore,
     handoffs: reviewHandoffStore,
     prePrReviews: prePrReviewRepository,
+    runRequirements: runRequirementsRepository,
+    requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
     designRedos: designRedoRepository,
     fixRereviews: fixRereviewStore,
@@ -1652,6 +1662,7 @@ const apiUseCases: ApiUseCases = {
   resumeWorkItem: createResumeWorkItem({
     workItems: repository,
     runs: runRepository,
+    runRequirements: runRequirementsRepository,
     runDesigns: runDesignRepository,
     clock: systemClock,
     onMayStart: startSoon,
@@ -1665,6 +1676,8 @@ const apiUseCases: ApiUseCases = {
   uncancelWorkItem: createUncancelWorkItem({
     workItems: repository,
     runs: runRepository,
+    runRequirements: runRequirementsRepository,
+    requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
     designRedos: designRedoRepository,
     git,
@@ -1688,18 +1701,21 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
     onMayStart: startSoon,
   }),
-  approveDesign: createApproveDesign({
+  approveGateDocument: createApproveGateDocument({
     workItems: repository,
     runs: runRepository,
+    runRequirements: runRequirementsRepository,
     runDesigns: runDesignRepository,
     git,
     dirs,
     clock: systemClock,
     onMayStart: startSoon,
   }),
-  redoDesign: createRedoDesign({
+  redoGateDocument: createRedoGateDocument({
     workItems: repository,
     runs: runRepository,
+    runRequirements: runRequirementsRepository,
+    requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,
     designRedos: designRedoRepository,
     settings: settingsRepository,

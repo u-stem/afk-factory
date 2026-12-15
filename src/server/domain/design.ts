@@ -1,5 +1,4 @@
 import { clip, lines, oneLine, type Tally } from "@/server/domain/report-text";
-import { countGraphemes, type Result } from "@/server/domain/validation";
 
 /**
  * 設計の、金額と時間の上限。設定にはしない。
@@ -7,26 +6,13 @@ import { countGraphemes, type Result } from "@/server/domain/validation";
  * `capUsd` と `capMs` は、設計のセッションに掛ける上限で、実行の上限の内側で効く。
  * 中断して再開した分も含め、設計の起動の合計に掛ける。
  * `reserveUsd` と `reserveMs` は、設計の後に、実装を始める分として、実行の残りに取っておく。
- * 実行の残りから予備を引いた分が、上限に足りないときは、その分まで上限を狭める(`designCap`)。
+ * 実行の残りから予備を引いた分が、上限に足りないときは、その分まで上限を狭める(`documentCap`)。
  */
 export const DESIGN_LIMITS = {
   capUsd: 2,
   capMs: 10 * 60_000,
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
-} as const;
-
-/**
- * 設計のやり直しの上限。設定にはしない。
- *
- * `limit` は、1つの流れ(同じ作業のフォルダを使う実行の連なり)で、人が設計のやり直しを頼める回数である。
- * 最初の設計と合わせて、設計は最大で `limit + 1` 件になる。
- * `noteMaxLength` は、人が添える注文の長さの上限(書記素の数)。
- * 上限に達したら、設計のやり直しは断る。人は、承認するか、中止するかを選べる。
- */
-export const DESIGN_REDO_LIMITS = {
-  limit: 2,
-  noteMaxLength: 2000,
 } as const;
 
 /**
@@ -114,43 +100,6 @@ export function canonicalDesignText(design: Design): string {
   ]);
 }
 
-/**
- * 設計のセッションに掛ける、役割の合計の上限を決める。
- *
- * 実行の残りから、実装を始める分(`DESIGN_LIMITS` の予備)を引いた分が、上限に足りなければ、その分まで狭める。
- * 役割の合計は、中断した前の起動の分を含むので、すでに使った分を足して返す。
- *
- * @param input `spent` は、設計の役割がすでに使った金額と時間。`left` は、実行の金額と時間の残り。
- * @returns 役割の合計の上限。狭めた後に、使える分がなければ、足りない上限の種類(`budget` か `time`)。金額を先に見る。
- */
-export function designCap(input: {
-  readonly spent: { readonly costUsd: number; readonly activeMs: number };
-  readonly left: { readonly budgetUsd: number; readonly timeMs: number };
-}):
-  | {
-      readonly kind: "cap";
-      readonly budgetUsd: number;
-      readonly timeMs: number;
-    }
-  | { readonly kind: "short"; readonly limit: "budget" | "time" } {
-  const { capUsd, capMs, reserveUsd, reserveMs } = DESIGN_LIMITS;
-  const roomUsd = Math.min(
-    capUsd - input.spent.costUsd,
-    input.left.budgetUsd - reserveUsd,
-  );
-  if (roomUsd <= 0) return { kind: "short", limit: "budget" };
-  const roomMs = Math.min(
-    capMs - input.spent.activeMs,
-    input.left.timeMs - reserveMs,
-  );
-  if (roomMs <= 0) return { kind: "short", limit: "time" };
-  return {
-    kind: "cap",
-    budgetUsd: input.spent.costUsd + roomUsd,
-    timeMs: input.spent.activeMs + roomMs,
-  };
-}
-
 /** 実行ごとに記録した設計。設計のセッションが使った金額と時間と、内容の指紋を持つ。 */
 export type RunDesign = Design & {
   readonly runId: string;
@@ -175,64 +124,3 @@ export type NewRunDesign = Omit<
   RunDesign,
   "digest" | "approvedAt" | "approvedDigest"
 >;
-
-/**
- * 設計を、人が承認したかを答える。
- *
- * 承認した指紋が、今の設計の指紋と同じときだけ、承認したことになる。
- * 指紋は、読むときに保存した文から計算し直した値と確かめてある(`RunDesignRepository.findByRun`)ので、人が見た文と同じ文である。
- *
- * @param design 実行の設計。
- */
-export function designApproved(
-  design: Pick<RunDesign, "digest" | "approvedDigest">,
-): boolean {
-  return design.approvedDigest === design.digest;
-}
-
-/**
- * 人が設計のやり直しに添える注文を、決まりに合わせる。
- *
- * 前後の空白を除く。空なら断る(注文のないやり直しは、同じ設計を書かせ直すだけで、頼む意味がないため)。
- * 上限は `DESIGN_REDO_LIMITS.noteMaxLength` で、書記素の数で数える。超えたら、切らずに断る。人の指示を、黙って欠かないため。
- *
- * @param note 人が書いた注文。
- * @returns 決まりに合えば前後の空白を除いた注文を、合わなければ理由を返す。
- */
-export function validateDesignRedoNote(note: string): Result<string> {
-  const trimmed = note.trim();
-  if (trimmed === "") {
-    return { ok: false, errors: [{ field: "note", code: "required" }] };
-  }
-  const max = DESIGN_REDO_LIMITS.noteMaxLength;
-  if (countGraphemes(trimmed) > max) {
-    return { ok: false, errors: [{ field: "note", code: "too_long", max }] };
-  }
-  return { ok: true, value: trimmed };
-}
-
-/**
- * 設計のやり直しを、もう1回頼めるかを答える。
- *
- * @param redone この流れで、すでに頼んだやり直しの回数。
- */
-export function mayRedoDesign(redone: number): boolean {
-  return redone < DESIGN_REDO_LIMITS.limit;
-}
-
-/**
- * 設計のやり直し。人が、設計の確認で、注文を添えて、設計を書き直させたこと。
- *
- * やり直しは、新しい実行(`runId`)を足し、前の実行(`previousRunId`)を終える。設計は、実行ごとに1件で書き換えないため。
- * 注文は、人が書いた文である。新しい実行の設計のセッションの頼みに、人の指示として渡す。
- */
-export type DesignRedo = {
-  /** やり直しの設計を書く、新しい実行。 */
-  readonly runId: string;
-  /** やり直しを頼まれて終えた、前の実行。その設計が、やり直しの対象である。 */
-  readonly previousRunId: string;
-  /** 人が添えた注文。前後の空白を除いてある。 */
-  readonly note: string;
-  /** 頼んだ時刻。 */
-  readonly createdAt: Date;
-};

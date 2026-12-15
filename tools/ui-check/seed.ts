@@ -1,12 +1,13 @@
 import type { AddWorkItemBody } from "@/client/features/work-items/api/work-items-api";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 
+import type { FakeCommentsFile } from "./fake-gh";
 import {
   DESIGN_FIRST_TITLE,
   DESIGN_GATE_TITLE,
   DESIGN_REDONE_TITLE,
-} from "./design-fixtures";
-import type { FakeCommentsFile } from "./fake-gh";
+  REQUIREMENTS_GATE_TITLE,
+} from "./gate-document-fixtures";
 import {
   AUDIT_CLEAN_ITEM,
   INVESTIGATION_ITEMS,
@@ -376,10 +377,20 @@ export const STORE_WORK_ITEMS = {
   prePrReviewed: {
     title: "商品の一覧を、価格の順に並べ替えられるようにする",
     kind: "feature",
+    pattern: "requirements_first",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description:
       "安い順と高い順を選べるようにする。選んだ順は、アドレスに残す。",
+  },
+  requirementsGate: {
+    title: REQUIREMENTS_GATE_TITLE,
+    kind: "feature",
+    pattern: "requirements_first",
+    product: STORE_PRODUCT,
+    repository: "acme/store-web",
+    description:
+      "確認メールを見れば、いつ届くかが分かるようにする。予定日は、注文を確定した時点のものでよい。",
   },
   designFirst: {
     title: DESIGN_FIRST_TITLE,

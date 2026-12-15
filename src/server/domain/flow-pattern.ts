@@ -1,4 +1,8 @@
-import type { PauseReason, RunPhase } from "@/server/domain/run";
+import {
+  GATE_DOCUMENT_NAMES,
+  type GateDocument,
+} from "@/server/domain/gate-document";
+import type { RunPhase } from "@/server/domain/run";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 /**
@@ -8,6 +12,7 @@ import type { WorkItemKind } from "@/server/domain/work-item";
  * 段階の一覧(`RUN_PHASES`)は、部品とは別に持つ。画面と記録が、段階で実行の位置を示すため。
  *
  * - `prepare`: 複製を最新にして、作業のフォルダと設定と拡張を整える
+ * - `requirements`: 読む道具だけの新しいセッションで、変更の要件を決まった形で書かせて記録する。何も書き換えない。失敗したら、実装に進まず、実行が失敗する
  * - `design`: 読む道具だけの新しいセッションで、変更の設計を決まった形で書かせて記録する。何も書き換えない。失敗したら、実装に進まず、実行が失敗する
  * - `implement`: エージェントが、コミットを書く。初期設定の実行では、設定のファイルを書く
  * - `investigate`: エージェントが、コミットを書かずに調べる。何も push しない
@@ -21,6 +26,7 @@ import type { WorkItemKind } from "@/server/domain/work-item";
  */
 export const STAGE_PARTS = {
   prepare: { phases: ["preparing"] },
+  requirements: { phases: ["defining_requirements"] },
   design: { phases: ["designing"] },
   implement: { phases: ["implementing"] },
   investigate: { phases: ["implementing"] },
@@ -45,8 +51,8 @@ export type StagePart = keyof typeof STAGE_PARTS;
 export type Gate = {
   /** この部品を終えた後に、止まる。パターンの並びの部品で、最後の部品ではない(テストが確かめる)。 */
   readonly after: StagePart;
-  /** 止まったときの、一時停止の理由。 */
-  readonly pauseReason: Extract<PauseReason, "design_review">;
+  /** 人が確かめる文書。止まったときの一時停止の理由は、この文書が決める(`GATE_DOCUMENTS`)。 */
+  readonly document: GateDocument;
 };
 
 type PatternDefinition = {
@@ -65,6 +71,7 @@ type PatternDefinition = {
  *
  * - `implementation`: 実装して、検証し、PR を作る。実装の流れの既定
  * - `design_first`: 実装の前に、設計を書かせて記録する。実装の流れの項目だけが選べる
+ * - `requirements_first`: 実装の前に、要件を書かせて記録する。実装の流れの項目だけが選べる
  * - `setup`、`investigation`、`review`: それぞれの流れの、ただ1つのパターン
  *
  * パターンを足したときは、ここに並びを足す。
@@ -85,7 +92,19 @@ export const FLOW_PATTERNS = {
       "publish",
     ],
     // 設計を書いた後に、人が設計を確かめるまで、実装に進まない。
-    gates: [{ after: "design", pauseReason: "design_review" }],
+    gates: [{ after: "design", document: "design" }],
+  },
+  requirements_first: {
+    stages: [
+      "prepare",
+      "requirements",
+      "implement",
+      "verify",
+      "pre_pr_review",
+      "publish",
+    ],
+    // 要件を書いた後に、人が要件を確かめるまで、実装に進まない。
+    gates: [{ after: "requirements", document: "requirements" }],
   },
   setup: {
     stages: ["prepare", "implement", "verify", "publish"],
@@ -107,13 +126,18 @@ export type FlowPattern = keyof typeof FLOW_PATTERNS;
 export const FLOW_PATTERN_NAMES = [
   "implementation",
   "design_first",
+  "requirements_first",
   "setup",
   "investigation",
   "review",
 ] as const satisfies readonly FlowPattern[];
 
 // 実装の流れの種別が選べるパターン。先頭が、既定である。
-const IMPLEMENTATION_CHOICES = ["implementation", "design_first"] as const;
+const IMPLEMENTATION_CHOICES = [
+  "implementation",
+  "design_first",
+  "requirements_first",
+] as const;
 
 // 種別ごとの、選べるパターン。先頭が、既定のパターンである。
 // 種別を足したときは、ここに足さないと、型の検査が断る。流れをまたぐ種別の変更は断る(`crossesFlowBoundary`)ので、選べるパターンは、流れの中で決まる。
@@ -216,4 +240,17 @@ export function gateAfter(
 ): Gate | undefined {
   const gates: readonly Gate[] = FLOW_PATTERNS[pattern].gates;
   return gates.find((gate) => gate.after === stage);
+}
+
+/**
+ * パターンが、人の確認を待つ文書(要件か設計)を書く部品を持つなら、その文書を答える。
+ *
+ * 実行は、実装の前に、この文書を書かせる。なければ undefined。
+ *
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ */
+export function documentOf(pattern: FlowPattern): GateDocument | undefined {
+  return GATE_DOCUMENT_NAMES.find((document) =>
+    patternHasStage(pattern, document),
+  );
 }

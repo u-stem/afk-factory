@@ -2,6 +2,7 @@ import {
   closingTarget,
   readCommitClosingReferences,
 } from "@/server/application/commit-closing-references";
+import { redosOf } from "@/server/application/gate-document-records";
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
@@ -40,8 +41,12 @@ import {
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
-import { designApproved } from "@/server/domain/design";
 import { patternOfRun } from "@/server/domain/flow-pattern";
+import {
+  documentApproved,
+  GATE_DOCUMENT_NAMES,
+  type GateDocument,
+} from "@/server/domain/gate-document";
 import { codeSpan } from "@/server/domain/markdown-code";
 import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
 import {
@@ -695,12 +700,12 @@ export function factoryRecord(
   const humanInputs = context.deps.inputRequests.countContinuedOn(
     workTreeOwnerId(context.run),
   );
-  const designLine = designReviewLine(context);
+  const gateLines = gateReviewLines(context);
   return [
     "<details>",
     `<summary>${summary}</summary>`,
     ...(risk === undefined ? [] : [riskLine(risk)]),
-    ...(designLine === undefined ? [] : [designLine]),
+    ...gateLines,
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
     bullets(
@@ -780,8 +785,11 @@ export function carriedRisk(
   );
 }
 
-// 記録の、設計の行の文。
-const DESIGN_RECORD_LABEL = "設計: 実装の前に人が承認";
+// 記録の、要件と設計の行の文。
+const GATE_RECORD_LABELS = {
+  requirements: "要件: 実装の前に人が承認",
+  design: "設計: 実装の前に人が承認",
+} as const satisfies Record<GateDocument, string>;
 
 // 記録の1行。危険度の段階と、その理由。理由がなければ(`low`)、段階だけを書く。
 // 理由は、ファクトリーが決めた短い名前だけで、リポジトリとエージェントから来た名前は入れない。
@@ -792,17 +800,22 @@ function riskLine(risk: RiskAssessment): string {
     : `${label}（${risk.reasons.map(riskReasonLabel).join("、")}）`;
 }
 
-// 記録の1行。実装の前に、人が設計を承認したこと。やり直した回数があれば、添える。
-// 流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい設計に、人の承認があるときだけ書く。設計のない実行と、承認のない前の記録は、書かない。
-// 実行の連なりから決めるので、同じ PR を書き換える修正の実行も、同じ行になる。設計の文は、PR の本文に入れない。
-function designReviewLine(context: RunContext): string | undefined {
+// 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
+// 流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書に、人の承認があるときだけ書く。文書のない実行と、承認のない前の記録は、書かない。
+// 実行の連なりから決めるので、同じ PR を書き換える修正の実行も、同じ行になる。文書の文は、PR の本文に入れない。
+function gateReviewLines(context: RunContext): string[] {
+  const { deps } = context;
   const owner = workTreeOwnerId(context.run);
-  const design = context.deps.runDesigns.findLatestOfFlow(owner);
-  if (design === undefined || !designApproved(design)) return undefined;
-  const redone = context.deps.designRedos.countInFlow(owner);
-  return redone === 0
-    ? DESIGN_RECORD_LABEL
-    : `${DESIGN_RECORD_LABEL}（やり直し ${redone} 回）`;
+  return GATE_DOCUMENT_NAMES.flatMap((document) => {
+    const latest =
+      document === "design"
+        ? deps.runDesigns.findLatestOfFlow(owner)
+        : deps.runRequirements.findLatestOfFlow(owner);
+    if (latest === undefined || !documentApproved(latest)) return [];
+    const redone = redosOf(deps, document).countInFlow(owner);
+    const label = GATE_RECORD_LABELS[document];
+    return [redone === 0 ? label : `${label}（やり直し ${redone} 回）`];
+  });
 }
 
 // 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。

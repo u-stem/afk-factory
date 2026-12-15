@@ -215,6 +215,129 @@ describe("renderDetail", () => {
     });
   });
 
+  describe("the lines of the requirements of runs", () => {
+    const REQUIREMENTS: NonNullable<Run["requirements"]> = {
+      summary: "Readers can search the posts by title",
+      acceptanceCriteria: [
+        "Typing in the box narrows the list to matching titles",
+        "Clearing the box shows every post again",
+      ],
+      outOfScope: ["Searching the body of a post"],
+      openQuestions: ["Should the search ignore case?"],
+      digest: "f".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: "2026-12-04T00:20:00.000Z",
+      approvedAt: null,
+      redoable: false,
+    };
+
+    const requirementsOf = (
+      requirements: Run["requirements"],
+      showReview = true,
+      overrides: Parameters<typeof run>[0] = {},
+    ) =>
+      renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([run({ requirements, ...overrides })]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        showReview,
+      );
+
+    test("prints the requirements after the table of the runs", () => {
+      const lines = requirementsOf(REQUIREMENTS);
+
+      expect(lines.slice(lines.indexOf("要件"))).toEqual([
+        "要件",
+        "  1 回目 · $0.50",
+        "  │ Readers can search the posts by title",
+        "",
+        "  受け入れ条件",
+        "    - Typing in the box narrows the list to matching titles",
+        "    - Clearing the box shows every post again",
+        "",
+        "  対象外",
+        "    - Searching the body of a post",
+        "",
+        "  決まっていない点",
+        "    - Should the search ignore case?",
+      ]);
+    });
+
+    test("gives no section for runs without requirements", () => {
+      expect(requirementsOf(null)).not.toContain("要件");
+    });
+
+    test("does not print the text of the requirements outside a terminal", () => {
+      const lines = requirementsOf(REQUIREMENTS, false);
+
+      expect(lines.slice(lines.indexOf("要件"))).toEqual([
+        "要件",
+        "  1 回目 · $0.50",
+        "  要件は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+      ]);
+    });
+
+    test("prints the note of a redo before the requirements, outside a terminal too", () => {
+      const lines = requirementsOf(REQUIREMENTS, false, {
+        requirementsRedo: { note: "Include the empty state." },
+      });
+
+      expect(lines.slice(lines.indexOf("要件"))).toEqual([
+        "要件",
+        "  1 回目 · $0.50",
+        "  直してほしい点",
+        "  │ Include the empty state.",
+        "",
+        "  要件は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+      ]);
+    });
+
+    test("prints the note of a redo whose requirements are not written yet", () => {
+      const lines = requirementsOf(null, true, {
+        requirementsRedo: { note: "Include the empty state." },
+      });
+
+      expect(lines.slice(lines.indexOf("要件"))).toEqual([
+        "要件",
+        "  1 回目",
+        "  直してほしい点",
+        "  │ Include the empty state.",
+      ]);
+    });
+
+    test("prints the requirements before the design", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({
+            requirements: REQUIREMENTS,
+            design: {
+              summary: "S",
+              approach: "A",
+              files: [],
+              openQuestions: [],
+              digest: "d".repeat(64),
+              costUsd: 0.1,
+              activeMs: 1,
+              createdAt: "2026-12-04T00:20:00.000Z",
+              approvedAt: null,
+              redoable: false,
+            },
+          }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        true,
+      );
+
+      expect(lines.indexOf("要件")).toBeLessThan(lines.indexOf("設計"));
+    });
+  });
+
   describe("the lines of the design of runs", () => {
     const DESIGN: NonNullable<Run["design"]> = {
       summary: "Add a search box",
@@ -350,6 +473,30 @@ describe("renderDetail", () => {
 
       expect(lines.slice(lines.indexOf("設計"))).toEqual([
         "設計",
+        "  2 回目",
+        "  直してほしい点",
+        "  │ Keep the API as it is.",
+      ]);
+    });
+
+    test("prints the note of a redo whose requirements are not written yet", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({
+            attempt: 2,
+            requirements: null,
+            requirementsRedo: { note: "Keep the API as it is." },
+          }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        true,
+      );
+
+      expect(lines.slice(lines.indexOf("要件"))).toEqual([
+        "要件",
         "  2 回目",
         "  直してほしい点",
         "  │ Keep the API as it is.",
@@ -1346,6 +1493,43 @@ describe("renderDetail", () => {
     expect(lines.at(-1)).toBe(
       "                    設計の書き直しを待っています",
     );
+  });
+
+  describe("a run that waits at the gate after the requirements", () => {
+    const waiting = (overrides: Parameters<typeof run>[0] = {}) =>
+      run({
+        result: "paused",
+        phase: "defining_requirements",
+        pauseReason: "requirements_review",
+        ...overrides,
+      });
+
+    test("tells that the item waits for the check of the requirements", () => {
+      const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
+
+      expect(lines).toContain("                    要件の確認を待っています");
+    });
+
+    test("tells that the approval is done on the screen", () => {
+      const lines = show(detail({ status: "paused" }), [waiting()], [], PLAIN);
+
+      expect(lines).toContain(
+        "            承認は、画面の「この要件で進める」で行います",
+      );
+    });
+
+    test("does not tell it again after the approval asked to resume", () => {
+      const lines = show(
+        detail({ status: "paused" }),
+        [waiting({ resumeRequested: true })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("この要件で進める"))).toBe(
+        false,
+      );
+    });
   });
 
   describe("a run that waits at the gate after the design", () => {
