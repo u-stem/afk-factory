@@ -4533,6 +4533,24 @@ describe("createRunWorkItem", () => {
       });
     });
 
+    test("writes into the record of the pull request that a person approved the design", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "\n\n設計: 実装の前に人が承認\n\n",
+      );
+    });
+
+    test("does not put the text of the design into the body of the pull request", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.created[0]?.body).not.toContain(DESIGN.approach);
+    });
+
     test("hands the approved design to the implementation as the plan, saying that a person approved it", async () => {
       const world = setUp(AFTER_APPROVAL);
 
@@ -5047,6 +5065,16 @@ describe("createRunWorkItem", () => {
 
         expect(world.requests[0]?.prompt).toBe(
           implementPrompt(ITEM, () => NONCE, { ...SECOND, approved: true }),
+        );
+      });
+
+      test("writes into the record of the pull request that a person approved the design, with the number of redos", async () => {
+        const world = setUp(AFTER_REDO_APPROVAL);
+
+        await world.start();
+
+        expect(world.created[0]?.body).toContain(
+          "設計: 実装の前に人が承認（やり直し 1 回）",
         );
       });
 
