@@ -207,7 +207,7 @@ function fixConsentOf(
 // `reviewRunId` は、指摘を書いたレビューの実行。その実行の指摘を運んだ中身の、答えを読む。
 // 失敗した修正の実行の指摘を持ち越すと、同じ指摘が2つの中身に並ぶ。答えを返した中身のうち、返した時刻が新しいものを取る(同じ時刻なら、中身の ID が大きいもの)。
 // 答えの2つの列が片方だけ NULL の行と、知らない種別は、書いた側の誤りなので、飛ばさず、例外にする。
-function fixAnswersOf(
+export function fixAnswersOf(
   source: Pick<AppDatabase, "select">,
   reviewRunId: string,
 ): ReadonlyMap<number, FindingAnswer> {

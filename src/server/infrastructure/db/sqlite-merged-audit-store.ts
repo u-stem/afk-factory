@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   count,
   desc,
   eq,
@@ -13,6 +14,8 @@ import {
 } from "drizzle-orm";
 
 import type { MergedAuditStore } from "@/server/application/ports/merged-audit-store";
+import type { FindingAnswer } from "@/server/application/ports/pull-request-review-store";
+import type { AuditReviewFinding } from "@/server/domain/audit-review-findings";
 import { entryKindsAnswering } from "@/server/domain/change-request";
 import {
   type AuditCandidate,
@@ -20,6 +23,7 @@ import {
   mayAudit,
 } from "@/server/domain/merged-audit";
 import { isPostMergeCi } from "@/server/domain/post-merge";
+import { isHandoffOutcome } from "@/server/domain/review-handoff";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { FINISHED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -34,7 +38,9 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { fixAnswersOf } from "@/server/infrastructure/db/sqlite-pull-request-review-store";
 import { insertWorkItem } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 import { parseStoredRisk } from "@/server/infrastructure/risk-assessment";
 
 // マージを取り込んだ履歴の理由。値は domain が決める(`StatusChangeReason`)。
@@ -98,6 +104,79 @@ export function createSqliteMergedAuditStore(
       ]);
     }
     return grouped;
+  }
+
+  // この PR を読んだレビューの実行の、報告の指摘の中身と、記録から分かる扱いを読む。
+  // PR は、リポジトリの表記(大文字と小文字を区別しない)と番号で指す。レビューの回は、報告を持つレビューだけを、古い順に、1回目から数える(報告のないレビューと、読み戻せない報告は数えない)。
+  // 報告は、指摘の中身と位置を持つ。判断の記録(`review_handoffs`)が、渡したか、渡さなかった理由を持つ。
+  // 渡した指摘への修正の実行の答えは、指摘の依頼の中身(`review_finding_handoffs`)から読む。
+  function readReviewFindings(candidate: {
+    readonly repository: string;
+    readonly prNumber: number;
+  }): {
+    findings: AuditReviewFinding[];
+    unreadableReportCount: number;
+  } {
+    const rows = db
+      .select({
+        runId: pullRequestReviews.runId,
+        report: runs.reviewReport,
+        outcome: reviewHandoffs.outcome,
+      })
+      .from(pullRequestReviews)
+      .innerJoin(
+        githubPullRequests,
+        eq(githubPullRequests.githubNodeId, pullRequestReviews.githubNodeId),
+      )
+      .innerJoin(runs, eq(runs.id, pullRequestReviews.runId))
+      .leftJoin(
+        reviewHandoffs,
+        eq(reviewHandoffs.runId, pullRequestReviews.runId),
+      )
+      .where(
+        and(
+          sql`lower(${githubPullRequests.repositoryFullName}) = ${candidate.repository.toLowerCase()}`,
+          eq(githubPullRequests.number, candidate.prNumber),
+        ),
+      )
+      .orderBy(asc(pullRequestReviews.createdAt), asc(pullRequestReviews.id))
+      .all();
+    const findings: AuditReviewFinding[] = [];
+    let unreadableReportCount = 0;
+    let round = 0;
+    rows.forEach((row) => {
+      const stored = parseStoredReviewReport(row.report);
+      if (stored.kind === "unreadable") unreadableReportCount += 1;
+      if (stored.kind !== "report") return;
+      round += 1;
+      // 判断は DB では検査しない文字列なので、読み戻すときに確かめる。
+      if (row.outcome !== null && !isHandoffOutcome(row.outcome)) {
+        throw new Error(
+          `Invalid review handoff row ${row.runId}: outcome invalid_value`,
+        );
+      }
+      const outcome = row.outcome;
+      const answers: ReadonlyMap<number, FindingAnswer> =
+        outcome === HANDED_OFF ? fixAnswersOf(db, row.runId) : new Map();
+      stored.report.findings.forEach((finding, index) => {
+        findings.push({
+          round,
+          index,
+          label: finding.label,
+          path: finding.path,
+          line: finding.line,
+          title: finding.title,
+          body: finding.body,
+          handling:
+            outcome === null
+              ? { kind: "unrecorded" }
+              : outcome === HANDED_OFF
+                ? { kind: "handed_off", reply: answers.get(index) ?? null }
+                : { kind: "not_handed_off", reason: outcome },
+        });
+      });
+    });
+    return { findings, unreadableReportCount };
   }
 
   return {
@@ -204,11 +283,14 @@ export function createSqliteMergedAuditStore(
           ),
         )
         .all();
+      const reviewed = readReviewFindings(candidate);
       return {
         originalTitle: item.title,
         originalDescription: item.description,
         reviewFindingCount: reviews.reduce((sum, row) => sum + row.findings, 0),
         reviewHandoffCount: reviews.reduce((sum, row) => sum + row.handoffs, 0),
+        reviewFindings: reviewed.findings,
+        unreadableReviewReportCount: reviewed.unreadableReportCount,
         humanCommitCount: run.humanCommitCount,
         changeRequestCount: requests.reduce((sum, row) => sum + row.total, 0),
         postMergeCi: run.postMergeCi,
