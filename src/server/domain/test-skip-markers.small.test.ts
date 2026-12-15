@@ -38,6 +38,20 @@ describe("hasSkipMarker", () => {
     ["a chained call on the next line", '  .skip("a", () => {});'],
     ["a chained only on the next line", "\t.only('a', () => {});"],
     ["a chained skipIf on the next line", '  .skipIf(isCi)("a", () => {});'],
+    ["a namespace before test", 'bt.test.skip("a", () => {});'],
+    ["a namespace before describe", 'ns.sub.describe.only("a", () => {});'],
+    [
+      "a chained skip.each on the next line",
+      '  .skip.each([1])("a", () => {});',
+    ],
+    [
+      "a name before the modifier on the next line",
+      '  .concurrent.skip("a", () => {});',
+    ],
+    [
+      "a name after the modifier on the next line",
+      '  .only.concurrent("a", () => {});',
+    ],
   ])("matches %s", (_case, line) => {
     expect(hasSkipMarker(line)).toBe(true);
   });
@@ -62,7 +76,22 @@ describe("hasSkipMarker", () => {
     ["a method named fit", "curve.fit(1);"],
     ["a chained call that is not a skip", "  .map((a) => a);"],
     ["a chained skip name without a call", "  .skipped(1);"],
+    ["a receiver that only ends with test", 'foo.contest.skip("a");'],
+    ["a receiver that only ends with it", 'foo.bit.only("a");'],
+    ["a namespace before a receiver that is not a test", "foo.bar.skip(1);"],
+    ["a continuation with a longer name", "  .onlyChild(1);"],
+    ["a continuation with a longer name after a chain", "  .a.skipped(1);"],
+    ["a continuation that is only a property", "  .only;"],
   ])("does not match %s", (_case, line) => {
+    expect(hasSkipMarker(line)).toBe(false);
+  });
+});
+
+describe("hasSkipMarker on a very long line", () => {
+  test.each([
+    ["repeated receivers", "test.".repeat(200_000)],
+    ["repeated modifiers on a continuation line", ".skip".repeat(200_000)],
+  ])("finishes and does not match %s", (_case, line) => {
     expect(hasSkipMarker(line)).toBe(false);
   });
 });

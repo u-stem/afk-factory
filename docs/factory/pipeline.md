@@ -2745,7 +2745,12 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
     - `.skipIf`、`.todoIf`、`.if`、`.runIf`、`.failing`、`.fails` も当たる
     - `xit`、`xtest`、`xdescribe` の呼び出しと `.each` も当たる
     - `fit`、`ftest`、`fdescribe` の呼び出しと `.each` も当たる
+    - 前に名前空間を置いた書き方も当たる（`bt.test.skip(`）
+      - 受け手の名前が `test`、`it`、`describe` でないものは、当たらない
     - 修飾の呼び出しが次の行から始まる書き方も当たる
+      - 修飾の前後に、別の名前が続いてもよい（`.concurrent.skip(`、`.skip.each([1])(`）
+      - 呼び出しで終わらない行は、当たらない
+    - 名前の連なりは、10 個までを見る
     - 見る書き方は、bun test、Vitest、Jest のものだけである
     - 読むファイルは、JavaScript と TypeScript のものだけである
       - 拡張子は、`.js`、`.jsx`、`.ts`、`.tsx`、`.mjs`、`.cjs`、`.mts`、`.cts` である

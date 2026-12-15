@@ -1,14 +1,20 @@
 // テストを飛ばす、または絞る修飾。bun test、Vitest、Jest の書き方だけを見る。
 // `test`、`it`、`describe` から続く名前の並びの最後に付いたものを当てる(`test.concurrent.skip(` など)。
 // `if` と `runIf` は、条件で動かすかを決めるので、飛ばせる。
-// 直前が単語の文字、`$`、`.` のときは当てない。`bit.only` のような別の名前を拾わないため。
+// 前に名前空間を置いてよい(`bt.test.skip(`)。受け手の名前が `test`、`it`、`describe` でなければ、当てない。
+// `contest.skip` や `bit.only` のような、別の名前の一部を拾わないため、受け手の前は、単語の文字と `$` を許さない。
+// 名前の連なりの長さは、上限(`MAX_CHAIN`)で切る。1行に同じ名前を並べた巨大なファイルで、照合が長くかからないようにするため。
+const MAX_CHAIN = 10;
 const MODIFIERS = "skip|only|todo|skipIf|todoIf|if|runIf|failing|fails";
 const MODIFIER_CHAIN = new RegExp(
-  `(?<![\\w$.])(?:test|it|describe)(?:\\.\\w+)*\\.(?:${MODIFIERS})(?![\\w$])`,
+  `(?<![\\w$])(?:test|it|describe)(?:\\.\\w+){0,${MAX_CHAIN}}\\.(?:${MODIFIERS})(?![\\w$])`,
 );
 
-// 修飾の呼び出しだけが、次の行に続く書き方。`test\n  .skip("a", ...)` の2行目を当てる。
-const CONTINUED_MODIFIER = new RegExp(`^\\s*\\.(?:${MODIFIERS})\\s*\\(`);
+// 受け手が前の行にあり、名前の連なりが次の行から始まる書き方。`test\n  .skip("a", ...)` の2行目を当てる。
+// 修飾の前後に、別の名前が続いてもよい(`.concurrent.skip(`、`.skip.each([1])(`)。呼び出しで終わるものだけを当てる。
+const CONTINUED_MODIFIER = new RegExp(
+  `^\\s*(?:\\.\\w+){0,${MAX_CHAIN}}\\.(?:${MODIFIERS})(?![\\w$])(?:\\.\\w+){0,${MAX_CHAIN}}\\s*\\(`,
+);
 
 // 先頭に `x` を付けた、Jest の飛ばす書き方。`xit(`、`xit.each(...)`、`xit\`...\`` を当てる。
 // `exit(` や `player.xit(` は当てない。
