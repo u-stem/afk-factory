@@ -20,10 +20,10 @@ export const AUDIT_REVIEW_FINDING_MAX_LENGTH = 600;
 /**
  * 載せる指摘の文の長さの合計の上限(UTF-16 の単位の数)。
  *
- * 作業項目の説明の上限(10,000)に、頼みの決まった文と、元の項目の説明(4,000)と一緒に収めるため。
+ * 合計の最大である。実際の上限は、元の項目の説明などが長いとき、作業項目の説明の上限(10,000)に収まるよう、これより小さくなる(`mergedAuditText`)。
  * 件数の上限より先に、この合計に当たることが多い。
  */
-export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 3500;
+export const AUDIT_REVIEW_FINDINGS_TOTAL_MAX = 5000;
 
 // 欄ごとの長さの上限(コードポイントの数)。指摘1件の上限に収めるため、本文と返信は短くする。
 const TITLE_MAX = 120;
@@ -200,17 +200,20 @@ function byWeight(a: AuditReviewFinding, b: AuditReviewFinding): number {
  * レビューの指摘を、監査の頼みに載せる文にする。
  *
  * 重い順(`must` が先)、同じ重さなら新しいレビューの順に並べ、上限に収まるところまでを載せる。
- * 上限は、件数(`AUDIT_REVIEW_FINDINGS_MAX`)と、文の長さの合計(`AUDIT_REVIEW_FINDINGS_TOTAL_MAX`)である。
+ * 上限は、件数(`AUDIT_REVIEW_FINDINGS_MAX`)と、文の長さの合計(`totalMax`)である。
+ * 合計は、指摘の間の空の行を含め、UTF-16 の単位で数える。返信と本文は、指摘ごとの上限で先に切れやすい。
  * 入らない指摘に出会ったら、そこで止める。後ろの軽い指摘を先に載せて、順を崩さないため。
  * 指摘の見出し、本文、パス、修正の実行の返信は、人かエージェントが書いた文なので、見えない文字と描画されない HTML を除く。
  * 各行の字下げで、本文の行が、指摘の先頭の行に見えないようにする。
  * 区切りで囲むのは、呼び出し側である。
  *
  * @param findings 載せる候補の指摘。並びは問わない。
+ * @param totalMax 載せる文の長さの合計の上限。呼び出し側が、説明の残りの長さから決める(`AUDIT_REVIEW_FINDINGS_TOTAL_MAX` が最大)。
  * @returns `text` は載せる文。`shown` は載せた件数。`omitted` は省いた件数。`shortened` は、長さの上限で切った指摘があるか。
  */
 export function excerptReviewFindings(
   findings: readonly AuditReviewFinding[],
+  totalMax: number,
 ): {
   readonly text: string;
   readonly shown: number;
@@ -225,7 +228,7 @@ export function excerptReviewFindings(
     const entry = entryText(finding, entries.length + 1);
     // 指摘の間の空の行の分も数える。
     const cost = entry.text.length + (entries.length === 0 ? 0 : 2);
-    if (length + cost > AUDIT_REVIEW_FINDINGS_TOTAL_MAX) break;
+    if (length + cost > totalMax) break;
     entries.push(entry.text);
     length += cost;
     shortened ||= entry.shortened;

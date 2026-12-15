@@ -17,6 +17,7 @@ import {
   mayAudit,
   mergedAuditText,
 } from "@/server/domain/merged-audit";
+import { countGraphemes } from "@/server/domain/validation";
 import {
   DESCRIPTION_MAX_LENGTH,
   TITLE_MAX_LENGTH,
@@ -473,16 +474,41 @@ describe("mergedAuditText", () => {
     ).toContain("<audit-original-description-nonce3>");
   });
 
-  test("uses a longer mark for the code block than the backticks of the text", () => {
+  test("folds a run of four backticks of the title into two", () => {
     expect(
       text({ evidence: { originalTitle: "a ```` b" } }).description,
-    ).toContain("`````\n<audit-original-title-nonce1>\na ```` b\n");
+    ).toContain("```\n<audit-original-title-nonce1>\na `` b\n");
   });
 
-  test("keeps the block when the text has marks of its own", () => {
+  test("keeps the mark of the code block at three backticks whatever the text has", () => {
     expect(
       text({ evidence: { originalDescription: "```\n~~~\nx" } }).description,
-    ).toContain("````\n<audit-original-description-nonce2>\n```\n~~~\nx\n");
+    ).toContain("```\n<audit-original-description-nonce2>\n``\n~~~\nx\n");
+  });
+
+  test("leaves a run of two backticks as it is", () => {
+    expect(
+      text({ evidence: { originalTitle: "a `` b" } }).description,
+    ).toContain("\na `` b\n");
+  });
+
+  test("tells that the runs of three backticks or more were folded", () => {
+    expect(text().description).toContain(
+      "区切りの中の、バッククォートが3個以上続く所は、2個に畳んでいます。\n\n元の作業項目のタイトルは",
+    );
+  });
+
+  test("keeps every block closed only by its own mark, whatever backticks the texts have", () => {
+    expect(
+      text({
+        evidence: {
+          originalTitle: "`".repeat(10),
+          originalDescription: "x\n" + "`".repeat(10) + "\ny",
+        },
+      })
+        .description.split("\n")
+        .filter((line) => line.includes("```")),
+    ).toEqual(["```", "```", "```", "```"]);
   });
 
   test("asks to sort the findings from the heaviest", () => {
@@ -542,22 +568,27 @@ describe("mergedAuditText", () => {
     expect(
       text({ evidence: { originalDescription: "x".repeat(5000) } }).description,
     ).toContain(
-      "### 元の作業項目の説明\n\n元の項目の説明は長いので、先頭の 4000 文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
-        "x".repeat(4000) +
+      "### 元の作業項目の説明\n\n元の項目の説明は長いので、先頭の 2500 文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
+        "x".repeat(2500) +
         "\n</audit-original-description-nonce2>\n```",
     );
   });
 
-  test("keeps the description within the limit with the longest original text", () => {
-    expect(
-      text({
-        evidence: {
-          originalTitle: "t".repeat(TITLE_MAX_LENGTH),
-          originalDescription: "d".repeat(DESCRIPTION_MAX_LENGTH),
-        },
-      }).description.length,
-    ).toBeLessThan(DESCRIPTION_MAX_LENGTH);
-  });
+  test.each(["d", "`"])(
+    "keeps the description within the limit with the longest original text of %j",
+    (filler) => {
+      expect(
+        countGraphemes(
+          text({
+            evidence: {
+              originalTitle: filler.repeat(TITLE_MAX_LENGTH * 2),
+              originalDescription: filler.repeat(DESCRIPTION_MAX_LENGTH),
+            },
+          }).description,
+        ),
+      ).toBeLessThanOrEqual(DESCRIPTION_MAX_LENGTH - 200);
+    },
+  );
 
   test("gives the same instructions whatever the original text says", () => {
     const head = (value: string) =>
@@ -641,11 +672,18 @@ describe("mergedAuditText: the review findings", () => {
     ).toContain("<audit-review-findings-nonce4>");
   });
 
-  test("uses a longer mark for the code block than the backticks of a finding", () => {
+  test("folds a run of backticks of a finding and keeps the mark at three", () => {
     expect(
       text({ reviewFindings: [reviewFinding({ body: "a ```` b" })] })
         .description,
-    ).toContain("`````\n<audit-review-findings-nonce3>");
+    ).toContain("```\n<audit-review-findings-nonce3>");
+  });
+
+  test("folds a run of four backticks of a finding into two", () => {
+    expect(
+      text({ reviewFindings: [reviewFinding({ body: "a ```` b" })] })
+        .description,
+    ).toContain("  a `` b\n");
   });
 
   test("writes no fence and one line when no finding is recorded", () => {
@@ -713,27 +751,33 @@ describe("mergedAuditText: the review findings", () => {
     ).toContain("読み戻せなかったレビューの報告が 1 件あります。");
   });
 
-  test("keeps the description within the limit with the longest texts and the most findings", () => {
-    expect(
-      text({
-        originalTitle: "t".repeat(TITLE_MAX_LENGTH),
-        originalDescription: "d".repeat(DESCRIPTION_MAX_LENGTH),
-        reviewFindings: Array.from({ length: 60 }, (_, index) =>
-          reviewFinding({
-            index,
-            path: "p".repeat(300),
-            title: "t".repeat(300),
-            body: "b".repeat(3000),
-            handling: {
-              kind: "handed_off",
-              reply: { kind: "fix", body: "r".repeat(3000) },
-            },
-          }),
+  // 最悪の入力: 元の題と説明、指摘の見出し、パス、本文、返信の全部を、同じ字で埋める。検査と同じ数え方(書記素)で、上限に収まる。
+  test.each(["t", "`", "\n", "😀", "``` ", "é"])(
+    "keeps the description within the limit when every text is full of %j",
+    (filler) => {
+      expect(
+        countGraphemes(
+          text({
+            originalTitle: filler.repeat(TITLE_MAX_LENGTH * 2),
+            originalDescription: filler.repeat(DESCRIPTION_MAX_LENGTH),
+            reviewFindings: Array.from({ length: 60 }, (_, index) =>
+              reviewFinding({
+                index,
+                path: filler.repeat(300),
+                title: filler.repeat(300),
+                body: filler.repeat(3000),
+                handling: {
+                  kind: "handed_off",
+                  reply: { kind: "fix", body: filler.repeat(3000) },
+                },
+              }),
+            ),
+            unreadableReviewReportCount: 9,
+          }).description,
         ),
-        unreadableReviewReportCount: 9,
-      }).description.length,
-    ).toBeLessThan(DESCRIPTION_MAX_LENGTH);
-  });
+      ).toBeLessThanOrEqual(DESCRIPTION_MAX_LENGTH - 200);
+    },
+  );
 });
 
 describe("mergedAuditText: the purpose and the attribution", () => {

@@ -25,8 +25,16 @@ function finding(
   };
 }
 
+// 合計の上限は、既定の最大を使う。
+function excerpt(
+  findings: readonly AuditReviewFinding[],
+  totalMax: number = AUDIT_REVIEW_FINDINGS_TOTAL_MAX,
+) {
+  return excerptReviewFindings(findings, totalMax);
+}
+
 function textOf(findings: readonly AuditReviewFinding[]): string {
-  return excerptReviewFindings(findings).text;
+  return excerpt(findings).text;
 }
 
 describe("the limits of the review findings", () => {
@@ -39,7 +47,7 @@ describe("the limits of the review findings", () => {
   });
 
   test("keeps the whole list within a total that fits the description limit", () => {
-    expect(AUDIT_REVIEW_FINDINGS_TOTAL_MAX).toBe(3500);
+    expect(AUDIT_REVIEW_FINDINGS_TOTAL_MAX).toBe(5000);
   });
 });
 
@@ -190,7 +198,7 @@ describe("excerptReviewFindings", () => {
 
   test("says that a finding was cut to its limit", () => {
     expect(
-      excerptReviewFindings([
+      excerpt([
         finding({
           path: "p".repeat(100),
           title: "t".repeat(120),
@@ -205,7 +213,7 @@ describe("excerptReviewFindings", () => {
   });
 
   test("does not say that a short finding was cut", () => {
-    expect(excerptReviewFindings([finding()]).shortened).toBe(false);
+    expect(excerpt([finding()]).shortened).toBe(false);
   });
 
   test("puts the must findings before the others", () => {
@@ -265,7 +273,7 @@ describe("excerptReviewFindings", () => {
   });
 
   test("gives an empty text for no findings", () => {
-    expect(excerptReviewFindings([])).toEqual({
+    expect(excerpt([])).toEqual({
       text: "",
       shown: 0,
       omitted: 0,
@@ -274,15 +282,14 @@ describe("excerptReviewFindings", () => {
   });
 
   test("counts the findings that it shows", () => {
-    expect(
-      excerptReviewFindings([finding({ index: 0 }), finding({ index: 1 })])
-        .shown,
-    ).toBe(2);
+    expect(excerpt([finding({ index: 0 }), finding({ index: 1 })]).shown).toBe(
+      2,
+    );
   });
 
   test("leaves out the findings after the count limit", () => {
     expect(
-      excerptReviewFindings(
+      excerpt(
         Array.from({ length: 50 }, (_, index) =>
           finding({ index, title: "t", body: "b", path: null, line: null }),
         ),
@@ -290,33 +297,66 @@ describe("excerptReviewFindings", () => {
     ).toBe(10);
   });
 
-  test("leaves out the findings that do not fit in the total", () => {
-    const result = excerptReviewFindings(
-      Array.from({ length: 30 }, (_, index) =>
-        finding({ index, body: "b".repeat(300) }),
-      ),
-    );
+  describe("with a total that fits only some findings", () => {
+    const longMust = (index: number) =>
+      finding({ index, title: "long must", body: "b".repeat(300) });
+    const shortNits = finding({
+      index: 9,
+      label: "nits",
+      title: "short nit",
+      body: "n",
+      path: null,
+      line: null,
+    });
+    const long = excerpt([longMust(0)]).text.length;
+    const short = excerpt([shortNits]).text.length;
+    // 長い must 1件と、短い nits 1件がちょうど入る合計。2件目の長い must は入らない。
+    const total = long + short + 2;
+    const result = excerpt([longMust(0), longMust(1), shortNits], total);
 
-    expect(result.shown + result.omitted).toBe(30);
+    test("stops at the first finding that does not fit", () => {
+      expect(result.shown).toBe(1);
+    });
+
+    test("counts the findings after it as left out", () => {
+      expect(result.omitted).toBe(2);
+    });
+
+    test("does not show a shorter finding after it, to keep the order", () => {
+      expect(result.text).not.toContain("short nit");
+    });
+
+    test("shows the shorter finding when the longer one before it is gone", () => {
+      expect(excerpt([longMust(0), shortNits], total).text).toContain(
+        "short nit",
+      );
+    });
+
+    test("keeps the text within the total", () => {
+      expect(result.text.length).toBeLessThanOrEqual(total);
+    });
   });
 
-  test("keeps the total within its limit", () => {
+  test("shows as many findings as the total fits", () => {
+    const one = excerpt([finding({ body: "b".repeat(300) })]).text.length;
+
     expect(
-      excerptReviewFindings(
+      excerpt(
         Array.from({ length: 30 }, (_, index) =>
           finding({ index, body: "b".repeat(300) }),
         ),
-      ).text.length,
-    ).toBeLessThanOrEqual(AUDIT_REVIEW_FINDINGS_TOTAL_MAX);
+        3 * one + 4,
+      ).shown,
+    ).toBe(3);
   });
 
-  test("stops at the first finding that does not fit, to keep the order", () => {
-    const result = excerptReviewFindings(
-      Array.from({ length: 30 }, (_, index) =>
-        finding({ index, body: "b".repeat(300) }),
-      ),
-    );
+  test("leaves out everything when not even one finding fits", () => {
+    expect(excerpt([finding()], 10).shown).toBe(0);
+  });
 
-    expect(result.omitted).toBeGreaterThan(0);
+  test("marks a long path with an ellipsis", () => {
+    expect(textOf([finding({ path: "p".repeat(150), line: 3 })])).toContain(
+      `${"p".repeat(100)}…:3`,
+    );
   });
 });
