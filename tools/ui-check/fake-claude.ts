@@ -719,8 +719,8 @@ export function isDesignSchema(jsonSchema: string): boolean {
   );
 }
 
-// サーバーの、コードを動かして確かめる頼みの文(`REVIEW_EXECUTE_PROMPT`)の、最初の文。
-const REVIEW_EXECUTE_PROMPT_START =
+// サーバーの、コードを動かして確かめる頼みの文(`reviewExecutePrompt`)の、最初の文。
+const REVIEW_EXECUTE_START =
   "コードを動かして、読んで見つけた点を確かめてください。";
 
 /**
@@ -742,9 +742,7 @@ export function reviewTitleOf(prompt: string): string | null {
  * @param prompt 渡されたプロンプト。
  */
 export function isReviewPrompt(prompt: string): boolean {
-  return (
-    REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_PROMPT_START)
-  );
+  return REVIEW_PROMPT.test(prompt) || prompt.startsWith(REVIEW_EXECUTE_START);
 }
 
 /**

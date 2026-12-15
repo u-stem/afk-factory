@@ -22,7 +22,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to keep the summary short only when the work is complete as asked", () => {
     expect(instructions).toContain(
-      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分もないときだけ、要約を 1〜2 文にしてください。",
+      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分も、既存のテストの中身を書き換えたことも、消したことも、飛ばしたこともないときだけ、要約を 1〜2 文にしてください。",
     );
   });
 
@@ -48,5 +48,91 @@ describe("the instructions of the factory stage", () => {
     expect(instructions).toContain(
       "- コミットのメッセージ、PR のタイトル、PR の本文に、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ、参照（`#12` など）を続けて書かないでください。",
     );
+  });
+
+  test("tell the agent not to change the expectations of existing tests only to pass the checks", () => {
+    expect(instructions).toContain(
+      "- 検証を通すためだけに、既存のテストの期待値を変えたり、テストを弱めたり、飛ばしたりしないでください。",
+    );
+  });
+
+  test("tell the agent not to add code that recognises the inputs of a test", () => {
+    expect(instructions).toContain(
+      "- 検証を通すためだけに、テストの入力を見分けて結果を変える特殊な処理を、テスト以外のコードに足さないでください。",
+    );
+  });
+
+  test("tell the agent to ask in the last message only when the request and a test disagree and it cannot tell which is right", () => {
+    expect(instructions).toContain(
+      "- 頼まれたことと既存のテストが食い違い、どちらが正しいか決められないときは、推測で書き換えず、人の判断がないと進められないときとして、最後のメッセージに問いとして書いて終えてください。",
+    );
+  });
+
+  test("tell the agent that it may rewrite a test when the asked behaviour changed, without stopping for an obvious breakage", () => {
+    expect(instructions).toContain(
+      "- 頼まれた振る舞いが変わったために、既存のテストの中身を書き換える必要があるときは、書き換えてかまいません。頼んだ変更で、そのテストが明らかに通らなくなったときも、止まらずに書き換えてください。",
+    );
+  });
+
+  test("put the permission to rewrite a test before the ban and the rule to stop", () => {
+    const positions = [
+      "頼まれた振る舞いが変わったために",
+      "検証を通すためだけに、既存のテストの期待値",
+      "頼まれたことと既存のテストが食い違い",
+    ].map((part) => instructions.indexOf(part));
+
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  });
+
+  test("tell the agent not to add code that recognises the inputs of a test", () => {
+    expect(instructions).toContain(
+      "- 検証を通すためだけに、テストの入力を見分けて結果を変える特殊な処理を、テスト以外のコードに足さないでください。",
+    );
+  });
+
+  test("tell the agent to ask in the last message only when the request and a test disagree and it cannot tell which is right", () => {
+    expect(instructions).toContain(
+      "- 頼まれたことと既存のテストが食い違い、どちらが正しいか決められないときは、推測で書き換えず、人の判断がないと進められないときとして、最後のメッセージに問いとして書いて終えてください。",
+    );
+  });
+
+  test("tell the agent that it may rewrite a test when the asked behaviour changed, without stopping for an obvious breakage", () => {
+    expect(instructions).toContain(
+      "- 頼まれた振る舞いが変わったために、既存のテストの中身を書き換える必要があるときは、書き換えてかまいません。頼んだ変更で、そのテストが明らかに通らなくなったときも、止まらずに書き換えてください。",
+    );
+  });
+
+  test("put the permission to rewrite a test before the ban and the rule to stop", () => {
+    expect(
+      [
+        "頼まれた振る舞いが変わったために",
+        "検証を通すためだけに、既存のテストの期待値",
+        "頼まれたことと既存のテストが食い違い",
+      ].map((part) => instructions.indexOf(part)),
+    ).toEqual(
+      [...instructions.matchAll(/./g)].length > 0
+        ? [
+            instructions.indexOf("頼まれた振る舞いが変わったために"),
+            instructions.indexOf("検証を通すためだけに、既存のテストの期待値"),
+            instructions.indexOf("頼まれたことと既存のテストが食い違い"),
+          ].sort((a, b) => a - b)
+        : [],
+    );
+  });
+
+  test("tell the agent to name the changed tests and the reason in the last message", () => {
+    expect(instructions).toContain(
+      "- 既存のテストの中身を書き換えたり、消したり、飛ばしたりしたときは、最後のメッセージに、どのテストを、なぜ変えたかを書いてください。",
+    );
+  });
+
+  test("tell the agent to run commands in the foreground, not to end the turn to wait for one, and to lengthen the timeout of a long one", () => {
+    expect(instructions).toContain(
+      "- Bash のコマンドは、前面で動かしてください。バックグラウンドでは動かせないので、終わりを待つと書いて、作業を終えないでください。長くかかるコマンドは、Bash の道具の `timeout` を長くして動かしてください。",
+    );
+  });
+
+  test("do not tell the agent about the checks that the factory runs, because only some runs are followed by them", () => {
+    expect(instructions).not.toContain("検証のコマンドを、すべて流します");
   });
 });

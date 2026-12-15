@@ -7,6 +7,11 @@ export type FileChange = {
   readonly status: "A" | "M" | "D";
   /** リポジトリ直下からのパス。 */
   readonly path: string;
+  /**
+   * 消した行の数。数えていないときは省く。バイナリで git が数えなかったときは null。
+   * 既存のテストの変更の印(`test_changed`)だけが読む。省くか null なら、消した行があるものとして扱う。
+   */
+  readonly deleted?: number | null;
 };
 
 /**
@@ -20,6 +25,9 @@ export const REVIEW_FLAG_KINDS = [
   "mcp_config",
   "factory_config",
   "test_deleted",
+  "test_changed",
+  "test_skipped",
+  "test_unread",
   "tooling_config",
   "dependencies",
   "deploy_config",
@@ -41,6 +49,10 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   mcp_config: "MCP の設定（.mcp.json）を変えた",
   factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
   test_deleted: "テストのファイルを消した",
+  test_changed: "既存のテストのファイルの行を書き換えたか消した",
+  test_skipped:
+    "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+  test_unread: "テストのファイルを読めず、飛ばす書き方を確かめていない",
   tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
   dependencies: "依存の宣言かロックファイルを変えた",
   deploy_config: "デプロイの設定を変えた",
@@ -72,6 +84,8 @@ export type ReviewFlag = {
    * リポジトリ直下からのパス。変わったファイルの順。
    * コミットのメッセージの印(`closing_reference`)だけは、パスの代わりに、閉じる参照(`#12`、`acme/api#3`)を持つ。
    * 読めなかった印(`unread_commits`)だけは、パスの代わりに、コミットの短い SHA を持つ。
+   * 飛ばす書き方の印(`test_skipped`)は、その書き方を足したテストのファイルのパスを持つ。
+   * 読めなかった印(`test_unread`)は、足した行を確かめられなかったテストのファイルのパスを持つ。
    */
   readonly paths: readonly string[];
 };
@@ -79,9 +93,50 @@ export type ReviewFlag = {
 type FlagRule = {
   readonly kind: ReviewFlagKind;
   readonly patterns: readonly string[];
-  /** true なら、消したファイルだけを数える。 */
-  readonly deletedOnly: boolean;
+  /** 数える変わり方。ここにない変わり方のファイルは数えない。 */
+  readonly statuses: readonly FileChange["status"][];
+  /** あれば、このパスのファイルだけを数える。中身を読んだ呼ぶ側が決めたパス。 */
+  readonly onlyPaths?: ReadonlySet<string>;
+  /** true なら、消した行が 0 のファイルを数えない。行を足しただけの変更は、既存の行を書き換えていないため。 */
+  readonly needsDeletedLines?: true;
 };
+
+// 消した行があるか。数えていないか、数えられなかったときは、あるものとして扱う。
+function lostLines(change: FileChange): boolean {
+  return change.deleted !== 0;
+}
+
+// すべての変わり方。
+const ANY_STATUS: readonly FileChange["status"][] = ["A", "M", "D"];
+
+// テストのファイルのパス。消した印(`test_deleted`)と、変えた印と、飛ばす書き方の印が、同じ形で決める。
+const TEST_FILE_PATTERNS: readonly string[] = [
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/__tests__/**",
+];
+
+/**
+ * テストのファイルの中身を読んで確かめた結果。パスは、リポジトリ直下からの、変わったファイルのパスである。
+ */
+export type TestScan = {
+  /** テストを飛ばす書き方の行を足したファイル。 */
+  readonly skipped: readonly string[];
+  /** 足した行を確かめられなかったファイル。大きすぎるか、git が読めなかったか、読む数の上限を超えた。 */
+  readonly unread: readonly string[];
+};
+
+/** 中身を読んだファイルがない結果。 */
+export const NO_TEST_SCAN: TestScan = { skipped: [], unread: [] };
+
+/**
+ * パスが、テストのファイルの形か答える。
+ *
+ * @param path リポジトリ直下からのパス。
+ */
+export function isTestFile(path: string): boolean {
+  return TEST_FILE_PATTERNS.some((pattern) => matchesGlob(pattern, path));
+}
 
 // 依存の定義、ロックファイル、ツールの版の指定の名前。どの深さでも当たる。
 const DEPENDENCY_FILE_NAMES: readonly string[] = [
@@ -120,28 +175,48 @@ const RULES: readonly FlagRule[] = [
   {
     kind: "agent_instructions",
     patterns: ["**/CLAUDE.md", "**/AGENTS.md"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "claude_settings",
     patterns: ["**/.claude/**"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "mcp_config",
     patterns: ["**/.mcp.json"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   // ファクトリーが読むのは、リポジトリ直下の `.afk-factory/` だけ。
   {
     kind: "factory_config",
     patterns: [".afk-factory/**"],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "test_deleted",
-    patterns: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
-    deletedOnly: true,
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["D"],
+  },
+  // 既存のテストは、変わり方が変えた(`M`)ファイルのうち、既にある行を消したか書き換えたものだけ。
+  // 足したテストと、行を足しただけの変更は、期待を書き換えたことにならない。
+  {
+    kind: "test_changed",
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["M"],
+    needsDeletedLines: true,
+  },
+  // 飛ばす書き方を足したかは、中身を読む呼ぶ側が決める。ここでは、足した行を持てるファイル(足したか変えたテスト)だけに絞る。
+  {
+    kind: "test_skipped",
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["A", "M"],
+  },
+  // 中身を読めず、足した行を確かめられなかったファイル。飛ばす書き方がないとは言えないので、知らせる。
+  {
+    kind: "test_unread",
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["A", "M"],
   },
   {
     kind: "tooling_config",
@@ -156,12 +231,12 @@ const RULES: readonly FlagRule[] = [
       "**/biome.json",
       "**/knip.json",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "dependencies",
     patterns: DEPENDENCY_FILE_NAMES.map((name) => `**/${name}`),
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "deploy_config",
@@ -182,7 +257,7 @@ const RULES: readonly FlagRule[] = [
       "**/app.yaml",
       "**/serverless.yml",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "infra_config",
@@ -197,7 +272,7 @@ const RULES: readonly FlagRule[] = [
       "**/kubernetes/**",
       "**/helm/**",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
   {
     kind: "migrations",
@@ -209,15 +284,37 @@ const RULES: readonly FlagRule[] = [
       "**/db/migrate/**",
       "**/alembic/**",
     ],
-    deletedOnly: false,
+    statuses: ANY_STATUS,
   },
 ];
+
+/**
+ * 変わったファイルのうち、既存のテストの行を書き換えたか消したファイルのパスを返す。
+ *
+ * 既存のテストを変えた印(`test_changed`)に当たるファイルと同じで、足したテストのファイルと、行を足しただけのファイルは含まない。
+ * 本文に、変えたテストの節を頼むとき(`prTextPrompt`)に、ファクトリーが決めた事実として渡す。
+ *
+ * @param changes 変わったファイル。
+ * @returns 変えた(`M`)テストのファイルのパス。変わったファイルの順。
+ */
+export function changedTestFiles(
+  changes: readonly FileChange[],
+): readonly string[] {
+  return changes
+    .filter(
+      (change) =>
+        change.status === "M" && lostLines(change) && isTestFile(change.path),
+    )
+    .map((change) => change.path);
+}
 
 /**
  * エージェントの変更のうち、人の確認が要るものを見つける。
  *
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
- * ファイルの中身(`test.skip` や閾値の引き下げなど)は見ない。
+ * ファイルの中身は、テストを飛ばす書き方を足したか(`test_skipped`)だけを見る。見るのは呼ぶ側で、足した行から決めたパスを渡す(`addsSkipMarker`)。
+ * 閾値の引き下げなど、ほかの中身は見ない。
+ * 既存のテストを変えた印(`test_changed`)は、変わったファイルの形と、消した行の数(`FileChange.deleted`)で決める。足したテストと、行を足しただけの変更には付けない。
  * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
@@ -225,6 +322,7 @@ const RULES: readonly FlagRule[] = [
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
+ * @param testScan 変わったテストのファイルの中身を、呼ぶ側が読んで確かめた結果(`TestScan`)。飛ばす書き方を足したファイルと、確かめられなかったファイルのパスである。
  * @returns 当たるパスのある理由。CI のファイル、閉じる語の参照、読めなかったコミット、決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
@@ -232,16 +330,26 @@ export function reviewFlags(
   protectedPaths: readonly string[],
   ciPaths: readonly string[],
   closing: CommitClosingRead,
+  testScan: TestScan,
 ): readonly ReviewFlag[] {
+  const onlyPaths: Partial<Record<ReviewFlagKind, ReadonlySet<string>>> = {
+    test_skipped: new Set(testScan.skipped),
+    test_unread: new Set(testScan.unread),
+  };
   const rules: readonly FlagRule[] = [
-    ...RULES,
-    { kind: "protected_paths", patterns: protectedPaths, deletedOnly: false },
+    ...RULES.map((rule) => {
+      const only = onlyPaths[rule.kind];
+      return only === undefined ? rule : { ...rule, onlyPaths: only };
+    }),
+    { kind: "protected_paths", patterns: protectedPaths, statuses: ANY_STATUS },
   ];
   const flags = rules.flatMap((rule) => {
     const paths = changes
       .filter(
         (change) =>
-          (!rule.deletedOnly || change.status === "D") &&
+          rule.statuses.includes(change.status) &&
+          (rule.needsDeletedLines !== true || lostLines(change)) &&
+          (rule.onlyPaths === undefined || rule.onlyPaths.has(change.path)) &&
           rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
       )
       .map((change) => change.path);

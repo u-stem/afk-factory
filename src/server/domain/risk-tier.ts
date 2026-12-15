@@ -50,6 +50,13 @@ const FLAG_RISKS = {
   factory_config: "high",
   // テストのファイルを消した。検証を弱められる。
   test_deleted: "high",
+  // 既存のテストのファイルを変えた。期待を書き換えたかもしれないが、正当な変更も多いので、高にはしない。
+  // 中は、記録と集計の区分に使うだけで、PR 前のレビューの判断(高だけ)は変えない。
+  test_changed: "medium",
+  // テストを飛ばす書き方を足した。検証が通らなくなる代わりに、検証そのものを外せる。テストの削除と同じ扱い。
+  test_skipped: "high",
+  // テストのファイルを読めず、飛ばす書き方を足したかを確かめていない。足したとは言えないが、足していないとも言えないので、足したときと同じ扱い。
+  test_unread: "high",
   // テスト、lint、カバレッジ、型検査の設定。検証を弱められるが、テストの削除ほどではない。
   tooling_config: "medium",
   // 依存の宣言とロックファイル。ツールの版の指定(`mise.toml` など)も含む。
@@ -135,6 +142,9 @@ const FLAG_LABELS = {
   mcp_config: "MCP 設定",
   factory_config: "ファクトリー設定",
   test_deleted: "テスト削除",
+  test_changed: "テスト変更",
+  test_skipped: "テスト飛ばし",
+  test_unread: "テスト未確認",
   tooling_config: "ツール設定",
   dependencies: "依存",
   deploy_config: "デプロイ設定",

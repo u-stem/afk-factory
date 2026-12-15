@@ -10,7 +10,10 @@ import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
-import { readChangeDiff } from "@/server/application/run-work-item-change-summary";
+import {
+  readChangeDiff,
+  withDeletedLines,
+} from "@/server/application/run-work-item-change-summary";
 import {
   type RunContext,
   RunFailure,
@@ -30,6 +33,10 @@ import {
   scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
+import {
+  scanTestFiles,
+  unreadWithoutDiff,
+} from "@/server/application/scan-test-files";
 import {
   type ChangeSummary,
   toChangeSummary,
@@ -52,7 +59,11 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import { codeSpan } from "@/server/domain/markdown-code";
-import { type ReviewFlag, reviewFlags } from "@/server/domain/review-flags";
+import {
+  changedTestFiles,
+  type ReviewFlag,
+  reviewFlags,
+} from "@/server/domain/review-flags";
 import {
   assessRisk,
   RISK_TIER_LABELS,
@@ -143,6 +154,8 @@ export async function publish(
   );
   // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。push するのは `verified.head` で、ブランチが動けば `ensureVerifiedBranch` が失敗にするので、読んだ先頭と push する先頭は同じである。
   const counted = await readChangeDiff(context, verified.head);
+  // 既存のテストを変えた印が、行を足しただけの変更を除けるよう、消した行の数を添える。文を書かせるときも、同じ一覧を渡す。
+  const flagChanges = withDeletedLines(changes, counted);
   // この実行が足した変更。止めるかどうかは、これで決める。起点が `configSha` と同じなら、同じ差分なので読み直さない。
   const added =
     context.base === context.configSha
@@ -161,14 +174,21 @@ export async function publish(
     context.configSha,
     verified.head,
   );
+  // 飛ばす書き方を足したテストのファイル。印と同じ範囲の差分(`counted`)から読む。
+  // 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
+  const skippedTests =
+    counted === undefined
+      ? unreadWithoutDiff(changes)
+      : await scanTestFiles(deps, run.repository, counted);
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
   const flags = reviewFlags(
-    changes,
+    flagChanges,
     verified.config.protectedPaths,
     ciPaths,
     closingReferences,
+    skippedTests,
   );
   // 印を決めた範囲の大きさを、実行に残す。読めていなければ、残さない。ここでは待たない。
   const summary =
@@ -181,7 +201,7 @@ export async function publish(
   }
   const target: Target =
     existing === undefined
-      ? await newTarget(context, () => writeText(changes))
+      ? await newTarget(context, () => writeText(flagChanges))
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
@@ -469,13 +489,21 @@ function failOnLeak(verdict: LeakVerdict): void {
 /**
  * エージェントに PR のタイトルと本文を書かせる。形に沿った結果がなくても、PR は作る。エージェントの作業を無駄にしないため。
  *
+ * 既存のテストのファイルを変えているときだけ、本文に、変えたテストと理由の節を頼む(`prTextPrompt`)。
+ *
  * @param context 検証を通った実装の実行。同じセッションに頼む。
+ * @param changes PR ぜんたいの変更。印と同じ範囲で、`publish` が渡す。
  * @returns PR の題と本文。`publish` の `writeText` に渡す。
  */
-export async function writePrText(context: RunContext): Promise<PrText> {
+export async function writePrText(
+  context: RunContext,
+  changes: readonly TreeChange[],
+): Promise<PrText> {
   const outcome = await context.session.answer(
-    prTextPrompt(await findTemplate(context), () =>
-      context.deps.ids.generate(),
+    prTextPrompt(
+      await findTemplate(context),
+      () => context.deps.ids.generate(),
+      changedTestFiles(changes),
     ),
     context.deps.prText.jsonSchema,
   );
@@ -538,6 +566,9 @@ const RECORD_START = new RegExp(
   "g",
 );
 const RECORD_END = "</details>";
+// 衝突の解消の実行の記録に足す、ファクトリーが書いた1行。
+const TEST_FLAGS_UNCHECKED_LINE =
+  "この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない";
 // 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
 const RECORD_FLAG_ITEMS = 50;
 
@@ -685,6 +716,7 @@ function proseNoticeLine(notice: ProseNotice): string {
 }
 
 // 本文の末尾の折りたたみ。人の確認が要る変更があれば、閉じたままでも見えるよう、見出しにも印を出す。
+// 衝突の解消の実行は、テストの印を決めないので、そのことを、見出しと、人の確認が要る変更の欄に書く。
 // 危険度を決めた実行は、見出しの次に、危険度の1行を足す(`riskLine`)。決めなかった実行は、足さない。
 // 修正の実行が、エージェントが書いた文を置き換えなかったときは、その次に、そのわけの1行を足す(`proseNoticeLine`)。
 // リポジトリとエージェントから来た名前とパスは、コードとして書く。
@@ -696,10 +728,16 @@ export function factoryRecord(
   risk: RiskAssessment | undefined,
   notice?: ProseNotice,
 ): string {
+  // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
+  const testFlagsUnchecked = context.resolution !== null;
+  const headings = [
+    ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
+    ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),
+  ];
   const summary =
-    flags.length === 0
+    headings.length === 0
       ? RECORD_SUMMARY
-      : `${RECORD_SUMMARY}（人の確認が要る変更あり）`;
+      : `${RECORD_SUMMARY}（${headings.join("、")}）`;
   // 入力待ちで止まった作業を、人の補足で続けた回数。作業のフォルダを持つ実行の上で数える。0 回なら書かない。
   const humanInputs = context.deps.inputRequests.countContinuedOn(
     workTreeOwnerId(context.run),
@@ -712,11 +750,12 @@ export function factoryRecord(
     ...gateLines,
     ...(notice === undefined ? [] : [proseNoticeLine(notice)]),
     "#### 人の確認が要る変更",
-    bullets(
-      flags.length === 0
+    bullets([
+      ...(flags.length === 0
         ? ["なし"]
-        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`),
-    ),
+        : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`)),
+      ...(testFlagsUnchecked ? [TEST_FLAGS_UNCHECKED_LINE] : []),
+    ]),
     "#### 検証",
     bullets([
       `直した回数: ${verified.fixCount}`,

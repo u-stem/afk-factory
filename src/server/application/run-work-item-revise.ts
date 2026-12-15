@@ -1,12 +1,18 @@
 import { readCommitClosingReferences } from "@/server/application/commit-closing-references";
-import type { MergeForResolution } from "@/server/application/ports/git-workspace";
+import type {
+  MergeForResolution,
+  TreeDiffEntry,
+} from "@/server/application/ports/git-workspace";
 import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
 import { pullRequestBase } from "@/server/application/pull-request-base";
 import { workTreePath } from "@/server/application/run-paths";
-import { readChangeDiff } from "@/server/application/run-work-item-change-summary";
+import {
+  readChangeDiff,
+  withDeletedLines,
+} from "@/server/application/run-work-item-change-summary";
 import {
   type ConflictResolutionContext,
   outputTail,
@@ -52,6 +58,10 @@ import {
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
 import {
+  scanTestFiles,
+  unreadWithoutDiff,
+} from "@/server/application/scan-test-files";
+import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
   type ChangeRequest,
@@ -62,6 +72,7 @@ import {
   someEntryAnswers,
 } from "@/server/domain/change-request";
 import { toChangeSummary } from "@/server/domain/change-summary";
+import type { TreeChange } from "@/server/domain/ci-files";
 import { neutraliseClosingKeywords } from "@/server/domain/closing-reference";
 import {
   type FindingDeclineReason,
@@ -70,7 +81,7 @@ import {
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
-import { reviewFlags } from "@/server/domain/review-flags";
+import { changedTestFiles, reviewFlags } from "@/server/domain/review-flags";
 import { isRevision, workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
@@ -681,13 +692,22 @@ export async function reviseWork(
   // ファクトリーが書いた本文(控え)は、書き直させる前に引く。人が書き換えていないかの確かめにも、同じ値を使う。
   // 先頭が新しい控えで、エージェントに渡す今の本文になる。
   const copies = context.deps.runs.prBodies(originRunId);
+  // PR ぜんたいの変更。本文に頼むテストの節と、公開(`publishRevision`)の印が、同じ一覧を使う。
+  // 読めなかったときは、節を頼まずに答えを書かせる。答えは、公開の前に保存するので、ここで失敗にして、答えを失わないため。公開が、もう一度読む。
+  const read = await tryReadRangeChanges(context, verified.head);
   const replied = await recordEntryReplies(context, requestOf(context), true, {
     current: copies[0] ?? null,
+    // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、節は頼まない。
+    changedTests:
+      read === undefined || context.resolution !== null
+        ? []
+        : changedTestFiles(withDeletedLines(read.changes, read.counted)),
   });
   await publishRevision(context, verified, {
     originRunId,
     copies,
     prBody: replied.prBody,
+    read,
   });
 }
 
@@ -810,6 +830,46 @@ async function readyProse(
   };
 }
 
+/** PR ぜんたいの変更と、その行の数を添えた差分。 */
+type RangeChanges = {
+  readonly changes: readonly TreeChange[];
+  readonly counted: readonly TreeDiffEntry[] | undefined;
+};
+
+// PR ぜんたいの変更(着手のコミットから検証した HEAD まで)と、行の数を添えた差分を読む。変更を読めなければ、例外を投げる。
+// 行の数を添えた差分は、衝突の解消の実行では読まない。検証した先頭に、既定のブランチの取り込みが入っていて、PR の基点からの差分が、取り込んだ分だけ膨らむため。
+async function readRangeChanges(
+  context: RunContext,
+  head: string,
+): Promise<RangeChanges> {
+  const changes = await context.deps.git.changesSince(
+    context.run.repository,
+    context.configSha,
+    head,
+  );
+  const counted =
+    context.resolution === null
+      ? await readChangeDiff(context, head)
+      : undefined;
+  return { changes, counted };
+}
+
+// `readRangeChanges` の、失敗しない版。読めなければ、ログに残して undefined を返す。
+async function tryReadRangeChanges(
+  context: RunContext,
+  head: string,
+): Promise<RangeChanges | undefined> {
+  try {
+    return await readRangeChanges(context, head);
+  } catch (error) {
+    context.deps.logError(
+      `Failed to read the changes of run ${context.run.id} before the replies:`,
+      error,
+    );
+    return undefined;
+  }
+}
+
 /**
  * 修正の実行の作業を、同じ PR に push して、確認待ちへ戻す。
  *
@@ -838,7 +898,7 @@ async function readyProse(
  *
  * @param context 検証を通った、修正の実行。
  * @param verified 検証の結果。
- * @param body 本文の書き直し。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)。
+ * @param body 本文の書き直し。`originRunId` は PR を作った実行の ID、`copies` はファクトリーが書いた文(新しい順。なければ空)、`prBody` はエージェントが返した、書き直した本文(返さなければ undefined)、`read` は答えを頼む前に読んだ、PR ぜんたいの変更(着手のコミットから検証した HEAD まで。人の確認が要る変更の印を決める)。読めなかったときは undefined で、公開が読み直す。
  */
 async function publishRevision(
   context: RunContext,
@@ -847,6 +907,7 @@ async function publishRevision(
     readonly originRunId: string;
     readonly copies: readonly string[];
     readonly prBody: string | undefined;
+    readonly read: RangeChanges | undefined;
   },
 ): Promise<void> {
   const { deps, run } = context;
@@ -854,18 +915,16 @@ async function publishRevision(
   context.stop.check();
   setPhase(context, "publishing");
   await scanForLeaks(context, verified.head);
-  // PR ぜんたいの変更。人の確認が要る変更の印を決める。
-  const changes = await deps.git.changesSince(
-    run.repository,
-    context.configSha,
-    verified.head,
-  );
-  // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。
-  // 衝突の解消の実行は、読まない。検証した先頭に、既定のブランチの取り込みが入っていて、PR の基点からの差分が、取り込んだ分だけ膨らむため。
-  const counted =
-    context.resolution === null
-      ? await readChangeDiff(context, verified.head)
-      : undefined;
+  // 答えを頼む前に読めていれば、その値を使う。読めなかったときは、ここで読み直す。
+  const { changes, counted } =
+    body.read ?? (await readRangeChanges(context, verified.head));
+  // 飛ばす書き方を足したテストのファイルは、印と同じ範囲の差分(`counted`)から読む。push の直前に待つことを増やさないため、差分を読んだ直後に読む。
+  // 衝突の解消の実行は、差分を読まないので、探さない。既定のブランチから取り込んだテストを、エージェントが足したものと取り違えないため。
+  // それ以外の実行が、差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
+  const skippedTests =
+    counted === undefined && context.resolution === null
+      ? unreadWithoutDiff(changes)
+      : await scanTestFiles(deps, run.repository, counted);
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
     context.base === context.configSha
@@ -912,11 +971,15 @@ async function publishRevision(
     verified.head,
   );
   context.stop.check();
+  // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は、決めない。
   const flags = reviewFlags(
-    changes,
+    withDeletedLines(changes, counted),
     verified.config.protectedPaths,
     ciFilePaths(changes, links),
     closingReferences,
+    skippedTests,
+  ).filter(
+    (flag) => context.resolution === null || flag.kind !== "test_changed",
   );
   // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
   // 衝突の解消の実行でなければ、push するコミットは、読んだ先頭(`verified.head`)と同じである(`commitToPush`)。

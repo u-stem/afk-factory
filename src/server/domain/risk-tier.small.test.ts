@@ -58,6 +58,7 @@ describe("assessRisk", () => {
     ["factory_config"],
     ["protected_paths"],
     ["test_deleted"],
+    ["test_skipped"],
   ])("is high when the flag %s applies", (kind) => {
     expect(assessRisk(summary([kind]))).toEqual({
       tier: "high",
@@ -93,6 +94,13 @@ describe("assessRisk", () => {
     expect(assessRisk(summary(["tooling_config"]))).toEqual({
       tier: "medium",
       reasons: ["tooling_config"],
+    });
+  });
+
+  test("is medium when only the changed test flag applies", () => {
+    expect(assessRisk(summary(["test_changed"]))).toEqual({
+      tier: "medium",
+      reasons: ["test_changed"],
     });
   });
 

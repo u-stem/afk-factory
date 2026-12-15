@@ -52,6 +52,8 @@ type Options = {
   mergeBase?: string | undefined;
   symlinks?: readonly { path: string }[];
   treeDiffFails?: boolean;
+  /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
+  blobs?: Readonly<Record<string, string>>;
   /** 差分を読んでいる間に、実行を止めるか。 */
   stopsWhileReading?: boolean;
   /** 実行への書き込みが失敗するか。 */
@@ -80,6 +82,11 @@ function setUp(options: Options = {}) {
         throw new Error("git failed");
       }
       return options.diff ?? DIFF;
+    },
+    readBlob: async (_repository, oid) => {
+      const text = options.blobs?.[oid];
+      if (text === undefined) throw new Error("git failed");
+      return { kind: "text", text };
     },
     listSymlinks: async (_repository, sha) => {
       calls.push(`listSymlinks ${sha}`);
@@ -161,6 +168,26 @@ describe("the change summary of a reviewed pull request", () => {
       kind: "protected_paths",
       count: 1,
     });
+  });
+
+  test("flags a test file of the pull request that gained a skip marker", async () => {
+    const oid = "c".repeat(40);
+    const world = setUp({
+      diff: [
+        {
+          ...entry("src/a.test.ts", { added: 1, deleted: 0 }, "A", {
+            oldMode: "000000",
+            newMode: "100644",
+          }),
+          newOid: oid,
+        },
+      ],
+      blobs: { [oid]: 'it.only("a", () => {});\n' },
+    });
+
+    const summary = await readReviewChangeSummary(world.context, TARGET);
+
+    expect(summary?.flags).toEqual([{ kind: "test_skipped", count: 1 }]);
   });
 
   test("flags the files of the CI", async () => {

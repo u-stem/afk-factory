@@ -281,6 +281,27 @@ describe("recordEntryReplies for the pull request body", () => {
     expect(replied.prBody).toBe("New body");
   });
 
+  test("asks for the section of the changed tests when it is given the tests", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true, {
+      ...COPY,
+      changedTests: ["src/a.test.ts"],
+    });
+
+    expect(world.asked[0]?.prompt).toContain(
+      "<changed-tests-nonce>\nsrc/a.test.ts\n</changed-tests-nonce>",
+    );
+  });
+
+  test("does not ask for the section when no test changed", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true, COPY);
+
+    expect(world.asked[0]?.prompt).not.toContain("既存のテスト");
+  });
+
   test("returns no body when the agent did not write one", async () => {
     const world = setUp({ answers: ["valid"] });
 
