@@ -2742,8 +2742,10 @@ push する前に、gitleaks で、秘密の値が入っていないかを確か
   - テストを飛ばす書き方を足したテストのファイル
     - 足したか変えたテストのファイルの、足した行を見る
     - `test`、`it`、`describe` に付けた `.skip`、`.only`、`.todo` が当たる
-    - `.skipIf`、`.todoIf`、`.failing`、`.fails` も当たる
-    - `xit(`、`xtest(`、`xdescribe(` も当たる
+    - `.skipIf`、`.todoIf`、`.if`、`.runIf`、`.failing`、`.fails` も当たる
+    - `xit`、`xtest`、`xdescribe` の呼び出しと `.each` も当たる
+    - `fit`、`ftest`、`fdescribe` の呼び出しと `.each` も当たる
+    - 修飾の呼び出しが次の行から始まる書き方も当たる
     - 見る書き方は、bun test、Vitest、Jest のものだけである
   - テスト、lint、カバレッジ、型検査の設定
   - 依存の宣言とロックファイル

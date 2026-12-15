@@ -25,6 +25,18 @@ describe("hasSkipMarker", () => {
     ["xtest", 'xtest("a", () => {});'],
     ["xdescribe", 'xdescribe("a", () => {});'],
     ["xit with a space", 'xit ("a", () => {});'],
+    ["test.if", 'test.if(isCi)("a", () => {});'],
+    ["it.runIf", 'it.runIf(isCi)("a", () => {});'],
+    ["xit.each", 'xit.each([1, 2])("a", () => {});'],
+    ["xtest.each with a template", "xtest.each`a`('a', () => {});"],
+    ["xdescribe with a template", "xdescribe`a`('a', () => {});"],
+    ["fit", 'fit("a", () => {});'],
+    ["fdescribe", 'fdescribe("a", () => {});'],
+    ["ftest", 'ftest("a", () => {});'],
+    ["fit.each", 'fit.each([1, 2])("a", () => {});'],
+    ["a chained call on the next line", '  .skip("a", () => {});'],
+    ["a chained only on the next line", "\t.only('a', () => {});"],
+    ["a chained skipIf on the next line", '  .skipIf(isCi)("a", () => {});'],
   ])("matches %s", (_case, line) => {
     expect(hasSkipMarker(line)).toBe(true);
   });
@@ -41,6 +53,14 @@ describe("hasSkipMarker", () => {
     ["a method named xit", "player.xit(1);"],
     ["a similar name", "xitem(1);"],
     ["an empty line", ""],
+    ["benefit", "benefit(1);"],
+    ["outfit", "outfit(1);"],
+    ["profit only", "profit.only(1);"],
+    ["fit as a word that ends a name", "const bestfit = fit;"],
+    ["fit without a call", "const a = fit + 1;"],
+    ["a method named fit", "curve.fit(1);"],
+    ["a chained call that is not a skip", "  .map((a) => a);"],
+    ["a chained skip name without a call", "  .skipped(1);"],
   ])("does not match %s", (_case, line) => {
     expect(hasSkipMarker(line)).toBe(false);
   });

@@ -1,22 +1,42 @@
 // テストを飛ばす、または絞る修飾。bun test、Vitest、Jest の書き方だけを見る。
 // `test`、`it`、`describe` から続く名前の並びの最後に付いたものを当てる(`test.concurrent.skip(` など)。
+// `if` と `runIf` は、条件で動かすかを決めるので、飛ばせる。
 // 直前が単語の文字、`$`、`.` のときは当てない。`bit.only` のような別の名前を拾わないため。
-const MODIFIER_CHAIN =
-  /(?<![\w$.])(?:test|it|describe)(?:\.\w+)*\.(?:skip|only|todo|skipIf|todoIf|failing|fails)(?![\w$])/;
+const MODIFIERS = "skip|only|todo|skipIf|todoIf|if|runIf|failing|fails";
+const MODIFIER_CHAIN = new RegExp(
+  `(?<![\\w$.])(?:test|it|describe)(?:\\.\\w+)*\\.(?:${MODIFIERS})(?![\\w$])`,
+);
 
-// 先頭に `x` を付けた、Jest の飛ばす書き方。`exit(` や `player.xit(` は当てない。
-const X_PREFIX = /(?<![\w$.])x(?:it|test|describe)\s*\(/;
+// 修飾の呼び出しだけが、次の行に続く書き方。`test\n  .skip("a", ...)` の2行目を当てる。
+const CONTINUED_MODIFIER = new RegExp(`^\\s*\\.(?:${MODIFIERS})\\s*\\(`);
+
+// 先頭に `x` を付けた、Jest の飛ばす書き方。`xit(`、`xit.each(...)`、`xit\`...\`` を当てる。
+// `exit(` や `player.xit(` は当てない。
+const X_PREFIX = /(?<![\w$.])x(?:it|test|describe)\s*[(.`]/;
+
+// 先頭に `f` を付けた、Jest の絞る書き方。呼び出しか `.each` だけを当てる。
+// `benefit(` や `curve.fit(` や `const fit = 1` は当てない。
+const F_PREFIX = /(?<![\w$.])f(?:it|test|describe)\s*(?:\(|\.each\b)/;
 
 /**
  * 1行が、テストを飛ばす書き方か答える。
  *
  * 行の中身を読むだけで、コメントや文字列の中かは区別しない。知らせるだけの印に使うので、拾いすぎる側に倒す。
- * 当てるのは、`.skip`、`.only`、`.todo`、`.skipIf`、`.todoIf`、`.failing`、`.fails` と、`xit(`、`xtest(`、`xdescribe(` である。
+ * 当てるのは、次のものである。
+ * - `test`、`it`、`describe` に付けた `.skip`、`.only`、`.todo`、`.skipIf`、`.todoIf`、`.if`、`.runIf`、`.failing`、`.fails`
+ * - `xit`、`xtest`、`xdescribe` の呼び出しと `.each`
+ * - `fit`、`ftest`、`fdescribe` の呼び出しと `.each`
+ * - 修飾の呼び出しが、次の行から始まる書き方(`  .skip("a", ...)`)
  *
  * @param line ファイルの1行。
  */
 export function hasSkipMarker(line: string): boolean {
-  return MODIFIER_CHAIN.test(line) || X_PREFIX.test(line);
+  return (
+    MODIFIER_CHAIN.test(line) ||
+    CONTINUED_MODIFIER.test(line) ||
+    X_PREFIX.test(line) ||
+    F_PREFIX.test(line)
+  );
 }
 
 // 行の比べ方。字下げと行末の空白は無視する。字下げだけを変えた行を、足した行にしないため。
