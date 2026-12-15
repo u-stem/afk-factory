@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import { AUDIT_MIN_INTERVAL_MS } from "@/server/domain/merged-audit";
+import type {
+  ReviewFinding,
+  ReviewReport,
+} from "@/server/domain/pull-request-review";
 import type { NewWorkItem } from "@/server/domain/work-item";
 import {
   type AppDatabase,
@@ -14,6 +18,7 @@ import {
   changeRequests,
   githubPullRequests,
   pullRequestReviews,
+  reviewFindingHandoffs,
   reviewHandoffs,
   runs,
   workItemStatusChanges,
@@ -21,6 +26,7 @@ import {
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
+import { stringifyReviewReport } from "@/server/infrastructure/review-report";
 
 const CREATED_AT = new Date("2026-12-01T00:00:00.000Z");
 const MERGED_AT = new Date("2026-12-05T00:00:00.000Z");
@@ -439,6 +445,246 @@ describe("readEvidence", () => {
         reviewFindingCount: 4,
         reviewHandoffCount: 2,
       });
+    });
+
+    function reviewFinding(
+      overrides: Partial<ReviewFinding> = {},
+    ): ReviewFinding {
+      return {
+        path: "src/a.ts",
+        line: 12,
+        label: "must",
+        title: "Missing null check",
+        body: "The value can be null.",
+        ...overrides,
+      };
+    }
+
+    // レビューの実行に、報告を書く。
+    function writeReport(
+      reviewRunId: string,
+      findings: readonly ReviewFinding[],
+    ) {
+      const report: ReviewReport = {
+        outcome: "reviewed",
+        stopReason: null,
+        summary: "Summary",
+        findings,
+        unverified: [],
+        headSha: SHA,
+        mode: "read_only",
+        executed: false,
+        unstructured: false,
+        truncated: false,
+      };
+      db.update(runs)
+        .set({ reviewReport: stringifyReviewReport(report) })
+        .where(eq(runs.id, reviewRunId))
+        .run();
+    }
+
+    // 渡した指摘の依頼の中身を足す。`reply` を渡すと、修正の実行の答えも書く。
+    function addHandedFinding(
+      reviewRunId: string,
+      findingIndex: number,
+      reply: { kind: string; body: string } | null,
+    ) {
+      const requestId = `request-${reviewRunId}-${findingIndex}`;
+      db.insert(changeRequests)
+        .values({
+          id: requestId,
+          workItemId: "item-run-1",
+          originRunId: "run-1",
+          requestedAt: MERGED_AT,
+        })
+        .run();
+      db.insert(changeRequestEntries)
+        .values({
+          id: `entry-${requestId}`,
+          changeRequestId: requestId,
+          position: 0,
+          kind: "review_finding",
+          body: "Finding",
+          ...(reply === null
+            ? {}
+            : {
+                replyKind: reply.kind,
+                replyBody: reply.body,
+                repliedAt: MERGED_AT,
+              }),
+        })
+        .run();
+      db.insert(reviewFindingHandoffs)
+        .values({
+          entryId: `entry-${requestId}`,
+          reviewRunId,
+          findingIndex,
+          reviewedHeadSha: SHA,
+          label: "must",
+          title: "Finding",
+        })
+        .run();
+    }
+
+    function findingsOf() {
+      return evidenceOf()?.reviewFindings;
+    }
+
+    test("reads the content of the findings of a review report", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "no_findings", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+
+      expect(findingsOf()).toMatchObject([
+        {
+          round: 1,
+          index: 0,
+          label: "must",
+          path: "src/a.ts",
+          line: 12,
+          title: "Missing null check",
+          body: "The value can be null.",
+        },
+      ]);
+    });
+
+    test("numbers the reviews of the pull request from the oldest", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "minor_only", findingCount: 1 });
+      addReview("review-b", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-a", [reviewFinding({ title: "first" })]);
+      writeReport("review-b", [reviewFinding({ title: "second" })]);
+
+      expect(findingsOf()?.map((entry) => [entry.round, entry.title])).toEqual([
+        [1, "first"],
+        [2, "second"],
+      ]);
+    });
+
+    test("keeps the position of a finding in its report", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "minor_only", findingCount: 2 });
+      writeReport("review-a", [
+        reviewFinding({ title: "first" }),
+        reviewFinding({ title: "second" }),
+      ]);
+
+      expect(findingsOf()?.map((entry) => entry.index)).toEqual([0, 1]);
+    });
+
+    test("reads a finding that is about the whole pull request", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-a", [reviewFinding({ path: null, line: null })]);
+
+      expect(findingsOf()).toMatchObject([{ path: null, line: null }]);
+    });
+
+    test("reads no findings from a review without a report", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "no_findings", findingCount: 0 });
+
+      expect(findingsOf()).toEqual([]);
+    });
+
+    test("counts a report that cannot be read", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "no_findings", findingCount: 0 });
+      db.update(runs)
+        .set({ reviewReport: "{not json" })
+        .where(eq(runs.id, "review-a"))
+        .run();
+
+      expect(evidenceOf()).toMatchObject({
+        reviewFindings: [],
+        unreadableReviewReportCount: 1,
+      });
+    });
+
+    test("counts no unreadable report when every report can be read", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+
+      expect(evidenceOf()).toMatchObject({ unreadableReviewReportCount: 0 });
+    });
+
+    test("leaves out the findings of the reviews of another pull request", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview(
+        "review-a",
+        { outcome: "handed_off", findingCount: 1 },
+        { repository: "acme/web", number: 8 },
+      );
+      writeReport("review-a", [reviewFinding()]);
+
+      expect(findingsOf()).toEqual([]);
+    });
+
+    test("matches the repository of the findings without regard to case", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview(
+        "review-a",
+        { outcome: "minor_only", findingCount: 1 },
+        { repository: "ACME/Web", number: 7 },
+      );
+      writeReport("review-a", [reviewFinding()]);
+
+      expect(findingsOf()).toHaveLength(1);
+    });
+
+    test("says that a finding was handed off, without a reply when none is recorded", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "handed_off", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+      addHandedFinding("review-a", 0, null);
+
+      expect(findingsOf()).toMatchObject([
+        { handling: { kind: "handed_off", reply: null } },
+      ]);
+    });
+
+    test("reads the reply of the fix run to a handed-off finding", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "handed_off", findingCount: 2 });
+      writeReport("review-a", [reviewFinding(), reviewFinding()]);
+      addHandedFinding("review-a", 1, { kind: "decline", body: "Not a bug" });
+
+      expect(findingsOf()?.map((entry) => entry.handling)).toEqual([
+        { kind: "handed_off", reply: null },
+        { kind: "handed_off", reply: { kind: "decline", body: "Not a bug" } },
+      ]);
+    });
+
+    test("says why a finding was not handed off", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+
+      expect(findingsOf()).toMatchObject([
+        { handling: { kind: "not_handed_off", reason: "minor_only" } },
+      ]);
+    });
+
+    test("says that the handling is not recorded when the review has no judgement", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "minor_only", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+      db.delete(reviewHandoffs).run();
+
+      expect(findingsOf()).toMatchObject([
+        { handling: { kind: "unrecorded" } },
+      ]);
+    });
+
+    test("fails with the run of the row when the judgement is not a known value", () => {
+      addMerge("run-1", { merged: MERGED_AT });
+      addReview("review-a", { outcome: "bogus", findingCount: 1 });
+      writeReport("review-a", [reviewFinding()]);
+
+      expect(() => evidenceOf()).toThrow(
+        "Invalid review handoff row review-a: outcome invalid_value",
+      );
     });
 
     test("counts nothing for a pull request that no review read", () => {
