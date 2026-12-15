@@ -403,7 +403,7 @@ export const STORE_WORK_ITEMS = {
   designGate: {
     title: DESIGN_GATE_TITLE,
     kind: "feature",
-    pattern: "design_first",
+    pattern: "requirements_design_first",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
     description: "期間を決めて、注文の件数を数えて見られるようにする。",

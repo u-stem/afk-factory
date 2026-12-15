@@ -174,6 +174,17 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 追加のダイアログの「実装の前に」の、チェックボックスを入れる。名前を押して入れ、流れの線が替わるのが終わるまで待つ。
+async function checkBeforeImplementation(
+  view: Bun.WebView,
+  labels: readonly string[],
+): Promise<void> {
+  for (const label of labels) {
+    await clickWithText(view, '[role="dialog"] label', label);
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 候補の一覧にない項目(終わった新しい 300 件より古い項目)を、原因に選んだ状態の下書き。キーは `CLEAR_DRAFTS` が消す。
 // 見本には、300 件を超える終わった項目がないので、下書きで、一覧にない項目を選んだ形を作る。
 const OLD_CAUSE_NUMBER = 3;
@@ -575,11 +586,15 @@ export async function performOpener(
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");
-      await chooseKind(view, "設計から始める");
+      await checkBeforeImplementation(view, ["設計を書く"]);
       return;
     case "add-pattern-requirements":
       await openAddDialog(view, "acme/store-web");
-      await chooseKind(view, "要件から始める");
+      await checkBeforeImplementation(view, ["要件を決める"]);
+      return;
+    case "add-pattern-both":
+      await openAddDialog(view, "acme/store-web");
+      await checkBeforeImplementation(view, ["要件を決める", "設計を書く"]);
       return;
     case "pre-pr-review-open":
       await openPrePrReview(view);

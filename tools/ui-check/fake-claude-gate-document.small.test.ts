@@ -17,6 +17,7 @@ import {
 } from "./fake-claude";
 import {
   DESIGN_FIRST_TITLE,
+  DESIGN_GATE_TITLE,
   DESIGN_REDO_NOTE,
   designOutput,
   redoneDesignOutput,
@@ -195,6 +196,18 @@ describe("requirementsOutput for the title of an item", () => {
     expect(requirementsOutput(REQUIREMENTS_GATE_TITLE).summary).toContain(
       "配達の予定日",
     );
+  });
+
+  test("is about the count of orders for the item that writes both documents", () => {
+    expect(requirementsOutput(DESIGN_GATE_TITLE).summary).toContain(
+      "注文の件数",
+    );
+  });
+
+  test("is read by the server for the count of orders as well", () => {
+    expect(
+      REQUIREMENTS_FORMAT.parse(requirementsOutput(DESIGN_GATE_TITLE)).kind,
+    ).toBe("read");
   });
 
   test("is about the sort by price for another title", () => {
