@@ -56,9 +56,12 @@
 - 2つの間隔は、次の2つの定数に、1つずつ持つ
   - `src/client/features/factory/lib/live-polling.ts` の `LIVE_POLLING_INTERVAL_MS`
   - `src/client/features/factory/lib/live-polling.ts` の `REVIEW_POLLING_INTERVAL_MS`
-- 長い間隔にするのは、PR の確認待ちの状態が、サーバーが PR を取り込むときだけ変わるため
+- 短い間隔より長くするのは、PR の確認待ちの状態が、サーバーが PR を取り込むときだけ変わるため
   - 取り込みの間隔は、`PULL_REQUEST_INTERVAL_MS`（`src/server/main.ts`）である
-    - 1分で、`REVIEW_POLLING_INTERVAL_MS` と同じである
+    - 1分である
+  - `REVIEW_POLLING_INTERVAL_MS` は15秒である
+    - 取り込みの結果が、取り込みの後の15秒以内に出るようにするため
+    - 1回の読み直しは、手元のサーバーへの要求だけで、GitHub には問い合わせない
 - PR の確認待ちだけが理由のときは、画面に出ているほかの状態も、長い間隔の分だけ古いことがある
   - MCP や CLI で足された項目の表示も、同じである
 - 人が操作したときは、周期を待たずに、すぐ読み直す

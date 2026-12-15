@@ -17,9 +17,10 @@ export const STALE_NOTICE_DELAY_MS = LIVE_POLLING_INTERVAL_MS + 3 * 1000;
  * PR の確認を待つ項目だけが理由のときに、ファクトリーの状態を読み直す間隔(ミリ秒)。
  *
  * 確認待ちの状態が変わるのは、サーバーが PR を取り込むときだけで、その間隔は1分である(`PULL_REQUEST_INTERVAL_MS`)。
- * 取り込みと同じ1分ごとに読み直すので、取り込みの結果は、遅くても取り込みの後の1分以内に出る。
+ * 取り込みの間隔より短い15秒ごとに読み直すので、取り込みの結果は、取り込みの後の15秒以内に出る。
+ * 1回の読み直しは、手元のサーバーへの要求が1つで、GitHub には問い合わせない。
  */
-export const REVIEW_POLLING_INTERVAL_MS = 60 * 1000;
+export const REVIEW_POLLING_INTERVAL_MS = 15 * 1000;
 
 /**
  * ファクトリーの状態を読み直す間隔を決める。ファクトリーが読めていなければ読み直さない。
