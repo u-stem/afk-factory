@@ -16,7 +16,7 @@ export const KIND_LABELS = {
 } as const satisfies Record<WorkItemKind, string>;
 
 /**
- * 「実装の前に」の選びの、チェックボックスの名前。文書ごとに、書かせるものを言う。
+ * 「流れ」の欄の、チェックボックスの名前。文書ごとに、書かせるものを言う。
  * 並べる順は、文書の並び(`GATE_DOCUMENT_NAMES`)である。
  */
 export const PRE_IMPLEMENTATION_LABELS = {

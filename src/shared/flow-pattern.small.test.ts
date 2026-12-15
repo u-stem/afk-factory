@@ -159,7 +159,7 @@ describe("documentChoiceOf", () => {
   });
 });
 
-// 「実装の前に」のチェックボックスの組み合わせを、すべて作る。
+// 「流れ」のチェックボックスの組み合わせを、すべて作る。
 const COMBINATIONS: readonly DocumentChoice[] = Array.from(
   { length: 2 ** GATE_DOCUMENT_NAMES.length },
   (_, bits) => ({
