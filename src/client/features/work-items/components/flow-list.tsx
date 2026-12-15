@@ -133,7 +133,7 @@ function ChoiceRow({
  * 書かない文書の行は、場所に残し、名前を弱い色にして、後ろの人の承認を出さない。入っていないことは、チェックボックスの空が伝える。
  * 選びは、パターンが書く文書で表す(`documentChoiceOf`)。入れ替えると、選びに当たるパターンを、`onChange` に渡す(`documentToggleHandler`)。
  * どちらも入れないときは、種別の既定のパターンである。選んでいなければ、種別の既定のパターンの選びで出す。
- * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。誤りがあって置いたときは、何も描かない。
+ * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。誤りがあって置いたときは、一覧もチェックボックスも描かず、箱だけを残す。
  * 見出しは、呼ぶ側が置き、`labelledBy` で結ぶ。誤りは、`describedBy` で結ぶ。
  *
  * @param props `value` は、入力が持つ選んだパターン(種別の既定のときは null)。`onChange` は、選んだパターンを渡して呼ぶ。`invalid` は、誤りが出ているか。
@@ -158,42 +158,49 @@ export function FlowList({
   const shown = shownPatternOf(kind, value);
   const choice = documentChoiceOf(shown);
   const rows = flowRowsOf(kind);
-  // 選べない種別には、行がない。誤りだけが残っても、空の枠は出さず、見出しの下に誤りの文だけを出す。
-  if (rows.length === 0) return null;
+  // 選べない種別には、行がない。誤りだけが残ったときも、箱は残す。
+  // フォーカスの移し先と、誤りの文を結ぶ先(aria-describedby)になる。高さと枠は持たず、見出しの下に誤りの文だけが出る。
+  const empty = rows.length === 0;
   return (
     <div
       ref={ref}
       role="group"
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
+      tabIndex={empty ? -1 : undefined}
+      className={empty ? "outline-none" : undefined}
     >
-      {/* list-style を消した grid は、WebKit で一覧の意味を失う。role で戻す。 */}
-      <ol role="list" className={LIST}>
-        {rows.map((row, index) => {
-          const first = index === 0;
-          const last = index === rows.length - 1;
-          const { document } = row;
-          return document === null ? (
-            <FixedRow key={row.id} row={row} first={first} last={last} />
-          ) : (
-            <ChoiceRow
-              key={row.id}
-              row={row}
-              document={document}
-              choice={choice}
-              first={first}
-              last={last}
-              invalid={invalid}
-              onCheckedChange={documentToggleHandler(
-                kind,
-                shown,
-                document,
-                onChange,
-              )}
-            />
-          );
-        })}
-      </ol>
+      {!empty && (
+        <>
+          {/* list-style を消した grid は、WebKit で一覧の意味を失う。role で戻す。 */}
+          <ol role="list" className={LIST}>
+            {rows.map((row, index) => {
+              const first = index === 0;
+              const last = index === rows.length - 1;
+              const { document } = row;
+              return document === null ? (
+                <FixedRow key={row.id} row={row} first={first} last={last} />
+              ) : (
+                <ChoiceRow
+                  key={row.id}
+                  row={row}
+                  document={document}
+                  choice={choice}
+                  first={first}
+                  last={last}
+                  invalid={invalid}
+                  onCheckedChange={documentToggleHandler(
+                    kind,
+                    shown,
+                    document,
+                    onChange,
+                  )}
+                />
+              );
+            })}
+          </ol>
+        </>
+      )}
     </div>
   );
 }

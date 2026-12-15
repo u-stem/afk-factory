@@ -150,8 +150,34 @@ describe("FlowList", () => {
 });
 
 describe("a kind that cannot choose", () => {
-  test("draws nothing, so an error shows under the label without an empty frame", () => {
-    expect(render(null, { kind: "investigation", invalid: true })).toBe("");
+  const html = render(null, {
+    kind: "investigation",
+    describedBy: "flow-error",
+    invalid: true,
+  });
+
+  test("keeps the group so that the focus and the error can reach it", () => {
+    expect(html).toMatch(
+      /<div\b[^>]*role="group"[^>]*aria-labelledby="label"[^>]*aria-describedby="flow-error"/,
+    );
+  });
+
+  test("lets the script move the focus to the group", () => {
+    expect(html).toContain('tabindex="-1"');
+  });
+
+  test("draws no list", () => {
+    expect(html).not.toContain("<ol");
+  });
+
+  test("draws no box", () => {
+    expect(html).not.toContain('role="checkbox"');
+  });
+});
+
+describe("a kind that can choose", () => {
+  test("leaves the group out of the tab order and the focus script", () => {
+    expect(/^<div\b[^>]*>/.exec(render(null))?.[0]).not.toContain("tabindex");
   });
 });
 
