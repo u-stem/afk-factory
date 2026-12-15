@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { reviewExecutePrompt } from "@/server/application/run-work-item-review-prompts";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -32,6 +33,17 @@ describe("isReviewPrompt", () => {
       isReviewPrompt("コードを動かして、読んで見つけた点を確かめてください。"),
     ).toBe(true);
   });
+
+  test.each([true, false])(
+    "takes the real prompt that asks to run the code (setup: %p)",
+    (hasSetup) => {
+      expect(
+        isReviewPrompt(
+          reviewExecutePrompt({ hasSetup, previousHeadSha: null }),
+        ),
+      ).toBe(true);
+    },
+  );
 
   test("leaves the prompt of an implementation", () => {
     expect(isReviewPrompt("次の作業項目を実装してください。")).toBe(false);
