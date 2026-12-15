@@ -66,6 +66,10 @@ describe("FlowList", () => {
     expect(render(null)).toContain("<ol");
   });
 
+  test("keeps the list semantics that WebKit drops for a list without markers", () => {
+    expect(render(null)).toContain('<ol role="list"');
+  });
+
   test("has one row for each stage, with the two choices in their places", () => {
     expect(rowsOf(render(null)).map(textOf)).toEqual([
       "準備",

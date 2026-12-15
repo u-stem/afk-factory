@@ -167,7 +167,8 @@ export function FlowList({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
     >
-      <ol className={LIST}>
+      {/* list-style を消した grid は、WebKit で一覧の意味を失う。role で戻す。 */}
+      <ol role="list" className={LIST}>
         {rows.map((row, index) => {
           const first = index === 0;
           const last = index === rows.length - 1;
