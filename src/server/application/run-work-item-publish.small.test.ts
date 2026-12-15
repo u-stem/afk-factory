@@ -585,7 +585,12 @@ describe("the flags of the test files", () => {
   const NEW_OID = "b".repeat(40);
 
   // 範囲の差分に、テストのファイルが1つ変わった(`M`)か足された(`A`)。
-  function withTest(status: "A" | "M", text: string, extra: Partial<Options>) {
+  function withTest(
+    status: "A" | "M",
+    text: string,
+    extra: Partial<Options>,
+    deletedLines = 0,
+  ) {
     const path = "src/a.test.ts";
     return setUp({
       changes: {
@@ -594,7 +599,7 @@ describe("the flags of the test files", () => {
       counts: {
         [START]: [
           {
-            ...counted(path, 1, 0),
+            ...counted(path, 1, deletedLines),
             status,
             oldOid: status === "A" ? null : OLD_OID,
             newOid: NEW_OID,
@@ -606,12 +611,32 @@ describe("the flags of the test files", () => {
     });
   }
 
-  test("flags a changed existing test file", async () => {
-    const world = withTest("M", 'test("b", () => {});\n', {});
+  test("flags an existing test file that lost a line", async () => {
+    const world = withTest("M", 'test("b", () => {});\n', {}, 1);
 
     await world.run();
 
-    expect(world.created[0]?.body).toContain("既存のテストのファイルを変えた");
+    expect(world.created[0]?.body).toContain(
+      "既存のテストのファイルの行を書き換えたか消した",
+    );
+  });
+
+  test("does not flag an existing test file that only gained lines", async () => {
+    const world = withTest("M", 'test("b", () => {});\n', {}, 0);
+
+    await world.run();
+
+    expect(world.finished[0]?.changeSummary?.flags).toEqual([]);
+  });
+
+  test("gives the text writer the test files that lost a line", async () => {
+    const world = withTest("M", 'test("b", () => {});\n', {}, 1);
+
+    await world.run();
+
+    expect(
+      world.written[0]?.map((change) => [change.path, change.deleted]),
+    ).toEqual([["src/a.test.ts", 1]]);
   });
 
   test("flags a test file that gained a skip marker", async () => {

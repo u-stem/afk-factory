@@ -360,12 +360,25 @@ describe("gatherFacts", () => {
     ]);
   });
 
-  test("flags a changed test file", async () => {
-    const { gather } = setUp({ diff: [entry("src/a.test.ts")] });
+  test("flags a test file that lost a line", async () => {
+    const { gather } = setUp({
+      diff: [entry("src/a.test.ts", { deleted: 1 })],
+    });
 
     expect((await gather()).reviewFlags).toEqual([
-      { reason: "既存のテストのファイルを変えた", paths: ["src/a.test.ts"] },
+      {
+        reason: "既存のテストのファイルの行を書き換えたか消した",
+        paths: ["src/a.test.ts"],
+      },
     ]);
+  });
+
+  test("does not flag a test file that only gained lines", async () => {
+    const { gather } = setUp({
+      diff: [entry("src/a.test.ts", { deleted: 0 })],
+    });
+
+    expect((await gather()).reviewFlags).toEqual([]);
   });
 
   test("flags a test file that gained a skip marker", async () => {

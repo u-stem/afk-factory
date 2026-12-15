@@ -27,8 +27,11 @@ function reviewFlags(
   );
 }
 
-function modified(path: string): FileChange {
-  return { status: "M", path };
+// `deletedLines` を省くと、消した行の数を数えていない変更になる。
+function modified(path: string, deletedLines?: number | null): FileChange {
+  return deletedLines === undefined
+    ? { status: "M", path }
+    : { status: "M", path, deleted: deletedLines };
 }
 
 function added(path: string): FileChange {
@@ -238,15 +241,38 @@ describe("reviewFlags", () => {
     ["test", "src/a.test.ts"],
     ["spec", "src/a.spec.tsx"],
     ["__tests__", "src/__tests__/a.ts"],
-  ])("flags a changed test file (%s)", (_case, path) => {
-    expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([
+  ])("flags a test file that lost a line (%s)", (_case, path) => {
+    expect(reviewFlags([modified(path, 2)], [], [], NO_CLOSING)).toEqual([
       {
         kind: "test_changed",
-        reason: "既存のテストのファイルを変えた",
+        reason: "既存のテストのファイルの行を書き換えたか消した",
         paths: [path],
       },
     ]);
   });
+
+  test("does not flag a test file that only gained lines", () => {
+    expect(
+      reviewFlags([modified("src/a.test.ts", 0)], [], [], NO_CLOSING),
+    ).toEqual([]);
+  });
+
+  test.each([
+    ["not counted", undefined],
+    ["binary", null],
+  ])(
+    "flags a changed test file whose deleted lines are %s",
+    (_case, deletedLines) => {
+      expect(
+        reviewFlags(
+          [modified("src/a.test.ts", deletedLines)],
+          [],
+          [],
+          NO_CLOSING,
+        ).map((flag) => flag.kind),
+      ).toEqual(["test_changed"]);
+    },
+  );
 
   test("does not flag a test file that is only added", () => {
     expect(reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING)).toEqual(
@@ -488,14 +514,24 @@ describe("reviewFlags", () => {
 });
 
 describe("changedTestFiles", () => {
-  test("returns the changed test files in the order of the changes", () => {
+  test("returns the test files that lost a line, in the order of the changes", () => {
     expect(
       changedTestFiles([
-        modified("src/b.test.ts"),
-        modified("src/app.ts"),
-        modified("src/__tests__/a.ts"),
+        modified("src/b.test.ts", 1),
+        modified("src/app.ts", 1),
+        modified("src/__tests__/a.ts", 3),
       ]),
     ).toEqual(["src/b.test.ts", "src/__tests__/a.ts"]);
+  });
+
+  test("leaves out the test files that only gained lines", () => {
+    expect(changedTestFiles([modified("src/a.test.ts", 0)])).toEqual([]);
+  });
+
+  test("keeps the test files whose deleted lines are not known", () => {
+    expect(changedTestFiles([modified("src/a.test.ts")])).toEqual([
+      "src/a.test.ts",
+    ]);
   });
 
   test("leaves out the added and the deleted test files", () => {
@@ -506,7 +542,8 @@ describe("changedTestFiles", () => {
 
   test("is the same as the paths of the test_changed flag", () => {
     const changes = [
-      modified("src/a.spec.ts"),
+      modified("src/a.spec.ts", 1),
+      modified("src/b.spec.ts", 0),
       added("src/new.test.ts"),
       modified("src/app.ts"),
     ];

@@ -373,6 +373,8 @@ type Options = {
   addedChanges?: readonly TreeChange[];
   /** 着手のコミットから先頭までの、行の数を添えた差分。省くと、空。Error なら、差分を読めない。 */
   treeDiff?: readonly TreeDiffEntry[] | Error;
+  /** 着手のコミットからの変更を読むのを、この回数だけ失敗させる。省くと、失敗しない。 */
+  prChangesFailures?: number;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   blobs?: Readonly<Record<string, string>>;
   /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
@@ -507,6 +509,7 @@ function setUp(options: Options = {}) {
   // 今の答えの頼みに、エージェントが返した答え。
   let currentReplies: readonly EntryReplyDraft[] | undefined;
   const recordedReplies: { replies: readonly EntryReply[]; at: Date }[] = [];
+  let prChangesFailed = 0;
   const commandResults = new Map(
     Object.entries(options.commandResults ?? {}).map(([command, results]) => [
       command,
@@ -642,6 +645,10 @@ function setUp(options: Options = {}) {
         return options.addedChanges ?? [];
       }
       if (from === START || from === MERGED || from === TARGET) {
+        if (prChangesFailed < (options.prChangesFailures ?? 0)) {
+          prChangesFailed += 1;
+          throw new Error("git failed");
+        }
         return options.prChanges ?? options.addedChanges ?? [];
       }
       throw new Error(
@@ -1611,6 +1618,73 @@ describe("a revision run", () => {
 
       expect(world.requests[1]?.prompt).toContain(
         "<changed-tests-nonce>\nsrc/a.test.ts\n</changed-tests-nonce>",
+      );
+    });
+
+    test("does not ask for the section when the test file only gained lines", async () => {
+      const world = setUp({
+        prChanges: [fileChange("src/a.test.ts")],
+        treeDiff: [countedChange("src/a.test.ts", 3, 0)],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("既存のテスト");
+    });
+
+    test("asks for the section when the test file lost a line", async () => {
+      const world = setUp({
+        prChanges: [fileChange("src/a.test.ts")],
+        treeDiff: [countedChange("src/a.test.ts", 3, 1)],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain("既存のテスト");
+    });
+
+    test("saves the replies even when the changes cannot be read before them", async () => {
+      const world = setUp({
+        prChanges: [fileChange("src/a.test.ts")],
+        prChangesFailures: 2,
+      });
+
+      await world.start();
+
+      expect(world.recordedReplies).toHaveLength(1);
+    });
+
+    test("asks for the replies without the section when the changes cannot be read before them", async () => {
+      const world = setUp({
+        prChanges: [fileChange("src/a.test.ts")],
+        prChangesFailures: 1,
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("既存のテスト");
+    });
+
+    test("reads the changes again at the publication when the first read failed", async () => {
+      const world = setUp({
+        prChanges: [fileChange("src/a.test.ts")],
+        prChangesFailures: 1,
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "既存のテストのファイルの行を書き換えたか消した",
+      );
+    });
+
+    test("logs the changes that could not be read before the replies", async () => {
+      const world = setUp({ prChangesFailures: 1 });
+
+      await world.start();
+
+      expect(world.logged).toContain(
+        `Failed to read the changes of run ${REVISION.id} before the replies: Error: git failed`,
       );
     });
 
@@ -5310,6 +5384,32 @@ describe("publishing a conflict resolution", () => {
     expect(
       world.requests.map((request) => request.prompt).join("\n"),
     ).not.toContain("既存のテスト");
+  });
+
+  test("leaves the changed test flag out of the record, because the merge brings in tests that the agent did not change", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("src/a.test.ts")],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).not.toContain(
+      "既存のテストのファイルの行を書き換えたか消した",
+    );
+  });
+
+  test("still flags the other changes of the pull request in the record", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [fileChange("src/a.test.ts"), fileChange("package.json")],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "依存の宣言かロックファイルを変えた",
+    );
   });
 
   test("does not read the counted diff of the pull request", async () => {

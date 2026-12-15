@@ -7,6 +7,11 @@ export type FileChange = {
   readonly status: "A" | "M" | "D";
   /** リポジトリ直下からのパス。 */
   readonly path: string;
+  /**
+   * 消した行の数。数えていないときは省く。バイナリで git が数えなかったときは null。
+   * 既存のテストの変更の印(`test_changed`)だけが読む。省くか null なら、消した行があるものとして扱う。
+   */
+  readonly deleted?: number | null;
 };
 
 /**
@@ -43,7 +48,7 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   mcp_config: "MCP の設定（.mcp.json）を変えた",
   factory_config: "ファクトリーの設定（.afk-factory/）を変えた",
   test_deleted: "テストのファイルを消した",
-  test_changed: "既存のテストのファイルを変えた",
+  test_changed: "既存のテストのファイルの行を書き換えたか消した",
   test_skipped:
     "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
   tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
@@ -89,7 +94,14 @@ type FlagRule = {
   readonly statuses: readonly FileChange["status"][];
   /** あれば、このパスのファイルだけを数える。中身を読んだ呼ぶ側が決めたパス。 */
   readonly onlyPaths?: ReadonlySet<string>;
+  /** true なら、消した行が 0 のファイルを数えない。行を足しただけの変更は、既存の行を書き換えていないため。 */
+  readonly needsDeletedLines?: true;
 };
+
+// 消した行があるか。数えていないか、数えられなかったときは、あるものとして扱う。
+function lostLines(change: FileChange): boolean {
+  return change.deleted !== 0;
+}
 
 // すべての変わり方。
 const ANY_STATUS: readonly FileChange["status"][] = ["A", "M", "D"];
@@ -170,11 +182,13 @@ const RULES: readonly FlagRule[] = [
     patterns: TEST_FILE_PATTERNS,
     statuses: ["D"],
   },
-  // 既存のテストは、変わり方が変えた(`M`)ファイルだけ。足したテストは、期待を書き換えたことにならない。
+  // 既存のテストは、変わり方が変えた(`M`)ファイルのうち、既にある行を消したか書き換えたものだけ。
+  // 足したテストと、行を足しただけの変更は、期待を書き換えたことにならない。
   {
     kind: "test_changed",
     patterns: TEST_FILE_PATTERNS,
     statuses: ["M"],
+    needsDeletedLines: true,
   },
   // 飛ばす書き方を足したかは、中身を読む呼ぶ側が決める。ここでは、足した行を持てるファイル(足したか変えたテスト)だけに絞る。
   {
@@ -253,9 +267,9 @@ const RULES: readonly FlagRule[] = [
 ];
 
 /**
- * 変わったファイルのうち、既存のテストのファイルのパスを返す。
+ * 変わったファイルのうち、既存のテストの行を書き換えたか消したファイルのパスを返す。
  *
- * 既存のテストを変えた印(`test_changed`)に当たるファイルと同じで、足したテストのファイルは含まない。
+ * 既存のテストを変えた印(`test_changed`)に当たるファイルと同じで、足したテストのファイルと、行を足しただけのファイルは含まない。
  * 本文に、変えたテストの節を頼むとき(`prTextPrompt`)に、ファクトリーが決めた事実として渡す。
  *
  * @param changes 変わったファイル。
@@ -265,7 +279,10 @@ export function changedTestFiles(
   changes: readonly FileChange[],
 ): readonly string[] {
   return changes
-    .filter((change) => change.status === "M" && isTestFile(change.path))
+    .filter(
+      (change) =>
+        change.status === "M" && lostLines(change) && isTestFile(change.path),
+    )
     .map((change) => change.path);
 }
 
@@ -275,7 +292,7 @@ export function changedTestFiles(
  * 印は知らせるだけで、実行を止めない。正当なテストの整理まで失敗にしないため。
  * ファイルの中身は、テストを飛ばす書き方を足したか(`test_skipped`)だけを見る。見るのは呼ぶ側で、足した行から決めたパスを渡す(`addsSkipMarker`)。
  * 閾値の引き下げなど、ほかの中身は見ない。
- * 既存のテストを変えた印(`test_changed`)は、変わったファイルの形だけで決める。足したテストには付けない。
+ * 既存のテストを変えた印(`test_changed`)は、変わったファイルの形と、消した行の数(`FileChange.deleted`)で決める。足したテストと、行を足しただけの変更には付けない。
  * CI のファイルの印は、ほかの印より先に置く。その次に、コミットのメッセージの閉じる語の印と、長すぎて読めなかった印を置く。
  * 閉じる語の印は、ファイルの変更ではなく、コミットのメッセージから決める。マージで Issue が閉じるので、同じ並びで人に見せる。
  *
@@ -305,6 +322,7 @@ export function reviewFlags(
       .filter(
         (change) =>
           rule.statuses.includes(change.status) &&
+          (rule.needsDeletedLines !== true || lostLines(change)) &&
           (rule.onlyPaths === undefined || rule.onlyPaths.has(change.path)) &&
           rule.patterns.some((pattern) => matchesGlob(pattern, change.path)),
       )

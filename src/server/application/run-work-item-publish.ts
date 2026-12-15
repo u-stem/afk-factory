@@ -11,7 +11,10 @@ import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import { readSkippedTestPaths } from "@/server/application/read-skipped-tests";
-import { readChangeDiff } from "@/server/application/run-work-item-change-summary";
+import {
+  readChangeDiff,
+  withDeletedLines,
+} from "@/server/application/run-work-item-change-summary";
 import {
   type RunContext,
   RunFailure,
@@ -148,6 +151,8 @@ export async function publish(
   );
   // 変更の要約の元になる、行の数を添えた差分。印と同じ範囲を、push の直前ではなく、ここで読む。push するのは `verified.head` で、ブランチが動けば `ensureVerifiedBranch` が失敗にするので、読んだ先頭と push する先頭は同じである。
   const counted = await readChangeDiff(context, verified.head);
+  // 既存のテストを変えた印が、行を足しただけの変更を除けるよう、消した行の数を添える。文を書かせるときも、同じ一覧を渡す。
+  const flagChanges = withDeletedLines(changes, counted);
   // この実行が足した変更。止めるかどうかは、これで決める。起点が `configSha` と同じなら、同じ差分なので読み直さない。
   const added =
     context.base === context.configSha
@@ -176,7 +181,7 @@ export async function publish(
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
   const flags = reviewFlags(
-    changes,
+    flagChanges,
     verified.config.protectedPaths,
     ciPaths,
     closingReferences,
@@ -193,7 +198,7 @@ export async function publish(
   }
   const target: Target =
     existing === undefined
-      ? await newTarget(context, () => writeText(changes))
+      ? await newTarget(context, () => writeText(flagChanges))
       : { kind: "existing", pullRequest: existing };
   // 道具を渡さずに書かせるが、念のため、検証したものと同じブランチだけを push する。
   await ensureVerifiedBranch(context, verified);
