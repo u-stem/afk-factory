@@ -54,6 +54,10 @@ export const DECISION_PAUSE_TEXTS = {
   design_review: GATE_DOCUMENT_TEXTS.design.waitingText,
 } as const;
 
+/** CI のファイルの変更で止めた項目を、`afkctl` が言う文と、承認の仕方。承認は、画面の「承認して進める」だけが書く。 */
+export const PUSH_WAITING_TEXT = "ワークフローの変更の確認を待っています";
+export const PUSH_APPROVAL_HINT = "承認は、画面の「承認して進める」で行います";
+
 /**
  * 人の判断を待つ一時停止を、人が承認した後の文。承認した後は、人がすることがない。
  *

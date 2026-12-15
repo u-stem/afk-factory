@@ -831,7 +831,7 @@ function registerTools(
     {
       title: "Resume a paused work item",
       description:
-        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here does not approve anything. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
+        "Ask the factory to continue a paused work item. It continues when a slot is free, before waiting items. Fails with reason not_resumable for items that are not paused, including an item that waits for input (the user gives it input on the screen or with afkctl). A pause caused by changes to CI files needs the user's approval on the screen; resuming it here fails with not_resumable until the user approves it. A run that waits at the requirements check or the design check fails with not_resumable until the user approves it on the screen.",
       inputSchema: idInput,
       outputSchema: acknowledged,
       annotations: WRITE,

@@ -27,6 +27,10 @@ import {
   GATE_DOCUMENT_TEXTS,
   type GateDocument,
 } from "@/shared/gate-document-text";
+import {
+  PUSH_APPROVAL_HINT,
+  PUSH_WAITING_TEXT,
+} from "@/shared/run-failure-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 
 type ActionCopy = {
@@ -95,17 +99,29 @@ const GATE_REVIEW_REASONS = {
   design: "design_review",
 } as const satisfies Record<GateDocument, string>;
 
-// 一時停止の項目が、人の承認を待つ要件か設計の門で止まっているとき、その文書を返す。止まりの理由は、実行が持つ。
-async function waitingGate(
+// 人の承認を待つ止まりを、`afkctl` が言う文と、承認の仕方にしたもの。
+type Waiting = { readonly text: string; readonly hint: string };
+
+// 一時停止の項目が、人の承認を待つ要件か設計の門か、CI のファイルの変更で止まっているとき、その文と承認の仕方を返す。止まりの理由は、実行が持つ。
+async function waitingApproval(
   context: Context,
   item: ResolvedItem,
-): Promise<GateDocument | undefined> {
+): Promise<Waiting | undefined> {
   if (item.status !== "paused") return undefined;
   const [latest] = (await context.api.listRuns(item.id)) ?? [];
   if (latest === undefined || latest.resumeRequested) return undefined;
-  return GATE_DOCUMENT_NAMES.find(
-    (document) => latest.pauseReason === GATE_REVIEW_REASONS[document],
+  if (latest.pauseReason === "ci_files_changed") {
+    return { text: PUSH_WAITING_TEXT, hint: PUSH_APPROVAL_HINT };
+  }
+  const document = GATE_DOCUMENT_NAMES.find(
+    (name) => latest.pauseReason === GATE_REVIEW_REASONS[name],
   );
+  return document === undefined
+    ? undefined
+    : {
+        text: GATE_DOCUMENT_TEXTS[document].waitingText,
+        hint: GATE_DOCUMENT_TEXTS[document].approvalHint,
+      };
 }
 
 function actionCommand(
@@ -139,18 +155,18 @@ function actionCommand(
             return { kind: "rejected", label, error: itemNotFound(named) };
           }
           if (result.kind === "conflict") {
-            // 承認のない要件か設計の門で止めた項目は、「再開」を受け付けない。承認は画面でするので、それを伝える。
+            // 承認のない要件か設計の門と、CI のファイルの変更で止めた項目は、「再開」を受け付けない。承認は画面でするので、それを伝える。
             const waiting =
               action === "resume"
-                ? await waitingGate(context, item)
+                ? await waitingApproval(context, item)
                 : undefined;
             if (waiting !== undefined) {
               return {
                 kind: "rejected",
                 label,
                 error: failure(
-                  `${named ? "" : "この項目は"}${GATE_DOCUMENT_TEXTS[waiting].waitingText}。`,
-                  GATE_DOCUMENT_TEXTS[waiting].approvalHint,
+                  `${named ? "" : "この項目は"}${waiting.text}。`,
+                  waiting.hint,
                 ),
               };
             }

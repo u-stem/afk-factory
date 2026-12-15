@@ -5618,11 +5618,12 @@ PR は作らず、題は変えない。
 - 一時停止の作業項目は、利用者が「再開」を押すと再開する
   - 入口は、画面と API（`POST /api/work-items/<ID>/resume`、本文は `{}`）である
   - 押してもすぐには再開せず、ファクトリーの着手の前の確かめで再開する（[limits.md](./limits.md) の「再開」）
-  - CI のファイルの変更で止めた一時停止（理由 `ci_files_changed`）も、API は再開を受ける
-    - 承認せずに再開すると、検証し直した後に、push の前の確かめでまた止まる
+  - 人の判断を待つ一時停止の再開は、承認したものだけを受ける
+    - 対象の理由は、`ci_files_changed`、`requirements_review`、`design_review` である
+    - 承認のない再開は、何も書かずに断る（`not_resumable`）
+    - CI のファイルの変更は、止めたコミットを人が承認していることが、承認の印である（`pushAllowedSha`）
+    - 「再開」を押した時刻を書くと、画面が承認したと言ってしまうため
     - 画面に「再開」を出さないことは、[docs/ui/detail.md](../ui/detail.md) の「状態の操作」にある
-  - 門で止めた一時停止（理由 `requirements_review` と `design_review`）の再開は、承認した文書だけを受ける
-    - 承認のない文書の再開は、何も書かずに断る（`not_resumable`）
     - `afkctl resume` と MCP の `resume_work_item` も、同じ API の操作である
 - 再開は、同じ実行を続きから進める
   - 実行の記録は増えず、回数も変わらない

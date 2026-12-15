@@ -120,6 +120,10 @@ type Options = {
   design?: Partial<RunDesign> | null;
   /** 実行の要件。省くと、承認していない要件。null なら、要件の記録はない。 */
   requirements?: Partial<RunRequirements> | null;
+  /** 止めたコミット。 */
+  heldSha?: string | null;
+  /** 人が「承認して進める」を押したコミット。 */
+  pushAllowedSha?: string | null;
 };
 
 function setUp(options: Options = {}) {
@@ -142,6 +146,8 @@ function setUp(options: Options = {}) {
                 result: options.runResult ?? "paused",
                 resumeRequestedAt: options.requestedAt ?? null,
                 pauseReason: options.pauseReason ?? "user",
+                heldSha: options.heldSha ?? null,
+                pushAllowedSha: options.pushAllowedSha ?? null,
               },
             ],
       update: (id, changes) => {
@@ -196,9 +202,32 @@ describe("createResumeWorkItem", () => {
     expect(setUp().resume("item-1")).toEqual({ ok: true });
   });
 
-  // CI のファイルの変更で止めた実行も、「再開」を受け付ける。承認がなければ、再開した実行が同じ理由で止め直す。
-  test("accepts the request of a run paused for ci_files_changed, and leaves the approval to the run", () => {
+  // CI のファイルの変更で止めた実行は、人が承認したときだけ、「再開」を受け付ける。承認がないのに時刻を書くと、画面が承認したと言ってしまう。
+  test("refuses to resume a run paused for ci_files_changed that nobody approved", () => {
     const { resume, updates } = setUp({ pauseReason: "ci_files_changed" });
+
+    expect([resume("item-1"), updates]).toEqual([
+      { ok: false, reason: "not_resumable" },
+      [],
+    ]);
+  });
+
+  test("refuses to resume a run paused for ci_files_changed that was approved for another commit", () => {
+    const { resume } = setUp({
+      pauseReason: "ci_files_changed",
+      heldSha: "b".repeat(40),
+      pushAllowedSha: "c".repeat(40),
+    });
+
+    expect(resume("item-1")).toEqual({ ok: false, reason: "not_resumable" });
+  });
+
+  test("accepts the request of a run paused for ci_files_changed that was approved", () => {
+    const { resume, updates } = setUp({
+      pauseReason: "ci_files_changed",
+      heldSha: "b".repeat(40),
+      pushAllowedSha: "b".repeat(40),
+    });
 
     expect([resume("item-1"), updates]).toEqual([
       { ok: true },
