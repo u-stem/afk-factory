@@ -335,6 +335,28 @@ export function continueConflictOf(body: unknown): ContinueConflict {
     : "not_continuable";
 }
 
+/** 設計のやり直しが、断られた理由。 */
+export type DesignRedoConflict =
+  "stale" | "worktree_missing" | "design_unaffordable";
+
+/**
+ * 設計のやり直しの 409 の本文から、断られた理由を読む。
+ *
+ * 知らない理由と、読めない本文は、`stale` として扱う。画面は読み直すので、今の状態が出る。
+ *
+ * @param body 409 の本文を JSON として読んだ値。信頼しない値として扱う。
+ * @returns 断られた理由。
+ */
+export function designRedoConflictOf(body: unknown): DesignRedoConflict {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return "stale";
+  }
+  return body.reason === "worktree_missing" ||
+    body.reason === "design_unaffordable"
+    ? body.reason
+    : "stale";
+}
+
 /**
  * 入力待ちの項目を、変更不要で完了にする操作が、断られたときの文。画面と `afkctl` が同じ文を使う。
  *

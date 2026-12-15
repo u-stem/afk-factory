@@ -19,6 +19,14 @@ export type RedoFormErrors = SharedFormErrors<RedoErrorField>;
 export const DESIGN_REDO_STALE_MESSAGE =
   "この設計はもうやり直せません。画面を読み直しました。";
 
+/** 作業のフォルダがなく、設計を書き直せないときの、ダイアログのエラーの文。 */
+export const DESIGN_REDO_WORKTREE_MISSING_MESSAGE =
+  "作業のフォルダが見つからないため、設計を書き直せません。中止してやり直してください。";
+
+/** 設定の上限が低く、もう1つの設計を書けないときの、ダイアログのエラーの文。 */
+export const DESIGN_REDO_UNAFFORDABLE_MESSAGE =
+  "設定の金額か時間の上限が低く、設計を書き直せません。この設計で進めるか、上限を上げてください。";
+
 /** 項目か実行がないときの、ダイアログのエラーの文。 */
 export const DESIGN_REDO_NOT_FOUND_MESSAGE = "この項目は見つかりません。";
 
@@ -48,6 +56,10 @@ export function redoFailureErrors(
       return groupFieldErrors(failure.errors, FIELD_ORDER, describeFieldError);
     case "stale":
       return { ...NO_ERRORS, form: DESIGN_REDO_STALE_MESSAGE };
+    case "worktree_missing":
+      return { ...NO_ERRORS, form: DESIGN_REDO_WORKTREE_MISSING_MESSAGE };
+    case "design_unaffordable":
+      return { ...NO_ERRORS, form: DESIGN_REDO_UNAFFORDABLE_MESSAGE };
     case "not_found":
       return { ...NO_ERRORS, form: DESIGN_REDO_NOT_FOUND_MESSAGE };
     case "network":

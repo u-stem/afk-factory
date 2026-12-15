@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   DESIGN_REDO_NOT_FOUND_MESSAGE,
   DESIGN_REDO_STALE_MESSAGE,
+  DESIGN_REDO_UNAFFORDABLE_MESSAGE,
+  DESIGN_REDO_WORKTREE_MISSING_MESSAGE,
   isBlankRedoNote,
   redoFailureErrors,
   reloadsAfterRedoFailure,
@@ -56,6 +58,18 @@ describe("redoFailureErrors", () => {
     );
   });
 
+  test("tells that the worktree is gone", () => {
+    expect(
+      redoFailureErrors({ ok: false, reason: "worktree_missing" }).form,
+    ).toBe(DESIGN_REDO_WORKTREE_MISSING_MESSAGE);
+  });
+
+  test("tells that the limits are too low for another design", () => {
+    expect(
+      redoFailureErrors({ ok: false, reason: "design_unaffordable" }).form,
+    ).toBe(DESIGN_REDO_UNAFFORDABLE_MESSAGE);
+  });
+
   test("tells that the item is gone", () => {
     expect(redoFailureErrors({ ok: false, reason: "not_found" }).form).toBe(
       DESIGN_REDO_NOT_FOUND_MESSAGE,
@@ -76,6 +90,8 @@ describe("reloadsAfterRedoFailure", () => {
   test.each([
     ["stale", true],
     ["not_found", true],
+    ["worktree_missing", false],
+    ["design_unaffordable", false],
     ["network", false],
     ["server", false],
   ] as const)("tells for %s", (reason, expected) => {

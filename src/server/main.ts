@@ -1702,6 +1702,7 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     runDesigns: runDesignRepository,
     designRedos: designRedoRepository,
+    settings: settingsRepository,
     git,
     dirs,
     clock: systemClock,

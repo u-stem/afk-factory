@@ -7242,6 +7242,77 @@ describe("POST /api/work-items/:id/runs/:runId/design-approval", () => {
   });
 });
 
+describe("POST /api/work-items/:id/runs/:runId/design-redo", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/design-redo`;
+  const DIGEST = "d".repeat(64);
+  const BODY = JSON.stringify({ digest: DIGEST, note: "Keep the API" });
+
+  test("passes the digest and the note to the use case", async () => {
+    const calls: Parameters<ApiUseCases["redoDesign"]>[] = [];
+    const useCases = fakeUseCases({
+      redoDesign: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, RUN_ID, { digest: DIGEST, note: "Keep the API" }],
+    ]);
+  });
+
+  test("returns 404 for an item that is gone", async () => {
+    const useCases = fakeUseCases({
+      redoDesign: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect((await send(useCases, PATH, post(BODY))).status).toBe(404);
+  });
+
+  test.each(["conflict", "worktree_missing", "design_unaffordable"] as const)(
+    "returns 409 with the reason %s",
+    async (reason) => {
+      const useCases = fakeUseCases({
+        redoDesign: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason },
+      });
+    },
+  );
+
+  test("returns 400 with the errors of the note", async () => {
+    const useCases = fakeUseCases({
+      redoDesign: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "required" }],
+      }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "note", code: "required" }] },
+    });
+  });
+
+  test.each([
+    ["no note", JSON.stringify({ digest: DIGEST })],
+    ["no digest", JSON.stringify({ note: "x" })],
+    ["an extra field", JSON.stringify({ digest: DIGEST, note: "x", force: 1 })],
+    [
+      "a digest that is not a SHA-256",
+      JSON.stringify({ digest: "main", note: "x" }),
+    ],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
 describe("PATCH /api/work-items/:id/runs/:runId", () => {
   const PATH = `/api/work-items/${ID}/runs/${RUN_ID}`;
 

@@ -7,7 +7,15 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { RedoDesign } from "@/server/application/redo-design";
 import { createRedoDesign } from "@/server/application/redo-design";
-import { DESIGN_REDO_LIMITS, type RunDesign } from "@/server/domain/design";
+import {
+  DESIGN_LIMITS,
+  DESIGN_REDO_LIMITS,
+  type RunDesign,
+} from "@/server/domain/design";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { WorkItem, WorkItemStatus } from "@/server/domain/work-item";
 
 const AT = new Date("2026-12-06T09:00:00.000Z");
@@ -104,6 +112,7 @@ function setUp(
     readonly status?: WorkItemStatus | null;
     readonly design?: RunDesign | null;
     readonly redone?: number;
+    readonly settings?: Partial<FactorySettings>;
     readonly worktree?: boolean;
     readonly written?: boolean;
     // 作業のフォルダを確かめて待つ間に、ほかの要求が書き換えた後の値。
@@ -132,6 +141,9 @@ function setUp(
     runs: { findById: () => state.run, countByWorkItem: () => 1 },
     runDesigns: { findByRun: () => state.design ?? undefined },
     designRedos: { countInFlow: () => options.redone ?? 0 },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
+    },
     git: {
       hasWorktree: async (path) => {
         worktrees.push(path);
@@ -325,7 +337,6 @@ describe("createRedoDesign", () => {
       "a flow that reached the limit of redos",
       { redone: DESIGN_REDO_LIMITS.limit },
     ],
-    ["a worktree that is gone", { worktree: false }],
   ])("answers a conflict for %s", async (_case, options) => {
     const { redo } = setUp(options);
 
@@ -333,6 +344,40 @@ describe("createRedoDesign", () => {
       ok: false,
       reason: "conflict",
     });
+  });
+
+  test("answers worktree missing when the worktree is gone", async () => {
+    const { redo } = setUp({ worktree: false });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "worktree_missing",
+    });
+  });
+
+  test.each([
+    ["the money", { budgetUsd: DESIGN_LIMITS.reserveUsd }],
+    ["the time", { timeLimitMinutes: DESIGN_LIMITS.reserveMs / 60_000 }],
+  ])(
+    "answers design unaffordable when the limit of %s is below the reserve",
+    async (_case, settings) => {
+      const { redo } = setUp({ settings });
+
+      expect(await redo("item-1", "run-1", INPUT)).toEqual({
+        ok: false,
+        reason: "design_unaffordable",
+      });
+    },
+  );
+
+  test("leaves the run at the gate untouched when the design is not affordable", async () => {
+    const { redo, written } = setUp({
+      settings: { budgetUsd: DESIGN_LIMITS.reserveUsd },
+    });
+
+    await redo("item-1", "run-1", INPUT);
+
+    expect(written).toEqual([]);
   });
 
   test("writes nothing when the worktree is gone", async () => {

@@ -718,6 +718,7 @@ beforeEach(() => {
       runs: runRepository,
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
+      settings: settingsRepository,
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -2920,6 +2921,27 @@ describe("assembled design redo API", () => {
       response.status,
       createSqliteRunRepository(db).listByWorkItem(id).length,
     ]).toEqual([409, 1]);
+  });
+
+  test("answers 409 with the reason and keeps the run at the gate when the limits are too low for another design", async () => {
+    const id = await addWaitingItem();
+    await api.request("/api/factory/settings", {
+      method: "PATCH",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ budgetUsd: 0.5 }),
+    });
+
+    const response = await redo(id, { digest: shownDigest(), note: "x" });
+
+    expect([
+      response.status,
+      await response.json(),
+      createSqliteRunRepository(db).findById(HELD_RUN_ID)?.result,
+    ]).toEqual([
+      409,
+      { error: "Conflict", reason: "design_unaffordable" },
+      "paused",
+    ]);
   });
 
   test("answers 404 for an item that does not exist", async () => {

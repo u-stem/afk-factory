@@ -33,6 +33,8 @@ export const CONFLICT_REASONS = [
   "pull_request_not_open",
   "head_moved",
   "readiness_in_progress",
+  "worktree_missing",
+  "design_unaffordable",
   "conflict",
 ] as const;
 

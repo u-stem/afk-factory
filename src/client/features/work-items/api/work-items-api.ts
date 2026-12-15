@@ -15,6 +15,8 @@ import {
   confirmConflictOf,
   type ContinueConflict,
   continueConflictOf,
+  type DesignRedoConflict,
+  designRedoConflictOf,
   isReviewPostReadFailed,
   type RequestConflictReason,
   requestConflictReasonOf,
@@ -248,6 +250,7 @@ export async function approveDesign(
  * 設計のやり直しを頼んだ結果。
  *
  * `invalid` は注文が決まりに合わないこと(400)、`stale` は画面が見せた設計が今と違うか、もうやり直せない(409)こと。
+ * `worktree_missing` は作業のフォルダがないこと、`design_unaffordable` は今の設定の上限が、もう1つの設計を書くには低いこと(どちらも 409)。
  * `not_found` は項目か実行がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
 export type RedoDesignResult =
@@ -259,7 +262,7 @@ export type RedoDesignResult =
     }
   | {
       readonly ok: false;
-      readonly reason: "stale" | "not_found" | "network" | "server";
+      readonly reason: DesignRedoConflict | "not_found" | "network" | "server";
     };
 
 /**
@@ -291,7 +294,11 @@ export async function redoDesign(
   if (status === 200) return { ok: true };
   if (status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 400) return readFieldErrors(response);
-  if (status === 409) return { ok: false, reason: "stale" };
+  if (status === 409) {
+    // 本文が読めなければ、見せた設計が古いときと同じに扱う。画面を読み直す。
+    const payload = await response.json().catch(() => undefined);
+    return { ok: false, reason: designRedoConflictOf(payload) };
+  }
   return { ok: false, reason: "server" };
 }
 

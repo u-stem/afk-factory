@@ -16,6 +16,7 @@ import {
   conflictText,
   CONTINUE_CONFLICT_TEXTS,
   continueConflictOf,
+  designRedoConflictOf,
   isReviewPostReadFailed,
   requestConflictReasonOf,
   requestConflictText,
@@ -273,6 +274,28 @@ describe("confirmConflictOf", () => {
       not_confirmable: "この項目はいま完了にできません。",
       run_changed: "調査の結果が確かめたものから変わっています。",
     });
+  });
+});
+
+describe("designRedoConflictOf", () => {
+  test.each([
+    [
+      "a reason that says the worktree is gone",
+      { reason: "worktree_missing" },
+      "worktree_missing",
+    ],
+    [
+      "a reason that says the limits are low",
+      { reason: "design_unaffordable" },
+      "design_unaffordable",
+    ],
+    ["a reason that says the design changed", { reason: "conflict" }, "stale"],
+    ["a reason that is unknown", { reason: "new" }, "stale"],
+    ["a body without a reason", {}, "stale"],
+    ["a body that is null", null, "stale"],
+    ["a body that is a string", "x", "stale"],
+  ] as const)("reads %s", (_case, body, expected) => {
+    expect(designRedoConflictOf(body)).toBe(expected);
   });
 });
 
