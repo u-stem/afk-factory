@@ -91,14 +91,25 @@ describe("afkctl add", () => {
   });
 
   test.each([
-    ["the API name", "design_first"],
-    ["the name on the screen", "設計から始める"],
-  ])("takes the pattern by %s", async (_case, text) => {
-    const result = await cli(["add", "t", "--pattern", text], routes());
+    "implementation",
+    "requirements_first",
+    "design_first",
+    "requirements_design_first",
+  ])("takes the pattern %s by its name", async (pattern) => {
+    const result = await cli(["add", "t", "--pattern", pattern], routes());
 
     expect(
       result.calls.find((call) => call.method === "POST")?.body,
-    ).toMatchObject({ pattern: "design_first" });
+    ).toMatchObject({ pattern });
+  });
+
+  test("does not take a name on the screen for the pattern", async () => {
+    const result = await cli(
+      ["add", "t", "--pattern", "設計から始める"],
+      routes(),
+    );
+
+    expect(result.code).toBe(2);
   });
 
   test("sends no pattern when none is given", async () => {
@@ -125,7 +136,7 @@ describe("afkctl add", () => {
       1,
       [
         "afkctl: 入力に誤りがあります。",
-        "  パターン: この種別では選べないパターンです。",
+        "  実装の前に: この種別では選べません。",
         "",
       ].join("\n"),
     ]);

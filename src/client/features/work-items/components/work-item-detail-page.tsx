@@ -183,7 +183,7 @@ import {
 import { issueReferenceParts, sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
-  PATTERN_LABELS,
+  preImplementationText,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -757,7 +757,7 @@ function DefectsProperty({ defects }: { defects: WorkItemDetail["defects"] }) {
   );
 }
 
-// 「パターン」の行。種別の既定と違うパターンを選んだ項目だけに出す。既定のままの項目は、出すことがない。
+// 「実装の前に」の行。種別の既定と違うパターンを選んだ項目だけに出す。値は、実装の前に書く文書の名前(「要件、設計」)である。既定のままの項目は、出すことがない。
 // 編集で選び直すと、読み直しで現れるので、レビューの行と同じく高さごと出入りする。説明の文は足さない。
 function PatternProperty({ item }: { item: WorkItemDetail }) {
   const shown =
@@ -767,7 +767,7 @@ function PatternProperty({ item }: { item: WorkItemDetail }) {
       {shown && item.pattern !== null && (
         <RevealedProperty key="pattern" label={ATTRIBUTE_LABELS.pattern}>
           <span className="flex min-w-0 text-pretty">
-            <Phrases text={PATTERN_LABELS[item.pattern]} />
+            <Phrases text={preImplementationText(item.pattern)} />
           </span>
         </RevealedProperty>
       )}

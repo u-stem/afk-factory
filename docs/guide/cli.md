@@ -231,13 +231,14 @@ cat spec.md | afkctl add 仕様を実装する --description-file -
 - パターンは、`--pattern` で選びます
   - `afkctl add` と `afkctl edit` が受けます
   - 書ける名前は、次の4つです
-    - `implementation`（通常）
-    - `requirements_first`（要件から始める）
-    - `design_first`（設計から始める）
-    - `requirements_design_first`（要件と設計から始める）
-    - 画面の名前でも書けます
+    - `implementation`（実装の前に何も書かせない）
+    - `requirements_first`（要件を書かせる）
+    - `design_first`（設計を書かせる）
+    - `requirements_design_first`（要件と設計を書かせる）
+    - 画面の「実装の前に」のチェックボックスの組み合わせが、この4つに当たります
+    - 画面の名前では書けません
   - 選べるのは、種別が `feature`、`bug`、`chore` のときだけです
-    - 省くと、通常になります
+    - 省くと、`implementation` になります
   - `requirements_first` の実行は、実装の前に、要件を書いてから進みます
     - 要件を書いた後に止まり、あなたが画面で要件を承認すると、実装へ進みます
     - 決まりは、[pipeline.md](../factory/pipeline.md) の「要件」にあります
@@ -488,7 +489,7 @@ afkctl withdraw-change-request 16
   - 今は、危険度では何も止めません
   - 決まりは、[pipeline.md](../factory/pipeline.md) の「変更の危険度の記録」にあります
 - 種別の既定と違うパターンを選んだ項目は、属性に「パターン」の行が出ます
-  - 例は、「パターン: 要件から始める」と「パターン: 設計から始める」と「パターン: 要件と設計から始める」です
+  - 例は、「実装の前に: 要件」と「実装の前に: 設計」と「実装の前に: 要件、設計」です
   - 既定のパターンの項目には、行を出しません
 - 要件の記録がある実行は、実行の表の後に、「要件」の節が出ます
   - 設計の節と同じ形で、実行の回ごとに、要件の中身が並びます

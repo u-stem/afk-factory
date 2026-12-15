@@ -86,7 +86,7 @@ import { issueReference, sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
-  PATTERN_LABELS,
+  preImplementationText,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -157,12 +157,12 @@ function attributes(
     }
   };
   add(LABELS.kind, KIND_LABELS[detail.kind]);
-  // 種別の既定と違うパターンを選んだ項目だけに出す。画面の「パターン」の行と同じ語である。
+  // 種別の既定と違うパターンを選んだ項目だけに出す。画面の「実装の前に」の行と同じ語である。
   if (
     detail.pattern !== null &&
     detail.pattern !== defaultPatternOf(detail.kind)
   ) {
-    add(LABELS.pattern, PATTERN_LABELS[detail.pattern]);
+    add(LABELS.pattern, preImplementationText(detail.pattern));
   }
   add(LABELS.status, STATUS_LABELS[detail.status]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちの PR は、PR の行に出る。

@@ -177,7 +177,14 @@ export const editCommand: CommandSpec = {
     ["afkctl edit 16 --edit", "説明をエディタで直す"],
     ["afkctl edit 16 --pattern design_first", "実装の前に設計を書かせる"],
     ["afkctl edit 16 --pattern requirements_first", "実装の前に要件を書かせる"],
-    ["afkctl edit 16 --pattern 通常", "設計や要件から始めるのをやめる"],
+    [
+      "afkctl edit 16 --pattern requirements_design_first",
+      "実装の前に要件と設計を書かせる",
+    ],
+    [
+      "afkctl edit 16 --pattern implementation",
+      "実装の前に何も書かせない（既定に戻す）",
+    ],
     [
       "afkctl edit 16 --product ストア --repo acme/store-web",
       "プロダクトとリポジトリを決める",

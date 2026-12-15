@@ -1,25 +1,57 @@
-import { LayoutGroup } from "motion/react";
-import { RadioGroup } from "radix-ui";
 import { type Ref, useId } from "react";
 
-import { SelectionPill } from "@/client/components/selection-pill";
+import { Checkbox } from "@/client/components/ui/checkbox";
+import { Label } from "@/client/components/ui/label";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
-import { shownPatternOf } from "@/client/features/work-items/lib/work-item-pattern";
 import {
-  type FlowPattern,
-  isFlowPattern,
-  patternChoicesOf,
-} from "@/shared/flow-pattern";
-import { PATTERN_LABELS } from "@/shared/work-item-labels";
+  documentToggleHandler,
+  shownPatternOf,
+} from "@/client/features/work-items/lib/work-item-pattern";
+import { documentChoiceOf, type FlowPattern } from "@/shared/flow-pattern";
+import {
+  GATE_DOCUMENT_NAMES,
+  type GateDocument,
+} from "@/shared/gate-document-text";
+import { PRE_IMPLEMENTATION_LABELS } from "@/shared/work-item-labels";
+
+// 1つの文書の、チェックボックスと名前。名前を押しても入れ替わる。名前は、チェックボックスと離れて折り返さない。
+function DocumentCheckbox({
+  document,
+  checked,
+  invalid,
+  onCheckedChange,
+}: {
+  document: GateDocument;
+  checked: boolean;
+  invalid: boolean;
+  onCheckedChange: (checked: boolean | "indeterminate") => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2 whitespace-nowrap">
+      <Checkbox
+        id={id}
+        checked={checked}
+        aria-invalid={invalid || undefined}
+        onCheckedChange={onCheckedChange}
+      />
+      <Label htmlFor={id} className="py-1.5 font-normal">
+        {PRE_IMPLEMENTATION_LABELS[document]}
+      </Label>
+    </div>
+  );
+}
 
 /**
- * パターンを、並んだボタンから 1 つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。
+ * 実装の前に書かせる文書を、チェックボックスで選ぶ。要件、設計の順に、独立に入れ替えられる。
  *
- * 並べるのは、種別が選べるパターン(`patternChoicesOf`)である。選んでいなければ、種別の既定のパターンを選んだ形で出す。
+ * 選びは、パターンが書く文書で表す(`documentChoiceOf`)。入れ替えると、選びに当たるパターンを、`onChange` に渡す(`documentToggleHandler`)。
+ * どちらも入れないときは、種別の既定のパターンである。選んでいなければ、種別の既定のパターンの選びで出す。
  * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。
- * 見た目と動きは、種別を選ぶ欄(`KindPicker`)と同じにする。
+ * 見出しは、呼ぶ側が置き、`labelledBy` で結ぶ。説明(流れの文と誤り)は、`describedBy` で結ぶ。
+ * 幅が足りないときは、チェックボックスと名前の組ごとに、次の行へ折り返す。
  *
- * @param props `value` は、入力が持つ選んだパターン(種別の既定のときは null)。`onChange` は、選んだパターンを渡して呼ぶ。
+ * @param props `value` は、入力が持つ選んだパターン(種別の既定のときは null)。`onChange` は、選んだパターンを渡して呼ぶ。`invalid` は、誤りが出ているか。
  */
 export function PatternPicker({
   ref,
@@ -38,35 +70,30 @@ export function PatternPicker({
   describedBy: string | undefined;
   invalid: boolean;
 }) {
-  // 地の layoutId をこの部品の中に閉じ込める。同じ部品がほかにも描かれたとき、地を取り合わないため。
-  const layoutGroupId = useId();
   const shown = shownPatternOf(kind, value);
+  const choice = documentChoiceOf(shown);
   return (
-    <LayoutGroup id={layoutGroupId}>
-      <RadioGroup.Root
-        ref={ref}
-        value={shown}
-        onValueChange={(picked) => {
-          if (isFlowPattern(picked)) onChange(picked);
-        }}
-        aria-labelledby={labelledBy}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
-        className="inline-flex w-fit flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
-      >
-        {patternChoicesOf(kind).map((pattern) => (
-          <RadioGroup.Item
-            key={pattern}
-            value={pattern}
-            className="relative isolate h-8 rounded-md px-4 text-sm font-medium text-muted-foreground transition-[color] outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[state=checked]:text-foreground"
-          >
-            {shown === pattern && (
-              <SelectionPill layoutId="pattern-selection" />
-            )}
-            {PATTERN_LABELS[pattern]}
-          </RadioGroup.Item>
-        ))}
-      </RadioGroup.Root>
-    </LayoutGroup>
+    <div
+      ref={ref}
+      role="group"
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      className="flex flex-wrap gap-x-5 gap-y-0.5"
+    >
+      {GATE_DOCUMENT_NAMES.map((document) => (
+        <DocumentCheckbox
+          key={document}
+          document={document}
+          checked={choice[document]}
+          invalid={invalid}
+          onCheckedChange={documentToggleHandler(
+            kind,
+            shown,
+            document,
+            onChange,
+          )}
+        />
+      ))}
+    </div>
   );
 }

@@ -27,7 +27,7 @@ export function describeFieldError(error: ApiFieldError): string {
           return "原因に選べません。不具合の項目に、削除していない機能、不具合、改善の項目だけを結べます。";
         // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査の項目は、パターンを選べない)。
         case "pattern":
-          return "この種別では選べないパターンです。";
+          return "この種別では選べません。";
         default:
           return "選択肢から選んでください。";
       }
@@ -44,7 +44,7 @@ export function describeFieldError(error: ApiFieldError): string {
         case "causedBy":
           return "原因の項目を外してから、種別を変えてください。";
         case "pattern":
-          return "着手した後は、パターンを変えられません。";
+          return "着手した後は、変えられません。";
         case "title":
         case "description":
           return "調査は結果が出た後（確認待ちと完了）は、タイトルと説明を変えられません。";

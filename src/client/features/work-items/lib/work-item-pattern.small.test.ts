@@ -5,6 +5,7 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import {
+  documentToggleHandler,
   locksPattern,
   patternChoiceOf,
   patternOfKind,
@@ -15,6 +16,8 @@ import {
   locksPattern as serverLocksPattern,
   WORK_ITEM_STATUSES,
 } from "@/server/domain/work-item";
+import type { FlowPattern } from "@/shared/flow-pattern";
+import type { GateDocument } from "@/shared/gate-document-text";
 
 describe("showsPatternField", () => {
   test.each<[WorkItemKind, boolean]>([
@@ -76,5 +79,54 @@ describe("patternOfKind", () => {
 
   test("drops the choice for a kind that cannot choose", () => {
     expect(patternOfKind("setup", "design_first")).toBeNull();
+  });
+});
+
+describe("documentToggleHandler", () => {
+  const pickedBy = (
+    kind: WorkItemKind,
+    shown: FlowPattern,
+    document: GateDocument,
+    checked: boolean | "indeterminate",
+  ): readonly FlowPattern[] => {
+    const picked: FlowPattern[] = [];
+    documentToggleHandler(kind, shown, document, (pattern) =>
+      picked.push(pattern),
+    )(checked);
+    return picked;
+  };
+
+  test("picks the pattern of the requirements when the box of the requirements is checked first", () => {
+    expect(pickedBy("feature", "implementation", "requirements", true)).toEqual(
+      ["requirements_first"],
+    );
+  });
+
+  test("picks the pattern of both when the box of the design is checked next", () => {
+    expect(pickedBy("feature", "requirements_first", "design", true)).toEqual([
+      "requirements_design_first",
+    ]);
+  });
+
+  test("picks the pattern of the design alone when the box of the requirements is cleared", () => {
+    expect(
+      pickedBy("feature", "requirements_design_first", "requirements", false),
+    ).toEqual(["design_first"]);
+  });
+
+  test("picks the default pattern when the last box is cleared", () => {
+    expect(pickedBy("feature", "design_first", "design", false)).toEqual([
+      "implementation",
+    ]);
+  });
+
+  test("does not treat an indeterminate box as checked", () => {
+    expect(
+      pickedBy("feature", "implementation", "design", "indeterminate"),
+    ).toEqual(["implementation"]);
+  });
+
+  test("picks nothing when the kind has no pattern for the combination", () => {
+    expect(pickedBy("setup", "setup", "design", true)).toEqual([]);
   });
 });

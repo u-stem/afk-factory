@@ -410,14 +410,24 @@ describe("afkctl edit", () => {
   });
 
   test.each([
-    ["the API name", "design_first", "design_first"],
-    ["the name on the screen", "設計から始める", "design_first"],
-    ["the default by its name on the screen", "通常", "implementation"],
-  ])("takes the pattern by %s", async (_case, text, pattern) => {
-    const result = await cli(["edit", "16", "--pattern", text], ROUTES);
+    "implementation",
+    "requirements_first",
+    "design_first",
+    "requirements_design_first",
+  ])("takes the pattern %s by its name", async (pattern) => {
+    const result = await cli(["edit", "16", "--pattern", pattern], ROUTES);
 
     expect(patchBody(result.calls)).toEqual({ pattern });
   });
+
+  test.each(["設計から始める", "通常"])(
+    "does not take the name on the screen %s for the pattern",
+    async (text) => {
+      const result = await cli(["edit", "16", "--pattern", text], ROUTES);
+
+      expect(result.code).toBe(2);
+    },
+  );
 
   test("exits with 2 for a pattern that is not one", async () => {
     const result = await cli(["edit", "16", "--pattern", "fast"], ROUTES);
@@ -436,7 +446,7 @@ describe("afkctl edit", () => {
 
     expect([result.code, result.stderr]).toEqual([
       1,
-      expect.stringContaining("パターン: "),
+      expect.stringContaining("実装の前に: "),
     ]);
   });
 

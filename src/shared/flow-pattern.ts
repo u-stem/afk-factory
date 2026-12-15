@@ -1,4 +1,8 @@
 import type { RunPhase, WorkItemKind } from "@/shared/api-types";
+import {
+  GATE_DOCUMENT_NAMES,
+  type GateDocument,
+} from "@/shared/gate-document-text";
 
 /**
  * 工程の部品と、部品が動く間の実行の段階。画面の段階の並びが読む。
@@ -153,4 +157,61 @@ export function patternOf(item: {
   readonly pattern: FlowPattern | null;
 }): FlowPattern {
   return item.pattern ?? defaultPatternOf(item.kind);
+}
+
+/**
+ * パターンが書く文書(要件と設計)を、通る順に答える。
+ *
+ * サーバーの `documentsOf`(src/server/domain/flow-pattern.ts)と同じ答えである。
+ *
+ * @param pattern パターン。
+ */
+export function documentsOf(pattern: FlowPattern): readonly GateDocument[] {
+  const stages: readonly StagePart[] = FLOW_PATTERN_STAGES[pattern];
+  return stages.flatMap((stage) =>
+    GATE_DOCUMENT_NAMES.filter((document) => document === stage),
+  );
+}
+
+/**
+ * 実装の前に、どの文書を書かせるかの選び。文書ごとに、書かせるか。
+ *
+ * 追加と編集のダイアログの「実装の前に」は、文書ごとのチェックボックスで、この選びを作る。
+ * 選びとパターンは、パターンが書く文書(`documentsOf`)で結ぶ。対応の表は、別に持たない。
+ * 文書が増えると、この型が変わり、選びを作る所の型が通らなくなる。
+ */
+export type DocumentChoice = Readonly<Record<GateDocument, boolean>>;
+
+/**
+ * パターンが書く文書を、選びの形で答える。
+ *
+ * @param pattern パターン。
+ */
+export function documentChoiceOf(pattern: FlowPattern): DocumentChoice {
+  const documents = documentsOf(pattern);
+  return {
+    requirements: documents.includes("requirements"),
+    design: documents.includes("design"),
+  };
+}
+
+/**
+ * 選びに当たるパターンを、種別が選べるパターンの中から答える。
+ *
+ * 選びが、パターンが書く文書と同じものを、当たるとする。
+ * 選べるパターンのどれにも当たらなければ undefined。選べるパターンと選びが1対1で結べることは、テストが確かめる。
+ *
+ * @param kind 作業項目の種別。
+ * @param choice 文書ごとの選び。
+ */
+export function patternForChoice(
+  kind: WorkItemKind,
+  choice: DocumentChoice,
+): FlowPattern | undefined {
+  return patternChoicesOf(kind).find((pattern) => {
+    const wrote = documentChoiceOf(pattern);
+    return GATE_DOCUMENT_NAMES.every(
+      (document) => wrote[document] === choice[document],
+    );
+  });
 }

@@ -39,7 +39,7 @@ function focusField(field: ErrorField, elements: FormElements) {
       return;
     case "pattern":
       elements.pattern
-        ?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
+        ?.querySelector<HTMLElement>('[role="checkbox"]')
         ?.focus();
       return;
     case "productId":
@@ -61,7 +61,7 @@ function focusField(field: ErrorField, elements: FormElements) {
  * 作業項目の入力の欄の要素を持ち、欄へフォーカスを移す。追加と編集のフォームが使う。
  *
  * @returns 欄の部品が要素を登録する `elements` と、欄へフォーカスを移す `focusField`。
- *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別とパターンでは選ばれた項目へ移す。
+ *   `focusField` は、タイトルと説明では文字の末尾にカーソルを置き、種別では選ばれた項目へ、パターンでは最初のチェックボックスへ移す。
  *   プロダクトとリポジトリと原因の項目では選択欄の引き金へ移す。
  */
 export function useFormElements() {

@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { ADDABLE_KINDS as SERVER_ADDABLE_KINDS } from "@/server/domain/work-item";
+import type { FlowPattern } from "@/shared/flow-pattern";
 import {
   ADDABLE_KINDS,
   isWorkItemKind,
   KIND_LABELS,
+  PRE_IMPLEMENTATION_LABELS,
+  preImplementationText,
   STATUS_LABELS,
   WORK_ITEM_KINDS,
 } from "@/shared/work-item-labels";
@@ -68,5 +71,25 @@ describe("ADDABLE_KINDS", () => {
   // 画面と `afkctl` は、サーバーの値を import できない(層の向き)。値が食い違えば、ここで見つける。
   test("is the same as the kinds that the server accepts", () => {
     expect(ADDABLE_KINDS).toEqual([...SERVER_ADDABLE_KINDS]);
+  });
+});
+
+describe("preImplementationText", () => {
+  test.each<[FlowPattern, string]>([
+    ["implementation", "なし"],
+    ["requirements_first", "要件"],
+    ["design_first", "設計"],
+    ["requirements_design_first", "要件、設計"],
+  ])("names what the pattern %s writes as %s", (pattern, text) => {
+    expect(preImplementationText(pattern)).toBe(text);
+  });
+});
+
+describe("PRE_IMPLEMENTATION_LABELS", () => {
+  test("names the box of the requirements and the box of the design", () => {
+    expect(PRE_IMPLEMENTATION_LABELS).toEqual({
+      requirements: "要件を決める",
+      design: "設計を書く",
+    });
   });
 });
