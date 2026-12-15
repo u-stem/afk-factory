@@ -133,7 +133,7 @@ function ChoiceRow({
  * 書かない文書の行は、場所に残し、名前を弱い色にして、後ろの人の承認を出さない。入っていないことは、チェックボックスの空が伝える。
  * 選びは、パターンが書く文書で表す(`documentChoiceOf`)。入れ替えると、選びに当たるパターンを、`onChange` に渡す(`documentToggleHandler`)。
  * どちらも入れないときは、種別の既定のパターンである。選んでいなければ、種別の既定のパターンの選びで出す。
- * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。
+ * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。誤りがあって置いたときは、何も描かない。
  * 見出しは、呼ぶ側が置き、`labelledBy` で結ぶ。誤りは、`describedBy` で結ぶ。
  *
  * @param props `value` は、入力が持つ選んだパターン(種別の既定のときは null)。`onChange` は、選んだパターンを渡して呼ぶ。`invalid` は、誤りが出ているか。
@@ -158,6 +158,8 @@ export function FlowList({
   const shown = shownPatternOf(kind, value);
   const choice = documentChoiceOf(shown);
   const rows = flowRowsOf(kind);
+  // 選べない種別には、行がない。誤りだけが残っても、空の枠は出さず、見出しの下に誤りの文だけを出す。
+  if (rows.length === 0) return null;
   return (
     <div
       ref={ref}

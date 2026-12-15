@@ -2,17 +2,22 @@ import { describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
 import { FlowList } from "@/client/features/work-items/components/flow-list";
 import type { FlowPattern } from "@/shared/flow-pattern";
 
 function render(
   value: FlowPattern | null,
-  options: { readonly invalid?: boolean; readonly describedBy?: string } = {},
+  options: {
+    readonly invalid?: boolean;
+    readonly describedBy?: string;
+    readonly kind?: WorkItemKind;
+  } = {},
 ): string {
   return renderToStaticMarkup(
     <FlowList
       ref={() => {}}
-      kind="feature"
+      kind={options.kind ?? "feature"}
       value={value}
       onChange={() => {}}
       labelledBy="label"
@@ -137,6 +142,12 @@ describe("FlowList", () => {
     expect(
       checkboxTagsOf(render(null)).some((tag) => /\saria-invalid="/.test(tag)),
     ).toBe(false);
+  });
+});
+
+describe("a kind that cannot choose", () => {
+  test("draws nothing, so an error shows under the label without an empty frame", () => {
+    expect(render(null, { kind: "investigation", invalid: true })).toBe("");
   });
 });
 
