@@ -166,9 +166,101 @@ describe("listTargets", () => {
         workItemId: "item-1",
         reviewId: "review-1",
         rootIds: new Set(["comment-1", "comment-2"]),
+        factoryResolvedAt: new Map(),
         streak: 0,
       },
     ]);
+  });
+
+  describe("the threads that the factory resolved", () => {
+    const FIRST = new Date("2026-12-11T12:00:00.000Z");
+    const SECOND = new Date("2026-12-11T13:00:00.000Z");
+
+    // `comment-1` は前のレビューの位置 0 の指摘、`comment-2` は位置 1 の指摘である。
+    function seedResolves() {
+      addReview("1", {
+        createdAt: NOW,
+        comments: ["comment-1", "comment-2"],
+      });
+      addReview("2", { createdAt: new Date(NOW.getTime() + 60_000) });
+      db.run(
+        sql`UPDATE pull_request_review_comments SET finding_index = CASE github_node_id WHEN 'comment-1' THEN 0 ELSE 1 END`,
+      );
+    }
+
+    function resolve(
+      index: number,
+      state: string,
+      reason: string | null,
+      at: Date,
+      reviewId = "review-2",
+    ) {
+      db.run(
+        sql`INSERT INTO pull_request_review_thread_resolves (review_id, finding_index, previous_review_id, state, reason, attempts, updated_at) VALUES (${reviewId}, ${index}, 'review-1', ${state}, ${reason}, 0, ${at.getTime()})`,
+      );
+    }
+
+    function resolvedAt() {
+      return store.listTargets().map((target) => target.factoryResolvedAt);
+    }
+
+    test("returns the time when the factory resolved the thread, with the comment that started it", () => {
+      seedResolves();
+      resolve(0, "resolved", null, FIRST);
+
+      expect(resolvedAt()).toEqual([new Map([["comment-1", FIRST]])]);
+    });
+
+    test("returns the time of every thread that the factory resolved", () => {
+      seedResolves();
+      resolve(0, "resolved", null, FIRST);
+      resolve(1, "resolved", null, SECOND);
+
+      expect(resolvedAt()).toEqual([
+        new Map([
+          ["comment-1", FIRST],
+          ["comment-2", SECOND],
+        ]),
+      ]);
+    });
+
+    test("returns the latest time when two re-reviews resolved the same thread", () => {
+      seedResolves();
+      addReview("3", { createdAt: new Date(NOW.getTime() + 120_000) });
+      resolve(0, "resolved", null, SECOND, "review-3");
+      resolve(0, "resolved", null, FIRST);
+
+      expect(resolvedAt()).toEqual([new Map([["comment-1", SECOND]])]);
+    });
+
+    test("returns the latest time whichever re-review is read first", () => {
+      seedResolves();
+      addReview("3", { createdAt: new Date(NOW.getTime() + 120_000) });
+      resolve(0, "resolved", null, FIRST, "review-3");
+      resolve(0, "resolved", null, SECOND);
+
+      expect(resolvedAt()).toEqual([new Map([["comment-1", SECOND]])]);
+    });
+
+    test.each(["already_resolved", "thread_gone"])(
+      "does not return a thread that was %s before the factory tried",
+      (reason) => {
+        seedResolves();
+        resolve(0, "resolved", reason, FIRST);
+
+        expect(resolvedAt()).toEqual([new Map()]);
+      },
+    );
+
+    test.each(["failed", "skipped"])(
+      "does not return a thread whose resolve is %s",
+      (state) => {
+        seedResolves();
+        resolve(0, state, "rejected", FIRST);
+
+        expect(resolvedAt()).toEqual([new Map()]);
+      },
+    );
   });
 
   test("returns nothing for an item that is not reported", () => {

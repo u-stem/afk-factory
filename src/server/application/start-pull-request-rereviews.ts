@@ -175,6 +175,7 @@ export function createStartPullRequestRereviews(deps: {
           rootIds: target.rootIds,
           factoryIds,
           seen,
+          factoryResolvedAt: target.factoryResolvedAt,
         }),
       )
       .toSorted(

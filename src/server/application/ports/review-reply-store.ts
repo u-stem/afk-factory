@@ -17,6 +17,12 @@ export type ReplyTarget = {
   readonly reviewId: string;
   /** この PR にファクトリーが書いた、行のコメントの ID(どの投稿のものも含む)。返信が、この指摘のスレッドの下にあるかを見分ける。 */
   readonly rootIds: ReadonlySet<string>;
+  /**
+   * ファクトリーが、片づいたと判断して解決したスレッドの、解決した時刻。キーは、スレッドの最初のコメントの ID。
+   * ファクトリー自身の記録(`ReviewThreadResolveStore`)から読む。解決したのが、ファクトリーでも人でも、同じアカウントなので、GitHub の `resolvedBy` では見分けない。
+   * 返信が、解決した後に書かれたかを見分けるために使う(`isReplyCandidate`)。人が解決したスレッドは、含まない。
+   */
+  readonly factoryResolvedAt: ReadonlyMap<string, Date>;
   /** 続いている、`reply` の実行の数(`replyStreak`)。 */
   readonly streak: number;
 };

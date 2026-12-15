@@ -18,6 +18,7 @@ import {
   pullRequestReviewPosts,
   pullRequestReviewReplies,
   pullRequestReviews,
+  pullRequestReviewThreadResolves,
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
@@ -27,6 +28,7 @@ import { recordStatusChange } from "@/server/infrastructure/db/sqlite-work-item-
 // 値は domain が決める(`IssueDisposition`、`ReviewPostState`、`ReviewTrigger`、`StatusChangeReason`)。
 const ADDED = "added";
 const POSTED = "posted";
+const RESOLVED = "resolved";
 const COUNTED = "counted";
 const IGNORED = "ignored";
 const FACTORY_POSTED = "factory_posted";
@@ -123,10 +125,55 @@ export function createSqliteReviewReplyStore(
             .all()
             .map(({ id }) => id),
         );
+        // ファクトリーが解決したスレッド(理由がない解決)だけを持つ。解決済みだったスレッドと、消えたスレッドは、人が解決したものとして、含めない。
+        // 同じスレッドを、複数の再レビューが解決したときは、一番新しい時刻にする。
+        const factoryResolvedAt = new Map<string, Date>();
+        const resolves = db
+          .select({
+            nodeId: pullRequestReviewComments.githubNodeId,
+            at: pullRequestReviewThreadResolves.updatedAt,
+          })
+          .from(pullRequestReviewThreadResolves)
+          .innerJoin(
+            pullRequestReviews,
+            eq(pullRequestReviews.id, pullRequestReviewThreadResolves.reviewId),
+          )
+          .innerJoin(
+            pullRequestReviewPosts,
+            eq(
+              pullRequestReviewPosts.reviewId,
+              pullRequestReviewThreadResolves.previousReviewId,
+            ),
+          )
+          .innerJoin(
+            pullRequestReviewComments,
+            and(
+              eq(pullRequestReviewComments.postId, pullRequestReviewPosts.id),
+              eq(
+                pullRequestReviewComments.findingIndex,
+                pullRequestReviewThreadResolves.findingIndex,
+              ),
+            ),
+          )
+          .where(
+            and(
+              eq(pullRequestReviews.githubNodeId, item.pullRequestId),
+              eq(pullRequestReviewThreadResolves.state, RESOLVED),
+              isNull(pullRequestReviewThreadResolves.reason),
+            ),
+          )
+          .all();
+        for (const { nodeId, at } of resolves) {
+          const known = factoryResolvedAt.get(nodeId);
+          if (known === undefined || known.getTime() < at.getTime()) {
+            factoryResolvedAt.set(nodeId, at);
+          }
+        }
         targets.push({
           ...item,
           reviewId: latest.id,
           rootIds,
+          factoryResolvedAt,
           streak: replyStreak(triggers),
         });
       }

@@ -248,13 +248,17 @@ export function isReplyBurstOver(
  * - スレッドの最初のコメントが、ファクトリーがこの PR に書いた、行のコメントである(`rootIds`)
  * - 返信そのものが、ファクトリーが書いた行のコメントではない
  * - 送ったレビューのコメントである(下書きは、本人にしか見えない)
- * - スレッドが、解決済みでない
+ * - スレッドが、解決済みでない。ただし、ファクトリーが解決したスレッド(`factoryResolvedAt`)は、解決した後に書かれた返信を候補にする
  * - スレッドの最初のコメントより後に書かれた
+ *
+ * ファクトリーは、再レビューが片づいたと判断した指摘のスレッドを、解決する。その後に、人が返信しても、読まれずに埋もれないようにするため、解決した時刻より後の返信は数える。
+ * 解決した時刻までの返信は、再レビューが、解決の判断のときに読んでいるので、数えない。
+ * 人が解決したスレッドは、今までどおり、返信を数えない。
  *
  * 見た返信(`seen`)は、候補にしない。1つの返信が、2回、再レビューを始めないため。
  *
  * @param meta 返信の印。
- * @param scope `rootIds` はこの PR にファクトリーが書いた行のコメントの ID(どの投稿のものも含む)。`factoryIds` はこの PR にファクトリーが書いたレビューと行のコメントの ID。`seen` は見た返信の ID。
+ * @param scope `rootIds` はこの PR にファクトリーが書いた行のコメントの ID(どの投稿のものも含む)。`factoryIds` はこの PR にファクトリーが書いたレビューと行のコメントの ID。`seen` は見た返信の ID。`factoryResolvedAt` は、ファクトリーがスレッドを解決した時刻で、キーはスレッドの最初のコメントの ID。
  */
 export function isReplyCandidate(
   meta: ReplyMeta,
@@ -262,14 +266,18 @@ export function isReplyCandidate(
     readonly rootIds: ReadonlySet<string>;
     readonly factoryIds: ReadonlySet<string>;
     readonly seen: ReadonlySet<string>;
+    readonly factoryResolvedAt: ReadonlyMap<string, Date>;
   },
 ): boolean {
+  const resolvedAt = scope.factoryResolvedAt.get(meta.rootId);
   return (
     scope.rootIds.has(meta.rootId) &&
     !scope.factoryIds.has(meta.id) &&
     !scope.seen.has(meta.id) &&
     meta.state === "SUBMITTED" &&
-    !meta.resolved &&
+    (!meta.resolved ||
+      (resolvedAt !== undefined &&
+        meta.createdAt.getTime() > resolvedAt.getTime())) &&
     meta.createdAt.getTime() > meta.rootCreatedAt.getTime()
   );
 }

@@ -1,0 +1,105 @@
+import type { ThreadResolve } from "@/server/domain/github-reply";
+
+/** 解決を記録する、前の指摘1件。判断した再レビューと、前のレビューの報告の中での指摘の位置で決まる。 */
+export type ThreadResolveKey = {
+  /** 判断した再レビューの記録の ID。 */
+  readonly reviewId: string;
+  /** 前のレビューの報告の中での、指摘の位置。0 から数える。 */
+  readonly findingIndex: number;
+  /** 前のレビューの記録の ID。行を足すときに書く。 */
+  readonly previousReviewId: string;
+};
+
+/** 解決する対象の、前の指摘のスレッド1件。 */
+export type ReviewThreadResolveTarget = ThreadResolveKey & {
+  /** 前のレビューが書いた、この指摘の行のコメントの ID(GraphQL のノードの ID)。スレッドの最初のコメントである。 */
+  readonly commentNodeId: string;
+  /** PR の ID(GraphQL のノードの ID)。 */
+  readonly pullRequestId: string;
+  /** PR のあるリポジトリの、GitHub が返した正式な表記(`owner/name`)と番号。 */
+  readonly repository: string;
+  readonly number: number;
+  /** 再レビューを、あなたが送った時刻(送った状態になった時刻)。解決する期間は、ここから数える。 */
+  readonly sentAt: Date;
+  /** 人が「GitHub に投稿する」を頼んだ再レビューか。「レビューの投稿」が切れている間は、これだけを扱う。 */
+  readonly requested: boolean;
+  /** 解決の記録。まだ試していなければ null。 */
+  readonly resolve: ThreadResolve | null;
+};
+
+/**
+ * 再レビューが片づいたと判断した、前のレビューの指摘のスレッドを、解決した結果の記録の保存先。
+ *
+ * 記録は、解決を試して、結果が出たときに書く。結果が出るまでは、行を持たない。
+ * 解決は、重ねても何も変わらないので、結果を書く前にサーバーが止まっても、次の回に試し直してよい。
+ * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。ただし、対象の読み出し(`listTargets`)は、その行の対象だけを外す。
+ */
+export interface ReviewThreadResolveStore {
+  /**
+   * 解決を試す対象を返す。
+   *
+   * 次をすべて満たす指摘だけを返す。
+   * - 再レビューの報告が、前のレビューの結果を持ち、その結果が、片づいたと言っている(`settledPreviousFindings`)
+   * - 再レビューが、GitHub に送った状態(`posted`)である。未送信の下書きは、あなたが送ったと読み戻すまで、含めない
+   * - 前の指摘が、前のレビューの、行のコメントに結べている(`pull_request_review_comments.finding_index`)。前のレビューは、同じ PR のレビューである
+   * - 作業項目が消されておらず、PR のリポジトリが、生きているプロダクトに登録されている
+   * - 再レビューを送った時刻が、`sinceMs` 以降である
+   * - 解決の記録がないか、解決できなかった(`failed`)記録である。試し直してよいかは、呼ぶ側が決める(`canRetryResolve`)
+   *
+   * 並びは、再レビューを送った古い順にする。行に正しくない値があれば、その再レビューの対象だけを外す。
+   *
+   * @param sinceMs この時刻(UTC のミリ秒)以降に送った再レビューだけを返す。
+   * @param onInvalid 正しくない行のために外した再レビューの ID を受け取る関数。
+   */
+  listTargets(
+    sinceMs: number,
+    onInvalid: (reviewId: string) => void,
+  ): readonly ReviewThreadResolveTarget[];
+
+  /**
+   * スレッドを解決しないと決めた結果を書く。GitHub が PR を返さない(見つからない、権限がない)とき。
+   *
+   * 解決の記録がないか、解決できなかった(`failed`)記録のときだけ書く。ほかの記録は、書き換えない。
+   *
+   * @param key 前の指摘。
+   * @param reason 解決しなかった理由。
+   * @param at 今の時刻。
+   */
+  skipResolve(
+    key: ThreadResolveKey,
+    reason: "pull_request_unreadable",
+    at: Date,
+  ): void;
+
+  /**
+   * スレッドが解決済みになったことを書く。解決した、解決済みだった、スレッドが消えていた。
+   *
+   * 解決の記録がないか、解決できなかった(`failed`)記録のときだけ書く。ほかの記録は、書き換えない。
+   * ファクトリーが解決した(理由が null)記録の時刻は、そのスレッドの返信を数える境になる(`ReviewReplyStore.listTargets`)。
+   *
+   * @param key 前の指摘。
+   * @param reason 解決済みだった(`already_resolved`)か、スレッドが消えていた(`thread_gone`)なら、その理由。ファクトリーが解決したなら null。
+   * @param at 今の時刻。
+   */
+  completeResolve(
+    key: ThreadResolveKey,
+    reason: "already_resolved" | "thread_gone" | null,
+    at: Date,
+  ): void;
+
+  /**
+   * スレッドを解決できなかったことを書く。
+   *
+   * 回数は 1 足す。ただし、回数の上限に当たった(`rate_limited`)ときは、数えない。
+   * 解決の記録がないか、解決できなかった(`failed`)記録のときだけ書く。ほかの記録は、書き換えない。
+   *
+   * @param key 前の指摘。
+   * @param reason 失敗の種類。
+   * @param at 今の時刻。
+   */
+  failResolve(
+    key: ThreadResolveKey,
+    reason: "rejected" | "rate_limited" | "unknown_outcome",
+    at: Date,
+  ): void;
+}

@@ -310,6 +310,13 @@ describe("isReplyCandidate", () => {
     rootIds: new Set(["root-1"]),
     factoryIds: new Set(["root-1", "root-2"]),
     seen: new Set<string>(),
+    factoryResolvedAt: new Map<string, Date>(),
+  };
+  // ファクトリーが、REPLY_AT の後に、スレッドを解決した。
+  const RESOLVED_AT = new Date("2026-12-10T11:00:00.000Z");
+  const resolvedByFactory = {
+    ...scope,
+    factoryResolvedAt: new Map([["root-1", RESOLVED_AT]]),
   };
 
   test("accepts a submitted reply under a line comment that the factory wrote", () => {
@@ -340,5 +347,54 @@ describe("isReplyCandidate", () => {
 
   test("rejects a reply that is not after the first comment of the thread", () => {
     expect(isReplyCandidate(meta({ createdAt: ROOT_AT }), scope)).toBe(false);
+  });
+
+  test("rejects a reply written before the factory resolved the thread", () => {
+    expect(isReplyCandidate(meta({ resolved: true }), resolvedByFactory)).toBe(
+      false,
+    );
+  });
+
+  test("accepts a reply written after the factory resolved the thread", () => {
+    expect(
+      isReplyCandidate(
+        meta({
+          resolved: true,
+          createdAt: new Date(RESOLVED_AT.getTime() + 1),
+        }),
+        resolvedByFactory,
+      ),
+    ).toBe(true);
+  });
+
+  test("rejects a reply written at the moment the factory resolved the thread", () => {
+    expect(
+      isReplyCandidate(
+        meta({ resolved: true, createdAt: RESOLVED_AT }),
+        resolvedByFactory,
+      ),
+    ).toBe(false);
+  });
+
+  test("keeps the old rule for a thread that a person resolved", () => {
+    expect(
+      isReplyCandidate(
+        meta({
+          resolved: true,
+          rootId: "root-1",
+          createdAt: new Date(RESOLVED_AT.getTime() + 1),
+        }),
+        {
+          ...scope,
+          factoryResolvedAt: new Map([["root-2", RESOLVED_AT]]),
+        },
+      ),
+    ).toBe(false);
+  });
+
+  test("counts a reply in a thread that was opened again, as before", () => {
+    expect(isReplyCandidate(meta({ resolved: false }), resolvedByFactory)).toBe(
+      true,
+    );
   });
 });
