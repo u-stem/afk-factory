@@ -39,12 +39,31 @@ import {
 } from "@/client/features/work-items/lib/work-item-repository";
 import { isComposing } from "@/client/lib/keyboard";
 import type { TextPart } from "@/client/lib/text-parts";
+import { cn } from "@/client/lib/utils";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
+// 広い幅の2つの欄。左は書く幅を保ち、右は種別の選択欄が折り返さずに収まる幅にする。
+// 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
+// 右の欄は 24rem(384px)で、30px の余裕がある。字体が替わって文字が少し広がっても、折り返さない。
+// 欄の間は、詳細の画面の本文と右の欄の間(`Page` の `gap-x-10`)と揃える。
+// 行は、タイトル、説明(残りの高さ)、説明の下(エラーと確かめの結果)の3つ。
+const TWO_PANE =
+  "lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr_auto] lg:gap-x-10";
+const TITLE_AREA = "lg:col-start-1 lg:row-start-1";
+// 右の欄の最初の欄が持つ上の隙間(pt-6)を、負の余白で打ち消す。
+const SIDE_AREA = "lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:-mt-6";
+const DESCRIPTION_AREA =
+  "lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col";
+const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
+
 /**
- * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、原因の項目、説明と、それぞれの下のエラーを並べる。
+ * 作業項目の入力の欄の組。タイトル、プロダクト、リポジトリ、種別、パターン、原因の項目、説明と、それぞれの下のエラーを並べる。
  * 選べる種別は、リポジトリで決まる。原因のプロダクトとリポジトリを、結果の種別とその理由の文より上に置く。
+ * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明、右にそれ以外の欄を置く。
+ * 並びの順(Tab の順、エラーのある最初の欄へ移す順)は、どの幅でも、上の順のままにする。欄の置き場は、格子の置き場(`col-start`、`row-start`)で決め、並べ替えない。
+ * 種別が、説明の欄を使う前に決まっている必要があるため。選べる種別はリポジトリで決まり、説明の初めの文は、種別で替わる。
+ * 説明の欄がないとき(`questionLockedNote` があるとき)は、左の欄が空になるので、使う側が `twoPane` を false にして、狭い幅と同じ1列にする。
  * 原因の項目は、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
@@ -64,6 +83,7 @@ export function WorkItemFields({
   elements,
   tabs,
   session,
+  twoPane,
   products,
   productId,
   onProductChange,
@@ -89,6 +109,11 @@ export function WorkItemFields({
   elements: FormElements;
   tabs: DescriptionTabs;
   session: number;
+  /**
+   * 広い幅で、2つの欄に分けるか。枠(`FormDialog` の `wide`)と同じ値を渡す。
+   * 開いている間に変わると、枠と欄の並びが跳ぶので、使う側が、開き方ごとに値を固定する。
+   */
+  twoPane: boolean;
   products: readonly ProductOption[];
   productId: string | null;
   onProductChange: (productId: string | null) => void;
@@ -174,9 +199,16 @@ export function WorkItemFields({
   const showsCause =
     showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
 
+  // 広い幅の格子。左の列(タイトル、説明、説明の下)と、右の列(右の欄をまとめた1つの箱)に分ける。
+  // 右の箱は、3つの行にまたがる。行が足りなければ、説明の行(1fr)が伸びる。
+
   return (
-    <>
-      <div>
+    // 選択欄(プロダクト、リポジトリ)が、2つの欄の右の列でだけ幅いっぱいに広がるよう、印を付ける。
+    <div
+      className={cn("group/fields grid", twoPane && TWO_PANE)}
+      data-two-pane={twoPane || undefined}
+    >
+      <div className={cn(twoPane && TITLE_AREA)}>
         <div className="grid gap-2">
           <Label htmlFor={ids.title}>{FIELD_LABELS.title}</Label>
           <Input
@@ -217,12 +249,17 @@ export function WorkItemFields({
           id={ids.questionNote}
           message={questionLockedNote}
         />
-        {/* プロダクトの欄は、タイトルと同じ箱の中で出し入れする。 */}
-        {/* 枠の本文の欄の間の隙間(FormDialog の gap-6)は、箱が高さ 0 でも残り、箱を外した瞬間に詰まるため。 */}
+      </div>
+
+      {/* 右の欄。プロダクトから原因の項目までを、この1つの箱に入れ、並びの順を保つ。 */}
+      {/* 狭い幅では、各欄が持つ上の隙間(pt-6)で、タイトルの下に続く。広い幅では、最初の欄の上の隙間を打ち消し、タイトルの上端と揃える。 */}
+      <div className={cn(twoPane && SIDE_AREA)}>
+        {/* プロダクトの欄は、高さごと出し入れする。 */}
+        {/* 欄の間の隙間は、箱が高さ 0 でも残るので、隙間は動く箱の中に持たせる(下の pt-6)。 */}
         {/* 兄弟の FieldError と key が重ならないよう、前に "product-" を付ける。 */}
         {/* エラーでも出すのは、最後のプロダクトが別のタブで消されたときに、文の行き場をなくさないため。 */}
         <BelowFieldReveal key={`product-${session}`} show={showsProduct}>
-          {/* タイトルとの隙間は、動く箱の中に持たせる。ほかの欄の間(FormDialog の gap-6)と揃える。 */}
+          {/* 上の欄との隙間は、動く箱の中に持たせる。 */}
           <div className="pt-6">
             <div className="grid gap-2">
               <Label htmlFor={ids.product}>{FIELD_LABELS.productId}</Label>
@@ -284,133 +321,147 @@ export function WorkItemFields({
           id={ids.placementNote}
           message={placementNote}
         />
-      </div>
 
-      <div>
-        <div className="grid gap-2">
-          <span id={ids.kindLabel} className="text-sm leading-none font-medium">
-            種別
-          </span>
-          <KindPicker
-            key={session}
-            ref={(group) => {
-              elements.kind = group;
-            }}
-            value={values.kind}
-            onChange={onKindChange}
-            labelledBy={ids.kindLabel}
-            describedBy={kindDescribedBy}
-            invalid={errors.fields.kind !== undefined}
-            choices={kindChoices}
-          />
-        </div>
-        {/* 絞っている理由。読み上げでは、選択欄の説明として伝わる。 */}
-        <FieldNote
-          key={`kind-note-${session}`}
-          id={ids.kindNote}
-          parts={kindNote}
-        />
-        <FieldError
-          key={session}
-          id={ids.error("kind")}
-          message={errors.fields.kind}
-        />
-        {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
-        {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
-        <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
-          <div className="pt-6">
-            <div className="grid gap-2">
-              <span
-                id={ids.patternLabel}
-                className="text-sm leading-none font-medium"
-              >
-                {FIELD_LABELS.pattern}
-              </span>
-              <PatternPicker
-                ref={(group) => {
-                  elements.pattern = group;
-                }}
-                kind={values.kind}
-                value={values.pattern}
-                onChange={onPatternChange}
-                labelledBy={ids.patternLabel}
-                describedBy={patternDescribedBy}
-                invalid={errors.fields.pattern !== undefined}
-              />
-              {showsFlow && (
-                <PatternFlow
-                  kind={values.kind}
-                  pattern={shownPatternOf(values.kind, values.pattern)}
-                  id={ids.patternFlow}
-                />
-              )}
-            </div>
-            <FieldError
+        {/* 種別の欄は、いつも出る。上の隙間は、この箱が持つ。 */}
+        <div className="pt-6">
+          <div className="grid gap-2">
+            <span
+              id={ids.kindLabel}
+              className="text-sm leading-none font-medium"
+            >
+              種別
+            </span>
+            <KindPicker
               key={session}
-              id={ids.error("pattern")}
-              message={errors.fields.pattern}
+              ref={(group) => {
+                elements.kind = group;
+              }}
+              value={values.kind}
+              onChange={onKindChange}
+              labelledBy={ids.kindLabel}
+              describedBy={kindDescribedBy}
+              invalid={errors.fields.kind !== undefined}
+              choices={kindChoices}
             />
           </div>
-        </BelowFieldReveal>
-        {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
-        {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
-        <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
-          <div className="pt-6">
-            <div className="grid gap-2">
-              <Label htmlFor={ids.causedBy}>
-                {FIELD_LABELS.causedBy}
-                <span className="font-normal text-muted-foreground">任意</span>
-              </Label>
-              <CausePicker
-                ref={(trigger) => {
-                  elements.causedBy = trigger;
-                }}
-                id={ids.causedBy}
-                value={values.causedBy}
-                onChange={onCausedByChange}
-                selfId={causedByOwnerId}
-                errorId={describedBy("causedBy")}
-              />
-            </div>
-            <FieldError
-              key={session}
-              id={ids.error("causedBy")}
-              message={errors.fields.causedBy}
-            />
-          </div>
-        </BelowFieldReveal>
-      </div>
-
-      {!questionLocked && (
-        <div>
-          <DescriptionField
-            tabs={tabs}
-            session={session}
-            id={ids.description}
-            label={
-              <Label htmlFor={ids.description}>
-                {FIELD_LABELS.description}
-                <span className="font-normal text-muted-foreground">任意</span>
-              </Label>
-            }
-            value={values.description}
-            onChange={onDescriptionChange}
-            textareaRef={(textarea) => {
-              elements.description = textarea;
-            }}
-            invalid={errors.fields.description !== undefined}
-            describedBy={describedBy("description")}
-            placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
-            previewOf={previewOf}
+          {/* 絞っている理由。読み上げでは、選択欄の説明として伝わる。 */}
+          <FieldNote
+            key={`kind-note-${session}`}
+            id={ids.kindNote}
+            parts={kindNote}
           />
           <FieldError
             key={session}
-            id={ids.error("description")}
-            message={errors.fields.description}
+            id={ids.error("kind")}
+            message={errors.fields.kind}
           />
-          {afterDescription}
+          {/* パターンは、選べる種別のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
+          {/* 兄弟の FieldError と key が重ならないよう、前に "pattern-" を付ける。 */}
+          <BelowFieldReveal key={`pattern-${session}`} show={showsPattern}>
+            <div className="pt-6">
+              <div className="grid gap-2">
+                <span
+                  id={ids.patternLabel}
+                  className="text-sm leading-none font-medium"
+                >
+                  {FIELD_LABELS.pattern}
+                </span>
+                <PatternPicker
+                  ref={(group) => {
+                    elements.pattern = group;
+                  }}
+                  kind={values.kind}
+                  value={values.pattern}
+                  onChange={onPatternChange}
+                  labelledBy={ids.patternLabel}
+                  describedBy={patternDescribedBy}
+                  invalid={errors.fields.pattern !== undefined}
+                />
+                {showsFlow && (
+                  <PatternFlow
+                    kind={values.kind}
+                    pattern={shownPatternOf(values.kind, values.pattern)}
+                    id={ids.patternFlow}
+                  />
+                )}
+              </div>
+              <FieldError
+                key={session}
+                id={ids.error("pattern")}
+                message={errors.fields.pattern}
+              />
+            </div>
+          </BelowFieldReveal>
+          {/* 原因の項目は、種別が不具合のときだけ、種別の欄と同じ箱の中で出し入れする。隙間の扱いはプロダクトの欄と同じ。 */}
+          {/* 兄弟の FieldError と key が重ならないよう、前に "cause-" を付ける。 */}
+          <BelowFieldReveal key={`cause-${session}`} show={showsCause}>
+            <div className="pt-6">
+              <div className="grid gap-2">
+                <Label htmlFor={ids.causedBy}>
+                  {FIELD_LABELS.causedBy}
+                  <span className="font-normal text-muted-foreground">
+                    任意
+                  </span>
+                </Label>
+                <CausePicker
+                  ref={(trigger) => {
+                    elements.causedBy = trigger;
+                  }}
+                  id={ids.causedBy}
+                  value={values.causedBy}
+                  onChange={onCausedByChange}
+                  selfId={causedByOwnerId}
+                  errorId={describedBy("causedBy")}
+                />
+              </div>
+              <FieldError
+                key={session}
+                id={ids.error("causedBy")}
+                message={errors.fields.causedBy}
+              />
+            </div>
+          </BelowFieldReveal>
         </div>
+      </div>
+
+      {!questionLocked && (
+        <>
+          {/* 説明の欄は、広い幅で、左の列の残りの高さを使う。上の隙間は、この箱が持つ。 */}
+          <div className={cn("pt-6", DESCRIPTION_AREA)}>
+            <DescriptionField
+              tabs={tabs}
+              session={session}
+              id={ids.description}
+              label={
+                <Label htmlFor={ids.description}>
+                  {FIELD_LABELS.description}
+                  <span className="font-normal text-muted-foreground">
+                    任意
+                  </span>
+                </Label>
+              }
+              value={values.description}
+              onChange={onDescriptionChange}
+              textareaRef={(textarea) => {
+                elements.description = textarea;
+              }}
+              invalid={errors.fields.description !== undefined}
+              describedBy={describedBy("description")}
+              placeholder="背景、やってほしいこと、完了の条件など。Markdown で書けます。"
+              previewOf={previewOf}
+            />
+          </div>
+          {/* エラーと確かめの結果は、入力欄の行の外に置く。出ると、入力欄が下限の高さまで縮み、足りなければ本文がスクロールする。 */}
+          <div className={BELOW_DESCRIPTION_AREA}>
+            <FieldError
+              key={session}
+              id={ids.error("description")}
+              message={errors.fields.description}
+            />
+            {afterDescription}
+          </div>
+        </>
       )}
-    </>
+    </div>
   );
 }
