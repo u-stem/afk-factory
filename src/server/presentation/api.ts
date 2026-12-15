@@ -468,7 +468,7 @@ export function seriesFailureErrors(reason: SplitFailure): InvalidType[] {
 
 const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
 
-// 外す要求の本文。待機中か失敗の項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
+// 外す要求の本文。待機中、失敗、マージ後の CI 待ちの項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
 const removeRepositoryBody = z.object({
   confirmed: z.boolean().default(false),
 });

@@ -264,6 +264,19 @@ describe("createWatchMergedPullRequests", () => {
     ]);
   });
 
+  test("logs a fixed sentence with the repository only when a merge commit cannot be found", async () => {
+    const { watch, logs } = setUp({
+      merges: [merge("a")],
+      answers: { "acme/web": states() },
+    });
+
+    await watch();
+
+    expect(logs).toEqual([
+      "Could not find the merge commit of a pull request of acme/web",
+    ]);
+  });
+
   test("does not repeat the same log in the next round", async () => {
     const { watch, logs } = setUp({
       merges: [merge("a")],

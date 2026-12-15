@@ -40,7 +40,7 @@ function createLogOnce(log: (message: string) => void) {
  *   状態を読めなかったときは、次の回にまた読む。どのリポジトリでも起きる失敗(回数の上限など。`failsForAllRepositories`)は、CI の読み出しを止める。ほかの失敗は、次のリポジトリに進む。
  * - 外したリポジトリ: プロダクトから外したリポジトリの項目は、GitHub に問い合わせず、結果を決めずに完了にする。見張れなくなったものを、待たせ続けないため。
  *   外す前に失敗が決まっていた項目は、そのままにする。人が完了にする。
- * 読めなかったことのログは、固定の文と、リポジトリの名前だけを書く。同じ文は、続けては出さない。
+ * 読めなかったこと(リポジトリの読み出しの失敗と、引けなかったコミット)のログは、固定の文と、リポジトリの名前だけを書く。同じ文は、続けては出さない。
  * await の後と、保存先に書く前に、サーバーを止めたかを確かめる。
  * 例外は `onError` に渡し、その回を終える。GitHub と PR には、何も書かない。
  *
@@ -90,8 +90,13 @@ export function createWatchMergedPullRequests(deps: {
         }
         for (const merge of group) {
           const state = answer.value.get(merge.mergeCommitSha);
-          // 引けなかったコミットは、状態が分からないものとして、何も変えない。
-          if (state === undefined) continue;
+          // 引けなかったコミットは、状態が分からないものとして、何も変えない。黙って待たせないよう、ログには残す。
+          if (state === undefined) {
+            checkLogs.log(
+              `Could not find the merge commit of a pull request of ${repository}`,
+            );
+            continue;
+          }
           const result = judgePostMergeCi(state, merge.mergedAt, now);
           if (result === null) continue;
           if (deps.isStopped()) return;

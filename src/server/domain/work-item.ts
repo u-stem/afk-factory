@@ -289,6 +289,16 @@ export const FINISHED_WORK_ITEM_STATUSES = [
 export type FinishedWorkItemStatus =
   (typeof FINISHED_WORK_ITEM_STATUSES)[number];
 
+/**
+ * 元の Issue の変化を、知らせない状態。終わった状態に、マージ後の CI 待ちを足したもの。
+ *
+ * マージ後の CI 待ちの項目は、変更がもうマージされているので、Issue に後から付いたコメントは、この項目には効かない。
+ */
+export const ISSUE_CHANGES_IGNORED_STATUSES = [
+  ...FINISHED_WORK_ITEM_STATUSES,
+  "merge_checking",
+] as const satisfies readonly WorkItemStatus[];
+
 /** 終わっていない項目の状態。 */
 export type UnfinishedWorkItemStatus = Exclude<
   WorkItemStatus,

@@ -25,7 +25,7 @@ const TITLES = {
 // 詳細の知らせの帯の文。起きたことに、人がすることを添える。
 const BAND_TEXTS = {
   ci_failed:
-    "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。",
+    "マージの後の CI が失敗しました。GitHub で確かめて完了にしてください。CI を流し直しても自動では完了になりません。",
   ci_pending:
     "マージの後の CI が終わっていません。終われば自動で完了になります。待たずに完了にもできます。",
 } as const satisfies Record<PostMergeProblemText, string>;

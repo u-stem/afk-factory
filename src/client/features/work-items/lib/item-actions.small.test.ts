@@ -356,7 +356,7 @@ describe("confirmFailureOf", () => {
       }),
     ).toEqual({
       reload: true,
-      message: "調査の結果が確かめたものから変わっています。",
+      message: "確かめた結果から、今の結果が変わっています。",
     });
   });
 

@@ -1093,6 +1093,24 @@ describe("renderDetail", () => {
       );
     });
 
+    test("names the run that made the pull request even when a later run is the newest", () => {
+      const lines = show(
+        detail({
+          number: 16,
+          status: "merge_checking",
+          postMerge: "failed",
+          confirmRunId: MERGED_RUN.id,
+        }),
+        [{ ...MERGED_RUN, id: "run-fix", attempt: 3 }, MERGED_RUN],
+        [],
+        PLAIN,
+      );
+
+      expect(lines).toContain(
+        "            確かめたら: afkctl confirm 16 --run 2",
+      );
+    });
+
     test("does not tell how to finish an item that only waits for the CI", () => {
       const lines = show(
         detail({ number: 16, status: "merge_checking", postMerge: "waiting" }),

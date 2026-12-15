@@ -54,7 +54,7 @@ describe("pendingIssueChanges", () => {
     ).toBeNull();
   });
 
-  test.each(["done", "canceled"] as const)(
+  test.each(["done", "canceled", "merge_checking"] as const)(
     "gives nothing for a work item that is %s",
     (status) => {
       expect(pendingIssueChanges(status, BOTH)).toBeNull();

@@ -213,11 +213,13 @@ function attributes(
   // CI が失敗したか終わらないときは、人が確かめて完了にできるので、完了にするコマンドを添える。
   if (detail.postMerge !== null) {
     add(LABELS.postMerge, postMergeValue(detail.postMerge));
-    if (detail.confirmRunId !== null && run !== undefined) {
+    // 完了にする実行は、PR を作った実行である。修正の実行の後は、今の実行とは別になる。
+    const confirmRun = runs.find((item) => item.id === detail.confirmRunId);
+    if (confirmRun !== undefined) {
       pairs.push([
         { text: "" },
         {
-          text: `確かめたら: afkctl confirm ${detail.number} --run ${run.attempt}`,
+          text: `確かめたら: afkctl confirm ${detail.number} --run ${confirmRun.attempt}`,
           paint: style.dim,
         },
       ]);

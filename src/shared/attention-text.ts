@@ -46,7 +46,7 @@ export const ATTENTION_CONDITIONS = {
   investigation_reported: "調査の結果が出て確認待ちになったとき",
   review_reported: "レビューの結果が出て確認待ちになったとき",
   post_merge_problem:
-    "マージした PR で、マージの後の CI が失敗したか、マージが revert されたとき",
+    "マージした PR で、マージの後の CI が失敗したか、3 時間たっても終わらないとき",
   issue_changed:
     "足した項目の元の Issue で、本文が編集されたか、新しいコメントが付いたとき",
 } as const satisfies Record<AttentionEntry["kind"], string>;
