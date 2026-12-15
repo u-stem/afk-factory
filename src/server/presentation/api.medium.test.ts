@@ -63,6 +63,7 @@ import { createRecentFinishedRuns } from "@/server/application/recent-finished-r
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createRedoDesign } from "@/server/application/redo-design";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
 import { createRenameProduct } from "@/server/application/rename-product";
@@ -95,6 +96,7 @@ import {
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
@@ -588,6 +590,7 @@ beforeEach(() => {
       handoffs: createSqliteReviewHandoffStore(db),
       prePrReviews: createSqlitePrePrReviewRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
       settings: createSqliteFactorySettingsRepository(db, {
@@ -672,6 +675,8 @@ beforeEach(() => {
     uncancelWorkItem: createUncancelWorkItem({
       workItems: repository,
       runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -706,6 +711,18 @@ beforeEach(() => {
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
+      onMayStart: () => {},
+    }),
+    redoDesign: createRedoDesign({
+      workItems: repository,
+      runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
+      settings: settingsRepository,
+      git: HELD_GIT,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      ids: uuidV7IdGenerator,
       onMayStart: () => {},
     }),
     continueWorkItem: createContinueWorkItem({
@@ -2767,6 +2784,228 @@ describe("assembled design approval API", () => {
     await approve(id, shownDigest());
 
     expect((await resume(id)).status).toBe(204);
+  });
+});
+
+describe("assembled design redo API", () => {
+  const DESIGN = {
+    runId: HELD_RUN_ID,
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: ["src/list.ts"],
+    openQuestions: [],
+    costUsd: 0.5,
+    activeMs: 4000,
+    createdAt: new Date("2026-12-06T09:05:00.000Z"),
+  };
+
+  // 作業項目を足し、設計を書いた後の門で止めた実行を持つ一時停止にする。
+  async function addWaitingItem(): Promise<string> {
+    const id = await addItem();
+    const at = new Date("2026-12-06T09:00:00.000Z");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: HELD_RUN_ID,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+      pattern: "design_first",
+    });
+    createSqliteRunRepository(db).update(HELD_RUN_ID, {
+      startSha: "a".repeat(40),
+      phase: "designing",
+      result: "paused",
+      pauseReason: "design_review",
+      pausedAt: at,
+    });
+    createSqliteRunDesignRepository(db).record(DESIGN);
+    db.update(workItems)
+      .set({ status: "paused" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  function redo(id: string, body: unknown) {
+    return api.request(
+      `/api/work-items/${id}/runs/${HELD_RUN_ID}/design-redo`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+  }
+
+  const shownDigest = () =>
+    createSqliteRunDesignRepository(db).findByRun(HELD_RUN_ID)?.digest ?? "";
+
+  test("answers 200 and adds a run that redoes the design", async () => {
+    const id = await addWaitingItem();
+
+    const response = await redo(id, {
+      digest: shownDigest(),
+      note: "Keep the API",
+    });
+
+    expect([
+      response.status,
+      createSqliteRunRepository(db).listByWorkItem(id).length,
+    ]).toEqual([200, 2]);
+  });
+
+  test("lists the note with the new run and marks the old run as redone", async () => {
+    const id = await addWaitingItem();
+    await redo(id, { digest: shownDigest(), note: "Keep the API" });
+
+    expect(
+      z
+        .object({
+          items: z.array(
+            z.object({
+              result: z.string(),
+              designRedone: z.boolean(),
+              designRedo: z.object({ note: z.string() }).nullable(),
+            }),
+          ),
+        })
+        .parse(await get(`/api/work-items/${id}/runs`)).items,
+    ).toEqual([
+      {
+        result: "paused",
+        designRedone: false,
+        designRedo: { note: "Keep the API" },
+      },
+      { result: "canceled", designRedone: true, designRedo: null },
+    ]);
+  });
+
+  test("keeps the item paused", async () => {
+    const id = await addWaitingItem();
+
+    await redo(id, { digest: shownDigest(), note: "Keep the API" });
+
+    expect(await get(`/api/work-items/${id}`)).toMatchObject({
+      status: "paused",
+    });
+  });
+
+  test("answers 400 for a note of spaces only", async () => {
+    const id = await addWaitingItem();
+
+    const response = await redo(id, { digest: shownDigest(), note: " " });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "note", code: "required" }] },
+    ]);
+  });
+
+  test("answers 400 for a body with another field", async () => {
+    const id = await addWaitingItem();
+
+    expect(
+      (await redo(id, { digest: shownDigest(), note: "x", extra: 1 })).status,
+    ).toBe(400);
+  });
+
+  test("answers 409 for a digest that the screen did not show, and adds no run", async () => {
+    const id = await addWaitingItem();
+
+    const response = await redo(id, { digest: "e".repeat(64), note: "x" });
+
+    expect([
+      response.status,
+      createSqliteRunRepository(db).listByWorkItem(id).length,
+    ]).toEqual([409, 1]);
+  });
+
+  test("answers 409 with the reason and keeps the run at the gate when the limits are too low for another design", async () => {
+    const id = await addWaitingItem();
+    await api.request("/api/factory/settings", {
+      method: "PATCH",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ budgetUsd: 0.5 }),
+    });
+
+    const response = await redo(id, { digest: shownDigest(), note: "x" });
+
+    expect([
+      response.status,
+      await response.json(),
+      createSqliteRunRepository(db).findById(HELD_RUN_ID)?.result,
+    ]).toEqual([
+      409,
+      { error: "Conflict", reason: "design_unaffordable" },
+      "paused",
+    ]);
+  });
+
+  test("answers 404 for an item that does not exist", async () => {
+    await addWaitingItem();
+
+    const response = await api.request(
+      `/api/work-items/0192ce07-0000-7000-8000-000000000000/runs/${HELD_RUN_ID}/design-redo`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ digest: "e".repeat(64), note: "x" }),
+      },
+    );
+
+    expect(response.status).toBe(404);
+  });
+
+  test("answers 409 for the third redo in one flow", async () => {
+    const id = await addWaitingItem();
+    // 1回目と2回目のやり直し。そのたびに、止めた実行を、新しい実行で置き換える。
+    const runs = createSqliteRunRepository(db);
+    let gate = HELD_RUN_ID;
+    for (const n of [2, 3]) {
+      const response = await api.request(
+        `/api/work-items/${id}/runs/${gate}/design-redo`,
+        {
+          method: "POST",
+          headers: { ...HEADERS, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            digest:
+              createSqliteRunDesignRepository(db).findByRun(gate)?.digest ?? "",
+            note: `Round ${n}`,
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      const [next] = runs.listByWorkItem(id);
+      gate = next?.id ?? "";
+      runs.update(gate, {
+        result: "paused",
+        pauseReason: "design_review",
+        resumeRequestedAt: null,
+      });
+      createSqliteRunDesignRepository(db).record({
+        ...DESIGN,
+        runId: gate,
+        summary: `Design ${n}`,
+      });
+    }
+
+    const response = await api.request(
+      `/api/work-items/${id}/runs/${gate}/design-redo`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          digest:
+            createSqliteRunDesignRepository(db).findByRun(gate)?.digest ?? "",
+          note: "One more",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(409);
   });
 });
 

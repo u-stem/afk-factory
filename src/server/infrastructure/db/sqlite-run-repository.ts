@@ -20,6 +20,7 @@ import type {
   AnsweredRevision,
   InReviewRun,
   NewContinuationRun,
+  NewDesignRedoRun,
   NewRevisionRun,
   NewRun,
   RevisingRun,
@@ -326,6 +327,31 @@ export function newRunRow(run: NewRun | NewRevisionRun | NewContinuationRun) {
     activeMs: 0,
     costUsd: 0,
     pausedMs: 0,
+  };
+}
+
+/**
+ * 設計のやり直しで足す実行の行の値を返す。
+ *
+ * 設計の段階から始める、一時停止の実行である。「再開」を押した時刻を持つので、ファクトリーが、ほかの再開と同じに、枠が空いたら始める。
+ * 一時停止の理由は、設計のやり直し(`design_redo`)にする。人が再開を押した実行ではなく、始まるのを待っている実行だと、画面が言えるようにするため。
+ * 準備は、前の実行が終えているので、段階は設計から始め、数は 0 にする。
+ *
+ * @param run 実行を始めるときに決まる値。
+ * @param at やり直しを頼んだ時刻。止めた時刻と、「再開」を押した時刻になる。
+ */
+export function designRedoRunRow(run: NewDesignRedoRun, at: Date) {
+  return {
+    ...run,
+    phase: "designing",
+    fixCount: 0,
+    result: "paused",
+    activeMs: 0,
+    costUsd: 0,
+    pausedMs: 0,
+    pauseReason: "design_redo",
+    pausedAt: at,
+    resumeRequestedAt: at,
   };
 }
 

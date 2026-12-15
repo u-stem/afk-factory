@@ -15,6 +15,7 @@ import {
   audits,
   changeRequestEntries,
   changeRequests,
+  designRedos,
   githubComments,
   githubIssues,
   githubPosts,
@@ -1145,6 +1146,38 @@ describe("number", () => {
 
     expect(db.values(sql`SELECT run_id FROM run_designs`)).toEqual([
       ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the design redos of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      for (const suffix of ["first", "redo"]) {
+        createSqliteRunRepository(db).add({
+          extensionRepository: null,
+          extensionSha: null,
+          id: `run-${suffix}-of-${id}`,
+          workItemId: id,
+          attempt: suffix === "first" ? 1 : 2,
+          repository: "acme/web",
+          branch: "feature/afk-1",
+          startedAt: CREATED_AT,
+        });
+      }
+      db.insert(designRedos)
+        .values({
+          runId: `run-redo-of-${id}`,
+          previousRunId: `run-first-of-${id}`,
+          note: "Note",
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM design_redos`)).toEqual([
+      ["run-redo-of-alive"],
     ]);
   });
 

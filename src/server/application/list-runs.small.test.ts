@@ -76,6 +76,11 @@ const RUN: Run = {
   conflictHeadSha: null,
 };
 
+const NO_REDOS = {
+  listByWorkItem: () => new Map(),
+  countInFlow: () => 0,
+};
+
 const ITEM: WorkItem = {
   id: "item-1",
   source: "ui",
@@ -165,6 +170,7 @@ function listRuns(
     handoffs: { listByWorkItem: () => new Map() },
     prePrReviews: { listByWorkItem: () => new Map() },
     runDesigns: { listByWorkItem: () => new Map() },
+    designRedos: NO_REDOS,
     fixRereviews: { listByWorkItem: () => fixRereviews },
     findingFixes: { findingsOf: () => [] },
     fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
@@ -197,6 +203,7 @@ describe("createListRuns and the findings that were handed off", () => {
       },
       prePrReviews: { listByWorkItem: () => new Map() },
       runDesigns: { listByWorkItem: () => new Map() },
+      designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: {
         findingsOf: (runId) =>
@@ -307,6 +314,9 @@ describe("createListRuns", () => {
         fixRereview: null,
         prePrReviews: [],
         design: null,
+        designRedo: null,
+        designRedone: false,
+        designRedoable: false,
       },
     ]);
   });
@@ -327,6 +337,7 @@ describe("createListRuns", () => {
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
       runDesigns: { listByWorkItem: () => new Map() },
+      designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -921,6 +932,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => reviews },
       runDesigns: { listByWorkItem: () => new Map() },
+      designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -979,6 +991,7 @@ describe("createListRuns and the design", () => {
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
       runDesigns: { listByWorkItem: () => designs },
+      designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
@@ -993,5 +1006,139 @@ describe("createListRuns and the design", () => {
     expect(
       designsOf(new Map([["run-1", DESIGN]]))?.map((run) => run.design),
     ).toEqual([DESIGN, null]);
+  });
+});
+
+describe("createListRuns and the redo of the design", () => {
+  const AT = new Date("2026-12-06T09:00:00.000Z");
+  const GATE: Run = {
+    ...RUN,
+    id: "run-2",
+    result: "paused",
+    pauseReason: "design_review",
+    continuesRunId: "run-1",
+  };
+  const FIRST: Run = { ...RUN, id: "run-1", result: "canceled" };
+  const DESIGN_OF_GATE: RunDesign = {
+    runId: "run-2",
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: [],
+    openQuestions: [],
+    digest: "d".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    approvedAt: null,
+    approvedDigest: null,
+    createdAt: NOW,
+  };
+  const REDO = {
+    runId: "run-2",
+    previousRunId: "run-1",
+    note: "Keep the API",
+    createdAt: AT,
+  };
+
+  function listed(
+    options: {
+      redone?: number;
+      designs?: boolean;
+      approved?: boolean;
+      resumeRequested?: boolean;
+    } = {},
+  ) {
+    return createListRuns({
+      runs: {
+        listByWorkItem: () => [
+          options.resumeRequested === true
+            ? { ...GATE, resumeRequestedAt: AT }
+            : GATE,
+          FIRST,
+        ],
+        closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
+      },
+      changeRequests: { listStartedByWorkItem: () => [] },
+      posts: { listByWorkItem: () => [] },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
+      handoffs: { listByWorkItem: () => new Map() },
+      prePrReviews: { listByWorkItem: () => new Map() },
+      runDesigns: {
+        listByWorkItem: () =>
+          options.designs === false
+            ? new Map()
+            : new Map([
+                [
+                  "run-2",
+                  options.approved === true
+                    ? {
+                        ...DESIGN_OF_GATE,
+                        approvedAt: AT,
+                        approvedDigest: DESIGN_OF_GATE.digest,
+                      }
+                    : DESIGN_OF_GATE,
+                ],
+              ]),
+      },
+      designRedos: {
+        listByWorkItem: () => new Map([["run-2", REDO]]),
+        // 流れは、作業のフォルダを持つ実行 run-1 のものだけを数える。
+        countInFlow: (ownerRunId) =>
+          ownerRunId === "run-1" ? (options.redone ?? 1) : 0,
+      },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      findingFixes: { findingsOf: () => [] },
+      fixRereviewWaits: { reasonOf: () => undefined },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      inputRequests: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
+    })("item-1");
+  }
+
+  test("adds the note of the person to the run that redoes the design", () => {
+    expect(listed()?.map((run) => run.designRedo)).toEqual([
+      { note: "Keep the API" },
+      null,
+    ]);
+  });
+
+  test("marks the run that ended because of the redo", () => {
+    expect(listed()?.map((run) => run.designRedone)).toEqual([false, true]);
+  });
+
+  test("tells that another redo is possible below the limit", () => {
+    expect(listed({ redone: 1 })?.map((run) => run.designRedoable)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  test("tells that no redo is possible at the limit", () => {
+    expect(listed({ redone: 2 })?.map((run) => run.designRedoable)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  test("does not offer a redo for a design that a person approved", () => {
+    expect(
+      listed({ approved: true })?.map((run) => run.designRedoable),
+    ).toEqual([false, false]);
+  });
+
+  test("does not offer a redo for a run that already asks to resume", () => {
+    expect(
+      listed({ resumeRequested: true })?.map((run) => run.designRedoable),
+    ).toEqual([false, false]);
+  });
+
+  test("does not offer a redo for a run without a design", () => {
+    expect(
+      listed({ designs: false })?.map((run) => run.designRedoable),
+    ).toEqual([false, false]);
   });
 });

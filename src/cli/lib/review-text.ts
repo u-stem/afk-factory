@@ -66,6 +66,12 @@ export const RUN_TEXT: Readonly<
     kind: "shown",
     why: `The note that a person gave to continue a stop. ${SHOWN_BY_DESIGN}`,
   },
+  // 設計のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。入力待ちの補足と同じに、残す。MCP の入口は、どちらも返さない。
+  designRedo: {
+    kind: "shown",
+    why: `The note that a person gave to redo a design. ${SHOWN_BY_DESIGN}`,
+  },
+  designRedone: { kind: "shown", why: FACTORY },
   changeRequest: {
     kind: "withheld",
     why: "The body of a finding of the review result, and the answer that a fix run wrote to it. The requests that people wrote, and the answer that a fix run wrote to them, stay (docs/guide/safety.md).",
@@ -108,6 +114,7 @@ export const DESIGN_TEXT: Readonly<
   digest: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
   approvedAt: { kind: "shown", why: FACTORY },
+  redoable: { kind: "shown", why: FACTORY },
 };
 
 /** 作業項目の項目のうち、MCP の入口が返さないもの。 */

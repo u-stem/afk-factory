@@ -74,6 +74,7 @@ const OWN_STATUS_CHANGE_REASONS = [
   "push_approved",
   "design_written",
   "design_approved",
+  "design_redone",
   "input_given",
   "change_requested",
   "pr_updated",
@@ -99,6 +100,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * `push_approved` は、人が「承認して進める」を押したとき（状態は一時停止のまま変わらない）。
  * `design_written` は、設計を書いた後に、人が確かめる門で、一時停止にしたとき。
  * `design_approved` は、人が「この設計で進める」を押したとき（状態は一時停止のまま変わらない）。
+ * `design_redone` は、人が注文を添えて設計のやり直しを頼んだとき（状態は一時停止のまま変わらない）。前の実行を終え、やり直しの新しい実行を、再開を求めた一時停止として足す。
  * `input_given` は、人が補足を渡して、続きの実行を始めたとき(入力待ちから進行中へ)。進行中から入力待ちへ移るときは、失敗の種類を理由にする。
  * `change_requested` は、並んでいる修正依頼で、確認待ちから修正の実行を始めたとき。
  * `pr_updated` は、修正の実行が PR を更新して、確認待ちへ戻ったとき。

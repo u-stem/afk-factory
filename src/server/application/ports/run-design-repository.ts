@@ -29,4 +29,15 @@ export interface RunDesignRepository {
    * @returns 実行の ID ごとの設計。設計のない実行は持たない。
    */
   listByWorkItem(workItemId: string): ReadonlyMap<string, RunDesign>;
+  /**
+   * 1つの流れの、いちばん新しい設計を返す。
+   *
+   * 流れは、同じ作業のフォルダを使う実行の連なりである。設計のやり直しは、新しい実行で設計を書き直すので、流れには設計が複数ある。
+   * 実装は、いちばん新しい設計(人が承認した設計)に従う。入力待ちから続けた実行は、設計を書かず、この設計を引き継ぐ。
+   * いちばん新しい行が読み戻せなければ、古い設計には戻らず、ないものとして扱う(`findByRun` と同じ)。人が確かめていない設計に、黙って従わないため。
+   *
+   * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+   * @returns 設計。流れに設計がなければ undefined。
+   */
+  findLatestOfFlow(ownerRunId: string): RunDesign | undefined;
 }

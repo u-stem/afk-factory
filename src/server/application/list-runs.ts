@@ -5,6 +5,7 @@ import type {
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
+import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type {
   FixRereviewState,
@@ -32,7 +33,11 @@ import type {
   ChangeRequestEntry,
   NoCommitEnding,
 } from "@/server/domain/change-request";
-import type { RunDesign } from "@/server/domain/design";
+import {
+  designApproved,
+  mayRedoDesign,
+  type RunDesign,
+} from "@/server/domain/design";
 import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
@@ -44,6 +49,7 @@ import {
   REVIEW_DRAFT_WATCH_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
+import { workTreeOwnerId } from "@/server/domain/run";
 
 /**
  * 状況のタブに並べる実行。
@@ -111,6 +117,12 @@ export type ListedRun = Run & {
   readonly prePrReviews: readonly PrePrReview[];
   /** 設計の段階の設計。設計の段階を通らない実行と、設計を記録していない実行は null。 */
   readonly design: RunDesign | null;
+  /** 設計のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
+  readonly designRedo: { readonly note: string } | null;
+  /** 人が設計のやり直しを頼んで、終えた実行か。 */
+  readonly designRedone: boolean;
+  /** 人が、設計の確認で、もう1回やり直しを頼めるか。設計の門で止めた実行だけが持つ。上限(`DESIGN_REDO_LIMITS`)に達していれば false。 */
+  readonly designRedoable: boolean;
 };
 
 // 保存先の状態を、画面に出す形にする。待っているときは、「PR のレビュー」が入っているかと、待っている理由を添える。
@@ -123,6 +135,23 @@ function listedFixRereview(
   return state.kind === "pending"
     ? { kind: "pending", reviewOn, waiting: waiting ?? null }
     : state;
+}
+
+// 設計の確認で、人がもう1回やり直しを頼めるか。頼みを受ける側(`createRedoDesign`)と、同じ条件で決める。
+// 設計の門で止めた一時停止で、設計を持ち、人がまだ承認せず、「再開」も押していなくて、流れのやり直しが上限に達していないこと。
+function redoableOf(
+  run: Run,
+  design: RunDesign | undefined,
+  redoneInFlow: (ownerRunId: string) => number,
+): boolean {
+  return (
+    run.result === "paused" &&
+    run.pauseReason === "design_review" &&
+    run.resumeRequestedAt === null &&
+    design !== undefined &&
+    !designApproved(design) &&
+    mayRedoDesign(redoneInFlow(workTreeOwnerId(run)))
+  );
 }
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -141,6 +170,8 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
  * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
  * 設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、設計を出すため。
+ * 設計のやり直しは、足された実行に人の注文(`designRedo`)を、終えた実行に印(`designRedone`)を添える。画面が、回の見出しと注文を出すため。
+ * 設計の門で止めた実行には、もう1回やり直しを頼めるか(`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -163,6 +194,10 @@ export function createListRuns(deps: {
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
   readonly runDesigns: Pick<RunDesignRepository, "listByWorkItem">;
+  readonly designRedos: Pick<
+    DesignRedoRepository,
+    "listByWorkItem" | "countInFlow"
+  >;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
@@ -188,6 +223,10 @@ export function createListRuns(deps: {
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
     const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
     const designs = deps.runDesigns.listByWorkItem(workItemId);
+    const redos = deps.designRedos.listByWorkItem(workItemId);
+    const redoneRunIds = new Set(
+      [...redos.values()].map((redo) => redo.previousRunId),
+    );
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
@@ -210,6 +249,7 @@ export function createListRuns(deps: {
       const stopped = stoppedAt.get(run.id);
       const continued = continuedFrom.get(run.id);
       const reviewed = reviewPosts.get(run.id);
+      const redo = redos.get(run.id);
       return {
         ...run,
         prClosed: closed.has(run.id),
@@ -234,6 +274,11 @@ export function createListRuns(deps: {
         handoff: handoffs.get(run.id) ?? null,
         prePrReviews: prePrReviews.get(run.id) ?? [],
         design: designs.get(run.id) ?? null,
+        designRedo: redo === undefined ? null : { note: redo.note },
+        designRedone: redoneRunIds.has(run.id),
+        designRedoable: redoableOf(run, designs.get(run.id), (owner) =>
+          deps.designRedos.countInFlow(owner),
+        ),
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)

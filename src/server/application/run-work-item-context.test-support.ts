@@ -1,3 +1,4 @@
+import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
@@ -11,7 +12,11 @@ import type {
   RunContext,
   RunWorkItemDeps,
 } from "@/server/application/run-work-item-context";
-import type { NewRunDesign, RunDesign } from "@/server/domain/design";
+import type {
+  DesignRedo,
+  NewRunDesign,
+  RunDesign,
+} from "@/server/domain/design";
 import type { StageExtensions } from "@/server/domain/extension";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
@@ -134,15 +139,20 @@ export function createFakePrePrReviews(
  * @param initial はじめから持つ設計。
  * @returns 保存先。`rows` は、実行の ID ごとの設計を返す。
  */
-export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
-  RunDesignRepository,
-  "findByRun" | "record"
-> & {
+export function createFakeRunDesigns(
+  initial: readonly RunDesign[] = [],
+  flowOf: (runId: string) => string = (runId) => runId,
+): Pick<RunDesignRepository, "findByRun" | "findLatestOfFlow" | "record"> & {
   rows(): ReadonlyMap<string, RunDesign>;
 } {
   const stored = new Map(initial.map((design) => [design.runId, design]));
   return {
     findByRun: (runId) => stored.get(runId),
+    // 書いた順で、いちばん後の設計が新しい。流れは、`flowOf` が実行から決める(省くと、実行ごとに別の流れ)。
+    findLatestOfFlow: (ownerRunId) =>
+      [...stored.values()]
+        .filter((design) => flowOf(design.runId) === ownerRunId)
+        .at(-1),
     record: (design: NewRunDesign) => {
       if (stored.has(design.runId)) {
         throw new Error(`The run ${design.runId} already has a design`);
@@ -155,6 +165,25 @@ export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
       });
     },
     rows: () => stored,
+  };
+}
+
+/**
+ * 設計のやり直しの保存先の偽物。
+ *
+ * @param initial はじめから持つやり直し。
+ * @param flowOf 実行が属する流れ(作業のフォルダを持つ実行の ID)を決める関数。省くと、すべて `run-1` の流れ。
+ */
+export function createFakeDesignRedos(
+  initial: readonly DesignRedo[] = [],
+  flowOf: (runId: string) => string = () => "run-1",
+): Pick<DesignRedoRepository, "findByRun" | "listInFlow" | "countInFlow"> {
+  return {
+    findByRun: (runId) => initial.find((redo) => redo.runId === runId),
+    listInFlow: (ownerRunId) =>
+      initial.filter((redo) => flowOf(redo.runId) === ownerRunId),
+    countInFlow: (ownerRunId) =>
+      initial.filter((redo) => flowOf(redo.runId) === ownerRunId).length,
   };
 }
 
@@ -270,6 +299,7 @@ export function fakeContext(
       runSessions: createFakeRunSessions(),
       prePrReviews: createFakePrePrReviews(),
       runDesigns: createFakeRunDesigns(),
+      designRedos: createFakeDesignRedos(),
       workItems: {
         findById: unused,
         setStatus: unused,

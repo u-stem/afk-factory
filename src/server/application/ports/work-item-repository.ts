@@ -1,6 +1,7 @@
 import type { RunCleanup } from "@/server/application/ports/run-cleanup-repository";
 import type {
   NewContinuationRun,
+  NewDesignRedoRun,
   NewRevisionRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
@@ -260,6 +261,28 @@ export interface WorkItemRepository {
   startContinuation(input: {
     readonly requestId: string;
     readonly run: NewContinuationRun;
+    readonly change: StatusChange;
+  }): boolean;
+
+  /**
+   * 人が設計のやり直しを頼む。次の4つを、1つのトランザクションで書く。
+   *
+   * - 設計の門で止めた実行(`previousRunId`)を、中止で終える(止めた時刻は残し、一時停止の理由と「再開」の要求は消す)
+   * - やり直しの新しい実行の行を足す。設計の段階から始める一時停止の実行で、「再開」を押した時刻を持つ。ファクトリーが、ほかの再開と同じに、枠が空いたら始める
+   * - 設計のやり直しの行を足す(新しい実行、前の実行、注文)
+   * - 状態の履歴に1行足す(状態は一時停止のまま)
+   *
+   * 作業項目が一時停止で、前の実行が、理由 `design_review` で止まった一時停止で、「再開」を求めていないときだけ書く。
+   * 履歴の `runId` には、新しい実行の ID を渡す。
+   * 前の実行の設計がどの指紋か、やり直しの上限に達していないかは、呼ぶ側が確かめる。
+   *
+   * @param input `previousRunId` は前の実行の ID。`run` は足す実行。`note` は人の注文。`change` は履歴の1行。新しい実行の「再開」を押した時刻と一時停止の時刻は、`change.at` になる。
+   * @returns 書いたら true。項目が一時停止でないか、前の実行が止めた状態でなければ、何も書かずに false。
+   */
+  redoDesign(input: {
+    readonly previousRunId: string;
+    readonly run: NewDesignRedoRun;
+    readonly note: string;
     readonly change: StatusChange;
   }): boolean;
 

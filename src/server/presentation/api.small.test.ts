@@ -109,6 +109,9 @@ const LISTED_RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  designRedo: null,
+  designRedone: false,
+  designRedoable: false,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
@@ -417,6 +420,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
     approvePush: async () => ({ ok: true }),
     approveDesign: async () => ({ ok: true }),
+    redoDesign: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     requestChanges: () => ({ ok: true }),
     requestConflictResolution: () => ({ ok: true }),
@@ -5077,6 +5081,8 @@ describe("GET /api/work-items/:id/runs", () => {
             noCommitEnding: null,
             inputRequest: null,
             continuesInputRequest: null,
+            designRedo: null,
+            designRedone: false,
             originRunId: null,
             changeRequest: null,
           },
@@ -7231,6 +7237,77 @@ describe("POST /api/work-items/:id/runs/:runId/design-approval", () => {
     ["an empty digest", JSON.stringify({ digest: "" })],
     ["a digest that is not a SHA-256", JSON.stringify({ digest: "main" })],
     ["a digest in capitals", JSON.stringify({ digest: "D".repeat(64) })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("POST /api/work-items/:id/runs/:runId/design-redo", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/design-redo`;
+  const DIGEST = "d".repeat(64);
+  const BODY = JSON.stringify({ digest: DIGEST, note: "Keep the API" });
+
+  test("passes the digest and the note to the use case", async () => {
+    const calls: Parameters<ApiUseCases["redoDesign"]>[] = [];
+    const useCases = fakeUseCases({
+      redoDesign: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([
+      [ID, RUN_ID, { digest: DIGEST, note: "Keep the API" }],
+    ]);
+  });
+
+  test("returns 404 for an item that is gone", async () => {
+    const useCases = fakeUseCases({
+      redoDesign: async () => ({ ok: false, reason: "not_found" }),
+    });
+
+    expect((await send(useCases, PATH, post(BODY))).status).toBe(404);
+  });
+
+  test.each(["conflict", "worktree_missing", "design_unaffordable"] as const)(
+    "returns 409 with the reason %s",
+    async (reason) => {
+      const useCases = fakeUseCases({
+        redoDesign: async () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post(BODY))).toEqual({
+        status: 409,
+        body: { error: "Conflict", reason },
+      });
+    },
+  );
+
+  test("returns 400 with the errors of the note", async () => {
+    const useCases = fakeUseCases({
+      redoDesign: async () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "required" }],
+      }),
+    });
+
+    expect(await send(useCases, PATH, post(BODY))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "note", code: "required" }] },
+    });
+  });
+
+  test.each([
+    ["no note", JSON.stringify({ digest: DIGEST })],
+    ["no digest", JSON.stringify({ note: "x" })],
+    ["an extra field", JSON.stringify({ digest: DIGEST, note: "x", force: 1 })],
+    [
+      "a digest that is not a SHA-256",
+      JSON.stringify({ digest: "main", note: "x" }),
+    ],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });

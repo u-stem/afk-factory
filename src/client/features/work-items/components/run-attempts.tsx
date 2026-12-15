@@ -32,6 +32,7 @@ import {
   attemptPullRequestOf,
   attemptRereviewLimitNote,
   continuationNoteOf,
+  designRedoNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
   isNewestRun,
@@ -58,6 +59,7 @@ import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { ReplyPost } from "@/shared/api-types";
 import { formatDateTime } from "@/shared/date-format";
+import { DESIGN_REDO_MARK, DESIGN_REDO_NOTE_LABEL } from "@/shared/design-text";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import {
   REPLY_POST_LINK_LABEL,
@@ -399,9 +401,10 @@ function RequestContent({
   );
 }
 
-// 入力を受けて続けた回に、人が渡した補足を、そのままの文字で出す。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
+// 入力を受けて続けた回に、人が渡した補足を、そのままの文字で出す。設計をやり直した回の、人が添えた注文も同じ。行の区切りを残し、Markdown や HTML としては読まない(信頼しないデータ)。
 // 見た目は、修正の実行が頼まれたこと(`RequestContent`)と同じ控えめな箱にする。
-function ContinuationNote({ note }: { note: string }) {
+// 設計をやり直した回にも、人が添えた注文を、同じ箱で出す。見出しだけが違う。
+function HumanNote({ heading, note }: { heading: string; note: string }) {
   const labelId = useId();
   return (
     <div
@@ -410,7 +413,7 @@ function ContinuationNote({ note }: { note: string }) {
       className="rounded-lg border border-border bg-muted/40 px-3 py-2.5"
     >
       <p id={labelId} className="text-xs text-muted-foreground">
-        {INPUT_REQUEST_TEXTS.noteHeading}
+        {heading}
       </p>
       <p className="mt-1 text-[13px] leading-relaxed text-pretty whitespace-pre-wrap">
         <Phrases text={note} />
@@ -642,6 +645,7 @@ function Attempt({
   const failure = attemptFailureOf(run, newest, itemStatus);
   const expandable = isAttemptExpandable(run, itemKind);
   const continuationNote = continuationNoteOf(run);
+  const redoNote = designRedoNoteOf(run);
   const reportNote = attemptReportNote(
     { kind: itemKind, status: itemStatus, rereviewPending },
     runs,
@@ -689,9 +693,11 @@ function Attempt({
             revisionMark={
               isRevisionRun(run)
                 ? revisionMarkOf(run)
-                : run.continuesInputRequest === null
-                  ? undefined
-                  : CONTINUATION_MARK
+                : run.continuesInputRequest !== null
+                  ? CONTINUATION_MARK
+                  : run.designRedo === null
+                    ? undefined
+                    : DESIGN_REDO_MARK
             }
             result={runResultLabelOf(run)}
           />
@@ -722,7 +728,16 @@ function Attempt({
           {/* 入力を受けて続けた回は、人が渡した補足を、段階の並びの上に出す。 */}
           {continuationNote !== undefined && (
             <div className="pb-3">
-              <ContinuationNote note={continuationNote} />
+              <HumanNote
+                heading={INPUT_REQUEST_TEXTS.noteHeading}
+                note={continuationNote}
+              />
+            </div>
+          )}
+          {/* 設計をやり直した回は、人が添えた注文を、段階の並びの上に出す。 */}
+          {redoNote !== undefined && (
+            <div className="pb-3">
+              <HumanNote heading={DESIGN_REDO_NOTE_LABEL} note={redoNote} />
             </div>
           )}
           <RunProgress
@@ -775,13 +790,16 @@ function Attempt({
               </BodyPart>
             )}
             {/* 修正の実行を中止すると、項目は確認待ちに戻る。やり直す操作はないので、最初から進める文は出さない。 */}
-            {run.result === "canceled" && !isRevisionRun(run) && (
-              <BodyPart key="canceled">
-                <p className="text-[13px] text-pretty text-muted-foreground">
-                  <Phrases text="やり直すと新しい回として最初から進めます。" />
-                </p>
-              </BodyPart>
-            )}
+            {/* 設計のやり直しで終えた回は、次の回が設計を書き直しているので、この文は出さない。 */}
+            {run.result === "canceled" &&
+              !isRevisionRun(run) &&
+              !run.designRedone && (
+                <BodyPart key="canceled">
+                  <p className="text-[13px] text-pretty text-muted-foreground">
+                    <Phrases text="やり直すと新しい回として最初から進めます。" />
+                  </p>
+                </BodyPart>
+              )}
           </AnimatePresence>
         </AttemptBody>
       </div>

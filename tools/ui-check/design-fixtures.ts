@@ -16,6 +16,17 @@ export const DESIGN_FIRST_TITLE = "注文の履歴を、CSV で書き出せる�
 export const DESIGN_GATE_TITLE =
   "注文の件数を、期間ごとに数えて見られるようにする";
 
+/**
+ * 設計をやり直した見本の項目(`STORE_WORK_ITEMS.designRedone`)の題。
+ * この項目は、最初の設計を、人が注文を添えて書き直させ、書き直した設計が、設計の確認の節に出る。
+ */
+export const DESIGN_REDONE_TITLE =
+  "注文の履歴を、お客さんの名前で絞り込めるようにする";
+
+/** 見本の項目に、人が添える注文。画面の回に、人が書いた文として出る。 */
+export const DESIGN_REDO_NOTE =
+  "名前の絞り込みは、画面の側だけで足したい。サーバーの入口は変えないでほしい。\n一覧の読み込みは、今のままにする。";
+
 // 形は src/server/infrastructure/design-format.ts の入力と同じ。
 const DESIGN_OUTPUT = {
   summary:
@@ -54,4 +65,35 @@ const DESIGN_OUTPUT = {
  */
 export function designOutput() {
   return DESIGN_OUTPUT;
+}
+
+// 書き直した設計。人の注文に沿って、サーバーの入口を変えず、画面の側だけで絞り込む形にしてある。
+const REDONE_DESIGN_OUTPUT = {
+  summary:
+    "注文の履歴の画面に、お客さんの名前で絞り込む入力欄を足す。絞り込みは、読み込み済みの一覧に対して、画面の側だけで行う。",
+  approach: [
+    "サーバーの入口は変えない。一覧の読み込みも、今のままにする。",
+    "",
+    "- 画面: 履歴の見出しの下に、名前の入力欄を置く",
+    "- 絞り込み: 読み込み済みの注文を、名前に入力の文字を含むものだけに絞る",
+    "- 大文字と小文字は区別せず、前後の空白は除く",
+    "",
+    "```ts",
+    "// 入力の文字を含む名前の注文だけを残す。",
+    "const shown = orders.filter((order) => order.name.toLowerCase().includes(query));",
+    "```",
+    "",
+    "テストは、絞り込みの関数を、空の入力、一致なし、大文字と小文字の違いで確かめる。",
+  ].join("\n"),
+  files: ["src/pages/order-history.tsx", "src/orders/filter-by-name.ts"],
+  openQuestions: [],
+} as const;
+
+/**
+ * 偽の claude が、設計のやり直しを頼まれたときの答え。
+ *
+ * @returns 要約、方針、変えるファイル2件の設計。決まっていない点はない。
+ */
+export function redoneDesignOutput() {
+  return REDONE_DESIGN_OUTPUT;
 }

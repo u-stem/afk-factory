@@ -389,6 +389,27 @@ export const runDesigns = sqliteTable("run_designs", {
   approvedDigest: text("approved_digest"),
 });
 
+// 設計のやり直し。人が、設計の確認で、注文を添えて設計を書き直させたことを残す。
+// 設計は実行ごとに1件で書き換えないので、やり直しは新しい実行を足す。この表の行は、その新しい実行を指す。
+// 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const designRedos = sqliteTable("design_redos", {
+  // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+  // 主キーなので、外部キーの子の列の索引を兼ねる。
+  runId: text("run_id")
+    .primaryKey()
+    .references(() => runs.id),
+  // やり直しを頼まれて終えた、前の実行。その設計が、やり直しの対象である。
+  // 一意の索引が、外部キーの子の列の索引を兼ねる。1つの実行の設計は、1回だけやり直される。
+  previousRunId: text("previous_run_id")
+    .notNull()
+    .unique()
+    .references(() => runs.id),
+  // 人が添えた注文。前後の空白を除いた、1文字以上の文。人が書いた文で、エージェントへの頼みにも、人の指示として渡す。
+  note: text("note").notNull(),
+  // 頼んだ時刻。UTC のミリ秒。
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 // 作業項目の状態の移り変わりの履歴。状態を移すたびに、状態と同じトランザクションで1行足す。
 // 作業項目の状態の列は、今の値の写しとして残す。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。

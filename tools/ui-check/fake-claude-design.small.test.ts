@@ -3,9 +3,15 @@ import { describe, expect, test } from "bun:test";
 import { designPrompt } from "@/server/application/run-work-item-design-prompts";
 import { DESIGN_FORMAT } from "@/server/infrastructure/design-format";
 
-import { DESIGN_FIRST_TITLE, designOutput } from "./design-fixtures";
+import {
+  DESIGN_FIRST_TITLE,
+  DESIGN_REDO_NOTE,
+  designOutput,
+  redoneDesignOutput,
+} from "./design-fixtures";
 import {
   isDesignPrompt,
+  isDesignRedoPrompt,
   isDesignSchema,
   isReviewReportSchema,
   nextSession,
@@ -89,5 +95,64 @@ describe("nextSession for a design", () => {
 
   test("reads the title of the item from the prompt of the design", () => {
     expect(workItemTitle(PROMPT)).toBe(DESIGN_FIRST_TITLE);
+  });
+});
+
+describe("isDesignRedoPrompt", () => {
+  const REDO_PROMPT = designPrompt(
+    { title: DESIGN_FIRST_TITLE, description: "期間を選ぶ。" },
+    () => "n1",
+    { previous: designOutput(), notes: [DESIGN_REDO_NOTE] },
+  );
+
+  test("takes the prompt that the server sends to redo a design", () => {
+    expect(isDesignRedoPrompt(REDO_PROMPT)).toBe(true);
+  });
+
+  test("leaves the prompt of a first design", () => {
+    expect(isDesignRedoPrompt(PROMPT)).toBe(false);
+  });
+
+  test("is a prompt of a design too", () => {
+    expect(isDesignPrompt(REDO_PROMPT)).toBe(true);
+  });
+
+  test("is remembered by the session", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: REDO_PROMPT,
+      }).designRedo,
+    ).toBe(true);
+  });
+
+  test("is not remembered for a first design", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: PROMPT,
+      }).designRedo,
+    ).toBeUndefined();
+  });
+
+  test("is kept by the session for the answer", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "t", design: true, designRedo: true },
+        { resume: "s", jsonSchema: "{}", prompt: "Answer." },
+      ).designRedo,
+    ).toBe(true);
+  });
+});
+
+describe("redoneDesignOutput", () => {
+  test("is a design that the server reads, without a point that is not decided", () => {
+    const design = DESIGN_FORMAT.parse(redoneDesignOutput());
+
+    expect([design?.files.length, design?.openQuestions.length]).toEqual([
+      2, 0,
+    ]);
   });
 });

@@ -14,6 +14,7 @@ import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   DESIGN_APPROVE_LABEL,
+  DESIGN_REDO_LABEL,
   DESIGN_REVIEW_HEADING,
 } from "@/shared/design-text";
 
@@ -24,17 +25,21 @@ import {
  * 「この設計で進める」は、設計を読んでから押す順にするため、節の最後に置く。送るのは、画面が見せている設計の指紋である。
  * 押すと、承認して再開を求める。節は、読み直しで消え、回の「設計」の行に、承認した時刻が出る。
  * 決まっていない点があるときは、ボタンの上に、承認が設計の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
- * 設計を退けるときは、作業項目を中止する。ボタンは、承認の1つだけを置く。
+ * 直してほしい点があるときは、承認の隣の「設計をやり直す」で、注文を添えて、設計を書き直させる(`DesignRedoDialog`)。
+ * このボタンは、やり直しの上限に達していれば(`design.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
+ * 設計を退けるときは、作業項目を中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その設計(`designGateOf`)。
+ * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その設計(`designGateOf`)。`onRedo` は、「設計をやり直す」を押したときに、ダイアログを開く関数。
  */
 export function DesignReviewSection({
   itemId,
   gate,
+  onRedo,
 }: {
   itemId: string;
   gate: DesignGate<{ readonly id: string }>;
+  onRedo: () => void;
 }) {
   const headingId = useId();
   const present = useIsPresent();
@@ -65,18 +70,39 @@ export function DesignReviewSection({
         {effect === undefined ? null : (
           <p className="mb-3 text-sm text-muted-foreground">{effect}</p>
         )}
-        <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
-          <m.button
-            type="button"
-            onClick={approval.approve}
-            aria-busy={approval.approving || undefined}
-            {...tapMotion(reduceMotion)}
-          >
-            <PendingLabel pending={approval.pending} pendingText="承認中">
-              {DESIGN_APPROVE_LABEL}
-            </PendingLabel>
-          </m.button>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild className={cn("relative", MOTION_BUTTON_TRANSITION)}>
+            <m.button
+              type="button"
+              onClick={approval.approve}
+              aria-busy={approval.approving || undefined}
+              {...tapMotion(reduceMotion)}
+            >
+              <PendingLabel pending={approval.pending} pendingText="承認中">
+                {DESIGN_APPROVE_LABEL}
+              </PendingLabel>
+            </m.button>
+          </Button>
+          {design.redoable && (
+            <Button
+              asChild
+              variant="outline"
+              className={cn("relative", MOTION_BUTTON_TRANSITION)}
+            >
+              <m.button
+                type="button"
+                // 承認を送っている間は、やり直しを開かない。承認の結果で節が消えるため。
+                aria-disabled={approval.approving || undefined}
+                onClick={() => {
+                  if (!approval.approving) onRedo();
+                }}
+                {...tapMotion(reduceMotion)}
+              >
+                {DESIGN_REDO_LABEL}
+              </m.button>
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   );

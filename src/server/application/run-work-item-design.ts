@@ -8,11 +8,13 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   designPrompt,
+  type DesignRedoMaterial,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
 import { designApproved, designCap } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
+import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
 // 設計のセッションの役割。
@@ -62,9 +64,44 @@ export function assertDesignAffordable(flow: {
 }
 
 /**
+ * 実行が、入力待ちから続けた実行かを答える。
+ *
+ * 設計のやり直しで足した実行も、連なりの最初の実行の作業のフォルダを使う(`isContinuation`)が、入力待ちの続きではない。
+ * 自分で設計を書き、その設計で実装する。入力待ちの止まりも、持たない。
+ *
+ * @param context 実行。
+ */
+export function continuesInput(
+  context: Pick<RunContext, "run" | "deps">,
+): boolean {
+  return (
+    isContinuation(context.run) &&
+    context.deps.designRedos.findByRun(context.run.id) === undefined
+  );
+}
+
+// 設計のやり直しで足した実行が、設計を書き直すための材料。前の設計と、人の注文。やり直しの実行でなければ undefined。
+// 前の設計が読み戻せなければ、書き直す元がないので、設計の段階の失敗(`no_design`)にする。
+function redoMaterialOf(context: RunContext): DesignRedoMaterial | undefined {
+  const { deps, run } = context;
+  const redo = deps.designRedos.findByRun(run.id);
+  if (redo === undefined) return undefined;
+  const previous = deps.runDesigns.findByRun(redo.previousRunId);
+  if (previous === undefined) {
+    throw new RunFailure("no_design", "the design to redo is gone");
+  }
+  // この流れで、この実行までに頼んだ注文を、古い順に渡す。最後が、この実行の注文である。
+  const flow = deps.designRedos.listInFlow(workTreeOwnerId(run));
+  const upTo = flow.findIndex((item) => item.runId === run.id);
+  const notes = flow.slice(0, upTo + 1).map((item) => item.note);
+  return { previous, notes };
+}
+
+/**
  * 実装の前に、設計の段階が、読む道具だけの新しいセッションで設計を書かせ、実行に記録する。
  *
- * 設計のパターン(`design_first`)の、新しく着手した実行(修正の実行と、入力待ちから続けた実行を除く)だけが通る。
+ * 設計のパターン(`design_first`)の、新しく着手した実行と、設計のやり直しで足した実行(修正の実行と、入力待ちから続けた実行を除く)だけが通る。
+ * 設計のやり直しで足した実行は、前の設計と人の注文を渡して、設計を書き直させる。
  * 実行の段階を設計(`designing`)にして、リポジトリと作業項目のタイトルと説明を読ませる。
  * 続けて、決まった形の設計を書かせる。形に沿わなければ、1回だけ頼み直す。
  * 書けた設計は、内容の指紋を付けて、実行ごとに1件記録する。費用と時間は、設計の役割の合計である。
@@ -89,6 +126,7 @@ export async function designBeforeImplementing(
   if (deps.runDesigns.findByRun(run.id) !== undefined) return;
   setPhase(context, "designing");
   context.stop.check();
+  const redo = redoMaterialOf(context);
   // 上限は、設計の役割の合計に掛ける。中断した前の起動の分を含むので、再開のたびに、新しい上限にはならない。
   const cap = designCap({
     spent: roleUsageOf(context, ROLE),
@@ -112,7 +150,7 @@ export async function designBeforeImplementing(
       }
     },
   });
-  await session.read(designPrompt(item, () => deps.ids.generate()));
+  await session.read(designPrompt(item, () => deps.ids.generate(), redo));
   for (const retry of [false, true]) {
     const answered = await session.answer(
       designReportPrompt(retry),

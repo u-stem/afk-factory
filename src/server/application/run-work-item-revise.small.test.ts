@@ -30,6 +30,7 @@ import type { StatusChange } from "@/server/application/ports/work-item-reposito
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
+  createFakeRunDesigns,
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -41,6 +42,7 @@ import {
   PR_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
 import type { TreeChange } from "@/server/domain/ci-files";
+import type { RunDesign } from "@/server/domain/design";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -338,6 +340,10 @@ type Options = {
   itemKind?: WorkItemKind;
   /** この作業項目の、これより前の実行。新しい順。省くと、なし。 */
   earlierRuns?: readonly Run[];
+  /** はじめから持つ、実行ごとの設計。省くと、なし。 */
+  designs?: readonly RunDesign[];
+  /** PR を作った実行の流れで、頼んだ設計のやり直しの数。省くと、0。 */
+  redone?: number;
   /**
    * 検証のたびに、衝突の印が残るファイルとして返すパスの並び。尽きたら最後の並びを返し続ける。
    * 省くと、印は残っていない。Error なら、git が失敗する。
@@ -650,6 +656,12 @@ function setUp(options: Options = {}) {
   };
   const deps = {
     ...base,
+    runDesigns: createFakeRunDesigns(options.designs),
+    designRedos: {
+      findByRun: () => undefined,
+      listInFlow: () => [],
+      countInFlow: () => options.redone ?? 0,
+    },
     issues: { findByWorkItem: () => options.issue },
     settings: {
       get: () => ({
@@ -5096,6 +5108,56 @@ describe("publishing a conflict resolution", () => {
     await world.start();
 
     expect(world.changes[0]?.[2].run).not.toHaveProperty("changeSummary");
+  });
+
+  describe("the line of the design in the record", () => {
+    const APPROVED: RunDesign = {
+      runId: "run-1",
+      summary: "Add a search box",
+      approach: "Filter the posts by title.",
+      files: [],
+      openQuestions: [],
+      digest: "d".repeat(64),
+      costUsd: 0.5,
+      activeMs: 4000,
+      createdAt: NOW,
+      approvedAt: NOW,
+      approvedDigest: "d".repeat(64),
+    };
+
+    test("keeps the line that a person approved the design of the pull request", async () => {
+      const world = setUp({ designs: [APPROVED] });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain("設計: 実装の前に人が承認");
+    });
+
+    test("adds the number of redos of the flow", async () => {
+      const world = setUp({ designs: [APPROVED], redone: 2 });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "設計: 実装の前に人が承認（やり直し 2 回）",
+      );
+    });
+
+    test("writes no line for a pull request without a design", async () => {
+      const world = setUp();
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("設計:");
+    });
+
+    test("does not put the text of the design into the body", async () => {
+      const world = setUp({ designs: [APPROVED] });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain(APPROVED.approach);
+    });
   });
 
   describe("the line of the risk in the record, when the run decides no tier", () => {

@@ -157,15 +157,20 @@ describe("runResultLabelOf", () => {
         runResultLabelOf({
           result: "failed",
           inputRequest: { id: "s", state, hasAgentMessage: true },
+          designRedone: false,
         }),
       ).toBe("止まり");
     },
   );
 
   test("keeps the failure of a failed run that did not stop", () => {
-    expect(runResultLabelOf({ result: "failed", inputRequest: null })).toBe(
-      "失敗",
-    );
+    expect(
+      runResultLabelOf({
+        result: "failed",
+        inputRequest: null,
+        designRedone: false,
+      }),
+    ).toBe("失敗");
   });
 
   test.each([
@@ -180,6 +185,7 @@ describe("runResultLabelOf", () => {
         runResultLabelOf({
           result,
           inputRequest: { id: "s", state: "unanswered", hasAgentMessage: true },
+          designRedone: false,
         }),
       ).toBe(expected);
     },
@@ -193,9 +199,31 @@ describe("runResultLabelOf", () => {
   ] as const)(
     "keeps the result of a run that did not stop (%s)",
     (result, expected) => {
-      expect(runResultLabelOf({ result, inputRequest: null })).toBe(expected);
+      expect(
+        runResultLabelOf({ result, inputRequest: null, designRedone: false }),
+      ).toBe(expected);
     },
   );
+
+  test("calls a canceled run that ended for a redo of its design a redo", () => {
+    expect(
+      runResultLabelOf({
+        result: "canceled",
+        inputRequest: null,
+        designRedone: true,
+      }),
+    ).toBe("設計をやり直し");
+  });
+
+  test("keeps the result of a run that is not canceled even with the mark of a redo", () => {
+    expect(
+      runResultLabelOf({
+        result: "paused",
+        inputRequest: null,
+        designRedone: true,
+      }),
+    ).toBe("一時停止");
+  });
 });
 
 describe("rowNoteOf", () => {
@@ -718,6 +746,11 @@ describe("rowNoteOf for paused items", () => {
       "resume requested",
       { pauseReason: "user", resumeRequested: true },
       "再開を待っています",
+    ],
+    [
+      "a redo of a design that waits to start, though it has the mark of a resume",
+      { pauseReason: "design_redo", resumeRequested: true },
+      "設計の書き直しを待っています",
     ],
   ])("adds only the pause text (%s)", (_case, run, text) => {
     expect(

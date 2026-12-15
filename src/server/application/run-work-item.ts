@@ -25,6 +25,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import {
   assertDesignAffordable,
+  continuesInput,
   designBeforeImplementing,
   holdForDesignReview,
 } from "@/server/application/run-work-item-design";
@@ -793,11 +794,12 @@ async function workToPullRequest(
     return;
   }
   const { phase } = context.run;
-  // 修正の実行と、入力待ちから続けた実行は、設計の段階を通らない。続きの実行は、連なりの最初の実行の設計を、頼みに渡す。
+  // 修正の実行と、入力待ちから続けた実行は、設計の段階を通らない。続きの実行は、流れのいちばん新しい設計を、頼みに渡す。
+  // 設計のやり直しで足した実行は、自分で設計を書く。
   if (
     patternHasStage(pattern, "design") &&
     !isRevision(context.run) &&
-    !isContinuation(context.run) &&
+    !continuesInput(context) &&
     (phase === "preparing" || phase === "designing")
   ) {
     await designBeforeImplementing(context);
@@ -873,7 +875,8 @@ function continuationTask(context: RunContext): string {
 }
 
 // 実装の頼みに渡す設計。設計の段階を持つパターンの実行だけが持つ。
-// 続きの実行は、連なりの最初の実行(作業のフォルダを持つ実行)の設計を使う。修正の実行は、設計を渡さない。
+// 入力待ちから続けた実行は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい設計を使う。設計のやり直しの後は、やり直しの設計である。
+// ほかの実行は、自分の設計を使う。修正の実行は、設計を渡さない。
 function designOf(context: RunContext): PlannedDesign | undefined {
   if (
     !patternHasStage(patternOfRun(context.run, context.item.kind), "design") ||
@@ -881,14 +884,22 @@ function designOf(context: RunContext): PlannedDesign | undefined {
   ) {
     return undefined;
   }
-  const found = context.deps.runDesigns.findByRun(
-    isContinuation(context.run) ? workTreeOwnerId(context.run) : context.run.id,
-  );
+  const found = continuesInput(context)
+    ? context.deps.runDesigns.findLatestOfFlow(workTreeOwnerId(context.run))
+    : context.deps.runDesigns.findByRun(context.run.id);
   if (found === undefined) {
     throw new RunFailure("no_design", "the run has no design to implement");
   }
   // 人が承認した設計は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
-  return { ...found, approved: designApproved(found) };
+  // 設計をやり直した流れは、人の注文のすべてを、古い順に添える。承認した設計は、その注文を満たすように書かれている。
+  const notes = context.deps.designRedos
+    .listInFlow(workTreeOwnerId(context.run))
+    .map((redo) => redo.note);
+  return {
+    ...found,
+    approved: designApproved(found),
+    ...(notes.length === 0 ? {} : { notes }),
+  };
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
@@ -898,7 +909,7 @@ function taskPrompt(
   declines?: readonly (FindingDeclineReason | undefined)[],
 ): string {
   if (isRevision(context.run)) return revisionTask(context, declines);
-  if (isContinuation(context.run)) return continuationTask(context);
+  if (continuesInput(context)) return continuationTask(context);
   const nextNonce = () => context.deps.ids.generate();
   switch (patternOfRun(context.run, context.item.kind)) {
     case "setup":

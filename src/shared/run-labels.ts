@@ -99,6 +99,7 @@ export function failureText(run: {
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
+  design_redo: "設計の書き直しを待っています",
   ...DECISION_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
@@ -152,20 +153,39 @@ export function isStopRun(run: Pick<Run, "result" | "inputRequest">): boolean {
   return run.result === "failed" && run.inputRequest !== null;
 }
 
+/** 人が設計のやり直しを頼んで終えた実行の、結果の表示名。中止とは呼ばない。 */
+const DESIGN_REDONE_LABEL = "設計をやり直し";
+
+/**
+ * 実行が、人が設計のやり直しを頼んで終えた実行か。
+ *
+ * 結果の記録は中止のままである。人が、その回の続きを頼まないと決めて、新しい実行が設計を書き直す。
+ * 人が中止した実行ではないので、画面は「中止」と呼ばない。
+ *
+ * @param run 実行の結果と、やり直しを頼んで終えたかの印(`designRedone`)。
+ */
+function isDesignRedoneRun(run: Pick<Run, "result" | "designRedone">): boolean {
+  return run.result === "canceled" && run.designRedone;
+}
+
 /**
  * 実行の結果の表示名を決める。詳細の回の見出しと、作業ログの回の選択肢と、`afkctl show` の実行の表に出す。
  *
  * 止まりと呼ぶ実行(`isStopRun`)は、結果の記録が失敗のままでも「止まり」と呼ぶ。
  * エージェントは、推測せずに質問するために止まるので、失敗と呼ぶと、質問が事故に読めてしまうため。
+ * 人が設計のやり直しを頼んで終えた実行(`isDesignRedoneRun`)は、「設計をやり直し」と呼ぶ。
  * ほかは、結果の表示名(`RUN_RESULT_LABELS`)のままにする。
  *
- * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)。
+ * @param run 実行の結果と、止まった入力待ちの止まり(`inputRequest`)と、やり直しを頼んで終えたかの印(`designRedone`)。
  * @returns 表示名。
  */
 export function runResultLabelOf(
-  run: Pick<Run, "result" | "inputRequest">,
+  run: Pick<Run, "result" | "inputRequest" | "designRedone">,
 ): string {
-  return isStopRun(run) ? RUN_STOP_LABEL : RUN_RESULT_LABELS[run.result];
+  if (isStopRun(run)) return RUN_STOP_LABEL;
+  return isDesignRedoneRun(run)
+    ? DESIGN_REDONE_LABEL
+    : RUN_RESULT_LABELS[run.result];
 }
 
 /** 修正の実行(確認待ちの PR を、修正依頼で直す実行)を示す短い印。進行中の行の文と、実行を始める前の回に出す。終えた回の印は、終わり方で決まる(`revisionMarkOf`)。 */
@@ -378,6 +398,8 @@ type PauseFields = Pick<
  * 一時停止の理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 「再開」を押した後は、理由の代わりに、再開を待っていることを出す。
+ * ただし、設計のやり直しで足した実行(`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
+ * 再開とは呼ばず、設計の書き直しを待っていることを出す。
  * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
  * 利用の上限のときは、解除の時刻を添える(`利用の上限に達しました · 9:05 に解除`)。
  * 「…に再開します」とは書かない。再開は自動進行の設定にもよるので、解除の時刻という事実だけを書く。
@@ -393,6 +415,7 @@ export function pauseText(
   timeZone?: string,
 ): string | undefined {
   if (run.pauseReason === null) return undefined;
+  if (run.pauseReason === "design_redo") return PAUSE_LABELS.design_redo;
   if (run.resumeRequested) return "再開を待っています";
   if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];

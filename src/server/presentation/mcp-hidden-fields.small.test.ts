@@ -82,6 +82,9 @@ const RUN: ListedRun = {
   noCommitEnding: null,
   inputRequest: null,
   continuesInputRequest: null,
+  designRedo: null,
+  designRedone: false,
+  designRedoable: false,
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
@@ -339,6 +342,10 @@ const CASES: readonly Case[] = [
         "The stop at which the run waited for input; the MCP entry has no continue operation, and the stop carries the last message of the agent (docs/development/entries.md).",
       continuesInputRequest:
         "The note that the user gave to the run that continued a stop; written by a person, and the MCP entry has no continue operation (docs/development/entries.md).",
+      designRedo:
+        "The note that the user gave to redo a design; written by a person, and the MCP entry has no operation to redo a design (docs/development/entries.md).",
+      designRedone:
+        "Whether the user asked to redo the design of the run; it goes with the note, which the MCP entry does not carry (docs/development/entries.md).",
     },
   },
   {

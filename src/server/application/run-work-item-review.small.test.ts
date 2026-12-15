@@ -30,6 +30,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import {
+  createFakeDesignRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunSessions,
@@ -408,6 +409,7 @@ function setUp(options: Options = {}) {
     runSessions: createFakeRunSessions(),
     prePrReviews: createFakePrePrReviews(),
     runDesigns: createFakeRunDesigns(),
+    designRedos: createFakeDesignRedos(),
     inputRequests: {
       findByContinuationRunId: () => undefined,
       countContinuedOn: () => 0,

@@ -1,5 +1,7 @@
 import type { Clock } from "@/server/application/ports/clock";
+import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
+import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type {
   StatusChange,
@@ -23,6 +25,7 @@ export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
  *
  * 画面の「元に戻す」が呼ぶ。
  * 進行中か一時停止から中止した項目(今の実行が中止)は、利用者の一時停止に戻す。利用者が「再開」を押せば、続きから進む。
+ * 設計のやり直しで足した実行が、始まる前に中止されたときだけは、始まるのを待つ状態(`design_redo`)に戻す。「再開」を押さなくても、枠が空いたら始まる。
  * CI のファイルの変更で止めた実行の中止も、利用者の一時停止に戻す。「再開」は出る。再開した後に push するかは、push の前の確かめが、設定で改めて決める。
  * 止めたことと承認したことの記録(`held_sha` など)は残す。
  * そのときは、実行を一時停止に戻し、片付けの予定を、同じトランザクションで消す。
@@ -43,6 +46,8 @@ export function createUncancelWorkItem(deps: {
     "findById" | "setStatus" | "lastStatusChange"
   >;
   readonly runs: Pick<RunRepository, "listByWorkItem">;
+  readonly runDesigns: Pick<RunDesignRepository, "findByRun">;
+  readonly designRedos: Pick<DesignRedoRepository, "findByRun">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
@@ -60,7 +65,8 @@ export function createUncancelWorkItem(deps: {
     ) {
       return { ok: false, reason: "not_undoable" };
     }
-    const last = deps.workItems.lastStatusChange(id)?.reason;
+    const lastChange = deps.workItems.lastStatusChange(id);
+    const last = lastChange?.reason;
     if (last === "pr_closed" || last === "pr_taken") {
       return { ok: false, reason: "not_undoable" };
     }
@@ -73,7 +79,7 @@ export function createUncancelWorkItem(deps: {
     const owner = workTreeOwnerId(run);
     // 失敗の実行は、失敗から中止した項目と、入力待ちから中止した項目の両方にある。戻す先は、状態の履歴の最後の行(中止の前の状態)で決める。
     if (run.result === "failed") {
-      if (deps.workItems.lastStatusChange(id)?.from !== "awaiting_input") {
+      if (lastChange?.from !== "awaiting_input") {
         return deps.workItems.setStatus(id, "canceled", "failed", change)
           ? { ok: true }
           : { ok: false, reason: "not_undoable" };
@@ -98,6 +104,13 @@ export function createUncancelWorkItem(deps: {
     ) {
       return { ok: false, reason: "not_undoable" };
     }
+    // 設計のやり直しで足した実行が、始まる前に中止されたときは、始まるのを待つ状態に戻す。
+    // 人は、やり直しを頼んだ後で、再開を押していない。利用者の一時停止に戻すと、押さずには、設計を書き直さないため。
+    // 始まる前とは、設計がなく、中止の前の状態が一時停止であること。動き出して中止した実行は、利用者の一時停止に戻す。
+    const waitingToStart =
+      deps.designRedos.findByRun(run.id) !== undefined &&
+      deps.runDesigns.findByRun(run.id) === undefined &&
+      lastChange?.from === "paused";
     // 一時停止の時刻は、中止が書いた止めた時刻のまま残す。
     // 利用の上限の一時停止も、利用者の一時停止に戻す。解除の時刻で自分から再開しないため。
     // 中止が残した解除の時刻(`resumeAt`)は消さない。解除まで、着手を控え続けるため。
@@ -106,7 +119,8 @@ export function createUncancelWorkItem(deps: {
       run: {
         result: "paused",
         finishedAt: null,
-        pauseReason: "user",
+        pauseReason: waitingToStart ? "design_redo" : "user",
+        ...(waitingToStart ? { resumeRequestedAt: change.at } : {}),
       },
       cleanup: { kind: "forget", runId: owner },
     })

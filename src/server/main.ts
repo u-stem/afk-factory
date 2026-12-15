@@ -91,6 +91,7 @@ import { createRecentFinishedRuns } from "@/server/application/recent-finished-r
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
+import { createRedoDesign } from "@/server/application/redo-design";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
 import { createReleaseWorkItem } from "@/server/application/release-work-item";
 import { createRemoveRepository } from "@/server/application/remove-repository";
@@ -167,6 +168,7 @@ import {
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
+import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
@@ -711,11 +713,13 @@ const agentRunner = createClaudeRunner({
 const extensionStore = createExtensionStore();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 const runDesignRepository = createSqliteRunDesignRepository(db);
+const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
   prePrReviews: prePrReviewRepository,
   runDesigns: runDesignRepository,
+  designRedos: designRedoRepository,
   workItems: repository,
   inputRequests: inputRequestRepository,
   settings: settingsRepository,
@@ -1551,6 +1555,7 @@ const apiUseCases: ApiUseCases = {
     handoffs: reviewHandoffStore,
     prePrReviews: prePrReviewRepository,
     runDesigns: runDesignRepository,
+    designRedos: designRedoRepository,
     fixRereviews: fixRereviewStore,
     findingFixes: findingFixProgress,
     fixRereviewWaits,
@@ -1660,6 +1665,8 @@ const apiUseCases: ApiUseCases = {
   uncancelWorkItem: createUncancelWorkItem({
     workItems: repository,
     runs: runRepository,
+    runDesigns: runDesignRepository,
+    designRedos: designRedoRepository,
     git,
     dirs,
     clock: systemClock,
@@ -1688,6 +1695,18 @@ const apiUseCases: ApiUseCases = {
     git,
     dirs,
     clock: systemClock,
+    onMayStart: startSoon,
+  }),
+  redoDesign: createRedoDesign({
+    workItems: repository,
+    runs: runRepository,
+    runDesigns: runDesignRepository,
+    designRedos: designRedoRepository,
+    settings: settingsRepository,
+    git,
+    dirs,
+    clock: systemClock,
+    ids: uuidV7IdGenerator,
     onMayStart: startSoon,
   }),
   recordCloseReason: createRecordCloseReason({

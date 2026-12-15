@@ -309,6 +309,7 @@ describe("openDatabase", () => {
       ["change_requests"],
       ["comment_intake"],
       ["counters"],
+      ["design_redos"],
       ["factory_settings"],
       ["github_comments"],
       ["github_issue_closures"],
