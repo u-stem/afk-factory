@@ -334,7 +334,7 @@ export function newRunRow(run: NewRun | NewRevisionRun | NewContinuationRun) {
  * 設計のやり直しで足す実行の行の値を返す。
  *
  * 設計の段階から始める、一時停止の実行である。「再開」を押した時刻を持つので、ファクトリーが、ほかの再開と同じに、枠が空いたら始める。
- * 一時停止の理由は、利用者の一時停止(`user`)にする。中止を元に戻した実行と同じで、押した「再開」だけが、動かす。
+ * 一時停止の理由は、設計のやり直し(`design_redo`)にする。人が再開を押した実行ではなく、始まるのを待っている実行だと、画面が言えるようにするため。
  * 準備は、前の実行が終えているので、段階は設計から始め、数は 0 にする。
  *
  * @param run 実行を始めるときに決まる値。
@@ -349,7 +349,7 @@ export function designRedoRunRow(run: NewDesignRedoRun, at: Date) {
     activeMs: 0,
     costUsd: 0,
     pausedMs: 0,
-    pauseReason: "user",
+    pauseReason: "design_redo",
     pausedAt: at,
     resumeRequestedAt: at,
   };

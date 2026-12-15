@@ -747,6 +747,11 @@ describe("rowNoteOf for paused items", () => {
       { pauseReason: "user", resumeRequested: true },
       "再開を待っています",
     ],
+    [
+      "a redo of a design that waits to start, though it has the mark of a resume",
+      { pauseReason: "design_redo", resumeRequested: true },
+      "設計の書き直しを待っています",
+    ],
   ])("adds only the pause text (%s)", (_case, run, text) => {
     expect(
       rowNoteOf(

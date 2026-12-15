@@ -93,6 +93,10 @@ type Options = {
   lastReason?: StatusChangeReason;
   /** あれば、最新の実行の、作業のフォルダを持つ実行。 */
   continuesRunId?: string;
+  /** 最新の実行が、設計のやり直しで足された実行か。省くと、ふつうの実行。 */
+  redo?: boolean;
+  /** 最新の実行が、設計を書き終えているか。省くと、書いていない。 */
+  designed?: boolean;
 };
 
 // 偽の ports で中止の取り消しを組み立て、書き込みを記録する。
@@ -145,6 +149,35 @@ function setUp(options: Options = {}) {
               },
             ]),
       ],
+    },
+    runDesigns: {
+      findByRun: () =>
+        options.designed === true
+          ? {
+              runId: "run-1",
+              summary: "S",
+              approach: "A",
+              files: [],
+              openQuestions: [],
+              digest: "d".repeat(64),
+              costUsd: 0,
+              activeMs: 0,
+              createdAt: NOW,
+              approvedAt: null,
+              approvedDigest: null,
+            }
+          : undefined,
+    },
+    designRedos: {
+      findByRun: () =>
+        options.redo === true
+          ? {
+              runId: "run-1",
+              previousRunId: "run-0",
+              note: "Keep the API",
+              createdAt: NOW,
+            }
+          : undefined,
     },
     git: {
       hasWorktree: async (path) =>
@@ -221,6 +254,45 @@ describe("createUncancelWorkItem", () => {
         },
       ],
     ]);
+  });
+
+  describe("a run that redoes a design", () => {
+    test("waits to start again, without a press of resume, when it was canceled before it started", async () => {
+      const { uncancel, changes } = setUp({ redo: true, lastFrom: "paused" });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run).toEqual({
+        result: "paused",
+        finishedAt: null,
+        pauseReason: "design_redo",
+        resumeRequestedAt: NOW,
+      });
+    });
+
+    test("is paused by the user when its design was already written", async () => {
+      const { uncancel, changes } = setUp({
+        redo: true,
+        lastFrom: "paused",
+        designed: true,
+      });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run?.pauseReason).toBe("user");
+    });
+
+    test("is paused by the user when it was canceled while it ran", async () => {
+      const { uncancel, changes } = setUp({ redo: true, lastFrom: "running" });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run).toEqual({
+        result: "paused",
+        finishedAt: null,
+        pauseReason: "user",
+      });
+    });
   });
 
   test("moves a canceled failed item back to failed", async () => {

@@ -1665,6 +1665,8 @@ const apiUseCases: ApiUseCases = {
   uncancelWorkItem: createUncancelWorkItem({
     workItems: repository,
     runs: runRepository,
+    runDesigns: runDesignRepository,
+    designRedos: designRedoRepository,
     git,
     dirs,
     clock: systemClock,

@@ -9,8 +9,10 @@ import {
   type AppDatabase,
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
+import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -312,6 +314,8 @@ describe("retrying a canceled item whose runs went on after input", () => {
     return createUncancelWorkItem({
       workItems: w.repository,
       runs: w.runs,
+      runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: { now: () => T2 },
@@ -375,6 +379,8 @@ describe("retrying when the item changed while the stop was closed", () => {
     return createUncancelWorkItem({
       workItems: w.repository,
       runs: w.runs,
+      runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: { now: () => T2 },

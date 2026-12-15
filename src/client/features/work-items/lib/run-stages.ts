@@ -145,12 +145,20 @@ const STATE_AT = {
   canceled: "canceled",
 } as const satisfies Record<Exclude<RunResult, "succeeded">, StageState>;
 
-function stateOf(
-  index: number,
-  at: number,
-  result: RunResult,
-  stopped: boolean,
-): StageState {
+// 段階の状態を決めるときの、実行の見方。
+// `redone` は、人が設計のやり直しを頼んで終えた実行で、設計まで終えたものとして、印を付ける(中止の印にしない)。
+// `waiting` は、設計のやり直しで足され、まだ始まっていない実行で、その段階は、まだの印にする(一時停止の印にしない)。
+type StageRunView = {
+  readonly result: RunResult;
+  readonly stopped: boolean;
+  readonly redone: boolean;
+  readonly waiting: boolean;
+};
+
+function stateOf(index: number, at: number, run: StageRunView): StageState {
+  const { result, stopped } = run;
+  if (run.redone) return at === -1 || index > at ? "upcoming" : "done";
+  if (run.waiting) return at === -1 || index >= at ? "upcoming" : "done";
   // 成功した実行は、最後に着いた段階までを終えている。並びにない段階で成功したときは、すべてを終えたとみなす。
   if (result === "succeeded")
     return at === -1 || index <= at ? "done" : "upcoming";
@@ -165,6 +173,8 @@ function stateOf(
  * 終えた段階は `done`、今の段階は `current`、まだの段階は `upcoming` にする。
  * 失敗、一時停止、中止した実行が止まった段階は、その結果の状態(`failed`、`paused`、`canceled`)にする。
  * 入力待ちの止まりで止まった実行(`isStopRun`)が止まった段階は、失敗でなく `stopped` にする。その先は、失敗と同じく、まだの印のままにする。
+ * 人が設計のやり直しを頼んで終えた実行は、設計までを終えた(`done`)ことにする。中止の印は付けない。人が止めたのではなく、書き直しを頼んだため。
+ * 設計のやり直しで足され、まだ始まっていない実行(理由 `design_redo`)は、設計の段階を、まだ(`upcoming`)にする。一時停止の印は付けない。
  * 成功した実行は、最後に着いた段階までを終えている。PR を更新した実行は、最後の段階に着く。
  * 答えだけで終えた修正の実行(コミットを足さなかった実行)は、実装で終わる。検証と PR の段階は、通らないので、並びに出さない。
  *
@@ -179,12 +189,19 @@ export function stageProgress(
     readonly result: RunResult;
     readonly fixCount: number;
     readonly inputRequest: Run["inputRequest"];
+    readonly pauseReason?: Run["pauseReason"] | undefined;
+    readonly designRedone?: boolean | undefined;
   },
   fixLimit: number | undefined,
   stages: readonly RunStage[],
 ): StageProgress {
   const id = stageIdOf(run.phase);
-  const stopped = isStopRun(run);
+  const view: StageRunView = {
+    result: run.result,
+    stopped: isStopRun(run),
+    redone: run.result === "canceled" && run.designRedone === true,
+    waiting: run.result === "paused" && run.pauseReason === "design_redo",
+  };
   const at = stages.findIndex(
     (stage) => stage.id === id || stage.alsoAt === id,
   );
@@ -200,7 +217,7 @@ export function stageProgress(
   return {
     stages: passed.map((item, index) => ({
       ...item,
-      state: stateOf(index, at, run.result, stopped),
+      state: stateOf(index, at, view),
     })),
     label: stage?.label ?? PHASE_LABELS[id],
     position: stage === undefined ? undefined : `${shown + 1}/${passed.length}`,

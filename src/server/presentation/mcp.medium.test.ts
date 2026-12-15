@@ -294,6 +294,8 @@ beforeEach(async () => {
     uncancelWorkItem: createUncancelWorkItem({
       workItems: repository,
       runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
       git: { hasWorktree: async () => true },
       dirs: { runs: "/data/runs" },
       clock: systemClock,

@@ -48,6 +48,7 @@ export const PAUSE_REASONS = [
   "usage_limit",
   "ci_files_changed",
   "design_review",
+  "design_redo",
 ] as const;
 
 /**
@@ -204,6 +205,8 @@ export function isCanceledMidRun(
  * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
  * `ci_files_changed` は、push する差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)であること。
  * `design_review` は、設計を書いた後に、人が設計を確かめる門で止めたこと(`gateAfter`)。
+ * `design_redo` は、人が設計のやり直しを頼み、新しい実行が、まだ始まっていないこと。「再開」を押した時刻を持ち、枠が空いたら、ファクトリーが始める。
+ * 人の判断を待つ一時停止ではない(`isDecisionPauseReason`)。人が待つのは、ファクトリーが始めるのである。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 

@@ -69,8 +69,15 @@ describe("pausedRunHint", () => {
     ["design_review", "設計を承認するとこの回の続きから進めます。"],
     ["user", "再開するとこの回の続きから進めます。"],
     ["usage_limit", "再開するとこの回の続きから進めます。"],
+    ["design_redo", "実行の枠が空いたら設計を書き直します。"],
   ])("tells what moves the paused run on (%s)", (pauseReason, text) => {
     expect(pausedRunHint({ pauseReason, resumeRequested: false })).toBe(text);
+  });
+
+  test("tells that the redo of a design starts when a slot is free, though a resume was asked for", () => {
+    expect(
+      pausedRunHint({ pauseReason: "design_redo", resumeRequested: true }),
+    ).toBe("実行の枠が空いたら設計を書き直します。");
   });
 
   test.each<[PauseReason]>([["ci_files_changed"], ["design_review"], ["user"]])(

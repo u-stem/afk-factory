@@ -99,6 +99,7 @@ export function failureText(run: {
 const PAUSE_LABELS = {
   factory_stopped: "ファクトリーが止まりました",
   usage_limit: "利用の上限に達しました",
+  design_redo: "設計の書き直しを待っています",
   ...DECISION_PAUSE_TEXTS,
 } as const satisfies Record<Exclude<PauseReason, "user">, string>;
 
@@ -397,6 +398,8 @@ type PauseFields = Pick<
  * 一時停止の理由の文を決める。進まない理由の文(`stallReasonText`)に使う。
  *
  * 「再開」を押した後は、理由の代わりに、再開を待っていることを出す。
+ * ただし、設計のやり直しで足した実行(`design_redo`)は、「再開」を押した時刻を持って始まるが、人が再開を押したのではない。
+ * 再開とは呼ばず、設計の書き直しを待っていることを出す。
  * 利用者が止めた一時停止は、「再開」を押すまで文を出さない。止めた本人には、言わなくても分かるため。
  * 利用の上限のときは、解除の時刻を添える(`利用の上限に達しました · 9:05 に解除`)。
  * 「…に再開します」とは書かない。再開は自動進行の設定にもよるので、解除の時刻という事実だけを書く。
@@ -412,6 +415,7 @@ export function pauseText(
   timeZone?: string,
 ): string | undefined {
   if (run.pauseReason === null) return undefined;
+  if (run.pauseReason === "design_redo") return PAUSE_LABELS.design_redo;
   if (run.resumeRequested) return "再開を待っています";
   if (run.pauseReason === "user") return undefined;
   const reason = PAUSE_LABELS[run.pauseReason];

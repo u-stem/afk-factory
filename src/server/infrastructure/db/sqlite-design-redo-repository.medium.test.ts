@@ -10,6 +10,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import {
   designRedos,
+  runDesigns,
   runs as runsTable,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
@@ -126,14 +127,14 @@ describe("redoDesign", () => {
     });
   });
 
-  test("adds a paused run that asks to resume, on the worktree of the first run", () => {
+  test("adds a paused run that waits to start, on the worktree of the first run", () => {
     redo();
 
     expect(createSqliteRunRepository(db).findById("run-2")).toMatchObject({
       attempt: 2,
       phase: "designing",
       result: "paused",
-      pauseReason: "user",
+      pauseReason: "design_redo",
       pausedAt: REDONE_AT,
       resumeRequestedAt: REDONE_AT,
       continuesRunId: "run-1",
@@ -211,6 +212,28 @@ describe("redoDesign", () => {
     db.update(runsTable)
       .set({ resumeRequestedAt: PAUSED_AT })
       .where(eq(runsTable.id, "run-1"))
+      .run();
+
+    expect([redo(), createSqliteRunRepository(db).findById("run-2")]).toEqual([
+      false,
+      undefined,
+    ]);
+  });
+
+  test("writes nothing when a person already approved the design", () => {
+    createSqliteRunDesignRepository(db).record({
+      runId: "run-1",
+      summary: "S",
+      approach: "A",
+      files: [],
+      openQuestions: [],
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: PAUSED_AT,
+    });
+    db.update(runDesigns)
+      .set({ approvedAt: PAUSED_AT, approvedDigest: "d".repeat(64) })
+      .where(eq(runDesigns.runId, "run-1"))
       .run();
 
     expect([redo(), createSqliteRunRepository(db).findById("run-2")]).toEqual([

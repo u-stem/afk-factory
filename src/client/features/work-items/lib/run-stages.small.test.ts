@@ -111,6 +111,59 @@ describe("stageProgress", () => {
     ]);
   });
 
+  describe("a design that was redone", () => {
+    const DESIGN_STAGES = runStagesOf("feature", "design_first");
+    const progress = (
+      result: RunResult,
+      extra: { pauseReason?: Run["pauseReason"]; designRedone?: boolean },
+    ) =>
+      stageProgress(
+        { ...run("designing", result), ...extra },
+        2,
+        DESIGN_STAGES,
+      ).stages.map((stage) => stage.state);
+
+    test("marks the design as done in the run that ended for a redo, not as canceled", () => {
+      expect(progress("canceled", { designRedone: true })).toEqual([
+        "done",
+        "done",
+        "upcoming",
+        "upcoming",
+        "upcoming",
+      ]);
+    });
+
+    test("keeps the mark of a cancel for a canceled run that did not end for a redo", () => {
+      expect(progress("canceled", { designRedone: false })[1]).toBe("canceled");
+    });
+
+    test("leaves the design as upcoming in a run that waits to start after a redo, not as paused", () => {
+      expect(progress("paused", { pauseReason: "design_redo" })).toEqual([
+        "done",
+        "upcoming",
+        "upcoming",
+        "upcoming",
+        "upcoming",
+      ]);
+    });
+
+    test("marks a paused run at the gate as paused", () => {
+      expect(progress("paused", { pauseReason: "design_review" })[1]).toBe(
+        "paused",
+      );
+    });
+
+    test("marks a run that is not on a design stage of the pattern as upcoming everywhere when it waits to start", () => {
+      expect(
+        stageProgress(
+          { ...run("designing", "paused"), pauseReason: "design_redo" },
+          2,
+          NORMAL_STAGES,
+        ).stages.map((stage) => stage.state),
+      ).toEqual(["upcoming", "upcoming", "upcoming", "upcoming"]);
+    });
+  });
+
   test("treats every stage of a succeeded run as done", () => {
     expect(states("publishing", "succeeded")).toEqual([
       "done",

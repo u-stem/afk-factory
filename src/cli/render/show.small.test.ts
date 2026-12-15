@@ -1318,6 +1318,21 @@ describe("renderDetail", () => {
     expect(lines.at(-1)).toBe("                    ファクトリーが止まりました");
   });
 
+  test("tells that a redo of the design waits to start, not that it waits for a resume", () => {
+    const paused = run({
+      result: "paused",
+      phase: "designing",
+      pauseReason: "design_redo",
+      resumeRequested: true,
+    });
+
+    const lines = show(detail({ status: "paused" }), [paused], [], PLAIN);
+
+    expect(lines.at(-1)).toBe(
+      "                    設計の書き直しを待っています",
+    );
+  });
+
   describe("a run that waits at the gate after the design", () => {
     const waiting = (overrides: Parameters<typeof run>[0] = {}) =>
       run({
