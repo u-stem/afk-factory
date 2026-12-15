@@ -41,7 +41,7 @@ const REVIEWED: PrePrReviewView = {
   },
   costUsd: 0.5,
   activeMs: 1000,
-  forcedByRisk: false,
+  forcedReason: null,
   createdAt: "2026-12-04T09:10:00.000Z",
 };
 
@@ -117,8 +117,14 @@ describe("PrePrReviewRow", () => {
   });
 
   test("says that the risk made the change a target although the setting was off", () => {
-    expect(textOf(html({ ...CLEAN, forcedByRisk: true }))).toContain(
+    expect(textOf(html({ ...CLEAN, forcedReason: "risk" }))).toContain(
       "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
+    );
+  });
+
+  test("says that the criteria made the change a target although the setting was off", () => {
+    expect(textOf(html({ ...CLEAN, forcedReason: "requirements" }))).toContain(
+      "PR 前のレビュー: 指摘なし · 受け入れ条件があるため対象（設定は切）",
     );
   });
 

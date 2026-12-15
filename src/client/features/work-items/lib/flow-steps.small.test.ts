@@ -23,6 +23,17 @@ describe("flowStepsOf", () => {
     ]);
   });
 
+  test("puts the approval right after the requirements for the requirements-first pattern", () => {
+    expect(labelsOf("feature", "requirements_first")).toEqual([
+      "準備",
+      "要件",
+      "人の承認",
+      "実装",
+      "検証",
+      "PR",
+    ]);
+  });
+
   test("has no approval for the pattern without a gate", () => {
     expect(labelsOf("feature", "implementation")).toEqual([
       "準備",

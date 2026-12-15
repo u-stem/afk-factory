@@ -32,7 +32,7 @@ export const KIND_CHOICES: readonly Choice[] = ADDABLE_KINDS.map((value) => ({
   note: KIND_LABELS[value],
 }));
 
-// 選べるパターン。実装の流れの項目が選べる、通常と設計から始める。実装の流れの種別は、選べるパターンが同じである。
+// 選べるパターン。実装の流れの項目が選べる、通常と設計から始めると要件から始める。実装の流れの種別は、選べるパターンが同じである。
 // 初期設定、調査には、選べるパターンがない。
 const CHOOSABLE_PATTERNS: readonly FlowPattern[] = patternChoicesOf("feature");
 
@@ -79,12 +79,12 @@ export const CAUSED_BY_OPTION = {
 /**
  * `--pattern` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
  *
- * 値は、パターンの名前(`design_first`)か、画面の名前(`設計から始める`)である。MCP の入口は、パターンを選ばせない。
+ * 値は、パターンの名前(`design_first`、`requirements_first`)か、画面の名前(`設計から始める`、`要件から始める`)である。MCP の入口は、パターンを選ばせない。
  */
 export const PATTERN_OPTION = {
   type: "string",
   value: "パターン",
-  description: "implementation（既定）か design_first",
+  description: "パターン（既定は implementation）",
   candidates: PATTERN_CHOICES,
 } as const satisfies OptionSpec;
 
@@ -216,9 +216,9 @@ export function parseKind(text: string): WorkItemKind {
 }
 
 /**
- * パターンの指定を読む。API の名前(`design_first`)も、画面の名前(`設計から始める`)も受ける。
+ * パターンの指定を読む。API の名前(`design_first`、`requirements_first`)も、画面の名前(`設計から始める`、`要件から始める`)も受ける。
  *
- * 受けるのは、実装の流れの項目が選べるパターン(通常、設計から始める)だけである。
+ * 受けるのは、実装の流れの項目が選べるパターン(通常、設計から始める、要件から始める)だけである。
  * 種別が選べないパターンは、サーバーが断る。
  *
  * @param text `--pattern` の値。

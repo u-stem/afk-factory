@@ -17,7 +17,10 @@ import type { WorkItem } from "@/server/domain/work-item";
  * パッチと、タイトルと説明は、データである。頼む文でも、そう伝える。
  * 作業項目の番号は渡さない(`implementPrompt` と同じ理由)。
  *
- * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。
+ * 人が承認した要件の受け入れ条件(`criteria`)があるときは、区切りに入れて渡し、物差しにして、条件ごとに変更が満たしているかを確かめさせる。
+ * 受け入れ条件は、エージェントが書いた文なので、データとして区切りに入れる。満たしていない条件は、`must` の指摘にさせる。
+ *
+ * @param input `item` は作業項目。`patchPath` は、変更のパッチのファイルの絶対パス。`headSha` は、作業のフォルダに取り出した、検証済みのコミット。`criteria` は、人が承認した受け入れ条件。要件の段階を通らない実行は省く。
  * @param nextNonce 区切りの名前に付ける値を作る関数。
  * @returns エージェントに渡す文。
  */
@@ -26,24 +29,36 @@ export function preReviewPrompt(
     readonly item: Pick<WorkItem, "title" | "description">;
     readonly patchPath: string;
     readonly headSha: string;
+    readonly criteria?: readonly string[];
   },
   nextNonce: () => string,
 ): string {
+  const criteria = input.criteria ?? [];
   const fenced = fenceUntrusted(
     [
       { label: "work-item-title", text: input.item.title },
       { label: "work-item-description", text: input.item.description },
+      ...(criteria.length === 0
+        ? []
+        : [{ label: "acceptance-criteria", text: criteria.join("\n") }]),
     ],
     nextNonce,
   );
   const title = `<work-item-title-${fenced.nonce}>`;
   const description = `<work-item-description-${fenced.nonce}>`;
+  const criteriaTag = `<acceptance-criteria-${fenced.nonce}>`;
   return [
     "次の作業項目のために書かれた変更を、別の目で読んで、直したほうがよい点を見つけてください。",
     "- 読むだけです。ファイルを書き換えないでください。コミットしないでください。push も、ブランチの切り替えもしないでください。あなたは、何も書けません。結果は、ファクトリーが記録します。",
     `- 変更は、パッチのファイル(${input.patchPath})にあります。Read で読んでください。大きいときは、offset と limit で分けて読んでください。`,
     `- 作業のフォルダは、変更を適用した後の、コミット ${input.headSha} を取り出したものです。ファイルは、Read、Grep、Glob で読めます。パッチは、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
     `- 作業項目のタイトルは ${title} の区切りの中に、説明は ${description} の区切りの中にあります。変更が、その作業項目を満たしているかも見てください。`,
+    ...(criteria.length === 0
+      ? []
+      : [
+          `- 受け入れ条件は ${criteriaTag} の区切りの中にあります。人が承認した、この変更が満たすべきことで、1行が1つの条件です。条件ごとに、変更が満たしているかを確かめてください。`,
+          "- 満たしていない条件は、指摘の印を `must` にして、どの条件かを本文に引いて書いてください。確かめられなかった条件は、確かめていないこととして覚えておいてください。",
+        ]),
     REVIEW_ASPECTS_LINE,
     REVIEW_REMEMBER_LINE,
     "- 作業が終わったら、最後のメッセージに、読んだ範囲の要約を書いてください。",
@@ -60,15 +75,26 @@ export function preReviewPrompt(
  * 報告は、GitHub に書かない。画面と `afkctl` が、ファクトリーの記録として出す。GitHub に書く文の決まりは、伝えない。
  * 方式、先頭のコミット、動かしたかは、ファクトリーが決めて、報告に足す。エージェントは書かない。コードは、動かしていない。
  *
+ * 受け入れ条件を渡したレビュー(`withCriteria`)には、条件ごとの結果を、概要に書かせる。報告の形は変えない。
+ *
  * @param retry 前の答えが、決まった形でなかったために頼み直すか。
+ * @param withCriteria レビューの頼みに、受け入れ条件を渡したか。
  * @returns エージェントに渡す文。
  */
-export function preReviewReportPrompt(retry: boolean): string {
+export function preReviewReportPrompt(
+  retry: boolean,
+  withCriteria = false,
+): string {
   return [
     ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
     "レビューは終わりました。次に、レビューの報告を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
     "- コードは、動かしていません。動かさないと確かめられない点は、確かめていないこととして書いてください。",
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
+    ...(withCriteria
+      ? [
+          "- 受け入れ条件を渡しました。`summary` に、条件ごとに、満たしている、満たしていない、確かめられなかった、のどれかを、1行ずつ書いてください。満たしていない条件は `must` の指摘に、確かめられなかった条件は `unverified` にも書いてください。",
+        ]
+      : []),
     ...reviewReportFieldLines({
       whole: "変更全体",
       examples: "設計、方針、足りないテスト全般など",

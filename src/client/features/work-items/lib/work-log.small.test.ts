@@ -49,7 +49,14 @@ function run(
   result: RunResult = "failed",
   inputRequest: Run["inputRequest"] = null,
 ) {
-  return { id, attempt, result, inputRequest, designRedone: false };
+  return {
+    id,
+    attempt,
+    result,
+    inputRequest,
+    requirementsRedone: false,
+    designRedone: false,
+  };
 }
 
 type ToolResult = Extract<WorkLogEntry, { kind: "tool" }>["result"];

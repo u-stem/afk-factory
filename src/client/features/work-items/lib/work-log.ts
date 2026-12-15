@@ -330,7 +330,12 @@ function lastStatementOf(
 /** 実行の回のうち、作業ログの選択に使う分。 */
 type LogRun = Pick<
   Run,
-  "id" | "attempt" | "result" | "inputRequest" | "designRedone"
+  | "id"
+  | "attempt"
+  | "result"
+  | "inputRequest"
+  | "requirementsRedone"
+  | "designRedone"
 >;
 
 /** 作業ログのタブが見せる実行の選び方。 */

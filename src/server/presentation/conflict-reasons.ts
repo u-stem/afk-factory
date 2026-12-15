@@ -35,6 +35,7 @@ export const CONFLICT_REASONS = [
   "readiness_in_progress",
   "worktree_missing",
   "design_unaffordable",
+  "requirements_unaffordable",
   "conflict",
 ] as const;
 

@@ -36,7 +36,7 @@ function idleFactory(overrides: Partial<Factory> = {}): Factory {
     inReviewCount: 0,
     pausedCount: 0,
     awaitingInputCount: 0,
-    designReviewCount: 0,
+    gateReviewCount: 0,
     inputQueuedCount: 0,
     configsUnread: false,
     usageLimitEndsAt: null,

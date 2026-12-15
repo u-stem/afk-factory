@@ -10,7 +10,7 @@ import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import { firstFreeBranch } from "@/server/application/free-branch";
 import {
   autoResumeAtMs,
-  countDesignReviews,
+  countGateReviews,
   livePausedRuns,
 } from "@/server/application/paused-runs";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
@@ -405,11 +405,11 @@ async function startNext(
   // 修正の実行が動いている間も、PR は開いたまま、人の確認を待っている。確認待ちと同じく数える。
   // 人の答えを待っている入力待ちの止まりも、人の確認を待つものとして、同じ上限に数える。答えた後の止まりは、もう人を待っていないので数えない。
   // 調査とレビューは PR を作らないので、上限の外にある。上限に達していても、着手する調査かレビューがあれば、先へ進む。
-  // 設計の門で、人の承認を待つ実行も、同じ上限に数える。承認されない設計が、際限なく積み上がらないため。
+  // 要件か設計の門で、人の承認を待つ実行も、同じ上限に数える。承認されない文書が、際限なく積み上がらないため。
   const backlogFull =
     deps.workItems.countOpenPullRequests() +
       deps.inputRequests.countUnanswered() +
-      countDesignReviews(paused) >=
+      countGateReviews(paused) >=
     settings.reviewBacklogLimit;
   if (backlogFull && !hasResultFlowToStart(deps)) {
     return { idle: "review_backlog" };

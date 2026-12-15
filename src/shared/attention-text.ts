@@ -32,7 +32,7 @@ export const ATTENTION_CONDITIONS = {
   start_blocked:
     "着手が止まって人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
   review_backlog:
-    "PR の確認待ちと入力待ちと設計の確認待ちが上限に達して着手を控えているとき",
+    "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
   decision_needed: "ワークフローの変更か設計の確認で、人の承認を待っているとき",
   input_needed: "作業が行き詰まって入力待ちになったとき",
   repeated_failure: "直近 2 回の実行が同じ理由で失敗したか止まったとき",
@@ -105,12 +105,12 @@ export function attentionText(entry: AttentionEntry): AttentionText {
         title: reviewBacklogText(
           entry.inReviewCount,
           entry.awaitingInputCount,
-          entry.designReviewCount,
+          entry.gateReviewCount,
         ),
         body: reviewBacklogConsequence(
           entry.inReviewCount,
           entry.awaitingInputCount,
-          entry.designReviewCount,
+          entry.gateReviewCount,
         ),
       };
     case "decision_needed":

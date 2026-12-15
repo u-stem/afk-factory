@@ -72,24 +72,30 @@ export function isAttemptOpen(
  *
  * 成功した回には、見出しより多く出すものがない。ただし、修正の実行は、頼まれたこと(`changeRequest`)を出す。
  * 入力を受けて続けた回も、人が渡した補足があれば出す(`continuationNoteOf`)。
- * 設計をやり直した回も、人が添えた注文があれば出す(`designRedoNoteOf`)。
- * 設計(`design`)と PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
+ * 要件か設計をやり直した回も、人が添えた注文があれば出す(`redoNoteOf`)。
+ * 要件(`requirements`)と設計(`design`)と PR 前のレビューの記録(`prePrReviews`)がある回も、結果を出すので、開ける。
  * 調査とレビューの回は、成功しても開ける。ほかの種別と同じように、段階の並び(準備、調査かレビュー、報告)を見せるため。
  *
  * @param run 実行の結果と、始めた修正依頼(なければ null)。
  * @param kind 作業項目の種別。
  */
 export function isAttemptExpandable(
-  run: Pick<Run, "result" | "changeRequest" | "prePrReviews" | "design"> &
-    Partial<Pick<Run, "continuesInputRequest" | "designRedo">>,
+  run: Pick<
+    Run,
+    "result" | "changeRequest" | "prePrReviews" | "requirements" | "design"
+  > &
+    Partial<
+      Pick<Run, "continuesInputRequest" | "requirementsRedo" | "designRedo">
+    >,
   kind: WorkItemKind,
 ): boolean {
   return (
     run.result !== "succeeded" ||
     run.changeRequest !== null ||
     continuationNoteOf(run) !== undefined ||
-    designRedoNoteOf(run) !== undefined ||
+    redoNoteOf(run) !== undefined ||
     run.prePrReviews.length > 0 ||
+    run.requirements !== null ||
     run.design !== null ||
     kind === "investigation" ||
     kind === "review"
@@ -135,15 +141,15 @@ export function continuationNoteOf(
 }
 
 /**
- * 設計のやり直しで足された回に、出す注文を決める。
+ * 要件か設計のやり直しで足された回に、出す注文を決める。
  *
- * @param run 回の、設計のやり直しの注文。やり直しで足された回でなければ null。省くと、やり直しの回ではない。
+ * @param run 回の、要件と設計のやり直しの注文。やり直しで足された回でなければ null。省くと、やり直しの回ではない。
  * @returns 注文。出さないときは undefined。
  */
-export function designRedoNoteOf(
-  run: Partial<Pick<Run, "designRedo">>,
+export function redoNoteOf(
+  run: Partial<Pick<Run, "requirementsRedo" | "designRedo">>,
 ): string | undefined {
-  const note = run.designRedo?.note ?? null;
+  const note = (run.requirementsRedo ?? run.designRedo)?.note ?? null;
   return note === null || note.trim() === "" ? undefined : note;
 }
 

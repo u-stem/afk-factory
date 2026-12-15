@@ -10,6 +10,7 @@ const RUNS = [
     attempt: 2,
     result: "succeeded",
     inputRequest: null,
+    requirementsRedone: false,
     designRedone: false,
   },
   {
@@ -17,6 +18,7 @@ const RUNS = [
     attempt: 1,
     result: "failed",
     inputRequest: null,
+    requirementsRedone: false,
     designRedone: false,
   },
 ] as const;

@@ -20,7 +20,7 @@ export type IdleStatusSource = Pick<
   | "idleReason"
   | "inReviewCount"
   | "awaitingInputCount"
-  | "designReviewCount"
+  | "gateReviewCount"
   | "usageLimitEndsAt"
 > & {
   readonly settings: Pick<Factory["settings"], "autoRun">;
@@ -125,7 +125,7 @@ export function idleStatus(
         text: reviewBacklogText(
           factory.inReviewCount,
           factory.awaitingInputCount,
-          factory.designReviewCount,
+          factory.gateReviewCount,
         ),
         tone: "action",
       };

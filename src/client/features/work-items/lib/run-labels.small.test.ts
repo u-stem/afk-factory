@@ -66,9 +66,11 @@ describe("hasClockText", () => {
 describe("pausedRunHint", () => {
   test.each<[PauseReason, string]>([
     ["ci_files_changed", "承認するとこの回の続きから進めます。"],
+    ["requirements_review", "要件を承認するとこの回の続きから進めます。"],
     ["design_review", "設計を承認するとこの回の続きから進めます。"],
     ["user", "再開するとこの回の続きから進めます。"],
     ["usage_limit", "再開するとこの回の続きから進めます。"],
+    ["requirements_redo", "実行の枠が空いたら要件を書き直します。"],
     ["design_redo", "実行の枠が空いたら設計を書き直します。"],
   ])("tells what moves the paused run on (%s)", (pauseReason, text) => {
     expect(pausedRunHint({ pauseReason, resumeRequested: false })).toBe(text);
@@ -80,7 +82,12 @@ describe("pausedRunHint", () => {
     ).toBe("実行の枠が空いたら設計を書き直します。");
   });
 
-  test.each<[PauseReason]>([["ci_files_changed"], ["design_review"], ["user"]])(
+  test.each<[PauseReason]>([
+    ["ci_files_changed"],
+    ["requirements_review"],
+    ["design_review"],
+    ["user"],
+  ])(
     "tells that the run goes on once resumed after a resume was asked for (%s)",
     (pauseReason) => {
       expect(pausedRunHint({ pauseReason, resumeRequested: true })).toBe(

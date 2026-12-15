@@ -30,7 +30,12 @@ export function RunPicker({
 }: {
   runs: readonly Pick<
     Run,
-    "id" | "attempt" | "result" | "inputRequest" | "designRedone"
+    | "id"
+    | "attempt"
+    | "result"
+    | "inputRequest"
+    | "requirementsRedone"
+    | "designRedone"
   >[];
   value: string;
   onSelect: (runId: string) => void;

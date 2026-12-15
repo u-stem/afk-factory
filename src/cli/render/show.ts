@@ -12,19 +12,21 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { formatDateTime } from "@/shared/date-format";
-import {
-  DESIGN_APPROVAL_HINT,
-  DESIGN_LABEL,
-  DESIGN_REDO_NOTE_LABEL,
-  DESIGN_SECTION_LABELS,
-  designWithheldText,
-} from "@/shared/design-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
   FINDING_FIX_LABELS,
   FINDING_REPLY_LABELS,
 } from "@/shared/finding-fix-text";
 import { defaultPatternOf } from "@/shared/flow-pattern";
+import {
+  DESIGN_SECTION_LABELS,
+  GATE_DOCUMENT_NAMES,
+  GATE_DOCUMENT_TEXTS,
+  GATE_REDO_NOTE_LABEL,
+  type GateDocument,
+  gateWithheldText,
+  REQUIREMENTS_SECTION_LABELS,
+} from "@/shared/gate-document-text";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
@@ -186,15 +188,21 @@ function attributes(
   if (note !== undefined) {
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }
-  // 設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
+  // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
+  const waiting = GATE_DOCUMENT_NAMES.find(
+    (document) => run?.pauseReason === GATE_REVIEW_REASONS[document],
+  );
   if (
     detail.status === "paused" &&
-    run?.pauseReason === "design_review" &&
-    !run.resumeRequested
+    waiting !== undefined &&
+    run?.resumeRequested === false
   ) {
     pairs.push([
       { text: "" },
-      { text: DESIGN_APPROVAL_HINT, paint: style.dim },
+      {
+        text: GATE_DOCUMENT_TEXTS[waiting].approvalHint,
+        paint: style.dim,
+      },
     ]);
   }
   if (run !== undefined && run.prNumber !== null && run.prUrl !== null) {
@@ -613,15 +621,64 @@ function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
     : [env.style.bold(PRE_PR_REVIEW_LABEL), ...rows];
 }
 
+// 文書の確認を待つ一時停止の理由。
+const GATE_REVIEW_REASONS = {
+  requirements: "requirements_review",
+  design: "design_review",
+} as const satisfies Record<GateDocument, Run["pauseReason"]>;
+
+// 文書の中身の行。見出しを付けた節ごとに、端末の外では出さない。
+// 文書の文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
+// Markdown としては読まず、そのままの文字で出す。並びは、1行に直して出す。
+function requirementsBody(
+  requirements: NonNullable<Run["requirements"]>,
+  env: RenderEnv,
+): string[] {
+  const { style } = env;
+  return [
+    ...bordered(requirements.summary, "", env),
+    ...listLines(
+      style.bold(REQUIREMENTS_SECTION_LABELS.acceptanceCriteria),
+      requirements.acceptanceCriteria,
+    ),
+    ...listLines(
+      style.bold(REQUIREMENTS_SECTION_LABELS.outOfScope),
+      requirements.outOfScope,
+    ),
+    ...listLines(
+      style.bold(REQUIREMENTS_SECTION_LABELS.openQuestions),
+      requirements.openQuestions,
+    ),
+  ];
+}
+
+function designBody(
+  design: NonNullable<Run["design"]>,
+  env: RenderEnv,
+): string[] {
+  const { style } = env;
+  return [
+    ...bordered(design.summary, "", env),
+    "",
+    `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,
+    ...bordered(design.approach, "", env),
+    ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files),
+    ...listLines(
+      style.bold(DESIGN_SECTION_LABELS.openQuestions),
+      design.openQuestions,
+    ),
+  ];
+}
+
 /**
- * 設計の節の行。設計を記録した回ごとに、回、費用、設計の中身を並べる。画面の「設計」の行を開いたときと同じ順と名前である。
+ * 要件か設計の節の行。文書を記録した回ごとに、回、費用、文書の中身を並べる。画面の「要件」「設計」の行を開いたときと同じ順と名前である。
  *
- * 設計の文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
- * Markdown としては読まず、そのままの文字で出す。ファイルと決まっていない点は、1行に直して出す。
+ * 文書の文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
  * 端末でない出力(`showReview` が偽)では、文を出さず、読み方を1行で出す。
- * どの回にも設計がなければ、節ごと出さない。
+ * どの回にもその文書がなければ、節ごと出さない。
  */
-function designLines(
+function gateDocumentLines(
+  document: GateDocument,
   runs: Runs,
   number: number,
   env: RenderEnv,
@@ -629,47 +686,52 @@ function designLines(
 ): string[] {
   const { style } = env;
   const blocks = runs.flatMap((run) => {
-    const { design, designRedo } = run;
-    if (design === null && designRedo === null) return [];
-    // 設計のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
-    // 設計を書き終える前の、やり直しの回も、注文を出す。
+    // 文書の中身と、本文の行を作る関数を、文書ごとに組にする。中身がなければ null。
+    const requirements = run.requirements;
+    const design = run.design;
+    const written =
+      document === "requirements"
+        ? requirements === null
+          ? null
+          : {
+              content: requirements,
+              bodyLines: () => requirementsBody(requirements, env),
+            }
+        : design === null
+          ? null
+          : { content: design, bodyLines: () => designBody(design, env) };
+    const redo =
+      document === "requirements" ? run.requirementsRedo : run.designRedo;
+    if (written === null && redo === null) return [];
+    // やり直しの注文は、人が書いた文で、エージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
+    // 文書を書き終える前の、やり直しの回も、注文を出す。
     const note =
-      designRedo === null
+      redo === null
         ? []
         : [
-            `  ${style.bold(DESIGN_REDO_NOTE_LABEL)}`,
-            ...bordered(designRedo.note, "", env),
+            `  ${style.bold(GATE_REDO_NOTE_LABEL)}`,
+            ...bordered(redo.note, "", env),
           ];
-    if (design === null) {
+    if (written === null) {
       return [[`  ${style.dim(`${run.attempt} 回目`)}`, ...note]];
     }
     // 注文の後は、空の行で区切る。注文のない回には、足さない。
     const noteBlock = note.length === 0 ? [] : [...note, ""];
-    const head = `  ${style.dim(`${run.attempt} 回目 · ${formatUsd(design.costUsd)}`)}`;
+    const head = `  ${style.dim(`${run.attempt} 回目 · ${formatUsd(written.content.costUsd)}`)}`;
     if (!showReview) {
       return [
-        [head, ...noteBlock, `  ${style.dim(designWithheldText(number))}`],
+        [
+          head,
+          ...noteBlock,
+          `  ${style.dim(gateWithheldText(document, number))}`,
+        ],
       ];
     }
-    return [
-      [
-        head,
-        ...noteBlock,
-        ...bordered(design.summary, "", env),
-        "",
-        `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,
-        ...bordered(design.approach, "", env),
-        ...listLines(style.bold(DESIGN_SECTION_LABELS.files), design.files),
-        ...listLines(
-          style.bold(DESIGN_SECTION_LABELS.openQuestions),
-          design.openQuestions,
-        ),
-      ],
-    ];
+    return [[head, ...noteBlock, ...written.bodyLines()]];
   });
   if (blocks.length === 0) return [];
   return [
-    style.bold(DESIGN_LABEL),
+    style.bold(GATE_DOCUMENT_TEXTS[document].label),
     ...blocks.flatMap((block, index) => (index === 0 ? block : ["", ...block])),
   ];
 }
@@ -1122,8 +1184,16 @@ export function renderDetail(
   for (const section of replyLines(runs, env, detail.number, showReview)) {
     lines.push("", ...section);
   }
-  const design = designLines(runs, detail.number, env, showReview);
-  if (design.length > 0) lines.push("", ...design);
+  for (const document of GATE_DOCUMENT_NAMES) {
+    const section = gateDocumentLines(
+      document,
+      runs,
+      detail.number,
+      env,
+      showReview,
+    );
+    if (section.length > 0) lines.push("", ...section);
+  }
   const prePrReviews = prePrReviewLines(runs, env);
   if (prePrReviews.length > 0) lines.push("", ...prePrReviews);
   return lines;

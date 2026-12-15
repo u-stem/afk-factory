@@ -44,6 +44,20 @@ const OPENING_BRACKET_THEN_LATIN = new RegExp(
   `[（「『【〔［｛〈《][0-9A-Za-z]${MARKS}`,
   "g",
 );
+// ASCII の閉じかっこと、その前の1文字、後ろの文末の句読点。
+// 文の終わりの `勧める)。` の `)。` だけが次の行に残らないよう、前の1文字から包む。
+// 全角の閉じかっこは、モデルが前の文節につなげるので、ここでは扱わない。
+const CLOSING_BRACKETS = "[)\\]}]";
+const CLOSING_BRACKETS_THEN_PUNCTUATION = new RegExp(
+  `[^\\s)\\]}]${MARKS}${CLOSING_BRACKETS}+[。、，．！？]*`,
+  "g",
+);
+// ASCII の開きかっこと、その後の1文字。行の終わりに、開きかっこだけが残らないため。
+const OPENING_ASCII_BRACKET_THEN_CHARACTER = new RegExp(
+  `[([{][^\\s)\\]}]${MARKS}`,
+  "g",
+);
+const STARTS_WITH_CLOSING_BRACKET = new RegExp(`^${CLOSING_BRACKETS}`);
 // 途中で改行させない部分の、最長の文字数。`----…` や `a/b/c/…` のような長く密な並びを
 // 1つの部分にすると、どこでも折り返せず、枠からはみ出すため。
 // 15px の文字で 120px の枠に収まる長さにする。16 文字の `a/b/c/d/e/f/g/h/` は、Chrome で 120px を超えた。
@@ -154,7 +168,18 @@ export function splitPhrases(
     at += phrase.length;
   }
   const ends = [...cuts, text.length];
-  return [0, ...cuts].map((start, index) => text.slice(start, ends[index]));
+  const phrases = [0, ...cuts].map((start, index) =>
+    text.slice(start, ends[index]),
+  );
+  // ASCII の閉じかっこで始まる文節は、前の文節につなげる。行の頭に、閉じかっこと句点だけを残さないため。
+  return phrases.reduce<string[]>((joined, phrase) => {
+    if (joined.length > 0 && STARTS_WITH_CLOSING_BRACKET.test(phrase)) {
+      joined[joined.length - 1] += phrase;
+    } else {
+      joined.push(phrase);
+    }
+    return joined;
+  }, []);
 }
 
 // パスの中の `/` の後。続く文字が、`/` 以外の ASCII のときだけ当たる(`src/ を` の空白の前や、`//` の間では切らない)。
@@ -261,6 +286,16 @@ export function splitKeptTogether(
       end: skipMarks(phrase, match.index + match[0].length),
     })),
     ...[...phrase.matchAll(OPENING_BRACKET_THEN_LATIN)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    })),
+    ...[...phrase.matchAll(OPENING_ASCII_BRACKET_THEN_CHARACTER)].map(
+      (match) => ({
+        start: match.index,
+        end: match.index + match[0].length,
+      }),
+    ),
+    ...[...phrase.matchAll(CLOSING_BRACKETS_THEN_PUNCTUATION)].map((match) => ({
       start: match.index,
       end: match.index + match[0].length,
     })),

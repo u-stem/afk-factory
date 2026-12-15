@@ -24,6 +24,8 @@ type McpRun = z.infer<typeof runRecord>;
 type McpDetail = z.infer<typeof workItemDetail>;
 type PrePrReview = Run["prePrReviews"][number];
 type McpPrePrReview = McpRun["prePrReviews"][number];
+type Requirements = NonNullable<Run["requirements"]>;
+type McpRequirements = NonNullable<McpRun["requirements"]>;
 type Design = NonNullable<Run["design"]>;
 type McpDesign = NonNullable<McpRun["design"]>;
 type Entry = NonNullable<Run["changeRequest"]>["entries"][number];
@@ -66,6 +68,12 @@ export const RUN_TEXT: Readonly<
     kind: "shown",
     why: `The note that a person gave to continue a stop. ${SHOWN_BY_DESIGN}`,
   },
+  // 要件のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。設計のやり直しの注文と同じに、残す。
+  requirementsRedo: {
+    kind: "shown",
+    why: `The note that a person gave to redo the requirements. ${SHOWN_BY_DESIGN}`,
+  },
+  requirementsRedone: { kind: "shown", why: FACTORY },
   // 設計のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。入力待ちの補足と同じに、残す。MCP の入口は、どちらも返さない。
   designRedo: {
     kind: "shown",
@@ -89,6 +97,32 @@ export const PRE_PR_REVIEW_TEXT: Readonly<
   },
   activeMs: { kind: "shown", why: FACTORY },
   createdAt: { kind: "shown", why: FACTORY },
+};
+
+/** 実行の要件の項目のうち、MCP の入口が返さないもの。 */
+export const REQUIREMENTS_TEXT: Readonly<
+  Record<Exclude<keyof Requirements, keyof McpRequirements>, TextClass>
+> = {
+  summary: {
+    kind: "withheld",
+    why: "The summary of the requirements of a run, written by the agent from the repository.",
+  },
+  acceptanceCriteria: {
+    kind: "withheld",
+    why: "The acceptance criteria of a run, written by the agent from the repository.",
+  },
+  outOfScope: {
+    kind: "withheld",
+    why: "The things that the requirements of a run leave out, written by the agent from the repository.",
+  },
+  openQuestions: {
+    kind: "withheld",
+    why: "The points that the requirements of a run left open, written by the agent from the repository.",
+  },
+  digest: { kind: "shown", why: FACTORY },
+  createdAt: { kind: "shown", why: FACTORY },
+  approvedAt: { kind: "shown", why: FACTORY },
+  redoable: { kind: "shown", why: FACTORY },
 };
 
 /** 実行の設計の項目のうち、MCP の入口が返さないもの。 */
@@ -164,6 +198,16 @@ function withoutReviewTextOfRun(run: Run): Run {
     findingFixes: run.findingFixes.map((fix) =>
       "reply" in fix ? { ...fix, reply: "" } : fix,
     ),
+    requirements:
+      run.requirements === null
+        ? null
+        : {
+            ...run.requirements,
+            summary: "",
+            acceptanceCriteria: [],
+            outOfScope: [],
+            openQuestions: [],
+          },
     design:
       run.design === null
         ? null
@@ -204,8 +248,8 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 /**
  * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
  *
- * 外すのは、レビュー報告、PR 前のレビューの報告、設計の文、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答えである。
- * 文は、報告は null に、設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、設計の指紋は残す。
+ * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答えである。
+ * 文は、報告は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
  *
  * @param value 項目と、その実行の記録。
  * @returns 文を外した項目と実行の記録。渡した値は変えない。

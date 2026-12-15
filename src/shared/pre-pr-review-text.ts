@@ -11,11 +11,18 @@ export const PRE_PR_REVIEW_LABEL = "PR 前のレビュー";
 export const PRE_PR_REVIEW_WHOLE_TEXT = "変更全体";
 
 /**
- * 設定が切れていたが、変更の危険度が高だったので、レビューの対象にしたことの言葉。
+ * 設定が切れていたのに、レビューの対象にした理由ごとの言葉。理由は、サーバーの `PRE_PR_REVIEW_FORCED_REASONS`(src/server/domain/pre-pr-review.ts)と同じである。
  *
  * 見送りと失敗の記録にも付くので、「実施」とは言わず、「対象」と言う。画面と `afkctl show` は、`prePrReviewResultWithNote` で、同じ言葉を使う。
+ * 理由が増えたら、型検査が言葉を足すまで通らない。
  */
-const PRE_PR_REVIEW_FORCED_TEXT = "危険度が高いため対象（設定は切）";
+const FORCED_TEXTS = {
+  risk: "危険度が高いため対象（設定は切）",
+  requirements: "受け入れ条件があるため対象（設定は切）",
+} as const satisfies Record<
+  NonNullable<PrePrReviewView["forcedReason"]>,
+  string
+>;
 
 // 見送りと失敗の理由の文。サーバーの理由の値(`src/server/domain/pre-pr-review.ts`)ごとに持つ。値が増えたら、型検査が文を足すまで通らない。
 const REASON_TEXTS = {
@@ -66,35 +73,35 @@ export function prePrReviewResultText(
 }
 
 /**
- * PR 前のレビューの結果の句に、危険度が理由で対象にしたことを添える。
+ * PR 前のレビューの結果の句に、設定が切れていたのに対象にした理由を添える。
  *
- * 危険度が理由で対象にした記録(`forcedByRisk`)だけ、結果の後ろに「 · 」で続けて、`PRE_PR_REVIEW_FORCED_TEXT` を添える。
+ * 理由を持つ記録(`forcedReason`)だけ、結果の後ろに「 · 」で続けて、理由の言葉(`FORCED_TEXTS`)を添える。
  * 画面(`prePrReviewLine`)と `afkctl show` が、この関数で同じ句を作る。
  *
- * @param review 記録の、結果と、理由と、報告と、危険度が理由で対象にしたか。
+ * @param review 記録の、結果と、理由と、報告と、対象にした理由。
  */
 export function prePrReviewResultWithNote(
   review: Pick<
     PrePrReviewView,
-    "outcome" | "reason" | "report" | "forcedByRisk"
+    "outcome" | "reason" | "report" | "forcedReason"
   >,
 ): string {
   const result = prePrReviewResultText(review);
-  return review.forcedByRisk
-    ? `${result} · ${PRE_PR_REVIEW_FORCED_TEXT}`
-    : result;
+  return review.forcedReason === null
+    ? result
+    : `${result} · ${FORCED_TEXTS[review.forcedReason]}`;
 }
 
 /**
  * PR 前のレビューの結果を、名前を付けた1行にする。
  *
- * @param review 記録の、結果と、理由と、報告と、危険度が理由で対象にしたか。
+ * @param review 記録の、結果と、理由と、報告と、対象にした理由。
  * @returns 名前、「: 」、結果の句(`prePrReviewResultWithNote`)の順の1行。
  */
 export function prePrReviewLine(
   review: Pick<
     PrePrReviewView,
-    "outcome" | "reason" | "report" | "forcedByRisk"
+    "outcome" | "reason" | "report" | "forcedReason"
   >,
 ): string {
   return `${PRE_PR_REVIEW_LABEL}: ${prePrReviewResultWithNote(review)}`;

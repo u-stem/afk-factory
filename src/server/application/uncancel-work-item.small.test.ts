@@ -95,8 +95,12 @@ type Options = {
   continuesRunId?: string;
   /** 最新の実行が、設計のやり直しで足された実行か。省くと、ふつうの実行。 */
   redo?: boolean;
+  /** 最新の実行が、要件のやり直しで足された実行か。省くと、ふつうの実行。 */
+  redoRequirements?: boolean;
   /** 最新の実行が、設計を書き終えているか。省くと、書いていない。 */
   designed?: boolean;
+  /** 最新の実行が、要件を書き終えているか。省くと、書いていない。 */
+  requirementsWritten?: boolean;
 };
 
 // 偽の ports で中止の取り消しを組み立て、書き込みを記録する。
@@ -165,6 +169,35 @@ function setUp(options: Options = {}) {
               createdAt: NOW,
               approvedAt: null,
               approvedDigest: null,
+            }
+          : undefined,
+    },
+    runRequirements: {
+      findByRun: () =>
+        options.requirementsWritten === true
+          ? {
+              runId: "run-1",
+              summary: "S",
+              acceptanceCriteria: ["C"],
+              outOfScope: [],
+              openQuestions: [],
+              digest: "d".repeat(64),
+              costUsd: 0,
+              activeMs: 0,
+              createdAt: NOW,
+              approvedAt: null,
+              approvedDigest: null,
+            }
+          : undefined,
+    },
+    requirementsRedos: {
+      findByRun: () =>
+        options.redoRequirements === true
+          ? {
+              runId: "run-1",
+              previousRunId: "run-0",
+              note: "Include the empty state",
+              createdAt: NOW,
             }
           : undefined,
     },
@@ -254,6 +287,47 @@ describe("createUncancelWorkItem", () => {
         },
       ],
     ]);
+  });
+
+  describe("a run that redoes requirements", () => {
+    test("waits to start again, without a press of resume, when it was canceled before it started", async () => {
+      const { uncancel, changes } = setUp({
+        redoRequirements: true,
+        lastFrom: "paused",
+      });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run).toEqual({
+        result: "paused",
+        finishedAt: null,
+        pauseReason: "requirements_redo",
+        resumeRequestedAt: NOW,
+      });
+    });
+
+    test("is paused by the user when its requirements were already written", async () => {
+      const { uncancel, changes } = setUp({
+        redoRequirements: true,
+        lastFrom: "paused",
+        requirementsWritten: true,
+      });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run?.pauseReason).toBe("user");
+    });
+
+    test("is paused by the user when it was canceled while it ran", async () => {
+      const { uncancel, changes } = setUp({
+        redoRequirements: true,
+        lastFrom: "running",
+      });
+
+      await uncancel("item-1");
+
+      expect(changes[0]?.[2].run?.pauseReason).toBe("user");
+    });
   });
 
   describe("a run that redoes a design", () => {

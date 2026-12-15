@@ -15,8 +15,8 @@ import {
   confirmConflictOf,
   type ContinueConflict,
   continueConflictOf,
-  type DesignRedoConflict,
-  designRedoConflictOf,
+  type GateRedoConflict,
+  gateRedoConflictOf,
   isReviewPostReadFailed,
   type RequestConflictReason,
   requestConflictReasonOf,
@@ -45,6 +45,7 @@ import type {
   WorkLog,
   WorkLogEntry,
 } from "@/shared/api-types";
+import type { GateDocument } from "@/shared/gate-document-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 
 // 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
@@ -218,21 +219,28 @@ export async function approvePush(
 }
 
 /**
- * 設計の門で止めた実行の、設計を承認する。承認したら、ファクトリーが再開する。
+ * 要件か設計の門で止めた実行の、文書を承認する。承認したら、ファクトリーが再開する。
  *
  * 失敗しても例外は投げず、理由を返す。
  *
+ * @param document 承認する文書。
  * @param id 作業項目の ID。
  * @param runId 実行の ID。
- * @param digest 画面が見せた設計の指紋。
+ * @param digest 画面が見せた文書の指紋。
  * @returns 成功か、失敗の理由。
  */
-export async function approveDesign(
+export async function approveGateDocument(
+  document: GateDocument,
   id: string,
   runId: string,
   digest: string,
 ): Promise<ApprovalResult> {
-  const response = await workItems[":id"].runs[":runId"]["design-approval"]
+  const run = workItems[":id"].runs[":runId"];
+  const route =
+    document === "requirements"
+      ? run["requirements-approval"]
+      : run["design-approval"];
+  const response = await route
     .$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { digest },
@@ -247,13 +255,13 @@ export async function approveDesign(
 }
 
 /**
- * 設計のやり直しを頼んだ結果。
+ * 要件か設計のやり直しを頼んだ結果。
  *
- * `invalid` は注文が決まりに合わないこと(400)、`stale` は画面が見せた設計が今と違うか、もうやり直せない(409)こと。
- * `worktree_missing` は作業のフォルダがないこと、`design_unaffordable` は今の設定の上限が、もう1つの設計を書くには低いこと(どちらも 409)。
+ * `invalid` は注文が決まりに合わないこと(400)、`stale` は画面が見せた文書が今と違うか、もうやり直せない(409)こと。
+ * `worktree_missing` は作業のフォルダがないこと、`unaffordable` は今の設定の上限が、もう1つの文書を書くには低いこと(どちらも 409)。
  * `not_found` は項目か実行がないこと、`network` は通信そのものの失敗、`server` はそれ以外の失敗の応答を表す。
  */
-export type RedoDesignResult =
+export type RedoGateResult =
   | { readonly ok: true }
   | {
       readonly ok: false;
@@ -262,27 +270,32 @@ export type RedoDesignResult =
     }
   | {
       readonly ok: false;
-      readonly reason: DesignRedoConflict | "not_found" | "network" | "server";
+      readonly reason: GateRedoConflict | "not_found" | "network" | "server";
     };
 
 /**
- * 設計の門で止めた実行の、設計を、注文を添えて書き直させる。書き直しの実行は、実行の枠が空いたときに、ファクトリーが始める。
+ * 要件か設計の門で止めた実行の、文書を、注文を添えて書き直させる。書き直しの実行は、実行の枠が空いたときに、ファクトリーが始める。
  *
  * 失敗しても例外は投げず、理由を返す。入力を残したまま、理由を出すため。
  *
+ * @param document やり直す文書。
  * @param id 作業項目の ID。
  * @param runId 実行の ID。
- * @param digest 画面が見せた設計の指紋。今の設計と違えば、サーバーは何も変えない。
+ * @param digest 画面が見せた文書の指紋。今の文書と違えば、サーバーは何も変えない。
  * @param note 人の注文。
  * @returns 成功か、失敗の理由。
  */
-export async function redoDesign(
+export async function redoGateDocument(
+  document: GateDocument,
   id: string,
   runId: string,
   digest: string,
   note: string,
-): Promise<RedoDesignResult> {
-  const response = await workItems[":id"].runs[":runId"]["design-redo"]
+): Promise<RedoGateResult> {
+  const run = workItems[":id"].runs[":runId"];
+  const route =
+    document === "requirements" ? run["requirements-redo"] : run["design-redo"];
+  const response = await route
     .$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
       json: { digest, note },
@@ -295,9 +308,9 @@ export async function redoDesign(
   if (status === 404) return { ok: false, reason: "not_found" };
   if (response.status === 400) return readFieldErrors(response);
   if (status === 409) {
-    // 本文が読めなければ、見せた設計が古いときと同じに扱う。画面を読み直す。
+    // 本文が読めなければ、見せた文書が古いときと同じに扱う。画面を読み直す。
     const payload = await response.json().catch(() => undefined);
-    return { ok: false, reason: designRedoConflictOf(payload) };
+    return { ok: false, reason: gateRedoConflictOf(payload) };
   }
   return { ok: false, reason: "server" };
 }
