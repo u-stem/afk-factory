@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type {
+  ReviewReport,
+  ReviewReportFacts,
+} from "@/server/domain/pull-request-review";
 import {
   parseStoredReviewReport,
   REVIEW_REPORT_FORMAT,
@@ -29,6 +32,7 @@ const REPORT: ReviewReport = {
   ],
   unverified: ["The tests were not run"],
   ...FACTS,
+  previous: null,
   unstructured: false,
   truncated: false,
 };
@@ -43,7 +47,36 @@ describe("REVIEW_REPORT_FORMAT", () => {
   test("describes the fields that the agent writes", () => {
     expect(
       Object.keys(JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties),
-    ).toEqual(["summary", "findings", "unverified"]);
+    ).toEqual(["summary", "findings", "unverified", "previous"]);
+  });
+
+  test("does not require the verdicts on the previous findings", () => {
+    expect(JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).required).toEqual([
+      "summary",
+      "findings",
+      "unverified",
+    ]);
+  });
+
+  test("lets the agent pick one of the six verdicts", () => {
+    expect(
+      JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.previous.items
+        .properties.verdict.enum,
+    ).toEqual([
+      "fixed",
+      "not_fixed",
+      "decline_accepted",
+      "decline_rejected",
+      "answered",
+      "withdrawn",
+    ]);
+  });
+
+  test("asks for the number of a previous finding as an integer", () => {
+    expect(
+      JSON.parse(REVIEW_REPORT_FORMAT.jsonSchema).properties.previous.items
+        .properties.index.type,
+    ).toBe("integer");
   });
 
   test("lets the agent pick one of the four labels", () => {
@@ -115,6 +148,89 @@ describe("REVIEW_REPORT_FORMAT", () => {
         FACTS,
       ),
     ).toMatchObject({ headSha: FACTS.headSha, mode: "read_only" });
+  });
+
+  describe("the verdicts on the previous findings", () => {
+    const SHOWN = { ...FACTS, previous: { reviewId: "review-1", shown: 3 } };
+
+    const parseVerdicts = (
+      previous: unknown,
+      facts: ReviewReportFacts = SHOWN,
+    ) => REVIEW_REPORT_FORMAT.parse({ ...ANSWER, previous }, facts)?.previous;
+
+    test("reads the verdicts, turning the number into a position from 0", () => {
+      expect(
+        parseVerdicts([
+          { index: 1, verdict: "fixed" },
+          { index: 3, verdict: "withdrawn" },
+        ]),
+      ).toEqual({
+        reviewId: "review-1",
+        verdicts: [
+          { index: 0, verdict: "fixed" },
+          { index: 2, verdict: "withdrawn" },
+        ],
+      });
+    });
+
+    test("discards the verdicts when the previous result was not shown", () => {
+      expect(
+        parseVerdicts([{ index: 1, verdict: "fixed" }], {
+          ...FACTS,
+          previous: null,
+        }),
+      ).toBeNull();
+    });
+
+    test("discards the verdicts of the findings that were cut off and not shown", () => {
+      expect(
+        parseVerdicts([
+          { index: 3, verdict: "fixed" },
+          { index: 4, verdict: "fixed" },
+        ])?.verdicts,
+      ).toEqual([{ index: 2, verdict: "fixed" }]);
+    });
+
+    test("drops both verdicts of a number that was written twice", () => {
+      expect(
+        parseVerdicts([
+          { index: 1, verdict: "fixed" },
+          { index: 1, verdict: "not_fixed" },
+          { index: 2, verdict: "fixed" },
+        ])?.verdicts,
+      ).toEqual([{ index: 1, verdict: "fixed" }]);
+    });
+
+    test.each([
+      ["an unknown verdict", { index: 1, verdict: "done" }],
+      ["a number that is a text", { index: "1", verdict: "fixed" }],
+      ["no verdict", { index: 1 }],
+      ["a text instead of an object", "fixed"],
+      ["null", null],
+    ])("drops an entry with %s and keeps the others", (_case, bad) => {
+      expect(
+        parseVerdicts([bad, { index: 2, verdict: "answered" }])?.verdicts,
+      ).toEqual([{ index: 1, verdict: "answered" }]);
+    });
+
+    test("keeps the report when the verdicts are not a list", () => {
+      expect(parseVerdicts("fixed")?.verdicts).toEqual([]);
+    });
+
+    test("records an empty list when the agent wrote no verdict", () => {
+      expect(
+        REVIEW_REPORT_FORMAT.parse(ANSWER, SHOWN)?.previous?.verdicts,
+      ).toEqual([]);
+    });
+
+    test("does not mark the report cut when entries are dropped", () => {
+      expect(
+        REVIEW_REPORT_FORMAT.parse(
+          { ...ANSWER, previous: [{ index: 9, verdict: "fixed" }, null] },
+          SHOWN,
+        )?.truncated,
+      ).toBe(false);
+    });
   });
 
   test.each([
@@ -189,6 +305,40 @@ describe("parseStoredReviewReport", () => {
     expect(parseStoredReviewReport(stringifyReviewReport(REPORT))).toEqual({
       kind: "report",
       report: REPORT,
+    });
+  });
+
+  test("reads back the verdicts on the previous findings", () => {
+    const withVerdicts: ReviewReport = {
+      ...REPORT,
+      previous: {
+        reviewId: "review-1",
+        verdicts: [{ index: 0, verdict: "decline_rejected" }],
+      },
+    };
+
+    expect(
+      parseStoredReviewReport(stringifyReviewReport(withVerdicts)),
+    ).toEqual({ kind: "report", report: withVerdicts });
+  });
+
+  test("reads a report that was stored before the verdicts as one without verdicts", () => {
+    const { previous: _previous, ...old } = REPORT;
+
+    expect(parseStoredReviewReport(JSON.stringify(old))).toEqual({
+      kind: "report",
+      report: REPORT,
+    });
+  });
+
+  test("tells that the report cannot be read when a stored verdict is not one of the six", () => {
+    const wrong = {
+      ...REPORT,
+      previous: { reviewId: "r", verdicts: [{ index: 0, verdict: "done" }] },
+    };
+
+    expect(parseStoredReviewReport(JSON.stringify(wrong))).toEqual({
+      kind: "unreadable",
     });
   });
 

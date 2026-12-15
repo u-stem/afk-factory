@@ -33,6 +33,7 @@ const REPORT: ReviewReport = {
   headSha: HEAD_A,
   mode: "read_only",
   executed: false,
+  previous: null,
   unstructured: false,
   truncated: false,
 };

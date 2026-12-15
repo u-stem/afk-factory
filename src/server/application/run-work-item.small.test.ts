@@ -977,6 +977,7 @@ function setUp(options: Options = {}) {
               headSha: facts.headSha,
               mode: facts.mode,
               executed: facts.executed,
+              previous: null,
               unstructured: false,
               truncated: false,
             }

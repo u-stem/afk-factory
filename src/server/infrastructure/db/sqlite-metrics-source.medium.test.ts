@@ -1482,6 +1482,7 @@ describe("the reviews", () => {
     headSha: "a".repeat(40),
     mode: "executing",
     executed: true,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
@@ -1628,6 +1629,7 @@ describe("the handed off findings", () => {
     headSha: "a".repeat(40),
     mode: "executing",
     executed: true,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
@@ -1831,6 +1833,7 @@ describe("the pre-PR reviews", () => {
       headSha: HEAD,
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
       ...overrides,
@@ -2364,6 +2367,7 @@ describe("the series scope", () => {
         headSha: "a".repeat(40),
         mode: "read_only",
         executed: false,
+        previous: null,
         unstructured: false,
         truncated: false,
       },

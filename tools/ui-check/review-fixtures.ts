@@ -244,6 +244,17 @@ type ReviewOutput = {
     readonly body: string;
   }[];
   readonly unverified: readonly string[];
+  /** 前の指摘ごとの結果。前のレビューの結果を渡された再レビューだけが書く。番号は、前の指摘の先頭に付いた番号である(1 から数える)。 */
+  readonly previous?: readonly {
+    readonly index: number;
+    readonly verdict:
+      | "fixed"
+      | "not_fixed"
+      | "decline_accepted"
+      | "decline_rejected"
+      | "answered"
+      | "withdrawn";
+  }[];
 };
 
 const FINDINGS_OUTPUT: ReviewOutput = {
@@ -296,6 +307,12 @@ const FIXED_OUTPUT: ReviewOutput = {
     "マージを止める欠陥はなく、新しい指摘もない。前のレビューの指摘は、どれも直っている。コードを動かして確かめた。\n\n- `src/search/filter-products.ts:24`: 直った\n- `src/search/search-box.tsx:41`: 直った\n- PR 全体への質問: 質問が解けた",
   findings: [],
   unverified: [],
+  // 前のレビューの指摘は、並べた順に、必須、小さな点、質問である(`FINDINGS_OUTPUT`)。概要の3行と同じ結果にする。
+  previous: [
+    { index: 1, verdict: "fixed" },
+    { index: 2, verdict: "fixed" },
+    { index: 3, verdict: "answered" },
+  ],
 };
 
 // コードを動かさずに終わるレビューの結果。指摘はない。

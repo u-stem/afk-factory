@@ -394,6 +394,7 @@ function report(overrides: Partial<ReviewReport>): ReviewReport {
     headSha: "head",
     mode: "read_only",
     executed: false,
+    previous: null,
     unstructured: false,
     truncated: false,
     ...overrides,

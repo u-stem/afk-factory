@@ -114,6 +114,10 @@ describe("preReviewReportPrompt", () => {
     );
   });
 
+  test("never asks for the verdicts on previous findings, which a review before the pull request does not have", () => {
+    expect(preReviewReportPrompt(false)).not.toContain("`previous`");
+  });
+
   test("defines the four labels of the findings", () => {
     const text = preReviewReportPrompt(false);
 

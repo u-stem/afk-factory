@@ -22,6 +22,7 @@ import {
   REVIEW_EXECUTE_CONTINUE_PROMPT,
   reviewExecutePrompt,
   reviewReportPrompt,
+  shownPreviousFindings,
   triagePrompt,
 } from "@/server/application/run-work-item-review-prompts";
 import {
@@ -530,11 +531,23 @@ async function writeReport(
   readText: string | undefined,
 ): Promise<{ report: ReviewReport; note?: string }> {
   const { reviewReport: format } = context.deps;
+  // 前の指摘ごとの結果は、前のレビューの結果を、最初の頼みでエージェントに渡した再レビューだけが書く。
+  // 記録は準備のときに書き終えているので、再開した実行も、最初の試みと同じ答えを読める。
+  const rereview = context.deps.reviews.findRereview(
+    context.run.id,
+    target.pullRequestId,
+  );
+  const previous = shownPreviousFindings({
+    trigger: rereview.trigger,
+    mode: target.mode,
+    previous: rereview.previous,
+  });
   const facts = {
     headSha: target.headSha,
     mode: target.mode,
     executed: execution.executed,
     stopReason: execution.stopReason,
+    previous,
   };
   const nextNonce = () => context.deps.ids.generate();
   const ask = (retry: boolean) =>
@@ -545,6 +558,7 @@ async function writeReport(
           mode: target.mode,
           executed: execution.executed,
           stopReason: execution.stopReason,
+          previousFindings: previous?.shown ?? null,
         },
         nextNonce,
       ),

@@ -319,6 +319,7 @@ function report(summary: string): ReviewReport {
     headSha: HEAD,
     mode: "read_only",
     executed: false,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
@@ -551,6 +552,7 @@ describe("findRereview", () => {
     );
 
     expect(store.findRereview("run-2", "PR_1").previous).toEqual({
+      reviewId: "review-1",
       headSha: HEAD,
       report: report("First"),
       answers: new Map(),

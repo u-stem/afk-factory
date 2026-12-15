@@ -1150,6 +1150,7 @@ describe("the preparation of a review", () => {
         headSha: SHA,
         mode: "read_only",
         executed: false,
+        previous: null,
         unstructured: false,
         truncated: false,
       },
@@ -1524,6 +1525,7 @@ describe("a review that only reads", () => {
       headSha: HEAD,
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
     });
@@ -2632,6 +2634,7 @@ describe("the preparation of a re-review", () => {
     authorIsViewer: false,
   };
   const PREVIOUS = {
+    reviewId: "review-0",
     trusted: true,
     answers: new Map(),
     headSha: "c".repeat(40),
@@ -2652,6 +2655,7 @@ describe("the preparation of a re-review", () => {
       headSha: "c".repeat(40),
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
     },
@@ -2749,6 +2753,183 @@ describe("the preparation of a re-review", () => {
     await world.start();
 
     expect(world.requests[0]?.prompt).toContain("Reads the cache twice");
+  });
+
+  describe("the verdicts on the previous findings", () => {
+    const WITH_VERDICTS = completed({
+      ...ANSWER,
+      previous: [
+        { index: 1, verdict: "fixed" },
+        { index: 2, verdict: "not_fixed" },
+      ],
+    });
+    // 前のレビューの結果を渡す、読むだけの再レビュー。
+    const CARRIED = {
+      snapshots: [{ ok: true, value: OTHER }],
+      rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+    } as const;
+
+    test("asks for the verdicts when the previous result was given to the agent", async () => {
+      const world = setUp({
+        ...CARRIED,
+        outcomes: [READ, WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).toContain(
+        "- `previous`(前の指摘の結果)",
+      );
+    });
+
+    test("keeps the verdicts that the agent wrote, from the number it saw to a position from 0, with the previous review", async () => {
+      const world = setUp({
+        ...CARRIED,
+        outcomes: [READ, WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.previous).toEqual({
+        reviewId: "review-0",
+        verdicts: [{ index: 0, verdict: "fixed" }],
+      });
+    });
+
+    test("does not ask for the verdicts of a first review", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: OTHER }],
+        outcomes: [READ, WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.requests[1]?.prompt).not.toContain("`previous`");
+    });
+
+    test("keeps no verdicts of a first review, even if the agent wrote some", async () => {
+      const world = setUp({
+        snapshots: [{ ok: true, value: OTHER }],
+        outcomes: [READ, WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.previous).toBeNull();
+    });
+
+    test("does not ask for the verdicts when the previous result was withheld from a run that may run the code", async () => {
+      const world = setUp({
+        rereview: {
+          trigger: "relabel",
+          replies: [],
+          previous: { ...PREVIOUS, trusted: false },
+        },
+        outcomes: [READ, completed(SAFE), completed(null), WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.requests[3]?.prompt).not.toContain("`previous`");
+    });
+
+    test("keeps no verdicts when the previous result was withheld from a run that may run the code", async () => {
+      const world = setUp({
+        rereview: {
+          trigger: "relabel",
+          replies: [],
+          previous: { ...PREVIOUS, trusted: false },
+        },
+        outcomes: [READ, completed(SAFE), completed(null), WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.previous).toBeNull();
+    });
+
+    test("asks for the verdicts of a run that may run the code when the previous result can be trusted", async () => {
+      const world = setUp({
+        rereview: { trigger: "relabel", replies: [], previous: PREVIOUS },
+        outcomes: [READ, completed(SAFE), completed(null), WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.requests[3]?.prompt).toContain("`previous`");
+    });
+
+    test("discards the verdicts of the findings that the cut of the previous result left out", async () => {
+      const long = {
+        ...PREVIOUS,
+        report: {
+          ...PREVIOUS.report,
+          findings: Array.from({ length: 6 }, (_, index) => ({
+            ...PREVIOUS.report.findings[0],
+            line: index + 1,
+            body: "b".repeat(2400),
+          })),
+        },
+      };
+      const world = setUp({
+        ...CARRIED,
+        rereview: { trigger: "relabel", replies: [], previous: long },
+        outcomes: [
+          READ,
+          completed({
+            ...ANSWER,
+            previous: [
+              { index: 5, verdict: "fixed" },
+              { index: 6, verdict: "fixed" },
+            ],
+          }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.previous?.verdicts).toEqual([
+        { index: 4, verdict: "fixed" },
+      ]);
+    });
+
+    test("asks for the same verdicts after a pause at the report", async () => {
+      const world = setUp({
+        ...CARRIED,
+        run: pausedAt("reporting", "session-1"),
+        record: {
+          id: "review-1",
+          pullRequestId: "PR_1",
+          runId: "run-1",
+          headSha: HEAD,
+          viewerLogin: "me",
+          configSha: SHA,
+          mode: "read_only",
+          trigger: "relabel",
+          draftPolicy: "others",
+          reads: {
+            started: 0,
+            audited: 0,
+            reads: 0,
+            matched: 0,
+            outside: 0,
+            unconfirmed: 0,
+            unknown: 0,
+          },
+          createdAt: NOW,
+          executed: false,
+          stopReason: null,
+        },
+        outcomes: [WITH_VERDICTS],
+      });
+
+      await world.start();
+
+      expect(world.latest().reviewReport?.previous).toEqual({
+        reviewId: "review-0",
+        verdicts: [{ index: 0, verdict: "fixed" }],
+      });
+    });
   });
 
   describe("after a fix of the findings", () => {

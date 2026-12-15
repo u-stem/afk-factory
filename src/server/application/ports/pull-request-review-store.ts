@@ -51,6 +51,8 @@ export type FindingAnswer = {
 
 /** 前のレビュー。再レビューの頼みに、前の指摘を添えるために読む。 */
 export type PreviousReview = {
+  /** 前のレビューの記録の ID(`PullRequestReviewRecord.id`)。再レビューが前の指摘ごとの結果を残すとき、どのレビューの指摘かを示す。 */
+  readonly reviewId: string;
   /** 前のレビューがレビューした、PR の先頭のコミット。 */
   readonly headSha: string;
   readonly report: ReviewReport;

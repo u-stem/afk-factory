@@ -400,6 +400,9 @@
   - 値の形は、domain の `ReviewReport` である（`src/server/domain/pull-request-review.ts`）
     - 概要、指摘、確かめていないこと、方式、レビューした版、コードを動かしたかを持つ
     - 動かさなかったときは、その理由を持つ
+    - 再レビューは、前の指摘ごとの結果（`previous`）も持つ
+      - 前のレビューの ID と、前の報告の中での指摘の位置ごとの結果である
+      - この欄を持たない古い値は、null として読む
     - 決まった形でなかったことの印（`unstructured`）と、省いたことの印（`truncated`）を持つ
   - 読み戻し方と、扱いは、`report` と同じである
     - 関数は、`src/server/infrastructure/review-report.ts` の `parseStoredReviewReport` である

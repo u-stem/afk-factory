@@ -450,6 +450,7 @@ export function createSqlitePullRequestReviewStore(
         const stored = parseStoredReviewReport(candidate.reviewReport);
         if (stored.kind === "report") {
           previous = {
+            reviewId: candidate.id,
             headSha: candidate.headSha,
             report: stored.report,
             // 修正の後の再レビューだけが、前のレビューの指摘への、修正の実行の答えを読む。

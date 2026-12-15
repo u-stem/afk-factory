@@ -109,6 +109,8 @@ export function preReviewReportPrompt(
         lines: "変更を適用した後の、作業のフォルダのファイルの行番号",
       },
       withCriteria ? [CRITERIA_SUMMARY_LINE] : [],
+      // PR 前のレビューには、前のレビューがない。
+      [],
     ),
     "- `summary`、`body`、`unverified` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
     reviewReportTotalLine(),

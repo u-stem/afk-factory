@@ -4,6 +4,7 @@ import {
   completedFindingCount,
   consentedHead,
   FINDING_FIX_LIMIT,
+  FINDING_VERDICTS,
   findingFixRounds,
   findingFixRoundsBefore,
   hasNoFindings,
@@ -193,6 +194,7 @@ describe("toReviewReport", () => {
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: false,
       truncated: false,
     });
@@ -418,6 +420,124 @@ describe("toReviewReport", () => {
   });
 });
 
+describe("toReviewReport, the verdicts on the previous findings", () => {
+  const PREVIOUS = { reviewId: "review-1", shown: 3 };
+
+  function verdictsOf(
+    previous: ReviewReportDraft["previous"],
+    facts: Partial<ReviewReportFacts> = { previous: PREVIOUS },
+  ) {
+    return toReviewReport(draft({ previous }), { ...FACTS, ...facts })
+      ?.previous;
+  }
+
+  test("records no verdicts when the previous result was not shown", () => {
+    expect(
+      verdictsOf([{ index: 1, verdict: "fixed" }], { previous: null }),
+    ).toBeNull();
+  });
+
+  test("records no verdicts when the facts say nothing of a previous result", () => {
+    expect(verdictsOf([{ index: 1, verdict: "fixed" }], {})).toBeNull();
+  });
+
+  test("names the previous review that the agent was shown", () => {
+    expect(verdictsOf([])?.reviewId).toBe("review-1");
+  });
+
+  test("records an empty list when the agent wrote no verdict", () => {
+    expect(verdictsOf(undefined)?.verdicts).toEqual([]);
+  });
+
+  test("turns the number that the agent saw into a position from 0", () => {
+    expect(
+      verdictsOf([
+        { index: 1, verdict: "fixed" },
+        { index: 3, verdict: "decline_accepted" },
+      ])?.verdicts,
+    ).toEqual([
+      { index: 0, verdict: "fixed" },
+      { index: 2, verdict: "decline_accepted" },
+    ]);
+  });
+
+  test.each([
+    ["zero", 0],
+    ["negative", -1],
+    ["a fraction", 1.5],
+    ["beyond the findings that were shown", 4],
+  ])("drops a verdict whose number is %s", (_name, index) => {
+    expect(
+      verdictsOf([
+        { index, verdict: "fixed" },
+        { index: 2, verdict: "not_fixed" },
+      ])?.verdicts,
+    ).toEqual([{ index: 1, verdict: "not_fixed" }]);
+  });
+
+  test("drops both verdicts of a number that was written twice", () => {
+    expect(
+      verdictsOf([
+        { index: 1, verdict: "fixed" },
+        { index: 2, verdict: "answered" },
+        { index: 1, verdict: "fixed" },
+      ])?.verdicts,
+    ).toEqual([{ index: 1, verdict: "answered" }]);
+  });
+
+  test("does not mark the report cut when a verdict is dropped", () => {
+    expect(
+      toReviewReport(draft({ previous: [{ index: 9, verdict: "fixed" }] }), {
+        ...FACTS,
+        previous: PREVIOUS,
+      })?.truncated,
+    ).toBe(false);
+  });
+
+  test("keeps at most as many verdicts as the limit of findings", () => {
+    const many = Array.from({ length: LIMITS.findings + 5 }, (_, i) => ({
+      index: i + 1,
+      verdict: "fixed" as const,
+    }));
+
+    expect(
+      verdictsOf(many, {
+        previous: { reviewId: "review-1", shown: many.length },
+      })?.verdicts,
+    ).toHaveLength(LIMITS.findings);
+  });
+
+  test("keeps the position of a verdict when the findings of this report are sorted", () => {
+    const report = toReviewReport(
+      draft({
+        findings: [
+          finding({ label: "nits", title: "Nit" }),
+          finding({ label: "must", title: "Must" }),
+        ],
+        previous: [{ index: 1, verdict: "not_fixed" }],
+      }),
+      { ...FACTS, previous: PREVIOUS },
+    );
+
+    expect(report?.previous?.verdicts).toEqual([
+      { index: 0, verdict: "not_fixed" },
+    ]);
+  });
+});
+
+describe("FINDING_VERDICTS", () => {
+  test("names the six results of a previous finding", () => {
+    expect([...FINDING_VERDICTS]).toEqual([
+      "fixed",
+      "not_fixed",
+      "decline_accepted",
+      "decline_rejected",
+      "answered",
+      "withdrawn",
+    ]);
+  });
+});
+
 describe("unstructuredReviewReport", () => {
   test("puts the first plain text into the summary", () => {
     expect(unstructuredReviewReport(["", "It reads well."], FACTS)).toEqual({
@@ -429,9 +549,19 @@ describe("unstructuredReviewReport", () => {
       headSha: FACTS.headSha,
       mode: "read_only",
       executed: false,
+      previous: null,
       unstructured: true,
       truncated: false,
     });
+  });
+
+  test("records no verdicts, even when the previous result was shown", () => {
+    const report = unstructuredReviewReport(["Text"], {
+      ...FACTS,
+      previous: { reviewId: "review-1", shown: 2 },
+    });
+
+    expect(report?.previous).toBeNull();
   });
 
   test("returns nothing for no text", () => {
@@ -637,6 +767,7 @@ describe("completedFindingCount", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
@@ -680,6 +811,7 @@ describe("hasNoFindings", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
@@ -728,6 +860,7 @@ describe("hasNoFindingsAndNoUnverified", () => {
     headSha: "a".repeat(40),
     mode: "read_only",
     executed: false,
+    previous: null,
     unstructured: false,
     truncated: false,
   };
