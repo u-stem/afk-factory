@@ -49,6 +49,11 @@ describe("setupPrompt", () => {
     expect(prompt).not.toMatch(/シェルの記号|workflowChanges|50 行|"checks"/);
   });
 
+  // 初期設定の skill は、書いたコマンドを自分でも流して通ることを確かめさせる。流さなくてよいとは伝えない。
+  test("does not tell the agent to run only the checks related to the change", () => {
+    expect(prompt).not.toContain("すべての検証を流す必要はありません");
+  });
+
   test("does not write the work item number", () => {
     expect(prompt).not.toMatch(/#\d/);
   });

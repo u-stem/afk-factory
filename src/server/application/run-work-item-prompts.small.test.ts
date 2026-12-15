@@ -31,6 +31,15 @@ import type { FailureKind } from "@/server/domain/run";
 const NONCE = "0190-nonce";
 const nonce = () => NONCE;
 
+// 実装と続きの実行は、終わった後にファクトリーが検証を流すので、頼みの文でそのことを伝える。
+const CHECKS_RUN_BY_FACTORY =
+  "作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、その出力を渡して、直すよう頼みます。";
+// 修正の実行は、コミットを足さずに終えることがある。そのときは検証を流さないので、コミットを足したときの話にする。
+const CHECKS_RUN_BY_FACTORY_ON_COMMIT =
+  "コミットを足して作業が終わると、ファクトリーが、このリポジトリの設定にある検証のコマンドを、すべて流します。通らなければ、その出力を渡して、直すよう頼みます。";
+const RUN_RELATED_CHECKS_ONLY =
+  "作業の間は、変えたものに関わるテストと検証だけを流してください。終える前に、すべての検証を流す必要はありません。";
+
 describe("implementPrompt", () => {
   test("fences the title and the description", () => {
     const prompt = implementPrompt(
@@ -71,6 +80,18 @@ describe("implementPrompt", () => {
     expect(prompt).toContain(
       "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
     );
+  });
+
+  test("tells that the factory runs the checks after the work and asks to fix a failure", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(CHECKS_RUN_BY_FACTORY);
+  });
+
+  test("tells to run only the checks related to the change while working", () => {
+    const prompt = implementPrompt({ title: "t", description: "" }, nonce);
+
+    expect(prompt).toContain(RUN_RELATED_CHECKS_ONLY);
   });
 
   test("puts the sentence about asking before the fences", () => {
@@ -114,6 +135,14 @@ describe("continuationPrompt", () => {
     expect(prompt()).toContain(
       "人の判断がないと進められないときは、推測でコミットしないでください。何を決めてほしいかを、最後のメッセージに問いとして書いて終えてください。",
     );
+  });
+
+  test("tells that the factory runs the checks after the work and asks to fix a failure", () => {
+    expect(prompt()).toContain(CHECKS_RUN_BY_FACTORY);
+  });
+
+  test("tells to run only the checks related to the change while working", () => {
+    expect(prompt()).toContain(RUN_RELATED_CHECKS_ONLY);
   });
 
   test("tells why the run stopped", () => {
@@ -701,6 +730,24 @@ describe("revisionPrompt", () => {
     const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
 
     expect(prompt).not.toContain("衝突");
+  });
+
+  test("tells that the factory runs the checks after the work and asks to fix a failure", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(CHECKS_RUN_BY_FACTORY_ON_COMMIT);
+  });
+
+  test("does not promise the checks to a run that adds no commit", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).not.toContain("\n\n作業が終わると、ファクトリーが");
+  });
+
+  test("tells to run only the checks related to the change while working", () => {
+    const prompt = revisionPrompt(ITEM, REQUEST, START, nonce);
+
+    expect(prompt).toContain(RUN_RELATED_CHECKS_ONLY);
   });
 
   test("forbids reading the conversation of the pull request on GitHub", () => {
