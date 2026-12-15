@@ -12,5 +12,10 @@
     { "name": "knip", "run": "env CI=true bunx knip" },
     { "name": "test", "run": "bun run test:parallel" },
     { "name": "gitleaks", "run": "gitleaks git --redact" }
+  ],
+  "protectedPaths": [
+    "src/server/infrastructure/agent/factory-stage/**",
+    "tools/coverage/**",
+    ".dependency-cruiser.cjs"
   ]
 }
