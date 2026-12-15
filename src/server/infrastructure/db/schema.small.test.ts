@@ -7,6 +7,7 @@ import {
   audits,
   changeRequestEntries,
   changeRequests,
+  designRedos,
   githubComments,
   githubIssueClosures,
   githubIssueNotices,
@@ -168,6 +169,22 @@ describe("schema", () => {
     expect(
       foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
     ).toEqual(["runs"]);
+  });
+
+  test("refers to the runs twice from the redos of a design, by the new run and by the previous run", () => {
+    const { foreignKeys } = getTableConfig(designRedos);
+
+    expect(
+      foreignKeys.map((key) => key.reference().columns.map((c) => c.name)),
+    ).toEqual([["run_id"], ["previous_run_id"]]);
+  });
+
+  test("redoes the design of a run only once, by a unique column for the previous run", () => {
+    const { columns } = getTableConfig(designRedos);
+
+    expect(
+      columns.filter((column) => column.isUnique).map((column) => column.name),
+    ).toEqual(["previous_run_id"]);
   });
 
   test("keys the designs by the run alone", () => {

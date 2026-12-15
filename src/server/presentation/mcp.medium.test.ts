@@ -58,6 +58,7 @@ import {
 } from "@/server/infrastructure/db/open-database";
 import { workItems } from "@/server/infrastructure/db/schema";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
+import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteFindingFixStore } from "@/server/infrastructure/db/sqlite-finding-fix-store";
 import { createSqliteFixRereviewStore } from "@/server/infrastructure/db/sqlite-fix-rereview-store";
@@ -223,6 +224,7 @@ beforeEach(async () => {
       handoffs: createSqliteReviewHandoffStore(db),
       prePrReviews: createSqlitePrePrReviewRepository(db),
       runDesigns: createSqliteRunDesignRepository(db),
+      designRedos: createSqliteDesignRedoRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
       settings: createSqliteFactorySettingsRepository(db, {

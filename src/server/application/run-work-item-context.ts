@@ -11,6 +11,7 @@ import type { CiExposureSource } from "@/server/application/ports/ci-exposure-so
 import type { Clock } from "@/server/application/ports/clock";
 import type { CommandRunner } from "@/server/application/ports/command-runner";
 import type { DesignFormat } from "@/server/application/ports/design-format";
+import type { DesignRedoRepository } from "@/server/application/ports/design-redo-repository";
 import type { EntryRepliesFormat } from "@/server/application/ports/entry-replies";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -81,8 +82,16 @@ export type RunWorkItemDeps = {
   >;
   /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
-  /** 実行ごとの設計を、設計の段階が書き、再開と実装の頼みが読む。 */
-  readonly runDesigns: Pick<RunDesignRepository, "findByRun" | "record">;
+  /**
+   * 実行ごとの設計を、設計の段階が書き、再開と実装の頼みが読む。
+   * 続きの実行と PR の記録は、流れのいちばん新しい設計(`findLatestOfFlow`)を読む。設計のやり直しの後は、やり直しの設計である。
+   */
+  readonly runDesigns: Pick<
+    RunDesignRepository,
+    "findByRun" | "findLatestOfFlow" | "record"
+  >;
+  /** 設計のやり直しで足された実行が、前の設計と人の注文を読む。PR の記録が、流れのやり直しの回数を数える。 */
+  readonly designRedos: Pick<DesignRedoRepository, "findByRun" | "countInFlow">;
   /** `parkForInput` は、行き詰まった実行を、作業を残して入力待ちにする。 */
   readonly workItems: Pick<
     WorkItemRepository,

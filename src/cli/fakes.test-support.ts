@@ -320,6 +320,8 @@ export function run(overrides: Partial<Run> = {}): Run {
     noCommitEnding: null,
     inputRequest: null,
     continuesInputRequest: null,
+    designRedo: null,
+    designRedone: false,
     originRunId: null,
     report: null,
     reportUnreadable: false,

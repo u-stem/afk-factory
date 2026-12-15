@@ -5,8 +5,20 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { RunPicker } from "@/client/features/work-items/components/run-picker";
 
 const RUNS = [
-  { id: "run-2", attempt: 2, result: "succeeded", inputRequest: null },
-  { id: "run-1", attempt: 1, result: "failed", inputRequest: null },
+  {
+    id: "run-2",
+    attempt: 2,
+    result: "succeeded",
+    inputRequest: null,
+    designRedone: false,
+  },
+  {
+    id: "run-1",
+    attempt: 1,
+    result: "failed",
+    inputRequest: null,
+    designRedone: false,
+  },
 ] as const;
 
 function render(): string {

@@ -28,6 +28,12 @@ export const DESIGN_REVIEW_HEADING = "設計の確認";
 /** 設計を承認する、画面のボタンの文字。 */
 export const DESIGN_APPROVE_LABEL = "この設計で進める";
 
+/**
+ * 設計のやり直しで、人が注文を書く欄の名前。注文を出す回の見出しも、同じ言葉を使う。
+ * 人が、設計の直してほしい点を書くので、この名前にする。
+ */
+export const DESIGN_REDO_NOTE_LABEL = "直してほしい点";
+
 /** 設計の文を出せないときの、1行。端末でない出力では、エージェントが書いた文を出さない。 */
 export function designWithheldText(number: number): string {
   return `設計は端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;

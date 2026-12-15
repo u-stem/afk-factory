@@ -58,6 +58,7 @@ import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
 import type { RecheckRepository } from "@/server/application/recheck-repository";
 import type { RecordCloseReason } from "@/server/application/record-close-reason";
+import type { RedoDesign } from "@/server/application/redo-design";
 import type { ReleaseWorkItem } from "@/server/application/release-work-item";
 import type { RemoveRepository } from "@/server/application/remove-repository";
 import type { RenameProduct } from "@/server/application/rename-product";
@@ -196,6 +197,7 @@ export type ApiUseCases = {
   readonly readWorkLog: ReadWorkLog;
   readonly approvePush: ApprovePush;
   readonly approveDesign: ApproveDesign;
+  readonly redoDesign: RedoDesign;
   readonly recordCloseReason: RecordCloseReason;
   readonly requestChanges: RequestChanges;
   readonly requestConflictResolution: RequestConflictResolution;
@@ -327,6 +329,12 @@ const pushApprovalBody = z.strictObject({ head: commitSha });
 // 「この設計で進める」の本文。画面が見せた設計の指紋(SHA-256 の16進)を送る。余計な項目を持つ本文は断る。
 const designApprovalBody = z.strictObject({
   digest: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+// 「設計をやり直す」の本文。画面が見せた設計の指紋と、人の注文を送る。注文は、形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
+const designRedoBody = z.strictObject({
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  note: z.string(),
 });
 
 // 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
@@ -1129,7 +1137,13 @@ export function toRunResponse(run: ListedRun) {
               designApproved(run.design) && run.design.approvedAt !== null
                 ? run.design.approvedAt.toISOString()
                 : null,
+            // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
+            redoable: run.designRedoable,
           },
+    // 設計のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
+    designRedo: run.designRedo,
+    // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
+    designRedone: run.designRedone,
     // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
     inputRequest: run.inputRequest,
     // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
@@ -2029,6 +2043,27 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
         );
         if (result.ok) return c.json({}, 200);
         if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/design-redo",
+      pathParams(runPath),
+      jsonBody(designRedoBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.redoDesign(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
         return c.json(conflict(result.reason), 409);
       },
     )

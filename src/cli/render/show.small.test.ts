@@ -226,6 +226,7 @@ describe("renderDetail", () => {
       activeMs: 4000,
       createdAt: "2026-12-04T00:20:00.000Z",
       approvedAt: null,
+      redoable: false,
     };
 
     const designOf = (design: Run["design"], showReview = true) =>
@@ -277,6 +278,81 @@ describe("renderDetail", () => {
         "設計",
         "  1 回目 · $0.50",
         "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+      ]);
+    });
+
+    test("prints the note of a redo before the design of the run, in a terminal", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({
+            attempt: 2,
+            design: { ...DESIGN, files: [], openQuestions: [] },
+            designRedo: { note: "Keep the API as it is." },
+          }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        true,
+      );
+
+      expect(lines.slice(lines.indexOf("設計")).slice(0, 5)).toEqual([
+        "設計",
+        "  2 回目 · $0.50",
+        "  直してほしい点",
+        "  │ Keep the API as it is.",
+        "",
+      ]);
+    });
+
+    test("prints the note of a redo outside a terminal, because a person wrote it", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({
+            attempt: 2,
+            design: DESIGN,
+            designRedo: { note: "Keep the API as it is." },
+          }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        false,
+      );
+
+      expect(lines.slice(lines.indexOf("設計"))).toEqual([
+        "設計",
+        "  2 回目 · $0.50",
+        "  直してほしい点",
+        "  │ Keep the API as it is.",
+        "",
+        "  設計は端末でないため出していません。端末で afkctl show 12 を開いて読んでください",
+      ]);
+    });
+
+    test("prints the note of a redo whose design is not written yet", () => {
+      const lines = renderDetail(
+        toSafe(detail({ kind: "feature", number: 12 })),
+        toSafe([
+          run({
+            attempt: 2,
+            design: null,
+            designRedo: { note: "Keep the API as it is." },
+          }),
+        ]),
+        toSafe([]),
+        PLAIN,
+        "http://127.0.0.1:23500/items/x",
+        true,
+      );
+
+      expect(lines.slice(lines.indexOf("設計"))).toEqual([
+        "設計",
+        "  2 回目",
+        "  直してほしい点",
+        "  │ Keep the API as it is.",
       ]);
     });
 

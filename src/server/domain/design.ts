@@ -1,4 +1,5 @@
 import { clip, lines, oneLine, type Tally } from "@/server/domain/report-text";
+import { countGraphemes, type Result } from "@/server/domain/validation";
 
 /**
  * 設計の、金額と時間の上限。設定にはしない。
@@ -13,6 +14,19 @@ export const DESIGN_LIMITS = {
   capMs: 10 * 60_000,
   reserveUsd: 0.5,
   reserveMs: 5 * 60_000,
+} as const;
+
+/**
+ * 設計のやり直しの上限。設定にはしない。
+ *
+ * `limit` は、1つの流れ(同じ作業のフォルダを使う実行の連なり)で、人が設計のやり直しを頼める回数である。
+ * 最初の設計と合わせて、設計は最大で `limit + 1` 件になる。
+ * `noteMaxLength` は、人が添える注文の長さの上限(書記素の数)。
+ * 上限に達したら、設計のやり直しは断る。人は、承認するか、中止するかを選べる。
+ */
+export const DESIGN_REDO_LIMITS = {
+  limit: 2,
+  noteMaxLength: 2000,
 } as const;
 
 /**
@@ -175,3 +189,50 @@ export function designApproved(
 ): boolean {
   return design.approvedDigest === design.digest;
 }
+
+/**
+ * 人が設計のやり直しに添える注文を、決まりに合わせる。
+ *
+ * 前後の空白を除く。空なら断る(注文のないやり直しは、同じ設計を書かせ直すだけで、頼む意味がないため)。
+ * 上限は `DESIGN_REDO_LIMITS.noteMaxLength` で、書記素の数で数える。超えたら、切らずに断る。人の指示を、黙って欠かないため。
+ *
+ * @param note 人が書いた注文。
+ * @returns 決まりに合えば前後の空白を除いた注文を、合わなければ理由を返す。
+ */
+export function validateDesignRedoNote(note: string): Result<string> {
+  const trimmed = note.trim();
+  if (trimmed === "") {
+    return { ok: false, errors: [{ field: "note", code: "required" }] };
+  }
+  const max = DESIGN_REDO_LIMITS.noteMaxLength;
+  if (countGraphemes(trimmed) > max) {
+    return { ok: false, errors: [{ field: "note", code: "too_long", max }] };
+  }
+  return { ok: true, value: trimmed };
+}
+
+/**
+ * 設計のやり直しを、もう1回頼めるかを答える。
+ *
+ * @param redone この流れで、すでに頼んだやり直しの回数。
+ */
+export function mayRedoDesign(redone: number): boolean {
+  return redone < DESIGN_REDO_LIMITS.limit;
+}
+
+/**
+ * 設計のやり直し。人が、設計の確認で、注文を添えて、設計を書き直させたこと。
+ *
+ * やり直しは、新しい実行(`runId`)を足し、前の実行(`previousRunId`)を終える。設計は、実行ごとに1件で書き換えないため。
+ * 注文は、人が書いた文である。新しい実行の設計のセッションの頼みに、人の指示として渡す。
+ */
+export type DesignRedo = {
+  /** やり直しの設計を書く、新しい実行。 */
+  readonly runId: string;
+  /** やり直しを頼まれて終えた、前の実行。その設計が、やり直しの対象である。 */
+  readonly previousRunId: string;
+  /** 人が添えた注文。前後の空白を除いてある。 */
+  readonly note: string;
+  /** 頼んだ時刻。 */
+  readonly createdAt: Date;
+};

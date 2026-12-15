@@ -37,10 +37,12 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { SessionCapReached } from "@/server/application/run-work-item-context";
 import {
+  createFakeDesignRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
+import { designPrompt } from "@/server/application/run-work-item-design-prompts";
 import { declaredPhases } from "@/server/application/run-work-item-pattern.test-support";
 import {
   continuationPrompt,
@@ -50,7 +52,7 @@ import {
 } from "@/server/application/run-work-item-prompts";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
 import type { SymlinkEntry, TreeChange } from "@/server/domain/ci-files";
-import type { RunDesign } from "@/server/domain/design";
+import type { DesignRedo, RunDesign } from "@/server/domain/design";
 import type {
   MergedExtensions,
   StageExtensions,
@@ -399,6 +401,10 @@ type Options = {
   runPattern?: FlowPattern | null;
   /** はじめから持つ、実行ごとの設計。省くと、ない。 */
   designs?: readonly RunDesign[];
+  /** はじめから持つ、設計のやり直し。省くと、ない。 */
+  designRedos?: readonly DesignRedo[];
+  /** 実行が属する流れ(作業のフォルダを持つ実行の ID)。実行の ID から引く。載せていない実行は、自分の流れである。 */
+  flows?: Readonly<Record<string, string>>;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
   /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
@@ -523,7 +529,9 @@ function setUp(options: Options = {}) {
     updates.push(totals);
   });
   const prePrReviews = createFakePrePrReviews(options.prePrReviews);
-  const runDesigns = createFakeRunDesigns(options.designs);
+  const flowOf = (runId: string) => options.flows?.[runId] ?? runId;
+  const runDesigns = createFakeRunDesigns(options.designs, flowOf);
+  const designRedos = createFakeDesignRedos(options.designRedos, flowOf);
   const control = createRunControl();
   // 止めようとしたときに、止められたか。
   const canStop: boolean[] = [];
@@ -572,6 +580,7 @@ function setUp(options: Options = {}) {
     runSessions,
     prePrReviews,
     runDesigns,
+    designRedos,
     inputRequests: {
       findByContinuationRunId: (id) =>
         options.stop?.continuationRunId === id ? options.stop : undefined,
@@ -4944,6 +4953,114 @@ describe("createRunWorkItem", () => {
       });
     });
 
+    describe("a run that redoes the design", () => {
+      // 前の実行 `run-0` の設計は、人が確かめて、書き直させた。この実行 `run-1` が、同じ作業のフォルダで、設計を書き直す。
+      const PREVIOUS: RunDesign = { ...RECORDED_DESIGN, runId: "run-0" };
+      const REDO: DesignRedo = {
+        runId: "run-1",
+        previousRunId: "run-0",
+        note: "Keep the API as it is.",
+        createdAt: NOW,
+      };
+      const REDOING: Run = { ...DESIGNING, continuesRunId: "run-0" };
+      const REDOING_SETUP = {
+        run: REDOING,
+        pattern: "design_first",
+        designs: [PREVIOUS],
+        designRedos: [REDO],
+        flows: { "run-1": "run-0" },
+        outcomes: DESIGN_OUTCOMES,
+      } satisfies Options;
+      const SECOND = {
+        summary: "Add a search box with a filter",
+        approach: "Filter the posts by title and by tag.",
+        files: [],
+        openQuestions: [],
+      };
+      const SECOND_APPROVED: RunDesign = {
+        ...SECOND,
+        runId: "run-1",
+        digest: "digest of the second design",
+        costUsd: 0.4,
+        activeMs: 1000,
+        createdAt: NOW,
+        approvedAt: NOW,
+        approvedDigest: "digest of the second design",
+      };
+      const AFTER_REDO_APPROVAL = {
+        ...REDOING_SETUP,
+        designs: [PREVIOUS, SECOND_APPROVED],
+        outcomes: IMPLEMENT_OUTCOMES,
+      } satisfies Options;
+
+      test("asks the agent to read, with the previous design and the note of the person", async () => {
+        const world = setUp(REDOING_SETUP);
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          designPrompt(ITEM, () => NONCE, {
+            previous: PREVIOUS,
+            note: "Keep the API as it is.",
+          }),
+        );
+      });
+
+      test("records the design of its own run", async () => {
+        const world = setUp(REDOING_SETUP);
+
+        await world.start();
+
+        expect(world.runDesigns.rows().get("run-1")?.summary).toBe(
+          "Add a search box",
+        );
+      });
+
+      test("keeps the previous design as it was", async () => {
+        const world = setUp(REDOING_SETUP);
+
+        await world.start();
+
+        expect(world.runDesigns.rows().get("run-0")).toEqual(PREVIOUS);
+      });
+
+      test("stops at the gate again", async () => {
+        const world = setUp(REDOING_SETUP);
+
+        await world.start();
+
+        expect(world.latest().pauseReason).toBe("design_review");
+      });
+
+      test("fails when the previous design cannot be read", async () => {
+        const world = setUp({ ...REDOING_SETUP, designs: [] });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_design");
+      });
+
+      test("hands the approved design of the run to the implementation, not a continuation", async () => {
+        const world = setUp(AFTER_REDO_APPROVAL);
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          implementPrompt(ITEM, () => NONCE, { ...SECOND, approved: true }),
+        );
+      });
+
+      test("does not write a design again after the approval", async () => {
+        const world = setUp(AFTER_REDO_APPROVAL);
+
+        await world.start();
+
+        expect(world.requests.filter((request) => request.readOnly)).toEqual(
+          [],
+        );
+      });
+    });
+
     describe("a continuation run", () => {
       const CONTINUATION: Run = {
         ...RUN,
@@ -5026,6 +5143,38 @@ describe("createRunWorkItem", () => {
             },
             () => NONCE,
             DESIGN,
+          ),
+        );
+      });
+
+      // 設計をやり直した流れでは、人が承認したのは、やり直しの設計である。続きの実行は、最初の実行の設計でなく、それを引き継ぐ。
+      test("hands the newest design of the flow, written by a redo, to the continuation", async () => {
+        const world = setUp({
+          ...WITH_STOP,
+          designs: [
+            { ...RECORDED_DESIGN, runId: "run-0" },
+            {
+              ...RECORDED_DESIGN,
+              runId: "run-redo",
+              summary: "The redone design",
+            },
+          ],
+          flows: { "run-redo": "run-0" },
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          continuationPrompt(
+            ITEM,
+            {
+              failureKind: "checks_failed",
+              note: null,
+              failedCheck: null,
+              facts: null,
+            },
+            () => NONCE,
+            { ...DESIGN, summary: "The redone design" },
           ),
         );
       });

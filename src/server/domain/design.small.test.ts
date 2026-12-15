@@ -5,9 +5,12 @@ import {
   type Design,
   DESIGN_FIELD_LIMITS,
   DESIGN_LIMITS,
+  DESIGN_REDO_LIMITS,
   designApproved,
   designCap,
+  mayRedoDesign,
   toDesign,
+  validateDesignRedoNote,
 } from "@/server/domain/design";
 
 const DRAFT = {
@@ -184,5 +187,61 @@ describe("designApproved", () => {
     expect(designApproved({ digest: "abc", approvedDigest: "abd" })).toBe(
       false,
     );
+  });
+});
+
+describe("validateDesignRedoNote", () => {
+  test("keeps a note without the spaces around it", () => {
+    expect(validateDesignRedoNote("  keep the API as it is\n")).toEqual({
+      ok: true,
+      value: "keep the API as it is",
+    });
+  });
+
+  test.each([
+    ["an empty note", ""],
+    ["a note of spaces only", " \n\t "],
+  ])("rejects %s", (_case, note) => {
+    expect(validateDesignRedoNote(note)).toEqual({
+      ok: false,
+      errors: [{ field: "note", code: "required" }],
+    });
+  });
+
+  test("accepts a note of exactly the limit", () => {
+    const note = "a".repeat(DESIGN_REDO_LIMITS.noteMaxLength);
+
+    expect(validateDesignRedoNote(note)).toEqual({ ok: true, value: note });
+  });
+
+  test("rejects a note over the limit", () => {
+    const note = "a".repeat(DESIGN_REDO_LIMITS.noteMaxLength + 1);
+
+    expect(validateDesignRedoNote(note)).toEqual({
+      ok: false,
+      errors: [
+        {
+          field: "note",
+          code: "too_long",
+          max: DESIGN_REDO_LIMITS.noteMaxLength,
+        },
+      ],
+    });
+  });
+
+  test("counts a joined emoji as one character", () => {
+    const note = "👨‍👩‍👧".repeat(DESIGN_REDO_LIMITS.noteMaxLength);
+
+    expect(validateDesignRedoNote(note)).toEqual({ ok: true, value: note });
+  });
+});
+
+describe("mayRedoDesign", () => {
+  test("allows a redo while fewer than the limit are done", () => {
+    expect(mayRedoDesign(DESIGN_REDO_LIMITS.limit - 1)).toBe(true);
+  });
+
+  test("refuses a redo once the limit is reached", () => {
+    expect(mayRedoDesign(DESIGN_REDO_LIMITS.limit)).toBe(false);
   });
 });

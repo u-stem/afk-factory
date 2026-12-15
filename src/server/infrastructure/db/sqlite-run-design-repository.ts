@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { desc, eq, or } from "drizzle-orm";
 
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import { canonicalDesignText, type RunDesign } from "@/server/domain/design";
@@ -90,6 +90,20 @@ export function createSqliteRunDesignRepository(
         .where(eq(runDesigns.runId, runId))
         .get();
       return row === undefined ? undefined : toDesign(row);
+    },
+
+    findLatestOfFlow(ownerRunId) {
+      // 流れの実行は、作業のフォルダを持つ実行自身と、それを `continues_run_id` に持つ実行である。
+      // 新しい設計の行を先に取る。読み戻せなければ、古い設計には戻らない。
+      const row = db
+        .select({ design: runDesigns })
+        .from(runDesigns)
+        .innerJoin(runs, eq(runs.id, runDesigns.runId))
+        .where(or(eq(runs.id, ownerRunId), eq(runs.continuesRunId, ownerRunId)))
+        .orderBy(desc(runDesigns.createdAt), desc(runDesigns.runId))
+        .limit(1)
+        .get();
+      return row === undefined ? undefined : toDesign(row.design);
     },
 
     listByWorkItem(workItemId) {

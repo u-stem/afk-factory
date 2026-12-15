@@ -15,6 +15,7 @@ import { formatDateTime } from "@/shared/date-format";
 import {
   DESIGN_APPROVAL_HINT,
   DESIGN_LABEL,
+  DESIGN_REDO_NOTE_LABEL,
   DESIGN_SECTION_LABELS,
   designWithheldText,
 } from "@/shared/design-text";
@@ -627,15 +628,32 @@ function designLines(
 ): string[] {
   const { style } = env;
   const blocks = runs.flatMap((run) => {
-    const { design } = run;
-    if (design === null) return [];
+    const { design, designRedo } = run;
+    if (design === null && designRedo === null) return [];
+    // 設計のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
+    // 設計を書き終える前の、やり直しの回も、注文を出す。
+    const note =
+      designRedo === null
+        ? []
+        : [
+            `  ${style.bold(DESIGN_REDO_NOTE_LABEL)}`,
+            ...bordered(designRedo.note, "", env),
+          ];
+    if (design === null) {
+      return [[`  ${style.dim(`${run.attempt} 回目`)}`, ...note]];
+    }
+    // 注文の後は、空の行で区切る。注文のない回には、足さない。
+    const noteBlock = note.length === 0 ? [] : [...note, ""];
     const head = `  ${style.dim(`${run.attempt} 回目 · ${formatUsd(design.costUsd)}`)}`;
     if (!showReview) {
-      return [[head, `  ${style.dim(designWithheldText(number))}`]];
+      return [
+        [head, ...noteBlock, `  ${style.dim(designWithheldText(number))}`],
+      ];
     }
     return [
       [
         head,
+        ...noteBlock,
         ...bordered(design.summary, "", env),
         "",
         `  ${style.bold(DESIGN_SECTION_LABELS.approach)}`,

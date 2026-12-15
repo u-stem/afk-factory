@@ -29,6 +29,7 @@ function setUp(found: boolean) {
     startRevision: () => false,
     parkForInput: () => false,
     startContinuation: () => false,
+    redoDesign: () => false,
     lastStatusChange: () => undefined,
     countOpenPullRequests: () => 0,
     listDefects: () => [],

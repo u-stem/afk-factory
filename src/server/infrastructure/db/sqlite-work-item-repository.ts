@@ -37,6 +37,7 @@ import {
   changeRequestEntries,
   changeRequests,
   counters,
+  designRedos,
   githubComments,
   githubIssueClosures,
   githubIssues,
@@ -62,6 +63,7 @@ import {
 import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import {
+  designRedoRunRow,
   newRunRow,
   toRunSet,
 } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -611,7 +613,10 @@ export function createSqliteWorkItemRepository(
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))
             .run();
-          // 設計も、実行を指すので、実行より先に消す。
+          // 設計のやり直しは、実行を指す(新しい実行と前の実行の両方)ので、実行より先に消す。設計も、実行を指すので、同じ。
+          tx.delete(designRedos)
+            .where(inArray(designRedos.runId, purgedRunIds))
+            .run();
           tx.delete(runDesigns)
             .where(inArray(runDesigns.runId, purgedRunIds))
             .run();
@@ -853,6 +858,56 @@ export function createSqliteWorkItemRepository(
             "running",
             change,
           );
+          return true;
+        },
+        { behavior: "immediate" },
+      );
+    },
+
+    redoDesign({ previousRunId, run, note, change }) {
+      // 書き込みの鍵を先に取るので、確かめてから書くまでの間に、承認も中止も入らない。IMMEDIATE で始める理由は `move` と同じ。
+      // 新しい実行を足してから、やり直しの行が実行を指す(外部キーの確かめは、文の終わりで行う)。
+      return db.transaction(
+        (tx) => {
+          const item = tx
+            .select({ status: workItems.status })
+            .from(workItems)
+            .where(eq(workItems.id, run.workItemId))
+            .get();
+          if (item?.status !== "paused") return false;
+          const gate = tx
+            .select({ id: runs.id })
+            .from(runs)
+            .where(
+              and(
+                eq(runs.id, previousRunId),
+                eq(runs.workItemId, run.workItemId),
+                eq(runs.result, "paused"),
+                eq(runs.pauseReason, "design_review"),
+                isNull(runs.resumeRequestedAt),
+              ),
+            )
+            .get();
+          if (gate === undefined) return false;
+          // 止めた時刻(`pausedAt`)は残す。中止と同じ。
+          tx.update(runs)
+            .set({
+              result: "canceled",
+              finishedAt: change.at,
+              pauseReason: null,
+            })
+            .where(eq(runs.id, previousRunId))
+            .run();
+          tx.insert(runs).values(designRedoRunRow(run, change.at)).run();
+          tx.insert(designRedos)
+            .values({
+              runId: run.id,
+              previousRunId,
+              note,
+              createdAt: change.at,
+            })
+            .run();
+          recordStatusChange(tx, run.workItemId, "paused", "paused", change);
           return true;
         },
         { behavior: "immediate" },
