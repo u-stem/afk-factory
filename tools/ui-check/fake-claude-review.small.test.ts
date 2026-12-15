@@ -34,12 +34,19 @@ describe("isReviewPrompt", () => {
     ).toBe(true);
   });
 
-  test.each([true, false])(
-    "takes the real prompt that asks to run the code (setup: %p)",
-    (hasSetup) => {
+  test.each([
+    { hasSetup: true, checks: [] },
+    { hasSetup: false, checks: [] },
+    { hasSetup: true, checks: [{ name: "test", run: "bun test" }] },
+  ])(
+    "takes the real prompt that asks to run the code (%p)",
+    ({ hasSetup, checks }) => {
       expect(
         isReviewPrompt(
-          reviewExecutePrompt({ hasSetup, previousHeadSha: null }),
+          reviewExecutePrompt(
+            { hasSetup, previousHeadSha: null, checks },
+            () => "n1",
+          ),
         ),
       ).toBe(true);
     },
