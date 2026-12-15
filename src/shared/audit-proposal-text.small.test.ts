@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 import {
   AUDIT_SEVERITY_LABELS,
   AUDIT_TREATMENT_LABELS,
@@ -11,6 +12,10 @@ describe("AUDIT_TREATMENTS", () => {
   test("lists every treatment that has a label, once", () => {
     const treatments: string[] = [...AUDIT_TREATMENTS].sort();
     expect(treatments).toEqual(Object.keys(AUDIT_TREATMENT_LABELS).sort());
+  });
+
+  test("lists the treatments in the order of the server", () => {
+    expect(AUDIT_TREATMENTS).toEqual([...AUDIT_PROPOSAL_TREATMENTS]);
   });
 
   test("starts with the treatment that has not been decided", () => {
