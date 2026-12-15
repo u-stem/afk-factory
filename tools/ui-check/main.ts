@@ -21,6 +21,7 @@ import { parseArgs } from "node:util";
 import { ACCENT_STORAGE_KEY } from "@/client/lib/accent";
 import { THEME_STORAGE_KEY } from "@/client/lib/theme";
 
+import { seedAuditHistoryAt } from "./audit-fixtures";
 import {
   compareImages,
   compareShapes,
@@ -625,10 +626,17 @@ try {
       database.close();
     }
   };
+  const seedAuditHistory = () => seedAuditHistoryAt(databasePath, new Date());
   if (serveMode !== undefined) {
     // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
     // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
-    const result = await seedAndRun({ url, fakes, restart, markAsAudit });
+    const result = await seedAndRun({
+      url,
+      fakes,
+      restart,
+      markAsAudit,
+      seedAuditHistory,
+    });
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
     }
@@ -653,7 +661,13 @@ try {
     for (const scenario of scenarios) {
       current = scenarioName(scenario);
       if (scenario.data !== "empty" && seeded === undefined) {
-        const result = await seedAndRun({ url, fakes, restart, markAsAudit });
+        const result = await seedAndRun({
+          url,
+          fakes,
+          restart,
+          markAsAudit,
+          seedAuditHistory,
+        });
         url = result.url;
         seeded = result.ids;
         startRevision = result.startRevision;

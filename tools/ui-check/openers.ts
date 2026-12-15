@@ -264,6 +264,30 @@ async function scrollStatsTablesToEnd(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 統計の「監査」のタブで、最初の案の「根拠」を押して、案を挙げた監査と PR の一覧を開く。高さの動きが終わるまで待つ。
+async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
+  await clickWithText(
+    view,
+    'button[aria-controls][aria-expanded="false"]',
+    "根拠",
+  );
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 統計の「監査」のタブで、「見送った案」の区画を押して開く。見送った案の行が、1枚に写る。
+async function openDismissedAudits(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button[aria-controls]", "見送った案");
+  await Bun.sleep(MOTION_SETTLE_MS);
+  // 区画は一覧の下にあり、画面の外に出るので、見出しが画面の上に来る位置まで運ぶ。
+  await view.evaluate(`(() => {
+    const button = [...document.querySelectorAll("button[aria-controls]")].find((element) =>
+      (element.textContent ?? "").includes("見送った案"),
+    );
+    button?.scrollIntoView({ block: "start" });
+  })()`);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+}
+
 // 上の帯の「…」を押して、メニューを開く。
 async function openMoreMenu(view: Bun.WebView): Promise<void> {
   await clickWithText(view, 'button[aria-label="その他の操作"]', undefined);
@@ -524,6 +548,12 @@ export async function performOpener(
       return;
     case "stats-scroll":
       await scrollStatsTablesToEnd(view);
+      return;
+    case "audit-evidence-open":
+      await openFirstAuditEvidence(view);
+      return;
+    case "audit-dismissed-open":
+      await openDismissedAudits(view);
       return;
     case "more-menu":
       await openMoreMenu(view);
