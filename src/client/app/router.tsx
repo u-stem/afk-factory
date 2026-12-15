@@ -33,7 +33,9 @@ import { AppearanceSettings } from "@/client/features/settings/components/appear
 import { McpSettings } from "@/client/features/settings/components/mcp-settings";
 import { NotificationsSettings } from "@/client/features/settings/components/notifications-settings";
 import { SettingsPage } from "@/client/features/settings/components/settings-page";
+import { fetchAuditProposals } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
+import { AuditTab } from "@/client/features/stats/components/audit-tab";
 import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
@@ -461,10 +463,11 @@ const loadStats = reloadSafe(
   (period) => period,
 );
 
-// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更のタブを持ち、タブの本文を `Outlet` に描く。
-// 3つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。3つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。3つのタブは、同じ期間を見る。
+// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更と監査のタブを持ち、タブの本文を `Outlet` に描く。
+// 4つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`、`/stats/audits`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。「PR」「レビュー」「変更」の3つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// 「監査」のタブは、案の一覧を、自分の loader で読む(`statsAuditsRoute`)。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。4つのタブは、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -487,6 +490,8 @@ function StatsRoute() {
     changes:
       useMatch({ from: statsChangesRoute.id, shouldThrow: false }) !==
       undefined,
+    audits:
+      useMatch({ from: statsAuditsRoute.id, shouldThrow: false }) !== undefined,
   });
   // タブを移るリンクの期間と、期間を選んだときの移動は、`statsTabLink` と `statsPeriodNavigation` が決める。
   return (
@@ -497,6 +502,7 @@ function StatsRoute() {
         pullRequests: linkOptions(statsTabLink("pullRequests", period)),
         reviews: linkOptions(statsTabLink("reviews", period)),
         changes: linkOptions(statsTabLink("changes", period)),
+        audits: linkOptions(statsTabLink("audits", period)),
       }}
       onChangePeriod={(next) => {
         void navigate(statsPeriodNavigation(tab, next));
@@ -560,6 +566,38 @@ const statsChangesRoute = createRoute({
   getParentRoute: () => statsRoute,
   path: "changes",
   component: StatsChangesRoute,
+});
+
+// 「監査」のタブの案の一覧は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
+// 案の扱いを変えた直後の読み直しで、前の扱いを返さないため。読むのは、このタブを開いている間だけで、1回の問い合わせである。
+// 範囲は、統計の数字と同じ両端の日付で決める。
+const loadAudits = reloadSafe(
+  (period: StatsPeriod) => fetchAuditProposals(statsRange(period, Date.now())),
+  (period) => period,
+);
+
+function StatsAuditsRoute() {
+  return (
+    <AuditTab
+      report={statsAuditsRoute.useLoaderData<typeof router>()}
+      // ファクトリーの状態を読めていないときは、切とは言わない。
+      enabled={
+        rootRoute.useLoaderData<typeof router>().factory?.settings
+          .mergedAudit !== false
+      }
+      now={new Date()}
+    />
+  );
+}
+
+const statsAuditsRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "audits",
+  loaderDeps: ({ search }) => ({
+    period: search.period ?? DEFAULT_STATS_PERIOD,
+  }),
+  loader: (context) => loadAudits(context.deps.period, context),
+  component: StatsAuditsRoute,
 });
 
 // 設定の画面の枠。見出しと、外観、エージェント、GitHub、通知、MCP のタブを持ち、ページの本文を `Outlet` に描く。
@@ -932,6 +970,7 @@ const routeTree = rootRoute.addChildren([
     statsPullRequestsRoute,
     statsReviewsRoute,
     statsChangesRoute,
+    statsAuditsRoute,
   ]),
   settingsRoute.addChildren([
     settingsAppearanceRoute,

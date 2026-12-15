@@ -1,5 +1,6 @@
 import type {
   AuditCounts,
+  AuditProposalTreatment,
   AuditSightingRow,
   KnownAuditProposal,
 } from "@/server/domain/audit-proposal";
@@ -9,6 +10,7 @@ import type { MetricsPeriod } from "@/server/domain/metrics";
  * 監査の指摘が挙げた、ファクトリーの改善の案の台帳。
  *
  * 数えた記録を書くのは、ここではない。監査の報告が確定する状態の変更が、同じトランザクションで書く(`StatusChange` の `auditSightings`)。
+ * ここが書くのは、人が選ぶ扱い(`setTreatment`)だけである。
  * 読み戻した行の値が正しくなければ、行の ID を付けた例外を投げる。黙って行を飛ばさない。
  */
 export interface AuditProposalStore {
@@ -34,4 +36,18 @@ export interface AuditProposalStore {
     readonly audits: AuditCounts;
     readonly rows: readonly AuditSightingRow[];
   };
+
+  /**
+   * 案の扱いを変える。人の選びだけが呼ぶ。
+   *
+   * 今の扱いと同じなら、何も書かない。
+   * 案の題と、数えた記録は、変えない。
+   *
+   * @param input `number` は案の番号。`treatment` は新しい扱い。
+   * @returns その番号の案があれば true。なければ、何も書かず false。
+   */
+  setTreatment(input: {
+    readonly number: number;
+    readonly treatment: AuditProposalTreatment;
+  }): boolean;
 }

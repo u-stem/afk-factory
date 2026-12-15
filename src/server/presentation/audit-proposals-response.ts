@@ -20,6 +20,7 @@ export function toAuditProposalsResponse(report: AuditProposalReport) {
       firstAt: proposal.firstAt.toISOString(),
       lastAt: proposal.lastAt.toISOString(),
       evidence: proposal.evidence.map((line) => ({
+        workItemId: line.workItemId,
         workItemNumber: line.workItemNumber,
         pullRequest: line.pullRequest,
         severity: line.severity,

@@ -240,6 +240,7 @@ describe("summarizeAuditProposals", () => {
         ],
       }).proposals[0]?.evidence[0],
     ).toEqual({
+      workItemId: "a",
       workItemNumber: 10,
       pullRequest: "acme/blog#7",
       severity: "critical",

@@ -32,28 +32,39 @@ const STATS = {
 } as const;
 
 describe("STATS_TABS", () => {
-  test("lists the pull requests, the reviews, then the changes", () => {
+  test("lists the pull requests, the reviews, the changes, then the audits", () => {
     expect(STATS_TABS.map((item) => [item.tab, item.label])).toEqual([
       ["pullRequests", "PR"],
       ["reviews", "レビュー"],
       ["changes", "変更"],
+      ["audits", "監査"],
     ]);
   });
 });
 
 describe("activeStatsTab", () => {
+  test("is the audits when they are matched", () => {
+    expect(
+      activeStatsTab({ reviews: false, changes: false, audits: true }),
+    ).toBe("audits");
+  });
+
   test("is the changes when they are matched", () => {
-    expect(activeStatsTab({ reviews: false, changes: true })).toBe("changes");
+    expect(
+      activeStatsTab({ reviews: false, changes: true, audits: false }),
+    ).toBe("changes");
   });
 
   test("is the reviews when they are matched", () => {
-    expect(activeStatsTab({ reviews: true, changes: false })).toBe("reviews");
+    expect(
+      activeStatsTab({ reviews: true, changes: false, audits: false }),
+    ).toBe("reviews");
   });
 
-  test("is the pull requests when neither is matched", () => {
-    expect(activeStatsTab({ reviews: false, changes: false })).toBe(
-      "pullRequests",
-    );
+  test("is the pull requests when none is matched", () => {
+    expect(
+      activeStatsTab({ reviews: false, changes: false, audits: false }),
+    ).toBe("pullRequests");
   });
 });
 
@@ -64,6 +75,10 @@ describe("statsTabLink", () => {
 
   test("goes to the path of the changes", () => {
     expect(statsTabLink("changes", "4w").to).toBe("/stats/changes");
+  });
+
+  test("goes to the path of the audits", () => {
+    expect(statsTabLink("audits", "4w").to).toBe("/stats/audits");
   });
 
   test("carries a period to the changes", () => {
@@ -90,6 +105,10 @@ describe("statsPeriodNavigation", () => {
 
   test("stays on the changes when they are open", () => {
     expect(statsPeriodNavigation("changes", "7d").to).toBe("/stats/changes");
+  });
+
+  test("stays on the audits when they are open", () => {
+    expect(statsPeriodNavigation("audits", "7d").to).toBe("/stats/audits");
   });
 
   test("stays on the pull requests when they are open", () => {

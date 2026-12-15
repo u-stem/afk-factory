@@ -770,6 +770,20 @@ describe("read: the audits of the period", () => {
     });
   });
 
+  test("judges each audit by its own history, not by another audit's", () => {
+    addAudit("a1");
+    report("a1", [], T2, "done");
+    addAudit("a2");
+    report("a2", [sighting()]);
+
+    expect(store().read(ALL).audits).toEqual({
+      total: 2,
+      clean: 1,
+      found: 1,
+      unreadable: 0,
+    });
+  });
+
   test("counts an audit without a conclusion only in the total", () => {
     addAudit("a1");
 
@@ -793,5 +807,86 @@ describe("read: the audits of the period", () => {
     addAudit("a2", { createdAt: T3 });
 
     expect(store().read({ since: null, until: T3 }).audits.total).toBe(1);
+  });
+});
+
+describe("setTreatment", () => {
+  function treatmentOf(number: number) {
+    return proposalRows().find((row) => row[0] === number)?.[3];
+  }
+
+  test("answers false for a number that no proposal has", () => {
+    expect(store().setTreatment({ number: 5, treatment: "accepted" })).toBe(
+      false,
+    );
+  });
+
+  test("answers true for a proposal that exists", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(store().setTreatment({ number: 1, treatment: "accepted" })).toBe(
+      true,
+    );
+  });
+
+  test("writes the treatment", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    store().setTreatment({ number: 1, treatment: "dismissed" });
+
+    expect(treatmentOf(1)).toBe("dismissed");
+  });
+
+  test("answers true when the same treatment is chosen again", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    store().setTreatment({ number: 1, treatment: "accepted" });
+
+    expect(store().setTreatment({ number: 1, treatment: "accepted" })).toBe(
+      true,
+    );
+  });
+
+  test("keeps the treatment when the same treatment is chosen again", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    store().setTreatment({ number: 1, treatment: "accepted" });
+    store().setTreatment({ number: 1, treatment: "accepted" });
+
+    expect(treatmentOf(1)).toBe("accepted");
+  });
+
+  test("does not touch another proposal", () => {
+    addAudit("a1");
+    report("a1", [
+      sighting(),
+      sighting({
+        index: 1,
+        proposal: { kind: "new", title: "Another proposal" },
+      }),
+    ]);
+
+    store().setTreatment({ number: 1, treatment: "dismissed" });
+
+    expect(proposalRows().map((row) => row[3])).toEqual(["dismissed", "open"]);
+  });
+
+  test("does not change the title or the sightings", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+    const before = [proposalRows()[0]?.[1], sightingRows()];
+
+    store().setTreatment({ number: 1, treatment: "dismissed" });
+
+    expect([proposalRows()[0]?.[1], sightingRows()]).toEqual(before);
+  });
+
+  test("reads the id of the audit item", () => {
+    addAudit("a1");
+    report("a1", [sighting()]);
+
+    expect(store().read(ALL).rows[0]?.workItemId).toBe("a1");
   });
 });

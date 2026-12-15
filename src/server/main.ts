@@ -110,6 +110,7 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createReviewTextGate } from "@/server/application/review-text-gate";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
+import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
@@ -1560,6 +1561,10 @@ const apiUseCases: ApiUseCases = {
   }),
   // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
+  // 案の扱いを、人が選んで変える。MCP の入口には渡さない。
+  setAuditProposalTreatment: createSetAuditProposalTreatment({
+    proposals: auditProposalStore,
+  }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({
     repository: createSqliteSettingChangeRepository(db),

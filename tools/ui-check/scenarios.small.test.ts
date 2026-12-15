@@ -153,8 +153,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 592 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(592);
+  test("takes 608 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(608);
   });
 
   test("never takes the same shot twice", () => {
@@ -180,7 +180,7 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list, its four tabs and the three tabs of the stats", () => {
+  test("shoots the empty state only on the list, its four tabs and the four tabs of the stats", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
@@ -194,6 +194,7 @@ describe("buildScenarios", () => {
         "/stats/pull-requests",
         "/stats/reviews",
         "/stats/changes",
+        "/stats/audits",
       ]),
     );
   });
@@ -549,7 +550,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(578);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(594);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -756,6 +757,23 @@ describe("scenarioName", () => {
       .map((s) => s.path);
     expect(new Set(paths)).toEqual(new Set(["/stats/changes"]));
   });
+
+  test("shoots the audits of the stats in the default period", () => {
+    const paths = buildScenarios({ path: "/stats/audits" })
+      .filter((s) => s.opener === undefined && s.data === "seeded")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/stats/audits"]));
+  });
+
+  test.each(["audit-evidence-open", "audit-dismissed-open"] as const)(
+    "opens %s on the audits of the stats",
+    (opener) => {
+      const paths = buildScenarios({})
+        .filter((s) => s.opener === opener)
+        .map((s) => s.path);
+      expect(new Set(paths)).toEqual(new Set(["/stats/audits"]));
+    },
+  );
 
   test("picks the last bucket of the chart on both tabs of the stats", () => {
     const paths = buildScenarios({})

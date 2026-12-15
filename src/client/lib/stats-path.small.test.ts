@@ -12,6 +12,7 @@ describe("STATS_TAB_PATHS", () => {
       pullRequests: "/stats/pull-requests",
       reviews: "/stats/reviews",
       changes: "/stats/changes",
+      audits: "/stats/audits",
     });
   });
 });
@@ -26,6 +27,8 @@ describe("isStatsPath", () => {
     "/stats/reviews/",
     "/stats/changes",
     "/stats/changes/",
+    "/stats/audits",
+    "/stats/audits/",
   ])("is a screen of the stats (%s)", (pathname) => {
     expect(isStatsPath(pathname)).toBe(true);
   });

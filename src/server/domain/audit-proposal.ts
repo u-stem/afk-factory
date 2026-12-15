@@ -12,7 +12,7 @@ import {
  * - `accepted`: 対応すると決めた
  * - `dismissed`: 見送ると決めた
  *
- * 今は、案を足すときの `open` だけを書く。値の並びは、保存した値の読み戻しの確かめにも使う。
+ * 人が選ぶ(`SetAuditProposalTreatment`)。案を足すときは `open` である。値の並びは、保存した値の読み戻しの確かめにも使う。
  */
 export const AUDIT_PROPOSAL_TREATMENTS = [
   "open",
@@ -137,6 +137,8 @@ export type AuditCounts = {
 
 /** 案の根拠。案を挙げた監査1つにつき1行。 */
 type AuditProposalEvidence = {
+  /** 監査の項目の ID。画面が詳細へ移るのに使う。 */
+  readonly workItemId: string;
   readonly workItemNumber: number;
   readonly pullRequest: string | null;
   /** この監査が、この案に当てた指摘のうち、いちばん重い重さ。 */
@@ -191,6 +193,7 @@ function toEntry(
   }
   const evidence = [...perAudit.values()]
     .map((row): AuditProposalEvidence => ({
+      workItemId: row.workItemId,
       workItemNumber: row.workItemNumber,
       pullRequest: row.pullRequest,
       severity: row.severity,
