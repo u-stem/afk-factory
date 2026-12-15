@@ -172,6 +172,14 @@ describe("validateRedoNote", () => {
   test.each([
     ["an empty note", ""],
     ["a note of spaces only", " \n\t "],
+    ["a note of a zero-width space", "\u200B"],
+    ["a note of joiners and a byte order mark", "\u200D\u200C\uFEFF"],
+    ["a note of a direction override", "\u202E\u2066"],
+    ["a note of tag characters", "\u{E0041}\u{E0042}"],
+    ["a note of variation selectors", "\uFE0F\u{E0100}"],
+    ["a note of filler characters", "\u3164\u2800\u034F"],
+    ["a note of control characters", "\u0000\u0007\u001B\u0085"],
+    ["a note of invisible characters and spaces", " \u200B\n\u202E\t\u3164 "],
   ])("rejects %s", (_case, note) => {
     expect(validateRedoNote(note)).toEqual({
       ok: false,
@@ -197,6 +205,13 @@ describe("validateRedoNote", () => {
           max: GATE_REDO_LIMITS.noteMaxLength,
         },
       ],
+    });
+  });
+
+  test("keeps the invisible characters inside a note that says something", () => {
+    expect(validateRedoNote("\u200Bkeep\u200D the API")).toEqual({
+      ok: true,
+      value: "\u200Bkeep\u200D the API",
     });
   });
 

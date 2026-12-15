@@ -1,6 +1,7 @@
 import { DESIGN_LIMITS } from "@/server/domain/design";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
+import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
@@ -198,6 +199,8 @@ export function documentApproved(document: {
  * 人が文書のやり直しに添える注文を、決まりに合わせる。
  *
  * 前後の空白を除く。空なら断る(注文のないやり直しは、同じ文書を書かせ直すだけで、頼む意味がないため)。
+ * 見えない文字(`stripInvisibleCharacters`)と空白だけの注文も、空として断る。何も読めない注文を、中身があるものとして、エージェントに渡さないため。
+ * 断るかを決めるときだけ、見えない文字を除く。通した注文の中の見えない文字は、人が書いたまま残す(結合した絵文字の文字を、壊さないため)。
  * 上限は `GATE_REDO_LIMITS.noteMaxLength` で、書記素の数で数える。超えたら、切らずに断る。人の指示を、黙って欠かないため。
  *
  * @param note 人が書いた注文。
@@ -205,7 +208,7 @@ export function documentApproved(document: {
  */
 export function validateRedoNote(note: string): Result<string> {
   const trimmed = note.trim();
-  if (trimmed === "") {
+  if (stripInvisibleCharacters(trimmed).trim() === "") {
     return { ok: false, errors: [{ field: "note", code: "required" }] };
   }
   const max = GATE_REDO_LIMITS.noteMaxLength;

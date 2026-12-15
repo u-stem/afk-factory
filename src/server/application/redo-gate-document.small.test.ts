@@ -390,6 +390,21 @@ describe.each(GATE_DOCUMENT_NAMES)(
       });
     });
 
+    test("refuses a note of invisible characters only", async () => {
+      const { redo } = setUp();
+
+      expect(
+        await redo("item-1", "run-1", {
+          digest: DIGEST,
+          note: "\u200B\u202E \u{E0041}",
+        }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "required" }],
+      });
+    });
+
     test("refuses a note over the limit", async () => {
       const { redo } = setUp();
       const note = "a".repeat(GATE_REDO_LIMITS.noteMaxLength + 1);
