@@ -109,6 +109,7 @@ export function AddWorkItemDialog({
         void form.save(continuous);
       }}
       onKeyDown={handleKeyDown}
+      wide
       footer={
         <>
           {/* 開き方ごとに作り直す。兄弟どうしで key が重なると、React が古い部品を外せずに残すので、名前を分ける。 */}

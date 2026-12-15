@@ -68,7 +68,8 @@ export function ProductSelect({
         // 無効にしてもフォーカスは受けたままにする。開いている間に着手されても、フォーカスが行き場を失わないため。
         aria-disabled={locked || undefined}
         // 長い名前を選んだときに、引き金が名前の幅まで広がって、ダイアログの本文ごと横にはみ出さないようにする。
-        className="w-full min-w-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:max-w-72"
+        // 広い幅では、右の欄の幅いっぱいに広げ、原因の項目の欄の幅と揃える。
+        className="w-full min-w-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:max-w-72 lg:max-w-none"
       >
         <SelectValue />
       </SelectTrigger>

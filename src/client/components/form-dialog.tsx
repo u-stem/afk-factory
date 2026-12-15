@@ -22,6 +22,15 @@ import { cn } from "@/client/lib/utils";
 const DIALOG_CONTENT_BASE =
   "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg outline-none sm:max-w-lg";
 
+// 広い幅の枠。幅は、左の欄が書く幅を保ち、右の欄が種別の選択欄を折り返さずに収める広さにする。
+// 幅は、64rem と、画面の幅から左右の余白を引いた幅の、小さいほう。1024px の画面でも、左右に余白を残す。
+// 高さは、画面の高さの 84% と 46rem の小さいほう。上端は、ほかの幅と同じ位置のまま動かさない。
+const WIDE_CONTENT =
+  "lg:h-[min(84vh,46rem)] lg:max-w-[min(64rem,calc(100%-2rem))]";
+
+// 本文の行を、中身の高さを下限に、枠の高さいっぱいまで伸ばす。中身が高ければ、本文がスクロールする。
+const WIDE_BODY = "lg:grid-rows-[minmax(min-content,1fr)]";
+
 type ViewportStyle = Record<`--${string}`, string>;
 
 /**
@@ -30,6 +39,10 @@ type ViewportStyle = Record<`--${string}`, string>;
  * 背景の幕、開閉の動き、見出しと×、本文のスクロール、下端の操作の行を持つ。欄と操作の中身は、使う側が渡す。
  * 閉じたときは、閉じる動きを終えてから中身を外す。変換中の Esc では閉じない。
  * スマホの幅では画面いっぱいに広げ、下端の行をキーボードの上に固定する。
+ *
+ * `wide` のときは、広い幅(`lg` 以上)で、枠を広げ、高さを固定する。
+ * 本文を2つの欄に分けて並べ、説明の欄に残りの高さを使わせるため。高さが中身で決まらないので、エラーが出入りしても、枠の大きさは動かない。
+ * 本文の行は、枠の高さいっぱいに伸ばす。伸ばした行の中で、使う側が高さを分ける。
  */
 export function FormDialog({
   open,
@@ -42,6 +55,7 @@ export function FormDialog({
   onExitComplete,
   onSubmit,
   onKeyDown,
+  wide = false,
   children,
   footer,
 }: {
@@ -55,6 +69,8 @@ export function FormDialog({
   onExitComplete: () => void;
   onSubmit: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => void;
+  /** 広い幅で、枠を広げ、本文を2つの欄に分けて並べるか。使う側の本文が、2つの欄の並びを持つときだけ渡す。 */
+  wide?: boolean;
   children: ReactNode;
   footer: ReactNode;
 }) {
@@ -108,6 +124,7 @@ export function FormDialog({
                 // Tailwind の translate-* は CSS の translate を、motion は transform を使うので、両方が効く。
                 className={cn(
                   DIALOG_CONTENT_BASE,
+                  wide && WIDE_CONTENT,
                   "flex flex-col gap-0 p-0 sm:top-[8vh] sm:max-h-[84vh] sm:max-w-xl sm:translate-y-0 max-sm:top-[var(--viewport-top,0px)] max-sm:left-0 max-sm:h-[var(--viewport-height,100dvh)] max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0",
                 )}
                 // 開くときは大きさを変えない。Chrome は、大きさが動き続けた箱の中身を、縮んだときの大きさで描いたまま使い続ける。
@@ -156,7 +173,12 @@ export function FormDialog({
                     </DialogClose>
                   </div>
 
-                  <div className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 pt-1 pb-6">
+                  <div
+                    className={cn(
+                      "grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-6 pt-1 pb-6",
+                      wide && WIDE_BODY,
+                    )}
+                  >
                     {children}
                   </div>
 

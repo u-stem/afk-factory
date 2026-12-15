@@ -24,7 +24,11 @@ const DESCRIPTION_TABS: readonly { value: DescriptionTab; label: string }[] = [
 ];
 
 // 説明の入力欄と、プレビューの枠が共有する高さ。切り替えで、下の欄が跳ばないようにする。
-const DESCRIPTION_HEIGHT = "max-h-[min(28rem,45dvh)] min-h-40";
+// 広い幅(`lg` 以上)では、欄の高さを決める行(`WorkItemFields` の左の列の1fr)いっぱいに伸ばす。
+// 2つが同じ行を埋めるので、切り替えでも動かない。下限は、行の高さが足りないときに、入力欄がつぶれない高さである。
+// `!` は、手で変えた大きさ(入力欄)と、固定した高さ(プレビュー)の、直書きの値に勝たせるため。
+const DESCRIPTION_HEIGHT =
+  "max-h-[min(28rem,45dvh)] min-h-40 lg:h-full! lg:max-h-none lg:min-h-56";
 
 /**
  * 説明のプレビュー。詳細の画面と同じ `MarkdownBody` で描く。
@@ -58,6 +62,7 @@ function DescriptionPreview({
         )}
         // 高さは入力欄に合わせて固定し、長い中身はこの中でスクロールさせる。
         // Radix が tabIndex=0 を付けるので、Tab で止まる。キーボードでも、この中をスクロールできる。
+        // 広い幅では、固定の高さより、行いっぱいの高さ(`DESCRIPTION_HEIGHT` の `!`)が勝つ。
         style={{ height }}
         inert={!present}
         initial={{ opacity: 0 }}
@@ -127,7 +132,7 @@ export function DescriptionField({
       onValueChange={(next) => {
         if (next === "write" || next === "preview") tabs.changeTab(next);
       }}
-      className="gap-2"
+      className="gap-2 lg:min-h-0 lg:flex-1"
     >
       <div className="flex items-center justify-between gap-3">
         {label}
@@ -161,7 +166,8 @@ export function DescriptionField({
       {/* 不透明度だけで入れ替える。高さの動きは付けない。 */}
       {/* 消える中身は流れから外す(popLayout)。高さは、切り替えの最初に新しい中身の高さへ移る。 */}
       {/* 列の幅を 1fr に絞る。auto だと、折り返せない長い行が列を押し広げる。 */}
-      <div className="relative grid grid-cols-[minmax(0,1fr)]">
+      {/* 広い幅では、行の高さを、残りの高さ(1fr)にする。 */}
+      <div className="relative grid grid-cols-[minmax(0,1fr)] lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)]">
         {/* 入力欄は、プレビュー中も外さない。外すと、取り消し(⌘Z)の履歴と、手で変えた大きさが失われる。 */}
         <TabsContent value="write" forceMount asChild>
           <m.div
@@ -186,7 +192,11 @@ export function DescriptionField({
               aria-invalid={invalid || undefined}
               aria-describedby={describedBy}
               placeholder={placeholder}
-              className={DESCRIPTION_HEIGHT}
+              // 広い幅では、手で大きさを変えられない。欄の高さは、行が決める。
+              className={cn(
+                DESCRIPTION_HEIGHT,
+                "lg:field-sizing-fixed lg:w-full! lg:resize-none",
+              )}
             />
           </m.div>
         </TabsContent>
