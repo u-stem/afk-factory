@@ -770,6 +770,20 @@ describe("read: the audits of the period", () => {
     });
   });
 
+  test("judges each audit by its own history, not by another audit's", () => {
+    addAudit("a1");
+    report("a1", [], T2, "done");
+    addAudit("a2");
+    report("a2", [sighting()]);
+
+    expect(store().read(ALL).audits).toEqual({
+      total: 2,
+      clean: 1,
+      found: 1,
+      unreadable: 0,
+    });
+  });
+
   test("counts an audit without a conclusion only in the total", () => {
     addAudit("a1");
 

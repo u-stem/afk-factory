@@ -21,7 +21,6 @@ import {
   audits,
   runs,
   workItems,
-  workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 
 // 「問題なし」で完了にした監査の履歴の理由と、確認待ちに回した理由。値は domain が決める(`StatusChangeReason`)。
@@ -179,11 +178,14 @@ export function createSqliteAuditProposalStore(
     },
 
     read(period) {
+      // drizzle は、1つの表だけの select では、列の名前から表の名前を外す。副問い合わせの中で、内側と外側の `work_item_id` を見分けられなくなるので、表の名前を直に書く。
+      const changed = (reason: string) =>
+        sql<number>`exists (select 1 from work_item_status_changes as c where c.work_item_id = audits.work_item_id and c.reason = ${reason})`;
       const counted = db
         .select({
-          clean: sql<number>`exists (select 1 from ${workItemStatusChanges} where ${workItemStatusChanges.workItemId} = ${audits.workItemId} and ${workItemStatusChanges.reason} = ${AUDIT_CLEAN})`,
+          clean: changed(AUDIT_CLEAN),
           unreadable: audits.unreadableProposalCount,
-          reported: sql<number>`exists (select 1 from ${workItemStatusChanges} where ${workItemStatusChanges.workItemId} = ${audits.workItemId} and ${workItemStatusChanges.reason} = ${REPORTED})`,
+          reported: changed(REPORTED),
         })
         .from(audits)
         .where(within(audits.createdAt, period))
