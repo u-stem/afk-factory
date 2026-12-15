@@ -1,0 +1,89 @@
+import { ChevronRightIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import type { ReactNode } from "react";
+
+import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
+
+/**
+ * 「監査」のタブの開閉の見出し。案の根拠と、見送った案の区画が使う。
+ *
+ * 開閉の状態は持たない。呼ぶ側が持ち、`onToggle` で受ける。
+ * 矢印は、開くと下を向く。動きを減らす設定では、回る動きは `MotionConfig` がすぐ終わらせる。
+ * 見た目は、状況のタブの回と、狭い幅の目次の見出しに合わせる(`OutlineDisclosureView`)。
+ *
+ * @param props.label 見出しの文字。読み上げの名前にもなる。
+ * @param props.open 開いているか。
+ * @param props.bodyId 開く先の要素の `id`。`aria-controls` が指す。
+ * @param props.onToggle 押したときに呼ぶ。
+ */
+export function DisclosureButton({
+  label,
+  open,
+  bodyId,
+  onToggle,
+}: {
+  label: string;
+  open: boolean;
+  bodyId: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={bodyId}
+      onClick={onToggle}
+      className="-ml-2 flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <m.span
+        aria-hidden="true"
+        className="inline-flex"
+        initial={false}
+        animate={{ rotate: open ? 90 : 0 }}
+        transition={SIDEBAR_LABEL_TRANSITION}
+      >
+        <ChevronRightIcon className="size-4" />
+      </m.span>
+      {label}
+    </button>
+  );
+}
+
+/**
+ * 開閉の見出しが開く先。高さごと出入りする。
+ *
+ * 閉じているときも、見出しが指す先(`aria-controls`)の要素は残す。
+ * 開いたときと読み直したときは、元から開いている中身を動かさない(`initial={false}`)。
+ * はみ出しは切るが、切る縁を外へ広げ、リンクとボタンの焦点の輪を切らない。
+ *
+ * @param props.bodyId 見出しの `aria-controls` が指す `id`。
+ * @param props.show 開いているか。
+ */
+export function DisclosureBody({
+  bodyId,
+  show,
+  children,
+}: {
+  bodyId: string;
+  show: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div id={bodyId}>
+      <AnimatePresence initial={false}>
+        {show && (
+          <m.div
+            key="body"
+            className="overflow-clip [overflow-clip-margin:4px]"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={HEIGHT_REVEAL}
+          >
+            {children}
+          </m.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

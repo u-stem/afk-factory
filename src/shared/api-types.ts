@@ -142,8 +142,8 @@ export type AuditProposals = InferResponseType<
   200
 >;
 
-// 監査の改善の案1つ。期間の中の回数と、根拠を持つ。
-type AuditProposal = AuditProposals["proposals"][number];
+/** 監査の改善の案1つ。期間の中の回数と、根拠を持つ。 */
+export type AuditProposal = AuditProposals["proposals"][number];
 
 /** 改善の案の扱い。`open`(未決)、`accepted`(対応する)、`dismissed`(見送る)。 */
 export type AuditProposalTreatment = AuditProposal["treatment"];
