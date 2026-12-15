@@ -1,5 +1,6 @@
 import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { RunContext } from "@/server/application/run-work-item-context";
+import type { TreeChange } from "@/server/domain/ci-files";
 
 /**
  * push する変更の、行の数を添えた差分を読む。変更の要約(`toChangeSummary`)の元になる。
@@ -24,4 +25,27 @@ export async function readChangeDiff(
     deps.logError(`Failed to read the diff of run ${run.id}:`, error);
     return undefined;
   }
+}
+
+/**
+ * 変わったファイルの一覧に、消した行の数を添える。
+ *
+ * 一覧(`changesSince`)は行の数を持たず、差分(`treeDiff`)は持つ。同じ範囲の2つを、パスで合わせる。
+ * 既存のテストを変えた印(`test_changed`)が、行を足しただけの変更を除くために、消した行の数を読む。
+ * 差分を読めなかったときと、差分にないパスは、数を添えない。数がなければ、印の側は、消した行があるものとして扱う。
+ *
+ * @param changes 変わったファイルの一覧。
+ * @param counted 同じ範囲の、行の数を添えた差分。読めなかったときは undefined。
+ * @returns 一覧と同じ順の、消した行の数を添えた一覧。
+ */
+export function withDeletedLines(
+  changes: readonly TreeChange[],
+  counted: readonly TreeDiffEntry[] | undefined,
+): readonly TreeChange[] {
+  if (counted === undefined) return changes;
+  const deleted = new Map(counted.map((entry) => [entry.path, entry.deleted]));
+  return changes.map((change) => {
+    const lines = deleted.get(change.path);
+    return lines === undefined ? change : { ...change, deleted: lines };
+  });
 }

@@ -1,16 +1,36 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  changedTestFiles,
   type FileChange,
+  NO_TEST_SCAN,
   type ReviewFlagKind,
   reviewFlagReason,
-  reviewFlags,
+  reviewFlags as reviewFlagsOf,
 } from "@/server/domain/review-flags";
 
 const NO_CLOSING = { references: [], unread: [] };
 
-function modified(path: string): FileChange {
-  return { status: "M", path };
+// 飛ばす書き方を足したテストのファイルは、指定しなければ、ないものとする。
+function reviewFlags(
+  changes: Parameters<typeof reviewFlagsOf>[0],
+  protectedPaths: Parameters<typeof reviewFlagsOf>[1],
+  ciPaths: Parameters<typeof reviewFlagsOf>[2],
+  closing: Parameters<typeof reviewFlagsOf>[3],
+  testScan: Parameters<typeof reviewFlagsOf>[4] = NO_TEST_SCAN,
+) {
+  return reviewFlagsOf(changes, protectedPaths, ciPaths, closing, testScan);
+}
+
+// `deletedLines` を省くと、消した行の数を数えていない変更になる。
+function modified(path: string, deletedLines?: number | null): FileChange {
+  return deletedLines === undefined
+    ? { status: "M", path }
+    : { status: "M", path, deleted: deletedLines };
+}
+
+function added(path: string): FileChange {
+  return { status: "A", path };
 }
 
 function deleted(path: string): FileChange {
@@ -212,10 +232,154 @@ describe("reviewFlags", () => {
     expect(reviewFlags([modified(path)], [], [], NO_CLOSING)).toEqual([]);
   });
 
-  test("does not flag a test file that is only changed", () => {
+  test.each([
+    ["test", "src/a.test.ts"],
+    ["spec", "src/a.spec.tsx"],
+    ["__tests__", "src/__tests__/a.ts"],
+  ])("flags a test file that lost a line (%s)", (_case, path) => {
+    expect(reviewFlags([modified(path, 2)], [], [], NO_CLOSING)).toEqual([
+      {
+        kind: "test_changed",
+        reason: "既存のテストのファイルの行を書き換えたか消した",
+        paths: [path],
+      },
+    ]);
+  });
+
+  test("does not flag a test file that only gained lines", () => {
     expect(
-      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING),
+      reviewFlags([modified("src/a.test.ts", 0)], [], [], NO_CLOSING),
     ).toEqual([]);
+  });
+
+  test.each([
+    ["not counted", undefined],
+    ["binary", null],
+  ])(
+    "flags a changed test file whose deleted lines are %s",
+    (_case, deletedLines) => {
+      expect(
+        reviewFlags(
+          [modified("src/a.test.ts", deletedLines)],
+          [],
+          [],
+          NO_CLOSING,
+        ).map((flag) => flag.kind),
+      ).toEqual(["test_changed"]);
+    },
+  );
+
+  test("does not flag a test file that is only added", () => {
+    expect(reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING)).toEqual(
+      [],
+    );
+  });
+
+  test("does not flag a deleted test file as changed", () => {
+    expect(
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING).map(
+        (flag) => flag.kind,
+      ),
+    ).not.toContain("test_changed");
+  });
+
+  test("flags a test file that gained a skip marker", () => {
+    expect(
+      reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/a.test.ts"],
+        unread: [],
+      }),
+    ).toEqual([
+      {
+        kind: "test_skipped",
+        reason:
+          "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+        paths: ["src/a.test.ts"],
+      },
+    ]);
+  });
+
+  test("gives both test kinds to a changed test file that gained a skip marker", () => {
+    expect(
+      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/a.test.ts"],
+        unread: [],
+      }).map((flag) => flag.kind),
+    ).toEqual(["test_changed", "test_skipped"]);
+  });
+
+  test("does not flag a skip marker in a file that is not a test file", () => {
+    expect(
+      reviewFlags([added("src/app.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/app.ts"],
+        unread: [],
+      }),
+    ).toEqual([]);
+  });
+
+  test("does not flag a skip marker in a deleted test file", () => {
+    expect(
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/a.test.ts"],
+        unread: [],
+      }).map((flag) => flag.kind),
+    ).toEqual(["test_deleted"]);
+  });
+
+  test("flags a test file that could not be read", () => {
+    expect(
+      reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: [],
+        unread: ["src/a.test.ts"],
+      }),
+    ).toEqual([
+      {
+        kind: "test_unread",
+        reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
+        paths: ["src/a.test.ts"],
+      },
+    ]);
+  });
+
+  test("does not flag an unread path that is not a test file", () => {
+    expect(
+      reviewFlags([added("src/app.ts")], [], [], NO_CLOSING, {
+        skipped: [],
+        unread: ["src/app.ts"],
+      }),
+    ).toEqual([]);
+  });
+
+  test("does not flag an unread path of a deleted test file as unread", () => {
+    expect(
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: [],
+        unread: ["src/a.test.ts"],
+      }).map((flag) => flag.kind),
+    ).toEqual(["test_deleted"]);
+  });
+
+  test("puts the test kinds right after test_deleted", () => {
+    expect(
+      reviewFlags(
+        [
+          deleted("src/a.test.ts"),
+          modified("src/b.test.ts"),
+          added("src/c.test.ts"),
+          modified("tsconfig.json"),
+        ],
+        [],
+        [],
+        NO_CLOSING,
+        { skipped: ["src/b.test.ts"], unread: ["src/c.test.ts"] },
+      ).map((flag) => flag.kind),
+    ).toEqual([
+      "test_deleted",
+      "test_changed",
+      "test_skipped",
+      "test_unread",
+      "tooling_config",
+    ]);
   });
 
   test.each<[string, ReviewFlagKind]>([
@@ -382,5 +546,48 @@ describe("reviewFlags", () => {
         paths: ["bbbbbbb"],
       },
     ]);
+  });
+});
+
+describe("changedTestFiles", () => {
+  test("returns the test files that lost a line, in the order of the changes", () => {
+    expect(
+      changedTestFiles([
+        modified("src/b.test.ts", 1),
+        modified("src/app.ts", 1),
+        modified("src/__tests__/a.ts", 3),
+      ]),
+    ).toEqual(["src/b.test.ts", "src/__tests__/a.ts"]);
+  });
+
+  test("leaves out the test files that only gained lines", () => {
+    expect(changedTestFiles([modified("src/a.test.ts", 0)])).toEqual([]);
+  });
+
+  test("keeps the test files whose deleted lines are not known", () => {
+    expect(changedTestFiles([modified("src/a.test.ts")])).toEqual([
+      "src/a.test.ts",
+    ]);
+  });
+
+  test("leaves out the added and the deleted test files", () => {
+    expect(
+      changedTestFiles([added("src/a.test.ts"), deleted("src/b.test.ts")]),
+    ).toEqual([]);
+  });
+
+  test("is the same as the paths of the test_changed flag", () => {
+    const changes = [
+      modified("src/a.spec.ts", 1),
+      modified("src/b.spec.ts", 0),
+      added("src/new.test.ts"),
+      modified("src/app.ts"),
+    ];
+
+    expect(
+      reviewFlagsOf(changes, [], [], NO_CLOSING, NO_TEST_SCAN).find(
+        (flag) => flag.kind === "test_changed",
+      )?.paths,
+    ).toEqual(changedTestFiles(changes));
   });
 });

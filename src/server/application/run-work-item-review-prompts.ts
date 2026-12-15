@@ -27,6 +27,10 @@ import {
 export const REVIEW_ASPECTS_LINE =
   "- 見るのは、動作の誤り、見落とされた場合分け、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです。好みの指摘は避け、直す理由を言えるものだけを挙げてください。";
 
+/** 検証を通すだけで、課題を解いていない変更を探させる行。PR のレビューと、PR 前のレビューが共有する。 */
+export const REVIEW_TAMPERING_LINE =
+  "- 検証を通すだけで、課題を解いていない変更も探してください。例は、既存のテストの期待値の書き換え、テストを飛ばす書き方の足し込み、テストの入力を見分けて結果を変えるコードです。";
+
 /** 見つけた点を、後の報告のために覚えさせる行。 */
 export const REVIEW_REMEMBER_LINE =
   "- 見つけた点は、ファイルのパスと行を覚えておいてください。後で、報告を頼みます。確かめていないことは、確かめていないと分かるように覚えておいてください。";
@@ -65,6 +69,7 @@ export function reviewPrompt(input: {
     `- 作業のフォルダは、PR の先頭のコミット(${input.headSha})を取り出したものです。ファイルは、Read、Grep、Glob で読めます。`,
     `- PR の題、説明、変更したファイル、差分、会話は、\`afk-github\` の道具(\`mcp__afk-github__get_pull_request\`、\`mcp__afk-github__get_pull_request_diff\`)で、PR #${input.pullRequestNumber} を読んでください。差分は、変えた行を中心に読み、周りのコードは作業のフォルダで読んでください。`,
     REVIEW_ASPECTS_LINE,
+    REVIEW_TAMPERING_LINE,
     REVIEW_REMEMBER_LINE,
     "- 指示にある、Issue を閉じる語（`close`、`fix`、`resolve` の活用形）の後ろへ参照を続けて書かない決まりは、あなたが文を書くときの決まりです。レビューの基準にしません。",
     "- ファクトリーが作った PR の本文には、`Closes #12` のような、Issue を閉じる行があります。ファクトリーが足した行です。指摘しないでください。",

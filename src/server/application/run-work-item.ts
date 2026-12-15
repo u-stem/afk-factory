@@ -869,7 +869,7 @@ async function workToPullRequest(
       case "design_first":
       case "requirements_first":
       case "requirements_design_first":
-        return writePrText(context);
+        return writePrText(context, changes);
     }
   });
 }

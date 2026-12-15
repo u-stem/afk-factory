@@ -52,6 +52,18 @@ describe("preReviewPrompt", () => {
     expect(task()).not.toContain("実装した");
   });
 
+  test("asks to look for changes that pass the checks without solving the task", () => {
+    expect(task()).toContain(
+      "- 検証を通すだけで、課題を解いていない変更も探してください。例は、既存のテストの期待値の書き換え、テストを飛ばす書き方の足し込み、テストの入力を見分けて結果を変えるコードです。",
+    );
+  });
+
+  test("shares the viewpoint about passing the checks with the review of a pull request", () => {
+    expect(reviewPrompt(reviewInput())).toContain(
+      "検証を通すだけで、課題を解いていない変更も探してください。",
+    );
+  });
+
   test("shares the aspects to look at with the review of a pull request", () => {
     const aspects =
       "見るのは、動作の誤り、見落とされた場合分け、壊れうる呼び出し元、足りないテスト、安全でない書き方、読みにくさです";

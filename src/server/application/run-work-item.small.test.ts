@@ -7572,6 +7572,38 @@ describe("createRunWorkItem with a product extension", () => {
     const promptWith = (template: string) =>
       `<pr-template-${NONCE}>\n${template}\n</pr-template-${NONCE}>`;
 
+    test("asks for the section of the changed tests when an existing test changed", async () => {
+      expect(
+        await templateOf({
+          changes: [
+            {
+              status: "M",
+              path: "src/a.test.ts",
+              oldMode: "100644",
+              newMode: "100644",
+            },
+          ],
+        }),
+      ).toContain(
+        `<changed-tests-${NONCE}>\nsrc/a.test.ts\n</changed-tests-${NONCE}>`,
+      );
+    });
+
+    test("does not ask for the section when a test is only added", async () => {
+      expect(
+        await templateOf({
+          changes: [
+            {
+              status: "A",
+              path: "src/a.test.ts",
+              oldMode: "000000",
+              newMode: "100644",
+            },
+          ],
+        }),
+      ).not.toContain("既存のテスト");
+    });
+
     test("uses the template of the product extension when the repository has none", async () => {
       expect(
         await templateOf({

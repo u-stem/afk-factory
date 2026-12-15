@@ -9,6 +9,7 @@ import type { RunWorkItemDeps } from "@/server/application/run-work-item-context
 import type { Workspace } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import { scanTestFiles } from "@/server/application/scan-test-files";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   INPUT_REQUEST_LIMITS,
@@ -30,7 +31,9 @@ type FactsDeps = {
     | "readFile"
     | "listSymlinks"
     | "commitsBetween"
+    | "readBlob"
   >;
+  readonly logError: RunWorkItemDeps["logError"];
   readonly parseRepoConfig: RunWorkItemDeps["parseRepoConfig"];
 } & Pick<ClosingDeps, "issues" | "products">;
 
@@ -86,6 +89,7 @@ async function flagsOf(
       config.config.protectedPaths,
       ciFilePaths(diff, links),
       await readCommitClosingReferences(deps, run, productId, base, head),
+      await scanTestFiles(deps, run.repository, diff),
     );
     return flags.map((flag) => {
       const limited = limitedPaths(flag.paths);
