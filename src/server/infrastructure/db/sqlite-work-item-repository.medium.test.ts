@@ -1106,6 +1106,7 @@ describe("number", () => {
         costUsd: 0,
         activeMs: 0,
         outsideReadCount: 0,
+        forcedByRisk: false,
         createdAt: CREATED_AT,
       });
     }

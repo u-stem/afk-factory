@@ -5132,6 +5132,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0.75,
           activeMs: 4000,
           outsideReadCount: 0,
+          forcedByRisk: false,
           createdAt: CREATED,
         },
       ]);
@@ -5158,6 +5159,28 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
+    test("returns whether the risk made the change a target", async () => {
+      const result = await reviewsOf([
+        {
+          runId: RUN_ID,
+          headSha: SHA,
+          outcome: "skipped",
+          reason: "budget_short",
+          report: null,
+          costUsd: 0,
+          activeMs: 0,
+          outsideReadCount: 0,
+          forcedByRisk: true,
+          createdAt: CREATED,
+        },
+      ]);
+
+      expect(result).toMatchObject({
+        status: 200,
+        body: { items: [{ prePrReviews: [{ forcedByRisk: true }] }] },
+      });
+    });
+
     test("returns a skipped record with its reason and no report", async () => {
       const result = await reviewsOf([
         {
@@ -5169,6 +5192,7 @@ describe("GET /api/work-items/:id/runs", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
+          forcedByRisk: false,
           createdAt: CREATED,
         },
       ]);

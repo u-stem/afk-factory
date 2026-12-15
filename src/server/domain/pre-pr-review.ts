@@ -121,6 +121,12 @@ type PrePrReviewBase = {
    * 確かめて、ログに残すだけで、画面には出さない。見送ったときと、読む起動がなかったときは 0。
    */
   readonly outsideReadCount: number;
+  /**
+   * 設定の「PR 前のレビュー」が切れていたが、変更の危険度が高(`high`)だったので、対象にしたか。
+   * 設定が入っているときは、危険度が高くても false である。設定が理由だからである。
+   * 見送ったときと、終えられなかったときも、対象にしたなら true である。
+   */
+  readonly forcedByRisk: boolean;
   readonly createdAt: Date;
 };
 

@@ -136,6 +136,7 @@ export function mapReviewFlagKinds<Value>(
     tooling_config: make("tooling_config"),
     dependencies: make("dependencies"),
     deploy_config: make("deploy_config"),
+    infra_config: make("infra_config"),
     migrations: make("migrations"),
     protected_paths: make("protected_paths"),
     ci_files: make("ci_files"),

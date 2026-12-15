@@ -409,6 +409,7 @@ const BASE = {
   costUsd: 0.4,
   activeMs: 1000,
   outsideReadCount: 0,
+  forcedByRisk: false,
   createdAt: new Date(0),
 } as const;
 

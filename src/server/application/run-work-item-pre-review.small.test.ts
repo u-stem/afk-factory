@@ -27,6 +27,7 @@ import {
   type PrePrReview,
 } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
+import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
@@ -72,6 +73,8 @@ type Options = {
   /** 設定の「PR 前のレビュー」。省くと入。 */
   readonly on?: boolean;
   readonly kind?: WorkItemKind;
+  /** 変更の危険度。省くと、決めなかった実行(undefined)。 */
+  readonly risk?: RiskAssessment;
   /** 実行の金額の残り(米ドル)。省くと、十分。数でなく Error なら、残りを数えるものが、その失敗を投げる。 */
   readonly budgetLeft?: number | Error;
   readonly timeLeft?: number | Error;
@@ -235,7 +238,7 @@ function setUp(options: Options = {}) {
     : base;
   return {
     run: (head = HEAD, diff: readonly TreeDiffEntry[] | undefined = [ENTRY]) =>
-      reviewBeforePullRequest(context, head, diff),
+      reviewBeforePullRequest(context, head, diff, options.risk),
     reviews,
     sessions,
     calls,
@@ -276,6 +279,7 @@ function recordOf(
     costUsd,
     activeMs,
     outsideReadCount: 0,
+    forcedByRisk: false,
     createdAt: NOW,
   };
 }
@@ -304,6 +308,7 @@ describe("reviewBeforePullRequest", () => {
           costUsd: 0,
           activeMs: 0,
           outsideReadCount: 0,
+          forcedByRisk: false,
           createdAt: NOW,
         },
       ]);
@@ -545,6 +550,7 @@ describe("reviewBeforePullRequest", () => {
         costUsd: 0,
         activeMs: 0,
         outsideReadCount: 0,
+        forcedByRisk: false,
         createdAt: NOW,
       };
       const world = setUp({ initial: [record] });
@@ -566,6 +572,7 @@ describe("reviewBeforePullRequest", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
+            forcedByRisk: false,
             createdAt: NOW,
           },
         ],
@@ -588,6 +595,7 @@ describe("reviewBeforePullRequest", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
+            forcedByRisk: false,
             createdAt: NOW,
           },
         ],
@@ -613,6 +621,7 @@ describe("reviewBeforePullRequest", () => {
             costUsd: 0,
             activeMs: 0,
             outsideReadCount: 0,
+            forcedByRisk: false,
             createdAt: NOW,
           },
         ],
@@ -624,6 +633,131 @@ describe("reviewBeforePullRequest", () => {
         "run-2",
         "run-1",
       ]);
+    });
+  });
+
+  describe("when the risk is high", () => {
+    const HIGH: RiskAssessment = { tier: "high", reasons: ["migrations"] };
+    const MEDIUM: RiskAssessment = {
+      tier: "medium",
+      reasons: ["tooling_config"],
+    };
+    const LOW: RiskAssessment = { tier: "low", reasons: [] };
+
+    test("reviews even when the setting is off", async () => {
+      const world = setUp({ on: false, risk: HIGH });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.outcome)).toEqual([
+        "reviewed",
+      ]);
+    });
+
+    test("records that the risk was the reason when the setting is off", async () => {
+      const world = setUp({ on: false, risk: HIGH });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedByRisk)).toEqual([
+        true,
+      ]);
+    });
+
+    test("records that the setting was the reason when the setting is on", async () => {
+      const world = setUp({ on: true, risk: HIGH });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedByRisk)).toEqual([
+        false,
+      ]);
+    });
+
+    test("records that the setting was the reason when the risk is not known", async () => {
+      const world = setUp({ on: true });
+
+      await world.run();
+
+      expect(world.reviews.rows().map((one) => one.forcedByRisk)).toEqual([
+        false,
+      ]);
+    });
+
+    test.each<[string, RiskAssessment | undefined]>([
+      ["medium", MEDIUM],
+      ["low", LOW],
+      ["unknown", undefined],
+    ])(
+      "does not review a %s risk when the setting is off",
+      async (_name, risk) => {
+        const world = setUp({ on: false, ...(risk ? { risk } : {}) });
+
+        await world.run();
+
+        expect(world.reviews.rows()).toEqual([]);
+      },
+    );
+
+    test("records a skip for the lack of budget, as it does when the setting is on", async () => {
+      const world = setUp({ on: false, risk: HIGH, budgetLeft: 1 });
+
+      await world.run();
+
+      expect(
+        world.reviews
+          .rows()
+          .map((one) => [one.outcome, one.reason, one.forcedByRisk]),
+      ).toEqual([["skipped", "budget_short", true]]);
+    });
+
+    test("records a skip for an empty diff, as it does when the setting is on", async () => {
+      const world = setUp({ on: false, risk: HIGH });
+
+      await world.run(HEAD, []);
+
+      expect(
+        world.reviews.rows().map((one) => [one.reason, one.forcedByRisk]),
+      ).toEqual([["empty_diff", true]]);
+    });
+
+    test("records a failure under the same caps, as it does when the setting is on", async () => {
+      const world = setUp({
+        on: false,
+        risk: HIGH,
+        answers: [
+          { throws: new SessionCapReached("pre_review", "time", "cap") },
+        ],
+      });
+
+      await world.run();
+
+      expect(
+        world.reviews.rows().map((one) => [one.reason, one.forcedByRisk]),
+      ).toEqual([["time_cap", true]]);
+    });
+
+    test.each<WorkItemKind>(["investigation", "review", "setup"])(
+      "does nothing for the flow of a %s item even when the risk is high",
+      async (kind) => {
+        const world = setUp({ on: false, kind, risk: HIGH });
+
+        await world.run();
+
+        expect(world.reviews.rows()).toEqual([]);
+      },
+    );
+
+    test("does nothing when the run already has a record for the head", async () => {
+      const world = setUp({
+        on: false,
+        risk: HIGH,
+        initial: [recordOf(HEAD, 0, 0)],
+      });
+
+      await world.run();
+
+      expect(world.reviews.rows()).toHaveLength(1);
     });
   });
 

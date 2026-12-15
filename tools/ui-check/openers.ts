@@ -341,6 +341,19 @@ async function openPrePrReview(view: Bun.WebView): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 状況のタブの、いちばん古い回(1 回目)を開き、その回の「PR 前のレビュー」の行が見える位置へ運ぶ。高さの動きが終わるまで待つ。
+// 設定が切れていて、危険度が高いために行ったレビューの見本(`review`)は、修正を重ねた項目の最初の回にある。最新の回は、初めから開いている。
+async function openFirstRunReview(view: Bun.WebView): Promise<void> {
+  await clickWithText(view, "button[aria-controls]", "1 回目");
+  await Bun.sleep(MOTION_SETTLE_MS);
+  await view.evaluate(`(() => {
+    const row = [...document.querySelectorAll("span")].find((element) =>
+      (element.textContent ?? "").startsWith("PR 前のレビュー"));
+    row?.scrollIntoView({ block: "center" });
+  })()`);
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+}
+
 // 状況のタブの回の「設計」の行を押して、設計を開く。高さの動きが終わるまで待つ。
 // 行の文言は、`src/shared/design-text.ts` の `DESIGN_LABEL` で始まる。
 async function openDesign(view: Bun.WebView): Promise<void> {
@@ -549,6 +562,9 @@ export async function performOpener(
       return;
     case "pre-pr-review-open":
       await openPrePrReview(view);
+      return;
+    case "pre-pr-review-forced":
+      await openFirstRunReview(view);
       return;
     case "outline-open":
       await openOutline(view);

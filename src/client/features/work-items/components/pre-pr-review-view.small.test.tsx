@@ -41,6 +41,7 @@ const REVIEWED: PrePrReviewView = {
   },
   costUsd: 0.5,
   activeMs: 1000,
+  forcedByRisk: false,
   createdAt: "2026-12-04T09:10:00.000Z",
 };
 
@@ -112,6 +113,12 @@ describe("PrePrReviewRow", () => {
   test("says the number of the findings and of the ones that must be fixed", () => {
     expect(textOf(html(REVIEWED))).toContain(
       "PR 前のレビュー: 指摘 2 件（MUST 1）",
+    );
+  });
+
+  test("says that the risk made the change a target although the setting was off", () => {
+    expect(textOf(html({ ...CLEAN, forcedByRisk: true }))).toContain(
+      "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
     );
   });
 

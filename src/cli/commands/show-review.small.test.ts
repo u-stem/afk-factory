@@ -634,6 +634,7 @@ describe("afkctl show --json of a run with a review before its pull request", ()
     report: { ...REPORT, summary: "SECRET summary" },
     costUsd: 0.5,
     activeMs: 1000,
+    forcedByRisk: false,
     createdAt: "2026-12-04T09:10:00.000Z",
   };
   const routes = () => routesOf({}, { prePrReviews: [PRE] });
