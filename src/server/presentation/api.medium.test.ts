@@ -77,6 +77,7 @@ import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
+import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
 import { createSetProductExtension } from "@/server/application/set-product-extension";
 import { createSetProductIssueLabel } from "@/server/application/set-product-issue-label";
 import { createStartBlocks } from "@/server/application/start-blocks";
@@ -575,6 +576,9 @@ beforeEach(() => {
       grouping: { byCheck: true },
     }),
     getAuditProposals: createGetAuditProposals({
+      proposals: createSqliteAuditProposalStore(db),
+    }),
+    setAuditProposalTreatment: createSetAuditProposalTreatment({
       proposals: createSqliteAuditProposalStore(db),
     }),
     listSettingChanges: createListSettingChanges({
@@ -4449,6 +4453,57 @@ describe("assembled metrics series API", () => {
   });
 });
 
+// 監査が、新しい案「Run the tests in the check」を1つ挙げた状態を作る。案の番号は 1 になる。
+function raiseProposal() {
+  const at = new Date("2026-12-04T00:00:00.000Z");
+  const items = createSqliteWorkItemRepository(db);
+  items.add({
+    id: "audit-1",
+    title: "Audit",
+    kind: "investigation",
+    description: "",
+    productId: null,
+    repository: null,
+    source: "audit",
+    status: "todo",
+    causedBy: null,
+    pattern: null,
+    createdAt: at,
+    updatedAt: at,
+  });
+  db.insert(audits)
+    .values({
+      workItemId: "audit-1",
+      runId: "gone",
+      mergeCommitSha: "a".repeat(40),
+      createdAt: at,
+    })
+    .run();
+  items.setStatus("audit-1", "todo", "reported", {
+    at,
+    actor: "factory",
+    reason: "reported",
+    runId: null,
+    auditSightings: [
+      {
+        index: 0,
+        severity: "critical",
+        stage: "検証",
+        target: "両方",
+        proposal: { kind: "new", title: "Run the tests in the check" },
+      },
+    ],
+  });
+}
+
+function setTreatment(number: string, body: unknown) {
+  return api.request(`/api/audit-proposals/${number}`, {
+    method: "PATCH",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 describe("assembled audit proposals API", () => {
   test("returns no audit and no proposal for an empty database", async () => {
     expect(await get("/api/audit-proposals")).toEqual({
@@ -4458,45 +4513,7 @@ describe("assembled audit proposals API", () => {
   });
 
   test("returns a proposal that an audit raised, with the audit and its pull request", async () => {
-    const at = new Date("2026-12-04T00:00:00.000Z");
-    const items = createSqliteWorkItemRepository(db);
-    items.add({
-      id: "audit-1",
-      title: "Audit",
-      kind: "investigation",
-      description: "",
-      productId: null,
-      repository: null,
-      source: "audit",
-      status: "todo",
-      causedBy: null,
-      pattern: null,
-      createdAt: at,
-      updatedAt: at,
-    });
-    db.insert(audits)
-      .values({
-        workItemId: "audit-1",
-        runId: "gone",
-        mergeCommitSha: "a".repeat(40),
-        createdAt: at,
-      })
-      .run();
-    items.setStatus("audit-1", "todo", "reported", {
-      at,
-      actor: "factory",
-      reason: "reported",
-      runId: null,
-      auditSightings: [
-        {
-          index: 0,
-          severity: "critical",
-          stage: "検証",
-          target: "両方",
-          proposal: { kind: "new", title: "Run the tests in the check" },
-        },
-      ],
-    });
+    raiseProposal();
 
     expect(await get("/api/audit-proposals?since=2026-12-01")).toEqual({
       audits: { total: 1, clean: 0, found: 1, unreadable: 0 },
@@ -4512,6 +4529,7 @@ describe("assembled audit proposals API", () => {
           lastAt: "2026-12-04T00:00:00.000Z",
           evidence: [
             {
+              workItemId: "audit-1",
               workItemNumber: 1,
               pullRequest: null,
               severity: "critical",
@@ -4522,5 +4540,37 @@ describe("assembled audit proposals API", () => {
         },
       ],
     });
+  });
+
+  test("changes the treatment of a proposal and reads it back", async () => {
+    raiseProposal();
+
+    await setTreatment("1", { treatment: "accepted" });
+
+    expect(
+      z
+        .object({
+          proposals: z.array(
+            z.object({
+              treatment: z.string(),
+            }),
+          ),
+        })
+        .parse(await get("/api/audit-proposals")).proposals,
+    ).toEqual([{ treatment: "accepted" }]);
+  });
+
+  test("answers 204 when it changes the treatment", async () => {
+    raiseProposal();
+
+    expect((await setTreatment("1", { treatment: "dismissed" })).status).toBe(
+      204,
+    );
+  });
+
+  test("answers 404 for a proposal that does not exist", async () => {
+    expect((await setTreatment("7", { treatment: "dismissed" })).status).toBe(
+      404,
+    );
   });
 });

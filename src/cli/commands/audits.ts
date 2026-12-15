@@ -1,7 +1,7 @@
-import { type CommandSpec, type ParsedArgs, takeOptional } from "@/cli/command";
+import { type CommandSpec, type ParsedArgs, stringOption } from "@/cli/command";
 import { readPeriod, SINCE_OPTION, UNTIL_OPTION } from "@/cli/commands/period";
 import { JSON_OPTION } from "@/cli/commands/shared";
-import { type Context, printJson, println } from "@/cli/context";
+import { advise, type Context, printJson, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { excerpt } from "@/cli/lib/text";
@@ -10,6 +10,29 @@ import {
   renderAuditProposals,
 } from "@/cli/render/audit-proposals";
 import { NUMBER_REF } from "@/cli/resolve";
+import type { AuditProposalTreatment } from "@/shared/api-types";
+import { AUDIT_TREATMENT_LABELS } from "@/shared/audit-proposal-text";
+
+// 扱いを変える語と、その語が選ぶ扱い。画面の選択肢(未決、対応する、見送る)の順に並べる。
+const ACTIONS = {
+  reopen: "open",
+  accept: "accepted",
+  dismiss: "dismissed",
+} as const satisfies Record<string, AuditProposalTreatment>;
+
+type Action = keyof typeof ACTIONS;
+
+function isAction(word: string): word is Action {
+  return Object.hasOwn(ACTIONS, word);
+}
+
+// 扱いを変えたあとの助言。頼みの文にどう効くかを、1行で伝える。未決に戻したときは、助言しない。
+const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
+  open: undefined,
+  accepted: "次の監査の頼みの文で、案の一覧の先頭に載ります。",
+  dismissed:
+    "次の監査の頼みの文に載せません。同じ題が挙がったら、回数だけ増えます。",
+};
 
 // 案の番号。項目の番号と同じ書き方(`NUMBER_REF`)で読む。そのような案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
@@ -23,9 +46,52 @@ function readNumber(text: string): number {
   return Number(match[1]);
 }
 
+// 扱いを変える。案の番号は、期間にかかわらず、いまある案を指す。
+async function setTreatment(
+  action: Action,
+  numberText: string | undefined,
+  args: ParsedArgs,
+  context: Context,
+): Promise<void> {
+  if (numberText === undefined) {
+    throw usageError("<番号> を指定してください。");
+  }
+  if (
+    stringOption(args, "since") !== undefined ||
+    stringOption(args, "until") !== undefined
+  ) {
+    throw usageError(
+      "--since と --until は、扱いを変えるときは使えません。",
+      "案の番号は、期間にかかわらず、いまある案を指します。",
+    );
+  }
+  const number = readNumber(numberText);
+  const treatment = ACTIONS[action];
+  const result = await context.api.setAuditProposalTreatment(number, treatment);
+  if (result.kind === "not_found") {
+    throw failure(
+      `案 #${number} は見つかりません。`,
+      "afkctl audits で、案の番号を確かめてください。",
+    );
+  }
+  if (context.json) return printJson(context, { number, treatment });
+  println(
+    context,
+    `案 #${number} の扱いを「${AUDIT_TREATMENT_LABELS[treatment]}」にしました。`,
+  );
+  const advice = ADVICE[treatment];
+  if (advice !== undefined) advise(context, advice);
+}
+
 async function run(args: ParsedArgs, context: Context): Promise<void> {
-  const ref = takeOptional(auditsCommand, args.positionals);
-  const number = ref === undefined ? undefined : readNumber(ref);
+  const [first, second] = args.positionals;
+  if (first !== undefined && isAction(first)) {
+    return setTreatment(first, second, args, context);
+  }
+  if (second !== undefined) {
+    throw usageError(`余分な引数があります: ${excerpt(second)}`);
+  }
+  const number = first === undefined ? undefined : readNumber(first);
   const report = await context.api.getAuditProposals(readPeriod(args));
   if (number === undefined) {
     if (context.json) return printJson(context, report);
@@ -50,8 +116,19 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const auditsCommand: CommandSpec = {
   name: "audits",
   group: "ファクトリー",
-  summary: "監査が挙げた、ファクトリーの改善の案（回数の多い順）",
-  positionals: [{ name: "番号", optional: true }],
+  summary: "監査が挙げた改善の案を見る。扱いを選ぶ",
+  positionals: [
+    {
+      name: "番号|accept|dismiss|reopen",
+      optional: true,
+      candidates: [
+        { value: "accept", note: "案を、対応するにする" },
+        { value: "dismiss", note: "案を、見送るにする" },
+        { value: "reopen", note: "案を、未決に戻す" },
+      ],
+    },
+    { name: "番号", optional: true },
+  ],
   options: {
     since: SINCE_OPTION,
     until: UNTIL_OPTION,
@@ -64,6 +141,9 @@ export const auditsCommand: CommandSpec = {
       "afkctl audits --since 2026-12-01 --until 2026-12-06",
       "期間を決めて見る。日付は日本時間",
     ],
+    ["afkctl audits accept 3", "案 #3 に対応すると決める"],
+    ["afkctl audits dismiss 3", "案 #3 を見送る"],
+    ["afkctl audits reopen 3", "案 #3 を未決に戻す"],
   ],
   run,
 };

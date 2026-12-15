@@ -5,7 +5,6 @@ import { auditProposals, NOW, TIME_ZONE } from "@/cli/fakes.test-support";
 import { toSafe } from "@/cli/lib/safe";
 import { createStyle } from "@/cli/lib/style";
 import {
-  noAuditProposalsText,
   renderAuditProposalEvidence,
   renderAuditProposals,
 } from "@/cli/render/audit-proposals";
@@ -58,11 +57,11 @@ describe("renderAuditProposals", () => {
     expect(render()[0]).not.toContain("読めなかった");
   });
 
-  test("lists a proposal on a row with its number, count, weight, stage, title and last time", () => {
+  test("lists a proposal on a row with its number, count, weight, stage, title, last time and treatment", () => {
     expect(render().slice(2)).toEqual([
-      "番号  回数  重さ  防げた段  題                                最後",
-      "  #3     3  中    レビュー  レビューに差分を渡す              12月3日 10:00",
-      "  #5     1  重大  検証      テストの期待値を書き換えさせない  12月2日 10:00",
+      "番号  回数  重さ  防げた段  題                                最後           扱い",
+      "  #3     3  中    レビュー  レビューに差分を渡す              12月3日 10:00  未決",
+      "  #5     1  重大  検証      テストの期待値を書き換えさせない  12月2日 10:00  対応する",
     ]);
   });
 
@@ -118,20 +117,6 @@ describe("renderAuditProposals", () => {
     );
 
     expect(lines.join("\n")).not.toContain("\u001b");
-  });
-});
-
-describe("noAuditProposalsText", () => {
-  test("names the period without an audit", () => {
-    expect(
-      noAuditProposalsText(
-        toSafe(
-          auditProposals({
-            audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
-          }),
-        ),
-      ),
-    ).toBe("この期間に、監査はありません。");
   });
 });
 

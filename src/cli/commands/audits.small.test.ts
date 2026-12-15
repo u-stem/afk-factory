@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { auditProposals, cli, json } from "@/cli/fakes.test-support";
+import { auditProposals, cli, json, noContent } from "@/cli/fakes.test-support";
 
 describe("afkctl audits", () => {
   test("lists the proposals of the whole time, with the audits first", async () => {
@@ -150,6 +150,141 @@ describe("afkctl audits", () => {
   test("exits with 1 when the server cannot be reached", async () => {
     const result = await cli(
       ["audits"],
+      {},
+      {
+        transport: async () => {
+          throw new Error("Unable to connect");
+        },
+      },
+    );
+
+    expect(result.code).toBe(1);
+  });
+});
+
+describe("afkctl audits accept, dismiss and reopen", () => {
+  const ROUTE = "PATCH /api/audit-proposals/3";
+
+  test.each([
+    ["accept", "accepted"],
+    ["dismiss", "dismissed"],
+    ["reopen", "open"],
+  ])("%s sends the treatment %s", async (word, treatment) => {
+    const result = await cli(["audits", word, "3"], { [ROUTE]: noContent() });
+
+    expect(result.calls.map((call) => call.body)).toEqual([{ treatment }]);
+  });
+
+  test.each([
+    ["accept", "案 #3 の扱いを「対応する」にしました。\n"],
+    ["dismiss", "案 #3 の扱いを「見送る」にしました。\n"],
+    ["reopen", "案 #3 の扱いを「未決」にしました。\n"],
+  ])("%s says what it did on the standard output", async (word, line) => {
+    const result = await cli(["audits", word, "3"], { [ROUTE]: noContent() });
+
+    expect(result.stdout).toBe(line);
+  });
+
+  test("advises on the standard error that an accepted proposal leads the prompt", async () => {
+    const result = await cli(["audits", "accept", "3"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.stderr).toContain("案の一覧の先頭に載ります");
+  });
+
+  test("advises that a dismissed proposal is left out and only counted", async () => {
+    const result = await cli(["audits", "dismiss", "3"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.stderr).toContain("回数だけ増えます");
+  });
+
+  test("gives no advice for a proposal that is reopened", async () => {
+    const result = await cli(["audits", "reopen", "3"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.stderr).toBe("");
+  });
+
+  test("exits with 0", async () => {
+    const result = await cli(["audits", "accept", "3"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("accepts the number with a number sign", async () => {
+    const result = await cli(["audits", "accept", "#3"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("prints the number and the treatment with --json", async () => {
+    const result = await cli(["audits", "dismiss", "3", "--json"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual({
+      number: 3,
+      treatment: "dismissed",
+    });
+  });
+
+  test("gives no advice with --json", async () => {
+    const result = await cli(["audits", "dismiss", "3", "--json"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.stderr).toBe("");
+  });
+
+  test("exits with 1 for a proposal that does not exist", async () => {
+    const result = await cli(["audits", "accept", "9"], {
+      "PATCH /api/audit-proposals/9": json({ error: "Not Found" }, 404),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      "afkctl: 案 #9 は見つかりません。\n  afkctl audits で、案の番号を確かめてください。\n",
+    ]);
+  });
+
+  test("writes nothing to the standard output for a proposal that does not exist", async () => {
+    const result = await cli(["audits", "accept", "9"], {
+      "PATCH /api/audit-proposals/9": json({ error: "Not Found" }, 404),
+    });
+
+    expect(result.stdout).toBe("");
+  });
+
+  test.each([
+    ["no number", ["audits", "accept"]],
+    ["a word for the number", ["audits", "accept", "three"]],
+    ["a negative number", ["audits", "accept", "--", "-3"]],
+    ["a second number", ["audits", "accept", "3", "4"]],
+    ["--since", ["audits", "accept", "3", "--since", "2026-12-01"]],
+    ["--until", ["audits", "dismiss", "3", "--until", "2026-12-06"]],
+  ])("exits with 2 before asking the server for %s", async (_case, argv) => {
+    const result = await cli(argv, {});
+
+    expect([result.code, result.calls]).toEqual([2, []]);
+  });
+
+  test("exits with 2 for a word that is not a treatment word, as for a number it cannot read", async () => {
+    const result = await cli(["audits", "later", "3"], {});
+
+    expect([result.code, result.calls]).toEqual([2, []]);
+  });
+
+  test("exits with 1 when the server cannot be reached", async () => {
+    const result = await cli(
+      ["audits", "accept", "3"],
       {},
       {
         transport: async () => {

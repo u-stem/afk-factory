@@ -1855,7 +1855,7 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
@@ -1863,6 +1863,7 @@ export async function seedAndRun(input: {
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
   readonly markAsAudit: (workItemId: string) => void;
+  readonly seedAuditHistory: () => void;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -2521,6 +2522,10 @@ export async function seedAndRun(input: {
       phase: "implementing",
     },
   ]);
+
+  // 本物の監査が案を2つ挙げた後に、過去の監査を足す。「監査」のタブに、回数の違う案と、扱いを決めた案が並ぶ。
+  // 足すのは、完了した項目なので、ほかの一覧の状態は変えない。
+  input.seedAuditHistory();
 
   // 止められるまで動く `running` が枠を取っているので、依頼は並んだまま残る。
   // 先に、GitHub のコメントを受け取らせる。行コメントと会話のコメントが、1つの並んだ依頼になる。

@@ -194,12 +194,13 @@ function undoAction(undo: () => void): ToastAction {
  *
  * @param message 知らせる文。文字列は、文節の切れ目でだけ改行する。名前を括弧に入れた文は、1行に収め、長い名前だけを切る。
  * @param undo 「元に戻す」で呼ぶ関数。
+ * @returns 出したトーストの ID。`dismissToast` に渡すと、そのトーストを消す。
  */
 export function notifyUndoable(
   message: string | QuotedMessage,
   undo: () => void,
-): void {
-  toast.success(<ToastText message={message} />, {
+): string | number {
+  return toast.success(<ToastText message={message} />, {
     action: undoAction(undo),
     duration: UNDO_TOAST_DURATION_MS,
   });

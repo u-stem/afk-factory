@@ -390,12 +390,14 @@ const PATHS = [
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
-  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
+  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更と監査のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
+  // 監査のタブは、見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の案が並ぶ。
   "/stats/pull-requests",
   "/stats/pull-requests?period=7d",
   "/stats/pull-requests?period=12w",
   "/stats/reviews",
   "/stats/changes",
+  "/stats/audits",
   "/settings",
   "/settings/agent",
   "/settings/github",
@@ -410,7 +412,7 @@ type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
-// 統計は、3つのタブとも、数えたものがない期間の表示を撮る。
+// 統計は、4つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、案がない表示になる。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
@@ -420,6 +422,7 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
   "/stats/pull-requests",
   "/stats/reviews",
   "/stats/changes",
+  "/stats/audits",
 ];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
@@ -558,7 +561,9 @@ export type Opener =
   | "outline-jump"
   | "outline-jump-last"
   | "stats-pick"
-  | "stats-scroll";
+  | "stats-scroll"
+  | "audit-evidence-open"
+  | "audit-dismissed-open";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
 const OPENER_PAGES: readonly (readonly [
@@ -571,6 +576,9 @@ const OPENER_PAGES: readonly (readonly [
   ["stats-pick", "/stats/reviews", undefined],
   // 統計の「変更」のタブの表を、右の端までスクロールした形。狭い幅だけが、あふれる。
   ["stats-scroll", "/stats/changes", [390]],
+  // 統計の「監査」のタブで、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
+  ["audit-evidence-open", "/stats/audits", undefined],
+  ["audit-dismissed-open", "/stats/audits", undefined],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],

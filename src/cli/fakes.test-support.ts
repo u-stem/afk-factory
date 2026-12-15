@@ -797,6 +797,7 @@ export function auditProposals(
         lastAt: "2026-12-03T01:00:00.000Z",
         evidence: [
           {
+            workItemId: "0192ce07-0000-7000-8000-000000000041",
             workItemNumber: 41,
             pullRequest: "acme/web#7",
             severity: "moderate",
@@ -804,6 +805,7 @@ export function auditProposals(
             at: "2026-12-03T01:00:00.000Z",
           },
           {
+            workItemId: "0192ce07-0000-7000-8000-000000000038",
             workItemNumber: 38,
             pullRequest: null,
             severity: "minor",
@@ -823,6 +825,7 @@ export function auditProposals(
         lastAt: "2026-12-02T01:00:00.000Z",
         evidence: [
           {
+            workItemId: "0192ce07-0000-7000-8000-000000000040",
             workItemNumber: 40,
             pullRequest: "acme/api#12",
             severity: "critical",
