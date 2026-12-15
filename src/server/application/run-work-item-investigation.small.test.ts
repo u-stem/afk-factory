@@ -207,8 +207,10 @@ type Options = {
   removeFails?: boolean;
   /** patch を書くときに投げる。 */
   patchFails?: boolean;
-  /** 作業項目を確認待ちへ移せるか。省くと、移せる。 */
+  /** 作業項目を確認待ちか完了へ移せるか。省くと、移せる。 */
   moved?: boolean;
+  /** 作業項目。省くと、`ITEM`。 */
+  item?: WorkItem;
   /** 作業のフォルダが、残っているか。 */
   hasWorktree?: boolean;
   /** プロダクトの拡張リポジトリを読んだ結果。省くと、`PRODUCT_STAGE`。 */
@@ -225,6 +227,8 @@ function setUp(options: Options = {}) {
   const requests: AgentRequest[] = [];
   const commands: string[] = [];
   const statuses: { from: string; to: string; reason: string }[] = [];
+  // 完了へ移した行の、移した担い手。
+  const actors: string[] = [];
   const cleanups: RunCleanup[] = [];
   // 作業のフォルダを消し始めるときに、片付けの予定がいくつあったか。
   const cleanupsWhenRemoving: number[] = [];
@@ -269,9 +273,19 @@ function setUp(options: Options = {}) {
       countContinuedOn: () => 0,
     },
     workItems: {
-      finish: () => true,
+      finish: (_id, from, to, change) => {
+        events.push(`status ${to}`);
+        statuses.push({ from, to, reason: String(change.reason) });
+        actors.push(change.actor);
+        if (options.moved === false) return false;
+        if (change.run !== undefined) updates.push(change.run);
+        if (change.cleanup?.kind === "schedule") {
+          cleanups.push(change.cleanup.cleanup);
+        }
+        return true;
+      },
       parkForInput: () => false,
-      findById: (id) => (id === ITEM.id ? ITEM : undefined),
+      findById: (id) => (id === ITEM.id ? (options.item ?? ITEM) : undefined),
       setStatus: (_id, from, to, change) => {
         events.push(`status ${to}`);
         statuses.push({ from, to, reason: String(change.reason) });
@@ -494,6 +508,7 @@ function setUp(options: Options = {}) {
     requests,
     commands,
     statuses,
+    actors,
     cleanups,
     cleanupsWhenRemoving,
     patches,
@@ -667,6 +682,146 @@ describe("an investigation", () => {
         report: REPORT,
         failureDetail: "work item moved before the report was written",
       });
+    });
+  });
+
+  describe("the end of an audit", () => {
+    const AUDIT_ITEM: WorkItem = { ...ITEM, source: "audit" };
+    const CLEAN_ANSWER = {
+      ...ANSWER,
+      conclusion: "問題なし。差分は頼みのとおりでした",
+      findings: [],
+    };
+    const FOUND_ANSWER = {
+      ...ANSWER,
+      conclusion: "指摘あり。1件の欠陥を見つけました",
+      findings: [
+        {
+          title: "【中】 A boundary is not checked",
+          body: "防げた段: レビュー\n直す所: ファクトリーの仕組み",
+          references: ["src/a.ts:1"],
+        },
+      ],
+    };
+
+    test("finishes an audit with no problem from running to done in one status change", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [completed(null, "Looked."), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "done", reason: "audit_clean" },
+      ]);
+    });
+
+    test("records the factory as the one that finished it", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [completed(null), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.actors).toEqual(["factory"]);
+    });
+
+    test("never passes through reported", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [completed(null), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.events).not.toContain("status reported");
+    });
+
+    test("keeps the report on the run that finished the audit", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [completed(null), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.latest()).toMatchObject({
+        result: "succeeded",
+        report: {
+          ...REPORT,
+          conclusion: CLEAN_ANSWER.conclusion,
+          findings: [],
+        },
+        finishedAt: NOW,
+      });
+    });
+
+    test("registers the cleanup in the same status change", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [completed(null), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.cleanupsWhenRemoving).toEqual([1]);
+    });
+
+    test("keeps the report on the run when the item moved before it was finished", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        moved: false,
+        outcomes: [completed(null), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.updates.at(-1)).toMatchObject({
+        result: "succeeded",
+        failureDetail: "work item moved before the report was written",
+      });
+    });
+
+    test("leaves an audit that has a finding to a person, as reported", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [completed(null), completed(FOUND_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "reported", reason: "reported" },
+      ]);
+    });
+
+    test("leaves an audit whose report has no form to a person", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [
+          completed(null, "問題なし"),
+          completed(null, ""),
+          completed(null, ""),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+    });
+
+    test("leaves an investigation that did not come from an audit to a person even when it says no problem", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "reported", reason: "reported" },
+      ]);
     });
   });
 

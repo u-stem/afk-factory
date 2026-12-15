@@ -5,6 +5,11 @@ import {
   type AuditReviewFinding,
   excerptReviewFindings,
 } from "@/server/domain/audit-review-findings";
+import {
+  AUDIT_SEVERITY_MARKS,
+  AUDIT_VERDICT_CLEAN,
+  AUDIT_VERDICT_FOUND,
+} from "@/server/domain/audit-verdict";
 import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
 import {
   POST_MERGE_CI_NONE_AFTER_MS,
@@ -419,10 +424,10 @@ export function mergedAuditText(
     "",
     "結論は、次のどちらかで始めてください。",
     "",
-    "- 「問題なし」。見た範囲を、結論と調べた範囲に書く",
-    "- 「指摘あり」。指摘は、調査内容に1件ずつ書く",
+    `- 「${AUDIT_VERDICT_CLEAN}」。見た範囲を、結論と調べた範囲に書く`,
+    `- 「${AUDIT_VERDICT_FOUND}」。指摘は、調査内容に1件ずつ書く`,
     "",
-    "指摘の見出しの先頭に、重さとして、`【重大】`、`【中】`、`【軽微】` のどれかを書いてください。",
+    `指摘の見出しの先頭に、重さとして、${AUDIT_SEVERITY_MARKS.map((mark) => `\`${mark}\``).join("、")} のどれかを書いてください。`,
     "指摘には、根拠のファイルと行を、`パス:行` の形で参照に添えてください。",
     "直し方は、指摘の本文に、提案として書いてください。",
     "",
