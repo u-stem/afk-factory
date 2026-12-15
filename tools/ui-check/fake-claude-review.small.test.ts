@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { reviewExecutePrompt } from "@/server/application/run-work-item-review-prompts";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import { REVIEW_REPORT_FORMAT } from "@/server/infrastructure/review-report";
 
@@ -32,6 +33,17 @@ describe("isReviewPrompt", () => {
       isReviewPrompt("コードを動かして、読んで見つけた点を確かめてください。"),
     ).toBe(true);
   });
+
+  test.each([true, false])(
+    "takes the real prompt that asks to run the code (setup: %p)",
+    (hasSetup) => {
+      expect(
+        isReviewPrompt(
+          reviewExecutePrompt({ hasSetup, previousHeadSha: null }),
+        ),
+      ).toBe(true);
+    },
+  );
 
   test("leaves the prompt of an implementation", () => {
     expect(isReviewPrompt("次の作業項目を実装してください。")).toBe(false);
@@ -120,6 +132,20 @@ describe("reviewOutputFor", () => {
 
   test("says in the summary that the earlier findings are fixed for a re-review after a fix", () => {
     expect(reviewOutputFor(null, true).summary).toContain("どれも直っている");
+  });
+
+  test("opens the summary of a re-review after a fix with the verdict", () => {
+    expect(reviewOutputFor(null, true).summary).toStartWith(
+      "マージを止める欠陥はなく",
+    );
+  });
+
+  test("writes one line in the summary of a re-review after a fix for each of the three earlier findings", () => {
+    expect(
+      reviewOutputFor(null, true)
+        .summary.split("\n")
+        .filter((line) => line.startsWith("- ")),
+    ).toHaveLength(3);
   });
 
   test("gives two findings on a line and one for the whole pull request for the pull request of the viewer", () => {

@@ -12,8 +12,7 @@ export const PRE_PR_REVIEWED_TITLE =
 
 // 形は src/server/infrastructure/review-report.ts の入力と同じ。方式と先頭のコミットは、ファクトリーが足す。
 const PRE_REVIEW_OUTPUT = {
-  summary:
-    "並べ替えの選択肢を足す変更を読んだ。選んだ順は、アドレスの sort に残り、一覧は、その値で並ぶ。価格が同じ商品の並びと、価格を持たない商品の扱いに、直す点が1つある。",
+  summary: "マージを止める欠陥が1件ある。指摘は、全部で2件である。",
   findings: [
     {
       path: "src/search/sort-products.ts",

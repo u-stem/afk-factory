@@ -371,7 +371,7 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect(world.prompts.at(-1)).toContain(
-        "`summary` に、条件ごとに、満たしている、満たしていない、確かめられなかった、のどれかを、1行ずつ書いてください",
+        "条件ごとに1行ずつ、満たしている、満たしていない、確かめられなかった、のどれかを書いてください",
       );
     });
 

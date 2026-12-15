@@ -8,7 +8,6 @@ import {
   rereviewPrompt,
   REVIEW_CONTINUE_PROMPT,
   REVIEW_EXECUTE_CONTINUE_PROMPT,
-  REVIEW_EXECUTE_PROMPT,
   reviewExecutePrompt,
   reviewPrompt,
   reviewReportPrompt,
@@ -118,7 +117,7 @@ describe("the prompts that continue", () => {
   });
 
   test("the run of the code forbids sending secrets out", () => {
-    expect(REVIEW_EXECUTE_PROMPT).toContain(
+    expect(executePrompt()).toContain(
       "外のサービスに、秘密の値や認証情報を送らないでください",
     );
   });
@@ -140,22 +139,73 @@ describe("triagePrompt", () => {
   });
 });
 
-describe("REVIEW_EXECUTE_PROMPT", () => {
+function executePrompt(
+  overrides: Partial<Parameters<typeof reviewExecutePrompt>[0]> = {},
+): string {
+  return reviewExecutePrompt({
+    hasSetup: true,
+    previousHeadSha: null,
+    ...overrides,
+  });
+}
+
+describe("reviewExecutePrompt", () => {
   test("asks the agent not to fetch the withheld conversation by other means", () => {
-    expect(REVIEW_EXECUTE_PROMPT).toContain(
+    expect(executePrompt()).toContain(
       "gh、curl、ほかのネットワークの手段で取りに行かないでください",
     );
   });
-});
 
-describe("reviewExecutePrompt", () => {
-  test("is the ordinary prompt for a review that is not a re-review after a fix", () => {
-    expect(reviewExecutePrompt(null)).toBe(REVIEW_EXECUTE_PROMPT);
+  test("tells that the setup commands were run when the repository has them", () => {
+    expect(executePrompt({ hasSetup: true })).toContain(
+      "setup のコマンドは、流してあります。",
+    );
+  });
+
+  test("does not say that the setup was run when the repository has no setup command", () => {
+    expect(executePrompt({ hasSetup: false })).not.toContain("流してあります");
+  });
+
+  test("tells that no setup command is configured and none was run", () => {
+    expect(executePrompt({ hasSetup: false })).toContain(
+      "このリポジトリには、setup のコマンドが決まっておらず、何も流していません。",
+    );
+  });
+
+  test("lets the agent prepare what it needs without rewriting tracked files", () => {
+    expect(executePrompt({ hasSetup: false })).toContain(
+      "テストに依存のインストールなどの準備が要るときは、自分で行ってかまいません。ただし、ロックファイルなど、追跡しているファイルを書き換えない形で行ってください。",
+    );
+  });
+
+  test.each([true, false])(
+    "forbids only the tracked files to be rewritten, not the preparation (setup: %p)",
+    (hasSetup) => {
+      expect(executePrompt({ hasSetup })).toContain(
+        "追跡しているファイルを書き換えないでください。コミットしないでください。",
+      );
+    },
+  );
+
+  test("does not forbid rewriting every file in the prompt that continues the run of the code", () => {
+    expect(REVIEW_EXECUTE_CONTINUE_PROMPT).toContain(
+      "続けてください。追跡しているファイルを書き換えないでください。",
+    );
+  });
+
+  test("does not tell a repository with setup commands that it may prepare by itself", () => {
+    expect(executePrompt({ hasSetup: true })).not.toContain(
+      "自分で行ってかまいません",
+    );
+  });
+
+  test("does not mention git for a review that is not a re-review after a fix", () => {
+    expect(executePrompt({ previousHeadSha: null })).not.toContain("git diff");
   });
 
   test("tells a re-review after a fix to see the change of the fix with git", () => {
-    expect(reviewExecutePrompt(HEAD)).toBe(
-      `${REVIEW_EXECUTE_PROMPT} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${HEAD})と、今の先頭の差です。作業のフォルダで \`git diff ${HEAD}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`,
+    expect(executePrompt({ previousHeadSha: HEAD })).toBe(
+      `${executePrompt()} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${HEAD})と、今の先頭の差です。作業のフォルダで \`git diff ${HEAD}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`,
     );
   });
 });
@@ -229,6 +279,80 @@ describe("reviewReportPrompt", () => {
 
   test("states the limits of the fields", () => {
     expect(report()).toContain("20 件までの");
+  });
+
+  test("asks the summary to open with the verdict and the number of findings", () => {
+    expect(report()).toContain(
+      "最初の1、2文に、結論を書いてください。マージを止める欠陥があるかと、指摘が何件あるかです。",
+    );
+  });
+
+  test("asks the summary to hold only the facts that no finding holds", () => {
+    expect(report()).toContain(
+      "その後には、どの指摘にも書かない事実だけを書いてください。",
+    );
+  });
+
+  test("does not ask the summary to say that the code was not run, which the factory adds", () => {
+    expect(report()).not.toContain("動かさなかったときは、そのことです");
+  });
+
+  test("forbids the summary to list the files and the sections that were read", () => {
+    expect(report()).toContain("読んだファイルや節を、並べないでください。");
+  });
+
+  test("forbids the summary to restate the titles and the gist of the findings", () => {
+    expect(report()).toContain(
+      "指摘の題や要点を、書き写さないでください。指摘は、1件ずつ別に出ます。",
+    );
+  });
+
+  test("forbids the summary to hold what is not verified", () => {
+    expect(report()).toContain(
+      "確かめていないことは、書かないでください。`unverified` に書きます。",
+    );
+  });
+
+  test("asks a re-review for one line per previous finding in the summary, as an exception", () => {
+    expect(report()).toContain(
+      "前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「書き写さない」の例外です。",
+    );
+  });
+
+  test("asks to put in unverified only what could change the verdict, the most important first", () => {
+    expect(report()).toContain(
+      "確かめられていたら、結論や指摘が変わりうることだけを書いてください。大事なものから並べ、5 件までを目安にしてください。",
+    );
+  });
+
+  test("keeps the hard limit of unverified items", () => {
+    expect(report()).toContain(
+      "`unverified`(確かめていないこと): 8 件までの、1件1行です(300 文字まで)。",
+    );
+  });
+
+  test("asks to write each unverified matter once across the report", () => {
+    expect(report()).toContain(
+      "1つのことは、報告の中で、1回だけ書いてください。指摘の本文が、確かめていないと書いていることは、ここに書かないでください。",
+    );
+  });
+
+  test("forbids unverified to list the details of the procedure of the reviewer", () => {
+    expect(report()).toContain(
+      "自分の進め方の細かい点(終了コードを見ていない、出力の末尾だけを見た、など)は、書かないでください。",
+    );
+  });
+
+  test("asks to write the labels in prose as GitHub shows them", () => {
+    expect(report()).toContain(
+      "大文字の `MUST`、`IMO`、`NITS`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
+    );
+  });
+
+  test("asks not to coin words or abbreviations", () => {
+    expect(report()).toContain(
+      "造語や略語を使わず、ふつうの言葉で書いてください。",
+    );
   });
 
   test("tells that the text is posted to GitHub as Markdown", () => {

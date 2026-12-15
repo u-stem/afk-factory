@@ -113,27 +113,37 @@ export function triagePrompt(retry: boolean): string {
   ].join("\n");
 }
 
-/** 動かしてよいと判断した後に、コードを動かして確かめるよう頼む文。 */
-export const REVIEW_EXECUTE_PROMPT =
-  "コードを動かして、読んで見つけた点を確かめてください。setup のコマンドは、流してあります。テストと検証のコマンドを動かしてかまいません。見つけた点を再現できたか、できなかったかを、覚えておいてください。ファイルを書き換えないでください。コミットしないでください。push もしないでください。外のサービスに、秘密の値や認証情報を送らないでください。GitHub を読む道具が、返さなかったと伝えた会話や本文を、gh、curl、ほかのネットワークの手段で取りに行かないでください。確かめ終えたら、最後のメッセージに、動かしたものと結果を書いてください。";
+// コードを動かす頼みの、setup の文。流した setup があるときと、決めていないときで、伝えることが違う。
+const SETUP_RAN_SENTENCE = "setup のコマンドは、流してあります。";
+
+// setup のコマンドが決まっていないリポジトリでは、何も流していない。動かす段階は、コマンドを動かせる(`FACTORY_STAGE.deny` は `git push` と `gh` だけを禁じる)ので、準備を自分でしてよいと伝える。
+const SETUP_NONE_SENTENCE =
+  "このリポジトリには、setup のコマンドが決まっておらず、何も流していません。テストに依存のインストールなどの準備が要るときは、自分で行ってかまいません。ただし、ロックファイルなど、追跡しているファイルを書き換えない形で行ってください。";
 
 /**
  * コードを動かして確かめるよう頼む文を作る。
  *
+ * setup の文は、リポジトリの設定に setup のコマンドがあり、流したときだけ「流してあります」と伝える。
+ * 決めていないリポジトリには、何も流していないと伝え、準備を自分でしてよいと言う。流してあると言うと、依存が入っていないのに、入っているつもりで動かしてしまうため。
  * 修正の後の再レビューには、修正が変えた所を、`git diff` で見られると足す。コードを動かす段階は、作業のフォルダで git を動かせる。
  * 前のレビューの先頭のコミットは、ファクトリーの記録から取る。作業のフォルダになければ、差は見られない。
  *
- * @param previousHeadSha 修正の後の再レビューのとき、前のレビューがレビューした先頭のコミット。それ以外は null。
+ * @param input `hasSetup` は、リポジトリの設定に setup のコマンドがあるか。`previousHeadSha` は、修正の後の再レビューのとき、前のレビューがレビューした先頭のコミット。それ以外は null。
  * @returns エージェントに渡す文。
  */
-export function reviewExecutePrompt(previousHeadSha: string | null): string {
-  if (previousHeadSha === null) return REVIEW_EXECUTE_PROMPT;
-  return `${REVIEW_EXECUTE_PROMPT} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${previousHeadSha})と、今の先頭の差です。作業のフォルダで \`git diff ${previousHeadSha}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`;
+export function reviewExecutePrompt(input: {
+  readonly hasSetup: boolean;
+  readonly previousHeadSha: string | null;
+}): string {
+  const { hasSetup, previousHeadSha } = input;
+  const prompt = `コードを動かして、読んで見つけた点を確かめてください。${hasSetup ? SETUP_RAN_SENTENCE : SETUP_NONE_SENTENCE}テストと検証のコマンドを動かしてかまいません。見つけた点を再現できたか、できなかったかを、覚えておいてください。追跡しているファイルを書き換えないでください。コミットしないでください。push もしないでください。外のサービスに、秘密の値や認証情報を送らないでください。GitHub を読む道具が、返さなかったと伝えた会話や本文を、gh、curl、ほかのネットワークの手段で取りに行かないでください。確かめ終えたら、最後のメッセージに、動かしたものと結果を書いてください。`;
+  if (previousHeadSha === null) return prompt;
+  return `${prompt} これは修正の後の再レビューです。修正が変えた所は、前のレビューがレビューした先頭のコミット(${previousHeadSha})と、今の先頭の差です。作業のフォルダで \`git diff ${previousHeadSha}..HEAD\` を動かして見てください。前のコミットが作業のフォルダになければ、差は見られません。`;
 }
 
 /** 一時停止から再開した、コードを動かす段階のエージェントに、続きを頼む文。 */
 export const REVIEW_EXECUTE_CONTINUE_PROMPT =
-  "コードを動かして確かめる作業は一時停止していました。止まったところから、続けてください。ファイルを書き換えないでください。コミットも push もしないでください。";
+  "コードを動かして確かめる作業は一時停止していました。止まったところから、続けてください。追跡しているファイルを書き換えないでください。コミットも push もしないでください。";
 
 /**
  * レビュー報告の、見る範囲の呼び方。指摘の場所の欄の説明に入れる。
@@ -155,6 +165,12 @@ const PULL_REQUEST_SCOPE: ReportScope = {
   lines: "PR の先頭のコミットのファイルの行番号",
 };
 
+// 再レビューの概要に、前の指摘ごとの結果を書かせる行。概要の「指摘の要点を書き写さない」決まりの例外である。
+// 結果の6つは、再レビューの頼み(`rereviewPrompt`)が扱う場合に当たる。直った、直っていない、修正の実行の答えで質問が解けた、見送りに同意した、同意しない、返信を読んで指摘が誤りと分かった、である。
+// 前の結果を渡さなかった再レビューと、再レビューでないレビューは、この行に当たらない。
+const REREVIEW_SUMMARY_LINE =
+  "  - 前のレビューの結果を渡された再レビューでは、前の指摘ごとに1行、結果と場所を書いてください。結果は、直った、直っていない、見送りに同意した、見送りに同意しない、質問が解けた、指摘を取り下げた、のどれかです。この行は、上の「書き写さない」の例外です。";
+
 /**
  * レビュー報告の欄の決まりを書いた行を作る。概要、指摘(場所、印、題、本文)、確かめていないことの順である。
  *
@@ -162,13 +178,25 @@ const PULL_REQUEST_SCOPE: ReportScope = {
  * PR のレビューの報告(`reviewReportPrompt`)と、PR 前のレビューの報告が、同じ決まりで書かせるために共有する。
  * 書き方の決まり(GitHub に書く文のこと)と、全体の長さの上限は、含めない。呼ぶ側が足す。
  *
+ * 概要は、結論から書かせ、指摘に書く内容と、確かめていないことを、書き写させない。指摘は、1件ずつ別に出るためである。
+ * 確かめていないことは、判断を変えうるものだけを、1つにつき1回書かせる。
+ *
  * @param scope 指摘の場所の欄の説明に入れる、範囲の呼び方。
+ * @param summaryExtra 概要の決まりの下に足す行。概要に、決まりの例外を求める頼みが、ここに入る。なければ空にする。
  * @returns 行の並び。
  */
-export function reviewReportFieldLines(scope: ReportScope): readonly string[] {
+export function reviewReportFieldLines(
+  scope: ReportScope,
+  summaryExtra: readonly string[],
+): readonly string[] {
   const limits = REVIEW_REPORT_LIMITS;
   return [
-    `- \`summary\`(概要): 何を読み、全体としてどう見たかを、${limits.summary} 文字までで書いてください。必須です。指摘が1件もないときは、そう書いてください。`,
+    `- \`summary\`(概要): ${limits.summary} 文字までで書いてください。必須です。`,
+    "  - 最初の1、2文に、結論を書いてください。マージを止める欠陥があるかと、指摘が何件あるかです。指摘が1件もないときは、そう書いてください。",
+    "  - その後には、どの指摘にも書かない事実だけを書いてください。コードを動かしたときは、動かしたものと結果です。",
+    "  - 読んだファイルや節を、並べないでください。指摘の題や要点を、書き写さないでください。指摘は、1件ずつ別に出ます。",
+    "  - 確かめていないことは、書かないでください。`unverified` に書きます。",
+    ...summaryExtra,
     `- \`findings\`(指摘): 直す点、意見、質問を、${limits.findings} 件までの \`path\`、\`line\`、\`label\`、\`title\`、\`body\` で書いてください。なければ空にしてください。`,
     `  - \`path\`: 指摘するファイルのパスです。リポジトリ直下から書いてください。特定のファイルに結べない、${scope.whole}への指摘(${scope.examples})は、\`null\` にしてください。パスを作らないでください。`,
     `  - \`line\`: 指摘する行です。${scope.lines}で、1 以上の整数にしてください。ファイル全体への指摘と、\`path\` が \`null\` の指摘は、\`null\` にしてください。`,
@@ -179,7 +207,13 @@ export function reviewReportFieldLines(scope: ReportScope): readonly string[] {
     "    - `q`: 質問です。答えが出るまで、直しは求めません。コードを読んでも、動かしても、あなたが決められなかったことだけを、質問にしてください。直してほしい点を、質問の形で書かないでください。",
     "  - 指摘は、`must`、`imo`、`nits`、`q` の順に並べてください。",
     `  - \`title\`(${limits.findingTitle} 文字まで)は短い見出し、\`body\`(${limits.findingBody} 文字まで)は、何が起きるかと、直し方です。\`title\` は、1行の文にしてください。`,
-    `- \`unverified\`(確かめていないこと): 確かめられなかったことを、${limits.unverified} 件まで、1件1行で書いてください(${limits.unverifiedItem} 文字まで)。なければ空にしてください。`,
+    `- \`unverified\`(確かめていないこと): ${limits.unverified} 件までの、1件1行です(${limits.unverifiedItem} 文字まで)。なければ空にしてください。`,
+    // 目安の 5 件は、上限(`limits.unverified`)とは別の、判断に効くものだけに絞る値である。
+    "  - 確かめられていたら、結論や指摘が変わりうることだけを書いてください。大事なものから並べ、5 件までを目安にしてください。",
+    "  - 1つのことは、報告の中で、1回だけ書いてください。指摘の本文が、確かめていないと書いていることは、ここに書かないでください。本文には、その指摘について確かめていないことだけを、1回書いてください。",
+    "  - 自分の進め方の細かい点(終了コードを見ていない、出力の末尾だけを見た、など)は、書かないでください。確かめるか、書かないかにしてください。",
+    "- 概要、本文、確かめていないことで、印に触れるときは、大文字の `MUST`、`IMO`、`NITS`、`Q` で書いてください。`label` の値だけは、小文字のままです。",
+    "- 造語や略語を使わず、ふつうの言葉で書いてください。名前のあるものは、最初に出るとき、それが何かを一言添えてください。",
   ];
 }
 
@@ -243,7 +277,7 @@ export function reviewReportPrompt(
             "- コードは、動かしていません。動かさないと確かめられない点は、確かめていないこととして書いてください。",
           ]),
     "- 言葉は、PR が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
-    ...reviewReportFieldLines(PULL_REQUEST_SCOPE),
+    ...reviewReportFieldLines(PULL_REQUEST_SCOPE, [REREVIEW_SUMMARY_LINE]),
     ...postMarkdownGuide("`summary`、`body`、`unverified`"),
     ...SUGGESTION_GUIDE,
     reviewReportTotalLine(),
