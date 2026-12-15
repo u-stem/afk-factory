@@ -119,6 +119,8 @@ export type AuditCounts = {
   readonly clean: number;
   /** 「指摘あり」で確認待ちに回した監査の数。 */
   readonly found: number;
+  /** 期間の監査の報告で、改善の案を読めなかった指摘の数。 */
+  readonly unreadable: number;
 };
 
 /** 案の根拠。案を挙げた監査1つにつき1行。 */

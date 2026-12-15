@@ -104,7 +104,7 @@ export function attributionInstructions(): string[] {
     "",
     `${AUDIT_STAGE_LINE_LABEL}: <語を1つ>`,
     `${AUDIT_TARGET_LINE_LABEL}: <語を1つ>`,
-    `${AUDIT_PROPOSAL_LINE_LABEL}: <次の3つのどれか>`,
+    `${AUDIT_PROPOSAL_LINE_LABEL}: <次の3つの形のどれか>`,
     "",
     `「${AUDIT_STAGE_LINE_LABEL}」は、ファクトリー(PR を作り、レビューし、直す仕組み)の、どの段が、この問題を防げたかです。次の語から1つ選んでください。`,
     "",
@@ -118,11 +118,14 @@ export function attributionInstructions(): string[] {
       (target) => `- ${target}: ${TARGET_MEANINGS[target]}`,
     ),
     "",
-    `「${AUDIT_PROPOSAL_LINE_LABEL}」は、この問題を防ぐための、ファクトリーの直し方です。同じ直し方が何回の監査で挙がったかを、数えます。次の3つのどれかを書いてください。`,
+    `「${AUDIT_PROPOSAL_LINE_LABEL}」は、この問題を防ぐための、ファクトリーの直し方です。同じ直し方が何回の監査で挙がったかを、数えます。次の3つの形のどれかで書いてください。`,
     "",
-    `1. #<番号>: 背景の「いまある改善の案」に、同じ問題を直す案があるとき。その案の番号を書く`,
-    `2. ${AUDIT_PROPOSAL_NEW_WORD}: <ファクトリーの直し方を1行で、${AUDIT_PROPOSAL_TITLE_MAX}字まで>: 同じ問題を直す案が、まだないとき`,
-    `3. ${AUDIT_PROPOSAL_NONE_WORD}: 直す所が「プロダクトのコード」だけで、ファクトリーを直す必要がないとき`,
+    "同じ問題を直す案が、背景の「いまある改善の案」にあるときは、その番号を書きます。",
+    `${AUDIT_PROPOSAL_LINE_LABEL}: #3`,
+    `同じ問題を直す案が、まだないときは、「${AUDIT_PROPOSAL_NEW_WORD}」に続けて、ファクトリーの直し方を1行で、${AUDIT_PROPOSAL_TITLE_MAX}字まで書きます。`,
+    `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NEW_WORD}: レビューに差分を渡す`,
+    `直す所が「プロダクトのコード」だけのときは、「${AUDIT_PROPOSAL_NONE_WORD}」と書きます。`,
+    `${AUDIT_PROPOSAL_LINE_LABEL}: ${AUDIT_PROPOSAL_NONE_WORD}`,
     "",
     "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
     "新規の題は、この PR の名前や、ファイルの名前を入れず、ほかの PR にも通じる、ファクトリーの直し方として書いてください。",
@@ -185,15 +188,25 @@ function splitLabeled(
   };
 }
 
+// 番号と「なし」の後ろに続いてよい文字。行末か、空白、コロン、かっこ、角かっこ、句点のどれかが来れば、後ろの文は読まずに捨てる。
+// NFKC で畳んだ後の文字で書く。全角のコロンとかっこは、半角になっている。
+const AFTER_WORD = /^(?:$|[\s:()[\]「」『』【】。.,、，])/u;
+
 // 「改善の案」の行の値を読む。読めなければ undefined。「なし」は `null`。
+// 番号は、`#` と数字の後ろに、行末か区切り(`AFTER_WORD`)が続けばよい。後ろの文は捨てる。後ろに別の番号(`#<数字>`)があれば、どちらか決められないので読まない。
 function readProposalValue(
   value: string,
   known: ReadonlySet<number>,
 ): AuditSightingProposal | null | undefined {
   const folded = value.normalize("NFKC");
-  if (folded === AUDIT_PROPOSAL_NONE_WORD) return null;
-  const numbered = /^#\s*(\d+)$/u.exec(folded);
+  const none = folded.startsWith(AUDIT_PROPOSAL_NONE_WORD);
+  if (none && AFTER_WORD.test(folded.slice(AUDIT_PROPOSAL_NONE_WORD.length))) {
+    return null;
+  }
+  const numbered = /^#\s*(\d+)/u.exec(folded);
   if (numbered !== null) {
+    const rest = folded.slice(numbered[0].length);
+    if (!AFTER_WORD.test(rest) || /#\s*\d/u.test(rest)) return undefined;
     const number = Number(numbered[1]);
     return known.has(number) ? { kind: "existing", number } : undefined;
   }

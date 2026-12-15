@@ -33,10 +33,11 @@ export function noAuditProposalsText(report: Report): string {
     : "この期間に、監査が挙げた改善の案はありません。";
 }
 
-// 監査の数の1行。結論が出ていない監査は、全体にだけ入る。
+// 監査の数の1行。結論が出ていない監査は、全体にだけ入る。改善の案を読めなかった指摘があれば、その数を添える。
 function auditsLine(report: Report): string {
-  const { total, clean, found } = report.audits;
-  return `監査 ${total} 件（問題なし ${clean} 件、指摘あり ${found} 件）`;
+  const { total, clean, found, unreadable } = report.audits;
+  const base = `監査 ${total} 件（問題なし ${clean} 件、指摘あり ${found} 件）`;
+  return unreadable === 0 ? base : `${base}、読めなかった指摘 ${unreadable} 件`;
 }
 
 /**

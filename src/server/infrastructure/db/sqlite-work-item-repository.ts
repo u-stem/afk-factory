@@ -210,6 +210,7 @@ export function recordStatusChange(
       workItemId: id,
       at: change.at,
       sightings: change.auditSightings,
+      unreadable: change.auditUnreadable ?? 0,
     });
   }
   // 項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に、変更を当てる。

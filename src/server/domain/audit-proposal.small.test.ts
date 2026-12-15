@@ -46,7 +46,7 @@ function row(overrides: Partial<AuditSightingRow> = {}): AuditSightingRow {
   };
 }
 
-const NO_AUDITS = { total: 0, clean: 0, found: 0 };
+const NO_AUDITS = { total: 0, clean: 0, found: 0, unreadable: 0 };
 
 describe("the treatments of a proposal", () => {
   test("names the treatments", () => {
@@ -165,7 +165,7 @@ describe("selectProposalsForPrompt", () => {
 
 describe("summarizeAuditProposals", () => {
   test("passes the counts of the audits through", () => {
-    const audits = { total: 4, clean: 1, found: 2 };
+    const audits = { total: 4, clean: 1, found: 2, unreadable: 0 };
 
     expect(summarizeAuditProposals({ audits, rows: [] }).audits).toEqual(
       audits,

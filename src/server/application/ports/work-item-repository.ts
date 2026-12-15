@@ -70,6 +70,8 @@ type CleanupChange =
  *   - 項目の前の記録をすべて消してから、渡した記録を書く。続きの実行とやり直しで、同じ指摘を二重に数えないため
  *   - 案が `new` の記録は、同じ題の、扱いが `open` か `accepted` の案があれば、その案に寄せる。なければ、案を作る
  *   - 記録の時刻は `at` にする
+ * - `auditUnreadable`: `auditSightings` と対にして渡す。改善の案を読めなかった指摘の数を、項目の監査の行(`audits`)に書き直す
+ *   - 渡さなければ、書き直さない
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でない項目には、足す予定がないので、何も書かない
@@ -85,6 +87,7 @@ export type StatusChange = {
   readonly designApproval?: { readonly digest: string };
   readonly withdrawRequests?: boolean;
   readonly auditSightings?: readonly AuditSighting[];
+  readonly auditUnreadable?: number;
   readonly inputRequests?: "unanswer" | "close";
   readonly closeIssue?: boolean;
 };

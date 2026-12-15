@@ -779,7 +779,7 @@ export function auditProposals(
   overrides: Partial<AuditProposals> = {},
 ): AuditProposals {
   return {
-    audits: { total: 5, clean: 2, found: 3 },
+    audits: { total: 5, clean: 2, found: 3, unreadable: 0 },
     proposals: [
       {
         number: 3,

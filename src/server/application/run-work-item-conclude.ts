@@ -67,7 +67,7 @@ export async function concludeReported(
   };
   // 監査の報告は、指摘が当たった改善の案を読む。読めない指摘は、数えず、数だけをログに残す。
   // 案の番号を読んでから書くまでの間に、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、読んだ番号は書くときも実在する。
-  const auditSightings = readSightings(context, result);
+  const auditReading = readSightings(context, result);
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、報告を持つ実行だけが終わり、作業項目が進行中のまま残るため。
   // 「問題なし」の監査は、確認待ちを通さず、同じトランザクションで完了にする。確認待ちを通すと、人の出番に出てから消えるため。
   // 作業項目が先に動かされていれば、報告は実行に残し、そのことだけを書く。
@@ -77,7 +77,12 @@ export async function concludeReported(
     runId: run.id,
     run: succeeded,
     cleanup: { kind: "schedule", cleanup },
-    ...(auditSightings === undefined ? {} : { auditSightings }),
+    ...(auditReading === undefined
+      ? {}
+      : {
+          auditSightings: auditReading.sightings,
+          auditUnreadable: auditReading.unreadable,
+        }),
   };
   const moved =
     "report" in result &&
@@ -101,6 +106,12 @@ export async function concludeReported(
     // 状態が移らなかったので、予定は書かれていない。ここで足す。
     deps.cleanups.schedule(cleanup);
   }
+  // 読めなかった指摘の数は、記録が書かれたときだけ、ログに残す。項目が先に動かされていれば、何も書いていない。
+  if (moved && auditReading !== undefined && auditReading.unreadable > 0) {
+    deps.log(
+      `Could not read the improvement proposal of ${auditReading.unreadable} finding(s) in the report of run ${run.id}`,
+    );
+  }
   // 報告は書いてあるので、片付けに失敗しても、実行は成功のまま残す。消せなければ、予定が残り、片付けの回がまた試す。
   try {
     await deps.git.removeWorktree(run.repository, worktree, run.branch);
@@ -116,18 +127,16 @@ function readSightings(
   result:
     | { readonly report: InvestigationReport }
     | { readonly reviewReport: ReviewReport },
-): readonly AuditSighting[] | undefined {
+):
+  | {
+      readonly sightings: readonly AuditSighting[];
+      readonly unreadable: number;
+    }
+  | undefined {
   if (!("report" in result) || context.item.source !== "audit")
     return undefined;
-  const { deps, run } = context;
-  const read = readAuditFindings(
+  return readAuditFindings(
     result.report.findings,
-    deps.auditProposals.numbers(),
+    context.deps.auditProposals.numbers(),
   );
-  if (read.unreadable > 0) {
-    deps.log(
-      `Could not read the improvement proposal of ${read.unreadable} finding(s) in the report of run ${run.id}`,
-    );
-  }
-  return read.sightings;
 }

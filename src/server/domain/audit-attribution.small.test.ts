@@ -79,29 +79,37 @@ describe("attributionInstructions", () => {
       "",
       "防げた段: <語を1つ>",
       "直す所: <語を1つ>",
-      "改善の案: <次の3つのどれか>",
+      "改善の案: <次の3つの形のどれか>",
     ]);
   });
 
-  test("offers the three ways to write the proposal", () => {
-    expect(lines.filter((line) => /^[123]\. /u.test(line))).toHaveLength(3);
+  test("shows an example of an existing proposal", () => {
+    expect(lines).toContain("改善の案: #3");
   });
 
-  test("offers an existing proposal by its number", () => {
+  test("shows an example of a new proposal", () => {
+    expect(lines).toContain("改善の案: 新規: レビューに差分を渡す");
+  });
+
+  test("shows an example of no proposal", () => {
+    expect(lines).toContain("改善の案: なし");
+  });
+
+  test("tells when to write a new proposal, with the limit of its length", () => {
     expect(lines).toContain(
-      "1. #<番号>: 背景の「いまある改善の案」に、同じ問題を直す案があるとき。その案の番号を書く",
+      "同じ問題を直す案が、まだないときは、「新規」に続けて、ファクトリーの直し方を1行で、60字まで書きます。",
     );
   });
 
-  test("offers a new proposal with the limit of its length", () => {
+  test("tells when to write an existing proposal", () => {
     expect(lines).toContain(
-      "2. 新規: <ファクトリーの直し方を1行で、60字まで>: 同じ問題を直す案が、まだないとき",
+      "同じ問題を直す案が、背景の「いまある改善の案」にあるときは、その番号を書きます。",
     );
   });
 
-  test("offers no proposal for a fix of the product only", () => {
+  test("tells when to write no proposal", () => {
     expect(lines).toContain(
-      "3. なし: 直す所が「プロダクトのコード」だけで、ファクトリーを直す必要がないとき",
+      "直す所が「プロダクトのコード」だけのときは、「なし」と書きます。",
     );
   });
 
@@ -327,6 +335,49 @@ describe("readAuditFindings", () => {
       sightings: [],
       unreadable: 1,
     });
+  });
+
+  test.each([
+    ["a colon and a title", "#3: レビューに差分を渡す"],
+    ["a full-width colon and a title", "#3：レビューに差分を渡す"],
+    ["a stage in square brackets and a title", "#3 [レビュー] 題"],
+    ["a stage in full-width square brackets", "#3 ［レビュー］ 題"],
+    ["a full stop", "#3."],
+    ["a Japanese full stop", "#3。"],
+    ["a comma", "#3、理由は同じ"],
+    ["a space and a sentence", "#3 同じ問題です"],
+    ["a bracket", "#3（既存）"],
+    ["a quotation bracket", "#3「題」"],
+    ["spaces at the end", "#3   "],
+  ])("reads the number and drops what follows it: %s", (_case, value) => {
+    expect(
+      read([...LINES, `改善の案: ${value}`]).sightings[0]?.proposal,
+    ).toEqual({ kind: "existing", number: 3 });
+  });
+
+  test.each([
+    ["a letter", "#3abc"],
+    ["two numbers", "#3 と #5"],
+    ["two numbers in the title", "#3: #12 の続き"],
+    ["no number", "# の続き"],
+  ])("does not read %s after the number sign", (_case, value) => {
+    expect(read([...LINES, `改善の案: ${value}`]).unreadable).toBe(1);
+  });
+
+  test.each([
+    ["a colon and a reason", "なし: プロダクトのコードだけ"],
+    ["a full-width colon", "なし：理由"],
+    ["a space and a reason", "なし 該当なし"],
+    ["a full stop", "なし。"],
+  ])("reads none and drops what follows it: %s", (_case, value) => {
+    expect(read([...LINES, `改善の案: ${value}`])).toEqual({
+      sightings: [],
+      unreadable: 0,
+    });
+  });
+
+  test("does not read a word that only starts with none", () => {
+    expect(read([...LINES, "改善の案: なしにする"]).unreadable).toBe(1);
   });
 
   test("does not read a stage that is not in the list", () => {

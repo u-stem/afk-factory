@@ -1094,6 +1094,11 @@ export const audits = sqliteTable(
     mergeCommitSha: text("merge_commit_sha").notNull(),
     // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    // 報告の指摘のうち、改善の案を読めなかった数。報告が確定するたびに、書き直す。
+    // 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。まだ報告がない監査は 0 である。
+    unreadableProposalCount: integer("unreadable_proposal_count")
+      .notNull()
+      .default(0),
   },
   (table) => [
     // 1つの PR(実行)の監査は、1つまでにする。ユースケースが先に確かめるので、この制約に当たるのは、確かめをすり抜けた書き込みだけである。

@@ -18,3 +18,5 @@ CREATE TABLE `audit_proposals` (
 	`treatment` text NOT NULL,
 	`created_at` integer NOT NULL
 );
+--> statement-breakpoint
+ALTER TABLE `audits` ADD `unreadable_proposal_count` integer DEFAULT 0 NOT NULL;

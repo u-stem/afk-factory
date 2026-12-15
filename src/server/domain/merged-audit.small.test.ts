@@ -816,7 +816,7 @@ describe("mergedAuditText: the purpose and the attribution", () => {
 
   test("asks for the stage, the target and the proposal in the body of each finding", () => {
     expect(text().description).toContain(
-      "指摘の本文の先頭に、次の3行を、この形のまま書いてください。\n\n防げた段: <語を1つ>\n直す所: <語を1つ>\n改善の案: <次の3つのどれか>\n",
+      "指摘の本文の先頭に、次の3行を、この形のまま書いてください。\n\n防げた段: <語を1つ>\n直す所: <語を1つ>\n改善の案: <次の3つの形のどれか>\n",
     );
   });
 

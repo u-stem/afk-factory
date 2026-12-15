@@ -116,6 +116,7 @@ function report(
   sightings: readonly AuditSighting[],
   at: Date = T2,
   to: "reported" | "done" = "reported",
+  unreadable = 0,
 ) {
   const change = {
     at,
@@ -123,6 +124,7 @@ function report(
     reason: to === "done" ? ("audit_clean" as const) : ("reported" as const),
     runId: null,
     auditSightings: sightings,
+    auditUnreadable: unreadable,
   };
   if (to === "done") items().finish(id, "todo", "done", change);
   else items().setStatus(id, "todo", "reported", change);
@@ -567,23 +569,103 @@ describe("read", () => {
   });
 });
 
+describe("the findings that could not be read", () => {
+  function unreadableOf(id: string) {
+    return db.values(
+      sql`SELECT unreadable_proposal_count FROM audits WHERE work_item_id = ${id}`,
+    );
+  }
+
+  test("starts with none for an audit that has no report", () => {
+    addAudit("a1");
+
+    expect(unreadableOf("a1")).toEqual([[0]]);
+  });
+
+  test("records the number with the report", () => {
+    addAudit("a1");
+
+    report("a1", [], T2, "reported", 3);
+
+    expect(unreadableOf("a1")).toEqual([[3]]);
+  });
+
+  test("replaces the number when the report is written again", () => {
+    addAudit("a1");
+    report("a1", [], T2, "reported", 3);
+    items().setStatus("a1", "reported", "todo", {
+      at: T2,
+      actor: "human",
+      reason: "retry",
+      runId: null,
+    });
+
+    report("a1", [], T3, "done", 1);
+
+    expect(unreadableOf("a1")).toEqual([[1]]);
+  });
+
+  test("does not touch the number of another audit", () => {
+    addAudit("a1");
+    addAudit("a2");
+    report("a1", [], T2, "reported", 3);
+
+    report("a2", [], T2, "reported", 1);
+
+    expect(unreadableOf("a1")).toEqual([[3]]);
+  });
+
+  test("sums the numbers of the audits of the period", () => {
+    addAudit("a1", { createdAt: T1 });
+    addAudit("a2", { createdAt: T3 });
+    report("a1", [], T2, "reported", 3);
+    report("a2", [], T3, "reported", 4);
+
+    expect(store().read({ since: T2, until: null }).audits.unreadable).toBe(4);
+  });
+
+  test("sums the numbers of every audit when the period has no end", () => {
+    addAudit("a1");
+    addAudit("a2");
+    report("a1", [], T2, "reported", 3);
+    report("a2", [], T2, "reported", 4);
+
+    expect(store().read(ALL).audits.unreadable).toBe(7);
+  });
+});
+
 describe("read: the audits of the period", () => {
   test("counts nothing without an audit", () => {
-    expect(store().read(ALL).audits).toEqual({ total: 0, clean: 0, found: 0 });
+    expect(store().read(ALL).audits).toEqual({
+      total: 0,
+      clean: 0,
+      found: 0,
+      unreadable: 0,
+    });
   });
 
   test("counts an audit that waits for the review of a human as found", () => {
     addAudit("a1");
     report("a1", [sighting()]);
 
-    expect(store().read(ALL).audits).toEqual({ total: 1, clean: 0, found: 1 });
+    expect(store().read(ALL).audits).toEqual({
+      total: 1,
+      clean: 0,
+      found: 1,
+      unreadable: 0,
+    });
   });
 
   test("counts an audit that finished as clean as clean", () => {
     addAudit("a1");
     report("a1", [], T2, "done");
 
-    expect(store().read(ALL).audits).toEqual({ total: 1, clean: 1, found: 0 });
+    expect(store().read(ALL).audits).toEqual({
+      total: 1,
+      clean: 1,
+      found: 0,
+      unreadable: 0,
+    });
   });
 
   test("counts an audit that was reported and then finished as clean once, as clean", () => {
@@ -597,13 +679,23 @@ describe("read: the audits of the period", () => {
     });
     report("a1", [], T3, "done");
 
-    expect(store().read(ALL).audits).toEqual({ total: 1, clean: 1, found: 0 });
+    expect(store().read(ALL).audits).toEqual({
+      total: 1,
+      clean: 1,
+      found: 0,
+      unreadable: 0,
+    });
   });
 
   test("counts an audit without a conclusion only in the total", () => {
     addAudit("a1");
 
-    expect(store().read(ALL).audits).toEqual({ total: 1, clean: 0, found: 0 });
+    expect(store().read(ALL).audits).toEqual({
+      total: 1,
+      clean: 0,
+      found: 0,
+      unreadable: 0,
+    });
   });
 
   test("counts the audits by the time they were added", () => {

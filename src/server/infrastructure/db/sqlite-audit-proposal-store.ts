@@ -74,7 +74,7 @@ function proposalOfTitle(
  * 案の番号を、監査のエージェントも人も覚えているので、番号を変えず、同じ案を再び挙げられるようにするため。
  *
  * @param tx 状態を書いたトランザクション。
- * @param input `workItemId` は監査の項目。`at` は記録の時刻。`sightings` は書く記録。
+ * @param input `workItemId` は監査の項目。`at` は記録の時刻。`sightings` は書く記録。`unreadable` は、読めなかった指摘の数で、監査の行に書き直す。
  */
 export function recordAuditSightings(
   tx: Transaction,
@@ -82,8 +82,13 @@ export function recordAuditSightings(
     readonly workItemId: string;
     readonly at: Date;
     readonly sightings: readonly AuditSighting[];
+    readonly unreadable: number;
   },
 ): void {
+  tx.update(audits)
+    .set({ unreadableProposalCount: input.unreadable })
+    .where(eq(audits.workItemId, input.workItemId))
+    .run();
   tx.delete(auditProposalSightings)
     .where(eq(auditProposalSightings.workItemId, input.workItemId))
     .run();
@@ -182,6 +187,7 @@ export function createSqliteAuditProposalStore(
       const counted = db
         .select({
           clean: sql<number>`exists (select 1 from ${workItemStatusChanges} where ${workItemStatusChanges.workItemId} = ${audits.workItemId} and ${workItemStatusChanges.reason} = ${AUDIT_CLEAN})`,
+          unreadable: audits.unreadableProposalCount,
           reported: sql<number>`exists (select 1 from ${workItemStatusChanges} where ${workItemStatusChanges.workItemId} = ${audits.workItemId} and ${workItemStatusChanges.reason} = ${REPORTED})`,
         })
         .from(audits)
@@ -259,7 +265,12 @@ export function createSqliteAuditProposalStore(
           };
         });
       return {
-        audits: { total: counted.length, clean, found },
+        audits: {
+          total: counted.length,
+          clean,
+          found,
+          unreadable: counted.reduce((sum, row) => sum + row.unreadable, 0),
+        },
         rows,
       };
     },

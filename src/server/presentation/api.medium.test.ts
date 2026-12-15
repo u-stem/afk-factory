@@ -4442,7 +4442,7 @@ describe("assembled metrics series API", () => {
 describe("assembled audit proposals API", () => {
   test("returns no audit and no proposal for an empty database", async () => {
     expect(await get("/api/audit-proposals")).toEqual({
-      audits: { total: 0, clean: 0, found: 0 },
+      audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
       proposals: [],
     });
   });
@@ -4489,7 +4489,7 @@ describe("assembled audit proposals API", () => {
     });
 
     expect(await get("/api/audit-proposals?since=2026-12-01")).toEqual({
-      audits: { total: 1, clean: 0, found: 1 },
+      audits: { total: 1, clean: 0, found: 1, unreadable: 0 },
       proposals: [
         {
           number: 1,

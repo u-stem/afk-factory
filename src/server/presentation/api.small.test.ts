@@ -329,7 +329,7 @@ const REPEATED_FAILURES: RepeatedFailures = {
 };
 
 const AUDIT_PROPOSALS: AuditProposalReport = {
-  audits: { total: 4, clean: 1, found: 2 },
+  audits: { total: 4, clean: 1, found: 2, unreadable: 0 },
   proposals: [
     {
       number: 3,
@@ -8269,7 +8269,7 @@ describe("GET /api/audit-proposals", () => {
     expect(result).toEqual({
       status: 200,
       body: {
-        audits: { total: 4, clean: 1, found: 2 },
+        audits: { total: 4, clean: 1, found: 2, unreadable: 0 },
         proposals: [
           {
             number: 3,

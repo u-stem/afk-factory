@@ -29,7 +29,10 @@ describe("createGetAuditProposals", () => {
       proposals: {
         read: (period) => {
           periods.push(period);
-          return { audits: { total: 0, clean: 0, found: 0 }, rows: [] };
+          return {
+            audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
+            rows: [],
+          };
         },
       },
     });
@@ -40,7 +43,7 @@ describe("createGetAuditProposals", () => {
   });
 
   test("returns the counts of the audits as they were read", () => {
-    const audits = { total: 3, clean: 1, found: 2 };
+    const audits = { total: 3, clean: 1, found: 2, unreadable: 0 };
     const get = createGetAuditProposals({
       proposals: { read: () => ({ audits, rows: [] }) },
     });
@@ -52,7 +55,7 @@ describe("createGetAuditProposals", () => {
     const get = createGetAuditProposals({
       proposals: {
         read: () => ({
-          audits: { total: 1, clean: 0, found: 1 },
+          audits: { total: 1, clean: 0, found: 1, unreadable: 0 },
           rows: [row()],
         }),
       },

@@ -32,6 +32,32 @@ describe("renderAuditProposals", () => {
     expect(render()[0]).toBe("監査 5 件（問題なし 2 件、指摘あり 3 件）");
   });
 
+  test("adds the number of findings that could not be read to the first line", () => {
+    const report = auditProposals();
+
+    expect(
+      renderAuditProposals(
+        toSafe({ ...report, audits: { ...report.audits, unreadable: 2 } }),
+        PLAIN,
+      )[0],
+    ).toBe("監査 5 件（問題なし 2 件、指摘あり 3 件）、読めなかった指摘 2 件");
+  });
+
+  test("adds it to the first line when there is no proposal too", () => {
+    const report = auditProposals({ proposals: [] });
+
+    expect(
+      renderAuditProposals(
+        toSafe({ ...report, audits: { ...report.audits, unreadable: 1 } }),
+        PLAIN,
+      )[0],
+    ).toContain("、読めなかった指摘 1 件");
+  });
+
+  test("says nothing about unreadable findings when there is none", () => {
+    expect(render()[0]).not.toContain("読めなかった");
+  });
+
   test("lists a proposal on a row with its number, count, weight, stage, title and last time", () => {
     expect(render().slice(2)).toEqual([
       "番号  回数  重さ  防げた段  題                                最後",
@@ -66,7 +92,7 @@ describe("renderAuditProposals", () => {
       renderAuditProposals(
         toSafe(
           auditProposals({
-            audits: { total: 0, clean: 0, found: 0 },
+            audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
             proposals: [],
           }),
         ),
@@ -99,7 +125,11 @@ describe("noAuditProposalsText", () => {
   test("names the period without an audit", () => {
     expect(
       noAuditProposalsText(
-        toSafe(auditProposals({ audits: { total: 0, clean: 0, found: 0 } })),
+        toSafe(
+          auditProposals({
+            audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
+          }),
+        ),
       ),
     ).toBe("この期間に、監査はありません。");
   });
