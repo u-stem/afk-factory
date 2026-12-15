@@ -9,6 +9,7 @@ import {
   MAX_SCANNED_TEST_FILES,
   SCANNED_TEST_FILE_MAX_BYTES,
   scanTestFiles,
+  unreadWithoutDiff,
 } from "@/server/application/scan-test-files";
 
 const OLD_OID = "a".repeat(40);
@@ -415,5 +416,32 @@ describe("scanTestFiles for the moved test files", () => {
     expect(reads.filter((read) => read.oid === MOVED_OID)).toHaveLength(
       MAX_SCANNED_TEST_FILES,
     );
+  });
+});
+
+describe("unreadWithoutDiff", () => {
+  test("marks the added and changed script test files as unread", () => {
+    expect(
+      unreadWithoutDiff([
+        entry("src/a.test.ts", "A"),
+        entry("src/b.spec.js", "M"),
+      ]),
+    ).toEqual({ skipped: [], unread: ["src/a.test.ts", "src/b.spec.js"] });
+  });
+
+  test("leaves out the deleted, the non-script and the non-test files", () => {
+    expect(
+      unreadWithoutDiff([
+        entry("src/a.test.ts", "D"),
+        entry("src/a.test.ts.snap", "M"),
+        entry("src/app.ts", "M"),
+      ]),
+    ).toEqual({ skipped: [], unread: [] });
+  });
+
+  test("leaves out a test file that is not a regular file", () => {
+    expect(
+      unreadWithoutDiff([entry("src/a.test.ts", "M", { newMode: "120000" })]),
+    ).toEqual({ skipped: [], unread: [] });
   });
 });

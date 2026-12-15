@@ -671,6 +671,18 @@ describe("the flags of the test files", () => {
     expect(world.created).toHaveLength(1);
   });
 
+  test("flags the test files as unread when the diff cannot be read", async () => {
+    const world = withTest("A", 'test.skip("a", () => {});\n', {
+      counts: new Error("git failed"),
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "テストのファイルを読めず、飛ばす書き方を確かめていない: `src/a.test.ts`",
+    );
+  });
+
   test("flags the test file that cannot be read", async () => {
     const world = withTest("A", "", { blobs: {} });
 

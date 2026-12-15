@@ -33,7 +33,10 @@ import {
   scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
-import { scanTestFiles } from "@/server/application/scan-test-files";
+import {
+  scanTestFiles,
+  unreadWithoutDiff,
+} from "@/server/application/scan-test-files";
 import {
   type ChangeSummary,
   toChangeSummary,
@@ -172,7 +175,11 @@ export async function publish(
     verified.head,
   );
   // 飛ばす書き方を足したテストのファイル。印と同じ範囲の差分(`counted`)から読む。
-  const skippedTests = await scanTestFiles(deps, run.repository, counted);
+  // 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
+  const skippedTests =
+    counted === undefined
+      ? unreadWithoutDiff(changes)
+      : await scanTestFiles(deps, run.repository, counted);
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。

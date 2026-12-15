@@ -1619,6 +1619,19 @@ describe("a revision run", () => {
       expect(world.rewritten[0]?.body).not.toContain("確かめていない");
     });
 
+    test("flags the test files as unread when the diff cannot be read", async () => {
+      const world = setUp({
+        prChanges: [{ ...fileChange("src/a.test.ts"), status: "A" }],
+        treeDiff: new Error("git failed"),
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "テストのファイルを読めず、飛ばす書き方を確かめていない: `src/a.test.ts`",
+      );
+    });
+
     test("asks for the section of the changed tests, from the changes of the whole pull request", async () => {
       const world = setUp({ prChanges: [fileChange("src/a.test.ts")] });
 
@@ -5405,6 +5418,17 @@ describe("publishing a conflict resolution", () => {
     expect(world.rewritten[0]?.body).not.toContain(
       "既存のテストのファイルの行を書き換えたか消した",
     );
+  });
+
+  test("does not mark the test files as unread, because a resolution run does not read the diff on purpose", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [{ ...fileChange("src/a.test.ts"), status: "A" }],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).not.toContain("テストのファイルを読めず");
   });
 
   test("says in the record that the test flags were not checked, when no other flag applies", async () => {

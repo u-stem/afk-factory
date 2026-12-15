@@ -57,7 +57,10 @@ import {
   type Verified,
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
-import { scanTestFiles } from "@/server/application/scan-test-files";
+import {
+  scanTestFiles,
+  unreadWithoutDiff,
+} from "@/server/application/scan-test-files";
 import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
@@ -917,7 +920,11 @@ async function publishRevision(
     body.read ?? (await readRangeChanges(context, verified.head));
   // 飛ばす書き方を足したテストのファイルは、印と同じ範囲の差分(`counted`)から読む。push の直前に待つことを増やさないため、差分を読んだ直後に読む。
   // 衝突の解消の実行は、差分を読まないので、探さない。既定のブランチから取り込んだテストを、エージェントが足したものと取り違えないため。
-  const skippedTests = await scanTestFiles(deps, run.repository, counted);
+  // それ以外の実行が、差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
+  const skippedTests =
+    counted === undefined && context.resolution === null
+      ? unreadWithoutDiff(changes)
+      : await scanTestFiles(deps, run.repository, counted);
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
     context.base === context.configSha

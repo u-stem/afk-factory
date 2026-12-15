@@ -2,6 +2,7 @@ import type {
   GitWorkspace,
   TreeDiffEntry,
 } from "@/server/application/ports/git-workspace";
+import type { TreeChange } from "@/server/domain/ci-files";
 import { isTestFile, type TestScan } from "@/server/domain/review-flags";
 import {
   addsSkipMarker,
@@ -177,4 +178,27 @@ async function check(
   return addsSkipMarker(before.kind === "text" ? before.text : null, after.text)
     ? "skipped"
     : "clean";
+}
+
+/**
+ * 差分を読めなかったときの、テストのファイルの確かめ。足したか変えた、読む対象のテストのファイルを、すべて確かめられなかったものにする。
+ *
+ * 変わったファイルの一覧は、差分とは別に読むので、差分だけが読めないことがある。
+ * 既存のテストを変えた印は、消した行を数えられなければ、印を付ける側に倒す。飛ばす書き方も、確かめていないことを、印で知らせる。
+ *
+ * @param changes 変わったファイルの一覧。
+ * @returns `unread` だけを持つ結果。
+ */
+export function unreadWithoutDiff(changes: readonly TreeChange[]): TestScan {
+  return {
+    skipped: [],
+    unread: changes
+      .filter(
+        (change) =>
+          change.status !== "D" &&
+          isScanned(change.path) &&
+          REGULAR_FILE_MODES.has(change.newMode),
+      )
+      .map((change) => change.path),
+  };
 }
