@@ -964,7 +964,6 @@ async function publishRevision(
     verified.head,
   );
   context.stop.check();
-  context.stop.check();
   // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は、決めない。
   const flags = reviewFlags(
     withDeletedLines(changes, counted),
