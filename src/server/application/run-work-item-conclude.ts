@@ -6,15 +6,20 @@ import {
   type AuditSighting,
   readAuditFindings,
 } from "@/server/domain/audit-attribution";
-import { isCleanAudit } from "@/server/domain/audit-verdict";
+import {
+  isCleanAudit,
+  isFactoryOnlyAudit,
+} from "@/server/domain/audit-verdict";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 
 /**
  * 結果の文(調査報告かレビュー報告)を書いて終える。調査とレビューの流れが共に使う。次の順に行う。
  * 1. 作業のフォルダに、コミットか編集が残っていれば、差分を patch に残す。ローカルにだけ残し、push はしない。読むだけのレビュー(`read_only`)は、書く道具を持たないので、確かめず、残さない
- * 2. 実行の成功と、報告と、作業項目の進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く。追加元が `audit` で、報告が「問題なし」(`isCleanAudit`)なら、確認待ちでなく、進行中から完了へ移す(理由は `audit_clean`)
- *    - 追加元が `audit` の報告は、指摘が改善の案に当たった記録(`readAuditFindings`)も、同じトランザクションで書き直す。「指摘あり」で確認待ちに回る監査も、「問題なし」で完了になる監査も、同じ所を通る
+ * 2. 実行の成功と、報告と、作業項目の進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く。追加元が `audit` で、次のどちらかなら、確認待ちでなく、進行中から完了へ移す
+ *    - 報告が「問題なし」(`isCleanAudit`)。理由は `audit_clean`
+ *    - 報告の指摘が、ファクトリーの側だけで、すべて改善の案に結び付いた(`isFactoryOnlyAudit`)。理由は `audit_recorded`
+ *    追加元が `audit` の報告は、指摘が改善の案に当たった記録(`readAuditFindings`)も、同じトランザクションで書き直す。確認待ちに回る監査も、完了になる監査も、同じ所を通る
  * 3. 作業のフォルダと、ローカルのブランチを消す。消せたら、片付けの予定を取り出す。消せなければ、予定が残り、片付けの回が消す
  * 2 の後に落ちても、片付けの予定が残るので、作業のフォルダは、片付けの回が消す。
  * 2 に入る前に止められた流れは、何も書かずに抜ける。2 の後は、止められない。
@@ -69,7 +74,7 @@ export async function concludeReported(
   // 案の番号を読んでから書くまでの間に、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、読んだ番号は書くときも実在する。
   const auditReading = readSightings(context, result);
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、報告を持つ実行だけが終わり、作業項目が進行中のまま残るため。
-  // 「問題なし」の監査は、確認待ちを通さず、同じトランザクションで完了にする。確認待ちを通すと、人の出番に出てから消えるため。
+  // 「問題なし」の監査と、ファクトリーの側だけの指摘を案に記録した監査は、確認待ちを通さず、同じトランザクションで完了にする。確認待ちを通すと、人の出番に出てから消えるため。
   // 作業項目が先に動かされていれば、報告は実行に残し、そのことだけを書く。
   const change: Omit<StatusChange, "reason"> = {
     at: finishedAt,
@@ -84,13 +89,12 @@ export async function concludeReported(
           auditUnreadable: auditReading.unreadable,
         }),
   };
+  const auditDoneReason = auditDoneReasonOf(result, auditReading);
   const moved =
-    "report" in result &&
-    context.item.source === "audit" &&
-    isCleanAudit(result.report)
+    auditDoneReason !== undefined
       ? deps.workItems.finish(run.workItemId, "running", "done", {
           ...change,
-          reason: "audit_clean",
+          reason: auditDoneReason,
         })
       : deps.workItems.setStatus(run.workItemId, "running", "reported", {
           ...change,
@@ -139,4 +143,19 @@ function readSightings(
     result.report.findings,
     context.deps.auditProposals.numbers(),
   );
+}
+
+// 監査の報告を、確認待ちを通さずに完了にしてよいとき、その理由を返す。人に回すときは undefined。
+// `auditReading` があるのは、追加元が `audit` の調査の報告だけである(`readSightings`)。
+function auditDoneReasonOf(
+  result:
+    | { readonly report: InvestigationReport }
+    | { readonly reviewReport: ReviewReport },
+  auditReading: ReturnType<typeof readSightings>,
+): "audit_clean" | "audit_recorded" | undefined {
+  if (!("report" in result) || auditReading === undefined) return undefined;
+  if (isCleanAudit(result.report)) return "audit_clean";
+  return isFactoryOnlyAudit(result.report, auditReading)
+    ? "audit_recorded"
+    : undefined;
 }

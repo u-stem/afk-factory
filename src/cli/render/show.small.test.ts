@@ -1237,6 +1237,10 @@ describe("renderDetail", () => {
     ["pr_closed", "PR が閉じられたので完了にしました。"],
     ["review_clean", "指摘がなかったので完了にしました。"],
     ["audit_clean", "問題なしだったので、ファクトリーが完了にしました。"],
+    [
+      "audit_recorded",
+      "ファクトリー側の指摘だけだったので、改善の案に記録して、ファクトリーが完了にしました。",
+    ],
   ] as const)(
     "tells why the factory finished an item (%s)",
     (doneReason, text) => {

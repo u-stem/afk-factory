@@ -11,6 +11,7 @@ import type {
 import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   AUDIT_CLEAN_DONE_TEXT,
+  AUDIT_RECORDED_DONE_TEXT,
   confidenceLabelText,
   doneReasonText,
   FAILURE_LABELS,
@@ -1402,17 +1403,27 @@ describe("doneReasonText", () => {
     );
   });
 
+  test("tells that the factory recorded the findings of an audit and finished it", () => {
+    expect(
+      doneReasonText({ status: "done", doneReason: "audit_recorded" }),
+    ).toBe(
+      "ファクトリー側の指摘だけだったので、改善の案に記録して、ファクトリーが完了にしました。",
+    );
+  });
+
   test("is made of the shared texts of the pull request", () => {
     expect([
       PR_MERGED_DONE_TEXT,
       PR_CLOSED_DONE_TEXT,
       REVIEW_CLEAN_DONE_TEXT,
       AUDIT_CLEAN_DONE_TEXT,
+      AUDIT_RECORDED_DONE_TEXT,
     ]).toEqual([
       "PR がマージされたので完了にしました。",
       "PR が閉じられたので完了にしました。",
       "指摘がなかったので完了にしました。",
       "問題なしだったので、ファクトリーが完了にしました。",
+      "ファクトリー側の指摘だけだったので、改善の案に記録して、ファクトリーが完了にしました。",
     ]);
   });
 

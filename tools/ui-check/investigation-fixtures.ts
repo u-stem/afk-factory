@@ -429,6 +429,54 @@ const AUDIT_CLEAN_REPORT: FixtureReport = {
 };
 
 /**
+ * ファクトリー側の指摘だけの監査の見本の項目。流し方は、「問題なし」の監査と同じく、ふつうの調査の項目の追加元を `audit` にして足す。
+ * 題は、サーバーの `mergedAuditText` が付ける題と同じ形である。説明は、見本では読まれないので、短い。
+ */
+export const AUDIT_RECORDED_ITEM = {
+  title: `${AUDIT_TITLE_PREFIX}acme/store-web#32`,
+  description: [
+    "## 知りたいこと",
+    "",
+    "ファクトリーが作ってマージされた PR を、後から見直す。",
+  ].join("\n"),
+} as const;
+
+/**
+ * ファクトリー側の指摘だけの監査の見本の報告。指摘は1件で、重さは軽微、直す所は「ファクトリーの仕組み」、改善の案は、本物の監査が挙げた案(#2)と同じ題の「新規」である。
+ * 同じ題に寄せるので、案の番号は増えない。流し方は、本物の監査が終わった後に、この項目を着手させる。
+ * サーバーは、この報告を、確認待ちを通さずに完了にする(`isFactoryOnlyAudit`)。
+ */
+const AUDIT_RECORDED_REPORT: FixtureReport = {
+  overview:
+    "マージされた PR の差分を、元の作業項目の頼みと照らして読みました。注文の履歴の並び替えと、その単体テストを中心に見ています。",
+  conclusion:
+    "指摘あり。頼まれていない整形の変更が、差分に混ざっています。挙動は、頼みのとおりでした。",
+  confidence: "high",
+  confidenceReason: "差分とテストを読み、テストを動かして確かめた。",
+  findings: [
+    {
+      title: "【軽微】頼まれていない整形の変更が混ざっている",
+      body: [
+        "防げた段: 実装",
+        "直す所: ファクトリーの仕組み",
+        "改善の案: 新規: 頼まれていない整形を、差分から外させる",
+        "",
+        "注文の履歴の画面の部品で、関係のない import の並びが変わっています。",
+        "",
+        "直し方の提案: 実装の段で、頼みに関係のない整形を、差分に入れさせない。",
+      ].join("\n"),
+      references: ["src/orders/history.tsx:2"],
+    },
+  ],
+  scope: [
+    "マージのコミットの差分を読んだ",
+    "`src/orders/` の単体テストを動かした",
+  ],
+  unverified: [],
+  nextSteps: [],
+};
+
+/**
  * 項目の題から、偽の claude が返す調査の報告を決める。
  *
  * @param title 作業項目の題。分からなければ null。
@@ -439,6 +487,9 @@ export function investigationOutputFor(
 ): InvestigationOutput {
   if (title === AUDIT_CLEAN_ITEM.title) {
     return { kind: "structured", report: AUDIT_CLEAN_REPORT };
+  }
+  if (title === AUDIT_RECORDED_ITEM.title) {
+    return { kind: "structured", report: AUDIT_RECORDED_REPORT };
   }
   if (title?.startsWith(AUDIT_TITLE_PREFIX) === true) {
     return { kind: "structured", report: AUDIT_REPORT };

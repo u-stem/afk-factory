@@ -1524,6 +1524,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 待機中、進行中、確認待ち、失敗も数える
   - 理由は、人が前の監査の結果を読み終える前に、次の監査を積まないためである
   - 「問題なし」の監査は、結果が出た時点で完了になり、枠が空く（[pipeline.md](./pipeline.md) の「問題なしの監査の完了」）
+  - ファクトリー側の指摘だけの監査も、同じである（[pipeline.md](./pipeline.md) の「ファクトリー側だけの監査の完了」）
     - 次の監査は、間隔（下）が過ぎるまで、足さない
   - 値の SSOT は、次の定数である
     - `src/server/domain/merged-audit.ts` の `AUDIT_OPEN_ITEM_LIMIT`
