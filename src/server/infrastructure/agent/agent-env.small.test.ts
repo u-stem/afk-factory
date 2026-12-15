@@ -51,6 +51,33 @@ describe("agentEnv", () => {
     expect(envFrom({}, false)["GIT_CONFIG_KEY_1"]).toBeUndefined();
   });
 
+  test("disables the background tasks of the agent", () => {
+    expect(envFrom({})["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]).toBe("1");
+  });
+
+  test("disables the background tasks of the command runner", () => {
+    expect(envFrom({}, false)["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"]).toBe(
+      "1",
+    );
+  });
+
+  test("gives the foreground Bash commands 10 minutes by default", () => {
+    expect(envFrom({})["BASH_DEFAULT_TIMEOUT_MS"]).toBe("600000");
+  });
+
+  test("lets the foreground Bash commands ask for up to 30 minutes", () => {
+    expect(envFrom({})["BASH_MAX_TIMEOUT_MS"]).toBe("1800000");
+  });
+
+  test("gives the command runner the same Bash time limits", () => {
+    const env = envFrom({}, false);
+
+    expect([
+      env["BASH_DEFAULT_TIMEOUT_MS"],
+      env["BASH_MAX_TIMEOUT_MS"],
+    ]).toEqual(["600000", "1800000"]);
+  });
+
   test("empties the git credential helper", () => {
     const env = envFrom({});
 
