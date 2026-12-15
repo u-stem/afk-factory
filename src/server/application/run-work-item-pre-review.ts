@@ -117,7 +117,8 @@ export async function reviewBeforePullRequest(
   ) {
     return;
   }
-  // 設定が理由のときは、危険度が高くても、設定が理由である。
+  // 設定が切れているのに働くのは、危険度が高だからである。そのときだけ、記録に「危険度が理由」と残す。
+  // 設定が入っていれば、危険度が高くても、理由は設定なので、残さない。
   const forcedByRisk = !enabled;
   const recordedReviews = deps.prePrReviews.listByRun(run.id);
   if (recordedReviews.some((one) => one.headSha === head)) {

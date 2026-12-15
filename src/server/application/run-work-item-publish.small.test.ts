@@ -90,6 +90,8 @@ type Options = {
   readonly setup?: true;
   /** PR 前のレビューを入れる。レビューのセッションの起動と、パッチの書き込みは、`order` に残す。 */
   readonly review?: true;
+  /** true なら、人が、検証したコミットの CI のファイルの push を承認した後の、再開した実行。 */
+  readonly pushApproved?: true;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -257,13 +259,25 @@ function setUp(options: Options = {}) {
   const withProduct = options.noProduct
     ? { ...withKind, item: { ...withKind.item, effectiveProductId: null } }
     : withKind;
-  const context =
+  const reused =
     options.reusedBody === undefined
       ? withProduct
       : {
           ...withProduct,
           run: { ...withProduct.run, phase: "publishing" as const },
         };
+  const context = options.pushApproved
+    ? {
+        ...reused,
+        run: {
+          ...reused.run,
+          heldSha: HEAD,
+          heldAt: new Date("2026-12-09T08:00:00.000Z"),
+          pushAllowedSha: HEAD,
+          pushAllowedAt: new Date("2026-12-09T08:30:00.000Z"),
+        },
+      }
+    : reused;
   const run = () =>
     publish(context, VERIFIED, async (changes) => {
       if (options.review === true) order.push("text");
@@ -488,6 +502,33 @@ describe("the review before the pull request", () => {
     await world.run();
 
     expect(world.finished[0]?.risk?.tier).toBe("high");
+  });
+
+  test("does not review a change of high risk when it reuses the pull request of a previous flow", async () => {
+    const world = setUp({
+      reusedBody: "body",
+      changes: { [START]: [MANIFEST] },
+      counts: { [START]: [counted("package.json", 1, 0)] },
+    });
+
+    await world.run();
+
+    expect(world.prePrReviews.rows()).toEqual([]);
+  });
+
+  test("reviews on resume after the approval of a CI file push, on the risk that the run records", async () => {
+    const world = setUp({
+      pushApproved: true,
+      changes: { [START]: [WORKFLOW], [BASE]: [WORKFLOW] },
+      counts: { [START]: [counted(".github/workflows/ci.yml", 1, 0)] },
+    });
+
+    await world.run();
+
+    expect([
+      world.prePrReviews.rows().map((review) => review.forcedByRisk),
+      world.finished[0]?.risk,
+    ]).toEqual([[true], { tier: "high", reasons: ["ci_files"] }]);
   });
 
   test("does not review a change of high risk for an initial setup item", async () => {
