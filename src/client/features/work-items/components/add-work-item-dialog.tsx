@@ -195,6 +195,7 @@ export function AddWorkItemDialog({
         elements={elements}
         tabs={tabs}
         session={form.session}
+        twoPane
         products={products}
         productId={form.productId}
         onProductChange={form.setProduct}

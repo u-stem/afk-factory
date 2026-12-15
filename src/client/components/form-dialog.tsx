@@ -23,10 +23,12 @@ const DIALOG_CONTENT_BASE =
   "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg outline-none sm:max-w-lg";
 
 // 広い幅の枠。幅は、左の欄が書く幅を保ち、右の欄が種別の選択欄を折り返さずに収める広さにする。
-// 幅は、64rem と、画面の幅から左右の余白を引いた幅の、小さいほう。1024px の画面でも、左右に余白を残す。
+// 幅は、70rem(1120px)と、画面の幅から左右の余白を引いた幅の、小さいほう。1024px の画面でも、左右に余白を残す。
+// 本文の幅は、枠の幅から左右の余白(24px ずつ)を引いた値で、右の欄(24rem)と欄の間(2.5rem)を引いた残りが左の欄になる。
+// 1120px の枠で左の欄は 648px、1024px の画面(枠は 992px)で 520px になる。
 // 高さは、画面の高さの 84% と 46rem の小さいほう。上端は、ほかの幅と同じ位置のまま動かさない。
 const WIDE_CONTENT =
-  "lg:h-[min(84vh,46rem)] lg:max-w-[min(64rem,calc(100%-2rem))]";
+  "lg:h-[min(84vh,46rem)] lg:max-w-[min(70rem,calc(100%-2rem))]";
 
 // 本文の行を、中身の高さを下限に、枠の高さいっぱいまで伸ばす。中身が高ければ、本文がスクロールする。
 const WIDE_BODY = "lg:grid-rows-[minmax(min-content,1fr)]";

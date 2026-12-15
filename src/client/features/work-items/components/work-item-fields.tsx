@@ -43,11 +43,13 @@ import { cn } from "@/client/lib/utils";
 import type { FlowPattern } from "@/shared/flow-pattern";
 import { FIELD_LABELS } from "@/shared/work-item-labels";
 
-// 広い幅の2つの欄。左は書く幅を保ち、右は種別の選択欄(5つ並べて 340px ほど)が折り返さずに収まる幅にする。
+// 広い幅の2つの欄。左は書く幅を保ち、右は種別の選択欄が折り返さずに収まる幅にする。
+// 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
+// 右の欄は 24rem(384px)で、30px の余裕がある。字体が替わって文字が少し広がっても、折り返さない。
 // 欄の間は、詳細の画面の本文と右の欄の間(`Page` の `gap-x-10`)と揃える。
 // 行は、タイトル、説明(残りの高さ)、説明の下(エラーと確かめの結果)の3つ。
 const TWO_PANE =
-  "lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr_auto] lg:gap-x-10";
+  "lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr_auto] lg:gap-x-10";
 const TITLE_AREA = "lg:col-start-1 lg:row-start-1";
 // 右の欄の最初の欄が持つ上の隙間(pt-6)を、負の余白で打ち消す。
 const SIDE_AREA = "lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:-mt-6";
@@ -61,7 +63,7 @@ const BELOW_DESCRIPTION_AREA = "lg:col-start-1 lg:row-start-3";
  * 広い幅(`lg` 以上)では、2つの欄に分ける。左にタイトルと説明、右にそれ以外の欄を置く。
  * 並びの順(Tab の順、エラーのある最初の欄へ移す順)は、どの幅でも、上の順のままにする。欄の置き場は、格子の置き場(`col-start`、`row-start`)で決め、並べ替えない。
  * 種別が、説明の欄を使う前に決まっている必要があるため。選べる種別はリポジトリで決まり、説明の初めの文は、種別で替わる。
- * 説明の欄がないとき(`questionLockedNote` があるとき)は、左の欄が空になるので、2つに分けず、狭い幅と同じ1列にする。
+ * 説明の欄がないとき(`questionLockedNote` があるとき)は、左の欄が空になるので、使う側が `twoPane` を false にして、狭い幅と同じ1列にする。
  * 原因の項目は、種別が不具合のときだけ、種別の下に出す。出入りは、プロダクトの欄と同じく、高さごと動かす。
  * プロダクトは、生きているプロダクトがあるとき、またはプロダクトの欄にエラーがあるときだけ出す。
  * リポジトリは、選んだプロダクトのリポジトリが2つ以上のとき、またはリポジトリの欄にエラーがあるときだけ出す。
@@ -81,6 +83,7 @@ export function WorkItemFields({
   elements,
   tabs,
   session,
+  twoPane,
   products,
   productId,
   onProductChange,
@@ -106,6 +109,11 @@ export function WorkItemFields({
   elements: FormElements;
   tabs: DescriptionTabs;
   session: number;
+  /**
+   * 広い幅で、2つの欄に分けるか。枠(`FormDialog` の `wide`)と同じ値を渡す。
+   * 開いている間に変わると、枠と欄の並びが跳ぶので、使う側が、開き方ごとに値を固定する。
+   */
+  twoPane: boolean;
   products: readonly ProductOption[];
   productId: string | null;
   onProductChange: (productId: string | null) => void;
@@ -193,11 +201,13 @@ export function WorkItemFields({
 
   // 広い幅の格子。左の列(タイトル、説明、説明の下)と、右の列(右の欄をまとめた1つの箱)に分ける。
   // 右の箱は、3つの行にまたがる。行が足りなければ、説明の行(1fr)が伸びる。
-  // 説明の欄を持たないときは、2つに分けない。
-  const twoPane = !questionLocked;
 
   return (
-    <div className={cn("grid", twoPane && TWO_PANE)}>
+    // 選択欄(プロダクト、リポジトリ)が、2つの欄の右の列でだけ幅いっぱいに広がるよう、印を付ける。
+    <div
+      className={cn("group/fields grid", twoPane && TWO_PANE)}
+      data-two-pane={twoPane || undefined}
+    >
       <div className={cn(twoPane && TITLE_AREA)}>
         <div className="grid gap-2">
           <Label htmlFor={ids.title}>{FIELD_LABELS.title}</Label>
