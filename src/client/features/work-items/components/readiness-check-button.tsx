@@ -17,15 +17,18 @@ import { cn } from "@/client/lib/utils";
  * @param checking 確かめの途中か。
  * @param pending 確かめが少し続いたか。
  * @param onCheck 押したときに呼ぶ。確かめの途中は呼ばない。
+ * @param className 置く行に合わせて足すクラス。
  */
 export function ReadinessCheckButton({
   checking,
   pending,
   onCheck,
+  className,
 }: {
   checking: boolean;
   pending: boolean;
   onCheck: () => void;
+  className?: string;
 }) {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -37,6 +40,7 @@ export function ReadinessCheckButton({
         // 押せない見た目のときは、ホバーで地の色を変えない。押せるように見えてしまうため。
         "relative shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-background dark:aria-disabled:hover:bg-input/30",
         MOTION_BUTTON_TRANSITION,
+        className,
       )}
     >
       <m.button
