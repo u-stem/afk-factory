@@ -1851,13 +1851,14 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
   readonly url: string;
   readonly fakes: Fakes;
   readonly restart: () => Promise<string>;
+  readonly markAsAudit: (workItemId: string) => void;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -2418,6 +2419,14 @@ export async function seedAndRun(input: {
   await send(url, "PATCH", "api/factory/settings", { mergedAudit: true });
   const audit = await waitForAudit(url);
   await send(url, "POST", `api/work-items/${audit}/move`, { afterId: null });
+  // 「問題なし」の監査。本物の足す回は、1日に1件しか足さないので、足した後に、ふつうの調査の項目の追加元を `audit` に書き換える。
+  // 偽の claude は、この題に「問題なし」の報告を返す。サーバーは、確認待ちを通さずに完了にする。
+  // 終わっていない監査が1件あるうちは、足す回が動かないので、本物の監査より先には足せない。
+  const auditClean = await add(STORE_WORK_ITEMS.auditClean);
+  input.markAsAudit(auditClean);
+  await send(url, "POST", `api/work-items/${auditClean}/move`, {
+    afterId: null,
+  });
 
   // 閉じた PR の回に、閉じた理由を付ける。状況のタブで、選んだ見た目を撮るため。
   const closedRunId = await pullRequestRunIdOf(url, closed);
@@ -2479,6 +2488,7 @@ export async function seedAndRun(input: {
     { label: "item added through MCP", id: mcpItem, status: "on_hold" },
     { label: "improvement proposal", id: improvement, status: "on_hold" },
     { label: "audit", id: audit, status: "reported" },
+    { label: "audit with no problem", id: auditClean, status: "done" },
     {
       label: "running item",
       id: running,
@@ -2573,6 +2583,7 @@ export async function seedAndRun(input: {
       mcpItem,
       improvementItem: improvement,
       auditItem: audit,
+      auditCleanItem: auditClean,
       issueItem: issueItems.decided,
       issueUndecidedItem: issueItems.undecided,
       issueClosedItem: issueItems.closed,
