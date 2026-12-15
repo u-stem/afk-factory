@@ -383,7 +383,6 @@ function WorkItemRoute() {
       products={loadedItems(products)}
       fixLimit={factory?.fixLimit}
       autoRun={factory?.settings.autoRun}
-      nextPullRequestCheckAt={factory?.nextPullRequestCheckAt}
       ciFiles={ciFiles}
       workLog={logMatch?.loaderData ?? null}
       focusLastStatement={logMatch?.search.at === "last"}

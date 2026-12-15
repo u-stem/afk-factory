@@ -967,8 +967,6 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
     attention: factory.attention,
-    // 次に PR を取り込む時刻。画面が、確認待ちの項目の詳細に出す。MCP の入口には出さない。
-    nextPullRequestCheckAt: isoOfMsOrNull(factory.nextPullRequestCheckAtMs),
   };
 }
 

@@ -103,7 +103,6 @@ import {
   requestAvailabilityOf,
   splitActionsForBar,
 } from "@/client/features/work-items/lib/item-actions";
-import { nextPullRequestCheckText } from "@/client/features/work-items/lib/next-check";
 import {
   NO_OUTLINE,
   outlineEntriesFor,
@@ -531,30 +530,18 @@ function ActionButtons({
 }
 
 // 項目の今の PR。PR ができたときと、待機中に戻したときは、行が高さごと出入りする。
-// 確認待ちの間は、リンクの下に、次に状態を確かめる時刻を添える。出入りは、「状態」の値の下の文と同じく、高さごと動かす。
-// 2行目の下の余白(pb-1)も、高さが動く箱の中に持たせる。
 function PullRequestProperty({
   pullRequest,
-  nextCheckText,
 }: {
   pullRequest: CurrentPullRequest | undefined;
-  nextCheckText: string | undefined;
 }) {
   return (
     <AnimatePresence initial={false}>
       {pullRequest !== undefined && (
-        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest} stacked>
-          {/* 2行目が下に入っても、リンクがラベルと中央をそろえたままにするため、この行にも高さを持たせる。 */}
-          <span className="flex min-h-7 items-center">
-            <ExternalLink href={pullRequest.url}>
-              <span className="tabular-nums">#{pullRequest.number}</span>
-            </ExternalLink>
-          </span>
-          <BelowFieldReveal show={nextCheckText !== undefined}>
-            <p className="pb-1 text-pretty text-muted-foreground tabular-nums">
-              {nextCheckText !== undefined && <Phrases text={nextCheckText} />}
-            </p>
-          </BelowFieldReveal>
+        <RevealedProperty key="pr" label={ATTRIBUTE_LABELS.pullRequest}>
+          <ExternalLink href={pullRequest.url}>
+            <span className="tabular-nums">#{pullRequest.number}</span>
+          </ExternalLink>
         </RevealedProperty>
       )}
     </AnimatePresence>
@@ -782,7 +769,6 @@ function Properties({
   products,
   pullRequest,
   risk,
-  nextCheckText,
   progress,
   now,
 }: {
@@ -790,7 +776,6 @@ function Properties({
   products: readonly ProductOption[];
   pullRequest: CurrentPullRequest | undefined;
   risk: CurrentRisk | undefined;
-  nextCheckText: string | undefined;
   progress: RunProgressNote | undefined;
   now: number;
 }) {
@@ -825,10 +810,7 @@ function Properties({
           </p>
         </BelowFieldReveal>
       </Property>
-      <PullRequestProperty
-        pullRequest={pullRequest}
-        nextCheckText={nextCheckText}
-      />
+      <PullRequestProperty pullRequest={pullRequest} />
       <RiskProperty risk={risk} />
       <PostMergeProperty postMerge={item.postMerge} />
       <ReviewProperty review={item.review} />
@@ -1022,7 +1004,7 @@ export type WorkLogData = {
  * 説明は Markdown として出す。生の HTML は解釈せず、リンクと画像を絞る(`MarkdownBody`)。
  * 上の帯の右端の「編集」から、追加と同じ形のダイアログで直す。
  * 「…」のメニューと ⌘K から、確認なしで消す。戻すのは、トーストの「元に戻す」である。
- * 今の実行に PR があれば、属性の欄の「PR」に出す。確認待ちの間は、その下に、次に状態を確かめる時刻を添える。
+ * 今の実行に PR があれば、属性の欄の「PR」に出す。
  * 段階、時間、金額は、状況のタブの回に出す。
  * 進行中は、「状態」の値の下に、一覧の行と同じ段階と経った時間を出す。
  * 項目が進まない理由(失敗、一時停止、着手できない、ファクトリーが決めた中止)は、状況のタブの本文の先頭の知らせの帯(`StallNotice`)に出す。
@@ -1034,7 +1016,6 @@ export type WorkLogData = {
  * @param runs 作業項目の実行。新しい順。
  * @param fixLimit 直しの上限。ファクトリーの状態が読めていなければ undefined で、直しの分母を省く。
  * @param autoRun 自動進行が入っているか。ファクトリーの状態が読めていなければ undefined。並んでいる依頼が始まらない理由に使う。
- * @param nextPullRequestCheckAt 次に PR の状態を確かめる時刻(ISO 8601)。ファクトリーの状態が読めていないか、まだ知らなければ null か undefined で、時刻の文を省く。
  * @param ciFiles 状況のタブの「ワークフローの変更」の節に出すもの。出さないときは null。
  * @param workLog 作業ログのタブに出すもの。`runId` は見せる実行の ID で、実行がなければ null。作業ログのタブを描かないときは null。
  * @param focusLastStatement 作業ログのタブへ、最後の文を求めて着いたか(URL の問い合わせ `at`)。
@@ -1047,7 +1028,6 @@ export function WorkItemDetailPage({
   products,
   fixLimit,
   autoRun,
-  nextPullRequestCheckAt,
   ciFiles,
   workLog,
   focusLastStatement,
@@ -1059,7 +1039,6 @@ export function WorkItemDetailPage({
   products: readonly ProductOption[];
   fixLimit: number | undefined;
   autoRun: boolean | undefined;
-  nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
   focusLastStatement: boolean;
@@ -1076,7 +1055,6 @@ export function WorkItemDetailPage({
       products={products}
       fixLimit={fixLimit}
       autoRun={autoRun}
-      nextPullRequestCheckAt={nextPullRequestCheckAt}
       ciFiles={ciFiles}
       workLog={workLog}
       focusLastStatement={focusLastStatement}
@@ -1114,7 +1092,6 @@ function WorkItemDetailView({
   products,
   fixLimit,
   autoRun,
-  nextPullRequestCheckAt,
   ciFiles,
   workLog,
   focusLastStatement,
@@ -1126,7 +1103,6 @@ function WorkItemDetailView({
   products: readonly ProductOption[];
   fixLimit: number | undefined;
   autoRun: boolean | undefined;
-  nextPullRequestCheckAt: string | null | undefined;
   ciFiles: CiFilesData | null;
   workLog: WorkLogData | null;
   focusLastStatement: boolean;
@@ -1139,11 +1115,9 @@ function WorkItemDetailView({
   const requirementsRedoTarget = requirementsRedoTargetOf(gate);
   const tabs = detailTabsOf(item.kind);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
-  // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
+  // 受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
   const now = useMinuteClock(
-    runs.some(hasClockText) ||
-      (item.status === "in_review" && nextPullRequestCheckAt != null) ||
-      item.commentIntakeResumesAt !== null,
+    runs.some(hasClockText) || item.commentIntakeResumesAt !== null,
   );
   // 知らせの帯の文と、「状態」の値の下の文は、一覧の行と同じ関数で決める。待機中は、今の実行を持たない(currentRunOf)。
   const itemWithRun = {
@@ -1163,11 +1137,6 @@ function WorkItemDetailView({
   };
   const pullRequest = currentPullRequestOf(run);
   const risk = currentRiskOf(item.status, runs);
-  const nextCheckText = nextPullRequestCheckText(
-    item.status,
-    nextPullRequestCheckAt,
-    new Date(now),
-  );
   // 変更不要で完了にした項目と、PR が終わって完了にしたレビューの項目は、進まない理由を持たない。完了の理由を、同じ帯に出す(`doneReasonText`)。一覧の行は変えない。
   // 再レビューを待つ待機中のレビューの項目も、進まない理由を持たない。待っていることを、同じ帯に出す(`rereviewPendingText`)。
   const stallReason = stallBandTextOf(itemWithRun, now);
@@ -1432,7 +1401,6 @@ function WorkItemDetailView({
                 products={products}
                 pullRequest={pullRequest}
                 risk={risk}
-                nextCheckText={nextCheckText}
                 progress={progress}
                 now={now}
               />

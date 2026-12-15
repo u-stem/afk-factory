@@ -417,7 +417,6 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       fixLimit: 2,
       blocked: [],
       attention: [],
-      nextPullRequestCheckAtMs: null,
     }),
     updateFactorySettings: () => ({
       ok: true,
@@ -4669,7 +4668,6 @@ describe("GET /api/factory", () => {
             reason: "gh_missing",
           },
         ],
-        nextPullRequestCheckAtMs: Date.UTC(2026, 11, 4, 9, 45),
       }),
     });
 
@@ -4741,7 +4739,6 @@ describe("GET /api/factory", () => {
             reason: "gh_missing",
           },
         ],
-        nextPullRequestCheckAt: "2026-12-04T09:45:00.000Z",
       },
     });
   });
@@ -4770,7 +4767,6 @@ describe("GET /api/factory", () => {
         fixLimit: 2,
         blocked: [],
         attention: [],
-        nextPullRequestCheckAtMs: null,
       }),
     });
 
@@ -4778,7 +4774,6 @@ describe("GET /api/factory", () => {
 
     expect(result.body).toMatchObject({
       login: { expiresAt: null },
-      nextPullRequestCheckAt: null,
       usage: { resetsAt: null, limitType: null, windows: [] },
       usageBlockingWindow: null,
       usageLimitEndsAt: null,

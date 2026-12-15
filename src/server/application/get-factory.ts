@@ -45,7 +45,6 @@ import type {
   StartIdleReason,
   StartState,
 } from "@/server/application/start-state";
-import type { TickSchedule } from "@/server/application/tick-schedule";
 import {
   asksToResolveConflict,
   everyEntryAnswers,
@@ -111,11 +110,6 @@ type Factory = {
   readonly blocked: ReturnType<StartBlocks["list"]>;
   /** 今、人の出番になっているもの。通知を出す元になる。 */
   readonly attention: readonly Attention[];
-  /**
-   * 次に PR を取り込む時刻(UTC のミリ秒)。サーバーを起こしてから、まだ一度も取り込みの時刻が来ていなければ null。
-   * 画面が、確認待ちの項目の詳細に、次に状態を確かめる時刻を出すのに使う。MCP の入口には出さない。
-   */
-  readonly nextPullRequestCheckAtMs: number | null;
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -215,8 +209,6 @@ export function createGetFactory(deps: {
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
-  /** PR の取り込みの、次に鳴る時刻。 */
-  readonly pullRequestSchedule: Pick<TickSchedule, "nextAtMs">;
   readonly clock: Clock;
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
@@ -457,7 +449,6 @@ export function createGetFactory(deps: {
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
-      nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),
     };
   };
 }

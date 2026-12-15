@@ -334,7 +334,6 @@ const FACTORY: Factory = {
   inputQueuedCount: 0,
   configsUnread: false,
   usageLimitEndsAtMs: Date.UTC(2026, 11, 7, 12),
-  nextPullRequestCheckAtMs: Date.UTC(2026, 11, 7, 12, 5),
   fixLimit: 2,
   blocked: [{ workItemId: ID, reason: "no_push" }],
   attention: [
