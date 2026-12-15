@@ -1,0 +1,241 @@
+import {
+  AUDIT_SEVERITIES,
+  type AuditFixTarget,
+  type AuditPreventableStage,
+  type AuditSeverity,
+} from "@/server/domain/audit-attribution";
+
+/**
+ * 改善の案の扱い。
+ *
+ * - `open`: まだ決めていない
+ * - `accepted`: 対応すると決めた
+ * - `dismissed`: 見送ると決めた
+ *
+ * 今は、案を足すときの `open` だけを書く。値の並びは、保存した値の読み戻しの確かめにも使う。
+ */
+export const AUDIT_PROPOSAL_TREATMENTS = [
+  "open",
+  "accepted",
+  "dismissed",
+] as const;
+
+/** 改善の案の扱い。 */
+export type AuditProposalTreatment = (typeof AUDIT_PROPOSAL_TREATMENTS)[number];
+
+/**
+ * 保存した値が、改善の案の扱いかを答える。読み戻すときの確かめに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditProposalTreatment(
+  value: string,
+): value is AuditProposalTreatment {
+  return AUDIT_PROPOSAL_TREATMENTS.some((treatment) => treatment === value);
+}
+
+/** 監査の頼みの文に載せる、いまある改善の案の数の上限。 */
+export const AUDIT_PROPOSALS_PROMPT_MAX = 30;
+
+/** 改善の案1つの、全期間の数え方。頼みの文に載せる案を選ぶのに使う。 */
+export type KnownAuditProposal = {
+  /** 表示用の通し番号。1 から。 */
+  readonly number: number;
+  /** 整えた、1行の題。 */
+  readonly title: string;
+  /** 案を作った指摘が答えた、防げた段。 */
+  readonly stage: AuditPreventableStage;
+  readonly treatment: AuditProposalTreatment;
+  /** この案を挙げた監査の数。同じ監査の中の2件は、1回と数える。 */
+  readonly count: number;
+  /** 最後に挙げられた時刻。まだ1回も数えていなければ null。 */
+  readonly lastSeenAt: Date | null;
+  /** 案を作った時刻。 */
+  readonly createdAt: Date;
+};
+
+// 新しさは、最後に挙げられた時刻で決める。1回もなければ、作った時刻を使う。
+function recency(proposal: KnownAuditProposal): number {
+  return (proposal.lastSeenAt ?? proposal.createdAt).getTime();
+}
+
+/**
+ * 案を並べる比較。回数の多い順、同じなら新しい順、同じなら番号の小さい順。
+ *
+ * @param a 比べる案。
+ * @param b 比べる案。
+ */
+export function compareProposals(
+  a: KnownAuditProposal,
+  b: KnownAuditProposal,
+): number {
+  return b.count - a.count || recency(b) - recency(a) || a.number - b.number;
+}
+
+/**
+ * 頼みの文に載せる案を選ぶ。
+ *
+ * 扱いが `open` か `accepted` の案だけを、`compareProposals` の順に、`AUDIT_PROPOSALS_PROMPT_MAX` 件まで返す。
+ * 見送った案(`dismissed`)は載せない。見送った案を、監査が選び直さないため。
+ *
+ * @param proposals 全期間の案。
+ * @returns 載せる案と、上限のために省いた案の数。
+ */
+export function selectProposalsForPrompt(
+  proposals: readonly KnownAuditProposal[],
+): { readonly shown: readonly KnownAuditProposal[]; readonly omitted: number } {
+  const live = proposals
+    .filter((proposal) => proposal.treatment !== "dismissed")
+    .sort(compareProposals);
+  return {
+    shown: live.slice(0, AUDIT_PROPOSALS_PROMPT_MAX),
+    omitted: Math.max(0, live.length - AUDIT_PROPOSALS_PROMPT_MAX),
+  };
+}
+
+/** 期間の中の、指摘1件が改善の案に当たった記録。報告の元の行。 */
+export type AuditSightingRow = {
+  readonly proposalNumber: number;
+  readonly title: string;
+  readonly stage: AuditPreventableStage;
+  readonly treatment: AuditProposalTreatment;
+  /** 指摘を挙げた監査の項目の ID。 */
+  readonly workItemId: string;
+  /** 指摘を挙げた監査の項目の番号。 */
+  readonly workItemNumber: number;
+  /** 見直した PR(`owner/name#N`)。PR を作った実行が、完全に消えていれば null。 */
+  readonly pullRequest: string | null;
+  readonly severity: AuditSeverity;
+  readonly fixTarget: AuditFixTarget;
+  /** 報告が確定した時刻。 */
+  readonly at: Date;
+};
+
+/** 期間の中の、監査の数。 */
+export type AuditCounts = {
+  /** 期間に足した監査の数。結論が出ていないものも含む。 */
+  readonly total: number;
+  /** 「問題なし」で完了にした監査の数。 */
+  readonly clean: number;
+  /** 「指摘あり」で確認待ちに回した監査の数。 */
+  readonly found: number;
+};
+
+/** 案の根拠。案を挙げた監査1つにつき1行。 */
+type AuditProposalEvidence = {
+  readonly workItemNumber: number;
+  readonly pullRequest: string | null;
+  /** この監査が、この案に当てた指摘のうち、いちばん重い重さ。 */
+  readonly severity: AuditSeverity;
+  /** 同じ指摘の、直す所。 */
+  readonly fixTarget: AuditFixTarget;
+  readonly at: Date;
+};
+
+/** 期間の中の、改善の案1つ。 */
+type AuditProposalEntry = {
+  readonly number: number;
+  readonly title: string;
+  readonly stage: AuditPreventableStage;
+  readonly treatment: AuditProposalTreatment;
+  /** 期間の中で、この案を挙げた監査の数。 */
+  readonly count: number;
+  /** 期間の中の指摘のうち、いちばん重い重さ。 */
+  readonly severity: AuditSeverity;
+  readonly firstAt: Date;
+  readonly lastAt: Date;
+  /** 根拠。新しい順。 */
+  readonly evidence: readonly AuditProposalEvidence[];
+};
+
+/** 期間の、監査の数と、改善の案の一覧。 */
+export type AuditProposalReport = {
+  readonly audits: AuditCounts;
+  /** 回数の多い順、同じなら最後が新しい順、同じなら番号の小さい順。 */
+  readonly proposals: readonly AuditProposalEntry[];
+};
+
+// 重さの高さ。小さいほど重い。
+function weight(severity: AuditSeverity): number {
+  return AUDIT_SEVERITIES.indexOf(severity);
+}
+
+// 同じ監査の、同じ案への指摘を1つにする。重いほうを残し、同じ重さなら先に来たものを残す。
+function heavier(a: AuditSightingRow, b: AuditSightingRow): AuditSightingRow {
+  return weight(b.severity) < weight(a.severity) ? b : a;
+}
+
+// 1つの案の記録から、一覧の1行を作る。記録は、1件以上ある。
+function toEntry(
+  rows: readonly [AuditSightingRow, ...AuditSightingRow[]],
+): AuditProposalEntry {
+  const [first] = rows;
+  const perAudit = new Map<string, AuditSightingRow>();
+  for (const row of rows) {
+    const same = perAudit.get(row.workItemId);
+    perAudit.set(row.workItemId, same === undefined ? row : heavier(same, row));
+  }
+  const evidence = [...perAudit.values()]
+    .map((row): AuditProposalEvidence => ({
+      workItemNumber: row.workItemNumber,
+      pullRequest: row.pullRequest,
+      severity: row.severity,
+      fixTarget: row.fixTarget,
+      at: row.at,
+    }))
+    .sort(
+      (a, b) =>
+        b.at.getTime() - a.at.getTime() || b.workItemNumber - a.workItemNumber,
+    );
+  // `Date` を作らず、記録の時刻から、いちばん古いものと新しいものを選ぶ。
+  const firstAt = rows.reduce(
+    (earliest, row) => (row.at < earliest ? row.at : earliest),
+    first.at,
+  );
+  const lastAt = rows.reduce(
+    (latest, row) => (row.at > latest ? row.at : latest),
+    first.at,
+  );
+  return {
+    number: first.proposalNumber,
+    title: first.title,
+    stage: first.stage,
+    treatment: first.treatment,
+    count: perAudit.size,
+    severity: rows.reduce(heavier).severity,
+    firstAt,
+    lastAt,
+    evidence,
+  };
+}
+
+/**
+ * 期間の中の指摘の記録から、改善の案の一覧を作る。
+ *
+ * 回数は、その案を挙げた監査の数である。同じ監査の中で、同じ案に当たった指摘が2件あっても、1回と数える。
+ * 指摘を挙げられていない案は、期間の中に記録がないので、一覧に出ない。
+ *
+ * @param input `audits` は期間の監査の数。`rows` は期間の中の指摘の記録。
+ */
+export function summarizeAuditProposals(input: {
+  readonly audits: AuditCounts;
+  readonly rows: readonly AuditSightingRow[];
+}): AuditProposalReport {
+  const grouped = new Map<number, [AuditSightingRow, ...AuditSightingRow[]]>();
+  for (const row of input.rows) {
+    const same = grouped.get(row.proposalNumber);
+    if (same === undefined) grouped.set(row.proposalNumber, [row]);
+    else same.push(row);
+  }
+  return {
+    audits: input.audits,
+    proposals: [...grouped.values()]
+      .map(toEntry)
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          b.lastAt.getTime() - a.lastAt.getTime() ||
+          a.number - b.number,
+      ),
+  };
+}

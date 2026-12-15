@@ -708,6 +708,13 @@
       "when": 1797306562944,
       "tag": "0100_add_design_redos",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "6",
+      "when": 1797315789372,
+      "tag": "0101_audit_proposals",
+      "breakpoints": true
     }
   ]
 }

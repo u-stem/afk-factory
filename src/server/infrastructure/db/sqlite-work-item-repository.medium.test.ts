@@ -12,6 +12,8 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  auditProposals,
+  auditProposalSightings,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -1307,6 +1309,63 @@ describe("number", () => {
     expect(db.values(sql`SELECT work_item_id FROM audits`)).toEqual([
       ["alive"],
     ]);
+  });
+
+  // 監査の指摘が案に当たった記録も作業項目を指すので、作業項目より先に消す。案そのものは、消えた監査のものでも残す。
+  test("purges the sightings of the purged audits and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    db.insert(auditProposals)
+      .values({
+        title: "Show the diff",
+        stage: "レビュー",
+        treatment: "open",
+        createdAt: CREATED_AT,
+      })
+      .run();
+    for (const id of ["before", "alive"]) {
+      db.insert(auditProposalSightings)
+        .values({
+          workItemId: id,
+          findingIndex: 0,
+          proposalNumber: 1,
+          severity: "minor",
+          fixTarget: "両方",
+          createdAt: CREATED_AT,
+        })
+        .run();
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT work_item_id FROM audit_proposal_sightings`),
+    ).toEqual([["alive"]]);
+  });
+
+  test("keeps the proposals when the audits that raised them are purged", () => {
+    const repository = deletedAroundThreshold();
+    db.insert(auditProposals)
+      .values({
+        title: "Show the diff",
+        stage: "レビュー",
+        treatment: "open",
+        createdAt: CREATED_AT,
+      })
+      .run();
+    db.insert(auditProposalSightings)
+      .values({
+        workItemId: "before",
+        findingIndex: 0,
+        proposalNumber: 1,
+        severity: "minor",
+        fixTarget: "両方",
+        createdAt: CREATED_AT,
+      })
+      .run();
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT number FROM audit_proposals`)).toEqual([[1]]);
   });
 
   // 原因の項目を指す不具合の項目が残っていると、外部キーが原因の項目の削除を止める。指す先を外し、不具合の項目は残す。

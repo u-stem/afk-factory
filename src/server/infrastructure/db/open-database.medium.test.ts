@@ -304,6 +304,8 @@ describe("openDatabase", () => {
 
     expect(tables).toEqual([
       ["__drizzle_migrations"],
+      ["audit_proposal_sightings"],
+      ["audit_proposals"],
       ["audits"],
       ["change_request_entries"],
       ["change_requests"],

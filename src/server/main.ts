@@ -166,6 +166,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
@@ -714,6 +715,8 @@ const extensionStore = createExtensionStore();
 const prePrReviewRepository = createSqlitePrePrReviewRepository(db);
 const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
+// 監査の指摘が挙げた、改善の案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
+const auditProposalStore = createSqliteAuditProposalStore(db);
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
@@ -748,6 +751,10 @@ const runWorkItem = createRunWorkItem({
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
   logError,
+  log: (message) => {
+    console.log(message);
+  },
+  auditProposals: auditProposalStore,
   readProductStage: (git, fullName, sha) =>
     readProductStage(git, fullName, sha, [
       server.port ?? PRODUCTION_PORT,
@@ -2087,6 +2094,7 @@ const watchMergedAudit = createWatcher(
     workItems: repository,
     products: productRepository,
     audits: createSqliteMergedAuditStore(db),
+    proposals: auditProposalStore,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
     isStopped: () => stopped,

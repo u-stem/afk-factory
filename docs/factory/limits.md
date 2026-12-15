@@ -1544,6 +1544,23 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - `src/server/domain/audit-review-findings.ts` の `AUDIT_REVIEW_FINDINGS_MAX`
     - 同じファイルの `AUDIT_REVIEW_FINDING_MAX_LENGTH`
     - 同じファイルの `AUDIT_REVIEW_FINDINGS_TOTAL_MAX`
+- 頼みの文に載せる、いまある改善の案は、30件までにする
+  - 載せるのは、扱いが `open` か `accepted` の案である
+  - 回数の多い順、同じなら新しい順に、30件を載せる
+    - 超えた分は、省いた件数を区切りの外に書く
+  - 題は、60字までである
+    - 保存するときも、載せるときも、同じ長さに切る
+  - 1行の長さは、番号の桁数、防げた段の語、題で決まる
+    - 最悪の入力でも、説明の上限（10,000字）の内に収める
+    - 案の一覧の長さは、レビューの指摘の枠から引く
+      - 指摘の文に使える長さは、案の一覧の長さの分だけ小さくなる
+      - 元の項目の説明が長く、案が多いと、指摘はほとんど載らない
+    - 最悪の入力の長さは、`src/server/domain/merged-audit.small.test.ts` が確かめる
+  - 値の SSOT は、次の定数である
+    - `src/server/domain/audit-proposal.ts` の `AUDIT_PROPOSALS_PROMPT_MAX`
+    - `src/server/domain/audit-attribution.ts` の `AUDIT_PROPOSAL_TITLE_MAX`
+- 1つの監査が作れる新しい案は、指摘の上限（8件）までにする
+  - 報告の調査内容が、8件までに切られるため、同じ数になる
 - 確認待ちの調査の上限（5件）には、監査も数える
   - 監査の結果が1件あるだけで、人が頼んだ調査の枠が1つ減る
 - 上限と間隔と期間は、設定にしない

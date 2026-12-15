@@ -340,6 +340,8 @@ export function fakeContext(
       ids: { generate: () => "nonce" },
       dirs: { runs: "/data/runs" },
       logError: unused,
+      log: unused,
+      auditProposals: { numbers: unused },
       readProductStage: unused,
       readRepositoryStage: unused,
       factoryStage: EMPTY_STAGE,

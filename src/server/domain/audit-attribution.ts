@@ -1,3 +1,11 @@
+import { AUDIT_SEVERITY_MARKS } from "@/server/domain/audit-verdict";
+import { INVESTIGATION_REPORT_LIMITS } from "@/server/domain/investigation";
+import {
+  stripHiddenHtml,
+  stripInvisibleCharacters,
+  truncateText,
+} from "@/server/domain/untrusted-text";
+
 /**
  * 監査の指摘が答える、「防げた段」の語の一覧。ファクトリーのどの段が、その問題を防げたかを表す。
  *
@@ -31,6 +39,30 @@ export const AUDIT_STAGE_LINE_LABEL = "防げた段";
 /** 指摘の本文の先頭に書かせる、「直す所」の行の見出し。 */
 export const AUDIT_TARGET_LINE_LABEL = "直す所";
 
+/** 指摘の本文の先頭に書かせる、「改善の案」の行の見出し。ファクトリーの直し方を、既存の案の番号か、新しい案で答えさせる。 */
+export const AUDIT_PROPOSAL_LINE_LABEL = "改善の案";
+
+/** 「改善の案」の行で、新しい案を書くときの先頭の語。`新規: <題>` の形で書かせる。 */
+export const AUDIT_PROPOSAL_NEW_WORD = "新規";
+
+/** 「改善の案」の行で、ファクトリーの直し方がないときの語。直す所が「プロダクトのコード」だけのときに書かせる。 */
+export const AUDIT_PROPOSAL_NONE_WORD = "なし";
+
+/** 改善の案の題の長さの上限(コードポイントの数)。 */
+export const AUDIT_PROPOSAL_TITLE_MAX = 60;
+
+/** 監査の指摘の、重さ。重い順。指摘の見出しの先頭の印(`AUDIT_SEVERITY_MARKS`)と、同じ並びで対応する。 */
+export const AUDIT_SEVERITIES = ["critical", "moderate", "minor"] as const;
+
+/** 監査の指摘の重さ。 */
+export type AuditSeverity = (typeof AUDIT_SEVERITIES)[number];
+
+/** 監査の指摘が答える、「防げた段」の語。 */
+export type AuditPreventableStage = (typeof AUDIT_PREVENTABLE_STAGES)[number];
+
+/** 監査の指摘が答える、「直す所」の語。 */
+export type AuditFixTarget = (typeof AUDIT_FIX_TARGETS)[number];
+
 // 段ごとの意味。エージェントが、語を選ぶ手がかりにする。
 const STAGE_MEANINGS: Readonly<
   Record<(typeof AUDIT_PREVENTABLE_STAGES)[number], string>
@@ -58,19 +90,21 @@ const TARGET_MEANINGS: Readonly<
 };
 
 /**
- * 指摘ごとの、「防げた段」と「直す所」を答えさせる、監査の頼みの文を作る。
+ * 指摘ごとの、「防げた段」と「直す所」と「改善の案」を答えさせる、監査の頼みの文を作る。
  *
- * 指摘の本文の先頭に、決まった2行を書かせる。語は、一覧(`AUDIT_PREVENTABLE_STAGES`、`AUDIT_FIX_TARGETS`)から1つ選ばせる。
- * 一覧が、頼みの文と、後から数える側の、唯一の元である。
+ * 指摘の本文の先頭に、決まった3行を書かせる。語は、一覧(`AUDIT_PREVENTABLE_STAGES`、`AUDIT_FIX_TARGETS`)から1つ選ばせる。
+ * 「改善の案」は、背景の「いまある改善の案」の番号か、新しい案か、なしを答えさせる。一覧は、監査ごとに作る(`mergedAuditText`)。
+ * 一覧と書き方が、頼みの文と、後から数える側(`readAuditFindings`)の、唯一の元である。
  *
  * @returns 頼みの文の行。
  */
 export function attributionInstructions(): string[] {
   return [
-    "指摘の本文の先頭に、次の2行を、この形のまま書いてください。",
+    "指摘の本文の先頭に、次の3行を、この形のまま書いてください。",
     "",
     `${AUDIT_STAGE_LINE_LABEL}: <語を1つ>`,
     `${AUDIT_TARGET_LINE_LABEL}: <語を1つ>`,
+    `${AUDIT_PROPOSAL_LINE_LABEL}: <次の3つのどれか>`,
     "",
     `「${AUDIT_STAGE_LINE_LABEL}」は、ファクトリー(PR を作り、レビューし、直す仕組み)の、どの段が、この問題を防げたかです。次の語から1つ選んでください。`,
     "",
@@ -84,7 +118,199 @@ export function attributionInstructions(): string[] {
       (target) => `- ${target}: ${TARGET_MEANINGS[target]}`,
     ),
     "",
+    `「${AUDIT_PROPOSAL_LINE_LABEL}」は、この問題を防ぐための、ファクトリーの直し方です。同じ直し方が何回の監査で挙がったかを、数えます。次の3つのどれかを書いてください。`,
+    "",
+    `1. #<番号>: 背景の「いまある改善の案」に、同じ問題を直す案があるとき。その案の番号を書く`,
+    `2. ${AUDIT_PROPOSAL_NEW_WORD}: <ファクトリーの直し方を1行で、${AUDIT_PROPOSAL_TITLE_MAX}字まで>: 同じ問題を直す案が、まだないとき`,
+    `3. ${AUDIT_PROPOSAL_NONE_WORD}: 直す所が「プロダクトのコード」だけで、ファクトリーを直す必要がないとき`,
+    "",
+    "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
+    "新規の題は、この PR の名前や、ファイルの名前を入れず、ほかの PR にも通じる、ファクトリーの直し方として書いてください。",
     "語は、ここに書いたとおりに、書き換えずに書いてください。複数を選ばないでください。",
-    "「問題なし」のときは、指摘がないので、この2行は要りません。",
+    "「問題なし」のときは、指摘がないので、この3行は要りません。",
   ];
+}
+
+/**
+ * 指摘の見出しの先頭の印から、重さを読む。
+ *
+ * @param title 指摘の見出し。先頭の空白は読み飛ばす。
+ * @returns 重さ。印がなければ undefined。
+ */
+function readSeverity(title: string): AuditSeverity | undefined {
+  const head = stripInvisibleCharacters(title).trimStart();
+  const index = AUDIT_SEVERITY_MARKS.findIndex((mark) => head.startsWith(mark));
+  return AUDIT_SEVERITIES[index];
+}
+
+/**
+ * 改善の案の題を、保存してよい形に整える。
+ *
+ * 見えない文字と、描画されない HTML を除き、空白と改行を空白1つにする。長ければ、先頭の `AUDIT_PROPOSAL_TITLE_MAX` 字を残す。
+ * 保存するときと、頼みの文に載せるときの、どちらも通す。
+ *
+ * @param text エージェントが書いた題。
+ * @returns 整えた題。空になれば undefined。
+ */
+export function normalizeProposalTitle(text: string): string | undefined {
+  const visible = stripHiddenHtml(stripInvisibleCharacters(text)).text;
+  const line = visible.replace(/\s+/gu, " ").trim();
+  const cut = truncateText(line, AUDIT_PROPOSAL_TITLE_MAX, "start").text.trim();
+  return cut === "" ? undefined : cut;
+}
+
+/** 指摘が選んだ、改善の案。`existing` は既存の案の番号、`new` は新しい案の題(整えてある)。 */
+type AuditSightingProposal =
+  | { readonly kind: "existing"; readonly number: number }
+  | { readonly kind: "new"; readonly title: string };
+
+/** 指摘1件から読んだ、数える値。`index` は、報告の指摘の並びの中の位置(0 から)。 */
+export type AuditSighting = {
+  readonly index: number;
+  readonly severity: AuditSeverity;
+  readonly stage: AuditPreventableStage;
+  readonly target: AuditFixTarget;
+  readonly proposal: AuditSightingProposal;
+};
+
+// 先頭の3行の見出しと、その値。見出しは、全角と半角のコロンのどちらでも受ける。
+function splitLabeled(
+  line: string,
+): { readonly label: string; readonly value: string } | undefined {
+  const colon = line.search(/[:：]/u);
+  if (colon < 0) return undefined;
+  return {
+    label: line.slice(0, colon).trim(),
+    value: line.slice(colon + 1).trim(),
+  };
+}
+
+// 「改善の案」の行の値を読む。読めなければ undefined。「なし」は `null`。
+function readProposalValue(
+  value: string,
+  known: ReadonlySet<number>,
+): AuditSightingProposal | null | undefined {
+  const folded = value.normalize("NFKC");
+  if (folded === AUDIT_PROPOSAL_NONE_WORD) return null;
+  const numbered = /^#\s*(\d+)$/u.exec(folded);
+  if (numbered !== null) {
+    const number = Number(numbered[1]);
+    return known.has(number) ? { kind: "existing", number } : undefined;
+  }
+  if (!value.startsWith(AUDIT_PROPOSAL_NEW_WORD)) return undefined;
+  const rest = value.slice(AUDIT_PROPOSAL_NEW_WORD.length).trimStart();
+  if (!/^[:：]/u.test(rest)) return undefined;
+  const title = normalizeProposalTitle(rest.slice(1));
+  return title === undefined ? undefined : { kind: "new", title };
+}
+
+// 先頭の空でない3行から、3つの見出しの値を読む。順は問わない。見出しが重なるか、足りなければ undefined。
+function readHeadLines(body: string):
+  | {
+      readonly stage: string;
+      readonly target: string;
+      readonly proposal: string;
+    }
+  | undefined {
+  const lines = stripInvisibleCharacters(body)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .slice(0, 3)
+    .map(splitLabeled);
+  const find = (label: string): string | undefined => {
+    const hits = lines.filter((line) => line?.label === label);
+    return hits.length === 1 ? hits[0]?.value : undefined;
+  };
+  const stage = find(AUDIT_STAGE_LINE_LABEL);
+  const target = find(AUDIT_TARGET_LINE_LABEL);
+  const proposal = find(AUDIT_PROPOSAL_LINE_LABEL);
+  if (stage === undefined || target === undefined || proposal === undefined) {
+    return undefined;
+  }
+  return { stage, target, proposal };
+}
+
+/**
+ * 保存した値が、「防げた段」の語かを答える。読み戻すときの確かめに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditPreventableStage(
+  value: string,
+): value is AuditPreventableStage {
+  return AUDIT_PREVENTABLE_STAGES.some((stage) => stage === value);
+}
+
+/**
+ * 保存した値が、「直す所」の語かを答える。読み戻すときの確かめに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditFixTarget(value: string): value is AuditFixTarget {
+  return AUDIT_FIX_TARGETS.some((target) => target === value);
+}
+
+/**
+ * 保存した値が、指摘の重さかを答える。読み戻すときの確かめに使う。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditSeverity(value: string): value is AuditSeverity {
+  return AUDIT_SEVERITIES.some((severity) => severity === value);
+}
+
+/**
+ * 監査の報告の指摘から、「重さ」「防げた段」「直す所」「改善の案」を読む。
+ *
+ * 次のどれかなら、その指摘は「読めない」として、数えない(`unreadable`)。
+ * - 見出しの先頭に、重さの印がない
+ * - 本文の先頭の空でない3行が、3つの見出しをそれぞれ1回ずつ持たない
+ * - 「防げた段」と「直す所」の値が、一覧(`AUDIT_PREVENTABLE_STAGES`、`AUDIT_FIX_TARGETS`)にない
+ * - 「改善の案」の値が、`#<番号>`(番号は `knownNumbers` にあるもの)、`新規: <題>`(整えて空でないもの)、`なし` のどれでもない
+ *
+ * 見出しは、全角と半角のコロンのどちらでも、前後の空白があっても受ける。
+ * 「改善の案」が「なし」の指摘は、読めた指摘だが、数える相手の案がないので、`sightings` に入れない。
+ * 先頭から `INVESTIGATION_REPORT_LIMITS.findings` 件より後ろの指摘は、読まずに、読めないものとして数える。1つの監査が作れる新しい案を、指摘の上限までにするため。
+ *
+ * @param findings 報告の指摘。並びの位置が、`index` になる。
+ * @param knownNumbers いまある案の番号。
+ * @returns 数える指摘と、読めなかった指摘の数。
+ */
+export function readAuditFindings(
+  findings: readonly { readonly title: string; readonly body: string }[],
+  knownNumbers: ReadonlySet<number>,
+): {
+  readonly sightings: readonly AuditSighting[];
+  readonly unreadable: number;
+} {
+  const sightings: AuditSighting[] = [];
+  let unreadable = 0;
+  findings.forEach((finding, index) => {
+    const severity = readSeverity(finding.title);
+    const head = readHeadLines(finding.body);
+    const proposal =
+      head === undefined
+        ? undefined
+        : readProposalValue(head.proposal, knownNumbers);
+    if (
+      index >= INVESTIGATION_REPORT_LIMITS.findings ||
+      severity === undefined ||
+      head === undefined ||
+      !isAuditPreventableStage(head.stage) ||
+      !isAuditFixTarget(head.target) ||
+      proposal === undefined
+    ) {
+      unreadable += 1;
+      return;
+    }
+    if (proposal === null) return;
+    sightings.push({
+      index,
+      severity,
+      stage: head.stage,
+      target: head.target,
+      proposal,
+    });
+  });
+  return { sightings, unreadable };
 }

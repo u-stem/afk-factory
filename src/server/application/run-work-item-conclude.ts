@@ -2,6 +2,10 @@ import type { RunCleanup } from "@/server/application/ports/run-cleanup-reposito
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import type { RunContext } from "@/server/application/run-work-item-context";
+import {
+  type AuditSighting,
+  readAuditFindings,
+} from "@/server/domain/audit-attribution";
 import { isCleanAudit } from "@/server/domain/audit-verdict";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
@@ -10,6 +14,7 @@ import type { ReviewReport } from "@/server/domain/pull-request-review";
  * 結果の文(調査報告かレビュー報告)を書いて終える。調査とレビューの流れが共に使う。次の順に行う。
  * 1. 作業のフォルダに、コミットか編集が残っていれば、差分を patch に残す。ローカルにだけ残し、push はしない。読むだけのレビュー(`read_only`)は、書く道具を持たないので、確かめず、残さない
  * 2. 実行の成功と、報告と、作業項目の進行中から確認待ちへの移り変わりと、作業のフォルダの片付けの予定を、1つのトランザクションで書く。追加元が `audit` で、報告が「問題なし」(`isCleanAudit`)なら、確認待ちでなく、進行中から完了へ移す(理由は `audit_clean`)
+ *    - 追加元が `audit` の報告は、指摘が改善の案に当たった記録(`readAuditFindings`)も、同じトランザクションで書き直す。「指摘あり」で確認待ちに回る監査も、「問題なし」で完了になる監査も、同じ所を通る
  * 3. 作業のフォルダと、ローカルのブランチを消す。消せたら、片付けの予定を取り出す。消せなければ、予定が残り、片付けの回が消す
  * 2 の後に落ちても、片付けの予定が残るので、作業のフォルダは、片付けの回が消す。
  * 2 に入る前に止められた流れは、何も書かずに抜ける。2 の後は、止められない。
@@ -60,6 +65,9 @@ export async function concludeReported(
     finishedAt,
     ...(note === undefined ? {} : { failureDetail: note }),
   };
+  // 監査の報告は、指摘が当たった改善の案を読む。読めない指摘は、数えず、数だけをログに残す。
+  // 案の番号を読んでから書くまでの間に、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、読んだ番号は書くときも実在する。
+  const auditSightings = readSightings(context, result);
   // 実行と作業項目は、1つのトランザクションで移す。間で止まると、報告を持つ実行だけが終わり、作業項目が進行中のまま残るため。
   // 「問題なし」の監査は、確認待ちを通さず、同じトランザクションで完了にする。確認待ちを通すと、人の出番に出てから消えるため。
   // 作業項目が先に動かされていれば、報告は実行に残し、そのことだけを書く。
@@ -69,6 +77,7 @@ export async function concludeReported(
     runId: run.id,
     run: succeeded,
     cleanup: { kind: "schedule", cleanup },
+    ...(auditSightings === undefined ? {} : { auditSightings }),
   };
   const moved =
     "report" in result &&
@@ -99,4 +108,26 @@ export async function concludeReported(
   } catch {
     // 予定を残す。
   }
+}
+
+// 追加元が `audit` の調査の報告から、数える指摘を読む。それ以外の結果は、undefined を返し、何も書かせない。
+function readSightings(
+  context: RunContext,
+  result:
+    | { readonly report: InvestigationReport }
+    | { readonly reviewReport: ReviewReport },
+): readonly AuditSighting[] | undefined {
+  if (!("report" in result) || context.item.source !== "audit")
+    return undefined;
+  const { deps, run } = context;
+  const read = readAuditFindings(
+    result.report.findings,
+    deps.auditProposals.numbers(),
+  );
+  if (read.unreadable > 0) {
+    deps.log(
+      `Could not read the improvement proposal of ${read.unreadable} finding(s) in the report of run ${run.id}`,
+    );
+  }
+  return read.sightings;
 }
