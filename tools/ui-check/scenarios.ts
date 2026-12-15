@@ -527,6 +527,7 @@ export type SeededIds = {
  * - `pre-pr-review-forced`: 設定が切れていて、危険度が高いために PR 前のレビューを受けた項目の状況のタブで、最初の回を開き、その回の「PR 前のレビュー」の行を見える位置へ運ぶ
  * - `requirements-open`: 要件から始めるパターンで、PR 前のレビューを受けた項目の状況のタブで、回の「要件」の行を押して、要件を開く
  * - `requirements-redo`: 要件の確認を待つ項目の状況のタブで、「要件をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
+ * - `requirements-redo-from-design`: 設計の確認を待つ項目の状況のタブで、「要件からやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
  * - `design-redo`: 設計の確認を待つ項目の状況のタブで、「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、「実装の前に」の「設計を書く」を入れる。種別が機能、不具合、改善のときだけ、「実装の前に」の欄が出る
@@ -569,6 +570,7 @@ export type Opener =
   | "pre-pr-review-forced"
   | "requirements-open"
   | "requirements-redo"
+  | "requirements-redo-from-design"
   | "design-open"
   | "design-redo"
   | "add-pattern"
@@ -642,6 +644,8 @@ const OPENER_PAGES: readonly (readonly [
   ["requirements-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
   // 要件の確認の節の「要件をやり直す」を押して、直してほしい点を打った形。
   ["requirements-redo", REQUIREMENTS_GATE_RUNS_PATH, undefined],
+  // 設計の確認の節の「要件からやり直す」を押して、直してほしい点を打った形。説明が、設計も書き直すことを伝える。
+  ["requirements-redo-from-design", DESIGN_GATE_RUNS_PATH, undefined],
   // 設計の行を開く。段階の並びの「設計」と、開いた設計が、1枚に写る。
   ["design-open", DESIGN_FIRST_RUNS_PATH, undefined],
   // 設計の確認の節の「設計をやり直す」を押して、直してほしい点を打った形。

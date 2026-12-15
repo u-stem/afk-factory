@@ -216,9 +216,29 @@ export function validateRedoNote(note: string): Result<string> {
 }
 
 /**
+ * 文書のやり直しのうち、ある時刻以後に頼んだものを返す。
+ *
+ * 前の文書を書き直すと、その文書の後に書いた文書は、前の文書に合わせて書き直される。
+ * 前の文書の古い版に合わせた、後ろの文書のやり直しは、新しい版の分に入れない。時刻は、前の文書の新しい版を記録した時刻である。
+ * 同じ時刻のものは、新しい版の分に入れる。数え漏らして、上限を越えさせないため。
+ * 時刻がなければ(前の文書がないパターンの文書)、すべてを返す。
+ *
+ * @param redos 1つの流れで頼んだ、1つの文書のやり直し。
+ * @param since この時刻以後に頼んだものだけを返す。省くと、すべて。
+ */
+export function redosSince<R extends { readonly createdAt: Date }>(
+  redos: readonly R[],
+  since: Date | undefined,
+): readonly R[] {
+  return since === undefined
+    ? redos
+    : redos.filter((redo) => redo.createdAt >= since);
+}
+
+/**
  * 文書のやり直しを、もう1回頼めるかを答える。
  *
- * @param redone この流れで、その文書について、すでに頼んだやり直しの回数。
+ * @param redone この流れで、その文書について、すでに頼んだやり直しの回数。前の文書を書き直した後は、新しい版の分だけを数える(`redosSince`)。
  */
 export function mayRedo(redone: number): boolean {
   return redone < GATE_REDO_LIMITS.limit;

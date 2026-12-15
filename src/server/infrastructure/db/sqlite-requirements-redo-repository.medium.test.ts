@@ -102,10 +102,14 @@ afterEach(() => {
   db.$client.close();
 });
 
-function redo(note = "keep the API") {
+function redo(
+  note = "keep the API",
+  pauseReason: "requirements_review" | "design_review" = "requirements_review",
+) {
   return createSqliteWorkItemRepository(db).redoGate({
     document: "requirements",
     previousRunId: "run-1",
+    pauseReason,
     run: REDO_RUN,
     note,
     change: CHANGE,
@@ -245,11 +249,44 @@ describe("redoGate", () => {
     ]);
   });
 
+  test("writes nothing when the run stopped at another gate than the one named", () => {
+    db.update(runsTable)
+      .set({ pauseReason: "design_review" })
+      .where(eq(runsTable.id, "run-1"))
+      .run();
+
+    expect(redo()).toBe(false);
+  });
+
+  test("redoes requirements that a person approved when the run stopped at the design gate", () => {
+    db.update(runsTable)
+      .set({ pauseReason: "design_review" })
+      .where(eq(runsTable.id, "run-1"))
+      .run();
+    createSqliteRunRequirementsRepository(db).record({
+      runId: "run-1",
+      summary: "S",
+      acceptanceCriteria: ["A"],
+      outOfScope: [],
+      openQuestions: [],
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: PAUSED_AT,
+    });
+    db.update(runRequirements)
+      .set({ approvedAt: PAUSED_AT, approvedDigest: "d".repeat(64) })
+      .where(eq(runRequirements.runId, "run-1"))
+      .run();
+
+    expect(redo("keep the API", "design_review")).toBe(true);
+  });
+
   test("writes nothing for a run of another item", () => {
     expect(
       createSqliteWorkItemRepository(db).redoGate({
         document: "requirements",
         previousRunId: "run-1",
+        pauseReason: "requirements_review",
         run: { ...REDO_RUN, workItemId: "item-2" },
         note: "x",
         change: CHANGE,

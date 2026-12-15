@@ -79,7 +79,19 @@ const RUN: Run = {
 
 const NO_REDOS = {
   listByWorkItem: () => new Map(),
-  countInFlow: () => 0,
+  listInFlow: () => [],
+};
+
+const NO_REQUIREMENTS = {
+  listByWorkItem: () => new Map(),
+  findByRun: () => undefined,
+  findLatestOfFlow: () => undefined,
+};
+
+const NO_DESIGNS = {
+  listByWorkItem: () => new Map(),
+  findByRun: () => undefined,
+  findLatestOfFlow: () => undefined,
 };
 
 const ITEM: WorkItem = {
@@ -170,9 +182,9 @@ function listRuns(
     },
     handoffs: { listByWorkItem: () => new Map() },
     prePrReviews: { listByWorkItem: () => new Map() },
-    runRequirements: { listByWorkItem: () => new Map() },
+    runRequirements: NO_REQUIREMENTS,
     requirementsRedos: NO_REDOS,
-    runDesigns: { listByWorkItem: () => new Map() },
+    runDesigns: NO_DESIGNS,
     designRedos: NO_REDOS,
     fixRereviews: { listByWorkItem: () => fixRereviews },
     findingFixes: { findingsOf: () => [] },
@@ -205,9 +217,9 @@ describe("createListRuns and the findings that were handed off", () => {
             : new Map([[RUN.id, { outcome, findingCount: 1, decidedAt: NOW }]]),
       },
       prePrReviews: { listByWorkItem: () => new Map() },
-      runRequirements: { listByWorkItem: () => new Map() },
+      runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
-      runDesigns: { listByWorkItem: () => new Map() },
+      runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: {
@@ -310,6 +322,7 @@ describe("createListRuns and the requirements", () => {
     id: "run-2",
     result: "paused",
     pauseReason: "requirements_review",
+    pattern: "requirements_first",
     continuesRunId: "run-1",
   };
   const FIRST: Run = { ...RUN, id: "run-1", result: "canceled" };
@@ -341,6 +354,21 @@ describe("createListRuns and the requirements", () => {
       resumeRequested?: boolean;
     } = {},
   ) {
+    const recordedOf = (): ReadonlyMap<string, RunRequirements> =>
+      options.recorded === false
+        ? new Map()
+        : new Map([
+            [
+              "run-2",
+              options.approved === true
+                ? {
+                    ...REQUIREMENTS,
+                    approvedAt: AT,
+                    approvedDigest: REQUIREMENTS.digest,
+                  }
+                : REQUIREMENTS,
+            ],
+          ]);
     return createListRuns({
       runs: {
         listByWorkItem: () => [
@@ -361,29 +389,19 @@ describe("createListRuns and the requirements", () => {
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
       runRequirements: {
-        listByWorkItem: () =>
-          options.recorded === false
-            ? new Map()
-            : new Map([
-                [
-                  "run-2",
-                  options.approved === true
-                    ? {
-                        ...REQUIREMENTS,
-                        approvedAt: AT,
-                        approvedDigest: REQUIREMENTS.digest,
-                      }
-                    : REQUIREMENTS,
-                ],
-              ]),
+        ...NO_REQUIREMENTS,
+        listByWorkItem: () => recordedOf(),
+        findByRun: (runId) => recordedOf().get(runId),
       },
       requirementsRedos: {
         listByWorkItem: () => new Map([["run-2", REDO]]),
         // 流れは、作業のフォルダを持つ実行 run-1 のものだけを数える。
-        countInFlow: (ownerRunId) =>
-          ownerRunId === "run-1" ? (options.redone ?? 1) : 0,
+        listInFlow: (ownerRunId) =>
+          ownerRunId === "run-1"
+            ? Array.from({ length: options.redone ?? 1 }, () => REDO)
+            : [],
       },
-      runDesigns: { listByWorkItem: () => new Map() },
+      runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -470,6 +488,7 @@ describe("createListRuns", () => {
         requirementsRedo: null,
         requirementsRedone: false,
         requirementsRedoable: false,
+        requirementsRedoDigestAtDesign: null,
         design: null,
         designRedo: null,
         designRedone: false,
@@ -493,9 +512,9 @@ describe("createListRuns", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
-      runRequirements: { listByWorkItem: () => new Map() },
+      runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
-      runDesigns: { listByWorkItem: () => new Map() },
+      runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1091,9 +1110,9 @@ describe("createListRuns and the pre-PR reviews", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => reviews },
-      runRequirements: { listByWorkItem: () => new Map() },
+      runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
-      runDesigns: { listByWorkItem: () => new Map() },
+      runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1152,9 +1171,9 @@ describe("createListRuns and the design", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
-      runRequirements: { listByWorkItem: () => new Map() },
+      runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
-      runDesigns: { listByWorkItem: () => designs },
+      runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1180,6 +1199,7 @@ describe("createListRuns and the redo of the design", () => {
     id: "run-2",
     result: "paused",
     pauseReason: "design_review",
+    pattern: "design_first",
     continuesRunId: "run-1",
   };
   const FIRST: Run = { ...RUN, id: "run-1", result: "canceled" };
@@ -1211,6 +1231,21 @@ describe("createListRuns and the redo of the design", () => {
       resumeRequested?: boolean;
     } = {},
   ) {
+    const recordedOf = (): ReadonlyMap<string, RunDesign> =>
+      options.designs === false
+        ? new Map()
+        : new Map([
+            [
+              "run-2",
+              options.approved === true
+                ? {
+                    ...DESIGN_OF_GATE,
+                    approvedAt: AT,
+                    approvedDigest: DESIGN_OF_GATE.digest,
+                  }
+                : DESIGN_OF_GATE,
+            ],
+          ]);
     return createListRuns({
       runs: {
         listByWorkItem: () => [
@@ -1230,30 +1265,20 @@ describe("createListRuns and the redo of the design", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
-      runRequirements: { listByWorkItem: () => new Map() },
+      runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: {
-        listByWorkItem: () =>
-          options.designs === false
-            ? new Map()
-            : new Map([
-                [
-                  "run-2",
-                  options.approved === true
-                    ? {
-                        ...DESIGN_OF_GATE,
-                        approvedAt: AT,
-                        approvedDigest: DESIGN_OF_GATE.digest,
-                      }
-                    : DESIGN_OF_GATE,
-                ],
-              ]),
+        ...NO_DESIGNS,
+        listByWorkItem: () => recordedOf(),
+        findByRun: (runId) => recordedOf().get(runId),
       },
       designRedos: {
         listByWorkItem: () => new Map([["run-2", REDO]]),
         // 流れは、作業のフォルダを持つ実行 run-1 のものだけを数える。
-        countInFlow: (ownerRunId) =>
-          ownerRunId === "run-1" ? (options.redone ?? 1) : 0,
+        listInFlow: (ownerRunId) =>
+          ownerRunId === "run-1"
+            ? Array.from({ length: options.redone ?? 1 }, () => REDO)
+            : [],
       },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1305,6 +1330,181 @@ describe("createListRuns and the redo of the design", () => {
   test("does not offer a redo for a run without a design", () => {
     expect(
       listed({ designs: false })?.map((run) => run.designRedoable),
+    ).toEqual([false, false]);
+  });
+});
+
+describe("createListRuns and the redo of the requirements at the gate of the design", () => {
+  const AT = new Date("2026-12-06T09:00:00.000Z");
+  const LATER = new Date("2026-12-06T10:00:00.000Z");
+  const GATE: Run = {
+    ...RUN,
+    id: "run-2",
+    result: "paused",
+    pauseReason: "design_review",
+    pattern: "requirements_design_first",
+    continuesRunId: "run-1",
+  };
+  const FIRST: Run = { ...RUN, id: "run-1", result: "canceled" };
+  const REQUIREMENTS: RunRequirements = {
+    runId: "run-1",
+    summary: "Readers can search the posts by title",
+    acceptanceCriteria: ["Typing narrows the list to matching titles"],
+    outOfScope: [],
+    openQuestions: [],
+    digest: "f".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    approvedAt: AT,
+    approvedDigest: "f".repeat(64),
+    createdAt: AT,
+  };
+  const DESIGN: RunDesign = {
+    runId: "run-2",
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: [],
+    openQuestions: [],
+    digest: "d".repeat(64),
+    costUsd: 0.5,
+    activeMs: 4000,
+    approvedAt: null,
+    approvedDigest: null,
+    createdAt: LATER,
+  };
+  const redo = (createdAt: Date) => ({
+    runId: "run-x",
+    previousRunId: "run-1",
+    note: "Keep the API",
+    createdAt,
+  });
+
+  function listed(
+    options: {
+      run?: Run;
+      requirements?: RunRequirements | null;
+      requirementsRedone?: number;
+      designRedoneAt?: readonly Date[];
+    } = {},
+  ) {
+    const requirements =
+      options.requirements === undefined ? REQUIREMENTS : options.requirements;
+    return createListRuns({
+      runs: {
+        listByWorkItem: () => [options.run ?? GATE, FIRST],
+        closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
+      },
+      changeRequests: { listStartedByWorkItem: () => [] },
+      posts: { listByWorkItem: () => [] },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
+      handoffs: { listByWorkItem: () => new Map() },
+      prePrReviews: { listByWorkItem: () => new Map() },
+      runRequirements: {
+        ...NO_REQUIREMENTS,
+        findLatestOfFlow: (owner) =>
+          owner === "run-1" ? (requirements ?? undefined) : undefined,
+      },
+      requirementsRedos: {
+        listByWorkItem: () => new Map(),
+        listInFlow: () =>
+          Array.from({ length: options.requirementsRedone ?? 0 }, () =>
+            redo(AT),
+          ),
+      },
+      runDesigns: {
+        ...NO_DESIGNS,
+        listByWorkItem: () => new Map([["run-2", DESIGN]]),
+        findByRun: (runId) => (runId === "run-2" ? DESIGN : undefined),
+      },
+      designRedos: {
+        listByWorkItem: () => new Map(),
+        listInFlow: () => (options.designRedoneAt ?? []).map(redo),
+      },
+      fixRereviews: { listByWorkItem: () => new Map() },
+      findingFixes: { findingsOf: () => [] },
+      fixRereviewWaits: { reasonOf: () => undefined },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      inputRequests: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
+    })("item-1");
+  }
+
+  test("gives the digest of the approved requirements of the flow to the run at the gate", () => {
+    expect(listed()?.map((run) => run.requirementsRedoDigestAtDesign)).toEqual([
+      "f".repeat(64),
+      null,
+    ]);
+  });
+
+  test("does not call it a redo at the gate of the requirements", () => {
+    expect(listed()?.map((run) => run.requirementsRedoable)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  test("gives no digest for requirements that no one approved", () => {
+    expect(
+      listed({
+        requirements: {
+          ...REQUIREMENTS,
+          approvedAt: null,
+          approvedDigest: null,
+        },
+      })?.map((run) => run.requirementsRedoDigestAtDesign),
+    ).toEqual([null, null]);
+  });
+
+  test("gives no digest when the flow has no requirements", () => {
+    expect(
+      listed({ requirements: null })?.map(
+        (run) => run.requirementsRedoDigestAtDesign,
+      ),
+    ).toEqual([null, null]);
+  });
+
+  test("gives no digest once the redos of the requirements reached the limit", () => {
+    expect(
+      listed({ requirementsRedone: 2 })?.map(
+        (run) => run.requirementsRedoDigestAtDesign,
+      ),
+    ).toEqual([null, null]);
+  });
+
+  test("gives no digest in a pattern that writes no requirements", () => {
+    expect(
+      listed({ run: { ...GATE, pattern: "design_first" } })?.map(
+        (run) => run.requirementsRedoDigestAtDesign,
+      ),
+    ).toEqual([null, null]);
+  });
+
+  test("gives no digest to a run that already asks to resume", () => {
+    expect(
+      listed({ run: { ...GATE, resumeRequestedAt: AT } })?.map(
+        (run) => run.requirementsRedoDigestAtDesign,
+      ),
+    ).toEqual([null, null]);
+  });
+
+  test("does not count the redos of the design asked for the earlier requirements", () => {
+    // 要件は、設計のやり直しの後で書き直された。
+    expect(
+      listed({
+        requirements: { ...REQUIREMENTS, createdAt: LATER },
+        designRedoneAt: [AT, AT],
+      })?.map((run) => run.designRedoable),
+    ).toEqual([true, false]);
+  });
+
+  test("counts the redos of the design asked for the newest requirements", () => {
+    expect(
+      listed({ designRedoneAt: [AT, AT] })?.map((run) => run.designRedoable),
     ).toEqual([false, false]);
   });
 });

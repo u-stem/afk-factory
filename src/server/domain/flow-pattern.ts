@@ -262,6 +262,24 @@ export function gateAfter(
 }
 
 /**
+ * パターンが書く文書のうち、ある文書から後ろを、通る順に答える。その文書を含む。
+ *
+ * 文書のやり直しは、その文書と、パターンでその後の文書を書き直す。文書の門で止まった実行は、その文書の門と、その後の文書の門のどちらでも、その文書のやり直しを頼まれうる。
+ * パターンがその文書を持たなければ、空である。
+ *
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param document 起点の文書。
+ */
+export function documentsFrom(
+  pattern: FlowPattern,
+  document: GateDocument,
+): readonly GateDocument[] {
+  const documents = documentsOf(pattern);
+  const from = documents.indexOf(document);
+  return from < 0 ? [] : documents.slice(from);
+}
+
+/**
  * パターンが、人の確認を待つ文書(要件と設計)を書く部品を、通る順に答える。
  *
  * 実行は、実装の前に、この順に文書を書かせる。持たなければ空である。

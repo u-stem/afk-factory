@@ -8,6 +8,8 @@ import {
   gateConflictMessage,
   gateOf,
   recordedDocumentsOf,
+  redoTargetOf,
+  requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 
@@ -256,5 +258,67 @@ describe("approvalEffectOf", () => {
     expect(
       approvalEffectOf({ document: "design", content: DESIGN }),
     ).toBeUndefined();
+  });
+});
+
+describe("redoTargetOf", () => {
+  test("targets the document that the gate shows, at the gate of the design", () => {
+    expect(redoTargetOf(gateOf([waiting()]))).toEqual({
+      document: "design",
+      gate: "design",
+      runId: "run-1",
+      digest: DESIGN.digest,
+    });
+  });
+
+  test("targets the document that the gate shows, at the gate of the requirements", () => {
+    expect(redoTargetOf(gateOf([waitingForRequirements()]))).toEqual({
+      document: "requirements",
+      gate: "requirements",
+      runId: "run-1",
+      digest: REQUIREMENTS.digest,
+    });
+  });
+
+  test("targets nothing without a gate", () => {
+    expect(redoTargetOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("requirementsRedoTargetOf", () => {
+  const withDigest = (
+    digest: string | null,
+    overrides: Partial<Waiting> = {},
+  ) =>
+    gateOf([{ ...waiting(overrides), requirementsRedoDigestAtDesign: digest }]);
+
+  test("targets the requirements that the server named, from the gate of the design", () => {
+    expect(requirementsRedoTargetOf(withDigest("a".repeat(64)))).toEqual({
+      document: "requirements",
+      gate: "design",
+      runId: "run-1",
+      digest: "a".repeat(64),
+    });
+  });
+
+  test("targets nothing when the server named no requirements", () => {
+    expect(requirementsRedoTargetOf(withDigest(null))).toBeUndefined();
+  });
+
+  test("targets nothing at the gate of the requirements", () => {
+    expect(
+      requirementsRedoTargetOf(
+        gateOf([
+          {
+            ...waitingForRequirements(),
+            requirementsRedoDigestAtDesign: "a".repeat(64),
+          },
+        ]),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("targets nothing without a gate", () => {
+    expect(requirementsRedoTargetOf(undefined)).toBeUndefined();
   });
 });

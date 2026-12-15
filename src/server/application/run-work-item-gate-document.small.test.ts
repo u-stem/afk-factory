@@ -145,36 +145,44 @@ type Options = {
 
 function setUp(document: GateDocument, options: Options = {}) {
   const found = CASES[document];
-  const designs = createFakeRunDesigns([
-    ...(document === "design" && options.existing !== undefined
-      ? [
-          {
-            ...CASES.design.content,
-            runId: "run-1",
-            costUsd: 0,
-            activeMs: 0,
-            createdAt: NOW,
-            ...options.existing,
-          },
-        ]
-      : []),
-    ...(options.designRows ?? []),
-  ]);
-  const requirements = createFakeRunRequirements([
-    ...(document === "requirements" && options.existing !== undefined
-      ? [
-          {
-            ...CASES.requirements.content,
-            runId: "run-1",
-            costUsd: 0,
-            activeMs: 0,
-            createdAt: NOW,
-            ...options.existing,
-          },
-        ]
-      : []),
-    ...(options.requirementsRows ?? []),
-  ]);
+  // この実行がある流れの文書。行は、すべてこの流れに属する。
+  const sameFlow = () => "run-1";
+  const designs = createFakeRunDesigns(
+    [
+      ...(document === "design" && options.existing !== undefined
+        ? [
+            {
+              ...CASES.design.content,
+              runId: "run-1",
+              costUsd: 0,
+              activeMs: 0,
+              createdAt: NOW,
+              ...options.existing,
+            },
+          ]
+        : []),
+      ...(options.designRows ?? []),
+    ],
+    sameFlow,
+  );
+  const requirements = createFakeRunRequirements(
+    [
+      ...(document === "requirements" && options.existing !== undefined
+        ? [
+            {
+              ...CASES.requirements.content,
+              runId: "run-1",
+              costUsd: 0,
+              activeMs: 0,
+              createdAt: NOW,
+              ...options.existing,
+            },
+          ]
+        : []),
+      ...(options.requirementsRows ?? []),
+    ],
+    sameFlow,
+  );
   const sessions = createFakeRunSessions(
     options.roleRow === undefined ? [] : [options.roleRow],
   );

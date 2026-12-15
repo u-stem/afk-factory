@@ -154,8 +154,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 616 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(616);
+  test("takes 620 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(620);
   });
 
   test("never takes the same shot twice", () => {
@@ -467,6 +467,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the dialog to redo the requirements from the design at every width and theme", () => {
+    const shots = buildScenarios({ path: DESIGN_GATE_RUNS_PATH }).filter(
+      (s) => s.opener === "requirements-redo-from-design",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the add dialog with the pattern chosen at every width and theme", () => {
     const shots = buildScenarios({ path: STORE_PATH }).filter(
       (s) => s.opener === "add-pattern",
@@ -552,7 +559,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(602);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(606);
   });
 
   test("uses the requested width for the accent sweep too", () => {

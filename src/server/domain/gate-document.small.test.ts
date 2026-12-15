@@ -12,6 +12,7 @@ import {
   GATE_REDO_LIMITS,
   limitsWhileWriting,
   mayRedo,
+  redosSince,
   validateRedoNote,
 } from "@/server/domain/gate-document";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
@@ -213,6 +214,25 @@ describe("mayRedo", () => {
 
   test("refuses a redo once the limit is reached", () => {
     expect(mayRedo(GATE_REDO_LIMITS.limit)).toBe(false);
+  });
+});
+
+describe("redosSince", () => {
+  const BEFORE = { createdAt: new Date("2026-12-06T09:00:00.000Z") };
+  const SAME = { createdAt: new Date("2026-12-06T09:10:00.000Z") };
+  const AFTER = { createdAt: new Date("2026-12-06T09:20:00.000Z") };
+  const SINCE = new Date("2026-12-06T09:10:00.000Z");
+
+  test("gives all the redos when there is no time", () => {
+    expect(redosSince([BEFORE, AFTER], undefined)).toEqual([BEFORE, AFTER]);
+  });
+
+  test("drops the redos asked before the time", () => {
+    expect(redosSince([BEFORE, AFTER], SINCE)).toEqual([AFTER]);
+  });
+
+  test("keeps the redos asked at the same time", () => {
+    expect(redosSince([SAME], SINCE)).toEqual([SAME]);
   });
 });
 

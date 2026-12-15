@@ -131,6 +131,10 @@
   - ⌘K（コマンドパレット）にも、置かない
 - 要件と設計のやり直し
   - 要件か設計の門で止めた実行の「要件をやり直す」と「設計をやり直す」が当たる
+  - 設計の門で止めた実行の「要件からやり直す」も当たる
+    - 経路は、`requirements-redo` と同じである
+    - 実行の記録の `requirementsRedoDigestAtDesign` が、頼める要件の指紋を持つ
+    - この指紋は、画面だけが読む（MCP の入口には出さない）
   - 経路は、次の2つである
     - `POST /api/work-items/<ID>/runs/<実行の ID>/requirements-redo`
     - `POST /api/work-items/<ID>/runs/<実行の ID>/design-redo`

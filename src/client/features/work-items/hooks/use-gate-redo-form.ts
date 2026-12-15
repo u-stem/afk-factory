@@ -9,17 +9,10 @@ import {
   type RedoFormErrors,
   reloadsAfterRedoFailure,
 } from "@/client/features/work-items/lib/gate-redo-form";
+import type { RedoTarget } from "@/client/features/work-items/lib/gate-review";
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import { NO_ERRORS } from "@/client/lib/form-errors";
-import type { GateDocument } from "@/shared/gate-document-text";
-
-/** やり直しを頼む文書。開いたときに画面が見せていた、実行と文書の指紋である。 */
-export type RedoTarget = {
-  readonly document: GateDocument;
-  readonly runId: string;
-  readonly digest: string;
-};
 
 /**
  * 要件か設計のやり直しのダイアログの入力、エラー、頼む操作を扱う。
@@ -130,7 +123,7 @@ export function useGateRedoForm(
         return;
       }
       // 前のエラーは、結果が出てから一度に置き換える。先に消すと、文が消えて現れるちらつきになる。
-      const next = redoFailureErrors(target.document, result);
+      const next = redoFailureErrors(target, result);
       // 画面が古いときは、読み直して今の状態を出してから、エラーを出す。読み直しに失敗しても、エラーは出す。
       if (reloadsAfterRedoFailure(result)) {
         await router.invalidate().catch(() => undefined);

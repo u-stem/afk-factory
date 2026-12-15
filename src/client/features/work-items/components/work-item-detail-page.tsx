@@ -77,7 +77,11 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
-import { gateOf } from "@/client/features/work-items/lib/gate-review";
+import {
+  gateOf,
+  redoTargetOf,
+  requirementsRedoTargetOf,
+} from "@/client/features/work-items/lib/gate-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
@@ -1162,6 +1166,8 @@ function WorkItemDetailView({
   const run = currentRunOf(item.status, runs);
   // 要件か設計の確認を待っている実行。あれば、「要件の確認」「設計の確認」の節を出し、その回の文書の閉じた行は出さない。
   const gate = gateOf(runs);
+  // 設計の確認から、要件をやり直せるとき。「要件からやり直す」を出す。
+  const requirementsRedoTarget = requirementsRedoTargetOf(gate);
   const tabs = detailTabsOf(item.kind);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
@@ -1217,6 +1223,7 @@ function WorkItemDetailView({
   const edit = useScreenDialog();
   const requestDialog = useScreenDialog();
   const gateRedoDialog = useScreenDialog();
+  const requirementsRedoDialog = useScreenDialog();
   const closeAndRetryDialog = useScreenDialog();
   const closeAndCancelDialog = useScreenDialog();
   const withdrawDialog = useScreenDialog();
@@ -1308,6 +1315,7 @@ function WorkItemDetailView({
   );
   const { setOpen: setRequestOpen } = requestDialog;
   const { setOpen: setRedoOpen } = gateRedoDialog;
+  const { setOpen: setRequirementsRedoOpen } = requirementsRedoDialog;
   // 「修正依頼」は、API を呼ばずに、ダイアログを開く。
   const requestChanges = useMemo<ActionControl>(
     () => ({
@@ -1630,6 +1638,11 @@ function WorkItemDetailView({
                       itemId={item.id}
                       gate={gate}
                       onRedo={() => setRedoOpen(true)}
+                      onRedoFromRequirements={
+                        requirementsRedoTarget === undefined
+                          ? undefined
+                          : () => setRequirementsRedoOpen(true)
+                      }
                     />
                   </HeightReveal>
                 )}
@@ -1662,7 +1675,16 @@ function WorkItemDetailView({
       </Page>
       {/* 開閉の状態はこの画面が持つ。画面を移ると、部品ごと外れて閉じる。 */}
       <EditWorkItemDialog item={item} products={products} dialog={edit} />
-      <GateRedoDialog itemId={item.id} gate={gate} dialog={gateRedoDialog} />
+      <GateRedoDialog
+        itemId={item.id}
+        target={redoTargetOf(gate)}
+        dialog={gateRedoDialog}
+      />
+      <GateRedoDialog
+        itemId={item.id}
+        target={requirementsRedoTarget}
+        dialog={requirementsRedoDialog}
+      />
       <RequestChangesDialog
         itemId={item.id}
         runs={runs}

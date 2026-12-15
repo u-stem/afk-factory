@@ -400,7 +400,7 @@ async function openGateDocument(
 }
 
 // 門の節の「やり直す」を押して、ダイアログを開き、直してほしい点を打つ。
-// 文言は、`src/shared/gate-document-text.ts` の `GATE_DOCUMENT_TEXTS` の `redoLabel` である。
+// 文言は、`src/shared/gate-document-text.ts` の `GATE_DOCUMENT_TEXTS` の `redoLabel` と、`REDO_FROM_REQUIREMENTS_TEXTS` の `label` である。
 async function openGateRedo(
   view: Bun.WebView,
   redoLabel: string,
@@ -614,6 +614,13 @@ export async function performOpener(
         view,
         "要件をやり直す",
         "受け入れ条件は、予定日が決まらない注文のときの表示も含めてほしい。",
+      );
+      return;
+    case "requirements-redo-from-design":
+      await openGateRedo(
+        view,
+        "要件からやり直す",
+        "対象外に、並べ替えは含めないと書いてほしい。",
       );
       return;
     case "design-open":

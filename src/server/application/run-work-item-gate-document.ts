@@ -1,4 +1,5 @@
 import {
+  currentRedosOf,
   findDocument,
   redosOf,
 } from "@/server/application/gate-document-records";
@@ -169,6 +170,11 @@ type DocumentKit<D, F extends string> = {
   readonly document: GateDocument;
   /** 実行ごとの文書を、読む。読み戻せない行は、ないものとして扱う。 */
   readonly find: (deps: RunContext["deps"], runId: string) => D | undefined;
+  /** 流れのいちばん新しい文書を、読む。やり直しの実行は、これを前の文書として書き直す。 */
+  readonly findLatest: (
+    deps: RunContext["deps"],
+    ownerRunId: string,
+  ) => D | undefined;
   /** 書けた文書を、実行ごとに1件記録する。費用と時間は、役割の合計である。 */
   readonly record: (
     deps: RunContext["deps"],
@@ -205,6 +211,7 @@ type DocumentKit<D, F extends string> = {
 const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
   document: "requirements",
   find: (deps, runId) => deps.runRequirements.findByRun(runId),
+  findLatest: (deps, owner) => deps.runRequirements.findLatestOfFlow(owner),
   record: (deps, run, content) =>
     deps.runRequirements.record({ ...content, ...run }),
   prompt: requirementsPrompt,
@@ -224,6 +231,7 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
 const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   document: "design",
   find: (deps, runId) => deps.runDesigns.findByRun(runId),
+  findLatest: (deps, owner) => deps.runDesigns.findLatestOfFlow(owner),
   record: (deps, run, content) =>
     deps.runDesigns.record({ ...content, ...run }),
   prompt: (item, nextNonce, redo, context) =>
@@ -242,16 +250,18 @@ const DESIGN_KIT: DocumentKit<Design, DesignField> = {
 };
 
 // 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。
+// 前の文書は、流れのいちばん新しい文書である。設計の門で頼んだ要件のやり直しは、前の実行が要件を持たないことがあるため。
 // 前の文書が読み戻せなければ、書き直す元がないので、文書の段階の失敗にする。
+// 注文は、今の版の分だけを渡す。前の文書を書き直した後は、古い版に合わせた注文を、新しい版へ持ち越さない(`currentRedosOf`)。
 function redoMaterialOf<D, F extends string>(
   context: RunContext,
   kit: DocumentKit<D, F>,
 ): RedoMaterial<D> | undefined {
-  const { deps, run } = context;
-  const redos = redosOf(deps, kit.document);
-  const redo = redos.findByRun(run.id);
+  const { deps, run, item } = context;
+  const redo = redosOf(deps, kit.document).findByRun(run.id);
   if (redo === undefined) return undefined;
-  const previous = kit.find(deps, redo.previousRunId);
+  const owner = workTreeOwnerId(run);
+  const previous = kit.findLatest(deps, owner);
   if (previous === undefined) {
     throw new RunFailure(
       GATE_DOCUMENTS[kit.document].failureKind,
@@ -259,9 +269,14 @@ function redoMaterialOf<D, F extends string>(
     );
   }
   // この流れで、この実行までに頼んだ注文を、古い順に渡す。最後が、この実行の注文である。
-  const flow = redos.listInFlow(workTreeOwnerId(run));
-  const upTo = flow.findIndex((item) => item.runId === run.id);
-  const notes = flow.slice(0, upTo + 1).map((item) => item.note);
+  const flow = currentRedosOf(
+    deps,
+    patternOfRun(run, item.kind),
+    kit.document,
+    owner,
+  );
+  const upTo = flow.findIndex((entry) => entry.runId === run.id);
+  const notes = flow.slice(0, upTo + 1).map((entry) => entry.note);
   return { previous, notes };
 }
 

@@ -1,4 +1,7 @@
-import { redosOf } from "@/server/application/gate-document-records";
+import {
+  currentRedosOf,
+  findCurrentDesignOfFlow,
+} from "@/server/application/gate-document-records";
 import { gatherFacts } from "@/server/application/input-request-facts";
 import { ExtensionWriteError } from "@/server/application/ports/extension-store";
 import type { RepoConfig } from "@/server/application/ports/repo-config";
@@ -905,7 +908,7 @@ function continuationTask(context: RunContext): string {
 // 実装の頼みに渡す、要件と設計。パターンが通る順に並べる。要件か設計の段階を持つパターンの実行だけが持つ。
 // 自分で書いた文書は、自分の文書を使う。
 // 書かなかった文書は、流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書を使う。入力待ちから続けた実行と、設計のやり直しの実行が引き継ぐ要件である。
-// やり直しの後は、やり直しの文書である。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
+// やり直しの後は、やり直しの文書である。要件を書き直した後は、古い要件に合わせた設計を使わない(`findCurrentDesignOfFlow`)。修正の実行は、頼みを別に作る(`revisionTask`)ので、ここへは来ない。
 function plannedOf(context: RunContext): readonly PlannedDocument[] {
   const { run, item } = context;
   const written = documentsWrittenBy(context);
@@ -924,9 +927,13 @@ function plannedDocument(
   const owner = workTreeOwnerId(run);
   // 人が承認した文書は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
   // 文書をやり直した流れは、人の注文のすべてを、古い順に添える。承認した文書は、その注文を満たすように書かれている。
-  const notes = redosOf(deps, document)
-    .listInFlow(owner)
-    .map((redo) => redo.note);
+  // 前の文書を書き直した後は、古い版に合わせた注文を、今の版へ持ち越さない(`currentRedosOf`)。
+  const notes = currentRedosOf(
+    deps,
+    patternOfRun(run, context.item.kind),
+    document,
+    owner,
+  ).map((redo) => redo.note);
   const withNotes = notes.length === 0 ? {} : { notes };
   const missing = new RunFailure(
     GATE_DOCUMENTS[document].failureKind,
@@ -947,7 +954,7 @@ function plannedDocument(
     design: () => {
       const found = written
         ? deps.runDesigns.findByRun(run.id)
-        : deps.runDesigns.findLatestOfFlow(owner);
+        : findCurrentDesignOfFlow(deps, owner);
       if (found === undefined) throw missing;
       return designPlan({
         ...found,

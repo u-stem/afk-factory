@@ -1,7 +1,22 @@
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import type { Run } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
-import { byDocument, type GateDocument } from "@/server/domain/gate-document";
+import {
+  documentsFrom,
+  documentsOf,
+  type FlowPattern,
+} from "@/server/domain/flow-pattern";
+import {
+  byDocument,
+  documentApproved,
+  GATE_DOCUMENTS,
+  type GateDocument,
+  type GateRedo,
+  mayRedo,
+  redosSince,
+} from "@/server/domain/gate-document";
+import { workTreeOwnerId } from "@/server/domain/run";
 
 /**
  * 実行の文書(要件か設計)を読む。
@@ -47,4 +62,160 @@ export function redosOf<R extends Partial<GateRedoRepository>>(
     requirements: () => deps.requirementsRedos,
     design: () => deps.designRedos,
   });
+}
+
+/**
+ * 流れの、いちばん新しい文書の指紋と承認を読む。
+ *
+ * 要件と設計は、型の違う別の表に持つ。呼び出しは、文書の名前から読む。
+ * 流れは、同じ作業のフォルダを使う実行の連なりである。
+ *
+ * @param deps 要件と設計の保存先。
+ * @param document 文書の名前。
+ * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+ * @returns 文書の指紋と、承認の指紋(`RunDesign` と `RunRequirements` の一部)と、記録した時刻。なければ undefined。
+ */
+export function findLatestDocument(
+  deps: {
+    readonly runDesigns: Pick<RunDesignRepository, "findLatestOfFlow">;
+    readonly runRequirements: Pick<
+      RunRequirementsRepository,
+      "findLatestOfFlow"
+    >;
+  },
+  document: GateDocument,
+  ownerRunId: string,
+):
+  | {
+      readonly digest: string;
+      readonly createdAt: Date;
+      readonly approvedAt: Date | null;
+      readonly approvedDigest: string | null;
+    }
+  | undefined {
+  return byDocument(document, {
+    requirements: () => deps.runRequirements.findLatestOfFlow(ownerRunId),
+    design: () => deps.runDesigns.findLatestOfFlow(ownerRunId),
+  });
+}
+
+/**
+ * 流れの、今の要件に合わせて書いた設計を返す。
+ *
+ * 流れのいちばん新しい設計が、いちばん新しい要件より古ければ、要件が書き直される前の設計である。
+ * 古い要件に合わせた設計に、黙って従わないよう、ないものとして扱う。要件を書き直した実行が、設計を書き直すまでの間と、書く前に失敗したときが、これに当たる。
+ * 要件の段階を通らないパターンには、要件がないので、いちばん新しい設計をそのまま返す。
+ *
+ * @param deps 要件と設計の保存先。
+ * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+ */
+export function findCurrentDesignOfFlow(
+  deps: {
+    readonly runDesigns: Pick<RunDesignRepository, "findLatestOfFlow">;
+    readonly runRequirements: Pick<
+      RunRequirementsRepository,
+      "findLatestOfFlow"
+    >;
+  },
+  ownerRunId: string,
+): ReturnType<RunDesignRepository["findLatestOfFlow"]> {
+  const design = deps.runDesigns.findLatestOfFlow(ownerRunId);
+  const requirements = deps.runRequirements.findLatestOfFlow(ownerRunId);
+  return design !== undefined &&
+    requirements !== undefined &&
+    requirements.createdAt > design.createdAt
+    ? undefined
+    : design;
+}
+
+/**
+ * 流れで、文書のやり直しのうち、今の版の分を返す。古い順である。
+ *
+ * パターンで直前にある文書を書き直した後は、その新しい版の後に頼んだ分だけを返す(`redosSince`)。
+ * 古い要件に合わせた設計のやり直しが、新しい要件に合わせた設計の上限(`mayRedo`)も、注文の引き継ぎも、食わないため。
+ *
+ * @param deps 要件と設計の保存先と、やり直しの保存先。
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param document 読む文書。
+ * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
+ */
+export function currentRedosOf(
+  deps: {
+    readonly runDesigns: Pick<RunDesignRepository, "findLatestOfFlow">;
+    readonly runRequirements: Pick<
+      RunRequirementsRepository,
+      "findLatestOfFlow"
+    >;
+    readonly designRedos: Pick<GateRedoRepository, "listInFlow">;
+    readonly requirementsRedos: Pick<GateRedoRepository, "listInFlow">;
+  },
+  pattern: FlowPattern,
+  document: GateDocument,
+  ownerRunId: string,
+): readonly GateRedo[] {
+  const documents = documentsOf(pattern);
+  // 直前の文書の、いちばん新しい版を記録した時刻。直前の文書を書き直せば、その後の文書も書き直されるため、直前の文書だけを見る。
+  const previous = documents[documents.indexOf(document) - 1];
+  const since =
+    previous === undefined
+      ? undefined
+      : findLatestDocument(deps, previous, ownerRunId)?.createdAt;
+  return redosSince(redosOf(deps, document).listInFlow(ownerRunId), since);
+}
+
+/**
+ * 止めた実行から、文書のやり直しを頼める門を決める。
+ *
+ * 頼みを受ける側(`createRedoGateDocument`)と、画面に操作を出す側(`createListRuns`)が、同じ関数で決める。
+ * 止まっているのは、その文書の門か、パターンでその後の文書の門であること。その文書の門では、実行の文書を、人がまだ承認していないこと。
+ * 後の文書の門では、流れのいちばん新しい文書を、人が承認してあること。
+ * どちらでも、「再開」を押していないことと、この流れで頼めるやり直しの上限に達していないことが要る(`currentRedosOf`)。
+ * 作業項目が止まっているか、着手のコミットがあるかは、頼みを受ける側が確かめる。
+ *
+ * @param deps 要件と設計の保存先と、やり直しの保存先。
+ * @param run 止めた実行。
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param document やり直す文書。
+ * @returns 止まっている門の理由と、人に見せた文書の指紋。やり直せなければ undefined。
+ */
+export function redoableGateOf(
+  deps: Parameters<typeof currentRedosOf>[0] &
+    Parameters<typeof findDocument>[0],
+  run: Pick<
+    Run,
+    | "id"
+    | "result"
+    | "pauseReason"
+    | "resumeRequestedAt"
+    | "originRunId"
+    | "continuesRunId"
+  >,
+  pattern: FlowPattern,
+  document: GateDocument,
+):
+  | {
+      readonly pauseReason: (typeof GATE_DOCUMENTS)[GateDocument]["reviewReason"];
+      readonly digest: string;
+    }
+  | undefined {
+  if (run.result !== "paused" || run.resumeRequestedAt !== null) {
+    return undefined;
+  }
+  const pauseReason = documentsFrom(pattern, document)
+    .map((name) => GATE_DOCUMENTS[name].reviewReason)
+    .find((reason) => reason === run.pauseReason);
+  if (pauseReason === undefined) return undefined;
+  const owner = workTreeOwnerId(run);
+  const atOwnGate = pauseReason === GATE_DOCUMENTS[document].reviewReason;
+  const recorded = atOwnGate
+    ? findDocument(deps, document, run.id)
+    : findLatestDocument(deps, document, owner);
+  if (
+    recorded === undefined ||
+    documentApproved(recorded) === atOwnGate ||
+    !mayRedo(currentRedosOf(deps, pattern, document, owner).length)
+  ) {
+    return undefined;
+  }
+  return { pauseReason, digest: recorded.digest };
 }

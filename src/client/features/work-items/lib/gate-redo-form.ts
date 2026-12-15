@@ -1,4 +1,5 @@
 import type { RedoGateResult } from "@/client/features/work-items/api/work-items-api";
+import type { RedoTarget } from "@/client/features/work-items/lib/gate-review";
 import {
   connectionFailureMessage,
   type FormErrors as SharedFormErrors,
@@ -8,7 +9,7 @@ import {
 import { describeFieldError } from "@/shared/field-error-text";
 import {
   GATE_DOCUMENT_TEXTS,
-  type GateDocument,
+  REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
 
 /** やり直しのダイアログで、エラーを結ぶ欄の名前。欄は、注文だけである。 */
@@ -37,15 +38,17 @@ export function isBlankRedoNote(note: string): boolean {
  *
  * 注文が決まりに合わなければ、欄の下に出す。今の文書ではやり直せなかったことと、通信やサーバーの失敗は、送る操作の近くに出す。
  *
- * @param document やり直す文書。
+ * 設計の確認から要件をやり直したときは、設計も書き直すので、足りない上限の文も、それに合わせる。
+ *
+ * @param target やり直しの対象。
  * @param failure やり直しを頼んだ結果のうち、失敗のもの。
  * @returns ダイアログに出すエラー。
  */
 export function redoFailureErrors(
-  document: GateDocument,
+  target: Pick<RedoTarget, "document" | "gate">,
   failure: Exclude<RedoGateResult, { readonly ok: true }>,
 ): RedoFormErrors {
-  const texts = GATE_DOCUMENT_TEXTS[document];
+  const texts = GATE_DOCUMENT_TEXTS[target.document];
   switch (failure.reason) {
     case "invalid":
       return groupFieldErrors(failure.errors, FIELD_ORDER, describeFieldError);
@@ -54,7 +57,13 @@ export function redoFailureErrors(
     case "worktree_missing":
       return { ...NO_ERRORS, form: texts.redoWorktreeMissing };
     case "unaffordable":
-      return { ...NO_ERRORS, form: texts.redoUnaffordable };
+      return {
+        ...NO_ERRORS,
+        form:
+          target.gate === target.document
+            ? texts.redoUnaffordable
+            : REDO_FROM_REQUIREMENTS_TEXTS.unaffordable,
+      };
     case "not_found":
       return { ...NO_ERRORS, form: REDO_NOT_FOUND_MESSAGE };
     case "network":

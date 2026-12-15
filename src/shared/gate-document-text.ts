@@ -122,6 +122,22 @@ export const GATE_REDO_NOTE_LABEL = "直してほしい点";
 export const GATE_REDO_SUBMIT_LABEL = "やり直す";
 export const GATE_REDO_PENDING_TEXT = "やり直し中";
 
+/**
+ * 設計の確認から、要件をやり直す操作の言葉。
+ *
+ * 要件を書き直すと、承認した後に、設計も書き直す。直す前の設計は、使わない。
+ * - `label`: 「設計の確認」の節の、操作の文字。ダイアログの題は、要件のやり直しの名前(`GATE_DOCUMENT_TEXTS.requirements.redoLabel`)を使う
+ * - `description`: ダイアログの説明。設計も書き直すことを伝える
+ * - `unaffordable`: 設定の金額か時間の上限が、要件と設計を書き直すのに足りないときの、エラーの文
+ */
+export const REDO_FROM_REQUIREMENTS_TEXTS = {
+  label: "要件からやり直す",
+  description:
+    "直してほしい点を書くと、その点を踏まえて要件を書き直します。要件を承認した後に、設計も書き直します。",
+  unaffordable:
+    "設定の金額か時間の上限が低く、要件と設計を書き直せません。この設計で進めるか、上限を上げてください。",
+} as const;
+
 /** 要件の節の見出し。画面の開いた中身と、`afkctl show` が、同じ言葉を使う。 */
 export const REQUIREMENTS_SECTION_LABELS = {
   summary: "要約",

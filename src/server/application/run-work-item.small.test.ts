@@ -6126,6 +6126,171 @@ describe("createRunWorkItem", () => {
       });
     });
 
+    describe("a run that redoes the requirements after the design was redone", () => {
+      // 前の実行 `run-2` は、設計だけを書き直した実行で、要件を持たない。要件は、流れの最初の実行 `run-0` のものである。
+      // 人が、`run-2` の設計の門で、要件のやり直しを頼んだ。この実行 `run-1` が、要件と設計を書き直す。
+      const OF_FLOW: RunRequirements = {
+        ...APPROVED_REQUIREMENTS,
+        runId: "run-0",
+      };
+      const REDO: GateRedo = {
+        runId: "run-1",
+        previousRunId: "run-2",
+        note: "Name the file docs/how-to-use.md.",
+        createdAt: NOW,
+      };
+      const REDOING = {
+        run: { ...DEFINING, continuesRunId: "run-0" },
+        pattern: BOTH,
+        requirements: [OF_FLOW],
+        requirementsRedos: [REDO],
+        flows: { "run-0": "run-0", "run-1": "run-0", "run-2": "run-0" },
+        outcomes: REQUIREMENTS_OUTCOMES,
+      } satisfies Options;
+
+      test("writes the requirements again from the newest requirements of the flow", async () => {
+        const world = setUp(REDOING);
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          requirementsPrompt(ITEM, () => NONCE, {
+            previous: OF_FLOW,
+            notes: ["Name the file docs/how-to-use.md."],
+          }),
+        );
+      });
+    });
+
+    describe("a continuation run after the requirements were redone", () => {
+      // 要件のやり直しの実行 `run-2` が、新しい要件を書いた後、設計を書く前に失敗した。人の答えで、この実行 `run-1` が続ける。
+      // 流れの設計 `run-0` は、古い要件に合わせて書かれたものである。
+      const EARLIER = new Date(NOW.getTime() - 60_000);
+      const OLD_REQUIREMENTS: RunRequirements = {
+        ...APPROVED_REQUIREMENTS,
+        runId: "run-0",
+        createdAt: EARLIER,
+      };
+      const NEW_REQUIREMENTS: RunRequirements = {
+        ...APPROVED_REQUIREMENTS,
+        runId: "run-2",
+        summary: "Search the posts by title and tag",
+        createdAt: NOW,
+      };
+      const OLD_DESIGN: RunDesign = {
+        ...APPROVED_DESIGN,
+        runId: "run-0",
+        createdAt: EARLIER,
+      };
+      const CONTINUING = {
+        run: {
+          ...RUN,
+          attempt: 3,
+          startSha: SHA,
+          defaultBranch: "main",
+          continuesRunId: "run-0",
+        },
+        stop: {
+          id: "input-1",
+          workItemId: "item-1",
+          runId: "run-2",
+          failureKind: "checks_failed",
+          facts: null,
+          factsUnreadable: false,
+          agentMessage: null,
+          agentMessageTruncated: false,
+          askedAt: NOW,
+          note: null,
+          answeredAt: NOW,
+          continuationRunId: "run-1",
+          closedAt: null,
+        },
+        stoppedRun: {
+          ...RUN,
+          id: "run-2",
+          result: "failed",
+          failureKind: "checks_failed",
+          failureDetail: "check test failed:\n1 fail",
+        },
+        pattern: BOTH,
+        flows: { "run-0": "run-0", "run-1": "run-0", "run-2": "run-0" },
+        requirements: [OLD_REQUIREMENTS, NEW_REQUIREMENTS],
+      } satisfies Options;
+
+      test("does not hand the design written for the old requirements to the implementation", async () => {
+        const world = setUp({ ...CONTINUING, designs: [OLD_DESIGN] });
+
+        await world.start();
+
+        expect(world.latest().failureKind).toBe("no_design");
+      });
+
+      test("hands the design to the implementation when it was written after the newest requirements", async () => {
+        const world = setUp({
+          ...CONTINUING,
+          designs: [{ ...OLD_DESIGN, createdAt: NOW }],
+        });
+
+        await world.start();
+
+        expect(world.latest().failureKind).not.toBe("no_design");
+      });
+    });
+
+    describe("the notes for the design after the requirements were redone", () => {
+      const NOTE = (createdAt: Date): GateRedo => ({
+        runId: "run-1",
+        previousRunId: "run-0",
+        note: "Name the file docs/usage.md.",
+        createdAt,
+      });
+      const IMPLEMENTING = (notes?: readonly string[]) =>
+        implementPrompt(ITEM, () => NONCE, [
+          requirementsPlan({ ...REQUIREMENTS, approved: true }),
+          designPlan({
+            ...DESIGN,
+            approved: true,
+            ...(notes === undefined ? {} : { notes }),
+          }),
+        ]);
+
+      test("leaves out the note that was asked for the old requirements", async () => {
+        const world = setUp({
+          ...AFTER_BOTH,
+          designRedos: [NOTE(new Date(NOW.getTime() - 60_000))],
+        });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(IMPLEMENTING());
+      });
+
+      test("keeps the note that was asked for the newest requirements", async () => {
+        const world = setUp({ ...AFTER_BOTH, designRedos: [NOTE(NOW)] });
+
+        await world.start();
+
+        expect(world.requests[0]?.prompt).toBe(
+          IMPLEMENTING(["Name the file docs/usage.md."]),
+        );
+      });
+    });
+
+    describe("the record of the pull request after the requirements were redone", () => {
+      const EARLIER = new Date(NOW.getTime() - 60_000);
+
+      test("does not say that a person approved the design written for the old requirements", async () => {
+        const world = setUp({
+          ...AFTER_BOTH,
+          designs: [{ ...APPROVED_DESIGN, createdAt: EARLIER }],
+        });
+
+        await world.start();
+
+        expect(world.created[0]?.body).not.toContain("設計:");
+      });
+    });
+
     describe("a run that redoes the design", () => {
       // 前の実行 `run-0` が、要件と設計を書いた。要件は人が承認し、設計は書き直させた。この実行 `run-1` が、設計だけを書き直す。
       const REQUIREMENTS_OF_FLOW: RunRequirements = {

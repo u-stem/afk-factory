@@ -85,6 +85,7 @@ const RUN: ListedRun = {
   requirementsRedo: null,
   requirementsRedone: false,
   requirementsRedoable: false,
+  requirementsRedoDigestAtDesign: null,
   designRedo: null,
   designRedone: false,
   designRedoable: false,
@@ -350,6 +351,8 @@ const CASES: readonly Case[] = [
         "The note that the user gave to redo the requirements; written by a person, and the MCP entry has no operation to redo requirements (docs/development/entries.md).",
       requirementsRedone:
         "Whether the user asked to redo the requirements of the run; it goes with the note, which the MCP entry does not carry (docs/development/entries.md).",
+      requirementsRedoDigestAtDesign:
+        "The digest that the screen sends to redo the requirements at the gate of the design; the MCP entry has no operation to redo requirements (docs/development/entries.md).",
       designRedo:
         "The note that the user gave to redo a design; written by a person, and the MCP entry has no operation to redo a design (docs/development/entries.md).",
       designRedone:

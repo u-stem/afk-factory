@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   defaultPatternOf,
+  documentsFrom,
   documentsOf,
   FLOW_PATTERN_NAMES,
   FLOW_PATTERNS,
@@ -225,6 +226,19 @@ describe("documentsOf", () => {
     ["setup", []],
   ])("gives the pattern %s the documents %p", (pattern, documents) => {
     expect(documentsOf(pattern)).toEqual(documents);
+  });
+});
+
+describe("documentsFrom", () => {
+  test.each<[FlowPattern, GateDocument, readonly GateDocument[]]>([
+    ["requirements_design_first", "requirements", ["requirements", "design"]],
+    ["requirements_design_first", "design", ["design"]],
+    ["requirements_first", "requirements", ["requirements"]],
+    ["requirements_first", "design", []],
+    ["design_first", "requirements", []],
+    ["implementation", "design", []],
+  ])("gives %s from %s the documents %p", (pattern, document, documents) => {
+    expect(documentsFrom(pattern, document)).toEqual(documents);
   });
 });
 

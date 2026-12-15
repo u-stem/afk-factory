@@ -1,7 +1,4 @@
-import {
-  findDocument,
-  redosOf,
-} from "@/server/application/gate-document-records";
+import { redoableGateOf } from "@/server/application/gate-document-records";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
@@ -16,19 +13,23 @@ import type { RunRequirementsRepository } from "@/server/application/ports/run-r
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import { MS_PER_MINUTE } from "@/server/application/run-work-item-context";
-import { documentsOf, patternOfRun } from "@/server/domain/flow-pattern";
 import {
-  documentApproved,
+  documentsFrom,
+  type FlowPattern,
+  patternOfRun,
+} from "@/server/domain/flow-pattern";
+import {
   documentCap,
   GATE_DOCUMENTS,
   type GateDocument,
   limitsWhileWriting,
-  mayRedo,
   validateRedoNote,
 } from "@/server/domain/gate-document";
 import { workTreeOwnerId } from "@/server/domain/run";
 import type { FieldError } from "@/server/domain/validation";
-import type { WorkItemKind } from "@/server/domain/work-item";
+
+// 文書の門で止めた一時停止の理由。
+type GateReviewReason = (typeof GATE_DOCUMENTS)[GateDocument]["reviewReason"];
 
 export type RedoGateDocument = (
   document: GateDocument,
@@ -61,8 +62,11 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
  * 文書は、引数で選ぶ(`GateDocument`)。やり直しの決まりは、要件と設計で同じである。
  * 注文は前後の空白を除き、空か上限を超えたら `invalid` にする(`validateRedoNote`)。
  * 画面が見せた文書の指紋(`digest`)が、今の文書の指紋と違えば `conflict` にする。見ていない文書について、やり直させないため。
- * 作業項目が一時停止でないか、実行が文書の門の理由(`requirements_review`、`design_review`)の一時停止でないか、文書の記録がないか、人がもう承認しているか、
- * 「再開」を押してあるか、この流れで頼めるやり直しの上限(`GATE_REDO_LIMITS`)に達しているか、作業のフォルダがなければ `conflict` にする。
+ * 止まっているのは、その文書の門か、パターンでその後の文書の門である。要件のやり直しは、設計の門でも頼める。
+ * その文書の門では、実行の文書を、人がまだ承認していないこと。後の文書の門では、流れのいちばん新しい文書を、人が承認してあること。
+ * 作業項目が一時停止でないか、実行が止まる理由の一時停止でないか、文書の記録がないか、「再開」を押してあるか、
+ * この流れで頼めるやり直しの上限(`GATE_REDO_LIMITS`)に達しているか、作業のフォルダがなければ `conflict` にする。
+ * 上限は、前の文書を書き直した後は、その新しい版の後に頼んだ分だけを数える(`currentRedosOf`)。
  * 作業のフォルダがないときは `worktree_missing` にする。やり直しの実行が、同じ名前の失敗になるため。
  * 今の設定の金額か時間の上限が、文書の予備に足りないときは `unaffordable` にする(入口が、文書ごとの理由の名前にする)。新しい実行が、文書を始められずに失敗になるため。
  * 新しい実行は、パターンでその後の文書も書くので、その後の文書の予備も合わせて確かめる(`limitsWhileWriting`)。
@@ -78,10 +82,16 @@ const UNAFFORDABLE = { ok: false, reason: "unaffordable" } as const;
 export function createRedoGateDocument(deps: {
   readonly workItems: Pick<WorkItemRepository, "findById" | "redoGate">;
   readonly runs: Pick<RunRepository, "findById" | "countByWorkItem">;
-  readonly runDesigns: Pick<RunDesignRepository, "findByRun">;
-  readonly runRequirements: Pick<RunRequirementsRepository, "findByRun">;
-  readonly designRedos: Pick<GateRedoRepository, "countInFlow">;
-  readonly requirementsRedos: Pick<GateRedoRepository, "countInFlow">;
+  readonly runDesigns: Pick<
+    RunDesignRepository,
+    "findByRun" | "findLatestOfFlow"
+  >;
+  readonly runRequirements: Pick<
+    RunRequirementsRepository,
+    "findByRun" | "findLatestOfFlow"
+  >;
+  readonly designRedos: Pick<GateRedoRepository, "listInFlow">;
+  readonly requirementsRedos: Pick<GateRedoRepository, "listInFlow">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly git: Pick<GitWorkspace, "hasWorktree">;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
@@ -100,33 +110,33 @@ export function createRedoGateDocument(deps: {
     | {
         readonly ok: true;
         readonly run: Run;
-        readonly kind: WorkItemKind;
         readonly startSha: string;
+        readonly pattern: FlowPattern;
+        readonly pauseReason: GateReviewReason;
       }
     | { readonly ok: false; readonly reason: "not_found" | "conflict" } {
     const item = deps.workItems.findById(workItemId);
     if (item === undefined) return NOT_FOUND;
     const run = deps.runs.findById(runId);
     if (run === undefined || run.workItemId !== workItemId) return NOT_FOUND;
+    // 止まっているのが、その文書の門か、パターンでその後の文書の門で、人が見た文書(`digest`)のやり直しだけを受ける。
+    const pattern = patternOfRun(run, item.kind);
+    const gate = redoableGateOf(deps, run, pattern, document);
     if (
       item.status !== "paused" ||
-      run.result !== "paused" ||
-      run.pauseReason !== GATE_DOCUMENTS[document].reviewReason ||
-      run.resumeRequestedAt !== null ||
-      run.startSha === null
+      run.startSha === null ||
+      gate === undefined ||
+      gate.digest !== digest
     ) {
       return CONFLICT;
     }
-    const recorded = findDocument(deps, document, runId);
-    if (
-      recorded === undefined ||
-      recorded.digest !== digest ||
-      documentApproved(recorded) ||
-      !mayRedo(redosOf(deps, document).countInFlow(workTreeOwnerId(run)))
-    ) {
-      return CONFLICT;
-    }
-    return { ok: true, run, kind: item.kind, startSha: run.startSha };
+    return {
+      ok: true,
+      run,
+      startSha: run.startSha,
+      pattern,
+      pauseReason: gate.pauseReason,
+    };
   }
 
   return async (document, workItemId, runId, input) => {
@@ -137,8 +147,7 @@ export function createRedoGateDocument(deps: {
     // 新しい実行は、費用と時間を0から数える。今の設定が、文書の上限と予備を払えなければ、前の実行に触れずに断る。
     // 払えないまま書くと、新しい実行が失敗にして、承認できる文書と注文が、項目の失敗の中に消えるため。
     // やり直しの実行は、やり直す文書と、パターンでその後の文書を書く(`documentsWrittenBy`)ので、その後の文書の予備も払えるかを見る。
-    const documents = documentsOf(patternOfRun(first.run, first.kind));
-    const after = documents.slice(documents.indexOf(document) + 1);
+    const [, ...after] = documentsFrom(first.pattern, document);
     const settings = deps.settings.get();
     const cap = documentCap(limitsWhileWriting(document, after), {
       spent: { costUsd: 0, activeMs: 0 },
@@ -154,12 +163,13 @@ export function createRedoGateDocument(deps: {
     // 読み直しから書くまでは await を挟まない。bun:sqlite は同期で、書くのはこのサーバーだけなので、確かめと書き込みが一続きになる。
     const again = redoable(document, workItemId, runId, input.digest);
     if (!again.ok) return CONFLICT;
-    const { run, startSha } = again;
+    const { run, startSha, pattern, pauseReason } = again;
     const now = deps.clock.now();
     const redoRunId = deps.ids.generate();
     const written = deps.workItems.redoGate({
       document,
       previousRunId: run.id,
+      pauseReason,
       run: {
         id: redoRunId,
         workItemId,
@@ -170,8 +180,8 @@ export function createRedoGateDocument(deps: {
         startedAt: now,
         extensionRepository: run.extensionRepository,
         extensionSha: run.extensionSha,
-        // 連なりの最初の実行のパターンを引き継ぐ。止めた実行がやり直しの実行でも、最初の実行の値を写してあるので同じである。
-        pattern: run.pattern ?? null,
+        // 止めた実行のパターンを引き継ぐ。文書の門で止まる実行は、パターンを持って始めている。
+        pattern,
         continuesRunId: workTreeOwnerId(run),
         startSha,
         defaultBranch: run.defaultBranch,

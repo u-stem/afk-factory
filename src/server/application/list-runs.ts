@@ -3,6 +3,7 @@ import type {
   FindingFixView,
 } from "@/server/application/finding-fix-progress";
 import type { FixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { redoableGateOf } from "@/server/application/gate-document-records";
 import type { ChangeRequestRepository } from "@/server/application/ports/change-request-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -39,13 +40,8 @@ import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
 } from "@/server/domain/finding-fix-rereview";
-import {
-  documentApproved,
-  GATE_DOCUMENTS,
-  type GateDocument,
-  type GateRedo,
-  mayRedo,
-} from "@/server/domain/gate-document";
+import { patternOfRun } from "@/server/domain/flow-pattern";
+import { GATE_DOCUMENTS, type GateRedo } from "@/server/domain/gate-document";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
@@ -54,7 +50,6 @@ import {
   REVIEW_DRAFT_WATCH_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
-import { workTreeOwnerId } from "@/server/domain/run";
 
 /**
  * 状況のタブに並べる実行。
@@ -128,6 +123,12 @@ export type ListedRun = Run & {
   readonly requirementsRedone: boolean;
   /** 人が、要件の確認で、もう1回やり直しを頼めるか。要件の門で止めた実行だけが持つ。上限(`GATE_REDO_LIMITS`)に達していれば false。 */
   readonly requirementsRedoable: boolean;
+  /**
+   * 人が、設計の確認で、要件のやり直しを頼めるときの、承認した要件の指紋。頼めなければ null。
+   * パターンで要件が設計の前にあり、設計の門で止めた実行だけが持つ。流れのいちばん新しい要件の指紋で、その実行が書いた要件とは限らない。
+   * 要件のやり直しの上限に達しているときも null。
+   */
+  readonly requirementsRedoDigestAtDesign: string | null;
   /** 設計の段階の設計。設計の段階を通らない実行と、設計を記録していない実行は null。 */
   readonly design: RunDesign | null;
   /** 設計のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
@@ -150,43 +151,18 @@ function listedFixRereview(
     : state;
 }
 
-// 文書の確認で、人がもう1回やり直しを頼めるか。頼みを受ける側(`createRedoGateDocument`)と、同じ条件で決める。
-// 文書の門で止めた一時停止で、文書を持ち、人がまだ承認せず、「再開」も押していなくて、流れのやり直しが上限に達していないこと。
-function redoableOf(
-  document: GateDocument,
-  run: Run,
-  recorded:
-    | { readonly digest: string; readonly approvedDigest: string | null }
-    | undefined,
-  redoneInFlow: (ownerRunId: string) => number,
-): boolean {
-  return (
-    run.result === "paused" &&
-    run.pauseReason === GATE_DOCUMENTS[document].reviewReason &&
-    run.resumeRequestedAt === null &&
-    recorded !== undefined &&
-    !documentApproved(recorded) &&
-    mayRedo(redoneInFlow(workTreeOwnerId(run)))
-  );
-}
-
-// 1つの文書(要件か設計)の、実行ごとの見え方。文書と、やり直しの注文と、やり直された印と、やり直せるかである。
-function gateViewOf<
-  D extends { readonly digest: string; readonly approvedDigest: string | null },
->(
-  document: GateDocument,
+// 1つの文書(要件か設計)の、実行ごとの見え方。文書と、やり直しの注文と、やり直された印である。
+function gateViewOf<D>(
   run: Run,
   documents: ReadonlyMap<string, D>,
   redos: ReadonlyMap<string, GateRedo>,
   redoneRunIds: ReadonlySet<string>,
-  redoneInFlow: (ownerRunId: string) => number,
 ) {
   const redo = redos.get(run.id);
   return {
     document: documents.get(run.id) ?? null,
     redo: redo === undefined ? null : { note: redo.note },
     redone: redoneRunIds.has(run.id),
-    redoable: redoableOf(document, run, documents.get(run.id), redoneInFlow),
   };
 }
 
@@ -208,6 +184,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
+ * 設計の門で止めた実行には、要件のやり直しを頼めるときの、承認した要件の指紋(`requirementsRedoDigestAtDesign`)も添える。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
  * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
@@ -229,15 +206,21 @@ export function createListRuns(deps: {
   >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
-  readonly runRequirements: Pick<RunRequirementsRepository, "listByWorkItem">;
+  readonly runRequirements: Pick<
+    RunRequirementsRepository,
+    "listByWorkItem" | "findByRun" | "findLatestOfFlow"
+  >;
   readonly requirementsRedos: Pick<
     GateRedoRepository,
-    "listByWorkItem" | "countInFlow"
+    "listByWorkItem" | "listInFlow"
   >;
-  readonly runDesigns: Pick<RunDesignRepository, "listByWorkItem">;
+  readonly runDesigns: Pick<
+    RunDesignRepository,
+    "listByWorkItem" | "findByRun" | "findLatestOfFlow"
+  >;
   readonly designRedos: Pick<
     GateRedoRepository,
-    "listByWorkItem" | "countInFlow"
+    "listByWorkItem" | "listInFlow"
   >;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
@@ -296,21 +279,21 @@ export function createListRuns(deps: {
       const continued = continuedFrom.get(run.id);
       const reviewed = reviewPosts.get(run.id);
       const requirementsGate = gateViewOf(
-        "requirements",
         run,
         requirements,
         requirementsRedos,
         requirementsRedone,
-        (owner) => deps.requirementsRedos.countInFlow(owner),
       );
-      const designGate = gateViewOf(
-        "design",
+      const designGate = gateViewOf(run, designs, designRedos, designRedone);
+      // やり直しを頼める門は、頼みを受ける側(`createRedoGateDocument`)と、同じ関数で決める。
+      const pattern = patternOfRun(run, item.kind);
+      const requirementsRedoGate = redoableGateOf(
+        deps,
         run,
-        designs,
-        designRedos,
-        designRedone,
-        (owner) => deps.designRedos.countInFlow(owner),
+        pattern,
+        "requirements",
       );
+      const designRedoGate = redoableGateOf(deps, run, pattern, "design");
       return {
         ...run,
         prClosed: closed.has(run.id),
@@ -337,11 +320,18 @@ export function createListRuns(deps: {
         requirements: requirementsGate.document,
         requirementsRedo: requirementsGate.redo,
         requirementsRedone: requirementsGate.redone,
-        requirementsRedoable: requirementsGate.redoable,
+        requirementsRedoable:
+          requirementsRedoGate?.pauseReason ===
+          GATE_DOCUMENTS.requirements.reviewReason,
+        requirementsRedoDigestAtDesign:
+          requirementsRedoGate?.pauseReason ===
+          GATE_DOCUMENTS.design.reviewReason
+            ? requirementsRedoGate.digest
+            : null,
         design: designGate.document,
         designRedo: designGate.redo,
         designRedone: designGate.redone,
-        designRedoable: designGate.redoable,
+        designRedoable: designRedoGate !== undefined,
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)
