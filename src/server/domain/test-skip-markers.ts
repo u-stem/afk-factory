@@ -74,3 +74,18 @@ export function addsSkipMarker(before: string | null, after: string): boolean {
     return hasSkipMarker(line);
   });
 }
+
+// bun test、Vitest、Jest が読む、JavaScript と TypeScript のファイルの拡張子。
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
+
+/**
+ * パスが、飛ばす書き方を探す対象のファイルか答える。
+ *
+ * 見るのは、bun test、Vitest、Jest の書き方なので、JavaScript と TypeScript のファイルだけである。
+ * スナップショット(`a.test.ts.snap`)や Markdown は、テストのファイルの形でも読まない。
+ *
+ * @param path リポジトリ直下からのパス。
+ */
+export function canHoldSkipMarker(path: string): boolean {
+  return SCRIPT_FILE.test(path);
+}

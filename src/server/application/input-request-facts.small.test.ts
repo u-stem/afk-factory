@@ -363,6 +363,7 @@ describe("gatherFacts", () => {
   test("flags a test file that lost a line", async () => {
     const { gather } = setUp({
       diff: [entry("src/a.test.ts", { deleted: 1 })],
+      blobs: { ["2".repeat(40)]: 'test("a", () => {});\n' },
     });
 
     expect((await gather()).reviewFlags).toEqual([
@@ -376,6 +377,7 @@ describe("gatherFacts", () => {
   test("does not flag a test file that only gained lines", async () => {
     const { gather } = setUp({
       diff: [entry("src/a.test.ts", { deleted: 0 })],
+      blobs: { ["2".repeat(40)]: 'test("a", () => {});\n' },
     });
 
     expect((await gather()).reviewFlags).toEqual([]);
@@ -389,6 +391,19 @@ describe("gatherFacts", () => {
 
     expect((await gather()).reviewFlags?.map((flag) => flag.reason)).toEqual([
       "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+    ]);
+  });
+
+  test("flags a test file that could not be read", async () => {
+    const { gather } = setUp({
+      diff: [entry("src/a.test.ts", { status: "A", oldOid: null })],
+    });
+
+    expect((await gather()).reviewFlags).toEqual([
+      {
+        reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
+        paths: ["src/a.test.ts"],
+      },
     ]);
   });
 

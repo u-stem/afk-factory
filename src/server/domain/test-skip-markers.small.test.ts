@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   addsSkipMarker,
+  canHoldSkipMarker,
   hasSkipMarker,
 } from "@/server/domain/test-skip-markers";
 
@@ -122,5 +123,33 @@ describe("addsSkipMarker", () => {
     const after = 'test("a", () => {});\r\ntest.todo("b");\r\n';
 
     expect(addsSkipMarker(before, after)).toBe(true);
+  });
+});
+
+describe("canHoldSkipMarker", () => {
+  test.each([
+    "src/a.test.ts",
+    "src/a.test.tsx",
+    "src/a.spec.js",
+    "src/a.test.jsx",
+    "src/a.test.mjs",
+    "src/a.test.cjs",
+    "src/a.test.mts",
+    "src/a.test.cts",
+    "src/__tests__/a.ts",
+  ])("is true for %s", (path) => {
+    expect(canHoldSkipMarker(path)).toBe(true);
+  });
+
+  test.each([
+    "src/a.test.ts.snap",
+    "src/__tests__/a.md",
+    "src/a.test.py",
+    "src/a.test.json",
+    "src/a.test.tsx.map",
+    "src/a.test.d.ts.snap",
+    "src/ts",
+  ])("is false for %s", (path) => {
+    expect(canHoldSkipMarker(path)).toBe(false);
   });
 });

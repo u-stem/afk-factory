@@ -5,11 +5,11 @@ import {
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { Run } from "@/server/application/ports/run-repository";
-import { readSkippedTestPaths } from "@/server/application/read-skipped-tests";
 import type { RunWorkItemDeps } from "@/server/application/run-work-item-context";
 import type { Workspace } from "@/server/application/run-work-item-flow";
 import { ciFilePaths } from "@/server/application/run-work-item-publish";
 import { MAX_FIXES } from "@/server/application/run-work-item-verify";
+import { scanTestFiles } from "@/server/application/scan-test-files";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import {
   INPUT_REQUEST_LIMITS,
@@ -89,7 +89,7 @@ async function flagsOf(
       config.config.protectedPaths,
       ciFilePaths(diff, links),
       await readCommitClosingReferences(deps, run, productId, base, head),
-      await readSkippedTestPaths(deps, run.repository, diff),
+      await scanTestFiles(deps, run.repository, diff),
     );
     return flags.map((flag) => {
       const limited = limitedPaths(flag.paths);

@@ -55,6 +55,7 @@ const NO_BREAKDOWN: Metrics["byChange"] = {
       test_deleted: NO_PULL_REQUESTS,
       test_changed: NO_PULL_REQUESTS,
       test_skipped: NO_PULL_REQUESTS,
+      test_unread: NO_PULL_REQUESTS,
       tooling_config: NO_PULL_REQUESTS,
       dependencies: NO_PULL_REQUESTS,
       deploy_config: NO_PULL_REQUESTS,

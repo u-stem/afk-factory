@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   changedTestFiles,
   type FileChange,
+  NO_TEST_SCAN,
   type ReviewFlagKind,
   reviewFlagReason,
   reviewFlags as reviewFlagsOf,
@@ -16,15 +17,9 @@ function reviewFlags(
   protectedPaths: Parameters<typeof reviewFlagsOf>[1],
   ciPaths: Parameters<typeof reviewFlagsOf>[2],
   closing: Parameters<typeof reviewFlagsOf>[3],
-  skippedTestPaths: Parameters<typeof reviewFlagsOf>[4] = [],
+  testScan: Parameters<typeof reviewFlagsOf>[4] = NO_TEST_SCAN,
 ) {
-  return reviewFlagsOf(
-    changes,
-    protectedPaths,
-    ciPaths,
-    closing,
-    skippedTestPaths,
-  );
+  return reviewFlagsOf(changes, protectedPaths, ciPaths, closing, testScan);
 }
 
 // `deletedLines` を省くと、消した行の数を数えていない変更になる。
@@ -290,9 +285,10 @@ describe("reviewFlags", () => {
 
   test("flags a test file that gained a skip marker", () => {
     expect(
-      reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING, [
-        "src/a.test.ts",
-      ]),
+      reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/a.test.ts"],
+        unread: [],
+      }),
     ).toEqual([
       {
         kind: "test_skipped",
@@ -305,23 +301,61 @@ describe("reviewFlags", () => {
 
   test("gives both test kinds to a changed test file that gained a skip marker", () => {
     expect(
-      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING, [
-        "src/a.test.ts",
-      ]).map((flag) => flag.kind),
+      reviewFlags([modified("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/a.test.ts"],
+        unread: [],
+      }).map((flag) => flag.kind),
     ).toEqual(["test_changed", "test_skipped"]);
   });
 
   test("does not flag a skip marker in a file that is not a test file", () => {
     expect(
-      reviewFlags([added("src/app.ts")], [], [], NO_CLOSING, ["src/app.ts"]),
+      reviewFlags([added("src/app.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/app.ts"],
+        unread: [],
+      }),
     ).toEqual([]);
   });
 
   test("does not flag a skip marker in a deleted test file", () => {
     expect(
-      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING, [
-        "src/a.test.ts",
-      ]).map((flag) => flag.kind),
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: ["src/a.test.ts"],
+        unread: [],
+      }).map((flag) => flag.kind),
+    ).toEqual(["test_deleted"]);
+  });
+
+  test("flags a test file that could not be read", () => {
+    expect(
+      reviewFlags([added("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: [],
+        unread: ["src/a.test.ts"],
+      }),
+    ).toEqual([
+      {
+        kind: "test_unread",
+        reason: "テストのファイルを読めず、飛ばす書き方を確かめていない",
+        paths: ["src/a.test.ts"],
+      },
+    ]);
+  });
+
+  test("does not flag an unread path that is not a test file", () => {
+    expect(
+      reviewFlags([added("src/app.ts")], [], [], NO_CLOSING, {
+        skipped: [],
+        unread: ["src/app.ts"],
+      }),
+    ).toEqual([]);
+  });
+
+  test("does not flag an unread path of a deleted test file as unread", () => {
+    expect(
+      reviewFlags([deleted("src/a.test.ts")], [], [], NO_CLOSING, {
+        skipped: [],
+        unread: ["src/a.test.ts"],
+      }).map((flag) => flag.kind),
     ).toEqual(["test_deleted"]);
   });
 
@@ -331,17 +365,19 @@ describe("reviewFlags", () => {
         [
           deleted("src/a.test.ts"),
           modified("src/b.test.ts"),
+          added("src/c.test.ts"),
           modified("tsconfig.json"),
         ],
         [],
         [],
         NO_CLOSING,
-        ["src/b.test.ts"],
+        { skipped: ["src/b.test.ts"], unread: ["src/c.test.ts"] },
       ).map((flag) => flag.kind),
     ).toEqual([
       "test_deleted",
       "test_changed",
       "test_skipped",
+      "test_unread",
       "tooling_config",
     ]);
   });
@@ -549,7 +585,7 @@ describe("changedTestFiles", () => {
     ];
 
     expect(
-      reviewFlagsOf(changes, [], [], NO_CLOSING, []).find(
+      reviewFlagsOf(changes, [], [], NO_CLOSING, NO_TEST_SCAN).find(
         (flag) => flag.kind === "test_changed",
       )?.paths,
     ).toEqual(changedTestFiles(changes));

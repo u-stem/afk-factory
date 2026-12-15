@@ -27,6 +27,7 @@ export const REVIEW_FLAG_KINDS = [
   "test_deleted",
   "test_changed",
   "test_skipped",
+  "test_unread",
   "tooling_config",
   "dependencies",
   "deploy_config",
@@ -51,6 +52,7 @@ const REASONS: Readonly<Record<ReviewFlagKind, string>> = {
   test_changed: "既存のテストのファイルの行を書き換えたか消した",
   test_skipped:
     "テストを飛ばす書き方（`.skip`、`.only`、`.todo`、`xit` など）を足した",
+  test_unread: "テストのファイルを読めず、飛ばす書き方を確かめていない",
   tooling_config: "テスト、lint、カバレッジ、型検査の設定を変えた",
   dependencies: "依存の宣言かロックファイルを変えた",
   deploy_config: "デプロイの設定を変えた",
@@ -83,6 +85,7 @@ export type ReviewFlag = {
    * コミットのメッセージの印(`closing_reference`)だけは、パスの代わりに、閉じる参照(`#12`、`acme/api#3`)を持つ。
    * 読めなかった印(`unread_commits`)だけは、パスの代わりに、コミットの短い SHA を持つ。
    * 飛ばす書き方の印(`test_skipped`)は、その書き方を足したテストのファイルのパスを持つ。
+   * 読めなかった印(`test_unread`)は、足した行を確かめられなかったテストのファイルのパスを持つ。
    */
   readonly paths: readonly string[];
 };
@@ -112,6 +115,19 @@ const TEST_FILE_PATTERNS: readonly string[] = [
   "**/*.spec.*",
   "**/__tests__/**",
 ];
+
+/**
+ * テストのファイルの中身を読んで確かめた結果。パスは、リポジトリ直下からの、変わったファイルのパスである。
+ */
+export type TestScan = {
+  /** テストを飛ばす書き方の行を足したファイル。 */
+  readonly skipped: readonly string[];
+  /** 足した行を確かめられなかったファイル。大きすぎるか、git が読めなかったか、読む数の上限を超えた。 */
+  readonly unread: readonly string[];
+};
+
+/** 中身を読んだファイルがない結果。 */
+export const NO_TEST_SCAN: TestScan = { skipped: [], unread: [] };
 
 /**
  * パスが、テストのファイルの形か答える。
@@ -193,6 +209,12 @@ const RULES: readonly FlagRule[] = [
   // 飛ばす書き方を足したかは、中身を読む呼ぶ側が決める。ここでは、足した行を持てるファイル(足したか変えたテスト)だけに絞る。
   {
     kind: "test_skipped",
+    patterns: TEST_FILE_PATTERNS,
+    statuses: ["A", "M"],
+  },
+  // 中身を読めず、足した行を確かめられなかったファイル。飛ばす書き方がないとは言えないので、知らせる。
+  {
+    kind: "test_unread",
     patterns: TEST_FILE_PATTERNS,
     statuses: ["A", "M"],
   },
@@ -300,7 +322,7 @@ export function changedTestFiles(
  * @param protectedPaths リポジトリの `.afk-factory/config.json` の `protectedPaths`(glob)。
  * @param ciPaths 変わったファイルのうち、CI のファイル(`isCiFile`)のパス。変わったファイルの順。
  * @param closing PR のコミットのメッセージが、閉じる語に続けて書いた参照と、長すぎて読めなかったコミット(`commitClosingReferences`)。
- * @param skippedTestPaths 変わったテストのファイルのうち、テストを飛ばす書き方の行を足したもののパス。呼ぶ側が、足した行を読んで決める。読めなかったファイルは含まない。
+ * @param testScan 変わったテストのファイルの中身を、呼ぶ側が読んで確かめた結果(`TestScan`)。飛ばす書き方を足したファイルと、確かめられなかったファイルのパスである。
  * @returns 当たるパスのある理由。CI のファイル、閉じる語の参照、読めなかったコミット、決まりの順に並ぶ。空なら印は要らない。
  */
 export function reviewFlags(
@@ -308,13 +330,17 @@ export function reviewFlags(
   protectedPaths: readonly string[],
   ciPaths: readonly string[],
   closing: CommitClosingRead,
-  skippedTestPaths: readonly string[],
+  testScan: TestScan,
 ): readonly ReviewFlag[] {
-  const skipped = new Set(skippedTestPaths);
+  const onlyPaths: Partial<Record<ReviewFlagKind, ReadonlySet<string>>> = {
+    test_skipped: new Set(testScan.skipped),
+    test_unread: new Set(testScan.unread),
+  };
   const rules: readonly FlagRule[] = [
-    ...RULES.map((rule) =>
-      rule.kind === "test_skipped" ? { ...rule, onlyPaths: skipped } : rule,
-    ),
+    ...RULES.map((rule) => {
+      const only = onlyPaths[rule.kind];
+      return only === undefined ? rule : { ...rule, onlyPaths: only };
+    }),
     { kind: "protected_paths", patterns: protectedPaths, statuses: ANY_STATUS },
   ];
   const flags = rules.flatMap((rule) => {

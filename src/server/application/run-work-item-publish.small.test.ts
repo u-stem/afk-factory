@@ -671,6 +671,16 @@ describe("the flags of the test files", () => {
     expect(world.created).toHaveLength(1);
   });
 
+  test("flags the test file that cannot be read", async () => {
+    const world = withTest("A", "", { blobs: {} });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "テストのファイルを読めず、飛ばす書き方を確かめていない",
+    );
+  });
+
   test("logs the test file that cannot be read", async () => {
     const world = withTest("A", "", { blobs: {} });
 

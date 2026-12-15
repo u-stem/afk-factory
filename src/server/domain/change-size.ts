@@ -135,6 +135,7 @@ export function mapReviewFlagKinds<Value>(
     test_deleted: make("test_deleted"),
     test_changed: make("test_changed"),
     test_skipped: make("test_skipped"),
+    test_unread: make("test_unread"),
     tooling_config: make("tooling_config"),
     dependencies: make("dependencies"),
     deploy_config: make("deploy_config"),

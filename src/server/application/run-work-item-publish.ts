@@ -10,7 +10,6 @@ import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
-import { readSkippedTestPaths } from "@/server/application/read-skipped-tests";
 import {
   readChangeDiff,
   withDeletedLines,
@@ -34,6 +33,7 @@ import {
   scanMergeCommit,
   scanPullRequestText,
 } from "@/server/application/scan-before-push";
+import { scanTestFiles } from "@/server/application/scan-test-files";
 import {
   type ChangeSummary,
   toChangeSummary,
@@ -172,11 +172,7 @@ export async function publish(
     verified.head,
   );
   // 飛ばす書き方を足したテストのファイル。印と同じ範囲の差分(`counted`)から読む。
-  const skippedTests = await readSkippedTestPaths(
-    deps,
-    run.repository,
-    counted,
-  );
+  const skippedTests = await scanTestFiles(deps, run.repository, counted);
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
