@@ -49,20 +49,28 @@ export function redoFailureErrors(
   failure: Exclude<RedoGateResult, { readonly ok: true }>,
 ): RedoFormErrors {
   const texts = GATE_DOCUMENT_TEXTS[target.document];
+  const fromDesign = target.gate !== target.document;
   switch (failure.reason) {
     case "invalid":
       return groupFieldErrors(failure.errors, FIELD_ORDER, describeFieldError);
     case "stale":
-      return { ...NO_ERRORS, form: texts.redoStale };
+      return {
+        ...NO_ERRORS,
+        form: fromDesign ? REDO_FROM_REQUIREMENTS_TEXTS.stale : texts.redoStale,
+      };
     case "worktree_missing":
-      return { ...NO_ERRORS, form: texts.redoWorktreeMissing };
+      return {
+        ...NO_ERRORS,
+        form: fromDesign
+          ? REDO_FROM_REQUIREMENTS_TEXTS.worktreeMissing
+          : texts.redoWorktreeMissing,
+      };
     case "unaffordable":
       return {
         ...NO_ERRORS,
-        form:
-          target.gate === target.document
-            ? texts.redoUnaffordable
-            : REDO_FROM_REQUIREMENTS_TEXTS.unaffordable,
+        form: fromDesign
+          ? REDO_FROM_REQUIREMENTS_TEXTS.unaffordable
+          : texts.redoUnaffordable,
       };
     case "not_found":
       return { ...NO_ERRORS, form: REDO_NOT_FOUND_MESSAGE };

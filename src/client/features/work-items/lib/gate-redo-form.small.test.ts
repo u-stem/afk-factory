@@ -102,10 +102,16 @@ describe("redoFailureErrors for the requirements asked at the gate of the design
     ).toBe(REDO_FROM_REQUIREMENTS_TEXTS.unaffordable);
   });
 
-  test("tells the other failures with the words of the requirements", () => {
+  test("tells that the redo is not possible any more in words that fit the design on the screen", () => {
     expect(redoFailureErrors(target, { ok: false, reason: "stale" }).form).toBe(
-      GATE_DOCUMENT_TEXTS.requirements.redoStale,
+      REDO_FROM_REQUIREMENTS_TEXTS.stale,
     );
+  });
+
+  test("tells that the worktree is gone for the requirements and the design", () => {
+    expect(
+      redoFailureErrors(target, { ok: false, reason: "worktree_missing" }).form,
+    ).toBe(REDO_FROM_REQUIREMENTS_TEXTS.worktreeMissing);
   });
 });
 
