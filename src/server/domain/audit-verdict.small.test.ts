@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  AUDIT_CONTRAST_WORDS,
+  AUDIT_FINDING_WORDS,
   AUDIT_SEVERITY_MARKS,
   AUDIT_VERDICT_CLEAN,
   AUDIT_VERDICT_FOUND,
@@ -21,10 +23,6 @@ const CLEAN: InvestigationReport = {
   truncated: false,
 };
 
-function finding(title: string, body: string) {
-  return { title, body, references: [] };
-}
-
 describe("the words of the verdict", () => {
   test("names the conclusion without a finding", () => {
     expect(AUDIT_VERDICT_CLEAN).toBe("問題なし");
@@ -37,11 +35,32 @@ describe("the words of the verdict", () => {
   test("names the marks of the weight in the order of the weight", () => {
     expect(AUDIT_SEVERITY_MARKS).toEqual(["【重大】", "【中】", "【軽微】"]);
   });
+
+  test("names the words that mean a finding", () => {
+    expect(AUDIT_FINDING_WORDS).toEqual(["指摘あり", "重大", "軽微", "【中】"]);
+  });
+
+  test("names the words of a contrast", () => {
+    expect(AUDIT_CONTRAST_WORDS).toEqual([
+      "ただし",
+      "しかし",
+      "ものの",
+      "一方で",
+    ]);
+  });
 });
 
 describe("isCleanAudit", () => {
   test("accepts a report that starts with the clean conclusion and has no finding", () => {
     expect(isCleanAudit(CLEAN)).toBe(true);
+  });
+
+  test("accepts a medium confidence", () => {
+    expect(isCleanAudit({ ...CLEAN, confidence: "medium" })).toBe(true);
+  });
+
+  test("accepts a report that lists what it did not verify", () => {
+    expect(isCleanAudit({ ...CLEAN, unverified: ["The runners"] })).toBe(true);
   });
 
   test.each([
@@ -56,50 +75,68 @@ describe("isCleanAudit", () => {
 
   test.each([
     ["the other conclusion", "指摘あり。1件の欠陥を見つけました"],
-    ["a word before the clean one", "ほぼ問題なし。ただし1件ある"],
+    ["a word before the clean one", "ほぼ問題なし。ただ1件ある"],
     ["a denial that follows the word", "問題なしとは言えません"],
     ["an empty conclusion", ""],
   ])("refuses %s", (_case, conclusion) => {
     expect(isCleanAudit({ ...CLEAN, conclusion })).toBe(false);
   });
 
-  test.each(AUDIT_SEVERITY_MARKS)(
-    "refuses a finding whose heading has the mark %s",
-    (mark) => {
-      const report = {
-        ...CLEAN,
-        findings: [finding(`${mark} A boundary is not checked`, "body")],
-      };
+  test.each([
+    [
+      "an exception after a contrast word",
+      "問題なし。ただし auth.ts:42 で認可が抜けています。",
+    ],
+    [
+      "the other conclusion on the next line",
+      "問題なし\n指摘あり: 認可が抜けている",
+    ],
+    [
+      "the other conclusion with a zero-width character in it",
+      "問題なし\n指​摘あり",
+    ],
+    [
+      "the other conclusion with a full-width space in it",
+      "問題なし\n指　摘あり",
+    ],
+    ["the other conclusion with a line break in it", "問題なし\n指\n摘あり"],
+    [
+      "a heavy mark of the weight",
+      "問題なし。ただ【重大】な欠陥は見つからなかった",
+    ],
+    ["the word of a mark", "問題なし。重大な問題はない"],
+    ["the word of a light mark", "問題なし。軽微な点はない"],
+    ["a middle mark", "問題なし。【中】はない"],
+    ["a contrast word", "問題なし。しかし確認できていない所がある"],
+    [
+      "a contrast with a result",
+      "問題なし。動かしたものの、結果は読めていない",
+    ],
+    ["a contrast with the other side", "問題なし。一方で、設定は読めていない"],
+  ])("refuses a conclusion with %s", (_case, conclusion) => {
+    expect(isCleanAudit({ ...CLEAN, conclusion })).toBe(false);
+  });
 
-      expect(isCleanAudit(report)).toBe(false);
-    },
-  );
-
-  test("refuses a finding whose heading has the mark after other words", () => {
+  test("refuses a report that has a finding that is only a record of what was seen", () => {
     const report = {
       ...CLEAN,
-      findings: [finding("Note 【軽微】 a typo", "body")],
+      findings: [
+        {
+          title: "指摘なし: 認可の確認",
+          body: "The checks are in place.",
+          references: ["src/auth.ts:42"],
+        },
+      ],
     };
 
     expect(isCleanAudit(report)).toBe(false);
   });
 
-  test("refuses a finding whose body has the line of the stage", () => {
-    const report = {
-      ...CLEAN,
-      findings: [finding("A note", "防げた段: レビュー\n直す所: 両方")],
-    };
-
-    expect(isCleanAudit(report)).toBe(false);
-  });
-
-  test("accepts a finding that is a plain note without a mark or a stage line", () => {
-    const report = {
-      ...CLEAN,
-      findings: [finding("The tests were read", "The tests cover the change.")],
-    };
-
-    expect(isCleanAudit(report)).toBe(true);
+  test.each([
+    ["low", "low"],
+    ["none", null],
+  ] as const)("refuses a confidence that is %s", (_case, confidence) => {
+    expect(isCleanAudit({ ...CLEAN, confidence })).toBe(false);
   });
 
   test("refuses a report that has no form", () => {

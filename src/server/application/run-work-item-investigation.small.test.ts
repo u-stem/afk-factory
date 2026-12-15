@@ -797,6 +797,39 @@ describe("an investigation", () => {
       ]);
     });
 
+    test("finishes an audit with no problem when a run that was paused is continued", async () => {
+      const world = setUp({
+        item: AUDIT_ITEM,
+        run: { ...PAUSED_RUN, attempt: 2, phase: "reporting" },
+        outcomes: [completed(CLEAN_ANSWER)],
+      });
+
+      await world.start();
+
+      expect(world.statuses).toEqual([
+        { from: "running", to: "done", reason: "audit_clean" },
+      ]);
+    });
+
+    test("leaves an audit that lists a note as a finding to a person", async () => {
+      const note = {
+        title: "指摘なし: 認可の確認",
+        body: "The checks are in place.",
+        references: [],
+      };
+      const world = setUp({
+        item: AUDIT_ITEM,
+        outcomes: [
+          completed(null),
+          completed({ ...CLEAN_ANSWER, findings: [note] }),
+        ],
+      });
+
+      await world.start();
+
+      expect(world.statuses.map((status) => status.to)).toEqual(["reported"]);
+    });
+
     test("leaves an audit whose report has no form to a person", async () => {
       const world = setUp({
         item: AUDIT_ITEM,
