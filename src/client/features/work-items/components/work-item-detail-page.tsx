@@ -45,6 +45,7 @@ import type {
 import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
 import { ClosePullRequestDialog } from "@/client/features/work-items/components/close-pull-request-dialog";
 import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
+import { DesignReviewSection } from "@/client/features/work-items/components/design-review-section";
 import { EditWorkItemDialog } from "@/client/features/work-items/components/edit-work-item-dialog";
 import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
 import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
@@ -75,6 +76,7 @@ import {
   useItemAction,
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import { designGateOf } from "@/client/features/work-items/lib/design-review";
 import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
 import {
   type DetailTab,
@@ -1157,6 +1159,8 @@ function WorkItemDetailView({
   onSelectLogRun: (runId: string) => void;
 }) {
   const run = currentRunOf(item.status, runs);
+  // 設計の確認を待っている実行。あれば、「設計の確認」の節を出し、その回の設計の閉じた行は出さない。
+  const designGate = designGateOf(runs);
   const tabs = detailTabsOf(item.kind);
   // 時計は、時刻とともに変わる文(進んでいる実行の時間、一時停止の解除の時刻)を出すときだけ動かす。
   // 次に確かめる時刻と、受け取りを再開する時刻は、今日かどうかを書き分けるので、出すときは動かす。
@@ -1615,6 +1619,14 @@ function WorkItemDetailView({
                   </HeightReveal>
                 )}
               </AnimatePresence>
+              {/* 設計の門で止めた実行の設計と「この設計で進める」。承認した後の読み直しで、高さごと消える。 */}
+              <AnimatePresence initial={false}>
+                {designGate !== undefined && (
+                  <HeightReveal key="design-review">
+                    <DesignReviewSection itemId={item.id} gate={designGate} />
+                  </HeightReveal>
+                )}
+              </AnimatePresence>
               <RunAttempts
                 itemId={item.id}
                 runs={runs}
@@ -1630,6 +1642,7 @@ function WorkItemDetailView({
                 shownStopId={
                   shownInputRequest(item.status, item.inputRequest)?.id ?? null
                 }
+                gatedRunId={designGate?.run.id ?? null}
                 now={now}
               />
             </>

@@ -55,6 +55,8 @@ export function createSqliteRunDesignRepository(
       costUsd: row.costUsd,
       activeMs: row.activeMs,
       createdAt: row.createdAt,
+      approvedAt: row.approvedAt,
+      approvedDigest: row.approvedDigest,
     };
   }
 

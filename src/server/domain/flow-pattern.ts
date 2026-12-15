@@ -1,4 +1,4 @@
-import type { RunPhase } from "@/server/domain/run";
+import type { PauseReason, RunPhase } from "@/server/domain/run";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
 /**
@@ -36,9 +36,24 @@ export const STAGE_PARTS = {
 
 export type StagePart = keyof typeof STAGE_PARTS;
 
+/**
+ * 門。ある工程の部品を終えた後に、人の確認を待つために、実行を一時停止にする所。
+ *
+ * 門は、パターンのデータである。実行は、工程を終えるたびに、パターンに、その後に門があるかを尋ねる(`gateAfter`)。
+ * 人が確かめるのは、その工程が決めたものである。確かめるまで、次の工程には進まない。
+ */
+export type Gate = {
+  /** この部品を終えた後に、止まる。パターンの並びの部品で、最後の部品ではない(テストが確かめる)。 */
+  readonly after: StagePart;
+  /** 止まったときの、一時停止の理由。 */
+  readonly pauseReason: Extract<PauseReason, "design_review">;
+};
+
 type PatternDefinition = {
   /** 工程の部品を、通る順に並べたもの。 */
   readonly stages: readonly StagePart[];
+  /** 人の確認を待つ門。なければ空。 */
+  readonly gates: readonly Gate[];
 };
 
 /**
@@ -58,6 +73,7 @@ type PatternDefinition = {
 export const FLOW_PATTERNS = {
   implementation: {
     stages: ["prepare", "implement", "verify", "pre_pr_review", "publish"],
+    gates: [],
   },
   design_first: {
     stages: [
@@ -68,15 +84,20 @@ export const FLOW_PATTERNS = {
       "pre_pr_review",
       "publish",
     ],
+    // 設計を書いた後に、人が設計を確かめるまで、実装に進まない。
+    gates: [{ after: "design", pauseReason: "design_review" }],
   },
   setup: {
     stages: ["prepare", "implement", "verify", "publish"],
+    gates: [],
   },
   investigation: {
     stages: ["prepare", "investigate", "report"],
+    gates: [],
   },
   review: {
     stages: ["prepare", "review", "report"],
+    gates: [],
   },
 } as const satisfies Record<string, PatternDefinition>;
 
@@ -178,4 +199,21 @@ export function patternHasStage(
   part: StagePart,
 ): boolean {
   return FLOW_PATTERNS[pattern].stages.some((stage) => stage === part);
+}
+
+/**
+ * パターンが、工程の部品を終えた後に、人の確認を待つ門を持つかを答える。
+ *
+ * 実行は、部品を終えるたびに、これを呼ぶ。門があれば、人が確かめるまで、次の部品に進まない。
+ *
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param stage 終えた工程の部品。
+ * @returns 門。なければ undefined。
+ */
+export function gateAfter(
+  pattern: FlowPattern,
+  stage: StagePart,
+): Gate | undefined {
+  const gates: readonly Gate[] = FLOW_PATTERNS[pattern].gates;
+  return gates.find((gate) => gate.after === stage);
 }

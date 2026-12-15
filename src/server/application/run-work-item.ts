@@ -10,6 +10,7 @@ import { createAgentSessions } from "@/server/application/run-work-item-agent";
 import {
   type ConflictResolutionContext,
   currentPhase,
+  GateReached,
   outputTail,
   type PinnedExtension,
   PullRequestClosed,
@@ -25,7 +26,9 @@ import {
 import {
   assertDesignAffordable,
   designBeforeImplementing,
+  holdForDesignReview,
 } from "@/server/application/run-work-item-design";
+import type { PlannedDesign } from "@/server/application/run-work-item-design-prompts";
 import {
   failureChanges,
   pinnedExtension,
@@ -73,7 +76,7 @@ import { setupPrompt } from "@/server/application/run-work-item-setup-prompts";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { verifyWithFixes } from "@/server/application/run-work-item-verify";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
-import type { Design } from "@/server/domain/design";
+import { designApproved } from "@/server/domain/design";
 import {
   type ExtensionError,
   type ExtensionStage,
@@ -798,6 +801,8 @@ async function workToPullRequest(
     (phase === "preparing" || phase === "designing")
   ) {
     await designBeforeImplementing(context);
+    // 設計を書いた後の門。人が設計を承認するまで、実装に進まない。承認の後に再開した実行は、ここを通って実装へ進む。
+    holdForDesignReview(context, pattern);
   }
   if (
     phase === "preparing" ||
@@ -869,7 +874,7 @@ function continuationTask(context: RunContext): string {
 
 // 実装の頼みに渡す設計。設計の段階を持つパターンの実行だけが持つ。
 // 続きの実行は、連なりの最初の実行(作業のフォルダを持つ実行)の設計を使う。修正の実行は、設計を渡さない。
-function designOf(context: RunContext): Design | undefined {
+function designOf(context: RunContext): PlannedDesign | undefined {
   if (
     !patternHasStage(patternOfRun(context.run, context.item.kind), "design") ||
     isRevision(context.run)
@@ -882,7 +887,8 @@ function designOf(context: RunContext): Design | undefined {
   if (found === undefined) {
     throw new RunFailure("no_design", "the run has no design to implement");
   }
-  return found;
+  // 人が承認した設計は、承認したことを、頼みに伝える。門を持たない前の記録は、承認がないので、承認を伝えない。
+  return { ...found, approved: designApproved(found) };
 }
 
 // 最初に頼む仕事の文。初期設定の項目は、設定のファイルを書く仕事を、調査の項目は、調べる仕事を、レビューの項目は、PR を読む仕事を頼む。修正の実行は、修正依頼を頼む。
@@ -959,6 +965,17 @@ async function settle(
   }
   if (error instanceof RunPaused) {
     if (pauseForCiFiles(deps, run, error)) return;
+    // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
+    await fail(
+      deps,
+      run,
+      workspace,
+      new RunFailure("agent_error", NOT_RUNNING_DETAIL),
+    );
+    return;
+  }
+  if (error instanceof GateReached) {
+    if (pauseForGate(deps, run, error)) return;
     // 一時停止にできなければ、作業項目は進行中でない。利用の上限と同じく、始めの確かめと同じ失敗にする。
     await fail(
       deps,
@@ -1192,6 +1209,33 @@ function pauseForCiFiles(
       heldAt: now,
       pushAllowedSha: null,
       pushAllowedAt: null,
+    },
+  });
+}
+
+// 門で、人の確認を待つ実行を、一時停止にする。worktree は残し、段階は止まった段階のまま残す。
+// 自動の再開には拾わせないので、解除の時刻(`resumeAt`)は持たない。
+// 「再開」を押した時刻は書かない。実行を進行中に戻すときに消えている(`resumeRun`)。
+// ここへ来るのは、承認のない設計だけである。承認のない設計の「再開」は受け付けない(`createResumeWorkItem`)ので、
+// 止まりの理由が `design_review` の一時停止から、承認なしで再開した実行は来ない。
+// 来るのは、設計を記録した後に、一時停止の要求やサーバーの落ちで止まり、再開した実行である。この一時停止が、実行が初めて門に着いたときである。
+// 作業項目と実行は、1つのトランザクションで一時停止にする。一時停止にできなければ false を返す。
+function pauseForGate(
+  deps: RunWorkItemDeps,
+  run: Run,
+  gate: GateReached,
+): boolean {
+  const now = deps.clock.now();
+  return deps.workItems.setStatus(run.workItemId, "running", "paused", {
+    at: now,
+    actor: "factory",
+    reason: "design_written",
+    runId: run.id,
+    run: {
+      result: "paused",
+      pauseReason: gate.pauseReason,
+      pausedAt: now,
+      resumeAt: null,
     },
   });
 }

@@ -14,6 +14,20 @@ export const DESIGN_SECTION_LABELS = {
   openQuestions: "決まっていない点",
 } as const;
 
+/** 設計の確認を待つ一時停止の項目に、`afkctl show` が添える1行。承認は、画面だけでする。 */
+export const DESIGN_APPROVAL_HINT =
+  "承認は、画面の「この設計で進める」で行います";
+
+/** 決まっていない点がある設計の、「この設計で進める」に添える1行。承認が、設計の勧めを受け入れることになる。 */
+export const DESIGN_APPROVAL_EFFECT =
+  "承認すると設計が勧める選択肢で進めます。";
+
+/** 設計の確認を待つ回の、画面の節の見出し。 */
+export const DESIGN_REVIEW_HEADING = "設計の確認";
+
+/** 設計を承認する、画面のボタンの文字。 */
+export const DESIGN_APPROVE_LABEL = "この設計で進める";
+
 /** 設計の文を出せないときの、1行。端末でない出力では、エージェントが書いた文を出さない。 */
 export function designWithheldText(number: number): string {
   return `設計は端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;

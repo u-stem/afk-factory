@@ -140,6 +140,12 @@ describe("continuationPrompt with a design", () => {
     );
   });
 
+  test("tells the continuation that a person approved the design", () => {
+    expect(
+      continuationPrompt(ITEM, STOP, nonce, { ...DESIGN, approved: true }),
+    ).toContain("人が、この設計を読んで、承認しました。");
+  });
+
   test("leaves the design out when the run has none", () => {
     expect(continuationPrompt(ITEM, STOP, nonce)).not.toContain("設計");
   });
@@ -165,6 +171,50 @@ describe("designParts and designLines", () => {
 
   test("tells where the summary and the approach are", () => {
     expect(designLines(DESIGN, "x")[0]).toContain("<design-summary-x>");
+  });
+});
+
+describe("designLines for a design that a person approved", () => {
+  const APPROVED = { ...DESIGN, approved: true };
+
+  test("tells that a person read and approved the design", () => {
+    expect(designLines(APPROVED, "x")).toContain(
+      "人が、この設計を読んで、承認しました。この設計で進めてください。",
+    );
+  });
+
+  test("tells that a person accepted the recommended option of an open question", () => {
+    expect(designLines(APPROVED, "x").join("\n")).toContain(
+      "設計が選択肢を勧めている点は、人が、その勧めを受け入れています。勧められた選択肢で進め、その点を、もう一度人に問わないでください。",
+    );
+  });
+
+  test("does not ask the agent to stop for an open question that has a recommendation", () => {
+    expect(designLines(APPROVED, "x").join("\n")).not.toContain(
+      "人の判断がないと決められない点なら、推測で進めずに、問いとして書いて終えてください。実装は",
+    );
+  });
+
+  test("says nothing about an approval when no point was left open", () => {
+    expect(
+      designLines({ ...APPROVED, openQuestions: [] }, "x").join("\n"),
+    ).not.toContain("勧め");
+  });
+
+  test("keeps the sentence for a design that nobody approved", () => {
+    expect(designLines(DESIGN, "x").join("\n")).toContain(
+      "人の判断がないと決められない点なら、推測で進めずに、問いとして書いて終えてください。",
+    );
+  });
+
+  test("does not say that a design nobody approved was approved", () => {
+    expect(designLines(DESIGN, "x").join("\n")).not.toContain("承認");
+  });
+
+  test("keeps the sentence for a design with approved: false", () => {
+    expect(designLines({ ...DESIGN, approved: false }, "x")).toEqual(
+      designLines(DESIGN, "x"),
+    );
   });
 });
 
@@ -217,6 +267,28 @@ describe("designReportPrompt", () => {
 
   test("states the limits of the fields", () => {
     expect(designReportPrompt(false)).toContain("8000 文字までです");
+  });
+
+  test("states the length of one open question", () => {
+    expect(designReportPrompt(false)).toContain("1件は、300 文字までです");
+  });
+
+  test("asks to write the recommended choice in the sentence of the open question", () => {
+    expect(designReportPrompt(false)).toContain(
+      "勧める選択肢があるなら、同じ文の中に書いてください",
+    );
+  });
+
+  test("tells that the approval of a person accepts the recommendation", () => {
+    expect(designReportPrompt(false)).toContain(
+      "人が設計を承認すると、勧めを受け入れたことになります",
+    );
+  });
+
+  test("asks for the question alone when the designer has no recommendation", () => {
+    expect(designReportPrompt(false)).toContain(
+      "勧めがなければ、問いだけを書いてください",
+    );
   });
 
   test("does not say that the shape was wrong at the first request", () => {

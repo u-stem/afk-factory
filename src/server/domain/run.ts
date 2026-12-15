@@ -47,7 +47,17 @@ export const PAUSE_REASONS = [
   "factory_stopped",
   "usage_limit",
   "ci_files_changed",
+  "design_review",
 ] as const;
+
+/**
+ * 人の判断を待つ一時停止の理由。「再開」を押しても進めず、人が承認するまで、また止まる。
+ * ファクトリーが自分で再開しない(`resumesByItself`)。画面は、この理由の一時停止に「再開」を出さない。
+ */
+export const DECISION_PAUSE_REASONS = [
+  "ci_files_changed",
+  "design_review",
+] as const satisfies readonly (typeof PAUSE_REASONS)[number][];
 
 /**
  * PR をマージせずに閉じた理由の値。人が画面で選ぶ。
@@ -193,8 +203,23 @@ export function isCanceledMidRun(
  *
  * `user` は利用者の「一時停止」、`factory_stopped` はファクトリーが止まったこと、`usage_limit` は Claude の利用の上限。
  * `ci_files_changed` は、push する差分が CI のファイルに触れ、設定が止める側(`workflowChanges` が `hold`)であること。
+ * `design_review` は、設計を書いた後に、人が設計を確かめる門で止めたこと(`gateAfter`)。
  */
 export type PauseReason = (typeof PAUSE_REASONS)[number];
+
+/** 人の判断を待つ一時停止の理由。 */
+export type DecisionPauseReason = (typeof DECISION_PAUSE_REASONS)[number];
+
+/**
+ * 一時停止の理由が、人の判断を待つものかを答える。
+ *
+ * @param reason 実行の一時停止の理由。一時停止していなければ null。
+ */
+export function isDecisionPauseReason(
+  reason: PauseReason | null,
+): reason is DecisionPauseReason {
+  return DECISION_PAUSE_REASONS.some((candidate) => candidate === reason);
+}
 
 /** PR をマージせずに閉じた理由。 */
 export type CloseReason = (typeof CLOSE_REASONS)[number];

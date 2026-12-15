@@ -38,6 +38,20 @@ describe("renderStatus", () => {
     ]);
   });
 
+  test("lists the designs that wait for a check after the stops that wait for input", () => {
+    const state = withAutoRun({ designReviewCount: 2 });
+
+    expect(renderStatus(toSafe(state), PLAIN)).toContain(
+      "設計の確認待ち  2 件",
+    );
+  });
+
+  test("leaves the designs that wait for a check out when there are none", () => {
+    const lines = renderStatus(toSafe(withAutoRun({})), PLAIN);
+
+    expect(lines.some((line) => line.includes("設計の確認待ち"))).toBe(false);
+  });
+
   test("says why the factory does not start while it waits", () => {
     const state = withAutoRun({
       idleReason: "usage_limited",

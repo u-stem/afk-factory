@@ -17,7 +17,11 @@ import { usageWindowLabel } from "@/shared/usage-window-label";
  */
 export type IdleStatusSource = Pick<
   Factory,
-  "idleReason" | "inReviewCount" | "awaitingInputCount" | "usageLimitEndsAt"
+  | "idleReason"
+  | "inReviewCount"
+  | "awaitingInputCount"
+  | "designReviewCount"
+  | "usageLimitEndsAt"
 > & {
   readonly settings: Pick<Factory["settings"], "autoRun">;
   readonly usage: {
@@ -121,6 +125,7 @@ export function idleStatus(
         text: reviewBacklogText(
           factory.inReviewCount,
           factory.awaitingInputCount,
+          factory.designReviewCount,
         ),
         tone: "action",
       };

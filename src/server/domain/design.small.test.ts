@@ -5,6 +5,7 @@ import {
   type Design,
   DESIGN_FIELD_LIMITS,
   DESIGN_LIMITS,
+  designApproved,
   designCap,
   toDesign,
 } from "@/server/domain/design";
@@ -167,5 +168,21 @@ describe("designCap", () => {
       kind: "short",
       limit: "time",
     });
+  });
+});
+
+describe("designApproved", () => {
+  test("is true when the approved digest is the digest of the design", () => {
+    expect(designApproved({ digest: "abc", approvedDigest: "abc" })).toBe(true);
+  });
+
+  test("is false when nobody approved the design", () => {
+    expect(designApproved({ digest: "abc", approvedDigest: null })).toBe(false);
+  });
+
+  test("is false when the approval was for another text of the design", () => {
+    expect(designApproved({ digest: "abc", approvedDigest: "abd" })).toBe(
+      false,
+    );
   });
 });

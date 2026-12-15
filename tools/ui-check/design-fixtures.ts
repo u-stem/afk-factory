@@ -9,6 +9,13 @@
 /** 見本の項目の題。偽の claude は、設計の頼みの区切りから、この題を読む。 */
 export const DESIGN_FIRST_TITLE = "注文の履歴を、CSV で書き出せるようにする";
 
+/**
+ * 設計の確認を待つ見本の項目(`STORE_WORK_ITEMS.designGate`)の題。
+ * この項目の設計は、人が承認しないまま、見本の流れの最後まで、設計の確認の節に出る。
+ */
+export const DESIGN_GATE_TITLE =
+  "注文の件数を、期間ごとに数えて見られるようにする";
+
 // 形は src/server/infrastructure/design-format.ts の入力と同じ。
 const DESIGN_OUTPUT = {
   summary:
@@ -36,7 +43,7 @@ const DESIGN_OUTPUT = {
     "src/pages/order-history.tsx",
   ],
   openQuestions: [
-    "書き出す期間の上限を決めていない。1年を超える期間も、書き出せるようにするか。",
+    "書き出す期間の上限は、30 日と 1 年のどちらにするか(30 日を勧める)。",
   ],
 } as const;
 

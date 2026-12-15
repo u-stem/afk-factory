@@ -6,6 +6,7 @@ import {
   json,
   noContent,
   type Route,
+  run,
   summary,
 } from "@/cli/fakes.test-support";
 
@@ -171,6 +172,103 @@ describe("the commands that change the status", () => {
     });
 
     expect(result.code).toBe(1);
+  });
+});
+
+describe("resume, given an item that waits for the approval of a design", () => {
+  const PAUSED = summary({
+    id: "0192ce07-0000-7000-8000-000000000031",
+    number: 31,
+    title: "設計を待つ項目",
+    status: "paused",
+  });
+  const REFUSED = json({ error: "Conflict", reason: "not_resumable" }, 409);
+
+  function routes(runs: Route): Record<string, Route> {
+    return {
+      "GET /api/work-items": json({
+        items: [PAUSED, OTHER],
+        doneCount: 0,
+        doneCountByProduct: {},
+      }),
+      "GET /api/work-items/done?limit=1000": json({
+        items: [],
+        hasMore: false,
+      }),
+      [`POST /api/work-items/${PAUSED.id}/resume`]: REFUSED,
+      [`GET /api/work-items/${PAUSED.id}/runs`]: runs,
+    };
+  }
+
+  const WAITING = json({
+    items: [
+      run({
+        result: "paused",
+        pauseReason: "design_review",
+        resumeRequested: false,
+      }),
+    ],
+  });
+
+  test("says that the design waits for the approval on the screen", async () => {
+    const result = await cli(["resume", "31"], routes(WAITING));
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      [
+        "afkctl: この項目は設計の確認を待っています。",
+        "  承認は、画面の「この設計で進める」で行います",
+        "",
+      ].join("\n"),
+    ]);
+  });
+
+  test("drops the subject when the line carries the name of the item", async () => {
+    const result = await cli(["resume", "31", "12"], {
+      ...routes(WAITING),
+      [`POST /api/work-items/${OTHER.id}/resume`]: noContent(),
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: #31 「設計を待つ項目」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
+    );
+  });
+
+  test.each([
+    [
+      "a pause of the user",
+      json({ items: [run({ result: "paused", pauseReason: "user" })] }),
+    ],
+    [
+      "a design that a person approved",
+      json({
+        items: [
+          run({
+            result: "paused",
+            pauseReason: "design_review",
+            resumeRequested: true,
+          }),
+        ],
+      }),
+    ],
+    ["an item that is gone", json({ error: "Not Found" }, 404)],
+  ])("keeps the usual words for %s", async (_case, runs) => {
+    const result = await cli(["resume", "31"], routes(runs));
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: この項目はいま再開できません。",
+    );
+  });
+
+  test("keeps the usual words for an item that is not paused", async () => {
+    const result = await cli(["resume", "16"], {
+      ...LISTS,
+      [`POST /api/work-items/${ITEM.id}/resume`]: REFUSED,
+    });
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: この項目はいま再開できません。",
+    );
   });
 });
 

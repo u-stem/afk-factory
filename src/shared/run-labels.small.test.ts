@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { DECISION_PAUSE_REASONS as SERVER_DECISION_PAUSE_REASONS } from "@/server/domain/run";
 import type {
   EntryReplyKind,
   FailureKind,
-  PauseReason,
   WorkItemRunSummary,
   WorkItemStatus,
   WorkItemSummary,
 } from "@/shared/api-types";
-import { CI_PAUSE_TEXTS } from "@/shared/run-failure-text";
+import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
   confidenceLabelText,
   doneReasonText,
@@ -1721,13 +1721,6 @@ const REPLY_KINDS: Record<EntryReplyKind, true> = {
   decline: true,
 };
 
-const CI_PAUSE_REASONS: Record<
-  Extract<PauseReason, "ci_files_changed">,
-  true
-> = {
-  ci_files_changed: true,
-};
-
 describe("the shared texts", () => {
   test("have a failure sentence for every failure kind and no other", () => {
     expect(Object.keys(FAILURE_LABELS).sort()).toEqual(
@@ -1749,9 +1742,9 @@ describe("the shared texts", () => {
     expect(REPLY_KIND_LABELS[kind]).toBe(name);
   });
 
-  test("have a pause sentence for every CI pause reason and no other", () => {
-    expect(Object.keys(CI_PAUSE_TEXTS).sort()).toEqual(
-      Object.keys(CI_PAUSE_REASONS).sort(),
+  test("have a pause sentence for every pause reason that waits for a decision and no other", () => {
+    expect(Object.keys(DECISION_PAUSE_TEXTS).sort()).toEqual(
+      [...SERVER_DECISION_PAUSE_REASONS].sort(),
     );
   });
 });

@@ -388,6 +388,7 @@ describe("createGetFactory", () => {
       inReviewCount: 2,
       pausedCount: 0,
       awaitingInputCount: 0,
+      designReviewCount: 0,
       inputQueuedCount: 0,
       configsUnread: false,
       usageBlockingWindow: null,
@@ -429,6 +430,7 @@ describe("createGetFactory", () => {
         kind: "review_backlog",
         inReviewCount: 3,
         awaitingInputCount: 0,
+        designReviewCount: 0,
       },
     ]);
   });
@@ -446,6 +448,7 @@ describe("createGetFactory", () => {
         kind: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
+        designReviewCount: 0,
       },
     ]);
   });
@@ -499,6 +502,45 @@ describe("createGetFactory", () => {
         title: "Title of item-p",
       },
     ]);
+  });
+
+  test("lists a paused run that waits for the approval of a design", async () => {
+    const run: Run = {
+      ...LIMITED,
+      id: "run-design",
+      pauseReason: "design_review",
+      resumeAt: null,
+    };
+    const { getFactory } = setUp({ pausedRuns: [run] });
+
+    expect((await getFactory()).attention).toEqual([
+      {
+        key: "paused:run-design",
+        kind: "decision_needed",
+        reason: "design_review",
+        workItemId: "item-p",
+        title: "Title of item-p",
+      },
+    ]);
+  });
+
+  test("lists a full review backlog with the number of designs that wait for a check", async () => {
+    const run: Run = {
+      ...LIMITED,
+      id: "run-design",
+      pauseReason: "design_review",
+      resumeAt: null,
+    };
+    const { getFactory } = setUp({
+      idleReason: "review_backlog",
+      pausedRuns: [run],
+    });
+
+    expect(
+      (await getFactory()).attention.find(
+        (entry) => entry.kind === "review_backlog",
+      ),
+    ).toMatchObject({ designReviewCount: 1 });
   });
 
   test("lists a failure that repeats", async () => {
@@ -1560,6 +1602,18 @@ describe("createGetFactory", () => {
     const { getFactory } = setUp({ awaitingInput: 2 });
 
     expect((await getFactory()).awaitingInputCount).toBe(2);
+  });
+
+  test("counts the designs that wait for the approval of a person", async () => {
+    const run: Run = {
+      ...LIMITED,
+      id: "run-design",
+      pauseReason: "design_review",
+      resumeAt: null,
+    };
+    const { getFactory } = setUp({ pausedRuns: [run] });
+
+    expect((await getFactory()).designReviewCount).toBe(1);
   });
 
   test("counts the stops that a person answered and that wait for a slot", async () => {

@@ -4,6 +4,7 @@ import type { RunSession } from "@/server/application/ports/run-session-reposito
 import { RunStopped } from "@/server/application/run-control";
 import {
   type AgentSession,
+  GateReached,
   type RunContext,
   RunFailure,
   type SecondarySessionOptions,
@@ -15,8 +16,12 @@ import {
   createFakeRunSessions,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
-import { designBeforeImplementing } from "@/server/application/run-work-item-design";
+import {
+  designBeforeImplementing,
+  holdForDesignReview,
+} from "@/server/application/run-work-item-design";
 import { DESIGN_LIMITS, type RunDesign } from "@/server/domain/design";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import type { RunPhase } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 
@@ -156,6 +161,7 @@ function setUp(options: Options = {}) {
   };
   return {
     run: () => designBeforeImplementing(context),
+    hold: (pattern: FlowPattern) => holdForDesignReview(context, pattern),
     designs,
     sessions,
     calls,
@@ -177,6 +183,8 @@ describe("designBeforeImplementing", () => {
       ...DESIGN,
       runId: "run-1",
       digest: "digest of Add a search box",
+      approvedAt: null,
+      approvedDigest: null,
       costUsd: 0.4,
       activeMs: 3000,
       createdAt: NOW,
@@ -272,6 +280,8 @@ describe("designBeforeImplementing", () => {
       costUsd: 0,
       activeMs: 0,
       createdAt: NOW,
+      approvedAt: null,
+      approvedDigest: null,
     };
     const world = setUp({ existing });
 
@@ -400,5 +410,54 @@ describe("designBeforeImplementing", () => {
     await world.run();
 
     expect(world.logged).toEqual([]);
+  });
+});
+
+describe("holdForDesignReview", () => {
+  const RECORDED: RunDesign = {
+    ...DESIGN,
+    runId: "run-1",
+    digest: "d1",
+    costUsd: 0,
+    activeMs: 0,
+    createdAt: NOW,
+    approvedAt: null,
+    approvedDigest: null,
+  };
+
+  test("stops with the reason of the gate when nobody approved the design", () => {
+    const world = setUp({ existing: RECORDED });
+
+    expect(() => world.hold("design_first")).toThrow(
+      new GateReached("design_review"),
+    );
+  });
+
+  test("stops when the approval was for another text of the design", () => {
+    const world = setUp({
+      existing: { ...RECORDED, approvedAt: NOW, approvedDigest: "other" },
+    });
+
+    expect(() => world.hold("design_first")).toThrow(GateReached);
+  });
+
+  test("stops when the run has no design", () => {
+    const world = setUp();
+
+    expect(() => world.hold("design_first")).toThrow(GateReached);
+  });
+
+  test("lets the run through when the design was approved", () => {
+    const world = setUp({
+      existing: { ...RECORDED, approvedAt: NOW, approvedDigest: "d1" },
+    });
+
+    expect(() => world.hold("design_first")).not.toThrow();
+  });
+
+  test("lets a run through when its pattern has no gate after the design", () => {
+    const world = setUp({ existing: RECORDED });
+
+    expect(() => world.hold("implementation")).not.toThrow();
   });
 });

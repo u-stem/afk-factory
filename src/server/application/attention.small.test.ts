@@ -139,6 +139,7 @@ function attentionOf(
     idleReason: input.idleReason ?? null,
     inReviewCount: input.inReviewCount ?? 0,
     awaitingInputCount: input.awaitingInputCount ?? 0,
+    designReviewCount: 0,
     inputRequests: input.inputRequests ?? [],
     pausedRuns: input.pausedRuns ?? [],
     recentlyFinished: input.recentlyFinished ?? [],
@@ -527,6 +528,7 @@ describe("listAttention", () => {
         kind: "review_backlog",
         inReviewCount: 3,
         awaitingInputCount: 0,
+        designReviewCount: 0,
       },
     ]);
   });
@@ -537,6 +539,7 @@ describe("listAttention", () => {
         idleReason: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
+        designReviewCount: 0,
       }),
     ).toEqual([
       {
@@ -544,6 +547,7 @@ describe("listAttention", () => {
         kind: "review_backlog",
         inReviewCount: 2,
         awaitingInputCount: 1,
+        designReviewCount: 0,
       },
     ]);
   });
@@ -561,6 +565,29 @@ describe("listAttention", () => {
           title: "Title of item-1",
         },
       ]);
+    });
+
+    test("lists the run paused at the gate after the design", () => {
+      const run = pausedRun({ id: "run-8", pauseReason: "design_review" });
+
+      expect(attentionOf({ pausedRuns: [run] })).toEqual([
+        {
+          key: "paused:run-8",
+          kind: "decision_needed",
+          reason: "design_review",
+          workItemId: "item-1",
+          title: "Title of item-1",
+        },
+      ]);
+    });
+
+    test("drops the run paused at the gate once the approval asked to resume", () => {
+      const run = pausedRun({
+        pauseReason: "design_review",
+        resumeRequestedAt: NOW,
+      });
+
+      expect(attentionOf({ pausedRuns: [run] })).toEqual([]);
     });
 
     test.each([

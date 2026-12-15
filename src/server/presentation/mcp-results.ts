@@ -165,7 +165,9 @@ export const runRecord = z.object({
     }),
   ),
   // 設計の段階の設計があることと、その費用と時間だけを返す。設計の文(要約、方針、ファイル、決まっていない点)は、エージェントがリポジトリを読んで書いた文なので、返さない。内容の指紋も返さない。設計のない実行は null。
-  design: z.object({ costUsd: z.number(), activeMs: count }).nullable(),
+  design: z
+    .object({ costUsd: z.number(), activeMs: count, approved: z.boolean() })
+    .nullable(),
   // push した変更の大きさと、人の確認が要る変更の種類ごとの数。パスは持たない。残していない実行は null。
   changeSummary: z
     .object({
@@ -196,6 +198,7 @@ const attention = z.discriminatedUnion("kind", [
     kind: z.literal("review_backlog"),
     inReviewCount: count,
     awaitingInputCount: count,
+    designReviewCount: count,
   }),
   z.object({
     key: z.string(),
@@ -295,6 +298,7 @@ export const factoryStatus = z.object({
   inReviewCount: count,
   pausedCount: count,
   awaitingInputCount: count,
+  designReviewCount: count,
   usageLimitEndsAt: isoTime.nullable(),
   attention: z.array(attention),
 });

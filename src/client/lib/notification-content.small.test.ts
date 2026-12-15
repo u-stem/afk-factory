@@ -44,6 +44,7 @@ describe("notificationContent", () => {
       kind: "review_backlog",
       inReviewCount: 3,
       awaitingInputCount: 0,
+      designReviewCount: 0,
     };
 
     expect(notificationContent(entry)).toEqual({
@@ -60,6 +61,7 @@ describe("notificationContent", () => {
       kind: "review_backlog",
       inReviewCount: 2,
       awaitingInputCount: 1,
+      designReviewCount: 0,
     };
 
     expect(notificationContent(entry)).toEqual({

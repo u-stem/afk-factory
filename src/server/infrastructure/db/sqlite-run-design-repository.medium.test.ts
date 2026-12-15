@@ -104,6 +104,8 @@ describe("createSqliteRunDesignRepository", () => {
     expect(repository.findByRun("run-1")).toEqual({
       ...DESIGN,
       digest: digestOfDesign(DESIGN),
+      approvedAt: null,
+      approvedDigest: null,
     });
   });
 
@@ -130,6 +132,105 @@ describe("createSqliteRunDesignRepository", () => {
     ).toThrow();
 
     expect(repository.findByRun("run-1")?.summary).toBe("Add a search box");
+  });
+
+  // 承認は、作業項目の状態の変更と同じトランザクションで書く(`StatusChange.designApproval`)。
+  describe("the approval", () => {
+    const AT = new Date("2026-12-01T02:00:00.000Z");
+
+    function approve(
+      digest: string,
+      at: Date,
+      runId: string | null = "run-1",
+    ): boolean {
+      return createSqliteWorkItemRepository(db).setStatus(
+        "item-1",
+        "todo",
+        "todo",
+        {
+          at,
+          actor: "human",
+          reason: "design_approved",
+          runId,
+          designApproval: { digest },
+        },
+      );
+    }
+
+    test("writes the approved digest and the time next to the design", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      approve(digestOfDesign(DESIGN), AT);
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: digestOfDesign(DESIGN),
+      });
+    });
+
+    test("does not change an approval that is already written", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      approve("d1", AT);
+
+      approve("d2", new Date("2026-12-01T03:00:00.000Z"));
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        approvedAt: AT,
+        approvedDigest: "d1",
+      });
+    });
+
+    test("still writes the status change when the approval is already written", () => {
+      createSqliteRunDesignRepository(db).record(DESIGN);
+      approve("d1", AT);
+
+      expect(approve("d2", AT)).toBe(true);
+    });
+
+    test("writes nothing for a run without a design", () => {
+      expect(approve("d1", AT, "run-2")).toBe(true);
+    });
+
+    test("writes nothing for a change without a run", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+
+      approve("d1", AT, null);
+
+      expect(repository.findByRun("run-1")?.approvedAt).toBeNull();
+    });
+
+    test("leaves the design alone when the status was different", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      createSqliteWorkItemRepository(db).setStatus(
+        "item-1",
+        "running",
+        "running",
+        {
+          at: AT,
+          actor: "human",
+          reason: "design_approved",
+          runId: "run-1",
+          designApproval: { digest: "d1" },
+        },
+      );
+
+      expect(repository.findByRun("run-1")?.approvedAt).toBeNull();
+    });
+
+    test("leaves the content and the digest of the design as they were", () => {
+      const repository = createSqliteRunDesignRepository(db);
+      repository.record(DESIGN);
+      approve("d1", AT);
+
+      expect(repository.findByRun("run-1")).toMatchObject({
+        summary: DESIGN.summary,
+        digest: digestOfDesign(DESIGN),
+      });
+    });
   });
 
   test("lists the designs of the runs of an item, by run", () => {

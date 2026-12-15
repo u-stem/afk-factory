@@ -958,6 +958,8 @@ describe("createListRuns and the design", () => {
     digest: "d".repeat(64),
     costUsd: 0.5,
     activeMs: 4000,
+    approvedAt: null,
+    approvedDigest: null,
     createdAt: NOW,
   };
 

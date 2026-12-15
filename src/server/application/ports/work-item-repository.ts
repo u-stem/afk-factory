@@ -54,6 +54,10 @@ type CleanupChange =
  * - `cleanup`: 状態と同じトランザクションで行う、片付けの予定の変更
  * - `otherRun`: 状態と同じトランザクションで、`runId` のほかに書く実行の変更
  *   - 修正の実行が動いている間に PR が終わったときに、PR を作った実行(`runId`)の記録と一緒に、修正の実行を中止にするために渡す
+ * - `designApproval`: 状態と同じトランザクションで、`runId` の実行の設計に、人の承認を書く(`digest` は、人が見ていた設計の指紋。時刻は `at`)
+ *   - 設計の門の「この設計で進める」で渡す。承認だけが書けて、状態の履歴と「再開」の要求が書けない状態を残さないため
+ *   - 承認は1回だけ書き、書いたら変えない。承認がすでにあるか、実行に設計がなければ、承認には何も書かない
+ *   - 指紋が今の設計と合うかは、呼ぶ側が確かめる(`designApproved`)
  * - `withdrawRequests`: 真なら、状態と同じトランザクションで、項目の並んでいる修正依頼を取り下げる(`at` を取り下げた時刻にする)
  *   - 項目が完了、中止、待機中へ移るときに渡す。そこから先は、並んでいる依頼を始められないため
  * - `inputRequests`: 状態と同じトランザクションで、項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
@@ -71,6 +75,7 @@ export type StatusChange = {
   readonly run?: RunChanges;
   readonly cleanup?: CleanupChange;
   readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
+  readonly designApproval?: { readonly digest: string };
   readonly withdrawRequests?: boolean;
   readonly inputRequests?: "unanswer" | "close";
   readonly closeIssue?: boolean;

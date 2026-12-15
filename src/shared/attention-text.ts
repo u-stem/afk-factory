@@ -2,7 +2,7 @@ import type { Factory } from "@/shared/api-types";
 import { issueChangeTitle } from "@/shared/issue-change-text";
 import { postMergeTitle } from "@/shared/post-merge-text";
 import { PULL_REQUEST_CONFLICT_TITLE } from "@/shared/pull-request-conflict-text";
-import { CI_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
+import { DECISION_PAUSE_TEXTS, FAILURE_TEXTS } from "@/shared/run-failure-text";
 import {
   INVESTIGATION_REPORTED_TEXT,
   REVIEW_REPORTED_TEXT,
@@ -31,8 +31,9 @@ export type AttentionEntry = Factory["attention"][number];
 export const ATTENTION_CONDITIONS = {
   start_blocked:
     "着手が止まって人が直す必要があるとき（claude や gh のログイン、gitleaks など）",
-  review_backlog: "PR の確認待ちと入力待ちが上限に達して着手を控えているとき",
-  decision_needed: "ワークフローの変更で人の承認を待っているとき",
+  review_backlog:
+    "PR の確認待ちと入力待ちと設計の確認待ちが上限に達して着手を控えているとき",
+  decision_needed: "ワークフローの変更か設計の確認で、人の承認を待っているとき",
   input_needed: "作業が行き詰まって入力待ちになったとき",
   repeated_failure: "直近 2 回の実行が同じ理由で失敗したか止まったとき",
   change_request_failed: "修正依頼に対応できなかったとき",
@@ -77,7 +78,7 @@ const REPLY_HELD_TITLE = "GitHub への返信を止めました";
 /**
  * 人の出番の1件を、題と本文の文にする。ブラウザの通知と、`afkctl status` が使う。
  *
- * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`CI_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
+ * 文は、ファクトリーの知らせと、一覧の行が使うものと同じ(`START_BLOCKED_TEXTS`、`DECISION_PAUSE_TEXTS`、`FAILURE_TEXTS`)。
  * 入力待ちの本文は、項目の名前にする。止まったのが、その項目であるため。エージェントの最後の文は、通知に出さない。
  * 失敗の繰り返しの題は、比べた2回がどちらも入力待ちで止まった実行(`stopped`)なら「止まりました」、そうでなければ「失敗しました」にする。
  * 失敗の繰り返しの本文は、失敗の文だけにする。2つの失敗は別の項目のものでもあり、項目の名前を出すと、その項目が2回失敗したと読めるため。
@@ -101,14 +102,19 @@ export function attentionText(entry: AttentionEntry): AttentionText {
       };
     case "review_backlog":
       return {
-        title: reviewBacklogText(entry.inReviewCount, entry.awaitingInputCount),
+        title: reviewBacklogText(
+          entry.inReviewCount,
+          entry.awaitingInputCount,
+          entry.designReviewCount,
+        ),
         body: reviewBacklogConsequence(
           entry.inReviewCount,
           entry.awaitingInputCount,
+          entry.designReviewCount,
         ),
       };
     case "decision_needed":
-      return { title: CI_PAUSE_TEXTS[entry.reason], body: entry.title };
+      return { title: DECISION_PAUSE_TEXTS[entry.reason], body: entry.title };
     case "input_needed":
       return { title: INPUT_NEEDED_TITLE, body: entry.title };
     case "repeated_failure":

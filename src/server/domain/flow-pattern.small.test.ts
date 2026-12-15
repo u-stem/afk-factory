@@ -5,6 +5,8 @@ import {
   FLOW_PATTERN_NAMES,
   FLOW_PATTERNS,
   type FlowPattern,
+  type Gate,
+  gateAfter,
   isFlowPattern,
   patternChoicesOf,
   patternHasStage,
@@ -153,5 +155,53 @@ describe("patternHasStage", () => {
 
   test("is false for the design part of the default implementation pattern", () => {
     expect(patternHasStage("implementation", "design")).toBe(false);
+  });
+});
+
+describe("the gates of the patterns", () => {
+  const PATTERNS = FLOW_PATTERN_NAMES.map(
+    (pattern): [FlowPattern, readonly StagePart[], readonly Gate[]] => [
+      pattern,
+      FLOW_PATTERNS[pattern].stages,
+      FLOW_PATTERNS[pattern].gates,
+    ],
+  );
+
+  test.each(PATTERNS)(
+    "puts every gate of %s after a stage that the pattern has",
+    (_pattern, stages, gates) => {
+      expect(gates.every((gate) => stages.includes(gate.after))).toBe(true);
+    },
+  );
+
+  test.each(PATTERNS)(
+    "puts no gate of %s after the last stage",
+    (_pattern, stages, gates) => {
+      expect(gates.some((gate) => gate.after === stages.at(-1))).toBe(false);
+    },
+  );
+
+  test.each(PATTERNS)(
+    "puts at most one gate of %s after a stage",
+    (_pattern, _stages, gates) => {
+      expect(new Set(gates.map((gate) => gate.after)).size).toBe(gates.length);
+    },
+  );
+});
+
+describe("gateAfter", () => {
+  test("finds the gate after the design of a pattern that starts with a design", () => {
+    expect(gateAfter("design_first", "design")).toEqual({
+      after: "design",
+      pauseReason: "design_review",
+    });
+  });
+
+  test("finds no gate after another stage of the same pattern", () => {
+    expect(gateAfter("design_first", "implement")).toBeUndefined();
+  });
+
+  test("finds no gate in a pattern that has none", () => {
+    expect(gateAfter("implementation", "prepare")).toBeUndefined();
   });
 });

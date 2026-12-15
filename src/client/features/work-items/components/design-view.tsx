@@ -35,24 +35,78 @@ function Prose({ source }: { source: string }) {
 }
 
 /**
+ * 設計の中身。要約、方針、変える見込みのファイル、決まっていない点の順に出す。
+ *
+ * ファイルと決まっていない点がなければ、その節は出さない。
+ * 要約と方針と決まっていない点は、Markdown として出す。PR 前のレビューの概要と同じ安全な経路で、リンクは押せる形にせず、画像は出さない。
+ * ファイルは、書かれたとおりの文字で、等幅で出す。
+ * 実行の回の設計の行を開いたときと、「設計の確認」の節が、同じ中身を使う。
+ *
+ * @param props `design` は、実行の設計。
+ */
+export function DesignContent({ design }: { design: DesignView }) {
+  return (
+    <div className="space-y-3 pt-1 pb-2">
+      <div>
+        <Caption>{DESIGN_SECTION_LABELS.summary}</Caption>
+        <div className="mt-0.5">
+          <Prose source={design.summary} />
+        </div>
+      </div>
+      <div>
+        <Caption>{DESIGN_SECTION_LABELS.approach}</Caption>
+        <div className="mt-0.5">
+          <Prose source={design.approach} />
+        </div>
+      </div>
+      {design.files.length > 0 && (
+        <div>
+          <Caption>{DESIGN_SECTION_LABELS.files}</Caption>
+          <ul className="mt-1 space-y-1">
+            {design.files.map((file, index) => (
+              // 同じ設計からは、いつも同じ並びになるので、位置を key にしてよい。
+              <li
+                key={`${index}-${file}`}
+                className="font-mono text-xs/5 wrap-anywhere"
+              >
+                {file}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {design.openQuestions.length > 0 && (
+        <div>
+          <Caption>{DESIGN_SECTION_LABELS.openQuestions}</Caption>
+          <div className="mt-1">
+            <UnverifiedList items={design.openQuestions} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * 実行の回に出す、設計の行。設計を記録したことを1行で出し、行を押すと、設計を読める。
  *
  * 行の文は、ファクトリーが数えた件数だけである(`designLine`)。要約、方針、ファイル、決まっていない点は、エージェントが書いた文である。
- * 開くと、要約、方針、変える見込みのファイル、決まっていない点の順に出す。ファイルと決まっていない点がなければ、その節は出さない。
- * 要約と方針と決まっていない点は、Markdown として出す。PR 前のレビューの概要と同じ安全な経路で、リンクは押せる形にせず、画像は出さない。
- * ファイルは、書かれたとおりの文字で、等幅で出す。
+ * 人が承認した設計には、行に、承認した時刻を添える(`approvedText`)。
+ * 開くと、設計の中身を出す(`DesignContent`)。
  * 開閉は、PR 前のレビューの行と同じ動きである(`HEIGHT_REVEAL`、`SIDEBAR_LABEL_TRANSITION`)。
  * 開閉の状態は、呼ぶ側が持つ(`RunDesign`)。
  *
- * @param props `design` は、実行の設計。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。
+ * @param props `design` は、実行の設計。`approvedText` は、承認した事実の文(`approvedTextOf`)。承認していなければ省く。`bodyId` は、開く中身の `id` で、ボタンの `aria-controls` が指す。`open` は中身が開いているか。`onToggle` は、行を押したときに呼ぶ。
  */
 export function DesignRow({
   design,
+  approvedText,
   bodyId,
   open,
   onToggle,
 }: {
   design: DesignView;
+  approvedText?: string | undefined;
   bodyId: string;
   open: boolean;
   onToggle: () => void;
@@ -69,6 +123,13 @@ export function DesignRow({
         >
           <span className="min-w-0 flex-1 text-sm/5 text-pretty">
             <Phrases text={designLine(design)} />
+            {approvedText !== undefined && (
+              // 承認した事実は、行の文より控えめに、同じ行の後ろに添える。
+              <span className="text-muted-foreground">
+                {" · "}
+                <Phrases text={approvedText} />
+              </span>
+            )}
           </span>
           {/* 開くと下を向く。動きを減らす設定では、回る動きは MotionConfig がすぐ終わらせる。 */}
           <m.span
@@ -95,44 +156,7 @@ export function DesignRow({
               exit={{ height: 0, opacity: 0 }}
               transition={HEIGHT_REVEAL}
             >
-              <div className="space-y-3 pt-1 pb-2">
-                <div>
-                  <Caption>{DESIGN_SECTION_LABELS.summary}</Caption>
-                  <div className="mt-0.5">
-                    <Prose source={design.summary} />
-                  </div>
-                </div>
-                <div>
-                  <Caption>{DESIGN_SECTION_LABELS.approach}</Caption>
-                  <div className="mt-0.5">
-                    <Prose source={design.approach} />
-                  </div>
-                </div>
-                {design.files.length > 0 && (
-                  <div>
-                    <Caption>{DESIGN_SECTION_LABELS.files}</Caption>
-                    <ul className="mt-1 space-y-1">
-                      {design.files.map((file, index) => (
-                        // 同じ設計からは、いつも同じ並びになるので、位置を key にしてよい。
-                        <li
-                          key={`${index}-${file}`}
-                          className="font-mono text-xs/5 wrap-anywhere"
-                        >
-                          {file}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {design.openQuestions.length > 0 && (
-                  <div>
-                    <Caption>{DESIGN_SECTION_LABELS.openQuestions}</Caption>
-                    <div className="mt-1">
-                      <UnverifiedList items={design.openQuestions} />
-                    </div>
-                  </div>
-                )}
-              </div>
+              <DesignContent design={design} />
             </m.div>
           )}
         </AnimatePresence>

@@ -16,6 +16,7 @@ import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
+import { createApproveDesign } from "@/server/application/approve-design";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
 import { createCancelClosedIssueItems } from "@/server/application/cancel-closed-issue-items";
@@ -1646,6 +1647,7 @@ const apiUseCases: ApiUseCases = {
   resumeWorkItem: createResumeWorkItem({
     workItems: repository,
     runs: runRepository,
+    runDesigns: runDesignRepository,
     clock: systemClock,
     onMayStart: startSoon,
   }),
@@ -1674,6 +1676,15 @@ const apiUseCases: ApiUseCases = {
   approvePush: createApprovePush({
     workItems: repository,
     runs: runRepository,
+    git,
+    dirs,
+    clock: systemClock,
+    onMayStart: startSoon,
+  }),
+  approveDesign: createApproveDesign({
+    workItems: repository,
+    runs: runRepository,
+    runDesigns: runDesignRepository,
     git,
     dirs,
     clock: systemClock,

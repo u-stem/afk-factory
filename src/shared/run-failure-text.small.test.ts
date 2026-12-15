@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL } from "@/server/domain/run";
-import { FAILURE_TEXTS, NO_COMMITS_DETAIL } from "@/shared/run-failure-text";
+import {
+  DECISION_PAUSE_REASONS,
+  NO_COMMITS_DETAIL as SERVER_NO_COMMITS_DETAIL,
+  PAUSE_REASONS,
+} from "@/server/domain/run";
+import {
+  FAILURE_TEXTS,
+  isDecisionPauseReason,
+  NO_COMMITS_DETAIL,
+} from "@/shared/run-failure-text";
 
 describe("NO_COMMITS_DETAIL", () => {
   test("is the sentence that the server writes when the agent made no commits", () => {
@@ -28,5 +36,24 @@ describe("FAILURE_TEXTS", () => {
     expect(
       Object.values(FAILURE_TEXTS).filter((text) => text.endsWith("。")),
     ).toEqual([]);
+  });
+});
+
+describe("isDecisionPauseReason", () => {
+  test.each(PAUSE_REASONS)(
+    "gives the same answer as the server for the reason %s",
+    (reason) => {
+      expect(isDecisionPauseReason(reason)).toBe(
+        DECISION_PAUSE_REASONS.some((candidate) => candidate === reason),
+      );
+    },
+  );
+
+  test("is false for a run that is not paused", () => {
+    expect(isDecisionPauseReason(null)).toBe(false);
+  });
+
+  test("is false for a word that is not a reason", () => {
+    expect(isDecisionPauseReason("toString")).toBe(false);
   });
 });

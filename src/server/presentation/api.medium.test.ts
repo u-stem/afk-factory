@@ -8,6 +8,7 @@ import { createAcknowledgePostMergeProblem } from "@/server/application/acknowle
 import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
+import { createApproveDesign } from "@/server/application/approve-design";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCancelWorkItem } from "@/server/application/cancel-work-item";
 import { createCheckRepository } from "@/server/application/check-repository";
@@ -658,6 +659,7 @@ beforeEach(() => {
     resumeWorkItem: createResumeWorkItem({
       workItems: repository,
       runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
       clock: systemClock,
       onMayStart: () => {},
     }),
@@ -692,6 +694,15 @@ beforeEach(() => {
     approvePush: createApprovePush({
       workItems: repository,
       runs: runRepository,
+      git: HELD_GIT,
+      dirs: { runs: "/data/runs" },
+      clock: systemClock,
+      onMayStart: () => {},
+    }),
+    approveDesign: createApproveDesign({
+      workItems: repository,
+      runs: runRepository,
+      runDesigns: createSqliteRunDesignRepository(db),
       git: HELD_GIT,
       dirs: { runs: "/data/runs" },
       clock: systemClock,
@@ -2630,6 +2641,132 @@ describe("assembled CI files API", () => {
     const id = await addHeldItem();
 
     expect((await approve(id, "c".repeat(40))).status).toBe(409);
+  });
+});
+
+describe("assembled design approval API", () => {
+  const DESIGN = {
+    runId: HELD_RUN_ID,
+    summary: "Add a search box",
+    approach: "Filter the posts by title.",
+    files: ["src/list.ts"],
+    openQuestions: [],
+    costUsd: 0.5,
+    activeMs: 4000,
+    createdAt: new Date("2026-12-06T09:05:00.000Z"),
+  };
+
+  // 作業項目を足し、設計を書いた後の門で止めた実行を持つ一時停止にする。
+  async function addWaitingItem(): Promise<string> {
+    const id = await addItem();
+    const at = new Date("2026-12-06T09:00:00.000Z");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: HELD_RUN_ID,
+      workItemId: id,
+      attempt: 1,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: at,
+      pattern: "design_first",
+    });
+    createSqliteRunRepository(db).update(HELD_RUN_ID, {
+      startSha: "a".repeat(40),
+      phase: "designing",
+      result: "paused",
+      pauseReason: "design_review",
+      pausedAt: at,
+    });
+    createSqliteRunDesignRepository(db).record(DESIGN);
+    db.update(workItems)
+      .set({ status: "paused" })
+      .where(eq(workItems.id, id))
+      .run();
+    return id;
+  }
+
+  function approve(id: string, digest: string) {
+    return api.request(
+      `/api/work-items/${id}/runs/${HELD_RUN_ID}/design-approval`,
+      {
+        method: "POST",
+        headers: { ...HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ digest }),
+      },
+    );
+  }
+
+  const shownDigest = () =>
+    createSqliteRunDesignRepository(db).findByRun(HELD_RUN_ID)?.digest ?? "";
+
+  test("records the approval of the digest that the person saw", async () => {
+    const id = await addWaitingItem();
+
+    await approve(id, shownDigest());
+
+    expect(
+      createSqliteRunDesignRepository(db).findByRun(HELD_RUN_ID)
+        ?.approvedDigest,
+    ).toBe(shownDigest());
+  });
+
+  test("asks the run to resume, and keeps the item paused", async () => {
+    const id = await addWaitingItem();
+
+    await approve(id, shownDigest());
+
+    expect([
+      createSqliteRunRepository(db).findById(HELD_RUN_ID)?.resumeRequestedAt,
+      await get(`/api/work-items/${id}`),
+    ]).toEqual([
+      expect.any(Date),
+      expect.objectContaining({ status: "paused" }),
+    ]);
+  });
+
+  test("returns 409 for a digest that the screen did not show, and writes nothing", async () => {
+    const id = await addWaitingItem();
+
+    const response = await approve(id, "e".repeat(64));
+
+    expect([
+      response.status,
+      createSqliteRunDesignRepository(db).findByRun(HELD_RUN_ID)?.approvedAt,
+    ]).toEqual([409, null]);
+  });
+
+  function resume(id: string) {
+    return api.request(`/api/work-items/${id}/resume`, {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  }
+
+  // 承認のない設計の門に「再開」を押しても、何も書かない。承認の節と確認待ちの数が、そのまま残る。
+  test("refuses a plain resume of the gate with 409", async () => {
+    const id = await addWaitingItem();
+
+    expect((await resume(id)).status).toBe(409);
+  });
+
+  test("leaves the gate as it was after a plain resume", async () => {
+    const id = await addWaitingItem();
+
+    await resume(id);
+
+    expect([
+      createSqliteRunRepository(db).findById(HELD_RUN_ID)?.resumeRequestedAt,
+      db.select().from(workItemStatusChanges).all(),
+    ]).toEqual([null, []]);
+  });
+
+  test("accepts a plain resume once the design is approved", async () => {
+    const id = await addWaitingItem();
+    await approve(id, shownDigest());
+
+    expect((await resume(id)).status).toBe(204);
   });
 });
 

@@ -1565,6 +1565,74 @@ describe("reading the configs", () => {
     expect(await startNext()).toEqual({ idle: "review_backlog" });
   });
 
+  describe("an item that waits at the gate after the design", () => {
+    const WAITING_RUN: Run = {
+      ...PAUSED,
+      pauseReason: "design_review",
+      resumeRequestedAt: null,
+    };
+    const WAITING: Options = {
+      paused: [WAITING_RUN],
+      candidates: [ITEM_A, PAUSED_ITEM],
+    };
+
+    test("starts another item while one waits, below the cap", async () => {
+      const world = setUp({ ...WAITING, settings: { reviewBacklogLimit: 3 } });
+
+      expect(await world.startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("counts the waiting item in the review backlog", async () => {
+      const world = setUp({
+        ...WAITING,
+        inReview: 1,
+        unanswered: 1,
+        settings: { reviewBacklogLimit: 3 },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("stops at the cap when the waiting items alone reach it", async () => {
+      const world = setUp({
+        ...WAITING,
+        paused: [
+          WAITING_RUN,
+          { ...WAITING_RUN, id: "run-q", workItemId: "item-q" },
+        ],
+        candidates: [
+          ITEM_A,
+          PAUSED_ITEM,
+          candidate("item-q", 10, { status: "paused" }),
+        ],
+        settings: { reviewBacklogLimit: 2 },
+      });
+
+      expect(await world.startNext()).toEqual({ idle: "review_backlog" });
+    });
+
+    test("does not count an item whose approval already asked to resume", async () => {
+      const world = setUp({
+        paused: [
+          { ...WAITING_RUN, resumeRequestedAt: PAUSED.resumeRequestedAt },
+        ],
+        candidates: [ITEM_A, PAUSED_ITEM],
+        inReview: 2,
+        settings: { reviewBacklogLimit: 3 },
+      });
+
+      expect(await world.startNext()).toEqual({ started: "item-p" });
+    });
+
+    test("does not resume a run that waits at the gate when nobody asked to", async () => {
+      const world = setUp({ ...WAITING, settings: { reviewBacklogLimit: 5 } });
+
+      await world.startNext();
+
+      expect(world.started).not.toContain("run-p");
+    });
+  });
+
   test("shares the round with the work-item start", async () => {
     const { startNext, synced } = setUp({
       checkConfigs: async (round) => {

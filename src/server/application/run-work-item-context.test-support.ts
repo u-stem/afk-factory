@@ -150,6 +150,8 @@ export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
       stored.set(design.runId, {
         ...design,
         digest: `digest of ${design.summary}`,
+        approvedAt: null,
+        approvedDigest: null,
       });
     },
     rows: () => stored,

@@ -245,6 +245,8 @@ const RECORDED_DESIGN: RunDesign = {
   costUsd: 0.4,
   activeMs: 1000,
   createdAt: NOW,
+  approvedAt: null,
+  approvedDigest: null,
 };
 
 // エージェントが形に沿って返した、PR 前のレビューの報告。偽の読み方は、この値だけを読める。
@@ -4366,7 +4368,7 @@ describe("createRunWorkItem", () => {
   });
 
   describe("the design stage", () => {
-    // 設計の読む起動と、設計の起動、実装、PR の文の順に、エージェントが答える。主のセッションと、設計のセッションの ID は、別である。
+    // 設計の読む起動と、設計の起動の順に、エージェントが答える。主のセッションと、設計のセッションの ID は、別である。
     const DESIGN_OUTCOMES = [
       completed({
         sessionId: "session-design",
@@ -4380,6 +4382,10 @@ describe("createRunWorkItem", () => {
         durationMs: 2000,
         structuredOutput: DESIGN_OUTPUT,
       }),
+    ];
+
+    // 人が設計を承認した後に始める、実装と PR の文の起動の答え。
+    const IMPLEMENT_OUTCOMES = [
       completed({ sessionId: "session-1", totalCostUsd: 1 }),
       completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
     ];
@@ -4389,21 +4395,51 @@ describe("createRunWorkItem", () => {
       outcomes: DESIGN_OUTCOMES,
     } satisfies Options;
 
+    // 設計を書いて、人が承認した後に再開した実行。設計の段階で止まっていて、設計の記録に、今の設計の指紋で承認がある。
+    const APPROVED_DESIGN: RunDesign = {
+      ...RECORDED_DESIGN,
+      approvedAt: NOW,
+      approvedDigest: RECORDED_DESIGN.digest,
+    };
+    const DESIGNING: Run = {
+      ...RESUMED,
+      phase: "designing",
+      sessionId: null,
+      costUsd: 0,
+      activeMs: 0,
+    };
+    const AFTER_APPROVAL = {
+      run: DESIGNING,
+      pattern: "design_first",
+      designs: [APPROVED_DESIGN],
+      outcomes: IMPLEMENT_OUTCOMES,
+    } satisfies Options;
+
     // 設計を記録した実行の、設計。
     const designOf = (world: ReturnType<typeof setUp>) =>
       world.runDesigns.rows().get("run-1");
 
-    test("writes the phases that the pattern declares", async () => {
+    test("writes the phases up to the design, and stops there for the gate", async () => {
       const world = setUp(FIRST);
 
       await world.start();
 
-      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual([
-        ...declaredPhases("design_first", ["fixing"]),
-      ]);
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+        declaredPhases("design_first", ["fixing"]).slice(0, 2),
+      );
     });
 
-    test("asks the agent in the order: read, design, implement, pull request text", async () => {
+    test("writes the phases after the design when the run resumes after the approval", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(world.updates.flatMap((changes) => changes.phase ?? [])).toEqual(
+        declaredPhases("design_first", ["fixing"]).slice(2),
+      );
+    });
+
+    test("asks the agent for the design, and for nothing else, before the approval", async () => {
       const world = setUp(FIRST);
 
       await world.start();
@@ -4417,6 +4453,21 @@ describe("createRunWorkItem", () => {
       ).toEqual([
         ["designing", true, "text"],
         ["designing", false, "json"],
+      ]);
+    });
+
+    test("asks the agent in the order: implement, pull request text after the approval", async () => {
+      const world = setUp(AFTER_APPROVAL);
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [
+          request.launchLabel,
+          request.readOnly,
+          request.jsonSchema === null ? "text" : "json",
+        ]),
+      ).toEqual([
         ["implementing", false, "text"],
         ["publishing", false, "json"],
       ]);
@@ -4449,11 +4500,11 @@ describe("createRunWorkItem", () => {
     });
 
     test("starts the implementation in a new main session", async () => {
-      const world = setUp(FIRST);
+      const world = setUp(AFTER_APPROVAL);
 
       await world.start();
 
-      expect(world.requests[2]?.resumeSessionId).toBeNull();
+      expect(world.requests[0]?.resumeSessionId).toBeNull();
     });
 
     test("records the design of the run with its own cost and time", async () => {
@@ -4468,21 +4519,23 @@ describe("createRunWorkItem", () => {
         costUsd: 0.5,
         activeMs: 10_000,
         createdAt: NOW,
+        approvedAt: null,
+        approvedDigest: null,
       });
     });
 
-    test("hands the recorded design to the implementation as the plan", async () => {
-      const world = setUp(FIRST);
+    test("hands the approved design to the implementation as the plan, saying that a person approved it", async () => {
+      const world = setUp(AFTER_APPROVAL);
 
       await world.start();
 
-      expect(world.requests[2]?.prompt).toBe(
-        implementPrompt(ITEM, () => NONCE, DESIGN),
+      expect(world.requests[0]?.prompt).toBe(
+        implementPrompt(ITEM, () => NONCE, { ...DESIGN, approved: true }),
       );
     });
 
     test("keeps the session id of the run as the main session's", async () => {
-      const world = setUp(FIRST);
+      const world = setUp(AFTER_APPROVAL);
 
       await world.start();
 
@@ -4505,17 +4558,153 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect([world.latest().costUsd, world.latest().activeMs]).toEqual([
-        1.5 + 0.5,
-        60_000 + 8000 + 2000 + 60_000,
+        0.5,
+        8000 + 2000,
       ]);
     });
 
-    test("creates the pull request and puts the item in review", async () => {
-      const world = setUp(FIRST);
+    test("creates the pull request and puts the item in review after the approval", async () => {
+      const world = setUp(AFTER_APPROVAL);
 
       await world.start();
 
       expect(world.statuses).toEqual([["running", "in_review"]]);
+    });
+
+    describe("the gate after the design", () => {
+      test("pauses the item and the run after the design is recorded", async () => {
+        const world = setUp(FIRST);
+
+        await world.start();
+
+        expect([world.statuses, world.latest().result]).toEqual([
+          [["running", "paused"]],
+          "paused",
+        ]);
+      });
+
+      test("records the reason of the pause, and keeps the phase of the design", async () => {
+        const world = setUp(FIRST);
+
+        await world.start();
+
+        expect([
+          world.latest().pauseReason,
+          world.latest().phase,
+          world.latest().resumeAt,
+        ]).toEqual(["design_review", "designing", null]);
+      });
+
+      test("writes the history row for the design that was written", async () => {
+        const world = setUp(FIRST);
+
+        await world.start();
+
+        expect(world.changes).toMatchObject([
+          { actor: "factory", reason: "design_written", runId: "run-1" },
+        ]);
+      });
+
+      test("fails the run when the work item moved before the pause for the gate", async () => {
+        const world = setUp({ ...FIRST, movedBefore: "paused" });
+
+        await world.start();
+
+        expect(world.latest()).toMatchObject({
+          result: "failed",
+          failureKind: "agent_error",
+          failureDetail: "the work item is not running",
+        });
+      });
+
+      test("keeps the design that it recorded before it paused", async () => {
+        const world = setUp(FIRST);
+
+        await world.start();
+
+        expect(designOf(world)?.approvedAt).toBeNull();
+      });
+
+      test("keeps the worktree for the run that waits", async () => {
+        const world = setUp(FIRST);
+
+        await world.start();
+
+        expect(world.cleanups).toEqual([]);
+      });
+
+      describe("when the run resumes without the approval", () => {
+        const UNAPPROVED = {
+          run: DESIGNING,
+          pattern: "design_first",
+          designs: [RECORDED_DESIGN],
+        } satisfies Options;
+
+        test("pauses the run again for the same reason", async () => {
+          const world = setUp(UNAPPROVED);
+
+          await world.start();
+
+          expect([world.statuses, world.latest().pauseReason]).toEqual([
+            [["running", "paused"]],
+            "design_review",
+          ]);
+        });
+
+        test("does not ask the agent, so that the run costs nothing", async () => {
+          const world = setUp(UNAPPROVED);
+
+          await world.start();
+
+          expect(world.requests).toEqual([]);
+        });
+
+        test("does not write the design again", async () => {
+          const world = setUp(UNAPPROVED);
+
+          await world.start();
+
+          expect(designOf(world)).toEqual(RECORDED_DESIGN);
+        });
+
+        test("pauses again when the approval was for another text of the design", async () => {
+          const world = setUp({
+            ...UNAPPROVED,
+            designs: [
+              {
+                ...RECORDED_DESIGN,
+                approvedAt: NOW,
+                approvedDigest: "digest of another design",
+              },
+            ],
+          });
+
+          await world.start();
+
+          expect(world.latest().pauseReason).toBe("design_review");
+        });
+      });
+
+      test("does not stop the run of the default pattern", async () => {
+        const world = setUp();
+
+        await world.start();
+
+        expect(world.statuses).toEqual([["running", "in_review"]]);
+      });
+
+      test("does not stop a revision run of an item that starts with a design", async () => {
+        const world = setUp({
+          run: { ...RESUMED, originRunId: "run-0", phase: "preparing" },
+          pattern: "design_first",
+        });
+
+        await world.start();
+
+        expect(
+          world.requests.map((request) => request.launchLabel),
+        ).not.toContain("designing");
+      });
     });
 
     test("does not write a design for the default pattern", async () => {
@@ -4676,14 +4865,6 @@ describe("createRunWorkItem", () => {
     });
 
     describe("when the run resumes", () => {
-      const DESIGNING: Run = {
-        ...RESUMED,
-        phase: "designing",
-        sessionId: null,
-        costUsd: 0,
-        activeMs: 0,
-      };
-
       test("writes the design again from a new session when none is recorded", async () => {
         const world = setUp({
           run: DESIGNING,
@@ -4701,21 +4882,11 @@ describe("createRunWorkItem", () => {
         ).toEqual([
           ["designing", null],
           ["designing", "session-design"],
-          ["implementing", null],
-          ["publishing", "session-1"],
         ]);
       });
 
-      test("does not write the design again when it is recorded", async () => {
-        const world = setUp({
-          run: DESIGNING,
-          pattern: "design_first",
-          designs: [RECORDED_DESIGN],
-          outcomes: [
-            completed({ sessionId: "session-1", totalCostUsd: 1 }),
-            completed({ sessionId: "session-1", totalCostUsd: 1.5 }),
-          ],
-        });
+      test("does not write the design again when it is recorded and approved", async () => {
+        const world = setUp(AFTER_APPROVAL);
 
         await world.start();
 
@@ -4725,17 +4896,13 @@ describe("createRunWorkItem", () => {
         ]);
       });
 
-      test("hands the recorded design to the implementation", async () => {
-        const world = setUp({
-          run: DESIGNING,
-          pattern: "design_first",
-          designs: [RECORDED_DESIGN],
-        });
+      test("hands the approved design to the implementation", async () => {
+        const world = setUp(AFTER_APPROVAL);
 
         await world.start();
 
         expect(world.requests[0]?.prompt).toBe(
-          implementPrompt(ITEM, () => NONCE, DESIGN),
+          implementPrompt(ITEM, () => NONCE, { ...DESIGN, approved: true }),
         );
       });
 
@@ -4750,7 +4917,8 @@ describe("createRunWorkItem", () => {
         });
       });
 
-      test("asks for the task with the design when the implementation has no session yet", async () => {
+      // 設計に門を持たせる前に、人の承認なしで実装まで進んだ実行の記録。承認のない設計の頼みの文を、そのまま使う。
+      test("asks for the task with the design, without saying it was approved, when the implementation has no session yet", async () => {
         const world = setUp({
           run: { ...RESUMED, sessionId: null },
           pattern: "design_first",

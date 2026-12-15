@@ -376,6 +376,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       inReviewCount: 0,
       pausedCount: 0,
       awaitingInputCount: 0,
+      designReviewCount: 0,
       inputQueuedCount: 0,
       configsUnread: false,
       usageLimitEndsAtMs: null,
@@ -415,6 +416,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     readWorkLog: async () => ({ ok: true, value: WORK_LOG }),
     approvePush: async () => ({ ok: true }),
+    approveDesign: async () => ({ ok: true }),
     recordCloseReason: () => ({ ok: true }),
     requestChanges: () => ({ ok: true }),
     requestConflictResolution: () => ({ ok: true }),
@@ -4618,6 +4620,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 3,
         pausedCount: 1,
         awaitingInputCount: 0,
+        designReviewCount: 0,
         inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAtMs: 1_800_000_000_000,
@@ -4689,6 +4692,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 3,
         pausedCount: 1,
         awaitingInputCount: 0,
+        designReviewCount: 0,
         inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAt: "2027-01-15T08:00:00.000Z",
@@ -4723,6 +4727,7 @@ describe("GET /api/factory", () => {
         inReviewCount: 0,
         pausedCount: 0,
         awaitingInputCount: 0,
+        designReviewCount: 0,
         inputQueuedCount: 0,
         configsUnread: false,
         usageLimitEndsAtMs: null,
@@ -5197,6 +5202,8 @@ describe("GET /api/work-items/:id/runs", () => {
       costUsd: 0.5,
       activeMs: 4000,
       createdAt: CREATED,
+      approvedAt: null,
+      approvedDigest: null,
     };
 
     function designOf(design: ListedRun["design"]) {
@@ -5223,10 +5230,45 @@ describe("GET /api/work-items/:id/runs", () => {
                 costUsd: 0.5,
                 activeMs: 4000,
                 createdAt: "2026-12-04T09:10:00.000Z",
+                approvedAt: null,
               },
             },
           ],
         },
+      });
+    });
+
+    test("returns no approval for a design that nobody approved", async () => {
+      const result = await designOf(DESIGN);
+
+      expect(result).toMatchObject({
+        body: { items: [{ design: { approvedAt: null } }] },
+      });
+    });
+
+    test("returns the time of the approval as ISO text for a design that a person approved", async () => {
+      const result = await designOf({
+        ...DESIGN,
+        approvedAt: new Date("2026-12-04T09:30:00.000Z"),
+        approvedDigest: DESIGN.digest,
+      });
+
+      expect(result).toMatchObject({
+        body: {
+          items: [{ design: { approvedAt: "2026-12-04T09:30:00.000Z" } }],
+        },
+      });
+    });
+
+    test("returns no approval when the approval was for another text of the design", async () => {
+      const result = await designOf({
+        ...DESIGN,
+        approvedAt: new Date("2026-12-04T09:30:00.000Z"),
+        approvedDigest: "e".repeat(64),
+      });
+
+      expect(result).toMatchObject({
+        body: { items: [{ design: { approvedAt: null } }] },
       });
     });
 
@@ -7138,6 +7180,57 @@ describe("POST /api/work-items/:id/runs/:runId/push-approval", () => {
     ["an extra field", JSON.stringify({ head: HELD_HEAD, force: true })],
     ["an empty head", JSON.stringify({ head: "" })],
     ["a head that is not a commit", JSON.stringify({ head: "main" })],
+  ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
+    expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
+  });
+});
+
+describe("POST /api/work-items/:id/runs/:runId/design-approval", () => {
+  const PATH = `/api/work-items/${ID}/runs/${RUN_ID}/design-approval`;
+  const DIGEST = "d".repeat(64);
+  const BODY = JSON.stringify({ digest: DIGEST });
+
+  test("approves the design", async () => {
+    expect(await send(fakeUseCases(), PATH, post(BODY))).toEqual({
+      status: 200,
+      body: {},
+    });
+  });
+
+  test("passes the digest of the design that the screen showed", async () => {
+    const calls: Parameters<ApiUseCases["approveDesign"]>[] = [];
+    const useCases = fakeUseCases({
+      approveDesign: async (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await send(useCases, PATH, post(BODY));
+
+    expect(calls).toEqual([[ID, RUN_ID, { digest: DIGEST }]]);
+  });
+
+  test.each([
+    ["not_found", 404],
+    ["conflict", 409],
+  ] as const)(
+    "returns the status of a refusal (%s)",
+    async (reason, status) => {
+      const useCases = fakeUseCases({
+        approveDesign: async () => ({ ok: false, reason }),
+      });
+
+      expect((await send(useCases, PATH, post(BODY))).status).toBe(status);
+    },
+  );
+
+  test.each([
+    ["no digest", "{}"],
+    ["an extra field", JSON.stringify({ digest: DIGEST, force: true })],
+    ["an empty digest", JSON.stringify({ digest: "" })],
+    ["a digest that is not a SHA-256", JSON.stringify({ digest: "main" })],
+    ["a digest in capitals", JSON.stringify({ digest: "D".repeat(64) })],
   ])("returns 400 for a body of another shape (%s)", async (_case, body) => {
     expect(await statusOf(fakeUseCases(), PATH, post(body))).toBe(400);
   });
