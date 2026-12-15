@@ -14,18 +14,6 @@ export interface RunDesignRepository {
    */
   record(design: NewRunDesign): void;
   /**
-   * 人の承認を書く。1回だけで、書いたら変えない。
-   *
-   * 承認した指紋と時刻を、設計の行に足す。設計の内容は、書き換えない。
-   * 承認がすでにあるか、実行に設計がなければ、何も書かない。
-   * 指紋が今の設計と合うかは、呼ぶ側が確かめる(`designApproved`)。
-   *
-   * @param runId 実行の ID。
-   * @param approval `digest` は、人が見ていた設計の指紋。`at` は、承認した時刻。
-   * @returns 書いたら true。承認がすでにあるか、設計がなければ false。
-   */
-  approve(runId: string, approval: { digest: string; at: Date }): boolean;
-  /**
    * 実行の設計を返す。
    *
    * 読み戻せない行と、保存した指紋が、文から計算し直した指紋と合わない行は、ないものとして扱う。ほかの実行と、一覧と、実行の流れを、読めなくしないため。

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import { canonicalDesignText, type RunDesign } from "@/server/domain/design";
@@ -81,20 +81,6 @@ export function createSqliteRunDesignRepository(
           createdAt: design.createdAt,
         })
         .run();
-    },
-
-    approve(runId, approval) {
-      // 承認は1回だけ書き、書き換えない。すでに承認があれば、何も書かない。
-      return (
-        db
-          .update(runDesigns)
-          .set({ approvedAt: approval.at, approvedDigest: approval.digest })
-          .where(
-            and(eq(runDesigns.runId, runId), isNull(runDesigns.approvedDigest)),
-          )
-          .returning({ runId: runDesigns.runId })
-          .all().length > 0
-      );
     },
 
     findByRun(runId) {

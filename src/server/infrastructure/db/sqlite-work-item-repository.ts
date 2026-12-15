@@ -172,6 +172,21 @@ export function recordStatusChange(
       .where(eq(runs.id, change.otherRun.id))
       .run();
   }
+  // 設計の承認は、設計の行に1回だけ書く。すでに承認があれば、書き換えない。
+  if (change.designApproval !== undefined && change.runId !== null) {
+    tx.update(runDesigns)
+      .set({
+        approvedAt: change.at,
+        approvedDigest: change.designApproval.digest,
+      })
+      .where(
+        and(
+          eq(runDesigns.runId, change.runId),
+          isNull(runDesigns.approvedDigest),
+        ),
+      )
+      .run();
+  }
   // 項目が、並んでいる依頼を始められない状態へ移るときは、並んでいる依頼を取り下げる。取り下げは、実行を始めていない依頼にだけ効く。
   if (change.withdrawRequests === true) {
     tx.update(changeRequests)

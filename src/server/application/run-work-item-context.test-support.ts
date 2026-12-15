@@ -136,7 +136,7 @@ export function createFakePrePrReviews(
  */
 export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
   RunDesignRepository,
-  "findByRun" | "record" | "approve"
+  "findByRun" | "record"
 > & {
   rows(): ReadonlyMap<string, RunDesign>;
 } {
@@ -153,16 +153,6 @@ export function createFakeRunDesigns(initial: readonly RunDesign[] = []): Pick<
         approvedAt: null,
         approvedDigest: null,
       });
-    },
-    approve: (runId, approval) => {
-      const found = stored.get(runId);
-      if (found === undefined || found.approvedDigest !== null) return false;
-      stored.set(runId, {
-        ...found,
-        approvedAt: approval.at,
-        approvedDigest: approval.digest,
-      });
-      return true;
     },
     rows: () => stored,
   };

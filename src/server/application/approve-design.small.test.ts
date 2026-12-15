@@ -108,7 +108,6 @@ function setUp(
   } = {},
 ) {
   const changes: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
-  const approvals: [string, { digest: string; at: Date }][] = [];
   const worktrees: string[] = [];
   const started = { count: 0 };
   const state = {
@@ -128,10 +127,6 @@ function setUp(
     runs: { findById: () => state.run },
     runDesigns: {
       findByRun: () => state.design ?? undefined,
-      approve: (runId, approval) => {
-        approvals.push([runId, approval]);
-        return true;
-      },
     },
     git: {
       hasWorktree: async (path) => {
@@ -151,19 +146,19 @@ function setUp(
       started.count += 1;
     },
   });
-  return { approve, changes, approvals, worktrees, started };
+  return { approve, changes, worktrees, started };
 }
 
 describe("createApproveDesign", () => {
   test("writes the approval of the digest that the person saw", async () => {
-    const { approve, approvals } = setUp();
+    const { approve, changes } = setUp();
 
     await approve("item-1", "run-1", { digest: DIGEST });
 
-    expect(approvals).toEqual([["run-1", { digest: DIGEST, at: NOW }]]);
+    expect(changes[0]?.[2].designApproval).toEqual({ digest: DIGEST });
   });
 
-  test("records the approval in the history and asks to resume, keeping the item paused", async () => {
+  test("writes the approval, the history and the resume request in one change of the status", async () => {
     const { approve, changes } = setUp();
 
     await approve("item-1", "run-1", { digest: DIGEST });
@@ -178,6 +173,7 @@ describe("createApproveDesign", () => {
           reason: "design_approved",
           runId: "run-1",
           run: { resumeRequestedAt: NOW } satisfies RunChanges,
+          designApproval: { digest: DIGEST },
         },
       ],
     ]);
@@ -221,18 +217,27 @@ describe("createApproveDesign", () => {
   });
 
   test("does nothing again for a design already approved and resumed", async () => {
-    const { approve, changes, approvals } = setUp({
+    const { approve, changes } = setUp({
       run: { ...WAITING, resumeRequestedAt: NOW },
       design: { ...DESIGN, approvedAt: NOW, approvedDigest: DIGEST },
     });
 
     const result = await approve("item-1", "run-1", { digest: DIGEST });
 
-    expect({ result, changes, approvals }).toEqual({
+    expect({ result, changes }).toEqual({
       result: { ok: true },
       changes: [],
-      approvals: [],
     });
+  });
+
+  test("does not write the approval again when the design was approved but nobody asked to resume", async () => {
+    const { approve, changes } = setUp({
+      design: { ...DESIGN, approvedAt: NOW, approvedDigest: DIGEST },
+    });
+
+    await approve("item-1", "run-1", { digest: DIGEST });
+
+    expect(changes[0]?.[2].designApproval).toBeUndefined();
   });
 
   test("asks to resume when the design was approved but nobody asked to resume", async () => {
@@ -276,11 +281,11 @@ describe("createApproveDesign", () => {
   });
 
   test("writes nothing for an approval that it refuses", async () => {
-    const { approve, approvals, changes } = setUp();
+    const { approve, changes } = setUp();
 
     await approve("item-1", "run-1", { digest: "e".repeat(64) });
 
-    expect({ approvals, changes }).toEqual({ approvals: [], changes: [] });
+    expect(changes).toEqual([]);
   });
 
   test("returns not found for an unknown item", async () => {
@@ -311,30 +316,28 @@ describe("createApproveDesign", () => {
   ])(
     "writes nothing when the run moves while checking the worktree (%s)",
     async (_case, options) => {
-      const { approve, changes, approvals } = setUp(options);
+      const { approve, changes } = setUp(options);
 
       const result = await approve("item-1", "run-1", { digest: DIGEST });
 
-      expect({ result, changes, approvals }).toEqual({
+      expect({ result, changes }).toEqual({
         result: { ok: false, reason: "conflict" },
         changes: [],
-        approvals: [],
       });
     },
   );
 
   test("writes nothing again when another request approved and resumed while checking the worktree", async () => {
-    const { approve, changes, approvals } = setUp({
+    const { approve, changes } = setUp({
       runAfterCheck: { ...WAITING, resumeRequestedAt: NOW },
       designAfterCheck: { ...DESIGN, approvedAt: NOW, approvedDigest: DIGEST },
     });
 
     const result = await approve("item-1", "run-1", { digest: DIGEST });
 
-    expect({ result, changes, approvals }).toEqual({
+    expect({ result, changes }).toEqual({
       result: { ok: true },
       changes: [],
-      approvals: [],
     });
   });
 
