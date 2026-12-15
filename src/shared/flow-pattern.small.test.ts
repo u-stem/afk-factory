@@ -55,6 +55,17 @@ describe("FLOW_PATTERN_GATES", () => {
 
     expect(shared).toEqual(server);
   });
+
+  test.each(Object.entries(FLOW_PATTERN_GATES))(
+    "follows only parts that the stages of the pattern %s have",
+    (pattern, gated) => {
+      const stages: Readonly<Record<string, readonly string[]>> =
+        FLOW_PATTERN_STAGES;
+      const parts = stages[pattern] ?? [];
+
+      expect(gated.filter((part) => !parts.includes(part))).toEqual([]);
+    },
+  );
 });
 
 describe("defaultPatternOf", () => {

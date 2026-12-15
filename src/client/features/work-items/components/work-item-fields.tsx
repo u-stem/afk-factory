@@ -164,12 +164,11 @@ export function WorkItemFields({
   const showsPattern =
     (showsPatternField(values.kind) && !patternLocked) ||
     errors.fields.pattern !== undefined;
-  // パターンの欄は、選べるパターンの流れを、選ぶ欄の説明として結ぶ。エラーの文とは、両方を結ぶ。
+  // 流れは、選べるパターンが2つ以上の種別にだけ出す。描くかと、選ぶ欄の説明に結ぶかは、この1つの値で決める。
+  const showsFlow = showsPatternField(values.kind);
+  // パターンの欄は、流れを選ぶ欄の説明として結ぶ。エラーの文とは、両方を結ぶ。
   const patternDescribedBy =
-    [
-      showsPatternField(values.kind) ? ids.patternFlow : undefined,
-      describedBy("pattern"),
-    ]
+    [showsFlow ? ids.patternFlow : undefined, describedBy("pattern")]
       .filter((value) => value !== undefined)
       .join(" ") || undefined;
   const showsCause =
@@ -338,7 +337,7 @@ export function WorkItemFields({
                 describedBy={patternDescribedBy}
                 invalid={errors.fields.pattern !== undefined}
               />
-              {showsPatternField(values.kind) && (
+              {showsFlow && (
                 <PatternFlow
                   kind={values.kind}
                   pattern={shownPatternOf(values.kind, values.pattern)}
