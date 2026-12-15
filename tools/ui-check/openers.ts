@@ -479,7 +479,18 @@ export async function performOpener(
       await openAddDialog(view, "acme/store-web");
       await openCausePicker(view, `#${OLD_CAUSE_NUMBER}`);
       return;
+    case "add-preview":
+      await openAddDialog(view, "acme/store-web");
+      await typeTitle(view, "在庫の表示を、注文の確定の後に直す");
+      await typeDescription(
+        view,
+        "## 起きていること\n注文を確定した後も、在庫の数が古いままになっている。\n\n## 受け入れ条件\n- 確定の直後に、在庫の数を読み直す\n- 倉庫の数と一致する",
+      );
+      await clickWithText(view, '[role="dialog"] [role="tab"]', "プレビュー");
+      await Bun.sleep(MOTION_SETTLE_MS);
+      return;
     case "edit-defect":
+    case "edit-started":
       await clickWithText(view, "button", "編集");
       await waitForDialog(view);
       return;
