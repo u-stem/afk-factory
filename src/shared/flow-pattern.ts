@@ -70,6 +70,7 @@ export type FlowPattern = keyof typeof FLOW_PATTERN_STAGES;
  */
 export const FLOW_PATTERN_GATES = {
   implementation: [],
+  requirements_first: ["requirements"],
   design_first: ["design"],
   setup: [],
   investigation: [],

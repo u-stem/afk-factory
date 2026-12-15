@@ -19,6 +19,16 @@ describe("splitPhrases", () => {
     expect(splitPhrases(text)).toEqual(expected);
   });
 
+  test("keeps an ASCII closing bracket and the full stop with the phrase before them", () => {
+    expect(splitPhrases("価格で並べるか(セール後の価格を勧める)。")).toEqual([
+      "価格で",
+      "並べるか",
+      "(セール後の",
+      "価格を",
+      "勧める)。",
+    ]);
+  });
+
   test("splits a long ASCII text without symbols", () => {
     // 記号を含む並びの探し方が、長さの2乗で遅くならないことを確かめる。時間は測らない(負荷で揺れるため)。
     const text = "a".repeat(10_000);
@@ -72,6 +82,16 @@ describe("splitKeptTogether", () => {
     ],
     ["consecutive symbols", "ssh://x", [loose("ss"), kept("h://x")]],
     ["a symbol without letters around it", "例: acme", [loose("例: acme")]],
+    [
+      "an opening bracket and the letter after it",
+      "(セール後の",
+      [kept("(セ"), loose("ール後の")],
+    ],
+    [
+      "a closing bracket and the full stop after a Japanese letter",
+      "勧める)。",
+      [loose("勧め"), kept("る)。")],
+    ],
     [
       "full-width punctuation",
       "設定（owner/name）を、使う",
