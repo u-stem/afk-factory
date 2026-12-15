@@ -155,6 +155,18 @@
     - 頼む文の SSOT は、次にある
       - `src/server/application/run-work-item-prompts.ts` の `implementPrompt`
       - 同じファイルの `continuationPrompt`
+  - 終わった後に検証を流すことは、実装と続きと修正の頼みに添える
+    - ファクトリーが `checks` のコマンドをすべて流し、通らなければ出力を渡して直させると伝える
+    - 作業の間は、変えたものに関わるテストと検証だけを流させる
+    - 終える前に、すべての検証を流さなくてよいと伝える
+    - 初期設定の実行には、伝えない
+      - 初期設定の skill が、書いたコマンドを自分で流して、通ることを確かめさせるため
+    - 検証を流さない調査とレビューの実行にも、伝えない
+    - 本体の指示には、書かない
+      - 本体の指示は、検証を流さない実行にも渡すため
+    - 頼む文の SSOT は、次にある
+      - `src/server/application/run-work-item-prompts.ts` の `CHECKS_NOTICE`
+      - 使うのは、`implementPrompt` と `continuationPrompt` と `revisionPrompt` である
   - 検証を通すためのテストの書き換えと特殊扱いは、本体の指示で止める
     - 頼まれた振る舞いが変わったための、テストの書き換えは、許す
       - 頼んだ変更で、テストが明らかに通らなくなったときも、止まらずに書き換えさせる
@@ -212,6 +224,11 @@
   - 渡す道具の一覧の SSOT は、次にある
     - `src/server/infrastructure/agent/extension-files.ts` の `ALLOWED_TOOLS`
   - エージェントは、シェルのコマンドを動かせる
+    - 本体の指示で、前面で動かさせる
+    - バックグラウンドで動かせないので、終わりを待つと書いて終えさせない
+    - 既定の時間で終わらないコマンドは、`timeout` を長くして動かさせる
+    - 時間の値は、指示に書かない（値は [limits.md](./limits.md) の「時間の上限」にある）
+    - 頼む文の SSOT は、`src/server/infrastructure/agent/factory-stage/instructions.md` である
   - シェルからの通信は絞らない（下の「安全の境界」）
   - エージェントは、ファイルを読み書きできる
   - エージェントは、Web を検索できる
