@@ -118,7 +118,7 @@ describe("PrePrReviewRow", () => {
 
   test("says that the risk made the change a target although the setting was off", () => {
     expect(textOf(html({ ...CLEAN, forcedByRisk: true }))).toContain(
-      "PR 前のレビュー: 指摘なし · 設定が切でも危険度が高いため対象",
+      "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
     );
   });
 

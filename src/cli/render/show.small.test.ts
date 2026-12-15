@@ -446,7 +446,7 @@ describe("renderDetail", () => {
       );
 
       expect(lines).toContain(
-        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 設定が切でも危険度が高いため対象 · $0.75",
+        "  1 回目 · aaaaaaa · 指摘 2 件（MUST 1） · 危険度が高いため対象（設定は切） · $0.75",
       );
     });
 

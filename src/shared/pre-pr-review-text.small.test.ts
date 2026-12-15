@@ -4,6 +4,7 @@ import { PRE_PR_REVIEW_REASONS } from "@/server/domain/pre-pr-review";
 import {
   prePrReviewLine,
   prePrReviewResultText,
+  prePrReviewResultWithNote,
   type PrePrReviewView,
 } from "@/shared/pre-pr-review-text";
 
@@ -101,6 +102,23 @@ describe("prePrReviewResultText", () => {
   });
 });
 
+describe("prePrReviewResultWithNote", () => {
+  test("is the result alone for a review that the setting asked for", () => {
+    expect(prePrReviewResultWithNote(reviewed([finding("must")]))).toBe(
+      "指摘 1 件（MUST 1）",
+    );
+  });
+
+  test("adds the note after the result for a review that the risk asked for", () => {
+    expect(
+      prePrReviewResultWithNote({
+        ...reviewed([finding("must")]),
+        forcedByRisk: true,
+      }),
+    ).toBe("指摘 1 件（MUST 1） · 危険度が高いため対象（設定は切）");
+  });
+});
+
 describe("prePrReviewLine", () => {
   test("puts the name of the review before the result", () => {
     expect(prePrReviewLine(reviewed([finding("must")]))).toBe(
@@ -110,7 +128,7 @@ describe("prePrReviewLine", () => {
 
   test("says after the result that the risk made the change a target although the setting was off", () => {
     expect(prePrReviewLine({ ...reviewed([]), forcedByRisk: true })).toBe(
-      "PR 前のレビュー: 指摘なし · 設定が切でも危険度が高いため対象",
+      "PR 前のレビュー: 指摘なし · 危険度が高いため対象（設定は切）",
     );
   });
 });
