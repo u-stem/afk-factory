@@ -1,0 +1,16 @@
+{
+  "setup": ["bun install --frozen-lockfile"],
+  "checks": [
+    { "name": "audit", "run": "bun audit" },
+    { "name": "format", "run": "bun fmt --check" },
+    { "name": "lint", "run": "bunx oxlint --deny-warnings" },
+    { "name": "typecheck", "run": "bunx tsc --noEmit" },
+    {
+      "name": "depcruise",
+      "run": "bunx --bun depcruise --config .dependency-cruiser.cjs src"
+    },
+    { "name": "knip", "run": "env CI=true bunx knip" },
+    { "name": "test", "run": "bun run test:parallel" },
+    { "name": "gitleaks", "run": "gitleaks git --redact" }
+  ]
+}
