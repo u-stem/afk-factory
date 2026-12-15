@@ -6,6 +6,7 @@ import {
   AUDIT_FINDING_WORDS,
   AUDIT_FIX_TARGET_FACTORY,
   AUDIT_SEVERITY_MARKS,
+  AUDIT_STAGE_NOT_APPLICABLE,
   AUDIT_VERDICT_CLEAN,
   AUDIT_VERDICT_FOUND,
   isCleanAudit,
@@ -281,6 +282,83 @@ describe("isFactoryOnlyAudit", () => {
         { sightings: [SIGHTING, critical], unreadable: 0 },
       ),
     ).toBe(false);
+  });
+
+  test("names the word of the stage that no stage could prevent", () => {
+    expect(AUDIT_STAGE_NOT_APPLICABLE).toBe("該当なし");
+  });
+
+  test("refuses a finding whose stage is not applicable, which contradicts the factory as the target", () => {
+    const sighting = { ...SIGHTING, stage: "該当なし" } as const;
+
+    expect(
+      isFactoryOnlyAudit(FOUND, { sightings: [sighting], unreadable: 0 }),
+    ).toBe(false);
+  });
+
+  test("refuses a finding that is doubtful in how it was read", () => {
+    const doubtful = { ...SIGHTING, doubtful: true } as const;
+
+    expect(
+      isFactoryOnlyAudit(FOUND, { sightings: [doubtful], unreadable: 0 }),
+    ).toBe(false);
+  });
+
+  test("refuses the audit when only one of the findings is doubtful", () => {
+    const doubtful = { ...SIGHTING, index: 1, doubtful: true } as const;
+
+    expect(
+      isFactoryOnlyAudit(
+        { ...FOUND, findings: [FINDING, FINDING] },
+        { sightings: [SIGHTING, doubtful], unreadable: 0 },
+      ),
+    ).toBe(false);
+  });
+
+  describe("the word of the critical weight anywhere in the report", () => {
+    test.each([
+      ["the conclusion", { conclusion: "指摘あり。本番の認可に重大な欠陥" }],
+      ["the overview", { overview: "重大な点を読んだ" }],
+      [
+        "the reason of the confidence",
+        { confidenceReason: "重大な点は確かめた" },
+      ],
+      ["the scope", { scope: ["重大な変更を読んだ"] }],
+      ["what was not verified", { unverified: ["重大な経路は動かしていない"] }],
+      ["the next steps", { nextSteps: ["重大な穴を塞ぐ"] }],
+      [
+        "the heading of a finding next to a lighter mark",
+        {
+          findings: [{ ...FINDING, title: "【軽微】【重大】認証を迂回できる" }],
+        },
+      ],
+      [
+        "the body of a finding",
+        {
+          findings: [
+            { ...FINDING, body: `${FINDING.body}\n【重大】認証を迂回できる` },
+          ],
+        },
+      ],
+      [
+        "the references of a finding",
+        { findings: [{ ...FINDING, references: ["重大.ts:1"] }] },
+      ],
+      [
+        "the word with a zero-width character in it",
+        { conclusion: "重\u200B大な欠陥" },
+      ],
+      ["the word with spaces in it", { conclusion: "重 大な欠陥" }],
+      ["the word with a line break in it", { conclusion: "重\n大な欠陥" }],
+    ] as const)("refuses the word in %s", (_case, change) => {
+      expect(isFactoryOnlyAudit({ ...FOUND, ...change }, READ)).toBe(false);
+    });
+
+    test("accepts a report that does not have the word", () => {
+      expect(
+        isFactoryOnlyAudit({ ...FOUND, nextSteps: ["軽微な整形を直す"] }, READ),
+      ).toBe(true);
+    });
   });
 
   test("refuses a finding that is not linked to any proposal", () => {

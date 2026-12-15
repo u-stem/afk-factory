@@ -958,6 +958,31 @@ describe("an investigation", () => {
         ],
         ["a finding that could not be read", [finding("#9")]],
         [
+          "a second line of the target below the first three lines",
+          [
+            {
+              ...finding("#4"),
+              body: `${FACTORY}\n改善の案: #4\n\n直す所: プロダクトのコード`,
+            },
+          ],
+        ],
+        [
+          "a sentence after the number of the proposal",
+          [finding("#4 (本番の認証バイパスは別件)")],
+        ],
+        [
+          "a stage that is not applicable",
+          [
+            finding("#4", {
+              head: "防げた段: 該当なし\n直す所: ファクトリーの仕組み",
+            }),
+          ],
+        ],
+        [
+          "the word of the critical weight in the heading",
+          [finding("#4", { title: "【軽微】【重大】認証を迂回できる" })],
+        ],
+        [
           "a readable finding next to one that fixes the product",
           [finding("#4"), finding("#4", { head: PRODUCT })],
         ],
