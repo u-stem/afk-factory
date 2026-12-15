@@ -491,6 +491,7 @@ export async function performOpener(
       return;
     case "edit-defect":
     case "edit-started":
+    case "edit-review":
       await clickWithText(view, "button", "編集");
       await waitForDialog(view);
       return;

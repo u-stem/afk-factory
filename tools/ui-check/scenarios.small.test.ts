@@ -153,8 +153,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 590 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(590);
+  test("takes 592 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(592);
   });
 
   test("never takes the same shot twice", () => {
@@ -355,6 +355,16 @@ describe("buildScenarios", () => {
     ]);
   });
 
+  test("shoots the edit dialog of a review item, which has no description, at the wide width in both themes", () => {
+    const shots = buildScenarios({ path: REVIEW_PENDING_RUNS_PATH }).filter(
+      (s) => s.opener === "edit-review",
+    );
+    expect(shots.map((s) => [s.theme, s.width])).toEqual([
+      ["light", 1280],
+      ["dark", 1280],
+    ]);
+  });
+
   test("shoots the edit dialog of a started item at the wide width in both themes", () => {
     const shots = buildScenarios({ path: RUNNING_ITEM_PATH }).filter(
       (s) => s.opener === "edit-started",
@@ -539,7 +549,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(576);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(578);
   });
 
   test("uses the requested width for the accent sweep too", () => {

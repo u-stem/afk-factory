@@ -495,6 +495,7 @@ export type SeededIds = {
  * - `add-bug-cause-outside`: 下書きで、一覧にない古い項目を原因に選んだ追加のダイアログを開き、「原因の項目」の欄を押して一覧を開く。選んでいる項目の行が、「なし」の次に足され、選んだ印が付く
  * - `edit-defect`: 不具合の項目の詳細で、編集のダイアログを開く(「編集」のボタンを押す)。「原因の項目」の欄に、結んだ項目が出る
  * - `edit-started`: 進行中の項目の詳細で、編集のダイアログを開く。プロダクトとリポジトリが押せない見た目で、理由の文が1つ添わる
+ * - `edit-review`: 待機中のレビューの項目の状況のタブで、編集のダイアログを開く。タイトルを読むだけの欄にし、説明の欄がないので、広い幅でも1列の狭い枠で出る
  * - `add-preview`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って、説明の「プレビュー」のタブを選ぶ。広い幅では、プレビューが入力欄と同じ高さを埋める
  * - `add-readiness-missing`: 追加のダイアログを、プロダクトを選ばずに開き、タイトルだけを打って「不足を確かめる」を押す。ファクトリーが決める足りないもの(プロダクトが未定)と、エージェントが挙げる足りない点が並ぶ
  * - `add-readiness-ready`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って「不足を確かめる」を押す。足りないものがない答えを撮る
@@ -535,6 +536,7 @@ export type Opener =
   | "add-bug-cause-outside"
   | "edit-defect"
   | "edit-started"
+  | "edit-review"
   | "add-preview"
   | "add-readiness-missing"
   | "add-readiness-ready"
@@ -587,6 +589,8 @@ const OPENER_PAGES: readonly (readonly [
   // 広い幅の2つの欄に分けた並びの確かめ。説明のプレビューと、着手した項目の編集(押せないプロダクトとリポジトリ)。2つの欄は広い幅だけなので、広い幅だけで撮る。
   ["add-preview", STORE_PATH, [1280]],
   ["edit-started", RUNNING_ITEM_PATH, [1280]],
+  // 説明の欄がない項目は、広い幅でも2つに分けず、狭い枠で出る。
+  ["edit-review", REVIEW_PENDING_RUNS_PATH, [1280]],
   // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く 2 つと、「ストア」のページから開く 2 つ。
   ["add-readiness-missing", "/auto", undefined],
   ["add-readiness-unjudged", "/auto", undefined],
