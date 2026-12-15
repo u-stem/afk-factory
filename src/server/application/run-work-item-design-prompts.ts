@@ -6,7 +6,12 @@ import {
   type RedoMaterial,
   redoNoteParts,
 } from "@/server/application/run-work-item-gate-prompts";
-import { type Design, DESIGN_FIELD_LIMITS } from "@/server/domain/design";
+import {
+  type Design,
+  DESIGN_FIELD_LIMITS,
+  type DesignField,
+  type ExceededDesignLimit,
+} from "@/server/domain/design";
 import {
   fenceUntrusted,
   type UntrustedPart,
@@ -73,24 +78,60 @@ export function designPrompt(
  * 設計を決まった形で書くよう頼む文を作る。
  *
  * 道具を渡さずに、設計の続きのセッションで頼む。読んだ中身は、もうセッションの中にある。
- * 長さと件数の上限は、JSON Schema には書かないので、ここで伝える。上限を超えた分は、ファクトリーが切る。
+ * 長さと件数の上限は、JSON Schema には書かないので、ここで伝える。上限を超えた答えは、切らずに、受け取らない。
+ * 頼み直すときに、前の答えが超えた上限を伝える。超えた欄を、どれだけ短くするかが分かるように、欄と上限を書く。
  *
  * @param retry 前の答えが、決まった形でなかったために頼み直すか。
+ * @param exceeded 前の答えが超えた上限。上限を超えたためでなければ、空か省く。
  * @returns エージェントに渡す文。
  */
-export function designReportPrompt(retry: boolean): string {
+export function designReportPrompt(
+  retry: boolean,
+  exceeded: readonly ExceededDesignLimit[] = [],
+): string {
   const limits = DESIGN_FIELD_LIMITS;
   return [
-    ...(retry ? ["前の答えは、決まった形ではありませんでした。"] : []),
+    ...(retry
+      ? [
+          exceeded.length === 0
+            ? "前の答えは、決まった形ではありませんでした。"
+            : `前の答えは、上限を超えていたので、受け取りませんでした。${exceeded.map(exceededText).join("")}上限の内側に収めて、書き直してください。切らずに、短く言い直してください。ファイルや決まっていない点を減らすときは、人が確かめる大事なものを残してください。`,
+        ]
+      : []),
     "読み終えたら、設計を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
     `- \`summary\`: 設計の要約。1行で、${limits.summary} 文字までです。`,
     `- \`approach\`: 何をどう変えるか。${limits.approach} 文字までです。実装のセッションが、この文だけを読んで進められるように、変える場所、変え方、順序、確かめ方を書いてください。`,
-    `- \`files\`: 変える見込みのファイルのパス。作業のフォルダからの相対パスで、1件を1つのパスにします。${limits.files} 件までです。新しく作るファイルも書きます。変えるファイルがなければ、空にしてください。`,
+    `- \`files\`: 変える見込みのファイルのパス。作業のフォルダからの相対パスで、1件を1つのパスにします。1件は、${limits.file} 文字までです。${limits.files} 件までです。新しく作るファイルも書きます。変えるファイルがなければ、空にしてください。`,
     `- \`openQuestions\`: 実装の前に決まっていない点。1件を1文にします。1件は、${limits.openQuestion} 文字までです。${limits.openQuestions} 件までです。なければ、空にしてください。`,
     "  - 勧める選択肢があるなら、同じ文の中に書いてください(例: 「書き出す期間の上限は、30 日と 1 年のどちらにするか(30 日を勧める)。」)。人が設計を承認すると、勧めを受け入れたことになります。勧めがなければ、問いだけを書いてください。",
+    "- 上限を超えた答えは、受け取りません。ファクトリーは、切ってから受け取ることをしません。上限の内側に収めてください。",
     "- `approach` は、画面で Markdown として読まれます。段落は短くし、コードは言語名を付けたコードの囲みに入れ、識別子とファイル名はバッククォートで囲んでください。HTML のタグと、`@名前` は書かないでください。",
   ].join("\n");
+}
+
+// 上限を超えた欄を、頼み直す文の1文にする。
+const FIELD_NAMES: Record<DesignField, string> = {
+  summary: "要約",
+  approach: "方針",
+  file: "変える見込みのファイル",
+  files: "変える見込みのファイル",
+  openQuestion: "決まっていない点",
+  openQuestions: "決まっていない点",
+};
+const LIST_FIELDS: ReadonlySet<DesignField> = new Set([
+  "files",
+  "openQuestions",
+]);
+
+function exceededText(exceeded: ExceededDesignLimit): string {
+  const name = FIELD_NAMES[exceeded.field];
+  if (LIST_FIELDS.has(exceeded.field)) {
+    return `${name}が ${exceeded.limit} 件を超えていました。`;
+  }
+  const at =
+    exceeded.position === undefined ? "" : `の ${exceeded.position} 件目`;
+  return `${name}${at}が ${exceeded.limit} 文字を超えていました。`;
 }
 
 // 設計の欄ごとの、区切りの名前と、頼む文に書く呼び方。

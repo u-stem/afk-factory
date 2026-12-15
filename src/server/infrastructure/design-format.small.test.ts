@@ -27,27 +27,26 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
 
 describe("DESIGN_FORMAT.parse", () => {
   test("reads an answer of the shape", () => {
-    expect(DESIGN_FORMAT.parse(VALID)).toEqual(VALID);
+    expect(DESIGN_FORMAT.parse(VALID)).toEqual({ kind: "read", design: VALID });
   });
 
   test("takes the lists that were left out as empty", () => {
     expect(DESIGN_FORMAT.parse({ summary: "S", approach: "A" })).toEqual({
-      summary: "S",
-      approach: "A",
-      files: [],
-      openQuestions: [],
+      kind: "read",
+      design: { summary: "S", approach: "A", files: [], openQuestions: [] },
     });
   });
 
-  test("cuts a field over the limit and keeps the answer", () => {
-    const design = DESIGN_FORMAT.parse({
-      ...VALID,
-      summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 10),
+  test("does not cut a field over the limit, and says which one", () => {
+    expect(
+      DESIGN_FORMAT.parse({
+        ...VALID,
+        summary: "s".repeat(DESIGN_FIELD_LIMITS.summary + 10),
+      }),
+    ).toEqual({
+      kind: "over_limit",
+      exceeded: [{ field: "summary", limit: DESIGN_FIELD_LIMITS.summary }],
     });
-
-    expect(Array.from(design?.summary ?? "").length).toBe(
-      DESIGN_FIELD_LIMITS.summary,
-    );
   });
 
   test.each([
@@ -58,7 +57,7 @@ describe("DESIGN_FORMAT.parse", () => {
     ["an empty summary", { ...VALID, summary: "" }],
     ["an empty approach", { ...VALID, approach: " " }],
   ])("reads nothing from %s", (_case, value) => {
-    expect(DESIGN_FORMAT.parse(value)).toBeUndefined();
+    expect(DESIGN_FORMAT.parse(value)).toEqual({ kind: "invalid" });
   });
 });
 

@@ -19,7 +19,7 @@ import {
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
-import type { Design } from "@/server/domain/design";
+import type { Design, DesignField } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
 import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
 import {
@@ -30,7 +30,11 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
+import type { ExceededField } from "@/server/domain/report-text";
+import type {
+  Requirements,
+  RequirementsField,
+} from "@/server/domain/requirements";
 import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -120,9 +124,9 @@ export function continuesInput(
 /**
  * 文書を書くセッションの、文書ごとの違い。書く手順(`writeWith`)は、文書によらず同じである。
  *
- * `D` は、文書の中身の型(`Requirements` か `Design`)。
+ * `D` は、文書の中身の型(`Requirements` か `Design`)。`F` は、上限を超えた欄の名前の型。
  */
-type DocumentKit<D> = {
+type DocumentKit<D, F extends string> = {
   readonly document: GateDocument;
   /** 実行ごとの文書を、読む。読み戻せない行は、ないものとして扱う。 */
   readonly find: (deps: RunContext["deps"], runId: string) => D | undefined;
@@ -146,19 +150,19 @@ type DocumentKit<D> = {
   /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。 */
   readonly reportPrompt: (
     retry: boolean,
-    exceeded: readonly ExceededLimit[],
+    exceeded: readonly ExceededField<F>[],
   ) => string;
   /** 結果の形。読めなければ `content` が undefined で、上限を超えたためなら、超えた欄を `exceeded` に返す。 */
   readonly format: (deps: RunContext["deps"]) => {
     readonly jsonSchema: string;
     readonly parse: (value: unknown) => {
       readonly content: D | undefined;
-      readonly exceeded: readonly ExceededLimit[];
+      readonly exceeded: readonly ExceededField<F>[];
     };
   };
 };
 
-const REQUIREMENTS_KIT: DocumentKit<Requirements> = {
+const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
   document: "requirements",
   find: (deps, runId) => deps.runRequirements.findByRun(runId),
   record: (deps, run, content) =>
@@ -177,7 +181,7 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements> = {
   }),
 };
 
-const DESIGN_KIT: DocumentKit<Design> = {
+const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   document: "design",
   find: (deps, runId) => deps.runDesigns.findByRun(runId),
   record: (deps, run, content) =>
@@ -186,18 +190,21 @@ const DESIGN_KIT: DocumentKit<Design> = {
   reportPrompt: designReportPrompt,
   format: (deps) => ({
     jsonSchema: deps.designFormat.jsonSchema,
-    parse: (value) => ({
-      content: deps.designFormat.parse(value),
-      exceeded: [],
-    }),
+    parse: (value) => {
+      const reading = deps.designFormat.parse(value);
+      return {
+        content: reading.kind === "read" ? reading.design : undefined,
+        exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
+      };
+    },
   }),
 };
 
 // 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。
 // 前の文書が読み戻せなければ、書き直す元がないので、文書の段階の失敗にする。
-function redoMaterialOf<D>(
+function redoMaterialOf<D, F extends string>(
   context: RunContext,
-  kit: DocumentKit<D>,
+  kit: DocumentKit<D, F>,
 ): RedoMaterial<D> | undefined {
   const { deps, run } = context;
   const redos = redosOf(deps, kit.document);
@@ -250,9 +257,9 @@ export function writeDocumentBeforeImplementing(
   });
 }
 
-async function writeWith<D>(
+async function writeWith<D, F extends string>(
   context: RunContext,
-  kit: DocumentKit<D>,
+  kit: DocumentKit<D, F>,
 ): Promise<void> {
   const { deps, run, item } = context;
   const { document } = kit;
@@ -286,7 +293,7 @@ async function writeWith<D>(
   });
   const format = kit.format(deps);
   await session.read(kit.prompt(item, () => deps.ids.generate(), redo));
-  let exceeded: readonly ExceededLimit[] = [];
+  let exceeded: readonly ExceededField<F>[] = [];
   for (const retry of [false, true]) {
     const answered = await session.answer(
       kit.reportPrompt(retry, exceeded),

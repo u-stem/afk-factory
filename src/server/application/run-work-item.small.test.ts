@@ -955,7 +955,10 @@ function setUp(options: Options = {}) {
     // 設計の段階が使う。形に沿った設計は、`DESIGN_OUTPUT` だけである。
     designFormat: {
       jsonSchema: SCHEMA,
-      parse: (value) => (value === DESIGN_OUTPUT ? DESIGN : undefined),
+      parse: (value) =>
+        value === DESIGN_OUTPUT
+          ? { kind: "read", design: DESIGN }
+          : { kind: "invalid" },
     },
     // 実装の項目は、調査の報告を使わない。
     investigationReport: { jsonSchema: SCHEMA, parse: () => undefined },

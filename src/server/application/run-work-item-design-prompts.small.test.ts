@@ -11,7 +11,7 @@ import {
   continuationPrompt,
   implementPrompt,
 } from "@/server/application/run-work-item-prompts";
-import type { Design } from "@/server/domain/design";
+import type { Design, ExceededDesignLimit } from "@/server/domain/design";
 
 const ITEM = { title: "Add search", description: "Search the posts by title." };
 
@@ -498,5 +498,59 @@ describe("designReportPrompt", () => {
     expect(designReportPrompt(false)).toContain(
       "ファイルを編集したり、コミットしたりしないでください",
     );
+  });
+
+  test.each<[string, ExceededDesignLimit, string]>([
+    [
+      "a summary that is too long",
+      { field: "summary", limit: 300 },
+      "要約が 300 文字を超えていました。",
+    ],
+    [
+      "an approach that is too long",
+      { field: "approach", limit: 8000 },
+      "方針が 8000 文字を超えていました。",
+    ],
+    [
+      "a path that is too long",
+      { field: "file", limit: 200, position: 2 },
+      "変える見込みのファイルの 2 件目が 200 文字を超えていました。",
+    ],
+    [
+      "too many files",
+      { field: "files", limit: 30 },
+      "変える見込みのファイルが 30 件を超えていました。",
+    ],
+    [
+      "an open question that is too long",
+      { field: "openQuestion", limit: 300, position: 1 },
+      "決まっていない点の 1 件目が 300 文字を超えていました。",
+    ],
+    [
+      "too many open questions",
+      { field: "openQuestions", limit: 10 },
+      "決まっていない点が 10 件を超えていました。",
+    ],
+  ])(
+    "tells which limit the first answer exceeded (%s)",
+    (_name, exceeded, text) => {
+      expect(designReportPrompt(true, [exceeded])).toContain(text);
+    },
+  );
+
+  test("asks to shorten the answer, not to cut it, after an answer over a limit", () => {
+    expect(
+      designReportPrompt(true, [{ field: "summary", limit: 300 }]),
+    ).toContain("切らずに、短く言い直してください。");
+  });
+
+  test("says that an answer over a limit is not accepted, in the first request too", () => {
+    expect(designReportPrompt(false)).toContain(
+      "上限を超えた答えは、受け取りません。",
+    );
+  });
+
+  test("states the length of one path", () => {
+    expect(designReportPrompt(false)).toContain("1件は、200 文字までです");
   });
 });

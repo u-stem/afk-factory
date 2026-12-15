@@ -63,7 +63,8 @@ describe("isDesignSchema", () => {
 
 describe("designOutput", () => {
   test("is a design that the server reads, with files and a point that is not decided", () => {
-    const design = DESIGN_FORMAT.parse(designOutput());
+    const reading = DESIGN_FORMAT.parse(designOutput());
+    const design = reading.kind === "read" ? reading.design : undefined;
 
     expect([design?.files.length, design?.openQuestions.length]).toEqual([
       4, 1,
@@ -155,7 +156,8 @@ describe("isDesignRedoPrompt", () => {
 
 describe("redoneDesignOutput", () => {
   test("is a design that the server reads, without a point that is not decided", () => {
-    const design = DESIGN_FORMAT.parse(redoneDesignOutput());
+    const reading = DESIGN_FORMAT.parse(redoneDesignOutput());
+    const design = reading.kind === "read" ? reading.design : undefined;
 
     expect([design?.files.length, design?.openQuestions.length]).toEqual([
       2, 0,

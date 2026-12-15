@@ -89,6 +89,55 @@ export function lines(
 }
 
 /**
+ * 上限を超えた欄。`limit` は、その欄の上限(長さはコードポイント、件数は件)。
+ * 並びの1件が長さの上限を超えたときは、`position` に、空でない行の中の何件目か(1から)を書く。
+ *
+ * 要件と設計が、切らずに受け取らない欄を、頼み直す文で伝えるために使う。`Field` は、文書ごとの欄の名前である。
+ */
+export type ExceededField<Field extends string> = {
+  readonly field: Field;
+  readonly limit: number;
+  readonly position?: number;
+};
+
+/**
+ * 並びの空でない行を、上限と照らす。切らずに、超えた行と、超えた件数を、`exceeded` に足す。
+ *
+ * 行は、1行にそろえる。空の行は落とす。上限を超えた行も、残す(受け取らないかは、呼ぶ側が `exceeded` で決める)。
+ *
+ * @param items 行の並び。
+ * @param limits `count` は件数の上限、`max` は1行の長さの上限(コードポイントの数)。
+ * @param fields 並びの欄の名前(`list`)と、並びの1件の欄の名前(`item`)。
+ * @param exceeded 超えた欄を足す先。
+ * @returns 空の行を落とした行の並び。
+ */
+export function checkLines<Field extends string>(
+  items: readonly string[],
+  limits: { readonly count: number; readonly max: number },
+  fields: { readonly list: Field; readonly item: Field },
+  exceeded: ExceededField<Field>[],
+): string[] {
+  const kept: string[] = [];
+  for (const item of items) {
+    const tally: Tally = { truncated: false };
+    const text = oneLine(item, limits.max, tally);
+    if (text === "") continue;
+    kept.push(text);
+    if (tally.truncated) {
+      exceeded.push({
+        field: fields.item,
+        limit: limits.max,
+        position: kept.length,
+      });
+    }
+  }
+  if (kept.length > limits.count) {
+    exceeded.push({ field: fields.list, limit: limits.count });
+  }
+  return kept;
+}
+
+/**
  * 並びを、先頭から、合計の残りに収まる件数だけ残す。収まらなくなった件から後ろは、まるごと落とす。
  *
  * @param items 並び。

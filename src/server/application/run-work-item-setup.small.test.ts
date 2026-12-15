@@ -514,7 +514,7 @@ function setUp(options: Options = {}) {
       jsonSchema: "{}",
       parse: () => ({ kind: "invalid" }),
     },
-    designFormat: { jsonSchema: "{}", parse: () => undefined },
+    designFormat: { jsonSchema: "{}", parse: () => ({ kind: "invalid" }) },
     investigationReport: {
       jsonSchema: '{"type":"object"}',
       parse: () => undefined,
