@@ -33,7 +33,11 @@ import type {
   ChangeRequestEntry,
   NoCommitEnding,
 } from "@/server/domain/change-request";
-import { mayRedoDesign, type RunDesign } from "@/server/domain/design";
+import {
+  designApproved,
+  mayRedoDesign,
+  type RunDesign,
+} from "@/server/domain/design";
 import type {
   FixRereviewOutcome,
   FixRereviewWaitReason,
@@ -131,6 +135,23 @@ function listedFixRereview(
   return state.kind === "pending"
     ? { kind: "pending", reviewOn, waiting: waiting ?? null }
     : state;
+}
+
+// 設計の確認で、人がもう1回やり直しを頼めるか。頼みを受ける側(`createRedoDesign`)と、同じ条件で決める。
+// 設計の門で止めた一時停止で、設計を持ち、人がまだ承認せず、「再開」も押していなくて、流れのやり直しが上限に達していないこと。
+function redoableOf(
+  run: Run,
+  design: RunDesign | undefined,
+  redoneInFlow: (ownerRunId: string) => number,
+): boolean {
+  return (
+    run.result === "paused" &&
+    run.pauseReason === "design_review" &&
+    run.resumeRequestedAt === null &&
+    design !== undefined &&
+    !designApproved(design) &&
+    mayRedoDesign(redoneInFlow(workTreeOwnerId(run)))
+  );
 }
 
 export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
@@ -255,11 +276,9 @@ export function createListRuns(deps: {
         design: designs.get(run.id) ?? null,
         designRedo: redo === undefined ? null : { note: redo.note },
         designRedone: redoneRunIds.has(run.id),
-        designRedoable:
-          run.result === "paused" &&
-          run.pauseReason === "design_review" &&
-          designs.has(run.id) &&
-          mayRedoDesign(deps.designRedos.countInFlow(workTreeOwnerId(run))),
+        designRedoable: redoableOf(run, designs.get(run.id), (owner) =>
+          deps.designRedos.countInFlow(owner),
+        ),
         findingFixes:
           handoffs.get(run.id)?.outcome === "handed_off"
             ? deps.findingFixes.findingsOf(run.id)

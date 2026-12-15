@@ -13,6 +13,7 @@ import {
 import {
   changeRequestEntries,
   changeRequests,
+  designRedos,
   githubPullRequests,
   inputRequests,
   prePrReviews,
@@ -1239,6 +1240,24 @@ describe("work items of the setup kind", () => {
 
     expect(read().startedRuns).toEqual([
       { result: "succeeded", pausedByFactory: false },
+    ]);
+  });
+
+  test("leaves the run that ended for a redo of its design out of the started runs", () => {
+    addItem("item-a");
+    addRun("run-a", "item-a", INSIDE, { result: "canceled" });
+    addRun("run-b", "item-a", INSIDE, { result: "paused" });
+    db.insert(designRedos)
+      .values({
+        runId: "run-b",
+        previousRunId: "run-a",
+        note: "Keep the API",
+        createdAt: INSIDE,
+      })
+      .run();
+
+    expect(read().startedRuns).toEqual([
+      { result: "paused", pausedByFactory: false },
     ]);
   });
 

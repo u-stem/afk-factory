@@ -1039,10 +1039,22 @@ describe("createListRuns and the redo of the design", () => {
     createdAt: AT,
   };
 
-  function listed(options: { redone?: number; designs?: boolean } = {}) {
+  function listed(
+    options: {
+      redone?: number;
+      designs?: boolean;
+      approved?: boolean;
+      resumeRequested?: boolean;
+    } = {},
+  ) {
     return createListRuns({
       runs: {
-        listByWorkItem: () => [GATE, FIRST],
+        listByWorkItem: () => [
+          options.resumeRequested === true
+            ? { ...GATE, resumeRequestedAt: AT }
+            : GATE,
+          FIRST,
+        ],
         closedPullRequestRunIds: () => new Set(),
         noCommitEndings: () => new Map(),
       },
@@ -1058,7 +1070,18 @@ describe("createListRuns and the redo of the design", () => {
         listByWorkItem: () =>
           options.designs === false
             ? new Map()
-            : new Map([["run-2", DESIGN_OF_GATE]]),
+            : new Map([
+                [
+                  "run-2",
+                  options.approved === true
+                    ? {
+                        ...DESIGN_OF_GATE,
+                        approvedAt: AT,
+                        approvedDigest: DESIGN_OF_GATE.digest,
+                      }
+                    : DESIGN_OF_GATE,
+                ],
+              ]),
       },
       designRedos: {
         listByWorkItem: () => new Map([["run-2", REDO]]),
@@ -1099,6 +1122,18 @@ describe("createListRuns and the redo of the design", () => {
       false,
       false,
     ]);
+  });
+
+  test("does not offer a redo for a design that a person approved", () => {
+    expect(
+      listed({ approved: true })?.map((run) => run.designRedoable),
+    ).toEqual([false, false]);
+  });
+
+  test("does not offer a redo for a run that already asks to resume", () => {
+    expect(
+      listed({ resumeRequested: true })?.map((run) => run.designRedoable),
+    ).toEqual([false, false]);
   });
 
   test("does not offer a redo for a run without a design", () => {

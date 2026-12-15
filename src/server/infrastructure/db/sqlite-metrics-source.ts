@@ -9,6 +9,7 @@ import {
   isNull,
   ne,
   not,
+  notInArray,
   or,
   type SQL,
   sql,
@@ -51,6 +52,7 @@ import {
 import {
   changeRequestEntries,
   changeRequests,
+  designRedos,
   githubPullRequests,
   inputRequests,
   prePrReviews,
@@ -398,6 +400,15 @@ function readPullRequests(
   });
 }
 
+// 人が設計のやり直しを頼んで終えた実行。実行は、設計を書き直す新しい実行に替わるので、始めた実行の数に入れない。
+// 入れると、同じ作業が2回始まったことになり、止まった割合の分母が増えて、割合が下がる。
+function endedByDesignRedo(db: AppDatabase) {
+  return notInArray(
+    runs.id,
+    db.select({ id: designRedos.previousRunId }).from(designRedos),
+  );
+}
+
 // ファクトリーが一時停止にしたかは、状態の履歴で見る。実行の一時停止の理由の列は、再開で NULL に戻るため。
 function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
   const paused = new Set(
@@ -424,7 +435,13 @@ function readStartedRuns(db: AppDatabase, period: MetricsPeriod): StartedRun[] {
     .select({ id: runs.id, result: runs.result })
     .from(runs)
     .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-    .where(and(within(runs.startedAt, period), IMPLEMENTATION_ONLY))
+    .where(
+      and(
+        within(runs.startedAt, period),
+        IMPLEMENTATION_ONLY,
+        endedByDesignRedo(db),
+      ),
+    )
     .orderBy(asc(runs.startedAt), asc(runs.id))
     .all()
     .map((row) => {

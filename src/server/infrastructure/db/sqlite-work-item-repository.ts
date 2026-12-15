@@ -889,6 +889,18 @@ export function createSqliteWorkItemRepository(
             )
             .get();
           if (gate === undefined) return false;
+          // 人がもう承認した設計は、やり直させない。承認は、設計の行に、1回だけ書く。
+          const approved = tx
+            .select({ runId: runDesigns.runId })
+            .from(runDesigns)
+            .where(
+              and(
+                eq(runDesigns.runId, previousRunId),
+                isNotNull(runDesigns.approvedDigest),
+              ),
+            )
+            .get();
+          if (approved !== undefined) return false;
           // 止めた時刻(`pausedAt`)は残す。中止と同じ。
           tx.update(runs)
             .set({
