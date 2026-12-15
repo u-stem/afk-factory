@@ -128,7 +128,7 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to run commands in the foreground, not to end the turn to wait for one, and to lengthen the timeout of a long one", () => {
     expect(instructions).toContain(
-      "- Bash のコマンドは、前面で動かしてください。バックグラウンドでは動かせないので、終わりを待つと書いて、作業を終えないでください。長くかかるコマンドは、`timeout` を長くして頼んでください。",
+      "- Bash のコマンドは、前面で動かしてください。バックグラウンドでは動かせないので、終わりを待つと書いて、作業を終えないでください。長くかかるコマンドは、Bash の道具の `timeout` を長くして動かしてください。",
     );
   });
 
