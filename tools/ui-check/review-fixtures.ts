@@ -289,10 +289,11 @@ const SHORT_OUTPUT: ReviewOutput = {
   unverified: ["実際のデプロイでは、確かめていない"],
 };
 
-// 渡した指摘を直す修正の後の、再レビューの結果。前のレビューの指摘はすべて直っている。
+// 渡した指摘を直す修正の後の、再レビューの結果。前のレビューの指摘(`FINDINGS_OUTPUT`)はすべて片づいている。
+// 概要は、結論から書き、前の指摘ごとに1行、結果と場所を書く。
 const FIXED_OUTPUT: ReviewOutput = {
   summary:
-    "前のレビューの指摘は、どれも直っている。新しい指摘はない。コードを動かして確かめた。",
+    "マージを止める欠陥はなく、新しい指摘もない。前のレビューの指摘は、どれも直っている。コードを動かして確かめた。\n\n- `src/search/filter-products.ts:24`: 直った\n- `src/search/search-box.tsx:41`: 直った\n- PR 全体への質問: 質問が解けた",
   findings: [],
   unverified: [],
 };

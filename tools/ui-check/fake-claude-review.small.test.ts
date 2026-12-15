@@ -134,6 +134,20 @@ describe("reviewOutputFor", () => {
     expect(reviewOutputFor(null, true).summary).toContain("どれも直っている");
   });
 
+  test("opens the summary of a re-review after a fix with the verdict", () => {
+    expect(reviewOutputFor(null, true).summary).toStartWith(
+      "マージを止める欠陥はなく",
+    );
+  });
+
+  test("writes one line in the summary of a re-review after a fix for each of the three earlier findings", () => {
+    expect(
+      reviewOutputFor(null, true)
+        .summary.split("\n")
+        .filter((line) => line.startsWith("- ")),
+    ).toHaveLength(3);
+  });
+
   test("gives two findings on a line and one for the whole pull request for the pull request of the viewer", () => {
     expect(
       reviewOutputFor(REVIEW_ITEM_TITLES.findings).findings.map(
