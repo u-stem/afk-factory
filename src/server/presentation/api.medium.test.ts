@@ -26,6 +26,7 @@ import { createDeleteProduct } from "@/server/application/delete-product";
 import { createDeleteWorkItem } from "@/server/application/delete-work-item";
 import { createFindingFixProgress } from "@/server/application/finding-fix-progress";
 import { createFixRereviewWaits } from "@/server/application/fix-rereview-waits";
+import { createGetAuditProposals } from "@/server/application/get-audit-proposals";
 import { createGetFactory } from "@/server/application/get-factory";
 import {
   createGetMetrics,
@@ -91,10 +92,12 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import {
+  audits,
   githubIssues,
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteDesignRedoRepository } from "@/server/infrastructure/db/sqlite-design-redo-repository";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
@@ -568,6 +571,9 @@ beforeEach(() => {
     getRepeatedFailures: createGetRepeatedFailures({
       source: createSqliteRepeatedFailureSource(db),
       grouping: { byCheck: true },
+    }),
+    getAuditProposals: createGetAuditProposals({
+      proposals: createSqliteAuditProposalStore(db),
     }),
     listSettingChanges: createListSettingChanges({
       repository: createSqliteSettingChangeRepository(db),
@@ -4430,5 +4436,81 @@ describe("assembled metrics series API", () => {
       .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
 
     expect(body.prePrReviews.byResult.not_reviewed.pullRequestCount).toBe(2);
+  });
+});
+
+describe("assembled audit proposals API", () => {
+  test("returns no audit and no proposal for an empty database", async () => {
+    expect(await get("/api/audit-proposals")).toEqual({
+      audits: { total: 0, clean: 0, found: 0, unreadable: 0 },
+      proposals: [],
+    });
+  });
+
+  test("returns a proposal that an audit raised, with the audit and its pull request", async () => {
+    const at = new Date("2026-12-04T00:00:00.000Z");
+    const items = createSqliteWorkItemRepository(db);
+    items.add({
+      id: "audit-1",
+      title: "Audit",
+      kind: "investigation",
+      description: "",
+      productId: null,
+      repository: null,
+      source: "audit",
+      status: "todo",
+      causedBy: null,
+      pattern: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    db.insert(audits)
+      .values({
+        workItemId: "audit-1",
+        runId: "gone",
+        mergeCommitSha: "a".repeat(40),
+        createdAt: at,
+      })
+      .run();
+    items.setStatus("audit-1", "todo", "reported", {
+      at,
+      actor: "factory",
+      reason: "reported",
+      runId: null,
+      auditSightings: [
+        {
+          index: 0,
+          severity: "critical",
+          stage: "検証",
+          target: "両方",
+          proposal: { kind: "new", title: "Run the tests in the check" },
+        },
+      ],
+    });
+
+    expect(await get("/api/audit-proposals?since=2026-12-01")).toEqual({
+      audits: { total: 1, clean: 0, found: 1, unreadable: 0 },
+      proposals: [
+        {
+          number: 1,
+          title: "Run the tests in the check",
+          stage: "検証",
+          treatment: "open",
+          count: 1,
+          severity: "critical",
+          firstAt: "2026-12-04T00:00:00.000Z",
+          lastAt: "2026-12-04T00:00:00.000Z",
+          evidence: [
+            {
+              workItemNumber: 1,
+              pullRequest: null,
+              severity: "critical",
+              fixTarget: "両方",
+              at: "2026-12-04T00:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    });
   });
 });

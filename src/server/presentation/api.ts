@@ -23,6 +23,7 @@ import type { ContinueWorkItem } from "@/server/application/continue-work-item";
 import type { CreateExtensionRepository } from "@/server/application/create-extension-repository";
 import type { DeleteProduct } from "@/server/application/delete-product";
 import type { DeleteWorkItem } from "@/server/application/delete-work-item";
+import type { GetAuditProposals } from "@/server/application/get-audit-proposals";
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
@@ -131,6 +132,7 @@ import {
   isReady,
   type WorkItemReadiness,
 } from "@/server/domain/work-item-readiness";
+import { toAuditProposalsResponse } from "@/server/presentation/audit-proposals-response";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import {
@@ -174,6 +176,7 @@ export type ApiUseCases = {
   readonly getMetrics: GetMetrics;
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
+  readonly getAuditProposals: GetAuditProposals;
   readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;
   readonly listRuns: ListRuns;
@@ -1718,6 +1721,15 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       return c.json(
         toRepeatedFailuresResponse(
           useCases.getRepeatedFailures(jstPeriod(since, until)),
+        ),
+        200,
+      );
+    })
+    .get("/audit-proposals", queryParams(metricsQuery), (c) => {
+      const { since, until } = c.req.valid("query");
+      return c.json(
+        toAuditProposalsResponse(
+          useCases.getAuditProposals(jstPeriod(since, until)),
         ),
         200,
       );

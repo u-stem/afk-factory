@@ -653,6 +653,8 @@ function setUp(options: Options = {}) {
     logError: (message, error) => {
       logged.push([message, error]);
     },
+    log: () => {},
+    auditProposals: { numbers: () => new Set<number>() },
     readProductStage: async () => ({
       ok: true,
       stage: options.productStage ?? PRODUCT_STAGE,

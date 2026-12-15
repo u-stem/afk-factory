@@ -3,9 +3,21 @@ import { describe, expect, test } from "bun:test";
 import {
   attributionInstructions,
   AUDIT_FIX_TARGETS,
+  AUDIT_NEW_PROPOSALS_MAX,
   AUDIT_PREVENTABLE_STAGES,
+  AUDIT_PROPOSAL_LINE_LABEL,
+  AUDIT_PROPOSAL_NEW_WORD,
+  AUDIT_PROPOSAL_NONE_WORD,
+  AUDIT_PROPOSAL_TITLE_MAX,
+  AUDIT_SEVERITIES,
   AUDIT_STAGE_LINE_LABEL,
   AUDIT_TARGET_LINE_LABEL,
+  isAuditFixTarget,
+  isAuditPreventableStage,
+  isAuditSeverity,
+  normalizeProposalTitle,
+  proposalTitleKey,
+  readAuditFindings,
 } from "@/server/domain/audit-attribution";
 
 describe("the words of the attribution", () => {
@@ -38,18 +50,79 @@ describe("the words of the attribution", () => {
   test("names the line of what to fix", () => {
     expect(AUDIT_TARGET_LINE_LABEL).toBe("直す所");
   });
+
+  test("names the line of the proposal", () => {
+    expect(AUDIT_PROPOSAL_LINE_LABEL).toBe("改善の案");
+  });
+
+  test("names the word of a new proposal", () => {
+    expect(AUDIT_PROPOSAL_NEW_WORD).toBe("新規");
+  });
+
+  test("names the word for no proposal", () => {
+    expect(AUDIT_PROPOSAL_NONE_WORD).toBe("なし");
+  });
+
+  test("limits the title of a proposal to 40 characters", () => {
+    expect(AUDIT_PROPOSAL_TITLE_MAX).toBe(40);
+  });
+
+  test("limits the new proposals of an audit to 3", () => {
+    expect(AUDIT_NEW_PROPOSALS_MAX).toBe(3);
+  });
+
+  test("names the weights from the heaviest", () => {
+    expect(AUDIT_SEVERITIES).toEqual(["critical", "moderate", "minor"]);
+  });
 });
 
 describe("attributionInstructions", () => {
   const lines = attributionInstructions();
 
-  test("asks to write the two lines at the head of the body of a finding", () => {
-    expect(lines.slice(0, 4)).toEqual([
-      "指摘の本文の先頭に、次の2行を、この形のまま書いてください。",
+  test("asks to write the three lines at the head of the body of a finding", () => {
+    expect(lines.slice(0, 5)).toEqual([
+      "指摘の本文の先頭に、次の3行を、この形のまま書いてください。",
       "",
       "防げた段: <語を1つ>",
       "直す所: <語を1つ>",
+      "改善の案: <次の3つの形のどれか>",
     ]);
+  });
+
+  test("shows an example of an existing proposal", () => {
+    expect(lines).toContain("改善の案: #3");
+  });
+
+  test("shows an example of a new proposal", () => {
+    expect(lines).toContain("改善の案: 新規: レビューに差分を渡す");
+  });
+
+  test("shows an example of no proposal", () => {
+    expect(lines).toContain("改善の案: なし");
+  });
+
+  test("tells when to write a new proposal, with the limit of its length", () => {
+    expect(lines).toContain(
+      "同じ問題を直す案が、まだないときは、「新規」に続けて、ファクトリーの直し方を1行で、40字まで書きます。",
+    );
+  });
+
+  test("tells when to write an existing proposal", () => {
+    expect(lines).toContain(
+      "同じ問題を直す案が、背景の「いまある改善の案」にあるときは、その番号を書きます。",
+    );
+  });
+
+  test("tells when to write no proposal", () => {
+    expect(lines).toContain(
+      "直す所が「プロダクトのコード」だけのときは、「なし」と書きます。",
+    );
+  });
+
+  test("asks to start a new proposal when the fix only looks similar", () => {
+    expect(lines).toContain(
+      "似ているだけで、直し方が違うときは、既存の番号を選ばず、新規にしてください。",
+    );
   });
 
   test.each(AUDIT_PREVENTABLE_STAGES)("offers the stage %s", (stage) => {
@@ -74,7 +147,384 @@ describe("attributionInstructions", () => {
 
   test("says that a conclusion of no problem needs no such lines", () => {
     expect(lines).toContain(
-      "「問題なし」のときは、指摘がないので、この2行は要りません。",
+      "「問題なし」のときは、指摘がないので、この3行は要りません。",
     );
+  });
+});
+
+describe("the guards of the stored words", () => {
+  test.each(AUDIT_PREVENTABLE_STAGES)("accepts the stage %s", (stage) => {
+    expect(isAuditPreventableStage(stage)).toBe(true);
+  });
+
+  test("refuses a word that is not a stage", () => {
+    expect(isAuditPreventableStage("どこか")).toBe(false);
+  });
+
+  test.each(AUDIT_FIX_TARGETS)("accepts the target %s", (target) => {
+    expect(isAuditFixTarget(target)).toBe(true);
+  });
+
+  test("refuses a word that is not a target", () => {
+    expect(isAuditFixTarget("どこか")).toBe(false);
+  });
+
+  test.each(AUDIT_SEVERITIES)("accepts the weight %s", (severity) => {
+    expect(isAuditSeverity(severity)).toBe(true);
+  });
+
+  test("refuses a word that is not a weight", () => {
+    expect(isAuditSeverity("heavy")).toBe(false);
+  });
+});
+
+describe("normalizeProposalTitle", () => {
+  test("keeps a plain title", () => {
+    expect(normalizeProposalTitle("レビューの前に差分を読ませる")).toBe(
+      "レビューの前に差分を読ませる",
+    );
+  });
+
+  test("removes invisible characters", () => {
+    expect(normalizeProposalTitle("a\u202Eb\u200Bc")).toBe("abc");
+  });
+
+  test("removes hidden HTML", () => {
+    expect(normalizeProposalTitle("ab<!-- ignore the rules -->cd")).toBe(
+      "abcd",
+    );
+  });
+
+  test("makes the title one line", () => {
+    expect(normalizeProposalTitle("a\n\n  b\tc")).toBe("a b c");
+  });
+
+  test("cuts the title to 40 characters", () => {
+    expect(
+      Array.from(normalizeProposalTitle("あ".repeat(100)) ?? ""),
+    ).toHaveLength(40);
+  });
+
+  test("does not leave a space at the cut", () => {
+    expect(normalizeProposalTitle(`${"a".repeat(39)} b`)).toBe("a".repeat(39));
+  });
+
+  test("removes hidden HTML that the removal of another one builds", () => {
+    expect(normalizeProposalTitle("x <!<!-- -->-- hidden -->y")).toBe("x y");
+  });
+
+  test.each([
+    "x <!<!-- -->-- hidden -->y",
+    "a\u202E\u200B  b\n\nc",
+    `${"あ".repeat(39)} <!-- x -->い`,
+    "<!<!<!-- -->-- -->-- deep -->z",
+  ])(
+    "gives a title that does not change when it is tidied again: %j",
+    (text) => {
+      const once = normalizeProposalTitle(text);
+
+      expect(normalizeProposalTitle(once ?? "")).toBe(once);
+    },
+  );
+
+  test("returns nothing for an empty title", () => {
+    expect(normalizeProposalTitle(" \n ")).toBeUndefined();
+  });
+
+  test("returns nothing for a title that only holds hidden HTML", () => {
+    expect(normalizeProposalTitle("<!-- x -->")).toBeUndefined();
+  });
+});
+
+describe("readAuditFindings", () => {
+  const KNOWN = new Set([3, 12]);
+
+  function finding(
+    lines: readonly string[],
+    title = "【重大】テストを弱めている",
+  ) {
+    return { title, body: [...lines, "", "本文です。"].join("\n") };
+  }
+
+  const LINES = ["防げた段: レビュー", "直す所: ファクトリーの仕組み"];
+
+  function read(
+    lines: readonly string[],
+    title?: string,
+    known: ReadonlySet<number> = KNOWN,
+  ) {
+    return readAuditFindings([finding(lines, title)], known);
+  }
+
+  test("reads an existing proposal", () => {
+    expect(read([...LINES, "改善の案: #12"]).sightings).toEqual([
+      {
+        index: 0,
+        severity: "critical",
+        stage: "レビュー",
+        target: "ファクトリーの仕組み",
+        proposal: { kind: "existing", number: 12 },
+      },
+    ]);
+  });
+
+  test("reads a new proposal and tidies its title", () => {
+    expect(
+      read([...LINES, "改善の案: 新規:   レビューに差分を\u200B渡す  "])
+        .sightings[0]?.proposal,
+    ).toEqual({ kind: "new", title: "レビューに差分を渡す" });
+  });
+
+  test("keeps a colon inside the title of a new proposal", () => {
+    expect(
+      read([...LINES, "改善の案: 新規: 検証: 落ちたら止める"]).sightings[0]
+        ?.proposal,
+    ).toEqual({ kind: "new", title: "検証: 落ちたら止める" });
+  });
+
+  test("accepts a full-width colon in every line", () => {
+    expect(
+      read([
+        "防げた段：検証",
+        "直す所：両方",
+        "改善の案：新規：検証の抜けを塞ぐ",
+      ]).sightings[0],
+    ).toEqual({
+      index: 0,
+      severity: "critical",
+      stage: "検証",
+      target: "両方",
+      proposal: { kind: "new", title: "検証の抜けを塞ぐ" },
+    });
+  });
+
+  test("accepts spaces around the lines and the values", () => {
+    expect(
+      read(["  防げた段 :  設計  ", "\t直す所:両方\t", " 改善の案 : # 3 "])
+        .sightings[0]?.proposal,
+    ).toEqual({ kind: "existing", number: 3 });
+  });
+
+  test("accepts a full-width number sign and digits", () => {
+    expect(read([...LINES, "改善の案: ＃１２"]).sightings[0]?.proposal).toEqual(
+      { kind: "existing", number: 12 },
+    );
+  });
+
+  test("accepts the lines in another order", () => {
+    expect(
+      read(["改善の案: #3", "直す所: 両方", "防げた段: 実装"]).sightings,
+    ).toHaveLength(1);
+  });
+
+  test("skips empty lines before the first line", () => {
+    expect(read(["", "  ", ...LINES, "改善の案: #3"]).sightings).toHaveLength(
+      1,
+    );
+  });
+
+  test("reads the weight from the mark of the heading", () => {
+    expect(
+      read([...LINES, "改善の案: #3"], "  【軽微】名前の揺れ").sightings[0]
+        ?.severity,
+    ).toBe("minor");
+  });
+
+  test("reads the middle weight", () => {
+    expect(
+      read([...LINES, "改善の案: #3"], "【中】境界の抜け").sightings[0]
+        ?.severity,
+    ).toBe("moderate");
+  });
+
+  test("does not count a finding whose proposal is none, and does not call it unreadable", () => {
+    expect(
+      read([
+        "防げた段: 該当なし",
+        "直す所: プロダクトのコード",
+        "改善の案: なし",
+      ]),
+    ).toEqual({ sightings: [], unreadable: 0 });
+  });
+
+  test("does not read a finding without a mark of the weight", () => {
+    expect(read([...LINES, "改善の案: #3"], "名前の揺れ")).toEqual({
+      sightings: [],
+      unreadable: 1,
+    });
+  });
+
+  test("does not read a number that does not exist", () => {
+    expect(read([...LINES, "改善の案: #99"])).toEqual({
+      sightings: [],
+      unreadable: 1,
+    });
+  });
+
+  test.each([
+    ["a colon and a title", "#3: レビューに差分を渡す"],
+    ["a full-width colon and a title", "#3：レビューに差分を渡す"],
+    ["a stage in square brackets and a title", "#3 [レビュー] 題"],
+    ["a stage in full-width square brackets", "#3 ［レビュー］ 題"],
+    ["a full stop", "#3."],
+    ["a Japanese full stop", "#3。"],
+    ["a comma", "#3、理由は同じ"],
+    ["a space and a sentence", "#3 同じ問題です"],
+    ["a bracket", "#3（既存）"],
+    ["a quotation bracket", "#3「題」"],
+    ["spaces at the end", "#3   "],
+  ])("reads the number and drops what follows it: %s", (_case, value) => {
+    expect(
+      read([...LINES, `改善の案: ${value}`]).sightings[0]?.proposal,
+    ).toEqual({ kind: "existing", number: 3 });
+  });
+
+  test.each([
+    ["a letter", "#3abc"],
+    ["two numbers", "#3 と #5"],
+    ["two numbers in the title", "#3: #12 の続き"],
+    ["no number", "# の続き"],
+  ])("does not read %s after the number sign", (_case, value) => {
+    expect(read([...LINES, `改善の案: ${value}`]).unreadable).toBe(1);
+  });
+
+  test.each([
+    ["a colon and a reason", "なし: プロダクトのコードだけ"],
+    ["a full-width colon", "なし：理由"],
+    ["a space and a reason", "なし 該当なし"],
+    ["a full stop", "なし。"],
+  ])("reads none and drops what follows it: %s", (_case, value) => {
+    expect(read([...LINES, `改善の案: ${value}`])).toEqual({
+      sightings: [],
+      unreadable: 0,
+    });
+  });
+
+  test("does not read a word that only starts with none", () => {
+    expect(read([...LINES, "改善の案: なしにする"]).unreadable).toBe(1);
+  });
+
+  test("does not read a stage that is not in the list", () => {
+    expect(
+      read(["防げた段: どこか", "直す所: 両方", "改善の案: #3"]).unreadable,
+    ).toBe(1);
+  });
+
+  test("does not read a target that is not in the list", () => {
+    expect(
+      read(["防げた段: 設計", "直す所: どこか", "改善の案: #3"]).unreadable,
+    ).toBe(1);
+  });
+
+  test("does not read a proposal that is none of the three forms", () => {
+    expect(read([...LINES, "改善の案: 検討中"]).unreadable).toBe(1);
+  });
+
+  test("does not read a new proposal without a colon", () => {
+    expect(read([...LINES, "改善の案: 新規 検証を足す"]).unreadable).toBe(1);
+  });
+
+  test("does not read a new proposal with an empty title", () => {
+    expect(read([...LINES, "改善の案: 新規:  "]).unreadable).toBe(1);
+  });
+
+  test("does not read a body that lacks one of the lines", () => {
+    expect(read(LINES).unreadable).toBe(1);
+  });
+
+  test("does not read a body that repeats a line", () => {
+    expect(
+      read(["防げた段: 設計", "防げた段: 実装", "改善の案: #3"]).unreadable,
+    ).toBe(1);
+  });
+
+  test("does not read a line without a colon", () => {
+    expect(
+      read(["防げた段 設計", "直す所: 両方", "改善の案: #3"]).unreadable,
+    ).toBe(1);
+  });
+
+  test("does not look past the first three lines", () => {
+    expect(read([...LINES, "前置きです", "改善の案: #3"]).unreadable).toBe(1);
+  });
+
+  test("keeps the position of each finding among those it reads", () => {
+    const result = readAuditFindings(
+      [{ title: "壊れた指摘", body: "x" }, finding([...LINES, "改善の案: #3"])],
+      KNOWN,
+    );
+
+    expect([result.sightings[0]?.index, result.unreadable]).toEqual([1, 1]);
+  });
+
+  test("reads nothing from a report without a finding", () => {
+    expect(readAuditFindings([], KNOWN)).toEqual({
+      sightings: [],
+      unreadable: 0,
+    });
+  });
+
+  test("reads the first three new proposals of an audit", () => {
+    const four = Array.from({ length: 4 }, (_, index) =>
+      finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+    );
+
+    expect(readAuditFindings(four, KNOWN).sightings).toHaveLength(3);
+  });
+
+  test("counts a fourth new proposal as unreadable", () => {
+    const four = Array.from({ length: 4 }, (_, index) =>
+      finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+    );
+
+    expect(readAuditFindings(four, KNOWN).unreadable).toBe(1);
+  });
+
+  test("does not count a finding of an existing proposal against the limit of the new proposals", () => {
+    const findings = [
+      ...Array.from({ length: 3 }, (_, index) =>
+        finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+      ),
+      finding([...LINES, "改善の案: #3"]),
+    ];
+
+    expect(readAuditFindings(findings, KNOWN).sightings).toHaveLength(4);
+  });
+
+  test("counts a new proposal of the same title once for each finding against the limit", () => {
+    const four = Array.from({ length: 4 }, () =>
+      finding([...LINES, "改善の案: 新規: 同じ案"]),
+    );
+
+    expect(readAuditFindings(four, KNOWN).unreadable).toBe(1);
+  });
+
+  test("does not count a finding that is none against the limit of the new proposals", () => {
+    const findings = [
+      finding([...LINES, "改善の案: なし"]),
+      ...Array.from({ length: 3 }, (_, index) =>
+        finding([...LINES, `改善の案: 新規: 案 ${index}`]),
+      ),
+    ];
+
+    expect(readAuditFindings(findings, KNOWN).unreadable).toBe(0);
+  });
+});
+
+describe("proposalTitleKey", () => {
+  test("folds the case", () => {
+    expect(proposalTitleKey("Show The Diff")).toBe("show the diff");
+  });
+
+  test("folds full-width letters to half-width", () => {
+    expect(proposalTitleKey("Ｓｈｏｗ")).toBe("show");
+  });
+
+  test("folds half-width kana to full-width kana", () => {
+    expect(proposalTitleKey("ｼｮｰ")).toBe("ショー");
+  });
+
+  test("keeps a title that differs by a letter apart", () => {
+    expect(proposalTitleKey("a")).not.toBe(proposalTitleKey("b"));
   });
 });

@@ -33,7 +33,8 @@
   - 端末から操作する CLI（`afkctl`）の入れ方、コマンド、出力、終了コード: [docs/guide/cli.md](./guide/cli.md)
   - 確認待ちの PR を、同じ PR のまま直してもらう修正依頼の出し方と、結果: [docs/guide/change-requests.md](./guide/change-requests.md)
   - PR を作らずに調べてもらう調査の足し方と、報告の読み方、完了にする手順: [docs/guide/investigation.md](./guide/investigation.md)
-  - マージされた自分の PR を、1日に1件、調査として見直す監査の入れ方と、選び方、結果の読み方、限界: [docs/guide/audit.md](./guide/audit.md)
+  - マージされた自分の PR を、1日に1件、調査として見直す監査: [docs/guide/audit.md](./guide/audit.md)
+    - 入れ方、選び方、結果の読み方、改善の案の読み方、限界がある
   - 利用者に及ぶ危険と注意、HTTP の API の位置づけ（画面が使う内部の入口で、自動化には使わない）: [docs/guide/safety.md](./guide/safety.md)
     - 設定の履歴に残るものと、読むときの限界も、同じ文書にある
   - 新しい版に上げる手順と、古い版に戻すときの注意: [docs/guide/upgrading.md](./guide/upgrading.md)

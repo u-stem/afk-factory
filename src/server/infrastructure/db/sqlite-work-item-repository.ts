@@ -33,6 +33,7 @@ import { planMove } from "@/server/domain/work-item-order";
 import { isStatusChangeReason } from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  auditProposalSightings,
   audits,
   changeRequestEntries,
   changeRequests,
@@ -60,6 +61,7 @@ import {
   workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { recordAuditSightings } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { stringifyFacts } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { scheduleCleanupIn } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import {
@@ -201,6 +203,15 @@ export function recordStatusChange(
         ),
       )
       .run();
+  }
+  // 監査の報告が確定したときは、項目の、指摘が改善の案に当たった記録を書き直す。
+  if (change.auditSightings !== undefined) {
+    recordAuditSightings(tx, {
+      workItemId: id,
+      at: change.at,
+      sightings: change.auditSightings,
+      unreadable: change.auditUnreadable ?? 0,
+    });
   }
   // 項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に、変更を当てる。
   if (change.inputRequests !== undefined) {
@@ -624,6 +635,10 @@ export function createSqliteWorkItemRepository(
           // 改善の提案の元になった失敗の行は、作業項目を指すので、作業項目より先に消す。
           tx.delete(improvementProposals)
             .where(inArray(improvementProposals.workItemId, expiredIds))
+            .run();
+          // 監査の指摘が改善の案に当たった記録も、作業項目を指すので、先に消す。案は消さない。
+          tx.delete(auditProposalSightings)
+            .where(inArray(auditProposalSightings.workItemId, expiredIds))
             .run();
           // 監査が見直す PR の記録も、作業項目を指すので、作業項目より先に消す。
           tx.delete(audits).where(inArray(audits.workItemId, expiredIds)).run();

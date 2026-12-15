@@ -14,6 +14,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { workItemStatusChanges } from "@/server/infrastructure/db/schema";
+import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteFactorySettingsRepository } from "@/server/infrastructure/db/sqlite-factory-settings-repository";
 import { createSqliteMergedAuditStore } from "@/server/infrastructure/db/sqlite-merged-audit-store";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -128,6 +129,7 @@ function round(options: { at?: Date } = {}) {
       entry: "api",
     }),
     audits: createSqliteMergedAuditStore(db),
+    proposals: createSqliteAuditProposalStore(db),
     clock: { now: () => options.at ?? now },
     idGenerator: { generate: () => `generated-${(ids += 1)}` },
     isStopped: () => false,
@@ -322,6 +324,44 @@ describe("a round of the audit", () => {
     await round().run();
 
     expect(audits().map(([, runId]) => runId)).toEqual(["run-a", "run-b"]);
+  });
+
+  test("lists the proposal that the first audit raised in the description of the next audit", async () => {
+    addMerged("run-a", daysAgo(1));
+    addMerged("run-b", daysAgo(2));
+    await round().run();
+    const items = createSqliteWorkItemRepository(db);
+    const first = audits()[0]?.[0] ?? "";
+    items.setStatus(first, "todo", "reported", {
+      at: now,
+      actor: "factory",
+      reason: "reported",
+      runId: null,
+      auditSightings: [
+        {
+          index: 0,
+          severity: "moderate",
+          stage: "レビュー",
+          target: "ファクトリーの仕組み",
+          proposal: { kind: "new", title: "Show the diff to the review" },
+        },
+      ],
+    });
+    items.finish(first, "reported", "done", {
+      at: now,
+      actor: "human",
+      reason: "confirmed",
+      runId: null,
+    });
+    now = new Date(now.getTime() + AUDIT_MIN_INTERVAL_MS);
+
+    await round().run();
+
+    expect(
+      db.values<[string]>(
+        sql`SELECT w.description FROM work_items w JOIN audits a ON a.work_item_id = w.id WHERE a.run_id = 'run-b'`,
+      )[0]?.[0],
+    ).toContain("#1 [レビュー] Show the diff to the review");
   });
 
   test("does not audit the pull request of a deleted audit again", async () => {

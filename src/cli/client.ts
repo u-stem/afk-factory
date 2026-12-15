@@ -24,6 +24,7 @@ import {
 } from "@/shared/action-conflict-text";
 import type {
   ApiFieldError,
+  AuditProposals,
   CloseReason,
   Factory,
   FinishedList,
@@ -281,6 +282,11 @@ export type AfkApi = {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<RepeatedFailures>;
+  /** 期間の、監査の改善の案の一覧。日付の決まりは `getMetrics` と同じである。 */
+  readonly getAuditProposals: (period: {
+    readonly since: string | undefined;
+    readonly until: string | undefined;
+  }) => Promise<AuditProposals>;
   /** 設定の履歴。新しい順に、上限の件数まで。日付の決まりは `getMetrics` と同じで、件数の範囲は、呼ぶ側が確かめる。 */
   readonly listSettingChanges: (query: {
     readonly since: string | undefined;
@@ -894,6 +900,26 @@ export function createClient(
       const response = await send(
         (options) =>
           api["repeated-failures"].$get(
+            {
+              query: {
+                ...(since === undefined ? {} : { since }),
+                ...(until === undefined ? {} : { until }),
+              },
+            },
+            options,
+          ),
+        timeouts.read,
+      );
+      const status: number = response.status;
+      if (response.status === 200) {
+        return readJson(() => response.json(), status);
+      }
+      throw unexpected(status, base);
+    },
+    async getAuditProposals({ since, until }) {
+      const response = await send(
+        (options) =>
+          api["audit-proposals"].$get(
             {
               query: {
                 ...(since === undefined ? {} : { since }),

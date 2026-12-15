@@ -1,3 +1,4 @@
+import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
@@ -26,7 +27,7 @@ export type AddMergedAudit = () => Promise<void>;
  * 4. 先頭から、足せるまで、1件ずつ試す。試すのは、`AUDIT_MAX_TRIES` 件までである
  *    - 記録を読めないか、例外になったか、作業項目の決まりに合わない PR は、記録して、次の PR を試す
  *    - 毎日、同じ PR で止まらないため
- * 5. 決まった文のタイトルと説明を作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
+ * 5. 決まった文のタイトルと説明を、いまある改善の案を添えて作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
  * 6. 作業項目(種別は調査、状態は待機中、追加元は `audit`)と、見直す PR の記録を、1つのトランザクションで書く
  *    - 書く前に、同じトランザクションの中で、足してよいかを読み直す。足してはいけなければ、何も書かずに終える
  *
@@ -37,7 +38,7 @@ export type AddMergedAudit = () => Promise<void>;
  * 記録に書くログは、固定の文と、リポジトリの名前だけである。作業項目のタイトルと説明は書かない。
  * 例外は `onError` に渡し、その回を終える。渡す側は、例外の文をログに書かない。
  *
- * @param deps 設定と作業項目とプロダクトの保存先、監査の保存先、時刻と ID の ports、サーバーを止めたか、記録の出し先。
+ * @param deps 設定と作業項目とプロダクトの保存先、監査の保存先、改善の案の台帳、時刻と ID の ports、サーバーを止めたか、記録の出し先。
  * @returns 1回分を流す関数。
  */
 export function createAddMergedAudit(deps: {
@@ -48,6 +49,8 @@ export function createAddMergedAudit(deps: {
     "findById" | "listRegisteredRepositories"
   >;
   readonly audits: MergedAuditStore;
+  /** 監査の頼みに載せる、いまある改善の案を読む。 */
+  readonly proposals: Pick<AuditProposalStore, "known">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
   readonly isStopped: () => boolean;
@@ -108,6 +111,7 @@ export function createAddMergedAudit(deps: {
             candidate: choice.candidate,
             evidence,
             repository: choice.repository,
+            proposals: deps.proposals.known(),
           },
           () => deps.idGenerator.generate(),
         ),

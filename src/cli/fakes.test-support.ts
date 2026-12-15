@@ -16,6 +16,7 @@ import type { Context, Io } from "@/cli/context";
 import { createStyle } from "@/cli/lib/style";
 import { runCli } from "@/cli/run";
 import type {
+  AuditProposals,
   Factory,
   Metrics,
   MetricsSeries,
@@ -772,6 +773,63 @@ export async function cli(
     stdout: stdout(),
     stderr: stderr(),
     calls: server.calls,
+  };
+}
+
+/** 監査の改善の案の一覧の見本。回数の多い順に、2つの案を持つ。 */
+export function auditProposals(
+  overrides: Partial<AuditProposals> = {},
+): AuditProposals {
+  return {
+    audits: { total: 5, clean: 2, found: 3, unreadable: 0 },
+    proposals: [
+      {
+        number: 3,
+        title: "レビューに差分を渡す",
+        stage: "レビュー",
+        treatment: "open",
+        count: 3,
+        severity: "moderate",
+        firstAt: "2026-12-01T01:00:00.000Z",
+        lastAt: "2026-12-03T01:00:00.000Z",
+        evidence: [
+          {
+            workItemNumber: 41,
+            pullRequest: "acme/web#7",
+            severity: "moderate",
+            fixTarget: "ファクトリーの仕組み",
+            at: "2026-12-03T01:00:00.000Z",
+          },
+          {
+            workItemNumber: 38,
+            pullRequest: null,
+            severity: "minor",
+            fixTarget: "両方",
+            at: "2026-12-01T01:00:00.000Z",
+          },
+        ],
+      },
+      {
+        number: 5,
+        title: "テストの期待値を書き換えさせない",
+        stage: "検証",
+        treatment: "accepted",
+        count: 1,
+        severity: "critical",
+        firstAt: "2026-12-02T01:00:00.000Z",
+        lastAt: "2026-12-02T01:00:00.000Z",
+        evidence: [
+          {
+            workItemNumber: 40,
+            pullRequest: "acme/api#12",
+            severity: "critical",
+            fixTarget: "ファクトリーの仕組み",
+            at: "2026-12-02T01:00:00.000Z",
+          },
+        ],
+      },
+    ],
+    ...overrides,
   };
 }
 

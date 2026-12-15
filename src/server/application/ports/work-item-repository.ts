@@ -5,6 +5,7 @@ import type {
   NewRevisionRun,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { NewInputRequest } from "@/server/domain/input-request";
 import type {
   FinishedWorkItemStatus,
@@ -64,6 +65,14 @@ type CleanupChange =
  * - `inputRequests`: 状態と同じトランザクションで、項目の開いた止まり(続きの実行も、閉じた時刻もない止まり)に当てる変更
  *   - `unanswer`: 答えを消す(`answered_at` を null に戻す)。補足は残す。入力待ちの中止が、「元に戻す」の後に押さずに始まらないようにするために渡す
  *   - `close`: 閉じる(`at` を閉じた時刻にする)。入力待ちからやり直すときに渡す。続けないと決まった止まりを、次の止まりと区別するため
+ * - `auditSightings`: 状態と同じトランザクションで、項目(監査)の、指摘が改善の案に当たった記録を書き直す
+ *   - 監査の報告が確定するときに渡す。空の並びも渡す。前の実行が書いた記録を、空にするため
+ *   - 項目の前の記録をすべて消してから、渡した記録を書く。続きの実行とやり直しで、同じ指摘を二重に数えないため
+ *   - 案が `new` の記録は、題の鍵(`proposalTitleKey`)が同じ案があれば、扱いを問わず、その案に寄せる。なければ、案を作る
+ *     - 見送った案に寄せても、扱いは見送りのままである
+ *   - 記録の時刻は `at` にする
+ * - `auditUnreadable`: `auditSightings` と対にして渡す。改善の案を読めなかった指摘の数を、項目の監査の行(`audits`)に書き直す
+ *   - 渡さなければ、書き直さない
  * - `closeIssue`: 真なら、状態と同じトランザクションで、項目の元の Issue を閉じる予定を足す(`at` を、人が閉じると選んだ時刻にする)
  *   - 変更不要で完了にするときに、人が「元の Issue も閉じる」を選んだなら渡す。GitHub への書き込みは、ここではしない。背景の回が行う
  *   - 元が Issue でない項目には、足す予定がないので、何も書かない
@@ -78,6 +87,8 @@ export type StatusChange = {
   readonly otherRun?: { readonly id: string; readonly changes: RunChanges };
   readonly designApproval?: { readonly digest: string };
   readonly withdrawRequests?: boolean;
+  readonly auditSightings?: readonly AuditSighting[];
+  readonly auditUnreadable?: number;
   readonly inputRequests?: "unanswer" | "close";
   readonly closeIssue?: boolean;
 };
