@@ -178,6 +178,21 @@ describe("reviewExecutePrompt", () => {
     );
   });
 
+  test.each([true, false])(
+    "forbids only the tracked files to be rewritten, not the preparation (setup: %p)",
+    (hasSetup) => {
+      expect(executePrompt({ hasSetup })).toContain(
+        "追跡しているファイルを書き換えないでください。コミットしないでください。",
+      );
+    },
+  );
+
+  test("does not forbid rewriting every file in the prompt that continues the run of the code", () => {
+    expect(REVIEW_EXECUTE_CONTINUE_PROMPT).toContain(
+      "続けてください。追跡しているファイルを書き換えないでください。",
+    );
+  });
+
   test("does not tell a repository with setup commands that it may prepare by itself", () => {
     expect(executePrompt({ hasSetup: true })).not.toContain(
       "自分で行ってかまいません",
