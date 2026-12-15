@@ -20,6 +20,27 @@ export const GATE_DOCUMENT_NAMES = [
 ] as const satisfies readonly GateDocument[];
 
 /**
+ * 文書ごとの処理から、文書に合うものを選んで呼ぶ。
+ *
+ * サーバーの `byDocument`(src/server/domain/gate-document.ts)と同じ形である。
+ * 全部の文書の分を書かないと、型が通らない。文書が増えると、呼び出しの型が通らなくなり、見直せる。
+ * 増えた文書が、別の文書の処理へ黙って落ちないため。
+ *
+ * @param document 文書の名前。
+ * @param cases 文書ごとの処理。
+ * @returns 選んだ処理の結果。
+ */
+export function byDocument<Requirements, Design>(
+  document: GateDocument,
+  cases: {
+    readonly requirements: () => Requirements;
+    readonly design: () => Design;
+  },
+): Requirements | Design {
+  return cases[document]();
+}
+
+/**
  * 文書ごとの言葉。画面の実行の回の行と、`afkctl show` の節が、同じ言葉を使う。
  *
  * - `label`: 文書の名前。実行の回の行と、`afkctl show` の節の見出し
@@ -100,6 +121,26 @@ export const GATE_REDO_NOTE_LABEL = "直してほしい点";
 /** やり直しの、送信のボタンの文字と、送っている間の文字。要件と設計で同じである。 */
 export const GATE_REDO_SUBMIT_LABEL = "やり直す";
 export const GATE_REDO_PENDING_TEXT = "やり直し中";
+
+/**
+ * 設計の確認から、要件をやり直す操作の言葉。
+ *
+ * 要件を書き直すと、承認した後に、設計も書き直す。直す前の設計は、使わない。
+ * - `label`: 「設計の確認」の節の、操作の文字。ダイアログの題は、要件のやり直しの名前(`GATE_DOCUMENT_TEXTS.requirements.redoLabel`)を使う
+ * - `description`: ダイアログの説明。設計も書き直すことを伝える
+ * - `stale`、`worktreeMissing`: 要件が今と違うときと、作業のフォルダがないときの、エラーの文。設計を見ているので、要件の文書の文とは分ける
+ * - `unaffordable`: 設定の金額か時間の上限が、要件と設計を書き直すのに足りないときの、エラーの文
+ */
+export const REDO_FROM_REQUIREMENTS_TEXTS = {
+  label: "要件からやり直す",
+  description:
+    "直してほしい点を書くと、その点を踏まえて要件を書き直します。要件を承認した後に、設計も書き直します。設計に添えた前の注文は引き継がないので、今も大事な点は、ここにも書いてください。",
+  stale: "要件からのやり直しは、もうできません。画面を読み直しました。",
+  worktreeMissing:
+    "作業のフォルダが見つからないため、要件と設計を書き直せません。中止してやり直してください。",
+  unaffordable:
+    "設定の金額か時間の上限が低く、要件と設計を書き直せません。この設計で進めるか、上限を上げてください。",
+} as const;
 
 /** 要件の節の見出し。画面の開いた中身と、`afkctl show` が、同じ言葉を使う。 */
 export const REQUIREMENTS_SECTION_LABELS = {

@@ -2304,9 +2304,20 @@ export async function seedAndRun(input: {
       status: "in_review",
     },
   ]);
-  // もう1つの設計から始める項目は、設計の門で止まったまま、人の承認を待つ。見本の流れの最後まで、承認しない。
+  // 要件と設計の両方を書く項目は、要件を書いて、要件の門で止まる。承認すると、同じ実行が設計を書いて、設計の門で止まる。
+  // 設計の門で止まったまま、人の承認を待つ。見本の流れの最後まで、承認しない。要件は、承認した後の行として、回に残る。
   // 止まった項目は、実行の枠を使わないので、後の段の着手を止めない。確認待ちの上限(20)には数える。
   const designGate = await add(STORE_WORK_ITEMS.designGate);
+  await waitFor(url, "the item that waits at the gate after its requirements", [
+    {
+      label:
+        "item that waits at the gate after its requirements, before its design",
+      id: designGate,
+      status: "paused",
+      phase: "defining_requirements",
+    },
+  ]);
+  await approveGate(url, designGate, "requirements");
   await waitFor(url, "the item that waits at the gate after its design", [
     {
       label: "item that waits at the gate after its design",

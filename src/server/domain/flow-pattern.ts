@@ -72,6 +72,7 @@ type PatternDefinition = {
  * - `implementation`: 実装して、検証し、PR を作る。実装の流れの既定
  * - `design_first`: 実装の前に、設計を書かせて記録する。実装の流れの項目だけが選べる
  * - `requirements_first`: 実装の前に、要件を書かせて記録する。実装の流れの項目だけが選べる
+ * - `requirements_design_first`: 実装の前に、要件を書かせ、人が承認した後に、設計を書かせる。実装の流れの項目だけが選べる
  * - `setup`、`investigation`、`review`: それぞれの流れの、ただ1つのパターン
  *
  * パターンを足したときは、ここに並びを足す。
@@ -106,6 +107,22 @@ export const FLOW_PATTERNS = {
     // 要件を書いた後に、人が要件を確かめるまで、実装に進まない。
     gates: [{ after: "requirements", document: "requirements" }],
   },
+  requirements_design_first: {
+    stages: [
+      "prepare",
+      "requirements",
+      "design",
+      "implement",
+      "verify",
+      "pre_pr_review",
+      "publish",
+    ],
+    // 文書ごとに、書いた後で、人が確かめるまで、次の工程に進まない。設計は、人が承認した要件を読んで書く。
+    gates: [
+      { after: "requirements", document: "requirements" },
+      { after: "design", document: "design" },
+    ],
+  },
   setup: {
     stages: ["prepare", "implement", "verify", "publish"],
     gates: [],
@@ -125,8 +142,9 @@ export type FlowPattern = keyof typeof FLOW_PATTERNS;
 /** パターンの名前の並び。外へ出す値の形(列挙)に使う。`FLOW_PATTERNS` の鍵と同じで、テストが確かめる。 */
 export const FLOW_PATTERN_NAMES = [
   "implementation",
-  "design_first",
   "requirements_first",
+  "design_first",
+  "requirements_design_first",
   "setup",
   "investigation",
   "review",
@@ -135,8 +153,9 @@ export const FLOW_PATTERN_NAMES = [
 // 実装の流れの種別が選べるパターン。先頭が、既定である。
 const IMPLEMENTATION_CHOICES = [
   "implementation",
-  "design_first",
   "requirements_first",
+  "design_first",
+  "requirements_design_first",
 ] as const;
 
 // 種別ごとの、選べるパターン。先頭が、既定のパターンである。
@@ -243,14 +262,33 @@ export function gateAfter(
 }
 
 /**
- * パターンが、人の確認を待つ文書(要件か設計)を書く部品を持つなら、その文書を答える。
+ * パターンが書く文書のうち、ある文書から後ろを、通る順に答える。その文書を含む。
  *
- * 実行は、実装の前に、この文書を書かせる。なければ undefined。
+ * 文書のやり直しは、その文書と、パターンでその後の文書を書き直す。文書の門で止まった実行は、その文書の門と、その後の文書の門のどちらでも、その文書のやり直しを頼まれうる。
+ * パターンがその文書を持たなければ、空である。
+ *
+ * @param pattern 実行のパターン(`patternOfRun`)。
+ * @param document 起点の文書。
+ */
+export function documentsFrom(
+  pattern: FlowPattern,
+  document: GateDocument,
+): readonly GateDocument[] {
+  const documents = documentsOf(pattern);
+  const from = documents.indexOf(document);
+  return from < 0 ? [] : documents.slice(from);
+}
+
+/**
+ * パターンが、人の確認を待つ文書(要件と設計)を書く部品を、通る順に答える。
+ *
+ * 実行は、実装の前に、この順に文書を書かせる。持たなければ空である。
  *
  * @param pattern 実行のパターン(`patternOfRun`)。
  */
-export function documentOf(pattern: FlowPattern): GateDocument | undefined {
-  return GATE_DOCUMENT_NAMES.find((document) =>
-    patternHasStage(pattern, document),
+export function documentsOf(pattern: FlowPattern): readonly GateDocument[] {
+  const stages: readonly StagePart[] = FLOW_PATTERNS[pattern].stages;
+  return stages.flatMap((stage) =>
+    GATE_DOCUMENT_NAMES.filter((document) => document === stage),
   );
 }

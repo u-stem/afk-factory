@@ -502,7 +502,7 @@ function setUp(options: Options = {}) {
       jsonSchema: "{}",
       parse: () => ({ kind: "invalid" }),
     },
-    designFormat: { jsonSchema: "{}", parse: () => undefined },
+    designFormat: { jsonSchema: "{}", parse: () => ({ kind: "invalid" }) },
     investigationReport: INVESTIGATION_REPORT_FORMAT,
     // この項目の流れは、レビューを使わない。
     reviewReport: { jsonSchema: "{}", parse: () => undefined },

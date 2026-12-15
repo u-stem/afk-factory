@@ -1165,6 +1165,8 @@ export function toRunResponse(run: ListedRun) {
     requirementsRedo: run.requirementsRedo,
     // 人が要件のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
     requirementsRedone: run.requirementsRedone,
+    // 設計の確認で、人が要件のやり直しを頼めるときの、承認した要件の指紋。頼めなければ null。画面が、設計の確認に、要件からやり直す操作を出すかを決め、頼むときに送る。MCP の入口には出さない。
+    requirementsRedoDigestAtDesign: run.requirementsRedoDigestAtDesign,
     // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
     design:
       run.design === null

@@ -323,6 +323,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     continuesInputRequest: null,
     requirementsRedo: null,
     requirementsRedone: false,
+    requirementsRedoDigestAtDesign: null,
     designRedo: null,
     designRedone: false,
     originRunId: null,

@@ -34,12 +34,12 @@ describe("describeFieldError", () => {
     [
       "pattern that the kind cannot choose",
       { field: "pattern", code: "invalid_value" },
-      "この種別では選べないパターンです。",
+      "この種別では選べません。",
     ],
     [
       "locked pattern",
       { field: "pattern", code: "locked" },
-      "着手した後は、パターンを変えられません。",
+      "着手した後は、変えられません。",
     ],
     [
       "locked",

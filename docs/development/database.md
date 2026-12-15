@@ -620,7 +620,8 @@
 | `approved_digest` | text    | 人が承認したときに見ていた要件の指紋。NULL なら承認していない               |
 
 - 要件（[pipeline.md](../factory/pipeline.md) の「要件」）の記録を持つ
-  - 要件を通る実行（パターンが `requirements_first`）だけが、行を持つ
+  - 要件を通る実行（パターンが `requirements_first` か `requirements_design_first`）だけが、行を持つ
+  - 設計のやり直しの実行は、要件を書かないので、行を持たない（流れの人が承認した要件を使う）
 - 作りは、`run_designs` と同じである
   - 主キー、書けたときにだけ足すこと、内容の列を書き換えないこと、承認の2列を後から1回だけ書くことが、同じである
   - 要件の記録は、設計の記録とは別の表に置く
@@ -666,7 +667,7 @@
 | `approved_digest` | text    | 人が承認したときに見ていた設計の指紋。NULL なら承認していない               |
 
 - 設計（[pipeline.md](../factory/pipeline.md) の「設計」）の記録を持つ
-  - 設計を通る実行（パターンが `design_first`）だけが、行を持つ
+  - 設計を通る実行（パターンが `design_first` か `requirements_design_first`）だけが、行を持つ
 - 主キーは `run_id` である
   - 実行ごとに1行を持つ
   - 主キーが、外部キーの子の列の索引を兼ねる

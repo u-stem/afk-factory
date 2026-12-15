@@ -74,6 +74,7 @@ export const RUN_TEXT: Readonly<
     why: `The note that a person gave to redo the requirements. ${SHOWN_BY_DESIGN}`,
   },
   requirementsRedone: { kind: "shown", why: FACTORY },
+  requirementsRedoDigestAtDesign: { kind: "shown", why: FACTORY },
   // 設計のやり直しの注文は、人が書いた文で、エージェントが書いた文ではない。入力待ちの補足と同じに、残す。MCP の入口は、どちらも返さない。
   designRedo: {
     kind: "shown",

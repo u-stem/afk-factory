@@ -902,7 +902,7 @@ export function createSqliteWorkItemRepository(
       );
     },
 
-    redoGate({ document, previousRunId, run, note, change }) {
+    redoGate({ document, previousRunId, pauseReason, run, note, change }) {
       // 書き込みの鍵を先に取るので、確かめてから書くまでの間に、承認も中止も入らない。IMMEDIATE で始める理由は `move` と同じ。
       // 新しい実行を足してから、やり直しの行が実行を指す(外部キーの確かめは、文の終わりで行う)。
       return db.transaction(
@@ -921,13 +921,14 @@ export function createSqliteWorkItemRepository(
                 eq(runs.id, previousRunId),
                 eq(runs.workItemId, run.workItemId),
                 eq(runs.result, "paused"),
-                eq(runs.pauseReason, GATE_DOCUMENTS[document].reviewReason),
+                eq(runs.pauseReason, pauseReason),
                 isNull(runs.resumeRequestedAt),
               ),
             )
             .get();
           if (gate === undefined) return false;
-          // 人がもう承認した文書は、やり直させない。承認は、文書の行に、1回だけ書く。
+          // その文書の門で、人がもう承認した文書は、やり直させない。承認は、文書の行に、1回だけ書く。
+          // 後の文書の門では、前の実行がその文書を持たないことがあり、承認してあるのが当たり前なので、見ない。
           const approved = byDocument(document, {
             requirements: () =>
               tx
@@ -952,7 +953,12 @@ export function createSqliteWorkItemRepository(
                 )
                 .get(),
           });
-          if (approved !== undefined) return false;
+          if (
+            pauseReason === GATE_DOCUMENTS[document].reviewReason &&
+            approved !== undefined
+          ) {
+            return false;
+          }
           // 止めた時刻(`pausedAt`)は残す。中止と同じ。
           tx.update(runs)
             .set({

@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   defaultPatternOf,
-  documentOf,
+  documentsFrom,
+  documentsOf,
   FLOW_PATTERN_NAMES,
   FLOW_PATTERNS,
   type FlowPattern,
@@ -34,9 +35,33 @@ describe("defaultPatternOf", () => {
 
 describe("patternChoicesOf", () => {
   test.each<[WorkItemKind, readonly FlowPattern[]]>([
-    ["feature", ["implementation", "design_first", "requirements_first"]],
-    ["bug", ["implementation", "design_first", "requirements_first"]],
-    ["chore", ["implementation", "design_first", "requirements_first"]],
+    [
+      "feature",
+      [
+        "implementation",
+        "requirements_first",
+        "design_first",
+        "requirements_design_first",
+      ],
+    ],
+    [
+      "bug",
+      [
+        "implementation",
+        "requirements_first",
+        "design_first",
+        "requirements_design_first",
+      ],
+    ],
+    [
+      "chore",
+      [
+        "implementation",
+        "requirements_first",
+        "design_first",
+        "requirements_design_first",
+      ],
+    ],
     ["setup", ["setup"]],
     ["investigation", ["investigation"]],
     ["review", ["review"]],
@@ -125,6 +150,18 @@ describe("FLOW_PATTERNS", () => {
         "publish",
       ],
     ],
+    [
+      "requirements_design_first",
+      [
+        "prepare",
+        "requirements",
+        "design",
+        "implement",
+        "verify",
+        "pre_pr_review",
+        "publish",
+      ],
+    ],
     ["setup", ["prepare", "implement", "verify", "publish"]],
     ["investigation", ["prepare", "investigate", "report"]],
     ["review", ["prepare", "review", "report"]],
@@ -180,14 +217,28 @@ describe("patternHasStage", () => {
   });
 });
 
-describe("documentOf", () => {
-  test.each<[FlowPattern, GateDocument | undefined]>([
-    ["requirements_first", "requirements"],
-    ["design_first", "design"],
-    ["implementation", undefined],
-    ["setup", undefined],
-  ])("gives the pattern %s the document %p", (pattern, document) => {
-    expect(documentOf(pattern)).toBe(document);
+describe("documentsOf", () => {
+  test.each<[FlowPattern, readonly GateDocument[]]>([
+    ["requirements_first", ["requirements"]],
+    ["design_first", ["design"]],
+    ["requirements_design_first", ["requirements", "design"]],
+    ["implementation", []],
+    ["setup", []],
+  ])("gives the pattern %s the documents %p", (pattern, documents) => {
+    expect(documentsOf(pattern)).toEqual(documents);
+  });
+});
+
+describe("documentsFrom", () => {
+  test.each<[FlowPattern, GateDocument, readonly GateDocument[]]>([
+    ["requirements_design_first", "requirements", ["requirements", "design"]],
+    ["requirements_design_first", "design", ["design"]],
+    ["requirements_first", "requirements", ["requirements"]],
+    ["requirements_first", "design", []],
+    ["design_first", "requirements", []],
+    ["implementation", "design", []],
+  ])("gives %s from %s the documents %p", (pattern, document, documents) => {
+    expect(documentsFrom(pattern, document)).toEqual(documents);
   });
 });
 
@@ -236,6 +287,16 @@ describe("gateAfter", () => {
       document: "requirements",
     });
   });
+
+  test.each<[GateDocument]>([["requirements"], ["design"]])(
+    "finds the gate after the %s of the pattern that has both",
+    (document) => {
+      expect(gateAfter("requirements_design_first", document)).toEqual({
+        after: document,
+        document,
+      });
+    },
+  );
 
   test("finds no gate after another stage of the same pattern", () => {
     expect(gateAfter("design_first", "implement")).toBeUndefined();

@@ -8,6 +8,8 @@ import {
   gateConflictMessage,
   gateOf,
   recordedDocumentsOf,
+  redoTargetOf,
+  requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
 
@@ -121,24 +123,57 @@ describe("gateOf", () => {
 describe("recordedDocumentsOf", () => {
   test("lists the requirements before the design", () => {
     expect(
-      recordedDocumentsOf({ requirements: REQUIREMENTS, design: DESIGN }).map(
-        (recorded) => recorded.document,
-      ),
+      recordedDocumentsOf({
+        id: "run-1",
+        requirements: REQUIREMENTS,
+        design: DESIGN,
+      }).map((recorded) => recorded.document),
     ).toEqual(["requirements", "design"]);
   });
 
   test("leaves out a document that the run did not record", () => {
     expect(
-      recordedDocumentsOf({ requirements: null, design: DESIGN }).map(
-        (recorded) => recorded.document,
-      ),
+      recordedDocumentsOf({
+        id: "run-1",
+        requirements: null,
+        design: DESIGN,
+      }).map((recorded) => recorded.document),
     ).toEqual(["design"]);
   });
 
+  describe("while a section shows a document of the run", () => {
+    const BOTH = { id: "run-1", requirements: REQUIREMENTS, design: DESIGN };
+
+    test("leaves out only the document that the section shows", () => {
+      expect(
+        recordedDocumentsOf(BOTH, { runId: "run-1", document: "design" }).map(
+          (recorded) => recorded.document,
+        ),
+      ).toEqual(["requirements"]);
+    });
+
+    test("keeps the document that the section does not show", () => {
+      expect(
+        recordedDocumentsOf(BOTH, {
+          runId: "run-1",
+          document: "requirements",
+        }).map((recorded) => recorded.document),
+      ).toEqual(["design"]);
+    });
+
+    test("keeps both documents of a run that the section does not show", () => {
+      expect(
+        recordedDocumentsOf(BOTH, { runId: "run-2", document: "design" }).map(
+          (recorded) => recorded.document,
+        ),
+      ).toEqual(["requirements", "design"]);
+    });
+  });
+
   test("lists nothing for a run without documents", () => {
-    expect(recordedDocumentsOf({ requirements: null, design: null })).toEqual(
-      [],
-    );
+    expect(
+      recordedDocumentsOf({ id: "run-1", requirements: null, design: null }),
+    ).toEqual([]);
   });
 });
 
@@ -223,5 +258,67 @@ describe("approvalEffectOf", () => {
     expect(
       approvalEffectOf({ document: "design", content: DESIGN }),
     ).toBeUndefined();
+  });
+});
+
+describe("redoTargetOf", () => {
+  test("targets the document that the gate shows, at the gate of the design", () => {
+    expect(redoTargetOf(gateOf([waiting()]))).toEqual({
+      document: "design",
+      gate: "design",
+      runId: "run-1",
+      digest: DESIGN.digest,
+    });
+  });
+
+  test("targets the document that the gate shows, at the gate of the requirements", () => {
+    expect(redoTargetOf(gateOf([waitingForRequirements()]))).toEqual({
+      document: "requirements",
+      gate: "requirements",
+      runId: "run-1",
+      digest: REQUIREMENTS.digest,
+    });
+  });
+
+  test("targets nothing without a gate", () => {
+    expect(redoTargetOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("requirementsRedoTargetOf", () => {
+  const withDigest = (
+    digest: string | null,
+    overrides: Partial<Waiting> = {},
+  ) =>
+    gateOf([{ ...waiting(overrides), requirementsRedoDigestAtDesign: digest }]);
+
+  test("targets the requirements that the server named, from the gate of the design", () => {
+    expect(requirementsRedoTargetOf(withDigest("a".repeat(64)))).toEqual({
+      document: "requirements",
+      gate: "design",
+      runId: "run-1",
+      digest: "a".repeat(64),
+    });
+  });
+
+  test("targets nothing when the server named no requirements", () => {
+    expect(requirementsRedoTargetOf(withDigest(null))).toBeUndefined();
+  });
+
+  test("targets nothing at the gate of the requirements", () => {
+    expect(
+      requirementsRedoTargetOf(
+        gateOf([
+          {
+            ...waitingForRequirements(),
+            requirementsRedoDigestAtDesign: "a".repeat(64),
+          },
+        ]),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("targets nothing without a gate", () => {
+    expect(requirementsRedoTargetOf(undefined)).toBeUndefined();
   });
 });

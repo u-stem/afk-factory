@@ -347,6 +347,12 @@ describe.each(GATE_DOCUMENT_NAMES)(
         DIGEST,
       ],
       ["a run without the document", { recorded: null }, DIGEST],
+      // 要件のやり直しは、前の実行を中止で終え、一時停止の理由を消す。古い実行の文書は、承認できない。
+      [
+        "a run that a redo of the requirements ended",
+        { run: { ...WAITING, result: "canceled", pauseReason: null } },
+        DIGEST,
+      ],
     ])("refuses the approval (%s)", async (_case, options, digest) => {
       const { approve } = setUp(options);
 

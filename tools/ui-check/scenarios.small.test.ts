@@ -24,6 +24,7 @@ import {
   DEFECT_ITEM_PATH,
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
+  DESIGN_GATE_ITEM_PATH,
   DESIGN_GATE_RUNS_PATH,
   DESIGN_REDONE_RUNS_PATH,
   DETAIL_PATH,
@@ -156,8 +157,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 616 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(616);
+  test("takes 628 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(628);
   });
 
   test("never takes the same shot twice", () => {
@@ -345,10 +346,11 @@ describe("buildScenarios", () => {
         "add-readiness-stale",
         "add-pattern",
         "add-pattern-requirements",
+        "add-pattern-both",
         "add-preview",
       ]),
     );
-    expect(shots.length).toBe(46);
+    expect(shots.length).toBe(50);
   });
 
   test("shoots the add dialog with the description preview at the wide width in both themes", () => {
@@ -470,6 +472,13 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test("shoots the dialog to redo the requirements from the design at every width and theme", () => {
+    const shots = buildScenarios({ path: DESIGN_GATE_RUNS_PATH }).filter(
+      (s) => s.opener === "requirements-redo-from-design",
+    );
+    expect(shots.length).toBe(4);
+  });
+
   test("shoots the add dialog with the pattern chosen at every width and theme", () => {
     const shots = buildScenarios({ path: STORE_PATH }).filter(
       (s) => s.opener === "add-pattern",
@@ -555,7 +564,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(602);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(614);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -587,6 +596,7 @@ describe("resolvePath", () => {
     [REQUIREMENTS_GATE_RUNS_PATH, "/items/0190-requirements-gate/runs"],
     [DESIGN_FIRST_ITEM_PATH, "/items/0190-design-first"],
     [DESIGN_FIRST_RUNS_PATH, "/items/0190-design-first/runs"],
+    [DESIGN_GATE_ITEM_PATH, "/items/0190-design-gate"],
     [DESIGN_GATE_RUNS_PATH, "/items/0190-design-gate/runs"],
     [DESIGN_REDONE_RUNS_PATH, "/items/0190-design-redone/runs"],
     [STORE_PATH, "/products/0190-store"],

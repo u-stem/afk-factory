@@ -45,7 +45,7 @@ import type {
   WorkLog,
   WorkLogEntry,
 } from "@/shared/api-types";
-import type { GateDocument } from "@/shared/gate-document-text";
+import { byDocument, type GateDocument } from "@/shared/gate-document-text";
 import type { PostMergeProblemText } from "@/shared/post-merge-text";
 
 // 応答の型は、`afkctl` と同じ `shared/api-types` から導く。この機能の部品が、ここから読めるようにする。
@@ -236,10 +236,10 @@ export async function approveGateDocument(
   digest: string,
 ): Promise<ApprovalResult> {
   const run = workItems[":id"].runs[":runId"];
-  const route =
-    document === "requirements"
-      ? run["requirements-approval"]
-      : run["design-approval"];
+  const route = byDocument(document, {
+    requirements: () => run["requirements-approval"],
+    design: () => run["design-approval"],
+  });
   const response = await route
     .$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },
@@ -293,8 +293,10 @@ export async function redoGateDocument(
   note: string,
 ): Promise<RedoGateResult> {
   const run = workItems[":id"].runs[":runId"];
-  const route =
-    document === "requirements" ? run["requirements-redo"] : run["design-redo"];
+  const route = byDocument(document, {
+    requirements: () => run["requirements-redo"],
+    design: () => run["design-redo"],
+  });
   const response = await route
     .$post({
       param: { id: encodeURIComponent(id), runId: encodeURIComponent(runId) },

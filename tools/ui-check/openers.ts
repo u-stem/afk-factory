@@ -174,6 +174,17 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
+// 追加のダイアログの「実装の前に」の、チェックボックスを入れる。名前を押して入れ、流れの線が替わるのが終わるまで待つ。
+async function checkBeforeImplementation(
+  view: Bun.WebView,
+  labels: readonly string[],
+): Promise<void> {
+  for (const label of labels) {
+    await clickWithText(view, '[role="dialog"] label', label);
+  }
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
 // 候補の一覧にない項目(終わった新しい 300 件より古い項目)を、原因に選んだ状態の下書き。キーは `CLEAR_DRAFTS` が消す。
 // 見本には、300 件を超える終わった項目がないので、下書きで、一覧にない項目を選んだ形を作る。
 const OLD_CAUSE_NUMBER = 3;
@@ -389,7 +400,7 @@ async function openGateDocument(
 }
 
 // 門の節の「やり直す」を押して、ダイアログを開き、直してほしい点を打つ。
-// 文言は、`src/shared/gate-document-text.ts` の `GATE_DOCUMENT_TEXTS` の `redoLabel` である。
+// 文言は、`src/shared/gate-document-text.ts` の `GATE_DOCUMENT_TEXTS` の `redoLabel` と、`REDO_FROM_REQUIREMENTS_TEXTS` の `label` である。
 async function openGateRedo(
   view: Bun.WebView,
   redoLabel: string,
@@ -605,6 +616,13 @@ export async function performOpener(
         "受け入れ条件は、予定日が決まらない注文のときの表示も含めてほしい。",
       );
       return;
+    case "requirements-redo-from-design":
+      await openGateRedo(
+        view,
+        "要件からやり直す",
+        "対象外に、並べ替えは含めないと書いてほしい。",
+      );
+      return;
     case "design-open":
       await openGateDocument(view, "設計");
       return;
@@ -617,11 +635,15 @@ export async function performOpener(
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");
-      await chooseKind(view, "設計から始める");
+      await checkBeforeImplementation(view, ["設計を書く"]);
       return;
     case "add-pattern-requirements":
       await openAddDialog(view, "acme/store-web");
-      await chooseKind(view, "要件から始める");
+      await checkBeforeImplementation(view, ["要件を決める"]);
+      return;
+    case "add-pattern-both":
+      await openAddDialog(view, "acme/store-web");
+      await checkBeforeImplementation(view, ["要件を決める", "設計を書く"]);
       return;
     case "pre-pr-review-open":
       await openPrePrReview(view);

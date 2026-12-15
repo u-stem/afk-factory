@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import type { DesignFormat } from "@/server/application/ports/design-format";
-import { type Design, toDesign } from "@/server/domain/design";
+import { type Design, readDesign } from "@/server/domain/design";
 
-// エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toDesign`)。
+// エージェントの出力の形。長さと件数は、ここでは見ない。domain が上限と照らし、超えていれば受け取らない(`readDesign`)。
 // 並びの欄は、省かれたら空とみなす。要約と方針は、なくてはならない。
 const draftSchema = z.object({
   summary: z.string(),
@@ -15,8 +15,8 @@ const draftSchema = z.object({
 /**
  * 設計の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  *
- * 長さと件数の上限は、JSON Schema には書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため。
- * 上限は、頼む文(`designReportPrompt`)で伝える。
+ * 長さと件数の上限は、JSON Schema には書かない。上限は、頼む文(`designReportPrompt`)で伝える。
+ * 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える。
  */
 export const DESIGN_FORMAT: DesignFormat = {
   jsonSchema: JSON.stringify({
@@ -31,7 +31,7 @@ export const DESIGN_FORMAT: DesignFormat = {
   }),
   parse(value) {
     const parsed = draftSchema.safeParse(value);
-    return parsed.success ? toDesign(parsed.data) : undefined;
+    return parsed.success ? readDesign(parsed.data) : { kind: "invalid" };
   },
 };
 

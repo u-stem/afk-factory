@@ -162,6 +162,7 @@ const FAILED_RUN: ListedRun = {
   requirementsRedo: null,
   requirementsRedone: false,
   requirementsRedoable: false,
+  requirementsRedoDigestAtDesign: null,
   designRedo: null,
   designRedone: false,
   designRedoable: false,

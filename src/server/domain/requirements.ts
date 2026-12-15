@@ -1,4 +1,9 @@
-import { oneLine, type Tally } from "@/server/domain/report-text";
+import {
+  checkLines,
+  type ExceededField,
+  oneLine,
+  type Tally,
+} from "@/server/domain/report-text";
 
 /**
  * 要件の、金額と時間の上限。設定にはしない。
@@ -55,15 +60,8 @@ export type RequirementsField =
   | "openQuestion"
   | "openQuestions";
 
-/**
- * 上限を超えた欄。`limit` は、その欄の上限(長さはコードポイント、件数は件)。
- * 並びの1件が長さの上限を超えたときは、`position` に、空でない行の中の何件目か(1から)を書く。
- */
-export type ExceededLimit = {
-  readonly field: RequirementsField;
-  readonly limit: number;
-  readonly position?: number;
-};
+/** 上限を超えた欄。 */
+export type ExceededLimit = ExceededField<RequirementsField>;
 
 /**
  * エージェントの要件の読み取り結果。
@@ -78,33 +76,6 @@ export type RequirementsReading =
       readonly kind: "over_limit";
       readonly exceeded: readonly ExceededLimit[];
     };
-
-// 並びの空でない行を、上限と照らす。長さを超えた行と、件数を超えたことを、`exceeded` に足す。
-function checkList(
-  items: readonly string[],
-  limits: { count: number; max: number },
-  fields: { list: RequirementsField; item: RequirementsField },
-  exceeded: ExceededLimit[],
-): string[] {
-  const kept: string[] = [];
-  for (const item of items) {
-    const tally: Tally = { truncated: false };
-    const text = oneLine(item, limits.max, tally);
-    if (text === "") continue;
-    kept.push(text);
-    if (tally.truncated) {
-      exceeded.push({
-        field: fields.item,
-        limit: limits.max,
-        position: kept.length,
-      });
-    }
-  }
-  if (kept.length > limits.count) {
-    exceeded.push({ field: fields.list, limit: limits.count });
-  }
-  return kept;
-}
 
 /**
  * エージェントが埋めた欄を、上限と照らして、要件にする。
@@ -124,19 +95,19 @@ export function readRequirements(draft: Requirements): RequirementsReading {
   if (summaryTally.truncated) {
     exceeded.push({ field: "summary", limit: limits.summary });
   }
-  const acceptanceCriteria = checkList(
+  const acceptanceCriteria = checkLines(
     draft.acceptanceCriteria,
     { count: limits.acceptanceCriteria, max: limits.acceptanceCriterion },
     { list: "acceptanceCriteria", item: "acceptanceCriterion" },
     exceeded,
   );
-  const outOfScope = checkList(
+  const outOfScope = checkLines(
     draft.outOfScope,
     { count: limits.outOfScope, max: limits.outOfScopeItem },
     { list: "outOfScope", item: "outOfScopeItem" },
     exceeded,
   );
-  const openQuestions = checkList(
+  const openQuestions = checkLines(
     draft.openQuestions,
     { count: limits.openQuestions, max: limits.openQuestion },
     { list: "openQuestions", item: "openQuestion" },

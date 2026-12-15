@@ -51,16 +51,35 @@ const DELIVERY_DATE_OUTPUT = {
   ],
 } as const;
 
+// 要件と設計の両方を書く項目(`DESIGN_GATE_TITLE`)の要件。設計を書くセッションが、人の承認した要件として読む。
+const ORDER_COUNT_OUTPUT = {
+  summary: "注文の件数を、期間を決めて数えて、画面で見られるようにする。",
+  acceptanceCriteria: [
+    "期間を「30 日」「90 日」「1 年」から選ぶと、その期間に確定した注文の件数が出る",
+    "件数は、取り消した注文を含まない",
+    "期間を選び直すと、件数がすぐに替わる",
+  ],
+  outOfScope: ["注文の金額の合計", "期間を自由な日付で決めること"],
+  openQuestions: [
+    "期間の終わりは、今日の終わりか、今この時点か(今日の終わりを勧める)。",
+  ],
+} as const;
+
 /**
  * 偽の claude が、要件を頼まれたときの答え。
  *
- * @param title 項目の題。要件の確認を待つ項目(`REQUIREMENTS_GATE_TITLE`)なら、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
- * @returns 要約、受け入れ条件4件、対象外2件、決まっていない点1件の要件。
+ * @param title 項目の題。要件の確認を待つ項目(`REQUIREMENTS_GATE_TITLE`)と、要件と設計の両方を書く項目(`DESIGN_GATE_TITLE`)は、その題に合う要件を返す。ほかの題は、価格の並べ替えの要件を返す。
+ * @returns 要約、受け入れ条件、対象外、決まっていない点の要件。
  */
 export function requirementsOutput(title?: string | null) {
-  return title === REQUIREMENTS_GATE_TITLE
-    ? DELIVERY_DATE_OUTPUT
-    : PRICE_SORT_OUTPUT;
+  switch (title) {
+    case REQUIREMENTS_GATE_TITLE:
+      return DELIVERY_DATE_OUTPUT;
+    case DESIGN_GATE_TITLE:
+      return ORDER_COUNT_OUTPUT;
+    default:
+      return PRICE_SORT_OUTPUT;
+  }
 }
 
 /** 見本の項目の題。偽の claude は、設計の頼みの区切りから、この題を読む。 */
@@ -68,7 +87,8 @@ export const DESIGN_FIRST_TITLE = "注文の履歴を、CSV で書き出せる�
 
 /**
  * 設計の確認を待つ見本の項目(`STORE_WORK_ITEMS.designGate`)の題。
- * この項目の設計は、人が承認しないまま、見本の流れの最後まで、設計の確認の節に出る。
+ * この項目は、要件と設計の両方を書くパターンで、要件を承認した後に、設計を書いて、設計の門で止まる。
+ * 設計は、人が承認しないまま、見本の流れの最後まで、設計の確認の節に出る。
  */
 export const DESIGN_GATE_TITLE =
   "注文の件数を、期間ごとに数えて見られるようにする";

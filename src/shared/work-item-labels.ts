@@ -1,5 +1,9 @@
 import type { WorkItemKind, WorkItemStatus } from "@/shared/api-types";
-import type { FlowPattern } from "@/shared/flow-pattern";
+import { documentsOf, type FlowPattern } from "@/shared/flow-pattern";
+import {
+  GATE_DOCUMENT_TEXTS,
+  type GateDocument,
+} from "@/shared/gate-document-text";
 
 /** 種別の表示名。サーバーの種別が増えたら、型の検査がここの漏れを知らせる。 */
 export const KIND_LABELS = {
@@ -12,17 +16,28 @@ export const KIND_LABELS = {
 } as const satisfies Record<WorkItemKind, string>;
 
 /**
- * パターンの表示名。実装の流れの項目が選べる3つは、選ぶ欄の語である。
- * ほかのパターンは、流れの種別と同じ名前で、選べないので、欄には出ない。
+ * 「実装の前に」の選びの、チェックボックスの名前。文書ごとに、書かせるものを言う。
+ * 並べる順は、文書の並び(`GATE_DOCUMENT_NAMES`)である。
  */
-export const PATTERN_LABELS = {
-  implementation: "通常",
-  design_first: "設計から始める",
-  requirements_first: "要件から始める",
-  setup: KIND_LABELS.setup,
-  investigation: KIND_LABELS.investigation,
-  review: KIND_LABELS.review,
-} as const satisfies Record<FlowPattern, string>;
+export const PRE_IMPLEMENTATION_LABELS = {
+  requirements: "要件を決める",
+  design: "設計を書く",
+} as const satisfies Record<GateDocument, string>;
+
+/**
+ * パターンが実装の前に書く文書を、名前で言う。詳細の属性の値と、`afkctl` の出力が使う。
+ * 名前は「、」でつなぐ(「要件、設計」)。何も書かないパターンは「なし」である。
+ *
+ * @param pattern パターン。
+ */
+export function preImplementationText(pattern: FlowPattern): string {
+  const documents = documentsOf(pattern);
+  return documents.length === 0
+    ? "なし"
+    : documents
+        .map((document) => GATE_DOCUMENT_TEXTS[document].label)
+        .join("、");
+}
 
 /**
  * 状態の表示名。詳細の属性と、一覧の区切りの見出しに使う。
@@ -70,7 +85,7 @@ export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
 export const FIELD_LABELS = {
   title: "タイトル",
   kind: "種別",
-  pattern: "パターン",
+  pattern: "実装の前に",
   productId: "プロダクト",
   repository: "リポジトリ",
   causedBy: "原因の項目",

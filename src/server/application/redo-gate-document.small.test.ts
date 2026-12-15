@@ -14,6 +14,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { FlowPattern } from "@/server/domain/flow-pattern";
 import {
   DOCUMENT_LIMITS,
   GATE_DOCUMENT_NAMES,
@@ -138,6 +139,22 @@ const ITEM: WorkItem = {
   effectiveProductId: null,
 };
 
+// やり直しを頼んだ時刻を持つ、やり直しの並び。
+function redosAt(options: {
+  readonly redone?: number;
+  readonly designRedoneAt?: readonly Date[];
+}) {
+  const times =
+    options.designRedoneAt ??
+    Array.from({ length: options.redone ?? 0 }, () => AT);
+  return times.map((createdAt, index) => ({
+    runId: `redo-${index}`,
+    previousRunId: "run-0",
+    note: "keep",
+    createdAt,
+  }));
+}
+
 type Redo = Parameters<WorkItemRepository["redoGate"]>[0];
 
 function setUpFor(
@@ -147,6 +164,9 @@ function setUpFor(
     readonly status?: WorkItemStatus | null;
     readonly recorded?: Recorded | null;
     readonly redone?: number;
+    // 今の要件を記録した時刻(設計のやり直しの数え始め)と、設計のやり直しを頼んだ時刻。
+    readonly requirementsAt?: Date;
+    readonly designRedoneAt?: readonly Date[];
     readonly settings?: Partial<FactorySettings>;
     readonly worktree?: boolean;
     readonly written?: boolean;
@@ -180,19 +200,35 @@ function setUpFor(
         document === "design" && state.recorded !== null
           ? asDesign(state.recorded)
           : undefined,
+      findLatestOfFlow: () =>
+        document === "design" && state.recorded !== null
+          ? asDesign(state.recorded)
+          : undefined,
     },
     runRequirements: {
       findByRun: () =>
         document === "requirements" && state.recorded !== null
           ? asRequirements(state.recorded)
           : undefined,
+      findLatestOfFlow: () => {
+        if (document === "requirements") {
+          return state.recorded !== null
+            ? asRequirements(state.recorded)
+            : undefined;
+        }
+        return options.requirementsAt === undefined
+          ? undefined
+          : {
+              ...asRequirements({ ...RECORDED, approvedAt: AT }),
+              createdAt: options.requirementsAt,
+            };
+      },
     },
     designRedos: {
-      countInFlow: () => (document === "design" ? (options.redone ?? 0) : 0),
+      listInFlow: () => (document === "design" ? redosAt(options) : []),
     },
     requirementsRedos: {
-      countInFlow: () =>
-        document === "requirements" ? (options.redone ?? 0) : 0,
+      listInFlow: () => (document === "requirements" ? redosAt(options) : []),
     },
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
@@ -224,10 +260,17 @@ function setUpFor(
   return { redo, written, worktrees, started };
 }
 
+// 文書ごとの、その文書だけを書くパターン。
+const PATTERNS = {
+  requirements: "requirements_first",
+  design: "design_first",
+} as const satisfies Record<GateDocument, FlowPattern>;
+
 // 文書の門で止めた実行。
 function waitingOf(document: GateDocument): Run {
   return {
     ...BASE_RUN,
+    pattern: PATTERNS[document],
     phase: GATE_DOCUMENTS[document].phase,
     pauseReason: GATE_DOCUMENTS[document].reviewReason,
   };
@@ -273,7 +316,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
         startedAt: NOW,
         extensionRepository: "acme/ext",
         extensionSha: "e".repeat(40),
-        pattern: "design_first",
+        pattern: PATTERNS[document],
         continuesRunId: "run-1",
         startSha: "a".repeat(40),
         defaultBranch: "main",
@@ -540,14 +583,235 @@ describe.each(GATE_DOCUMENT_NAMES)(
 
       expect(written[0]?.run.repositoryId).toBeNull();
     });
-
-    test("takes the pattern as null when the run has none", async () => {
-      const { pattern: _omitted, ...withoutPattern } = WAITING;
-      const { redo, written } = setUp({ run: withoutPattern });
-
-      await redo("item-1", "run-1", INPUT);
-
-      expect(written[0]?.run.pattern).toBeNull();
-    });
   },
 );
+
+describe("createRedoGateDocument in the pattern that has both documents", () => {
+  const BOTH: Run = {
+    ...waitingOf("requirements"),
+    pattern: "requirements_design_first",
+  };
+  const reserved =
+    DOCUMENT_LIMITS.requirements.reserveUsd + DOCUMENT_LIMITS.design.reserveUsd;
+
+  test("answers unaffordable for the requirements when the money covers only one reserve", async () => {
+    const { redo } = setUpFor("requirements", {
+      run: BOTH,
+      settings: { budgetUsd: reserved },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "unaffordable",
+    });
+  });
+
+  test("redoes the requirements when the money covers the reserves of both", async () => {
+    const { redo } = setUpFor("requirements", {
+      run: BOTH,
+      settings: { budgetUsd: reserved + 0.1 },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
+  test("redoes the design with the reserve of the design alone, since it writes no requirements", async () => {
+    const { redo } = setUpFor("design", {
+      run: {
+        ...waitingOf("design"),
+        pattern: "requirements_design_first",
+      },
+      settings: { budgetUsd: DOCUMENT_LIMITS.design.reserveUsd + 0.1 },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+});
+
+describe("createRedoGateDocument of the requirements at the design gate", () => {
+  const APPROVED: Recorded = {
+    digest: DIGEST,
+    approvedAt: AT,
+    approvedDigest: DIGEST,
+  };
+  const AT_DESIGN_GATE: Run = {
+    ...waitingOf("design"),
+    pattern: "requirements_design_first",
+  };
+  const setUp = (options: Parameters<typeof setUpFor>[1] = {}) =>
+    setUpFor("requirements", {
+      run: AT_DESIGN_GATE,
+      recorded: APPROVED,
+      ...options,
+    });
+
+  test("redoes the requirements the person approved", async () => {
+    const { redo } = setUp();
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
+  test("writes the review reason of the design gate as the pause to end", async () => {
+    const { redo, written } = setUp();
+
+    await redo("item-1", "run-1", INPUT);
+
+    expect(written[0]?.pauseReason).toBe("design_review");
+  });
+
+  test("writes the history of a redo of the requirements", async () => {
+    const { redo, written } = setUp();
+
+    await redo("item-1", "run-1", INPUT);
+
+    expect(written[0]?.change.reason).toBe(GATE_DOCUMENTS.requirements.redone);
+  });
+
+  test("refuses requirements that no one approved yet", async () => {
+    const { redo } = setUp({ recorded: RECORDED });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("refuses requirements that another digest names", async () => {
+    const { redo } = setUp({
+      recorded: { ...APPROVED, digest: "e".repeat(64) },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("refuses a flow with no requirements", async () => {
+    const { redo } = setUp({ recorded: null });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("refuses a pattern that writes no requirements", async () => {
+    const { redo } = setUp({ run: waitingOf("design") });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("refuses a flow that reached the limit of redos of the requirements", async () => {
+    const { redo } = setUp({ redone: GATE_REDO_LIMITS.limit });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+
+  test("answers unaffordable when the money covers only one reserve", async () => {
+    const { redo } = setUp({
+      settings: {
+        budgetUsd:
+          DOCUMENT_LIMITS.requirements.reserveUsd +
+          DOCUMENT_LIMITS.design.reserveUsd,
+      },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "unaffordable",
+    });
+  });
+
+  test("answers worktree missing when the worktree is gone", async () => {
+    const { redo } = setUp({ worktree: false });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "worktree_missing",
+    });
+  });
+
+  test("answers a conflict when the run was approved while it waited for the worktree", async () => {
+    const { redo } = setUp({
+      runAfterCheck: { ...AT_DESIGN_GATE, resumeRequestedAt: NOW },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+});
+
+describe("createRedoGateDocument of the design after the requirements were redone", () => {
+  const AT_DESIGN_GATE: Run = {
+    ...waitingOf("design"),
+    pattern: "requirements_design_first",
+  };
+  const BEFORE = new Date("2026-12-06T09:05:00.000Z");
+
+  test("does not count the redos asked for the earlier requirements", async () => {
+    const { redo } = setUpFor("design", {
+      run: AT_DESIGN_GATE,
+      requirementsAt: NOW,
+      designRedoneAt: Array.from(
+        { length: GATE_REDO_LIMITS.limit },
+        () => BEFORE,
+      ),
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
+  test("lets the design be redone after the requirements were rewritten twice, whatever the earlier versions used", async () => {
+    const OLDER = new Date("2026-12-06T08:00:00.000Z");
+    const { redo } = setUpFor("design", {
+      run: AT_DESIGN_GATE,
+      requirementsAt: NOW,
+      designRedoneAt: [OLDER, OLDER, BEFORE, BEFORE],
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
+  });
+
+  test("counts the redos asked for the current requirements", async () => {
+    const { redo } = setUp();
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+
+    function setUp() {
+      return setUpFor("design", {
+        run: AT_DESIGN_GATE,
+        requirementsAt: BEFORE,
+        designRedoneAt: Array.from(
+          { length: GATE_REDO_LIMITS.limit },
+          () => NOW,
+        ),
+      });
+    }
+  });
+
+  test("refuses to redo the design at the gate of the requirements", async () => {
+    const { redo } = setUpFor("design", {
+      run: {
+        ...waitingOf("requirements"),
+        pattern: "requirements_design_first",
+      },
+    });
+
+    expect(await redo("item-1", "run-1", INPUT)).toEqual({
+      ok: false,
+      reason: "conflict",
+    });
+  });
+});

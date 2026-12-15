@@ -1,4 +1,10 @@
-import { clip, lines, oneLine, type Tally } from "@/server/domain/report-text";
+import {
+  checkLines,
+  clip,
+  type ExceededField,
+  oneLine,
+  type Tally,
+} from "@/server/domain/report-text";
 
 /**
  * 設計の、金額と時間の上限。設定にはしない。
@@ -18,7 +24,7 @@ export const DESIGN_LIMITS = {
 /**
  * 設計の、欄ごとの長さの上限(コードポイントの数)と、件数の上限。
  *
- * 上限を超えても、受け付けずに断らず、上限まで切る。設計した作業を、長さのために無駄にしないため。
+ * 上限を超えた答えは、切らずに、受け取らない(`readDesign`)。書き直させる。
  */
 export const DESIGN_FIELD_LIMITS = {
   summary: 300,
@@ -55,32 +61,67 @@ export type DesignDraft = {
   readonly openQuestions: readonly string[];
 };
 
+/** 上限を超えた欄の名前。 */
+export type DesignField =
+  "summary" | "approach" | "file" | "files" | "openQuestion" | "openQuestions";
+
+/** 上限を超えた欄。 */
+export type ExceededDesignLimit = ExceededField<DesignField>;
+
 /**
- * エージェントが埋めた欄を、上限に収めた設計にする。
+ * エージェントの設計の読み取り結果。
  *
- * 長さの上限を超えた欄は切る。件数の上限を超えた件は落とす。空の行は落とす。
- * 要約は、1行にする。改行と続く空白は、空白1つにする。ファイルと未決の点は、1行ずつにそろえる。
- * 要約か方針が空なら、設計にならないので undefined を返す。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
- *
- * @param draft 形を確かめた、エージェントの欄。
- * @returns 上限に収めた設計。要約か方針が空なら undefined。
+ * 上限を超えた答えは、切って受け取らず、受け取らない(`over_limit`)。切ると、方針の後ろの手順や、ファイルの1件、決まっていない点の1件が、黙って消えるため。
+ * 人は、切られた設計を、書かれたとおりのものと思って承認してしまう。呼ぶ側が、超えた上限を伝えて、短く書き直させる。
  */
-export function toDesign(draft: DesignDraft): Design | undefined {
+export type DesignReading =
+  | { readonly kind: "read"; readonly design: Design }
+  | { readonly kind: "invalid" }
+  | {
+      readonly kind: "over_limit";
+      readonly exceeded: readonly ExceededDesignLimit[];
+    };
+
+/**
+ * エージェントが埋めた欄を、上限と照らして、設計にする。
+ *
+ * 上限を超えた欄があれば、設計にしない。超えた欄と上限を返す(`over_limit`)。
+ * 要約は、1行にする。改行と続く空白は、空白1つにする。ファイルと決まっていない点は、1行ずつにそろえ、空の行は落とす。
+ * 要約か方針が空なら、設計にならない(`invalid`)。形が合わない答えと同じに扱い、呼ぶ側が頼み直す。
+ *
+ * @param draft 形を確かめた、エージェントの欄。長さと件数はまだ見ていない。
+ * @returns 設計か、読めなかった理由。
+ */
+export function readDesign(draft: DesignDraft): DesignReading {
   const limits = DESIGN_FIELD_LIMITS;
-  const tally: Tally = { truncated: false };
-  const summary = oneLine(draft.summary, limits.summary, tally);
-  const approach = clip(draft.approach, limits.approach, tally);
-  if (summary === "" || approach === "") return undefined;
+  const exceeded: ExceededDesignLimit[] = [];
+  const summaryTally: Tally = { truncated: false };
+  const summary = oneLine(draft.summary, limits.summary, summaryTally);
+  if (summaryTally.truncated) {
+    exceeded.push({ field: "summary", limit: limits.summary });
+  }
+  const approachTally: Tally = { truncated: false };
+  const approach = clip(draft.approach, limits.approach, approachTally);
+  if (approachTally.truncated) {
+    exceeded.push({ field: "approach", limit: limits.approach });
+  }
+  const files = checkLines(
+    draft.files,
+    { count: limits.files, max: limits.file },
+    { list: "files", item: "file" },
+    exceeded,
+  );
+  const openQuestions = checkLines(
+    draft.openQuestions,
+    { count: limits.openQuestions, max: limits.openQuestion },
+    { list: "openQuestions", item: "openQuestion" },
+    exceeded,
+  );
+  if (exceeded.length > 0) return { kind: "over_limit", exceeded };
+  if (summary === "" || approach === "") return { kind: "invalid" };
   return {
-    summary,
-    approach,
-    files: lines(draft.files, limits.files, limits.file, tally),
-    openQuestions: lines(
-      draft.openQuestions,
-      limits.openQuestions,
-      limits.openQuestion,
-      tally,
-    ),
+    kind: "read",
+    design: { summary, approach, files, openQuestions },
   };
 }
 

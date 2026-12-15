@@ -17,6 +17,7 @@ import {
 } from "./fake-claude";
 import {
   DESIGN_FIRST_TITLE,
+  DESIGN_GATE_TITLE,
   DESIGN_REDO_NOTE,
   designOutput,
   redoneDesignOutput,
@@ -63,7 +64,8 @@ describe("isDesignSchema", () => {
 
 describe("designOutput", () => {
   test("is a design that the server reads, with files and a point that is not decided", () => {
-    const design = DESIGN_FORMAT.parse(designOutput());
+    const reading = DESIGN_FORMAT.parse(designOutput());
+    const design = reading.kind === "read" ? reading.design : undefined;
 
     expect([design?.files.length, design?.openQuestions.length]).toEqual([
       4, 1,
@@ -155,7 +157,8 @@ describe("isDesignRedoPrompt", () => {
 
 describe("redoneDesignOutput", () => {
   test("is a design that the server reads, without a point that is not decided", () => {
-    const design = DESIGN_FORMAT.parse(redoneDesignOutput());
+    const reading = DESIGN_FORMAT.parse(redoneDesignOutput());
+    const design = reading.kind === "read" ? reading.design : undefined;
 
     expect([design?.files.length, design?.openQuestions.length]).toEqual([
       2, 0,
@@ -193,6 +196,18 @@ describe("requirementsOutput for the title of an item", () => {
     expect(requirementsOutput(REQUIREMENTS_GATE_TITLE).summary).toContain(
       "配達の予定日",
     );
+  });
+
+  test("is about the count of orders for the item that writes both documents", () => {
+    expect(requirementsOutput(DESIGN_GATE_TITLE).summary).toContain(
+      "注文の件数",
+    );
+  });
+
+  test("is read by the server for the count of orders as well", () => {
+    expect(
+      REQUIREMENTS_FORMAT.parse(requirementsOutput(DESIGN_GATE_TITLE)).kind,
+    ).toBe("read");
   });
 
   test("is about the sort by price for another title", () => {

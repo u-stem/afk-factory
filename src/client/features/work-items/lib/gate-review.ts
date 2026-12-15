@@ -4,6 +4,7 @@ import { formatDateTime } from "@/shared/date-format";
 import {
   type DesignView,
   GATE_DOCUMENT_TEXTS,
+  type GateDocument,
   type RequirementsView,
 } from "@/shared/gate-document-text";
 
@@ -22,14 +23,74 @@ export type GateContent =
 export type Gate<T> = GateContent & { readonly run: T };
 
 /**
+ * やり直しを頼む文書。開いたときに画面が見せていた、実行と文書の指紋である。
+ *
+ * `gate` は、人がやり直しを頼む門。設計の確認から要件をやり直すときだけ、文書(`document`)と違う。
+ */
+export type RedoTarget = {
+  readonly document: GateDocument;
+  readonly gate: GateDocument;
+  readonly runId: string;
+  readonly digest: string;
+};
+
+/**
+ * 「要件をやり直す」「設計をやり直す」の対象を決める。門が見せている文書そのもののやり直しである。
+ *
+ * @param gate 確認を待っている実行と文書(`gateOf`)。待っていなければ undefined。
+ * @returns やり直しの対象。待っていなければ undefined。
+ */
+export function redoTargetOf(
+  gate: Gate<{ readonly id: string }> | undefined,
+): RedoTarget | undefined {
+  return gate === undefined
+    ? undefined
+    : {
+        document: gate.document,
+        gate: gate.document,
+        runId: gate.run.id,
+        digest: gate.content.digest,
+      };
+}
+
+/**
+ * 設計の確認から、「要件からやり直す」の対象を決める。
+ *
+ * サーバーが、要件を頼める実行にだけ、承認した要件の指紋(`requirementsRedoDigestAtDesign`)を渡す。
+ * 渡していなければ(上限に達したときと、要件を通らないパターン)、出さない。
+ *
+ * @param gate 確認を待っている実行と文書(`gateOf`)。待っていなければ undefined。
+ * @returns やり直しの対象。設計の確認でないときと、頼めないときは undefined。
+ */
+export function requirementsRedoTargetOf(
+  gate:
+    | Gate<{
+        readonly id: string;
+        readonly requirementsRedoDigestAtDesign: string | null;
+      }>
+    | undefined,
+): RedoTarget | undefined {
+  if (gate?.document !== "design") return undefined;
+  const digest = gate.run.requirementsRedoDigestAtDesign;
+  return digest === null
+    ? undefined
+    : { document: "requirements", gate: "design", runId: gate.run.id, digest };
+}
+
+/**
  * 実行が記録した、要件と設計。要件、設計の順で、記録のない文書は含めない。
  *
- * @param run 実行の要件と設計。
+ * 「要件の確認」「設計の確認」の節が、この実行の文書を開いて出している間は、その文書だけを含めない。閉じた行を、節に重ねて出さないため。
+ * 要件と設計の両方を書いた実行が設計の確認を待つときは、要件の行は残る。
+ *
+ * @param run 実行の ID と、要件と設計。
+ * @param gate 節が文書を開いて出している実行と、その文書(`gateOf`)。出していなければ null か省く。
  */
 export function recordedDocumentsOf(
-  run: Pick<Run, "requirements" | "design">,
+  run: Pick<Run, "id" | "requirements" | "design">,
+  gate?: { readonly runId: string; readonly document: GateDocument } | null,
 ): readonly GateContent[] {
-  return [
+  const recorded: readonly GateContent[] = [
     ...(run.requirements === null
       ? []
       : [{ document: "requirements", content: run.requirements } as const]),
@@ -37,6 +98,9 @@ export function recordedDocumentsOf(
       ? []
       : [{ document: "design", content: run.design } as const]),
   ];
+  return recorded.filter(
+    ({ document }) => gate?.runId !== run.id || gate.document !== document,
+  );
 }
 
 /**

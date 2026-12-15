@@ -5,9 +5,12 @@ import type {
 import { locksPlacement } from "@/client/features/work-items/lib/work-item-repository";
 import {
   defaultPatternOf,
+  documentChoiceOf,
   type FlowPattern,
   patternChoicesOf,
+  patternForChoice,
 } from "@/shared/flow-pattern";
+import type { GateDocument } from "@/shared/gate-document-text";
 
 /**
  * 種別の項目が、パターンを選べるかを答える。
@@ -75,4 +78,31 @@ export function patternOfKind(
   pattern: FlowPattern | null,
 ): FlowPattern | null {
   return showsPatternField(kind) ? pattern : null;
+}
+
+/**
+ * 「実装の前に」のチェックボックスを押したときに呼ぶ関数を作る。
+ *
+ * 見せているパターンが書く文書のうち、押した文書だけを入れ替えた選びに当たるパターンを、`onChange` に渡す。
+ * 種別が選べるパターンに当たりがなければ、何も渡さない。選べるパターンと選びが結べることは、テストが確かめる。
+ *
+ * @param kind 作業項目の種別。
+ * @param shown 今見せているパターン(`shownPatternOf`)。
+ * @param document 押したチェックボックスの文書。
+ * @param onChange 選んだパターンを受け取る関数。
+ * @returns Radix のチェックボックスが、状態を変えたときに呼ぶ関数。
+ */
+export function documentToggleHandler(
+  kind: WorkItemKind,
+  shown: FlowPattern,
+  document: GateDocument,
+  onChange: (pattern: FlowPattern) => void,
+): (checked: boolean | "indeterminate") => void {
+  return (checked) => {
+    const picked = patternForChoice(kind, {
+      ...documentChoiceOf(shown),
+      [document]: checked === true,
+    });
+    if (picked !== undefined) onChange(picked);
+  };
 }

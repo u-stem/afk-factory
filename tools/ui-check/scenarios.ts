@@ -77,9 +77,17 @@ export const DESIGN_FIRST_ITEM_PATH = "/items/:design-first-id";
 export const DESIGN_FIRST_RUNS_PATH = "/items/:design-first-id/runs";
 
 /**
+ * 実装の前に、要件と設計の両方を書く項目の、説明のタブの置き場のパス。右の欄の「実装の前に」の行(「要件、設計」)を撮る。
+ *
+ * この項目は、設計の門で止まって、人の承認を待つ(`DESIGN_GATE_RUNS_PATH`)。
+ */
+export const DESIGN_GATE_ITEM_PATH = "/items/:design-gate-id";
+
+/**
  * 設計の門で止まって、人の承認を待つ項目の、状況のタブの置き場のパス。「設計の確認」の節と、知らせの帯を撮る。
  *
- * 見本の流れが、設計を書かせ、承認しないまま残す。
+ * この項目は、要件と設計の両方を書くパターンである。見本の流れが、要件を書かせて承認し、設計を書かせて、承認しないまま残す。
+ * 回には、承認した要件の行が残り、設計の確認の節が、設計を開いて出す。
  */
 export const DESIGN_GATE_RUNS_PATH = "/items/:design-gate-id/runs";
 
@@ -335,6 +343,7 @@ const PATHS = [
   REQUIREMENTS_GATE_RUNS_PATH,
   DESIGN_FIRST_ITEM_PATH,
   DESIGN_FIRST_RUNS_PATH,
+  DESIGN_GATE_ITEM_PATH,
   DESIGN_GATE_RUNS_PATH,
   DESIGN_REDONE_RUNS_PATH,
   CI_FILES_RUNS_PATH,
@@ -527,10 +536,12 @@ export type SeededIds = {
  * - `pre-pr-review-forced`: 設定が切れていて、危険度が高いために PR 前のレビューを受けた項目の状況のタブで、最初の回を開き、その回の「PR 前のレビュー」の行を見える位置へ運ぶ
  * - `requirements-open`: 要件から始めるパターンで、PR 前のレビューを受けた項目の状況のタブで、回の「要件」の行を押して、要件を開く
  * - `requirements-redo`: 要件の確認を待つ項目の状況のタブで、「要件をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
+ * - `requirements-redo-from-design`: 設計の確認を待つ項目の状況のタブで、「要件からやり直す」を押して、ダイアログを開き、直してほしい点を打つ
  * - `design-open`: 設計から始めるパターンの項目の状況のタブで、回の「設計」の行を押して、設計を開く
  * - `design-redo`: 設計の確認を待つ項目の状況のタブで、「設計をやり直す」を押して、ダイアログを開き、直してほしい点を打つ
- * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、パターンの「設計から始める」を選ぶ。種別が機能、不具合、改善のときだけ、パターンの欄が出る
- * - `add-pattern-requirements`: 同じく、パターンの「要件から始める」を選ぶ。流れの線に「要件」と「人の承認」が出る
+ * - `add-pattern`: 追加のダイアログを開き、リポジトリ(store-web)を選んでから、「実装の前に」の「設計を書く」を入れる。種別が機能、不具合、改善のときだけ、「実装の前に」の欄が出る
+ * - `add-pattern-requirements`: 同じく、「要件を決める」を入れる。流れの線に「要件」と「人の承認」が出る
+ * - `add-pattern-both`: 同じく、「要件を決める」と「設計を書く」の両方を入れる。流れの線に、「要件」と「設計」と、それぞれの後の「人の承認」が出る
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
@@ -568,10 +579,12 @@ export type Opener =
   | "pre-pr-review-forced"
   | "requirements-open"
   | "requirements-redo"
+  | "requirements-redo-from-design"
   | "design-open"
   | "design-redo"
   | "add-pattern"
   | "add-pattern-requirements"
+  | "add-pattern-both"
   | "outline-open"
   | "outline-jump"
   | "outline-jump-last"
@@ -640,14 +653,17 @@ const OPENER_PAGES: readonly (readonly [
   ["requirements-open", PRE_PR_REVIEW_RUNS_PATH, undefined],
   // 要件の確認の節の「要件をやり直す」を押して、直してほしい点を打った形。
   ["requirements-redo", REQUIREMENTS_GATE_RUNS_PATH, undefined],
+  // 設計の確認の節の「要件からやり直す」を押して、直してほしい点を打った形。説明が、設計も書き直すことを伝える。
+  ["requirements-redo-from-design", DESIGN_GATE_RUNS_PATH, undefined],
   // 設計の行を開く。段階の並びの「設計」と、開いた設計が、1枚に写る。
   ["design-open", DESIGN_FIRST_RUNS_PATH, undefined],
   // 設計の確認の節の「設計をやり直す」を押して、直してほしい点を打った形。
   ["design-redo", DESIGN_GATE_RUNS_PATH, undefined],
-  // 追加のダイアログのパターンの欄。「設計から始める」を選んだ形を撮る。
+  // 追加のダイアログの「実装の前に」の欄。「設計を書く」だけを入れた形を撮る。
   ["add-pattern", STORE_PATH, undefined],
-  // 同じ欄の、「要件から始める」を選んだ形。
+  // 同じ欄の、「要件を決める」だけを入れた形と、両方を入れた形。
   ["add-pattern-requirements", STORE_PATH, undefined],
+  ["add-pattern-both", STORE_PATH, undefined],
   // 目次。スマホの幅では、閉じた目次を開く。広い幅では、右の欄の目次の項目を押して、スクロールした位置を撮る。
   ["outline-open", INVESTIGATION_RESULT_PATH, [390]],
   ["outline-jump", INVESTIGATION_RESULT_PATH, [1280]],
@@ -834,6 +850,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.designFirstItem}`;
     case DESIGN_FIRST_RUNS_PATH:
       return `/items/${ids.designFirstItem}/runs`;
+    case DESIGN_GATE_ITEM_PATH:
+      return `/items/${ids.designGateItem}`;
     case DESIGN_GATE_RUNS_PATH:
       return `/items/${ids.designGateItem}/runs`;
     case DESIGN_REDONE_RUNS_PATH:

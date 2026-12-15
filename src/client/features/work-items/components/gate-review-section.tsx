@@ -12,7 +12,10 @@ import {
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
-import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import {
+  GATE_DOCUMENT_TEXTS,
+  REDO_FROM_REQUIREMENTS_TEXTS,
+} from "@/shared/gate-document-text";
 
 /**
  * 状況のタブの「要件の確認」「設計の確認」の節。要件か設計の門で止めた実行の文書を、開いて出し、最後に「この要件で進める」「この設計で進める」を置く。
@@ -23,19 +26,23 @@ import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
  * 決まっていない点があるときは、ボタンの上に、承認が文書の勧めを受け入れることになる1行を添える(`approvalEffectOf`)。
  * 直してほしい点があるときは、承認の隣の「要件をやり直す」「設計をやり直す」で、注文を添えて、文書を書き直させる(`GateRedoDialog`)。
  * このボタンは、やり直しの上限に達していれば(`content.redoable` が偽)、出さない。ボタンは、承認が主で、やり直しは副である。
+ * 設計の確認には、要件が間違っていたときのために、いちばん控えめな「要件からやり直す」を添える。要件と設計を、続けて書き直させる。
+ * このボタンは、頼めないとき(`onRedoFromRequirements` が undefined)は、出さない。
  * 文書を退けるときは、作業項目を中止する。
  * 出ていく間は、触れなくする(`inert`)。押したボタンが消える前に、フォーカスが行き場を失ったと分かるようにするため。
  *
- * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。
+ * @param props `itemId` は作業項目の ID。`gate` は、止めた実行と、その文書(`gateOf`)。`onRedo` は、「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く関数。`onRedoFromRequirements` は、「要件からやり直す」を押したときに、ダイアログを開く関数。undefined のときは、その操作を出さない。
  */
 export function GateReviewSection({
   itemId,
   gate,
   onRedo,
+  onRedoFromRequirements,
 }: {
   itemId: string;
   gate: Gate<{ readonly id: string }>;
   onRedo: () => void;
+  onRedoFromRequirements: (() => void) | undefined;
 }) {
   const headingId = useId();
   const present = useIsPresent();
@@ -96,6 +103,27 @@ export function GateReviewSection({
                 {...tapMotion(reduceMotion)}
               >
                 {texts.redoLabel}
+              </m.button>
+            </Button>
+          )}
+          {onRedoFromRequirements !== undefined && (
+            <Button
+              asChild
+              variant="ghost"
+              className={cn(
+                "relative text-muted-foreground",
+                MOTION_BUTTON_TRANSITION,
+              )}
+            >
+              <m.button
+                type="button"
+                aria-disabled={approval.approving || undefined}
+                onClick={() => {
+                  if (!approval.approving) onRedoFromRequirements();
+                }}
+                {...tapMotion(reduceMotion)}
+              >
+                {REDO_FROM_REQUIREMENTS_TEXTS.label}
               </m.button>
             </Button>
           )}

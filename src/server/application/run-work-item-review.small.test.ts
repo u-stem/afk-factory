@@ -693,7 +693,7 @@ function setUp(options: Options = {}) {
       jsonSchema: "{}",
       parse: () => ({ kind: "invalid" }),
     },
-    designFormat: { jsonSchema: "{}", parse: () => undefined },
+    designFormat: { jsonSchema: "{}", parse: () => ({ kind: "invalid" }) },
     investigationReport: { jsonSchema: "{}", parse: () => undefined },
     reviewReport: REVIEW_REPORT_FORMAT,
     reviewTriage: REVIEW_TRIAGE_FORMAT,

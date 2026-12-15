@@ -19,6 +19,7 @@ import {
 } from "@/shared/finding-fix-text";
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
+  byDocument,
   DESIGN_SECTION_LABELS,
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
@@ -85,7 +86,7 @@ import { issueReference, sourceLabel } from "@/shared/source-label";
 import {
   ATTRIBUTE_LABELS,
   KIND_LABELS,
-  PATTERN_LABELS,
+  preImplementationText,
   STATUS_LABELS,
   UNDECIDED_TEXT,
 } from "@/shared/work-item-labels";
@@ -156,12 +157,12 @@ function attributes(
     }
   };
   add(LABELS.kind, KIND_LABELS[detail.kind]);
-  // 種別の既定と違うパターンを選んだ項目だけに出す。画面の「パターン」の行と同じ語である。
+  // 種別の既定と違うパターンを選んだ項目だけに出す。画面の「実装の前に」の行と同じ語である。
   if (
     detail.pattern !== null &&
     detail.pattern !== defaultPatternOf(detail.kind)
   ) {
-    add(LABELS.pattern, PATTERN_LABELS[detail.pattern]);
+    add(LABELS.pattern, preImplementationText(detail.pattern));
   }
   add(LABELS.status, STATUS_LABELS[detail.status]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちの PR は、PR の行に出る。
@@ -689,19 +690,23 @@ function gateDocumentLines(
     // 文書の中身と、本文の行を作る関数を、文書ごとに組にする。中身がなければ null。
     const requirements = run.requirements;
     const design = run.design;
-    const written =
-      document === "requirements"
-        ? requirements === null
+    const written = byDocument(document, {
+      requirements: () =>
+        requirements === null
           ? null
           : {
               content: requirements,
               bodyLines: () => requirementsBody(requirements, env),
-            }
-        : design === null
+            },
+      design: () =>
+        design === null
           ? null
-          : { content: design, bodyLines: () => designBody(design, env) };
-    const redo =
-      document === "requirements" ? run.requirementsRedo : run.designRedo;
+          : { content: design, bodyLines: () => designBody(design, env) },
+    });
+    const redo = byDocument(document, {
+      requirements: () => run.requirementsRedo,
+      design: () => run.designRedo,
+    });
     if (written === null && redo === null) return [];
     // やり直しの注文は、人が書いた文で、エージェントが書いた文ではない。端末の外でも出す(入力待ちの補足と同じ)。
     // 文書を書き終える前の、やり直しの回も、注文を出す。

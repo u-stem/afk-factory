@@ -212,12 +212,20 @@ export const addCommand: CommandSpec = {
       "原因の項目（不具合だけが持てる）を結んで足す",
     ],
     [
+      "afkctl add 検索を足す --pattern implementation",
+      "実装の前に何も書かせない（既定）",
+    ],
+    [
       "afkctl add 検索を足す --pattern design_first",
-      "実装の前に設計を書かせる（既定は通常）",
+      "実装の前に設計を書かせる",
     ],
     [
       "afkctl add 検索を足す --pattern requirements_first",
       "実装の前に要件を書かせる",
+    ],
+    [
+      "afkctl add 検索を足す --pattern requirements_design_first",
+      "実装の前に要件と設計を書かせる",
     ],
     ["afkctl add 在庫の表示を直す --product ストア --hold", "保留で足す"],
     [

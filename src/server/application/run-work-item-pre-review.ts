@@ -9,11 +9,7 @@ import {
   preReviewPrompt,
   preReviewReportPrompt,
 } from "@/server/application/run-work-item-pre-review-prompts";
-import {
-  documentOf,
-  patternHasStage,
-  patternOfRun,
-} from "@/server/domain/flow-pattern";
+import { patternHasStage, patternOfRun } from "@/server/domain/flow-pattern";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
   PRE_PR_REVIEW_LIMITS,
@@ -93,7 +89,9 @@ function forcedReasonOf(input: {
 // 承認のない要件(門を持たなかった前の記録)は、渡さない。
 function approvedCriteriaOf(context: RunContext): readonly string[] {
   const { deps, run, item } = context;
-  if (documentOf(patternOfRun(run, item.kind)) !== "requirements") return [];
+  if (!patternHasStage(patternOfRun(run, item.kind), "requirements")) {
+    return [];
+  }
   const requirements = deps.runRequirements.findLatestOfFlow(
     workTreeOwnerId(run),
   );

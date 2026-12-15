@@ -365,7 +365,7 @@ export const prePrReviews = sqliteTable(
   ],
 );
 
-// 実行ごとの要件。要件の段階を通る実行(パターンが `requirements_first`)が、実装の前に、新しいセッションで書いた要件を残す。
+// 実行ごとの要件。要件の段階を通る実行(パターンが `requirements_first` か `requirements_design_first`)が、実装の前に、新しいセッションで書いた要件を残す。
 // 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runRequirements = sqliteTable("run_requirements", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
@@ -412,7 +412,7 @@ export const requirementsRedos = sqliteTable("requirements_redos", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 実行ごとの設計。設計の段階を通る実行(パターンが `design_first`)が、実装の前に、新しいセッションで書いた設計を残す。
+// 実行ごとの設計。設計の段階を通る実行(パターンが `design_first` か `requirements_design_first`)が、実装の前に、新しいセッションで書いた設計を残す。
 // 実行ごとに1行である。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runDesigns = sqliteTable("run_designs", {
   // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。

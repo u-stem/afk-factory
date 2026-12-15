@@ -101,6 +101,31 @@ export const DOCUMENT_LIMITS = {
 } as const satisfies Record<GateDocument, DocumentLimits>;
 
 /**
+ * 1つの文書を書くセッションの上限を、実行がその後に書く文書の分も含めて答える。
+ *
+ * 金額と時間の上限(`capUsd`、`capMs`)は、文書自身のものである。
+ * 予備(`reserveUsd`、`reserveMs`)は、この文書と、その後に書く文書の予備の合計にする。
+ * 後に書く文書も、実装を始める分を残さなければ書けない。その分まで残してから、先の文書を書き終えるため。
+ * 後に書く文書がなければ、文書自身の予備のままである。
+ *
+ * @param document 上限を知りたい文書。
+ * @param after 実行が、この文書の後に書く文書。書かなければ空。
+ */
+export function limitsWhileWriting(
+  document: GateDocument,
+  after: readonly GateDocument[],
+): DocumentLimits {
+  const own = DOCUMENT_LIMITS[document];
+  const reserved = [document, ...after].map((one) => DOCUMENT_LIMITS[one]);
+  return {
+    capUsd: own.capUsd,
+    capMs: own.capMs,
+    reserveUsd: reserved.reduce((sum, one) => sum + one.reserveUsd, 0),
+    reserveMs: reserved.reduce((sum, one) => sum + one.reserveMs, 0),
+  };
+}
+
+/**
  * 文書のやり直しの上限。設定にはしない。要件と設計で同じ値である。
  *
  * `limit` は、1つの流れ(同じ作業のフォルダを使う実行の連なり)で、人が文書のやり直しを頼める回数である。
@@ -191,9 +216,30 @@ export function validateRedoNote(note: string): Result<string> {
 }
 
 /**
+ * 文書のやり直しのうち、ある時刻以後に頼んだものを返す。
+ *
+ * 前の文書を書き直すと、その文書の後に書いた文書は、前の文書に合わせて書き直される。
+ * 前の文書の古い版に合わせた、後ろの文書のやり直しは、新しい版の分に入れない。時刻は、前の文書の新しい版を記録した時刻である。
+ * 同じ時刻のものは、新しい版の分に入れる。数え漏らして、上限を越えさせないため。
+ * 時刻がなければ(前の文書がないパターンの文書)、すべてを返す。
+ * 時刻の比べ方は、ほかの記録の並び(作った時刻順)と同じに、時計が戻らないことを前提にする。
+ *
+ * @param redos 1つの流れで頼んだ、1つの文書のやり直し。
+ * @param since この時刻以後に頼んだものだけを返す。省くと、すべて。
+ */
+export function redosSince<R extends { readonly createdAt: Date }>(
+  redos: readonly R[],
+  since: Date | undefined,
+): readonly R[] {
+  return since === undefined
+    ? redos
+    : redos.filter((redo) => redo.createdAt >= since);
+}
+
+/**
  * 文書のやり直しを、もう1回頼めるかを答える。
  *
- * @param redone この流れで、その文書について、すでに頼んだやり直しの回数。
+ * @param redone この流れで、その文書について、すでに頼んだやり直しの回数。前の文書を書き直した後は、新しい版の分だけを数える(`redosSince`)。
  */
 export function mayRedo(redone: number): boolean {
   return redone < GATE_REDO_LIMITS.limit;

@@ -16,6 +16,7 @@ import { createStyle } from "@/cli/lib/style";
 import { displayWidth } from "@/cli/lib/text";
 import { renderDetail } from "@/cli/render/show";
 import type { ReplyPost } from "@/shared/api-types";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 const PLAIN: RenderEnv = {
   style: createStyle(false),
@@ -194,13 +195,22 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines).toContain("  パターン  設計から始める");
+      expect(lines).toContain("  実装の前に  設計");
+    });
+
+    test.each<[FlowPattern, string]>([
+      ["requirements_first", "要件"],
+      ["requirements_design_first", "要件、設計"],
+    ])("names the documents that %s writes", (pattern, text) => {
+      const lines = show(detail({ kind: "feature", pattern }), [], [], PLAIN);
+
+      expect(lines).toContain(`  実装の前に  ${text}`);
     });
 
     test("shows no pattern for an item that has none", () => {
       const lines = show(detail({ kind: "feature" }), [], [], PLAIN);
 
-      expect(lines.some((line) => line.includes("パターン"))).toBe(false);
+      expect(lines.some((line) => line.includes("実装の前に"))).toBe(false);
     });
 
     test("shows no pattern that is the default of the kind", () => {
@@ -211,7 +221,7 @@ describe("renderDetail", () => {
         PLAIN,
       );
 
-      expect(lines.some((line) => line.includes("パターン"))).toBe(false);
+      expect(lines.some((line) => line.includes("実装の前に"))).toBe(false);
     });
   });
 

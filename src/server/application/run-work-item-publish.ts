@@ -2,7 +2,10 @@ import {
   closingTarget,
   readCommitClosingReferences,
 } from "@/server/application/commit-closing-references";
-import { redosOf } from "@/server/application/gate-document-records";
+import {
+  findCurrentDesignOfFlow,
+  redosOf,
+} from "@/server/application/gate-document-records";
 import { readCiLinks } from "@/server/application/held-ci-files";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
@@ -802,7 +805,7 @@ function riskLine(risk: RiskAssessment): string {
 }
 
 // 記録の行。実装の前に、人が要件か設計を承認したこと。文書ごとに、やり直した回数があれば、添える。
-// 流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書に、人の承認があるときだけ書く。文書のない実行と、承認のない前の記録は、書かない。
+// 流れ(作業のフォルダを持つ実行の連なり)のいちばん新しい文書に、人の承認があるときだけ書く。要件を書き直した後の、古い要件に合わせた設計は、書かない。文書のない実行と、承認のない前の記録は、書かない。
 // 実行の連なりから決めるので、同じ PR を書き換える修正の実行も、同じ行になる。文書の文は、PR の本文に入れない。
 function gateReviewLines(context: RunContext): string[] {
   const { deps } = context;
@@ -810,7 +813,7 @@ function gateReviewLines(context: RunContext): string[] {
   return GATE_DOCUMENT_NAMES.flatMap((document) => {
     const latest = byDocument(document, {
       requirements: () => deps.runRequirements.findLatestOfFlow(owner),
-      design: () => deps.runDesigns.findLatestOfFlow(owner),
+      design: () => findCurrentDesignOfFlow(deps, owner),
     });
     if (latest === undefined || !documentApproved(latest)) return [];
     const redone = redosOf(deps, document).countInFlow(owner);

@@ -1,4 +1,5 @@
 import {
+  currentRedosOf,
   findDocument,
   redosOf,
 } from "@/server/application/gate-document-records";
@@ -14,24 +15,42 @@ import {
   designPrompt,
   designReportPrompt,
 } from "@/server/application/run-work-item-design-prompts";
-import type { RedoMaterial } from "@/server/application/run-work-item-gate-prompts";
+import type {
+  PlannedDocument,
+  RedoMaterial,
+} from "@/server/application/run-work-item-gate-prompts";
 import {
+  requirementsForDesign,
   requirementsPrompt,
   requirementsReportPrompt,
 } from "@/server/application/run-work-item-requirements-prompts";
-import type { Design } from "@/server/domain/design";
+import type { Design, DesignField } from "@/server/domain/design";
 import type { FactorySettings } from "@/server/domain/factory-settings";
-import { type FlowPattern, gateAfter } from "@/server/domain/flow-pattern";
+import {
+  documentsOf,
+  type FlowPattern,
+  gateAfter,
+  patternHasStage,
+  patternOfRun,
+} from "@/server/domain/flow-pattern";
 import {
   byDocument,
-  DOCUMENT_LIMITS,
   documentApproved,
   documentCap,
   GATE_DOCUMENTS,
   type GateDocument,
+  limitsWhileWriting,
 } from "@/server/domain/gate-document";
-import type { ExceededLimit, Requirements } from "@/server/domain/requirements";
-import { isContinuation, workTreeOwnerId } from "@/server/domain/run";
+import type { ExceededField } from "@/server/domain/report-text";
+import type {
+  Requirements,
+  RequirementsField,
+} from "@/server/domain/requirements";
+import {
+  isContinuation,
+  isRevision,
+  workTreeOwnerId,
+} from "@/server/domain/run";
 import type { SecondarySessionRole } from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -70,11 +89,12 @@ function shortFailure(
  *
  * 設定の金額か時間の上限が、文書の予備より小さいと、文書の段階は、どの実行でも払えない。
  * 準備(複製の取り込み、作業のフォルダ、`setup`)が終わってから失敗にしないよう、始めてすぐに確かめる。
- * 失敗の種類は、文書の段階の失敗と同じである。実行の段階を文書の段階にしてから失敗にするので、画面は、その段階で止まったと書く。
+ * 文書を2つ書くパターンは、最初の文書の予備に、後の文書の予備を足して確かめる(`limitsWhileWriting`)。
+ * 失敗の種類は、文書の段階の失敗と同じである。実行の段階を最初の文書の段階にしてから失敗にするので、画面は、その段階で止まったと書く。
  * 準備を終えていない実行だけが通るので、文書の役割は、まだ何も使っていない。
  *
  * @param flow 実行の保存先と、実行の設定。
- * @param document 文書の名前。
+ * @param documents 実行が書く文書を、書く順に並べたもの。空なら、何も確かめない。
  */
 export function assertDocumentAffordable(
   flow: {
@@ -82,10 +102,12 @@ export function assertDocumentAffordable(
     readonly run: RunContext["run"];
     readonly settings: FactorySettings;
   },
-  document: GateDocument,
+  documents: readonly GateDocument[],
 ): void {
+  const [first, ...after] = documents;
+  if (first === undefined) return;
   const { deps, run, settings } = flow;
-  const cap = documentCap(DOCUMENT_LIMITS[document], {
+  const cap = documentCap(limitsWhileWriting(first, after), {
     spent: { costUsd: 0, activeMs: 0 },
     left: {
       budgetUsd: settings.budgetUsd - run.costUsd,
@@ -93,8 +115,8 @@ export function assertDocumentAffordable(
     },
   });
   if (cap.kind === "short") {
-    setPhase({ deps, run }, GATE_DOCUMENTS[document].phase);
-    throw shortFailure(document, cap.limit);
+    setPhase({ deps, run }, GATE_DOCUMENTS[first].phase);
+    throw shortFailure(first, cap.limit);
   }
 }
 
@@ -118,14 +140,41 @@ export function continuesInput(
 }
 
 /**
+ * 実行が、自分で書く文書を、書く順に答える。
+ *
+ * 新しく着手した実行は、パターンの文書をすべて書く。
+ * 文書のやり直しで足した実行は、やり直す文書と、パターンでその後の文書を書く。その前の文書は、書かない。
+ * 前の文書は、流れのいちばん新しい文書(人が承認したもの)を引き継ぐ。人が承認した文書を、書き直さないため。
+ * 修正の実行と、入力待ちから続けた実行は、文書を書かない。
+ *
+ * @param context 実行と、その保存先と、作業項目。
+ */
+export function documentsWrittenBy(
+  context: Pick<RunContext, "run" | "deps" | "item">,
+): readonly GateDocument[] {
+  const { deps, run, item } = context;
+  if (isRevision(run) || continuesInput(context)) return [];
+  const documents = documentsOf(patternOfRun(run, item.kind));
+  const redone = documents.findIndex(
+    (document) => redosOf(deps, document).findByRun(run.id) !== undefined,
+  );
+  return redone < 0 ? documents : documents.slice(redone);
+}
+
+/**
  * 文書を書くセッションの、文書ごとの違い。書く手順(`writeWith`)は、文書によらず同じである。
  *
- * `D` は、文書の中身の型(`Requirements` か `Design`)。
+ * `D` は、文書の中身の型(`Requirements` か `Design`)。`F` は、上限を超えた欄の名前の型。
  */
-type DocumentKit<D> = {
+type DocumentKit<D, F extends string> = {
   readonly document: GateDocument;
   /** 実行ごとの文書を、読む。読み戻せない行は、ないものとして扱う。 */
   readonly find: (deps: RunContext["deps"], runId: string) => D | undefined;
+  /** 流れのいちばん新しい文書を、読む。やり直しの実行は、これを前の文書として書き直す。 */
+  readonly findLatest: (
+    deps: RunContext["deps"],
+    ownerRunId: string,
+  ) => D | undefined;
   /** 書けた文書を、実行ごとに1件記録する。費用と時間は、役割の合計である。 */
   readonly record: (
     deps: RunContext["deps"],
@@ -142,25 +191,27 @@ type DocumentKit<D> = {
     item: Pick<WorkItem, "title" | "description">,
     nextNonce: () => string,
     redo: RedoMaterial<D> | undefined,
+    context: RunContext,
   ) => string;
   /** 文書を決まった形で書くよう頼む文。頼み直すときは、前の答えが超えた上限(なければ空)を渡す。 */
   readonly reportPrompt: (
     retry: boolean,
-    exceeded: readonly ExceededLimit[],
+    exceeded: readonly ExceededField<F>[],
   ) => string;
   /** 結果の形。読めなければ `content` が undefined で、上限を超えたためなら、超えた欄を `exceeded` に返す。 */
   readonly format: (deps: RunContext["deps"]) => {
     readonly jsonSchema: string;
     readonly parse: (value: unknown) => {
       readonly content: D | undefined;
-      readonly exceeded: readonly ExceededLimit[];
+      readonly exceeded: readonly ExceededField<F>[];
     };
   };
 };
 
-const REQUIREMENTS_KIT: DocumentKit<Requirements> = {
+const REQUIREMENTS_KIT: DocumentKit<Requirements, RequirementsField> = {
   document: "requirements",
   find: (deps, runId) => deps.runRequirements.findByRun(runId),
+  findLatest: (deps, owner) => deps.runRequirements.findLatestOfFlow(owner),
   record: (deps, run, content) =>
     deps.runRequirements.record({ ...content, ...run }),
   prompt: requirementsPrompt,
@@ -177,33 +228,40 @@ const REQUIREMENTS_KIT: DocumentKit<Requirements> = {
   }),
 };
 
-const DESIGN_KIT: DocumentKit<Design> = {
+const DESIGN_KIT: DocumentKit<Design, DesignField> = {
   document: "design",
   find: (deps, runId) => deps.runDesigns.findByRun(runId),
+  findLatest: (deps, owner) => deps.runDesigns.findLatestOfFlow(owner),
   record: (deps, run, content) =>
     deps.runDesigns.record({ ...content, ...run }),
-  prompt: designPrompt,
+  prompt: (item, nextNonce, redo, context) =>
+    designPrompt(item, nextNonce, redo, requirementsToDesignFrom(context)),
   reportPrompt: designReportPrompt,
   format: (deps) => ({
     jsonSchema: deps.designFormat.jsonSchema,
-    parse: (value) => ({
-      content: deps.designFormat.parse(value),
-      exceeded: [],
-    }),
+    parse: (value) => {
+      const reading = deps.designFormat.parse(value);
+      return {
+        content: reading.kind === "read" ? reading.design : undefined,
+        exceeded: reading.kind === "over_limit" ? reading.exceeded : [],
+      };
+    },
   }),
 };
 
 // 文書のやり直しで足した実行が、文書を書き直すための材料。前の文書と、人の注文。やり直しの実行でなければ undefined。
+// 前の文書は、流れのいちばん新しい文書である。設計の門で頼んだ要件のやり直しは、前の実行が要件を持たないことがあるため。
 // 前の文書が読み戻せなければ、書き直す元がないので、文書の段階の失敗にする。
-function redoMaterialOf<D>(
+// 注文は、今の版の分だけを渡す。前の文書を書き直した後は、古い版に合わせた注文を、新しい版へ持ち越さない(`currentRedosOf`)。
+function redoMaterialOf<D, F extends string>(
   context: RunContext,
-  kit: DocumentKit<D>,
+  kit: DocumentKit<D, F>,
 ): RedoMaterial<D> | undefined {
-  const { deps, run } = context;
-  const redos = redosOf(deps, kit.document);
-  const redo = redos.findByRun(run.id);
+  const { deps, run, item } = context;
+  const redo = redosOf(deps, kit.document).findByRun(run.id);
   if (redo === undefined) return undefined;
-  const previous = kit.find(deps, redo.previousRunId);
+  const owner = workTreeOwnerId(run);
+  const previous = kit.findLatest(deps, owner);
   if (previous === undefined) {
     throw new RunFailure(
       GATE_DOCUMENTS[kit.document].failureKind,
@@ -211,10 +269,40 @@ function redoMaterialOf<D>(
     );
   }
   // この流れで、この実行までに頼んだ注文を、古い順に渡す。最後が、この実行の注文である。
-  const flow = redos.listInFlow(workTreeOwnerId(run));
-  const upTo = flow.findIndex((item) => item.runId === run.id);
-  const notes = flow.slice(0, upTo + 1).map((item) => item.note);
+  const flow = currentRedosOf(
+    deps,
+    patternOfRun(run, item.kind),
+    kit.document,
+    owner,
+  );
+  const upTo = flow.findIndex((entry) => entry.runId === run.id);
+  const notes = flow.slice(0, upTo + 1).map((entry) => entry.note);
   return { previous, notes };
+}
+
+// 設計を書くセッションに渡す、人が承認した要件。パターンが要件の段階を通らなければ undefined。
+// 要件は、流れのいちばん新しい要件である。この実行が書いた要件か、設計のやり直しの実行が引き継いだ、人が承認した要件である。
+// 要件を読み戻せなければ、前提のない設計にせず、要件の段階の失敗にする。実装の頼みと同じ失敗である。
+function requirementsToDesignFrom(
+  context: RunContext,
+): PlannedDocument | undefined {
+  const { deps, run, item } = context;
+  if (!patternHasStage(patternOfRun(run, item.kind), "requirements")) {
+    return undefined;
+  }
+  const owner = workTreeOwnerId(run);
+  const found = deps.runRequirements.findLatestOfFlow(owner);
+  if (found === undefined) {
+    throw new RunFailure(
+      GATE_DOCUMENTS.requirements.failureKind,
+      "the run has no requirements to design against",
+    );
+  }
+  return requirementsForDesign({
+    ...found,
+    approved: documentApproved(found),
+    notes: deps.requirementsRedos.listInFlow(owner).map((redo) => redo.note),
+  });
 }
 
 /**
@@ -235,6 +323,7 @@ function redoMaterialOf<D>(
  * - 文書の金額か時間の上限を使い切った(`SessionCapReached`): 呼ぶ側が、同じ種類の失敗にする
  * - エージェントの起動が失敗した: その種類の失敗
  * - 形に沿った文書を、2回頼んでも得られなかった: `no_requirements` か `no_design`
+ *   上限を超えたための失敗は、詳細に、最後の答えが超えた欄と上限を残す
  * 文書の段階の失敗は、入力待ちにしない(`isParkableStop`)。一時停止と中止、利用の上限は、通常どおり通す。
  *
  * @param context 準備を終えた実行。
@@ -250,9 +339,9 @@ export function writeDocumentBeforeImplementing(
   });
 }
 
-async function writeWith<D>(
+async function writeWith<D, F extends string>(
   context: RunContext,
-  kit: DocumentKit<D>,
+  kit: DocumentKit<D, F>,
 ): Promise<void> {
   const { deps, run, item } = context;
   const { document } = kit;
@@ -262,13 +351,17 @@ async function writeWith<D>(
   const redo = redoMaterialOf(context, kit);
   const role = ROLES[document];
   // 上限は、文書の役割の合計に掛ける。中断した前の起動の分を含むので、再開のたびに、新しい上限にはならない。
-  const cap = documentCap(DOCUMENT_LIMITS[document], {
-    spent: roleUsageOf(context, role),
-    left: {
-      budgetUsd: context.usage.budgetLeft(),
-      timeMs: context.usage.timeLeft(),
+  const written = documentsWrittenBy(context);
+  const cap = documentCap(
+    limitsWhileWriting(document, written.slice(written.indexOf(document) + 1)),
+    {
+      spent: roleUsageOf(context, role),
+      left: {
+        budgetUsd: context.usage.budgetLeft(),
+        timeMs: context.usage.timeLeft(),
+      },
     },
-  });
+  );
   if (cap.kind === "short") throw shortFailure(document, cap.limit);
   const session = context.secondarySession(role, {
     cap: { budgetUsd: cap.budgetUsd, timeMs: cap.timeMs },
@@ -285,8 +378,10 @@ async function writeWith<D>(
     },
   });
   const format = kit.format(deps);
-  await session.read(kit.prompt(item, () => deps.ids.generate(), redo));
-  let exceeded: readonly ExceededLimit[] = [];
+  await session.read(
+    kit.prompt(item, () => deps.ids.generate(), redo, context),
+  );
+  let exceeded: readonly ExceededField<F>[] = [];
   for (const retry of [false, true]) {
     const answered = await session.answer(
       kit.reportPrompt(retry, exceeded),
@@ -308,10 +403,23 @@ async function writeWith<D>(
       return;
     }
   }
+  // 上限を超えたための失敗は、形が合わないための失敗と見分けられるよう、最後の答えが超えた欄と上限を詳細に残す。
   throw new RunFailure(
     GATE_DOCUMENTS[document].failureKind,
-    `the agent wrote no valid ${NOUNS[document]}`,
+    exceeded.length === 0
+      ? `the agent wrote no valid ${NOUNS[document]}`
+      : `the agent wrote no valid ${NOUNS[document]}: over the limit: ${exceeded.map(exceededDetail).join(", ")}`,
   );
+}
+
+// 超えた欄を、ログと失敗の詳細に残す1つの句にする(`acceptanceCriterion #2 (limit 300)`)。欄の名前と上限と位置は、ファクトリーが決めた値で、エージェントの文は入らない。
+function exceededDetail(exceeded: {
+  readonly field: string;
+  readonly limit: number;
+  readonly position?: number;
+}): string {
+  const at = exceeded.position === undefined ? "" : ` #${exceeded.position}`;
+  return `${exceeded.field}${at} (limit ${exceeded.limit})`;
 }
 
 /**

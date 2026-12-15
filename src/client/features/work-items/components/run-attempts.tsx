@@ -63,6 +63,7 @@ import { formatDateTime } from "@/shared/date-format";
 import {
   GATE_DOCUMENT_TEXTS,
   GATE_REDO_NOTE_LABEL,
+  type GateDocument,
 } from "@/shared/gate-document-text";
 import { INPUT_REQUEST_TEXTS } from "@/shared/input-request-text";
 import {
@@ -88,6 +89,9 @@ import {
 
 /** 実行を始めていない修正依頼。詳細の応答の `changeRequest` で、中身と依頼した時刻(ISO 8601)を持つ。 */
 type QueuedRequest = NonNullable<WorkItemDetail["changeRequest"]>;
+
+// 「要件の確認」「設計の確認」の節が、文書を開いて出している実行と、その文書。
+type GateShown = { readonly runId: string; readonly document: GateDocument };
 
 /** 修正依頼の中身1件。修正の実行が答えを返していれば、`reply` を持つ。 */
 type RequestEntry = QueuedRequest["entries"][number];
@@ -624,7 +628,7 @@ function Attempt({
   currentPrUrl,
   originNumber,
   shownStopId,
-  gatedRunId,
+  gate,
   now,
 }: {
   itemId: string;
@@ -641,7 +645,7 @@ function Attempt({
   currentPrUrl: string | null;
   originNumber: number | null;
   shownStopId: string | null;
-  gatedRunId: string | null;
+  gate: GateShown | null;
   now: number;
 }) {
   const bodyId = useId();
@@ -757,12 +761,11 @@ function Attempt({
           <AnimatePresence initial={false}>
             {/* 要件と設計は、実装の前のことなので、PR 前のレビューより上に置く。 */}
             {/* 「要件の確認」「設計の確認」の節が同じ文書を開いて出している間は、閉じた行を重ねて出さない。承認して節が消えると、行が現れる。 */}
-            {run.id !== gatedRunId &&
-              recordedDocumentsOf(run).map((recorded) => (
-                <BodyPart key={recorded.document}>
-                  <RunGateDocument {...recorded} now={now} />
-                </BodyPart>
-              ))}
+            {recordedDocumentsOf(run, gate).map((recorded) => (
+              <BodyPart key={recorded.document}>
+                <RunGateDocument {...recorded} now={now} />
+              </BodyPart>
+            ))}
             {/* PR 前のレビューは、PR を作る前のことなので、後に起きる失敗や一時停止の文より上に置く。 */}
             {run.prePrReviews.length > 0 && (
               <BodyPart key="pre-pr-review">
@@ -890,7 +893,7 @@ function QueuedAttempt({
  * @param itemKind 作業項目の種別。段階の並びを決める(調査は、準備、調査、報告。レビューは、準備、レビュー、報告)。
  * @param currentPrUrl 右の欄の「PR」に出している PR の URL。出していなければ null。
  * @param shownStopId 入力待ちのカードが見せている止まりの ID(`shownInputRequest`)。その止まりで止まった回には、最後の文へのリンクを置かない。カードが出ていなければ null。
- * @param gatedRunId 「設計の確認」の節が、設計を開いて出している実行の ID。その回には、設計の閉じた行を出さない。出していなければ null。
+ * @param gate 「要件の確認」「設計の確認」の節が、文書を開いて出している実行の ID と、その文書。その回には、その文書の閉じた行を出さない。出していなければ null。
  * @param now 今の時刻(エポックからのミリ秒)。進んでいる回の時間に使う。
  */
 export function RunAttempts({
@@ -906,7 +909,7 @@ export function RunAttempts({
   currentPrUrl,
   originNumber,
   shownStopId,
-  gatedRunId,
+  gate,
   now,
 }: {
   itemId: string;
@@ -923,8 +926,8 @@ export function RunAttempts({
   originNumber: number | null;
   /** 入力待ちのカードが見せている止まりの ID。カードが出ていなければ null。 */
   shownStopId: string | null;
-  /** 「設計の確認」の節が、設計を開いて出している実行の ID。出していなければ null。その回には、設計の閉じた行を重ねて出さない。 */
-  gatedRunId: string | null;
+  /** 「要件の確認」「設計の確認」の節が、文書を開いて出している実行の ID と、その文書。出していなければ null。その回には、その文書の閉じた行を重ねて出さない。 */
+  gate: GateShown | null;
   now: number;
 }) {
   // 一番新しい回は、実行を始めていない依頼があればその回、なければ最新の実行である。既定で開くのは、その回だけ。
@@ -969,7 +972,7 @@ export function RunAttempts({
               currentPrUrl={currentPrUrl}
               originNumber={originNumber}
               shownStopId={shownStopId}
-              gatedRunId={gatedRunId}
+              gate={gate}
               now={now}
             />
           ))}

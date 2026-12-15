@@ -10,6 +10,7 @@ import { connectionFailureMessage } from "@/client/lib/form-errors";
 import {
   GATE_DOCUMENT_NAMES,
   GATE_DOCUMENT_TEXTS,
+  REDO_FROM_REQUIREMENTS_TEXTS,
 } from "@/shared/gate-document-text";
 
 describe("isBlankRedoNote", () => {
@@ -26,8 +27,9 @@ describe.each(GATE_DOCUMENT_NAMES)(
   "redoFailureErrors for the %s",
   (document) => {
     const texts = GATE_DOCUMENT_TEXTS[document];
+    const own = { document, gate: document } as const;
     test("puts the error of the note under the field", () => {
-      const errors = redoFailureErrors(document, {
+      const errors = redoFailureErrors(own, {
         ok: false,
         reason: "invalid",
         errors: [{ field: "note", code: "required" }],
@@ -37,7 +39,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
     });
 
     test("tells the limit that the server returned", () => {
-      const errors = redoFailureErrors(document, {
+      const errors = redoFailureErrors(own, {
         ok: false,
         reason: "invalid",
         errors: [{ field: "note", code: "too_long", max: 2000 }],
@@ -47,7 +49,7 @@ describe.each(GATE_DOCUMENT_NAMES)(
     });
 
     test("puts an error of no field in the form", () => {
-      const errors = redoFailureErrors(document, {
+      const errors = redoFailureErrors(own, {
         ok: false,
         reason: "invalid",
         errors: [{ field: "", code: "invalid_type" }],
@@ -57,40 +59,61 @@ describe.each(GATE_DOCUMENT_NAMES)(
     });
 
     test("tells that the design cannot be redone any more", () => {
-      expect(
-        redoFailureErrors(document, { ok: false, reason: "stale" }).form,
-      ).toBe(texts.redoStale);
+      expect(redoFailureErrors(own, { ok: false, reason: "stale" }).form).toBe(
+        texts.redoStale,
+      );
     });
 
     test("tells that the worktree is gone", () => {
       expect(
-        redoFailureErrors(document, { ok: false, reason: "worktree_missing" })
-          .form,
+        redoFailureErrors(own, { ok: false, reason: "worktree_missing" }).form,
       ).toBe(texts.redoWorktreeMissing);
     });
 
     test("tells that the limits are too low for another design", () => {
       expect(
-        redoFailureErrors(document, { ok: false, reason: "unaffordable" }).form,
+        redoFailureErrors(own, { ok: false, reason: "unaffordable" }).form,
       ).toBe(texts.redoUnaffordable);
     });
 
     test("tells that the item is gone", () => {
       expect(
-        redoFailureErrors(document, { ok: false, reason: "not_found" }).form,
+        redoFailureErrors(own, { ok: false, reason: "not_found" }).form,
       ).toBe(REDO_NOT_FOUND_MESSAGE);
     });
 
     test.each(["network", "server"] as const)(
       "tells a failure of the connection (%s)",
       (reason) => {
-        expect(redoFailureErrors(document, { ok: false, reason }).form).toBe(
+        expect(redoFailureErrors(own, { ok: false, reason }).form).toBe(
           connectionFailureMessage(reason),
         );
       },
     );
   },
 );
+
+describe("redoFailureErrors for the requirements asked at the gate of the design", () => {
+  const target = { document: "requirements", gate: "design" } as const;
+
+  test("tells that the limits are too low for the requirements and the design", () => {
+    expect(
+      redoFailureErrors(target, { ok: false, reason: "unaffordable" }).form,
+    ).toBe(REDO_FROM_REQUIREMENTS_TEXTS.unaffordable);
+  });
+
+  test("tells that the redo is not possible any more in words that fit the design on the screen", () => {
+    expect(redoFailureErrors(target, { ok: false, reason: "stale" }).form).toBe(
+      REDO_FROM_REQUIREMENTS_TEXTS.stale,
+    );
+  });
+
+  test("tells that the worktree is gone for the requirements and the design", () => {
+    expect(
+      redoFailureErrors(target, { ok: false, reason: "worktree_missing" }).form,
+    ).toBe(REDO_FROM_REQUIREMENTS_TEXTS.worktreeMissing);
+  });
+});
 
 describe("reloadsAfterRedoFailure", () => {
   test.each([

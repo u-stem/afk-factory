@@ -106,6 +106,7 @@ function redo(note = "keep the API") {
   return createSqliteWorkItemRepository(db).redoGate({
     document: "design",
     previousRunId: "run-1",
+    pauseReason: "design_review",
     run: REDO_RUN,
     note,
     change: CHANGE,
@@ -248,6 +249,7 @@ describe("redoGate", () => {
       createSqliteWorkItemRepository(db).redoGate({
         document: "design",
         previousRunId: "run-1",
+        pauseReason: "design_review",
         run: { ...REDO_RUN, workItemId: "item-2" },
         note: "x",
         change: CHANGE,

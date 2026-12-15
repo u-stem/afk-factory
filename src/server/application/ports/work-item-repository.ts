@@ -8,6 +8,7 @@ import type {
 import type { AuditSighting } from "@/server/domain/audit-attribution";
 import type { GateDocument } from "@/server/domain/gate-document";
 import type { NewInputRequest } from "@/server/domain/input-request";
+import type { PauseReason } from "@/server/domain/run";
 import type {
   FinishedWorkItemStatus,
   NewWorkItem,
@@ -287,7 +288,8 @@ export interface WorkItemRepository {
    * - 文書のやり直しの行を足す(新しい実行、前の実行、注文)。足す表は、文書(`document`)が決める
    * - 状態の履歴に1行足す(状態は一時停止のまま)
    *
-   * 作業項目が一時停止で、前の実行が、その文書の門の理由(`requirements_review`、`design_review`)で止まった一時停止で、「再開」を求めていないときだけ書く。
+   * 作業項目が一時停止で、前の実行が、人が見た門の理由(`pauseReason`。その文書の門か、パターンでその後の文書の門)で止まった一時停止で、「再開」を求めていないときだけ書く。
+   * その文書の門で止まった前の実行の文書を、人がもう承認していれば、書かない。後の文書の門では、前の実行は、その文書を書いていないことがあるので、見ない。
    * 履歴の `runId` には、新しい実行の ID を渡す。
    * 前の実行の文書がどの指紋か、やり直しの上限に達していないかは、呼ぶ側が確かめる。
    *
@@ -297,6 +299,7 @@ export interface WorkItemRepository {
   redoGate(input: {
     readonly document: GateDocument;
     readonly previousRunId: string;
+    readonly pauseReason: PauseReason;
     readonly run: NewGateRedoRun;
     readonly note: string;
     readonly change: StatusChange;

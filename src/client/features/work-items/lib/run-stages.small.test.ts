@@ -348,6 +348,17 @@ describe("runStagesOf", () => {
     ]);
   });
 
+  test("gives an implementation that starts with both documents the requirements and then the design after the preparing", () => {
+    expect(runStagesOf("feature", "requirements_design_first")).toEqual([
+      { id: "preparing", label: "準備" },
+      { id: "defining_requirements", label: "要件" },
+      { id: "designing", label: "設計" },
+      { id: "implementing", label: "実装" },
+      { id: "verifying", label: "検証" },
+      { id: "publishing", label: "PR" },
+    ]);
+  });
+
   test("gives the same stages for the same kind and pattern", () => {
     expect(runStagesOf("bug", "design_first")).toBe(
       runStagesOf("bug", "design_first"),

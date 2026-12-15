@@ -23,7 +23,7 @@ import {
   ADDABLE_KINDS,
   FIELD_LABELS,
   KIND_LABELS,
-  PATTERN_LABELS,
+  preImplementationText,
 } from "@/shared/work-item-labels";
 
 /** 補完に出す種別。API の名前に、画面の名前を添える。 */
@@ -32,14 +32,14 @@ export const KIND_CHOICES: readonly Choice[] = ADDABLE_KINDS.map((value) => ({
   note: KIND_LABELS[value],
 }));
 
-// 選べるパターン。実装の流れの項目が選べる、通常と設計から始めると要件から始める。実装の流れの種別は、選べるパターンが同じである。
+// 選べるパターン。実装の流れの項目が選べる、実装の前に何も書かないもの、要件を書くもの、設計を書くもの、両方を書くもの。実装の流れの種別は、選べるパターンが同じである。
 // 初期設定、調査には、選べるパターンがない。
 const CHOOSABLE_PATTERNS: readonly FlowPattern[] = patternChoicesOf("feature");
 
-/** 補完に出すパターン。API の名前に、画面の名前を添える。 */
+/** 補完に出すパターン。API の名前に、実装の前に書く文書を添える。 */
 const PATTERN_CHOICES: readonly Choice[] = CHOOSABLE_PATTERNS.map((value) => ({
   value,
-  note: PATTERN_LABELS[value],
+  note: `${FIELD_LABELS.pattern}: ${preImplementationText(value)}`,
 }));
 
 /** 補完に出す、PR を閉じた理由。API の名前に、画面の名前を添える。 */
@@ -79,12 +79,12 @@ export const CAUSED_BY_OPTION = {
 /**
  * `--pattern` のオプション。`afkctl add` と `afkctl edit` が、同じ名前と同じ意味で持つ。
  *
- * 値は、パターンの名前(`design_first`、`requirements_first`)か、画面の名前(`設計から始める`、`要件から始める`)である。MCP の入口は、パターンを選ばせない。
+ * 値は、パターンの名前(`implementation`、`requirements_first`、`design_first`、`requirements_design_first`)である。MCP の入口は、パターンを選ばせない。
  */
 export const PATTERN_OPTION = {
   type: "string",
   value: "パターン",
-  description: "パターン（既定は implementation）",
+  description: "実装の前に書く文書で選ぶ。名前は例を参照",
   candidates: PATTERN_CHOICES,
 } as const satisfies OptionSpec;
 
@@ -216,9 +216,9 @@ export function parseKind(text: string): WorkItemKind {
 }
 
 /**
- * パターンの指定を読む。API の名前(`design_first`、`requirements_first`)も、画面の名前(`設計から始める`、`要件から始める`)も受ける。
+ * パターンの指定を読む。パターンの名前(`implementation`、`requirements_first`、`design_first`、`requirements_design_first`)を受ける。
  *
- * 受けるのは、実装の流れの項目が選べるパターン(通常、設計から始める、要件から始める)だけである。
+ * 受けるのは、実装の流れの項目が選べるパターンだけである。
  * 種別が選べないパターンは、サーバーが断る。
  *
  * @param text `--pattern` の値。
@@ -227,13 +227,10 @@ export function parseKind(text: string): WorkItemKind {
 export function parsePattern(text: string): FlowPattern {
   const wanted = text.trim();
   const found = CHOOSABLE_PATTERNS.find(
-    (pattern) =>
-      pattern === wanted.toLowerCase() || PATTERN_LABELS[pattern] === wanted,
+    (pattern) => pattern === wanted.toLowerCase(),
   );
   if (found !== undefined) return found;
-  const names = CHOOSABLE_PATTERNS.map(
-    (pattern) => `${pattern}（${PATTERN_LABELS[pattern]}）`,
-  ).join("、");
+  const names = CHOOSABLE_PATTERNS.join("、");
   throw usageError(
     `パターンを読めません: ${text}`,
     `次のどれかにしてください: ${names}`,

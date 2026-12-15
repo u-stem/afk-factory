@@ -1,4 +1,5 @@
 import type { WorkItemRunSummary } from "@/client/features/work-items/api/work-items-api";
+import { isDecisionPauseReason } from "@/shared/run-failure-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
 import type { SectionId } from "@/shared/work-item-sections";
 
@@ -27,7 +28,8 @@ export function attemptText(attempt: number): string {
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
  *
  * 人の判断を待つ回(`ci_files_changed`、`requirements_review`、`design_review`)は「再開」を出さないので、代わりに進むきっかけを書く。
- * 「承認して進める」を押した後のように、再開を求めた後は、ほかの理由と同じく再開したときのことを書く。
+ * 人の判断を待つ回が、承認された後は、人がすることがないので、実行の枠が空いたら続きから進めることを書く。
+ * 利用者が「再開」を押した後は、再開したときのことを書く。
  * 要件か設計のやり直しで足した実行(`requirements_redo`、`design_redo`)は、始まるのを待っているので、枠が空いたら始めることを書く。
  *
  * @param run 実行の一時停止の理由と、再開を求めたか。
@@ -41,6 +43,10 @@ export function pausedRunHint(
   }
   if (run.pauseReason === "design_redo") {
     return "実行の枠が空いたら設計を書き直します。";
+  }
+  // 承認した後は、人がすることがない。再開の文は、合わない。
+  if (run.resumeRequested && isDecisionPauseReason(run.pauseReason)) {
+    return "実行の枠が空いたらこの回の続きから進めます。";
   }
   if (!run.resumeRequested && run.pauseReason === "ci_files_changed") {
     return "承認するとこの回の続きから進めます。";
