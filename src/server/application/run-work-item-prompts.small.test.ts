@@ -1758,6 +1758,24 @@ describe("the pull request body prompts for the changed existing tests", () => {
     );
   });
 
+  test("tells to write the reasons of this run only for the tests that it changed", () => {
+    expect(prBodyPrompt(REVISE)).toContain(
+      "- この実行で変えたテストの理由は、この作業でしたことだけを書いてください。検証を通すためだけに変えたテストがあるときは、そのとおりに書いてください。",
+    );
+  });
+
+  test("tells to keep the explanation of the current body for the tests that this run did not change", () => {
+    expect(prBodyPrompt(REVISE)).toContain(
+      "- この実行で変えていないテストは、今の本文の説明を残してください。",
+    );
+  });
+
+  test("does not tell the first run to keep an explanation, because it has no current body", () => {
+    expect(prTextPrompt("t", nonce, ["src/a.test.ts"])).not.toContain(
+      "今の本文の説明を残してください",
+    );
+  });
+
   test("does not mention the tests when none changed", () => {
     expect(prBodyPrompt({ ...REVISE, changedTests: [] })).not.toContain(
       "既存のテスト",
