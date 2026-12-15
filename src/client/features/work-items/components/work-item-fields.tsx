@@ -11,6 +11,7 @@ import { Label } from "@/client/components/ui/label";
 import { CausePicker } from "@/client/features/work-items/components/cause-picker";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
+import { PatternFlow } from "@/client/features/work-items/components/pattern-flow";
 import { PatternPicker } from "@/client/features/work-items/components/pattern-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
@@ -27,7 +28,10 @@ import {
   showsCauseField,
 } from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
-import { showsPatternField } from "@/client/features/work-items/lib/work-item-pattern";
+import {
+  shownPatternOf,
+  showsPatternField,
+} from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   repositoriesOf,
@@ -125,6 +129,7 @@ export function WorkItemFields({
     kindLabel: `${id}-kind`,
     kindNote: `${id}-kind-note`,
     patternLabel: `${id}-pattern`,
+    patternFlow: `${id}-pattern-flow`,
     product: `${id}-product`,
     repository: `${id}-repository`,
     placementNote: `${id}-placement-note`,
@@ -159,6 +164,13 @@ export function WorkItemFields({
   const showsPattern =
     (showsPatternField(values.kind) && !patternLocked) ||
     errors.fields.pattern !== undefined;
+  // 流れは、選べるパターンが2つ以上の種別にだけ出す。描くかと、選ぶ欄の説明に結ぶかは、この1つの値で決める。
+  const showsFlow = showsPatternField(values.kind);
+  // パターンの欄は、流れを選ぶ欄の説明として結ぶ。エラーの文とは、両方を結ぶ。
+  const patternDescribedBy =
+    [showsFlow ? ids.patternFlow : undefined, describedBy("pattern")]
+      .filter((value) => value !== undefined)
+      .join(" ") || undefined;
   const showsCause =
     showsCauseField(values.kind) || errors.fields.causedBy !== undefined;
 
@@ -322,9 +334,16 @@ export function WorkItemFields({
                 value={values.pattern}
                 onChange={onPatternChange}
                 labelledBy={ids.patternLabel}
-                describedBy={describedBy("pattern")}
+                describedBy={patternDescribedBy}
                 invalid={errors.fields.pattern !== undefined}
               />
+              {showsFlow && (
+                <PatternFlow
+                  kind={values.kind}
+                  pattern={shownPatternOf(values.kind, values.pattern)}
+                  id={ids.patternFlow}
+                />
+              )}
             </div>
             <FieldError
               key={session}

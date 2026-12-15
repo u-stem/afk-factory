@@ -17,7 +17,7 @@ import {
  */
 export const READINESS_TEXTS = {
   /** 操作の名前。 */
-  button: "確かめる",
+  button: "不足を確かめる",
   /** 回る印の間、読み上げに足す文。 */
   pending: "確かめています",
   checking: "確かめています。1 分ほどかかることがあります。",
