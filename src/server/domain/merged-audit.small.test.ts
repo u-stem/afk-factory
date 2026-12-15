@@ -850,7 +850,7 @@ describe("mergedAuditText: the purpose and the attribution", () => {
 
   test("tells that a finding sends the report to a person", () => {
     expect(text().description).toContain(
-      "調査内容が1件でもあると、人の確認に回ります。",
+      "調査内容が1件でもあると、「問題なし」とは扱いません。",
     );
   });
 });
