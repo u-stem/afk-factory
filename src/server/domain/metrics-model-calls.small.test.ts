@@ -119,6 +119,30 @@ describe("computeMetrics of the model calls", () => {
     expect(models.map((m) => m.model)).toEqual(["named", null]);
   });
 
+  test("keeps the row without a model name last when it comes last", () => {
+    const models = modelsOf([
+      row({ model: "named", requests: 1, costUsdMicros: 1 }),
+      row({ model: null, requests: 99, costUsdMicros: 9_000_000 }),
+    ]);
+    expect(models.map((m) => m.model)).toEqual(["named", null]);
+  });
+
+  test("keeps names that are already in order", () => {
+    const models = modelsOf([
+      row({ model: "a-model", costUsdMicros: 100 }),
+      row({ model: "b-model", costUsdMicros: 100 }),
+    ]);
+    expect(models.map((m) => m.model)).toEqual(["a-model", "b-model"]);
+  });
+
+  test("keeps two rows without a name in the order given", () => {
+    const models = modelsOf([
+      row({ model: null, requests: 3 }),
+      row({ model: null, requests: 3, failures: 1 }),
+    ]);
+    expect(models.map((m) => m.failures)).toEqual([0, 1]);
+  });
+
   test("does not change the order of the input rows", () => {
     const input = [row({ model: "b" }), row({ model: "a" })];
     modelsOf(input);

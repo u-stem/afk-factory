@@ -950,8 +950,10 @@ function compareModelCalls(a: ModelCallRow, b: ModelCallRow): number {
   const cost = (b.costUsdMicros ?? 0) - (a.costUsdMicros ?? 0);
   if (cost !== 0) return cost;
   if (b.requests !== a.requests) return b.requests - a.requests;
-  if (a.model === b.model) return 0;
-  return (a.model ?? "") < (b.model ?? "") ? -1 : 1;
+  const aName = a.model ?? "";
+  const bName = b.model ?? "";
+  if (aName === bName) return 0;
+  return aName < bName ? -1 : 1;
 }
 
 function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
