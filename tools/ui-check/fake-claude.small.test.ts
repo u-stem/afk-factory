@@ -396,6 +396,32 @@ describe("nextSession", () => {
     },
   );
 
+  test("counts the calls of the session", () => {
+    const first = nextSession(undefined, {
+      resume: null,
+      jsonSchema: null,
+      prompt: "Implement.\n\nTitle",
+    });
+
+    expect(
+      nextSession(first, {
+        resume: "s",
+        jsonSchema: null,
+        prompt: "Fix.",
+      }).launches,
+    ).toBe(2);
+  });
+
+  test("counts the first call as one", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: "Implement.\n\nTitle",
+      }).launches,
+    ).toBe(1);
+  });
+
   test("remembers the title from the first prompt", () => {
     expect(
       nextSession(undefined, {

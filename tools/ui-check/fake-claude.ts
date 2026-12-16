@@ -10,6 +10,7 @@
  * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面を撮るため、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
  * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
+ * 終わりの印の前に、モデルを呼んだ記録(`telemetry-fixtures.ts`)を、環境変数が指す送り先へ送る。送り先がなければ、送らない。止められるまで待つ呼び出しは、終わりの印を書かないので、送らない。
  * PR 前のレビューの呼び出し(プロンプトが、変更を別の目で読む頼みの文)は、動き方によらず、コミットしない。報告を頼まれたら、見本の報告を返す(`pre-review-fixtures.ts`)。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
@@ -58,6 +59,7 @@ import {
   NO_CHANGE_CONCLUSIONS,
   STOP_ITEMS,
 } from "./stop-fixtures";
+import { postTelemetry, telemetryBody } from "./telemetry-fixtures";
 import {
   structuredOutputLines,
   type WorkFlavor,
@@ -361,8 +363,10 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
  * `designRedo` は、設計のやり直しのセッションか。設計を頼まれたら、書き直した見本の設計(`redoneDesignOutput`)を返す。
  * `claudeCodeVersion` は、セッションが名乗る版(`versionOfSession`)。続きの呼び出しも、同じ版を名乗る。
+ * `launches` は、セッションを呼び出した回数(今の呼び出しを含む)。モデルを呼んだ記録の見せ方が、題と回数で決まる(`telemetryKindOf`)。
  */
 type Session = {
+  readonly launches?: number | undefined;
   readonly claudeCodeVersion?: string | undefined;
   readonly costUsd: number;
   readonly title: string | null;
@@ -377,6 +381,7 @@ type Session = {
 };
 
 const sessionSchema = z.object({
+  launches: z.number().optional(),
   costUsd: z.number(),
   title: z.string().nullable(),
   afterFix: z.boolean().optional(),
@@ -501,6 +506,7 @@ export function nextSession(
     ? revisionEntries(call.prompt).map(asksForLocalPath)
     : previous?.replyLocalPath;
   return {
+    launches: (previous?.launches ?? 0) + 1,
     claudeCodeVersion: versionOfSession(previous, call.prompt),
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
     title:
@@ -1328,6 +1334,18 @@ async function main(): Promise<void> {
       emit(line);
     }
   }
+  // モデルを呼んだ記録を、起動の終わりの前に送る。本物の claude も、終わる前に送り終える。
+  // 費用は、この呼び出しの増え分である(`result` の金額は、続けた分を含む合計)。
+  await postTelemetry(
+    process.env,
+    telemetryBody({
+      title: session.title,
+      launch: session.launches ?? 1,
+      costUsd:
+        Math.round((session.costUsd - (previous?.costUsd ?? 0)) * 100) / 100,
+      at: new Date(),
+    }),
+  );
   emit({
     ...resultEvent({
       sessionId,

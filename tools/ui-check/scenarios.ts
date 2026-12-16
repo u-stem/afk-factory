@@ -551,6 +551,8 @@ export type SeededIds = {
  * - `create-extension`: 拡張リポジトリを新しく作るダイアログを開く(拡張リポジトリを結んでいないプロダクトの、「新しく作る」のボタンを押す)。押さないので、偽の gh の `repo create` は、撮影では呼ばれない
  * - `log-open-tool`: 作業ログのタブで、閉じている起動の区切りをすべて開き、最初の道具の行(Grep)を開く
  * - `log-open-section`: 作業ログのタブで、最初の起動の区切り(実装)を開く。区切りは初めは閉じているので、開いた区切りの中の行と、エラーの道具の呼び出しの印が写る
+ * - `log-open-notes`: 作業ログのタブで、閉じている起動の区切りをすべて開き、最初の起動の終わりの一言(失敗した呼び出し)を画面の真ん中に運ぶ
+ * - `log-open-notes-context`: 同じく、2つ目の起動の終わりの一言(コンテキストが上限に近い)を画面の真ん中に運ぶ
  * - `stop-message-link`: 変更不要で完了にした項目の状況のタブで、止まりの回の「エージェントが最後に書いた文を作業ログで読む」のリンクを押す。作業ログのタブへ移り、最後の文を含む区切りが開いて、その文が見える位置に着く
  * - `pre-pr-review-open`: PR 前のレビューを受けた項目の状況のタブで、回の「PR 前のレビュー」の行を押して指摘の一覧を開き、最初の指摘の本文も開く
  * - `pre-pr-review-forced`: 設定が切れていて、危険度が高いために PR 前のレビューを受けた項目の状況のタブで、最初の回を開き、その回の「PR 前のレビュー」の行を見える位置へ運ぶ
@@ -594,6 +596,8 @@ export type Opener =
   | "create-extension"
   | "log-open-tool"
   | "log-open-section"
+  | "log-open-notes"
+  | "log-open-notes-context"
   | "stop-message-link"
   | "pre-pr-review-open"
   | "pre-pr-review-forced"
@@ -662,6 +666,9 @@ const OPENER_PAGES: readonly (readonly [
   ["log-open-tool", REVIEW_LOG_PATH, undefined],
   // 作業ログのタブで、最初の起動の区切りを開く。開いた区切りの中の行が、1枚に写る。閉じた見出しの印は、操作のない撮影が写す。
   ["log-open-section", AWAITING_INPUT_LOG_PATH, undefined],
+  // 作業ログのタブで、起動の区切りをすべて開き、終わりの一言を運ぶ。失敗した呼び出し(最初の起動)と、コンテキストが上限に近いこと(2つ目の起動)。
+  ["log-open-notes", AWAITING_INPUT_LOG_PATH, undefined],
+  ["log-open-notes-context", AWAITING_INPUT_LOG_PATH, undefined],
   // 状況のタブの止まりの回のリンクを押して、作業ログのタブの最後の文に着いた位置を撮る。広い幅だけで足りる。
   ["stop-message-link", NO_CHANGE_DONE_RUNS_PATH, [1280]],
   // PR 前のレビューの指摘の一覧と、最初の指摘の本文を開く。
