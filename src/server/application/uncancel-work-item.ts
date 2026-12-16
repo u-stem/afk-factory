@@ -24,7 +24,6 @@ import {
   workTreeOwnerId,
 } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
-import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
 type UncancelFailure = {
   readonly ok: false;
@@ -36,28 +35,28 @@ type UncancelWorkItemResult = { readonly ok: true } | UncancelFailure;
 /** 読んで決めた戻し先。作業のフォルダを確かめる前と後で読み比べ、同じときだけ書く。 */
 type Plan = {
   readonly runId: string;
+  /** 作業のフォルダを持つ実行の ID。 */
   readonly owner: string;
   readonly to: "failed" | "awaiting_input" | "paused";
   /** 作業のフォルダがあるかの確かめが要るか。 */
   readonly needsWorktree: boolean;
   /** 始まるのを待つ状態に戻すときの、やり直しの文書。 */
   readonly waitingFor: GateDocument | undefined;
+  /** 履歴の最後の行の、移る前の状態。戻し先を決める。 */
   readonly lastFrom: WorkItemStatus | undefined;
-  readonly lastReason: StatusChangeReason | undefined;
-  readonly lastRunId: string | null | undefined;
 };
 
 function samePlan(a: Plan, b: Plan): boolean {
-  return (
-    a.runId === b.runId &&
-    a.owner === b.owner &&
-    a.to === b.to &&
-    a.needsWorktree === b.needsWorktree &&
-    a.waitingFor === b.waitingFor &&
-    a.lastFrom === b.lastFrom &&
-    a.lastReason === b.lastReason &&
-    a.lastRunId === b.lastRunId
-  );
+  // 項目を足したときに、比べ忘れると型検査で落ちるように、`Plan` のキーをすべて並べる。
+  const same: Record<keyof Plan, boolean> = {
+    runId: a.runId === b.runId,
+    owner: a.owner === b.owner,
+    to: a.to === b.to,
+    needsWorktree: a.needsWorktree === b.needsWorktree,
+    waitingFor: a.waitingFor === b.waitingFor,
+    lastFrom: a.lastFrom === b.lastFrom,
+  };
+  return Object.values(same).every(Boolean);
 }
 
 export type UncancelWorkItem = (id: string) => Promise<UncancelWorkItemResult>;
@@ -123,8 +122,6 @@ export function createUncancelWorkItem(deps: {
       runId: run.id,
       owner,
       lastFrom: lastChange?.from,
-      lastReason: last,
-      lastRunId: lastChange?.runId,
     };
     // 失敗の実行は、失敗から中止した項目と、入力待ちから中止した項目の両方にある。戻す先は、状態の履歴の最後の行(中止の前の状態)で決める。
     if (run.result === "failed") {
@@ -167,7 +164,7 @@ export function createUncancelWorkItem(deps: {
   return async (id) => {
     const first = decide(id);
     if (!first.ok) return first;
-    let plan = first.plan;
+    const plan = first.plan;
     if (plan.needsWorktree) {
       // 確かめた後に片付けが予定を取り出しても、下の書き込みが予定のないことに気づいて断る。
       if (!(await deps.git.hasWorktree(workTreePath(deps.dirs, plan.owner)))) {
@@ -177,10 +174,9 @@ export function createUncancelWorkItem(deps: {
       // 書き込みの守りは、項目の状態と片付けの予定だけで、予定の鍵は連なりの最初の実行なので、続きの実行の中止でも同じ予定がまた書かれる。
       // そのため、読み直して、待つ前に決めた戻し先と同じときだけ書く。読み直しから書くまでは await を挟まない。
       const again = decide(id);
-      if (!again.ok || !samePlan(first.plan, again.plan)) {
+      if (!again.ok || !samePlan(plan, again.plan)) {
         return { ok: false, reason: "not_undoable" };
       }
-      plan = again.plan;
     }
     const change: StatusChange = {
       at: deps.clock.now(),

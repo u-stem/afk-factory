@@ -569,6 +569,22 @@ describe("createUncancelWorkItem", () => {
       },
     ],
     [
+      "an undo whose latest run is another continuation run of the same worktree",
+      {
+        lastFrom: "paused",
+        continuesRunId: "run-0",
+        afterWait: { runId: "run-3" },
+      },
+    ],
+    [
+      "an undo that chose awaiting input while the same run is canceled instead of failed",
+      {
+        runResult: "failed",
+        lastFrom: "awaiting_input",
+        afterWait: { runResult: "canceled" },
+      },
+    ],
+    [
       "an undo that chose awaiting input while the history now says the item was canceled from failure",
       {
         runResult: "failed",
