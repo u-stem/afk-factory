@@ -33,6 +33,7 @@ import {
   attemptPullRequestOf,
   attemptRereviewLimitNote,
   attemptThreadResolveLines,
+  attemptVersionLine,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
@@ -235,12 +236,13 @@ function AttemptReportNote({
   );
 }
 
-// レビューの回の見出しの下に付け足す、小さな一行。リンクは付けないので、押しても回は開閉する。
+// 回の見出しの下に付け足す、小さな一行。リンクは付けないので、押しても回は開閉する。
 // 次の一行に使う。文は、結果のタブと `afkctl show` と同じ決まりから作る。
 // - 結果が破棄された回の、投稿の状態(`attemptPostNote`)
 // - 指摘を元の項目の修正に渡したか(`reviewHandoffLine`)
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
 // - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
+// - 起動に使った claude の版と、前の回からの変更(`attemptVersionLine`)。見出しの数字には足さない。成功した回は開けないので、本文ではなく、見出しの下に置く
 function AttemptNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
@@ -664,6 +666,7 @@ function Attempt({
   const postNote = attemptPostNote(run, reportNote);
   const limitNote = attemptRereviewLimitNote(run, newest);
   const threadLines = attemptThreadResolveLines(run);
+  const versionLine = attemptVersionLine(runs, run.id);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
     originNumber === null
@@ -699,6 +702,7 @@ function Attempt({
             {threadLines.map((line) => (
               <AttemptNote key={line} text={line} />
             ))}
+            {versionLine !== undefined && <AttemptNote text={versionLine} />}
           </>
         }
         title={

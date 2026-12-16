@@ -80,6 +80,7 @@ const SOURCE: WorkLogSource = {
       at: null,
       label: null,
       marked: false,
+      claudeCodeVersion: "2.1.348",
     },
     {
       kind: "text",
@@ -120,7 +121,13 @@ describe("createReadWorkLog", () => {
       ok: true,
       value: {
         entries: [
-          { kind: "launch", id: "0:0", at: null, label: null },
+          {
+            kind: "launch",
+            id: "0:0",
+            at: null,
+            label: null,
+            claudeCodeVersion: "2.1.348",
+          },
           {
             kind: "text",
             id: "40:0",

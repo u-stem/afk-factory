@@ -12,6 +12,7 @@ import {
   attemptPullRequestOf,
   attemptRereviewLimitNote,
   attemptThreadResolveLines,
+  attemptVersionLine,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
@@ -924,5 +925,77 @@ describe("isAttemptExpandable for requirements", () => {
         "feature",
       ),
     ).toBe(true);
+  });
+});
+
+describe("attemptVersionLine", () => {
+  // 新しい順。`versions` は、その回の起動が使った版。
+  function runsOf(...versions: (readonly string[])[]) {
+    return versions.map((claudeCodeVersions, index) => ({
+      id: `run-${versions.length - index}`,
+      claudeCodeVersions,
+    }));
+  }
+
+  test("is nothing when the attempt launched no claude that told its version", () => {
+    expect(attemptVersionLine(runsOf([]), "run-1")).toBeUndefined();
+  });
+
+  test("writes the version of an attempt that has no earlier attempt", () => {
+    expect(attemptVersionLine(runsOf(["2.1.348"]), "run-1")).toBe(
+      "Claude Code 2.1.348",
+    );
+  });
+
+  test("writes several versions in the order they were first used", () => {
+    expect(attemptVersionLine(runsOf(["2.1.348", "2.1.349"]), "run-1")).toBe(
+      "Claude Code 2.1.348、2.1.349",
+    );
+  });
+
+  test("adds nothing when the version is the same as the attempt before", () => {
+    expect(attemptVersionLine(runsOf(["2.1.348"], ["2.1.348"]), "run-2")).toBe(
+      "Claude Code 2.1.348",
+    );
+  });
+
+  test("says what the version changed from when it differs from the attempt before", () => {
+    expect(attemptVersionLine(runsOf(["2.1.349"], ["2.1.348"]), "run-2")).toBe(
+      "Claude Code 2.1.349（2.1.348 から変更）",
+    );
+  });
+
+  test("compares with the last version of the attempt before", () => {
+    expect(
+      attemptVersionLine(runsOf(["2.1.349"], ["2.1.347", "2.1.348"]), "run-2"),
+    ).toBe("Claude Code 2.1.349（2.1.348 から変更）");
+  });
+
+  test("compares the first version of the attempt, not the last", () => {
+    expect(
+      attemptVersionLine(runsOf(["2.1.348", "2.1.349"], ["2.1.348"]), "run-2"),
+    ).toBe("Claude Code 2.1.348、2.1.349");
+  });
+
+  test("skips an attempt before it that has no version", () => {
+    expect(
+      attemptVersionLine(runsOf(["2.1.349"], [], ["2.1.348"]), "run-3"),
+    ).toBe("Claude Code 2.1.349（2.1.348 から変更）");
+  });
+
+  test("compares with nothing when no attempt before it has a version", () => {
+    expect(attemptVersionLine(runsOf(["2.1.349"], [], []), "run-3")).toBe(
+      "Claude Code 2.1.349",
+    );
+  });
+
+  test("does not look at the attempts after it", () => {
+    expect(attemptVersionLine(runsOf(["2.1.349"], ["2.1.348"]), "run-1")).toBe(
+      "Claude Code 2.1.348",
+    );
+  });
+
+  test("is nothing for an attempt that is not in the list", () => {
+    expect(attemptVersionLine(runsOf(["2.1.348"]), "run-9")).toBeUndefined();
   });
 });

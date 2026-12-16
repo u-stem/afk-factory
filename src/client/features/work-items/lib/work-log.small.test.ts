@@ -80,6 +80,7 @@ const LAUNCH = {
   id: "0:0",
   at: AT,
   label: null,
+  claudeCodeVersion: null,
 } as const satisfies WorkLogEntry;
 const END = {
   kind: "end",
@@ -663,7 +664,13 @@ const thinkingEntry = (id: string) =>
   }) as const satisfies WorkLogEntry;
 type LaunchEntryLabel = Extract<WorkLogEntry, { kind: "launch" }>["label"];
 const launchEntry = (id: string, label: LaunchEntryLabel = null) =>
-  ({ kind: "launch", id, at: AT, label }) as const satisfies WorkLogEntry;
+  ({
+    kind: "launch",
+    id,
+    at: AT,
+    label,
+    claudeCodeVersion: null,
+  }) as const satisfies WorkLogEntry;
 const endEntry = (id: string, ok: boolean) =>
   ({ kind: "end", id, at: AT, ok }) as const satisfies WorkLogEntry;
 

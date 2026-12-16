@@ -63,6 +63,7 @@ import {
 import { ROW_PRESENCE, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
+import { CLAUDE_CODE_NAME } from "@/shared/claude-code-version-text";
 import { formatDateTime } from "@/shared/date-format";
 
 // 平文で出す文(考え、道具の入力、文の描画が落ちたときの代わりの表示)。Markdown にもリンクにも HTML にもせず、行の区切りは残す。
@@ -549,14 +550,16 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
   );
 }
 
-// 起動の区切りの見出し。起動の名前、起動した時刻、印、開閉の矢印を、1行に並べる。
+// 起動の区切りの見出し。起動の名前、起動した時刻、起動した claude の版、印、開閉の矢印を、1行に並べる。
 // 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
+// 版は、時刻と同じ控えめな字で、時刻の右に置く。幅が足りないときは、版の数を残し、前の「Claude Code」を省く。名前と時刻と印と矢印は、縮めない。
 function SectionHeader({
   label,
   labelId,
   timeId,
   at,
+  claudeCodeVersion,
   open,
   marks,
   bodyId,
@@ -567,6 +570,7 @@ function SectionHeader({
   labelId: string;
   timeId: string;
   at: string | null;
+  claudeCodeVersion: string | null;
   open: boolean;
   marks: readonly SectionMark[];
   bodyId: string;
@@ -582,7 +586,9 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        <span id={labelId}>{label}</span>
+        <span id={labelId} className="shrink-0">
+          {label}
+        </span>
         {at !== null && (
           <time
             id={timeId}
@@ -591,6 +597,12 @@ function SectionHeader({
           >
             {formatDateTime(new Date(at), new Date(now))}
           </time>
+        )}
+        {claudeCodeVersion !== null && (
+          <span className="flex min-w-0 gap-1 font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+            <span className="truncate">{CLAUDE_CODE_NAME}</span>
+            <span>{claudeCodeVersion}</span>
+          </span>
         )}
         <span className="flex-1" />
         {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
@@ -659,6 +671,7 @@ function SectionView({
           labelId={labelId}
           timeId={timeId}
           at={section.launch.at}
+          claudeCodeVersion={section.launch.claudeCodeVersion}
           open={open}
           marks={marks}
           bodyId={bodyId}

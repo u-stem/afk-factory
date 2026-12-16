@@ -75,6 +75,44 @@ describe("a system/init line", () => {
   });
 });
 
+// 版は、記録(`stream-json.ts`)と作業ログ(`work-log-lines.ts`)が、同じ決まりで読む。画面の版と、記録の版が食い違わないため。
+describe("the version of claude in a system/init line", () => {
+  function init(claude_code_version: unknown): string {
+    return JSON.stringify({
+      ...JSON.parse(INIT),
+      claude_code_version,
+    });
+  }
+
+  function factoryVersion(line: string): string | null | undefined {
+    const event = parseStreamLine(line);
+    return event?.type === "system" ? event.claude_code_version : undefined;
+  }
+
+  function workLogVersion(line: string): string | null | undefined {
+    const launch = parseWorkLogLine(line, 0).find(
+      (entry) => entry.kind === "launch",
+    );
+    return launch?.kind === "launch" ? launch.claudeCodeVersion : undefined;
+  }
+
+  test.each<[string, unknown]>([
+    ["a plain version", "2.1.348"],
+    ["a version with a suffix", "2.1.348-beta.1+build"],
+    ["the longest version", "1".repeat(40)],
+    ["a version that is too long", "1".repeat(41)],
+    ["a version with a space", "2.1.348 beta"],
+    ["a version with a control character", "2.1.348\u001b[31m"],
+    ["an empty string", ""],
+    ["a number", 2],
+    ["null", null],
+    ["no version", undefined],
+  ])("reads %s the same in both readers", (_case, value) => {
+    const line = init(value);
+    expect(workLogVersion(line)).toBe(factoryVersion(line));
+  });
+});
+
 describe("a result line", () => {
   test("is read by the reader of the factory", () => {
     expect(FACTORY_KIND(result({}))).toBe("result");
