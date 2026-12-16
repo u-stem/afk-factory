@@ -29,7 +29,7 @@ import {
   READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import type { ResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import {

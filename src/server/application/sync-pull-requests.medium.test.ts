@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
@@ -142,7 +143,7 @@ function buildSync(
     conflicts: createPullRequestConflicts(),
     autoResolution: () => false,
     pullRequests: {
-      state: async () =>
+      states: answerAllWith(
         state === "open"
           ? {
               state,
@@ -153,6 +154,7 @@ function buildSync(
               autoMerge: false,
             }
           : { state },
+      ),
     },
     git: {
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
@@ -164,6 +166,7 @@ function buildSync(
     cleanups: { schedule: () => undefined },
     clock: { now: () => SYNCED_AT },
     dirs: { runs: "/data/runs" },
+    log: () => undefined,
     onError: () => undefined,
   });
   return { sync, removed };
@@ -331,7 +334,7 @@ describe("the automatic resolution in one round of the sync", () => {
         onMayStart: () => undefined,
       }),
       pullRequests: {
-        state: async () => ({
+        states: answerAllWith({
           state: "open",
           mergeable: "conflicting",
           baseRefName: "main",
@@ -348,6 +351,7 @@ describe("the automatic resolution in one round of the sync", () => {
       cleanups: { schedule: () => undefined },
       clock: { now: () => SYNCED_AT },
       dirs: { runs: "/data/runs" },
+      log: () => undefined,
       onError: () => undefined,
     });
     return { sync, conflicts };

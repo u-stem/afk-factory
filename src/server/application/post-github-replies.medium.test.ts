@@ -14,7 +14,7 @@ import {
   READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import {
   FAILURE_NOTICE,

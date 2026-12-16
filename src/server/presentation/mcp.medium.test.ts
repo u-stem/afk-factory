@@ -46,7 +46,6 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
-import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -344,10 +343,6 @@ beforeEach(async () => {
       postMerge: createSqlitePostMergeWatchStore(db),
       blocks,
       state: createStartState(),
-      pullRequestSchedule: createTickSchedule({
-        intervalMs: 5 * 60 * 1000,
-        clock: systemClock,
-      }),
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),

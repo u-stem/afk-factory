@@ -14,7 +14,7 @@ import type {
   ReplyPostStore,
 } from "@/server/application/ports/reply-post-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import type {
   GithubActor,
   GithubCommentKind,

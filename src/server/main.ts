@@ -121,7 +121,6 @@ import { createStartPullRequestRereviews } from "@/server/application/start-pull
 import { createStartState } from "@/server/application/start-state";
 import { createKeepAwake } from "@/server/application/stay-awake";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
-import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -297,7 +296,10 @@ const START_INTERVAL_MS = 15 * 1000;
 
 // 確認待ちの PR の状態を、gh で調べる間隔。
 // `gh event listen` は試験中の機能なので使わず、間隔ごとに調べる。
-const PULL_REQUEST_INTERVAL_MS = 5 * 60 * 1000;
+// 人がマージしてから、項目が次の状態(マージ後の CI 待ちか完了)に移るまでの待ちは、この間隔で決まるので、短くする。
+// 1回の回は、待つ PR のあるリポジトリごとに、GraphQL の問い合わせが1回である(`PullRequestHost.states`)。1時間では、リポジトリ1つにつき60回になる。
+// 修正の実行が進行中か一時停止の項目の PR も、同じ問い合わせに入れる(`sync-pull-requests.ts` の `listRevising`)。費用は、項目の数ではなく、リポジトリの数で決まる。
+const PULL_REQUEST_INTERVAL_MS = 60 * 1000;
 
 // GitHub のコメントを、修正依頼として受け取る間隔。
 // 受け取るのは、コメントを書いてから静かな時間(2分)が過ぎた後なので、短くしすぎても、その前には動かない。
@@ -522,11 +524,6 @@ const commentIntakeHolds = createCommentIntakeHolds();
 const pullRequestConflicts = createPullRequestConflicts();
 // GitHub への問い合わせを控える時刻。見張りが書き、詳細の画面が読む。
 const commentIntakeBackoff = createCommentIntakeBackoff();
-// PR の取り込みの、次に鳴る時刻。タイマーが鳴るたびに記録し、ファクトリーの状態が読む。
-const pullRequestSchedule = createTickSchedule({
-  intervalMs: PULL_REQUEST_INTERVAL_MS,
-  clock: systemClock,
-});
 // 子のプロセスは、どれもこの1つに登録する。見張りを止めるときに、まとめて止めるため。
 const registry = createProcessRegistry();
 // caffeinate がなくても、起動は止めない(macOS 以外など)。スリープを防げないだけになる。
@@ -915,6 +912,9 @@ const syncPullRequests = createSyncPullRequests({
   onMayStart: startSoon,
   clock: systemClock,
   dirs,
+  log: (message) => {
+    console.log(message);
+  },
   onError: logRunnerError,
 });
 // PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
@@ -1561,7 +1561,6 @@ const apiUseCases: ApiUseCases = {
     postMerge: postMergeWatchStore,
     blocks,
     state: startState,
-    pullRequestSchedule,
     clock: systemClock,
     loginTimeoutMs: API_LOGIN_TIMEOUT_MS,
   }),
@@ -2004,14 +2003,9 @@ const watchStart = createWatcher("start the next work item", () =>
     }
   }),
 );
-const syncPullRequestsRound = createWatcher("sync the pull requests", () =>
+const watchPullRequests = createWatcher("sync the pull requests", () =>
   syncPullRequests(),
 );
-// 前の回が終わっていなくて飛ばした回も、次の時刻は進む。画面に出す次の時刻が、タイマーと合うようにするため。
-function watchPullRequests() {
-  pullRequestSchedule.tick();
-  syncPullRequestsRound();
-}
 // 前の回が終わっていなければ飛ばす。遅い gh で、同じ読み出しを重ねないため。
 const watchComments = createWatcher("receive the GitHub comments", () =>
   stopped ? Promise.resolve() : receiveGithubComments(),

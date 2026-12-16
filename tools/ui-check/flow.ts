@@ -2067,7 +2067,7 @@ export async function seedAndRun(input: {
   await send(url, "PATCH", "api/factory/settings", { autoRun: false });
   await assertReplyPosts(url, input.fakes, { merged, revised, closed });
   // マージした PR の参照に、人のコミットを1つ足す。起動し直した後の取り込みで、人のコミットを数えさせるため。
-  // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(5分ごと)が、足す前の参照を数えうるため。
+  // マージ済みと書く前に足す。書いた後だと、起動し直す前の取り込み(`PULL_REQUEST_INTERVAL_MS` ごと)が、足す前の参照を数えうるため。
   await addHumanCommit(
     input.fakes,
     STORE_WORK_ITEMS.merged.repository,
@@ -2470,7 +2470,7 @@ export async function seedAndRun(input: {
     await send(url, "POST", `api/work-items/${id}/release`, {});
   }
 
-  // PR の状態は、起動の直後に取り込む。次の取り込みは5分後なので、起動し直して早める。
+  // PR の状態は、起動の直後に取り込む。次の取り込みは `PULL_REQUEST_INTERVAL_MS` 後なので、起動し直して早める。
   url = await input.restart();
   const synced: readonly Expectation[] = [
     { label: "merged item", id: merged, status: "done" },
