@@ -28,6 +28,7 @@ function launch(
   label: LaunchLabel | null = null,
   marked = false,
   claudeCodeVersion: string | null = null,
+  launchKey: string | null = null,
 ): WorkLogLine {
   return {
     kind: "launch",
@@ -36,6 +37,7 @@ function launch(
     label,
     marked,
     claudeCodeVersion,
+    launchKey,
   };
 }
 
@@ -95,6 +97,7 @@ describe("buildWorkLog", () => {
         at: AT,
         label: null,
         claudeCodeVersion: null,
+        launchKey: null,
       },
       { kind: "text", id: "e1", at: AT, text: "a", cut: false, nested: false },
       {
@@ -117,6 +120,7 @@ describe("buildWorkLog", () => {
         at: null,
         label: null,
         claudeCodeVersion: null,
+        launchKey: null,
       },
     ]);
   });
@@ -171,6 +175,7 @@ describe("buildWorkLog", () => {
           at: AT,
           label: "fixing",
           claudeCodeVersion: "2.1.348",
+          launchKey: null,
         },
         expect.objectContaining({ kind: "text" }),
       ]);
@@ -222,6 +227,19 @@ describe("buildWorkLog", () => {
         {},
         { kind: "launch", claudeCodeVersion: "2.1.349" },
       ]);
+    });
+
+    test("keeps the launch key of the marker through the system/init after it", () => {
+      expect(
+        buildWorkLog([
+          launch(AT, "implementing", true, null, "key-1"),
+          launch(AT, null, false, "2.1.348"),
+        ]),
+      ).toMatchObject([{ launchKey: "key-1", claudeCodeVersion: "2.1.348" }]);
+    });
+
+    test("gives a system/init with no marker before it no launch key", () => {
+      expect(buildWorkLog([launch()])).toMatchObject([{ launchKey: null }]);
     });
 
     test("starts a launch without a label at a system/init with no marker before it", () => {

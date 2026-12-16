@@ -821,6 +821,14 @@ describe("the telemetry connection of createAgentSessions", () => {
     ]);
   });
 
+  test("passes the key of the connection to the runner for the launch marker", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.requests[0]?.launchKey).toBe("launch-key-1");
+  });
+
   test("opens a new connection for each launch", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
@@ -934,6 +942,17 @@ describe("a telemetry connection that cannot be opened or closed", () => {
       expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
         null,
       ]);
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "passes no key to the runner when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.requests[0]?.launchKey).toBeNull();
     },
   );
 

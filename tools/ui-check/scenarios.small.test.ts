@@ -162,8 +162,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 640 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(640);
+  test("takes 648 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(648);
   });
 
   test("never takes the same shot twice", () => {
@@ -428,6 +428,16 @@ describe("buildScenarios", () => {
     expect(shots.length).toBe(4);
   });
 
+  test.each(["log-open-notes", "log-open-notes-context"] as const)(
+    "shoots the log with every section opened and the note moved into view (%s) at every width and theme",
+    (opener) => {
+      const shots = buildScenarios({ path: AWAITING_INPUT_LOG_PATH }).filter(
+        (s) => s.opener === opener,
+      );
+      expect(shots.length).toBe(4);
+    },
+  );
+
   test("shoots the jump from a stop run to its last statement only at the wide width", () => {
     const shots = buildScenarios({ path: NO_CHANGE_DONE_RUNS_PATH }).filter(
       (s) => s.opener === "stop-message-link",
@@ -569,7 +579,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(626);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(634);
   });
 
   test("uses the requested width for the accent sweep too", () => {

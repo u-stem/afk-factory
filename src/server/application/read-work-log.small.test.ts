@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { WorkLogSource } from "@/server/application/ports/work-log-reader";
 import { createReadWorkLog } from "@/server/application/read-work-log";
+import type { AgentApiCall } from "@/server/domain/agent-telemetry";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const AT = new Date("2026-12-03T09:00:00.000Z");
@@ -81,6 +83,7 @@ const SOURCE: WorkLogSource = {
       label: null,
       marked: false,
       claudeCodeVersion: "2.1.348",
+      launchKey: null,
     },
     {
       kind: "text",
@@ -99,11 +102,25 @@ function readWorkLog(
     readonly run?: Run | undefined;
     readonly source?: WorkLogSource;
     readonly reads?: string[];
+    readonly calls?: Pick<AgentApiCallRepository, "listByRun">;
+    readonly errors?: unknown[];
   } = {},
 ) {
   // 展開は、`undefined` を明示した項目も上書きする。項目も実行もない場合を渡すため。
-  const given = { item: ITEM, run: RUN, source: SOURCE, reads: [], ...options };
+  const given = {
+    item: ITEM,
+    run: RUN,
+    source: SOURCE,
+    reads: [],
+    calls: { listByRun: () => new Map<string, readonly AgentApiCall[]>() },
+    errors: [],
+    ...options,
+  };
   return createReadWorkLog({
+    calls: given.calls,
+    logError: (_message, error) => {
+      given.errors.push(error);
+    },
     workItems: { findById: () => given.item },
     runs: { findById: () => given.run },
     logs: {
@@ -127,6 +144,7 @@ describe("createReadWorkLog", () => {
             at: null,
             label: null,
             claudeCodeVersion: "2.1.348",
+            calls: null,
           },
           {
             kind: "text",
@@ -176,5 +194,193 @@ describe("createReadWorkLog", () => {
     await readWorkLog({ run: undefined, reads })("item-1", "run-1");
 
     expect(reads).toEqual([]);
+  });
+
+  describe("the model calls of a launch", () => {
+    const KEY = "00000000-0000-4000-8000-000000000001";
+    const LINES: WorkLogSource["lines"] = [
+      {
+        kind: "launch",
+        entryId: "0:0",
+        at: null,
+        label: "implementing",
+        marked: true,
+        claudeCodeVersion: null,
+        launchKey: KEY,
+      },
+    ];
+    const REQUEST: AgentApiCall = {
+      kind: "request",
+      sequence: 0,
+      occurredAt: 0,
+      model: null,
+      querySource: null,
+      agentId: null,
+      costUsdMicros: 1500,
+      inputTokens: 10,
+      outputTokens: 20,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      contextWindowSize: 200_000,
+      durationMs: null,
+      statusCode: null,
+      errorType: null,
+    };
+
+    function entriesOf(
+      result: Awaited<ReturnType<ReturnType<typeof readWorkLog>>>,
+    ) {
+      return result.ok ? result.value.entries : [];
+    }
+
+    test("attaches the summary of the calls with the key of the launch", async () => {
+      const result = await readWorkLog({
+        source: { lines: LINES, headCut: false },
+        calls: { listByRun: () => new Map([[KEY, [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(entriesOf(result)).toMatchObject([
+        { kind: "launch", calls: { requests: 1, costUsdMicros: 1500 } },
+      ]);
+    });
+
+    test("does not publish the key of the launch", async () => {
+      const result = await readWorkLog({
+        source: { lines: LINES, headCut: false },
+      })("item-1", "run-1");
+
+      expect(entriesOf(result)).not.toHaveProperty("0.launchKey");
+    });
+
+    test("asks for the calls of the run in the path", async () => {
+      const asked: string[] = [];
+
+      await readWorkLog({
+        source: { lines: LINES, headCut: false },
+        calls: {
+          listByRun: (runId) => {
+            asked.push(runId);
+            return new Map();
+          },
+        },
+      })("item-1", "run-1");
+
+      expect(asked).toEqual(["run-1"]);
+    });
+
+    test("leaves the summary null for a launch whose key has no call", async () => {
+      const result = await readWorkLog({
+        source: { lines: LINES, headCut: false },
+        calls: { listByRun: () => new Map([["other-key", [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(entriesOf(result)).toMatchObject([{ calls: null }]);
+    });
+
+    test("leaves the summary null for a launch with no key", async () => {
+      const result = await readWorkLog({
+        source: {
+          lines: LINES.map((line) =>
+            line.kind === "launch" ? { ...line, launchKey: null } : line,
+          ),
+          headCut: false,
+        },
+        calls: { listByRun: () => new Map([[KEY, [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(entriesOf(result)).toMatchObject([{ calls: null }]);
+    });
+
+    test("still returns the work log when the calls cannot be read", async () => {
+      const result = await readWorkLog({
+        source: { lines: LINES, headCut: false },
+        calls: {
+          listByRun: () => {
+            throw new Error("disk I/O error");
+          },
+        },
+      })("item-1", "run-1");
+
+      expect(entriesOf(result)).toMatchObject([
+        { kind: "launch", label: "implementing", calls: null },
+      ]);
+    });
+
+    test("logs the failure to read the calls", async () => {
+      const errors: unknown[] = [];
+
+      await readWorkLog({
+        errors,
+        source: { lines: LINES, headCut: false },
+        calls: {
+          listByRun: () => {
+            throw new Error("disk I/O error");
+          },
+        },
+      })("item-1", "run-1");
+
+      expect(errors).toEqual([new Error("disk I/O error")]);
+    });
+
+    test("does not read the calls when no launch carries a key", async () => {
+      const asked: string[] = [];
+
+      await readWorkLog({
+        calls: {
+          listByRun: (runId) => {
+            asked.push(runId);
+            return new Map();
+          },
+        },
+      })("item-1", "run-1");
+
+      expect(asked).toEqual([]);
+    });
+
+    test("holds the launch key nowhere in the serialised work log", async () => {
+      const result = await readWorkLog({
+        source: { lines: LINES, headCut: false },
+        calls: { listByRun: () => new Map([[KEY, [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(JSON.stringify(result).includes(KEY)).toBe(false);
+    });
+
+    test("gives two launches that carry the same key the same summary", async () => {
+      const result = await readWorkLog({
+        source: {
+          lines: [
+            ...LINES,
+            ...LINES.map((line) =>
+              line.kind === "launch" ? { ...line, entryId: "90:0" } : line,
+            ),
+          ],
+          headCut: false,
+        },
+        calls: { listByRun: () => new Map([[KEY, [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(
+        entriesOf(result).map(
+          (entry) => "calls" in entry && entry.calls?.requests,
+        ),
+      ).toEqual([1, 1]);
+    });
+
+    test("does not read the calls of a run that is not found", async () => {
+      const asked: string[] = [];
+
+      await readWorkLog({
+        run: undefined,
+        calls: {
+          listByRun: (runId) => {
+            asked.push(runId);
+            return new Map();
+          },
+        },
+      })("item-1", "run-1");
+
+      expect(asked).toEqual([]);
+    });
   });
 });

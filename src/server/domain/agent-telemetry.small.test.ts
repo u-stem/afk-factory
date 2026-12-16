@@ -7,6 +7,9 @@ import {
   AGENT_TELEMETRY_RECORDS_PER_REQUEST,
   AGENT_TELEMETRY_REQUESTS_PER_LAUNCH,
   AGENT_TELEMETRY_ROWS_PER_LAUNCH,
+  isAgentApiCallKind,
+  isAgentErrorType,
+  isLaunchKey,
   normalizeAgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
 
@@ -513,5 +516,42 @@ describe("normalizeAgentTelemetryEvent of the time", () => {
         RECEIVED_AT,
       )?.occurredAt,
     ).toBe(RECEIVED_AT);
+  });
+});
+
+describe("isLaunchKey", () => {
+  test("accepts the shape of a UUID", () => {
+    expect(isLaunchKey("00000000-0000-4000-8000-000000000001")).toBe(true);
+  });
+
+  test.each([
+    "",
+    "id-1",
+    "../../etc/passwd",
+    "00000000-0000-4000-8000-00000000000A",
+    "00000000-0000-4000-8000-000000000001\n",
+    "00000000-0000-4000-8000-000000000001d",
+  ])("rejects %j", (value) => {
+    expect(isLaunchKey(value)).toBe(false);
+  });
+});
+
+describe("isAgentApiCallKind", () => {
+  test.each(["request", "error"])("accepts %s", (name) => {
+    expect(isAgentApiCallKind(name)).toBe(true);
+  });
+
+  test.each(["api_request", "constructor", ""])("rejects %j", (name) => {
+    expect(isAgentApiCallKind(name)).toBe(false);
+  });
+});
+
+describe("isAgentErrorType", () => {
+  test.each(["rate_limit_error", "timeout", "other"])("accepts %s", (name) => {
+    expect(isAgentErrorType(name)).toBe(true);
+  });
+
+  test.each(["", "constructor", "Rate_limit_error"])("rejects %j", (name) => {
+    expect(isAgentErrorType(name)).toBe(false);
   });
 });

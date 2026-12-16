@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
+
 import {
   AGENT_TELEMETRY_ROWS_PER_LAUNCH,
   type AgentApiCall,
@@ -39,7 +41,7 @@ function call(overrides: Partial<AgentApiCall> = {}): AgentApiCall {
 
 let db: AppDatabase;
 
-// 保存した行を、通し番号の昇順で読み戻す。読み出しの入口は、この変更にはないので、表を直に読む。
+// 保存した行を、通し番号の昇順で、表から直に読み戻す。列を、保存したままで確かめるため。
 function rows() {
   return db.select().from(runApiCalls).orderBy(runApiCalls.id).all();
 }
@@ -236,5 +238,100 @@ describe("the row cap of one launch", () => {
     repository.addAll("run-1", "launch-b", [call()]);
 
     expect(rows()).toHaveLength(AGENT_TELEMETRY_ROWS_PER_LAUNCH + 1);
+  });
+});
+
+describe("listByRun", () => {
+  // 検査の対象のうち、読み戻したときの形を確かめるための行。
+  function add(runId: string, launchKey: string, ...records: AgentApiCall[]) {
+    createSqliteAgentApiCallRepository(db).addAll(runId, launchKey, records);
+  }
+
+  test("returns the records of a run, grouped by the launch key", () => {
+    add("run-1", "launch-a", call({ sequence: 0 }), call({ sequence: 1 }));
+    add("run-1", "launch-b", call({ sequence: 0 }));
+
+    const byLaunch = createSqliteAgentApiCallRepository(db).listByRun("run-1");
+
+    expect([...byLaunch].map(([key, calls]) => [key, calls.length])).toEqual([
+      ["launch-a", 2],
+      ["launch-b", 1],
+    ]);
+  });
+
+  test("returns every field of a record as it was stored", () => {
+    const stored = call({
+      kind: "error",
+      statusCode: 429,
+      errorType: "rate_limit_error",
+      agentId: "agent-1",
+    });
+    add("run-1", "launch-a", stored);
+
+    expect(
+      createSqliteAgentApiCallRepository(db).listByRun("run-1").get("launch-a"),
+    ).toEqual([stored]);
+  });
+
+  test("never returns the records of another run", () => {
+    add("run-2", "launch-a", call());
+
+    expect(createSqliteAgentApiCallRepository(db).listByRun("run-1").size).toBe(
+      0,
+    );
+  });
+
+  test("does not return the key of another run even if a launch key is shared", () => {
+    add("run-1", "launch-a", call({ sequence: 0 }));
+    add("run-2", "launch-b", call({ sequence: 0 }));
+
+    expect([
+      ...createSqliteAgentApiCallRepository(db).listByRun("run-1").keys(),
+    ]).toEqual(["launch-a"]);
+  });
+
+  test("orders the records of a launch by the sequence", () => {
+    add("run-1", "launch-a", call({ sequence: 5 }), call({ sequence: 2 }));
+
+    expect(
+      createSqliteAgentApiCallRepository(db)
+        .listByRun("run-1")
+        .get("launch-a")
+        ?.map((record) => record.sequence),
+    ).toEqual([2, 5]);
+  });
+
+  test("skips a row of a kind that is not known", () => {
+    add("run-1", "launch-a", call({ sequence: 0 }), call({ sequence: 1 }));
+    db.update(runApiCalls)
+      .set({ kind: "something" })
+      .where(eq(runApiCalls.sequence, 1))
+      .run();
+
+    expect(
+      createSqliteAgentApiCallRepository(db)
+        .listByRun("run-1")
+        .get("launch-a")
+        ?.map((record) => record.sequence),
+    ).toEqual([0]);
+  });
+
+  test("skips a row of an error type that is not known", () => {
+    add(
+      "run-1",
+      "launch-a",
+      call({ sequence: 0, kind: "error", errorType: "rate_limit_error" }),
+    );
+    db.update(runApiCalls).set({ errorType: "<script>" }).run();
+
+    expect(createSqliteAgentApiCallRepository(db).listByRun("run-1").size).toBe(
+      0,
+    );
+  });
+
+  test("returns nothing for a run that has no record", () => {
+    expect(createSqliteAgentApiCallRepository(db).listByRun("run-1").size).toBe(
+      0,
+    );
   });
 });

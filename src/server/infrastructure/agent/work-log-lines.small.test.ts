@@ -49,6 +49,7 @@ describe("parseWorkLogLine", () => {
           label: null,
           marked: false,
           claudeCodeVersion: null,
+          launchKey: null,
         },
       ]);
     });
@@ -103,7 +104,22 @@ describe("parseWorkLogLine", () => {
             label: "fixing",
             marked: true,
             claudeCodeVersion: null,
+            launchKey: null,
           },
+        ]);
+      });
+
+      test("reads the launch key of a marker", () => {
+        expect(
+          parse({ ...MARKER, key: "00000000-0000-4000-8000-000000000001" }),
+        ).toMatchObject([
+          { kind: "launch", launchKey: "00000000-0000-4000-8000-000000000001" },
+        ]);
+      });
+
+      test("reads a launch key that is not the shape of a key as no key", () => {
+        expect(parse({ ...MARKER, key: "../x" })).toMatchObject([
+          { kind: "launch", marked: true, launchKey: null },
         ]);
       });
 
@@ -196,6 +212,7 @@ describe("parseWorkLogLine", () => {
           label: null,
           marked: false,
           claudeCodeVersion: null,
+          launchKey: null,
         },
       ]);
     });

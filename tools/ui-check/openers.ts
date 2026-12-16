@@ -457,11 +457,19 @@ async function openAllLogSections(view: Bun.WebView): Promise<void> {
     'ol > li > div > div > button[aria-controls][aria-expanded="false"]';
   // 区切りの数より多く、押さない。見つからなくなれば、そこで終わる。
   for (let pressed = 0; pressed < 20; pressed++) {
-    const found = await view.evaluate(centerOf(closedHeader, undefined));
-    if (typeof found !== "string") break;
+    // 画面の外の見出しは押せないので、先に見える位置へ運ぶ。長い区切りの下に、閉じた区切りが続くため。
+    const moved = await view.evaluate(`(() => {
+      const header = document.querySelector(${JSON.stringify(closedHeader)});
+      if (!header) return false;
+      header.scrollIntoView({ block: "center", behavior: "instant" });
+      return true;
+    })()`);
+    if (moved !== true) break;
     await clickWithText(view, closedHeader, undefined);
     await Bun.sleep(MOTION_SETTLE_MS / 4);
   }
+  // 見出しを運んだので、押す前の位置(先頭)へ戻す。後の操作は、先頭から探す。
+  await view.evaluate("window.scrollTo(0, 0)");
   await Bun.sleep(MOTION_SETTLE_MS);
 }
 
@@ -470,6 +478,32 @@ async function openLogTool(view: Bun.WebView): Promise<void> {
   await openAllLogSections(view);
   await clickWithText(view, "ol button[aria-controls]", "Grep");
   await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// 文字を含む最初の要素を、画面の縦の真ん中へ、動かさずに運ぶ。見つからなければ投げる。
+async function scrollTextToCenter(
+  view: Bun.WebView,
+  selector: string,
+  text: string,
+): Promise<void> {
+  const moved = await view.evaluate(`(() => {
+    const found = [...document.querySelectorAll(${JSON.stringify(selector)})].find((element) =>
+      (element.textContent ?? "").includes(${JSON.stringify(text)}));
+    if (!found) return false;
+    found.scrollIntoView({ block: "center", behavior: "instant" });
+    return true;
+  })()`);
+  if (moved !== true) {
+    throw new Error(`No ${selector} with the text ${text}`);
+  }
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+}
+
+// 作業ログの、起動の区切りをすべて開いて、終わりの一言(`launch-note.tsx`)の1行を、画面の真ん中に運ぶ。
+// 一言は、区切りの終わりにあり、閉じた区切りの中や、長い区切りの下にあるので、見えている範囲に入るよう運ぶ。
+async function openLogNote(view: Bun.WebView, text: string): Promise<void> {
+  await openAllLogSections(view);
+  await scrollTextToCenter(view, "ol ol li p", text);
 }
 
 // 状況のタブの止まりの回の、最後の文を作業ログで読むリンクを押す。作業ログのタブへ移り、最後の文へ画面が移るまで待つ。
@@ -624,6 +658,12 @@ export async function performOpener(
       return;
     case "log-open-section":
       await openFirstLogSection(view);
+      return;
+    case "log-open-notes":
+      await openLogNote(view, "モデルの呼び出しが");
+      return;
+    case "log-open-notes-context":
+      await openLogNote(view, "コンテキストが上限の");
       return;
     case "stop-message-link":
       await pressStopMessageLink(view);

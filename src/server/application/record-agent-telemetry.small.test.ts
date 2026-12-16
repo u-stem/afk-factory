@@ -21,7 +21,7 @@ type Added = {
 
 function setUp(options: { failing?: boolean } = {}) {
   const added: Added[] = [];
-  const calls: AgentApiCallRepository = {
+  const calls: Pick<AgentApiCallRepository, "addAll"> = {
     addAll: (runId, launchKey, records) => {
       if (options.failing === true) throw new Error("database is locked");
       added.push({ runId, launchKey, records });

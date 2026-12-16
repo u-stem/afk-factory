@@ -29,6 +29,7 @@ export const WORK_LOG_TEXTS = {
   sectionRunning: "実行中",
   sectionHasError: "エラーあり",
   endError: "エラーで終了",
+  cost: "費用",
   submitted: "回答を提出",
   thinking: "考え",
   input: "入力",
@@ -165,7 +166,7 @@ export function launchLabelOf(
 }
 
 /** 区切りが、いま動いている起動か。進行中の実行の、最後の起動で、終了の件がまだない区切り。 */
-function isRunningSection(input: {
+export function isRunningSection(input: {
   readonly members: readonly SectionMember[];
   readonly running: boolean;
   readonly last: boolean;
@@ -184,16 +185,17 @@ export type SectionMark = "running" | "ended_error" | "has_error";
  * 閉じた区切りの見出しに添える印を決める。閉じていても、失敗と進行中を見落とさないため。
  *
  * - `ended_error`: エラーで終わった起動(終了の件が、失敗)。ほかの印は、重ねない
- * - `has_error`: エラーになった道具の呼び出しがある。数は添えない
+ * - `has_error`: エラーになった道具の呼び出しがあるか、起動のモデルの呼び出しが失敗している。数は添えない。2つが重なっても、印は1つ
  * - `running`: 進行中の実行の、最後の起動で、終了の件がまだない
  *
- * @param input `members` は区切りの件。`running` は見せている実行が進行中か。`last` は、いちばん後ろの区切りか。
+ * @param input `members` は区切りの件。`running` は見せている実行が進行中か。`last` は、いちばん後ろの区切りか。`failedCalls` は、この起動のモデルの呼び出しに、失敗があるか。
  * @returns 印。何もなければ空。
  */
 export function sectionMarksOf(input: {
   readonly members: readonly SectionMember[];
   readonly running: boolean;
   readonly last: boolean;
+  readonly failedCalls: boolean;
 }): readonly SectionMark[] {
   const ends = input.members.filter((member) => member.entry.kind === "end");
   if (ends.some((member) => member.entry.kind === "end" && !member.entry.ok)) {
@@ -202,6 +204,7 @@ export function sectionMarksOf(input: {
   const marks: SectionMark[] = [];
   if (isRunningSection(input)) marks.push("running");
   if (
+    input.failedCalls ||
     input.members.some(
       (member) =>
         member.entry.kind === "tool" && member.entry.result?.error === true,

@@ -191,6 +191,7 @@ function createAgentSession(
         persistSession: true,
         logFile: input.logFile,
         launchLabel,
+        launchKey: connection?.launchKey ?? null,
         // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
         onInit: ({ sessionId, claudeCodeVersion }) => {
           usage.recordSession(sessionId);

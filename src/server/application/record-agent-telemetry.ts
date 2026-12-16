@@ -57,7 +57,7 @@ export type RecordAgentTelemetry = {
  */
 export function createRecordAgentTelemetry(deps: {
   readonly sessions: Pick<AgentTelemetrySessions, "use" | "receive" | "admit">;
-  readonly calls: AgentApiCallRepository;
+  readonly calls: Pick<AgentApiCallRepository, "addAll">;
   readonly clock: Clock;
 }): RecordAgentTelemetry {
   return {
