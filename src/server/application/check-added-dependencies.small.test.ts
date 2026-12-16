@@ -31,6 +31,9 @@ const NEVER = new AbortController().signal;
 
 const HEAD = "c".repeat(40);
 
+// 着手のコミット。レジストリの設定を、エージェントが変えられない時点から読むために使う。
+const TRUSTED = "d".repeat(40);
+
 // ファイルごとに、前と後の blob の ID を決め、中身を表に足す。
 function diffOf(
   files: readonly {
@@ -73,20 +76,24 @@ function setUp(
     signal: AbortSignal,
   ) => Promise<PackageLookup> = () => Promise.resolve(FOUND),
   config: Readonly<Record<string, string | Error>> = {},
+  // 着手のコミットの時点の設定。省くと、検証したコミットと同じ(リポジトリが、最初から持っていた設定)。
+  trustedConfig: Readonly<Record<string, string | Error>> = config,
 ) {
   const reads: { oid: string; maxBytes: number }[] = [];
   const lookups: { name: string; range: string }[] = [];
   const logged: string[] = [];
   const configReads: string[] = [];
+  const trustedReads: string[] = [];
   const deps = {
+    trustedSha: TRUSTED,
     git: {
       readTreeFile: async (
         _repository: string,
-        _sha: string,
+        sha: string,
         path: string,
       ): Promise<TreeFileRead> => {
-        configReads.push(path);
-        const file = config[path];
+        (sha === TRUSTED ? trustedReads : configReads).push(path);
+        const file = (sha === TRUSTED ? trustedConfig : config)[path];
         if (file instanceof Error) throw file;
         return file === undefined
           ? { kind: "absent" }
@@ -110,7 +117,7 @@ function setUp(
       logged.push(message);
     },
   };
-  return { deps, reads, lookups, logged, configReads };
+  return { deps, reads, lookups, logged, configReads, trustedReads };
 }
 
 async function run(
@@ -122,9 +129,10 @@ async function run(
   ) => Promise<PackageLookup>,
   signal: AbortSignal = new AbortController().signal,
   config: Readonly<Record<string, string | Error>> = {},
+  trustedConfig: Readonly<Record<string, string | Error>> = config,
 ) {
   const { diff, blobs } = diffOf(files);
-  const setup = setUp(blobs, lookup, config);
+  const setup = setUp(blobs, lookup, config, trustedConfig);
   const result = await checkAddedDependencies(
     setup.deps,
     "acme/api",
@@ -192,6 +200,94 @@ describe("checkAddedDependencies", () => {
     ]);
 
     expect(lookups).toEqual([]);
+  });
+
+  test("does not look up a dependency that comes from a git repository", async () => {
+    const { lookups } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ x: "github:acme/x#main" })),
+      },
+    ]);
+
+    expect(lookups).toEqual([]);
+  });
+
+  test("reports a git dependency as one that comes from outside the registry", async () => {
+    const { result } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ x: "github:acme/x#main" })),
+      },
+    ]);
+
+    expect(result.entries[0]?.outcome).toEqual({
+      kind: "outside_registry",
+      source: "git",
+    });
+  });
+
+  test("reports a tarball URL as one that comes from outside the registry", async () => {
+    const { result } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ x: "https://example.com/x.tgz" })),
+      },
+    ]);
+
+    expect(result.entries[0]?.outcome).toEqual({
+      kind: "outside_registry",
+      source: "url",
+    });
+  });
+
+  test("reads no configuration for a dependency from outside the registry", async () => {
+    const { configReads, trustedReads } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ x: "github:acme/x" })),
+      },
+    ]);
+
+    expect([configReads, trustedReads]).toEqual([[], []]);
+  });
+
+  test("keeps a dependency from outside the registry even when another registry is set", async () => {
+    const { result } = await run(
+      [
+        {
+          path: "package.json",
+          after: text(manifest({ x: "git+https://h/x" })),
+        },
+      ],
+      undefined,
+      undefined,
+      { ".npmrc": "registry=https://npm.acme.dev/" },
+    );
+
+    expect(result.entries[0]?.outcome).toEqual({
+      kind: "outside_registry",
+      source: "git",
+    });
+  });
+
+  test("keeps one entry for each source of the same package from outside the registry", async () => {
+    const { result } = await run([
+      {
+        path: "package.json",
+        after: text(
+          JSON.stringify({
+            dependencies: { x: "github:acme/x" },
+            overrides: { x: "https://example.com/x.tgz" },
+          }),
+        ),
+      },
+    ]);
+
+    expect(result.entries.map((entry) => entry.outcome)).toEqual([
+      { kind: "outside_registry", source: "git" },
+      { kind: "outside_registry", source: "url" },
+    ]);
   });
 
   test("reports an invalid name without looking it up", async () => {
@@ -719,6 +815,110 @@ describe("checkAddedDependencies", () => {
       );
 
       expect(lookups).toEqual([]);
+    });
+
+    describe("the configuration of the start commit", () => {
+      const EVIL = { ".npmrc": "registry=https://evil.example/" };
+      const PRIVATE = { ".npmrc": "registry=https://npm.acme.dev/" };
+
+      test("reads the configuration at the start commit in the same directories", async () => {
+        const { trustedReads } = await run(
+          ADDING({ foo: "^1" }, "apps/web/package.json"),
+        );
+
+        expect(trustedReads).toEqual([
+          ".npmrc",
+          "bunfig.toml",
+          "apps/.npmrc",
+          "apps/bunfig.toml",
+          "apps/web/.npmrc",
+          "apps/web/bunfig.toml",
+        ]);
+      });
+
+      test("sends nothing when only the verified commit sets another registry", async () => {
+        const { lookups } = await run(
+          ADDING({ foo: "^1" }),
+          undefined,
+          undefined,
+          EVIL,
+          {},
+        );
+
+        expect(lookups).toEqual([]);
+      });
+
+      test("marks a package as not checked when the change set another registry", async () => {
+        const { result } = await run(
+          ADDING({ foo: "^1" }),
+          undefined,
+          undefined,
+          EVIL,
+          {},
+        );
+
+        expect(result.entries[0]?.outcome).toEqual({
+          kind: "not_sent",
+          reason: "registry_changed",
+        });
+      });
+
+      test("marks a package as not checked when the change removed another registry", async () => {
+        const { result, lookups } = await run(
+          ADDING({ foo: "^1" }),
+          undefined,
+          undefined,
+          {},
+          PRIVATE,
+        );
+
+        expect([lookups, result.entries[0]?.outcome]).toEqual([
+          [],
+          { kind: "not_sent", reason: "registry_changed" },
+        ]);
+      });
+
+      test("keeps another registry as it was when the start commit already used it", async () => {
+        const { result } = await run(
+          ADDING({ foo: "^1" }),
+          undefined,
+          undefined,
+          PRIVATE,
+          PRIVATE,
+        );
+
+        expect(result.entries[0]?.outcome).toEqual({
+          kind: "not_sent",
+          reason: "other_registry",
+        });
+      });
+
+      test("sends nothing when the configuration at the start commit cannot be read", async () => {
+        const { result, lookups } = await run(
+          ADDING({ foo: "^1" }),
+          undefined,
+          undefined,
+          {},
+          { "bunfig.toml": "[[[bad" },
+        );
+
+        expect([lookups, result.entries[0]?.outcome]).toEqual([
+          [],
+          { kind: "not_sent", reason: "config_unreadable" },
+        ]);
+      });
+
+      test("looks up a package of a scope that neither configuration maps", async () => {
+        const { lookups } = await run(
+          ADDING({ foo: "^1" }),
+          undefined,
+          undefined,
+          { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+          { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+        );
+
+        expect(lookups).toEqual([{ name: "foo", range: "^1" }]);
+      });
     });
 
     test("does not count a package that was held back against the lookup cap", async () => {

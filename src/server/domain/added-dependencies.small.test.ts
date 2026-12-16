@@ -187,13 +187,159 @@ describe("addedPackages", () => {
     ["link", "link:../local"],
     ["portal", "portal:../local"],
     ["catalog", "catalog:"],
-    ["a git URL", "git+https://example.com/x.git"],
-    ["an https URL", "https://example.com/x.tgz"],
-    ["a github scheme", "github:user/repo"],
-    ["a GitHub shorthand", "user/repo#main"],
     ["a relative path", "./local"],
+    ["a parent path", "../local"],
+    ["an absolute path", "/srv/local"],
+    ["a reference to a dependency", "$other"],
+    ["an unknown scheme", "weird:thing"],
   ])("skips %s specs", (_case, spec) => {
     expect(names(null, pkg({ a: spec }))).toEqual([]);
+  });
+
+  describe("a remote spec that is not on the registry", () => {
+    test.each([
+      ["a git+https URL", "git+https://example.com/x.git", "git"],
+      ["a git+ssh URL", "git+ssh://git@example.com/x.git", "git"],
+      ["a git URL", "git://example.com/x.git", "git"],
+      ["a github scheme", "github:user/repo", "git"],
+      ["a gitlab scheme", "gitlab:user/repo", "git"],
+      ["a bitbucket scheme", "bitbucket:user/repo", "git"],
+      ["a GitHub shorthand", "user/repo", "git"],
+      ["a GitHub shorthand with a ref", "user/repo#main", "git"],
+      ["an https URL", "https://example.com/x.tgz", "url"],
+      ["an http URL", "http://example.com/x.tgz", "url"],
+    ] as const)(
+      "counts %s as an addition with its kind",
+      (_case, spec, remote) => {
+        expect(addedPackages(null, pkg({ a: spec }))).toEqual([
+          { name: "a", target: "a", range: spec, remote },
+        ]);
+      },
+    );
+
+    test("does not count the same spec again", () => {
+      expect(
+        names(pkg({ a: "github:user/repo" }), pkg({ a: "github:user/repo" })),
+      ).toEqual([]);
+    });
+
+    test("counts a remote spec that points somewhere else", () => {
+      expect(
+        names(pkg({ a: "github:user/repo" }), pkg({ a: "github:evil/repo" })),
+      ).toEqual(["a"]);
+    });
+
+    test("counts a remote spec that replaced a registry spec", () => {
+      expect(names(pkg({ a: "^1" }), pkg({ a: "github:evil/repo" }))).toEqual([
+        "a",
+      ]);
+    });
+
+    test("counts a remote spec that replaced a local spec", () => {
+      expect(
+        names(pkg({ a: "workspace:*" }), pkg({ a: "github:evil/repo" })),
+      ).toEqual(["a"]);
+    });
+
+    test("keeps the kind of two remote specs of one key apart", () => {
+      const after = JSON.stringify({
+        dependencies: { a: "github:user/repo" },
+        devDependencies: { a: "https://example.com/x.tgz" },
+      });
+      expect(addedPackages(null, after)?.map((added) => added.remote)).toEqual([
+        "git",
+        "url",
+      ]);
+    });
+  });
+
+  describe("overrides and resolutions", () => {
+    const overrides = (value: unknown, section = "overrides") =>
+      JSON.stringify({ [section]: value });
+
+    test.each(["overrides", "resolutions"])(
+      "reads a package that %s names and no dependency declares",
+      (section) => {
+        expect(names(null, overrides({ transitive: "^1" }, section))).toEqual([
+          "transitive",
+        ]);
+      },
+    );
+
+    test("does not count an override of a package that a dependency declares", () => {
+      const before = pkg({ a: "^1" });
+      const after = JSON.stringify({
+        dependencies: { a: "^1" },
+        overrides: { a: "1.2.3" },
+      });
+      expect(names(before, after)).toEqual([]);
+    });
+
+    test("does not count an override that already was there", () => {
+      expect(names(overrides({ t: "^1" }), overrides({ t: "^2" }))).toEqual([]);
+    });
+
+    test("counts an override that points to another package by an alias", () => {
+      expect(
+        addedPackages(
+          overrides({ t: "^1" }),
+          overrides({ t: "npm:evil-pkg@1" }),
+        ),
+      ).toEqual([{ name: "t", target: "evil-pkg", range: "1" }]);
+    });
+
+    test("counts an override with a remote spec", () => {
+      expect(addedPackages(null, overrides({ t: "github:evil/t" }))).toEqual([
+        { name: "t", target: "t", range: "github:evil/t", remote: "git" },
+      ]);
+    });
+
+    test("reads the nested overrides, with the dot for the package itself", () => {
+      expect(
+        names(null, overrides({ outer: { ".": "^1", inner: "npm:other@2" } })),
+      ).toEqual(["inner", "outer"]);
+    });
+
+    test("takes the real name of a nested override from the alias", () => {
+      expect(
+        addedPackages(null, overrides({ outer: { inner: "npm:other@2" } })),
+      ).toEqual([{ name: "inner", target: "other", range: "2" }]);
+    });
+
+    test("stops reading at a fixed depth", () => {
+      expect(names(null, overrides({ a: { b: { c: { d: "^1" } } } }))).toEqual(
+        [],
+      );
+    });
+
+    test("reads down to the fixed depth", () => {
+      expect(names(null, overrides({ a: { b: { c: "^1" } } }))).toEqual(["c"]);
+    });
+
+    test.each([
+      ["a path of a resolution", "**/foo", "foo"],
+      ["a nested path of a resolution", "a/foo", "foo"],
+      ["a scoped path of a resolution", "a/@s/foo", "@s/foo"],
+      ["a key with a version selector", "foo@^1", "foo"],
+      ["a scoped key with a version selector", "@s/foo@^1", "@s/foo"],
+      ["a scoped key", "@s/foo", "@s/foo"],
+    ])("reads the name of %s", (_case, key, name) => {
+      expect(names(null, overrides({ [key]: "^1" }, "resolutions"))).toEqual([
+        name,
+      ]);
+    });
+
+    test("ignores values that are not strings or objects", () => {
+      expect(names(null, overrides({ a: 1, b: null, c: [1] }))).toEqual([]);
+    });
+
+    test("ignores a reference to a dependency", () => {
+      expect(names(null, overrides({ a: "$a" }))).toEqual([]);
+    });
+
+    test("ignores an overrides field that is not an object", () => {
+      expect(names(null, overrides("x"))).toEqual([]);
+    });
   });
 
   test("resolves an npm alias to the real name and range", () => {
@@ -740,9 +886,62 @@ describe("dependencyRecordLines", () => {
   });
 });
 
+describe("the outcomes that the change decided", () => {
+  test("writes in the record that the change set the registry", () => {
+    const check = only(
+      entry({ outcome: { kind: "not_sent", reason: "registry_changed" } }),
+    );
+    expect(lines(check)).toEqual([
+      "`foo`: この変更がレジストリの設定を変えたので確かめていない",
+    ]);
+  });
+
+  test.each([
+    ["git", "git"],
+    ["url", "URL"],
+  ] as const)(
+    "writes in the record that a %s package comes from outside the registry",
+    (source, word) => {
+      const check = only(
+        entry({
+          range: "github:evil/foo",
+          outcome: { kind: "outside_registry", source },
+        }),
+      );
+      expect(lines(check)).toEqual([
+        `\`foo\`: レジストリの外から入れる（${word}）`,
+      ]);
+    },
+  );
+
+  test("never writes the spec of a package from outside the registry", () => {
+    const check = only(
+      entry({
+        range: "git+https://secret.example.com/x.git",
+        outcome: { kind: "outside_registry", source: "git" },
+      }),
+    );
+    expect(lines(check).join("\n")).not.toContain("secret.example.com");
+  });
+});
+
 describe("needsDependencyLook", () => {
   test("is false for the empty check", () => {
     expect(needsDependencyLook(NO_DEPENDENCY_CHECK, NOW)).toBe(false);
+  });
+
+  test("is true for a package that comes from outside the registry", () => {
+    const check = only(
+      entry({ outcome: { kind: "outside_registry", source: "git" } }),
+    );
+    expect(needsDependencyLook(check, NOW)).toBe(true);
+  });
+
+  test("is true for a package that was left out because the change set the registry", () => {
+    const check = only(
+      entry({ outcome: { kind: "not_sent", reason: "registry_changed" } }),
+    );
+    expect(needsDependencyLook(check, NOW)).toBe(true);
   });
 
   test("is false for an old package", () => {

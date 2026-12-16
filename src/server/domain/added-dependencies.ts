@@ -37,20 +37,38 @@ export type DependencyOutcome =
   | { readonly kind: "not_looked_up" }
   | {
       readonly kind: "not_sent";
-      /** 送らなかったわけ。別のレジストリを使う設定か、設定のファイルを読めなかった。 */
-      readonly reason: "other_registry" | "config_unreadable";
+      /**
+       * 送らなかったわけ。
+       *
+       * - `other_registry`: 着手のコミットの時点から、別のレジストリを使う設定だった
+       * - `registry_changed`: この変更が、レジストリの設定を変えたので、別のレジストリかもしれない
+       * - `config_unreadable`: 設定のファイルを読めなかった
+       */
+      readonly reason:
+        "other_registry" | "registry_changed" | "config_unreadable";
+    }
+  | {
+      /** レジストリの外から入れる依存。問い合わせない。 */
+      readonly kind: "outside_registry";
+      readonly source: RemoteSource;
     };
 
+/** レジストリの外から入れる依存の入れ元。`git` は git の URL と、GitHub などの短い書き方、`url` は `http(s):` の tarball。 */
+type RemoteSource = "git" | "url";
+
 /**
- * `package.json` に足した、レジストリのパッケージ1つ。
+ * `package.json` に足した、パッケージ1つ。
  *
  * `name` は `package.json` に書いてあるキー、`target` は問い合わせる名前、`range` は問い合わせる範囲である。
  * `npm:` の別名(`"alias": "npm:real@^1"`)では、`target` が実在の名前になる。
+ * `remote` があるのは、レジストリの外から入れる依存で、そのとき `range` は指定の文そのものである。
+ * リポジトリが書いた文なので、問い合わせにも、記録にも出さず、同じ指定かを比べるためだけに持つ。
  */
 export type AddedPackage = {
   readonly name: string;
   readonly target: string;
   readonly range: string;
+  readonly remote?: RemoteSource;
 };
 
 /** 確かめた、足した依存1つ。同じ依存を足したファイルのパスを、すべて持つ。 */
@@ -142,7 +160,37 @@ function entriesOf(value: unknown): [string, unknown][] | undefined {
 
 type Spec = { readonly name: string; readonly spec: string };
 
-// `package.json` の文から、依存の節の「名前と指定」をすべて読む。読めなければ undefined。
+// 版を固定する、上書きの節。`overrides`(npm)と `resolutions`(yarn)。
+const OVERRIDE_SECTIONS: readonly string[] = ["overrides", "resolutions"];
+
+// 入れ子の上書きを読む深さ。キーの段の数である(`{ a: { b: { c: "1" } } }` の `c` まで)。
+const MAX_OVERRIDE_DEPTH = 3;
+
+// 上書きのキーから、パッケージの名前を取る。`foo@^1` の版の選び方と、`**/foo` や `a/foo` の道筋は、除く。スコープつきの名前は、そのまま残す。
+function overrideKeyName(key: string): string {
+  const at = key.lastIndexOf("@");
+  // 最後の `/` より後ろの `@` だけが、版の選び方の始まり。スコープの `@` は、その前にある。
+  const bare = at > 0 && at > key.lastIndexOf("/") ? key.slice(0, at) : key;
+  return /(@[^/]+\/[^/]+|[^/]+)$/.exec(bare)?.[1] ?? bare;
+}
+
+// 上書きの節の値から、「名前と指定」を読む。入れ子の中の、`.` は、外のキーのパッケージ自身を指す。
+function overrideSpecs(
+  value: unknown,
+  parent: string | undefined,
+  depth: number,
+): readonly Spec[] {
+  return (entriesOf(value) ?? []).flatMap(([key, child]): readonly Spec[] => {
+    const name =
+      key === "." && parent !== undefined ? parent : overrideKeyName(key);
+    if (typeof child === "string") return [{ name, spec: child }];
+    return depth + 1 < MAX_OVERRIDE_DEPTH
+      ? overrideSpecs(child, name, depth + 1)
+      : [];
+  });
+}
+
+// `package.json` の文から、依存の節と上書きの節の「名前と指定」をすべて読む。読めなければ undefined。
 // 同じ名前が複数の節にあっても、すべて返す。別の節に書いた別名の先も、確かめるため。
 function readSpecs(text: string): readonly Spec[] | undefined {
   let parsed: unknown;
@@ -153,25 +201,40 @@ function readSpecs(text: string): readonly Spec[] | undefined {
   }
   const top = entriesOf(parsed);
   if (top === undefined) return undefined;
-  return top
+  const declared = top
     .filter(([key]) => SECTIONS.includes(key))
     .flatMap(([, value]) => entriesOf(value) ?? [])
     .flatMap(([name, spec]) =>
       // 文字列でない指定は、npm も読めない。
       typeof spec === "string" ? [{ name, spec }] : [],
     );
+  const overridden = top
+    .filter(([key]) => OVERRIDE_SECTIONS.includes(key))
+    .flatMap(([, value]) => overrideSpecs(value, undefined, 0));
+  return [...declared, ...overridden];
 }
 
 // `npm:` の別名の接頭辞。npm は大文字と小文字を区別しない。
 const NPM_ALIAS = /^npm:/i;
 
-// レジストリのパッケージを指さない指定か。`workspace:` `file:` `link:` `portal:` `catalog:` `git+...:` `https:` などのスキームと、GitHub の短い書き方(`user/repo`)と、パスは、レジストリを引かない。
-function isNonRegistrySpec(spec: string): boolean {
-  return !NPM_ALIAS.test(spec) && /[:/]/.test(spec);
+// git から入れる指定の始まり。`git+https:` などの `git+` つきの URL、`git:`、`ssh:`、GitHub などの短い書き方のスキーム。
+const GIT_SCHEME =
+  /^(?:git\+[a-z]+:|git:|ssh:|github:|gitlab:|bitbucket:|gist:)/i;
+
+// GitHub の短い書き方(`user/repo`、`user/repo#ref`)。`./` や `../` で始まるパスと、段の多いパスは、含まない。
+const GIT_SHORTHAND = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]+(?:#.*)?$/;
+
+// レジストリの外から入れる指定なら、その入れ元。
+function remoteSourceOf(spec: string): RemoteSource | undefined {
+  const text = spec.trim();
+  if (GIT_SCHEME.test(text) || GIT_SHORTHAND.test(text)) return "git";
+  return /^https?:/i.test(text) ? "url" : undefined;
 }
 
-// 指定から、問い合わせる名前と範囲を決める。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
-function targetOf(name: string, spec: string): AddedPackage {
+// 指定を読む。足したことにしない指定(手元のパス、ワークスペース、`catalog:`、別の依存への参照)は undefined。
+// `remote` のない結果は、レジストリのパッケージで、問い合わせる名前と範囲を持つ。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
+// `remote` のある結果は、レジストリの外から入れる依存で、`range` は指定の文そのもの。
+function readSpec(name: string, spec: string): AddedPackage | undefined {
   if (NPM_ALIAS.test(spec)) {
     const body = spec.slice("npm:".length);
     // 名前の先頭の `@`(スコープ)は、範囲の区切りではない。
@@ -180,19 +243,29 @@ function targetOf(name: string, spec: string): AddedPackage {
       ? { name, target: body.slice(0, at), range: body.slice(at + 1) || "*" }
       : { name, target: body, range: "*" };
   }
+  const remote = remoteSourceOf(spec);
+  if (remote !== undefined) return { name, target: name, range: spec, remote };
+  // `workspace:` `file:` `link:` `portal:` `catalog:` とそのほかのスキーム、パス、`$name` の参照は、レジストリを引かず、外からも入れない。
+  if (/[:/]/.test(spec) || spec.startsWith("$")) return undefined;
   return { name, target: name, range: spec.trim() === "" ? "*" : spec };
 }
 
 /**
  * 前と後の `package.json` の文から、足した依存を決める。
  *
- * 足した依存とは、後の依存のうち、前のどの節にも同じ実在の名前がない、レジストリのパッケージである。
+ * 読む節は、依存の4つの節と、上書きの2つの節(`overrides`、`resolutions`)である。
+ * 上書きの入れ子は、`MAX_OVERRIDE_DEPTH` 段まで読み、文字列の指定だけを取る。キーの `foo@^1` や、道筋の `a/foo` は、パッケージの名前(`foo`)にする。
+ * 足した依存とは、後の指定のうち、前のどの節にも同じ実在の名前がない、レジストリのパッケージである。
  * 実在の名前は、`npm:` の別名なら別名の先、それ以外はキーの名前である。
  * 同じキーの指定を、別のパッケージを指すように書き換えたものは、足したことにする(`"a": "^1"` から `"a": "npm:b@1"`)。
  * 同じパッケージの範囲の変更は、足したことにしない。
  * 前が読めないか、ないときは、前に依存がなかったものとする。
- * レジストリを引かない指定(`workspace:` `file:` `link:` `catalog:`、URL、GitHub の短い書き方)は、除く。
  * 前が引かない指定で、後が引く指定のものは、足したことになる。
+ *
+ * レジストリの外から入れる指定(git の URL、`github:` などのスキーム、GitHub の短い書き方、`http(s):` の URL)は、`remote` を持つ足した依存になる。
+ * 前に同じキーで、同じ指定がなければ、足したことにする。指定が変わっても、足したことにする。
+ * 手元のもの(`workspace:` `file:` `link:` `portal:`、パス)と、`catalog:` と、`$name` の参照は、除く。
+ * `catalog` の定義、`pnpm.overrides`、`bundleDependencies` は、読まない。
  *
  * @param before 前の文。ファイルがなかったときは null。
  * @param after 後の文。
@@ -205,21 +278,35 @@ export function addedPackages(
   const next = readSpecs(after);
   if (next === undefined) return undefined;
   const previous = (before === null ? undefined : readSpecs(before)) ?? [];
-  const known = new Set(
-    previous
-      .filter(({ spec }) => !isNonRegistrySpec(spec))
-      .map(({ name, spec }) => targetOf(name, spec).target),
+  const earlier = previous.flatMap(({ name, spec }) => {
+    const found = readSpec(name, spec);
+    return found === undefined ? [] : [found];
+  });
+  const knownTargets = new Set(
+    earlier.filter(({ remote }) => remote === undefined).map((p) => p.target),
+  );
+  const knownRemotes = new Set(
+    earlier.filter(({ remote }) => remote !== undefined).map(remoteKey),
   );
   const added = new Map<string, AddedPackage>();
   for (const { name, spec } of next) {
-    if (isNonRegistrySpec(spec)) continue;
-    const found = targetOf(name, spec);
+    const found = readSpec(name, spec);
+    if (found === undefined) continue;
+    const known =
+      found.remote === undefined
+        ? knownTargets.has(found.target)
+        : knownRemotes.has(remoteKey(found));
     const key = `${found.name}\0${found.target}\0${found.range}`;
-    if (!known.has(found.target) && !added.has(key)) added.set(key, found);
+    if (!known && !added.has(key)) added.set(key, found);
   }
   return [...added]
     .toSorted(([a], [b]) => (a < b ? -1 : 1))
     .map(([, found]) => found);
+}
+
+// レジストリの外から入れる指定を、同じ指定かを比べる鍵にする。
+function remoteKey(found: AddedPackage): string {
+  return `${found.name}\0${found.range}`;
 }
 
 // 時刻の差を、切り捨てた日数にする。時計のずれで負になるときは 0。
@@ -249,6 +336,13 @@ const MAX_PATHS_PER_LINE = 3;
 const HIDDEN_PATH = "表示できないパス";
 const HIDDEN_VERSION = "表示できない版";
 
+// 送らなかったわけごとの文。
+const NOT_SENT_TEXTS = {
+  other_registry: "別のレジストリを使う設定なので確かめていない",
+  registry_changed: "この変更がレジストリの設定を変えたので確かめていない",
+  config_unreadable: "レジストリの設定を読めなかったので確かめていない",
+} as const;
+
 // 確かめの結果を、行の後半の文にする。
 function outcomeText(outcome: DependencyOutcome, now: Date): string {
   switch (outcome.kind) {
@@ -269,9 +363,10 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
     case "not_looked_up":
       return "確かめていない（確かめる数の上限を超えた）";
     case "not_sent":
-      return outcome.reason === "other_registry"
-        ? "別のレジストリを使う設定なので確かめていない"
-        : "レジストリの設定を読めなかったので確かめていない";
+      return NOT_SENT_TEXTS[outcome.reason];
+    case "outside_registry":
+      // 指定の文は、リポジトリが書いた文なので、書かない。入れ元の種類だけを書く。
+      return `レジストリの外から入れる（${outcome.source === "git" ? "git" : "URL"}）`;
   }
 }
 
@@ -402,7 +497,8 @@ function fitLines(
  * 次のどれかがあれば、見たほうがよい。
  * - レジストリにない依存
  * - 名前が npm の決まりに合わない依存
- * - 確かめられなかった依存と、確かめていない依存と、読めなかった `package.json`
+ * - 確かめられなかった依存と、確かめていない依存(この変更がレジストリの設定を変えたために、送らなかったものを含む)と、読めなかった `package.json`
+ * - レジストリの外から入れる依存(git、URL)
  * - 衝突の解消の実行が、前の節を確かめ直さずに書き換えたこと
  * - 最初の公開から `YOUNG_PACKAGE_DAYS` 日に満たない依存
  *

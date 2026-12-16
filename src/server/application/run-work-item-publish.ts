@@ -936,7 +936,7 @@ function gateReviewLines(context: RunContext): string[] {
  * 確かめ全体には期限があり、実行を止める合図(一時停止と中止)でも打ち切る。止める合図が出ていれば、確かめた後に `RunStopped` を投げる。
  *
  * @param context 検証を通った実行。
- * @param head 検証したコミット。リポジトリのレジストリの設定を、このコミットの時点から読む。
+ * @param head 検証したコミット。リポジトリのレジストリの設定を、このコミットと、着手のコミット(`RunContext.configSha`)の2つの時点から読む。
  * @param counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。
  * @returns 足した依存の確かめの結果。
@@ -957,6 +957,7 @@ export async function readAddedDependencies(
   const result = await checkAddedDependencies(
     {
       git: deps.git,
+      trustedSha: context.configSha,
       registry: deps.packageRegistry,
       parseToml: deps.parseToml,
       logError: deps.logError,
