@@ -306,9 +306,10 @@ describe("findUnreadReplies", () => {
     id: string,
     disposition: "counted" | "ignored",
     reviewId: string | null,
+    reason = "no_write_access",
   ) {
     db.run(
-      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_is_viewer, created_at, seen_at) VALUES (${id}, 'PR_1', 'comment-0', ${disposition}, ${disposition === "ignored" ? "no_write_access" : null}, ${reviewId}, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_is_viewer, created_at, seen_at) VALUES (${id}, 'PR_1', 'comment-0', ${disposition}, ${disposition === "ignored" ? reason : null}, ${reviewId}, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
     );
   }
 
@@ -361,6 +362,22 @@ describe("findUnreadReplies", () => {
   test("does not return a reply that the factory judged not to count", () => {
     seed();
     recorded("reply-1", "ignored", null);
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(new Set());
+  });
+
+  test("returns a reply that was left out because more than the limit arrived at once", () => {
+    seed();
+    recorded("reply-1", "ignored", null, "over_limit");
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(
+      new Set(["reply-1"]),
+    );
+  });
+
+  test("does not return a reply that was left out for another reason", () => {
+    seed();
+    recorded("reply-1", "ignored", null, "not_user");
 
     expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(new Set());
   });

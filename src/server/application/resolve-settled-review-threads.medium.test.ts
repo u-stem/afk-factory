@@ -935,6 +935,32 @@ describe("a reply that the re-review did not read", () => {
     expect(events).toContain("resolve THREAD_comment-0");
   });
 
+  test("is not resolved when the reply was left out because more than the limit arrived at once", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    db.run(
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_is_viewer, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-0', 'ignored', 'over_limit', NULL, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
+    );
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("records the unread reply when the reply was left out because more than the limit arrived at once", async () => {
+    const { run } = setUp({ threads: WITH_REPLY });
+    seed();
+    db.run(
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_is_viewer, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-0', 'ignored', 'over_limit', NULL, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
+    );
+
+    await run().next;
+
+    expect(records()).toEqual([
+      [0, "failed", "unread_reply", 0, START.getTime()],
+    ]);
+  });
+
   test("is not waited for when the reply is counted but not tied to a review yet", async () => {
     const { run, events } = setUp({ threads: WITH_REPLY });
     seed();

@@ -40,6 +40,8 @@ const POSTED = "posted";
 const FAILED = "failed";
 // 返信の記録の扱い。値は domain が決める。
 const IGNORED = "ignored";
+// 数えなかった理由のうち、数えてよい返信を、上限のために渡さなかったもの(`ReplyIgnoreReason`)。
+const OVER_LIMIT = "over_limit";
 
 type ResolveRow = typeof pullRequestReviewThreadResolves.$inferSelect;
 
@@ -284,6 +286,7 @@ export function createSqliteReviewThreadResolveStore(
           .select({
             id: pullRequestReviewReplies.githubNodeId,
             disposition: pullRequestReviewReplies.disposition,
+            reason: pullRequestReviewReplies.reason,
             tiedAt: pullRequestReviews.createdAt,
           })
           .from(pullRequestReviewReplies)
@@ -295,7 +298,7 @@ export function createSqliteReviewThreadResolveStore(
           .all()
           .filter(
             (row) =>
-              row.disposition === IGNORED ||
+              (row.disposition === IGNORED && row.reason !== OVER_LIMIT) ||
               (row.tiedAt !== null &&
                 judged !== undefined &&
                 row.tiedAt.getTime() <= judged.createdAt.getTime()),
