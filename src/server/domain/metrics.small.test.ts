@@ -28,6 +28,7 @@ const EMPTY: MetricsInput = {
   reviews: [],
   handedOffFindings: [],
   prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+  modelCalls: { launches: 0, launchesWithRecords: 0, models: [] },
 };
 
 function merged(
@@ -1343,12 +1344,13 @@ describe("computeMetrics of the reviews by the size of the change", () => {
 });
 
 describe("toSeriesMetrics", () => {
-  test("drops the breakdown by the change and the pre-PR reviews and keeps the other numbers", () => {
+  test("drops the breakdown by the change, the pre-PR reviews and the model calls and keeps the other numbers", () => {
     const metrics = computeMetrics(EMPTY);
 
     expect(Object.keys(toSeriesMetrics(metrics))).toEqual(
       Object.keys(metrics).filter(
-        (key) => key !== "byChange" && key !== "prePrReviews",
+        (key) =>
+          key !== "byChange" && key !== "prePrReviews" && key !== "modelCalls",
       ),
     );
   });

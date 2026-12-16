@@ -45,6 +45,7 @@ import { isCloseReason, isRunResult } from "@/server/domain/run";
 import { parseStoredChangeSummary } from "@/server/infrastructure/change-summary";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  EXCEPT_SETUP,
   IMPLEMENTATION_ONLY,
   REVIEW_ONLY,
   within,
@@ -59,6 +60,8 @@ import {
   pullRequestReviews,
   requirementsRedos,
   reviewFindingHandoffs,
+  runApiCalls,
+  runLaunches,
   runs,
   workItems,
   workItemStatusChanges,
@@ -698,6 +701,66 @@ function readPrePrPairs(
   });
 }
 
+// 期間の中に始めた起動の数と、そのうち記録を持つ起動の数と、モデル名ごとの記録の合計。
+// 起動を始めた時刻(`system/init` を受けた時刻。ファクトリーの時計)で期間に入れる。送り手が書いた時刻は使わない。
+// 起動の記録と、記録の結びは、鍵と実行が同じであること。起動の記録を持たない記録は数えない。
+// 初期設定の項目は、ほかの数字と同じく数えない。実装、レビュー、調査、監査の起動は、どれも数える。
+// 数える記録の種類は、`request` と `error` だけである。ほかの種類の行は、読み戻せないものとして数えない。
+// 行は、SQL で集計して受け取る。
+function readModelCalls(
+  db: AppDatabase,
+  period: MetricsPeriod,
+): MetricsInput["modelCalls"] {
+  const inPeriod = and(within(runLaunches.initializedAt, period), EXCEPT_SETUP);
+  const hasRecords = sql`exists (select 1 from ${runApiCalls} where ${runApiCalls.launchKey} = ${runLaunches.telemetryKey} and ${runApiCalls.runId} = ${runLaunches.runId} and ${runApiCalls.kind} in ('request', 'error'))`;
+  // 集計は常に1行を返す。型の上で行がないことを考えずに済むよう、合計する。
+  const launchCounts = db
+    .select({
+      launches: count(),
+      withRecords: sql<number>`count(case when ${hasRecords} then 1 end)`,
+    })
+    .from(runLaunches)
+    .innerJoin(runs, eq(runs.id, runLaunches.runId))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(inPeriod)
+    .all()
+    .reduce(
+      (total, row) => ({
+        launches: total.launches + row.launches,
+        withRecords: total.withRecords + row.withRecords,
+      }),
+      { launches: 0, withRecords: 0 },
+    );
+  const models = db
+    .select({
+      model: runApiCalls.model,
+      requests: sql<number>`count(case when ${runApiCalls.kind} = 'request' then 1 end)`,
+      failures: sql<number>`count(case when ${runApiCalls.kind} = 'error' then 1 end)`,
+      costUsdMicros: sql<
+        number | null
+      >`sum(case when ${runApiCalls.kind} = 'request' then ${runApiCalls.costUsdMicros} end)`,
+    })
+    .from(runApiCalls)
+    .innerJoin(
+      runLaunches,
+      and(
+        eq(runApiCalls.launchKey, runLaunches.telemetryKey),
+        // 単項の `+` は、この項に索引を使わせない。実行ごとの索引で引くと、起動ごとに実行の全記録を読むため、起動の鍵の索引で引かせる。
+        sql`+${runApiCalls.runId} = ${runLaunches.runId}`,
+      ),
+    )
+    .innerJoin(runs, eq(runs.id, runLaunches.runId))
+    .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+    .where(and(inPeriod, inArray(runApiCalls.kind, ["request", "error"])))
+    .groupBy(runApiCalls.model)
+    .all();
+  return {
+    launches: launchCounts.launches,
+    launchesWithRecords: launchCounts.withRecords,
+    models,
+  };
+}
+
 /**
  * SQLite から期間の数字の計算に使うものを読む `MetricsSource` を作る。
  *
@@ -758,6 +821,11 @@ export function createSqliteMetricsSource(db: AppDatabase): MetricsSource {
                 ),
                 pairs: readPrePrPairs(db, period),
               },
+        // 区切りごとの数字(`series`)は、モデルごとの呼び出しを使わないので、読まない。
+        modelCalls:
+          scope === "series"
+            ? { launches: 0, launchesWithRecords: 0, models: [] }
+            : readModelCalls(db, period),
       };
     },
   };

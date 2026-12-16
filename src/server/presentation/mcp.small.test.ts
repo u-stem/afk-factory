@@ -293,6 +293,7 @@ const METRICS: Metrics = {
     reviews: [],
     handedOffFindings: [],
     prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+    modelCalls: { launches: 0, launchesWithRecords: 0, models: [] },
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -302,7 +303,17 @@ const METRICS: Metrics = {
     reviews: [],
     handedOffFindings: [],
     prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+    modelCalls: { launches: 0, launchesWithRecords: 0, models: [] },
   }).prePrReviews,
+  modelCalls: {
+    launches: 5,
+    launchesWithRecords: 4,
+    models: [
+      { model: "claude-opus-4-8", requests: 12, failures: 1, costUsd: 3.5 },
+      { model: "claude-haiku-4-5", requests: 30, failures: 0, costUsd: null },
+      { model: null, requests: 2, failures: 0, costUsd: 0 },
+    ],
+  },
 };
 
 const SERIES_BUCKET = {
@@ -1023,6 +1034,7 @@ describe("tools/list", () => {
         "reviews",
         "byChange",
         "prePrReviews",
+        "modelCalls",
       ],
     ],
     ["get_metrics_series", ["by", "buckets"]],

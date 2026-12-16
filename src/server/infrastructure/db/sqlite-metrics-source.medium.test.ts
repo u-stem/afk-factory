@@ -20,7 +20,10 @@ import {
   pullRequestReviews,
   requirementsRedos,
   reviewFindingHandoffs,
+  runApiCalls,
+  runLaunches,
   runs,
+  workItems,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteMetricsSource } from "@/server/infrastructure/db/sqlite-metrics-source";
@@ -2252,34 +2255,310 @@ describe("the pre-PR reviews", () => {
   });
 });
 
-describe("the series scope", () => {
-  // 接続が準備した文を、すべて控える。
-  function sqlTexts<T>(run: () => T): {
-    readonly result: T;
-    readonly texts: string[];
-  } {
-    const texts: string[] = [];
-    const client = db.$client;
-    const prepare = client.prepare.bind(client);
-    const query = client.query.bind(client);
-    // oxlint-disable-next-line typescript/no-explicit-any -- 文を控えるために、接続の関数を差し替える
-    const patched: any = client;
-    patched.prepare = (text: string) => {
-      texts.push(text);
-      return prepare(text);
-    };
-    patched.query = (text: string) => {
-      texts.push(text);
-      return query(text);
-    };
-    try {
-      return { result: run(), texts };
-    } finally {
-      patched.prepare = prepare;
-      patched.query = query;
-    }
+// 接続が準備した文を、すべて控える。
+function sqlTexts<T>(run: () => T): {
+  readonly result: T;
+  readonly texts: string[];
+} {
+  const texts: string[] = [];
+  const client = db.$client;
+  const prepare = client.prepare.bind(client);
+  const query = client.query.bind(client);
+  // oxlint-disable-next-line typescript/no-explicit-any -- 文を控えるために、接続の関数を差し替える
+  const patched: any = client;
+  patched.prepare = (text: string) => {
+    texts.push(text);
+    return prepare(text);
+  };
+  patched.query = (text: string) => {
+    texts.push(text);
+    return query(text);
+  };
+  try {
+    return { result: run(), texts };
+  } finally {
+    patched.prepare = prepare;
+    patched.query = query;
+  }
+}
+
+// 文の `?` の数だけ、空の値を並べる。実行計画だけを読むので、値は何でもよい。
+function placeholdersOf(text: string): number[] {
+  return Array.from({ length: text.split("?").length - 1 }, () => 0);
+}
+
+describe("the model calls", () => {
+  let nextKey = 0;
+
+  // 起動の記録を足す。鍵を渡さなければ、新しい鍵にする。足した起動の鍵を返す。
+  function addLaunch(
+    runId: string,
+    initializedAt: Date,
+    telemetryKey: string | null = `key-${nextKey++}`,
+  ): string | null {
+    db.insert(runLaunches)
+      .values({
+        runId,
+        label: "implementation",
+        claudeCodeVersion: null,
+        initializedAt,
+        telemetryKey,
+      })
+      .run();
+    return telemetryKey;
   }
 
+  let sequence = 0;
+
+  // 記録の行を足す。時刻は、起動の時刻とは別にして、期間に入る基準が起動の時刻であることを確かめる。
+  function addCall(
+    runId: string,
+    launchKey: string | null,
+    call: {
+      readonly kind?: string;
+      readonly model?: string | null;
+      readonly costUsdMicros?: number | null;
+      readonly occurredAt?: Date;
+    } = {},
+  ) {
+    db.insert(runApiCalls)
+      .values({
+        runId,
+        launchKey: launchKey ?? "no-key",
+        sequence: sequence++,
+        kind: call.kind ?? "request",
+        occurredAt: call.occurredAt ?? OUTSIDE,
+        model: call.model === undefined ? "claude-opus" : call.model,
+        costUsdMicros: call.costUsdMicros ?? null,
+      })
+      .run();
+  }
+
+  beforeEach(() => {
+    nextKey = 0;
+    sequence = 0;
+    addItem("item-a");
+    addRun("run-1", "item-a", INSIDE);
+  });
+
+  function modelCalls(period: MetricsPeriod = PERIOD) {
+    return read(period).modelCalls;
+  }
+
+  test("is empty without launches", () => {
+    expect(modelCalls()).toEqual({
+      launches: 0,
+      launchesWithRecords: 0,
+      models: [],
+    });
+  });
+
+  test("counts a launch started in the period", () => {
+    addLaunch("run-1", INSIDE);
+
+    expect(modelCalls().launches).toBe(1);
+  });
+
+  test("does not count a launch started before the period", () => {
+    addLaunch("run-1", CREATED_AT);
+
+    expect(modelCalls().launches).toBe(0);
+  });
+
+  test("does not count a launch started after the period", () => {
+    addLaunch("run-1", OUTSIDE);
+
+    expect(modelCalls().launches).toBe(0);
+  });
+
+  test("counts a launch at the start of the period but not at its end", () => {
+    addLaunch("run-1", PERIOD.since ?? INSIDE);
+    addLaunch("run-1", PERIOD.until ?? INSIDE);
+
+    expect(modelCalls().launches).toBe(1);
+  });
+
+  test("counts a launch without a key", () => {
+    addLaunch("run-1", INSIDE, null);
+
+    expect(modelCalls().launches).toBe(1);
+  });
+
+  test("counts the launches that have records", () => {
+    const withRecords = addLaunch("run-1", INSIDE);
+    addLaunch("run-1", INSIDE);
+    addLaunch("run-1", INSIDE, null);
+    addCall("run-1", withRecords);
+    addCall("run-1", withRecords);
+
+    expect(modelCalls()).toMatchObject({
+      launches: 3,
+      launchesWithRecords: 1,
+    });
+  });
+
+  test("does not count a launch whose records belong to another run", () => {
+    addRun("run-2", "item-a", INSIDE);
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-2", key);
+
+    expect(modelCalls()).toMatchObject({ launches: 1, launchesWithRecords: 0 });
+  });
+
+  test("puts a call in the period of its launch, not of its own time", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { occurredAt: OUTSIDE });
+
+    expect(modelCalls().models.map((row) => row.requests)).toEqual([1]);
+  });
+
+  test("leaves out the calls of a launch outside the period", () => {
+    const key = addLaunch("run-1", OUTSIDE);
+    addCall("run-1", key, { occurredAt: INSIDE });
+
+    expect(modelCalls().models).toEqual([]);
+  });
+
+  test("leaves out the calls without a launch row", () => {
+    addCall("run-1", "unknown-key", { occurredAt: INSIDE });
+
+    expect(modelCalls().models).toEqual([]);
+  });
+
+  test("sums the requests, the failures and the cost by model", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: "a", costUsdMicros: 100 });
+    addCall("run-1", key, { model: "a", costUsdMicros: 250 });
+    addCall("run-1", key, { model: "a", kind: "error" });
+    addCall("run-1", key, { model: "b", costUsdMicros: 7 });
+
+    expect(modelCalls().models).toEqual([
+      { model: "a", requests: 2, failures: 1, costUsdMicros: 350 },
+      { model: "b", requests: 1, failures: 0, costUsdMicros: 7 },
+    ]);
+  });
+
+  test("sums the calls of the launches of different runs", () => {
+    addRun("run-2", "item-a", INSIDE);
+    addCall("run-1", addLaunch("run-1", INSIDE), { model: "a" });
+    addCall("run-2", addLaunch("run-2", INSIDE), { model: "a" });
+
+    expect(modelCalls().models.map((row) => row.requests)).toEqual([2]);
+  });
+
+  test("keeps the cost null when no request carried one", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE), { model: "a" });
+
+    expect(modelCalls().models.map((row) => row.costUsdMicros)).toEqual([null]);
+  });
+
+  test("keeps a zero cost as zero", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE), {
+      model: "a",
+      costUsdMicros: 0,
+    });
+
+    expect(modelCalls().models.map((row) => row.costUsdMicros)).toEqual([0]);
+  });
+
+  test("does not add the cost of a failure record", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: "a", kind: "error", costUsdMicros: 999 });
+    addCall("run-1", key, { model: "a", costUsdMicros: 5 });
+
+    expect(modelCalls().models.map((row) => row.costUsdMicros)).toEqual([5]);
+  });
+
+  test("groups the calls without a model name in one row", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: null });
+    addCall("run-1", key, { model: null, kind: "error" });
+
+    expect(modelCalls().models).toEqual([
+      { model: null, requests: 1, failures: 1, costUsdMicros: null },
+    ]);
+  });
+
+  test("leaves out a row of a kind that is not known", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE), {
+      model: "a",
+      kind: "other",
+    });
+
+    expect(modelCalls().models).toEqual([]);
+  });
+
+  test("does not count a launch whose only rows are of a kind that is not known", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE), {
+      model: "a",
+      kind: "other",
+    });
+
+    expect(modelCalls().launchesWithRecords).toBe(0);
+  });
+
+  test("leaves out the launches and the calls of an initial setup item", () => {
+    addItem("item-setup", "setup");
+    addRun("run-setup", "item-setup", INSIDE);
+    addCall("run-setup", addLaunch("run-setup", INSIDE), { model: "a" });
+
+    expect(modelCalls()).toEqual({
+      launches: 0,
+      launchesWithRecords: 0,
+      models: [],
+    });
+  });
+
+  test("counts the launches of a review and of an investigation", () => {
+    addItem("item-review", "review");
+    addRun("run-review", "item-review", INSIDE);
+    addItem("item-investigation", "investigation");
+    addRun("run-investigation", "item-investigation", INSIDE);
+    addCall("run-review", addLaunch("run-review", INSIDE));
+    addCall("run-investigation", addLaunch("run-investigation", INSIDE));
+
+    expect(modelCalls()).toMatchObject({ launches: 2, launchesWithRecords: 2 });
+  });
+
+  test("counts the launches of a deleted item", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE));
+    db.update(workItems)
+      .set({ deletedAt: INSIDE })
+      .where(eq(workItems.id, "item-a"))
+      .run();
+
+    expect(modelCalls()).toMatchObject({ launches: 1, launchesWithRecords: 1 });
+  });
+
+  test("reads with no end of the period", () => {
+    addCall("run-1", addLaunch("run-1", OUTSIDE));
+
+    expect(
+      modelCalls({ since: PERIOD.since, until: null }).models,
+    ).toHaveLength(1);
+  });
+
+  test("finds the calls of a launch by the index of the launch key", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE));
+    const { texts } = sqlTexts(() => read());
+    const plans = texts
+      .filter((text) => text.includes('group by "run_api_calls"."model"'))
+      .flatMap((text) =>
+        db.$client
+          .query(`explain query plan ${text}`)
+          .all(...placeholdersOf(text))
+          .map((row) => JSON.stringify(row)),
+      );
+
+    expect(
+      plans.some((line) =>
+        line.includes("run_api_calls_launch_sequence_unique"),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("the series scope", () => {
   beforeEach(() => {
     addItem("item-a");
     addRun("run-1", "item-a", INSIDE, {
@@ -2352,6 +2631,20 @@ describe("the series scope", () => {
 
   test("reads everything when the scope is left out", () => {
     expect(read().prePrReviews.records).toHaveLength(1);
+  });
+
+  test("reads nothing from the model calls", () => {
+    const { texts } = sqlTexts(() =>
+      createSqliteMetricsSource(db).read(PERIOD, "series"),
+    );
+
+    expect(texts.filter((text) => text.includes("run_api_calls"))).toEqual([]);
+  });
+
+  test("gives no model calls", () => {
+    expect(
+      createSqliteMetricsSource(db).read(PERIOD, "series").modelCalls,
+    ).toEqual({ launches: 0, launchesWithRecords: 0, models: [] });
   });
 
   test("leaves the change summary of a review unread", () => {

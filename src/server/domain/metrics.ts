@@ -254,11 +254,32 @@ type PrePrReviewInput = {
   readonly pairs: readonly PrePrReviewPair[];
 };
 
+/** 1つのモデル名ごとの、呼び出しの記録の合計。`model` が null の行は、モデル名を知らせなかった呼び出しである。 */
+export type ModelCallRow = {
+  readonly model: string | null;
+  /** 依頼の記録(`request`)の数。 */
+  readonly requests: number;
+  /** 失敗の記録(`error`)の数。 */
+  readonly failures: number;
+  /** 依頼の費用の合計(100万分の1米ドル)。費用を持つ依頼がなければ null。 */
+  readonly costUsdMicros: number | null;
+};
+
+/** モデルごとの呼び出しの計算に使う、記録から読んだもの。 */
+type ModelCallsInput = {
+  /** 期間の中に始めた(`system/init` を受けた)起動の数。 */
+  readonly launches: number;
+  /** `launches` のうち、記録を1件以上持つ起動の数。 */
+  readonly launchesWithRecords: number;
+  /** モデル名ごとの合計。順は問わない。 */
+  readonly models: readonly ModelCallRow[];
+};
+
 /**
  * 記録から、どこまで読むか。
  *
  * - `full`: 期間の数字のすべて
- * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。変更の要約と、PR 前のレビューは読まない
+ * - `series`: 区切りごとの数字(`SeriesMetrics`)が使う分だけ。変更の要約と、PR 前のレビューと、モデルごとの呼び出しは読まない
  */
 export type MetricsScope = "full" | "series";
 
@@ -279,6 +300,8 @@ export type MetricsInput = {
   readonly handedOffFindings: readonly HandedOffFinding[];
   /** PR 前のレビュー。 */
   readonly prePrReviews: PrePrReviewInput;
+  /** モデルごとの呼び出し。起動を始めた時刻で期間に入れる。 */
+  readonly modelCalls: ModelCallsInput;
 };
 
 /** 渡した指摘の、結果ごとの件数。 */
@@ -433,8 +456,30 @@ type PrePrReviewMetrics = {
   readonly agreement: PrePrReviewAgreement;
 };
 
-/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いたもの。 */
-export type SeriesMetrics = Omit<Metrics, "byChange" | "prePrReviews">;
+/** モデルごとの呼び出しの数字。 */
+type ModelCallMetrics = {
+  /** 期間の中に始めた起動の数。 */
+  readonly launches: number;
+  /** `launches` のうち、記録が届いた起動の数。記録は、欠けることがある。 */
+  readonly launchesWithRecords: number;
+  /**
+   * モデル名ごとの数。費用の高い順、同じなら依頼の多い順、同じなら名前の順で、名前のない行は最後。
+   * 実行の費用(`costUsdPerMerge` など)とは別の出どころで、足し合わせない。
+   */
+  readonly models: readonly {
+    readonly model: string | null;
+    readonly requests: number;
+    readonly failures: number;
+    /** 依頼の費用の合計(米ドル)。費用を持つ依頼がなければ null。 */
+    readonly costUsd: number | null;
+  }[];
+};
+
+/** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いたもの。 */
+export type SeriesMetrics = Omit<
+  Metrics,
+  "byChange" | "prePrReviews" | "modelCalls"
+>;
 
 /** 期間の数字。出せない数字は null。 */
 export type Metrics = {
@@ -474,6 +519,8 @@ export type Metrics = {
   readonly byChange: ChangeBreakdown;
   /** PR 前のレビューの数字。 */
   readonly prePrReviews: PrePrReviewMetrics;
+  /** モデルごとの呼び出しの数字。 */
+  readonly modelCalls: ModelCallMetrics;
 };
 
 function sum(values: readonly number[]): number {
@@ -828,7 +875,7 @@ function computePrePrReviewMetrics(
  * マージ1件あたりの費用と時間は、マージされた作業項目のすべての実行の合計を、マージの数で割る。
  * レビューの数字は、PR の数字とは別に、報告を残したレビューの実行だけで数える。指摘の割合の分母には、指摘について何も言えないレビューを入れない。
  * 渡した指摘のその後(`findingOutcomes`)は、渡した指摘の件数を分母にして使う。状態を言えない指摘も、件数に入れる。
- * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)は、ここでは数えない(`computeMetrics`)。
+ * 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)は、ここでは数えない(`computeMetrics`)。
  *
  * @param input 記録から読んだもの。`series` の範囲で読んだものでよい。
  * @returns 区切りごとの数字に入る数字。
@@ -895,13 +942,39 @@ export function computeSeriesMetrics(input: MetricsInput): SeriesMetrics {
   };
 }
 
+// 費用の高い順、同じなら依頼の多い順、同じなら名前の順に並べる。名前のない行は、最後に置く。
+// 費用を持たない行は、0 と同じに見る。名前は、送り手が書いた文字の並びなので、ロケールを使わず、文字の並びで比べる。
+function compareModelCalls(a: ModelCallRow, b: ModelCallRow): number {
+  if ((a.model === null) !== (b.model === null))
+    return a.model === null ? 1 : -1;
+  const cost = (b.costUsdMicros ?? 0) - (a.costUsdMicros ?? 0);
+  if (cost !== 0) return cost;
+  if (b.requests !== a.requests) return b.requests - a.requests;
+  if (a.model === b.model) return 0;
+  return (a.model ?? "") < (b.model ?? "") ? -1 : 1;
+}
+
+function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
+  return {
+    launches: input.launches,
+    launchesWithRecords: input.launchesWithRecords,
+    models: [...input.models].sort(compareModelCalls).map((row) => ({
+      model: row.model,
+      requests: row.requests,
+      failures: row.failures,
+      costUsd: row.costUsdMicros === null ? null : row.costUsdMicros / 1e6,
+    })),
+  };
+}
+
 /**
  * 期間の数字を計算する。
  *
- * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を足す。
+ * 区切りごとの数字に入る分(`computeSeriesMetrics`)に、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を足す。
  * 変更の要約の区分は、区分ごとに、上と同じ決まりで数える。要約のない PR とレビューは `unrecorded` に入れる。
  * PR 前のレビューの件数と費用と指摘は、PR のレビューと同じ数え方で、記録した時刻で期間に入れる。
  * PR を分ける区分は、PR の数字と同じ時刻と決まりで数える。PR 前と PR 後のレビューの突き合わせは、PR 後のレビューを始めた時刻で期間に入れる。
+ * モデルごとの呼び出しは、実行の費用の数字とは別の出どころなので、混ぜずに、並べ替えて米ドルにするだけである。
  *
  * @param input 記録から読んだもの。`full` の範囲で読んだもの。
  * @returns 期間の数字。
@@ -914,6 +987,7 @@ export function computeMetrics(input: MetricsInput): Metrics {
       input.prePrReviews,
       input.pullRequests,
     ),
+    modelCalls: computeModelCalls(input.modelCalls),
   };
 }
 
@@ -921,12 +995,13 @@ export function computeMetrics(input: MetricsInput): Metrics {
  * 期間の数字から、区切りごとの数字に入れる分だけを取り出す。
  *
  * @param metrics 期間の数字。
- * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いた数字。
+ * @returns 変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いた数字。
  */
 export function toSeriesMetrics(metrics: Metrics): SeriesMetrics {
   const {
     byChange: _byChange,
     prePrReviews: _prePrReviews,
+    modelCalls: _modelCalls,
     ...series
   } = metrics;
   return series;

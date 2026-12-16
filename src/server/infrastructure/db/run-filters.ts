@@ -1,4 +1,4 @@
-import { and, gte, inArray, lt, type SQL } from "drizzle-orm";
+import { and, gte, inArray, lt, notInArray, type SQL } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
 import type { MetricsPeriod } from "@/server/domain/metrics";
@@ -24,6 +24,11 @@ export const IMPLEMENTATION_ONLY = inArray(
 
 /** 作業項目が、レビューの流れの種別であるかの条件。`work_items` を結んだ問い合わせで使う。 */
 export const REVIEW_ONLY = inArray(workItems.kind, kindsOfFlow("review"));
+
+/** 作業項目が、初期設定の流れの種別でないかの条件。`work_items` を結んだ問い合わせで使う。 */
+export const EXCEPT_SETUP = notInArray(workItems.kind, [
+  ...kindsOfFlow("setup"),
+]);
 
 /**
  * 列の時刻が期間に入るかの条件。端のない側は条件にしない(`and` は undefined を除く)。

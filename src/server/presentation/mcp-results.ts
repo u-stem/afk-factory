@@ -401,6 +401,21 @@ const prePrReviewMetrics = z.object({
   }),
 });
 
+// モデルごとの呼び出し。数と費用と起動の数だけを返す。モデルの名前は、エージェントが送った値だが、英数字と記号の100文字までに絞って残したもので、文ではない(docs/guide/mcp.md の「返さないもの」)。
+// 実行の費用の数字(`costUsdPerMerge` など)とは別の出どころで、足し合わせない。
+const modelCallMetrics = z.object({
+  launches: count,
+  launchesWithRecords: count,
+  models: z.array(
+    z.object({
+      model: z.string().nullable(),
+      requests: count,
+      failures: count,
+      costUsd: z.number().nullable(),
+    }),
+  ),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -454,13 +469,19 @@ export const metrics = z.object({
   byChange: changeBreakdown,
   // PR 前のレビューの数字。区切りごとの数字には入らない(`seriesMetrics`)。
   prePrReviews: prePrReviewMetrics,
+  // モデルごとの呼び出し。区切りごとの数字には入らない(`seriesMetrics`)。
+  modelCalls: modelCallMetrics,
 });
 
-/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
-const seriesMetrics = metrics.omit({ byChange: true, prePrReviews: true });
+/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+const seriesMetrics = metrics.omit({
+  byChange: true,
+  prePrReviews: true,
+  modelCalls: true,
+});
 
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いた形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いた形である。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({

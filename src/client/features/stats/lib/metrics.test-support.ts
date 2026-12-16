@@ -126,6 +126,34 @@ export function prePrReviewMetrics(
   return { ...NO_PRE_PR_REVIEWS, ...overrides };
 }
 
+type ModelCalls = Metrics["modelCalls"];
+
+/** 起動も記録もない、モデルごとの呼び出しの見本。 */
+const NO_MODEL_CALLS: ModelCalls = {
+  launches: 0,
+  launchesWithRecords: 0,
+  models: [],
+};
+
+/** モデルごとの呼び出しの見本。3つのモデルと、名前のない行を持ち、記録が届いていない起動がある。 */
+const SOME_MODEL_CALLS: ModelCalls = {
+  launches: 39,
+  launchesWithRecords: 34,
+  models: [
+    { model: "claude-opus-4-8", requests: 120, failures: 3, costUsd: 18.4 },
+    { model: "claude-sonnet-4-6", requests: 310, failures: 0, costUsd: 6.25 },
+    { model: "claude-haiku-4-5", requests: 80, failures: 0, costUsd: null },
+    { model: null, requests: 2, failures: 0, costUsd: 0 },
+  ],
+};
+
+/** モデルごとの呼び出しの数字の見本。何も数えていない形から、決めたいものだけを替える。 */
+export function modelCallMetrics(
+  overrides: Partial<ModelCalls> = {},
+): ModelCalls {
+  return { ...NO_MODEL_CALLS, ...overrides };
+}
+
 /** 期間の数字の見本。 */
 export function metrics(overrides: Partial<Metrics> = {}): Metrics {
   return {
@@ -216,6 +244,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     },
     byChange: NO_BREAKDOWN,
     prePrReviews: NO_PRE_PR_REVIEWS,
+    modelCalls: SOME_MODEL_CALLS,
     ...overrides,
   };
 }
@@ -245,14 +274,20 @@ export function emptyMetrics(): Metrics {
     medianMsInReview: null,
     costUsdPerMerge: null,
     activeMsPerMerge: null,
+    modelCalls: NO_MODEL_CALLS,
   });
 }
 
-// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を持たない。
+// 区切りの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を持たない。
 function withoutBreakdown(
   full: Metrics,
 ): MetricsSeries["buckets"][number]["metrics"] {
-  const { byChange: _byChange, prePrReviews: _prePrReviews, ...series } = full;
+  const {
+    byChange: _byChange,
+    prePrReviews: _prePrReviews,
+    modelCalls: _modelCalls,
+    ...series
+  } = full;
   return series;
 }
 
