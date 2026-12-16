@@ -1,14 +1,31 @@
-import type { CommandSpec, ParsedArgs } from "@/cli/command";
+import { type CommandSpec, type ParsedArgs, stringOption } from "@/cli/command";
 import { readPeriod, SINCE_OPTION, UNTIL_OPTION } from "@/cli/commands/period";
 import { JSON_OPTION } from "@/cli/commands/shared";
 import { type Context, printJson, println } from "@/cli/context";
+import { usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { renderRepeatedFailures } from "@/cli/render/repeated-failures";
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {
-  const report = await context.api.getRepeatedFailures(readPeriod(args));
+  const claudeCodeVersion = stringOption(args, "claude-code-version");
+  const result = await context.api.getRepeatedFailures({
+    ...readPeriod(args),
+    claudeCodeVersion,
+  });
+  // 版の形は、記録するときと同じ決まりを、サーバーだけが持つ。形が違う版は、サーバーが断る。
+  if (result.kind === "invalid") {
+    throw usageError(
+      "--claude-code-version を読めません。",
+      "英数字と . + - だけを使い、40 文字以内で書いてください（例: 2.1.348）。",
+    );
+  }
+  const { report } = result;
   if (context.json) return printJson(context, report);
-  for (const line of renderRepeatedFailures(toSafe(report), context)) {
+  for (const line of renderRepeatedFailures(
+    toSafe(report),
+    context,
+    claudeCodeVersion,
+  )) {
     println(context, line);
   }
 }
@@ -21,6 +38,11 @@ export const failuresCommand: CommandSpec = {
   options: {
     since: SINCE_OPTION,
     until: UNTIL_OPTION,
+    "claude-code-version": {
+      type: "string",
+      value: "版",
+      description: "この版を使った失敗だけを数える（例: 2.1.348）",
+    },
     json: JSON_OPTION,
   },
   examples: [
@@ -28,6 +50,10 @@ export const failuresCommand: CommandSpec = {
     [
       "afkctl failures --since 2026-12-01 --until 2026-12-06",
       "期間を決めて見る。作業項目の ID は afkctl show に渡せる",
+    ],
+    [
+      "afkctl failures --claude-code-version 2.1.348",
+      "その版を使った失敗だけを数え、版が変わった後に増えたかを見る",
     ],
   ],
   run,

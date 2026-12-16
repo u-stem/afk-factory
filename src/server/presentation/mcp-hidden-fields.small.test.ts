@@ -203,6 +203,7 @@ const REPEATED: RepeatedFailures = {
       runCount: 3,
       workItemCount: 1,
       lastFailedAt: AT,
+      claudeCodeVersions: [],
       evidence: [
         { workItemId: "item-1", runId: "run-1", attempt: 1, startedAt: AT },
       ],

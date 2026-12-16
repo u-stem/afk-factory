@@ -16,6 +16,31 @@ export type RunLaunch = {
 };
 
 /**
+ * claude の版として受ける形。
+ *
+ * 版は CLI が書くが、出力は端末の制御文字や長い文を運べる。
+ * そのため、DB と API と端末に出してよい、素直な版の形だけを受ける。
+ * 記録するとき(`system/init` を読むとき)と、版で絞る問い合わせを読むときが、同じ形を使う。
+ */
+export const CLAUDE_CODE_VERSION_PATTERN = /^[0-9A-Za-z.+-]{1,40}$/;
+
+/**
+ * claude の版を、重ねずに返す。
+ *
+ * @param versions 起動した順の版。知らない版は null。
+ * @returns 最初に出た順の版。知らない版は含めない。
+ */
+export function distinctClaudeCodeVersions(
+  versions: readonly (string | null)[],
+): readonly string[] {
+  const distinct = new Set<string>();
+  for (const version of versions) {
+    if (version !== null) distinct.add(version);
+  }
+  return [...distinct];
+}
+
+/**
  * 実行の起動が使った claude の版を、重ねずに返す。
  *
  * @param launches 起動した順の記録。
@@ -24,9 +49,7 @@ export type RunLaunch = {
 export function claudeCodeVersionsOf(
   launches: readonly RunLaunch[],
 ): readonly string[] {
-  const versions = new Set<string>();
-  for (const { claudeCodeVersion } of launches) {
-    if (claudeCodeVersion !== null) versions.add(claudeCodeVersion);
-  }
-  return [...versions];
+  return distinctClaudeCodeVersions(
+    launches.map(({ claudeCodeVersion }) => claudeCodeVersion),
+  );
 }

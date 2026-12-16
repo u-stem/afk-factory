@@ -88,6 +88,7 @@ import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
+import { repeatedFailures } from "@/server/presentation/mcp-results";
 
 const URL_OF_MCP = "http://127.0.0.1:23500/mcp";
 
@@ -618,6 +619,7 @@ describe("the MCP entry with a real database", () => {
           runCount: 3,
           workItemCount: 1,
           lastFailedAt: "2026-12-03T01:00:00.000Z",
+          claudeCodeVersions: [],
           evidence: [
             {
               workItemId: id,
@@ -640,6 +642,75 @@ describe("the MCP entry with a real database", () => {
           ],
         },
       ],
+    });
+  });
+
+  describe("get_repeated_failures by Claude Code version", () => {
+    async function addFailedRunsWithVersions(versions: readonly string[]) {
+      const id = await addItem();
+      const runs = createSqliteRunRepository(db);
+      const launches = createSqliteRunLaunchRepository(db);
+      for (const [index, version] of versions.entries()) {
+        const runId = `run-${index}`;
+        runs.add({
+          extensionRepository: null,
+          extensionSha: null,
+          id: runId,
+          workItemId: id,
+          attempt: index + 1,
+          repository: "acme/web",
+          branch: `feature/afk-${runId}`,
+          startedAt: new Date("2026-12-03T00:00:00.000Z"),
+        });
+        runs.update(runId, {
+          result: "failed",
+          failureKind: "setup_failed",
+          finishedAt: new Date("2026-12-03T01:00:00.000Z"),
+        });
+        launches.add({
+          runId,
+          label: "implementing",
+          claudeCodeVersion: version,
+          initializedAt: new Date("2026-12-03T00:00:01.000Z"),
+        });
+      }
+    }
+
+    test("counts only the failed runs that used the version", async () => {
+      await addFailedRunsWithVersions(["2.1.1", "2.1.1", "2.1.1", "2.1.2"]);
+
+      const result = await call("get_repeated_failures", {
+        claudeCodeVersion: "2.1.1",
+      });
+
+      expect(
+        repeatedFailures
+          .parse(result.structuredContent)
+          .groups.map((group) => group.runCount),
+      ).toEqual([3]);
+    });
+
+    test("reports nothing when too few failed runs used the version", async () => {
+      await addFailedRunsWithVersions(["2.1.1", "2.1.1", "2.1.1", "2.1.2"]);
+
+      const result = await call("get_repeated_failures", {
+        claudeCodeVersion: "2.1.2",
+      });
+
+      expect(repeatedFailures.parse(result.structuredContent).groups).toEqual(
+        [],
+      );
+    });
+
+    test("lists the versions of the failed runs of a group", async () => {
+      await addFailedRunsWithVersions(["2.1.1", "2.1.1", "2.1.2"]);
+
+      const result = await call("get_repeated_failures", {});
+
+      expect(
+        repeatedFailures.parse(result.structuredContent).groups[0]
+          ?.claudeCodeVersions,
+      ).toEqual(["2.1.1", "2.1.2"]);
     });
   });
 

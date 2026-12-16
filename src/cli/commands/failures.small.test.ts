@@ -33,6 +33,49 @@ describe("afkctl failures", () => {
     expect(result.code).toBe(0);
   });
 
+  test("sends the Claude Code version", async () => {
+    const result = await cli(["failures", "--claude-code-version", "2.1.348"], {
+      "GET /api/repeated-failures?claudeCodeVersion=2.1.348":
+        json(repeatedFailures()),
+    });
+
+    expect(result.code).toBe(0);
+  });
+
+  test("names the version in the line that says no failure repeated", async () => {
+    const result = await cli(["failures", "--claude-code-version", "2.1.348"], {
+      "GET /api/repeated-failures?claudeCodeVersion=2.1.348": json(
+        repeatedFailures({ groups: [] }),
+      ),
+    });
+
+    expect(result.stdout).toBe(
+      "この期間に Claude Code 2.1.348 で同じ失敗が 3 回以上あったものはありません。\n",
+    );
+  });
+
+  test("exits with 2 when the server refuses the version", async () => {
+    const result = await cli(["failures", "--claude-code-version", "a b"], {
+      "GET /api/repeated-failures?claudeCodeVersion=a+b": json(
+        { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
+        400,
+      ),
+    });
+
+    expect(result.code).toBe(2);
+  });
+
+  test("explains the shape of a version the server refuses", async () => {
+    const result = await cli(["failures", "--claude-code-version", "a b"], {
+      "GET /api/repeated-failures?claudeCodeVersion=a+b": json(
+        { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain("--claude-code-version を読めません。");
+  });
+
   test("prints the response as it is with --json", async () => {
     const report = repeatedFailures();
 

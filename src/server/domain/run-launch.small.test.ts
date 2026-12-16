@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { claudeCodeVersionsOf } from "@/server/domain/run-launch";
+import {
+  CLAUDE_CODE_VERSION_PATTERN,
+  claudeCodeVersionsOf,
+  distinctClaudeCodeVersions,
+} from "@/server/domain/run-launch";
 
 const AT = new Date("2026-12-16T00:00:00.000Z");
 
@@ -45,4 +49,31 @@ describe("claudeCodeVersionsOf", () => {
       "2.1.348",
     ]);
   });
+});
+
+describe("distinctClaudeCodeVersions", () => {
+  test("keeps the first place of each version", () => {
+    expect(
+      distinctClaudeCodeVersions(["2.1.348", "2.1.349", "2.1.348"]),
+    ).toEqual(["2.1.348", "2.1.349"]);
+  });
+
+  test("leaves out the unknown versions", () => {
+    expect(distinctClaudeCodeVersions([null, "2.1.348", null])).toEqual([
+      "2.1.348",
+    ]);
+  });
+});
+
+describe("CLAUDE_CODE_VERSION_PATTERN", () => {
+  test.each(["2.1.348", "2.1.348-beta+1", "a"])("accepts %s", (version) => {
+    expect(CLAUDE_CODE_VERSION_PATTERN.test(version)).toBe(true);
+  });
+
+  test.each(["", "2.1 348", "2.1.348\n", "x".repeat(41), "2.1.348\u001b[2J"])(
+    "rejects %j",
+    (version) => {
+      expect(CLAUDE_CODE_VERSION_PATTERN.test(version)).toBe(false);
+    },
+  );
 });

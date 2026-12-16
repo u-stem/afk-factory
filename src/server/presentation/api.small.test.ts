@@ -11,6 +11,7 @@ import {
 import { HTTPException } from "hono/http-exception";
 
 import type { MetricsSeriesInput } from "@/server/application/get-metrics-series";
+import type { RepeatedFailuresFilter } from "@/server/application/get-repeated-failures";
 import type { WorkItemDetail } from "@/server/application/get-work-item";
 import type { ListedRun } from "@/server/application/list-runs";
 import type {
@@ -321,6 +322,7 @@ const REPEATED_FAILURES: RepeatedFailures = {
       runCount: 3,
       workItemCount: 2,
       lastFailedAt: new Date("2026-12-03T01:00:00.000Z"),
+      claudeCodeVersions: ["2.1.348", "2.1.349"],
       evidence: [
         {
           workItemId: ID,
@@ -8339,6 +8341,7 @@ describe("GET /api/repeated-failures", () => {
             runCount: 3,
             workItemCount: 2,
             lastFailedAt: "2026-12-03T01:00:00.000Z",
+            claudeCodeVersions: ["2.1.348", "2.1.349"],
             evidence: [
               {
                 workItemId: ID,
@@ -8387,6 +8390,37 @@ describe("GET /api/repeated-failures", () => {
     expect(result).toEqual({
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
+    });
+  });
+
+  test.each([
+    ["no version", "", undefined],
+    ["a version", "?claudeCodeVersion=2.1.348", "2.1.348"],
+  ])("reads the Claude Code version (%s)", async (_case, query, expected) => {
+    const filters: (RepeatedFailuresFilter | undefined)[] = [];
+    const useCases = fakeUseCases({
+      getRepeatedFailures: (_period, filter) => {
+        filters.push(filter);
+        return REPEATED_FAILURES;
+      },
+    });
+
+    await send(useCases, `/api/repeated-failures${query}`);
+
+    expect(filters).toEqual([{ claudeCodeVersion: expected }]);
+  });
+
+  test.each([
+    ["an empty version", "?claudeCodeVersion="],
+    ["a version with a space", "?claudeCodeVersion=2.1%20348"],
+    ["a version with a control character", "?claudeCodeVersion=2.1%1B[2J"],
+    ["a version that is too long", `?claudeCodeVersion=${"9".repeat(41)}`],
+  ])("rejects a bad Claude Code version (%s)", async (_case, query) => {
+    const result = await send(fakeUseCases(), `/api/repeated-failures${query}`);
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
     });
   });
 });

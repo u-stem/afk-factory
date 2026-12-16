@@ -98,6 +98,11 @@ type MetricsSeriesResult =
   | { readonly kind: "ok"; readonly series: MetricsSeries }
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
+/** 繰り返している失敗の結果。`invalid` は、サーバーが断った問い合わせ(claude の版の形)。 */
+type RepeatedFailuresResult =
+  | { readonly kind: "ok"; readonly report: RepeatedFailures }
+  | { readonly kind: "invalid"; readonly errors: FieldErrors };
+
 /** 追加の結果。 */
 type AddResult =
   | { readonly kind: "ok"; readonly id: string }
@@ -272,11 +277,15 @@ export type AfkApi = {
   readonly getMetricsSeries: (
     query: MetricsSeriesQuery,
   ) => Promise<MetricsSeriesResult>;
-  /** 期間の中で繰り返している失敗。日付の決まりは `getMetrics` と同じである。 */
-  readonly getRepeatedFailures: (period: {
+  /**
+   * 期間の中で繰り返している失敗。日付の決まりは `getMetrics` と同じである。
+   * `claudeCodeVersion` を渡すと、その版を使った実行だけを数える。版の形は、サーバーが確かめる。
+   */
+  readonly getRepeatedFailures: (query: {
     readonly since: string | undefined;
     readonly until: string | undefined;
-  }) => Promise<RepeatedFailures>;
+    readonly claudeCodeVersion: string | undefined;
+  }) => Promise<RepeatedFailuresResult>;
   /** 期間の、監査の改善の案の一覧。日付の決まりは `getMetrics` と同じである。 */
   readonly getAuditProposals: (period: {
     readonly since: string | undefined;
@@ -885,7 +894,7 @@ export function createClient(
       }
       throw unexpected(status, base);
     },
-    async getRepeatedFailures({ since, until }) {
+    async getRepeatedFailures({ since, until, claudeCodeVersion }) {
       const response = await send(
         (options) =>
           api["repeated-failures"].$get(
@@ -893,6 +902,9 @@ export function createClient(
               query: {
                 ...(since === undefined ? {} : { since }),
                 ...(until === undefined ? {} : { until }),
+                ...(claudeCodeVersion === undefined
+                  ? {}
+                  : { claudeCodeVersion }),
               },
             },
             options,
@@ -901,7 +913,14 @@ export function createClient(
       );
       const status: number = response.status;
       if (response.status === 200) {
-        return readJson(() => response.json(), status);
+        return {
+          kind: "ok",
+          report: await readJson(() => response.json(), status),
+        };
+      }
+      if (response.status === 400) {
+        const body = await readJson(() => response.json(), status);
+        return { kind: "invalid", errors: body.errors };
       }
       throw unexpected(status, base);
     },

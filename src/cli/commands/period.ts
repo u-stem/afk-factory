@@ -10,14 +10,14 @@ const DAY_HINT = "暦にある日付を YYYY-MM-DD の形で書いてくださ�
 export const SINCE_OPTION: OptionSpec = {
   type: "string",
   value: "日付",
-  description: "この日から数える（日本時間、YYYY-MM-DD）。省くと最初から",
+  description: "この日から（日本時間）。省くと最初から",
 };
 
 /** 期間の終わりを指す `--until`。 */
 export const UNTIL_OPTION: OptionSpec = {
   type: "string",
   value: "日付",
-  description: "この日の終わりまで数える（日本時間）。省くと今まで",
+  description: "この日の終わりまで（日本時間）。省くと今まで",
 };
 
 /** 日付で絞った期間。省いた側は undefined で、端を置かない。 */

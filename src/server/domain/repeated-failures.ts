@@ -1,4 +1,5 @@
 import type { FailureKind } from "@/server/domain/run";
+import { distinctClaudeCodeVersions } from "@/server/domain/run-launch";
 
 /**
  * 同じ失敗を、繰り返しとして報告する、失敗した実行の数の下限。
@@ -24,6 +25,8 @@ export type FailedRun = {
   readonly failureKind: FailureKind;
   /** 通らなかった検証の名前。検証が通らなかったのでなければ、あっても使わない。 */
   readonly failedCheck: string | null;
+  /** 実行の起動が使った claude の版。最初に使った順で、重ねない。知らなければ空。 */
+  readonly claudeCodeVersions: readonly string[];
   readonly startedAt: Date;
   /** 失敗した時刻。実行が終わった時刻で、なければ始めた時刻。 */
   readonly failedAt: Date;
@@ -47,6 +50,11 @@ export type RepeatedFailureGroup = {
   /** 失敗した作業項目の数。同じ項目の失敗は1つに数える。 */
   readonly workItemCount: number;
   readonly lastFailedAt: Date;
+  /**
+   * 失敗した実行の起動が使った claude の版。重ねず、失敗が古い実行から順に並べる。知らなければ空。
+   * 例として挙げる実行だけでなく、グループのすべての実行から集める。
+   */
+  readonly claudeCodeVersions: readonly string[];
   /** 新しい順の、失敗した実行。多いときは `REPEATED_FAILURE_EVIDENCE_LIMIT` で切る。 */
   readonly evidence: readonly RepeatedFailureEvidence[];
 };
@@ -104,6 +112,10 @@ function toGroup(
     runCount: runs.length,
     workItemCount: new Set(runs.map((run) => run.workItemId)).size,
     lastFailedAt: latest.failedAt,
+    // `runs` は新しい順なので、古い順に読み直す。
+    claudeCodeVersions: distinctClaudeCodeVersions(
+      [...runs].reverse().flatMap((run) => run.claudeCodeVersions),
+    ),
     evidence: runs.slice(0, REPEATED_FAILURE_EVIDENCE_LIMIT).map((run) => ({
       workItemId: run.workItemId,
       runId: run.runId,

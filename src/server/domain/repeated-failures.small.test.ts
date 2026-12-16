@@ -25,6 +25,7 @@ function failed(
     repository: "acme/web",
     failureKind: "checks_failed",
     failedCheck: "lint",
+    claudeCodeVersions: [],
     startedAt: at(hours),
     failedAt: at(hours + 1),
     ...rest,
@@ -44,6 +45,41 @@ function find(runs: readonly FailedRun[]) {
 }
 
 describe("findRepeatedFailures", () => {
+  describe("claudeCodeVersions", () => {
+    test("lists the versions of the failed runs, the earliest failure first", () => {
+      const runs = [
+        failed("run-0", { hours: 0, claudeCodeVersions: ["2.1.1"] }),
+        failed("run-1", { hours: 1, claudeCodeVersions: ["2.1.2", "2.1.3"] }),
+        failed("run-2", { hours: 2, claudeCodeVersions: ["2.1.3"] }),
+      ];
+
+      expect(find(runs).groups[0]?.claudeCodeVersions).toEqual([
+        "2.1.1",
+        "2.1.2",
+        "2.1.3",
+      ]);
+    });
+
+    test("is empty when no failed run knows its version", () => {
+      expect(find(repeated()).groups[0]?.claudeCodeVersions).toEqual([]);
+    });
+
+    test("reads the runs that the evidence leaves out", () => {
+      const runs = Array.from(
+        { length: REPEATED_FAILURE_EVIDENCE_LIMIT + 1 },
+        (_, index) =>
+          failed(`run-${index}`, {
+            hours: index,
+            claudeCodeVersions: [`2.1.${index}`],
+          }),
+      );
+
+      expect(find(runs).groups[0]?.claudeCodeVersions).toHaveLength(
+        REPEATED_FAILURE_EVIDENCE_LIMIT + 1,
+      );
+    });
+  });
+
   test("reports the threshold it used", () => {
     expect(find([]).threshold).toBe(REPEATED_FAILURE_THRESHOLD);
   });

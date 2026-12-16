@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import type { InitEvent } from "@/server/domain/extension";
+import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
 import type { UsageWindow } from "@/server/domain/usage-window";
 
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、ファクトリーが読むものの形。
@@ -13,9 +14,6 @@ import type { UsageWindow } from "@/server/domain/usage-window";
 
 const named = z.object({ name: z.string() });
 
-// 版の名前として、DB と API と端末に出してよい形。版は CLI が書くが、出力は端末の制御文字や長い文を運べるので、素直な版の形だけを受ける。
-const CLAUDE_CODE_VERSION = /^[0-9A-Za-z.+-]{1,40}$/;
-
 const initSchema = z.object({
   type: z.literal("system"),
   subtype: z.literal("init"),
@@ -23,7 +21,7 @@ const initSchema = z.object({
   // 起動した claude の版。欠けた行と、版の形でない値は、行ごと捨てず null にする。版は記録のためで、判断に使わない。
   claude_code_version: z
     .string()
-    .regex(CLAUDE_CODE_VERSION)
+    .regex(CLAUDE_CODE_VERSION_PATTERN)
     .nullable()
     .catch(null),
   tools: z.array(z.string()),

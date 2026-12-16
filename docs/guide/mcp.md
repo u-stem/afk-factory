@@ -52,7 +52,7 @@ claude mcp add --transport http --scope user afk-factory http://127.0.0.1:23500/
 | `get_factory_status`       | 自動進行の入切、動いているか、着手しない理由、人の出番になっているもの                              |
 | `get_metrics`              | 期間ごとの数字（PR の件数、人の手を入れずにマージした割合、費用など）。期間は日本時間の日付で絞れる |
 | `get_metrics_series`       | 期間を区切って、区切りごとの `get_metrics` の数字。推移を見るのに使う。日付は日本時間               |
-| `get_repeated_failures`    | 期間の中で繰り返している失敗（リポジトリと失敗の種類ごと）。期間は日本時間の日付で絞れる            |
+| `get_repeated_failures`    | 期間の中で繰り返している失敗（リポジトリと失敗の種類ごと）。期間と Claude Code の版で絞れる         |
 | `check_work_item`          | 足す前に、足りないものを確かめる。何も足さない。エージェントを1回起こすので、答えまで時間がかかる   |
 
 書き込むツールです。
@@ -192,7 +192,11 @@ Claude に、消す操作として伝わります。
 - `get_repeated_failures` は、読むだけです
   - 作業項目を作らず、何も変えません
   - 期間の決め方は、`get_metrics` と同じです
-  - 結果に入るのは、ID と種類と時刻と数だけです
+  - `claudeCodeVersion` で、その版を使った失敗だけに絞れます
+    - 形が違う版は、入力の誤りです
+    - 絞り方は、[repeated-failures.md](./repeated-failures.md) の「Claude Code の版」にあります
+  - 結果に入るのは、ID と種類と時刻と数と、起動が使った Claude Code の版（`claudeCodeVersions`）だけです
+    - 版の値は、ファクトリーが形を確かめたもので、エージェントが書いた文ではありません
     - 失敗の詳細、失敗した検証の名前、タイトルは、返しません
   - 同じ失敗は、リポジトリと失敗の種類で分けます
     - `afkctl failures` は、検証の名前でも分けます

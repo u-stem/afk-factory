@@ -13,27 +13,38 @@ const NONE = "—";
  * 繰り返している失敗がないときの文。
  *
  * @param threshold しきい値。この回数以上の失敗を、繰り返しとして数える。
+ * @param claudeCodeVersion 版で絞ったときの、その版。絞らないときは undefined。
  */
-export function noRepeatedFailuresText(threshold: number): string {
-  return `この期間に同じ失敗が ${threshold} 回以上あったものはありません。`;
+export function noRepeatedFailuresText(
+  threshold: number,
+  claudeCodeVersion: string | undefined,
+): string {
+  const scope =
+    claudeCodeVersion === undefined
+      ? ""
+      : ` Claude Code ${claudeCodeVersion} で`;
+  return `この期間に${scope}同じ失敗が ${threshold} 回以上あったものはありません。`;
 }
 
 /**
  * 繰り返している失敗を、表と、失敗ごとの直近の実行にする。
  *
  * 表は、1つの失敗を1行にする。直近の実行は、作業項目の ID と、何回目の実行かを添える。
+ * 失敗した実行が使った Claude Code の版は、失敗の名前の下に1行で添える。
  * ID は、`afkctl show` に渡せる。失敗の詳細と、作業項目のタイトルは、応答が持たないので出さない。
  *
  * @param report 繰り返している失敗。
  * @param env 端末の状態。
+ * @param claudeCodeVersion 版で絞ったときの、その版。繰り返しがないときの文に添える。
  * @returns 出力する行。1つもなければ、ないことを伝える1行。
  */
 export function renderRepeatedFailures(
   report: Safe<RepeatedFailures>,
   env: RenderEnv,
+  claudeCodeVersion: string | undefined,
 ): string[] {
   if (report.groups.length === 0)
-    return [noRepeatedFailuresText(report.threshold)];
+    return [noRepeatedFailuresText(report.threshold, claudeCodeVersion)];
   const when = (iso: string) =>
     formatDateTime(new Date(iso), env.now, env.timeZone);
   const header = [
@@ -74,6 +85,12 @@ export function renderRepeatedFailures(
     env.style.bold(
       `${toOneLine(group.repository)}  ${FAILURE_LABELS[group.failureKind]}${group.failedCheck === null ? "" : `（${toOneLine(group.failedCheck)}）`}`,
     ),
+    // 版が変わった後に失敗が増えたかを読めるよう、失敗した実行が使った版を、古い失敗から順に出す。知らせた起動がなければ出さない。
+    ...(group.claudeCodeVersions.length === 0
+      ? []
+      : [
+          env.style.dim(`  Claude Code ${group.claudeCodeVersions.join("、")}`),
+        ]),
     ...formatTable(
       group.evidence.map((run) => ({
         cells: [
