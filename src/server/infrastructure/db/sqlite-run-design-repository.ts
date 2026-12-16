@@ -96,7 +96,8 @@ export function createSqliteRunDesignRepository(
       // 流れの実行は、作業のフォルダを持つ実行自身と、それを `continues_run_id` に持つ実行である。
       // 新しい実行の設計の行を先に取る。読み戻せなければ、古い設計には戻らない。
       // 新旧は、実行の回(`runs.attempt`)で決める。記録した時刻で決めると、時計が戻ったときに、古い設計が選ばれる。
-      // 流れの中の実行の回は、足すたびに増える(同じ作業項目の実行の数に1を足す)ので、重ならない。
+      // 実行の回は、同じ作業項目の中で重ならない前提で読む。一意の索引はない。
+      // 実行を足す側が、実行の数に1を足した値で、待たずに足す(`countByWorkItem` から足すまでに `await` を挟まない)。足すのは、1つのプロセスだけである。
       const row = db
         .select({ design: runDesigns, attempt: runs.attempt })
         .from(runDesigns)
