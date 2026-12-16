@@ -120,6 +120,7 @@ const LISTED_RUN: ListedRun = {
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  claudeCodeVersions: [],
   requirements: null,
   design: null,
   changeRequest: null,
@@ -5099,6 +5100,7 @@ describe("GET /api/work-items/:id/runs", () => {
             requirements: null,
             design: null,
             prePrReviews: [],
+            claudeCodeVersions: [],
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -5119,6 +5121,21 @@ describe("GET /api/work-items/:id/runs", () => {
           },
         ],
       },
+    });
+  });
+
+  test("returns the versions of Claude Code that the launches of the run used", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        { ...LISTED_RUN, claudeCodeVersions: ["2.1.348", "2.1.349"] },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: { items: [{ claudeCodeVersions: ["2.1.348", "2.1.349"] }] },
     });
   });
 

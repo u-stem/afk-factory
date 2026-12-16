@@ -27,6 +27,7 @@ import {
   REVIEW_DRAFT_WATCH_MS,
   REVIEW_POST_WINDOW_MS,
 } from "@/server/domain/review-post";
+import type { RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -186,6 +187,7 @@ function listRuns(
     },
     handoffs: { listByWorkItem: () => new Map() },
     prePrReviews: { listByWorkItem: () => new Map() },
+    runLaunches: { listByWorkItem: () => new Map() },
     runRequirements: NO_REQUIREMENTS,
     requirementsRedos: NO_REDOS,
     runDesigns: NO_DESIGNS,
@@ -222,6 +224,7 @@ describe("createListRuns and the findings that were handed off", () => {
             : new Map([[RUN.id, { outcome, findingCount: 1, decidedAt: NOW }]]),
       },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -394,6 +397,7 @@ describe("createListRuns and the requirements", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: {
         ...NO_REQUIREMENTS,
         listByWorkItem: () => recordedOf(),
@@ -494,6 +498,7 @@ describe("createListRuns", () => {
         findingFixes: [],
         fixRereview: null,
         prePrReviews: [],
+        claudeCodeVersions: [],
         requirements: null,
         requirementsRedo: null,
         requirementsRedone: false,
@@ -522,6 +527,7 @@ describe("createListRuns", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1210,6 +1216,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => reviews },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: NO_DESIGNS,
@@ -1239,6 +1246,67 @@ describe("createListRuns and the pre-PR reviews", () => {
     expect(
       reviewsOf(new Map([["run-1", [SKIPPED, later]]]))?.[0]?.prePrReviews,
     ).toEqual([SKIPPED, later]);
+  });
+});
+
+describe("createListRuns and the launches of the agent", () => {
+  const LAUNCH = {
+    runId: "run-1",
+    label: "implementing",
+    claudeCodeVersion: "2.1.348",
+    initializedAt: NOW,
+  } as const;
+
+  function versionsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
+    return createListRuns({
+      runs: {
+        listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
+        closedPullRequestRunIds: () => new Set(),
+        noCommitEndings: () => new Map(),
+      },
+      changeRequests: { listStartedByWorkItem: () => [] },
+      posts: { listByWorkItem: () => [] },
+      reviewPosts: {
+        listByWorkItem: () => new Map(),
+        findRequestable: () => undefined,
+      },
+      handoffs: { listByWorkItem: () => new Map() },
+      prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => launches },
+      runRequirements: NO_REQUIREMENTS,
+      requirementsRedos: NO_REDOS,
+      runDesigns: NO_DESIGNS,
+      designRedos: NO_REDOS,
+      fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
+      findingFixes: { findingsOf: () => [] },
+      fixRereviewWaits: { reasonOf: () => undefined },
+      settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+      inputRequests: { listByWorkItem: () => [] },
+      workItems: { findById: () => ITEM },
+      clock: { now: () => NOW },
+    })("item-1")?.map((run) => run.claudeCodeVersions);
+  }
+
+  test("adds the versions that the launches of a run used to that run", () => {
+    expect(versionsOf(new Map([["run-1", [LAUNCH]]]))).toEqual([
+      ["2.1.348"],
+      [],
+    ]);
+  });
+
+  test("lists each version once, in the order the launches used it", () => {
+    const next = { ...LAUNCH, claudeCodeVersion: "2.1.349" };
+
+    expect(
+      versionsOf(new Map([["run-1", [LAUNCH, next, LAUNCH]]]))?.[0],
+    ).toEqual(["2.1.348", "2.1.349"]);
+  });
+
+  test("leaves out the launches that reported no version", () => {
+    const unknown = { ...LAUNCH, claudeCodeVersion: null };
+
+    expect(versionsOf(new Map([["run-1", [unknown]]]))?.[0]).toEqual([]);
   });
 });
 
@@ -1272,6 +1340,7 @@ describe("createListRuns and the design", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
@@ -1367,6 +1436,7 @@ describe("createListRuns and the redo of the design", () => {
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: NO_REQUIREMENTS,
       requirementsRedos: NO_REDOS,
       runDesigns: {
@@ -1513,6 +1583,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       },
       handoffs: { listByWorkItem: () => new Map() },
       prePrReviews: { listByWorkItem: () => new Map() },
+      runLaunches: { listByWorkItem: () => new Map() },
       runRequirements: {
         ...NO_REQUIREMENTS,
         findLatestOfFlow: (owner) =>

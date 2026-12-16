@@ -25,6 +25,7 @@ import type {
 } from "@/server/application/ports/review-post-store";
 import type { ReviewThreadResolveStore } from "@/server/application/ports/review-thread-resolve-store";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type {
   Run,
   RunRepository,
@@ -57,6 +58,7 @@ import {
   REVIEW_POST_WINDOW_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
+import { claudeCodeVersionsOf } from "@/server/domain/run-launch";
 
 /**
  * 状況のタブに並べる実行。
@@ -75,6 +77,7 @@ import {
  * `handoff` は、レビューの実行の、指摘を元の項目の修正に渡す判断。判断していない実行と、レビューの実行でない実行は null。
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と `afkctl` が、実行の回に出す。
+ * `claudeCodeVersions` は、実行の起動が使った claude の版を、使った順に、重ねずに並べたもの。版を知らない起動は含めず、`system/init` まで届いた起動がなければ空。ファクトリーが `system/init` から読み、版の形を確かめた値である。
  * `design` は、設計の段階が書いた設計と、内容の指紋と、設計が使った費用と時間。設計の段階を通らない実行と、設計を記録していない実行は null。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
@@ -124,6 +127,8 @@ export type ListedRun = Run & {
   readonly fixRereview?: ListedFixRereview | null | undefined;
   /** PR 前のレビューの記録。記録した順で、新しいものが最後。PR 前にレビューしていない実行は空。 */
   readonly prePrReviews: readonly PrePrReview[];
+  /** 実行の起動が使った claude の版。使った順で、重ねない。知らせた起動がなければ空。 */
+  readonly claudeCodeVersions: readonly string[];
   /** 要件の段階の要件。要件の段階を通らない実行と、要件を記録していない実行は null。 */
   readonly requirements: RunRequirements | null;
   /** 要件のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
@@ -190,13 +195,14 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 渡した指摘を直す修正の実行が push した実行には、再レビューの状態(`fixRereview`)も添える。同じ行に続けて出すため。
  * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
  * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
+ * 起動が使った claude の版(`claudeCodeVersions`)は、実行ごとに添える。画面と `afkctl` が、実行の回に出し、版が変わったことに気づけるようにするため。
  * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
  * 設計の門で止めた実行には、要件のやり直しを頼めるときの、承認した要件の指紋(`requirementsRedoDigestAtDesign`)も添える。画面が、設計の確認に、要件からやり直す操作を出すため。
  * 入力待ちの止まりは、止まった実行(`inputRequest`)と、続きの実行(`continuesInputRequest`)に添える。画面と `afkctl` が、止まった回の印と、続きの回が受けた補足を出すため。
  *
- * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
+ * @param deps 実行の保存先と、修正依頼の保存先と、返信の投稿の記録と、レビューの投稿の記録と、指摘を渡す判断と、修正の後の再レビューの判断と、起動の記録と、設定と、入力待ちの止まりの保存先と、作業項目の保存先と、時計。作業項目の保存先は、項目があるかを確かめるのに使う。
  * @returns 作業項目の実行を、新しい順に返す関数。作業項目がないか、削除してあれば `undefined` を返す。
  */
 export function createListRuns(deps: {
@@ -215,6 +221,7 @@ export function createListRuns(deps: {
   >;
   readonly handoffs: Pick<ReviewHandoffStore, "listByWorkItem">;
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByWorkItem">;
+  readonly runLaunches: Pick<RunLaunchRepository, "listByWorkItem">;
   readonly runRequirements: Pick<
     RunRequirementsRepository,
     "listByWorkItem" | "findByRun" | "findLatestOfFlow"
@@ -256,6 +263,7 @@ export function createListRuns(deps: {
     const reviewPosts = deps.reviewPosts.listByWorkItem(workItemId);
     const handoffs = deps.handoffs.listByWorkItem(workItemId);
     const prePrReviews = deps.prePrReviews.listByWorkItem(workItemId);
+    const launches = deps.runLaunches.listByWorkItem(workItemId);
     const requirements = deps.runRequirements.listByWorkItem(workItemId);
     const requirementsRedos = deps.requirementsRedos.listByWorkItem(workItemId);
     const requirementsRedone = new Set(
@@ -335,6 +343,7 @@ export function createListRuns(deps: {
               },
         handoff: handoffs.get(run.id) ?? null,
         prePrReviews: prePrReviews.get(run.id) ?? [],
+        claudeCodeVersions: claudeCodeVersionsOf(launches.get(run.id) ?? []),
         requirements: requirementsGate.document,
         requirementsRedo: requirementsGate.redo,
         requirementsRedone: requirementsGate.redone,

@@ -195,6 +195,7 @@ import { createSqliteReviewReplyStore } from "@/server/infrastructure/db/sqlite-
 import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db/sqlite-review-thread-resolve-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
+import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
@@ -723,9 +724,12 @@ const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
 // 監査の指摘が挙げた、改善の案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
+// エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
+const runLaunchRepository = createSqliteRunLaunchRepository(db);
 const runWorkItem = createRunWorkItem({
   runs: runRepository,
   runSessions: createSqliteRunSessionRepository(db),
+  runLaunches: runLaunchRepository,
   prePrReviews: prePrReviewRepository,
   runRequirements: runRequirementsRepository,
   requirementsRedos: requirementsRedoRepository,
@@ -1594,6 +1598,7 @@ const apiUseCases: ApiUseCases = {
     threadResolves: reviewThreadResolveStore,
     handoffs: reviewHandoffStore,
     prePrReviews: prePrReviewRepository,
+    runLaunches: runLaunchRepository,
     runRequirements: runRequirementsRepository,
     requirementsRedos: requirementsRedoRepository,
     runDesigns: runDesignRepository,

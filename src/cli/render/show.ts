@@ -811,6 +811,10 @@ function runRow(
     runTimeText(run, env.now.getTime()),
     formatUsd(run.costUsd),
     ...(run.prNumber === null ? [] : [`PR #${run.prNumber}`]),
+    // 版が変わったことに気づけるよう、実行の起動が使った claude の版を、使った順に出す。知らせた起動がなければ出さない。
+    ...(run.claudeCodeVersions.length === 0
+      ? []
+      : [`Claude Code ${run.claudeCodeVersions.join("、")}`]),
   ].join(" · ");
   // 失敗か一時停止の理由は、その回の行を1つだけで使う。
   // 指摘を渡したかの行と、変更の要約の行と、危険度の行は、あるものを点でつなぐ。この順である。

@@ -701,6 +701,7 @@ async function openSession(
     record: extensions.record,
     usage: prepared.usage,
     ...createAgentSessions(deps, {
+      runId: run.id,
       usage: prepared.usage,
       cwd: prepared.worktree,
       extensions,

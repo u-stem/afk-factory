@@ -429,7 +429,12 @@ describe("createCheckWorkItemReadiness", () => {
       const { check, calls } = setup();
       await run(check);
 
-      expect(() => calls.requests[0]?.onInit("s1")).not.toThrow();
+      expect(() =>
+        calls.requests[0]?.onInit({
+          sessionId: "s1",
+          claudeCodeVersion: "2.1.348",
+        }),
+      ).not.toThrow();
     });
 
     test("does not keep the session on disk", async () => {

@@ -195,7 +195,7 @@ type Ending =
  * `claude -p` を、stream-json の出力で動かす `AgentRunner` を作る。
  *
  * 標準出力を1行ずつ `logFile` に追記しながら、次のイベントを見る。
- * - `system/init`: セッションの ID を `onInit` で知らせる。渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
+ * - `system/init`: セッションの ID と claude の版を `onInit` で知らせる。渡したつもりの拡張と食い違えば、止めて `extension_mismatch` にする
  * - `rate_limit_event`: 上限に達した(`rejected`)なら、止めて `usage_limited` にする。警告も含めて、最後のものを結果に持たせる。
  *   枠は、イベントごとに置き換えず、名前ごとに重ねる(`mergeUsageWindows`)。届かなかった枠は、解除の前なら覚えておく
  * - `result`: 終わり方を決める。`system/init` より先に来たら、拡張を確かめられないので `extension_mismatch` にする
@@ -361,7 +361,10 @@ function observe(
     case "system": {
       seen.sessionId = event.session_id;
       // 食い違いで止める前に知らせる。止めた起動のセッションも、実行に残すため。
-      onInit(event.session_id);
+      onInit({
+        sessionId: event.session_id,
+        claudeCodeVersion: event.claude_code_version,
+      });
       const mismatches = initMismatches(toInitEvent(event), expected);
       if (mismatches.length === 0) return undefined;
       return {

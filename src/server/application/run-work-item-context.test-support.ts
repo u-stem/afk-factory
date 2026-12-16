@@ -2,6 +2,7 @@ import type { GateRedoRepository } from "@/server/application/ports/gate-redo-re
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import type { RunRequirementsRepository } from "@/server/application/ports/run-requirements-repository";
 import type {
@@ -22,6 +23,7 @@ import type {
   NewRunRequirements,
   RunRequirements,
 } from "@/server/domain/requirements";
+import type { RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /** 着手のコミット。 */
@@ -109,6 +111,23 @@ export function createFakeRunSessions(
       onRunTotals(totals);
     },
     rows,
+  };
+}
+
+/**
+ * メモリに持つ、エージェントの起動の記録の保存先。
+ *
+ * @returns 保存先。`rows` は、足した順の記録を返す。
+ */
+export function createFakeRunLaunches(): Pick<RunLaunchRepository, "add"> & {
+  rows(): readonly RunLaunch[];
+} {
+  const stored: RunLaunch[] = [];
+  return {
+    add: (launch) => {
+      stored.push(launch);
+    },
+    rows: () => stored,
   };
 }
 
@@ -377,6 +396,7 @@ export function fakeContext(
         listByWorkItem: unused,
       },
       runSessions: createFakeRunSessions(),
+      runLaunches: createFakeRunLaunches(),
       prePrReviews: createFakePrePrReviews(),
       runRequirements: createFakeRunRequirements(),
       requirementsRedos: createFakeGateRedos(),

@@ -788,7 +788,11 @@ function setUp(options: Options = {}) {
           });
         }
         const outcome = nextOutcome();
-        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        if (outcome.sessionId !== null)
+          request.onInit({
+            sessionId: outcome.sessionId,
+            claudeCodeVersion: null,
+          });
         return outcome;
       },
     },

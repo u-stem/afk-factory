@@ -30,6 +30,7 @@ import {
   reviewFindingHandoffs,
   reviewHandoffs,
   runDesigns,
+  runLaunches,
   runRequirements,
   runs,
   runSessions,
@@ -111,6 +112,26 @@ describe("schema", () => {
     expect(
       primaryKeys.map((key) => key.columns.map((column) => column.name)),
     ).toEqual([["run_id", "role"]]);
+  });
+
+  test("refers to the runs from the launches of the agent", () => {
+    const { foreignKeys } = getTableConfig(runLaunches);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("indexes the launches of the agent by the run", () => {
+    const { indexes } = getTableConfig(runLaunches);
+
+    expect(
+      indexes.map((index) =>
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ),
+    ).toEqual([["run_id"]]);
   });
 
   test("refers to the runs from the pre-PR reviews", () => {

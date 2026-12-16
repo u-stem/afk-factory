@@ -341,6 +341,7 @@ export function run(overrides: Partial<Run> = {}): Run {
     requirements: null,
     design: null,
     prePrReviews: [],
+    claudeCodeVersions: [],
     changeRequest: null,
     ...overrides,
   };

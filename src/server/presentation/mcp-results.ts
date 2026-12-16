@@ -148,6 +148,8 @@ export const runRecord = z.object({
   resumeRequested: z.boolean(),
   pausedMs: count,
   resumesAt: isoTime.nullable(),
+  // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。
+  claudeCodeVersions: z.array(z.string()),
   closeReason: z.enum(CLOSE_REASONS).nullable(),
   prClosed: z.boolean(),
   originRunId: z.string().nullable(),

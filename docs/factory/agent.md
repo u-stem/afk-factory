@@ -16,6 +16,14 @@
     - 修正の実行には、PR の本文を書かせない
 - 起動の引数の SSOT は `src/server/infrastructure/agent/claude-runner.ts` である
 - 作業のフォルダは、その実行の git の worktree である
+- Claude Code の版は、固定しない
+  - 版は頻繁に出て、不具合の修正を含むため
+  - 固定すると、上げるたびに人の手が要るため
+  - 代わりに、起動のたびに、起動した版を記録する
+    - 記録は、起動時の `system/init` の `claude_code_version` から読む
+    - 置き場と、版が読めなかったときの扱いは、[database.md](../development/database.md) の `run_launches` にある
+  - 記録は、版が変わったことに気づくための手段である
+    - 版の違いは、実行の一覧と `afkctl show` で見比べられる
 
 ## 専用のログイン
 
