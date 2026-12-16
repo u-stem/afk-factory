@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import {
+  WORK_ITEM_STATUSES,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 import {
   canTransition,
   isStatusChangeReason,
 } from "@/server/domain/work-item-status";
 
+// 遷移表が履歴に書いてよいとする組を、すべて並べる。表の写しではなく、期待の一覧として手で持つ。
+// 一覧にない組は、すべて断る側として確かめる。
 const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["todo", "running"],
   ["todo", "on_hold"],
@@ -21,6 +26,7 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["running", "failed"],
   ["running", "canceled"],
   ["running", "awaiting_input"],
+  ["running", "merge_checking"],
   ["awaiting_input", "running"],
   ["awaiting_input", "todo"],
   ["awaiting_input", "canceled"],
@@ -28,12 +34,17 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["paused", "running"],
   ["paused", "canceled"],
   ["paused", "in_review"],
+  ["paused", "merge_checking"],
   ["paused", "done"],
+  // 状態は変えず、履歴の1行だけを残す組(push の承認、門の文書の承認、門のやり直し)。
+  ["paused", "paused"],
   ["in_review", "running"],
+  ["in_review", "merge_checking"],
   ["in_review", "done"],
   ["in_review", "canceled"],
   ["reported", "done"],
   ["reported", "todo"],
+  ["merge_checking", "done"],
   ["failed", "todo"],
   ["failed", "canceled"],
   ["canceled", "todo"],
@@ -42,42 +53,33 @@ const ALLOWED: readonly [WorkItemStatus, WorkItemStatus][] = [
   ["canceled", "awaiting_input"],
 ];
 
+// 状態の全組(11 x 11)から、許す組を除いたもの。
+const REJECTED: readonly [WorkItemStatus, WorkItemStatus][] =
+  WORK_ITEM_STATUSES.flatMap((from) =>
+    WORK_ITEM_STATUSES.map((to): [WorkItemStatus, WorkItemStatus] => [
+      from,
+      to,
+    ]),
+  ).filter(
+    ([from, to]) =>
+      !ALLOWED.some(
+        ([allowedFrom, allowedTo]) => allowedFrom === from && allowedTo === to,
+      ),
+  );
+
 describe("canTransition", () => {
+  // 許す組に重複があると、断る側の数が減り、全組を確かめたことにならない。
+  test("checks every pair of statuses exactly once", () => {
+    expect(ALLOWED.length + REJECTED.length).toBe(
+      WORK_ITEM_STATUSES.length ** 2,
+    );
+  });
+
   test.each(ALLOWED)("allows %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(true);
   });
 
-  test.each<[WorkItemStatus, WorkItemStatus]>([
-    ["todo", "in_review"],
-    ["todo", "paused"],
-    ["on_hold", "running"],
-    ["running", "on_hold"],
-    ["failed", "on_hold"],
-    ["running", "todo"],
-    ["paused", "todo"],
-    ["paused", "failed"],
-    ["done", "todo"],
-    ["in_review", "failed"],
-    ["in_review", "paused"],
-    ["failed", "running"],
-    ["failed", "paused"],
-    ["todo", "reported"],
-    ["paused", "reported"],
-    ["in_review", "reported"],
-    ["reported", "running"],
-    ["reported", "canceled"],
-    ["reported", "failed"],
-    ["reported", "in_review"],
-    ["awaiting_input", "in_review"],
-    ["awaiting_input", "failed"],
-    ["awaiting_input", "paused"],
-    ["awaiting_input", "reported"],
-    ["awaiting_input", "on_hold"],
-    ["todo", "awaiting_input"],
-    ["paused", "awaiting_input"],
-    ["failed", "awaiting_input"],
-    ["in_review", "awaiting_input"],
-  ])("rejects %s to %s", (from, to) => {
+  test.each(REJECTED)("rejects %s to %s", (from, to) => {
     expect(canTransition(from, to)).toBe(false);
   });
 });

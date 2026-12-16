@@ -332,7 +332,13 @@ describe("a round of the audit", () => {
     await round().run();
     const items = createSqliteWorkItemRepository(db);
     const first = audits()[0]?.[0] ?? "";
-    items.setStatus(first, "todo", "reported", {
+    items.setStatus(first, "todo", "running", {
+      at: now,
+      actor: "factory",
+      reason: "start",
+      runId: null,
+    });
+    items.setStatus(first, "running", "reported", {
       at: now,
       actor: "factory",
       reason: "reported",

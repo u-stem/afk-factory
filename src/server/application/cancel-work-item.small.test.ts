@@ -364,6 +364,22 @@ describe("createCancelWorkItem", () => {
       },
     );
 
+    test.each(["awaiting_input", "failed"] satisfies WorkItemStatus[])(
+      "refuses a %s item and writes nothing",
+      (status) => {
+        const { cancel, returns, finishes } = setUp({
+          status,
+          run: { ...REVISION, result: "failed" },
+        });
+
+        expect([cancel("item-1"), returns, finishes]).toEqual([
+          { ok: false, reason: "not_cancelable" },
+          [],
+          [],
+        ]);
+      },
+    );
+
     test("does not cancel the item or schedule a cleanup", () => {
       const { cancel, finishes } = setUp({ run: REVISION });
 

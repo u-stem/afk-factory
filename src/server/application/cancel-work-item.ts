@@ -158,6 +158,14 @@ export function createCancelWorkItem(deps: {
     ) {
       return { ok: false, reason: "not_cancelable" };
     }
+    // 修正の実行は、失敗すると確認待ちへ戻り、入力待ちにもならない。進行中と一時停止のほかは、取りえない。
+    if (
+      isRevision(run) &&
+      item.status !== "running" &&
+      item.status !== "paused"
+    ) {
+      return { ok: false, reason: "not_cancelable" };
+    }
     const now = deps.clock.now();
     const canceled = isRevision(run)
       ? deps.workItems.setStatus(

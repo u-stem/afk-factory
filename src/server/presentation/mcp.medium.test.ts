@@ -889,7 +889,14 @@ describe("the MCP entry with a real database", () => {
     // 確認待ちにする。調査の実行が書く移り変わりと同じ値を、保存先に書く。
     async function addReported() {
       const id = await addItem({ kind: "investigation" });
-      createSqliteWorkItemRepository(db).setStatus(id, "todo", "reported", {
+      const items = createSqliteWorkItemRepository(db);
+      items.setStatus(id, "todo", "running", {
+        at: new Date(),
+        actor: "factory",
+        reason: "start",
+        runId: null,
+      });
+      items.setStatus(id, "running", "reported", {
         at: new Date(),
         actor: "factory",
         reason: "reported",

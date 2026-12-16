@@ -31,7 +31,10 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
-import { isStatusChangeReason } from "@/server/domain/work-item-status";
+import {
+  canTransition,
+  isStatusChangeReason,
+} from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
@@ -152,7 +155,24 @@ function countOf(rows: readonly { readonly n: number }[]): number {
 // drizzle の bun:sqlite のトランザクションの引数の型。
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
+// 遷移の表にない組は、例外を投げる。
+// 表にない組は呼び出しの誤りで、状態が変わっていたための負け(false を返す)とは別物のため、false にはしない。
+function assertTransition(
+  id: string,
+  from: WorkItemStatus,
+  to: WorkItemStatus,
+): void {
+  if (!canTransition(from, to)) {
+    throw new Error(
+      `Work item ${id} cannot change its status from ${from} to ${to}`,
+    );
+  }
+}
+
 // 状態を書いた行を、履歴に1行足し、一緒に移す実行の変更を書く。状態を書いたのと同じトランザクションの中で呼ぶ。
+// 表にない組は、トランザクションの中で例外にするので、書いた状態も戻る。
+// `setStatus` と `finish` は、書く前にも確かめる。今の状態が違って false になる呼び出しでも、誤りを見つけるため。
+// ここの確かめは、`startRevision` などの複数の行を書く遷移と、ほかの保存先が直に呼ぶ書き込みのために残す。
 export function recordStatusChange(
   tx: Transaction,
   id: string,
@@ -160,6 +180,7 @@ export function recordStatusChange(
   to: WorkItemStatus,
   change: StatusChange,
 ): void {
+  assertTransition(id, from, to);
   // drizzle は、書く列が 1 つもない更新を例外にする。書く値のない変更は、実行に触れない。
   if (
     change.run !== undefined &&
@@ -744,6 +765,8 @@ export function createSqliteWorkItemRepository(
       // 状態と履歴は、同じトランザクションで書く。履歴の欠けた移り変わりを残さないため。IMMEDIATE で始める理由は `move` と同じ。
       // 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
       // 今の状態を条件に含め、読んでから書くまでの間に状態が変わっても、上書きしない。
+      // 表にない組は、今の状態に関わらず、先に例外にする。
+      assertTransition(id, from, to);
       return db.transaction(
         (tx) => {
           if (lostCleanup(tx, change)) return false;
@@ -763,6 +786,7 @@ export function createSqliteWorkItemRepository(
 
     finish(id, from, to, change) {
       // 書き方の理由は `setStatus` と同じ。
+      assertTransition(id, from, to);
       return db.transaction(
         (tx) => {
           if (lostCleanup(tx, change)) return false;
