@@ -953,10 +953,10 @@ describe("attemptVersionLine", () => {
     );
   });
 
-  test("adds nothing when the version is the same as the attempt before", () => {
-    expect(attemptVersionLine(runsOf(["2.1.348"], ["2.1.348"]), "run-2")).toBe(
-      "Claude Code 2.1.348",
-    );
+  test("is nothing when the only version is the same as the attempt before", () => {
+    expect(
+      attemptVersionLine(runsOf(["2.1.348"], ["2.1.348"]), "run-2"),
+    ).toBeUndefined();
   });
 
   test("says what the version changed from when it differs from the attempt before", () => {
@@ -969,6 +969,24 @@ describe("attemptVersionLine", () => {
     expect(
       attemptVersionLine(runsOf(["2.1.349"], ["2.1.347", "2.1.348"]), "run-2"),
     ).toBe("Claude Code 2.1.349（2.1.348 から変更）");
+  });
+
+  test("is nothing when the only version is the same as the nearest attempt before that has a version", () => {
+    expect(
+      attemptVersionLine(runsOf(["2.1.348"], [], ["2.1.348"]), "run-3"),
+    ).toBeUndefined();
+  });
+
+  test("writes each change when the version goes from A to B and back to A", () => {
+    const runs = runsOf(["2.1.348"], ["2.1.349"], ["2.1.348"]);
+
+    expect(
+      ["run-1", "run-2", "run-3"].map((id) => attemptVersionLine(runs, id)),
+    ).toEqual([
+      "Claude Code 2.1.348",
+      "Claude Code 2.1.349（2.1.348 から変更）",
+      "Claude Code 2.1.348（2.1.349 から変更）",
+    ]);
   });
 
   test("compares the first version of the attempt, not the last", () => {

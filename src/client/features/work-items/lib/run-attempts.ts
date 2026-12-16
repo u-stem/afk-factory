@@ -183,13 +183,16 @@ export function attemptFigures(
  * 回の見出しの下に出す、起動に使った claude の版の1行を作る。
  *
  * 見出しの数字(時間と金額)には足さない。版は、変わったときに気づければよく、毎回の数字として読まれないため。
- * 前の版からの変更は、この回の最初の版と、前の回の最後の版を比べる。
+ * 新しいことを伝える回にだけ、行を出す。同じ版を回ごとに繰り返すと、変わった回が埋もれるため。
+ * - 版を持つ回のうち、いちばん古い回。比べる前の回がないので、添え書きは付けない
+ * - 最初の版が、前の回の最後の版と違う回。「（2.1.348 から変更）」を添える
+ * - 1つの回の中で版が変わった回。版を並べて伝える。最初の版が前の回と違えば、添え書きも付ける
  * 前の回は、版を持つ回のうち、時間でいちばん近いものである(版を知らせる前に終わった回は、飛ばす)。
- * 1つの回の中で版が変わったことは、版を並べて伝えるので、変更としては添えない。
+ * 行のない回の版は、新しい順の並びを下へ読み進めた、いちばん近い行の版である。
  *
  * @param runs 作業項目の実行。新しい順。
  * @param runId 1行を作る回の実行の ID。
- * @returns 「Claude Code 2.1.349（2.1.348 から変更）」の形の文。この回に版がなければ undefined。
+ * @returns 「Claude Code 2.1.349（2.1.348 から変更）」の形の文。この回に版がないときと、前の回と同じ1つの版だけのときは undefined。
  */
 export function attemptVersionLine(
   runs: readonly Pick<Run, "id" | "claudeCodeVersions">[],
@@ -204,9 +207,9 @@ export function attemptVersionLine(
     .slice(index + 1)
     .map((run) => run.claudeCodeVersions.at(-1))
     .find((version) => version !== undefined);
-  return previous === undefined || previous === first
-    ? text
-    : `${text}（${previous} から変更）`;
+  if (previous === undefined) return text;
+  if (previous !== first) return `${text}（${previous} から変更）`;
+  return versions.length > 1 ? text : undefined;
 }
 
 /**
