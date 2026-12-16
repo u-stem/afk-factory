@@ -578,7 +578,7 @@ function SectionHeader({
   now: number;
 }) {
   return (
-    <div className="-mx-2">
+    <div className="@container -mx-2">
       <button
         type="button"
         aria-expanded={open}

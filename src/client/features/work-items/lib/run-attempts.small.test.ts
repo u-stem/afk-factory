@@ -965,10 +965,16 @@ describe("attemptVersionLine", () => {
     );
   });
 
-  test("compares with the last version of the attempt before", () => {
+  test("does not say what the version changed from when the attempt before used several versions", () => {
     expect(
       attemptVersionLine(runsOf(["2.1.349"], ["2.1.347", "2.1.348"]), "run-2"),
-    ).toBe("Claude Code 2.1.349（2.1.348 から変更）");
+    ).toBe("Claude Code 2.1.349");
+  });
+
+  test("writes the version after an attempt that used several versions even when it is one of them", () => {
+    expect(
+      attemptVersionLine(runsOf(["2.1.347"], ["2.1.347", "2.1.348"]), "run-2"),
+    ).toBe("Claude Code 2.1.347");
   });
 
   test("is nothing when the only version is the same as the nearest attempt before that has a version", () => {

@@ -20,15 +20,15 @@ describe("LaunchVersion", () => {
     expect(accessibleText(html())).toBe("Claude Code 2.1.348");
   });
 
-  test("hides the product name visually below the sm breakpoint without removing it", () => {
+  test("hides the product name visually in a narrow header without removing it", () => {
     expect(html()).toContain(
-      '<span class="max-sm:sr-only">Claude Code </span>',
+      '<span class="@max-md:sr-only">Claude Code </span>',
     );
   });
 
-  test("shows a v before the version only below the sm breakpoint", () => {
+  test("shows a v before the version only in a narrow header", () => {
     expect(html()).toContain(
-      '<span aria-hidden="true" class="sm:hidden">v</span>',
+      '<span aria-hidden="true" class="@md:hidden">v</span>',
     );
   });
 });
