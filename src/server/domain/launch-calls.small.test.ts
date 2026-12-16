@@ -123,6 +123,21 @@ describe("summarizeLaunchCalls", () => {
       ).toEqual(["other", "api_error", "timeout"]);
     });
 
+    test("orders the names the same way whatever order they were given", () => {
+      const names = (types: readonly ("api_error" | "timeout")[]) =>
+        summarizeLaunchCalls(
+          types.map((errorType) => failure({ errorType, statusCode: null })),
+        )?.failures.map((group) => group.errorType);
+
+      expect([
+        names(["api_error", "timeout"]),
+        names(["timeout", "api_error"]),
+      ]).toEqual([
+        ["api_error", "timeout"],
+        ["api_error", "timeout"],
+      ]);
+    });
+
     test("orders the same name by the status code", () => {
       expect(
         summarizeLaunchCalls([

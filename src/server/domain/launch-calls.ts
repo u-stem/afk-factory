@@ -36,10 +36,11 @@ function compareFailures(a: LaunchCallFailure, b: LaunchCallFailure): number {
     if (b.errorType === null) return -1;
     return a.errorType < b.errorType ? -1 : 1;
   }
-  if (a.statusCode === b.statusCode) return 0;
-  if (a.statusCode === null) return 1;
-  if (b.statusCode === null) return -1;
-  return a.statusCode - b.statusCode;
+  // 種類と状態コードの組は、重ならない。状態コードがないものは、後ろに置く。
+  return (
+    (a.statusCode ?? Number.MAX_SAFE_INTEGER) -
+    (b.statusCode ?? Number.MAX_SAFE_INTEGER)
+  );
 }
 
 // 1つの依頼の、文脈の大きさ。窓が分からないか、トークンが1つも分からない依頼は、決められない。
