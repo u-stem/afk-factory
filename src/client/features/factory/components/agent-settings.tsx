@@ -17,11 +17,14 @@ import { SettingRow } from "@/client/components/setting-row";
 import { SwitchSettingRow } from "@/client/components/switch-setting-row";
 import { Input } from "@/client/components/ui/input";
 import type { Factory } from "@/client/features/factory/api/factory-api";
+import { LaunchChoiceRows } from "@/client/features/factory/components/launch-choice-rows";
 import { SettingsLoadFailed } from "@/client/features/factory/components/settings-load-failed";
+import { useLaunchChoices } from "@/client/features/factory/hooks/use-launch-choices";
 import {
   type NumberSettingField,
   useSettingForm,
 } from "@/client/features/factory/hooks/use-setting-form";
+import { launchChoicesOf } from "@/client/features/factory/lib/launch-choice";
 import { usageLines } from "@/client/features/factory/lib/usage";
 import { useMinuteClock } from "@/client/hooks/use-minute-clock";
 import { ANY_ARRIVAL } from "@/client/lib/arrival-focus";
@@ -280,6 +283,21 @@ function LoginRow({ login, now }: { login: Factory["login"]; now: Date }) {
   );
 }
 
+// 起動のモデルと effort の行。選んだらすぐ保存する(`useLaunchChoices`)。
+function LaunchChoiceSettingRows({
+  settings,
+}: {
+  settings: Factory["settings"];
+}) {
+  const { choices, choose } = useLaunchChoices(launchChoicesOf(settings));
+  return (
+    <LaunchChoiceRows
+      choices={choices}
+      onChoose={(key, raw) => void choose(key, raw)}
+    />
+  );
+}
+
 function AgentSettingRows({
   factory,
   keepAwake,
@@ -299,6 +317,7 @@ function AgentSettingRows({
         fields={LIMIT_FIELDS}
         initial={settings}
       />
+      <LaunchChoiceSettingRows settings={settings} />
       <NumberSettingRow
         title="新しく着手しない使用率"
         description="枠ごとに使用率がその枠の値に達したら、下がるまで新しく着手しません。5時間の枠以外の枠は週の枠の値を使います。"
@@ -333,9 +352,9 @@ function AgentSettingRows({
 }
 
 /**
- * 設定の画面の「エージェント」のページの本文。1回の実行の上限、着手を控える使用率、PR の確認待ちの上限、スリープの防止、claude のログインの行を置く。
+ * 設定の画面の「エージェント」のページの本文。1回の実行の上限、モデル、effort、着手を控える使用率、PR の確認待ちの上限、スリープの防止、claude のログインの行を置く。
  *
- * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
+ * 数の欄は、行ごとに「保存」で保存する(`useSettingForm`)。モデルと effort の選択は、選んだらすぐ保存する(`useLaunchChoices`)。スイッチ(スリープの防止)は、押したらすぐ保存する(`useFactorySwitch`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `keepAwake` は、「スリープの防止」の入切。アプリの枠が持ち、コマンドパレットと共有する。
