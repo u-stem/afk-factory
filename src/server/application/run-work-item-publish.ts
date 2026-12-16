@@ -65,7 +65,7 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
-import { codeSpan } from "@/server/domain/markdown-code";
+import { safeSpan } from "@/server/domain/markdown-code";
 import {
   changedTestFiles,
   type ReviewFlag,
@@ -581,6 +581,23 @@ const RECORD_START = new RegExp(
   "g",
 );
 const RECORD_END = "</details>";
+// 記録の本当の終わりのタグ。記録の中のタグは、いつも行の先頭にある。
+// リポジトリとエージェントから来た文は、コードの範囲にして1行に畳むので(`codeSpan`)、行の先頭には来ない。
+// この修正の前に書いた記録も、同じ作りなので、同じ探し方で終わりを見つけられる。
+const RECORD_END_LINE = new RegExp(`\\r?\\n${RECORD_END}`, "g");
+// 記録に、リポジトリ、エージェント、レジストリから来た文を書けないとき、代わりに書く文。
+const HIDDEN_PATH = "表示できないパス";
+const HIDDEN_NAME = "表示できない名前";
+
+// 記録の終わりのタグの位置を返す。見つからなければ -1。
+// 行の先頭のタグを先に探す。なければ、最初のタグを終わりとする(人が直して、タグが行の途中にある本文のため)。
+function recordEnd(body: string, start: number): number {
+  RECORD_END_LINE.lastIndex = start;
+  const line = RECORD_END_LINE.exec(body);
+  return line === null
+    ? body.indexOf(RECORD_END, start)
+    : line.index + line[0].length - RECORD_END.length;
+}
 // 衝突の解消の実行の記録に足す、ファクトリーが書いた1行。
 const TEST_FLAGS_UNCHECKED_LINE =
   "この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない";
@@ -605,7 +622,7 @@ const DEPENDENCY_SECTION = /\r?\n#### 足した依存\r?\n/;
 export function recordHasDependencySection(body: string): boolean {
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   if (start === undefined) return false;
-  const end = body.indexOf(RECORD_END, start);
+  const end = recordEnd(body, start);
   const record = end === -1 ? body.slice(start) : body.slice(start, end);
   return DEPENDENCY_SECTION.test(record);
 }
@@ -613,7 +630,7 @@ export function recordHasDependencySection(body: string): boolean {
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
 // 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
 // 記録の後の文は、人が足したものなので、包まない。
-// 最後に現れた始まりから、その後の最初の閉じるタグまでが、記録である(記録は折りたたみを入れ子にしない)。
+// 最後に現れた始まりから、その後の最初の、行の先頭の閉じるタグまでが、記録である(記録は折りたたみを入れ子にしない。`recordEnd`)。
 // 記録の前後の文は、改行も含めて、そのまま残す。人が記録の後に足した文を消さないため。
 // 閉じるタグが見つからなければ、記録の始まりから本文の終わりまでを置き換える。改行は LF にそろえる。
 // 人が記録を消していれば、本文の後に足す。
@@ -625,7 +642,7 @@ export function withRecord(
   const safe = (text: string) => neutraliseClosingKeywords(text, keepLines);
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
   if (start !== undefined) {
-    const end = body.indexOf(RECORD_END, start);
+    const end = recordEnd(body, start);
     if (end !== -1) {
       return `${safe(body.slice(0, start))}${record}${body.slice(end + RECORD_END.length)}`;
     }
@@ -661,7 +678,7 @@ export function withRefreshedProse(
   keepLines: readonly string[],
 ): { readonly body: string; readonly replaced: boolean } {
   const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
-  const end = start === undefined ? -1 : body.indexOf(RECORD_END, start);
+  const end = start === undefined ? -1 : recordEnd(body, start);
   const head = start === undefined ? body : body.slice(0, start);
   const current = head.replaceAll("\r\n", "\n").trimEnd();
   const written = text.copies.some(
@@ -809,7 +826,7 @@ export function factoryRecord(
     bullets([
       `直した回数: ${verified.fixCount}`,
       ...verified.config.checks.map(
-        (check) => `${codeSpan(check.name)}: 通った`,
+        (check) => `${safeSpan(check.name, HIDDEN_NAME)}: 通った`,
       ),
       ...(humanInputs === 0 ? [] : [`人の入力: ${humanInputs} 回`]),
     ]),
@@ -820,7 +837,7 @@ export function factoryRecord(
           entry.sha === null
             ? entry.stage
             : `${entry.stage} ${short(entry.sha)}`;
-        return `${entry.kind}: ${codeSpan(entry.name)}（${origin}）`;
+        return `${entry.kind}: ${safeSpan(entry.name, HIDDEN_NAME)}（${origin}）`;
       }),
     ),
     "</details>",
@@ -957,7 +974,9 @@ export async function readAddedDependencies(
 
 // 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。
 function flagItems(paths: readonly string[]): string {
-  const shown = paths.slice(0, RECORD_FLAG_ITEMS).map(codeSpan);
+  const shown = paths
+    .slice(0, RECORD_FLAG_ITEMS)
+    .map((path) => safeSpan(path, HIDDEN_PATH));
   const omitted = paths.length - shown.length;
   return [...shown, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].join(", ");
 }

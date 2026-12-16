@@ -2753,6 +2753,21 @@ describe("createRunWorkItem", () => {
       const world = setUp({
         repositoryStage: {
           ...REPOSITORY_STAGE,
+          skipped: [".mcp.json: ignored"],
+        },
+      });
+
+      await world.start();
+
+      expect(world.created[0]?.body).toContain(
+        "- skipped: `.mcp.json: ignored`（repository aaaaaaa）",
+      );
+    });
+
+    test("does not write a reason for a skipped extension that holds an angle bracket", async () => {
+      const world = setUp({
+        repositoryStage: {
+          ...REPOSITORY_STAGE,
           skipped: ["<script>: ignored"],
         },
       });
@@ -2760,7 +2775,7 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.created[0]?.body).toContain(
-        "- skipped: `<script>: ignored`（repository aaaaaaa）",
+        "- skipped: 表示できない名前（repository aaaaaaa）",
       );
     });
 

@@ -20,3 +20,27 @@ export function codeSpan(text: string): string {
     flat.startsWith("`") || flat.endsWith("`") ? ` ${flat} ` : flat;
   return `${fence}${padded}${fence}`;
 }
+
+// 文字数を上限に切る。サロゲートペアの途中では切らない。
+function clip(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
+}
+
+/**
+ * リポジトリ、エージェント、レジストリから来た文を、PR の本文の記録に書くために、コードの範囲にする。
+ *
+ * `<` と `>` を含む文は、書かず、`hidden` に置き換える。
+ * 記録の終わりのタグ(`</details>`)や、折りたたみの始まりを、本文に残さないため。
+ * コードの範囲にしても、文字は本文に残り、記録を書き換える処理が、それを記録の構造として読みうる。
+ * 記録に書く、リポジトリ、エージェント、レジストリの文は、`codeSpan` ではなく、この関数で包む。
+ *
+ * @param text 包む文。空でないこと。
+ * @param hidden 書けない文の代わりに書く、決まった文。
+ * @param max 文字数の上限。超えた分は切って `…` を足す。省くと、切らない。
+ * @returns コードの範囲か、`hidden`。
+ */
+export function safeSpan(text: string, hidden: string, max?: number): string {
+  if (/[<>]/.test(text)) return hidden;
+  return codeSpan(max === undefined ? text : clip(text, max));
+}

@@ -1,4 +1,4 @@
-import { codeSpan } from "@/server/domain/markdown-code";
+import { codeSpan, safeSpan } from "@/server/domain/markdown-code";
 
 /** レジストリを引けなかった理由。 */
 export type PackageLookupFailure =
@@ -249,18 +249,6 @@ const MAX_PATHS_PER_LINE = 3;
 const HIDDEN_PATH = "表示できないパス";
 const HIDDEN_VERSION = "表示できない版";
 
-// 文字数を上限に切る。サロゲートペアの途中では切らない。
-function clip(text: string, max: number): string {
-  const chars = Array.from(text);
-  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
-}
-
-// リポジトリかレジストリから来た文を、コードの範囲にして書く。
-// `<` と `>` を含む文は、書かない。記録の終わりを探す処理(`</details>`)や、HTML として読まれる文字を、本文に残さないため。
-function safeSpan(text: string, max: number, hidden: string): string {
-  return /[<>]/.test(text) ? hidden : codeSpan(clip(text, max));
-}
-
 // 確かめの結果を、行の後半の文にする。
 function outcomeText(outcome: DependencyOutcome, now: Date): string {
   switch (outcome.kind) {
@@ -272,7 +260,7 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
       }
       return match === undefined
         ? `${published}（範囲に合う版はない）`
-        : `${published}（範囲に合う最新の版 ${safeSpan(match.version, MAX_VERSION_CHARS, HIDDEN_VERSION)} は公開から ${daysSince(match.publishedAt, now)} 日）`;
+        : `${published}（範囲に合う最新の版 ${safeSpan(match.version, HIDDEN_VERSION, MAX_VERSION_CHARS)} は公開から ${daysSince(match.publishedAt, now)} 日）`;
     }
     case "missing":
       return "npm のレジストリにない";
@@ -291,7 +279,7 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
 function pathsText(paths: readonly string[]): string {
   const shown = paths
     .slice(0, MAX_PATHS_PER_LINE)
-    .map((path) => safeSpan(path, MAX_PATH_CHARS, HIDDEN_PATH));
+    .map((path) => safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS));
   const omitted = paths.length - shown.length;
   return [...shown, ...(omitted > 0 ? [`ほか ${omitted} 件`] : [])].join(", ");
 }
@@ -363,7 +351,7 @@ export function dependencyRecordLines(
       ? []
       : [{ text: unreadableNamesLine(unreadable), odd: true }]),
     ...check.unread.map((path) => ({
-      text: `${safeSpan(path, MAX_PATH_CHARS, HIDDEN_PATH)}: 読めなかったので、足した依存を確かめられなかった`,
+      text: `${safeSpan(path, HIDDEN_PATH, MAX_PATH_CHARS)}: 読めなかったので、足した依存を確かめられなかった`,
       odd: true,
     })),
   ];
