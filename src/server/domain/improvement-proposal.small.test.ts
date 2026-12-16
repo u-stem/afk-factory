@@ -36,6 +36,7 @@ function group(
     runCount: 3,
     workItemCount: 2,
     lastFailedAt: daysAgo(1),
+    claudeCodeVersions: [],
     evidence: [],
     ...overrides,
   };

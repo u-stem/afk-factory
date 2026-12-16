@@ -17,7 +17,7 @@ const PLAIN: RenderEnv = {
 };
 
 function render(env: RenderEnv = PLAIN): string[] {
-  return renderRepeatedFailures(toSafe(repeatedFailures()), env);
+  return renderRepeatedFailures(toSafe(repeatedFailures()), env, undefined);
 }
 
 describe("renderRepeatedFailures", () => {
@@ -35,15 +35,23 @@ describe("renderRepeatedFailures", () => {
     ]);
   });
 
+  test("lists the Claude Code versions of the failed runs under the failure", () => {
+    expect(render().slice(5, 6)).toEqual(["  Claude Code 2.1.348、2.1.349"]);
+  });
+
   test("lists the id and the attempt of each run that failed", () => {
-    expect(render().slice(5, 7)).toEqual([
+    expect(render().slice(6, 8)).toEqual([
       "  0192ce07-8c4f-7d66-afec-2482b5c9b03c  2 回目  12月3日 9:00",
       "  0192ce07-8c4f-7d66-afec-2482b5c9b03e  1 回目  12月2日 9:00",
     ]);
   });
 
   test("names a failure without a check by the kind alone", () => {
-    expect(render()[8]).toBe("acme/api  準備のコマンドが通りませんでした");
+    expect(render()[9]).toBe("acme/api  準備のコマンドが通りませんでした");
+  });
+
+  test("leaves out the versions line of a failure without a known version", () => {
+    expect(render()[10]).toContain("0192ce07-8c4f-7d66-afec-2482b5c9b040");
   });
 
   test("cuts the kind of the failure to the width of the terminal", () => {
@@ -63,6 +71,7 @@ describe("renderRepeatedFailures", () => {
         })),
       }),
       PLAIN,
+      undefined,
     );
 
     expect(lines.join("\n")).not.toContain("\u001b");
@@ -79,6 +88,7 @@ describe("renderRepeatedFailures", () => {
         })),
       }),
       PLAIN,
+      undefined,
     );
 
     expect(lines[4]).toBe("acme/web  検証が通りませんでした（li nt fast）");
@@ -86,13 +96,23 @@ describe("renderRepeatedFailures", () => {
 
   test("says that no failure repeated", () => {
     expect(
-      renderRepeatedFailures(toSafe(repeatedFailures({ groups: [] })), PLAIN),
-    ).toEqual([noRepeatedFailuresText(3)]);
+      renderRepeatedFailures(
+        toSafe(repeatedFailures({ groups: [] })),
+        PLAIN,
+        undefined,
+      ),
+    ).toEqual([noRepeatedFailuresText(3, undefined)]);
   });
 
   test("names the threshold in the line that says nothing repeated", () => {
-    expect(noRepeatedFailuresText(3)).toBe(
+    expect(noRepeatedFailuresText(3, undefined)).toBe(
       "この期間に同じ失敗が 3 回以上あったものはありません。",
+    );
+  });
+
+  test("names the version in the line that says nothing repeated", () => {
+    expect(noRepeatedFailuresText(3, "2.1.348")).toBe(
+      "この期間に Claude Code 2.1.348 で同じ失敗が 3 回以上あったものはありません。",
     );
   });
 });

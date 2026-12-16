@@ -839,7 +839,7 @@ export function auditProposals(
   };
 }
 
-/** 繰り返している失敗の見本。2つの失敗を持つ。 */
+/** 繰り返している失敗の見本。2つの失敗を持ち、1つ目だけが Claude Code の版を持つ。 */
 export function repeatedFailures(
   overrides: Partial<RepeatedFailures> = {},
 ): RepeatedFailures {
@@ -853,6 +853,7 @@ export function repeatedFailures(
         runCount: 4,
         workItemCount: 2,
         lastFailedAt: "2026-12-03T01:00:00.000Z",
+        claudeCodeVersions: ["2.1.348", "2.1.349"],
         evidence: [
           {
             workItemId: "0192ce07-8c4f-7d66-afec-2482b5c9b03c",
@@ -875,6 +876,7 @@ export function repeatedFailures(
         runCount: 3,
         workItemCount: 3,
         lastFailedAt: "2026-12-02T10:00:00.000Z",
+        claudeCodeVersions: [],
         evidence: [
           {
             workItemId: "0192ce07-8c4f-7d66-afec-2482b5c9b040",

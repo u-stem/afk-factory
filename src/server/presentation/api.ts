@@ -126,6 +126,7 @@ import {
   riskReasonLabel,
 } from "@/server/domain/risk-tier";
 import { CLOSE_REASONS } from "@/server/domain/run";
+import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItemLink } from "@/server/domain/work-item";
@@ -419,6 +420,21 @@ export const metricsQuery = z
       query.since <= query.until,
     { path: ["until"] },
   );
+
+// 絞り込みに使う claude の版。記録するときと同じ形だけを受ける(`CLAUDE_CODE_VERSION_PATTERN`)。
+// MCP の入口も、ツールの入力に使う。メッセージは、MCP の入口が呼ぶ側に返す。
+export const claudeCodeVersionQuery = z
+  .string()
+  .regex(CLAUDE_CODE_VERSION_PATTERN, {
+    message:
+      "Invalid Claude Code version: use 1 to 40 letters, digits, '.', '+' or '-'.",
+  });
+
+// 繰り返している失敗の問い合わせ。期間の決まりは `metricsQuery` と同じで、claude の版を足す。
+// 版を書くと、その版を起動の1回でも使った、失敗した実行だけを数える。MCP の入口も、ツールの入力に使う。
+export const repeatedFailuresQuery = metricsQuery.safeExtend({
+  claudeCodeVersion: claudeCodeVersionQuery.optional(),
+});
 
 // 設定の履歴の問い合わせ。期間の決まりは `metricsQuery` と同じで、件数の上限を足す。
 // 件数は、省くと 50 件で、1000 件まで読める。終わった項目の一覧(`finishedWorkItemsQuery`)と同じである。
@@ -1751,11 +1767,13 @@ export function createApi(useCases: ApiUseCases, options: ApiOptions = {}) {
       const errors = seriesFailureErrors(result.reason);
       return c.json({ errors }, 400);
     })
-    .get("/repeated-failures", queryParams(metricsQuery), (c) => {
-      const { since, until } = c.req.valid("query");
+    .get("/repeated-failures", queryParams(repeatedFailuresQuery), (c) => {
+      const { since, until, claudeCodeVersion } = c.req.valid("query");
       return c.json(
         toRepeatedFailuresResponse(
-          useCases.getRepeatedFailures(jstPeriod(since, until)),
+          useCases.getRepeatedFailures(jstPeriod(since, until), {
+            claudeCodeVersion,
+          }),
         ),
         200,
       );

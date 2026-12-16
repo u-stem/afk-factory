@@ -650,13 +650,17 @@
   - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
 - `claude_code_version` は、`system/init` の `claude_code_version` の値である
   - 英数字と `.`、`+`、`-` だけの、40文字までの値を、版として受ける
-    - 受ける形の SSOT は、`src/server/infrastructure/agent/stream-json.ts` である
+    - 受ける形の SSOT は、`CLAUDE_CODE_VERSION_PATTERN` である
+      - 置き場は、`src/server/domain/run-launch.ts` である
+    - 記録するときと、繰り返している失敗を版で絞るときが、同じ形を使う
   - 項目がないか、形が違う値は、NULL にする
     - 起動は失敗にしない
   - 版は記録のためで、ファクトリーの判断には使わない
 - 実行の一覧は、実行ごとに、版を使った順に、重ねずに並べて返す
   - NULL の行は含めない
   - 実行ごとの読み出しは、作業項目ごとに、1回の問い合わせでまとめて行う
+- 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
+  - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
 
 ### run_requirements

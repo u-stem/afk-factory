@@ -114,7 +114,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl products`      | プロダクトの名前、リポジトリ、ID を出す                            |
 | `afkctl status`        | 自動進行の入切、ログイン、人の出番など、ファクトリーの状態         |
 | `afkctl metrics`       | 期間ごとの数字。期間は、日本時間の日付で絞れる                     |
-| `afkctl failures`      | 繰り返している失敗。期間は、日本時間の日付で絞れる                 |
+| `afkctl failures`      | 繰り返している失敗。期間と Claude Code の版で絞れる                |
 | `afkctl history`       | 設定の変更の履歴。期間は、日本時間の日付で絞れる                   |
 | `afkctl audits`        | 監査が挙げた改善の案。回数の多い順。期間は、日本時間の日付で絞れる |
 
@@ -878,6 +878,7 @@ afkctl status
 afkctl metrics --since 2026-12-01 --until 2026-12-06
 afkctl metrics --since 2026-11-01 --by week
 afkctl failures --since 2026-12-01 --until 2026-12-06
+afkctl failures --claude-code-version 2.1.348
 ```
 
 - 一覧の区切りと並びは、画面の要対応、自動、保留のタブを、この順に続けたものです
@@ -1037,9 +1038,12 @@ afkctl failures --since 2026-12-01 --until 2026-12-06
 
 - `afkctl failures` は、同じ失敗が 3 回以上あったものを、表にして出します
   - 期間の指定は、`afkctl metrics` と同じです
+  - `--claude-code-version` で、その版を使った失敗だけに絞れます
+    - 絞り方と、版の形は、[repeated-failures.md](./repeated-failures.md) の「Claude Code の版」にあります
   - 数え方と、出すものは、[repeated-failures.md](./repeated-failures.md) にあります
 - 表の下に、失敗ごとの直近の実行を並べます
   - 作業項目の ID を、`afkctl show` に渡せます
+  - 失敗の名前の下に、失敗した実行が使った Claude Code の版を添えます
 - `--json` は、API の応答をそのまま出します
 
 ### 監査の改善の案を見る

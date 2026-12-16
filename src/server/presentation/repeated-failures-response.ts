@@ -3,7 +3,7 @@ import type {
   RepeatedFailures,
 } from "@/server/domain/repeated-failures";
 
-// 失敗した検証の名前を持たない、グループの項目。
+// 失敗した検証の名前を持たない、グループの項目。版は、ファクトリーが形を確かめた値なので、MCP の入口にも出す。
 function toGroupFields(group: RepeatedFailureGroup) {
   return {
     repository: group.repository,
@@ -11,6 +11,7 @@ function toGroupFields(group: RepeatedFailureGroup) {
     runCount: group.runCount,
     workItemCount: group.workItemCount,
     lastFailedAt: group.lastFailedAt.toISOString(),
+    claudeCodeVersions: group.claudeCodeVersions,
     evidence: group.evidence.map((run) => ({
       workItemId: run.workItemId,
       runId: run.runId,
