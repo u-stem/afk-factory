@@ -1756,6 +1756,31 @@ describe("the added dependencies in the record", () => {
     ]).toEqual([false, []]);
   });
 
+  test("differs from the pull request of a readable diff only by the section and the heading mark, when the diff cannot be read", async () => {
+    const strip = (body: string | undefined) =>
+      body?.replace(/^危険度: .*\n\n/m, "");
+    const read = setUp({ changes: { [START]: [MANIFEST] } });
+    const failed = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: new Error("git failed"),
+    });
+
+    await read.run();
+    await failed.run();
+
+    expect(strip(failed.created[0]?.body)).toBe(
+      strip(read.created[0]?.body)
+        ?.replace(
+          "（人の確認が要る変更あり）",
+          "（人の確認が要る変更あり、足した依存に要確認）",
+        )
+        .replace(
+          "\n\n#### 検証",
+          "\n\n#### 足した依存\n\n- `package.json`: 読めなかったので、足した依存を確かめられなかった\n\n#### 検証",
+        ),
+    );
+  });
+
   test("writes the same pull request as without the check when the change adds no dependency", async () => {
     const plain = setUp();
     const other = setUp({
