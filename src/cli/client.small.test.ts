@@ -334,6 +334,23 @@ describe("getRepeatedFailures", () => {
     ]);
   });
 
+  test("sends a plus sign of the version percent-encoded", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/repeated-failures?claudeCodeVersion=1.0.0%2Bbuild":
+        json(repeatedFailures()),
+    });
+
+    await api.getRepeatedFailures({
+      since: undefined,
+      until: undefined,
+      claudeCodeVersion: "1.0.0+build",
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/repeated-failures?claudeCodeVersion=1.0.0%2Bbuild",
+    ]);
+  });
+
   test("returns the errors of a refused query", async () => {
     const errors = [
       { field: "claudeCodeVersion", code: "invalid_type" },

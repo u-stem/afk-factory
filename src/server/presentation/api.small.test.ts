@@ -8396,6 +8396,11 @@ describe("GET /api/repeated-failures", () => {
   test.each([
     ["no version", "", undefined],
     ["a version", "?claudeCodeVersion=2.1.348", "2.1.348"],
+    [
+      "a version with a plus sign",
+      "?claudeCodeVersion=1.0.0%2Bbuild",
+      "1.0.0+build",
+    ],
   ])("reads the Claude Code version (%s)", async (_case, query, expected) => {
     const filters: (RepeatedFailuresFilter | undefined)[] = [];
     const useCases = fakeUseCases({

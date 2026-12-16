@@ -65,6 +65,17 @@ describe("afkctl failures", () => {
     expect(result.code).toBe(2);
   });
 
+  test("echoes the version the server refuses", async () => {
+    const result = await cli(["failures", "--claude-code-version", "a b"], {
+      "GET /api/repeated-failures?claudeCodeVersion=a+b": json(
+        { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain("--claude-code-version を読めません: a b");
+  });
+
   test("explains the shape of a version the server refuses", async () => {
     const result = await cli(["failures", "--claude-code-version", "a b"], {
       "GET /api/repeated-failures?claudeCodeVersion=a+b": json(
@@ -73,7 +84,46 @@ describe("afkctl failures", () => {
       ),
     });
 
-    expect(result.stderr).toContain("--claude-code-version を読めません。");
+    expect(result.stderr).toContain("40 文字以内");
+  });
+
+  test("leaves control characters of the refused version out of the message", async () => {
+    const result = await cli(
+      ["failures", "--claude-code-version", "a\u001b[31mb"],
+      {
+        "GET /api/repeated-failures?claudeCodeVersion=a%1B%5B31mb": json(
+          { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
+          400,
+        ),
+      },
+    );
+
+    expect(result.stderr).toContain("を読めません: a[31mb");
+  });
+
+  test("reports the fields of any other refusal as input errors", async () => {
+    const result = await cli(["failures", "--claude-code-version", "2.1.348"], {
+      "GET /api/repeated-failures?claudeCodeVersion=2.1.348": json(
+        { errors: [{ field: "until", code: "invalid_type" }] },
+        400,
+      ),
+    });
+
+    expect([result.code, result.stderr]).toEqual([
+      1,
+      expect.stringContaining("入力に誤りがあります。"),
+    ]);
+  });
+
+  test("does not blame the version option when no version was sent", async () => {
+    const result = await cli(["failures"], {
+      "GET /api/repeated-failures": json(
+        { errors: [{ field: "claudeCodeVersion", code: "invalid_type" }] },
+        400,
+      ),
+    });
+
+    expect(result.stderr).toContain("入力に誤りがあります。");
   });
 
   test("prints the response as it is with --json", async () => {
