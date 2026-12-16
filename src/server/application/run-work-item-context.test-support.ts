@@ -1,3 +1,5 @@
+import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-sessions";
+import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
 import type { GitWorkspace } from "@/server/application/ports/git-workspace";
 import type { PrePrReviewRepository } from "@/server/application/ports/pre-pr-review-repository";
@@ -128,6 +130,44 @@ export function createFakeRunLaunches(): Pick<RunLaunchRepository, "add"> & {
       stored.push(launch);
     },
     rows: () => stored,
+  };
+}
+
+/**
+ * メモリに持つ、モデルを呼んだ記録の送り先の開閉。
+ *
+ * @returns 開閉の関数。`opened` は開いた順の持ち主と送り先、`closed` は閉じた順の送り先を返す。
+ *   送り先の値は、開いた順に `token-1`、`token-2`、… になる。
+ */
+export function createFakeAgentTelemetry(): Pick<
+  RunWorkItemDeps["agentTelemetry"],
+  "open" | "close"
+> & {
+  opened(): readonly {
+    readonly launch: AgentTelemetryLaunch;
+    readonly target: AgentTelemetryTarget;
+  }[];
+  closed(): readonly AgentTelemetryTarget[];
+} {
+  const opened: {
+    launch: AgentTelemetryLaunch;
+    target: AgentTelemetryTarget;
+  }[] = [];
+  const closed: AgentTelemetryTarget[] = [];
+  return {
+    open: (launch) => {
+      const target = {
+        endpoint: "http://127.0.0.1:23500/agent-telemetry",
+        token: `token-${opened.length + 1}`,
+      };
+      opened.push({ launch, target });
+      return target;
+    },
+    close: (target) => {
+      closed.push(target);
+    },
+    opened: () => opened,
+    closed: () => closed,
   };
 }
 
@@ -440,6 +480,7 @@ export function fakeContext(
       control: { begin: unused },
       pullRequestConflicts: { set: unused },
       ids: { generate: () => "nonce" },
+      agentTelemetry: createFakeAgentTelemetry(),
       dirs: { runs: "/data/runs" },
       logError: unused,
       log: unused,

@@ -626,6 +626,7 @@
 | `label`               | text    | NOT NULL。起動の名前。起動の印に書く値と同じ                          |
 | `claude_code_version` | text    | 起動した claude の版。NULL なら、知らされなかったか、版の形でなかった |
 | `initialized_at`      | integer | NOT NULL。`system/init` を受けた時刻。UTC のミリ秒（`timestamp_ms`）  |
+| `telemetry_key`       | text    | 起動の鍵。`run_api_calls.launch_key` と同じ値。NULL の意味は下にある  |
 
 - 実行がエージェントを起動し、`system/init` を受けたときに、1行を足す
   - 起動ごとに1行である
@@ -656,11 +657,91 @@
   - 項目がないか、形が違う値は、NULL にする
     - 起動は失敗にしない
   - 版は記録のためで、ファクトリーの判断には使わない
+- `telemetry_key` は、起動ごとにファクトリーが作る、推測できない値である
+  - エージェントを起動する直前に作り、起動の記録の行にも書く
+  - 同じ鍵の `run_api_calls` の行が、この起動のモデルを呼んだ記録である
+  - 外部キーにしない
+    - 記録は、起動が `system/init` に届く前にも、届きうるため
+  - NULL の行は、次のどちらかである
+    - 鍵を足す前に足した行
+    - モデルを呼んだ記録の送り先を開けなかった起動の行
 - 実行の一覧は、実行ごとに、版を使った順に、重ねずに並べて返す
   - NULL の行は含めない
   - 実行ごとの読み出しは、作業項目ごとに、1回の問い合わせでまとめて行う
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
+- 実行を完全に消すときは、先にこの表の行を消す（「削除」）
+
+### run_api_calls
+
+| 列                      | 型      | 意味                                                              |
+| ----------------------- | ------- | ----------------------------------------------------------------- |
+| `id`                    | integer | 主キー。NOT NULL。足した順の通し番号（AUTOINCREMENT）             |
+| `run_id`                | text    | NOT NULL。起動した実行。`runs.id` への外部キー                    |
+| `launch_key`            | text    | NOT NULL。起動の鍵。起動ごとにファクトリーが作る、推測できない値  |
+| `sequence`              | integer | NOT NULL。起動したプロセスの中での、イベントの通し番号            |
+| `kind`                  | text    | NOT NULL。種類（`request` か `error`）                            |
+| `occurred_at`           | integer | NOT NULL。呼んだ時刻。UTC のミリ秒（`timestamp_ms`）              |
+| `model`                 | text    | モデルの名前。NULL なら、知らされなかったか、形に合わなかった     |
+| `query_source`          | text    | 呼んだ理由（`sdk`、`compact`、サブエージェントの名前など）        |
+| `agent_id`              | text    | サブエージェントの印。NULL なら、主のセッションの呼び出し         |
+| `cost_usd_micros`       | integer | 費用。100万分の1米ドル                                            |
+| `input_tokens`          | integer | 入力のトークン数                                                  |
+| `output_tokens`         | integer | 出力のトークン数                                                  |
+| `cache_read_tokens`     | integer | キャッシュから読んだトークン数                                    |
+| `cache_creation_tokens` | integer | キャッシュに書いたトークン数                                      |
+| `context_window_size`   | integer | コンテキストの大きさ                                              |
+| `duration_ms`           | integer | 呼び出しにかかった時間（ミリ秒）                                  |
+| `status_code`           | integer | HTTP の状態コード。`error` の行だけが持つ。HTTP でない失敗は NULL |
+| `error_type`            | text    | 失敗の種類。`error` の行だけが持つ。決めた一覧の名前だけを持つ    |
+
+- エージェントが送る OpenTelemetry のログから、モデルを呼んだ記録を足す
+  - 受けるのは、`api_request` と `api_error` のイベントだけである
+  - ほかのイベントは捨てる
+  - 利用者を示す値、プロンプト、道具の中身は、読まず、残さない
+  - 残す列の SSOT は、`src/server/domain/agent-telemetry.ts` である
+  - 失敗の文は、残さない
+- 読むための内訳である
+  - 費用、予算、統計の元には使わない
+  - 実行の費用は、`result` が知らせる合計（`total_cost_usd`）が決める
+  - ファクトリーの判断に使わない
+- 値は、残す前に確かめる
+  - 数は、整数で、列ごとの上限の中にあるものだけを残す
+    - 合わない欄は、その欄だけ NULL にする
+  - 名前は、英数字と `_`、`.`、`:`、`[`、`]`、`-` だけの、100文字までを残す
+    - `/` は受けない
+      - URL を運ばせないため
+    - 合わない名前は、その欄だけ NULL にする
+  - `error_type` は、失敗の文を、決めた一覧の名前に分けたものである
+    - 一覧の SSOT は、`AGENT_ERROR_TYPES` である
+    - 文に、一覧の API の誤りの種類を持つ `"type":"<名前>"` があれば、その名前にする
+      - 外側の `{"type":"error"}` は、一覧にないので、見ない
+    - なければ、時間切れを `timeout`、接続の失敗を `connection` にする
+    - どれにも当たらなければ、`other` にする
+    - 失敗の文は、残さず、ログにも出さず、返さない
+      - 文には、組織の ID、依頼の ID、手元のパスが入りうるため
+  - `occurred_at` は、イベントの時刻を、受けた時刻の前後で挟んで書く
+    - 受けた時刻より先なら、受けた時刻を書く
+    - 受けた時刻の1日前より古ければ、受けた時刻を書く
+    - イベントの時刻が読めなければ、受けた時刻を書く
+  - 通し番号が整数でないイベントは、行にしない
+- 1回の起動で持つ行の上限は、`AGENT_TELEMETRY_ROWS_PER_LAUNCH` である
+  - 数は、[agent.md](../factory/agent.md) の「モデルの呼び出しの記録」にある
+  - 超える分は、黙って捨てる
+  - 数えるのと足すのは、同じトランザクションで行う
+- 行は足すだけで、書き換えない
+- `(launch_key, sequence)` に UNIQUE 索引を置く
+  - 再送されても、行が増えないため
+  - 重なる行は、先に足した方を残す
+  - 重なる行は、上限の数に入れない
+- `launch_key` は、`run_launches` に結ばない
+  - `system/init` の前に終わった起動は、`run_launches` の行を持たないため
+- `run_id` に索引（`run_api_calls_run_id_idx`）を置く
+  - 完全に消すときの確かめが、表を総なめにしないため
+  - 主キーが通し番号なので、外部キーの列は別の索引にする
+- `kind` の値は、domain が決める
+  - 値の型は、`src/server/domain/agent-telemetry.ts` の `AgentApiCallKind` である
+  - CHECK を付けず、読み戻すときに infrastructure で弾く（「列と制約の決まり」）
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
 
 ### run_requirements
@@ -2201,7 +2282,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の24個を、この順に消す
+  - 消すときは先にその項目の次の25個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -2217,6 +2298,7 @@
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
     - エージェントの起動の記録（`run_launches`）
+    - モデルを呼んだ記録（`run_api_calls`）
     - PR 前のレビューの記録（`pre_pr_reviews`）
     - 要件のやり直しの記録（`requirements_redos`）
     - 要件の記録（`run_requirements`）
@@ -2254,6 +2336,7 @@
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す
     - エージェントの起動の記録が、実行を指す
+    - モデルを呼んだ記録が、実行を指す
     - PR 前のレビューの記録が、実行を指す
     - 要件のやり直しの記録が、実行を指す
     - 要件の記録が、実行を指す

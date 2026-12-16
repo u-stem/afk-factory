@@ -37,6 +37,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { SessionCapReached } from "@/server/application/run-work-item-context";
 import {
+  createFakeAgentTelemetry,
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
@@ -910,6 +911,7 @@ function setUp(options: Options = {}) {
     pullRequestConflicts: { set: () => undefined },
     findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
+    agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: RUNS_DIR },
     logError: (message, error) => {
       logged.push([message, error]);

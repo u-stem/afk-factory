@@ -335,6 +335,7 @@ describe("openDatabase", () => {
       ["review_finding_handoffs"],
       ["review_handoffs"],
       ["review_posting"],
+      ["run_api_calls"],
       ["run_cleanups"],
       ["run_designs"],
       ["run_launches"],

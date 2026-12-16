@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import {
+  agentEnv,
+  agentTelemetryEnv,
+} from "@/server/infrastructure/agent/agent-env";
 
 function envFrom(
   env: Readonly<Record<string, string | undefined>>,
@@ -94,5 +97,55 @@ describe("agentEnv", () => {
       "core.hooksPath",
       "/dev/null",
     ]);
+  });
+});
+
+describe("agentTelemetryEnv", () => {
+  const TARGET = {
+    endpoint: "http://127.0.0.1:23500/agent-telemetry",
+    token: "launch-token-1",
+  };
+
+  test("passes exactly the five variables that send the logs", () => {
+    expect(agentTelemetryEnv(TARGET)).toEqual({
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+      OTEL_LOGS_EXPORTER: "otlp",
+      OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:
+        "http://127.0.0.1:23500/agent-telemetry",
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer launch-token-1",
+    });
+  });
+
+  test("turns on no exporter for the metrics and the traces", () => {
+    expect(
+      Object.keys(agentTelemetryEnv(TARGET)).filter((name) =>
+        /METRICS|TRACES/.test(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test("sets no flag that adds the prompts or the tool details to the logs", () => {
+    expect(
+      Object.keys(agentTelemetryEnv(TARGET)).filter((name) =>
+        name.startsWith("OTEL_LOG_"),
+      ),
+    ).toEqual([]);
+  });
+
+  test("leaves the variables out of the environment of the command runner", () => {
+    expect(
+      Object.keys(envFrom({}, false)).filter((name) =>
+        /^(OTEL_|CLAUDE_CODE_ENABLE_TELEMETRY)/.test(name),
+      ),
+    ).toEqual([]);
+  });
+
+  test("leaves the variables out of the environment of the agent itself", () => {
+    expect(
+      Object.keys(envFrom({})).filter((name) =>
+        /^(OTEL_|CLAUDE_CODE_ENABLE_TELEMETRY)/.test(name),
+      ),
+    ).toEqual([]);
   });
 });

@@ -1,9 +1,11 @@
 import type { AgentGithubScope } from "@/server/application/agent-github-sessions";
+import type { AgentTelemetryLaunch } from "@/server/application/agent-telemetry-sessions";
 import type { CheckPushTarget } from "@/server/application/check-push-target";
 import type { FindingFixHolds } from "@/server/application/finding-fix-holds";
 import type {
   AgentOutcome,
   AgentRunner,
+  AgentTelemetryTarget,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { AuditProposalStore } from "@/server/application/ports/audit-proposal-store";
@@ -164,8 +166,16 @@ export type RunWorkItemDeps = {
   readonly control: Pick<RunControl, "begin">;
   /** 衝突の解消を push した後に、PR の衝突の印を外す。GitHub が計算を終えるのを待たずに、確認待ちの項目の知らせを消すため。 */
   readonly pullRequestConflicts: Pick<PullRequestConflicts, "set">;
-  /** 区切りの名前に付ける、推測できない値を作る。 */
+  /** 区切りの名前に付ける、推測できない値と、起動の鍵を作る。 */
   readonly ids: IdGenerator;
+  /**
+   * エージェントを起動するたびに、モデルを呼んだ記録の送り先を開き、起動が終わったら閉じる。
+   * 開いた送り先は、その起動の記録だけを受ける。
+   */
+  readonly agentTelemetry: {
+    readonly open: (launch: AgentTelemetryLaunch) => AgentTelemetryTarget;
+    readonly close: (target: AgentTelemetryTarget) => void;
+  };
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   /** 拡張を読めなかった理由を、ログに残す。`message` は、どの実行のどの読み出しかを書いた英語の文。 */

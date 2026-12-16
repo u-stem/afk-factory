@@ -15,6 +15,7 @@ import {
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
+  createFakeAgentTelemetry,
   createFakeRunLaunches,
   createFakeRunSessions,
   fakeContext,
@@ -48,13 +49,22 @@ type Reply = {
   readonly beforeInit?: true;
   /** 真なら、1回の起動の中で、`system/init` を2回受ける。 */
   readonly initTwice?: true;
+  /** 真なら、エージェントを動かす関数が、結果を返さずに例外を投げる。 */
+  readonly crash?: true;
 };
 
 // 実行と、主のセッションのほかに持つセッションを、メモリの保存先に持つ。
 // `open` は、流れを始めるたびに呼ぶ。一時停止の後の再開は、保存先の行から、使用量とセッションを作り直す。
 // 偽のエージェントは、続けるセッションの ID を渡されなければ、`replies` の次の答えの ID で新しく始める。
 // 渡されれば、その ID のセッションを続ける。費用は、`replies` の次の答えの値を、セッションの合計として知らせる。
-function scenario(replies: readonly Reply[]) {
+function scenario(
+  replies: readonly Reply[],
+  options: {
+    readonly changedExtension?: string;
+    /** 記録の送り先の、どの手が失敗するか。 */
+    readonly telemetryFails?: "keys" | "open" | "close";
+  } = {},
+) {
   let run: Run = fakeContext(NOW).run;
   const runSessions = createFakeRunSessions([], (totals) => {
     run = { ...run, ...totals };
@@ -62,6 +72,30 @@ function scenario(replies: readonly Reply[]) {
   const requests: AgentRequest[] = [];
   const completed: string[] = [];
   const runLaunches = createFakeRunLaunches();
+  const fakeTelemetry = createFakeAgentTelemetry();
+  const agentTelemetry = {
+    ...fakeTelemetry,
+    open: (launch: Parameters<typeof fakeTelemetry.open>[0]) => {
+      if (options.telemetryFails === "open") throw new Error("open failed");
+      return fakeTelemetry.open(launch);
+    },
+    close: (target: Parameters<typeof fakeTelemetry.close>[0]) => {
+      fakeTelemetry.close(target);
+      if (options.telemetryFails === "close") throw new Error("close failed");
+    },
+  };
+  // 起動の鍵は、作った順に `launch-key-1`、`launch-key-2`、… になる。
+  let keys = 0;
+  const ids = {
+    generate: () => {
+      if (options.telemetryFails === "keys") throw new Error("keys failed");
+      return `launch-key-${++keys}`;
+    },
+  };
+  const logged: { message: string; error: unknown }[] = [];
+  const logError = (message: string, error: unknown) => {
+    logged.push({ message, error });
+  };
   const reads = { begin: 0, end: 0 };
   let next = 0;
   const agent = {
@@ -70,6 +104,7 @@ function scenario(replies: readonly Reply[]) {
       const reply = replies[next];
       next += 1;
       if (reply === undefined) throw new Error("no reply is left");
+      if (reply.crash === true) throw new Error("agent crashed");
       const sessionId = request.resumeSessionId ?? reply.sessionId;
       if (reply.beforeInit !== true) {
         const init = {
@@ -129,6 +164,9 @@ function scenario(replies: readonly Reply[]) {
         status: { recordRateLimit: () => {} },
         runLaunches: launches ?? runLaunches,
         clock: { now: () => NOW },
+        ids,
+        agentTelemetry,
+        logError,
       },
       {
         runId: "run-1",
@@ -146,7 +184,7 @@ function scenario(replies: readonly Reply[]) {
             permissionMode: "bypassPermissions",
           },
           record: [],
-          findChange: async () => undefined,
+          findChange: async () => options.changedExtension,
         },
         logFile: "/data/runs/run-1/agent.jsonl",
         phase: () => "implementing",
@@ -171,6 +209,8 @@ function scenario(replies: readonly Reply[]) {
     reads,
     runSessions,
     runLaunches,
+    agentTelemetry: fakeTelemetry,
+    logged,
     run: () => run,
   };
 }
@@ -643,6 +683,7 @@ describe("the launch record of createAgentSessions", () => {
         label: "implementing",
         claudeCodeVersion: "2.1.348",
         initializedAt: NOW,
+        telemetryKey: "launch-key-1",
       },
     ]);
   });
@@ -745,5 +786,219 @@ describe("the launch record of createAgentSessions", () => {
       new Error("database is locked"),
       "main-session",
     ]);
+  });
+});
+
+describe("the telemetry connection of createAgentSessions", () => {
+  test("hands the agent the endpoint and the token of the connection", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.requests[0]?.telemetry).toEqual({
+      endpoint: "http://127.0.0.1:23500/agent-telemetry",
+      token: "token-1",
+    });
+  });
+
+  test("opens the connection for the run with the key of the launch", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.agentTelemetry.opened().map(({ launch }) => launch)).toEqual([
+      { runId: "run-1", launchKey: "launch-key-1" },
+    ]);
+  });
+
+  test("writes the key of the connection in the launch record", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
+      "launch-key-1",
+    ]);
+  });
+
+  test("opens a new connection for each launch", async () => {
+    const world = scenario([MAIN, REVIEW, ANSWER]);
+    const { session, secondarySession } = world.open();
+    await session.work("implement");
+    await secondarySession("pre_review").read("review");
+    await session.answer("write the pull request text", "{}");
+
+    expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
+      "launch-key-1",
+      "launch-key-2",
+      "launch-key-3",
+    ]);
+  });
+
+  test("gives each launch a token of its own", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement");
+    await session.answer("write the pull request text", "{}");
+
+    expect(world.requests.map((request) => request.telemetry?.token)).toEqual([
+      "token-1",
+      "token-2",
+    ]);
+  });
+
+  test("closes the connection when the launch has ended", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("closes the connection of a launch that stopped on its limit", async () => {
+    const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
+
+    await caught(world.open().session.work("implement"));
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("closes the connection when the agent throws", async () => {
+    const world = scenario([{ ...MAIN, crash: true }]);
+
+    await caught(world.open().session.work("implement"));
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("closes the connection when recording the launch fails", async () => {
+    const world = scenario([MAIN]);
+    const failing = {
+      add: () => {
+        throw new Error("database is locked");
+      },
+    };
+
+    await caught(world.open(undefined, failing).session.work("implement"));
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("opens no connection when the extension changed before the launch", async () => {
+    const world = scenario([MAIN], { changedExtension: "instructions.md" });
+
+    await caught(world.open().session.work("implement"));
+
+    expect(world.agentTelemetry.opened()).toEqual([]);
+  });
+});
+
+describe("a telemetry connection that cannot be opened or closed", () => {
+  test.each(["keys", "open"] as const)(
+    "launches without a target when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.requests[0]?.telemetry).toBeNull();
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "completes the launch when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      const outcome = await world.open().session.work("implement");
+
+      expect(outcome.kind).toBe("completed");
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "writes no key in the launch record when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
+        null,
+      ]);
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "logs the failure of %s once, with the run",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.logged).toEqual([
+        {
+          message:
+            "Failed to open the telemetry connection of run run-1; launching without it:",
+          error: new Error(`${telemetryFails} failed`),
+        },
+      ]);
+    },
+  );
+
+  test("closes nothing when no connection was opened", async () => {
+    const world = scenario([MAIN], { telemetryFails: "open" });
+
+    await world.open().session.work("implement");
+
+    expect(world.agentTelemetry.closed()).toEqual([]);
+  });
+
+  test("returns the outcome of the launch when closing fails", async () => {
+    const world = scenario([MAIN], { telemetryFails: "close" });
+
+    const outcome = await world.open().session.work("implement");
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("logs the failure of closing", async () => {
+    const world = scenario([MAIN], { telemetryFails: "close" });
+
+    await world.open().session.work("implement");
+
+    expect(world.logged).toEqual([
+      {
+        message: "Failed to close the telemetry connection of run run-1:",
+        error: new Error("close failed"),
+      },
+    ]);
+  });
+
+  test("lets the failure of the agent out when closing also fails", async () => {
+    const world = scenario([{ ...MAIN, crash: true }], {
+      telemetryFails: "close",
+    });
+
+    expect(await caught(world.open().session.work("implement"))).toEqual(
+      new Error("agent crashed"),
+    );
+  });
+
+  test("does not put the token in the log", async () => {
+    const world = scenario([MAIN], { telemetryFails: "close" });
+
+    await world.open().session.work("implement");
+
+    // 文と例外の両方を、中身ごと文字にして調べる。例外の中身は、JSON にすると消えるため、`Bun.inspect` を使う。
+    expect(Bun.inspect(world.logged)).not.toContain("token-1");
   });
 });

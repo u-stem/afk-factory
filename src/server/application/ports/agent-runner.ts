@@ -22,6 +22,18 @@ type AgentInit = {
   readonly claudeCodeVersion: string | null;
 };
 
+/**
+ * エージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る先。
+ *
+ * 記録は、読むための内訳である。送り先がなくても、起動は同じに進む。
+ */
+export type AgentTelemetryTarget = {
+  /** ログを POST する URL。そのまま使う。 */
+  readonly endpoint: string;
+  /** 送るときに `Authorization: Bearer` で渡す値。起動ごとに違う。 */
+  readonly token: string;
+};
+
 /** エージェントを1回起動するための値。 */
 export type AgentRequest = {
   /** エージェントが作業するフォルダの絶対パス。 */
@@ -78,6 +90,12 @@ export type AgentRequest = {
    * 投げた例外は、起動を `error` で終わらせずに、そのまま呼び出しの外へ出す。
    */
   readonly onInit: (init: AgentInit) => void;
+  /**
+   * モデルを呼んだ記録の送り先。実行の起動だけが渡す。
+   *
+   * null なら、エージェントに記録を送らせる変数を、1つも渡さない。登録の前の確かめは、null である。
+   */
+  readonly telemetry: AgentTelemetryTarget | null;
   /** 止める合図。合図が出たら、エージェントをプロセスグループごと止め、`error` で返す。 */
   readonly signal: AbortSignal;
 };

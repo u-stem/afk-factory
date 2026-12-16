@@ -17,7 +17,10 @@ import {
   SETTINGS_NO_HOOKS_FILE,
 } from "@/server/domain/extension";
 import { mergeUsageWindows } from "@/server/domain/usage-window";
-import { agentEnv } from "@/server/infrastructure/agent/agent-env";
+import {
+  agentEnv,
+  agentTelemetryEnv,
+} from "@/server/infrastructure/agent/agent-env";
 import { launchMarkerLine } from "@/server/infrastructure/agent/launch-marker";
 import { createReadAuditor } from "@/server/infrastructure/agent/read-audit";
 import {
@@ -137,7 +140,13 @@ function spawnClaude(options: RunnerOptions, request: AgentRequest) {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      env: agentEnv({ ...options, disableGitHooks: true }),
+      // 記録を送らせる変数は、claude の起動にだけ足す。起動が記録の送り先を持たなければ(`telemetry` が null)、1つも足さない。
+      env: {
+        ...agentEnv({ ...options, disableGitHooks: true }),
+        ...(request.telemetry === null
+          ? {}
+          : agentTelemetryEnv(request.telemetry)),
+      },
     });
   } catch {
     return undefined;

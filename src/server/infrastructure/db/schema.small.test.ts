@@ -29,6 +29,7 @@ import {
   requirementsRedos,
   reviewFindingHandoffs,
   reviewHandoffs,
+  runApiCalls,
   runDesigns,
   runLaunches,
   runRequirements,
@@ -132,6 +133,30 @@ describe("schema", () => {
         ),
       ),
     ).toEqual([["run_id"]]);
+  });
+
+  test("refers to the runs from the model call records", () => {
+    const { foreignKeys } = getTableConfig(runApiCalls);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["runs"]);
+  });
+
+  test("indexes the model call records by the run and by the launch and sequence", () => {
+    const { indexes } = getTableConfig(runApiCalls);
+
+    expect(
+      indexes.map((index) => [
+        index.config.unique,
+        index.config.columns.map((column) =>
+          "name" in column ? column.name : undefined,
+        ),
+      ]),
+    ).toEqual([
+      [false, ["run_id"]],
+      [true, ["launch_key", "sequence"]],
+    ]);
   });
 
   test("refers to the runs from the pre-PR reviews", () => {

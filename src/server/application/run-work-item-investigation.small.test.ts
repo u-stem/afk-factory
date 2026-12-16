@@ -17,6 +17,7 @@ import type {
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
+  createFakeAgentTelemetry,
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
@@ -461,6 +462,7 @@ function setUp(options: Options = {}) {
     pullRequestConflicts: { set: () => undefined },
     findingHolds: { labelOf: () => undefined },
     ids: { generate: () => NONCE },
+    agentTelemetry: createFakeAgentTelemetry(),
     dirs: { runs: "/data/runs" },
     logError: (message, error) => {
       logged.push([message, error]);

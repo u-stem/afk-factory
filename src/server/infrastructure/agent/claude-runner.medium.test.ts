@@ -161,6 +161,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     logFile,
     launchLabel: null,
     onInit: () => {},
+    telemetry: null,
     signal: new AbortController().signal,
     ...overrides,
   };
@@ -1026,6 +1027,76 @@ describe("createClaudeRunner", () => {
       GIT_CONFIG_VALUE_1: "/dev/null",
       MISE_TRUSTED_CONFIG_PATHS: "/data/runs",
     });
+  });
+});
+
+describe("the telemetry of createClaudeRunner", () => {
+  test("adds the five variables that send the logs when the request has a target", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(
+      request({
+        telemetry: {
+          endpoint: "http://127.0.0.1:23500/agent-telemetry",
+          token: "launch-token-1",
+        },
+      }),
+    );
+
+    expect(
+      Object.fromEntries(
+        Object.entries(writtenEnv()).filter(
+          ([name]) =>
+            name.startsWith("OTEL_") || name === "CLAUDE_CODE_ENABLE_TELEMETRY",
+        ),
+      ),
+    ).toEqual({
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+      OTEL_LOGS_EXPORTER: "otlp",
+      OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:
+        "http://127.0.0.1:23500/agent-telemetry",
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer launch-token-1",
+    });
+  });
+
+  test("keeps the rest of the environment as it is when the request has a target", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(
+      request({
+        telemetry: {
+          endpoint: "http://127.0.0.1:23500/agent-telemetry",
+          token: "launch-token-1",
+        },
+      }),
+    );
+
+    expect(Object.keys(writtenEnv()).sort()).toEqual(
+      [
+        "PATH",
+        "HOME",
+        "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS",
+        "BASH_DEFAULT_TIMEOUT_MS",
+        "BASH_MAX_TIMEOUT_MS",
+        "GIT_TERMINAL_PROMPT",
+        "GH_CONFIG_DIR",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+        "GIT_CONFIG_KEY_1",
+        "GIT_CONFIG_VALUE_1",
+        "MISE_TRUSTED_CONFIG_PATHS",
+        "CLAUDE_CODE_ENABLE_TELEMETRY",
+        "OTEL_LOGS_EXPORTER",
+        "OTEL_EXPORTER_OTLP_PROTOCOL",
+        "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_HEADERS",
+      ].sort(),
+    );
   });
 });
 
