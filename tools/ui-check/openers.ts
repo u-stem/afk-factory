@@ -81,6 +81,25 @@ const WAIT_FOR_READINESS = `Promise.race([
   }),
 ])`;
 
+// 確かめが答えなかったときの手がかり。押せていないのか(ボタンの状態と位置)、答えが出ないのか(結果の領域の文とエラーの文)を見分けるために集める。
+const DESCRIBE_READINESS = `(() => {
+  const dialog = document.querySelector('[role="dialog"]');
+  const button = [...(dialog?.querySelectorAll("button") ?? [])].find((element) =>
+    (element.textContent ?? "").includes("不足を確かめる") || (element.textContent ?? "").includes("確かめています"));
+  const box = button?.getBoundingClientRect();
+  return JSON.stringify({
+    result: dialog?.querySelector('[data-slot="readiness-result"]')?.textContent ?? null,
+    alerts: [...(dialog?.querySelectorAll('[role="alert"], [role="status"]') ?? [])].map((element) => element.textContent),
+    button: button === undefined ? null : {
+      text: button.textContent,
+      busy: button.getAttribute("aria-busy"),
+      disabled: button.getAttribute("aria-disabled"),
+      rect: box === undefined ? null : [box.x, box.y, box.width, box.height].map(Math.round),
+    },
+    viewport: [innerWidth, innerHeight],
+  });
+})()`;
+
 // 追加のダイアログを開き、リポジトリを選ぶ。プロダクトは、プロダクトのページから開くので、選んである。
 async function openAddDialog(
   view: Bun.WebView,
@@ -163,7 +182,10 @@ async function appendToDescription(
 async function pressCheck(view: Bun.WebView): Promise<void> {
   await clickWithText(view, '[role="dialog"] button', "不足を確かめる");
   if ((await view.evaluate(WAIT_FOR_READINESS)) !== true) {
-    throw new Error("The readiness check did not answer");
+    const detail = await view.evaluate(DESCRIBE_READINESS);
+    throw new Error(
+      `The readiness check did not answer: ${typeof detail === "string" ? detail : "(no detail)"}`,
+    );
   }
   await Bun.sleep(MOTION_SETTLE_MS);
 }
