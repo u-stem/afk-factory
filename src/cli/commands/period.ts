@@ -10,7 +10,7 @@ const DAY_HINT = "暦にある日付を YYYY-MM-DD の形で書いてくださ�
 export const SINCE_OPTION: OptionSpec = {
   type: "string",
   value: "日付",
-  description: "この日から（日本時間）。省くと最初から",
+  description: "YYYY-MM-DD（日本時間）から。省くと最初から",
 };
 
 /** 期間の終わりを指す `--until`。 */
