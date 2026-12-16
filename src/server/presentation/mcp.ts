@@ -25,11 +25,13 @@ import {
 } from "@/server/domain/work-item";
 import {
   type ApiUseCases,
+  claudeCodeVersionQuery,
   finishedWorkItemsQuery,
   jstDay,
   metricsQuery,
   metricsSeriesQuery,
   moveWorkItemBody,
+  repeatedFailuresQuery,
   resumesAtOf,
   seriesFailureErrors,
   toDetailResponse,
@@ -391,6 +393,17 @@ const metricsInput = metricsQuery.safeExtend({
     .describe("Last day, YYYY-MM-DD in Japan time. Omit it for no end."),
 });
 
+// 繰り返している失敗の入力。期間は `metricsInput` と同じで、claude の版で絞れる。形の決まりは、API の問い合わせと同じ定義を使う。
+const repeatedFailuresInput = repeatedFailuresQuery.safeExtend({
+  since: metricsInput.shape.since,
+  until: metricsInput.shape.until,
+  claudeCodeVersion: claudeCodeVersionQuery
+    .optional()
+    .describe(
+      "Keep only the failed runs that used this Claude Code version in at least one launch, for example 2.1.348. Omit it to count every version.",
+    ),
+});
+
 // 区切った期間の数字の入力。形と日付の決まりは、API の問い合わせと同じ定義を使う。
 const metricsSeriesInput = metricsSeriesQuery.safeExtend({
   since: jstDay.describe(
@@ -600,17 +613,19 @@ function registerTools(
     {
       title: "Get repeated failures",
       description:
-        "Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository and failure kind. A group is listed only when at least `threshold` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with afkctl show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.",
-      inputSchema: metricsInput,
+        "Get the failures that keep coming back in a period. Failed runs of implementation items (fix runs included, runs the factory aborted excluded) are grouped by repository and failure kind. A group is listed only when at least `threshold` runs failed the same way. Each group has runCount, workItemCount, lastFailedAt, claudeCodeVersions (the Claude Code versions the failed runs used, earliest failure first; empty when none is known) and up to 5 of the latest failed runs as evidence (workItemId, runId, attempt, startedAt). Pass claudeCodeVersion to count only the failed runs that used that version in at least one launch, to see whether a failure follows a version change. Only IDs, kinds and times are returned: the failure messages and the titles are not, so read them on the screen or with afkctl show. Read-only: it creates no work item. Dates are in Japan time; until includes the whole day.",
+      inputSchema: repeatedFailuresInput,
       outputSchema: repeatedFailures,
       annotations: READ_ONLY,
     },
-    ({ since, until }) =>
+    ({ since, until, claudeCodeVersion }) =>
       respond(() =>
         success(
           repeatedFailures,
           toRepeatedFailuresResult(
-            useCases.getRepeatedFailuresByKind(jstPeriod(since, until)),
+            useCases.getRepeatedFailuresByKind(jstPeriod(since, until), {
+              claudeCodeVersion,
+            }),
           ),
         ),
       ),

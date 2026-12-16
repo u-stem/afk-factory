@@ -477,7 +477,7 @@ export const metricsSeries = z.object({
 /**
  * 繰り返している失敗の報告。
  *
- * 持つのは、ID と、決まった値の種類と、時刻と、数だけである。失敗の詳細、エージェントの文、作業項目のタイトルは、持たない。
+ * 持つのは、ID と、決まった値の種類と、時刻と、数と、claude の版だけである。版は、ファクトリーが形を確かめた値で、エージェントの文ではない。失敗の詳細、エージェントの文、作業項目のタイトルは、持たない。
  * 失敗した検証の名前も持たない(リポジトリが書いた名前なので)。グループは、リポジトリと失敗の種類で分ける。
  */
 export const repeatedFailures = z.object({
@@ -489,6 +489,7 @@ export const repeatedFailures = z.object({
       runCount: count,
       workItemCount: count,
       lastFailedAt: isoTime,
+      claudeCodeVersions: z.array(z.string()),
       evidence: z.array(
         z.object({
           workItemId: z.string(),

@@ -384,7 +384,11 @@ const CALLS: Readonly<{
   getMetricsSeries: (api) =>
     api.getMetricsSeries({ since: "2026-12-01", until: undefined, by: "day" }),
   getRepeatedFailures: (api) =>
-    api.getRepeatedFailures({ since: undefined, until: undefined }),
+    api.getRepeatedFailures({
+      since: undefined,
+      until: undefined,
+      claudeCodeVersion: undefined,
+    }),
   getAuditProposals: (api) =>
     api.getAuditProposals({ since: undefined, until: undefined }),
   setAuditProposalTreatment: (api) =>

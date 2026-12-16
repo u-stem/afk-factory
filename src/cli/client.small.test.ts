@@ -276,8 +276,12 @@ describe("getRepeatedFailures", () => {
     const { api } = clientFor({ "GET /api/repeated-failures": json(report) });
 
     expect(
-      await api.getRepeatedFailures({ since: undefined, until: undefined }),
-    ).toEqual(report);
+      await api.getRepeatedFailures({
+        since: undefined,
+        until: undefined,
+        claudeCodeVersion: undefined,
+      }),
+    ).toEqual({ kind: "ok", report });
   });
 
   test("sends the dates it is given", async () => {
@@ -289,6 +293,7 @@ describe("getRepeatedFailures", () => {
     await api.getRepeatedFailures({
       since: "2026-12-01",
       until: "2026-12-06",
+      claudeCodeVersion: undefined,
     });
 
     expect(calls.map((call) => call.path)).toEqual([
@@ -301,11 +306,66 @@ describe("getRepeatedFailures", () => {
       "GET /api/repeated-failures?until=2026-12-06": json(repeatedFailures()),
     });
 
-    await api.getRepeatedFailures({ since: undefined, until: "2026-12-06" });
+    await api.getRepeatedFailures({
+      since: undefined,
+      until: "2026-12-06",
+      claudeCodeVersion: undefined,
+    });
 
     expect(calls.map((call) => call.path)).toEqual([
       "/api/repeated-failures?until=2026-12-06",
     ]);
+  });
+
+  test("sends the Claude Code version it is given", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/repeated-failures?claudeCodeVersion=2.1.348":
+        json(repeatedFailures()),
+    });
+
+    await api.getRepeatedFailures({
+      since: undefined,
+      until: undefined,
+      claudeCodeVersion: "2.1.348",
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/repeated-failures?claudeCodeVersion=2.1.348",
+    ]);
+  });
+
+  test("sends a plus sign of the version percent-encoded", async () => {
+    const { api, calls } = clientFor({
+      "GET /api/repeated-failures?claudeCodeVersion=1.0.0%2Bbuild":
+        json(repeatedFailures()),
+    });
+
+    await api.getRepeatedFailures({
+      since: undefined,
+      until: undefined,
+      claudeCodeVersion: "1.0.0+build",
+    });
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/api/repeated-failures?claudeCodeVersion=1.0.0%2Bbuild",
+    ]);
+  });
+
+  test("returns the errors of a refused query", async () => {
+    const errors = [
+      { field: "claudeCodeVersion", code: "invalid_type" },
+    ] as const;
+    const { api } = clientFor({
+      "GET /api/repeated-failures?claudeCodeVersion=a+b": json({ errors }, 400),
+    });
+
+    expect(
+      await api.getRepeatedFailures({
+        since: undefined,
+        until: undefined,
+        claudeCodeVersion: "a b",
+      }),
+    ).toEqual({ kind: "invalid", errors });
   });
 });
 
@@ -1305,7 +1365,11 @@ describe("failures of the connection", () => {
     [
       "getRepeatedFailures",
       (api: AfkApi) =>
-        api.getRepeatedFailures({ since: undefined, until: undefined }),
+        api.getRepeatedFailures({
+          since: undefined,
+          until: undefined,
+          claudeCodeVersion: undefined,
+        }),
       "GET /api/repeated-failures",
     ],
     [

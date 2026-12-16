@@ -43,6 +43,7 @@ function failedRun(
     repository: "acme/web",
     failureKind: "checks_failed",
     failedCheck: "lint",
+    claudeCodeVersions: [],
     startedAt: daysAgo(index + 1),
     failedAt: daysAgo(index + 1),
     ...overrides,

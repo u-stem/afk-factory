@@ -15,6 +15,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { createSqliteRepeatedFailureSource } from "@/server/infrastructure/db/sqlite-repeated-failure-source";
+import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
 
@@ -103,10 +104,76 @@ describe("createSqliteRepeatedFailureSource", () => {
         repository: "acme/web",
         failureKind: "checks_failed",
         failedCheck: "lint",
+        claudeCodeVersions: [],
         startedAt: INSIDE,
         failedAt: FINISHED,
       },
     ]);
+  });
+
+  describe("claudeCodeVersions", () => {
+    function addLaunch(runId: string, claudeCodeVersion: string | null) {
+      createSqliteRunLaunchRepository(db).add({
+        runId,
+        label: "implementing",
+        claudeCodeVersion,
+        initializedAt: INSIDE,
+      });
+    }
+
+    test("reads the versions of the launches of a run in the order they ran", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+      addLaunch("run-1", "2.1.2");
+      addLaunch("run-1", "2.1.1");
+
+      expect(read()[0]?.claudeCodeVersions).toEqual(["2.1.2", "2.1.1"]);
+    });
+
+    test("reads a version once when launches share it", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+      addLaunch("run-1", "2.1.2");
+      addLaunch("run-1", "2.1.2");
+
+      expect(read()[0]?.claudeCodeVersions).toEqual(["2.1.2"]);
+    });
+
+    test("leaves out a launch that did not know its version", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+      addLaunch("run-1", null);
+
+      expect(read()[0]?.claudeCodeVersions).toEqual([]);
+    });
+
+    test("keeps the versions of each run apart", () => {
+      addItem("item-a");
+      addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+      addRun("run-2", "item-a", INSIDE, CHECKS_FAILED, "acme/web", 2);
+      addLaunch("run-1", "2.1.1");
+      addLaunch("run-2", "2.1.2");
+
+      expect(read().map((run) => run.claudeCodeVersions)).toEqual([
+        ["2.1.1"],
+        ["2.1.2"],
+      ]);
+    });
+
+    test("reads the versions of a run that the filter keeps", () => {
+      addItem("item-a", "feature", "ui");
+      addItem("item-b", "feature", "mcp");
+      addRun("run-1", "item-a", INSIDE, CHECKS_FAILED);
+      addRun("run-2", "item-b", INSIDE, CHECKS_FAILED);
+      addLaunch("run-1", "2.1.1");
+      addLaunch("run-2", "2.1.2");
+
+      expect(
+        read(PERIOD, { excludeSource: "mcp" }).map(
+          (run) => run.claudeCodeVersions,
+        ),
+      ).toEqual([["2.1.1"]]);
+    });
   });
 
   test("does not read the detail of the failure", () => {

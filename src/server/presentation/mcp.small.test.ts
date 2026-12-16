@@ -185,6 +185,7 @@ const REPEATED_FAILURES: RepeatedFailures = {
       runCount: 3,
       workItemCount: 2,
       lastFailedAt: new Date("2026-12-03T01:00:00.000Z"),
+      claudeCodeVersions: ["2.1.348", "2.1.349"],
       evidence: [
         {
           workItemId: ID,
@@ -471,8 +472,8 @@ function fakeUseCases(overrides: Partial<McpUseCases> = {}) {
       calls.push(["getMetricsSeries", input]);
       return { ok: true, value: { by: input.by, buckets: [SERIES_BUCKET] } };
     },
-    getRepeatedFailuresByKind: (period) => {
-      calls.push(["getRepeatedFailuresByKind", period]);
+    getRepeatedFailuresByKind: (period, filter) => {
+      calls.push(["getRepeatedFailuresByKind", period, filter]);
       return REPEATED_FAILURES;
     },
     getFactory: async () => {
@@ -1329,7 +1330,24 @@ describe("tools/call: the use case behind each tool", () => {
     [
       "get_repeated_failures",
       {},
-      [["getRepeatedFailuresByKind", { since: null, until: null }]],
+      [
+        [
+          "getRepeatedFailuresByKind",
+          { since: null, until: null },
+          { claudeCodeVersion: undefined },
+        ],
+      ],
+    ],
+    [
+      "get_repeated_failures",
+      { claudeCodeVersion: "2.1.348" },
+      [
+        [
+          "getRepeatedFailuresByKind",
+          { since: null, until: null },
+          { claudeCodeVersion: "2.1.348" },
+        ],
+      ],
     ],
     [
       "get_repeated_failures",
@@ -1341,6 +1359,7 @@ describe("tools/call: the use case behind each tool", () => {
             since: new Date("2026-11-30T15:00:00.000Z"),
             until: new Date("2026-12-06T15:00:00.000Z"),
           },
+          { claudeCodeVersion: undefined },
         ],
       ],
     ],
@@ -2656,6 +2675,7 @@ describe("tools/call: results", () => {
           runCount: 3,
           workItemCount: 2,
           lastFailedAt: "2026-12-03T01:00:00.000Z",
+          claudeCodeVersions: ["2.1.348", "2.1.349"],
           evidence: [
             {
               workItemId: ID,
@@ -3185,6 +3205,16 @@ describe("tools/call: failures", () => {
       "get_repeated_failures",
       { since: "2026-12-06", until: "2026-12-01" },
     ],
+    [
+      "a Claude Code version with a space",
+      "get_repeated_failures",
+      { claudeCodeVersion: "2.1 348" },
+    ],
+    [
+      "an empty Claude Code version",
+      "get_repeated_failures",
+      { claudeCodeVersion: "" },
+    ],
     ["a missing title", "add_work_item", { kind: "bug" }],
     [
       "a product that is not a UUID",
@@ -3213,6 +3243,16 @@ describe("tools/call: failures", () => {
     await callTool(useCases, "delete_work_item", { id: "x" });
 
     expect(calls).toEqual([]);
+  });
+
+  test("tells how a Claude Code version should look", async () => {
+    const { useCases } = fakeUseCases();
+
+    const result = await callTool(useCases, "get_repeated_failures", {
+      claudeCodeVersion: "2.1 348",
+    });
+
+    expect(result.content[0]?.text).toContain("Invalid Claude Code version");
   });
 
   test("names the field of an input error", async () => {
