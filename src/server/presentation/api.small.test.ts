@@ -4723,12 +4723,10 @@ describe("GET /api/factory", () => {
           issueLabelPrefix: "afk",
           agentModel: null,
           agentEffort: null,
-          readModel: null,
-          readEffort: null,
-          answerModel: null,
-          answerEffort: null,
+          planModel: null,
+          reviewModel: null,
+          textModel: null,
           readinessModel: null,
-          readinessEffort: null,
         },
         issueLabelSuffix: "-agent",
         login: {
@@ -4955,10 +4953,10 @@ describe("PATCH /api/factory/settings", () => {
     await statusOf(
       useCases,
       "/api/factory/settings",
-      patch(JSON.stringify({ agentModel: "opus", readEffort: null })),
+      patch(JSON.stringify({ agentModel: "opus", agentEffort: null })),
     );
 
-    expect(inputs).toEqual([{ agentModel: "opus", readEffort: null }]);
+    expect(inputs).toEqual([{ agentModel: "opus", agentEffort: null }]);
   });
 
   test("passes a value that is not a number to the use case as sent", async () => {

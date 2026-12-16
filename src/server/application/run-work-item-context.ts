@@ -66,6 +66,7 @@ import {
   type GateDocument,
 } from "@/server/domain/gate-document";
 import type { GitIdentity } from "@/server/domain/git-identity";
+import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
@@ -345,14 +346,19 @@ export class GateReached extends Error {
 /** 完了したエージェントの起動の結果。 */
 type CompletedOutcome = Extract<AgentOutcome, { kind: "completed" }>;
 
-/** 1つのセッションの中で、同じセッションを続けてエージェントを起動する。 */
+/**
+ * 1つのセッションの中で、同じセッションを続けてエージェントを起動する。
+ *
+ * どの起動も、目的(`LaunchPurpose`)を渡す。モデルと effort は、目的ごとの設定から選ぶ。
+ * 目的は呼ぶ側が決める。省けないので、新しい起動を足すときは、目的を決めることになる。
+ */
 export type AgentSession = {
   /**
    * 許した道具で作業させる。2回目からは、前のセッションを続ける。
    *
    * 完了しなければ、その種類の `RunFailure` を投げる。
    */
-  work(prompt: string): Promise<CompletedOutcome>;
+  work(prompt: string, purpose: RunLaunchPurpose): Promise<CompletedOutcome>;
   /**
    * 読む道具だけで作業させる。前のセッションを続ける。
    *
@@ -362,10 +368,12 @@ export type AgentSession = {
    * 完了しなければ、その種類の `RunFailure` を投げる。
    *
    * @param prompt 頼む文。
+   * @param purpose 起動の目的。
    * @param readableFiles 作業のフォルダの外にあっても、読んだ場所の確かめが、中とみなすファイル(`AgentRequest.readableFiles`)。省くと、作業のフォルダの中だけが中である。
    */
   read(
     prompt: string,
+    purpose: RunLaunchPurpose,
     readableFiles?: readonly string[],
   ): Promise<CompletedOutcome>;
   /**
@@ -381,6 +389,7 @@ export type AgentSession = {
   answer(
     prompt: string,
     jsonSchema: string,
+    purpose: RunLaunchPurpose,
     label?: LaunchLabel,
   ): Promise<CompletedOutcome>;
 };

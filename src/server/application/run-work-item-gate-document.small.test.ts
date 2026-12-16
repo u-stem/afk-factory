@@ -200,7 +200,7 @@ function setUp(document: GateDocument, options: Options = {}) {
     work: () => {
       throw new Error("the document must not call work");
     },
-    read: async (prompt, readableFiles) => {
+    read: async (prompt, _purpose, readableFiles) => {
       calls.push(readableFiles === undefined ? "read" : "read with files");
       prompts.push(prompt);
       opened.at(-1)?.options?.onReadAudit?.(

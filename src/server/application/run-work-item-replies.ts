@@ -80,6 +80,7 @@ async function askPrBodyAlone(
   const outcome = await context.session.answer(
     prBodyPrompt(ask),
     entryReplies.prBodyJsonSchema,
+    "text",
     REPLYING_LAUNCH,
   );
   return entryReplies.parsePrBody(outcome.structuredOutput);
@@ -129,6 +130,7 @@ export async function recordEntryReplies(
     const outcome = await context.session.answer(
       entryRepliesPrompt(entries.length, ask > 0, bodyAsk),
       deps.entryReplies.jsonSchema,
+      "text",
       // 答えを書く起動は、段階ではなく、答えを書く起動として区切る。起動した時点の段階は、何のための起動かを言わないため。
       REPLYING_LAUNCH,
     );

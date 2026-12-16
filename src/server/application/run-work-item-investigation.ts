@@ -65,6 +65,7 @@ export async function investigate(
       phase === "preparing" || context.usage.sessionId() === null
         ? task()
         : INVESTIGATION_CONTINUE_PROMPT,
+      "build",
     );
     workText = worked.resultText;
   }
@@ -95,6 +96,7 @@ async function writeReport(
     const first = await context.session.answer(
       reportPrompt(false),
       format.jsonSchema,
+      "build",
     );
     let report = format.parse(first.structuredOutput);
     plain = first.resultText;
@@ -102,6 +104,7 @@ async function writeReport(
       const second = await context.session.answer(
         reportPrompt(true),
         format.jsonSchema,
+        "build",
       );
       report = format.parse(second.structuredOutput);
       // 平文は、新しい答えを先に使う。

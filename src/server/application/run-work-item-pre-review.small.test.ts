@@ -143,7 +143,7 @@ function setUp(options: Options = {}) {
     work: () => {
       throw new Error("the pre-PR review must not call work");
     },
-    read: async (prompt, readableFiles) => {
+    read: async (prompt, _purpose, readableFiles) => {
       calls.push("read");
       prompts.push(prompt);
       readable.push(readableFiles);

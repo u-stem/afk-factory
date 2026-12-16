@@ -48,12 +48,10 @@ const ALL_CHANGED: FactorySettings = {
   issueLabelPrefix: "blog",
   agentModel: "opus",
   agentEffort: "high",
-  readModel: "sonnet",
-  readEffort: "low",
-  answerModel: "haiku",
-  answerEffort: "medium",
+  planModel: "sonnet",
+  reviewModel: "haiku",
+  textModel: "opus",
   readinessModel: "fable",
-  readinessEffort: "max",
 };
 
 function history() {
@@ -196,10 +194,10 @@ describe("createSqliteFactorySettingsRepository", () => {
       clock: systemClock,
     });
 
-    const { agentModel, agentEffort, readModel, readinessEffort } =
+    const { agentModel, agentEffort, planModel, readinessModel } =
       repository.get();
 
-    expect([agentModel, agentEffort, readModel, readinessEffort]).toEqual([
+    expect([agentModel, agentEffort, planModel, readinessModel]).toEqual([
       null,
       null,
       null,
@@ -222,14 +220,14 @@ describe("createSqliteFactorySettingsRepository", () => {
 
   test("throws for a row with an override and no base", () => {
     db.run(
-      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, read_effort) VALUES (1, 0, 60, 10, 80, 3, 'low')`,
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, plan_model) VALUES (1, 0, 60, 10, 80, 3, 'haiku')`,
     );
     const repository = createSqliteFactorySettingsRepository(db, {
       clock: systemClock,
     });
 
     expect(() => repository.get()).toThrow(
-      "Invalid factory settings row: readEffort invalid_value",
+      "Invalid factory settings row: planModel invalid_value",
     );
   });
 

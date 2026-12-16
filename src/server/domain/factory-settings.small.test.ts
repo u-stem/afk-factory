@@ -26,12 +26,10 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       issueLabelPrefix: "afk",
       agentModel: null,
       agentEffort: null,
-      readModel: null,
-      readEffort: null,
-      answerModel: null,
-      answerEffort: null,
+      planModel: null,
+      reviewModel: null,
+      textModel: null,
       readinessModel: null,
-      readinessEffort: null,
     });
   });
 });
@@ -283,11 +281,7 @@ describe("validateFactorySettingsChanges", () => {
     ["lowest effort", { agentEffort: "low" }],
     [
       "overrides with the base",
-      { agentModel: "opus", readModel: "haiku", answerModel: "sonnet" },
-    ],
-    [
-      "effort overrides with the base",
-      { agentEffort: "high", readEffort: "low", readinessEffort: "medium" },
+      { agentModel: "opus", planModel: "haiku", textModel: "sonnet" },
     ],
   ])("accepts the model and the effort (%s)", (_case, input) => {
     expect(
@@ -299,9 +293,9 @@ describe("validateFactorySettingsChanges", () => {
     ["agentModel", "an unknown name", { agentModel: "gpt" }],
     ["agentModel", "a full name", { agentModel: "claude-sonnet-5-5" }],
     ["agentModel", "a number", { agentModel: 1 }],
-    ["readModel", "an empty string", { agentModel: "opus", readModel: "" }],
+    ["planModel", "an empty string", { agentModel: "opus", planModel: "" }],
     ["agentEffort", "an unknown word", { agentEffort: "ultra" }],
-    ["answerEffort", "a number", { agentEffort: "low", answerEffort: 3 }],
+    ["agentEffort", "a number", { agentEffort: 3 }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
     expect(
       validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
@@ -311,24 +305,12 @@ describe("validateFactorySettingsChanges", () => {
   test("rejects an override of the model while the base model is not set", () => {
     expect(
       validateFactorySettingsChanges(
-        { readModel: "haiku" },
+        { planModel: "haiku" },
         DEFAULT_FACTORY_SETTINGS,
       ),
     ).toEqual({
       ok: false,
-      errors: [{ field: "readModel", code: "invalid_value" }],
-    });
-  });
-
-  test("rejects an override of the effort while the base effort is not set", () => {
-    expect(
-      validateFactorySettingsChanges(
-        { readinessEffort: "low" },
-        { ...DEFAULT_FACTORY_SETTINGS, agentModel: "opus" },
-      ),
-    ).toEqual({
-      ok: false,
-      errors: [{ field: "readinessEffort", code: "invalid_value" }],
+      errors: [{ field: "planModel", code: "invalid_value" }],
     });
   });
 
@@ -339,7 +321,7 @@ describe("validateFactorySettingsChanges", () => {
         {
           ...DEFAULT_FACTORY_SETTINGS,
           agentModel: "opus",
-          answerModel: "haiku",
+          textModel: "haiku",
         },
       ),
     ).toEqual({
@@ -348,61 +330,45 @@ describe("validateFactorySettingsChanges", () => {
     });
   });
 
-  test("rejects clearing the base effort while an override is still set", () => {
-    expect(
-      validateFactorySettingsChanges(
-        { agentEffort: null },
-        {
-          ...DEFAULT_FACTORY_SETTINGS,
-          agentEffort: "high",
-          readEffort: "low",
-        },
-      ),
-    ).toEqual({
-      ok: false,
-      errors: [{ field: "agentEffort", code: "invalid_value" }],
-    });
-  });
-
   test("accepts clearing the base together with its overrides", () => {
     expect(
       validateFactorySettingsChanges(
-        { agentModel: null, readModel: null },
+        { agentModel: null, planModel: null },
         {
           ...DEFAULT_FACTORY_SETTINGS,
           agentModel: "opus",
-          readModel: "haiku",
+          planModel: "haiku",
         },
       ),
-    ).toEqual({ ok: true, value: { agentModel: null, readModel: null } });
+    ).toEqual({ ok: true, value: { agentModel: null, planModel: null } });
   });
 
   test("blames the override that is set in the same change as clearing the base", () => {
     expect(
       validateFactorySettingsChanges(
-        { agentModel: null, readModel: "haiku" },
+        { agentModel: null, planModel: "haiku" },
         { ...DEFAULT_FACTORY_SETTINGS, agentModel: "opus" },
       ),
     ).toEqual({
       ok: false,
-      errors: [{ field: "readModel", code: "invalid_value" }],
+      errors: [{ field: "planModel", code: "invalid_value" }],
     });
   });
 
   test("blames both the base and the added override when a stored override stays", () => {
     expect(
       validateFactorySettingsChanges(
-        { agentModel: null, answerModel: "sonnet" },
+        { agentModel: null, textModel: "sonnet" },
         {
           ...DEFAULT_FACTORY_SETTINGS,
           agentModel: "opus",
-          readModel: "haiku",
+          planModel: "haiku",
         },
       ),
     ).toEqual({
       ok: false,
       errors: [
-        { field: "answerModel", code: "invalid_value" },
+        { field: "textModel", code: "invalid_value" },
         { field: "agentModel", code: "invalid_value" },
       ],
     });
@@ -415,8 +381,8 @@ describe("validateFactorySettingsChanges", () => {
         {
           ...DEFAULT_FACTORY_SETTINGS,
           agentModel: "opus",
-          readModel: "haiku",
-          answerModel: "sonnet",
+          planModel: "haiku",
+          textModel: "sonnet",
         },
       ),
     ).toEqual({
@@ -432,7 +398,7 @@ describe("validateFactorySettingsChanges", () => {
         {
           ...DEFAULT_FACTORY_SETTINGS,
           agentModel: "opus",
-          readModel: "haiku",
+          planModel: "haiku",
         },
       ),
     ).toEqual({ ok: true, value: { agentModel: "sonnet" } });

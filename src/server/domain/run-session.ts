@@ -1,3 +1,4 @@
+import type { RunLaunchPurpose } from "@/server/domain/launch-purpose";
 import {
   type LaunchLabel,
   PRE_REVIEWING_LAUNCH,
@@ -34,6 +35,26 @@ const LAUNCH_LABELS = {
  */
 export function launchLabelOfRole(role: SecondarySessionRole): LaunchLabel {
   return LAUNCH_LABELS[role];
+}
+
+// 役割を持つセッションの起動の目的。役割の中の起動は、読む起動も、文書や報告を書く起動も、同じ目的で動く。
+const LAUNCH_PURPOSES = {
+  pre_review: "review",
+  requirements: "plan",
+  design: "plan",
+} as const satisfies Record<SecondarySessionRole, RunLaunchPurpose>;
+
+/**
+ * 役割を持つセッションの起動の目的。モデルと effort を選ぶ単位である。
+ *
+ * 役割を足すと、目的を決めるまで型検査が通らない。
+ *
+ * @param role セッションの役割。
+ */
+export function launchPurposeOfRole(
+  role: SecondarySessionRole,
+): RunLaunchPurpose {
+  return LAUNCH_PURPOSES[role];
 }
 
 /**

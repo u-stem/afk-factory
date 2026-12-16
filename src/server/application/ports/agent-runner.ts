@@ -48,7 +48,7 @@ export type AgentRequest = {
   readonly expected: ExpectedInit;
   /**
    * 渡すモデルの別名(`--model`)。null なら渡さず、続けた起動は前の起動のモデルのままで動く。
-   * 選び方は `launchChoiceOf`(`domain/launch-kind.ts`)が決める。
+   * 選び方は `launchChoiceOf`(`domain/launch-purpose.ts`)が決める。
    */
   readonly model: AgentModelAlias | null;
   /** 渡す effort(`--effort`)。null なら渡さない。 */

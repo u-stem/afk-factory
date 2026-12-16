@@ -22,7 +22,10 @@ import {
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import { type FailureKind, workTreeOwnerId } from "@/server/domain/run";
-import type { SecondarySessionRole } from "@/server/domain/run-session";
+import {
+  launchPurposeOfRole,
+  type SecondarySessionRole,
+} from "@/server/domain/run-session";
 
 // PR 前のレビューのセッションの役割。
 const ROLE: SecondarySessionRole = "pre_review";
@@ -316,11 +319,14 @@ async function review(
     fresh: true,
     onReadAudit: (audit) => onOutsideReads(audit?.outside ?? 0),
   });
+  // 読む起動も、報告を書く起動も、役割の目的で動く。
+  const purpose = launchPurposeOfRole(ROLE);
   // パッチは、実行のフォルダに置くので、作業のフォルダの外にある。外を読んだ数に入れない。
   await session.read(
     preReviewPrompt({ item, patchPath, headSha: head, criteria }, () =>
       deps.ids.generate(),
     ),
+    purpose,
     [patchPath],
   );
   // 方式は、読むだけ。コードは動かしていない。
@@ -334,6 +340,7 @@ async function review(
     const answered = await session.answer(
       preReviewReportPrompt(retry, criteria.length > 0),
       deps.reviewReport.jsonSchema,
+      purpose,
     );
     const report = deps.reviewReport.parse(answered.structuredOutput, facts);
     if (report !== undefined) return { outcome: "reviewed", report };

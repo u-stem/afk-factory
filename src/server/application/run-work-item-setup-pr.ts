@@ -28,6 +28,7 @@ export async function writeSetupPrText(
   const outcome = await context.session.answer(
     setupPrTextPrompt(await findTemplate(context), () => deps.ids.generate()),
     deps.setupPrText.jsonSchema,
+    "text",
   );
   const parsed = deps.setupPrText.parse(outcome.structuredOutput);
   const text = parsed ?? {

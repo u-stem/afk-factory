@@ -385,6 +385,7 @@ export async function review(
       phase === "preparing" || context.usage.sessionId() === null
         ? task()
         : REVIEW_CONTINUE_PROMPT,
+      "review",
     );
     readText = read.resultText;
     if (target.mode === "executing") {
@@ -458,6 +459,7 @@ async function triage(context: RunContext): Promise<ReviewTriage> {
     const answered = await context.session.answer(
       triagePrompt(retry),
       format.jsonSchema,
+      "review",
     );
     const decision = format.parse(answered.structuredOutput);
     if (decision !== undefined) return decision;
@@ -512,6 +514,7 @@ async function execute(
           },
           () => context.deps.ids.generate(),
         ),
+    "review",
   );
   return { executed: true, stopReason: null };
 }
@@ -562,6 +565,7 @@ async function writeReport(
         nextNonce,
       ),
       format.jsonSchema,
+      "review",
     );
   let plain: string | undefined;
   try {

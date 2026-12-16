@@ -583,12 +583,10 @@ const factorySettingsBody = z
     // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
     agentModel: z.unknown().optional(),
     agentEffort: z.unknown().optional(),
-    readModel: z.unknown().optional(),
-    readEffort: z.unknown().optional(),
-    answerModel: z.unknown().optional(),
-    answerEffort: z.unknown().optional(),
+    planModel: z.unknown().optional(),
+    reviewModel: z.unknown().optional(),
+    textModel: z.unknown().optional(),
     readinessModel: z.unknown().optional(),
-    readinessEffort: z.unknown().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     path: [],
@@ -957,12 +955,10 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
       issueLabelPrefix: settings.issueLabelPrefix,
       agentModel: settings.agentModel,
       agentEffort: settings.agentEffort,
-      readModel: settings.readModel,
-      readEffort: settings.readEffort,
-      answerModel: settings.answerModel,
-      answerEffort: settings.answerEffort,
+      planModel: settings.planModel,
+      reviewModel: settings.reviewModel,
+      textModel: settings.textModel,
       readinessModel: settings.readinessModel,
-      readinessEffort: settings.readinessEffort,
     },
     // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
     issueLabelSuffix: ISSUE_LABEL_SUFFIX,
