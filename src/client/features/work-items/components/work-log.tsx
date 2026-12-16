@@ -37,7 +37,6 @@ import {
   type LaunchNote,
   sectionViewOf,
 } from "@/client/features/work-items/lib/launch-calls";
-import { costHiddenClassOf } from "@/client/features/work-items/lib/launch-header";
 import {
   emptyNoticeOf,
   launchLabelOf,
@@ -585,7 +584,7 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
 // 版は、時刻と同じ控えめな字で、時刻の右に置く。狭い幅では、短い形(`LaunchVersion`)にする。それでも入らないときは、版をまるごと消す。名前と時刻と印と矢印は、縮めない。
 // 費用は、右の群のいちばん右(矢印の左)に置く(`LaunchCost`)。印は、費用の左である。開いていても閉じていても、費用は同じ位置にあり、起動ごとの費用が縦に揃う。
-// 幅が足りないときは、版より先に、まるごと消える(見出しの幅が 22rem 未満)。
+// 見出しの幅が `@md` 未満では、どの起動でも、見えなくする。`@md` 以上で幅が足りないときは、費用ではなく、版が先に消える。
 function SectionHeader({
   label,
   labelId,
@@ -647,12 +646,7 @@ function SectionHeader({
         {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
         {!open &&
           marks.map((mark) => <SectionMarkView key={mark} mark={mark} />)}
-        {costText !== null && (
-          <LaunchCost
-            text={costText}
-            hiddenClassName={costHiddenClassOf(label, marks)}
-          />
-        )}
+        {costText !== null && <LaunchCost text={costText} />}
         <m.span
           aria-hidden="true"
           className="inline-flex shrink-0 text-muted-foreground"
