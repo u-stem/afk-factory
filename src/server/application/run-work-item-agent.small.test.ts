@@ -59,7 +59,11 @@ type Reply = {
 // 渡されれば、その ID のセッションを続ける。費用は、`replies` の次の答えの値を、セッションの合計として知らせる。
 function scenario(
   replies: readonly Reply[],
-  options: { readonly changedExtension?: string } = {},
+  options: {
+    readonly changedExtension?: string;
+    /** 記録の送り先の、どの手が失敗するか。 */
+    readonly telemetryFails?: "keys" | "open" | "close";
+  } = {},
 ) {
   let run: Run = fakeContext(NOW).run;
   const runSessions = createFakeRunSessions([], (totals) => {
@@ -68,10 +72,30 @@ function scenario(
   const requests: AgentRequest[] = [];
   const completed: string[] = [];
   const runLaunches = createFakeRunLaunches();
-  const agentTelemetry = createFakeAgentTelemetry();
+  const fakeTelemetry = createFakeAgentTelemetry();
+  const agentTelemetry = {
+    ...fakeTelemetry,
+    open: (launch: Parameters<typeof fakeTelemetry.open>[0]) => {
+      if (options.telemetryFails === "open") throw new Error("open failed");
+      return fakeTelemetry.open(launch);
+    },
+    close: (target: Parameters<typeof fakeTelemetry.close>[0]) => {
+      fakeTelemetry.close(target);
+      if (options.telemetryFails === "close") throw new Error("close failed");
+    },
+  };
   // 起動の鍵は、作った順に `launch-key-1`、`launch-key-2`、… になる。
   let keys = 0;
-  const ids = { generate: () => `launch-key-${++keys}` };
+  const ids = {
+    generate: () => {
+      if (options.telemetryFails === "keys") throw new Error("keys failed");
+      return `launch-key-${++keys}`;
+    },
+  };
+  const logged: { message: string; error: unknown }[] = [];
+  const logError = (message: string, error: unknown) => {
+    logged.push({ message, error });
+  };
   const reads = { begin: 0, end: 0 };
   let next = 0;
   const agent = {
@@ -142,6 +166,7 @@ function scenario(
         clock: { now: () => NOW },
         ids,
         agentTelemetry,
+        logError,
       },
       {
         runId: "run-1",
@@ -184,7 +209,8 @@ function scenario(
     reads,
     runSessions,
     runLaunches,
-    agentTelemetry,
+    agentTelemetry: fakeTelemetry,
+    logged,
     run: () => run,
   };
 }
@@ -872,5 +898,108 @@ describe("the telemetry connection of createAgentSessions", () => {
     await caught(world.open().session.work("implement"));
 
     expect(world.agentTelemetry.opened()).toEqual([]);
+  });
+});
+
+describe("a telemetry connection that cannot be opened or closed", () => {
+  test.each(["keys", "open"] as const)(
+    "launches without a target when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.requests[0]?.telemetry).toBeNull();
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "completes the launch when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      const outcome = await world.open().session.work("implement");
+
+      expect(outcome.kind).toBe("completed");
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "writes no key in the launch record when %s fails",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
+        null,
+      ]);
+    },
+  );
+
+  test.each(["keys", "open"] as const)(
+    "logs the failure of %s once, with the run",
+    async (telemetryFails) => {
+      const world = scenario([MAIN], { telemetryFails });
+
+      await world.open().session.work("implement");
+
+      expect(world.logged).toEqual([
+        {
+          message:
+            "Failed to open the telemetry connection of run run-1; launching without it:",
+          error: new Error(`${telemetryFails} failed`),
+        },
+      ]);
+    },
+  );
+
+  test("closes nothing when no connection was opened", async () => {
+    const world = scenario([MAIN], { telemetryFails: "open" });
+
+    await world.open().session.work("implement");
+
+    expect(world.agentTelemetry.closed()).toEqual([]);
+  });
+
+  test("returns the outcome of the launch when closing fails", async () => {
+    const world = scenario([MAIN], { telemetryFails: "close" });
+
+    const outcome = await world.open().session.work("implement");
+
+    expect(outcome.kind).toBe("completed");
+  });
+
+  test("logs the failure of closing", async () => {
+    const world = scenario([MAIN], { telemetryFails: "close" });
+
+    await world.open().session.work("implement");
+
+    expect(world.logged).toEqual([
+      {
+        message: "Failed to close the telemetry connection of run run-1:",
+        error: new Error("close failed"),
+      },
+    ]);
+  });
+
+  test("lets the failure of the agent out when closing also fails", async () => {
+    const world = scenario([{ ...MAIN, crash: true }], {
+      telemetryFails: "close",
+    });
+
+    expect(await caught(world.open().session.work("implement"))).toEqual(
+      new Error("agent crashed"),
+    );
+  });
+
+  test("does not put the token in the log", async () => {
+    const world = scenario([MAIN], { telemetryFails: "close" });
+
+    await world.open().session.work("implement");
+
+    expect(
+      JSON.stringify(world.logged.map((entry) => entry.message)),
+    ).not.toContain("token-1");
   });
 });

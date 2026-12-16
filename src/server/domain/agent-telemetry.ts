@@ -1,5 +1,3 @@
-import { toSingleLine } from "@/server/domain/untrusted-text";
-
 /** エージェントの OpenTelemetry のログを受ける入口のパス。API と MCP の入口とは別にする。 */
 export const AGENT_TELEMETRY_PATH = "/agent-telemetry";
 
@@ -9,7 +7,19 @@ export const AGENT_TELEMETRY_PATH = "/agent-telemetry";
  * 送り手は信頼しない。作り話の大量の送信で、DB を膨らませないための歯止めである。
  * 上限を超えた分は、黙って捨てる。
  */
-export const AGENT_TELEMETRY_ROWS_PER_LAUNCH = 5000;
+export const AGENT_TELEMETRY_ROWS_PER_LAUNCH = 2000;
+
+/**
+ * 1回の起動で、受けた記録の候補の数の上限。重なった通し番号も数える。
+ *
+ * 行の上限(`AGENT_TELEMETRY_ROWS_PER_LAUNCH`)は、残す行を縛る。これは、受けて調べる手間を縛る。
+ * 超えた起動の接続は閉じる。以降の送信は、断る。
+ */
+export const AGENT_TELEMETRY_EVENTS_PER_LAUNCH =
+  4 * AGENT_TELEMETRY_ROWS_PER_LAUNCH;
+
+/** 1回の要求で、読むログの件数の上限。超える分は、読み飛ばす。要求は、そのまま受ける。 */
+export const AGENT_TELEMETRY_RECORDS_PER_REQUEST = 1024;
 
 /**
  * 受けるイベントの属性のうち、読み取る名前。
@@ -17,6 +27,7 @@ export const AGENT_TELEMETRY_ROWS_PER_LAUNCH = 5000;
  * ここにない属性は、読まず、残さず、ログにも出さない。
  * 利用者を示す値(`user.*`、`organization.id`)、端末と版(`terminal.type`、`app.version`)、
  * セッションと依頼の ID(`session.id`、`prompt.id`)も、ここに入れない。
+ * `error` は、失敗の種類に分けるためだけに読む。文そのものは、残さない。
  */
 export const AGENT_TELEMETRY_ATTRIBUTE_KEYS = [
   "event.timestamp",
@@ -49,6 +60,30 @@ export type AgentTelemetryEvent = {
   readonly attributes: Readonly<Record<string, string | number>>;
 };
 
+/**
+ * 失敗の種類の一覧。
+ *
+ * 前の9つは、Anthropic の API の誤りの種類である。次の2つは、API に届く前の失敗を、言葉で分けたもの。
+ * どれにも当たらない失敗は、`other` にする。失敗の文そのものは、残さない。
+ */
+const AGENT_ERROR_TYPES = [
+  "invalid_request_error",
+  "authentication_error",
+  "permission_error",
+  "not_found_error",
+  "request_too_large",
+  "rate_limit_error",
+  "api_error",
+  "overloaded_error",
+  "timeout_error",
+  "billing_error",
+  "timeout",
+  "connection",
+  "other",
+] as const;
+
+type AgentErrorType = (typeof AGENT_ERROR_TYPES)[number];
+
 /** 残す1件の種類。依頼の記録(`api_request`)か、失敗の記録(`api_error`)。 */
 type AgentApiCallKind = "request" | "error";
 
@@ -80,16 +115,23 @@ export type AgentApiCall = {
   readonly durationMs: number | null;
   /** HTTP の状態コード。失敗の記録だけが持つ。HTTP でない失敗は null。 */
   readonly statusCode: number | null;
-  /** 失敗の文。失敗の記録だけが持つ。 */
-  readonly error: string | null;
+  /** 失敗の種類。失敗の記録だけが持つ。文は残さず、決めた一覧(`AGENT_ERROR_TYPES`)の名前に分ける。 */
+  readonly errorType: AgentErrorType | null;
 };
 
 // 名前に受ける形。モデルとサブエージェントの名前は、素直な文字だけを受ける。
 // 端末の制御文字や長い文を運べるため、DB と画面に出してよい形に絞る(`CLAUDE_CODE_VERSION_PATTERN` と同じ考え方)。
-const NAME_PATTERN = /^[\w.:/[\]-]{1,100}$/;
+// `/` は受けない。URL を運ばせないため。`:` は、提供元のモデルの ID が使う。
+const NAME_PATTERN = /^[\w.:[\]-]{1,100}$/;
 
-// 失敗の文の長さの上限(コードポイントの数)。
-const ERROR_MAX_LENGTH = 300;
+// 失敗の文から、誤りの種類を探す形。外側の `{"type":"error"}` ではなく、中の誤りの種類を取る。
+const ERROR_TYPE_PATTERN = /"type"\s*:\s*"([a-z_]{1,40})"/g;
+const TIMEOUT_PATTERN = /time[ds]?[ -]?out/i;
+const CONNECTION_PATTERN =
+  /connect|ECONN|ENOTFOUND|EAI_AGAIN|network|socket|fetch failed/i;
+
+// 時刻の下限。受けた時刻より、これより前のイベントの時刻は、読まない。
+const OCCURRED_AT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // 数の上限。これを超える値は、作り話か誤りとみなして、その欄だけ捨てる。
 const SEQUENCE_MAX = 1_000_000_000;
@@ -99,10 +141,15 @@ const DURATION_MAX_MS = 24 * 60 * 60 * 1000;
 const STATUS_CODE_MIN = 100;
 const STATUS_CODE_MAX = 599;
 
-const KINDS: Readonly<Record<string, AgentApiCallKind>> = {
-  api_request: "request",
-  api_error: "error",
-};
+// `Map` で引く。`constructor` や `__proto__` のような、継承された名前を、種類として拾わないため。
+const KINDS: ReadonlyMap<string, AgentApiCallKind> = new Map([
+  ["api_request", "request"],
+  ["api_error", "error"],
+]);
+
+function isAgentErrorType(name: string): name is AgentErrorType {
+  return AGENT_ERROR_TYPES.some((known) => known === name);
+}
 
 // 上限までの、0 以上の整数だけを返す。文字列の10進数も受ける(OTLP の JSON は、整数を文字列でも運ぶ)。
 function boundedInt(
@@ -123,20 +170,30 @@ function nameOf(value: string | number | undefined): string | null {
   return typeof value === "string" && NAME_PATTERN.test(value) ? value : null;
 }
 
-// イベントの時刻を、受けた時刻より先にしないで返す。読めなければ、受けた時刻。
+// イベントの時刻を、受けた時刻より先にも、1日より前にもしないで返す。読めなければ、受けた時刻。
 function occurredAtOf(
   value: string | number | undefined,
   receivedAt: number,
 ): number {
   const time = boundedInt(value, Number.MAX_SAFE_INTEGER);
-  return time === null ? receivedAt : Math.min(time, receivedAt);
+  if (time === null || time < receivedAt - OCCURRED_AT_WINDOW_MS) {
+    return receivedAt;
+  }
+  return Math.min(time, receivedAt);
 }
 
-// 失敗の文を、1行の短い文にする。空なら null。
-function errorTextOf(value: string | number | undefined): string | null {
+// 失敗の文を、決めた一覧の種類に分ける。文は残さない。ないときは null。
+// 一覧の名前を持つ `"type":"<名前>"` があれば、その名前にする。外側の `{"type":"error"}` は、一覧にないので、飛ばす。
+function errorTypeOf(
+  value: string | number | undefined,
+): AgentErrorType | null {
   if (typeof value !== "string") return null;
-  const text = toSingleLine(value, ERROR_MAX_LENGTH).trim();
-  return text === "" ? null : text;
+  for (const [, name] of value.matchAll(ERROR_TYPE_PATTERN)) {
+    if (name !== undefined && isAgentErrorType(name)) return name;
+  }
+  if (TIMEOUT_PATTERN.test(value)) return "timeout";
+  if (CONNECTION_PATTERN.test(value)) return "connection";
+  return "other";
 }
 
 /**
@@ -144,6 +201,7 @@ function errorTextOf(value: string | number | undefined): string | null {
  *
  * 残すのは、`api_request` と `api_error` だけである。ほかのイベントは捨てる。
  * 通し番号(`event.sequence`)が整数でないか、範囲の外なら、記録ごと捨てる。重なりを見分けられないため。
+ * 失敗の文は、残さない。決めた一覧の種類に分けた名前だけを、残す。
  * ほかの欄は、形か範囲に合わなければ、その欄だけ null にする。記録は捨てない。
  *
  * @param event 受けたイベント。
@@ -154,7 +212,7 @@ export function normalizeAgentTelemetryEvent(
   event: AgentTelemetryEvent,
   receivedAt: number,
 ): AgentApiCall | null {
-  const kind = KINDS[event.name];
+  const kind = KINDS.get(event.name);
   if (kind === undefined) return null;
   const { attributes } = event;
   const sequence = boundedInt(attributes["event.sequence"], SEQUENCE_MAX);
@@ -187,6 +245,6 @@ export function normalizeAgentTelemetryEvent(
             STATUS_CODE_MIN,
           )
         : null,
-    error: kind === "error" ? errorTextOf(attributes["error"]) : null,
+    errorType: kind === "error" ? errorTypeOf(attributes["error"]) : null,
   };
 }

@@ -1151,7 +1151,7 @@ describe("number", () => {
             contextWindowSize: 1000,
             durationMs: 50,
             statusCode: null,
-            error: null,
+            errorType: null,
           },
         ],
       );

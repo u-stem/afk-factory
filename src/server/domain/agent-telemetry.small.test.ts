@@ -2,13 +2,16 @@ import { describe, expect, test } from "bun:test";
 
 import {
   AGENT_TELEMETRY_ATTRIBUTE_KEYS,
+  AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
   AGENT_TELEMETRY_PATH,
+  AGENT_TELEMETRY_RECORDS_PER_REQUEST,
   AGENT_TELEMETRY_ROWS_PER_LAUNCH,
   normalizeAgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
 
 // 時刻は、エポックからのミリ秒で持つ。
 const RECEIVED_AT = Date.UTC(2026, 11, 16, 1, 0, 0);
+const DAY_MS = 24 * 60 * 60 * 1000;
 const EVENT_AT = Date.UTC(2026, 11, 16, 0, 59, 58);
 
 // 属性を足し引きできる形の `AgentTelemetryEvent`。
@@ -64,8 +67,18 @@ describe("the constants of the telemetry entry", () => {
     expect(AGENT_TELEMETRY_PATH).toBe("/agent-telemetry");
   });
 
-  test("keeps a few thousand rows of one launch at most", () => {
-    expect(AGENT_TELEMETRY_ROWS_PER_LAUNCH).toBe(5000);
+  test("keeps two thousand rows of one launch at most", () => {
+    expect(AGENT_TELEMETRY_ROWS_PER_LAUNCH).toBe(2000);
+  });
+
+  test("takes four times the rows of events from one launch at most", () => {
+    expect(AGENT_TELEMETRY_EVENTS_PER_LAUNCH).toBe(
+      4 * AGENT_TELEMETRY_ROWS_PER_LAUNCH,
+    );
+  });
+
+  test("reads 1024 log records of one request at most", () => {
+    expect(AGENT_TELEMETRY_RECORDS_PER_REQUEST).toBe(1024);
   });
 
   test("lists no attribute that identifies a person", () => {
@@ -94,7 +107,7 @@ describe("normalizeAgentTelemetryEvent of an api_request", () => {
       contextWindowSize: 1_000_000,
       durationMs: 2500,
       statusCode: null,
-      error: null,
+      errorType: null,
     });
   });
 
@@ -142,18 +155,18 @@ describe("normalizeAgentTelemetryEvent of an api_request", () => {
     ).toBe("agent-7f");
   });
 
-  test("leaves no error text on a request", () => {
+  test("leaves no error type on a request", () => {
     expect(
       normalizeAgentTelemetryEvent(
-        requestEvent({ error: "should not be kept" }),
+        requestEvent({ error: '{"type":"overloaded_error"}' }),
         RECEIVED_AT,
-      )?.error,
+      )?.errorType,
     ).toBeNull();
   });
 });
 
 describe("normalizeAgentTelemetryEvent of an api_error", () => {
-  test("keeps the status code, the error text and the sub-agent marker", () => {
+  test("keeps the status code, the error type and the sub-agent marker", () => {
     expect(normalizeAgentTelemetryEvent(errorEvent(), RECEIVED_AT)).toEqual({
       kind: "error",
       sequence: 5,
@@ -169,7 +182,7 @@ describe("normalizeAgentTelemetryEvent of an api_error", () => {
       contextWindowSize: null,
       durationMs: 800,
       statusCode: 529,
-      error: "Overloaded",
+      errorType: "other",
     });
   });
 
@@ -182,29 +195,87 @@ describe("normalizeAgentTelemetryEvent of an api_error", () => {
     ).toBeNull();
   });
 
-  test("turns control characters of the error text into question marks", () => {
+  test("leaves the error type null when the error text is missing", () => {
+    const event = errorEvent();
+    delete event.attributes["error"];
+
     expect(
-      normalizeAgentTelemetryEvent(
-        errorEvent({ error: "a\u001b[31mb\nc" }),
-        RECEIVED_AT,
-      )?.error,
-    ).toBe("a?[31mb?c");
-  });
-
-  test("cuts a long error text", () => {
-    const text = normalizeAgentTelemetryEvent(
-      errorEvent({ error: "e".repeat(1000) }),
-      RECEIVED_AT,
-    )?.error;
-
-    expect(text).toBe(`${"e".repeat(300)}…`);
-  });
-
-  test("leaves the error text null when it is blank", () => {
-    expect(
-      normalizeAgentTelemetryEvent(errorEvent({ error: "  " }), RECEIVED_AT)
-        ?.error,
+      normalizeAgentTelemetryEvent(event, RECEIVED_AT)?.errorType,
     ).toBeNull();
+  });
+
+  test("keeps no text of the error anywhere in the record", () => {
+    const record = normalizeAgentTelemetryEvent(
+      errorEvent({
+        error:
+          "org 11111111-2222-3333-4444-555555555555 failed at /home/me/secret",
+      }),
+      RECEIVED_AT,
+    );
+
+    expect(JSON.stringify(record)).not.toMatch(/11111111|home|secret|org/);
+  });
+});
+
+describe("the error type of an api_error", () => {
+  function typeOf(error: string): string | null | undefined {
+    return normalizeAgentTelemetryEvent(errorEvent({ error }), RECEIVED_AT)
+      ?.errorType;
+  }
+
+  test.each([
+    "invalid_request_error",
+    "authentication_error",
+    "permission_error",
+    "not_found_error",
+    "request_too_large",
+    "rate_limit_error",
+    "api_error",
+    "overloaded_error",
+    "timeout_error",
+    "billing_error",
+  ])("takes %s from the inner error object", (name) => {
+    expect(
+      typeOf(
+        `429 {"type":"error","error":{"type":"${name}","message":"x"},"request_id":"req_1"}`,
+      ),
+    ).toBe(name);
+  });
+
+  test("does not take the type of the outer envelope", () => {
+    expect(typeOf('{"type":"error","message":"nothing else"}')).toBe("other");
+  });
+
+  test("allows spaces around the colon", () => {
+    expect(typeOf('{ "type" : "overloaded_error" }')).toBe("overloaded_error");
+  });
+
+  test("uses the first known type when several appear", () => {
+    expect(
+      typeOf('{"type":"made_up_error","error":{"type":"billing_error"}}'),
+    ).toBe("billing_error");
+  });
+
+  test("does not take a type that is not on the list", () => {
+    expect(typeOf('{"error":{"type":"made_up_error"}}')).toBe("other");
+  });
+
+  test.each([
+    ["Request timed out", "timeout"],
+    ["The operation timeout was reached", "timeout"],
+    ["Connection error.", "connection"],
+    ["connect ECONNREFUSED 127.0.0.1:1", "connection"],
+    ["fetch failed", "connection"],
+    ["Something unexpected", "other"],
+    ["", "other"],
+  ])("classifies %p as %s", (error, expected) => {
+    expect(typeOf(error)).toBe(expected);
+  });
+
+  test("prefers a known type to a word", () => {
+    expect(typeOf('timeout {"error":{"type":"overloaded_error"}}')).toBe(
+      "overloaded_error",
+    );
   });
 });
 
@@ -215,6 +286,10 @@ describe("normalizeAgentTelemetryEvent of other events", () => {
     "hook_registered",
     "",
     "API_REQUEST",
+    "constructor",
+    "toString",
+    "hasOwnProperty",
+    "__proto__",
   ])("drops an event named %p", (name) => {
     expect(
       normalizeAgentTelemetryEvent(
@@ -295,6 +370,24 @@ describe("normalizeAgentTelemetryEvent of the names", () => {
     ).toBeNull();
   });
 
+  test.each([
+    ["canonical_model and model", "model"],
+    ["query_source", "querySource"],
+    ["agent_id", "agentId"],
+  ] as const)("leaves the field of %s null when it is a URL", (keys, field) => {
+    const url = "https://example.test/x";
+    const overrides =
+      field === "model"
+        ? { canonical_model: url, model: url }
+        : { [keys]: url };
+
+    expect(
+      normalizeAgentTelemetryEvent(requestEvent(overrides), RECEIVED_AT)?.[
+        field
+      ],
+    ).toBeNull();
+  });
+
   test("keeps a query source with a colon", () => {
     expect(
       normalizeAgentTelemetryEvent(
@@ -342,6 +435,24 @@ describe("normalizeAgentTelemetryEvent of the time", () => {
         RECEIVED_AT,
       )?.occurredAt,
     ).toBe(RECEIVED_AT);
+  });
+
+  test("uses the receive time for a time more than a day before it", () => {
+    expect(
+      normalizeAgentTelemetryEvent(
+        requestEvent({ "event.timestamp": RECEIVED_AT - DAY_MS - 1 }),
+        RECEIVED_AT,
+      )?.occurredAt,
+    ).toBe(RECEIVED_AT);
+  });
+
+  test("keeps a time exactly a day before the receive time", () => {
+    expect(
+      normalizeAgentTelemetryEvent(
+        requestEvent({ "event.timestamp": RECEIVED_AT - DAY_MS }),
+        RECEIVED_AT,
+      )?.occurredAt,
+    ).toBe(RECEIVED_AT - DAY_MS);
   });
 
   test("clamps a time in the future to the receive time", () => {

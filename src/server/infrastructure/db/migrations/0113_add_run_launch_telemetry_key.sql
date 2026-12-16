@@ -1,1 +1,0 @@
-ALTER TABLE `run_launches` ADD `telemetry_key` text;

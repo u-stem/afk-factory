@@ -16,9 +16,10 @@ CREATE TABLE `run_api_calls` (
 	`context_window_size` integer,
 	`duration_ms` integer,
 	`status_code` integer,
-	`error` text,
+	`error_type` text,
 	FOREIGN KEY (`run_id`) REFERENCES `runs`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
 CREATE INDEX `run_api_calls_run_id_idx` ON `run_api_calls` (`run_id`);--> statement-breakpoint
-CREATE UNIQUE INDEX `run_api_calls_launch_sequence_unique` ON `run_api_calls` (`launch_key`,`sequence`);
+CREATE UNIQUE INDEX `run_api_calls_launch_sequence_unique` ON `run_api_calls` (`launch_key`,`sequence`);--> statement-breakpoint
+ALTER TABLE `run_launches` ADD `telemetry_key` text;

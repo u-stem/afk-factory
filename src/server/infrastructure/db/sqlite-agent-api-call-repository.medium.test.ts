@@ -32,7 +32,7 @@ function call(overrides: Partial<AgentApiCall> = {}): AgentApiCall {
     contextWindowSize: 1_000_000,
     durationMs: 2500,
     statusCode: null,
-    error: null,
+    errorType: null,
     ...overrides,
   };
 }
@@ -101,19 +101,23 @@ describe("createSqliteAgentApiCallRepository", () => {
         contextWindowSize: 1_000_000,
         durationMs: 2500,
         statusCode: null,
-        error: null,
+        errorType: null,
       },
     ]);
   });
 
-  test("stores the status code and the text of an error record", () => {
+  test("stores the status code and the error type of an error record", () => {
     createSqliteAgentApiCallRepository(db).addAll("run-1", "launch-a", [
-      call({ kind: "error", statusCode: 529, error: "Overloaded" }),
+      call({ kind: "error", statusCode: 529, errorType: "overloaded_error" }),
     ]);
 
     expect(
-      rows().map(({ kind, statusCode, error }) => [kind, statusCode, error]),
-    ).toEqual([["error", 529, "Overloaded"]]);
+      rows().map(({ kind, statusCode, errorType }) => [
+        kind,
+        statusCode,
+        errorType,
+      ]),
+    ).toEqual([["error", 529, "overloaded_error"]]);
   });
 
   test("stores the records in the order they were given", () => {

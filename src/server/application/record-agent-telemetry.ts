@@ -2,34 +2,49 @@ import type { AgentTelemetrySessions } from "@/server/application/agent-telemetr
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import type { Clock } from "@/server/application/ports/clock";
 import {
+  AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
   type AgentApiCall,
   type AgentTelemetryEvent,
   normalizeAgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
 
-/** `RecordAgentTelemetry` の答え。残した数は、`api_request` と `api_error` のうち、形が読めたものの数。 */
+/** `RecordAgentTelemetry.record` の答え。残した数は、`api_request` と `api_error` のうち、形が読めたものの数。 */
 type AgentTelemetryAnswer =
   | { readonly ok: true; readonly kept: number }
   | { readonly ok: false; readonly reason: "unknown_session" };
 
 /**
- * エージェントが送ったイベントを、起動の記録として残す。
+ * エージェントが送ったイベントを、起動の記録として残すユースケース。
  *
- * トークンが結ぶ起動に、記録を足す。トークンを知らないか、閉じた後なら、何も残さない。
  * 残すのは、モデルの呼び出しの記録(`api_request` と `api_error`)だけである。
  * 残した記録は、読むための内訳である。費用と予算と統計は、これで決めない。
  * 起動の進み方も、これで変えない。何も届かなくても、断っても、起動は同じに進む。
- *
- * 保存先の失敗は、そのまま投げる。
- *
- * @param input.token 要求の `Authorization` ヘッダーから取った値。
- * @param input.events 要求から読んだイベント。送り手が書いたままの値。
- * @returns 残した数。トークンが使えなければ `unknown_session`。
  */
-export type RecordAgentTelemetry = (input: {
-  readonly token: string;
-  readonly events: readonly AgentTelemetryEvent[];
-}) => AgentTelemetryAnswer;
+export type RecordAgentTelemetry = {
+  /**
+   * トークンが、開いている起動のものかを、メモリだけで確かめる。数には入れない。
+   *
+   * 本文を読む前に呼ぶ。知らない送り手の本文を、読まないため。
+   *
+   * @param token 要求の `Authorization` ヘッダーから取った値。
+   */
+  authorize(token: string): boolean;
+  /**
+   * 受けたイベントを、トークンが結ぶ起動に足す。
+   *
+   * 本文を読んだ後に、もう一度トークンを引く。読む間に、起動が終わっているかもしれないため。
+   * 残す候補の数は、起動ごとに数える(`AGENT_TELEMETRY_EVENTS_PER_LAUNCH`)。超えたら、その分は残さず、トークンを閉じる。
+   * 保存先の失敗は、そのまま投げる。
+   *
+   * @param input.token 要求の `Authorization` ヘッダーから取った値。
+   * @param input.events 要求から読んだイベント。送り手が書いたままの値。
+   * @returns 残した数。トークンが使えなければ `unknown_session`。
+   */
+  record(input: {
+    readonly token: string;
+    readonly events: readonly AgentTelemetryEvent[];
+  }): AgentTelemetryAnswer;
+};
 
 /**
  * `RecordAgentTelemetry` を作る。
@@ -39,22 +54,34 @@ export type RecordAgentTelemetry = (input: {
  * @param deps.clock 受けた時刻を決める。
  */
 export function createRecordAgentTelemetry(deps: {
-  readonly sessions: Pick<AgentTelemetrySessions, "use">;
+  readonly sessions: Pick<AgentTelemetrySessions, "use" | "receive">;
   readonly calls: AgentApiCallRepository;
   readonly clock: Clock;
 }): RecordAgentTelemetry {
-  return ({ token, events }) => {
-    const launch = deps.sessions.use(token);
-    if (launch === null) return { ok: false, reason: "unknown_session" };
-    const receivedAt = deps.clock.now().getTime();
-    const records: AgentApiCall[] = [];
-    for (const event of events) {
-      const record = normalizeAgentTelemetryEvent(event, receivedAt);
-      if (record !== null) records.push(record);
-    }
-    if (records.length > 0) {
-      deps.calls.addAll(launch.runId, launch.launchKey, records);
-    }
-    return { ok: true, kept: records.length };
+  return {
+    authorize: (token) => deps.sessions.use(token) !== null,
+    record({ token, events }) {
+      const launch = deps.sessions.use(token);
+      if (launch === null) return { ok: false, reason: "unknown_session" };
+      const receivedAt = deps.clock.now().getTime();
+      const records: AgentApiCall[] = [];
+      for (const event of events) {
+        const record = normalizeAgentTelemetryEvent(event, receivedAt);
+        if (record !== null) records.push(record);
+      }
+      if (
+        !deps.sessions.receive(
+          token,
+          records.length,
+          AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
+        )
+      ) {
+        return { ok: false, reason: "unknown_session" };
+      }
+      if (records.length > 0) {
+        deps.calls.addAll(launch.runId, launch.launchKey, records);
+      }
+      return { ok: true, kept: records.length };
+    },
   };
 }

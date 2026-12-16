@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { createAgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
 import { createRecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
-import type {
-  AgentApiCall,
-  AgentTelemetryEvent,
+import {
+  AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
+  type AgentApiCall,
+  type AgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
 
 const NOW = new Date("2026-12-16T01:00:00.000Z");
@@ -27,12 +28,12 @@ function setUp(options: { failing?: boolean } = {}) {
   };
   const sessions = createAgentTelemetrySessions({ nextToken: () => "token-1" });
   const token = sessions.open({ runId: "run-1", launchKey: "launch-a" });
-  const record = createRecordAgentTelemetry({
+  const telemetry = createRecordAgentTelemetry({
     sessions,
     calls,
     clock: { now: () => NOW },
   });
-  return { added, record, sessions, token };
+  return { added, telemetry, sessions, token };
 }
 
 function request(sequence: number): AgentTelemetryEvent {
@@ -52,11 +53,47 @@ const NOISE: AgentTelemetryEvent = {
   attributes: { "event.sequence": 1 },
 };
 
-describe("createRecordAgentTelemetry", () => {
-  test("stores the requests of the launch of the token", () => {
-    const { added, record, token } = setUp();
+describe("authorize", () => {
+  test("accepts the token of an open launch", () => {
+    const { telemetry, token } = setUp();
 
-    record({ token, events: [request(3), request(4)] });
+    expect(telemetry.authorize(token)).toBe(true);
+  });
+
+  test("refuses a token that was never opened", () => {
+    const { telemetry } = setUp();
+
+    expect(telemetry.authorize("guess")).toBe(false);
+  });
+
+  test("refuses a token after it was closed", () => {
+    const { telemetry, sessions, token } = setUp();
+    sessions.close(token);
+
+    expect(telemetry.authorize(token)).toBe(false);
+  });
+
+  test("does not count against the budget of the launch", () => {
+    const { telemetry, token } = setUp();
+    for (let index = 0; index < 100; index += 1) telemetry.authorize(token);
+
+    expect(
+      telemetry.record({
+        token,
+        events: Array.from(
+          { length: AGENT_TELEMETRY_EVENTS_PER_LAUNCH },
+          (_, index) => request(index),
+        ),
+      }),
+    ).toEqual({ ok: true, kept: AGENT_TELEMETRY_EVENTS_PER_LAUNCH });
+  });
+});
+
+describe("record", () => {
+  test("stores the requests of the launch of the token", () => {
+    const { added, telemetry, token } = setUp();
+
+    telemetry.record({ token, events: [request(3), request(4)] });
 
     expect(
       added.map(({ runId, launchKey, records }) => [
@@ -68,18 +105,20 @@ describe("createRecordAgentTelemetry", () => {
   });
 
   test("tells how many records it kept", () => {
-    const { record, token } = setUp();
+    const { telemetry, token } = setUp();
 
-    expect(record({ token, events: [request(3), NOISE, request(4)] })).toEqual({
+    expect(
+      telemetry.record({ token, events: [request(3), NOISE, request(4)] }),
+    ).toEqual({
       ok: true,
       kept: 2,
     });
   });
 
   test("keeps only the requests and the errors", () => {
-    const { added, record, token } = setUp();
+    const { added, telemetry, token } = setUp();
 
-    record({
+    telemetry.record({
       token,
       events: [
         NOISE,
@@ -95,9 +134,9 @@ describe("createRecordAgentTelemetry", () => {
   });
 
   test("uses the receive time when the event has no time", () => {
-    const { added, record, token } = setUp();
+    const { added, telemetry, token } = setUp();
 
-    record({
+    telemetry.record({
       token,
       events: [{ name: "api_request", attributes: { "event.sequence": 0 } }],
     });
@@ -106,43 +145,121 @@ describe("createRecordAgentTelemetry", () => {
   });
 
   test("does not call the repository when nothing is kept", () => {
-    const { added, record, token } = setUp();
+    const { added, telemetry, token } = setUp();
 
-    record({ token, events: [NOISE] });
+    telemetry.record({ token, events: [NOISE] });
 
     expect(added).toEqual([]);
   });
 
   test("accepts a post with no events", () => {
-    const { record, token } = setUp();
+    const { telemetry, token } = setUp();
 
-    expect(record({ token, events: [] })).toEqual({ ok: true, kept: 0 });
+    expect(telemetry.record({ token, events: [] })).toEqual({
+      ok: true,
+      kept: 0,
+    });
   });
 
   test("refuses an unknown token without storing", () => {
-    const { added, record } = setUp();
+    const { added, telemetry } = setUp();
 
-    expect([record({ token: "guess", events: [request(1)] }), added]).toEqual([
+    expect([
+      telemetry.record({ token: "guess", events: [request(1)] }),
+      added,
+    ]).toEqual([{ ok: false, reason: "unknown_session" }, []]);
+  });
+
+  test("refuses a token that was closed after it was authorized", () => {
+    const { added, telemetry, sessions, token } = setUp();
+    telemetry.authorize(token);
+    sessions.close(token);
+
+    expect([telemetry.record({ token, events: [request(1)] }), added]).toEqual([
       { ok: false, reason: "unknown_session" },
       [],
     ]);
   });
 
-  test("refuses a token after it was closed", () => {
-    const { record, sessions, token } = setUp();
-    sessions.close(token);
+  test("lets a failure of the repository out", () => {
+    const { telemetry, token } = setUp({ failing: true });
 
-    expect(record({ token, events: [request(1)] })).toEqual({
+    expect(() => telemetry.record({ token, events: [request(1)] })).toThrow(
+      "database is locked",
+    );
+  });
+});
+
+describe("the budget of events of a launch", () => {
+  function many(count: number, from = 0) {
+    return Array.from({ length: count }, (_, index) => request(from + index));
+  }
+
+  test("takes events up to the budget", () => {
+    const { telemetry, token } = setUp();
+
+    expect(
+      telemetry.record({
+        token,
+        events: many(AGENT_TELEMETRY_EVENTS_PER_LAUNCH),
+      }),
+    ).toEqual({ ok: true, kept: AGENT_TELEMETRY_EVENTS_PER_LAUNCH });
+  });
+
+  test("closes the token once the events pass the budget", () => {
+    const { telemetry, token } = setUp();
+    telemetry.record({
+      token,
+      events: many(AGENT_TELEMETRY_EVENTS_PER_LAUNCH),
+    });
+
+    telemetry.record({ token, events: [request(1)] });
+
+    expect(telemetry.authorize(token)).toBe(false);
+  });
+
+  test("refuses the post that passes the budget and stores nothing of it", () => {
+    const { added, telemetry, token } = setUp();
+    telemetry.record({
+      token,
+      events: many(AGENT_TELEMETRY_EVENTS_PER_LAUNCH),
+    });
+    const stored = added.length;
+
+    expect([
+      telemetry.record({ token, events: [request(1)] }),
+      added.length - stored,
+    ]).toEqual([{ ok: false, reason: "unknown_session" }, 0]);
+  });
+
+  test("counts the same sequence sent again", () => {
+    const { telemetry, token } = setUp();
+    telemetry.record({
+      token,
+      events: Array.from({ length: AGENT_TELEMETRY_EVENTS_PER_LAUNCH }, () =>
+        request(1),
+      ),
+    });
+
+    expect(telemetry.record({ token, events: [request(1)] })).toEqual({
       ok: false,
       reason: "unknown_session",
     });
   });
 
-  test("lets a failure of the repository out", () => {
-    const { record, token } = setUp({ failing: true });
+  test("does not count the events that are not kept", () => {
+    const { telemetry, token } = setUp();
+    telemetry.record({
+      token,
+      events: Array.from(
+        { length: AGENT_TELEMETRY_EVENTS_PER_LAUNCH },
+        () => NOISE,
+      ),
+    });
 
-    expect(() => record({ token, events: [request(1)] })).toThrow(
-      "database is locked",
-    );
+    expect(telemetry.record({ token, events: [request(1)] })).toEqual({
+      ok: true,
+      kept: 1,
+    });
   });
 });

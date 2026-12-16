@@ -1,6 +1,7 @@
 import type {
   AgentOutcome,
   AgentRequest,
+  AgentTelemetryTarget,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
 import type { WrittenExtensions } from "@/server/application/ports/extension-store";
@@ -36,6 +37,63 @@ const FAILURE_KINDS = {
 >;
 
 /**
+ * 起動のための、モデルを呼んだ記録の送り先を開く。
+ *
+ * 記録は読むための内訳である。開けなくても、起動は止めず、送り先なしで起動する。
+ * 開けなかった理由は、ログに残す。
+ *
+ * @param deps 起動の鍵を作る `ids` と、送り先の開閉と、ログ。
+ * @param runId 起動する実行の ID。
+ * @returns 送り先と起動の鍵。開けなかったときは null。
+ */
+function openTelemetry(
+  deps: Pick<RunWorkItemDeps, "ids" | "agentTelemetry" | "logError">,
+  runId: string,
+): {
+  readonly target: AgentTelemetryTarget;
+  readonly launchKey: string;
+} | null {
+  try {
+    const launchKey = deps.ids.generate();
+    return {
+      target: deps.agentTelemetry.open({ runId, launchKey }),
+      launchKey,
+    };
+  } catch (error) {
+    deps.logError(
+      `Failed to open the telemetry connection of run ${runId}; launching without it:`,
+      error,
+    );
+    return null;
+  }
+}
+
+/**
+ * 起動の送り先を閉じる。閉じられなくても、投げない。
+ *
+ * 投げると、起動の結果や、起動の例外を隠すため。
+ *
+ * @param deps 送り先の開閉と、ログ。
+ * @param runId 起動した実行の ID。
+ * @param connection `openTelemetry` が返した値。null なら、何もしない。
+ */
+function closeTelemetry(
+  deps: Pick<RunWorkItemDeps, "agentTelemetry" | "logError">,
+  runId: string,
+  connection: ReturnType<typeof openTelemetry>,
+): void {
+  if (connection === null) return;
+  try {
+    deps.agentTelemetry.close(connection.target);
+  } catch (error) {
+    deps.logError(
+      `Failed to close the telemetry connection of run ${runId}:`,
+      error,
+    );
+  }
+}
+
+/**
  * 1つの実行のための、エージェントのセッションを作る。
  *
  * 金額、動いた時間、セッションは、起動のたびに `usage` が数えて実行に書く。
@@ -44,7 +102,7 @@ const FAILURE_KINDS = {
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
  * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版と起動の鍵を、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
  * 起動の直前に、モデルを呼んだ記録の送り先(`agentTelemetry`)を、起動の鍵と結んで開く。起動が終わったら、どう終わっても閉じる。
- * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。
+ * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。送り先を開けなかった起動は、送り先なしで起動し、起動の鍵も書かない。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
@@ -62,7 +120,13 @@ const FAILURE_KINDS = {
 function createAgentSession(
   deps: Pick<
     RunWorkItemDeps,
-    "agent" | "status" | "runLaunches" | "clock" | "ids" | "agentTelemetry"
+    | "agent"
+    | "status"
+    | "runLaunches"
+    | "clock"
+    | "ids"
+    | "agentTelemetry"
+    | "logError"
   >,
   input: {
     /** 起動の記録(`runLaunches`)を結ぶ実行の ID。 */
@@ -112,12 +176,8 @@ function createAgentSession(
     // 記録は、起動ごとに1行にする。1回の起動が `system/init` を2回知らせても、行を重ねない。
     let recorded = false;
     // モデルを呼んだ記録の送り先は、起動ごとに開く。起動の鍵で、起動の記録と、モデルを呼んだ記録を結ぶ。
-    // 記録は読むための内訳なので、送り先を開いても、起動の進み方は変えない。
-    const launchKey = deps.ids.generate();
-    const telemetry = deps.agentTelemetry.open({
-      runId: input.runId,
-      launchKey,
-    });
+    // 記録は読むための内訳なので、送り先を開けなくても、起動の進み方は変えない。
+    const connection = openTelemetry(deps, input.runId);
     let outcome: AgentOutcome;
     try {
       outcome = await deps.agent.run({
@@ -141,15 +201,15 @@ function createAgentSession(
             label: launchLabel,
             claudeCodeVersion,
             initializedAt: deps.clock.now(),
-            telemetryKey: launchKey,
+            telemetryKey: connection?.launchKey ?? null,
           });
         },
-        telemetry,
+        telemetry: connection?.target ?? null,
         signal: input.stop.signal,
       });
     } finally {
       // 起動が終われば、送り先は使えなくする。どう終わっても閉じる。
-      deps.agentTelemetry.close(telemetry);
+      closeTelemetry(deps, input.runId, connection);
     }
     // 起動が途中で終わっても、読んだ場所の確かめは、先に残す。
     if (request.readOnly) input.reads.end(outcome.readAudit);
@@ -240,7 +300,13 @@ function createAgentSession(
 export function createAgentSessions(
   deps: Pick<
     RunWorkItemDeps,
-    "agent" | "status" | "runLaunches" | "clock" | "ids" | "agentTelemetry"
+    | "agent"
+    | "status"
+    | "runLaunches"
+    | "clock"
+    | "ids"
+    | "agentTelemetry"
+    | "logError"
   >,
   input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
     readonly usage: RunUsage;

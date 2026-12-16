@@ -1,10 +1,11 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 
 import type { RecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import {
   AGENT_TELEMETRY_ATTRIBUTE_KEYS,
   AGENT_TELEMETRY_PATH,
+  AGENT_TELEMETRY_RECORDS_PER_REQUEST,
   type AgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
 import { bearerToken } from "@/server/presentation/bearer-token";
@@ -14,19 +15,29 @@ import { requestGuard } from "@/server/presentation/request-guard";
 // 知らない鍵は読み飛ばす。空の配列は、JSON では省かれることがあるので、省いてよい。
 // 属性の値は、型ごとの鍵(`stringValue`、`intValue`、`doubleValue`)の1つで運ばれる。
 // 整数(`intValue`)は、JSON の数でも、10進数の文字列でも運ばれる。
-const attributeValue = z.looseObject({
-  stringValue: z.string().optional(),
-  intValue: z.union([z.number(), z.string()]).optional(),
-  doubleValue: z.number().optional(),
-});
-const attribute = z.looseObject({
-  key: z.string(),
-  value: attributeValue.default({}),
-});
-const logRecord = z.looseObject({
-  body: z.looseObject({ stringValue: z.string().optional() }).optional(),
-  attributes: z.array(attribute).default([]),
-});
+// 1つの値の形が違っても、要求ぜんたいは断らない。形が違う値は、読めない値として扱う(`catch`)。
+// 断るのは、本文が JSON でないときと、入れ物(`resourceLogs`、`scopeLogs`、`logRecords`)の形が違うときだけである。
+const attributeValue = z
+  .looseObject({
+    stringValue: z.string().optional().catch(undefined),
+    intValue: z.union([z.number(), z.string()]).optional().catch(undefined),
+    doubleValue: z.number().optional().catch(undefined),
+  })
+  .catch({});
+const attribute = z
+  .looseObject({ key: z.string(), value: attributeValue.default({}) })
+  .nullable()
+  .catch(null);
+const logRecord = z
+  .looseObject({
+    body: z
+      .looseObject({ stringValue: z.string().optional().catch(undefined) })
+      .optional()
+      .catch(undefined),
+    attributes: z.array(attribute).catch([]),
+  })
+  .nullable()
+  .catch(null);
 const exportRequest = z.looseObject({
   resourceLogs: z
     .array(
@@ -39,7 +50,7 @@ const exportRequest = z.looseObject({
     .default([]),
 });
 
-type LogRecord = z.infer<typeof logRecord>;
+type LogRecord = NonNullable<z.infer<typeof logRecord>>;
 
 // 読む属性の名前。これ以外の属性は、値を見ない。
 const ALLOWED_KEYS: ReadonlySet<string> = new Set(
@@ -87,7 +98,9 @@ function valueOf(
 function eventOf(record: LogRecord): AgentTelemetryEvent {
   const attributes: Record<string, string | number> = {};
   let name: string | undefined;
-  for (const { key, value } of record.attributes) {
+  for (const entry of record.attributes) {
+    if (entry === null) continue;
+    const { key, value } = entry;
     if (key === "event.name") {
       name ??= value.stringValue;
     } else if (ALLOWED_KEYS.has(key) && !(key in attributes)) {
@@ -102,21 +115,33 @@ function eventOf(record: LogRecord): AgentTelemetryEvent {
   return { name: name ?? fromBody ?? "", attributes };
 }
 
+// 401 の答え。トークンがないときも、使えないときも、同じにする。
+function unauthorized(c: Context) {
+  return c.json({ error: "Unauthorized" }, 401, {
+    "WWW-Authenticate": "Bearer",
+  });
+}
+
 /**
  * エージェントが送る OpenTelemetry のログを受ける入口の、Hono のアプリを作る。
  *
  * 受けるのは、OTLP/HTTP の JSON だけである。Claude Code が `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` に、そのまま POST する。
  * 先頭の middleware で、API と同じリクエストの検査を行う。POST 以外は 405 を返す。
- * `Authorization: Bearer <トークン>` がなければ、本文を読まずに 401 を返す。
- * トークンは、起動ごとに作る。使えないトークンは、ユースケースが断り、401 を返す。
- * 本文の形が違えば 400 を返す。本文は、返さず、ログにも出さない。
+ * 次の順に確かめ、合わなければ、その先へ進まない。
+ * 1. `Authorization: Bearer <トークン>` の形。なければ、本文を読まずに 401
+ * 2. トークンが、開いている起動のものか。メモリだけで確かめ、違えば、本文を読まずに 401
+ * 3. 本文を読み、形を確かめる。JSON でないか、入れ物の形が違えば 400
+ * 4. ユースケースが、もう一度トークンを引く。本文を読む間に起動が終わっていれば 401
+ * 本文は、返さず、ログにも出さない。
+ * 1つの値の形が違っても、要求は断らない。その値は、読めない値として扱う。
+ * 1つの要求で読むログは、`AGENT_TELEMETRY_RECORDS_PER_REQUEST` 件までである。
  * 読むのは、許した属性(`AGENT_TELEMETRY_ATTRIBUTE_KEYS`)だけである。ほかの属性の値は、見ない。
  * 受けた分は、残した数によらず、`200` と空の JSON を返す。送り手は、残さなかった理由を知らなくてよい。
  *
- * @param record 受けたイベントを、起動の記録にするユースケース。
+ * @param telemetry 受けたイベントを、起動の記録にするユースケース。
  * @returns `Bun.serve` の `AGENT_TELEMETRY_PATH` から `fetch` を呼ぶアプリ。
  */
-export function createAgentTelemetry(record: RecordAgentTelemetry) {
+export function createAgentTelemetry(telemetry: RecordAgentTelemetry) {
   const app = new Hono();
   app.use(requestGuard);
   app.onError((error, c) => {
@@ -126,24 +151,25 @@ export function createAgentTelemetry(record: RecordAgentTelemetry) {
   });
   app.post(AGENT_TELEMETRY_PATH, async (c) => {
     const token = bearerToken(c.req.header("Authorization"));
-    if (token === null) {
-      return c.json({ error: "Unauthorized" }, 401, {
-        "WWW-Authenticate": "Bearer",
-      });
-    }
+    if (token === null) return unauthorized(c);
+    // 知らない送り手の本文は、読まない。ここでは、メモリだけで確かめる。
+    if (!telemetry.authorize(token)) return unauthorized(c);
     const parsed = exportRequest.safeParse(
       await c.req.json().catch(() => null),
     );
     if (!parsed.success) return c.json({ error: "Bad Request" }, 400);
-    const events = parsed.data.resourceLogs.flatMap((resource) =>
-      resource.scopeLogs.flatMap((scope) => scope.logRecords.map(eventOf)),
-    );
-    const answer = record({ token, events });
-    if (!answer.ok) {
-      return c.json({ error: "Unauthorized" }, 401, {
-        "WWW-Authenticate": "Bearer",
-      });
+    const events: AgentTelemetryEvent[] = [];
+    for (const resource of parsed.data.resourceLogs) {
+      for (const scope of resource.scopeLogs) {
+        for (const record of scope.logRecords) {
+          // 読むのは、要求ごとの上限までにする。残りは、読み飛ばす。要求は、そのまま受ける。
+          if (events.length >= AGENT_TELEMETRY_RECORDS_PER_REQUEST) break;
+          if (record !== null) events.push(eventOf(record));
+        }
+      }
     }
+    // 本文を読む間に、起動が終わっているかもしれない。ユースケースが、もう一度確かめる。
+    if (!telemetry.record({ token, events }).ok) return unauthorized(c);
     return c.json({});
   });
   app.all(AGENT_TELEMETRY_PATH, (c) =>

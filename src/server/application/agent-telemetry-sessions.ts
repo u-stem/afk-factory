@@ -30,6 +30,18 @@ export type AgentTelemetrySessions = {
    * @returns 閉じていないトークンなら、実行と起動の鍵。それ以外は null。
    */
   use(token: string): AgentTelemetryLaunch | null;
+  /**
+   * トークンの起動が受けたイベントの数を、足して数える。
+   *
+   * 重なったイベントも数える。数えるのは、受けて調べる手間を縛るためである。
+   * 上限を超えたら、トークンを閉じる。以降の送信は、`use` が断る。
+   *
+   * @param token `open` が返したトークン。
+   * @param events 今回受けたイベントの数。
+   * @param limit 1つの起動が受けてよい数の上限。
+   * @returns 上限の中なら true。トークンを知らないか、上限を超えて閉じたら false。
+   */
+  receive(token: string, events: number, limit: number): boolean;
 };
 
 /**
@@ -43,18 +55,31 @@ export type AgentTelemetrySessions = {
 export function createAgentTelemetrySessions(deps: {
   readonly nextToken: () => string;
 }): AgentTelemetrySessions {
-  const sessions = new Map<string, AgentTelemetryLaunch>();
+  const sessions = new Map<
+    string,
+    { readonly launch: AgentTelemetryLaunch; received: number }
+  >();
   return {
     open(launch) {
       const token = deps.nextToken();
-      sessions.set(token, launch);
+      sessions.set(token, { launch, received: 0 });
       return token;
     },
     close(token) {
       sessions.delete(token);
     },
     use(token) {
-      return sessions.get(token) ?? null;
+      return sessions.get(token)?.launch ?? null;
+    },
+    receive(token, events, limit) {
+      const session = sessions.get(token);
+      if (session === undefined) return false;
+      session.received += events;
+      if (session.received > limit) {
+        sessions.delete(token);
+        return false;
+      }
+      return true;
     },
   };
 }

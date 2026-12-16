@@ -13,7 +13,7 @@ export type RunLaunch = {
   readonly claudeCodeVersion: string | null;
   /** `system/init` を受けた時刻。 */
   readonly initializedAt: Date;
-  /** 起動の鍵。この起動のモデルの呼び出しの記録(`run_api_calls.launch_key`)と結ぶ。記録を受ける合図を渡さなかった起動は null。 */
+  /** 起動の鍵。この起動のモデルの呼び出しの記録(`run_api_calls.launch_key`)と結ぶ。null の意味は、`docs/development/database.md` の `run_launches` にある。 */
   readonly telemetryKey: string | null;
 };
 
