@@ -117,4 +117,53 @@ describe("createAgentTelemetrySessions", () => {
 
     expect(sessions.receive(token, 5, 5)).toBe(true);
   });
+
+  test("admits requests up to the limit", () => {
+    const sessions = createAgentTelemetrySessions({ nextToken: tokens() });
+    const token = sessions.open(LAUNCH);
+
+    expect([sessions.admit(token, 2), sessions.admit(token, 2)]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  test("closes the token when the requests pass the limit", () => {
+    const sessions = createAgentTelemetrySessions({ nextToken: tokens() });
+    const token = sessions.open(LAUNCH);
+    sessions.admit(token, 2);
+    sessions.admit(token, 2);
+
+    expect([sessions.admit(token, 2), sessions.use(token)]).toEqual([
+      false,
+      null,
+    ]);
+  });
+
+  test("does not count the requests of another launch", () => {
+    const sessions = createAgentTelemetrySessions({ nextToken: tokens() });
+    const first = sessions.open(LAUNCH);
+    const second = sessions.open({ runId: "run-2", launchKey: "launch-b" });
+    sessions.admit(first, 1);
+
+    expect(sessions.admit(second, 1)).toBe(true);
+  });
+
+  test("refuses a request of a token it does not know", () => {
+    const sessions = createAgentTelemetrySessions({ nextToken: tokens() });
+
+    expect(sessions.admit("guess", 5)).toBe(false);
+  });
+
+  test("keeps the requests and the events apart", () => {
+    const sessions = createAgentTelemetrySessions({ nextToken: tokens() });
+    const token = sessions.open(LAUNCH);
+    sessions.receive(token, 5, 5);
+    sessions.admit(token, 1);
+
+    expect([sessions.receive(token, 0, 5), sessions.admit(token, 1)]).toEqual([
+      true,
+      false,
+    ]);
+  });
 });

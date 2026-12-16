@@ -5,6 +5,7 @@ import type { AgentApiCallRepository } from "@/server/application/ports/agent-ap
 import { createRecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import {
   AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
+  AGENT_TELEMETRY_REQUESTS_PER_LAUNCH,
   type AgentApiCall,
   type AgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
@@ -73,7 +74,7 @@ describe("authorize", () => {
     expect(telemetry.authorize(token)).toBe(false);
   });
 
-  test("does not count against the budget of the launch", () => {
+  test("does not count against the budget of events", () => {
     const { telemetry, token } = setUp();
     for (let index = 0; index < 100; index += 1) telemetry.authorize(token);
 
@@ -261,5 +262,60 @@ describe("the budget of events of a launch", () => {
       ok: true,
       kept: 1,
     });
+  });
+});
+
+describe("the budget of requests of a launch", () => {
+  function authorizeMany(
+    telemetry: ReturnType<typeof setUp>["telemetry"],
+    token: string,
+    count: number,
+  ) {
+    for (let index = 0; index < count; index += 1) telemetry.authorize(token);
+  }
+
+  test("accepts requests up to the budget", () => {
+    const { telemetry, token } = setUp();
+    authorizeMany(telemetry, token, AGENT_TELEMETRY_REQUESTS_PER_LAUNCH - 1);
+
+    expect(telemetry.authorize(token)).toBe(true);
+  });
+
+  test("refuses the request that passes the budget", () => {
+    const { telemetry, token } = setUp();
+    authorizeMany(telemetry, token, AGENT_TELEMETRY_REQUESTS_PER_LAUNCH);
+
+    expect(telemetry.authorize(token)).toBe(false);
+  });
+
+  test("closes the token once the requests pass the budget", () => {
+    const { sessions, telemetry, token } = setUp();
+    authorizeMany(telemetry, token, AGENT_TELEMETRY_REQUESTS_PER_LAUNCH + 1);
+
+    expect(sessions.use(token)).toBeNull();
+  });
+
+  test("stores nothing after the requests passed the budget", () => {
+    const { added, telemetry, token } = setUp();
+    authorizeMany(telemetry, token, AGENT_TELEMETRY_REQUESTS_PER_LAUNCH + 1);
+
+    expect([telemetry.record({ token, events: [request(1)] }), added]).toEqual([
+      { ok: false, reason: "unknown_session" },
+      [],
+    ]);
+  });
+
+  test("counts a request that sends nothing that is kept", () => {
+    const { telemetry, token } = setUp();
+    for (
+      let index = 0;
+      index < AGENT_TELEMETRY_REQUESTS_PER_LAUNCH;
+      index += 1
+    ) {
+      telemetry.authorize(token);
+      telemetry.record({ token, events: [NOISE] });
+    }
+
+    expect(telemetry.authorize(token)).toBe(false);
   });
 });

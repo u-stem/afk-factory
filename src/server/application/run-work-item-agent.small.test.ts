@@ -998,8 +998,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
 
     await world.open().session.work("implement");
 
-    expect(
-      JSON.stringify(world.logged.map((entry) => entry.message)),
-    ).not.toContain("token-1");
+    // 文と例外の両方を、中身ごと文字にして調べる。例外の中身は、JSON にすると消えるため、`Bun.inspect` を使う。
+    expect(Bun.inspect(world.logged)).not.toContain("token-1");
   });
 });

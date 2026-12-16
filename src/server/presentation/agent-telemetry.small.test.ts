@@ -7,6 +7,7 @@ import {
 } from "@/server/application/record-agent-telemetry";
 import {
   AGENT_TELEMETRY_RECORDS_PER_REQUEST,
+  AGENT_TELEMETRY_REQUESTS_PER_LAUNCH,
   type AgentApiCall,
   type AgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
@@ -625,6 +626,46 @@ describe("the token", () => {
     );
 
     expect([response.status, pulled, received]).toEqual([401, false, []]);
+  });
+
+  test("answers 401 without reading the body once the requests passed the budget", async () => {
+    const sessions = createAgentTelemetrySessions({ nextToken: () => TOKEN });
+    sessions.open({ runId: "run-1", launchKey: "launch-a" });
+    const real = createRecordAgentTelemetry({
+      sessions,
+      calls: { addAll: () => {} },
+      clock: { now: () => new Date("2026-12-16T01:00:00.000Z") },
+    });
+    for (
+      let index = 0;
+      index < AGENT_TELEMETRY_REQUESTS_PER_LAUNCH;
+      index += 1
+    ) {
+      real.authorize(TOKEN);
+    }
+    let pulled = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          pulled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+
+    const response = await createAgentTelemetry(real).request(
+      new Request(`http://127.0.0.1:23500${PATH}`, {
+        method: "POST",
+        headers: HEADERS,
+        body,
+      }),
+    );
+
+    expect([response.status, pulled, sessions.use(TOKEN)]).toEqual([
+      401,
+      false,
+      null,
+    ]);
   });
 
   test("does not read the body when the token is missing", async () => {

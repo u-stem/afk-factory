@@ -42,6 +42,17 @@ export type AgentTelemetrySessions = {
    * @returns 上限の中なら true。トークンを知らないか、上限を超えて閉じたら false。
    */
   receive(token: string, events: number, limit: number): boolean;
+  /**
+   * トークンの起動が受けた要求を、1回として数える。
+   *
+   * 本文を読む前に呼ぶ。残す候補でない記録だけを送り続ける要求も、この数で止めるため。
+   * 上限を超えたら、トークンを閉じる。超えた要求も、断る。
+   *
+   * @param token `open` が返したトークン。
+   * @param limit 1つの起動が受けてよい要求の上限。
+   * @returns 上限の中なら true。トークンを知らないか、上限を超えて閉じたら false。
+   */
+  admit(token: string, limit: number): boolean;
 };
 
 /**
@@ -57,12 +68,16 @@ export function createAgentTelemetrySessions(deps: {
 }): AgentTelemetrySessions {
   const sessions = new Map<
     string,
-    { readonly launch: AgentTelemetryLaunch; received: number }
+    {
+      readonly launch: AgentTelemetryLaunch;
+      received: number;
+      requests: number;
+    }
   >();
   return {
     open(launch) {
       const token = deps.nextToken();
-      sessions.set(token, { launch, received: 0 });
+      sessions.set(token, { launch, received: 0, requests: 0 });
       return token;
     },
     close(token) {
@@ -70,6 +85,16 @@ export function createAgentTelemetrySessions(deps: {
     },
     use(token) {
       return sessions.get(token)?.launch ?? null;
+    },
+    admit(token, limit) {
+      const session = sessions.get(token);
+      if (session === undefined) return false;
+      session.requests += 1;
+      if (session.requests > limit) {
+        sessions.delete(token);
+        return false;
+      }
+      return true;
     },
     receive(token, events, limit) {
       const session = sessions.get(token);

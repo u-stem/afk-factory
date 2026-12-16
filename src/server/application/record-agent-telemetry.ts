@@ -3,6 +3,7 @@ import type { AgentApiCallRepository } from "@/server/application/ports/agent-ap
 import type { Clock } from "@/server/application/ports/clock";
 import {
   AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
+  AGENT_TELEMETRY_REQUESTS_PER_LAUNCH,
   type AgentApiCall,
   type AgentTelemetryEvent,
   normalizeAgentTelemetryEvent,
@@ -22,9 +23,10 @@ type AgentTelemetryAnswer =
  */
 export type RecordAgentTelemetry = {
   /**
-   * トークンが、開いている起動のものかを、メモリだけで確かめる。数には入れない。
+   * トークンが、開いている起動のものかを、メモリだけで確かめる。
    *
-   * 本文を読む前に呼ぶ。知らない送り手の本文を、読まないため。
+   * 本文を読む前に、要求ごとに1回呼ぶ。知らない送り手の本文を、読まないため。
+   * 要求を1回として数える(`AGENT_TELEMETRY_REQUESTS_PER_LAUNCH`)。超えた要求は断り、トークンを閉じる。
    *
    * @param token 要求の `Authorization` ヘッダーから取った値。
    */
@@ -54,12 +56,13 @@ export type RecordAgentTelemetry = {
  * @param deps.clock 受けた時刻を決める。
  */
 export function createRecordAgentTelemetry(deps: {
-  readonly sessions: Pick<AgentTelemetrySessions, "use" | "receive">;
+  readonly sessions: Pick<AgentTelemetrySessions, "use" | "receive" | "admit">;
   readonly calls: AgentApiCallRepository;
   readonly clock: Clock;
 }): RecordAgentTelemetry {
   return {
-    authorize: (token) => deps.sessions.use(token) !== null,
+    authorize: (token) =>
+      deps.sessions.admit(token, AGENT_TELEMETRY_REQUESTS_PER_LAUNCH),
     record({ token, events }) {
       const launch = deps.sessions.use(token);
       if (launch === null) return { ok: false, reason: "unknown_session" };

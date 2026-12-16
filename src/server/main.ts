@@ -771,10 +771,11 @@ const runWorkItem = createRunWorkItem({
   // エージェントが、モデルを呼んだ記録を送る先。起動ごとに開き、終わったら閉じる。
   // 入口のポートは、待ち受けを始めた後に決まるので、開くときに読む。
   agentTelemetry: {
-    open: (launch) => ({
-      endpoint: `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}${AGENT_TELEMETRY_PATH}`,
-      token: agentTelemetrySessions.open(launch),
-    }),
+    open: (launch) => {
+      // 送り先を先に組み立てる。ポートを読んで投げても、開いた接続が残らないようにするため。
+      const endpoint = `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}${AGENT_TELEMETRY_PATH}`;
+      return { endpoint, token: agentTelemetrySessions.open(launch) };
+    },
     close: (target) => {
       agentTelemetrySessions.close(target.token);
     },

@@ -5,6 +5,7 @@ import {
   AGENT_TELEMETRY_EVENTS_PER_LAUNCH,
   AGENT_TELEMETRY_PATH,
   AGENT_TELEMETRY_RECORDS_PER_REQUEST,
+  AGENT_TELEMETRY_REQUESTS_PER_LAUNCH,
   AGENT_TELEMETRY_ROWS_PER_LAUNCH,
   normalizeAgentTelemetryEvent,
 } from "@/server/domain/agent-telemetry";
@@ -75,6 +76,10 @@ describe("the constants of the telemetry entry", () => {
     expect(AGENT_TELEMETRY_EVENTS_PER_LAUNCH).toBe(
       4 * AGENT_TELEMETRY_ROWS_PER_LAUNCH,
     );
+  });
+
+  test("takes twenty thousand requests from one launch at most", () => {
+    expect(AGENT_TELEMETRY_REQUESTS_PER_LAUNCH).toBe(20_000);
   });
 
   test("reads 1024 log records of one request at most", () => {
@@ -270,6 +275,52 @@ describe("the error type of an api_error", () => {
     ["", "other"],
   ])("classifies %p as %s", (error, expected) => {
     expect(typeOf(error)).toBe(expected);
+  });
+
+  test.each([
+    ["Connection timeout", "timeout"],
+    ["timed out while connecting", "timeout"],
+    ["connect failed, then the request timed out", "timeout"],
+  ])("puts a timeout before a connection failure in %p", (error, expected) => {
+    expect(typeOf(error)).toBe(expected);
+  });
+
+  describe("with a very long text", () => {
+    const BIG = 512 * 1024;
+
+    test("ignores a text made of the key alone", () => {
+      expect(typeOf('"type"'.repeat(BIG / 6))).toBe("other");
+    });
+
+    test("ignores a key followed by a long run of spaces", () => {
+      expect(typeOf(`"type"${" ".repeat(BIG)}:${" ".repeat(BIG)}`)).toBe(
+        "other",
+      );
+    });
+
+    test("ignores names that are one character too long", () => {
+      expect(typeOf(`"type":"${"a".repeat(41)}"`.repeat(BIG / 51))).toBe(
+        "other",
+      );
+    });
+
+    test("ignores a long run of names that are not on the list", () => {
+      expect(typeOf(`"type":"${"a".repeat(40)}",`.repeat(BIG / 50))).toBe(
+        "other",
+      );
+    });
+
+    test("still finds a listed name after a long run of other names", () => {
+      expect(
+        typeOf(
+          `${`"type":"${"a".repeat(40)}",`.repeat(BIG / 50)}"type":"billing_error"`,
+        ),
+      ).toBe("billing_error");
+    });
+
+    test("still finds a word after a long text without a type", () => {
+      expect(typeOf(`${"x".repeat(BIG)} timed out`)).toBe("timeout");
+    });
   });
 
   test("prefers a known type to a word", () => {

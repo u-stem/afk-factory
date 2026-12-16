@@ -18,6 +18,16 @@ export const AGENT_TELEMETRY_ROWS_PER_LAUNCH = 2000;
 export const AGENT_TELEMETRY_EVENTS_PER_LAUNCH =
   4 * AGENT_TELEMETRY_ROWS_PER_LAUNCH;
 
+/**
+ * 1回の起動で、受けてよい要求の数の上限。本文を読む前に数える。
+ *
+ * 残す候補の数(`AGENT_TELEMETRY_EVENTS_PER_LAUNCH`)は、残す候補でない記録を数えない。
+ * 空の記録や、読めない記録を送り続ける要求は、この数で止める。
+ * claude は、およそ5秒に1回までしか送らない。この数は、1日を超えて送り続ける長さである。
+ * 超えた要求は、本文を読まずに断り、接続を閉じる。
+ */
+export const AGENT_TELEMETRY_REQUESTS_PER_LAUNCH = 20_000;
+
 /** 1回の要求で、読むログの件数の上限。超える分は、読み飛ばす。要求は、そのまま受ける。 */
 export const AGENT_TELEMETRY_RECORDS_PER_REQUEST = 1024;
 
