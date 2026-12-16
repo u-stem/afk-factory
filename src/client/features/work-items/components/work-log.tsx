@@ -34,9 +34,10 @@ import { LaunchVersion } from "@/client/features/work-items/components/launch-ve
 import { RunPicker } from "@/client/features/work-items/components/run-picker";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
 import {
-  launchCallsViewOf,
   type LaunchNote,
+  sectionViewOf,
 } from "@/client/features/work-items/lib/launch-calls";
+import { costHiddenClassOf } from "@/client/features/work-items/lib/launch-header";
 import {
   emptyNoticeOf,
   launchLabelOf,
@@ -54,7 +55,6 @@ import {
   sameLogEntry,
   type SectionEntry,
   type SectionMark,
-  sectionMarksOf,
   type SectionMember,
   sectionOpenOf,
   showsHeadCutNote,
@@ -621,8 +621,9 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        {/* 名前と時刻と版は、1つの箱に並べる。幅が足りないときは、後ろの版が、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
-        <span className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
+        {/* 名前と時刻は、縮めず、切らない。版は、残った幅の箱に入れる。箱に入らないときは、版が次の行へ回って切れ、まるごと消える。途中では切らない。 */}
+        {/* 名前と時刻と印が、見出しの幅に入らないほど狭いときだけ、時刻が次の行へ回る。 */}
+        <span className="flex min-h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2">
           <span id={labelId} className="shrink-0">
             {label}
           </span>
@@ -630,19 +631,28 @@ function SectionHeader({
             <time
               id={timeId}
               dateTime={at}
-              className="font-normal whitespace-nowrap text-muted-foreground tabular-nums"
+              className="shrink-0 font-normal whitespace-nowrap text-muted-foreground tabular-nums"
             >
               {formatDateTime(new Date(at), new Date(now))}
             </time>
           )}
           {claudeCodeVersion !== null && (
-            <LaunchVersion version={claudeCodeVersion} />
+            <span className="flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden">
+              {/* 折り返しは、同じ行に前の項目があるときだけ起きる。高さのある、幅 0 の項目を前に置いて、版が1つでも、入らなければ次の行へ回って消えるようにする。 */}
+              <span aria-hidden="true" className="h-5 w-0" />
+              <LaunchVersion version={claudeCodeVersion} />
+            </span>
           )}
         </span>
         {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
         {!open &&
           marks.map((mark) => <SectionMarkView key={mark} mark={mark} />)}
-        {costText !== null && <LaunchCost text={costText} />}
+        {costText !== null && (
+          <LaunchCost
+            text={costText}
+            hiddenClassName={costHiddenClassOf(label, marks)}
+          />
+        )}
         <m.span
           aria-hidden="true"
           className="inline-flex shrink-0 text-muted-foreground"
@@ -910,7 +920,12 @@ export function WorkLogView({
           {sections.map((section, position) => {
             const sectionKey = logSectionKey(runId, section.launch.id);
             const rows = rowsOf(section.members);
-            const { costText, notes } = launchCallsViewOf(section.launch.calls);
+            const view = sectionViewOf({
+              members: section.members,
+              calls: section.launch.calls,
+              running,
+              last: section === lastSection,
+            });
             const hasMembers = rows.some((row) => row !== null);
             return (
               <SectionView
@@ -920,23 +935,16 @@ export function WorkLogView({
                 label={launchLabelOf(section.launch.label, kind)}
                 first={position === 0 && !hasHead}
                 open={openSections.has(section.launch.id)}
-                marks={sectionMarksOf({
-                  members: section.members,
-                  running,
-                  last: section === lastSection,
-                  failedCalls: notes.some(
-                    (note) => note.kind === "failed_calls",
-                  ),
-                })}
+                marks={view.marks}
                 onToggle={onToggle}
                 sectionKey={sectionKey}
-                hasRows={hasMembers || notes.length > 0}
-                costText={costText}
+                hasRows={view.hasRows}
+                costText={view.costText}
                 now={now}
               >
                 <AnimatePresence initial={false}>
                   {rows}
-                  {noteRows(notes, hasMembers)}
+                  {noteRows(view.notes, hasMembers)}
                 </AnimatePresence>
               </SectionView>
             );

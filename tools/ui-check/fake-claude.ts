@@ -10,7 +10,7 @@
  * 作業の呼び出し(調査とレビューではなく、`--json-schema` もない呼び出し)は、作業ログの画面を撮るため、文、考え、道具の呼び出しを書く(`work-log-fixtures.ts`)。止められるまで待つ呼び出しは、道具の結果を返さないまま待つ。
  * PR の文を頼む呼び出しは、答えを出す道具(`StructuredOutput`)を呼んだ印も書く。
  * 起動の印と終わりの印には、作業ログが読む時刻(`written_at`)を足す。
- * 終わりの印の前に、モデルを呼んだ記録(`telemetry-fixtures.ts`)を、環境変数が指す送り先へ送る。送り先がなければ、送らない。止められるまで待つ呼び出しは、終わりの印を書かないので、送らない。
+ * 終わりの印の前に、モデルを呼んだ記録(`telemetry-fixtures.ts`)を、環境変数が指す送り先へ送る。送り先がなければ、送らない。止められるまで待つ呼び出しは、待つ前に送る(動いている起動が、記録をすでに持つ形にする)。
  * PR 前のレビューの呼び出し(プロンプトが、変更を別の目で読む頼みの文)は、動き方によらず、コミットしない。報告を頼まれたら、見本の報告を返す(`pre-review-fixtures.ts`)。
  * 調査の実行(プロンプトが調査を頼む文)は、動き方によらず、コミットしない。調査の報告を頼まれたら(`--json-schema` が報告の形なら)、題に合う見本の報告を返す(`investigation-fixtures.ts`)。
  * 修正依頼の実行(プロンプトに依頼の区切りがある呼び出し)は、ふつうにコミットする。置き場に `REVISION_SLEEP_FILE` があるあいだだけ、動き方によらず、止められるまで待つ。
@@ -1244,6 +1244,18 @@ async function main(): Promise<void> {
     : undefined;
   const session = nextSession(previous, call);
   await Bun.write(sessionFile, JSON.stringify(session));
+  // この起動の、モデルを呼んだ記録を送る。費用は、この呼び出しの増え分である(`result` の金額は、続けた分を含む合計)。
+  const postLaunchTelemetry = () =>
+    postTelemetry(
+      process.env,
+      telemetryBody({
+        title: session.title,
+        launch: session.launches ?? 1,
+        costUsd:
+          Math.round((session.costUsd - (previous?.costUsd ?? 0)) * 100) / 100,
+        at: new Date(),
+      }),
+    );
 
   emit({
     ...initEvent(
@@ -1291,6 +1303,9 @@ async function main(): Promise<void> {
       }
     }
     if (mode === "sleep" || revisionSleeps) {
+      // 止められるまで待つ起動も、待つ前に、記録を送る。本物の claude は、動いている間に記録を送るので、動いている起動が、記録をすでに持つ状態にする。
+      // 作業ログは、動いている起動の内訳を出さない。
+      await postLaunchTelemetry();
       // 止められるまで待つ。サーバーがプロセスグループごと止めたかを、ui-check が pid で確かめる。
       await Bun.write(join(stateDir, "sleeping", String(process.pid)), "");
       setInterval(() => {}, 2 ** 31 - 1);
@@ -1335,17 +1350,7 @@ async function main(): Promise<void> {
     }
   }
   // モデルを呼んだ記録を、起動の終わりの前に送る。本物の claude も、終わる前に送り終える。
-  // 費用は、この呼び出しの増え分である(`result` の金額は、続けた分を含む合計)。
-  await postTelemetry(
-    process.env,
-    telemetryBody({
-      title: session.title,
-      launch: session.launches ?? 1,
-      costUsd:
-        Math.round((session.costUsd - (previous?.costUsd ?? 0)) * 100) / 100,
-      at: new Date(),
-    }),
-  );
+  await postLaunchTelemetry();
   emit({
     ...resultEvent({
       sessionId,

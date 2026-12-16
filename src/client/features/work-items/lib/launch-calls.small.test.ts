@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { WorkLogEntry } from "@/client/features/work-items/api/work-items-api";
-import { launchCallsViewOf } from "@/client/features/work-items/lib/launch-calls";
+import {
+  launchCallsViewOf,
+  sectionViewOf,
+} from "@/client/features/work-items/lib/launch-calls";
 
 type Calls = NonNullable<Extract<WorkLogEntry, { kind: "launch" }>["calls"]>;
 
@@ -105,6 +108,35 @@ describe("launchCallsViewOf", () => {
       ).toBe("モデルの呼び出しが 1 回失敗");
     });
 
+    test("names the two types with the largest total over their status codes", () => {
+      expect(
+        notesOf({
+          failures: [
+            { errorType: "overloaded_error", statusCode: 400, count: 4 },
+            { errorType: "api_error", statusCode: 500, count: 3 },
+            { errorType: "rate_limit_error", statusCode: 429, count: 2 },
+            { errorType: "rate_limit_error", statusCode: 503, count: 2 },
+            { errorType: "rate_limit_error", statusCode: 529, count: 2 },
+          ],
+        })[0]?.text,
+      ).toBe(
+        "モデルの呼び出しが 13 回失敗（rate_limit_error、overloaded_error ほか）",
+      );
+    });
+
+    test("breaks a tie of the totals by the name of the type", () => {
+      expect(
+        notesOf({
+          failures: [
+            { errorType: "timeout", statusCode: null, count: 2 },
+            { errorType: "api_error", statusCode: 500, count: 1 },
+            { errorType: "api_error", statusCode: 503, count: 1 },
+            { errorType: "connection", statusCode: null, count: 1 },
+          ],
+        })[0]?.text,
+      ).toBe("モデルの呼び出しが 5 回失敗（api_error、timeout ほか）");
+    });
+
     test("is not shown when no call failed", () => {
       expect(notesOf({ failures: [] })).toEqual([]);
     });
@@ -159,5 +191,77 @@ describe("launchCallsViewOf", () => {
         contextWindowSize: 200_000,
       }).map((note) => note.kind),
     ).toEqual(["failed_calls", "context_near_limit"]);
+  });
+});
+
+describe("sectionViewOf", () => {
+  const FAILED: Calls = calls({
+    failures: [{ errorType: "rate_limit_error", statusCode: 429, count: 2 }],
+    peakContextTokens: 190_000,
+    contextWindowSize: 200_000,
+  });
+  const end = (ok: boolean) =>
+    ({ kind: "end", id: "9:0", at: null, ok }) as const;
+  const members = (...entries: ReturnType<typeof end>[]) =>
+    entries.map((entry, index) => ({ entry, index }));
+
+  function view(overrides: {
+    calls?: Calls | null;
+    running?: boolean;
+    last?: boolean;
+    members?: ReturnType<typeof members>;
+  }) {
+    return sectionViewOf({
+      members: members(end(true)),
+      calls: FAILED,
+      running: false,
+      last: true,
+      ...overrides,
+    });
+  }
+
+  test("shows the cost, the notes and the mark of an ended launch", () => {
+    const shown = view({});
+
+    expect([shown.costText, shown.notes.length, shown.marks]).toEqual([
+      "$0.33",
+      2,
+      ["has_error"],
+    ]);
+  });
+
+  test("shows nothing of the breakdown for the running launch even when it already has calls", () => {
+    const shown = view({ running: true, members: [] });
+
+    expect([shown.costText, shown.notes, shown.marks]).toEqual([
+      null,
+      [],
+      ["running"],
+    ]);
+  });
+
+  test("shows the breakdown of a launch that is not the last of a running run", () => {
+    expect(view({ running: true, last: false }).costText).toBe("$0.33");
+  });
+
+  test("shows the breakdown of the last launch of a running run once it has ended", () => {
+    expect(view({ running: true, last: true }).costText).toBe("$0.33");
+  });
+
+  test("has rows when its only rows are the notes", () => {
+    expect(view({}).hasRows).toBe(true);
+  });
+
+  test("has no rows when a normal end and no notes are all it has", () => {
+    expect(view({ calls: null }).hasRows).toBe(false);
+  });
+
+  test("has rows when it has a visible row and no notes", () => {
+    expect(
+      view({
+        calls: null,
+        members: members(end(false)),
+      }).hasRows,
+    ).toBe(true);
   });
 });

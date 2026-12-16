@@ -5,7 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LaunchCost } from "@/client/features/work-items/components/launch-cost";
 
 function html(): string {
-  return renderToStaticMarkup(<LaunchCost text="$0.33" />);
+  return renderToStaticMarkup(
+    <LaunchCost text="$0.33" hiddenClassName="@max-[22.5rem]:sr-only" />,
+  );
 }
 
 describe("LaunchCost", () => {
@@ -25,8 +27,8 @@ describe("LaunchCost", () => {
     expect(html()).toContain("shrink-0");
   });
 
-  test("leaves the sight of a header narrower than 22rem but not the reading", () => {
-    expect(html()).toContain("@max-[22rem]:sr-only");
+  test("takes the class that hides it from the caller, so that the header decides the width", () => {
+    expect(html()).toContain("@max-[22.5rem]:sr-only");
   });
 
   test("never breaks inside the amount", () => {

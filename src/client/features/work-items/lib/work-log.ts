@@ -166,7 +166,7 @@ export function launchLabelOf(
 }
 
 /** 区切りが、いま動いている起動か。進行中の実行の、最後の起動で、終了の件がまだない区切り。 */
-function isRunningSection(input: {
+export function isRunningSection(input: {
   readonly members: readonly SectionMember[];
   readonly running: boolean;
   readonly last: boolean;
