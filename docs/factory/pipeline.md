@@ -7727,8 +7727,8 @@ GitHub に書くのは、完了にする操作の中ではなく、見張りの�
 - DB に、実行の記録が1行残る（列は [docs/development/database.md](../development/database.md) の `runs`）
   - 着手のときに確かめた拡張リポジトリの名前と、判定したそのコミットも残る
 - DB に、起動の記録が、起動ごとに1行残る（列は [docs/development/database.md](../development/database.md) の `run_launches`）
-  - 残すのは、起動の名前と、起動した Claude Code の版と、起動時の `system/init` を受けた時刻である
-  - 行を持たない起動と、版が読めなかったときの扱いも、同じ節にある
+  - 何を残すかと、行を持たない起動の扱いは、同じ節にある
+  - 頼んだモデルと、動いたモデルの記録は、[agent.md](./agent.md) の「起動のモデルと effort」にある
   - 版を固定しない理由は、[agent.md](./agent.md) の「エージェント」にある
 - データの置き場の `runs/<実行の ID>/` に、実行の場所を置く
   - 修正の実行は、PR を作った実行の `worktree/` を使い、自分の `worktree/` は置かない
