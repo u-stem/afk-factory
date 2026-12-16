@@ -805,8 +805,14 @@ describe("sectionMarksOf", () => {
     entries: readonly SectionEntry[],
     running = false,
     last = false,
+    failedCalls = false,
   ) {
-    return sectionMarksOf({ members: membersOf(entries), running, last });
+    return sectionMarksOf({
+      members: membersOf(entries),
+      running,
+      last,
+      failedCalls,
+    });
   }
 
   test("has no mark for a section with nothing to report", () => {
@@ -841,6 +847,24 @@ describe("sectionMarksOf", () => {
 
   test("marks a running section that also holds a failed tool call with both", () => {
     expect(marks([failedTool], true, true)).toEqual(["running", "has_error"]);
+  });
+
+  test("marks a section whose launch has failed model calls with the same mark", () => {
+    expect(marks([okTool], false, false, true)).toEqual(["has_error"]);
+  });
+
+  test("marks failed model calls and a failed tool call once", () => {
+    expect(marks([failedTool], false, false, true)).toEqual(["has_error"]);
+  });
+
+  test("marks a running section that has failed model calls with both marks", () => {
+    expect(marks([okTool], true, true, true)).toEqual(["running", "has_error"]);
+  });
+
+  test("marks a section that ended in error alone even with failed model calls", () => {
+    expect(marks([endEntry("4:0", false)], true, true, true)).toEqual([
+      "ended_error",
+    ]);
   });
 
   test("marks an empty last section of a running run as running", () => {

@@ -17,8 +17,16 @@ describe("LaunchCost", () => {
     expect(html()).toContain('<span class="sr-only">費用 </span>');
   });
 
-  test("moves to the right end of the header", () => {
-    expect(html()).toContain("ml-auto");
+  test("does not push itself to the right with an auto margin", () => {
+    expect(html()).not.toContain("ml-auto");
+  });
+
+  test("never shrinks", () => {
+    expect(html()).toContain("shrink-0");
+  });
+
+  test("leaves the sight of a header narrower than 22rem but not the reading", () => {
+    expect(html()).toContain("@max-[22rem]:sr-only");
   });
 
   test("never breaks inside the amount", () => {

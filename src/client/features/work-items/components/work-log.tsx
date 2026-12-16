@@ -584,7 +584,8 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
 // 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
 // 版は、時刻と同じ控えめな字で、時刻の右に置く。狭い幅では、短い形(`LaunchVersion`)にする。それでも入らないときは、版をまるごと消す。名前と時刻と印と矢印は、縮めない。
-// 費用は、同じ箱のいちばん後ろに置き、右の端へ寄せる(`LaunchCost`)。幅が足りないときは、版より先に、まるごと消える。開いていても閉じていても出す。
+// 費用は、右の群のいちばん右(矢印の左)に置く(`LaunchCost`)。印は、費用の左である。開いていても閉じていても、費用は同じ位置にあり、起動ごとの費用が縦に揃う。
+// 幅が足りないときは、版より先に、まるごと消える(見出しの幅が 22rem 未満)。
 function SectionHeader({
   label,
   labelId,
@@ -620,7 +621,7 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        {/* 名前と時刻と版と費用は、1つの箱に並べる。幅が足りないときは、後ろの費用、次に版が、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
+        {/* 名前と時刻と版は、1つの箱に並べる。幅が足りないときは、後ろの版が、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
         <span className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
           <span id={labelId} className="shrink-0">
             {label}
@@ -637,11 +638,11 @@ function SectionHeader({
           {claudeCodeVersion !== null && (
             <LaunchVersion version={claudeCodeVersion} />
           )}
-          {costText !== null && <LaunchCost text={costText} />}
         </span>
         {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
         {!open &&
           marks.map((mark) => <SectionMarkView key={mark} mark={mark} />)}
+        {costText !== null && <LaunchCost text={costText} />}
         <m.span
           aria-hidden="true"
           className="inline-flex shrink-0 text-muted-foreground"
@@ -923,6 +924,9 @@ export function WorkLogView({
                   members: section.members,
                   running,
                   last: section === lastSection,
+                  failedCalls: notes.some(
+                    (note) => note.kind === "failed_calls",
+                  ),
                 })}
                 onToggle={onToggle}
                 sectionKey={sectionKey}
