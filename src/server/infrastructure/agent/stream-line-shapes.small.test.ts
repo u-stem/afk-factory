@@ -14,6 +14,7 @@ const INIT = JSON.stringify({
   type: "system",
   subtype: "init",
   session_id: "s1",
+  claude_code_version: "2.1.348",
   tools: ["Bash"],
   mcp_servers: [],
   plugins: [],

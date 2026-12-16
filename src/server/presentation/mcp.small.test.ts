@@ -169,6 +169,7 @@ const FAILED_RUN: ListedRun = {
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  claudeCodeVersions: [],
   requirements: null,
   design: null,
   changeRequest: null,
@@ -1863,6 +1864,7 @@ describe("tools/call: results", () => {
           changeSummary: null,
           risk: null,
           prePrReviews: [],
+          claudeCodeVersions: [],
           requirements: null,
           design: null,
           closeReason: null,
@@ -1983,6 +1985,22 @@ describe("tools/call: results", () => {
         "headSha",
       );
     });
+  });
+
+  test("returns the versions of Claude Code that the launches of a run used", async () => {
+    const result = await callTool(
+      fakeUseCases({
+        listRuns: () => [
+          { ...FAILED_RUN, claudeCodeVersions: ["2.1.348", "2.1.349"] },
+        ],
+      }).useCases,
+      "get_work_item",
+      { id: ID },
+    );
+
+    expect(result.structuredContent?.runs).toMatchObject([
+      { claudeCodeVersions: ["2.1.348", "2.1.349"] },
+    ]);
   });
 
   describe("a run that wrote a design", () => {

@@ -243,6 +243,8 @@ function toRunResult(run: ListedRun) {
     resumeRequested: run.resumeRequestedAt !== null,
     pausedMs: run.pausedMs,
     resumesAt: resumesAtOf(run),
+    // 起動が使った claude の版。ファクトリーが読み、版の形を確かめた値で、エージェントの文ではない。
+    claudeCodeVersions: run.claudeCodeVersions,
     closeReason: run.closeReason,
     prClosed: run.prClosed,
     originRunId: run.originRunId,

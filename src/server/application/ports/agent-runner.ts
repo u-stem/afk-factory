@@ -14,6 +14,14 @@ export type RateLimitInfo = {
   readonly windows: readonly UsageWindow[];
 };
 
+/** 起動時の `system/init` が知らせた、起動の事実。 */
+type AgentInit = {
+  /** 起動したセッションの ID。 */
+  readonly sessionId: string;
+  /** 起動した claude の版(`claude_code_version`)。知らされていないか、版の形でなければ null。 */
+  readonly claudeCodeVersion: string | null;
+};
+
 /** エージェントを1回起動するための値。 */
 export type AgentRequest = {
   /** エージェントが作業するフォルダの絶対パス。 */
@@ -64,12 +72,12 @@ export type AgentRequest = {
    */
   readonly launchLabel: LaunchLabel | null;
   /**
-   * 起動時の `system/init` を受けたときに、セッションの ID を知らせる。
+   * 起動時の `system/init` を受けたときに、セッションの ID と、claude の版を知らせる。
    *
-   * 拡張を確かめる前に呼ぶ。起動が途中で止まっても、ID を残せるため。
+   * 拡張を確かめる前に呼ぶ。起動が途中で止まっても、ID と版を残せるため。
    * 投げた例外は、起動を `error` で終わらせずに、そのまま呼び出しの外へ出す。
    */
-  readonly onInit: (sessionId: string) => void;
+  readonly onInit: (init: AgentInit) => void;
   /** 止める合図。合図が出たら、エージェントをプロセスグループごと止め、`error` で返す。 */
   readonly signal: AbortSignal;
 };

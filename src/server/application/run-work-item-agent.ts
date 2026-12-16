@@ -42,14 +42,15 @@ const FAILURE_KINDS = {
  * 主のセッションと、主のセッションのほかに持つセッションは、`usage` の違いだけで見分ける。
  * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
+ * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版を、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  *
- * @param deps エージェントと、利用の上限の記録先。
- * @param input `usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
+ * @param deps エージェントと、利用の上限の記録先と、起動の記録の保存先と、時計。
+ * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
  *   `phase` は、起動する時点の、実行の段階を返す。起動のたびに呼び、起動の印(`AgentRequest.launchLabel`)に書かせる。
@@ -57,8 +58,10 @@ const FAILURE_KINDS = {
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 function createAgentSession(
-  deps: Pick<RunWorkItemDeps, "agent" | "status">,
+  deps: Pick<RunWorkItemDeps, "agent" | "status" | "runLaunches" | "clock">,
   input: {
+    /** 起動の記録(`runLaunches`)を結ぶ実行の ID。 */
+    readonly runId: string;
     readonly usage: SessionUsage;
     readonly cwd: string;
     readonly extensions: WrittenExtensions;
@@ -99,6 +102,10 @@ function createAgentSession(
       );
     }
     if (request.readOnly) input.reads.begin();
+    // 起動の印に書く名前と、起動の記録の名前は、同じ値にする。
+    const launchLabel = label ?? input.launchLabel ?? input.phase();
+    // 記録は、起動ごとに1行にする。1回の起動が `system/init` を2回知らせても、行を重ねない。
+    let recorded = false;
     const outcome = await deps.agent.run({
       ...request,
       cwd: input.cwd,
@@ -109,8 +116,19 @@ function createAgentSession(
       // 次の段階と修正が、同じセッションを続ける。
       persistSession: true,
       logFile: input.logFile,
-      launchLabel: label ?? input.launchLabel ?? input.phase(),
-      onInit: (sessionId) => usage.recordSession(sessionId),
+      launchLabel,
+      // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
+      onInit: ({ sessionId, claudeCodeVersion }) => {
+        usage.recordSession(sessionId);
+        if (recorded) return;
+        recorded = true;
+        deps.runLaunches.add({
+          runId: input.runId,
+          label: launchLabel,
+          claudeCodeVersion,
+          initializedAt: deps.clock.now(),
+        });
+      },
       signal: input.stop.signal,
     });
     // 起動が途中で終わっても、読んだ場所の確かめは、先に残す。
@@ -195,12 +213,12 @@ function createAgentSession(
  * 役割を持つセッションの `read` は、MCP サーバーを渡さない。
  * 起動の名前は、役割ごとの名前(`launchLabelOfRole`)にする。作業ログで、主のセッションの起動と見分けるため。
  *
- * @param deps エージェントと、利用の上限の記録先。
+ * @param deps `createAgentSession` の `deps` と同じ。
  * @param input `createAgentSession` の `input` と同じ。`usage` は実行の金額と時間を数えるもの。
  * @returns 主のセッション(`session`)と、役割を持つセッションを開く関数(`secondarySession`)。
  */
 export function createAgentSessions(
-  deps: Pick<RunWorkItemDeps, "agent" | "status">,
+  deps: Pick<RunWorkItemDeps, "agent" | "status" | "runLaunches" | "clock">,
   input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
     readonly usage: RunUsage;
   },

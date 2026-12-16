@@ -111,6 +111,31 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("names the version of Claude Code that the launches of a run used", () => {
+    const runs = [
+      run({
+        prNumber: 12,
+        claudeCodeVersions: ["2.1.348"],
+      }),
+    ];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · PR #12 · Claude Code 2.1.348",
+    ]);
+  });
+
+  test("names every version when the launches of a run used more than one", () => {
+    const runs = [run({ claudeCodeVersions: ["2.1.348", "2.1.349"] })];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · Claude Code 2.1.348、2.1.349",
+    ]);
+  });
+
   test("shows a succeeded run that made no commits as ending at the implementing phase", () => {
     const runs = [run({ result: "succeeded", phase: "implementing" })];
 

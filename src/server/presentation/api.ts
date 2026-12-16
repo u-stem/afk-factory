@@ -1082,6 +1082,8 @@ export function toRunResponse(run: ListedRun) {
       run.extensions === null
         ? null
         : extensionRecordSchema.parse(JSON.parse(run.extensions)),
+    // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。画面と CLI と MCP の入口が出す。
+    claudeCodeVersions: run.claudeCodeVersions,
     closeReason: run.closeReason,
     // 画面が、閉じた理由を選ぶ並びを置く回を決める。
     prClosed: run.prClosed,

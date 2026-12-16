@@ -59,6 +59,7 @@ import {
   reviewHandoffs,
   runCleanups,
   runDesigns,
+  runLaunches,
   runRequirements,
   runs,
   runSessions,
@@ -641,9 +642,12 @@ export function createSqliteWorkItemRepository(
               ),
             )
             .run();
-          // 主のセッションのほかに持つセッションと、PR 前のレビューの記録は、実行を指すので、実行より先に消す。
+          // 主のセッションのほかに持つセッションと、エージェントの起動の記録と、PR 前のレビューの記録は、実行を指すので、実行より先に消す。
           tx.delete(runSessions)
             .where(inArray(runSessions.runId, purgedRunIds))
+            .run();
+          tx.delete(runLaunches)
+            .where(inArray(runLaunches.runId, purgedRunIds))
             .run();
           tx.delete(prePrReviews)
             .where(inArray(prePrReviews.runId, purgedRunIds))

@@ -32,6 +32,7 @@ import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sq
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
+import { createSqliteRunLaunchRepository } from "@/server/infrastructure/db/sqlite-run-launch-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteRunSessionRepository } from "@/server/infrastructure/db/sqlite-run-session-repository";
@@ -1084,6 +1085,34 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT run_id FROM run_sessions`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the agent launches of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteRunLaunchRepository(db).add({
+        runId: `run-of-${id}`,
+        label: "implementing",
+        claudeCodeVersion: "2.1.348",
+        initializedAt: CREATED_AT,
+      });
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM run_launches`)).toEqual([
       ["run-of-alive"],
     ]);
   });

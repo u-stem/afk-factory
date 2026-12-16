@@ -337,6 +337,7 @@ describe("openDatabase", () => {
       ["review_posting"],
       ["run_cleanups"],
       ["run_designs"],
+      ["run_launches"],
       ["run_requirements"],
       ["run_sessions"],
       ["runs"],

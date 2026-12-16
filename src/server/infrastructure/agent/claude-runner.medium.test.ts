@@ -39,6 +39,7 @@ const INIT = {
   type: "system",
   subtype: "init",
   session_id: "session-1",
+  claude_code_version: "2.1.348",
   permissionMode: "bypassPermissions",
   tools: ["Task", "Bash", "Read"],
   mcp_servers: [{ name: "docs", status: "connected" }],
@@ -281,13 +282,15 @@ describe("createClaudeRunner", () => {
   });
 
   test("reports the session before the run finishes", async () => {
-    const { promise: initialized, resolve } = Promise.withResolvers<string>();
+    const { promise: initialized, resolve } = Promise.withResolvers<{
+      readonly sessionId: string;
+    }>();
     const command = fakeClaude(lines(INIT), "exec sleep 5");
     const pending = runner(command).run(
       request({ onInit: resolve, timeoutMs: SHORT_TIMEOUT_MS }),
     );
 
-    const sessionId = await initialized;
+    const { sessionId } = await initialized;
     const stillRunning = await Promise.race([
       pending,
       Promise.resolve("still running"),
@@ -303,9 +306,38 @@ describe("createClaudeRunner", () => {
     const init = { ...INIT, tools: ["Bash"] };
     const command = fakeClaude(lines(init, SUCCESS));
 
-    await runner(command).run(request({ onInit: (id) => seen.push(id) }));
+    await runner(command).run(
+      request({ onInit: ({ sessionId }) => seen.push(sessionId) }),
+    );
 
     expect(seen).toEqual(["session-1"]);
+  });
+
+  test("reports the version of Claude Code with the session", async () => {
+    const seen: (string | null)[] = [];
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(
+      request({
+        onInit: ({ claudeCodeVersion }) => seen.push(claudeCodeVersion),
+      }),
+    );
+
+    expect(seen).toEqual(["2.1.348"]);
+  });
+
+  test("reports no version when the init event does not carry one", async () => {
+    const seen: (string | null)[] = [];
+    const { claude_code_version: _version, ...init } = INIT;
+    const command = fakeClaude(lines(init, SUCCESS));
+
+    await runner(command).run(
+      request({
+        onInit: ({ claudeCodeVersion }) => seen.push(claudeCodeVersion),
+      }),
+    );
+
+    expect(seen).toEqual([null]);
   });
 
   test("lets the error of the callback out of the run", async () => {

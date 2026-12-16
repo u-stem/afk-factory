@@ -40,6 +40,7 @@ import {
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunLaunches,
   createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
@@ -567,6 +568,7 @@ function setUp(options: Options = {}) {
   const runSessions = createFakeRunSessions([], (totals) => {
     updates.push(totals);
   });
+  const runLaunches = createFakeRunLaunches();
   const prePrReviews = createFakePrePrReviews(options.prePrReviews);
   const flowOf = (runId: string) => options.flows?.[runId] ?? runId;
   const attemptOf = (runId: string) => options.attempts?.[runId] ?? 1;
@@ -632,6 +634,7 @@ function setUp(options: Options = {}) {
       targetShas: () => [],
     },
     runSessions,
+    runLaunches,
     prePrReviews,
     runRequirements,
     requirementsRedos,
@@ -789,7 +792,11 @@ function setUp(options: Options = {}) {
         stopAt("agent");
         const outcome = nextOutcome();
         // 実物のエージェントは、`system/init` を受けた時点で知らせてから、終わる。
-        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        if (outcome.sessionId !== null)
+          request.onInit({
+            sessionId: outcome.sessionId,
+            claudeCodeVersion: null,
+          });
         return outcome;
       },
     },
@@ -1019,6 +1026,7 @@ function setUp(options: Options = {}) {
     start: () => runWorkItem(RUN.id),
     updates,
     runSessions,
+    runLaunches,
     prePrReviews,
     runRequirements,
     runDesigns,
@@ -4228,6 +4236,26 @@ describe("createRunWorkItem", () => {
       expect(
         world.runSessions.rows().map((row) => [row.role, row.sessionId]),
       ).toEqual([["pre_review", "session-pre"]]);
+    });
+
+    test("records the launches of the run, the review among them", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(world.runLaunches.rows().map((row) => row.label)).toContain(
+        "pre_reviewing",
+      );
+    });
+
+    test("records the launches under the id of the run", async () => {
+      const world = setUp(ON);
+
+      await world.start();
+
+      expect(new Set(world.runLaunches.rows().map((row) => row.runId))).toEqual(
+        new Set([RUN.id]),
+      );
     });
 
     test("adds the cost of the review to the cost of the run", async () => {

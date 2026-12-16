@@ -5,6 +5,7 @@ import type {
   AgentRequest,
   ReadAudit,
 } from "@/server/application/ports/agent-runner";
+import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createRunControl } from "@/server/application/run-control";
 import { createAgentSessions } from "@/server/application/run-work-item-agent";
@@ -14,6 +15,7 @@ import {
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
+  createFakeRunLaunches,
   createFakeRunSessions,
   fakeContext,
 } from "@/server/application/run-work-item-context.test-support";
@@ -40,6 +42,12 @@ type Reply = {
   readonly stop?: "budget_exceeded" | "timed_out";
   /** 読むだけの起動が、結果に持たせる、読んだ場所の確かめ。 */
   readonly audit?: ReadAudit;
+  /** `system/init` が知らせる claude の版。省くと、知らせない。 */
+  readonly claudeCodeVersion?: string;
+  /** 真なら、`system/init` を受ける前に終わる。 */
+  readonly beforeInit?: true;
+  /** 真なら、1回の起動の中で、`system/init` を2回受ける。 */
+  readonly initTwice?: true;
 };
 
 // 実行と、主のセッションのほかに持つセッションを、メモリの保存先に持つ。
@@ -53,6 +61,7 @@ function scenario(replies: readonly Reply[]) {
   });
   const requests: AgentRequest[] = [];
   const completed: string[] = [];
+  const runLaunches = createFakeRunLaunches();
   const reads = { begin: 0, end: 0 };
   let next = 0;
   const agent = {
@@ -62,7 +71,14 @@ function scenario(replies: readonly Reply[]) {
       next += 1;
       if (reply === undefined) throw new Error("no reply is left");
       const sessionId = request.resumeSessionId ?? reply.sessionId;
-      request.onInit(sessionId);
+      if (reply.beforeInit !== true) {
+        const init = {
+          sessionId,
+          claudeCodeVersion: reply.claudeCodeVersion ?? null,
+        };
+        request.onInit(init);
+        if (reply.initTwice === true) request.onInit(init);
+      }
       if (reply.stop !== undefined) {
         return {
           kind: reply.stop,
@@ -86,7 +102,10 @@ function scenario(replies: readonly Reply[]) {
       };
     },
   };
-  const open = (settings = DEFAULT_FACTORY_SETTINGS) => {
+  const open = (
+    settings = DEFAULT_FACTORY_SETTINGS,
+    launches?: Pick<RunLaunchRepository, "add">,
+  ) => {
     const stop = createRunControl().begin("run-1");
     const { deps } = fakeContext(NOW);
     const usage = createRunUsage(
@@ -105,8 +124,14 @@ function scenario(replies: readonly Reply[]) {
       { run, settings, worktree: "/data/runs/run-1/worktree", stop },
     );
     const sessions = createAgentSessions(
-      { agent, status: { recordRateLimit: () => {} } },
       {
+        agent,
+        status: { recordRateLimit: () => {} },
+        runLaunches: launches ?? runLaunches,
+        clock: { now: () => NOW },
+      },
+      {
+        runId: "run-1",
         usage,
         cwd: "/data/runs/run-1/worktree",
         extensions: {
@@ -145,6 +170,7 @@ function scenario(replies: readonly Reply[]) {
     completed,
     reads,
     runSessions,
+    runLaunches,
     run: () => run,
   };
 }
@@ -602,5 +628,122 @@ describe("createAgentSessions", () => {
     await world.open().secondarySession("pre_review").read("go on");
 
     expect(world.requests[2]?.resumeSessionId).toBe("review-session-2");
+  });
+});
+
+describe("the launch record of createAgentSessions", () => {
+  test("records the launch of the main session with the version", async () => {
+    const world = scenario([{ ...MAIN, claudeCodeVersion: "2.1.348" }]);
+
+    await world.open().session.work("implement");
+
+    expect(world.runLaunches.rows()).toEqual([
+      {
+        runId: "run-1",
+        label: "implementing",
+        claudeCodeVersion: "2.1.348",
+        initializedAt: NOW,
+      },
+    ]);
+  });
+
+  test("records a launch whose init event carried no version", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(
+      world.runLaunches.rows().map((row) => row.claudeCodeVersion),
+    ).toEqual([null]);
+  });
+
+  test("records the launch of a secondary session with the name of its role", async () => {
+    const world = scenario([REVIEW]);
+
+    await world.open().secondarySession("pre_review").read("review");
+
+    expect(world.runLaunches.rows().map((row) => row.label)).toEqual([
+      "pre_reviewing",
+    ]);
+  });
+
+  test("records the name that an answer launch was given", async () => {
+    const world = scenario([REVIEW]);
+
+    await world
+      .open()
+      .secondarySession("pre_review")
+      .answer("review", "{}", "replying");
+
+    expect(world.runLaunches.rows().map((row) => row.label)).toEqual([
+      "replying",
+    ]);
+  });
+
+  describe("of a run with a launch of each kind", () => {
+    async function runAll() {
+      const world = scenario([
+        { ...MAIN, claudeCodeVersion: "2.1.348" },
+        { ...REVIEW, claudeCodeVersion: "2.1.349" },
+        { ...ANSWER, claudeCodeVersion: "2.1.349" },
+      ]);
+      const { session, secondarySession } = world.open();
+      await session.work("implement");
+      await secondarySession("pre_review").read("review");
+      await session.answer("write the pull request text", "{}");
+      return world;
+    }
+
+    test("records the name that each launch marker carries", async () => {
+      const world = await runAll();
+
+      expect(world.runLaunches.rows().map((row) => row.label)).toEqual([
+        "implementing",
+        "pre_reviewing",
+        "implementing",
+      ]);
+    });
+
+    test("records the version of each launch, in the order they ran", async () => {
+      const world = await runAll();
+
+      expect(
+        world.runLaunches.rows().map((row) => row.claudeCodeVersion),
+      ).toEqual(["2.1.348", "2.1.349", "2.1.349"]);
+    });
+  });
+
+  test("records no launch that ended before the init event", async () => {
+    const world = scenario([{ ...MAIN, beforeInit: true }]);
+
+    await world.open().session.work("implement");
+
+    expect(world.runLaunches.rows()).toEqual([]);
+  });
+
+  test("records a launch once even when the init event arrives twice", async () => {
+    const world = scenario([{ ...MAIN, initTwice: true }]);
+
+    await world.open().session.work("implement");
+
+    expect(world.runLaunches.rows()).toHaveLength(1);
+  });
+
+  test("records the session before the launch", async () => {
+    const world = scenario([MAIN]);
+    const failing = {
+      add: () => {
+        throw new Error("database is locked");
+      },
+    };
+
+    const error = await caught(
+      world.open(undefined, failing).session.work("implement"),
+    );
+
+    expect([error, world.run().sessionId]).toEqual([
+      new Error("database is locked"),
+      "main-session",
+    ]);
   });
 });

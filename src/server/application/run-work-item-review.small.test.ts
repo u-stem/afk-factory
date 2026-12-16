@@ -34,6 +34,7 @@ import {
   createFakeGateRedos,
   createFakePrePrReviews,
   createFakeRunDesigns,
+  createFakeRunLaunches,
   createFakeRunRequirements,
   createFakeRunSessions,
 } from "@/server/application/run-work-item-context.test-support";
@@ -453,6 +454,7 @@ function setUp(options: Options = {}) {
       targetShas: () => [],
     },
     runSessions: createFakeRunSessions(),
+    runLaunches: createFakeRunLaunches(),
     prePrReviews: createFakePrePrReviews(),
     runRequirements: createFakeRunRequirements(),
     requirementsRedos: createFakeGateRedos(),
@@ -606,7 +608,11 @@ function setUp(options: Options = {}) {
         requests.push(request);
         const outcome = outcomes.shift() ?? completed(ANSWER, "Done.");
         if (outcome instanceof Error) throw outcome;
-        if (outcome.sessionId !== null) request.onInit(outcome.sessionId);
+        if (outcome.sessionId !== null)
+          request.onInit({
+            sessionId: outcome.sessionId,
+            claudeCodeVersion: null,
+          });
         return outcome;
       },
     },

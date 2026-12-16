@@ -92,6 +92,7 @@ const RUN: ListedRun = {
   reviewPost: null,
   handoff: null,
   prePrReviews: [],
+  claudeCodeVersions: [],
   requirements: null,
   design: null,
   changeRequest: null,

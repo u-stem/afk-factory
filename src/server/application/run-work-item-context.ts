@@ -45,6 +45,7 @@ import type {
 } from "@/server/application/ports/review-report";
 import type { RunCleanupRepository } from "@/server/application/ports/run-cleanup-repository";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
+import type { RunLaunchRepository } from "@/server/application/ports/run-launch-repository";
 import type {
   Run,
   RunRepository,
@@ -86,6 +87,8 @@ export type RunWorkItemDeps = {
     RunSessionRepository,
     "list" | "save" | "saveWithRunTotals"
   >;
+  /** エージェントを起動して `system/init` を受けるたびに、起動の記録(claude の版を含む)を足す。 */
+  readonly runLaunches: Pick<RunLaunchRepository, "add">;
   /** PR 前のレビューの記録を、実行の先頭のコミットごとに、1回だけ頼むために読み、書く。 */
   readonly prePrReviews: Pick<PrePrReviewRepository, "listByRun" | "record">;
   /**
