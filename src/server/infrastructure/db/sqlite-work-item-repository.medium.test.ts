@@ -2321,6 +2321,25 @@ describe("the transition table at a status write", () => {
     expect(repository.findById("item-a")?.status).toBe("reported");
   });
 
+  test("throws for a pair the table lacks even when the status differs from the one given", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.setStatus("item-a", "todo", "running", change());
+
+    expect(() =>
+      repository.setStatus("item-a", "todo", "in_review", change()),
+    ).toThrow("todo to in_review");
+  });
+
+  test("throws from finish for a pair the table lacks even when the status differs from the one given", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(() =>
+      repository.finish("item-a", "reported", "canceled", change()),
+    ).toThrow("reported to canceled");
+  });
+
   test("writes a history row for paused to paused without changing the status", () => {
     const repository = createSqliteWorkItemRepository(db);
     repository.add(newItem("item-a"));

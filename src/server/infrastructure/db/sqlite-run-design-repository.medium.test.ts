@@ -222,7 +222,7 @@ describe("createSqliteRunDesignRepository", () => {
       createSqliteWorkItemRepository(db).setStatus(
         "item-1",
         "running",
-        "running",
+        "paused",
         {
           at: AT,
           actor: "human",
