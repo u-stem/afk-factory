@@ -389,6 +389,42 @@ describe("validateFactorySettingsChanges", () => {
     });
   });
 
+  test("blames both the base and the added override when a stored override stays", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: null, answerModel: "sonnet" },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          readModel: "haiku",
+        },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [
+        { field: "answerModel", code: "invalid_value" },
+        { field: "agentModel", code: "invalid_value" },
+      ],
+    });
+  });
+
+  test("blames the base once when two stored overrides stay", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: null },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          readModel: "haiku",
+          answerModel: "sonnet",
+        },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "agentModel", code: "invalid_value" }],
+    });
+  });
+
   test("accepts an override that was already set while the base stays", () => {
     expect(
       validateFactorySettingsChanges(

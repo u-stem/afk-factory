@@ -236,6 +236,7 @@ function checkNumber(
  * 種類ごとのモデルと effort の上書きは、全体の選び方が空のままでは、決められない(`OVERRIDES`)。
  * 上書きが残っているのに全体の選び方を空にする変更は、全体の選び方の項目の誤りにする。
  * 上書きを足す変更で、全体の選び方が空なら、上書きの項目の誤りにする。
+ * 両方が当てはまるときは、誤りの項目をすべて返す。
  *
  * @param input 確かめる変更。値の型は問わない。
  * @param current 今の設定。項目をまたぐ決まりを確かめるために使う。
@@ -296,10 +297,12 @@ export function validateFactorySettingsChanges(
   for (const { base, overrides } of OVERRIDES) {
     if (next[base] !== null) continue;
     const kept = overrides.filter((field) => next[field] !== null);
-    // 今回の変更で足した上書きは、その項目の誤りにする。足したのが全体の選び方を空にする変更だけなら、全体の選び方の誤りにする。
+    // 変えた後の状態で、誤りの項目をすべて挙げる。1つ直したら、次の誤りを告げられる、という順にしない。
+    // 今回の変更で足した上書きは、その項目の誤りにする。
     const added = kept.filter((field) => value[field] !== undefined);
     for (const field of added) errors.push({ field, code: "invalid_value" });
-    if (added.length === 0 && kept.length > 0) {
+    // 保存してある上書きが残るなら、全体の選び方の項目も誤りにする。今回の変更が上書きを足していても、同じである。
+    if (kept.length > added.length) {
       errors.push({ field: base, code: "invalid_value" });
     }
   }
