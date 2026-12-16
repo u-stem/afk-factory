@@ -26,6 +26,7 @@ import type { InputRequestRepository } from "@/server/application/ports/input-re
 import type { InvestigationReportFormat } from "@/server/application/ports/investigation-report";
 import type { IssueIntakeStore } from "@/server/application/ports/issue-intake-store";
 import type { LeakScanner } from "@/server/application/ports/leak-scanner";
+import type { PackageRegistry } from "@/server/application/ports/package-registry";
 import type {
   PrTextFormat,
   SetupPrTextFormat,
@@ -147,6 +148,12 @@ export type RunWorkItemDeps = {
   >;
   /** push の前に、push するコミットと、エージェントが書いた PR の文を走査する。 */
   readonly leaks: Pick<LeakScanner, "scan" | "scanText">;
+  /** push の前に、エージェントが足した依存を、npm のレジストリで確かめる。結果は PR の記録に書く。 */
+  readonly packageRegistry: PackageRegistry;
+  /** 足した依存の確かめが、リポジトリのレジストリの設定(`bunfig.toml`)を読む。読めなければ投げる。 */
+  readonly parseToml: (text: string) => unknown;
+  /** 足した依存の確かめ全体の期限を、確かめのたびに新しく作る。期限が来ると合図が出る。 */
+  readonly dependencyDeadline: () => AbortSignal;
   /** push の直前に、push の向かう先が、正しいリポジトリかを確かめる。 */
   readonly checkPushTarget: CheckPushTarget;
   /** Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。 */

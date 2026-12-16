@@ -582,6 +582,7 @@ function setUp(options: Options = {}) {
       },
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
+      readTreeFile: async () => ({ kind: "absent" }),
       blobSizes: async () => new Map(),
       mergeForResolution: async () => ({ kind: "clean" }),
       conflictMarkerPaths: async () => [],
@@ -655,6 +656,9 @@ function setUp(options: Options = {}) {
         throw new Error("a review is not scanned");
       },
     },
+    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    parseToml: (text: string): unknown => Bun.TOML.parse(text),
+    dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {

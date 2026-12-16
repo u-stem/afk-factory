@@ -1,3 +1,4 @@
+import { checkAddedDependencies } from "@/server/application/check-added-dependencies";
 import {
   closingTarget,
   readCommitClosingReferences,
@@ -7,6 +8,7 @@ import {
   redosOf,
 } from "@/server/application/gate-document-records";
 import { readCiLinks } from "@/server/application/held-ci-files";
+import type { TreeDiffEntry } from "@/server/application/ports/git-workspace";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { OpenPullRequest } from "@/server/application/ports/pull-request-host";
 import type { RunChanges } from "@/server/application/ports/run-repository";
@@ -37,6 +39,11 @@ import {
   scanTestFiles,
   unreadWithoutDiff,
 } from "@/server/application/scan-test-files";
+import {
+  type DependencyCheck,
+  dependencyRecordLines,
+  needsDependencyLook,
+} from "@/server/domain/added-dependencies";
 import {
   type ChangeSummary,
   toChangeSummary,
@@ -180,6 +187,13 @@ export async function publish(
     counted === undefined
       ? unreadWithoutDiff(changes)
       : await scanTestFiles(deps, run.repository, counted);
+  // 足した依存は、印と同じ範囲の差分(`counted`)から読み、npm のレジストリで確かめる。記録に書くだけで、実行は止めない。
+  const dependencies = await readAddedDependencies(
+    context,
+    verified.head,
+    counted,
+    changes,
+  );
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
@@ -213,7 +227,7 @@ export async function publish(
     sha: verified.head,
   });
   if (!pushed.ok) throw new RunFailure("publish_failed", pushed.detail);
-  const record = factoryRecord(context, verified, flags, risk);
+  const record = factoryRecord(context, verified, flags, risk, dependencies);
   const created =
     target.kind === "existing"
       ? { ...target.pullRequest, reused: true }
@@ -572,6 +586,29 @@ const TEST_FLAGS_UNCHECKED_LINE =
   "この実行は衝突の解消なので、テストの印（変更、飛ばす書き方、未確認）を確かめていない";
 // 記録の、人の確認が要る変更の1行に並べる、パスと参照の上限。
 const RECORD_FLAG_ITEMS = 50;
+// 記録の、足した依存の行の上限。問い合わせる数の上限(50)を超えた分の、確かめていない行も並べられるようにする。
+const RECORD_DEPENDENCY_ITEMS = 100;
+// 記録の、足した依存の行の、文字数の合計の上限。本文が GitHub の大きさの上限(65,536 文字)に近づかないため。
+const RECORD_DEPENDENCY_CHARS = 8_000;
+
+// 記録の「足した依存」の節の見出し。GitHub の画面で直した本文は、改行が CRLF になる。
+const DEPENDENCY_SECTION = /\r?\n#### 足した依存\r?\n/;
+
+/**
+ * 本文のファクトリーの記録に、「足した依存」の節があるか答える。
+ *
+ * 衝突の解消の実行が、前の実行の節を、黙って消さないかを決めるために使う。
+ * 見るのは、記録(`withRecord` が置き換える範囲)の中の、節の見出しだけである。本文のほかの部分と、節の中身は、読まない。
+ *
+ * @param body PR の今の本文。
+ */
+export function recordHasDependencySection(body: string): boolean {
+  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
+  if (start === undefined) return false;
+  const end = body.indexOf(RECORD_END, start);
+  const record = end === -1 ? body.slice(start) : body.slice(start, end);
+  return DEPENDENCY_SECTION.test(record);
+}
 
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
 // 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
@@ -727,13 +764,20 @@ export function factoryRecord(
   verified: Verified,
   flags: readonly ReviewFlag[],
   risk: RiskAssessment | undefined,
+  dependencies: DependencyCheck,
   notice?: ProseNotice,
 ): string {
   // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
   const testFlagsUnchecked = context.resolution !== null;
+  const now = context.deps.clock.now();
+  const dependencyLines = dependencyRecordLines(dependencies, now, {
+    maxLines: RECORD_DEPENDENCY_ITEMS,
+    maxChars: RECORD_DEPENDENCY_CHARS,
+  });
   const headings = [
     ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
     ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),
+    ...(needsDependencyLook(dependencies, now) ? ["足した依存に要確認"] : []),
   ];
   const summary =
     headings.length === 0
@@ -757,6 +801,10 @@ export function factoryRecord(
         : flags.map((flag) => `${flag.reason}: ${flagItems(flag.paths)}`)),
       ...(testFlagsUnchecked ? [TEST_FLAGS_UNCHECKED_LINE] : []),
     ]),
+    // 足した依存は、あるときだけ節を書く。足さなかった PR の記録は、この節を足す前と同じ。
+    ...(dependencyLines.length === 0
+      ? []
+      : ["#### 足した依存", bullets(dependencyLines)]),
     "#### 検証",
     bullets([
       `直した回数: ${verified.fixCount}`,
@@ -860,6 +908,51 @@ function gateReviewLines(context: RunContext): string[] {
     const label = GATE_RECORD_LABELS[document];
     return [redone === 0 ? label : `${label}（やり直し ${redone} 回）`];
   });
+}
+
+/**
+ * push する変更が足した依存を、npm のレジストリで確かめる。PR の記録に書くための結果で、実行の流れは変えない。
+ *
+ * 記録の他の印と同じ範囲(`RunContext.configSha` から検証した HEAD まで)の差分を読む。
+ * 差分を読めなかったときは、変わった `package.json` を、確かめられなかったものとして返す。
+ * 確かめられなかったことは、実行を失敗にも、一時停止にもしない(`checkAddedDependencies`)。
+ * 確かめ全体には期限があり、実行を止める合図(一時停止と中止)でも打ち切る。止める合図が出ていれば、確かめた後に `RunStopped` を投げる。
+ *
+ * @param context 検証を通った実行。
+ * @param head 検証したコミット。リポジトリのレジストリの設定を、このコミットの時点から読む。
+ * @param counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
+ * @param changes 同じ範囲の、変わったファイルの一覧。
+ * @returns 足した依存の確かめの結果。
+ * @throws 実行を止める合図が出ていれば `RunStopped`。
+ */
+export async function readAddedDependencies(
+  context: RunContext,
+  head: string,
+  counted: readonly TreeDiffEntry[] | undefined,
+  changes: readonly TreeChange[],
+): Promise<DependencyCheck> {
+  const { deps, run } = context;
+  // 確かめ全体の期限と、実行を止める合図の、早いほうで打ち切る。
+  const signal = AbortSignal.any([
+    context.stop.signal,
+    deps.dependencyDeadline(),
+  ]);
+  const result = await checkAddedDependencies(
+    {
+      git: deps.git,
+      registry: deps.packageRegistry,
+      parseToml: deps.parseToml,
+      logError: deps.logError,
+    },
+    run.repository,
+    head,
+    counted,
+    changes,
+    signal,
+  );
+  // 止める合図で打ち切ったときは、問い合わせの結果を使わず、ここで流れを抜ける。
+  context.stop.check();
+  return result;
 }
 
 // 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。

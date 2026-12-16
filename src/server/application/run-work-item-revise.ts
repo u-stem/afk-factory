@@ -44,6 +44,8 @@ import {
   factoryClosingLines,
   factoryRecord,
   type ProseNotice,
+  readAddedDependencies,
+  recordHasDependencySection,
   riskOf,
   scanForLeaks,
   scanMergeCommitObject,
@@ -61,6 +63,11 @@ import {
   scanTestFiles,
   unreadWithoutDiff,
 } from "@/server/application/scan-test-files";
+import {
+  DEPENDENCIES_UNCHECKED,
+  type DependencyCheck,
+  NO_DEPENDENCY_CHECK,
+} from "@/server/domain/added-dependencies";
 import {
   asksOnlyToResolveConflict,
   asksToResolveConflict,
@@ -925,6 +932,13 @@ async function publishRevision(
     counted === undefined && context.resolution === null
       ? unreadWithoutDiff(changes)
       : await scanTestFiles(deps, run.repository, counted);
+  // 足した依存は、記録と同じ範囲の差分(`counted`)から読み、npm のレジストリで確かめる。記録に書くだけで、実行は止めない。
+  // 衝突の解消の実行は、確かめない。取り込んだ既定のブランチの `package.json` を、エージェントが足したものと取り違えないため(テストの印と同じ)。
+  // 前の実行の節は、消さずに、確かめていないことを書く(`recordsOf`)。
+  const dependencies =
+    context.resolution === null
+      ? await readAddedDependencies(context, verified.head, counted, changes)
+      : NO_DEPENDENCY_CHECK;
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
     context.base === context.configSha
@@ -1003,16 +1017,28 @@ async function publishRevision(
   }
   // 記録は2通り作る。文を置き換えるときは、わけの1行がない記録。置き換えないときは、わけの1行がある記録。
   // 人が書き換えたかは、本文を読んだ後に分かるので、どちらを書くかは、読んだ後に決まる(`withRefreshedProse`)。
-  const records = {
-    replaced: factoryRecord(context, verified, flags, shownRisk),
+  const recordsFor = (check: DependencyCheck) => ({
+    replaced: factoryRecord(context, verified, flags, shownRisk, check),
     kept: factoryRecord(
       context,
       verified,
       flags,
       shownRisk,
+      check,
       refresh.kind === "keep" ? refresh.notice : "edited",
     ),
-  };
+  });
+  const records = recordsFor(dependencies);
+  // 衝突の解消の実行は、足した依存を確かめない。置き換える記録が「足した依存」の節を持っていれば、消さずに、確かめていないことを書く。
+  // 本文は人が書き換えられるので、読むのは、記録の中の節の見出しの有無だけで、本文の文は写さない。
+  const unchecked =
+    context.resolution === null
+      ? undefined
+      : recordsFor(DEPENDENCIES_UNCHECKED);
+  const recordsOf = (current: string) =>
+    unchecked !== undefined && recordHasDependencySection(current)
+      ? unchecked
+      : records;
   const closing = factoryClosingLines(context);
   // 書き込みの結果が分からなくなっても(時間切れ、実行が途中で止まる)、置き換えるつもりの文を、書く前に実行に残す。
   // 次の修正の実行が、GitHub にある文を、人が書き換えた文と取り違えないため(`prBodies`)。
@@ -1027,9 +1053,14 @@ async function publishRevision(
     number: prNumber,
     rewrite: (current) => {
       if (refresh.kind === "keep") {
-        return withRecord(current, records.kept, closing);
+        return withRecord(current, recordsOf(current).kept, closing);
       }
-      const result = withRefreshedProse(current, refresh, records, closing);
+      const result = withRefreshedProse(
+        current,
+        refresh,
+        recordsOf(current),
+        closing,
+      );
       replaced = result.replaced;
       return result.body;
     },

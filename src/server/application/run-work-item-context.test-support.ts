@@ -68,6 +68,7 @@ export const NO_GIT: GitWorkspace = {
   treeDiff: unused,
   listSymlinks: unused,
   readBlob: unused,
+  readTreeFile: unused,
   blobSizes: unused,
   mergeForResolution: unused,
   conflictMarkerPaths: unused,
@@ -475,6 +476,9 @@ export function fakeContext(
       },
       changeRequests: { findByRunId: unused, recordReplies: unused },
       leaks: { scan: unused, scanText: unused },
+      packageRegistry: { lookup: unused },
+      parseToml: unused,
+      dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },
       products: {

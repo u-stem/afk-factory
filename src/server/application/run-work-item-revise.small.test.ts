@@ -381,6 +381,8 @@ type Options = {
   treeDiff?: readonly TreeDiffEntry[] | Error;
   /** 着手のコミットからの変更を読むのを、この回数だけ失敗させる。省くと、失敗しない。 */
   prChangesFailures?: number;
+  /** レジストリの設定のファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
+  registryFiles?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   blobs?: Readonly<Record<string, string>>;
   /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
@@ -573,6 +575,11 @@ function setUp(options: Options = {}) {
       if (path.endsWith("pull_request_template.md")) return "template";
       configReads.push(sha);
       return "config";
+    },
+    // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
+    readTreeFile: async (_fullName, _sha, path) => {
+      const text = options.registryFiles?.[path];
+      return text === undefined ? { kind: "absent" } : { kind: "text", text };
     },
     mergeBase: async (_fullName, first, second) => {
       mergeBases.push([first, second]);
@@ -885,6 +892,11 @@ function setUp(options: Options = {}) {
         return options.objectScan ?? { kind: "clean" as const };
       },
     },
+    packageRegistry: {
+      lookup: async () => ({ kind: "missing" as const }),
+    },
+    parseToml: (text: string): unknown => Bun.TOML.parse(text),
+    dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () =>
       options.pushTarget ?? { kind: "clear" as const },
     extensions: {
@@ -5508,6 +5520,71 @@ describe("publishing a conflict resolution", () => {
     expect(world.rewritten[0]?.body).not.toContain("テストのファイルを読めず");
   });
 
+  test("does not check the dependencies, because the merge brings in the files that the agent did not change", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [{ ...fileChange("package.json"), status: "A" }],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).not.toContain("足した依存");
+  });
+
+  describe("the section of the added dependencies of an earlier record", () => {
+    const WITH_SECTION = `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録（足した依存に要確認）</summary>\n\n#### 足した依存\n\n- \`evil\`: 古い行</details>`;
+    const WITHOUT_SECTION = `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n#### 検証\n\n- 古い行\n\n</details>`;
+
+    test("writes the section again with the fixed line", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "#### 足した依存\n\n- この実行は衝突の解消なので、足した依存を確かめていない\n",
+      );
+    });
+
+    test("keeps the mark in the collapsed heading", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "<summary>ファクトリーの記録（テストの印は未確認、足した依存に要確認）</summary>",
+      );
+    });
+
+    test("does not copy a line of the old record", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("evil");
+    });
+
+    test("writes no section when the earlier record had none", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITHOUT_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("足した依存");
+    });
+
+    test("writes the fixed line also when the prose of the agent is kept", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        prBody: WITH_SECTION.replace(PR_PROSE, "人が書き換えた本文"),
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "- この実行は衝突の解消なので、足した依存を確かめていない",
+      );
+    });
+  });
+
   test("says in the record that the test flags were not checked, when no other flag applies", async () => {
     const world = setUp(RESOLVED);
 
@@ -6358,6 +6435,77 @@ describe("a conflict resolution that the factory queued, when the review state i
 
         expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
       },
+    );
+  });
+});
+
+describe("the added dependencies in the record", () => {
+  const MANIFEST_OID = "manifest-oid";
+  // 依存を足した `package.json`。前の blob はなく、後の blob を `blobs` から読む。
+  const ADDED_MANIFEST: TreeDiffEntry = {
+    ...countedChange("package.json", 1, 0),
+    status: "A",
+    newOid: MANIFEST_OID,
+  };
+  const ADDING_FOO: Options = {
+    treeDiff: [ADDED_MANIFEST],
+    blobs: { [MANIFEST_OID]: JSON.stringify({ dependencies: { foo: "^1" } }) },
+  };
+
+  test("lists the dependency that the change added in the rewritten record", async () => {
+    const world = setUp(ADDING_FOO);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+    );
+  });
+
+  test("marks the collapsed heading of the rewritten record", async () => {
+    const world = setUp(ADDING_FOO);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "<summary>ファクトリーの記録（足した依存に要確認）</summary>",
+    );
+  });
+
+  test("does not send the name of a package of a scope that uses another registry", async () => {
+    const world = setUp({
+      treeDiff: [ADDED_MANIFEST],
+      blobs: {
+        [MANIFEST_OID]: JSON.stringify({ dependencies: { "@acme/x": "^1" } }),
+      },
+      registryFiles: { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
+    );
+  });
+
+  test("writes no section when the change adds no dependency", async () => {
+    const world = setUp({ treeDiff: [countedChange("src/a.ts", 3, 0)] });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).not.toContain("足した依存");
+  });
+
+  test("says that the dependencies could not be checked when the diff cannot be read", async () => {
+    const world = setUp({
+      treeDiff: new Error("git failed"),
+      prChanges: [fileChange("package.json")],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "- `package.json`: 読めなかったので、足した依存を確かめられなかった",
     );
   });
 });

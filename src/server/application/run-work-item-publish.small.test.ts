@@ -5,6 +5,7 @@ import type { IssueLocation } from "@/server/application/ports/issue-intake-stor
 import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import { createRunControl, RunStopped } from "@/server/application/run-control";
 import { RunPaused } from "@/server/application/run-work-item-context";
 import {
   BASE,
@@ -18,10 +19,12 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   publish,
+  recordHasDependencySection,
   withRecord,
   withRefreshedProse,
 } from "@/server/application/run-work-item-publish";
 import type { Verified } from "@/server/application/run-work-item-verify";
+import type { PackageLookup } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 
@@ -72,6 +75,8 @@ type Options = {
   readonly counts?: Readonly<Record<string, readonly TreeDiffEntry[]>> | Error;
   /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
   readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** リポジトリのファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
+  readonly files?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   readonly blobs?: Readonly<Record<string, string>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
@@ -94,6 +99,14 @@ type Options = {
   readonly review?: true;
   /** true なら、人が、検証したコミットの CI のファイルの push を承認した後の、再開した実行。 */
   readonly pushApproved?: true;
+  /** npm のレジストリの答え。省くと、どの名前も「ない」と答える。 */
+  readonly registry?: (
+    name: string,
+    range: string,
+    signal: AbortSignal,
+  ) => Promise<PackageLookup>;
+  /** 足した依存の確かめ全体の期限の合図。省くと、出ない。 */
+  readonly deadline?: AbortSignal;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -109,8 +122,11 @@ function setUp(options: Options = {}) {
   const messageReads: { from: string; to: string }[] = [];
   const rewritten: string[] = [];
   const written: (readonly TreeChange[])[] = [];
+  const lookups: string[] = [];
   const prePrReviews = createFakePrePrReviews();
+  const control = createRunControl();
   const base = fakeContext(NOW, {
+    stop: control.begin("run-1"),
     base: options.base ?? BASE,
     usage: {
       ...fakeContext(NOW).usage,
@@ -166,6 +182,12 @@ function setUp(options: Options = {}) {
           if (options.counts instanceof Error) throw options.counts;
           return options.counts?.[from] ?? [];
         },
+        readTreeFile: async (_fullName, _sha, path) => {
+          const text = options.files?.[path];
+          return text === undefined
+            ? { kind: "absent" }
+            : { kind: "text", text };
+        },
         readBlob: async (_fullName, oid) => {
           const text = options.blobs?.[oid];
           if (text === undefined) throw new Error("git failed");
@@ -196,6 +218,19 @@ function setUp(options: Options = {}) {
         },
         scanText: async () => ({ kind: "clean" }),
       },
+      packageRegistry: {
+        lookup: async (name, range, signal) => {
+          lookups.push(`${name}@${range}`);
+          return (
+            options.registry?.(name, range, signal) ?? {
+              kind: "missing" as const,
+            }
+          );
+        },
+      },
+      parseToml: (text: string): unknown => Bun.TOML.parse(text),
+      dependencyDeadline: () =>
+        options.deadline ?? new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
       pullRequests: {
         push: async () => {
@@ -297,6 +332,9 @@ function setUp(options: Options = {}) {
     });
   return {
     run,
+    halt: () => {
+      control.stop("run-1");
+    },
     diffFrom,
     countReads,
     order,
@@ -306,6 +344,7 @@ function setUp(options: Options = {}) {
     symlinkReads,
     created,
     written,
+    lookups,
     messageReads,
     rewritten,
     prePrReviews,
@@ -779,9 +818,11 @@ describe("the summary of the changes", () => {
   });
 
   test("writes the same pull request, apart from the risk line, whether or not the diff can be read", async () => {
-    const read = setUp({ changes: { [START]: [MANIFEST] } });
+    // 依存の定義の `package.json` は、差分を読めないと、足した依存を確かめられなかったと記録に書く。ここでは、ロックファイルを使う。
+    const lockfile = change("bun.lock");
+    const read = setUp({ changes: { [START]: [lockfile] } });
     const failed = setUp({
-      changes: { [START]: [MANIFEST] },
+      changes: { [START]: [lockfile] },
       counts: new Error("git failed"),
     });
 
@@ -1435,5 +1476,439 @@ describe("withRecord", () => {
     ]);
 
     expect(withRecord(once, RECORD, ["Closes #27"])).toBe(once);
+  });
+});
+
+describe("the added dependencies in the record", () => {
+  const MANIFEST_OID = "manifest-oid";
+  // 依存を足した `package.json`。前の blob はなく、後の blob を `blobs` から読む。
+  const ADDED_MANIFEST: TreeDiffEntry = {
+    ...change("package.json"),
+    status: "A",
+    oldOid: null,
+    newOid: MANIFEST_OID,
+    added: 1,
+    deleted: 0,
+  };
+  const manifest = (deps: Record<string, string>) =>
+    JSON.stringify({ dependencies: deps });
+  const day = 24 * 60 * 60 * 1000;
+  const published = (days: number) => new Date(NOW.getTime() - days * day);
+
+  function addingFoo(registry?: Options["registry"]) {
+    return setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      ...(registry === undefined ? {} : { registry }),
+    });
+  }
+
+  test("looks up the dependency that the change added", async () => {
+    const world = addingFoo();
+
+    await world.run();
+
+    expect(world.lookups).toEqual(["foo@^1.0.0"]);
+  });
+
+  test("lists a dependency that is on the registry with its age", async () => {
+    const world = addingFoo(async () => ({
+      kind: "found",
+      firstPublishedAt: published(2.5),
+      matchingVersion: { version: "1.0.3", publishedAt: published(1) },
+    }));
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "#### 足した依存\n\n- `foo`: npm で公開から 2 日（範囲に合う最新の版 `1.0.3` は公開から 1 日）\n\n#### 検証",
+    );
+  });
+
+  test("lists a dependency that is not on the registry", async () => {
+    const world = addingFoo(async () => ({ kind: "missing" }));
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+    );
+  });
+
+  test("says that a dependency could not be checked when the registry did not answer", async () => {
+    const world = addingFoo(async () => ({
+      kind: "unknown",
+      reason: "timeout",
+    }));
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "- `foo`: 確かめられなかった（時間切れ）",
+    );
+  });
+
+  test("marks the collapsed heading when a dependency is not on the registry", async () => {
+    const world = addingFoo(async () => ({ kind: "missing" }));
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "<summary>ファクトリーの記録（足した依存に要確認）</summary>",
+    );
+  });
+
+  test("marks the collapsed heading when a dependency was published under 3 days ago", async () => {
+    const world = addingFoo(async () => ({
+      kind: "found",
+      firstPublishedAt: published(1),
+    }));
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain("足した依存に要確認");
+  });
+
+  test("leaves the heading alone when every dependency is old enough", async () => {
+    const world = addingFoo(async () => ({
+      kind: "found",
+      firstPublishedAt: published(400),
+    }));
+
+    await world.run();
+
+    expect(world.created[0]?.body).not.toContain("足した依存に要確認");
+  });
+
+  test("reports the lookups that were not done by the deadline as a timeout", async () => {
+    const deadline = new AbortController();
+    deadline.abort();
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      deadline: deadline.signal,
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "- `foo`: 確かめられなかった（時間切れ）",
+    );
+  });
+
+  test("stops the run when it is stopped during the lookups", async () => {
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      registry: (_name, _range, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve({ kind: "unknown", reason: "network" });
+          });
+          world.halt();
+        }),
+    });
+
+    expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+  });
+
+  test("does not push when it is stopped during the lookups", async () => {
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      registry: (_name, _range, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve({ kind: "unknown", reason: "network" });
+          });
+          world.halt();
+        }),
+    });
+
+    await thrown(world.run());
+
+    expect(world.order).not.toContain("push");
+  });
+
+  describe("a repository that uses another registry", () => {
+    const scoped = (files: Record<string, string>) =>
+      setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: { [MANIFEST_OID]: manifest({ "@acme/x": "^1.0.0" }) },
+        files,
+      });
+
+    test("does not send the name of a package of a mapped scope", async () => {
+      const world = scoped({
+        ".npmrc": "@acme:registry=https://npm.acme.dev/",
+      });
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("writes that the package was not looked up", async () => {
+      const world = scoped({
+        ".npmrc": "@acme:registry=https://npm.acme.dev/",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
+      );
+    });
+
+    test("marks the collapsed heading", async () => {
+      const world = scoped({
+        ".npmrc": "@acme:registry=https://npm.acme.dev/",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("足した依存に要確認");
+    });
+
+    test("does not send anything when a configuration file cannot be read", async () => {
+      const world = scoped({ "bunfig.toml": "[[[bad" });
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("sends the name when the configuration points to the public registry", async () => {
+      const world = scoped({
+        ".npmrc": "registry=https://registry.npmjs.org/",
+      });
+
+      await world.run();
+
+      expect(world.lookups).toEqual(["@acme/x@^1.0.0"]);
+    });
+  });
+
+  describe("the size of the section", () => {
+    const many = (count: number, width: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `${"p".repeat(width)}${String(i).padStart(4, "0")}`,
+          "^1.0.0",
+        ]),
+      );
+
+    async function sectionOf(count: number, width: number) {
+      const world = setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: { [MANIFEST_OID]: manifest(many(count, width)) },
+      });
+      await world.run();
+      const body = world.created[0]?.body ?? "";
+      return body.split("#### 足した依存\n\n")[1]?.split("\n\n#### 検証")[0];
+    }
+
+    test("keeps the section within 100 lines", async () => {
+      expect((await sectionOf(300, 1))?.split("\n").length).toBeLessThanOrEqual(
+        100,
+      );
+    });
+
+    test("keeps the section within 8,000 characters", async () => {
+      expect((await sectionOf(100, 150))?.length).toBeLessThanOrEqual(8_000);
+    });
+  });
+
+  test("still creates the pull request when the registry cannot be reached", async () => {
+    const world = addingFoo(async () => ({
+      kind: "unknown",
+      reason: "network",
+    }));
+
+    await world.run();
+
+    expect(world.finished[0]?.result).toBe("succeeded");
+  });
+
+  test("says that the dependencies could not be checked when the diff cannot be read", async () => {
+    const world = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: new Error("git failed"),
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "#### 足した依存\n\n- `package.json`: 読めなかったので、足した依存を確かめられなかった\n",
+    );
+  });
+
+  test("writes no section and looks up nothing when the change adds no dependency", async () => {
+    const world = setUp({
+      counts: { [START]: [counted("src/a.ts", 3, 0)] },
+    });
+
+    await world.run();
+
+    expect([
+      world.created[0]?.body.includes("足した依存"),
+      world.lookups,
+    ]).toEqual([false, []]);
+  });
+
+  test("differs from the pull request of a readable diff only by the section and the heading mark, when the diff cannot be read", async () => {
+    const strip = (body: string | undefined) =>
+      body?.replace(/^危険度: .*\n\n/m, "");
+    const read = setUp({ changes: { [START]: [MANIFEST] } });
+    const failed = setUp({
+      changes: { [START]: [MANIFEST] },
+      counts: new Error("git failed"),
+    });
+
+    await read.run();
+    await failed.run();
+
+    expect(strip(failed.created[0]?.body)).toBe(
+      strip(read.created[0]?.body)
+        ?.replace(
+          "（人の確認が要る変更あり）",
+          "（人の確認が要る変更あり、足した依存に要確認）",
+        )
+        .replace(
+          "\n\n#### 検証",
+          "\n\n#### 足した依存\n\n- `package.json`: 読めなかったので、足した依存を確かめられなかった\n\n#### 検証",
+        ),
+    );
+  });
+
+  test("writes the same pull request as without the check when the change adds no dependency", async () => {
+    const plain = setUp();
+    const other = setUp({
+      counts: { [START]: [counted("src/a.ts", 3, 0)] },
+    });
+
+    await plain.run();
+    await other.run();
+
+    expect(other.created[0]?.body.replace(/^危険度: .*\n\n/m, "")).toBe(
+      plain.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
+    );
+  });
+
+  // 前と後の blob がある、変えた `package.json`。依存は足さない。
+  describe("a package.json change that adds no dependency", () => {
+    const OLD_OID = "old-manifest-oid";
+    const EDITED: TreeDiffEntry = {
+      ...change("package.json"),
+      oldOid: OLD_OID,
+      newOid: MANIFEST_OID,
+      added: 1,
+      deleted: 1,
+    };
+    const BEFORE = JSON.stringify({
+      scripts: { test: "bun test" },
+      dependencies: { foo: "^1.0.0" },
+    });
+
+    test.each([
+      [
+        "a version bump of an existing dependency",
+        JSON.stringify({
+          scripts: { test: "bun test" },
+          dependencies: { foo: "^2.0.0" },
+        }),
+      ],
+      [
+        "a change of the scripts only",
+        JSON.stringify({
+          scripts: { test: "bun test --bail" },
+          dependencies: { foo: "^1.0.0" },
+        }),
+      ],
+    ])("writes the same pull request for %s", async (_case, after) => {
+      const plain = setUp({ changes: { [START]: [MANIFEST] } });
+      const edited = setUp({
+        changes: { [START]: [MANIFEST] },
+        counts: { [START]: [EDITED] },
+        blobs: { [OLD_OID]: BEFORE, [MANIFEST_OID]: after },
+      });
+
+      await plain.run();
+      await edited.run();
+
+      expect(edited.created[0]?.body.replace(/^危険度: .*\n\n/m, "")).toBe(
+        plain.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
+      );
+    });
+  });
+
+  test("writes the section into the record of a reused pull request", async () => {
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      reusedBody:
+        "<details>\n\n<summary>ファクトリーの記録</summary>\n\n</details>",
+    });
+
+    await world.run();
+
+    expect(world.rewritten[0]).toContain("- `foo`: npm のレジストリにない");
+  });
+});
+
+describe("recordHasDependencySection", () => {
+  const RECORD = (inner: string) =>
+    `<details>\n\n<summary>ファクトリーの記録</summary>\n\n${inner}\n\n</details>`;
+
+  test("finds the section in the record", () => {
+    expect(
+      recordHasDependencySection(
+        `文\n\n${RECORD("#### 足した依存\n\n- `a`: x")}`,
+      ),
+    ).toBe(true);
+  });
+
+  test("finds the section in a record that has carriage returns", () => {
+    expect(
+      recordHasDependencySection(
+        RECORD("#### 足した依存\n\n- `a`: x").replaceAll("\n", "\r\n"),
+      ),
+    ).toBe(true);
+  });
+
+  test("finds the section in a record that has no closing tag", () => {
+    expect(
+      recordHasDependencySection(
+        "<details>\n\n<summary>ファクトリーの記録</summary>\n\n#### 足した依存\n\n- `a`: x",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not find the section in a record without it", () => {
+    expect(
+      recordHasDependencySection(RECORD("#### 検証\n\n- 直した回数: 0")),
+    ).toBe(false);
+  });
+
+  test("does not find the heading in the text before the record", () => {
+    expect(
+      recordHasDependencySection(
+        `#### 足した依存\n\n${RECORD("#### 検証\n\n- 直した回数: 0")}`,
+      ),
+    ).toBe(false);
+  });
+
+  test("does not find the heading in the text after the record", () => {
+    expect(
+      recordHasDependencySection(
+        `${RECORD("#### 検証\n\n- 直した回数: 0")}\n\n#### 足した依存\n`,
+      ),
+    ).toBe(false);
+  });
+
+  test("does not find the section in a body without a record", () => {
+    expect(recordHasDependencySection("#### 足した依存\n\n- `a`: x")).toBe(
+      false,
+    );
   });
 });

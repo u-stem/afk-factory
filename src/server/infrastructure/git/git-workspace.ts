@@ -18,6 +18,7 @@ import type {
   SealMergeInput,
   TreeDiffEntry,
   TreeEntry,
+  TreeFileRead,
 } from "@/server/application/ports/git-workspace";
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
 import {
@@ -37,6 +38,7 @@ import {
   parseNumstat,
   parseRaw,
   parseSymlinkRecords,
+  parseTreeFileEntry,
   splitNul,
   treeDiffEntries,
 } from "@/server/infrastructure/git/diff-output";
@@ -338,6 +340,20 @@ export function createGitWorkspace(options: {
     const result = await attempt(subcommand, args, call);
     if (!result.ok) throw new Error(result.detail);
     return result.stdout;
+  }
+
+  // blob を、バイト数の上限を確かめてから読む。NUL を含めばバイナリ。
+  async function readBlobAt(
+    gitDir: string,
+    oid: string,
+    maxBytes: number,
+  ): Promise<BlobRead> {
+    const size = Number(
+      (await must("cat-file", ["-s", oid], { gitDir })).trim(),
+    );
+    if (size > maxBytes) return { kind: "too_large" };
+    const text = await must("cat-file", ["blob", oid], { gitDir });
+    return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
   }
 
   // 0 以外で終わることを答えとして扱うコマンドのために、動かせなかったときだけを例外にする。
@@ -1264,13 +1280,21 @@ export function createGitWorkspace(options: {
     },
 
     async readBlob(fullName, oid, maxBytes): Promise<BlobRead> {
-      const gitDir = clonePath(fullName);
-      const size = Number(
-        (await must("cat-file", ["-s", oid], { gitDir })).trim(),
+      return readBlobAt(clonePath(fullName), oid, maxBytes);
+    },
+
+    async readTreeFile(fullName, sha, path, maxBytes): Promise<TreeFileRead> {
+      requireCommitSha(sha);
+      const stdout = await inView(fullName, (view) =>
+        must("ls-tree", ["-z", "--full-tree", sha, "--", path], {
+          gitDir: view,
+          env: ISOLATED_GIT_ENV,
+        }),
       );
-      if (size > maxBytes) return { kind: "too_large" };
-      const text = await must("cat-file", ["blob", oid], { gitDir });
-      return text.includes("\0") ? { kind: "binary" } : { kind: "text", text };
+      const entry = parseTreeFileEntry(stdout, path);
+      if (entry === undefined) return { kind: "absent" };
+      if (!entry.regular) return { kind: "not_regular" };
+      return readBlobAt(clonePath(fullName), entry.oid, maxBytes);
     },
 
     async blobSizes(fullName, oids) {
