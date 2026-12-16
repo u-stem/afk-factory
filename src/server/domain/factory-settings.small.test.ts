@@ -24,6 +24,14 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
       issueLabelPrefix: "afk",
+      agentModel: null,
+      agentEffort: null,
+      readModel: null,
+      readEffort: null,
+      answerModel: null,
+      answerEffort: null,
+      readinessModel: null,
+      readinessEffort: null,
     });
   });
 });
@@ -61,22 +69,26 @@ describe("validateFactorySettingsChanges", () => {
     ["review draft none", { reviewDraft: "none" }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
   ])("accepts the value (%s)", (_case, input) => {
-    expect(validateFactorySettingsChanges(input)).toEqual({
+    expect(
+      validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
+    ).toEqual({
       ok: true,
       value: input,
     });
   });
 
   test("accepts an empty input as no changes", () => {
-    expect(validateFactorySettingsChanges({})).toEqual({ ok: true, value: {} });
+    expect(
+      validateFactorySettingsChanges({}, DEFAULT_FACTORY_SETTINGS),
+    ).toEqual({ ok: true, value: {} });
   });
 
   test("leaves out the fields that are undefined", () => {
     expect(
-      validateFactorySettingsChanges({
-        autoRun: undefined,
-        timeLimitMinutes: 30,
-      }),
+      validateFactorySettingsChanges(
+        { autoRun: undefined, timeLimitMinutes: 30 },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
     ).toEqual({ ok: true, value: { timeLimitMinutes: 30 } });
   });
 
@@ -172,7 +184,9 @@ describe("validateFactorySettingsChanges", () => {
       { min: 1, max: 20, integer: true },
     ],
   ])("rejects %s (%s) as out of range", (field, _case, input, range) => {
-    expect(validateFactorySettingsChanges(input)).toEqual({
+    expect(
+      validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
+    ).toEqual({
       ok: false,
       errors: [{ field, code: "out_of_range", ...range }],
     });
@@ -200,7 +214,9 @@ describe("validateFactorySettingsChanges", () => {
     ["reviewDraft", "an unknown word", { reviewDraft: "some" }],
     ["reviewDraft", "a boolean", { reviewDraft: true }],
   ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
-    expect(validateFactorySettingsChanges(input)).toEqual({
+    expect(
+      validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
+    ).toEqual({
       ok: false,
       errors: [{ field, code: "invalid_value" }],
     });
@@ -214,13 +230,19 @@ describe("validateFactorySettingsChanges", () => {
     ["null", null, "invalid_value"],
   ])("rejects the issue label prefix (%s)", (_case, prefix, code) => {
     expect(
-      validateFactorySettingsChanges({ issueLabelPrefix: prefix }),
+      validateFactorySettingsChanges(
+        { issueLabelPrefix: prefix },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
     ).toEqual({ ok: false, errors: [{ field: "issueLabelPrefix", code }] });
   });
 
   test("rejects an issue label prefix that is too long", () => {
     expect(
-      validateFactorySettingsChanges({ issueLabelPrefix: "a".repeat(45) }),
+      validateFactorySettingsChanges(
+        { issueLabelPrefix: "a".repeat(45) },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
     ).toEqual({
       ok: false,
       errors: [{ field: "issueLabelPrefix", code: "too_long", max: 44 }],
@@ -229,7 +251,10 @@ describe("validateFactorySettingsChanges", () => {
 
   test("reports every invalid field", () => {
     expect(
-      validateFactorySettingsChanges({ timeLimitMinutes: 1, budgetUsd: 0 }),
+      validateFactorySettingsChanges(
+        { timeLimitMinutes: 1, budgetUsd: 0 },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
     ).toEqual({
       ok: false,
       errors: [
@@ -249,5 +274,131 @@ describe("validateFactorySettingsChanges", () => {
         },
       ],
     });
+  });
+
+  test.each<[string, Partial<FactorySettings>]>([
+    ["base model", { agentModel: "sonnet" }],
+    ["base model cleared", { agentModel: null }],
+    ["base effort", { agentEffort: "xhigh" }],
+    ["lowest effort", { agentEffort: "low" }],
+    [
+      "overrides with the base",
+      { agentModel: "opus", readModel: "haiku", answerModel: "sonnet" },
+    ],
+    [
+      "effort overrides with the base",
+      { agentEffort: "high", readEffort: "low", readinessEffort: "medium" },
+    ],
+  ])("accepts the model and the effort (%s)", (_case, input) => {
+    expect(
+      validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
+    ).toEqual({ ok: true, value: input });
+  });
+
+  test.each([
+    ["agentModel", "an unknown name", { agentModel: "gpt" }],
+    ["agentModel", "a full name", { agentModel: "claude-sonnet-5-5" }],
+    ["agentModel", "a number", { agentModel: 1 }],
+    ["readModel", "an empty string", { agentModel: "opus", readModel: "" }],
+    ["agentEffort", "an unknown word", { agentEffort: "ultra" }],
+    ["answerEffort", "a number", { agentEffort: "low", answerEffort: 3 }],
+  ])("rejects %s (%s) as an invalid value", (field, _case, input) => {
+    expect(
+      validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
+    ).toEqual({ ok: false, errors: [{ field, code: "invalid_value" }] });
+  });
+
+  test("rejects an override of the model while the base model is not set", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { readModel: "haiku" },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "readModel", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects an override of the effort while the base effort is not set", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { readinessEffort: "low" },
+        { ...DEFAULT_FACTORY_SETTINGS, agentModel: "opus" },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "readinessEffort", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects clearing the base model while an override is still set", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: null },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          answerModel: "haiku",
+        },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "agentModel", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects clearing the base effort while an override is still set", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentEffort: null },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentEffort: "high",
+          readEffort: "low",
+        },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "agentEffort", code: "invalid_value" }],
+    });
+  });
+
+  test("accepts clearing the base together with its overrides", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: null, readModel: null },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          readModel: "haiku",
+        },
+      ),
+    ).toEqual({ ok: true, value: { agentModel: null, readModel: null } });
+  });
+
+  test("blames the override that is set in the same change as clearing the base", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: null, readModel: "haiku" },
+        { ...DEFAULT_FACTORY_SETTINGS, agentModel: "opus" },
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "readModel", code: "invalid_value" }],
+    });
+  });
+
+  test("accepts an override that was already set while the base stays", () => {
+    expect(
+      validateFactorySettingsChanges(
+        { agentModel: "sonnet" },
+        {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          readModel: "haiku",
+        },
+      ),
+    ).toEqual({ ok: true, value: { agentModel: "sonnet" } });
   });
 });

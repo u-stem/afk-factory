@@ -4719,6 +4719,14 @@ describe("GET /api/factory", () => {
           weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
           issueLabelPrefix: "afk",
+          agentModel: null,
+          agentEffort: null,
+          readModel: null,
+          readEffort: null,
+          answerModel: null,
+          answerEffort: null,
+          readinessModel: null,
+          readinessEffort: null,
         },
         issueLabelSuffix: "-agent",
         login: {
@@ -4933,6 +4941,24 @@ describe("PATCH /api/factory/settings", () => {
     },
   );
 
+  test("passes the model and the effort, with null for not set, to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ agentModel: "opus", readEffort: null })),
+    );
+
+    expect(inputs).toEqual([{ agentModel: "opus", readEffort: null }]);
+  });
+
   test("passes a value that is not a number to the use case as sent", async () => {
     const inputs: SettingsInput[] = [];
     const useCases = fakeUseCases({
@@ -4954,7 +4980,10 @@ describe("PATCH /api/factory/settings", () => {
   test("returns the errors of every field at once", async () => {
     const useCases = fakeUseCases({
       updateFactorySettings: (input) => {
-        const changes = validateFactorySettingsChanges(input);
+        const changes = validateFactorySettingsChanges(
+          input,
+          DEFAULT_FACTORY_SETTINGS,
+        );
         return changes.ok
           ? { ok: true, value: DEFAULT_FACTORY_SETTINGS }
           : changes;

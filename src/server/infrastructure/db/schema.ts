@@ -1364,6 +1364,17 @@ export const factorySettings = sqliteTable("factory_settings", {
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
+  // 起動に渡すモデルの別名と effort。NULL は、渡さないこと(上書きの列なら、全体の選び方と同じ)。
+  // 値は domain が決め(`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`)、CHECK を付けない。
+  // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
+  agentModel: text("agent_model"),
+  agentEffort: text("agent_effort"),
+  readModel: text("read_model"),
+  readEffort: text("read_effort"),
+  answerModel: text("answer_model"),
+  answerEffort: text("answer_effort"),
+  readinessModel: text("readiness_model"),
+  readinessEffort: text("readiness_effort"),
 });
 
 // 設定の変更の履歴。追記だけで、書き換えも消しもしない。

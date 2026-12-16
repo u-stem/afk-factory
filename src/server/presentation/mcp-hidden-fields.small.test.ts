@@ -211,6 +211,9 @@ const REPEATED: RepeatedFailures = {
   ],
 };
 
+const MODEL_SETTING_HIDDEN =
+  "It decides which model and effort the agent runs on, and so what a run costs, so the user changes it on the screen only (docs/development/entries.md).";
+
 const SETTING_HIDDEN =
   "A money or limit setting. The user changes it on the screen only (docs/guide/mcp.md).";
 
@@ -407,6 +410,14 @@ const CASES: readonly Case[] = [
       reviewBacklogLimit: SETTING_HIDDEN,
       issueLabelPrefix:
         "The prefix of the Issue label. It decides which Issues the factory adds, so the user changes it on the screen only (docs/guide/mcp.md).",
+      agentModel: MODEL_SETTING_HIDDEN,
+      agentEffort: MODEL_SETTING_HIDDEN,
+      readModel: MODEL_SETTING_HIDDEN,
+      readEffort: MODEL_SETTING_HIDDEN,
+      answerModel: MODEL_SETTING_HIDDEN,
+      answerEffort: MODEL_SETTING_HIDDEN,
+      readinessModel: MODEL_SETTING_HIDDEN,
+      readinessEffort: MODEL_SETTING_HIDDEN,
     },
   },
   {

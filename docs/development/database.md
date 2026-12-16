@@ -2072,6 +2072,14 @@
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
 | `merged_audit`                   | integer | マージした PR を、監査の調査の項目として足すか。NOT NULL。0 か 1。既定値 0               |
+| `agent_model`                    | text    | すべての起動に渡すモデルの別名。NULL なら渡さない。値は下にある                          |
+| `agent_effort`                   | text    | すべての起動に渡す effort。NULL なら渡さない。値は下にある                               |
+| `read_model`                     | text    | 読みと判定の起動のモデル。NULL なら `agent_model` と同じ                                 |
+| `read_effort`                    | text    | 読みと判定の起動の effort。NULL なら `agent_effort` と同じ                               |
+| `answer_model`                   | text    | 文を書く起動のモデル。NULL なら `agent_model` と同じ                                     |
+| `answer_effort`                  | text    | 文を書く起動の effort。NULL なら `agent_effort` と同じ                                   |
+| `readiness_model`                | text    | 登録の前の確かめの起動のモデル。NULL なら `agent_model` と同じ                           |
+| `readiness_effort`               | text    | 登録の前の確かめの起動の effort。NULL なら `agent_effort` と同じ                         |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -2091,6 +2099,20 @@
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 - 設定を変えた記録は、`setting_changes` に残す
+- モデルと effort の8つの列は、NULL を許す文字列である
+  - NULL は、渡さないことを表す
+    - 上書きの列では、全体の列と同じにすることも表す
+  - 既定値は NULL なので、DB の既定値は付けない
+  - 値は、domain が決める
+    - モデルは、`AGENT_MODEL_ALIASES` の別名である
+    - effort は、`AGENT_EFFORTS` の値である
+    - 置き場は、`src/server/domain/agent-model.ts` である
+    - CHECK は付けず、読み戻すときに domain で確かめる
+  - 上書きの列は、全体の列が NULL のときは、NULL でなければならない
+    - 理由は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
+    - 保存の前に domain で確かめ、読み戻すときも確かめる
+  - 起動の種類ごとの使い分けは、domain の `launchChoiceOf` が決める
+  - 履歴には、NULL を、値がないこととして書く
 
 ### setting_changes
 
