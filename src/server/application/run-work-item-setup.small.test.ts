@@ -442,6 +442,7 @@ function setUp(options: Options = {}) {
       scan: async () => ({ kind: "clean" }),
       scanText: async () => ({ kind: "clean" }),
     },
+    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {

@@ -856,6 +856,7 @@ function setUp(options: Options = {}) {
         return options.textScan ?? { kind: "clean" };
       },
     },
+    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
     checkPushTarget: async (target) => {
       gateTargets.push(target);
       stopAt("checkPushTarget");

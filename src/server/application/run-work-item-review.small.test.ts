@@ -655,6 +655,7 @@ function setUp(options: Options = {}) {
         throw new Error("a review is not scanned");
       },
     },
+    packageRegistry: { lookup: async () => ({ kind: "missing" }) },
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {

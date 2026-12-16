@@ -15,8 +15,11 @@ export const SCANNED_TEST_FILE_MAX_BYTES = 1024 * 1024;
 /** 飛ばす書き方を探すテストのファイルの数の上限。足したか変えたファイルと、消したファイルに、それぞれ当てる。超えた分の足したか変えたファイルは、確かめていないものとして知らせる。 */
 export const MAX_SCANNED_TEST_FILES = 200;
 
-// 普通のファイルの mode。シンボリックリンクとサブモジュールは、中身を読まない。
-const REGULAR_FILE_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
+/** 普通のファイルの mode。シンボリックリンクとサブモジュールは、中身を読まない。 */
+export const REGULAR_FILE_MODES: ReadonlySet<string> = new Set([
+  "100644",
+  "100755",
+]);
 
 type Deps = {
   readonly git: Pick<GitWorkspace, "readBlob">;

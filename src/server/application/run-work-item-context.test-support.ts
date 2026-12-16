@@ -475,6 +475,7 @@ export function fakeContext(
       },
       changeRequests: { findByRunId: unused, recordReplies: unused },
       leaks: { scan: unused, scanText: unused },
+      packageRegistry: { lookup: unused },
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },
       products: {

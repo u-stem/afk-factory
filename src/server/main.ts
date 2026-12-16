@@ -234,6 +234,7 @@ import {
 } from "@/server/infrastructure/listen-port";
 import { createLock } from "@/server/infrastructure/lock";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
+import { createNpmRegistry } from "@/server/infrastructure/npm/npm-registry";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
@@ -407,6 +408,10 @@ const GH_REVIEWS_TIMEOUT_MS = 60_000;
 // 読むページの数の上限。1ページ 100 ファイルなので、1つの PR で 1,000 ファイルを読む。超えたファイルへの指摘は、本文に書く。
 const GH_REVIEWS_PAGE_CAP = 10;
 const GH_REVIEWS_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
+
+// npm のレジストリへの1回の問い合わせを待つ時間。見張りの中の push の前で動く。
+// 同時に数件ずつ問い合わせるので、全部が時間切れでも、PR を作るまでの待ちは数十秒に収まる。確かめられなかったときは、記録にそう書き、実行は止めない。
+const NPM_REGISTRY_TIMEOUT_MS = 10_000;
 
 // GitHub への返信を投稿する間隔。実行が終わった直後にも流す(`runSettled`)。
 const REPLY_POST_INTERVAL_MS = 60 * 1000;
@@ -757,6 +762,8 @@ const runWorkItem = createRunWorkItem({
   pullRequests,
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
+  // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。
+  packageRegistry: createNpmRegistry({ timeoutMs: NPM_REGISTRY_TIMEOUT_MS }),
   checkPushTarget,
   // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
   issues: issueIntakeStore,

@@ -885,6 +885,9 @@ function setUp(options: Options = {}) {
         return options.objectScan ?? { kind: "clean" as const };
       },
     },
+    packageRegistry: {
+      lookup: async () => ({ kind: "missing" as const }),
+    },
     checkPushTarget: async () =>
       options.pushTarget ?? { kind: "clear" as const },
     extensions: {
@@ -5508,6 +5511,17 @@ describe("publishing a conflict resolution", () => {
     expect(world.rewritten[0]?.body).not.toContain("テストのファイルを読めず");
   });
 
+  test("does not check the dependencies, because the merge brings in the files that the agent did not change", async () => {
+    const world = setUp({
+      ...RESOLVED,
+      prChanges: [{ ...fileChange("package.json"), status: "A" }],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).not.toContain("足した依存");
+  });
+
   test("says in the record that the test flags were not checked, when no other flag applies", async () => {
     const world = setUp(RESOLVED);
 
@@ -6358,6 +6372,61 @@ describe("a conflict resolution that the factory queued, when the review state i
 
         expect(world.pushes).toEqual([`acme/blog ${BRANCH} ${SEALED}`]);
       },
+    );
+  });
+});
+
+describe("the added dependencies in the record", () => {
+  const MANIFEST_OID = "manifest-oid";
+  // 依存を足した `package.json`。前の blob はなく、後の blob を `blobs` から読む。
+  const ADDED_MANIFEST: TreeDiffEntry = {
+    ...countedChange("package.json", 1, 0),
+    status: "A",
+    newOid: MANIFEST_OID,
+  };
+  const ADDING_FOO: Options = {
+    treeDiff: [ADDED_MANIFEST],
+    blobs: { [MANIFEST_OID]: JSON.stringify({ dependencies: { foo: "^1" } }) },
+  };
+
+  test("lists the dependency that the change added in the rewritten record", async () => {
+    const world = setUp(ADDING_FOO);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "#### 足した依存\n\n- `foo`: npm のレジストリにない\n",
+    );
+  });
+
+  test("marks the collapsed heading of the rewritten record", async () => {
+    const world = setUp(ADDING_FOO);
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "<summary>ファクトリーの記録（足した依存に要確認）</summary>",
+    );
+  });
+
+  test("writes no section when the change adds no dependency", async () => {
+    const world = setUp({ treeDiff: [countedChange("src/a.ts", 3, 0)] });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).not.toContain("足した依存");
+  });
+
+  test("says that the dependencies could not be checked when the diff cannot be read", async () => {
+    const world = setUp({
+      treeDiff: new Error("git failed"),
+      prChanges: [fileChange("package.json")],
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "- `package.json`: 読めなかったので、足した依存を確かめられなかった",
     );
   });
 });
