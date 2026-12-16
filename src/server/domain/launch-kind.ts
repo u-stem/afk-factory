@@ -20,6 +20,19 @@ export type LaunchChoice = {
   readonly effort: AgentEffort | null;
 };
 
+/** 起動の種類ごとの選び方を決めるのに読む設定の項目。 */
+export type LaunchChoiceSettings = Pick<
+  FactorySettings,
+  | "agentModel"
+  | "agentEffort"
+  | "readModel"
+  | "readEffort"
+  | "answerModel"
+  | "answerEffort"
+  | "readinessModel"
+  | "readinessEffort"
+>;
+
 /**
  * 起動の種類に使う、モデルと effort を決める。
  *
@@ -32,17 +45,7 @@ export type LaunchChoice = {
  * @returns 渡す別名と effort。渡さないものは null。
  */
 export function launchChoiceOf(
-  settings: Pick<
-    FactorySettings,
-    | "agentModel"
-    | "agentEffort"
-    | "readModel"
-    | "readEffort"
-    | "answerModel"
-    | "answerEffort"
-    | "readinessModel"
-    | "readinessEffort"
-  >,
+  settings: LaunchChoiceSettings,
   kind: LaunchKind,
 ): LaunchChoice {
   switch (kind) {

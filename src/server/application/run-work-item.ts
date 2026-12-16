@@ -703,6 +703,8 @@ async function openSession(
     ...createAgentSessions(deps, {
       runId: run.id,
       usage: prepared.usage,
+      // モデルと effort は、上限と同じく、実行が始まったとき、または再開したときの設定で選ぶ。
+      settings: flow.settings,
       cwd: prepared.worktree,
       extensions,
       logFile: agentLogPath(deps.dirs, run.id),

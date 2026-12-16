@@ -27,6 +27,7 @@ import {
   entryReplies,
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
+  FAKE_DEFAULT_MODEL,
   initEvent,
   investigationOutput,
   isEntryRepliesSchema,
@@ -35,6 +36,8 @@ import {
   isReadinessSchema,
   isRevisionPrompt,
   isSetupPrTextSchema,
+  modelNameOf,
+  modelUsageOf,
   nextSession,
   noChangeConclusion,
   parseClaudeArgs,
@@ -108,6 +111,22 @@ describe("parseClaudeArgs", () => {
     expect(parseClaudeArgs(["auth", "status", "--json"]).kind).toBe(
       "auth_status",
     );
+  });
+
+  test("reads the model that is passed", () => {
+    const args = [...PRINT_ARGS.slice(0, -2), "--model", "haiku", "--", "x"];
+
+    expect(printCall(args).model).toBe("haiku");
+  });
+
+  test("reads no model when none is passed", () => {
+    expect(printCall(PRINT_ARGS).model).toBeNull();
+  });
+
+  test("accepts --effort", () => {
+    const args = [...PRINT_ARGS.slice(0, -2), "--effort", "high", "--", "x"];
+
+    expect(printCall(args).kind).toBe("print");
   });
 
   test("reads the tools as a list", () => {
@@ -194,6 +213,19 @@ describe("parseClaudeArgs", () => {
 });
 
 describe("initEvent", () => {
+  test("reports the model that the launch runs on", () => {
+    expect(
+      initEvent("s", printCall(PRINT_ARGS), found, "9.9.9", "claude-haiku-5-5")
+        .model,
+    ).toBe("claude-haiku-5-5");
+  });
+
+  test("reports the default model when none is given", () => {
+    expect(initEvent("s", printCall(PRINT_ARGS), found).model).toBe(
+      FAKE_DEFAULT_MODEL,
+    );
+  });
+
   const found = {
     mcpServers: ["docs"],
     plugin: { name: "afk", path: "/ext/plugin" },
@@ -303,6 +335,7 @@ describe("resultEvent", () => {
         totalCostUsd: 1,
         text: "",
         structuredOutput: { title: "t", body: "b" },
+        modelUsage: {},
       }).structured_output,
     ).toEqual({ title: "t", body: "b" });
   });
@@ -315,8 +348,114 @@ describe("resultEvent", () => {
           totalCostUsd: 1,
           text: "",
           structuredOutput: null,
+          modelUsage: {},
         }),
     ).toBe(false);
+  });
+
+  test("carries the usage of the models", () => {
+    const modelUsage = modelUsageOf({ "claude-sonnet-5-5": 0.5 }, "x");
+
+    expect(
+      resultEvent({
+        sessionId: "s",
+        totalCostUsd: 0.5,
+        text: "",
+        structuredOutput: null,
+        modelUsage,
+      }).modelUsage,
+    ).toBe(modelUsage);
+  });
+});
+
+describe("modelNameOf", () => {
+  test.each([
+    ["fable", "claude-fable-5-5"],
+    ["opus", "claude-opus-5-5"],
+    ["sonnet", "claude-sonnet-5-5"],
+    ["haiku", "claude-haiku-5-5"],
+  ])("resolves the alias %s to a full name", (alias, name) => {
+    expect(modelNameOf(alias, undefined)).toBe(name);
+  });
+
+  test("echoes a name that is not an alias as it was passed", () => {
+    expect(modelNameOf("no-such-model", undefined)).toBe("no-such-model");
+  });
+
+  test("uses the default model for a new session with no model passed", () => {
+    expect(modelNameOf(null, undefined)).toBe(FAKE_DEFAULT_MODEL);
+  });
+
+  test("keeps the model of the previous launch when none is passed", () => {
+    expect(modelNameOf(null, "claude-haiku-5-5")).toBe("claude-haiku-5-5");
+  });
+
+  test("prefers the model that is passed over the previous one", () => {
+    expect(modelNameOf("opus", "claude-haiku-5-5")).toBe("claude-opus-5-5");
+  });
+});
+
+describe("modelUsageOf", () => {
+  const COSTS = { "claude-sonnet-5-5": 0.15, "claude-haiku-5-5": 0.005 };
+
+  test("keys the entries by the full name, in the order of use", () => {
+    expect(Object.keys(modelUsageOf(COSTS, "claude-haiku-5-5"))).toEqual([
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+    ]);
+  });
+
+  test("marks only the model of this launch with canonicalModel", () => {
+    const usage = modelUsageOf(COSTS, "claude-haiku-5-5");
+
+    expect([
+      "canonicalModel" in (usage["claude-sonnet-5-5"] ?? {}),
+      usage["claude-haiku-5-5"]?.canonicalModel,
+    ]).toEqual([false, "claude-haiku-5-5"]);
+  });
+
+  test("carries the cost of each model", () => {
+    expect(
+      modelUsageOf(COSTS, "claude-haiku-5-5")["claude-sonnet-5-5"]?.costUSD,
+    ).toBe(0.15);
+  });
+});
+
+describe("the model a session runs on", () => {
+  const CALL = { resume: null, jsonSchema: null, prompt: "do it" } as const;
+
+  test("is the default model for a session that names none", () => {
+    expect(nextSession(undefined, CALL).model).toBe(FAKE_DEFAULT_MODEL);
+  });
+
+  test("is the one that the first call names", () => {
+    expect(nextSession(undefined, { ...CALL, model: "haiku" }).model).toBe(
+      "claude-haiku-5-5",
+    );
+  });
+
+  test("stays on the previous model for a call that names none", () => {
+    const first = nextSession(undefined, { ...CALL, model: "haiku" });
+
+    expect(nextSession(first, { ...CALL, resume: "s" }).model).toBe(
+      "claude-haiku-5-5",
+    );
+  });
+
+  test("switches to the model that a later call names", () => {
+    const first = nextSession(undefined, CALL);
+
+    expect(
+      nextSession(first, { ...CALL, resume: "s", model: "opus" }).model,
+    ).toBe("claude-opus-5-5");
+  });
+
+  test("keeps the cost of the earlier model beside the cost of the later one", () => {
+    const first = nextSession(undefined, CALL);
+
+    expect(
+      nextSession(first, { ...CALL, resume: "s", model: "haiku" }).modelCosts,
+    ).toEqual({ "claude-sonnet-5-5": 0.42, "claude-haiku-5-5": 0.17 });
   });
 });
 

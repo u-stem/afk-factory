@@ -171,6 +171,7 @@ function scenario(
       {
         runId: "run-1",
         usage,
+        settings,
         cwd: "/data/runs/run-1/worktree",
         extensions: {
           dir: "/data/runs/run-1/ext",
@@ -1019,5 +1020,69 @@ describe("a telemetry connection that cannot be opened or closed", () => {
 
     // 文と例外の両方を、中身ごと文字にして調べる。例外の中身は、JSON にすると消えるため、`Bun.inspect` を使う。
     expect(Bun.inspect(world.logged)).not.toContain("token-1");
+  });
+
+  describe("the model and the effort", () => {
+    const CHOSEN = {
+      ...DEFAULT_FACTORY_SETTINGS,
+      agentModel: "opus",
+      agentEffort: "high",
+      readModel: "haiku",
+      readEffort: "low",
+      answerModel: "sonnet",
+      answerEffort: "medium",
+    } as const;
+
+    test("passes nothing when none is chosen", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open().session.work("implement");
+
+      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    test("passes the base choice to work", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.work("implement");
+
+      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
+        "opus",
+        "high",
+      ]);
+    });
+
+    test("passes the choice of the read kind to read", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.read("review");
+
+      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
+        "haiku",
+        "low",
+      ]);
+    });
+
+    test("passes the choice of the answer kind to answer", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.answer("write", "{}");
+
+      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
+        "sonnet",
+        "medium",
+      ]);
+    });
+
+    test("passes the choice of the read kind to the read of a secondary session", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).secondarySession("pre_review").read("review");
+
+      expect(world.requests[0]?.model).toBe("haiku");
+    });
   });
 });

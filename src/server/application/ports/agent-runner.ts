@@ -1,3 +1,4 @@
+import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
 import type { ExpectedInit } from "@/server/domain/extension";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { LaunchLabel } from "@/server/domain/work-log";
@@ -43,6 +44,13 @@ export type AgentRequest = {
   readonly extensionDir: string;
   /** 起動時の `system/init` に現れるはずの値。 */
   readonly expected: ExpectedInit;
+  /**
+   * 渡すモデルの別名(`--model`)。null なら渡さず、続けた起動は前の起動のモデルのままで動く。
+   * 選び方は `launchChoiceOf`(`domain/launch-kind.ts`)が決める。
+   */
+  readonly model: AgentModelAlias | null;
+  /** 渡す effort(`--effort`)。null なら渡さない。 */
+  readonly effort: AgentEffort | null;
   /** この起動で使ってよい金額(米ドル)。上限から、それまでの合計を引いた残り。 */
   readonly budgetUsd: number;
   /** 諦めるまでのミリ秒。 */

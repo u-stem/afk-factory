@@ -17,6 +17,11 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import { readOnlyExpected } from "@/server/domain/extension";
+import {
+  launchChoiceOf,
+  type LaunchChoiceSettings,
+  type LaunchKind,
+} from "@/server/domain/launch-kind";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import {
   launchLabelOfRole,
@@ -103,6 +108,8 @@ function closeTelemetry(
  * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版と起動の鍵を、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
  * 起動の直前に、モデルを呼んだ記録の送り先(`agentTelemetry`)を、起動の鍵と結んで開く。起動が終わったら、どう終わっても閉じる。
  * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。送り先を開けなかった起動は、送り先なしで起動し、起動の鍵も書かない。
+ * 起動に渡すモデルと effort は、起動の種類(`work`、`read`、`answer`)から、`input.settings` で選ぶ(`launchChoiceOf`)。
+ * `input.settings` は、実行が始まったとき、または再開したときに写した設定である。実行の途中で設定を変えても、続きの起動は変わらない。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
@@ -137,6 +144,8 @@ function createAgentSession(
     readonly logFile: string;
     readonly phase: () => RunPhase;
     readonly stop: RunStop;
+    /** モデルと effort を選ぶ設定。実行が写したものを渡し、起動のたびに読み直さない。 */
+    readonly settings: LaunchChoiceSettings;
     /** `work` の起動が完了したときに、エージェントが最後に書いた文を受け取る。 */
     readonly onWorkCompleted: (resultText: string) => void;
     /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
@@ -159,6 +168,7 @@ function createAgentSession(
       AgentRequest,
       "prompt" | "expected" | "jsonSchema" | "readOnly" | "readableFiles"
     >,
+    kind: Exclude<LaunchKind, "readiness">,
     label?: LaunchLabel,
   ) => {
     input.stop.check();
@@ -182,6 +192,7 @@ function createAgentSession(
     try {
       outcome = await deps.agent.run({
         ...request,
+        ...launchChoiceOf(input.settings, kind),
         cwd: input.cwd,
         extensionDir: extensions.dir,
         budgetUsd: usage.budgetLeft(),
@@ -243,12 +254,15 @@ function createAgentSession(
   };
   return {
     work: async (prompt) => {
-      const outcome = await start({
-        prompt,
-        expected: extensions.expected,
-        jsonSchema: null,
-        readOnly: false,
-      });
+      const outcome = await start(
+        {
+          prompt,
+          expected: extensions.expected,
+          jsonSchema: null,
+          readOnly: false,
+        },
+        "work",
+      );
       input.onWorkCompleted(outcome.resultText);
       return outcome;
     },
@@ -258,16 +272,19 @@ function createAgentSession(
         extensions.expected,
         input.projectNames,
       );
-      return start({
-        prompt,
-        expected:
-          input.withoutMcp === true
-            ? { ...expected, mcpServers: [] }
-            : expected,
-        jsonSchema: null,
-        readOnly: true,
-        readableFiles,
-      });
+      return start(
+        {
+          prompt,
+          expected:
+            input.withoutMcp === true
+              ? { ...expected, mcpServers: [] }
+              : expected,
+          jsonSchema: null,
+          readOnly: true,
+          readableFiles,
+        },
+        "read",
+      );
     },
     answer: (prompt, jsonSchema, label) =>
       start(
@@ -278,6 +295,7 @@ function createAgentSession(
           jsonSchema,
           readOnly: false,
         },
+        "answer",
         label,
       ),
   };

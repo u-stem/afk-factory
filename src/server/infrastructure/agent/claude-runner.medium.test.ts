@@ -152,6 +152,8 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     prompt: "Implement #12",
     extensionDir: "/run/ext",
     expected: EXPECTED,
+    model: null,
+    effort: null,
     budgetUsd: 2.5,
     timeoutMs: TIMEOUT_MS,
     resumeSessionId: null,
@@ -1008,6 +1010,64 @@ describe("createClaudeRunner", () => {
       "--",
       "Implement #12",
     ]);
+  });
+
+  describe("with a model and an effort", () => {
+    test("passes --model right after the budget", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ model: "haiku" }));
+
+      expect(writtenArgs().slice(-6)).toEqual([
+        "--max-budget-usd",
+        "2.5",
+        "--model",
+        "haiku",
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("passes --effort right after the budget", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ effort: "xhigh" }));
+
+      expect(writtenArgs().slice(-6)).toEqual([
+        "--max-budget-usd",
+        "2.5",
+        "--effort",
+        "xhigh",
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("passes both before --resume and --json-schema", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(
+        request({
+          model: "opus",
+          effort: "low",
+          resumeSessionId: "session-0",
+          jsonSchema: "{}",
+        }),
+      );
+
+      expect(writtenArgs().slice(-12, -2)).toEqual([
+        "--max-budget-usd",
+        "2.5",
+        "--model",
+        "opus",
+        "--effort",
+        "low",
+        "--resume",
+        "session-0",
+        "--json-schema",
+        "{}",
+      ]);
+    });
   });
 
   test("leaves out --resume and --json-schema when not given", async () => {

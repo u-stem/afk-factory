@@ -15,6 +15,10 @@ import type { LoginStatus } from "@/server/application/ports/factory-status";
 import type { Run } from "@/server/application/ports/run-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import type { StageExtensions } from "@/server/domain/extension";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { Product } from "@/server/domain/product";
 import type { WorkItem } from "@/server/domain/work-item";
 import {
@@ -180,6 +184,8 @@ type Setup = {
   readonly outcome?: AgentOutcome | Promise<AgentOutcome>;
   readonly stage?: StageExtensions;
   readonly changed?: string | undefined;
+  /** 起こすときの設定。省くと既定の設定。 */
+  readonly settings?: Partial<FactorySettings>;
   /** 起こすと投げる。 */
   readonly throws?: true;
   /** 場所を消すと投げる。 */
@@ -248,6 +254,9 @@ function setup(options: Setup = {}) {
     },
     runs: { listPaused: () => options.paused ?? [] },
     workItems: { findById: () => PAUSED_ITEM },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
+    },
     clock,
     agent: {
       run: async (request) => {
@@ -400,6 +409,45 @@ describe("createCheckWorkItemReadiness", () => {
       await run(check);
 
       expect(calls.requests[0]?.launchLabel).toBeNull();
+    });
+
+    test("passes no model and no effort when none is chosen", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect([calls.requests[0]?.model, calls.requests[0]?.effort]).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    test("passes the model and the effort chosen for the readiness check", async () => {
+      const { check, calls } = setup({
+        settings: {
+          agentModel: "opus",
+          agentEffort: "high",
+          readinessModel: "haiku",
+          readinessEffort: "low",
+        },
+      });
+
+      await run(check);
+
+      expect([calls.requests[0]?.model, calls.requests[0]?.effort]).toEqual([
+        "haiku",
+        "low",
+      ]);
+    });
+
+    test("passes the base choice when the readiness check has no override", async () => {
+      const { check, calls } = setup({
+        settings: { agentModel: "sonnet", readModel: "haiku" },
+      });
+
+      await run(check);
+
+      expect(calls.requests[0]?.model).toBe("sonnet");
     });
 
     test("passes no target for the logs of the model calls", async () => {
