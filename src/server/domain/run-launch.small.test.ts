@@ -5,6 +5,7 @@ import {
   claudeCodeVersionsOf,
   distinctClaudeCodeVersions,
   hasModelMismatch,
+  MAX_MODEL_NAMES,
   modelMismatchOf,
   modelsOfLaunches,
   type RunLaunch,
@@ -183,6 +184,14 @@ describe("modelsOfLaunches", () => {
         withModels("claude-sonnet-5-5", null),
       ]),
     ).toEqual(["claude-sonnet-5-5"]);
+  });
+
+  test("keeps at most the limit of names for a run", () => {
+    const launches = Array.from({ length: MAX_MODEL_NAMES + 10 }, (_, index) =>
+      withModels(`claude-model-${index}`, null),
+    );
+
+    expect(modelsOfLaunches(launches)).toHaveLength(MAX_MODEL_NAMES);
   });
 
   test("returns nothing for a run without launches", () => {

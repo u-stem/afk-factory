@@ -262,6 +262,45 @@ describe("usedModelsOf", () => {
     expect(usedModelsOf({ "claude-haiku-5-5": "canonicalModel" })).toBeNull();
   });
 
+  test("keeps at most 16 names and drops the rest", () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [
+        `claude-model-${index}`,
+        { canonicalModel: "x" },
+      ]),
+    );
+
+    expect(usedModelsOf(many)).toEqual(
+      Array.from({ length: 16 }, (_, index) => `claude-model-${index}`),
+    );
+  });
+
+  test("does not count a name that was skipped against the limit", () => {
+    const entries = [
+      ["bad name", { canonicalModel: "x" }],
+      ...Array.from({ length: 16 }, (_, index) => [
+        `claude-model-${index}`,
+        { canonicalModel: "x" },
+      ]),
+    ];
+
+    expect(usedModelsOf(Object.fromEntries(entries))).toHaveLength(16);
+  });
+
+  test("keeps __proto__ and constructor as plain names, as they pass the name form", () => {
+    const parsed: unknown = JSON.parse(
+      '{"__proto__":{"canonicalModel":"x"},"constructor":{"canonicalModel":"x"}}',
+    );
+
+    expect(usedModelsOf(parsed)).toEqual(["__proto__", "constructor"]);
+  });
+
+  test("skips a name that is longer than 100 characters", () => {
+    expect(
+      usedModelsOf({ ["m".repeat(101)]: { canonicalModel: "x" } }),
+    ).toBeNull();
+  });
+
   test("skips a name that is not of the safe form", () => {
     expect(
       usedModelsOf({

@@ -33,6 +33,15 @@ export type RunLaunch = {
 };
 
 /**
+ * 1つの起動の `used_models` と、1つの実行の `models` が持つ、モデルの名前の数の上限。
+ *
+ * 名前を出すのは Claude Code で、多くの名前は想定していない。
+ * 上限は、壊れた結果や悪意ある結果が、行と出力を膨らませないためだけの歯止めである。
+ * 超えた分は、黙って捨てる。
+ */
+export const MAX_MODEL_NAMES = 16;
+
+/**
  * claude の版として受ける形。
  *
  * 版は CLI が書くが、出力は端末の制御文字や長い文を運べる。
@@ -96,7 +105,7 @@ export function modelMismatchOf(
  * 起動ごとに、呼んだモデル(`usedModels`)が分かればそれを、分からなければ `system/init` のモデル(`model`)を使う。
  *
  * @param launches 起動した順の記録。
- * @returns 最初に動いた順のモデルの完全な名前。知らない起動は含めない。
+ * @returns 最初に動いた順のモデルの完全な名前。知らない起動は含めない。`MAX_MODEL_NAMES` を超えた分は捨てる。
  */
 export function modelsOfLaunches(
   launches: readonly RunLaunch[],
@@ -110,7 +119,7 @@ export function modelsOfLaunches(
       names.push(launch.model);
     }
   }
-  return distinctClaudeCodeVersions(names);
+  return distinctClaudeCodeVersions(names).slice(0, MAX_MODEL_NAMES);
 }
 
 /**

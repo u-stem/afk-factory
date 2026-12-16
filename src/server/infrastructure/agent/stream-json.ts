@@ -3,7 +3,10 @@ import { z } from "zod";
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
 import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import type { InitEvent } from "@/server/domain/extension";
-import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
+import {
+  CLAUDE_CODE_VERSION_PATTERN,
+  MAX_MODEL_NAMES,
+} from "@/server/domain/run-launch";
 import type { UsageWindow } from "@/server/domain/usage-window";
 
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、ファクトリーが読むものの形。
@@ -201,7 +204,7 @@ export function isUsageLimited(info: RateLimitInfo): boolean {
  * は、`["claude-haiku-5-5"]` になる。
  *
  * @param modelUsage `result` の `modelUsage`。形は問わない。
- * @returns 名前の形(`AGENT_NAME_PATTERN`)に合う、`canonicalModel` を持つ項目のキー。現れた順で、重ねない。分からなければ null。
+ * @returns 名前の形(`AGENT_NAME_PATTERN`)に合う、`canonicalModel` を持つ項目のキー。現れた順で、重ねない。`MAX_MODEL_NAMES` までで、超えた分は捨てる。分からなければ null。
  */
 export function usedModelsOf(modelUsage: unknown): readonly string[] | null {
   if (typeof modelUsage !== "object" || modelUsage === null) return null;
@@ -218,6 +221,8 @@ export function usedModelsOf(modelUsage: unknown): readonly string[] | null {
       continue;
     }
     names.push(name);
+    // 名前の数に上限を置く(`MAX_MODEL_NAMES`)。超えた分は読まない。
+    if (names.length >= MAX_MODEL_NAMES) break;
   }
   return names.length === 0 ? null : names;
 }
