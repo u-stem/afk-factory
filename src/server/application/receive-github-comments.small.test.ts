@@ -20,10 +20,8 @@ import type {
   InReviewRun,
   Run,
 } from "@/server/application/ports/run-repository";
-import {
-  createReceiveGithubComments,
-  RATE_LIMIT_BACKOFF_MS,
-} from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
+import { createReceiveGithubComments } from "@/server/application/receive-github-comments";
 import type {
   ChangeRequest,
   ChangeRequestEntry,

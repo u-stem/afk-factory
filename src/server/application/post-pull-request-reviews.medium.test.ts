@@ -19,7 +19,7 @@ import {
   READ_RETRY_BASE_MS,
 } from "@/server/application/post-github-replies";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,

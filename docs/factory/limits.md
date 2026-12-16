@@ -1472,7 +1472,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 上限は、同じトークンを使うほかの問い合わせにも掛かるため
   - 待つ時間は、コメントの受け取りと同じである
   - 値の SSOT は、次の定数である
-    - `src/server/application/receive-github-comments.ts` の `RATE_LIMIT_BACKOFF_MS`
+    - `src/server/application/rate-limit-backoff.ts` の `RATE_LIMIT_BACKOFF_MS`
   - 上限が戻る時刻は読まず、固定の時間だけ待つ
   - 当たったリポジトリのあとのリポジトリは、その回に問い合わせない
 - 設定にはしない
