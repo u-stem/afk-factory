@@ -92,7 +92,22 @@ const AGENT_ERROR_TYPES = [
   "other",
 ] as const;
 
-type AgentErrorType = (typeof AGENT_ERROR_TYPES)[number];
+export type AgentErrorType = (typeof AGENT_ERROR_TYPES)[number];
+
+// 起動の鍵の形。`ids` の ports が作る値(UUID の小文字の形)だけを受ける。
+const LAUNCH_KEY_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * 値が、起動の鍵の形かを答える。
+ *
+ * 起動の印の行(`agent.jsonl`)は、エージェントが書き換えられる。印から読んだ鍵は、形を確かめてから使う。
+ *
+ * @param value 起動の印から読んだ値。
+ */
+export function isLaunchKey(value: string): boolean {
+  return LAUNCH_KEY_PATTERN.test(value);
+}
 
 /** 残す1件の種類。依頼の記録(`api_request`)か、失敗の記録(`api_error`)。 */
 type AgentApiCallKind = "request" | "error";
@@ -157,8 +172,22 @@ const KINDS: ReadonlyMap<string, AgentApiCallKind> = new Map([
   ["api_error", "error"],
 ]);
 
-function isAgentErrorType(name: string): name is AgentErrorType {
+/**
+ * 値が、決めた一覧(`AGENT_ERROR_TYPES`)の失敗の種類かを答える。
+ *
+ * @param name 保存した失敗の種類。
+ */
+export function isAgentErrorType(name: string): name is AgentErrorType {
   return AGENT_ERROR_TYPES.some((known) => known === name);
+}
+
+/**
+ * 値が、残す記録の種類(`AgentApiCallKind`)かを答える。
+ *
+ * @param name 保存した種類。
+ */
+export function isAgentApiCallKind(name: string): name is AgentApiCallKind {
+  return name === "request" || name === "error";
 }
 
 // 上限までの、0 以上の整数だけを返す。文字列の10進数も受ける(OTLP の JSON は、整数を文字列でも運ぶ)。

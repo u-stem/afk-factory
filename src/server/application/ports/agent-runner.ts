@@ -84,6 +84,13 @@ export type AgentRequest = {
    */
   readonly launchLabel: LaunchLabel | null;
   /**
+   * 起動の鍵。起動の印に書き、作業ログが、モデルの呼び出しの記録(`run_api_calls`)と起動を結ぶ。
+   *
+   * `telemetry` の送り先を開いた起動だけが持つ。送り先がなければ null で、印に書かない。
+   * 実行の外の起動(登録の前の確かめ)は null である。
+   */
+  readonly launchKey: string | null;
+  /**
    * 起動時の `system/init` を受けたときに、セッションの ID と、claude の版を知らせる。
    *
    * 拡張を確かめる前に呼ぶ。起動が途中で止まっても、ID と版を残せるため。

@@ -1,7 +1,12 @@
-import { count, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 
 import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
-import { AGENT_TELEMETRY_ROWS_PER_LAUNCH } from "@/server/domain/agent-telemetry";
+import {
+  AGENT_TELEMETRY_ROWS_PER_LAUNCH,
+  type AgentApiCall,
+  isAgentApiCallKind,
+  isAgentErrorType,
+} from "@/server/domain/agent-telemetry";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runApiCalls } from "@/server/infrastructure/db/schema";
 
@@ -43,6 +48,43 @@ export function createSqliteAgentApiCallRepository(
             .all().length;
         }
       });
+    },
+    listByRun(runId) {
+      const byLaunch = new Map<string, AgentApiCall[]>();
+      const rows = db
+        .select()
+        .from(runApiCalls)
+        .where(eq(runApiCalls.runId, runId))
+        .orderBy(asc(runApiCalls.sequence), asc(runApiCalls.id))
+        .all();
+      for (const row of rows) {
+        // CHECK を付けないので、読み戻すときに、決めた値かを確かめる(`docs/development/database.md`)。
+        if (!isAgentApiCallKind(row.kind)) continue;
+        if (row.errorType !== null && !isAgentErrorType(row.errorType)) {
+          continue;
+        }
+        const call: AgentApiCall = {
+          kind: row.kind,
+          sequence: row.sequence,
+          occurredAt: row.occurredAt.getTime(),
+          model: row.model,
+          querySource: row.querySource,
+          agentId: row.agentId,
+          costUsdMicros: row.costUsdMicros,
+          inputTokens: row.inputTokens,
+          outputTokens: row.outputTokens,
+          cacheReadTokens: row.cacheReadTokens,
+          cacheCreationTokens: row.cacheCreationTokens,
+          contextWindowSize: row.contextWindowSize,
+          durationMs: row.durationMs,
+          statusCode: row.statusCode,
+          errorType: row.errorType,
+        };
+        const calls = byLaunch.get(row.launchKey);
+        if (calls === undefined) byLaunch.set(row.launchKey, [call]);
+        else calls.push(call);
+      }
+      return byLaunch;
     },
   };
 }

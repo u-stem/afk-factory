@@ -230,6 +230,7 @@ async function judge(
       logFile: space.logFile,
       // 登録の前の確かめは、実行ではないので、作業ログに出さない。起動の印を書かない。
       launchLabel: null,
+      launchKey: null,
       onInit: () => undefined,
       // 実行ではないので、モデルを呼んだ記録を送る先を持たない。記録を送らせる変数を、1つも渡さない。
       telemetry: null,

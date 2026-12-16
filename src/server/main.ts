@@ -596,6 +596,8 @@ const agentGithubSessions = createAgentGithubSessions({
   isActive: (runId) => control.isActive(runId),
   callLimit: AGENT_GITHUB_CALL_LIMIT,
 });
+// エージェントがモデルを呼んだ記録の保存先。入口が足し、作業ログが起動ごとの内訳として読む。
+const agentApiCalls = createSqliteAgentApiCallRepository(db);
 // エージェントが OpenTelemetry のログを送るための接続。起動の間だけ、その起動の記録を受けられる。
 // 接続の値は、推測できない値にする。同じ Mac のほかのプロセスが、値を当てて送れないようにするため。
 const agentTelemetrySessions = createAgentTelemetrySessions({
@@ -1746,6 +1748,8 @@ const apiUseCases: ApiUseCases = {
     workItems: repository,
     runs: runRepository,
     logs: createWorkLogReader({ dirs }),
+    calls: agentApiCalls,
+    logError,
   }),
   approvePush: createApprovePush({
     workItems: repository,
@@ -1888,12 +1892,12 @@ const agentMcp = createAgentMcp(
     version: packageVersion,
   },
 );
-// 実行の中のエージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る入口。受けるだけで、読み出しは持たない。
+// 実行の中のエージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る入口。入口は受けるだけで、読み出しは持たない。
 // 記録は、読むための内訳である。実行の費用と予算と統計は、これで決めない。
 const agentTelemetry = createAgentTelemetry(
   createRecordAgentTelemetry({
     sessions: agentTelemetrySessions,
-    calls: createSqliteAgentApiCallRepository(db),
+    calls: agentApiCalls,
     clock: systemClock,
   }),
 );

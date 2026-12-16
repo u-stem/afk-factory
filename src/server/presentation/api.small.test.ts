@@ -159,6 +159,7 @@ const WORK_LOG: WorkLog = {
       at: "2026-12-05T08:25:24.287Z",
       label: "implementing",
       claudeCodeVersion: "2.1.348",
+      calls: null,
     },
     WORK_LOG_TOOL,
   ],

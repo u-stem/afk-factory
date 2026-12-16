@@ -127,6 +127,7 @@ export function parseWorkLogLine(
         label: marker.label,
         marked: true,
         claudeCodeVersion: null,
+        launchKey: marker.key,
       },
     ];
   }
@@ -143,6 +144,7 @@ export function parseWorkLogLine(
           label: null,
           marked: false,
           claudeCodeVersion: event.claude_code_version,
+          launchKey: null,
         },
       ];
     case "result":

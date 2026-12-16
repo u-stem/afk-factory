@@ -706,6 +706,8 @@ beforeEach(() => {
       workItems: repository,
       runs: runRepository,
       logs: { read: async () => ({ lines: [], headCut: false }) },
+      calls: { listByRun: () => new Map() },
+      logError: () => {},
     }),
     approvePush: createApprovePush({
       workItems: repository,

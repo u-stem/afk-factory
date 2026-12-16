@@ -160,6 +160,7 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     readOnly: false,
     logFile,
     launchLabel: null,
+    launchKey: null,
     onInit: () => {},
     telemetry: null,
     signal: new AbortController().signal,
@@ -404,6 +405,24 @@ describe("createClaudeRunner", () => {
           type: "afk_factory_launch",
           phase: "replying",
           at: NOW.toISOString(),
+        }),
+      );
+    });
+
+    test("carries the launch key", async () => {
+      const key = "00000000-0000-4000-8000-000000000001";
+      const command = fakeClaude(lines(INIT, ASSISTANT, SUCCESS));
+
+      await runner(command).run(
+        request({ launchLabel: "fixing", launchKey: key }),
+      );
+
+      expect(readFileSync(logFile, "utf8").split("\n")[0]).toBe(
+        JSON.stringify({
+          type: "afk_factory_launch",
+          phase: "fixing",
+          at: NOW.toISOString(),
+          key,
         }),
       );
     });

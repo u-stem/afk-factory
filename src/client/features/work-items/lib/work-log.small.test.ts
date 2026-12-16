@@ -81,6 +81,7 @@ const LAUNCH = {
   at: AT,
   label: null,
   claudeCodeVersion: null,
+  calls: null,
 } as const satisfies WorkLogEntry;
 const END = {
   kind: "end",
@@ -670,6 +671,7 @@ const launchEntry = (id: string, label: LaunchEntryLabel = null) =>
     at: AT,
     label,
     claudeCodeVersion: null,
+    calls: null,
   }) as const satisfies WorkLogEntry;
 const endEntry = (id: string, ok: boolean) =>
   ({ kind: "end", id, at: AT, ok }) as const satisfies WorkLogEntry;

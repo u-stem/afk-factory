@@ -242,7 +242,7 @@ async function runClaude(
   if (request.launchLabel !== null) {
     appendFileSync(
       request.logFile,
-      `${launchMarkerLine(request.launchLabel, options.clock.now())}\n`,
+      `${launchMarkerLine(request.launchLabel, options.clock.now(), request.launchKey)}\n`,
     );
   }
   const child = spawnClaude(options, request);

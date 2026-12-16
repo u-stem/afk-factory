@@ -18,4 +18,16 @@ export interface AgentApiCallRepository {
     launchKey: string,
     records: readonly AgentApiCall[],
   ): void;
+
+  /**
+   * 1つの実行が持つ記録を、起動の鍵ごとに読む。
+   *
+   * ほかの実行の記録は、返さない。起動の鍵は、実行の出力(`agent.jsonl`)の印に書かれた値で、エージェントが書き換えられるため。
+   * 種類か失敗の種類が、決めたものでない行は、読み飛ばす。
+   * 記録は、起動ごとに通し番号の順に並ぶ。
+   *
+   * @param runId 読む実行の ID。
+   * @returns 起動の鍵から、その起動の記録への表。記録のない実行は空。
+   */
+  listByRun(runId: string): ReadonlyMap<string, readonly AgentApiCall[]>;
 }

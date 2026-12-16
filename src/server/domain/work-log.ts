@@ -57,6 +57,8 @@ export type WorkLogLine =
       readonly marked: boolean;
       /** `system/init` が知らせた claude の版。印の行と、版を知らせなかった行と、版の形でない値は null。 */
       readonly claudeCodeVersion: string | null;
+      /** 印が持つ起動の鍵。印のない行と、鍵を持たない印と、鍵の形でない値は null。 */
+      readonly launchKey: string | null;
     }
   | {
       readonly kind: "text" | "thinking";
@@ -118,6 +120,11 @@ export type WorkLogEntry =
       readonly label: LaunchLabel | null;
       /** 起動した claude の版。印の直後の `system/init` が知らせたもの。起動が始まらなかったときと、版を知らせなかったときは null。 */
       readonly claudeCodeVersion: string | null;
+      /**
+       * 起動の鍵。モデルの呼び出しの記録と結ぶために、読み出しのユースケースだけが使う。画面には渡さない。
+       * 印が持っていたものである。エージェントが書き換えられる値なので、実行の外の記録は、この鍵では返さない。
+       */
+      readonly launchKey: string | null;
     }
   | {
       readonly kind: "text" | "thinking";
@@ -157,7 +164,7 @@ const RESULT_MAX = 4000;
 const RESULT_HEAD = 1000;
 const RESULT_TAIL = 3000;
 
-type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
+export type LaunchEntry = Extract<WorkLogEntry, { kind: "launch" }>;
 type ToolEntry = Extract<WorkLogEntry, { kind: "tool" }>;
 // 印の直後の `system/init` が届いたときに、同じ件へ版を書き込むための、書ける形。
 type PendingLaunch = { -readonly [Key in keyof LaunchEntry]: LaunchEntry[Key] };
@@ -202,6 +209,7 @@ export function buildWorkLog(
           at: line.at,
           label: line.label,
           claudeCodeVersion: line.claudeCodeVersion,
+          launchKey: line.launchKey,
         };
         entries.push(entry);
         if (line.marked) afterMarker = entry;

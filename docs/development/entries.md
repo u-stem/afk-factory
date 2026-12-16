@@ -502,7 +502,8 @@ presentation には、実行の中のエージェントが使う入口もある�
   - パスの SSOT は `src/server/domain/agent-telemetry.ts` である
 - 呼ぶのは claude 自身で、利用者の操作ではない
   - 画面、CLI、MCP の操作と対応しないので、分類表（下の「検査」）に書かない
-  - 受けるだけで、読み出しを持たない
+  - 入口は受けるだけで、読み出しを持たない
+    - 記録は、作業ログの API（画面だけが読む）が、起動ごとの内訳にして返す
 - 要求の受け方は、ほかの入口と同じにする
   - `requestGuard` を掛け、POST 以外は 405 を返す
   - 共通の処理は `bearer-token.ts` と `request-guard.ts` に置く
