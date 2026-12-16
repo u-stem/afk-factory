@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  adoptsLoaded,
   applyChanges,
   BASE_NOTE,
   choiceChanges,
@@ -262,6 +263,22 @@ describe("choiceChanges", () => {
 
   test("is undefined for a word that is not an effort", () => {
     expect(choiceChanges("agentEffort", "opus")).toBeUndefined();
+  });
+});
+
+describe("adoptsLoaded", () => {
+  const OPUS: LaunchChoices = { ...NOTHING, agentModel: "opus" };
+
+  test("adopts a loader value that changed while nothing is being saved", () => {
+    expect(adoptsLoaded(NOTHING, OPUS, 0)).toBe(true);
+  });
+
+  test("does not adopt a changed loader value while a save is in flight", () => {
+    expect(adoptsLoaded(NOTHING, OPUS, 1)).toBe(false);
+  });
+
+  test("does not adopt a loader value that did not change", () => {
+    expect(adoptsLoaded(OPUS, { ...OPUS }, 0)).toBe(false);
   });
 });
 

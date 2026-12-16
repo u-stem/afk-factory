@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { notifyError } from "@/client/components/toaster";
 import { updateFactorySettings } from "@/client/features/factory/api/factory-api";
 import {
+  adoptsLoaded,
   applyChanges,
   choiceChanges,
   type LaunchChoices,
@@ -21,17 +22,13 @@ export type LaunchChoicesState = {
   readonly choose: (key: keyof LaunchChoices, raw: string) => Promise<void>;
 };
 
-// loader の値が替わったかを、文字にして比べる。loader は、読み直すたびに新しい物を返す。項目の並びは、`launchChoicesOf` が決めた並びで変わらない。
-function signatureOf(choices: LaunchChoices): string {
-  return JSON.stringify(choices);
-}
-
 /**
  * 起動のモデルと effort の6つの設定を扱う。選んだらすぐ見た目を変え、結果を待たない。
  *
  * 保存の扱いは、選択の `useFactoryChoice` と同じである。
  * 成功したら、ルートの loader の読み直しを待つ。失敗したら、最後に保存できた値へ見た目を戻して、エラーのトーストを出す。
  * 続けて選んで保存が重なったときは、最後に選んだ分の結果だけで、見た目を戻すかを決める(`settleSwitch`)。
+ * 保存が飛んでいる間は、loader の新しい値を取り込まない。取り込むと、選んだ値が、保存の前の値へ一度戻って見える(`adoptsLoaded`)。
  * 6つを1つの状態として持つ。基本を「指定しない」に戻すと、上書きも同じ変更で空になり(`choiceChanges`)、見た目も一度に替わる。
  *
  * @param current ルートの loader が読んだ、今の6つの設定。
@@ -40,13 +37,14 @@ function signatureOf(choices: LaunchChoices): string {
 export function useLaunchChoices(current: LaunchChoices): LaunchChoicesState {
   const router = useRouter();
   const [choices, setChoices] = useState(current);
-  const [loaded, setLoaded] = useState(signatureOf(current));
+  const [loaded, setLoaded] = useState(current);
+  const [inFlight, setInFlight] = useState(0);
   const lastRequest = useRef(0);
   const saved = useRef(current);
 
   // loader の値が変わったら合わせる。描画中に前の値と比べて直す(React が勧める、エフェクトを使わない書き方)。
-  if (loaded !== signatureOf(current)) {
-    setLoaded(signatureOf(current));
+  if (adoptsLoaded(loaded, current, inFlight)) {
+    setLoaded(current);
     setChoices(current);
   }
   useEffect(() => {
@@ -59,15 +57,23 @@ export function useLaunchChoices(current: LaunchChoices): LaunchChoicesState {
     lastRequest.current += 1;
     const request = lastRequest.current;
     setChoices(applyChanges(choices, changes));
-    const result = await updateFactorySettings(changes);
-    if (result.ok) saved.current = applyChanges(saved.current, changes);
-    const settlement = settleSwitch(result.ok, request === lastRequest.current);
-    if (settlement === "revert") {
-      setChoices(saved.current);
-      notifyError(FAILURE_MESSAGE);
-    }
-    if (settlement === "reload") {
-      await router.invalidate().catch(() => undefined);
+    setInFlight((count) => count + 1);
+    try {
+      const result = await updateFactorySettings(changes);
+      if (result.ok) saved.current = applyChanges(saved.current, changes);
+      const settlement = settleSwitch(
+        result.ok,
+        request === lastRequest.current,
+      );
+      if (settlement === "revert") {
+        setChoices(saved.current);
+        notifyError(FAILURE_MESSAGE);
+      }
+      if (settlement === "reload") {
+        await router.invalidate().catch(() => undefined);
+      }
+    } finally {
+      setInFlight((count) => count - 1);
     }
   };
 

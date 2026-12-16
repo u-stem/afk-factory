@@ -222,6 +222,25 @@ export function choiceChanges(
 }
 
 /**
+ * ルートの loader の新しい値を、見た目に取り込むかを決める。
+ *
+ * 保存が飛んでいる間は取り込まない。取り込むと、選んだ値が、保存の前の値へ一度戻って見えるため。
+ * 取り込むのは、保存がすべて終わった後である。
+ *
+ * @param loaded 前に取り込んだ loader の値。
+ * @param current 今の loader の値。
+ * @param inFlight 結果を待っている保存の数。
+ * @returns 値が替わっていて、保存が飛んでいなければ true。
+ */
+export function adoptsLoaded(
+  loaded: LaunchChoices,
+  current: LaunchChoices,
+  inFlight: number,
+): boolean {
+  return inFlight === 0 && JSON.stringify(loaded) !== JSON.stringify(current);
+}
+
+/**
  * ファクトリーの設定から、この画面が選ぶ6つを取り出す。
  *
  * ほかの設定が変わっても、選び直さないよう、6つだけを持つ。
