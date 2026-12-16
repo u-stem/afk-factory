@@ -328,6 +328,41 @@ describe("createSqliteDesignRedoRepository", () => {
     ).toEqual(["first", "second"]);
   });
 
+  test("lists the redos in the order of the runs even when the clock stepped back", () => {
+    redo("first");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-3",
+      workItemId: "item-1",
+      attempt: 3,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: REDONE_AT,
+    });
+    db.update(runsTable)
+      .set({ continuesRunId: "run-1" })
+      .where(eq(runsTable.id, "run-3"))
+      .run();
+    db.insert(designRedos)
+      .values({
+        runId: "run-3",
+        previousRunId: "run-2",
+        note: "second",
+        createdAt: new Date(REDONE_AT.getTime() - 60_000),
+      })
+      .run();
+
+    expect(
+      createSqliteDesignRedoRepository(db)
+        .listInFlow("run-1")
+        .map((item) => [item.note, item.attempt]),
+    ).toEqual([
+      ["first", 2],
+      ["second", 3],
+    ]);
+  });
+
   test("lists nothing for a flow without redos", () => {
     redo();
 
@@ -379,6 +414,26 @@ describe("findLatestOfFlow", () => {
     expect(
       createSqliteRunDesignRepository(db).findLatestOfFlow("run-1")?.summary,
     ).toBe("Second");
+  });
+
+  test("finds the document of the later run even when the clock stepped back", () => {
+    design("run-1", "First", new Date("2026-12-01T05:00:00.000Z"));
+    redo();
+    design("run-2", "Second", new Date("2026-12-01T03:00:00.000Z"));
+
+    expect(
+      createSqliteRunDesignRepository(db).findLatestOfFlow("run-1")?.summary,
+    ).toBe("Second");
+  });
+
+  test("tells the attempt of the run that wrote the document", () => {
+    design("run-1", "First", PAUSED_AT);
+    redo();
+    design("run-2", "Second", new Date("2026-12-01T03:00:00.000Z"));
+
+    expect(
+      createSqliteRunDesignRepository(db).findLatestOfFlow("run-1")?.attempt,
+    ).toBe(2);
   });
 
   test("finds nothing for a flow without a design", () => {

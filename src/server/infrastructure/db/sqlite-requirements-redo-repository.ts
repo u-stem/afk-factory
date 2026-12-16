@@ -33,14 +33,16 @@ export function createSqliteRequirementsRedoRepository(
     },
 
     listInFlow(ownerRunId) {
+      // 並びは、新しい実行の回(`runs.attempt`)で決める。頼んだ時刻で決めると、時計が戻ったときに、頼んだ順と逆になる。
+      // 回が重ならない前提は、`findLatestOfFlow` と同じである(`sqlite-run-requirements-repository.ts`)。
       return db
-        .select({ redo: requirementsRedos })
+        .select({ redo: requirementsRedos, attempt: runs.attempt })
         .from(requirementsRedos)
         .innerJoin(runs, eq(runs.id, requirementsRedos.runId))
         .where(eq(runs.continuesRunId, ownerRunId))
-        .orderBy(asc(requirementsRedos.createdAt), asc(requirementsRedos.runId))
+        .orderBy(asc(runs.attempt), asc(requirementsRedos.runId))
         .all()
-        .map(({ redo }) => redo);
+        .map(({ redo, attempt }) => ({ ...redo, attempt }));
     },
 
     countInFlow(ownerRunId) {

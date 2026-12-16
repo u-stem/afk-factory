@@ -2919,6 +2919,28 @@ describe("assembled design redo API", () => {
     ]);
   });
 
+  test("answers 400 for a note of invisible characters only, as for an empty note", async () => {
+    const id = await addWaitingItem();
+
+    const response = await redo(id, {
+      digest: shownDigest(),
+      note: " \u200B\u202E\u{E0041} ",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "note", code: "required" }] },
+    ]);
+  });
+
+  test("adds no run for a note of invisible characters only", async () => {
+    const id = await addWaitingItem();
+
+    await redo(id, { digest: shownDigest(), note: "\u200B" });
+
+    expect(createSqliteRunRepository(db).listByWorkItem(id).length).toBe(1);
+  });
+
   test("answers 400 for a body with another field", async () => {
     const id = await addWaitingItem();
 

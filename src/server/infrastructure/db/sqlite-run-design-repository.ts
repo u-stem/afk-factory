@@ -94,16 +94,22 @@ export function createSqliteRunDesignRepository(
 
     findLatestOfFlow(ownerRunId) {
       // 流れの実行は、作業のフォルダを持つ実行自身と、それを `continues_run_id` に持つ実行である。
-      // 新しい設計の行を先に取る。読み戻せなければ、古い設計には戻らない。
+      // 新しい実行の設計の行を先に取る。読み戻せなければ、古い設計には戻らない。
+      // 新旧は、実行の回(`runs.attempt`)で決める。記録した時刻で決めると、時計が戻ったときに、古い設計が選ばれる。
+      // 実行の回は、同じ作業項目の中で重ならない前提で読む。一意の索引はない。
+      // 実行を足す側が、実行の数に1を足した値で、待たずに足す(`countByWorkItem` から足すまでに `await` を挟まない)。足すのは、1つのプロセスだけである。
       const row = db
-        .select({ design: runDesigns })
+        .select({ design: runDesigns, attempt: runs.attempt })
         .from(runDesigns)
         .innerJoin(runs, eq(runs.id, runDesigns.runId))
         .where(or(eq(runs.id, ownerRunId), eq(runs.continuesRunId, ownerRunId)))
-        .orderBy(desc(runDesigns.createdAt), desc(runDesigns.runId))
+        .orderBy(desc(runs.attempt), desc(runDesigns.runId))
         .limit(1)
         .get();
-      return row === undefined ? undefined : toDesign(row.design);
+      const design = row === undefined ? undefined : toDesign(row.design);
+      return row === undefined || design === undefined
+        ? undefined
+        : { ...design, attempt: row.attempt };
     },
 
     listByWorkItem(workItemId) {

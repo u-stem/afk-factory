@@ -398,7 +398,10 @@ describe("createListRuns and the requirements", () => {
         // 流れは、作業のフォルダを持つ実行 run-1 のものだけを数える。
         listInFlow: (ownerRunId) =>
           ownerRunId === "run-1"
-            ? Array.from({ length: options.redone ?? 1 }, () => REDO)
+            ? Array.from({ length: options.redone ?? 1 }, () => ({
+                ...REDO,
+                attempt: 2,
+              }))
             : [],
       },
       runDesigns: NO_DESIGNS,
@@ -1278,7 +1281,10 @@ describe("createListRuns and the redo of the design", () => {
         // 流れは、作業のフォルダを持つ実行 run-1 のものだけを数える。
         listInFlow: (ownerRunId) =>
           ownerRunId === "run-1"
-            ? Array.from({ length: options.redone ?? 1 }, () => REDO)
+            ? Array.from({ length: options.redone ?? 1 }, () => ({
+                ...REDO,
+                attempt: 2,
+              }))
             : [],
       },
       fixRereviews: { listByWorkItem: () => new Map() },
@@ -1373,11 +1379,12 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     approvedDigest: null,
     createdAt: LATER,
   };
-  const redo = (createdAt: Date) => ({
+  const redo = (attempt: number) => ({
     runId: "run-x",
     previousRunId: "run-1",
     note: "Keep the API",
-    createdAt,
+    createdAt: AT,
+    attempt,
   });
 
   function listed(
@@ -1385,7 +1392,10 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       run?: Run;
       requirements?: RunRequirements | null;
       requirementsRedone?: number;
-      designRedoneAt?: readonly Date[];
+      // 要件を書いた実行の回。省くと、設計のやり直しの実行より前の回。
+      requirementsAttempt?: number;
+      // 設計のやり直しで足した実行の回。
+      designRedoAttempts?: readonly number[];
     } = {},
   ) {
     const requirements =
@@ -1407,13 +1417,15 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       runRequirements: {
         ...NO_REQUIREMENTS,
         findLatestOfFlow: (owner) =>
-          owner === "run-1" ? (requirements ?? undefined) : undefined,
+          owner === "run-1" && requirements !== null
+            ? { ...requirements, attempt: options.requirementsAttempt ?? 1 }
+            : undefined,
       },
       requirementsRedos: {
         listByWorkItem: () => new Map(),
         listInFlow: () =>
           Array.from({ length: options.requirementsRedone ?? 0 }, () =>
-            redo(AT),
+            redo(2),
           ),
       },
       runDesigns: {
@@ -1423,7 +1435,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
       },
       designRedos: {
         listByWorkItem: () => new Map(),
-        listInFlow: () => (options.designRedoneAt ?? []).map(redo),
+        listInFlow: () => (options.designRedoAttempts ?? []).map(redo),
       },
       fixRereviews: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
@@ -1497,15 +1509,15 @@ describe("createListRuns and the redo of the requirements at the gate of the des
     // 要件は、設計のやり直しの後で書き直された。
     expect(
       listed({
-        requirements: { ...REQUIREMENTS, createdAt: LATER },
-        designRedoneAt: [AT, AT],
+        requirementsAttempt: 4,
+        designRedoAttempts: [2, 3],
       })?.map((run) => run.designRedoable),
     ).toEqual([true, false]);
   });
 
   test("counts the redos of the design asked for the newest requirements", () => {
     expect(
-      listed({ designRedoneAt: [AT, AT] })?.map((run) => run.designRedoable),
+      listed({ designRedoAttempts: [2, 3] })?.map((run) => run.designRedoable),
     ).toEqual([false, false]);
   });
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { eq, sql } from "drizzle-orm";
 
+import { findCurrentDesignOfFlow } from "@/server/application/gate-document-records";
 import type { NewGateRedoRun } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import {
@@ -14,6 +15,7 @@ import {
   runs as runsTable,
 } from "@/server/infrastructure/db/schema";
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
+import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
 import { createSqliteRunRequirementsRepository } from "@/server/infrastructure/db/sqlite-run-requirements-repository";
 import { createSqliteWorkItemRepository } from "@/server/infrastructure/db/sqlite-work-item-repository";
@@ -367,6 +369,41 @@ describe("createSqliteRequirementsRedoRepository", () => {
     ).toEqual(["first", "second"]);
   });
 
+  test("lists the redos in the order of the runs even when the clock stepped back", () => {
+    redo("first");
+    createSqliteRunRepository(db).add({
+      extensionRepository: null,
+      extensionSha: null,
+      id: "run-3",
+      workItemId: "item-1",
+      attempt: 3,
+      repository: "acme/web",
+      branch: "feature/afk-1",
+      startedAt: REDONE_AT,
+    });
+    db.update(runsTable)
+      .set({ continuesRunId: "run-1" })
+      .where(eq(runsTable.id, "run-3"))
+      .run();
+    db.insert(requirementsRedos)
+      .values({
+        runId: "run-3",
+        previousRunId: "run-2",
+        note: "second",
+        createdAt: new Date(REDONE_AT.getTime() - 60_000),
+      })
+      .run();
+
+    expect(
+      createSqliteRequirementsRedoRepository(db)
+        .listInFlow("run-1")
+        .map((item) => [item.note, item.attempt]),
+    ).toEqual([
+      ["first", 2],
+      ["second", 3],
+    ]);
+  });
+
   test("lists nothing for a flow without redos", () => {
     redo();
 
@@ -426,6 +463,28 @@ describe("findLatestOfFlow", () => {
     ).toBe("Second");
   });
 
+  test("finds the document of the later run even when the clock stepped back", () => {
+    requirements("run-1", "First", new Date("2026-12-01T05:00:00.000Z"));
+    redo();
+    requirements("run-2", "Second", new Date("2026-12-01T03:00:00.000Z"));
+
+    expect(
+      createSqliteRunRequirementsRepository(db).findLatestOfFlow("run-1")
+        ?.summary,
+    ).toBe("Second");
+  });
+
+  test("tells the attempt of the run that wrote the document", () => {
+    requirements("run-1", "First", PAUSED_AT);
+    redo();
+    requirements("run-2", "Second", new Date("2026-12-01T03:00:00.000Z"));
+
+    expect(
+      createSqliteRunRequirementsRepository(db).findLatestOfFlow("run-1")
+        ?.attempt,
+    ).toBe(2);
+  });
+
   test("finds nothing for a flow without requirements", () => {
     expect(
       createSqliteRunRequirementsRepository(db).findLatestOfFlow("run-1"),
@@ -456,5 +515,60 @@ describe("findLatestOfFlow", () => {
     } finally {
       error.mockRestore();
     }
+  });
+});
+
+describe("the current design of the flow when the clock stepped back", () => {
+  // 要件と設計を run-1 が書き、設計の門で要件をやり直した。やり直しの実行 run-2 が、時計の戻った後に、要件を書く。
+  test("is none while the run that redid the requirements has not written the design, whatever the times say", () => {
+    createSqliteRunRequirementsRepository(db).record({
+      runId: "run-1",
+      summary: "First",
+      acceptanceCriteria: ["A"],
+      outOfScope: [],
+      openQuestions: [],
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: new Date("2026-12-01T05:00:00.000Z"),
+    });
+    createSqliteRunDesignRepository(db).record({
+      runId: "run-1",
+      summary: "Design",
+      approach: "Approach",
+      files: [],
+      openQuestions: [],
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: new Date("2026-12-01T05:30:00.000Z"),
+    });
+    db.update(runRequirements)
+      .set({ approvedAt: PAUSED_AT, approvedDigest: "d".repeat(64) })
+      .where(eq(runRequirements.runId, "run-1"))
+      .run();
+    db.update(runsTable)
+      .set({ pauseReason: "design_review" })
+      .where(eq(runsTable.id, "run-1"))
+      .run();
+    redo("keep the API", "design_review");
+    createSqliteRunRequirementsRepository(db).record({
+      runId: "run-2",
+      summary: "Second",
+      acceptanceCriteria: ["A"],
+      outOfScope: [],
+      openQuestions: [],
+      costUsd: 0,
+      activeMs: 0,
+      createdAt: new Date("2026-12-01T03:00:00.000Z"),
+    });
+
+    expect(
+      findCurrentDesignOfFlow(
+        {
+          runRequirements: createSqliteRunRequirementsRepository(db),
+          runDesigns: createSqliteRunDesignRepository(db),
+        },
+        "run-1",
+      ),
+    ).toBeUndefined();
   });
 });

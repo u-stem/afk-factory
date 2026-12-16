@@ -139,19 +139,20 @@ const ITEM: WorkItem = {
   effectiveProductId: null,
 };
 
-// やり直しを頼んだ時刻を持つ、やり直しの並び。
+// やり直しの新しい実行の回を持つ、やり直しの並び。
 function redosAt(options: {
   readonly redone?: number;
-  readonly designRedoneAt?: readonly Date[];
+  readonly designRedoAttempts?: readonly number[];
 }) {
-  const times =
-    options.designRedoneAt ??
-    Array.from({ length: options.redone ?? 0 }, () => AT);
-  return times.map((createdAt, index) => ({
+  const attempts =
+    options.designRedoAttempts ??
+    Array.from({ length: options.redone ?? 0 }, () => 2);
+  return attempts.map((attempt, index) => ({
     runId: `redo-${index}`,
     previousRunId: "run-0",
     note: "keep",
-    createdAt,
+    createdAt: AT,
+    attempt,
   }));
 }
 
@@ -164,9 +165,9 @@ function setUpFor(
     readonly status?: WorkItemStatus | null;
     readonly recorded?: Recorded | null;
     readonly redone?: number;
-    // 今の要件を記録した時刻(設計のやり直しの数え始め)と、設計のやり直しを頼んだ時刻。
-    readonly requirementsAt?: Date;
-    readonly designRedoneAt?: readonly Date[];
+    // 今の要件を書いた実行の回(設計のやり直しの数え始め)と、設計のやり直しで足した実行の回。
+    readonly requirementsAttempt?: number;
+    readonly designRedoAttempts?: readonly number[];
     readonly settings?: Partial<FactorySettings>;
     readonly worktree?: boolean;
     readonly written?: boolean;
@@ -202,7 +203,7 @@ function setUpFor(
           : undefined,
       findLatestOfFlow: () =>
         document === "design" && state.recorded !== null
-          ? asDesign(state.recorded)
+          ? { ...asDesign(state.recorded), attempt: 1 }
           : undefined,
     },
     runRequirements: {
@@ -213,14 +214,14 @@ function setUpFor(
       findLatestOfFlow: () => {
         if (document === "requirements") {
           return state.recorded !== null
-            ? asRequirements(state.recorded)
+            ? { ...asRequirements(state.recorded), attempt: 1 }
             : undefined;
         }
-        return options.requirementsAt === undefined
+        return options.requirementsAttempt === undefined
           ? undefined
           : {
               ...asRequirements({ ...RECORDED, approvedAt: AT }),
-              createdAt: options.requirementsAt,
+              attempt: options.requirementsAttempt,
             };
       },
     },
@@ -383,6 +384,21 @@ describe.each(GATE_DOCUMENT_NAMES)(
 
       expect(
         await redo("item-1", "run-1", { digest: DIGEST, note: " " }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "note", code: "required" }],
+      });
+    });
+
+    test("refuses a note of invisible characters only", async () => {
+      const { redo } = setUp();
+
+      expect(
+        await redo("item-1", "run-1", {
+          digest: DIGEST,
+          note: "\u200B\u202E \u{E0041}",
+        }),
       ).toEqual({
         ok: false,
         reason: "invalid",
@@ -755,27 +771,22 @@ describe("createRedoGateDocument of the design after the requirements were redon
     ...waitingOf("design"),
     pattern: "requirements_design_first",
   };
-  const BEFORE = new Date("2026-12-06T09:05:00.000Z");
 
   test("does not count the redos asked for the earlier requirements", async () => {
     const { redo } = setUpFor("design", {
       run: AT_DESIGN_GATE,
-      requirementsAt: NOW,
-      designRedoneAt: Array.from(
-        { length: GATE_REDO_LIMITS.limit },
-        () => BEFORE,
-      ),
+      requirementsAttempt: 5,
+      designRedoAttempts: [3, 4],
     });
 
     expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
   });
 
   test("lets the design be redone after the requirements were rewritten twice, whatever the earlier versions used", async () => {
-    const OLDER = new Date("2026-12-06T08:00:00.000Z");
     const { redo } = setUpFor("design", {
       run: AT_DESIGN_GATE,
-      requirementsAt: NOW,
-      designRedoneAt: [OLDER, OLDER, BEFORE, BEFORE],
+      requirementsAttempt: 6,
+      designRedoAttempts: [1, 2, 4, 5],
     });
 
     expect(await redo("item-1", "run-1", INPUT)).toEqual({ ok: true });
@@ -792,11 +803,8 @@ describe("createRedoGateDocument of the design after the requirements were redon
     function setUp() {
       return setUpFor("design", {
         run: AT_DESIGN_GATE,
-        requirementsAt: BEFORE,
-        designRedoneAt: Array.from(
-          { length: GATE_REDO_LIMITS.limit },
-          () => NOW,
-        ),
+        requirementsAttempt: 3,
+        designRedoAttempts: [4, 5],
       });
     }
   });
