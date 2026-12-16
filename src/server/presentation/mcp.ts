@@ -273,7 +273,8 @@ function toRunResult(run: ListedRun) {
     // 起動が使った claude の版。ファクトリーが読み、版の形を確かめた値で、エージェントの文ではない。
     claudeCodeVersions: run.claudeCodeVersions,
     // 動いたモデルの完全な名前。ファクトリーが読み、名前の形を確かめた値で、エージェントの文ではない。
-    models: run.models,
+    // DB の値は、受けるときに確かめているので、通常は変わらない。形が合わない名前は、結果を失敗にせず、並びから外す(`checkedModelNames` と同じ考え方)。
+    models: run.models.filter((name) => AGENT_NAME_PATTERN.test(name)),
     modelMismatch: run.modelMismatch,
     closeReason: run.closeReason,
     prClosed: run.prClosed,
