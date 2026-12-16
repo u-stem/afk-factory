@@ -136,6 +136,41 @@ describe("renderDetail", () => {
     ]);
   });
 
+  test("names the models that ran, after the version of Claude Code", () => {
+    const runs = [
+      run({
+        claudeCodeVersions: ["2.1.348"],
+        models: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+      }),
+    ];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · Claude Code 2.1.348 · モデル claude-sonnet-5-5、claude-haiku-5-5",
+    ]);
+  });
+
+  test("marks the models of a run that ran on another model than asked", () => {
+    const runs = [run({ models: ["claude-sonnet-5-5"], modelMismatch: true })];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23 · モデル claude-sonnet-5-5（指定と違うモデル）",
+    ]);
+  });
+
+  test("marks nothing when the run has a mismatch but no model is known", () => {
+    const runs = [run({ models: [], modelMismatch: true })];
+
+    const lines = show(detail(), runs, [], PLAIN);
+
+    expect(lines.filter((line) => line.includes("回目"))).toEqual([
+      "  1 回目  成功  実装 · 12月4日 9:10 · 30 分 · $1.23",
+    ]);
+  });
+
   test("shows a succeeded run that made no commits as ending at the implementing phase", () => {
     const runs = [run({ result: "succeeded", phase: "implementing" })];
 

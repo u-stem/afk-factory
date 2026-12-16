@@ -56,7 +56,7 @@ const REASONS = {
   audit_proposals:
     "The proposals come from the audit of merged pull requests, a setting that no MCP entry shows or changes, and their titles are text that an audit agent wrote. An MCP entry that returned them would show that setting and pass the text to another agent.",
   settings_history:
-    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, and the limits of money and time. An MCP entry that returned it would show those settings.",
+    "The history of the settings holds the values of settings that no MCP entry shows or changes, such as the posting of reviews, the draft mode, the fix of findings, the review before a pull request, the audit of merged pull requests, the model and effort of the agent, and the limits of money and time. An MCP entry that returned it would show those settings.",
 } as const;
 
 type Reason = keyof typeof REASONS;

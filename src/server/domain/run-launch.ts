@@ -1,3 +1,4 @@
+import { isAgentModelAlias, isModelOfAlias } from "@/server/domain/agent-model";
 import type { LaunchLabel } from "@/server/domain/work-log";
 
 /**
@@ -15,7 +16,30 @@ export type RunLaunch = {
   readonly initializedAt: Date;
   /** 起動の鍵。この起動のモデルの呼び出しの記録(`run_api_calls.launch_key`)と結ぶ。null の意味は、`docs/development/database.md` の `run_launches` にある。 */
   readonly telemetryKey: string | null;
+  /**
+   * ファクトリーが頼んだモデルの別名(`--model`)。頼まなかった起動は null。
+   * ファクトリー自身の値で、claude が答えたものではない。別名の一覧(`AGENT_MODEL_ALIASES`)が後で変わっても読めるよう、型は文字列にする。
+   */
+  readonly requestedModel: string | null;
+  /** ファクトリーが頼んだ effort(`--effort`)。頼まなかった起動は null。型を文字列にする理由は `requestedModel` と同じ。 */
+  readonly requestedEffort: string | null;
+  /** `system/init` の `model`。知らされていないか、名前の形でなかったときは null。別名を渡した起動は、完全な名前になる。 */
+  readonly model: string | null;
+  /**
+   * この起動が実際に呼んだモデルの完全な名前。起動が終わったときに、`result` の `modelUsage` から読んで書く。
+   * `result` を受ける前に終わった起動と、`modelUsage` から読めなかった起動(古い claude)は null で、分からないことを表す。
+   */
+  readonly usedModels: readonly string[] | null;
 };
+
+/**
+ * 1つの起動の `used_models` と、1つの実行の `models` が持つ、モデルの名前の数の上限。
+ *
+ * 名前を出すのは Claude Code で、多くの名前は想定していない。
+ * 上限は、壊れた結果や悪意ある結果が、行と出力を膨らませないためだけの歯止めである。
+ * 超えた分は、黙って捨てる。
+ */
+export const MAX_MODEL_NAMES = 16;
 
 /**
  * claude の版として受ける形。
@@ -54,4 +78,56 @@ export function claudeCodeVersionsOf(
   return distinctClaudeCodeVersions(
     launches.map(({ claudeCodeVersion }) => claudeCodeVersion),
   );
+}
+
+/**
+ * 頼んだモデルと、実際に呼んだモデルが食い違ったかを答える。
+ *
+ * 食い違いは、頼んだ別名の系統(`isModelOfAlias`)のモデルを、呼んだモデルのどれもが含まないことである。
+ * 1つでも系統に入れば食い違いではない。claude が、補助の呼び出しに別のモデルを使うことがあるため。
+ * 確かめたとおり、存在しない名前を渡しても失敗せず、既定のモデルで動く。別名は閉じた一覧から選ぶが、一覧に載せた名前の系統が、claude の既定のモデルと違うことは起こりうる。
+ *
+ * @param launch 起動の記録のうち、頼んだモデルと、呼んだモデル。
+ * @returns 食い違えば true、合っていれば false。モデルを頼んでいないとき、呼んだモデルが分からないとき(null か空)、頼んだ別名が今の一覧にないときは、分からないので null。
+ */
+export function modelMismatchOf(
+  launch: Pick<RunLaunch, "requestedModel" | "usedModels">,
+): boolean | null {
+  const { requestedModel, usedModels } = launch;
+  if (!isAgentModelAlias(requestedModel)) return null;
+  if (usedModels === null || usedModels.length === 0) return null;
+  return !usedModels.some((name) => isModelOfAlias(name, requestedModel));
+}
+
+/**
+ * 実行の起動が動いたモデルを、重ねずに返す。
+ *
+ * 起動ごとに、呼んだモデル(`usedModels`)が分かればそれを、分からなければ `system/init` のモデル(`model`)を使う。
+ *
+ * @param launches 起動した順の記録。
+ * @returns 最初に動いた順のモデルの完全な名前。知らない起動は含めない。`MAX_MODEL_NAMES` を超えた分は捨てる。
+ */
+export function modelsOfLaunches(
+  launches: readonly RunLaunch[],
+): readonly string[] {
+  // 重ね方は、版と同じである(最初に出た順で、知らないものは含めない)。
+  const names: (string | null)[] = [];
+  for (const launch of launches) {
+    if (launch.usedModels !== null && launch.usedModels.length > 0) {
+      names.push(...launch.usedModels);
+    } else {
+      names.push(launch.model);
+    }
+  }
+  return distinctClaudeCodeVersions(names).slice(0, MAX_MODEL_NAMES);
+}
+
+/**
+ * 実行の起動に、食い違いが1つでもあるかを答える。
+ *
+ * @param launches 起動した順の記録。
+ * @returns 食い違いが分かっている起動が1つでもあれば true。分からない起動は数えない。
+ */
+export function hasModelMismatch(launches: readonly RunLaunch[]): boolean {
+  return launches.some((launch) => modelMismatchOf(launch) === true);
 }

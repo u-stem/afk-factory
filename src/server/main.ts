@@ -1204,6 +1204,7 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   status: factoryStatus,
   runs: runRepository,
   workItems: repository,
+  settings: settingsRepository,
   clock: systemClock,
   agent: agentRunner,
   extensions: extensionStore,

@@ -19,6 +19,10 @@ function launch(overrides: Partial<RunLaunch> = {}): RunLaunch {
     claudeCodeVersion: "2.1.348",
     initializedAt: new Date("2026-12-01T01:00:00.000Z"),
     telemetryKey: "launch-a",
+    requestedModel: null,
+    requestedEffort: null,
+    model: null,
+    usedModels: null,
     ...overrides,
   };
 }
@@ -146,6 +150,90 @@ describe("listByWorkItem", () => {
         ["run-2", [second]],
       ]),
     );
+  });
+
+  test("returns the ids that tell the rows apart when a launch is added", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+
+    const ids = [repository.add(launch()), repository.add(launch())];
+
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  test("reads back the model that was asked for and the one that init reported", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    const added = launch({
+      requestedModel: "haiku",
+      requestedEffort: "low",
+      model: "claude-haiku-5-5",
+    });
+    repository.add(added);
+
+    expect(launchesOf(repository, "run-1")).toEqual([added]);
+  });
+
+  test("reads back the models of a row that was added with them", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    const added = launch({ usedModels: ["claude-haiku-5-5"] });
+    repository.add(added);
+
+    expect(launchesOf(repository, "run-1")).toEqual([added]);
+  });
+
+  test("writes the models that were called into the row that was added", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    const id = repository.add(launch());
+    repository.recordUsedModels(id, ["claude-sonnet-5-5", "claude-haiku-5-5"]);
+
+    expect(launchesOf(repository, "run-1")[0]?.usedModels).toEqual([
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+    ]);
+  });
+
+  test("writes the models into that row only", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    const id = repository.add(launch());
+    repository.add(launch());
+    repository.recordUsedModels(id, ["claude-haiku-5-5"]);
+
+    expect(
+      launchesOf(repository, "run-1").map((row) => row.usedModels),
+    ).toEqual([["claude-haiku-5-5"], null]);
+  });
+
+  test("reads the models as unknown when the stored text is not a list of names", () => {
+    db.insert(runLaunches)
+      .values({
+        runId: "run-1",
+        label: "implementing",
+        claudeCodeVersion: null,
+        initializedAt: CREATED_AT,
+        telemetryKey: null,
+        usedModels: '{"not":"a list"}',
+      })
+      .run();
+
+    expect(
+      launchesOf(createSqliteRunLaunchRepository(db), "run-1")[0]?.usedModels,
+    ).toBeNull();
+  });
+
+  test("reads the models as unknown when the stored text is not JSON", () => {
+    db.insert(runLaunches)
+      .values({
+        runId: "run-1",
+        label: "implementing",
+        claudeCodeVersion: null,
+        initializedAt: CREATED_AT,
+        telemetryKey: null,
+        usedModels: "claude-haiku-5-5",
+      })
+      .run();
+
+    expect(
+      launchesOf(createSqliteRunLaunchRepository(db), "run-1")[0]?.usedModels,
+    ).toBeNull();
   });
 
   test("leaves out the runs of other work items", () => {

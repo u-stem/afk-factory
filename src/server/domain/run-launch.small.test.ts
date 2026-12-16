@@ -4,6 +4,11 @@ import {
   CLAUDE_CODE_VERSION_PATTERN,
   claudeCodeVersionsOf,
   distinctClaudeCodeVersions,
+  hasModelMismatch,
+  MAX_MODEL_NAMES,
+  modelMismatchOf,
+  modelsOfLaunches,
+  type RunLaunch,
 } from "@/server/domain/run-launch";
 
 const AT = new Date("2026-12-16T00:00:00.000Z");
@@ -15,6 +20,10 @@ function launch(claudeCodeVersion: string | null) {
     claudeCodeVersion,
     initializedAt: AT,
     telemetryKey: null,
+    requestedModel: null,
+    requestedEffort: null,
+    model: null,
+    usedModels: null,
   } as const;
 }
 
@@ -77,4 +86,135 @@ describe("CLAUDE_CODE_VERSION_PATTERN", () => {
       expect(CLAUDE_CODE_VERSION_PATTERN.test(version)).toBe(false);
     },
   );
+});
+
+describe("modelMismatchOf", () => {
+  test("is false when the model that ran is of the requested family", () => {
+    expect(
+      modelMismatchOf({
+        requestedModel: "haiku",
+        usedModels: ["claude-haiku-5-5"],
+      }),
+    ).toBe(false);
+  });
+
+  test("is true when none of the models that ran is of the requested family", () => {
+    expect(
+      modelMismatchOf({
+        requestedModel: "haiku",
+        usedModels: ["claude-sonnet-5-5"],
+      }),
+    ).toBe(true);
+  });
+
+  test("is false when one of several models is of the requested family", () => {
+    expect(
+      modelMismatchOf({
+        requestedModel: "opus",
+        usedModels: ["claude-haiku-5-5", "claude-opus-5-5"],
+      }),
+    ).toBe(false);
+  });
+
+  test("is unknown when no model was requested", () => {
+    expect(
+      modelMismatchOf({
+        requestedModel: null,
+        usedModels: ["claude-sonnet-5-5"],
+      }),
+    ).toBeNull();
+  });
+
+  test("is unknown when the models that ran are not known", () => {
+    expect(
+      modelMismatchOf({ requestedModel: "haiku", usedModels: null }),
+    ).toBeNull();
+  });
+
+  test("is unknown when the list of the models that ran is empty", () => {
+    expect(
+      modelMismatchOf({ requestedModel: "haiku", usedModels: [] }),
+    ).toBeNull();
+  });
+
+  test("is unknown when the requested alias is not in the list any more", () => {
+    expect(
+      modelMismatchOf({
+        requestedModel: "retired",
+        usedModels: ["claude-sonnet-5-5"],
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("modelsOfLaunches", () => {
+  function withModels(
+    model: string | null,
+    usedModels: readonly string[] | null,
+  ): RunLaunch {
+    return { ...launch(null), model, usedModels };
+  }
+
+  test("returns the models that were called, in the order the launches ran", () => {
+    expect(
+      modelsOfLaunches([
+        withModels("claude-sonnet-5-5", ["claude-sonnet-5-5"]),
+        withModels("claude-haiku-5-5", ["claude-haiku-5-5"]),
+      ]),
+    ).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
+  });
+
+  test("falls back to the model of system/init when the models called are not known", () => {
+    expect(modelsOfLaunches([withModels("claude-sonnet-5-5", null)])).toEqual([
+      "claude-sonnet-5-5",
+    ]);
+  });
+
+  test("falls back to the model of system/init when the list of the models called is empty", () => {
+    expect(modelsOfLaunches([withModels("claude-sonnet-5-5", [])])).toEqual([
+      "claude-sonnet-5-5",
+    ]);
+  });
+
+  test("returns a model once and leaves out a launch that knows none", () => {
+    expect(
+      modelsOfLaunches([
+        withModels("claude-sonnet-5-5", ["claude-sonnet-5-5"]),
+        withModels(null, null),
+        withModels("claude-sonnet-5-5", null),
+      ]),
+    ).toEqual(["claude-sonnet-5-5"]);
+  });
+
+  test("keeps at most the limit of names for a run", () => {
+    const launches = Array.from({ length: MAX_MODEL_NAMES + 10 }, (_, index) =>
+      withModels(`claude-model-${index}`, null),
+    );
+
+    expect(modelsOfLaunches(launches)).toHaveLength(MAX_MODEL_NAMES);
+  });
+
+  test("returns nothing for a run without launches", () => {
+    expect(modelsOfLaunches([])).toEqual([]);
+  });
+});
+
+describe("hasModelMismatch", () => {
+  test("is true when a launch is known to have run on another family", () => {
+    expect(
+      hasModelMismatch([
+        {
+          ...launch(null),
+          requestedModel: "haiku",
+          usedModels: ["claude-sonnet-5-5"],
+        },
+      ]),
+    ).toBe(true);
+  });
+
+  test("is false when the mismatch of the only launch is not known", () => {
+    expect(
+      hasModelMismatch([{ ...launch(null), requestedModel: "haiku" }]),
+    ).toBe(false);
+  });
 });

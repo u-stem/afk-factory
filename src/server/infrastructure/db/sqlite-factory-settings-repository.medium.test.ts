@@ -46,6 +46,14 @@ const ALL_CHANGED: FactorySettings = {
   weeklyUsageThresholdPercent: 70,
   reviewBacklogLimit: 5,
   issueLabelPrefix: "blog",
+  agentModel: "opus",
+  agentEffort: "high",
+  readModel: "sonnet",
+  readEffort: "low",
+  answerModel: "haiku",
+  answerEffort: "medium",
+  readinessModel: "fable",
+  readinessEffort: "max",
 };
 
 function history() {
@@ -180,6 +188,51 @@ describe("createSqliteFactorySettingsRepository", () => {
     );
   });
 
+  test("reads the model and the effort as not set for a row saved without them", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 0, 60, 10, 80, 3)`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    const { agentModel, agentEffort, readModel, readinessEffort } =
+      repository.get();
+
+    expect([agentModel, agentEffort, readModel, readinessEffort]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  test("throws for a row with a model outside the list", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, agent_model) VALUES (1, 0, 60, 10, 80, 3, 'gpt')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: agentModel invalid_value",
+    );
+  });
+
+  test("throws for a row with an override and no base", () => {
+    db.run(
+      sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit, read_effort) VALUES (1, 0, 60, 10, 80, 3, 'low')`,
+    );
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: systemClock,
+    });
+
+    expect(() => repository.get()).toThrow(
+      "Invalid factory settings row: readEffort invalid_value",
+    );
+  });
+
   test("throws for a row with a value out of range", () => {
     db.run(
       sql`INSERT INTO factory_settings (id, auto_run, time_limit_minutes, budget_usd, usage_threshold_percent, review_backlog_limit) VALUES (1, 0, 1, 10, 80, 3)`,
@@ -224,6 +277,29 @@ describe("the history of the settings", () => {
         key: "timeLimitMinutes",
         before: 60,
         after: 30,
+        changedAt: NOW,
+        actor: "human",
+        entry: "api",
+      },
+    ]);
+  });
+
+  test("records the model that is chosen, with no value before", () => {
+    const repository = createSqliteFactorySettingsRepository(db, {
+      clock: CLOCK,
+    });
+
+    repository.update({ agentModel: "opus" }, "api");
+
+    expect(history()).toEqual([
+      {
+        id: 1,
+        scope: "factory",
+        targetId: null,
+        targetLabel: null,
+        key: "agentModel",
+        before: null,
+        after: "opus",
         changedAt: NOW,
         actor: "human",
         entry: "api",

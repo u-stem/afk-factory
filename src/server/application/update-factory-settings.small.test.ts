@@ -74,6 +74,32 @@ describe("createUpdateFactorySettings", () => {
     });
   });
 
+  test("rejects an override of the model while the saved base is not set", () => {
+    const { update } = setUp();
+
+    expect(update({ readModel: "haiku" })).toEqual({
+      ok: false,
+      errors: [{ field: "readModel", code: "invalid_value" }],
+    });
+  });
+
+  test("accepts an override of the model after the saved base is set", () => {
+    const { update, saved } = setUp(false, { agentModel: "opus" });
+
+    update({ readModel: "haiku" });
+
+    expect(saved).toEqual([{ readModel: "haiku" }]);
+  });
+
+  test("rejects clearing the saved base while an override is saved", () => {
+    const { update } = setUp(false, { agentEffort: "high", readEffort: "low" });
+
+    expect(update({ agentEffort: null })).toEqual({
+      ok: false,
+      errors: [{ field: "agentEffort", code: "invalid_value" }],
+    });
+  });
+
   test("returns the reasons for invalid changes", () => {
     const { update } = setUp();
 

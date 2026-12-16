@@ -152,6 +152,8 @@ function request(overrides: Partial<AgentRequest> = {}): AgentRequest {
     prompt: "Implement #12",
     extensionDir: "/run/ext",
     expected: EXPECTED,
+    model: null,
+    effort: null,
     budgetUsd: 2.5,
     timeoutMs: TIMEOUT_MS,
     resumeSessionId: null,
@@ -340,6 +342,57 @@ describe("createClaudeRunner", () => {
     );
 
     expect(seen).toEqual([null]);
+  });
+
+  test("reports the model of the init event with the session", async () => {
+    const seen: (string | null)[] = [];
+    const command = fakeClaude(
+      lines({ ...INIT, model: "claude-haiku-5-5" }, SUCCESS),
+    );
+
+    await runner(command).run(
+      request({ onInit: ({ model }) => seen.push(model) }),
+    );
+
+    expect(seen).toEqual(["claude-haiku-5-5"]);
+  });
+
+  test("reports no model when the init event does not carry one", async () => {
+    const seen: (string | null)[] = [];
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(
+      request({ onInit: ({ model }) => seen.push(model) }),
+    );
+
+    expect(seen).toEqual([null]);
+  });
+
+  test("returns the models that the launch called, read from modelUsage", async () => {
+    const command = fakeClaude(
+      lines(INIT, {
+        ...SUCCESS,
+        modelUsage: {
+          "claude-sonnet-5-5": { costUSD: 0.1 },
+          "claude-haiku-5-5": {
+            costUSD: 0.01,
+            canonicalModel: "claude-haiku-5-5",
+          },
+        },
+      }),
+    );
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({ usedModels: ["claude-haiku-5-5"] });
+  });
+
+  test("returns unknown models when modelUsage is missing", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({ usedModels: null });
   });
 
   test("lets the error of the callback out of the run", async () => {
@@ -1008,6 +1061,64 @@ describe("createClaudeRunner", () => {
       "--",
       "Implement #12",
     ]);
+  });
+
+  describe("with a model and an effort", () => {
+    test("passes --model right after the budget", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ model: "haiku" }));
+
+      expect(writtenArgs().slice(-6)).toEqual([
+        "--max-budget-usd",
+        "2.5",
+        "--model",
+        "haiku",
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("passes --effort right after the budget", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(request({ effort: "xhigh" }));
+
+      expect(writtenArgs().slice(-6)).toEqual([
+        "--max-budget-usd",
+        "2.5",
+        "--effort",
+        "xhigh",
+        "--",
+        "Implement #12",
+      ]);
+    });
+
+    test("passes both before --resume and --json-schema", async () => {
+      const command = fakeClaude(lines(INIT, SUCCESS));
+
+      await runner(command).run(
+        request({
+          model: "opus",
+          effort: "low",
+          resumeSessionId: "session-0",
+          jsonSchema: "{}",
+        }),
+      );
+
+      expect(writtenArgs().slice(-12, -2)).toEqual([
+        "--max-budget-usd",
+        "2.5",
+        "--model",
+        "opus",
+        "--effort",
+        "low",
+        "--resume",
+        "session-0",
+        "--json-schema",
+        "{}",
+      ]);
+    });
   });
 
   test("leaves out --resume and --json-schema when not given", async () => {

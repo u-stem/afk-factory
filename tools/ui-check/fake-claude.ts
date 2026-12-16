@@ -80,6 +80,8 @@ const VALUE_FLAGS = new Set([
   "--resume",
   "--json-schema",
   "--agents",
+  "--model",
+  "--effort",
 ]);
 
 const BOOLEAN_FLAGS = new Set([
@@ -122,6 +124,8 @@ type PrintCall = {
   readonly agents: readonly string[];
   readonly resume: string | null;
   readonly jsonSchema: string | null;
+  /** `--model` で渡されたモデル。渡されなければ null。 */
+  readonly model: string | null;
   readonly prompt: string;
 };
 
@@ -180,6 +184,7 @@ export function parseClaudeArgs(args: readonly string[]): ClaudeCall {
     agents: agentNames(values.get("--agents"), args),
     resume: values.get("--resume") ?? null,
     jsonSchema: values.get("--json-schema") ?? null,
+    model: values.get("--model") ?? null,
     prompt,
   };
 }
@@ -203,6 +208,35 @@ type Found = {
 
 /** 偽の claude が名乗る版。修正依頼の実行以外の起動が使う。 */
 export const FAKE_CLAUDE_VERSION = "2.1.348";
+
+/**
+ * 別名から完全な名前を引く表。本物の claude も、別名を完全な名前にして `system/init` に出す。
+ * 表にない値(完全な名前や、打ち間違い)は、渡されたまま映す。本物も、存在しない名前をそのまま映す。
+ */
+const FAKE_MODEL_NAMES: Readonly<Record<string, string>> = {
+  fable: "claude-fable-5-5",
+  opus: "claude-opus-5-5",
+  sonnet: "claude-sonnet-5-5",
+  haiku: "claude-haiku-5-5",
+};
+
+/** モデルを渡されなかった、最初の起動が使うモデル。 */
+export const FAKE_DEFAULT_MODEL = "claude-sonnet-5-5";
+
+/**
+ * モデルの完全な名前を決める。
+ *
+ * @param passed `--model` で渡された値。渡されなければ null。
+ * @param previous 続けるセッションが前の起動で使ったモデル。新しいセッションなら undefined。
+ * @returns 渡されたものを引いた名前。渡されなければ前の起動のモデルのまま(本物と同じ)で、それもなければ既定のモデル。
+ */
+export function modelNameOf(
+  passed: string | null,
+  previous: string | undefined,
+): string {
+  if (passed !== null) return FAKE_MODEL_NAMES[passed] ?? passed;
+  return previous ?? FAKE_DEFAULT_MODEL;
+}
 
 /** 修正依頼の実行のセッションが名乗る版。前の回と違う版で、状況のタブの版の変更の添え書きを写すため。 */
 export const FAKE_CLAUDE_REVISION_VERSION = "2.1.349";
@@ -237,19 +271,22 @@ function versionOfSession(
  * @param call 読んだ呼び出し。
  * @param found 拡張のフォルダから見つけたもの。
  * @param claudeCodeVersion 名乗る版。
- * @returns 項目名は、本物の claude(2.1.335)と同じ。
+ * @param model この起動が使う、完全なモデルの名前(`modelNameOf`)。
+ * @returns 項目名は、本物の claude(2.1.348)と同じ。
  */
 export function initEvent(
   sessionId: string,
   call: PrintCall,
   found: Found,
   claudeCodeVersion: string = FAKE_CLAUDE_VERSION,
+  model: string = FAKE_DEFAULT_MODEL,
 ) {
   return {
     type: "system",
     subtype: "init",
     session_id: sessionId,
     claude_code_version: claudeCodeVersion,
+    model,
     permissionMode: call.permissionMode,
     tools: [
       ...call.tools,
@@ -295,9 +332,40 @@ export function rateLimitEvent(nowMs: number) {
 }
 
 /**
+ * `result` の `modelUsage` を作る。
+ *
+ * 本物の claude と同じく、完全な名前をキーにした、セッション全体の使用である。
+ * この起動で呼んだモデルの項目だけが、`canonicalModel` を持つ。前の起動から引き継いだ項目は、持たない。
+ *
+ * @param costs モデルごとの、セッションの合計の金額(米ドル)。使った順。
+ * @param current この起動が呼んだモデル。
+ */
+export function modelUsageOf(
+  costs: Readonly<Record<string, number>>,
+  current: string,
+) {
+  return Object.fromEntries(
+    Object.entries(costs).map(([name, costUSD]) => [
+      name,
+      {
+        inputTokens: 12,
+        outputTokens: 480,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        webSearchRequests: 0,
+        costUSD,
+        contextWindow: 200000,
+        ...(name === current ? { canonicalModel: name } : {}),
+      },
+    ]),
+  );
+}
+
+/**
  * 成功の `result` イベントを作る。
  *
  * @param input `totalCostUsd` はセッションの合計。`structuredOutput` は、`--json-schema` を渡されたときだけ値を持つ。
+ *   `modelUsage` は、`modelUsageOf` が作った値。
  * @returns `structuredOutput` が null なら、`structured_output` の項目を持たない。
  */
 export function resultEvent(input: {
@@ -305,6 +373,7 @@ export function resultEvent(input: {
   readonly totalCostUsd: number;
   readonly text: string;
   readonly structuredOutput: unknown;
+  readonly modelUsage: ReturnType<typeof modelUsageOf>;
 }) {
   return {
     type: "result",
@@ -313,6 +382,7 @@ export function resultEvent(input: {
     session_id: input.sessionId,
     total_cost_usd: input.totalCostUsd,
     result: input.text,
+    modelUsage: input.modelUsage,
     ...(input.structuredOutput === null
       ? {}
       : { structured_output: input.structuredOutput }),
@@ -363,11 +433,15 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
  * `designRedo` は、設計のやり直しのセッションか。設計を頼まれたら、書き直した見本の設計(`redoneDesignOutput`)を返す。
  * `claudeCodeVersion` は、セッションが名乗る版(`versionOfSession`)。続きの呼び出しも、同じ版を名乗る。
+ * `model` は、最後の呼び出しが使ったモデルの完全な名前。`--model` のない続きの呼び出しは、これを引き継ぐ(本物と同じ)。
+ * `modelCosts` は、モデルごとの、セッションの合計の金額。使った順に持つ。
  * `launches` は、セッションを呼び出した回数(今の呼び出しを含む)。モデルを呼んだ記録の見せ方が、題と回数で決まる(`telemetryKindOf`)。
  */
 type Session = {
   readonly launches?: number | undefined;
   readonly claudeCodeVersion?: string | undefined;
+  readonly model?: string | undefined;
+  readonly modelCosts?: Readonly<Record<string, number>> | undefined;
   readonly costUsd: number;
   readonly title: string | null;
   readonly afterFix?: boolean | undefined;
@@ -391,6 +465,8 @@ const sessionSchema = z.object({
   design: z.boolean().optional(),
   designRedo: z.boolean().optional(),
   claudeCodeVersion: z.string().optional(),
+  model: z.string().optional(),
+  modelCosts: z.record(z.string(), z.number()).optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
   replyLocalPath: z.array(z.boolean()).optional(),
 });
@@ -489,7 +565,10 @@ export function isReplyRereviewPrompt(prompt: string): boolean {
  */
 export function nextSession(
   previous: Session | undefined,
-  call: Pick<PrintCall, "resume" | "jsonSchema" | "prompt">,
+  call: Pick<PrintCall, "resume" | "jsonSchema" | "prompt"> & {
+    /** `--model` で渡されたモデル。省くと、渡されなかったものとして扱う。 */
+    readonly model?: string | null;
+  },
 ): Session {
   const cost =
     call.jsonSchema !== null
@@ -505,9 +584,18 @@ export function nextSession(
   const replyLocalPath = revising
     ? revisionEntries(call.prompt).map(asksForLocalPath)
     : previous?.replyLocalPath;
+  // 呼び出しの金額は、この起動が呼んだモデルの分に足す。前の起動のモデルの分は、そのまま残る。
+  const model = modelNameOf(call.model ?? null, previous?.model);
+  const modelCosts = {
+    ...previous?.modelCosts,
+    [model]:
+      Math.round(((previous?.modelCosts?.[model] ?? 0) + cost) * 100) / 100,
+  };
   return {
     launches: (previous?.launches ?? 0) + 1,
     claudeCodeVersion: versionOfSession(previous, call.prompt),
+    model,
+    modelCosts,
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
     title:
       previous?.title ??
@@ -1263,6 +1351,7 @@ async function main(): Promise<void> {
       call,
       await discover(call),
       session.claudeCodeVersion,
+      session.model,
     ),
     written_at: new Date().toISOString(),
   });
@@ -1364,6 +1453,10 @@ async function main(): Promise<void> {
             noChangeConclusion(session.title) ??
             "Done.")),
       structuredOutput: answer.value,
+      modelUsage: modelUsageOf(
+        session.modelCosts ?? {},
+        session.model ?? FAKE_DEFAULT_MODEL,
+      ),
     }),
     written_at: new Date().toISOString(),
   });

@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches.claude_code_version`、`run_launches.telemetry_key`、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches` の `claude_code_version` と `telemetry_key` と `requested_model` と `requested_effort` と `model` と `used_models`、`factory_settings` のモデルと effort の8列(`agent_model` から `readiness_effort` まで)、`run_api_calls` の数と名前の列(`model` から `error_type` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -325,7 +325,7 @@ export const runSessions = sqliteTable(
 
 // 実行が、エージェントを起動した記録。起動が `system/init` まで届くたびに、1行を足す。
 // `system/init` の前に終わった起動は、claude の版を知らないので、行を持たない。実行の外の起動(登録の前の確かめ)も、持たない。
-// 行は足すだけで、書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 行は足した後、`used_models` だけを1回書く。ほかの列は書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runLaunches = sqliteTable(
   "run_launches",
   {
@@ -347,6 +347,15 @@ export const runLaunches = sqliteTable(
     // 起動の鍵。この起動のモデルの呼び出しの記録(`run_api_calls.launch_key`)と結ぶ。NULL の意味は、docs/development/database.md の `run_launches` にある。
     // 外部キーにはしない。`run_launches` の行は、`system/init` の後に足すので、記録の方が先に届くことがある。
     telemetryKey: text("telemetry_key"),
+    // ファクトリーが頼んだモデルの別名と effort(`--model`、`--effort`)。頼まなかった起動は NULL。
+    // 値は domain が決め(`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`)、CHECK を付けない。一覧が後で変わっても、記録を読めるようにするため。
+    requestedModel: text("requested_model"),
+    requestedEffort: text("requested_effort"),
+    // `system/init` の `model`。知らされなかったか、名前の形(`AGENT_NAME_PATTERN`)でなかったときは NULL。
+    model: text("model"),
+    // 起動が実際に呼んだモデルの完全な名前の JSON 配列。`result` を受けたときに、行を足した後で1回だけ書く。
+    // NULL は、分からないこと。`result` を受ける前に終わった起動と、`modelUsage` から読めなかった起動である。
+    usedModels: text("used_models"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。実行ごとの読み出しと、完全に消すときの外部キーの確かめが、表を総なめにしないため。
@@ -1364,6 +1373,17 @@ export const factorySettings = sqliteTable("factory_settings", {
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
+  // 起動に渡すモデルの別名と effort。NULL は、渡さないこと(上書きの列なら、全体の選び方と同じ)。
+  // 値は domain が決め(`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`)、CHECK を付けない。
+  // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
+  agentModel: text("agent_model"),
+  agentEffort: text("agent_effort"),
+  readModel: text("read_model"),
+  readEffort: text("read_effort"),
+  answerModel: text("answer_model"),
+  answerEffort: text("answer_effort"),
+  readinessModel: text("readiness_model"),
+  readinessEffort: text("readiness_effort"),
 });
 
 // 設定の変更の履歴。追記だけで、書き換えも消しもしない。

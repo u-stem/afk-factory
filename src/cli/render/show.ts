@@ -34,6 +34,7 @@ import {
   inputFactRows,
 } from "@/shared/input-request-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
+import { modelsText } from "@/shared/model-text";
 import { postMergeValue } from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
@@ -816,6 +817,10 @@ function runRow(
     ...(run.claudeCodeVersions.length === 0
       ? []
       : [claudeCodeVersionsText(run.claudeCodeVersions)]),
+    // 動いたモデルも、版の隣に出す。頼んだモデルで動いたかを、読む人が確かめられるようにするため。食い違いがあれば、印を添える。
+    ...(run.models.length === 0
+      ? []
+      : [modelsText(run.models, run.modelMismatch)]),
   ].join(" · ");
   // 失敗か一時停止の理由は、その回の行を1つだけで使う。
   // 指摘を渡したかの行と、変更の要約の行と、危険度の行は、あるものを点でつなぐ。この順である。

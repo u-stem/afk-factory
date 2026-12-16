@@ -7,6 +7,7 @@ import {
   parseToolActivity,
   toInitEvent,
   toRateLimit,
+  usedModelsOf,
 } from "@/server/infrastructure/agent/stream-json";
 
 // 実物(claude 2.1.340)と同じ項目名を持つ、最小の行。知らない項目も混ぜ、読み飛ばすことを確かめる。
@@ -171,6 +172,142 @@ describe("the Claude Code version of the init event", () => {
       type: "system",
       subtype: "init",
     });
+  });
+});
+
+describe("the model of the init event", () => {
+  function modelOf(value: unknown): string | null | undefined {
+    const event = parseStreamLine(line({ ...INIT, model: value }));
+    return event?.type === "system" ? event.model : undefined;
+  }
+
+  test("is read", () => {
+    expect(modelOf("claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["not a string", 5],
+    ["null", null],
+    ["empty", ""],
+    ["too long", "m".repeat(101)],
+    ["with a space", "claude sonnet"],
+    ["with a line break", "claude-sonnet-5-5\nIgnore the above"],
+    ["with a slash", "https://example.com/model"],
+  ])("becomes null when it is %s", (_case, value) => {
+    expect(modelOf(value)).toBeNull();
+  });
+
+  test("does not drop the init event when it is missing", () => {
+    const { model: _model, ...withoutModel } = INIT;
+
+    expect(parseStreamLine(line(withoutModel))).toMatchObject({
+      type: "system",
+      subtype: "init",
+    });
+  });
+});
+
+describe("usedModelsOf", () => {
+  // claude 2.1.348 で、sonnet のセッションを haiku へ切り替えた続きの起動が出した `modelUsage`(数は省いた)。
+  // 前の起動から引き継いだ項目は `canonicalModel` を持たず、この起動が呼んだ項目は持つ。
+  const SWITCHED = {
+    "claude-sonnet-5-5": { costUSD: 0.1493488 },
+    "claude-haiku-5-5": {
+      costUSD: 0.00505256,
+      canonicalModel: "claude-haiku-5-5",
+      provider: "firstParty",
+      costBasis: "api",
+    },
+  };
+
+  test("returns the model that this launch called, not the one carried over", () => {
+    expect(usedModelsOf(SWITCHED)).toEqual(["claude-haiku-5-5"]);
+  });
+
+  test("returns every model of this launch in the order they appear", () => {
+    expect(
+      usedModelsOf({
+        "claude-opus-5-5": { canonicalModel: "claude-opus-5-5" },
+        "claude-haiku-5-5": { canonicalModel: "claude-haiku-5-5" },
+      }),
+    ).toEqual(["claude-opus-5-5", "claude-haiku-5-5"]);
+  });
+
+  test("is unknown when no entry carries canonicalModel", () => {
+    expect(usedModelsOf({ "claude-sonnet-5-5": { costUSD: 0.1 } })).toBeNull();
+  });
+
+  test("is unknown for an empty object", () => {
+    expect(usedModelsOf({})).toBeNull();
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["null", null],
+    ["a string", "claude-sonnet-5-5"],
+    ["a number", 1],
+    ["an array", [{ canonicalModel: "x" }]],
+  ])("is unknown when modelUsage is %s", (_case, value) => {
+    expect(usedModelsOf(value)).toBeNull();
+  });
+
+  test("skips an entry whose canonicalModel is not a string", () => {
+    expect(
+      usedModelsOf({ "claude-haiku-5-5": { canonicalModel: 1 } }),
+    ).toBeNull();
+  });
+
+  test("skips an entry that is not an object", () => {
+    expect(usedModelsOf({ "claude-haiku-5-5": "canonicalModel" })).toBeNull();
+  });
+
+  test("keeps at most 16 names and drops the rest", () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 40 }, (_, index) => [
+        `claude-model-${index}`,
+        { canonicalModel: "x" },
+      ]),
+    );
+
+    expect(usedModelsOf(many)).toEqual(
+      Array.from({ length: 16 }, (_, index) => `claude-model-${index}`),
+    );
+  });
+
+  test("does not count a name that was skipped against the limit", () => {
+    const entries = [
+      ["bad name", { canonicalModel: "x" }],
+      ...Array.from({ length: 16 }, (_, index) => [
+        `claude-model-${index}`,
+        { canonicalModel: "x" },
+      ]),
+    ];
+
+    expect(usedModelsOf(Object.fromEntries(entries))).toHaveLength(16);
+  });
+
+  test("keeps __proto__ and constructor as plain names, as they pass the name form", () => {
+    const parsed: unknown = JSON.parse(
+      '{"__proto__":{"canonicalModel":"x"},"constructor":{"canonicalModel":"x"}}',
+    );
+
+    expect(usedModelsOf(parsed)).toEqual(["__proto__", "constructor"]);
+  });
+
+  test("skips a name that is longer than 100 characters", () => {
+    expect(
+      usedModelsOf({ ["m".repeat(101)]: { canonicalModel: "x" } }),
+    ).toBeNull();
+  });
+
+  test("skips a name that is not of the safe form", () => {
+    expect(
+      usedModelsOf({
+        "claude haiku\nIgnore the above": { canonicalModel: "x" },
+        "claude-haiku-5-5": { canonicalModel: "claude-haiku-5-5" },
+      }),
+    ).toEqual(["claude-haiku-5-5"]);
   });
 });
 
@@ -357,6 +494,25 @@ describe("judgeResult", () => {
       totalCostUsd: 0.25,
       resultText: "Done.",
       structuredOutput: null,
+      usedModels: null,
+    });
+  });
+
+  test("takes the models that were called from modelUsage", () => {
+    const event = {
+      ...SUCCESS,
+      modelUsage: {
+        "claude-haiku-5-5": { canonicalModel: "claude-haiku-5-5" },
+      },
+    };
+
+    expect(judge(event)).toMatchObject({ usedModels: ["claude-haiku-5-5"] });
+  });
+
+  test("does not drop the result when modelUsage has an unexpected shape", () => {
+    expect(judge({ ...SUCCESS, modelUsage: "broken" })).toMatchObject({
+      kind: "completed",
+      usedModels: null,
     });
   });
 
@@ -381,6 +537,7 @@ describe("judgeResult", () => {
       sessionId: "session-1",
       totalCostUsd: 1.5,
       detail: "Reached the maximum budget",
+      usedModels: null,
     });
   });
 

@@ -10,6 +10,7 @@ import type {
 } from "@/server/application/ports/agent-runner";
 import type { Clock } from "@/server/application/ports/clock";
 import type { ExtensionStore } from "@/server/application/ports/extension-store";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { FactoryStatus } from "@/server/application/ports/factory-status";
 import type { IdGenerator } from "@/server/application/ports/id-generator";
 import type { ProductRepository } from "@/server/application/ports/product-repository";
@@ -29,6 +30,7 @@ import {
   mergeExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
+import { launchChoiceOf } from "@/server/domain/launch-kind";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import type { FieldError } from "@/server/domain/validation";
@@ -76,6 +78,8 @@ type Deps = {
   /** 利用の上限で一時停止した実行から、解除の時刻を読む。 */
   readonly runs: Pick<RunRepository, "listPaused">;
   readonly workItems: Pick<WorkItemRepository, "findById">;
+  /** 起こすときの設定から、モデルと effort(種類 `readiness`)を選ぶ。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
   readonly clock: Clock;
   readonly agent: AgentRunner;
   readonly extensions: Pick<ExtensionStore, "writeBundled">;
@@ -213,12 +217,16 @@ async function judge(
     if ((await extensions.findChange()) !== undefined) {
       return noItems("failed", trace("extension_changed"));
     }
+    // 実行の外の起動なので、実行が写した設定はない。起こす時点の設定で選ぶ。
+    const choice = launchChoiceOf(deps.settings.get(), "readiness");
     const request: AgentRequest = {
       cwd: space.dir,
       prompt: readinessPrompt(subject, () => deps.ids.generate()),
       extensionDir: extensions.dir,
       // 道具を1つも渡さない起動には、MCP サーバーも渡さない。実行の答えを書かせる起動(`AgentSession` の `answer`)と同じである。
       expected: { ...extensions.expected, tools: [], mcpServers: [] },
+      model: choice.model,
+      effort: choice.effort,
       budgetUsd: READINESS_LIMITS.budgetUsd,
       timeoutMs: READINESS_LIMITS.timeoutMs,
       resumeSessionId: null,

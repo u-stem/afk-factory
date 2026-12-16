@@ -151,6 +151,10 @@ export const runRecord = z.object({
   resumesAt: isoTime.nullable(),
   // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。
   claudeCodeVersions: z.array(z.string()),
+  // 実行の起動で動いたモデルの完全な名前。使った順で、重ねない。ファクトリーが読み、受け付けたときと同じ形(`AGENT_NAME_PATTERN`)で確かめた値で、エージェントの文ではない。
+  models: z.array(z.string().regex(AGENT_NAME_PATTERN)),
+  // 頼んだモデルと違う系統のモデルだけが動いた起動が、1つでもあるか。分からない起動は数えない。
+  modelMismatch: z.boolean(),
   closeReason: z.enum(CLOSE_REASONS).nullable(),
   prClosed: z.boolean(),
   originRunId: z.string().nullable(),

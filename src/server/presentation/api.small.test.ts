@@ -122,6 +122,8 @@ const LISTED_RUN: ListedRun = {
   handoff: null,
   prePrReviews: [],
   claudeCodeVersions: [],
+  models: [],
+  modelMismatch: false,
   requirements: null,
   design: null,
   changeRequest: null,
@@ -4719,6 +4721,14 @@ describe("GET /api/factory", () => {
           weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
           issueLabelPrefix: "afk",
+          agentModel: null,
+          agentEffort: null,
+          readModel: null,
+          readEffort: null,
+          answerModel: null,
+          answerEffort: null,
+          readinessModel: null,
+          readinessEffort: null,
         },
         issueLabelSuffix: "-agent",
         login: {
@@ -4933,6 +4943,24 @@ describe("PATCH /api/factory/settings", () => {
     },
   );
 
+  test("passes the model and the effort, with null for not set, to the use case", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(JSON.stringify({ agentModel: "opus", readEffort: null })),
+    );
+
+    expect(inputs).toEqual([{ agentModel: "opus", readEffort: null }]);
+  });
+
   test("passes a value that is not a number to the use case as sent", async () => {
     const inputs: SettingsInput[] = [];
     const useCases = fakeUseCases({
@@ -4954,7 +4982,10 @@ describe("PATCH /api/factory/settings", () => {
   test("returns the errors of every field at once", async () => {
     const useCases = fakeUseCases({
       updateFactorySettings: (input) => {
-        const changes = validateFactorySettingsChanges(input);
+        const changes = validateFactorySettingsChanges(
+          input,
+          DEFAULT_FACTORY_SETTINGS,
+        );
         return changes.ok
           ? { ok: true, value: DEFAULT_FACTORY_SETTINGS }
           : changes;
@@ -5127,6 +5158,8 @@ describe("GET /api/work-items/:id/runs", () => {
             design: null,
             prePrReviews: [],
             claudeCodeVersions: [],
+            models: [],
+            modelMismatch: false,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -5162,6 +5195,32 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(result).toMatchObject({
       status: 200,
       body: { items: [{ claudeCodeVersions: ["2.1.348", "2.1.349"] }] },
+    });
+  });
+
+  test("returns the models that ran and whether one differed from the request", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          models: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+          modelMismatch: true,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: {
+        items: [
+          {
+            models: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+            modelMismatch: true,
+          },
+        ],
+      },
     });
   });
 

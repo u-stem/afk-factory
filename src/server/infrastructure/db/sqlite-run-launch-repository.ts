@@ -6,6 +6,23 @@ import { isLaunchLabel } from "@/server/domain/work-log";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import { runLaunches, runs } from "@/server/infrastructure/db/schema";
 
+// 呼んだモデルの JSON を読み戻す。文字の配列でなければ、分からないものとして null にする。
+function usedModelsOf(text: string | null): readonly string[] | null {
+  if (text === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return isStringArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
 function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
   const { label } = row;
   if (!isLaunchLabel(label)) {
@@ -17,6 +34,10 @@ function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
     claudeCodeVersion: row.claudeCodeVersion,
     initializedAt: row.initializedAt,
     telemetryKey: row.telemetryKey,
+    requestedModel: row.requestedModel,
+    requestedEffort: row.requestedEffort,
+    model: row.model,
+    usedModels: usedModelsOf(row.usedModels),
   };
 }
 
@@ -31,14 +52,31 @@ export function createSqliteRunLaunchRepository(
 ): RunLaunchRepository {
   return {
     add(launch) {
-      db.insert(runLaunches)
+      const row = db
+        .insert(runLaunches)
         .values({
           runId: launch.runId,
           label: launch.label,
           claudeCodeVersion: launch.claudeCodeVersion,
           initializedAt: launch.initializedAt,
           telemetryKey: launch.telemetryKey,
+          requestedModel: launch.requestedModel,
+          requestedEffort: launch.requestedEffort,
+          model: launch.model,
+          usedModels:
+            launch.usedModels === null
+              ? null
+              : JSON.stringify(launch.usedModels),
         })
+        .returning({ id: runLaunches.id })
+        .get();
+      return row.id;
+    },
+
+    recordUsedModels(id, usedModels) {
+      db.update(runLaunches)
+        .set({ usedModels: JSON.stringify(usedModels) })
+        .where(eq(runLaunches.id, id))
         .run();
     },
 

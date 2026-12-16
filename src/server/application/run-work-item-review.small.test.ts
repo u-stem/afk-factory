@@ -51,7 +51,10 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type {
   ReviewFinding,
   ReviewReportDraft,
@@ -341,6 +344,8 @@ type Options = {
   paths?: readonly string[];
   /** PR の先頭の木のパスを、読めないか。 */
   listPathsFails?: boolean;
+  /** 実行が始まったときの設定。省くと、既定の設定。 */
+  settings?: Partial<FactorySettings>;
   /** コードを動かす前の読み直しで、項目の PR の場所がなくなるか。準備の読み出しまでは、ある。 */
   locationVanishes?: boolean;
   /** コードを動かす前の読み直しで、項目のプロダクトが見つからないか。 */
@@ -491,7 +496,9 @@ function setUp(options: Options = {}) {
         return true;
       },
     },
-    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    settings: {
+      get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...options.settings }),
+    },
     git: {
       sync: async (_repository, branch) => {
         syncs.push(branch);
@@ -613,6 +620,7 @@ function setUp(options: Options = {}) {
           request.onInit({
             sessionId: outcome.sessionId,
             claudeCodeVersion: null,
+            model: null,
           });
         return outcome;
       },
@@ -1374,6 +1382,30 @@ describe("the preparation of a review", () => {
 
     expect(world.requests[2]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
   });
+
+  test("names a model in every launch of a review that runs the code: read, triage, execute, report", async () => {
+    const world = setUp({
+      startConfig: { kind: "present", config: { ...CONFIG, setup: [] } },
+      outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
+      settings: {
+        agentModel: "opus",
+        agentEffort: "high",
+        readModel: "haiku",
+        answerModel: "sonnet",
+      },
+    });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [request.model, request.effort]),
+    ).toEqual([
+      ["haiku", "high"],
+      ["sonnet", "high"],
+      ["opus", "high"],
+      ["sonnet", "high"],
+    ]);
+  });
 });
 
 describe("a review that only reads", () => {
@@ -1411,6 +1443,37 @@ describe("a review that only reads", () => {
     expect(world.requests.map((request) => request.expected.tools)).toEqual([
       ["Read", "Grep", "Glob"],
       [],
+    ]);
+  });
+
+  test("asks for the models of the kinds: the read on the read choice, the report on the answer choice", async () => {
+    const world = setUp({
+      ...readOnly,
+      settings: {
+        agentModel: "opus",
+        readModel: "haiku",
+        answerModel: "sonnet",
+      },
+    });
+
+    await world.start();
+
+    expect(world.requests.map((request) => request.model)).toEqual([
+      "haiku",
+      "sonnet",
+    ]);
+  });
+
+  test("asks for no model and no effort in any launch when none is chosen", async () => {
+    const world = setUp({ ...readOnly });
+
+    await world.start();
+
+    expect(
+      world.requests.map((request) => [request.model, request.effort]),
+    ).toEqual([
+      [null, null],
+      [null, null],
     ]);
   });
 

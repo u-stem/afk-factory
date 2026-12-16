@@ -627,6 +627,10 @@
 | `claude_code_version` | text    | 起動した claude の版。NULL なら、知らされなかったか、版の形でなかった |
 | `initialized_at`      | integer | NOT NULL。`system/init` を受けた時刻。UTC のミリ秒（`timestamp_ms`）  |
 | `telemetry_key`       | text    | 起動の鍵。`run_api_calls.launch_key` と同じ値。NULL の意味は下にある  |
+| `requested_model`     | text    | ファクトリーが頼んだモデルの別名。NULL なら、頼まなかった             |
+| `requested_effort`    | text    | ファクトリーが頼んだ effort。NULL なら、頼まなかった                  |
+| `model`               | text    | `system/init` が知らせたモデルの名前。NULL なら、知らされなかった     |
+| `used_models`         | text    | 起動が呼んだモデルの完全な名前の JSON 配列。NULL の意味は下にある     |
 
 - 実行がエージェントを起動し、`system/init` を受けたときに、1行を足す
   - 起動ごとに1行である
@@ -638,7 +642,12 @@
   - `system/init` の前に終わった起動は、行を持たない
     - 版を知らないため
   - 登録の前の確かめは、実行の外の起動なので、行を持たない
-- 行は足すだけで、書き換えない
+- 行は足した後、`used_models` だけを1回書く
+  - ほかの列は書き換えない
+  - 書くのは、起動が `result` を受けたときである
+  - 書けなくても、起動は失敗にしない
+    - 読むための記録だからである
+    - 書けなかったことは、ログに残す
 - 主キーは通し番号の `id` である
   - 実行ごとの順番を振るには、足す前に読む必要があるため
   - 起動した順は、`id` の昇順である
@@ -665,9 +674,40 @@
   - NULL の行は、次のどちらかである
     - 鍵を足す前に足した行
     - モデルを呼んだ記録の送り先を開けなかった起動の行
+- `requested_model` と `requested_effort` は、起動を足すときの、ファクトリー自身の値である
+  - 選び方は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
+  - claude が答えた値ではない
+  - 値は、別名と effort の一覧（`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`）の値である
+    - 一覧が後で変わっても記録を読めるよう、CHECK は付けず、型は文字列にする
+- `model` は、`system/init` の `model` の値である
+  - 別名を渡した起動は、完全な名前になる
+  - 存在しない名前を渡しても、渡した名前がそのまま映る
+    - 動いたモデルの証拠にはならない
+  - 名前の形は、`AGENT_NAME_PATTERN` である
+    - 置き場は、`src/server/domain/agent-telemetry.ts` である
+    - モデルを呼んだ記録を受けるときと、同じ形を使う
+  - 項目がないか、形が違う値は、NULL にする
+- `used_models` は、`result` の `modelUsage` から読んだ、この起動が呼んだモデルである
+  - 読み方の SSOT は、`usedModelsOf` である
+    - 置き場は、`src/server/infrastructure/agent/stream-json.ts` である
+  - `canonicalModel` を持つ項目の名前だけを、現れた順に書く
+    - 続けたセッションでは、前の起動のモデルも載るが、持たないので書かない
+    - 確かめた形に頼る読み方で、約束された形ではない
+  - NULL は、分からないことである
+    - `result` を受ける前に終わった起動
+    - `canonicalModel` を持つ項目が1つもなかった起動
+    - 読み戻したときに、名前の配列でなかった値
+  - 食い違いの判断は、この列と `requested_model` から決める（`modelMismatchOf`）
+    - 置き場は、`src/server/domain/run-launch.ts` である
+    - 頼んだ別名の系統のモデルが、1つも呼ばれていなければ、食い違いである
+    - 頼んでいないとき、分からないときは、食い違いかも分からない
 - 実行の一覧は、実行ごとに、版を使った順に、重ねずに並べて返す
   - NULL の行は含めない
   - 実行ごとの読み出しは、作業項目ごとに、1回の問い合わせでまとめて行う
+- 実行の一覧は、動いたモデル（`models`）と、食い違いの有無（`modelMismatch`）も返す
+  - `models` は、起動ごとに `used_models` を、読めなければ `model` を使い、重ねずに並べる
+  - どちらも NULL の起動は、含めない
+  - `modelMismatch` は、食い違いが分かっている起動が、1つでもあれば真である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）
@@ -2072,6 +2112,14 @@
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
 | `merged_audit`                   | integer | マージした PR を、監査の調査の項目として足すか。NOT NULL。0 か 1。既定値 0               |
+| `agent_model`                    | text    | すべての起動に渡すモデルの別名。NULL なら渡さない。値は下にある                          |
+| `agent_effort`                   | text    | すべての起動に渡す effort。NULL なら渡さない。値は下にある                               |
+| `read_model`                     | text    | 読みと判定の起動のモデル。NULL なら `agent_model` と同じ                                 |
+| `read_effort`                    | text    | 読みと判定の起動の effort。NULL なら `agent_effort` と同じ                               |
+| `answer_model`                   | text    | 文を書く起動のモデル。NULL なら `agent_model` と同じ                                     |
+| `answer_effort`                  | text    | 文を書く起動の effort。NULL なら `agent_effort` と同じ                                   |
+| `readiness_model`                | text    | 登録の前の確かめの起動のモデル。NULL なら `agent_model` と同じ                           |
+| `readiness_effort`               | text    | 登録の前の確かめの起動の effort。NULL なら `agent_effort` と同じ                         |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -2091,6 +2139,29 @@
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 - 設定を変えた記録は、`setting_changes` に残す
+- モデルと effort の8つの列は、NULL を許す文字列である
+  - NULL は、渡さないことを表す
+    - 上書きの列では、全体の列と同じにすることも表す
+  - 既定値は NULL なので、DB の既定値は付けない
+  - 値は、domain が決める
+    - モデルは、`AGENT_MODEL_ALIASES` の別名である
+    - effort は、`AGENT_EFFORTS` の値である
+    - 置き場は、`src/server/domain/agent-model.ts` である
+    - CHECK は付けず、読み戻すときに domain で確かめる
+  - 上書きの列は、全体の列が NULL のときは、NULL でなければならない
+    - 理由は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
+    - 保存の前に domain で確かめ、読み戻すときも確かめる
+  - 起動の種類ごとの使い分けは、domain の `launchChoiceOf` が決める
+  - 履歴には、NULL を、値がないこととして書く
+- 別名を一覧（`AGENT_MODEL_ALIASES`）から外すときは、先にマイグレーションで、その別名の列の値を NULL にする
+  - 対象は、`factory_settings` のモデルの4列である
+  - 一覧の外の値を持つ行は、設定を読むときに例外になる
+    - 例外のままでは、サーバーが設定を読めない
+  - 全体の列を NULL にするときは、上書きの列も NULL にする
+    - 上書きの列だけが残ると、これも読めない
+  - `run_launches` の列は、NULL にしなくてよい
+    - 型を文字列にして、一覧の変更に影響されないようにしている
+    - 一覧にない頼んだ別名は、食い違いを判断しない（`modelMismatchOf`）
 
 ### setting_changes
 

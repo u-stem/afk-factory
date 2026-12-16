@@ -12,6 +12,7 @@ import { join } from "node:path";
 
 import { createCheckWorkItemReadiness } from "@/server/application/check-work-item-readiness";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { createClaudeRunner } from "@/server/infrastructure/agent/claude-runner";
 import {
   createExtensionStore,
@@ -96,6 +97,7 @@ function readiness(command: string) {
     },
     runs: { listPaused: () => [] },
     workItems: { findById: () => undefined },
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     clock: { now: () => NOW },
     agent: createClaudeRunner({
       command,

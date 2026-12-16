@@ -57,9 +57,10 @@ export function createUpdateFactorySettings(deps: {
   readonly onMergedAuditEnabled: () => void;
 }): UpdateFactorySettings {
   return (input) => {
-    const changes = validateFactorySettingsChanges(input);
-    if (!changes.ok) return changes;
+    // 項目をまたぐ決まりは、変える前の設定を使って確かめる。読んでから書くまでに、await はない。
     const before = deps.settings.get();
+    const changes = validateFactorySettingsChanges(input, before);
+    if (!changes.ok) return changes;
     const value = deps.settings.update(changes.value, deps.entry);
     const mayStart =
       !before.autoRun ||

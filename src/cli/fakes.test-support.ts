@@ -342,6 +342,8 @@ export function run(overrides: Partial<Run> = {}): Run {
     design: null,
     prePrReviews: [],
     claudeCodeVersions: [],
+    models: [],
+    modelMismatch: false,
     changeRequest: null,
     ...overrides,
   };
@@ -376,6 +378,14 @@ export function factory(overrides: Partial<Factory> = {}): Factory {
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
       issueLabelPrefix: "afk",
+      agentModel: null,
+      agentEffort: null,
+      readModel: null,
+      readEffort: null,
+      answerModel: null,
+      answerEffort: null,
+      readinessModel: null,
+      readinessEffort: null,
     },
     issueLabelSuffix: "-agent",
     login: {

@@ -499,6 +499,8 @@ describe("createListRuns", () => {
         fixRereview: null,
         prePrReviews: [],
         claudeCodeVersions: [],
+        models: [],
+        modelMismatch: false,
         requirements: null,
         requirementsRedo: null,
         requirementsRedone: false,
@@ -1256,9 +1258,13 @@ describe("createListRuns and the launches of the agent", () => {
     claudeCodeVersion: "2.1.348",
     initializedAt: NOW,
     telemetryKey: null,
+    requestedModel: null,
+    requestedEffort: null,
+    model: null,
+    usedModels: null,
   } as const;
 
-  function versionsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
+  function runsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
     return createListRuns({
       runs: {
         listByWorkItem: () => [RUN, { ...RUN, id: "run-2" }],
@@ -1286,8 +1292,52 @@ describe("createListRuns and the launches of the agent", () => {
       inputRequests: { listByWorkItem: () => [] },
       workItems: { findById: () => ITEM },
       clock: { now: () => NOW },
-    })("item-1")?.map((run) => run.claudeCodeVersions);
+    })("item-1");
   }
+
+  function versionsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
+    return runsOf(launches)?.map((run) => run.claudeCodeVersions);
+  }
+
+  function modelsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
+    return runsOf(launches)?.map((run) => run.models);
+  }
+
+  function mismatchOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {
+    return runsOf(launches)?.map((run) => run.modelMismatch);
+  }
+
+  const HAIKU_LAUNCH = {
+    ...LAUNCH,
+    requestedModel: "haiku",
+    model: "claude-haiku-5-5",
+    usedModels: ["claude-haiku-5-5"],
+  };
+
+  test("adds the models that the launches of a run called to that run", () => {
+    expect(modelsOf(new Map([["run-1", [HAIKU_LAUNCH]]]))).toEqual([
+      ["claude-haiku-5-5"],
+      [],
+    ]);
+  });
+
+  test("falls back to the model of system/init when the models called are not known", () => {
+    const initOnly = { ...HAIKU_LAUNCH, usedModels: null };
+
+    expect(modelsOf(new Map([["run-1", [initOnly]]]))?.[0]).toEqual([
+      "claude-haiku-5-5",
+    ]);
+  });
+
+  test("flags a run whose launch ran on another family than the one requested", () => {
+    const other = { ...HAIKU_LAUNCH, usedModels: ["claude-sonnet-5-5"] };
+
+    expect(mismatchOf(new Map([["run-1", [other]]]))).toEqual([true, false]);
+  });
+
+  test("does not flag a run whose launches ran on the requested family", () => {
+    expect(mismatchOf(new Map([["run-1", [HAIKU_LAUNCH]]]))?.[0]).toBe(false);
+  });
 
   test("adds the versions that the launches of a run used to that run", () => {
     expect(versionsOf(new Map([["run-1", [LAUNCH]]]))).toEqual([

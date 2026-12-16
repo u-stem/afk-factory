@@ -17,6 +17,11 @@ import {
   UsageLimitReached,
 } from "@/server/application/run-work-item-context";
 import { readOnlyExpected } from "@/server/domain/extension";
+import {
+  launchChoiceOf,
+  type LaunchChoiceSettings,
+  type LaunchKind,
+} from "@/server/domain/launch-kind";
 import type { FailureKind, RunPhase } from "@/server/domain/run";
 import {
   launchLabelOfRole,
@@ -94,15 +99,46 @@ function closeTelemetry(
 }
 
 /**
+ * 起動が呼んだモデルを、起動の記録に書く。書けなくても、投げない。
+ *
+ * 呼んだモデルは読むための記録なので、書けなかったことで、起動の結果や、起動の例外を隠さないため。
+ *
+ * @param deps 起動の記録の保存先と、ログ。
+ * @param runId 起動した実行の ID。
+ * @param launchId 起動の記録の行を指す印(`RunLaunchRepository.add` が返したもの)。
+ * @param usedModels 呼んだモデルの完全な名前。分からなければ null か空で、何も書かない。
+ */
+function recordUsedModels(
+  deps: Pick<RunWorkItemDeps, "runLaunches" | "logError">,
+  runId: string,
+  launchId: number,
+  usedModels: readonly string[] | null | undefined,
+): void {
+  if (usedModels === null || usedModels === undefined) return;
+  if (usedModels.length === 0) return;
+  try {
+    deps.runLaunches.recordUsedModels(launchId, usedModels);
+  } catch (error) {
+    deps.logError(
+      `Failed to record the models that a launch of run ${runId} called:`,
+      error,
+    );
+  }
+}
+
+/**
  * 1つの実行のための、エージェントのセッションを作る。
  *
  * 金額、動いた時間、セッションは、起動のたびに `usage` が数えて実行に書く。
  * 主のセッションと、主のセッションのほかに持つセッションは、`usage` の違いだけで見分ける。
  * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
- * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版と起動の鍵を、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
+ * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版と起動の鍵と、頼んだモデルと effort と、動くモデルを、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
+ * 起動が `result` を受けて、呼んだモデルが読めたときは、足した行に呼んだモデルを書く。書けなくても、起動は止めない。
  * 起動の直前に、モデルを呼んだ記録の送り先(`agentTelemetry`)を、起動の鍵と結んで開く。起動が終わったら、どう終わっても閉じる。
  * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。送り先を開けなかった起動は、送り先なしで起動し、起動の鍵も書かない。
+ * 起動に渡すモデルと effort は、起動の種類(`work`、`read`、`answer`)から、`input.settings` で選ぶ(`launchChoiceOf`)。
+ * `input.settings` は、実行が始まったとき、または再開したときに写した設定である。実行の途中で設定を変えても、続きの起動は変わらない。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
@@ -137,6 +173,8 @@ function createAgentSession(
     readonly logFile: string;
     readonly phase: () => RunPhase;
     readonly stop: RunStop;
+    /** モデルと effort を選ぶ設定。実行が写したものを渡し、起動のたびに読み直さない。 */
+    readonly settings: LaunchChoiceSettings;
     /** `work` の起動が完了したときに、エージェントが最後に書いた文を受け取る。 */
     readonly onWorkCompleted: (resultText: string) => void;
     /** レビューする PR の木が持つ、プロジェクトの skill とサブエージェントの名前。`read` の起動で、現れたら食い違いにする。 */
@@ -159,6 +197,7 @@ function createAgentSession(
       AgentRequest,
       "prompt" | "expected" | "jsonSchema" | "readOnly" | "readableFiles"
     >,
+    kind: Exclude<LaunchKind, "readiness">,
     label?: LaunchLabel,
   ) => {
     input.stop.check();
@@ -173,8 +212,11 @@ function createAgentSession(
     if (request.readOnly) input.reads.begin();
     // 起動の印に書く名前と、起動の記録の名前は、同じ値にする。
     const launchLabel = label ?? input.launchLabel ?? input.phase();
+    // 渡すモデルと effort。起動の記録にも、頼んだものとして書く。
+    const choice = launchChoiceOf(input.settings, kind);
     // 記録は、起動ごとに1行にする。1回の起動が `system/init` を2回知らせても、行を重ねない。
-    let recorded = false;
+    // 行を足したら、行を指す印を持つ。起動が終わったときに、呼んだモデルを書くため。
+    let launchId: number | undefined;
     // モデルを呼んだ記録の送り先は、起動ごとに開く。起動の鍵で、起動の記録と、モデルを呼んだ記録を結ぶ。
     // 記録は読むための内訳なので、送り先を開けなくても、起動の進み方は変えない。
     const connection = openTelemetry(deps, input.runId);
@@ -182,6 +224,8 @@ function createAgentSession(
     try {
       outcome = await deps.agent.run({
         ...request,
+        model: choice.model,
+        effort: choice.effort,
         cwd: input.cwd,
         extensionDir: extensions.dir,
         budgetUsd: usage.budgetLeft(),
@@ -193,16 +237,19 @@ function createAgentSession(
         launchLabel,
         launchKey: connection?.launchKey ?? null,
         // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
-        onInit: ({ sessionId, claudeCodeVersion }) => {
+        onInit: ({ sessionId, claudeCodeVersion, model }) => {
           usage.recordSession(sessionId);
-          if (recorded) return;
-          recorded = true;
-          deps.runLaunches.add({
+          if (launchId !== undefined) return;
+          launchId = deps.runLaunches.add({
             runId: input.runId,
             label: launchLabel,
             claudeCodeVersion,
             initializedAt: deps.clock.now(),
             telemetryKey: connection?.launchKey ?? null,
+            requestedModel: choice.model,
+            requestedEffort: choice.effort,
+            model,
+            usedModels: null,
           });
         },
         telemetry: connection?.target ?? null,
@@ -211,6 +258,10 @@ function createAgentSession(
     } finally {
       // 起動が終われば、送り先は使えなくする。どう終わっても閉じる。
       closeTelemetry(deps, input.runId, connection);
+    }
+    // 呼んだモデルは、`result` を受けた起動だけが持つ。読めなければ、書かずに、分からないままにする。
+    if (launchId !== undefined) {
+      recordUsedModels(deps, input.runId, launchId, outcome.usedModels);
     }
     // 起動が途中で終わっても、読んだ場所の確かめは、先に残す。
     if (request.readOnly) input.reads.end(outcome.readAudit);
@@ -243,12 +294,15 @@ function createAgentSession(
   };
   return {
     work: async (prompt) => {
-      const outcome = await start({
-        prompt,
-        expected: extensions.expected,
-        jsonSchema: null,
-        readOnly: false,
-      });
+      const outcome = await start(
+        {
+          prompt,
+          expected: extensions.expected,
+          jsonSchema: null,
+          readOnly: false,
+        },
+        "work",
+      );
       input.onWorkCompleted(outcome.resultText);
       return outcome;
     },
@@ -258,16 +312,19 @@ function createAgentSession(
         extensions.expected,
         input.projectNames,
       );
-      return start({
-        prompt,
-        expected:
-          input.withoutMcp === true
-            ? { ...expected, mcpServers: [] }
-            : expected,
-        jsonSchema: null,
-        readOnly: true,
-        readableFiles,
-      });
+      return start(
+        {
+          prompt,
+          expected:
+            input.withoutMcp === true
+              ? { ...expected, mcpServers: [] }
+              : expected,
+          jsonSchema: null,
+          readOnly: true,
+          readableFiles,
+        },
+        "read",
+      );
     },
     answer: (prompt, jsonSchema, label) =>
       start(
@@ -278,6 +335,7 @@ function createAgentSession(
           jsonSchema,
           readOnly: false,
         },
+        "answer",
         label,
       ),
   };

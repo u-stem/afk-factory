@@ -1,4 +1,10 @@
 import {
+  type AgentEffort,
+  type AgentModelAlias,
+  isAgentEffort,
+  isAgentModelAlias,
+} from "@/server/domain/agent-model";
+import {
   checkIssueLabelPrefix,
   DEFAULT_ISSUE_LABEL_PREFIX,
 } from "@/server/domain/issue-label";
@@ -70,6 +76,25 @@ export type FactorySettings = {
   readonly reviewBacklogLimit: number;
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
+  /**
+   * すべての起動に渡すモデルの別名。null なら渡さず、claude の既定のモデルで動く。
+   * 起動の種類(`LaunchKind`)ごとの上書きは、下の `read…`、`answer…`、`readiness…` である。
+   */
+  readonly agentModel: AgentModelAlias | null;
+  /** すべての起動に渡す effort。null なら渡さない。 */
+  readonly agentEffort: AgentEffort | null;
+  /** 読みと判定の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  readonly readModel: AgentModelAlias | null;
+  /** 読みと判定の起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときは、選べない。 */
+  readonly readEffort: AgentEffort | null;
+  /** 文を書く起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  readonly answerModel: AgentModelAlias | null;
+  /** 文を書く起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときは、選べない。 */
+  readonly answerEffort: AgentEffort | null;
+  /** 登録の前の確かめの起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  readonly readinessModel: AgentModelAlias | null;
+  /** 登録の前の確かめの起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときは、選べない。 */
+  readonly readinessEffort: AgentEffort | null;
 };
 
 /** 設定をまだ保存していないときの値。 */
@@ -89,6 +114,14 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   weeklyUsageThresholdPercent: 90,
   reviewBacklogLimit: 3,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
+  agentModel: null,
+  agentEffort: null,
+  readModel: null,
+  readEffort: null,
+  answerModel: null,
+  answerEffort: null,
+  readinessModel: null,
+  readinessEffort: null,
 };
 
 // 上限などの決まりは、ここの表だけに書く。画面と presentation には書かない。
@@ -127,11 +160,46 @@ const CHOICE_FIELDS = [
   "reviewDraft",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
+const MODEL_FIELDS = [
+  "agentModel",
+  "readModel",
+  "answerModel",
+  "readinessModel",
+] as const satisfies readonly (keyof FactorySettings)[];
+
+// effort の項目。null(渡さない)か、`AGENT_EFFORTS` の値である。
+const EFFORT_FIELDS = [
+  "agentEffort",
+  "readEffort",
+  "answerEffort",
+  "readinessEffort",
+] as const satisfies readonly (keyof FactorySettings)[];
+
+// 種類ごとの上書きは、全体の選び方が決まっているときだけ決められる。
+// 理由: 続けた起動(`--resume`)は、モデルを渡さないと、前の起動のモデルのまま動く。
+// どれか1つの起動がモデルを選んだら、すべての起動が選ばないと、起動の順で、動くモデルが変わってしまう。effort も同じ決まりにする。
+const OVERRIDES = [
+  {
+    base: "agentModel",
+    overrides: ["readModel", "answerModel", "readinessModel"],
+  },
+  {
+    base: "agentEffort",
+    overrides: ["readEffort", "answerEffort", "readinessEffort"],
+  },
+] as const satisfies readonly {
+  readonly base: keyof FactorySettings;
+  readonly overrides: readonly (keyof FactorySettings)[];
+}[];
+
 type NumberSettingKey = Exclude<
   keyof FactorySettings,
   | (typeof BOOLEAN_FIELDS)[number]
   | (typeof TEXT_FIELDS)[number]
   | (typeof CHOICE_FIELDS)[number]
+  | (typeof MODEL_FIELDS)[number]
+  | (typeof EFFORT_FIELDS)[number]
 >;
 
 /**
@@ -163,13 +231,20 @@ function checkNumber(
 /**
  * 設定への変更が、決まりに合うかを確かめる。
  *
- * 送られた項目だけを確かめる。省いた項目と undefined の項目は、今の値のまま残るので見ない。
+ * 送られた項目だけを、1つずつ確かめる。省いた項目と undefined の項目は、今の値のまま残るので見ない。
+ * 項目をまたぐ決まりは、変えた後の設定(今の設定に変更を重ねたもの)で確かめる。
+ * 種類ごとのモデルと effort の上書きは、全体の選び方が空のままでは、決められない(`OVERRIDES`)。
+ * 上書きが残っているのに全体の選び方を空にする変更は、全体の選び方の項目の誤りにする。
+ * 上書きを足す変更で、全体の選び方が空なら、上書きの項目の誤りにする。
+ * 両方が当てはまるときは、誤りの項目をすべて返す。
  *
  * @param input 確かめる変更。値の型は問わない。
+ * @param current 今の設定。項目をまたぐ決まりを確かめるために使う。
  * @returns 決まりに合えば送られた項目だけの変更を、合わなければ理由をすべて返す。
  */
 export function validateFactorySettingsChanges(
   input: Partial<Record<keyof FactorySettings, unknown>>,
+  current: FactorySettings,
 ): Result<Partial<FactorySettings>> {
   const errors: FieldError[] = [];
   const value: { -readonly [K in keyof FactorySettings]?: FactorySettings[K] } =
@@ -196,12 +271,40 @@ export function validateFactorySettingsChanges(
     else errors.push({ field, code: "invalid_value" });
   }
 
+  for (const field of MODEL_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (sent === null || isAgentModelAlias(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of EFFORT_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    if (sent === null || isAgentEffort(sent)) value[field] = sent;
+    else errors.push({ field, code: "invalid_value" });
+  }
+
   for (const rule of NUMBER_RULES) {
     const sent = input[rule.field];
     if (sent === undefined) continue;
     const checked = checkNumber(rule, sent);
     if ("error" in checked) errors.push(checked.error);
     else value[rule.field] = checked.value;
+  }
+
+  const next = { ...current, ...value };
+  for (const { base, overrides } of OVERRIDES) {
+    if (next[base] !== null) continue;
+    const kept = overrides.filter((field) => next[field] !== null);
+    // 変えた後の状態で、誤りの項目をすべて挙げる。1つ直したら、次の誤りを告げられる、という順にしない。
+    // 今回の変更で足した上書きは、その項目の誤りにする。
+    const added = kept.filter((field) => value[field] !== undefined);
+    for (const field of added) errors.push({ field, code: "invalid_value" });
+    // 保存してある上書きが残るなら、全体の選び方の項目も誤りにする。今回の変更が上書きを足していても、同じである。
+    if (kept.length > added.length) {
+      errors.push({ field: base, code: "invalid_value" });
+    }
   }
 
   return errors.length > 0 ? { ok: false, errors } : { ok: true, value };

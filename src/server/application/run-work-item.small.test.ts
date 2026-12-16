@@ -797,6 +797,7 @@ function setUp(options: Options = {}) {
           request.onInit({
             sessionId: outcome.sessionId,
             claudeCodeVersion: null,
+            model: null,
           });
         return outcome;
       },
@@ -1979,6 +1980,101 @@ describe("createRunWorkItem", () => {
       await world.start();
 
       expect(world.requests.at(-1)?.launchLabel).toBe("publishing");
+    });
+  });
+
+  describe("the model and the effort of each launch", () => {
+    const CHOSEN = {
+      agentModel: "opus",
+      agentEffort: "high",
+      readModel: "haiku",
+      answerModel: "sonnet",
+    } as const;
+    // 検証が1回だけ落ちて、直しの後に通る。
+    const FIXING = { "bun lint": [failedCheck("boom"), PASSED] };
+
+    test("names a model in every launch of an implementation: the work, the fix, the pull request text", async () => {
+      const world = setUp({ commandResults: FIXING, settings: CHOSEN });
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [request.model, request.effort]),
+      ).toEqual([
+        ["opus", "high"],
+        ["opus", "high"],
+        ["sonnet", "high"],
+      ]);
+    });
+
+    test("names no model and no effort in any launch when none is chosen", async () => {
+      const world = setUp({ commandResults: FIXING });
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [request.model, request.effort]),
+      ).toEqual([
+        [null, null],
+        [null, null],
+        [null, null],
+      ]);
+    });
+
+    test("keeps the settings of the start for the later launches of the run", async () => {
+      const settings: { agentModel: FactorySettings["agentModel"] } = {
+        agentModel: "opus",
+      };
+      // 最初の起動の終わりで、設定を変える。実行が写した設定は、変わらない。
+      const first = completed();
+      Object.defineProperty(first, "sessionId", {
+        get: () => {
+          settings.agentModel = "haiku";
+          return "session-1";
+        },
+      });
+      const world = setUp({
+        commandResults: FIXING,
+        settings,
+        outcomes: [first],
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "opus",
+        "opus",
+        "opus",
+      ]);
+    });
+
+    test("takes the model from the settings at the resume of a paused run", async () => {
+      const world = setUp({
+        run: RESUMED,
+        settings: { agentModel: "haiku" },
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "haiku",
+        "haiku",
+      ]);
+    });
+
+    // 限界(docs/factory/agent.md の「起動のモデルと effort」)。選んだ後に空へ戻した実行を再開すると、渡すものがなくなる。
+    // 続けた起動は、前の起動のモデルのままで動く。ここでは、渡さないことだけを固定する。
+    test("names no model at the resume when the base was cleared while the run was paused", async () => {
+      const world = setUp({ run: RESUMED, settings: { agentModel: null } });
+
+      await world.start();
+
+      expect(
+        world.requests.map((request) => [request.model, request.effort]),
+      ).toEqual([
+        [null, null],
+        [null, null],
+      ]);
     });
   });
 

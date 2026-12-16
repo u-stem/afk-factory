@@ -79,6 +79,7 @@ function expectedFor(request: AgentRequest): ExpectedInit {
 // 読むだけの起動(`readOnly`)は、MCP の設定を、GitHub を読むサーバーだけの設定のファイルから渡し、フックもすべて切る。
 // 本体のほかの段が持つ MCP サーバーとフックを、読むだけの起動に渡さないため。
 // 読むだけの起動でも、期待する MCP サーバーがなければ(`expected.mcpServers` が空)、MCP の設定は渡さない。PR 前のレビューのように、GitHub も読ませない起動のためである。
+// モデルと effort(`model`、`effort`)は、選んだときだけ、`--max-budget-usd` の直後に渡す。選ばなければ、引数ごと省く。
 // 続けない起動(`persistSession` が false)には、`--no-session-persistence` を渡す。セッションの記録をディスクに残させないため。
 // プロンプトは最後に `--` の後ろに置く。値を取る引数(`--mcp-config` など)が、続く値を飲み込むため。
 function claudeArgs(command: string, request: AgentRequest): string[] {
@@ -118,6 +119,9 @@ function claudeArgs(command: string, request: AgentRequest): string[] {
     join(ext, "plugin"),
     "--max-budget-usd",
     String(request.budgetUsd),
+    // 選んだときだけ渡す。選ばない起動の引数は、選ぶ設定を足す前と同じである。
+    ...(request.model === null ? [] : ["--model", request.model]),
+    ...(request.effort === null ? [] : ["--effort", request.effort]),
     ...(request.resumeSessionId === null
       ? []
       : ["--resume", request.resumeSessionId]),
@@ -373,6 +377,7 @@ function observe(
       onInit({
         sessionId: event.session_id,
         claudeCodeVersion: event.claude_code_version,
+        model: event.model,
       });
       const mismatches = initMismatches(toInitEvent(event), expected);
       if (mismatches.length === 0) return undefined;

@@ -1109,6 +1109,10 @@ describe("number", () => {
         claudeCodeVersion: "2.1.348",
         initializedAt: CREATED_AT,
         telemetryKey: null,
+        requestedModel: null,
+        requestedEffort: null,
+        model: null,
+        usedModels: null,
       });
     }
 

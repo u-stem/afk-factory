@@ -8,6 +8,7 @@ import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import type { StageExtensions } from "@/server/domain/extension";
+import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 import { systemClock } from "@/server/infrastructure/system-clock";
 import { uuidV7IdGenerator } from "@/server/infrastructure/uuid-v7-id-generator";
@@ -54,6 +55,7 @@ export function createReadinessForTest(deps: {
     },
     runs: deps.runs,
     workItems: deps.workItems,
+    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
     clock: systemClock,
     agent: deps.agent,
     extensions: {
