@@ -23,6 +23,7 @@ import type {
   ReviewPostStore,
   ReviewPostView,
 } from "@/server/application/ports/review-post-store";
+import type { ReviewThreadResolveStore } from "@/server/application/ports/review-thread-resolve-store";
 import type { RunDesignRepository } from "@/server/application/ports/run-design-repository";
 import type {
   Run,
@@ -42,12 +43,18 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import { patternOfRun } from "@/server/domain/flow-pattern";
 import { GATE_DOCUMENTS, type GateRedo } from "@/server/domain/gate-document";
-import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
+import {
+  countThreadResolves,
+  type ReplyPost,
+  type ThreadResolve,
+  type ThreadResolveCount,
+} from "@/server/domain/github-reply";
 import { inputOutcome } from "@/server/domain/input-request";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { RunRequirements } from "@/server/domain/requirements";
 import {
   REVIEW_DRAFT_WATCH_MS,
+  REVIEW_POST_WINDOW_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
 
@@ -108,6 +115,8 @@ export type ListedRun = Run & {
         readonly draftUnwatched: boolean;
         readonly postRequest: ReviewPostRequestStanding;
         readonly reviewOn: boolean;
+        /** 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数で、試し直すかは、解決を試す期間(`REVIEW_POST_WINDOW_MS`)の中かでも決まる。解決を試していなければ空。 */
+        readonly threadResolves: readonly ThreadResolveCount[];
       })
     | null;
   readonly handoff: HandoffRecord | null;
@@ -223,6 +232,7 @@ export function createListRuns(deps: {
     "listByWorkItem" | "listInFlow"
   >;
   readonly fixRereviews: Pick<FixRereviewStore, "listByWorkItem">;
+  readonly threadResolves: Pick<ReviewThreadResolveStore, "listByWorkItem">;
   readonly findingFixes: Pick<FindingFixProgress, "findingsOf">;
   readonly fixRereviewWaits: Pick<FixRereviewWaits, "reasonOf">;
   readonly settings: Pick<FactorySettingsRepository, "get">;
@@ -257,6 +267,7 @@ export function createListRuns(deps: {
       [...designRedos.values()].map((redo) => redo.previousRunId),
     );
     const fixRereviews = deps.fixRereviews.listByWorkItem(workItemId);
+    const threadResolves = deps.threadResolves.listByWorkItem(workItemId);
     const { pullRequestReview, pullRequestReviewPosting } = deps.settings.get();
     const nowMs = deps.clock.now().getTime();
     // 1つの実行に、止まりは1つ、続きとして始まる止まりも1つまでである。
@@ -310,6 +321,13 @@ export function createListRuns(deps: {
                 postRequest:
                   candidate?.runId === run.id ? standing : "unavailable",
                 reviewOn: pullRequestReview,
+                // 解決を試す期間は、再レビューを送ってから数える。送っていなければ、解決は試さないので、期間の外とする。
+                threadResolves: countThreadResolves(
+                  threadResolves.get(run.id) ?? [],
+                  reviewed.post?.state === "posted" &&
+                    nowMs - reviewed.post.updatedAt.getTime() <=
+                      REVIEW_POST_WINDOW_MS,
+                ),
                 // 頼んだ投稿は、確認待ちの間だけ、書かれる。完了にした項目と、再レビューを待つ項目では、頼みは取り下げたものとして扱う。
                 requested:
                   reviewed.requested &&

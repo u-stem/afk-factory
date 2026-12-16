@@ -1440,6 +1440,50 @@
 - `pull_request_id` と `review_id` に索引を置く
   - 外部キーの子の列で、PR ごとの読み出しと、完全に消すときの削除が、表を総なめにしないため
 
+### pull_request_review_thread_resolves
+
+| 列                   | 型      | 意味                                                                                                 |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `review_id`          | text    | 判断した再レビューの記録。NOT NULL。`pull_request_reviews.id` への外部キー。主キーの1つ目            |
+| `finding_index`      | integer | 解決する指摘の、前のレビューの報告の中での位置。0 から数える。NOT NULL。主キーの2つ目                |
+| `previous_review_id` | text    | 前のレビューの記録の ID。NOT NULL。生の値で、外部キーを付けない                                      |
+| `state`              | text    | 解決した結果の状態。NOT NULL。値は `resolved`、`failed`、`skipped`                                   |
+| `reason`             | text    | 解決した結果の理由の区分。NULL なら、理由がない                                                      |
+| `attempts`           | integer | 解決を試して、断られたか、結果が分からなかった回数。NOT NULL。回数の上限に当たった回は、数えない     |
+| `updated_at`         | integer | 解決の結果を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。記録だけで、判断には使わない |
+
+- 再レビューが、片づいたと判断した前の指摘のスレッドを、解決した結果を、指摘ごとに1行で持つ
+  - 何を、いつ解決するかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「前の指摘のスレッドの解決」にある
+  - 解決は、`createResolveSettledReviewThreads` が、レビューの投稿の見張りの回の中で行う
+- 行を足すのは、解決を試して、結果が出たときである
+  - 試す前の行は持たない
+  - 解決する対象は、再レビューの報告と、行のコメントの記録（`pull_request_review_comments`）から、毎回の回で決め直す
+  - 結果が出た行は、解決した（`resolved`）か、解決しなかった（`skipped`）ときに、終わる
+  - 解決できなかった（`failed`）行は、同じ行を書き換えて、試し直す
+- `state` と `reason` の値は、`github_posts` の解決と同じ型が決める
+  - 型は、`ThreadResolveState` と `ThreadResolveReason` である
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 知らない状態と理由の値は、読むときに、その再レビューの対象だけを外す
+  - この表が使う理由は、次のとおりである
+    - `already_resolved`、`thread_gone`
+    - `rejected`、`rate_limited`、`unknown_outcome`
+    - `pull_request_unreadable`
+    - `unread_reply`
+      - 再レビューが読んでいない返信があって、解決を待つ
+      - `failed` に書き、`attempts` には数えない
+- 理由が NULL の `resolved` 行だけが、ファクトリーが解決したスレッドである
+  - 返信を再レビューのきっかけに数えるかが、この印を読む
+    - 読むのは、`ReviewReplyStore.listTargets` の `factoryResolved` である
+    - 時刻は、読まない
+  - 解決済みだった（`already_resolved`）スレッドは、人が解決したものとして、印を持たない
+  - スレッドが開き直されたら、理由を `already_resolved` に書き換えて、印を外す
+    - `ReviewReplyStore.forgetFactoryResolved` が書く
+    - `state` と `updated_at` は、そのままにする
+  - 解決したのが、ファクトリーでも人でも、GitHub では同じアカウントなので、GitHub の `resolvedBy` では見分けない
+- `review_id` を主キーの先頭に置くので、外部キーの索引は、別に置かない
+- `previous_review_id` は、判断したときの値を持つ
+  - 前のレビューの行を消しても、この行を止めないため
+
 ### review_handoffs
 
 | 列                        | 型      | 意味                                                                                     |
@@ -2111,7 +2155,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の20個を、この順に消す
+  - 消すときは先にその項目の次の21個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -2122,6 +2166,7 @@
     - レビューの行のコメントの記録（`pull_request_review_comments`）
     - レビューの投稿の記録（`pull_request_review_posts`）
     - 返信の記録（`pull_request_review_replies`）のうち、消すレビューの実行ごとの記録に結んだもの
+    - スレッドの解決の記録（`pull_request_review_thread_resolves`）のうち、消すレビューの実行ごとの記録に結んだもの
     - 指摘を渡す判断（`review_handoffs`）
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
@@ -2157,6 +2202,7 @@
     - レビューの行のコメントの記録が、レビューの投稿の記録を指す
     - レビューの投稿の記録が、レビューの実行ごとの記録を指す
     - 返信の記録が、レビューの実行ごとの記録を指す
+    - スレッドの解決の記録が、レビューの実行ごとの記録を指す
     - 指摘を渡す判断が、実行を指す
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す

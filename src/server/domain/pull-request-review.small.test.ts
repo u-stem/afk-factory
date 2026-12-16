@@ -23,6 +23,7 @@ import {
   type ReviewReport,
   type ReviewReportDraft,
   type ReviewReportFacts,
+  settledPreviousFindings,
   toReviewReport,
   toReviewTriage,
   unstructuredReviewReport,
@@ -1020,6 +1021,75 @@ describe("findingFixRoundsBefore", () => {
 
   test("is zero without a record of the review itself", () => {
     expect(findingFixRoundsBefore([])).toBe(0);
+  });
+});
+
+describe("settledPreviousFindings", () => {
+  const FINISHED: ReviewReport = {
+    outcome: "reviewed",
+    stopReason: null,
+    summary: "Done.",
+    findings: [],
+    unverified: [],
+    headSha: "a".repeat(40),
+    mode: "read_only",
+    executed: false,
+    previous: {
+      reviewId: "review-1",
+      verdicts: [
+        { index: 0, verdict: "fixed" },
+        { index: 1, verdict: "not_fixed" },
+        { index: 2, verdict: "decline_accepted" },
+        { index: 3, verdict: "decline_rejected" },
+        { index: 4, verdict: "answered" },
+        { index: 5, verdict: "withdrawn" },
+      ],
+    },
+    unstructured: false,
+    truncated: false,
+  };
+
+  test("names the previous review that the verdicts are about", () => {
+    expect(settledPreviousFindings(FINISHED)?.reviewId).toBe("review-1");
+  });
+
+  test("keeps the findings that are fixed, answered, withdrawn or accepted as declined", () => {
+    expect(settledPreviousFindings(FINISHED)?.indexes).toEqual([0, 2, 4, 5]);
+  });
+
+  test("keeps no finding that is not fixed or declined without agreement", () => {
+    expect(
+      settledPreviousFindings({
+        ...FINISHED,
+        previous: {
+          reviewId: "review-1",
+          verdicts: [
+            { index: 1, verdict: "not_fixed" },
+            { index: 3, verdict: "decline_rejected" },
+          ],
+        },
+      })?.indexes,
+    ).toEqual([]);
+  });
+
+  test("settles nothing for a report that was not given the previous result", () => {
+    expect(settledPreviousFindings({ ...FINISHED, previous: null })).toBeNull();
+  });
+
+  test("settles nothing for a report that stopped before running the code", () => {
+    expect(
+      settledPreviousFindings({
+        ...FINISHED,
+        outcome: "stopped",
+        stopReason: "Unsafe to run.",
+      }),
+    ).toBeNull();
+  });
+
+  test("settles nothing for a report that has no structure", () => {
+    expect(
+      settledPreviousFindings({ ...FINISHED, unstructured: true }),
+    ).toBeNull();
   });
 });
 

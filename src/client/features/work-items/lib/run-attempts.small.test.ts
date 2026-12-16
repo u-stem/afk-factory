@@ -11,6 +11,7 @@ import {
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
+  attemptThreadResolveLines,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
@@ -604,6 +605,7 @@ describe("attemptPostNote", () => {
         requested: false,
         requestable: false,
         reviewOn: true,
+        threadResolves: [],
         readsCheck: null,
         readCount: 0,
         post:
@@ -785,6 +787,60 @@ describe("attemptPostNote", () => {
   });
 });
 
+describe("attemptThreadResolveLines", () => {
+  function resolved(
+    threadResolves: NonNullable<Run["reviewPost"]>["threadResolves"],
+  ): Pick<Run, "reviewPost"> {
+    return {
+      reviewPost: {
+        enabled: true,
+        trigger: "reply",
+        followsHeadSha: null,
+        rereviewsLeft: 2,
+        rereviewLimit: 3,
+        lineComments: 2,
+        requested: false,
+        requestable: false,
+        reviewOn: true,
+        threadResolves,
+        readsCheck: null,
+        readCount: 0,
+        post: null,
+      },
+    };
+  }
+
+  test("tells how many threads of the previous review were resolved", () => {
+    expect(
+      attemptThreadResolveLines(
+        resolved([{ state: "resolved", reason: null, retry: true, count: 2 }]),
+      ),
+    ).toEqual(["前の指摘のスレッドを 2 件解決しました。"]);
+  });
+
+  test("tells the threads that could not be resolved after the ones that were", () => {
+    expect(
+      attemptThreadResolveLines(
+        resolved([
+          { state: "resolved", reason: null, retry: true, count: 1 },
+          { state: "failed", reason: "rejected", retry: true, count: 1 },
+        ]),
+      ),
+    ).toEqual([
+      "前の指摘のスレッドを 1 件解決しました。",
+      "前の指摘のスレッド 1 件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+    ]);
+  });
+
+  test("gives nothing for a run that did not try to resolve a thread", () => {
+    expect(attemptThreadResolveLines(resolved([]))).toEqual([]);
+  });
+
+  test("gives nothing for a run that is not a review", () => {
+    expect(attemptThreadResolveLines({ reviewPost: null })).toEqual([]);
+  });
+});
+
 describe("attemptRereviewLimitNote", () => {
   function atLimit(rereviewsLeft: number): Pick<Run, "reviewPost"> {
     return {
@@ -798,6 +854,7 @@ describe("attemptRereviewLimitNote", () => {
         requested: false,
         requestable: false,
         reviewOn: true,
+        threadResolves: [],
         readsCheck: null,
         readCount: 0,
         post: null,

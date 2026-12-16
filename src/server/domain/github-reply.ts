@@ -196,6 +196,7 @@ const THREAD_RESOLVE_REASONS = [
   "head_changed",
   "pull_request_unreadable",
   "thread_has_replies",
+  "unread_reply",
 ] as const;
 
 /**
@@ -206,6 +207,7 @@ const THREAD_RESOLVE_REASONS = [
  * - `rejected`、`rate_limited`、`unknown_outcome`: 解決できなかった理由。意味は `FailedReason` と同じである
  * - `pull_request_closed`、`pull_request_merged`、`head_changed`、`pull_request_unreadable`: 解決しなかった理由。意味は `SkippedReason` と同じである
  * - `thread_has_replies`: 解決しなかった。スレッドに、ログインしているユーザー以外の書き手がいる。人の返信が、再レビューのきっかけから外れないようにするため
+ * - `unread_reply`: 再レビューが片づいたと判断したスレッドを、まだ解決していない。再レビューが読んでいない、人の返信があるため(`ReviewThreadResolveStore.findUnreadReplies`)。解決できなかった(`failed`)状態で書き、回数に数えない。返信を再レビューが読んだ後の回で、解決する
  */
 export type ThreadResolveReason = (typeof THREAD_RESOLVE_REASONS)[number];
 
@@ -250,7 +252,7 @@ export function resolvesThread(
  * スレッドの解決を、いま試し直してよいかを答える。
  *
  * 解決できなかった(`failed`)ものだけが、待つ長さ(`POST_RETRY_DELAY_MS`)の後に試し直せる。
- * 回数の上限に当たった(`rate_limited`)ものは、回数に数えないので、上限なしで試し直せる。ほかは、回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ試し直せる。
+ * 回数の上限に当たった(`rate_limited`)ものと、読んでいない返信で待つ(`unread_reply`)ものは、回数に数えないので、上限なしで試し直せる。ほかは、回数の上限(`MAX_POST_ATTEMPTS`)の中でだけ試し直せる。
  * 結果が分からない(`unknown_outcome`)ものも、試し直す。解決は、重ねても何も変わらないので、二重の害がない。
  * 返信の投稿(`canRetryPost`)とは、ここだけが違う。
  *
@@ -263,6 +265,55 @@ export function canRetryResolve(resolve: ThreadResolve, now: Date): boolean {
     (resolve.reason === "rate_limited" ||
       resolve.attempts < MAX_POST_ATTEMPTS) &&
     now.getTime() - resolve.updatedAt.getTime() >= POST_RETRY_DELAY_MS
+  );
+}
+
+// 解決の記録を数えた結果を並べる、状態の順。
+const COUNT_ORDER: readonly ThreadResolveState[] = [
+  "resolved",
+  "skipped",
+  "failed",
+];
+
+/** 同じ結果の、解決の記録の数。画面と CLI が、結果を数えて、1行にする。 */
+export type ThreadResolveCount = {
+  readonly state: ThreadResolveState;
+  readonly reason: ThreadResolveReason | null;
+  /** これから試し直すか。回数の上限(`MAX_POST_ATTEMPTS`)に達しておらず、解決を試す期間の中なら真。解決できなかった記録だけが、意味を持つ。 */
+  readonly retry: boolean;
+  readonly count: number;
+};
+
+/**
+ * 解決の記録を、状態と理由と試し直すかで、まとめて数える。
+ *
+ * 並びは、解決した、解決しなかった、解決できなかったの順にする。同じ状態の中は、理由の順に、試し直すものを先にする。
+ * 解決を試す期間(`REVIEW_POST_WINDOW_MS`)を過ぎたら、試し直さない。回数の上限に当たった(`rate_limited`)記録と、読んでいない返信を待つ(`unread_reply`)記録は、回数に数えないので、期間だけが終わりを決める。
+ *
+ * @param resolves 解決の記録。
+ * @param windowOpen 解決を試す期間の中か。再レビューを送ってから、期間を過ぎていなければ真。
+ */
+export function countThreadResolves(
+  resolves: readonly ThreadResolve[],
+  windowOpen: boolean,
+): readonly ThreadResolveCount[] {
+  const counts = new Map<string, ThreadResolveCount>();
+  for (const resolve of resolves) {
+    const retry = windowOpen && resolve.attempts < MAX_POST_ATTEMPTS;
+    const key = `${resolve.state}|${resolve.reason ?? ""}|${retry}`;
+    const known = counts.get(key);
+    counts.set(
+      key,
+      known === undefined
+        ? { state: resolve.state, reason: resolve.reason, retry, count: 1 }
+        : { ...known, count: known.count + 1 },
+    );
+  }
+  return [...counts.values()].toSorted(
+    (a, b) =>
+      COUNT_ORDER.indexOf(a.state) - COUNT_ORDER.indexOf(b.state) ||
+      (a.reason ?? "").localeCompare(b.reason ?? "") ||
+      Number(b.retry) - Number(a.retry),
   );
 }
 

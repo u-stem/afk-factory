@@ -438,6 +438,7 @@ describe("attemptReportNote", () => {
       requested: false,
       requestable: false,
       reviewOn: true,
+      threadResolves: [],
       readsCheck: null,
       readCount: 0,
       post: null,

@@ -17,6 +17,7 @@ import {
   rereviewLimitNote,
   REVIEW_POST_LABEL,
   reviewPostFacts,
+  threadResolveLines,
 } from "@/shared/review-post-text";
 import { failureText, isStopRun } from "@/shared/run-labels";
 
@@ -267,6 +268,24 @@ export function attemptRereviewLimitNote(
 ): string | undefined {
   if (!newest || run.reviewPost === null) return undefined;
   return rereviewLimitNote(run.reviewPost) ?? undefined;
+}
+
+/**
+ * 再レビューの回の見出しの下に出す、前の指摘のスレッドを解決した結果の行を決める。
+ *
+ * 再レビューが、前の指摘は片づいたと判断して、ファクトリーが解決したスレッドの数と、解決できなかったものの数と理由である。
+ * 結果は、解決を試した回に結ぶので、一番新しい回に限らず、その回に出す。
+ * 解決を試していない回と、レビューの実行でない回には、出さない。
+ * 文は、`afkctl show` の再レビューの行と同じである(`threadResolveLines`)。
+ * 結果のタブの指摘の一覧には、出さない。一覧は、その回の報告の指摘で、解決したのは、前の回の指摘のスレッドだからである。
+ *
+ * @param run 回の、レビューの投稿の状態。レビューの実行でなければ null。
+ * @returns 行の並び。出さないときは空。
+ */
+export function attemptThreadResolveLines(
+  run: Pick<Run, "reviewPost">,
+): readonly string[] {
+  return run.reviewPost === null ? [] : threadResolveLines(run.reviewPost);
 }
 
 /**

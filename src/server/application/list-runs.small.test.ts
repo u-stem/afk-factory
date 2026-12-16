@@ -18,12 +18,15 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { FixRereviewWaitReason } from "@/server/domain/finding-fix-rereview";
-import type { ReplyPost } from "@/server/domain/github-reply";
+import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
-import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
+import {
+  REVIEW_DRAFT_WATCH_MS,
+  REVIEW_POST_WINDOW_MS,
+} from "@/server/domain/review-post";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -167,6 +170,7 @@ function listRuns(
   item: WorkItem = ITEM,
   runs: readonly Run[] = [RUN],
   candidate?: PostableReview,
+  threadResolves: ReadonlyMap<string, readonly ThreadResolve[]> = new Map(),
 ) {
   return createListRuns({
     runs: {
@@ -187,6 +191,7 @@ function listRuns(
     runDesigns: NO_DESIGNS,
     designRedos: NO_REDOS,
     fixRereviews: { listByWorkItem: () => fixRereviews },
+    threadResolves: { listByWorkItem: () => threadResolves },
     findingFixes: { findingsOf: () => [] },
     fixRereviewWaits: { reasonOf: (id) => waits.get(id) },
     settings: { get: () => ({ ...DEFAULT_FACTORY_SETTINGS, ...settings }) },
@@ -222,6 +227,7 @@ describe("createListRuns and the findings that were handed off", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: {
         findingsOf: (runId) =>
           runId === RUN.id
@@ -407,6 +413,7 @@ describe("createListRuns and the requirements", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -520,6 +527,7 @@ describe("createListRuns", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -811,8 +819,96 @@ describe("createListRuns", () => {
           draftUnwatched: false,
           postRequest: "unavailable",
           reviewOn: true,
+          threadResolves: [],
         },
       ]);
+    });
+
+    describe("the resolves of the threads of the previous review", () => {
+      const waiting: ThreadResolve = {
+        state: "failed",
+        reason: "unread_reply",
+        attempts: 0,
+        updatedAt: NOW,
+      };
+      // 再レビューを `sentAt` に送った。
+      const resolvesSentAt = (sentAt: Date) =>
+        listRuns(
+          [],
+          [],
+          new Map(),
+          [],
+          [],
+          new Map([
+            [
+              "run-1",
+              {
+                ...VIEW,
+                post: {
+                  state: "posted" as const,
+                  reason: null,
+                  attempts: 1,
+                  url: null,
+                  draft: false,
+                  headMoved: null,
+                  status: null,
+                  updatedAt: sentAt,
+                },
+              },
+            ],
+          ]),
+          {},
+          new Map(),
+          new Map(),
+          ITEM,
+          [RUN],
+          undefined,
+          new Map([["run-1", [waiting]]]),
+        )("item-1")?.[0]?.reviewPost?.threadResolves;
+
+      test("adds the records, counted by the result", () => {
+        expect(resolvesSentAt(NOW)).toEqual([
+          { state: "failed", reason: "unread_reply", retry: true, count: 1 },
+        ]);
+      });
+
+      test("says that they are tried again within the period of posting", () => {
+        expect(
+          resolvesSentAt(new Date(NOW.getTime() - REVIEW_POST_WINDOW_MS))?.map(
+            (count) => count.retry,
+          ),
+        ).toEqual([true]);
+      });
+
+      test("says that they are not tried again after the period of posting", () => {
+        expect(
+          resolvesSentAt(
+            new Date(NOW.getTime() - REVIEW_POST_WINDOW_MS - 1),
+          )?.map((count) => count.retry),
+        ).toEqual([false]);
+      });
+
+      test("says that they are not tried again for a review that was not posted", () => {
+        expect(
+          listRuns(
+            [],
+            [],
+            new Map(),
+            [],
+            [],
+            new Map([["run-1", VIEW]]),
+            {},
+            new Map(),
+            new Map(),
+            ITEM,
+            [RUN],
+            undefined,
+            new Map([["run-1", [waiting]]]),
+          )("item-1")?.[0]?.reviewPost?.threadResolves,
+        ).toEqual([
+          { state: "failed", reason: "unread_reply", retry: false, count: 1 },
+        ]);
+      });
     });
 
     test("says that the posting is off when only the review is on", () => {
@@ -1119,6 +1215,7 @@ describe("createListRuns and the pre-PR reviews", () => {
       runDesigns: NO_DESIGNS,
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -1180,6 +1277,7 @@ describe("createListRuns and the design", () => {
       runDesigns: { ...NO_DESIGNS, listByWorkItem: () => designs },
       designRedos: NO_REDOS,
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -1288,6 +1386,7 @@ describe("createListRuns and the redo of the design", () => {
             : [],
       },
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },
@@ -1438,6 +1537,7 @@ describe("createListRuns and the redo of the requirements at the gate of the des
         listInFlow: () => (options.designRedoAttempts ?? []).map(redo),
       },
       fixRereviews: { listByWorkItem: () => new Map() },
+      threadResolves: { listByWorkItem: () => new Map() },
       findingFixes: { findingsOf: () => [] },
       fixRereviewWaits: { reasonOf: () => undefined },
       settings: { get: () => DEFAULT_FACTORY_SETTINGS },

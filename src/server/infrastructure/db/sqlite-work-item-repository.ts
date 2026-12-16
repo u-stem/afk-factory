@@ -53,6 +53,7 @@ import {
   pullRequestReviewPosts,
   pullRequestReviewReplies,
   pullRequestReviews,
+  pullRequestReviewThreadResolves,
   requirementsRedos,
   reviewFindingHandoffs,
   reviewHandoffs,
@@ -603,6 +604,12 @@ export function createSqliteWorkItemRepository(
           // 返信の記録は、レビューの実行ごとの記録を指す(再レビューを始めた返信)ので、それより先に消す。
           tx.delete(pullRequestReviewReplies)
             .where(inArray(pullRequestReviewReplies.reviewId, purgedReviews))
+            .run();
+          // スレッドの解決の記録も、判断した再レビューの記録を指すので、それより先に消す。前のレビューの ID は生の値なので、前のレビューを消しても、この行は残す。
+          tx.delete(pullRequestReviewThreadResolves)
+            .where(
+              inArray(pullRequestReviewThreadResolves.reviewId, purgedReviews),
+            )
             .run();
           // 指摘を渡す判断の記録は、レビューの実行を指すので、実行より先に消す。
           // ほかの項目の依頼の中身が持つ、指摘の出どころは、消えるレビューの実行を指す列だけを NULL にする。指摘の写しは、依頼に残る。

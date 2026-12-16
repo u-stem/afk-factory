@@ -47,6 +47,7 @@ const POSTED: ReviewPostView = {
   requested: false,
   requestable: false,
   reviewOn: true,
+  threadResolves: [],
   readsCheck: "confined",
   readCount: 4,
   post: {
