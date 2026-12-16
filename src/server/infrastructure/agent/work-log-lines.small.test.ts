@@ -48,8 +48,43 @@ describe("parseWorkLogLine", () => {
           at: TIME,
           label: null,
           marked: false,
+          claudeCodeVersion: null,
         },
       ]);
+    });
+
+    describe("the version of claude", () => {
+      function versionOf(claude_code_version: unknown) {
+        return parse({
+          type: "system",
+          subtype: "init",
+          written_at: TIME,
+          claude_code_version,
+        });
+      }
+
+      test("is read from system/init", () => {
+        expect(versionOf("2.1.348")).toMatchObject([
+          { claudeCodeVersion: "2.1.348" },
+        ]);
+      });
+
+      test.each<[string, unknown]>([
+        ["a missing version", undefined],
+        ["a number", 2],
+        ["an empty string", ""],
+        ["a string with a space", "2.1.348 beta"],
+        ["a string with a control character", "2.1.348\u001b[31m"],
+        ["a string that is too long", "1".repeat(41)],
+      ])("is null for %s", (_case, value) => {
+        expect(versionOf(value)).toMatchObject([{ claudeCodeVersion: null }]);
+      });
+
+      test("is null on a marker", () => {
+        expect(
+          parse({ type: "afk_factory_launch", phase: "fixing", at: TIME }),
+        ).toMatchObject([{ claudeCodeVersion: null }]);
+      });
     });
 
     describe("the launch marker of the factory", () => {
@@ -67,6 +102,7 @@ describe("parseWorkLogLine", () => {
             at: TIME,
             label: "fixing",
             marked: true,
+            claudeCodeVersion: null,
           },
         ]);
       });
@@ -159,6 +195,7 @@ describe("parseWorkLogLine", () => {
           at: expected,
           label: null,
           marked: false,
+          claudeCodeVersion: null,
         },
       ]);
     });

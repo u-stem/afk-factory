@@ -14,16 +14,25 @@ import type { UsageWindow } from "@/server/domain/usage-window";
 
 const named = z.object({ name: z.string() });
 
+/**
+ * `system/init` の `claude_code_version` の読み方。
+ *
+ * 版の形の決まりは、`CLAUDE_CODE_VERSION_PATTERN`(`domain/run-launch.ts`)だけが持つ。
+ * 欠けた行と、版の形でない値は、行ごと捨てず null にする。
+ * 記録(`run_launches`)と、作業ログの起動の見出しが、同じ決まりで読む。画面の版と、記録の版が食い違わないため。
+ */
+export const claudeCodeVersionSchema = z
+  .string()
+  .regex(CLAUDE_CODE_VERSION_PATTERN)
+  .nullable()
+  .catch(null);
+
 const initSchema = z.object({
   type: z.literal("system"),
   subtype: z.literal("init"),
   session_id: z.string(),
-  // 起動した claude の版。欠けた行と、版の形でない値は、行ごと捨てず null にする。版は記録のためで、判断に使わない。
-  claude_code_version: z
-    .string()
-    .regex(CLAUDE_CODE_VERSION_PATTERN)
-    .nullable()
-    .catch(null),
+  // 起動した claude の版。版は記録のためで、判断に使わない。
+  claude_code_version: claudeCodeVersionSchema,
   tools: z.array(z.string()),
   mcp_servers: z.array(named),
   plugins: z.array(named),

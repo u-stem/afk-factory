@@ -199,6 +199,33 @@ type Found = {
   readonly agents: readonly string[];
 };
 
+/** 偽の claude が名乗る版。修正依頼の実行以外の起動が使う。 */
+export const FAKE_CLAUDE_VERSION = "2.1.348";
+
+/** 修正依頼の実行のセッションが名乗る版。前の回と違う版で、状況のタブの版の変更の添え書きを写すため。 */
+export const FAKE_CLAUDE_REVISION_VERSION = "2.1.349";
+
+/**
+ * セッションが名乗る版を決める。
+ *
+ * 修正依頼の実行の最初の呼び出しが始めるセッションだけ、ほかと違う版を名乗る。
+ * 続きの呼び出し(PR の文を頼む呼び出しなど)は、セッションの版を引き継ぐので、1つの実行の中で版は変わらない。
+ *
+ * @param previous 続けるセッション。新しいセッションなら undefined。
+ * @param prompt 渡されたプロンプト。
+ */
+function versionOfSession(
+  previous: Session | undefined,
+  prompt: string,
+): string {
+  return (
+    previous?.claudeCodeVersion ??
+    (isRevisionPrompt(prompt)
+      ? FAKE_CLAUDE_REVISION_VERSION
+      : FAKE_CLAUDE_VERSION)
+  );
+}
+
 /**
  * 起動時の `system/init` イベントを作る。
  *
@@ -207,13 +234,20 @@ type Found = {
  * @param sessionId セッションの ID。
  * @param call 読んだ呼び出し。
  * @param found 拡張のフォルダから見つけたもの。
+ * @param claudeCodeVersion 名乗る版。
  * @returns 項目名は、本物の claude(2.1.335)と同じ。
  */
-export function initEvent(sessionId: string, call: PrintCall, found: Found) {
+export function initEvent(
+  sessionId: string,
+  call: PrintCall,
+  found: Found,
+  claudeCodeVersion: string = FAKE_CLAUDE_VERSION,
+) {
   return {
     type: "system",
     subtype: "init",
     session_id: sessionId,
+    claude_code_version: claudeCodeVersion,
     permissionMode: call.permissionMode,
     tools: [
       ...call.tools,
@@ -326,8 +360,10 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `requirements` は、実装の前に、要件を書くセッションか。要件を頼まれたら、項目の題に合う見本の要件(`requirementsOutput`)を返す。
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
  * `designRedo` は、設計のやり直しのセッションか。設計を頼まれたら、書き直した見本の設計(`redoneDesignOutput`)を返す。
+ * `claudeCodeVersion` は、セッションが名乗る版(`versionOfSession`)。続きの呼び出しも、同じ版を名乗る。
  */
 type Session = {
+  readonly claudeCodeVersion?: string | undefined;
   readonly costUsd: number;
   readonly title: string | null;
   readonly afterFix?: boolean | undefined;
@@ -349,6 +385,7 @@ const sessionSchema = z.object({
   requirements: z.boolean().optional(),
   design: z.boolean().optional(),
   designRedo: z.boolean().optional(),
+  claudeCodeVersion: z.string().optional(),
   replyKinds: z.array(z.enum(["fix", "answer", "decline"])).optional(),
   replyLocalPath: z.array(z.boolean()).optional(),
 });
@@ -464,6 +501,7 @@ export function nextSession(
     ? revisionEntries(call.prompt).map(asksForLocalPath)
     : previous?.replyLocalPath;
   return {
+    claudeCodeVersion: versionOfSession(previous, call.prompt),
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
     title:
       previous?.title ??
@@ -1202,7 +1240,12 @@ async function main(): Promise<void> {
   await Bun.write(sessionFile, JSON.stringify(session));
 
   emit({
-    ...initEvent(sessionId, call, await discover(call)),
+    ...initEvent(
+      sessionId,
+      call,
+      await discover(call),
+      session.claudeCodeVersion,
+    ),
     written_at: new Date().toISOString(),
   });
   emit(rateLimitEvent(Date.now()));

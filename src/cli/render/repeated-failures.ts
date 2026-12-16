@@ -3,6 +3,7 @@ import type { Safe } from "@/cli/lib/safe";
 import { toOneLine } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
 import type { RepeatedFailures } from "@/shared/api-types";
+import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatDateTime } from "@/shared/date-format";
 import { FAILURE_LABELS } from "@/shared/run-labels";
 
@@ -22,7 +23,7 @@ export function noRepeatedFailuresText(
   const scope =
     claudeCodeVersion === undefined
       ? ""
-      : ` Claude Code ${claudeCodeVersion} で`;
+      : ` ${claudeCodeVersionsText([claudeCodeVersion])} で`;
   return `この期間に${scope}同じ失敗が ${threshold} 回以上あったものはありません。`;
 }
 
@@ -89,7 +90,9 @@ export function renderRepeatedFailures(
     ...(group.claudeCodeVersions.length === 0
       ? []
       : [
-          env.style.dim(`  Claude Code ${group.claudeCodeVersions.join("、")}`),
+          env.style.dim(
+            `  ${claudeCodeVersionsText(group.claudeCodeVersions)}`,
+          ),
         ]),
     ...formatTable(
       group.evidence.map((run) => ({

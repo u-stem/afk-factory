@@ -2,18 +2,23 @@ import { z } from "zod";
 
 import type { WorkLogLine } from "@/server/domain/work-log";
 import { parseLaunchMarker } from "@/server/infrastructure/agent/launch-marker";
-import { isErrorResult } from "@/server/infrastructure/agent/stream-json";
+import {
+  claudeCodeVersionSchema,
+  isErrorResult,
+} from "@/server/infrastructure/agent/stream-json";
 
 // `claude -p --output-format stream-json` の1行ずつのイベントのうち、作業ログが読むものの形。
 // 形は claude 2.1.340 で確かめた。知らない項目は読み飛ばし、版が上がって項目が増えても読めるようにする。
 // 時刻は、`system` と `result` の行が `written_at` に、`assistant` と `user` の行が `timestamp` に持つ。
 // `system/init` と `result` の形は、`stream-json.ts` も読む。あちらは、判断に使う項目が欠けた行を捨てる厳しい読み方で、
 // こちらは、画面に出すだけなので、`type` と `subtype` だけで読む。厳しさが違うので、形は共有しない。
+// 起動した claude の版だけは、形の決まり(`claudeCodeVersionSchema`)を共有する。画面の版と、記録の版が食い違わないため。
 // 同じ行を両方に通して、食い違いを見つけるテストは `stream-line-shapes.small.test.ts` にある。
 
 const initSchema = z.object({
   type: z.literal("system"),
   subtype: z.literal("init"),
+  claude_code_version: claudeCodeVersionSchema,
   written_at: z.unknown().optional(),
 });
 
@@ -121,6 +126,7 @@ export function parseWorkLogLine(
         at: toIsoTime(marker.at),
         label: marker.label,
         marked: true,
+        claudeCodeVersion: null,
       },
     ];
   }
@@ -136,6 +142,7 @@ export function parseWorkLogLine(
           at: toIsoTime(event.written_at),
           label: null,
           marked: false,
+          claudeCodeVersion: event.claude_code_version,
         },
       ];
     case "result":

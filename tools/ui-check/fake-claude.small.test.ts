@@ -25,6 +25,8 @@ import {
   commitsNothing,
   editWorkflow,
   entryReplies,
+  FAKE_CLAUDE_REVISION_VERSION,
+  FAKE_CLAUDE_VERSION,
   initEvent,
   investigationOutput,
   isEntryRepliesSchema,
@@ -252,6 +254,12 @@ describe("initEvent", () => {
     ]);
   });
 
+  test("reports the version it was given", () => {
+    expect(
+      initEvent("s", printCall(PRINT_ARGS), found, "9.9.9").claude_code_version,
+    ).toBe("9.9.9");
+  });
+
   test("reports the permission mode it was given", () => {
     expect(initEvent("s", printCall(PRINT_ARGS), found).permissionMode).toBe(
       "bypassPermissions",
@@ -323,6 +331,44 @@ describe("workItemTitle", () => {
 
   test("falls back when the prompt has no title block", () => {
     expect(workItemTitle("Fix the checks.")).toBeNull();
+  });
+});
+
+describe("the version a session reports", () => {
+  const ITEM = { title: "Add a cart", description: "Details" };
+  const CALL = { resume: null, jsonSchema: null } as const;
+  const REVISION = revisionPrompt(
+    ITEM,
+    { entries: [{ kind: "screen", body: "Rename it" }] },
+    "abc",
+    () => "n1",
+  );
+
+  test("is the usual version for a first implementation", () => {
+    expect(
+      nextSession(undefined, {
+        ...CALL,
+        prompt: implementPrompt(ITEM, () => "n1"),
+      }).claudeCodeVersion,
+    ).toBe(FAKE_CLAUDE_VERSION);
+  });
+
+  test("is another version for the session of a change request, so that the version changes between attempts", () => {
+    expect(
+      nextSession(undefined, { ...CALL, prompt: REVISION }).claudeCodeVersion,
+    ).toBe(FAKE_CLAUDE_REVISION_VERSION);
+  });
+
+  test("is kept when the session is continued by a call that is not a change request", () => {
+    const previous = nextSession(undefined, { ...CALL, prompt: REVISION });
+
+    expect(
+      nextSession(previous, {
+        resume: "s",
+        jsonSchema: "{}",
+        prompt: "Write the text of the pull request.",
+      }).claudeCodeVersion,
+    ).toBe(FAKE_CLAUDE_REVISION_VERSION);
   });
 });
 

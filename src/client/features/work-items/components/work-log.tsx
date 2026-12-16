@@ -28,6 +28,7 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { LaunchVersion } from "@/client/features/work-items/components/launch-version";
 import { RunPicker } from "@/client/features/work-items/components/run-picker";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
 import {
@@ -549,14 +550,16 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
   );
 }
 
-// 起動の区切りの見出し。起動の名前、起動した時刻、印、開閉の矢印を、1行に並べる。
+// 起動の区切りの見出し。起動の名前、起動した時刻、起動した claude の版、印、開閉の矢印を、1行に並べる。
 // 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
+// 版は、時刻と同じ控えめな字で、時刻の右に置く。狭い幅では、短い形(`LaunchVersion`)にする。それでも入らないときは、版をまるごと消す。名前と時刻と印と矢印は、縮めない。
 function SectionHeader({
   label,
   labelId,
   timeId,
   at,
+  claudeCodeVersion,
   open,
   marks,
   bodyId,
@@ -567,6 +570,7 @@ function SectionHeader({
   labelId: string;
   timeId: string;
   at: string | null;
+  claudeCodeVersion: string | null;
   open: boolean;
   marks: readonly SectionMark[];
   bodyId: string;
@@ -574,7 +578,7 @@ function SectionHeader({
   now: number;
 }) {
   return (
-    <div className="-mx-2">
+    <div className="@container -mx-2">
       <button
         type="button"
         aria-expanded={open}
@@ -582,17 +586,24 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        <span id={labelId}>{label}</span>
-        {at !== null && (
-          <time
-            id={timeId}
-            dateTime={at}
-            className="font-normal whitespace-nowrap text-muted-foreground tabular-nums"
-          >
-            {formatDateTime(new Date(at), new Date(now))}
-          </time>
-        )}
-        <span className="flex-1" />
+        {/* 名前と時刻と版は、1つの箱に並べる。幅が足りないときは、後ろの版が、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
+        <span className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
+          <span id={labelId} className="shrink-0">
+            {label}
+          </span>
+          {at !== null && (
+            <time
+              id={timeId}
+              dateTime={at}
+              className="font-normal whitespace-nowrap text-muted-foreground tabular-nums"
+            >
+              {formatDateTime(new Date(at), new Date(now))}
+            </time>
+          )}
+          {claudeCodeVersion !== null && (
+            <LaunchVersion version={claudeCodeVersion} />
+          )}
+        </span>
         {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
         {!open &&
           marks.map((mark) => <SectionMarkView key={mark} mark={mark} />)}
@@ -659,6 +670,7 @@ function SectionView({
           labelId={labelId}
           timeId={timeId}
           at={section.launch.at}
+          claudeCodeVersion={section.launch.claudeCodeVersion}
           open={open}
           marks={marks}
           bodyId={bodyId}
