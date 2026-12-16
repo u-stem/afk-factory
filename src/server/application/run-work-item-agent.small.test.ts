@@ -1232,6 +1232,19 @@ describe("a telemetry connection that cannot be opened or closed", () => {
       expect(choiceOf(world)).toEqual(["opus", "high"]);
     });
 
+    test("passes the base model to a build launch that follows a text launch", async () => {
+      const world = scenario([MAIN, MAIN]);
+      const { session } = world.open(CHOSEN);
+
+      await session.answer("write", "{}", "text");
+      await session.work("implement", "build");
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "fable",
+        "opus",
+      ]);
+    });
+
     test("passes the choice of the role of a secondary session", async () => {
       const world = scenario([MAIN]);
 
