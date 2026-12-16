@@ -21,3 +21,20 @@ export function modelsText(
   const text = `${MODEL_LABEL} ${models.join("、")}`;
   return mismatch ? `${text}${MODEL_MISMATCH_MARK}` : text;
 }
+
+/** 頼んだモデルと違う系統のモデルだけが動いたときの、画面の1行の文。 */
+const MODEL_MISMATCH_SENTENCE = "指定と違うモデルで動きました";
+
+/**
+ * 頼んだモデルと違う系統のモデルだけが動いた回に、画面が見出しの下へ出す1行を書く。
+ *
+ * `afkctl show` の印(`modelsText`)と同じ事実を、画面では、食い違った回だけに文で伝える。
+ *
+ * @param models 動いた順の、モデルの完全な名前。
+ * @returns 「指定と違うモデルで動きました: <名前を「、」でつないだもの>」。名前が1つもなければ、文だけ。
+ */
+export function modelMismatchText(models: readonly string[]): string {
+  return models.length === 0
+    ? MODEL_MISMATCH_SENTENCE
+    : `${MODEL_MISMATCH_SENTENCE}: ${models.join("、")}`;
+}

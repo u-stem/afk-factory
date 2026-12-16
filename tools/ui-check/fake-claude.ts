@@ -31,6 +31,7 @@ import { z } from "zod";
 import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 
 import {
+  DESIGN_FIRST_TITLE,
   designOutput,
   redoneDesignOutput,
   requirementsOutput,
@@ -224,17 +225,33 @@ const FAKE_MODEL_NAMES: Readonly<Record<string, string>> = {
 export const FAKE_DEFAULT_MODEL = "claude-sonnet-5-5";
 
 /**
+ * 頼んだモデルと違うモデルで動く、見本の項目の題。
+ *
+ * 状況のタブの、食い違いの1行を写すための項目である(`modelNameOf`)。設計から始める見本の項目(`STORE_WORK_ITEMS.designFirst`)を使う。
+ */
+export const MODEL_MISMATCH_TITLE = DESIGN_FIRST_TITLE;
+
+/** 食い違う見本の項目が、頼まれたモデルの代わりに動くモデル。 */
+export const FAKE_FALLBACK_MODEL = "claude-haiku-5-5";
+
+/**
  * モデルの完全な名前を決める。
  *
  * @param passed `--model` で渡された値。渡されなければ null。
  * @param previous 続けるセッションが前の起動で使ったモデル。新しいセッションなら undefined。
- * @returns 渡されたものを引いた名前。渡されなければ前の起動のモデルのまま(本物と同じ)で、それもなければ既定のモデル。
+ * @param title 項目の題。食い違いの見本の項目(`MODEL_MISMATCH_TITLE`)は、モデルを渡されると、渡されたものと違う `FAKE_FALLBACK_MODEL` で動く。
+ * @returns 渡されたものを引いた名前。渡されなければ前の起動のモデルのままで(本物と同じ)、それもなければ既定のモデル。
  */
 export function modelNameOf(
   passed: string | null,
   previous: string | undefined,
+  title?: string | null,
 ): string {
-  if (passed !== null) return FAKE_MODEL_NAMES[passed] ?? passed;
+  if (passed !== null) {
+    return title === MODEL_MISMATCH_TITLE
+      ? FAKE_FALLBACK_MODEL
+      : (FAKE_MODEL_NAMES[passed] ?? passed);
+  }
   return previous ?? FAKE_DEFAULT_MODEL;
 }
 
@@ -585,7 +602,9 @@ export function nextSession(
     ? revisionEntries(call.prompt).map(asksForLocalPath)
     : previous?.replyLocalPath;
   // 呼び出しの金額は、この起動が呼んだモデルの分に足す。前の起動のモデルの分は、そのまま残る。
-  const model = modelNameOf(call.model ?? null, previous?.model);
+  const title =
+    previous?.title ?? workItemTitle(call.prompt) ?? reviewTitleOf(call.prompt);
+  const model = modelNameOf(call.model ?? null, previous?.model, title);
   const modelCosts = {
     ...previous?.modelCosts,
     [model]:
@@ -597,10 +616,7 @@ export function nextSession(
     model,
     modelCosts,
     costUsd: Math.round(((previous?.costUsd ?? 0) + cost) * 100) / 100,
-    title:
-      previous?.title ??
-      workItemTitle(call.prompt) ??
-      reviewTitleOf(call.prompt),
+    title,
     ...(previous?.afterFix === true || isAfterFixPrompt(call.prompt)
       ? { afterFix: true }
       : {}),

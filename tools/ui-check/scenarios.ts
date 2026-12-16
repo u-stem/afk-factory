@@ -569,6 +569,7 @@ export type SeededIds = {
  * - `outline-open`: スマホの幅の調査結果のタブで、閉じた目次(「目次」のボタン)を開く
  * - `outline-jump`: 広い幅の調査結果のタブで、右の欄の目次の、2件目の調査内容の項目を押し、その見出しまでスクロールする
  * - `outline-jump-last`: 同じく、上限で切られた長い報告の、最後の調査内容の項目を押し、ページの終わりまでスクロールする
+ * - `launch-choices`: 設定の「エージェント」のページで、基本のモデル(Opus)を選び、現れた「PR の本文と回答」のモデル(Haiku)と、effort(high)を選ぶ。選択欄を押して選ぶので、選ぶ操作と、作業ごとの選択欄が現れる動きも通る。画面を伸ばして、ページ全体を撮る。選んだ設定は、後の撮影にも残る
  *
  * 押した後は、見えている範囲だけを撮る。ページの全体に伸ばすと、スクロールした位置が撮れない。
  * 操作の中身は `openers.ts` にある。
@@ -617,7 +618,8 @@ export type Opener =
   | "stats-pick"
   | "stats-scroll"
   | "audit-evidence-open"
-  | "audit-dismissed-open";
+  | "audit-dismissed-open"
+  | "launch-choices";
 
 // 操作ごとの、開くページ。3つ目は、撮る幅の限り。省くと、すべての幅で撮る。
 const OPENER_PAGES: readonly (readonly [
@@ -633,6 +635,8 @@ const OPENER_PAGES: readonly (readonly [
   // 統計の「監査」のタブで、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
   ["audit-evidence-open", "/stats/audits", undefined],
   ["audit-dismissed-open", "/stats/audits", undefined],
+  // 設定の「エージェント」のページで、基本のモデルと、「PR の本文と回答」のモデルと、effort を、選択欄で選んだ形。作業ごとの選択欄が現れ、説明が添わる。
+  ["launch-choices", "/settings/agent", undefined],
   ["add-config-missing", STORE_PATH, undefined],
   ["add-setup-in-progress", STORE_PATH, undefined],
   ["add-investigation", STORE_PATH, undefined],

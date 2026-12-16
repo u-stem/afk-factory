@@ -162,8 +162,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 656 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(656);
+  test("takes 660 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(660);
   });
 
   test("never takes the same shot twice", () => {
@@ -552,7 +552,6 @@ describe("buildScenarios", () => {
   });
 
   test.each([
-    "/settings/agent",
     "/settings/github",
     "/settings/notifications",
     "/settings/mcp",
@@ -562,6 +561,21 @@ describe("buildScenarios", () => {
       expect(buildScenarios({ path }).length).toBe(4);
     },
   );
+
+  test("shoots the agent settings page as it is and after the choices are made", () => {
+    expect(
+      buildScenarios({ path: "/settings/agent" }).map((s) => s.opener),
+    ).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "launch-choices",
+      "launch-choices",
+      "launch-choices",
+      "launch-choices",
+    ]);
+  });
 
   test("keeps only the requested path", () => {
     expect(
@@ -580,7 +594,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(642);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(646);
   });
 
   test("uses the requested width for the accent sweep too", () => {

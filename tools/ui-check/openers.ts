@@ -33,13 +33,18 @@ const MOTION_SETTLE_MS = 1000;
 
 const pointSchema = z.object({ x: z.number(), y: z.number() });
 
-// 条件に合う、見えている最初の要素の中心を JSON で返す。なければ null。
-function centerOf(selector: string, text: string | undefined): string {
+// 条件に合う、見えている最初の要素の中心を JSON で返す。なければ null。`exact` が真なら、文字が完全に一致する要素だけを探す。
+function centerOf(
+  selector: string,
+  text: string | undefined,
+  exact = false,
+): string {
   return `(() => {
     const found = [...document.querySelectorAll(${JSON.stringify(selector)})].find((element) => {
       const box = element.getBoundingClientRect();
       return box.width > 0 && box.height > 0 &&
-        (${JSON.stringify(text ?? null)} === null || (element.textContent ?? "").includes(${JSON.stringify(text ?? "")}));
+        (${JSON.stringify(text ?? null)} === null ||
+          ${exact ? `(element.textContent ?? "").trim() === ${JSON.stringify(text ?? "")}` : `(element.textContent ?? "").includes(${JSON.stringify(text ?? "")})`});
     });
     if (!found) return null;
     const box = found.getBoundingClientRect();
@@ -52,8 +57,9 @@ async function clickWithText(
   view: Bun.WebView,
   selector: string,
   text: string | undefined,
+  exact = false,
 ): Promise<void> {
-  const json = await view.evaluate(centerOf(selector, text));
+  const json = await view.evaluate(centerOf(selector, text, exact));
   if (typeof json !== "string") {
     throw new Error(`No visible ${selector} with the text ${text ?? "(any)"}`);
   }
@@ -526,6 +532,67 @@ async function pressOutlineEntry(
   await Bun.sleep(MOTION_SETTLE_MS * 2);
 }
 
+// 設定の「エージェント」のページの選択欄を見つけ、画面の中央へ運んで押し、選択肢を文字で選ぶ。
+// 選択欄は、名前の `<label>` の文字(「レビューのモデル」)か、名前を持たない選択欄の行の見出し(「effort」)で探す。
+// 選択肢の文字は、完全に一致するものを押す(「high」が「xhigh」に当たらないように)。
+// 選んだ値が今と同じでも、選択肢を押して閉じるだけなので、何度行っても同じ形になる。
+async function chooseInSelect(
+  view: Bun.WebView,
+  target: { readonly label: string } | { readonly row: string },
+  option: string,
+): Promise<void> {
+  const find =
+    "label" in target
+      ? `(() => {
+          const label = [...document.querySelectorAll("label")].find((l) => l.textContent === ${JSON.stringify(target.label)});
+          return label ? document.getElementById(label.htmlFor) : null;
+        })()`
+      : `[...document.querySelectorAll("h3")]
+          .find((h) => h.textContent === ${JSON.stringify(target.row)})
+          ?.parentElement?.parentElement?.querySelector('[role="combobox"]') ?? null`;
+  const found = await view.evaluate(`(() => {
+    document.querySelectorAll("[data-ui-check-target]").forEach((e) => e.removeAttribute("data-ui-check-target"));
+    const select = ${find};
+    select?.setAttribute("data-ui-check-target", "");
+    select?.scrollIntoView({ block: "center", behavior: "instant" });
+    return select !== null && select !== undefined;
+  })()`);
+  if (found !== true) {
+    throw new Error(`No select for ${JSON.stringify(target)}`);
+  }
+  await Bun.sleep(MOTION_SETTLE_MS / 4);
+  await clickWithText(view, "[data-ui-check-target]", undefined);
+  await Bun.sleep(MOTION_SETTLE_MS / 2);
+  await clickWithText(view, '[role="option"]', option, true);
+  // 作業ごとの選択欄が現れる動き(不透明度と高さ)が終わるまで待つ。
+  await Bun.sleep(MOTION_SETTLE_MS);
+}
+
+// ページの高さが収まるまで、画面を伸ばす。見えている範囲だけを撮る操作の後に、ページ全体を撮るため。
+async function fitPage(view: Bun.WebView): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const sizes = await view.evaluate(
+      "JSON.stringify([innerWidth, innerHeight, document.documentElement.scrollHeight])",
+    );
+    if (typeof sizes !== "string") throw new Error("Expected the page sizes");
+    const [width, height, page] = z
+      .tuple([z.number(), z.number(), z.number()])
+      .parse(JSON.parse(sizes));
+    if (page <= height) return;
+    await view.resize(width, page);
+    await Bun.sleep(MOTION_SETTLE_MS / 4);
+  }
+}
+
+// 設定の「エージェント」のページで、基本のモデルを Opus にする。作業ごとの選択欄が現れたら、「PR の本文と回答」のモデルを Haiku にする。最後に、effort を high にする。
+async function chooseLaunchChoices(view: Bun.WebView): Promise<void> {
+  await chooseInSelect(view, { label: "基本のモデル" }, "Opus");
+  await chooseInSelect(view, { label: "PR の本文と回答のモデル" }, "Haiku");
+  await chooseInSelect(view, { row: "effort" }, "high");
+  await view.evaluate("window.scrollTo(0, 0)");
+  await fitPage(view);
+}
+
 /**
  * 撮る前の操作を行う。
  *
@@ -694,6 +761,9 @@ export async function performOpener(
         "設計をやり直す",
         "既存の API の形は変えず、画面の側だけで直してほしい。",
       );
+      return;
+    case "launch-choices":
+      await chooseLaunchChoices(view);
       return;
     case "add-pattern":
       await openAddDialog(view, "acme/store-web");

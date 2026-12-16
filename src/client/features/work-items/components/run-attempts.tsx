@@ -29,6 +29,7 @@ import {
   type AttemptFailure,
   attemptFailureOf,
   attemptFigures,
+  attemptModelLine,
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
@@ -243,6 +244,7 @@ function AttemptReportNote({
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
 // - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
 // - 起動に使った claude の版と、前の回からの変更(`attemptVersionLine`)。見出しの数字には足さない。成功した回は開けないので、本文ではなく、見出しの下に置く
+// - 頼んだモデルと違う系統のモデルだけが動いたこと(`attemptModelLine`)。食い違った回だけに出し、置き場は版の行と同じ
 function AttemptNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
@@ -667,6 +669,7 @@ function Attempt({
   const limitNote = attemptRereviewLimitNote(run, newest);
   const threadLines = attemptThreadResolveLines(run);
   const versionLine = attemptVersionLine(runs, run.id);
+  const modelLine = attemptModelLine(run);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
     originNumber === null
@@ -703,6 +706,7 @@ function Attempt({
               <AttemptNote key={line} text={line} />
             ))}
             {versionLine !== undefined && <AttemptNote text={versionLine} />}
+            {modelLine !== undefined && <AttemptNote text={modelLine} />}
           </>
         }
         title={

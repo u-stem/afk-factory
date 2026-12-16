@@ -506,6 +506,7 @@ export async function writePrText(
       changedTestFiles(changes),
     ),
     context.deps.prText.jsonSchema,
+    "text",
   );
   return (
     context.deps.prText.parse(outcome.structuredOutput) ?? {

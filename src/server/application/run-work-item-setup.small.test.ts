@@ -34,7 +34,10 @@ import type { CiSettings } from "@/server/domain/ci-exposure";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { ciSection } from "@/server/domain/ci-section";
 import type { StageExtensions } from "@/server/domain/extension";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { FailureKind } from "@/server/domain/run";
 import { setupPrNotice } from "@/server/domain/setup-pr";
 import type { WorkItem } from "@/server/domain/work-item";
@@ -234,6 +237,8 @@ type Options = {
   prTemplate?: string;
   /** GitHub の CI の設定の読み取りの答え。省くと、Actions が無効。 */
   ci?: GithubAnswer<CiSettings>;
+  /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
+  settings?: FactorySettings;
 };
 
 // 偽の ports で初期設定の流れを組み立て、呼び出しと書き込みを記録する。
@@ -321,7 +326,7 @@ function setUp(options: Options = {}) {
         return true;
       },
     },
-    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    settings: { get: () => options.settings ?? DEFAULT_FACTORY_SETTINGS },
     git: {
       sync: async (fullName) =>
         fullName === "acme/blog-kit"
@@ -798,6 +803,23 @@ describe("a setup item", () => {
       expect(world.requests.map((request) => request.launchLabel)).toEqual([
         "implementing",
         "publishing",
+      ]);
+    });
+
+    test("runs the work on the base model and the pull request text on the text model", async () => {
+      const world = setUp({
+        settings: {
+          ...DEFAULT_FACTORY_SETTINGS,
+          agentModel: "opus",
+          textModel: "fable",
+        },
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "opus",
+        "fable",
       ]);
     });
 

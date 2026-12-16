@@ -1383,15 +1383,14 @@ describe("the preparation of a review", () => {
     expect(world.requests[2]?.prompt).toBe(EXECUTE_PROMPT_WITHOUT_SETUP);
   });
 
-  test("names a model in every launch of a review that runs the code: read, triage, execute, report", async () => {
+  test("runs every launch of a review that runs the code on the choice for the review: read, triage, execute, report", async () => {
     const world = setUp({
       startConfig: { kind: "present", config: { ...CONFIG, setup: [] } },
       outcomes: [READ, completed(SAFE), completed(null), REPORT_ANSWER],
       settings: {
         agentModel: "opus",
         agentEffort: "high",
-        readModel: "haiku",
-        answerModel: "sonnet",
+        reviewModel: "sonnet",
       },
     });
 
@@ -1400,9 +1399,9 @@ describe("the preparation of a review", () => {
     expect(
       world.requests.map((request) => [request.model, request.effort]),
     ).toEqual([
-      ["haiku", "high"],
       ["sonnet", "high"],
-      ["opus", "high"],
+      ["sonnet", "high"],
+      ["sonnet", "high"],
       ["sonnet", "high"],
     ]);
   });
@@ -1446,13 +1445,12 @@ describe("a review that only reads", () => {
     ]);
   });
 
-  test("asks for the models of the kinds: the read on the read choice, the report on the answer choice", async () => {
+  test("asks for the choice of the review in both the read and the report", async () => {
     const world = setUp({
       ...readOnly,
       settings: {
         agentModel: "opus",
-        readModel: "haiku",
-        answerModel: "sonnet",
+        reviewModel: "haiku",
       },
     });
 
@@ -1460,7 +1458,7 @@ describe("a review that only reads", () => {
 
     expect(world.requests.map((request) => request.model)).toEqual([
       "haiku",
-      "sonnet",
+      "haiku",
     ]);
   });
 

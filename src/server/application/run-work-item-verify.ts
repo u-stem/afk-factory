@@ -109,6 +109,7 @@ export async function verifyWithFixes(context: RunContext): Promise<Verified> {
     deps.runs.update(run.id, { phase: "fixing", fixCount });
     await context.session.work(
       fixPrompt(problems.map(toFixProblem), () => deps.ids.generate()),
+      "build",
     );
   }
 }

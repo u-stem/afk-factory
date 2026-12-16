@@ -51,7 +51,10 @@ import {
   isRevision,
   workTreeOwnerId,
 } from "@/server/domain/run";
-import type { SecondarySessionRole } from "@/server/domain/run-session";
+import {
+  launchPurposeOfRole,
+  type SecondarySessionRole,
+} from "@/server/domain/run-session";
 import type { WorkItem } from "@/server/domain/work-item";
 
 // 文書を書くセッションの役割。文書の名前と同じである。
@@ -378,14 +381,18 @@ async function writeWith<D, F extends string>(
     },
   });
   const format = kit.format(deps);
+  // 読む起動も、文書を書く起動も、役割の目的で動く。
+  const purpose = launchPurposeOfRole(role);
   await session.read(
     kit.prompt(item, () => deps.ids.generate(), redo, context),
+    purpose,
   );
   let exceeded: readonly ExceededField<F>[] = [];
   for (const retry of [false, true]) {
     const answered = await session.answer(
       kit.reportPrompt(retry, exceeded),
       format.jsonSchema,
+      purpose,
     );
     const reading = format.parse(answered.structuredOutput);
     const content = reading.content;

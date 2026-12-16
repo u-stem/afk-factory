@@ -1987,13 +1987,14 @@ describe("createRunWorkItem", () => {
     const CHOSEN = {
       agentModel: "opus",
       agentEffort: "high",
-      readModel: "haiku",
-      answerModel: "sonnet",
+      planModel: "haiku",
+      reviewModel: "haiku",
+      textModel: "sonnet",
     } as const;
     // 検証が1回だけ落ちて、直しの後に通る。
     const FIXING = { "bun lint": [failedCheck("boom"), PASSED] };
 
-    test("names a model in every launch of an implementation: the work, the fix, the pull request text", async () => {
+    test("switches the model only for the pull request text in an implementation: the work, the fix, the pull request text", async () => {
       const world = setUp({ commandResults: FIXING, settings: CHOSEN });
 
       await world.start();

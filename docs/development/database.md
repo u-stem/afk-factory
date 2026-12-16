@@ -2112,14 +2112,12 @@
 | `review_finding_fix`             | integer | ファクトリーが作った PR のレビューの指摘を、元の項目に渡すか。NOT NULL。0 か 1。既定値 1 |
 | `pre_pr_review`                  | integer | PR を作る前に、自分の変更をレビューして記録するか。NOT NULL。0 か 1。既定値 0            |
 | `merged_audit`                   | integer | マージした PR を、監査の調査の項目として足すか。NOT NULL。0 か 1。既定値 0               |
-| `agent_model`                    | text    | すべての起動に渡すモデルの別名。NULL なら渡さない。値は下にある                          |
-| `agent_effort`                   | text    | すべての起動に渡す effort。NULL なら渡さない。値は下にある                               |
-| `read_model`                     | text    | 読みと判定の起動のモデル。NULL なら `agent_model` と同じ                                 |
-| `read_effort`                    | text    | 読みと判定の起動の effort。NULL なら `agent_effort` と同じ                               |
-| `answer_model`                   | text    | 文を書く起動のモデル。NULL なら `agent_model` と同じ                                     |
-| `answer_effort`                  | text    | 文を書く起動の effort。NULL なら `agent_effort` と同じ                                   |
-| `readiness_model`                | text    | 登録の前の確かめの起動のモデル。NULL なら `agent_model` と同じ                           |
-| `readiness_effort`               | text    | 登録の前の確かめの起動の effort。NULL なら `agent_effort` と同じ                         |
+| `agent_model`                    | text    | 基本のモデルの別名。NULL なら渡さない。値は下にある                                      |
+| `agent_effort`                   | text    | すべての起動の effort。NULL なら渡さない。値は下にある                                   |
+| `plan_model`                     | text    | 要件と設計の起動のモデル。NULL なら `agent_model` と同じ                                 |
+| `review_model`                   | text    | レビューの起動のモデル。NULL なら `agent_model` と同じ                                   |
+| `text_model`                     | text    | PR の本文と回答の起動のモデル。NULL なら `agent_model` と同じ                            |
+| `readiness_model`                | text    | 不足を確かめる起動のモデル。NULL なら `agent_model` と同じ                               |
 
 - ファクトリー全体で 1 行だけを持つ
 - 行がないときは、既定値として扱う
@@ -2139,25 +2137,25 @@
   - 理由は、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
 - 読み戻した値が範囲を外れているときは、例外にする
 - 設定を変えた記録は、`setting_changes` に残す
-- モデルと effort の8つの列は、NULL を許す文字列である
+- モデルの5列と effort の1列は、NULL を許す文字列である
   - NULL は、渡さないことを表す
-    - 上書きの列では、全体の列と同じにすることも表す
+    - 上書きのモデルの列では、基本のモデルの列と同じにすることも表す
   - 既定値は NULL なので、DB の既定値は付けない
   - 値は、domain が決める
     - モデルは、`AGENT_MODEL_ALIASES` の別名である
     - effort は、`AGENT_EFFORTS` の値である
     - 置き場は、`src/server/domain/agent-model.ts` である
     - CHECK は付けず、読み戻すときに domain で確かめる
-  - 上書きの列は、全体の列が NULL のときは、NULL でなければならない
+  - 上書きのモデルの列は、`agent_model` が NULL のときは、NULL でなければならない
     - 理由は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
     - 保存の前に domain で確かめ、読み戻すときも確かめる
-  - 起動の種類ごとの使い分けは、domain の `launchChoiceOf` が決める
+  - 起動の目的ごとの使い分けは、domain の `launchChoiceOf` が決める
   - 履歴には、NULL を、値がないこととして書く
 - 別名を一覧（`AGENT_MODEL_ALIASES`）から外すときは、先にマイグレーションで、その別名の列の値を NULL にする
-  - 対象は、`factory_settings` のモデルの4列である
+  - 対象は、`factory_settings` のモデルの5列である
   - 一覧の外の値を持つ行は、設定を読むときに例外になる
     - 例外のままでは、サーバーが設定を読めない
-  - 全体の列を NULL にするときは、上書きの列も NULL にする
+  - `agent_model` を NULL にするときは、上書きのモデルの列も NULL にする
     - 上書きの列だけが残ると、これも読めない
   - `run_launches` の列は、NULL にしなくてよい
     - 型を文字列にして、一覧の変更に影響されないようにしている

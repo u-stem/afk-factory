@@ -15,9 +15,8 @@ import { recordSettingChange } from "@/server/infrastructure/db/sqlite-setting-c
 const SETTINGS_ID = 1;
 
 type ModelColumn =
-  "agentModel" | "readModel" | "answerModel" | "readinessModel";
-type EffortColumn =
-  "agentEffort" | "readEffort" | "answerEffort" | "readinessEffort";
+  "agentModel" | "planModel" | "reviewModel" | "textModel" | "readinessModel";
+type EffortColumn = "agentEffort";
 
 const COLUMNS = {
   autoRun: factorySettings.autoRun,
@@ -37,17 +36,15 @@ const COLUMNS = {
   issueLabelPrefix: factorySettings.issueLabelPrefix,
   agentModel: factorySettings.agentModel,
   agentEffort: factorySettings.agentEffort,
-  readModel: factorySettings.readModel,
-  readEffort: factorySettings.readEffort,
-  answerModel: factorySettings.answerModel,
-  answerEffort: factorySettings.answerEffort,
+  planModel: factorySettings.planModel,
+  reviewModel: factorySettings.reviewModel,
+  textModel: factorySettings.textModel,
   readinessModel: factorySettings.readinessModel,
-  readinessEffort: factorySettings.readinessEffort,
 };
 
 // 範囲を外れた値の行を黙って通さず止める。保存の前に domain で確かめるので、通常は起きない。
 // 選択肢の列は、DB では文字列である。確かめた値で、設定の型にする。
-// 項目をまたぐ決まり(上書きは、全体の選び方が決まっているときだけ)も、行ぜんたいで確かめる。
+// 項目をまたぐ決まり(上書きは、基本の選び方が決まっているときだけ)も、行ぜんたいで確かめる。
 function restore(
   row: Omit<FactorySettings, "reviewDraft" | ModelColumn | EffortColumn> & {
     readonly reviewDraft: string;

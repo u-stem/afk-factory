@@ -806,6 +806,20 @@
       "when": 1797422152514,
       "tag": "0114_add_run_launch_models",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "6",
+      "when": 1797430892565,
+      "tag": "0115_add_launch_purpose_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "6",
+      "when": 1797430899499,
+      "tag": "0116_drop_launch_kind_settings",
+      "breakpoints": true
     }
   ]
 }

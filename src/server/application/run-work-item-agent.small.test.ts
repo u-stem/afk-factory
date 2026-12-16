@@ -22,6 +22,7 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import { createRunUsage } from "@/server/application/run-work-item-usage";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import { launchPurposeOfRole } from "@/server/domain/run-session";
 
 const NOW = new Date("2026-12-14T00:00:00.000Z");
 
@@ -244,10 +245,10 @@ describe("createAgentSessions", () => {
   test("resumes the main session after a secondary session ran", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
-    await secondarySession("pre_review").read("review");
+    await session.work("implement", "build");
+    await secondarySession("pre_review").read("review", "review");
 
-    await session.answer("write the pull request text", "{}");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.requests[2]?.resumeSessionId).toBe("main-session");
   });
@@ -255,9 +256,9 @@ describe("createAgentSessions", () => {
   test("starts a secondary session without the main session", async () => {
     const world = scenario([MAIN, REVIEW]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
+    await session.work("implement", "build");
 
-    await secondarySession("pre_review").read("review");
+    await secondarySession("pre_review").read("review", "review");
 
     expect(world.requests[1]?.resumeSessionId).toBeNull();
   });
@@ -265,9 +266,9 @@ describe("createAgentSessions", () => {
   test("keeps the session id of the run on the main session", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
-    await secondarySession("pre_review").read("review");
-    await session.answer("write the pull request text", "{}");
+    await session.work("implement", "build");
+    await secondarySession("pre_review").read("review", "review");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.run().sessionId).toBe("main-session");
   });
@@ -275,9 +276,9 @@ describe("createAgentSessions", () => {
   test("keeps the session id of the secondary session in its own row", async () => {
     const world = scenario([MAIN, REVIEW]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
+    await session.work("implement", "build");
 
-    await secondarySession("pre_review").read("review");
+    await secondarySession("pre_review").read("review", "review");
 
     expect(world.runSessions.rows()).toEqual([
       {
@@ -294,10 +295,10 @@ describe("createAgentSessions", () => {
   test("adds up the cost of every session to the cost of the run", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
-    await secondarySession("pre_review").read("review");
+    await session.work("implement", "build");
+    await secondarySession("pre_review").read("review", "review");
 
-    await session.answer("write the pull request text", "{}");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.run().costUsd).toBe(1.9);
   });
@@ -305,10 +306,10 @@ describe("createAgentSessions", () => {
   test("adds up the time of every session to the time of the run", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
-    await secondarySession("pre_review").read("review");
+    await session.work("implement", "build");
+    await secondarySession("pre_review").read("review", "review");
 
-    await session.answer("write the pull request text", "{}");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.run().activeMs).toBe(3300);
   });
@@ -316,10 +317,12 @@ describe("createAgentSessions", () => {
   test("resumes the main session after the run was paused and resumed", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const first = world.open();
-    await first.session.work("implement");
-    await first.secondarySession("pre_review").read("review");
+    await first.session.work("implement", "build");
+    await first.secondarySession("pre_review").read("review", "review");
 
-    await world.open().session.answer("write the pull request text", "{}");
+    await world
+      .open()
+      .session.answer("write the pull request text", "{}", "text");
 
     expect(world.requests[2]?.resumeSessionId).toBe("main-session");
   });
@@ -327,10 +330,10 @@ describe("createAgentSessions", () => {
   test("resumes the secondary session after the run was paused and resumed", async () => {
     const world = scenario([MAIN, REVIEW, REVIEW]);
     const first = world.open();
-    await first.session.work("implement");
-    await first.secondarySession("pre_review").read("review");
+    await first.session.work("implement", "build");
+    await first.secondarySession("pre_review").read("review", "review");
 
-    await world.open().secondarySession("pre_review").read("go on");
+    await world.open().secondarySession("pre_review").read("go on", "review");
 
     expect(world.requests[2]?.resumeSessionId).toBe("review-session");
   });
@@ -338,10 +341,12 @@ describe("createAgentSessions", () => {
   test("keeps both costs after the run was paused and resumed", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const first = world.open();
-    await first.session.work("implement");
-    await first.secondarySession("pre_review").read("review");
+    await first.session.work("implement", "build");
+    await first.secondarySession("pre_review").read("review", "review");
 
-    await world.open().session.answer("write the pull request text", "{}");
+    await world
+      .open()
+      .session.answer("write the pull request text", "{}", "text");
 
     expect(world.run().costUsd).toBe(1.9);
   });
@@ -349,10 +354,12 @@ describe("createAgentSessions", () => {
   test("keeps the cost of the secondary session after the run was paused and resumed", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const first = world.open();
-    await first.session.work("implement");
-    await first.secondarySession("pre_review").read("review");
+    await first.session.work("implement", "build");
+    await first.secondarySession("pre_review").read("review", "review");
 
-    await world.open().session.answer("write the pull request text", "{}");
+    await world
+      .open()
+      .session.answer("write the pull request text", "{}", "text");
 
     expect(world.runSessions.rows()[0]?.costUsd).toBe(0.4);
   });
@@ -360,7 +367,7 @@ describe("createAgentSessions", () => {
   test("does not keep the last sentence of a secondary session for the stop that waits for input", async () => {
     const world = scenario([REVIEW]);
 
-    await world.open().secondarySession("pre_review").work("review");
+    await world.open().secondarySession("pre_review").work("review", "review");
 
     expect(world.completed).toEqual([]);
   });
@@ -368,7 +375,7 @@ describe("createAgentSessions", () => {
   test("keeps the last sentence of the main session for the stop that waits for input", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.completed).toEqual(["answer of main-session"]);
   });
@@ -376,7 +383,7 @@ describe("createAgentSessions", () => {
   test("does not write the checks of the read places for a secondary session", async () => {
     const world = scenario([REVIEW]);
 
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     expect(world.reads).toEqual({ begin: 0, end: 0 });
   });
@@ -384,7 +391,7 @@ describe("createAgentSessions", () => {
   test("gives a read launch of the main session the GitHub-reading server", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.read("read");
+    await world.open().session.read("read", "build");
 
     expect(world.requests[0]?.expected.mcpServers).toEqual(["afk-github"]);
   });
@@ -392,7 +399,7 @@ describe("createAgentSessions", () => {
   test("gives a read launch of a secondary session no MCP server", async () => {
     const world = scenario([REVIEW]);
 
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     expect(world.requests[0]?.expected.mcpServers).toEqual([]);
   });
@@ -400,7 +407,7 @@ describe("createAgentSessions", () => {
   test("gives a read launch of a secondary session only the tools to read", async () => {
     const world = scenario([REVIEW]);
 
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     expect(world.requests[0]?.expected.tools).toEqual(["Read", "Grep", "Glob"]);
   });
@@ -411,7 +418,7 @@ describe("createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review")
-      .read("review", ["/data/runs/run-1/pre-pr-review.patch"]);
+      .read("review", "review", ["/data/runs/run-1/pre-pr-review.patch"]);
 
     expect(world.requests[0]?.readableFiles).toEqual([
       "/data/runs/run-1/pre-pr-review.patch",
@@ -433,7 +440,7 @@ describe("createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review", { onReadAudit: (a) => audits.push(a) })
-      .read("review");
+      .read("review", "review");
 
     expect(audits).toEqual([AUDIT]);
   });
@@ -446,7 +453,7 @@ describe("createAgentSessions", () => {
       world
         .open()
         .secondarySession("pre_review", { onReadAudit: (a) => audits.push(a) })
-        .read("review"),
+        .read("review", "review"),
     );
 
     expect(audits).toEqual([AUDIT]);
@@ -459,7 +466,7 @@ describe("createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review", { onReadAudit: (a) => audits.push(a) })
-      .answer("answer", "{}");
+      .answer("answer", "{}", "review");
 
     expect(audits).toEqual([]);
   });
@@ -470,7 +477,7 @@ describe("createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review", { cap: { budgetUsd: 2 } })
-      .read("review");
+      .read("review", "review");
 
     expect(world.requests[0]?.budgetUsd).toBe(2);
   });
@@ -481,7 +488,7 @@ describe("createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review", { cap: { timeMs: 90_000 } })
-      .read("review");
+      .read("review", "review");
 
     expect(world.requests[0]?.timeoutMs).toBe(90_000);
   });
@@ -489,7 +496,7 @@ describe("createAgentSessions", () => {
   test("passes the budget and the time left of the run to a launch of the main session", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect([
       world.requests[0]?.budgetUsd,
@@ -503,10 +510,10 @@ describe("createAgentSessions", () => {
   test("takes the budget of the secondary sessions out of the budget a launch of the main session gets", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
-    await secondarySession("pre_review").read("review");
+    await session.work("implement", "build");
+    await secondarySession("pre_review").read("review", "review");
 
-    await session.answer("write the pull request text", "{}");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.requests[2]?.budgetUsd).toBe(
       DEFAULT_FACTORY_SETTINGS.budgetUsd - 1.4,
@@ -516,7 +523,7 @@ describe("createAgentSessions", () => {
   test("labels a launch of the main session with the phase of the run", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.read("read");
+    await world.open().session.read("read", "build");
 
     expect(world.requests[0]?.launchLabel).toBe("implementing");
   });
@@ -526,7 +533,10 @@ describe("createAgentSessions", () => {
     async (method) => {
       const world = scenario([REVIEW]);
 
-      await world.open().secondarySession("pre_review")[method]("review");
+      await world
+        .open()
+        .secondarySession("pre_review")
+        [method]("review", "review");
 
       expect(world.requests[0]?.launchLabel).toBe("pre_reviewing");
     },
@@ -535,7 +545,10 @@ describe("createAgentSessions", () => {
   test("labels an answer launch of a secondary session with the name of its role", async () => {
     const world = scenario([REVIEW]);
 
-    await world.open().secondarySession("pre_review").answer("review", "{}");
+    await world
+      .open()
+      .secondarySession("pre_review")
+      .answer("review", "{}", "review");
 
     expect(world.requests[0]?.launchLabel).toBe("pre_reviewing");
   });
@@ -546,7 +559,7 @@ describe("createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review")
-      .answer("review", "{}", "replying");
+      .answer("review", "{}", "review", "replying");
 
     expect(world.requests[0]?.launchLabel).toBe("replying");
   });
@@ -558,7 +571,7 @@ describe("createAgentSessions", () => {
       world
         .open()
         .secondarySession("pre_review", { cap: { budgetUsd: 2 } })
-        .read("review"),
+        .read("review", "review"),
     );
 
     expect(error).toEqual(
@@ -577,7 +590,7 @@ describe("createAgentSessions", () => {
       world
         .open()
         .secondarySession("pre_review", { cap: { timeMs: 90_000 } })
-        .read("review"),
+        .read("review", "review"),
     );
 
     expect(error).toBeInstanceOf(SessionCapReached);
@@ -590,7 +603,7 @@ describe("createAgentSessions", () => {
       world
         .open()
         .secondarySession("pre_review", { cap: { budgetUsd: 50 } })
-        .read("review"),
+        .read("review", "review"),
     );
 
     expect(error).toEqual(
@@ -602,7 +615,7 @@ describe("createAgentSessions", () => {
     const world = scenario([{ ...REVIEW, stop: "timed_out" }]);
 
     const error = await caught(
-      world.open().secondarySession("pre_review").read("review"),
+      world.open().secondarySession("pre_review").read("review", "review"),
     );
 
     expect(error).toEqual(
@@ -613,7 +626,7 @@ describe("createAgentSessions", () => {
   test("throws the failure of the run when the main session stopped", async () => {
     const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
 
-    const error = await caught(world.open().session.work("implement"));
+    const error = await caught(world.open().session.work("implement", "build"));
 
     expect(error).toEqual(
       new RunFailure("budget_exceeded", "stopped: budget_exceeded"),
@@ -622,36 +635,36 @@ describe("createAgentSessions", () => {
 
   test("starts a new empty session when asked to start fresh", async () => {
     const world = scenario([REVIEW, REVIEW_AGAIN]);
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     await world
       .open()
       .secondarySession("pre_review", { fresh: true })
-      .read("review again");
+      .read("review again", "review");
 
     expect(world.requests[1]?.resumeSessionId).toBeNull();
   });
 
   test("keeps the cost of the finished session when starting fresh", async () => {
     const world = scenario([REVIEW, REVIEW_AGAIN]);
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     await world
       .open()
       .secondarySession("pre_review", { fresh: true })
-      .read("review again");
+      .read("review again", "review");
 
     expect(world.run().costUsd).toBe(0.7);
   });
 
   test("keeps the settled cost and the new session id in the row when starting fresh", async () => {
     const world = scenario([REVIEW, REVIEW_AGAIN]);
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     await world
       .open()
       .secondarySession("pre_review", { fresh: true })
-      .read("review again");
+      .read("review again", "review");
 
     expect(world.runSessions.rows()).toEqual([
       {
@@ -667,13 +680,13 @@ describe("createAgentSessions", () => {
 
   test("continues the new session after starting fresh", async () => {
     const world = scenario([REVIEW, REVIEW_AGAIN, REVIEW_AGAIN]);
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
     await world
       .open()
       .secondarySession("pre_review", { fresh: true })
-      .read("review again");
+      .read("review again", "review");
 
-    await world.open().secondarySession("pre_review").read("go on");
+    await world.open().secondarySession("pre_review").read("go on", "review");
 
     expect(world.requests[2]?.resumeSessionId).toBe("review-session-2");
   });
@@ -683,7 +696,7 @@ describe("the launch record of createAgentSessions", () => {
   test("records the launch of the main session with the version", async () => {
     const world = scenario([{ ...MAIN, claudeCodeVersion: "2.1.348" }]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.runLaunches.rows()).toEqual([
       {
@@ -703,7 +716,7 @@ describe("the launch record of createAgentSessions", () => {
   test("records a launch whose init event carried no version", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(
       world.runLaunches.rows().map((row) => row.claudeCodeVersion),
@@ -713,7 +726,7 @@ describe("the launch record of createAgentSessions", () => {
   test("records the launch of a secondary session with the name of its role", async () => {
     const world = scenario([REVIEW]);
 
-    await world.open().secondarySession("pre_review").read("review");
+    await world.open().secondarySession("pre_review").read("review", "review");
 
     expect(world.runLaunches.rows().map((row) => row.label)).toEqual([
       "pre_reviewing",
@@ -726,7 +739,7 @@ describe("the launch record of createAgentSessions", () => {
     await world
       .open()
       .secondarySession("pre_review")
-      .answer("review", "{}", "replying");
+      .answer("review", "{}", "review", "replying");
 
     expect(world.runLaunches.rows().map((row) => row.label)).toEqual([
       "replying",
@@ -741,9 +754,9 @@ describe("the launch record of createAgentSessions", () => {
         { ...ANSWER, claudeCodeVersion: "2.1.349" },
       ]);
       const { session, secondarySession } = world.open();
-      await session.work("implement");
-      await secondarySession("pre_review").read("review");
-      await session.answer("write the pull request text", "{}");
+      await session.work("implement", "build");
+      await secondarySession("pre_review").read("review", "review");
+      await session.answer("write the pull request text", "{}", "text");
       return world;
     }
 
@@ -769,7 +782,7 @@ describe("the launch record of createAgentSessions", () => {
   test("records no launch that ended before the init event", async () => {
     const world = scenario([{ ...MAIN, beforeInit: true }]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.runLaunches.rows()).toEqual([]);
   });
@@ -777,7 +790,7 @@ describe("the launch record of createAgentSessions", () => {
   test("records a launch once even when the init event arrives twice", async () => {
     const world = scenario([{ ...MAIN, initTwice: true }]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.runLaunches.rows()).toHaveLength(1);
   });
@@ -792,7 +805,7 @@ describe("the launch record of createAgentSessions", () => {
     };
 
     const error = await caught(
-      world.open(undefined, failing).session.work("implement"),
+      world.open(undefined, failing).session.work("implement", "build"),
     );
 
     expect([error, world.run().sessionId]).toEqual([
@@ -806,7 +819,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("hands the agent the endpoint and the token of the connection", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.requests[0]?.telemetry).toEqual({
       endpoint: "http://127.0.0.1:23500/agent-telemetry",
@@ -817,7 +830,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("opens the connection for the run with the key of the launch", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.agentTelemetry.opened().map(({ launch }) => launch)).toEqual([
       { runId: "run-1", launchKey: "launch-key-1" },
@@ -827,7 +840,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("writes the key of the connection in the launch record", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
       "launch-key-1",
@@ -837,7 +850,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("passes the key of the connection to the runner for the launch marker", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.requests[0]?.launchKey).toBe("launch-key-1");
   });
@@ -845,9 +858,9 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("opens a new connection for each launch", async () => {
     const world = scenario([MAIN, REVIEW, ANSWER]);
     const { session, secondarySession } = world.open();
-    await session.work("implement");
-    await secondarySession("pre_review").read("review");
-    await session.answer("write the pull request text", "{}");
+    await session.work("implement", "build");
+    await secondarySession("pre_review").read("review", "review");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
       "launch-key-1",
@@ -859,8 +872,8 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("gives each launch a token of its own", async () => {
     const world = scenario([MAIN, ANSWER]);
     const { session } = world.open();
-    await session.work("implement");
-    await session.answer("write the pull request text", "{}");
+    await session.work("implement", "build");
+    await session.answer("write the pull request text", "{}", "text");
 
     expect(world.requests.map((request) => request.telemetry?.token)).toEqual([
       "token-1",
@@ -871,7 +884,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("closes the connection when the launch has ended", async () => {
     const world = scenario([MAIN]);
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
       "token-1",
@@ -881,7 +894,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("closes the connection of a launch that stopped on its limit", async () => {
     const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
 
-    await caught(world.open().session.work("implement"));
+    await caught(world.open().session.work("implement", "build"));
 
     expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
       "token-1",
@@ -891,7 +904,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("closes the connection when the agent throws", async () => {
     const world = scenario([{ ...MAIN, crash: true }]);
 
-    await caught(world.open().session.work("implement"));
+    await caught(world.open().session.work("implement", "build"));
 
     expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
       "token-1",
@@ -907,7 +920,9 @@ describe("the telemetry connection of createAgentSessions", () => {
       recordUsedModels: () => {},
     };
 
-    await caught(world.open(undefined, failing).session.work("implement"));
+    await caught(
+      world.open(undefined, failing).session.work("implement", "build"),
+    );
 
     expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
       "token-1",
@@ -917,7 +932,7 @@ describe("the telemetry connection of createAgentSessions", () => {
   test("opens no connection when the extension changed before the launch", async () => {
     const world = scenario([MAIN], { changedExtension: "instructions.md" });
 
-    await caught(world.open().session.work("implement"));
+    await caught(world.open().session.work("implement", "build"));
 
     expect(world.agentTelemetry.opened()).toEqual([]);
   });
@@ -929,7 +944,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     async (telemetryFails) => {
       const world = scenario([MAIN], { telemetryFails });
 
-      await world.open().session.work("implement");
+      await world.open().session.work("implement", "build");
 
       expect(world.requests[0]?.telemetry).toBeNull();
     },
@@ -940,7 +955,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     async (telemetryFails) => {
       const world = scenario([MAIN], { telemetryFails });
 
-      const outcome = await world.open().session.work("implement");
+      const outcome = await world.open().session.work("implement", "build");
 
       expect(outcome.kind).toBe("completed");
     },
@@ -951,7 +966,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     async (telemetryFails) => {
       const world = scenario([MAIN], { telemetryFails });
 
-      await world.open().session.work("implement");
+      await world.open().session.work("implement", "build");
 
       expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
         null,
@@ -964,7 +979,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     async (telemetryFails) => {
       const world = scenario([MAIN], { telemetryFails });
 
-      await world.open().session.work("implement");
+      await world.open().session.work("implement", "build");
 
       expect(world.requests[0]?.launchKey).toBeNull();
     },
@@ -975,7 +990,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     async (telemetryFails) => {
       const world = scenario([MAIN], { telemetryFails });
 
-      await world.open().session.work("implement");
+      await world.open().session.work("implement", "build");
 
       expect(world.logged).toEqual([
         {
@@ -990,7 +1005,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
   test("closes nothing when no connection was opened", async () => {
     const world = scenario([MAIN], { telemetryFails: "open" });
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.agentTelemetry.closed()).toEqual([]);
   });
@@ -998,7 +1013,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
   test("returns the outcome of the launch when closing fails", async () => {
     const world = scenario([MAIN], { telemetryFails: "close" });
 
-    const outcome = await world.open().session.work("implement");
+    const outcome = await world.open().session.work("implement", "build");
 
     expect(outcome.kind).toBe("completed");
   });
@@ -1006,7 +1021,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
   test("logs the failure of closing", async () => {
     const world = scenario([MAIN], { telemetryFails: "close" });
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     expect(world.logged).toEqual([
       {
@@ -1021,15 +1036,15 @@ describe("a telemetry connection that cannot be opened or closed", () => {
       telemetryFails: "close",
     });
 
-    expect(await caught(world.open().session.work("implement"))).toEqual(
-      new Error("agent crashed"),
-    );
+    expect(
+      await caught(world.open().session.work("implement", "build")),
+    ).toEqual(new Error("agent crashed"));
   });
 
   test("does not put the token in the log", async () => {
     const world = scenario([MAIN], { telemetryFails: "close" });
 
-    await world.open().session.work("implement");
+    await world.open().session.work("implement", "build");
 
     // 文と例外の両方を、中身ごと文字にして調べる。例外の中身は、JSON にすると消えるため、`Bun.inspect` を使う。
     expect(Bun.inspect(world.logged)).not.toContain("token-1");
@@ -1041,7 +1056,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     test("records the model that was asked for and the one that init reported", async () => {
       const world = scenario([{ ...MAIN, model: "claude-haiku-5-5" }]);
 
-      await world.open(HAIKU).session.work("implement");
+      await world.open(HAIKU).session.work("implement", "build");
 
       expect(
         world.runLaunches
@@ -1055,7 +1070,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
 
       await world
         .open({ ...HAIKU, agentEffort: "low" })
-        .session.work("implement");
+        .session.work("implement", "build");
 
       expect(
         world.runLaunches.rows().map((row) => row.requestedEffort),
@@ -1065,7 +1080,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     test("writes the models that the result reported when the launch ends", async () => {
       const world = scenario([{ ...MAIN, usedModels: ["claude-haiku-5-5"] }]);
 
-      await world.open(HAIKU).session.work("implement");
+      await world.open(HAIKU).session.work("implement", "build");
 
       expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
         ["claude-haiku-5-5"],
@@ -1081,7 +1096,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
         },
       ]);
 
-      await caught(world.open(HAIKU).session.work("implement"));
+      await caught(world.open(HAIKU).session.work("implement", "build"));
 
       expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
         ["claude-haiku-5-5"],
@@ -1091,7 +1106,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     test("leaves the models unknown when the result did not tell them", async () => {
       const world = scenario([MAIN]);
 
-      await world.open(HAIKU).session.work("implement");
+      await world.open(HAIKU).session.work("implement", "build");
 
       expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
         null,
@@ -1101,7 +1116,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
     test("leaves the models unknown when the result told an empty list", async () => {
       const world = scenario([{ ...MAIN, usedModels: [] }]);
 
-      await world.open(HAIKU).session.work("implement");
+      await world.open(HAIKU).session.work("implement", "build");
 
       expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
         null,
@@ -1119,7 +1134,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
 
       const outcome = await world
         .open(HAIKU, failing)
-        .session.work("implement");
+        .session.work("implement", "build");
 
       expect(outcome.kind).toBe("completed");
     });
@@ -1133,7 +1148,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
         },
       };
 
-      await world.open(HAIKU, failing).session.work("implement");
+      await world.open(HAIKU, failing).session.work("implement", "build");
 
       expect(world.logged).toEqual([
         {
@@ -1149,7 +1164,7 @@ describe("a telemetry connection that cannot be opened or closed", () => {
         { ...MAIN, beforeInit: true, usedModels: ["claude-haiku-5-5"] },
       ]);
 
-      await world.open(HAIKU).session.work("implement");
+      await world.open(HAIKU).session.work("implement", "build");
 
       expect(world.runLaunches.rows()).toEqual([]);
     });
@@ -1160,62 +1175,99 @@ describe("a telemetry connection that cannot be opened or closed", () => {
       ...DEFAULT_FACTORY_SETTINGS,
       agentModel: "opus",
       agentEffort: "high",
-      readModel: "haiku",
-      readEffort: "low",
-      answerModel: "sonnet",
-      answerEffort: "medium",
+      planModel: "haiku",
+      reviewModel: "sonnet",
+      textModel: "fable",
     } as const;
+
+    function choiceOf(world: ReturnType<typeof scenario>) {
+      return [world.requests[0]?.model, world.requests[0]?.effort];
+    }
 
     test("passes nothing when none is chosen", async () => {
       const world = scenario([MAIN]);
 
-      await world.open().session.work("implement");
+      await world.open().session.work("implement", "build");
 
-      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
-        null,
-        null,
-      ]);
+      expect(choiceOf(world)).toEqual([null, null]);
     });
 
-    test("passes the base choice to work", async () => {
+    test("passes the base choice for the build purpose", async () => {
       const world = scenario([MAIN]);
 
-      await world.open(CHOSEN).session.work("implement");
+      await world.open(CHOSEN).session.work("implement", "build");
 
-      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
+      expect(choiceOf(world)).toEqual(["opus", "high"]);
+    });
+
+    test("passes the choice of the plan purpose", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.read("plan", "plan");
+
+      expect(choiceOf(world)).toEqual(["haiku", "high"]);
+    });
+
+    test("passes the choice of the review purpose", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.work("execute", "review");
+
+      expect(choiceOf(world)).toEqual(["sonnet", "high"]);
+    });
+
+    test("passes the choice of the text purpose", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.answer("write", "{}", "text");
+
+      expect(choiceOf(world)).toEqual(["fable", "high"]);
+    });
+
+    test("takes the choice from the purpose, not from the way the launch is made", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(CHOSEN).session.answer("report", "{}", "build");
+
+      expect(choiceOf(world)).toEqual(["opus", "high"]);
+    });
+
+    test("passes the base model to a build launch that follows a text launch", async () => {
+      const world = scenario([MAIN, MAIN]);
+      const { session } = world.open(CHOSEN);
+
+      await session.answer("write", "{}", "text");
+      await session.work("implement", "build");
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "fable",
         "opus",
-        "high",
       ]);
     });
 
-    test("passes the choice of the read kind to read", async () => {
+    test("passes the choice of the role of a secondary session", async () => {
       const world = scenario([MAIN]);
 
-      await world.open(CHOSEN).session.read("review");
+      await world
+        .open(CHOSEN)
+        .secondarySession("pre_review")
+        .read("review", launchPurposeOfRole("pre_review"));
 
-      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
+      expect(choiceOf(world)).toEqual(["sonnet", "high"]);
+    });
+
+    test("keeps one choice through the read and the answer of a role", async () => {
+      const world = scenario([REVIEW, REVIEW]);
+      const purpose = launchPurposeOfRole("design");
+      const secondary = world.open(CHOSEN).secondarySession("design");
+
+      await secondary.read("read", purpose);
+      await secondary.answer("write", "{}", purpose);
+
+      expect(world.requests.map((request) => request.model)).toEqual([
         "haiku",
-        "low",
+        "haiku",
       ]);
-    });
-
-    test("passes the choice of the answer kind to answer", async () => {
-      const world = scenario([MAIN]);
-
-      await world.open(CHOSEN).session.answer("write", "{}");
-
-      expect([world.requests[0]?.model, world.requests[0]?.effort]).toEqual([
-        "sonnet",
-        "medium",
-      ]);
-    });
-
-    test("passes the choice of the read kind to the read of a secondary session", async () => {
-      const world = scenario([MAIN]);
-
-      await world.open(CHOSEN).secondarySession("pre_review").read("review");
-
-      expect(world.requests[0]?.model).toBe("haiku");
     });
   });
 });

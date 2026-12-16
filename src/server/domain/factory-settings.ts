@@ -77,24 +77,23 @@ export type FactorySettings = {
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
-   * すべての起動に渡すモデルの別名。null なら渡さず、claude の既定のモデルで動く。
-   * 起動の種類(`LaunchKind`)ごとの上書きは、下の `read…`、`answer…`、`readiness…` である。
+   * 基本のモデルの別名。null なら渡さず、claude の既定のモデルで動く。
+   * 作業の目的(`LaunchPurpose`)ごとの上書きは、下の `plan…`、`review…`、`text…`、`readiness…` である。上書きが空の目的は、基本と同じになる。
    */
   readonly agentModel: AgentModelAlias | null;
-  /** すべての起動に渡す effort。null なら渡さない。 */
-  readonly agentEffort: AgentEffort | null;
-  /** 読みと判定の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
-  readonly readModel: AgentModelAlias | null;
-  /** 読みと判定の起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときは、選べない。 */
-  readonly readEffort: AgentEffort | null;
-  /** 文を書く起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
-  readonly answerModel: AgentModelAlias | null;
-  /** 文を書く起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときは、選べない。 */
-  readonly answerEffort: AgentEffort | null;
-  /** 登録の前の確かめの起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  /** 要件と設計の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  readonly planModel: AgentModelAlias | null;
+  /** レビューの起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  readonly reviewModel: AgentModelAlias | null;
+  /** PR の本文と回答の起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
+  readonly textModel: AgentModelAlias | null;
+  /** 不足を確かめる起動に渡すモデル。null なら `agentModel` と同じ。`agentModel` が null のときは、選べない。 */
   readonly readinessModel: AgentModelAlias | null;
-  /** 登録の前の確かめの起動に渡す effort。null なら `agentEffort` と同じ。`agentEffort` が null のときは、選べない。 */
-  readonly readinessEffort: AgentEffort | null;
+  /**
+   * すべての起動に渡す effort。null なら渡さない。
+   * 目的ごとの上書きは持たない。モデルを選び分けるだけで、費用の差の大半が出るため。
+   */
+  readonly agentEffort: AgentEffort | null;
 };
 
 /** 設定をまだ保存していないときの値。 */
@@ -115,13 +114,11 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   reviewBacklogLimit: 3,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
   agentModel: null,
-  agentEffort: null,
-  readModel: null,
-  readEffort: null,
-  answerModel: null,
-  answerEffort: null,
+  planModel: null,
+  reviewModel: null,
+  textModel: null,
   readinessModel: null,
-  readinessEffort: null,
+  agentEffort: null,
 };
 
 // 上限などの決まりは、ここの表だけに書く。画面と presentation には書かない。
@@ -163,30 +160,24 @@ const CHOICE_FIELDS = [
 // モデルの項目。null(渡さない)か、別名の一覧(`AGENT_MODEL_ALIASES`)の値である。
 const MODEL_FIELDS = [
   "agentModel",
-  "readModel",
-  "answerModel",
+  "planModel",
+  "reviewModel",
+  "textModel",
   "readinessModel",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
 // effort の項目。null(渡さない)か、`AGENT_EFFORTS` の値である。
 const EFFORT_FIELDS = [
   "agentEffort",
-  "readEffort",
-  "answerEffort",
-  "readinessEffort",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
-// 種類ごとの上書きは、全体の選び方が決まっているときだけ決められる。
+// 目的ごとのモデルの上書きは、基本のモデルが決まっているときだけ決められる。
 // 理由: 続けた起動(`--resume`)は、モデルを渡さないと、前の起動のモデルのまま動く。
-// どれか1つの起動がモデルを選んだら、すべての起動が選ばないと、起動の順で、動くモデルが変わってしまう。effort も同じ決まりにする。
+// どれか1つの起動がモデルを選んだら、すべての起動が選ばないと、起動の順で、動くモデルが変わってしまう。
 const OVERRIDES = [
   {
     base: "agentModel",
-    overrides: ["readModel", "answerModel", "readinessModel"],
-  },
-  {
-    base: "agentEffort",
-    overrides: ["readEffort", "answerEffort", "readinessEffort"],
+    overrides: ["planModel", "reviewModel", "textModel", "readinessModel"],
   },
 ] as const satisfies readonly {
   readonly base: keyof FactorySettings;
@@ -233,9 +224,9 @@ function checkNumber(
  *
  * 送られた項目だけを、1つずつ確かめる。省いた項目と undefined の項目は、今の値のまま残るので見ない。
  * 項目をまたぐ決まりは、変えた後の設定(今の設定に変更を重ねたもの)で確かめる。
- * 種類ごとのモデルと effort の上書きは、全体の選び方が空のままでは、決められない(`OVERRIDES`)。
- * 上書きが残っているのに全体の選び方を空にする変更は、全体の選び方の項目の誤りにする。
- * 上書きを足す変更で、全体の選び方が空なら、上書きの項目の誤りにする。
+ * 目的ごとのモデルの上書きは、基本のモデルが空のままでは、決められない(`OVERRIDES`)。
+ * 上書きが残っているのに基本のモデルを空にする変更は、基本のモデルの項目の誤りにする。
+ * 上書きを足す変更で、基本のモデルが空なら、上書きの項目の誤りにする。
  * 両方が当てはまるときは、誤りの項目をすべて返す。
  *
  * @param input 確かめる変更。値の型は問わない。
@@ -301,7 +292,7 @@ export function validateFactorySettingsChanges(
     // 今回の変更で足した上書きは、その項目の誤りにする。
     const added = kept.filter((field) => value[field] !== undefined);
     for (const field of added) errors.push({ field, code: "invalid_value" });
-    // 保存してある上書きが残るなら、全体の選び方の項目も誤りにする。今回の変更が上書きを足していても、同じである。
+    // 保存してある上書きが残るなら、基本のモデルの項目も誤りにする。今回の変更が上書きを足していても、同じである。
     if (kept.length > added.length) {
       errors.push({ field: base, code: "invalid_value" });
     }

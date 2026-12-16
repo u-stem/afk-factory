@@ -1,0 +1,74 @@
+import type { AgentEffort, AgentModelAlias } from "@/server/domain/agent-model";
+import type { FactorySettings } from "@/server/domain/factory-settings";
+
+/**
+ * エージェントの起動の目的。モデルと effort を、目的ごとに選ぶ単位である。
+ *
+ * 画面が使う作業の名前で分ける。起動に渡す道具の違い(`AgentSession` の `work`、`read`、`answer`)では分けない。
+ * 目的は、起動を呼ぶ側が、そのつど決めて渡す。道具の違いや、起動の名前(`LaunchLabel`)からは決めない。
+ * 渡さずに起動できないので、新しい起動を足すときは、目的を決めることになる。
+ *
+ * - `build`: 基本。実装、直し(検証の失敗、修正依頼、衝突の解消の作業を含む)、調査(作業と報告)。ほかの目的に当たらない作業は、すべてここである。上書きを持たない
+ * - `plan`: 要件と設計。役割を持つセッションが、読む起動と、文書を書く起動
+ * - `review`: レビュー。PR 前のレビューの役割を持つセッションと、レビューの項目の実行のすべての起動
+ * - `text`: PR の本文と回答。PR の題と本文、初期設定の PR の文、修正依頼への答え、指摘への返信
+ * - `readiness`: 不足を確かめる。実行の外で、項目を足す前に1回起動する
+ */
+export type LaunchPurpose = "build" | "plan" | "review" | "text" | "readiness";
+
+/** 実行の中の起動の目的。`readiness` は、実行の外で起動するので含まない。 */
+export type RunLaunchPurpose = Exclude<LaunchPurpose, "readiness">;
+
+/** 起動に渡す、モデルと effort の選び方。null は、渡さないこと。 */
+export type LaunchChoice = {
+  readonly model: AgentModelAlias | null;
+  readonly effort: AgentEffort | null;
+};
+
+/** 目的ごとの選び方を決めるのに読む設定の項目。 */
+export type LaunchChoiceSettings = Pick<
+  FactorySettings,
+  | "agentModel"
+  | "agentEffort"
+  | "planModel"
+  | "reviewModel"
+  | "textModel"
+  | "readinessModel"
+>;
+
+/**
+ * 起動の目的に使う、モデルと effort を決める。
+ *
+ * モデルは、目的の上書きがあればそれを、なければ基本(`agentModel`)を使う。
+ * `build` は上書きを持たず、いつも基本である。
+ * effort は、目的によらず、いつも `agentEffort` である。目的ごとには選べない。
+ * 基本が空なら、そのモデルは渡さない。
+ *
+ * @param settings 設定。実行の中の起動は、実行が始まったときに写した設定を渡す。
+ * @param purpose 起動の目的。
+ * @returns 渡す別名と effort。渡さないものは null。
+ */
+export function launchChoiceOf(
+  settings: LaunchChoiceSettings,
+  purpose: LaunchPurpose,
+): LaunchChoice {
+  return { model: modelOf(settings, purpose), effort: settings.agentEffort };
+}
+
+function modelOf(
+  settings: LaunchChoiceSettings,
+  purpose: LaunchPurpose,
+): AgentModelAlias | null {
+  switch (purpose) {
+    case "build":
+      return settings.agentModel;
+    case "plan":
+      return settings.planModel ?? settings.agentModel;
+    case "review":
+      return settings.reviewModel ?? settings.agentModel;
+    case "text":
+      return settings.textModel ?? settings.agentModel;
+    case "readiness":
+      return settings.readinessModel ?? settings.agentModel;
+  }
+}

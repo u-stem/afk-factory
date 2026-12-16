@@ -857,6 +857,7 @@ async function workToPullRequest(
         : undefined;
     await context.session.work(
       asksTask ? taskPrompt(context, declines) : CONTINUE_PROMPT,
+      "build",
     );
   }
   // 修正の実行は、同じ PR を更新する。題は書かせず、依頼の中身ごとの答えと、書き直した本文を書かせる。

@@ -24,14 +24,12 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   weeklyUsageThresholdPercent: "新しく着手しない使用率（週の枠、%）",
   reviewBacklogLimit: "PR の確認待ちの上限",
   issueLabelPrefix: "Issue と PR のラベルの接頭辞",
-  agentModel: "モデル（すべての起動）",
-  agentEffort: "effort（すべての起動）",
-  readModel: "モデル（読みと判定）",
-  readEffort: "effort（読みと判定）",
-  answerModel: "モデル（文を書く）",
-  answerEffort: "effort（文を書く）",
-  readinessModel: "モデル（登録の前の確かめ）",
-  readinessEffort: "effort（登録の前の確かめ）",
+  agentModel: "モデル（基本）",
+  agentEffort: "effort",
+  planModel: "モデル（要件と設計）",
+  reviewModel: "モデル（レビュー）",
+  textModel: "モデル（PR の本文と回答）",
+  readinessModel: "モデル（不足を確かめる）",
 };
 
 /** プロダクトの範囲の変更の `key` の呼び名。サーバーの `PRODUCT_CHANGE_KEYS` と突き合わせる。 */

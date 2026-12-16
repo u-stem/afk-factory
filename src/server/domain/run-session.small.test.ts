@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isSecondarySessionRole,
   launchLabelOfRole,
+  launchPurposeOfRole,
 } from "@/server/domain/run-session";
 
 describe("isSecondarySessionRole", () => {
@@ -31,4 +32,17 @@ describe("launchLabelOfRole", () => {
   test("names the launches of the design after the design phase", () => {
     expect(launchLabelOfRole("design")).toBe("designing");
   });
+});
+
+describe("launchPurposeOfRole", () => {
+  test("runs the pre review as a review", () => {
+    expect(launchPurposeOfRole("pre_review")).toBe("review");
+  });
+
+  test.each(["requirements", "design"] as const)(
+    "runs the %s as a plan",
+    (role) => {
+      expect(launchPurposeOfRole(role)).toBe("plan");
+    },
+  );
 });

@@ -30,7 +30,7 @@ import {
   mergeExtensions,
   type StageExtensions,
 } from "@/server/domain/extension";
-import { launchChoiceOf } from "@/server/domain/launch-kind";
+import { launchChoiceOf } from "@/server/domain/launch-purpose";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
 import type { FieldError } from "@/server/domain/validation";

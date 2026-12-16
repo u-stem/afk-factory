@@ -422,13 +422,12 @@ describe("createCheckWorkItemReadiness", () => {
       ]);
     });
 
-    test("passes the model and the effort chosen for the readiness check", async () => {
+    test("passes the model of the readiness check and the one effort", async () => {
       const { check, calls } = setup({
         settings: {
           agentModel: "opus",
           agentEffort: "high",
           readinessModel: "haiku",
-          readinessEffort: "low",
         },
       });
 
@@ -436,13 +435,13 @@ describe("createCheckWorkItemReadiness", () => {
 
       expect([calls.requests[0]?.model, calls.requests[0]?.effort]).toEqual([
         "haiku",
-        "low",
+        "high",
       ]);
     });
 
     test("passes the base choice when the readiness check has no override", async () => {
       const { check, calls } = setup({
-        settings: { agentModel: "sonnet", readModel: "haiku" },
+        settings: { agentModel: "sonnet", planModel: "haiku" },
       });
 
       await run(check);

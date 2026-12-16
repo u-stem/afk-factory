@@ -14,6 +14,7 @@ import {
 } from "@/client/features/work-items/lib/run-summary";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
 import { formatUsd, runTimeText } from "@/shared/duration";
+import { modelMismatchText } from "@/shared/model-text";
 import {
   rereviewLimitNote,
   REVIEW_POST_LABEL,
@@ -213,6 +214,21 @@ export function attemptVersionLine(
   if (previous === undefined || others.length > 0) return text;
   if (previous !== first) return `${text}（${previous} から変更）`;
   return versions.length > 1 ? text : undefined;
+}
+
+/**
+ * 回の見出しの下に出す、動いたモデルの1行を決める。
+ *
+ * 頼んだモデルと違う系統のモデルだけが動いた起動がある回にだけ、行を出す。ふつうの回は、何も言わない。
+ * 成功した回は開けないので、版の行(`attemptVersionLine`)と同じく、本文ではなく見出しの下に置く。
+ *
+ * @param run 回の、動いたモデルと、食い違いの有無(`modelMismatch`)。
+ * @returns 「指定と違うモデルで動きました: claude-opus-5-5」の形の文。食い違いがなければ undefined。
+ */
+export function attemptModelLine(
+  run: Pick<Run, "models" | "modelMismatch">,
+): string | undefined {
+  return run.modelMismatch ? modelMismatchText(run.models) : undefined;
 }
 
 /**
