@@ -4495,7 +4495,13 @@ function raiseProposal() {
       createdAt: at,
     })
     .run();
-  items.setStatus("audit-1", "todo", "reported", {
+  items.setStatus("audit-1", "todo", "running", {
+    at,
+    actor: "factory",
+    reason: "start",
+    runId: null,
+  });
+  items.setStatus("audit-1", "running", "reported", {
     at,
     actor: "factory",
     reason: "reported",

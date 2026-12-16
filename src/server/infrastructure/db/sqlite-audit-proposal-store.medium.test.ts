@@ -130,8 +130,15 @@ function report(
     auditSightings: sightings,
     auditUnreadable: unreadable,
   };
-  if (to === "reported") items().setStatus(id, "todo", "reported", change);
-  else items().finish(id, "todo", "done", change);
+  // 実行の途中の状態を経て、結果を残す。進行中でなければ、確認待ちにも完了にも移せない。
+  items().setStatus(id, "todo", "running", {
+    at,
+    actor: "factory",
+    reason: "start",
+    runId: null,
+  });
+  if (to === "reported") items().setStatus(id, "running", "reported", change);
+  else items().finish(id, "running", "done", change);
 }
 
 function sightingRows() {

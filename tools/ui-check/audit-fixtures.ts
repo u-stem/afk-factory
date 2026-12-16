@@ -160,7 +160,14 @@ export function seedAuditHistory(db: AppDatabase, now: Date): void {
         createdAt: at,
       })
       .run();
-    items.setStatus(id, "todo", "reported", {
+    // 実際の流れと同じく、待機中から進行中を経て、確認待ちにする。
+    items.setStatus(id, "todo", "running", {
+      at,
+      actor: "factory",
+      reason: "start",
+      runId: null,
+    });
+    items.setStatus(id, "running", "reported", {
       at,
       actor: "factory",
       reason: "reported",

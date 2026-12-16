@@ -199,6 +199,8 @@ export interface WorkItemRepository {
    * 終わった時刻は消す。中止からやり直したときに、終わった項目として残らないため。
    * 更新日時は変えない。状態は項目自身の値ではなく、ファクトリーの進み具合であるため。
    * 削除の印の有無は見ない。実行が終わる前に項目を消されても、状態を移せるようにするため。
+   * (`from`, `to`)が domain の遷移の表(`canTransition`)になければ、書かずに例外を投げる。
+   * 状態が違って書かない false とは別で、呼び出しの誤りである。
    */
   setStatus(
     id: string,
@@ -211,7 +213,7 @@ export interface WorkItemRepository {
    * 今の状態が `from` のときだけ、状態を終わった状態の `to` にし、終わった時刻(`change.at`)を書いて、同じトランザクションで履歴に1行足す。
    * 書いたら true、状態が違うか項目がなければ false を返す。
    *
-   * 移ってよいかは、呼ぶ側が domain の状態の遷移で確かめる。
+   * (`from`, `to`)が domain の遷移の表(`canTransition`)になければ、書かずに例外を投げる(`setStatus` と同じ)。
    * 更新日時と削除の印の扱いは `setStatus` と同じ。
    */
   finish(

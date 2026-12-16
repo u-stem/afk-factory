@@ -150,6 +150,20 @@ describe("createSqliteRunRequirementsRepository", () => {
   describe("the approval", () => {
     const AT = new Date("2026-12-01T02:00:00.000Z");
 
+    // 承認は、門で一時停止している項目に書く(一時停止から一時停止へ)。
+    beforeEach(() => {
+      const items = createSqliteWorkItemRepository(db);
+      const start = { at: AT, actor: "factory", runId: null } as const;
+      items.setStatus("item-1", "todo", "running", {
+        ...start,
+        reason: "start",
+      });
+      items.setStatus("item-1", "running", "paused", {
+        ...start,
+        reason: "requirements_written",
+      });
+    });
+
     function approve(
       digest: string,
       at: Date,
@@ -157,8 +171,8 @@ describe("createSqliteRunRequirementsRepository", () => {
     ): boolean {
       return createSqliteWorkItemRepository(db).setStatus(
         "item-1",
-        "todo",
-        "todo",
+        "paused",
+        "paused",
         {
           at,
           actor: "human",

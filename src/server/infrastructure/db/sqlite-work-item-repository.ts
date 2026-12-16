@@ -31,7 +31,10 @@ import {
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 import { planMove } from "@/server/domain/work-item-order";
-import { isStatusChangeReason } from "@/server/domain/work-item-status";
+import {
+  canTransition,
+  isStatusChangeReason,
+} from "@/server/domain/work-item-status";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   auditProposalSightings,
@@ -153,6 +156,8 @@ function countOf(rows: readonly { readonly n: number }[]): number {
 type Transaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
 // 状態を書いた行を、履歴に1行足し、一緒に移す実行の変更を書く。状態を書いたのと同じトランザクションの中で呼ぶ。
+// 遷移の表にない組は、例外を投げる。トランザクションの中なので、書いた状態も戻る。
+// 表にない組は呼び出しの誤りで、状態が変わっていたための負け(false を返す)とは別物のため、false にはしない。
 export function recordStatusChange(
   tx: Transaction,
   id: string,
@@ -160,6 +165,11 @@ export function recordStatusChange(
   to: WorkItemStatus,
   change: StatusChange,
 ): void {
+  if (!canTransition(from, to)) {
+    throw new Error(
+      `Work item ${id} cannot change its status from ${from} to ${to}`,
+    );
+  }
   // drizzle は、書く列が 1 つもない更新を例外にする。書く値のない変更は、実行に触れない。
   if (
     change.run !== undefined &&

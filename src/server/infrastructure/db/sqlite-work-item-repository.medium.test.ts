@@ -2265,6 +2265,81 @@ describe("status changes", () => {
   });
 });
 
+describe("the transition table at a status write", () => {
+  test("throws when setStatus is given a pair the table lacks", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+
+    expect(() =>
+      repository.setStatus("item-a", "todo", "in_review", change()),
+    ).toThrow("todo to in_review");
+  });
+
+  test("keeps the status when setStatus throws", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    expect(() =>
+      repository.setStatus("item-a", "todo", "in_review", change()),
+    ).toThrow();
+
+    expect(repository.findById("item-a")?.status).toBe("todo");
+  });
+
+  test("writes no history when setStatus throws", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    expect(() =>
+      repository.setStatus("item-a", "todo", "in_review", change()),
+    ).toThrow();
+
+    expect(statusChanges()).toEqual([]);
+  });
+
+  // 確認待ち(調査の結果)の項目を作る。確認待ちからは、中止へ移れない。
+  function addReported() {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.setStatus("item-a", "todo", "running", change());
+    repository.setStatus("item-a", "running", "reported", change());
+    return repository;
+  }
+
+  test("throws when finish is given a pair the table lacks", () => {
+    const repository = addReported();
+
+    expect(() =>
+      repository.finish("item-a", "reported", "canceled", change()),
+    ).toThrow("reported to canceled");
+  });
+
+  test("keeps the status when finish throws", () => {
+    const repository = addReported();
+    expect(() =>
+      repository.finish("item-a", "reported", "canceled", change()),
+    ).toThrow();
+
+    expect(repository.findById("item-a")?.status).toBe("reported");
+  });
+
+  test("writes a history row for paused to paused without changing the status", () => {
+    const repository = createSqliteWorkItemRepository(db);
+    repository.add(newItem("item-a"));
+    repository.setStatus("item-a", "todo", "running", change());
+    repository.setStatus("item-a", "running", "paused", change());
+
+    repository.setStatus("item-a", "paused", "paused", {
+      ...change(),
+      reason: "push_approved",
+    });
+
+    expect(statusChanges().at(-1)).toMatchObject({
+      fromStatus: "paused",
+      toStatus: "paused",
+      reason: "push_approved",
+    });
+  });
+});
+
 describe("countUnfinishedBySource", () => {
   function setUp() {
     const repository = createSqliteWorkItemRepository(db);
@@ -3378,7 +3453,7 @@ describe("the stops that wait for input", () => {
         change: CONTINUE,
       });
 
-      repository.setStatus("item-a", "running", "todo", {
+      repository.finish("item-a", "running", "canceled", {
         ...change(),
         inputRequests: "close",
       });
