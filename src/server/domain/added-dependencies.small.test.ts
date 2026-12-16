@@ -259,7 +259,9 @@ describe("dependencyRecordLines", () => {
   });
 
   test("says that an invalid name could not be checked", () => {
-    const check = only(entry({ outcome: { kind: "invalid_name" } }));
+    const check = only(
+      entry({ outcome: { kind: "unknown", reason: "invalid_name" } }),
+    );
     expect(lines(check)).toEqual([
       "`foo`: 確かめられなかった（npm のパッケージ名として正しくない）",
     ]);

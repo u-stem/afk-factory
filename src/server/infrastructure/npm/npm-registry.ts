@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import type { PackageRegistry } from "@/server/application/ports/package-registry";
-import type {
-  PackageLookup,
-  PackageLookupFailure,
+import {
+  isRegistryPackageName,
+  type PackageLookup,
+  type PackageLookupFailure,
 } from "@/server/domain/added-dependencies";
 
 /** npm の公開のレジストリ。 */
@@ -39,21 +40,56 @@ const Packument = z.object({
   "dist-tags": z.record(z.string(), z.string()).optional(),
 });
 
-// 範囲の1つの比較子。`^1.2.3`、`>=1`、`1.x`、`*` など。
-const COMPARATOR =
-  "(?:[<>]=?|=|\\^|~>?)?\\s*v?(?:\\d+|[xX*])(?:\\.(?:\\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?";
-const COMPARATOR_SET = `\\s*${COMPARATOR}(?:\\s+(?:-\\s+)?${COMPARATOR})*\\s*`;
-const RANGE_PATTERN = new RegExp(
-  `^${COMPARATOR_SET}(?:\\|\\|${COMPARATOR_SET})*$`,
-);
+// 範囲の読み方。空白で区切った語を、1語ずつ、前から1回だけ見る。
+// 1つの正規表現に空白の読み方を重ねると、読めない範囲で指数的に遅くなる(ReDoS)ので、正規表現は、空白を含まない語だけに当てる。
+const VERSION_PART =
+  "(?:\\d+|[xX*])(?:\\.(?:\\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?";
+// 演算子なしの版の語。
+const BARE_VERSION = new RegExp(`^v?${VERSION_PART}$`);
+// 演算子のついた版の語。
+const OPERATOR_VERSION = new RegExp(`^(?:[<>]=?|=|\\^|~>?)v?${VERSION_PART}$`);
+// 版と離れた演算子の語。
+const LONE_OPERATOR = /^(?:[<>]=?|=|\^|~>?)$/;
 
-// 範囲として確かめる文字数の上限。リポジトリが書いた値なので、正規表現に長い文を渡さない。
+// 範囲として確かめる文字数の上限。リポジトリが書いた値なので、長い文を渡さない。
 const MAX_RANGE_LENGTH = 200;
+
+// 空白で区切った語の並びが、比較子の並びか。ハイフンの範囲(`1.2.3 - 2.3.4`)と、版から離れた演算子(`>= 1.2.3`)を含む。
+function isComparatorSet(tokens: readonly string[]): boolean {
+  const rest = [...tokens];
+  for (let token = rest.shift(); token !== undefined; token = rest.shift()) {
+    if (BARE_VERSION.test(token)) {
+      // ハイフンの範囲は、演算子のない版2つを結ぶ。
+      if (rest[0] === "-") {
+        rest.shift();
+        if (!BARE_VERSION.test(rest.shift() ?? "")) return false;
+      }
+    } else if (!OPERATOR_VERSION.test(token)) {
+      // 版から離れた演算子は、次の語の版につく。
+      if (
+        !LONE_OPERATOR.test(token) ||
+        !BARE_VERSION.test(rest.shift() ?? "")
+      ) {
+        return false;
+      }
+    }
+  }
+  return tokens.length > 0;
+}
 
 // `Bun.semver.satisfies` は、範囲として読めない文(`latest` や `foo`)をすべての版に合うと答える。先に形を確かめて、読めない範囲は、どの版にも合わないものとして扱う。
 function isSemverRange(range: string): boolean {
-  return range.length <= MAX_RANGE_LENGTH && RANGE_PATTERN.test(range);
+  return (
+    range.length <= MAX_RANGE_LENGTH &&
+    range
+      .split("||")
+      .every((set) => isComparatorSet(set.split(/\s+/).filter((t) => t !== "")))
+  );
 }
+
+// 版として読める文字列。`Bun.semver` は、読めない版を渡すと、投げるか、すべてに合うと答えることがあるので、先に形を確かめる。
+const VERSION_PATTERN =
+  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 // 時刻の文字列を日時にする。読めなければ undefined。
 function toDate(value: unknown): Date | undefined {
@@ -73,12 +109,17 @@ function matchingVersion(
 ): Matching | undefined {
   // 継承したプロパティ(`constructor` など)を、dist-tag と取り違えない。
   const tagged = Object.hasOwn(tags, range) ? tags[range] : undefined;
-  const candidates =
+  const candidates = (
     tagged !== undefined
       ? [tagged]
       : isSemverRange(range)
-        ? versions.filter((version) => Bun.semver.satisfies(version, range))
-        : [];
+        ? versions.filter(
+            (version) =>
+              VERSION_PATTERN.test(version) &&
+              Bun.semver.satisfies(version, range),
+          )
+        : []
+  ).filter((version) => VERSION_PATTERN.test(version));
   let best: Matching | undefined;
   for (const version of candidates) {
     const publishedAt = toDate(time[version]);
@@ -171,6 +212,10 @@ export function createNpmRegistry(options: Options): PackageRegistry {
     options.transport ?? ((input, init) => fetch(input, init));
   return {
     async lookup(name, range) {
+      // URL に載せる前に、名前の形を、この層でも確かめる。呼ぶ側の確かめに頼らない。
+      if (!isRegistryPackageName(name)) {
+        return { kind: "unknown", reason: "invalid_name" };
+      }
       try {
         const response = await transport(
           `${base}/${name.replace("/", "%2F")}`,

@@ -2,7 +2,12 @@ import { codeSpan } from "@/server/domain/markdown-code";
 
 /** レジストリを引けなかった理由。 */
 export type PackageLookupFailure =
-  "timeout" | "network" | "status" | "unreadable" | "too_large";
+  | "timeout"
+  | "network"
+  | "status"
+  | "unreadable"
+  | "too_large"
+  | "invalid_name";
 
 /**
  * npm のレジストリに1つのパッケージを問い合わせた結果。
@@ -26,9 +31,7 @@ export type PackageLookup =
 
 /** 足した依存1つの確かめの結果。問い合わせの結果に、問い合わせなかったものを足す。 */
 export type DependencyOutcome =
-  | PackageLookup
-  | { readonly kind: "invalid_name" }
-  | { readonly kind: "not_looked_up" };
+  PackageLookup | { readonly kind: "not_looked_up" };
 
 /**
  * `package.json` に足した、レジストリのパッケージ1つ。
@@ -189,6 +192,7 @@ const FAILURE_TEXTS: Readonly<Record<PackageLookupFailure, string>> = {
   status: "想定外の応答",
   unreadable: "応答を読めなかった",
   too_large: "応答が大きすぎる",
+  invalid_name: "npm のパッケージ名として正しくない",
 };
 
 // 確かめの結果を、行の後半の文にする。
@@ -205,8 +209,6 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
       return "npm のレジストリにない";
     case "unknown":
       return `確かめられなかった（${FAILURE_TEXTS[outcome.reason]}）`;
-    case "invalid_name":
-      return "確かめられなかった（npm のパッケージ名として正しくない）";
     case "not_looked_up":
       return "確かめていない（確かめる数の上限を超えた）";
   }

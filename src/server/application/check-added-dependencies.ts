@@ -205,7 +205,7 @@ async function lookUp(
     paths: item.paths,
     outcome: valid(item)
       ? (looked.get(item) ?? { kind: "not_looked_up" })
-      : { kind: "invalid_name" },
+      : { kind: "unknown", reason: "invalid_name" },
   }));
 }
 

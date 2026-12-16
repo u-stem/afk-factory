@@ -194,6 +194,141 @@ describe("createNpmRegistry", () => {
     expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
   });
 
+  describe("the range check", () => {
+    // 範囲として読める書き方は、版を選ぶ。
+    test.each([
+      ["a spaced operator", ">= 1.2.0", "9.0.0"],
+      ["a hyphen range", "1.0.0 - 1.1.0", "1.1.0"],
+      ["an or of two ranges", "^7.0.0 || ~1.1.0", "1.1.0"],
+      ["a space-separated pair", ">=1.0.0 <1.2.0", "1.1.0"],
+      ["a tilde range", "~1.1.0", "1.1.0"],
+      ["a wildcard minor", "1.x", "1.2.0"],
+      ["a version with a v", "v1.1.0", "1.1.0"],
+    ])("reads %s", async (_case, range, expected) => {
+      const url = serve(() => packument());
+
+      const result = await lookup(url, "foo", range);
+
+      expect(result.kind === "found" && result.matchingVersion?.version).toBe(
+        expected,
+      );
+    });
+
+    // 範囲として読めない書き方は、どの版にも合わない。
+    test.each([
+      ["a lone operator", ">="],
+      ["a dangling hyphen", "1.0.0 -"],
+      ["a leading hyphen", "- 1.0.0"],
+      ["a hyphen after an operator version", ">=1.0.0 - 1.1.0"],
+      ["a hyphen before an operator version", "1.0.0 - >=1.1.0"],
+      ["an operator before another operator", ">= >= 1.0.0"],
+      ["an empty side of an or", "^1.0.0 ||"],
+      ["an empty range", ""],
+      ["a trailing symbol", "1.0.0 !"],
+    ])("rejects %s", async (_case, range) => {
+      const url = serve(() => packument());
+
+      const result = await lookup(url, "foo", range);
+
+      expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
+    });
+
+    // 空白を詰めた、読めない範囲。正規表現が重なると、指数的に遅くなる形。
+    const ADVERSARIAL = [
+      `${"1" + " ".repeat(18)}`.repeat(7) + "!",
+      `${">=" + " ".repeat(30)}`.repeat(5) + "!",
+      `${"1.0.0 -" + " ".repeat(20)}`.repeat(6) + "!",
+      `${"^" + " ".repeat(40)}`.repeat(4) + "x y",
+      " ".repeat(190) + "!",
+      "1".repeat(190) + "!",
+      "||".repeat(95) + "!",
+      `${"1 "}`.repeat(95) + "!",
+    ];
+
+    test.each(ADVERSARIAL.map((range, i) => [i, range] as const))(
+      "reads the adversarial range %d as no match",
+      async (_i, range) => {
+        const url = serve(() => packument());
+
+        const result = await lookup(url, "foo", range);
+
+        expect(
+          result.kind === "found" && result.matchingVersion,
+        ).toBeUndefined();
+      },
+    );
+
+    test("checks the adversarial ranges in linear time", async () => {
+      const url = serve(() => packument());
+      const started = performance.now();
+
+      for (const range of ADVERSARIAL) await lookup(url, "foo", range);
+
+      expect(performance.now() - started).toBeLessThan(1_000);
+    });
+  });
+
+  test("skips a version key that is not a version", async () => {
+    const url = serve(() =>
+      packument({
+        versions: { garbage: {}, "1.2.3.4": {}, "1.1.0": {}, "": {} },
+        "dist-tags": {},
+        time: {
+          created: "2026-12-10T00:00:00.000Z",
+          garbage: "2026-12-10T00:00:00.000Z",
+          "1.2.3.4": "2026-12-10T00:00:00.000Z",
+          "1.1.0": "2026-12-12T00:00:00.000Z",
+        },
+      }),
+    );
+
+    const result = await lookup(url, "foo", "*");
+
+    expect(result.kind === "found" && result.matchingVersion?.version).toBe(
+      "1.1.0",
+    );
+  });
+
+  test("skips a dist-tag that points to a value that is not a version", async () => {
+    const url = serve(() =>
+      packument({
+        "dist-tags": { latest: "garbage" },
+        time: {
+          created: "2026-12-10T00:00:00.000Z",
+          garbage: "2026-12-10T00:00:00.000Z",
+        },
+      }),
+    );
+
+    const result = await lookup(url, "foo", "latest");
+
+    expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
+  });
+
+  test.each([
+    ["a slash path", "foo/bar"],
+    ["a parent segment", ".."],
+    ["a query", "foo?x=1"],
+    ["an escaped slash", "foo%2Fbar"],
+    ["an empty name", ""],
+  ])(
+    "refuses a name with %s without sending a request",
+    async (_case, name) => {
+      let requests = 0;
+      const url = serve(() => {
+        requests += 1;
+        return packument();
+      });
+
+      const result = await lookup(url, name);
+
+      expect([result, requests]).toEqual([
+        { kind: "unknown", reason: "invalid_name" },
+        0,
+      ]);
+    },
+  );
+
   test("reports a package the registry does not have", async () => {
     const url = serve(() => new Response("{}", { status: 404 }));
 

@@ -163,7 +163,7 @@ describe("checkAddedDependencies", () => {
     ]);
 
     expect([result.entries[0]?.outcome, lookups]).toEqual([
-      { kind: "invalid_name" },
+      { kind: "unknown", reason: "invalid_name" },
       [],
     ]);
   });
