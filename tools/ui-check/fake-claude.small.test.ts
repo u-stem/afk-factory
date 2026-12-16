@@ -28,6 +28,7 @@ import {
   FAKE_CLAUDE_REVISION_VERSION,
   FAKE_CLAUDE_VERSION,
   FAKE_DEFAULT_MODEL,
+  FAKE_FALLBACK_MODEL,
   initEvent,
   investigationOutput,
   isEntryRepliesSchema,
@@ -36,6 +37,7 @@ import {
   isReadinessSchema,
   isRevisionPrompt,
   isSetupPrTextSchema,
+  MODEL_MISMATCH_TITLE,
   modelNameOf,
   modelUsageOf,
   nextSession,
@@ -392,6 +394,24 @@ describe("modelNameOf", () => {
 
   test("prefers the model that is passed over the previous one", () => {
     expect(modelNameOf("opus", "claude-haiku-5-5")).toBe("claude-opus-5-5");
+  });
+
+  test("runs the item that shows a mismatch on the fallback model when another one is passed", () => {
+    expect(modelNameOf("opus", undefined, MODEL_MISMATCH_TITLE)).toBe(
+      FAKE_FALLBACK_MODEL,
+    );
+  });
+
+  test("leaves the item that shows a mismatch on the default model when none is passed", () => {
+    expect(modelNameOf(null, undefined, MODEL_MISMATCH_TITLE)).toBe(
+      FAKE_DEFAULT_MODEL,
+    );
+  });
+
+  test("resolves the alias as usual for the other items", () => {
+    expect(modelNameOf("opus", undefined, "another title")).toBe(
+      "claude-opus-5-5",
+    );
   });
 });
 
