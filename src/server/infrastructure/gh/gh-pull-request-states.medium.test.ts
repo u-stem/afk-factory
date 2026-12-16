@@ -80,11 +80,14 @@ function argsOf(call: number): string[] {
     .slice(0, -1);
 }
 
-function rawReader(command: string): PullRequestHost["states"] {
+function rawReader(
+  command: string,
+  timeoutMs = TIMEOUT_MS,
+): PullRequestHost["states"] {
   return createGhPullRequestStates({
     command,
     env: { PATH: process.env.PATH ?? "" },
-    timeoutMs: TIMEOUT_MS,
+    timeoutMs,
   });
 }
 
@@ -312,6 +315,51 @@ describe("states", () => {
     expect([...(await reader(command)("acme/web", [7, 8])).keys()]).toEqual([
       8,
     ]);
+  });
+
+  // 断られた PR は null で返り、ほかの別名の答えは、そのまま返る。
+  test("leaves out a number that the organization refused and keeps the others", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        json: {
+          data: { repository: { p0: null, p1: { ...OPEN, state: "CLOSED" } } },
+          errors: [{ type: "FORBIDDEN", path: ["repository", "p0"] }],
+        },
+      },
+    ]);
+
+    expect([...(await reader(command)("acme/web", [7, 8])).keys()]).toEqual([
+      8,
+    ]);
+  });
+
+  // 誤りの種類が1つでも `NOT_FOUND` と `FORBIDDEN` のほかなら、そのまとまり(最大50件)は、読めなかったものにする。
+  test("drops the whole batch when an error of another type comes with NOT_FOUND", async () => {
+    const command = fakeGh([
+      {
+        exitCode: 1,
+        stderr: "gh: Something went wrong",
+        json: {
+          data: { repository: { p0: null, p1: { ...OPEN, state: "CLOSED" } } },
+          errors: [
+            { type: "NOT_FOUND", path: ["repository", "p0"] },
+            { type: "INTERNAL", path: ["repository", "p1"] },
+          ],
+        },
+      },
+    ]);
+
+    expect((await reader(command)("acme/web", [7, 8])).size).toBe(0);
+  });
+
+  test("reads nothing when gh does not finish in time", async () => {
+    const command = join(folder, "slow-gh");
+    writeFileSync(command, "#!/bin/sh\nsleep 5\n", { mode: 0o755 });
+
+    expect((await rawReader(command, 200)("acme/web", [7])).states.size).toBe(
+      0,
+    );
   });
 
   test("reads nothing for a repository that GitHub could not read", async () => {
