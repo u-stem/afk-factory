@@ -184,7 +184,6 @@ const FACTORY = toFactoryResponse({
   fixLimit: 2,
   blocked: [],
   attention: [],
-  nextPullRequestCheckAtMs: null,
 });
 
 const PRODUCT = toProductSummaryResponse({
@@ -377,8 +376,6 @@ const CASES: readonly Case[] = [
         "The fixed end of the Issue label; it only goes with the setting, which is for the screen.",
       blocked:
         "Start blocks carry repository details; the caller reads startBlocker of an item instead.",
-      nextPullRequestCheckAt:
-        "A hint for the detail screen of an item in review; no use for the caller, who reads the status of the item.",
     },
   },
   {

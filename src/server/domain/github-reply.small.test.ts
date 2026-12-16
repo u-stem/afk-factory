@@ -6,6 +6,7 @@ import {
   canRetryResolve,
   composeFindingAnswers,
   composeReply,
+  countThreadResolves,
   FAILURE_NOTICE,
   type FindingAnswer,
   isReplyPostReason,
@@ -556,6 +557,103 @@ describe("canRetryResolve", () => {
   );
 });
 
+describe("countThreadResolves", () => {
+  const at = new Date("2026-12-09T00:00:00.000Z");
+  function resolve(overrides: Partial<ThreadResolve> = {}): ThreadResolve {
+    return {
+      state: "resolved",
+      reason: null,
+      attempts: 0,
+      updatedAt: at,
+      ...overrides,
+    };
+  }
+
+  test("counts nothing for no record", () => {
+    expect(countThreadResolves([], true)).toEqual([]);
+  });
+
+  test("counts the records of the same state and reason together", () => {
+    expect(
+      countThreadResolves([resolve(), resolve(), resolve()], true),
+    ).toEqual([{ state: "resolved", reason: null, retry: true, count: 3 }]);
+  });
+
+  test("keeps the reasons apart", () => {
+    expect(
+      countThreadResolves(
+        [resolve({ reason: "thread_gone" }), resolve()],
+        true,
+      ),
+    ).toEqual([
+      { state: "resolved", reason: null, retry: true, count: 1 },
+      { state: "resolved", reason: "thread_gone", retry: true, count: 1 },
+    ]);
+  });
+
+  test("keeps the reasons apart, whichever record comes first", () => {
+    expect(
+      countThreadResolves(
+        [resolve(), resolve({ reason: "thread_gone" })],
+        true,
+      ).map((count) => count.reason),
+    ).toEqual([null, "thread_gone"]);
+  });
+
+  test("keeps the records that are tried again apart from the ones that are not", () => {
+    expect(
+      countThreadResolves(
+        [
+          resolve({ state: "failed", reason: "rejected", attempts: 1 }),
+          resolve({
+            state: "failed",
+            reason: "rejected",
+            attempts: MAX_POST_ATTEMPTS,
+          }),
+        ],
+        true,
+      ),
+    ).toEqual([
+      { state: "failed", reason: "rejected", retry: true, count: 1 },
+      { state: "failed", reason: "rejected", retry: false, count: 1 },
+    ]);
+  });
+
+  test("does not try again after the period of posting has passed", () => {
+    expect(
+      countThreadResolves(
+        [
+          resolve({ state: "failed", reason: "rate_limited", attempts: 0 }),
+          resolve({ state: "failed", reason: "unread_reply", attempts: 0 }),
+        ],
+        false,
+      ).map((count) => count.retry),
+    ).toEqual([false, false]);
+  });
+
+  test("tries a rate limit and an unread reply again while the period has not passed", () => {
+    expect(
+      countThreadResolves(
+        [resolve({ state: "failed", reason: "unread_reply", attempts: 0 })],
+        true,
+      ).map((count) => count.retry),
+    ).toEqual([true]);
+  });
+
+  test("lists the resolved first, then the skipped, then the failed", () => {
+    expect(
+      countThreadResolves(
+        [
+          resolve({ state: "failed", reason: "rejected" }),
+          resolve({ state: "skipped", reason: "pull_request_unreadable" }),
+          resolve(),
+        ],
+        true,
+      ).map((count) => count.state),
+    ).toEqual(["resolved", "skipped", "failed"]);
+  });
+});
+
 describe("isThreadResolveState and isThreadResolveReason", () => {
   test.each(["resolved", "failed", "skipped"])(
     "accepts the state %s",
@@ -579,6 +677,7 @@ describe("isThreadResolveState and isThreadResolveReason", () => {
     "head_changed",
     "pull_request_unreadable",
     "thread_has_replies",
+    "unread_reply",
   ])("accepts the reason %s", (reason) => {
     expect(isThreadResolveReason(reason)).toBe(true);
   });

@@ -19,7 +19,7 @@ import {
   READ_RETRY_BASE_MS,
 } from "@/server/application/post-github-replies";
 import { createPostPullRequestReviews } from "@/server/application/post-pull-request-reviews";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
@@ -281,6 +281,17 @@ type World = {
   completions: string[];
   /** 渡された項目の ID を、記録のほかに受ける関数。本物の完了を、つなぐときに使う。 */
   alsoComplete: ((workItemId: string) => void) | undefined;
+  /** 前の指摘のスレッドを解決する段が、呼ばれたときに受けた、回の値と、そのときの項目 1 の投稿の状態。 */
+  resolveCalls: {
+    readonly writes: number;
+    readonly onlyRequested: boolean;
+    readonly state: string | undefined;
+  }[];
+  /** その段が返す続け方。 */
+  resolveNext: "go" | "backoff" | "full";
+  /** その段が、回の値の書き込みの数に足す数。 */
+  resolveWrites: number;
+  resolveThrows: boolean;
 };
 
 // ports を作り、1回分の投稿を流す世界。テストは、`world` の値を書き換えて、場面を作る。
@@ -332,6 +343,10 @@ function setUp(local: LocalNames = LOCAL) {
     ids: 0,
     completions: [],
     alsoComplete: undefined,
+    resolveCalls: [],
+    resolveNext: "go",
+    resolveWrites: 0,
+    resolveThrows: false,
   };
   const reviews: GithubReviews = {
     readViewerLogin: async () => {
@@ -396,6 +411,16 @@ function setUp(local: LocalNames = LOCAL) {
         world.completions.push(workItemId);
         world.alsoComplete?.(workItemId);
       },
+    },
+    resolveThreads: async (round) => {
+      world.resolveCalls.push({
+        writes: round.writes,
+        onlyRequested: round.onlyRequested,
+        state: post()?.state,
+      });
+      round.writes += world.resolveWrites;
+      if (world.resolveThrows) throw new Error("boom with a body");
+      return world.resolveNext;
     },
     idGenerator: { generate: () => `id-${(world.ids += 1)}` },
     log: (message) => logs.push(message),
@@ -3485,6 +3510,140 @@ describe("the work at the start of a round", () => {
     await setup.run();
 
     expect(state("item-2")).toBeUndefined();
+  });
+});
+
+describe("the resolve of the threads of the previous review", () => {
+  test("is run once in a round", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.resolveCalls).toHaveLength(1);
+  });
+
+  test("is run with the counters of the round, for the posting that is on", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.resolveCalls[0]).toMatchObject({
+      writes: 0,
+      onlyRequested: false,
+    });
+  });
+
+  test("is run for a human request only while the posting is off", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, pullRequestReviewPosting: false };
+
+    await run();
+
+    expect(world.resolveCalls[0]?.onlyRequested).toBe(true);
+  });
+
+  test("is not run while the review is off", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.settings = { ...world.settings, pullRequestReview: false };
+
+    await run();
+
+    expect(world.resolveCalls).toEqual([]);
+  });
+
+  test("is run before the reviews of the round are posted, after the status and the drafts", async () => {
+    addReview();
+    const { world, run } = setUp();
+
+    await run();
+
+    expect(world.resolveCalls[0]?.state).toBeUndefined();
+  });
+
+  test("sees the draft that the user sent as posted in the same round", async () => {
+    addReview();
+    const setup = setUp();
+    setup.world.settings = { ...setup.world.settings, reviewDraft: "all" };
+    await setup.run();
+    setup.world.viewerReviews = () => ({
+      ok: true,
+      value: {
+        reviews: [
+          {
+            nodeId: "PRR_77",
+            databaseId: 77,
+            state: "COMMENTED",
+            body: "text",
+            url: REVIEW_URL,
+          },
+        ],
+        complete: true,
+      },
+    });
+    setup.world.now = new Date(START.getTime() + 16 * 60 * 1000);
+    setup.world.resolveCalls = [];
+
+    await setup.run();
+
+    expect(setup.world.resolveCalls[0]?.state).toBe("posted");
+  });
+
+  test("shares the count of the writes with the reviews", async () => {
+    addReview("1");
+    addReview("2");
+    const { world, run } = setUp();
+    world.resolveWrites = 10;
+
+    await run();
+
+    expect(world.created).toHaveLength(0);
+  });
+
+  test("does not stop the posting when it asks to go on after the limit of writes", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.resolveNext = "full";
+
+    await run();
+
+    expect(state()).toBe("posted");
+  });
+
+  test("ends the round when it hits a rate limit", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.resolveNext = "backoff";
+
+    await run();
+
+    expect(state()).toBeUndefined();
+  });
+
+  test("keeps the next round away from GitHub for a while after a rate limit", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.resolveNext = "backoff";
+    await run();
+    world.resolveNext = "go";
+    world.now = new Date(START.getTime() + RATE_LIMIT_BACKOFF_MS - 1000);
+
+    await run();
+
+    expect(world.resolveCalls).toHaveLength(1);
+  });
+
+  test("does not stop the posting when it throws", async () => {
+    addReview();
+    const { world, run } = setUp();
+    world.resolveThrows = true;
+
+    await run();
+
+    expect(state()).toBe("posted");
   });
 });
 

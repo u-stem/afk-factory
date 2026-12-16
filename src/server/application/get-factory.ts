@@ -45,7 +45,6 @@ import type {
   StartIdleReason,
   StartState,
 } from "@/server/application/start-state";
-import type { TickSchedule } from "@/server/application/tick-schedule";
 import {
   asksToResolveConflict,
   everyEntryAnswers,
@@ -111,11 +110,6 @@ type Factory = {
   readonly blocked: ReturnType<StartBlocks["list"]>;
   /** 今、人の出番になっているもの。通知を出す元になる。 */
   readonly attention: readonly Attention[];
-  /**
-   * 次に PR を取り込む時刻(UTC のミリ秒)。サーバーを起こしてから、まだ一度も取り込みの時刻が来ていなければ null。
-   * 画面が、確認待ちの項目の詳細に、次に状態を確かめる時刻を出すのに使う。MCP の入口には出さない。
-   */
-  readonly nextPullRequestCheckAtMs: number | null;
 };
 
 export type GetFactory = () => Promise<Factory>;
@@ -215,8 +209,6 @@ export function createGetFactory(deps: {
   readonly postMerge: Pick<PostMergeWatchStore, "listChecking">;
   readonly blocks: StartBlocks;
   readonly state: Pick<StartState, "lastIdleReason">;
-  /** PR の取り込みの、次に鳴る時刻。 */
-  readonly pullRequestSchedule: Pick<TickSchedule, "nextAtMs">;
   readonly clock: Clock;
   /** ログインを読むのを諦めるミリ秒。画面の応答が間に合う長さにする。 */
   readonly loginTimeoutMs: number;
@@ -349,7 +341,7 @@ export function createGetFactory(deps: {
   // 既定のブランチと衝突している、確認待ちの項目の PR。
   // 衝突の解消の依頼が並んでいて、始まるときは含めない。始まらないとき(自動進行が切れて待っているときなど)は、含める。
   // 初期設定の項目も含める。初期設定の PR も衝突しうるので、`inReviewPullRequests` は使わない。
-  // `listInReview` は確認待ちの項目だけを返す。印は5分おきにしか外れないので、確認待ちを離れた項目を、ここで外す。
+  // `listInReview` は確認待ちの項目だけを返す。印は取り込みの間隔(`PULL_REQUEST_INTERVAL_MS`)ごとにしか外れないので、確認待ちを離れた項目を、ここで外す。
   function conflictingPullRequests(
     automatedIdle: ReturnType<typeof automatedWorkIdle>,
   ) {
@@ -457,7 +449,6 @@ export function createGetFactory(deps: {
         stops: deps.inputRequests,
         workItems: { ...deps.workItems, findById },
       }),
-      nextPullRequestCheckAtMs: deps.pullRequestSchedule.nextAtMs(),
     };
   };
 }

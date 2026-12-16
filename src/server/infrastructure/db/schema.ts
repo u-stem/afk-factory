@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -1037,6 +1037,32 @@ export const pullRequestReviewReplies = sqliteTable(
     ),
     index("pull_request_review_replies_review_id_idx").on(table.reviewId),
   ],
+);
+
+// 再レビューが片づいたと判断した、前のレビューの指摘のスレッドを、解決した結果の記録。再レビューと、前の指摘の位置の組ごとに1行。
+// 解決を試して、結果が出たときに、行を足す。結果が出るまでは、行を持たない。試し直すときは、同じ行を書き換える。
+// 実行を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const pullRequestReviewThreadResolves = sqliteTable(
+  "pull_request_review_thread_resolves",
+  {
+    // 判断した再レビューの記録。ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    reviewId: text("review_id")
+      .notNull()
+      .references(() => pullRequestReviews.id),
+    // 解決する指摘の、前のレビューの報告の中での位置。0 から数える。
+    findingIndex: integer("finding_index").notNull(),
+    // 前のレビューの記録の ID。判断したときの値を、生の値で持つ。外部キーを付けない。前のレビューの行を消しても、この行を止めないため。
+    previousReviewId: text("previous_review_id").notNull(),
+    // 解決した結果。値は domain が決め(`ThreadResolveState`)、CHECK を付けない。
+    state: text("state").notNull(),
+    // 解決した結果の理由。値は domain が決め(`ThreadResolveReason`)、CHECK を付けない。NULL なら理由がない。
+    reason: text("reason"),
+    // 解決を試して、確かに断られたか、結果が分からなかった回数。回数の上限に当たった回は、数えない。
+    attempts: integer("attempts").notNull(),
+    // 解決の結果を最後に書いた時刻。UTC のミリ秒。DB の既定値は付けない。
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.reviewId, table.findingIndex] })],
 );
 
 // レビューの投稿が、入っている間の、入れた時刻。`id` が常に 1 の 1 行だけを持つ。

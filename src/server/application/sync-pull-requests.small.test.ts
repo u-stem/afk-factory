@@ -17,6 +17,7 @@ import type {
 } from "@/server/application/ports/run-repository";
 import type { StatusChange } from "@/server/application/ports/work-item-repository";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import { COMMIT_TRAILER } from "@/server/domain/run";
 import type { WorkItemStatus } from "@/server/domain/work-item";
@@ -134,6 +135,8 @@ type Options = {
   active?: boolean;
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
+  /** 問い合わせると、回数の上限に当たるリポジトリと、その前に読めた番号の数(先頭から)。 */
+  rateLimited?: Readonly<Record<string, number>>;
   /** マージされた PR の番号ごとの、マージのコミット。ない番号は読めない。 */
   mergeCommits?: Readonly<Record<number, string>>;
   /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
@@ -165,6 +168,12 @@ function setUp(options: Options = {}) {
   const statuses: [string, WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const removed: string[] = [];
   const read: number[] = [];
+  // まとめて読む問い合わせ。リポジトリと、番号の並び。
+  const queries: [string, readonly number[]][] = [];
+  const logs: string[] = [];
+  // 問い合わせた時に、すでに状態を移した項目の数。
+  const finishedBeforeQuery: number[] = [];
+  let now = SYNCED_AT;
   const errors: unknown[] = [];
   const scheduled: RunCleanup[] = [];
   const calls: string[] = [];
@@ -219,22 +228,40 @@ function setUp(options: Options = {}) {
         return options.finished ?? true;
       },
     },
-    clock: { now: () => SYNCED_AT },
+    clock: { now: () => now },
+    log: (message) => {
+      logs.push(message);
+    },
     pullRequests: {
-      state: async (_fullName, number) => {
-        read.push(number);
-        const state = options.states?.[number];
-        if (state === undefined) return undefined;
-        return state === "open"
-          ? {
-              state,
-              mergeable: options.mergeables?.[number] ?? "mergeable",
-              baseRefName: "main",
-              headSha: options.heads?.[number] ?? null,
-              approved: false,
-              autoMerge: false,
-            }
-          : { state, ...mergeCommitOf(state, number, options.mergeCommits) };
+      states: async (fullName, numbers) => {
+        queries.push([fullName, numbers]);
+        finishedBeforeQuery.push(statuses.length);
+        read.push(...numbers);
+        const readBeforeLimit = options.rateLimited?.[fullName];
+        const states = new Map<number, PullRequestStatus>();
+        for (const number of readBeforeLimit === undefined
+          ? numbers
+          : numbers.slice(0, readBeforeLimit)) {
+          const state = options.states?.[number];
+          if (state === undefined) continue;
+          states.set(
+            number,
+            state === "open"
+              ? {
+                  state,
+                  mergeable: options.mergeables?.[number] ?? "mergeable",
+                  baseRefName: "main",
+                  headSha: options.heads?.[number] ?? null,
+                  approved: false,
+                  autoMerge: false,
+                }
+              : {
+                  state,
+                  ...mergeCommitOf(state, number, options.mergeCommits),
+                },
+          );
+        }
+        return { states, rateLimited: readBeforeLimit !== undefined };
       },
     },
     git: {
@@ -282,6 +309,12 @@ function setUp(options: Options = {}) {
     statuses,
     removed,
     read,
+    queries,
+    finishedBeforeQuery,
+    logs,
+    setNow: (at: Date) => {
+      now = at;
+    },
     errors,
     scheduled,
     calls,
@@ -1386,6 +1419,187 @@ describe("createSyncPullRequests", () => {
       await sync();
 
       expect(conflicts.has("run-1")).toBe(true);
+    });
+  });
+});
+
+// 別のリポジトリの、確認待ちの実行。
+function runIn(
+  repository: string,
+  id: string,
+  workItemId: string,
+  prNumber: number,
+): InReviewRun {
+  return { ...run(id, workItemId, prNumber), repository };
+}
+
+describe("the read of the states of the pull requests", () => {
+  const TWO_REPOSITORIES = [
+    run("run-1", "item-1", 7),
+    run("run-2", "item-2", 8),
+    runIn("acme/api", "run-3", "item-3", 7),
+  ];
+
+  test("asks once for each repository with waiting pull requests", async () => {
+    const { sync, queries } = setUp({ runs: TWO_REPOSITORIES });
+
+    await sync();
+
+    expect(queries).toEqual([
+      ["acme/web", [7, 8]],
+      ["acme/api", [7]],
+    ]);
+  });
+
+  test("takes in the items of a repository before it reads the next repository", async () => {
+    const { sync, finishedBeforeQuery } = setUp({
+      runs: TWO_REPOSITORIES,
+      states: { 7: "closed" },
+    });
+
+    await sync();
+
+    expect(finishedBeforeQuery).toEqual([0, 1]);
+  });
+
+  test("includes the pull request of a revising item in the query of its repository", async () => {
+    const origin = run("run-1", "item-1", 7);
+    const { sync, queries } = setUp({
+      runs: [run("run-2", "item-2", 8)],
+      revising: [revision("run-3", origin)],
+      byId: { "run-1": origin },
+    });
+
+    await sync();
+
+    expect(queries).toEqual([["acme/web", [8, 7]]]);
+  });
+
+  test("does not ask when no pull request waits", async () => {
+    const { sync, queries } = setUp({ runs: [] });
+
+    await sync();
+
+    expect(queries).toEqual([]);
+  });
+
+  test("leaves an item alone when its pull request could not be read", async () => {
+    const { sync, statuses } = setUp({
+      runs: TWO_REPOSITORIES,
+      states: { 8: "closed" },
+    });
+
+    await sync();
+
+    expect(statuses.map(([id]) => id)).toEqual(["item-2"]);
+  });
+
+  describe("when GitHub limits the rate", () => {
+    test("asks no more repository after the one that hit the limit", async () => {
+      const { sync, queries } = setUp({
+        runs: TWO_REPOSITORIES,
+        rateLimited: { "acme/web": 0 },
+      });
+
+      await sync();
+
+      expect(queries.map(([repository]) => repository)).toEqual(["acme/web"]);
+    });
+
+    test("does not close an item whose pull request it could not read", async () => {
+      const { sync, statuses } = setUp({
+        runs: TWO_REPOSITORIES,
+        states: { 7: "closed", 8: "closed" },
+        rateLimited: { "acme/web": 0 },
+      });
+
+      await sync();
+
+      expect(statuses).toEqual([]);
+    });
+
+    test("still takes in the repositories read before the limit", async () => {
+      const { sync, statuses } = setUp({
+        runs: TWO_REPOSITORIES,
+        states: { 7: "closed" },
+        rateLimited: { "acme/api": 0 },
+      });
+
+      await sync();
+
+      expect(statuses.map(([id]) => id)).toEqual(["item-1"]);
+    });
+
+    test("takes in the items it read before the limit and leaves the rest unknown", async () => {
+      const { sync, statuses } = setUp({
+        runs: [
+          run("run-1", "item-1", 7),
+          run("run-2", "item-2", 8),
+          runIn("acme/api", "run-3", "item-3", 9),
+        ],
+        states: { 7: "closed", 8: "closed", 9: "closed" },
+        rateLimited: { "acme/web": 1 },
+      });
+
+      await sync();
+
+      expect(statuses.map(([id]) => id)).toEqual(["item-1"]);
+    });
+
+    test("keeps the conflict mark of an item it could not read", async () => {
+      const { sync, conflicts } = setUp({
+        marked: ["run-1"],
+        rateLimited: { "acme/web": 0 },
+      });
+
+      await sync();
+
+      expect(conflicts.has("run-1")).toBe(true);
+    });
+
+    test("skips the rounds until the wait is over", async () => {
+      const { sync, queries, setNow } = setUp({
+        rateLimited: { "acme/web": 0 },
+      });
+      await sync();
+
+      setNow(new Date(SYNCED_AT.getTime() + RATE_LIMIT_BACKOFF_MS - 1));
+      await sync();
+
+      expect(queries).toHaveLength(1);
+    });
+
+    test("asks again when the wait is over", async () => {
+      const { sync, queries, setNow } = setUp({
+        rateLimited: { "acme/web": 0 },
+      });
+      await sync();
+
+      setNow(new Date(SYNCED_AT.getTime() + RATE_LIMIT_BACKOFF_MS));
+      await sync();
+
+      expect(queries).toHaveLength(2);
+    });
+
+    test("asks in every round while the rate is not limited", async () => {
+      const { sync, queries } = setUp({});
+
+      await sync();
+      await sync();
+
+      expect(queries).toHaveLength(2);
+    });
+
+    test("logs the wait once in English", async () => {
+      const { sync, logs, setNow } = setUp({ rateLimited: { "acme/web": 0 } });
+      await sync();
+
+      setNow(new Date(SYNCED_AT.getTime() + 60_000));
+      await sync();
+
+      expect(logs).toEqual([
+        "GitHub rate limit reached while reading pull requests of acme/web; skip the sync of pull requests for 10 minutes",
+      ]);
     });
   });
 });

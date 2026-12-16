@@ -282,6 +282,16 @@
     - `START_INTERVAL_MS` ごとの着手の前の確かめ
   - 実行は増え続けるので、表を総なめにしないようにする
 - 足した直後は、`phase` が `preparing`、`result` が `running`、数の列が 0 で、ほかは NULL である
+- `attempt` は、実行を足すとき、作業項目の実行の数に1を足した値にする
+  - 実行は、作業項目を完全に消すときのほか、消さない
+    - 作業項目の中で、回が戻らない
+  - 回が重ならないのは、実行を足す側の決まりに頼る
+    - 足す側は、実行の数を数えてから、`await` を挟まずに足す
+    - 足すのは、1つのプロセスだけである
+    - 一意の索引は、置かない
+    - 回が重なると、同じ回の文書の新旧は、決まらない
+  - 時計に頼らずに、実行の先後を決められる
+    - 流れの中の、要件と設計と、やり直しの新旧が使う（`run_requirements`、`run_designs`）
 - 並びは、始めた時刻の新しい順にする
   - 同じ時刻なら、`attempt` の大きい順にする
 - `failed_check` は、`failure_kind` が `checks_failed` の実行だけが値を持つ
@@ -637,6 +647,13 @@
 - 承認は、作業項目の状態の履歴と「再開」の要求と、同じトランザクションで書く（`StatusChange.approval`）
   - 承認が有効なのは、`approved_digest` が、今の要件の指紋と同じときだけである（`documentApproved`）
 - `cost_usd` と `active_ms` は、要件の役割のセッション（`run_sessions` の `requirements`）の値である
+- 流れのいちばん新しい要件は、書いた実行の回（`runs.attempt`）が最も大きい行である
+  - 記録した時刻（`created_at`）は、人に見せる値で、新旧には使わない
+  - システムの時計が戻っても、新しい実行の要件が選ばれるため
+  - 実行の回は、同じ作業項目に実行を足すたびに増える
+    - 保存先は、`runs` と結んで、回を読む
+    - 読み出しは、行の値に、回を添えて返す（`InFlow`）
+  - 読み戻せない行が先頭なら、古い行には戻らない
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
 
@@ -646,12 +663,12 @@
 | ----------------- | ------- | -------------------------------------------------------------------------- |
 | `run_id`          | text    | 主キー。やり直しの要件を書く、新しい実行。`runs.id` への外部キー           |
 | `previous_run_id` | text    | NOT NULL。やり直しを頼まれて終えた、前の実行。`runs.id` への外部キー。一意 |
-| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、1文字以上の文                |
+| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、見える文字を含む文           |
 | `created_at`      | integer | NOT NULL。頼んだ時刻。UTC のミリ秒（`timestamp_ms`）                       |
 
 - 要件のやり直しの記録を持つ
   - 人が「要件をやり直す」を押したときに、1行足す
-- 作りと足し方は、`design_redos` と同じである（次の節）
+- 作りと足し方と並びは、`design_redos` と同じである（次の節）
   - 足すのは、作業項目の保存先の `redoGate` だけである
 
 ### run_designs
@@ -704,6 +721,8 @@
 - `cost_usd` と `active_ms` は、設計の役割のセッション（`run_sessions` の `design`）の値である
   - 設計は、実行ごとに1回しか書かないので、差を取らない
   - 実行の合計（`runs.cost_usd` と `runs.active_ms`）には、すでに含まれる
+- 流れのいちばん新しい設計は、書いた実行の回（`runs.attempt`）が最も大きい行である
+  - 決め方と理由は、`run_requirements` と同じである
 - 画面と API が、実行ごとに読む
   - MCP の入口には、文を出さない
 
@@ -713,7 +732,7 @@
 | ----------------- | ------- | -------------------------------------------------------------------------- |
 | `run_id`          | text    | 主キー。やり直しの設計を書く、新しい実行。`runs.id` への外部キー           |
 | `previous_run_id` | text    | NOT NULL。やり直しを頼まれて終えた、前の実行。`runs.id` への外部キー。一意 |
-| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、1文字以上の文                |
+| `note`            | text    | NOT NULL。人が添えた注文。前後の空白を除いた、見える文字を含む文           |
 | `created_at`      | integer | NOT NULL。頼んだ時刻。UTC のミリ秒（`timestamp_ms`）                       |
 
 - 設計のやり直し（[pipeline.md](../factory/pipeline.md) の「設計のやり直し」）の記録を持つ
@@ -730,6 +749,13 @@
   - 新しい実行の `runs.continues_run_id` は、連なりの最初の実行を指す
   - 流れのやり直しの数は、この表の行のうち、新しい実行が同じ `continues_run_id` を持つものを数える
 - 行は、足すだけで、書き換えない
+- 流れの中の並びは、やり直しの新しい実行の回（`runs.attempt`）の昇順である
+  - 頼んだ時刻（`created_at`）は、人に見せる値で、並びには使わない
+  - システムの時計が戻っても、頼んだ順に並ぶため
+  - 読み出しは、行の値に、回を添えて返す（`InFlow`）
+  - 流れの数え方は、前の文書を書いた実行の回で決める
+    - 前の文書を書き直した後は、その文書を書いた実行以後に足した分だけを数える
+    - 同じ回は、数える
 - 足すのは、作業項目の保存先の `redoGate` だけである
   - 前の実行を終えることと、新しい実行と、状態の履歴と、同じトランザクションで書く
   - 実行の1行だけが書けて、やり直しの行が書けない状態を残さないため
@@ -1414,6 +1440,50 @@
 - `pull_request_id` と `review_id` に索引を置く
   - 外部キーの子の列で、PR ごとの読み出しと、完全に消すときの削除が、表を総なめにしないため
 
+### pull_request_review_thread_resolves
+
+| 列                   | 型      | 意味                                                                                                 |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `review_id`          | text    | 判断した再レビューの記録。NOT NULL。`pull_request_reviews.id` への外部キー。主キーの1つ目            |
+| `finding_index`      | integer | 解決する指摘の、前のレビューの報告の中での位置。0 から数える。NOT NULL。主キーの2つ目                |
+| `previous_review_id` | text    | 前のレビューの記録の ID。NOT NULL。生の値で、外部キーを付けない                                      |
+| `state`              | text    | 解決した結果の状態。NOT NULL。値は `resolved`、`failed`、`skipped`                                   |
+| `reason`             | text    | 解決した結果の理由の区分。NULL なら、理由がない                                                      |
+| `attempts`           | integer | 解決を試して、断られたか、結果が分からなかった回数。NOT NULL。回数の上限に当たった回は、数えない     |
+| `updated_at`         | integer | 解決の結果を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。記録だけで、判断には使わない |
+
+- 再レビューが、片づいたと判断した前の指摘のスレッドを、解決した結果を、指摘ごとに1行で持つ
+  - 何を、いつ解決するかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「前の指摘のスレッドの解決」にある
+  - 解決は、`createResolveSettledReviewThreads` が、レビューの投稿の見張りの回の中で行う
+- 行を足すのは、解決を試して、結果が出たときである
+  - 試す前の行は持たない
+  - 解決する対象は、再レビューの報告と、行のコメントの記録（`pull_request_review_comments`）から、毎回の回で決め直す
+  - 結果が出た行は、解決した（`resolved`）か、解決しなかった（`skipped`）ときに、終わる
+  - 解決できなかった（`failed`）行は、同じ行を書き換えて、試し直す
+- `state` と `reason` の値は、`github_posts` の解決と同じ型が決める
+  - 型は、`ThreadResolveState` と `ThreadResolveReason` である
+  - CHECK 制約は付けない（「列と制約の決まり」）
+  - 知らない状態と理由の値は、読むときに、その再レビューの対象だけを外す
+  - この表が使う理由は、次のとおりである
+    - `already_resolved`、`thread_gone`
+    - `rejected`、`rate_limited`、`unknown_outcome`
+    - `pull_request_unreadable`
+    - `unread_reply`
+      - 再レビューが読んでいない返信があって、解決を待つ
+      - `failed` に書き、`attempts` には数えない
+- 理由が NULL の `resolved` 行だけが、ファクトリーが解決したスレッドである
+  - 返信を再レビューのきっかけに数えるかが、この印を読む
+    - 読むのは、`ReviewReplyStore.listTargets` の `factoryResolved` である
+    - 時刻は、読まない
+  - 解決済みだった（`already_resolved`）スレッドは、人が解決したものとして、印を持たない
+  - スレッドが開き直されたら、理由を `already_resolved` に書き換えて、印を外す
+    - `ReviewReplyStore.forgetFactoryResolved` が書く
+    - `state` と `updated_at` は、そのままにする
+  - 解決したのが、ファクトリーでも人でも、GitHub では同じアカウントなので、GitHub の `resolvedBy` では見分けない
+- `review_id` を主キーの先頭に置くので、外部キーの索引は、別に置かない
+- `previous_review_id` は、判断したときの値を持つ
+  - 前のレビューの行を消しても、この行を止めないため
+
 ### review_handoffs
 
 | 列                        | 型      | 意味                                                                                     |
@@ -2085,7 +2155,7 @@
 - 削除から保持期間（`src/server/domain/retention.ts` の `RETENTION_MS`）を過ぎた行は、サーバーが完全に消す
   - サーバーの起動時に1回、その後 `PURGE_INTERVAL_MS`（`src/server/main.ts`）ごとに消す
   - ちょうど保持期間の行も消す
-  - 消すときは先にその項目の次の20個を、この順に消す
+  - 消すときは先にその項目の次の21個を、この順に消す
     - 入力待ちの止まり（`input_requests`）
     - 状態の履歴（`work_item_status_changes`）
     - 返信の投稿の記録（`github_posts`）
@@ -2096,6 +2166,7 @@
     - レビューの行のコメントの記録（`pull_request_review_comments`）
     - レビューの投稿の記録（`pull_request_review_posts`）
     - 返信の記録（`pull_request_review_replies`）のうち、消すレビューの実行ごとの記録に結んだもの
+    - スレッドの解決の記録（`pull_request_review_thread_resolves`）のうち、消すレビューの実行ごとの記録に結んだもの
     - 指摘を渡す判断（`review_handoffs`）
     - レビューの実行ごとの記録（`pull_request_reviews`）
     - 主のセッションのほかに持つセッション（`run_sessions`）
@@ -2131,6 +2202,7 @@
     - レビューの行のコメントの記録が、レビューの投稿の記録を指す
     - レビューの投稿の記録が、レビューの実行ごとの記録を指す
     - 返信の記録が、レビューの実行ごとの記録を指す
+    - スレッドの解決の記録が、レビューの実行ごとの記録を指す
     - 指摘を渡す判断が、実行を指す
     - レビューの実行ごとの記録が、実行を指す
     - 主のセッションのほかに持つセッションが、実行を指す

@@ -411,6 +411,44 @@ export function completedFindingCount(report: ReviewReport): number | null {
     : null;
 }
 
+// 前の指摘が片づいたと、再レビューが判断した結果。
+// 直した、質問が解けた、取り下げた、見送りに同意した。直っていないものと、見送りに同意しないものは、片づいていない。
+const SETTLING_VERDICTS: readonly FindingVerdict[] = [
+  "fixed",
+  "answered",
+  "withdrawn",
+  "decline_accepted",
+];
+
+/**
+ * 再レビューが、片づいたと判断した前の指摘を返す。
+ *
+ * 前のレビューの結果を渡されて(`previous`)、最後まで終えた(`stopped` でない)、決まった形の報告だけが、判断を持つ。
+ * 指摘が片づいたかは、結果が決める。直した、質問が解けた、取り下げた、見送りに同意した、のどれかである。
+ * 結果を書かなかった指摘は、片づいていない。
+ * 長さで切った報告(`truncated`)でも、結果は切らないので、読む。
+ *
+ * @param report 再レビューの報告。
+ * @returns 判断した前のレビューの ID と、片づいた指摘の位置(前のレビューの報告の中での位置、0 から数える)。判断を持たない報告は null。
+ */
+export function settledPreviousFindings(
+  report: ReviewReport,
+): { readonly reviewId: string; readonly indexes: readonly number[] } | null {
+  if (
+    report.outcome !== "reviewed" ||
+    report.unstructured ||
+    report.previous === null
+  ) {
+    return null;
+  }
+  return {
+    reviewId: report.previous.reviewId,
+    indexes: report.previous.verdicts
+      .filter(({ verdict }) => SETTLING_VERDICTS.includes(verdict))
+      .map(({ index }) => index),
+  };
+}
+
 /**
  * 報告が、何も見つけなかったと言ってよいかを答える。
  *

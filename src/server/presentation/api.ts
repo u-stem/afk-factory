@@ -967,8 +967,6 @@ export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
     fixLimit: factory.fixLimit,
     blocked: factory.blocked,
     attention: factory.attention,
-    // 次に PR を取り込む時刻。画面が、確認待ちの項目の詳細に出す。MCP の入口には出さない。
-    nextPullRequestCheckAt: isoOfMsOrNull(factory.nextPullRequestCheckAtMs),
   };
 }
 
@@ -999,6 +997,8 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     lineComments: view.lineComments,
     // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
     requested: view.requested,
+    // 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数である。画面と CLI が、1行にする。MCP の入口には出さない。
+    threadResolves: view.threadResolves,
     // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
     reviewOn: view.reviewOn,
     requestable: view.postRequest === "requestable",

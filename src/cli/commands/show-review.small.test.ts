@@ -56,6 +56,7 @@ const POSTED: NonNullable<Run["reviewPost"]> = {
   requested: false,
   requestable: false,
   reviewOn: true,
+  threadResolves: [],
   readsCheck: "confined",
   readCount: 4,
   post: {
@@ -338,6 +339,60 @@ describe("afkctl show of a review", () => {
     expect(result.stdout).toContain(
       "  再レビュー: 指摘への返信を受けて自動でもう一度レビューしました。\n    前のレビューの版は fedcba9 です。\n    自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。\n",
     );
+  });
+
+  test("tells how many threads of the previous review were resolved", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            threadResolves: [
+              { state: "resolved", reason: null, retry: true, count: 2 },
+            ],
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "  スレッド: 前の指摘のスレッドを 2 件解決しました。\n",
+    );
+  });
+
+  test("tells the threads that could not be resolved, on the lines that follow", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf(
+        {},
+        {
+          reviewReport: REPORT,
+          reviewPost: {
+            ...POSTED,
+            threadResolves: [
+              { state: "resolved", reason: null, retry: true, count: 1 },
+              { state: "failed", reason: "rejected", retry: false, count: 1 },
+            ],
+          },
+        },
+      ),
+    );
+
+    expect(result.stdout).toContain(
+      "  スレッド: 前の指摘のスレッドを 1 件解決しました。\n    前の指摘のスレッド 1 件は GitHub が解決を受け付けませんでした。試し直しは終わりました。\n",
+    );
+  });
+
+  test("says nothing of threads when no thread was resolved", async () => {
+    const result = await cli(
+      ["show", "16", "--result"],
+      routesOf({}, { reviewReport: REPORT, reviewPost: POSTED }),
+    );
+
+    expect(result.stdout).not.toContain("スレッド");
   });
 
   test("prints the link of the review that was written", async () => {

@@ -23,6 +23,7 @@ import type {
   RunRepository,
 } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import type { NewGithubEntry } from "@/server/domain/change-request";
 import type { CommentHold } from "@/server/domain/comment-intake";
 import {
@@ -37,9 +38,6 @@ import {
   sortOldestFirst,
   toGithubEntry,
 } from "@/server/domain/github-comment";
-
-/** 問い合わせの回数の上限に当たったとき、次の回まで待つ長さ(ミリ秒)。 */
-export const RATE_LIMIT_BACKOFF_MS = 10 * 60 * 1000;
 
 export type ReceiveGithubComments = () => Promise<void>;
 

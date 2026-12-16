@@ -171,6 +171,39 @@ describe("reviewOutputFor", () => {
     ]);
   });
 
+  test("writes a verdict for a finding that the reply settled, in a re-review after a reply, as the report prompt asks", () => {
+    const report = REVIEW_REPORT_FORMAT.parse(
+      reviewOutputFor(REVIEW_ITEM_TITLES.capped, false, true),
+      {
+        headSha: "a".repeat(40),
+        mode: "read_only",
+        executed: false,
+        stopReason: null,
+        previous: { reviewId: "review-1", shown: 3 },
+      },
+    );
+
+    expect(report?.previous?.verdicts).toEqual([
+      { index: 0, verdict: "withdrawn" },
+      { index: 1, verdict: "not_fixed" },
+      { index: 2, verdict: "answered" },
+    ]);
+  });
+
+  test("leaves the withdrawn and the answered findings out of the findings of a re-review after a reply", () => {
+    expect(
+      reviewOutputFor(REVIEW_ITEM_TITLES.capped, false, true).findings.map(
+        (finding) => finding.label,
+      ),
+    ).toEqual(["nits"]);
+  });
+
+  test("gives the result of a re-review after a fix before the result of a re-review after a reply", () => {
+    expect(reviewOutputFor(null, true, true).summary).toContain(
+      "どれも直っている",
+    );
+  });
+
   test("writes the verdicts only for a re-review", () => {
     expect(reviewOutputFor(REVIEW_ITEM_TITLES.findings)).not.toHaveProperty(
       "previous",

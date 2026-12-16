@@ -32,6 +32,7 @@ import {
   attemptPostNote,
   attemptPullRequestOf,
   attemptRereviewLimitNote,
+  attemptThreadResolveLines,
   continuationNoteOf,
   isAttemptExpandable,
   isAttemptOpen,
@@ -239,6 +240,7 @@ function AttemptReportNote({
 // - 結果が破棄された回の、投稿の状態(`attemptPostNote`)
 // - 指摘を元の項目の修正に渡したか(`reviewHandoffLine`)
 // - 自動の再レビューが上限に達したこと(`attemptRereviewLimitNote`)
+// - 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果(`attemptThreadResolveLines`)
 function AttemptNote({ text }: { text: string }) {
   return (
     <p className="pt-0.5 text-[13px] text-muted-foreground">
@@ -661,6 +663,7 @@ function Attempt({
   );
   const postNote = attemptPostNote(run, reportNote);
   const limitNote = attemptRereviewLimitNote(run, newest);
+  const threadLines = attemptThreadResolveLines(run);
   // 指摘を渡したかの一行は、ファクトリーが作った PR のレビュー(元の項目を持つ項目)だけに出す。
   const handoffNote =
     originNumber === null
@@ -693,6 +696,9 @@ function Attempt({
             {postNote !== undefined && <AttemptNote text={postNote} />}
             {handoffNote !== null && <AttemptNote text={handoffNote} />}
             {limitNote !== undefined && <AttemptNote text={limitNote} />}
+            {threadLines.map((line) => (
+              <AttemptNote key={line} text={line} />
+            ))}
           </>
         }
         title={

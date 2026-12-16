@@ -29,7 +29,8 @@ import {
   READ_RETRY_MAX_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
+import type { ResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
 import { judgeReviewLabel } from "@/server/application/review-label";
 import {
   createReviewTextGate,
@@ -120,6 +121,7 @@ const READS_HELD_REASONS = {
  * 11. 自分の同じリポジトリの PR に、すぐ送った、最後まで終えた、指摘も確かめていないこともないレビューには、コミットに成功のステータスを付ける予定を、書いた記録と同じトランザクションで書く。付けられなくても、投稿は失敗にしない。指摘のあるレビュー(決まった形にならなかったものと、長さで切ったものを含む)を書いたときは、同じ版の、前の成功を、保留に書き換える予定にし、付ける前の成功の予定は取りやめる。予定は、回の初めにも拾う。成功を付ける直前に、同じ版に、あとから終わった、指摘のある報告(止めたか失敗したか、投稿していないものも含む)がないかを確かめ、あれば付けない。予定になってから3日を過ぎたら、もう試さない。保留への書き換えを確かに断られたら、成功が残っていると記録する(`pending_failed`)
  *
  * 回の初めに、付ける予定のステータスと、書いた下書きを、先に片づける。下書きは、あなたが送ったか(`posted`)、捨てたか(`discarded`)を、間を空けて読み戻す。
+ * その後に、再レビューが片づいたと判断した、前の指摘のスレッドを解決する(`ResolveSettledReviewThreads`)。送った再レビューのものだけである。書く数は、レビューの書き込みと合わせて数える。失敗は、投稿を止めない。
  * 確かに断られたら、数回まで間を空けて試し直す。結果が分からなければ、試し直さない。
  * 回数の上限に当たったら、`RATE_LIMIT_BACKOFF_MS` の間、問い合わせない。書き込みで当たったときは、試す回数に数えない。
  * 書き込みは、1回の回に `MAX_WRITES_PER_ROUND` 件までにし、続けて書く2つの間に `WRITE_PAUSE_MS` を置く。値は、返信の投稿と同じだが、数は、別に数える。
@@ -143,6 +145,8 @@ export function createPostPullRequestReviews(deps: {
   readonly markdown: PostTextPreparer;
   /** レビューが GitHub に届いた(下書きでなく、送った)ときに、指摘のないレビューの項目を完了にする。投げない。 */
   readonly cleanReviews: Pick<CleanReviewCompletion, "complete">;
+  /** 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。回の初めの後始末の最後に流す。投げない。 */
+  readonly resolveThreads: ResolveSettledReviewThreads;
   readonly clock: Clock;
   /** 続けて書く2つの間の待ち。ミリ秒を渡す。テストは、眠らずに長さだけを控える。 */
   readonly pause: (ms: number) => Promise<void>;
@@ -878,6 +882,15 @@ export function createPostPullRequestReviews(deps: {
     }
     const drafts = await watchDrafts(now, round).catch((): Next => "later");
     if (drafts === "backoff") {
+      backoff();
+      return;
+    }
+    // 再レビューが片づいたと判断した、前の指摘のスレッドを解決する。下書きの読み戻しの後に流す。あなたが送った下書きを、同じ回に拾うため。
+    // 失敗しても、レビューの投稿は、止めない。
+    const resolved = await deps
+      .resolveThreads(round)
+      .catch((): Next => "later");
+    if (resolved === "backoff") {
       backoff();
       return;
     }

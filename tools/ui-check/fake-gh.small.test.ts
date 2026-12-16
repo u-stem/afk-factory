@@ -33,6 +33,7 @@ import {
   isIssuesQuery,
   isIssueStatesQuery,
   isMergeChecksQuery,
+  isPullRequestStateBatchQuery,
   issueChangesAnswer,
   issueCommentBodiesAnswer,
   issuesAnswer,
@@ -51,6 +52,7 @@ import {
   parseGhCall,
   parseIssuesFile,
   parseMutation,
+  pullRequestStateBatchAnswer,
   pullRequestStateOf,
   pullRequestUrl,
   repositoryCreateAnswer,
@@ -1064,6 +1066,43 @@ describe("comment queries", () => {
     expect(JSON.parse(answer.stdout).data.repository.pullRequest).toBeNull();
   });
 
+  test("answers the pull request with a head when the head is unknown but the factory wrote a review on it", () => {
+    const answer = commentMetaAnswer({
+      number: 7,
+      head: undefined,
+      state: "OPEN",
+      file: undefined,
+      reviews: [
+        {
+          id: 7001,
+          repository: "acme/web",
+          number: 7,
+          draft: false,
+          body: "body",
+          comments: [],
+        },
+      ],
+    });
+
+    expect(
+      JSON.parse(answer.stdout).data.repository.pullRequest.headRefOid,
+    ).toBe("0".repeat(40));
+  });
+
+  test("answers the id that the placed pull request has", () => {
+    const answer = commentMetaAnswer({
+      number: 7,
+      head: HEAD,
+      state: "OPEN",
+      file: FILE,
+      pullRequestId: "PR_placed_7",
+    });
+
+    expect(JSON.parse(answer.stdout).data.repository.pullRequest.id).toBe(
+      "PR_placed_7",
+    );
+  });
+
   test("answers the body of a conversation comment", () => {
     const nodes = JSON.parse(
       commentContentAnswer(["IC_1"], [{ file: FILE, head: HEAD }]).stdout,
@@ -1818,5 +1857,60 @@ describe("the state of an Issue", () => {
     );
 
     expect(JSON.parse(answer.stdout).data.repository.issues.nodes).toEqual([]);
+  });
+});
+
+describe("isPullRequestStateBatchQuery", () => {
+  test("takes the query of the states of the pull requests of a repository", () => {
+    expect(
+      isPullRequestStateBatchQuery(
+        "query($owner: String!, $n0: Int!) { repository(owner: $owner) { p0: pullRequest(number: $n0) { state autoMergeRequest { enabledAt } mergeCommit { oid } } } }",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not take the query of the comments of a pull request", () => {
+    expect(
+      isPullRequestStateBatchQuery(
+        "query { repository(owner: $owner) { pullRequest(number: $number) { reviewThreads(first: 50) { nodes { id } } } } }",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("pullRequestStateBatchAnswer", () => {
+  const call = (variables: Record<string, string>) => ({
+    kind: "graphql" as const,
+    query: "autoMergeRequest { enabledAt }",
+    variables,
+  });
+
+  test("answers each alias with the state that is saved for its number", () => {
+    const answer = pullRequestStateBatchAnswer(
+      call({ owner: "acme", name: "web", n0: "7", n1: "8" }),
+      { "7": "CLOSED", "8": "MERGED" },
+    );
+
+    expect(JSON.parse(answer.stdout)).toMatchObject({
+      data: {
+        repository: { p0: { state: "CLOSED" }, p1: { state: "MERGED" } },
+      },
+    });
+  });
+
+  test("answers the review decision that is not there as null like GraphQL", () => {
+    const answer = pullRequestStateBatchAnswer(call({ n0: "7" }), {});
+
+    expect(JSON.parse(answer.stdout)).toMatchObject({
+      data: { repository: { p0: { reviewDecision: null } } },
+    });
+  });
+
+  test("answers a number that nothing is saved for as an open pull request", () => {
+    const answer = pullRequestStateBatchAnswer(call({ n0: "7" }), {});
+
+    expect(JSON.parse(answer.stdout)).toMatchObject({
+      data: { repository: { p0: { state: "OPEN" } } },
+    });
   });
 });

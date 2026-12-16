@@ -13,6 +13,7 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
   type GateRedo,
+  type InFlow,
   mayRedo,
   redosSince,
 } from "@/server/domain/gate-document";
@@ -73,7 +74,7 @@ export function redosOf<R extends Partial<GateRedoRepository>>(
  * @param deps 要件と設計の保存先。
  * @param document 文書の名前。
  * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
- * @returns 文書の指紋と、承認の指紋(`RunDesign` と `RunRequirements` の一部)と、記録した時刻。なければ undefined。
+ * @returns 文書の指紋と、承認の指紋(`RunDesign` と `RunRequirements` の一部)と、書いた実行の回(`InFlow`)。なければ undefined。
  */
 export function findLatestDocument(
   deps: {
@@ -88,7 +89,7 @@ export function findLatestDocument(
 ):
   | {
       readonly digest: string;
-      readonly createdAt: Date;
+      readonly attempt: number;
       readonly approvedAt: Date | null;
       readonly approvedDigest: string | null;
     }
@@ -103,6 +104,7 @@ export function findLatestDocument(
  * 流れの、今の要件に合わせて書いた設計を返す。
  *
  * 流れのいちばん新しい設計が、いちばん新しい要件より古ければ、要件が書き直される前の設計である。
+ * 新旧は、書いた実行の回(`InFlow`)で決める。同じ実行が書いた要件と設計は、同じ回で、設計が今のものである。
  * 古い要件に合わせた設計に、黙って従わないよう、ないものとして扱う。要件を書き直した実行が、設計を書き直すまでの間と、書く前に失敗したときが、これに当たる。
  * 要件の段階を通らないパターンには、要件がないので、いちばん新しい設計をそのまま返す。
  *
@@ -121,10 +123,9 @@ export function findCurrentDesignOfFlow(
 ): ReturnType<RunDesignRepository["findLatestOfFlow"]> {
   const design = deps.runDesigns.findLatestOfFlow(ownerRunId);
   const requirements = deps.runRequirements.findLatestOfFlow(ownerRunId);
-  // 時刻の比べ方は、ほかの記録の並び(作った時刻順)と同じに、時計が戻らないことを前提にする。
   return design !== undefined &&
     requirements !== undefined &&
-    requirements.createdAt > design.createdAt
+    requirements.attempt > design.attempt
     ? undefined
     : design;
 }
@@ -132,7 +133,7 @@ export function findCurrentDesignOfFlow(
 /**
  * 流れで、文書のやり直しのうち、今の版の分を返す。古い順である。
  *
- * パターンで直前にある文書を書き直した後は、その新しい版の後に頼んだ分だけを返す(`redosSince`)。
+ * パターンで直前にある文書を書き直した後は、その新しい版を書いた実行以後に足した分だけを返す(`redosSince`)。
  * 古い要件に合わせた設計のやり直しが、新しい要件に合わせた設計の上限(`mayRedo`)も、注文の引き継ぎも、食わないため。
  *
  * @param deps 要件と設計の保存先と、やり直しの保存先。
@@ -153,14 +154,14 @@ export function currentRedosOf(
   pattern: FlowPattern,
   document: GateDocument,
   ownerRunId: string,
-): readonly GateRedo[] {
+): readonly InFlow<GateRedo>[] {
   const documents = documentsOf(pattern);
-  // 直前の文書の、いちばん新しい版を記録した時刻。直前の文書を書き直せば、その後の文書も書き直されるため、直前の文書だけを見る。
+  // 直前の文書の、いちばん新しい版を書いた実行の回。直前の文書を書き直せば、その後の文書も書き直されるため、直前の文書だけを見る。
   const previous = documents[documents.indexOf(document) - 1];
   const since =
     previous === undefined
       ? undefined
-      : findLatestDocument(deps, previous, ownerRunId)?.createdAt;
+      : findLatestDocument(deps, previous, ownerRunId)?.attempt;
   return redosSince(redosOf(deps, document).listInFlow(ownerRunId), since);
 }
 

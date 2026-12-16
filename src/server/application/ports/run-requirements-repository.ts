@@ -1,3 +1,4 @@
+import type { InFlow } from "@/server/domain/gate-document";
 import type {
   NewRunRequirements,
   RunRequirements,
@@ -38,9 +39,10 @@ export interface RunRequirementsRepository {
    * 流れは、同じ作業のフォルダを使う実行の連なりである。要件のやり直しは、新しい実行で要件を書き直すので、流れには要件が複数ある。
    * 実装は、いちばん新しい要件(人が承認した要件)に従う。入力待ちから続けた実行は、要件を書かず、この要件を引き継ぐ。
    * いちばん新しい行が読み戻せなければ、古い要件には戻らず、ないものとして扱う(`findByRun` と同じ)。人が確かめていない要件に、黙って従わないため。
+   * 新しさは、要件を書いた実行の回(`InFlow`)で決める。記録した時刻は見ない。システムの時計が戻っても、新しい実行の要件が選ばれるため。
    *
    * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
-   * @returns 要件。流れに要件がなければ undefined。
+   * @returns 要件と、書いた実行の回。流れに要件がなければ undefined。
    */
-  findLatestOfFlow(ownerRunId: string): RunRequirements | undefined;
+  findLatestOfFlow(ownerRunId: string): InFlow<RunRequirements> | undefined;
 }

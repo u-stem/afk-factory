@@ -1,0 +1,148 @@
+import { tmpdir } from "node:os";
+
+import { z } from "zod";
+
+import type {
+  PullRequestHost,
+  PullRequestStatus,
+} from "@/server/application/ports/pull-request-host";
+import { isFullName } from "@/server/domain/repository-name";
+import { GH_PINNED_ENV, ghLoginEnv } from "@/server/infrastructure/gh/gh-env";
+import {
+  judgeGraphql,
+  usesEnvToken,
+} from "@/server/infrastructure/gh/gh-outcome";
+import { statusOf } from "@/server/infrastructure/gh/gh-pull-request-status";
+import { childEnv } from "@/server/infrastructure/process/child-env";
+import type { ProcessRegistry } from "@/server/infrastructure/process/process-registry";
+import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
+
+// 1回の問い合わせで引く PR の数。別名を1つずつ付けるので、問い合わせの文が大きくなりすぎない数にする。
+const NUMBER_CHUNK = 50;
+
+// gh の標準出力の大きさの上限。50件の状態は、これよりずっと小さい。
+const MAX_STDOUT_BYTES = 1_000_000;
+
+// `gh pr view --json ...` と同じ欄。`autoMergeRequest` と `mergeCommit` は、gh が JSON に出す形(オブジェクトか null)に合わせて、中身の1欄だけ引く。
+const FIELDS =
+  "state mergeable baseRefName headRefOid reviewDecision autoMergeRequest { enabledAt } mergeCommit { oid }";
+
+// PR の別名。`p<添字>` で、変数は `n<添字>` にする。
+function aliasOf(index: number): string {
+  return `p${index}`;
+}
+
+// 1つのリポジトリの PR を、別名を付けて、1回の問い合わせでまとめて読む。
+// PR の番号は、問い合わせの文に埋め込まず、変数に渡す。
+// `pullRequest` は、ない番号を null で返し、答えに NOT_FOUND の誤りを付ける。ほかの別名の答えは、そのまま返る。
+function queryOf(count: number): string {
+  const indexes = Array.from({ length: count }, (_, index) => index);
+  const variables = indexes.map((index) => `$n${index}: Int!`).join(", ");
+  const pulls = indexes
+    .map(
+      (index) =>
+        `${aliasOf(index)}: pullRequest(number: $n${index}) { ${FIELDS} }`,
+    )
+    .join(" ");
+  return `query($owner: String!, $name: String!, ${variables}) { repository(owner: $owner, name: $name) { ${pulls} } }`;
+}
+
+const answerSchema = z.object({
+  data: z.object({
+    // 読めないリポジトリ(見つからない、権限がない)は null で返る。
+    repository: z.record(z.string(), z.unknown()).nullable(),
+  }),
+});
+
+// GraphQL は、レビューが要らないか、まだないときの `reviewDecision` を null で返す。
+// gh の JSON は同じものを空の文字列で出すので、そろえる。そろえないと、承認でないと言える PR が、読めないものになる。
+function likeGhJson(value: unknown): unknown {
+  return typeof value === "object" &&
+    value !== null &&
+    "reviewDecision" in value &&
+    value.reviewDecision === null
+    ? { ...value, reviewDecision: "" }
+    : value;
+}
+
+/**
+ * `gh` で、1つのリポジトリの複数の PR の状態を、1回の問い合わせで読む `PullRequestHost.states` を作る。
+ *
+ * 1回の問い合わせは、PR の数によらず、GraphQL の1点である。1つずつ読む `gh pr view` は、1つにつき1点である。
+ * 認証は `gh` に任せる。読むだけで、GitHub には何も書かない。
+ * 問い合わせの変数は、すべて渡す側で確かめた値にする。リポジトリの名前は `owner/name` の形、番号は正の整数のものだけを渡す。
+ * 問い合わせの文に、リポジトリの名前と番号を埋め込まない。
+ * 環境と作業フォルダは、`createGhPullRequests` の gh と同じにする。サーバーを起動したフォルダのリポジトリを、gh に読ませないため。
+ * 失敗の種類は `judgeGraphql` が決める。回数の上限なら、残りを問い合わせずに、そのことを返す。
+ * ほかの失敗は、その問い合わせの番号を答えに入れず、続きの問い合わせは続ける。
+ *
+ * @param options `command` は実行する gh のパスか名前。
+ *   `env` はサーバーの環境(`process.env`)。
+ *   `timeoutMs` は、gh を1回動かすのを諦めるミリ秒。
+ *   `registry` があれば、動いているコマンドを登録し、`stopAll` で止められるようにする。
+ * @returns 番号から状態への写しを返す関数。
+ */
+export function createGhPullRequestStates(options: {
+  readonly command: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly timeoutMs: number;
+  readonly registry?: ProcessRegistry | undefined;
+}): PullRequestHost["states"] {
+  return async (fullName, numbers) => {
+    const states = new Map<number, PullRequestStatus>();
+    // 外から来た値は、gh に渡す前に確かめる。
+    if (
+      !isFullName(fullName) ||
+      !numbers.every((number) => Number.isSafeInteger(number) && number > 0)
+    ) {
+      return { states, rateLimited: false };
+    }
+    const slash = fullName.indexOf("/");
+    const env = childEnv(options.env, {
+      ...ghLoginEnv(options.env),
+      ...GH_PINNED_ENV,
+    });
+    for (let start = 0; start < numbers.length; start += NUMBER_CHUNK) {
+      const chunk = numbers.slice(start, start + NUMBER_CHUNK);
+      const result = await runCommandResult(
+        [
+          options.command,
+          "api",
+          "graphql",
+          "-f",
+          `query=${queryOf(chunk.length)}`,
+          "-f",
+          `owner=${fullName.slice(0, slash)}`,
+          "-f",
+          `name=${fullName.slice(slash + 1)}`,
+          // 数は `-F` で渡して、`Int` として読ませる。`-F` は `@` で始まる値をファイルとして読むが、渡すのは確かめた正の整数だけである。
+          ...chunk.flatMap((number, index) => ["-F", `n${index}=${number}`]),
+        ],
+        {
+          cwd: tmpdir(),
+          env,
+          timeoutMs: options.timeoutMs,
+          maxStdoutBytes: MAX_STDOUT_BYTES,
+          registry: options.registry,
+        },
+      );
+      // 失敗した問い合わせの番号は、状態が分からないものとして、答えに入れない。ほかの問い合わせは続ける。
+      const answer = judgeGraphql(result, usesEnvToken(env));
+      // 回数の上限は、トークンに掛かる。残りの問い合わせも断られるので、続けない。
+      if (!answer.ok && answer.failure === "gh_rate_limited") {
+        return { states, rateLimited: true };
+      }
+      if (!answer.ok) continue;
+      const parsed = answerSchema.safeParse(answer.body);
+      if (!parsed.success) continue;
+      const { repository } = parsed.data.data;
+      // 読めないリポジトリは、状態が分からないものとして、答えに入れない。
+      if (repository === null) continue;
+      chunk.forEach((number, index) => {
+        const status = statusOf(likeGhJson(repository[aliasOf(index)]));
+        if (status !== undefined) states.set(number, status);
+      });
+    }
+    return { states, rateLimited: false };
+  };
+}

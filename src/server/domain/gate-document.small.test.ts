@@ -172,6 +172,14 @@ describe("validateRedoNote", () => {
   test.each([
     ["an empty note", ""],
     ["a note of spaces only", " \n\t "],
+    ["a note of a zero-width space", "\u200B"],
+    ["a note of joiners and a byte order mark", "\u200D\u200C\uFEFF"],
+    ["a note of a direction override", "\u202E\u2066"],
+    ["a note of tag characters", "\u{E0041}\u{E0042}"],
+    ["a note of variation selectors", "\uFE0F\u{E0100}"],
+    ["a note of filler characters", "\u3164\u2800\u034F"],
+    ["a note of control characters", "\u0000\u0007\u001B\u0085"],
+    ["a note of invisible characters and spaces", " \u200B\n\u202E\t\u3164 "],
   ])("rejects %s", (_case, note) => {
     expect(validateRedoNote(note)).toEqual({
       ok: false,
@@ -200,6 +208,13 @@ describe("validateRedoNote", () => {
     });
   });
 
+  test("keeps the invisible characters inside a note that says something", () => {
+    expect(validateRedoNote("\u200Bkeep\u200D the API")).toEqual({
+      ok: true,
+      value: "\u200Bkeep\u200D the API",
+    });
+  });
+
   test("counts a joined emoji as one character", () => {
     const note = "👨‍👩‍👧".repeat(GATE_REDO_LIMITS.noteMaxLength);
 
@@ -218,21 +233,34 @@ describe("mayRedo", () => {
 });
 
 describe("redosSince", () => {
-  const BEFORE = { createdAt: new Date("2026-12-06T09:00:00.000Z") };
-  const SAME = { createdAt: new Date("2026-12-06T09:10:00.000Z") };
-  const AFTER = { createdAt: new Date("2026-12-06T09:20:00.000Z") };
-  const SINCE = new Date("2026-12-06T09:10:00.000Z");
+  const BEFORE = { attempt: 2 };
+  const SAME = { attempt: 3 };
+  const AFTER = { attempt: 4 };
 
-  test("gives all the redos when there is no time", () => {
+  test("gives all the redos when there is no attempt", () => {
     expect(redosSince([BEFORE, AFTER], undefined)).toEqual([BEFORE, AFTER]);
   });
 
-  test("drops the redos asked before the time", () => {
-    expect(redosSince([BEFORE, AFTER], SINCE)).toEqual([AFTER]);
+  test("drops the redos added by a run before the attempt", () => {
+    expect(redosSince([BEFORE, AFTER], 3)).toEqual([AFTER]);
   });
 
-  test("keeps the redos asked at the same time", () => {
-    expect(redosSince([SAME], SINCE)).toEqual([SAME]);
+  test("keeps the redos added by the run of the same attempt", () => {
+    expect(redosSince([SAME], 3)).toEqual([SAME]);
+  });
+
+  test("does not look at the time the redos were asked", () => {
+    // 時計が戻って、あとの実行の頼んだ時刻が、前の実行より早い。
+    const first = {
+      attempt: 2,
+      createdAt: new Date("2026-12-06T10:00:00.000Z"),
+    };
+    const second = {
+      attempt: 4,
+      createdAt: new Date("2026-12-06T09:00:00.000Z"),
+    };
+
+    expect(redosSince([first, second], 3)).toEqual([second]);
   });
 });
 

@@ -46,7 +46,6 @@ import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
 import { createStartBlocks } from "@/server/application/start-blocks";
 import { createStartState } from "@/server/application/start-state";
-import { createTickSchedule } from "@/server/application/tick-schedule";
 import { createUncancelWorkItem } from "@/server/application/uncancel-work-item";
 import { createUpdateFactorySettings } from "@/server/application/update-factory-settings";
 import { createUpdateWorkItem } from "@/server/application/update-work-item";
@@ -77,6 +76,7 @@ import { createSqliteReplyPostStore } from "@/server/infrastructure/db/sqlite-re
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db/sqlite-review-thread-resolve-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -230,6 +230,7 @@ beforeEach(async () => {
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
+      threadResolves: createSqliteReviewThreadResolveStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
       settings: createSqliteFactorySettingsRepository(db, {
         clock: systemClock,
@@ -342,10 +343,6 @@ beforeEach(async () => {
       postMerge: createSqlitePostMergeWatchStore(db),
       blocks,
       state: createStartState(),
-      pullRequestSchedule: createTickSchedule({
-        intervalMs: 5 * 60 * 1000,
-        clock: systemClock,
-      }),
       clock: systemClock,
       loginTimeoutMs: 1000,
     }),

@@ -12,6 +12,7 @@ import {
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import type { PullRequestLocation } from "@/server/application/ports/pull-request-intake-store";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createRunControl } from "@/server/application/run-control";
@@ -680,7 +681,7 @@ describe("the paths that learn the end of the pull request", () => {
       onMayStart: () => undefined,
       conflicts: createPullRequestConflicts(),
       autoResolution: () => false,
-      pullRequests: { state: async () => statusFor(state) },
+      pullRequests: { states: answerAllWith(statusFor(state)) },
       git: {
         pullRequestCommits: async () => ({ ok: true, commits: [] }),
         removeWorktree: async () => undefined,
@@ -689,6 +690,7 @@ describe("the paths that learn the end of the pull request", () => {
       cleanups: { schedule: () => undefined },
       clock: { now: () => START_AT },
       dirs: { runs: "/data/runs" },
+      log: () => undefined,
       onError: () => undefined,
     });
   }
@@ -858,7 +860,7 @@ describe("the paths that learn the end of the pull request", () => {
       onMayStart: () => undefined,
       conflicts: createPullRequestConflicts(),
       autoResolution: () => false,
-      pullRequests: { state: async () => statusFor("closed") },
+      pullRequests: { states: answerAllWith(statusFor("closed")) },
       git: {
         pullRequestCommits: async () => ({ ok: true, commits: [] }),
         removeWorktree: async () => undefined,
@@ -867,6 +869,7 @@ describe("the paths that learn the end of the pull request", () => {
       cleanups: { schedule: () => undefined },
       clock: { now: () => START_AT },
       dirs: { runs: "/data/runs" },
+      log: () => undefined,
       onError: () => undefined,
     });
 
