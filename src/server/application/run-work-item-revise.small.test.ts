@@ -31,6 +31,7 @@ import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import {
   createFakeRunDesigns,
+  createFakeRunRequirements,
   fakeContext,
   NO_GIT,
 } from "@/server/application/run-work-item-context.test-support";
@@ -57,6 +58,7 @@ import type {
   PrTextLeakFinding,
 } from "@/server/domain/leak-findings";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
+import type { RunRequirements } from "@/server/domain/requirements";
 import type { RiskAssessment } from "@/server/domain/risk-tier";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
@@ -342,6 +344,10 @@ type Options = {
   earlierRuns?: readonly Run[];
   /** はじめから持つ、実行ごとの設計。省くと、なし。 */
   designs?: readonly RunDesign[];
+  /** はじめから持つ、実行ごとの要件。省くと、なし。 */
+  requirements?: readonly RunRequirements[];
+  /** 実行の回。文書の新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1 回目である。 */
+  attempts?: Readonly<Record<string, number>>;
   /** PR を作った実行の流れで、頼んだ設計のやり直しの数。省くと、0。 */
   redone?: number;
   /**
@@ -668,9 +674,16 @@ function setUp(options: Options = {}) {
       if (options.writePatchError !== undefined) throw options.writePatchError;
     },
   };
+  const attemptOf = (runId: string) => options.attempts?.[runId] ?? 1;
   const deps = {
     ...base,
-    runDesigns: createFakeRunDesigns(options.designs),
+    // 文書は、すべて PR を作った実行 `run-1` の流れにある。
+    runDesigns: createFakeRunDesigns(options.designs, () => "run-1", attemptOf),
+    runRequirements: createFakeRunRequirements(
+      options.requirements,
+      () => "run-1",
+      attemptOf,
+    ),
     designRedos: {
       findByRun: () => undefined,
       listInFlow: () => [],
@@ -5282,6 +5295,65 @@ describe("publishing a conflict resolution", () => {
       expect(world.rewritten[0]?.body).toContain(
         "設計: 実装の前に人が承認（やり直し 2 回）",
       );
+    });
+
+    test("writes no line for a design that an earlier run wrote than the newest requirements, whatever the times say", async () => {
+      // 設計は 1 回目の実行 `run-1` が、要件は 2 回目の実行 `run-3` が書いた。設計の記録の時刻は、要件より後である。
+      const world = setUp({
+        designs: [{ ...APPROVED, createdAt: new Date(NOW.getTime() + 60_000) }],
+        requirements: [
+          {
+            runId: "run-3",
+            summary: "Search the posts by title",
+            acceptanceCriteria: ["The list narrows to matching titles"],
+            outOfScope: [],
+            openQuestions: [],
+            digest: "r".repeat(64),
+            costUsd: 0.5,
+            activeMs: 4000,
+            createdAt: NOW,
+            approvedAt: NOW,
+            approvedDigest: "r".repeat(64),
+          },
+        ],
+        attempts: { "run-1": 1, "run-3": 2 },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("設計:");
+    });
+
+    test("writes the line for the design that the run of the newest requirements wrote, whatever the times say", async () => {
+      const world = setUp({
+        designs: [
+          {
+            ...APPROVED,
+            runId: "run-3",
+            createdAt: new Date(NOW.getTime() - 60_000),
+          },
+        ],
+        requirements: [
+          {
+            runId: "run-3",
+            summary: "Search the posts by title",
+            acceptanceCriteria: ["The list narrows to matching titles"],
+            outOfScope: [],
+            openQuestions: [],
+            digest: "r".repeat(64),
+            costUsd: 0.5,
+            activeMs: 4000,
+            createdAt: NOW,
+            approvedAt: NOW,
+            approvedDigest: "r".repeat(64),
+          },
+        ],
+        attempts: { "run-1": 1, "run-3": 2 },
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain("設計: 実装の前に人が承認");
     });
 
     test("writes no line for a pull request without a design", async () => {

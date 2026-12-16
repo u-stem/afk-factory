@@ -133,6 +133,21 @@ export function createFakePrePrReviews(
   };
 }
 
+// 流れの文書のうち、実行の回がいちばん大きいものに、回を添えて返す。回が同じなら、あとの行を選ぶ。
+function latestByAttempt<T extends { readonly runId: string }>(
+  rows: readonly T[],
+  attemptOf: (runId: string) => number,
+): InFlow<T> | undefined {
+  let latest: InFlow<T> | undefined;
+  for (const row of rows) {
+    const attempt = attemptOf(row.runId);
+    if (latest === undefined || attempt >= latest.attempt) {
+      latest = { ...row, attempt };
+    }
+  }
+  return latest;
+}
+
 /**
  * メモリに持つ、実行ごとの設計の保存先。
  *
@@ -153,15 +168,15 @@ export function createFakeRunDesigns(
   const stored = new Map(initial.map((design) => [design.runId, design]));
   return {
     findByRun: (runId) => stored.get(runId),
-    // 書いた順で、いちばん後の設計が新しい。流れは、`flowOf` が実行から決める(省くと、実行ごとに別の流れ)。
-    findLatestOfFlow: (ownerRunId) => {
-      const latest = [...stored.values()]
-        .filter((design) => flowOf(design.runId) === ownerRunId)
-        .at(-1);
-      return latest === undefined
-        ? undefined
-        : { ...latest, attempt: attemptOf(latest.runId) };
-    },
+    // 実際の保存先と同じに、実行の回がいちばん大きい設計が新しい。回が同じなら、あとから足した設計が新しい。
+    // 流れは、`flowOf` が実行から決める(省くと、実行ごとに別の流れ)。
+    findLatestOfFlow: (ownerRunId) =>
+      latestByAttempt(
+        [...stored.values()].filter(
+          (design) => flowOf(design.runId) === ownerRunId,
+        ),
+        attemptOf,
+      ),
     record: (design: NewRunDesign) => {
       if (stored.has(design.runId)) {
         throw new Error(`The run ${design.runId} already has a design`);
@@ -201,14 +216,14 @@ export function createFakeRunRequirements(
   );
   return {
     findByRun: (runId) => stored.get(runId),
-    findLatestOfFlow: (ownerRunId) => {
-      const latest = [...stored.values()]
-        .filter((requirements) => flowOf(requirements.runId) === ownerRunId)
-        .at(-1);
-      return latest === undefined
-        ? undefined
-        : { ...latest, attempt: attemptOf(latest.runId) };
-    },
+    // 設計の保存先の偽物と同じに、実行の回がいちばん大きい要件が新しい。回が同じなら、あとから足した要件が新しい。
+    findLatestOfFlow: (ownerRunId) =>
+      latestByAttempt(
+        [...stored.values()].filter(
+          (requirements) => flowOf(requirements.runId) === ownerRunId,
+        ),
+        attemptOf,
+      ),
     record: (requirements: NewRunRequirements) => {
       if (stored.has(requirements.runId)) {
         throw new Error(

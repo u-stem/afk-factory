@@ -189,6 +189,20 @@ describe("currentRedosOf", () => {
     ).toEqual([redoOf(4)]);
   });
 
+  test("keeps the redo of the design added by the run that wrote the newest requirements", () => {
+    expect(
+      currentRedosOf(
+        recordsOf({
+          requirements: requirementsOf(3),
+          designRedos: [redoOf(2), redoOf(3)],
+        }),
+        "requirements_design_first",
+        "design",
+        "run-1",
+      ),
+    ).toEqual([redoOf(3)]);
+  });
+
   test("counts only the redos of the design since the third version of the requirements", () => {
     expect(
       currentRedosOf(
