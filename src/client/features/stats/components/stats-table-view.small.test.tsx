@@ -26,24 +26,10 @@ function render(table: StatsTable = TABLE): string {
 }
 
 describe("StatsTableView", () => {
-  test("leaves the label column without a width when it takes the rest", () => {
-    expect(render({ ...TABLE, labelWidth: "rest" })).toContain(
-      "<colgroup><col/><col style=",
+  test("gives the models a label column that fits a usual name at 390px", () => {
+    expect(render({ ...TABLE, labelWidth: "model" })).toContain(
+      '<col class="w-[9.5rem] @3xl:w-[10.5rem]"/>',
     );
-  });
-
-  test("keeps the table at least as wide as the label minimum and the columns", () => {
-    expect(render({ ...TABLE, labelWidth: "rest" })).toContain(
-      'style="min-width:13.5rem"',
-    );
-  });
-
-  test("leaves a table with a fixed label column without a minimum width", () => {
-    expect(render()).not.toContain("min-width");
-  });
-
-  test("gives a fixed label column its width", () => {
-    expect(render()).toContain('<col class="w-28 @3xl:w-[10.5rem]"/>');
   });
 
   test("writes the name of a row as it is by default", () => {

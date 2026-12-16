@@ -34,8 +34,8 @@ describe("modelCallsView with records", () => {
     expect(tableOf().table.rowHeader).toBe("モデル");
   });
 
-  test("lets the label column take the rest of the width", () => {
-    expect(tableOf().table.labelWidth).toBe("rest");
+  test("gives the label column the width for model names", () => {
+    expect(tableOf().table.labelWidth).toBe("model");
   });
 
   test("adds no row of others when nothing was folded", () => {

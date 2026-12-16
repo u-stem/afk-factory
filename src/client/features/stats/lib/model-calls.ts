@@ -26,7 +26,7 @@ export type ModelCallsView =
   | { readonly kind: "empty"; readonly text: string };
 
 // 列の幅(rem)は、名前と、いちばん長い値が収まる幅にする。値の左の余白(1.5rem)を含む。
-// 見出しの幅に近い広さまで詰める。名前の列は、残りの幅をすべて受けるので(`labelWidth: "rest"`)、狭い幅(390px)でも、広く残す。
+// 見出しの幅に近い広さまで詰める。名前の列に、狭い幅(390px)でも、ふつうのモデルの名前が収まる幅を残すため。
 // 値が広がったときは、表だけが横にスクロールする。
 const COLUMNS: readonly StatsTableColumn[] = [
   { id: "requests", label: MODEL_CALL_TEXT.requests, width: 4.5 },
@@ -67,7 +67,7 @@ export function modelCallsView(calls: Metrics["modelCalls"]): ModelCallsView {
       id: "modelCalls",
       title: MODEL_CALL_TEXT.title,
       rowHeader: MODEL_CALL_TEXT.model,
-      labelWidth: "rest",
+      labelWidth: "model",
       clipLabels: true,
       columns: COLUMNS,
       rows: [
