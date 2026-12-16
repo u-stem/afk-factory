@@ -135,8 +135,8 @@ type Options = {
   active?: boolean;
   /** PR の番号ごとの状態。ない番号は読めない。 */
   states?: Readonly<Record<number, PullRequestState>>;
-  /** 問い合わせると、回数の上限に当たるリポジトリ。何も読めず、残りのリポジトリも問い合わせない。 */
-  rateLimited?: readonly string[];
+  /** 問い合わせると、回数の上限に当たるリポジトリと、その前に読めた番号の数(先頭から)。 */
+  rateLimited?: Readonly<Record<string, number>>;
   /** マージされた PR の番号ごとの、マージのコミット。ない番号は読めない。 */
   mergeCommits?: Readonly<Record<number, string>>;
   /** 開いている PR の番号ごとの、衝突の有無。ない番号は衝突していない。 */
@@ -171,6 +171,8 @@ function setUp(options: Options = {}) {
   // まとめて読む問い合わせ。リポジトリと、番号の並び。
   const queries: [string, readonly number[]][] = [];
   const logs: string[] = [];
+  // 問い合わせた時に、すでに状態を移した項目の数。
+  const finishedBeforeQuery: number[] = [];
   let now = SYNCED_AT;
   const errors: unknown[] = [];
   const scheduled: RunCleanup[] = [];
@@ -233,12 +235,13 @@ function setUp(options: Options = {}) {
     pullRequests: {
       states: async (fullName, numbers) => {
         queries.push([fullName, numbers]);
+        finishedBeforeQuery.push(statuses.length);
         read.push(...numbers);
-        if (options.rateLimited?.includes(fullName) === true) {
-          return { states: new Map(), rateLimited: true };
-        }
+        const readBeforeLimit = options.rateLimited?.[fullName];
         const states = new Map<number, PullRequestStatus>();
-        for (const number of numbers) {
+        for (const number of readBeforeLimit === undefined
+          ? numbers
+          : numbers.slice(0, readBeforeLimit)) {
           const state = options.states?.[number];
           if (state === undefined) continue;
           states.set(
@@ -258,7 +261,7 @@ function setUp(options: Options = {}) {
                 },
           );
         }
-        return { states, rateLimited: false };
+        return { states, rateLimited: readBeforeLimit !== undefined };
       },
     },
     git: {
@@ -307,6 +310,7 @@ function setUp(options: Options = {}) {
     removed,
     read,
     queries,
+    finishedBeforeQuery,
     logs,
     setNow: (at: Date) => {
       now = at;
@@ -1447,6 +1451,17 @@ describe("the read of the states of the pull requests", () => {
     ]);
   });
 
+  test("takes in the items of a repository before it reads the next repository", async () => {
+    const { sync, finishedBeforeQuery } = setUp({
+      runs: TWO_REPOSITORIES,
+      states: { 7: "closed" },
+    });
+
+    await sync();
+
+    expect(finishedBeforeQuery).toEqual([0, 1]);
+  });
+
   test("includes the pull request of a revising item in the query of its repository", async () => {
     const origin = run("run-1", "item-1", 7);
     const { sync, queries } = setUp({
@@ -1483,7 +1498,7 @@ describe("the read of the states of the pull requests", () => {
     test("asks no more repository after the one that hit the limit", async () => {
       const { sync, queries } = setUp({
         runs: TWO_REPOSITORIES,
-        rateLimited: ["acme/web"],
+        rateLimited: { "acme/web": 0 },
       });
 
       await sync();
@@ -1495,7 +1510,7 @@ describe("the read of the states of the pull requests", () => {
       const { sync, statuses } = setUp({
         runs: TWO_REPOSITORIES,
         states: { 7: "closed", 8: "closed" },
-        rateLimited: ["acme/web"],
+        rateLimited: { "acme/web": 0 },
       });
 
       await sync();
@@ -1507,7 +1522,23 @@ describe("the read of the states of the pull requests", () => {
       const { sync, statuses } = setUp({
         runs: TWO_REPOSITORIES,
         states: { 7: "closed" },
-        rateLimited: ["acme/api"],
+        rateLimited: { "acme/api": 0 },
+      });
+
+      await sync();
+
+      expect(statuses.map(([id]) => id)).toEqual(["item-1"]);
+    });
+
+    test("takes in the items it read before the limit and leaves the rest unknown", async () => {
+      const { sync, statuses } = setUp({
+        runs: [
+          run("run-1", "item-1", 7),
+          run("run-2", "item-2", 8),
+          runIn("acme/api", "run-3", "item-3", 9),
+        ],
+        states: { 7: "closed", 8: "closed", 9: "closed" },
+        rateLimited: { "acme/web": 1 },
       });
 
       await sync();
@@ -1518,7 +1549,7 @@ describe("the read of the states of the pull requests", () => {
     test("keeps the conflict mark of an item it could not read", async () => {
       const { sync, conflicts } = setUp({
         marked: ["run-1"],
-        rateLimited: ["acme/web"],
+        rateLimited: { "acme/web": 0 },
       });
 
       await sync();
@@ -1527,7 +1558,9 @@ describe("the read of the states of the pull requests", () => {
     });
 
     test("skips the rounds until the wait is over", async () => {
-      const { sync, queries, setNow } = setUp({ rateLimited: ["acme/web"] });
+      const { sync, queries, setNow } = setUp({
+        rateLimited: { "acme/web": 0 },
+      });
       await sync();
 
       setNow(new Date(SYNCED_AT.getTime() + RATE_LIMIT_BACKOFF_MS - 1));
@@ -1537,7 +1570,9 @@ describe("the read of the states of the pull requests", () => {
     });
 
     test("asks again when the wait is over", async () => {
-      const { sync, queries, setNow } = setUp({ rateLimited: ["acme/web"] });
+      const { sync, queries, setNow } = setUp({
+        rateLimited: { "acme/web": 0 },
+      });
       await sync();
 
       setNow(new Date(SYNCED_AT.getTime() + RATE_LIMIT_BACKOFF_MS));
@@ -1556,7 +1591,7 @@ describe("the read of the states of the pull requests", () => {
     });
 
     test("logs the wait once in English", async () => {
-      const { sync, logs, setNow } = setUp({ rateLimited: ["acme/web"] });
+      const { sync, logs, setNow } = setUp({ rateLimited: { "acme/web": 0 } });
       await sync();
 
       setNow(new Date(SYNCED_AT.getTime() + 60_000));

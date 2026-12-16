@@ -106,6 +106,9 @@ type SyncPullRequestsDeps = {
  * 修正の実行が動いている間も、同じ PR の印は残す。ふつうの修正は既定のブランチを取り込まないので、衝突が解けないため。この間は、付け外しはしない。
  * 衝突の解消の実行は、push の後に、印を自分で外す(`run-work-item-revise.ts` の公開)。
  * 回の終わりに、PR が終わった項目と、確認待ちでも修正の最中でもなくなった項目と、PR が替わった項目の印を外す。
+ * PR の状態は、リポジトリごとに、1回の問い合わせで読む(`PullRequestHost.states`)。リポジトリを1つ読んだら、その項目を取り込み、次のリポジトリへ進む。
+ * 読めなかった PR は、この回は分からないものとして、何も変えない。閉じたものとは扱わない。
+ * 回数の上限に当たったら、読めた分の項目を取り込み、残りの項目とリポジトリは、分からないものとして扱う。次の回から、`RATE_LIMIT_BACKOFF_MS` の間は、回ごと飛ばし、記録は1回だけにする。
  *
  * @param deps ports と、git の順番待ちと、実行の場所の置き場。
  * @returns 確認待ちと、修正の実行が動いている項目の実行を順に調べ、終わるまで待つ関数。
@@ -118,19 +121,31 @@ export function createSyncPullRequests(
   return async () => {
     // 控えている間は、回ごと飛ばす。PR の状態は、すべて「この回は分からない」ものとして、何も変えず、印も外さない。
     if (deps.clock.now().getTime() < backoffUntilMs) return;
-    const targets = pullRequestsToSync(deps);
-    const statuses = await readStatuses(deps, targets, (until) => {
-      backoffUntilMs = until;
-    });
     // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
     const retained = new Set<string>();
-    for (const { run, revision } of targets) {
-      const status =
-        run.prNumber === null
-          ? undefined
-          : statuses.get(run.repository)?.get(run.prNumber);
-      const open = await syncRun(deps, run, revision, status);
-      if (open) retained.add(run.id);
+    let limited = false;
+    // リポジトリを1つ読んだら、そのリポジトリの項目を取り込み、次のリポジトリを読む。
+    // 先にすべてを読むと、前の項目の取り込み(git の順番待ち、worktree の片付け)の間に、後の項目の状態が古くなるため。
+    for (const [repository, group] of groupByRepository(
+      pullRequestsToSync(deps),
+    )) {
+      let states: ReadonlyMap<number, PullRequestStatus> = new Map();
+      if (!limited) {
+        const answer = await readStates(deps, repository, group);
+        states = answer.states;
+        if (answer.rateLimited) {
+          limited = true;
+          backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
+          deps.log(
+            `GitHub rate limit reached while reading pull requests of ${repository}; skip the sync of pull requests for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
+          );
+        }
+      }
+      for (const { run, revision } of group) {
+        const status =
+          run.prNumber === null ? undefined : states.get(run.prNumber);
+        if (await syncRun(deps, run, revision, status)) retained.add(run.id);
+      }
     }
     // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
     deps.conflicts.retain(retained);
@@ -168,34 +183,37 @@ function pullRequestsToSync(deps: SyncPullRequestsDeps): SyncTarget[] {
   return targets;
 }
 
-// 集めた PR の状態を、リポジトリごとに、1回の問い合わせで読む。読めなかった PR は、答えに入れない。
-// 回数の上限に当たったら、残りのリポジトリは問い合わせず、`RATE_LIMIT_BACKOFF_MS` の間、次の回から控える。
-// 上限はトークンに掛かるので、ほかのリポジトリを問い合わせても断られるため。控えるときは、英語で1回だけ記録する。
-async function readStatuses(
-  deps: SyncPullRequestsDeps,
+// 実行を、リポジトリごとに分ける。リポジトリは、初めて出た順に並べ、リポジトリの中は、集めた順のままにする。
+function groupByRepository(
   targets: readonly SyncTarget[],
-  backOff: (untilMs: number) => void,
-): Promise<ReadonlyMap<string, ReadonlyMap<number, PullRequestStatus>>> {
-  const numbersOf = new Map<string, Set<number>>();
-  for (const { run } of targets) {
-    if (run.prNumber === null) continue;
-    const numbers = numbersOf.get(run.repository) ?? new Set<number>();
-    numbers.add(run.prNumber);
-    numbersOf.set(run.repository, numbers);
+): Map<string, SyncTarget[]> {
+  const groups = new Map<string, SyncTarget[]>();
+  for (const target of targets) {
+    const group = groups.get(target.run.repository) ?? [];
+    group.push(target);
+    groups.set(target.run.repository, group);
   }
-  const statuses = new Map<string, ReadonlyMap<number, PullRequestStatus>>();
-  for (const [repository, numbers] of numbersOf) {
-    const answer = await deps.pullRequests.states(repository, [...numbers]);
-    statuses.set(repository, answer.states);
-    if (answer.rateLimited) {
-      backOff(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
-      deps.log(
-        `GitHub rate limit reached while reading pull requests of ${repository}; skip the sync of pull requests for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
-      );
-      break;
-    }
+  return groups;
+}
+
+// 1つのリポジトリの PR の状態を、1回の問い合わせで読む。PR のない実行だけなら、問い合わせない。
+// 読めなかった PR は、答えに入れない。
+// 回数の上限に当たったら、読めた分を返し、`rateLimited` を真にする。上限はトークンに掛かるので、呼ぶ側は、残りのリポジトリを問い合わせない。
+function readStates(
+  deps: SyncPullRequestsDeps,
+  repository: string,
+  group: readonly SyncTarget[],
+) {
+  const numbers = new Set<number>();
+  for (const { run } of group) {
+    if (run.prNumber !== null) numbers.add(run.prNumber);
   }
-  return statuses;
+  return numbers.size === 0
+    ? Promise.resolve({
+        states: new Map<number, PullRequestStatus>(),
+        rateLimited: false,
+      })
+    : deps.pullRequests.states(repository, [...numbers]);
 }
 
 // 動いている修正の実行を中止にする、実行の変更。人の中止(`revisionCancelChange`)と同じ列を書く。
