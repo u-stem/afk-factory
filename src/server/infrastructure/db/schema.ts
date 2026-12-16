@@ -1,6 +1,6 @@
 // テーブル定義。drizzle-kit が読んで、マイグレーションの SQL を作る。
 // drizzle-kit が解決できない恐れがあるので、`@/` を import しない。
-// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches.claude_code_version`、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
+// NULL を許す列(`deleted_at`、`products` の拡張リポジトリの列と `issue_label_prefix`、`repositories` の GitHub の列、`work_items.product_id`、`work_items.repository`、`work_items.caused_by_work_item_id`、`runs` の終わるまで決まらない列、`runs` の止めたことと承認したことの列、`run_designs` の承認の列(`approved_at` と `approved_digest`)、`run_launches.claude_code_version`、`run_api_calls` の数と名前の列(`model` から `error` まで)、`runs` の測るための列、`runs.merge_commit_sha`、`runs.post_merge_ci`、`runs` の修正の実行だけが持つ列、`runs.continues_run_id`、`runs.pushed_sha`、`runs.report`、`runs.review_report`、`runs.change_summary`、`runs.pr_body`、`work_item_status_changes.run_id`、`change_requests` の `run_id` と `withdrawn_at`、`change_request_entries` の GitHub の列と返信の列、`github_posts` の `entry_id` と理由と投稿したコメントの列、`github_issues` の理由と `labeled_at` と `work_item_id` と `added_notice_at` と `changes_seen_at` と `body_edited_at` と `latest_comment_at`、`github_pull_requests` の理由と `triggered_at` と `work_item_id` と `head_sha_at_label` と `rereview_trigger` と `relabel_pending_at` と `relabel_head_sha`、`pull_request_review_replies` の理由と `review_id` と `author_login` と `body` と `path` と `line`、`pull_request_reviews.stop_reason`、`pull_request_reviews` の `previous_review_id` と `previous_shown`、`pull_request_review_thread_resolves.reason`、`review_handoffs` の `fix_rereview_outcome` と `fix_rereview_run_id` と `fix_rereview_decided_at`、`pull_request_review_posts` の理由と GitHub の列と `status_state` と `head_moved`、`input_requests` の `agent_message` と `note` と `answered_at` と `continuation_run_id` と `closed_at`、`improvement_proposals.failed_check`、`setting_changes` の `target_id` と `target_label` と `before` と `after`)を除き、全列を NOT NULL にする。
 // 種別と状態に CHECK を、並び順に UNIQUE を付けない理由と、STRICT テーブルにしない理由は、
 // docs/development/database.md の「列と制約の決まり」にある。
 
@@ -349,6 +349,53 @@ export const runLaunches = sqliteTable(
     // 外部キーの子の列に索引を置く。実行ごとの読み出しと、完全に消すときの外部キーの確かめが、表を総なめにしないため。
     // 主キーは通し番号なので、`work_item_status_changes` と同じく、実行の列は別の索引にする。
     index("run_launches_run_id_idx").on(table.runId),
+  ],
+);
+
+// エージェントがモデルを1回呼んだ記録。エージェントが送る OpenTelemetry のログのうち、`api_request` と `api_error` だけを、許した列だけ残す。
+// 費用と予算と統計の元ではなく、読むための内訳である。数と名前は、送り手が書いたもので、欠けることも、偽ることもある。
+// 行は足すだけで、書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+export const runApiCalls = sqliteTable(
+  "run_api_calls",
+  {
+    // 足した順の通し番号。AUTOINCREMENT にし、消した番号を使い直さない(`run_launches.id` と同じ)。
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    // ON DELETE の動作は付けない(docs/development/database.md の「列と制約の決まり」)。
+    runId: text("run_id")
+      .notNull()
+      .references(() => runs.id),
+    // 起動の鍵。起動ごとに、ファクトリーが作る推測できない値。`run_launches.telemetry_key` と同じ値だが、結ばない(`system/init` の前に終わった起動は、`run_launches` の行を持たないため)。
+    launchKey: text("launch_key").notNull(),
+    // 起動したプロセスの中での、イベントの通し番号。同じ起動の同じ番号は、1行だけ持つ。
+    sequence: integer("sequence").notNull(),
+    // 種類。値は domain が決め(`AgentApiCallKind`)、CHECK を付けない(同上)。
+    kind: text("kind").notNull(),
+    // 呼んだ時刻。UTC のミリ秒。DB の既定値は付けない。
+    occurredAt: integer("occurred_at", { mode: "timestamp_ms" }).notNull(),
+    // 以降の列は、送り手が知らせなかったか、形か範囲に合わなかったときは NULL。
+    model: text("model"),
+    querySource: text("query_source"),
+    // サブエージェントの印。主のセッションの呼び出しは NULL。
+    agentId: text("agent_id"),
+    costUsdMicros: integer("cost_usd_micros"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    cacheReadTokens: integer("cache_read_tokens"),
+    cacheCreationTokens: integer("cache_creation_tokens"),
+    contextWindowSize: integer("context_window_size"),
+    durationMs: integer("duration_ms"),
+    // 失敗の記録だけが持つ。HTTP でない失敗の状態コードは NULL。
+    statusCode: integer("status_code"),
+    error: text("error"),
+  },
+  (table) => [
+    // 外部キーの子の列に索引を置く。実行ごとの読み出しと、完全に消すときの外部キーの確かめが、表を総なめにしないため。
+    index("run_api_calls_run_id_idx").on(table.runId),
+    // 同じ起動の同じ通し番号を、重ねない。再送されても、行が増えない。
+    uniqueIndex("run_api_calls_launch_sequence_unique").on(
+      table.launchKey,
+      table.sequence,
+    ),
   ],
 );
 

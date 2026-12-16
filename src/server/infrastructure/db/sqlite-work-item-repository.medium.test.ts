@@ -27,6 +27,7 @@ import {
   runs as runsTable,
   workItemStatusChanges,
 } from "@/server/infrastructure/db/schema";
+import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
 import { createSqliteInputRequestRepository } from "@/server/infrastructure/db/sqlite-input-request-repository";
 import { createSqlitePrePrReviewRepository } from "@/server/infrastructure/db/sqlite-pre-pr-review-repository";
 import { createSqliteProductRepository } from "@/server/infrastructure/db/sqlite-product-repository";
@@ -1113,6 +1114,51 @@ describe("number", () => {
     repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
 
     expect(db.values(sql`SELECT run_id FROM run_launches`)).toEqual([
+      ["run-of-alive"],
+    ]);
+  });
+
+  test("purges the model call records of the purged runs and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    for (const id of ["before", "alive"]) {
+      createSqliteRunRepository(db).add({
+        extensionRepository: null,
+        extensionSha: null,
+        id: `run-of-${id}`,
+        workItemId: id,
+        attempt: 1,
+        repository: "acme/web",
+        branch: "feature/afk-1",
+        startedAt: CREATED_AT,
+      });
+      createSqliteAgentApiCallRepository(db).addAll(
+        `run-of-${id}`,
+        `launch-of-${id}`,
+        [
+          {
+            kind: "request",
+            sequence: 0,
+            occurredAt: CREATED_AT.getTime(),
+            model: "claude-opus-4-8",
+            querySource: "sdk",
+            agentId: null,
+            costUsdMicros: 100,
+            inputTokens: 1,
+            outputTokens: 2,
+            cacheReadTokens: 3,
+            cacheCreationTokens: 4,
+            contextWindowSize: 1000,
+            durationMs: 50,
+            statusCode: null,
+            error: null,
+          },
+        ],
+      );
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(db.values(sql`SELECT run_id FROM run_api_calls`)).toEqual([
       ["run-of-alive"],
     ]);
   });
