@@ -8,6 +8,7 @@ import {
 } from "@/server/application/close-and-cancel-work-item";
 import type { PullRequestStatus } from "@/server/application/ports/pull-request-host";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createRunControl } from "@/server/application/run-control";
 import { createSyncPullRequests } from "@/server/application/sync-pull-requests";
 import {
@@ -162,7 +163,7 @@ function build(setup: Setup = {}) {
     onMayStart: () => undefined,
     conflicts: createPullRequestConflicts(),
     autoResolution: () => false,
-    pullRequests: { state: async () => statusOf("closed") },
+    pullRequests: { states: answerAllWith(statusOf("closed")) },
     git: {
       pullRequestCommits: async () => ({ ok: true, commits: [] }),
       removeWorktree: git.removeWorktree,
@@ -171,6 +172,7 @@ function build(setup: Setup = {}) {
     cleanups,
     clock: { now: () => CLOSED_AT },
     dirs: { runs: "/data/runs" },
+    log: () => undefined,
     onError: () => undefined,
   });
   return { closeAndCancel, sync, log, scheduled, items, runs };

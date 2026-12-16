@@ -7,6 +7,17 @@
 export type PullRequestMergeable = "mergeable" | "conflicting" | "unknown";
 
 /**
+ * 複数のプルリクエストの状態を、まとめて読んだ答え。
+ *
+ * `states` は、読めた番号だけを持つ。読めなかった番号は、状態が分からないものである。
+ * `rateLimited` は、回数の上限に当たって、残りを問い合わせなかったこと。同じトークンで続けて問い合わせても、断られる。
+ */
+type PullRequestStates = {
+  readonly states: ReadonlyMap<number, PullRequestStatus>;
+  readonly rateLimited: boolean;
+};
+
+/**
  * プルリクエストの状態。開いているときだけ、衝突の有無と、取り込み先のブランチと、先頭のコミットを持つ。
  * マージされたときだけ、マージのコミットを持つ。
  *
@@ -170,4 +181,22 @@ export interface PullRequestHost {
     fullName: string,
     number: number,
   ): Promise<PullRequestStatus | undefined>;
+  /**
+   * 1つのリポジトリの、複数のプルリクエストの今の状態を、まとめて読む。
+   *
+   * 1つ1つの状態は、`state` と同じ形で答える。読み取れない値の扱いも、`state` と同じである。
+   * 多くの番号は、一定の数ずつ分けて問い合わせる。分けた問い合わせの1つが失敗しても、ほかは読む。
+   * 読めなかった番号(引けない、問い合わせが失敗した、答えの形が読めない)は、`states` に入れない。
+   * 入れない番号は、状態が分からないものとして、呼ぶ側が何も変えない。閉じたものとは扱わない。
+   * 問い合わせの回数の上限に当たったときは、残りの番号を問い合わせずに、`rateLimited` を真にして返す。
+   * 例外は投げない。
+   *
+   * @param fullName プルリクエストのあるリポジトリ。
+   * @param numbers プルリクエストの番号。
+   * @returns 番号から状態への写し(`states`)と、回数の上限に当たったか(`rateLimited`)。
+   */
+  states(
+    fullName: string,
+    numbers: readonly number[],
+  ): Promise<PullRequestStates>;
 }

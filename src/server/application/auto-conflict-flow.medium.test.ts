@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import type { FoundRepository } from "@/server/application/ports/github-repositories";
 import { createPullRequestConflicts } from "@/server/application/pull-request-conflicts";
+import { answerAllWith } from "@/server/application/pull-request-states.test-support";
 import { createQueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRunControl } from "@/server/application/run-control";
@@ -124,7 +125,7 @@ function build(settings: { autoRun: boolean }) {
       onMayStart: () => undefined,
     }),
     pullRequests: {
-      state: async () => ({
+      states: answerAllWith({
         state: "open",
         mergeable: "conflicting",
         baseRefName: "main",
@@ -141,6 +142,7 @@ function build(settings: { autoRun: boolean }) {
     cleanups: { schedule: () => undefined },
     clock: { now: () => NOW },
     dirs: { runs: "/data/runs" },
+    log: () => undefined,
     onError: () => undefined,
   });
   let nextId = 0;

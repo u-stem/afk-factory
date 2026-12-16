@@ -20,6 +20,7 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import type { PullRequestConflicts } from "@/server/application/pull-request-conflicts";
 import type { QueueAutoConflictResolution } from "@/server/application/queue-auto-conflict-resolution";
+import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/receive-github-comments";
 import type { RepositoryConfigs } from "@/server/application/repository-configs";
 import type { RunControl } from "@/server/application/run-control";
 import { workTreePath } from "@/server/application/run-paths";
@@ -50,7 +51,7 @@ type SyncPullRequestsDeps = {
   readonly blocks: Pick<StartBlocks, "clearConfig">;
   /** 初期設定の PR がマージされた後に呼ぶ。設定のファイルを待っていた作業項目に、次の間隔を待たずに着手するため。 */
   readonly onMayStart: () => void;
-  readonly pullRequests: Pick<PullRequestHost, "state">;
+  readonly pullRequests: Pick<PullRequestHost, "states">;
   /** 衝突している PR の印の置き場。確認待ちの項目の PR を読むたびに、付け外しする。 */
   readonly conflicts: Pick<PullRequestConflicts, "set" | "retain">;
   /** 衝突の印を付けた確認待ちの項目に、衝突の解消の依頼を、ファクトリーが並べる。印を付けた直後に、同じ回の中で呼ぶ。 */
@@ -64,6 +65,8 @@ type SyncPullRequestsDeps = {
   readonly clock: Clock;
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
+  /** 回数の上限に当たって、取り込みを控えるときに、1回だけ記録する。 */
+  readonly log: (message: string) => void;
   /** 取り込みを止めない失敗を記録する。人のコミットを数えられなかったときと、worktree を消せなかったときに使う。 */
   readonly onError: (error: unknown) => void;
 };
@@ -110,35 +113,89 @@ type SyncPullRequestsDeps = {
 export function createSyncPullRequests(
   deps: SyncPullRequestsDeps,
 ): SyncPullRequests {
+  // 回数の上限に当たった後に、問い合わせを控える時刻(UTC のミリ秒)。サーバーを起こし直すと消える。
+  let backoffUntilMs = 0;
   return async () => {
-    const seen = new Set<string>();
+    // 控えている間は、回ごと飛ばす。PR の状態は、すべて「この回は分からない」ものとして、何も変えず、印も外さない。
+    if (deps.clock.now().getTime() < backoffUntilMs) return;
+    const targets = pullRequestsToSync(deps);
+    const statuses = await readStatuses(deps, targets, (until) => {
+      backoffUntilMs = until;
+    });
     // 衝突の印を残す、PR を作った実行。この回に PR を見て、終わっていないもの(読めなかったものと、修正の最中のものを含む)。
     const retained = new Set<string>();
-    for (const run of deps.runs.listInReview()) {
-      // 新しい順に並ぶので、作業項目ごとに最新の実行だけを見る。
-      // 前の実行の PR は、閉じてからやり直したものなので、今の状態を決めない。
-      if (seen.has(run.workItemId)) continue;
-      seen.add(run.workItemId);
-      if (await syncRun(deps, run, undefined)) retained.add(run.id);
-    }
-    for (const revision of deps.runs.listRevising()) {
-      if (seen.has(revision.workItemId)) continue;
-      seen.add(revision.workItemId);
-      // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
-      const origin = deps.runs.findById(pullRequestRunId(revision));
-      if (origin === undefined) continue;
-      // ふつうの修正は衝突を解かないので、同じ PR の印は、修正の間も残す。ここでは付け外しせず、残すだけにする。
-      // 衝突の解消の実行は、push の後に、公開の側が印を外す。
-      const open = await syncRun(
-        deps,
-        { ...origin, workItemKind: revision.workItemKind },
-        revision,
-      );
-      if (open) retained.add(origin.id);
+    for (const { run, revision } of targets) {
+      const status =
+        run.prNumber === null
+          ? undefined
+          : statuses.get(run.repository)?.get(run.prNumber);
+      const open = await syncRun(deps, run, revision, status);
+      if (open) retained.add(run.id);
     }
     // PR が終わったか替わった項目と、確認待ちにも修正の最中にもない項目の印を外す。
     deps.conflicts.retain(retained);
   };
+}
+
+// 取り込む PR の実行。`run` は PR を作った実行で、`revision` は、項目が進行中か一時停止のときに動いている、修正の実行。
+type SyncTarget = {
+  readonly run: InReviewRun;
+  readonly revision: RevisingRun | undefined;
+};
+
+// この回に取り込む実行を、確認待ちの項目、修正の実行が動いている項目の順に集める。
+function pullRequestsToSync(deps: SyncPullRequestsDeps): SyncTarget[] {
+  const targets: SyncTarget[] = [];
+  const seen = new Set<string>();
+  for (const run of deps.runs.listInReview()) {
+    // 新しい順に並ぶので、作業項目ごとに最新の実行だけを見る。
+    // 前の実行の PR は、閉じてからやり直したものなので、今の状態を決めない。
+    if (seen.has(run.workItemId)) continue;
+    seen.add(run.workItemId);
+    targets.push({ run, revision: undefined });
+  }
+  for (const revision of deps.runs.listRevising()) {
+    if (seen.has(revision.workItemId)) continue;
+    seen.add(revision.workItemId);
+    // PR の結果は、PR を作った実行に残す。修正の実行は、PR と worktree をその実行から写している。
+    const origin = deps.runs.findById(pullRequestRunId(revision));
+    if (origin === undefined) continue;
+    targets.push({
+      run: { ...origin, workItemKind: revision.workItemKind },
+      revision,
+    });
+  }
+  return targets;
+}
+
+// 集めた PR の状態を、リポジトリごとに、1回の問い合わせで読む。読めなかった PR は、答えに入れない。
+// 回数の上限に当たったら、残りのリポジトリは問い合わせず、`RATE_LIMIT_BACKOFF_MS` の間、次の回から控える。
+// 上限はトークンに掛かるので、ほかのリポジトリを問い合わせても断られるため。控えるときは、英語で1回だけ記録する。
+async function readStatuses(
+  deps: SyncPullRequestsDeps,
+  targets: readonly SyncTarget[],
+  backOff: (untilMs: number) => void,
+): Promise<ReadonlyMap<string, ReadonlyMap<number, PullRequestStatus>>> {
+  const numbersOf = new Map<string, Set<number>>();
+  for (const { run } of targets) {
+    if (run.prNumber === null) continue;
+    const numbers = numbersOf.get(run.repository) ?? new Set<number>();
+    numbers.add(run.prNumber);
+    numbersOf.set(run.repository, numbers);
+  }
+  const statuses = new Map<string, ReadonlyMap<number, PullRequestStatus>>();
+  for (const [repository, numbers] of numbersOf) {
+    const answer = await deps.pullRequests.states(repository, [...numbers]);
+    statuses.set(repository, answer.states);
+    if (answer.rateLimited) {
+      backOff(deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS);
+      deps.log(
+        `GitHub rate limit reached while reading pull requests of ${repository}; skip the sync of pull requests for ${RATE_LIMIT_BACKOFF_MS / 60_000} minutes`,
+      );
+      break;
+    }
+  }
+  return statuses;
 }
 
 // 動いている修正の実行を中止にする、実行の変更。人の中止(`revisionCancelChange`)と同じ列を書く。
@@ -154,15 +211,16 @@ function canceledRevision(now: Date): RunChanges {
 }
 
 // `run` は PR を作った実行。`revision` は、項目が進行中か一時停止のときに動いている、修正の実行。
+// `status` は、まとめて読んだ PR の状態。読めなかったときは undefined。
 // PR がまだ終わっていないか、読めなかったときは true を返す。PR がないか、終わっているときは false を返す。
 async function syncRun(
   deps: SyncPullRequestsDeps,
   run: InReviewRun,
   revision: RevisingRun | undefined,
+  status: PullRequestStatus | undefined,
 ): Promise<boolean> {
   const { prNumber } = run;
   if (prNumber === null) return false;
-  const status = await deps.pullRequests.state(run.repository, prNumber);
   // 修正の実行だけが動いている項目は、確認待ちに戻るまで印を持たない。
   if (revision === undefined && status?.state === "open") {
     markConflict(deps.conflicts, run.id, status.mergeable);

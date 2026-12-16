@@ -1453,6 +1453,30 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - 値の SSOT は `src/server/domain/issue-closure.ts` の `CLOSE_ISSUE_EXPIRY_MS` である
   - 流れは、[pipeline.md](./pipeline.md) の「元の Issue を閉じる」にある
 
+### PR の取り込みの間隔と費用
+
+- 取り込む間隔は、1分である
+  - 流れは、[pipeline.md](./pipeline.md) の「確認待ちの終わり」にある
+  - 人がマージしてから、項目が次の状態に移るまでの待ちを、短くするため
+  - 値の SSOT は `src/server/main.ts` の `PULL_REQUEST_INTERVAL_MS` である
+- 1回の回の費用は、PR のあるリポジトリの数で決まる
+  - リポジトリごとに、GraphQL の問い合わせを1回動かす
+  - 1回の問い合わせは、GitHub の回数の上限の1点である
+  - 待つ PR が1時間に使う点は、リポジトリ1つにつき60点である
+  - 待つ項目の数が増えても、点は増えない
+- 1回の問い合わせで引く PR は、50件までである
+  - 超えたときは、続けて問い合わせるので、50件ごとに1点が増える
+  - 値の SSOT は、次の定数である
+    - `src/server/infrastructure/gh/gh-pull-request-states.ts` の `NUMBER_CHUNK`
+- GitHub の回数の上限に当たったら、10分、取り込みの回を飛ばす
+  - 上限は、同じトークンを使うほかの問い合わせにも掛かるため
+  - 待つ時間は、コメントの受け取りと同じである
+  - 値の SSOT は、次の定数である
+    - `src/server/application/receive-github-comments.ts` の `RATE_LIMIT_BACKOFF_MS`
+  - 上限が戻る時刻は読まず、固定の時間だけ待つ
+  - 当たったリポジトリのあとのリポジトリは、その回に問い合わせない
+- 設定にはしない
+
 ### マージの後の見張りの間隔と長さ
 
 - 見張る間隔は、1分である

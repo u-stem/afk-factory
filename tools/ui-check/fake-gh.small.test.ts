@@ -33,6 +33,7 @@ import {
   isIssuesQuery,
   isIssueStatesQuery,
   isMergeChecksQuery,
+  isPullRequestStateBatchQuery,
   issueChangesAnswer,
   issueCommentBodiesAnswer,
   issuesAnswer,
@@ -51,6 +52,7 @@ import {
   parseGhCall,
   parseIssuesFile,
   parseMutation,
+  pullRequestStateBatchAnswer,
   pullRequestStateOf,
   pullRequestUrl,
   repositoryCreateAnswer,
@@ -1818,5 +1820,52 @@ describe("the state of an Issue", () => {
     );
 
     expect(JSON.parse(answer.stdout).data.repository.issues.nodes).toEqual([]);
+  });
+});
+
+describe("isPullRequestStateBatchQuery", () => {
+  test("takes the query of the states of the pull requests of a repository", () => {
+    expect(
+      isPullRequestStateBatchQuery(
+        "query($owner: String!, $n0: Int!) { repository(owner: $owner) { p0: pullRequest(number: $n0) { state autoMergeRequest { enabledAt } mergeCommit { oid } } } }",
+      ),
+    ).toBe(true);
+  });
+
+  test("does not take the query of the comments of a pull request", () => {
+    expect(
+      isPullRequestStateBatchQuery(
+        "query { repository(owner: $owner) { pullRequest(number: $number) { reviewThreads(first: 50) { nodes { id } } } } }",
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("pullRequestStateBatchAnswer", () => {
+  const call = (variables: Record<string, string>) => ({
+    kind: "graphql" as const,
+    query: "autoMergeRequest { enabledAt }",
+    variables,
+  });
+
+  test("answers each alias with the state that is saved for its number", () => {
+    const answer = pullRequestStateBatchAnswer(
+      call({ owner: "acme", name: "web", n0: "7", n1: "8" }),
+      { "7": "CLOSED", "8": "MERGED" },
+    );
+
+    expect(JSON.parse(answer.stdout)).toMatchObject({
+      data: {
+        repository: { p0: { state: "CLOSED" }, p1: { state: "MERGED" } },
+      },
+    });
+  });
+
+  test("answers a number that nothing is saved for as an open pull request", () => {
+    const answer = pullRequestStateBatchAnswer(call({ n0: "7" }), {});
+
+    expect(JSON.parse(answer.stdout)).toMatchObject({
+      data: { repository: { p0: { state: "OPEN" } } },
+    });
   });
 });

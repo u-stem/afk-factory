@@ -295,8 +295,8 @@ const START_INTERVAL_MS = 15 * 1000;
 // 確認待ちの PR の状態を、gh で調べる間隔。
 // `gh event listen` は試験中の機能なので使わず、間隔ごとに調べる。
 // 人がマージしてから、項目が次の状態(マージ後の CI 待ちか完了)に移るまでの待ちは、この間隔で決まるので、短くする。
-// 1回の問い合わせは、確認待ちの項目1つにつき、`gh pr view` が1回である。1時間では60回になる。
-// 修正の実行が進行中か一時停止の項目も、同じ回に読む(`sync-pull-requests.ts` の `listRevising`)ので、その項目の分も数える。
+// 1回の回は、待つ PR のあるリポジトリごとに、GraphQL の問い合わせが1回である(`PullRequestHost.states`)。1時間では、リポジトリ1つにつき60回になる。
+// 修正の実行が進行中か一時停止の項目の PR も、同じ問い合わせに入れる(`sync-pull-requests.ts` の `listRevising`)。費用は、項目の数ではなく、リポジトリの数で決まる。
 const PULL_REQUEST_INTERVAL_MS = 60 * 1000;
 
 // GitHub のコメントを、修正依頼として受け取る間隔。
@@ -909,6 +909,9 @@ const syncPullRequests = createSyncPullRequests({
   onMayStart: startSoon,
   clock: systemClock,
   dirs,
+  log: (message) => {
+    console.log(message);
+  },
   onError: logRunnerError,
 });
 // PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
