@@ -4,6 +4,11 @@ import {
   ratioRowText,
   usdText,
 } from "@/client/features/stats/lib/stat-format";
+import type {
+  StatsTable,
+  StatsTableCell,
+  StatsTableColumn,
+} from "@/client/features/stats/lib/stats-table";
 import type { Metrics } from "@/shared/api-types";
 import {
   CHANGE_FLAG_GROUP_KEYS,
@@ -28,51 +33,14 @@ import {
  */
 export const UNRECORDED_NOTE = `「${CHANGE_SIZE_LABELS.unrecorded}」には、記録を始める前の変更などが入ります。`;
 
-/** 「変更」のタブの表の列。 */
-type ChangeTableColumn = {
-  readonly id: string;
-  readonly label: string;
-  /**
-   * 列の幅(rem)。名前と、いちばん長い値が、折り返さずに収まる幅にする。
-   * 同じ種類の表(PR の2つの表)が、列の位置をそろえて並ぶように、列ごとに決める。
-   */
-  readonly width: number;
-};
-
-/** 「変更」のタブの表の値1つ。 */
-type ChangeTableCell = {
-  readonly id: string;
-  readonly text: string;
-};
-
-/** 「変更」のタブの表の行。 */
-type ChangeTableRow = {
-  readonly id: string;
-  readonly label: string;
-  /** 変更の要約の記録がない行か。控えめに出す。 */
-  readonly unrecorded: boolean;
-  /** 列と同じ順の値。`id` は、その値の列の `id` である。 */
-  readonly cells: readonly ChangeTableCell[];
-};
-
 /** 「変更」のタブの表1つ。 */
-export type ChangeTable = {
+export type ChangeTable = StatsTable & {
   readonly id:
     | "pullRequestSize"
     | "pullRequestFlag"
     | "pullRequestRisk"
     | "reviewSize"
     | "prePrResult";
-  readonly title: string;
-  /** 行の名前の列の名前。画面には出さず、読み上げだけが読む。 */
-  readonly rowHeader: string;
-  /**
-   * 行の名前の列の幅。狭い幅で、名前が折り返さずに収まる広さを選ぶ。
-   * `long` は、「印: ファクトリー設定」や「MUST の指摘あり」のような、長い名前が入る表である。
-   */
-  readonly labelWidth: "short" | "long";
-  readonly columns: readonly ChangeTableColumn[];
-  readonly rows: readonly ChangeTableRow[];
 };
 
 type PullRequestGroup =
@@ -87,21 +55,21 @@ const RISK_ROW_HEADER = "危険度";
 
 // 画面の表だけが使う、列の名前。`afkctl metrics` は、80桁に収めるため、これを縮めて呼ぶ。
 // 割合の列は、名前に「割合」を付けない。値の形(「67%（8 / 12）」)が、割合だと言うため。
-const PULL_REQUEST_COLUMNS: readonly ChangeTableColumn[] = [
+const PULL_REQUEST_COLUMNS: readonly StatsTableColumn[] = [
   { id: "pullRequestCount", label: "PR", width: 4 },
   { id: "mergedCount", label: "マージ", width: 4 },
   { id: "mergedUntouched", label: METRIC_LABELS.mergedUntouched, width: 10 },
   { id: "laterDefects", label: "後からの不具合", width: 10 },
 ];
 
-const REVIEW_COLUMNS: readonly ChangeTableColumn[] = [
+const REVIEW_COLUMNS: readonly StatsTableColumn[] = [
   { id: "count", label: "回数", width: 4 },
   { id: "costUsdPerReview", label: "1回あたりの費用", width: 8 },
   { id: "findingsPerReview", label: "1回あたりの指摘", width: 8 },
   { id: "withMust", label: reviewWithMustTileLabel(), width: 11 },
 ];
 
-function pullRequestCells(group: PullRequestGroup): readonly ChangeTableCell[] {
+function pullRequestCells(group: PullRequestGroup): readonly StatsTableCell[] {
   return [
     { id: "pullRequestCount", text: String(group.pullRequestCount) },
     { id: "mergedCount", text: String(group.mergedCount) },
@@ -111,7 +79,7 @@ function pullRequestCells(group: PullRequestGroup): readonly ChangeTableCell[] {
 }
 
 // 1回あたりの指摘は、指摘について何か言えるレビューの数で割る。その数が 0 なら、出せない。
-function reviewCells(group: ReviewGroup): readonly ChangeTableCell[] {
+function reviewCells(group: ReviewGroup): readonly StatsTableCell[] {
   return [
     { id: "count", text: String(group.count) },
     { id: "costUsdPerReview", text: usdText(group.costUsdPerReview) },

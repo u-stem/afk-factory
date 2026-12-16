@@ -12,6 +12,7 @@ describe("STATS_TAB_PATHS", () => {
       pullRequests: "/stats/pull-requests",
       reviews: "/stats/reviews",
       changes: "/stats/changes",
+      models: "/stats/models",
       audits: "/stats/audits",
     });
   });
@@ -27,6 +28,8 @@ describe("isStatsPath", () => {
     "/stats/reviews/",
     "/stats/changes",
     "/stats/changes/",
+    "/stats/models",
+    "/stats/models/",
     "/stats/audits",
     "/stats/audits/",
   ])("is a screen of the stats (%s)", (pathname) => {
@@ -57,6 +60,10 @@ describe("staysOnStats", () => {
 
   test("stays while moving to the changes", () => {
     expect(staysOnStats("/stats/reviews", "/stats/changes")).toBe(true);
+  });
+
+  test("stays while moving to the models", () => {
+    expect(staysOnStats("/stats/reviews", "/stats/models")).toBe(true);
   });
 
   test("moves when the open screen is not a stats screen", () => {

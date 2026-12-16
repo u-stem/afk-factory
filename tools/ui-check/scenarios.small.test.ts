@@ -162,8 +162,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 648 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(648);
+  test("takes 656 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(656);
   });
 
   test("never takes the same shot twice", () => {
@@ -189,7 +189,7 @@ describe("buildScenarios", () => {
     expect(data.lastIndexOf("empty")).toBeLessThan(data.indexOf("seeded"));
   });
 
-  test("shoots the empty state only on the list, its four tabs and the four tabs of the stats", () => {
+  test("shoots the empty state only on the list, its four tabs and the five tabs of the stats", () => {
     const paths = buildScenarios({})
       .filter((s) => s.data === "empty")
       .map((s) => s.path);
@@ -203,6 +203,7 @@ describe("buildScenarios", () => {
         "/stats/pull-requests",
         "/stats/reviews",
         "/stats/changes",
+        "/stats/models",
         "/stats/audits",
       ]),
     );
@@ -579,7 +580,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(634);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(642);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -791,6 +792,23 @@ describe("scenarioName", () => {
       .filter((s) => s.opener === undefined && s.data === "seeded")
       .map((s) => s.path);
     expect(new Set(paths)).toEqual(new Set(["/stats/changes"]));
+  });
+
+  test("shoots the models of the stats in the default period", () => {
+    const paths = buildScenarios({ path: "/stats/models" })
+      .filter((s) => s.opener === undefined && s.data === "seeded")
+      .map((s) => s.path);
+    expect(new Set(paths)).toEqual(new Set(["/stats/models"]));
+  });
+
+  test("names the models of the stats before and after seeding", () => {
+    const names = buildScenarios({ path: "/stats/models", width: 1280 })
+      .filter((s) => s.theme === "light")
+      .map((s) => scenarioName(s));
+    expect(names).toEqual([
+      "stats-models-empty-light-blue-1280",
+      "stats-models-light-blue-1280",
+    ]);
   });
 
   test("shoots the audits of the stats in the default period", () => {

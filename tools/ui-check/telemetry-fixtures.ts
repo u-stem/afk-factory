@@ -4,6 +4,7 @@
  * 作業ログのタブの、起動ごとの内訳(費用、失敗した呼び出し、文脈の大きさ)を撮るため、本物の `api_request` と `api_error` の形で、決まった値を出す。
  * 値は、題と、セッションの何回目の起動かだけで決まる。撮影のたびに変わらない。
  * 費用は、起動の費用(`result` の合計の増え分)を3つの依頼に分け、足すと同じになる。
+ * 3つの依頼は、別のモデルを呼ぶ。統計の「モデル」のタブが、費用の違う3つのモデルの行と、失敗のある行と、名前のない行を見せるため。
  */
 
 import { STOP_ITEMS } from "./stop-fixtures";
@@ -34,8 +35,15 @@ export function telemetryKindOf(
   return launch === 2 ? "near-limit" : "ordinary";
 }
 
-// 3つの依頼の費用の割合(合計 100)。最後の依頼が、端数を受ける。
-const COST_SHARES = [50, 30, 20] as const;
+// 3つの依頼の費用の割合(合計 100)。最後の依頼が、端数を受ける。モデルの費用が、行の間で大きく違って見えるようにする。
+const COST_SHARES = [60, 30, 10] as const;
+
+// 3つの依頼が呼ぶモデル。費用の割合と同じ順で、高い順に並ぶ。
+const REQUEST_MODELS = [
+  "claude-opus-4-8",
+  "claude-sonnet-4-6",
+  "claude-haiku-4-5",
+] as const;
 
 // 1つの依頼の文脈の大きさ(入力、キャッシュの読み、キャッシュの書き)。ふつうの起動は、窓の 2% から 14% までに収まる。
 const ORDINARY_CONTEXTS = [
@@ -53,7 +61,6 @@ const NEAR_LIMIT_CONTEXTS = [
 
 const ORDINARY_WINDOW = 1_000_000;
 const NEAR_LIMIT_WINDOW = 200_000;
-const MODEL = "claude-opus-4-8";
 const RATE_LIMIT_ERROR = JSON.stringify({
   type: "error",
   error: { type: "rate_limit_error", message: "Rate limited" },
@@ -117,7 +124,10 @@ export function telemetryBody(input: {
     events.push({
       name: "api_request",
       attributes: {
-        model: MODEL,
+        // 窓の限りに近づく起動の、最後の依頼は、モデルの名前を知らせない。名前のない行を、統計の「モデル」のタブで撮るため。
+        ...(kind === "near-limit" && index === contexts.length - 1
+          ? {}
+          : { model: REQUEST_MODELS[index] ?? REQUEST_MODELS[0] }),
         query_source: "sdk",
         cost_usd_micros: costs[index] ?? 0,
         input_tokens: context.input,
@@ -133,7 +143,7 @@ export function telemetryBody(input: {
         events.push({
           name: "api_error",
           attributes: {
-            model: MODEL,
+            model: REQUEST_MODELS[0],
             query_source: "sdk",
             status_code: 429,
             error: RATE_LIMIT_ERROR,
