@@ -17,6 +17,12 @@ export type ReplyTarget = {
   readonly reviewId: string;
   /** この PR にファクトリーが書いた、行のコメントの ID(どの投稿のものも含む)。返信が、この指摘のスレッドの下にあるかを見分ける。 */
   readonly rootIds: ReadonlySet<string>;
+  /**
+   * ファクトリーが、片づいたと判断して解決したスレッドの、最初のコメントの ID。
+   * ファクトリー自身の記録(`ReviewThreadResolveStore`)から読む。解決したのが、ファクトリーでも人でも、同じアカウントなので、GitHub の `resolvedBy` では見分けない。
+   * 解決済みでも、まだ見ていない返信を数えるかを決めるために使う(`isReplyCandidate`)。人が解決したスレッドは、含まない。
+   */
+  readonly factoryResolved: ReadonlySet<string>;
   /** 続いている、`reply` の実行の数(`replyStreak`)。 */
   readonly streak: number;
 };
@@ -68,6 +74,16 @@ export interface ReviewReplyStore {
    * 並びは、項目の並び順にする。行に正しくない値(知らないきっかけ)があれば、例外を投げる。
    */
   listTargets(): readonly ReplyTarget[];
+
+  /**
+   * ファクトリーが解決したスレッドが、開き直されたことを書く。人が開き直した後に、人が解決し直しても、ファクトリーが解決したものとして、返信を数えないようにするため。
+   *
+   * スレッドの解決の記録(理由がない `resolved`)の理由を、解決済みだった(`already_resolved`)に書き換える。時刻と、状態は、変えない。
+   * ファクトリーが解決していないスレッドは、何も書かない。
+   *
+   * @param rootIds スレッドの最初のコメントの ID。
+   */
+  forgetFactoryResolved(rootIds: readonly string[]): void;
 
   /**
    * 見た返信を、ID で引く。

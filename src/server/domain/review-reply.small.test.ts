@@ -4,8 +4,10 @@ import {
   FACTORY_POST_MARKER,
   INTAKE_QUIET_PERIOD_MS,
 } from "@/server/domain/github-comment";
+import type { GithubCommentMeta } from "@/server/domain/github-comment";
 import {
   hasWriteAccess,
+  isHumanReply,
   isReplyBurstOver,
   isReplyCandidate,
   isReplyIgnoreReason,
@@ -310,7 +312,10 @@ describe("isReplyCandidate", () => {
     rootIds: new Set(["root-1"]),
     factoryIds: new Set(["root-1", "root-2"]),
     seen: new Set<string>(),
+    factoryResolved: new Set<string>(),
   };
+  // ファクトリーが、`root-1` のスレッドを解決した。
+  const resolvedByFactory = { ...scope, factoryResolved: new Set(["root-1"]) };
 
   test("accepts a submitted reply under a line comment that the factory wrote", () => {
     expect(isReplyCandidate(meta(), scope)).toBe(true);
@@ -340,5 +345,113 @@ describe("isReplyCandidate", () => {
 
   test("rejects a reply that is not after the first comment of the thread", () => {
     expect(isReplyCandidate(meta({ createdAt: ROOT_AT }), scope)).toBe(false);
+  });
+
+  test("accepts a reply that was not seen, in a thread that the factory resolved", () => {
+    expect(isReplyCandidate(meta({ resolved: true }), resolvedByFactory)).toBe(
+      true,
+    );
+  });
+
+  test("accepts a reply written before the factory resolved the thread, as long as it was not seen", () => {
+    expect(
+      isReplyCandidate(
+        meta({ resolved: true, createdAt: new Date(ROOT_AT.getTime() + 1) }),
+        resolvedByFactory,
+      ),
+    ).toBe(true);
+  });
+
+  test("does not count a reply again that was seen, in a thread that the factory resolved", () => {
+    expect(
+      isReplyCandidate(meta({ resolved: true }), {
+        ...resolvedByFactory,
+        seen: new Set(["reply-1"]),
+      }),
+    ).toBe(false);
+  });
+
+  test("keeps the old rule for a thread that a person resolved", () => {
+    expect(
+      isReplyCandidate(meta({ resolved: true, rootId: "root-1" }), {
+        ...scope,
+        factoryResolved: new Set(["root-2"]),
+      }),
+    ).toBe(false);
+  });
+
+  test("counts a reply in a thread that was opened again, as before", () => {
+    expect(isReplyCandidate(meta({ resolved: false }), resolvedByFactory)).toBe(
+      true,
+    );
+  });
+});
+
+describe("isHumanReply", () => {
+  const comment = (overrides: Partial<GithubCommentMeta> = {}) =>
+    ({
+      kind: "review_comment",
+      id: "reply-1",
+      databaseId: 1,
+      createdAt: REPLY_AT,
+      updatedAt: REPLY_AT,
+      lastEditedAt: null,
+      author: { kind: "user", id: "U_bob" },
+      editor: null,
+      state: "SUBMITTED",
+      isMinimized: false,
+      createdViaEmail: false,
+      thread: null,
+      ...overrides,
+    }) satisfies GithubCommentMeta;
+
+  test("takes a submitted comment that a user wrote", () => {
+    expect(isHumanReply(comment())).toBe(true);
+  });
+
+  test("takes a comment that its writer edited", () => {
+    expect(
+      isHumanReply(
+        comment({
+          lastEditedAt: REPLY_AT,
+          editor: { kind: "user", id: "U_bob" },
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("leaves a comment of a bot or of a user that is gone", () => {
+    expect(isHumanReply(comment({ author: { kind: "other" } }))).toBe(false);
+  });
+
+  test("leaves a comment that was minimized", () => {
+    expect(isHumanReply(comment({ isMinimized: true }))).toBe(false);
+  });
+
+  test("leaves a comment that was made from an email", () => {
+    expect(isHumanReply(comment({ createdViaEmail: true }))).toBe(false);
+  });
+
+  test("leaves a comment of a review that was not submitted", () => {
+    expect(isHumanReply(comment({ state: "PENDING" }))).toBe(false);
+  });
+
+  test("leaves a comment that another user edited", () => {
+    expect(
+      isHumanReply(
+        comment({
+          lastEditedAt: REPLY_AT,
+          editor: { kind: "user", id: "U_carol" },
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  test("leaves a comment that an editor who is not a user edited", () => {
+    expect(
+      isHumanReply(
+        comment({ lastEditedAt: REPLY_AT, editor: { kind: "other" } }),
+      ),
+    ).toBe(false);
   });
 });

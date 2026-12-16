@@ -381,6 +381,47 @@ describe("nextSession", () => {
     ).toBe(true);
   });
 
+  test("remembers that the first prompt is a re-review after a reply", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt:
+          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューで書いた指摘に、返信がありました。",
+      }).replyRereview,
+    ).toBe(true);
+  });
+
+  test("keeps that the session is a re-review after a reply", () => {
+    expect(
+      nextSession(
+        { costUsd: 0.42, title: "t", replyRereview: true },
+        { resume: "s", jsonSchema: "{}", prompt: "Answer." },
+      ).replyRereview,
+    ).toBe(true);
+  });
+
+  test("does not mark an ordinary review as a re-review after a reply", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt: "次の作業項目は、PR #1 のレビューです。",
+      }).replyRereview,
+    ).toBeUndefined();
+  });
+
+  test("does not mark a re-review after a fix as a re-review after a reply", () => {
+    expect(
+      nextSession(undefined, {
+        resume: null,
+        jsonSchema: null,
+        prompt:
+          "次の作業項目は、PR #1 のレビューです。\n\nこれは再レビューです。ファクトリーが前のレビューの指摘を直す修正を PR に push しました。",
+      }).replyRereview,
+    ).toBeUndefined();
+  });
+
   test("does not mark an ordinary review as a re-review after a fix", () => {
     expect(
       nextSession(undefined, {

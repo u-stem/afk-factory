@@ -5466,6 +5466,7 @@ describe("GET /api/work-items/:id/runs", () => {
         | "requested"
         | "postRequest"
         | "reviewOn"
+        | "threadResolves"
       > &
         Partial<NonNullable<ListedRun["reviewPost"]>>,
     ): Promise<unknown> {
@@ -5481,6 +5482,7 @@ describe("GET /api/work-items/:id/runs", () => {
               requested: false,
               postRequest: "unavailable",
               reviewOn: true,
+              threadResolves: [],
               ...reviewPost,
             },
           },
@@ -5501,6 +5503,33 @@ describe("GET /api/work-items/:id/runs", () => {
 
       expect(body).toMatchObject({
         items: [{ reviewPost: { post: { unwatched: true } } }],
+      });
+    });
+
+    test("returns the resolves of the threads of the previous review, as they were counted", async () => {
+      const body = await reviewPostOf({
+        post: POST,
+        mode: "read_only",
+        reads: READS,
+        enabled: true,
+        draftUnwatched: false,
+        threadResolves: [
+          { state: "resolved", reason: null, retry: true, count: 2 },
+          { state: "failed", reason: "rejected", retry: false, count: 1 },
+        ],
+      });
+
+      expect(body).toMatchObject({
+        items: [
+          {
+            reviewPost: {
+              threadResolves: [
+                { state: "resolved", reason: null, retry: true, count: 2 },
+                { state: "failed", reason: "rejected", retry: false, count: 1 },
+              ],
+            },
+          },
+        ],
       });
     });
 

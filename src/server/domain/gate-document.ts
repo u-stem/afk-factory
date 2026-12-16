@@ -1,6 +1,7 @@
 import { DESIGN_LIMITS } from "@/server/domain/design";
 import { REQUIREMENTS_LIMITS } from "@/server/domain/requirements";
 import type { FailureKind, PauseReason, RunPhase } from "@/server/domain/run";
+import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 
@@ -198,6 +199,8 @@ export function documentApproved(document: {
  * 人が文書のやり直しに添える注文を、決まりに合わせる。
  *
  * 前後の空白を除く。空なら断る(注文のないやり直しは、同じ文書を書かせ直すだけで、頼む意味がないため)。
+ * 見えない文字(`stripInvisibleCharacters`)と空白だけの注文も、空として断る。何も読めない注文を、中身があるものとして、エージェントに渡さないため。
+ * 断るかを決めるときだけ、見えない文字を除く。通した注文の中の見えない文字は、人が書いたまま残す(結合した絵文字の文字を、壊さないため)。
  * 上限は `GATE_REDO_LIMITS.noteMaxLength` で、書記素の数で数える。超えたら、切らずに断る。人の指示を、黙って欠かないため。
  *
  * @param note 人が書いた注文。
@@ -205,7 +208,7 @@ export function documentApproved(document: {
  */
 export function validateRedoNote(note: string): Result<string> {
   const trimmed = note.trim();
-  if (trimmed === "") {
+  if (stripInvisibleCharacters(trimmed).trim() === "") {
     return { ok: false, errors: [{ field: "note", code: "required" }] };
   }
   const max = GATE_REDO_LIMITS.noteMaxLength;
@@ -216,24 +219,33 @@ export function validateRedoNote(note: string): Result<string> {
 }
 
 /**
- * 文書のやり直しのうち、ある時刻以後に頼んだものを返す。
+ * 流れの中の記録に添える、並びの印。
+ *
+ * `attempt` は、記録を書いた実行の回(`Run.attempt`)である。同じ作業項目の実行は、足した順に、1、2、3 と数える。
+ * 流れの中の記録の新旧は、この数で決める。記録した時刻(`createdAt`)は、人に見せる値で、並びには使わない。
+ * システムの時計が戻っても、新しい実行の記録が、古い実行の記録より古くならないため。
+ */
+export type InFlow<T> = T & { readonly attempt: number };
+
+/**
+ * 文書のやり直しのうち、ある回以後の実行が足したものを返す。
  *
  * 前の文書を書き直すと、その文書の後に書いた文書は、前の文書に合わせて書き直される。
- * 前の文書の古い版に合わせた、後ろの文書のやり直しは、新しい版の分に入れない。時刻は、前の文書の新しい版を記録した時刻である。
- * 同じ時刻のものは、新しい版の分に入れる。数え漏らして、上限を越えさせないため。
- * 時刻がなければ(前の文書がないパターンの文書)、すべてを返す。
- * 時刻の比べ方は、ほかの記録の並び(作った時刻順)と同じに、時計が戻らないことを前提にする。
+ * 前の文書の古い版に合わせた、後ろの文書のやり直しは、新しい版の分に入れない。回は、前の文書の新しい版を書いた実行の回である。
+ * 同じ回のものは、新しい版の分に入れる。数え漏らして、上限を越えさせないため。
+ * 回がなければ(前の文書がないパターンの文書)、すべてを返す。
+ * 回で比べるので、システムの時計が戻っても、数え違えない(`InFlow`)。
  *
  * @param redos 1つの流れで頼んだ、1つの文書のやり直し。
- * @param since この時刻以後に頼んだものだけを返す。省くと、すべて。
+ * @param since この回以後の実行が足したものだけを返す。省くと、すべて。
  */
-export function redosSince<R extends { readonly createdAt: Date }>(
+export function redosSince<R extends { readonly attempt: number }>(
   redos: readonly R[],
-  since: Date | undefined,
+  since: number | undefined,
 ): readonly R[] {
   return since === undefined
     ? redos
-    : redos.filter((redo) => redo.createdAt >= since);
+    : redos.filter((redo) => redo.attempt >= since);
 }
 
 /**
@@ -250,6 +262,7 @@ export function mayRedo(redone: number): boolean {
  *
  * やり直しは、新しい実行(`runId`)を足し、前の実行(`previousRunId`)を終える。文書は、実行ごとに1件で書き換えないため。
  * 注文は、人が書いた文である。新しい実行の文書のセッションの頼みに、人の指示として渡す。
+ * 頼んだ時刻(`createdAt`)は、人に見せる値である。流れの中の並びは、実行の回で決める(`InFlow`)。
  */
 export type GateRedo = {
   /** やり直しの文書を書く、新しい実行。 */

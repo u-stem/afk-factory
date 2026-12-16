@@ -321,6 +321,7 @@ export type ReplyKind = "fix" | "answer" | "decline";
  * `replyKinds` は、修正依頼の実行が頼まれた中身ごとの、答えの種類。
  * `replyLocalPath` は、中身ごとに、答えがこの Mac のファイルのパスを案内するか。
  * `afterFix` は、渡した指摘を直す修正の後の再レビューか。直した版を読むので、指摘のない結果を返す。
+ * `replyRereview` は、指摘への返信を受けた再レビューか。返信で片づいた指摘の結果を、前の指摘ごとの結果に添えて返す。
  * `preReview` は、PR を作る前に、変更をレビューするセッションか。報告を頼まれたら、見本の報告(`preReviewOutput`)を返す。
  * `requirements` は、実装の前に、要件を書くセッションか。要件を頼まれたら、項目の題に合う見本の要件(`requirementsOutput`)を返す。
  * `design` は、実装の前に、設計を書くセッションか。設計を頼まれたら、見本の設計(`designOutput`)を返す。
@@ -330,6 +331,7 @@ type Session = {
   readonly costUsd: number;
   readonly title: string | null;
   readonly afterFix?: boolean | undefined;
+  readonly replyRereview?: boolean | undefined;
   readonly preReview?: boolean | undefined;
   readonly requirements?: boolean | undefined;
   readonly design?: boolean | undefined;
@@ -342,6 +344,7 @@ const sessionSchema = z.object({
   costUsd: z.number(),
   title: z.string().nullable(),
   afterFix: z.boolean().optional(),
+  replyRereview: z.boolean().optional(),
   preReview: z.boolean().optional(),
   requirements: z.boolean().optional(),
   design: z.boolean().optional(),
@@ -420,6 +423,19 @@ export function isAfterFixPrompt(prompt: string): boolean {
   return REVIEW_PROMPT.test(prompt) && prompt.includes(AFTER_FIX_PROMPT);
 }
 
+// サーバーの再レビューの頼みの文(`rereviewPrompt`)のうち、指摘への返信を受けたものだけが持つ文。
+const REPLY_REREVIEW_PROMPT =
+  "ファクトリーが前のレビューで書いた指摘に、返信がありました";
+
+/**
+ * 渡されたプロンプトが、指摘への返信を受けた、再レビューの頼みかを答える。
+ *
+ * @param prompt 渡されたプロンプト。
+ */
+export function isReplyRereviewPrompt(prompt: string): boolean {
+  return REVIEW_PROMPT.test(prompt) && prompt.includes(REPLY_REREVIEW_PROMPT);
+}
+
 /**
  * 呼び出しの後のセッションの値を決める。
  *
@@ -455,6 +471,9 @@ export function nextSession(
       reviewTitleOf(call.prompt),
     ...(previous?.afterFix === true || isAfterFixPrompt(call.prompt)
       ? { afterFix: true }
+      : {}),
+    ...(previous?.replyRereview === true || isReplyRereviewPrompt(call.prompt)
+      ? { replyRereview: true }
       : {}),
     ...(previous?.preReview === true || isPreReviewPrompt(call.prompt)
       ? { preReview: true }
@@ -1133,7 +1152,11 @@ function structuredAnswer(
       value:
         session.preReview === true
           ? preReviewOutput()
-          : reviewOutputFor(session.title, session.afterFix === true),
+          : reviewOutputFor(
+              session.title,
+              session.afterFix === true,
+              session.replyRereview === true,
+            ),
       viaTool: false,
     };
   }

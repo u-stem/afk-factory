@@ -326,6 +326,7 @@ describe("openDatabase", () => {
       ["pull_request_review_comments"],
       ["pull_request_review_posts"],
       ["pull_request_review_replies"],
+      ["pull_request_review_thread_resolves"],
       ["pull_request_reviews"],
       ["reply_posting"],
       ["repositories"],

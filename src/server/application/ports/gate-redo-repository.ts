@@ -1,4 +1,4 @@
-import type { GateRedo } from "@/server/domain/gate-document";
+import type { GateRedo, InFlow } from "@/server/domain/gate-document";
 
 /**
  * 文書のやり直しの保存先。
@@ -27,12 +27,12 @@ export interface GateRedoRepository {
    * 1つの流れで頼んだやり直しを、古い順に返す。
    *
    * 文書を書き直す実行と、実装の実行が、人の注文をすべて読むために使う。
-   * 古い順は、頼んだ時刻の順で、同じ時刻なら実行の ID の順である。
+   * 古い順は、やり直しの新しい実行の回(`InFlow`)の順である。頼んだ時刻は見ない。システムの時計が戻っても、頼んだ順に並ぶため。
    *
    * @param ownerRunId 作業のフォルダを持つ実行の ID(`workTreeOwnerId`)。
-   * @returns やり直しの並び。やり直しのない流れは空。
+   * @returns やり直しと、新しい実行の回の並び。やり直しのない流れは空。
    */
-  listInFlow(ownerRunId: string): readonly GateRedo[];
+  listInFlow(ownerRunId: string): readonly InFlow<GateRedo>[];
 
   /**
    * 1つの流れで、頼んだやり直しの数を返す。

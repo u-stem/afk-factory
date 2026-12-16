@@ -55,8 +55,10 @@ import {
   REVIEW_POST_LABEL,
   REVIEW_READS_LABEL,
   REVIEW_RERUN_LABEL,
+  REVIEW_THREADS_LABEL,
   reviewPostFacts,
   reviewReadsText,
+  threadResolveLines,
 } from "@/shared/review-post-text";
 import {
   findingLocationText,
@@ -1034,6 +1036,10 @@ function postLines(
         `  ${style.dim(index === 0 ? `${REVIEW_POST_LABEL}: ${line}` : `  ${line}`)}`,
     ),
     ...(facts.url === null ? [] : [`  ${style.dim(`  ${facts.url}`)}`]),
+    ...threadResolveLines(post).map(
+      (line, index) =>
+        `  ${style.dim(index === 0 ? `${REVIEW_THREADS_LABEL}: ${line}` : `  ${line}`)}`,
+    ),
     ...(reads === null
       ? []
       : [`  ${style.dim(`${REVIEW_READS_LABEL}: ${reads}`)}`]),

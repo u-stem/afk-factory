@@ -15,6 +15,9 @@ export const REVIEW_POST_ASK_LABEL = "GitHub に投稿する";
 /** 結果の事実の欄で、再レビューの行の名前。 */
 export const REVIEW_RERUN_LABEL = "再レビュー";
 
+/** 結果の事実の欄で、前の指摘のスレッドを解決した結果の行の名前。 */
+export const REVIEW_THREADS_LABEL = "スレッド";
+
 /** 結果の事実の欄で、エージェントが読んだ場所の行の名前。 */
 export const REVIEW_READS_LABEL = "読んだ場所";
 
@@ -390,6 +393,52 @@ export function rereviewFacts(view: ReviewPostView): readonly string[] | null {
     ...follows,
     ...replyRule(view),
   ];
+}
+
+// 結果が解決できなかったときの、試し直すかを言う文。
+function retryText(retry: boolean): string {
+  return retry ? "間を空けて試し直します。" : "試し直しは終わりました。";
+}
+
+/**
+ * 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果を、画面と `afkctl show` が同じ言葉で出す、文の並びにする。
+ *
+ * 結果(状態と理由と試し直すか)ごとに、1行にする。ふつうは、解決した件数の1行だけである。
+ * 解決を試していなければ、空の並びを返す。
+ * 言い方は、返信したスレッドの解決(`threadResolveLine`)に合わせる。解決できなかったときは、試し直すかを書く。
+ * 試し直すかは、回数の上限と、解決を試す期間が決める(`retry`)。期間を過ぎたら、試し直しは終わりと書く。
+ * 再レビューが読んでいない返信があって、解決を待っているとき(`unread_reply`)は、そのことを書く。
+ * 文は、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
+ *
+ * @param view 実行の、投稿の状態。
+ * @returns 文の並び。
+ */
+export function threadResolveLines(view: ReviewPostView): readonly string[] {
+  return view.threadResolves.map(({ state, reason, retry, count }) => {
+    const threads = `前の指摘のスレッド ${count} 件`;
+    switch (state) {
+      case "resolved":
+        if (reason === "already_resolved")
+          return `${threads}は解決済みでした。`;
+        return reason === "thread_gone"
+          ? `${threads}は消えていました。`
+          : `前の指摘のスレッドを ${count} 件解決しました。`;
+      case "skipped":
+        return `${threads}は解決していません${reason === "pull_request_unreadable" ? "（GitHub から PR を読めなかったため）" : ""}。`;
+      case "failed":
+        if (reason === "rate_limited") {
+          return retry
+            ? `GitHub の回数の上限に当たりました。${threads}の解決は、間を空けて試し直します。`
+            : `GitHub の回数の上限に当たりました。${threads}の解決の試し直しは終わりました。`;
+        }
+        if (reason === "unread_reply") {
+          return `${threads}は読んでいない返信があるので解決していません。`;
+        }
+        return reason === "unknown_outcome"
+          ? `${threads}は解決できたか分かりません。${retryText(retry)}`
+          : `${threads}は GitHub が解決を受け付けませんでした。${retryText(retry)}`;
+    }
+  });
 }
 
 // 自動の再レビューが上限に達したときの文。

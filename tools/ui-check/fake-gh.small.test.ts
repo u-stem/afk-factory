@@ -1066,6 +1066,43 @@ describe("comment queries", () => {
     expect(JSON.parse(answer.stdout).data.repository.pullRequest).toBeNull();
   });
 
+  test("answers the pull request with a head when the head is unknown but the factory wrote a review on it", () => {
+    const answer = commentMetaAnswer({
+      number: 7,
+      head: undefined,
+      state: "OPEN",
+      file: undefined,
+      reviews: [
+        {
+          id: 7001,
+          repository: "acme/web",
+          number: 7,
+          draft: false,
+          body: "body",
+          comments: [],
+        },
+      ],
+    });
+
+    expect(
+      JSON.parse(answer.stdout).data.repository.pullRequest.headRefOid,
+    ).toBe("0".repeat(40));
+  });
+
+  test("answers the id that the placed pull request has", () => {
+    const answer = commentMetaAnswer({
+      number: 7,
+      head: HEAD,
+      state: "OPEN",
+      file: FILE,
+      pullRequestId: "PR_placed_7",
+    });
+
+    expect(JSON.parse(answer.stdout).data.repository.pullRequest.id).toBe(
+      "PR_placed_7",
+    );
+  });
+
   test("answers the body of a conversation comment", () => {
     const nodes = JSON.parse(
       commentContentAnswer(["IC_1"], [{ file: FILE, head: HEAD }]).stdout,

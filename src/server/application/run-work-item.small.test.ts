@@ -442,6 +442,8 @@ type Options = {
   designRedos?: readonly GateRedo[];
   /** 実行が属する流れ(作業のフォルダを持つ実行の ID)。実行の ID から引く。載せていない実行は、自分の流れである。 */
   flows?: Readonly<Record<string, string>>;
+  /** 実行の回。文書とやり直しの新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1 回目である。 */
+  attempts?: Readonly<Record<string, number>>;
   /** 再開のときに、worktree のフォルダが残っているか。省くと残っている。 */
   worktreeExists?: boolean;
   /** 続きの実行が受けた、入力待ちの止まり。省くと、ない。 */
@@ -567,15 +569,22 @@ function setUp(options: Options = {}) {
   });
   const prePrReviews = createFakePrePrReviews(options.prePrReviews);
   const flowOf = (runId: string) => options.flows?.[runId] ?? runId;
-  const runDesigns = createFakeRunDesigns(options.designs, flowOf);
-  const designRedos = createFakeGateRedos(options.designRedos, flowOf);
+  const attemptOf = (runId: string) => options.attempts?.[runId] ?? 1;
+  const runDesigns = createFakeRunDesigns(options.designs, flowOf, attemptOf);
+  const designRedos = createFakeGateRedos(
+    options.designRedos,
+    flowOf,
+    attemptOf,
+  );
   const runRequirements = createFakeRunRequirements(
     options.requirements,
     flowOf,
+    attemptOf,
   );
   const requirementsRedos = createFakeGateRedos(
     options.requirementsRedos,
     flowOf,
+    attemptOf,
   );
   const control = createRunControl();
   // 止めようとしたときに、止められたか。
@@ -6216,6 +6225,8 @@ describe("createRunWorkItem", () => {
         },
         pattern: BOTH,
         flows: { "run-0": "run-0", "run-1": "run-0", "run-2": "run-0" },
+        // 新旧は、実行の回で決める。`run-0` が最初の実行、`run-2` が要件のやり直しの実行である。
+        attempts: { "run-0": 1, "run-2": 2, "run-1": 3 },
         requirements: [OLD_REQUIREMENTS, NEW_REQUIREMENTS],
       } satisfies Options;
 
@@ -6227,10 +6238,10 @@ describe("createRunWorkItem", () => {
         expect(world.latest().failureKind).toBe("no_design");
       });
 
-      test("hands the design to the implementation when it was written after the newest requirements", async () => {
+      test("hands the design to the implementation when it was written by the run that wrote the newest requirements", async () => {
         const world = setUp({
           ...CONTINUING,
-          designs: [{ ...OLD_DESIGN, createdAt: NOW }],
+          designs: [{ ...OLD_DESIGN, runId: "run-2" }],
         });
 
         await world.start();
@@ -6240,11 +6251,16 @@ describe("createRunWorkItem", () => {
     });
 
     describe("the notes for the design after the requirements were redone", () => {
-      const NOTE = (createdAt: Date): GateRedo => ({
-        runId: "run-1",
-        previousRunId: "run-0",
+      // 流れの実行は、`run-0` が 1 回目、`run-1` が 2 回目で、`run-1` が今の要件を書いた。
+      const FLOW = {
+        flows: { "run-0": "run-1" },
+        attempts: { "run-0": 1, "run-1": 2 },
+      };
+      const NOTE = (runId: string): GateRedo => ({
+        runId,
+        previousRunId: "run-x",
         note: "Name the file docs/usage.md.",
-        createdAt,
+        createdAt: NOW,
       });
       const IMPLEMENTING = (notes?: readonly string[]) =>
         implementPrompt(ITEM, () => NONCE, [
@@ -6259,7 +6275,8 @@ describe("createRunWorkItem", () => {
       test("leaves out the note that was asked for the old requirements", async () => {
         const world = setUp({
           ...AFTER_BOTH,
-          designRedos: [NOTE(new Date(NOW.getTime() - 60_000))],
+          ...FLOW,
+          designRedos: [NOTE("run-0")],
         });
 
         await world.start();
@@ -6268,7 +6285,11 @@ describe("createRunWorkItem", () => {
       });
 
       test("keeps the note that was asked for the newest requirements", async () => {
-        const world = setUp({ ...AFTER_BOTH, designRedos: [NOTE(NOW)] });
+        const world = setUp({
+          ...AFTER_BOTH,
+          ...FLOW,
+          designRedos: [NOTE("run-1")],
+        });
 
         await world.start();
 
@@ -6278,18 +6299,23 @@ describe("createRunWorkItem", () => {
       });
     });
 
-    describe("the record of the pull request after the requirements were redone", () => {
-      const EARLIER = new Date(NOW.getTime() - 60_000);
-
-      test("does not say that a person approved the design written for the old requirements", async () => {
+    // 同じ実行が、要件と設計を書いた。この実行が書いた設計は、記録した時刻が要件より早くても、今の設計である。
+    // 古い要件に合わせた設計は、別の実行が書いたものなので、実行の回で見分ける(`findCurrentDesignOfFlow` の試験にある)。
+    describe("the record of the pull request when the clock stepped back", () => {
+      test("says that a person approved the design that the run wrote, though its time is earlier than the requirements", async () => {
         const world = setUp({
           ...AFTER_BOTH,
-          designs: [{ ...APPROVED_DESIGN, createdAt: EARLIER }],
+          designs: [
+            {
+              ...APPROVED_DESIGN,
+              createdAt: new Date(NOW.getTime() - 60_000),
+            },
+          ],
         });
 
         await world.start();
 
-        expect(world.created[0]?.body).not.toContain("設計:");
+        expect(world.created[0]?.body).toContain("設計: 実装の前に人が承認");
       });
     });
 

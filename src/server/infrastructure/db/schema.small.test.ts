@@ -24,6 +24,7 @@ import {
   pullRequestReviewPosts,
   pullRequestReviewReplies,
   pullRequestReviews,
+  pullRequestReviewThreadResolves,
   repositories,
   requirementsRedos,
   reviewFindingHandoffs,
@@ -401,6 +402,22 @@ describe("schema", () => {
     ]);
   });
 
+  test("refers only to the review records from the resolves of the threads, and keeps the previous review as a raw value", () => {
+    const { foreignKeys } = getTableConfig(pullRequestReviewThreadResolves);
+
+    expect(
+      foreignKeys.map((key) => getTableName(key.reference().foreignTable)),
+    ).toEqual(["pull_request_reviews"]);
+  });
+
+  test("keys the resolves of the threads by the review and the position of the finding", () => {
+    const { primaryKeys } = getTableConfig(pullRequestReviewThreadResolves);
+
+    expect(
+      primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    ).toEqual([["review_id", "finding_index"]]);
+  });
+
   test("refers to the work items and the runs from the change requests", () => {
     const { foreignKeys } = getTableConfig(changeRequests);
 
@@ -520,6 +537,11 @@ describe("schema", () => {
       "pull_request_review_replies",
       pullRequestReviewReplies,
       [undefined, undefined],
+    ],
+    [
+      "pull_request_review_thread_resolves",
+      pullRequestReviewThreadResolves,
+      [undefined],
     ],
     ["input_requests", inputRequests, [undefined, undefined, undefined]],
   ] as const)(

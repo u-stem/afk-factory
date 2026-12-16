@@ -3491,4 +3491,20 @@ describe("purging the replies to the reviews", () => {
       db.values(sql`SELECT github_node_id FROM pull_request_review_replies`),
     ).toEqual([["reply-of-alive"]]);
   });
+
+  test("purges the records of the resolved threads of the purged items and keeps the others", () => {
+    const repository = deletedAroundThreshold();
+    addReviewsWithReplies();
+    for (const id of ["before", "alive"]) {
+      db.run(
+        sql`INSERT INTO pull_request_review_thread_resolves (review_id, finding_index, previous_review_id, state, reason, attempts, updated_at) VALUES (${`review-of-${id}`}, 0, 'previous', 'resolved', NULL, 0, 0)`,
+      );
+    }
+
+    repository.purgeDeletedBefore(THRESHOLD.getTime(), NOW_MS);
+
+    expect(
+      db.values(sql`SELECT review_id FROM pull_request_review_thread_resolves`),
+    ).toEqual([["review-of-alive"]]);
+  });
 });

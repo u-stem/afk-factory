@@ -66,6 +66,7 @@ type Scan = {
         id: string;
         reviewThreads: {
           nodes: {
+            isResolved: boolean;
             comments: { nodes: { id: string; authorAssociation: string }[] };
           }[];
         };
@@ -78,8 +79,9 @@ function scan(
   entry: FakePullRequestEntry | undefined,
   file: typeof FILE | undefined,
   reviews: readonly FakeReview[],
+  resolved?: ReadonlySet<string>,
 ): Scan {
-  return JSON.parse(replyScanAnswer(entry, file, reviews).stdout);
+  return JSON.parse(replyScanAnswer(entry, file, reviews, resolved).stdout);
 }
 
 describe("isReplyScanQuery", () => {
@@ -109,6 +111,19 @@ describe("replyScanAnswer", () => {
         thread.comments.nodes.map((comment) => comment.id),
       ),
     ).toEqual([["PRRC_7001_0"], ["PRRC_7001_1"]]);
+  });
+
+  test("shows the thread that was resolved as resolved, and the others as open", () => {
+    expect(
+      scan(
+        ENTRY,
+        undefined,
+        [REVIEW],
+        new Set(["PRRT_PRRC_7001_1"]),
+      ).data.repository.pullRequest?.reviewThreads.nodes.map(
+        (thread) => thread.isResolved,
+      ),
+    ).toEqual([false, true]);
   });
 
   test("puts a reply in the thread of the comment that it points at", () => {

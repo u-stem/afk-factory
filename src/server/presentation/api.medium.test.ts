@@ -116,6 +116,7 @@ import { createSqliteRepositoryCandidateCache } from "@/server/infrastructure/db
 import { createSqliteRequirementsRedoRepository } from "@/server/infrastructure/db/sqlite-requirements-redo-repository";
 import { createSqliteReviewHandoffStore } from "@/server/infrastructure/db/sqlite-review-handoff-store";
 import { createSqliteReviewPostStore } from "@/server/infrastructure/db/sqlite-review-post-store";
+import { createSqliteReviewThreadResolveStore } from "@/server/infrastructure/db/sqlite-review-thread-resolve-store";
 import { createSqliteRunCleanupRepository } from "@/server/infrastructure/db/sqlite-run-cleanup-repository";
 import { createSqliteRunDesignRepository } from "@/server/infrastructure/db/sqlite-run-design-repository";
 import { createSqliteRunRepository } from "@/server/infrastructure/db/sqlite-run-repository";
@@ -596,6 +597,7 @@ beforeEach(() => {
       runDesigns: createSqliteRunDesignRepository(db),
       designRedos: createSqliteDesignRedoRepository(db),
       fixRereviews: createSqliteFixRereviewStore(db),
+      threadResolves: createSqliteReviewThreadResolveStore(db),
       fixRereviewWaits: createFixRereviewWaits(),
       settings: createSqliteFactorySettingsRepository(db, {
         clock: systemClock,
@@ -2912,6 +2914,28 @@ describe("assembled design redo API", () => {
       400,
       { errors: [{ field: "note", code: "required" }] },
     ]);
+  });
+
+  test("answers 400 for a note of invisible characters only, as for an empty note", async () => {
+    const id = await addWaitingItem();
+
+    const response = await redo(id, {
+      digest: shownDigest(),
+      note: " \u200B\u202E\u{E0041} ",
+    });
+
+    expect([response.status, await response.json()]).toEqual([
+      400,
+      { errors: [{ field: "note", code: "required" }] },
+    ]);
+  });
+
+  test("adds no run for a note of invisible characters only", async () => {
+    const id = await addWaitingItem();
+
+    await redo(id, { digest: shownDigest(), note: "\u200B" });
+
+    expect(createSqliteRunRepository(db).listByWorkItem(id).length).toBe(1);
   });
 
   test("answers 400 for a body with another field", async () => {

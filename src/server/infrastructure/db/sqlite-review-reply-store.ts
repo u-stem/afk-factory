@@ -18,6 +18,7 @@ import {
   pullRequestReviewPosts,
   pullRequestReviewReplies,
   pullRequestReviews,
+  pullRequestReviewThreadResolves,
   runs,
   workItems,
 } from "@/server/infrastructure/db/schema";
@@ -27,6 +28,7 @@ import { recordStatusChange } from "@/server/infrastructure/db/sqlite-work-item-
 // 値は domain が決める(`IssueDisposition`、`ReviewPostState`、`ReviewTrigger`、`StatusChangeReason`)。
 const ADDED = "added";
 const POSTED = "posted";
+const RESOLVED = "resolved";
 const COUNTED = "counted";
 const IGNORED = "ignored";
 const FACTORY_POSTED = "factory_posted";
@@ -36,6 +38,52 @@ const REREVIEW: StatusChangeReason = "rereview";
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
 const FIND_CHUNK = 500;
+
+// ファクトリーが解決したスレッド(理由がない解決)の行と、スレッドの最初のコメントの ID。解決済みだったスレッドと、消えたスレッドは、人が解決したものとして、含めない。
+// `pullRequestId` を渡すと、その PR のものだけを返す。
+function factoryResolvedRows(
+  db: AppDatabase,
+  pullRequestId: string | undefined,
+) {
+  return db
+    .select({
+      reviewId: pullRequestReviewThreadResolves.reviewId,
+      findingIndex: pullRequestReviewThreadResolves.findingIndex,
+      nodeId: pullRequestReviewComments.githubNodeId,
+    })
+    .from(pullRequestReviewThreadResolves)
+    .innerJoin(
+      pullRequestReviews,
+      eq(pullRequestReviews.id, pullRequestReviewThreadResolves.reviewId),
+    )
+    .innerJoin(
+      pullRequestReviewPosts,
+      eq(
+        pullRequestReviewPosts.reviewId,
+        pullRequestReviewThreadResolves.previousReviewId,
+      ),
+    )
+    .innerJoin(
+      pullRequestReviewComments,
+      and(
+        eq(pullRequestReviewComments.postId, pullRequestReviewPosts.id),
+        eq(
+          pullRequestReviewComments.findingIndex,
+          pullRequestReviewThreadResolves.findingIndex,
+        ),
+      ),
+    )
+    .where(
+      and(
+        pullRequestId === undefined
+          ? undefined
+          : eq(pullRequestReviews.githubNodeId, pullRequestId),
+        eq(pullRequestReviewThreadResolves.state, RESOLVED),
+        isNull(pullRequestReviewThreadResolves.reason),
+      ),
+    )
+    .all();
+}
 
 /**
  * SQLite に保存する `ReviewReplyStore` を作る。
@@ -127,10 +175,34 @@ export function createSqliteReviewReplyStore(
           ...item,
           reviewId: latest.id,
           rootIds,
+          factoryResolved: new Set(
+            factoryResolvedRows(db, item.pullRequestId).map(
+              ({ nodeId }) => nodeId,
+            ),
+          ),
           streak: replyStreak(triggers),
         });
       }
       return targets;
+    },
+
+    forgetFactoryResolved(rootIds) {
+      const forgotten = new Set(rootIds);
+      for (const row of factoryResolvedRows(db, undefined)) {
+        if (!forgotten.has(row.nodeId)) continue;
+        db.update(pullRequestReviewThreadResolves)
+          .set({ reason: "already_resolved" })
+          .where(
+            and(
+              eq(pullRequestReviewThreadResolves.reviewId, row.reviewId),
+              eq(
+                pullRequestReviewThreadResolves.findingIndex,
+                row.findingIndex,
+              ),
+            ),
+          )
+          .run();
+      }
     },
 
     findFactoryPosted(ids) {

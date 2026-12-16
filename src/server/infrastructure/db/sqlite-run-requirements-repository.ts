@@ -100,18 +100,23 @@ export function createSqliteRunRequirementsRepository(
 
     findLatestOfFlow(ownerRunId) {
       // 流れの実行は、作業のフォルダを持つ実行自身と、それを `continues_run_id` に持つ実行である。
-      // 新しい要件の行を先に取る。読み戻せなければ、古い要件には戻らない。
+      // 新しい実行の要件の行を先に取る。読み戻せなければ、古い要件には戻らない。
+      // 新旧は、実行の回(`runs.attempt`)で決める。記録した時刻で決めると、時計が戻ったときに、古い要件が選ばれる。
+      // 実行の回は、同じ作業項目の中で重ならない前提で読む。一意の索引はない。
+      // 実行を足す側が、実行の数に1を足した値で、待たずに足す(`countByWorkItem` から足すまでに `await` を挟まない)。足すのは、1つのプロセスだけである。
       const row = db
-        .select({ requirements: runRequirements })
+        .select({ requirements: runRequirements, attempt: runs.attempt })
         .from(runRequirements)
         .innerJoin(runs, eq(runs.id, runRequirements.runId))
         .where(or(eq(runs.id, ownerRunId), eq(runs.continuesRunId, ownerRunId)))
-        .orderBy(desc(runRequirements.createdAt), desc(runRequirements.runId))
+        .orderBy(desc(runs.attempt), desc(runRequirements.runId))
         .limit(1)
         .get();
-      return row === undefined
+      const requirements =
+        row === undefined ? undefined : toRunRequirements(row.requirements);
+      return row === undefined || requirements === undefined
         ? undefined
-        : toRunRequirements(row.requirements);
+        : { ...requirements, attempt: row.attempt };
     },
 
     listByWorkItem(workItemId) {
