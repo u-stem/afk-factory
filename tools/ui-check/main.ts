@@ -28,6 +28,11 @@ import {
   formatReport,
   type Outcome,
 } from "./compare";
+import {
+  assertNoOutsideRequests,
+  startFakeRegistry,
+  startNetworkGuard,
+} from "./fake-registry";
 import { type Fakes, writeFakes } from "./fakes";
 import { assertIsolatedLogin, seedAndRun } from "./flow";
 import {
@@ -558,6 +563,9 @@ let current = "";
 const masks: Masks = {};
 let root: string | undefined;
 let fakes: Fakes | undefined;
+// 偽のレジストリと、外への通信の見張りを止める関数。後片付けが止める。
+let stopRegistry: (() => Promise<void>) | undefined;
+let stopGuard: (() => Promise<void>) | undefined;
 
 // サーバー、眠っている偽の claude と偽の caffeinate、一時フォルダを片付ける。何度呼んでも、片付けは1回だけ行う。
 const cleanup = (() => {
@@ -565,6 +573,8 @@ const cleanup = (() => {
   return () => {
     done ??= (async () => {
       await stopServer?.();
+      await stopRegistry?.();
+      await stopGuard?.();
       if (fakes !== undefined) await killSleepers(fakes);
       if (root !== undefined) await rm(root, { recursive: true, force: true });
     })();
@@ -599,8 +609,19 @@ try {
   if (realGit === null) throw new Error("git is not on the PATH");
   fakes = await writeFakes(join(root, "fakes"), realGit);
   await createOrigins(fakes);
+  // npm のレジストリは偽物に向け、外へ出ようとする通信は見張りに届かせる。足した依存の確かめが、本物のレジストリに出ないため。
+  const registry = startFakeRegistry();
+  stopRegistry = registry.stop;
+  const guard = await startNetworkGuard();
+  stopGuard = guard.stop;
   // 許す環境変数は、--serve でも同じ。変わるのは、--port を渡したときのポートだけである。
-  const env = serverEnv(root, fakes.bin, process.env, serveMode?.port);
+  const env = serverEnv(
+    root,
+    fakes.bin,
+    process.env,
+    { registryUrl: registry.url, guardUrl: guard.url },
+    serveMode?.port,
+  );
   // サーバーは gitleaks を PATH から探し、見つからなければ着手しない。見本の流れが待ちきれずに時間切れになる前に、理由を出して止める。
   if (Bun.which("gitleaks", { PATH: env.PATH ?? "" }) === null) {
     throw new Error("gitleaks is not on the PATH");
@@ -637,6 +658,8 @@ try {
       markAsAudit,
       seedAuditHistory,
     });
+    // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
+    assertNoOutsideRequests(guard);
     for (const line of formatServeReport(result.url, seededPaths(result.ids))) {
       console.log(line);
     }
@@ -693,6 +716,8 @@ try {
   // 眠っている偽の claude と偽の caffeinate は、サーバーを止めると一緒に止まるはず。片付けの前に確かめる。
   await stopServer?.();
   if (seeded !== undefined) await assertSleepersStopped(fakes);
+  // 撮り終えるまでに、サーバーが外へ出ようとしていれば、失敗にする。
+  assertNoOutsideRequests(guard);
 } catch (error) {
   // 途中で失敗しても、それまでに集めたページの errors を先に見せる。
   reportPageErrors();

@@ -12,6 +12,7 @@ const PASSED_VARIABLES = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL"];
  * @param root 使い捨ての置き場。DB、データの置き場、ログインのフォルダを、この中に置く。
  * @param fakesBin 偽の claude、gh と git の包みを置いたフォルダ。PATH の先頭に足す。
  * @param parent ui-check を動かした環境(`process.env`)。許した変数だけを写す。
+ * @param network 偽のレジストリの URL と、外への通信の見張りの URL(`fake-registry.ts`)。
  * @param port サーバーが待ち受けるポート。省くと、OS が選ぶ空きポートにする。
  * @returns サーバーに渡す環境変数のすべて。
  */
@@ -19,6 +20,7 @@ export function serverEnv(
   root: string,
   fakesBin: string,
   parent: Readonly<Record<string, string | undefined>>,
+  network: { readonly registryUrl: string; readonly guardUrl: string },
   port = 0,
 ): Record<string, string> {
   const passed = Object.fromEntries(
@@ -42,5 +44,12 @@ export function serverEnv(
     XDG_DATA_HOME: join(root, "xdg"),
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
+    // npm のレジストリは、手元の偽物に向ける。足した依存の確かめが、本物のレジストリに出ないため。
+    AFK_FACTORY_NPM_REGISTRY_URL: network.registryUrl,
+    // それでも外へ出ようとした通信は、見張りに届かせて、撮影を失敗にする。偽のレジストリは、経由先から外す。
+    HTTP_PROXY: network.guardUrl,
+    HTTPS_PROXY: network.guardUrl,
+    ALL_PROXY: network.guardUrl,
+    NO_PROXY: "127.0.0.1,localhost",
   };
 }
