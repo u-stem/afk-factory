@@ -25,6 +25,8 @@ export type PackageLookup =
         readonly version: string;
         readonly publishedAt: Date;
       };
+      /** true なら、宣言した範囲を読めなかった。範囲に合う版がないこととは別で、それだけでは、人に見せる印にしない。 */
+      readonly rangeUnreadable?: true;
     }
   | { readonly kind: "missing" }
   | { readonly kind: "unknown"; readonly reason: PackageLookupFailure };
@@ -265,6 +267,9 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
     case "found": {
       const published = `npm で公開から ${daysSince(outcome.firstPublishedAt, now)} 日`;
       const match = outcome.matchingVersion;
+      if (outcome.rangeUnreadable === true) {
+        return `${published}（範囲を読めなかった）`;
+      }
       return match === undefined
         ? `${published}（範囲に合う版はない）`
         : `${published}（範囲に合う最新の版 ${safeSpan(match.version, MAX_VERSION_CHARS, HIDDEN_VERSION)} は公開から ${daysSince(match.publishedAt, now)} 日）`;
@@ -372,18 +377,35 @@ export function dependencyRecordLines(
   const lines = [...all.filter((l) => l.odd), ...all.filter((l) => !l.odd)].map(
     (l) => l.text,
   );
-  let chars = 0;
+  return fitLines(lines, limits);
+}
+
+// 「ほか N 件」の行。
+function omittedLine(count: number): string {
+  return `ほか ${count} 件は、数が多いので書かない`;
+}
+
+// 行を、箇条書きにしたときの、行の数と文字数の上限に収める。
+// 省いた行があるときは、「ほか N 件」の行も、上限の中に入れる。箇条書きの `- ` と、行の間の改行も、文字数に数える。
+function fitLines(
+  lines: readonly string[],
+  limits: DependencyLineLimits,
+): readonly string[] {
+  // 1行を箇条書きにした長さ。行の前の `- `(2 文字)と、次の行との間の改行(1 文字)。
+  const BULLET = 3;
+  const total = lines.reduce((sum, line) => sum + line.length + BULLET, -1);
+  if (lines.length <= limits.maxLines && total <= limits.maxChars) return lines;
+  // 省く数は、行の数を超えない。桁数が最大になる数で、「ほか N 件」の行の長さを見積もる。
+  const reserve = omittedLine(lines.length).length + BULLET;
+  let used = -1;
   let shown = 0;
   for (const line of lines) {
-    if (shown >= limits.maxLines || chars + line.length > limits.maxChars)
-      break;
-    chars += line.length;
+    const next = used + line.length + BULLET;
+    if (shown + 2 > limits.maxLines || next + reserve > limits.maxChars) break;
+    used = next;
     shown += 1;
   }
-  const omitted = lines.length - shown;
-  return omitted > 0
-    ? [...lines.slice(0, shown), `ほか ${omitted} 件は、数が多いので書かない`]
-    : lines;
+  return [...lines.slice(0, shown), omittedLine(lines.length - shown)];
 }
 
 /**

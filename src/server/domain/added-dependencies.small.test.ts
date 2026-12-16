@@ -371,6 +371,21 @@ describe("dependencyRecordLines", () => {
     ]);
   });
 
+  test("says that the range could not be read, not that no version matches", () => {
+    const check = only(
+      entry({
+        outcome: {
+          kind: "found",
+          firstPublishedAt: ago(40),
+          rangeUnreadable: true,
+        },
+      }),
+    );
+    expect(lines(check)).toEqual([
+      "`foo`: npm で公開から 40 日（範囲を読めなかった）",
+    ]);
+  });
+
   test("names the real package of an alias", () => {
     const check = only(
       entry({ name: "alias", target: "real", outcome: { kind: "missing" } }),
@@ -411,8 +426,7 @@ describe("dependencyRecordLines", () => {
     );
     expect(lines(check, { ...LIMITS, maxLines: 2 })).toEqual([
       "`a`: npm のレジストリにない",
-      "`b`: npm のレジストリにない",
-      "ほか 1 件は、数が多いので書かない",
+      "ほか 2 件は、数が多いので書かない",
     ]);
   });
 
@@ -572,25 +586,113 @@ describe("dependencyRecordLines", () => {
 
   describe("the size of the lines", () => {
     const MISSING = { kind: "missing" } as const;
-    const longNames = Array.from({ length: 100 }, (_, i) =>
-      entry({ name: `${"a".repeat(200)}${i}`, outcome: MISSING }),
-    );
+    // PR の記録に書く形。行の前に `- `、行の間に改行。
+    const rendered = (written: readonly string[]) =>
+      written.map((line) => `- ${line}`).join("\n");
+    const longNames = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        entry({ name: `${"a".repeat(200)}${i}`, outcome: MISSING }),
+      );
+    const shortNames = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        entry({ name: `p${String(i).padStart(3, "0")}`, outcome: MISSING }),
+      );
 
-    test("stops before the total of the characters passes the cap", () => {
-      const written = lines(only(...longNames), { ...LIMITS, maxChars: 1_000 });
-      expect(written.slice(0, -1).join("").length).toBeLessThanOrEqual(1_000);
+    test("keeps the rendered section within the cap of characters", () => {
+      const written = lines(only(...longNames(100)), {
+        ...LIMITS,
+        maxChars: 1_000,
+      });
+      expect(rendered(written).length).toBeLessThanOrEqual(1_000);
+    });
+
+    test("keeps the rendered section within the real caps for many long names", () => {
+      const written = lines(only(...longNames(150)), {
+        maxLines: 100,
+        maxChars: 8_000,
+      });
+      expect(rendered(written).length).toBeLessThanOrEqual(8_000);
+    });
+
+    test("keeps the number of lines within the cap, with the line that counts the rest", () => {
+      const written = lines(only(...shortNames(150)), {
+        maxLines: 100,
+        maxChars: 100_000,
+      });
+      expect(written).toHaveLength(100);
     });
 
     test("says how many lines it left out", () => {
-      const written = lines(only(...longNames), { ...LIMITS, maxChars: 1_000 });
+      const written = lines(only(...longNames(100)), {
+        ...LIMITS,
+        maxChars: 1_000,
+      });
       expect(written.at(-1)).toMatch(/^ほか \d+ 件は、数が多いので書かない$/);
     });
 
     test("counts every line it did not write", () => {
-      const written = lines(only(...longNames), { ...LIMITS, maxChars: 1_000 });
+      const written = lines(only(...longNames(100)), {
+        ...LIMITS,
+        maxChars: 1_000,
+      });
       expect(
         written.length - 1 + Number(written.at(-1)?.match(/\d+/)?.[0]),
       ).toBe(100);
+    });
+
+    test("writes all lines when the rendered section is exactly the cap", () => {
+      const all = lines(only(...shortNames(5)));
+      expect(
+        lines(only(...shortNames(5)), {
+          ...LIMITS,
+          maxChars: rendered(all).length,
+        }),
+      ).toEqual(all);
+    });
+
+    test("leaves lines out when the rendered section is one character over the cap", () => {
+      const all = lines(only(...shortNames(5)));
+      const written = lines(only(...shortNames(5)), {
+        ...LIMITS,
+        maxChars: rendered(all).length - 1,
+      });
+      expect(written.at(-1)).toMatch(/^ほか \d+ 件/);
+    });
+
+    test("stays within the cap when it leaves lines out, at every cap", () => {
+      const check = only(...shortNames(30));
+      const over = [];
+      for (let maxChars = 0; maxChars < 1_200; maxChars += 1) {
+        const written = lines(check, { ...LIMITS, maxChars });
+        if (written.length > 1 && rendered(written).length > maxChars) {
+          over.push(maxChars);
+        }
+      }
+      expect(over).toEqual([]);
+    });
+
+    test("writes all lines when the number is exactly the cap", () => {
+      expect(
+        lines(only(...shortNames(100)), {
+          maxLines: 100,
+          maxChars: 100_000,
+        }),
+      ).toHaveLength(100);
+    });
+
+    test("leaves a line out when the number is one over the cap", () => {
+      expect(
+        lines(only(...shortNames(101)), {
+          maxLines: 100,
+          maxChars: 100_000,
+        }).at(-1),
+      ).toBe("ほか 2 件は、数が多いので書かない");
+    });
+
+    test("writes only the line that counts the rest when nothing else fits", () => {
+      expect(lines(only(...longNames(3)), { ...LIMITS, maxChars: 50 })).toEqual(
+        ["ほか 3 件は、数が多いので書かない"],
+      );
     });
 
     test("writes the lines to look at first", () => {
@@ -615,7 +717,7 @@ describe("dependencyRecordLines", () => {
         }),
         entry({ name: "gone", outcome: MISSING }),
       );
-      expect(lines(check, { ...LIMITS, maxLines: 1 })[0]).toStartWith("`gone`");
+      expect(lines(check, { ...LIMITS, maxLines: 2 })[0]).toStartWith("`gone`");
     });
   });
 
@@ -662,6 +764,19 @@ describe("needsDependencyLook", () => {
       entry({ outcome: { kind: "found", firstPublishedAt: ago(2.9) } }),
     );
     expect(needsDependencyLook(check, NOW)).toBe(true);
+  });
+
+  test("is false for an old package whose range could not be read", () => {
+    const check = only(
+      entry({
+        outcome: {
+          kind: "found",
+          firstPublishedAt: ago(400),
+          rangeUnreadable: true,
+        },
+      }),
+    );
+    expect(needsDependencyLook(check, NOW)).toBe(false);
   });
 
   test("is true for a package that is not on the registry", () => {

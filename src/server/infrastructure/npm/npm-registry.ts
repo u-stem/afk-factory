@@ -6,6 +6,10 @@ import {
   type PackageLookup,
   type PackageLookupFailure,
 } from "@/server/domain/added-dependencies";
+import {
+  isExactVersion,
+  readSemverRange,
+} from "@/server/infrastructure/npm/semver-range";
 
 /** npm の公開のレジストリ。 */
 export const NPM_REGISTRY_URL = "https://registry.npmjs.org";
@@ -40,57 +44,6 @@ const Packument = z.object({
   "dist-tags": z.record(z.string(), z.string()).optional(),
 });
 
-// 範囲の読み方。空白で区切った語を、1語ずつ、前から1回だけ見る。
-// 1つの正規表現に空白の読み方を重ねると、読めない範囲で指数的に遅くなる(ReDoS)ので、正規表現は、空白を含まない語だけに当てる。
-const VERSION_PART =
-  "(?:\\d+|[xX*])(?:\\.(?:\\d+|[xX*])){0,2}(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?";
-// 演算子なしの版の語。
-const BARE_VERSION = new RegExp(`^v?${VERSION_PART}$`);
-// 演算子のついた版の語。
-const OPERATOR_VERSION = new RegExp(`^(?:[<>]=?|=|\\^|~>?)v?${VERSION_PART}$`);
-// 版と離れた演算子の語。
-const LONE_OPERATOR = /^(?:[<>]=?|=|\^|~>?)$/;
-
-// 範囲として確かめる文字数の上限。リポジトリが書いた値なので、長い文を渡さない。
-const MAX_RANGE_LENGTH = 200;
-
-// 空白で区切った語の並びが、比較子の並びか。ハイフンの範囲(`1.2.3 - 2.3.4`)と、版から離れた演算子(`>= 1.2.3`)を含む。
-function isComparatorSet(tokens: readonly string[]): boolean {
-  const rest = [...tokens];
-  for (let token = rest.shift(); token !== undefined; token = rest.shift()) {
-    if (BARE_VERSION.test(token)) {
-      // ハイフンの範囲は、演算子のない版2つを結ぶ。
-      if (rest[0] === "-") {
-        rest.shift();
-        if (!BARE_VERSION.test(rest.shift() ?? "")) return false;
-      }
-    } else if (!OPERATOR_VERSION.test(token)) {
-      // 版から離れた演算子は、次の語の版につく。
-      if (
-        !LONE_OPERATOR.test(token) ||
-        !BARE_VERSION.test(rest.shift() ?? "")
-      ) {
-        return false;
-      }
-    }
-  }
-  return tokens.length > 0;
-}
-
-// `Bun.semver.satisfies` は、範囲として読めない文(`latest` や `foo`)をすべての版に合うと答える。先に形を確かめて、読めない範囲は、どの版にも合わないものとして扱う。
-function isSemverRange(range: string): boolean {
-  return (
-    range.length <= MAX_RANGE_LENGTH &&
-    range
-      .split("||")
-      .every((set) => isComparatorSet(set.split(/\s+/).filter((t) => t !== "")))
-  );
-}
-
-// 版として読める文字列。`Bun.semver` は、読めない版を渡すと、投げるか、すべてに合うと答えることがあるので、先に形を確かめる。
-const VERSION_PATTERN =
-  /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-
 // 時刻の文字列を日時にする。読めなければ undefined。
 function toDate(value: unknown): Date | undefined {
   if (typeof value !== "string") return undefined;
@@ -100,35 +53,43 @@ function toDate(value: unknown): Date | undefined {
 
 type Matching = { readonly version: string; readonly publishedAt: Date };
 
-// 宣言した範囲に合う、いちばん新しい版。dist-tag の名前なら、その版。時刻のない版は選ばない。
-function matchingVersion(
+type Selection = {
+  /** 宣言した範囲に合う、いちばん新しい版。合う版がなければ、ない。 */
+  readonly match?: Matching;
+  /** 範囲を読めなかった。合う版がないこととは、別である。 */
+  readonly rangeUnreadable?: true;
+};
+
+// 宣言した範囲に合う、いちばん新しい版。dist-tag の名前なら、その版。時刻のない版と、版として読めない版は選ばない。
+// dist-tag でも、範囲として読める文でもないときは、読めなかったものとして返す。
+function select(
   range: string,
   versions: readonly string[],
   tags: Readonly<Record<string, string>>,
   time: Readonly<Record<string, unknown>>,
-): Matching | undefined {
+): Selection {
   // 継承したプロパティ(`constructor` など)を、dist-tag と取り違えない。
   const tagged = Object.hasOwn(tags, range) ? tags[range] : undefined;
-  const candidates = (
-    tagged !== undefined
-      ? [tagged]
-      : isSemverRange(range)
-        ? versions.filter(
-            (version) =>
-              VERSION_PATTERN.test(version) &&
-              Bun.semver.satisfies(version, range),
-          )
-        : []
-  ).filter((version) => VERSION_PATTERN.test(version));
+  let candidates: readonly string[];
+  if (tagged !== undefined) {
+    candidates = [tagged];
+  } else {
+    const readable = readSemverRange(range);
+    if (readable === undefined) return { rangeUnreadable: true };
+    candidates = versions.filter(
+      (version) =>
+        isExactVersion(version) && Bun.semver.satisfies(version, readable),
+    );
+  }
   let best: Matching | undefined;
-  for (const version of candidates) {
+  for (const version of candidates.filter(isExactVersion)) {
     const publishedAt = toDate(time[version]);
     if (publishedAt === undefined) continue;
     if (best === undefined || Bun.semver.order(version, best.version) > 0) {
       best = { version, publishedAt };
     }
   }
-  return best;
+  return best === undefined ? {} : { match: best };
 }
 
 // 答えの本文を、上限まで読む。上限を超えるときは、読むのをやめる。
@@ -173,7 +134,7 @@ function toLookup(text: string, range: string): PackageLookup {
   if (!parsed.success || firstPublishedAt === undefined) {
     return { kind: "unknown", reason: "unreadable" };
   }
-  const match = matchingVersion(
+  const selection = select(
     range,
     Object.keys(parsed.data.versions ?? {}),
     parsed.data["dist-tags"] ?? {},
@@ -182,7 +143,10 @@ function toLookup(text: string, range: string): PackageLookup {
   return {
     kind: "found",
     firstPublishedAt,
-    ...(match === undefined ? {} : { matchingVersion: match }),
+    ...(selection.match === undefined
+      ? {}
+      : { matchingVersion: selection.match }),
+    ...(selection.rangeUnreadable === true ? { rangeUnreadable: true } : {}),
   };
 }
 
@@ -198,7 +162,7 @@ function failureOf(error: unknown): PackageLookupFailure {
  *
  * `GET <レジストリ>/<名前>` で、パッケージの全版の記録を読み、公開の時刻だけを使う。
  * スコープつきの名前は、`/` を `%2F` にして送る。
- * リダイレクトには従わない。別の宛先に問い合わせを送らないため。
+ * リダイレクトには従わない(`redirect: "manual"`)。3xx の答えは、想定外の状態として返す。別の宛先に問い合わせを送らないため。
  * 見出しは、`accept` と `user-agent` だけを送る。資格情報は送らず、リポジトリの `.npmrc` も読まない。
  * 404 は `missing`、200 の本文を読めたら `found`、それ以外はすべて `unknown` にする。投げない。
  *
@@ -223,7 +187,7 @@ export function createNpmRegistry(options: Options): PackageRegistry {
           `${base}/${name.replace("/", "%2F")}`,
           {
             headers: { accept: "application/json", "user-agent": USER_AGENT },
-            redirect: "error",
+            redirect: "manual",
             signal: AbortSignal.any([
               signal,
               AbortSignal.timeout(options.timeoutMs),

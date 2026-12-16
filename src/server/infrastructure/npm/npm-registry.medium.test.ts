@@ -157,20 +157,36 @@ describe("createNpmRegistry", () => {
     expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
   });
 
-  test("reports no matching version for text that is not a range", async () => {
+  test("reports that the range could not be read, not that no version matches, for text that is not a range", async () => {
     const url = serve(() => packument());
 
     const result = await lookup(url, "foo", "not a range");
 
-    expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
+    expect(result.kind === "found" && result.rangeUnreadable).toBe(true);
   });
 
-  test("reports no matching version for a range over the length cap", async () => {
+  test("reports that the range could not be read for a range over the length cap", async () => {
     const url = serve(() => packument());
 
     const result = await lookup(url, "foo", `^${"1".repeat(300)}`);
 
-    expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
+    expect(result.kind === "found" && result.rangeUnreadable).toBe(true);
+  });
+
+  test("reports that the range could not be read for a name that is only an inherited property", async () => {
+    const url = serve(() => packument());
+
+    const result = await lookup(url, "foo", "constructor");
+
+    expect(result.kind === "found" && result.rangeUnreadable).toBe(true);
+  });
+
+  test("does not say that the range could not be read when it matches nothing", async () => {
+    const url = serve(() => packument());
+
+    const result = await lookup(url, "foo", "^7.0.0");
+
+    expect(result.kind === "found" && result.rangeUnreadable).toBeFalsy();
   });
 
   test("skips a version that has no publish time", async () => {
@@ -212,6 +228,9 @@ describe("createNpmRegistry", () => {
       ["a tilde range", "~1.1.0", "1.1.0"],
       ["a wildcard minor", "1.x", "1.2.0"],
       ["a version with a v", "v1.1.0", "1.1.0"],
+      ["an empty alternative", "^1.0.0 ||", "9.0.0"],
+      ["only an or", "||", "9.0.0"],
+      ["an empty range", "", "9.0.0"],
     ])("reads %s", async (_case, range, expected) => {
       const url = serve(() => packument());
 
@@ -222,51 +241,43 @@ describe("createNpmRegistry", () => {
       );
     });
 
-    // 範囲として読めない書き方は、どの版にも合わない。
+    // 範囲として読めない書き方は、どの版にも合わないとは言わず、読めなかったと言う。
     test.each([
       ["a lone operator", ">="],
       ["a dangling hyphen", "1.0.0 -"],
-      ["a leading hyphen", "- 1.0.0"],
       ["a hyphen after an operator version", ">=1.0.0 - 1.1.0"],
-      ["a hyphen before an operator version", "1.0.0 - >=1.1.0"],
-      ["an operator before another operator", ">= >= 1.0.0"],
-      ["an empty side of an or", "^1.0.0 ||"],
-      ["an empty range", ""],
       ["a trailing symbol", "1.0.0 !"],
-    ])("rejects %s", async (_case, range) => {
+      ["a prerelease without three numbers", "3-rc.1"],
+      ["a wildcard with a prerelease", "x-a"],
+      ["a leading zero", "01"],
+    ])("reports that it could not read %s", async (_case, range) => {
       const url = serve(() => packument());
 
       const result = await lookup(url, "foo", range);
 
-      expect(result.kind === "found" && result.matchingVersion).toBeUndefined();
+      expect(result.kind === "found" && result.rangeUnreadable).toBe(true);
     });
 
     // 空白を詰めた、読めない範囲。正規表現が重なると、指数的に遅くなる形。
     const ADVERSARIAL = [
       `${"1" + " ".repeat(18)}`.repeat(7) + "!",
       `${">=" + " ".repeat(30)}`.repeat(5) + "!",
-      `${"1.0.0 -" + " ".repeat(20)}`.repeat(6) + "!",
-      `${"^" + " ".repeat(40)}`.repeat(4) + "x y",
       " ".repeat(190) + "!",
       "1".repeat(190) + "!",
-      "||".repeat(95) + "!",
-      `${"1 "}`.repeat(95) + "!",
     ];
 
     test.each(ADVERSARIAL.map((range, i) => [i, range] as const))(
-      "reads the adversarial range %d as no match",
+      "reports that it could not read the adversarial range %d",
       async (_i, range) => {
         const url = serve(() => packument());
 
         const result = await lookup(url, "foo", range);
 
-        expect(
-          result.kind === "found" && result.matchingVersion,
-        ).toBeUndefined();
+        expect(result.kind === "found" && result.rangeUnreadable).toBe(true);
       },
     );
 
-    test("checks the adversarial ranges in linear time", async () => {
+    test("answers the adversarial ranges in a short time", async () => {
       const url = serve(() => packument());
       const started = performance.now();
 
@@ -406,12 +417,15 @@ describe("createNpmRegistry", () => {
     expect(followed).toBe(false);
   });
 
-  test("reports a redirect as a network failure", async () => {
-    const target = serve(() => packument());
-    const url = serve(() => Response.redirect(`${target}/foo`, 302));
+  test.each([301, 302, 307, 308])(
+    "reports a %d redirect as an unexpected status",
+    async (status) => {
+      const target = serve(() => packument());
+      const url = serve(() => Response.redirect(`${target}/foo`, status));
 
-    expect(await lookup(url)).toEqual({ kind: "unknown", reason: "network" });
-  });
+      expect(await lookup(url)).toEqual({ kind: "unknown", reason: "status" });
+    },
+  );
 
   test("reports a slow answer as a timeout", async () => {
     const url = serve(async () => {

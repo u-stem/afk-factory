@@ -1689,6 +1689,36 @@ describe("the added dependencies in the record", () => {
     });
   });
 
+  describe("the size of the section", () => {
+    const many = (count: number, width: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          `${"p".repeat(width)}${String(i).padStart(4, "0")}`,
+          "^1.0.0",
+        ]),
+      );
+
+    async function sectionOf(count: number, width: number) {
+      const world = setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: { [MANIFEST_OID]: manifest(many(count, width)) },
+      });
+      await world.run();
+      const body = world.created[0]?.body ?? "";
+      return body.split("#### 足した依存\n\n")[1]?.split("\n\n#### 検証")[0];
+    }
+
+    test("keeps the section within 100 lines", async () => {
+      expect((await sectionOf(300, 1))?.split("\n").length).toBeLessThanOrEqual(
+        100,
+      );
+    });
+
+    test("keeps the section within 8,000 characters", async () => {
+      expect((await sectionOf(100, 150))?.length).toBeLessThanOrEqual(8_000);
+    });
+  });
+
   test("still creates the pull request when the registry cannot be reached", async () => {
     const world = addingFoo(async () => ({
       kind: "unknown",
