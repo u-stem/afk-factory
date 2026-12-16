@@ -210,6 +210,56 @@ describe("summarizeLaunchCalls", () => {
       ).toBe(9000);
     });
 
+    test("takes the largest ratio of the window, not the largest count of tokens", () => {
+      expect(
+        summarizeLaunchCalls([
+          request({
+            inputTokens: 170_000,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            contextWindowSize: 200_000,
+          }),
+          request({
+            inputTokens: 300_000,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            contextWindowSize: 1_000_000,
+          }),
+        ]),
+      ).toMatchObject({
+        peakContextTokens: 170_000,
+        contextWindowSize: 200_000,
+      });
+    });
+
+    test("breaks a tie of the ratio by the larger count of tokens", () => {
+      expect(
+        summarizeLaunchCalls([
+          request({
+            inputTokens: 100_000,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            contextWindowSize: 200_000,
+          }),
+          request({
+            inputTokens: 500_000,
+            cacheReadTokens: 0,
+            cacheCreationTokens: 0,
+            contextWindowSize: 1_000_000,
+          }),
+        ])?.peakContextTokens,
+      ).toBe(500_000);
+    });
+
+    test("keeps the first of two requests that tie in both", () => {
+      expect(
+        summarizeLaunchCalls([
+          request({ agentId: null, model: "first" }),
+          request({ agentId: null, model: "second" }),
+        ])?.peakContextTokens,
+      ).toBe(1110);
+    });
+
     test("takes the window of the request that made the peak", () => {
       expect(
         summarizeLaunchCalls([

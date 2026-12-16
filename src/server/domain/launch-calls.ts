@@ -22,7 +22,7 @@ export type LaunchCallSummary = {
   readonly failures: readonly LaunchCallFailure[];
   /** 依頼の費用の合計(100万分の1米ドル)。サブエージェントの分を含む。費用を持つ依頼がなければ null。 */
   readonly costUsdMicros: number | null;
-  /** 主のセッションの依頼のうち、文脈の大きさ(入力、キャッシュの読み、キャッシュの書きの合計)の最大。分からなければ null。 */
+  /** 主のセッションの依頼のうち、窓に対する文脈の大きさ(入力、キャッシュの読み、キャッシュの書きの合計)の割合がいちばん高い依頼の、文脈の大きさ。分からなければ null。 */
   readonly peakContextTokens: number | null;
   /** 最大の依頼が持っていた、文脈の窓の大きさ。`peakContextTokens` が null のときは null。 */
   readonly contextWindowSize: number | null;
@@ -59,10 +59,25 @@ function contextOf(
   return Number.isSafeInteger(tokens) ? { tokens, window } : null;
 }
 
+// 窓に対する割合が高い方を、山とする。割合が同じなら、トークンの多い方。それも同じなら、先の方を残す。
+// 窓の小さい主のセッションが 85% に達しても、窓の大きい別の依頼の、多いだけのトークンに隠さないため。
+function isHigher(
+  next: { readonly tokens: number; readonly window: number },
+  peak: { readonly tokens: number; readonly window: number },
+): boolean {
+  const nextRatio = next.tokens / next.window;
+  const peakRatio = peak.tokens / peak.window;
+  return (
+    nextRatio > peakRatio ||
+    (nextRatio === peakRatio && next.tokens > peak.tokens)
+  );
+}
+
 /**
  * 1回の起動の、モデルを呼んだ記録を、内訳にまとめる。
  *
  * 費用は、サブエージェントの依頼も足す。文脈の大きさは、主のセッションの依頼だけで決める。サブエージェントの文脈は、別の窓だから。
+ * 文脈の山は、窓に対する割合がいちばん高い依頼である。割合が同じなら、トークンの多い方である。
  * 足した数が安全な整数を超えたら、その欄は null にする。
  *
  * @param calls 1つの起動の記録。
@@ -93,7 +108,7 @@ export function summarizeLaunchCalls(
     }
     if (call.agentId !== null) continue;
     const context = contextOf(call);
-    if (context !== null && (peak === null || context.tokens > peak.tokens)) {
+    if (context !== null && (peak === null || isHigher(context, peak))) {
       peak = context;
     }
   }

@@ -256,6 +256,7 @@ describe("createReadWorkLog", () => {
       const asked: string[] = [];
 
       await readWorkLog({
+        source: { lines: LINES, headCut: false },
         calls: {
           listByRun: (runId) => {
             asked.push(runId);
@@ -310,6 +311,7 @@ describe("createReadWorkLog", () => {
 
       await readWorkLog({
         errors,
+        source: { lines: LINES, headCut: false },
         calls: {
           listByRun: () => {
             throw new Error("disk I/O error");
@@ -318,6 +320,51 @@ describe("createReadWorkLog", () => {
       })("item-1", "run-1");
 
       expect(errors).toEqual([new Error("disk I/O error")]);
+    });
+
+    test("does not read the calls when no launch carries a key", async () => {
+      const asked: string[] = [];
+
+      await readWorkLog({
+        calls: {
+          listByRun: (runId) => {
+            asked.push(runId);
+            return new Map();
+          },
+        },
+      })("item-1", "run-1");
+
+      expect(asked).toEqual([]);
+    });
+
+    test("holds the launch key nowhere in the serialised work log", async () => {
+      const result = await readWorkLog({
+        source: { lines: LINES, headCut: false },
+        calls: { listByRun: () => new Map([[KEY, [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(JSON.stringify(result).includes(KEY)).toBe(false);
+    });
+
+    test("gives two launches that carry the same key the same summary", async () => {
+      const result = await readWorkLog({
+        source: {
+          lines: [
+            ...LINES,
+            ...LINES.map((line) =>
+              line.kind === "launch" ? { ...line, entryId: "90:0" } : line,
+            ),
+          ],
+          headCut: false,
+        },
+        calls: { listByRun: () => new Map([[KEY, [REQUEST]]]) },
+      })("item-1", "run-1");
+
+      expect(
+        entriesOf(result).map(
+          (entry) => "calls" in entry && entry.calls?.requests,
+        ),
+      ).toEqual([1, 1]);
     });
 
     test("does not read the calls of a run that is not found", async () => {

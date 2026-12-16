@@ -48,6 +48,7 @@ const NOT_FOUND = { ok: false, reason: "not_found" } as const;
  * 起動の件には、起動の印の鍵で、その起動のモデルの呼び出しの内訳を結ぶ(`calls`)。
  * 鍵は、実行の出力にあって、エージェントが書き換えられる。結ぶ記録は、この実行のものだけを読む(`listByRun`)。
  * 記録は読むための内訳なので、読めなくても作業ログは返す。そのときは、どの起動の内訳も null にし、ログに残す。
+ * 鍵を持つ起動が1つもないときは、記録を読まない。
  * 作業項目がないか、削除してあるとき、実行がないとき、実行がほかの作業項目のものであるときは、`not_found` にする。
  * 出力のファイルがなければ、空の作業ログを返す。起動する前に失敗した実行が、これに当たる。
  *
@@ -66,22 +67,23 @@ export function createReadWorkLog(deps: {
     const run = deps.runs.findById(runId);
     if (run === undefined || run.workItemId !== workItemId) return NOT_FOUND;
     const source = await deps.logs.read(runId);
-    const calls = readCalls(deps, runId);
-    const entries = buildWorkLog(source.lines).map(
-      (entry): PublishedWorkLogEntry => {
-        if (entry.kind !== "launch") return entry;
-        const { launchKey, ...launch } = entry;
-        const launchCalls =
-          launchKey === null ? undefined : calls.get(launchKey);
-        return {
-          ...launch,
-          calls:
-            launchCalls === undefined
-              ? null
-              : summarizeLaunchCalls(launchCalls),
-        };
-      },
-    );
+    const built = buildWorkLog(source.lines);
+    // 鍵を持つ起動がなければ、記録を読まない。
+    const calls = built.some(
+      (entry) => entry.kind === "launch" && entry.launchKey !== null,
+    )
+      ? readCalls(deps, runId)
+      : new Map<string, never>();
+    const entries = built.map((entry): PublishedWorkLogEntry => {
+      if (entry.kind !== "launch") return entry;
+      const { launchKey, ...launch } = entry;
+      const launchCalls = launchKey === null ? undefined : calls.get(launchKey);
+      return {
+        ...launch,
+        calls:
+          launchCalls === undefined ? null : summarizeLaunchCalls(launchCalls),
+      };
+    });
     return { ok: true, value: { entries, headCut: source.headCut } };
   };
 }
