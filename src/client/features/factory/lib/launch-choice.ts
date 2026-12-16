@@ -197,15 +197,14 @@ export const BASE_NOTE =
 /**
  * 選んだ値を、設定への変更にする。
  *
- * 基本のモデルを「指定しない」に戻すときは、選んでいる上書きも、同じ変更で空にする。上書きだけが残る設定を、サーバーが断るため。
+ * 基本のモデルを「指定しない」に戻すときは、上書きも、同じ変更で空にする。上書きだけが残る設定を、サーバーが断るため。
+ * 画面が今どう見せているかによらず、4つとも空にする。
  *
- * @param choices 今の6つの設定。
  * @param key 選択欄が保存する設定。
  * @param raw 選択欄が返した文字。
  * @returns 変える設定だけ。モデルや effort の選択肢にない文字なら undefined。
  */
 export function choiceChanges(
-  choices: LaunchChoices,
   key: LaunchChoiceKey,
   raw: string,
 ): Partial<LaunchChoices> | undefined {
@@ -217,9 +216,7 @@ export function choiceChanges(
   if (model === undefined) return undefined;
   const changes: Partial<LaunchChoices> = { [key]: model };
   if (key === MODEL_KEYS[0] && model === null) {
-    for (const override of MODEL_KEYS.slice(1)) {
-      if (choices[override] !== null) changes[override] = null;
-    }
+    for (const override of MODEL_KEYS.slice(1)) changes[override] = null;
   }
   return changes;
 }

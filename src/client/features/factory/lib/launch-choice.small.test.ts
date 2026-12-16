@@ -211,78 +211,57 @@ describe("BASE_NOTE", () => {
 
 describe("choiceChanges", () => {
   test("changes only the chosen setting", () => {
-    expect(choiceChanges(NOTHING, "agentModel", "opus")).toEqual({
+    expect(choiceChanges("agentModel", "opus")).toEqual({
       agentModel: "opus",
     });
   });
 
   test("sends null for the unset word", () => {
-    expect(
-      choiceChanges(
-        { ...NOTHING, agentEffort: "high" },
-        "agentEffort",
-        "unset",
-      ),
-    ).toEqual({ agentEffort: null });
+    expect(choiceChanges("agentEffort", "unset")).toEqual({
+      agentEffort: null,
+    });
   });
 
   test("changes the effort alone", () => {
-    expect(choiceChanges(NOTHING, "agentEffort", "max")).toEqual({
+    expect(choiceChanges("agentEffort", "max")).toEqual({
       agentEffort: "max",
     });
   });
 
   test("changes an override alone", () => {
-    expect(
-      choiceChanges({ ...NOTHING, agentModel: "opus" }, "textModel", "haiku"),
-    ).toEqual({ textModel: "haiku" });
+    expect(choiceChanges("textModel", "haiku")).toEqual({
+      textModel: "haiku",
+    });
   });
 
-  test("clears the overrides that are set in the same request as the base model", () => {
-    const choices: LaunchChoices = {
-      ...NOTHING,
-      agentModel: "opus",
-      reviewModel: "sonnet",
-      textModel: "haiku",
-    };
-
-    expect(choiceChanges(choices, "agentModel", "unset")).toEqual({
+  test("sends null for every override together with the unset base model", () => {
+    expect(choiceChanges("agentModel", "unset")).toEqual({
       agentModel: null,
+      planModel: null,
       reviewModel: null,
       textModel: null,
+      readinessModel: null,
     });
   });
 
-  test("keeps the effort when the base model is unset", () => {
-    const choices: LaunchChoices = {
-      ...NOTHING,
-      agentModel: "opus",
-      agentEffort: "high",
-    };
-
-    expect(choiceChanges(choices, "agentModel", "unset")).toEqual({
-      agentModel: null,
-    });
+  test("leaves the effort out when the base model is unset", () => {
+    expect(choiceChanges("agentModel", "unset")).not.toHaveProperty(
+      "agentEffort",
+    );
   });
 
   test("changes the base alone when it is moved to another model", () => {
-    const choices: LaunchChoices = {
-      ...NOTHING,
-      agentModel: "opus",
-      reviewModel: "sonnet",
-    };
-
-    expect(choiceChanges(choices, "agentModel", "haiku")).toEqual({
+    expect(choiceChanges("agentModel", "haiku")).toEqual({
       agentModel: "haiku",
     });
   });
 
   test("is undefined for a word that is not a model", () => {
-    expect(choiceChanges(NOTHING, "agentModel", "high")).toBeUndefined();
+    expect(choiceChanges("agentModel", "high")).toBeUndefined();
   });
 
   test("is undefined for a word that is not an effort", () => {
-    expect(choiceChanges(NOTHING, "agentEffort", "opus")).toBeUndefined();
+    expect(choiceChanges("agentEffort", "opus")).toBeUndefined();
   });
 });
 

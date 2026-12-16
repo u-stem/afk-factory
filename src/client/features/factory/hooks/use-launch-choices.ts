@@ -54,7 +54,7 @@ export function useLaunchChoices(current: LaunchChoices): LaunchChoicesState {
   }, [current]);
 
   const choose = async (key: keyof LaunchChoices, raw: string) => {
-    const changes = choiceChanges(choices, key, raw);
+    const changes = choiceChanges(key, raw);
     if (changes === undefined) return;
     lastRequest.current += 1;
     const request = lastRequest.current;
