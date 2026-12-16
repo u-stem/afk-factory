@@ -409,9 +409,11 @@ const GH_REVIEWS_TIMEOUT_MS = 60_000;
 const GH_REVIEWS_PAGE_CAP = 10;
 const GH_REVIEWS_MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 
-// npm のレジストリへの1回の問い合わせを待つ時間。見張りの中の push の前で動く。
-// 同時に数件ずつ問い合わせるので、全部が時間切れでも、PR を作るまでの待ちは数十秒に収まる。確かめられなかったときは、記録にそう書き、実行は止めない。
+// npm のレジストリへの1回の問い合わせを待つ時間。本文を読み終えるまでを含む。
 const NPM_REGISTRY_TIMEOUT_MS = 10_000;
+// 足した依存の確かめ全体の期限。見張りの中の push の前で動くので、PR を作るまでの待ちは、最長でこの時間である。
+// 期限までに終わらなかった問い合わせは、記録に「時間切れ」と書き、実行は止めない。
+const DEPENDENCY_CHECK_DEADLINE_MS = 30_000;
 
 // GitHub への返信を投稿する間隔。実行が終わった直後にも流す(`runSettled`)。
 const REPLY_POST_INTERVAL_MS = 60 * 1000;
@@ -764,6 +766,7 @@ const runWorkItem = createRunWorkItem({
   leaks: leakScanner,
   // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。
   packageRegistry: createNpmRegistry({ timeoutMs: NPM_REGISTRY_TIMEOUT_MS }),
+  dependencyDeadline: () => AbortSignal.timeout(DEPENDENCY_CHECK_DEADLINE_MS),
   checkPushTarget,
   // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。
   issues: issueIntakeStore,

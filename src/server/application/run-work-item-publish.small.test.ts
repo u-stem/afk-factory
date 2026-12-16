@@ -5,6 +5,7 @@ import type { IssueLocation } from "@/server/application/ports/issue-intake-stor
 import type { LeakScanInput } from "@/server/application/ports/leak-scanner";
 import type { PrText } from "@/server/application/ports/pr-text";
 import type { RunChanges } from "@/server/application/ports/run-repository";
+import { createRunControl, RunStopped } from "@/server/application/run-control";
 import { RunPaused } from "@/server/application/run-work-item-context";
 import {
   BASE,
@@ -96,7 +97,13 @@ type Options = {
   /** true なら、人が、検証したコミットの CI のファイルの push を承認した後の、再開した実行。 */
   readonly pushApproved?: true;
   /** npm のレジストリの答え。省くと、どの名前も「ない」と答える。 */
-  readonly registry?: (name: string, range: string) => Promise<PackageLookup>;
+  readonly registry?: (
+    name: string,
+    range: string,
+    signal: AbortSignal,
+  ) => Promise<PackageLookup>;
+  /** 足した依存の確かめ全体の期限の合図。省くと、出ない。 */
+  readonly deadline?: AbortSignal;
 };
 
 // 準備を終えた実行を、検証を通った後の PR の段階から流し、読んだものと書いたものを記録する。
@@ -114,7 +121,9 @@ function setUp(options: Options = {}) {
   const written: (readonly TreeChange[])[] = [];
   const lookups: string[] = [];
   const prePrReviews = createFakePrePrReviews();
+  const control = createRunControl();
   const base = fakeContext(NOW, {
+    stop: control.begin("run-1"),
     base: options.base ?? BASE,
     usage: {
       ...fakeContext(NOW).usage,
@@ -201,13 +210,17 @@ function setUp(options: Options = {}) {
         scanText: async () => ({ kind: "clean" }),
       },
       packageRegistry: {
-        lookup: async (name, range) => {
+        lookup: async (name, range, signal) => {
           lookups.push(`${name}@${range}`);
           return (
-            options.registry?.(name, range) ?? { kind: "missing" as const }
+            options.registry?.(name, range, signal) ?? {
+              kind: "missing" as const,
+            }
           );
         },
       },
+      dependencyDeadline: () =>
+        options.deadline ?? new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
       pullRequests: {
         push: async () => {
@@ -309,6 +322,9 @@ function setUp(options: Options = {}) {
     });
   return {
     run,
+    halt: () => {
+      control.stop("run-1");
+    },
     diffFrom,
     countReads,
     order,
@@ -1552,6 +1568,56 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).not.toContain("足した依存に要確認");
+  });
+
+  test("reports the lookups that were not done by the deadline as a timeout", async () => {
+    const deadline = new AbortController();
+    deadline.abort();
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      deadline: deadline.signal,
+    });
+
+    await world.run();
+
+    expect(world.created[0]?.body).toContain(
+      "- `foo`: 確かめられなかった（時間切れ）",
+    );
+  });
+
+  test("stops the run when it is stopped during the lookups", async () => {
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      registry: (_name, _range, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve({ kind: "unknown", reason: "network" });
+          });
+          world.halt();
+        }),
+    });
+
+    expect(await thrown(world.run())).toBeInstanceOf(RunStopped);
+  });
+
+  test("does not push when it is stopped during the lookups", async () => {
+    const world = setUp({
+      counts: { [START]: [ADDED_MANIFEST] },
+      blobs: { [MANIFEST_OID]: manifest({ foo: "^1.0.0" }) },
+      registry: (_name, _range, signal) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve({ kind: "unknown", reason: "network" });
+          });
+          world.halt();
+        }),
+    });
+
+    await thrown(world.run());
+
+    expect(world.order).not.toContain("push");
   });
 
   test("still creates the pull request when the registry cannot be reached", async () => {

@@ -656,6 +656,7 @@ function setUp(options: Options = {}) {
       },
     },
     packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },
     products: {

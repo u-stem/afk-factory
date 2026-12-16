@@ -25,6 +25,9 @@ function manifest(deps: Record<string, string>): string {
 
 type Blobs = Record<string, BlobRead>;
 
+// 終わらない合図。
+const NEVER = new AbortController().signal;
+
 // ファイルごとに、前と後の blob の ID を決め、中身を表に足す。
 function diffOf(
   files: readonly {
@@ -61,8 +64,11 @@ function text(value: string): BlobRead {
 
 function setUp(
   blobs: Blobs,
-  lookup: (name: string, range: string) => Promise<PackageLookup> = () =>
-    Promise.resolve(FOUND),
+  lookup: (
+    name: string,
+    range: string,
+    signal: AbortSignal,
+  ) => Promise<PackageLookup> = () => Promise.resolve(FOUND),
 ) {
   const reads: { oid: string; maxBytes: number }[] = [];
   const lookups: { name: string; range: string }[] = [];
@@ -77,9 +83,9 @@ function setUp(
       },
     },
     registry: {
-      lookup: (name: string, range: string) => {
+      lookup: (name: string, range: string, signal: AbortSignal) => {
         lookups.push({ name, range });
-        return lookup(name, range);
+        return lookup(name, range, signal);
       },
     },
     logError: (message: string) => {
@@ -91,11 +97,22 @@ function setUp(
 
 async function run(
   files: Parameters<typeof diffOf>[0],
-  lookup?: (name: string, range: string) => Promise<PackageLookup>,
+  lookup?: (
+    name: string,
+    range: string,
+    signal: AbortSignal,
+  ) => Promise<PackageLookup>,
+  signal: AbortSignal = new AbortController().signal,
 ) {
   const { diff, blobs } = diffOf(files);
   const setup = setUp(blobs, lookup);
-  const result = await checkAddedDependencies(setup.deps, "acme/api", diff, []);
+  const result = await checkAddedDependencies(
+    setup.deps,
+    "acme/api",
+    diff,
+    [],
+    signal,
+  );
   return { result, ...setup };
 }
 
@@ -352,7 +369,13 @@ describe("checkAddedDependencies", () => {
     ]);
     const { deps, logged } = setUp({});
 
-    const result = await checkAddedDependencies(deps, "acme/api", diff, []);
+    const result = await checkAddedDependencies(
+      deps,
+      "acme/api",
+      diff,
+      [],
+      NEVER,
+    );
 
     expect([result.unread, logged]).toEqual([
       ["package.json"],
@@ -455,6 +478,109 @@ describe("checkAddedDependencies", () => {
     expect(peak).toBe(LOOKUP_CONCURRENCY);
   });
 
+  describe("the deadline", () => {
+    // 合図が出るまで答えない偽のレジストリ。合図が出たら、時間切れで答える。
+    const waitsForSignal = (
+      _name: string,
+      _range: string,
+      signal: AbortSignal,
+    ) =>
+      new Promise<PackageLookup>((resolve) => {
+        signal.addEventListener("abort", () => {
+          resolve({ kind: "unknown", reason: "timeout" });
+        });
+      });
+
+    test("passes the signal to every lookup", async () => {
+      const controller = new AbortController();
+      const seen: AbortSignal[] = [];
+
+      await run(
+        [{ path: "package.json", after: text(manifest({ a: "1", b: "1" })) }],
+        async (_name, _range, signal) => {
+          seen.push(signal);
+          return FOUND;
+        },
+        controller.signal,
+      );
+
+      expect(seen).toEqual([controller.signal, controller.signal]);
+    });
+
+    test("turns the lookups that did not finish by the deadline into a timeout", async () => {
+      const controller = new AbortController();
+      const pending = run(
+        [{ path: "package.json", after: text(manifest({ a: "1", b: "1" })) }],
+        waitsForSignal,
+        controller.signal,
+      );
+      await Bun.sleep(5);
+
+      controller.abort();
+
+      expect(
+        (await pending).result.entries.map((entry) => entry.outcome),
+      ).toEqual([
+        { kind: "unknown", reason: "timeout" },
+        { kind: "unknown", reason: "timeout" },
+      ]);
+    });
+
+    test("does not start the lookups that are left after the deadline", async () => {
+      const controller = new AbortController();
+      const deps = Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [`pkg-${i}`, "1"]),
+      );
+      const pending = run(
+        [{ path: "package.json", after: text(manifest(deps)) }],
+        waitsForSignal,
+        controller.signal,
+      );
+      await Bun.sleep(5);
+
+      controller.abort();
+      const { lookups } = await pending;
+
+      expect(lookups).toHaveLength(LOOKUP_CONCURRENCY);
+    });
+
+    test("reports the lookups it did not start as a timeout", async () => {
+      const controller = new AbortController();
+      const deps = Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [`pkg-${i}`, "1"]),
+      );
+      const pending = run(
+        [{ path: "package.json", after: text(manifest(deps)) }],
+        waitsForSignal,
+        controller.signal,
+      );
+      await Bun.sleep(5);
+
+      controller.abort();
+
+      expect(
+        (await pending).result.entries.every(
+          (entry) =>
+            entry.outcome.kind === "unknown" &&
+            entry.outcome.reason === "timeout",
+        ),
+      ).toBe(true);
+    });
+
+    test("does not look anything up when the signal is already aborted", async () => {
+      const controller = new AbortController();
+      controller.abort();
+
+      const { lookups } = await run(
+        [{ path: "package.json", after: text(manifest({ a: "1" })) }],
+        undefined,
+        controller.signal,
+      );
+
+      expect(lookups).toEqual([]);
+    });
+  });
+
   test("keeps the results in the order of the dependencies", async () => {
     const { result } = await run(
       [
@@ -511,10 +637,13 @@ describe("checkAddedDependencies without a diff", () => {
   test("reports the changed package.json files as unread", async () => {
     const { deps } = setUp({});
 
-    const result = await checkAddedDependencies(deps, "acme/api", undefined, [
-      change("package.json"),
-      change("src/a.ts"),
-    ]);
+    const result = await checkAddedDependencies(
+      deps,
+      "acme/api",
+      undefined,
+      [change("package.json"), change("src/a.ts")],
+      NEVER,
+    );
 
     expect(result).toEqual({ entries: [], unread: ["package.json"] });
   });
@@ -523,8 +652,9 @@ describe("checkAddedDependencies without a diff", () => {
 describe("checkAddedDependencies without a diff, by file", () => {
   async function unreadOf(changes: readonly TreeChange[]) {
     const { deps } = setUp({});
-    return (await checkAddedDependencies(deps, "acme/api", undefined, changes))
-      .unread;
+    return (
+      await checkAddedDependencies(deps, "acme/api", undefined, changes, NEVER)
+    ).unread;
   }
 
   test("lists a package.json that was added or changed", async () => {

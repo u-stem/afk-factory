@@ -892,19 +892,26 @@ function gateReviewLines(context: RunContext): string[] {
  * 記録の他の印と同じ範囲(`RunContext.configSha` から検証した HEAD まで)の差分を読む。
  * 差分を読めなかったときは、変わった `package.json` を、確かめられなかったものとして返す。
  * 確かめられなかったことは、実行を失敗にも、一時停止にもしない(`checkAddedDependencies`)。
+ * 確かめ全体には期限があり、実行を止める合図(一時停止と中止)でも打ち切る。止める合図が出ていれば、確かめた後に `RunStopped` を投げる。
  *
  * @param context 検証を通った実行。
  * @param counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。
  * @returns 足した依存の確かめの結果。
+ * @throws 実行を止める合図が出ていれば `RunStopped`。
  */
-export function readAddedDependencies(
+export async function readAddedDependencies(
   context: RunContext,
   counted: readonly TreeDiffEntry[] | undefined,
   changes: readonly TreeChange[],
 ): Promise<DependencyCheck> {
   const { deps, run } = context;
-  return checkAddedDependencies(
+  // 確かめ全体の期限と、実行を止める合図の、早いほうで打ち切る。
+  const signal = AbortSignal.any([
+    context.stop.signal,
+    deps.dependencyDeadline(),
+  ]);
+  const result = await checkAddedDependencies(
     {
       git: deps.git,
       registry: deps.packageRegistry,
@@ -913,7 +920,11 @@ export function readAddedDependencies(
     run.repository,
     counted,
     changes,
+    signal,
   );
+  // 止める合図で打ち切ったときは、問い合わせの結果を使わず、ここで流れを抜ける。
+  context.stop.check();
+  return result;
 }
 
 // 印に当たるパスと参照の並び。コードとして書き、上限を超えた分は、数だけを書く。

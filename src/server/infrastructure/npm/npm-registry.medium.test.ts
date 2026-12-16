@@ -11,6 +11,9 @@ import {
 // 偽のレジストリは、手元のポートで受ける。実物のレジストリには出ない。
 const TIMEOUT_MS = 5_000;
 
+// 終わらない合図。
+const NEVER = new AbortController().signal;
+
 const servers: ReturnType<typeof Bun.serve>[] = [];
 
 afterEach(async () => {
@@ -53,13 +56,18 @@ function lookup(
   baseUrl: string,
   name = "foo",
   range = "^1.0.0",
-  options: { timeoutMs?: number; maxBytes?: number } = {},
+  options: {
+    timeoutMs?: number;
+    maxBytes?: number;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<PackageLookup> {
+  const { signal = NEVER, ...registryOptions } = options;
   return createNpmRegistry({
     baseUrl,
     timeoutMs: TIMEOUT_MS,
-    ...options,
-  }).lookup(name, range);
+    ...registryOptions,
+  }).lookup(name, range, signal);
 }
 
 describe("createNpmRegistry", () => {
@@ -417,6 +425,27 @@ describe("createNpmRegistry", () => {
     });
   });
 
+  test("stops at the signal of the caller before its own timeout", async () => {
+    const url = serve(async () => {
+      await Bun.sleep(300);
+      return packument();
+    });
+
+    expect(
+      await lookup(url, "foo", "^1", { signal: AbortSignal.timeout(50) }),
+    ).toEqual({ kind: "unknown", reason: "timeout" });
+  });
+
+  test("reports a signal that is aborted for another reason as a network failure", async () => {
+    const url = serve(() => packument());
+    const controller = new AbortController();
+    controller.abort();
+
+    expect(
+      await lookup(url, "foo", "^1", { signal: controller.signal }),
+    ).toEqual({ kind: "unknown", reason: "network" });
+  });
+
   test("reports a slow body as a timeout", async () => {
     const url = serve(
       () =>
@@ -537,7 +566,7 @@ describe("createNpmRegistry with a transport", () => {
     await withTransport((input) => {
       seen.push(input);
       return Promise.resolve(new Response(null, { status: 404 }));
-    }).lookup("left-pad", "^1");
+    }).lookup("left-pad", "^1", NEVER);
 
     expect(seen).toEqual([`${NPM_REGISTRY_URL}/left-pad`]);
   });
@@ -547,7 +576,9 @@ describe("createNpmRegistry with a transport", () => {
       Promise.resolve(new Response(null, { status: 404 })),
     );
 
-    expect(await registry.lookup("foo", "^1")).toEqual({ kind: "missing" });
+    expect(await registry.lookup("foo", "^1", NEVER)).toEqual({
+      kind: "missing",
+    });
   });
 
   test("reports an unexpected status whose answer has no body", async () => {
@@ -555,7 +586,7 @@ describe("createNpmRegistry with a transport", () => {
       Promise.resolve(new Response(null, { status: 502 })),
     );
 
-    expect(await registry.lookup("foo", "^1")).toEqual({
+    expect(await registry.lookup("foo", "^1", NEVER)).toEqual({
       kind: "unknown",
       reason: "status",
     });
@@ -566,7 +597,7 @@ describe("createNpmRegistry with a transport", () => {
       Promise.resolve(new Response(null, { status: 200 })),
     );
 
-    expect(await registry.lookup("foo", "^1")).toEqual({
+    expect(await registry.lookup("foo", "^1", NEVER)).toEqual({
       kind: "unknown",
       reason: "unreadable",
     });
@@ -575,7 +606,7 @@ describe("createNpmRegistry with a transport", () => {
   test("reports a transport that throws as a network failure", async () => {
     const registry = withTransport(() => Promise.reject(new Error("down")));
 
-    expect(await registry.lookup("foo", "^1")).toEqual({
+    expect(await registry.lookup("foo", "^1", NEVER)).toEqual({
       kind: "unknown",
       reason: "network",
     });

@@ -888,6 +888,7 @@ function setUp(options: Options = {}) {
     packageRegistry: {
       lookup: async () => ({ kind: "missing" as const }),
     },
+    dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () =>
       options.pushTarget ?? { kind: "clear" as const },
     extensions: {

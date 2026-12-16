@@ -15,7 +15,12 @@ export type PackageRegistry = {
    *
    * @param name レジストリのパッケージ名。`isRegistryPackageName` を通したもの。
    * @param range 宣言した範囲か、dist-tag の名前。範囲に合う、いちばん新しい版を探す。
+   * @param signal 打ち切る合図。確かめ全体の期限と、実行を止める合図を束ねたもの。合図が出たら、問い合わせをやめて `unknown` を返す。
    * @returns 調べた結果。
    */
-  lookup(name: string, range: string): Promise<PackageLookup>;
+  lookup(
+    name: string,
+    range: string,
+    signal: AbortSignal,
+  ): Promise<PackageLookup>;
 };

@@ -202,6 +202,8 @@ function failureOf(error: unknown): PackageLookupFailure {
  * 見出しは、`accept` と `user-agent` だけを送る。資格情報は送らず、リポジトリの `.npmrc` も読まない。
  * 404 は `missing`、200 の本文を読めたら `found`、それ以外はすべて `unknown` にする。投げない。
  *
+ * 1回の問い合わせは、`timeoutMs` と、呼ぶ側が渡す合図の、早いほうで打ち切る。
+ *
  * @param options 待つ時間の上限など。
  * @returns レジストリを引く関数。
  */
@@ -211,7 +213,7 @@ export function createNpmRegistry(options: Options): PackageRegistry {
   const transport: RegistryTransport =
     options.transport ?? ((input, init) => fetch(input, init));
   return {
-    async lookup(name, range) {
+    async lookup(name, range, signal) {
       // URL に載せる前に、名前の形を、この層でも確かめる。呼ぶ側の確かめに頼らない。
       if (!isRegistryPackageName(name)) {
         return { kind: "unknown", reason: "invalid_name" };
@@ -222,7 +224,10 @@ export function createNpmRegistry(options: Options): PackageRegistry {
           {
             headers: { accept: "application/json", "user-agent": USER_AGENT },
             redirect: "error",
-            signal: AbortSignal.timeout(options.timeoutMs),
+            signal: AbortSignal.any([
+              signal,
+              AbortSignal.timeout(options.timeoutMs),
+            ]),
           },
         );
         if (response.status === 404) {

@@ -67,6 +67,7 @@ type FileResult =
  * @param repository GitHub の `owner/name`。
  * @param diff PR ぜんたいの木の差分。読めなかったときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。差分を読めなかったときに、確かめられなかったファイルを挙げるために使う。
+ * @param signal レジストリへの問い合わせを打ち切る合図。確かめ全体の期限と、実行を止める合図を束ねたもの。合図が出た後の問い合わせは、始めず、時間切れとして返す。
  * @returns 足した依存の結果と、確かめられなかったファイルのパス。
  */
 export async function checkAddedDependencies(
@@ -74,10 +75,11 @@ export async function checkAddedDependencies(
   repository: string,
   diff: readonly TreeDiffEntry[] | undefined,
   changes: readonly TreeChange[],
+  signal: AbortSignal,
 ): Promise<DependencyCheck> {
   return diff === undefined
     ? unreadWithoutDiff(changes)
-    : check(deps, repository, diff);
+    : check(deps, repository, diff, signal);
 }
 
 /**
@@ -107,6 +109,7 @@ async function check(
   deps: Deps,
   repository: string,
   diff: readonly TreeDiffEntry[],
+  signal: AbortSignal,
 ): Promise<DependencyCheck> {
   const candidates: Candidate[] = diff.flatMap((entry) =>
     entry.newOid !== null &&
@@ -137,7 +140,7 @@ async function check(
   unread.push(
     ...candidates.slice(MAX_DEPENDENCY_FILES).map(({ entry }) => entry.path),
   );
-  return { entries: await lookUp(deps, [...found.values()]), unread };
+  return { entries: await lookUp(deps, [...found.values()], signal), unread };
 }
 
 // 1つの `package.json` で足した依存を読む。git が読めなければ、本物の誤りとして、ログに残す。
@@ -193,13 +196,14 @@ type Found = { readonly added: AddedPackage; readonly paths: string[] };
 async function lookUp(
   deps: Deps,
   found: readonly Found[],
+  signal: AbortSignal,
 ): Promise<readonly DependencyEntry[]> {
   // キーの名前も、実在の名前も、npm の名前の決まりに合うものだけを引く。
   const valid = ({ added }: Found) =>
     isRegistryPackageName(added.name) && isRegistryPackageName(added.target);
   const toLook = found.filter(valid).slice(0, MAX_LOOKED_UP_PACKAGES);
   const results = await mapLimited(toLook, LOOKUP_CONCURRENCY, (item) =>
-    lookUpOne(deps, item.added),
+    lookUpOne(deps, item.added, signal),
   );
   const looked = new Map(toLook.map((item, index) => [item, results[index]]));
   return found.map((item) => ({
@@ -215,9 +219,12 @@ async function lookUp(
 async function lookUpOne(
   deps: Deps,
   added: AddedPackage,
+  signal: AbortSignal,
 ): Promise<DependencyOutcome> {
+  // 期限を過ぎた後は、残りの問い合わせを始めない。
+  if (signal.aborted) return { kind: "unknown", reason: "timeout" };
   try {
-    return await deps.registry.lookup(added.target, added.range);
+    return await deps.registry.lookup(added.target, added.range, signal);
   } catch (error) {
     deps.logError(
       `Failed to look up ${added.target} on the npm registry:`,

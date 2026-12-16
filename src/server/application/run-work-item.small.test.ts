@@ -857,6 +857,7 @@ function setUp(options: Options = {}) {
       },
     },
     packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async (target) => {
       gateTargets.push(target);
       stopAt("checkPushTarget");
