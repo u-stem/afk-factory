@@ -33,6 +33,7 @@ import {
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import type { LaunchPurpose } from "@/server/domain/launch-purpose";
 import {
   REQUIREMENTS_LIMITS,
   type RunRequirements,
@@ -187,6 +188,7 @@ function setUp(document: GateDocument, options: Options = {}) {
     options.roleRow === undefined ? [] : [options.roleRow],
   );
   const calls: string[] = [];
+  const purposes: LaunchPurpose[] = [];
   const opened: {
     role: SecondarySessionRole;
     options: SecondarySessionOptions | undefined;
@@ -200,7 +202,8 @@ function setUp(document: GateDocument, options: Options = {}) {
     work: () => {
       throw new Error("the document must not call work");
     },
-    read: async (prompt, _purpose, readableFiles) => {
+    read: async (prompt, purpose, readableFiles) => {
+      purposes.push(purpose);
       calls.push(readableFiles === undefined ? "read" : "read with files");
       prompts.push(prompt);
       opened.at(-1)?.options?.onReadAudit?.(
@@ -217,7 +220,8 @@ function setUp(document: GateDocument, options: Options = {}) {
       if (options.readThrows !== undefined) throw options.readThrows;
       return COMPLETED;
     },
-    answer: async (prompt, schema) => {
+    answer: async (prompt, schema, purpose) => {
+      purposes.push(purpose);
       calls.push("answer");
       prompts.push(prompt);
       schemas.push(schema);
@@ -352,6 +356,7 @@ function setUp(document: GateDocument, options: Options = {}) {
     rows: () => (document === "design" ? designs.rows() : requirements.rows()),
     sessions,
     calls,
+    purposes,
     opened,
     prompts,
     schemas,
@@ -399,6 +404,14 @@ describe.each(GATE_DOCUMENT_NAMES)(
       await world.run();
 
       expect(world.calls).toEqual(["read", "answer"]);
+    });
+
+    test("launches the read and the document under the plan purpose", async () => {
+      const world = run();
+
+      await world.run();
+
+      expect(world.purposes).toEqual(["plan", "plan"]);
     });
 
     test("gives the agent the schema of the document", async () => {

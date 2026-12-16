@@ -24,6 +24,7 @@ import {
 import { reviewBeforePullRequest } from "@/server/application/run-work-item-pre-review";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
+import type { LaunchPurpose } from "@/server/domain/launch-purpose";
 import {
   PRE_PR_REVIEW_LIMITS,
   type PrePrReview,
@@ -114,6 +115,7 @@ function setUp(options: Options = {}) {
     options.roleRow === undefined ? [] : [options.roleRow],
   );
   const calls: string[] = [];
+  const purposes: LaunchPurpose[] = [];
   const opened: {
     role: SecondarySessionRole;
     options: SecondarySessionOptions | undefined;
@@ -143,7 +145,8 @@ function setUp(options: Options = {}) {
     work: () => {
       throw new Error("the pre-PR review must not call work");
     },
-    read: async (prompt, _purpose, readableFiles) => {
+    read: async (prompt, purpose, readableFiles) => {
+      purposes.push(purpose);
       calls.push("read");
       prompts.push(prompt);
       readable.push(readableFiles);
@@ -162,7 +165,8 @@ function setUp(options: Options = {}) {
       checkCap();
       return COMPLETED;
     },
-    answer: async (prompt) => {
+    answer: async (prompt, _schema, purpose) => {
+      purposes.push(purpose);
       calls.push("answer");
       prompts.push(prompt);
       const planned = options.answers?.[ask] ?? { structured: { ok: true } };
@@ -275,6 +279,7 @@ function setUp(options: Options = {}) {
     reviews,
     sessions,
     calls,
+    purposes,
     opened,
     prompts,
     readable,
@@ -570,6 +575,14 @@ describe("reviewBeforePullRequest", () => {
       await world.run();
 
       expect(world.opened.map((one) => one.role)).toEqual(["pre_review"]);
+    });
+
+    test("launches the read and the report under the review purpose", async () => {
+      const world = setUp();
+
+      await world.run();
+
+      expect(world.purposes).toEqual(["review", "review"]);
     });
 
     test("opens the session fresh, so that it never continues an earlier review", async () => {

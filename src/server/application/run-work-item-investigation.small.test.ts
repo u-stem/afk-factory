@@ -33,7 +33,10 @@ import type {
   MergedExtensions,
   StageExtensions,
 } from "@/server/domain/extension";
-import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
+import {
+  DEFAULT_FACTORY_SETTINGS,
+  type FactorySettings,
+} from "@/server/domain/factory-settings";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { WorkItem } from "@/server/domain/work-item";
 import { INVESTIGATION_REPORT_FORMAT } from "@/server/infrastructure/investigation-report";
@@ -225,6 +228,8 @@ type Options = {
   repositoryInstructions?: StageExtensions["instructions"];
   /** いまある改善の案の番号。省くと、なし。 */
   proposalNumbers?: ReadonlySet<number>;
+  /** ファクトリーの設定。省くと、`DEFAULT_FACTORY_SETTINGS`。 */
+  settings?: FactorySettings;
 };
 
 function setUp(options: Options = {}) {
@@ -315,7 +320,7 @@ function setUp(options: Options = {}) {
         return true;
       },
     },
-    settings: { get: () => DEFAULT_FACTORY_SETTINGS },
+    settings: { get: () => options.settings ?? DEFAULT_FACTORY_SETTINGS },
     git: {
       sync: async () => ({ ok: true, defaultBranch: "trunk", sha: SHA }),
       branchTaken: async () => false,
@@ -1283,6 +1288,45 @@ describe("an investigation", () => {
           changes.phase === undefined ? [] : [changes.phase],
         ),
       ).toEqual([...declaredPhases("investigation")]);
+    });
+  });
+
+  describe("the model of each launch", () => {
+    const OVERRIDDEN: FactorySettings = {
+      ...DEFAULT_FACTORY_SETTINGS,
+      agentModel: "opus",
+      planModel: "haiku",
+      reviewModel: "sonnet",
+      textModel: "fable",
+    };
+
+    test("runs the investigation and the report on the base model", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed(ANSWER)],
+        settings: OVERRIDDEN,
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "opus",
+        "opus",
+      ]);
+    });
+
+    test("runs the second ask for the report on the base model too", async () => {
+      const world = setUp({
+        outcomes: [completed(null), completed({ nope: 1 }), completed(ANSWER)],
+        settings: OVERRIDDEN,
+      });
+
+      await world.start();
+
+      expect(world.requests.map((request) => request.model)).toEqual([
+        "opus",
+        "opus",
+        "opus",
+      ]);
     });
   });
 

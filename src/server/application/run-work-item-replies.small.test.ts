@@ -13,6 +13,7 @@ import {
   type ChangeRequestEntry,
   FALLBACK_FIX_REPLY_BODY,
 } from "@/server/domain/change-request";
+import type { LaunchPurpose } from "@/server/domain/launch-purpose";
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
 
@@ -61,6 +62,7 @@ type Asked = { prompt: string; jsonSchema: string };
 // `answers` は、頼むたびに返す結果。`parsed` は、結果の中身を読んだ答え(読めなければ undefined)。
 function setUp(options: { answers: readonly unknown[] }) {
   const asked: Asked[] = [];
+  const purposes: LaunchPurpose[] = [];
   const recorded: { replies: readonly EntryReply[]; at: Date }[] = [];
   const parsedWith: [unknown, number][] = [];
   let next = 0;
@@ -72,8 +74,9 @@ function setUp(options: { answers: readonly unknown[] }) {
       read: async (): Promise<never> => {
         throw new Error("the reply call does not read");
       },
-      answer: async (prompt, jsonSchema) => {
+      answer: async (prompt, jsonSchema, purpose) => {
         asked.push({ prompt, jsonSchema });
+        purposes.push(purpose);
         const value = options.answers[next];
         next += 1;
         return completed(value);
@@ -102,7 +105,7 @@ function setUp(options: { answers: readonly unknown[] }) {
       },
     },
   });
-  return { context, asked, recorded, parsedWith };
+  return { context, asked, purposes, recorded, parsedWith };
 }
 
 describe("recordEntryReplies", () => {
@@ -112,6 +115,27 @@ describe("recordEntryReplies", () => {
     await recordEntryReplies(world.context, TWO, true);
 
     expect(world.asked.map((call) => call.jsonSchema)).toEqual(["SCHEMA"]);
+  });
+
+  test("asks for the replies under the text purpose", async () => {
+    const world = setUp({ answers: ["valid"] });
+
+    await recordEntryReplies(world.context, TWO, true);
+
+    expect(world.purposes).toEqual(["text"]);
+  });
+
+  test("asks for the body alone under the text purpose", async () => {
+    const replied = requestOf([
+      entry("entry-1", { kind: "fix", body: "Done.", repliedAt: NOW }),
+    ]);
+    const world = setUp({ answers: ["valid-with-body"] });
+
+    await recordEntryReplies(world.context, replied, true, {
+      current: "Old body",
+    });
+
+    expect(world.purposes).toEqual(["text"]);
   });
 
   test("asks for as many replies as there are entries", async () => {
