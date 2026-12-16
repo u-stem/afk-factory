@@ -1861,6 +1861,14 @@ describe("pullRequestStateBatchAnswer", () => {
     });
   });
 
+  test("answers the review decision that is not there as null like GraphQL", () => {
+    const answer = pullRequestStateBatchAnswer(call({ n0: "7" }), {});
+
+    expect(JSON.parse(answer.stdout)).toMatchObject({
+      data: { repository: { p0: { reviewDecision: null } } },
+    });
+  });
+
   test("answers a number that nothing is saved for as an open pull request", () => {
     const answer = pullRequestStateBatchAnswer(call({ n0: "7" }), {});
 

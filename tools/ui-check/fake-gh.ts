@@ -500,17 +500,28 @@ export function stateJson(saved: string | undefined): string {
 }
 
 /**
- * PR の状態を、番号を並べてまとめて読む問い合わせか。`gh-pull-request-states.ts` の問い合わせだけが、`autoMergeRequest { enabledAt }` で引く。
+ * PR の状態を、番号を並べてまとめて読む問い合わせか。
+ * `gh-pull-request-states.ts` の問い合わせだけが、欄の並び(`FIELDS`)にある `autoMergeRequest { enabledAt }` で引く。
+ * `FIELDS` の書き方を変えたら、ここも直す。
  * コメントの問い合わせも `pullRequest(number:` で引くので、それより先に見分ける。
  */
 export function isPullRequestStateBatchQuery(query: string): boolean {
   return query.includes("autoMergeRequest { enabledAt }");
 }
 
+// `gh pr view` の JSON を、GraphQL の `PullRequest` の形にする。
+// `gh pr view` は、レビューが要らないか、まだないときの `reviewDecision` を空の文字列で出すが、GraphQL は null で返す。
+// サーバーの読み手が、null を空の文字列にそろえる道(`likeGhJson`)も、撮影で通すため。
+function graphqlPullRequest(viewed: Record<string, unknown>) {
+  return viewed.reviewDecision === ""
+    ? { ...viewed, reviewDecision: null }
+    : viewed;
+}
+
 /**
  * PR の状態をまとめて読む問い合わせ(`gh-pull-request-states.ts`)の答えを作る。
  *
- * 1つ1つの答えは、`gh pr view` と同じ(`stateJson`)にする。別名は `p<添字>`、変数は `n<添字>` である。
+ * 1つ1つの答えは、`gh pr view` と同じ(`stateJson`)にする。ただし、`reviewDecision` の空の文字列は、GraphQL と同じ null にする。別名は `p<添字>`、変数は `n<添字>` である。
  *
  * @param call 読んだ `api graphql` の呼び出し。
  * @param saved PR の番号ごとの、置き場の `pr-<番号>` の中身。ない番号は、書かれていないものとして答える。
@@ -524,7 +535,7 @@ export function pullRequestStateBatchAnswer(
     .filter(([key]) => /^n\d+$/.test(key))
     .map(([key, number]) => [
       `p${key.slice(1)}`,
-      JSON.parse(stateJson(saved[number])),
+      graphqlPullRequest(JSON.parse(stateJson(saved[number]))),
     ]);
   return json({ data: { repository: Object.fromEntries(pulls) } });
 }
