@@ -488,7 +488,14 @@ async function addThroughMcp(
 
 const factorySchema = z.object({
   login: z.object({ loggedIn: z.boolean(), command: z.string() }),
+  settings: z.object({ agentModel: z.string().nullable() }),
 });
+
+// 基本のモデルを読む。流れの途中で選んだ後に、前の値へ戻すため。
+async function readAgentModel(baseUrl: string): Promise<string | null> {
+  const response = await call(baseUrl, "GET", "api/factory");
+  return factorySchema.parse(await response.json()).settings.agentModel;
+}
 
 /**
  * サーバーが、偽の claude のログインと、使い捨ての置き場のログインのフォルダを使っていることを確かめる。
@@ -2342,26 +2349,33 @@ export async function seedAndRun(input: {
   // 設計から始める項目の見本は、設計を書いて、設計の門で止まる。人が承認すると、実装に進み、確認待ちになる。
   // この項目だけ、モデルを選んだ間に流す。偽の claude は、この題の起動を、頼まれたモデルと違うモデルで動かす(`MODEL_MISMATCH_TITLE`)。
   // 状況のタブの回の見出しの下に、食い違いの1行が写る。
+  const previousModel = await readAgentModel(url);
   await send(url, "PATCH", "api/factory/settings", { agentModel: "opus" });
-  const designFirst = await add(STORE_WORK_ITEMS.designFirst);
-  await waitFor(url, "the item that waits for the check of its design", [
-    {
-      label: "item that waits for the check of its design",
-      id: designFirst,
-      status: "paused",
-      phase: "designing",
-    },
-  ]);
-  // 承認は、画面のボタンと同じ API で押す。画面が見せる設計の指紋を、読んで送る。
-  await approveGate(url, designFirst, "design");
-  await waitFor(url, "the item that starts with a design", [
-    {
-      label: "item that starts with a design",
-      id: designFirst,
-      status: "in_review",
-    },
-  ]);
-  await send(url, "PATCH", "api/factory/settings", { agentModel: null });
+  let designFirst: string;
+  try {
+    designFirst = await add(STORE_WORK_ITEMS.designFirst);
+    await waitFor(url, "the item that waits for the check of its design", [
+      {
+        label: "item that waits for the check of its design",
+        id: designFirst,
+        status: "paused",
+        phase: "designing",
+      },
+    ]);
+    // 承認は、画面のボタンと同じ API で押す。画面が見せる設計の指紋を、読んで送る。
+    await approveGate(url, designFirst, "design");
+    await waitFor(url, "the item that starts with a design", [
+      {
+        label: "item that starts with a design",
+        id: designFirst,
+        status: "in_review",
+      },
+    ]);
+  } finally {
+    await send(url, "PATCH", "api/factory/settings", {
+      agentModel: previousModel,
+    });
+  }
   // 要件と設計の両方を書く項目は、要件を書いて、要件の門で止まる。承認すると、同じ実行が設計を書いて、設計の門で止まる。
   // 設計の門で止まったまま、人の承認を待つ。見本の流れの最後まで、承認しない。要件は、承認した後の行として、回に残る。
   // 止まった項目は、実行の枠を使わないので、後の段の着手を止めない。確認待ちの上限(20)には数える。
