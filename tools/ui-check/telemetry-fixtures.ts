@@ -42,7 +42,7 @@ const COST_SHARES = [60, 30, 10] as const;
 const REQUEST_MODELS = [
   "claude-opus-4-8",
   "claude-sonnet-4-6",
-  "claude-haiku-4-5",
+  "claude-haiku-4-5-20251001",
 ] as const;
 
 // 1つの依頼の文脈の大きさ(入力、キャッシュの読み、キャッシュの書き)。ふつうの起動は、窓の 2% から 14% までに収まる。

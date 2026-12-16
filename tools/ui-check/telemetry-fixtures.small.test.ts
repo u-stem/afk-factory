@@ -9,7 +9,6 @@ import { telemetryBody, telemetryKindOf } from "./telemetry-fixtures";
 const AT = new Date("2026-12-16T01:00:00.000Z");
 const TITLE = STOP_ITEMS.awaitingInput.title;
 
-// 本物の入口と同じ読み方で、本文を、残す記録にする。入口の本文の読み取りは、presentation にあるので、属性だけを取り出して通す。
 // 本文の依頼(`api_request`)ごとの属性を、依頼の順に取り出す。
 function requestsOf(body: ReturnType<typeof telemetryBody>) {
   const records = body.resourceLogs[0]?.scopeLogs[0]?.logRecords ?? [];
@@ -44,6 +43,7 @@ function costsOf(body: ReturnType<typeof telemetryBody>): number[] {
   });
 }
 
+// 本物の入口と同じ読み方で、本文を、残す記録にする。入口の本文の読み取りは、presentation にあるので、属性だけを取り出して通す。
 function summaryOf(body: ReturnType<typeof telemetryBody>) {
   const records = body.resourceLogs[0]?.scopeLogs[0]?.logRecords ?? [];
   const calls = records.flatMap((record) => {
@@ -136,7 +136,11 @@ describe("telemetryBody", () => {
       modelsOf(
         telemetryBody({ title: null, launch: 1, costUsd: 0.42, at: AT }),
       ),
-    ).toEqual(["claude-opus-4-8", "claude-sonnet-4-6", "claude-haiku-4-5"]);
+    ).toEqual([
+      "claude-opus-4-8",
+      "claude-sonnet-4-6",
+      "claude-haiku-4-5-20251001",
+    ]);
   });
 
   test("leaves the last request of the near-limit launch without a model", () => {
