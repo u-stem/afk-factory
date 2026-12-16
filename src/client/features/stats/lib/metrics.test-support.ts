@@ -133,6 +133,7 @@ const NO_MODEL_CALLS: ModelCalls = {
   launches: 0,
   launchesWithRecords: 0,
   models: [],
+  others: null,
 };
 
 /** モデルごとの呼び出しの見本。3つのモデルと、名前のない行を持ち、記録が届いていない起動がある。 */
@@ -145,6 +146,7 @@ const SOME_MODEL_CALLS: ModelCalls = {
     { model: "claude-haiku-4-5", requests: 80, failures: 0, costUsd: null },
     { model: null, requests: 2, failures: 0, costUsd: 0 },
   ],
+  others: null,
 };
 
 /** モデルごとの呼び出しの数字の見本。何も数えていない形から、決めたいものだけを替える。 */

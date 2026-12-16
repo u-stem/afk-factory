@@ -805,6 +805,27 @@ describe("renderMetrics of the model calls", () => {
     ]);
   });
 
+  test("puts the models beyond the cap in one last row", () => {
+    const others = { models: 12, requests: 40, failures: 2, costUsd: 0.5 };
+
+    expect(modelBlock({ others }).slice(2, 6)).toEqual([
+      "claude-opus-4-8         12     1  $3.50",
+      "claude-haiku-4-5        30     0      —",
+      "モデル名なし             2     0  $0.00",
+      "そのほか 12 件          40     2  $0.50",
+    ]);
+  });
+
+  test("writes no row of others when nothing was folded", () => {
+    expect(modelBlock({ others: null }).join("\n")).not.toContain("そのほか");
+  });
+
+  test("writes a dash for the cost of the others without a cost", () => {
+    const others = { models: 3, requests: 3, failures: 0, costUsd: null };
+
+    expect(modelBlock({ others })[5]).toContain("—");
+  });
+
   test("ends with how many launches delivered records", () => {
     expect(modelBlock().at(-1)).toBe("記録が届いた起動 4 / 5");
   });

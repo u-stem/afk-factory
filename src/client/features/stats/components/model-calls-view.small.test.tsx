@@ -88,6 +88,19 @@ describe("ModelCalls with records", () => {
     expect(render(calls)).toContain("&lt;b&gt;x&lt;/b&gt;");
   });
 
+  test("writes the models beyond the cap as the last row, in the muted colour", () => {
+    const calls = modelCallMetrics({
+      launches: 2,
+      launchesWithRecords: 2,
+      models: [{ model: "a", requests: 1, failures: 0, costUsd: 1 }],
+      others: { models: 12, requests: 40, failures: 2, costUsd: 0.5 },
+    });
+
+    expect(render(calls)).toMatch(
+      /<th scope="row"[^>]*><span class="block truncate">そのほか 12 件<\/span><\/th><td [^>]*text-muted-foreground">40<\/td>/,
+    );
+  });
+
   test("does not write the totals of the table", () => {
     expect(render()).not.toContain("合計");
   });

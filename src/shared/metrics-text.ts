@@ -408,3 +408,14 @@ export function modelCallEmptyText(launches: number): string {
     ? "この期間に、起動はありません。"
     : `この期間の起動 ${launches} 件に、記録は届いていません。`;
 }
+
+/**
+ * 行の上限を超えて、1つにまとめたモデルの行の名前を作る。
+ * `afkctl metrics` と画面の「モデル」のタブが、同じ名前で呼ぶ。
+ *
+ * @param models まとめたモデルの数。
+ * @returns 行の名前。
+ */
+export function modelCallOthersLabel(models: number): string {
+  return `そのほか ${models} 件`;
+}

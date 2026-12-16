@@ -24,6 +24,7 @@ import {
   MODEL_CALL_TEXT,
   modelCallCoverageText,
   modelCallEmptyText,
+  modelCallOthersLabel,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_RESULT_KEYS,
   PRE_PR_RESULT_LABELS,
@@ -409,7 +410,7 @@ function prePrAgreementTable(
 // モデルの名前の幅の上限。これを超える名前は、「…」で切る。表の幅を、80桁に収めるため。
 const MODEL_NAME_WIDTH = 40;
 
-// モデルごとの呼び出しの節。表の代わりに出す文は、表に出す行がないときだけである。
+// モデルごとの呼び出しの節。表の代わりに出す文は、表に出す行がないときだけである。上限を超えたモデルは、最後の1行にまとめて出す。
 // 名前は、送り手が書いた値なので、1行にして切る。数字の列は右に寄せる。
 function modelCallLines(
   calls: Metrics["modelCalls"],
@@ -427,14 +428,27 @@ function modelCallLines(
         MODEL_CALL_TEXT.failures,
         MODEL_CALL_TEXT.costUsd,
       ],
-      calls.models.map((model) => [
-        model.model === null
-          ? MODEL_CALL_TEXT.unnamed
-          : excerpt(model.model, MODEL_NAME_WIDTH),
-        String(model.requests),
-        String(model.failures),
-        usdText(model.costUsd),
-      ]),
+      [
+        ...calls.models.map((model) => [
+          model.model === null
+            ? MODEL_CALL_TEXT.unnamed
+            : excerpt(model.model, MODEL_NAME_WIDTH),
+          String(model.requests),
+          String(model.failures),
+          usdText(model.costUsd),
+        ]),
+        // 上限を超えたモデルは、最後の1行にまとめてある。
+        ...(calls.others === null
+          ? []
+          : [
+              [
+                modelCallOthersLabel(calls.others.models),
+                String(calls.others.requests),
+                String(calls.others.failures),
+                usdText(calls.others.costUsd),
+              ],
+            ]),
+      ],
       env,
     ),
     modelCallCoverageText(calls.launches, calls.launchesWithRecords),

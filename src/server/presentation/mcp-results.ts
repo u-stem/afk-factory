@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_SIZE_KEYS,
@@ -401,19 +402,30 @@ const prePrReviewMetrics = z.object({
   }),
 });
 
-// モデルごとの呼び出し。数と費用と起動の数だけを返す。モデルの名前は、エージェントが送った値だが、英数字と記号の100文字までに絞って残したもので、文ではない(docs/guide/mcp.md の「返さないもの」)。
+// モデルごとの呼び出し。数と費用と起動の数と、モデルの名前だけを返す。
+// モデルの名前は、エージェントの実行が送った値で、受け付けるときに、文字と長さを絞って残したものである。それでも、100文字までの語句は運べる。
+// そのため、名前は、受け付けたときと同じ形(`AGENT_NAME_PATTERN`)で確かめ、ツールの説明で、データとして読ませる(`mcp.ts` の `AGENT_SENT`)。
 // 実行の費用の数字(`costUsdPerMerge` など)とは別の出どころで、足し合わせない。
 const modelCallMetrics = z.object({
   launches: count,
   launchesWithRecords: count,
   models: z.array(
     z.object({
-      model: z.string().nullable(),
+      model: z.string().regex(AGENT_NAME_PATTERN).nullable(),
       requests: count,
       failures: count,
       costUsd: z.number().nullable(),
     }),
   ),
+  // 行の上限を超えたモデルをまとめた行。まとめるものがなければ null。名前は持たない。
+  others: z
+    .object({
+      models: count,
+      requests: count,
+      failures: count,
+      costUsd: z.number().nullable(),
+    })
+    .nullable(),
 });
 
 /** 期間の数字。出せない数字は null。 */

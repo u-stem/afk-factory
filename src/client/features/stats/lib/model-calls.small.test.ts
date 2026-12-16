@@ -34,8 +34,47 @@ describe("modelCallsView with records", () => {
     expect(tableOf().table.rowHeader).toBe("モデル");
   });
 
-  test("gives the label column the width for model names", () => {
-    expect(tableOf().table.labelWidth).toBe("model");
+  test("lets the label column take the rest of the width", () => {
+    expect(tableOf().table.labelWidth).toBe("rest");
+  });
+
+  test("adds no row of others when nothing was folded", () => {
+    expect(tableOf().table.rows.map((row) => row.id)).not.toContain("others");
+  });
+
+  test("adds the models beyond the cap as one last row", () => {
+    const { table } = tableOf({
+      others: { models: 12, requests: 40, failures: 2, costUsd: 0.5 },
+    });
+
+    expect(table.rows.at(-1)).toEqual({
+      id: "others",
+      label: "そのほか 12 件",
+      unrecorded: true,
+      cells: [
+        { id: "requests", text: "40" },
+        { id: "failures", text: "2" },
+        { id: "costUsd", text: "$0.50" },
+      ],
+    });
+  });
+
+  test("writes a dash for the cost of the others without a cost", () => {
+    const { table } = tableOf({
+      others: { models: 3, requests: 3, failures: 0, costUsd: null },
+    });
+
+    expect(table.rows.at(-1)?.cells.at(-1)?.text).toBe("—");
+  });
+
+  test("keeps the others apart from a model named others", () => {
+    const { table } = tableOf({
+      models: [{ model: "others", requests: 1, failures: 0, costUsd: null }],
+      others: { models: 3, requests: 3, failures: 0, costUsd: null },
+    });
+    const ids = table.rows.map((row) => row.id);
+
+    expect(new Set(ids).size).toBe(2);
   });
 
   test("clips a long name instead of wrapping it", () => {

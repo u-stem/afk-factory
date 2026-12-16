@@ -586,6 +586,7 @@ function modelCalls(): Metrics["modelCalls"] {
       { model: "claude-haiku-4-5", requests: 30, failures: 0, costUsd: null },
       { model: null, requests: 2, failures: 0, costUsd: 0 },
     ],
+    others: null,
   };
 }
 

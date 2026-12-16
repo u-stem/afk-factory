@@ -265,14 +265,39 @@ export type ModelCallRow = {
   readonly costUsdMicros: number | null;
 };
 
+/**
+ * 期間の数字に出すモデルの行の数の上限。これを超えるモデルは、1つの行(`others`)にまとめる。
+ * モデルの名前は、起動の接続の値を知る送り手が決めるので、1回の起動が、異なる名前を2000件まで残せる。
+ * まとめないと、応答と画面の表が、数千行になる。上位だけで、使い分けは読める。
+ */
+export const MODEL_CALL_ROWS = 20;
+
+/**
+ * 記録から読むモデルの行の数の上限。`MODEL_CALL_ROWS` よりずっと大きく、悪意のある起動が、集計の結果を数万行にさせないための歯止めである。
+ * 超えた分は、読まない。まとめる行の合計は、読んだ行ではなく、全体の合計(`ModelCallsInput.totals`)から引いて決める。
+ */
+export const MODEL_CALL_GROUPS_READ = 1000;
+
+/** モデルごとの呼び出しの、全体の合計。行を打ち切っても、全体を数える。 */
+type ModelCallTotals = {
+  /** モデルの名前の数。名前のない行も1つに数える。 */
+  readonly models: number;
+  readonly requests: number;
+  readonly failures: number;
+  /** 依頼の費用の合計(100万分の1米ドル)。費用を持つ依頼がなければ null。 */
+  readonly costUsdMicros: number | null;
+};
+
 /** モデルごとの呼び出しの計算に使う、記録から読んだもの。 */
 type ModelCallsInput = {
   /** 期間の中に始めた(`system/init` を受けた)起動の数。 */
   readonly launches: number;
   /** `launches` のうち、記録を1件以上持つ起動の数。 */
   readonly launchesWithRecords: number;
-  /** モデル名ごとの合計。順は問わない。 */
+  /** モデル名ごとの合計。順は問わない。多いときは、上位だけを読んだもの(`MODEL_CALL_GROUPS_READ`)。 */
   readonly models: readonly ModelCallRow[];
+  /** 全体の合計。`models` の合計と、読まなかった行の合計を足したもの。 */
+  readonly totals: ModelCallTotals;
 };
 
 /**
@@ -473,6 +498,17 @@ type ModelCallMetrics = {
     /** 依頼の費用の合計(米ドル)。費用を持つ依頼がなければ null。 */
     readonly costUsd: number | null;
   }[];
+  /**
+   * 上限(`MODEL_CALL_ROWS`)を超えて、`models` に入れなかったモデルを、まとめた1行。まとめるものがなければ null。
+   * 合計は、全体の合計から、`models` の合計を引いて決める。費用は、まとめたモデルの費用がなくても、0 になりうる。
+   */
+  readonly others: {
+    /** まとめたモデルの数。 */
+    readonly models: number;
+    readonly requests: number;
+    readonly failures: number;
+    readonly costUsd: number | null;
+  } | null;
 };
 
 /** 区切りごとの数字に入れる数字。期間の数字(`Metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いたもの。 */
@@ -957,15 +993,33 @@ function compareModelCalls(a: ModelCallRow, b: ModelCallRow): number {
 }
 
 function computeModelCalls(input: ModelCallsInput): ModelCallMetrics {
+  const kept = [...input.models]
+    .sort(compareModelCalls)
+    .slice(0, MODEL_CALL_ROWS);
+  const { totals } = input;
   return {
     launches: input.launches,
     launchesWithRecords: input.launchesWithRecords,
-    models: [...input.models].sort(compareModelCalls).map((row) => ({
+    models: kept.map((row) => ({
       model: row.model,
       requests: row.requests,
       failures: row.failures,
       costUsd: row.costUsdMicros === null ? null : row.costUsdMicros / 1e6,
     })),
+    others:
+      totals.models <= kept.length
+        ? null
+        : {
+            models: totals.models - kept.length,
+            requests: totals.requests - sum(kept.map((row) => row.requests)),
+            failures: totals.failures - sum(kept.map((row) => row.failures)),
+            costUsd:
+              totals.costUsdMicros === null
+                ? null
+                : (totals.costUsdMicros -
+                    sum(kept.map((row) => row.costUsdMicros ?? 0))) /
+                  1e6,
+          },
   };
 }
 

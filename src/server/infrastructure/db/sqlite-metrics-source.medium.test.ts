@@ -4,7 +4,10 @@ import { eq, sql } from "drizzle-orm";
 
 import type { RunChanges } from "@/server/application/ports/run-repository";
 import type { ChangeSummary } from "@/server/domain/change-summary";
-import type { MetricsPeriod } from "@/server/domain/metrics";
+import {
+  type MetricsPeriod,
+  MODEL_CALL_GROUPS_READ,
+} from "@/server/domain/metrics";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import {
   type AppDatabase,
@@ -2350,6 +2353,7 @@ describe("the model calls", () => {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
+      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
     });
   });
 
@@ -2506,6 +2510,7 @@ describe("the model calls", () => {
       launches: 0,
       launchesWithRecords: 0,
       models: [],
+      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
     });
   });
 
@@ -2538,23 +2543,173 @@ describe("the model calls", () => {
     ).toHaveLength(1);
   });
 
-  test("finds the calls of a launch by the index of the launch key", () => {
+  // 文のうち、見分ける言葉を含むものの実行計画。
+  function plansOf(marker: string): string[] {
     addCall("run-1", addLaunch("run-1", INSIDE));
     const { texts } = sqlTexts(() => read());
-    const plans = texts
-      .filter((text) => text.includes('group by "run_api_calls"."model"'))
+    return texts
+      .filter((text) => text.includes(marker))
       .flatMap((text) =>
         db.$client
           .query(`explain query plan ${text}`)
           .all(...placeholdersOf(text))
           .map((row) => JSON.stringify(row)),
       );
+  }
 
-    expect(
-      plans.some((line) =>
-        line.includes("run_api_calls_launch_sequence_unique"),
-      ),
-    ).toBe(true);
+  test.each([
+    ["the sums by model", 'group by "run_api_calls"."model"'],
+    ["the totals", "count(distinct"],
+    ["the count of the launches", "count(case when exists"],
+  ])(
+    "finds the calls of a launch by the index of the launch key in %s",
+    (_name, marker) => {
+      expect(
+        plansOf(marker).some((line) =>
+          line.includes("run_api_calls_launch_sequence_unique"),
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test("reads with a period that has only a start", () => {
+    addCall("run-1", addLaunch("run-1", OUTSIDE));
+
+    expect(modelCalls({ since: PERIOD.since, until: null }).launches).toBe(1);
+  });
+
+  test("reads with a period that has only an end", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE));
+
+    expect(modelCalls({ since: null, until: PERIOD.until }).launches).toBe(1);
+  });
+
+  test("counts only the launch that has records in a run of two launches", () => {
+    const first = addLaunch("run-1", INSIDE);
+    addLaunch("run-1", INSIDE);
+    addCall("run-1", first);
+
+    expect(modelCalls()).toMatchObject({ launches: 2, launchesWithRecords: 1 });
+  });
+
+  test("does not give the calls of a launch to the other launch of its run", () => {
+    const first = addLaunch("run-1", INSIDE);
+    addLaunch("run-1", OUTSIDE);
+    addCall("run-1", first, { model: "a" });
+
+    expect(modelCalls().totals.requests).toBe(1);
+  });
+
+  test("sums the calls of two launches of one run to the same model", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE), {
+      model: "a",
+      costUsdMicros: 10,
+    });
+    addCall("run-1", addLaunch("run-1", INSIDE), {
+      model: "a",
+      costUsdMicros: 20,
+    });
+
+    expect(modelCalls().models).toEqual([
+      { model: "a", requests: 2, failures: 0, costUsdMicros: 30 },
+    ]);
+  });
+
+  test("gives a model that has only failures no requests and no cost", () => {
+    addCall("run-1", addLaunch("run-1", INSIDE), {
+      model: "a",
+      kind: "error",
+    });
+
+    expect(modelCalls().models).toEqual([
+      { model: "a", requests: 0, failures: 1, costUsdMicros: null },
+    ]);
+  });
+
+  test("orders the rows by cost, requests and name, and the unnamed last", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: null, costUsdMicros: 999 });
+    addCall("run-1", key, { model: "b", costUsdMicros: 5 });
+    addCall("run-1", key, { model: "c", costUsdMicros: 100 });
+    addCall("run-1", key, { model: "a", costUsdMicros: 5 });
+    addCall("run-1", key, { model: "d" });
+    addCall("run-1", key, { model: "d" });
+
+    expect(modelCalls().models.map((row) => row.model)).toEqual([
+      "c",
+      "a",
+      "b",
+      "d",
+      null,
+    ]);
+  });
+
+  test("counts the totals with the unnamed row as one model", () => {
+    const key = addLaunch("run-1", INSIDE);
+    addCall("run-1", key, { model: "a", costUsdMicros: 7 });
+    addCall("run-1", key, { model: "a", kind: "error" });
+    addCall("run-1", key, { model: null, costUsdMicros: 3 });
+
+    expect(modelCalls().totals).toEqual({
+      models: 2,
+      requests: 2,
+      failures: 1,
+      costUsdMicros: 10,
+    });
+  });
+
+  test("gives zero totals without any call", () => {
+    addLaunch("run-1", INSIDE);
+
+    expect(modelCalls().totals).toEqual({
+      models: 0,
+      requests: 0,
+      failures: 0,
+      costUsdMicros: null,
+    });
+  });
+
+  describe("with thousands of model names", () => {
+    const NAMES = MODEL_CALL_GROUPS_READ + 100;
+
+    beforeEach(() => {
+      const key = addLaunch("run-1", INSIDE);
+      db.transaction(() => {
+        for (let index = 0; index < NAMES; index++) {
+          addCall("run-1", key, {
+            model: `model-${String(index).padStart(5, "0")}`,
+            costUsdMicros: index + 1,
+          });
+        }
+        // 名前の順で最後だが、費用が最も高い行。上限で、落とされてはいけない。
+        addCall("run-1", key, { model: "zz-dear", costUsdMicros: 1_000_000 });
+      });
+    });
+
+    test("reads no more rows than the limit", () => {
+      expect(modelCalls().models).toHaveLength(MODEL_CALL_GROUPS_READ);
+    });
+
+    test("keeps the dearest rows", () => {
+      expect(modelCalls().models[0]?.model).toBe("zz-dear");
+    });
+
+    test("leaves out the cheapest rows", () => {
+      expect(
+        modelCalls().models.some((row) => row.model === "model-00000"),
+      ).toBe(false);
+    });
+
+    test("counts all the models in the totals", () => {
+      expect(modelCalls().totals.models).toBe(NAMES + 1);
+    });
+
+    test("sums all the requests and the cost in the totals", () => {
+      expect(modelCalls().totals).toMatchObject({
+        requests: NAMES + 1,
+        costUsdMicros: (NAMES * (NAMES + 1)) / 2 + 1_000_000,
+      });
+    });
   });
 });
 
@@ -2644,7 +2799,12 @@ describe("the series scope", () => {
   test("gives no model calls", () => {
     expect(
       createSqliteMetricsSource(db).read(PERIOD, "series").modelCalls,
-    ).toEqual({ launches: 0, launchesWithRecords: 0, models: [] });
+    ).toEqual({
+      launches: 0,
+      launchesWithRecords: 0,
+      models: [],
+      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+    });
   });
 
   test("leaves the change summary of a review unread", () => {

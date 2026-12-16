@@ -34,9 +34,10 @@ export type StatsTable = {
   /**
    * 行の名前の列の幅。狭い幅で、名前が折り返さずに収まる広さを選ぶ。
    * `long` は、「印: ファクトリー設定」や「MUST の指摘あり」のような、長い名前が入る表である。
-   * `model` は、モデルの名前(「claude-sonnet-4-6」など)が入る表である。数字の列を詰めて、狭い幅でも、ふつうの名前が切れない広さにする。
+   * `rest` は、名前の長さが決まっていない表(モデルの名前)である。数字の列の幅は決め、名前の列が、残りの幅をすべて受ける。
+   * 残りが、下限(`StatsTableView` の `REST_LABEL_MIN_REM`)より狭いときは、表だけが横にスクロールする。
    */
-  readonly labelWidth: "short" | "long" | "model";
+  readonly labelWidth: "short" | "long" | "rest";
   /** 行の名前が、列の幅より長いとき、折り返さず「…」で切るか。名前の長さが決まっていない表(モデルの名前)だけが持つ。 */
   readonly clipLabels?: boolean;
   readonly columns: readonly StatsTableColumn[];

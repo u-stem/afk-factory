@@ -27,6 +27,7 @@ import {
   MODEL_CALL_TEXT,
   modelCallCoverageText,
   modelCallEmptyText,
+  modelCallOthersLabel,
   PRE_PR_AGREEMENT_ROWS,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_REASON_LABELS,
@@ -250,5 +251,11 @@ describe("modelCallEmptyText", () => {
     expect(modelCallEmptyText(39)).toBe(
       "この期間の起動 39 件に、記録は届いていません。",
     );
+  });
+});
+
+describe("modelCallOthersLabel", () => {
+  test("says how many models were folded into the row", () => {
+    expect(modelCallOthersLabel(12)).toBe("そのほか 12 件");
   });
 });
