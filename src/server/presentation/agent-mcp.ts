@@ -25,6 +25,7 @@ import {
   trustedAssociationsText,
 } from "@/server/domain/agent-github";
 import { fenceUntrusted } from "@/server/domain/untrusted-text";
+import { bearerToken } from "@/server/presentation/bearer-token";
 import {
   jsonRpcError,
   serveStatelessMcp,
@@ -337,12 +338,6 @@ function registerTools(
         respond(() => useCases.github.getIssue(token, number), NOT_FOUND.issue),
     );
   }
-}
-
-// `Authorization: Bearer <トークン>` から、トークンを取る。形が違えば null。
-// トークンの中身は、ここでは見ない。使えるかは、ユースケースが、実行が動いているかと合わせて確かめる。
-function bearerToken(header: string | undefined): string | null {
-  return header?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
 }
 
 /**

@@ -1,0 +1,60 @@
+import type { AgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
+import type { AgentApiCallRepository } from "@/server/application/ports/agent-api-call-repository";
+import type { Clock } from "@/server/application/ports/clock";
+import {
+  type AgentApiCall,
+  type AgentTelemetryEvent,
+  normalizeAgentTelemetryEvent,
+} from "@/server/domain/agent-telemetry";
+
+/** `RecordAgentTelemetry` の答え。残した数は、`api_request` と `api_error` のうち、形が読めたものの数。 */
+export type AgentTelemetryAnswer =
+  | { readonly ok: true; readonly kept: number }
+  | { readonly ok: false; readonly reason: "unknown_session" };
+
+/**
+ * エージェントが送ったイベントを、起動の記録として残す。
+ *
+ * トークンが結ぶ起動に、記録を足す。トークンを知らないか、閉じた後なら、何も残さない。
+ * 残すのは、モデルの呼び出しの記録(`api_request` と `api_error`)だけである。
+ * 残した記録は、読むための内訳である。費用と予算と統計は、これで決めない。
+ * 起動の進み方も、これで変えない。何も届かなくても、断っても、起動は同じに進む。
+ *
+ * 保存先の失敗は、そのまま投げる。
+ *
+ * @param input.token 要求の `Authorization` ヘッダーから取った値。
+ * @param input.events 要求から読んだイベント。送り手が書いたままの値。
+ * @returns 残した数。トークンが使えなければ `unknown_session`。
+ */
+export type RecordAgentTelemetry = (input: {
+  readonly token: string;
+  readonly events: readonly AgentTelemetryEvent[];
+}) => AgentTelemetryAnswer;
+
+/**
+ * `RecordAgentTelemetry` を作る。
+ *
+ * @param deps.sessions 起動のトークンから、実行と起動の鍵を引く。
+ * @param deps.calls 記録の保存先。
+ * @param deps.clock 受けた時刻を決める。
+ */
+export function createRecordAgentTelemetry(deps: {
+  readonly sessions: Pick<AgentTelemetrySessions, "use">;
+  readonly calls: AgentApiCallRepository;
+  readonly clock: Clock;
+}): RecordAgentTelemetry {
+  return ({ token, events }) => {
+    const launch = deps.sessions.use(token);
+    if (launch === null) return { ok: false, reason: "unknown_session" };
+    const receivedAt = deps.clock.now().getTime();
+    const records: AgentApiCall[] = [];
+    for (const event of events) {
+      const record = normalizeAgentTelemetryEvent(event, receivedAt);
+      if (record !== null) records.push(record);
+    }
+    if (records.length > 0) {
+      deps.calls.addAll(launch.runId, launch.launchKey, records);
+    }
+    return { ok: true, kept: records.length };
+  };
+}

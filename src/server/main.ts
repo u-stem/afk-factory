@@ -15,6 +15,7 @@ import { createAddProduct } from "@/server/application/add-product";
 import { createAddRepository } from "@/server/application/add-repository";
 import { createAddWorkItem } from "@/server/application/add-work-item";
 import { createAgentGithubSessions } from "@/server/application/agent-github-sessions";
+import { createAgentTelemetrySessions } from "@/server/application/agent-telemetry-sessions";
 import { createApproveGateDocument } from "@/server/application/approve-gate-document";
 import { createApprovePush } from "@/server/application/approve-push";
 import { createCachedLoginStatus } from "@/server/application/cached-login-status";
@@ -90,6 +91,7 @@ import { createReceiveGithubComments } from "@/server/application/receive-github
 import { createRecentFinishedRuns } from "@/server/application/recent-finished-runs";
 import { createRecheckProductExtension } from "@/server/application/recheck-product-extension";
 import { createRecheckRepository } from "@/server/application/recheck-repository";
+import { createRecordAgentTelemetry } from "@/server/application/record-agent-telemetry";
 import { createRecordCloseReason } from "@/server/application/record-close-reason";
 import { createRedoGateDocument } from "@/server/application/redo-gate-document";
 import { createReleaseMcpWorkItem } from "@/server/application/release-mcp-work-item";
@@ -128,6 +130,7 @@ import { createWatchMergedPullRequests } from "@/server/application/watch-merged
 import { createWithdrawChangeRequest } from "@/server/application/withdraw-change-request";
 import { createWorkItemAssembler } from "@/server/application/work-item-assembler";
 import { AGENT_GITHUB_PATH } from "@/server/domain/agent-github";
+import { AGENT_TELEMETRY_PATH } from "@/server/domain/agent-telemetry";
 import { EXTENSION_TEMPLATE_FILES } from "@/server/domain/extension-repository";
 import {
   DATA_PLACEHOLDER,
@@ -167,6 +170,7 @@ import {
   openDatabase,
 } from "@/server/infrastructure/db/open-database";
 import { resetRefusalOnDisk } from "@/server/infrastructure/db/reset-target";
+import { createSqliteAgentApiCallRepository } from "@/server/infrastructure/db/sqlite-agent-api-call-repository";
 import { createSqliteAuditProposalStore } from "@/server/infrastructure/db/sqlite-audit-proposal-store";
 import { createSqliteChangeRequestRepository } from "@/server/infrastructure/db/sqlite-change-request-repository";
 import { createSqliteCommentIntakeStore } from "@/server/infrastructure/db/sqlite-comment-intake-store";
@@ -252,6 +256,7 @@ import {
   createWatcher,
 } from "@/server/infrastructure/watcher";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
+import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
 import { type ApiUseCases, createApi } from "@/server/presentation/api";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { jstPeriod } from "@/server/presentation/jst-date";
@@ -590,6 +595,11 @@ const agentGithubSessions = createAgentGithubSessions({
   nextToken: () => crypto.randomUUID(),
   isActive: (runId) => control.isActive(runId),
   callLimit: AGENT_GITHUB_CALL_LIMIT,
+});
+// エージェントが OpenTelemetry のログを送るための接続。起動の間だけ、その起動の記録を受けられる。
+// 接続の値は、推測できない値にする。同じ Mac のほかのプロセスが、値を当てて送れないようにするため。
+const agentTelemetrySessions = createAgentTelemetrySessions({
+  nextToken: () => crypto.randomUUID(),
 });
 // 片付けの回、着手の確かめ、PR の取り込みで人のコミットを数える git は、錠を通して1つずつ流す。
 // 片付けと、着手の fetch や新しい流れと、取り込みの fetch が、同じ複製で git のロックを取り合わないため。
@@ -1866,6 +1876,15 @@ const agentMcp = createAgentMcp(
     version: packageVersion,
   },
 );
+// 実行の中のエージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る入口。受けるだけで、読み出しは持たない。
+// 記録は、読むための内訳である。実行の費用と予算と統計は、これで決めない。
+const agentTelemetry = createAgentTelemetry(
+  createRecordAgentTelemetry({
+    sessions: agentTelemetrySessions,
+    calls: createSqliteAgentApiCallRepository(db),
+    clock: systemClock,
+  }),
+);
 const handleApi = (
   request: Request,
   server: Pick<Bun.Server<unknown>, "timeout">,
@@ -1900,6 +1919,9 @@ function serveOrExit() {
         "/mcp": (request: Request) => mcp.fetch(request),
         // エージェントが GitHub を読む入口。これも、完全に一致するパスだけで受ける。
         [AGENT_GITHUB_PATH]: (request: Request) => agentMcp.fetch(request),
+        // エージェントが、モデルを呼んだ記録を送る入口。これも、完全に一致するパスだけで受ける。
+        [AGENT_TELEMETRY_PATH]: (request: Request) =>
+          agentTelemetry.fetch(request),
         "/*": index,
       },
 

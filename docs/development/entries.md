@@ -406,11 +406,14 @@ MCP の入口（`mcp.ts`）は、利用者の別の Claude が使う入口であ
 ## 入口の作り
 
 画面の API（`api.ts`）と MCP の入口（`mcp.ts`）は、利用者の側の2つの入口である。
-presentation には、もう1つ、実行の中のエージェントが GitHub を読む入口（`agent-mcp.ts`）がある。
-その入口の決まりは、下の「エージェントが GitHub を読む入口」にある。
+presentation には、実行の中のエージェントが使う入口もある。
+その入口は2つである。
+1つは、GitHub を読む入口（`agent-mcp.ts`）である。
+もう1つは、モデルを呼んだ記録を送る入口（`agent-telemetry.ts`）である。
+2つの入口の決まりは、下の2つの節にある。
 層の規則は [architecture.md](./architecture.md) にある。
 
-- どちらも `requestGuard` を掛ける
+- 利用者の側の2つの入口は、どちらも `requestGuard` を掛ける
 - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける
   - 状態を持たず、要求ごとに作って閉じる
 - MCP の入口が受け取るユースケースは、`ApiUseCases` から選んだものと、MCP のために作った追加と自動進行を止める関数だけにする
@@ -489,6 +492,32 @@ presentation には、もう1つ、実行の中のエージェントが GitHub �
   - `outputSchema` と `structuredContent` は使わない
     - 区切りの外に、GitHub から読んだ文が出るため
 - 想定した失敗は、種類と、エージェントが次にできることを書いた文で返す
+
+## エージェントが記録を送る入口
+
+ファクトリーが動かすエージェント（claude）が、モデルを呼んだ記録を送る入口である。
+
+- 入口は `agent-telemetry.ts` で、`/agent-telemetry` の1つのパスだけで POST を受ける
+  - パスの SSOT は `src/server/domain/agent-telemetry.ts` である
+- 呼ぶのは claude 自身で、利用者の操作ではない
+  - 画面、CLI、MCP の操作と対応しないので、分類表（下の「検査」）に書かない
+  - 受けるだけで、読み出しを持たない
+- 要求の受け方は、ほかの入口と同じにする
+  - `requestGuard` を掛け、POST 以外は 405 を返す
+  - 共通の処理は `bearer-token.ts` と `request-guard.ts` に置く
+- 要求は、`Authorization` ヘッダーの、起動ごとの接続の値で見分ける
+  - 値がなければ、本文を読まずに 401 を返す
+  - 値が使えるかは、ユースケースが確かめる
+- 本文は、OTLP/HTTP の JSON である
+  - 形が違えば 400 を返す
+  - 本文は、返さず、ログにも出さない
+- 読む属性は、許した名前だけにする
+  - 名前の SSOT は、`AGENT_TELEMETRY_ATTRIBUTE_KEYS` である
+  - ほかの属性は、値を見ない
+- 受けた分は、残した数によらず、200 と空の JSON を返す
+  - 残さなかった理由を、送り手に知らせない
+- 本文の上限は、ほかの入口と同じである（`MAX_REQUEST_BODY_BYTES`）
+  - この入口のために上げない
 
 ## 409 の本文
 
