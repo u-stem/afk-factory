@@ -58,7 +58,11 @@ import {
   REVIEW_POST_WINDOW_MS,
   type ReviewPostRequestStanding,
 } from "@/server/domain/review-post";
-import { claudeCodeVersionsOf } from "@/server/domain/run-launch";
+import {
+  claudeCodeVersionsOf,
+  hasModelMismatch,
+  modelsOfLaunches,
+} from "@/server/domain/run-launch";
 
 /**
  * 状況のタブに並べる実行。
@@ -78,6 +82,8 @@ import { claudeCodeVersionsOf } from "@/server/domain/run-launch";
  * `findingFixes` は、渡した指摘それぞれの、直し方の状態(`judgeFindingFix`)。渡していない実行と、レビューの実行でない実行は空。状態を言えない指摘は含めない。
  * `prePrReviews` は、PR 前のレビューの記録(報告を含む)。画面と `afkctl` が、実行の回に出す。
  * `claudeCodeVersions` は、実行の起動が使った claude の版を、使った順に、重ねずに並べたもの。版を知らない起動は含めず、`system/init` まで届いた起動がなければ空。ファクトリーが `system/init` から読み、版の形を確かめた値である。
+ * `models` は、実行の起動で動いたモデルの完全な名前を、使った順に、重ねずに並べたもの。起動が呼んだモデル(`result` の `modelUsage` から読む)があればそれを、なければ `system/init` のモデルを使う。どちらも知らない起動は含めず、`system/init` まで届いた起動がなければ空。
+ * `modelMismatch` は、モデルを頼んだのに、呼んだモデルのどれも頼んだ別名の系統でなかった起動が、1つでもあるか。呼んだモデルが分からない起動は数えない。
  * `design` は、設計の段階が書いた設計と、内容の指紋と、設計が使った費用と時間。設計の段階を通らない実行と、設計を記録していない実行は null。
  * `fixRereview` は、渡した指摘を直す修正の実行が push した後の、再レビューの状態。渡していない実行と、修正の実行がまだ push していない実行は null。
  * 待っているとき(`pending`)は、「PR のレビュー」が入っているか(`reviewOn`)も持つ。切れている間は、再レビューを判断しないため。
@@ -129,6 +135,10 @@ export type ListedRun = Run & {
   readonly prePrReviews: readonly PrePrReview[];
   /** 実行の起動が使った claude の版。使った順で、重ねない。知らせた起動がなければ空。 */
   readonly claudeCodeVersions: readonly string[];
+  /** 実行の起動で動いたモデルの完全な名前。使った順で、重ねない。知らない起動は含めず、知らせた起動がなければ空。 */
+  readonly models: readonly string[];
+  /** 頼んだモデルと違う系統のモデルだけが動いた起動が、1つでもあるか。分からない起動は数えない。 */
+  readonly modelMismatch: boolean;
   /** 要件の段階の要件。要件の段階を通らない実行と、要件を記録していない実行は null。 */
   readonly requirements: RunRequirements | null;
   /** 要件のやり直しで足された実行の、人の注文(`note`)。やり直しで足された実行でなければ null。 */
@@ -196,6 +206,7 @@ export type ListRuns = (workItemId: string) => readonly ListedRun[] | undefined;
  * 指摘を渡した実行には、指摘ごとの直し方の状態(`findingFixes`)も添える。画面と `afkctl` が、結果の指摘の横に出すため。
  * PR 前のレビューの記録(`prePrReviews`)は、実行ごとに添える。画面と `afkctl` が、実行の回に、結果と指摘を出すため。
  * 起動が使った claude の版(`claudeCodeVersions`)は、実行ごとに添える。画面と `afkctl` が、実行の回に出し、版が変わったことに気づけるようにするため。
+ * 動いたモデル(`models`)と、頼んだモデルとの食い違い(`modelMismatch`)も、同じ理由で、実行ごとに添える。
  * 要件(`requirements`)と設計(`design`)も、実行ごとに添える。画面と `afkctl` が、実行の回に、文書を出すため。
  * 文書のやり直しは、足された実行に人の注文(`requirementsRedo`、`designRedo`)を、終えた実行に印(`requirementsRedone`、`designRedone`)を添える。画面が、回の見出しと注文を出すため。
  * 文書の門で止めた実行には、もう1回やり直しを頼めるか(`requirementsRedoable`、`designRedoable`)も添える。画面が、やり直しの操作を出すかを決めるため。
@@ -344,6 +355,8 @@ export function createListRuns(deps: {
         handoff: handoffs.get(run.id) ?? null,
         prePrReviews: prePrReviews.get(run.id) ?? [],
         claudeCodeVersions: claudeCodeVersionsOf(launches.get(run.id) ?? []),
+        models: modelsOfLaunches(launches.get(run.id) ?? []),
+        modelMismatch: hasModelMismatch(launches.get(run.id) ?? []),
         requirements: requirementsGate.document,
         requirementsRedo: requirementsGate.redo,
         requirementsRedone: requirementsGate.redone,

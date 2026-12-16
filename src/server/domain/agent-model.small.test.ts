@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  AGENT_EFFORTS,
   AGENT_MODEL_ALIASES,
   type AgentModelAlias,
   isAgentEffort,
@@ -19,8 +20,8 @@ describe("isAgentModelAlias", () => {
 });
 
 describe("isAgentEffort", () => {
-  test("accepts xhigh", () => {
-    expect(isAgentEffort("xhigh")).toBe(true);
+  test.each(AGENT_EFFORTS)("accepts %s", (effort) => {
+    expect(isAgentEffort(effort)).toBe(true);
   });
 
   test("rejects an unknown word", () => {

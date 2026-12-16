@@ -489,6 +489,7 @@ describe("createCheckWorkItemReadiness", () => {
         calls.requests[0]?.onInit({
           sessionId: "s1",
           claudeCodeVersion: "2.1.348",
+          model: null,
         }),
       ).not.toThrow();
     });

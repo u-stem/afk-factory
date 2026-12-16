@@ -627,6 +627,10 @@
 | `claude_code_version` | text    | 起動した claude の版。NULL なら、知らされなかったか、版の形でなかった |
 | `initialized_at`      | integer | NOT NULL。`system/init` を受けた時刻。UTC のミリ秒（`timestamp_ms`）  |
 | `telemetry_key`       | text    | 起動の鍵。`run_api_calls.launch_key` と同じ値。NULL の意味は下にある  |
+| `requested_model`     | text    | ファクトリーが頼んだモデルの別名。NULL なら、頼まなかった             |
+| `requested_effort`    | text    | ファクトリーが頼んだ effort。NULL なら、頼まなかった                  |
+| `model`               | text    | `system/init` が知らせたモデルの名前。NULL なら、知らされなかった     |
+| `used_models`         | text    | 起動が呼んだモデルの完全な名前の JSON 配列。NULL の意味は下にある     |
 
 - 実行がエージェントを起動し、`system/init` を受けたときに、1行を足す
   - 起動ごとに1行である
@@ -638,7 +642,12 @@
   - `system/init` の前に終わった起動は、行を持たない
     - 版を知らないため
   - 登録の前の確かめは、実行の外の起動なので、行を持たない
-- 行は足すだけで、書き換えない
+- 行は足した後、`used_models` だけを1回書く
+  - ほかの列は書き換えない
+  - 書くのは、起動が `result` を受けたときである
+  - 書けなくても、起動は失敗にしない
+    - 読むための記録だからである
+    - 書けなかったことは、ログに残す
 - 主キーは通し番号の `id` である
   - 実行ごとの順番を振るには、足す前に読む必要があるため
   - 起動した順は、`id` の昇順である
@@ -665,9 +674,40 @@
   - NULL の行は、次のどちらかである
     - 鍵を足す前に足した行
     - モデルを呼んだ記録の送り先を開けなかった起動の行
+- `requested_model` と `requested_effort` は、起動を足すときの、ファクトリー自身の値である
+  - 選び方は、[agent.md](../factory/agent.md) の「起動のモデルと effort」にある
+  - claude が答えた値ではない
+  - 値は、別名と effort の一覧（`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`）の値である
+    - 一覧が後で変わっても記録を読めるよう、CHECK は付けず、型は文字列にする
+- `model` は、`system/init` の `model` の値である
+  - 別名を渡した起動は、完全な名前になる
+  - 存在しない名前を渡しても、渡した名前がそのまま映る
+    - 動いたモデルの証拠にはならない
+  - 名前の形は、`AGENT_NAME_PATTERN` である
+    - 置き場は、`src/server/domain/agent-telemetry.ts` である
+    - モデルを呼んだ記録を受けるときと、同じ形を使う
+  - 項目がないか、形が違う値は、NULL にする
+- `used_models` は、`result` の `modelUsage` から読んだ、この起動が呼んだモデルである
+  - 読み方の SSOT は、`usedModelsOf` である
+    - 置き場は、`src/server/infrastructure/agent/stream-json.ts` である
+  - `canonicalModel` を持つ項目の名前だけを、現れた順に書く
+    - 続けたセッションでは、前の起動のモデルも載るが、持たないので書かない
+    - 確かめた形に頼る読み方で、約束された形ではない
+  - NULL は、分からないことである
+    - `result` を受ける前に終わった起動
+    - `canonicalModel` を持つ項目が1つもなかった起動
+    - 読み戻したときに、名前の配列でなかった値
+  - 食い違いの判断は、この列と `requested_model` から決める（`modelMismatchOf`）
+    - 置き場は、`src/server/domain/run-launch.ts` である
+    - 頼んだ別名の系統のモデルが、1つも呼ばれていなければ、食い違いである
+    - 頼んでいないとき、分からないときは、食い違いかも分からない
 - 実行の一覧は、実行ごとに、版を使った順に、重ねずに並べて返す
   - NULL の行は含めない
   - 実行ごとの読み出しは、作業項目ごとに、1回の問い合わせでまとめて行う
+- 実行の一覧は、動いたモデル（`models`）と、食い違いの有無（`modelMismatch`）も返す
+  - `models` は、起動ごとに `used_models` を、読めなければ `model` を使い、重ねずに並べる
+  - どちらも NULL の起動は、含めない
+  - `modelMismatch` は、食い違いが分かっている起動が、1つでもあれば真である
 - 繰り返している失敗の報告は、期間の失敗した実行の版を、1回の問い合わせでまとめて読む
   - 実行ごとには引かない
 - 実行を完全に消すときは、先にこの表の行を消す（「削除」）

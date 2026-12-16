@@ -344,6 +344,57 @@ describe("createClaudeRunner", () => {
     expect(seen).toEqual([null]);
   });
 
+  test("reports the model of the init event with the session", async () => {
+    const seen: (string | null)[] = [];
+    const command = fakeClaude(
+      lines({ ...INIT, model: "claude-haiku-5-5" }, SUCCESS),
+    );
+
+    await runner(command).run(
+      request({ onInit: ({ model }) => seen.push(model) }),
+    );
+
+    expect(seen).toEqual(["claude-haiku-5-5"]);
+  });
+
+  test("reports no model when the init event does not carry one", async () => {
+    const seen: (string | null)[] = [];
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    await runner(command).run(
+      request({ onInit: ({ model }) => seen.push(model) }),
+    );
+
+    expect(seen).toEqual([null]);
+  });
+
+  test("returns the models that the launch called, read from modelUsage", async () => {
+    const command = fakeClaude(
+      lines(INIT, {
+        ...SUCCESS,
+        modelUsage: {
+          "claude-sonnet-5-5": { costUSD: 0.1 },
+          "claude-haiku-5-5": {
+            costUSD: 0.01,
+            canonicalModel: "claude-haiku-5-5",
+          },
+        },
+      }),
+    );
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({ usedModels: ["claude-haiku-5-5"] });
+  });
+
+  test("returns unknown models when modelUsage is missing", async () => {
+    const command = fakeClaude(lines(INIT, SUCCESS));
+
+    const outcome = await runner(command).run(request());
+
+    expect(outcome).toMatchObject({ usedModels: null });
+  });
+
   test("lets the error of the callback out of the run", async () => {
     const command = fakeClaude(lines(INIT, SUCCESS));
 

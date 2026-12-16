@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { RateLimitInfo } from "@/server/application/ports/agent-runner";
+import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import type { InitEvent } from "@/server/domain/extension";
 import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
 import type { UsageWindow } from "@/server/domain/usage-window";
@@ -27,12 +28,26 @@ export const claudeCodeVersionSchema = z
   .nullable()
   .catch(null);
 
+/**
+ * `system/init` の `model` の読み方。
+ *
+ * 名前の形の決まりは、`AGENT_NAME_PATTERN`(`domain/agent-telemetry.ts`)だけが持つ。モデルを呼んだ記録を受けるときと同じ形である。
+ * 欠けた行と、名前の形でない値は、行ごと捨てず null にする。名前は記録のためで、判断に使わない。
+ */
+const modelNameSchema = z
+  .string()
+  .regex(AGENT_NAME_PATTERN)
+  .nullable()
+  .catch(null);
+
 const initSchema = z.object({
   type: z.literal("system"),
   subtype: z.literal("init"),
   session_id: z.string(),
   // 起動した claude の版。版は記録のためで、判断に使わない。
   claude_code_version: claudeCodeVersionSchema,
+  // 動くモデルの名前。別名を渡した起動は、完全な名前になる(2.1.348 で確かめた)。存在しない名前を渡すと、渡した名前がそのまま映る。
+  model: modelNameSchema,
   tools: z.array(z.string()),
   mcp_servers: z.array(named),
   plugins: z.array(named),
@@ -74,6 +89,8 @@ const resultSchema = z.object({
   // `--json-schema` を渡したときだけある。
   structured_output: z.unknown().default(null),
   errors: z.array(z.string()).catch([]),
+  // モデルごとの使用。形は読まず、`usedModelsOf` が必要な所だけ読む。欠けても、形が違っても、行ごと捨てない。
+  modelUsage: z.unknown().default(null),
 });
 
 const streamEventSchema = z.union([initSchema, rateLimitSchema, resultSchema]);
@@ -170,7 +187,42 @@ export function isUsageLimited(info: RateLimitInfo): boolean {
   return info.status === "rejected";
 }
 
-/** `result` イベントから決まる、終わり方。 */
+/**
+ * `result` の `modelUsage` から、この起動が実際に呼んだモデルの名前を読む。
+ *
+ * `modelUsage` は、完全な名前をキーにした、セッション全体の使用である。
+ * 続けたセッションでは、前の起動が呼んだモデルも載る。この起動が呼んだモデルは、`canonicalModel` を持つ項目だけである。
+ * 前の起動から引き継いだ項目は、持たない(Claude Code 2.1.348 で、モデルを切り替えた続きの起動で確かめた)。
+ *
+ * この読み方は、確かめた形に頼る。`canonicalModel` は、約束された項目ではない。
+ * 持つ項目が1つもなければ(古い claude や、形が違うとき)、推測せず、分からないものとして null を返す。
+ *
+ * 確かめた形の例: `{"claude-sonnet-5-5":{"costUSD":0.149},"claude-haiku-5-5":{"costUSD":0.005,"canonicalModel":"claude-haiku-5-5"}}`
+ * は、`["claude-haiku-5-5"]` になる。
+ *
+ * @param modelUsage `result` の `modelUsage`。形は問わない。
+ * @returns 名前の形(`AGENT_NAME_PATTERN`)に合う、`canonicalModel` を持つ項目のキー。現れた順で、重ねない。分からなければ null。
+ */
+export function usedModelsOf(modelUsage: unknown): readonly string[] | null {
+  if (typeof modelUsage !== "object" || modelUsage === null) return null;
+  // 配列のキーは「0」などで、名前の形に合ってしまう。形が違うものとして、分からないままにする。
+  if (Array.isArray(modelUsage)) return null;
+  const names: string[] = [];
+  for (const [name, usage] of Object.entries(modelUsage)) {
+    if (!AGENT_NAME_PATTERN.test(name)) continue;
+    if (typeof usage !== "object" || usage === null) continue;
+    if (
+      !("canonicalModel" in usage) ||
+      typeof usage.canonicalModel !== "string"
+    ) {
+      continue;
+    }
+    names.push(name);
+  }
+  return names.length === 0 ? null : names;
+}
+
+/** `result` イベントから決まる、終わり方。`usedModels` は、起動が呼んだモデル(`usedModelsOf`)。分からなければ null。 */
 export type ResultJudgement =
   | {
       readonly kind: "completed";
@@ -178,12 +230,14 @@ export type ResultJudgement =
       readonly totalCostUsd: number;
       readonly resultText: string;
       readonly structuredOutput: unknown;
+      readonly usedModels: readonly string[] | null;
     }
   | {
       readonly kind: "budget_exceeded" | "error";
       readonly sessionId: string;
       readonly totalCostUsd: number;
       readonly detail: string;
+      readonly usedModels: readonly string[] | null;
     };
 
 /**
@@ -198,6 +252,7 @@ export function judgeResult(event: ResultStreamEvent): ResultJudgement {
   const base = {
     sessionId: event.session_id,
     totalCostUsd: event.total_cost_usd,
+    usedModels: usedModelsOf(event.modelUsage),
   };
   if (event.subtype === BUDGET_EXCEEDED_SUBTYPE) {
     return { ...base, kind: "budget_exceeded", detail: resultDetail(event) };

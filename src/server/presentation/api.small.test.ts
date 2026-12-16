@@ -122,6 +122,8 @@ const LISTED_RUN: ListedRun = {
   handoff: null,
   prePrReviews: [],
   claudeCodeVersions: [],
+  models: [],
+  modelMismatch: false,
   requirements: null,
   design: null,
   changeRequest: null,
@@ -5156,6 +5158,8 @@ describe("GET /api/work-items/:id/runs", () => {
             design: null,
             prePrReviews: [],
             claudeCodeVersions: [],
+            models: [],
+            modelMismatch: false,
             pauseReason: null,
             resumeRequested: false,
             pausedMs: 0,
@@ -5191,6 +5195,32 @@ describe("GET /api/work-items/:id/runs", () => {
     expect(result).toMatchObject({
       status: 200,
       body: { items: [{ claudeCodeVersions: ["2.1.348", "2.1.349"] }] },
+    });
+  });
+
+  test("returns the models that ran and whether one differed from the request", async () => {
+    const useCases = fakeUseCases({
+      listRuns: () => [
+        {
+          ...LISTED_RUN,
+          models: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+          modelMismatch: true,
+        },
+      ],
+    });
+
+    const result = await send(useCases, `/api/work-items/${ID}/runs`);
+
+    expect(result).toMatchObject({
+      status: 200,
+      body: {
+        items: [
+          {
+            models: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+            modelMismatch: true,
+          },
+        ],
+      },
     });
   });
 

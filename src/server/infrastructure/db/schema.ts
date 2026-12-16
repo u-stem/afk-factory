@@ -325,7 +325,7 @@ export const runSessions = sqliteTable(
 
 // 実行が、エージェントを起動した記録。起動が `system/init` まで届くたびに、1行を足す。
 // `system/init` の前に終わった起動は、claude の版を知らないので、行を持たない。実行の外の起動(登録の前の確かめ)も、持たない。
-// 行は足すだけで、書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
+// 行は足した後、`used_models` だけを1回書く。ほかの列は書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runLaunches = sqliteTable(
   "run_launches",
   {
@@ -347,6 +347,15 @@ export const runLaunches = sqliteTable(
     // 起動の鍵。この起動のモデルの呼び出しの記録(`run_api_calls.launch_key`)と結ぶ。NULL の意味は、docs/development/database.md の `run_launches` にある。
     // 外部キーにはしない。`run_launches` の行は、`system/init` の後に足すので、記録の方が先に届くことがある。
     telemetryKey: text("telemetry_key"),
+    // ファクトリーが頼んだモデルの別名と effort(`--model`、`--effort`)。頼まなかった起動は NULL。
+    // 値は domain が決め(`AGENT_MODEL_ALIASES`、`AGENT_EFFORTS`)、CHECK を付けない。一覧が後で変わっても、記録を読めるようにするため。
+    requestedModel: text("requested_model"),
+    requestedEffort: text("requested_effort"),
+    // `system/init` の `model`。知らされなかったか、名前の形(`AGENT_NAME_PATTERN`)でなかったときは NULL。
+    model: text("model"),
+    // 起動が実際に呼んだモデルの完全な名前の JSON 配列。`result` を受けたときに、行を足した後で1回だけ書く。
+    // NULL は、分からないこと。`result` を受ける前に終わった起動と、`modelUsage` から読めなかった起動である。
+    usedModels: text("used_models"),
   },
   (table) => [
     // 外部キーの子の列に索引を置く。実行ごとの読み出しと、完全に消すときの外部キーの確かめが、表を総なめにしないため。

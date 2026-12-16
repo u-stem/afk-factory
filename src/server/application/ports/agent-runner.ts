@@ -21,6 +21,8 @@ type AgentInit = {
   readonly sessionId: string;
   /** 起動した claude の版(`claude_code_version`)。知らされていないか、版の形でなければ null。 */
   readonly claudeCodeVersion: string | null;
+  /** 動くモデルの名前(`model`)。別名を渡した起動は、完全な名前になる。知らされていないか、名前の形でなければ null。 */
+  readonly model: string | null;
 };
 
 /**
@@ -99,7 +101,7 @@ export type AgentRequest = {
    */
   readonly launchKey: string | null;
   /**
-   * 起動時の `system/init` を受けたときに、セッションの ID と、claude の版を知らせる。
+   * 起動時の `system/init` を受けたときに、セッションの ID と、claude の版と、モデルを知らせる。
    *
    * 拡張を確かめる前に呼ぶ。起動が途中で止まっても、ID と版を残せるため。
    * 投げた例外は、起動を `error` で終わらせずに、そのまま呼び出しの外へ出す。
@@ -138,6 +140,8 @@ export type ReadAudit = {
  * エージェントを1回起動した結果。`durationMs` は、起動から終わりまでのミリ秒。
  *
  * `readAudit` は、読むだけの起動(`AgentRequest.readOnly`)の結果だけが持つ。終わり方によらず、持つ。
+ * `usedModels` は、`result` を受けた起動だけが持つ。この起動が実際に呼んだモデルの完全な名前で、読めなければ null。
+ * `result` を受ける前に終わった起動は、持たない。
  */
 export type AgentOutcome = (
   | {
@@ -170,7 +174,10 @@ export type AgentOutcome = (
       readonly mismatches: readonly string[];
       readonly durationMs: number;
     }
-) & { readonly readAudit?: ReadAudit | undefined };
+) & {
+  readonly readAudit?: ReadAudit | undefined;
+  readonly usedModels?: readonly string[] | null | undefined;
+};
 
 /** エージェントを動かす。 */
 export interface AgentRunner {

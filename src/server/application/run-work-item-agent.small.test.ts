@@ -45,6 +45,10 @@ type Reply = {
   readonly audit?: ReadAudit;
   /** `system/init` が知らせる claude の版。省くと、知らせない。 */
   readonly claudeCodeVersion?: string;
+  /** `system/init` が知らせるモデルの名前。省くと、知らせない。 */
+  readonly model?: string;
+  /** 結果が知らせる、呼んだモデル。省くと、読めなかったものとして返す。 */
+  readonly usedModels?: readonly string[];
   /** 真なら、`system/init` を受ける前に終わる。 */
   readonly beforeInit?: true;
   /** 真なら、1回の起動の中で、`system/init` を2回受ける。 */
@@ -110,6 +114,7 @@ function scenario(
         const init = {
           sessionId,
           claudeCodeVersion: reply.claudeCodeVersion ?? null,
+          model: reply.model ?? null,
         };
         request.onInit(init);
         if (reply.initTwice === true) request.onInit(init);
@@ -123,6 +128,7 @@ function scenario(
           durationMs: reply.durationMs,
           rateLimit: null,
           readAudit: reply.audit,
+          usedModels: reply.usedModels ?? null,
         };
       }
       return {
@@ -134,12 +140,13 @@ function scenario(
         durationMs: reply.durationMs,
         rateLimit: null,
         readAudit: reply.audit,
+        usedModels: reply.usedModels ?? null,
       };
     },
   };
   const open = (
     settings = DEFAULT_FACTORY_SETTINGS,
-    launches?: Pick<RunLaunchRepository, "add">,
+    launches?: Pick<RunLaunchRepository, "add" | "recordUsedModels">,
   ) => {
     const stop = createRunControl().begin("run-1");
     const { deps } = fakeContext(NOW);
@@ -685,6 +692,10 @@ describe("the launch record of createAgentSessions", () => {
         claudeCodeVersion: "2.1.348",
         initializedAt: NOW,
         telemetryKey: "launch-key-1",
+        requestedModel: null,
+        requestedEffort: null,
+        model: null,
+        usedModels: null,
       },
     ]);
   });
@@ -777,6 +788,7 @@ describe("the launch record of createAgentSessions", () => {
       add: () => {
         throw new Error("database is locked");
       },
+      recordUsedModels: () => {},
     };
 
     const error = await caught(
@@ -892,6 +904,7 @@ describe("the telemetry connection of createAgentSessions", () => {
       add: () => {
         throw new Error("database is locked");
       },
+      recordUsedModels: () => {},
     };
 
     await caught(world.open(undefined, failing).session.work("implement"));
@@ -1020,6 +1033,126 @@ describe("a telemetry connection that cannot be opened or closed", () => {
 
     // 文と例外の両方を、中身ごと文字にして調べる。例外の中身は、JSON にすると消えるため、`Bun.inspect` を使う。
     expect(Bun.inspect(world.logged)).not.toContain("token-1");
+  });
+
+  describe("the record of the model", () => {
+    const HAIKU = { ...DEFAULT_FACTORY_SETTINGS, agentModel: "haiku" } as const;
+
+    test("records the model that was asked for and the one that init reported", async () => {
+      const world = scenario([{ ...MAIN, model: "claude-haiku-5-5" }]);
+
+      await world.open(HAIKU).session.work("implement");
+
+      expect(
+        world.runLaunches
+          .rows()
+          .map((row) => [row.requestedModel, row.model, row.requestedEffort]),
+      ).toEqual([["haiku", "claude-haiku-5-5", null]]);
+    });
+
+    test("records the effort that was asked for", async () => {
+      const world = scenario([MAIN]);
+
+      await world
+        .open({ ...HAIKU, agentEffort: "low" })
+        .session.work("implement");
+
+      expect(
+        world.runLaunches.rows().map((row) => row.requestedEffort),
+      ).toEqual(["low"]);
+    });
+
+    test("writes the models that the result reported when the launch ends", async () => {
+      const world = scenario([{ ...MAIN, usedModels: ["claude-haiku-5-5"] }]);
+
+      await world.open(HAIKU).session.work("implement");
+
+      expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
+        ["claude-haiku-5-5"],
+      ]);
+    });
+
+    test("writes the models of a launch that ended on the budget", async () => {
+      const world = scenario([
+        {
+          ...MAIN,
+          stop: "budget_exceeded",
+          usedModels: ["claude-haiku-5-5"],
+        },
+      ]);
+
+      await caught(world.open(HAIKU).session.work("implement"));
+
+      expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
+        ["claude-haiku-5-5"],
+      ]);
+    });
+
+    test("leaves the models unknown when the result did not tell them", async () => {
+      const world = scenario([MAIN]);
+
+      await world.open(HAIKU).session.work("implement");
+
+      expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
+        null,
+      ]);
+    });
+
+    test("leaves the models unknown when the result told an empty list", async () => {
+      const world = scenario([{ ...MAIN, usedModels: [] }]);
+
+      await world.open(HAIKU).session.work("implement");
+
+      expect(world.runLaunches.rows().map((row) => row.usedModels)).toEqual([
+        null,
+      ]);
+    });
+
+    test("does not fail the launch when the models cannot be written", async () => {
+      const world = scenario([{ ...MAIN, usedModels: ["claude-haiku-5-5"] }]);
+      const failing = {
+        ...world.runLaunches,
+        recordUsedModels: () => {
+          throw new Error("disk full");
+        },
+      };
+
+      const outcome = await world
+        .open(HAIKU, failing)
+        .session.work("implement");
+
+      expect(outcome.kind).toBe("completed");
+    });
+
+    test("logs the failure to write the models", async () => {
+      const world = scenario([{ ...MAIN, usedModels: ["claude-haiku-5-5"] }]);
+      const failing = {
+        ...world.runLaunches,
+        recordUsedModels: () => {
+          throw new Error("disk full");
+        },
+      };
+
+      await world.open(HAIKU, failing).session.work("implement");
+
+      expect(world.logged).toEqual([
+        {
+          message:
+            "Failed to record the models that a launch of run run-1 called:",
+          error: new Error("disk full"),
+        },
+      ]);
+    });
+
+    test("writes no models for a launch that never reached system/init", async () => {
+      const world = scenario([
+        { ...MAIN, beforeInit: true, usedModels: ["claude-haiku-5-5"] },
+      ]);
+
+      await world.open(HAIKU).session.work("implement");
+
+      expect(world.runLaunches.rows()).toEqual([]);
+    });
   });
 
   describe("the model and the effort", () => {

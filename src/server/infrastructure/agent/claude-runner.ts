@@ -377,6 +377,7 @@ function observe(
       onInit({
         sessionId: event.session_id,
         claudeCodeVersion: event.claude_code_version,
+        model: event.model,
       });
       const mismatches = initMismatches(toInitEvent(event), expected);
       if (mismatches.length === 0) return undefined;

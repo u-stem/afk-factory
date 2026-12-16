@@ -792,6 +792,7 @@ function setUp(options: Options = {}) {
           request.onInit({
             sessionId: outcome.sessionId,
             claudeCodeVersion: null,
+            model: null,
           });
         return outcome;
       },

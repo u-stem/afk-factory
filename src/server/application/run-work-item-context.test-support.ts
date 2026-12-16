@@ -121,13 +121,22 @@ export function createFakeRunSessions(
  *
  * @returns 保存先。`rows` は、足した順の記録を返す。
  */
-export function createFakeRunLaunches(): Pick<RunLaunchRepository, "add"> & {
+export function createFakeRunLaunches(): Pick<
+  RunLaunchRepository,
+  "add" | "recordUsedModels"
+> & {
   rows(): readonly RunLaunch[];
 } {
   const stored: RunLaunch[] = [];
   return {
+    // 行を指す印は、足した順の位置である。
     add: (launch) => {
       stored.push(launch);
+      return stored.length - 1;
+    },
+    recordUsedModels: (id, usedModels) => {
+      const launch = stored[id];
+      if (launch !== undefined) stored[id] = { ...launch, usedModels };
     },
     rows: () => stored,
   };
