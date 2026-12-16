@@ -24,6 +24,9 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  MODEL_CALL_TEXT,
+  modelCallCoverageText,
+  modelCallEmptyText,
   PRE_PR_AGREEMENT_ROWS,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_REASON_LABELS,
@@ -222,5 +225,30 @@ describe("CHANGE_RISK_LABELS", () => {
       "高",
       "記録なし",
     ]);
+  });
+});
+
+describe("MODEL_CALL_TEXT", () => {
+  test("gives every word its own text", () => {
+    const words = Object.values(MODEL_CALL_TEXT);
+    expect(new Set(words).size).toBe(words.length);
+  });
+});
+
+describe("modelCallCoverageText", () => {
+  test("says how many of the launches delivered records", () => {
+    expect(modelCallCoverageText(39, 34)).toBe("記録が届いた起動 34 / 39");
+  });
+});
+
+describe("modelCallEmptyText", () => {
+  test("says there were no launches", () => {
+    expect(modelCallEmptyText(0)).toBe("この期間に、起動はありません。");
+  });
+
+  test("says no records arrived for the launches", () => {
+    expect(modelCallEmptyText(39)).toBe(
+      "この期間の起動 39 件に、記録は届いていません。",
+    );
   });
 });
