@@ -95,10 +95,10 @@ describe("addedPackages", () => {
     );
   });
 
-  test("reads a name that is in two sections once", () => {
+  test("reads a name that is in two sections with the same range once", () => {
     const after = JSON.stringify({
       dependencies: { a: "^1" },
-      devDependencies: { a: "^2" },
+      devDependencies: { a: "^1" },
     });
     expect(addedPackages(null, after)).toEqual([
       { name: "a", target: "a", range: "^1" },
@@ -147,6 +147,30 @@ describe("addedPackages", () => {
       const before = JSON.stringify({ devDependencies: { a: "npm:real@1" } });
       expect(names(before, pkg({ a: "npm:real@2" }))).toEqual([]);
     });
+  });
+
+  test.each(["NPM:evil@1", "Npm:evil@1", "npm:evil@1"])(
+    "resolves the alias prefix %s without regard to case",
+    (spec) => {
+      expect(addedPackages(null, pkg({ alias: spec }))).toEqual([
+        { name: "alias", target: "evil", range: "1" },
+      ]);
+    },
+  );
+
+  test("does not take an upper case npm: alias for a non-registry spec", () => {
+    expect(names(null, pkg({ alias: "NPM:evil@1" }))).toEqual(["alias"]);
+  });
+
+  test("keeps the same key and package in two sections with different ranges", () => {
+    const after = JSON.stringify({
+      dependencies: { a: "^1" },
+      devDependencies: { a: "9.9.9" },
+    });
+    expect(addedPackages(null, after)).toEqual([
+      { name: "a", target: "a", range: "9.9.9" },
+      { name: "a", target: "a", range: "^1" },
+    ]);
   });
 
   test("ignores a spec that is not a string", () => {

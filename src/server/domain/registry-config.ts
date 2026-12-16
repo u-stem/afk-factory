@@ -47,33 +47,59 @@ function normalizeScope(scope: string): string {
   return scope.replace(/^@/, "").toLowerCase();
 }
 
+// 前後を同じ引用符で囲んだ文字列から、引用符を外す。
+function unquote(text: string): string {
+  return text.replace(/^(["'])(.*)\1$/, "$2");
+}
+
 /**
  * `.npmrc` の文から、レジストリの事実を読む。
  *
- * 見るのは、`registry=` と `@<スコープ>:registry=` の行だけである。同じキーは、後の行が勝つ。
+ * 見るのは、`registry=` と `@<スコープ>:registry=` の行である。同じキーは、後の行が勝つ。
+ * npm の ini の読み方に合わせる。
+ * - 改行は、CR か LF のどちらでもよい
+ * - キーは、引用符で囲んでもよい
+ * - `registry[]=` と `@<スコープ>:registry[]=` は、同じキーとして読む
+ *   - 配列の要素に公開でないものが1つでもあれば、公開でないものとして扱う
+ * レジストリの設定に見えるのに、読み方が分からない行(`Registry=` など)は、既定のレジストリが公開でないものとして扱う。確かめられないものを、送らないため。
  * 認証の行(`//host/:_authToken=` など)は、読み捨てる。
  *
  * @param text `.npmrc` の中身。
  */
 export function npmrcFacts(text: string): RegistryFacts {
   let defaultUrl: string | undefined;
+  let defaultForced = false;
   const scopes = new Map<string, string>();
-  for (const raw of text.split(/\r?\n/)) {
+  const forcedScopes = new Set<string>();
+  for (const raw of text.split(/[\r\n]+/)) {
     const line = raw.trim();
     if (line === "" || line.startsWith("#") || line.startsWith(";")) continue;
     const equals = line.indexOf("=");
-    if (equals < 0) continue;
-    const key = line.slice(0, equals).trim();
-    const value = line.slice(equals + 1);
+    const written = unquote((equals < 0 ? line : line.slice(0, equals)).trim());
+    const value = equals < 0 ? "" : line.slice(equals + 1);
+    const isArray = written.endsWith("[]");
+    const key = isArray ? written.slice(0, -2) : written;
+    // ホストごとの認証の行。レジストリの URL は持たない。
+    if (key.startsWith("//")) continue;
     const scope = /^@([^:/]+):registry$/.exec(key)?.[1];
-    if (key === "registry") defaultUrl = value;
-    else if (scope !== undefined) scopes.set(normalizeScope(scope), value);
+    if (key === "registry") {
+      defaultUrl = value;
+      defaultForced ||= isArray && !isPublicRegistry(value);
+    } else if (scope !== undefined) {
+      const name = normalizeScope(scope);
+      scopes.set(name, value);
+      if (isArray && !isPublicRegistry(value)) forcedScopes.add(name);
+    } else if (/registry/i.test(key)) {
+      defaultForced = true;
+    }
   }
   return {
-    defaultOther: defaultUrl !== undefined && !isPublicRegistry(defaultUrl),
+    defaultOther:
+      defaultForced ||
+      (defaultUrl !== undefined && !isPublicRegistry(defaultUrl)),
     otherScopes: [...scopes]
-      .filter(([, url]) => !isPublicRegistry(url))
-      .map(([scope]) => scope),
+      .filter(([name, url]) => forcedScopes.has(name) || !isPublicRegistry(url))
+      .map(([name]) => name),
   };
 }
 

@@ -160,14 +160,17 @@ function readSpecs(text: string): readonly Spec[] | undefined {
     );
 }
 
+// `npm:` の別名の接頭辞。npm は大文字と小文字を区別しない。
+const NPM_ALIAS = /^npm:/i;
+
 // レジストリのパッケージを指さない指定か。`workspace:` `file:` `link:` `portal:` `catalog:` `git+...:` `https:` などのスキームと、GitHub の短い書き方(`user/repo`)と、パスは、レジストリを引かない。
 function isNonRegistrySpec(spec: string): boolean {
-  return !spec.startsWith("npm:") && /[:/]/.test(spec);
+  return !NPM_ALIAS.test(spec) && /[:/]/.test(spec);
 }
 
 // 指定から、問い合わせる名前と範囲を決める。`npm:real@range` は実在の名前と範囲、それ以外は、キーの名前と指定そのもの。範囲が空なら、最新の版を指す。
 function targetOf(name: string, spec: string): AddedPackage {
-  if (spec.startsWith("npm:")) {
+  if (NPM_ALIAS.test(spec)) {
     const body = spec.slice("npm:".length);
     // 名前の先頭の `@`(スコープ)は、範囲の区切りではない。
     const at = body.lastIndexOf("@");
@@ -191,7 +194,7 @@ function targetOf(name: string, spec: string): AddedPackage {
  *
  * @param before 前の文。ファイルがなかったときは null。
  * @param after 後の文。
- * @returns 足した依存。キーの名前、実在の名前の順。同じキーと実在の名前は1つにまとめる。後の文が JSON として読めないときは undefined。
+ * @returns 足した依存。キーの名前、実在の名前、範囲の順。同じキーと実在の名前と範囲は1つにまとめる。後の文が JSON として読めないときは undefined。
  */
 export function addedPackages(
   before: string | null,
@@ -209,7 +212,7 @@ export function addedPackages(
   for (const { name, spec } of next) {
     if (isNonRegistrySpec(spec)) continue;
     const found = targetOf(name, spec);
-    const key = `${found.name}\0${found.target}`;
+    const key = `${found.name}\0${found.target}\0${found.range}`;
     if (!known.has(found.target) && !added.has(key)) added.set(key, found);
   }
   return [...added]

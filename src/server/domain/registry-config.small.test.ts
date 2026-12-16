@@ -112,8 +112,83 @@ describe("npmrcFacts", () => {
     ).not.toContain("SECRET");
   });
 
+  test("reads a lone carriage return as a line break", () => {
+    expect(
+      npmrcFacts("save-exact=true\rregistry=https://npm.acme.dev/")
+        .defaultOther,
+    ).toBe(true);
+  });
+
+  test("reads a quoted key", () => {
+    expect(npmrcFacts('"registry"=https://npm.acme.dev/').defaultOther).toBe(
+      true,
+    );
+  });
+
+  test("reads a key in single quotes that names a scope", () => {
+    expect(
+      npmrcFacts("'@acme:registry'=https://npm.acme.dev/").otherScopes,
+    ).toEqual(["acme"]);
+  });
+
+  test("reads a registry[] key as the registry key", () => {
+    expect(npmrcFacts("registry[]=https://npm.acme.dev/").defaultOther).toBe(
+      true,
+    );
+  });
+
+  test("reads a @scope:registry[] key as the scope key", () => {
+    expect(
+      npmrcFacts("@acme:registry[]=https://npm.acme.dev/").otherScopes,
+    ).toEqual(["acme"]);
+  });
+
+  test("keeps another registry of an array even when a later element is public", () => {
+    expect(
+      npmrcFacts(
+        "registry[]=https://npm.acme.dev/\nregistry[]=https://registry.npmjs.org/",
+      ).defaultOther,
+    ).toBe(true);
+  });
+
+  test("keeps another registry of a scope array even when a later element is public", () => {
+    expect(
+      npmrcFacts(
+        "@acme:registry[]=https://npm.acme.dev/\n@acme:registry[]=https://registry.npmjs.org/",
+      ).otherScopes,
+    ).toEqual(["acme"]);
+  });
+
+  test("does not count a public registry[] key", () => {
+    expect(
+      npmrcFacts("registry[]=https://registry.npmjs.org/").defaultOther,
+    ).toBe(false);
+  });
+
+  test("counts a line that names the registry but cannot be understood as another registry", () => {
+    expect(
+      npmrcFacts("Registry=https://registry.npmjs.org/").defaultOther,
+    ).toBe(true);
+  });
+
+  test("counts a registry key without a value as another registry", () => {
+    expect(npmrcFacts("registry").defaultOther).toBe(true);
+  });
+
+  test("counts an odd scope key that names the registry as another registry", () => {
+    expect(npmrcFacts("acme:registry=https://npm.acme.dev/").defaultOther).toBe(
+      true,
+    );
+  });
+
+  test("does not count an auth line of a host as a registry setting", () => {
+    expect(npmrcFacts("//registry.npmjs.org/:_authToken=x").defaultOther).toBe(
+      false,
+    );
+  });
+
   test("ignores other keys", () => {
-    expect(npmrcFacts("save-exact=true\nfoo:registry=bar")).toEqual(
+    expect(npmrcFacts("save-exact=true\nloglevel=warn")).toEqual(
       NO_REGISTRY_FACTS,
     );
   });
