@@ -5530,6 +5530,60 @@ describe("publishing a conflict resolution", () => {
     expect(world.rewritten[0]?.body).not.toContain("足した依存");
   });
 
+  describe("the section of the added dependencies of an earlier record", () => {
+    const WITH_SECTION = `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録（足した依存に要確認）</summary>\n\n#### 足した依存\n\n- \`evil\`: 古い行</details>`;
+    const WITHOUT_SECTION = `${PR_PROSE}\n\n<details>\n\n<summary>ファクトリーの記録</summary>\n\n#### 検証\n\n- 古い行\n\n</details>`;
+
+    test("writes the section again with the fixed line", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "#### 足した依存\n\n- この実行は衝突の解消なので、足した依存を確かめていない\n",
+      );
+    });
+
+    test("keeps the mark in the collapsed heading", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "<summary>ファクトリーの記録（テストの印は未確認、足した依存に要確認）</summary>",
+      );
+    });
+
+    test("does not copy a line of the old record", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITH_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("evil");
+    });
+
+    test("writes no section when the earlier record had none", async () => {
+      const world = setUp({ ...RESOLVED, prBody: WITHOUT_SECTION });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).not.toContain("足した依存");
+    });
+
+    test("writes the fixed line also when the prose of the agent is kept", async () => {
+      const world = setUp({
+        ...RESOLVED,
+        prBody: WITH_SECTION.replace(PR_PROSE, "人が書き換えた本文"),
+      });
+
+      await world.start();
+
+      expect(world.rewritten[0]?.body).toContain(
+        "- この実行は衝突の解消なので、足した依存を確かめていない",
+      );
+    });
+  });
+
   test("says in the record that the test flags were not checked, when no other flag applies", async () => {
     const world = setUp(RESOLVED);
 

@@ -591,6 +591,25 @@ const RECORD_DEPENDENCY_ITEMS = 100;
 // 記録の、足した依存の行の、文字数の合計の上限。本文が GitHub の大きさの上限(65,536 文字)に近づかないため。
 const RECORD_DEPENDENCY_CHARS = 8_000;
 
+// 記録の「足した依存」の節の見出し。GitHub の画面で直した本文は、改行が CRLF になる。
+const DEPENDENCY_SECTION = /\r?\n#### 足した依存\r?\n/;
+
+/**
+ * 本文のファクトリーの記録に、「足した依存」の節があるか答える。
+ *
+ * 衝突の解消の実行が、前の実行の節を、黙って消さないかを決めるために使う。
+ * 見るのは、記録(`withRecord` が置き換える範囲)の中の、節の見出しだけである。本文のほかの部分と、節の中身は、読まない。
+ *
+ * @param body PR の今の本文。
+ */
+export function recordHasDependencySection(body: string): boolean {
+  const start = [...body.matchAll(RECORD_START)].at(-1)?.index;
+  if (start === undefined) return false;
+  const end = body.indexOf(RECORD_END, start);
+  const record = end === -1 ? body.slice(start) : body.slice(start, end);
+  return DEPENDENCY_SECTION.test(record);
+}
+
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
 // 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
 // 記録の後の文は、人が足したものなので、包まない。

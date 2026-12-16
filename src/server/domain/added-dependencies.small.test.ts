@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   addedPackages,
+  DEPENDENCIES_UNCHECKED,
+  DEPENDENCIES_UNCHECKED_LINE,
   type DependencyCheck,
   type DependencyEntry,
   type DependencyLineLimits,
@@ -593,6 +595,20 @@ describe("dependencyRecordLines", () => {
     });
   });
 
+  test("writes the fixed line when the run did not check the dependencies", () => {
+    expect(lines(DEPENDENCIES_UNCHECKED)).toEqual([
+      DEPENDENCIES_UNCHECKED_LINE,
+    ]);
+  });
+
+  test("writes the fixed line first", () => {
+    const check: DependencyCheck = {
+      ...only(entry({ outcome: { kind: "missing" } })),
+      skipped: true,
+    };
+    expect(lines(check)[0]).toBe(DEPENDENCIES_UNCHECKED_LINE);
+  });
+
   test("returns no lines for the empty check", () => {
     expect(lines(NO_DEPENDENCY_CHECK)).toEqual([]);
   });
@@ -652,6 +668,10 @@ describe("needsDependencyLook", () => {
       }),
     );
     expect(needsDependencyLook(check, NOW)).toBe(true);
+  });
+
+  test("is true when the run did not check the dependencies", () => {
+    expect(needsDependencyLook(DEPENDENCIES_UNCHECKED, NOW)).toBe(true);
   });
 
   test("is true for a package.json that could not be read", () => {
