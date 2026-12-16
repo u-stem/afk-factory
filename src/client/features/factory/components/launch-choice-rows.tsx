@@ -7,6 +7,7 @@ import { SettingRow } from "@/client/components/setting-row";
 import { LaunchSelect } from "@/client/features/factory/components/launch-select";
 import {
   BASE_NOTE,
+  EFFORT_LINE,
   EFFORT_OPTIONS,
   type LaunchChoices,
   modelOptions,
@@ -20,37 +21,49 @@ type Props = {
   onChoose: (key: keyof LaunchChoices, raw: string) => void;
 };
 
+/** 一覧の1行。名前と、その名前の選択欄が保存する設定と、選択肢。 */
+type Line = {
+  readonly key: keyof LaunchChoices;
+  readonly label: string;
+  readonly nameSuffix: string;
+  readonly options: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[];
+};
+
 /**
- * モデルの選択欄を、名前と選択欄の組で縦に並べた一覧。1行に1つの選択欄を置き、名前を左に置く。
+ * 選択欄を、名前と選択欄の組で縦に並べた一覧。1行に1つの選択欄を置き、名前を左に置く。
  *
+ * 「モデル」の行と「effort」の行が、同じ一覧を使う。2つの行の選択欄の左端と幅が、ずれないため。
  * 名前は、詳細の属性と同じ控えめな字にする。名前の列の幅は固定にする。
  * 基本の一覧と、作業ごとの一覧を、別々の一覧として並べても、選択欄の左端が揃うため。
  * 名前は `<label>` で選択欄に結ぶ。名前の続き(「のモデル」)は、見えずに読み上げだけに残る。
  */
-function ModelList({
-  rows,
+function LineList({
+  lines,
   choices,
   onChoose,
-}: Props & { rows: readonly ModelRow[] }) {
+}: Props & { lines: readonly Line[] }) {
   const idBase = useId();
   return (
     <dl className="grid grid-cols-[8.5em_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-[13px]">
-      {rows.map((row) => {
-        const id = `${idBase}-${row.key}`;
+      {lines.map((line) => {
+        const id = `${idBase}-${line.key}`;
         return (
-          <div key={row.key} className="contents">
+          <div key={line.key} className="contents">
             <dt>
               <label htmlFor={id} className="text-muted-foreground">
-                {row.label}
-                <span className="sr-only">{row.nameSuffix}</span>
+                {line.label}
+                <span className="sr-only">{line.nameSuffix}</span>
               </label>
             </dt>
             <dd className="min-w-0">
               <LaunchSelect
                 id={id}
-                value={selectValue(choices, row.key)}
-                options={modelOptions(row.override)}
-                onChoose={(raw) => onChoose(row.key, raw)}
+                value={selectValue(choices, line.key)}
+                options={line.options}
+                onChoose={(raw) => onChoose(line.key, raw)}
               />
             </dd>
           </div>
@@ -58,6 +71,16 @@ function ModelList({
       })}
     </dl>
   );
+}
+
+// モデルの行き先を、一覧の行にする。
+function modelLines(rows: readonly ModelRow[]): readonly Line[] {
+  return rows.map((row) => ({
+    key: row.key,
+    label: row.label,
+    nameSuffix: row.nameSuffix,
+    options: modelOptions(row.override),
+  }));
 }
 
 /**
@@ -81,15 +104,19 @@ function ModelSettingRow({ choices, onChoose }: Props) {
     >
       <div className="min-w-0">
         {base !== undefined && (
-          <ModelList rows={[base]} choices={choices} onChoose={onChoose} />
+          <LineList
+            lines={modelLines([base])}
+            choices={choices}
+            onChoose={onChoose}
+          />
         )}
         <AnimatePresence initial={false}>
           {overrides.length > 0 && (
             <HeightReveal key="overrides">
               {/* 基本との間の余白は、動く箱の中に持たせる。外に持たせると、畳んだときにも残る。 */}
               <div className="pt-3">
-                <ModelList
-                  rows={overrides}
+                <LineList
+                  lines={modelLines(overrides)}
                   choices={choices}
                   onChoose={onChoose}
                 />
@@ -108,7 +135,7 @@ function ModelSettingRow({ choices, onChoose }: Props) {
 /**
  * 「effort」の行。選択欄は1つで、すべての起動に使う。作業ごとには選べない。
  *
- * 名前は持たず、行の名前を読み上げの名前にする。「レビューの書き方」の行と同じ形である。
+ * 「モデル」の行と同じ、名前と選択欄の1行にする。名前は「すべての作業」で、effort がどの作業にも効くことを言う。
  */
 function EffortSettingRow({ choices, onChoose }: Props) {
   const titleId = useId();
@@ -119,11 +146,10 @@ function EffortSettingRow({ choices, onChoose }: Props) {
       description="effort は、モデルが考える深さです。「指定しない」は、ログインしているアカウントの既定です。"
     >
       <div className="min-w-0">
-        <LaunchSelect
-          labelledBy={titleId}
-          value={selectValue(choices, "agentEffort")}
-          options={EFFORT_OPTIONS}
-          onChoose={(raw) => onChoose("agentEffort", raw)}
+        <LineList
+          lines={[{ ...EFFORT_LINE, options: EFFORT_OPTIONS }]}
+          choices={choices}
+          onChoose={onChoose}
         />
       </div>
     </SettingRow>
@@ -134,7 +160,7 @@ function EffortSettingRow({ choices, onChoose }: Props) {
  * 起動のモデルと effort の2つの行。
  *
  * 「モデル」の行は、基本を選ぶと、作業ごと(要件と設計、レビュー、PR の本文と回答、不足を確かめる)の選択欄が、基本の下に現れる。
- * 「effort」の行は、選択欄が1つである。
+ * 「effort」の行は、選択欄が1つで、「モデル」の行と同じ形の1行である。
  */
 export function LaunchChoiceRows({ choices, onChoose }: Props) {
   return (

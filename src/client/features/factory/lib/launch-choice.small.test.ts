@@ -5,13 +5,14 @@ import {
   BASE_NOTE,
   choiceChanges,
   EFFORT_CHOICES,
+  EFFORT_LINE,
   EFFORT_OPTIONS,
   type LaunchChoices,
   launchChoicesOf,
   MODEL_CHOICES,
   MODEL_ROWS,
   modelOptions,
-  modelSelectName,
+  selectName,
   selectValue,
   shownRows,
   UNSET_VALUE,
@@ -138,17 +139,25 @@ describe("EFFORT_OPTIONS", () => {
   });
 });
 
-describe("modelSelectName", () => {
+describe("selectName", () => {
   test("names the model of the base", () => {
-    expect(modelSelectName(BASE)).toBe("基本のモデル");
+    expect(selectName(BASE)).toBe("基本のモデル");
   });
 
   test("names the model of a work", () => {
-    expect(modelSelectName(REVIEW)).toBe("レビューのモデル");
+    expect(selectName(REVIEW)).toBe("レビューのモデル");
+  });
+
+  test("names the effort for every work", () => {
+    expect(selectName(EFFORT_LINE)).toBe("すべての作業の effort");
+  });
+
+  test("saves the effort in its own setting", () => {
+    expect(EFFORT_LINE.key).toBe("agentEffort");
   });
 
   test("names the model of the check before registering with the launch", () => {
-    expect(modelSelectName(READINESS)).toBe("不足を確かめる起動のモデル");
+    expect(selectName(READINESS)).toBe("不足を確かめる起動のモデル");
   });
 });
 

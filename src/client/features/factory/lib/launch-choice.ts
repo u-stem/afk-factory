@@ -114,14 +114,28 @@ export const MODEL_ROWS = [
 ] as const satisfies readonly ModelRow[];
 
 /**
- * モデルの選択欄の読み上げの名前を作る。
+ * effort の選択欄の名前。すべての起動に使うので、作業の名前は「すべての作業」である。
  *
- * 見える名前に、見えない続きを足す。例は「レビューのモデル」である。
- *
- * @param row 行き先。
+ * モデルの選択欄と同じ、名前と選択欄の1行にする。2つの行の選択欄の左端が揃うため。
  */
-export function modelSelectName(row: ModelRow): string {
-  return `${row.label}${row.nameSuffix}`;
+export const EFFORT_LINE = {
+  label: "すべての作業",
+  nameSuffix: "の effort",
+  key: "agentEffort",
+} as const;
+
+/**
+ * 選択欄の読み上げの名前を作る。
+ *
+ * 見える名前に、見えない続きを足す。例は「レビューのモデル」「すべての作業の effort」である。
+ *
+ * @param line 名前と、名前の続き。モデルの行き先(`ModelRow`)と、`EFFORT_LINE` が当たる。
+ */
+export function selectName(line: {
+  readonly label: string;
+  readonly nameSuffix: string;
+}): string {
+  return `${line.label}${line.nameSuffix}`;
 }
 
 /**
