@@ -194,7 +194,9 @@ async function lookUp(
   deps: Deps,
   found: readonly Found[],
 ): Promise<readonly DependencyEntry[]> {
-  const valid = (item: Found) => isRegistryPackageName(item.added.target);
+  // キーの名前も、実在の名前も、npm の名前の決まりに合うものだけを引く。
+  const valid = ({ added }: Found) =>
+    isRegistryPackageName(added.name) && isRegistryPackageName(added.target);
   const toLook = found.filter(valid).slice(0, MAX_LOOKED_UP_PACKAGES);
   const results = await mapLimited(toLook, LOOKUP_CONCURRENCY, (item) =>
     lookUpOne(deps, item.added),

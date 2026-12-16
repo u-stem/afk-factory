@@ -1605,6 +1605,53 @@ describe("the added dependencies in the record", () => {
     );
   });
 
+  // 前と後の blob がある、変えた `package.json`。依存は足さない。
+  describe("a package.json change that adds no dependency", () => {
+    const OLD_OID = "old-manifest-oid";
+    const EDITED: TreeDiffEntry = {
+      ...change("package.json"),
+      oldOid: OLD_OID,
+      newOid: MANIFEST_OID,
+      added: 1,
+      deleted: 1,
+    };
+    const BEFORE = JSON.stringify({
+      scripts: { test: "bun test" },
+      dependencies: { foo: "^1.0.0" },
+    });
+
+    test.each([
+      [
+        "a version bump of an existing dependency",
+        JSON.stringify({
+          scripts: { test: "bun test" },
+          dependencies: { foo: "^2.0.0" },
+        }),
+      ],
+      [
+        "a change of the scripts only",
+        JSON.stringify({
+          scripts: { test: "bun test --bail" },
+          dependencies: { foo: "^1.0.0" },
+        }),
+      ],
+    ])("writes the same pull request for %s", async (_case, after) => {
+      const plain = setUp({ changes: { [START]: [MANIFEST] } });
+      const edited = setUp({
+        changes: { [START]: [MANIFEST] },
+        counts: { [START]: [EDITED] },
+        blobs: { [OLD_OID]: BEFORE, [MANIFEST_OID]: after },
+      });
+
+      await plain.run();
+      await edited.run();
+
+      expect(edited.created[0]?.body.replace(/^危険度: .*\n\n/m, "")).toBe(
+        plain.created[0]?.body.replace(/^危険度: .*\n\n/m, ""),
+      );
+    });
+  });
+
   test("writes the section into the record of a reused pull request", async () => {
     const world = setUp({
       counts: { [START]: [ADDED_MANIFEST] },

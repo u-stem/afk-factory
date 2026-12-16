@@ -168,6 +168,32 @@ describe("checkAddedDependencies", () => {
     ]);
   });
 
+  test("does not look up a package whose key is not a valid name, even when the real name is valid", async () => {
+    const { result, lookups } = await run([
+      {
+        path: "package.json",
+        after: text(manifest({ "</details>": "npm:real@^1" })),
+      },
+    ]);
+
+    expect([result.entries[0]?.outcome, lookups]).toEqual([
+      { kind: "unknown", reason: "invalid_name" },
+      [],
+    ]);
+  });
+
+  test("looks up the real name of a key that now points to another package", async () => {
+    const { lookups } = await run([
+      {
+        path: "package.json",
+        before: text(manifest({ lodash: "^4" })),
+        after: text(manifest({ lodash: "npm:evil-pkg@1" })),
+      },
+    ]);
+
+    expect(lookups).toEqual([{ name: "evil-pkg", range: "1" }]);
+  });
+
   test("reads package.json files at any depth", async () => {
     const { lookups } = await run([
       { path: "apps/web/package.json", after: text(manifest({ b: "^2" })) },

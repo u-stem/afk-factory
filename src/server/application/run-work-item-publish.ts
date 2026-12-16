@@ -583,6 +583,8 @@ const TEST_FLAGS_UNCHECKED_LINE =
 const RECORD_FLAG_ITEMS = 50;
 // 記録の、足した依存の行の上限。問い合わせる数の上限(50)を超えた分の、確かめていない行も並べられるようにする。
 const RECORD_DEPENDENCY_ITEMS = 100;
+// 記録の、足した依存の行の、文字数の合計の上限。本文が GitHub の大きさの上限(65,536 文字)に近づかないため。
+const RECORD_DEPENDENCY_CHARS = 8_000;
 
 // 前の流れが作った PR の本文の、ファクトリーの記録を置き換える。
 // 記録の前の文は、ファクトリーの閉じる行(`keepLines`)のほかの閉じる語を包む(`neutraliseClosingKeywords`)。この変更の前に作った PR も、次の書き換えで直る。
@@ -744,11 +746,10 @@ export function factoryRecord(
   // 衝突の解消の実行は、テストの印を決めない(`publishRevision`)。前の実行の印は、記録から消えるので、そのことを書く。
   const testFlagsUnchecked = context.resolution !== null;
   const now = context.deps.clock.now();
-  const dependencyLines = dependencyRecordLines(
-    dependencies,
-    now,
-    RECORD_DEPENDENCY_ITEMS,
-  );
+  const dependencyLines = dependencyRecordLines(dependencies, now, {
+    maxLines: RECORD_DEPENDENCY_ITEMS,
+    maxChars: RECORD_DEPENDENCY_CHARS,
+  });
   const headings = [
     ...(flags.length === 0 ? [] : ["人の確認が要る変更あり"]),
     ...(testFlagsUnchecked ? ["テストの印は未確認"] : []),

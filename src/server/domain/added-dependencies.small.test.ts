@@ -4,6 +4,7 @@ import {
   addedPackages,
   type DependencyCheck,
   type DependencyEntry,
+  type DependencyLineLimits,
   dependencyRecordLines,
   isRegistryPackageName,
   needsDependencyLook,
@@ -102,6 +103,50 @@ describe("addedPackages", () => {
     ]);
   });
 
+  describe("a changed target under an existing key", () => {
+    test("counts a key that now points to another package", () => {
+      expect(
+        addedPackages(pkg({ lodash: "^4" }), pkg({ lodash: "npm:evil-pkg@1" })),
+      ).toEqual([{ name: "lodash", target: "evil-pkg", range: "1" }]);
+    });
+
+    test("does not count a range change of the same real package", () => {
+      expect(
+        names(pkg({ a: "npm:real@^1" }), pkg({ a: "npm:real@^2" })),
+      ).toEqual([]);
+    });
+
+    test("does not count a real package that moved to another key", () => {
+      expect(
+        names(pkg({ a: "npm:real@^1" }), pkg({ b: "npm:real@^1" })),
+      ).toEqual([]);
+    });
+
+    test("counts a registry spec that replaced a non-registry spec", () => {
+      expect(names(pkg({ a: "workspace:*" }), pkg({ a: "^1" }))).toEqual(["a"]);
+    });
+
+    test("does not count a non-registry spec that replaced a registry spec", () => {
+      expect(names(pkg({ a: "^1" }), pkg({ a: "workspace:*" }))).toEqual([]);
+    });
+
+    test("counts the key and its other target when two sections name different packages", () => {
+      const after = JSON.stringify({
+        dependencies: { a: "^1" },
+        devDependencies: { a: "npm:evil@1" },
+      });
+      expect(addedPackages(null, after)).toEqual([
+        { name: "a", target: "a", range: "^1" },
+        { name: "a", target: "evil", range: "1" },
+      ]);
+    });
+
+    test("does not count a package that an old section already had under the same real name", () => {
+      const before = JSON.stringify({ devDependencies: { a: "npm:real@1" } });
+      expect(names(before, pkg({ a: "npm:real@2" }))).toEqual([]);
+    });
+  });
+
   test("ignores a spec that is not a string", () => {
     expect(names(null, pkg({ a: 1, b: null }))).toEqual([]);
   });
@@ -191,8 +236,13 @@ function entry(
   };
 }
 
-function lines(check: DependencyCheck, limit = 50): readonly string[] {
-  return dependencyRecordLines(check, NOW, limit);
+const LIMITS: DependencyLineLimits = { maxLines: 50, maxChars: 100_000 };
+
+function lines(
+  check: DependencyCheck,
+  limits: DependencyLineLimits = LIMITS,
+): readonly string[] {
+  return dependencyRecordLines(check, NOW, limits);
 }
 
 function only(...entries: DependencyEntry[]): DependencyCheck {
@@ -295,11 +345,6 @@ describe("dependencyRecordLines", () => {
     ]);
   });
 
-  test("wraps a name that has a backtick in a longer code span", () => {
-    const check = only(entry({ name: "a`b", outcome: { kind: "missing" } }));
-    expect(lines(check)[0]).toStartWith("``a`b``");
-  });
-
   test("lists a package.json that could not be read after the packages", () => {
     const check: DependencyCheck = {
       entries: [entry({ outcome: { kind: "missing" } })],
@@ -317,11 +362,214 @@ describe("dependencyRecordLines", () => {
       entry({ name: "b", outcome: { kind: "missing" } }),
       entry({ name: "c", outcome: { kind: "missing" } }),
     );
-    expect(lines(check, 2)).toEqual([
+    expect(lines(check, { ...LIMITS, maxLines: 2 })).toEqual([
       "`a`: npm のレジストリにない",
       "`b`: npm のレジストリにない",
-      "ほか 1 件は確かめていない",
+      "ほか 1 件は、数が多いので書かない",
     ]);
+  });
+
+  describe("text that comes from the repository", () => {
+    const MISSING = { kind: "missing" } as const;
+    const UNREADABLE_LINE = (count: number, paths: string) =>
+      `名前として読めない依存（${count} 件）（${paths}）: 確かめられなかった`;
+
+    test("does not write a name that could close the record", () => {
+      const check = only(entry({ name: "</details>", outcome: MISSING }));
+      expect(lines(check)).toEqual([UNREADABLE_LINE(1, "`package.json`")]);
+    });
+
+    test.each([
+      ["a name with a backtick", "a`b"],
+      ["a name with a space", "a b"],
+      ["a name with an uppercase html tag", "<B>"],
+      ["a name over the length cap", "a".repeat(215)],
+    ])("does not write %s", (_case, name) => {
+      const check = only(entry({ name, outcome: MISSING }));
+      expect(lines(check)).toEqual([UNREADABLE_LINE(1, "`package.json`")]);
+    });
+
+    test("does not write an alias key that could close the record", () => {
+      const check = only(
+        entry({ name: "</details>", target: "real", outcome: MISSING }),
+      );
+      expect(lines(check)).toEqual([UNREADABLE_LINE(1, "`package.json`")]);
+    });
+
+    test("does not write an alias target that could close the record", () => {
+      const check = only(
+        entry({ name: "alias", target: "</details>", outcome: MISSING }),
+      );
+      expect(lines(check)).toEqual([UNREADABLE_LINE(1, "`package.json`")]);
+    });
+
+    test("counts the names that could not be read in one line and lists the files once", () => {
+      const check = only(
+        entry({ name: "<a>", paths: ["a/package.json"], outcome: MISSING }),
+        entry({
+          name: "<b>",
+          paths: ["a/package.json", "b/package.json"],
+          outcome: MISSING,
+        }),
+      );
+      expect(lines(check)).toEqual([
+        UNREADABLE_LINE(2, "`a/package.json`, `b/package.json`"),
+      ]);
+    });
+
+    test("counts the unreadable names of a 70,000-character key without writing it", () => {
+      const check = only(entry({ name: "x".repeat(70_000), outcome: MISSING }));
+      expect(lines(check).join("\n").length).toBeLessThan(200);
+    });
+
+    test("writes 100 keys of 700 characters in one short line", () => {
+      const check = only(
+        ...Array.from({ length: 100 }, (_, i) =>
+          entry({ name: `${i}${"x y".repeat(233)}`, outcome: MISSING }),
+        ),
+      );
+      expect(lines(check)).toEqual([UNREADABLE_LINE(100, "`package.json`")]);
+    });
+
+    test("does not write a path that has an angle bracket", () => {
+      const check = only(
+        entry({ paths: ["</details>/package.json"], outcome: MISSING }),
+      );
+      expect(lines(check)).toEqual([
+        "`foo`（表示できないパス）: npm のレジストリにない",
+      ]);
+    });
+
+    test("does not write a path of an unreadable name that has an angle bracket", () => {
+      const check = only(
+        entry({
+          name: "<a>",
+          paths: ["x/<b>/package.json"],
+          outcome: MISSING,
+        }),
+      );
+      expect(lines(check)).toEqual([UNREADABLE_LINE(1, "表示できないパス")]);
+    });
+
+    test("does not write an unread path that has an angle bracket", () => {
+      const check: DependencyCheck = {
+        entries: [],
+        unread: ["</details>/package.json"],
+      };
+      expect(lines(check)).toEqual([
+        "表示できないパス: 読めなかったので、足した依存を確かめられなかった",
+      ]);
+    });
+
+    test("cuts a long path", () => {
+      const check = only(
+        entry({ paths: [`${"d/".repeat(150)}package.json`], outcome: MISSING }),
+      );
+      expect(lines(check)[0]?.length).toBeLessThan(300);
+    });
+
+    test("cuts a long unread path", () => {
+      const check: DependencyCheck = {
+        entries: [],
+        unread: [`${"d/".repeat(500)}package.json`],
+      };
+      expect(lines(check)[0]?.length).toBeLessThan(300);
+    });
+
+    test("writes up to 3 paths and counts the others", () => {
+      const check = only(
+        entry({
+          paths: ["a/p.json", "b/p.json", "c/p.json", "d/p.json", "e/p.json"],
+          outcome: MISSING,
+        }),
+      );
+      expect(lines(check)).toEqual([
+        "`foo`（`a/p.json`, `b/p.json`, `c/p.json`, ほか 2 件）: npm のレジストリにない",
+      ]);
+    });
+
+    test("does not write a version that has an angle bracket", () => {
+      const check = only(
+        entry({
+          outcome: {
+            kind: "found",
+            firstPublishedAt: ago(30),
+            matchingVersion: {
+              version: "1.0.0</details>",
+              publishedAt: ago(30),
+            },
+          },
+        }),
+      );
+      expect(lines(check)).toEqual([
+        "`foo`: npm で公開から 30 日（範囲に合う最新の版 表示できない版 は公開から 30 日）",
+      ]);
+    });
+
+    test("cuts a long version", () => {
+      const check = only(
+        entry({
+          outcome: {
+            kind: "found",
+            firstPublishedAt: ago(30),
+            matchingVersion: {
+              version: `1.0.0-${"a".repeat(500)}`,
+              publishedAt: ago(30),
+            },
+          },
+        }),
+      );
+      expect(lines(check)[0]?.length).toBeLessThan(300);
+    });
+  });
+
+  describe("the size of the lines", () => {
+    const MISSING = { kind: "missing" } as const;
+    const longNames = Array.from({ length: 100 }, (_, i) =>
+      entry({ name: `${"a".repeat(200)}${i}`, outcome: MISSING }),
+    );
+
+    test("stops before the total of the characters passes the cap", () => {
+      const written = lines(only(...longNames), { ...LIMITS, maxChars: 1_000 });
+      expect(written.slice(0, -1).join("").length).toBeLessThanOrEqual(1_000);
+    });
+
+    test("says how many lines it left out", () => {
+      const written = lines(only(...longNames), { ...LIMITS, maxChars: 1_000 });
+      expect(written.at(-1)).toMatch(/^ほか \d+ 件は、数が多いので書かない$/);
+    });
+
+    test("counts every line it did not write", () => {
+      const written = lines(only(...longNames), { ...LIMITS, maxChars: 1_000 });
+      expect(
+        written.length - 1 + Number(written.at(-1)?.match(/\d+/)?.[0]),
+      ).toBe(100);
+    });
+
+    test("writes the lines to look at first", () => {
+      const check = only(
+        entry({
+          name: "old",
+          outcome: { kind: "found", firstPublishedAt: ago(400) },
+        }),
+        entry({ name: "gone", outcome: MISSING }),
+      );
+      expect(lines(check).map((line) => line.slice(0, 6))).toEqual([
+        "`gone`",
+        "`old`:",
+      ]);
+    });
+
+    test("writes the lines to look at before it leaves any out", () => {
+      const check = only(
+        entry({
+          name: "old",
+          outcome: { kind: "found", firstPublishedAt: ago(400) },
+        }),
+        entry({ name: "gone", outcome: MISSING }),
+      );
+      expect(lines(check, { ...LIMITS, maxLines: 1 })[0]).toStartWith("`gone`");
+    });
   });
 
   test("returns no lines for the empty check", () => {
@@ -364,6 +612,16 @@ describe("needsDependencyLook", () => {
   test("is true for a package that could not be checked", () => {
     const check = only(
       entry({ outcome: { kind: "unknown", reason: "timeout" } }),
+    );
+    expect(needsDependencyLook(check, NOW)).toBe(true);
+  });
+
+  test("is true for a name that could not be written, even when it was found", () => {
+    const check = only(
+      entry({
+        name: "</details>",
+        outcome: { kind: "found", firstPublishedAt: ago(400) },
+      }),
     );
     expect(needsDependencyLook(check, NOW)).toBe(true);
   });
