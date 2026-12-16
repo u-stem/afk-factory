@@ -766,6 +766,8 @@ const runWorkItem = createRunWorkItem({
   leaks: leakScanner,
   // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。
   packageRegistry: createNpmRegistry({ timeoutMs: NPM_REGISTRY_TIMEOUT_MS }),
+  // `bunfig.toml` を読む。
+  parseToml: (text) => Bun.TOML.parse(text),
   dependencyDeadline: () => AbortSignal.timeout(DEPENDENCY_CHECK_DEADLINE_MS),
   checkPushTarget,
   // Issue から足した項目の PR の本文に、Issue を閉じる行を足すために、元の Issue を読む。

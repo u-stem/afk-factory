@@ -443,6 +443,7 @@ function setUp(options: Options = {}) {
       scanText: async () => ({ kind: "clean" }),
     },
     packageRegistry: { lookup: async () => ({ kind: "missing" }) },
+    parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () => ({ kind: "clear" }),
     issues: { findByWorkItem: () => undefined },

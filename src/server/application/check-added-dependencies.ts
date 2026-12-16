@@ -3,6 +3,7 @@ import type {
   TreeDiffEntry,
 } from "@/server/application/ports/git-workspace";
 import type { PackageRegistry } from "@/server/application/ports/package-registry";
+import { readRegistryRules } from "@/server/application/read-registry-rules";
 import { REGULAR_FILE_MODES } from "@/server/application/scan-test-files";
 import {
   type AddedPackage,
@@ -13,6 +14,12 @@ import {
   isRegistryPackageName,
 } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
+import {
+  decideRegistry,
+  NO_REGISTRY_FACTS,
+  type RegistryDecision,
+  type RegistryRules,
+} from "@/server/domain/registry-config";
 
 /** 足した依存を探すときに読む、`package.json` 1つの大きさの上限(バイト)。超えたファイルは読まず、確かめられなかったものとして知らせる。 */
 export const DEPENDENCY_FILE_MAX_BYTES = 1024 * 1024;
@@ -27,8 +34,10 @@ export const MAX_LOOKED_UP_PACKAGES = 50;
 export const LOOKUP_CONCURRENCY = 5;
 
 type Deps = {
-  readonly git: Pick<GitWorkspace, "readBlob">;
+  readonly git: Pick<GitWorkspace, "readBlob" | "readFile">;
   readonly registry: PackageRegistry;
+  /** `bunfig.toml` を読む。読めなければ投げる。 */
+  readonly parseToml: (text: string) => unknown;
   readonly logError: (message: string, error: unknown) => void;
 };
 
@@ -63,8 +72,9 @@ type FileResult =
  * この手順は、実行を失敗にも、一時停止にも、しない。どの誤りも、確かめられなかったという結果にして、先へ進める。
  * 上限を超えたことと、JSON として読めないことは、誤りではないので、ログに残さない。git が読めなかったことと、レジストリが投げたことだけを、ログに残す。
  *
- * @param deps 複製の blob を読む git と、npm のレジストリと、ログに残す関数。
+ * @param deps 複製の blob を読む git と、npm のレジストリと、TOML を読む関数と、ログに残す関数。
  * @param repository GitHub の `owner/name`。
+ * @param head 検証したコミット。レジストリの設定を、このコミットの時点から読む。
  * @param diff PR ぜんたいの木の差分。読めなかったときは undefined。
  * @param changes 同じ範囲の、変わったファイルの一覧。差分を読めなかったときに、確かめられなかったファイルを挙げるために使う。
  * @param signal レジストリへの問い合わせを打ち切る合図。確かめ全体の期限と、実行を止める合図を束ねたもの。合図が出た後の問い合わせは、始めず、時間切れとして返す。
@@ -73,13 +83,14 @@ type FileResult =
 export async function checkAddedDependencies(
   deps: Deps,
   repository: string,
+  head: string,
   diff: readonly TreeDiffEntry[] | undefined,
   changes: readonly TreeChange[],
   signal: AbortSignal,
 ): Promise<DependencyCheck> {
   return diff === undefined
     ? unreadWithoutDiff(changes)
-    : check(deps, repository, diff, signal);
+    : check(deps, repository, head, diff, signal);
 }
 
 /**
@@ -108,6 +119,7 @@ function unreadWithoutDiff(changes: readonly TreeChange[]): DependencyCheck {
 async function check(
   deps: Deps,
   repository: string,
+  head: string,
   diff: readonly TreeDiffEntry[],
   signal: AbortSignal,
 ): Promise<DependencyCheck> {
@@ -140,7 +152,10 @@ async function check(
   unread.push(
     ...candidates.slice(MAX_DEPENDENCY_FILES).map(({ entry }) => entry.path),
   );
-  return { entries: await lookUp(deps, [...found.values()], signal), unread };
+  return {
+    entries: await lookUp(deps, repository, head, [...found.values()], signal),
+    unread,
+  };
 }
 
 // 1つの `package.json` で足した依存を読む。git が読めなければ、本物の誤りとして、ログに残す。
@@ -192,16 +207,34 @@ async function read(
 
 type Found = { readonly added: AddedPackage; readonly paths: string[] };
 
-// 足した依存を、レジストリに問い合わせる。数の上限を超えた分は、問い合わせない。順は、足した順のまま。
+// 足した依存を、レジストリに問い合わせる。順は、足した順のまま。
+// 名前の決まりに合わないものと、リポジトリが別のレジストリを使う設定のものは、問い合わせない。名前を、公開のレジストリに送らないため。
+// 数の上限を超えた分は、問い合わせない。
 async function lookUp(
   deps: Deps,
+  repository: string,
+  head: string,
   found: readonly Found[],
   signal: AbortSignal,
 ): Promise<readonly DependencyEntry[]> {
   // キーの名前も、実在の名前も、npm の名前の決まりに合うものだけを引く。
   const valid = ({ added }: Found) =>
     isRegistryPackageName(added.name) && isRegistryPackageName(added.target);
-  const toLook = found.filter(valid).slice(0, MAX_LOOKED_UP_PACKAGES);
+  const candidates = found.filter(valid);
+  // 引くものがなければ、設定は読まない。
+  const rules: RegistryRules =
+    candidates.length === 0
+      ? { kind: "read", ...NO_REGISTRY_FACTS }
+      : await readRegistryRules(
+          deps,
+          repository,
+          head,
+          candidates.flatMap((item) => item.paths.map(directoryOf)),
+        );
+  const decide = (item: Found) => decideRegistry(rules, item.added.target);
+  const toLook = candidates
+    .filter((item) => decide(item) === "send")
+    .slice(0, MAX_LOOKED_UP_PACKAGES);
   const results = await mapLimited(toLook, LOOKUP_CONCURRENCY, (item) =>
     lookUpOne(deps, item.added, signal),
   );
@@ -209,10 +242,28 @@ async function lookUp(
   return found.map((item) => ({
     ...item.added,
     paths: item.paths,
-    outcome: valid(item)
-      ? (looked.get(item) ?? { kind: "not_looked_up" })
-      : { kind: "unknown", reason: "invalid_name" },
+    outcome: outcomeOf(item, valid(item), decide, looked),
   }));
+}
+
+// 1つの依存の結果を決める。
+function outcomeOf(
+  item: Found,
+  valid: boolean,
+  decide: (item: Found) => RegistryDecision,
+  looked: ReadonlyMap<Found, DependencyOutcome | undefined>,
+): DependencyOutcome {
+  if (!valid) return { kind: "unknown", reason: "invalid_name" };
+  const decision = decide(item);
+  return decision === "send"
+    ? (looked.get(item) ?? { kind: "not_looked_up" })
+    : { kind: "not_sent", reason: decision };
+}
+
+// パスのフォルダ。リポジトリ直下は、空の文字列。
+function directoryOf(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash < 0 ? "" : path.slice(0, slash);
 }
 
 // レジストリは投げない約束だが、投げても、ほかの依存の確かめを巻き込まない。

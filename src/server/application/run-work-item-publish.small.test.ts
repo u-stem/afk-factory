@@ -74,6 +74,8 @@ type Options = {
   readonly counts?: Readonly<Record<string, readonly TreeDiffEntry[]>> | Error;
   /** コミットごとの、シンボリックリンクのパス。ないコミットは、リンクなし。 */
   readonly links?: Readonly<Record<string, readonly string[]>>;
+  /** リポジトリのファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
+  readonly files?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   readonly blobs?: Readonly<Record<string, string>>;
   /** 作業項目の元の Issue。省くと、Issue から足した項目ではない。 */
@@ -179,6 +181,7 @@ function setUp(options: Options = {}) {
           if (options.counts instanceof Error) throw options.counts;
           return options.counts?.[from] ?? [];
         },
+        readFile: async (_fullName, _sha, path) => options.files?.[path],
         readBlob: async (_fullName, oid) => {
           const text = options.blobs?.[oid];
           if (text === undefined) throw new Error("git failed");
@@ -219,6 +222,7 @@ function setUp(options: Options = {}) {
           );
         },
       },
+      parseToml: (text: string): unknown => Bun.TOML.parse(text),
       dependencyDeadline: () =>
         options.deadline ?? new AbortController().signal,
       checkPushTarget: async () => ({ kind: "clear" }),
@@ -1618,6 +1622,65 @@ describe("the added dependencies in the record", () => {
     await thrown(world.run());
 
     expect(world.order).not.toContain("push");
+  });
+
+  describe("a repository that uses another registry", () => {
+    const scoped = (files: Record<string, string>) =>
+      setUp({
+        counts: { [START]: [ADDED_MANIFEST] },
+        blobs: { [MANIFEST_OID]: manifest({ "@acme/x": "^1.0.0" }) },
+        files,
+      });
+
+    test("does not send the name of a package of a mapped scope", async () => {
+      const world = scoped({
+        ".npmrc": "@acme:registry=https://npm.acme.dev/",
+      });
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("writes that the package was not looked up", async () => {
+      const world = scoped({
+        ".npmrc": "@acme:registry=https://npm.acme.dev/",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain(
+        "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
+      );
+    });
+
+    test("marks the collapsed heading", async () => {
+      const world = scoped({
+        ".npmrc": "@acme:registry=https://npm.acme.dev/",
+      });
+
+      await world.run();
+
+      expect(world.created[0]?.body).toContain("足した依存に要確認");
+    });
+
+    test("does not send anything when a configuration file cannot be read", async () => {
+      const world = scoped({ "bunfig.toml": "[[[bad" });
+
+      await world.run();
+
+      expect(world.lookups).toEqual([]);
+    });
+
+    test("sends the name when the configuration points to the public registry", async () => {
+      const world = scoped({
+        ".npmrc": "registry=https://registry.npmjs.org/",
+      });
+
+      await world.run();
+
+      expect(world.lookups).toEqual(["@acme/x@^1.0.0"]);
+    });
   });
 
   test("still creates the pull request when the registry cannot be reached", async () => {

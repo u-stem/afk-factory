@@ -476,6 +476,7 @@ export function fakeContext(
       changeRequests: { findByRunId: unused, recordReplies: unused },
       leaks: { scan: unused, scanText: unused },
       packageRegistry: { lookup: unused },
+      parseToml: unused,
       dependencyDeadline: () => new AbortController().signal,
       checkPushTarget: unused,
       issues: { findByWorkItem: () => undefined },

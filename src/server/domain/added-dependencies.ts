@@ -31,7 +31,13 @@ export type PackageLookup =
 
 /** 足した依存1つの確かめの結果。問い合わせの結果に、問い合わせなかったものを足す。 */
 export type DependencyOutcome =
-  PackageLookup | { readonly kind: "not_looked_up" };
+  | PackageLookup
+  | { readonly kind: "not_looked_up" }
+  | {
+      readonly kind: "not_sent";
+      /** 送らなかったわけ。別のレジストリを使う設定か、設定のファイルを読めなかった。 */
+      readonly reason: "other_registry" | "config_unreadable";
+    };
 
 /**
  * `package.json` に足した、レジストリのパッケージ1つ。
@@ -249,6 +255,10 @@ function outcomeText(outcome: DependencyOutcome, now: Date): string {
       return `確かめられなかった（${FAILURE_TEXTS[outcome.reason]}）`;
     case "not_looked_up":
       return "確かめていない（確かめる数の上限を超えた）";
+    case "not_sent":
+      return outcome.reason === "other_registry"
+        ? "別のレジストリを使う設定なので確かめていない"
+        : "レジストリの設定を読めなかったので確かめていない";
   }
 }
 

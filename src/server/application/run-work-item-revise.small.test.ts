@@ -381,6 +381,8 @@ type Options = {
   treeDiff?: readonly TreeDiffEntry[] | Error;
   /** 着手のコミットからの変更を読むのを、この回数だけ失敗させる。省くと、失敗しない。 */
   prChangesFailures?: number;
+  /** レジストリの設定のファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
+  registryFiles?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   blobs?: Readonly<Record<string, string>>;
   /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
@@ -571,6 +573,10 @@ function setUp(options: Options = {}) {
     readFile: async (_fullName, sha, path) => {
       // PR のテンプレートは、答えの頼みが読む。設定を読んだ回数には数えない。
       if (path.endsWith("pull_request_template.md")) return "template";
+      // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
+      if (path.endsWith(".npmrc") || path.endsWith("bunfig.toml")) {
+        return options.registryFiles?.[path];
+      }
       configReads.push(sha);
       return "config";
     },
@@ -888,6 +894,7 @@ function setUp(options: Options = {}) {
     packageRegistry: {
       lookup: async () => ({ kind: "missing" as const }),
     },
+    parseToml: (text: string): unknown => Bun.TOML.parse(text),
     dependencyDeadline: () => new AbortController().signal,
     checkPushTarget: async () =>
       options.pushTarget ?? { kind: "clear" as const },
@@ -6407,6 +6414,22 @@ describe("the added dependencies in the record", () => {
 
     expect(world.rewritten[0]?.body).toContain(
       "<summary>ファクトリーの記録（足した依存に要確認）</summary>",
+    );
+  });
+
+  test("does not send the name of a package of a scope that uses another registry", async () => {
+    const world = setUp({
+      treeDiff: [ADDED_MANIFEST],
+      blobs: {
+        [MANIFEST_OID]: JSON.stringify({ dependencies: { "@acme/x": "^1" } }),
+      },
+      registryFiles: { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
     );
   });
 

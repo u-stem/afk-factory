@@ -28,6 +28,8 @@ type Blobs = Record<string, BlobRead>;
 // 終わらない合図。
 const NEVER = new AbortController().signal;
 
+const HEAD = "c".repeat(40);
+
 // ファイルごとに、前と後の blob の ID を決め、中身を表に足す。
 function diffOf(
   files: readonly {
@@ -69,12 +71,20 @@ function setUp(
     range: string,
     signal: AbortSignal,
   ) => Promise<PackageLookup> = () => Promise.resolve(FOUND),
+  config: Readonly<Record<string, string | Error>> = {},
 ) {
   const reads: { oid: string; maxBytes: number }[] = [];
   const lookups: { name: string; range: string }[] = [];
   const logged: string[] = [];
+  const configReads: string[] = [];
   const deps = {
     git: {
+      readFile: async (_repository: string, _sha: string, path: string) => {
+        configReads.push(path);
+        const file = config[path];
+        if (file instanceof Error) throw file;
+        return file;
+      },
       readBlob: async (_repository: string, oid: string, maxBytes: number) => {
         reads.push({ oid, maxBytes });
         const found = blobs[oid];
@@ -88,11 +98,12 @@ function setUp(
         return lookup(name, range, signal);
       },
     },
+    parseToml: (text: string): unknown => Bun.TOML.parse(text),
     logError: (message: string) => {
       logged.push(message);
     },
   };
-  return { deps, reads, lookups, logged };
+  return { deps, reads, lookups, logged, configReads };
 }
 
 async function run(
@@ -103,12 +114,14 @@ async function run(
     signal: AbortSignal,
   ) => Promise<PackageLookup>,
   signal: AbortSignal = new AbortController().signal,
+  config: Readonly<Record<string, string | Error>> = {},
 ) {
   const { diff, blobs } = diffOf(files);
-  const setup = setUp(blobs, lookup);
+  const setup = setUp(blobs, lookup, config);
   const result = await checkAddedDependencies(
     setup.deps,
     "acme/api",
+    HEAD,
     diff,
     [],
     signal,
@@ -372,6 +385,7 @@ describe("checkAddedDependencies", () => {
     const result = await checkAddedDependencies(
       deps,
       "acme/api",
+      HEAD,
       diff,
       [],
       NEVER,
@@ -581,6 +595,142 @@ describe("checkAddedDependencies", () => {
     });
   });
 
+  describe("the registry configuration of the repository", () => {
+    const ADDING = (deps: Record<string, string>, path = "package.json") => [
+      { path, after: text(manifest(deps)) },
+    ];
+
+    test("looks up a package of the public registry when there is no configuration", async () => {
+      const { lookups } = await run(ADDING({ foo: "^1" }));
+
+      expect(lookups).toEqual([{ name: "foo", range: "^1" }]);
+    });
+
+    test("reads the configuration at the repository root and in the directory of the package.json", async () => {
+      const { configReads } = await run(
+        ADDING({ foo: "^1" }, "apps/web/package.json"),
+      );
+
+      expect(configReads).toEqual([
+        ".npmrc",
+        "bunfig.toml",
+        "apps/web/.npmrc",
+        "apps/web/bunfig.toml",
+      ]);
+    });
+
+    test("does not read the configuration when nothing can be looked up", async () => {
+      const { configReads } = await run(ADDING({ "../bad": "^1" }));
+
+      expect(configReads).toEqual([]);
+    });
+
+    test("does not look up a package of a scope that uses another registry", async () => {
+      const { lookups } = await run(
+        ADDING({ "@acme/x": "^1", foo: "^1" }),
+        undefined,
+        undefined,
+        { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+      );
+
+      expect(lookups).toEqual([{ name: "foo", range: "^1" }]);
+    });
+
+    test("marks a package of a scope that uses another registry as not sent", async () => {
+      const { result } = await run(
+        ADDING({ "@acme/x": "^1" }),
+        undefined,
+        undefined,
+        {
+          "bunfig.toml": '[install.scopes]\n"@acme" = "https://npm.acme.dev/"',
+        },
+      );
+
+      expect(result.entries[0]?.outcome).toEqual({
+        kind: "not_sent",
+        reason: "other_registry",
+      });
+    });
+
+    test("looks up nothing when the default registry is another one", async () => {
+      const { lookups } = await run(
+        ADDING({ foo: "^1", bar: "^1" }),
+        undefined,
+        undefined,
+        { ".npmrc": "registry=https://npm.acme.dev/" },
+      );
+
+      expect(lookups).toEqual([]);
+    });
+
+    test("looks up nothing when the configuration of the package.json directory sets another registry", async () => {
+      const { lookups } = await run(
+        ADDING({ foo: "^1" }, "apps/web/package.json"),
+        undefined,
+        undefined,
+        { "apps/web/.npmrc": "registry=https://npm.acme.dev/" },
+      );
+
+      expect(lookups).toEqual([]);
+    });
+
+    test("looks up nothing when a configuration file cannot be read", async () => {
+      const { lookups, result } = await run(
+        ADDING({ foo: "^1" }),
+        undefined,
+        undefined,
+        { "bunfig.toml": "[[[bad" },
+      );
+
+      expect([lookups, result.entries[0]?.outcome]).toEqual([
+        [],
+        { kind: "not_sent", reason: "config_unreadable" },
+      ]);
+    });
+
+    test("looks up nothing when git cannot read a configuration file", async () => {
+      const { lookups } = await run(
+        ADDING({ foo: "^1" }),
+        undefined,
+        undefined,
+        {
+          ".npmrc": new Error("git failed"),
+        },
+      );
+
+      expect(lookups).toEqual([]);
+    });
+
+    test("does not count a package that was held back against the lookup cap", async () => {
+      const scoped = Object.fromEntries(
+        Array.from({ length: MAX_LOOKED_UP_PACKAGES }, (_, i) => [
+          `@acme/p${i}`,
+          "^1",
+        ]),
+      );
+
+      const { lookups } = await run(
+        ADDING({ ...scoped, plain: "^1" }),
+        undefined,
+        undefined,
+        { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+      );
+
+      expect(lookups).toEqual([{ name: "plain", range: "^1" }]);
+    });
+
+    test("looks up the real package of an alias under the scope rule", async () => {
+      const { lookups } = await run(
+        ADDING({ alias: "npm:@acme/real@^1" }),
+        undefined,
+        undefined,
+        { ".npmrc": "@acme:registry=https://npm.acme.dev/" },
+      );
+
+      expect(lookups).toEqual([]);
+    });
+  });
+
   test("keeps the results in the order of the dependencies", async () => {
     const { result } = await run(
       [
@@ -640,6 +790,7 @@ describe("checkAddedDependencies without a diff", () => {
     const result = await checkAddedDependencies(
       deps,
       "acme/api",
+      HEAD,
       undefined,
       [change("package.json"), change("src/a.ts")],
       NEVER,
@@ -653,7 +804,14 @@ describe("checkAddedDependencies without a diff, by file", () => {
   async function unreadOf(changes: readonly TreeChange[]) {
     const { deps } = setUp({});
     return (
-      await checkAddedDependencies(deps, "acme/api", undefined, changes, NEVER)
+      await checkAddedDependencies(
+        deps,
+        "acme/api",
+        HEAD,
+        undefined,
+        changes,
+        NEVER,
+      )
     ).unread;
   }
 

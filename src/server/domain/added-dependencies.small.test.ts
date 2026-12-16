@@ -324,6 +324,27 @@ describe("dependencyRecordLines", () => {
     ]);
   });
 
+  test("says that a package of another registry was not looked up", () => {
+    const check = only(
+      entry({
+        name: "@acme/x",
+        outcome: { kind: "not_sent", reason: "other_registry" },
+      }),
+    );
+    expect(lines(check)).toEqual([
+      "`@acme/x`: 別のレジストリを使う設定なので確かめていない",
+    ]);
+  });
+
+  test("says that a package was not looked up because the configuration could not be read", () => {
+    const check = only(
+      entry({ outcome: { kind: "not_sent", reason: "config_unreadable" } }),
+    );
+    expect(lines(check)).toEqual([
+      "`foo`: レジストリの設定を読めなかったので確かめていない",
+    ]);
+  });
+
   test("names the real package of an alias", () => {
     const check = only(
       entry({ name: "alias", target: "real", outcome: { kind: "missing" } }),
@@ -612,6 +633,13 @@ describe("needsDependencyLook", () => {
   test("is true for a package that could not be checked", () => {
     const check = only(
       entry({ outcome: { kind: "unknown", reason: "timeout" } }),
+    );
+    expect(needsDependencyLook(check, NOW)).toBe(true);
+  });
+
+  test("is true for a package that was not looked up because of another registry", () => {
+    const check = only(
+      entry({ outcome: { kind: "not_sent", reason: "other_registry" } }),
     );
     expect(needsDependencyLook(check, NOW)).toBe(true);
   });

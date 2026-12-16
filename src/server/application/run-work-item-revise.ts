@@ -931,7 +931,7 @@ async function publishRevision(
   // 衝突の解消の実行は、確かめない。取り込んだ既定のブランチの `package.json` を、エージェントが足したものと取り違えないため(テストの印と同じ)。
   const dependencies =
     context.resolution === null
-      ? await readAddedDependencies(context, counted, changes)
+      ? await readAddedDependencies(context, verified.head, counted, changes)
       : NO_DEPENDENCY_CHECK;
   // この実行が足した変更。止めるかどうかは、これで決める。
   const added =
