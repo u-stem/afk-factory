@@ -101,10 +101,16 @@ type Options = {
   designed?: boolean;
   /** 最新の実行が、要件を書き終えているか。省くと、書いていない。 */
   requirementsWritten?: boolean;
+  /** 最新の実行の ID。省くと `run-1`。 */
+  runId?: string;
+  /** 作業のフォルダを確かめて待つ間に、項目が動いて中止に戻ったあとの様子。上の欄を上書きする。 */
+  afterWait?: Omit<Options, "afterWait">;
 };
 
 // 偽の ports で中止の取り消しを組み立て、書き込みを記録する。
-function setUp(options: Options = {}) {
+function setUp(initial: Options = {}) {
+  // 作業のフォルダを確かめた後は、`afterWait` を重ねた様子に変わる。
+  let options = initial;
   const changes: [WorkItemStatus, WorkItemStatus, StatusChange][] = [];
   const uncancel = createUncancelWorkItem({
     workItems: {
@@ -123,7 +129,7 @@ function setUp(options: Options = {}) {
               from: options.lastFrom,
               to: "canceled",
               reason: options.lastReason ?? "cancel",
-              runId: "run-1",
+              runId: options.runId ?? "run-1",
             },
     },
     runs: {
@@ -143,6 +149,7 @@ function setUp(options: Options = {}) {
           : [
               {
                 ...RUN,
+                id: options.runId ?? RUN.id,
                 result: options.runResult ?? "canceled",
                 continuesRunId: options.continuesRunId ?? null,
                 phase: options.phase ?? RUN.phase,
@@ -213,9 +220,13 @@ function setUp(options: Options = {}) {
           : undefined,
     },
     git: {
-      hasWorktree: async (path) =>
-        path === `/data/runs/${options.continuesRunId ?? "run-1"}/worktree` &&
-        options.worktree !== false,
+      hasWorktree: async (path) => {
+        const found =
+          path === `/data/runs/${options.continuesRunId ?? "run-1"}/worktree` &&
+          options.worktree !== false;
+        options = { ...initial, ...initial.afterWait };
+        return found;
+      },
     },
     dirs: { runs: "/data/runs" },
     clock: { now: () => NOW },
@@ -526,5 +537,87 @@ describe("createUncancelWorkItem", () => {
       ok: false,
       reason: "not_undoable",
     });
+  });
+
+  // 作業のフォルダを確かめて待つ間に、項目が動いて、また中止に戻ったとき。
+  // 項目は中止のままなので、状態の守りは通る。確かめる前に読んだ実行と履歴では、書かない。
+  describe.each<[string, Options]>([
+    [
+      "an undo that chose to go back to awaiting input while a continuation run started and was canceled",
+      {
+        runResult: "failed",
+        lastFrom: "awaiting_input",
+        afterWait: {
+          runResult: "canceled",
+          runId: "run-3",
+          lastFrom: "paused",
+        },
+      },
+    ],
+    [
+      "an undo that chose to pause the run while another run failed and the item was canceled again",
+      {
+        lastFrom: "paused",
+        afterWait: { runResult: "failed", runId: "run-2", lastFrom: "failed" },
+      },
+    ],
+    [
+      "an undo whose latest run is the same but whose history changed",
+      {
+        lastFrom: "paused",
+        afterWait: { lastFrom: "failed" },
+      },
+    ],
+    [
+      "an undo that chose awaiting input while the history now says the item was canceled from failure",
+      {
+        runResult: "failed",
+        lastFrom: "awaiting_input",
+        afterWait: { lastFrom: "failed" },
+      },
+    ],
+    [
+      "an undo whose run turned into one that needs no worktree",
+      {
+        lastFrom: "paused",
+        afterWait: { startSha: null },
+      },
+    ],
+    [
+      "an undo whose run turned into one added by a redo",
+      {
+        lastFrom: "paused",
+        afterWait: { redo: true },
+      },
+    ],
+  ])(
+    "when the item moved and was canceled again meanwhile (%s)",
+    (_case, options) => {
+      test("refuses to undo", async () => {
+        expect(await setUp(options).uncancel("item-1")).toEqual({
+          ok: false,
+          reason: "not_undoable",
+        });
+      });
+
+      test("writes nothing", async () => {
+        const { uncancel, changes } = setUp(options);
+
+        await uncancel("item-1");
+
+        expect(changes).toEqual([]);
+      });
+    },
+  );
+
+  test("undoes with the state read again after the worktree check when nothing changed", async () => {
+    const { uncancel, changes } = setUp({
+      lastFrom: "paused",
+      afterWait: { lastFrom: "paused" },
+    });
+
+    await uncancel("item-1");
+
+    expect(changes.map(([, to]) => to)).toEqual(["paused"]);
   });
 });
