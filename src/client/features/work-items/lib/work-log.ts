@@ -29,6 +29,7 @@ export const WORK_LOG_TEXTS = {
   sectionRunning: "実行中",
   sectionHasError: "エラーあり",
   endError: "エラーで終了",
+  cost: "費用",
   submitted: "回答を提出",
   thinking: "考え",
   input: "入力",

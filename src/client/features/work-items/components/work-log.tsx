@@ -28,9 +28,15 @@ import type {
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
+import { LaunchCost } from "@/client/features/work-items/components/launch-cost";
+import { LaunchNoteView } from "@/client/features/work-items/components/launch-note";
 import { LaunchVersion } from "@/client/features/work-items/components/launch-version";
 import { RunPicker } from "@/client/features/work-items/components/run-picker";
 import { useFollowBottom } from "@/client/features/work-items/hooks/use-follow-bottom";
+import {
+  launchCallsViewOf,
+  type LaunchNote,
+} from "@/client/features/work-items/lib/launch-calls";
 import {
   emptyNoticeOf,
   launchLabelOf,
@@ -117,6 +123,30 @@ function ErrorEnd({ at, now }: { at: string | null; now: number }) {
       )}
     </p>
   );
+}
+
+// 区切りの終わりに置く、起動の一言の行。新しい行と同じく、高さ 0 から伸びて入る(`ROW_PRESENCE`)。
+// データは、起動が終わった後に届くので、開いた区切りの終わりに現れても、上の行は動かない。
+// 前の行との間は、行の内側の余白で持つ。区切りに行がないときは、最初の一言の上は空けない。
+function noteRows(notes: readonly LaunchNote[], afterRows: boolean) {
+  return notes.map((note, position) => (
+    <m.li
+      key={`note:${note.kind}`}
+      className="-mx-2 overflow-clip px-2"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={ROW_PRESENCE}
+    >
+      <div
+        className={cn(
+          position === 0 ? afterRows && GAP_CLASSES.normal : "pt-2",
+        )}
+      >
+        <LaunchNoteView note={note} />
+      </div>
+    </m.li>
+  ));
 }
 
 // 長いので省いたことを伝える、ファクトリーの1行。
@@ -554,12 +584,14 @@ function SectionMarkView({ mark }: { mark: SectionMark }) {
 // 道具の行(13px の控えめな字)より濃く(medium)、状況のタブの回の見出し(14px の semibold)より軽くする。
 // 左の縁は、文と同じ。地(ホバー)だけを左右へ広げる。矢印は右端に、いつも見せる(区切りは数が少なく、開閉できることを、見出しで知らせる)。
 // 版は、時刻と同じ控えめな字で、時刻の右に置く。狭い幅では、短い形(`LaunchVersion`)にする。それでも入らないときは、版をまるごと消す。名前と時刻と印と矢印は、縮めない。
+// 費用は、同じ箱のいちばん後ろに置き、右の端へ寄せる(`LaunchCost`)。幅が足りないときは、版より先に、まるごと消える。開いていても閉じていても出す。
 function SectionHeader({
   label,
   labelId,
   timeId,
   at,
   claudeCodeVersion,
+  costText,
   open,
   marks,
   bodyId,
@@ -571,6 +603,8 @@ function SectionHeader({
   timeId: string;
   at: string | null;
   claudeCodeVersion: string | null;
+  /** この起動の費用。分からないときは null。 */
+  costText: string | null;
   open: boolean;
   marks: readonly SectionMark[];
   bodyId: string;
@@ -586,7 +620,7 @@ function SectionHeader({
         onClick={onToggle}
         className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] leading-5 font-medium transition-[background-color] outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-accent"
       >
-        {/* 名前と時刻と版は、1つの箱に並べる。幅が足りないときは、後ろの版が、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
+        {/* 名前と時刻と版と費用は、1つの箱に並べる。幅が足りないときは、後ろの費用、次に版が、次の行へ回って切れ、まるごと消える。途中では切らない。 */}
         <span className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
           <span id={labelId} className="shrink-0">
             {label}
@@ -603,6 +637,7 @@ function SectionHeader({
           {claudeCodeVersion !== null && (
             <LaunchVersion version={claudeCodeVersion} />
           )}
+          {costText !== null && <LaunchCost text={costText} />}
         </span>
         {/* 開いている間は、区切りの中の行が、印を持つ。閉じたときだけ、見出しに出す。 */}
         {!open &&
@@ -638,6 +673,7 @@ function SectionView({
   onToggle,
   sectionKey,
   hasRows,
+  costText,
   now,
   children,
 }: {
@@ -648,8 +684,10 @@ function SectionView({
   marks: readonly SectionMark[];
   onToggle: (key: string, open: boolean) => void;
   sectionKey: string;
-  /** 見える行が1つでもあるか。ないときは、並びを作らない。 */
+  /** 見える行(区切りの終わりの一言を含む)が1つでもあるか。ないときは、並びを作らない。 */
   hasRows: boolean;
+  /** 見出しに添える、この起動の費用。 */
+  costText: string | null;
   now: number;
   children: ReactNode;
 }) {
@@ -671,6 +709,7 @@ function SectionView({
           timeId={timeId}
           at={section.launch.at}
           claudeCodeVersion={section.launch.claudeCodeVersion}
+          costText={costText}
           open={open}
           marks={marks}
           bodyId={bodyId}
@@ -870,6 +909,8 @@ export function WorkLogView({
           {sections.map((section, position) => {
             const sectionKey = logSectionKey(runId, section.launch.id);
             const rows = rowsOf(section.members);
+            const { costText, notes } = launchCallsViewOf(section.launch.calls);
+            const hasMembers = rows.some((row) => row !== null);
             return (
               <SectionView
                 // 区切りの鍵は、起動の行の位置から決まるので、読む範囲が動いても変わらない。
@@ -885,10 +926,14 @@ export function WorkLogView({
                 })}
                 onToggle={onToggle}
                 sectionKey={sectionKey}
-                hasRows={rows.some((row) => row !== null)}
+                hasRows={hasMembers || notes.length > 0}
+                costText={costText}
                 now={now}
               >
-                <AnimatePresence initial={false}>{rows}</AnimatePresence>
+                <AnimatePresence initial={false}>
+                  {rows}
+                  {noteRows(notes, hasMembers)}
+                </AnimatePresence>
               </SectionView>
             );
           })}
