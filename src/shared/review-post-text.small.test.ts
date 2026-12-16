@@ -909,6 +909,27 @@ describe("threadResolveLines", () => {
     ]);
   });
 
+  test("says that the threads are not resolved because of a reply that was not read", () => {
+    expect(
+      linesOf({ ...resolved, state: "failed", reason: "unread_reply" }),
+    ).toEqual([
+      "前の指摘のスレッド 2 件は読んでいない返信があるので解決していません。",
+    ]);
+  });
+
+  test("says that a rate limit is not waited out any more after the period", () => {
+    expect(
+      linesOf({
+        ...resolved,
+        state: "failed",
+        reason: "rate_limited",
+        retry: false,
+      }),
+    ).toEqual([
+      "GitHub の回数の上限に当たりました。前の指摘のスレッド 2 件の解決の試し直しは終わりました。",
+    ]);
+  });
+
   test("says that a rate limit is waited out", () => {
     expect(
       linesOf({ ...resolved, state: "failed", reason: "rate_limited" }),

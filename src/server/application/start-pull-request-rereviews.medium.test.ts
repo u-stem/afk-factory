@@ -817,8 +817,8 @@ describe("what is not a reply to a finding", () => {
   });
 
   describe("in a thread that the factory resolved", () => {
-    // `review-2` の再レビューが、`review-1` の位置 0 の指摘(`root-1`)のスレッドを、指定の時刻に解決した。
-    function resolvedAt(at: Date, reason: string | null = null) {
+    // `review-2` の再レビューが、`review-1` の位置 0 の指摘(`root-1`)のスレッドを、返信の後に解決した。
+    function resolvedBy(reason: string | null = null) {
       addReview("2", {
         createdAt: new Date(REVIEW_AT.getTime() + 60_000),
         comments: ["root-2"],
@@ -828,25 +828,18 @@ describe("what is not a reply to a finding", () => {
         sql`UPDATE pull_request_review_comments SET finding_index = 0 WHERE github_node_id = 'root-1'`,
       );
       db.run(
-        sql`INSERT INTO pull_request_review_thread_resolves (review_id, finding_index, previous_review_id, state, reason, attempts, updated_at) VALUES ('review-2', 0, 'review-1', 'resolved', ${reason}, 0, ${at.getTime()})`,
+        sql`INSERT INTO pull_request_review_thread_resolves (review_id, finding_index, previous_review_id, state, reason, attempts, updated_at) VALUES ('review-2', 0, 'review-1', 'resolved', ${reason}, 0, ${REPLY_AT.getTime() + 3_600_000})`,
       );
     }
 
-    test("does not count a reply that was written before the factory resolved it", async () => {
-      resolvedAt(new Date(REPLY_AT.getTime() + 60_000));
-      const parts = fakes({
-        scans: {
-          "acme/blog#7": ok(scan([reply("reply-1", { resolved: true })])),
-        },
-      });
+    function resolveReasons() {
+      return db.values(
+        sql`SELECT reason FROM pull_request_review_thread_resolves`,
+      );
+    }
 
-      await round(parts)();
-
-      expect([statusOf(), replyRows()]).toEqual(["reported", []]);
-    });
-
-    test("counts a reply that was written after the factory resolved it", async () => {
-      resolvedAt(new Date(REPLY_AT.getTime() - 60_000));
+    test("counts a reply that was not seen, whenever it was written", async () => {
+      resolvedBy();
       const parts = fakes({
         scans: {
           "acme/blog#7": ok(scan([reply("reply-1", { resolved: true })])),
@@ -858,8 +851,11 @@ describe("what is not a reply to a finding", () => {
       expect(statusOf()).toBe("todo");
     });
 
-    test("does not count such a reply when the thread was already resolved before the factory tried", async () => {
-      resolvedAt(new Date(REPLY_AT.getTime() - 60_000), "already_resolved");
+    test("does not count a reply again that was seen", async () => {
+      resolvedBy();
+      db.run(
+        sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, review_id, author_is_viewer, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'root-1', 'counted', 'review-2', 0, ${REPLY_AT.getTime()}, ${REPLY_AT.getTime()})`,
+      );
       const parts = fakes({
         scans: {
           "acme/blog#7": ok(scan([reply("reply-1", { resolved: true })])),
@@ -869,6 +865,51 @@ describe("what is not a reply to a finding", () => {
       await round(parts)();
 
       expect(statusOf()).toBe("reported");
+    });
+
+    test("does not count a reply in a thread that was already resolved before the factory tried", async () => {
+      resolvedBy("already_resolved");
+      const parts = fakes({
+        scans: {
+          "acme/blog#7": ok(scan([reply("reply-1", { resolved: true })])),
+        },
+      });
+
+      await round(parts)();
+
+      expect(statusOf()).toBe("reported");
+    });
+
+    test("forgets that the factory resolved a thread that was opened again, and counts the reply as before", async () => {
+      resolvedBy();
+      const parts = fakes({
+        scans: {
+          "acme/blog#7": ok(scan([reply("reply-1", { resolved: false })])),
+        },
+      });
+
+      await round(parts)();
+
+      expect([statusOf(), resolveReasons()]).toEqual([
+        "todo",
+        [["already_resolved"]],
+      ]);
+    });
+
+    test("keeps the mark of a thread that is still resolved", async () => {
+      resolvedBy();
+      db.run(
+        sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, review_id, author_is_viewer, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'root-1', 'counted', 'review-2', 0, ${REPLY_AT.getTime()}, ${REPLY_AT.getTime()})`,
+      );
+      const parts = fakes({
+        scans: {
+          "acme/blog#7": ok(scan([reply("reply-1", { resolved: true })])),
+        },
+      });
+
+      await round(parts)();
+
+      expect(resolveReasons()).toEqual([[null]]);
     });
   });
 

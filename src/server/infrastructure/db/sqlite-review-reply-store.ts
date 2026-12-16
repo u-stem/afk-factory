@@ -39,6 +39,52 @@ const REREVIEW: StatusChangeReason = "rereview";
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
 const FIND_CHUNK = 500;
 
+// ファクトリーが解決したスレッド(理由がない解決)の行と、スレッドの最初のコメントの ID。解決済みだったスレッドと、消えたスレッドは、人が解決したものとして、含めない。
+// `pullRequestId` を渡すと、その PR のものだけを返す。
+function factoryResolvedRows(
+  db: AppDatabase,
+  pullRequestId: string | undefined,
+) {
+  return db
+    .select({
+      reviewId: pullRequestReviewThreadResolves.reviewId,
+      findingIndex: pullRequestReviewThreadResolves.findingIndex,
+      nodeId: pullRequestReviewComments.githubNodeId,
+    })
+    .from(pullRequestReviewThreadResolves)
+    .innerJoin(
+      pullRequestReviews,
+      eq(pullRequestReviews.id, pullRequestReviewThreadResolves.reviewId),
+    )
+    .innerJoin(
+      pullRequestReviewPosts,
+      eq(
+        pullRequestReviewPosts.reviewId,
+        pullRequestReviewThreadResolves.previousReviewId,
+      ),
+    )
+    .innerJoin(
+      pullRequestReviewComments,
+      and(
+        eq(pullRequestReviewComments.postId, pullRequestReviewPosts.id),
+        eq(
+          pullRequestReviewComments.findingIndex,
+          pullRequestReviewThreadResolves.findingIndex,
+        ),
+      ),
+    )
+    .where(
+      and(
+        pullRequestId === undefined
+          ? undefined
+          : eq(pullRequestReviews.githubNodeId, pullRequestId),
+        eq(pullRequestReviewThreadResolves.state, RESOLVED),
+        isNull(pullRequestReviewThreadResolves.reason),
+      ),
+    )
+    .all();
+}
+
 /**
  * SQLite に保存する `ReviewReplyStore` を作る。
  *
@@ -125,59 +171,38 @@ export function createSqliteReviewReplyStore(
             .all()
             .map(({ id }) => id),
         );
-        // ファクトリーが解決したスレッド(理由がない解決)だけを持つ。解決済みだったスレッドと、消えたスレッドは、人が解決したものとして、含めない。
-        // 同じスレッドを、複数の再レビューが解決したときは、一番新しい時刻にする。
-        const factoryResolvedAt = new Map<string, Date>();
-        const resolves = db
-          .select({
-            nodeId: pullRequestReviewComments.githubNodeId,
-            at: pullRequestReviewThreadResolves.updatedAt,
-          })
-          .from(pullRequestReviewThreadResolves)
-          .innerJoin(
-            pullRequestReviews,
-            eq(pullRequestReviews.id, pullRequestReviewThreadResolves.reviewId),
-          )
-          .innerJoin(
-            pullRequestReviewPosts,
-            eq(
-              pullRequestReviewPosts.reviewId,
-              pullRequestReviewThreadResolves.previousReviewId,
-            ),
-          )
-          .innerJoin(
-            pullRequestReviewComments,
-            and(
-              eq(pullRequestReviewComments.postId, pullRequestReviewPosts.id),
-              eq(
-                pullRequestReviewComments.findingIndex,
-                pullRequestReviewThreadResolves.findingIndex,
-              ),
-            ),
-          )
-          .where(
-            and(
-              eq(pullRequestReviews.githubNodeId, item.pullRequestId),
-              eq(pullRequestReviewThreadResolves.state, RESOLVED),
-              isNull(pullRequestReviewThreadResolves.reason),
-            ),
-          )
-          .all();
-        for (const { nodeId, at } of resolves) {
-          const known = factoryResolvedAt.get(nodeId);
-          if (known === undefined || known.getTime() < at.getTime()) {
-            factoryResolvedAt.set(nodeId, at);
-          }
-        }
         targets.push({
           ...item,
           reviewId: latest.id,
           rootIds,
-          factoryResolvedAt,
+          factoryResolved: new Set(
+            factoryResolvedRows(db, item.pullRequestId).map(
+              ({ nodeId }) => nodeId,
+            ),
+          ),
           streak: replyStreak(triggers),
         });
       }
       return targets;
+    },
+
+    forgetFactoryResolved(rootIds) {
+      const forgotten = new Set(rootIds);
+      for (const row of factoryResolvedRows(db, undefined)) {
+        if (!forgotten.has(row.nodeId)) continue;
+        db.update(pullRequestReviewThreadResolves)
+          .set({ reason: "already_resolved" })
+          .where(
+            and(
+              eq(pullRequestReviewThreadResolves.reviewId, row.reviewId),
+              eq(
+                pullRequestReviewThreadResolves.findingIndex,
+                row.findingIndex,
+              ),
+            ),
+          )
+          .run();
+      }
     },
 
     findFactoryPosted(ids) {

@@ -96,7 +96,6 @@ import type {
 } from "@/server/domain/finding-fix-rereview";
 import { documentApproved } from "@/server/domain/gate-document";
 import {
-  countThreadResolves,
   MAX_POST_ATTEMPTS,
   type ReplyPost,
   type ThreadResolve,
@@ -1001,7 +1000,7 @@ function toReviewPostResponse(view: ListedRun["reviewPost"]) {
     // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
     requested: view.requested,
     // 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数である。画面と CLI が、1行にする。MCP の入口には出さない。
-    threadResolves: countThreadResolves(view.threadResolves),
+    threadResolves: view.threadResolves,
     // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
     reviewOn: view.reviewOn,
     requestable: view.postRequest === "requestable",

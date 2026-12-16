@@ -5511,8 +5511,7 @@ describe("GET /api/work-items/:id/runs", () => {
       });
     });
 
-    test("returns the resolves of the threads of the previous review, counted by the result", async () => {
-      const at = new Date("2026-12-11T09:00:00.000Z");
+    test("returns the resolves of the threads of the previous review, as they were counted", async () => {
       const body = await reviewPostOf({
         post: POST,
         mode: "read_only",
@@ -5520,9 +5519,8 @@ describe("GET /api/work-items/:id/runs", () => {
         enabled: true,
         draftUnwatched: false,
         threadResolves: [
-          { state: "resolved", reason: null, attempts: 0, updatedAt: at },
-          { state: "resolved", reason: null, attempts: 0, updatedAt: at },
-          { state: "failed", reason: "rejected", attempts: 3, updatedAt: at },
+          { state: "resolved", reason: null, retry: true, count: 2 },
+          { state: "failed", reason: "rejected", retry: false, count: 1 },
         ],
       });
 

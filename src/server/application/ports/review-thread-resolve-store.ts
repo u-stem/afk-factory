@@ -99,9 +99,27 @@ export interface ReviewThreadResolveStore {
    */
   failResolve(
     key: ThreadResolveKey,
-    reason: "rejected" | "rate_limited" | "unknown_outcome",
+    reason: "rejected" | "rate_limited" | "unknown_outcome" | "unread_reply",
     at: Date,
   ): void;
+
+  /**
+   * スレッドの返信のうち、再レビューが読んでいないものを返す。人の返信が、読まれないまま、解決で埋もれないようにするために使う。
+   *
+   * 「読んだ」とは、返信の記録(`pull_request_review_replies`)が、数えた(`counted`)ものとして、再レビューの記録に結んである(`review_id`)ことである。
+   * 結んだ再レビューは、判断した再レビュー(`reviewId`)か、それより前のレビューである。後のレビューに結んだ返信は、判断のときには読んでいない。
+   * 記録がない返信と、数えたが、まだ結んでいない返信は、読んでいない。
+   * 数えないと決めた(`ignored`)返信は、読んだものとして扱う。折りたたまれたか、書き込めない人が書いたかなどで、エージェントには渡さない返信なので、待っても、読まれない。
+   * ファクトリーが書いた返信と、行のコメントは、人の返信でないので、含めない。
+   *
+   * @param reviewId 判断した再レビューの記録の ID。
+   * @param replyIds 調べる返信の ID(GraphQL のノードの ID)。
+   * @returns 読んでいない返信の ID。
+   */
+  findUnreadReplies(
+    reviewId: string,
+    replyIds: readonly string[],
+  ): ReadonlySet<string>;
 
   /**
    * 作業項目の、再レビューの実行ごとの、解決の記録を返す。画面と CLI が、結果を出すために使う。

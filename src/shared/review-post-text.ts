@@ -406,6 +406,8 @@ function retryText(retry: boolean): string {
  * 結果(状態と理由と試し直すか)ごとに、1行にする。ふつうは、解決した件数の1行だけである。
  * 解決を試していなければ、空の並びを返す。
  * 言い方は、返信したスレッドの解決(`threadResolveLine`)に合わせる。解決できなかったときは、試し直すかを書く。
+ * 試し直すかは、回数の上限と、解決を試す期間が決める(`retry`)。期間を過ぎたら、試し直しは終わりと書く。
+ * 再レビューが読んでいない返信があって、解決を待っているとき(`unread_reply`)は、そのことを書く。
  * 文は、ファクトリーが決める。GitHub が返した文も、エージェントが書いた文も、含まない。
  *
  * @param view 実行の、投稿の状態。
@@ -425,7 +427,12 @@ export function threadResolveLines(view: ReviewPostView): readonly string[] {
         return `${threads}は解決していません${reason === "pull_request_unreadable" ? "（GitHub から PR を読めなかったため）" : ""}。`;
       case "failed":
         if (reason === "rate_limited") {
-          return `GitHub の回数の上限に当たりました。${threads}の解決は、間を空けて試し直します。`;
+          return retry
+            ? `GitHub の回数の上限に当たりました。${threads}の解決は、間を空けて試し直します。`
+            : `GitHub の回数の上限に当たりました。${threads}の解決の試し直しは終わりました。`;
+        }
+        if (reason === "unread_reply") {
+          return `${threads}は読んでいない返信があるので解決していません。`;
         }
         return reason === "unknown_outcome"
           ? `${threads}は解決できたか分かりません。${retryText(retry)}`

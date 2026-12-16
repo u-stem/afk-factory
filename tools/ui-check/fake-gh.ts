@@ -2163,11 +2163,13 @@ export function isReplyScanQuery(query: string): boolean {
  * @param entry 置き場の PR。なければ、PR が読めないものとして答える。
  * @param file 返信の置き場のファイル。なければ、返信のない PR として答える。
  * @param reviews これまでに作ったレビュー。
+ * @param resolved 解決済みのスレッドの ID。解決した書き込みの後は、スレッドが解決済みとして出る。
  */
 export function replyScanAnswer(
   entry: FakePullRequestEntry | undefined,
   file: FakeRepliesFile | undefined,
   reviews: readonly FakeReview[],
+  resolved: ReadonlySet<string> = new Set(),
 ): Answer {
   const viewer = { id: VIEWER_USER_ID };
   if (entry === undefined) {
@@ -2190,7 +2192,7 @@ export function replyScanAnswer(
     )
     .flatMap((review) =>
       review.comments.map((_, index) => ({
-        isResolved: false,
+        isResolved: resolved.has(`PRRT_${reviewCommentId(review, index)}`),
         comments: {
           pageInfo: { hasNextPage: false },
           nodes: [
@@ -2517,6 +2519,7 @@ async function replyScan(
     entry,
     saved === undefined ? undefined : parseRepliesFile(saved),
     await readReviews(stateDir),
+    new Set((await readResolvedThreads(stateDir)).map((entry) => entry.thread)),
   );
 }
 

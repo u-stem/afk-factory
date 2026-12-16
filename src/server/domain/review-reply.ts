@@ -1,4 +1,5 @@
 import {
+  type GithubCommentMeta,
   INTAKE_QUIET_PERIOD_MS,
   isFactoryPost,
 } from "@/server/domain/github-comment";
@@ -242,23 +243,49 @@ export function isReplyBurstOver(
 }
 
 /**
+ * スレッドのコメントが、人が書いた、数えうる返信かを、印だけで答える。
+ *
+ * 次をすべて満たすものである。
+ * - 送ったレビューのコメントである
+ * - 書いたのが、GitHub のユーザーである(Bot や、消えたユーザーは、数えない)
+ * - 折りたたまれていない
+ * - メールから作られていない
+ * - 書いた本人以外が、編集していない
+ * 返信を数える決まり(`judgeReplyMeta`)の、書き込みの権限を除いた前半と同じ印である。
+ * ファクトリーが書いた返信は、書いた人では見分けられないので、含む。呼ぶ側が、記録の ID で除く。
+ *
+ * @param comment スレッドの中のコメントの印。
+ */
+export function isHumanReply(comment: GithubCommentMeta): boolean {
+  const { author, editor } = comment;
+  return (
+    comment.state === "SUBMITTED" &&
+    author.kind === "user" &&
+    !comment.isMinimized &&
+    !comment.createdViaEmail &&
+    (editor === null || (editor.kind === "user" && editor.id === author.id))
+  );
+}
+
+/**
  * ファクトリーの指摘の下にあって、まだ見ていない、数える候補の返信かを答える。
  *
  * 次をすべて満たすものを候補にする。
  * - スレッドの最初のコメントが、ファクトリーがこの PR に書いた、行のコメントである(`rootIds`)
  * - 返信そのものが、ファクトリーが書いた行のコメントではない
  * - 送ったレビューのコメントである(下書きは、本人にしか見えない)
- * - スレッドが、解決済みでない。ただし、ファクトリーが解決したスレッド(`factoryResolvedAt`)は、解決した後に書かれた返信を候補にする
+ * - スレッドが、解決済みでない。ただし、ファクトリーが解決したスレッド(`factoryResolved`)は、解決済みでも、候補にする
  * - スレッドの最初のコメントより後に書かれた
  *
- * ファクトリーは、再レビューが片づいたと判断した指摘のスレッドを、解決する。その後に、人が返信しても、読まれずに埋もれないようにするため、解決した時刻より後の返信は数える。
- * 解決した時刻までの返信は、再レビューが、解決の判断のときに読んでいるので、数えない。
+ * ファクトリーは、再レビューが片づいたと判断した指摘のスレッドを、解決する。
+ * その返信のうち、再レビューが読んでいないものを、埋もれさせないため、ファクトリーが解決したスレッドの返信は、解決の時刻によらず、まだ見ていなければ数える。
+ * 再レビューが読んだ返信は、見た返信(`seen`)に入っているので、二重には数えない。
  * 人が解決したスレッドは、今までどおり、返信を数えない。
  *
  * 見た返信(`seen`)は、候補にしない。1つの返信が、2回、再レビューを始めないため。
  *
  * @param meta 返信の印。
- * @param scope `rootIds` はこの PR にファクトリーが書いた行のコメントの ID(どの投稿のものも含む)。`factoryIds` はこの PR にファクトリーが書いたレビューと行のコメントの ID。`seen` は見た返信の ID。`factoryResolvedAt` は、ファクトリーがスレッドを解決した時刻で、キーはスレッドの最初のコメントの ID。
+ * @param scope `rootIds` はこの PR にファクトリーが書いた行のコメントの ID(どの投稿のものも含む)。`factoryIds` はこの PR にファクトリーが書いたレビューと行のコメントの ID。`seen` は見た返信の ID。`factoryResolved` は、ファクトリーが解決したスレッドの、最初のコメントの ID。
  */
 export function isReplyCandidate(
   meta: ReplyMeta,
@@ -266,18 +293,15 @@ export function isReplyCandidate(
     readonly rootIds: ReadonlySet<string>;
     readonly factoryIds: ReadonlySet<string>;
     readonly seen: ReadonlySet<string>;
-    readonly factoryResolvedAt: ReadonlyMap<string, Date>;
+    readonly factoryResolved: ReadonlySet<string>;
   },
 ): boolean {
-  const resolvedAt = scope.factoryResolvedAt.get(meta.rootId);
   return (
     scope.rootIds.has(meta.rootId) &&
     !scope.factoryIds.has(meta.id) &&
     !scope.seen.has(meta.id) &&
     meta.state === "SUBMITTED" &&
-    (!meta.resolved ||
-      (resolvedAt !== undefined &&
-        meta.createdAt.getTime() > resolvedAt.getTime())) &&
+    (!meta.resolved || scope.factoryResolved.has(meta.rootId)) &&
     meta.createdAt.getTime() > meta.rootCreatedAt.getTime()
   );
 }

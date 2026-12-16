@@ -1416,15 +1416,15 @@
 
 ### pull_request_review_thread_resolves
 
-| 列                   | 型      | 意味                                                                                                       |
-| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `review_id`          | text    | 判断した再レビューの記録。NOT NULL。`pull_request_reviews.id` への外部キー。主キーの1つ目                  |
-| `finding_index`      | integer | 解決する指摘の、前のレビューの報告の中での位置。0 から数える。NOT NULL。主キーの2つ目                      |
-| `previous_review_id` | text    | 前のレビューの記録の ID。NOT NULL。生の値で、外部キーを付けない                                            |
-| `state`              | text    | 解決した結果の状態。NOT NULL。値は `resolved`、`failed`、`skipped`                                         |
-| `reason`             | text    | 解決した結果の理由の区分。NULL なら、理由がない                                                            |
-| `attempts`           | integer | 解決を試して、断られたか、結果が分からなかった回数。NOT NULL。回数の上限に当たった回は、数えない           |
-| `updated_at`         | integer | 解決の結果を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。ファクトリーが解決した時刻でもある |
+| 列                   | 型      | 意味                                                                                                 |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `review_id`          | text    | 判断した再レビューの記録。NOT NULL。`pull_request_reviews.id` への外部キー。主キーの1つ目            |
+| `finding_index`      | integer | 解決する指摘の、前のレビューの報告の中での位置。0 から数える。NOT NULL。主キーの2つ目                |
+| `previous_review_id` | text    | 前のレビューの記録の ID。NOT NULL。生の値で、外部キーを付けない                                      |
+| `state`              | text    | 解決した結果の状態。NOT NULL。値は `resolved`、`failed`、`skipped`                                   |
+| `reason`             | text    | 解決した結果の理由の区分。NULL なら、理由がない                                                      |
+| `attempts`           | integer | 解決を試して、断られたか、結果が分からなかった回数。NOT NULL。回数の上限に当たった回は、数えない     |
+| `updated_at`         | integer | 解決の結果を最後に書いた時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）。記録だけで、判断には使わない |
 
 - 再レビューが、片づいたと判断した前の指摘のスレッドを、解決した結果を、指摘ごとに1行で持つ
   - 何を、いつ解決するかは、[pull-request-reviews.md](../guide/pull-request-reviews.md) の「前の指摘のスレッドの解決」にある
@@ -1442,11 +1442,17 @@
     - `already_resolved`、`thread_gone`
     - `rejected`、`rate_limited`、`unknown_outcome`
     - `pull_request_unreadable`
+    - `unread_reply`
+      - 再レビューが読んでいない返信があって、解決を待つ
+      - `failed` に書き、`attempts` には数えない
 - 理由が NULL の `resolved` 行だけが、ファクトリーが解決したスレッドである
-  - `updated_at` が、解決した時刻になる
-  - 返信を再レビューのきっかけに数えるかが、この時刻を読む
-    - 読むのは、`ReviewReplyStore.listTargets` の `factoryResolvedAt` である
-  - 解決済みだった（`already_resolved`）スレッドは、人が解決したものとして、時刻を持たない
+  - 返信を再レビューのきっかけに数えるかが、この印を読む
+    - 読むのは、`ReviewReplyStore.listTargets` の `factoryResolved` である
+    - 時刻は、読まない
+  - 解決済みだった（`already_resolved`）スレッドは、人が解決したものとして、印を持たない
+  - スレッドが開き直されたら、理由を `already_resolved` に書き換えて、印を外す
+    - `ReviewReplyStore.forgetFactoryResolved` が書く
+    - `state` と `updated_at` は、そのままにする
   - 解決したのが、ファクトリーでも人でも、GitHub では同じアカウントなので、GitHub の `resolvedBy` では見分けない
 - `review_id` を主キーの先頭に置くので、外部キーの索引は、別に置かない
 - `previous_review_id` は、判断したときの値を持つ

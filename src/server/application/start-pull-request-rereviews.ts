@@ -169,13 +169,26 @@ export function createStartPullRequestRereviews(deps: {
       ...deps.reviewPosts.factoryNodeIds(target.pullRequestId),
       ...deps.store.findFactoryPosted(read.replies.map((reply) => reply.id)),
     ]);
+    // ファクトリーが解決したスレッドが、開き直されていれば、ファクトリーが解決した印を外す。
+    // 開き直した人が、あとで解決し直したスレッドの返信は、人が解決したものとして、数えないため。
+    // 開き直したことは、返信のあるスレッドでだけ、読める。
+    const reopened = new Set(
+      read.replies
+        .filter(
+          (meta) => !meta.resolved && target.factoryResolved.has(meta.rootId),
+        )
+        .map((meta) => meta.rootId),
+    );
+    if (reopened.size > 0) deps.store.forgetFactoryResolved([...reopened]);
     const candidates = read.replies
       .filter((meta) =>
         isReplyCandidate(meta, {
           rootIds: target.rootIds,
           factoryIds,
           seen,
-          factoryResolvedAt: target.factoryResolvedAt,
+          factoryResolved: new Set(
+            [...target.factoryResolved].filter((id) => !reopened.has(id)),
+          ),
         }),
       )
       .toSorted(

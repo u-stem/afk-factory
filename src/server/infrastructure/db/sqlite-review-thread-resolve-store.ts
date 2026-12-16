@@ -1,4 +1,13 @@
-import { and, asc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 
 import type {
   ReviewThreadResolveStore,
@@ -13,9 +22,11 @@ import {
 import { settledPreviousFindings } from "@/server/domain/pull-request-review";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
+  githubComments,
   githubPullRequests,
   pullRequestReviewComments,
   pullRequestReviewPosts,
+  pullRequestReviewReplies,
   pullRequestReviews,
   pullRequestReviewThreadResolves,
   runs,
@@ -27,6 +38,8 @@ import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 // 値は domain が決める(`ReviewPostState`、`ThreadResolveState`)。
 const POSTED = "posted";
 const FAILED = "failed";
+// 返信の記録の扱い。値は domain が決める。
+const IGNORED = "ignored";
 
 type ResolveRow = typeof pullRequestReviewThreadResolves.$inferSelect;
 
@@ -233,9 +246,63 @@ export function createSqliteReviewThreadResolveStore(
         state: FAILED,
         reason,
         // 回数の上限に当たったときは、書かれていないので、試す回数に数えない。
-        attempt: reason === "rate_limited" ? 0 : 1,
+        // 読んでいない返信を待つときも、試していないので、数えない。
+        attempt: reason === "rate_limited" || reason === "unread_reply" ? 0 : 1,
         at,
       });
+    },
+
+    findUnreadReplies(reviewId, replyIds) {
+      if (replyIds.length === 0) return new Set();
+      const own = new Set([
+        ...db
+          .select({ id: githubComments.githubNodeId })
+          .from(githubComments)
+          .where(
+            and(
+              eq(githubComments.kind, "review_comment"),
+              eq(githubComments.disposition, "factory_posted"),
+              inArray(githubComments.githubNodeId, [...replyIds]),
+            ),
+          )
+          .all()
+          .map(({ id }) => id),
+        ...db
+          .select({ id: pullRequestReviewComments.githubNodeId })
+          .from(pullRequestReviewComments)
+          .where(inArray(pullRequestReviewComments.githubNodeId, [...replyIds]))
+          .all()
+          .map(({ id }) => id),
+      ]);
+      const judged = db
+        .select({ createdAt: pullRequestReviews.createdAt })
+        .from(pullRequestReviews)
+        .where(eq(pullRequestReviews.id, reviewId))
+        .get();
+      const read = new Set(
+        db
+          .select({
+            id: pullRequestReviewReplies.githubNodeId,
+            disposition: pullRequestReviewReplies.disposition,
+            tiedAt: pullRequestReviews.createdAt,
+          })
+          .from(pullRequestReviewReplies)
+          .leftJoin(
+            pullRequestReviews,
+            eq(pullRequestReviews.id, pullRequestReviewReplies.reviewId),
+          )
+          .where(inArray(pullRequestReviewReplies.githubNodeId, [...replyIds]))
+          .all()
+          .filter(
+            (row) =>
+              row.disposition === IGNORED ||
+              (row.tiedAt !== null &&
+                judged !== undefined &&
+                row.tiedAt.getTime() <= judged.createdAt.getTime()),
+          )
+          .map(({ id }) => id),
+      );
+      return new Set(replyIds.filter((id) => !own.has(id) && !read.has(id)));
     },
   };
 }

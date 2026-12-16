@@ -300,6 +300,98 @@ describe("listByWorkItem", () => {
   });
 });
 
+describe("findUnreadReplies", () => {
+  // 返信の記録を足す。`reviewId` は、数えた返信が結んだレビューの記録。
+  function recorded(
+    id: string,
+    disposition: "counted" | "ignored",
+    reviewId: string | null,
+  ) {
+    db.run(
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_is_viewer, created_at, seen_at) VALUES (${id}, 'PR_1', 'comment-0', ${disposition}, ${disposition === "ignored" ? "no_write_access" : null}, ${reviewId}, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
+    );
+  }
+
+  test("returns a reply that the factory did not record", () => {
+    seed();
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(
+      new Set(["reply-1"]),
+    );
+  });
+
+  test("returns nothing for no reply", () => {
+    seed();
+
+    expect(store.findUnreadReplies("review-2", [])).toEqual(new Set());
+  });
+
+  test("does not return a reply that was counted and tied to the re-review", () => {
+    seed();
+    recorded("reply-1", "counted", "review-2");
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(new Set());
+  });
+
+  test("does not return a reply that was counted and tied to an earlier review", () => {
+    seed();
+    recorded("reply-1", "counted", "review-1");
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(new Set());
+  });
+
+  test("returns a reply that was counted and tied to a review after the re-review", () => {
+    seed();
+    recorded("reply-1", "counted", "review-2");
+
+    expect(store.findUnreadReplies("review-1", ["reply-1"])).toEqual(
+      new Set(["reply-1"]),
+    );
+  });
+
+  test("returns a reply that was counted and not tied to a review yet", () => {
+    seed();
+    recorded("reply-1", "counted", null);
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(
+      new Set(["reply-1"]),
+    );
+  });
+
+  test("does not return a reply that the factory judged not to count", () => {
+    seed();
+    recorded("reply-1", "ignored", null);
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(new Set());
+  });
+
+  test("does not return a reply that the factory wrote", () => {
+    seed();
+    db.run(
+      sql`INSERT INTO github_comments (kind, github_node_id, origin_run_id, disposition, seen_at) VALUES ('review_comment', 'reply-1', 'run-1', 'factory_posted', ${BASE.getTime()})`,
+    );
+
+    expect(store.findUnreadReplies("review-2", ["reply-1"])).toEqual(new Set());
+  });
+
+  test("does not return an inline comment that a review of the factory wrote", () => {
+    seed();
+
+    expect(store.findUnreadReplies("review-2", ["comment-0"])).toEqual(
+      new Set(),
+    );
+  });
+
+  test("returns the replies that were not read, and leaves out the ones that were", () => {
+    seed();
+    recorded("reply-1", "counted", "review-2");
+
+    expect(store.findUnreadReplies("review-2", ["reply-1", "reply-2"])).toEqual(
+      new Set(["reply-2"]),
+    );
+  });
+});
+
 describe("completeResolve", () => {
   test("writes that the factory resolved the thread, without a reason", () => {
     seed();
@@ -402,6 +494,15 @@ describe("failResolve", () => {
     store.failResolve(KEY, "rate_limited", AT);
 
     expect(rows().map((row) => row[5])).toEqual([0]);
+  });
+
+  test("does not count a wait for a reply that the re-review did not read", () => {
+    seed();
+    store.failResolve(KEY, "unread_reply", AT);
+
+    expect(rows().map((row) => [row[3], row[4], row[5]])).toEqual([
+      ["failed", "unread_reply", 0],
+    ]);
   });
 
   test("does not count a rate limit after a refusal either", () => {

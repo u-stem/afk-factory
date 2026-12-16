@@ -2184,12 +2184,7 @@ describe("tools/call: results", () => {
               postRequest: "unavailable",
               reviewOn: true,
               threadResolves: [
-                {
-                  state: "resolved",
-                  reason: null,
-                  attempts: 0,
-                  updatedAt: STARTED_AT,
-                },
+                { state: "resolved", reason: null, retry: true, count: 1 },
               ],
             },
           },

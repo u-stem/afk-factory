@@ -6,6 +6,7 @@ import type { GithubComments } from "@/server/application/ports/github-comments"
 import type { ResolveAnswer } from "@/server/application/ports/github-replies";
 import {
   MAX_WRITES_PER_ROUND,
+  READ_RETRY_BASE_MS,
   WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import {
@@ -16,6 +17,7 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { GithubCommentMeta } from "@/server/domain/github-comment";
 import {
   MAX_POST_ATTEMPTS,
   POST_RETRY_DELAY_MS,
@@ -55,8 +57,11 @@ type PullRequestAnswer = Awaited<ReturnType<GithubComments["readPullRequest"]>>;
 
 type Thread = {
   readonly resolved: boolean;
-  /** スレッドに、ログインしているユーザー以外の書き手がいるか。 */
-  readonly others?: boolean;
+  /** スレッドの中の返信。ID と、既定の印(ユーザー `U_bob` が書いた、送ったコメント)に足す値。 */
+  readonly replies?: readonly {
+    readonly id: string;
+    readonly meta?: Partial<GithubCommentMeta>;
+  }[];
   /** スレッドの最初のコメント。省くと、そのコメント自身。 */
   readonly rootId?: string;
 };
@@ -104,31 +109,40 @@ function setUp(overrides: Partial<Config> = {}) {
               headSha: config.pullRequestHead,
               state: "OPEN",
             },
-            comments: Object.entries(config.threads).map(
-              ([nodeId, thread]) => ({
-                kind: "review_comment",
-                id: nodeId,
-                databaseId: 1,
-                createdAt: BASE,
-                updatedAt: BASE,
-                lastEditedAt: null,
-                author: { kind: "user", id: "U_me" },
-                editor: null,
-                state: "SUBMITTED",
-                isMinimized: false,
-                createdViaEmail: false,
-                thread: {
+            comments: Object.entries(config.threads).flatMap(
+              ([nodeId, thread]) => {
+                const inThread = {
                   id: `THREAD_${nodeId}`,
                   rootId: thread.rootId ?? nodeId,
                   resolved: thread.resolved,
-                  authors: [
-                    { kind: "user", id: "U_me" },
-                    ...(thread.others === true
-                      ? [{ kind: "user" as const, id: "U_other" }]
-                      : []),
-                  ],
-                },
-              }),
+                  authors: [{ kind: "user" as const, id: "U_me" }],
+                };
+                const base = {
+                  kind: "review_comment" as const,
+                  databaseId: 1,
+                  createdAt: BASE,
+                  updatedAt: BASE,
+                  lastEditedAt: null,
+                  editor: null,
+                  state: "SUBMITTED",
+                  isMinimized: false,
+                  createdViaEmail: false,
+                  thread: inThread,
+                };
+                return [
+                  {
+                    ...base,
+                    id: nodeId,
+                    author: { kind: "user" as const, id: "U_me" },
+                  },
+                  ...(thread.replies ?? []).map((reply) => ({
+                    ...base,
+                    id: reply.id,
+                    author: { kind: "user" as const, id: "U_bob" },
+                    ...reply.meta,
+                  })),
+                ];
+              },
             ),
             truncated: config.truncated,
           },
@@ -160,6 +174,13 @@ function setUp(overrides: Partial<Config> = {}) {
 
 function seed(options: SeededRereview = {}) {
   seedRereview(db, options);
+}
+
+// 返信を、数えて、再レビューの記録に結んだものとして、記録する。
+function readBy(id: string, reviewId: string | null) {
+  db.run(
+    sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, review_id, author_is_viewer, created_at, seen_at) VALUES (${id}, 'PR_1', 'comment-0', 'counted', ${reviewId}, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
+  );
 }
 
 function after(ms: number) {
@@ -246,11 +267,14 @@ describe("the thread of a finding that the re-review judged settled", () => {
     expect(events).toEqual([]);
   });
 
-  test("is resolved even when a person replied in it", async () => {
+  test("is resolved even when a person replied in it, if the re-review read the reply", async () => {
     const { run, events } = setUp({
-      threads: { "comment-0": { resolved: false, others: true } },
+      threads: {
+        "comment-0": { resolved: false, replies: [{ id: "reply-1" }] },
+      },
     });
     seed();
+    readBy("reply-1", "review-2");
 
     await run().next;
 
@@ -524,6 +548,8 @@ describe("a thread that cannot be found", () => {
     await run().next;
 
     config.threads = { "comment-0": { resolved: false } };
+    config.truncated = false;
+    after(READ_RETRY_BASE_MS);
     await run().next;
 
     expect(events.at(-1)).toBe("resolve THREAD_comment-0");
@@ -789,6 +815,289 @@ describe("a resolve that failed", () => {
       events.filter((e) => e.startsWith("resolve")).length,
       records().map((row) => row[1]),
     ]).toEqual([MAX_POST_ATTEMPTS + 2, ["resolved"]]);
+  });
+});
+
+const WITH_REPLY: Record<string, Thread> = {
+  "comment-0": { resolved: false, replies: [{ id: "reply-1" }] },
+};
+
+describe("a reply that the re-review did not read", () => {
+  test("keeps the thread open", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("is recorded as a wait that is not counted as an attempt", async () => {
+    const { run } = setUp({ threads: WITH_REPLY });
+    seed();
+
+    await run().next;
+
+    expect(records()).toEqual([
+      [0, "failed", "unread_reply", 0, START.getTime()],
+    ]);
+  });
+
+  test("does not fail the round", async () => {
+    const { run } = setUp({ threads: WITH_REPLY });
+    seed();
+
+    expect(await run().next).toBe("go");
+  });
+
+  test("is said once, not in every round", async () => {
+    const { run, logs } = setUp({ threads: WITH_REPLY });
+    seed();
+    await run().next;
+    after(POST_RETRY_DELAY_MS);
+    await run().next;
+
+    expect(logs).toEqual([
+      "Did not resolve a thread of the previous review on acme/blog#7: a reply was not read by a re-review yet",
+    ]);
+  });
+
+  test("is waited for in later rounds, and the thread is resolved after the re-review read the reply", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    await run().next;
+    readBy("reply-1", "review-2");
+    after(POST_RETRY_DELAY_MS);
+
+    await run().next;
+
+    expect([
+      events.filter((event) => event.startsWith("resolve")),
+      records().map((row) => [row[1], row[2], row[3]]),
+    ]).toEqual([["resolve THREAD_comment-0"], [["resolved", null, 0]]]);
+  });
+
+  test("is not waited for after the period has passed", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    await run().next;
+    now = new Date(BASE.getTime() + REVIEW_POST_WINDOW_MS + 1);
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("does not read the pull request again before the wait of the pull request is over", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    await run().next;
+    after(READ_RETRY_BASE_MS - 1);
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("reads the pull request again after the wait of the pull request", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    await run().next;
+    after(POST_RETRY_DELAY_MS);
+
+    await run().next;
+
+    expect(events).toEqual(["read", "read"]);
+  });
+
+  test("makes the wait of the pull request longer each time", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    await run().next;
+    after(POST_RETRY_DELAY_MS);
+    await run().next;
+    after(READ_RETRY_BASE_MS + 1);
+
+    await run().next;
+
+    expect(events).toEqual(["read", "read"]);
+  });
+
+  test("is not waited for when the factory judged that the reply does not count", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    db.run(
+      sql`INSERT INTO pull_request_review_replies (github_node_id, pull_request_id, review_comment_id, disposition, reason, review_id, author_is_viewer, created_at, seen_at) VALUES ('reply-1', 'PR_1', 'comment-0', 'ignored', 'no_write_access', NULL, 0, ${BASE.getTime()}, ${BASE.getTime()})`,
+    );
+
+    await run().next;
+
+    expect(events).toContain("resolve THREAD_comment-0");
+  });
+
+  test("is not waited for when the reply is counted but not tied to a review yet", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    readBy("reply-1", null);
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("is not waited for when the factory wrote the reply", async () => {
+    const { run, events } = setUp({ threads: WITH_REPLY });
+    seed();
+    db.run(
+      sql`INSERT INTO github_comments (kind, github_node_id, origin_run_id, disposition, seen_at) VALUES ('review_comment', 'reply-1', 'run-1', 'factory_posted', ${BASE.getTime()})`,
+    );
+
+    await run().next;
+
+    expect(events).toContain("resolve THREAD_comment-0");
+  });
+
+  test("is not waited for when a bot wrote the reply", async () => {
+    const { run, events } = setUp({
+      threads: {
+        "comment-0": {
+          resolved: false,
+          replies: [{ id: "reply-1", meta: { author: { kind: "other" } } }],
+        },
+      },
+    });
+    seed();
+
+    await run().next;
+
+    expect(events).toContain("resolve THREAD_comment-0");
+  });
+
+  test("keeps the thread open when the person who replied is the user of the factory", async () => {
+    const { run, events } = setUp({
+      threads: {
+        "comment-0": {
+          resolved: false,
+          replies: [
+            { id: "reply-1", meta: { author: { kind: "user", id: "U_me" } } },
+          ],
+        },
+      },
+    });
+    seed();
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("does not look at the replies of another thread", async () => {
+    const { run, events } = setUp({
+      threads: {
+        "comment-0": { resolved: false },
+        "comment-1": { resolved: false, replies: [{ id: "reply-1" }] },
+      },
+    });
+    seed();
+
+    await run().next;
+
+    expect(events).toContain("resolve THREAD_comment-0");
+  });
+
+  test("does not decide while the replies of the pull request were not read through", async () => {
+    const { run, events } = setUp({ truncated: true });
+    seed();
+
+    await run().next;
+
+    expect([events, records()]).toEqual([["read"], []]);
+  });
+
+  test("said once that the replies of the pull request were not read through", async () => {
+    const { run, logs } = setUp({ truncated: true });
+    seed();
+    await run().next;
+    after(READ_RETRY_BASE_MS + 1);
+    await run().next;
+
+    expect(logs).toEqual([
+      "Did not resolve a thread of the previous review on acme/blog#7 for now: the comments were not read through",
+    ]);
+  });
+
+  test("records a thread that is resolved already, even when the comments were not read through", async () => {
+    const { run } = setUp({
+      truncated: true,
+      threads: { "comment-0": { resolved: true } },
+    });
+    seed();
+
+    await run().next;
+
+    expect(records().map((row) => row[2])).toEqual(["already_resolved"]);
+  });
+});
+
+describe("the reads of a pull request that cannot be read", () => {
+  test("is not read again before the wait", async () => {
+    const { run, events } = setUp({
+      read: () => ({ ok: false, failure: "gh_unexpected" }),
+    });
+    seed();
+    await run().next;
+    after(READ_RETRY_BASE_MS - 1);
+
+    await run().next;
+
+    expect(events).toEqual(["read"]);
+  });
+
+  test("is read again after the wait, and the same log is not written again", async () => {
+    const { run, events, logs } = setUp({
+      read: () => ({ ok: false, failure: "gh_unexpected" }),
+    });
+    seed();
+    await run().next;
+    after(READ_RETRY_BASE_MS);
+
+    await run().next;
+
+    expect([events, logs.length]).toEqual([["read", "read"], 1]);
+  });
+
+  test("is said again when the failure is another", async () => {
+    const { run, config, logs } = setUp({
+      read: () => ({ ok: false, failure: "gh_unexpected" }),
+    });
+    seed();
+    await run().next;
+    config.read = () => ({ ok: false, failure: "gh_timeout" });
+    after(READ_RETRY_BASE_MS);
+
+    await run().next;
+
+    expect(logs.length).toBe(2);
+  });
+
+  test("is said again when it failed again after it was read", async () => {
+    const { run, config, logs } = setUp({
+      read: () => ({ ok: false, failure: "gh_unexpected" }),
+    });
+    seed();
+    await run().next;
+    config.read = undefined;
+    config.resolve = () => ({ ok: false, outcome: "rejected" });
+    after(READ_RETRY_BASE_MS);
+    await run().next;
+    config.read = () => ({ ok: false, failure: "gh_unexpected" });
+    after(POST_RETRY_DELAY_MS);
+
+    await run().next;
+
+    expect(logs.filter((log) => log.startsWith("Could not read"))).toHaveLength(
+      2,
+    );
   });
 });
 

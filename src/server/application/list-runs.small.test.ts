@@ -23,7 +23,10 @@ import type { InputRequest } from "@/server/domain/input-request";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
-import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
+import {
+  REVIEW_DRAFT_WATCH_MS,
+  REVIEW_POST_WINDOW_MS,
+} from "@/server/domain/review-post";
 import type { WorkItem } from "@/server/domain/work-item";
 
 const NOW = new Date("2026-12-03T09:00:00.000Z");
@@ -818,30 +821,91 @@ describe("createListRuns", () => {
       ]);
     });
 
-    test("adds the records of the resolves of the threads of the previous review", () => {
-      const resolved: ThreadResolve = {
-        state: "resolved",
-        reason: null,
+    describe("the resolves of the threads of the previous review", () => {
+      const waiting: ThreadResolve = {
+        state: "failed",
+        reason: "unread_reply",
         attempts: 0,
         updatedAt: NOW,
       };
-      expect(
+      // 再レビューを `sentAt` に送った。
+      const resolvesSentAt = (sentAt: Date) =>
         listRuns(
           [],
           [],
           new Map(),
           [],
           [],
-          new Map([["run-1", VIEW]]),
+          new Map([
+            [
+              "run-1",
+              {
+                ...VIEW,
+                post: {
+                  state: "posted" as const,
+                  reason: null,
+                  attempts: 1,
+                  url: null,
+                  draft: false,
+                  headMoved: null,
+                  status: null,
+                  updatedAt: sentAt,
+                },
+              },
+            ],
+          ]),
           {},
           new Map(),
           new Map(),
           ITEM,
           [RUN],
           undefined,
-          new Map([["run-1", [resolved]]]),
-        )("item-1")?.[0]?.reviewPost?.threadResolves,
-      ).toEqual([resolved]);
+          new Map([["run-1", [waiting]]]),
+        )("item-1")?.[0]?.reviewPost?.threadResolves;
+
+      test("adds the records, counted by the result", () => {
+        expect(resolvesSentAt(NOW)).toEqual([
+          { state: "failed", reason: "unread_reply", retry: true, count: 1 },
+        ]);
+      });
+
+      test("says that they are tried again within the period of posting", () => {
+        expect(
+          resolvesSentAt(new Date(NOW.getTime() - REVIEW_POST_WINDOW_MS))?.map(
+            (count) => count.retry,
+          ),
+        ).toEqual([true]);
+      });
+
+      test("says that they are not tried again after the period of posting", () => {
+        expect(
+          resolvesSentAt(
+            new Date(NOW.getTime() - REVIEW_POST_WINDOW_MS - 1),
+          )?.map((count) => count.retry),
+        ).toEqual([false]);
+      });
+
+      test("says that they are not tried again for a review that was not posted", () => {
+        expect(
+          listRuns(
+            [],
+            [],
+            new Map(),
+            [],
+            [],
+            new Map([["run-1", VIEW]]),
+            {},
+            new Map(),
+            new Map(),
+            ITEM,
+            [RUN],
+            undefined,
+            new Map([["run-1", [waiting]]]),
+          )("item-1")?.[0]?.reviewPost?.threadResolves,
+        ).toEqual([
+          { state: "failed", reason: "unread_reply", retry: false, count: 1 },
+        ]);
+      });
     });
 
     test("says that the posting is off when only the review is on", () => {
