@@ -359,6 +359,7 @@ function setUp(options: Options = {}) {
       treeDiff: async () => [],
       listSymlinks: async () => [],
       readBlob: async () => ({ kind: "text", text: "" }),
+      readTreeFile: async () => ({ kind: "absent" }),
       blobSizes: async () => new Map(),
       mergeForResolution: async () => ({ kind: "clean" }),
       conflictMarkerPaths: async () => [],

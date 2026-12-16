@@ -764,6 +764,7 @@ function setUp(options: Options = {}) {
         return options.symlinks ?? [];
       },
       readBlob: async () => ({ kind: "text", text: "" }),
+      readTreeFile: async () => ({ kind: "absent" }),
       blobSizes: async () => new Map(),
       mergeForResolution: async () => ({ kind: "clean" }),
       conflictMarkerPaths: async () => [],

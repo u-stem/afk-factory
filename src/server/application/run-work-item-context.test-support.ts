@@ -68,6 +68,7 @@ export const NO_GIT: GitWorkspace = {
   treeDiff: unused,
   listSymlinks: unused,
   readBlob: unused,
+  readTreeFile: unused,
   blobSizes: unused,
   mergeForResolution: unused,
   conflictMarkerPaths: unused,

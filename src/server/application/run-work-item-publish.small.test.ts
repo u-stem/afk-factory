@@ -182,7 +182,12 @@ function setUp(options: Options = {}) {
           if (options.counts instanceof Error) throw options.counts;
           return options.counts?.[from] ?? [];
         },
-        readFile: async (_fullName, _sha, path) => options.files?.[path],
+        readTreeFile: async (_fullName, _sha, path) => {
+          const text = options.files?.[path];
+          return text === undefined
+            ? { kind: "absent" }
+            : { kind: "text", text };
+        },
         readBlob: async (_fullName, oid) => {
           const text = options.blobs?.[oid];
           if (text === undefined) throw new Error("git failed");

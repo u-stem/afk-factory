@@ -34,7 +34,7 @@ export const MAX_LOOKED_UP_PACKAGES = 50;
 export const LOOKUP_CONCURRENCY = 5;
 
 type Deps = {
-  readonly git: Pick<GitWorkspace, "readBlob" | "readFile">;
+  readonly git: Pick<GitWorkspace, "readBlob" | "readTreeFile">;
   readonly registry: PackageRegistry;
   /** `bunfig.toml` を読む。読めなければ投げる。 */
   readonly parseToml: (text: string) => unknown;

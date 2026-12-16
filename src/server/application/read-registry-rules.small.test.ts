@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { TreeFileRead } from "@/server/application/ports/git-workspace";
 import {
   MAX_REGISTRY_CONFIG_DIRS,
   readRegistryRules,
@@ -8,20 +9,28 @@ import {
 
 const HEAD = "a".repeat(40);
 
-// パスから中身への表で、`readFile` を差し替える。表にないパスは、ファイルがない。値が Error なら、git が失敗する。
-function setUp(files: Readonly<Record<string, string | Error>>) {
-  const reads: string[] = [];
+type Files = Readonly<Record<string, string | TreeFileRead | Error>>;
+
+// パスから結果への表で、`readTreeFile` を差し替える。表にないパスは、ファイルがない。文字列は、普通のファイルの中身。Error なら、git が失敗する。
+function setUp(files: Files) {
+  const reads: { path: string; maxBytes: number }[] = [];
   const logged: string[] = [];
   const deps = {
     git: {
-      readFile: async (_repository: string, sha: string, path: string) => {
-        reads.push(`${sha.slice(0, 1)}:${path}`);
+      readTreeFile: async (
+        _repository: string,
+        sha: string,
+        path: string,
+        maxBytes: number,
+      ): Promise<TreeFileRead> => {
+        reads.push({ path: `${sha.slice(0, 1)}:${path}`, maxBytes });
         const file = files[path];
         if (file instanceof Error) throw file;
-        return file;
+        if (file === undefined) return { kind: "absent" };
+        return typeof file === "string" ? { kind: "text", text: file } : file;
       },
     },
-    parseToml: (text: string) => Bun.TOML.parse(text),
+    parseToml: (text: string): unknown => Bun.TOML.parse(text),
     logError: (message: string) => {
       logged.push(message);
     },
@@ -29,10 +38,7 @@ function setUp(files: Readonly<Record<string, string | Error>>) {
   return { deps, reads, logged };
 }
 
-function rules(
-  files: Readonly<Record<string, string | Error>>,
-  directories: readonly string[] = [],
-) {
+function rules(files: Files, directories: readonly string[] = []) {
   const { deps, reads, logged } = setUp(files);
   return {
     result: readRegistryRules(deps, "acme/api", HEAD, directories),
@@ -55,20 +61,52 @@ describe("readRegistryRules", () => {
 
     await result;
 
-    expect(reads).toEqual(["a:.npmrc", "a:bunfig.toml"]);
+    expect(reads.map((read) => read.path)).toEqual([
+      "a:.npmrc",
+      "a:bunfig.toml",
+    ]);
   });
 
-  test("reads the files of each directory once", async () => {
-    const { result, reads } = rules({}, ["apps/web", "apps/web", ""]);
+  test("asks for at most the size cap in bytes", async () => {
+    const { result, reads } = rules({});
 
     await result;
 
-    expect(reads).toEqual([
+    expect(reads.map((read) => read.maxBytes)).toEqual([
+      REGISTRY_CONFIG_MAX_BYTES,
+      REGISTRY_CONFIG_MAX_BYTES,
+    ]);
+  });
+
+  test("reads every directory from the root down to a package.json, once", async () => {
+    const { result, reads } = rules({}, [
+      "apps/web",
+      "apps/web",
+      "",
+      "apps/api",
+    ]);
+
+    await result;
+
+    expect(reads.map((read) => read.path)).toEqual([
       "a:.npmrc",
       "a:bunfig.toml",
+      "a:apps/.npmrc",
+      "a:apps/bunfig.toml",
       "a:apps/web/.npmrc",
       "a:apps/web/bunfig.toml",
+      "a:apps/api/.npmrc",
+      "a:apps/api/bunfig.toml",
     ]);
+  });
+
+  test("reads the settings of a parent directory", async () => {
+    const { result } = rules(
+      { "frontend/.npmrc": "registry=https://npm.private.example/" },
+      ["frontend/packages/ui"],
+    );
+
+    expect(await result).toMatchObject({ defaultOther: true });
   });
 
   test("reads the scope of another registry from .npmrc", async () => {
@@ -108,7 +146,7 @@ describe("readRegistryRules", () => {
     expect(await result).toMatchObject({ otherScopes: ["a", "b"] });
   });
 
-  test("keeps the public registry as the default", async () => {
+  test("does not keep an auth token", async () => {
     const { result } = rules({
       ".npmrc":
         "registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=SECRET",
@@ -126,12 +164,23 @@ describe("readRegistryRules", () => {
     ]);
   });
 
-  test("cannot be read when a file is over the size cap, and does not log it", async () => {
-    const { result, logged } = rules({
-      ".npmrc": "#".repeat(REGISTRY_CONFIG_MAX_BYTES + 1),
-    });
+  test.each([
+    ["a symbolic link or submodule", { kind: "not_regular" }],
+    ["a file over the size cap", { kind: "too_large" }],
+    ["a binary file", { kind: "binary" }],
+  ] as const)(
+    "cannot be read when .npmrc is %s, and does not log it",
+    async (_case, file) => {
+      const { result, logged } = rules({ ".npmrc": file });
 
-    expect([await result, logged]).toEqual([{ kind: "unreadable" }, []]);
+      expect([await result, logged]).toEqual([{ kind: "unreadable" }, []]);
+    },
+  );
+
+  test("cannot be read when bunfig.toml is not a regular file", async () => {
+    const { result } = rules({ "bunfig.toml": { kind: "not_regular" } });
+
+    expect(await result).toEqual({ kind: "unreadable" });
   });
 
   test("cannot be read when bunfig.toml is not TOML, and logs it", async () => {
@@ -157,13 +206,42 @@ describe("readRegistryRules", () => {
     expect(await result).toEqual({ kind: "unreadable" });
   });
 
-  test("cannot be read when there are more directories than the cap", async () => {
+  test("cannot be read when a parent directory has a symbolic link", async () => {
+    const { result } = rules({ "apps/.npmrc": { kind: "not_regular" } }, [
+      "apps/web",
+    ]);
+
+    expect(await result).toEqual({ kind: "unreadable" });
+  });
+
+  test("reads as many directories as the cap allows", async () => {
+    // 直下を数えて、上限ちょうどのフォルダ。
+    const directory = Array.from(
+      { length: MAX_REGISTRY_CONFIG_DIRS - 1 },
+      (_, i) => `d${i}`,
+    ).join("/");
+    const { result } = rules({}, [directory]);
+
+    expect(await result).toMatchObject({ kind: "read" });
+  });
+
+  test("cannot be read when the directories are over the cap, and reads nothing", async () => {
+    const directory = Array.from(
+      { length: MAX_REGISTRY_CONFIG_DIRS },
+      (_, i) => `d${i}`,
+    ).join("/");
+    const { result, reads } = rules({}, [directory]);
+
+    expect([await result, reads]).toEqual([{ kind: "unreadable" }, []]);
+  });
+
+  test("counts the directories of several package.json files together", async () => {
     const directories = Array.from(
       { length: MAX_REGISTRY_CONFIG_DIRS },
       (_, i) => `p${i}`,
     );
-    const { result, reads } = rules({}, directories);
+    const { result } = rules({}, directories);
 
-    expect([await result, reads]).toEqual([{ kind: "unreadable" }, []]);
+    expect(await result).toEqual({ kind: "unreadable" });
   });
 });

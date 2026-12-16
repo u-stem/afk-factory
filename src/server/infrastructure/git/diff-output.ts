@@ -46,6 +46,9 @@ const TREE_HEADER = z.tuple([
 
 const SYMLINK_MODE = "120000";
 
+// 普通のファイルの mode。
+const REGULAR_MODES: ReadonlySet<string> = new Set(["100644", "100755"]);
+
 // `cat-file --batch-check` の1行。ID、種類、大きさの3つ。種類は blob だけを受ける。
 // ない ID は `<ID> missing` の行になり、形が違うので例外になる。
 const BLOB_SIZE_FIELDS = z.tuple([
@@ -179,6 +182,31 @@ export function parseSymlinkRecords(stdout: string): SymlinkEntry[] {
     const [mode] = TREE_HEADER.parse(record.slice(0, tab).split(" "));
     return mode === SYMLINK_MODE ? [{ path: record.slice(tab + 1) }] : [];
   });
+}
+
+/**
+ * `git ls-tree -z <commit> -- <path>` の出力から、そのパスの項目を取り出す。
+ *
+ * 項目は `<mode> <type> <object>\t<path>` の形。パスには空白が入りうるので、タブで分ける。
+ * 普通のファイルは、種類が blob で、mode が 100644 か 100755 のもの。リンク、サブモジュール、フォルダは、普通のファイルではない。
+ *
+ * @param stdout git の出力。
+ * @param path 探すパス。
+ * @returns 項目の ID と、普通のファイルか。出力にそのパスがなければ undefined。
+ */
+export function parseTreeFileEntry(
+  stdout: string,
+  path: string,
+): { readonly oid: string; readonly regular: boolean } | undefined {
+  for (const record of splitNul(stdout)) {
+    const tab = record.indexOf("\t");
+    if (record.slice(tab + 1) !== path) continue;
+    const [mode, type, oid] = TREE_HEADER.parse(
+      record.slice(0, tab).split(" "),
+    );
+    return { oid, regular: type === "blob" && REGULAR_MODES.has(mode) };
+  }
+  return undefined;
 }
 
 /**

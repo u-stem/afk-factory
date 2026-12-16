@@ -573,12 +573,13 @@ function setUp(options: Options = {}) {
     readFile: async (_fullName, sha, path) => {
       // PR のテンプレートは、答えの頼みが読む。設定を読んだ回数には数えない。
       if (path.endsWith("pull_request_template.md")) return "template";
-      // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
-      if (path.endsWith(".npmrc") || path.endsWith("bunfig.toml")) {
-        return options.registryFiles?.[path];
-      }
       configReads.push(sha);
       return "config";
+    },
+    // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
+    readTreeFile: async (_fullName, _sha, path) => {
+      const text = options.registryFiles?.[path];
+      return text === undefined ? { kind: "absent" } : { kind: "text", text };
     },
     mergeBase: async (_fullName, first, second) => {
       mergeBases.push([first, second]);

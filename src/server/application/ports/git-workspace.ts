@@ -58,6 +58,20 @@ export type BlobRead =
   | { readonly kind: "binary" }
   | { readonly kind: "too_large" };
 
+/**
+ * コミットの木の中の、1つのパスを読んだ結果。
+ *
+ * ファイルがないことと、読めないことを分ける。`not_regular` は、普通のファイル(mode が 100644 か 100755 の blob)でないもの。
+ * シンボリックリンク、サブモジュール、フォルダが当たる。中身は読まない。
+ * `text` は UTF-8 として読むので、不正なバイトは置き換わり、BOM は落ちる。
+ */
+export type TreeFileRead =
+  | { readonly kind: "absent" }
+  | { readonly kind: "not_regular" }
+  | { readonly kind: "too_large" }
+  | { readonly kind: "binary" }
+  | { readonly kind: "text"; readonly text: string };
+
 /** 作業ブランチのコミット。 */
 type Commit = { readonly sha: string; readonly message: string };
 
@@ -465,6 +479,26 @@ export interface GitWorkspace {
    * @returns 読んだ結果。
    */
   readBlob(fullName: string, oid: string, maxBytes: number): Promise<BlobRead>;
+  /**
+   * 複製から、コミットの木の1つのパスを、種類を確かめて読む。
+   *
+   * 木の項目の mode を見て、普通のファイルだけを読む。シンボリックリンクは、リンク先の文を中身として読まない。
+   * 大きさは、バイト数で、読む前に確かめる。
+   * ないパスは `absent`。git が失敗したときは、ないことと取り違えないよう、投げる。
+   * `readFile` と違い、複製の replace ref は効かせず、本物のオブジェクトを読む。
+   *
+   * @param fullName GitHub の `owner/name`。先に `sync` してあること。
+   * @param sha 読む時点のコミット。
+   * @param path リポジトリ直下からのパス。
+   * @param maxBytes 読む大きさの上限(バイト)。超えれば中身を読まない。
+   * @returns 読んだ結果。SHA の形でなければ、例外を投げる。
+   */
+  readTreeFile(
+    fullName: string,
+    sha: string,
+    path: string,
+    maxBytes: number,
+  ): Promise<TreeFileRead>;
   /**
    * 複製から、blob の大きさを、1回の `cat-file --batch-check` でまとめて読む。中身は読まない。
    *

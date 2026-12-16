@@ -2646,6 +2646,137 @@ describe("readBlob", () => {
   });
 });
 
+describe("readTreeFile", () => {
+  // 設定のファイルを、いろいろな種類で置いたコミットを、origin に作る。
+  // 普通のファイル、シンボリックリンク、サブモジュール、フォルダ、バイナリ、大きいファイル。
+  function commitConfigFiles(): string {
+    commitToOrigin({
+      ".npmrc": "registry=https://npm.example/\n",
+      "app/bunfig.toml": "[install]\n",
+      "bin/.npmrc": Buffer.from([0, 1, 2]).toString("latin1"),
+      "big/.npmrc": "x".repeat(2_000),
+      "dir/.npmrc/inner": "inner\n",
+      "jp/.npmrc": "# あいう\n",
+    });
+    symlinkSync("../.npmrc", join(seed, "app/.npmrc"));
+    const at = [`--git-dir=${origin}`, `--work-tree=${seed}`];
+    gitOk([...at, "add", "--all"]);
+    gitOk([
+      ...at,
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `160000,${"1".repeat(40)},sub/.npmrc`,
+    ]);
+    gitOk([...at, "commit", "--quiet", "--message", "config files"]);
+    return gitOk([...at, "rev-parse", "HEAD"]).trim();
+  }
+
+  async function read(path: string, maxBytes = 1_000) {
+    const sha = commitConfigFiles();
+    await synced();
+    return workspace().readTreeFile(FULL_NAME, sha, path, maxBytes);
+  }
+
+  test("reads a regular file", async () => {
+    expect(await read(".npmrc")).toEqual({
+      kind: "text",
+      text: "registry=https://npm.example/\n",
+    });
+  });
+
+  test("reads a regular file in a folder", async () => {
+    expect(await read("app/bunfig.toml")).toEqual({
+      kind: "text",
+      text: "[install]\n",
+    });
+  });
+
+  test("does not read the target of a symbolic link", async () => {
+    expect(await read("app/.npmrc")).toEqual({ kind: "not_regular" });
+  });
+
+  test("does not read a submodule", async () => {
+    expect(await read("sub/.npmrc")).toEqual({ kind: "not_regular" });
+  });
+
+  test("does not read a folder", async () => {
+    expect(await read("dir/.npmrc")).toEqual({ kind: "not_regular" });
+  });
+
+  test("says that a missing file is absent", async () => {
+    expect(await read("none/.npmrc")).toEqual({ kind: "absent" });
+  });
+
+  test("does not take a longer name for the path", async () => {
+    expect(await read(".npm")).toEqual({ kind: "absent" });
+  });
+
+  test("tells a file with a NUL as binary", async () => {
+    expect(await read("bin/.npmrc")).toEqual({ kind: "binary" });
+  });
+
+  test("does not read a file over the limit", async () => {
+    expect(await read("big/.npmrc")).toEqual({ kind: "too_large" });
+  });
+
+  test("checks the size in bytes, not in characters", async () => {
+    // 「# あいう\n」は、7 文字で、13 バイト。
+    expect(await read("jp/.npmrc", 10)).toEqual({ kind: "too_large" });
+  });
+
+  test("reads a file that is exactly at the limit", async () => {
+    expect((await read("jp/.npmrc", 13)).kind).toBe("text");
+  });
+
+  test("throws when git cannot read the commit, instead of saying absent", async () => {
+    commitConfigFiles();
+    await synced();
+
+    expect(
+      await rejection(
+        workspace().readTreeFile(FULL_NAME, "f".repeat(40), ".npmrc", 1_000),
+      ),
+    ).toBeInstanceOf(Error);
+  });
+
+  test.each(["--all", "feature/afk-1", "abc"])(
+    "refuses a value that is not a commit sha (%s)",
+    async (value) => {
+      commitConfigFiles();
+      await synced();
+
+      expect(
+        await rejection(
+          workspace().readTreeFile(FULL_NAME, value, ".npmrc", 1_000),
+        ),
+      ).toMatchObject({ message: `invalid commit sha: ${value}` });
+    },
+  );
+
+  test("reads the real object through a replace ref", async () => {
+    const sha = commitConfigFiles();
+    await synced();
+    const oid = gitOk([
+      `--git-dir=${cloneDir()}`,
+      "rev-parse",
+      `${sha}:.npmrc`,
+    ]).trim();
+    writeFileSync(join(folder, "fake"), "registry=https://fake.example/\n");
+    const fake = gitOk([
+      `--git-dir=${cloneDir()}`,
+      "hash-object",
+      "-w",
+      join(folder, "fake"),
+    ]).trim();
+    gitOk([`--git-dir=${cloneDir()}`, "replace", oid, fake]);
+
+    expect(
+      await workspace().readTreeFile(FULL_NAME, sha, ".npmrc", 1_000),
+    ).toEqual({ kind: "text", text: "registry=https://npm.example/\n" });
+  });
+});
+
 describe("blobSizes", () => {
   // 差分から、パスの後の側のオブジェクトを引く。
   async function newOidOf(path: string): Promise<string> {

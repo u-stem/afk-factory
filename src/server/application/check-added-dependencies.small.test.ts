@@ -10,6 +10,7 @@ import {
 import type {
   BlobRead,
   TreeDiffEntry,
+  TreeFileRead,
 } from "@/server/application/ports/git-workspace";
 import type { PackageLookup } from "@/server/domain/added-dependencies";
 import type { TreeChange } from "@/server/domain/ci-files";
@@ -79,11 +80,17 @@ function setUp(
   const configReads: string[] = [];
   const deps = {
     git: {
-      readFile: async (_repository: string, _sha: string, path: string) => {
+      readTreeFile: async (
+        _repository: string,
+        _sha: string,
+        path: string,
+      ): Promise<TreeFileRead> => {
         configReads.push(path);
         const file = config[path];
         if (file instanceof Error) throw file;
-        return file;
+        return file === undefined
+          ? { kind: "absent" }
+          : { kind: "text", text: file };
       },
       readBlob: async (_repository: string, oid: string, maxBytes: number) => {
         reads.push({ oid, maxBytes });
@@ -606,7 +613,7 @@ describe("checkAddedDependencies", () => {
       expect(lookups).toEqual([{ name: "foo", range: "^1" }]);
     });
 
-    test("reads the configuration at the repository root and in the directory of the package.json", async () => {
+    test("reads the configuration in every directory from the root down to the package.json", async () => {
       const { configReads } = await run(
         ADDING({ foo: "^1" }, "apps/web/package.json"),
       );
@@ -614,9 +621,22 @@ describe("checkAddedDependencies", () => {
       expect(configReads).toEqual([
         ".npmrc",
         "bunfig.toml",
+        "apps/.npmrc",
+        "apps/bunfig.toml",
         "apps/web/.npmrc",
         "apps/web/bunfig.toml",
       ]);
+    });
+
+    test("looks up nothing when a parent directory of the package.json sets another registry", async () => {
+      const { lookups } = await run(
+        ADDING({ foo: "^1" }, "frontend/packages/ui/package.json"),
+        undefined,
+        undefined,
+        { "frontend/.npmrc": "registry=https://npm.private.example/" },
+      );
+
+      expect(lookups).toEqual([]);
     });
 
     test("does not read the configuration when nothing can be looked up", async () => {
