@@ -42,14 +42,16 @@ const FAILURE_KINDS = {
  * 主のセッションと、主のセッションのほかに持つセッションは、`usage` の違いだけで見分ける。
  * 起動の前に、書いた拡張のファイルが変わっていないかを確かめる。変わっていれば、起動せずに `extension_mismatch` にする。
  * 起動時の `system/init` は、設定の中身(deny の規則など)までは映さないため。
- * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版を、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
+ * 起動が最初の `system/init` を受けたときに、起動の名前と claude の版と起動の鍵を、実行の起動の記録(`runLaunches`)に足す。`system/init` の前に終わった起動は、記録を持たない。
+ * 起動の直前に、モデルを呼んだ記録の送り先(`agentTelemetry`)を、起動の鍵と結んで開く。起動が終わったら、どう終わっても閉じる。
+ * 送り先は、起動ごとに作る。起動の鍵は、`ids` から作る。
  * 利用の上限の知らせがあれば、記録する。
  * 利用の上限に達したら、`UsageLimitReached` を投げる。
  * `work` が完了したときは、エージェントの最後の文を `onWorkCompleted` に渡す。入力待ちの止まりに残すため。
  * `read` は、読む道具(`READ_ONLY_TOOLS`)と、GitHub を読む MCP サーバーだけで起動する。`withoutMcp` なら、MCP サーバーも渡さない。フックは切る(`AgentRequest.readOnly`)。
  * 読む起動は、始める前に `reads.begin` を、終わった後に `reads.end` を呼ぶ。終わり方によらず、起動が返した、読んだ場所の確かめを渡す。
  *
- * @param deps エージェントと、利用の上限の記録先と、起動の記録の保存先と、時計。
+ * @param deps エージェントと、利用の上限の記録先と、起動の記録の保存先と、時計と、起動の鍵を作る `ids` と、記録の送り先の開閉。
  * @param input `runId` は、起動の記録を結ぶ実行。`usage` は、このセッションの金額と時間を数えるもの。`cwd` は worktree。
  *   `extensions` は書いた拡張。`logFile` はエージェントの出力を追記するファイル。
  *   `stop` は、エージェントに渡す止める合図。`onWorkCompleted` は、`work` が完了したときの最後の文の受け口。
@@ -58,7 +60,10 @@ const FAILURE_KINDS = {
  * @returns 起動するたびに、同じセッションを続けるもの。
  */
 function createAgentSession(
-  deps: Pick<RunWorkItemDeps, "agent" | "status" | "runLaunches" | "clock">,
+  deps: Pick<
+    RunWorkItemDeps,
+    "agent" | "status" | "runLaunches" | "clock" | "ids" | "agentTelemetry"
+  >,
   input: {
     /** 起動の記録(`runLaunches`)を結ぶ実行の ID。 */
     readonly runId: string;
@@ -106,31 +111,46 @@ function createAgentSession(
     const launchLabel = label ?? input.launchLabel ?? input.phase();
     // 記録は、起動ごとに1行にする。1回の起動が `system/init` を2回知らせても、行を重ねない。
     let recorded = false;
-    const outcome = await deps.agent.run({
-      ...request,
-      cwd: input.cwd,
-      extensionDir: extensions.dir,
-      budgetUsd: usage.budgetLeft(),
-      timeoutMs: usage.timeLeft(),
-      resumeSessionId: usage.sessionId(),
-      // 次の段階と修正が、同じセッションを続ける。
-      persistSession: true,
-      logFile: input.logFile,
-      launchLabel,
-      // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
-      onInit: ({ sessionId, claudeCodeVersion }) => {
-        usage.recordSession(sessionId);
-        if (recorded) return;
-        recorded = true;
-        deps.runLaunches.add({
-          runId: input.runId,
-          label: launchLabel,
-          claudeCodeVersion,
-          initializedAt: deps.clock.now(),
-        });
-      },
-      signal: input.stop.signal,
+    // モデルを呼んだ記録の送り先は、起動ごとに開く。起動の鍵で、起動の記録と、モデルを呼んだ記録を結ぶ。
+    // 記録は読むための内訳なので、送り先を開いても、起動の進み方は変えない。
+    const launchKey = deps.ids.generate();
+    const telemetry = deps.agentTelemetry.open({
+      runId: input.runId,
+      launchKey,
     });
+    let outcome: AgentOutcome;
+    try {
+      outcome = await deps.agent.run({
+        ...request,
+        cwd: input.cwd,
+        extensionDir: extensions.dir,
+        budgetUsd: usage.budgetLeft(),
+        timeoutMs: usage.timeLeft(),
+        resumeSessionId: usage.sessionId(),
+        // 次の段階と修正が、同じセッションを続ける。
+        persistSession: true,
+        logFile: input.logFile,
+        launchLabel,
+        // 記録に失敗したら、握りつぶさずに、起動の外へ出す(`AgentRequest.onInit`)。セッションの ID は、先に残す。
+        onInit: ({ sessionId, claudeCodeVersion }) => {
+          usage.recordSession(sessionId);
+          if (recorded) return;
+          recorded = true;
+          deps.runLaunches.add({
+            runId: input.runId,
+            label: launchLabel,
+            claudeCodeVersion,
+            initializedAt: deps.clock.now(),
+            telemetryKey: launchKey,
+          });
+        },
+        telemetry,
+        signal: input.stop.signal,
+      });
+    } finally {
+      // 起動が終われば、送り先は使えなくする。どう終わっても閉じる。
+      deps.agentTelemetry.close(telemetry);
+    }
     // 起動が途中で終わっても、読んだ場所の確かめは、先に残す。
     if (request.readOnly) input.reads.end(outcome.readAudit);
     if (outcome.kind === "extension_mismatch") {
@@ -218,7 +238,10 @@ function createAgentSession(
  * @returns 主のセッション(`session`)と、役割を持つセッションを開く関数(`secondarySession`)。
  */
 export function createAgentSessions(
-  deps: Pick<RunWorkItemDeps, "agent" | "status" | "runLaunches" | "clock">,
+  deps: Pick<
+    RunWorkItemDeps,
+    "agent" | "status" | "runLaunches" | "clock" | "ids" | "agentTelemetry"
+  >,
   input: Omit<Parameters<typeof createAgentSession>[1], "usage"> & {
     readonly usage: RunUsage;
   },

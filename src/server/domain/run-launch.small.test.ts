@@ -14,6 +14,7 @@ function launch(claudeCodeVersion: string | null) {
     label: "implementing",
     claudeCodeVersion,
     initializedAt: AT,
+    telemetryKey: null,
   } as const;
 }
 

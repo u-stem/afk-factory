@@ -18,6 +18,7 @@ function launch(overrides: Partial<RunLaunch> = {}): RunLaunch {
     label: "implementing",
     claudeCodeVersion: "2.1.348",
     initializedAt: new Date("2026-12-01T01:00:00.000Z"),
+    telemetryKey: "launch-a",
     ...overrides,
   };
 }
@@ -89,6 +90,15 @@ describe("createSqliteRunLaunchRepository", () => {
     ]);
   });
 
+  test("reads back a launch that had no key for the model calls", () => {
+    const repository = createSqliteRunLaunchRepository(db);
+    repository.add(launch({ telemetryKey: null }));
+
+    expect(launchesOf(repository, "run-1")).toEqual([
+      launch({ telemetryKey: null }),
+    ]);
+  });
+
   test("reads back the launches in the order they were added", () => {
     const repository = createSqliteRunLaunchRepository(db);
     // 時刻が前後していても、足した順に返す。
@@ -152,6 +162,7 @@ describe("listByWorkItem", () => {
         label: "unknown",
         claudeCodeVersion: null,
         initializedAt: CREATED_AT,
+        telemetryKey: null,
       })
       .run();
 

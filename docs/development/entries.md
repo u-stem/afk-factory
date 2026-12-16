@@ -496,6 +496,7 @@ presentation には、実行の中のエージェントが使う入口もある�
 ## エージェントが記録を送る入口
 
 ファクトリーが動かすエージェント（claude）が、モデルを呼んだ記録を送る入口である。
+何を渡し、何を残さないかは、[docs/factory/agent.md](../factory/agent.md) の「モデルの呼び出しの記録」にある。
 
 - 入口は `agent-telemetry.ts` で、`/agent-telemetry` の1つのパスだけで POST を受ける
   - パスの SSOT は `src/server/domain/agent-telemetry.ts` である

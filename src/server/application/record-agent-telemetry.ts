@@ -8,7 +8,7 @@ import {
 } from "@/server/domain/agent-telemetry";
 
 /** `RecordAgentTelemetry` の答え。残した数は、`api_request` と `api_error` のうち、形が読めたものの数。 */
-export type AgentTelemetryAnswer =
+type AgentTelemetryAnswer =
   | { readonly ok: true; readonly kept: number }
   | { readonly ok: false; readonly reason: "unknown_session" };
 

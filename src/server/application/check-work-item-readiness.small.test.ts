@@ -402,6 +402,14 @@ describe("createCheckWorkItemReadiness", () => {
       expect(calls.requests[0]?.launchLabel).toBeNull();
     });
 
+    test("passes no target for the logs of the model calls", async () => {
+      const { check, calls } = setup();
+
+      await run(check);
+
+      expect(calls.requests[0]?.telemetry).toBeNull();
+    });
+
     test("passes no tool and no MCP server to the session", async () => {
       const { check, calls } = setup();
 

@@ -15,6 +15,7 @@ import {
   SessionCapReached,
 } from "@/server/application/run-work-item-context";
 import {
+  createFakeAgentTelemetry,
   createFakeRunLaunches,
   createFakeRunSessions,
   fakeContext,
@@ -48,13 +49,18 @@ type Reply = {
   readonly beforeInit?: true;
   /** 真なら、1回の起動の中で、`system/init` を2回受ける。 */
   readonly initTwice?: true;
+  /** 真なら、エージェントを動かす関数が、結果を返さずに例外を投げる。 */
+  readonly crash?: true;
 };
 
 // 実行と、主のセッションのほかに持つセッションを、メモリの保存先に持つ。
 // `open` は、流れを始めるたびに呼ぶ。一時停止の後の再開は、保存先の行から、使用量とセッションを作り直す。
 // 偽のエージェントは、続けるセッションの ID を渡されなければ、`replies` の次の答えの ID で新しく始める。
 // 渡されれば、その ID のセッションを続ける。費用は、`replies` の次の答えの値を、セッションの合計として知らせる。
-function scenario(replies: readonly Reply[]) {
+function scenario(
+  replies: readonly Reply[],
+  options: { readonly changedExtension?: string } = {},
+) {
   let run: Run = fakeContext(NOW).run;
   const runSessions = createFakeRunSessions([], (totals) => {
     run = { ...run, ...totals };
@@ -62,6 +68,10 @@ function scenario(replies: readonly Reply[]) {
   const requests: AgentRequest[] = [];
   const completed: string[] = [];
   const runLaunches = createFakeRunLaunches();
+  const agentTelemetry = createFakeAgentTelemetry();
+  // 起動の鍵は、作った順に `launch-key-1`、`launch-key-2`、… になる。
+  let keys = 0;
+  const ids = { generate: () => `launch-key-${++keys}` };
   const reads = { begin: 0, end: 0 };
   let next = 0;
   const agent = {
@@ -70,6 +80,7 @@ function scenario(replies: readonly Reply[]) {
       const reply = replies[next];
       next += 1;
       if (reply === undefined) throw new Error("no reply is left");
+      if (reply.crash === true) throw new Error("agent crashed");
       const sessionId = request.resumeSessionId ?? reply.sessionId;
       if (reply.beforeInit !== true) {
         const init = {
@@ -129,6 +140,8 @@ function scenario(replies: readonly Reply[]) {
         status: { recordRateLimit: () => {} },
         runLaunches: launches ?? runLaunches,
         clock: { now: () => NOW },
+        ids,
+        agentTelemetry,
       },
       {
         runId: "run-1",
@@ -146,7 +159,7 @@ function scenario(replies: readonly Reply[]) {
             permissionMode: "bypassPermissions",
           },
           record: [],
-          findChange: async () => undefined,
+          findChange: async () => options.changedExtension,
         },
         logFile: "/data/runs/run-1/agent.jsonl",
         phase: () => "implementing",
@@ -171,6 +184,7 @@ function scenario(replies: readonly Reply[]) {
     reads,
     runSessions,
     runLaunches,
+    agentTelemetry,
     run: () => run,
   };
 }
@@ -643,6 +657,7 @@ describe("the launch record of createAgentSessions", () => {
         label: "implementing",
         claudeCodeVersion: "2.1.348",
         initializedAt: NOW,
+        telemetryKey: "launch-key-1",
       },
     ]);
   });
@@ -745,5 +760,117 @@ describe("the launch record of createAgentSessions", () => {
       new Error("database is locked"),
       "main-session",
     ]);
+  });
+});
+
+describe("the telemetry connection of createAgentSessions", () => {
+  test("hands the agent the endpoint and the token of the connection", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.requests[0]?.telemetry).toEqual({
+      endpoint: "http://127.0.0.1:23500/agent-telemetry",
+      token: "token-1",
+    });
+  });
+
+  test("opens the connection for the run with the key of the launch", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.agentTelemetry.opened().map(({ launch }) => launch)).toEqual([
+      { runId: "run-1", launchKey: "launch-key-1" },
+    ]);
+  });
+
+  test("writes the key of the connection in the launch record", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
+      "launch-key-1",
+    ]);
+  });
+
+  test("opens a new connection for each launch", async () => {
+    const world = scenario([MAIN, REVIEW, ANSWER]);
+    const { session, secondarySession } = world.open();
+    await session.work("implement");
+    await secondarySession("pre_review").read("review");
+    await session.answer("write the pull request text", "{}");
+
+    expect(world.runLaunches.rows().map((row) => row.telemetryKey)).toEqual([
+      "launch-key-1",
+      "launch-key-2",
+      "launch-key-3",
+    ]);
+  });
+
+  test("gives each launch a token of its own", async () => {
+    const world = scenario([MAIN, ANSWER]);
+    const { session } = world.open();
+    await session.work("implement");
+    await session.answer("write the pull request text", "{}");
+
+    expect(world.requests.map((request) => request.telemetry?.token)).toEqual([
+      "token-1",
+      "token-2",
+    ]);
+  });
+
+  test("closes the connection when the launch has ended", async () => {
+    const world = scenario([MAIN]);
+
+    await world.open().session.work("implement");
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("closes the connection of a launch that stopped on its limit", async () => {
+    const world = scenario([{ ...MAIN, stop: "budget_exceeded" }]);
+
+    await caught(world.open().session.work("implement"));
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("closes the connection when the agent throws", async () => {
+    const world = scenario([{ ...MAIN, crash: true }]);
+
+    await caught(world.open().session.work("implement"));
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("closes the connection when recording the launch fails", async () => {
+    const world = scenario([MAIN]);
+    const failing = {
+      add: () => {
+        throw new Error("database is locked");
+      },
+    };
+
+    await caught(world.open(undefined, failing).session.work("implement"));
+
+    expect(world.agentTelemetry.closed().map(({ token }) => token)).toEqual([
+      "token-1",
+    ]);
+  });
+
+  test("opens no connection when the extension changed before the launch", async () => {
+    const world = scenario([MAIN], { changedExtension: "instructions.md" });
+
+    await caught(world.open().session.work("implement"));
+
+    expect(world.agentTelemetry.opened()).toEqual([]);
   });
 });

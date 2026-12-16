@@ -1108,6 +1108,7 @@ describe("number", () => {
         label: "implementing",
         claudeCodeVersion: "2.1.348",
         initializedAt: CREATED_AT,
+        telemetryKey: null,
       });
     }
 

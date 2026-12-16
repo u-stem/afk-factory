@@ -1255,6 +1255,7 @@ describe("createListRuns and the launches of the agent", () => {
     label: "implementing",
     claudeCodeVersion: "2.1.348",
     initializedAt: NOW,
+    telemetryKey: null,
   } as const;
 
   function versionsOf(launches: ReadonlyMap<string, readonly RunLaunch[]>) {

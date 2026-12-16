@@ -1,3 +1,4 @@
+import type { AgentTelemetryTarget } from "@/server/application/ports/agent-runner";
 import { childEnv } from "@/server/infrastructure/process/child-env";
 
 // mise がツールの版ごとに入れるフォルダ。`mise activate` は、サーバーを起動したフォルダの版を PATH の前に置く。
@@ -68,4 +69,31 @@ export function agentEnv(options: {
       : {}),
     MISE_TRUSTED_CONFIG_PATHS: options.runsDir,
   });
+}
+
+/**
+ * エージェント(claude)に、モデルを呼んだ記録を送らせる環境変数を作る。
+ *
+ * `agentEnv` には混ぜない。`agentEnv` は、setup と checks のコマンドにも渡すため。
+ * claude の起動(`request.telemetry` が null でないとき)にだけ、`agentEnv` の上に足す。
+ * - `CLAUDE_CODE_ENABLE_TELEMETRY` で、テレメトリを有効にする
+ * - `OTEL_LOGS_EXPORTER` で、ログだけを OTLP で送らせる。メトリクスとトレースの出力は、指定しないので、送らない
+ * - `OTEL_EXPORTER_OTLP_PROTOCOL` で、JSON(`http/json`)にする
+ * - `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` に、ログの送り先の URL をそのまま渡す。claude は、パスを足さずに、この URL に送る
+ * - `OTEL_EXPORTER_OTLP_HEADERS` で、送り先の接続の値(`Authorization: Bearer`)を渡す
+ * プロンプトと道具の中身をログに足す変数(`OTEL_LOG_*`)は、渡さない。足さないことが、プロンプトを残さない決まりの根拠である。
+ *
+ * @param target ログの送り先と、その起動の接続の値。
+ * @returns `agentEnv` に足す環境変数のすべて。
+ */
+export function agentTelemetryEnv(
+  target: AgentTelemetryTarget,
+): Record<string, string> {
+  return {
+    CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+    OTEL_LOGS_EXPORTER: "otlp",
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: target.endpoint,
+    OTEL_EXPORTER_OTLP_HEADERS: `Authorization=Bearer ${target.token}`,
+  };
 }

@@ -768,6 +768,17 @@ const runWorkItem = createRunWorkItem({
   control,
   pullRequestConflicts,
   ids: uuidV7IdGenerator,
+  // エージェントが、モデルを呼んだ記録を送る先。起動ごとに開き、終わったら閉じる。
+  // 入口のポートは、待ち受けを始めた後に決まるので、開くときに読む。
+  agentTelemetry: {
+    open: (launch) => ({
+      endpoint: `http://127.0.0.1:${server.port ?? PRODUCTION_PORT}${AGENT_TELEMETRY_PATH}`,
+      token: agentTelemetrySessions.open(launch),
+    }),
+    close: (target) => {
+      agentTelemetrySessions.close(target.token);
+    },
+  },
   dirs,
   // リポジトリの `.mcp.json` が、このサーバー自身の MCP の入口を指していたら、エージェントに渡さない。
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。

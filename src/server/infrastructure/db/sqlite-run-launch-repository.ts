@@ -16,6 +16,7 @@ function toLaunch(row: typeof runLaunches.$inferSelect): RunLaunch {
     label,
     claudeCodeVersion: row.claudeCodeVersion,
     initializedAt: row.initializedAt,
+    telemetryKey: row.telemetryKey,
   };
 }
 
@@ -36,6 +37,7 @@ export function createSqliteRunLaunchRepository(
           label: launch.label,
           claudeCodeVersion: launch.claudeCodeVersion,
           initializedAt: launch.initializedAt,
+          telemetryKey: launch.telemetryKey,
         })
         .run();
     },

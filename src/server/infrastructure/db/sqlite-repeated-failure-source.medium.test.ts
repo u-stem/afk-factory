@@ -118,6 +118,7 @@ describe("createSqliteRepeatedFailureSource", () => {
         label: "implementing",
         claudeCodeVersion,
         initializedAt: INSIDE,
+        telemetryKey: null,
       });
     }
 

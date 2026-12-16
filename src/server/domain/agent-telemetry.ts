@@ -50,7 +50,7 @@ export type AgentTelemetryEvent = {
 };
 
 /** 残す1件の種類。依頼の記録(`api_request`)か、失敗の記録(`api_error`)。 */
-export type AgentApiCallKind = "request" | "error";
+type AgentApiCallKind = "request" | "error";
 
 /**
  * エージェントが、モデルを1回呼んだ記録。

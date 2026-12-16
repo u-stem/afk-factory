@@ -672,6 +672,7 @@ describe("the MCP entry with a real database", () => {
           label: "implementing",
           claudeCodeVersion: version,
           initializedAt: new Date("2026-12-03T00:00:01.000Z"),
+          telemetryKey: null,
         });
       }
     }
