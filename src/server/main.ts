@@ -1893,7 +1893,7 @@ const agentMcp = createAgentMcp(
   },
 );
 // 実行の中のエージェントが、モデルを呼んだ記録(OpenTelemetry のログ)を送る入口。入口は受けるだけで、読み出しは持たない。
-// 記録は、読むための内訳である。実行の費用と予算と統計は、これで決めない。
+// 記録は、読むための内訳である。実行の費用と予算と起動を止める判断は、これで決めない。
 const agentTelemetry = createAgentTelemetry(
   createRecordAgentTelemetry({
     sessions: agentTelemetrySessions,

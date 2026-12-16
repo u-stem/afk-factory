@@ -23,6 +23,12 @@ const INPUT: MetricsInput = {
   reviews: [],
   handedOffFindings: [],
   prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+  modelCalls: {
+    launches: 0,
+    launchesWithRecords: 0,
+    models: [],
+    totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+  },
 };
 
 describe("createGetMetrics", () => {
@@ -90,5 +96,13 @@ describe("createGetSeriesMetrics", () => {
     });
 
     expect(Object.keys(getSeriesMetrics(PERIOD))).not.toContain("byChange");
+  });
+
+  test("computes the numbers without the model calls", () => {
+    const getSeriesMetrics = createGetSeriesMetrics({
+      source: { read: () => INPUT },
+    });
+
+    expect(Object.keys(getSeriesMetrics(PERIOD))).not.toContain("modelCalls");
   });
 });

@@ -356,7 +356,7 @@ export const runLaunches = sqliteTable(
 );
 
 // エージェントがモデルを1回呼んだ記録。エージェントが送る OpenTelemetry のログのうち、`api_request` と `api_error` だけを、許した列だけ残す。
-// 費用と予算と統計の元ではなく、読むための内訳である。数と名前は、送り手が書いたもので、欠けることも、偽ることもある。
+// 読むための内訳で、費用と予算と判断の元ではない。数と名前は、送り手が書いたもので、欠けることも、偽ることもある。扱いの SSOT は docs/factory/agent.md の「モデルの呼び出しの記録」。
 // 行は足すだけで、書き換えない。作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const runApiCalls = sqliteTable(
   "run_api_calls",

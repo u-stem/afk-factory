@@ -364,3 +364,58 @@ export const PRE_PR_AGREEMENT_ROWS = [
   readonly cell: PrePrAgreementCell;
   readonly label: string;
 }[];
+
+/**
+ * モデルごとの呼び出しの表の言葉。`afkctl metrics` と画面の「モデル」のタブが、同じ言葉を使う。
+ *
+ * 数字の意味と数え方は `docs/guide/metrics.md` の「モデルごとの呼び出し」にある。
+ */
+export const MODEL_CALL_TEXT = {
+  /** 表の見出し。 */
+  title: "モデルごとの呼び出し",
+  /** 行の名前の列の見出し。 */
+  model: "モデル",
+  requests: "呼び出し",
+  failures: "失敗",
+  costUsd: "費用",
+  /** モデルの名前を知らせなかった呼び出しの行の名前。 */
+  unnamed: "モデル名なし",
+} as const;
+
+/**
+ * 記録が届いた起動の数の文を作る。表の下に1行で出す。
+ * 記録は欠けることがあるので、表の数字が、期間のすべての起動のものではないと言う。
+ *
+ * @param launches 期間の中に始めた起動の数。
+ * @param launchesWithRecords そのうち、記録が届いた起動の数。
+ * @returns 文。
+ */
+export function modelCallCoverageText(
+  launches: number,
+  launchesWithRecords: number,
+): string {
+  return `記録が届いた起動 ${launchesWithRecords} / ${launches}`;
+}
+
+/**
+ * 表の代わりに出す文を作る。表に出す行がないときだけ使う。
+ *
+ * @param launches 期間の中に始めた起動の数。
+ * @returns 起動がなければ、そう言う文。あれば、記録が届いていないと言う文。
+ */
+export function modelCallEmptyText(launches: number): string {
+  return launches === 0
+    ? "この期間に、起動はありません。"
+    : `この期間の起動 ${launches} 件に、記録は届いていません。`;
+}
+
+/**
+ * 行の上限を超えて、1つにまとめたモデルの行の名前を作る。
+ * `afkctl metrics` と画面の「モデル」のタブが、同じ名前で呼ぶ。
+ *
+ * @param models まとめたモデルの数。
+ * @returns 行の名前。
+ */
+export function modelCallOthersLabel(models: number): string {
+  return `そのほか ${models} 件`;
+}

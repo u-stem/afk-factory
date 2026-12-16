@@ -19,6 +19,12 @@ const EMPTY: MetricsInput = {
   reviews: [],
   handedOffFindings: [],
   prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+  modelCalls: {
+    launches: 0,
+    launchesWithRecords: 0,
+    models: [],
+    totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+  },
 };
 
 function reviewedRecord(

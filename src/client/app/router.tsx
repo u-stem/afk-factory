@@ -37,6 +37,7 @@ import { fetchAuditProposals } from "@/client/features/stats/api/audit-api";
 import { fetchStatsCached } from "@/client/features/stats/api/stats-api";
 import { AuditTab } from "@/client/features/stats/components/audit-tab";
 import { ChangeTables } from "@/client/features/stats/components/change-tables-view";
+import { ModelCalls } from "@/client/features/stats/components/model-calls-view";
 import { StatsBody } from "@/client/features/stats/components/stats-body";
 import { StatsPage } from "@/client/features/stats/components/stats-page";
 import {
@@ -462,11 +463,11 @@ const loadStats = reloadSafe(
   (period) => period,
 );
 
-// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更と監査のタブを持ち、タブの本文を `Outlet` に描く。
-// 4つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`、`/stats/audits`)を子のルートにして、タブを移っても枠を作り直さない。
-// 数字は、枠が1回だけ読む。「PR」「レビュー」「変更」の3つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
+// 統計の画面の枠。見出し、期間の選択欄、PR とレビューと変更とモデルと監査のタブを持ち、タブの本文を `Outlet` に描く。
+// 5つのタブ(`/stats/pull-requests`、`/stats/reviews`、`/stats/changes`、`/stats/models`、`/stats/audits`)を子のルートにして、タブを移っても枠を作り直さない。
+// 数字は、枠が1回だけ読む。「PR」「レビュー」「変更」「モデル」の4つのタブは、同じ数字を、別の形で見せる。タブを移っても、要求は送らない。
 // 「監査」のタブは、案の一覧を、自分の loader で読む(`statsAuditsRoute`)。
-// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。4つのタブは、同じ期間を見る。
+// URL の問い合わせ(`readStatsSearch`)の `period` は、枠が持つ。5つのタブは、同じ期間を見る。
 const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
@@ -489,6 +490,8 @@ function StatsRoute() {
     changes:
       useMatch({ from: statsChangesRoute.id, shouldThrow: false }) !==
       undefined,
+    models:
+      useMatch({ from: statsModelsRoute.id, shouldThrow: false }) !== undefined,
     audits:
       useMatch({ from: statsAuditsRoute.id, shouldThrow: false }) !== undefined,
   });
@@ -501,6 +504,7 @@ function StatsRoute() {
         pullRequests: linkOptions(statsTabLink("pullRequests", period)),
         reviews: linkOptions(statsTabLink("reviews", period)),
         changes: linkOptions(statsTabLink("changes", period)),
+        models: linkOptions(statsTabLink("models", period)),
         audits: linkOptions(statsTabLink("audits", period)),
       }}
       onChangePeriod={(next) => {
@@ -565,6 +569,20 @@ const statsChangesRoute = createRoute({
   getParentRoute: () => statsRoute,
   path: "changes",
   component: StatsChangesRoute,
+});
+
+function StatsModelsRoute() {
+  return (
+    <ModelCalls
+      calls={statsRoute.useLoaderData<typeof router>().metrics.modelCalls}
+    />
+  );
+}
+
+const statsModelsRoute = createRoute({
+  getParentRoute: () => statsRoute,
+  path: "models",
+  component: StatsModelsRoute,
 });
 
 // 「監査」のタブの案の一覧は、毎回読む。同じ範囲を使い回さない(統計の数字の `fetchStatsCached` とは違う)。
@@ -969,6 +987,7 @@ const routeTree = rootRoute.addChildren([
     statsPullRequestsRoute,
     statsReviewsRoute,
     statsChangesRoute,
+    statsModelsRoute,
     statsAuditsRoute,
   ]),
   settingsRoute.addChildren([

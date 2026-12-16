@@ -576,6 +576,20 @@ export function emptyChangeBreakdown(): Metrics["byChange"] {
 }
 
 /** PR 前のレビューの数字の見本。`metrics()` の4つの PR を、レビューの結果に分けたもの。 */
+// モデルごとの呼び出しの見本。名前のない行と、費用のない行と、失敗のある行を持つ。
+function modelCalls(): Metrics["modelCalls"] {
+  return {
+    launches: 5,
+    launchesWithRecords: 4,
+    models: [
+      { model: "claude-opus-4-8", requests: 12, failures: 1, costUsd: 3.5 },
+      { model: "claude-haiku-4-5", requests: 30, failures: 0, costUsd: null },
+      { model: null, requests: 2, failures: 0, costUsd: 0 },
+    ],
+    others: null,
+  };
+}
+
 function prePrReviews(): Metrics["prePrReviews"] {
   return {
     outcomeCounts: { reviewed: 5, failed: 2, skipped: 1 },
@@ -714,17 +728,19 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     },
     byChange: changeBreakdown(),
     prePrReviews: prePrReviews(),
+    modelCalls: modelCalls(),
     ...overrides,
   };
 }
 
-// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を持たない。
+// 区切りごとの数字は、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を持たない。
 function seriesMetrics(
   overrides: Partial<Metrics> = {},
 ): MetricsSeries["buckets"][number]["metrics"] {
   const {
     byChange: _byChange,
     prePrReviews: _prePrReviews,
+    modelCalls: _modelCalls,
     ...series
   } = metrics(overrides);
   return series;

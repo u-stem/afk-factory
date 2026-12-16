@@ -1,5 +1,5 @@
 import type { RenderEnv } from "@/cli/context";
-import { displayWidth } from "@/cli/lib/text";
+import { displayWidth, excerpt } from "@/cli/lib/text";
 import { formatTable } from "@/cli/table";
 import type { Metrics, MetricsSeries } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
@@ -21,6 +21,10 @@ import {
   closeReasonRowLabel,
   METRIC_LABELS,
   METRIC_NONE_TEXT,
+  MODEL_CALL_TEXT,
+  modelCallCoverageText,
+  modelCallEmptyText,
+  modelCallOthersLabel,
   PRE_PR_FAILURE_REASONS,
   PRE_PR_RESULT_KEYS,
   PRE_PR_RESULT_LABELS,
@@ -403,6 +407,54 @@ function prePrAgreementTable(
   );
 }
 
+// モデルの名前の幅の上限。これを超える名前は、「…」で切る。表の幅を、80桁に収めるため。
+const MODEL_NAME_WIDTH = 40;
+
+// モデルごとの呼び出しの節。表の代わりに出す文は、表に出す行がないときだけである。上限を超えたモデルは、最後の1行にまとめて出す。
+// 名前は、送り手が書いた値なので、1行にして切る。数字の列は右に寄せる。
+function modelCallLines(
+  calls: Metrics["modelCalls"],
+  env: RenderEnv,
+): string[] {
+  const title = env.style.dim(MODEL_CALL_TEXT.title);
+  if (calls.models.length === 0)
+    return [title, modelCallEmptyText(calls.launches)];
+  return [
+    title,
+    ...groupTable(
+      [
+        MODEL_CALL_TEXT.model,
+        MODEL_CALL_TEXT.requests,
+        MODEL_CALL_TEXT.failures,
+        MODEL_CALL_TEXT.costUsd,
+      ],
+      [
+        ...calls.models.map((model) => [
+          model.model === null
+            ? MODEL_CALL_TEXT.unnamed
+            : excerpt(model.model, MODEL_NAME_WIDTH),
+          String(model.requests),
+          String(model.failures),
+          usdText(model.costUsd),
+        ]),
+        // 上限を超えたモデルは、最後の1行にまとめてある。
+        ...(calls.others === null
+          ? []
+          : [
+              [
+                modelCallOthersLabel(calls.others.models),
+                String(calls.others.requests),
+                String(calls.others.failures),
+                usdText(calls.others.costUsd),
+              ],
+            ]),
+      ],
+      env,
+    ),
+    modelCallCoverageText(calls.launches, calls.launchesWithRecords),
+  ];
+}
+
 /**
  * 期間の数字を、見出しと値の2列の表にする。
  *
@@ -412,6 +464,8 @@ function prePrAgreementTable(
  * - 元の項目に渡した指摘の結果を、印ごとにした表
  * - PR を、変更の大きさで分けた表と、人の確認が要る変更の印で分けた表と、危険度で分けた表
  * - レビューを、レビューした PR の変更の大きさで分けた表
+ * - PR 前のレビューの数字と、PR を結果で分けた表と、PR 前と PR 後のレビューの突き合わせ
+ * - モデルごとの呼び出しの表と、記録が届いた起動の数。表に出す行がなければ、表の代わりに1文を出す
  * 区分の表は、割合を「分子 / 分母」と書く。印の種類の行は、PR のない種類を省く。大きさと危険度の行は、PR がなくても残す。
  * 区分の人の修正依頼の合計(`humanChangeRequestTotal`)は、幅が足りないので表に出さない。`--json` が返す。
  * 確かめのための数(`humanCommitTotal`、`humanChangeRequestTotal`、`findingRevisionTotal`、`humanInputTotal`、`uncountedMergeCount`)は出さない。`--json` が返す。
@@ -492,6 +546,8 @@ export function renderMetrics(
     ...prePrResultTable(metrics.prePrReviews.byResult, env),
     "",
     ...prePrAgreementTable(metrics.prePrReviews.agreement, env),
+    "",
+    ...modelCallLines(metrics.modelCalls, env),
   ];
 }
 

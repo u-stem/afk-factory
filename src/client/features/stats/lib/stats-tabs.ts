@@ -22,14 +22,15 @@ import { STATS_TAB_PATHS } from "@/client/lib/stats-path";
 /** 統計の画面のタブ。 */
 export type StatsTab = keyof typeof STATS_TAB_PATHS;
 
-/** 大きな数字と推移と明細を持つタブ。「変更」のタブは表だけを、「監査」のタブは案の一覧を持つ。 */
-export type SummaryTab = Exclude<StatsTab, "changes" | "audits">;
+/** 大きな数字と推移と明細を持つタブ。「変更」と「モデル」のタブは表だけを、「監査」のタブは案の一覧を持つ。 */
+export type SummaryTab = Exclude<StatsTab, "changes" | "models" | "audits">;
 
-// タブの並び順と名前。PR、レビュー、変更、監査の順にする。
+// タブの並び順と名前。PR、レビュー、変更、モデル、監査の順にする。数字を見せる4つ(監査のほか)を先に並べる。
 export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
   { tab: "pullRequests", label: "PR" },
   { tab: "reviews", label: "レビュー" },
   { tab: "changes", label: "変更" },
+  { tab: "models", label: "モデル" },
   { tab: "audits", label: "監査" },
 ];
 
@@ -39,15 +40,17 @@ export const STATS_TABS: readonly { tab: StatsTab; label: string }[] = [
  * 位置ではなく、描いているマッチで決める。移る先の読み込みを待つ間は、前のタブの本文が出ているため。
  * どちらでもなければ、「PR」のタブである。
  *
- * @param matched 描いているマッチに、レビューのタブと変更のタブと監査のタブがあるか。
+ * @param matched 描いているマッチに、レビューのタブと変更のタブとモデルのタブと監査のタブがあるか。
  * @returns 描いているタブ。
  */
 export function activeStatsTab(matched: {
   readonly reviews: boolean;
   readonly changes: boolean;
+  readonly models: boolean;
   readonly audits: boolean;
 }): StatsTab {
   if (matched.audits) return "audits";
+  if (matched.models) return "models";
   if (matched.changes) return "changes";
   return matched.reviews ? "reviews" : "pullRequests";
 }

@@ -284,6 +284,12 @@ const METRICS: Metrics = {
     reviews: [],
     handedOffFindings: [],
     prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+    modelCalls: {
+      launches: 0,
+      launchesWithRecords: 0,
+      models: [],
+      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+    },
   }).byChange,
   prePrReviews: computeMetrics({
     pullRequests: [],
@@ -293,7 +299,23 @@ const METRICS: Metrics = {
     reviews: [],
     handedOffFindings: [],
     prePrReviews: { records: [], atPullRequests: [], pairs: [] },
+    modelCalls: {
+      launches: 0,
+      launchesWithRecords: 0,
+      models: [],
+      totals: { models: 0, requests: 0, failures: 0, costUsdMicros: null },
+    },
   }).prePrReviews,
+  modelCalls: {
+    launches: 5,
+    launchesWithRecords: 4,
+    models: [
+      { model: "claude-opus-4-8", requests: 12, failures: 1, costUsd: 3.5 },
+      { model: "claude-haiku-4-5", requests: 30, failures: 0, costUsd: null },
+      { model: null, requests: 2, failures: 0, costUsd: 0 },
+    ],
+    others: { models: 12, requests: 20, failures: 1, costUsd: 0.5 },
+  },
 };
 
 const SETTING_CHANGES: SettingChangeList = {

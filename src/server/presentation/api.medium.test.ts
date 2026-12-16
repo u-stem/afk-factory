@@ -4414,7 +4414,7 @@ describe("assembled metrics series API", () => {
     ).toEqual([1, 1]);
   });
 
-  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the breakdown by the change and the pre-PR reviews", async () => {
+  test("gives each bucket the numbers of the same dates in GET /api/metrics, without the breakdown by the change, the pre-PR reviews and the model calls", async () => {
     await addPullRequests();
 
     const body = await get(
@@ -4423,9 +4423,14 @@ describe("assembled metrics series API", () => {
     const {
       byChange: _byChange,
       prePrReviews: _prePrReviews,
+      modelCalls: _modelCalls,
       ...numbers
     } = z
-      .looseObject({ byChange: z.unknown(), prePrReviews: z.unknown() })
+      .looseObject({
+        byChange: z.unknown(),
+        prePrReviews: z.unknown(),
+        modelCalls: z.unknown(),
+      })
       .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
 
     expect(body).toEqual({
@@ -4452,6 +4457,26 @@ describe("assembled metrics series API", () => {
     expect(body.byChange.pullRequests.bySize.unrecorded.pullRequestCount).toBe(
       2,
     );
+  });
+
+  test("gives GET /api/metrics the model calls with the launches of the period", async () => {
+    const body = z
+      .object({
+        modelCalls: z.object({
+          launches: z.number(),
+          launchesWithRecords: z.number(),
+          models: z.array(z.unknown()),
+          others: z.null(),
+        }),
+      })
+      .parse(await get("/api/metrics?since=2026-12-02&until=2026-12-08"));
+
+    expect(body.modelCalls).toEqual({
+      launches: 0,
+      launchesWithRecords: 0,
+      models: [],
+      others: null,
+    });
   });
 
   test("gives GET /api/metrics the pre-PR reviews, and each pull request in one group", async () => {

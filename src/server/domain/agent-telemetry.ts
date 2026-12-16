@@ -115,8 +115,8 @@ type AgentApiCallKind = "request" | "error";
 /**
  * エージェントが、モデルを1回呼んだ記録。
  *
- * 読むための内訳で、費用と予算と統計の元ではない。実行の費用は、`result` が知らせる合計(`total_cost_usd`)が決める。
- * 数と名前は、どれも送り手が書いたもので、欠けることも、偽ることもある。
+ * 読むための内訳で、費用と予算と判断の元ではない。数と名前は、どれも送り手が書いたもので、欠けることも、偽ることもある。
+ * 扱いの SSOT は、docs/factory/agent.md の「モデルの呼び出しの記録」にある。
  */
 export type AgentApiCall = {
   readonly kind: AgentApiCallKind;
@@ -147,7 +147,9 @@ export type AgentApiCall = {
 // 名前に受ける形。モデルとサブエージェントの名前は、素直な文字だけを受ける。
 // 端末の制御文字や長い文を運べるため、DB と画面に出してよい形に絞る(`CLAUDE_CODE_VERSION_PATTERN` と同じ考え方)。
 // `/` は受けない。URL を運ばせないため。`:` は、提供元のモデルの ID が使う。
-const NAME_PATTERN = /^[\w.:[\]-]{1,100}$/;
+// 空白を受けないので、文にはならないが、100文字の語句は運べる。指示としては読ませず、データとして出す(docs/guide/mcp.md の「返さないもの」)。
+// 読み出す側(MCP の入口)も、同じ形で確かめ直すので、出す。
+export const AGENT_NAME_PATTERN = /^[\w.:[\]-]{1,100}$/;
 
 // 失敗の文から、誤りの種類を探す形。外側の `{"type":"error"}` ではなく、中の誤りの種類を取る。
 const ERROR_TYPE_PATTERN = /"type"\s*:\s*"([a-z_]{1,40})"/g;
@@ -206,7 +208,9 @@ function boundedInt(
 
 // 形に合う名前だけを返す。合わなければ null。
 function nameOf(value: string | number | undefined): string | null {
-  return typeof value === "string" && NAME_PATTERN.test(value) ? value : null;
+  return typeof value === "string" && AGENT_NAME_PATTERN.test(value)
+    ? value
+    : null;
 }
 
 // イベントの時刻を、受けた時刻より先にも、1日より前にもしないで返す。読めなければ、受けた時刻。

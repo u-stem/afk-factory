@@ -425,13 +425,14 @@ const PATHS = [
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
-  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更と監査のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
+  // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更とモデルと監査のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
   // 監査のタブは、見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の案が並ぶ。
   "/stats/pull-requests",
   "/stats/pull-requests?period=7d",
   "/stats/pull-requests?period=12w",
   "/stats/reviews",
   "/stats/changes",
+  "/stats/models",
   "/stats/audits",
   "/settings",
   "/settings/agent",
@@ -447,7 +448,7 @@ type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
-// 統計は、4つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、案がない表示になる。
+// 統計は、5つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、案がない表示になる。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
@@ -457,6 +458,7 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
   "/stats/pull-requests",
   "/stats/reviews",
   "/stats/changes",
+  "/stats/models",
   "/stats/audits",
 ];
 

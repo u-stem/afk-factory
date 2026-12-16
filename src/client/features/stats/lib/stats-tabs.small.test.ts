@@ -32,38 +32,70 @@ const STATS = {
 } as const;
 
 describe("STATS_TABS", () => {
-  test("lists the pull requests, the reviews, the changes, then the audits", () => {
+  test("lists the pull requests, the reviews, the changes, the models, then the audits", () => {
     expect(STATS_TABS.map((item) => [item.tab, item.label])).toEqual([
       ["pullRequests", "PR"],
       ["reviews", "レビュー"],
       ["changes", "変更"],
+      ["models", "モデル"],
       ["audits", "監査"],
     ]);
   });
 });
 
 describe("activeStatsTab", () => {
+  test("is the models when they are matched", () => {
+    expect(
+      activeStatsTab({
+        reviews: false,
+        changes: false,
+        models: true,
+        audits: false,
+      }),
+    ).toBe("models");
+  });
+
   test("is the audits when they are matched", () => {
     expect(
-      activeStatsTab({ reviews: false, changes: false, audits: true }),
+      activeStatsTab({
+        reviews: false,
+        changes: false,
+        models: false,
+        audits: true,
+      }),
     ).toBe("audits");
   });
 
   test("is the changes when they are matched", () => {
     expect(
-      activeStatsTab({ reviews: false, changes: true, audits: false }),
+      activeStatsTab({
+        reviews: false,
+        changes: true,
+        models: false,
+        audits: false,
+      }),
     ).toBe("changes");
   });
 
   test("is the reviews when they are matched", () => {
     expect(
-      activeStatsTab({ reviews: true, changes: false, audits: false }),
+      activeStatsTab({
+        reviews: true,
+        changes: false,
+        models: false,
+        audits: false,
+      }),
     ).toBe("reviews");
   });
 
   test("is the pull requests when none is matched", () => {
     expect(
-      activeStatsTab({ reviews: false, changes: false, audits: false }),
+      activeStatsTab({
+        reviews: false,
+        changes: false,
+        models: false,
+        audits: false,
+      }),
     ).toBe("pullRequests");
   });
 });
@@ -75,6 +107,10 @@ describe("statsTabLink", () => {
 
   test("goes to the path of the changes", () => {
     expect(statsTabLink("changes", "4w").to).toBe("/stats/changes");
+  });
+
+  test("goes to the path of the models", () => {
+    expect(statsTabLink("models", "4w").to).toBe("/stats/models");
   });
 
   test("goes to the path of the audits", () => {

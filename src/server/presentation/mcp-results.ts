@@ -1,6 +1,7 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import { AGENT_NAME_PATTERN } from "@/server/domain/agent-telemetry";
 import {
   CHANGE_FLAG_GROUP_KEYS,
   CHANGE_SIZE_KEYS,
@@ -401,6 +402,32 @@ const prePrReviewMetrics = z.object({
   }),
 });
 
+// モデルごとの呼び出し。数と費用と起動の数と、モデルの名前だけを返す。
+// モデルの名前は、エージェントの実行が送った値で、受け付けるときに、文字と長さを絞って残したものである。それでも、100文字までの語句は運べる。
+// そのため、名前は、受け付けたときと同じ形(`AGENT_NAME_PATTERN`)で確かめ、ツールの説明で、データとして読ませる(`mcp.ts` の `AGENT_SENT`)。
+// 実行の費用の数字(`costUsdPerMerge` など)とは別の出どころで、足し合わせない。
+const modelCallMetrics = z.object({
+  launches: count,
+  launchesWithRecords: count,
+  models: z.array(
+    z.object({
+      model: z.string().regex(AGENT_NAME_PATTERN).nullable(),
+      requests: count,
+      failures: count,
+      costUsd: z.number().nullable(),
+    }),
+  ),
+  // 行の上限を超えたモデルをまとめた行。まとめるものがなければ null。名前は持たない。
+  others: z
+    .object({
+      models: count,
+      requests: count,
+      failures: count,
+      costUsd: z.number().nullable(),
+    })
+    .nullable(),
+});
+
 /** 期間の数字。出せない数字は null。 */
 export const metrics = z.object({
   pullRequestCount: count,
@@ -454,13 +481,19 @@ export const metrics = z.object({
   byChange: changeBreakdown,
   // PR 前のレビューの数字。区切りごとの数字には入らない(`seriesMetrics`)。
   prePrReviews: prePrReviewMetrics,
+  // モデルごとの呼び出し。区切りごとの数字には入らない(`seriesMetrics`)。
+  modelCalls: modelCallMetrics,
 });
 
-/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
-const seriesMetrics = metrics.omit({ byChange: true, prePrReviews: true });
+/** 区切りごとの数字。期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いたもの。区切りが100まであり、応答が大きくなるため。 */
+const seriesMetrics = metrics.omit({
+  byChange: true,
+  prePrReviews: true,
+  modelCalls: true,
+});
 
 /**
- * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)を除いた形である。
+ * 期間の数字を、連続する区切りに分けたもの。区切りの数字は、期間の数字(`metrics`)から、変更の要約の区分(`byChange`)と、PR 前のレビューの数字(`prePrReviews`)と、モデルごとの呼び出し(`modelCalls`)を除いた形である。
  * 日付は JST で、両端を含む。古い順。
  */
 export const metricsSeries = z.object({
