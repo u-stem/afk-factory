@@ -1094,6 +1094,7 @@ export function applyWorkItemChanges(
   const currentJudgedAt = item.patternJudgedAt ?? null;
   const pattern = nextPattern(currentPattern, changes.pattern, kind);
   // 種別を変えて、選んだパターンがなくなったときは、選び手の選びもなくなる。
+  // 流れをまたぐ変更は検証が断るので、実際には起きない。`nextPattern` の同じ場合の守りと、同じ理由で残す。
   const patternDropped =
     changes.pattern === undefined &&
     currentPattern !== null &&
