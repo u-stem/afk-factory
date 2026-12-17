@@ -179,9 +179,52 @@ describe("validateWorkItemChanges and the pattern", () => {
         item({ status: "running", pattern: "design_first" }),
         noProducts,
       ),
+    ).toEqual({ ok: true, value: { pattern: "design_first" } });
+  });
+
+  test("keeps the chooser when the same pattern is sent while the item runs", () => {
+    expect(
+      validateWorkItemChanges(
+        { pattern: "requirements_first" },
+        item({
+          status: "running",
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+        }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { pattern: "requirements_first" } });
+  });
+
+  test("keeps the chooser when the same pattern is sent to an item that was canceled in the middle of a run", () => {
+    expect(
+      validateWorkItemChanges(
+        { pattern: "requirements_first" },
+        item({
+          status: "canceled",
+          canceledMidRun: true,
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+        }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { pattern: "requirements_first" } });
+  });
+
+  test("records the human when the same pattern is sent to an item that does not run", () => {
+    expect(
+      validateWorkItemChanges(
+        { pattern: "requirements_first" },
+        item({
+          status: "failed",
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+        }),
+        noProducts,
+      ),
     ).toEqual({
       ok: true,
-      value: { pattern: "design_first", patternChosenBy: "human" },
+      value: { pattern: "requirements_first", patternChosenBy: "human" },
     });
   });
 
@@ -192,7 +235,7 @@ describe("validateWorkItemChanges and the pattern", () => {
         item({ status: "running" }),
         noProducts,
       ),
-    ).toEqual({ ok: true, value: { pattern: null, patternChosenBy: "human" } });
+    ).toEqual({ ok: true, value: { pattern: null } });
   });
 
   test("rejects a pattern that the kind cannot choose", () => {

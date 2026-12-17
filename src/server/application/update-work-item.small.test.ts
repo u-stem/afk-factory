@@ -406,6 +406,22 @@ describe("createUpdateWorkItem", () => {
     ).toEqual([[null, null, null]]);
   });
 
+  test("writes nothing when the same pattern is sent to an item that runs", () => {
+    const { updateWorkItem, updates } = setUp(
+      {
+        ...ITEM,
+        status: "running",
+        pattern: "requirements_first",
+        patternChosenBy: "factory",
+      },
+      "running",
+    );
+
+    updateWorkItem("item-a", { pattern: "requirements_first" });
+
+    expect(updates).toEqual([]);
+  });
+
   test("keeps the choice of the factory when the item runs", () => {
     const { updateWorkItem, updates } = setUp(
       {

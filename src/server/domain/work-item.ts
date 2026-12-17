@@ -1011,6 +1011,7 @@ export function validateWorkItemChanges(
   if (!kindIsValid || errors.length > 0) return { ok: false, errors };
 
   // 人がパターンを送ると、今と同じ値でも、人が選んだことにする。人の選びは、ファクトリーの判断に勝つ。
+  // 作業を始めた後(`locksPattern`)は、今と同じ値を送っても、選び手を変えない。始めた後は、記録を残すため。
   // 送らずに、ファクトリーが選んだ項目のタイトルか説明を変えるときは、選びを消す。文が変わったので、選び直すため。
   // 作業を始めた後(`locksPattern`)は、パターンを変えないので、選びも消さない。
   const textChanged =
@@ -1021,7 +1022,9 @@ export function validateWorkItemChanges(
     "pattern" | "patternChosenBy"
   > =
     pattern !== undefined
-      ? { pattern: patternIssue.value, patternChosenBy: "human" }
+      ? locksPattern(item)
+        ? { pattern: patternIssue.value }
+        : { pattern: patternIssue.value, patternChosenBy: "human" }
       : item.patternChosenBy === "factory" && textChanged && !locksPattern(item)
         ? { pattern: null, patternChosenBy: null }
         : {};
