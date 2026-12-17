@@ -6,7 +6,6 @@ import { Phrases } from "@/client/components/phrases";
 import { RenderGuard } from "@/client/components/render-guard";
 import { AgentMarkdown } from "@/client/features/work-items/components/agent-markdown";
 import { UnverifiedList } from "@/client/features/work-items/components/review-result-view";
-import type { GateContent } from "@/client/features/work-items/lib/gate-review";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 import {
   DESIGN_SECTION_LABELS,
@@ -16,6 +15,7 @@ import {
   requirementsLine,
   type RequirementsView,
 } from "@/shared/gate-document-text";
+import type { GateContent } from "@/shared/gate-review";
 
 // 開いた中身の節の名前。文字を小さく、薄くして、本文と見分ける(PR 前のレビューの節の名前と同じ字組み)。
 function Caption({ children }: { children: ReactNode }) {

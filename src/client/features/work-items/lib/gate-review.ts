@@ -7,20 +7,12 @@ import {
   type GateDocument,
   type RequirementsView,
 } from "@/shared/gate-document-text";
-
-/** 要件か設計の門の判断に使う、実行の項目。 */
-type GateFields = Pick<
-  Run,
-  "result" | "pauseReason" | "resumeRequested" | "requirements" | "design"
->;
-
-/** 要件か設計の、文書の名前と中身。文書の名前(`document`)が、中身の型を決める。 */
-export type GateContent =
-  | { readonly document: "requirements"; readonly content: RequirementsView }
-  | { readonly document: "design"; readonly content: DesignView };
-
-/** 要件か設計の確認を待っている実行と、その文書。 */
-export type Gate<T> = GateContent & { readonly run: T };
+import {
+  type Gate,
+  type GateContent,
+  type GateFields,
+  gateOf,
+} from "@/shared/gate-review";
 
 /**
  * やり直しを頼む文書。開いたときに画面が見せていた、実行と文書の指紋である。
@@ -101,32 +93,6 @@ export function recordedDocumentsOf(
   return recorded.filter(
     ({ document }) => gate?.runId !== run.id || gate.document !== document,
   );
-}
-
-/**
- * 状況のタブの「要件の確認」「設計の確認」の節に出す実行を決める。
- *
- * 一番新しい実行が、要件か設計の門で止めた一時停止(`requirements_review`、`design_review`)で、その文書を持ち、「再開」を求めていないときだけ。
- * 「この要件で進める」「この設計で進める」を押して再開を求めたら、節は消える。
- * 承認せずに押した「再開」は、サーバーが断って何も書かないので、節は消えない。
- *
- * @param runs 作業項目の実行。新しい順。
- * @returns 節に出す実行と文書。出さないときは undefined。
- */
-export function gateOf<T extends GateFields>(
-  runs: readonly T[],
-): Gate<T> | undefined {
-  const [run] = runs;
-  if (run === undefined || run.result !== "paused" || run.resumeRequested) {
-    return undefined;
-  }
-  if (run.pauseReason === "requirements_review" && run.requirements !== null) {
-    return { run, document: "requirements", content: run.requirements };
-  }
-  if (run.pauseReason === "design_review" && run.design !== null) {
-    return { run, document: "design", content: run.design };
-  }
-  return undefined;
 }
 
 /**

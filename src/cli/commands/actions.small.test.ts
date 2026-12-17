@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import {
   cli,
+  DESIGN_SAMPLE,
   detail,
   json,
   noContent,
+  REQUIREMENTS_SAMPLE,
   type Route,
   run,
   summary,
@@ -205,6 +207,7 @@ describe("resume, given an item that waits for the approval of a design", () => 
       run({
         result: "paused",
         pauseReason: "design_review",
+        design: DESIGN_SAMPLE,
         resumeRequested: false,
       }),
     ],
@@ -231,6 +234,28 @@ describe("resume, given an item that waits for the approval of a design", () => 
 
     expect(result.stderr.split("\n")[0]).toBe(
       "afkctl: #31 「設計を待つ項目」: 設計の確認を待っています。（承認は、画面の「この設計で進める」で行います）",
+    );
+  });
+
+  test("does not say that the design waits for an approval when there is no design to approve", async () => {
+    const result = await cli(
+      ["resume", "31"],
+      routes(
+        json({
+          items: [
+            run({
+              result: "paused",
+              pauseReason: "design_review",
+              resumeRequested: false,
+              design: null,
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: この項目はいま再開できません。",
     );
   });
 
@@ -300,6 +325,7 @@ describe("resume, given an item that waits for the approval of requirements", ()
       run({
         result: "paused",
         pauseReason: "requirements_review",
+        requirements: REQUIREMENTS_SAMPLE,
         resumeRequested: false,
       }),
     ],
@@ -316,6 +342,28 @@ describe("resume, given an item that waits for the approval of requirements", ()
         "",
       ].join("\n"),
     ]);
+  });
+
+  test("does not say that the requirements wait for an approval when there are no requirements to approve", async () => {
+    const result = await cli(
+      ["resume", "31"],
+      routes(
+        json({
+          items: [
+            run({
+              result: "paused",
+              pauseReason: "requirements_review",
+              resumeRequested: false,
+              requirements: null,
+            }),
+          ],
+        }),
+      ),
+    );
+
+    expect(result.stderr.split("\n")[0]).toBe(
+      "afkctl: この項目はいま再開できません。",
+    );
   });
 });
 

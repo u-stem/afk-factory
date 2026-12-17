@@ -6,12 +6,12 @@ import {
   approvalEffectOf,
   approvedTextOf,
   gateConflictMessage,
-  gateOf,
   recordedDocumentsOf,
   redoTargetOf,
   requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
 import { GATE_DOCUMENT_TEXTS } from "@/shared/gate-document-text";
+import { gateOf } from "@/shared/gate-review";
 
 const DESIGN: NonNullable<Run["design"]> = {
   summary: "Add a search box",
@@ -71,54 +71,6 @@ function waitingForRequirements(overrides: Partial<Waiting> = {}): Waiting {
     ...overrides,
   });
 }
-
-describe("gateOf", () => {
-  test("finds the latest run that waits at the gate of the design with its design", () => {
-    const run = waiting();
-
-    expect(gateOf([run])).toEqual({
-      run,
-      document: "design",
-      content: DESIGN,
-    });
-  });
-
-  test("finds the latest run that waits at the gate of the requirements with its requirements", () => {
-    const run = waitingForRequirements();
-
-    expect(gateOf([run])).toEqual({
-      run,
-      document: "requirements",
-      content: REQUIREMENTS,
-    });
-  });
-
-  test("finds nothing without a run", () => {
-    expect(gateOf([])).toBeUndefined();
-  });
-
-  test.each([
-    ["a run that is not paused", { result: "running" }],
-    ["a pause for another reason", { pauseReason: "user" }],
-    ["a resume that was already asked for", { resumeRequested: true }],
-    ["a run without a design", { design: null }],
-  ] as const)("finds nothing for %s", (_case, overrides) => {
-    expect(gateOf([waiting(overrides)])).toBeUndefined();
-  });
-
-  test("finds nothing for a run at the gate of the requirements without requirements", () => {
-    expect(
-      gateOf([waitingForRequirements({ requirements: null })]),
-    ).toBeUndefined();
-  });
-
-  test("looks only at the latest run", () => {
-    const older = waiting({ id: "run-0" });
-    const latest = waiting({ id: "run-1", result: "failed" });
-
-    expect(gateOf([latest, older])).toBeUndefined();
-  });
-});
 
 describe("recordedDocumentsOf", () => {
   test("lists the requirements before the design", () => {

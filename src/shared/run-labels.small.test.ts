@@ -10,8 +10,10 @@ import type {
 } from "@/shared/api-types";
 import { DECISION_PAUSE_TEXTS } from "@/shared/run-failure-text";
 import {
+  attemptText,
   AUDIT_CLEAN_DONE_TEXT,
   AUDIT_RECORDED_DONE_TEXT,
+  changeRequestWaitText,
   confidenceLabelText,
   doneReasonText,
   FAILURE_LABELS,
@@ -1338,6 +1340,21 @@ describe("revisionNoticeText", () => {
   });
 });
 
+describe("changeRequestWaitText", () => {
+  test.each([
+    ["auto_run", "waiting_auto_run"],
+    ["resolution", "waiting_resolution"],
+    ["finding_off", "waiting_finding_off"],
+    ["finding_review_off", "waiting_finding_review_off"],
+    ["finding_label", "waiting_finding_label"],
+  ] as const)(
+    "says the same as the notice of the state (%s)",
+    (wait, state) => {
+      expect(changeRequestWaitText(wait)).toBe(revisionNoticeText(state));
+    },
+  );
+});
+
 describe("the reason of an item that the factory canceled", () => {
   test("is told for a canceled item whose Issue was closed", () => {
     expect(
@@ -1921,5 +1938,11 @@ describe("confidenceLabelText", () => {
     ["low", "確信度: 低"],
   ] as const)("writes the level %s as %s", (level, text) => {
     expect(confidenceLabelText(level)).toBe(text);
+  });
+});
+
+describe("attemptText", () => {
+  test("counts the attempt", () => {
+    expect(attemptText(1)).toBe("1 回目");
   });
 });

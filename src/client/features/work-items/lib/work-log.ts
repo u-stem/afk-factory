@@ -3,8 +3,8 @@ import type {
   WorkItemKind,
   WorkLogEntry,
 } from "@/client/features/work-items/api/work-items-api";
-import { attemptText } from "@/client/features/work-items/lib/run-labels";
 import {
+  attemptText,
   PHASE_LABELS,
   phaseText,
   REPLY_KIND_LABELS,
