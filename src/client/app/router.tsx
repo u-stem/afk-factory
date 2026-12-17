@@ -171,6 +171,7 @@ type OpenTabProps = Omit<ComponentProps<typeof OpenWorkItems>, "tab">;
 // `parent` はタブの親のルート。`useOpenProps` は、枠が読んだ一覧から、タブの本文に渡すものを作るフック。
 // 親のルートの型を引数にしたまま、型を保って返す。終了のタブは、loader が親の `params` を読むので、ここでは作らない。
 // 汎用の親の下では、`params` の型が決まらず、読み違えを型が見つけられなくなるため。
+// 描画の中では呼ばず、モジュールの読み込み時に1回だけ呼ぶ。作る部品が呼ぶたびに別の部品になり、タブが作り直されるため。
 function createOpenTabRoutes<TParent extends AnyRoute>(
   parent: TParent,
   useOpenProps: () => OpenTabProps,
