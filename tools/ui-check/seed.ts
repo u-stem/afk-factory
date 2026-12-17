@@ -43,7 +43,7 @@ export type SeedWorkItem = Omit<AddWorkItemBody, "productId" | "repository"> & {
  * 最初と最後の項目に「ブログ」を付け、間の項目は未定にする。
  * 行のプロダクト名と詳細の属性が写り、プロダクトのページで全体の順位が飛ぶ(1、3)のが写るようにするため。
  * 最初の項目では、「ブログ」の2つのリポジトリから1つを選ぶ。詳細の画面に、リポジトリの属性が写るようにするため。
- * 「afk-factory」には付けない。そのプロダクトのページで、作業項目が 0 件の表示を撮るため。
+ * 「afk-factory」には付けない。そのプロダクトのページで、作業項目が0件の表示を撮るため。
  */
 export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
   {
@@ -54,12 +54,12 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
     repository: "acme/blog-web",
     description: [
       "ログイン画面に「パスワードを忘れた」のリンクを置く。",
-      "届いたリンクは 30 分で無効にする。",
+      "届いたリンクは30分で無効にする。",
       "",
       "メールの送信には、既存の通知の仕組み(`notify()`)を使う。",
       "",
       "```ts",
-      "// 再設定のリンクは、30 分で切れる",
+      "// 再設定のリンクは、30分で切れる",
       "const link = await issueResetLink(user.id);",
       "```",
       "",
@@ -72,7 +72,7 @@ export const SEED_WORK_ITEMS: readonly SeedWorkItem[] = [
       "",
       "- [ ] ログイン画面から、再設定のメールを送れる",
       "- [ ] メールのリンクから、新しいパスワードを決められる",
-      "- [ ] 30 分を過ぎたリンクでは、再設定できないことを伝える",
+      "- [ ] 30分を過ぎたリンクでは、再設定できないことを伝える",
       "  - [ ] 期限切れの文言を決める",
       "",
       "## 確認すること",
@@ -218,7 +218,7 @@ export const ISSUE_WORK_ITEMS = {
  * - `viewer`: ログインしているユーザー自身が書いた、ふつうのコメント。知らせに数える
  * - `factory`: ファクトリーが足したことを知らせたコメント(1行目が見えない印)。知らせに数えない
  *
- * 知らせは「本文が編集され、新しいコメントが 2 件あります」になる。
+ * 知らせは「本文が編集され、新しいコメントが2件あります」になる。
  * 時刻は、足した後でなければ数えないので、流し方(`flow.ts`)が、足した後の時刻を付ける。
  * ここには、文だけを置く。画面には、文が出ない。出ないことを、撮影で確かめる。
  */
@@ -320,7 +320,7 @@ export const STORE_WORK_ITEMS = {
     kind: "feature",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
-    description: "在庫が 5 個以下のときは、数を強調して出す。",
+    description: "在庫が5個以下のときは、数を強調して出す。",
   },
   merged: {
     title: RISK_TITLES.medium,
@@ -378,7 +378,7 @@ export const STORE_WORK_ITEMS = {
     kind: "feature",
     product: STORE_PRODUCT,
     repository: "acme/store-web",
-    description: "期間は、30 日、90 日、1 年から選べるようにする。",
+    description: "期間は、30日、90日、1年から選べるようにする。",
   },
   postMergeWaiting: {
     title: "商品の詳細に、サイズの表を足す",
@@ -651,7 +651,7 @@ export const GITHUB_COMMENTS = {
       kind: "issue_comment",
       id: "IC_answered_1",
       databaseId: 5002,
-      body: "送料が 0 円のときも、同じ処理を通りますか?",
+      body: "送料が0円のときも、同じ処理を通りますか?",
     },
   ],
   revised: [
@@ -665,7 +665,7 @@ export const GITHUB_COMMENTS = {
       kind: "issue_comment",
       id: "IC_revised_2",
       databaseId: 5102,
-      body: "注文番号が 6 桁を超えたときは、どうなりますか?",
+      body: "注文番号が6桁を超えたときは、どうなりますか?",
     },
     {
       kind: "issue_comment",

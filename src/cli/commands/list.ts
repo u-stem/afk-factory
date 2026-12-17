@@ -124,8 +124,8 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
       : resolveProduct(products, productText);
 
   if (done) {
-    // 状態で絞るときは、読める上限(新しい 1000 件)まで読んでから絞り、先頭の `limit` 件に切る。
-    // 先に件数で切ると、`-L 5` で、絞った後に 5 件に満たなくなる。
+    // 状態で絞るときは、読める上限(新しい1000件)まで読んでから絞り、先頭の `limit` 件に切る。
+    // 先に件数で切ると、`-L 5` で、絞った後に5件に満たなくなる。
     const page = await context.api.listFinishedWorkItems({
       limit: statuses === undefined ? limit : LIST_MAX_LIMIT,
       productId: only?.id,
@@ -230,7 +230,7 @@ export const listCommand: CommandSpec = {
     ["afkctl list", "終わっていない項目を状態ごとに出す"],
     ["afkctl list --status 失敗", "失敗した項目だけを出す"],
     ["afkctl list --status 完了", "完了した項目を新しい順に出す"],
-    ["afkctl list --done --limit 10", "最近終わった 10 件を出す"],
+    ["afkctl list --done --limit 10", "最近終わった10件を出す"],
   ],
   run,
 };

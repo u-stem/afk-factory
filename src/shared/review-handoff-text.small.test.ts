@@ -14,7 +14,7 @@ describe("reviewHandoffLine", () => {
   test("says how many findings went into which item", () => {
     expect(
       reviewHandoffLine({ outcome: "handed_off", findingCount: 3 }, ORIGIN),
-    ).toBe("指摘 3 件を #18 の修正に渡しました");
+    ).toBe("指摘3件を #18 の修正に渡しました");
   });
 
   test("gives no line for a review that was not decided", () => {
@@ -39,79 +39,73 @@ describe("reviewHandoffLine", () => {
   test.each<[ReviewHandoffView["outcome"], string]>([
     [
       "incomplete_report",
-      "指摘 2 件は最後まで終えたレビューのものではないので渡していません",
+      "指摘2件は最後まで終えたレビューのものではないので渡していません",
     ],
     [
       "setting_off",
-      "指摘 2 件は「指摘の自動修正」が切れていたので渡していません",
+      "指摘2件は「指摘の自動修正」が切れていたので渡していません",
     ],
     [
       "review_closed",
-      "指摘 2 件はレビューが完了か中止になっていたので渡していません",
+      "指摘2件はレビューが完了か中止になっていたので渡していません",
     ],
     [
       "not_factory_pull_request",
-      "指摘 2 件はファクトリーが作った PR のレビューではないので渡していません",
+      "指摘2件はファクトリーが作った PR のレビューではないので渡していません",
     ],
     [
       "origin_unverified",
-      "指摘 2 件は PR のリポジトリを GitHub の ID で確かめられなかったので渡していません",
+      "指摘2件は PR のリポジトリを GitHub の ID で確かめられなかったので渡していません",
     ],
     [
       "not_current_pull_request",
-      "指摘 2 件は #18 の今の PR のレビューではなかったので渡していません",
+      "指摘2件は #18 の今の PR のレビューではなかったので渡していません",
     ],
     [
       "untrusted_chain",
-      "指摘 2 件はコードを動かさないレビューか、ほかの人の返信を受けたレビューのものなので渡していません",
+      "指摘2件はコードを動かさないレビューか、ほかの人の返信を受けたレビューのものなので渡していません",
     ],
-    ["post_discarded", "指摘 2 件は下書きのレビューを捨てたので渡していません"],
-    ["post_held", "指摘 2 件はレビューの投稿を止めたので渡していません"],
-    ["mention_found", "指摘 2 件は通知の印が残る文を含むので渡していません"],
+    ["post_discarded", "指摘2件は下書きのレビューを捨てたので渡していません"],
+    ["post_held", "指摘2件はレビューの投稿を止めたので渡していません"],
+    ["mention_found", "指摘2件は通知の印が残る文を含むので渡していません"],
     [
       "local_path",
-      "指摘 2 件はこの Mac のパスかユーザー名を含むので渡していません",
+      "指摘2件はこの Mac のパスかユーザー名を含むので渡していません",
     ],
-    ["leak_found", "指摘 2 件は秘密の値を含むので渡していません"],
+    ["leak_found", "指摘2件は秘密の値を含むので渡していません"],
     [
       "window_expired",
-      "指摘 2 件はレビューが終わってから3日を過ぎたので渡していません",
+      "指摘2件はレビューが終わってから3日を過ぎたので渡していません",
     ],
     [
       "origin_not_in_review",
-      "指摘 2 件は #18 が完了か中止か失敗になったので渡していません",
+      "指摘2件は #18 が完了か中止か失敗になったので渡していません",
     ],
     [
       "pull_request_unreadable",
-      "指摘 2 件は PR を GitHub から読めなかったので渡していません",
+      "指摘2件は PR を GitHub から読めなかったので渡していません",
     ],
-    [
-      "pull_request_closed",
-      "指摘 2 件は PR が閉じられていたので渡していません",
-    ],
-    [
-      "label_missing",
-      "指摘 2 件は PR のラベルが外されていたので渡していません",
-    ],
+    ["pull_request_closed", "指摘2件は PR が閉じられていたので渡していません"],
+    ["label_missing", "指摘2件は PR のラベルが外されていたので渡していません"],
     [
       "label_not_yours",
-      "指摘 2 件は PR のラベルを付けたのが利用者でなかったので渡していません",
+      "指摘2件は PR のラベルを付けたのが利用者でなかったので渡していません",
     ],
     [
       "head_moved",
-      "指摘 2 件は PR の先頭がレビューした版から動いていたので渡していません",
+      "指摘2件は PR の先頭がレビューした版から動いていたので渡していません",
     ],
     [
       "head_unknown",
-      "指摘 2 件はファクトリーが最後に push したコミットの記録がなかったので渡していません",
+      "指摘2件はファクトリーが最後に push したコミットの記録がなかったので渡していません",
     ],
     [
       "minor_only",
-      "指摘 2 件は再レビューに MUST の指摘がないので、修正には渡さず確認を待っています",
+      "指摘2件は再レビューに MUST の指摘がないので、修正には渡さず確認を待っています",
     ],
     [
       "limit_reached",
-      "この PR の自動の修正は上限に達したので残りの指摘 2 件は渡していません",
+      "この PR の自動の修正は上限に達したので残りの指摘2件は渡していません",
     ],
   ])("writes the reason %s in one sentence", (outcome, expected) => {
     expect(reviewHandoffLine({ outcome, findingCount: 2 }, ORIGIN)).toBe(
@@ -138,7 +132,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "started", reviewOff: false, waiting: null },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
+      "指摘3件を #18 の修正に渡しました。修正の後にもう一度レビューを始めました",
     );
   });
 
@@ -148,7 +142,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "pending", reviewOff: false, waiting: null },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正が push されました。もう一度レビューするのを待っています",
+      "指摘3件を #18 の修正に渡しました。修正が push されました。もう一度レビューするのを待っています",
     );
   });
 
@@ -162,7 +156,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています",
+      "指摘3件を #18 の修正に渡しました。修正が push されました。ラベルを付けた人を確かめられるまでもう一度レビューするのを待っています",
     );
   });
 
@@ -176,7 +170,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正が push されました。PR の承認と自動マージを読めるまでもう一度レビューするのを待っています",
+      "指摘3件を #18 の修正に渡しました。修正が push されました。PR の承認と自動マージを読めるまでもう一度レビューするのを待っています",
     );
   });
 
@@ -190,7 +184,7 @@ describe("reviewHandoffLine after a fix", () => {
         },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+      "指摘3件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
     );
   });
 
@@ -200,7 +194,7 @@ describe("reviewHandoffLine after a fix", () => {
         fixRereview: { outcome: "pending", reviewOff: true, waiting: null },
       }),
     ).toBe(
-      "指摘 3 件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
+      "指摘3件を #18 の修正に渡しました。修正が push されましたが、「PR のレビュー」が切れているのでもう一度レビューしていません",
     );
   });
 
@@ -255,7 +249,7 @@ describe("reviewHandoffLine after a fix", () => {
       reviewHandoffLine(HANDED, ORIGIN, {
         fixRereview: { outcome, reviewOff: false, waiting: null },
       }),
-    ).toBe(`指摘 3 件を #18 の修正に渡しました。${expected}`);
+    ).toBe(`指摘3件を #18 の修正に渡しました。${expected}`);
   });
 
   test("says nothing more for a hand-off from before the feature", () => {
@@ -267,7 +261,7 @@ describe("reviewHandoffLine after a fix", () => {
           waiting: null,
         },
       }),
-    ).toBe("指摘 3 件を #18 の修正に渡しました");
+    ).toBe("指摘3件を #18 の修正に渡しました");
   });
 
   test("has a sentence for every reason that the server records, except the one that says nothing", () => {
@@ -275,7 +269,7 @@ describe("reviewHandoffLine after a fix", () => {
       (outcome) =>
         reviewHandoffLine(HANDED, ORIGIN, {
           fixRereview: { outcome, reviewOff: false, waiting: null },
-        }) === "指摘 3 件を #18 の修正に渡しました",
+        }) === "指摘3件を #18 の修正に渡しました",
     );
 
     expect(silent).toEqual(["before_fix_rereview"]);
@@ -303,7 +297,7 @@ describe("reviewHandoffLine after a fix", () => {
         afterFix: true,
       }),
     ).toBe(
-      "この PR の自動の修正は上限に達したので残りの指摘 2 件は渡していません",
+      "この PR の自動の修正は上限に達したので残りの指摘2件は渡していません",
     );
   });
 

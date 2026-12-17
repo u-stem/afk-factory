@@ -19,7 +19,7 @@ const stateSchema = z.object({
   mergeCommit: z.unknown().optional(),
 });
 
-// マージのコミットの SHA の形。コミットの識別子は 40 桁か 64 桁の16進数である。
+// マージのコミットの SHA の形。コミットの識別子は40桁か64桁の16進数である。
 const COMMIT_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 // マージ済みの PR のマージのコミットの SHA。gh は `{"oid": "<SHA>"}` で出す。

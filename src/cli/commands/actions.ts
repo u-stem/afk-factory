@@ -208,14 +208,14 @@ async function runDelete(args: ParsedArgs, context: Context): Promise<void> {
     },
     // 削除した項目は一覧に出ず、番号では指せない。戻すコマンドは、ID を書いて見せる。
     (done) =>
-      `30 日の間は戻せます: afkctl restore ${done.map((item) => item.id).join(" ")}`,
+      `30日の間は戻せます: afkctl restore ${done.map((item) => item.id).join(" ")}`,
   );
 }
 
 export const deleteCommand: CommandSpec = {
   name: "delete",
   group: "状態を変える",
-  summary: "作業項目を削除する（30 日の間は戻せる）",
+  summary: "作業項目を削除する（30日の間は戻せる）",
   positionals: [{ name: "項目", many: true, candidates: "item" }],
   options: {},
   examples: [
@@ -244,7 +244,7 @@ async function runRestore(args: ParsedArgs, context: Context): Promise<void> {
         label: id,
         error: failure(
           itemNotFoundText(ids.length > 1),
-          "削除してから 30 日が過ぎたか、もとから削除していない項目です。",
+          "削除してから30日が過ぎたか、もとから削除していない項目です。",
         ),
       };
     }

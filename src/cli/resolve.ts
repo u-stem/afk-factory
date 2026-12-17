@@ -28,7 +28,7 @@ const FULL_ID =
 export class RefFailure extends CliError {}
 
 const REF_HINT =
-  "番号（16 や #16）か、ID の先頭 4 文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
+  "番号（16 や #16）か、ID の先頭4文字以上（01a24f38 など）で書いてください。番号は afkctl list で分かります。";
 
 /** 指された項目。操作に使う欄だけを持つ。 */
 export type ResolvedItem = Safe<
@@ -86,7 +86,7 @@ export type ItemResolver = {
    * 番号か ID の先頭から、作業項目を1件に決める。
    *
    * 番号は、終わっていない項目から、なければ終わった項目から探す。ID の先頭は、両方から探し、複数に当たれば止まる。
-   * 終わった項目は、新しい 1000 件までしか読まない。完全な ID(UUID)で指すと、古い項目も、1件を直に引く。
+   * 終わった項目は、新しい1000件までしか読まない。完全な ID(UUID)で指すと、古い項目も、1件を直に引く。
    * 消した項目は、一覧に出ないので引けない(`afkctl restore` は完全な ID を受ける)。
    *
    * @param text 利用者が書いた指定。
@@ -117,14 +117,14 @@ export function createItemResolver(
         hasMore: page.hasMore,
       })));
 
-  // 見つからなかったときの失敗。終わった項目を新しい 1000 件までしか読んでいないときは、そのことを添える。
+  // 見つからなかったときの失敗。終わった項目を新しい1000件までしか読んでいないときは、そのことを添える。
   function notFound(ref: ItemRef, text: string, truncated: boolean) {
     const lines = [
       "一覧は afkctl list（終わった項目は afkctl list --done）で見られます。",
     ];
     if (truncated) {
       lines.push(
-        `見つからなかった項目は終わった項目の新しい ${FINISHED_LIMIT} 件より古いのかもしれません。完全な ID（UUID）で指してください。`,
+        `見つからなかった項目は終わった項目の新しい${FINISHED_LIMIT}件より古いのかもしれません。完全な ID（UUID）で指してください。`,
       );
     }
     return new RefFailure(
@@ -156,7 +156,7 @@ export function createItemResolver(
       if (only === undefined) throw notFound(ref, trimmed, truncated);
       if (others.length > 0) {
         throw new RefFailure(
-          `${describeRef(ref, trimmed)} に当たる作業項目が ${found.length} 件あります。`,
+          `${describeRef(ref, trimmed)} に当たる作業項目が${found.length}件あります。`,
           1,
           `番号か、もっと長い ID で指してください。\n${found.map(candidateLine).join("\n")}`,
         );
@@ -266,7 +266,7 @@ export function resolveProduct(
   if (only !== undefined && others.length === 0) return only;
   if (only !== undefined) {
     throw failure(
-      `ID ${wanted} に当たるプロダクトが ${byPrefix.length} 件あります。`,
+      `ID ${wanted} に当たるプロダクトが${byPrefix.length}件あります。`,
       `名前か、もっと長い ID で指してください。\n${byPrefix.map((product) => `  ${toOneLine(product.name)}  ${product.id}`).join("\n")}`,
     );
   }

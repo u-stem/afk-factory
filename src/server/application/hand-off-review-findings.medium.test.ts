@@ -1681,7 +1681,7 @@ describe("the label of a request of findings that is waiting", () => {
     expect(holds.labelOf(waitingId())).toBe("present");
   });
 
-  // 見張りの回の2回分(10 分)を過ぎるまで進める。
+  // 見張りの回の2回分(10分)を過ぎるまで進める。
   const TWO_ROUNDS_MS = 2 * 5 * 60 * 1000;
 
   test("stops trusting the last answer after two rounds when the pull request cannot be read", async () => {

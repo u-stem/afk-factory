@@ -6,15 +6,15 @@ const MINUTE = 60_000;
 
 describe("formatMinutes", () => {
   test.each([
-    ["zero", 0, "1 分未満"],
-    ["just under a minute", MINUTE - 1, "1 分未満"],
-    ["negative after a clock skew", -5 * MINUTE, "1 分未満"],
-    ["exactly a minute", MINUTE, "1 分"],
-    ["minutes with seconds left over", 12 * MINUTE + 59_999, "12 分"],
-    ["just under an hour", 60 * MINUTE - 1, "59 分"],
-    ["exactly an hour", 60 * MINUTE, "1 時間"],
-    ["hours and minutes", 65 * MINUTE, "1 時間 5 分"],
-    ["several hours", 150 * MINUTE, "2 時間 30 分"],
+    ["zero", 0, "1分未満"],
+    ["just under a minute", MINUTE - 1, "1分未満"],
+    ["negative after a clock skew", -5 * MINUTE, "1分未満"],
+    ["exactly a minute", MINUTE, "1分"],
+    ["minutes with seconds left over", 12 * MINUTE + 59_999, "12分"],
+    ["just under an hour", 60 * MINUTE - 1, "59分"],
+    ["exactly an hour", 60 * MINUTE, "1時間"],
+    ["hours and minutes", 65 * MINUTE, "1時間5分"],
+    ["several hours", 150 * MINUTE, "2時間30分"],
   ])("writes the duration in whole minutes (%s)", (_case, ms, expected) => {
     expect(formatMinutes(ms)).toBe(expected);
   });
@@ -41,7 +41,7 @@ describe("runTimeText", () => {
         run({ result: "running", finishedAt: null, pausedMs: MINUTE }),
         START_MS + 5 * MINUTE,
       ),
-    ).toBe("4 分");
+    ).toBe("4分");
   });
 
   test("says nothing about the pause of a running run", () => {
@@ -50,7 +50,7 @@ describe("runTimeText", () => {
         run({ result: "running", finishedAt: null, pausedMs: 3 * MINUTE }),
         START_MS + 10 * MINUTE,
       ),
-    ).toBe("7 分");
+    ).toBe("7分");
   });
 
   test("uses the active time of a paused run", () => {
@@ -59,7 +59,7 @@ describe("runTimeText", () => {
         run({ result: "paused", finishedAt: null }),
         START_MS + 120 * MINUTE,
       ),
-    ).toBe("1 分");
+    ).toBe("1分");
   });
 
   test.each<[string, "succeeded" | "failed" | "canceled"]>([
@@ -69,25 +69,23 @@ describe("runTimeText", () => {
   ])(
     "counts a finished run from the start to the end (%s)",
     (_case, result) => {
-      expect(runTimeText(run({ result }), START_MS + 600 * MINUTE)).toBe(
-        "6 分",
-      );
+      expect(runTimeText(run({ result }), START_MS + 600 * MINUTE)).toBe("6分");
     },
   );
 
   test("tells the paused time of a finished run", () => {
     expect(runTimeText(run({ pausedMs: 233_062 }), START_MS)).toBe(
-      "6 分（うち一時停止 3 分）",
+      "6分（うち一時停止3分）",
     );
   });
 
   test("leaves out a pause shorter than a minute", () => {
-    expect(runTimeText(run({ pausedMs: MINUTE - 1 }), START_MS)).toBe("6 分");
+    expect(runTimeText(run({ pausedMs: MINUTE - 1 }), START_MS)).toBe("6分");
   });
 
   test("tells a pause of exactly a minute", () => {
     expect(runTimeText(run({ pausedMs: MINUTE }), START_MS)).toBe(
-      "6 分（うち一時停止 1 分）",
+      "6分（うち一時停止1分）",
     );
   });
 
@@ -100,7 +98,7 @@ describe("runTimeText", () => {
         }),
         START_MS,
       ),
-    ).toBe("3 時間 20 分（うち一時停止 2 時間 5 分）");
+    ).toBe("3時間20分（うち一時停止2時間5分）");
   });
 });
 

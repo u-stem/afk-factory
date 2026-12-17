@@ -643,10 +643,10 @@ export function fakeNodeId(fullName: string): string {
 }
 
 /**
- * ワークフローの中身の、偽のオブジェクトの ID を作る。パスから決まる。サーバーが 40 桁の 16 進かを確かめるので、その形にする。
+ * ワークフローの中身の、偽のオブジェクトの ID を作る。パスから決まる。サーバーが40桁の16進かを確かめるので、その形にする。
  *
  * @param path リポジトリの直下からのパス。
- * @returns パスの SHA-1 の 16 進 40 桁。
+ * @returns パスの SHA-1 の 16進40桁。
  */
 export function fakeBlobId(path: string): string {
   return new Bun.CryptoHasher("sha1").update(path).digest("hex");

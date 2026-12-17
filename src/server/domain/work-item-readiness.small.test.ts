@@ -92,7 +92,7 @@ describe("READINESS_LIMITS", () => {
 
 describe("READINESS_SCRATCH_STALE_MS", () => {
   test("is far above the time that a running check can take", () => {
-    // 時間の上限と、ログインの読み出し(10 秒)を足した値の、5倍以上である。
+    // 時間の上限と、ログインの読み出し(10秒)を足した値の、5倍以上である。
     expect(READINESS_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
       (READINESS_LIMITS.timeoutMs + 10_000) * 5,
     );

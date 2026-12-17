@@ -27,7 +27,7 @@ const WAIT_STATE_TEXTS = {
 // 指摘の件数。分からなければ言わない。
 function findingsText(count: number | null): string | undefined {
   if (count === null) return undefined;
-  return count === 0 ? "指摘なし" : `指摘 ${count} 件`;
+  return count === 0 ? "指摘なし" : `指摘${count}件`;
 }
 
 /**
@@ -41,7 +41,7 @@ function findingsText(count: number | null): string | undefined {
  * 指摘の中身は、含めない(エージェントが書いた文のため)。
  *
  * @param review レビューの項目の状態と、指摘の件数と、再レビューを待っているか。
- * @returns 例: 「確認待ち・指摘 5 件」「レビュー中」「再レビュー待ち」「指摘なし」。
+ * @returns 例: 「確認待ち・指摘5件」「レビュー中」「再レビュー待ち」「指摘なし」。
  */
 export function reviewStateText(review: ReviewState): string {
   if (review.status === "running") return "レビュー中";

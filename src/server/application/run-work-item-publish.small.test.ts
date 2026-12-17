@@ -1156,7 +1156,7 @@ describe("the closing words of the commit messages", () => {
 
     await world.run();
 
-    expect(world.created[0]?.body).toContain("`#50`, ほか 10 件");
+    expect(world.created[0]?.body).toContain("`#50`, ほか10件");
   });
 
   test("are flagged by the commit when a message is too long to read", async () => {
@@ -1527,7 +1527,7 @@ describe("the added dependencies in the record", () => {
     await world.run();
 
     expect(world.created[0]?.body).toContain(
-      "#### 足した依存\n\n- `foo`: npm で公開から 2 日（範囲に合う最新の版 `1.0.3` は公開から 1 日）\n\n#### 検証",
+      "#### 足した依存\n\n- `foo`: npm で公開から2日（範囲に合う最新の版 `1.0.3` は公開から1日）\n\n#### 検証",
     );
   });
 

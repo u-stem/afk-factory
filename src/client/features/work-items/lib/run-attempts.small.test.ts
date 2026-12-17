@@ -397,11 +397,11 @@ describe("attemptFigures", () => {
   }
 
   test("counts a running attempt up to now", () => {
-    expect(attemptFigures(attempt("running"), NOW)).toEqual(["12 分", "$1.23"]);
+    expect(attemptFigures(attempt("running"), NOW)).toEqual(["12分", "$1.23"]);
   });
 
   test("gives the active time of a paused attempt", () => {
-    expect(attemptFigures(attempt("paused"), NOW)).toEqual(["8 分", "$1.23"]);
+    expect(attemptFigures(attempt("paused"), NOW)).toEqual(["8分", "$1.23"]);
   });
 
   test.each<RunResult>(["succeeded", "failed", "canceled"])(
@@ -410,7 +410,7 @@ describe("attemptFigures", () => {
       const finishedAt = "2026-12-04T01:06:00.000Z";
 
       expect(attemptFigures(attempt(result, finishedAt), NOW)).toEqual([
-        "6 分",
+        "6分",
         "$1.23",
       ]);
     },
@@ -422,7 +422,7 @@ describe("attemptFigures", () => {
     };
 
     expect(attemptFigures(finished, NOW)).toEqual([
-      "6 分（うち一時停止 3 分）",
+      "6分（うち一時停止3分）",
       "$1.23",
     ]);
   });
@@ -817,7 +817,7 @@ describe("attemptThreadResolveLines", () => {
       attemptThreadResolveLines(
         resolved([{ state: "resolved", reason: null, retry: true, count: 2 }]),
       ),
-    ).toEqual(["前の指摘のスレッドを 2 件解決しました。"]);
+    ).toEqual(["前の指摘のスレッドを2件解決しました。"]);
   });
 
   test("tells the threads that could not be resolved after the ones that were", () => {
@@ -829,8 +829,8 @@ describe("attemptThreadResolveLines", () => {
         ]),
       ),
     ).toEqual([
-      "前の指摘のスレッドを 1 件解決しました。",
-      "前の指摘のスレッド 1 件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
+      "前の指摘のスレッドを1件解決しました。",
+      "前の指摘のスレッド1件は GitHub が解決を受け付けませんでした。間を空けて試し直します。",
     ]);
   });
 
@@ -866,7 +866,7 @@ describe("attemptRereviewLimitNote", () => {
 
   test("tells that the limit of the automatic re-reviews was reached", () => {
     expect(attemptRereviewLimitNote(atLimit(0), true)).toBe(
-      "自動の再レビューは上限の 3 回に達しました。ラベルを付け直すとまた自動で始まります。",
+      "自動の再レビューは上限の3回に達しました。ラベルを付け直すとまた自動で始まります。",
     );
   });
 

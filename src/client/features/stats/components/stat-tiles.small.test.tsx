@@ -29,7 +29,7 @@ const WITH_LINE: StatTile = {
   id: "costUsdPerMerge",
   label: "マージ1件あたりの費用",
   value: [{ text: "$2.31", kind: "amount" }],
-  detail: "マージ 10 件",
+  detail: "マージ10件",
   sparkline: {
     form: "line",
     paths: ["M 25 50 L 75 0"],

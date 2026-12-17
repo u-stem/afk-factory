@@ -55,7 +55,7 @@ export type AxisScale = {
 const MIN_USD_TOP = 0.4;
 
 // 時間の単位。単位は、最大の値で選ぶ。上端の候補(1、2、4、5 の 10 のべき)が、次の単位の 1 に届く境で替える。
-// 50 分を超えれば上端が 100 分になるので時間にし、20 時間を超えれば上端が 40 時間になるので日にする。
+// 50分を超えれば上端が100分になるので時間にし、20時間を超えれば上端が40時間になるので日にする。
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -214,7 +214,7 @@ type LineDef = {
   readonly value: (metrics: BucketMetrics) => number | null;
   /** 値の名前。吹き出しと、画面に出ない表の列に書く。 */
   readonly name: string;
-  /** 値の裏づけの数(「マージ 3 件」)。なければ undefined。 */
+  /** 値の裏づけの数(「マージ3件」)。なければ undefined。 */
   readonly count:
     | {
         readonly name: string;
@@ -543,7 +543,7 @@ function lineModel(
           ? undefined
           : {
               name: def.count.name,
-              value: `${def.count.of(bucket.metrics)} ${def.count.suffix}`,
+              value: `${def.count.of(bucket.metrics)}${def.count.suffix}`,
             };
       return count === undefined
         ? bucketOf(bucket, now, [{ name: def.name, value: text }], [text])

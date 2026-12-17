@@ -130,7 +130,7 @@ function exitWithChild(target: typeof child): void {
   });
 }
 
-// 起こし直しは 1 度に 1 つだけ走らせる。
+// 起こし直しは1度に1つだけ走らせる。
 // 走っている間に変更が来たら、終わってからもう一度だけ調べる。
 let checking = false;
 let shuttingDown = false;

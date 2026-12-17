@@ -24,8 +24,8 @@ const STEP_DAYS: Readonly<Record<SeriesStep, number>> = { day: 1, week: 7 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
-// 西暦 1 年 3 月 1 日から数えた日の通し番号にする(proleptic Gregorian)。
-// `Date` を使えない層なので、暦の計算を自分で持つ。月を 3 月始まりにして、閏日を年の終わりに置く。
+// 西暦1年3月1日から数えた日の通し番号にする(proleptic Gregorian)。
+// `Date` を使えない層なので、暦の計算を自分で持つ。月を3月始まりにして、閏日を年の終わりに置く。
 function toDayNumber(text: string): number {
   const year = Number(text.slice(0, 4));
   const month = Number(text.slice(5, 7));

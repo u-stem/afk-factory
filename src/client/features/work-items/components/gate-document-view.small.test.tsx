@@ -71,7 +71,7 @@ function collect(
 describe("GateDocumentRow of a design", () => {
   test("says the number of the files and of the points that are not decided", () => {
     expect(textOf(html(DESIGN))).toContain(
-      "設計: ファイル 2 件、決まっていない点 1 件",
+      "設計: ファイル2件、決まっていない点1件",
     );
   });
 
@@ -79,7 +79,7 @@ describe("GateDocumentRow of a design", () => {
     expect(
       textOf(html(DESIGN, { approvedText: "12月15日 0:20 に承認" })),
     ).toContain(
-      "設計: ファイル 2 件、決まっていない点 1 件 · 12月15日 0:20 に承認",
+      "設計: ファイル2件、決まっていない点1件 · 12月15日 0:20 に承認",
     );
   });
 
@@ -235,7 +235,7 @@ function requirementsHtml(
 describe("GateDocumentRow of requirements", () => {
   test("says the number of the criteria and of the points that are not decided", () => {
     expect(textOf(requirementsHtml(REQUIREMENTS))).toContain(
-      "要件: 受け入れ条件 2 件、決まっていない点 1 件",
+      "要件: 受け入れ条件2件、決まっていない点1件",
     );
   });
 
@@ -247,7 +247,7 @@ describe("GateDocumentRow of requirements", () => {
         }),
       ),
     ).toContain(
-      "要件: 受け入れ条件 2 件、決まっていない点 1 件 · 12月15日 0:20 に承認",
+      "要件: 受け入れ条件2件、決まっていない点1件 · 12月15日 0:20 に承認",
     );
   });
 

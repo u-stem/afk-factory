@@ -29,5 +29,5 @@ export function configIssueText(issue: ConfigIssue): readonly TextPart[] {
  * @returns 「ほか N か所」。並べなかった場所がなければ undefined で、行を足さない。
  */
 export function omittedConfigIssuesText(omitted: number): string | undefined {
-  return omitted > 0 ? `ほか ${omitted} か所` : undefined;
+  return omitted > 0 ? `ほか${omitted}か所` : undefined;
 }

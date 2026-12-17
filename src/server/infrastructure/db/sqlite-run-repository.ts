@@ -486,7 +486,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
 
     listPullRequestCreations(repository, prNumber) {
       // PR の番号の索引(`runs_pr_number_idx`)で絞る。リポジトリは、行ごとに表記で絞り、実行が持つ GitHub の ID(`repository_id`)は、返して、呼ぶ側が照らす。
-      // 開いているレビューの項目の詳細は、見ている間 5 秒ごとに読み直すので、その回ごとに、この問い合わせが流れる。
+      // 開いているレビューの項目の詳細は、見ている間5秒ごとに読み直すので、その回ごとに、この問い合わせが流れる。
       return db
         .select({
           runId: runs.id,
@@ -622,7 +622,7 @@ export function createSqliteRunRepository(db: AppDatabase): RunRepository {
     },
 
     update(id, changes) {
-      // drizzle は、書く列が 1 つもない更新を例外にする。行があるかだけを答える。
+      // drizzle は、書く列が1つもない更新を例外にする。行があるかだけを答える。
       if (Object.values(changes).every((value) => value === undefined)) {
         return (
           db.select({ id: runs.id }).from(runs).where(eq(runs.id, id)).get() !==

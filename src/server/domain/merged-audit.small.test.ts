@@ -373,9 +373,9 @@ describe("mergedAuditText", () => {
         "- PR: https://github.com/acme/blog/pull/7",
         `- マージのコミット: ${"a".repeat(40)}`,
         "- 危険度: 記録なし",
-        "- レビューの指摘: 3 件（元の項目の修正に渡した回数: 1 回）",
-        "- 人が足したコミット: 2 個",
-        "- 修正依頼: 1 件",
+        "- レビューの指摘: 3件（元の項目の修正に渡した回数: 1回）",
+        "- 人が足したコミット: 2個",
+        "- 修正依頼: 1件",
         "- マージの後の CI: 成功（マージのコミットに付いたチェックの総合の結果です。チェックの名前は記録していないので、どのジョブを含むかは分かりません）",
       ].join("\n"),
     );
@@ -412,7 +412,7 @@ describe("mergedAuditText", () => {
   test.each([
     ["passed", "成功（マージのコミットに付いたチェックの総合の結果です。"],
     ["failed", "失敗（マージのコミットに付いたチェックの総合の結果です。"],
-    ["none", "CI なし（マージを取り込んでから 10 分が過ぎても、"],
+    ["none", "CI なし（マージを取り込んでから10分が過ぎても、"],
     [null, "まだ決まっていない\n"],
   ] as const)("writes the CI after the merge (%s)", (ci, word) => {
     expect(text({ evidence: { postMergeCi: ci } }).description).toContain(
@@ -520,7 +520,7 @@ describe("mergedAuditText", () => {
 
   test("tells the limits of the findings and asks to keep the heaviest ones", () => {
     expect(text().description).toContain(
-      "調査内容は、8 件まで、全部で 20000 文字までです。超えた分は、後ろから切られます。\n指摘が多いときは、重いものから 8 件に絞ってください。",
+      "調査内容は、8件まで、全部で20000文字までです。超えた分は、後ろから切られます。\n指摘が多いときは、重いものから8件に絞ってください。",
     );
   });
 
@@ -571,7 +571,7 @@ describe("mergedAuditText", () => {
     expect(
       text({ evidence: { originalDescription: "x".repeat(5000) } }).description,
     ).toContain(
-      "### 元の作業項目の説明\n\n元の項目の説明は長いので、先頭の 2500 文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
+      "### 元の作業項目の説明\n\n元の項目の説明は長いので、先頭の2500文字だけを載せています。\n\n```\n<audit-original-description-nonce2>\n" +
         "x".repeat(2500) +
         "\n</audit-original-description-nonce2>\n```",
     );
@@ -650,7 +650,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("fences the findings", () => {
     expect(text({ reviewFindings: [reviewFinding()] }).description).toContain(
-      "```\n<audit-review-findings-nonce3>\n[1] must src/a.ts:12（レビュー 1 回目）\n",
+      "```\n<audit-review-findings-nonce3>\n[1] must src/a.ts:12（レビュー1回目）\n",
     );
   });
 
@@ -713,7 +713,7 @@ describe("mergedAuditText: the review findings", () => {
           }),
         ),
       }).description,
-    ).toContain("ほか 10 件は、大きさの上限のために省いています。");
+    ).toContain("ほか10件は、大きさの上限のために省いています。");
   });
 
   test("says nothing about left-out findings when all are shown", () => {
@@ -742,7 +742,7 @@ describe("mergedAuditText: the review findings", () => {
 
   test("says how many reports could not be read", () => {
     expect(text({ unreadableReviewReportCount: 2 }).description).toContain(
-      "読み戻せなかったレビューの報告が 2 件あります。その指摘は載せていません。",
+      "読み戻せなかったレビューの報告が2件あります。その指摘は載せていません。",
     );
   });
 
@@ -752,7 +752,7 @@ describe("mergedAuditText: the review findings", () => {
         reviewFindings: [reviewFinding()],
         unreadableReviewReportCount: 1,
       }).description,
-    ).toContain("読み戻せなかったレビューの報告が 1 件あります。");
+    ).toContain("読み戻せなかったレビューの報告が1件あります。");
   });
 
   // 最悪の入力: 元の題と説明、指摘の見出し、パス、本文、返信の全部を、同じ字で埋める。検査と同じ数え方(書記素)で、上限に収まる。
@@ -1005,7 +1005,7 @@ describe("mergedAuditText: the proposals that exist", () => {
     );
 
     expect(text(many).description).toContain(
-      "ほか 20 件は、上限のために省いています。",
+      "ほか20件は、上限のために省いています。",
     );
   });
 
@@ -1216,7 +1216,7 @@ describe("mergedAuditText: the proposals that exist", () => {
       const lines = proposalsSection(LIST, counter(), FULL_LENGTH - 70);
 
       expect(lines.join("\n")).toContain(
-        `ほか ${5 - listed(lines)} 件は、上限のために省いています。`,
+        `ほか${5 - listed(lines)}件は、上限のために省いています。`,
       );
     });
 
@@ -1227,7 +1227,7 @@ describe("mergedAuditText: the proposals that exist", () => {
       const lines = proposalsSection(many, counter(), 700);
 
       expect(lines.join("\n")).toContain(
-        `ほか ${20 - listed(lines)} 件は、上限のために省いています。`,
+        `ほか${20 - listed(lines)}件は、上限のために省いています。`,
       );
     });
 

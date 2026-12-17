@@ -14,7 +14,7 @@ export const ISSUE_COMMENT_READ_LIMIT = 100;
 export type ObservedIssueChanges = {
   /** 本文を最後に編集した時刻。編集した人は問わない。編集がなければ null。 */
   readonly bodyEditedAt: Date | null;
-  /** ファクトリー以外のコメントの作成時刻。読んだ新しい 100 件の中だけである。 */
+  /** ファクトリー以外のコメントの作成時刻。読んだ新しい100件の中だけである。 */
   readonly commentTimes: readonly Date[];
 };
 

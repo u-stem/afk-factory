@@ -813,7 +813,7 @@ describe("composeReviewBody", () => {
 
   test("tells the number of the findings that are inline", () => {
     expect(composeReviewBody(bodyInput({ inlineCount: 3 }))).toContain(
-      "行への指摘が 3 件あります。",
+      "行への指摘が3件あります。",
     );
   });
 
@@ -987,7 +987,7 @@ describe("composeReviewBody", () => {
       }),
     );
 
-    expect(body).toContain("長いため 2 件の指摘を省きました。");
+    expect(body).toContain("長いため2件の指摘を省きました。");
   });
 
   test("keeps the findings that fit and drops only the rest", () => {
@@ -1014,7 +1014,7 @@ describe("composeReviewBody", () => {
     );
 
     expect(body).toContain("short one");
-    expect(body).toContain("長いため 1 件の指摘を省きました。");
+    expect(body).toContain("長いため1件の指摘を省きました。");
   });
 });
 

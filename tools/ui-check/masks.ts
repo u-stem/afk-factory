@@ -17,7 +17,7 @@ const rectSchema = z.object({
 /** 画像の画素の座標での矩形。 */
 export type Rect = z.infer<typeof rectSchema>;
 
-/** 1 枚の画像の矩形の並び。 */
+/** 1枚の画像の矩形の並び。 */
 export const rectsSchema = z.array(rectSchema);
 
 const clockSchema = z.object({
@@ -27,11 +27,11 @@ const clockSchema = z.object({
   rects: rectsSchema,
 });
 
-/** 画像に見える、時刻の形の 1 つ。 */
+/** 画像に見える、時刻の形の1つ。 */
 export type Clock = z.infer<typeof clockSchema>;
 
 /**
- * 1 枚の画像の、撮るたびに変わる表示。
+ * 1枚の画像の、撮るたびに変わる表示。
  *
  * `rects` は、時刻の形ではない表示(`time` 要素、回り続ける動き)の矩形。
  * `clocks` は、時刻の形の矩形と書き方で、文書の順に並ぶ。ない(undefined)のは、書き方を記録する前の実行で、書き方は「分からない」ものとして扱う。
@@ -61,7 +61,7 @@ export type Masks = z.infer<typeof masksSchema>;
 /**
  * 画素を比べるときに除く矩形を、すべて集める。
  *
- * @param set 1 枚の画像の、撮るたびに変わる表示。
+ * @param set 1枚の画像の、撮るたびに変わる表示。
  * @returns 時刻の形以外の矩形と、時刻の形の矩形。
  */
 export function allRects(set: MaskSet): Rect[] {
@@ -71,7 +71,7 @@ export function allRects(set: MaskSet): Rect[] {
 /**
  * 時刻の形の書き方を、文書の順に並べる。
  *
- * @param set 1 枚の画像の、撮るたびに変わる表示。
+ * @param set 1枚の画像の、撮るたびに変わる表示。
  * @returns 書き方の並び。記録がなければ undefined。
  */
 export function shapesOf(set: MaskSet): string[] | undefined {
@@ -95,9 +95,10 @@ export const CLOCK_PATTERN_SOURCE = [
   String.raw`https?://[\w.-]+:\d+`,
   String.raw`(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d{1,2}:\d{2})?`,
   String.raw`\d{1,2}:\d{2}`,
-  "1 分未満",
-  String.raw`\d+ 時間(?: \d+ 分)?`,
-  String.raw`\d+ 分`,
+  "1分未満",
+  // 「5時間の枠」は利用の枠の名前で、経った時間ではないので除く。
+  String.raw`\d+時間(?!の枠)(?:\d+分)?`,
+  String.raw`\d+分`,
 ].join("|");
 
 /**
@@ -119,8 +120,8 @@ export type ClockSpan = {
   readonly endNode: number;
   readonly endOffset: number;
   /**
-   * 時刻の形の書き方。数字の並びを `0` 1 つにした文字列(`2026年12月7日 9:25` なら `0年0月0日 0:0`)で、時刻や日付が変わっても変わらない。
-   * 経った時間(`1 分未満`、`5 分`、`1 時間 5 分`)は `<duration>` にする。撮る間に経つので、形が変わるため。
+   * 時刻の形の書き方。数字の並びを `0` 1つにした文字列(`2026年12月7日 9:25` なら `0年0月0日 0:0`)で、時刻や日付が変わっても変わらない。
+   * 経った時間(`1分未満`、`5分`、`1時間5分`)は `<duration>` にする。撮る間に経つので、形が変わるため。
    * これから来る時刻と期限(`RELATIVE_CONTEXT`)は `<relative>` にする。
    */
   readonly shape: string;
@@ -129,7 +130,7 @@ export type ClockSpan = {
 /**
  * 文字のノードをつないだ文字列から、時刻の形を探し、ノードの中の位置で返す。
  *
- * つないでから探すのは、`Phrases` などが 1 つの文を別の要素に分けても見つけるため。
+ * つないでから探すのは、`Phrases` などが1つの文を別の要素に分けても見つけるため。
  * ページの中でも動かすので(`COLLECT_MASKS`)、外の名前を参照しない。
  *
  * @param texts ページの文字のノードの中身。文書の順に並べる。
@@ -175,7 +176,7 @@ export function clockSpans(
         joined.slice(Math.max(0, match.index - 16), match.index),
       ) || afterRelative.test(joined.slice(endIndex, endIndex + 16));
     const digitless = match[0].replace(/\d+/g, "0");
-    const isDuration = /^(?:0 分未満|0 分|0 時間(?: 0 分)?)$/u.test(digitless);
+    const isDuration = /^(?:0分未満|0分|0時間(?:0分)?)$/u.test(digitless);
     let shape = digitless;
     if (isRelative) shape = "<relative>";
     else if (isDuration) shape = "<duration>";
@@ -206,7 +207,7 @@ const PADDING = 2;
  * `time` 要素、全文を `title` に持つコミットの短い名前(`code`)、回り続ける動き(読み込みの印など)の要素の矩形を `rects` に、文字から見つけた時刻の形の矩形と書き方を `clocks` に集める。
  * 回り続ける動きは、撮るたびに違う瞬間が写るため。動きは止めず、終わる動きは対象にしない。
  * 見えていない(矩形のない)時刻の形は、画像に写らないので、`clocks` に入れない。
- * これから来る時刻と期限は、幅が撮る時刻で変わり、同じ行の後ろの文字が動くので、同じブロックの最後の文字までを 1 つの形にする。
+ * これから来る時刻と期限は、幅が撮る時刻で変わり、同じ行の後ろの文字が動くので、同じブロックの最後の文字までを1つの形にする。
  * ブロックは、`inline` 系と `contents` の要素をさかのぼった先の、最初の要素。
  */
 function collectRects(
@@ -236,7 +237,7 @@ function collectRects(
     for (const box of Array.from(element.getClientRects())) add(box, rects);
   }
   // レビューした版(コミットの短い名前)は、見本の PR のコミットごとに、撮るたびに変わる。
-  // 全文(40 桁)を `title` に持つ `code` 要素だけを、時刻と同じく除く。
+  // 全文(40桁)を `title` に持つ `code` 要素だけを、時刻と同じく除く。
   for (const element of Array.from(document.querySelectorAll("code[title]"))) {
     if (!/^[0-9a-f]{40}$/.test(element.getAttribute("title") ?? "")) continue;
     for (const box of Array.from(element.getClientRects())) add(box, rects);

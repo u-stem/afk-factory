@@ -18,7 +18,7 @@ function isPartType(type: string): type is PartType {
   return PART_TYPES.some((known) => known === type);
 }
 
-// 書く時間帯での、年、月、日、時、分。月、日、時は 0 を詰めず、分は 2 桁にする(`Intl` が整える)。
+// 書く時間帯での、年、月、日、時、分。月、日、時は 0 を詰めず、分は2桁にする(`Intl` が整える)。
 function partsOf(date: Date, timeZone: string | undefined): Parts {
   let format = formats.get(timeZone);
   if (format === undefined) {

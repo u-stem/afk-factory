@@ -322,7 +322,7 @@ export function RepositoryPicker({
           </CommandList>
           {/* 最初に読めなかったときも「再読み込み」を置く。一覧を閉じて開き直さずに、やり直せるようにするため。理由の文は一覧の中に出す。 */}
           {state.kind !== "loading" && (
-            // 「再読み込み」は右の端に置く。前の文の長さが替わっても(「5 分前に読みました」から「今読みました」)、押したボタンが動かないため。
+            // 「再読み込み」は右の端に置く。前の文の長さが替わっても(「5分前に読みました」から「今読みました」)、押したボタンが動かないため。
             <div className="flex items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
               {state.kind === "loaded" && (
                 <span className="min-w-0">

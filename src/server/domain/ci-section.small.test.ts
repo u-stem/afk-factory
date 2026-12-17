@@ -53,7 +53,7 @@ describe("ciSection", () => {
       { kind: "repository_secret", name: "SENTRY_DSN" },
     ]);
 
-    expect(lines(section)).toContain("- リポジトリの secrets: 3 件");
+    expect(lines(section)).toContain("- リポジトリの secrets: 3件");
   });
 
   test("counts the organization secrets", () => {
@@ -61,7 +61,7 @@ describe("ciSection", () => {
       { kind: "organization_secret", name: "ORG_TOKEN" },
     ]);
 
-    expect(lines(section)).toContain("- 組織の secrets: 1 件");
+    expect(lines(section)).toContain("- 組織の secrets: 1件");
   });
 
   test("counts the environment secrets and the environments", () => {
@@ -73,7 +73,7 @@ describe("ciSection", () => {
     ]);
 
     expect(lines(section)).toContain(
-      "- Environment の secrets: 4 件（3 個の Environment）",
+      "- Environment の secrets: 4件（3個の Environment）",
     );
   });
 
@@ -208,8 +208,8 @@ describe("ciSection", () => {
     ]);
 
     expect(lines(section).filter((line) => line.startsWith("- "))).toEqual([
-      "- リポジトリの secrets: 1 件",
-      "- 組織の secrets: 1 件",
+      "- リポジトリの secrets: 1件",
+      "- 組織の secrets: 1件",
       "- `GITHUB_TOKEN` の既定の権限が書き込みです",
       "- ワークフローが PR の承認をできます",
     ]);
@@ -320,7 +320,7 @@ describe("ciSection", () => {
       [
         "#### CI",
         FOUND_INTRO,
-        "- リポジトリの secrets: 1 件",
+        "- リポジトリの secrets: 1件",
         UNREADABLE_INTRO,
         "- ブランチの ruleset",
         POLICY_NOTICE,

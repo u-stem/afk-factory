@@ -345,19 +345,19 @@ describe("TrendChartView of a line", () => {
 
   test("gives the cost and the merges in the table that is not drawn", () => {
     expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
-      '<th scope="row">12月11日</th><td>$1.00</td><td>2 件</td>',
+      '<th scope="row">12月11日</th><td>$1.00</td><td>2件</td>',
     );
   });
 
   test("gives a dash in the table for a bucket without a cost", () => {
     expect(render(COSTS, undefined, "costUsdPerMerge")).toContain(
-      '<th scope="row">12月12日</th><td>—</td><td>0 件</td>',
+      '<th scope="row">12月12日</th><td>—</td><td>0件</td>',
     );
   });
 
   test("says the cost of the selected bucket in the line for assistive technology", () => {
     expect(render(COSTS, 0, "costUsdPerMerge")).toContain(
-      '<p aria-live="polite" class="sr-only">12月11日、マージ1件あたりの費用 $1.00、マージ 2 件</p>',
+      '<p aria-live="polite" class="sr-only">12月11日、マージ1件あたりの費用 $1.00、マージ 2件</p>',
     );
   });
 
