@@ -56,4 +56,4 @@ export function doneListEnd(hasMore: boolean, limit: number): DoneListEnd {
 }
 
 /** 上限まで読んだときに、一覧の下に出す文。 */
-export const DONE_CAPPED_TEXT = `表示できるのは新しい ${DONE_LIMIT_MAX} 件までです。`;
+export const DONE_CAPPED_TEXT = `表示できるのは新しい${DONE_LIMIT_MAX}件までです。`;

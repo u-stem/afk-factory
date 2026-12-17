@@ -35,7 +35,7 @@ export const ATTENTION_CONDITIONS = {
     "PR の確認待ちと入力待ちと、要件と設計の確認待ちが上限に達して着手を控えているとき",
   decision_needed: "ワークフローの変更か設計の確認で、人の承認を待っているとき",
   input_needed: "作業が行き詰まって入力待ちになったとき",
-  repeated_failure: "直近 2 回の実行が同じ理由で失敗したか止まったとき",
+  repeated_failure: "直近2回の実行が同じ理由で失敗したか止まったとき",
   change_request_failed: "修正依頼に対応できなかったとき",
   change_request_answered: "修正依頼にコミットを足さずに答えたとき",
   change_request_declined: "修正依頼の、直さないと決めたものがあるとき",
@@ -59,10 +59,10 @@ export type AttentionText = {
 
 const INPUT_NEEDED_TITLE = "作業が止まり入力を待っています";
 
-const REPEATED_FAILURE_TITLE = "直近 2 回の実行が同じ理由で失敗しました";
+const REPEATED_FAILURE_TITLE = "直近2回の実行が同じ理由で失敗しました";
 
 // 比べた2回が、どちらも入力待ちで止まった実行のときの題。止まりを、失敗とは呼ばない(`isStopRun`)。
-const REPEATED_STOP_TITLE = "直近 2 回の実行が同じ理由で止まりました";
+const REPEATED_STOP_TITLE = "直近2回の実行が同じ理由で止まりました";
 
 const CHANGE_REQUEST_FAILED_TITLE = "修正依頼に対応できませんでした";
 

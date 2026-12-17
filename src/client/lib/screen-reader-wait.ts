@@ -2,7 +2,7 @@ import { shouldFocusAfterWait } from "@/client/lib/arrival-focus";
 import { isFocusLost } from "@/client/lib/main-content";
 
 // 移す先が読み上げに戻るのを待つ、いちばん長い時間(ミリ秒)。
-// 閉じる動きのうち最も長い、スマホの幅の引き出し(0.3 秒)に、余裕を足した。
+// 閉じる動きのうち最も長い、スマホの幅の引き出し(0.3秒)に、余裕を足した。
 // これを過ぎても戻らなければ、何かが開いたままなので、移さずにやめる。後から不意にフォーカスを引き戻さないため。
 const SHOWN_WAIT_LIMIT_MS = 1000;
 

@@ -36,7 +36,7 @@ export const INPUT_REQUEST_TEXTS = {
  * - `text`: 値の文。`code` か `flags` だけで足りるときは空
  * - `code`: コードの字体で出す値(検証の名前)
  * - `paths`: コードの字体で並べるパス。リポジトリが書いた文なので、信頼しない
- * - `more`: パスの上限で省いた分(`ほか 2 件`)
+ * - `more`: パスの上限で省いた分(`ほか2件`)
  * - `flags`: 人の確認が要る変更。理由ごとに、当たったパスを持つ
  */
 export type InputFactRow = {
@@ -61,7 +61,7 @@ function withPaths(
   return {
     ...row,
     paths: list.paths,
-    ...(list.omitted === 0 ? {} : { more: `ほか ${list.omitted} 件` }),
+    ...(list.omitted === 0 ? {} : { more: `ほか${list.omitted}件` }),
   };
 }
 
@@ -72,7 +72,7 @@ function changesRow(facts: InputFacts): InputFactRow {
   return withPaths(
     {
       label,
-      text: `${changes.files} 件（+${changes.additions} −${changes.deletions}）`,
+      text: `${changes.files}件（+${changes.additions} −${changes.deletions}）`,
     },
     changes,
   );
@@ -87,7 +87,7 @@ function uncommittedRows(facts: InputFacts): readonly InputFactRow[] {
   if (count === 0) return [];
   return [
     withPaths(
-      { label, text: `${count} 件あります。上の数には含みません。` },
+      { label, text: `${count}件あります。上の数には含みません。` },
       uncommitted,
     ),
   ];
@@ -127,8 +127,8 @@ function hasNothingToCheck(facts: InputFacts): boolean {
  * 画面のカードは、`informativeOnly` で、同じ画面の知らせの帯と回の行がすでに言う行を省く。
  * 費用は、カードのすぐ下の回の行が同じ値を出す。
  * 動いていた時間は、回の行が出す時間(始めてから終わるまで)と別の数なので、時間の上限で止まったときだけ出す。上限が数えるのは、この時間である。
- * 直した回数は、直していれば出し、0 回なら出さない。
- * 変えたファイルは、何もコミットしなかった止まりで、変えたファイルが 0 件のときに出さない。帯が同じことを言う。
+ * 直した回数は、直していれば出し、0回なら出さない。
+ * 変えたファイルは、何もコミットしなかった止まりで、変えたファイルが0件のときに出さない。帯が同じことを言う。
  * 人の確認が要る変更は、変えたファイルも、コミットしていない変更も、印もないときに出さない。「なし」は、確かめる対象がないので、何も言わない。
  * 読めなかった欄が混じるときは、ないと言い切れないので、省かない。
  *
@@ -156,7 +156,7 @@ export function inputFactRows(
       : [{ label: "通らなかった検証", text: "", code: facts.failedCheck }];
   const fixCount: InputFactRow = {
     label: "直した回数",
-    text: `${facts.fixCount} 回（上限 ${facts.fixLimit} 回）`,
+    text: `${facts.fixCount}回（上限${facts.fixLimit}回）`,
   };
   const activeTime: InputFactRow = {
     label: "動いていた時間",

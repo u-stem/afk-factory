@@ -42,7 +42,7 @@ const TOAST_CLASS =
 const BUTTON_FOCUS_RING =
   "focus-visible:ring-[3px]! focus-visible:ring-ring/50";
 
-// 「元に戻す」を持つトーストの出ている時間。sonner の既定(4 秒)より長くする。
+// 「元に戻す」を持つトーストの出ている時間。sonner の既定(4秒)より長くする。
 // 確認を出さない削除では、戻す機会がこのトーストだけになるため。
 const UNDO_TOAST_DURATION_MS = 10_000;
 

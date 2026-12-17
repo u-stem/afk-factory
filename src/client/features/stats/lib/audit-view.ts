@@ -213,7 +213,7 @@ export function dismissedText(number: number): string {
  * @param count 見送った案の数。
  */
 export function dismissedHeading(count: number): string {
-  return `見送った案 ${count} 件`;
+  return `見送った案${count}件`;
 }
 
 /**

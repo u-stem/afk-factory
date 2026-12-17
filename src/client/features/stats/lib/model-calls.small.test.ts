@@ -50,7 +50,7 @@ describe("modelCallsView with records", () => {
 
     expect(table.rows.at(-1)).toEqual({
       id: "others",
-      label: "そのほか 12 件",
+      label: "そのほか12件",
       unrecorded: true,
       bar: shareBar(0.5, 18.4 + 6.25 + 0.5),
       cells: [
@@ -213,7 +213,7 @@ describe("modelCallsView without a row", () => {
   test("says no records arrived for the launches", () => {
     expect(view({ launches: 4, launchesWithRecords: 0, models: [] })).toEqual({
       kind: "empty",
-      text: "この期間の起動 4 件に、記録は届いていません。",
+      text: "この期間の起動4件に、記録は届いていません。",
     });
   });
 });

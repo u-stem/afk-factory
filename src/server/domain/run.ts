@@ -311,7 +311,7 @@ export const AGENT_BRANCH_PREFIXES: readonly string[] = [
  *
  * @param kind 作業項目の種別。
  * @param number 作業項目の通し番号。
- * @param attempt 何回目の実行か。1 から数え、1 回目には接尾辞を付けない。
+ * @param attempt 何回目の実行か。1 から数え、1回目には接尾辞を付けない。
  */
 export function branchName(
   kind: WorkItemKind,

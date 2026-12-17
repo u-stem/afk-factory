@@ -11,7 +11,7 @@ export type CommitPlace =
   | { readonly kind: "header" }
   | { readonly kind: "message"; readonly line: number };
 
-// SHA-1 は 40 桁、SHA-256 は 64 桁の 16 進数。
+// SHA-1 は40桁、SHA-256 は64桁の16進数。
 const SHA_LINE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /**

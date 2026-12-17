@@ -145,8 +145,8 @@ function failedSentence(post: ReviewPostRecord): string {
   return post.reason === "rate_limited"
     ? "GitHub の回数の上限に当たり書けませんでした。間を空けて試し直します。"
     : post.final
-      ? `GitHub が断ったため書けませんでした。${post.attempts} 回試して終えました。`
-      : `GitHub が断ったため書けませんでした。${post.attempts} 回試しました。数回まで間を空けて試し直します。`;
+      ? `GitHub が断ったため書けませんでした。${post.attempts}回試して終えました。`
+      : `GitHub が断ったため書けませんでした。${post.attempts}回試しました。数回まで間を空けて試し直します。`;
 }
 
 /**
@@ -354,7 +354,7 @@ export function reviewReadsText(view: ReviewPostView): string | null {
     case "confined":
       return view.readCount === 0
         ? "作業のフォルダの外は読んでいません。ファイルは読まずに差分などだけで書きました。"
-        : `作業のフォルダの中だけです。読み出しは ${view.readCount} 回でした。`;
+        : `作業のフォルダの中だけです。読み出しは${view.readCount}回でした。`;
   }
 }
 
@@ -415,14 +415,14 @@ function retryText(retry: boolean): string {
  */
 export function threadResolveLines(view: ReviewPostView): readonly string[] {
   return view.threadResolves.map(({ state, reason, retry, count }) => {
-    const threads = `前の指摘のスレッド ${count} 件`;
+    const threads = `前の指摘のスレッド${count}件`;
     switch (state) {
       case "resolved":
         if (reason === "already_resolved")
           return `${threads}は解決済みでした。`;
         return reason === "thread_gone"
           ? `${threads}は消えていました。`
-          : `前の指摘のスレッドを ${count} 件解決しました。`;
+          : `前の指摘のスレッドを${count}件解決しました。`;
       case "skipped":
         return `${threads}は解決していません${reason === "pull_request_unreadable" ? "（GitHub から PR を読めなかったため）" : ""}。`;
       case "failed":
@@ -443,7 +443,7 @@ export function threadResolveLines(view: ReviewPostView): readonly string[] {
 
 // 自動の再レビューが上限に達したときの文。
 function rereviewLimitSentence(limit: number): string {
-  return `自動の再レビューは上限の ${limit} 回に達しました。ラベルを付け直すとまた自動で始まります。`;
+  return `自動の再レビューは上限の${limit}回に達しました。ラベルを付け直すとまた自動で始まります。`;
 }
 
 // 返信が再レビューを始める決まりの文。行のコメントがあるときだけ、回数を言う。
@@ -452,7 +452,7 @@ function replyRule(view: ReviewPostView): readonly string[] {
   if (view.lineComments > 0) {
     return [
       view.rereviewsLeft > 0
-        ? `自動の再レビューはあと ${view.rereviewsLeft} 回までです。`
+        ? `自動の再レビューはあと${view.rereviewsLeft}回までです。`
         : rereviewLimitSentence(view.rereviewLimit),
       "再レビューが始まるのはファクトリーの行のコメントへの返信だけです。",
     ];

@@ -11,7 +11,7 @@ export type VersionInfo = {
 
 const PackageJson = z.object({ version: z.string() });
 
-// git が出す短いコミット。16 進の文字だけを受ける。
+// git が出す短いコミット。16進の文字だけを受ける。
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
 // git の応答を待つ時間の上限(ミリ秒)。

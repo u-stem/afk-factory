@@ -10,7 +10,7 @@ import type { GitWorkspace } from "@/server/application/ports/git-workspace";
  *
  * @param git 複製のブランチを調べる git。
  * @param repository 調べる複製の `owner/name`。
- * @param candidate 何番目の候補かから、ブランチの名前を作る関数。1 番目に接尾辞を付けるかは、この関数が決める。
+ * @param candidate 何番目の候補かから、ブランチの名前を作る関数。1番目に接尾辞を付けるかは、この関数が決める。
  * @param first 最初に試す番号(1 から)。それより小さい番号は試さない。
  * @returns 空いているブランチの名前。
  */

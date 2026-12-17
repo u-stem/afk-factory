@@ -62,7 +62,7 @@ const CASES = {
     limits: REQUIREMENTS_LIMITS,
     summary: "Search the posts by title",
     noun: "requirements",
-    exceededText: "受け入れ条件の 2 件目が 300 文字を超えていました。",
+    exceededText: "受け入れ条件の2件目が300文字を超えていました。",
     exceededDetail: "acceptanceCriterion #2 (limit 300)",
     countDetail: "acceptanceCriteria (limit 20)",
     failureKind: "no_requirements",
@@ -80,8 +80,7 @@ const CASES = {
     limits: DESIGN_LIMITS,
     summary: "Add a search box",
     noun: "design",
-    exceededText:
-      "変える見込みのファイルの 2 件目が 200 文字を超えていました。",
+    exceededText: "変える見込みのファイルの2件目が200文字を超えていました。",
     exceededDetail: "file #2 (limit 200)",
     countDetail: "files (limit 30)",
     failureKind: "no_design",

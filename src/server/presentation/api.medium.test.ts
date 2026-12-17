@@ -4401,7 +4401,7 @@ describe("assembled metrics series API", () => {
   });
 
   test("puts a pull request at the edge of a day in the bucket of that day", async () => {
-    // 12/04 の最後の1ミリ秒と、12/05 の 0 時ちょうど(JST)。
+    // 12/04 の最後の1ミリ秒と、12/05 の0時ちょうど(JST)。
     await addMergedPullRequest("run-1", new Date("2026-12-04T14:59:59.999Z"));
     await addMergedPullRequest("run-2", new Date("2026-12-04T15:00:00.000Z"));
 

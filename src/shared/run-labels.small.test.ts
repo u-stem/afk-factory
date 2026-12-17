@@ -775,13 +775,13 @@ describe("rowNoteOf for paused items", () => {
   const PAUSED_RUN = { ...RUN, result: "paused" as const };
 
   test.each<[string, Partial<WorkItemRunSummary>, number | undefined, string]>([
-    ["implementing", { phase: "implementing" }, 2, "実装 · 8 分"],
-    ["fixing", { phase: "fixing", fixCount: 1 }, 2, "直し 1/2 · 8 分"],
+    ["implementing", { phase: "implementing" }, 2, "実装 · 8分"],
+    ["fixing", { phase: "fixing", fixCount: 1 }, 2, "直し 1/2 · 8分"],
     [
       "fixing with an unknown limit",
       { phase: "fixing", fixCount: 1 },
       undefined,
-      "直し 1 · 8 分",
+      "直し 1 · 8分",
     ],
   ])(
     "gives only the stage and the active time to a pause by the user (%s)",
@@ -1943,6 +1943,6 @@ describe("confidenceLabelText", () => {
 
 describe("attemptText", () => {
   test("counts the attempt", () => {
-    expect(attemptText(1)).toBe("1 回目");
+    expect(attemptText(1)).toBe("1回目");
   });
 });

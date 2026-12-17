@@ -39,7 +39,7 @@ const MISSING: WorkItemReadiness = {
 describe("ReadinessBody", () => {
   test("says that the check can take a while", () => {
     expect(textOf(render({ phase: "checking" }))).toContain(
-      "確かめています。1 分ほどかかることがあります。",
+      "確かめています。1分ほどかかることがあります。",
     );
   });
 

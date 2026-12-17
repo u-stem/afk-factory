@@ -22,19 +22,19 @@ describe("the instructions of the factory stage", () => {
 
   test("tell the agent to keep the summary short only when the work is complete as asked", () => {
     expect(instructions).toContain(
-      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分も、既存のテストの中身を書き換えたことも、消したことも、飛ばしたこともないときだけ、要約を 1〜2 文にしてください。",
+      "- 頼まれたとおりに作業を終え、変更をコミットし、人に問うことも、伝えるべき問題、疑い、置いた仮定、終えていない部分も、既存のテストの中身を書き換えたことも、消したことも、飛ばしたこともないときだけ、要約を 1〜2文にしてください。",
     );
   });
 
   test("tell the agent to use no heading or list in a short summary", () => {
     expect(instructions).toContain(
-      "- 要約を 1〜2 文にするときは、見出しや箇条書きを使わず、詳しい内容を書かないでください。",
+      "- 要約を 1〜2文にするときは、見出しや箇条書きを使わず、詳しい内容を書かないでください。",
     );
   });
 
   test("tell the agent to leave the details to the text the factory asks for later", () => {
     expect(instructions).toContain(
-      "- 1〜2 文の要約に書かなかった詳しい内容は、ファクトリーが後で頼む文（PR の本文など）に書いてください。",
+      "- 1〜2文の要約に書かなかった詳しい内容は、ファクトリーが後で頼む文（PR の本文など）に書いてください。",
     );
   });
 

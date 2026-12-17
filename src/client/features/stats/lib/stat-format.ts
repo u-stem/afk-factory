@@ -32,7 +32,7 @@ export const NO_VALUE: StatValue = [{ text: METRIC_NONE_TEXT, kind: "none" }];
 /**
  * 割合を百分率で書き始める、分母の下限。
  *
- * 分母がこれより小さいと、1件の違いで割合が 20 から 33 ポイント動く。
+ * 分母がこれより小さいと、1件の違いで割合が 20 から33ポイント動く。
  * 数が少ないうちは、割合ではなく、数をそのまま見せる。
  */
 const PERCENT_MIN_DENOMINATOR = 5;
@@ -52,7 +52,7 @@ function unbreakable(text: string): string {
   return text.replaceAll(" ", "\u00a0");
 }
 
-// 百分率にする。一部だけのときは、1 から 99 に収める。199 / 200 が「100%」に、1 / 200 が「0%」に丸まると、全部か 1 件もないように読めるため。
+// 百分率にする。一部だけのときは、1 から 99 に収める。199 / 200 が「100%」に、1 / 200 が「0%」に丸まると、全部か1件もないように読めるため。
 function percent({ numerator, denominator }: Ratio): number {
   const rounded = Math.round((numerator / denominator) * 100);
   const partial = numerator > 0 && numerator < denominator;
@@ -118,10 +118,10 @@ function roundedMinutes(ms: number): number {
 }
 
 /**
- * 経った時間を、数と単位に分けて書く。長い時間は日と時間にする(`2 日 3 時間`)。
+ * 経った時間を、数と単位に分けて書く。長い時間は日と時間にする(`2日3時間`)。
  *
- * 分の単位に丸めてから分ける。1 日以上は分を、書かない。
- * 1分に満たなければ「<1」と「分」にする。大きな値に「1 分」と書くと、丸めた1分と区別できないため。
+ * 分の単位に丸めてから分ける。1日以上は分を、書かない。
+ * 1分に満たなければ「<1」と「分」にする。大きな値に「1分」と書くと、丸めた1分と区別できないため。
  * 画面に出す中央値と平均のための書き方で、実行の時間(`formatMinutes`)とは、日を使う点が違う。
  *
  * @param ms 経った時間(ミリ秒)。出せない数字は null。
@@ -157,18 +157,18 @@ function unitParts(pairs: readonly (readonly [string, string])[]): StatValue {
 }
 
 /**
- * 経った時間を、文字列で書く(`2 日 3 時間`)。明細の1行の値に使う。
+ * 経った時間を、文字列で書く(`2日3時間`)。明細の1行の値に使う。
  *
  * @param ms 経った時間(ミリ秒)。出せない数字は null。
- * @returns 書いた文字列。null は「—」。1分に満たなければ「1 分未満」。
+ * @returns 書いた文字列。null は「—」。1分に満たなければ「1分未満」。
  */
 export function durationText(ms: number | null): string {
   if (ms === null) return METRIC_NONE_TEXT;
-  if (roundedMinutes(ms) < 1) return "1 分未満";
-  // 数と単位が交互に並ぶので、空白で続けると「2 日 3 時間」になる。
+  if (roundedMinutes(ms) < 1) return "1分未満";
+  // 数と単位が交互に並ぶので、空白を置かずに続けると「2日3時間」になる。
   return durationParts(ms)
     .map((part) => part.text)
-    .join(" ");
+    .join("");
 }
 
 /**

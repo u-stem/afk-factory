@@ -58,7 +58,7 @@ describe("configIssueText", () => {
 
 describe("omittedConfigIssuesText", () => {
   test("counts the places left out of the list", () => {
-    expect(omittedConfigIssuesText(3)).toBe("ほか 3 か所");
+    expect(omittedConfigIssuesText(3)).toBe("ほか3か所");
   });
 
   test("adds no line when nothing was left out", () => {

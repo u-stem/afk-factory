@@ -50,7 +50,7 @@
   - 1回の確かめが使える金額と時間は、サーバーが決める（[limits.md](../factory/limits.md) の「登録の前の確かめの上限」）
     - 入口からは変えられない
   - MCP の入口だけは、頼める数を抑える
-    - 1時間に 10 回までで、超えたら `too_many_checks` の失敗を返す
+    - 1時間に10回までで、超えたら `too_many_checks` の失敗を返す
     - 画面と CLI には掛けない
 - 設定の履歴の読み取り（`GET /api/setting-changes`）は、CLI にだけ出す
   - `afkctl history` である
@@ -605,7 +605,7 @@ API が、今の状態とぶつかったと答える 409 の本文は、3つの�
   - `not_undoable`: 中止を元に戻せない状態である
   - `not_change_requestable`: PR の確認待ちでない項目に、修正依頼を出した
   - `setup_not_change_requestable`: 初期設定の項目に、修正依頼を出した
-  - `change_request_full`: 並んでいる依頼の中身が、上限の 50 件に達している
+  - `change_request_full`: 並んでいる依頼の中身が、上限の50件に達している
     - 並んでいる依頼に足すときだけ、返す
     - 実行を始めると、新しい依頼を出せる
   - `not_conflicting`: PR が、既定のブランチと衝突していない

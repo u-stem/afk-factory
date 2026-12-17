@@ -103,7 +103,7 @@ describe("settingChangesNotice", () => {
       "more changes at the ceiling",
       true,
       1000,
-      "新しい 1000 件までを読みました。--since と --until で期間を絞ってください。",
+      "新しい1000件までを読みました。--since と --until で期間を絞ってください。",
     ],
     ["no more changes", false, 50, undefined],
   ])("says what to do for %s", (_case, hasMore, limit, expected) => {

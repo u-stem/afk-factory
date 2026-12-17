@@ -39,7 +39,7 @@ describe("deleteConfirmationTitle", () => {
 describe("unassignedWorkItemsMessage", () => {
   test("tells how many work items become undecided", () => {
     expect(unassignedWorkItemsMessage(3)).toBe(
-      "3 件の作業項目が未定になります。",
+      "3件の作業項目が未定になります。",
     );
   });
 });
@@ -170,7 +170,7 @@ describe("repository removal texts", () => {
 
   test("tells how many items need a repository again", () => {
     expect(removeRepositoryConfirmationMessage(2)).toBe(
-      "待機中、失敗、マージ後の CI 待ちの 2 件の作業項目がこのリポジトリを選んでいます。外すと、待機中と失敗の項目はリポジトリを選び直すまで着手しません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。",
+      "待機中、失敗、マージ後の CI 待ちの2件の作業項目がこのリポジトリを選んでいます。外すと、待機中と失敗の項目はリポジトリを選び直すまで着手しません。マージ後の CI 待ちの項目は、CI を待たずに完了になります。",
     );
   });
 

@@ -54,19 +54,19 @@ describe("the limits of the review findings", () => {
 describe("excerptReviewFindings", () => {
   test("writes the label, the place and the round on the first line", () => {
     expect(textOf([finding({ round: 2 })]).split("\n")[0]).toBe(
-      "[1] must src/a.ts:12（レビュー 2 回目）",
+      "[1] must src/a.ts:12（レビュー2回目）",
     );
   });
 
   test("writes the path alone for a finding on a whole file", () => {
     expect(textOf([finding({ line: null })]).split("\n")[0]).toBe(
-      "[1] must src/a.ts（レビュー 1 回目）",
+      "[1] must src/a.ts（レビュー1回目）",
     );
   });
 
   test("writes the whole pull request for a finding without a path", () => {
     expect(textOf([finding({ path: null, line: null })]).split("\n")[0]).toBe(
-      "[1] must PR 全体（レビュー 1 回目）",
+      "[1] must PR 全体（レビュー1回目）",
     );
   });
 
@@ -222,7 +222,7 @@ describe("excerptReviewFindings", () => {
         finding({ label: "nits", title: "small" }),
         finding({ label: "must", title: "big", index: 1 }),
       ]).split("\n")[0],
-    ).toBe("[1] must src/a.ts:12（レビュー 1 回目）");
+    ).toBe("[1] must src/a.ts:12（レビュー1回目）");
   });
 
   test("puts the findings in the order must, imo, nits and q", () => {
@@ -242,7 +242,7 @@ describe("excerptReviewFindings", () => {
     expect(
       textOf([finding({ round: 1 }), finding({ round: 3 })])
         .split("\n")[0]
-        ?.includes("レビュー 3 回目"),
+        ?.includes("レビュー3回目"),
     ).toBe(true);
   });
 
@@ -261,8 +261,8 @@ describe("excerptReviewFindings", () => {
         .split("\n")
         .filter((line) => line.startsWith("[")),
     ).toEqual([
-      "[1] must src/a.ts:12（レビュー 1 回目）",
-      "[2] must src/a.ts:12（レビュー 1 回目）",
+      "[1] must src/a.ts:12（レビュー1回目）",
+      "[2] must src/a.ts:12（レビュー1回目）",
     ]);
   });
 

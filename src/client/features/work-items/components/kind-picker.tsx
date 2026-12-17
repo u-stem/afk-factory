@@ -9,7 +9,7 @@ import type { KindChoice } from "@/client/features/work-items/lib/kind-availabil
 import { KIND_LABELS } from "@/shared/work-item-labels";
 
 /**
- * 種別を、並んだボタンから 1 つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。
+ * 種別を、並んだボタンから1つ選ぶ。矢印キーで選び直せる。選択の地は、選んだ項目へ滑って移る。
  *
  * `choices` は並べる種別。押せない種別(`disabled`)は、隠さずに、ほかの押せない部品(`Button`、`Input`)と同じ薄さ(`opacity-50`)で出し、押せなくする。理由は、呼び出し側が欄の下の文で伝える。色だけでは伝えない。
  * `choices` が null のときは、選べず、変えられもない種別(編集の初期設定の項目)で、選ぶ欄に見せず、アイコンと文字だけで出す。

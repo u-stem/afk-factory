@@ -49,7 +49,7 @@ export const postReviewCommand: CommandSpec = {
   examples: [
     [
       "afkctl post-review 16 --run 1",
-      "1 回目のレビューを読んだので、GitHub に投稿するよう頼む",
+      "1回目のレビューを読んだので、GitHub に投稿するよう頼む",
     ],
   ],
   run,

@@ -6,7 +6,7 @@ export type DiffFile = ReturnType<typeof generateDiffFile>;
 // 色分けするファイル。差分の部品の色分けが持つ言語は YAML だけである(tools/build/highlight-plugin.ts)。
 const YAML_PATH = /\.ya?ml$/i;
 
-// 変わった部分(ハンク)の前後に出す行の数。ライブラリの既定は 4 行である。
+// 変わった部分(ハンク)の前後に出す行の数。ライブラリの既定は4行である。
 const CONTEXT_LINES = 3;
 
 /**
@@ -98,7 +98,7 @@ export function highlightsSyntax(
  * @param path ファイルのパス。拡張子で、色分けするかを決める。
  * @param before 前の中身。ないファイルは空の文字列で渡す。
  * @param after 後の中身。ないファイルは空の文字列で渡す。
- * @returns ハンクの前後 3 行だけを出し、ほかの行を広げる操作の後ろに隠した差分。
+ * @returns ハンクの前後3行だけを出し、ほかの行を広げる操作の後ろに隠した差分。
  */
 export function buildDiffFile(
   path: string,

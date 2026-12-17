@@ -41,7 +41,7 @@ describe("lineCounts", () => {
   });
 
   test("reads the counts as words", () => {
-    expect(lineCounts(FILE)?.label).toBe("3 行を足し、1 行を消しました");
+    expect(lineCounts(FILE)?.label).toBe("3行を足し、1行を消しました");
   });
 
   test.each<[string, Partial<CiFileEntry>]>([
@@ -90,7 +90,7 @@ describe("fileNote", () => {
 
 describe("omittedText", () => {
   test("counts the files left out", () => {
-    expect(omittedText(3)).toBe("ほかに 3 ファイルあります");
+    expect(omittedText(3)).toBe("ほかに3ファイルあります");
   });
 });
 

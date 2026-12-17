@@ -28,7 +28,7 @@ function evidence(index: number, env: RenderEnv = PLAIN): string[] {
 
 describe("renderAuditProposals", () => {
   test("starts with the number of the audits of the period", () => {
-    expect(render()[0]).toBe("監査 5 件（問題なし 2 件、指摘あり 3 件）");
+    expect(render()[0]).toBe("監査5件（問題なし2件、指摘あり3件）");
   });
 
   test("adds the number of findings that could not be read to the first line", () => {
@@ -39,7 +39,7 @@ describe("renderAuditProposals", () => {
         toSafe({ ...report, audits: { ...report.audits, unreadable: 2 } }),
         PLAIN,
       )[0],
-    ).toBe("監査 5 件（問題なし 2 件、指摘あり 3 件）、読めなかった指摘 2 件");
+    ).toBe("監査5件（問題なし2件、指摘あり3件）、読めなかった指摘2件");
   });
 
   test("adds it to the first line when there is no proposal too", () => {
@@ -50,7 +50,7 @@ describe("renderAuditProposals", () => {
         toSafe({ ...report, audits: { ...report.audits, unreadable: 1 } }),
         PLAIN,
       )[0],
-    ).toContain("、読めなかった指摘 1 件");
+    ).toContain("、読めなかった指摘1件");
   });
 
   test("says nothing about unreadable findings when there is none", () => {
@@ -81,7 +81,7 @@ describe("renderAuditProposals", () => {
     expect(
       renderAuditProposals(toSafe(auditProposals({ proposals: [] })), PLAIN),
     ).toEqual([
-      "監査 5 件（問題なし 2 件、指摘あり 3 件）",
+      "監査5件（問題なし2件、指摘あり3件）",
       "この期間に、監査が挙げた改善の案はありません。",
     ]);
   });
@@ -98,7 +98,7 @@ describe("renderAuditProposals", () => {
         PLAIN,
       ),
     ).toEqual([
-      "監査 0 件（問題なし 0 件、指摘あり 0 件）",
+      "監査0件（問題なし0件、指摘あり0件）",
       "この期間に、監査はありません。",
     ]);
   });
@@ -124,7 +124,7 @@ describe("renderAuditProposalEvidence", () => {
   test("names the proposal, then its stage, its treatment and its count", () => {
     expect(evidence(0).slice(0, 2)).toEqual([
       "#3  レビューに差分を渡す",
-      "防げた段: レビュー　扱い: 未決　3 回（12月1日 10:00 から 12月3日 10:00）",
+      "防げた段: レビュー　扱い: 未決　3回（12月1日 10:00 から 12月3日 10:00）",
     ]);
   });
 
