@@ -81,6 +81,8 @@ export const REVIEW_POST_TRANSITIONS = {
  */
 export const REPLY_POST_TRANSITIONS = {
   // 書く権利を取る。結果が分からない失敗(`unknown_outcome`)は、書かれているかもしれないので、取れない。
+  // 保存先は、作業項目が消されていないことも確かめる。レビューと同じである。
+  // 違い: リポジトリが登録されているかは、確かめない。返信は、いまのところ、登録を外した後も書く。
   begin: { from: [NO_POST, "failed"], to: ["posting"] },
   // GitHub を呼ばずに、止めたか、投稿しなかったと決める。書かれていないと言える記録だけを書き換える(`isNotWrittenReason`)。
   settle: { from: [NO_POST, "failed"], to: ["held", "skipped"] },

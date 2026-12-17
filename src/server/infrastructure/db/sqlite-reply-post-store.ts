@@ -159,6 +159,17 @@ type PostChanges = {
     (typeof githubPosts.$inferInsert)[Column] | SQL;
 };
 
+// 依頼の作業項目が、消されていないか。依頼がなければ、消されているものとして扱う。
+function itemIsAlive(tx: Transaction, requestId: string): boolean {
+  const item = tx
+    .select({ deletedAt: workItems.deletedAt })
+    .from(changeRequests)
+    .innerJoin(workItems, eq(workItems.id, changeRequests.workItemId))
+    .where(eq(changeRequests.id, requestId))
+    .get();
+  return item !== undefined && item.deletedAt === null;
+}
+
 // 結果を書く行の条件。動きの出発点の状態(`from`)の行に限る。
 function inStates(from: readonly string[]) {
   return inArray(githubPosts.state, [...from]);
@@ -396,6 +407,11 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     return db.transaction(
       (tx) => {
         // 1つでも権利を取れなければ、何も書かない。
+        // 一覧を読んでから書くまでに、作業項目が消されたら、書かない。レビューの `begin` と同じ確かめである。
+        // 違い: リポジトリが登録されているかは、確かめない。返信は、いまのところ、登録を外した後も書く。
+        if (starts.some(({ target }) => !itemIsAlive(tx, target.requestId))) {
+          return false;
+        }
         const rows = starts.map((start) => findPost(tx, start.target));
         if (
           rows.some(
@@ -645,6 +661,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
             return true;
           }
           // 書かれていないと言える記録だけを書き換える。結果が分からない失敗は、書かれているかもしれない。
+          // `toPost` は、既存の行をすべて読む。壊れた行は、`listPostable` が、その依頼ごと外すので、ここには届かない。
           if (!canSettleReplyPost(toPost(existing))) return false;
           tx.update(githubPosts)
             .set({ state: result.state, reason: result.reason, updatedAt: at })

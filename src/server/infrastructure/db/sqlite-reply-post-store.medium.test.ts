@@ -399,6 +399,61 @@ describe("beginAll with one target", () => {
     ]).toEqual([true, false]);
   });
 
+  // 一覧を読んだ後、書く前に、項目が消された場合である。
+  test("refuses the target of a deleted work item", () => {
+    const { request } = seed({ deleted: true });
+
+    expect(
+      beginOne(
+        createSqliteReplyPostStore(db),
+        target(request, "entry-a-of-item-1"),
+        "p1",
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  test("refuses a target whose request is not there", () => {
+    seed();
+
+    expect(
+      beginOne(
+        createSqliteReplyPostStore(db),
+        target("no-such-request", "entry-a-of-item-1"),
+        "p1",
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  test("writes nothing for the target of a deleted work item", () => {
+    const { request } = seed({ deleted: true });
+
+    beginOne(
+      createSqliteReplyPostStore(db),
+      target(request, "entry-a-of-item-1"),
+      "p1",
+      NOW,
+    );
+
+    expect(posts()).toEqual([]);
+  });
+
+  test("writes nothing for any target when one belongs to a deleted work item", () => {
+    const alive = seed();
+    const deleted = seed({ deleted: true });
+
+    createSqliteReplyPostStore(db).beginAll(
+      [
+        { target: target(alive.request, "entry-a-of-item-1"), id: "p1" },
+        { target: target(deleted.request, "entry-a-of-item-2"), id: "p2" },
+      ],
+      NOW,
+    );
+
+    expect(posts()).toEqual([]);
+  });
+
   test("writes the intent before anything is posted", () => {
     const { request } = seed();
 
