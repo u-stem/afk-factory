@@ -256,6 +256,93 @@ describe("markPatternJudged", () => {
   });
 });
 
+describe("clearPatternJudged", () => {
+  // 印を書いた、判断を待っていた項目。
+  function marked(overrides: Partial<NewWorkItem> = {}) {
+    const repository = withItem(overrides);
+    repository.markPatternJudged("item-a", UPDATED_AT);
+    return repository;
+  }
+
+  test("clears the mark that was written for the text that was read", () => {
+    const repository = marked();
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.judgedAt).toBeNull();
+  });
+
+  test("tells that it wrote", () => {
+    const repository = marked();
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(true);
+  });
+
+  test("leaves the update time as it was", () => {
+    const repository = marked();
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.updatedAt).toEqual(UPDATED_AT);
+  });
+
+  test("lets the item be marked again", () => {
+    const repository = marked();
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(repository.markPatternJudged("item-a", UPDATED_AT)).toBe(true);
+  });
+
+  test("does not clear when the text changed after the read", () => {
+    const repository = marked();
+
+    expect(repository.clearPatternJudged("item-a", CREATED_AT)).toBe(false);
+  });
+
+  test("keeps a mark that was written for another text", () => {
+    const repository = withItem({ patternJudgedAt: JUDGED_AT });
+
+    repository.clearPatternJudged("item-a", UPDATED_AT);
+
+    expect(columnsOf("item-a")?.judgedAt).toEqual(JUDGED_AT);
+  });
+
+  test("does not clear the mark of an item that the factory chose for", () => {
+    const repository = marked();
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, {
+      pattern: "requirements_first",
+      reason: null,
+    });
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("does not clear the mark of an item that a human chose for", () => {
+    const repository = marked({ patternChosenBy: "human" });
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("does not clear the mark of an item that has started", () => {
+    const repository = marked();
+    repository.setStatus("item-a", "todo", "running", {
+      at: LATER,
+      actor: "factory",
+      reason: "start",
+      runId: null,
+    });
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("does not write to a deleted item", () => {
+    const repository = marked();
+    repository.markDeleted("item-a", LATER);
+
+    expect(repository.clearPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+});
+
 describe("markPatternJudged and chooseRoutedPattern together", () => {
   const choice = { pattern: "requirements_first", reason: null } as const;
 

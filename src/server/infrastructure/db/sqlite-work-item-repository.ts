@@ -532,6 +532,25 @@ export function createSqliteWorkItemRepository(
       return marked.length > 0;
     },
 
+    clearPatternJudged(id, readUpdatedAt) {
+      // 印が、読んだ更新日時のものであることも条件にする。別の文の印を消さないため。更新日時は変えない。
+      const cleared = db
+        .update(workItems)
+        .set({ patternJudgedAt: null })
+        .where(
+          and(
+            eq(workItems.id, id),
+            ALIVE,
+            PATTERN_UNSETTLED,
+            eq(workItems.updatedAt, readUpdatedAt),
+            eq(workItems.patternJudgedAt, readUpdatedAt),
+          ),
+        )
+        .returning({ id: workItems.id })
+        .all();
+      return cleared.length > 0;
+    },
+
     chooseRoutedPattern(id, readUpdatedAt, { pattern, reason }) {
       // 種別を読んでから書くまでの間に、他の書き込みが入らないよう、1つのトランザクションにする。IMMEDIATE で始める理由は `move` と同じ。
       return db.transaction(

@@ -192,6 +192,21 @@ export interface WorkItemRepository {
   markPatternJudged(id: string, readUpdatedAt: Date): boolean;
 
   /**
+   * `markPatternJudged` が書いた印を消す。判断を終えられずに止めたとき(利用の上限、サーバーの停止)に、もう一度判断できるようにする。
+   *
+   * 次のすべてに当たるときだけ消す。消したら true、当たらなければ何も書かずに false を返す。
+   * - `markPatternJudged` と同じ条件(生きている、待機中、パターンも選び手も null)
+   * - 更新日時が `readUpdatedAt` と同じである
+   * - 印が `readUpdatedAt` と同じである(別の文の印は消さない)
+   *
+   * 更新日時は変えない。
+   *
+   * @param id 項目の ID。
+   * @param readUpdatedAt 判断のために項目を読んだときの更新日時。
+   */
+  clearPatternJudged(id: string, readUpdatedAt: Date): boolean;
+
+  /**
    * ファクトリーが選んだパターンを書く。選び手は `factory` にする。
    *
    * 書く条件と、更新日時を変えない理由は `markPatternJudged` と同じ。書いたら true、条件に当たらないか、種別が選べないパターンなら、何も書かずに false を返す。

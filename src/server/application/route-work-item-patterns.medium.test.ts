@@ -132,6 +132,8 @@ type Setup = {
   readonly chooseRefused?: true;
   /** 起こした数がこの数に達した後は、自動進行が切れている。 */
   readonly autoRunOffAfter?: number;
+  /** エージェントが動いている間に、止める合図を出す。 */
+  readonly abortDuring?: true;
 };
 
 // 保存先の項目を、着手の候補として足す。プロダクト `web` のリポジトリは1つなので、リポジトリが決まる。
@@ -166,6 +168,7 @@ function world(options: Setup = {}) {
     createdAt: T0,
     updatedAt: T0,
   });
+  const controller = new AbortController();
   const calls: {
     requests: AgentRequest[];
     logs: string[];
@@ -218,6 +221,7 @@ function world(options: Setup = {}) {
           const index = calls.requests.length;
           calls.requests.push(request);
           if (options.throws === true) throw new Error("the runner broke");
+          if (options.abortDuring === true) controller.abort();
           await options.during?.(request, index);
           return options.outcomes?.[index] ?? completed(OPEN);
         },
@@ -257,7 +261,7 @@ function world(options: Setup = {}) {
     },
   };
   const router: RouteWorkItemPatterns = createRouteWorkItemPatterns(deps);
-  const round = () => router.round(new AbortController().signal);
+  const round = () => router.round(controller.signal);
   return { repository, runs, router, round, calls, deps };
 }
 
@@ -775,6 +779,114 @@ describe("a judgement that does not give a verdict", () => {
     await round();
 
     expect(calls.logs.length).toBe(2);
+  });
+});
+
+// 利用の上限は、エージェントが知らせた。起こす前の確かめを通った後なので、印を書いた後に当たる。
+const USAGE_LIMITED_AFTER_LAUNCH: AgentOutcome = {
+  kind: "usage_limited",
+  sessionId: null,
+  totalCostUsd: null,
+  detail: "limit",
+  durationMs: 1,
+  rateLimit: REJECTED,
+};
+
+describe("a judgement that stops before an answer, so that it is not given up", () => {
+  test("clears the mark when the agent reports the usage limit", async () => {
+    const { repository, round } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("lets the item be judged again after the usage limit", async () => {
+    const { repository, round } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(
+      repository
+        .listStartCandidates()
+        .map((candidate) => candidate.awaitsPatternJudgement),
+    ).toEqual([true]);
+  });
+
+  test("does not ask the start round to hurry after the usage limit", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("stops the round after the usage limit", async () => {
+    const { repository, round, calls } = world({
+      outcomes: [USAGE_LIMITED_AFTER_LAUNCH],
+    });
+    addItem(repository, "item-a");
+    addItem(repository, "item-b");
+
+    await round();
+
+    expect(calls.requests.length).toBe(1);
+  });
+
+  test("clears the mark when the signal came out while the agent ran and no answer came", async () => {
+    const { repository, round } = world({
+      abortDuring: true,
+      outcomes: [failed("error")],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not ask the start round to hurry when the signal stopped the judgement", async () => {
+    const { repository, round, calls } = world({
+      abortDuring: true,
+      outcomes: [failed("error")],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("keeps the mark of a failure when the signal is not out", async () => {
+    const { repository, round } = world({ outcomes: [failed("error")] });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toEqual(T0);
+  });
+
+  test("still writes the verdict of an answer that arrived when the signal came out", async () => {
+    const { repository, round } = world({
+      abortDuring: true,
+      outcomes: [completed(OPEN)],
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").pattern).toBe(
+      "requirements_first",
+    );
   });
 });
 
