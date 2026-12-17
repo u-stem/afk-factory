@@ -403,6 +403,7 @@ export type NewWorkItem = {
    * 選んだパターン。null なら、種別の既定のパターンを使う(`patternOf`)。
    *
    * 持てるのは、種別が選べるパターン(`patternChoicesOf`)だけである。選ぶのは、人(画面と CLI の入口)か、ファクトリー(`patternChosenBy`)である。
+   * ファクトリーが選ぶのは、Issue から足した項目だけである(`ROUTED_SOURCES`)。MCP の入口、GitHub の PR、改善の提案から足した項目は、選ばれない。
    * MCP の入口、GitHub の Issue と PR、改善の提案から足した項目は、足した時点では null である。
    * 省くと、null と同じ(選んでいない)。保存先が読み戻す項目は、いつも持つ。
    */
