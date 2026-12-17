@@ -126,7 +126,10 @@ export type ClockSpan = {
   /**
    * 時刻の形の書き方。数字の並びを `0` 1つにした文字列(`2026年12月7日 9:25` なら `0年0月0日 0:0`)で、時刻や日付が変わっても変わらない。
    * 経った時間(`1分未満`、`5分`、`1時間5分`)は `<duration>` にする。撮る間に経つので、形が変わるため。
-   * これから来る時刻と期限(`RELATIVE_CONTEXT`)は `<relative>` にする。
+   * これから来る時刻と期限(`RELATIVE_CONTEXT`)は `<relative>` にする。UUID は `<uuid>` にする。
+   * ブロックを渡したときは、後ろに、同じブロックの最後までの文字(折り返さない文字では、その行の終わりまで)を足す。
+   * 足す文字は、見つけた形を書き方に替え、残りの数字の並びを `0` 1つにする。
+   * 矩形の中の文言が変わったことを、画素では見つけられないので、書き方の比べで見つけるため。
    */
   readonly shape: string;
   /**
@@ -155,6 +158,7 @@ export function clockSpans(
   source: string,
   relative: { readonly before: string; readonly after: string },
   blockEnds: readonly number[] = [],
+  noWrap: readonly boolean[] = [],
 ): ClockSpan[] {
   const starts: number[] = [];
   let length = 0;
@@ -175,44 +179,76 @@ export function clockSpans(
   const joined = texts.join("");
   const beforeRelative = new RegExp(relative.before, "u");
   const afterRelative = new RegExp(relative.after, "u");
+  // 1つ目の走査で、形ごとの書き方と、文脈での種類を決める。後ろの文字の書き方にも、同じ決め方を使うため。
+  const found = Array.from(
+    joined.matchAll(new RegExp(source, "gu")),
+    (match) => {
+      const endIndex = match.index + match[0].length;
+      // 前後の文字は、長い文を全部は見ず、近くだけを見る。
+      const isRelative =
+        beforeRelative.test(
+          joined.slice(Math.max(0, match.index - 16), match.index),
+        ) || afterRelative.test(joined.slice(endIndex, endIndex + 16));
+      const digitless = match[0].replace(/\d+/g, "0");
+      const isDuration = /^(?:0分未満|0分|0時間(?:0分)?)$/u.test(digitless);
+      // UUID は、数字以外の文字も撮るたびに変わるので、書き方は固定の `<uuid>` にする。
+      const isUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(
+        match[0],
+      );
+      let shape = digitless;
+      if (isUuid) shape = "<uuid>";
+      else if (isRelative) shape = "<relative>";
+      else if (isDuration) shape = "<duration>";
+      return { index: match.index, endIndex, isRelative, isUuid, shape };
+    },
+  );
+  // 範囲の文字を、書き方にそろえる。見つけた形は、その書き方に替え、残りの数字の並びは `0` 1つにする。
+  // 幅や位置が変わっても、文言が変われば変わる文字列になる。
+  const shapeOfText = (from: number, to: number) => {
+    let text = "";
+    let at = from;
+    for (const item of found) {
+      if (item.index < from || item.endIndex > to) continue;
+      text += joined.slice(at, item.index).replace(/\d+/g, "0") + item.shape;
+      at = item.endIndex;
+    }
+    return text + joined.slice(at, to).replace(/\d+/g, "0");
+  };
   const spans: ClockSpan[] = [];
-  for (const match of joined.matchAll(new RegExp(source, "gu"))) {
-    const start = locate(match.index, false);
-    const end = locate(match.index + match[0].length, true);
-    const endIndex = match.index + match[0].length;
-    // 前後の文字は、長い文を全部は見ず、近くだけを見る。
-    const isRelative =
-      beforeRelative.test(
-        joined.slice(Math.max(0, match.index - 16), match.index),
-      ) || afterRelative.test(joined.slice(endIndex, endIndex + 16));
-    const digitless = match[0].replace(/\d+/g, "0");
-    const isDuration = /^(?:0分未満|0分|0時間(?:0分)?)$/u.test(digitless);
-    // UUID は、数字以外の文字も撮るたびに変わるので、書き方は固定の `<uuid>` にする。
-    const isUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(
-      match[0],
-    );
-    let shape = digitless;
-    if (isUuid) shape = "<uuid>";
-    else if (isRelative) shape = "<relative>";
-    else if (isDuration) shape = "<duration>";
+  for (const item of found) {
+    const start = locate(item.index, false);
+    const end = locate(item.endIndex, true);
+    // 時刻の後ろの文字は、数字の幅が変わると動く(比例幅の字では `1` と `5` の幅が違う)。
+    // 後ろの文字の範囲は、同じブロックの最後まで。折り返さない文字(`pre`)では、その行の終わりまで。
+    const blockEnd = blockEnds[end.node];
+    const hasBlockEnd = blockEnd !== undefined && blockEnd >= end.node;
+    let tailEndIndex = hasBlockEnd
+      ? (starts[blockEnd] ?? 0) + (texts[blockEnd]?.length ?? 0)
+      : undefined;
+    if (tailEndIndex !== undefined && noWrap[end.node] === true) {
+      const lineEnd = joined.indexOf("\n", item.endIndex);
+      if (lineEnd !== -1 && lineEnd < tailEndIndex) tailEndIndex = lineEnd;
+    }
+    const tail =
+      tailEndIndex === undefined ? undefined : locate(tailEndIndex, true);
     // これから来る時刻と期限は、撮る時刻で幅が変わる(`9:05` と `12月10日 15:30`)。
     // 同じ行の後ろの文字(「に戻ります）」)は、その幅だけ動くので、ブロックの最後まで除く。
     // 今回と基準の矩形を合わせるので、どちらの位置の文字も、除かれる。
     // UUID は、比例幅の字で幅が変わり、折り返しの位置も動くので、同じくブロックの最後まで除く。
-    const blockEnd = blockEnds[end.node];
-    const hasBlockEnd = blockEnd !== undefined && blockEnd >= end.node;
-    const endsAtBlock = (isRelative || isUuid) && hasBlockEnd;
-    const endNode = endsAtBlock ? blockEnd : end.node;
+    // 折り返さない文字の中の UUID は、動くのが同じ行の後ろだけなので、その行の終わりまで除く。
+    const endsAtTail = (item.isRelative || item.isUuid) && tail !== undefined;
     spans.push({
       startNode: start.node,
       startOffset: start.offset,
-      endNode,
-      endOffset: endsAtBlock ? (texts[endNode]?.length ?? 0) : end.offset,
-      shape,
-      // 時刻の後ろの文字も、数字の幅が変わると動く(比例幅の字では `1` と `5` の幅が違う)。
-      // 時刻そのものは矩形が決まっているので、後ろの文字の範囲だけを別に持つ。
-      tailNode: hasBlockEnd ? blockEnd : undefined,
-      tailOffset: hasBlockEnd ? (texts[blockEnd]?.length ?? 0) : undefined,
+      endNode: endsAtTail ? tail.node : end.node,
+      endOffset: endsAtTail ? tail.offset : end.offset,
+      // 後ろの文字も書き方に入れる。矩形に隠れた文言の変わりを、画素では見つけられないため。
+      shape:
+        tailEndIndex === undefined
+          ? item.shape
+          : item.shape + shapeOfText(item.endIndex, tailEndIndex),
+      tailNode: tail?.node,
+      tailOffset: tail?.offset,
     });
   }
   return spans;
@@ -284,11 +320,20 @@ function collectRects(
   const lastOfBlock = new Map<Element | null, number>();
   blocks.forEach((block, index) => lastOfBlock.set(block, index));
   const blockEnds = blocks.map((block) => lastOfBlock.get(block) ?? 0);
+  // 折り返さない文字(`pre` の中のコードなど)か。折り返しは動かず、動くのは同じ行の後ろだけである。
+  const noWrap = nodes.map((node) => {
+    const parent = node.parentElement;
+    return (
+      parent !== null &&
+      /^(?:pre|nowrap)$/.test(getComputedStyle(parent).whiteSpace)
+    );
+  });
   for (const span of spansOf(
     nodes.map((node) => node.data),
     source,
     relative,
     blockEnds,
+    noWrap,
   )) {
     const start = nodes[span.startNode];
     const end = nodes[span.endNode];
