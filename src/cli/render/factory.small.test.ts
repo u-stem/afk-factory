@@ -32,9 +32,9 @@ describe("renderStatus", () => {
       "自動進行       入",
       "ログイン       ログインしています（期限: 12月27日）",
       "ファクトリー   動いています",
-      "PR の確認待ち  2 件",
-      "入力待ち       3 件",
-      "一時停止       1 件",
+      "PR の確認待ち  2件",
+      "入力待ち       3件",
+      "一時停止       1件",
     ]);
   });
 
@@ -42,7 +42,7 @@ describe("renderStatus", () => {
     const state = withAutoRun({ gateReviewCount: 2 });
 
     expect(renderStatus(toSafe(state), PLAIN)).toContain(
-      "要件と設計の確認待ち  2 件",
+      "要件と設計の確認待ち  2件",
     );
   });
 
@@ -110,7 +110,7 @@ describe("renderStatus", () => {
 
     expect(renderStatus(toSafe(state), PLAIN).slice(-3)).toEqual([
       "人の出番",
-      "  元の Issue に新しいコメントが 3 件あります",
+      "  元の Issue に新しいコメントが3件あります",
       "    ログインを直す",
     ]);
   });

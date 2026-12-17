@@ -3,7 +3,7 @@ import { tooltipOpenBlocked } from "@/client/lib/tooltip-open";
 let lastKey: string | undefined;
 let lastKeyAt = 0;
 
-// モジュールを読み込んだときに 1 度だけ付ける。捕捉の段階で見るのは、
+// モジュールを読み込んだときに1度だけ付ける。捕捉の段階で見るのは、
 // 各要素の keydown が止められても、直前のキーを取り逃さないため。
 document.addEventListener(
   "keydown",

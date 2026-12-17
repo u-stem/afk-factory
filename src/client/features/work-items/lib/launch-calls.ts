@@ -59,7 +59,7 @@ function failedCallsNote(
   const detail = named === "" ? "" : `（${named}${more}）`;
   return {
     kind: "failed_calls",
-    text: `モデルの呼び出しが ${count} 回失敗${detail}`,
+    text: `モデルの呼び出しが${count}回失敗${detail}`,
   };
 }
 

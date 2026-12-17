@@ -152,8 +152,8 @@ describe("selectLogRun", () => {
 describe("logRunOptions", () => {
   test("reads like the attempt headers, newest first", () => {
     expect(logRunOptions([run("b", 3, "failed"), run("a", 2)])).toEqual([
-      { id: "b", label: "3 回目 · 失敗" },
-      { id: "a", label: "2 回目 · 失敗" },
+      { id: "b", label: "3回目 · 失敗" },
+      { id: "a", label: "2回目 · 失敗" },
     ]);
   });
 
@@ -165,7 +165,7 @@ describe("logRunOptions", () => {
     });
 
     expect(logRunOptions([stopped])).toEqual([
-      { id: "a", label: "1 回目 · 止まり" },
+      { id: "a", label: "1回目 · 止まり" },
     ]);
   });
 
@@ -177,7 +177,7 @@ describe("logRunOptions", () => {
     });
 
     expect(logRunOptions([closed])).toEqual([
-      { id: "a", label: "1 回目 · 止まり" },
+      { id: "a", label: "1回目 · 止まり" },
     ]);
   });
 });

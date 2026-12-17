@@ -11,7 +11,7 @@ import { STRUCTURED_OUTPUT_TOOL } from "@/server/domain/agent-tools";
 /** 作業の呼び出しの種類。`implement` は新しく始める呼び出し、`fix` は検証の失敗を直す続きの呼び出し、`revision` は修正依頼の呼び出し。 */
 export type WorkFlavor = "implement" | "fix" | "revision";
 
-// 長い結果にするファイルの行数。ファクトリーは、4000 字を超える結果の真ん中を省くので、その長さを超える行数にする。
+// 長い結果にするファイルの行数。ファクトリーは、4000字を超える結果の真ん中を省くので、その長さを超える行数にする。
 const LONG_SOURCE_LINES = 120;
 
 // 最初の道具の呼び出しの ID。サブエージェントの中の行が、親として指す。
@@ -61,7 +61,7 @@ function resultLine(id: string, content: string | Content[], isError: boolean) {
 // 最後の文に置く、長い Markdown の報告。見出し、太字とコードの箇条書き、囲みコード、リンク、番号つきの一覧を含む。
 function reportText(subject: string): string {
   return [
-    `「${subject}」を、行の部品に足して、コミットしました。コミットは \`9b26743b\` です。5 個以下のときは、数を強調します。`,
+    `「${subject}」を、行の部品に足して、コミットしました。コミットは \`9b26743b\` です。5個以下のときは、数を強調します。`,
     "",
     "## したこと",
     "",
@@ -86,7 +86,7 @@ function reportText(subject: string): string {
     "",
     "## 見てほしい点",
     "",
-    "1. 強調のしきい値(5 個)は、仕様に書かれていないので、定数にしました",
+    "1. 強調のしきい値(5個)は、仕様に書かれていないので、定数にしました",
     "2. 在庫が 0 のときの表示は、今は「0」のままです",
     "3. 一覧の列の幅は、数字が入っても変わりません",
     "",
@@ -270,7 +270,7 @@ function baseWorkLines(input: {
       next(),
       {
         type: "text",
-        text: "行の部品に、在庫の数を足します。5 個以下のときは、数を強調します。",
+        text: "行の部品に、在庫の数を足します。5個以下のときは、数を強調します。",
       },
       null,
     ),

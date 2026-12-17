@@ -346,7 +346,7 @@ type Options = {
   designs?: readonly RunDesign[];
   /** はじめから持つ、実行ごとの要件。省くと、なし。 */
   requirements?: readonly RunRequirements[];
-  /** 実行の回。文書の新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1 回目である。 */
+  /** 実行の回。文書の新旧を決める(`InFlow`)。実行の ID から引く。載せていない実行は、1回目である。 */
   attempts?: Readonly<Record<string, number>>;
   /** PR を作った実行の流れで、頼んだ設計のやり直しの数。省くと、0。 */
   redone?: number;
@@ -2151,7 +2151,7 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.requests[1]?.prompt).toContain("修正依頼は 1 件あります。");
+      expect(world.requests[1]?.prompt).toContain("修正依頼は1件あります。");
     });
 
     test("stores the reply on the entry that it answers", async () => {
@@ -5316,12 +5316,12 @@ describe("publishing a conflict resolution", () => {
       await world.start();
 
       expect(world.rewritten[0]?.body).toContain(
-        "設計: 実装の前に人が承認（やり直し 2 回）",
+        "設計: 実装の前に人が承認（やり直し2回）",
       );
     });
 
     test("writes no line for a design that an earlier run wrote than the newest requirements, whatever the times say", async () => {
-      // 設計は 1 回目の実行 `run-1` が、要件は 2 回目の実行 `run-3` が書いた。設計の記録の時刻は、要件より後である。
+      // 設計は1回目の実行 `run-1` が、要件は2回目の実行 `run-3` が書いた。設計の記録の時刻は、要件より後である。
       const world = setUp({
         designs: [{ ...APPROVED, createdAt: new Date(NOW.getTime() + 60_000) }],
         requirements: [

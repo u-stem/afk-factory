@@ -930,7 +930,7 @@ describe("nextSession and the reply kinds", () => {
 
   test("finds the entry that asks for a path on this Mac", () => {
     expect([
-      asksForLocalPath("注文番号が 6 桁を超えたときは、どうなりますか?"),
+      asksForLocalPath("注文番号が6桁を超えたときは、どうなりますか?"),
       asksForLocalPath("件名の長さに、上限はありますか?"),
     ]).toEqual([true, false]);
   });
@@ -943,7 +943,7 @@ describe("nextSession and the reply kinds", () => {
         { title: "Add a cart", description: "" },
         {
           entries: [
-            { kind: "screen", body: "6 桁を超えたら?" },
+            { kind: "screen", body: "6桁を超えたら?" },
             { kind: "screen", body: "Why?" },
           ],
         },

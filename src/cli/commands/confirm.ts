@@ -39,7 +39,7 @@ export const confirmCommand: CommandSpec = {
     run: RUN_OPTION,
   },
   examples: [
-    ["afkctl confirm 16 --run 1", "1 回目の結果を読んだので完了にする"],
+    ["afkctl confirm 16 --run 1", "1回目の結果を読んだので完了にする"],
   ],
   run,
 };

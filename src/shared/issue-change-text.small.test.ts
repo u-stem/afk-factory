@@ -46,30 +46,30 @@ describe("issueChangeSummary", () => {
   });
 
   test("tells new comments with their number", () => {
-    expect(issueChangeSummary(COMMENTS)).toBe("新しいコメントが 2 件あります");
+    expect(issueChangeSummary(COMMENTS)).toBe("新しいコメントが2件あります");
   });
 
   test("tells an edit and new comments in one sentence", () => {
     expect(issueChangeSummary(BOTH)).toBe(
-      "本文が編集され、新しいコメントが 2 件あります",
+      "本文が編集され、新しいコメントが2件あります",
     );
   });
 
   test("tells one comment", () => {
     expect(issueChangeSummary({ ...COMMENTS, newComments: 1 })).toBe(
-      "新しいコメントが 1 件あります",
+      "新しいコメントが1件あります",
     );
   });
 
   test("tells that there are at least as many comments as the server counts", () => {
     expect(
       issueChangeSummary({ ...COMMENTS, newComments: ISSUE_COMMENT_COUNT_CAP }),
-    ).toBe("新しいコメントが 100 件以上あります");
+    ).toBe("新しいコメントが100件以上あります");
   });
 
   test("tells the count just under the cap as it is", () => {
     expect(issueChangeSummary({ ...COMMENTS, newComments: 99 })).toBe(
-      "新しいコメントが 99 件あります",
+      "新しいコメントが99件あります",
     );
   });
 });
@@ -77,7 +77,7 @@ describe("issueChangeSummary", () => {
 describe("issueChangeNotice", () => {
   test("puts new comments after the source in the title", () => {
     expect(issueChangeNotice(COMMENTS, "edit").title).toBe(
-      "元の Issue に新しいコメントが 2 件あります",
+      "元の Issue に新しいコメントが2件あります",
     );
   });
 
@@ -89,7 +89,7 @@ describe("issueChangeNotice", () => {
 
   test("puts the summary of both in the title", () => {
     expect(issueChangeNotice(BOTH, "edit").title).toBe(
-      "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+      "元の Issue の本文が編集され、新しいコメントが2件あります",
     );
   });
 
@@ -121,13 +121,13 @@ describe("issueChangeTitle", () => {
 
   test("tells new comments after the source", () => {
     expect(issueChangeTitle({ bodyEdited: false, newComments: 2 })).toBe(
-      "元の Issue に新しいコメントが 2 件あります",
+      "元の Issue に新しいコメントが2件あります",
     );
   });
 
   test("tells an edit and new comments in one sentence", () => {
     expect(issueChangeTitle({ bodyEdited: true, newComments: 2 })).toBe(
-      "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+      "元の Issue の本文が編集され、新しいコメントが2件あります",
     );
   });
 
@@ -143,7 +143,7 @@ describe("issueChangeTitle", () => {
         bodyEdited: false,
         newComments: ISSUE_COMMENT_COUNT_CAP,
       }),
-    ).toBe("元の Issue に新しいコメントが 100 件以上あります");
+    ).toBe("元の Issue に新しいコメントが100件以上あります");
   });
 });
 
@@ -156,7 +156,7 @@ describe("ISSUE_CHANGED_ROW_TEXT", () => {
 describe("issueChangeHint", () => {
   test("tells the summary and how to acknowledge", () => {
     expect(issueChangeHint(BOTH, "afkctl mark-issue-seen 16")).toBe(
-      "元の Issue は、本文が編集され、新しいコメントが 2 件あります。確認したら: afkctl mark-issue-seen 16",
+      "元の Issue は、本文が編集され、新しいコメントが2件あります。確認したら: afkctl mark-issue-seen 16",
     );
   });
 });

@@ -467,7 +467,7 @@ describe("dependencyRecordLines", () => {
       }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: npm で公開から 2 日（範囲に合う最新の版 `1.0.3` は公開から 1 日）",
+      "`foo`: npm で公開から2日（範囲に合う最新の版 `1.0.3` は公開から1日）",
     ]);
   });
 
@@ -476,7 +476,7 @@ describe("dependencyRecordLines", () => {
       entry({ outcome: { kind: "found", firstPublishedAt: ago(40) } }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: npm で公開から 40 日（範囲に合う版はない）",
+      "`foo`: npm で公開から40日（範囲に合う版はない）",
     ]);
   });
 
@@ -484,7 +484,7 @@ describe("dependencyRecordLines", () => {
     const check = only(
       entry({ outcome: { kind: "found", firstPublishedAt: ago(-3) } }),
     );
-    expect(lines(check)[0]).toContain("公開から 0 日");
+    expect(lines(check)[0]).toContain("公開から0日");
   });
 
   test("says that the package is not on the registry", () => {
@@ -559,7 +559,7 @@ describe("dependencyRecordLines", () => {
       }),
     );
     expect(lines(check)).toEqual([
-      "`foo`: npm で公開から 40 日（範囲を読めなかった）",
+      "`foo`: npm で公開から40日（範囲を読めなかった）",
     ]);
   });
 
@@ -603,14 +603,14 @@ describe("dependencyRecordLines", () => {
     );
     expect(lines(check, { ...LIMITS, maxLines: 2 })).toEqual([
       "`a`: npm のレジストリにない",
-      "ほか 2 件は、数が多いので書かない",
+      "ほか2件は、数が多いので書かない",
     ]);
   });
 
   describe("text that comes from the repository", () => {
     const MISSING = { kind: "missing" } as const;
     const UNREADABLE_LINE = (count: number, paths: string) =>
-      `名前として読めない依存（${count} 件）（${paths}）: 確かめられなかった`;
+      `名前として読めない依存（${count}件）（${paths}）: 確かめられなかった`;
 
     test("does not write a name that could close the record", () => {
       const check = only(entry({ name: "</details>", outcome: MISSING }));
@@ -722,7 +722,7 @@ describe("dependencyRecordLines", () => {
         }),
       );
       expect(lines(check)).toEqual([
-        "`foo`（`a/p.json`, `b/p.json`, `c/p.json`, ほか 2 件）: npm のレジストリにない",
+        "`foo`（`a/p.json`, `b/p.json`, `c/p.json`, ほか2件）: npm のレジストリにない",
       ]);
     });
 
@@ -740,7 +740,7 @@ describe("dependencyRecordLines", () => {
         }),
       );
       expect(lines(check)).toEqual([
-        "`foo`: npm で公開から 30 日（範囲に合う最新の版 表示できない版 は公開から 30 日）",
+        "`foo`: npm で公開から30日（範囲に合う最新の版 表示できない版 は公開から30日）",
       ]);
     });
 
@@ -804,7 +804,7 @@ describe("dependencyRecordLines", () => {
         ...LIMITS,
         maxChars: 1_000,
       });
-      expect(written.at(-1)).toMatch(/^ほか \d+ 件は、数が多いので書かない$/);
+      expect(written.at(-1)).toMatch(/^ほか\d+件は、数が多いので書かない$/);
     });
 
     test("counts every line it did not write", () => {
@@ -833,7 +833,7 @@ describe("dependencyRecordLines", () => {
         ...LIMITS,
         maxChars: rendered(all).length - 1,
       });
-      expect(written.at(-1)).toMatch(/^ほか \d+ 件/);
+      expect(written.at(-1)).toMatch(/^ほか\d+件/);
     });
 
     test("stays within the cap when it leaves lines out, at every cap", () => {
@@ -863,12 +863,12 @@ describe("dependencyRecordLines", () => {
           maxLines: 100,
           maxChars: 100_000,
         }).at(-1),
-      ).toBe("ほか 2 件は、数が多いので書かない");
+      ).toBe("ほか2件は、数が多いので書かない");
     });
 
     test("writes only the line that counts the rest when nothing else fits", () => {
       expect(lines(only(...longNames(3)), { ...LIMITS, maxChars: 50 })).toEqual(
-        ["ほか 3 件は、数が多いので書かない"],
+        ["ほか3件は、数が多いので書かない"],
       );
     });
 

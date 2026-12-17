@@ -51,6 +51,6 @@ describe("doneListEnd", () => {
 
 describe("DONE_CAPPED_TEXT", () => {
   test("names the maximum", () => {
-    expect(DONE_CAPPED_TEXT).toBe("表示できるのは新しい 1000 件までです。");
+    expect(DONE_CAPPED_TEXT).toBe("表示できるのは新しい1000件までです。");
   });
 });

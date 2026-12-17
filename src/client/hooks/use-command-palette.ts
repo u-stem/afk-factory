@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { focusOrMainHeading } from "@/client/lib/main-content";
 import { decidePaletteCloseFocus } from "@/client/lib/palette-focus";
 
-// サイドバーのボタン、⌘K、パレット自身が同じ開閉の状態を見るよう、モジュールで 1 つだけ持つ。
+// サイドバーのボタン、⌘K、パレット自身が同じ開閉の状態を見るよう、モジュールで1つだけ持つ。
 let open = false;
 const listeners = new Set<() => void>();
 

@@ -118,7 +118,7 @@ export function RemoveRowMenu({
 /**
  * 登録の欄の下に置く、角丸の枠で囲んだ一覧。リポジトリの一覧で使う。角の丸みは、上の欄(`rounded-md`)と揃える。
  *
- * 枠と上の隙間は、1件目が入る間に現れ、最後の行が出る間に消える。0 件では、何も場所を取らない。
+ * 枠と上の隙間は、1件目が入る間に現れ、最後の行が出る間に消える。0件では、何も場所を取らない。
  * `children` には、ID を `key` にした `RowListItem` を並べる。最初からある行は動かさず、あとから入った行だけを動かす。
  */
 export function RowList({
@@ -131,7 +131,7 @@ export function RowList({
   return (
     <>
       {/* 一覧の上の隙間。1件目が伸びて入る間に開き、最後の行が縮んで出る間に閉じる。 */}
-      {/* 0 件では、節が上の欄で終わる。隙間を margin にすると、0 件のときに下の節との間へ残るか、一瞬で出入りするため。 */}
+      {/* 0件では、節が上の欄で終わる。隙間を margin にすると、0件のときに下の節との間へ残るか、一瞬で出入りするため。 */}
       <m.div
         aria-hidden="true"
         initial={false}
@@ -144,7 +144,7 @@ export function RowList({
       <div className="relative overflow-hidden px-px">
         {/* 枠の内側の形で切る。入った行の淡い地を、枠の線と角の丸みの下に描かないため。 */}
         {/* 上の 1px は、先頭の行の区切り線。枠の上の線の下にあるので、切って描かない。 */}
-        {/* 0 件では中身がなく、読み上げから外す(empty:hidden)。最後の行が出ていく間は残る。 */}
+        {/* 0件では中身がなく、読み上げから外す(empty:hidden)。最後の行が出ていく間は残る。 */}
         <ul className="[clip-path:inset(1px_0_0_round_calc(var(--radius-md)-1px))] empty:hidden">
           {/* 空の一覧に入る行も動かす。 */}
           <AnimatePresence initial={false}>{children}</AnimatePresence>

@@ -97,7 +97,7 @@ export function readStatsSearch(search: Record<string, unknown>): {
 /**
  * 期間から、数字を問い合わせる範囲を決める。
  *
- * 終わりは、今日(JST)にする。始まりは、終わりから、日数 - 1 日遡った日である。
+ * 終わりは、今日(JST)にする。始まりは、終わりから、日数 - 1日遡った日である。
  * 今日を含めて数えるので、7日は今日を入れた7日になる。
  *
  * @param period 選んだ期間。

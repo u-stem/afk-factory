@@ -92,12 +92,12 @@ function declineLines(
       ];
     case "title_too_long":
       return [
-        `タイトルが ${TITLE_MAX_LENGTH} 文字の上限を超えているためです。`,
+        `タイトルが${TITLE_MAX_LENGTH}文字の上限を超えているためです。`,
         `タイトルを短くしてから${RELABEL}`,
       ];
     case "body_too_long":
       return [
-        `本文が ${DESCRIPTION_MAX_LENGTH} 文字の上限を超えているためです。`,
+        `本文が${DESCRIPTION_MAX_LENGTH}文字の上限を超えているためです。`,
         `本文を短くしてから${RELABEL}`,
       ];
     case "labeled_by_other":

@@ -100,15 +100,15 @@ describe("ratioRowText for edges", () => {
 describe("durationText", () => {
   test.each([
     ["not given", null, "—"],
-    ["under a minute", 20_000, "1 分未満"],
-    ["a negative span from clock drift", -5_000, "1 分未満"],
-    ["minutes", 42 * MINUTE, "42 分"],
-    ["minutes rounded to the nearest", 42 * MINUTE + 40_000, "43 分"],
-    ["an exact hour", HOUR, "1 時間"],
-    ["a minute short of an hour rounds up", 59.6 * MINUTE, "1 時間"],
-    ["hours and minutes", 5 * HOUR + 5 * MINUTE, "5 時間 5 分"],
-    ["an exact day", DAY, "1 日"],
-    ["days and hours", 2 * DAY + 3 * HOUR + 40 * MINUTE, "2 日 3 時間"],
+    ["under a minute", 20_000, "1分未満"],
+    ["a negative span from clock drift", -5_000, "1分未満"],
+    ["minutes", 42 * MINUTE, "42分"],
+    ["minutes rounded to the nearest", 42 * MINUTE + 40_000, "43分"],
+    ["an exact hour", HOUR, "1時間"],
+    ["a minute short of an hour rounds up", 59.6 * MINUTE, "1時間"],
+    ["hours and minutes", 5 * HOUR + 5 * MINUTE, "5時間5分"],
+    ["an exact day", DAY, "1日"],
+    ["days and hours", 2 * DAY + 3 * HOUR + 40 * MINUTE, "2日3時間"],
   ])("writes %s", (_case, ms, text) => {
     expect(durationText(ms)).toBe(text);
   });

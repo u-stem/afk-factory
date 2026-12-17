@@ -239,7 +239,7 @@ describe("describeModelines", () => {
         { line: 14, kind: "emacs-variables" },
       ]),
     ).toBe(
-      "1 行目（vim の modeline）、2 行目（Emacs のファイル変数）、14 行目（Emacs のローカル変数）",
+      "1行目（vim の modeline）、2行目（Emacs のファイル変数）、14行目（Emacs のローカル変数）",
     );
   });
 });

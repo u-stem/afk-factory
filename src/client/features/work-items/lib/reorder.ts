@@ -297,7 +297,7 @@ export function reorderHint(apple: boolean): string {
  * @returns 読み上げる文。
  */
 export function movedAnnouncement(rank: number): string {
-  return `${rank} 番目に動かしました。`;
+  return `${rank}番目に動かしました。`;
 }
 
 /**

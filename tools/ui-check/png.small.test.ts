@@ -94,9 +94,9 @@ describe("decodePng", () => {
   });
 
   test("predicts from the upper-left byte when it is the closest", () => {
-    // 2 行目の 2 画素目の R は、左 10、上 200、左上 100。
+    // 2行目の2画素目の R は、左 10、上 200、左上 100。
     // p = 10 + 200 - 100 = 110 で、左との差 100、上との差 90、左上との差 10 なので、左上を選ぶ。
-    // 1 行目は無変換、2 行目は Paeth。2 画素目の R は、100 + 50 = 150 になる。
+    // 1行目は無変換、2行目は Paeth。2画素目の R は、100 + 50 = 150 になる。
     const row0 = Uint8Array.of(0, 100, 0, 0, 255, 200, 0, 0, 255);
     const row1 = Uint8Array.of(4, 166, 0, 0, 0, 50, 0, 0, 0);
     const raw = Buffer.concat([row0, row1]);

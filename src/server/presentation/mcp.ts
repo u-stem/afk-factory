@@ -132,7 +132,7 @@ type McpOptions = {
 };
 
 // 1つの要求を処理する時間の上限。いちばん長いツールの「やり直す」は、実行の複製を git で片付けて待つ。
-// git のコマンドは 1 つ 10 分(main.ts の GIT_TIMEOUT_MS)で諦めるので、それに 2 分を足す。
+// git のコマンドは1つ10分(main.ts の GIT_TIMEOUT_MS)で諦めるので、それに2分を足す。
 // idleTimeout を外した要求を、いつまでも握らないための歯止めで、正しい呼び出しを切らない長さにする。
 const MCP_REQUEST_DEADLINE_MS = 12 * 60 * 1000;
 
@@ -201,7 +201,7 @@ const WRITE_EACH_TIME = { ...WRITE, idempotentHint: false } as const;
 const DESTRUCTIVE = { ...WRITE, destructiveHint: true } as const;
 
 // 項目の指定。完全な UUID か、一覧が返す通し番号(`12` と `#12`)。UUID は形だけを見て、あるかは引いて確かめる。
-// 番号は、先頭が 0 でない 1 から 15 桁(`#` は付けても付けなくてもよい)。UUID は、16 進の 8-4-4-4-12。
+// 番号は、先頭が 0 でない 1 から15桁(`#` は付けても付けなくてもよい)。UUID は、16進の 8-4-4-4-12。
 const NUMBER_PATTERN = "#?[1-9][0-9]{0,14}";
 const UUID_PATTERN =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";

@@ -485,7 +485,7 @@ describe("the commands that change the status, given several items", () => {
       [
         "afkctl: #16 「ログインを直す」: いま保留にできません。（今の状態: 失敗）",
         "保留を解くには: afkctl release 12",
-        "afkctl: 2 件のうち 1 件ができませんでした。",
+        "afkctl: 2件のうち1件ができませんでした。",
         "",
       ].join("\n"),
     ]);
@@ -526,7 +526,7 @@ describe("the commands that change the status, given several items", () => {
         expect.objectContaining({ path: `/api/work-items/${OTHER.id}/hold` }),
       ],
       expect.stringContaining(
-        "ここで止めました。残りの 1 件には何もしていません。",
+        "ここで止めました。残りの1件には何もしていません。",
       ),
     ]);
   });
@@ -562,7 +562,7 @@ describe("afkctl delete", () => {
     expect([result.code, result.stdout, result.stderr]).toEqual([
       0,
       "#16 「ログインを直す」を削除しました。\n",
-      `30 日の間は戻せます: afkctl restore ${ITEM.id}\n`,
+      `30日の間は戻せます: afkctl restore ${ITEM.id}\n`,
     ]);
   });
 
@@ -580,7 +580,7 @@ describe("afkctl delete", () => {
         "#12 「別の項目」を削除しました。",
         "",
       ].join("\n"),
-      `30 日の間は戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
+      `30日の間は戻せます: afkctl restore ${ITEM.id} ${OTHER.id}\n`,
     ]);
   });
 
@@ -592,7 +592,7 @@ describe("afkctl delete", () => {
     });
 
     expect(result.stderr.split("\n")[1]).toBe(
-      `30 日の間は戻せます: afkctl restore ${OTHER.id}`,
+      `30日の間は戻せます: afkctl restore ${OTHER.id}`,
     );
   });
 
@@ -604,7 +604,7 @@ describe("afkctl delete", () => {
     });
 
     expect(result.stderr.split("\n")[0]).toBe(
-      `30 日の間は戻せます: afkctl restore ${ITEM.id}`,
+      `30日の間は戻せます: afkctl restore ${ITEM.id}`,
     );
   });
 
@@ -724,8 +724,8 @@ describe("afkctl restore", () => {
       1,
       "#16 「ログインを直す」を元に戻しました。\n",
       [
-        `afkctl: ${OTHER.id}: 見つかりません。（削除してから 30 日が過ぎたか、もとから削除していない項目です。）`,
-        "afkctl: 2 件のうち 1 件ができませんでした。",
+        `afkctl: ${OTHER.id}: 見つかりません。（削除してから30日が過ぎたか、もとから削除していない項目です。）`,
+        "afkctl: 2件のうち1件ができませんでした。",
         "",
       ].join("\n"),
     ]);

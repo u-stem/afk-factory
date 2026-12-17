@@ -731,7 +731,7 @@ export function createGitWorkspace(options: {
 
   // 木の全体から、自動のマージが書いた衝突の印の行を持つファイルを探す。
   // 印の行は、名前が SHA で、名前の後ろは、なし、改行コード、`:<パス>`のどれか(名前の変更を伴う衝突)である。
-  // パターンに入れる SHA は、16 進だけに絞ってあるので、正規表現の記号を含まない。
+  // パターンに入れる SHA は、16進だけに絞ってあるので、正規表現の記号を含まない。
   async function conflictMarkerPaths(
     fullName: string,
     commit: string,
@@ -1299,7 +1299,7 @@ export function createGitWorkspace(options: {
 
     async blobSizes(fullName, oids) {
       if (oids.length === 0) return new Map();
-      // 大きさだけを読み、中身は読まない。ID は 16 進だけなので、改行で区切った入力と出力で足りる。
+      // 大きさだけを読み、中身は読まない。ID は16進だけなので、改行で区切った入力と出力で足りる。
       const stdout = await must(
         "cat-file",
         ["--batch-check=%(objectname) %(objecttype) %(objectsize)"],

@@ -808,7 +808,7 @@ function setUp(options: Options = {}) {
   };
 }
 
-// 「再開」を押された、一時停止の実行。止めてから 5 分経っている。
+// 「再開」を押された、一時停止の実行。止めてから5分経っている。
 const PAUSED: Run = {
   ...RUNNING,
   id: "run-p",
@@ -1916,7 +1916,7 @@ describe("resuming", () => {
 });
 
 describe("a pause by a change of the CI files", () => {
-  // push の前に、CI のファイルの変更で止めた実行。止めてから 5 分経っている。
+  // push の前に、CI のファイルの変更で止めた実行。止めてから5分経っている。
   const HELD_PAUSE: Run = {
     ...PAUSED,
     pauseReason: "ci_files_changed",

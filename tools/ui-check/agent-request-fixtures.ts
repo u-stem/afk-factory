@@ -10,7 +10,7 @@ import type { AgentRequest } from "@/server/application/ports/agent-runner";
  * 作業の起動の値を作る。省いた値は、道具と権限を持つ、ふつうの作業の起動になる。
  *
  * @param overrides 書き換える値。
- * @returns 起動の値。`extensionDir` は `/ext`、プロンプトは `do the work`、使える金額は 10 ドルである。
+ * @returns 起動の値。`extensionDir` は `/ext`、プロンプトは `do the work`、使える金額は10ドルである。
  */
 export function agentRequest(
   overrides: Partial<AgentRequest> = {},

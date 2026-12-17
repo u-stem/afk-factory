@@ -9,7 +9,7 @@ describe("afkctl audits", () => {
     });
 
     expect(result.stdout.split("\n").slice(0, 3)).toEqual([
-      "監査 5 件（問題なし 2 件、指摘あり 3 件）",
+      "監査5件（問題なし2件、指摘あり3件）",
       "",
       expect.stringContaining("番号"),
     ]);
@@ -21,7 +21,7 @@ describe("afkctl audits", () => {
     });
 
     expect(result.stdout).toBe(
-      "監査 5 件（問題なし 2 件、指摘あり 3 件）\nこの期間に、監査が挙げた改善の案はありません。\n",
+      "監査5件（問題なし2件、指摘あり3件）\nこの期間に、監査が挙げた改善の案はありません。\n",
     );
   });
 

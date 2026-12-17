@@ -230,7 +230,7 @@ describe("createGhRepositories", () => {
   });
 
   test("shares one time limit across the pages", async () => {
-    // 1ページに 0.4 秒かかる。1回ごとに 1 秒を渡せば読み切れるが、3ページ目で合わせて 1 秒を超える。
+    // 1ページに0.4秒かかる。1回ごとに1秒を渡せば読み切れるが、3ページ目で合わせて1秒を超える。
     const gh = fakeGh(
       [
         "sleep 0.4",

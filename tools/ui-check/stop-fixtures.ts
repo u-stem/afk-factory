@@ -15,23 +15,23 @@
 export const STOP_ITEMS = {
   failed: {
     title: "注文の API で、配送の希望日を受け取れるようにする",
-    description: "希望日は、注文の日の 3 日後から 14 日後までにする。",
+    description: "希望日は、注文の日の3日後から14日後までにする。",
   },
   awaitingInput: {
     title: "注文の API で、割引コードの併用を止める",
     description: "割引コードは、1つの注文に1つまでにする。",
   },
   closingStop: {
-    title: "注文の API で、注文のメモを 200 文字までにする",
+    title: "注文の API で、注文のメモを200文字までにする",
     description: "メモが長いと、配送の伝票の欄に収まらない。",
   },
   unchangedStop: {
     title: "注文の API で、送料の端数を切り捨てにする",
-    description: "送料は、1 円未満を切り捨てる。",
+    description: "送料は、1円未満を切り捨てる。",
   },
   noChangeDone: {
     title: "注文の API で、割引の合計が負の値になる誤りを直す",
-    description: "割引の合計は、0 円を下回らないようにする。",
+    description: "割引の合計は、0円を下回らないようにする。",
   },
   issueUnchangedStop: {
     title: "注文の API で、取り消した注文を一覧に出さない",
@@ -53,7 +53,7 @@ export const NO_CHANGE_CONCLUSIONS: Readonly<Record<string, string>> = {
   [STOP_ITEMS.unchangedStop.title]: [
     "確かめたところ、**すでに解消済み**でした。",
     "",
-    "- `shippingFee` は、`Math.floor` で 1 円未満を切り捨てている",
+    "- `shippingFee` は、`Math.floor` で1円未満を切り捨てている",
     "- 同じ内容のテストも、すでにある",
     "",
     "そのため、変更は要りません。",
@@ -61,7 +61,7 @@ export const NO_CHANGE_CONCLUSIONS: Readonly<Record<string, string>> = {
   [STOP_ITEMS.noChangeDone.title]: [
     "確かめたところ、**すでに解消済み**でした。",
     "",
-    "- `discountTotal` は、`Math.max(0, …)` で 0 円を下回らないようにしている",
+    "- `discountTotal` は、`Math.max(0, …)` で0円を下回らないようにしている",
     "",
     "そのため、変更は要りません。",
   ].join("\n"),
@@ -98,7 +98,7 @@ export const AWAITING_INPUT_QUESTION = [
 export const CLOSING_STOP_QUESTION = [
   "メモの上限を超えた注文を、**断る**か、**切り詰める**かが、説明だけでは決められませんでした。",
   "",
-  "今の変更は、メモを 200 文字までにする検査だけです。",
+  "今の変更は、メモを200文字までにする検査だけです。",
   "",
   "超えた注文は、断る形でよいですか。",
 ].join("\n");

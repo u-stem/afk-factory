@@ -56,15 +56,13 @@ export function reviewBacklogText(
   gateReviewCount: number,
 ): string {
   const parts = [
-    ...(inReviewCount === 0 ? [] : [`PR の確認待ちが ${inReviewCount} 件`]),
-    ...(awaitingInputCount === 0
-      ? []
-      : [`入力待ちが ${awaitingInputCount} 件`]),
+    ...(inReviewCount === 0 ? [] : [`PR の確認待ちが${inReviewCount}件`]),
+    ...(awaitingInputCount === 0 ? [] : [`入力待ちが${awaitingInputCount}件`]),
     ...(gateReviewCount === 0
       ? []
-      : [`要件と設計の確認待ちが ${gateReviewCount} 件`]),
+      : [`要件と設計の確認待ちが${gateReviewCount}件`]),
   ];
-  return `${parts.length === 0 ? `PR の確認待ちが ${inReviewCount} 件` : parts.join("、")}あるため待っています`;
+  return `${parts.length === 0 ? `PR の確認待ちが${inReviewCount}件` : parts.join("、")}あるため待っています`;
 }
 
 /**

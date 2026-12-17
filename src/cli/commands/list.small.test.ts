@@ -148,7 +148,7 @@ describe("afkctl list", () => {
   test("points to the finished items on the standard error", async () => {
     const result = await cli(["list"], ROUTES);
 
-    expect(result.stderr).toBe("終わった項目 3 件（afkctl list --done）\n");
+    expect(result.stderr).toBe("終わった項目3件（afkctl list --done）\n");
   });
 
   test("prints the response as it is with --json", async () => {
@@ -371,7 +371,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "新しい 1000 件までを読みました。それより古い項目は一覧に出せません。\n",
+      "新しい1000件までを読みました。それより古い項目は一覧に出せません。\n",
     );
   });
 
@@ -385,7 +385,7 @@ describe("afkctl list", () => {
     });
 
     expect(result.stderr).toBe(
-      "新しい 1000 件までを読みました。それより古い項目は一覧に出せません。\n",
+      "新しい1000件までを読みました。それより古い項目は一覧に出せません。\n",
     );
   });
 

@@ -46,7 +46,7 @@ export function productAttribute(
  * @param products 生きているプロダクトの一覧。
  * @param pageProductId 開いた画面がプロダクトのページなら、そのプロダクトの ID。ほかの画面では undefined。
  * @returns 開いた画面のプロダクトが生きていれば、その ID。
- *   ほかは、プロダクトが1つだけならその ID、0 か 2 つ以上なら null(未定)。
+ *   ほかは、プロダクトが1つだけならその ID、0 か2つ以上なら null(未定)。
  */
 export function initialProductId(
   products: readonly ProductOption[],
