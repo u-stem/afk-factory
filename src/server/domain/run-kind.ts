@@ -1,4 +1,5 @@
 import type { GateDocument } from "@/server/domain/gate-document";
+import { isRevision } from "@/server/domain/run";
 
 /**
  * 実行の種類。実行が、何のために足されたかを答える。
@@ -43,6 +44,7 @@ export type RunKind =
  *
  * @param run 実行の、PR を作った実行への参照と、作業のフォルダを持つ実行への参照。
  * @param redoneDocument 実行が、やり直しで足された実行なら、やり直す文書。記録がなければ undefined。
+ * @returns 実行の種類。修正の実行は PR を作った実行の ID を、続きの実行と文書のやり直しの実行は作業のフォルダを持つ実行の ID を持つ。
  */
 export function deriveRunKind(
   run: {
@@ -51,7 +53,7 @@ export function deriveRunKind(
   },
   redoneDocument: GateDocument | undefined,
 ): RunKind {
-  if (run.originRunId !== null) {
+  if (isRevision(run)) {
     return { kind: "revision", originRunId: run.originRunId };
   }
   if (run.continuesRunId === null) return { kind: "new" };

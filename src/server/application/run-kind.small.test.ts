@@ -75,6 +75,28 @@ describe("readRunKind", () => {
     });
   });
 
+  test("does not query the redo records for a run that the row decides", () => {
+    const queried: string[] = [];
+    const spy = {
+      findByRun: (runId: string) => {
+        queried.push(runId);
+        return undefined;
+      },
+      listInFlow: () => [],
+      countInFlow: () => 0,
+    };
+    readRunKind(
+      { requirementsRedos: spy, designRedos: spy },
+      { id: "run-2", originRunId: null, continuesRunId: null },
+    );
+    readRunKind(
+      { requirementsRedos: spy, designRedos: spy },
+      { id: "run-3", originRunId: "run-1", continuesRunId: null },
+    );
+
+    expect(queried).toEqual([]);
+  });
+
   test("does not take a redo record of another run for this run", () => {
     expect(
       readRunKind(

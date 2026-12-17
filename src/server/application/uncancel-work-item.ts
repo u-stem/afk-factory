@@ -1,6 +1,6 @@
 import {
   findDocument,
-  redosOf,
+  redoneDocumentOf,
 } from "@/server/application/gate-document-records";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GateRedoRepository } from "@/server/application/ports/gate-redo-repository";
@@ -14,7 +14,6 @@ import type {
 } from "@/server/application/ports/work-item-repository";
 import { workTreePath } from "@/server/application/run-paths";
 import {
-  GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
   type GateDocument,
 } from "@/server/domain/gate-document";
@@ -140,9 +139,7 @@ export function createUncancelWorkItem(deps: {
     // 要件か設計のやり直しで足した実行が、始まる前に中止されたときは、始まるのを待つ状態に戻す。
     // 人は、やり直しを頼んだ後で、再開を押していない。利用者の一時停止に戻すと、押さずには、文書を書き直さないため。
     // 始まる前とは、その文書がなく、中止の前の状態が一時停止であること。動き出して中止した実行は、利用者の一時停止に戻す。
-    const redone = GATE_DOCUMENT_NAMES.find(
-      (document) => redosOf(deps, document).findByRun(run.id) !== undefined,
-    );
+    const redone = redoneDocumentOf(deps, run.id);
     const waitingFor =
       redone !== undefined &&
       findDocument(deps, redone, run.id) === undefined &&

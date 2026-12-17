@@ -10,6 +10,7 @@ import {
 import {
   byDocument,
   documentApproved,
+  GATE_DOCUMENT_NAMES,
   GATE_DOCUMENTS,
   type GateDocument,
   type GateRedo,
@@ -63,6 +64,25 @@ export function redosOf<R extends Partial<GateRedoRepository>>(
     requirements: () => deps.requirementsRedos,
     design: () => deps.designRedos,
   });
+}
+
+/**
+ * 実行が、どの文書のやり直しで足された実行かを答える。
+ *
+ * @param deps 要件と設計のやり直しの保存先。
+ * @param runId 実行の ID。
+ * @returns やり直す文書。やり直しで足された実行でなければ undefined。
+ */
+export function redoneDocumentOf(
+  deps: {
+    readonly designRedos: Pick<GateRedoRepository, "findByRun">;
+    readonly requirementsRedos: Pick<GateRedoRepository, "findByRun">;
+  },
+  runId: string,
+): GateDocument | undefined {
+  return GATE_DOCUMENT_NAMES.find(
+    (document) => redosOf(deps, document).findByRun(runId) !== undefined,
+  );
 }
 
 /**
