@@ -213,14 +213,22 @@ describe("markPatternJudged", () => {
     expect(repository.markPatternJudged("item-a", CREATED_AT)).toBe(false);
   });
 
-  test.each(["on_hold", "running", "failed"] as const)(
-    "does not write when the item is %s",
-    (status) => {
-      const repository = withItem({ status });
+  test.each([
+    "on_hold",
+    "running",
+    "paused",
+    "awaiting_input",
+    "in_review",
+    "reported",
+    "merge_checking",
+    "done",
+    "canceled",
+    "failed",
+  ] as const)("does not write when the item is %s", (status) => {
+    const repository = withItem({ status });
 
-      expect(repository.markPatternJudged("item-a", UPDATED_AT)).toBe(false);
-    },
-  );
+    expect(repository.markPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
 
   test("does not write when the item has a pattern", () => {
     const repository = withItem({ pattern: "design_first" });
@@ -245,6 +253,37 @@ describe("markPatternJudged", () => {
     const repository = createSqliteWorkItemRepository(db);
 
     expect(repository.markPatternJudged("nothing", UPDATED_AT)).toBe(false);
+  });
+});
+
+describe("markPatternJudged and chooseRoutedPattern together", () => {
+  const choice = { pattern: "requirements_first", reason: null } as const;
+
+  test("the mark is refused after the choice, because the factory chose", () => {
+    const repository = withItem();
+
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, choice);
+
+    expect(repository.markPatternJudged("item-a", UPDATED_AT)).toBe(false);
+  });
+
+  test("the choice is written after the mark with the same read", () => {
+    const repository = withItem();
+
+    repository.markPatternJudged("item-a", UPDATED_AT);
+
+    expect(repository.chooseRoutedPattern("item-a", UPDATED_AT, choice)).toBe(
+      true,
+    );
+  });
+
+  test("the mark stays after the choice that followed it", () => {
+    const repository = withItem();
+    repository.markPatternJudged("item-a", UPDATED_AT);
+
+    repository.chooseRoutedPattern("item-a", UPDATED_AT, choice);
+
+    expect(columnsOf("item-a")?.judgedAt).toEqual(UPDATED_AT);
   });
 });
 
@@ -332,16 +371,24 @@ describe("chooseRoutedPattern", () => {
     ).toBe(false);
   });
 
-  test.each(["on_hold", "running", "failed"] as const)(
-    "does not write when the item is %s",
-    (status) => {
-      const repository = withItem({ status });
+  test.each([
+    "on_hold",
+    "running",
+    "paused",
+    "awaiting_input",
+    "in_review",
+    "reported",
+    "merge_checking",
+    "done",
+    "canceled",
+    "failed",
+  ] as const)("does not write when the item is %s", (status) => {
+    const repository = withItem({ status });
 
-      expect(
-        repository.chooseRoutedPattern("item-a", UPDATED_AT, requirements),
-      ).toBe(false);
-    },
-  );
+    expect(
+      repository.chooseRoutedPattern("item-a", UPDATED_AT, requirements),
+    ).toBe(false);
+  });
 
   test("does not write over a pattern", () => {
     const repository = withItem({ pattern: "design_first" });
