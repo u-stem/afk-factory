@@ -1,0 +1,322 @@
+import {
+  livePausedRuns,
+  usageLimitEndsMs,
+} from "@/server/application/paused-runs";
+import type {
+  AgentOutcome,
+  AgentRequest,
+  AgentRunner,
+} from "@/server/application/ports/agent-runner";
+import type { Clock } from "@/server/application/ports/clock";
+import type { ExtensionStore } from "@/server/application/ports/extension-store";
+import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
+import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type { RunRepository } from "@/server/application/ports/run-repository";
+import type {
+  ScratchSpace,
+  ScratchSpaces,
+} from "@/server/application/ports/scratch-spaces";
+import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
+import {
+  mergeExtensions,
+  type StageExtensions,
+} from "@/server/domain/extension";
+import {
+  launchChoiceOf,
+  type LaunchPurpose,
+} from "@/server/domain/launch-purpose";
+import { toSingleLine } from "@/server/domain/untrusted-text";
+import { activeUsageLimitEndMs } from "@/server/domain/usage-limit";
+
+/** 道具を渡さない判断の起動が使う、保存先とポート。 */
+export type ToollessJudgementDeps = {
+  /** ログインと、利用の上限の記録を、着手と同じ読み出しで見る。エージェントが上限を知らせたら、実行と同じに記録する。 */
+  readonly status: Pick<
+    FactoryStatus,
+    "login" | "lastRateLimit" | "recordRateLimit"
+  >;
+  /** 利用の上限で一時停止した実行から、解除の時刻を読む。 */
+  readonly runs: Pick<RunRepository, "listPaused">;
+  readonly workItems: Pick<WorkItemRepository, "findById">;
+  /** 起こすときの設定から、モデルと effort を選ぶ。 */
+  readonly settings: Pick<FactorySettingsRepository, "get">;
+  readonly clock: Clock;
+  readonly agent: AgentRunner;
+  readonly extensions: Pick<ExtensionStore, "writeBundled">;
+  readonly scratch: ScratchSpaces;
+  /** 本体の段。プロダクトの拡張とリポジトリの拡張は重ねない。 */
+  readonly factoryStage: StageExtensions;
+  /** 場所を消せなかったことを、ログに残す。答えは変えない。 */
+  readonly logError: (message: string, error: unknown) => void;
+};
+
+/** エージェントの答えの形。`--json-schema` に渡す文字列と、結果の読み方を組にする。 */
+type JudgementFormat<Answer> = {
+  /** エージェントに渡す JSON Schema の文字列。 */
+  readonly jsonSchema: string;
+  /**
+   * エージェントの結果の、形に沿った値を読む。
+   *
+   * @param value `AgentOutcome` の `structuredOutput`。中身は検証していない。
+   * @returns 読んだ答え。形が合わなければ undefined。
+   */
+  parse(value: unknown): Answer | undefined;
+};
+
+/** 1回の判断の頼み方。 */
+export type ToollessJudgementSpec<Answer> = {
+  /**
+   * ログの文に使う、判断の名前。英語の小文字で、冠詞を付けて読める名詞にする(例: `readiness check`)。
+   *
+   * 場所を消せなかったログと、診断の1行の頭に入る。
+   */
+  readonly label: string;
+  /** モデルを選ぶ、起動の目的。 */
+  readonly purpose: LaunchPurpose;
+  /** 頼む文を作る。起こすと決まってから、1回だけ呼ぶ。 */
+  readonly prompt: () => string;
+  readonly format: JudgementFormat<Answer>;
+  /** 1回の判断が使える金額と時間。実行の上限とは別である。 */
+  readonly limits: {
+    /** 金額(米ドル)。 */
+    readonly budgetUsd: number;
+    /** 時間(ミリ秒)。 */
+    readonly timeoutMs: number;
+  };
+};
+
+/** エージェントの判断を使えなかった理由。 */
+export type JudgementFailure =
+  "not_logged_in" | "usage_limited" | "timed_out" | "failed";
+
+/** 判断の結果。答えを得たか、得られなかった理由か。 */
+type JudgementResult<Answer> =
+  | { readonly kind: "judged"; readonly answer: Answer }
+  | { readonly kind: JudgementFailure };
+
+/** 判断の終わり方の診断。入力の文もエージェントの文も持たない。ログの1行を作るためだけに使う。 */
+export type JudgementTrace = {
+  /** 終わり方の名前。エージェントの終わり方(`AgentOutcome` の `kind`)か、起こさなかった理由。 */
+  readonly outcome: string;
+  /** 使った金額(米ドル)。分からなければ null。 */
+  readonly costUsd: number | null;
+  /** 失敗の説明。食い違いの一覧か、エージェントの起動の失敗の説明。 */
+  readonly detail: string | undefined;
+};
+
+/** 判断の結果と、診断の元になる事実。 */
+export type ToollessJudgement<Answer> = {
+  readonly result: JudgementResult<Answer>;
+  readonly trace: JudgementTrace;
+};
+
+/**
+ * エージェントを起こさなかった、または金額が分からない終わり方の診断を作る。
+ *
+ * @param outcome 起こさなかった理由の名前。
+ * @param detail 失敗の説明。
+ */
+export function untracedOutcome(
+  outcome: string,
+  detail?: string,
+): JudgementTrace {
+  return { outcome, costUsd: null, detail };
+}
+
+/**
+ * 診断の1行を作る。入口によらない事実だけを書く。
+ *
+ * 入力の文も、プロダクトとリポジトリの名前も、エージェントの文も書かない。
+ * 失敗の説明は、エージェントの起動の失敗を説明する英語の文だが、端末を操る文字を除き、1行にして、長さを切る。
+ *
+ * @param label 判断の名前(`ToollessJudgementSpec` の `label`)。
+ * @param trace 診断の元になる事実。
+ * @param durationMs かかった時間(ミリ秒)。
+ */
+export function diagnosis(
+  label: string,
+  trace: JudgementTrace,
+  durationMs: number,
+): string {
+  const cost = trace.costUsd === null ? "unknown" : String(trace.costUsd);
+  // 食い違いは一覧、ほかは説明である。
+  const name = trace.outcome === "extension_mismatch" ? "mismatches" : "detail";
+  const detail =
+    trace.detail === undefined
+      ? ""
+      : ` ${name}=${toSingleLine(trace.detail, DETAIL_LOG_LENGTH)}`;
+  const head = label.charAt(0).toUpperCase() + label.slice(1);
+  return `${head} finished: outcome=${trace.outcome} duration=${durationMs}ms costUsd=${cost}${detail}`;
+}
+
+// 失敗の説明の、ログに残す長さの上限(コードポイントの数)。
+const DETAIL_LOG_LENGTH = 500;
+
+/**
+ * 道具を1つも渡さないエージェントを、使い捨ての場所で1回起こし、答えを読む。
+ *
+ * 起こす前に、ログインと利用の上限を、着手と同じ読み出しで見る。自動進行の入切と、PR の確認待ちの上限は見ない。人が頼んだ作業なので。
+ * 使えない理由があれば、起こさずにその理由を返す。
+ * 止める合図が出ていたら、時間のかかる読み出しの前と後で、起こさずに返す。頼んだ側は、もう答えを待っていない。
+ * 新しいセッションとして起こし、記録は残さない。実行ではないので、作業ログにも実行の記録にも数えない。
+ * 場所は、起動のたびに別に作り、どの終わり方でも消す。同じ判断を同時に走らせるかどうかは、呼ぶ側が決める。
+ *
+ * @param deps 保存先とポート。
+ * @param spec 頼む文、答えの形、上限、ログの名前。
+ * @param signal 止める合図。出たら、エージェントを止める。
+ * @returns 答えか、答えを得られなかった理由と、診断の元になる事実。
+ */
+export async function judgeWithoutTools<Answer>(
+  deps: ToollessJudgementDeps,
+  spec: ToollessJudgementSpec<Answer>,
+  signal: AbortSignal,
+): Promise<ToollessJudgement<Answer>> {
+  if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
+  const refusal = await unavailable(deps);
+  if (refusal !== undefined) {
+    return notJudged(refusal, untracedOutcome(refusal));
+  }
+  // ログインの読み出しは、10 秒ほどかかることがある。その間に、頼んだ側が諦めているかもしれない。
+  if (signal.aborted) return notJudged("failed", untracedOutcome("aborted"));
+  const space = await deps.scratch.open();
+  try {
+    const merged = mergeExtensions([deps.factoryStage]);
+    if (!merged.ok) {
+      return notJudged("failed", untracedOutcome("extension_merge_failed"));
+    }
+    const extensions = await deps.extensions.writeBundled(
+      space.dir,
+      merged.value,
+    );
+    // 書いた後に、拡張のファイルが変わっていないかを、起こす前に確かめる。実行と同じである。
+    if ((await extensions.findChange()) !== undefined) {
+      return notJudged("failed", untracedOutcome("extension_changed"));
+    }
+    // 実行の外の起動なので、実行が写した設定はない。起こす時点の設定で選ぶ。
+    const choice = launchChoiceOf(deps.settings.get(), spec.purpose);
+    const request: AgentRequest = {
+      cwd: space.dir,
+      prompt: spec.prompt(),
+      extensionDir: extensions.dir,
+      // 道具を1つも渡さない起動には、MCP サーバーも渡さない。実行の答えを書かせる起動(`AgentSession` の `answer`)と同じである。
+      expected: { ...extensions.expected, tools: [], mcpServers: [] },
+      model: choice.model,
+      effort: choice.effort,
+      budgetUsd: spec.limits.budgetUsd,
+      timeoutMs: spec.limits.timeoutMs,
+      resumeSessionId: null,
+      // 続けない起動なので、セッションの記録は残さない。判断に渡した文を、ログインのフォルダに残さないため。
+      persistSession: false,
+      // 道具を1つも渡さないので、読むだけの起動の区別は要らない。
+      readOnly: false,
+      jsonSchema: spec.format.jsonSchema,
+      logFile: space.logFile,
+      // 実行ではないので、作業ログに出さない。起動の印を書かない。
+      launchLabel: null,
+      launchKey: null,
+      onInit: () => undefined,
+      // 実行ではないので、モデルを呼んだ記録を送る先を持たない。記録を送らせる変数を、1つも渡さない。
+      telemetry: null,
+      signal,
+    };
+    return interpret(deps, spec, await deps.agent.run(request));
+  } finally {
+    await removeQuietly(deps, spec, space);
+  }
+}
+
+// 答えを得られなかった結果。
+function notJudged<Answer>(
+  kind: JudgementFailure,
+  trace: JudgementTrace,
+): ToollessJudgement<Answer> {
+  return { result: { kind }, trace };
+}
+
+// 場所を消す。消せなくても、判断した答えは変えない。ログにだけ残す。
+async function removeQuietly(
+  deps: ToollessJudgementDeps,
+  spec: { readonly label: string },
+  space: ScratchSpace,
+): Promise<void> {
+  try {
+    await space.remove();
+  } catch (error) {
+    deps.logError(
+      `Failed to remove the scratch folder of a ${spec.label}`,
+      error,
+    );
+  }
+}
+
+// エージェントを起こしてよいかを、着手と同じ読み出しで見る。人が頼んだ作業なので、自動進行の入切と使用率の上限は見ない。
+async function unavailable(
+  deps: ToollessJudgementDeps,
+): Promise<"not_logged_in" | "usage_limited" | undefined> {
+  const now = deps.clock.now();
+  const login = await deps.status.login();
+  // 読めないログインは、ログインしていないときと同じに扱う。着手と同じである。
+  if (
+    login === undefined ||
+    !login.loggedIn ||
+    (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime())
+  ) {
+    return "not_logged_in";
+  }
+  // 利用の上限は、最後の知らせと、利用の上限で一時停止した実行の両方から見る。起こし直してメモリの知らせが消えても、解除まで控えるため。
+  const paused = livePausedRuns(deps);
+  const ends = usageLimitEndsMs(deps.status.lastRateLimit(), paused);
+  return activeUsageLimitEndMs(ends, now.getTime()) === null
+    ? undefined
+    : "usage_limited";
+}
+
+// エージェントの終わり方を、結果にする。利用の上限の知らせは、実行と同じに記録する。
+function interpret<Answer>(
+  deps: ToollessJudgementDeps,
+  spec: ToollessJudgementSpec<Answer>,
+  outcome: AgentOutcome,
+): ToollessJudgement<Answer> {
+  if (outcome.kind !== "extension_mismatch" && outcome.rateLimit !== null) {
+    deps.status.recordRateLimit(outcome.rateLimit);
+  }
+  switch (outcome.kind) {
+    case "completed": {
+      const done = {
+        outcome: "completed",
+        costUsd: outcome.totalCostUsd,
+        detail: undefined,
+      };
+      const answer = spec.format.parse(outcome.structuredOutput);
+      // 決まった形でない答えは、やり直さない。
+      if (answer === undefined) {
+        return notJudged("failed", { ...done, outcome: "unreadable_answer" });
+      }
+      return { result: { kind: "judged", answer }, trace: done };
+    }
+    case "usage_limited":
+      return notJudged("usage_limited", failedTrace(outcome));
+    case "timed_out":
+      return notJudged("timed_out", failedTrace(outcome));
+    case "budget_exceeded":
+    case "error":
+      return notJudged("failed", failedTrace(outcome));
+    case "extension_mismatch":
+      return notJudged("failed", {
+        outcome: outcome.kind,
+        costUsd: null,
+        detail: outcome.mismatches.join("; "),
+      });
+  }
+}
+
+// 失敗で終わったエージェントの診断。失敗の説明を添える。
+function failedTrace(
+  outcome: Extract<AgentOutcome, { readonly detail: string }>,
+): JudgementTrace {
+  return {
+    outcome: outcome.kind,
+    costUsd: outcome.totalCostUsd,
+    detail: outcome.detail,
+  };
+}

@@ -1207,7 +1207,8 @@ PR が終わったとは、閉じられたか、マージされたことであ�
     - 失敗の説明は、端末を操る文字を除き、1行にして、長さを切る
   - 入力の文、プロダクトとリポジトリの名前、エージェントの文は書かない
   - 入力が決まりに合わないときと、断ったときは、確かめが動かないので書かない
-  - 書き方の SSOT は、`src/server/application/check-work-item-readiness.ts` である
+  - 書き方の SSOT は、`diagnosis` である
+    - 置き場は、`src/server/application/toolless-judgement.ts` である
 
 ### ファクトリーが決める足りないもの
 
