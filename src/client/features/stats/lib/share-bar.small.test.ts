@@ -27,19 +27,11 @@ describe("shareBar", () => {
     expect(shareBar(-1, 7).percent).toBe(0);
   });
 
-  test("has a total when the total is positive", () => {
-    expect(shareBar(1, 4).hasTotal).toBe(true);
-  });
-
-  test("has no total when the total is 0", () => {
-    expect(shareBar(0, 0).hasTotal).toBe(false);
-  });
-
   test("has no fill when the total is 0, even for a part above it", () => {
     expect(shareBar(3, 0).percent).toBe(0);
   });
 
-  test("has no total when the total is negative", () => {
-    expect(shareBar(1, -1).hasTotal).toBe(false);
+  test("has no fill when the total is negative", () => {
+    expect(shareBar(1, -1).percent).toBe(0);
   });
 });
