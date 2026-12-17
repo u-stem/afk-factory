@@ -26,24 +26,47 @@ const TEXT_ALLOWLIST: readonly {
   readonly reason: string;
 }[] = [
   {
-    file: "src/server/application/run-work-item-revise.small.test.ts",
-    text: ["は", "1", "件"].join(" "),
+    file: "src/client/features/stats/components/trend-chart-view.small.test.tsx",
+    text: ["ジ", "2件"].join(" "),
     reason:
-      "the test asserts a sentence of an agent prompt, and prompts are not shown to a person",
+      "the spoken line of a chart joins a name and a value with a space, so a name that ends in Japanese meets a count that starts with a number",
   },
   ...[
-    ["の", "2", "件"],
-    ["が", "300", "文字"],
-    ["が", "200", "文字"],
+    "src/client/lib/phrase-breaks.small.test.ts",
+    "src/client/lib/phrases.small.test.ts",
+  ].flatMap((file) =>
+    [
+      ["30", "分"],
+      ["0", "分"],
+    ].map((parts) => ({
+      file,
+      text: parts.join(" "),
+      reason:
+        "a sample that keeps a space between a digit and Japanese on purpose; the test checks where a line may break at that space",
+    })),
+  ),
+  ...[
+    ["1.5", "倍"],
+    ["2", "つ"],
   ].map((parts) => ({
-    file: "src/server/application/run-work-item-gate-document.small.test.ts",
+    file: "src/server/domain/markdown-prose.cases.ts",
     text: parts.join(" "),
     reason:
-      "the test asserts the sentence of the prompt that says which limit the first answer exceeded",
+      "an input to the conversion of agent text, checked against the rendering of GitHub; the conversion treats the space of an input as it is",
+  })),
+  ...[
+    ["1.5", "倍"],
+    ["の", "1", "秒"],
+    ["も", "100", "ミリ秒"],
+  ].map((parts) => ({
+    file: "src/server/domain/markdown-prose.small.test.ts",
+    text: parts.join(" "),
+    reason:
+      "an input to the conversion of agent text, checked against the rendering of GitHub; the conversion treats the space of an input as it is",
   })),
 ];
 
-// 読まないファイル。理由を1つずつ添える。
+// 読まないファイル。悪い例の見本を書く、検査自身の試験だけである。理由を添える。
 const ALLOWLIST: readonly {
   readonly pattern: RegExp;
   readonly reason: string;
@@ -51,37 +74,6 @@ const ALLOWLIST: readonly {
   {
     pattern: /^tools\/doc-check\/digit-unit-spacing\.small\.test\.ts$/,
     reason: "this check's own test writes the bad forms as samples",
-  },
-  {
-    pattern: /^src\/client\/lib\/phrase(?:s|-breaks)\.small\.test\.ts$/,
-    reason:
-      "samples that keep a space between a digit and Japanese on purpose; they test where a line may break at that space",
-  },
-  {
-    pattern:
-      /^src\/client\/features\/stats\/components\/trend-chart-view\.small\.test\.tsx$/,
-    reason:
-      "the spoken line of a chart joins a name and a value with a space, so a name that ends in Japanese meets a count that starts with a number",
-  },
-  {
-    pattern: /^src\/server\/domain\/markdown-prose\.(?:cases|small\.test)\.ts$/,
-    reason:
-      "inputs to the conversion of agent text, checked against the rendering of GitHub; the conversion treats the space of an input as it is",
-  },
-  {
-    pattern: /-prompts(?:\.[a-z]+)*\.ts$/,
-    reason:
-      "agent prompts and their tests; the text is read by an agent and is not shown to a person",
-  },
-  {
-    pattern:
-      /^src\/server\/infrastructure\/agent\/(?:factory-instructions|initial-setup-skill)\.medium\.test\.ts$/,
-    reason:
-      "the tests assert the text of the instructions and the skill handed to an agent",
-  },
-  {
-    pattern: /^src\/server\/infrastructure\/agent\/factory-stage\//,
-    reason: "instructions and skills handed to an agent; not shown to a person",
   },
 ];
 
@@ -106,7 +98,7 @@ const documents = [
 
 const sources = [
   "prh.yml",
-  ...scan(["src/**/*.{ts,tsx,css,md}", "tools/**/*.ts"]),
+  ...scan(["src/**/*.{ts,tsx,css,md}", "tools/**/*.{ts,tsx,css,md}"]),
 ];
 
 async function violationsOf(files: readonly string[]): Promise<string[]> {

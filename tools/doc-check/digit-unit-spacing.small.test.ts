@@ -113,4 +113,39 @@ describe("digitUnitViolations", () => {
   test("accepts a number and a Latin word", () => {
     expect(digitUnitViolations("3 days")).toEqual([]);
   });
+
+  test("reports a space between a number and 万", () => {
+    expect(digitUnitViolations("商品は8 万件ある。")).toEqual([
+      { line: 1, column: 4, text: "8 万" },
+    ]);
+  });
+
+  test("accepts 万 tight to the number and the counter", () => {
+    expect(digitUnitViolations("商品は8万件ある。")).toEqual([]);
+  });
+
+  test("reports a space between a number and ポイント", () => {
+    expect(digitUnitViolations("25 ポイント上がる。")).toEqual([
+      { line: 1, column: 1, text: "25 ポイント" },
+    ]);
+  });
+
+  test("reports a space between a number and 進", () => {
+    expect(digitUnitViolations("16 進で書く。")).toEqual([
+      { line: 1, column: 1, text: "16 進" },
+    ]);
+  });
+
+  test("reports a space between a number and 時", () => {
+    expect(digitUnitViolations("0 時に切り替わる。")).toEqual([
+      { line: 1, column: 1, text: "0 時" },
+    ]);
+  });
+
+  test.each([["1 通知"], ["1 列挙"], ["0 時点"], ["2 進行"], ["3 位置"]])(
+    "accepts %s, a word that only starts with a counter",
+    (text) => {
+      expect(digitUnitViolations(text)).toEqual([]);
+    },
+  );
 });

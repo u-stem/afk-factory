@@ -8,7 +8,7 @@ const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * `YYYY-MM-DD` の日付を、JST のその日の 0 時の時刻にする。
+ * `YYYY-MM-DD` の日付を、JST のその日の0時の時刻にする。
  *
  * 暦にない日付(2月30日など)は断る。`Date.UTC` は繰り上げるので、書き戻して同じ日付かで見分ける。
  *
@@ -28,7 +28,7 @@ export function parseJstDay(text: string): number | undefined {
     : undefined;
 }
 
-// 日付の文字列を、その日の 0 時にする。読めない日付は、端を置かないものとして黙って通さず、投げる。
+// 日付の文字列を、その日の0時にする。読めない日付は、端を置かないものとして黙って通さず、投げる。
 function dayStart(text: string): number {
   const start = parseJstDay(text);
   if (start === undefined)
@@ -41,7 +41,7 @@ function dayStart(text: string): number {
  *
  * @param since 始まりの日(`YYYY-MM-DD`)。省けば端を置かない。
  * @param until 終わりの日(`YYYY-MM-DD`)。省けば端を置かない。
- * @returns 期間。終わりは、終わりの日の次の日の 0 時(含まない)。
+ * @returns 期間。終わりは、終わりの日の次の日の0時(含まない)。
  * @throws 暦にある日付でないとき。呼ぶ側が、先に形を確かめる(`jstDay`)。
  */
 export function jstPeriod(

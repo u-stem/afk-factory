@@ -83,7 +83,7 @@ export const INVESTIGATION_ITEMS = {
       "",
       "## 背景",
       "",
-      "商品が 8 万件を超えたころから、遅くなった。",
+      "商品が8万件を超えたころから、遅くなった。",
     ].join("\n"),
   },
 } as const;
@@ -205,7 +205,7 @@ const SEARCH_REPORT: FixtureReport = {
     },
     {
       title: "商品の件数が増えて、全件を読む時間が目に見えるようになった",
-      body: "商品は 8 万件あり、1回の検索で全件を読んでいます。件数が少ないころは、気づきにくい作りです。",
+      body: "商品は8万件あり、1回の検索で全件を読んでいます。件数が少ないころは、気づきにくい作りです。",
       references: ["src/search/query.ts:27", "db/schema.sql:112"],
     },
   ],
@@ -246,7 +246,7 @@ const LONG_REPORT: FixtureReport = {
     },
     {
       title: "商品一覧が、全件を読んでから絞っている",
-      body: "絞り込みを、問い合わせではなく、読んだ後のコードでしています。8 万件を毎回読みます。",
+      body: "絞り込みを、問い合わせではなく、読んだ後のコードでしています。8万件を毎回読みます。",
       references: ["src/admin/products/list.ts:18"],
     },
     {

@@ -32,7 +32,7 @@ export const NO_VALUE: StatValue = [{ text: METRIC_NONE_TEXT, kind: "none" }];
 /**
  * 割合を百分率で書き始める、分母の下限。
  *
- * 分母がこれより小さいと、1件の違いで割合が 20 から 33 ポイント動く。
+ * 分母がこれより小さいと、1件の違いで割合が 20 から33ポイント動く。
  * 数が少ないうちは、割合ではなく、数をそのまま見せる。
  */
 const PERCENT_MIN_DENOMINATOR = 5;

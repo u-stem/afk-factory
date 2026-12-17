@@ -201,7 +201,7 @@ const WRITE_EACH_TIME = { ...WRITE, idempotentHint: false } as const;
 const DESTRUCTIVE = { ...WRITE, destructiveHint: true } as const;
 
 // 項目の指定。完全な UUID か、一覧が返す通し番号(`12` と `#12`)。UUID は形だけを見て、あるかは引いて確かめる。
-// 番号は、先頭が 0 でない 1 から15桁(`#` は付けても付けなくてもよい)。UUID は、16 進の 8-4-4-4-12。
+// 番号は、先頭が 0 でない 1 から15桁(`#` は付けても付けなくてもよい)。UUID は、16進の 8-4-4-4-12。
 const NUMBER_PATTERN = "#?[1-9][0-9]{0,14}";
 const UUID_PATTERN =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";

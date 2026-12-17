@@ -40,7 +40,7 @@ export function jstDayOf(epochMs: number): string {
 }
 
 /**
- * JST の暦の日の、0 時の時刻を返す。
+ * JST の暦の日の、0時の時刻を返す。
  *
  * @param day JST の暦の日付(`YYYY-MM-DD`)。
  */
