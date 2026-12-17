@@ -1,8 +1,7 @@
 import { type OptionSpec, type ParsedArgs, stringOption } from "@/cli/command";
 import { usageError } from "@/cli/errors";
 import { excerpt } from "@/cli/lib/text";
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+import { isCalendarDay } from "@/shared/calendar-day";
 
 const DAY_HINT = "暦にある日付を YYYY-MM-DD の形で書いてください（日本時間）。";
 
@@ -27,24 +26,12 @@ type Period = {
 };
 
 // 日付の指定を確かめる。サーバーが断る日付は、サーバーを呼ぶ前に、使い方の誤りにする。
-// 暦にない日付は、`Date.UTC` が繰り上げるので、書き戻して同じ日付かで見分ける。
 function checkDay(
   option: string,
   text: string | undefined,
 ): string | undefined {
   if (text === undefined) return undefined;
-  const valid =
-    DAY.test(text) &&
-    new Date(
-      Date.UTC(
-        Number(text.slice(0, 4)),
-        Number(text.slice(5, 7)) - 1,
-        Number(text.slice(8, 10)),
-      ),
-    )
-      .toISOString()
-      .slice(0, 10) === text;
-  if (!valid) {
+  if (!isCalendarDay(text)) {
     throw usageError(`${option} を読めません: ${excerpt(text)}`, DAY_HINT);
   }
   return text;
