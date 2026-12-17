@@ -516,6 +516,26 @@ function logError(message: string, error: unknown): void {
   console.error(message, error);
 }
 
+// 標準出力に1行残す。ユースケースと保存先の `log` に渡す。
+function logLine(message: string): void {
+  console.log(message);
+}
+
+// `onError` に渡す。どこで起きたかの文(`message`)と一緒に、例外をそのまま残す。
+function errorLogger(message: string): (error: unknown) => void {
+  return (error) => {
+    logError(message, error);
+  };
+}
+
+// `onError` に渡す。例外の文は書かず、名前だけを残す。
+// 保存先の例外の文には、問い合わせの値(行の値、説明、検証の名前)が入ることがあるため。
+function errorNameLogger(message: string): (error: unknown) => void {
+  return (error) => {
+    logError(message, error instanceof Error ? error.name : "unknown");
+  };
+}
+
 // 作業の置き場は、ファクトリーだけが使う。ほかの利用者に、複製と実行の中身を読ませないため。
 // ログインのフォルダは作らない。利用者が `claude auth login` で作る。
 const dirs = resolveFactoryDirs(process.env, REPOSITORY_ROOT, homedir());
@@ -532,9 +552,7 @@ const settingsRepository = createSqliteFactorySettingsRepository(db, {
 const changeRequestRepository = createSqliteChangeRequestRepository(db);
 const commentIntakeStore = createSqliteCommentIntakeStore(db);
 // Issue の扱いの保存先。足す回と、作業項目の詳細(元の Issue のリンク)が使う。
-const issueIntakeStore = createSqliteIssueIntakeStore(db, (message) => {
-  console.log(message);
-});
+const issueIntakeStore = createSqliteIssueIntakeStore(db, logLine);
 // マージの後の見張りの保存先。見張る回と、人の出番と、作業項目の詳細(マージの後の問題)と、確認済みにする操作が使う。
 const postMergeWatchStore = createSqlitePostMergeWatchStore(db);
 // 変更不要で完了にした項目の、元の Issue を閉じる予定の保存先。閉じる回と、作業項目の詳細(完了の理由の2文目)が使う。
@@ -693,9 +711,7 @@ function runSettled() {
   // 終わったレビューの結果を、次の間隔を待たずに書く。
   pullRequestReviewSoon();
 }
-const logRunnerError = (error: unknown) => {
-  console.error("Error in the work item runner:", error);
-};
+const logRunnerError = errorLogger("Error in the work item runner:");
 // スリープの防止を、今の状態に合わせる。見張りを止めた後は、止めた防止を起こし直さないよう、何もしない。
 // 投げても、呼んだ回の結果を隠さないよう、ここで記録して止める。
 function reconcileKeepAwake() {
@@ -734,9 +750,7 @@ const githubReviewPullRequests = createGhReviewPullRequests({
   timeoutMs: GH_ISSUES_TIMEOUT_MS,
   pageCap: GH_ISSUES_PAGE_CAP,
   maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // 人が「GitHub に投稿する」を押したときに、PR を1つ読む。API の要求の中で動くので、gh の上限は、Bun.serve の idleTimeout より短い GH_TIMEOUT_MS にする。
 const githubReviewPullRequestsForRequest = createGhReviewPullRequests({
@@ -744,9 +758,7 @@ const githubReviewPullRequestsForRequest = createGhReviewPullRequests({
   timeoutMs: GH_TIMEOUT_MS,
   pageCap: GH_ISSUES_PAGE_CAP,
   maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // 実行と、登録の前の確かめが、同じエージェントの起動を使う。登録しておくので、見張りを止めるときに、確かめの子もまとめて止まる。
 const agentRunner = createClaudeRunner({
@@ -754,9 +766,7 @@ const agentRunner = createClaudeRunner({
   ...agentDirs,
   registry,
   clock: systemClock,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // 拡張のファイルを書く。実行と、登録の前の確かめが使う。
 const extensionStore = createExtensionStore();
@@ -826,9 +836,7 @@ const runWorkItem = createRunWorkItem({
   // ポートは、待ち受けを始めた後に決まる(`PORT=0` のときは、OS が割り当てる)ので、読むときに答える。
   // 開発用のサーバーでも、本番の固定のポートの入口は渡さない。同じ利用者の、動いている本番のサーバーを、エージェントに操作させないため。
   logError,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
   auditProposals: auditProposalStore,
   readProductStage: (git, fullName, sha) =>
     readProductStage(git, fullName, sha, [
@@ -946,9 +954,7 @@ const finishReviewItemsOfPullRequest = createFinishReviewItemsOfPullRequest({
   pullRequests: pullRequestIntakeStore,
   reviews: reviewLinks,
   clock: systemClock,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
   onError: logRunnerError,
 });
 const syncPullRequests = createSyncPullRequests({
@@ -979,9 +985,7 @@ const syncPullRequests = createSyncPullRequests({
   onMayStart: startSoon,
   clock: systemClock,
   dirs,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
   onError: logRunnerError,
 });
 // PR のコメントを読む。受け取りと、返信の投稿の関所(PR の状態)が、同じ読み出しを使う。
@@ -990,18 +994,14 @@ const githubComments = createGhComments({
   timeoutMs: GH_COMMENTS_TIMEOUT_MS,
   pageCap: GH_COMMENTS_PAGE_CAP,
   maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // 受け取ったコメントに、目のリアクションをつける。受け取りと、再レビューの受け取りが使う。
 const githubReactions = createGhReactions({
   command: "gh",
   timeoutMs: GH_REPLIES_TIMEOUT_MS,
   maxStdoutBytes: GH_REPLIES_MAX_STDOUT_BYTES,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // GitHub のコメントを、修正依頼として受け取る。実行は、依頼を並べた後の着手の確かめが始める。
 const receiveGithubComments = createReceiveGithubComments({
@@ -1018,9 +1018,7 @@ const receiveGithubComments = createReceiveGithubComments({
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
   pause: (ms) => Bun.sleep(ms),
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // ラベルを付けた Issue を読む。作業項目にした Issue と断った Issue の記録も、ここで持つ。
 const githubIssues = createGhIssues({
@@ -1028,9 +1026,7 @@ const githubIssues = createGhIssues({
   timeoutMs: GH_ISSUES_TIMEOUT_MS,
   pageCap: GH_ISSUES_PAGE_CAP,
   maxStdoutBytes: GH_ISSUES_MAX_STDOUT_BYTES,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // ラベルを付けた Issue を、作業項目として足す。足した後の着手は、着手の確かめが始める。
 const addGithubIssues = createAddGithubIssues({
@@ -1042,12 +1038,8 @@ const addGithubIssues = createAddGithubIssues({
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the Issue intake:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the Issue intake:"),
 });
 // Issue が閉じられた、着手していない作業項目を、中止にする。Issue を足す回の後に流す。
 const cancelClosedIssueItems = createCancelClosedIssueItems({
@@ -1056,24 +1048,16 @@ const cancelClosedIssueItems = createCancelClosedIssueItems({
   github: githubIssues,
   workItems: repository,
   clock: systemClock,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the Issue cancel:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the Issue cancel:"),
 });
 // 足した後の、元の Issue の本文の編集とコメントの追加を確かめる。作業項目には取り込まず、時刻と数だけを記録する。
 const checkIssueChanges = createCheckIssueChanges({
   settings: settingsRepository,
   store: issueIntakeStore,
   github: githubIssues,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the Issue change check:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the Issue change check:"),
 });
 // ラベルを付けた PR を、レビューの作業項目として足す。足した後の着手は、着手の確かめが始める。
 const addGithubPullRequests = createAddGithubPullRequests({
@@ -1086,12 +1070,8 @@ const addGithubPullRequests = createAddGithubPullRequests({
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
   onMayStart: startSoon,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the pull request review intake:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the pull request review intake:"),
 });
 // PR が閉じられた、着手していないレビューの項目を、中止にする。PR を足す回の後に流す。
 const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
@@ -1100,12 +1080,8 @@ const cancelClosedPullRequestItems = createCancelClosedPullRequestItems({
   github: githubReviewPullRequests,
   workItems: repository,
   clock: systemClock,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the pull request review cancel:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the pull request review cancel:"),
 });
 // 結果が出た、PR がマージされたか閉じられたレビューの項目を、完了にする。PR を足す回の前に流す。
 const finishClosedPullRequestItems = createFinishClosedPullRequestItems({
@@ -1114,12 +1090,8 @@ const finishClosedPullRequestItems = createFinishClosedPullRequestItems({
   github: githubReviewPullRequests,
   workItems: repository,
   clock: systemClock,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the pull request review finish:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the pull request review finish:"),
 });
 // ファクトリーが Issue に書くコメント(足したことと、足さなかった理由の知らせ)を書く。Issue を足す回の後に流す。
 const postIssueNotices = createPostIssueNotices({
@@ -1128,12 +1100,8 @@ const postIssueNotices = createPostIssueNotices({
   github: githubIssues,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the Issue notices:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the Issue notices:"),
 });
 // 変更不要で完了にした項目の、元の Issue を閉じる。人が選んだ予定だけを行うので、設定の「Issue からの追加」が切れていても動く。Issue にコメントを書く回の後に流す。
 const closeIssues = createCloseIssues({
@@ -1141,12 +1109,8 @@ const closeIssues = createCloseIssues({
   github: githubIssues,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in closing the Issues:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in closing the Issues:"),
 });
 // OS のユーザー名。返信の本文に、パスの部分として出してはいけない名前である。分からなければ空文字にして、確かめを掛けない。
 function osUserName(): string {
@@ -1176,9 +1140,7 @@ const githubReplies = createGhReplies({
   command: "gh",
   timeoutMs: GH_REPLIES_TIMEOUT_MS,
   maxStdoutBytes: GH_REPLIES_MAX_STDOUT_BYTES,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // ファクトリーの返信を、GitHub に投稿する。本文に出してはいけない、この Mac のパスとユーザー名は、`local` で決めて渡す。
 const postGithubReplies = createPostGithubReplies({
@@ -1193,9 +1155,7 @@ const postGithubReplies = createPostGithubReplies({
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // ファクトリーの指摘への返信を受けて、レビューの項目を、もう一度レビューにする。GitHub に書くのは、受け取った返信への目のリアクションだけである。PR のレビューの見張りの最後の段で流す。
 const startPullRequestRereviews = createStartPullRequestRereviews({
@@ -1207,21 +1167,15 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
     timeoutMs: GH_COMMENTS_TIMEOUT_MS,
     pageCap: GH_COMMENTS_PAGE_CAP,
     maxStdoutBytes: GH_COMMENTS_MAX_STDOUT_BYTES,
-    log: (message) => {
-      console.log(message);
-    },
+    log: logLine,
   }),
   comments: githubComments,
   reactions: githubReactions,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   onMayStart: startSoon,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the pull request re-review:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the pull request re-review:"),
 });
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
 // MCP の入口の追加は、入口を `mcp` に決め、終わっていない項目の数に上限を掛ける。画面の入口は、上限を受けない。
@@ -1254,9 +1208,7 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
   factoryStage: FACTORY_STAGE,
   format: READINESS_FORMAT,
   ids: uuidV7IdGenerator,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
   logError,
 });
 // 設定を変えるユースケースは、入口ごとに1つ作る。入口は、設定の履歴に書く。
@@ -1322,13 +1274,7 @@ const findingFixProgress = createFindingFixProgress({
   settings: settingsRepository,
   findingHolds: findingFixHolds,
   automatedIdle,
-  // 例外の文は書かない。保存先の例外の文には、行の値が入ることがあるため。名前だけを書く。
-  onError: (error) => {
-    console.error(
-      "Error in the fix state of the review findings:",
-      error instanceof Error ? error.name : "unknown",
-    );
-  },
+  onError: errorNameLogger("Error in the fix state of the review findings:"),
 });
 // 指摘のなかったレビューを、GitHub に書き終えたとき、ファクトリーが完了にする。投稿の段が呼ぶ。人の出番の判断が、投稿の片づきを待つ項目を除くのにも使う。
 // 指摘の修正を待っているかは、人の出番から外す判断と同じ読みで決める。
@@ -1340,16 +1286,10 @@ const cleanReviews = createCleanReviewCompletion({
   findingFixes: findingFixProgress,
   settings: settingsRepository,
   clock: systemClock,
-  log: (message) => {
-    console.log(message);
-  },
-  // 例外の文は書かない。保存先の例外の文には、行の値が入ることがあるため。名前だけを書く。
-  onError: (error) => {
-    console.error(
-      "Error in finishing a review item that found nothing:",
-      error instanceof Error ? error.name : "unknown",
-    );
-  },
+  log: logLine,
+  onError: errorNameLogger(
+    "Error in finishing a review item that found nothing:",
+  ),
 });
 // 再レビューが片づいたと判断した、前の指摘のスレッドを、解決する。レビューの投稿の回の中で流す。
 const resolveSettledReviewThreads = createResolveSettledReviewThreads({
@@ -1359,9 +1299,7 @@ const resolveSettledReviewThreads = createResolveSettledReviewThreads({
   replies: githubReplies,
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // レビューの結果を、GitHub に1つのレビューとして書く。PR のレビューの見張りの最後の段で流す。
 // 書く先は、保存した記録だけで決める。本文に出してはいけない、この Mac のパスとユーザー名は、返信の投稿と同じ値を渡す。
@@ -1374,9 +1312,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
     timeoutMs: GH_REVIEWS_TIMEOUT_MS,
     pageCap: GH_REVIEWS_PAGE_CAP,
     maxStdoutBytes: GH_REVIEWS_MAX_STDOUT_BYTES,
-    log: (message) => {
-      console.log(message);
-    },
+    log: logLine,
   }),
   leaks: leakScanner,
   workItems: repository,
@@ -1388,9 +1324,7 @@ const postPullRequestReviews = createPostPullRequestReviews({
   clock: systemClock,
   pause: (ms) => Bun.sleep(ms),
   idGenerator: uuidV7IdGenerator,
-  log: (message) => {
-    console.log(message);
-  },
+  log: logLine,
 });
 // ファクトリーが作った PR のレビューの指摘を、元の項目の修正に渡す。PR のレビューの見張りの、投稿の後の段で流す。GitHub には、何も書かない。
 const handOffReviewFindings = createHandOffReviewFindings({
@@ -1422,12 +1356,8 @@ const handOffReviewFindings = createHandOffReviewFindings({
   clock: systemClock,
   ids: uuidV7IdGenerator,
   onMayStart: startSoon,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in handing off the review findings:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in handing off the review findings:"),
 });
 // 渡した指摘を直す修正の実行が push した後に、レビューの項目を、もう一度レビューにする。GitHub には書かない。PR のレビューの見張りの、指摘を渡す段の後で流す。
 const startFixRereviews = createStartFixRereviews({
@@ -1440,13 +1370,11 @@ const startFixRereviews = createStartFixRereviews({
   pullRequests,
   clock: systemClock,
   onMayStart: startSoon,
-  log: (message) => {
-    console.log(message);
-  },
-  onError: (error) => {
-    console.error("Error in the re-review after the fix:", error);
-  },
+  log: logLine,
+  onError: errorLogger("Error in the re-review after the fix:"),
 });
+// 失敗した実行を読む。画面の API と MCP の入口の報告と、改善の提案の見張りが、同じものを使う。
+const repeatedFailureSource = createSqliteRepeatedFailureSource(db);
 const metricsSource = createSqliteMetricsSource(db);
 const getMetrics = createGetMetrics({ source: metricsSource });
 const getSeriesMetrics = createGetSeriesMetrics({ source: metricsSource });
@@ -1605,9 +1533,7 @@ const apiUseCases: ApiUseCases = {
     github: githubRepositories,
     products: productRepository,
     clock: systemClock,
-    onError: (error) => {
-      console.error("Error in the repository candidates:", error);
-    },
+    onError: errorLogger("Error in the repository candidates:"),
   }),
   getFactory: createGetFactory({
     settings: settingsRepository,
@@ -1640,7 +1566,7 @@ const apiUseCases: ApiUseCases = {
     clock: systemClock,
   }),
   getRepeatedFailures: createGetRepeatedFailures({
-    source: createSqliteRepeatedFailureSource(db),
+    source: repeatedFailureSource,
     grouping: { byCheck: true },
   }),
   // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
@@ -1894,7 +1820,7 @@ const mcp = createMcp(
     getMetricsSeries: apiUseCases.getMetricsSeries,
     // MCP の入口には、失敗した検証の名前で分けない読みだけを渡す。名前を、ここから先へ持ち越さない。
     getRepeatedFailuresByKind: createGetRepeatedFailures({
-      source: createSqliteRepeatedFailureSource(db),
+      source: repeatedFailureSource,
       grouping: { byCheck: false },
     }),
     addWorkItem: createAddMcpWorkItem({
@@ -1920,9 +1846,7 @@ const agentMcp = createAgentMcp(
         command: "gh",
         timeoutMs: GH_READER_TIMEOUT_MS,
         maxStdoutBytes: GH_READER_MAX_STDOUT_BYTES,
-        log: (message) => {
-          console.log(message);
-        },
+        log: logLine,
       }),
     }),
     nextNonce: () => uuidV7IdGenerator.generate(),
@@ -2115,9 +2039,7 @@ const issueIntakeWatcher = createRequestableWatcher(
       closeIssues,
     ],
     isStopped: () => stopped,
-    onError: (error) => {
-      console.error("Error in a step of the Issue intake:", error);
-    },
+    onError: errorLogger("Error in a step of the Issue intake:"),
   }),
 );
 
@@ -2141,12 +2063,7 @@ const pullRequestReviewWatcher = createRequestableWatcher(
       startPullRequestRereviews,
     ],
     isStopped: () => stopped,
-    onError: (error) => {
-      console.error(
-        "Error in a step of the pull request review intake:",
-        error,
-      );
-    },
+    onError: errorLogger("Error in a step of the pull request review intake:"),
   }),
 );
 
@@ -2164,12 +2081,8 @@ const watchMergedPullRequests = createWatcher(
     }),
     clock: systemClock,
     isStopped: () => stopped,
-    log: (message) => {
-      console.log(message);
-    },
-    onError: (error) => {
-      console.error("Error in the post-merge watch:", error);
-    },
+    log: logLine,
+    onError: errorLogger("Error in the post-merge watch:"),
   }),
 );
 
@@ -2179,7 +2092,7 @@ const watchMergedPullRequests = createWatcher(
 const watchImprovementProposals = createWatcher(
   "propose the improvements",
   createAddImprovementProposal({
-    failures: createSqliteRepeatedFailureSource(db),
+    failures: repeatedFailureSource,
     workItems: repository,
     products: productRepository,
     proposals: createSqliteImprovementProposalStore(db),
@@ -2187,16 +2100,8 @@ const watchImprovementProposals = createWatcher(
     idGenerator: uuidV7IdGenerator,
     dateOf: (ms) => new Date(ms),
     isStopped: () => stopped,
-    log: (message) => {
-      console.log(message);
-    },
-    // 例外の文は書かない。保存先の例外の文には、問い合わせの値(説明、検証の名前)が入ることがあるため。名前だけを書く。
-    onError: (error) => {
-      console.error(
-        "Error in the improvement proposal:",
-        error instanceof Error ? error.name : "unknown",
-      );
-    },
+    log: logLine,
+    onError: errorNameLogger("Error in the improvement proposal:"),
   }),
 );
 
@@ -2214,16 +2119,8 @@ const watchMergedAudit = createWatcher(
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,
     isStopped: () => stopped,
-    log: (message) => {
-      console.log(message);
-    },
-    // 例外の文は書かない。保存先の例外の文には、問い合わせの値が入ることがあるため。名前だけを書く。
-    onError: (error) => {
-      console.error(
-        "Error in the merged pull request audit:",
-        error instanceof Error ? error.name : "unknown",
-      );
-    },
+    log: logLine,
+    onError: errorNameLogger("Error in the merged pull request audit:"),
   }),
 );
 
