@@ -434,7 +434,7 @@ const PATHS = [
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
   // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更とモデルと監査のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
-  // 監査のタブは、見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の案が並ぶ。
+  // 監査のタブは、見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の数が並ぶ。
   "/stats/pull-requests",
   "/stats/pull-requests?period=7d",
   "/stats/pull-requests?period=12w",
@@ -442,6 +442,8 @@ const PATHS = [
   "/stats/changes",
   "/stats/models",
   "/stats/audits",
+  // 改善の案。期間で絞らない。見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の案が、すべて並ぶ。
+  "/proposals",
   "/settings",
   "/settings/agent",
   "/settings/github",
@@ -456,7 +458,8 @@ type Path = (typeof PATHS)[number];
 
 // 見本を登録する前にも撮る画面。0件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が0件になる。根は、要対応が空なので、自動のタブへ置き換わる。
-// 統計は、5つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、案がない表示になる。
+// 統計は、5つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、監査がない表示になる。
+// 改善の案は、設定が切で、案がない表示になる。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
@@ -468,6 +471,7 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
   "/stats/changes",
   "/stats/models",
   "/stats/audits",
+  "/proposals",
 ];
 
 /** 見本として登録したものの ID。置き場のパスを差し替えるのに使う。 */
@@ -645,9 +649,9 @@ const OPENER_PAGES: readonly (readonly [
   ["stats-metric", "/stats/reviews", undefined],
   // 統計の「変更」のタブの表を、右の端までスクロールした形。狭い幅だけが、あふれる。
   ["stats-scroll", "/stats/changes", [390]],
-  // 統計の「監査」のタブで、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
-  ["audit-evidence-open", "/stats/audits", undefined],
-  ["audit-dismissed-open", "/stats/audits", undefined],
+  // 改善の案の画面で、最初の案の「根拠」を開いた形と、「見送った案」の区画を開いた形。
+  ["audit-evidence-open", "/proposals", undefined],
+  ["audit-dismissed-open", "/proposals", undefined],
   // 設定の「エージェント」のページで、基本のモデルと、「PR の本文と回答」のモデルと、effort を、選択欄で選んだ形。作業ごとの選択欄が現れ、説明が添わる。
   ["launch-choices", "/settings/agent", undefined],
   ["add-config-missing", STORE_PATH, undefined],

@@ -9,7 +9,7 @@ import {
   rememberTreatment,
   takeFocusIntent,
   takeToast,
-} from "@/client/features/stats/hooks/audit-treatment-store";
+} from "@/client/features/proposals/hooks/audit-treatment-store";
 
 // 終わるのを、外から決められる保存。
 function manual() {
