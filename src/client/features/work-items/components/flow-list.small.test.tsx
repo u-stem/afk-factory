@@ -263,3 +263,106 @@ describe("the arrow and the approval", () => {
     expect(render("design_first")).not.toContain('role="status"');
   });
 });
+
+describe("the choice to leave it to the factory", () => {
+  function renderWithChoice(
+    checked: boolean,
+    value: FlowPattern | null = null,
+    extra: { readonly note?: string } = {},
+  ): string {
+    return renderToStaticMarkup(
+      <FlowList
+        ref={() => {}}
+        kind="feature"
+        value={value}
+        onChange={() => {}}
+        factoryChoice={{ checked, onChange: () => {}, ...extra }}
+        labelledBy="label"
+        describedBy={undefined}
+        invalid={false}
+      />,
+    );
+  }
+
+  test("puts the choice before the two boxes of the documents", () => {
+    expect(
+      [...renderWithChoice(true).matchAll(/<label\b[^>]*>(.*?)<\/label>/g)].map(
+        (match) => match[1],
+      ),
+    ).toEqual(["ファクトリーに任せる", "要件を決める", "設計を書く"]);
+  });
+
+  test("draws the choice as a checkbox", () => {
+    expect(checkboxTagsOf(renderWithChoice(true))).toHaveLength(3);
+  });
+
+  test("checks the choice while the factory chooses", () => {
+    expect(checkedOf(renderWithChoice(true))[0]).toBe("true");
+  });
+
+  test("leaves the choice unchecked once a human chooses", () => {
+    expect(checkedOf(renderWithChoice(false))[0]).toBe("false");
+  });
+
+  test("keeps the boxes of the documents on the pattern that the caller passes", () => {
+    expect(checkedOf(renderWithChoice(true, "requirements_first"))).toEqual([
+      "true",
+      "true",
+      "false",
+    ]);
+  });
+
+  test("gives the choice a label that points at it", () => {
+    const html = renderWithChoice(true);
+    const id = /\sid="([^"]*)"/.exec(checkboxTagsOf(html)[0] ?? "")?.[1];
+
+    expect(/<label\b[^>]*for="([^"]*)"/.exec(html)?.[1]).toBe(id);
+  });
+
+  test("writes the note on the same row as the name, after it", () => {
+    expect(
+      textOf(renderWithChoice(true, null, { note: "着手の前に選びます" })),
+    ).toContain("ファクトリーに任せる着手の前に選びます");
+  });
+
+  test("keeps the note out of the list so that the rows do not move", () => {
+    expect(
+      textOf(
+        renderWithChoice(true, null, { note: "着手の前に選びます" }).split(
+          "<ol",
+        )[0] ?? "",
+      ),
+    ).toContain("着手の前に選びます");
+  });
+
+  test("writes the note in a muted colour", () => {
+    expect(
+      renderWithChoice(true, null, { note: "着手の前に選びます" }),
+    ).toMatch(
+      /-note"[^>]*text-muted-foreground|text-muted-foreground[^>]*-note"/,
+    );
+  });
+
+  test("describes the choice by the note", () => {
+    const html = renderWithChoice(true, null, { note: "着手の前に選びます" });
+    const noteId = /<span[^>]*\sid="([^"]*-note)"/.exec(html)?.[1];
+
+    expect(checkboxTagsOf(html)[0]).toContain(`aria-describedby="${noteId}"`);
+  });
+
+  test("describes the choice by nothing when there is no note", () => {
+    expect(checkboxTagsOf(renderWithChoice(true))[0]).not.toContain(
+      "aria-describedby",
+    );
+  });
+
+  test("draws no choice for a caller that passes none", () => {
+    expect(checkboxTagsOf(render(null))).toHaveLength(2);
+  });
+
+  test("keeps the rows of the flow as they are", () => {
+    expect(rowsOf(renderWithChoice(true)).map(textOf)).toEqual(
+      rowsOf(render(null)).map(textOf),
+    );
+  });
+});

@@ -94,6 +94,8 @@ export function toDetailResponse(item: WorkItemDetail) {
     configIssues: item.configIssues,
     extensionIssues: item.extensionIssues,
     canceledMidRun: item.canceledMidRun,
+    // まだ始まっておらず、ファクトリーによるパターンの判断を待っているか。判断を試みて選べなかった項目は偽になる。画面が、ファクトリーに任せる欄を入れて開くかを決める。MCP の入口には出さない。
+    patternJudgementPending: item.patternJudgementPending,
     // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
     pattern: item.pattern ?? null,
     // パターンを選んだもの(`human` か `factory`)。誰も選んでいなければ null。画面と CLI が、ファクトリーが選んだことを出す。MCP の入口には、選んだものだけを出す。

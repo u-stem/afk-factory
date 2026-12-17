@@ -64,6 +64,7 @@ import {
   type IssueCloseState,
   issueCloseStateOf,
 } from "@/server/domain/issue-closure";
+import { patternJudgementPending } from "@/server/domain/pattern-routing";
 import {
   postMergeProblemOf,
   type PostMergeState,
@@ -91,6 +92,8 @@ export type WorkItemDetail = WorkItem & {
   readonly extensionIssues: ExtensionIssues | null;
   /** 進行中、一時停止、入力待ちから中止したか(`isCanceledMidRun`。PR を作る側の最新の実行と、開いた入力待ちの止まりで決める)。画面が、プロダクトとリポジトリを変えられないかを決めるのに使う。 */
   readonly canceledMidRun: boolean;
+  /** まだ始まっておらず、ファクトリーによるパターンの判断を待っているか(`patternJudgementPending`)。判断を試みて選べなかった項目は、偽になる。画面が、ファクトリーに任せる欄を入れて開くかを決めるのに使う。 */
+  readonly patternJudgementPending: boolean;
   /**
    * 開いた入力待ちの止まり。入力待ちの項目だけが持つ。ほかは null。
    * `id` は、「続ける」に添える止まりの ID。`state` は、人の答えを待っているか(`unanswered`)、答えた後で枠を待っているか(`queued`)。
@@ -510,15 +513,20 @@ export function createGetWorkItem(deps: {
       stop === undefined
         ? undefined
         : allRuns.find((run) => run.id === stop.runId);
+    const canceledMidRun = isCanceledMidRun(
+      item.status,
+      latestRun?.result,
+      open !== undefined,
+      cancelReason === "pr_closed" || cancelReason === "pr_taken",
+    );
     return {
       ...item,
       ...resolveWorkItemStart(item, repositories, deps.blocks),
-      canceledMidRun: isCanceledMidRun(
-        item.status,
-        latestRun?.result,
-        open !== undefined,
-        cancelReason === "pr_closed" || cancelReason === "pr_taken",
-      ),
+      canceledMidRun,
+      patternJudgementPending: patternJudgementPending({
+        ...item,
+        canceledMidRun,
+      }),
       inputRequest:
         stop === undefined
           ? null

@@ -24,6 +24,7 @@ import {
   locksQuestion,
   questionLockedNote,
 } from "@/client/features/work-items/lib/question-lock";
+import { factoryChoicePending } from "@/client/features/work-items/lib/work-item-pattern";
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import {
   locksPlacement,
@@ -170,6 +171,18 @@ export function EditWorkItemDialog({
         onKindChange={form.setKind}
         patternLocked={form.patternLocked}
         onPatternChange={form.setPattern}
+        factoryChoice={
+          form.showsFactoryChoice
+            ? {
+                checked: values.factoryChooses,
+                onChange: form.setFactoryChooses,
+                pending: factoryChoicePending(
+                  values.factoryChooses,
+                  item.patternChosenBy,
+                ),
+              }
+            : undefined
+        }
         onCausedByChange={form.setCausedBy}
         causedByOwnerId={item.id}
         onDescriptionChange={form.setDescription}

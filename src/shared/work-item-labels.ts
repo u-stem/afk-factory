@@ -86,6 +86,15 @@ export const ADDABLE_KINDS: readonly WorkItemKind[] = WORK_ITEM_KINDS.filter(
 export const FLOW_FIELD_LABEL = "流れ";
 
 /**
+ * 編集のダイアログの流れの欄で、実装の前に書かせる文書を、ファクトリーに選ばせるチェックボックスの名前。
+ * 入っている間は保存がパターンを送らず、切ると、2つのチェックボックスの選びを送る(人が選んだことになる)。
+ */
+export const FACTORY_CHOICE_LABEL = "ファクトリーに任せる";
+
+/** 「ファクトリーに任せる」が入っていて、ファクトリーがまだ選んでいない間、その下に添える1文。 */
+export const FACTORY_CHOICE_PENDING_TEXT = "着手の前に選びます";
+
+/**
  * 入力の欄の見出し。`afkctl` の入力の誤りの文と、詳細の属性の見出しが使う。画面の追加と編集の欄も同じ言葉を使うが、パターンの欄だけは、流れ全体を見せるので、`FLOW_FIELD_LABEL` を使う。
  * 鍵は、API が誤りで返す欄の名前である。
  */
@@ -93,6 +102,9 @@ export const FIELD_LABELS = {
   title: "タイトル",
   kind: "種別",
   pattern: "実装の前に",
+  // ファクトリーに選び直させる変更の誤りも、パターンと同じ見出しで出す。
+  returnPatternToFactory: "実装の前に",
+  patternChosenBy: "実装の前に",
   productId: "プロダクト",
   repository: "リポジトリ",
   causedBy: "原因の項目",

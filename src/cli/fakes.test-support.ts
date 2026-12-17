@@ -222,6 +222,7 @@ export function detail(
     configIssues: null,
     extensionIssues: null,
     canceledMidRun: false,
+    patternJudgementPending: false,
     pattern: null,
     patternChosenBy: null,
     patternReason: null,

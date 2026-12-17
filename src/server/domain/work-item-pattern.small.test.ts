@@ -6,11 +6,15 @@ import {
   createWorkItem,
   locksPattern,
   restoreWorkItem,
+  ROUTED_SOURCES,
+  routesPattern,
   storedPatternOf,
   validateWorkItemChanges,
   validateWorkItemInput,
+  WORK_ITEM_SOURCES,
   type WorkItem,
   type WorkItemKind,
+  type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
@@ -851,4 +855,275 @@ describe("restoreWorkItem and who chose the pattern", () => {
       errors: [{ field: "textUpdatedAt", code: "invalid_value" }],
     });
   });
+});
+
+describe("validateWorkItemChanges and returning the pattern to the factory", () => {
+  const JUDGED_AT = new Date("2026-12-02T00:00:00.000Z");
+  // 元が GitHub の Issue で、人がパターンを選んだ項目。
+  const humanItem = (
+    overrides: Partial<WorkItem> & {
+      readonly canceledMidRun?: boolean;
+      readonly entry?: "human" | "mcp";
+    } = {},
+  ) =>
+    item({
+      source: "github_issue",
+      pattern: "design_first",
+      patternChosenBy: "human",
+      ...overrides,
+    });
+  const CLEARED = {
+    pattern: null,
+    patternChosenBy: null,
+    patternJudgedAt: null,
+  };
+
+  test("clears the choice of a human", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem(),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: CLEARED });
+  });
+
+  test("clears the choice of the factory", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({
+          pattern: "requirements_first",
+          patternChosenBy: "factory",
+          patternJudgedAt: JUDGED_AT,
+        }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: CLEARED });
+  });
+
+  test("accepts an item that nobody has chosen for", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({ pattern: null, patternChosenBy: null }),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: CLEARED });
+  });
+
+  test("keeps the other changes of the same request", () => {
+    expect(
+      validateWorkItemChanges(
+        { title: "New", returnPatternToFactory: true },
+        humanItem(),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { title: "New", ...CLEARED } });
+  });
+
+  test("does nothing when the value is false", () => {
+    expect(
+      validateWorkItemChanges(
+        { title: "New", returnPatternToFactory: false },
+        humanItem(),
+        noProducts,
+      ),
+    ).toEqual({ ok: true, value: { title: "New" } });
+  });
+
+  test("refuses an item that did not come from an issue", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({ source: "ui" }),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+    });
+  });
+
+  test("refuses an item of a flow that cannot choose a pattern", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({ kind: "investigation", pattern: null }),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+    });
+  });
+
+  test("refuses an item once a run has started", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({ status: "running" }),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "returnPatternToFactory", code: "locked" }],
+    });
+  });
+
+  test("refuses an item that was canceled in the middle of a run", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({ status: "canceled", canceledMidRun: true }),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "returnPatternToFactory", code: "locked" }],
+    });
+  });
+
+  test("refuses the request of the MCP entry", () => {
+    expect(
+      validateWorkItemChanges(
+        { returnPatternToFactory: true },
+        humanItem({ entry: "mcp" }),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "returnPatternToFactory", code: "locked" }],
+    });
+  });
+
+  test("refuses a request that also chooses a pattern", () => {
+    expect(
+      validateWorkItemChanges(
+        { pattern: "requirements_first", returnPatternToFactory: true },
+        humanItem(),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "patternChosenBy", code: "invalid_value" }],
+    });
+  });
+
+  test("refuses a request that also sends a null pattern", () => {
+    expect(
+      validateWorkItemChanges(
+        { pattern: null, returnPatternToFactory: true },
+        humanItem(),
+        noProducts,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "patternChosenBy", code: "invalid_value" }],
+    });
+  });
+});
+
+describe("applyWorkItemChanges and returning the pattern to the factory", () => {
+  const JUDGED_AT = new Date("2026-12-02T00:00:00.000Z");
+  const CLEARED = {
+    pattern: null,
+    patternChosenBy: null,
+    patternJudgedAt: null,
+  } as const;
+  const chosenItem = () =>
+    item({
+      source: "github_issue",
+      pattern: "requirements_first",
+      patternChosenBy: "factory",
+      patternReason: "The done condition is unclear.",
+      patternJudgedAt: JUDGED_AT,
+    });
+
+  test("clears the pattern", () => {
+    expect(applyWorkItemChanges(chosenItem(), CLEARED)?.pattern).toBeNull();
+  });
+
+  test("clears the chooser", () => {
+    expect(
+      applyWorkItemChanges(chosenItem(), CLEARED)?.patternChosenBy,
+    ).toBeNull();
+  });
+
+  test("clears the reason", () => {
+    expect(
+      applyWorkItemChanges(chosenItem(), CLEARED)?.patternReason,
+    ).toBeNull();
+  });
+
+  test("clears the judgement mark", () => {
+    expect(
+      applyWorkItemChanges(chosenItem(), CLEARED)?.patternJudgedAt,
+    ).toBeNull();
+  });
+
+  test("clears the choice of a human", () => {
+    expect(
+      applyWorkItemChanges(
+        item({
+          source: "github_issue",
+          pattern: "design_first",
+          patternChosenBy: "human",
+        }),
+        CLEARED,
+      )?.patternChosenBy,
+    ).toBeNull();
+  });
+
+  test("tells that a judged item without a pattern is a change", () => {
+    expect(
+      applyWorkItemChanges(
+        item({
+          source: "github_issue",
+          patternChosenBy: "factory",
+          patternJudgedAt: JUDGED_AT,
+        }),
+        CLEARED,
+      ),
+    ).not.toBeUndefined();
+  });
+
+  test("tells that an item that nobody chose for does not change", () => {
+    expect(
+      applyWorkItemChanges(item({ source: "github_issue" }), CLEARED),
+    ).toBeUndefined();
+  });
+});
+
+describe("ROUTED_SOURCES", () => {
+  test.each([...ROUTED_SOURCES])(
+    "is a source that a work item can have (%s)",
+    (source) => {
+      expect(WORK_ITEM_SOURCES).toContain(source);
+    },
+  );
+});
+
+describe("routesPattern", () => {
+  test("is true for an implementation item from an Issue", () => {
+    expect(routesPattern({ source: "github_issue", kind: "bug" })).toBe(true);
+  });
+
+  test.each<WorkItemSource>([
+    "ui",
+    "mcp",
+    "cli",
+    "github_pull_request",
+    "improvement",
+    "audit",
+  ])("is false for an item from %s", (source) => {
+    expect(routesPattern({ source, kind: "feature" })).toBe(false);
+  });
+
+  test.each<WorkItemKind>(["setup", "investigation", "review"])(
+    "is false for the %s kind, which is not the implementation flow",
+    (kind) => {
+      expect(routesPattern({ source: "github_issue", kind })).toBe(false);
+    },
+  );
 });

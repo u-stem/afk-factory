@@ -51,6 +51,7 @@ import {
 } from "./masks";
 import { CLEAR_DRAFTS, performOpener } from "./openers";
 import { createOrigins } from "./origins";
+import { chooseRoutedPatternAt } from "./pattern-fixtures";
 import { decodePng, encodePng, type RgbaImage } from "./png";
 import {
   buildScenarios,
@@ -681,6 +682,10 @@ try {
     readonly productId: string;
     readonly repository: string;
   }) => seedAuditableItemAt(databasePath, new Date(), target);
+  const chooseRoutedPattern = (
+    workItemId: string,
+    choice: Parameters<typeof chooseRoutedPatternAt>[2],
+  ) => chooseRoutedPatternAt(databasePath, workItemId, choice);
   if (serveMode !== undefined) {
     // 撮らずに、見本を流したままのサーバーを起動しておく。修正の実行を進行中にする `startRevision` は呼ばない。
     // 呼ぶと `running` を一時停止するので、ほかの画面の状態が変わってしまう。
@@ -692,6 +697,7 @@ try {
       seedAuditHistory,
       seedStatsHistory,
       seedAuditableItem,
+      chooseRoutedPattern,
     });
     // 見本の流れで、外へ出ようとした通信があれば、見本を使わせずに失敗にする。
     assertNoOutsideRequests(guard);
@@ -729,6 +735,7 @@ try {
           seedAuditHistory,
           seedStatsHistory,
           seedAuditableItem,
+          chooseRoutedPattern,
         });
         url = result.url;
         seeded = result.ids;
