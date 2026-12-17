@@ -41,14 +41,14 @@ import {
   carriedRisk,
   checkBeforePush,
   ciFilePaths,
-  ciLinks,
+  decideFlagsAndRisk,
   ensureVerifiedBranch,
   factoryClosingLines,
   factoryRecord,
   type ProseNotice,
-  readAddedDependencies,
+  readPushScope,
+  readSkippedTestsAndDependencies,
   recordHasDependencySection,
-  riskOf,
   scanForLeaks,
   scanMergeCommitObject,
   scanPrText,
@@ -62,13 +62,8 @@ import {
   verifyWithFixes,
 } from "@/server/application/run-work-item-verify";
 import {
-  scanTestFiles,
-  unreadWithoutDiff,
-} from "@/server/application/scan-test-files";
-import {
   DEPENDENCIES_UNCHECKED,
   type DependencyCheck,
-  NO_DEPENDENCY_CHECK,
 } from "@/server/domain/added-dependencies";
 import {
   asksOnlyToResolveConflict,
@@ -80,7 +75,6 @@ import {
   PR_BODY_MAX_LENGTH,
   someEntryAnswers,
 } from "@/server/domain/change-request";
-import { toChangeSummary } from "@/server/domain/change-summary";
 import type { TreeChange } from "@/server/domain/ci-files";
 import { neutraliseClosingKeywords } from "@/server/domain/closing-reference";
 import {
@@ -90,7 +84,7 @@ import {
 import type { GitIdentity } from "@/server/domain/git-identity";
 import { isSafeBranchName } from "@/server/domain/merge-commit";
 import type { MergeConflict } from "@/server/domain/merge-conflict";
-import { changedTestFiles, reviewFlags } from "@/server/domain/review-flags";
+import { changedTestFiles } from "@/server/domain/review-flags";
 import { isRevision, workTreeOwnerId } from "@/server/domain/run";
 import { toSingleLine } from "@/server/domain/untrusted-text";
 import { followsPullRequest } from "@/server/domain/work-item";
@@ -886,6 +880,7 @@ async function tryReadRangeChanges(
  * 4. 書き直した本文を使えるかを決め、使えるなら走査にかける
  * 5. ブランチと作業ツリーが、検証した時から変わっていないかを確かめる
  * 6. 検証したコミットを push する。強制はしない。通らなければ `publish_failed`
+ *    - 人の確認が要る変更の印と、変更の要約と、危険度は、5 の後の push の直前に決める。コミットの閉じる語の参照も、そこで読む
  * 7. 本文を書き換える。記録は、PR の基点から HEAD までの変更で書く。書き換えられなくても、実行は成功にする
  *    - 文を置き換えるつもりのときは、書く前に、その文を控えとして実行に書く。書かなかったと分かったときは、消す
  *    - 文を置き換えなかったときは、記録に、そのわけの1行を書く(`proseNoticeLine`)
@@ -915,30 +910,15 @@ async function publishRevision(
   // 答えを頼む前に読めていれば、その値を使う。読めなかったときは、ここで読み直す。
   const { changes, counted } =
     body.read ?? (await readRangeChanges(context, verified.head));
-  // 飛ばす書き方を足したテストのファイルは、印と同じ範囲の差分(`counted`)から読む。push の直前に待つことを増やさないため、差分を読んだ直後に読む。
-  // 衝突の解消の実行は、差分を読まないので、探さない。既定のブランチから取り込んだテストを、エージェントが足したものと取り違えないため。
-  // それ以外の実行が、差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
-  const skippedTests =
-    counted === undefined && context.resolution === null
-      ? unreadWithoutDiff(changes)
-      : await scanTestFiles(deps, run.repository, counted);
-  // 足した依存は、記録と同じ範囲の差分(`counted`)から読み、npm のレジストリで確かめる。記録に書くだけで、実行は止めない。
-  // 衝突の解消の実行は、確かめない。取り込んだ既定のブランチの `package.json` を、エージェントが足したものと取り違えないため(テストの印と同じ)。
-  // 前の実行の節は、消さずに、確かめていないことを書く(`recordsOf`)。
-  const dependencies =
-    context.resolution === null
-      ? await readAddedDependencies(context, verified.head, counted, changes)
-      : NO_DEPENDENCY_CHECK;
-  // この実行が足した変更。止めるかどうかは、これで決める。
-  const added =
-    context.base === context.configSha
-      ? changes
-      : await deps.git.changesSince(
-          run.repository,
-          context.base,
-          verified.head,
-        );
-  const links = await ciLinks(context);
+  // 飛ばす書き方を足したテストのファイルと足した依存は、差分を読んだ直後に読む。push の直前に待つことを増やさないため。
+  // 前の実行の依存の節は、消さずに、確かめていないことを書く(`recordsOf`)。
+  const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
+    context,
+    verified.head,
+    counted,
+    changes,
+  );
+  const { added, links } = await readPushScope(context, verified.head, changes);
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   const status = await deps.pullRequests.state(run.repository, prNumber);
   context.stop.check();
@@ -975,23 +955,15 @@ async function publishRevision(
     verified.head,
   );
   context.stop.check();
-  // 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。エージェントが変えたものではないので、既存のテストの変更の印は、決めない。
-  const flags = reviewFlags(
-    withDeletedLines(changes, counted),
-    verified.config.protectedPaths,
-    ciFilePaths(changes, links),
+  // 要約は、衝突の解消の実行でなければ、push するコミットと読んだ先頭(`verified.head`)が同じである(`commitToPush`)。
+  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
+    flagChanges: withDeletedLines(changes, counted),
+    counted,
+    ciPaths: ciFilePaths(changes, links),
     closingReferences,
     skippedTests,
-  ).filter(
-    (flag) => context.resolution === null || flag.kind !== "test_changed",
-  );
-  // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
-  // 衝突の解消の実行でなければ、push するコミットは、読んだ先頭(`verified.head`)と同じである(`commitToPush`)。
-  const summary =
-    counted === undefined ? undefined : toChangeSummary(counted, flags);
-  // 危険度は、要約と同じ差分から決める。衝突の解消の実行と、差分を読めなかった実行は、決めない。
-  // 決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
-  const risk = riskOf(context, summary);
+  });
+  // 危険度を決めなかった実行は、実行には書かず、PR の本文の記録の1行に、同じ PR の前の値を残す(`carriedRisk`)。
   const shownRisk = risk ?? carriedRisk(context, body.originRunId);
   // ここから作業項目を確認待ちへ戻すまでは、一時停止と中止を受けない。push した後に、実行を止めないため。
   context.stop.enterCritical();

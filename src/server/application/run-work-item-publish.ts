@@ -44,6 +44,7 @@ import {
   type DependencyCheck,
   dependencyRecordLines,
   needsDependencyLook,
+  NO_DEPENDENCY_CHECK,
 } from "@/server/domain/added-dependencies";
 import {
   type ChangeSummary,
@@ -56,6 +57,7 @@ import {
 } from "@/server/domain/ci-files";
 import {
   closingSections,
+  type CommitClosingRead,
   neutraliseClosingKeywords,
 } from "@/server/domain/closing-reference";
 import { holdsWorkflowChanges } from "@/server/domain/config-rules";
@@ -71,6 +73,7 @@ import {
   changedTestFiles,
   type ReviewFlag,
   reviewFlags,
+  type TestScan,
 } from "@/server/domain/review-flags";
 import {
   assessRisk,
@@ -164,16 +167,7 @@ export async function publish(
   const counted = await readChangeDiff(context, verified.head);
   // 既存のテストを変えた印が、行を足しただけの変更を除けるよう、消した行の数を添える。文を書かせるときも、同じ一覧を渡す。
   const flagChanges = withDeletedLines(changes, counted);
-  // この実行が足した変更。止めるかどうかは、これで決める。起点が `configSha` と同じなら、同じ差分なので読み直さない。
-  const added =
-    context.base === context.configSha
-      ? changes
-      : await deps.git.changesSince(
-          run.repository,
-          context.base,
-          verified.head,
-        );
-  const links = await ciLinks(context);
+  const { added, links } = await readPushScope(context, verified.head, changes);
   const ciPaths = ciFilePaths(changes, links);
   const closingReferences = await readCommitClosingReferences(
     deps,
@@ -182,14 +176,7 @@ export async function publish(
     context.configSha,
     verified.head,
   );
-  // 飛ばす書き方を足したテストのファイル。印と同じ範囲の差分(`counted`)から読む。
-  // 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
-  const skippedTests =
-    counted === undefined
-      ? unreadWithoutDiff(changes)
-      : await scanTestFiles(deps, run.repository, counted);
-  // 足した依存は、印と同じ範囲の差分(`counted`)から読み、npm のレジストリで確かめる。記録に書くだけで、実行は止めない。
-  const dependencies = await readAddedDependencies(
+  const { skippedTests, dependencies } = await readSkippedTestsAndDependencies(
     context,
     verified.head,
     counted,
@@ -198,17 +185,13 @@ export async function publish(
   context.stop.check();
   await checkBeforePush(context, verified.head, ciFilePaths(added, links));
   // 印と変更の要約と危険度は、PR 前のレビューを行うかの判断(高なら行う)にも、PR の記録にも使う。1回だけ決め、両方が同じ値を読む。
-  const flags = reviewFlags(
+  const { flags, summary, risk } = decideFlagsAndRisk(context, verified, {
     flagChanges,
-    verified.config.protectedPaths,
+    counted,
     ciPaths,
     closingReferences,
     skippedTests,
-  );
-  // 印を決めた範囲の大きさを、実行に残す。読めていなければ、残さない。ここでは待たない。
-  const summary =
-    counted === undefined ? undefined : toChangeSummary(counted, flags);
-  const risk = riskOf(context, summary);
+  });
   // PR を作る前に、検証した変更を、新しいセッションでレビューして記録する。記録するだけで、この後の流れは変えない。
   // 使う PR(前の流れが作った PR)があるときは、もう PR があるので、レビューしない。
   if (existing === undefined) {
@@ -383,9 +366,7 @@ export async function scanMergeCommitObject(
 }
 
 // CI のパスのリンクの集合。リンクは、エージェントが変えられないよう、`configSha` のコミットと範囲の起点から読む(`readCiLinks`)。
-export async function ciLinks(
-  context: RunContext,
-): Promise<ReadonlySet<string>> {
+async function ciLinks(context: RunContext): Promise<ReadonlySet<string>> {
   const links = await readCiLinks(
     context.deps.git,
     context.run.repository,
@@ -404,6 +385,70 @@ export function ciFilePaths(
   return changes
     .filter((change) => isCiFile(change, links))
     .map((change) => change.path);
+}
+
+/**
+ * この実行が足した変更と、CI のパスのリンクを読む。止めるかどうかは、この2つで決める(`checkBeforePush`)。
+ *
+ * 足した変更は、範囲の起点(`RunContext.base`)から検証した HEAD まで。起点が `configSha` と同じなら、同じ差分なので読み直さない。
+ * 読んだ後に、リンクを読む(`ciLinks`)。
+ *
+ * @param context 検証を通った実行。
+ * @param head 検証したコミット。
+ * @param changes 着手のコミット(`configSha`)から `head` までの変更。起点が同じときに、そのまま返す。
+ * @returns 足した変更と、CI のパスのリンク。
+ */
+export async function readPushScope(
+  context: RunContext,
+  head: string,
+  changes: readonly TreeChange[],
+): Promise<{
+  readonly added: readonly TreeChange[];
+  readonly links: ReadonlySet<string>;
+}> {
+  const added =
+    context.base === context.configSha
+      ? changes
+      : await context.deps.git.changesSince(
+          context.run.repository,
+          context.base,
+          head,
+        );
+  return { added, links: await ciLinks(context) };
+}
+
+/**
+ * 飛ばす書き方を足したテストのファイルと、足した依存を読む。どちらも、PR の記録の印に使う。
+ *
+ * どちらも、印と同じ範囲の差分(`counted`)から読む。
+ * 差分を読めなかったときは、足したか変えたテストのファイルを、確かめられなかったものとして知らせる(`unreadWithoutDiff`)。
+ * 衝突の解消の実行は、差分を読まないので、どちらも確かめない。
+ * 既定のブランチから取り込んだテストと `package.json` を、エージェントが足したものと取り違えないため。
+ *
+ * @param context 検証を通った実行。
+ * @param head 検証したコミット。
+ * @param counted 行の数を添えた差分。読めなかったとき、読まないときは undefined。
+ * @param changes 同じ範囲の、変わったファイルの一覧。
+ * @returns 飛ばす書き方を足したテストのファイルと、足した依存の確かめの結果。
+ */
+export async function readSkippedTestsAndDependencies(
+  context: RunContext,
+  head: string,
+  counted: readonly TreeDiffEntry[] | undefined,
+  changes: readonly TreeChange[],
+): Promise<{
+  readonly skippedTests: TestScan;
+  readonly dependencies: DependencyCheck;
+}> {
+  const resolving = context.resolution !== null;
+  const skippedTests =
+    counted === undefined && !resolving
+      ? unreadWithoutDiff(changes)
+      : await scanTestFiles(context.deps, context.run.repository, counted);
+  const dependencies = resolving
+    ? NO_DEPENDENCY_CHECK
+    : await readAddedDependencies(context, head, counted, changes);
+  return { skippedTests, dependencies };
 }
 
 // push の直前に、向かう先が正しいリポジトリかを確かめる。確かめられなければ、`publish_failed` にする。
@@ -842,7 +887,7 @@ export function factoryRecord(
  * @param summary 変更の要約。作れなかったときは undefined。
  * @returns 危険度と理由。決めなかったときは undefined。
  */
-export function riskOf(
+function riskOf(
   context: RunContext,
   summary: ChangeSummary | undefined,
 ): RiskAssessment | undefined {
@@ -850,6 +895,51 @@ export function riskOf(
     patternOfRun(context.run, context.item.kind) === "setup"
     ? undefined
     : assessRisk(summary);
+}
+
+/**
+ * 人の確認が要る変更の印と、変更の要約と、危険度を決める。
+ *
+ * 読み書きはしない。印の元になる値は、呼ぶ側が先に読んで渡す。
+ * 衝突の解消の実行の一覧には、既定のブランチから取り込んだテストが入る。
+ * エージェントが変えたものではないので、既存のテストの変更の印(`test_changed`)は決めない。
+ * 変更の要約は、行の数を添えた差分を読んでいなければ作らず、危険度も決めない(`riskOf`)。
+ *
+ * @param context 検証を通った実行。
+ * @param verified 検証の結果。設定の保護するパスから、印を決める。
+ * @param input `flagChanges` は消した行の数を添えた変更の一覧(`withDeletedLines`)、`counted` は行の数を添えた差分、`ciPaths` は CI のファイルのパス、`closingReferences` はコミットの閉じる語の参照、`skippedTests` は飛ばす書き方を足したテストのファイル。
+ * @returns 印と、変更の要約と、危険度。要約と危険度は、決めなかったときは undefined。
+ */
+export function decideFlagsAndRisk(
+  context: RunContext,
+  verified: Verified,
+  input: {
+    readonly flagChanges: readonly TreeChange[];
+    readonly counted: readonly TreeDiffEntry[] | undefined;
+    readonly ciPaths: readonly string[];
+    readonly closingReferences: CommitClosingRead;
+    readonly skippedTests: TestScan;
+  },
+): {
+  readonly flags: readonly ReviewFlag[];
+  readonly summary: ChangeSummary | undefined;
+  readonly risk: RiskAssessment | undefined;
+} {
+  const { flagChanges, counted, ciPaths, closingReferences, skippedTests } =
+    input;
+  const flags = reviewFlags(
+    flagChanges,
+    verified.config.protectedPaths,
+    ciPaths,
+    closingReferences,
+    skippedTests,
+  ).filter(
+    (flag) => context.resolution === null || flag.kind !== "test_changed",
+  );
+  // 印を決めた範囲の大きさを、実行に残す。読んでいなければ、残さない。ここでは待たない。
+  const summary =
+    counted === undefined ? undefined : toChangeSummary(counted, flags);
+  return { flags, summary, risk: riskOf(context, summary) };
 }
 
 /**
@@ -929,7 +1019,7 @@ function gateReviewLines(context: RunContext): string[] {
  * @returns 足した依存の確かめの結果。
  * @throws 実行を止める合図が出ていれば `RunStopped`。
  */
-export async function readAddedDependencies(
+async function readAddedDependencies(
   context: RunContext,
   head: string,
   counted: readonly TreeDiffEntry[] | undefined,
