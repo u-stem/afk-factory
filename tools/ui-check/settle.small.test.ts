@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 
-import { untilStable, WAIT_FOR_STABLE } from "./settle";
+import { unsettledReport, untilStable, WAIT_FOR_STABLE } from "./settle";
 
 // 1フレームごとに16ミリ秒進む、偽の時計と、次のフレームまで待つ関数。
 function frames() {
@@ -142,5 +142,24 @@ describe("WAIT_FOR_STABLE", () => {
 
       expect(await run({ moveUntil: 3, loopTarget: spinner })).toBe(true);
     });
+  });
+});
+
+describe("unsettledReport", () => {
+  test("returns nothing when every image settled", () => {
+    expect(unsettledReport([], 668)).toBeUndefined();
+  });
+
+  test("tells how many of the images did not settle", () => {
+    expect(unsettledReport(["a", "b"], 668)?.split("\n")[0]).toBe(
+      "2 of 668 images did not settle within 5000 ms; they may show an animation midway:",
+    );
+  });
+
+  test("lists the names, one per line", () => {
+    expect(unsettledReport(["a", "b"], 668)?.split("\n").slice(1)).toEqual([
+      "  a",
+      "  b",
+    ]);
   });
 });

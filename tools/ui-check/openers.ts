@@ -33,12 +33,12 @@ const WAIT_FOR_DIALOG = `Promise.race([
 // 動きの始まりが遅れても越えられるよう、固定の時間は残す。その後に、画面が落ち着くまで待つ(`settle`)。
 const MOTION_SETTLE_MS = 1000;
 
-// 今行っている操作の名前。画面が落ち着かなかったときの警告に添える。
-let openerName = "";
+// 今行っている操作の間に、画面が落ち着かなかった待ちがあったか。`performOpener` が、操作の初めに戻し、終わりに返す。
+let unsettled = false;
 
 // 固定の時間を待ってから、画面が落ち着くまで待つ。マシンが忙しいと、固定の時間だけでは動きの途中の姿を撮るため。
-function settle(view: Bun.WebView, minMs: number): Promise<void> {
-  return settleView(view, minMs, openerName);
+async function settle(view: Bun.WebView, minMs: number): Promise<void> {
+  if (!(await settleView(view, minMs))) unsettled = true;
 }
 
 const pointSchema = z.object({ x: z.number(), y: z.number() });
@@ -618,13 +618,19 @@ async function chooseLaunchChoices(view: Bun.WebView): Promise<void> {
  *
  * @param view 撮るページ。
  * @param opener 行う操作。
+ * @returns 操作の間の待ちが、すべて時間内に落ち着いたか。
  * @throws 要素が見つからないとき、ダイアログが開かないとき。
  */
 export async function performOpener(
   view: Bun.WebView,
   opener: Opener,
-): Promise<void> {
-  openerName = opener;
+): Promise<boolean> {
+  unsettled = false;
+  await runOpener(view, opener);
+  return !unsettled;
+}
+
+async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
   switch (opener) {
     case "add-config-missing":
       await openAddDialog(view, "acme/store-docs");

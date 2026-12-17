@@ -92,19 +92,36 @@ export const WAIT_FOR_STABLE = `(${untilStable.toString()})(${sampleLayout.toStr
  * 決めた時間だけ待ってから、画面が落ち着くまで待つ。
  *
  * 決めた時間は、動きが始まるまでの遅れ(指紋がまだ変わらない間)を越えるために置く。
- * 時間内に落ち着かなくても失敗にはせず、警告を出す。撮った画像が、動きの途中の姿かもしれないことを知らせるため。
+ * 時間内に落ち着かなくても、失敗にはしない。呼ぶ側が、画像の名前を集めて、最後に一覧で知らせる(`unsettledReport`)。
  *
  * @param view 撮るページ。
  * @param minMs 先に待つ時間(ミリ秒)。
- * @param label 警告に添える、撮っているものの名前。
+ * @returns 時間内に落ち着いたか。
  */
 export async function settle(
   view: Bun.WebView,
   minMs: number,
-  label: string,
-): Promise<void> {
+): Promise<boolean> {
   await Bun.sleep(minMs);
-  if ((await view.evaluate(WAIT_FOR_STABLE)) !== true) {
-    console.warn(`${label}: the page did not settle within ${LIMIT_MS} ms`);
-  }
+  return (await view.evaluate(WAIT_FOR_STABLE)) === true;
+}
+
+/**
+ * 落ち着かなかった画像の一覧を、実行の終わりに出す文にする。
+ *
+ * 撮った画像が、動きの途中の姿かもしれないことを知らせるため。撮った画像の数が多く、1枚ごとの警告は埋もれるので、1つにまとめる。
+ *
+ * @param names 落ち着かなかった画像の名前。撮った順。
+ * @param total 撮った画像の数。
+ * @returns 改行で区切った文。落ち着かなかった画像がなければ undefined。
+ */
+export function unsettledReport(
+  names: readonly string[],
+  total: number,
+): string | undefined {
+  if (names.length === 0) return undefined;
+  return [
+    `${names.length} of ${total} images did not settle within ${LIMIT_MS} ms; they may show an animation midway:`,
+    ...names.map((name) => `  ${name}`),
+  ].join("\n");
 }

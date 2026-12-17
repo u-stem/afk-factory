@@ -63,7 +63,7 @@ import {
 } from "./scenarios";
 import { formatServeReport, parseServeMode } from "./serve-mode";
 import { serverEnv } from "./server-env";
-import { settle } from "./settle";
+import { settle, unsettledReport } from "./settle";
 import { seedStatsHistoryAt } from "./stats-fixtures";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
@@ -381,7 +381,7 @@ async function capture(
   path: string,
   scenario: Scenario,
   outDir: string,
-): Promise<{ image: Blob; masks: MaskSet }> {
+): Promise<{ image: Blob; masks: MaskSet; settled: boolean }> {
   await view.resize(scenario.width, heightFor(scenario.width));
 
   // 描画前のインラインスクリプトが読む値を、先に保存しておく。
@@ -401,14 +401,15 @@ async function capture(
   const rendered = await withTimeout(view.evaluate(WAIT_FOR_RENDER), name);
   if (rendered !== true) throw await timeoutError(view, outDir, name);
   await Bun.sleep(Math.max(0, SETTLE_MS - (performance.now() - startedAt)));
+  let settled = true;
   if (scenario.opener === undefined) {
     await fitWholePage(view, scenario.width, name);
   } else {
-    await performOpener(view, scenario.opener);
+    settled = await performOpener(view, scenario.opener);
     // ダイアログは、見えている範囲だけを撮る。ページの高さまで伸ばすと、ダイアログが画面の外へ離れる。
   }
   // 固定の時間を待っても、マシンが忙しいと動きが終わっていない。撮る直前に、画面が落ち着くまで待つ。
-  await settle(view, 0, name);
+  if (!(await settle(view, 0))) settled = false;
 
   const json = await view.evaluate(COLLECT_MASKS);
   if (typeof json !== "string") throw new Error("Expected the masks as JSON");
@@ -420,7 +421,7 @@ async function capture(
   if (!(image instanceof Blob)) throw new Error("Expected a Blob screenshot");
   // ダイアログの入力が残した下書きを消す。次の撮影に、入力が戻らないようにする。
   await view.evaluate(CLEAR_DRAFTS);
-  return { image, masks };
+  return { image, masks, settled };
 }
 
 function describeArg(arg: unknown): string {
@@ -586,6 +587,8 @@ function reportPageErrors(): void {
 let current = "";
 // 撮った画像の名前(撮った順)ごとの、撮るたびに変わる表示の矩形。比べるときと、masks.json に使う。
 const masks: Masks = {};
+// 撮る直前までに落ち着かなかった画像の名前(撮った順)。最後に一覧で知らせる。
+const unsettled: string[] = [];
 let root: string | undefined;
 let fakes: Fakes | undefined;
 // 偽のレジストリと、外への通信の見張りを止める関数。後片付けが止める。
@@ -744,6 +747,7 @@ try {
       const captured = await capture(view, url, path, scenario, outDir);
       await Bun.write(file, captured.image);
       masks[current] = captured.masks;
+      if (!captured.settled) unsettled.push(current);
       console.log(file);
     }
   }
@@ -776,6 +780,10 @@ if (baselineDir !== undefined) {
     throw error;
   }
 }
+
+// 落ち着かなかった画像は、1つの一覧にして知らせる。失敗にはしない。
+const unsettledText = unsettledReport(unsettled, scenarios.length);
+if (unsettledText !== undefined) console.warn(unsettledText);
 
 if (errors.length > 0) {
   reportPageErrors();
