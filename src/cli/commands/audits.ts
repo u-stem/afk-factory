@@ -1,6 +1,6 @@
 import { type CommandSpec, type ParsedArgs, stringOption } from "@/cli/command";
 import { readPeriod, SINCE_OPTION, UNTIL_OPTION } from "@/cli/commands/period";
-import { JSON_OPTION } from "@/cli/commands/shared";
+import { fieldErrorsFailure, JSON_OPTION } from "@/cli/commands/shared";
 import { advise, type Context, printJson, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
@@ -27,12 +27,17 @@ function isAction(word: string): word is Action {
 }
 
 // 扱いを変えたあとの助言。頼みの文にどう効くかを、1行で伝える。未決に戻したときは、助言しない。
+// 「対応する」は、作業項目を作ったかで、続きの助言が変わる(`NO_ITEM_ADVICE`)。
 const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
   open: undefined,
   accepted: "次の監査の頼みの文で、案の一覧の先頭に載ります。",
   dismissed:
     "次の監査の頼みの文に載せません。同じ題が挙がったら、回数だけ増えます。",
 };
+
+// 「対応する」にしたが、作業項目を作らなかったときの助言。作るのは、設定に行き先があり、案に生きている項目がないときだけである。
+const NO_ITEM_ADVICE =
+  "作業項目は、この操作では作っていません。作るのは、設定の「改善の案の作業項目の行き先」があり、案に生きている項目がないときです。";
 
 // 案の番号。項目の番号と同じ書き方(`NUMBER_REF`)で読む。そのような案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
@@ -74,13 +79,33 @@ async function setTreatment(
       "afkctl audits で、案の番号を確かめてください。",
     );
   }
-  if (context.json) return printJson(context, { number, treatment });
+  if (result.kind === "invalid") {
+    // 扱いは変えていない。作る項目が、作業項目の決まりに合わなかった。
+    throw fieldErrorsFailure(toSafe(result.errors));
+  }
+  const { workItem } = result;
+  if (context.json) {
+    return printJson(context, {
+      number,
+      treatment,
+      ...(workItem === undefined ? {} : { workItem }),
+    });
+  }
   println(
     context,
     `案 #${number} の扱いを「${AUDIT_TREATMENT_LABELS[treatment]}」にしました。`,
   );
+  if (workItem !== undefined) {
+    println(
+      context,
+      `案 #${number} の作業項目 #${workItem.number} を作りました。`,
+    );
+  }
   const advice = ADVICE[treatment];
   if (advice !== undefined) advise(context, advice);
+  if (treatment === "accepted" && workItem === undefined) {
+    advise(context, NO_ITEM_ADVICE);
+  }
 }
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {

@@ -165,6 +165,21 @@ export function dismissedText(number: number): string {
   return `案 #${number} を見送りました。`;
 }
 
+/**
+ * 案を「対応する」にして、作業項目を作ったときに、トーストで知らせる文。
+ *
+ * 作ったことは、扱いを選ぶ操作の見た目だけでは伝わらない。作った項目を開く操作を、トーストに置く。
+ *
+ * @param proposalNumber 案の番号。
+ * @param itemNumber 作った作業項目の番号。
+ */
+export function createdItemText(
+  proposalNumber: number,
+  itemNumber: number,
+): string {
+  return `案 #${proposalNumber} の作業項目 #${itemNumber} を作りました。`;
+}
+
 /** 作業項目の下書きを作れなかったときに、エラーのトーストで知らせる文。 */
 export const DRAFT_FAILURE_TEXT =
   "作業項目の下書きを作れませんでした。もう一度お試しください。";
@@ -199,13 +214,15 @@ export type ProposalAction =
  * 一覧の行は、結んだ、生きている作業項目があれば、扱いによらず、そのリンクを出す。
  * なければ、扱いが「対応する」の行だけが、ボタンを出す。扱いは、選択欄と同じ、結果を待たずに替わる見た目の値で決める。
  * ボタンが、保存の失敗で戻る前の扱いに応じて、出入りするのを、選択欄と同じ動きにするため。
+ * ただし、扱いを保存している間(`saving`)は、ボタンを出さない。「対応する」にすると、サーバーが項目を作ることがあり、その項目は、読み直しの後にリンクで出る。その前に、ボタンが一瞬出て、ちらつくのを防ぐため。サーバーが作るかは、画面では予想しない。
  *
- * @param input `section` は行を置く区画。`treatment` は選択欄の見た目の扱い。`workItem` は結んだ作業項目で、なければ null。
+ * @param input `section` は行を置く区画。`treatment` は選択欄の見た目の扱い。`workItem` は結んだ作業項目で、なければ null。`saving` は、扱いの保存と、その後の読み直しの途中か。
  */
 export function proposalAction(input: {
   readonly section: "live" | "dismissed";
   readonly treatment: AuditProposalTreatment;
   readonly workItem: AuditProposal["workItem"];
+  readonly saving: boolean;
 }): ProposalAction {
   if (input.section === "dismissed") return { kind: "none" };
   if (input.workItem !== null) {
@@ -216,7 +233,8 @@ export function proposalAction(input: {
       status: STATUS_LABELS[input.workItem.status],
     };
   }
-  return input.treatment === "accepted" ? { kind: "add" } : { kind: "none" };
+  if (input.treatment !== "accepted" || input.saving) return { kind: "none" };
+  return { kind: "add" };
 }
 
 /**

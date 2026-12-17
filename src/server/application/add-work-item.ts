@@ -59,7 +59,7 @@ export type AddWorkItem = (
 export function createAddWorkItem(deps: {
   readonly repository: WorkItemRepository;
   readonly products: Pick<ProductRepository, "findById">;
-  readonly links: AuditProposalLinkStore;
+  readonly links: Pick<AuditProposalLinkStore, "addLinkedWorkItem">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;
 }): AddWorkItem {

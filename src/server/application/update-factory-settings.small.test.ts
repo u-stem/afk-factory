@@ -5,7 +5,23 @@ import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
 } from "@/server/domain/factory-settings";
+import type { Product } from "@/server/domain/product";
 import type { SettingChangeEntry } from "@/server/domain/setting-change";
+
+const NOW = new Date("2026-12-01T09:00:00.000Z");
+
+// 作業するリポジトリを1つ持つプロダクトと、拡張リポジトリ。
+const PRODUCT: Product = {
+  id: "product-a",
+  name: "ブログ",
+  createdAt: NOW,
+  updatedAt: NOW,
+  repositories: [
+    { id: "repository-api", fullName: "acme/api", githubId: null },
+  ],
+  extension: { fullName: "acme/ext", githubId: "node-ext" },
+  workItemCount: 0,
+};
 
 function setUp(
   autoRun = false,
@@ -17,6 +33,9 @@ function setUp(
   const events: string[] = [];
   const update = createUpdateFactorySettings({
     entry,
+    products: {
+      findById: (id) => (id === PRODUCT.id ? PRODUCT : undefined),
+    },
     settings: {
       get: () => ({ ...DEFAULT_FACTORY_SETTINGS, autoRun, ...before }),
       update: (changes, enteredBy) => {
@@ -367,5 +386,93 @@ describe("createUpdateFactorySettings and the pull request reviews", () => {
     update({ pullRequestReview: true });
 
     expect(events).not.toContain("issues");
+  });
+});
+
+describe("createUpdateFactorySettings with the destination of the audit items", () => {
+  const DESTINATION = { productId: "product-a", repository: "acme/api" };
+
+  test("saves a destination that a live product has as its repository", () => {
+    const { update, saved } = setUp();
+
+    update({ auditItemDestination: DESTINATION });
+
+    expect(saved).toEqual([{ auditItemDestination: DESTINATION }]);
+  });
+
+  test("saves null as clearing the destination", () => {
+    const { update, saved } = setUp(false, {
+      auditItemDestination: DESTINATION,
+    });
+
+    update({ auditItemDestination: null });
+
+    expect(saved).toEqual([{ auditItemDestination: null }]);
+  });
+
+  test("rejects a product that is not alive", () => {
+    const { update } = setUp();
+
+    expect(
+      update({
+        auditItemDestination: { productId: "product-gone", repository: "x/y" },
+      }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "auditItemDestination", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects a repository that the product does not have", () => {
+    const { update } = setUp();
+
+    expect(
+      update({
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/other",
+        },
+      }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "auditItemDestination", code: "invalid_value" }],
+    });
+  });
+
+  test("rejects the extension repository of the product", () => {
+    const { update } = setUp();
+
+    expect(
+      update({
+        auditItemDestination: {
+          productId: "product-a",
+          repository: "acme/ext",
+        },
+      }),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "auditItemDestination", code: "invalid_value" }],
+    });
+  });
+
+  test("saves nothing when the destination is rejected", () => {
+    const { update, saved } = setUp();
+
+    update({
+      auditItemDestination: { productId: "product-gone", repository: "x/y" },
+      autoRun: true,
+    });
+
+    expect(saved).toEqual([]);
+  });
+
+  test("does not look at the stored destination when it is not sent", () => {
+    const { update, saved } = setUp(false, {
+      auditItemDestination: { productId: "product-gone", repository: "x/y" },
+    });
+
+    update({ budgetUsd: 5 });
+
+    expect(saved).toEqual([{ budgetUsd: 5 }]);
   });
 });

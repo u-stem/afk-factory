@@ -362,8 +362,9 @@ function lostCleanup(tx: Transaction, change: StatusChange): boolean {
  *
  * @param tx 呼ぶ側のトランザクション。
  * @param item 足す項目。
+ * @returns 振った通し番号。
  */
-export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
+export function insertWorkItem(tx: Transaction, item: NewWorkItem): number {
   // 最後に振った番号を1つ進め、進めた値をこの項目の番号にする。
   const counter = tx
     .insert(counters)
@@ -396,6 +397,7 @@ export function insertWorkItem(tx: Transaction, item: NewWorkItem): void {
       updatedAt: item.updatedAt,
     })
     .run();
+  return counter.value;
 }
 
 /**

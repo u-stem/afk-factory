@@ -115,6 +115,16 @@ describe("settingValueText", () => {
       { productId: "p", productName: "Blog" },
       "Blog",
     ],
+    [
+      "the destination of the audit items, with the name of the product",
+      { productId: "p", productName: "ブログ", repository: "acme/api" },
+      "ブログ / acme/api",
+    ],
+    [
+      "the destination of the audit items, from before the name was added",
+      { productId: "p", repository: "acme/api" },
+      "acme/api",
+    ],
     ["a pair that it does not know", { other: "x" }, '{"other":"x"}'],
   ])("writes %s", (_case, value, expected) => {
     expect(settingValueText(value)).toBe(expected);

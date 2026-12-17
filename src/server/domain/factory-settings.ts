@@ -23,6 +23,17 @@ export const REVIEW_DRAFTS = ["all", "others", "none"] as const;
  */
 export type ReviewDraft = (typeof REVIEW_DRAFTS)[number];
 
+/**
+ * 改善の案から作る作業項目の行き先。プロダクトと、そのプロダクトの作業するリポジトリの組。
+ *
+ * プロダクトが消えるか、リポジトリが外れたら、使う場面では行き先がないものとして扱う(`resolveAuditItemDestination`)。
+ */
+export type AuditItemDestination = {
+  readonly productId: string;
+  /** 作業するリポジトリの正式な表記(`owner/name`)。 */
+  readonly repository: string;
+};
+
 /** ファクトリー全体の設定。画面から変えられる。 */
 export type FactorySettings = {
   /** true なら、進行中の実行がなく、確認待ちと入力待ちの項目が合わせて上限(`reviewBacklogLimit`)に達していないときに、次の項目を自動で始める。 */
@@ -78,6 +89,13 @@ export type FactorySettings = {
   /** Issue のラベル(`<接頭辞>-agent`)の接頭辞。プロダクトが自分の接頭辞を決めていなければ、この値を使う。決まりは `issue-label.ts` にある。 */
   readonly issueLabelPrefix: string;
   /**
+   * 改善の案を「対応する」にしたときに、作業項目を作る行き先。null なら作らない(人が案の行から足す)。既定は null。
+   * 監査は、ファクトリー自身のコードも、プロダクトの拡張リポジトリも読めない。案を直す先は、監査の側からは決められないので、人が決める。
+   * 拡張リポジトリは、作業項目のリポジトリに選べないので、行き先にできない。
+   * 作る項目は、人が案を見て選んだ操作の結果である。そのため、利用者の側の MCP の入口からは変えられない。
+   */
+  readonly auditItemDestination: AuditItemDestination | null;
+  /**
    * 基本のモデルの別名。null なら渡さず、claude の既定のモデルで動く。
    * 作業の目的(`LaunchPurpose`)ごとの上書きは、下の `plan…`、`review…`、`text…`、`readiness…` である。上書きが空の目的は、基本と同じになる。
    */
@@ -114,6 +132,7 @@ export const DEFAULT_FACTORY_SETTINGS: FactorySettings = {
   weeklyUsageThresholdPercent: 90,
   reviewBacklogLimit: 3,
   issueLabelPrefix: DEFAULT_ISSUE_LABEL_PREFIX,
+  auditItemDestination: null,
   agentModel: null,
   planModel: null,
   reviewModel: null,
@@ -167,6 +186,11 @@ const MODEL_FIELDS = [
   "readinessModel",
 ] as const satisfies readonly (keyof FactorySettings)[];
 
+// 行き先の項目。null(作らない)か、プロダクトの ID とリポジトリの組である。
+const DESTINATION_FIELDS = [
+  "auditItemDestination",
+] as const satisfies readonly (keyof FactorySettings)[];
+
 // effort の項目。null(渡さない)か、`AGENT_EFFORTS` の値である。
 const EFFORT_FIELDS = [
   "agentEffort",
@@ -192,7 +216,41 @@ type NumberSettingKey = Exclude<
   | (typeof CHOICE_FIELDS)[number]
   | (typeof MODEL_FIELDS)[number]
   | (typeof EFFORT_FIELDS)[number]
+  | (typeof DESTINATION_FIELDS)[number]
 >;
+
+/**
+ * 値が `AuditItemDestination` かを答える。形だけを見る。プロダクトとリポジトリが実在するかは、見ない。
+ *
+ * @param value 確かめる値。
+ */
+export function isAuditItemDestination(
+  value: unknown,
+): value is AuditItemDestination {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("productId" in value) || !("repository" in value)) return false;
+  return (
+    Object.keys(value).length === 2 &&
+    typeof value.productId === "string" &&
+    value.productId !== "" &&
+    typeof value.repository === "string" &&
+    value.repository !== ""
+  );
+}
+
+/**
+ * 2つの行き先が同じかを答える。どちらも null なら同じ。
+ *
+ * @param a 比べる行き先。
+ * @param b 比べる行き先。
+ */
+export function sameAuditItemDestination(
+  a: AuditItemDestination | null,
+  b: AuditItemDestination | null,
+): boolean {
+  if (a === null || b === null) return a === b;
+  return a.productId === b.productId && a.repository === b.repository;
+}
 
 /**
  * 値が `ReviewDraft` かを答える。DB の列は検査しないので、読み戻すときに使う。
@@ -261,6 +319,18 @@ export function validateFactorySettingsChanges(
     if (sent === undefined) continue;
     if (isReviewDraft(sent)) value[field] = sent;
     else errors.push({ field, code: "invalid_value" });
+  }
+
+  for (const field of DESTINATION_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    // 余計な項目を持つ値は断る。保存するときに、決めた2つの項目だけを書くため。
+    if (sent === null || isAuditItemDestination(sent)) {
+      value[field] =
+        sent === null
+          ? null
+          : { productId: sent.productId, repository: sent.repository };
+    } else errors.push({ field, code: "invalid_value" });
   }
 
   for (const field of MODEL_FIELDS) {

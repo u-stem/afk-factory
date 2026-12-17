@@ -23,7 +23,8 @@ export type SettingChangeEntry = (typeof SETTING_CHANGE_ENTRIES)[number];
 
 /**
  * 設定の値。ファクトリー全体の設定の項目は、真偽、数、文字のどれかである。
- * 拡張リポジトリとリポジトリの行は、文字だけを持つ組で表す。
+ * ただし、改善の案の作業項目の行き先(`auditItemDestination`)は、文字だけを持つ組で表す。
+ * 拡張リポジトリとリポジトリの行も、文字だけを持つ組で表す。
  */
 export type SettingValue =
   string | number | boolean | { readonly [name: string]: string };

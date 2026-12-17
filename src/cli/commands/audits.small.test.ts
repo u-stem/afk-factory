@@ -172,7 +172,9 @@ describe("afkctl audits accept, dismiss and reopen", () => {
   ])("%s sends the treatment %s", async (word, treatment) => {
     const result = await cli(["audits", word, "3"], { [ROUTE]: noContent() });
 
-    expect(result.calls.map((call) => call.body)).toEqual([{ treatment }]);
+    expect(result.calls.map((call) => call.body)).toEqual([
+      { treatment, source: "cli" },
+    ]);
   });
 
   test.each([
@@ -191,6 +193,57 @@ describe("afkctl audits accept, dismiss and reopen", () => {
     });
 
     expect(result.stderr).toContain("案の一覧の先頭に載ります");
+  });
+
+  test("advises that no work item was made when an accepted proposal got none", async () => {
+    const result = await cli(["audits", "accept", "3"], {
+      [ROUTE]: noContent(),
+    });
+
+    expect(result.stderr).toContain("作業項目は、この操作では作っていません");
+  });
+
+  test("says the number of the work item that accepting made", async () => {
+    const result = await cli(["audits", "accept", "3"], {
+      [ROUTE]: json({ workItem: { id: "item-94", number: 94 } }),
+    });
+
+    expect(result.stdout).toBe(
+      "案 #3 の扱いを「対応する」にしました。\n案 #3 の作業項目 #94 を作りました。\n",
+    );
+  });
+
+  test("does not advise that no item was made when accepting made one", async () => {
+    const result = await cli(["audits", "accept", "3"], {
+      [ROUTE]: json({ workItem: { id: "item-94", number: 94 } }),
+    });
+
+    expect(result.stderr).not.toContain(
+      "作業項目は、この操作では作っていません",
+    );
+  });
+
+  test("carries the made work item with --json", async () => {
+    const result = await cli(["audits", "accept", "3", "--json"], {
+      [ROUTE]: json({ workItem: { id: "item-94", number: 94 } }),
+    });
+
+    expect(JSON.parse(result.stdout)).toEqual({
+      number: 3,
+      treatment: "accepted",
+      workItem: { id: "item-94", number: 94 },
+    });
+  });
+
+  test("exits with 1 and the field errors when the made item breaks a rule", async () => {
+    const result = await cli(["audits", "accept", "3"], {
+      [ROUTE]: json(
+        { errors: [{ field: "title", code: "too_long", max: 200 }] },
+        400,
+      ),
+    });
+
+    expect(result.code).toBe(1);
   });
 
   test("advises that a dismissed proposal is left out and only counted", async () => {

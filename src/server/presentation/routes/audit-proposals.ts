@@ -3,7 +3,10 @@ import { Hono } from "hono";
 import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { toAuditProposalsResponse } from "@/server/presentation/audit-proposals-response";
 import { jstPeriod } from "@/server/presentation/jst-date";
-import { NOT_FOUND } from "@/server/presentation/responses/errors";
+import {
+  type ApiFieldError,
+  NOT_FOUND,
+} from "@/server/presentation/responses/errors";
 import {
   jsonBody,
   pathParams,
@@ -59,15 +62,27 @@ export function auditProposalRoutes(useCases: ApiUseCases) {
         pathParams(auditProposalPath),
         jsonBody(auditProposalTreatmentBody),
         (c) => {
+          const { treatment, source } = c.req.valid("json");
           const result = useCases.setAuditProposalTreatment(
             c.req.valid("param").number,
-            c.req.valid("json").treatment,
+            treatment,
+            { source: source ?? "ui" },
           );
-          if (result.ok) return c.body(null, 204);
+          if (result.ok) {
+            // 項目を作らなかったときは、本文がない。作ったときは、足した項目を返す。
+            return result.workItem === undefined
+              ? c.body(null, 204)
+              : c.json({ workItem: result.workItem }, 200);
+          }
           // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
           switch (result.reason) {
             case "not_found":
               return c.json(NOT_FOUND, 404);
+            case "invalid": {
+              // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+              const errors: readonly ApiFieldError[] = result.errors;
+              return c.json({ errors }, 400);
+            }
           }
         },
       )

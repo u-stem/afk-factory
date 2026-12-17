@@ -1178,12 +1178,18 @@ const startPullRequestRereviews = createStartPullRequestRereviews({
   log: logLine,
   onError: errorLogger("Error in the pull request re-review:"),
 });
+// 案から作る項目の結びの保存先。「作業項目を足す」の追加と、「対応する」の扱いの変更が、同じものを使う。
+const auditProposalLinks = createSqliteAuditProposalLinkStore(db);
+// 案から、作業項目の下書きを作る。画面の「作業項目を足す」と、「対応する」で足す項目が、同じ下書きを使う。
+const getAuditProposalDraft = createGetAuditProposalDraft({
+  proposals: auditProposalStore,
+});
 // 画面の API と MCP の入口が、同じ追加のユースケースを使う。入口は、それぞれの presentation が決めて渡す。
 // MCP の入口の追加は、入口を `mcp` に決め、終わっていない項目の数に上限を掛ける。画面の入口は、上限を受けない。
 const addWorkItem = createAddWorkItem({
   repository,
   products: productRepository,
-  links: createSqliteAuditProposalLinkStore(db),
+  links: auditProposalLinks,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
 });
@@ -1217,6 +1223,7 @@ const checkWorkItemReadiness = createCheckWorkItemReadiness({
 function updateFactorySettingsFrom(entry: "api" | "mcp") {
   return createUpdateFactorySettings({
     settings: settingsRepository,
+    products: productRepository,
     entry,
     // スリープの防止の設定を変えたとき、15秒ごとの確かめを待たずに合わせる。
     onSaved: reconcileKeepAwake,
@@ -1567,15 +1574,19 @@ const apiUseCases: ApiUseCases = {
   // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
   // 案から、作業項目の下書きを作る。画面の「作業項目を足す」だけが呼ぶ。MCP の入口には渡さない。
-  getAuditProposalDraft: createGetAuditProposalDraft({
-    proposals: auditProposalStore,
-  }),
+  getAuditProposalDraft,
   getOpenAuditProposalCount: createGetOpenAuditProposalCount({
     proposals: auditProposalStore,
   }),
-  // 案の扱いを、人が選んで変える。MCP の入口には渡さない。
+  // 案の扱いを、人が選んで変える。設定に行き先があれば、「対応する」で作業項目も足す。MCP の入口には渡さない。
   setAuditProposalTreatment: createSetAuditProposalTreatment({
     proposals: auditProposalStore,
+    links: auditProposalLinks,
+    draft: getAuditProposalDraft,
+    settings: settingsRepository,
+    products: productRepository,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
   }),
   // 設定の履歴を読む。書くのは、設定とプロダクトの保存先である。MCP の入口には渡さない。
   listSettingChanges: createListSettingChanges({

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ADD_FROM_PROPOSAL_TEXTS,
+  createdItemText,
   dismissedHeading,
   dismissedText,
   DRAFT_FAILURE_TEXT,
@@ -222,6 +223,10 @@ describe("the sentences about the treatment", () => {
 
   test("tells which proposal was dismissed", () => {
     expect(dismissedText(12)).toBe("案 #12 を見送りました。");
+  });
+
+  test("tells which work item accepting a proposal made", () => {
+    expect(createdItemText(3, 94)).toBe("案 #3 の作業項目 #94 を作りました。");
   });
 
   test("counts the dismissed proposals in the heading of their group", () => {
@@ -454,6 +459,7 @@ describe("proposalAction", () => {
         section: "live",
         treatment: "accepted",
         workItem: null,
+        saving: false,
       }),
     ).toEqual({ kind: "add" });
   });
@@ -462,7 +468,12 @@ describe("proposalAction", () => {
     "offers nothing for a %s proposal that has no work item",
     (treatment) => {
       expect(
-        proposalAction({ section: "live", treatment, workItem: null }),
+        proposalAction({
+          section: "live",
+          treatment,
+          workItem: null,
+          saving: false,
+        }),
       ).toEqual({ kind: "none" });
     },
   );
@@ -473,6 +484,7 @@ describe("proposalAction", () => {
         section: "live",
         treatment: "accepted",
         workItem: LINKED,
+        saving: false,
       }),
     ).toEqual({
       kind: "link",
@@ -486,7 +498,12 @@ describe("proposalAction", () => {
     "offers the link for a %s proposal in the list too",
     (treatment) => {
       expect(
-        proposalAction({ section: "live", treatment, workItem: LINKED }).kind,
+        proposalAction({
+          section: "live",
+          treatment,
+          workItem: LINKED,
+          saving: false,
+        }).kind,
       ).toBe("link");
     },
   );
@@ -497,6 +514,7 @@ describe("proposalAction", () => {
         section: "live",
         treatment: "accepted",
         workItem: { ...LINKED, status: "done" },
+        saving: false,
       }),
     ).toMatchObject({ status: "完了" });
   });
@@ -507,6 +525,7 @@ describe("proposalAction", () => {
         section: "dismissed",
         treatment: "dismissed",
         workItem: LINKED,
+        saving: false,
       }),
     ).toEqual({ kind: "none" });
   });
@@ -517,8 +536,31 @@ describe("proposalAction", () => {
         section: "dismissed",
         treatment: "accepted",
         workItem: null,
+        saving: false,
       }),
     ).toEqual({ kind: "none" });
+  });
+
+  test("offers nothing while the treatment is being saved", () => {
+    expect(
+      proposalAction({
+        section: "live",
+        treatment: "accepted",
+        workItem: null,
+        saving: true,
+      }),
+    ).toEqual({ kind: "none" });
+  });
+
+  test("offers the link even while the treatment is being saved", () => {
+    expect(
+      proposalAction({
+        section: "live",
+        treatment: "accepted",
+        workItem: LINKED,
+        saving: true,
+      }).kind,
+    ).toBe("link");
   });
 });
 

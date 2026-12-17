@@ -510,7 +510,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
       value: { title: "Show the diff to the review", description: "Body" },
     }),
     getOpenAuditProposalCount: () => 2,
-    setAuditProposalTreatment: () => ({ ok: true }),
+    setAuditProposalTreatment: () => ({ ok: true, workItem: undefined }),
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
   };
@@ -4901,6 +4901,7 @@ describe("GET /api/factory", () => {
           weeklyUsageThresholdPercent: 90,
           reviewBacklogLimit: 3,
           issueLabelPrefix: "afk",
+          auditItemDestination: null,
           agentModel: null,
           agentEffort: null,
           planModel: null,
@@ -5049,6 +5050,30 @@ describe("PATCH /api/factory/settings", () => {
     );
 
     expect(inputs).toEqual([{ issueLabelPrefix: "Not Valid" }]);
+  });
+
+  test("passes the destination of the audit items to the use case as it is", async () => {
+    const inputs: SettingsInput[] = [];
+    const useCases = fakeUseCases({
+      updateFactorySettings: (input) => {
+        inputs.push(input);
+        return { ok: true, value: DEFAULT_FACTORY_SETTINGS };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/factory/settings",
+      patch(
+        JSON.stringify({
+          auditItemDestination: { productId: "p", repository: "acme/api" },
+        }),
+      ),
+    );
+
+    expect(inputs).toEqual([
+      { auditItemDestination: { productId: "p", repository: "acme/api" } },
+    ]);
   });
 
   test("passes the keep-awake field to the use case", async () => {
@@ -8920,7 +8945,7 @@ describe("PATCH /api/audit-proposals/:number", () => {
     const useCases = fakeUseCases({
       setAuditProposalTreatment: (...input) => {
         calls.push(input);
-        return { ok: true };
+        return { ok: true, workItem: undefined };
       },
     });
 
@@ -8930,7 +8955,66 @@ describe("PATCH /api/audit-proposals/:number", () => {
       patch(JSON.stringify({ treatment: "dismissed" })),
     );
 
-    expect(calls).toEqual([[12, "dismissed"]]);
+    expect(calls).toEqual([[12, "dismissed", { source: "ui" }]]);
+  });
+
+  test("passes the entry cli when the body says so", async () => {
+    const calls: SetInput[] = [];
+    const useCases = fakeUseCases({
+      setAuditProposalTreatment: (...input) => {
+        calls.push(input);
+        return { ok: true, workItem: undefined };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      "/api/audit-proposals/12",
+      patch(JSON.stringify({ treatment: "accepted", source: "cli" })),
+    );
+
+    expect(calls).toEqual([[12, "accepted", { source: "cli" }]]);
+  });
+
+  test("returns 200 with the made work item", async () => {
+    const useCases = fakeUseCases({
+      setAuditProposalTreatment: () => ({
+        ok: true,
+        workItem: { id: "item-94", number: 94 },
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/audit-proposals/3",
+      patch(JSON.stringify({ treatment: "accepted" })),
+    );
+
+    expect(result).toEqual({
+      status: 200,
+      body: { workItem: { id: "item-94", number: 94 } },
+    });
+  });
+
+  test("returns 400 with the field errors when the made item breaks a rule", async () => {
+    const useCases = fakeUseCases({
+      setAuditProposalTreatment: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "title", code: "required" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      "/api/audit-proposals/3",
+      patch(JSON.stringify({ treatment: "accepted" })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: { errors: [{ field: "title", code: "required" }] },
+    });
   });
 
   test("returns 404 for a proposal that does not exist", async () => {
@@ -8969,6 +9053,7 @@ describe("PATCH /api/audit-proposals/:number", () => {
     ["no treatment", {}],
     ["a number", { treatment: 1 }],
     ["an extra field", { treatment: "open", title: "x" }],
+    ["the entry mcp", { treatment: "open", source: "mcp" }],
   ])("returns 400 for %s", async (_case, body) => {
     const result = await send(
       fakeUseCases(),
@@ -8984,7 +9069,7 @@ describe("PATCH /api/audit-proposals/:number", () => {
     const useCases = fakeUseCases({
       setAuditProposalTreatment: (...input) => {
         calls.push(input);
-        return { ok: true };
+        return { ok: true, workItem: undefined };
       },
     });
 

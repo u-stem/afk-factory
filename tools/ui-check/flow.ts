@@ -2676,6 +2676,16 @@ export async function seedAndRun(input: {
   // 足すのは、完了した項目なので、ほかの一覧の状態は変えない。
   input.seedAuditHistory();
 
+  // 改善の案の作業項目の行き先を、「ブログ」の blog-web にする。設定の画面(`/settings/github`)の行が、選んだ値で写る。
+  // 見本の案の扱いは、DB に直に書いた値で、作業項目は足さない。対応するにして、結んだ項目がない案(#3)は、そのまま残り、「作業項目を足す」のボタンが写る。
+  // `--serve` の見本では、未決の案を「対応する」にすると、この行き先に作業項目ができる。
+  await patchSettings(url, {
+    auditItemDestination: {
+      productId: product.id,
+      repository: "acme/blog-web",
+    },
+  });
+
   // 見本の流れの活動は、すべて今日の区切りに入る。統計の推移に、折れ線と小さな推移を描くため、過去の PR とレビューを足す(`stats-fixtures.ts`)。
   // 足す項目は、削除の印を付けるので、ほかの一覧の状態は変えない。
   input.seedStatsHistory();

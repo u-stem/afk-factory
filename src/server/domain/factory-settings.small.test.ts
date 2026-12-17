@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,
+  isAuditItemDestination,
+  sameAuditItemDestination,
   validateFactorySettingsChanges,
 } from "@/server/domain/factory-settings";
 
@@ -24,6 +26,7 @@ describe("DEFAULT_FACTORY_SETTINGS", () => {
       weeklyUsageThresholdPercent: 90,
       reviewBacklogLimit: 3,
       issueLabelPrefix: "afk",
+      auditItemDestination: null,
       agentModel: null,
       agentEffort: null,
       planModel: null,
@@ -66,6 +69,11 @@ describe("validateFactorySettingsChanges", () => {
     ["review draft others", { reviewDraft: "others" }],
     ["review draft none", { reviewDraft: "none" }],
     ["issue label prefix", { issueLabelPrefix: "blog-team" }],
+    [
+      "audit item destination",
+      { auditItemDestination: { productId: "p", repository: "acme/api" } },
+    ],
+    ["cleared audit item destination", { auditItemDestination: null }],
   ])("accepts the value (%s)", (_case, input) => {
     expect(
       validateFactorySettingsChanges(input, DEFAULT_FACTORY_SETTINGS),
@@ -247,6 +255,42 @@ describe("validateFactorySettingsChanges", () => {
     });
   });
 
+  test.each<[string, unknown]>([
+    ["a string", "acme/api"],
+    ["an empty object", {}],
+    ["a missing repository", { productId: "p" }],
+    ["a missing product", { repository: "acme/api" }],
+    ["an empty product", { productId: "", repository: "acme/api" }],
+    ["an empty repository", { productId: "p", repository: "" }],
+    ["a number as the product", { productId: 1, repository: "acme/api" }],
+    ["a number as the repository", { productId: "p", repository: 1 }],
+    ["an extra field", { productId: "p", repository: "acme/api", extra: "x" }],
+  ])("rejects the audit item destination (%s)", (_case, destination) => {
+    expect(
+      validateFactorySettingsChanges(
+        { auditItemDestination: destination },
+        DEFAULT_FACTORY_SETTINGS,
+      ),
+    ).toEqual({
+      ok: false,
+      errors: [{ field: "auditItemDestination", code: "invalid_value" }],
+    });
+  });
+
+  test("keeps only the two fields of a valid destination", () => {
+    const result = validateFactorySettingsChanges(
+      { auditItemDestination: { productId: "p", repository: "acme/api" } },
+      DEFAULT_FACTORY_SETTINGS,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        auditItemDestination: { productId: "p", repository: "acme/api" },
+      },
+    });
+  });
+
   test("reports every invalid field", () => {
     expect(
       validateFactorySettingsChanges(
@@ -402,5 +446,49 @@ describe("validateFactorySettingsChanges", () => {
         },
       ),
     ).toEqual({ ok: true, value: { agentModel: "sonnet" } });
+  });
+});
+
+describe("isAuditItemDestination", () => {
+  test("accepts a product and a repository", () => {
+    expect(
+      isAuditItemDestination({ productId: "p", repository: "acme/api" }),
+    ).toBe(true);
+  });
+
+  test("rejects null", () => {
+    expect(isAuditItemDestination(null)).toBe(false);
+  });
+});
+
+describe("sameAuditItemDestination", () => {
+  const A = { productId: "p", repository: "acme/api" };
+
+  test("treats two nulls as the same", () => {
+    expect(sameAuditItemDestination(null, null)).toBe(true);
+  });
+
+  test("treats null and a destination as different", () => {
+    expect(sameAuditItemDestination(null, A)).toBe(false);
+  });
+
+  test("treats a destination and null as different", () => {
+    expect(sameAuditItemDestination(A, null)).toBe(false);
+  });
+
+  test("compares the product and the repository by value", () => {
+    expect(sameAuditItemDestination(A, { ...A })).toBe(true);
+  });
+
+  test("treats another repository as different", () => {
+    expect(
+      sameAuditItemDestination(A, { productId: "p", repository: "acme/web" }),
+    ).toBe(false);
+  });
+
+  test("treats another product as different", () => {
+    expect(
+      sameAuditItemDestination(A, { productId: "q", repository: "acme/api" }),
+    ).toBe(false);
   });
 });

@@ -90,6 +90,7 @@ export function AuditProposalRow({
     section,
     treatment: treatment.value,
     workItem: proposal.workItem,
+    saving: treatment.saving,
   });
   return (
     <li className="border-t border-border/60 py-3 first:border-t-0">
