@@ -81,19 +81,25 @@ export function showsFactoryChoice(item: {
 /**
  * 保存した項目の、「ファクトリーに任せる」の状態を答える。
  *
- * 欄を出す項目(`showsFactoryChoice`)のうち、人が選んでいないものが、入っている。
+ * 欄を出す項目(`showsFactoryChoice`)のうち、ファクトリーが選んだ項目と、誰も選んでいない項目が、入っている。
+ * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)は、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
  * 欄を出さない項目は、いつも false である。
  *
- * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンを選んだもの。
+ * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンと、それを選んだもの。
  */
 export function factoryChoosesPattern(item: {
   readonly source: WorkItemSource;
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   readonly canceledMidRun: boolean;
+  readonly pattern: FlowPattern | null;
   readonly patternChosenBy: "human" | "factory" | null;
 }): boolean {
-  return showsFactoryChoice(item) && item.patternChosenBy !== "human";
+  return (
+    showsFactoryChoice(item) &&
+    (item.patternChosenBy === "factory" ||
+      (item.patternChosenBy === null && item.pattern === null))
+  );
 }
 
 /**

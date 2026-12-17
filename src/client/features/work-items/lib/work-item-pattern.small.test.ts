@@ -121,6 +121,7 @@ describe("factoryChoosesPattern", () => {
     kind: "feature",
     status: "todo",
     canceledMidRun: false,
+    pattern: null,
     patternChosenBy: null,
   } as const;
 
@@ -130,12 +131,28 @@ describe("factoryChoosesPattern", () => {
 
   test("is true for an item that the factory chose for", () => {
     expect(
+      factoryChoosesPattern({
+        ...ISSUE,
+        pattern: "requirements_first",
+        patternChosenBy: "factory",
+      }),
+    ).toBe(true);
+  });
+
+  test("is true for an item that the factory chose the default for", () => {
+    expect(
       factoryChoosesPattern({ ...ISSUE, patternChosenBy: "factory" }),
     ).toBe(true);
   });
 
   test("is false for an item that a human chose for", () => {
     expect(factoryChoosesPattern({ ...ISSUE, patternChosenBy: "human" })).toBe(
+      false,
+    );
+  });
+
+  test("is false for a pattern that was set before the chooser was recorded", () => {
+    expect(factoryChoosesPattern({ ...ISSUE, pattern: "design_first" })).toBe(
       false,
     );
   });
