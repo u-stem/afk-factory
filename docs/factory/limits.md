@@ -1244,7 +1244,6 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 
 - レビューの結果は、終わってから3日以内のものだけ投稿する
   - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
-  - レビューの側の名前は、`review-post.ts` の `REVIEW_POST_WINDOW_MS` である
   - 返信の投稿と、同じ値である（下の「返信の投稿の上限」）
   - 過ぎたものは、書かずに、期間を過ぎたことを記録する
 - 確かに断られた投稿は、3回まで試す（最初の1回を含む）
@@ -1254,9 +1253,9 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 書き込みの途中の記録は、15分を過ぎたら、結果が分からないものにする
   - 値の SSOT は、`post-attempt.ts` の `STALE_POSTING_MS` である
 - 1つのレビューに書く行のコメントは、20件までにする
-  - 値の SSOT は、同じファイルの `MAX_REVIEW_INLINE_COMMENTS` である
+  - 値の SSOT は、`src/server/domain/review-post.ts` の `MAX_REVIEW_INLINE_COMMENTS` である
 - レビューの本文は、60000字までにする
-  - 値の SSOT は、同じファイルの `REVIEW_BODY_MAX_LENGTH` である
+  - 値の SSOT は、`src/server/domain/review-post.ts` の `REVIEW_BODY_MAX_LENGTH` である
   - 超えるときは、本文に書く指摘を、後ろから省く
 - 1回の回に書くレビューは、10件までにする
   - コミットステータスも、この数に入れる
@@ -1267,7 +1266,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - 数は、返信の投稿とは、別に数える
     - 同じ回に、返信の投稿と、レビューの投稿が、それぞれ10件まで書ける
 - 書いた下書きは、30日まで、読み戻す
-  - 値の SSOT は、同じファイルの `REVIEW_DRAFT_WATCH_MS` である
+  - 値の SSOT は、`src/server/domain/review-post.ts` の `REVIEW_DRAFT_WATCH_MS` である
   - 1つの下書きは、15分以上空けて読む
   - 間隔は、`post-pull-request-reviews.ts` の `DRAFT_CHECK_INTERVAL_MS` である
 - 結果が分からない投稿は、3日を過ぎたら、もう確かめない
@@ -1403,11 +1402,11 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 渡せるのはレビューが終わってから3日の間だけである
   - 過ぎたものは、`window_expired` を記録して、渡さない
   - 値はレビューの投稿と同じである
-    - 値の SSOT は `src/server/domain/review-post.ts` の `REVIEW_POST_WINDOW_MS` である
+    - 値の SSOT は `src/server/domain/post-attempt.ts` の `POST_WINDOW_MS` である
   - 元の項目の実行中や、ラベルが読めない間は、この3日まで待つ
 - 修正の後の再レビューを始められるのは、修正の実行が終わってから3日の間だけである
   - 過ぎたものは `window_expired` を記録して、始めない
-  - 値は上と同じ `REVIEW_POST_WINDOW_MS` である
+  - 値は上と同じ `POST_WINDOW_MS` である
 - 値の SSOT は次の定数である
   - `src/server/domain/pull-request-review.ts` の `FINDING_FIX_LIMIT`
 - 設定にはしない
