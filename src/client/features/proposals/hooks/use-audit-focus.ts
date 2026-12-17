@@ -30,7 +30,7 @@ function elementOf(root: HTMLElement, target: FocusTarget) {
  * 行は、見送ると畳んだ区画へ、項目を作ると作業項目にした案の区画へ、選び直すと一覧へ移る。
  * 行の中のボタンや選択欄が消えると、フォーカスが行き場を失う。
  *
- * 行の中でフォーカスを受けた最後の行の番号を覚えておく(`focusin`)。
+ * 行の中でフォーカスを受けたか、押された最後の行の番号を覚えておく(`focusin` と `pointerdown`)。
  * 読み直しで、その行が別の区画へ移り、フォーカスが行き場を失っていれば、移す先を決めて(`focusCandidatesAfterReload`)移す。
  * 画面にある最初の候補へ移し、どれもなければ、本文の見出しへ移す。
  * 別の入口で移った案でも、その行にフォーカスがあったなら、同じに移す。
@@ -44,21 +44,27 @@ export function useAuditFocusAfterMove(
   root: RefObject<HTMLElement | null>,
 ): void {
   const previous = useRef(proposals);
-  // 行の中で、最後にフォーカスを受けた行の案の番号。
+  // 行の中で、最後にフォーカスを受けたか、押された行の案の番号。
   const focusedRow = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     const container = root.current;
     if (container === null) return;
-    const remember = (event: FocusEvent) => {
+    const remember = (event: Event) => {
       const { target } = event;
       if (!(target instanceof Element)) return;
       const row = target.closest(`[${ROW_ATTRIBUTE}]`);
       const number = rowNumberOf(row?.getAttribute(ROW_ATTRIBUTE));
       if (number !== undefined) focusedRow.current = number;
     };
+    // 押したことも、覚える。選択欄をマウスで開くと、フォーカスは行の外に描く選択肢の一覧へ直に移り、
+    // 行の中の `focusin` が一度も起きないまま、選んだ後に行が消えるため(Chrome で確かめた)。
     container.addEventListener("focusin", remember);
-    return () => container.removeEventListener("focusin", remember);
+    container.addEventListener("pointerdown", remember);
+    return () => {
+      container.removeEventListener("focusin", remember);
+      container.removeEventListener("pointerdown", remember);
+    };
   }, [root]);
 
   useEffect(() => {
