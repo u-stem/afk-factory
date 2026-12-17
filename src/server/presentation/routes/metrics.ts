@@ -15,6 +15,7 @@ import {
  * 期間の数字と、繰り返している失敗のルート。読むだけである。
  *
  * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function metricsRoutes(useCases: ApiUseCases) {
   return new Hono()

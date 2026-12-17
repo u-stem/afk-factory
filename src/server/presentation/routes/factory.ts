@@ -15,6 +15,7 @@ import { toSettingChangesResponse } from "@/server/presentation/setting-changes-
  * ファクトリーの状態と設定と、設定の履歴のルート。
  *
  * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function factoryRoutes(useCases: ApiUseCases) {
   return new Hono()

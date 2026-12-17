@@ -21,6 +21,7 @@ import {
  * 作業項目の状態を変える操作のルート。やり直す、PR を閉じる、完了にする、続ける、一時停止、保留、中止など。
  *
  * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function workItemActionRoutes(useCases: ApiUseCases) {
   return new Hono()

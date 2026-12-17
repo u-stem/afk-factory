@@ -19,6 +19,7 @@ import { metricsQuery } from "@/server/presentation/schemas/metrics";
  * 監査の改善の案のルート。読む操作と、扱いを選ぶ操作がある。
  *
  * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function auditProposalRoutes(useCases: ApiUseCases) {
   return new Hono()

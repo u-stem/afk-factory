@@ -77,6 +77,7 @@ const CREATE_INVALID_TYPE: InvalidType = {
  * プロダクトと、そのリポジトリと拡張リポジトリのルート。GitHub のリポジトリの候補も含む。
  *
  * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function productRoutes(useCases: ApiUseCases) {
   return new Hono()

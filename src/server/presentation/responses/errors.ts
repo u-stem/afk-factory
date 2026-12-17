@@ -15,13 +15,25 @@ export type ApiFieldError = FieldError | InvalidType;
 
 export const NOT_FOUND = { error: "Not Found" } as const;
 
-// 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
-// `reason` は、ユースケースが返した理由の名前である。MCP の入口の失敗(`reason`)と同じ名前を返し、CLI が文を選ぶのに使う。
-// 理由の名前は `CONFLICT_REASONS` に決めてある。型は、名前の和集合に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
+/**
+ * 409 の本文を作る。
+ *
+ * 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
+ * 理由の名前は `CONFLICT_REASONS` に決めてある。型は、名前の和集合に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
+ *
+ * @param reason ユースケースが返した理由の名前。MCP の入口の失敗(`reason`)と同じ名前を返し、CLI が文を選ぶのに使う。
+ * @returns 本文。`reason` を含む。
+ */
 export function conflict(reason: ConflictReason) {
   return { error: "Conflict", reason } as const;
 }
 
+/**
+ * zod が見つけた形の違いを、400 の本文の誤りにする。
+ *
+ * @param error zod の検証の失敗。
+ * @returns 違った項目ごとの `invalid_type`。`field` は、パスを `.` でつないだ名前。
+ */
 export function toInvalidTypes(error: z.ZodError): InvalidType[] {
   return error.issues.map((issue) => ({
     field: issue.path.join("."),

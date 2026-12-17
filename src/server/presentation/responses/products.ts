@@ -11,6 +11,12 @@ export function toProductSummaryResponse(product: ProductListItem) {
   };
 }
 
+/**
+ * 覚えたリポジトリの候補の一覧を、応答の形にする。
+ *
+ * @param list 覚えた一覧。
+ * @returns 候補と、読んだ時刻(`fetchedAt`、ISO の文字列)。
+ */
 export function toCandidateListResponse(list: CachedCandidates) {
   return {
     items: list.candidates.map((candidate) => ({
@@ -22,6 +28,12 @@ export function toCandidateListResponse(list: CachedCandidates) {
   };
 }
 
+/**
+ * プロダクトの詳細を、応答の形にする。
+ *
+ * @param product プロダクトの詳細。
+ * @returns リポジトリ、拡張リポジトリ、Issue のラベル、作業項目の数を含む応答の形。
+ */
 export function toProductResponse(product: ProductDetail) {
   return {
     id: product.id,

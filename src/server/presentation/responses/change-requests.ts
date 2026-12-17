@@ -6,9 +6,16 @@ import {
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import { MAX_POST_ATTEMPTS } from "@/server/domain/post-attempt";
 
-// GitHub への返信の投稿の記録1件。画面と CLI が、返信の下の1行にする。MCP の入口には、出さない。
-// `retry` は、確かに断られた投稿を、これから試し直すか。回数の上限に達していれば、偽。
-// `thread` は、返信したスレッドを解決した結果。解決を試していなければ null。`retry` の決め方は同じである。
+/**
+ * GitHub への返信の投稿の記録1件を、応答の形にする。
+ *
+ * 画面と CLI が、返信の下の1行にする。MCP の入口には、出さない。
+ * `retry` は、確かに断られた投稿を、これから試し直すか。回数の上限に達していれば、偽。
+ *
+ * @param post 投稿の記録。なければ undefined。
+ * @param resolve 返信したスレッドを解決した結果。解決を試していなければ undefined。
+ * @returns 応答の形。`post` がなければ null。`thread` は、`resolve` がなければ null で、`retry` の決め方は同じである。
+ */
 export function toPostResponse(
   post: ReplyPost | undefined,
   resolve?: ThreadResolve,
@@ -31,8 +38,17 @@ export function toPostResponse(
       };
 }
 
-// 修正依頼の中身1件。画面と CLI が、種別と文と、修正の実行の答えと、その答えの GitHub への投稿の状態を出す。
-// 答えは、エージェントの出力なので、画面と CLI は平文で出す。MCP の入口には、出さない。
+/**
+ * 修正依頼の中身1件を、応答の形にする。
+ *
+ * 画面と CLI が、種別と文と、修正の実行の答えと、その答えの GitHub への投稿の状態を出す。
+ * 答えは、エージェントの出力なので、画面と CLI は平文で出す。MCP の入口には、出さない。
+ *
+ * @param entry 修正依頼の中身。
+ * @param post 答えの GitHub への投稿の記録。依頼を始めていなければ undefined。
+ * @param resolve 答えたスレッドを解決した結果。解決を試していなければ undefined。
+ * @returns 応答の形。
+ */
 export function toEntryResponse(
   entry: ChangeRequestEntry,
   post: ReplyPost | undefined,

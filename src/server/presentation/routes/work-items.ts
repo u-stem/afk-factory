@@ -35,6 +35,7 @@ import {
  *
  * @param useCases 各ルートが呼ぶユースケース。
  * @param liftIdleTimeout 登録の前の確かめが、検査と本文の検証を通った後に呼ぶ。`createApi` の同名の選択である。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
  */
 export function workItemRoutes(
   useCases: ApiUseCases,
