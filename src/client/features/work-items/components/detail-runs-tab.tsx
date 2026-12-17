@@ -1,0 +1,190 @@
+import { AnimatePresence } from "motion/react";
+
+import { HeightReveal } from "@/client/components/height-reveal";
+import type {
+  Run,
+  WorkItemDetail,
+} from "@/client/features/work-items/api/work-items-api";
+import { CiFilesSection } from "@/client/features/work-items/components/ci-files-section";
+import { ConflictNotice } from "@/client/features/work-items/components/conflict-notice";
+import { GateReviewSection } from "@/client/features/work-items/components/gate-review-section";
+import { InputRequestCard } from "@/client/features/work-items/components/input-request-card";
+import { IntakeNotice } from "@/client/features/work-items/components/intake-notice";
+import { IssueChangeNotice } from "@/client/features/work-items/components/issue-change-notice";
+import { RunAttempts } from "@/client/features/work-items/components/run-attempts";
+import { StallNotice } from "@/client/features/work-items/components/stall-notice";
+import { useAcknowledgeIssueChangesAction } from "@/client/features/work-items/hooks/use-item-action";
+import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
+import {
+  type BandFacts,
+  bandOf,
+} from "@/client/features/work-items/lib/detail-band";
+import { shownInputRequest } from "@/client/features/work-items/lib/input-request";
+import { issueChangeTakeInOf } from "@/client/features/work-items/lib/issue-change";
+import type { CurrentPullRequest } from "@/client/features/work-items/lib/run-summary";
+import { settingsTarget } from "@/client/features/work-items/lib/settings-link";
+import {
+  configIssueText,
+  omittedConfigIssuesText,
+} from "@/client/lib/config-issue-text";
+import { extensionIssueText } from "@/client/lib/extension-issue-text";
+import type { Gate } from "@/shared/gate-review";
+import {
+  PULL_REQUEST_CONFLICT_ASK_LABEL,
+  pullRequestConflictNotice,
+} from "@/shared/pull-request-conflict-text";
+import { commentIntakeNotice } from "@/shared/request-entry-text";
+
+// 元の Issue の変化の知らせ。確認済みにする操作は、この部品が持つ。見せている変化の時刻を、操作に添える。
+function IssueChangeSection({
+  item,
+  issue,
+}: {
+  item: WorkItemDetail;
+  issue: NonNullable<WorkItemDetail["issue"]>;
+}) {
+  const acknowledge = useAcknowledgeIssueChangesAction(
+    item.id,
+    issue.changes?.latestAt ?? null,
+  );
+  return (
+    <IssueChangeNotice
+      changes={issue.changes}
+      takeIn={issueChangeTakeInOf(item)}
+      issueUrl={issue.url}
+      ack={acknowledge}
+    />
+  );
+}
+
+// 状況のタブの本文。進まない理由の帯と、止まった項目への知らせ、文書の確認、実行の回を、上から並べる。
+export function DetailRunsTab({
+  item,
+  runs,
+  facts,
+  gate,
+  pullRequest,
+  ciFiles,
+  fixLimit,
+  now,
+  toggled,
+  onToggle,
+  onRedo,
+  onRedoFromRequirements,
+}: {
+  item: WorkItemDetail;
+  runs: readonly Run[];
+  /** 知らせの帯の文を決める事実(`bandFactsOf`)。 */
+  facts: BandFacts;
+  /** 要件か設計の確認を待っている実行。あれば、その回の文書の閉じた行は出さない。 */
+  gate: Gate<Run> | undefined;
+  pullRequest: CurrentPullRequest | undefined;
+  /** 「ワークフローの変更」の節に出すもの。出さないときは null。 */
+  ciFiles: CiFilesData | null;
+  fixLimit: number | undefined;
+  now: number;
+  /** 人が開閉した回。 */
+  toggled: ReadonlyMap<string, boolean>;
+  onToggle: (runId: string, open: boolean) => void;
+  /** 「要件をやり直す」「設計をやり直す」を押したときに、ダイアログを開く。 */
+  onRedo: () => void;
+  /** 「要件からやり直す」を押したときに、ダイアログを開く。要件からやり直せないときは undefined。 */
+  onRedoFromRequirements: (() => void) | undefined;
+}) {
+  const { text: stallText, label: stallLabel } = bandOf(item, facts, now);
+  // 設定のファイルか拡張リポジトリが壊れているときだけ、知らせの帯の文の下に、誤りの場所を並べる。並べきれない分は、数を最後の行に出す。
+  // 同時に壊れて持つことはない。着手の確かめが、設定のファイルを先に確かめるため。
+  const configIssueItems = [
+    ...(item.configIssues?.items ?? []).map(configIssueText),
+    ...(item.extensionIssues?.items ?? []).map(extensionIssueText),
+  ];
+  const omittedIssuesText = omittedConfigIssuesText(
+    (item.configIssues?.omitted ?? 0) + (item.extensionIssues?.omitted ?? 0),
+  );
+  // 設定の画面で解く印(`settingsTarget`)のときだけ、知らせの帯から、そのプロダクトの設定の画面の、リポジトリの行へ移れるようにする。設定のファイルがないことと、使えない理由は、そこで見るため。
+  const target = settingsTarget(item);
+  return (
+    <>
+      {/* 項目が進まない理由。説明のタブは項目の中身を持つので、進み具合と同じ状況のタブにだけ出す。 */}
+      <StallNotice
+        status={item.status}
+        text={stallText}
+        label={stallLabel}
+        items={configIssueItems}
+        omittedText={omittedIssuesText}
+        target={target}
+      />
+      {/* 入力待ちのカード。止まった項目の、エージェントの最後の文と、確かめたことを見せ、補足を受けて「続ける」。 */}
+      <InputRequestCard
+        itemId={item.id}
+        status={item.status}
+        stop={item.inputRequest}
+        fromIssue={item.issue !== null}
+      />
+      {/* 足した後に、元の Issue の本文が編集されたか、コメントが付いたときの知らせ。変わった中身は出さず、GitHub へのリンクと「確認済みにする」を置く。 */}
+      {item.issue !== null && (
+        <IssueChangeSection item={item} issue={item.issue} />
+      )}
+      {/* GitHub のコメントの受け取りの知らせ。止めた訳と戻し方、または回数の上限で待つ訳と再開の時刻を出す。 */}
+      <IntakeNotice
+        notice={commentIntakeNotice(
+          item.commentIntake,
+          item.commentIntakeResumesAt,
+          new Date(now),
+        )}
+      />
+      {/* PR が既定のブランチと衝突しているときの知らせ。マージできないことと、頼み方を出し、頼める項目には「衝突の解消を頼む」を置く。帯には出さない。 */}
+      <ConflictNotice
+        itemId={item.id}
+        notice={pullRequestConflictNotice(
+          { ...item, run: facts.run },
+          `「${PULL_REQUEST_CONFLICT_ASK_LABEL}」を押す`,
+        )}
+      />
+      {/* CI のファイルの変更で止めた実行の、触れたファイルと「承認して進める」。承認した後の読み直しで、高さごと消える。 */}
+      {/* 止めたコミットが替わったときと、読めなかった表示との間では、節を残し、中身をその場で置き換える(key を替えない)。 */}
+      <AnimatePresence initial={false}>
+        {ciFiles !== null && (
+          <HeightReveal key="ci-files">
+            <CiFilesSection itemId={item.id} data={ciFiles} />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+      {/* 要件か設計の門で止めた実行の文書と「この要件で進める」「この設計で進める」。承認した後の読み直しで、高さごと消える。 */}
+      <AnimatePresence initial={false}>
+        {gate !== undefined && (
+          <HeightReveal key="gate-review">
+            <GateReviewSection
+              itemId={item.id}
+              gate={gate}
+              onRedo={onRedo}
+              onRedoFromRequirements={onRedoFromRequirements}
+            />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+      <RunAttempts
+        itemId={item.id}
+        runs={runs}
+        queued={item.changeRequest}
+        toggled={toggled}
+        onToggle={onToggle}
+        fixLimit={fixLimit}
+        itemStatus={item.status}
+        rereviewPending={item.rereviewPending}
+        itemKind={item.kind}
+        currentPrUrl={pullRequest?.url ?? null}
+        originNumber={item.originItem?.number ?? null}
+        shownStopId={
+          shownInputRequest(item.status, item.inputRequest)?.id ?? null
+        }
+        gate={
+          gate === undefined
+            ? null
+            : { runId: gate.run.id, document: gate.document }
+        }
+        now={now}
+      />
+    </>
+  );
+}

@@ -1,0 +1,91 @@
+import { m } from "motion/react";
+import type { ReactNode } from "react";
+
+import { Phrases } from "@/client/components/phrases";
+import { HEIGHT_REVEAL } from "@/client/lib/motion";
+import { cn } from "@/client/lib/utils";
+
+// 属性の1行(`dt` と `dd` の組)を囲む `div` の形。列は `dl` の列をそのまま使う(subgrid)。ラベルの列の幅が、どの行でもそろうため。
+const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
+
+// 属性の1行の、ラベルと値。
+// ラベルと値は、どちらも同じ最小の高さで中央に置く。値が折り返したとき、ラベルは 1 行目にそろう。
+// ラベルは、広い幅で折り返すことがある(`DetailProperties`)。1行目の中央を値の中央(上の余白の4px + 最小の高さの残り28pxの半分)にそろえるため、
+// 行の高さを 18px に決め、上に 5px の余白を取る。1行でも2行でも、1行目の位置が変わらない。
+// `stacked` の値は、行を上から積む。1行目は、子が自分で最小の高さを持ち、ラベルと中央をそろえる。
+// 行どうしの間隔は、`dl` の gap ではなく、ラベルと値の上の余白(pt-1)で取る。
+// 高さごと出し入れする行(`RevealedProperty`)で、間隔も高さと一緒に動かすため。gap は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶ。
+function PropertyTerms({
+  label,
+  stacked,
+  children,
+}: {
+  label: string;
+  stacked: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <dt className="min-h-8 pt-1 text-muted-foreground">
+        <span className="mt-1.25 block leading-4.5 whitespace-nowrap @3xl:whitespace-normal">
+          <Phrases text={label} />
+        </span>
+      </dt>
+      <dd
+        className={
+          stacked
+            ? "flex min-h-8 min-w-0 flex-col pt-1"
+            : "flex min-h-8 items-center pt-1"
+        }
+      >
+        {children}
+      </dd>
+    </>
+  );
+}
+
+export function Property({
+  label,
+  stacked = false,
+  children,
+}: {
+  label: string;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={PROPERTY_ROW}>
+      <PropertyTerms label={label} stacked={stacked}>
+        {children}
+      </PropertyTerms>
+    </div>
+  );
+}
+
+// 高さごと出し入れする属性の1行。`AnimatePresence initial={false}` の中に置く。
+// 読み直しで PR ができたときや、やり直したときに、下の属性を飛ばさずに動かすため。
+// 開いたときと読み直したときは、元からある行を動かさない。
+// はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
+export function RevealedProperty({
+  label,
+  stacked = false,
+  children,
+}: {
+  label: string;
+  stacked?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <m.div
+      className={cn(PROPERTY_ROW, "overflow-clip [overflow-clip-margin:4px]")}
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={HEIGHT_REVEAL}
+    >
+      <PropertyTerms label={label} stacked={stacked}>
+        {children}
+      </PropertyTerms>
+    </m.div>
+  );
+}
