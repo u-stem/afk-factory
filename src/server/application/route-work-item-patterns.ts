@@ -196,8 +196,8 @@ function nextCandidate(
     )?.id;
 }
 
-// 1つの項目の判断で投げられた例外は、記録して、次の項目へ進む。
-// 印を書いた後に投げられたなら、項目は既定のパターンで着手するので、終わった扱いにする。
+// 印を書く前に投げられた例外(項目の読み出しなど)は、ここで記録して、次の項目へ進む。
+// 印を書いた後の例外は、`routeOne` が受ける。
 async function routeOneSafely(
   deps: Deps,
   id: string,
@@ -207,7 +207,7 @@ async function routeOneSafely(
     return await routeOne(deps, id, signal);
   } catch (error) {
     deps.logError("Failed to judge the pattern of a work item", error);
-    return "settled";
+    return "skipped";
   }
 }
 
@@ -258,31 +258,42 @@ async function routeOne(
       return marked;
     },
   };
-  const { result, trace } = await judgeWithoutTools(deps, spec, signal);
-  deps.log(diagnosis(LABEL, trace, deps.clock.now().getTime() - startedAt));
-  // 印を書いた後に、利用の上限に当たったか、止める合図が出て、答えを得られなかったときは、印を消す。
-  // 項目の失敗ではなく、判断を終えられなかっただけなので、既定のパターンで着手させず、次の回に判断し直す。
-  // 止める合図が出ても、答えを読めていれば、選びを書く。
-  if (
-    marked &&
-    (result.kind === "usage_limited" ||
-      (signal.aborted && result.kind !== "judged"))
-  ) {
-    deps.workItems.clearPatternJudged(id, item.updatedAt);
-    return "unavailable";
+  // 例外は、印を書いたかが分かる、ここで受ける。印を書いた後に、止める合図が出ていれば、答えがないので、印を消す。
+  try {
+    const { result, trace } = await judgeWithoutTools(deps, spec, signal);
+    deps.log(diagnosis(LABEL, trace, deps.clock.now().getTime() - startedAt));
+    // 印を書いた後に、利用の上限に当たったか、止める合図が出て、答えを得られなかったときは、印を消す。
+    // 項目の失敗ではなく、判断を終えられなかっただけなので、既定のパターンで着手させず、次の回に判断し直す。
+    // 止める合図が出ても、答えを読めていれば、選びを書く。
+    if (
+      marked &&
+      (result.kind === "usage_limited" ||
+        (signal.aborted && result.kind !== "judged"))
+    ) {
+      deps.workItems.clearPatternJudged(id, item.updatedAt);
+      return "unavailable";
+    }
+    if (result.kind === "not_logged_in" || result.kind === "usage_limited") {
+      return "unavailable";
+    }
+    if (!marked) return "skipped";
+    if (result.kind === "judged") {
+      // 判断の間に、文が変わったか、人が選んだときは、保存先が断る。答えは捨てる。
+      deps.workItems.chooseRoutedPattern(id, item.updatedAt, {
+        pattern: routeOf(result.answer.findings),
+        reason: result.answer.reason,
+      });
+    }
+    return "settled";
+  } catch (error) {
+    deps.logError("Failed to judge the pattern of a work item", error);
+    if (!marked) return "skipped";
+    if (signal.aborted) {
+      deps.workItems.clearPatternJudged(id, item.updatedAt);
+      return "unavailable";
+    }
+    return "settled";
   }
-  if (result.kind === "not_logged_in" || result.kind === "usage_limited") {
-    return "unavailable";
-  }
-  if (!marked) return "skipped";
-  if (result.kind === "judged") {
-    // 判断の間に、文が変わったか、人が選んだときは、保存先が断る。答えは捨てる。
-    deps.workItems.chooseRoutedPattern(id, item.updatedAt, {
-      pattern: routeOf(result.answer.findings),
-      reason: result.answer.reason,
-    });
-  }
-  return "settled";
 }
 
 // エージェントが読む文。タイトルと説明だけを渡す。
@@ -291,15 +302,19 @@ function subjectOf(item: PatternRoutingSubject): PatternRoutingSubject {
 }
 
 // 実装から始めて、何もコミットせずに失敗した実行が、今の文のものかを答える。
-// 修正の実行は数えない(PR を作る側の最新の実行だけを見る)。文を直していれば(更新日時が実行の開始より後)、証拠にしない。
+// 修正の実行は数えない(PR を作る側の最新の実行だけを見る)。
+// 文を直していれば(文を直した時刻が実行の開始より後)、証拠にしない。種別やリポジトリだけを直しても、証拠は残る。
+// 更新日時では決めない。更新日時は、文を直さない更新でも進むため。
 function failedWithoutCommits(deps: Deps, item: WorkItem): boolean {
   const latest = latestImplementationRun(deps.runs.listByWorkItem(item.id));
+  if (latest === undefined) return false;
+  const textChangedAt = item.textUpdatedAt ?? null;
   return (
-    latest !== undefined &&
     latest.result === "failed" &&
     latest.failureKind === "no_commits" &&
     latest.phase === "implementing" &&
     patternOfRun(latest, item.kind) === "implementation" &&
-    item.updatedAt.getTime() <= latest.startedAt.getTime()
+    (textChangedAt === null ||
+      textChangedAt.getTime() <= latest.startedAt.getTime())
   );
 }

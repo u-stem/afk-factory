@@ -163,7 +163,11 @@ function setUp(
     countOpenPullRequests: () => 0,
     listDefects: () => [],
   };
+  const notified: string[] = [];
   const updateWorkItem = createUpdateWorkItem({
+    onJudgementWaiting: () => {
+      notified.push("waiting");
+    },
     repository,
     runs: {
       listByWorkItem: () => [
@@ -191,6 +195,7 @@ function setUp(
   return {
     updateWorkItem,
     updates,
+    notified,
     readings: () => readings,
   };
 }
@@ -342,6 +347,7 @@ describe("createUpdateWorkItem", () => {
           patternReason: null,
           patternJudgedAt: null,
           updatedAt: NOW,
+          textUpdatedAt: NOW,
         },
       },
     ]);
@@ -1096,5 +1102,76 @@ describe("createUpdateWorkItem and the mark of the pattern judgement", () => {
       pattern: null,
       patternChosenBy: null,
     });
+  });
+});
+
+describe("createUpdateWorkItem and the time that the text changed", () => {
+  function written(
+    input: Parameters<ReturnType<typeof setUp>["updateWorkItem"]>[1],
+    entry?: "human" | "mcp",
+  ) {
+    const { updateWorkItem, updates } = setUp();
+    updateWorkItem("item-a", input, entry);
+    return updates[0]?.values;
+  }
+
+  test.each([
+    ["title", { title: "Other" }],
+    ["description", { description: "Other" }],
+  ] as const)("writes the time when the %s changed", (_field, input) => {
+    expect(written(input)?.textUpdatedAt).toEqual(NOW);
+  });
+
+  test("writes the time when the MCP entry changed the text", () => {
+    expect(written({ title: "Other" }, "mcp")?.textUpdatedAt).toEqual(NOW);
+  });
+
+  test("leaves the time as it was when only the kind changed", () => {
+    expect(written({ kind: "bug" })?.textUpdatedAt).toBeUndefined();
+  });
+
+  test("leaves the time as it was when the same text is sent with another change", () => {
+    expect(
+      written({ title: ITEM.title, kind: "bug" })?.textUpdatedAt,
+    ).toBeUndefined();
+  });
+});
+
+describe("createUpdateWorkItem and the notice of the pattern judgement", () => {
+  const ISSUE: WorkItem = { ...ITEM, source: "github_issue" };
+  const MARKED: WorkItem = { ...ISSUE, patternJudgedAt: CREATED_AT };
+
+  function notifiedBy(
+    stored: WorkItem,
+    input: Parameters<ReturnType<typeof setUp>["updateWorkItem"]>[1],
+    entry?: "human" | "mcp",
+  ) {
+    const { updateWorkItem, notified } = setUp(stored);
+    updateWorkItem("item-a", input, entry);
+    return notified;
+  }
+
+  test("tells when a human changed the text of an Issue item", () => {
+    expect(notifiedBy(ISSUE, { title: "Other" })).toEqual(["waiting"]);
+  });
+
+  test("tells when a human changed the text of an item that was judged", () => {
+    expect(notifiedBy(MARKED, { description: "Other" })).toEqual(["waiting"]);
+  });
+
+  test("does not tell when the MCP entry changed the text", () => {
+    expect(notifiedBy(ISSUE, { title: "Other" }, "mcp")).toEqual([]);
+  });
+
+  test("does not tell when only the kind of a judged item changed", () => {
+    expect(notifiedBy(MARKED, { kind: "bug" })).toEqual([]);
+  });
+
+  test("does not tell for an item from an entry that is not judged", () => {
+    expect(notifiedBy(ITEM, { title: "Other" })).toEqual([]);
+  });
+
+  test("does not tell when nothing changed", () => {
+    expect(notifiedBy(ISSUE, { title: ITEM.title })).toEqual([]);
   });
 });

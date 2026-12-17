@@ -1428,6 +1428,8 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     inputRequests: inputRequestRepository,
     clock: systemClock,
+    // 人が Issue の項目の文を直したら、次の間隔を待たずに、パターンを判断し直す。
+    onJudgementWaiting: routePatternsSoon,
   }),
   deleteWorkItem: createDeleteWorkItem({ repository, clock: systemClock }),
   restoreWorkItem: createRestoreWorkItem({ repository }),

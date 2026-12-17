@@ -134,6 +134,10 @@ type Setup = {
   readonly autoRunOffAfter?: number;
   /** エージェントが動いている間に、止める合図を出す。 */
   readonly abortDuring?: true;
+  /** 項目を読むと投げる。 */
+  readonly readThrows?: true;
+  /** この回数目のログインの読み出しで投げる(1から数える)。 */
+  readonly loginThrowsAt?: number;
 };
 
 // 保存先の項目を、着手の候補として足す。プロダクト `web` のリポジトリは1つなので、リポジトリが決まる。
@@ -181,6 +185,13 @@ function world(options: Setup = {}) {
     ...repository,
     ...(options.markRefused === true ? { markPatternJudged: () => false } : {}),
     ...(options.vanished === true ? { findById: () => undefined } : {}),
+    ...(options.readThrows === true
+      ? {
+          findById: () => {
+            throw new Error("the read broke");
+          },
+        }
+      : {}),
     ...(options.chooseRefused === true
       ? { chooseRoutedPattern: () => false }
       : {}),
@@ -190,6 +201,9 @@ function world(options: Setup = {}) {
       status: {
         login: async () => {
           calls.logins += 1;
+          if (calls.logins === options.loginThrowsAt) {
+            throw new Error("the login read broke");
+          }
           if (calls.logins === options.limitAtLogin) rateLimit = REJECTED;
           if (options.logins !== undefined) {
             return options.logins[
@@ -220,8 +234,8 @@ function world(options: Setup = {}) {
         run: async (request) => {
           const index = calls.requests.length;
           calls.requests.push(request);
-          if (options.throws === true) throw new Error("the runner broke");
           if (options.abortDuring === true) controller.abort();
+          if (options.throws === true) throw new Error("the runner broke");
           await options.during?.(request, index);
           return options.outcomes?.[index] ?? completed(OPEN);
         },
@@ -866,6 +880,41 @@ describe("a judgement that stops before an answer, so that it is not given up", 
     expect(calls.settled).toBe(0);
   });
 
+  test("clears the mark when the runner threw after the signal came out", async () => {
+    const { repository, round } = world({ abortDuring: true, throws: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
+  });
+
+  test("does not ask the start round to hurry when the runner threw after the signal came out", async () => {
+    const { repository, round, calls } = world({
+      abortDuring: true,
+      throws: true,
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.settled).toBe(0);
+  });
+
+  test("logs the error that the runner threw after the signal came out", async () => {
+    const { repository, round, calls } = world({
+      abortDuring: true,
+      throws: true,
+    });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.errors).toEqual([
+      "Failed to judge the pattern of a work item",
+    ]);
+  });
+
   test("keeps the mark of a failure when the signal is not out", async () => {
     const { repository, round } = world({ outcomes: [failed("error")] });
     addItem(repository, "item-a");
@@ -899,6 +948,26 @@ describe("a round that the situation changes", () => {
     await round();
 
     expect(calls.requests.length).toBe(1);
+  });
+
+  test("logs the error when the read of an item threw", async () => {
+    const { repository, round, calls } = world({ readThrows: true });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(calls.errors).toEqual([
+      "Failed to judge the pattern of a work item",
+    ]);
+  });
+
+  test("leaves no mark when the launch threw before the mark was written", async () => {
+    const { repository, round } = world({ loginThrowsAt: 2 });
+    addItem(repository, "item-a");
+
+    await round();
+
+    expect(judgementOf(repository, "item-a").judged).toBeNull();
   });
 
   test("skips an item that cannot be read again", async () => {
@@ -1232,9 +1301,9 @@ describe("the evidence of a run that made no commits", () => {
     ]);
   });
 
-  test("accepts a run that started at the very time of the last edit", async () => {
+  test("accepts a run that started at the very time of the last edit of the text", async () => {
     const w = world();
-    addItem(w.repository, "item-a", { updatedAt: T1 });
+    addItem(w.repository, "item-a", { updatedAt: T1, textUpdatedAt: T1 });
     addNoCommitsRun(w);
 
     await w.round();
@@ -1244,9 +1313,23 @@ describe("the evidence of a run that made no commits", () => {
     );
   });
 
+  test("does not launch the agent after only the repository changed", async () => {
+    const w = world();
+    // 種別かリポジトリだけを直すと、更新日時は進むが、文を直した時刻は進まない。
+    addItem(w.repository, "item-a", { updatedAt: T2 });
+    addNoCommitsRun(w);
+
+    await w.round();
+
+    expect([
+      judgementOf(w.repository, "item-a").pattern,
+      w.calls.requests.length,
+    ]).toEqual(["requirements_first", 0]);
+  });
+
   test("launches the agent when the text was edited after the run began", async () => {
     const w = world();
-    addItem(w.repository, "item-a", { updatedAt: T2 });
+    addItem(w.repository, "item-a", { updatedAt: T2, textUpdatedAt: T2 });
     addNoCommitsRun(w);
 
     await w.round();
