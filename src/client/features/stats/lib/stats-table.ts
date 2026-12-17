@@ -1,3 +1,5 @@
+import type { ShareBar } from "@/client/features/stats/lib/share-bar";
+
 /** 統計の表の列。 */
 export type StatsTableColumn = {
   readonly id: string;
@@ -21,6 +23,8 @@ type StatsTableRow = {
   readonly label: string;
   /** 記録のない行か(変更の要約の記録なし、モデルの名前なし)。名前も数字も、控えめに出す。 */
   readonly unrecorded: boolean;
+  /** 名前の下に引く内訳の棒。表の行が、同じ分母を分け合うときだけ持つ(モデルの費用)。 */
+  readonly bar?: ShareBar;
   /** 列と同じ順の値。`id` は、その値の列の `id` である。 */
   readonly cells: readonly StatsTableCell[];
 };

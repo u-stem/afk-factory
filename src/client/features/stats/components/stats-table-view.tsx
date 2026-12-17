@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { ShareBarTrack } from "@/client/features/stats/components/share-bar";
 import type { StatsTable } from "@/client/features/stats/lib/stats-table";
 import { watchTableOverflow } from "@/client/lib/table-overflow";
 import { cn } from "@/client/lib/utils";
@@ -27,6 +28,7 @@ const STICKY_LABEL =
  * 名前と値の行(`StatDetails`)ではなく、区分をまたいで値を比べるときに使う。
  * 節の見出しと線は、置く側が持つ(`StatsSection`)。ここは、線の下の表だけを描く。
  * 行の名前が長いときは、`clipLabels` を持つ表だけ、折り返さず「…」で切る。切る範囲は、名前の列の中である。
+ * 行が棒(`bar`)を持つときは、名前の下に、細い棒を引く。数字の列の値は、名前の行にそろえる。
  *
  * @param props.table 描く表。
  */
@@ -78,6 +80,7 @@ export function StatsTableView({ table }: { table: StatsTable }) {
                 className={cn(
                   STICKY_LABEL,
                   "border-t border-border/60 py-2 pr-4 text-left font-normal whitespace-nowrap text-muted-foreground",
+                  row.bar !== undefined && "align-top",
                 )}
               >
                 {/* 切るのは中の箱で、行の名前のセルではない。セルを切ると、右の縁の薄れる帯(`after`)も切れる。 */}
@@ -86,6 +89,12 @@ export function StatsTableView({ table }: { table: StatsTable }) {
                 ) : (
                   row.label
                 )}
+                {/* 棒は名前の下に置く。名前を切る箱の外に置くので、名前が長くても、棒は切れない。棒の分だけ、行は高くなる。 */}
+                <ShareBarTrack
+                  bar={row.bar}
+                  tone={row.unrecorded ? "rest" : "accent"}
+                  className="mt-2"
+                />
               </th>
               {row.cells.map((cell) => (
                 <td
@@ -95,6 +104,8 @@ export function StatsTableView({ table }: { table: StatsTable }) {
                     "border-t border-border/60 py-2 text-right whitespace-nowrap [font-feature-settings:'halt']",
                     (row.unrecorded || cell.text === METRIC_NONE_TEXT) &&
                       "text-muted-foreground",
+                    // 棒で行が高くなっても、数字は名前の行にそろえる。
+                    row.bar !== undefined && "align-top",
                   )}
                 >
                   {cell.text}

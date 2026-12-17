@@ -1,3 +1,4 @@
+import { ShareBarTrack } from "@/client/features/stats/components/share-bar";
 import { StatsSection } from "@/client/features/stats/components/stats-section";
 import type {
   DetailColumns,
@@ -33,6 +34,7 @@ export function StatDetails({ columns }: { columns: DetailColumns }) {
  * 明細の行。名前を左、値を右に置き、行の間を細い線で区切る。
  *
  * まとまりの節(`StatDetails`)と、「監査」のタブの監査の数が、同じ見た目で使う。
+ * 行が棒(`bar`)を持つときは、値の下に、行の幅いっぱいの細い棒を引く(`ShareBarTrack`)。
  */
 export function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
   return (
@@ -40,9 +42,21 @@ export function DetailRows({ rows }: { rows: DetailGroup["rows"] }) {
       {rows.map((row) => (
         <div
           key={row.id}
-          className="flex items-baseline justify-between gap-6 border-t border-border/60 py-2 text-sm first:border-t-0 last:pb-0"
+          className={cn(
+            "group/row relative flex items-baseline justify-between gap-6 border-t border-border/60 pt-2 text-sm first:border-t-0",
+            // 棒のある行は、文字の下に棒の分の高さを足す。棒の上と下の空きは、どちらも 8px にする。最後の行は、下の余白を取らないので、棒を下の縁に付ける。
+            row.bar === undefined ? "pb-2 last:pb-0" : "pb-5 last:pb-3",
+          )}
         >
-          <dt className="text-muted-foreground">{row.label}</dt>
+          <dt className="text-muted-foreground">
+            {row.label}
+            {/* 棒は行の幅いっぱいに、文字の下へ置く。行の幅は取らない。`dl` の中に `div` 以外を置けないので、`dt` の中の `span` で描き、位置は行に対して決める。 */}
+            <ShareBarTrack
+              bar={row.bar}
+              tone="accent"
+              className="absolute inset-x-0 bottom-2 group-last/row:bottom-0"
+            />
+          </dt>
           {/* 全角のかっこの字の空きを詰める(`halt`)。「75%（9 / 12）」の右端が、ほかの行の値の右端からずれないようにする。 */}
           <dd
             className={cn(

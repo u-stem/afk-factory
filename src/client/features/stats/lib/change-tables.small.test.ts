@@ -367,3 +367,15 @@ describe("the pre-PR review result table", () => {
     ).toEqual([false, false, false]);
   });
 });
+
+describe("changeTables and the share bars", () => {
+  test("puts no bar on any row, since the tables compare rates between categories", () => {
+    const rows = changeTables(
+      withChanges({
+        pullRequests: { bySize: SIZES_WITH_PULL_REQUESTS },
+      }),
+    ).flatMap((item) => item.rows);
+
+    expect(rows.filter((row) => row.bar !== undefined)).toEqual([]);
+  });
+});
