@@ -3046,36 +3046,6 @@ describe("the writes of a round", () => {
     expect([world.created.length, pauses.length]).toEqual([10, 9]);
   });
 
-  test("does not write a review again in the body when that would pass the cap", async () => {
-    for (let n = 1; n <= 10; n += 1) {
-      addReview(String(n), { report: report({ findings: [FINDING] }) });
-    }
-    const { world, run } = setUp();
-    for (let n = 1; n < 10; n += 1) world.creates.push(createdReview);
-    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
-
-    await run();
-
-    expect(world.created).toHaveLength(10);
-  });
-
-  test("records a review that could not be written again in the body as refused", async () => {
-    for (let n = 1; n <= 10; n += 1) {
-      addReview(String(n), { report: report({ findings: [FINDING] }) });
-    }
-    const { world, run } = setUp();
-    for (let n = 1; n < 10; n += 1) world.creates.push(createdReview);
-    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
-
-    await run();
-
-    expect(
-      db.values(
-        sql`SELECT state, reason FROM pull_request_review_posts WHERE state != 'posted'`,
-      ),
-    ).toEqual([["failed", "rejected"]]);
-  });
-
   test("writes the review that was left over in the next round", async () => {
     for (let n = 1; n <= 11; n += 1) {
       addReview(String(n), { report: report({ findings: [FINDING] }) });
@@ -3160,6 +3130,140 @@ describe("the writes of a round", () => {
       "posting",
       "Failed to post the review review-1 (acme/blog#1); going on with the next review",
     ]);
+  });
+});
+
+// 10件目の書き込みが断られ、書き直せば、1回の回の上限(10件)を超える場合。
+// 11件のレビューを、`item-1` から `item-11` の順(終わった時刻の順)に流す。10件目(`item-10`)が断られる。
+const CAPPED_REWRITES = [
+  {
+    name: "a line that cannot be resolved",
+    outcome: "unresolvable",
+    moved: false,
+  },
+  {
+    name: "a commit that GitHub refuses",
+    outcome: "commit_rejected",
+    moved: true,
+  },
+] as const;
+
+for (const rewrite of CAPPED_REWRITES) {
+  describe(`a rewrite in the body after ${rewrite.name}, when it would pass the cap`, () => {
+    // 11件目は、読んだ場所が外れているので、書かずに止める。書く数の上限の確かめより前に決まるため、回が続いたかが分かる。
+    function setUpCapped(options: { readonly lastReadsOutside: boolean }) {
+      for (let n = 1; n <= 11; n += 1) {
+        addReview(String(n), {
+          report: report({ findings: [FINDING] }),
+          finishedAt: new Date(FINISHED.getTime() + n * 1000),
+          ...(n === 11 && options.lastReadsOutside
+            ? {
+                reads: {
+                  reads: 3,
+                  matched: 3,
+                  outside: 1,
+                  unconfirmed: 0,
+                  unknown: 0,
+                },
+              }
+            : {}),
+        });
+      }
+      const set = setUp();
+      if (rewrite.moved) {
+        set.world.snapshot = () => ({
+          ok: true,
+          value: snapshot({ headSha: MOVED }),
+        });
+      }
+      for (let n = 1; n < 10; n += 1) set.world.creates.push(createdReview);
+      set.world.creates.push(() => ({ ok: false, outcome: rewrite.outcome }));
+      return set;
+    }
+
+    test("writes exactly ten times in the round", async () => {
+      const { world, run } = setUpCapped({ lastReadsOutside: false });
+
+      await run();
+
+      expect(world.created).toHaveLength(10);
+    });
+
+    test("ends the round, so that the next review is not even looked at", async () => {
+      const { run } = setUpCapped({ lastReadsOutside: true });
+
+      await run();
+
+      expect(post("item-11")).toBeNull();
+    });
+
+    test("writes the next review in the next round", async () => {
+      const { world, run } = setUpCapped({ lastReadsOutside: false });
+      await run();
+
+      await run();
+
+      expect(world.created).toHaveLength(11);
+    });
+
+    test("records the review as refused", async () => {
+      const { run } = setUpCapped({ lastReadsOutside: false });
+
+      await run();
+
+      expect([post("item-10")?.state, post("item-10")?.reason]).toEqual([
+        "failed",
+        "rejected",
+      ]);
+    });
+
+    test("gives the attempt back, since the refusal was not by GitHub", async () => {
+      const { run } = setUpCapped({ lastReadsOutside: false });
+
+      await run();
+
+      expect(post("item-10")?.attempts).toBe(0);
+    });
+
+    test("says in the log that it did not write again", async () => {
+      const { run, logs } = setUpCapped({ lastReadsOutside: false });
+
+      await run();
+
+      expect(logs).toContain(
+        "Did not write the review of acme/blog#10 again in the body for now: the writes of this round reached the limit",
+      );
+    });
+
+    test("does not pause for the write that it does not make", async () => {
+      const { run, pauses } = setUpCapped({ lastReadsOutside: false });
+
+      await run();
+
+      expect(pauses).toHaveLength(9);
+    });
+
+    test("writes it again in the body after the usual wait", async () => {
+      const { world, run } = setUpCapped({ lastReadsOutside: false });
+      await run();
+      world.now = new Date(world.now.getTime() + REVIEW_POST_RETRY_DELAY_MS);
+
+      await run();
+
+      expect(post("item-10")?.state).toBe("posted");
+    });
+  });
+}
+
+describe("a rewrite in the body, when it is within the cap", () => {
+  test("pauses once before it", async () => {
+    addReview("1", { report: report({ findings: [FINDING] }) });
+    const { world, run, pauses } = setUp();
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect(pauses).toEqual([1000]);
   });
 });
 

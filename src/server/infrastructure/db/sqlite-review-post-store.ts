@@ -808,7 +808,7 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
       );
     },
 
-    fail(postId, reason, at) {
+    fail(postId, reason, at, options) {
       db.transaction(
         (tx) => {
           const row = tx
@@ -828,9 +828,9 @@ export function createSqliteReviewPostStore(db: AppDatabase): ReviewPostStore {
             .set({
               state: reason === "unknown_outcome" ? "unknown" : "failed",
               reason,
-              // 回数の上限に当たったときは、書かれていないので、試す回数に数えない。
+              // 回数の上限に当たったときと、数えないと頼まれたときは、試す回数に数えない。
               attempts:
-                reason === "rate_limited"
+                reason === "rate_limited" || options?.uncounted === true
                   ? Math.max(row.attempts - 1, 0)
                   : row.attempts,
               updatedAt: at,

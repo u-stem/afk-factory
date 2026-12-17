@@ -735,9 +735,11 @@ export function createPostPullRequestReviews(deps: {
     }
     if (fallbackOf !== null) {
       // 書き直しも、1回の書き込みである。上限に達していれば、書き直さず、確かに断られた失敗にして、回を終える。
-      // 何も書かれていないので、間を空けて、試し直せる。
+      // 何も書かれていないので、間を空けて、試し直せる。見送った原因はこちらの上限なので、試す回数には数えない。
       if ((await awaitWriteSlot(round, deps.pause)) === "full") {
-        deps.store.fail(postId, "rejected", deps.clock.now());
+        deps.store.fail(postId, "rejected", deps.clock.now(), {
+          uncounted: true,
+        });
         deps.log(
           `Did not write the review of ${where} again in the body for now: the writes of this round reached the limit`,
         );
