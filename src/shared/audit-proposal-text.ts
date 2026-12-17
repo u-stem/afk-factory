@@ -50,16 +50,16 @@ export const AUDIT_OFF_TEXT = "マージした PR の監査が切になってい
 /** 期間に、監査が1件もなかったときの文。統計の「監査」のタブと `afkctl audits` が、同じ文で伝える。 */
 export const NO_AUDITS_IN_PERIOD_TEXT = "この期間に、監査はありません。";
 
-/** 改善の案の画面に、案が1件もないときの文。期間で絞らない一覧の文なので、期間には触れない。 */
-export const NO_AUDIT_PROPOSALS_TEXT = "監査が挙げた改善の案はありません。";
+/** 改善案の画面に、案が1件もないときの文。期間で絞らない一覧の文なので、期間には触れない。 */
+export const NO_AUDIT_PROPOSALS_TEXT = "監査が挙げた改善案はありません。";
 
 /**
- * 期間の中に、監査が挙げた改善の案がないときの文。`afkctl audits` が出す。
+ * 期間の中に、監査が挙げた改善案がないときの文。`afkctl audits` が出す。
  *
  * @param auditTotal 期間に足した監査の数。0 なら、監査そのものがなかったことを伝える。
  */
 export function noAuditProposalsText(auditTotal: number): string {
   return auditTotal === 0
     ? NO_AUDITS_IN_PERIOD_TEXT
-    : "この期間に、監査が挙げた改善の案はありません。";
+    : "この期間に、監査が挙げた改善案はありません。";
 }

@@ -2018,7 +2018,7 @@
 | `run_id`                    | text    | 見直す PR を作った実行。NOT NULL。外部キーにしない                            |
 | `merge_commit_sha`          | text    | 見直すマージのコミット。NOT NULL。足した時点の `runs.merge_commit_sha` を写す |
 | `created_at`                | integer | 監査を足した時刻。NOT NULL。UTC のミリ秒（`timestamp_ms`）                    |
-| `unreadable_proposal_count` | integer | 報告の指摘のうち、改善の案を読めなかった数。NOT NULL。既定値 0                |
+| `unreadable_proposal_count` | integer | 報告の指摘のうち、改善案を読めなかった数。NOT NULL。既定値 0                  |
 | `basis`                     | text    | 監査を足した理由。NOT NULL。`sample`、`high_risk`、`manual`。既定値 `sample`  |
 
 - 監査（追加元が `audit` の作業項目）が見直す、マージされた PR を、1件1行で持つ
@@ -2037,7 +2037,7 @@
   - 完全に消えた実行を指していても、困らない
     - この列から実行の行を引かず、実行の ID と照らすだけであるため
 - `unreadable_proposal_count` は、報告が確定するたびに、書き直す
-  - 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善の案」にある
+  - 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
   - 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため
   - まだ報告がない監査と、読めない指摘がない監査は、0 である
 - `basis` の値は、domain が決める
@@ -2066,8 +2066,8 @@
 | `treatment`  | text    | NOT NULL。扱い。`open`（まだ決めていない）、`accepted`、`dismissed` |
 | `created_at` | integer | NOT NULL。案を作った時刻。UTC のミリ秒（`timestamp_ms`）            |
 
-- 監査の指摘が挙げた、ファクトリーの改善の案を、1件1行で持つ
-  - 同じ直し方を、何回の監査が挙げたかを数えるための台帳である（[pipeline.md](../factory/pipeline.md) の「監査の改善の案」）
+- 監査の指摘が挙げた、ファクトリーの改善案を、1件1行で持つ
+  - 同じ直し方を、何回の監査が挙げたかを数えるための台帳である（[pipeline.md](../factory/pipeline.md) の「監査の改善案」）
   - 案と数えた記録を書くのは、監査の実行の報告が確定する状態の変更である
   - 扱いを書くのは、人が選ぶ操作だけである
 - `number` は、再び使わない
@@ -2110,12 +2110,12 @@
 | `fix_target`      | text    | NOT NULL。指摘が答えた、直す所の語                                    |
 | `created_at`      | integer | NOT NULL。報告が確定した時刻。UTC のミリ秒（`timestamp_ms`）          |
 
-- 監査の報告の指摘1件が、改善の案に当たった記録を、1件1行で持つ
+- 監査の報告の指摘1件が、改善案に当たった記録を、1件1行で持つ
   - 同じ監査の、同じ指摘は、1行である（主キーが保つ）
   - 案が `なし` の指摘と、読めなかった指摘は、行を持たない
 - 回数は、案ごとの `work_item_id` の数である
   - 同じ監査の中の2件は、1回と数える
-- 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善の案」にある
+- 書き直す流れは、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
   - 状態の変更と、同じトランザクションで書く
 - `work_item_id` の索引は、主キーの先頭が兼ねる
   - 作業項目を完全に消すときの確かめが、表を総なめにしない
@@ -2167,7 +2167,7 @@
   - 削除の印と状態は、この表に写さない
     - 読むときに、作業項目の行と結んで読む
   - 読むときは、項目の完了の時刻（`work_items.finished_at`）も、あわせて読む
-    - 案が、完了の後に再発したかを決めるためである（[pipeline.md](../factory/pipeline.md) の「監査の改善の案」）
+    - 案が、完了の後に再発したかを決めるためである（[pipeline.md](../factory/pipeline.md) の「監査の改善案」）
     - この表には、写さない
 - 外部キーは、案から、この表へ向けない
   - 案（`audit_proposals`）は、作業項目から独立して残す
@@ -2243,7 +2243,7 @@
       - 設定の値には、名前を入れない
       - プロダクトが見つからなければ、名前は添えない
       - 名前を添える前に書いた行は、名前がなくても、そのまま読む
-  - 行き先の決まりと理由は、[pipeline.md](../factory/pipeline.md) の「監査の改善の案」にある
+  - 行き先の決まりと理由は、[pipeline.md](../factory/pipeline.md) の「監査の改善案」にある
 - モデルの5列と effort の1列は、NULL を許す文字列である
   - NULL は、渡さないことを表す
     - 上書きのモデルの列では、基本のモデルの列と同じにすることも表す
@@ -2298,7 +2298,7 @@
 - `scope` が `factory` の行は、`key` が設定の項目名である
   - 項目は、`factory_settings` のすべての列に当たる
   - `before` と `after` は、真偽、数、文字の JSON である
-    - 改善の案の作業項目の行き先（`auditItemDestination`）だけは、文字2つの組の JSON である
+    - 改善案の作業項目の行き先（`auditItemDestination`）だけは、文字2つの組の JSON である
 - `scope` が `product` と `repository` の行は、範囲や振る舞いを変える操作だけを書く
   - `key` は、下の表の値である
   - 値は domain が決める（`src/server/domain/setting-change.ts`）
@@ -2319,7 +2319,7 @@
 - 値の形は、次のとおりである
   - 拡張リポジトリは、`{"fullName": …, "githubId": …}` である
   - 属するプロダクトは、`{"productId": …, "productName": …}` である
-  - 改善の案の作業項目の行き先は、`{"productId": …, "productName": …, "repository": …}` である
+  - 改善案の作業項目の行き先は、`{"productId": …, "productName": …, "repository": …}` である
   - `issueLabelPrefix` の NULL は、ファクトリー全体の接頭辞に合わせることである
 - この表が、何を書くかの SSOT である
   - 書くのは、上の表の操作と、`factory_settings` の変更である
@@ -2492,8 +2492,8 @@
     - 設計の記録（`run_designs`）
     - 実行（`runs`）
     - 改善の提案の元の失敗（`improvement_proposals`）
-    - 改善の案から足した作業項目の結び（`audit_proposal_work_items`）
-    - 監査の指摘が改善の案に当たった記録（`audit_proposal_sightings`）
+    - 改善案から足した作業項目の結び（`audit_proposal_work_items`）
+    - 監査の指摘が改善案に当たった記録（`audit_proposal_sightings`）
     - 監査が見直す PR（`audits`）
   - 同じトランザクションで、ほかの項目が結んだ原因の項目（`caused_by_work_item_id`）を、NULL にする
     - 消す項目を原因にしていた不具合の項目は、行を残す
@@ -2531,7 +2531,7 @@
     - 設計の記録が、実行を指す
     - 実行が、作業項目を指す
     - 改善の提案の元の失敗が、作業項目を指す
-    - 監査の指摘が改善の案に当たった記録が、作業項目を指す
+    - 監査の指摘が改善案に当たった記録が、作業項目を指す
     - 監査が見直す PR が、作業項目を指す
   - レビューの指摘の出どころのうち、別の項目の中身に結んだ行は、消さない
     - 消える実行を指す `review_run_id` だけを、NULL にする

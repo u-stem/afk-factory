@@ -1,7 +1,7 @@
 import type { AuditProposalReport } from "@/server/domain/audit-proposal";
 
 /**
- * 監査の改善の案の一覧を、画面の API の応答の形にする。
+ * 監査の改善案の一覧を、画面の API の応答の形にする。
  *
  * 時刻は ISO の文字列にする。案の題は、監査のエージェントが書いた文である。
  * `workItem` は、案に結んだ、生きている作業項目のうち、いちばん新しいもの。なければ null。

@@ -131,7 +131,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
  * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。種別は、選べるなら「改善」にする(`createSeededForm`)。
  *   行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。種別が選べるかは、そのリポジトリで決める。
- *   保存に成功したら、結ぶ改善の案の番号(`seed.auditProposal`)を送る。
+ *   保存に成功したら、結ぶ改善案の番号(`seed.auditProposal`)を送る。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
  *   選んだプロダクトが消えていて保存に失敗したときは、未定を選んだことにする(`undecideDeletedProduct`)。
@@ -356,7 +356,7 @@ export function useAddWorkItemForm(
         causedBy: causeIdToSend(submitted.kind, submitted.causedBy),
         // 選べない種別の入力は、選びが残っていても送らない。選んでいなければ、種別の既定を使う。
         pattern: patternOfKind(submitted.kind, submitted.pattern),
-        // 改善の案の行から足すときだけ、案に結ぶ。
+        // 改善案の行から足すときだけ、案に結ぶ。
         ...(seed === undefined ? {} : { auditProposal: seed.auditProposal }),
       });
       if (result.ok) {

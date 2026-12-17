@@ -37,7 +37,7 @@ const ADVICE: Readonly<Record<AuditProposalTreatment, string | undefined>> = {
 
 // 「対応する」にしたが、作業項目を作らなかったときの助言。作るのは、設定に行き先があり、案に生きている項目がないときだけである。
 const NO_ITEM_ADVICE =
-  "作業項目は、この操作では作っていません。作るのは、設定の「改善の案の作業項目の行き先」があり、案に生きている項目がないときです。";
+  "作業項目は、この操作では作っていません。作るのは、設定の「改善案の作業項目の行き先」があり、案に生きている項目がないときです。";
 
 // 案の番号。項目の番号と同じ書き方(`NUMBER_REF`)で読む。そのような案があるかは、サーバーの答えで決まる。
 function readNumber(text: string): number {
@@ -141,7 +141,7 @@ async function run(args: ParsedArgs, context: Context): Promise<void> {
 export const auditsCommand: CommandSpec = {
   name: "audits",
   group: "ファクトリー",
-  summary: "監査が挙げた改善の案を見る。扱いを選ぶ",
+  summary: "監査が挙げた改善案を見る。扱いを選ぶ",
   positionals: [
     {
       name: "番号|accept|dismiss|reopen",
@@ -160,7 +160,7 @@ export const auditsCommand: CommandSpec = {
     json: JSON_OPTION,
   },
   examples: [
-    ["afkctl audits", "改善の案を、挙げられた回数の多い順に見る"],
+    ["afkctl audits", "改善案を、挙げられた回数の多い順に見る"],
     ["afkctl audits 3", "案 #3 を挙げた監査と、見直した PR を見る"],
     [
       "afkctl audits --since 2026-12-01 --until 2026-12-06",

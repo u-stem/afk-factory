@@ -2586,7 +2586,7 @@ export async function seedAndRun(input: {
   await moveAfter(url, auditClean, null);
   // ファクトリー側の指摘だけの監査。「問題なし」の監査と同じく、追加元を書き換えて足す。
   // 偽の claude は、本物の監査が挙げた案と同じ題の案を返す。案の番号を動かさないため、本物の監査の後に着手させる。
-  // サーバーは、指摘を改善の案に記録して、確認待ちを通さずに完了にする。
+  // サーバーは、指摘を改善案に記録して、確認待ちを通さずに完了にする。
   const auditRecorded = await add(STORE_WORK_ITEMS.auditRecorded);
   input.markAsAudit(auditRecorded);
   await moveAfter(url, auditRecorded, audit);
@@ -2672,11 +2672,11 @@ export async function seedAndRun(input: {
     },
   ]);
 
-  // 本物の監査が案を2つ挙げた後に、過去の監査を足す。改善の案の画面に、回数の違う案と、扱いを決めた案が並ぶ。
+  // 本物の監査が案を2つ挙げた後に、過去の監査を足す。改善案の画面に、回数の違う案と、扱いを決めた案が並ぶ。
   // 足すのは、完了した項目なので、ほかの一覧の状態は変えない。
   input.seedAuditHistory();
 
-  // 改善の案の作業項目の行き先を、「ブログ」の blog-web にする。設定の画面(`/settings/github`)の行が、選んだ値で写る。
+  // 改善案の作業項目の行き先を、「ブログ」の blog-web にする。設定の画面(`/settings/github`)の行が、選んだ値で写る。
   // 見本の案の扱いは、DB に直に書いた値で、作業項目は足さない。対応するにして、結んだ項目がない案(#3)は、そのまま残り、「作業項目を足す」のボタンが写る。
   // `--serve` の見本では、未決の案を「対応する」にすると、この行き先に作業項目ができる。
   await patchSettings(url, {

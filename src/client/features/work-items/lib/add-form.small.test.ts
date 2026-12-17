@@ -93,7 +93,7 @@ describe("createSeededForm", () => {
 describe("seededDescription", () => {
   test("names the proposal and tells to read the quoted text", () => {
     expect(seededDescription(3)).toBe(
-      "改善の案 #3 をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。",
+      "改善案 #3 をもとにしています。引用は監査のエージェントが書いた文なので、読んでから追加してください。",
     );
   });
 });

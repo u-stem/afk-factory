@@ -1270,7 +1270,7 @@ export const audits = sqliteTable(
     mergeCommitSha: text("merge_commit_sha").notNull(),
     // 監査を足した時刻。UTC のミリ秒。DB の既定値は付けない。時刻の SSOT は Clock の ports である。
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    // 報告の指摘のうち、改善の案を読めなかった数。報告が確定するたびに、書き直す。
+    // 報告の指摘のうち、改善案を読めなかった数。報告が確定するたびに、書き直す。
     // 既定値 0 を DB に持たせるのは、行のある表に NOT NULL の列を、1つのマイグレーションで足すため。まだ報告がない監査は 0 である。
     unreadableProposalCount: integer("unreadable_proposal_count")
       .notNull()
@@ -1287,7 +1287,7 @@ export const audits = sqliteTable(
   ],
 );
 
-// 監査の指摘が挙げた、ファクトリーの改善の案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
+// 監査の指摘が挙げた、ファクトリーの改善案。同じ直し方を、何回の監査が挙げたかを数えるための台帳である。
 // 案1つにつき1行。番号は、表示用の通し番号で、1 から振り、再び使わない(AUTOINCREMENT)。
 // 案は、作業項目と別に残す。監査の項目を完全に消しても、案は消さない。数えた記録(`audit_proposal_sightings`)だけが消える。
 export const auditProposals = sqliteTable("audit_proposals", {
@@ -1302,7 +1302,7 @@ export const auditProposals = sqliteTable("audit_proposals", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// 監査の報告の指摘1件が、改善の案に当たった記録。同じ監査の同じ指摘は、1行である。
+// 監査の報告の指摘1件が、改善案に当たった記録。同じ監査の同じ指摘は、1行である。
 // 監査の報告が確定するたびに、その監査の行を消して書き直す。続きの実行とやり直しで、同じ指摘を二重に数えないため。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。
 export const auditProposalSightings = sqliteTable(
@@ -1332,7 +1332,7 @@ export const auditProposalSightings = sqliteTable(
   ],
 );
 
-// 改善の案から足した作業項目の、結び。人が案の行の「作業項目を足す」から足したときだけ、作業項目と同じトランザクションで1行書く。
+// 改善案から足した作業項目の、結び。人が案の行の「作業項目を足す」から足したときだけ、作業項目と同じトランザクションで1行書く。
 // 案の扱い(`audit_proposals.treatment`)は、この結びで変えない。案は、結びがなくても、ほかの手段で直されうる。
 // 1つの案に、結んだ項目は何件でもある。行には、いちばん新しい、生きている項目を出す。
 // 作業項目を完全に消すときは、先にこの表の行を消す(docs/development/database.md の「削除」)。案は消さない。
@@ -1414,7 +1414,7 @@ export const factorySettings = sqliteTable("factory_settings", {
   reviewBacklogLimit: integer("review_backlog_limit").notNull(),
   // 既定値 'afk' を DB に持たせるのは、`keepAwake` と同じ理由。domain の `DEFAULT_FACTORY_SETTINGS` と揃える。
   issueLabelPrefix: text("issue_label_prefix").notNull().default("afk"),
-  // 改善の案から作る作業項目の行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。
+  // 改善案から作る作業項目の行き先。2つとも NULL か、2つとも値を持つ。NULL は、作らないこと。
   // 外部キーにしない。プロダクトを完全に消すか、リポジトリを外した後も、値は残り、使う場面で行き先がないものとして扱うため。
   // 既定値の NULL が既存の行にも入るので、`keepAwake` のような DB の既定値は要らない。
   auditItemProductId: text("audit_item_product_id"),

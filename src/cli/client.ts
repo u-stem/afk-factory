@@ -122,7 +122,7 @@ type AddResult =
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
 /**
- * 改善の案の扱いを変えた結果。
+ * 改善案の扱いを変えた結果。
  *
  * - `ok`: 変えた。`workItem` は、そのとき作った作業項目。作らなかったときは undefined
  * - `invalid`: 案から作る作業項目が決まりに合わず、扱いを変えなかったこと
@@ -334,13 +334,13 @@ export type AfkApi = {
     readonly until: string | undefined;
     readonly claudeCodeVersion: string | undefined;
   }) => Promise<RepeatedFailuresResult>;
-  /** 期間の、監査の改善の案の一覧。日付の決まりは `getMetrics` と同じである。 */
+  /** 期間の、監査の改善案の一覧。日付の決まりは `getMetrics` と同じである。 */
   readonly getAuditProposals: (period: {
     readonly since: string | undefined;
     readonly until: string | undefined;
   }) => Promise<AuditProposals>;
   /**
-   * 監査の改善の案の扱いを変える。案の番号は、いまある案の番号である。今の扱いと同じでも成功する。ない番号は `not_found`。
+   * 監査の改善案の扱いを変える。案の番号は、いまある案の番号である。今の扱いと同じでも成功する。ない番号は `not_found`。
    * 「対応する」にしたとき、設定に行き先があれば、サーバーが作業項目も足す。足した項目は `workItem` で返る。
    */
   readonly setAuditProposalTreatment: (

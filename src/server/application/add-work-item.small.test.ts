@@ -53,7 +53,7 @@ const CAUSE: WorkItem = {
 
 // 時刻が固定の Clock と、決まった順に ID を返す IdGenerator で組み立てる。
 // `others` は、ID で引ける項目。原因の項目を引くのに使う。
-// `knownProposals` は、実在する改善の案の番号。結びを書いた項目は `linked` に並ぶ。
+// `knownProposals` は、実在する改善案の番号。結びを書いた項目は `linked` に並ぶ。
 function setUp(
   others: readonly WorkItem[] = [],
   knownProposals: readonly number[] = [],

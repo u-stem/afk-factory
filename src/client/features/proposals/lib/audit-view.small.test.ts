@@ -328,7 +328,7 @@ describe("proposalsEmptyText", () => {
   });
 
   test("says that no proposal was raised when the setting is on", () => {
-    expect(proposalsEmptyText(true)).toBe("監査が挙げた改善の案はありません。");
+    expect(proposalsEmptyText(true)).toBe("監査が挙げた改善案はありません。");
   });
 });
 
@@ -341,7 +341,7 @@ describe("proposalsModel", () => {
 
   test("has the empty text when there is no proposal", () => {
     expect(proposalsModel({ proposals: [], enabled: true }).emptyText).toBe(
-      "監査が挙げた改善の案はありません。",
+      "監査が挙げた改善案はありません。",
     );
   });
 

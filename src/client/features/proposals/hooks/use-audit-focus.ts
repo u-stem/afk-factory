@@ -72,7 +72,7 @@ export function moveFocusTo(
  * ダイアログを開いた行は、開いた時刻を覚えた時刻とみなさず、いつも新しいものとして決める。
  *
  * @param proposals いまの案。
- * @param root 改善の案の画面の本文の要素。移す先は、この中から探す。
+ * @param root 改善案の画面の本文の要素。移す先は、この中から探す。
  */
 export function useAuditFocusAfterMove(
   proposals: readonly AuditProposal[],

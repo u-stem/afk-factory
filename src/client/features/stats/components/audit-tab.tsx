@@ -8,7 +8,7 @@ import type { AuditProposals } from "@/shared/api-types";
  * 「監査」のタブの本文。期間の監査の数を並べる。
  *
  * 何を並べるかは、`auditTabModel` が決める。ここは、決まったものを並べるだけである。
- * 改善の案の一覧は、期間で絞らない別の画面にある(`features/proposals`)。
+ * 改善案の一覧は、期間で絞らない別の画面にある(`features/proposals`)。
  * 最初の節の上の余白(`mt-9`)は、枠(`StatsPage`)の余白が取っているので、重ねない。
  *
  * @param props.audits 期間の監査の数。

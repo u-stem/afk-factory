@@ -19,15 +19,15 @@ import {
 } from "@/client/lib/audit-item-destination";
 import type { ProductSummary } from "@/shared/api-types";
 
-/** 「改善の案の作業項目の行き先」の行の名前。 */
-const TITLE = "改善の案の作業項目の行き先";
+/** 「改善案の作業項目の行き先」の行の名前。 */
+const TITLE = "改善案の作業項目の行き先";
 
 /** 行の説明。 */
 const DESCRIPTION =
-  "改善の案を「対応する」にしたとき、ここに作業項目を作ります。選ばなければ、案の行から自分で足します。";
+  "改善案を「対応する」にしたとき、ここに作業項目を作ります。選ばなければ、案の行から自分で足します。";
 
 /**
- * 「改善の案の作業項目の行き先」の行。プロダクトと、そのリポジトリの組を選ぶ。
+ * 「改善案の作業項目の行き先」の行。プロダクトと、そのリポジトリの組を選ぶ。
  *
  * 選んだらすぐ保存する(「保存」は置かない)。保存の扱いは、「レビューの書き方」の選択欄と同じである(`useFactoryChoice`)。
  * 選択肢は、生きているプロダクトの、作業するリポジトリである。拡張リポジトリは、作業項目のリポジトリに選べないので、出さない。
@@ -47,7 +47,7 @@ export function AuditItemDestinationRow({
   const options = destinationOptions(products);
   const choice = useFactoryChoice(
     destinationChoice(destination, products),
-    "改善の案の作業項目の行き先を変えられませんでした。もう一度お試しください。",
+    "改善案の作業項目の行き先を変えられませんでした。もう一度お試しください。",
     (next) => {
       const parsed = parseDestinationChoice(next, products);
       return parsed === undefined ? {} : { auditItemDestination: parsed };

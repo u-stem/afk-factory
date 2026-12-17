@@ -47,7 +47,7 @@ function source(
 
 const TEXT: AuditFindingText = {
   title: "【中】差分が渡っていない",
-  body: "防げた段: レビュー\n直す所: ファクトリーの仕組み\n改善の案: #3\n\n差分を渡す。",
+  body: "防げた段: レビュー\n直す所: ファクトリーの仕組み\n改善案: #3\n\n差分を渡す。",
 };
 
 // `text` が null なら、報告から指摘の文を読めなかったものとして渡す。
@@ -145,12 +145,12 @@ describe("auditProposalDraft", () => {
       findings: [],
     });
 
-    expect(draft.title).toBe("改善の案 #3");
+    expect(draft.title).toBe("改善案 #3");
   });
 
   test("starts with the sentence that says which proposal it answers", () => {
     expect(draftOf([sighting()]).description).toContain(
-      "監査の改善の案 #3 に対応します。",
+      "監査の改善案 #3 に対応します。",
     );
   });
 
@@ -197,7 +197,7 @@ describe("auditProposalDraft", () => {
 
   test("keeps the empty lines of a body inside the quote", () => {
     expect(draftOf([sighting()]).description).toContain(
-      "> 改善の案: #3\n>\n> 差分を渡す。",
+      "> 改善案: #3\n>\n> 差分を渡す。",
     );
   });
 

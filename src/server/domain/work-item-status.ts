@@ -22,7 +22,7 @@ import type { WorkItemStatus } from "@/server/domain/work-item";
 // レビューの項目の確認待ちから完了へは、人の操作(`confirmed`)のほかに、元の PR がマージされたか閉じられたときに、ファクトリーが移す(`pr_merged`、`pr_closed`)。
 // 指摘がなく、GitHub に書き終えたレビューも、ファクトリーが完了へ移す(`review_clean`)。
 // 「問題なし」の監査は、結果を残した実行が終わるときに、進行中から完了へ直に移す(`audit_clean`)。確認待ちを通らない。
-// ファクトリーの側だけの指摘を、すべて改善の案に記録した監査も、同じく直に移す(`audit_recorded`)。
+// ファクトリーの側だけの指摘を、すべて改善案に記録した監査も、同じく直に移す(`audit_recorded`)。
 const TRANSITIONS: ReadonlyMap<
   WorkItemStatus,
   ReadonlySet<WorkItemStatus>
@@ -150,7 +150,7 @@ const OWN_STATUS_CHANGE_REASONS = [
  * 再レビューを待っている項目(待機中か保留で、結果が出た実行がある)が、PR の終わりで完了へ移るときも同じである。
  * `review_clean` は、レビューの項目の確認待ちから完了へ、ファクトリーが移したとき。レビューが何も見つけず、GitHub に書き終えている。人の `confirmed` と、見分けるための理由である。
  * `audit_clean` は、「問題なし」の監査(追加元が `audit` の調査の項目)を、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。人の `confirmed` と、見分けるための理由である。
- * `audit_recorded` は、ファクトリーの側だけの指摘を持つ監査(追加元が `audit` の調査の項目)を、指摘のすべてを改善の案に記録して、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。`audit_clean` と同じく、人の `confirmed` と、見分けるための理由である。
+ * `audit_recorded` は、ファクトリーの側だけの指摘を持つ監査(追加元が `audit` の調査の項目)を、指摘のすべてを改善案に記録して、結果を残した実行が終わるときに、進行中から完了へ、ファクトリーが移したとき。確認待ちを通らない。`audit_clean` と同じく、人の `confirmed` と、見分けるための理由である。
  */
 export type StatusChangeReason =
   FailureKind | (typeof OWN_STATUS_CHANGE_REASONS)[number];
