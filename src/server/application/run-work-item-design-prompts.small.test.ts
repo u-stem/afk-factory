@@ -208,7 +208,13 @@ describe("designLines for a design that a person approved", () => {
 
   test("lets the agent ask only about the points without a recommendation", () => {
     expect(designLines(APPROVED, "x").join("\n")).toContain(
-      "勧めのない点は、人だけが持つものが要るので、勧められなかった点です。その点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。",
+      "勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。",
+    );
+  });
+
+  test("does not say why a point has no recommendation", () => {
+    expect(designLines(APPROVED, "x").join("\n")).not.toContain(
+      "勧められなかった点です。",
     );
   });
 
@@ -291,6 +297,16 @@ describe("designPrompt", () => {
   test("tells that the approval is what accepts the recommendation", () => {
     expect(prompt).toContain(
       "人が設計を承認して、はじめて、勧めを受け入れたことになります。",
+    );
+  });
+
+  test("tells to attach a recommendation to a point that is left open", () => {
+    expect(prompt).toContain("残すときは、勧める選択肢を添えてください。");
+  });
+
+  test("names the exception to the recommendation in the stage prompt", () => {
+    expect(prompt).toContain(
+      "人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要って勧められないときだけは、添えなくてかまいません。",
     );
   });
 

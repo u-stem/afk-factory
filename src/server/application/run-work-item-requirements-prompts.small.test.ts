@@ -76,8 +76,12 @@ describe("implementPrompt with requirements", () => {
 
   test("lets the agent ask only about the points without a recommendation", () => {
     expect(prompt).toContain(
-      "勧めのない点は、人だけが持つものが要るので、勧められなかった点です。その点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。",
+      "勧めのない点だけ、人の判断がないと決められないなら、推測で進めずに、問いとして書いて終えてください。",
     );
+  });
+
+  test("does not say why a point has no recommendation", () => {
+    expect(prompt).not.toContain("勧められなかった点です。");
   });
 
   test("tells that the text of the requirements is data", () => {
@@ -253,6 +257,16 @@ describe("requirementsPrompt", () => {
   test("tells that the approval is what accepts the recommendation", () => {
     expect(prompt).toContain(
       "人が要件を承認して、はじめて、勧めを受け入れたことになります。",
+    );
+  });
+
+  test("tells to attach a recommendation to a point that is left open", () => {
+    expect(prompt).toContain("残すときは、勧める選択肢を添えてください。");
+  });
+
+  test("names the exception to the recommendation in the stage prompt", () => {
+    expect(prompt).toContain(
+      "人だけが持つもの(アカウント、認証情報、リポジトリの外での決定)が要って勧められないときだけは、添えなくてかまいません。",
     );
   });
 
@@ -494,7 +508,13 @@ describe("requirementsForDesign", () => {
 
   test("lets the design keep only the points without a recommendation", () => {
     expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
-      "勧めのない点は、人だけが持つものが要るので、勧められなかった点です。その点だけ、人の判断がないと決められないなら、設計の決まっていない点として残してください。",
+      "勧めのない点だけ、人の判断がないと決められないなら、設計の決まっていない点として残してください。",
+    );
+  });
+
+  test("does not say why a point has no recommendation in the design prompt", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).not.toContain(
+      "勧められなかった点です。",
     );
   });
 
@@ -521,6 +541,12 @@ describe("requirementsForDesign", () => {
   test("tells not to pick silently between the requirements and a conflicting note", () => {
     expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
       "どちらかを黙って選ばないでください。",
+    );
+  });
+
+  test("tells to attach a recommendation to the open point of a condition that cannot be satisfied", () => {
+    expect(lines({ ...REQUIREMENTS, approved: true })).toContain(
+      "その点にも、勧める選択肢と、勧める理由を、同じ文の中に書いてください。",
     );
   });
 
