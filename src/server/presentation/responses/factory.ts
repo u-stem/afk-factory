@@ -1,0 +1,77 @@
+import type { GetFactory } from "@/server/application/get-factory";
+import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
+import type { UsageWindow } from "@/server/domain/usage-window";
+import { toIsoOrNull } from "@/server/presentation/responses/time";
+
+function toUsageWindowResponse(window: UsageWindow) {
+  return {
+    key: window.key,
+    utilization: window.utilization,
+    resetsAt: window.resetsAt.toISOString(),
+  };
+}
+
+export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
+  const { settings, login, usage } = factory;
+  return {
+    settings: {
+      autoRun: settings.autoRun,
+      keepAwake: settings.keepAwake,
+      issueIntake: settings.issueIntake,
+      pullRequestReview: settings.pullRequestReview,
+      pullRequestReviewPosting: settings.pullRequestReviewPosting,
+      reviewDraft: settings.reviewDraft,
+      reviewFindingFix: settings.reviewFindingFix,
+      prePrReview: settings.prePrReview,
+      mergedAudit: settings.mergedAudit,
+      timeLimitMinutes: settings.timeLimitMinutes,
+      budgetUsd: settings.budgetUsd,
+      usageThresholdPercent: settings.usageThresholdPercent,
+      weeklyUsageThresholdPercent: settings.weeklyUsageThresholdPercent,
+      reviewBacklogLimit: settings.reviewBacklogLimit,
+      issueLabelPrefix: settings.issueLabelPrefix,
+      agentModel: settings.agentModel,
+      agentEffort: settings.agentEffort,
+      planModel: settings.planModel,
+      reviewModel: settings.reviewModel,
+      textModel: settings.textModel,
+      readinessModel: settings.readinessModel,
+    },
+    // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
+    issueLabelSuffix: ISSUE_LABEL_SUFFIX,
+    login: {
+      loggedIn: login.loggedIn,
+      expiresAt: toIsoOrNull(login.expiresAt),
+      command: login.command,
+    },
+    usage:
+      usage === null
+        ? null
+        : {
+            status: usage.status,
+            resetsAt: toIsoOrNull(usage.resetsAt),
+            limitType: usage.limitType,
+            windows: usage.windows.map(toUsageWindowResponse),
+          },
+    usageBlockingWindow:
+      factory.usageBlockingWindow === null
+        ? null
+        : toUsageWindowResponse(factory.usageBlockingWindow),
+    running: factory.running,
+    idleReason: factory.idleReason,
+    inReviewCount: factory.inReviewCount,
+    pausedCount: factory.pausedCount,
+    awaitingInputCount: factory.awaitingInputCount,
+    gateReviewCount: factory.gateReviewCount,
+    // 答えた後で、続きの枠を待っている止まりの数。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
+    inputQueuedCount: factory.inputQueuedCount,
+    configsUnread: factory.configsUnread,
+    usageLimitEndsAt:
+      factory.usageLimitEndsAtMs === null
+        ? null
+        : new Date(factory.usageLimitEndsAtMs).toISOString(),
+    fixLimit: factory.fixLimit,
+    blocked: factory.blocked,
+    attention: factory.attention,
+  };
+}

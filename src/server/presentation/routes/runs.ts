@@ -1,0 +1,216 @@
+import { Hono } from "hono";
+
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import {
+  type ApiFieldError,
+  conflict,
+  type InvalidType,
+  NOT_FOUND,
+} from "@/server/presentation/responses/errors";
+import { toRunResponse } from "@/server/presentation/responses/runs";
+import {
+  jsonBody,
+  pathParams,
+  queryParams,
+} from "@/server/presentation/routes/validators";
+import { idPath, runPath } from "@/server/presentation/schemas/common";
+import {
+  ciFileQuery,
+  gateApprovalBody,
+  gateRedoBody,
+  pushApprovalBody,
+  runChangeBody,
+} from "@/server/presentation/schemas/runs";
+
+// 1つのファイルの中身が、返す上限を超えたとき。
+const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
+
+/**
+ * 実行の一覧と、実行の下のルート。CI のファイル、作業ログ、push と要件と設計の承認ややり直し。
+ *
+ * @param useCases 各ルートが呼ぶユースケース。
+ * @returns `/api` を除いた全体のパスでルートを持つ Hono のアプリ。`createApi` が束ねる。
+ */
+export function runRoutes(useCases: ApiUseCases) {
+  return new Hono()
+    .get("/work-items/:id/runs", pathParams(idPath), (c) => {
+      const runs = useCases.listRuns(c.req.valid("param").id);
+      if (runs === undefined) return c.json(NOT_FOUND, 404);
+      return c.json({ items: runs.map(toRunResponse) }, 200);
+    })
+    .get(
+      "/work-items/:id/runs/:runId/ci-files",
+      pathParams(runPath),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.listCiFiles(id, runId);
+        if (result.ok) return c.json(result.value, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .get(
+      "/work-items/:id/runs/:runId/ci-files/content",
+      pathParams(runPath),
+      queryParams(ciFileQuery),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.readCiFile(
+          id,
+          runId,
+          c.req.valid("query"),
+        );
+        if (result.ok) return c.json(result.value, 200);
+        switch (result.reason) {
+          case "not_found":
+            return c.json(NOT_FOUND, 404);
+          case "conflict":
+            return c.json(conflict(result.reason), 409);
+          case "not_listed": {
+            // 一覧にないパスと、ファイルでないパスは、問い合わせの誤りとして返す。
+            const errors: InvalidType[] = [
+              { field: "path", code: "invalid_type" },
+            ];
+            return c.json({ errors }, 400);
+          }
+          case "too_large":
+            return c.json(CONTENT_TOO_LARGE, 413);
+        }
+      },
+    )
+    .get("/work-items/:id/runs/:runId/log", pathParams(runPath), async (c) => {
+      const { id, runId } = c.req.valid("param");
+      const result = await useCases.readWorkLog(id, runId);
+      if (result.ok) return c.json(result.value, 200);
+      // 理由を足すと、型検査が、ここの扱いの不足を知らせる。
+      switch (result.reason) {
+        case "not_found":
+          return c.json(NOT_FOUND, 404);
+      }
+    })
+    .post(
+      "/work-items/:id/runs/:runId/push-approval",
+      pathParams(runPath),
+      jsonBody(pushApprovalBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.approvePush(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/requirements-approval",
+      pathParams(runPath),
+      jsonBody(gateApprovalBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.approveGateDocument(
+          "requirements",
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/requirements-redo",
+      pathParams(runPath),
+      jsonBody(gateRedoBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.redoGateDocument(
+          "requirements",
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(
+          conflict(
+            result.reason === "unaffordable"
+              ? "requirements_unaffordable"
+              : result.reason,
+          ),
+          409,
+        );
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/design-approval",
+      pathParams(runPath),
+      jsonBody(gateApprovalBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.approveGateDocument(
+          "design",
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/runs/:runId/design-redo",
+      pathParams(runPath),
+      jsonBody(gateRedoBody),
+      async (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = await useCases.redoGateDocument(
+          "design",
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.json({}, 200);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(
+          conflict(
+            result.reason === "unaffordable"
+              ? "design_unaffordable"
+              : result.reason,
+          ),
+          409,
+        );
+      },
+    )
+    .patch(
+      "/work-items/:id/runs/:runId",
+      pathParams(runPath),
+      jsonBody(runChangeBody),
+      (c) => {
+        const { id, runId } = c.req.valid("param");
+        const result = useCases.recordCloseReason(
+          id,
+          runId,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 閉じた PR を持たない実行には書けない。今の状態とのぶつかりとして返す。
+        return c.json(conflict(result.reason), 409);
+      },
+    );
+}

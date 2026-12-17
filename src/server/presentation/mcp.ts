@@ -30,25 +30,7 @@ import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
-import {
-  type ApiUseCases,
-  claudeCodeVersionQuery,
-  finishedWorkItemsQuery,
-  jstDay,
-  metricsQuery,
-  metricsSeriesQuery,
-  moveWorkItemBody,
-  repeatedFailuresQuery,
-  resumesAtOf,
-  seriesFailureErrors,
-  toDetailResponse,
-  toInvalidTypes,
-  toIsoOrNull,
-  toProductSummaryResponse,
-  toReadinessResponse,
-  toSummaryResponse,
-  updateWorkItemBody,
-} from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import { jstPeriod } from "@/server/presentation/jst-date";
@@ -70,6 +52,29 @@ import {
 import { serveStatelessMcp } from "@/server/presentation/mcp-transport";
 import { toRepeatedFailuresResult } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
+import {
+  seriesFailureErrors,
+  toInvalidTypes,
+} from "@/server/presentation/responses/errors";
+import { toProductSummaryResponse } from "@/server/presentation/responses/products";
+import { resumesAtOf, toIsoOrNull } from "@/server/presentation/responses/time";
+import {
+  toDetailResponse,
+  toReadinessResponse,
+  toSummaryResponse,
+} from "@/server/presentation/responses/work-items";
+import {
+  claudeCodeVersionQuery,
+  jstDay,
+  metricsQuery,
+  metricsSeriesQuery,
+  repeatedFailuresQuery,
+} from "@/server/presentation/schemas/metrics";
+import {
+  finishedWorkItemsQuery,
+  moveWorkItemBody,
+  updateWorkItemBody,
+} from "@/server/presentation/schemas/work-items";
 
 /**
  * MCP の入口が呼ぶユースケース。`main.ts` が組み立てて渡す。
