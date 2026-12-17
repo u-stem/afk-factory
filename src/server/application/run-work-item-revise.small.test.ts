@@ -2151,7 +2151,7 @@ describe("a revision run", () => {
 
       await world.start();
 
-      expect(world.requests[1]?.prompt).toContain("修正依頼は 1 件あります。");
+      expect(world.requests[1]?.prompt).toContain("修正依頼は1件あります。");
     });
 
     test("stores the reply on the entry that it answers", async () => {

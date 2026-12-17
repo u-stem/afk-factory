@@ -100,11 +100,11 @@ export function requirementsReportPrompt(
       : []),
     "読み終えたら、要件を、決まった形の JSON で書いてください。ファイルを編集したり、コミットしたりしないでください。",
     "- 言葉は、作業項目が書かれた言語に合わせてください。迷ったときは、日本語で書いてください。",
-    `- \`summary\`: この変更が果たすべきことの要約。1行で、${limits.summary} 文字までです。`,
-    `- \`acceptanceCriteria\`: 受け入れ条件。1件は、観察できる結果を、確かめられる形で、1文で言い切ります(例: 「期間を 1 年にして書き出すと、1 年分の行が出力される」)。1件は、${limits.acceptanceCriterion} 文字までです。${limits.acceptanceCriteria} 件までです。1件以上、書いてください。実装のしかたと、変えるファイルは、書かないでください。`,
-    `- \`outOfScope\`: 今回はしないこと。1件を1文にします。1件は、${limits.outOfScopeItem} 文字までです。${limits.outOfScope} 件までです。なければ、空にしてください。説明にないことを、足さないでください。`,
-    `- \`openQuestions\`: 実装の前に決まっていない点。1件を1文にします。1件は、${limits.openQuestion} 文字までです。${limits.openQuestions} 件までです。なければ、空にしてください。`,
-    "  - 勧める選択肢があるなら、同じ文の中に書いてください(例: 「書き出す期間の上限は、30 日と 1 年のどちらにするか(30 日を勧める)。」)。人が要件を承認すると、勧めを受け入れたことになります。勧めがなければ、問いだけを書いてください。",
+    `- \`summary\`: この変更が果たすべきことの要約。1行で、${limits.summary}文字までです。`,
+    `- \`acceptanceCriteria\`: 受け入れ条件。1件は、観察できる結果を、確かめられる形で、1文で言い切ります(例: 「期間を1年にして書き出すと、1年分の行が出力される」)。1件は、${limits.acceptanceCriterion}文字までです。${limits.acceptanceCriteria}件までです。1件以上、書いてください。実装のしかたと、変えるファイルは、書かないでください。`,
+    `- \`outOfScope\`: 今回はしないこと。1件を1文にします。1件は、${limits.outOfScopeItem}文字までです。${limits.outOfScope}件までです。なければ、空にしてください。説明にないことを、足さないでください。`,
+    `- \`openQuestions\`: 実装の前に決まっていない点。1件を1文にします。1件は、${limits.openQuestion}文字までです。${limits.openQuestions}件までです。なければ、空にしてください。`,
+    "  - 勧める選択肢があるなら、同じ文の中に書いてください(例: 「書き出す期間の上限は、30日と1年のどちらにするか(30日を勧める)。」)。人が要件を承認すると、勧めを受け入れたことになります。勧めがなければ、問いだけを書いてください。",
     "- 上限を超えた答えは、受け取りません。ファクトリーは、切ってから受け取ることをしません。上限の内側に収めてください。",
     "- 要件は、画面で、そのままの文として読まれます。Markdown の記法は使わず、HTML のタグと、`@名前` は書かないでください。",
   ].join("\n");
@@ -129,11 +129,11 @@ const LIST_FIELDS: ReadonlySet<RequirementsField> = new Set([
 function exceededText(exceeded: ExceededLimit): string {
   const name = FIELD_NAMES[exceeded.field];
   if (LIST_FIELDS.has(exceeded.field)) {
-    return `${name}が ${exceeded.limit} 件を超えていました。`;
+    return `${name}が${exceeded.limit}件を超えていました。`;
   }
   const at =
-    exceeded.position === undefined ? "" : `の ${exceeded.position} 件目`;
-  return `${name}${at}が ${exceeded.limit} 文字を超えていました。`;
+    exceeded.position === undefined ? "" : `の${exceeded.position}件目`;
+  return `${name}${at}が${exceeded.limit}文字を超えていました。`;
 }
 
 // 要件の欄ごとの、区切りの名前。

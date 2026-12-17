@@ -675,7 +675,7 @@ export function isEntryRepliesSchema(jsonSchema: string): boolean {
 }
 
 // サーバーの答えの頼み(`run-work-item-prompts.ts` の `entryRepliesPrompt`)が、中身の数を書く文。
-const ENTRY_COUNT = /修正依頼は (\d+) 件あります/;
+const ENTRY_COUNT = /修正依頼は(\d+)件あります/;
 
 // 答えの種類ごとの、偽の claude の答えの文。依頼した人に向けた、日本語の平文である。
 const REPLY_BODIES = {
