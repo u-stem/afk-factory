@@ -43,6 +43,7 @@ import type {
 } from "@/shared/api-types";
 import {
   noBody,
+  type NoExtraStatus,
   type ReadableResponse,
   readResponse,
   type StatusRules,
@@ -376,14 +377,15 @@ const OK = noBody({ kind: "ok" } as const);
 const NOT_FOUND = noBody({ kind: "not_found" } as const);
 const CONFLICT = noBody({ kind: "conflict" } as const);
 
-// 項目を指す操作の表。204 は成功、404 は項目なし、409 は今の状態ではできない。
-// 操作のルートが返す状態が、これに収まらなければ、型検査が通らない。
-const ACTION_RULES = {
-  204: OK,
-  400: unexpectedStatus,
-  404: NOT_FOUND,
-  409: CONFLICT,
-};
+// 項目を指す操作の表の土台。204 は成功、404 は項目なし。
+// 表には、ルートが返さない状態を書けない。ルートごとに、足す状態を選ぶ。
+const FOUND_RULES = { 204: OK, 404: NOT_FOUND };
+
+// 本文を送る操作の表の足し分。400 は CLI が送らない形なので、想定外にする。
+const BODY_SENT_RULES = { ...FOUND_RULES, 400: unexpectedStatus };
+
+// 今の状態ではできない(409)ことがある操作の表。
+const ACTION_RULES = { ...BODY_SENT_RULES, 409: CONFLICT };
 
 // 400。本文の `errors` が、欄ごとの誤り。
 function invalidOf(body: { readonly errors: FieldErrors }) {
@@ -511,7 +513,7 @@ export function createClient(
   // 応答を、状態ごとの表で読む。表にない状態と、JSON でない本文は、別のものが答えているか、版が違う。
   async function resultOf<
     R extends ReadableResponse,
-    Rules extends StatusRules<R, unknown>,
+    Rules extends StatusRules<R, unknown> & NoExtraStatus<R, Rules>,
   >(response: R, rules: Rules) {
     const outcome = await readResponse(response, rules);
     if (outcome.kind === "unexpected") throw unexpected(outcome.status, base);
@@ -620,7 +622,7 @@ export function createClient(
         (options) => items[":id"].$delete({ param: { id } }, options),
         timeouts.slow,
       );
-      return resultOf(response, ACTION_RULES);
+      return resultOf(response, FOUND_RULES);
     },
     async restoreWorkItem(id) {
       const response = await send(
@@ -628,7 +630,7 @@ export function createClient(
           items[":id"].restore.$post({ param: { id }, json: {} }, options),
         timeouts.slow,
       );
-      return resultOf(response, ACTION_RULES);
+      return resultOf(response, BODY_SENT_RULES);
     },
     async act(action, id) {
       const response = await send(
@@ -781,7 +783,7 @@ export function createClient(
           ),
         timeouts.write,
       );
-      return resultOf(response, ACTION_RULES);
+      return resultOf(response, BODY_SENT_RULES);
     },
     async withdrawChangeRequest(id) {
       const response = await send(

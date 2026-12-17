@@ -37,10 +37,21 @@ type StatusRule<T, B> =
  * 操作ごとの、状態の意味の表。
  *
  * ルートの型が返しうる状態を、すべて書く。1つでも欠けると、型検査が通らない。
+ * ルートの型が返さない状態を書いても、型検査が通らない(`NoExtraStatus`)。
  * 型にない状態(500、403 など)は、書かない。`readResponse` が想定外として返す。
  */
 export type StatusRules<R extends ReadableResponse, T> = {
   readonly [S in R["status"]]: StatusRule<T, BodyOf<R, S>>;
+};
+
+/**
+ * 表に、ルートが返さない状態があれば、その状態の読み方を `never` にして、型検査を落とす。
+ *
+ * `readResponse` と、それを包む関数が、表の型 `Rules` の制約に `StatusRules` と並べて書く。
+ * 引数の型に交差させると、表の関数の `body` の型を、文脈から決められなくなる。制約の中に置くと、決められる。
+ */
+export type NoExtraStatus<R extends ReadableResponse, Rules> = {
+  readonly [K in Exclude<keyof Rules, R["status"]>]: never;
 };
 
 // 表の1つの読み方から、読んだ値の型を取り出す。
@@ -82,21 +93,22 @@ export function tolerant<T, B>(
   return { kind: "tolerant", read };
 }
 
-/** ルートが返しうるが、この操作は想定しない状態の読み方。 */
+/** ルートが返しうるが、この操作は想定しない状態の読み方。表には、ルートが返す状態だけを書けるので、返さない状態には使えない。 */
 export const unexpectedStatus: UnexpectedRule = { kind: "unexpected" };
 
 /**
  * 応答を、状態ごとの表で読む。
  *
  * 想定外の状態と、読めない本文の扱い(投げるか、失敗の値にするか)は、呼ぶ側が決める。
+ * 読み方の関数が例外を投げたときは、返す Promise がその例外で拒否される。握りつぶさない。
  *
  * @param response 応答。
- * @param rules 状態ごとの読み方。ルートの型が返しうる状態を、すべて書く。
+ * @param rules 状態ごとの読み方。ルートの型が返しうる状態を、過不足なく書く。
  * @returns 表にあった状態は `matched` と読んだ値。表にない状態と、読めなかった本文(`tolerant` を除く)は `unexpected` と状態コード。
  */
 export function readResponse<
   R extends ReadableResponse,
-  Rules extends StatusRules<R, unknown>,
+  Rules extends StatusRules<R, unknown> & NoExtraStatus<R, Rules>,
 >(response: R, rules: Rules): Promise<ReadOutcome<ValueOf<Rules[keyof Rules]>>>;
 // 実装の型は緩い。表と応答の型の対応は、上の型で確かめている。
 export async function readResponse(

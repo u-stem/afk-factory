@@ -1,4 +1,5 @@
 import {
+  type NoExtraStatus,
   type ReadableResponse,
   readResponse,
   type StatusRules,
@@ -74,7 +75,7 @@ const SERVER = { ok: false, reason: "server" } as const;
  */
 export async function settle<
   R extends ReadableResponse,
-  Rules extends StatusRules<R, unknown>,
+  Rules extends StatusRules<R, unknown> & NoExtraStatus<R, Rules>,
 >(call: Promise<R>, rules: Rules) {
   const response = await call.catch(() => undefined);
   if (response === undefined) return NETWORK;

@@ -95,6 +95,40 @@ describe("readResponse", () => {
     expect(outcome).toEqual({ kind: "matched", value: "done" });
   });
 
+  test("rejects, at type level, rules that list a status the response type cannot have", async () => {
+    type TypedResponse = {
+      readonly status: 204;
+      readonly json: () => Promise<never>;
+    };
+    const respondTyped = (): TypedResponse => ({
+      status: 204,
+      json: () => Promise.reject(new Error("not read")),
+    });
+
+    const outcome = await readResponse(respondTyped(), {
+      204: noBody("done"),
+      // @ts-expect-error 404 は、ルートの型が返さない。
+      404: noBody("gone"),
+    });
+
+    expect(outcome).toEqual({ kind: "matched", value: "done" });
+  });
+
+  test("rejects the returned promise when a rule throws", async () => {
+    const promise = readResponse(
+      respond(409, async () => ({})),
+      {
+        409: () => {
+          throw new Error("rule failed");
+        },
+      },
+    );
+
+    const rejection = await promise.catch((error: unknown) => error);
+
+    expect(rejection).toEqual(new Error("rule failed"));
+  });
+
   test("reports a status that is not in the rules as unexpected", async () => {
     const outcome = await readResponse(respond(500, unreadable), {
       204: noBody("done"),

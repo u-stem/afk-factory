@@ -511,8 +511,12 @@ export type DeletionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" | "network" | "server" };
 
-// 本文を読まない操作の表。204 は成功、404 は項目なし。400 は画面が送らない形なので、`server` にする。
-const DELETION_RULES = { 204: DONE, 400: unexpectedStatus, 404: NOT_FOUND };
+// 項目を指す、本文を読まない操作の表の土台。204 は成功、404 は項目なし。
+// 表には、ルートが返さない状態を書けない。ルートごとに、足す状態を選ぶ。
+const FOUND_RULES = { 204: DONE, 404: NOT_FOUND };
+
+// 本文を送る操作の表。400 は画面が送らない形なので、`server` にする。
+const BODY_SENT_RULES = { ...FOUND_RULES, 400: unexpectedStatus };
 
 /**
  * 作業項目に削除の印を付ける。
@@ -526,7 +530,7 @@ export async function deleteWorkItem(id: string): Promise<DeletionResult> {
   // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
   return settle(
     workItems[":id"].$delete({ param: { id: encodeURIComponent(id) } }),
-    DELETION_RULES,
+    FOUND_RULES,
   );
 }
 
@@ -545,7 +549,7 @@ export async function restoreWorkItem(id: string): Promise<DeletionResult> {
       param: { id: encodeURIComponent(id) },
       json: {},
     }),
-    DELETION_RULES,
+    BODY_SENT_RULES,
   );
 }
 
@@ -562,8 +566,8 @@ export type ItemActionResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: ItemActionFailure };
 
-// 状態を変える操作の表。`DELETION_RULES` に、今の状態ではできないこと(409)を足す。
-const ITEM_ACTION_RULES = { ...DELETION_RULES, 409: CONFLICT };
+// 状態を変える操作の表。`BODY_SENT_RULES` に、今の状態ではできないこと(409)を足す。
+const ITEM_ACTION_RULES = { ...BODY_SENT_RULES, 409: CONFLICT };
 
 // 以下の操作は、requestGuard が POST に JSON の Content-Type を求めるので、どれも空のオブジェクトを本文にする。
 // `fetchWorkItem` と同じく、ID を符号化して、別の API のパスにならないようにする。
@@ -1094,7 +1098,7 @@ export async function withdrawChangeRequest(
     workItems[":id"]["change-request"].$delete({
       param: { id: encodeURIComponent(id) },
     }),
-    ITEM_ACTION_RULES,
+    { ...FOUND_RULES, 409: CONFLICT },
   );
 }
 
@@ -1116,7 +1120,7 @@ export async function acknowledgeIssueChanges(
       param: { id: encodeURIComponent(id) },
       json: { latestAt },
     }),
-    ITEM_ACTION_RULES,
+    BODY_SENT_RULES,
   );
 }
 
