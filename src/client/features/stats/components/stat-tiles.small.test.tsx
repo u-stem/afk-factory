@@ -30,7 +30,15 @@ const WITH_LINE: StatTile = {
   label: "マージ1件あたりの費用",
   value: [{ text: "$2.31", kind: "amount" }],
   detail: "マージ 10 件",
-  sparkline: { form: "line", paths: ["M 25 50 L 75 0"] },
+  sparkline: {
+    form: "line",
+    paths: ["M 25 50 L 75 0"],
+    dots: [
+      { x: 25, y: 50 },
+      { x: 75, y: 0 },
+      { x: 90, y: 100 },
+    ],
+  },
 };
 
 function render(
@@ -137,7 +145,7 @@ describe("StatTiles", () => {
 
   test("keeps the height of the small trend when there is none", () => {
     expect(render([WITHOUT_DETAIL])).toContain(
-      '<span aria-hidden="true" class="mt-3 block h-6"></span>',
+      '<span aria-hidden="true" class="relative mt-3 block h-6"></span>',
     );
   });
 
@@ -159,6 +167,34 @@ describe("StatTiles", () => {
     expect(render([WITH_LINE], "costUsdPerMerge")).toContain(
       'class="stroke-primary"',
     );
+  });
+
+  test("puts a dot of 3px at every valued bucket as html so that it is not stretched", () => {
+    expect(
+      render([WITH_LINE]).match(
+        /absolute size-\[3px\] -translate-1\/2 rounded-full/g,
+      ),
+    ).toHaveLength(3);
+  });
+
+  test("places a dot by its share of the width and the height", () => {
+    expect(render([WITH_LINE])).toContain('style="left:90%;top:100%"');
+  });
+
+  test("draws the dots of the selected number in the accent colour", () => {
+    expect(render([WITH_LINE], "costUsdPerMerge")).toContain(
+      "rounded-full bg-primary",
+    );
+  });
+
+  test("draws the dots of the other numbers in the colour of their line", () => {
+    expect(render([WITH_LINE], "stoppedRuns")).toContain(
+      "rounded-full bg-muted-foreground/50",
+    );
+  });
+
+  test("keeps a bar of a small value at least two pixels high", () => {
+    expect(render([WITH_DETAIL])).toContain("min-h-0.5");
   });
 
   test("keeps the thickness of the line when the box is stretched", () => {

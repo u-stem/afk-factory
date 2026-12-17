@@ -121,13 +121,44 @@ describe("sparklineOf", () => {
     expect(sparklineOf([null, 3, 4], "line")).toEqual({
       form: "line",
       paths: ["M 50 25 L 83.33 0"],
+      dots: [
+        { x: 50, y: 25 },
+        { x: 83.33, y: 0 },
+      ],
     });
+  });
+
+  test("draws an isolated valued bucket as a dot without a path", () => {
+    const sparkline = sparklineOf([1, null, 2, null, 3, 4], "line");
+    expect(sparkline?.form === "line" && sparkline.paths).toEqual([
+      "M 75 25 L 91.67 0",
+    ]);
+  });
+
+  test("keeps a dot at the isolated valued bucket", () => {
+    const sparkline = sparklineOf([1, null, 2, null, 3, 4], "line");
+    expect(sparkline?.form === "line" && sparkline.dots[1]).toEqual({
+      x: 41.67,
+      y: 50,
+    });
+  });
+
+  test("never puts a dot on a missing value", () => {
+    const sparkline = sparklineOf([1, null, 2], "line");
+    expect(sparkline?.form === "line" && sparkline.dots).toHaveLength(2);
   });
 
   test("draws only the segments that have two points", () => {
     expect(sparklineOf([1, 2, null, 3, null, 4, 5], "line")).toEqual({
       form: "line",
       paths: ["M 7.14 80 L 21.43 60", "M 78.57 20 L 92.86 0"],
+      dots: [
+        { x: 7.14, y: 80 },
+        { x: 21.43, y: 60 },
+        { x: 50, y: 40 },
+        { x: 78.57, y: 20 },
+        { x: 92.86, y: 0 },
+      ],
     });
   });
 
@@ -135,6 +166,10 @@ describe("sparklineOf", () => {
     expect(sparklineOf([0, 0], "line")).toEqual({
       form: "line",
       paths: ["M 25 100 L 75 100"],
+      dots: [
+        { x: 25, y: 100 },
+        { x: 75, y: 100 },
+      ],
     });
   });
 

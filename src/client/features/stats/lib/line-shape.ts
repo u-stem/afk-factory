@@ -20,6 +20,8 @@ export type Sparkline =
       readonly form: "line";
       /** 2点以上ある並びの線の `d`。 */
       readonly paths: readonly string[];
+      /** 値のある区切りの点の位置。1点だけの並びも、点で描く。値のない区切りには置かない。 */
+      readonly dots: readonly { readonly x: number; readonly y: number }[];
     };
 
 // 座標は、文字列を短く、試験の期待値を読みやすくするため、小数第2位に丸める。
@@ -124,6 +126,7 @@ export function areaPath(segment: LineSegment): string | undefined {
  * 区切りごとの値から、大きな数字の下に出す小さな推移を作る。
  *
  * 値のある区切りが2つに満たなければ、推移とは言えないので、何も描かない。
+ * 折れ線は、値のある区切りごとに点を置き、隣り合う区切りの間に線を引く。値のない区切りをまたいでは結ばない。
  * 縦は 0 から、いちばん大きい値までにする。
  *
  * @param values 区切りごとの値。古い順。値を出せない区切りは null。
@@ -148,11 +151,15 @@ export function sparklineOf(
       ),
     };
   }
+  const top = max > 0 ? max : 1;
   return {
     form,
-    paths: lineSegments(values, max > 0 ? max : 1).flatMap((segment) => {
+    paths: lineSegments(values, top).flatMap((segment) => {
       const path = linePath(segment);
       return path === undefined ? [] : [path];
     }),
+    dots: linePoints(values, top).flatMap((point) =>
+      point === undefined ? [] : [{ x: point.x, y: point.y }],
+    ),
   };
 }
