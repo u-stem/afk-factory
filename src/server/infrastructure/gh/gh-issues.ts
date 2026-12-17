@@ -109,13 +109,13 @@ export const CHANGE_QUERY = `query($ids: [ID!]!) { viewer { id } nodes(ids: $ids
 export const COMMENT_BODY_QUERY =
   "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id body } } }";
 
-// 変化の問い合わせで、1回に引く Issue の数。1つの Issue が 100 件のコメントを返すので、状態の問い合わせより小さくする。
+// 変化の問い合わせで、1回に引く Issue の数。1つの Issue が100件のコメントを返すので、状態の問い合わせより小さくする。
 const CHANGE_CHUNK = 20;
 
 // コメントの本文を引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const BODY_CHUNK = 50;
 
-// ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100 文字)に収める。
+// ラベルの色と説明。ファクトリーが決める固定の値で、GitHub の説明の上限(100文字)に収める。
 const LABEL_COLOR = "0075CA";
 const LABEL_DESCRIPTION =
   "ファクトリーがこのラベルを付けた Issue を作業項目として足します";

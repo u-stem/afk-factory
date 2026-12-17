@@ -48,7 +48,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "PR の確認待ちが 3 件あるため待っています",
+      title: "PR の確認待ちが3件あるため待っています",
       body: "PR を確認すると次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",
@@ -65,7 +65,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "PR の確認待ちが 2 件、入力待ちが 1 件あるため待っています",
+      title: "PR の確認待ちが2件、入力待ちが1件あるため待っています",
       body: "PR を確認するか、入力待ちに答えると次の項目に着手します",
       tag: "idle:review_backlog",
       url: "/attention",
@@ -116,7 +116,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "直近 2 回の実行が同じ理由で失敗しました",
+      title: "直近2回の実行が同じ理由で失敗しました",
       body: FAILURE_TEXTS.checks_failed,
       tag: "failures:run-2",
       url: "/items/item-2/runs",
@@ -162,7 +162,7 @@ describe("notificationContent", () => {
     };
 
     expect(notificationContent(entry)).toEqual({
-      title: "元の Issue の本文が編集され、新しいコメントが 2 件あります",
+      title: "元の Issue の本文が編集され、新しいコメントが2件あります",
       body: "Add search",
       tag: "issue_changed:item-2",
       url: "/items/item-2/runs",

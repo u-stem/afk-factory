@@ -256,7 +256,7 @@ describe("openDatabase", () => {
     existing.close();
     // openDatabase は同期で待つので、同じスレッドのタイマーは待っている間に動かない。
     // そのため、ロックを持って後で外す役は、別のスレッドの Worker にさせる。
-    // ロックを持つ時間は、busy_timeout の 5000 ミリ秒より十分に短くする。
+    // ロックを持つ時間は、busy_timeout の5000ミリ秒より十分に短くする。
     // 短すぎると、こちらのスレッドが遅れただけで、待たずに通ってしまう。
     const url = URL.createObjectURL(
       new Blob([

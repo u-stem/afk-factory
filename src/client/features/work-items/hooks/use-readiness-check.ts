@@ -15,7 +15,7 @@ import {
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
 
-// 領域の高さの動き(`HEIGHT_REVEAL` は 0.2 秒)が終わるまでの待ち。終わる前は、運ぶ先の高さが定まらない。
+// 領域の高さの動き(`HEIGHT_REVEAL` は0.2秒)が終わるまでの待ち。終わる前は、運ぶ先の高さが定まらない。
 const REGION_SETTLE_MS = 250;
 
 /**

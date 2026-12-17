@@ -161,7 +161,7 @@ describe("preReviewReportPrompt", () => {
   });
 
   test("tells the total length", () => {
-    expect(preReviewReportPrompt(false)).toContain("全部を合わせて 30000 文字");
+    expect(preReviewReportPrompt(false)).toContain("全部を合わせて30000文字");
   });
 });
 

@@ -20,7 +20,7 @@ type Point = { x: number; y: number };
 
 type ThemeState = { preference: ThemePreference; theme: Theme };
 
-// 追加と削除で同じオブジェクトを使うため、1 つだけ作る。
+// 追加と削除で同じオブジェクトを使うため、1つだけ作る。
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 
 function readCurrentTheme(): Theme {
@@ -45,7 +45,7 @@ function savePreference(preference: ThemePreference) {
   }
 }
 
-// サイドバーと設定画面が同じ状態を見るよう、状態はモジュールで 1 つだけ持つ。
+// サイドバーと設定画面が同じ状態を見るよう、状態はモジュールで1つだけ持つ。
 // 見た目のテーマは、インラインスクリプトが描画前に当てた DOM から読む(ちらつき対策 F2)。
 let state: ThemeState = {
   preference: readSavedPreference(),
@@ -60,7 +60,7 @@ function setState(next: ThemeState) {
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
-  // ブラウザの枠の色も合わせる。ライト用とダーク用の 2 つの meta を、どちらも同じ値にする。
+  // ブラウザの枠の色も合わせる。ライト用とダーク用の2つの meta を、どちらも同じ値にする。
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
     meta.setAttribute("content", THEME_COLORS[theme]);
   }

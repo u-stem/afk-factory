@@ -136,7 +136,7 @@ export function pullRequestTiles(
       value:
         cost === null ? NO_VALUE : [{ text: usdText(cost), kind: "amount" }],
       // 値が「—」の数字には、小さな行を付けない。
-      detail: cost === null ? undefined : `マージ ${metrics.mergedCount} 件`,
+      detail: cost === null ? undefined : `マージ${metrics.mergedCount}件`,
       sparkline: sparklineFor(series, "costUsdPerMerge"),
     },
   ];
@@ -257,7 +257,7 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
   ];
 }
 
-// 指摘の件数の行。印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
+// 指摘の件数の行。印ごとの行は、0件でも4つとも出し、まとまりの高さを一定にする。
 // 先頭の「指摘を数えたレビュー」は、大きな数字の2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
 // 2つの割合は、大きな数字に出すので、ここには置かない。
 // 印ごとの行の棒は、指摘の件数に対する割合である。
@@ -360,7 +360,7 @@ function prePrReviewRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
 }
 
 // PR 前のレビューの指摘の行。先頭は、2つの割合の分母になる、指摘を数えたレビューの数である。
-// 印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。棒は、PR 前のレビューの指摘の件数に対する割合である。
+// 印ごとの行は、0件でも4つとも出し、まとまりの高さを一定にする。棒は、PR 前のレビューの指摘の件数に対する割合である。
 function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
   return [
     row(

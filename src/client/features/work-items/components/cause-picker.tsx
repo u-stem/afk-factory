@@ -32,7 +32,7 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 // 選ばないことを表す、一覧の行の値。「なし」と打つと、この行が当たる。
 const NONE_VALUE = "なし";
 
-// 一覧の高さの上限。行は 2rem なので、8 行と、続きがあると分かるよう、9 行目の半分を見せる。
+// 一覧の高さの上限。行は 2rem なので、8行と、続きがあると分かるよう、9行目の半分を見せる。
 // 引き金が画面の下の方にあると、一覧は上に開く。高くすると、上の欄を覆ってしまう。
 const LIST_MAX_HEIGHT = "max-h-[17.25rem]";
 
@@ -246,7 +246,7 @@ export function CausePicker({
           </CommandList>
           {state.kind === "loaded" && state.hasMore && (
             <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-              終わった項目は、新しい {CAUSE_FINISHED_LIMIT} 件まで出します。
+              終わった項目は、新しい{CAUSE_FINISHED_LIMIT}件まで出します。
             </p>
           )}
         </Command>

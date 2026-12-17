@@ -179,7 +179,7 @@ describe("createFailureErrors", () => {
       createFailureErrors({ ok: false, reason: "rate_limited", limit: 5 }),
     ).toEqual({
       ...NO_ERRORS,
-      form: "1時間に作れるリポジトリは 5 個までです。何も作っていません。しばらくしてからもう一度お試しください。",
+      form: "1時間に作れるリポジトリは5個までです。何も作っていません。しばらくしてからもう一度お試しください。",
     });
   });
 

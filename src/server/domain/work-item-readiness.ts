@@ -35,7 +35,7 @@ export const READINESS_MCP_LIMIT = {
 /**
  * 確かめの使い捨てのフォルダを、残りとして消してよい古さ(ミリ秒)。
  *
- * 確かめは、ログインの読み出し(10 秒ほど)と、時間の上限(`READINESS_LIMITS.timeoutMs`)の間に終わる。
+ * 確かめは、ログインの読み出し(10秒ほど)と、時間の上限(`READINESS_LIMITS.timeoutMs`)の間に終わる。
  * その8倍を取り、動いている確かめのフォルダを、決して残りと見ないようにする。
  */
 export const READINESS_SCRATCH_STALE_MS = READINESS_LIMITS.timeoutMs * 8;

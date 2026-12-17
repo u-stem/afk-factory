@@ -46,13 +46,13 @@ describe("prePrReviewResultText", () => {
   test("says how many findings there are and how many of them must be fixed", () => {
     expect(
       prePrReviewResultText(reviewed([finding("must"), finding("nits")])),
-    ).toBe("指摘 2 件（MUST 1）");
+    ).toBe("指摘2件（MUST 1）");
   });
 
   test("leaves out the count of the must findings when there are none", () => {
     expect(
       prePrReviewResultText(reviewed([finding("imo"), finding("q")])),
-    ).toBe("指摘 2 件");
+    ).toBe("指摘2件");
   });
 
   test("says no findings when the report has none", () => {
@@ -61,12 +61,12 @@ describe("prePrReviewResultText", () => {
 
   test("says that there are at least that many findings when the report was cut", () => {
     expect(prePrReviewResultText(reviewed([finding("must")], true))).toBe(
-      "指摘 1 件以上（MUST 1）",
+      "指摘1件以上（MUST 1）",
     );
   });
 
   test("does not say no findings for a cut report without findings", () => {
-    expect(prePrReviewResultText(reviewed([], true))).toBe("指摘 0 件以上");
+    expect(prePrReviewResultText(reviewed([], true))).toBe("指摘0件以上");
   });
 
   test("says failed with the reason", () => {
@@ -106,7 +106,7 @@ describe("prePrReviewResultText", () => {
 describe("prePrReviewResultWithNote", () => {
   test("is the result alone for a review that the setting asked for", () => {
     expect(prePrReviewResultWithNote(reviewed([finding("must")]))).toBe(
-      "指摘 1 件（MUST 1）",
+      "指摘1件（MUST 1）",
     );
   });
 
@@ -116,7 +116,7 @@ describe("prePrReviewResultWithNote", () => {
         ...reviewed([finding("must")]),
         forcedReason: "risk",
       }),
-    ).toBe("指摘 1 件（MUST 1） · 危険度が高いため対象（設定は切）");
+    ).toBe("指摘1件（MUST 1） · 危険度が高いため対象（設定は切）");
   });
 });
 
@@ -127,14 +127,14 @@ describe("prePrReviewResultWithNote for the requirements", () => {
         ...reviewed([finding("must")]),
         forcedReason: "requirements",
       }),
-    ).toBe("指摘 1 件（MUST 1） · 受け入れ条件があるため対象（設定は切）");
+    ).toBe("指摘1件（MUST 1） · 受け入れ条件があるため対象（設定は切）");
   });
 });
 
 describe("prePrReviewLine", () => {
   test("puts the name of the review before the result", () => {
     expect(prePrReviewLine(reviewed([finding("must")]))).toBe(
-      "PR 前のレビュー: 指摘 1 件（MUST 1）",
+      "PR 前のレビュー: 指摘1件（MUST 1）",
     );
   });
 

@@ -142,15 +142,15 @@ describe("the config examples of the setup skill", () => {
 describe("the numbers of the setup skill", () => {
   test.each([
     [
-      `コマンドは、印字できる ASCII の1行で、${CONFIG_LIMITS.commandLength} 字までです。`,
+      `コマンドは、印字できる ASCII の1行で、${CONFIG_LIMITS.commandLength}字までです。`,
     ],
     [
-      `\`setup\` は ${CONFIG_LIMITS.setupCommands} 件まで、\`checks\` は ${CONFIG_LIMITS.checks} 件まで、\`protectedPaths\` は ${CONFIG_LIMITS.protectedPaths} 件までです。`,
+      `\`setup\` は${CONFIG_LIMITS.setupCommands}件まで、\`checks\` は${CONFIG_LIMITS.checks}件まで、\`protectedPaths\` は${CONFIG_LIMITS.protectedPaths}件までです。`,
     ],
-    [`重ならず、${CONFIG_LIMITS.checkNameLength} 字までです。`],
-    [`制御文字を含まない ${CONFIG_LIMITS.pathLength} 字までです。`],
+    [`重ならず、${CONFIG_LIMITS.checkNameLength}字までです。`],
+    [`制御文字を含まない${CONFIG_LIMITS.pathLength}字までです。`],
     [
-      `ファイルは ${CLAUDE_MD_LIMITS.lines} 行までで、1行は ${CLAUDE_MD_LIMITS.lineLength} 字までです。`,
+      `ファイルは${CLAUDE_MD_LIMITS.lines}行までで、1行は${CLAUDE_MD_LIMITS.lineLength}字までです。`,
     ],
   ])("states %s", (sentence) => {
     expect(skill).toContain(sentence);

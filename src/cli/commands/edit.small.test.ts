@@ -267,7 +267,7 @@ describe("afkctl edit --edit", () => {
     expect(result.stderr).toBe(
       [
         "afkctl: 説明にエディタの設定を書き換える行があるので、エディタでは開きません。",
-        "  該当: 1 行目（Emacs のファイル変数）、3 行目（vim の modeline）",
+        "  該当: 1行目（Emacs のファイル変数）、3行目（vim の modeline）",
         "  別のエージェントが書いた説明かもしれません。modeline は開いたエディタの設定を書き換えます。",
         "  読むには afkctl show 16、置き換えるには afkctl edit 16 --description-file <パス> を使ってください。",
         "",

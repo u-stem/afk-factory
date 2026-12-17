@@ -263,7 +263,7 @@ export function createGhPullRequests(options: {
       head,
       "--state",
       "open",
-      // 既定の 30 件では、同じ名前のブランチからのフォークの PR が多いと、ファクトリーの PR が一覧から漏れるため。
+      // 既定の30件では、同じ名前のブランチからのフォークの PR が多いと、ファクトリーの PR が一覧から漏れるため。
       "--limit",
       "100",
       "--json",

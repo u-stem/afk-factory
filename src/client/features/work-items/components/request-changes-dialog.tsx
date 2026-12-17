@@ -24,7 +24,7 @@ import type { useScreenDialog } from "@/client/hooks/use-shared-dialog";
 
 /** 入力欄の見本。直してほしいことと、質問を1つずつ挙げる。 */
 const REQUEST_PLACEHOLDER = [
-  "例: 在庫が 0 個なら「在庫なし」と出す",
+  "例: 在庫が0個なら「在庫なし」と出す",
   "例: 在庫はどこで数えていますか",
 ].join("\n");
 

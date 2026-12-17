@@ -543,7 +543,7 @@ describe("trendModel of the time in review", () => {
   test("writes the median as a duration", () => {
     expect(
       trendModel(series, TODAY, "medianMsInReview").buckets[0]?.lines,
-    ).toEqual([{ name: "確認待ちの時間の中央値", value: "30 分" }]);
+    ).toEqual([{ name: "確認待ちの時間の中央値", value: "30分" }]);
   });
 
   test("writes a dash for a bucket without a median", () => {
@@ -561,7 +561,7 @@ describe("trendModel of the time in review", () => {
   test("gives one cell per bucket in the hidden table", () => {
     expect(
       trendModel(series, TODAY, "medianMsInReview").buckets[2]?.cells,
-    ).toEqual(["1 時間 30 分"]);
+    ).toEqual(["1時間30分"]);
   });
 
   test("is empty when no median could be given", () => {
@@ -609,7 +609,7 @@ describe("trendModel of the cost per merge", () => {
       trendModel(series, TODAY, "costUsdPerMerge").buckets[0]?.lines,
     ).toEqual([
       { name: "マージ1件あたりの費用", value: "$2.31" },
-      { name: "マージ", value: "3 件" },
+      { name: "マージ", value: "3件" },
     ]);
   });
 
@@ -618,7 +618,7 @@ describe("trendModel of the cost per merge", () => {
       trendModel(series, TODAY, "costUsdPerMerge").buckets[1]?.lines,
     ).toEqual([
       { name: "マージ1件あたりの費用", value: "—" },
-      { name: "マージ", value: "0 件" },
+      { name: "マージ", value: "0件" },
     ]);
   });
 
@@ -632,7 +632,7 @@ describe("trendModel of the cost per merge", () => {
   test("gives two cells per bucket in the hidden table", () => {
     expect(
       trendModel(series, TODAY, "costUsdPerMerge").buckets[0]?.cells,
-    ).toEqual(["$2.31", "3 件"]);
+    ).toEqual(["$2.31", "3件"]);
   });
 
   test("puts a lone point on the line as a segment of one", () => {
@@ -753,7 +753,7 @@ describe("trendModel of the cost per review", () => {
       trendModel(series, TODAY, "costUsdPerReview").buckets[0]?.lines,
     ).toEqual([
       { name: "レビュー1回あたりの費用", value: "$0.42" },
-      { name: "レビュー", value: "4 回" },
+      { name: "レビュー", value: "4回" },
     ]);
   });
 

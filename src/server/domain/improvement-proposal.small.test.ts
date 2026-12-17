@@ -431,13 +431,13 @@ describe("improvementProposalText", () => {
 
   test("states the number of the failed runs in the window", () => {
     expect(improvementProposalText(CHOICE).description).toContain(
-      "- 失敗した実行: 過去 30 日で 4 回",
+      "- 失敗した実行: 過去30日で4回",
     );
   });
 
   test("states the number of the failed work items in the window", () => {
     expect(improvementProposalText(CHOICE).description).toContain(
-      "- 失敗した作業項目: 過去 30 日で 3 件",
+      "- 失敗した作業項目: 過去30日で3件",
     );
   });
 

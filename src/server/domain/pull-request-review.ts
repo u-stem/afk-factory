@@ -467,7 +467,7 @@ export function settledPreviousFindings(
 /**
  * 報告が、何も見つけなかったと言ってよいかを答える。
  *
- * 件数を言える報告(`completedFindingCount`)で、指摘が 0 件のときだけ、真である。
+ * 件数を言える報告(`completedFindingCount`)で、指摘が0件のときだけ、真である。
  * 確かめていないこと(`unverified`)が残っていても、真になる。
  * 指摘のないレビューの項目の自動の完了と、完了を待つかの判断が、この条件を使う。
  * 成功のステータスは、これより厳しい `hasNoFindingsAndNoUnverified` を使う。

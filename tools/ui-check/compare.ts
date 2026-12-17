@@ -15,11 +15,11 @@ const OUTSIDE: Rgb = [255, 255, 255];
 // 差分の画像の背景で、今回の画像を残す濃さ。0 なら白、1 ならそのまま。
 const FADE = 0.25;
 
-/** 2 枚の画像を比べた結果。 */
+/** 2枚の画像を比べた結果。 */
 export type Comparison = {
   /** 違う画素の数。矩形の範囲は数えない。 */
   readonly changedPixels: number;
-  /** 違う画素の、2 枚を重ねた外枠の面積に対する割合(0 から 1)。 */
+  /** 違う画素の、2枚を重ねた外枠の面積に対する割合(0 から 1)。 */
   readonly ratio: number;
   /** 違う画素を示した画像。大きさは外枠。 */
   readonly diff: RgbaImage;
@@ -142,7 +142,7 @@ export type ShapeChange = {
  *
  * @param baseline 基準の書き方。記録がなければ undefined。
  * @param current 今回の書き方。記録がなければ undefined。
- * @returns 並びが違えば、その 2 つ。同じか、どちらかの記録がなくて比べられなければ null。
+ * @returns 並びが違えば、その2つ。同じか、どちらかの記録がなくて比べられなければ null。
  */
 export function compareShapes(
   baseline: readonly string[] | undefined,
@@ -164,7 +164,7 @@ const SHAPES_SHOWN = 3;
  * 違う位置(1 から数える)と、その前後の書き方を、`SHAPES_SHOWN` 個まで出す。数が違えば、数も添える。
  *
  * @param change 書き方の違い。
- * @returns 1 行の文。
+ * @returns 1行の文。
  */
 export function describeShapeChange(change: ShapeChange): string {
   const parts: string[] = [];
@@ -189,7 +189,7 @@ export function describeShapeChange(change: ShapeChange): string {
 /** 画像の幅と高さ(画素)。 */
 export type Size = { readonly width: number; readonly height: number };
 
-/** 1 枚の画像を比べた結果の、一覧に出す形。 */
+/** 1枚の画像を比べた結果の、一覧に出す形。 */
 export type Outcome =
   | { readonly kind: "same"; readonly name: string }
   | { readonly kind: "missing"; readonly name: string }

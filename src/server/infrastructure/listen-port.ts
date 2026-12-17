@@ -26,7 +26,7 @@ export class InvalidPortError extends Error {
 }
 
 function parsePort(value: string): number {
-  // Number() は空白、指数、16進数も受け入れる。先頭の 0 は 8 進数と取り違えやすい。
+  // Number() は空白、指数、16進数も受け入れる。先頭の 0 は8進数と取り違えやすい。
   // そのため、先頭が 0 でない数字の並びか、0 だけに絞る。
   if (!/^(0|[1-9]\d{0,4})$/.test(value)) throw new InvalidPortError(value);
   const port = Number(value);

@@ -344,13 +344,13 @@ const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost"];
 
 /** 要求ごとに待つ時間の上限(ミリ秒)。超えたら、つなぎ直さずに止める。 */
 export type Timeouts = {
-  /** 読むだけの要求。サーバーは、処理中の要求を 10 秒(`Bun.serve` の idleTimeout)で切るので、それより少し長くする。 */
+  /** 読むだけの要求。サーバーは、処理中の要求を10秒(`Bun.serve` の idleTimeout)で切るので、それより少し長くする。 */
   readonly read: number;
   /** 項目を足す、直す、並べ替える、保留にするなど、すぐ終わる変更。 */
   readonly write: number;
   /**
    * 時間のかかる変更(やり直し、PR を閉じてやり直す、一時停止、再開、中止、中止の取り消し、削除、削除の取り消し)。
-   * エージェントを止めたり、git や gh を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の 12 分)に合わせる。
+   * エージェントを止めたり、git や gh を待ったりする。サーバーが1回の要求を握る上限(MCP の入口の12分)に合わせる。
    */
   readonly slow: number;
 };
@@ -463,7 +463,7 @@ function codeOf(error: unknown): unknown {
 
 // 待った時間を、秒か分で書く。
 function waited(ms: number): string {
-  return ms < 60_000 ? `${ms / 1000} 秒` : `${ms / 60_000} 分`;
+  return ms < 60_000 ? `${ms / 1000}秒` : `${ms / 60_000}分`;
 }
 
 // 送れなかった理由ごとに、文と次の手を決める。`changes` は、サーバーの記録を変える要求か。

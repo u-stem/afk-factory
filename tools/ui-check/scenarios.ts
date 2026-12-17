@@ -454,8 +454,8 @@ const WIDTHS = [1280, 390] as const;
 
 type Path = (typeof PATHS)[number];
 
-// 見本を登録する前にも撮る画面。0 件のときの表示を確かめるため。
-// 一覧は、どのタブも作業項目が 0 件になる。根は、要対応が空なので、自動のタブへ置き換わる。
+// 見本を登録する前にも撮る画面。0件のときの表示を確かめるため。
+// 一覧は、どのタブも作業項目が0件になる。根は、要対応が空なので、自動のタブへ置き換わる。
 // 統計は、5つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、案がない表示になる。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
@@ -664,7 +664,7 @@ const OPENER_PAGES: readonly (readonly [
   ["edit-started", RUNNING_ITEM_PATH, [1280]],
   // 説明の欄がない項目は、広い幅でも2つに分けず、狭い枠で出る。
   ["edit-review", REVIEW_PENDING_RUNS_PATH, [1280]],
-  // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く 2 つと、「ストア」のページから開く 2 つ。
+  // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く2つと、「ストア」のページから開く2つ。
   ["add-readiness-missing", "/auto", undefined],
   ["add-readiness-unjudged", "/auto", undefined],
   ["add-readiness-stale-missing", "/auto", undefined],
@@ -726,7 +726,7 @@ const REVISING_PATHS: readonly Path[] = [
   "/auto",
 ];
 
-/** 1 枚の撮影の条件。 */
+/** 1枚の撮影の条件。 */
 export type Scenario = {
   path: Path;
   /** 撮る前にページで行う操作。省くと、開いたままを撮る。 */
@@ -802,7 +802,7 @@ function openerScenarios(
  * 撮影の組み合わせを作る。
  *
  * 色を指定しないときは、全画面を既定の色で撮り、設定の外観のページ(`/settings`)だけ残りの色も撮る。
- * 一覧の画面(根と4つのタブ)は、見本を登録する前の 0 件の表示も撮る。それらを先頭に並べる。
+ * 一覧の画面(根と4つのタブ)は、見本を登録する前の0件の表示も撮る。それらを先頭に並べる。
  *
  * @param filters 絞り込み。空なら標準の一式。
  * @returns 撮る順に並べた組み合わせ。重複はない。
@@ -835,7 +835,7 @@ export function buildScenarios(filters: Filters): Scenario[] {
     return [...empty, ...seeded, ...opened, ...revising];
   }
 
-  // 色の一覧は、色を選ぶ外観のページを 1 つの幅で撮れば足りる。
+  // 色の一覧は、色を選ぶ外観のページを1つの幅で撮れば足りる。
   const sweepWidth = filters.width ?? WIDTHS[0];
   const others = ACCENT_IDS.filter((accent) => accent !== DEFAULT_ACCENT);
   return [

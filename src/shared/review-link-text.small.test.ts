@@ -32,7 +32,7 @@ describe("reviewStateText for a review that waits for the factory", () => {
         rereviewPending: false,
         findingFixWait: null,
       }),
-    ).toBe("確認待ち・指摘 5 件");
+    ).toBe("確認待ち・指摘5件");
   });
 });
 
@@ -44,7 +44,7 @@ describe("reviewStateText", () => {
         findingCount: 5,
         rereviewPending: false,
       }),
-    ).toBe("確認待ち・指摘 5 件");
+    ).toBe("確認待ち・指摘5件");
   });
 
   test("says no finding of a review that waits for a person", () => {
@@ -104,7 +104,7 @@ describe("reviewStateText", () => {
         findingCount: 2,
         rereviewPending: false,
       }),
-    ).toBe("指摘 2 件");
+    ).toBe("指摘2件");
   });
 
   test("says that a review was completed when the number of findings is not known", () => {

@@ -24,7 +24,7 @@ export function noRepeatedFailuresText(
     claudeCodeVersion === undefined
       ? ""
       : ` ${claudeCodeVersionsText([claudeCodeVersion])} で`;
-  return `この期間に${scope}同じ失敗が ${threshold} 回以上あったものはありません。`;
+  return `この期間に${scope}同じ失敗が${threshold}回以上あったものはありません。`;
 }
 
 /**

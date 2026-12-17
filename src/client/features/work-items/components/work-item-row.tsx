@@ -25,12 +25,12 @@ import { cn } from "@/client/lib/utils";
 import type { RowNote } from "@/shared/run-labels";
 
 // 並べ替えで、ほかの行が場所を空ける動きと、⌥+↑↓ や保存の失敗で行が滑る動き。
-// ドラッグ中に何度も割り込まれるので、選択の印の動き(SELECTION_SLIDE、0.4 秒)より短くする。
+// ドラッグ中に何度も割り込まれるので、選択の印の動き(SELECTION_SLIDE、0.4秒)より短くする。
 const REORDER_SLIDE: Transition = { duration: 0.2, ease: EASE_OUT };
 
 // 置いた行が、空いた場所へ収まる動き。
 // motion は、この戻りを時間ではなくばねで動かす。減衰を 2√剛性 より少し大きくして、行き過ぎないようにする。
-// 剛性は、REORDER_SLIDE(EASE_OUT)にそろえ、0.1 秒で9割まで寄り、約 0.2 秒で止まる硬さにする。
+// 剛性は、REORDER_SLIDE(EASE_OUT)にそろえ、0.1秒で9割まで寄り、約0.2秒で止まる硬さにする。
 // 止める判定(restDelta)は、既定の 1px では終わり際に跳んで見えるので、0.5px にする。
 // 離したときの速さをばねに足さない(`dragMomentum={false}`)ので、止まった状態から始まり、行き過ぎない。
 const REORDER_DROP = {

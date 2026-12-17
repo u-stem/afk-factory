@@ -122,50 +122,44 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // 確かめの上限(`READINESS_LIMITS`、`READINESS_MCP_LIMIT`)
   [
     "docs/guide/cli.md",
-    `エージェントは、${seconds} 秒と ${budget} 米ドルを目安に止まります`,
+    `エージェントは、${seconds}秒と${budget}米ドルを目安に止まります`,
   ],
   [
     "docs/guide/mcp.md",
-    `${seconds} 秒と ${budget} 米ドルを超えると、エージェントを止めます`,
+    `${seconds}秒と${budget}米ドルを超えると、エージェントを止めます`,
   ],
-  [
-    "docs/guide/mcp.md",
-    `MCP の入口からは、${hours}時間に ${checks} 回までです`,
-  ],
+  ["docs/guide/mcp.md", `MCP の入口からは、${hours}時間に${checks}回までです`],
+  ["docs/guide/safety.md", `1回が${seconds}秒と${budget}米ドルを目安に止まり`],
   [
     "docs/guide/safety.md",
-    `1回が ${seconds} 秒と ${budget} 米ドルを目安に止まり`,
-  ],
-  [
-    "docs/guide/safety.md",
-    `MCP の入口から頼めるのは、${hours}時間に ${checks} 回までです`,
+    `MCP の入口から頼めるのは、${hours}時間に${checks}回までです`,
   ],
   [
     "docs/factory/limits.md",
-    `1回の確かめは、${seconds} 秒と、${budget} 米ドルを目安に、エージェントを止める`,
+    `1回の確かめは、${seconds}秒と、${budget}米ドルを目安に、エージェントを止める`,
   ],
-  ["docs/factory/limits.md", `直近 ${hours} 時間に、${checks} 回までである`],
+  ["docs/factory/limits.md", `直近${hours}時間に、${checks}回までである`],
   [
     "docs/factory/limits.md",
-    `答えまで ${seconds} 秒近くかかるので、サーバーは待ちの時間の上限を外す`,
+    `答えまで${seconds}秒近くかかるので、サーバーは待ちの時間の上限を外す`,
   ],
   [
     "docs/development/entries.md",
-    `${hours}時間に ${checks} 回までで、超えたら \`too_many_checks\` の失敗を返す`,
+    `${hours}時間に${checks}回までで、超えたら \`too_many_checks\` の失敗を返す`,
   ],
   [
     "docs/factory/pipeline.md",
-    `時間の上限（${seconds} 秒）に達した: \`timed_out\``,
+    `時間の上限（${seconds}秒）に達した: \`timed_out\``,
   ],
 
   // MCP の入口から足せる、終わっていない項目の上限(`MCP_OPEN_ITEM_LIMIT`)
   [
     "docs/guide/mcp.md",
-    `MCP の入口から足した、終わっていない作業項目は、${openItems} 件までです`,
+    `MCP の入口から足した、終わっていない作業項目は、${openItems}件までです`,
   ],
   [
     "docs/guide/mcp.md",
-    `${openItems} 件に達すると、\`add_work_item\` は \`too_many_open_items\``,
+    `${openItems}件に達すると、\`add_work_item\` は \`too_many_open_items\``,
   ],
   [
     "docs/factory/limits.md",
@@ -241,19 +235,19 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // 設定のファイルの上限(`CONFIG_LIMITS`)
   [
     "docs/factory/pipeline.md",
-    `コマンドは、印字できる ASCII の1行で、${CONFIG_LIMITS.commandLength} 字までである`,
+    `コマンドは、印字できる ASCII の1行で、${CONFIG_LIMITS.commandLength}字までである`,
   ],
   [
     "docs/factory/pipeline.md",
-    `\`setup\` は ${CONFIG_LIMITS.setupCommands} 件まで、\`checks\` は ${CONFIG_LIMITS.checks} 件まで、\`protectedPaths\` は ${CONFIG_LIMITS.protectedPaths} 件まで`,
+    `\`setup\` は${CONFIG_LIMITS.setupCommands}件まで、\`checks\` は${CONFIG_LIMITS.checks}件まで、\`protectedPaths\` は${CONFIG_LIMITS.protectedPaths}件まで`,
   ],
   [
     "docs/factory/pipeline.md",
-    `だけの ${CONFIG_LIMITS.checkNameLength} 字までで、重ならない`,
+    `だけの${CONFIG_LIMITS.checkNameLength}字までで、重ならない`,
   ],
   [
     "docs/factory/pipeline.md",
-    `パスは、制御文字を含まない ${CONFIG_LIMITS.pathLength} 字まで`,
+    `パスは、制御文字を含まない${CONFIG_LIMITS.pathLength}字まで`,
   ],
 
   // レビューの行のコメントの上限(`MAX_REVIEW_INLINE_COMMENTS`)
@@ -287,7 +281,7 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   // レビューのエージェントに渡す検証の件数(`CONFIG_LIMITS.checks`)
   [
     "docs/guide/pull-request-reviews.md",
-    `先頭から ${CONFIG_LIMITS.checks} 件を超えた分の検証`,
+    `先頭から${CONFIG_LIMITS.checks}件を超えた分の検証`,
   ],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)

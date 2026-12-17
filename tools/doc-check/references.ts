@@ -43,7 +43,7 @@ export const ROOT_FILES: readonly string[] = [
   "tsconfig.json",
 ];
 
-// 1 つのパスを指さない書き方。ワイルドカード、置き場の名前(`<name>`)、ルートのパラメータ(`/:id`)。
+// 1つのパスを指さない書き方。ワイルドカード、置き場の名前(`<name>`)、ルートのパラメータ(`/:id`)。
 const PLACEHOLDER = /[*<]|\/:/;
 
 // パスの後ろに付く、行の指定(`:12`、`:12-30`、`#L12`、`#L12-L30`)。
@@ -103,7 +103,7 @@ export function withoutFences(markdown: string): string {
     .join("\n");
 }
 
-// コードの文字列を、前後の空白 1 つを除いて返す。空白だけのときは、そのまま。
+// コードの文字列を、前後の空白1つを除いて返す。空白だけのときは、そのまま。
 function codeText(raw: string): string {
   return raw.length > 2 && raw.startsWith(" ") && raw.endsWith(" ")
     ? raw.slice(1, -1)
@@ -117,7 +117,7 @@ export function inlineCodes(markdown: string): string[] {
   );
 }
 
-// このリポジトリの 1 つのパスなら、行の指定を除いて返す。コマンド、置き場の名前、ほかのものは undefined。
+// このリポジトリの1つのパスなら、行の指定を除いて返す。コマンド、置き場の名前、ほかのものは undefined。
 function repositoryPath(code: string): string | undefined {
   if (/\s/.test(code) || PLACEHOLDER.test(code)) return undefined;
   const path = code.replace(LINE_SUFFIX, "");

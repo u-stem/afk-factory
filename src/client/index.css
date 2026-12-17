@@ -105,7 +105,7 @@ html[data-reordering] * {
   transition: none;
 }
 
-/* テーマとアクセント色を切り替える間は、色をなだらかに変えず、1 フレームで切り替える。 */
+/* テーマとアクセント色を切り替える間は、色をなだらかに変えず、1フレームで切り替える。 */
 /* 途中の色が混ざると、ちらついて見えるため。属性は color-switch.ts が付け外しする。 */
 [data-color-switching] *,
 [data-color-switching] ::before,

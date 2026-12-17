@@ -96,7 +96,7 @@ type Options = {
   closes?: boolean;
 };
 
-// run-1 の片付けの予定。中止した実行の、30 日後の予定。
+// run-1 の片付けの予定。中止した実行の、30日後の予定。
 const CLEANUP: RunCleanup = {
   runId: "run-1",
   repository: "acme/web",

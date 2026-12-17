@@ -212,7 +212,7 @@ function createOpenTabRoutes<TParent extends AnyRoute>(
 }
 
 // 終了のタブの、URL の問い合わせ。`limit` は「さらに表示」で増やした件数で、省くと最初の件数で読む。
-// 件数を URL に置き、読み込み直しと「戻る」と 5 秒ごとの読み直しで、同じ件数を読む。
+// 件数を URL に置き、読み込み直しと「戻る」と5秒ごとの読み直しで、同じ件数を読む。
 // 読めない値でも、キーを undefined で返す。キーを省くと、ルーターが URL の元の値を残し、そのまま API に送ってしまうため。
 function validateDoneSearch(search: Record<string, unknown>): {
   limit?: number | undefined;

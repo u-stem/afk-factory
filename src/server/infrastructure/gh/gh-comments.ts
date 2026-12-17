@@ -23,7 +23,7 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 
 // 他人の文を読む前に、印だけを読む問い合わせ(1回目)。本文、パス、差分の断片は、1つも頼まない。
 // 3つの一覧は、それぞれ `$with…` が真のときだけ読み、次のページがあるものだけを、次の回に読む。
-// 応答の大きさを抑えるため、会話とレビューは 100 件、スレッドは 50 件、スレッドの中のコメントは 50 件ずつ読む。
+// 応答の大きさを抑えるため、会話とレビューは100件、スレッドは50件、スレッドの中のコメントは50件ずつ読む。
 const ACTOR = "__typename ... on User { id }";
 const COMMENT_FIELDS = `id databaseId createdAt updatedAt lastEditedAt isMinimized createdViaEmail author { ${ACTOR} } editor { ${ACTOR} }`;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
