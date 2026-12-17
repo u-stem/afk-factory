@@ -25,6 +25,7 @@ const prBodyAsked = z.object({ prBody: z.string() });
 // 長さの上限を超えた答えは、決まった形でないものとして扱う。
 // 本文は、前後の空白を除き、空でなければならない。頼む形より意図して厳しい。上限は、除いた後の長さで照らす。
 const repliesSchema = repliesAsked.extend({
+  // 配列は読む側で作り直す。要素の変更は、`replyAsked` から届く。配列そのものの上限を頼む形に足したら、ここにも足す。
   replies: z.array(
     replyAsked.extend({
       body: z.string().trim().min(1).pipe(replyAsked.shape.body),

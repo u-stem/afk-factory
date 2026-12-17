@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   confirmableRunId,
+  INVESTIGATION_CONFIDENCES,
   INVESTIGATION_REPORT_LIMITS,
   type InvestigationReport,
   type InvestigationReportDraft,
@@ -12,6 +13,12 @@ import {
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 
 const LIMITS = INVESTIGATION_REPORT_LIMITS;
+
+describe("INVESTIGATION_CONFIDENCES", () => {
+  test("names the three levels of confidence, which the agent is asked to pick from", () => {
+    expect([...INVESTIGATION_CONFIDENCES]).toEqual(["high", "medium", "low"]);
+  });
+});
 
 function draft(
   overrides: Partial<InvestigationReportDraft> = {},

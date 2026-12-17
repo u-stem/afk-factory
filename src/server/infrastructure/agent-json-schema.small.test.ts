@@ -79,3 +79,50 @@ describe("toAgentJsonSchema", () => {
     expect(schemaOf(z.number())).toEqual({ type: "number" });
   });
 });
+
+describe("toAgentJsonSchema with a schema that the input side would hide", () => {
+  test.each([
+    ["a transform", z.string().transform((text) => text.length)],
+    ["a pipe", z.string().pipe(z.string().max(3))],
+    ["a preprocess", z.preprocess((value) => value, z.string())],
+    ["a default", z.string().default("a")],
+    ["a prefault", z.string().prefault("a")],
+    ["a catch", z.string().catch("a")],
+    ["a lazy schema", z.lazy(() => z.string())],
+  ])("throws for %s", (_kind, schema) => {
+    expect(() => toAgentJsonSchema(schema)).toThrow(/must not contain/);
+  });
+
+  test.each([
+    ["an object field", z.object({ a: z.string().default("a") })],
+    ["an array element", z.array(z.string().catch("a"))],
+    [
+      "an optional field",
+      z.object({ a: z.string().pipe(z.string()).optional() }),
+    ],
+    ["a nullable field", z.object({ a: z.string().default("a").nullable() })],
+    ["a union option", z.union([z.string(), z.string().prefault("a")])],
+  ])("throws for one inside %s", (_place, schema) => {
+    expect(() => toAgentJsonSchema(schema)).toThrow(/must not contain/);
+  });
+
+  test("names the kind in the message", () => {
+    expect(() => toAgentJsonSchema(z.string().default("a"))).toThrow(
+      "a default",
+    );
+  });
+
+  test.each([
+    ["a refine", z.string().refine((text) => text !== "")],
+    ["a trim", z.string().trim().min(1)],
+    ["a length limit", z.string().min(1).max(3)],
+    ["an integer", z.int().min(1)],
+    ["a strict object", z.strictObject({ a: z.string() })],
+    ["a nullable", z.string().nullable()],
+    ["an optional", z.object({ a: z.string().optional() })],
+    ["an enum", z.enum(["a", "b"])],
+    ["a union", z.union([z.string(), z.number()])],
+  ])("does not throw for %s", (_kind, schema) => {
+    expect(() => toAgentJsonSchema(schema)).not.toThrow();
+  });
+});

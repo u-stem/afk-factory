@@ -63,6 +63,7 @@ const previousSchema = z
 // 指摘の行は、数でなくてもよい。1 以上の整数でなければ、ファイル全体への指摘にする(domain)。
 // 印が、決まった語でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
 const draftSchema = reportAsked.extend({
+  // 配列は読む側で作り直す。要素の変更は、`findingAsked` から届く。配列そのものの上限を頼む形に足したら、ここにも足す。
   findings: z
     .array(
       findingAsked.extend({

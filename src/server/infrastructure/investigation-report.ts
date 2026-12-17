@@ -44,6 +44,7 @@ const draftSchema = reportAsked.extend({
     confidenceSchema.nullish(),
   ),
   confidenceReason: z.string().nullish(),
+  // 配列は読む側で作り直す。要素の変更は、`findingAsked` から届く。配列そのものの上限を頼む形に足したら、ここにも足す。
   findings: z
     .array(
       findingAsked.extend({
