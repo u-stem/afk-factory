@@ -10,6 +10,7 @@ import { openProductSettings } from "@/client/features/products/hooks/use-settin
 import { confirmsDeletion } from "@/client/features/products/lib/product-deletion";
 import { movesBetweenProductViews } from "@/client/features/products/lib/product-page-path";
 import { useScreenDialog } from "@/client/hooks/use-shared-dialog";
+import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 
 /**
  * プロダクト全体への操作「名前を変更」と「削除」を用意する。プロダクトのページと、その設定の画面で呼ぶ。
@@ -56,7 +57,7 @@ export function useProductActions(
   const { id } = product;
   useEffect(
     () =>
-      router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+      subscribeNavigationStart(router, ({ fromLocation, toLocation }) => {
         if (
           !movesBetweenProductViews(
             fromLocation?.pathname,
