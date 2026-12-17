@@ -111,6 +111,7 @@ import { createRestoreWorkItem } from "@/server/application/restore-work-item";
 import { createResumeWorkItem } from "@/server/application/resume-work-item";
 import { createRetryWorkItem } from "@/server/application/retry-work-item";
 import { createReviewTextGate } from "@/server/application/review-text-gate";
+import { createRouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import { createRunControl } from "@/server/application/run-control";
 import { createRunWorkItem } from "@/server/application/run-work-item";
 import { createSetAuditProposalTreatment } from "@/server/application/set-audit-proposal-treatment";
@@ -152,6 +153,7 @@ import {
   readRepositoryStage,
 } from "@/server/infrastructure/agent/extension-files";
 import { factoryMcpServers } from "@/server/infrastructure/agent/factory-mcp";
+import { PATTERN_ROUTING_FORMAT } from "@/server/infrastructure/agent/pattern-routing";
 import {
   PR_TEXT_FORMAT,
   SETUP_PR_TEXT_FORMAT,
@@ -696,6 +698,16 @@ let stopped = false;
 function startSoon() {
   if (!stopped) watchStart();
 }
+// 判断を待つ項目のパターンを、次の間隔を待たずに選ぶ。前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。
+// Issue から項目を足したときと、やり直して待機中に戻したときに呼ぶ。
+function routePatternsSoon() {
+  if (!stopped) routePatternsWatcher.request();
+}
+// Issue から項目を足したら、パターンの判断を流し、着手も確かめる。判断を待つ項目は、判断が済むまで着手しない。
+function issueItemsAdded() {
+  routePatternsSoon();
+  startSoon();
+}
 // Issue からの追加を、次の間隔を待たずに流す。設定を入れたとき、ラベルが変わったとき、リポジトリを登録したとき、
 // 元の Issue も閉じる選びで、項目を変更不要で完了にしたときに呼ぶ(閉じる段が、同じ回の中にあるため)。
 // 前の回が流れている間に呼ばれたら、その回の直後に1回だけ流し直す。同時には走らず、頼みも読み落とさない。
@@ -904,7 +916,32 @@ const productExtensionChecks = createProductExtensionChecks({
   clock: systemClock,
   onError: logRunnerError,
 });
+// 着手の前の、パターンの判断。Issue から足した項目を、項目の文から選んだパターンで着手させる。
+// 見張り(`routePatternsWatcher`)が流す。git には触れないので、着手の確かめの錠(`gitTurn`)は取らない。
+// 登録の前の確かめとは、別の印で流す。互いを断らない。
+const routeWorkItemPatterns = createRouteWorkItemPatterns({
+  status: factoryStatus,
+  runs: runRepository,
+  workItems: repository,
+  products: productRepository,
+  settings: settingsRepository,
+  clock: systemClock,
+  agent: agentRunner,
+  extensions: extensionStore,
+  scratch: createScratchSpaces({
+    dir: dirs.scratch,
+    ids: uuidV7IdGenerator,
+  }),
+  factoryStage: FACTORY_STAGE,
+  format: PATTERN_ROUTING_FORMAT,
+  ids: uuidV7IdGenerator,
+  log: logLine,
+  logError,
+  // 判断を終えた項目が、次の間隔を待たずに着手できるようにする。
+  onSettled: startSoon,
+});
 const startNextWorkItem = createStartNextWorkItem({
+  patternJudging: routeWorkItemPatterns,
   settings: settingsRepository,
   findingHolds: findingFixHolds,
   runs: runRepository,
@@ -1011,7 +1048,7 @@ const addGithubIssues = createAddGithubIssues({
   store: issueIntakeStore,
   clock: systemClock,
   idGenerator: uuidV7IdGenerator,
-  onMayStart: startSoon,
+  onMayStart: issueItemsAdded,
   log: logLine,
   onError: errorLogger("Error in the Issue intake:"),
 });
@@ -1202,6 +1239,8 @@ const retryWorkItem = createRetryWorkItem({
   control,
   dirs,
   clock: systemClock,
+  // やり直して待機中に戻った Issue の項目は、判断をやり直す。次の間隔を待たずに流す。
+  onRetried: routePatternsSoon,
 });
 // 画面の API と、拡張リポジトリを新しく作る操作が、同じ結ぶ道を使う。
 const setProductExtension = createSetProductExtension({
@@ -1998,6 +2037,18 @@ const issueIntakeWatcher = createRequestableWatcher(
   }),
 );
 
+// パターンの判断の見張り。着手の見張りと同じ間隔で流し、頼みも受ける(`routePatternsSoon`)。
+// 錠(`gitTurn`)は取らない。判断は git にも複製にも触れず、錠を持つ着手の確かめを、エージェントの待ちで止めないため。
+// 登録の前の確かめとは、別の印で流す。止める合図は、見張りを止めるときに出す。動いているエージェントを止め、次の項目に進まない。
+const routePatternsAbort = new AbortController();
+const routePatternsWatcher = createRequestableWatcher(
+  "route the work item patterns",
+  async () => {
+    if (stopped) return;
+    await routeWorkItemPatterns.round(routePatternsAbort.signal);
+  },
+);
+
 // PR のレビューの見張り。Issue の見張りと同じ作りで、別の見張りにする。Issue の読み出しが遅くても、PR を待たせないため。
 // 足すのは、1つの PR に1回までにする。重なった回があっても、保存先の `addItem` が、同じ PR から作業項目を2つ作らない。
 // 先に、閉じられた PR の項目の中止と、結果が出た項目の完了を流し、その後で足す。閉じられた PR の項目が、足せる数の上限を塞がないため。
@@ -2094,6 +2145,7 @@ createPauseInterruptedRuns({
 // `watchCleanUp` は、自分のタイマーを持たない。掃除(`purge`)と、実行が終わる回から呼ぶため。
 const runnerWatchers = [
   { run: watchStart, everyMs: START_INTERVAL_MS },
+  { run: routePatternsWatcher.tick, everyMs: START_INTERVAL_MS },
   { run: watchPullRequests, everyMs: PULL_REQUEST_INTERVAL_MS },
   { run: watchComments, everyMs: COMMENT_INTAKE_INTERVAL_MS },
   { run: watchReplies, everyMs: REPLY_POST_INTERVAL_MS },
@@ -2112,6 +2164,7 @@ const stopRunnerTimers = scheduleWatchers(runnerWatchers, intervalTimers);
 Reflect.set(globalThis, RUNNER_SLOT, () => {
   stopped = true;
   stopRunnerTimers();
+  routePatternsAbort.abort();
   control.stopAll();
   registry.stopAll();
 });

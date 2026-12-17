@@ -32,7 +32,7 @@ export type RetryWorkItem = (
  * 失敗か中止の作業項目を、待機中に戻すユースケースを作る。
  *
  * 並び順は変えない。次の着手は、最初から流し直す。
- * 待機中へ戻すときは、ファクトリーがパターンを選び直せるようにする(`resetPatternJudgement`)。
+ * 待機中へ戻すときは、ファクトリーがパターンを選び直せるようにする(`resetPatternJudgement`)。戻したら `onRetried` を呼び、判断を急がせる。
  * 先に、項目のすべての実行の worktree を、残っていれば消す。消せなければ例外を投げ、状態は変えない。
  * 消す実行の片付けの予定は、worktree を消す前に取り出す。消せなければ、予定を戻す。
  * 止めた流れがまだ動いていれば、`not_retryable` を返す。
@@ -60,6 +60,8 @@ export function createRetryWorkItem(deps: {
   /** `runs` は、実行の場所を置くフォルダの絶対パス。 */
   readonly dirs: { readonly runs: string };
   readonly clock: Clock;
+  /** 待機中に戻したときに呼ぶ。判断を待つ項目の、パターンの判断を急がせる。省くと、呼ばない。 */
+  readonly onRetried?: () => void;
 }): RetryWorkItem {
   return async (id, entry) => {
     const item = deps.workItems.findById(id);
@@ -110,7 +112,7 @@ export function createRetryWorkItem(deps: {
       }
     }
     // 消している間に状態が変わっていれば、戻さない。
-    return deps.workItems.setStatus(id, item.status, "todo", {
+    const retried = deps.workItems.setStatus(id, item.status, "todo", {
       at: deps.clock.now(),
       actor: "human",
       reason: "retry",
@@ -125,8 +127,9 @@ export function createRetryWorkItem(deps: {
       ...(item.status === "awaiting_input" || item.status === "canceled"
         ? { inputRequests: "close" as const }
         : {}),
-    })
-      ? { ok: true }
-      : { ok: false, reason: "not_retryable" };
+    });
+    if (!retried) return { ok: false, reason: "not_retryable" };
+    deps.onRetried?.();
+    return { ok: true };
   };
 }
