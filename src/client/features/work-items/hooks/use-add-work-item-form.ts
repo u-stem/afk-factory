@@ -57,6 +57,7 @@ import {
 import { useFocusAfterRender } from "@/client/hooks/use-focus-after-render";
 import { useSaveState } from "@/client/hooks/use-save-state";
 import type { AddSeed } from "@/client/hooks/use-seeded-add-dialog";
+import { type Destination } from "@/client/lib/audit-item-destination";
 import { type DraftRead } from "@/client/lib/draft";
 import { readStoredDraft, writeStoredDraft } from "@/client/lib/draft-storage";
 import { NO_ERRORS } from "@/client/lib/form-errors";
@@ -90,10 +91,15 @@ const NO_DRAFT = {
  *
  * - `draft`: 通常のダイアログ。入力は下書きとして localStorage に残り、開くたびに戻る
  * - `seed`: 用意した入力から開くダイアログ。開くたびに `seed` から作り、閉じたら捨てる。`seed` は、開く前は undefined
+ *   `destination` は、使える設定の行き先(`liveDestination`)。あれば、そのプロダクトとリポジトリを初めに選ぶ。なければ、選ばない
  */
 export type AddOrigin =
   | { readonly kind: "draft" }
-  | { readonly kind: "seed"; readonly seed: AddSeed | undefined };
+  | {
+      readonly kind: "seed";
+      readonly seed: AddSeed | undefined;
+      readonly destination: Destination | undefined;
+    };
 
 // 最後に出した、追加を知らせるトースト。通常のダイアログと、案の行から開くダイアログは、別のフォームの状態を持つが、トーストは1つの画面を共有する。
 // どちらを開いても、どちらが出したトーストも消えるよう、モジュールで1つだけ持つ。
@@ -122,6 +128,7 @@ export type AddedNotice = { readonly id: string; readonly title: string };
  *   絞りは案内で、保存の可否はサーバーが決める。一覧そのものが読めていない(null)ときは、絞らず、理由の文も出さず、戻した下書きの種別も替えない。
  *   一覧が読めていて、選んだリポジトリがその中にないときは、設定のファイルをまだ読んでいないものとして絞る。
  * @param origin 入力の出どころ。`seed` のときは、下書きに触れず、開くたびに用意した入力から始める。種別は、選べるなら「改善」にする(`createSeededForm`)。
+ *   行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。種別が選べるかは、そのリポジトリで決める。
  *   保存に成功したら、結ぶ改善の案の番号(`seed.auditProposal`)を送る。
  * @returns 入力とエラー、それらを変える関数、フォーカスを移す先の要素を登録する `elements`。
  *   `productId` は、画面に出し、保存に送るプロダクト(選んでいなければ初期値)。`setProduct` で選ぶ。
@@ -151,6 +158,7 @@ export function useAddWorkItemForm(
   const router = useRouter();
   const seeded = origin.kind === "seed";
   const seed = origin.kind === "seed" ? origin.seed : undefined;
+  const destination = origin.kind === "seed" ? origin.destination : undefined;
   const drafts = seeded ? NO_DRAFT : STORED_DRAFT;
   const [values, setValues] = useState<AddFormValues>(() => {
     const read = drafts.read();
@@ -238,7 +246,19 @@ export function useAddWorkItemForm(
     if (seeded) {
       // 入力を用意する前の描画では、何もしない。空の入力のまま見せ、案に結ばない項目を足してしまわないよう、保存も断る(`save`)。
       if (seed !== undefined) {
-        setValues(createSeededForm(seed, availability.choosable));
+        // 行き先を選んで始めるときは、種別が選べるかも、その行き先のリポジトリで決める。今の入力のリポジトリ(選んでいない)では決めない。
+        const choosable =
+          destination === undefined
+            ? availability.choosable
+            : kindAvailability(
+                setupTargetOf(
+                  destination.productId,
+                  destination.repository,
+                  setups,
+                ),
+                products.some((product) => product.repositories.length > 0),
+              ).choosable;
+        setValues(createSeededForm(seed, choosable, destination));
       }
       return;
     }

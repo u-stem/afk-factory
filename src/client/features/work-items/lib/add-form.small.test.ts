@@ -67,6 +67,20 @@ describe("createSeededForm", () => {
     expect([form.productId, form.repository]).toEqual([undefined, undefined]);
   });
 
+  test("chooses the product of the destination", () => {
+    const destination = { productId: "p1", repository: "acme/web" };
+
+    expect(createSeededForm(SEED, ["chore"], destination).productId).toBe("p1");
+  });
+
+  test("chooses the repository of the destination", () => {
+    const destination = { productId: "p1", repository: "acme/web" };
+
+    expect(createSeededForm(SEED, ["chore"], destination).repository).toBe(
+      "acme/web",
+    );
+  });
+
   test("does not count the title as one that was filled in by the dialog", () => {
     expect(createSeededForm(SEED, ["chore"]).titlePrefilled).toBe(false);
   });

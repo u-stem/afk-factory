@@ -31,6 +31,7 @@ import {
 import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
 import { useFocusOnOpenRequest } from "@/client/hooks/use-focus-on-open-request";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
+import type { Destination } from "@/client/lib/audit-item-destination";
 import { CHECK_SPRING, EASE_OUT } from "@/client/lib/motion";
 import { finishDescription } from "@/shared/description-template";
 
@@ -68,19 +69,26 @@ export function AddWorkItemDialog(props: DialogProps) {
  * 改善の案の行の「作業項目を足す」から開く、作業項目を追加するダイアログ。
  *
  * 通常のダイアログと同じ入力欄と保存の動きで、次が違う。
- * - 開くたびに、用意した入力(案のタイトルと、案を挙げた指摘から作った説明)から始める。種別は、選べるなら「改善」にする。プロダクトとリポジトリは、人が選ぶ
+ * - 開くたびに、用意した入力(案のタイトルと、案を挙げた指摘から作った説明)から始める。種別は、選べるなら「改善」にする
+ * - 使える設定の行き先(`destination`)があれば、そのプロダクトとリポジトリを選んで始める。なければ、選ばない。どちらも人が選び直せる。種別が選べるかは、行き先のリポジトリで決める
  * - 入力はメモリにだけ持つ。通常のダイアログの下書き(localStorage)は、読みも、書きも、消しもしない。閉じたら、入力を捨てる
  * - 「破棄」と「続けて追加」は置かない。閉じれば入力は捨てられ、追加したら閉じる
  * - 保存すると、足した項目を、案に結ぶ
  * - 閉じ終えたとき、開く前の押した要素がもうなければ、開いた画面が決めた先(`AddSeed.returnFocus`)へフォーカスを移す
  */
-export function SeededAddWorkItemDialog(props: DialogProps) {
+export function SeededAddWorkItemDialog({
+  destination,
+  ...props
+}: DialogProps & {
+  /** 使える設定の行き先(`liveDestination`)。なければ undefined。 */
+  destination: Destination | undefined;
+}) {
   const dialog = useSeededAddDialog();
   return (
     <AddDialog
       {...props}
       dialog={dialog}
-      origin={{ kind: "seed", seed: dialog.seed }}
+      origin={{ kind: "seed", seed: dialog.seed, destination }}
     />
   );
 }

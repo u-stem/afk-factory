@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   destinationChoice,
   destinationOptions,
+  liveDestination,
   NO_DESTINATION,
   parseDestinationChoice,
 } from "@/client/lib/audit-item-destination";
@@ -74,5 +75,29 @@ describe("parseDestinationChoice", () => {
 
   test("returns undefined for a value that no option has", () => {
     expect(parseDestinationChoice("p1 acme/other", PRODUCTS)).toBeUndefined();
+  });
+});
+
+describe("liveDestination", () => {
+  test("returns the destination when the product and the repository are live", () => {
+    expect(
+      liveDestination({ productId: "p3", repository: "acme/tool" }, PRODUCTS),
+    ).toEqual({ productId: "p3", repository: "acme/tool" });
+  });
+
+  test("returns nothing when no destination is set", () => {
+    expect(liveDestination(null, PRODUCTS)).toBeUndefined();
+  });
+
+  test("returns nothing when the product is gone", () => {
+    expect(
+      liveDestination({ productId: "gone", repository: "acme/tool" }, PRODUCTS),
+    ).toBeUndefined();
+  });
+
+  test("returns nothing when the repository is no longer one of the product", () => {
+    expect(
+      liveDestination({ productId: "p3", repository: "acme/api" }, PRODUCTS),
+    ).toBeUndefined();
   });
 });
