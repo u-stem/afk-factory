@@ -6,17 +6,39 @@ import {
   type InvestigationReport,
   toInvestigationReport,
 } from "@/server/domain/investigation";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
 // 確信度の段。画面と CLI が、この値から日本語の語を決める。
 const confidenceSchema = z.enum(INVESTIGATION_CONFIDENCES);
 
-// エージェントの出力の形。長さと件数は、ここでは見ない。domain が、断らずに上限へ切る(`toInvestigationReport`)。
+// 調べた点1件の頼む形。
+const findingAsked = z.object({
+  title: z.string(),
+  body: z.string(),
+  references: z.array(z.string()),
+});
+
+// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
+// 長さと件数の上限は、ここに書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため(domain の `toInvestigationReport`)。
+// 上限は、頼む文(`reportPrompt`)で伝える。
+// 8つの欄は、すべて頼む。読む側は、結論のほかを欠けても受ける(下の `draftSchema`)。
+const reportAsked = z.object({
+  overview: z.string(),
+  conclusion: z.string(),
+  confidence: confidenceSchema,
+  confidenceReason: z.string(),
+  findings: z.array(findingAsked),
+  scope: z.array(z.string()),
+  unverified: z.array(z.string()),
+  nextSteps: z.array(z.string()),
+});
+
+// エージェントの出力を読む形。頼む形(`reportAsked`)より、意図して緩い(`docs/factory/pipeline.md`)。
 // 並びの欄は、省かれたら空とみなす。結論は、なくてはならない。
 // 概要、確信度、確信度の理由は、なくても受ける(頼む文では必須と伝えるが、欠けても報告を捨てない)。空の確信度は、ないものとみなす。
 // 確信度が、あるのに、決まった段でなければ、形が合わない答えとして断る。呼ぶ側が、頼み直す。
-const draftSchema = z.object({
+const draftSchema = reportAsked.extend({
   overview: z.string().nullish(),
-  conclusion: z.string(),
   confidence: z.preprocess(
     (value) => (value === "" ? null : value),
     confidenceSchema.nullish(),
@@ -24,59 +46,21 @@ const draftSchema = z.object({
   confidenceReason: z.string().nullish(),
   findings: z
     .array(
-      z.object({
-        title: z.string(),
-        body: z.string(),
-        references: z.array(z.string()).default([]),
+      findingAsked.extend({
+        references: findingAsked.shape.references.default([]),
       }),
     )
     .default([]),
-  scope: z.array(z.string()).default([]),
-  unverified: z.array(z.string()).default([]),
-  nextSteps: z.array(z.string()).default([]),
+  scope: reportAsked.shape.scope.default([]),
+  unverified: reportAsked.shape.unverified.default([]),
+  nextSteps: reportAsked.shape.nextSteps.default([]),
 });
 
 /**
  * 調査報告の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
- *
- * 長さと件数の上限は、JSON Schema には書かない。上限を超えた答えを、エージェントが書き直すことなく、ファクトリーが切るため。
- * 上限は、頼む文(`reportPrompt`)で伝える。
  */
 export const INVESTIGATION_REPORT_FORMAT: InvestigationReportFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      overview: { type: "string" },
-      conclusion: { type: "string" },
-      confidence: { type: "string", enum: [...INVESTIGATION_CONFIDENCES] },
-      confidenceReason: { type: "string" },
-      findings: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            title: { type: "string" },
-            body: { type: "string" },
-            references: { type: "array", items: { type: "string" } },
-          },
-          required: ["title", "body", "references"],
-        },
-      },
-      scope: { type: "array", items: { type: "string" } },
-      unverified: { type: "array", items: { type: "string" } },
-      nextSteps: { type: "array", items: { type: "string" } },
-    },
-    required: [
-      "overview",
-      "conclusion",
-      "confidence",
-      "confidenceReason",
-      "findings",
-      "scope",
-      "unverified",
-      "nextSteps",
-    ],
-  }),
+  jsonSchema: toAgentJsonSchema(reportAsked),
   parse(value) {
     const parsed = draftSchema.safeParse(value);
     return parsed.success ? toInvestigationReport(parsed.data) : undefined;
