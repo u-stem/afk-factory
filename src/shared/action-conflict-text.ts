@@ -443,23 +443,6 @@ export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
 }
 
 /**
- * 409 の本文の `reason` を読む表のうち、外に出していないものの一覧。テストが、各表の名前をサーバーの一覧(`CONFLICT_REASONS`)と突き合わせるために使う。
- *
- * 型検査(`satisfies`)は、サーバーが名前を変えたときに、ビルドを止める。
- * テストは、型を持たない実行時の表が、型と食い違っていないことを確かめる。
- */
-export const CONFLICT_READER_TABLES = {
-  request: REQUEST_CONFLICT_TEXTS,
-  resolution: RESOLUTION_CONFLICT_TEXTS,
-  closeAndRetry: CLOSE_AND_RETRY_REASONS,
-  confirm: CONFIRM_REASONS,
-  continue: CONTINUE_REASONS,
-  gateRedo: GATE_REDO_REASONS,
-  completeNoChange: COMPLETE_NO_CHANGE_REASONS,
-  reviewPost: REVIEW_POST_REASONS,
-} as const;
-
-/**
  * 投稿を頼む操作の 503 の本文が、GitHub で PR を読めなかったことを言うかを答える。
  *
  * @param body 503 の本文を JSON として読んだ値。信頼しない値として扱う。
