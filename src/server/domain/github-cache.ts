@@ -1,4 +1,5 @@
-import type { RepositoryDenial } from "@/server/domain/repository-access";
+import { isOneOf } from "@/server/domain/is-one-of";
+import { REPOSITORY_DENIALS } from "@/server/domain/repository-access";
 
 /**
  * GitHub の答えを、問い合わせずに使い回してよい長さ(ミリ秒)。候補の一覧と、リポジトリの確かめの結果に使う。
@@ -7,22 +8,16 @@ import type { RepositoryDenial } from "@/server/domain/repository-access";
  */
 export const GITHUB_CACHE_MAX_AGE_MS = 10 * 60 * 1000;
 
+const REPOSITORY_CHECK_RESULTS = ["ok", ...REPOSITORY_DENIALS] as const;
+
 /** 最後に確かめた結果。`ok` は使ってよいこと、ほかは使ってはいけない理由。DB の `repositories.check_result` に載る。 */
-export type RepositoryCheckResult = "ok" | RepositoryDenial;
+export type RepositoryCheckResult = (typeof REPOSITORY_CHECK_RESULTS)[number];
 
 /** 最後に確かめた結果と、確かめた時刻。 */
 export type RepositoryCheck = {
   readonly result: RepositoryCheckResult;
   readonly checkedAt: Date;
 };
-
-const CHECK_RESULTS: readonly string[] = [
-  "ok",
-  "not_found",
-  "owner_outside",
-  "no_push",
-  "archived",
-];
 
 /**
  * DB から読み戻した文字列が、確かめた結果の値かを返す。
@@ -32,7 +27,7 @@ const CHECK_RESULTS: readonly string[] = [
 export function isRepositoryCheckResult(
   text: string,
 ): text is RepositoryCheckResult {
-  return CHECK_RESULTS.includes(text);
+  return isOneOf(REPOSITORY_CHECK_RESULTS, text);
 }
 
 /**

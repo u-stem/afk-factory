@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   capCount,
   clip,
@@ -46,12 +47,24 @@ export function consentedHead(
 }
 
 /**
- * レビューの方式。
+ * レビューの方式の一覧。
  *
  * - `executing`: 読んだ後に、安全と判断すれば、コードを動かして確かめてよい
  * - `read_only`: 読むだけ。コードを動かさず、`setup` も流さない
  */
-export type ReviewMode = "executing" | "read_only";
+export const REVIEW_MODES = ["executing", "read_only"] as const;
+
+/** レビューの方式。 */
+export type ReviewMode = (typeof REVIEW_MODES)[number];
+
+/**
+ * 値が `ReviewMode` かを答える。DB の方式の列は検査しないので、読み戻すときに使う。
+ *
+ * @param value DB から読んだ文字列。
+ */
+export function isReviewMode(value: string): value is ReviewMode {
+  return isOneOf(REVIEW_MODES, value);
+}
 
 /**
  * レビューの実行を始めたきっかけ。
@@ -61,14 +74,10 @@ export type ReviewMode = "executing" | "read_only";
  * - `reply`: ファクトリーの指摘への返信を受けて、ファクトリーが自動で始めた
  * - `fix`: 渡した指摘を直す修正の実行が push したので、ファクトリーが自動で始めた
  */
-export type ReviewTrigger = "label" | "relabel" | "reply" | "fix";
+const REVIEW_TRIGGERS = ["label", "relabel", "reply", "fix"] as const;
 
-const REVIEW_TRIGGERS: readonly ReviewTrigger[] = [
-  "label",
-  "relabel",
-  "reply",
-  "fix",
-];
+/** レビューの実行を始めたきっかけ。 */
+export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
 
 /**
  * 値が `ReviewTrigger` かを答える。DB のきっかけの列は検査しないので、読み戻すときに使う。
@@ -76,7 +85,7 @@ const REVIEW_TRIGGERS: readonly ReviewTrigger[] = [
  * @param value DB から読んだ文字列。
  */
 export function isReviewTrigger(value: string): value is ReviewTrigger {
-  return REVIEW_TRIGGERS.some((trigger) => trigger === value);
+  return isOneOf(REVIEW_TRIGGERS, value);
 }
 
 /**
@@ -291,7 +300,7 @@ export type FindingLabel = (typeof FINDING_LABELS)[number];
 
 /** 値が `FindingLabel` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
 export function isFindingLabel(value: string): value is FindingLabel {
-  return FINDING_LABELS.some((label) => label === value);
+  return isOneOf(FINDING_LABELS, value);
 }
 
 /**
@@ -364,6 +373,12 @@ export type ReviewFinding = {
   readonly body: string;
 };
 
+/** レビュー報告の結果の一覧。 */
+export const REVIEW_OUTCOMES = ["reviewed", "stopped"] as const;
+
+/** レビュー報告の結果。 */
+type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
+
 /**
  * レビュー報告。エージェントが欄を埋め、ファクトリーが枠と事実を決める。
  *
@@ -372,7 +387,7 @@ export type ReviewFinding = {
  * `unstructured` が真なら、決まった形の報告が得られず、エージェントの平文を `summary` に入れた報告で、指摘は空である。
  */
 export type ReviewReport = {
-  readonly outcome: "reviewed" | "stopped";
+  readonly outcome: ReviewOutcome;
   /** 動かさずに終えた理由。`outcome` が `reviewed` なら null。 */
   readonly stopReason: string | null;
   readonly summary: string;

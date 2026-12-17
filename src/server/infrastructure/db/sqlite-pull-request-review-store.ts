@@ -22,6 +22,7 @@ import { isChangeRequestReplyKind } from "@/server/domain/change-request";
 import { isReviewDraft } from "@/server/domain/factory-settings";
 import type { FixConsentFacts } from "@/server/domain/finding-fix-rereview";
 import {
+  isReviewMode,
   isReviewTrigger,
   type ReviewMode,
   type ReviewTrigger,
@@ -40,8 +41,7 @@ import {
 } from "@/server/infrastructure/db/schema";
 import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 
-// 読み戻す値の確かめ。値は domain が決める(`ReviewMode`、`ReviewTrigger`)。
-const MODES: readonly ReviewMode[] = ["executing", "read_only"];
+// 値は domain が決める(`ReviewMode`、`ReviewTrigger`)。
 const EXECUTING: ReviewMode = "executing";
 const LABEL_TRIGGER: ReviewTrigger = "label";
 const REPLY_TRIGGER: ReviewTrigger = "reply";
@@ -129,10 +129,6 @@ export function isTrustedChain(
   return links.every(
     (review) => review.mode === EXECUTING && !others.has(review.id),
   );
-}
-
-function isReviewMode(value: string): value is ReviewMode {
-  return MODES.some((mode) => mode === value);
 }
 
 // 修正の後の再レビューが、コードを動かしてよいかを決める材料を、保存した記録から読む。

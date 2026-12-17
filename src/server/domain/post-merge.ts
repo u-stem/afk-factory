@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   flowOf,
   type WorkItemKind,
@@ -16,10 +17,10 @@ export const POST_MERGE_CI_NONE_AFTER_MS = 10 * 60 * 1000;
  */
 export const POST_MERGE_CI_PENDING_ATTENTION_AFTER_MS = 3 * 60 * 60 * 1000;
 
-/** マージのコミットの、マージの後の CI の結果。`none` は、リポジトリに CI がないこと。 */
-export type PostMergeCi = "passed" | "failed" | "none";
+const POST_MERGE_CI_VALUES = ["passed", "failed", "none"] as const;
 
-const POST_MERGE_CI_VALUES: readonly string[] = ["passed", "failed", "none"];
+/** マージのコミットの、マージの後の CI の結果。`none` は、リポジトリに CI がないこと。 */
+export type PostMergeCi = (typeof POST_MERGE_CI_VALUES)[number];
 
 /**
  * 値が、マージの後の CI の結果か。DB の列は検査しない文字列なので、読み戻すときに使う。
@@ -27,7 +28,7 @@ const POST_MERGE_CI_VALUES: readonly string[] = ["passed", "failed", "none"];
  * @param value 確かめる値。
  */
 export function isPostMergeCi(value: string): value is PostMergeCi {
-  return POST_MERGE_CI_VALUES.includes(value);
+  return isOneOf(POST_MERGE_CI_VALUES, value);
 }
 
 /**
@@ -40,12 +41,15 @@ export function isPostMergeCi(value: string): value is PostMergeCi {
 export type PostMergeState = "waiting" | "pending" | PostMergeCi;
 
 /**
- * マージの後に起きた、人に知らせる問題。
+ * マージの後に起きた、人に知らせる問題の一覧。
  *
  * `ci_failed` はマージの後の CI の失敗、`ci_pending` は CI が終わらないまま、知らせるまでの長さが過ぎたことである。
- * 問題がないことは、この型に含めない(`postMergeProblemOf` が null を返す)。
+ * 問題がないことは、この一覧に含めない(`postMergeProblemOf` が null を返す)。
  */
-export type PostMergeProblem = "ci_failed" | "ci_pending";
+export const POST_MERGE_PROBLEMS = ["ci_failed", "ci_pending"] as const;
+
+/** マージの後に起きた、人に知らせる問題。 */
+export type PostMergeProblem = (typeof POST_MERGE_PROBLEMS)[number];
 
 /**
  * マージの後の CI を待つ項目の、様子を決める。

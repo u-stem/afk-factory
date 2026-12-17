@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import { codeSpan, safeSpan } from "@/server/domain/markdown-code";
 
 /** レジストリを引けなかった理由。 */
@@ -121,12 +122,12 @@ export const DEPENDENCIES_UNCHECKED_LINE =
 const YOUNG_PACKAGE_DAYS = 3;
 
 // 依存を書く節。
-const SECTIONS: readonly string[] = [
+const SECTIONS = [
   "dependencies",
   "devDependencies",
   "optionalDependencies",
   "peerDependencies",
-];
+] as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -169,7 +170,7 @@ function entriesOf(value: unknown): [string, unknown][] | undefined {
 type Spec = { readonly name: string; readonly spec: string };
 
 // 版を固定する、上書きの節。`overrides`(npm)と `resolutions`(yarn)。
-const OVERRIDE_SECTIONS: readonly string[] = ["overrides", "resolutions"];
+const OVERRIDE_SECTIONS = ["overrides", "resolutions"] as const;
 
 // 入れ子の上書きを読む深さ。キーの段の数である(`{ a: { b: { c: "1" } } }` の `c` まで)。
 const MAX_OVERRIDE_DEPTH = 3;
@@ -227,7 +228,7 @@ export function overridesCutOff(text: string): boolean {
     return false;
   }
   return (entriesOf(parsed) ?? [])
-    .filter(([key]) => OVERRIDE_SECTIONS.includes(key))
+    .filter(([key]) => isOneOf(OVERRIDE_SECTIONS, key))
     .some(([, value]) => cutOffBelow(value, 0));
 }
 
@@ -243,14 +244,14 @@ function readSpecs(text: string): readonly Spec[] | undefined {
   const top = entriesOf(parsed);
   if (top === undefined) return undefined;
   const declared = top
-    .filter(([key]) => SECTIONS.includes(key))
+    .filter(([key]) => isOneOf(SECTIONS, key))
     .flatMap(([, value]) => entriesOf(value) ?? [])
     .flatMap(([name, spec]) =>
       // 文字列でない指定は、npm も読めない。
       typeof spec === "string" ? [{ name, spec }] : [],
     );
   const overridden = top
-    .filter(([key]) => OVERRIDE_SECTIONS.includes(key))
+    .filter(([key]) => isOneOf(OVERRIDE_SECTIONS, key))
     .flatMap(([, value]) => overrideSpecs(value, undefined, 0));
   return [...declared, ...overridden];
 }

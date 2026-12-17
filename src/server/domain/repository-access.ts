@@ -20,13 +20,20 @@ export type GithubRepository = {
 };
 
 /**
- * リポジトリを使ってはいけない理由。API の本文と、着手できない理由に、そのまま載る。
+ * リポジトリを使ってはいけない理由の一覧。API の本文と、着手できない理由に、そのまま載る。
  *
  * `not_found` は ID でも名前でも見つからないこと、`owner_outside` は owner が自分でも所属する組織でもないこと、
  * `no_push` は権限が `WRITE` に届かないこと、`archived` はアーカイブされていることを表す。
  */
-export type RepositoryDenial =
-  "not_found" | "owner_outside" | "no_push" | "archived";
+export const REPOSITORY_DENIALS = [
+  "not_found",
+  "owner_outside",
+  "no_push",
+  "archived",
+] as const;
+
+/** リポジトリを使ってはいけない理由。 */
+export type RepositoryDenial = (typeof REPOSITORY_DENIALS)[number];
 
 /** 登録の候補。画面の一覧に並ぶ。 */
 export type RepositoryCandidate = {

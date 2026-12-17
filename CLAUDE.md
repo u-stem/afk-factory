@@ -135,6 +135,12 @@
 - `any`、型アサーション（`as`）、非 null アサーション（`!`）は oxlint が禁止している
 - どうしても必要な場合だけ、理由を添えて抑止する
   - 書き方は `// oxlint-disable-next-line <rule> -- <理由>`
+- 値の一覧と、その型は、`as const` の配列1つから作る
+  - 型は、その配列から導く
+  - zod の enum、JSON Schema の enum、型ガードも、その配列から作る
+  - domain の型ガードは、`isOneOf` で書く
+- domain に、開いた文字列の並びの定数を置かない
+  - `src/architecture.medium.test.ts` が、許可リストの外のものを断る
 
 ## コメント
 

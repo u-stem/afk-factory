@@ -3,6 +3,7 @@ import {
   FACTORY_POST_MARKER,
   type GithubCommentKind,
 } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { findingHeadline } from "@/server/domain/review-post";
@@ -21,9 +22,9 @@ const REPLY_POST_STATES = [
  *
  * - `posting`: 投稿を始める印を書いた。GitHub を呼ぶ前に書き、呼んだ結果を書くまで残る。結果を書く前に止まると、結果が分からない
  * - `posted`: 本文を含めて投稿した
- * - `held`: 止めた。投稿していない。本文が決まりに当たった(`HeldReason`)
+ * - `held`: 止めた。投稿していない。本文が決まりに当たった(`HELD_REASONS`)
  * - `failed`: 投稿できなかった。確かに断られたなら、数回まで試し直す。結果が分からないものは、試し直さない
- * - `skipped`: 投稿しなかった。PR が今の状態でないなど(`SkippedReason`)
+ * - `skipped`: 投稿しなかった。PR が今の状態でないなど(`SKIPPED_REASONS`)
  *
  * `github_posts.state` は CHECK を付けず、この値で決める。
  */
@@ -35,7 +36,7 @@ export type ReplyPostState = (typeof REPLY_POST_STATES)[number];
  * @param value DB から読んだ文字列。
  */
 export function isReplyPostState(value: string): value is ReplyPostState {
-  return REPLY_POST_STATES.some((state) => state === value);
+  return isOneOf(REPLY_POST_STATES, value);
 }
 
 /**
@@ -46,8 +47,12 @@ export function isReplyPostState(value: string): value is ReplyPostState {
  * - `leak_found`: 秘密の値の走査が、何かを見つけた
  * - `leak_scan_failed`: 秘密の値の走査を終えられなかった
  */
-type HeldReason =
-  "local_path" | "mention_found" | "leak_found" | "leak_scan_failed";
+const HELD_REASONS = [
+  "local_path",
+  "mention_found",
+  "leak_found",
+  "leak_scan_failed",
+] as const;
 
 /**
  * 投稿しなかった理由。
@@ -60,14 +65,15 @@ type HeldReason =
  * - `no_pushed_commit`: 直したと答えたのに、この実行が push したコミットがない
  * - `newer_push`: 失敗か中止の知らせなのに、その実行の後に、同じ PR への実行が push した。「PR は変わっていません」が、事実と違うため
  */
-type SkippedReason =
-  | "pull_request_closed"
-  | "pull_request_merged"
-  | "head_changed"
-  | "pull_request_unreadable"
-  | "no_thread"
-  | "no_pushed_commit"
-  | "newer_push";
+const SKIPPED_REASONS = [
+  "pull_request_closed",
+  "pull_request_merged",
+  "head_changed",
+  "pull_request_unreadable",
+  "no_thread",
+  "no_pushed_commit",
+  "newer_push",
+] as const;
 
 /**
  * 投稿できなかった理由。
@@ -76,27 +82,16 @@ type SkippedReason =
  * - `rate_limited`: GitHub の回数の上限に当たった。何も書かれていない。試す回数に数えず、間を空けて試し直す
  * - `unknown_outcome`: 書かれたか分からない(時間切れ、サーバーが止まった、答えが読めない)。試し直さない
  */
-type FailedReason = "rejected" | "rate_limited" | "unknown_outcome";
+const FAILED_REASONS = ["rejected", "rate_limited", "unknown_outcome"] as const;
 
 /** 投稿の記録に書く理由の区分。状態ごとに、取りうる区分が決まる。 */
-export type ReplyPostReason = HeldReason | SkippedReason | FailedReason;
+const REPLY_POST_REASONS = [
+  ...HELD_REASONS,
+  ...SKIPPED_REASONS,
+  ...FAILED_REASONS,
+] as const;
 
-const REPLY_POST_REASONS: readonly string[] = [
-  "local_path",
-  "mention_found",
-  "leak_found",
-  "leak_scan_failed",
-  "pull_request_closed",
-  "pull_request_merged",
-  "head_changed",
-  "pull_request_unreadable",
-  "no_thread",
-  "no_pushed_commit",
-  "newer_push",
-  "rejected",
-  "rate_limited",
-  "unknown_outcome",
-];
+export type ReplyPostReason = (typeof REPLY_POST_REASONS)[number];
 
 /**
  * 値が `ReplyPostReason` かを答える。DB の理由の列は検査しないので、読み戻すときに使う。
@@ -104,7 +99,7 @@ const REPLY_POST_REASONS: readonly string[] = [
  * @param value DB から読んだ文字列。
  */
 export function isReplyPostReason(value: string): value is ReplyPostReason {
-  return REPLY_POST_REASONS.includes(value);
+  return isOneOf(REPLY_POST_REASONS, value);
 }
 
 /** GitHub への返信1件の、投稿の記録。画面と CLI が、1行の状態にする。 */
@@ -182,7 +177,7 @@ export type ThreadResolveState = (typeof THREAD_RESOLVE_STATES)[number];
 export function isThreadResolveState(
   value: string,
 ): value is ThreadResolveState {
-  return THREAD_RESOLVE_STATES.some((state) => state === value);
+  return isOneOf(THREAD_RESOLVE_STATES, value);
 }
 
 const THREAD_RESOLVE_REASONS = [
@@ -204,8 +199,8 @@ const THREAD_RESOLVE_REASONS = [
  *
  * - `already_resolved`: スレッドは、解決する前から、解決済みだった
  * - `thread_gone`: スレッドが、GitHub から消えていた
- * - `rejected`、`rate_limited`、`unknown_outcome`: 解決できなかった理由。意味は `FailedReason` と同じである
- * - `pull_request_closed`、`pull_request_merged`、`head_changed`、`pull_request_unreadable`: 解決しなかった理由。意味は `SkippedReason` と同じである
+ * - `rejected`、`rate_limited`、`unknown_outcome`: 解決できなかった理由。意味は `FAILED_REASONS` と同じである
+ * - `pull_request_closed`、`pull_request_merged`、`head_changed`、`pull_request_unreadable`: 解決しなかった理由。意味は `SKIPPED_REASONS` と同じである
  * - `thread_has_replies`: 解決しなかった。スレッドに、ログインしているユーザー以外の書き手がいる。人の返信が、再レビューのきっかけから外れないようにするため
  * - `unread_reply`: 再レビューが片づいたと判断したスレッドを、まだ解決していない。再レビューが読んでいない、人の返信があるため(`ReviewThreadResolveStore.findUnreadReplies`)。解決できなかった(`failed`)状態で書き、回数に数えない。返信を再レビューが読んだ後の回で、解決する
  */
@@ -219,7 +214,7 @@ export type ThreadResolveReason = (typeof THREAD_RESOLVE_REASONS)[number];
 export function isThreadResolveReason(
   value: string,
 ): value is ThreadResolveReason {
-  return THREAD_RESOLVE_REASONS.some((reason) => reason === value);
+  return isOneOf(THREAD_RESOLVE_REASONS, value);
 }
 
 /** 返信したスレッドを解決した結果の記録。画面と CLI が、返信の下の1行にする。 */
