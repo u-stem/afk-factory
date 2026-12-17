@@ -186,22 +186,19 @@ describe("the share bars of modelCallsView", () => {
     expect(barsOf({ others }).at(-1)).toEqual(shareBar(0, 18.4 + 6.25));
   });
 
-  test("draws no bar when no row has a cost", () => {
+  test("draws only the track when no row has a cost", () => {
     const models = [
       { model: "a", ...NO_COST },
       { model: null, ...NO_COST },
     ];
 
-    expect(barsOf({ models }).map((bar) => bar?.hasTotal)).toEqual([
-      false,
-      false,
-    ]);
+    expect(barsOf({ models }).map((bar) => bar?.percent)).toEqual([0, 0]);
   });
 
-  test("draws no bar when every cost is 0", () => {
+  test("draws only the track when every cost is 0", () => {
     const models = [{ model: "a", requests: 1, failures: 0, costUsd: 0 }];
 
-    expect(barsOf({ models })[0]?.hasTotal).toBe(false);
+    expect(barsOf({ models })[0]).toEqual(shareBar(0, 0));
   });
 });
 

@@ -10,7 +10,7 @@ import { cn } from "@/client/lib/utils";
  *
  * 溝が全体を表す。数字も文字も足さず、行の文字は、棒のない行と同じにする。
  * 棒は飾りなので、読み上げには伝えない。動きは付けない。
- * 分母がない行は、溝を見えなくして、高さだけを残す。行の高さが、数字によって変わらないようにするため。
+ * 分母がない行も、割合が 0 の行と同じに、溝だけを描く。行の高さが、数字によって変わらないようにするため。
  * `span` で描くので、`dl` の行の中にも置ける。置く位置は、置く側が `className` で決める。
  *
  * @param props.bar 棒の形。なければ何も描かない。
@@ -32,7 +32,6 @@ export function ShareBarTrack({
       aria-hidden="true"
       className={cn(
         "block h-1 overflow-hidden rounded-full bg-muted",
-        !bar.hasTotal && "invisible",
         className,
       )}
     >

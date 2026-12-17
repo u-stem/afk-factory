@@ -76,39 +76,31 @@ describe("StatsTableView with share bars", () => {
   });
 
   test("draws the track under the name in the cell of the name", () => {
-    expect(render(withBar({ percent: 30, hasTotal: true }))).toContain(
+    expect(render(withBar({ percent: 30 }))).toContain(
       '<span class="block truncate">Row A</span><span aria-hidden="true"',
     );
   });
 
   test("sets the length of the fill by the share of the row", () => {
-    expect(render(withBar({ percent: 30, hasTotal: true }))).toContain(
-      "width:30%",
-    );
+    expect(render(withBar({ percent: 30 }))).toContain("width:30%");
   });
 
   test("fills the row of a model with the accent colour", () => {
-    expect(render(withBar({ percent: 30, hasTotal: true }))).toContain(
-      "bg-primary",
-    );
+    expect(render(withBar({ percent: 30 }))).toContain("bg-primary");
   });
 
   test("fills an unrecorded row with grey", () => {
-    expect(render(withBar({ percent: 30, hasTotal: true }, true))).toContain(
+    expect(render(withBar({ percent: 30 }, true))).toContain(
       "bg-muted-foreground/80",
     );
   });
 
-  test("keeps the height of a row without a total", () => {
-    expect(render(withBar({ percent: 0, hasTotal: false }))).toContain(
-      "invisible",
-    );
+  test("draws the track of a row with a share of 0", () => {
+    expect(render(withBar({ percent: 0 }))).not.toContain("invisible");
   });
 
   test("aligns the numbers with the first line of the name in a row with a bar", () => {
-    expect(render(withBar({ percent: 30, hasTotal: true }))).toContain(
-      "align-top",
-    );
+    expect(render(withBar({ percent: 30 }))).toContain("align-top");
   });
 
   test("leaves the alignment of a row without a bar as it is", () => {

@@ -896,10 +896,10 @@ describe("the share bars of the review details", () => {
     );
   });
 
-  test("draws no bar for the outcomes when nothing was handed off", () => {
-    expect(
-      barOf(reviewDetails(metrics()), "findingOutcome.fixed")?.hasTotal,
-    ).toBe(false);
+  test("draws only the track for the outcomes when nothing was handed off", () => {
+    expect(barOf(reviewDetails(metrics()), "findingOutcome.fixed")).toEqual(
+      shareBar(0, 0),
+    );
   });
 
   test("draws the share of a kind of finding of the pre-PR reviews in their total", () => {
@@ -914,10 +914,10 @@ describe("the share bars of the review details", () => {
     );
   });
 
-  test("draws no bar for the agreement without pairs", () => {
-    expect(
-      barOf(reviewDetails(metrics()), "prePr.agreement.bothMust")?.hasTotal,
-    ).toBe(false);
+  test("draws only the track for the agreement without pairs", () => {
+    expect(barOf(reviewDetails(metrics()), "prePr.agreement.bothMust")).toEqual(
+      shareBar(0, 0),
+    );
   });
 
   test("puts no bar on the count of the findings", () => {
