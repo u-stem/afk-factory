@@ -1,3 +1,9 @@
+import {
+  awaitWriteSlot,
+  createBackoff,
+  createRetryLater,
+  type Next,
+} from "@/server/application/github-write-round";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubComments } from "@/server/application/ports/github-comments";
@@ -14,7 +20,6 @@ import type {
   ReplyPostStore,
 } from "@/server/application/ports/reply-post-store";
 import type { RunRepository } from "@/server/application/ports/run-repository";
-import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import type {
   GithubActor,
   GithubCommentKind,
@@ -39,25 +44,6 @@ import {
 import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
 
 export type PostGithubReplies = () => Promise<void>;
-
-/** 1回の回で GitHub に書く数の上限。残りは、次の回に回す。GitHub の、書き込みの続けて出す数の決まりに、近づけないため。 */
-export const MAX_WRITES_PER_ROUND = 10;
-
-/** 1回の回の中で、続けて書く2つの間に置く長さ(ミリ秒)。GitHub は、書き込みを1秒以上空けるよう求めている。 */
-export const WRITE_PAUSE_MS = 1000;
-
-/** 回数の上限以外の理由で、GitHub を読めなかった依頼を、最初に試し直すまでの長さ(ミリ秒)。続けて読めなければ、倍にする。 */
-export const READ_RETRY_BASE_MS = 2 * 60 * 1000;
-
-/** 読めなかった依頼を、試し直すまでの長さの上限(ミリ秒)。3日の間に、1分ごとに読み続けないため。 */
-export const READ_RETRY_MAX_MS = 60 * 60 * 1000;
-
-// 1つの対象を進めた後の、続け方。
-// - `go`: 次に進む
-// - `later`: 回数の上限以外の理由で、読めなかったか、例外が出た。この依頼は、間を空けて試し直し、ほかの依頼に進む
-// - `backoff`: 回数の上限に当たったので、回を終える
-// - `full`: 書く数の上限に達したので、回を終える
-type Next = "go" | "later" | "backoff" | "full";
 
 // 書き込みを進めた後の、続け方。`posted` は、`go` と同じく次に進み、書けたことも伝える。
 type Sent = Next | "posted";
@@ -162,24 +148,10 @@ export function createPostGithubReplies(deps: {
   readonly idGenerator: IdGenerator;
   readonly log: (message: string) => void;
 }): PostGithubReplies {
-  // 問い合わせの回数の上限に当たったときに、問い合わせを控える時刻(ミリ秒)。
-  let backoffUntilMs = 0;
-  // 回数の上限以外の理由で、読めなかった依頼の、続けて読めなかった回数と、次に試す時刻(ミリ秒)。メモリだけに持つ。
-  // 依頼を、読み切れて終えたら消す。サーバーを起こし直すと、消える。
-  const retries = new Map<string, { failures: number; untilMs: number }>();
-
-  // 読めなかった依頼を、続けて読めなかった回数に応じて、間を空けて試し直す。間は、倍に伸び、上限(`READ_RETRY_MAX_MS`)で止まる。
-  function retryLater(requestId: string): void {
-    const failures = (retries.get(requestId)?.failures ?? 0) + 1;
-    const wait = Math.min(
-      READ_RETRY_BASE_MS * 2 ** (failures - 1),
-      READ_RETRY_MAX_MS,
-    );
-    retries.set(requestId, {
-      failures,
-      untilMs: deps.clock.now().getTime() + wait,
-    });
-  }
+  // 問い合わせの回数の上限に当たったときに、問い合わせを控える間。
+  const backoff = createBackoff(deps.clock);
+  // 回数の上限以外の理由で、読めなかった依頼を、間を空けて試し直す。依頼を、読み切れて終えたら消す。
+  const retries = createRetryLater<string>(deps.clock);
 
   function id(): string {
     return deps.idGenerator.generate();
@@ -244,8 +216,8 @@ export function createPostGithubReplies(deps: {
     round: Round,
     stop: (reason: StopReason) => void,
   ): Promise<Next | undefined> {
-    if (round.writes >= MAX_WRITES_PER_ROUND) return "full";
-    if (round.writes > 0) await deps.pause(WRITE_PAUSE_MS);
+    const full = await awaitWriteSlot(round, deps.pause);
+    if (full !== undefined) return full;
     const current = await deps.comments.readPullRequestHead(
       request.repository,
       request.prNumber,
@@ -849,7 +821,7 @@ export function createPostGithubReplies(deps: {
 
   return async () => {
     const now = deps.clock.now();
-    if (now.getTime() < backoffUntilMs) return;
+    // 書き込みの途中で止まった印は、問い合わせを控えている間も、結果が分からないものにする。記録を書き換えるだけで、GitHub は呼ばない。
     const abandoned = deps.store.abandonStale(
       now.getTime() - STALE_POSTING_MS,
       now,
@@ -859,6 +831,7 @@ export function createPostGithubReplies(deps: {
         `Marked ${abandoned} post(s) to GitHub as unknown: the server stopped before it wrote the result`,
       );
     }
+    if (backoff.isActive(now.getTime())) return;
     // 初めて動かす前に終わった実行の返信は、さかのぼって投稿しない。
     const enabledAt = deps.store.enabledAt(now);
     const requests = deps.store.listPostable(
@@ -871,8 +844,7 @@ export function createPostGithubReplies(deps: {
     );
     const round: Round = { writes: 0 };
     for (const request of requests) {
-      const hold = retries.get(request.requestId);
-      if (hold !== undefined && deps.clock.now().getTime() < hold.untilMs) {
+      if (retries.isHeld(request.requestId, deps.clock.now().getTime())) {
         continue;
       }
       // 1つの依頼の例外で、ほかの依頼の投稿を止めない。例外の文は、本文を含みうるので、ログに書かない。
@@ -883,11 +855,9 @@ export function createPostGithubReplies(deps: {
         );
         return "later";
       });
-      if (next === "later") retryLater(request.requestId);
-      else retries.delete(request.requestId);
-      if (next === "backoff") {
-        backoffUntilMs = deps.clock.now().getTime() + RATE_LIMIT_BACKOFF_MS;
-      }
+      if (next === "later") retries.holdOff(request.requestId);
+      else retries.release(request.requestId);
+      if (next === "backoff") backoff.start();
       if (next === "backoff" || next === "full") return;
     }
   };

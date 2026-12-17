@@ -2,17 +2,19 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { eq, sql } from "drizzle-orm";
 
+import {
+  MAX_WRITES_PER_ROUND,
+  READ_RETRY_BASE_MS,
+  READ_RETRY_MAX_MS,
+  WRITE_PAUSE_MS,
+} from "@/server/application/github-write-round";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
 import {
   createPostGithubReplies,
-  MAX_WRITES_PER_ROUND,
   type PostGithubReplies,
-  READ_RETRY_BASE_MS,
-  READ_RETRY_MAX_MS,
-  WRITE_PAUSE_MS,
 } from "@/server/application/post-github-replies";
 import { RATE_LIMIT_BACKOFF_MS } from "@/server/application/rate-limit-backoff";
 import { DEFAULT_FACTORY_SETTINGS } from "@/server/domain/factory-settings";
@@ -1987,6 +1989,31 @@ describe("a server that stops in the middle of a post", () => {
       [],
       [["e1", "failed", "unknown_outcome", 1, null]],
     ]);
+  });
+
+  test("writes the post as unknown even while the rate limit holds the round off", async () => {
+    let calls = 0;
+    const { post } = setUp({
+      write: () => {
+        calls += 1;
+        if (calls === 1) throw new Error("the write failed");
+        return { ok: false, outcome: "rate_limited" };
+      },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    seedOther({
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+      entries: [{ id: "e2", kind: "issue_comment" }],
+    });
+    await post();
+    // 2回目の回も、回数の上限に当たり、控える間が、1つ目の記録が古くなる時刻を越えて続く。
+    after(RATE_LIMIT_BACKOFF_MS);
+    await post();
+    after(STALE_POSTING_MS - RATE_LIMIT_BACKOFF_MS + 1);
+
+    await post();
+
+    expect(records()[0]).toEqual(["e1", "failed", "unknown_outcome", 1, null]);
   });
 
   test("tells in the log that the outcome is unknown", async () => {

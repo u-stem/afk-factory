@@ -1,3 +1,4 @@
+import { awaitWriteSlot } from "@/server/application/github-write-round";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
@@ -5,10 +6,6 @@ import type {
   IssueIntakeStore,
   PendingNotice,
 } from "@/server/application/ports/issue-intake-store";
-import {
-  MAX_WRITES_PER_ROUND,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
 import {
   addedNoticeText,
   declineNoticeText,
@@ -162,7 +159,7 @@ export function createPostIssueNotices(deps: {
       (a, b) =>
         (lastTried.get(keyOf(a)) ?? -1) - (lastTried.get(keyOf(b)) ?? -1),
     );
-    let writes = 0;
+    const round = { writes: 0 };
     for (const notice of pending) {
       // 書かない知らせは、書く数にも、待ちにも数えない。
       try {
@@ -178,11 +175,10 @@ export function createPostIssueNotices(deps: {
         deps.onError(error);
         continue;
       }
-      if (writes >= MAX_WRITES_PER_ROUND) return;
-      if (writes > 0) await deps.pause(WRITE_PAUSE_MS);
+      if ((await awaitWriteSlot(round, deps.pause)) === "full") return;
       // 待つ間に、設定が切れたかもしれない。切れていれば、書かない。
       if (!enabled()) return;
-      writes += 1;
+      round.writes += 1;
       try {
         if (await post(notice)) return;
       } catch (error) {

@@ -1260,7 +1260,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
   - コミットステータスも、この数に入れる
   - 続けて書く2つの間に、1秒を空ける
   - 値は、GitHub への返信の投稿と同じである
-    - `src/server/application/post-github-replies.ts` の `MAX_WRITES_PER_ROUND`
+    - `src/server/application/github-write-round.ts` の `MAX_WRITES_PER_ROUND`
     - 同じファイルの `WRITE_PAUSE_MS`
   - 数は、返信の投稿とは、別に数える
     - 同じ回に、返信の投稿と、レビューの投稿が、それぞれ10件まで書ける
@@ -1436,7 +1436,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
 - 続けて書く2つの間に、1秒を空ける
 - 値は、GitHub への返信の投稿と同じである
   - 値の SSOT は、次の2つである
-    - `src/server/application/post-github-replies.ts` の `MAX_WRITES_PER_ROUND`
+    - `src/server/application/github-write-round.ts` の `MAX_WRITES_PER_ROUND`
     - 同じファイルの `WRITE_PAUSE_MS`
 - 書く回は、Issue を足す回と同じ見張り（5分ごと）である
   - 新しい間隔は足さない
