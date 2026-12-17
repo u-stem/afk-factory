@@ -15,13 +15,17 @@ const PROPERTY_ROW = "col-span-2 grid grid-cols-subgrid items-start";
 // `stacked` の値は、行を上から積む。1行目は、子が自分で最小の高さを持ち、ラベルと中央をそろえる。
 // 行どうしの間隔は、`dl` の gap ではなく、ラベルと値の上の余白(pt-1)で取る。
 // 高さごと出し入れする行(`RevealedProperty`)で、間隔も高さと一緒に動かすため。gap は、高さが 0 になっても残り、消えた瞬間に下の属性が跳ぶ。
+// `footer` は、値の下に、右の欄の幅いっぱいで出す文。広い幅の右の欄は、値の列が全角8文字ほどしかないので、長い文は値の列に収めない。
+// 狭い幅は、値の列の左端にそろえる。`dd` をもう1つ置く形は、1つの `dt` に複数の `dd` を許す。
 function PropertyTerms({
   label,
   stacked,
+  footer,
   children,
 }: {
   label: string;
   stacked: boolean;
+  footer: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -40,6 +44,11 @@ function PropertyTerms({
       >
         {children}
       </dd>
+      {footer !== undefined && (
+        <dd className="col-start-2 min-w-0 @3xl:col-start-1 @3xl:col-span-2">
+          {footer}
+        </dd>
+      )}
     </>
   );
 }
@@ -55,7 +64,7 @@ export function Property({
 }) {
   return (
     <div className={PROPERTY_ROW}>
-      <PropertyTerms label={label} stacked={stacked}>
+      <PropertyTerms label={label} stacked={stacked} footer={undefined}>
         {children}
       </PropertyTerms>
     </div>
@@ -69,10 +78,13 @@ export function Property({
 export function RevealedProperty({
   label,
   stacked = false,
+  footer,
   children,
 }: {
   label: string;
   stacked?: boolean;
+  /** 値の下に、右の欄の幅いっぱいで出す文。出し入れは、呼ぶ側が動かす。 */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -83,7 +95,7 @@ export function RevealedProperty({
       exit={{ height: 0, opacity: 0 }}
       transition={HEIGHT_REVEAL}
     >
-      <PropertyTerms label={label} stacked={stacked}>
+      <PropertyTerms label={label} stacked={stacked} footer={footer}>
         {children}
       </PropertyTerms>
     </m.div>
