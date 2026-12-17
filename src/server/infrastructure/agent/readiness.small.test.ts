@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { READINESS_LIMITS } from "@/server/domain/work-item-readiness";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import { READINESS_FORMAT } from "@/server/infrastructure/agent/readiness";
 
 describe("READINESS_FORMAT.parse", () => {
@@ -124,5 +125,42 @@ describe("READINESS_FORMAT.jsonSchema", () => {
 
   test("refuses fields that the format does not know", () => {
     expect(schema).toMatchObject({ additionalProperties: false });
+  });
+
+  test("refuses fields that an entry does not know", () => {
+    expect(schema).toMatchObject({
+      properties: { missing: { items: { additionalProperties: false } } },
+    });
+  });
+
+  test("refuses an empty text", () => {
+    expect(schema).toMatchObject({
+      properties: {
+        missing: { items: { properties: { text: { minLength: 1 } } } },
+      },
+    });
+  });
+
+  test("asks for the list and for the text of an entry", () => {
+    expect(schema).toMatchObject({
+      required: ["missing"],
+      properties: { missing: { items: { required: ["text"] } } },
+    });
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(
+      satisfiesJsonSchema(READINESS_FORMAT.jsonSchema, {
+        missing: [{ text: "完了の条件を書いてください" }],
+      }),
+    ).toBe(true);
+  });
+
+  test("is not satisfied by a text over the limit", () => {
+    expect(
+      satisfiesJsonSchema(READINESS_FORMAT.jsonSchema, {
+        missing: [{ text: "あ".repeat(READINESS_LIMITS.text + 1) }],
+      }),
+    ).toBe(false);
   });
 });
