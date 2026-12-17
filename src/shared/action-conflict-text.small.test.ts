@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { CONFLICT_REASONS } from "@/server/presentation/conflict-reasons";
 import {
   CLOSE_AND_CANCEL_TEXTS,
   CLOSE_AND_RETRY_TEXTS,
@@ -11,6 +12,7 @@ import {
   completeNoChangeConflictOf,
   CONFIRM_CONFLICT_TEXTS,
   confirmConflictOf,
+  CONFLICT_READER_TABLES,
   type ConflictAction,
   conflictReason,
   conflictText,
@@ -417,5 +419,22 @@ describe("isReviewPostReadFailed", () => {
     ["a body that is null", null],
   ])("does not take %s for it", (_case, body) => {
     expect(isReviewPostReadFailed(body)).toBe(false);
+  });
+});
+
+describe("the tables the readers use", () => {
+  const TABLES: readonly (readonly [string, object])[] = [
+    ...Object.entries(CONFLICT_READER_TABLES),
+    ["CONFIRM_CONFLICT_TEXTS", CONFIRM_CONFLICT_TEXTS],
+    ["CONTINUE_CONFLICT_TEXTS", CONTINUE_CONFLICT_TEXTS],
+    ["COMPLETE_NO_CHANGE_CONFLICT_TEXTS", COMPLETE_NO_CHANGE_CONFLICT_TEXTS],
+    ["REVIEW_POST_CONFLICT_TEXTS", REVIEW_POST_CONFLICT_TEXTS],
+  ];
+
+  test.each(TABLES)("name only reasons the server has (%s)", (_name, table) => {
+    const unknown = Object.keys(table).filter(
+      (key) => !CONFLICT_REASONS.some((reason) => reason === key),
+    );
+    expect(unknown).toEqual([]);
   });
 });
