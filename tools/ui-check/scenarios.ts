@@ -187,8 +187,15 @@ export const DECLINED_RUNS_PATH = "/items/:declined-id/runs";
  * 後から不具合が見つかった、完了の項目の、詳細の画面の置き場のパス。右の欄の「見つかった不具合」の行を撮る。
  *
  * 項目は、質問に答えた後に、PR がマージされて完了になった `merged` である。
+ * 見本の流れの本物の監査が、この項目の PR を見直すので、右の欄の「監査」の行も写る。
  */
 export const CAUSE_ITEM_PATH = "/items/:cause-id";
+
+/**
+ * 完了して、マージした PR を持ち、まだ監査していない項目の、詳細の画面の置き場のパス。
+ * 「…」のメニューの「監査する」を撮る(`more-menu`)。項目は、見本の DB に直に足す(`auditable-fixtures.ts`)。
+ */
+export const AUDITABLE_ITEM_PATH = "/items/:auditable-id";
 
 /** 完了した項目を原因の項目として結んだ、不具合の項目の、詳細の画面の置き場のパス。右の欄の「原因の項目」の行を撮る。 */
 export const DEFECT_ITEM_PATH = "/items/:defect-id";
@@ -382,6 +389,7 @@ const PATHS = [
   ANSWERED_RUNS_PATH,
   DECLINED_RUNS_PATH,
   CAUSE_ITEM_PATH,
+  AUDITABLE_ITEM_PATH,
   DEFECT_ITEM_PATH,
   INVESTIGATION_ITEM_PATH,
   INVESTIGATION_RESULT_PATH,
@@ -466,6 +474,7 @@ const EMPTY_STATE_PATHS: readonly Path[] = [
 export type SeededIds = {
   readonly workItem: string;
   readonly causeItem: string;
+  readonly auditableItem: string;
   readonly defectItem: string;
   readonly product: string;
   readonly emptyProduct: string;
@@ -546,7 +555,7 @@ export type SeededIds = {
  * - `add-readiness-stale-missing`: `add-readiness-missing` の後に、説明へ文を足す。足りないものの結果の終わりに、入力を変える前のものだと添える行が足される
  * - `add-readiness-stale`: `add-readiness-ready` の後に、説明へ文を足す。結果は残り、入力を変える前のものだと添える
  * - `request-changes`: 修正依頼のダイアログを開く(「修正依頼・質問」のボタンを押す)
- * - `more-menu`: 上の帯の「…」のメニューを開く。確認待ちでは、帯に収まらない「やり直す」が出る
+ * - `more-menu`: 上の帯の「…」のメニューを開く。確認待ちでは、帯に収まらない「やり直す」が出る。監査を頼める完了の項目では、「監査する」が出る
  * - `close-and-retry`: PR を閉じてやり直す確認のダイアログを開く(「…」のメニューの「やり直す」を選ぶ)。理由は選ばない
  * - `close-and-retry-reason`: 同じダイアログを開き、閉じる理由(方針違い)を選ぶ
  * - `close-and-cancel`: PR を閉じて中止にする確認のダイアログを開く(確認待ちの「中止」のボタンを押す)。理由は選ばない
@@ -667,6 +676,8 @@ const OPENER_PAGES: readonly (readonly [
   // 帯に収まらない「やり直す」を持つ「…」のメニューと、その「やり直す」と「中止」の確認のダイアログ。
   // 「やり直す」は、閉じる理由を選ぶ前と、選んだ後を撮る。
   ["more-menu", REVIEW_ITEM_PATH, undefined],
+  // 完了して、まだ監査していない項目の「…」のメニュー。「監査する」が、「削除」の前に出る。
+  ["more-menu", AUDITABLE_ITEM_PATH, undefined],
   ["close-and-retry", REVIEW_ITEM_PATH, undefined],
   ["close-and-retry-reason", REVIEW_ITEM_PATH, undefined],
   ["close-and-cancel", REVIEW_ITEM_PATH, undefined],
@@ -935,6 +946,8 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.declinedItem}/runs`;
     case CAUSE_ITEM_PATH:
       return `/items/${ids.causeItem}`;
+    case AUDITABLE_ITEM_PATH:
+      return `/items/${ids.auditableItem}`;
     case DEFECT_ITEM_PATH:
       return `/items/${ids.defectItem}`;
     case INVESTIGATION_ITEM_PATH:

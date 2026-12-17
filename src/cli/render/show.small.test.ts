@@ -232,6 +232,56 @@ describe("renderDetail", () => {
     expect(lines.some((line) => line.includes("レビュー "))).toBe(false);
   });
 
+  test("names the audit of the pull request that an item made, with its number and state", () => {
+    const lines = show(
+      detail({
+        status: "done",
+        audit: {
+          id: "0192ce07-0000-7000-8000-000000000031",
+          number: 31,
+          status: "reported",
+        },
+      }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines).toContain("  監査      #31 確認待ち");
+  });
+
+  test("does not show an audit row for an item that has no audit", () => {
+    const lines = show(detail({ audit: null }), [], [], PLAIN);
+
+    expect(lines.some((line) => line.includes("監査 "))).toBe(false);
+  });
+
+  test("tells how to ask for an audit when the server allows it", () => {
+    const lines = show(
+      detail({ number: 16, status: "done", auditRequestable: true }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(
+      lines.some((line) =>
+        line.endsWith("監査するなら: afkctl request-audit 16"),
+      ),
+    ).toBe(true);
+  });
+
+  test("does not tell how to ask for an audit when the server does not allow it", () => {
+    const lines = show(
+      detail({ number: 16, status: "done", auditRequestable: false }),
+      [],
+      [],
+      PLAIN,
+    );
+
+    expect(lines.some((line) => line.includes("request-audit"))).toBe(false);
+  });
+
   test("names the item that made the pull request that a review item reviews", () => {
     const lines = show(
       detail({

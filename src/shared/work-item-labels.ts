@@ -109,6 +109,7 @@ export const ATTRIBUTE_LABELS = {
   pullRequest: "PR",
   postMerge: "マージ後",
   review: "レビュー",
+  audit: "監査",
   originItem: "元の項目",
   cause: FIELD_LABELS.causedBy,
   defects: "見つかった不具合",

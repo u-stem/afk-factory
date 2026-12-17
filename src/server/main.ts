@@ -101,6 +101,7 @@ import { createRenameProduct } from "@/server/application/rename-product";
 import { createRepositoryConfigs } from "@/server/application/repository-configs";
 import { createRequestChanges } from "@/server/application/request-changes";
 import { createRequestConflictResolution } from "@/server/application/request-conflict-resolution";
+import { createRequestMergedAudit } from "@/server/application/request-merged-audit";
 import { createRequestReviewPost } from "@/server/application/request-review-post";
 import { createResolveReviewOrigin } from "@/server/application/resolve-review-origin";
 import { createResolveSettledReviewThreads } from "@/server/application/resolve-settled-review-threads";
@@ -777,6 +778,7 @@ const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
 // 監査の指摘が挙げた、改善の案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
+const mergedAuditStore = createSqliteMergedAuditStore(db);
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
 const runLaunchRepository = createSqliteRunLaunchRepository(db);
 const runWorkItem = createRunWorkItem({
@@ -1366,7 +1368,7 @@ const apiUseCases: ApiUseCases = {
     changeRequests: changeRequestRepository,
     issues: issueIntakeStore,
     postMerge: postMergeWatchStore,
-
+    audits: mergedAuditStore,
     pullRequests: pullRequestIntakeStore,
     blocks,
     holds: commentIntakeHolds,
@@ -1578,6 +1580,16 @@ const apiUseCases: ApiUseCases = {
     runs: runRepository,
     postMerge: postMergeWatchStore,
     clock: systemClock,
+  }),
+  // 人が「監査する」を押したときだけ、完了した項目の、マージした PR の監査を足す。MCP の入口には渡さない。設定の「マージした PR の監査」には従わない。人が押したことが、この1件の同意だからである。
+  requestMergedAudit: createRequestMergedAudit({
+    workItems: repository,
+    postMerge: postMergeWatchStore,
+    products: productRepository,
+    audits: mergedAuditStore,
+    proposals: auditProposalStore,
+    clock: systemClock,
+    idGenerator: uuidV7IdGenerator,
   }),
   // 人が「GitHub に投稿する」を押したときだけ、投稿していないレビューを、あとから投稿するよう頼む。MCP の入口には渡さない。書くのは、見張りの投稿の段である。
   requestReviewPost: createRequestReviewPost({
@@ -2053,7 +2065,7 @@ const watchMergedAudit = createWatcher(
     settings: settingsRepository,
     workItems: repository,
     products: productRepository,
-    audits: createSqliteMergedAuditStore(db),
+    audits: mergedAuditStore,
     proposals: auditProposalStore,
     clock: systemClock,
     idGenerator: uuidV7IdGenerator,

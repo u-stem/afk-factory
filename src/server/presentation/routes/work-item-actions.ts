@@ -121,6 +121,18 @@ export function workItemActionRoutes(useCases: ApiUseCases) {
       },
     )
     .post(
+      "/work-items/:id/audit",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.requestMergedAudit(c.req.valid("param").id);
+        // 足した監査の項目を返す。画面と `afkctl` が、どの項目を足したかを言うため。
+        if (result.ok) return c.json(result.item, 201);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
       "/work-items/:id/issue-changes/ack",
       pathParams(idPath),
       jsonBody(acknowledgeIssueChangesBody),

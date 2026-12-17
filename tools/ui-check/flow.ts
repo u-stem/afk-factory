@@ -1727,7 +1727,7 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。`seedAuditableItem` は、完了して、まだ監査していない項目を、見本の DB に足し、その ID を返す。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
@@ -1737,6 +1737,10 @@ export async function seedAndRun(input: {
   readonly markAsAudit: (workItemId: string) => void;
   readonly seedAuditHistory: () => void;
   readonly seedStatsHistory: () => void;
+  readonly seedAuditableItem: (target: {
+    readonly productId: string;
+    readonly repository: string;
+  }) => string;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -2546,12 +2550,20 @@ export async function seedAndRun(input: {
   // 保留で足すので、着手しない。結びは、画面と同じ API の本文(`causedBy`)で送る。
   const defect = await add({ ...STORE_WORK_ITEMS.defect, causedBy: merged });
 
+  // 監査を頼める項目。本物の監査と、過去の監査の見本が、PR の実行を使い終えた後に足す。マージが期間の外にあるので、本物の監査は、後の回でも使わない。
+  // 最後に足すので、ほかの項目の番号を動かさない。
+  const auditable = input.seedAuditableItem({
+    productId: storeProduct.id,
+    repository: STORE_WORK_ITEMS.merged.repository,
+  });
+
   return {
     url,
     startRevision,
     ids: {
       workItem,
       causeItem: merged,
+      auditableItem: auditable,
       defectItem: defect,
       product: product.id,
       emptyProduct: emptyProduct.id,

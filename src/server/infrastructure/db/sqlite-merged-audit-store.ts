@@ -209,54 +209,75 @@ export function createSqliteMergedAuditStore(
     return { findings, unreadableReportCount };
   }
 
+  // 見直す対象の条件(`MergedAuditStore.listCandidates` の条件のうち、期間と監査済みかを除く)に、`filters` を足して読む。
+  function readCandidates(...filters: SQL[]): AuditCandidate[] {
+    const rows = db
+      .select({
+        runId: runs.id,
+        workItemId: runs.workItemId,
+        repository: runs.repository,
+        // 条件で NULL を除くので、NULL でない値として読む。
+        prNumber: sql<number>`${runs.prNumber}`,
+        prUrl: runs.prUrl,
+        mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
+        mergedAt: workItemStatusChanges.changedAt,
+        riskTier: runs.riskTier,
+        riskReasons: runs.riskReasons,
+      })
+      .from(runs)
+      .innerJoin(
+        workItemStatusChanges,
+        and(
+          eq(workItemStatusChanges.runId, runs.id),
+          eq(workItemStatusChanges.reason, PR_MERGED),
+        ),
+      )
+      .innerJoin(workItems, eq(workItems.id, runs.workItemId))
+      .where(
+        and(
+          // マージのコミットの CI を待っている間は、見直さない。CI の結果が決まってから、完了した項目を見直す。
+          eq(workItems.status, "done"),
+          isNotNull(runs.mergeCommitSha),
+          isNotNull(runs.prNumber),
+          ...filters,
+        ),
+      )
+      .orderBy(desc(workItemStatusChanges.changedAt), runs.id)
+      .all();
+    // 同じ実行に、マージの履歴が2行あっても、1つとして返す。
+    const unique = [...new Map(rows.map((row) => [row.runId, row])).values()];
+    const revisions = revisionRisks(unique.map((row) => row.runId));
+    return unique.map(({ riskTier, riskReasons, ...row }): AuditCandidate => ({
+      ...row,
+      risk: highestRisk([
+        readRisk(riskTier, riskReasons),
+        ...(revisions.get(row.runId) ?? []),
+      ]),
+    }));
+  }
+
   return {
     listCandidates(sinceMs) {
-      const rows = db
-        .select({
-          runId: runs.id,
-          workItemId: runs.workItemId,
-          repository: runs.repository,
-          // 条件で NULL を除くので、NULL でない値として読む。
-          prNumber: sql<number>`${runs.prNumber}`,
-          prUrl: runs.prUrl,
-          mergeCommitSha: sql<string>`${runs.mergeCommitSha}`,
-          mergedAt: workItemStatusChanges.changedAt,
-          riskTier: runs.riskTier,
-          riskReasons: runs.riskReasons,
-        })
-        .from(runs)
-        .innerJoin(
-          workItemStatusChanges,
-          and(
-            eq(workItemStatusChanges.runId, runs.id),
-            eq(workItemStatusChanges.reason, PR_MERGED),
-          ),
-        )
-        .innerJoin(workItems, eq(workItems.id, runs.workItemId))
-        .where(
-          and(
-            // マージのコミットの CI を待っている間は、見直さない。CI の結果が決まってから、完了した項目を見直す。
-            eq(workItems.status, "done"),
-            isNotNull(runs.mergeCommitSha),
-            isNotNull(runs.prNumber),
-            gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
-            sql`not exists (select 1 from ${audits} where ${audits.runId} = ${runs.id})`,
-          ),
-        )
-        .orderBy(desc(workItemStatusChanges.changedAt), runs.id)
-        .all();
-      // 同じ実行に、マージの履歴が2行あっても、1つとして返す。
-      const unique = [...new Map(rows.map((row) => [row.runId, row])).values()];
-      const revisions = revisionRisks(unique.map((row) => row.runId));
-      return unique.map(
-        ({ riskTier, riskReasons, ...row }): AuditCandidate => ({
-          ...row,
-          risk: highestRisk([
-            readRisk(riskTier, riskReasons),
-            ...(revisions.get(row.runId) ?? []),
-          ]),
-        }),
+      return readCandidates(
+        gte(workItemStatusChanges.changedAt, new Date(sinceMs)),
+        sql`not exists (select 1 from ${audits} where ${audits.runId} = ${runs.id})`,
       );
+    },
+
+    findCandidate(runId) {
+      // 監査の行を先に読む。マージされた PR でなくなっていても、足した監査は、足したものとして答える。
+      const audited = db
+        .select({ workItemId: audits.workItemId })
+        .from(audits)
+        .where(eq(audits.runId, runId))
+        .get();
+      if (audited !== undefined) {
+        return { kind: "audited", workItemId: audited.workItemId };
+      }
+      const [candidate] = readCandidates(eq(runs.id, runId));
+      return candidate === undefined
+        ? { kind: "not_merged" }
+        : { kind: "candidate", candidate };
     },
 
     readEvidence(candidate) {
@@ -336,9 +357,15 @@ export function createSqliteMergedAuditStore(
     add({ item, audit }) {
       // 作業項目と記録は、1つのトランザクションで書く。記録のない監査の項目が残ると、足す間隔と、同じ PR を2度見ないことの確かめが、効かなくなるため。
       // IMMEDIATE で始める理由は、sqlite-work-item-repository.ts の `move` と同じ。
-      // 終わっていない監査の数と、前の抜き取りの時刻は、書く前に、同じトランザクションの中で読み直す。読んでから書くまでの間に、別の書き込みが入っても、上限を超えないため。
+      // 同じ実行の監査の有無と、終わっていない監査の数と、前の抜き取りの時刻は、書く前に、同じトランザクションの中で読み直す。読んでから書くまでの間に、別の書き込みが入っても、上限を超えず、同じ PR の監査が2つにならないため。
       return db.transaction(
         (tx) => {
+          const already = tx
+            .select({ workItemId: audits.workItemId })
+            .from(audits)
+            .where(eq(audits.runId, audit.runId))
+            .get();
+          if (already !== undefined) return false;
           const open = tx
             .select({ total: count() })
             .from(workItems)

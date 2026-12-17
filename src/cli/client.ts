@@ -5,6 +5,8 @@ import { excerpt } from "@/cli/lib/text";
 import type { AppType } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import {
+  type AuditRequestConflict,
+  auditRequestConflictOf,
   type CloseAndCancelConflict,
   closeAndCancelConflictOf,
   type CloseAndRetryConflict,
@@ -192,6 +194,21 @@ type RequestReviewPostResult =
   | { readonly kind: "conflict"; readonly reason: ReviewPostConflict }
   | { readonly kind: "read_failed" };
 
+/**
+ * 完了した項目の、マージした PR の監査を頼んだ結果。
+ *
+ * - `ok`: 監査を足した。`id` と `number` は、足した監査の作業項目
+ * - `conflict`: 今の状態では頼めないこと。`reason` で、完了でないか、もう監査してあるか、リポジトリの登録先を決められないか、記録を読めないかが分かる
+ */
+type RequestAuditResult =
+  | {
+      readonly kind: "ok";
+      readonly id: string;
+      readonly number: number;
+    }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "conflict"; readonly reason: AuditRequestConflict };
+
 /** 入力待ちの項目を続けた結果。`conflict` の `reason` で、今は続けられないか、見せた止まりから変わっていたかが分かる。 */
 type ContinueResult =
   | { readonly kind: "ok" }
@@ -261,6 +278,8 @@ export type AfkApi = {
     id: string,
     runId: string,
   ) => Promise<RequestReviewPostResult>;
+  /** 完了した項目の、マージした PR の監査を頼む。設定の「マージした PR の監査」には従わない。足すのは監査の項目で、着手は調査と同じ決まりに従う。 */
+  readonly requestAudit: (id: string) => Promise<RequestAuditResult>;
   /** 入力待ちの項目に、補足を渡して続ける。人が見た止まりの ID は必須。補足なしは、空の文字列で渡す。 */
   readonly continueWorkItem: (
     id: string,
@@ -720,6 +739,23 @@ export function createClient(
           if (!isReviewPostReadFailed(body)) throw unexpected(503, base);
           return { kind: "read_failed" } as const;
         },
+      });
+    },
+    async requestAudit(id) {
+      const response = await send(
+        (options) =>
+          items[":id"].audit.$post({ param: { id }, json: {} }, options),
+        timeouts.write,
+      );
+      return resultOf(response, {
+        201: (body) => ({
+          kind: "ok" as const,
+          id: body.id,
+          number: body.number,
+        }),
+        400: unexpectedStatus,
+        404: NOT_FOUND,
+        409: conflictBy(auditRequestConflictOf),
       });
     },
     async continueWorkItem(id, inputRequestId, note) {

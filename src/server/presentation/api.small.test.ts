@@ -456,6 +456,10 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     retryWorkItem: async () => ({ ok: true }),
     confirmWorkItem: () => ({ ok: true }),
     requestReviewPost: async () => ({ ok: true }),
+    requestMergedAudit: () => ({
+      ok: true,
+      item: { id: "audit-id", number: 12 },
+    }),
     acknowledgeIssueChanges: () => ({ ok: true }),
     continueWorkItem: async () => ({ ok: true }),
     completeNoChange: async () => ({ ok: true }),
@@ -1023,6 +1027,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1068,6 +1074,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1116,6 +1124,8 @@ describe("GET /api/work-items/:id", () => {
       relabelKept: false,
       findingFixWait: null,
       review: null,
+      audit: null,
+      auditRequestable: false,
       originItem: null,
       cause: null,
       defects: [],
@@ -1208,6 +1218,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1269,6 +1281,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1311,6 +1325,8 @@ describe("GET /api/work-items/:id", () => {
           rereviewPending: false,
           findingFixWait: null,
         },
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1355,6 +1371,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1442,6 +1460,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1491,6 +1511,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1538,6 +1560,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1590,6 +1614,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1642,6 +1668,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1688,6 +1716,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1736,6 +1766,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1793,6 +1825,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -1856,6 +1890,8 @@ describe("GET /api/work-items/:id", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -6705,6 +6741,69 @@ describe("POST /api/work-items/:id/review-post", () => {
   });
 });
 
+describe("POST /api/work-items/:id/audit", () => {
+  const PATH = `/api/work-items/${ID}/audit`;
+
+  test("returns 201 with the audit item after it adds the audit", async () => {
+    expect(await send(fakeUseCases(), PATH, post("{}"))).toEqual({
+      status: 201,
+      body: { id: "audit-id", number: 12 },
+    });
+  });
+
+  test("passes the id to the use case", async () => {
+    const ids: string[] = [];
+    const useCases = fakeUseCases({
+      requestMergedAudit: (id) => {
+        ids.push(id);
+        return { ok: true, item: { id: "audit-id", number: 12 } };
+      },
+    });
+
+    await statusOf(useCases, PATH, post("{}"));
+
+    expect(ids).toEqual([ID]);
+  });
+
+  test.each([
+    ["not_found", 404, { error: "Not Found" }],
+    ["not_auditable", 409, { error: "Conflict", reason: "not_auditable" }],
+    ["already_audited", 409, { error: "Conflict", reason: "already_audited" }],
+    [
+      "repository_not_registered",
+      409,
+      { error: "Conflict", reason: "repository_not_registered" },
+    ],
+    [
+      "records_unreadable",
+      409,
+      { error: "Conflict", reason: "records_unreadable" },
+    ],
+  ] as const)(
+    "answers a refusal of the use case (%s)",
+    async (reason, status, body) => {
+      const useCases = fakeUseCases({
+        requestMergedAudit: () => ({ ok: false, reason }),
+      });
+
+      expect(await send(useCases, PATH, post("{}"))).toEqual({ status, body });
+    },
+  );
+
+  test("returns 400 for a body that is not an object", async () => {
+    expect(await send(fakeUseCases(), PATH, post("[]"))).toEqual({
+      status: 400,
+      body: { errors: [{ field: "", code: "invalid_type" }] },
+    });
+  });
+
+  test("returns 404 for an id that is not a UUID", async () => {
+    const path = "/api/work-items/not-a-uuid/audit";
+
+    expect(await statusOf(fakeUseCases(), path, post("{}"))).toBe(404);
+  });
+});
+
 describe("POST /api/work-items/:id/issue-changes/ack", () => {
   const PATH = `/api/work-items/${ID}/issue-changes/ack`;
   const BODY = JSON.stringify({ latestAt: "2026-12-10T10:00:00.000Z" });
@@ -7847,6 +7946,8 @@ describe("GET /api/work-items/:id with a change request", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -7943,6 +8044,8 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],
@@ -8044,6 +8147,8 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         relabelKept: false,
         findingFixWait: null,
         review: null,
+        audit: null,
+        auditRequestable: false,
         originItem: null,
         cause: null,
         defects: [],

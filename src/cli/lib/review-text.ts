@@ -177,6 +177,8 @@ export const DETAIL_TEXT: Readonly<
   doneReason: { kind: "shown", why: FACTORY },
   issueClose: { kind: "shown", why: FACTORY },
   review: { kind: "shown", why: FACTORY },
+  audit: { kind: "shown", why: FACTORY },
+  auditRequestable: { kind: "shown", why: FACTORY },
   originItem: { kind: "shown", why: FACTORY },
   postMerge: { kind: "shown", why: FACTORY },
 };

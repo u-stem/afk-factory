@@ -235,6 +235,8 @@ export function detail(
     relabelKept: false,
     findingFixWait: null,
     review: null,
+    audit: null,
+    auditRequestable: false,
     originItem: null,
     cause: null,
     defects: [],
