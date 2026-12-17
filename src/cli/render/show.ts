@@ -35,6 +35,7 @@ import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
 } from "@/shared/input-request-text";
+import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
 import { modelsText } from "@/shared/model-text";
 import { postMergeValue } from "@/shared/post-merge-text";
@@ -68,6 +69,7 @@ import {
   findingLocationText,
   NO_FINDINGS_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_REPORT_HEADINGS,
   REVIEW_RESULT_LABEL,
   REVIEW_UNREADABLE_TEXT,
   reviewModeText,
@@ -834,17 +836,6 @@ function runRow(
 
 type Report = NonNullable<Safe<Run>["report"]>;
 
-// 報告の小見出し。端末で読みやすいよう、見出しは太字、項目は字下げする。
-const REPORT_LABELS = {
-  overview: "概要",
-  scope: "調べた範囲",
-  conclusion: "結論",
-  unverified: "確かめていないこと",
-  nextSteps: "次の一手",
-  findings: "調査内容",
-  references: "参照",
-} as const;
-
 // 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。
 function bulletLines(items: readonly string[]): string[] {
   return items.map((item) => `    - ${toOneLine(item)}`);
@@ -861,7 +852,7 @@ function confidenceLines(report: Report, env: RenderEnv): string[] {
 }
 
 /**
- * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。画面の章と同じ順と名前である。空の欄は出さない。
+ * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。見出しの名前と順は、画面と同じ表(`INVESTIGATION_REPORT_HEADINGS`)である。空の欄は出さない。
  * 概要の文も調べた範囲もなければ、概要の見出しごと出さない。概要の文がなく、調べた範囲だけがあれば、見出しの下に調べた範囲だけを出す。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
@@ -895,7 +886,7 @@ function findingLines(
     ...(finding.references.length === 0
       ? []
       : [
-          `    ${env.style.dim(`${REPORT_LABELS.references}:`)}`,
+          `    ${env.style.dim(`${INVESTIGATION_REPORT_HEADINGS.references}:`)}`,
           ...finding.references.map(
             (reference) => `      ${toOneLine(reference)}`,
           ),
@@ -913,22 +904,31 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
   return [
     ...(hasOverview
       ? [
-          `  ${style.bold(REPORT_LABELS.overview)}`,
+          `  ${style.bold(INVESTIGATION_REPORT_HEADINGS.overview)}`,
           ...(overview === "" ? [] : bordered(overview, "", env)),
-          ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
+          ...listLines(
+            style.bold(INVESTIGATION_REPORT_HEADINGS.scope),
+            report.scope,
+          ),
           "",
         ]
       : []),
-    `  ${style.bold(REPORT_LABELS.conclusion)}`,
+    `  ${style.bold(INVESTIGATION_REPORT_HEADINGS.conclusion)}`,
     ...bordered(report.conclusion, "結論はありません。", env),
     ...confidenceLines(report, env),
-    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
-    ...listLines(style.bold(REPORT_LABELS.nextSteps), report.nextSteps),
+    ...listLines(
+      style.bold(INVESTIGATION_REPORT_HEADINGS.unverified),
+      report.unverified,
+    ),
+    ...listLines(
+      style.bold(INVESTIGATION_REPORT_HEADINGS.nextSteps),
+      report.nextSteps,
+    ),
     ...(report.findings.length === 0
       ? []
       : [
           "",
-          `  ${style.bold(REPORT_LABELS.findings)}`,
+          `  ${style.bold(INVESTIGATION_REPORT_HEADINGS.findings)}`,
           ...report.findings.flatMap((finding, index) =>
             findingLines(finding, index, env),
           ),
@@ -985,18 +985,21 @@ function reviewLines(
         ]),
     `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
     "",
-    `  ${style.bold(REVIEW_LABELS.summary)}`,
+    `  ${style.bold(REVIEW_REPORT_HEADINGS.summary)}`,
     ...bordered(report.summary, "概要はありません。", env),
     ...(report.unstructured
       ? []
       : [
           "",
-          `  ${style.bold(REVIEW_LABELS.findings)}`,
+          `  ${style.bold(REVIEW_REPORT_HEADINGS.findings)}`,
           ...(report.findings.length === 0
             ? [`  ${style.dim(NO_FINDINGS_TEXT)}`]
             : findings),
         ]),
-    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
+    ...listLines(
+      style.bold(REVIEW_REPORT_HEADINGS.unverified),
+      report.unverified,
+    ),
     ...(report.truncated ? ["", `  ${style.dim(REPORT_TRUNCATED_TEXT)}`] : []),
     "",
     ...postLines(post, env, canRetry),
@@ -1046,9 +1049,6 @@ function postLines(
 function replyWithheldText(number: number): string {
   return `答えは端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;
 }
-
-// レビュー報告の小見出し。
-const REVIEW_LABELS = { summary: "概要", findings: "指摘" } as const;
 
 /**
  * 結果の節。今の実行が、調査報告かレビュー報告を持つときだけ出す。
