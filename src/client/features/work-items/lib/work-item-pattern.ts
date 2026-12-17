@@ -44,8 +44,12 @@ export function locksPattern(
   );
 }
 
-// ファクトリーがパターンを選ぶ入口。サーバーの `ROUTED_SOURCES`(src/server/domain/work-item.ts)と揃える。
-const ROUTED_SOURCES: readonly WorkItemSource[] = ["github_issue"];
+/**
+ * ファクトリーがパターンを選ぶ入口。
+ *
+ * サーバーの `ROUTED_SOURCES`(src/server/domain/work-item.ts)と同じ値である。層の向きで import できないので、同じ値かを、テストで確かめる。
+ */
+export const ROUTED_SOURCES: readonly WorkItemSource[] = ["github_issue"];
 
 /**
  * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
@@ -81,24 +85,24 @@ export function showsFactoryChoice(item: {
 /**
  * 保存した項目の、「ファクトリーに任せる」の状態を答える。
  *
- * 欄を出す項目(`showsFactoryChoice`)のうち、ファクトリーが選んだ項目と、誰も選んでいない項目が、入っている。
- * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)は、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
+ * 欄を出す項目(`showsFactoryChoice`)のうち、ファクトリーが選んだ項目と、ファクトリーの判断を待っている項目が、入っている。
+ * 判断を試みて何も選べなかった項目は、入れない。その項目は、判断し直されず、既定のパターンで着手するため。
+ * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)も、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
  * 欄を出さない項目は、いつも false である。
  *
- * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンと、それを選んだもの。
+ * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
  */
 export function factoryChoosesPattern(item: {
   readonly source: WorkItemSource;
   readonly kind: WorkItemKind;
   readonly status: WorkItemStatus;
   readonly canceledMidRun: boolean;
-  readonly pattern: FlowPattern | null;
   readonly patternChosenBy: "human" | "factory" | null;
+  readonly patternJudgementPending: boolean;
 }): boolean {
   return (
     showsFactoryChoice(item) &&
-    (item.patternChosenBy === "factory" ||
-      (item.patternChosenBy === null && item.pattern === null))
+    (item.patternChosenBy === "factory" || item.patternJudgementPending)
   );
 }
 

@@ -187,6 +187,7 @@ export function serializeEditDraft(
  *
  * 手を付けた項目まで揃えると、入力が消える。
  * 手を付けていない項目を古い値のまま残すと、画面の値と食い違い、下書きにも古い値が残る。
+ * パターンは、「ファクトリーに任せる」に手を付けたときも、手を付けた項目として残す。
  *
  * @param values 今の入力。
  * @param baseline 入力と比べている、読み直す前の保存した値。
@@ -219,8 +220,13 @@ export function rebaseEditValues(
       causedBy: sameCause(values.causedBy, baseline.causedBy)
         ? saved.causedBy
         : values.causedBy,
+      // パターンは、「ファクトリーに任せる」と対で決まる。任せる状態に手を付けたなら、パターンが空でも、人の選びとして残す。
+      // 揃えると、切って空にした入力が、読み直したファクトリーの選びに変わり、保存で人の選びとして記録される。
       pattern:
-        values.pattern === baseline.pattern ? saved.pattern : values.pattern,
+        values.pattern === baseline.pattern &&
+        values.factoryChooses === baseline.factoryChooses
+          ? saved.pattern
+          : values.pattern,
       factoryChooses:
         values.factoryChooses === baseline.factoryChooses
           ? saved.factoryChooses

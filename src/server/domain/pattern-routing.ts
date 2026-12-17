@@ -1,5 +1,9 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import { routesPattern, type WorkItem } from "@/server/domain/work-item";
+import {
+  locksPattern,
+  routesPattern,
+  type WorkItem,
+} from "@/server/domain/work-item";
 
 /**
  * ファクトリーが、着手の前に項目の文から選んでよいパターン。
@@ -80,9 +84,47 @@ export function needsPatternJudgement(
     | "updatedAt"
   >,
 ): boolean {
+  return item.status === "todo" && lacksPatternJudgement(item);
+}
+
+/**
+ * 項目が、まだ始まっておらず、ファクトリーによるパターンの判断を待っているかを答える。
+ *
+ * `needsPatternJudgement` から、状態が待機中であることの条件を外し、始まった後ではないこと(`locksPattern`)に替えたもの。
+ * 保留、失敗、中止の項目も、待機中に戻れば判断されるので、待っているものとして数える。
+ * 画面が、ファクトリーに任せる欄を入れた状態で開くかを決めるのに使う。
+ *
+ * @param item 項目の入口、種別、状態、続きのある中止か、パターンと、その選び手と、判断の印と、更新日時。
+ */
+export function patternJudgementPending(
+  item: Pick<
+    WorkItem,
+    | "source"
+    | "kind"
+    | "status"
+    | "pattern"
+    | "patternChosenBy"
+    | "patternJudgedAt"
+    | "updatedAt"
+  > & { readonly canceledMidRun: boolean },
+): boolean {
+  return !locksPattern(item) && lacksPatternJudgement(item);
+}
+
+/** 状態を問わず、パターンを誰も選んでおらず、今の文について判断を試みていない。 */
+function lacksPatternJudgement(
+  item: Pick<
+    WorkItem,
+    | "source"
+    | "kind"
+    | "pattern"
+    | "patternChosenBy"
+    | "patternJudgedAt"
+    | "updatedAt"
+  >,
+): boolean {
   return (
     routesPattern(item) &&
-    item.status === "todo" &&
     (item.pattern ?? null) === null &&
     (item.patternChosenBy ?? null) === null &&
     item.patternJudgedAt?.getTime() !== item.updatedAt.getTime()

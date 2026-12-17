@@ -80,6 +80,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   extensionIssues: null,
   canceledMidRun: false,
+  patternJudgementPending: false,
   inputRequest: null,
   commentIntake: null,
   commentIntakeResumesAtMs: null,

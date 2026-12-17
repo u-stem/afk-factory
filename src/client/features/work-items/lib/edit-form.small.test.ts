@@ -233,6 +233,36 @@ describe("the pattern in the edit form", () => {
     );
   });
 
+  describe("when the user turned the box off before the factory chose", () => {
+    // 判断を待つ項目(入っている)を開き、切って、文書のチェックボックスは空のままにした。その間に、ファクトリーが選んだ。
+    const AWAITING = { ...SAVED, factoryChooses: true } as const;
+    const TURNED_OFF = { ...AWAITING, factoryChooses: false } as const;
+    const CHOSEN = {
+      ...SAVED,
+      pattern: "requirements_first",
+      factoryChooses: true,
+    } as const;
+
+    test("keeps the empty pattern instead of taking the choice of the factory", () => {
+      expect(
+        rebaseEditValues(TURNED_OFF, AWAITING, CHOSEN, new Set()).pattern,
+      ).toBeNull();
+    });
+
+    test("keeps the box off", () => {
+      expect(
+        rebaseEditValues(TURNED_OFF, AWAITING, CHOSEN, new Set())
+          .factoryChooses,
+      ).toBe(false);
+    });
+
+    test("sends the empty pattern as the choice of the person when it is saved", () => {
+      const rebased = rebaseEditValues(TURNED_OFF, AWAITING, CHOSEN, new Set());
+
+      expect(saveRequest(rebased, CHOSEN, [])).toEqual({ pattern: null });
+    });
+  });
+
   test("sends the pattern in the body of the update", () => {
     expect(updateBody({ pattern: "design_first" }, SAVED)).toEqual({
       pattern: "design_first",
@@ -1150,6 +1180,14 @@ describe("saveRequest and the choice of the factory", () => {
 
   test("sends the return to the factory, without the pattern, when the box is turned on for an item that a human chose", () => {
     expect(send(switched(HUMAN_DECIDED, true), HUMAN_DECIDED)).toEqual({
+      returnPatternToFactory: true,
+    });
+  });
+
+  test("sends the return to the factory when the box is turned on for an item whose judgement chose nothing", () => {
+    const judgedUnchosen = { ...SAVED, factoryChooses: false };
+
+    expect(send(switched(judgedUnchosen, true), judgedUnchosen)).toEqual({
       returnPatternToFactory: true,
     });
   });

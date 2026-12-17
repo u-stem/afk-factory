@@ -1693,6 +1693,16 @@ PR が終わったとは、閉じられたか、マージされたことであ�
   - 状態が、待機中である
   - パターンも、選んだものも、空である
   - 印が、`updated_at` と違う
+- 詳細の API は、判断を待つかを `patternJudgementPending` で返す
+  - 画面と `afkctl show --json` が読む
+  - MCP の入口は、返さない（[entries.md](../development/entries.md)）
+  - 状態の条件だけが、上の判断と違う
+    - 待機中に代えて、着手した後（`locksPattern`）でないことを条件にする
+    - 保留、失敗、中止の項目も、待機中へ戻れば、判断されるため
+  - 判断を試みて何も選べなかった項目は、偽を返す
+    - 印が `updated_at` と同じで、判断し直されないため
+  - 判断の SSOT は `patternJudgementPending` である
+    - 場所は `src/server/domain/pattern-routing.ts` である
 - パターンと選んだものと理由は、次の場合に消える
   - ファクトリーが選んだ項目の、タイトルか説明を変えたとき
     - 選び直すためである

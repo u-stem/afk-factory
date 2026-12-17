@@ -164,6 +164,7 @@ export const DETAIL_TEXT: Readonly<
     kind: "withheld",
     why: "The reason that the factory gave for choosing the pattern, written by the agent. It can echo the text of an Issue, which anyone may write.",
   },
+  patternJudgementPending: { kind: "shown", why: FACTORY },
   commentIntake: { kind: "shown", why: FACTORY },
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
   confirmRunId: { kind: "shown", why: FACTORY },

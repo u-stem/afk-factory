@@ -13,6 +13,7 @@ import {
   locksPattern,
   patternChoiceOf,
   patternOfKind,
+  ROUTED_SOURCES,
   routesPattern,
   shownPatternOf,
   showsFactoryChoice,
@@ -20,6 +21,7 @@ import {
 } from "@/client/features/work-items/lib/work-item-pattern";
 import {
   locksPattern as serverLocksPattern,
+  ROUTED_SOURCES as SERVER_ROUTED_SOURCES,
   routesPattern as serverRoutesPattern,
   WORK_ITEM_KINDS,
   WORK_ITEM_SOURCES,
@@ -63,6 +65,10 @@ describe("locksPattern", () => {
 });
 
 describe("routesPattern", () => {
+  test("routes the same sources as the server", () => {
+    expect([...ROUTED_SOURCES]).toEqual([...SERVER_ROUTED_SOURCES]);
+  });
+
   const CASES = WORK_ITEM_SOURCES.flatMap((source) =>
     WORK_ITEM_KINDS.map((kind): [WorkItemSource, WorkItemKind] => [
       source,
@@ -121,40 +127,38 @@ describe("factoryChoosesPattern", () => {
     kind: "feature",
     status: "todo",
     canceledMidRun: false,
-    pattern: null,
     patternChosenBy: null,
+    patternJudgementPending: true,
   } as const;
 
-  test("is true for an item that nobody chose for", () => {
+  test("is true for an item that waits for the judgement of the factory", () => {
     expect(factoryChoosesPattern(ISSUE)).toBe(true);
+  });
+
+  test("is false for an item that nobody chose for and that does not wait for a judgement", () => {
+    expect(
+      factoryChoosesPattern({ ...ISSUE, patternJudgementPending: false }),
+    ).toBe(false);
   });
 
   test("is true for an item that the factory chose for", () => {
     expect(
       factoryChoosesPattern({
         ...ISSUE,
-        pattern: "requirements_first",
         patternChosenBy: "factory",
+        patternJudgementPending: false,
       }),
     ).toBe(true);
   });
 
-  test("is true for an item that the factory chose the default for", () => {
-    expect(
-      factoryChoosesPattern({ ...ISSUE, patternChosenBy: "factory" }),
-    ).toBe(true);
-  });
-
   test("is false for an item that a human chose for", () => {
-    expect(factoryChoosesPattern({ ...ISSUE, patternChosenBy: "human" })).toBe(
-      false,
-    );
-  });
-
-  test("is false for a pattern that was set before the chooser was recorded", () => {
-    expect(factoryChoosesPattern({ ...ISSUE, pattern: "design_first" })).toBe(
-      false,
-    );
+    expect(
+      factoryChoosesPattern({
+        ...ISSUE,
+        patternChosenBy: "human",
+        patternJudgementPending: false,
+      }),
+    ).toBe(false);
   });
 
   test("is false for an item that the choice is not shown for", () => {
