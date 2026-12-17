@@ -134,7 +134,15 @@ const workflowSchema = z
   }));
 
 // classic なブランチの保護のルールを、名前の形だけ読む。GitHub の1ページの上限の 100 件までを、1回で読む。
-const PROTECTION_RULES_QUERY =
+/**
+ * ブランチの保護のルールを読む問い合わせ。
+ *
+ * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ */
+export const PROTECTION_RULES_QUERY =
   "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount nodes { pattern } } } }";
 
 // 権限がなければ、GitHub は `FORBIDDEN` の誤りを添えて、リポジトリかルールの一覧を null で返す。読めなかったものにする。

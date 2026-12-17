@@ -34,16 +34,38 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // ラベルの出来事には、ラベルの `updatedAt` も読む。付けた後に、ラベルの名前などを変えたかを、domain が確かめる。
 // 並びは、更新が新しい順にする。ラベルを付けると更新日時が進むので、付けたばかりの PR が先に読める。
 // PR を書いた人と、フォークかは、読まない。レビューの方式は、着手の準備で、PR を読み直して決めるため(`readPullRequest`)。
-const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url state headRefOid labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } } }`;
+/**
+ * ラベルを付けた PR の一覧の問い合わせ。
+ *
+ * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ */
+export const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } pullRequests(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url state headRefOid labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } } } } }`;
 
 // PR の状態を、ID でまとめて読む。`nodes` は、引けなかったものを null で返す。状態は、`... on PullRequest` だけが持つ。
 // ID は、問い合わせの文に埋め込まず、変数に渡す。
-const STATE_QUERY =
+/**
+ * PR の状態を ID でまとめて読む問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`QUERY` と同じ)。
+ *
+ * @public
+ */
+export const STATE_QUERY =
   "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on PullRequest { id state } } }";
 
 // PR 1つの今の姿。着手の準備と、コードを動かす前に読み直す。書いた人は、ユーザーだけが ID を持つ。
 // ラベルと、ラベルを付けた出来事は、コードを動かす前に、ログインしているユーザーが付けたラベルが今も付いているかを確かめるために読む。
-const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
+/**
+ * PR 1つの今の姿を読む問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`QUERY` と同じ)。
+ *
+ * @public
+ */
+export const SNAPSHOT_QUERY = `query($id: ID!) { viewer { id login } node(id: $id) { __typename ... on PullRequest { id state isCrossRepository headRefOid baseRefName lastEditedAt editor { __typename ... on Node { id } } author { __typename ... on Node { id } } repository { id nameWithOwner } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT], last: 100) { nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } } } titleEvents: timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) { nodes { __typename ... on RenamedTitleEvent { ${ACTOR} } } } } } }`;
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
 const STATE_CHUNK = 50;

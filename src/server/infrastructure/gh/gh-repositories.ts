@@ -24,13 +24,35 @@ const REPOSITORY_FIELDS =
 // ログインしているユーザーのリポジトリを、100 件ずつ読む。ページは、前のページの `endCursor` を `$endCursor` に渡して送る。
 // `ownerAffiliations` の既定は `[OWNER, COLLABORATOR]` で、`affiliations` だけを指定すると組織のリポジトリが落ちることがある。
 // そのため、両方に同じ値を渡す(github.com/orgs/community/discussions/24861)。
-const LIST_QUERY = `query($endCursor: String) { viewer { login repositories(first: 100, after: $endCursor, affiliations: [OWNER, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, ORGANIZATION_MEMBER]) { nodes { ${REPOSITORY_FIELDS} } pageInfo { hasNextPage endCursor } } } }`;
+/**
+ * リポジトリの一覧の問い合わせ。
+ *
+ * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ */
+export const LIST_QUERY = `query($endCursor: String) { viewer { login repositories(first: 100, after: $endCursor, affiliations: [OWNER, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, ORGANIZATION_MEMBER]) { nodes { ${REPOSITORY_FIELDS} } pageInfo { hasNextPage endCursor } } } }`;
 
 // ID で引く。ID がリポジトリ以外のものなら、`node` は空のオブジェクトになる。
-const NODE_QUERY = `query($id: ID!) { viewer { login } node(id: $id) { ... on Repository { ${REPOSITORY_FIELDS} } } }`;
+/**
+ * リポジトリを ID で引く問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`LIST_QUERY` と同じ)。
+ *
+ * @public
+ */
+export const NODE_QUERY = `query($id: ID!) { viewer { login } node(id: $id) { ... on Repository { ${REPOSITORY_FIELDS} } } }`;
 
 // 名前で引く。GitHub は、改名や移動の前の名前でも、移った先を返す(`followRenames` の既定)。
-const NAME_QUERY = `query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { ${REPOSITORY_FIELDS} } }`;
+/**
+ * リポジトリを名前で引く問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`LIST_QUERY` と同じ)。
+ *
+ * @public
+ */
+export const NAME_QUERY = `query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { ${REPOSITORY_FIELDS} } }`;
 
 const ownerSchema = z.discriminatedUnion("__typename", [
   z.object({ __typename: z.literal("User"), login: z.string() }),

@@ -36,8 +36,15 @@ const ANSWER_TYPES: ReadonlySet<string> = new Set(ANSWER_TYPE_LIST);
 const TREE_ENTRIES =
   "... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } }";
 
-// 既定のブランチ(`HEAD`)のフォルダを読む。
-const ENTRIES_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:${WORKFLOW_DIR}") { ${TREE_ENTRIES} } } }`;
+/**
+ * 既定のブランチ(`HEAD`)のワークフローのフォルダを読む問い合わせ。
+ *
+ * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ */
+export const ENTRIES_QUERY = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:${WORKFLOW_DIR}") { ${TREE_ENTRIES} } } }`;
 
 // 誤りがすべて答えとして読む種類なら、`data` が残っていても読めなかったものにする。一部しか読めていない恐れがあるため。
 const refusedSchema = z.object({
@@ -257,8 +264,17 @@ function plan(entry: Entry): Planned | undefined {
   return { kind: "read", path, oid: blob.oid };
 }
 
-// 読む項目の数だけ、ID の変数と別名を並べた問い合わせ。ID は変数で渡し、問い合わせの文に埋め込まない。
-function contentsQuery(count: number): string {
+/**
+ * 読む項目の数だけ、ID の変数と別名を並べた、ワークフローの中身を読む問い合わせ。
+ * ID は変数で渡し、問い合わせの文に埋め込まない。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`ENTRIES_QUERY` と同じ)。
+ *
+ * @public
+ * @param count 読む項目の数。
+ * @returns 問い合わせの文。
+ */
+export function contentsQuery(count: number): string {
   const indexes = Array.from({ length: count }, (_, index) => index);
   const params = indexes.map((index) => `$o${index}: GitObjectID!`).join(", ");
   const fields = indexes

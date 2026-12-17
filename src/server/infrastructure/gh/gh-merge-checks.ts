@@ -26,7 +26,17 @@ function aliasOf(index: number): string {
 // リポジトリのコミットのチェックの状態を、別名を付けて、1回の問い合わせでまとめて読む。
 // コミットの SHA は、問い合わせの文に埋め込まず、変数に渡す。
 // `object` は、ないコミットを null で返す。コミットでないものを引いたときは `__typename` が `Commit` でない。
-function queryOf(count: number): string {
+/**
+ * 読むコミットの数だけ、別名を並べた、チェックの状態を読む問い合わせ。
+ *
+ * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ * @param count 読むコミットの数。
+ * @returns 問い合わせの文。
+ */
+export function queryOf(count: number): string {
   const indexes = Array.from({ length: count }, (_, index) => index);
   const variables = indexes
     .map((index) => `$o${index}: GitObjectID!`)

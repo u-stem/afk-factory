@@ -53,11 +53,26 @@ import { runCommandResult } from "@/server/infrastructure/process/spawn-command"
 // 作成順にすると、開いている Issue が1回の上限を超えて続いたときに、新しく付けた Issue が、後ろに押し出されて読めない。
 // 行為者は、`__typename` と ID だけを読む。ユーザーだけが、ログインしているユーザーと同じ ID になりうる。
 export const ACTOR = "actor { __typename ... on Node { id } }";
-const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
+/**
+ * ラベルを付けた Issue の一覧の問い合わせ。
+ *
+ * 偽の gh(`tools/ui-check/fake-gh.ts`)が、完全一致で見分けるために export する。
+ * knip は `src/` しか見ないので、`@public` で、未使用の出力としないよう伝える。
+ *
+ * @public
+ */
+export const QUERY = `query($owner: String!, $name: String!, $label: String!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { id nameWithOwner label(name: $label) { id } issues(labels: [$label], states: OPEN, first: 30, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number url title body lastEditedAt editor { __typename ... on Node { id } } labels(first: 100) { nodes { name } } timelineItems(itemTypes: [LABELED_EVENT, RENAMED_TITLE_EVENT], last: 100) { pageInfo { hasPreviousPage } nodes { __typename ... on LabeledEvent { createdAt label { name updatedAt } ${ACTOR} } ... on RenamedTitleEvent { createdAt ${ACTOR} } } } userContentEdits(first: 100) { totalCount nodes { createdAt editedAt editor { __typename ... on Node { id } } } } } } } }`;
 
 // Issue の状態を、ID でまとめて読む。`nodes` は、引けなかったものを null で返す。状態は、`... on Issue` だけが持つ。
 // ID は、問い合わせの文に埋め込まず、変数に渡す。
-const STATE_QUERY =
+/**
+ * Issue の状態を ID でまとめて読む問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`QUERY` と同じ)。
+ *
+ * @public
+ */
+export const STATE_QUERY =
   "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }";
 
 // 1回の問い合わせで引く ID の数。GitHub の `nodes` の上限(100)より小さく、余裕を持たせる。
@@ -79,11 +94,25 @@ const stateNodeSchema = z.object({
 // 編集した人は問わないので、頼まない。コメントは、新しい `ISSUE_COMMENT_READ_LIMIT` 件を読む。
 // `viewer` は、ログインしているユーザーの ID。コメントを書いた人と比べる。
 // 状態の問い合わせ(`STATE_QUERY`)とは、別の文にする。
-const CHANGE_QUERY = `query($ids: [ID!]!) { viewer { id } nodes(ids: $ids) { __typename ... on Issue { id lastEditedAt userContentEdits(first: 1) { nodes { createdAt editedAt } } comments(last: ${ISSUE_COMMENT_READ_LIMIT}) { nodes { id createdAt author { __typename ... on Node { id } } } } } } }`;
+/**
+ * Issue の本文の編集と、新しいコメントを読む問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`QUERY` と同じ)。
+ *
+ * @public
+ */
+export const CHANGE_QUERY = `query($ids: [ID!]!) { viewer { id } nodes(ids: $ids) { __typename ... on Issue { id lastEditedAt userContentEdits(first: 1) { nodes { createdAt editedAt } } comments(last: ${ISSUE_COMMENT_READ_LIMIT}) { nodes { id createdAt author { __typename ... on Node { id } } } } } } }`;
 
 // ログインしているユーザーが書いたコメントだけの、本文を読む(2回目)。ファクトリーのコメントかを分けるためである。
 // ほかの人のコメントの本文は、頼まない。読んだ本文は、分けた後に捨てる。
-const COMMENT_BODY_QUERY =
+/**
+ * ログインしているユーザーのコメントの本文を読む問い合わせ。
+ *
+ * 偽の gh が、完全一致で見分けるために export する(`QUERY` と同じ)。
+ *
+ * @public
+ */
+export const COMMENT_BODY_QUERY =
   "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id body } } }";
 
 // 変化の問い合わせで、1回に引く Issue の数。1つの Issue が 100 件のコメントを返すので、状態の問い合わせより小さくする。

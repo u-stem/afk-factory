@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { META_QUERY } from "@/server/infrastructure/gh/gh-comments";
+import { REPLIES_QUERY } from "@/server/infrastructure/gh/gh-review-replies";
+
 import {
   type FakePullRequestEntry,
   type FakeReview,
@@ -85,14 +88,12 @@ function scan(
 }
 
 describe("isReplyScanQuery", () => {
-  test("is true for the query that asks for the association of the writer", () => {
-    expect(isReplyScanQuery("{ nodes { authorAssociation } }")).toBe(true);
+  test("is true for the query that reads the replies", () => {
+    expect(isReplyScanQuery(REPLIES_QUERY)).toBe(true);
   });
 
   test("is false for the query of the comments of the intake", () => {
-    expect(isReplyScanQuery("{ reviewThreads(first: 50) { nodes } }")).toBe(
-      false,
-    );
+    expect(isReplyScanQuery(META_QUERY)).toBe(false);
   });
 });
 
