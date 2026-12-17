@@ -44,6 +44,12 @@ describe("PatternProperty", () => {
     expect(html()).toMatch(/<p class="[^"]*text-muted-foreground[^"]*">/);
   });
 
+  test("puts the note in a cell of its own that spans the column", () => {
+    expect(html()).toMatch(
+      /@3xl:col-span-2[^>]*><div[^>]*><p class="[^"]*text-muted-foreground/,
+    );
+  });
+
   test("shows a pattern that a human chose as it looks without the note", () => {
     expect(textOf(html({ patternChosenBy: "human" }))).not.toContain(
       "ファクトリーが",

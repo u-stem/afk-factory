@@ -37,16 +37,17 @@ export function PatternProperty({
           <RevealedProperty
             key="pattern"
             label={ATTRIBUTE_LABELS.pattern}
-            stacked
+            footer={
+              <BelowFieldReveal show={note !== undefined}>
+                <p className="pb-1 text-pretty text-muted-foreground">
+                  {note !== undefined && <Phrases text={note} />}
+                </p>
+              </BelowFieldReveal>
+            }
           >
-            <span className="flex min-h-7 min-w-0 items-center text-pretty">
+            <span className="flex min-w-0 text-pretty">
               <Phrases text={preImplementationText(item.pattern)} />
             </span>
-            <BelowFieldReveal show={note !== undefined}>
-              <p className="pb-1 text-pretty text-muted-foreground">
-                {note !== undefined && <Phrases text={note} />}
-              </p>
-            </BelowFieldReveal>
           </RevealedProperty>
         )}
     </AnimatePresence>
