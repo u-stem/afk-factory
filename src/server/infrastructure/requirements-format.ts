@@ -5,33 +5,31 @@ import {
   readRequirements,
   type Requirements,
 } from "@/server/domain/requirements";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
-// エージェントの出力の形。長さと件数は、ここでは見ない。domain が上限と照らし、超えていれば受け取らない(`readRequirements`)。
-// 並びの欄は、省かれたら空とみなす。要約は、なくてはならない。受け入れ条件が空かは、domain が見る。
-const draftSchema = z.object({
+// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
+// 長さと件数の上限は、ここに書かない。上限は、頼む文(`requirementsReportPrompt`)で伝える。
+// 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える(domain の `readRequirements`)。
+const requirementsAsked = z.object({
   summary: z.string(),
-  acceptanceCriteria: z.array(z.string()).default([]),
-  outOfScope: z.array(z.string()).default([]),
-  openQuestions: z.array(z.string()).default([]),
+  acceptanceCriteria: z.array(z.string()),
+  outOfScope: z.array(z.string()),
+  openQuestions: z.array(z.string()),
+});
+
+// エージェントの出力を読む形。頼む形(`requirementsAsked`)より、意図して緩い。
+// 並びの欄は、省かれたら空とみなす。要約は、なくてはならない。受け入れ条件が空かは、domain が見る。
+const draftSchema = requirementsAsked.extend({
+  acceptanceCriteria: requirementsAsked.shape.acceptanceCriteria.default([]),
+  outOfScope: requirementsAsked.shape.outOfScope.default([]),
+  openQuestions: requirementsAsked.shape.openQuestions.default([]),
 });
 
 /**
  * 要件の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
- *
- * 長さと件数の上限は、JSON Schema には書かない。上限は、頼む文(`requirementsReportPrompt`)で伝える。
- * 上限を超えた答えは、受け取らず、頼み直す。超えた欄と上限は、頼み直す文で伝える。
  */
 export const REQUIREMENTS_FORMAT: RequirementsFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      summary: { type: "string" },
-      acceptanceCriteria: { type: "array", items: { type: "string" } },
-      outOfScope: { type: "array", items: { type: "string" } },
-      openQuestions: { type: "array", items: { type: "string" } },
-    },
-    required: ["summary", "acceptanceCriteria", "outOfScope", "openQuestions"],
-  }),
+  jsonSchema: toAgentJsonSchema(requirementsAsked),
   parse(value) {
     const parsed = draftSchema.safeParse(value);
     return parsed.success ? readRequirements(parsed.data) : { kind: "invalid" };

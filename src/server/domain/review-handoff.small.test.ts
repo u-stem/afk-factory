@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import {
   FINDING_FIX_LIMIT,
   type FindingLabel,
@@ -14,10 +15,7 @@ import {
   judgeHandoffFromRecords,
   postStandingForHandoff,
 } from "@/server/domain/review-handoff";
-import {
-  REVIEW_POST_WINDOW_MS,
-  type ReviewPostState,
-} from "@/server/domain/review-post";
+import type { ReviewPostState } from "@/server/domain/review-post";
 
 const HEAD = "a".repeat(40);
 
@@ -96,14 +94,14 @@ describe("judgeHandoffFromRecords", () => {
   });
 
   test("hands off at the end of the window", () => {
-    expect(
-      judgeHandoffFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS })).kind,
-    ).toBe("read_pull_request");
+    expect(judgeHandoffFromRecords(facts({ ageMs: POST_WINDOW_MS })).kind).toBe(
+      "read_pull_request",
+    );
   });
 
   test("refuses a review that finished after the window", () => {
     expect(
-      judgeHandoffFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS + 1 })),
+      judgeHandoffFromRecords(facts({ ageMs: POST_WINDOW_MS + 1 })),
     ).toEqual({ kind: "refuse", reason: "window_expired" });
   });
 

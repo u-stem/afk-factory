@@ -9,7 +9,7 @@ import {
   judgeFixRereviewFromPullRequest,
   judgeFixRereviewFromRecords,
 } from "@/server/domain/finding-fix-rereview";
-import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 
 const REVIEWED = "a".repeat(40);
 const PUSHED = "b".repeat(40);
@@ -109,20 +109,20 @@ describe("judgeFixRereviewFromRecords", () => {
   test("refuses for the window before it waits for the origin item", () => {
     expect(
       judgeFixRereviewFromRecords(
-        facts({ originStatus: "running", ageMs: REVIEW_POST_WINDOW_MS + 1 }),
+        facts({ originStatus: "running", ageMs: POST_WINDOW_MS + 1 }),
       ),
     ).toEqual({ kind: "refuse", reason: "window_expired" });
   });
 
   test("refuses after the window of the post has passed", () => {
     expect(
-      judgeFixRereviewFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS + 1 })),
+      judgeFixRereviewFromRecords(facts({ ageMs: POST_WINDOW_MS + 1 })),
     ).toEqual({ kind: "refuse", reason: "window_expired" });
   });
 
   test("still reads the pull request at the end of the window", () => {
     expect(
-      judgeFixRereviewFromRecords(facts({ ageMs: REVIEW_POST_WINDOW_MS })).kind,
+      judgeFixRereviewFromRecords(facts({ ageMs: POST_WINDOW_MS })).kind,
     ).toBe("read_pull_request");
   });
 

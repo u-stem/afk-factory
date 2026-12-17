@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ReadinessFormat } from "@/server/application/ports/readiness-format";
 import { stripInvisibleCharacters } from "@/server/domain/untrusted-text";
 import { READINESS_LIMITS } from "@/server/domain/work-item-readiness";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
 // エージェントが書いた文を、画面と端末に出せる形にする。長さを測る前に行う。
 // 制御文字と、見えない書式の文字(向きを変える文字、幅のない文字、タグ文字)を除くのは、読む人に見えない文を運ばせないため。
@@ -11,49 +12,32 @@ function toOneLine(text: string): string {
   return stripInvisibleCharacters(text).replaceAll(/\s+/g, " ").trim();
 }
 
-// エージェントの出力なので、形は JSON Schema に頼らず、ここで確かめる。
+// 足りない点の1件の文の、頼む形。上限は、頼む形にも書く。
+const textAsked = z.string().min(1).max(READINESS_LIMITS.text);
+
+// 答えの枠。件数の上限と、余計な項目を断ることを、頼む形と読む形で同じにするため、文の schema だけを受ける。
+function answerOf(text: z.ZodType<string>) {
+  return z.strictObject({
+    missing: z.array(z.strictObject({ text })).max(READINESS_LIMITS.items),
+  });
+}
+
+// エージェントに頼む答えの形。`--json-schema` は、この形から作る。
+const readinessAsked = answerOf(textAsked);
+
+// エージェントの出力を読む形。形は JSON Schema に頼らず、ここで確かめる。
 // 余計な項目も、上限を超える数と長さも、空の文も、決まった形でないものとして扱う。やり直さない。
+// 文は、見えない文字を除き1行にしてから、頼む形の長さと照らす。
 // 整えた後に空になる文(見えない文字だけの文)も、空の文と同じに扱い、答え全体を決まった形でないものにする。
-const readinessSchema = z.strictObject({
-  missing: z
-    .array(
-      z.strictObject({
-        text: z
-          .string()
-          .transform(toOneLine)
-          .pipe(z.string().min(1).max(READINESS_LIMITS.text)),
-      }),
-    )
-    .max(READINESS_LIMITS.items),
-});
+const readinessSchema = answerOf(
+  z.string().transform(toOneLine).pipe(textAsked),
+);
 
 /**
  * 作業項目の文の足りない点の形。`--json-schema` に渡す文字列と、結果の読み方を組にする。
  */
 export const READINESS_FORMAT: ReadinessFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      missing: {
-        type: "array",
-        maxItems: READINESS_LIMITS.items,
-        items: {
-          type: "object",
-          properties: {
-            text: {
-              type: "string",
-              minLength: 1,
-              maxLength: READINESS_LIMITS.text,
-            },
-          },
-          required: ["text"],
-          additionalProperties: false,
-        },
-      },
-    },
-    required: ["missing"],
-    additionalProperties: false,
-  }),
+  jsonSchema: toAgentJsonSchema(readinessAsked),
   parse(value) {
     const parsed = readinessSchema.safeParse(value);
     return parsed.success

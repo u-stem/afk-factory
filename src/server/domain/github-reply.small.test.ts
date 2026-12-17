@@ -2,20 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import { FACTORY_POST_MARKER, judgeBody } from "@/server/domain/github-comment";
 import {
-  canRetryPost,
   canRetryResolve,
   composeFindingAnswers,
   composeReply,
   countThreadResolves,
   FAILURE_NOTICE,
   type FindingAnswer,
+  isReplyPostDue,
   isReplyPostReason,
   isReplyPostState,
   isThreadResolveReason,
   isThreadResolveState,
-  MAX_POST_ATTEMPTS,
   packFindingAnswers,
-  POST_RETRY_DELAY_MS,
   REPLY_COMMENT_MAX_LENGTH,
   REPLY_FOOTER,
   replyHead,
@@ -25,6 +23,10 @@ import {
   type ThreadResolve,
   trustedCommentUrl,
 } from "@/server/domain/github-reply";
+import {
+  MAX_POST_ATTEMPTS,
+  POST_RETRY_DELAY_MS,
+} from "@/server/domain/post-attempt";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
@@ -399,7 +401,7 @@ describe("trustedCommentUrl", () => {
   });
 });
 
-describe("canRetryPost", () => {
+describe("isReplyPostDue", () => {
   const at = new Date("2026-12-09T00:00:00.000Z");
   const later = new Date(at.getTime() + POST_RETRY_DELAY_MS);
   const failed: ReplyPost = {
@@ -410,23 +412,27 @@ describe("canRetryPost", () => {
     updatedAt: at,
   };
 
+  test("handles a reply that has no record", () => {
+    expect(isReplyPostDue(null, at)).toBe(true);
+  });
+
   test("retries a rejected post after the delay", () => {
-    expect(canRetryPost(failed, later)).toBe(true);
+    expect(isReplyPostDue(failed, later)).toBe(true);
   });
 
   test("waits for the delay", () => {
-    expect(canRetryPost(failed, new Date(later.getTime() - 1))).toBe(false);
+    expect(isReplyPostDue(failed, new Date(later.getTime() - 1))).toBe(false);
   });
 
   test("stops at the limit of attempts", () => {
     expect(
-      canRetryPost({ ...failed, attempts: MAX_POST_ATTEMPTS }, later),
+      isReplyPostDue({ ...failed, attempts: MAX_POST_ATTEMPTS }, later),
     ).toBe(false);
   });
 
   test("retries a rate-limited post after the delay, whatever the attempts", () => {
     expect(
-      canRetryPost(
+      isReplyPostDue(
         { ...failed, reason: "rate_limited", attempts: MAX_POST_ATTEMPTS },
         later,
       ),
@@ -435,7 +441,7 @@ describe("canRetryPost", () => {
 
   test("waits for the delay after a rate limit too", () => {
     expect(
-      canRetryPost(
+      isReplyPostDue(
         { ...failed, reason: "rate_limited" },
         new Date(later.getTime() - 1),
       ),
@@ -443,15 +449,15 @@ describe("canRetryPost", () => {
   });
 
   test("never retries a post whose outcome is unknown", () => {
-    expect(canRetryPost({ ...failed, reason: "unknown_outcome" }, later)).toBe(
-      false,
-    );
+    expect(
+      isReplyPostDue({ ...failed, reason: "unknown_outcome" }, later),
+    ).toBe(false);
   });
 
   test.each(["posting", "posted", "held", "skipped"] as const)(
     "never retries a %s post",
     (state) => {
-      expect(canRetryPost({ ...failed, state, reason: null }, later)).toBe(
+      expect(isReplyPostDue({ ...failed, state, reason: null }, later)).toBe(
         false,
       );
     },

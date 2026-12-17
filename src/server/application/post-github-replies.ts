@@ -26,22 +26,21 @@ import type {
   GithubPullRequestComments,
 } from "@/server/domain/github-comment";
 import {
-  canRetryPost,
   canRetryResolve,
   composeReply,
   FAILURE_NOTICE,
   type FindingAnswer,
+  isReplyPostDue,
   packFindingAnswers,
-  POST_WINDOW_MS,
   replyHead,
   replyLink,
   type ReplyPost,
   type ReplyPostReason,
   resolvesThread,
-  STALE_POSTING_MS,
   trustedCommentUrl,
 } from "@/server/domain/github-reply";
 import { type LocalNames, revealsLocalName } from "@/server/domain/local-names";
+import { POST_WINDOW_MS, STALE_POSTING_MS } from "@/server/domain/post-attempt";
 
 export type PostGithubReplies = () => Promise<void>;
 
@@ -421,8 +420,7 @@ export function createPostGithubReplies(deps: {
   // 記録が終わっていて、試し直せないものは、対象にしない。
   // 失敗か中止の知らせは、GitHub のコメントを含む依頼だけに書く。レビューの指摘だけの依頼には、何も書かない。
   function planOf(request: PostableRequest, now: Date): Plan {
-    const open = (post: ReplyPost | null): boolean =>
-      post === null || canRetryPost(post, now);
+    const open = (post: ReplyPost | null): boolean => isReplyPostDue(post, now);
     if (request.result !== "succeeded") {
       return {
         notices:

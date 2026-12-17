@@ -31,8 +31,6 @@ import {
   type GithubCommentKind,
 } from "@/server/domain/github-comment";
 import {
-  canRetryPost,
-  isNotWrittenReason,
   isReplyPostReason,
   isReplyPostState,
   isThreadResolveReason,
@@ -41,6 +39,19 @@ import {
   type ReplyPostState,
   type ThreadResolve,
 } from "@/server/domain/github-reply";
+import {
+  attemptsAfterBegin,
+  attemptsAfterPostFailure,
+  resolveFailureCount,
+} from "@/server/domain/post-attempt";
+import {
+  canBeginReplyPost,
+  canSettleReplyPost,
+  recordedStates,
+  REPLY_POST_TRANSITIONS,
+  THREAD_RESOLVE_TRANSITIONS,
+  type ThreadResolveTarget,
+} from "@/server/domain/post-transition";
 import { isFindingLabel } from "@/server/domain/pull-request-review";
 import { toInlineFindings } from "@/server/infrastructure/db/inline-findings";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
@@ -148,23 +159,43 @@ type PostChanges = {
     (typeof githubPosts.$inferInsert)[Column] | SQL;
 };
 
-// 結果を書く行を、`posting` の行に限って更新する。なければ、結果を書く先がないので、例外を投げる。
+// 依頼の作業項目が、消されていないか。依頼がなければ、消されているものとして扱う。
+function itemIsAlive(tx: Transaction, requestId: string): boolean {
+  const item = tx
+    .select({ deletedAt: workItems.deletedAt })
+    .from(changeRequests)
+    .innerJoin(workItems, eq(workItems.id, changeRequests.workItemId))
+    .where(eq(changeRequests.id, requestId))
+    .get();
+  return item !== undefined && item.deletedAt === null;
+}
+
+// 結果を書く行の条件。動きの出発点の状態(`from`)の行に限る。
+function inStates(from: readonly string[]) {
+  return inArray(githubPosts.state, [...from]);
+}
+
+// 結果を書く行が、なかったときの例外。結果を書く先がない。
+function noPostInProgress(target: PostTarget): Error {
+  return new Error(
+    `No post in progress for the change request ${target.requestId}`,
+  );
+}
+
+// 結果を書く行を、書いてよい状態(`from`)の行に限って更新する。なければ、例外を投げる。
 function updatePosting(
   tx: Transaction,
   target: PostTarget,
+  from: readonly string[],
   changes: PostChanges,
 ): void {
   const updated = tx
     .update(githubPosts)
     .set(changes)
-    .where(and(targetOf(target), eq(githubPosts.state, "posting")))
+    .where(and(targetOf(target), inStates(from)))
     .returning({ id: githubPosts.id })
     .all();
-  if (updated.length === 0) {
-    throw new Error(
-      `No post in progress for the change request ${target.requestId}`,
-    );
-  }
+  if (updated.length === 0) throw noPostInProgress(target);
 }
 
 // レビューの指摘の中身の種別。
@@ -334,7 +365,7 @@ function bodyOrigins(
   );
 }
 
-// 解決の結果を、返信を投稿した(`posted`)行に書く。試していないか、解決できなかった行だけを書き換える。
+// 解決の結果を、返信を投稿した(`posted`)行に書く。書いてよい状態(`THREAD_RESOLVE_TRANSITIONS.write.from`)の行だけを書き換える。
 // なければ、結果を書く先がないので、例外を投げる。
 function writeResolve(
   db: AppDatabase,
@@ -349,8 +380,11 @@ function writeResolve(
         eq(githubPosts.entryId, entryId),
         eq(githubPosts.state, "posted"),
         or(
+          // 出発点の `NO_POST`(試していない)は、状態の列が NULL の行である。
           isNull(githubPosts.resolveState),
-          eq(githubPosts.resolveState, "failed"),
+          inArray(githubPosts.resolveState, [
+            ...recordedStates(THREAD_RESOLVE_TRANSITIONS.write.from),
+          ]),
         ),
       ),
     )
@@ -373,11 +407,19 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     return db.transaction(
       (tx) => {
         // 1つでも権利を取れなければ、何も書かない。
+        // 一覧を読んでから書くまでに、作業項目が消されたら、書かない。レビューの `begin` と同じ確かめである。
+        // 違い: リポジトリが登録されているかは、確かめない。返信は、いまのところ、登録を外した後も書く。
+        if (starts.some(({ target }) => !itemIsAlive(tx, target.requestId))) {
+          return false;
+        }
         const rows = starts.map((start) => findPost(tx, start.target));
         if (
           rows.some(
             (existing) =>
-              existing !== undefined && !canRetryPost(toPost(existing), at),
+              !canBeginReplyPost(
+                existing === undefined ? null : toPost(existing),
+                at,
+              ),
           )
         ) {
           return false;
@@ -390,9 +432,9 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
                 id,
                 changeRequestId: target.requestId,
                 entryId: target.entryId,
-                state: "posting",
+                state: REPLY_POST_TRANSITIONS.begin.to[0],
                 reason: null,
-                attempts: 1,
+                attempts: attemptsAfterBegin(0),
                 commentNodeId: null,
                 commentUrl: null,
                 updatedAt: at,
@@ -402,9 +444,9 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
           }
           tx.update(githubPosts)
             .set({
-              state: "posting",
+              state: REPLY_POST_TRANSITIONS.begin.to[0],
               reason: null,
-              attempts: existing.attempts + 1,
+              attempts: attemptsAfterBegin(existing.attempts),
               updatedAt: at,
             })
             .where(eq(githubPosts.id, existing.id))
@@ -618,10 +660,9 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
               .run();
             return true;
           }
-          const retryable =
-            existing.state === "failed" &&
-            isNotWrittenReason(toPost(existing).reason);
-          if (!retryable) return false;
+          // 書かれていないと言える記録だけを書き換える。結果が分からない失敗は、書かれているかもしれない。
+          // `toPost` は、既存の行をすべて読む。壊れた行は、`listPostable` が、その依頼ごと外すので、ここには届かない。
+          if (!canSettleReplyPost(toPost(existing))) return false;
           tx.update(githubPosts)
             .set({ state: result.state, reason: result.reason, updatedAt: at })
             .where(eq(githubPosts.id, existing.id))
@@ -635,8 +676,8 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     complete(target, comment, at) {
       db.transaction(
         (tx) => {
-          updatePosting(tx, target, {
-            state: "posted",
+          updatePosting(tx, target, REPLY_POST_TRANSITIONS.complete.from, {
+            state: REPLY_POST_TRANSITIONS.complete.to[0],
             reason: null,
             commentNodeId: comment.nodeId,
             commentUrl: comment.url,
@@ -661,15 +702,23 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     fail(target, reason, at) {
       db.transaction(
         (tx) => {
-          updatePosting(tx, target, {
-            state: "failed",
-            reason,
-            // 回数の上限に当たったときは、書かれていないので、試す回数に数えない。
-            ...(reason === "rate_limited"
-              ? { attempts: sql`max(${githubPosts.attempts} - 1, 0)` }
-              : {}),
-            updatedAt: at,
-          });
+          const row = tx
+            .select()
+            .from(githubPosts)
+            .where(
+              and(targetOf(target), inStates(REPLY_POST_TRANSITIONS.fail.from)),
+            )
+            .get();
+          if (row === undefined) throw noPostInProgress(target);
+          tx.update(githubPosts)
+            .set({
+              state: REPLY_POST_TRANSITIONS.fail.to[0],
+              reason,
+              attempts: attemptsAfterPostFailure(row.attempts, reason),
+              updatedAt: at,
+            })
+            .where(eq(githubPosts.id, row.id))
+            .run();
         },
         { behavior: "immediate" },
       );
@@ -677,7 +726,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
 
     skipResolve(entryId, reason, at) {
       writeResolve(db, entryId, {
-        resolveState: "skipped",
+        resolveState: "skipped" satisfies ThreadResolveTarget<"write">,
         resolveReason: reason,
         resolveUpdatedAt: at,
       });
@@ -685,7 +734,7 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
 
     completeResolve(entryId, reason, at) {
       writeResolve(db, entryId, {
-        resolveState: "resolved",
+        resolveState: "resolved" satisfies ThreadResolveTarget<"write">,
         resolveReason: reason,
         resolveUpdatedAt: at,
       });
@@ -693,12 +742,10 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
 
     failResolve(entryId, reason, at) {
       writeResolve(db, entryId, {
-        resolveState: "failed",
+        resolveState: "failed" satisfies ThreadResolveTarget<"write">,
         resolveReason: reason,
-        // 回数の上限に当たったときは、解決されていないが、試す回数には数えない。
-        ...(reason === "rate_limited"
-          ? {}
-          : { resolveAttempts: sql`${githubPosts.resolveAttempts} + 1` }),
+        // 1つの文で足すので、読んでから書く間に、ほかの書き込みが入らない。
+        resolveAttempts: sql`${githubPosts.resolveAttempts} + ${resolveFailureCount(reason)}`,
         resolveUpdatedAt: at,
       });
     },
@@ -706,10 +753,14 @@ export function createSqliteReplyPostStore(db: AppDatabase): ReplyPostStore {
     abandonStale(beforeMs, at) {
       return db
         .update(githubPosts)
-        .set({ state: "failed", reason: "unknown_outcome", updatedAt: at })
+        .set({
+          state: REPLY_POST_TRANSITIONS.abandonStale.to[0],
+          reason: "unknown_outcome",
+          updatedAt: at,
+        })
         .where(
           and(
-            eq(githubPosts.state, "posting"),
+            inStates(REPLY_POST_TRANSITIONS.abandonStale.from),
             lt(githubPosts.updatedAt, new Date(beforeMs)),
           ),
         )

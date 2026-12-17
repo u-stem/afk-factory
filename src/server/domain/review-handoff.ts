@@ -1,15 +1,13 @@
 import { judgeChangeRequest } from "@/server/domain/change-request";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
 import {
   completedFindingCount,
   FINDING_FIX_LIMIT,
   type ReviewReport,
 } from "@/server/domain/pull-request-review";
-import {
-  REVIEW_POST_WINDOW_MS,
-  type ReviewPostState,
-} from "@/server/domain/review-post";
+import type { ReviewPostState } from "@/server/domain/review-post";
 import {
   ENDED_ORIGIN_STATUSES,
   type WorkItemKind,
@@ -30,7 +28,7 @@ import {
  * - `post_discarded`: 下書きで書いたレビューを、利用者が捨てた
  * - `post_held`: レビューの投稿を、関所が止めた(秘密の値、この Mac のパス、通知の印、読んだ場所)
  * - `mention_found`、`local_path`、`leak_found`: 「レビューの投稿」が切れていて、投稿の関所が走っていないので、渡す前に同じ関所にかけたところ、止める理由に当たった
- * - `window_expired`: レビューが終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎた
+ * - `window_expired`: レビューが終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎた
  * - `origin_not_in_review`: 元の項目が、修正依頼を受けられない終わりの状態(完了、中止、失敗)になった。実行中、一時停止、入力待ちなどの間は、判断せずに待つ
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `pull_request_closed`: PR が、閉じられたか、マージされた
@@ -184,7 +182,7 @@ export type HandoffVerdict =
  * 次の順に確かめ、最初に外れたものを理由にする。理由は、判断の記録に残り、画面が出す。
  * 1. 報告が、最後まで終えた決まった形で、指摘を持つ。長さで省いた報告は、指摘が残っていれば持つと数え、残っていなければ、指摘がないとは言えない
  * 2. 設定の「指摘の自動修正」が入っている
- * 3. レビューが終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎていない
+ * 3. レビューが終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎていない
  * 4. レビューの項目が、確認待ちである(完了と中止は渡さない)
  * 5. 元の項目が結べて、PR の GitHub の ID で確かめられ、元の項目の今の PR のいちばん新しいレビューである
  * 6. レビューの連なりが、信頼できる(`trusted`)
@@ -219,7 +217,7 @@ export function judgeHandoffFromRecords(
   if (!facts.settings.reviewFindingFix) {
     return { kind: "refuse", reason: "setting_off" };
   }
-  if (facts.ageMs > REVIEW_POST_WINDOW_MS) {
+  if (facts.ageMs > POST_WINDOW_MS) {
     return { kind: "refuse", reason: "window_expired" };
   }
   if (facts.reviewStatus !== "reported") {

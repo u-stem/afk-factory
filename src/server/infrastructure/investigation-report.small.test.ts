@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import type {
-  InvestigationConfidence,
-  InvestigationReport,
+import {
+  INVESTIGATION_CONFIDENCES,
+  type InvestigationConfidence,
+  type InvestigationReport,
 } from "@/server/domain/investigation";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
   INVESTIGATION_REPORT_FORMAT,
   parseStoredReport,
@@ -55,11 +57,40 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     ]);
   });
 
-  test("lets the agent pick one of three levels of confidence", () => {
+  test("lets the agent pick one of the levels of confidence of the domain", () => {
     expect(
       JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).properties.confidence
         .enum,
-    ).toEqual(["high", "medium", "low"]);
+    ).toEqual([...INVESTIGATION_CONFIDENCES]);
+  });
+
+  test("does not put a limit of the length or of the count in the schema", () => {
+    expect(INVESTIGATION_REPORT_FORMAT.jsonSchema).not.toMatch(
+      /maxLength|minLength|maxItems|minItems|minimum|maximum/,
+    );
+  });
+
+  test("asks for every field of a finding", () => {
+    expect(
+      JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).properties.findings
+        .items.required,
+    ).toEqual(["title", "body", "references"]);
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    const { unstructured: _unstructured, ...answer } = REPORT;
+
+    expect(
+      satisfiesJsonSchema(INVESTIGATION_REPORT_FORMAT.jsonSchema, answer),
+    ).toBe(true);
+  });
+
+  test("asks for more than the reader needs", () => {
+    expect(
+      satisfiesJsonSchema(INVESTIGATION_REPORT_FORMAT.jsonSchema, {
+        conclusion: "Done",
+      }),
+    ).toBe(false);
   });
 
   test("reads an answer of the right shape", () => {
@@ -89,9 +120,18 @@ describe("INVESTIGATION_REPORT_FORMAT", () => {
     ).toEqual([]);
   });
 
-  test("still asks the agent for the overview, the confidence and its reason", () => {
+  test("still asks the agent for every field, though the reader needs only the conclusion", () => {
     expect(JSON.parse(INVESTIGATION_REPORT_FORMAT.jsonSchema).required).toEqual(
-      expect.arrayContaining(["overview", "confidence", "confidenceReason"]),
+      [
+        "overview",
+        "conclusion",
+        "confidence",
+        "confidenceReason",
+        "findings",
+        "scope",
+        "unverified",
+        "nextSteps",
+      ],
     );
   });
 

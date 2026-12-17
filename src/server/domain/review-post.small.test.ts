@@ -2,20 +2,24 @@ import { describe, expect, test } from "bun:test";
 
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
 import {
-  canTryReviewPost,
+  MAX_POST_ATTEMPTS,
+  POST_RETRY_DELAY_MS,
+} from "@/server/domain/post-attempt";
+import {
   composeFindingComment,
   composeReviewBody,
   findingMarker,
   hasReviewMarker,
   isFactoryReviewBody,
   isFinalReviewPost,
+  isReviewPostDue,
   isReviewPostReason,
+  isReviewPostSettled,
   isReviewPostState,
   judgePostMode,
   judgeRequestedPost,
   matchInlineComments,
   MAX_REVIEW_INLINE_COMMENTS,
-  MAX_REVIEW_POST_ATTEMPTS,
   parseFindingMarker,
   patchLines,
   pendingStatusDescription,
@@ -23,7 +27,8 @@ import {
   REVIEW_BODY_MAX_LENGTH,
   REVIEW_DRAFT_WATCH_MS,
   REVIEW_FOOTER,
-  REVIEW_POST_RETRY_DELAY_MS,
+  REVIEW_POST_DUE_STATES,
+  REVIEW_POST_STATES,
   type ReviewBodyInput,
   reviewMarker,
   type ReviewPost,
@@ -106,43 +111,43 @@ function post(overrides: Partial<ReviewPost>): ReviewPost {
     draft: false,
     headMoved: null,
     status: null,
-    updatedAt: new Date(NOW.getTime() - REVIEW_POST_RETRY_DELAY_MS),
+    updatedAt: new Date(NOW.getTime() - POST_RETRY_DELAY_MS),
     ...overrides,
   };
 }
 
-describe("canTryReviewPost", () => {
+describe("isReviewPostDue", () => {
   test("tries a review that has no record", () => {
-    expect(canTryReviewPost(null, NOW)).toBe(true);
+    expect(isReviewPostDue(null, NOW)).toBe(true);
   });
 
   test.each(["waiting_pending_review", "unknown"] as const)(
     "tries a review in the state %s at every round",
     (state) => {
       expect(
-        canTryReviewPost(post({ state, updatedAt: NOW, reason: null }), NOW),
+        isReviewPostDue(post({ state, updatedAt: NOW, reason: null }), NOW),
       ).toBe(true);
     },
   );
 
   test("tries a refusal again after the delay", () => {
-    expect(canTryReviewPost(post({}), NOW)).toBe(true);
+    expect(isReviewPostDue(post({}), NOW)).toBe(true);
   });
 
   test("does not try a refusal before the delay", () => {
-    expect(canTryReviewPost(post({ updatedAt: NOW }), NOW)).toBe(false);
+    expect(isReviewPostDue(post({ updatedAt: NOW }), NOW)).toBe(false);
   });
 
   test("does not try a refusal again after the last attempt", () => {
-    expect(
-      canTryReviewPost(post({ attempts: MAX_REVIEW_POST_ATTEMPTS }), NOW),
-    ).toBe(false);
+    expect(isReviewPostDue(post({ attempts: MAX_POST_ATTEMPTS }), NOW)).toBe(
+      false,
+    );
   });
 
   test("tries a rate limit again without counting the attempts", () => {
     expect(
-      canTryReviewPost(
-        post({ reason: "rate_limited", attempts: MAX_REVIEW_POST_ATTEMPTS }),
+      isReviewPostDue(
+        post({ reason: "rate_limited", attempts: MAX_POST_ATTEMPTS }),
         NOW,
       ),
     ).toBe(true);
@@ -150,7 +155,7 @@ describe("canTryReviewPost", () => {
 
   test("does not try an unknown outcome that was given up", () => {
     expect(
-      canTryReviewPost(
+      isReviewPostDue(
         post({ state: "unknown", reason: "unknown_expired", updatedAt: NOW }),
         NOW,
       ),
@@ -165,7 +170,59 @@ describe("canTryReviewPost", () => {
     "skipped",
     "discarded",
   ] as const)("does not try a review in the state %s", (state) => {
-    expect(canTryReviewPost(post({ state, reason: null }), NOW)).toBe(false);
+    expect(isReviewPostDue(post({ state, reason: null }), NOW)).toBe(false);
+  });
+});
+
+describe("REVIEW_POST_DUE_STATES", () => {
+  test.each(REVIEW_POST_STATES)(
+    "lists the state %s only if a record in it can be due",
+    (state) => {
+      const dueSomeDay = [
+        post({ state, reason: null }),
+        post({ state, reason: "rejected" }),
+        post({ state, reason: "rate_limited" }),
+        post({ state, reason: "unknown_outcome" }),
+      ].some((record) => isReviewPostDue(record, NOW));
+      expect(REVIEW_POST_DUE_STATES.some((listed) => listed === state)).toBe(
+        dueSomeDay,
+      );
+    },
+  );
+});
+
+describe("isReviewPostSettled", () => {
+  test.each([
+    "posted",
+    "posted_draft",
+    "held",
+    "skipped",
+    "discarded",
+  ] as const)("settles a review in the state %s", (state) => {
+    expect(isReviewPostSettled(post({ state, reason: null }))).toBe(true);
+  });
+
+  test.each(["waiting_pending_review", "posting"] as const)(
+    "does not settle a review in the state %s",
+    (state) => {
+      expect(isReviewPostSettled(post({ state, reason: null }))).toBe(false);
+    },
+  );
+
+  test("settles a review that will not be tried again", () => {
+    expect(isReviewPostSettled(post({ attempts: MAX_POST_ATTEMPTS }))).toBe(
+      true,
+    );
+  });
+
+  test("does not settle a refusal that will be tried again", () => {
+    expect(isReviewPostSettled(post({ attempts: 1 }))).toBe(false);
+  });
+
+  test("does not settle a state that is not known", () => {
+    expect(
+      isReviewPostSettled({ state: "garbage", reason: null, attempts: 0 }),
+    ).toBe(false);
   });
 });
 
@@ -996,9 +1053,7 @@ describe("trustedReviewUrl", () => {
 
 describe("isFinalReviewPost", () => {
   test("is final for a refusal that used up the attempts", () => {
-    expect(
-      isFinalReviewPost(post({ attempts: MAX_REVIEW_POST_ATTEMPTS })),
-    ).toBe(true);
+    expect(isFinalReviewPost(post({ attempts: MAX_POST_ATTEMPTS }))).toBe(true);
   });
 
   test("is not final for a refusal with attempts left", () => {
@@ -1008,7 +1063,7 @@ describe("isFinalReviewPost", () => {
   test("is not final for a rate limit, whatever the attempts", () => {
     expect(
       isFinalReviewPost(
-        post({ reason: "rate_limited", attempts: MAX_REVIEW_POST_ATTEMPTS }),
+        post({ reason: "rate_limited", attempts: MAX_POST_ATTEMPTS }),
       ),
     ).toBe(false);
   });
