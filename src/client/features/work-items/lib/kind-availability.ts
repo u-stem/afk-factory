@@ -2,6 +2,8 @@ import type {
   RepositorySetup,
   WorkItemKind,
 } from "@/client/features/work-items/api/work-items-api";
+import type { ProductOption } from "@/client/features/work-items/lib/work-item-product";
+import type { Destination } from "@/client/lib/audit-item-destination";
 import { code, plain, type TextPart } from "@/client/lib/text-parts";
 
 /**
@@ -122,6 +124,36 @@ export function kindAvailability(
     case "unknown":
       return { choosable: WORK_KINDS, restriction: { kind: "unread" } };
   }
+}
+
+/**
+ * 作業するリポジトリを登録したプロダクトが、1つでもあるか。`kindAvailability` の `anyRepository` に渡す。
+ *
+ * @param products 生きているプロダクトの一覧。
+ */
+export function hasAnyRepository(products: readonly ProductOption[]): boolean {
+  return products.some((product) => product.repositories.length > 0);
+}
+
+/**
+ * 設定の行き先のリポジトリで選べる種別を決める。
+ *
+ * 案から足すダイアログが、行き先を選んで開くときに使う。開く前の入力は、リポジトリを選んでいないので、そこからは決められない。
+ *
+ * @param destination 使える設定の行き先(`liveDestination`)。
+ * @param setups 登録したリポジトリごとの状態。一覧そのものが読めていない(null)ときは、絞らない。
+ * @param products 生きているプロダクトの一覧。
+ * @returns 行き先のリポジトリで選べる種別(`kindAvailability`)。
+ */
+export function choosableKindsAt(
+  destination: Destination,
+  setups: readonly RepositorySetup[] | null,
+  products: readonly ProductOption[],
+): ChoosableKinds {
+  return kindAvailability(
+    setupTargetOf(destination.productId, destination.repository, setups),
+    hasAnyRepository(products),
+  ).choosable;
 }
 
 const CONFIG_PATH = ".afk-factory/config.json";

@@ -30,6 +30,8 @@ import {
   saveFailureErrors,
 } from "@/client/features/work-items/lib/form-errors";
 import {
+  choosableKindsAt,
+  hasAnyRepository,
   kindAvailability,
   kindChoices,
   kindRestrictionParts,
@@ -188,7 +190,7 @@ export function useAddWorkItemForm(
   const usedRepositoryName = usedRepository(productId, repository, products);
   const availability = kindAvailability(
     setupTargetOf(productId, usedRepositoryName, setups),
-    products.some((product) => product.repositories.length > 0),
+    hasAnyRepository(products),
   );
   // 最新の描画の入力。保存の結果を待つ処理は、待ち始めた描画の古い入力を持っているため、開き直した後の入力はこちらで見る。
   const latestValues = useRef(values);
@@ -250,14 +252,7 @@ export function useAddWorkItemForm(
         const choosable =
           destination === undefined
             ? availability.choosable
-            : kindAvailability(
-                setupTargetOf(
-                  destination.productId,
-                  destination.repository,
-                  setups,
-                ),
-                products.some((product) => product.repositories.length > 0),
-              ).choosable;
+            : choosableKindsAt(destination, setups, products);
         setValues(createSeededForm(seed, choosable, destination));
       }
       return;
@@ -269,6 +264,7 @@ export function useAddWorkItemForm(
       settleProductOnOpen(resolveOnOpen(read, current), aliveProductIds),
     );
     // 開閉と、用意した入力が変わったときだけ動かす。
+    // 開いている間に設定の行き先が変わっても、取り込まない(`destination` を依存に入れない)。人が選んでいる最中の選択を、書き戻さないため。
   }, [open, seed]);
 
   // 選んだ種別が選べなくなったとき(リポジトリを替えた、状態が替わった、下書きを戻した)に、選べる種別へ替える。
