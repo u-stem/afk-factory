@@ -62,6 +62,7 @@ import {
   SELECTION_FADE,
   tapMotion,
 } from "@/client/lib/motion";
+import { subscribeNavigationStart } from "@/client/lib/navigation-start";
 import {
   decideBrandFocus,
   decideDrawerCloseFocus,
@@ -722,7 +723,7 @@ export function AppSidebar({
   useEffect(() => {
     if (!openMobile) return;
     openedPath.current = window.location.pathname;
-    return router.subscribe("onBeforeNavigate", (event) => {
+    return subscribeNavigationStart(router, (event) => {
       if (event.pathChanged) setOpenMobile(false);
     });
   }, [openMobile, router, setOpenMobile]);
