@@ -10,10 +10,11 @@ import type {
 
 const TILES: readonly StatTile[] = [
   {
-    id: "a",
+    id: "stoppedRuns",
     label: "止まった割合",
     value: [{ text: "34", kind: "amount" }],
     detail: undefined,
+    sparkline: undefined,
   },
 ];
 
@@ -25,6 +26,8 @@ function render(): string {
   return renderToStaticMarkup(
     <StatsLayout
       tiles={TILES}
+      selected="stoppedRuns"
+      onSelect={() => undefined}
       chartTitle="日ごとの推移"
       chart={<p>グラフ</p>}
       details={DETAILS}
@@ -34,7 +37,7 @@ function render(): string {
 
 describe("StatsLayout", () => {
   test("starts with the headline numbers", () => {
-    expect(render().startsWith("<dl")).toBe(true);
+    expect(render().startsWith('<div role="radiogroup"')).toBe(true);
   });
 
   test("puts the chart in a section named after the buckets", () => {

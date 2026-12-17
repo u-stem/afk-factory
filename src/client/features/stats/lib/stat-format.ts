@@ -16,6 +16,16 @@ type ValuePart = {
 /** 大きな値。 */
 export type StatValue = readonly ValuePart[];
 
+/**
+ * 大きな値を、1つの文字列にする。読み上げの名前に使う(`67%`、`3 / 4`、`1時間30分`)。
+ *
+ * @param value 大きな値。
+ * @returns 部分をつないだ文字列。
+ */
+export function valueText(value: StatValue): string {
+  return value.map((part) => part.text).join("");
+}
+
 /** 出せない数字の値。 */
 export const NO_VALUE: StatValue = [{ text: METRIC_NONE_TEXT, kind: "none" }];
 
