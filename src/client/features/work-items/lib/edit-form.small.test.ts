@@ -6,12 +6,16 @@ import {
   type EditFormValues,
   keepAliveProduct,
   parseEditDraft,
+  patternPickedFields,
   rebaseEditValues,
   repositoryForProduct,
   requestChanges,
+  saveRequest,
   serializeEditDraft,
+  shownWithFactoryChoice,
   updateBody,
 } from "@/client/features/work-items/lib/edit-form";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 const SAVED = {
   title: "Title",
@@ -21,6 +25,7 @@ const SAVED = {
   repository: null,
   causedBy: null,
   pattern: null,
+  factoryChooses: false,
 } as const;
 
 const CAUSE = { id: "item-16", number: 16, title: "Login" } as const;
@@ -60,6 +65,7 @@ describe("parseEditDraft", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      factoryChooses: false,
     });
   });
 
@@ -77,6 +83,7 @@ describe("parseEditDraft", () => {
       repository: null,
       causedBy: null,
       pattern: null,
+      factoryChooses: false,
     });
   });
 
@@ -224,6 +231,36 @@ describe("the pattern in the edit form", () => {
     expect(rebaseEditValues(picked, SAVED, SAVED, new Set()).pattern).toBe(
       "design_first",
     );
+  });
+
+  describe("when the user turned the box off before the factory chose", () => {
+    // 判断を待つ項目(入っている)を開き、切って、文書のチェックボックスは空のままにした。その間に、ファクトリーが選んだ。
+    const AWAITING = { ...SAVED, factoryChooses: true } as const;
+    const TURNED_OFF = { ...AWAITING, factoryChooses: false } as const;
+    const CHOSEN = {
+      ...SAVED,
+      pattern: "requirements_first",
+      factoryChooses: true,
+    } as const;
+
+    test("keeps the empty pattern instead of taking the choice of the factory", () => {
+      expect(
+        rebaseEditValues(TURNED_OFF, AWAITING, CHOSEN, new Set()).pattern,
+      ).toBeNull();
+    });
+
+    test("keeps the box off", () => {
+      expect(
+        rebaseEditValues(TURNED_OFF, AWAITING, CHOSEN, new Set())
+          .factoryChooses,
+      ).toBe(false);
+    });
+
+    test("sends the empty pattern as the choice of the person when it is saved", () => {
+      const rebased = rebaseEditValues(TURNED_OFF, AWAITING, CHOSEN, new Set());
+
+      expect(saveRequest(rebased, CHOSEN, [])).toEqual({ pattern: null });
+    });
   });
 
   test("sends the pattern in the body of the update", () => {
@@ -588,6 +625,7 @@ describe("rebaseEditValues", () => {
     repository: null,
     causedBy: null,
     pattern: null,
+    factoryChooses: false,
   } as const;
 
   test("takes the reloaded values for fields left as saved", () => {
@@ -605,6 +643,7 @@ describe("rebaseEditValues", () => {
       repository: "acme/typed",
       causedBy: null,
       pattern: null,
+      factoryChooses: false,
     } as const;
     expect(rebaseEditValues(typed, SAVED, RELOADED, new Set())).toEqual(typed);
   });
@@ -845,5 +884,359 @@ describe("updateBody", () => {
     expect(
       updateBody({ kind: "bug", causedBy: CAUSE }, { kind: "feature" }),
     ).toEqual({ kind: "bug", causedBy: "item-16" });
+  });
+});
+
+// ファクトリーに任せる。保存した値が、ファクトリーに任せている(入っている)形。
+const FACTORY = { ...SAVED, factoryChooses: true } as const;
+// ファクトリーが、要件から始めるパターンを選んだ形。
+const FACTORY_CHOSE = { ...FACTORY, pattern: "requirements_first" } as const;
+// 人が、設計から始めるパターンを選んだ形(入っていない)。
+const HUMAN_CHOSE = {
+  ...SAVED,
+  pattern: "design_first",
+  factoryChooses: false,
+} as const;
+
+describe("factoryChooses in the edit form", () => {
+  test("reads a draft that turned it off", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({
+          title: "T",
+          kind: "feature",
+          description: "",
+          factoryChooses: false,
+        }),
+        FACTORY,
+      )?.factoryChooses,
+    ).toBe(false);
+  });
+
+  test("reads a draft without it as the saved value", () => {
+    expect(
+      parseEditDraft(
+        JSON.stringify({ title: "T", kind: "feature", description: "" }),
+        FACTORY,
+      )?.factoryChooses,
+    ).toBe(true);
+  });
+
+  test("finds it among the fields that changed", () => {
+    expect(
+      changedFields({ ...FACTORY, factoryChooses: false }, FACTORY),
+    ).toEqual({ factoryChooses: false });
+  });
+
+  test("finds nothing when it did not change", () => {
+    expect(changedFields(FACTORY, FACTORY)).toBeUndefined();
+  });
+
+  test("writes it into the draft only when it changed", () => {
+    expect(
+      JSON.parse(
+        serializeEditDraft({ ...FACTORY, factoryChooses: false }, FACTORY) ??
+          "{}",
+      ),
+    ).toMatchObject({ factoryChooses: false });
+  });
+
+  test("does not write it into the draft when it did not change", () => {
+    expect(
+      JSON.parse(
+        serializeEditDraft({ ...FACTORY, title: "New" }, FACTORY) ?? "{}",
+      ),
+    ).not.toHaveProperty("factoryChooses");
+  });
+
+  test("follows the reloaded value when it was not touched", () => {
+    expect(
+      rebaseEditValues(FACTORY, FACTORY, HUMAN_CHOSE, new Set()).factoryChooses,
+    ).toBe(false);
+  });
+
+  test("keeps the value that the user set when the item is reloaded", () => {
+    expect(
+      rebaseEditValues(
+        { ...FACTORY, factoryChooses: false },
+        FACTORY,
+        FACTORY,
+        new Set(),
+      ).factoryChooses,
+    ).toBe(false);
+  });
+});
+
+describe("shownWithFactoryChoice", () => {
+  test("shows the choice of the factory while it is on", () => {
+    expect(
+      shownWithFactoryChoice(
+        { ...FACTORY_CHOSE, pattern: "design_first" },
+        FACTORY_CHOSE,
+      ).pattern,
+    ).toBe("requirements_first");
+  });
+
+  test("shows the default pattern while it is on for an item that a human chose", () => {
+    expect(
+      shownWithFactoryChoice(
+        { ...HUMAN_CHOSE, factoryChooses: true },
+        HUMAN_CHOSE,
+      ).pattern,
+    ).toBeNull();
+  });
+
+  test("keeps the pattern of the input while it is off", () => {
+    expect(
+      shownWithFactoryChoice(
+        { ...FACTORY_CHOSE, factoryChooses: false, pattern: "design_first" },
+        FACTORY_CHOSE,
+      ).pattern,
+    ).toBe("design_first");
+  });
+});
+
+describe("requestChanges and factoryChooses", () => {
+  test("sends the pattern that the box shows when it is turned off", () => {
+    expect(
+      requestChanges(
+        { factoryChooses: false },
+        { ...FACTORY_CHOSE, factoryChooses: false },
+        [],
+      ),
+    ).toEqual({ factoryChooses: false, pattern: "requirements_first" });
+  });
+
+  test("sends the default pattern as null when it is turned off", () => {
+    expect(
+      requestChanges(
+        { factoryChooses: false },
+        { ...FACTORY, factoryChooses: false },
+        [],
+      ),
+    ).toEqual({ factoryChooses: false, pattern: null });
+  });
+
+  test("keeps the other changes when it is turned off", () => {
+    expect(
+      requestChanges(
+        { factoryChooses: false, title: "New" },
+        { ...FACTORY, title: "New", factoryChooses: false },
+        [],
+      ),
+    ).toEqual({ factoryChooses: false, title: "New", pattern: null });
+  });
+});
+
+describe("updateBody and factoryChooses", () => {
+  test("asks the server to return the choice to the factory when it is turned on", () => {
+    expect(
+      updateBody({ factoryChooses: true, pattern: null }, HUMAN_CHOSE),
+    ).toEqual({ returnPatternToFactory: true });
+  });
+
+  test("does not send the pattern when it is turned on", () => {
+    expect(
+      updateBody({ factoryChooses: true, pattern: null }, HUMAN_CHOSE),
+    ).not.toHaveProperty("pattern");
+  });
+
+  test("sends the pattern when it is turned off", () => {
+    expect(
+      updateBody(
+        { factoryChooses: false, pattern: "requirements_first" },
+        FACTORY_CHOSE,
+      ),
+    ).toEqual({ pattern: "requirements_first" });
+  });
+
+  test("sends the default pattern as null when it is turned off", () => {
+    expect(
+      updateBody({ factoryChooses: false, pattern: null }, FACTORY),
+    ).toEqual({ pattern: null });
+  });
+
+  test("keeps the other fields when it is turned on", () => {
+    expect(
+      updateBody({ factoryChooses: true, title: "New" }, HUMAN_CHOSE),
+    ).toEqual({ title: "New", returnPatternToFactory: true });
+  });
+
+  test("sends nothing for it when it did not change", () => {
+    expect(updateBody({ title: "New" }, FACTORY)).toEqual({ title: "New" });
+  });
+});
+
+describe("the pattern that the input keeps while factoryChooses is on", () => {
+  const ON_WITH_OWN_PATTERN = {
+    ...HUMAN_CHOSE,
+    pattern: "requirements_first",
+    factoryChooses: true,
+  } as const;
+
+  test("ignores the pattern of the input when it compares an item that was on", () => {
+    expect(
+      changedFields(
+        { ...FACTORY_CHOSE, pattern: "design_first" },
+        FACTORY_CHOSE,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("finds only the switch when it is turned on for an item that a human chose", () => {
+    expect(changedFields(ON_WITH_OWN_PATTERN, HUMAN_CHOSE)).toEqual({
+      factoryChooses: true,
+    });
+  });
+
+  test("still finds the pattern while it is off", () => {
+    expect(
+      changedFields(
+        { ...HUMAN_CHOSE, pattern: "requirements_first" },
+        HUMAN_CHOSE,
+      ),
+    ).toEqual({ pattern: "requirements_first" });
+  });
+
+  test("writes the pattern that the person had into the draft while it is on", () => {
+    expect(
+      JSON.parse(serializeEditDraft(ON_WITH_OWN_PATTERN, HUMAN_CHOSE) ?? "{}"),
+    ).toMatchObject({ pattern: "requirements_first", factoryChooses: true });
+  });
+
+  test("brings the pattern back from the draft so that turning it off shows the earlier choice", () => {
+    expect(
+      parseEditDraft(
+        serializeEditDraft(ON_WITH_OWN_PATTERN, HUMAN_CHOSE),
+        HUMAN_CHOSE,
+      )?.pattern,
+    ).toBe("requirements_first");
+  });
+
+  test("brings the switch back from the draft", () => {
+    expect(
+      parseEditDraft(
+        serializeEditDraft(ON_WITH_OWN_PATTERN, HUMAN_CHOSE),
+        HUMAN_CHOSE,
+      )?.factoryChooses,
+    ).toBe(true);
+  });
+});
+
+// 画面の入力が、保存でどの本文になるかの組み合わせ。入力は、保存した値から、画面の操作と同じ関数で動かす。
+describe("saveRequest and the choice of the factory", () => {
+  // ファクトリーが、要件から始める流れを選んだ項目(「ファクトリーに任せる」が入っている)。
+  const FACTORY_DECIDED = FACTORY_CHOSE;
+  // 人が、設計から始める流れを選んだ項目(切れている)。
+  const HUMAN_DECIDED = HUMAN_CHOSE;
+  // ファクトリーが、まだ選んでいない項目(入っている)。
+  const UNJUDGED = FACTORY;
+  const send = (values: EditFormValues, baseline: EditFormValues) =>
+    saveRequest(values, baseline, []);
+  // 画面が見せる選びから、文書のチェックボックスを入れ替える。
+  const clicked = (
+    values: EditFormValues,
+    picked: FlowPattern,
+  ): EditFormValues => ({
+    ...values,
+    ...patternPickedFields(values.kind, picked),
+  });
+  // 「ファクトリーに任せる」を入れ替える。
+  const switched = (
+    values: EditFormValues,
+    factoryChooses: boolean,
+  ): EditFormValues => ({ ...values, factoryChooses });
+
+  test("sends nothing for an item that the factory chose, left as it is", () => {
+    expect(send(FACTORY_DECIDED, FACTORY_DECIDED)).toBeUndefined();
+  });
+
+  test("sends the pattern when the box is turned off for an item that the factory chose", () => {
+    expect(send(switched(FACTORY_DECIDED, false), FACTORY_DECIDED)).toEqual({
+      pattern: "requirements_first",
+    });
+  });
+
+  test("sends the default pattern as null when the box is turned off for an unjudged item", () => {
+    expect(send(switched(UNJUDGED, false), UNJUDGED)).toEqual({
+      pattern: null,
+    });
+  });
+
+  test("sends the pattern and turns the box off when a document box is clicked", () => {
+    const values = clicked(FACTORY_DECIDED, "requirements_design_first");
+
+    expect([values.factoryChooses, send(values, FACTORY_DECIDED)]).toEqual([
+      false,
+      { pattern: "requirements_design_first" },
+    ]);
+  });
+
+  test("sends nothing when the box is turned off and on again", () => {
+    expect(
+      send(switched(switched(FACTORY_DECIDED, false), true), FACTORY_DECIDED),
+    ).toBeUndefined();
+  });
+
+  test("sends the return to the factory, without the pattern, when the box is turned on for an item that a human chose", () => {
+    expect(send(switched(HUMAN_DECIDED, true), HUMAN_DECIDED)).toEqual({
+      returnPatternToFactory: true,
+    });
+  });
+
+  test("sends the return to the factory when the box is turned on for an item whose judgement chose nothing", () => {
+    const judgedUnchosen = { ...SAVED, factoryChooses: false };
+
+    expect(send(switched(judgedUnchosen, true), judgedUnchosen)).toEqual({
+      returnPatternToFactory: true,
+    });
+  });
+
+  test("sends only the pattern when the box is turned on and a document box is clicked afterwards", () => {
+    const values = clicked(switched(HUMAN_DECIDED, true), "requirements_first");
+
+    expect(send(values, HUMAN_DECIDED)).toEqual({
+      pattern: "requirements_first",
+    });
+  });
+
+  test("sends no pattern for a title edit while the box is on", () => {
+    expect(send({ ...FACTORY_DECIDED, title: "New" }, FACTORY_DECIDED)).toEqual(
+      { title: "New" },
+    );
+  });
+
+  test("sends the return and the title, but no pattern, for a title edit when the box is turned on for a human choice", () => {
+    expect(
+      send({ ...switched(HUMAN_DECIDED, true), title: "New" }, HUMAN_DECIDED),
+    ).toEqual({ title: "New", returnPatternToFactory: true });
+  });
+
+  test("sends no pattern for a title edit of an item that a human chose", () => {
+    expect(send({ ...HUMAN_DECIDED, title: "New" }, HUMAN_DECIDED)).toEqual({
+      title: "New",
+    });
+  });
+
+  test("does not send the pattern that the person had before the box was turned on again", () => {
+    const own = clicked(switched(FACTORY_DECIDED, false), "design_first");
+
+    expect(send(switched(own, true), FACTORY_DECIDED)).toBeUndefined();
+  });
+});
+
+describe("patternPickedFields", () => {
+  test("keeps the pattern that is not the default and turns the box off", () => {
+    expect(patternPickedFields("feature", "design_first")).toEqual({
+      pattern: "design_first",
+      factoryChooses: false,
+    });
+  });
+
+  test("keeps the default pattern as null and turns the box off", () => {
+    expect(patternPickedFields("feature", "implementation")).toEqual({
+      pattern: null,
+      factoryChooses: false,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { m } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import type { ReactNode } from "react";
 
 import { Phrases } from "@/client/components/phrases";
@@ -66,13 +66,18 @@ export function Property({
 // 読み直しで PR ができたときや、やり直したときに、下の属性を飛ばさずに動かすため。
 // 開いたときと読み直したときは、元からある行を動かさない。
 // はみ出しは切るが、切る縁を外へ広げ、リンクのフォーカスの輪を切らない。
+// `note` は、値の下に、右の欄の幅いっぱいで出す文。広い幅の右の欄は、値の列が全角8文字ほどしかないので、長い文は値の列に収めない。
+// 狭い幅は、値の列の左端にそろえる。`dd` をもう1つ置く形は、1つの `dt` に複数の `dd` を許す。
+// 文があるときだけ `dd` を置き、文の出入りは、その `dd` の高さごと動かす。空の `dd` は置かない。
 export function RevealedProperty({
   label,
   stacked = false,
+  note,
   children,
 }: {
   label: string;
   stacked?: boolean;
+  note?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -86,6 +91,20 @@ export function RevealedProperty({
       <PropertyTerms label={label} stacked={stacked}>
         {children}
       </PropertyTerms>
+      <AnimatePresence initial={false}>
+        {note !== undefined && (
+          <m.dd
+            key="note"
+            className="col-start-2 min-w-0 overflow-clip [overflow-clip-margin:4px] @3xl:col-start-1 @3xl:col-span-2"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={HEIGHT_REVEAL}
+          >
+            {note}
+          </m.dd>
+        )}
+      </AnimatePresence>
     </m.div>
   );
 }

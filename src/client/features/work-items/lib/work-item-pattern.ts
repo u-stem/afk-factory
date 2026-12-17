@@ -3,6 +3,7 @@ import type {
   WorkItemStatus,
 } from "@/client/features/work-items/api/work-items-api";
 import { locksPlacement } from "@/client/features/work-items/lib/work-item-repository";
+import type { WorkItemSource } from "@/shared/api-types";
 import {
   defaultPatternOf,
   documentChoiceOf,
@@ -41,6 +42,126 @@ export function locksPattern(
     status === "merge_checking" ||
     status === "done"
   );
+}
+
+/**
+ * ファクトリーがパターンを選ぶ入口。
+ *
+ * サーバーの `ROUTED_SOURCES`(src/server/domain/work-item.ts)と同じ値である。層の向きで import できないので、同じ値かを、テストで確かめる。
+ */
+export const ROUTED_SOURCES: readonly WorkItemSource[] = ["github_issue"];
+
+/**
+ * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
+ *
+ * 入口が Issue で、種別が選べるパターンを持つ(実装の流れ)。
+ * 分け方は、サーバーの `routesPattern`(src/server/domain/work-item.ts)と揃える。
+ *
+ * @param item 項目の入口と種別。
+ */
+export function routesPattern(item: {
+  readonly source: WorkItemSource;
+  readonly kind: WorkItemKind;
+}): boolean {
+  return ROUTED_SOURCES.includes(item.source) && showsPatternField(item.kind);
+}
+
+/**
+ * 編集のダイアログが、「ファクトリーに任せる」を出すかを答える。
+ *
+ * ファクトリーにパターンを選ばせられて(`routesPattern`)、パターンを変えられる(`locksPattern` でない)項目だけに出す。
+ *
+ * @param item 項目の入口、種別、状態と、進行中か一時停止から中止したか。
+ */
+export function showsFactoryChoice(item: {
+  readonly source: WorkItemSource;
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  readonly canceledMidRun: boolean;
+}): boolean {
+  return routesPattern(item) && !locksPattern(item.status, item.canceledMidRun);
+}
+
+/**
+ * 保存した項目の、「ファクトリーに任せる」の状態を答える。
+ *
+ * 欄を出す項目(`showsFactoryChoice`)のうち、ファクトリーが選んだ項目と、ファクトリーの判断を待っている項目が、入っている。
+ * 判断を試みて何も選べなかった項目は、入れない。その項目は、判断し直されず、既定のパターンで着手するため。
+ * 選び手を記録する前に人が選んだパターン(選び手が null で、パターンがある)も、入れない。入れると、判断し直す相手がいないまま、人の選びが任せたことに見えるため。
+ * 欄を出さない項目は、いつも false である。
+ *
+ * @param item 項目の入口、種別、状態、進行中か一時停止から中止したかと、パターンを選んだものと、判断を待っているか(詳細の API が返す値)。
+ */
+export function factoryChoosesPattern(item: {
+  readonly source: WorkItemSource;
+  readonly kind: WorkItemKind;
+  readonly status: WorkItemStatus;
+  readonly canceledMidRun: boolean;
+  readonly patternChosenBy: "human" | "factory" | null;
+  readonly patternJudgementPending: boolean;
+}): boolean {
+  return (
+    showsFactoryChoice(item) &&
+    (item.patternChosenBy === "factory" || item.patternJudgementPending)
+  );
+}
+
+/**
+ * 「ファクトリーに任せる」の横に、「まだ選んでいない」ことの添え書きを出すかを答える。
+ *
+ * 入っている間で、見せるファクトリーの選びがない(保存した項目の選び手が `factory` でない)ときに出す。
+ * 誰も選んでいない項目と、人が選んだ項目に、今入れたときである。後者は、入れると2つの文書のチェックボックスが空になり、保存すると、着手の前にファクトリーが選ぶ。
+ * ファクトリーが選んだ後は、2つの文書のチェックボックスが、その選びを見せる。切れている間は、人が選ぶ。
+ * 2つのチェックボックスが、どちらも空のままでも、「実装だけ」と読まれないようにするため。
+ *
+ * @param checked 「ファクトリーに任せる」が入っているか。
+ * @param chosenBy 保存した項目の、パターンを選んだもの。
+ */
+export function factoryChoicePending(
+  checked: boolean,
+  chosenBy: "human" | "factory" | null,
+): boolean {
+  return checked && chosenBy !== "factory";
+}
+
+/**
+ * 「ファクトリーに任せる」のチェックボックスを入れ替えたときに呼ぶ関数を作る。
+ *
+ * @param onChange 入っているかを受け取る関数。
+ * @returns Radix のチェックボックスが、状態を変えたときに呼ぶ関数。途中の状態(`indeterminate`)は、入っていないものとして渡す。
+ */
+export function factoryChoiceToggleHandler(
+  onChange: (checked: boolean) => void,
+): (checked: boolean | "indeterminate") => void {
+  return (checked) => onChange(checked === true);
+}
+
+/**
+ * 詳細の「実装の前に」の行の下に出す、ファクトリーが選んだことと理由の1行を決める。
+ *
+ * 出すのは、ファクトリーが、既定と違うパターンを選んだ項目だけである。理由は、エージェントが書いた文なので、文字として出す。
+ * 理由がない(空白だけの文も含む)ときは、「ファクトリーが選びました」だけにする。理由がない原因は、選んだ道すじで違い、1つの原因を言えないため。
+ *
+ * @param item 項目の種別、パターンと、それを選んだもの、理由。
+ * @returns 1行の文。出さないときは undefined。
+ */
+export function factoryChoiceNote(item: {
+  readonly kind: WorkItemKind;
+  readonly pattern: FlowPattern | null;
+  readonly patternChosenBy: "human" | "factory" | null;
+  readonly patternReason: string | null;
+}): string | undefined {
+  if (
+    item.patternChosenBy !== "factory" ||
+    item.pattern === null ||
+    item.pattern === defaultPatternOf(item.kind)
+  ) {
+    return undefined;
+  }
+  const reason = item.patternReason?.trim() ?? "";
+  return reason === ""
+    ? "ファクトリーが選びました"
+    : `ファクトリーが選びました: ${reason}`;
 }
 
 /**

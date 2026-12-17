@@ -417,6 +417,7 @@ describe("createGetWorkItem", () => {
       configIssues: null,
       extensionIssues: null,
       canceledMidRun: false,
+      patternJudgementPending: false,
       inputRequest: null,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
@@ -1120,6 +1121,32 @@ describe("createGetWorkItem", () => {
         true,
       );
     });
+  });
+
+  test("says that a waiting Issue item awaits the judgement of the pattern", () => {
+    const getWorkItem = setUp({ ...ITEM, source: "github_issue" });
+
+    expect(getWorkItem("id-1")?.patternJudgementPending).toBe(true);
+  });
+
+  test("says that an Issue item whose judgement was tried for this text does not await it", () => {
+    const getWorkItem = setUp({
+      ...ITEM,
+      source: "github_issue",
+      patternJudgedAt: ITEM.updatedAt,
+    });
+
+    expect(getWorkItem("id-1")?.patternJudgementPending).toBe(false);
+  });
+
+  test("says that an Issue item canceled in the middle of a run does not await it", () => {
+    const getWorkItem = setUp(
+      { ...ITEM, source: "github_issue", status: "canceled" },
+      undefined,
+      "canceled",
+    );
+
+    expect(getWorkItem("id-1")?.patternJudgementPending).toBe(false);
   });
 
   test("decides the cancel from the run that creates the pull request, not from a newer revision run", () => {

@@ -330,6 +330,21 @@ export const ISSUE_ITEM_PATH = "/items/:issue-id";
 /** GitHub の Issue から足した(プロダクトが未定の)項目の、詳細の画面の置き場のパス。同じラベルを分け合うリポジトリの Issue を撮るため。 */
 export const ISSUE_UNDECIDED_ITEM_PATH = "/items/:issue-undecided-id";
 
+/** ファクトリーが、要件から始める流れを、理由つきで選んだ、GitHub の Issue の項目の、詳細の画面の置き場のパス。「実装の前に」の行の下に、理由が写る。 */
+export const FLOW_CHOSEN_ITEM_PATH = "/items/:flow-chosen-id";
+
+/** ファクトリーが、要件から始める流れを、理由なしで選んだ、GitHub の Issue の項目の、詳細の画面の置き場のパス。「ファクトリーが選びました」だけが写る。 */
+export const FLOW_NO_REASON_ITEM_PATH = "/items/:flow-no-reason-id";
+
+/** 誰も流れを選んでいない、GitHub の Issue の項目の、詳細の画面の置き場のパス。編集のダイアログの「ファクトリーに任せる」を撮るため。 */
+export const FLOW_UNJUDGED_ITEM_PATH = "/items/:flow-unjudged-id";
+
+/** 人が、設計から始める流れを選んだ、GitHub の Issue の項目の、詳細の画面の置き場のパス。編集のダイアログの「ファクトリーに任せる」が、切れた形で写る。 */
+export const FLOW_HUMAN_ITEM_PATH = "/items/:flow-human-id";
+
+/** ファクトリーが判断を試みて、何も選べなかった、GitHub の Issue の項目の、詳細の画面の置き場のパス。編集のダイアログの「ファクトリーに任せる」が、切れた形で写り、入れると添え書きが出る。 */
+export const FLOW_JUDGED_NOTHING_ITEM_PATH = "/items/:flow-judged-nothing-id";
+
 /** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目で、足した後に本文が編集され、コメントが付いた項目の、状況のタブの置き場のパス。元の Issue の変更の知らせを撮るため。 */
 export const ISSUE_CHANGES_RUNS_PATH = "/items/:issue-changes-id/runs";
 
@@ -433,6 +448,11 @@ const PATHS = [
   ISSUE_UNDECIDED_ITEM_PATH,
   ISSUE_CLOSED_RUNS_PATH,
   ISSUE_CHANGES_RUNS_PATH,
+  FLOW_CHOSEN_ITEM_PATH,
+  FLOW_NO_REASON_ITEM_PATH,
+  FLOW_UNJUDGED_ITEM_PATH,
+  FLOW_HUMAN_ITEM_PATH,
+  FLOW_JUDGED_NOTHING_ITEM_PATH,
   // 統計。PR のタブは、期間の既定(4週)と、ほかの2つの期間。レビューと変更とモデルと監査のタブは、既定の期間。数字は、見本の流れが作った PR とレビューのものになる。
   // 監査のタブは、見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の数が並ぶ。
   "/stats/pull-requests",
@@ -526,6 +546,11 @@ export type SeededIds = {
   readonly noChangeDoneItem: string;
   readonly issueUnchangedStopItem: string;
   readonly issueNoChangeDoneItem: string;
+  readonly flowChosenItem: string;
+  readonly flowNoReasonItem: string;
+  readonly flowUnjudgedItem: string;
+  readonly flowHumanItem: string;
+  readonly flowJudgedNothingItem: string;
   readonly reviewResultItem: string;
   readonly reviewReadOnlyItem: string;
   readonly reviewWaitingItem: string;
@@ -552,6 +577,10 @@ export type SeededIds = {
  * - `edit-defect`: 不具合の項目の詳細で、編集のダイアログを開く(「編集」のボタンを押す)。「原因の項目」の欄に、結んだ項目が出る
  * - `edit-started`: 進行中の項目の詳細で、編集のダイアログを開く。プロダクトとリポジトリが押せない見た目で、理由の文が1つ添わる
  * - `edit-review`: 待機中のレビューの項目の状況のタブで、編集のダイアログを開く。タイトルを読むだけの欄にし、説明の欄がないので、広い幅でも1列の狭い枠で出る
+ * - `edit-flow`: Issue から足した項目の詳細で、編集のダイアログを開く。「流れ」の欄に、「ファクトリーに任せる」が出る。入っているか、切れているかは、項目の選び手で決まる
+ * - `edit-flow-off`: `edit-flow` の後に、「ファクトリーに任せる」を切る。2つのチェックボックスは、ファクトリーの選びを見せたまま、切れる。誰も選んでいない項目では、添え書きも消える
+ * - `edit-flow-on`: 人が選んだ項目で、`edit-flow` の後に、「ファクトリーに任せる」を入れる。2つの文書のチェックボックスは空になり、名前の右に添え書きが出る
+ * - `edit-flow-pick`: `edit-flow` の後に、「設計を書く」を入れる。「ファクトリーに任せる」は、切れる
  * - `add-preview`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って、説明の「プレビュー」のタブを選ぶ。広い幅では、プレビューが入力欄と同じ高さを埋める
  * - `add-readiness-missing`: 追加のダイアログを、プロダクトを選ばずに開き、タイトルだけを打って「不足を確かめる」を押す。ファクトリーが決める足りないもの(プロダクトが未定)と、エージェントが挙げる足りない点が並ぶ
  * - `add-readiness-ready`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って「不足を確かめる」を押す。足りないものがない答えを撮る
@@ -598,6 +627,10 @@ export type Opener =
   | "edit-defect"
   | "edit-started"
   | "edit-review"
+  | "edit-flow"
+  | "edit-flow-off"
+  | "edit-flow-on"
+  | "edit-flow-pick"
   | "add-preview"
   | "add-readiness-missing"
   | "add-readiness-ready"
@@ -671,6 +704,17 @@ const OPENER_PAGES: readonly (readonly [
   ["edit-started", RUNNING_ITEM_PATH, [1280]],
   // 説明の欄がない項目は、広い幅でも2つに分けず、狭い枠で出る。
   ["edit-review", REVIEW_PENDING_RUNS_PATH, [1280]],
+  // 「流れ」の欄の、「ファクトリーに任せる」。ファクトリーが選んだ項目(入っている)、判断を待つ項目(入っている)、人が選んだ項目と、判断を試みて選べなかった項目(切れている)を撮る。
+  // 切った形と、文書のチェックボックスを入れた形は、ファクトリーが選んだ項目で撮る。
+  ["edit-flow", FLOW_CHOSEN_ITEM_PATH, undefined],
+  ["edit-flow", FLOW_UNJUDGED_ITEM_PATH, undefined],
+  ["edit-flow", FLOW_HUMAN_ITEM_PATH, undefined],
+  ["edit-flow", FLOW_JUDGED_NOTHING_ITEM_PATH, undefined],
+  ["edit-flow-off", FLOW_CHOSEN_ITEM_PATH, undefined],
+  ["edit-flow-off", FLOW_UNJUDGED_ITEM_PATH, undefined],
+  ["edit-flow-on", FLOW_HUMAN_ITEM_PATH, undefined],
+  ["edit-flow-on", FLOW_JUDGED_NOTHING_ITEM_PATH, undefined],
+  ["edit-flow-pick", FLOW_CHOSEN_ITEM_PATH, undefined],
   // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く2つと、「ストア」のページから開く2つ。
   ["add-readiness-missing", "/auto", undefined],
   ["add-readiness-unjudged", "/auto", undefined],
@@ -1039,6 +1083,16 @@ export function resolvePath(path: Path, ids: SeededIds): string {
       return `/items/${ids.issueUndecidedItem}`;
     case ISSUE_CLOSED_RUNS_PATH:
       return `/items/${ids.issueClosedItem}/runs`;
+    case FLOW_CHOSEN_ITEM_PATH:
+      return `/items/${ids.flowChosenItem}`;
+    case FLOW_NO_REASON_ITEM_PATH:
+      return `/items/${ids.flowNoReasonItem}`;
+    case FLOW_UNJUDGED_ITEM_PATH:
+      return `/items/${ids.flowUnjudgedItem}`;
+    case FLOW_HUMAN_ITEM_PATH:
+      return `/items/${ids.flowHumanItem}`;
+    case FLOW_JUDGED_NOTHING_ITEM_PATH:
+      return `/items/${ids.flowJudgedNothingItem}`;
     case ISSUE_CHANGES_RUNS_PATH:
       return `/items/${ids.issueItem}/runs`;
     default:

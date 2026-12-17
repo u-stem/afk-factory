@@ -26,6 +26,8 @@ type UpdateWorkItemInput = {
   readonly causedBy?: string | null | undefined;
   /** パターン。null なら、種別の既定のパターンに戻す。 */
   readonly pattern?: string | null | undefined;
+  /** 真なら、パターンの選びを外して、ファクトリーに選び直させる。 */
+  readonly returnPatternToFactory?: boolean | undefined;
 };
 
 type UpdateWorkItemResult =
@@ -54,6 +56,7 @@ export type UpdateWorkItem = (
  * 原因の項目は、送ったときだけ変える。結べるかは、削除していない実装の項目かで決める(`validateWorkItemChanges`)。
  * パターンも、送ったときだけ変える。選べるパターンかと、変えてよい状態か(`locksPattern`)は、`validateWorkItemChanges` が決める。
  * パターンを送ると、今と同じ値でも、選んだものを人にして書く。ファクトリーが選んだパターンは、タイトルか説明を変えると消える。決まりは `validateWorkItemChanges` と `applyWorkItemChanges` にある。
+ * 選びを外してファクトリーに選び直させる変更(`returnPatternToFactory`)は、パターンと選んだものと理由と判断の印を空にする。受けるのは、ファクトリーにパターンを選ばせられる項目で、作業を始める前のものだけである(`validateWorkItemChanges`)。
  * 選んだものと理由と判断の印が変わるだけの変更も、項目自身の値の変更として、更新日時を進める。
  * 画面か CLI の入口の更新で、項目が判断を待つ状態になったら、`onJudgementWaiting` を呼ぶ。
  * 判断の印は、文を変えない更新では、新しい更新日時に移す。MCP の入口の更新は、判断を待つことになる項目に、新しい更新日時の印を書く(`patternMarkAfterUpdate`)。

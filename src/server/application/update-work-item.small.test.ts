@@ -468,6 +468,74 @@ describe("createUpdateWorkItem", () => {
     expect(updates).toEqual([]);
   });
 
+  describe("when the pattern returns to the factory", () => {
+    const ISSUE_ITEM: WorkItem = {
+      ...ITEM,
+      source: "github_issue",
+      pattern: "design_first",
+      patternChosenBy: "human",
+    };
+
+    test("clears the choice of a human", () => {
+      const { updateWorkItem, updates } = setUp(ISSUE_ITEM);
+
+      updateWorkItem("item-a", { returnPatternToFactory: true });
+
+      expect(
+        updates.map(({ values }) => [
+          values.pattern,
+          values.patternChosenBy,
+          values.patternReason,
+          values.patternJudgedAt,
+        ]),
+      ).toEqual([[null, null, null, null]]);
+    });
+
+    test("moves the update time so that the factory judges the item again", () => {
+      const { updateWorkItem, updates } = setUp(ISSUE_ITEM);
+
+      updateWorkItem("item-a", { returnPatternToFactory: true });
+
+      expect(updates.map(({ values }) => values.updatedAt)).toEqual([NOW]);
+    });
+
+    test("refuses an item that did not come from an issue", () => {
+      const { updateWorkItem } = setUp({ ...ISSUE_ITEM, source: "ui" });
+
+      expect(
+        updateWorkItem("item-a", { returnPatternToFactory: true }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      });
+    });
+
+    test("refuses the MCP entry", () => {
+      const { updateWorkItem } = setUp(ISSUE_ITEM);
+
+      expect(
+        updateWorkItem("item-a", { returnPatternToFactory: true }, "mcp"),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "locked" }],
+      });
+    });
+
+    test("refuses a running item", () => {
+      const { updateWorkItem } = setUp({ ...ISSUE_ITEM, status: "running" });
+
+      expect(
+        updateWorkItem("item-a", { returnPatternToFactory: true }),
+      ).toEqual({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "locked" }],
+      });
+    });
+  });
+
   test("refuses to change the pattern of a running item", () => {
     const { updateWorkItem, updates } = setUp({ ...ITEM, status: "running" });
 
@@ -1173,5 +1241,62 @@ describe("createUpdateWorkItem and the notice of the pattern judgement", () => {
 
   test("does not tell when nothing changed", () => {
     expect(notifiedBy(ISSUE, { title: ITEM.title })).toEqual([]);
+  });
+});
+
+describe("createUpdateWorkItem and returning the pattern to the factory", () => {
+  // 人が選んだ項目と、判断を試みた項目。どちらも、印は今の更新日時に合っている。
+  const HUMAN_CHOSE: WorkItem = {
+    ...ITEM,
+    source: "github_issue",
+    pattern: "design_first",
+    patternChosenBy: "human",
+    patternJudgedAt: CREATED_AT,
+  };
+  const FACTORY_CHOSE: WorkItem = {
+    ...ITEM,
+    source: "github_issue",
+    pattern: "requirements_first",
+    patternChosenBy: "factory",
+    patternReason: "Open decisions.",
+    patternJudgedAt: CREATED_AT,
+  };
+
+  function run(stored: WorkItem, input: { title?: string } = {}) {
+    const { updateWorkItem, updates, notified } = setUp(stored);
+    updateWorkItem("item-a", { ...input, returnPatternToFactory: true });
+    return { values: updates[0]?.values, notified };
+  }
+
+  test("writes no mark, even when the mark matched the update time", () => {
+    expect(run(FACTORY_CHOSE).values?.patternJudgedAt).toBeNull();
+  });
+
+  test("writes no mark when a human choice goes back", () => {
+    expect(run(HUMAN_CHOSE).values?.patternJudgedAt).toBeNull();
+  });
+
+  test("writes no mark when the title changes in the same update", () => {
+    expect(
+      run(HUMAN_CHOSE, { title: "Other" }).values?.patternJudgedAt,
+    ).toBeNull();
+  });
+
+  test("tells that the item waits for the judgement", () => {
+    expect(run(HUMAN_CHOSE).notified).toEqual(["waiting"]);
+  });
+
+  test("does not tell for an item that is on hold", () => {
+    expect(run({ ...HUMAN_CHOSE, status: "on_hold" }).notified).toEqual([]);
+  });
+
+  test("leaves the time that the text changed as it was", () => {
+    expect(run(HUMAN_CHOSE).values?.textUpdatedAt).toBeUndefined();
+  });
+
+  test("moves the time that the text changed when the title changes too", () => {
+    expect(run(HUMAN_CHOSE, { title: "Other" }).values?.textUpdatedAt).toEqual(
+      NOW,
+    );
   });
 });

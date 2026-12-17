@@ -9,14 +9,13 @@ import {
   needsPatternJudgement,
   PATTERN_ROUTING_LIMITS,
   type PatternFindings,
+  patternJudgementPending,
   patternMarkAfterUpdate,
   ROUTED_PATTERNS,
-  ROUTED_SOURCES,
   type RoutedPattern,
   routeOf,
 } from "@/server/domain/pattern-routing";
 import {
-  WORK_ITEM_SOURCES,
   type WorkItemKind,
   type WorkItemSource,
   type WorkItemStatus,
@@ -45,15 +44,6 @@ describe("ROUTED_PATTERNS", () => {
     "is a pattern that an implementation item can choose (%s)",
     (pattern) => {
       expect(patternChoicesOf("feature")).toContain(pattern);
-    },
-  );
-});
-
-describe("ROUTED_SOURCES", () => {
-  test.each([...ROUTED_SOURCES])(
-    "is a source that a work item can have (%s)",
-    (source) => {
-      expect(WORK_ITEM_SOURCES).toContain(source);
     },
   );
 });
@@ -133,6 +123,60 @@ describe("needsPatternJudgement", () => {
     const { patternJudgedAt: _judgedAt, ...without } = rest;
 
     expect(needsPatternJudgement(without)).toBe(true);
+  });
+});
+
+describe("patternJudgementPending", () => {
+  function pending(
+    overrides: Partial<Parameters<typeof patternJudgementPending>[0]> = {},
+  ): Parameters<typeof patternJudgementPending>[0] {
+    return { ...candidate(), canceledMidRun: false, ...overrides };
+  }
+
+  test("is true for a waiting Issue item that nobody judged", () => {
+    expect(patternJudgementPending(pending())).toBe(true);
+  });
+
+  test.each<WorkItemStatus>(["on_hold", "failed", "canceled"])(
+    "is true while the item is %s, because it is judged once it is waiting again",
+    (status) => {
+      expect(patternJudgementPending(pending({ status }))).toBe(true);
+    },
+  );
+
+  test.each<WorkItemStatus>([
+    "running",
+    "paused",
+    "awaiting_input",
+    "in_review",
+    "merge_checking",
+    "done",
+  ])("is false once the item has started (%s)", (status) => {
+    expect(patternJudgementPending(pending({ status }))).toBe(false);
+  });
+
+  test("is false for an item canceled in the middle of a run", () => {
+    expect(
+      patternJudgementPending(
+        pending({ status: "canceled", canceledMidRun: true }),
+      ),
+    ).toBe(false);
+  });
+
+  test("is false when the attempt was made for this text", () => {
+    expect(
+      patternJudgementPending(pending({ patternJudgedAt: UPDATED_AT })),
+    ).toBe(false);
+  });
+
+  test("is false when a human chose", () => {
+    expect(patternJudgementPending(pending({ patternChosenBy: "human" }))).toBe(
+      false,
+    );
+  });
+
+  test("is false for an item the factory does not route", () => {
+    expect(patternJudgementPending(pending({ source: "ui" }))).toBe(false);
   });
 });
 

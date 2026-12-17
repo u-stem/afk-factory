@@ -61,18 +61,23 @@ export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
 );
 
 // API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
+// `returnPatternToFactory` は、パターンの選びを外して、ファクトリーに選び直させる。真だけを受け、偽は受けない(省くのと同じ意味になるため)。
+// 受けられる項目かは domain が見る。MCP の入口は、これを持たない。
 export const updateWorkItemApiBody = z
   .object({
     ...updateWorkItemFields,
     pattern: z.string().nullable().optional(),
+    returnPatternToFactory: z.literal(true).optional(),
   })
   .refine(
     (body) =>
-      body.pattern !== undefined || updateWorkItemBody.safeParse(body).success,
+      body.pattern !== undefined ||
+      body.returnPatternToFactory !== undefined ||
+      updateWorkItemBody.safeParse(body).success,
     {
       path: [],
       message:
-        "at least one of title, kind, description, productId, repository, causedBy, pattern is required",
+        "at least one of title, kind, description, productId, repository, causedBy, pattern, returnPatternToFactory is required",
     },
   );
 

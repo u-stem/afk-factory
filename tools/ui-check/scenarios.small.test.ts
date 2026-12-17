@@ -34,6 +34,11 @@ import {
   FAILED_ITEM_PATH,
   FAILED_REVISION_RUNS_PATH,
   FAILED_RUNS_PATH,
+  FLOW_CHOSEN_ITEM_PATH,
+  FLOW_HUMAN_ITEM_PATH,
+  FLOW_JUDGED_NOTHING_ITEM_PATH,
+  FLOW_NO_REASON_ITEM_PATH,
+  FLOW_UNJUDGED_ITEM_PATH,
   IMPROVEMENT_ITEM_PATH,
   INVALID_CONFIG_RUNS_PATH,
   INVESTIGATION_DONE_RESULT_PATH,
@@ -150,6 +155,11 @@ const IDS = {
   noChangeDoneItem: "0190-no-change-done",
   issueUnchangedStopItem: "0190-issue-unchanged-stop",
   issueNoChangeDoneItem: "0190-issue-no-change-done",
+  flowChosenItem: "0190-flow-chosen",
+  flowNoReasonItem: "0190-flow-no-reason",
+  flowUnjudgedItem: "0190-flow-unjudged",
+  flowHumanItem: "0190-flow-human",
+  flowJudgedNothingItem: "0190-flow-judged-nothing",
   reviewResultItem: "0190-review-result",
   reviewReadOnlyItem: "0190-review-read-only",
   reviewWaitingItem: "0190-review-waiting",
@@ -164,8 +174,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 688 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(688);
+  test("takes 744 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(744);
   });
 
   test("never takes the same shot twice", () => {
@@ -269,6 +279,11 @@ describe("buildScenarios", () => {
     ISSUE_UNDECIDED_ITEM_PATH,
     ISSUE_CLOSED_RUNS_PATH,
     ISSUE_CHANGES_RUNS_PATH,
+    FLOW_CHOSEN_ITEM_PATH,
+    FLOW_NO_REASON_ITEM_PATH,
+    FLOW_UNJUDGED_ITEM_PATH,
+    FLOW_HUMAN_ITEM_PATH,
+    FLOW_JUDGED_NOTHING_ITEM_PATH,
     REVISED_ITEM_PATH,
     REVISED_RUNS_PATH,
     FAILED_REVISION_RUNS_PATH,
@@ -410,6 +425,22 @@ describe("buildScenarios", () => {
       "edit-defect",
     ]);
   });
+
+  test.each([
+    [FLOW_CHOSEN_ITEM_PATH, ["edit-flow", "edit-flow-off", "edit-flow-pick"]],
+    [FLOW_UNJUDGED_ITEM_PATH, ["edit-flow", "edit-flow-off"]],
+    [FLOW_HUMAN_ITEM_PATH, ["edit-flow", "edit-flow-on"]],
+    [FLOW_JUDGED_NOTHING_ITEM_PATH, ["edit-flow", "edit-flow-on"]],
+  ] as const)(
+    "shoots the edit dialog with the choice of the factory from %s in both themes and widths",
+    (path, openers) => {
+      const shots = buildScenarios({ path }).filter(
+        (s) => s.opener !== undefined,
+      );
+      expect(new Set(shots.map((s) => s.opener))).toEqual(new Set(openers));
+      expect(shots.length).toBe(openers.length * 4);
+    },
+  );
 
   test("shoots the check before registration from a page that leaves the product undecided", () => {
     const shots = buildScenarios({ path: "/auto" }).filter(
@@ -604,7 +635,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(674);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(730);
   });
 
   test("uses the requested width for the accent sweep too", () => {
@@ -666,6 +697,11 @@ describe("resolvePath", () => {
     [ISSUE_UNDECIDED_ITEM_PATH, "/items/0190-issue-undecided"],
     [ISSUE_CLOSED_RUNS_PATH, "/items/0190-issue-closed/runs"],
     [ISSUE_CHANGES_RUNS_PATH, "/items/0190-issue/runs"],
+    [FLOW_CHOSEN_ITEM_PATH, "/items/0190-flow-chosen"],
+    [FLOW_NO_REASON_ITEM_PATH, "/items/0190-flow-no-reason"],
+    [FLOW_UNJUDGED_ITEM_PATH, "/items/0190-flow-unjudged"],
+    [FLOW_HUMAN_ITEM_PATH, "/items/0190-flow-human"],
+    [FLOW_JUDGED_NOTHING_ITEM_PATH, "/items/0190-flow-judged-nothing"],
     [REVISED_ITEM_PATH, "/items/0190-revised"],
     [REVISED_RUNS_PATH, "/items/0190-revised/runs"],
     [FAILED_REVISION_RUNS_PATH, "/items/0190-failed-revision/runs"],

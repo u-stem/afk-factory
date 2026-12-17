@@ -1022,6 +1022,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        patternJudgementPending: false,
         pattern: "design_first",
         patternChosenBy: "factory",
         patternReason: "The done condition is unclear.",
@@ -1071,6 +1072,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: true,
+        patternJudgementPending: false,
         pattern: "design_first",
         patternChosenBy: "factory",
         patternReason: "The done condition is unclear.",
@@ -1125,6 +1127,7 @@ describe("GET /api/work-items/:id", () => {
       configIssues: null,
       extensionIssues: null,
       canceledMidRun: false,
+      patternJudgementPending: false,
       commentIntake: null,
       commentIntakeResumesAtMs: null,
       confirmRunId: null,
@@ -1219,6 +1222,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1280,6 +1284,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1370,6 +1375,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1459,6 +1465,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1510,6 +1517,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
         confirmRunId: null,
@@ -1560,6 +1568,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -1614,6 +1623,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: "active",
         commentIntakeResumesAtMs: UPDATED_AT.getTime(),
@@ -1666,6 +1676,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -1716,6 +1727,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -1766,6 +1778,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -1825,6 +1838,7 @@ describe("GET /api/work-items/:id", () => {
         },
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -1890,6 +1904,7 @@ describe("GET /api/work-items/:id", () => {
         configIssues: null,
         extensionIssues,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -2622,6 +2637,57 @@ describe("PATCH /api/work-items/:id", () => {
     );
 
     expect(calls).toEqual([[ID, { pattern }]]);
+  });
+
+  test("passes a body with only the return of the pattern to the factory", async () => {
+    const calls: UpdateCall[] = [];
+    const useCases = fakeUseCases({
+      updateWorkItem: (...call) => {
+        calls.push(call);
+        return { ok: true };
+      },
+    });
+
+    await statusOf(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ returnPatternToFactory: true })),
+    );
+
+    expect(calls).toEqual([[ID, { returnPatternToFactory: true }]]);
+  });
+
+  test("rejects a return of the pattern that is not true", async () => {
+    const result = await send(
+      fakeUseCases(),
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ returnPatternToFactory: false })),
+    );
+
+    expect(result.status).toBe(400);
+  });
+
+  test("returns the error of a return of the pattern that is refused", async () => {
+    const useCases = fakeUseCases({
+      updateWorkItem: () => ({
+        ok: false,
+        reason: "invalid",
+        errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      }),
+    });
+
+    const result = await send(
+      useCases,
+      `/api/work-items/${ID}`,
+      patch(JSON.stringify({ returnPatternToFactory: true })),
+    );
+
+    expect(result).toEqual({
+      status: 400,
+      body: {
+        errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      },
+    });
   });
 
   test("returns the error of a pattern that is locked", async () => {
@@ -8013,6 +8079,7 @@ describe("GET /api/work-items/:id with a change request", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -8111,6 +8178,7 @@ describe("GET /api/work-items/:id with a GitHub entry", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,
@@ -8214,6 +8282,7 @@ describe("GET /api/work-items/:id with a finding of a review", () => {
         configIssues: null,
         extensionIssues: null,
         canceledMidRun: false,
+        patternJudgementPending: false,
         inputRequest: null,
         commentIntake: null,
         commentIntakeResumesAtMs: null,

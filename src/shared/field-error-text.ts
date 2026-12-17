@@ -28,6 +28,12 @@ export function describeFieldError(error: ApiFieldError): string {
         // パターンの invalid_value は、種別が選べないパターンを選んだことを表す(初期設定と調査の項目は、パターンを選べない)。
         case "pattern":
           return "この種別では選べません。";
+        // ファクトリーに選び直させる変更の invalid_value は、ファクトリーがパターンを選ばない項目(Issue から足した実装の項目でない項目)に送ったことを表す。
+        // 選び手の invalid_value は、パターンを選ぶことと、ファクトリーに任せることを、同じ変更で送ったことを表す。
+        case "patternChosenBy":
+          return "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。";
+        case "returnPatternToFactory":
+          return "ファクトリーに選ばせられるのは、GitHub の Issue から足した、実装の流れの項目だけです。";
         // 改善の案の invalid_value は、案の行から足すときに、その番号の案がないことを表す。案は消さないので、実際には起きにくい。
         // 案の欄は画面にないので、文はダイアログの下端に出る。
         case "auditProposal":
@@ -41,6 +47,7 @@ export function describeFieldError(error: ApiFieldError): string {
     // タイトルと説明の locked は、確認待ちと完了の調査の問いを変えようとしたことを表す。
     // 原因の項目の locked は、結んだ原因の項目を外さずに、不具合から別の種別へ変えようとしたことを表す。
     // パターンの locked は、実行が作業を始めた後(進行中、一時停止、入力待ち、確認待ち、完了、続きのある中止)に、パターンを変えようとしたことを表す。
+    // ファクトリーに選び直させる変更の locked も、同じ状態で送ったことを表す。
     case "locked":
       switch (error.field) {
         case "kind":
@@ -48,6 +55,7 @@ export function describeFieldError(error: ApiFieldError): string {
         case "causedBy":
           return "原因の項目を外してから、種別を変えてください。";
         case "pattern":
+        case "returnPatternToFactory":
           return "着手した後は、変えられません。";
         case "title":
         case "description":

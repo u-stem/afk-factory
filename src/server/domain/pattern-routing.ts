@@ -1,9 +1,8 @@
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import { isOneOf } from "@/server/domain/is-one-of";
 import {
-  flowOf,
+  locksPattern,
+  routesPattern,
   type WorkItem,
-  type WorkItemSource,
 } from "@/server/domain/work-item";
 
 /**
@@ -17,11 +16,6 @@ export const ROUTED_PATTERNS = [
 ] as const satisfies readonly FlowPattern[];
 
 export type RoutedPattern = (typeof ROUTED_PATTERNS)[number];
-
-/** ファクトリーが、着手の前にパターンを選ぶ項目の入口。人が書いた文を、そのまま受け取る入口だけである。 */
-export const ROUTED_SOURCES = [
-  "github_issue",
-] as const satisfies readonly WorkItemSource[];
 
 /**
  * 項目の文について、エージェントが答える2つの所見。
@@ -69,8 +63,7 @@ export const PATTERN_ROUTING_LIMITS = {
  * 項目が、着手の前に、ファクトリーによるパターンの判断を待っているかを答える。
  *
  * 次のすべてに当たるときだけ、真である。
- * - 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)である
- * - 種別が、実装の流れである
+ * - ファクトリーにパターンを選ばせられる項目である(`routesPattern`)
  * - 状態が、待機中である
  * - パターンを、誰も選んでいない(パターンも、選んだものも null である)
  * - 今の文について、まだ判断を試みていない(`patternJudgedAt` が `updatedAt` と違う)
@@ -91,10 +84,47 @@ export function needsPatternJudgement(
     | "updatedAt"
   >,
 ): boolean {
+  return item.status === "todo" && lacksPatternJudgement(item);
+}
+
+/**
+ * 項目が、まだ始まっておらず、ファクトリーによるパターンの判断を待っているかを答える。
+ *
+ * `needsPatternJudgement` から、状態が待機中であることの条件を外し、始まった後ではないこと(`locksPattern`)に替えたもの。
+ * 保留、失敗、中止の項目も、待機中に戻れば判断されるので、待っているものとして数える。
+ * 画面が、ファクトリーに任せる欄を入れた状態で開くかを決めるのに使う。
+ *
+ * @param item 項目の入口、種別、状態、続きのある中止か、パターンと、その選び手と、判断の印と、更新日時。
+ */
+export function patternJudgementPending(
+  item: Pick<
+    WorkItem,
+    | "source"
+    | "kind"
+    | "status"
+    | "pattern"
+    | "patternChosenBy"
+    | "patternJudgedAt"
+    | "updatedAt"
+  > & { readonly canceledMidRun: boolean },
+): boolean {
+  return !locksPattern(item) && lacksPatternJudgement(item);
+}
+
+/** 状態を問わず、パターンを誰も選んでおらず、今の文について判断を試みていない。 */
+function lacksPatternJudgement(
+  item: Pick<
+    WorkItem,
+    | "source"
+    | "kind"
+    | "pattern"
+    | "patternChosenBy"
+    | "patternJudgedAt"
+    | "updatedAt"
+  >,
+): boolean {
   return (
-    isOneOf(ROUTED_SOURCES, item.source) &&
-    flowOf(item.kind) === "implementation" &&
-    item.status === "todo" &&
+    routesPattern(item) &&
     (item.pattern ?? null) === null &&
     (item.patternChosenBy ?? null) === null &&
     item.patternJudgedAt?.getTime() !== item.updatedAt.getTime()

@@ -37,7 +37,11 @@ import { isComposing } from "@/client/lib/keyboard";
 import type { TextPart } from "@/client/lib/text-parts";
 import { cn } from "@/client/lib/utils";
 import type { FlowPattern } from "@/shared/flow-pattern";
-import { FIELD_LABELS, FLOW_FIELD_LABEL } from "@/shared/work-item-labels";
+import {
+  FACTORY_CHOICE_PENDING_TEXT,
+  FIELD_LABELS,
+  FLOW_FIELD_LABEL,
+} from "@/shared/work-item-labels";
 
 // 広い幅の2つの欄。左は書く幅を保ち、右は種別の選択欄が折り返さずに収まる幅にする。
 // 種別の選択欄の幅は、ボタン5つ(60 + 74 + 60 + 88 + 60 = 342px)に、隙間 2px の4つ(8px)と、内側の余白 2px の両側(4px)を足した 354px。
@@ -95,6 +99,7 @@ export function WorkItemFields({
   onKindChange,
   patternLocked = false,
   onPatternChange,
+  factoryChoice,
   onCausedByChange,
   causedByOwnerId,
   onDescriptionChange,
@@ -135,6 +140,17 @@ export function WorkItemFields({
   patternLocked?: boolean;
   /** パターンを選んだときに呼ぶ。 */
   onPatternChange: (pattern: FlowPattern) => void;
+  /**
+   * 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。流れの欄に置く。置かない項目(追加のダイアログなど)は省く。
+   * `pending` は、ファクトリーがまだ選んでいないか。真の間、チェックボックスの下に、短い添え書きを出す。
+   */
+  factoryChoice?:
+    | {
+        readonly checked: boolean;
+        readonly onChange: (checked: boolean) => void;
+        readonly pending: boolean;
+      }
+    | undefined;
   /** 原因の項目を選んだときに呼ぶ。「なし」を選んだときは null を渡す。 */
   onCausedByChange: (cause: CauseChoice | null) => void;
   /** 編集している項目の ID。原因の候補から除く。追加のときは undefined。 */
@@ -391,6 +407,17 @@ export function WorkItemFields({
                   kind={values.kind}
                   value={values.pattern}
                   onChange={onPatternChange}
+                  factoryChoice={
+                    factoryChoice === undefined
+                      ? undefined
+                      : {
+                          checked: factoryChoice.checked,
+                          onChange: factoryChoice.onChange,
+                          note: factoryChoice.pending
+                            ? FACTORY_CHOICE_PENDING_TEXT
+                            : undefined,
+                        }
+                  }
                   labelledBy={ids.patternLabel}
                   describedBy={describedBy("pattern")}
                   invalid={errors.fields.pattern !== undefined}

@@ -31,6 +31,12 @@ const FIELD_ORDER = [
   "description",
 ] as const satisfies readonly ErrorField[];
 
+// 流れの欄の誤りとして出す、API の欄の名前。
+const PATTERN_FIELD_ERRORS: readonly string[] = [
+  "returnPatternToFactory",
+  "patternChosenBy",
+];
+
 /** 作業項目のダイアログに出すエラー。 */
 export type FormErrors = SharedFormErrors<ErrorField>;
 
@@ -41,7 +47,14 @@ export type FormErrors = SharedFormErrors<ErrorField>;
  * @returns 欄とフォーム全体ごとの文。同じ場所のエラーは、最初の1件だけを使う。
  */
 export function toFormErrors(errors: readonly ApiFieldError[]): FormErrors {
-  return groupFieldErrors(errors, FIELD_ORDER, describeFieldError);
+  // 選びを外す変更の誤り(`returnPatternToFactory`と、パターンと一緒に送ったことを表す `patternChosenBy`)は、流れの欄の下に出す。文は、元の誤りから作る。
+  const placed = errors.map((error) => ({
+    error,
+    field: PATTERN_FIELD_ERRORS.includes(error.field) ? "pattern" : error.field,
+  }));
+  return groupFieldErrors(placed, FIELD_ORDER, ({ error }) =>
+    describeFieldError(error),
+  );
 }
 
 /**

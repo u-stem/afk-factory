@@ -138,6 +138,7 @@ const DETAIL: WorkItemDetail = {
   configIssues: null,
   extensionIssues: null,
   canceledMidRun: false,
+  patternJudgementPending: false,
   inputRequest: null,
   commentIntake: null,
   commentIntakeResumesAtMs: null,
@@ -275,6 +276,8 @@ const CASES: readonly Case[] = [
         "The run the user saw when confirming an investigation; the MCP entry has no confirm operation (docs/development/entries.md).",
       pullRequestConflicting:
         "A hint for the notice on the screen; the caller reads pull_request_conflicting in the attention of the factory instead.",
+      patternJudgementPending:
+        "A hint for the edit dialog of the screen: whether the factory still has to judge the pattern. The MCP entry cannot hand the choice back to the factory, so it has no use for it (docs/development/entries.md).",
       patternReason:
         "The reason that the factory gave for choosing the pattern. The agent of the factory wrote it, so the MCP entry carries only who chose (patternChosenBy), not the text (docs/development/entries.md).",
       inputRequest:

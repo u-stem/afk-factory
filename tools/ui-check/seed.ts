@@ -274,6 +274,78 @@ export const ISSUE_STOP_ITEMS = {
 } as const;
 
 /**
+ * 実装の前に書かせる流れを、誰が選んだかを撮るための、GitHub の Issue の見本。5件とも store-api の Issue で、保留で足して、着手させない。
+ *
+ * - `chosen`: ファクトリーが、要件から始める流れを、80字ほどの理由つきで選んだ項目。詳細の「実装の前に」の行の下に、理由が写る
+ * - `noReason`: ファクトリーが、要件から始める流れを、理由なしで選んだ項目。「ファクトリーが選びました」だけが写る
+ * - `unjudged`: 誰も選んでいない項目。編集のダイアログの「ファクトリーに任せる」が、入った形で写る
+ * - `human`: 人が、設計から始める流れを選んだ項目。編集のダイアログの「ファクトリーに任せる」が、切れた形で写る
+ * - `judgedNothing`: ファクトリーが判断を試みて、何も選べなかった項目。判断し直されないので、「ファクトリーに任せる」は切れた形で写る
+ *
+ * 選びは、偽の gh では作れないので、足した後に、保存先へ書く(`pattern-fixtures.ts`)。人の選びは、人の入口の API で書く。
+ * ほかの項目の番号を動かさないよう、最後に足す(`postMergeFailed` の次)。
+ */
+export const ISSUE_FLOW_ITEMS = {
+  chosen: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_31",
+      number: 31,
+      title: "注文の履歴を、期間で絞って返せるようにする",
+      body: "注文の履歴の API が、全件を返している。期間を指定して絞れるようにしたい。",
+      labeledAt: "2026-12-01T11:00:00.000Z",
+    },
+    choice: {
+      pattern: "requirements_first",
+      reason:
+        "完了の条件が書かれておらず、期間の指定と並び順の扱いも決まっていない。先に要件を決めて、受け入れ条件を人が確かめてから実装に進めるほうが、手戻りが少ないと判断した。",
+    },
+  },
+  noReason: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_32",
+      number: 32,
+      title: "在庫の数を返す API が、ときどき古い値を返す",
+      body: "在庫を更新した直後に API を呼ぶと、更新前の数が返ることがある。",
+      labeledAt: "2026-12-01T11:15:00.000Z",
+    },
+    choice: { pattern: "requirements_first", reason: null },
+  },
+  unjudged: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_33",
+      number: 33,
+      title: "配送先の住所の検証を、郵便番号の桁数も見るようにする",
+      body: "郵便番号が7桁でなくても、注文を確定できてしまう。",
+      labeledAt: "2026-12-01T11:30:00.000Z",
+    },
+  },
+  human: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_34",
+      number: 34,
+      title: "クーポンの有効期限を、その日の終わりまでにする",
+      body: "有効期限の日の0時に、クーポンが使えなくなる。その日の終わりまで使えるようにする。",
+      labeledAt: "2026-12-01T11:45:00.000Z",
+    },
+    pattern: "design_first",
+  },
+  judgedNothing: {
+    repository: "acme/store-api",
+    issue: {
+      id: "I_store_api_35",
+      number: 35,
+      title: "返品の受け付けを、購入から30日までにする",
+      body: "返品の期限が決まっていない。購入の日から30日までに限りたい。",
+      labeledAt: "2026-12-01T12:00:00.000Z",
+    },
+  },
+} as const;
+
+/**
  * 着手の前に、ファクトリーが要件から始めるパターンを選ぶ、GitHub の Issue の見本。
  *
  * 説明に「決めること」の節があり、決まっていない点が残っている。偽の claude が、開いた決めごとがあると答える(`readiness-fixtures.ts`)。

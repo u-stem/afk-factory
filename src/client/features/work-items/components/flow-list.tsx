@@ -1,6 +1,8 @@
 import { ArrowRightIcon } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { type Ref, useId } from "react";
 
+import { Phrases } from "@/client/components/phrases";
 import { Checkbox } from "@/client/components/ui/checkbox";
 import { Label } from "@/client/components/ui/label";
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
@@ -12,8 +14,10 @@ import {
 import { GATE_LABEL } from "@/client/features/work-items/lib/flow-steps";
 import {
   documentToggleHandler,
+  factoryChoiceToggleHandler,
   shownPatternOf,
 } from "@/client/features/work-items/lib/work-item-pattern";
+import { SELECTION_FADE } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import {
   type DocumentChoice,
@@ -21,7 +25,22 @@ import {
   type FlowPattern,
 } from "@/shared/flow-pattern";
 import type { GateDocument } from "@/shared/gate-document-text";
-import { PRE_IMPLEMENTATION_LABELS } from "@/shared/work-item-labels";
+import {
+  FACTORY_CHOICE_LABEL,
+  PRE_IMPLEMENTATION_LABELS,
+} from "@/shared/work-item-labels";
+
+/**
+ * 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。
+ *
+ * `note` は、名前の右に、同じ行で添える短い文。あるときだけ、不透明度で現れて消える。
+ * 行の高さを変えないので、下の一覧は動かない。チェックボックスの説明として結ぶ(`aria-describedby`)。
+ */
+export type FactoryChoice = {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly note?: string | undefined;
+};
 
 // 行の高さは、押せる大きさの下限(24px)にする。縦に8行が並ぶので、これ以上は高くしない。
 // 3つの列(マーカー、名前、人の承認)を、すべての行で揃える。名前の列は、一番長い名前に合わせる。行は、列を引き継ぐ(subgrid)。
@@ -126,6 +145,45 @@ function ChoiceRow({
   );
 }
 
+// 「ファクトリーに任せる」の行。一覧の外に置き、2つの文書の行の上に並べる。チェックボックスと名前の列は、一覧の印の列と名前の列に揃える。
+// 名前は、行全体を押せるラベルである。一覧の行(ROW)と同じ高さにする。
+function FactoryChoiceRow({ checked, onChange, note }: FactoryChoice) {
+  const id = useId();
+  const noteId = `${id}-note`;
+  return (
+    <div className="relative mb-1.5 grid min-h-6 grid-cols-[1rem_max-content_1fr] items-center gap-x-2.5">
+      <Checkbox
+        id={id}
+        checked={checked}
+        aria-describedby={note === undefined ? undefined : noteId}
+        onCheckedChange={factoryChoiceToggleHandler(onChange)}
+      />
+      <Label
+        htmlFor={id}
+        className="font-normal whitespace-nowrap after:absolute after:inset-0"
+      >
+        {FACTORY_CHOICE_LABEL}
+      </Label>
+      {/* 添え書きは、同じ行の3列目に置く。人の承認の列と同じ作りで、現れても行の高さも一覧の位置も変わらない。 */}
+      <AnimatePresence initial={false}>
+        {note !== undefined && (
+          <m.span
+            key="note"
+            id={noteId}
+            className="min-w-0 text-sm text-pretty text-muted-foreground"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={SELECTION_FADE}
+          >
+            <Phrases text={note} />
+          </m.span>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 /**
  * 追加と編集のダイアログの流れの欄。項目が通る流れを、縦の1つの並びで見せ、実装の前に書かせる文書(要件、設計)は、その行のチェックボックスで選ぶ。
  *
@@ -135,14 +193,17 @@ function ChoiceRow({
  * どちらも入れないときは、種別の既定のパターンである。選んでいなければ、種別の既定のパターンの選びで出す。
  * 選べるパターンが1つだけの種別には、呼ぶ側が、この欄を置かない。誤りがあって置いたときは、一覧もチェックボックスも描かず、箱だけを残す。
  * 見出しは、呼ぶ側が置き、`labelledBy` で結ぶ。誤りは、`describedBy` で結ぶ。
+ * `factoryChoice` を渡すと、一覧の上に、「ファクトリーに任せる」のチェックボックスを1つ置く。2つの文書のチェックボックスと同じ形で、状態を読める名前にする。
+ * 入っている間の `value` は、呼ぶ側が決める(ファクトリーの今の選びを渡す)。文書のチェックボックスを入れ替えたときに、これを切るのも、呼ぶ側である。
  *
- * @param props `value` は、入力が持つ選んだパターン(種別の既定のときは null)。`onChange` は、選んだパターンを渡して呼ぶ。`invalid` は、誤りが出ているか。
+ * @param props `value` は、入力が持つ選んだパターン(種別の既定のときは null)。`onChange` は、選んだパターンを渡して呼ぶ。`factoryChoice` は、「ファクトリーに任せる」が入っているかと、入れ替えたときに呼ぶ関数。置かないときは省く。`invalid` は、誤りが出ているか。
  */
 export function FlowList({
   ref,
   kind,
   value,
   onChange,
+  factoryChoice,
   labelledBy,
   describedBy,
   invalid,
@@ -151,6 +212,7 @@ export function FlowList({
   kind: WorkItemKind;
   value: FlowPattern | null;
   onChange: (pattern: FlowPattern) => void;
+  factoryChoice?: FactoryChoice | undefined;
   labelledBy: string;
   describedBy: string | undefined;
   invalid: boolean;
@@ -172,6 +234,9 @@ export function FlowList({
     >
       {!empty && (
         <>
+          {factoryChoice !== undefined && (
+            <FactoryChoiceRow {...factoryChoice} />
+          )}
           {/* list-style を消した grid は、WebKit で一覧の意味を失う。role で戻す。 */}
           <ol role="list" className={LIST}>
             {rows.map((row, index) => {

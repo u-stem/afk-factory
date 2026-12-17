@@ -212,7 +212,7 @@ async function chooseKind(view: Bun.WebView, label: string): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 追加のダイアログの「流れ」の、チェックボックスを入れる。名前を押して入れ、人の承認の出入りが終わるまで待つ。
+// 追加と編集のダイアログの「流れ」の、チェックボックスを入れ替える。名前を押して入れ、人の承認の出入りが終わるまで待つ。
 async function checkFlowChoices(
   view: Bun.WebView,
   labels: readonly string[],
@@ -684,8 +684,20 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
     case "edit-defect":
     case "edit-started":
     case "edit-review":
+    case "edit-flow":
       await clickWithText(view, "button", "編集");
       await waitForDialog(view);
+      return;
+    case "edit-flow-off":
+    case "edit-flow-on":
+      await clickWithText(view, "button", "編集");
+      await waitForDialog(view);
+      await checkFlowChoices(view, ["ファクトリーに任せる"]);
+      return;
+    case "edit-flow-pick":
+      await clickWithText(view, "button", "編集");
+      await waitForDialog(view);
+      await checkFlowChoices(view, ["設計を書く"]);
       return;
     case "add-readiness-missing":
       // 説明がなく、プロダクトも未定。ファクトリーが決める足りないものと、エージェントが挙げる足りない点が並ぶ。
@@ -839,13 +851,14 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
 /**
  * ダイアログの入力が残した下書きを、ブラウザの保存から消す。
  *
- * キーは、追加のダイアログ(`use-add-work-item-form.ts` の `DRAFT_STORAGE_KEY`)と、修正依頼のダイアログ(`change-request-form.ts` の `changeRequestDraftKey`)の頭である。
+ * キーは、追加のダイアログ(`use-add-work-item-form.ts` の `DRAFT_STORAGE_KEY`)と、編集のダイアログ(`edit-form.ts` の `editDraftKey`)と、修正依頼のダイアログ(`change-request-form.ts` の `changeRequestDraftKey`)の頭である。
  * 次の撮影に、入力が戻らないようにする。
  */
 export const CLEAR_DRAFTS = `(() => {
   for (const key of Object.keys(localStorage)) {
     if (
       key.startsWith("work-item-draft") ||
+      key.startsWith("work-item-edit-draft") ||
       key.startsWith("work-item-change-request-draft")
     ) {
       localStorage.removeItem(key);
