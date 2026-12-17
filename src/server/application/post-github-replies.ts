@@ -821,7 +821,7 @@ export function createPostGithubReplies(deps: {
 
   return async () => {
     const now = deps.clock.now();
-    if (backoff.isActive(now.getTime())) return;
+    // 書き込みの途中で止まった印は、問い合わせを控えている間も、結果が分からないものにする。記録を書き換えるだけで、GitHub は呼ばない。
     const abandoned = deps.store.abandonStale(
       now.getTime() - STALE_POSTING_MS,
       now,
@@ -831,6 +831,7 @@ export function createPostGithubReplies(deps: {
         `Marked ${abandoned} post(s) to GitHub as unknown: the server stopped before it wrote the result`,
       );
     }
+    if (backoff.isActive(now.getTime())) return;
     // 初めて動かす前に終わった実行の返信は、さかのぼって投稿しない。
     const enabledAt = deps.store.enabledAt(now);
     const requests = deps.store.listPostable(

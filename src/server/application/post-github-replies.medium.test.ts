@@ -1991,6 +1991,31 @@ describe("a server that stops in the middle of a post", () => {
     ]);
   });
 
+  test("writes the post as unknown even while the rate limit holds the round off", async () => {
+    let calls = 0;
+    const { post } = setUp({
+      write: () => {
+        calls += 1;
+        if (calls === 1) throw new Error("the write failed");
+        return { ok: false, outcome: "rate_limited" };
+      },
+    });
+    seed({ entries: [REVIEW_COMMENT] });
+    seedOther({
+      finishedAt: new Date(FINISHED_AT.getTime() + 1000),
+      entries: [{ id: "e2", kind: "issue_comment" }],
+    });
+    await post();
+    // 2回目の回も、回数の上限に当たり、控える間が、1つ目の記録が古くなる時刻を越えて続く。
+    after(RATE_LIMIT_BACKOFF_MS);
+    await post();
+    after(STALE_POSTING_MS - RATE_LIMIT_BACKOFF_MS + 1);
+
+    await post();
+
+    expect(records()[0]).toEqual(["e1", "failed", "unknown_outcome", 1, null]);
+  });
+
   test("tells in the log that the outcome is unknown", async () => {
     await crashed();
     const restarted = setUp();
