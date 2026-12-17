@@ -145,23 +145,6 @@
 - テストファイル自身と補助には、依存の向きと global の規則を掛けない
 - テストファイルが import するファイルには、置き場所の規則が掛かる
 
-### 値の一覧と型
-
-- 閉じた値の集まりは、`as const` の配列を1つ置き、型をそこから導く
-  - 例: `export type X = (typeof X_VALUES)[number]`
-  - 型の写しを別に持つと、値を足したときに食い違う
-  - 型を手で書いて、`readonly X[]` の配列を別に置かない
-  - 型ガードは、`is-one-of.ts` の `isOneOf` で書く
-- 構造のテストが見つけるのは、開いた文字列の並びだけである
-  - 対象は、`server/domain` の最上位の定数
-    - `readonly string[]`、`string[]`、`ReadonlyArray<string>`、`Array<string>`
-  - `ReadonlySet<string>` は見つけない
-  - 手で書いた union の型を付けた配列も見つけない
-  - この2つは、上の規則をレビューで守る
-- 閉じていない並び（glob、ファイル名、実行時に導く並び）だけは、許す
-  - 許す定数は、`OPEN_STRING_LISTS` に、理由と並べて書く
-    - 場所は `src/architecture.medium.test.ts`
-
 ### 規則の抜け道をふさぐ規則
 
 - dependency-cruiser には、コードの中で規則を外す仕組みがない
@@ -238,7 +221,7 @@
 | dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、`shared` が純粋なこと、`cli` が `server` の内側と `client` に触れないこと、外部パッケージ、テストファイルの import、表にない場所のファイルへの import |
 | oxlint                            | サーバーの内側の層と `shared` での global の使用、`../` で始まる import                                                                                                                      |
 | knip                              | どこからも使われていないファイル。`client/pwa/sw.ts` は、`Bun.file` で読むので、`cli/main.ts` は、`bin/afkctl` から動くので、`knip.json` の `entry` に置く                                   |
-| `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力、`server/domain` の開いた文字列の並びの定数                |
+| `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力                                                            |
 
 ### 構造のテスト（`src/architecture.medium.test.ts`）
 
