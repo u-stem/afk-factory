@@ -6,13 +6,16 @@ import {
   type EditFormValues,
   keepAliveProduct,
   parseEditDraft,
+  patternPickedFields,
   rebaseEditValues,
   repositoryForProduct,
   requestChanges,
+  saveRequest,
   serializeEditDraft,
   shownWithFactoryChoice,
   updateBody,
 } from "@/client/features/work-items/lib/edit-form";
+import type { FlowPattern } from "@/shared/flow-pattern";
 
 const SAVED = {
   title: "Title",
@@ -1087,5 +1090,115 @@ describe("the pattern that the input keeps while factoryChooses is on", () => {
         HUMAN_CHOSE,
       )?.factoryChooses,
     ).toBe(true);
+  });
+});
+
+// 画面の入力が、保存でどの本文になるかの組み合わせ。入力は、保存した値から、画面の操作と同じ関数で動かす。
+describe("saveRequest and the choice of the factory", () => {
+  // ファクトリーが、要件から始める流れを選んだ項目(「ファクトリーに任せる」が入っている)。
+  const FACTORY_DECIDED = FACTORY_CHOSE;
+  // 人が、設計から始める流れを選んだ項目(切れている)。
+  const HUMAN_DECIDED = HUMAN_CHOSE;
+  // ファクトリーが、まだ選んでいない項目(入っている)。
+  const UNJUDGED = FACTORY;
+  const send = (values: EditFormValues, baseline: EditFormValues) =>
+    saveRequest(values, baseline, []);
+  // 画面が見せる選びから、文書のチェックボックスを入れ替える。
+  const clicked = (
+    values: EditFormValues,
+    picked: FlowPattern,
+  ): EditFormValues => ({
+    ...values,
+    ...patternPickedFields(values.kind, picked),
+  });
+  // 「ファクトリーに任せる」を入れ替える。
+  const switched = (
+    values: EditFormValues,
+    factoryChooses: boolean,
+  ): EditFormValues => ({ ...values, factoryChooses });
+
+  test("sends nothing for an item that the factory chose, left as it is", () => {
+    expect(send(FACTORY_DECIDED, FACTORY_DECIDED)).toBeUndefined();
+  });
+
+  test("sends the pattern when the box is turned off for an item that the factory chose", () => {
+    expect(send(switched(FACTORY_DECIDED, false), FACTORY_DECIDED)).toEqual({
+      pattern: "requirements_first",
+    });
+  });
+
+  test("sends the default pattern as null when the box is turned off for an unjudged item", () => {
+    expect(send(switched(UNJUDGED, false), UNJUDGED)).toEqual({
+      pattern: null,
+    });
+  });
+
+  test("sends the pattern and turns the box off when a document box is clicked", () => {
+    const values = clicked(FACTORY_DECIDED, "requirements_design_first");
+
+    expect([values.factoryChooses, send(values, FACTORY_DECIDED)]).toEqual([
+      false,
+      { pattern: "requirements_design_first" },
+    ]);
+  });
+
+  test("sends nothing when the box is turned off and on again", () => {
+    expect(
+      send(switched(switched(FACTORY_DECIDED, false), true), FACTORY_DECIDED),
+    ).toBeUndefined();
+  });
+
+  test("sends the return to the factory, without the pattern, when the box is turned on for an item that a human chose", () => {
+    expect(send(switched(HUMAN_DECIDED, true), HUMAN_DECIDED)).toEqual({
+      returnPatternToFactory: true,
+    });
+  });
+
+  test("sends only the pattern when the box is turned on and a document box is clicked afterwards", () => {
+    const values = clicked(switched(HUMAN_DECIDED, true), "requirements_first");
+
+    expect(send(values, HUMAN_DECIDED)).toEqual({
+      pattern: "requirements_first",
+    });
+  });
+
+  test("sends no pattern for a title edit while the box is on", () => {
+    expect(send({ ...FACTORY_DECIDED, title: "New" }, FACTORY_DECIDED)).toEqual(
+      { title: "New" },
+    );
+  });
+
+  test("sends the return and the title, but no pattern, for a title edit when the box is turned on for a human choice", () => {
+    expect(
+      send({ ...switched(HUMAN_DECIDED, true), title: "New" }, HUMAN_DECIDED),
+    ).toEqual({ title: "New", returnPatternToFactory: true });
+  });
+
+  test("sends no pattern for a title edit of an item that a human chose", () => {
+    expect(send({ ...HUMAN_DECIDED, title: "New" }, HUMAN_DECIDED)).toEqual({
+      title: "New",
+    });
+  });
+
+  test("does not send the pattern that the person had before the box was turned on again", () => {
+    const own = clicked(switched(FACTORY_DECIDED, false), "design_first");
+
+    expect(send(switched(own, true), FACTORY_DECIDED)).toBeUndefined();
+  });
+});
+
+describe("patternPickedFields", () => {
+  test("keeps the pattern that is not the default and turns the box off", () => {
+    expect(patternPickedFields("feature", "design_first")).toEqual({
+      pattern: "design_first",
+      factoryChooses: false,
+    });
+  });
+
+  test("keeps the default pattern as null and turns the box off", () => {
+    expect(patternPickedFields("feature", "implementation")).toEqual({
+      pattern: null,
+      factoryChooses: false,
+    });
   });
 });

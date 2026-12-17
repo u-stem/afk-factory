@@ -7,6 +7,7 @@ import {
   toCauseChoice,
 } from "@/client/features/work-items/lib/work-item-cause";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
+import { patternChoiceOf } from "@/client/features/work-items/lib/work-item-pattern";
 import {
   isChoosable,
   type ProductOption,
@@ -370,4 +371,41 @@ export function updateBody(
   return causedBy === undefined
     ? rest
     : { ...rest, causedBy: causedBy?.id ?? null };
+}
+
+/**
+ * チェックボックスで文書を入れ替えて、パターンを選んだときの、入力の変わる項目を返す。
+ *
+ * 選んだ後の値は、人の選びなので、「ファクトリーに任せる」は切れる。
+ * 選びは、画面に見せている選び(`shownWithFactoryChoice`)から決まっているので、入っている間は、ファクトリーの選びを入れ替えた値になる。
+ * 種別の既定を選んだときは、パターンを空(null)にする。
+ *
+ * @param kind 入力の種別。
+ * @param picked 選んだパターン。
+ */
+export function patternPickedFields(
+  kind: EditFormValues["kind"],
+  picked: FlowPattern,
+): Pick<EditFormValues, "pattern" | "factoryChooses"> {
+  return { pattern: patternChoiceOf(kind, picked), factoryChooses: false };
+}
+
+/**
+ * 保存で、更新の API に送る本文を返す。保存した値から何も変わっていなければ undefined(送らずに閉じる)。
+ *
+ * 比べ(`changedFields`)、送る値の決め(`requestChanges`)、本文の形(`updateBody`)を、この順につなぐ。
+ * 画面の入力が、「ファクトリーに任せる」の状態の組み合わせごとに、何を送るかは、この関数のテストが確かめる。
+ *
+ * @param shown 画面に出している入力。
+ * @param baseline 入力と比べている、保存した値。
+ * @param products 生きているプロダクトの一覧。
+ */
+export function saveRequest(
+  shown: EditFormValues,
+  baseline: EditFormValues,
+  products: readonly ProductOption[],
+): UpdateWorkItemBody | undefined {
+  const changed = changedFields(shown, baseline);
+  if (changed === undefined) return undefined;
+  return updateBody(requestChanges(changed, shown, products), baseline);
 }

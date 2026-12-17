@@ -13,12 +13,12 @@ import {
   type EditFormValues,
   keepAliveProduct,
   parseEditDraft,
+  patternPickedFields,
   rebaseEditValues,
   repositoryForProduct,
-  requestChanges,
+  saveRequest,
   serializeEditDraft,
   shownWithFactoryChoice,
-  updateBody,
 } from "@/client/features/work-items/lib/edit-form";
 import {
   firstErrorField,
@@ -36,7 +36,6 @@ import {
 import {
   factoryChoosesPattern,
   locksPattern,
-  patternChoiceOf,
   patternOfKind,
   showsFactoryChoice,
   showsPatternField,
@@ -270,22 +269,18 @@ export function useEditWorkItemForm(
     // 保存の途中は、次の保存を受け付けない。状態は描画まで反映されないので、ref で見る。
     // 保存して閉じる動きの間も受け付けない。
     if (saveState.isSaving() || discarding.current) return;
-    const changed = changedFields(shown, baseline);
-    if (changed === undefined) {
+    // 比べと下書きは、選んだリポジトリそのままで行う。送る値だけを、今のプロダクトにあるものに決める。
+    const body = saveRequest(shown, baseline, products);
+    if (body === undefined) {
       close();
       return;
     }
-    // 比べと下書きは、選んだリポジトリそのままで行う。送る値だけを、今のプロダクトにあるものに決める。
-    const changes = requestChanges(changed, shown, products);
     const sessionOf = saveState.startSaving();
     // 保存中の状態を、閉じる動きの終わりか開き直しまで残すか。保存に成功したときと、閉じた後に失敗が届いたときに残す。
     // 残した状態は useSaveState が下ろすので、ここでは下ろさない。
     let holding = false;
     try {
-      const result = await updateWorkItem(
-        item.id,
-        updateBody(changes, baseline),
-      );
+      const result = await updateWorkItem(item.id, body);
       if (result.ok) {
         // 開き直されていたら、開き直した後の入力、下書き、開閉には触れない。
         // 後ろの画面と、開き直した後の比べる相手を新しい値にするため、読み直しだけを待つ。
@@ -412,13 +407,9 @@ export function useEditWorkItemForm(
       }),
     setRepository: (repository: string | null) => change({ repository }),
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
-    // チェックボックスを入れ替えたら、「ファクトリーに任せる」は切れる。選んだ後の値は、人の選びである。
-    // 選びは、画面に見せている選び(`shownWithFactoryChoice`)から決まっているので、入っている間は、ファクトリーの選びを入れ替えた値になる。
+    // チェックボックスを入れ替えたら、「ファクトリーに任せる」は切れる(`patternPickedFields`)。
     setPattern: (picked: FlowPattern) =>
-      change({
-        pattern: patternChoiceOf(values.kind, picked),
-        factoryChooses: false,
-      }),
+      change(patternPickedFields(values.kind, picked)),
     // 切っても、入力が持つパターンは残す。入れ直して、また切ったときに、切る前の選びへ戻るため。
     setFactoryChooses: (factoryChooses: boolean) => change({ factoryChooses }),
     // 「ファクトリーに任せる」を出すか。ファクトリーにパターンを選ばせられて、変えられる項目の、選べる種別のときだけ出す。
