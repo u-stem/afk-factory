@@ -39,10 +39,7 @@ import type { HoldWorkItem } from "@/server/application/hold-work-item";
 import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
-import {
-  CANDIDATE_PURPOSES,
-  type ListRepositoryCandidates,
-} from "@/server/application/list-repository-candidates";
+import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
 import type { ListedRun, ListRuns } from "@/server/application/list-runs";
 import type { ListSettingChanges } from "@/server/application/list-setting-changes";
@@ -80,7 +77,6 @@ import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
-import { AUDIT_PROPOSAL_TREATMENTS } from "@/server/domain/audit-proposal";
 import {
   type ChangeRequestEntry,
   entryLocation,
@@ -103,10 +99,7 @@ import {
   ISSUE_LABEL_SUFFIX,
   type ProductIssueLabelFieldError,
 } from "@/server/domain/issue-label";
-import {
-  SERIES_STEPS,
-  type SplitFailure,
-} from "@/server/domain/metrics-series";
+import type { SplitFailure } from "@/server/domain/metrics-series";
 import { MAX_POST_ATTEMPTS } from "@/server/domain/post-attempt";
 import type { ProductFieldError } from "@/server/domain/product";
 import {
@@ -118,15 +111,12 @@ import type {
   ExtensionFieldError,
   RepositoryFieldError,
 } from "@/server/domain/repository";
-import { isFullName } from "@/server/domain/repository-name";
 import { reviewFlagReason } from "@/server/domain/review-flags";
 import { isFinalReviewPost } from "@/server/domain/review-post";
 import {
   type RiskAssessment,
   riskReasonLabel,
 } from "@/server/domain/risk-tier";
-import { CLOSE_REASONS } from "@/server/domain/run";
-import { CLAUDE_CODE_VERSION_PATTERN } from "@/server/domain/run-launch";
 import type { UsageWindow } from "@/server/domain/usage-window";
 import type { FieldError } from "@/server/domain/validation";
 import type { WorkItemLink } from "@/server/domain/work-item";
@@ -136,18 +126,62 @@ import {
 } from "@/server/domain/work-item-readiness";
 import { toAuditProposalsResponse } from "@/server/presentation/audit-proposals-response";
 import { type ConflictReason } from "@/server/presentation/conflict-reasons";
-import { entityId } from "@/server/presentation/entity-id";
-import {
-  JST_DAY_PATTERN,
-  jstPeriod,
-  parseJstDay,
-} from "@/server/presentation/jst-date";
+import { jstPeriod } from "@/server/presentation/jst-date";
 import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
 import {
-  LIST_DEFAULT_LIMIT,
-  LIST_MAX_LIMIT,
-} from "@/server/presentation/request-limits";
+  auditProposalPath,
+  auditProposalTreatmentBody,
+} from "@/server/presentation/schemas/audit-proposals";
+import {
+  emptyBody,
+  idPath,
+  runPath,
+} from "@/server/presentation/schemas/common";
+import {
+  factorySettingsBody,
+  settingChangesQuery,
+} from "@/server/presentation/schemas/factory";
+import {
+  metricsQuery,
+  metricsSeriesQuery,
+  repeatedFailuresQuery,
+} from "@/server/presentation/schemas/metrics";
+import {
+  addRepositoryBody,
+  clearExtensionBody,
+  createExtensionRepositoryBody,
+  productIssueLabelBody,
+  productNameBody,
+  removeRepositoryBody,
+  repositoryCandidatesQuery,
+  repositoryPath,
+  restoreRepositoryBody,
+  setExtensionBody,
+} from "@/server/presentation/schemas/products";
+import {
+  ciFileQuery,
+  gateApprovalBody,
+  gateRedoBody,
+  pushApprovalBody,
+  runChangeBody,
+} from "@/server/presentation/schemas/runs";
+import {
+  acknowledgeIssueChangesBody,
+  closePullRequestBody,
+  completeNoChangeBody,
+  confirmBody,
+  continueBody,
+  reviewPostBody,
+} from "@/server/presentation/schemas/work-item-actions";
+import {
+  addWorkItemApiBody,
+  addWorkItemBody,
+  changeRequestBody,
+  finishedWorkItemsQuery,
+  moveWorkItemBody,
+  updateWorkItemApiBody,
+} from "@/server/presentation/schemas/work-items";
 import { toSettingChangesResponse } from "@/server/presentation/setting-changes-response";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -251,231 +285,6 @@ const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
 
-// 形だけを見る。文字数などの決まりは domain が見る。
-// プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
-// リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
-const addWorkItemBody = z.object({
-  title: z.string(),
-  kind: z.string(),
-  description: z.string().default(""),
-  productId: entityId.nullable().default(null),
-  repository: z.string().nullable().default(null),
-});
-
-// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わず、ツールの入力を自分で決める。
-// `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
-// 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
-// `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
-// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
-// `pattern` は、人が選ぶパターンで、省くか null なら種別の既定のパターンを使う。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
-const addWorkItemApiBody = addWorkItemBody.extend({
-  source: z.literal("cli").optional(),
-  hold: z.boolean().optional(),
-  causedBy: entityId.nullable().optional(),
-  pattern: z.string().nullable().optional(),
-});
-
-// 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
-// リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
-// 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
-// 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
-// 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口だけが持つので、`updateWorkItemApiBody` が足す。
-const updateWorkItemFields = {
-  title: z.string().optional(),
-  kind: z.string().optional(),
-  description: z.string().optional(),
-  productId: entityId.nullable().optional(),
-  repository: z.string().nullable().optional(),
-  causedBy: entityId.nullable().optional(),
-};
-
-export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
-  (body) =>
-    body.title !== undefined ||
-    body.kind !== undefined ||
-    body.description !== undefined ||
-    body.productId !== undefined ||
-    body.repository !== undefined ||
-    body.causedBy !== undefined,
-  // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
-  // 文は MCP の入口が、そのまま誤りとして返す。
-  {
-    path: [],
-    message:
-      "at least one of title, kind, description, productId, repository, causedBy is required",
-  },
-);
-
-// API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
-const updateWorkItemApiBody = z
-  .object({
-    ...updateWorkItemFields,
-    pattern: z.string().nullable().optional(),
-  })
-  .refine(
-    (body) =>
-      body.pattern !== undefined || updateWorkItemBody.safeParse(body).success,
-    {
-      path: [],
-      message:
-        "at least one of title, kind, description, productId, repository, causedBy, pattern is required",
-    },
-  );
-
-const idPath = z.object({ id: entityId });
-
-// 監査の改善の案の番号。1 から振る通し番号で、10 進の数字だけを受ける。桁は、数として正確に読める範囲に収める。
-const auditProposalPath = z.object({
-  number: z
-    .string()
-    .regex(/^[1-9]\d{0,14}$/)
-    .transform(Number),
-});
-
-// 改善の案の扱いを選ぶ本文。余計な項目を持つ本文は断る。
-const auditProposalTreatmentBody = z.strictObject({
-  treatment: z.enum(AUDIT_PROPOSAL_TREATMENTS),
-});
-
-const runPath = z.object({ id: entityId, runId: entityId });
-
-// 画面が見せたコミット。SHA-1 か SHA-256 の16進だけを受ける。
-const commitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
-
-// 中身を読むファイルと、画面が見せたコミット。
-const ciFileQuery = z.object({ path: z.string().min(1), head: commitSha });
-
-// 「承認して進める」の本文。画面が見せたコミットを送る。余計な項目を持つ本文は断る。
-const pushApprovalBody = z.strictObject({ head: commitSha });
-
-// 「この要件で進める」「この設計で進める」の本文。画面が見せた文書の指紋(SHA-256 の16進)を送る。余計な項目を持つ本文は断る。
-const gateApprovalBody = z.strictObject({
-  digest: z.string().regex(/^[0-9a-f]{64}$/),
-});
-
-// 「要件をやり直す」「設計をやり直す」の本文。画面が見せた文書の指紋と、人の注文を送る。注文は、形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
-const gateRedoBody = z.strictObject({
-  digest: z.string().regex(/^[0-9a-f]{64}$/),
-  note: z.string(),
-});
-
-// 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
-const changeRequestBody = z.strictObject({ content: z.string() });
-
-// 「PR を閉じてやり直す」と「PR を閉じて中止にする」の本文。余計な項目を持つ本文は断る。
-// 閉じた理由は必須で、値は domain の一覧から作る。
-// `prNumber` は、人が確かめた PR の番号で、必須である。今の PR と違えば、サーバーは GitHub に触れずに断る。
-const closePullRequestBody = z.strictObject({
-  reason: z.enum(CLOSE_REASONS),
-  prNumber: z.number().int().positive(),
-});
-
-// 「完了にする」の本文。人が見た結果の実行の ID は必須である。最新の実行と違えば、サーバーは断る。余計な項目を持つ本文は断る。
-const confirmBody = z.strictObject({ runId: entityId });
-// 人が読んだ結果の実行。投稿の頼みも、完了と同じく、読んでいない新しい結果に効かせない。
-const reviewPostBody = z.strictObject({ runId: entityId });
-
-// 「確認済みにする」の本文。人が見た変化のいちばん新しい時刻(詳細の `issue.changes.latestAt`)は必須である。
-// 画面を開いた後に見つけた変化を、見ないまま消さないため、サーバーは、これより新しい変化を残す。余計な項目を持つ本文は断る。
-const acknowledgeIssueChangesBody = z.strictObject({
-  latestAt: z.iso.datetime(),
-});
-
-// 「続ける」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
-// 補足は、省けない文字列である。補足なしで続けるときは、空の文字列を送る。空白だけの文も、補足なしとして扱う。上限は domain が見る。
-const continueBody = z.strictObject({
-  inputRequestId: entityId,
-  note: z.string(),
-});
-
-// 「変更不要で完了にする」の本文。画面が見せた止まりの ID は必須で、今の止まりと違えば、サーバーは断る。余計な項目を持つ本文は断る。
-// `closeIssue` は、元の Issue も閉じるか。必須の真偽である。元が Issue でない項目に真が来ても、閉じる予定を足さず、完了にするだけである(閉じる元がないため)。
-const completeNoChangeBody = z.strictObject({
-  inputRequestId: entityId,
-  closeIssue: z.boolean(),
-});
-
-// 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
-const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
-
-// 一覧の件数。省くと既定の件数で、上限を置き、一度に読む行の数を抑える。
-const pageLimit = z.coerce
-  .number()
-  .int()
-  .positive()
-  .max(LIST_MAX_LIMIT)
-  .default(LIST_DEFAULT_LIMIT);
-
-// 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
-export const finishedWorkItemsQuery = z.object({
-  limit: pageLimit,
-  productId: entityId.optional(),
-});
-
-// 期間の数字の問い合わせの日付。JST の `YYYY-MM-DD` で、暦にない日付は断る。文字列のまま持つ。
-// 送る側(`afkctl` の型)が、送る値と同じ文字列の型で読めるようにするため。期間にするのは `jstPeriod` である。
-// MCP の入口も、ツールの入力に使う。
-export const jstDay = z
-  .string()
-  .regex(JST_DAY_PATTERN, { abort: true })
-  .refine((text) => parseJstDay(text) !== undefined);
-
-// 期間の数字の問い合わせ。どちらの日付も省ける。始まりが終わりより後なら、終わりの欄の誤りにする。MCP の入口も、ツールの入力に使う。
-// 形が合う日付は、文字列のまま日の順に比べられる。
-export const metricsQuery = z
-  .object({ since: jstDay.optional(), until: jstDay.optional() })
-  .refine(
-    (query) =>
-      query.since === undefined ||
-      query.until === undefined ||
-      query.since <= query.until,
-    { path: ["until"] },
-  );
-
-// 絞り込みに使う claude の版。記録するときと同じ形だけを受ける(`CLAUDE_CODE_VERSION_PATTERN`)。
-// MCP の入口も、ツールの入力に使う。メッセージは、MCP の入口が呼ぶ側に返す。
-export const claudeCodeVersionQuery = z
-  .string()
-  .regex(CLAUDE_CODE_VERSION_PATTERN, {
-    message:
-      "Invalid Claude Code version: use 1 to 40 letters, digits, '.', '+' or '-'.",
-  });
-
-// 繰り返している失敗の問い合わせ。期間の決まりは `metricsQuery` と同じで、claude の版を足す。
-// 版を書くと、その版を起動の1回でも使った、失敗した実行だけを数える。MCP の入口も、ツールの入力に使う。
-export const repeatedFailuresQuery = metricsQuery.safeExtend({
-  claudeCodeVersion: claudeCodeVersionQuery.optional(),
-});
-
-// 設定の履歴の問い合わせ。期間の決まりは `metricsQuery` と同じで、件数の上限を足す。
-// 件数の決まりは、終わった項目の一覧(`finishedWorkItemsQuery`)と同じである(`pageLimit`)。
-const settingChangesQuery = z
-  .object({
-    since: jstDay.optional(),
-    until: jstDay.optional(),
-    limit: pageLimit,
-  })
-  .refine(
-    (query) =>
-      query.since === undefined ||
-      query.until === undefined ||
-      query.since <= query.until,
-    { path: ["until"] },
-  );
-
-// 期間の数字を区切って返す問い合わせ。始まりと区切る単位は必須で、終わりは省ける(省くと今日まで)。
-// 終わりを書いたときの、始まりが後の誤りは、`metricsQuery` と同じく終わりの欄の誤りにする。MCP の入口も、ツールの入力に使う。
-// 終わりを省いたときの、今日より後の始まりと、区切りの数の上限は、今日を知るユースケースが断る(`seriesFailureErrors`)。
-export const metricsSeriesQuery = z
-  .object({
-    since: jstDay,
-    until: jstDay.optional(),
-    by: z.enum(SERIES_STEPS),
-  })
-  .refine((query) => query.until === undefined || query.since <= query.until, {
-    path: ["until"],
-  });
-
 /**
  * 区切りの数字を返せなかった理由を、400 の本文の誤りにする。
  *
@@ -493,42 +302,10 @@ export function seriesFailureErrors(reason: SplitFailure): InvalidType[] {
   ];
 }
 
-const repositoryPath = z.object({ id: entityId, repositoryId: entityId });
-
-// 外す要求の本文。待機中、失敗、マージ後の CI 待ちの項目が使うことを、利用者が確かめたかを送る。本文がなければ、確かめていないものとする。
-const removeRepositoryBody = z.object({
-  confirmed: z.boolean().default(false),
-});
-
-// 中身を使わない POST の本文。元に戻す、やり直す、一時停止、再開などで共有する。
-// requestGuard が POST に JSON の Content-Type を求めるので、空のオブジェクトを受け取る。
-const emptyBody = z.object({});
-
-// 形だけを見る。文字数などの決まりは domain が見る。追加と名前の変更で共有する。
-const productNameBody = z.object({ name: z.string() });
-
-// プロダクトの Issue のラベルの接頭辞を決める本文。形だけを見る。文字の決まりは domain が見る。
-// null と空文字は、ファクトリー全体の接頭辞に合わせることを表す。省くことは許さない。
-const productIssueLabelBody = z.object({ prefix: z.string().nullable() });
-
 const ISSUE_LABEL_INVALID_TYPE: InvalidType = {
   field: "prefix",
   code: "invalid_type",
 };
-
-// GitHub のノードの ID の形。gh の引数に渡すので、英数字と `_`、`-`、`=`、`+`、`/` だけを受ける。
-const githubNodeId = z.string().regex(/^[A-Za-z0-9_=+/-]{1,200}$/);
-
-// 候補の一覧から選んだリポジトリの ID。サーバーは、この ID で GitHub に確かめ直してから登録する。
-const addRepositoryBody = z.object({ githubId: githubNodeId });
-
-// 「元に戻す」で登録し直すリポジトリ。ふだんは ID を送る。ID を持たない行を外したときだけ、正式な名前を送る。
-// 登録とは別の経路にする。外したものを戻す操作を、API を読むだけで見分けられるようにするため。
-// 両方の鍵を持つ本文は断る。どちらで引くかを、サーバーが勝手に選ばないため。
-const restoreRepositoryBody = z.union([
-  z.strictObject({ githubId: githubNodeId }),
-  z.strictObject({ fullName: z.string().refine(isFullName) }),
-]);
 
 // 登録と元に戻すの本文の形の違い。本文のキーは `githubId` か `fullName` だが、エラーの欄は `repository` に揃える。
 // 画面のリポジトリの欄は1つで、形の誤りも決まりの誤りも、同じ欄のエラーとして扱うため。
@@ -537,71 +314,15 @@ const REPOSITORY_INVALID_TYPE: InvalidType = {
   code: "invalid_type",
 };
 
-// 拡張リポジトリを結ぶ要求の本文。候補の一覧から選んだリポジトリの ID だけを送る。
-// 欄の名前は、作業するリポジトリの欄(`repository`)と分けて `extension` にする。
-// `ifEmpty` が真なら、結んでいるものがないときだけ結ぶ。「元に戻す」が、新しく結んだものを置き換えないために送る。
-const setExtensionBody = z.object({
-  githubId: githubNodeId,
-  ifEmpty: z.boolean().optional(),
-});
-
-// 外す要求の本文。外すリポジトリの ID を送る。今結んでいるものと違えば、外さずに 409 を返す。
-const clearExtensionBody = z.object({ githubId: githubNodeId });
-
 const EXTENSION_INVALID_TYPE: InvalidType = {
   field: "extension",
   code: "invalid_type",
 };
 
-// 拡張リポジトリを新しく作る要求の本文。リポジトリの名前(`name` か `owner/name`)だけを送る。
-// 公開の種類や中身は選べない。形だけを見る。名前の決まりは domain が見る。
-const createExtensionRepositoryBody = z.object({ name: z.string() });
-
 const CREATE_INVALID_TYPE: InvalidType = {
   field: "name",
   code: "invalid_type",
 };
-
-// 候補の一覧の問い合わせ。`refresh=1` なら、覚えた一覧を使わずに読み直す。
-// `for` は候補の使い道。省くと、作業するリポジトリの候補にする(`work`)。
-// 使い道ごとに、もう一方に使われているリポジトリを除く。
-const repositoryCandidatesQuery = z.object({
-  refresh: z.literal("1").optional(),
-  for: z.enum(CANDIDATE_PURPOSES).default("work"),
-});
-
-// 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
-// 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
-// ほかの項目の範囲の誤りが返らず、画面が1回の保存で誤りをすべて出せないため。
-// 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
-const factorySettingsBody = z
-  .object({
-    autoRun: z.boolean().optional(),
-    keepAwake: z.boolean().optional(),
-    issueIntake: z.boolean().optional(),
-    pullRequestReview: z.boolean().optional(),
-    pullRequestReviewPosting: z.boolean().optional(),
-    reviewDraft: z.unknown().optional(),
-    reviewFindingFix: z.boolean().optional(),
-    prePrReview: z.boolean().optional(),
-    mergedAudit: z.boolean().optional(),
-    timeLimitMinutes: z.unknown().optional(),
-    budgetUsd: z.unknown().optional(),
-    usageThresholdPercent: z.unknown().optional(),
-    weeklyUsageThresholdPercent: z.unknown().optional(),
-    reviewBacklogLimit: z.unknown().optional(),
-    issueLabelPrefix: z.unknown().optional(),
-    // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
-    agentModel: z.unknown().optional(),
-    agentEffort: z.unknown().optional(),
-    planModel: z.unknown().optional(),
-    reviewModel: z.unknown().optional(),
-    textModel: z.unknown().optional(),
-    readinessModel: z.unknown().optional(),
-  })
-  .refine((body) => Object.values(body).some((value) => value !== undefined), {
-    path: [],
-  });
 
 // 実行の拡張の記録。DB には JSON の文字列で持つので、読み戻して形を確かめてから返す。
 // 種類と段の値は、domain の一覧から作る。値が増えても、ここを直さずに読める。
@@ -614,15 +335,6 @@ const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
     sha: z.string().nullable(),
   }),
 );
-
-// 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
-// 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
-// 400 の判定は、ここだけに置く。
-export function moveWorkItemBody(id: string) {
-  return z
-    .object({ afterId: entityId.nullable() })
-    .refine((body) => body.afterId !== id, { path: ["afterId"] });
-}
 
 // 問い合わせの形を見る。形が違えば、違った項目ごとに `invalid_type` を並べて 400 を返す。
 function queryParams<T extends z.ZodType>(schema: T) {

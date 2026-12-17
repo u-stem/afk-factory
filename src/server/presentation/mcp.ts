@@ -32,13 +32,6 @@ import {
 } from "@/server/domain/work-item-readiness";
 import {
   type ApiUseCases,
-  claudeCodeVersionQuery,
-  finishedWorkItemsQuery,
-  jstDay,
-  metricsQuery,
-  metricsSeriesQuery,
-  moveWorkItemBody,
-  repeatedFailuresQuery,
   resumesAtOf,
   seriesFailureErrors,
   toDetailResponse,
@@ -47,7 +40,6 @@ import {
   toProductSummaryResponse,
   toReadinessResponse,
   toSummaryResponse,
-  updateWorkItemBody,
 } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
@@ -70,6 +62,18 @@ import {
 import { serveStatelessMcp } from "@/server/presentation/mcp-transport";
 import { toRepeatedFailuresResult } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
+import {
+  claudeCodeVersionQuery,
+  jstDay,
+  metricsQuery,
+  metricsSeriesQuery,
+  repeatedFailuresQuery,
+} from "@/server/presentation/schemas/metrics";
+import {
+  finishedWorkItemsQuery,
+  moveWorkItemBody,
+  updateWorkItemBody,
+} from "@/server/presentation/schemas/work-items";
 
 /**
  * MCP の入口が呼ぶユースケース。`main.ts` が組み立てて渡す。
