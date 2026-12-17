@@ -9,6 +9,7 @@ import {
   reviewFindingRowLabel,
   reviewWithMustTileLabel,
 } from "@/client/features/stats/lib/review-labels";
+import { type ShareBar, shareBar } from "@/client/features/stats/lib/share-bar";
 import {
   averageText,
   durationParts,
@@ -80,6 +81,8 @@ type DetailRow = {
   readonly id: string;
   readonly label: string;
   readonly value: string;
+  /** 値の下に引く内訳の棒。同じ分母を分け合う3つ以上の行だけが持つ(`docs/ui/stats.md` の「内訳の棒」)。 */
+  readonly bar?: ShareBar;
 };
 
 /** 明細の、同じ種類の数字のまとまり。 */
@@ -186,11 +189,16 @@ export function reviewTiles(
   ];
 }
 
-function row(id: string, label: string, value: string): DetailRow {
-  return { id, label, value };
+function row(
+  id: string,
+  label: string,
+  value: string,
+  bar?: ShareBar,
+): DetailRow {
+  return bar === undefined ? { id, label, value } : { id, label, value, bar };
 }
 
-// 閉じた PR の、理由ごとの数の行。数が 0 の理由は出さない。
+// 閉じた PR の、理由ごとの数の行。数が 0 の理由は出さない。棒は、閉じた件数に対する割合である。
 function closeReasonRows(metrics: Metrics): DetailRow[] {
   const counts = metrics.closeReasonCounts;
   const named = CLOSE_REASONS.map((reason) => ({
@@ -207,11 +215,14 @@ function closeReasonRows(metrics: Metrics): DetailRow[] {
     },
   ]
     .filter((reason) => reason.count > 0)
-    .map((reason) => ({
-      id: reason.id,
-      label: closeReasonRowLabel(reason.label),
-      value: String(reason.count),
-    }));
+    .map((reason) =>
+      row(
+        reason.id,
+        closeReasonRowLabel(reason.label),
+        String(reason.count),
+        shareBar(reason.count, metrics.closedCount),
+      ),
+    );
 }
 
 // レビューの内訳、費用の内訳、時間の行。レビューがなくても、行は残す。
@@ -249,6 +260,7 @@ function reviewRows(reviews: Metrics["reviews"]): DetailRow[] {
 // 指摘の件数の行。印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
 // 先頭の「指摘を数えたレビュー」は、大きな数字の2つの割合の分母である。報告が指摘を語れないレビューを除くので、レビューの回数より小さいことがある。
 // 2つの割合は、大きな数字に出すので、ここには置かない。
+// 印ごとの行の棒は、指摘の件数に対する割合である。
 function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
   return [
     row(
@@ -266,6 +278,7 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
         `finding.${label}`,
         reviewFindingRowLabel(label),
         String(reviews.findingCounts[label]),
+        shareBar(reviews.findingCounts[label], reviews.findingTotal),
       ),
     ),
   ];
@@ -273,6 +286,7 @@ function findingRows(reviews: Metrics["reviews"]): DetailRow[] {
 
 // 元の項目に渡した指摘の結果の行。先頭は、結果の割合の分母になる、渡した指摘の件数である。
 // 結果ごとの行は、分母に対する割合で書く(`ratioRowText`)。状態なしの行は、画面に出さない。渡した件数との差で分かる。
+// 結果ごとの行の棒は、渡した件数に対する割合である。状態なしの分は、棒にならないので、棒の合計は溝に満たないことがある。
 // 渡した指摘がなくても、行は残す。
 function findingOutcomeRows(reviews: Metrics["reviews"]): DetailRow[] {
   const { handedOffCount, counts } = reviews.findingOutcomes;
@@ -293,6 +307,7 @@ function findingOutcomeRows(reviews: Metrics["reviews"]): DetailRow[] {
                 numerator: counts[outcome],
                 denominator: handedOffCount,
               }),
+              shareBar(counts[outcome], handedOffCount),
             ),
           ],
     ),
@@ -345,7 +360,7 @@ function prePrReviewRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
 }
 
 // PR 前のレビューの指摘の行。先頭は、2つの割合の分母になる、指摘を数えたレビューの数である。
-// 印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。
+// 印ごとの行は、0 件でも4つとも出し、まとまりの高さを一定にする。棒は、PR 前のレビューの指摘の件数に対する割合である。
 function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
   return [
     row(
@@ -368,12 +383,14 @@ function prePrFindingRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
         `prePr.finding.${label}`,
         prePrReviewFindingLabel(label),
         String(prePr.findingCounts[label]),
+        shareBar(prePr.findingCounts[label], prePr.findingTotal),
       ),
     ),
   ];
 }
 
 // PR 前と PR 後のレビューの突き合わせの行。先頭は、数えた組の数で、4つの行は、その数を分母にした割合で書く(`ratioRowText`)。
+// 4つの行の棒は、組の数に対する割合である。
 // 組がなくても、行は残す。
 function prePrAgreementRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
   const { agreement } = prePr;
@@ -391,6 +408,7 @@ function prePrAgreementRows(prePr: Metrics["prePrReviews"]): DetailRow[] {
           numerator: agreement[cell],
           denominator: agreement.pairCount,
         }),
+        shareBar(agreement[cell], agreement.pairCount),
       ),
     ),
   ];

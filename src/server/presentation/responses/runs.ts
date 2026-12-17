@@ -1,0 +1,282 @@
+import { z } from "zod";
+
+import type { ListedRun } from "@/server/application/list-runs";
+import type { ChangeSummary } from "@/server/domain/change-summary";
+import {
+  EXTENSION_RECORD_KINDS,
+  EXTENSION_STAGES,
+  type MergedExtensions,
+} from "@/server/domain/extension";
+import type {
+  FixRereviewOutcome,
+  FixRereviewWaitReason,
+} from "@/server/domain/finding-fix-rereview";
+import { documentApproved } from "@/server/domain/gate-document";
+import {
+  readsVerdict,
+  REREVIEW_LIMIT,
+  rereviewsLeft,
+} from "@/server/domain/pull-request-review";
+import { reviewFlagReason } from "@/server/domain/review-flags";
+import { isFinalReviewPost } from "@/server/domain/review-post";
+import {
+  type RiskAssessment,
+  riskReasonLabel,
+} from "@/server/domain/risk-tier";
+import {
+  toEntryResponse,
+  toPostResponse,
+} from "@/server/presentation/responses/change-requests";
+import { resumesAtOf, toIsoOrNull } from "@/server/presentation/responses/time";
+
+// 実行の拡張の記録。DB には JSON の文字列で持つので、読み戻して形を確かめてから返す。
+// 種類と段の値は、domain の一覧から作る。値が増えても、ここを直さずに読める。
+// 型は domain の記録に結ぶ。項目の名前や型が変わったら、ここが型検査で落ちる。値の増減は、型だけでは見つからない。
+const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
+  z.object({
+    kind: z.enum(EXTENSION_RECORD_KINDS),
+    name: z.string(),
+    stage: z.enum(EXTENSION_STAGES),
+    sha: z.string().nullable(),
+  }),
+);
+
+// 修正の後の再レビューの状態。待っているときだけ、「PR のレビュー」が切れているかと、待っている理由を持つ。
+function toFixRereviewResponse(view: ListedRun["fixRereview"]): {
+  readonly outcome: "pending" | FixRereviewOutcome;
+  readonly reviewOff: boolean;
+  readonly waiting: FixRereviewWaitReason | null;
+} | null {
+  if (view == null) return null;
+  return view.kind === "pending"
+    ? { outcome: "pending", reviewOff: !view.reviewOn, waiting: view.waiting }
+    : { outcome: view.outcome, reviewOff: false, waiting: null };
+}
+
+// レビューの実行の、投稿の状態。読んだ場所は、読むだけの実行だけが確かめる。コードを動かせる実行は、確かめない(null)。
+function toReviewPostResponse(view: ListedRun["reviewPost"]) {
+  if (view === null) return null;
+  const { post } = view;
+  return {
+    enabled: view.enabled,
+    // 実行を始めたきっかけと、1つ前のレビューの版と、自動の再レビューをあと何回行えるか。画面と CLI が、再レビューの始まり方を伝える。
+    trigger: view.trigger,
+    followsHeadSha: view.followsHeadSha,
+    rereviewsLeft: rereviewsLeft(view.replyStreak),
+    rereviewLimit: REREVIEW_LIMIT,
+    // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
+    lineComments: view.lineComments,
+    // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
+    requested: view.requested,
+    // 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数である。画面と CLI が、1行にする。MCP の入口には出さない。
+    threadResolves: view.threadResolves,
+    // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
+    reviewOn: view.reviewOn,
+    requestable: view.postRequest === "requestable",
+    readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
+    readCount: view.reads.reads,
+    post:
+      post === null
+        ? null
+        : {
+            state: post.state,
+            reason: post.reason,
+            attempts: post.attempts,
+            // もう試されないか。画面が、「N 回試して終えました。」と伝え、やり直せるときは「やり直す」でやり直せることを添える。
+            final: isFinalReviewPost(post),
+            url: post.url,
+            draft: post.draft,
+            status: post.status,
+            // 下書きを、見張る長さを過ぎて、もう読み戻していないか。画面が、そう伝える。
+            unwatched: view.draftUnwatched,
+            updatedAt: post.updatedAt.toISOString(),
+          },
+  };
+}
+
+// 変更の要約は、種類に、人に見せる理由を添えて返す。理由は domain が種類から決める(`reviewFlagReason`)。
+function toChangeSummaryResponse(summary: ChangeSummary | null) {
+  return summary === null
+    ? null
+    : {
+        ...summary,
+        flags: summary.flags.map((flag) => ({
+          ...flag,
+          reason: reviewFlagReason(flag.kind),
+        })),
+      };
+}
+
+// 危険度は、段階と、理由の鍵に、人に見せる短い名前を添えて返す。名前は domain が鍵から決める(`riskReasonLabel`)。
+function toRiskResponse(risk: RiskAssessment | null) {
+  return risk === null
+    ? null
+    : {
+        tier: risk.tier,
+        reasons: risk.reasons.map((code) => ({
+          code,
+          reason: riskReasonLabel(code),
+        })),
+      };
+}
+
+// 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
+// 作業項目の ID は、パスで指したものなので返さない。
+export function toRunResponse(run: ListedRun) {
+  return {
+    id: run.id,
+    attempt: run.attempt,
+    repository: run.repository,
+    branch: run.branch,
+    startSha: run.startSha,
+    phase: run.phase,
+    // 実行が通った工程のパターン。画面が、回ごとに段階の並びを作る。記録のない古い実行は null(種別の既定)。
+    pattern: run.pattern ?? null,
+    fixCount: run.fixCount,
+    result: run.result,
+    failureKind: run.failureKind,
+    failureDetail: run.failureDetail,
+    failedCheck: run.failedCheck,
+    startedAt: run.startedAt.toISOString(),
+    finishedAt: toIsoOrNull(run.finishedAt),
+    activeMs: run.activeMs,
+    costUsd: run.costUsd,
+    sessionId: run.sessionId,
+    prNumber: run.prNumber,
+    prUrl: run.prUrl,
+    pauseReason: run.pauseReason,
+    // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
+    resumeRequested: run.resumeRequestedAt !== null,
+    pausedMs: run.pausedMs,
+    resumesAt: resumesAtOf(run),
+    extensions:
+      run.extensions === null
+        ? null
+        : extensionRecordSchema.parse(JSON.parse(run.extensions)),
+    // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。画面と CLI と MCP の入口が出す。
+    claudeCodeVersions: run.claudeCodeVersions,
+    // 実行の起動で動いたモデルの完全な名前。使った順で、重ねない。ファクトリーが `system/init` と `result` から読み、名前の形を確かめた値で、エージェントの文ではない。画面と CLI と MCP の入口が出す。
+    models: run.models,
+    // 頼んだモデルと違う系統のモデルだけが動いた起動が、1つでもあるか。分からない起動は数えない。
+    modelMismatch: run.modelMismatch,
+    closeReason: run.closeReason,
+    // 画面が、閉じた理由を選ぶ並びを置く回を決める。
+    prClosed: run.prClosed,
+    // コミットを足さずに成功で終えた実行の終わり方。画面が、修正の実行の印を終わり方で決める。
+    noCommitEnding: run.noCommitEnding,
+    // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
+    originRunId: run.originRunId,
+    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    report: run.report,
+    // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
+    reportUnreadable: run.reportUnreadable,
+    // レビュー報告(概要、指摘、確かめていないこと、方式と先頭のコミット、再レビューの前の指摘ごとの結果)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
+    reviewReport: run.reviewReport,
+    // レビュー報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
+    reviewReportUnreadable: run.reviewReportUnreadable,
+    // レビューの実行の、GitHub への投稿の状態と、読んだ場所の確かめ。画面と CLI が、結果の下に出す。レビューの実行でなければ null。
+    reviewPost: toReviewPostResponse(run.reviewPost),
+    // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
+    reviewPostState: run.reviewPost?.post?.state ?? null,
+    // push した変更の大きさと、人の確認が要る変更の種類(`reason` は、種類の日本語の理由)。画面の変更はまだなく、`afkctl show` と MCP の入口が読む。残していない実行は null。
+    changeSummary: toChangeSummaryResponse(run.changeSummary),
+    // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の右の欄の「危険度」と、`afkctl show` が読む。決めていない実行は null。
+    risk: toRiskResponse(run.risk),
+    // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
+    handoff:
+      run.handoff === null
+        ? null
+        : {
+            outcome: run.handoff.outcome,
+            findingCount: run.handoff.findingCount,
+          },
+    // 渡した指摘それぞれの、直し方の状態(`fixing`、`fixed`、`declined`、`failed`)。`reason` は、見送った指摘に、修正の実行が書いた理由。エージェントが書いた文なので、画面と CLI は、安全に出す。渡していない実行と、状態を言えない指摘は含めない。画面と CLI が、結果の指摘の横に出す。MCP の入口には出さない。
+    findingFixes: run.findingFixes ?? [],
+    // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
+    fixRereview: toFixRereviewResponse(run.fixRereview),
+    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedReason` は、設定が切れていたのに対象にした理由(`risk` か `requirements`)。設定が理由なら null。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
+    prePrReviews: run.prePrReviews.map((review) => ({
+      headSha: review.headSha,
+      outcome: review.outcome,
+      reason: review.reason,
+      report: review.report,
+      costUsd: review.costUsd,
+      activeMs: review.activeMs,
+      forcedReason: review.forcedReason,
+      createdAt: review.createdAt.toISOString(),
+    })),
+    // 要件の段階の要件。`summary` と `acceptanceCriteria` と `outOfScope` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。要件の段階を通らない実行と、要件を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
+    requirements:
+      run.requirements === null
+        ? null
+        : {
+            summary: run.requirements.summary,
+            acceptanceCriteria: run.requirements.acceptanceCriteria,
+            outOfScope: run.requirements.outOfScope,
+            openQuestions: run.requirements.openQuestions,
+            digest: run.requirements.digest,
+            costUsd: run.requirements.costUsd,
+            activeMs: run.requirements.activeMs,
+            createdAt: run.requirements.createdAt.toISOString(),
+            // 人が「この要件で進める」を押した時刻。今の要件の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
+            approvedAt:
+              documentApproved(run.requirements) &&
+              run.requirements.approvedAt !== null
+                ? run.requirements.approvedAt.toISOString()
+                : null,
+            // 要件の確認で、人がもう1回、要件のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
+            redoable: run.requirementsRedoable,
+          },
+    // 要件のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
+    requirementsRedo: run.requirementsRedo,
+    // 人が要件のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
+    requirementsRedone: run.requirementsRedone,
+    // 設計の確認で、人が要件のやり直しを頼めるときの、承認した要件の指紋。頼めなければ null。画面が、設計の確認に、要件からやり直す操作を出すかを決め、頼むときに送る。MCP の入口には出さない。
+    requirementsRedoDigestAtDesign: run.requirementsRedoDigestAtDesign,
+    // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
+    design:
+      run.design === null
+        ? null
+        : {
+            summary: run.design.summary,
+            approach: run.design.approach,
+            files: run.design.files,
+            openQuestions: run.design.openQuestions,
+            digest: run.design.digest,
+            costUsd: run.design.costUsd,
+            activeMs: run.design.activeMs,
+            createdAt: run.design.createdAt.toISOString(),
+            // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
+            approvedAt:
+              documentApproved(run.design) && run.design.approvedAt !== null
+                ? run.design.approvedAt.toISOString()
+                : null,
+            // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
+            redoable: run.designRedoable,
+          },
+    // 設計のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
+    designRedo: run.designRedo,
+    // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
+    designRedone: run.designRedone,
+    // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
+    inputRequest: run.inputRequest,
+    // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
+    continuesInputRequest: run.continuesInputRequest,
+    // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
+    changeRequest:
+      run.changeRequest === null
+        ? null
+        : {
+            entries: run.changeRequest.entries.map((entry) =>
+              toEntryResponse(
+                entry,
+                run.changeRequest?.posts.get(entry.id),
+                run.changeRequest?.resolves.get(entry.id),
+              ),
+            ),
+            requestedAt: run.changeRequest.requestedAt.toISOString(),
+            // 失敗か中止で終わったときの、PR への知らせの投稿の状態。
+            notice: toPostResponse(run.changeRequest.notice ?? undefined),
+          },
+  };
+}

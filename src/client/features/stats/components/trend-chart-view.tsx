@@ -3,8 +3,8 @@ import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import {
   ACCENT_FILL,
   REST_FILL,
-  TrendBarShape,
-} from "@/client/features/stats/components/trend-bars";
+} from "@/client/features/stats/components/chart-fills";
+import { TrendBarShape } from "@/client/features/stats/components/trend-bars";
 import { TrendLine } from "@/client/features/stats/components/trend-line";
 import { TrendTooltip } from "@/client/features/stats/components/trend-tooltip";
 import type { TrendModel } from "@/client/features/stats/lib/stats-chart";

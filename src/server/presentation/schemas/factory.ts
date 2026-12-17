@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+import { pageLimit } from "@/server/presentation/schemas/common";
+import { jstDay } from "@/server/presentation/schemas/metrics";
+
+// 形だけを見る。範囲などの決まりは domain が見る。送った項目だけを変え、省いた項目は変えない。
+// 数の項目は、型も domain に任せる(数でなければ invalid_value)。ここで数でないものを断ると、
+// ほかの項目の範囲の誤りが返らず、画面が1回の保存で誤りをすべて出せないため。
+// 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
+export const factorySettingsBody = z
+  .object({
+    autoRun: z.boolean().optional(),
+    keepAwake: z.boolean().optional(),
+    issueIntake: z.boolean().optional(),
+    pullRequestReview: z.boolean().optional(),
+    pullRequestReviewPosting: z.boolean().optional(),
+    reviewDraft: z.unknown().optional(),
+    reviewFindingFix: z.boolean().optional(),
+    prePrReview: z.boolean().optional(),
+    mergedAudit: z.boolean().optional(),
+    timeLimitMinutes: z.unknown().optional(),
+    budgetUsd: z.unknown().optional(),
+    usageThresholdPercent: z.unknown().optional(),
+    weeklyUsageThresholdPercent: z.unknown().optional(),
+    reviewBacklogLimit: z.unknown().optional(),
+    issueLabelPrefix: z.unknown().optional(),
+    // モデルと effort は、値か null(渡さない)である。値の一覧は domain が見る。
+    agentModel: z.unknown().optional(),
+    agentEffort: z.unknown().optional(),
+    planModel: z.unknown().optional(),
+    reviewModel: z.unknown().optional(),
+    textModel: z.unknown().optional(),
+    readinessModel: z.unknown().optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    path: [],
+  });
+
+// 設定の履歴の問い合わせ。期間の決まりは `metricsQuery` と同じで、件数の上限を足す。
+// 件数の決まりは、終わった項目の一覧(`finishedWorkItemsQuery`)と同じである(`pageLimit`)。
+export const settingChangesQuery = z
+  .object({
+    since: jstDay.optional(),
+    until: jstDay.optional(),
+    limit: pageLimit,
+  })
+  .refine(
+    (query) =>
+      query.since === undefined ||
+      query.until === undefined ||
+      query.since <= query.until,
+    { path: ["until"] },
+  );

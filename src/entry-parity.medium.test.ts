@@ -10,7 +10,8 @@ import {
   type Transport,
 } from "@/cli/client";
 import { COMMANDS } from "@/cli/commands";
-import { type ApiUseCases, createApi } from "@/server/presentation/api";
+import { createApi } from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
 // 画面、CLI(`afkctl`)、MCP の入口は、同じ API の上にある。API に操作を足したとき、
@@ -21,7 +22,7 @@ import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 // - `both("<MCP のツール>")`: CLI も MCP の入口も持つ操作
 // - `screenOnly("<理由>")`: 画面だけに残す操作。理由は `REASONS` から選ぶ
 // - 入口ごとに違うときは、`{ cli: true | "<理由>", mcp: tool("<ツール>") | "<理由>" }` と書く
-// 操作は、`api.ts` に書いたパスから `/api` を除いたものと、HTTP のメソッドで指す。
+// 操作は、`routes/` に書いたパスから `/api` を除いたものと、HTTP のメソッドで指す。
 
 // 画面だけに残す訳。
 const REASONS = {

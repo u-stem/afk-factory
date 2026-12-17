@@ -1,0 +1,93 @@
+import { z } from "zod";
+
+import { entityId } from "@/server/presentation/entity-id";
+import { pageLimit } from "@/server/presentation/schemas/common";
+
+// 形だけを見る。文字数などの決まりは domain が見る。
+// プロダクトは、省くと未定(null)にする。生きているかは domain が見る。
+// リポジトリは正式な表記(owner/name)で送り、省くと選ばない(null)にする。プロダクトにあるかは domain が見る。
+export const addWorkItemBody = z.object({
+  title: z.string(),
+  kind: z.string(),
+  description: z.string().default(""),
+  productId: entityId.nullable().default(null),
+  repository: z.string().nullable().default(null),
+});
+
+// API の追加の本文。`addWorkItemBody` に、画面以外の入口(CLI)が使う2つを足す。MCP の入口は、この定義を使わず、ツールの入力を自分で決める。
+// `source` は入口の名乗りで、`cli` だけを受ける。省くと画面(`ui`)にする。`mcp` は名乗れない。
+// 名乗りは自己申告で、検査しない。HTTP の API には、呼んだものを見分ける手段がないため(docs/guide/safety.md)。
+// `hold` を真にすると、保留で作る。作ってから保留にする間に、自動の着手が始めないようにするため。省くと待機中にする。
+// `causedBy` は、原因の項目の ID で、省くか null なら結ばない。結べるかは domain が見る。足す前の確かめ(`addWorkItemBody`)には持たせない。確かめは、原因の項目を使わないため。
+// `pattern` は、人が選ぶパターンで、省くか null なら種別の既定のパターンを使う。選べるかは domain が見る。MCP の入口は、パターンを選ばせない。
+export const addWorkItemApiBody = addWorkItemBody.extend({
+  source: z.literal("cli").optional(),
+  hold: z.boolean().optional(),
+  causedBy: entityId.nullable().optional(),
+  pattern: z.string().nullable().optional(),
+});
+
+// 送った項目だけを変える。省いた項目は変えない。プロダクトの null は「未定にする」で、省くのとは違う。
+// リポジトリの null は「選ばない」で、省くと今の値を残す。ただし、省いてプロダクトを変えると外れる(domain が決める)。
+// 追加の定義と分けるのは、追加は説明を省くと空文字にするため。共有すると、説明が黙って消える。
+// 原因の項目(`causedBy`)の null は「結びを外す」で、省くと今の値を残す。種別を不具合から変えるときは、null で外す。
+// 全項目の定義は、MCP の入口と共有する(`updateWorkItemBody`)。パターン(`pattern`)は、画面と CLI の入口だけが持つので、`updateWorkItemApiBody` が足す。
+const updateWorkItemFields = {
+  title: z.string().optional(),
+  kind: z.string().optional(),
+  description: z.string().optional(),
+  productId: entityId.nullable().optional(),
+  repository: z.string().nullable().optional(),
+  causedBy: entityId.nullable().optional(),
+};
+
+export const updateWorkItemBody = z.object(updateWorkItemFields).refine(
+  (body) =>
+    body.title !== undefined ||
+    body.kind !== undefined ||
+    body.description !== undefined ||
+    body.productId !== undefined ||
+    body.repository !== undefined ||
+    body.causedBy !== undefined,
+  // 項目が1つもない本文は、どの欄にも結べないので、`field` を空にする。
+  // 文は MCP の入口が、そのまま誤りとして返す。
+  {
+    path: [],
+    message:
+      "at least one of title, kind, description, productId, repository, causedBy is required",
+  },
+);
+
+// API の変更の本文。`updateWorkItemBody` に、画面と CLI の入口が使うパターンを足す。パターンの null は「種別の既定に戻す」で、省くと今の値を残す。
+export const updateWorkItemApiBody = z
+  .object({
+    ...updateWorkItemFields,
+    pattern: z.string().nullable().optional(),
+  })
+  .refine(
+    (body) =>
+      body.pattern !== undefined || updateWorkItemBody.safeParse(body).success,
+    {
+      path: [],
+      message:
+        "at least one of title, kind, description, productId, repository, causedBy, pattern is required",
+    },
+  );
+
+// 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
+export const finishedWorkItemsQuery = z.object({
+  limit: pageLimit,
+  productId: entityId.optional(),
+});
+
+// 並べ替えの本文。`afterId` は直前に来る項目の ID で、先頭へ動かすときは null を送る。キーは省けない。
+// 自分自身の直後へは動かせないので、パスの ID と同じ値も、形の違いとして 400 にする。
+// 400 の判定は、ここだけに置く。
+export function moveWorkItemBody(id: string) {
+  return z
+    .object({ afterId: entityId.nullable() })
+    .refine((body) => body.afterId !== id, { path: ["afterId"] });
+}
+
+// 修正依頼の本文。形だけを見る。空か、上限を超えるかは domain が見る。余計な項目を持つ本文は断る。
+export const changeRequestBody = z.strictObject({ content: z.string() });
