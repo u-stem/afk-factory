@@ -96,6 +96,18 @@ export function factoryChoosesPattern(item: {
   return showsFactoryChoice(item) && item.patternChosenBy !== "human";
 }
 
+/**
+ * 「ファクトリーに任せる」のチェックボックスを入れ替えたときに呼ぶ関数を作る。
+ *
+ * @param onChange 入っているかを受け取る関数。
+ * @returns Radix のチェックボックスが、状態を変えたときに呼ぶ関数。途中の状態(`indeterminate`)は、入っていないものとして渡す。
+ */
+export function factoryChoiceToggleHandler(
+  onChange: (checked: boolean) => void,
+): (checked: boolean | "indeterminate") => void {
+  return (checked) => onChange(checked === true);
+}
+
 /** ファクトリーがパターンを選び、理由がないときの理由。理由がないのは、前の実行がコミットなしで止まったため、実装の前に書かせる流れへ回したときである。 */
 export const NO_COMMIT_REASON_TEXT = "前の実行がコミットなしで止まったため";
 

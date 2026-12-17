@@ -4,6 +4,7 @@ import { BelowFieldReveal } from "@/client/components/form-feedback";
 import { Phrases } from "@/client/components/phrases";
 import type { WorkItemDetail } from "@/client/features/work-items/api/work-items-api";
 import { RevealedProperty } from "@/client/features/work-items/components/detail-property-row";
+import { PatternNote } from "@/client/features/work-items/components/pattern-note";
 import { factoryChoiceNote } from "@/client/features/work-items/lib/work-item-pattern";
 import { defaultPatternOf } from "@/shared/flow-pattern";
 import {
@@ -39,9 +40,7 @@ export function PatternProperty({
             label={ATTRIBUTE_LABELS.pattern}
             footer={
               <BelowFieldReveal show={note !== undefined}>
-                <p className="pb-1 text-pretty text-muted-foreground">
-                  {note !== undefined && <Phrases text={note} />}
-                </p>
+                {note !== undefined && <PatternNote note={note} />}
               </BelowFieldReveal>
             }
           >

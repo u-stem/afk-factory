@@ -7,6 +7,7 @@ import type {
 import {
   documentToggleHandler,
   factoryChoiceNote,
+  factoryChoiceToggleHandler,
   factoryChoosesPattern,
   locksPattern,
   NO_COMMIT_REASON_TEXT,
@@ -141,6 +142,26 @@ describe("factoryChoosesPattern", () => {
 
   test("is false for an item that the choice is not shown for", () => {
     expect(factoryChoosesPattern({ ...ISSUE, source: "ui" })).toBe(false);
+  });
+});
+
+describe("factoryChoiceToggleHandler", () => {
+  const passed = (checked: boolean | "indeterminate"): readonly boolean[] => {
+    const received: boolean[] = [];
+    factoryChoiceToggleHandler((next) => received.push(next))(checked);
+    return received;
+  };
+
+  test("passes true when the box is checked", () => {
+    expect(passed(true)).toEqual([true]);
+  });
+
+  test("passes false when the box is cleared", () => {
+    expect(passed(false)).toEqual([false]);
+  });
+
+  test("does not treat an indeterminate box as checked", () => {
+    expect(passed("indeterminate")).toEqual([false]);
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import { GATE_LABEL } from "@/client/features/work-items/lib/flow-steps";
 import {
   documentToggleHandler,
+  factoryChoiceToggleHandler,
   shownPatternOf,
 } from "@/client/features/work-items/lib/work-item-pattern";
 import { cn } from "@/client/lib/utils";
@@ -150,7 +151,7 @@ function FactoryChoiceRow({
       <Checkbox
         id={id}
         checked={checked}
-        onCheckedChange={(next) => onChange(next === true)}
+        onCheckedChange={factoryChoiceToggleHandler(onChange)}
       />
       <Label
         htmlFor={id}
