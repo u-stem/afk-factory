@@ -26,33 +26,20 @@ import type { GetAuditProposals } from "@/server/application/get-audit-proposals
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
-import type {
-  GetProduct,
-  ProductDetail,
-} from "@/server/application/get-product";
+import type { GetProduct } from "@/server/application/get-product";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
-import type {
-  GetWorkItem,
-  WorkItemDetail,
-} from "@/server/application/get-work-item";
+import type { GetWorkItem } from "@/server/application/get-work-item";
 import type { HoldWorkItem } from "@/server/application/hold-work-item";
 import type { ListCiFiles } from "@/server/application/list-ci-files";
 import type { ListFinishedWorkItems } from "@/server/application/list-finished-work-items";
 import type { ListProducts } from "@/server/application/list-products";
 import type { ListRepositoryCandidates } from "@/server/application/list-repository-candidates";
 import type { ListRepositorySetups } from "@/server/application/list-repository-setups";
-import type { ListedRun, ListRuns } from "@/server/application/list-runs";
+import type { ListRuns } from "@/server/application/list-runs";
 import type { ListSettingChanges } from "@/server/application/list-setting-changes";
-import type {
-  ListedWorkItem,
-  ListWorkItems,
-} from "@/server/application/list-work-items";
+import type { ListWorkItems } from "@/server/application/list-work-items";
 import type { MoveWorkItem } from "@/server/application/move-work-item";
 import type { PauseWorkItem } from "@/server/application/pause-work-item";
-import { autoResumeAtMs } from "@/server/application/paused-runs";
-import type { ProductListItem } from "@/server/application/ports/product-repository";
-import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
-import type { Run } from "@/server/application/ports/run-repository";
 import type { ReadCiFile } from "@/server/application/read-ci-file";
 import type { ReadWorkLog } from "@/server/application/read-work-log";
 import type { RecheckProductExtension } from "@/server/application/recheck-product-extension";
@@ -77,58 +64,37 @@ import type { UncancelWorkItem } from "@/server/application/uncancel-work-item";
 import type { UpdateFactorySettings } from "@/server/application/update-factory-settings";
 import type { UpdateWorkItem } from "@/server/application/update-work-item";
 import type { WithdrawChangeRequest } from "@/server/application/withdraw-change-request";
-import {
-  type ChangeRequestEntry,
-  entryLocation,
-  findingLocation,
-} from "@/server/domain/change-request";
-import type { ChangeSummary } from "@/server/domain/change-summary";
-import {
-  EXTENSION_RECORD_KINDS,
-  EXTENSION_STAGES,
-  type MergedExtensions,
-} from "@/server/domain/extension";
 import type { ExtensionRepositoryFieldError } from "@/server/domain/extension-repository";
-import type {
-  FixRereviewOutcome,
-  FixRereviewWaitReason,
-} from "@/server/domain/finding-fix-rereview";
-import { documentApproved } from "@/server/domain/gate-document";
-import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
-import {
-  ISSUE_LABEL_SUFFIX,
-  type ProductIssueLabelFieldError,
-} from "@/server/domain/issue-label";
-import type { SplitFailure } from "@/server/domain/metrics-series";
-import { MAX_POST_ATTEMPTS } from "@/server/domain/post-attempt";
+import type { ProductIssueLabelFieldError } from "@/server/domain/issue-label";
 import type { ProductFieldError } from "@/server/domain/product";
-import {
-  readsVerdict,
-  REREVIEW_LIMIT,
-  rereviewsLeft,
-} from "@/server/domain/pull-request-review";
 import type {
   ExtensionFieldError,
   RepositoryFieldError,
 } from "@/server/domain/repository";
-import { reviewFlagReason } from "@/server/domain/review-flags";
-import { isFinalReviewPost } from "@/server/domain/review-post";
-import {
-  type RiskAssessment,
-  riskReasonLabel,
-} from "@/server/domain/risk-tier";
-import type { UsageWindow } from "@/server/domain/usage-window";
-import type { FieldError } from "@/server/domain/validation";
-import type { WorkItemLink } from "@/server/domain/work-item";
-import {
-  isReady,
-  type WorkItemReadiness,
-} from "@/server/domain/work-item-readiness";
 import { toAuditProposalsResponse } from "@/server/presentation/audit-proposals-response";
-import { type ConflictReason } from "@/server/presentation/conflict-reasons";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
+import {
+  type ApiFieldError,
+  conflict,
+  type InvalidType,
+  NOT_FOUND,
+  seriesFailureErrors,
+  toInvalidTypes,
+} from "@/server/presentation/responses/errors";
+import { toFactoryResponse } from "@/server/presentation/responses/factory";
+import {
+  toCandidateListResponse,
+  toProductResponse,
+  toProductSummaryResponse,
+} from "@/server/presentation/responses/products";
+import { toRunResponse } from "@/server/presentation/responses/runs";
+import {
+  toDetailResponse,
+  toReadinessResponse,
+  toSummaryResponse,
+} from "@/server/presentation/responses/work-items";
 import {
   auditProposalPath,
   auditProposalTreatmentBody,
@@ -247,27 +213,13 @@ export type ApiUseCases = {
   readonly withdrawChangeRequest: WithdrawChangeRequest;
 };
 
-// zod が見つけた形の違い。どの欄の決まりにも当たらないので、どの経路でも同じ形にする。
-type InvalidType = { readonly field: string; readonly code: "invalid_type" };
-
-// 400 の本文の1件。業務の決まりのエラーに、形の違いを足したもの。
 // 経路ごとに決まりのエラーの型を分ける。クライアントが、届かないコードの分岐を書かずに済むようにするため。
-type ApiFieldError = FieldError | InvalidType;
 type ApiProductFieldError = ProductFieldError | InvalidType;
 type ApiProductIssueLabelFieldError = ProductIssueLabelFieldError | InvalidType;
 type ApiRepositoryFieldError = RepositoryFieldError | InvalidType;
 type ApiExtensionFieldError = ExtensionFieldError | InvalidType;
 type ApiExtensionRepositoryFieldError =
   ExtensionRepositoryFieldError | InvalidType;
-
-const NOT_FOUND = { error: "Not Found" } as const;
-
-// 並べ替えで直前に置く項目がないか消してあるときと、今の状態ではできない操作(やり直す、一時停止、再開など)のとき。画面が古くなっていることを表す。
-// `reason` は、ユースケースが返した理由の名前である。MCP の入口の失敗(`reason`)と同じ名前を返し、CLI が文を選ぶのに使う。
-// 理由の名前は `CONFLICT_REASONS` に決めてある。型は、名前の和集合に広げる。操作ごとの理由の型を残すと、CLI が操作を値で選んで呼ぶ経路(`act`)で、応答の型が合わなくなるため。
-function conflict(reason: ConflictReason) {
-  return { error: "Conflict", reason } as const;
-}
 
 // 使う項目があってリポジトリを外さないときの答え。`code` を文字列の型に広げないため、`as const` にする。
 const REPOSITORY_IN_USE = { code: "in_use" } as const;
@@ -284,23 +236,6 @@ const CONTENT_TOO_LARGE = { error: "Content Too Large" } as const;
 
 // 標準の状態の文言にない状態に付ける本文。
 const FALLBACK_MESSAGE = "Request Failed";
-
-/**
- * 区切りの数字を返せなかった理由を、400 の本文の誤りにする。
- *
- * 始まりが終わり(今日)より後なら終わりの欄、区切りが多すぎるなら始まりの欄の誤りにする。
- *
- * @param reason ユースケースが返した理由。
- * @returns 400 の本文の `errors`。形の違いと同じ形にそろえる。
- */
-export function seriesFailureErrors(reason: SplitFailure): InvalidType[] {
-  return [
-    {
-      field: reason === "since_after_until" ? "until" : "since",
-      code: "invalid_type",
-    },
-  ];
-}
 
 const ISSUE_LABEL_INVALID_TYPE: InvalidType = {
   field: "prefix",
@@ -324,18 +259,6 @@ const CREATE_INVALID_TYPE: InvalidType = {
   code: "invalid_type",
 };
 
-// 実行の拡張の記録。DB には JSON の文字列で持つので、読み戻して形を確かめてから返す。
-// 種類と段の値は、domain の一覧から作る。値が増えても、ここを直さずに読める。
-// 型は domain の記録に結ぶ。項目の名前や型が変わったら、ここが型検査で落ちる。値の増減は、型だけでは見つからない。
-const extensionRecordSchema: z.ZodType<MergedExtensions["record"]> = z.array(
-  z.object({
-    kind: z.enum(EXTENSION_RECORD_KINDS),
-    name: z.string(),
-    stage: z.enum(EXTENSION_STAGES),
-    sha: z.string().nullable(),
-  }),
-);
-
 // 問い合わせの形を見る。形が違えば、違った項目ごとに `invalid_type` を並べて 400 を返す。
 function queryParams<T extends z.ZodType>(schema: T) {
   return validator("query", (value, c) => {
@@ -356,13 +279,6 @@ function pathParams<T extends z.ZodType>(schema: T) {
   });
 }
 
-export function toInvalidTypes(error: z.ZodError): InvalidType[] {
-  return error.issues.map((issue) => ({
-    field: issue.path.join("."),
-    code: "invalid_type",
-  }));
-}
-
 // JSON の本文の形を見る。形が違えば、`toErrors` が作ったエラーを並べて 400 を返す。
 // 既定では、違った欄ごとに `invalid_type` を並べる。
 function jsonBody<T extends z.ZodType>(
@@ -376,668 +292,6 @@ function jsonBody<T extends z.ZodType>(
     }
     return parsed.data;
   });
-}
-
-// プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
-// 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
-// 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(決まらなければ null。終わった項目は、決める読みをしないので、欄ごと返さない)。
-// 着手できない理由の行き先(設定の画面のリポジトリの行)を決めるのに使う。
-// 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
-export function toSummaryResponse(item: ListedWorkItem) {
-  return {
-    id: item.id,
-    number: item.number,
-    kind: item.kind,
-    title: item.title,
-    source: item.source,
-    status: item.status,
-    productId: item.effectiveProductId,
-    createdAt: item.createdAt.toISOString(),
-    finishedAt: toIsoOrNull(item.finishedAt),
-    run:
-      item.run === null
-        ? null
-        : {
-            phase: item.run.phase,
-            fixCount: item.run.fixCount,
-            result: item.run.result,
-            failureKind: item.run.failureKind,
-            startedAt: item.run.startedAt.toISOString(),
-            prNumber: item.run.prNumber,
-            prUrl: item.run.prUrl,
-            pauseReason: item.run.pauseReason,
-            // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
-            resumeRequested: item.run.resumeRequestedAt !== null,
-            // 一時停止した行に、止まるまでに動いていた時間を出すため。
-            activeMs: item.run.activeMs,
-            pausedMs: item.run.pausedMs,
-            resumesAt: resumesAtOf(item.run),
-            // 修正の実行は、PR を作った実行を指す。行が、修正の実行の進み具合と失敗を、ふつうの実行と分けて出すため。
-            originRunId: item.run.originRunId,
-          },
-    repository: item.effectiveRepository,
-    startBlocker: item.startBlocker,
-    // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
-    changeRequestQueued: item.changeRequestQueued,
-    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
-    pullRequestConflicting: item.pullRequestConflicting,
-    // 元の Issue に、確認済みにしていない変化があるか。変化の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `issue_changed` で知らせる)。
-    issueChanged: item.issueChanged,
-    // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
-    postMergeProblem: item.postMergeProblem,
-    // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
-    inputState: item.inputState,
-    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
-    findingFixWait: item.findingFixWait,
-  };
-}
-
-// 原因の項目と不具合の項目が、互いを指すリンク。
-function toLinkResponse(link: WorkItemLink) {
-  return {
-    id: link.id,
-    number: link.number,
-    title: link.title,
-    status: link.status,
-  };
-}
-
-// リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
-// 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
-export function toDetailResponse(item: WorkItemDetail) {
-  return {
-    id: item.id,
-    number: item.number,
-    kind: item.kind,
-    title: item.title,
-    description: item.description,
-    source: item.source,
-    status: item.status,
-    productId: item.effectiveProductId,
-    repository: item.effectiveRepository,
-    startBlocker: item.startBlocker,
-    configIssues: item.configIssues,
-    extensionIssues: item.extensionIssues,
-    canceledMidRun: item.canceledMidRun,
-    // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
-    pattern: item.pattern ?? null,
-    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
-    // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
-    inputRequest:
-      item.inputRequest === null
-        ? null
-        : {
-            id: item.inputRequest.id,
-            state: item.inputRequest.state,
-            failureKind: item.inputRequest.failureKind,
-            facts: item.inputRequest.facts,
-            factsUnreadable: item.inputRequest.factsUnreadable,
-            agentMessage: item.inputRequest.agentMessage,
-            agentMessageTruncated: item.inputRequest.agentMessageTruncated,
-            askedAt: item.inputRequest.askedAt.toISOString(),
-            note: item.inputRequest.note,
-            answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
-            // 画面が「変更不要で完了にする」を出すか。止まったときの写しから決めた安い判定で、完了にしてよいかは、操作を受けたサーバーが決める。
-            completable: item.inputRequest.completable,
-          },
-    // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
-    commentIntake: item.commentIntake,
-    // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
-    commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
-    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
-    confirmRunId: item.confirmRunId,
-    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
-    pullRequestConflicting: item.pullRequestConflicting,
-    // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
-    issue:
-      item.issue === null
-        ? null
-        : {
-            repository: item.issue.repository,
-            number: item.issue.number,
-            url: item.issue.url,
-            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口には出さない。
-            changes:
-              item.issue.changes === null
-                ? null
-                : {
-                    bodyEditedAt: toIsoOrNull(item.issue.changes.bodyEditedAt),
-                    newComments: item.issue.changes.newComments,
-                    latestAt: item.issue.changes.latestAt.toISOString(),
-                  },
-          },
-    // 作業項目の元になった GitHub の PR。PR から足したレビューの項目だけが持つ。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
-    pullRequest:
-      item.pullRequest === null
-        ? null
-        : {
-            repository: item.pullRequest.repository,
-            number: item.pullRequest.number,
-            url: item.pullRequest.url,
-          },
-    // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
-    cancelReason: item.cancelReason,
-    // 待機中のレビューの項目が、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
-    rereviewPending: item.rereviewPending,
-    // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
-    relabelKept: item.relabelKept,
-    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
-    findingFixWait: item.findingFixWait,
-    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
-    doneReason: item.doneReason,
-    // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
-    issueClose: item.issueClose,
-    // ファクトリーが作った PR の項目が持つ、その PR のレビューの項目へのリンク。ほかは null。画面と CLI が、レビューへのリンクと状態を出す。MCP の入口には出さない(レビューの結果を返さないため)。
-    review:
-      item.review === null
-        ? null
-        : {
-            id: item.review.id,
-            number: item.review.number,
-            status: item.review.status,
-            findingCount: item.review.findingCount,
-            rereviewPending: item.review.rereviewPending,
-            findingFixWait: item.review.findingFixWait,
-          },
-    // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
-    originItem:
-      item.originItem === null
-        ? null
-        : { id: item.originItem.id, number: item.originItem.number },
-    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面と CLI が、「原因の項目」の行を出す。MCP の入口には、タイトルを除いて出す。
-    cause: item.cause === null ? null : toLinkResponse(item.cause),
-    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
-    defects: item.defects.map(toLinkResponse),
-    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
-    postMerge: item.postMerge,
-    // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
-    changeRequest:
-      item.changeRequest === null
-        ? null
-        : {
-            entries: item.changeRequest.entries.map((entry) =>
-              toEntryResponse(entry, undefined, undefined),
-            ),
-            requestedAt: item.changeRequest.requestedAt.toISOString(),
-            // 今の状態で始まるか。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決める。MCP の入口には出さない。
-            willStart: item.changeRequest.willStart,
-            // レビューの指摘だけの依頼を始めない理由。画面と CLI が、知らせの帯に出す。MCP の入口には出さない。
-            findingHold: item.changeRequest.findingHold,
-          },
-    createdAt: item.createdAt.toISOString(),
-    updatedAt: item.updatedAt.toISOString(),
-  };
-}
-
-// GitHub への返信の投稿の記録1件。画面と CLI が、返信の下の1行にする。MCP の入口には、出さない。
-// `retry` は、確かに断られた投稿を、これから試し直すか。回数の上限に達していれば、偽。
-// `thread` は、返信したスレッドを解決した結果。解決を試していなければ null。`retry` の決め方は同じである。
-function toPostResponse(post: ReplyPost | undefined, resolve?: ThreadResolve) {
-  return post === undefined
-    ? null
-    : {
-        state: post.state,
-        reason: post.reason,
-        url: post.url,
-        retry: post.attempts < MAX_POST_ATTEMPTS,
-        thread:
-          resolve === undefined
-            ? null
-            : {
-                state: resolve.state,
-                reason: resolve.reason,
-                retry: resolve.attempts < MAX_POST_ATTEMPTS,
-              },
-      };
-}
-
-// 修正依頼の中身1件。画面と CLI が、種別と文と、修正の実行の答えと、その答えの GitHub への投稿の状態を出す。
-// 答えは、エージェントの出力なので、画面と CLI は平文で出す。MCP の入口には、出さない。
-function toEntryResponse(
-  entry: ChangeRequestEntry,
-  post: ReplyPost | undefined,
-  resolve: ThreadResolve | undefined,
-) {
-  return {
-    id: entry.id,
-    kind: entry.kind,
-    body: entry.body,
-    // GitHub のコメントの出どころ。画面と CLI が、出どころの印に使う。`location` は `ファイル:行` で、ファイルを持たない種別は null になる。
-    github:
-      entry.github === null
-        ? null
-        : {
-            location: entryLocation(entry.github) ?? null,
-            outdated: entry.github.outdated,
-          },
-    // レビューの指摘の出どころ。画面と CLI が、出どころの印と、場所と、印と題に使う。`location` は `ファイル:行` で、PR 全体への指摘は null になる。指摘でない種別は null。
-    finding:
-      entry.finding == null
-        ? null
-        : {
-            location: findingLocation(entry.finding) ?? null,
-            label: entry.finding.label,
-            title: entry.finding.title,
-          },
-    reply:
-      entry.reply === null
-        ? null
-        : {
-            kind: entry.reply.kind,
-            body: entry.reply.body,
-            repliedAt: entry.reply.repliedAt.toISOString(),
-            post: toPostResponse(post, resolve),
-          },
-  };
-}
-
-// 時刻は ISO の文字列にする。分からない時刻は null のまま返す。
-export function toIsoOrNull(date: Date | null): string | null {
-  return date === null ? null : date.toISOString();
-}
-
-// ミリ秒の時刻は ISO の文字列にする。分からない時刻は null のまま返す。
-function isoOfMsOrNull(ms: number | null): string | null {
-  return ms === null ? null : new Date(ms).toISOString();
-}
-
-// 利用の上限で止めた実行が、再開してよくなる時刻。解除の時刻が知らされていなければ、止めた時刻から決めた値になる。
-export function resumesAtOf(
-  run: Pick<Run, "pauseReason" | "pausedAt" | "resumeAt">,
-): string | null {
-  const ms = autoResumeAtMs(run);
-  return ms === null ? null : new Date(ms).toISOString();
-}
-
-function toUsageWindowResponse(window: UsageWindow) {
-  return {
-    key: window.key,
-    utilization: window.utilization,
-    resetsAt: window.resetsAt.toISOString(),
-  };
-}
-
-export function toFactoryResponse(factory: Awaited<ReturnType<GetFactory>>) {
-  const { settings, login, usage } = factory;
-  return {
-    settings: {
-      autoRun: settings.autoRun,
-      keepAwake: settings.keepAwake,
-      issueIntake: settings.issueIntake,
-      pullRequestReview: settings.pullRequestReview,
-      pullRequestReviewPosting: settings.pullRequestReviewPosting,
-      reviewDraft: settings.reviewDraft,
-      reviewFindingFix: settings.reviewFindingFix,
-      prePrReview: settings.prePrReview,
-      mergedAudit: settings.mergedAudit,
-      timeLimitMinutes: settings.timeLimitMinutes,
-      budgetUsd: settings.budgetUsd,
-      usageThresholdPercent: settings.usageThresholdPercent,
-      weeklyUsageThresholdPercent: settings.weeklyUsageThresholdPercent,
-      reviewBacklogLimit: settings.reviewBacklogLimit,
-      issueLabelPrefix: settings.issueLabelPrefix,
-      agentModel: settings.agentModel,
-      agentEffort: settings.agentEffort,
-      planModel: settings.planModel,
-      reviewModel: settings.reviewModel,
-      textModel: settings.textModel,
-      readinessModel: settings.readinessModel,
-    },
-    // ラベルの名前の固定の末尾。設定ではないので、`settings` には入れない。画面が、接頭辞の欄に添えるために読む。
-    issueLabelSuffix: ISSUE_LABEL_SUFFIX,
-    login: {
-      loggedIn: login.loggedIn,
-      expiresAt: toIsoOrNull(login.expiresAt),
-      command: login.command,
-    },
-    usage:
-      usage === null
-        ? null
-        : {
-            status: usage.status,
-            resetsAt: toIsoOrNull(usage.resetsAt),
-            limitType: usage.limitType,
-            windows: usage.windows.map(toUsageWindowResponse),
-          },
-    usageBlockingWindow:
-      factory.usageBlockingWindow === null
-        ? null
-        : toUsageWindowResponse(factory.usageBlockingWindow),
-    running: factory.running,
-    idleReason: factory.idleReason,
-    inReviewCount: factory.inReviewCount,
-    pausedCount: factory.pausedCount,
-    awaitingInputCount: factory.awaitingInputCount,
-    gateReviewCount: factory.gateReviewCount,
-    // 答えた後で、続きの枠を待っている止まりの数。画面が、読み直しを続けるかを決める。MCP の入口には出さない。
-    inputQueuedCount: factory.inputQueuedCount,
-    configsUnread: factory.configsUnread,
-    usageLimitEndsAt:
-      factory.usageLimitEndsAtMs === null
-        ? null
-        : new Date(factory.usageLimitEndsAtMs).toISOString(),
-    fixLimit: factory.fixLimit,
-    blocked: factory.blocked,
-    attention: factory.attention,
-  };
-}
-
-// 修正の後の再レビューの状態。待っているときだけ、「PR のレビュー」が切れているかと、待っている理由を持つ。
-function toFixRereviewResponse(view: ListedRun["fixRereview"]): {
-  readonly outcome: "pending" | FixRereviewOutcome;
-  readonly reviewOff: boolean;
-  readonly waiting: FixRereviewWaitReason | null;
-} | null {
-  if (view == null) return null;
-  return view.kind === "pending"
-    ? { outcome: "pending", reviewOff: !view.reviewOn, waiting: view.waiting }
-    : { outcome: view.outcome, reviewOff: false, waiting: null };
-}
-
-// レビューの実行の、投稿の状態。読んだ場所は、読むだけの実行だけが確かめる。コードを動かせる実行は、確かめない(null)。
-function toReviewPostResponse(view: ListedRun["reviewPost"]) {
-  if (view === null) return null;
-  const { post } = view;
-  return {
-    enabled: view.enabled,
-    // 実行を始めたきっかけと、1つ前のレビューの版と、自動の再レビューをあと何回行えるか。画面と CLI が、再レビューの始まり方を伝える。
-    trigger: view.trigger,
-    followsHeadSha: view.followsHeadSha,
-    rereviewsLeft: rereviewsLeft(view.replyStreak),
-    rereviewLimit: REREVIEW_LIMIT,
-    // 投稿が書いた行のコメントの数。読み戻すまでは null。返信が再レビューを始めるのは行のコメントの下だけなので、画面と CLI が、回数を言うかを決める。
-    lineComments: view.lineComments,
-    // 人が「GitHub に投稿する」を頼んである(まだ書いていないものを含む)か、今、頼めるか。画面と CLI が、投稿の行の文とボタンを決める。MCP の入口には出さない。
-    requested: view.requested,
-    // 再レビューが片づいたと判断した前の指摘のスレッドを、解決した結果。結果ごとの数である。画面と CLI が、1行にする。MCP の入口には出さない。
-    threadResolves: view.threadResolves,
-    // 「PR のレビュー」が入っているか。切れている間は、頼んだ投稿も書かれない。画面と CLI が、投稿の行の文を決める。
-    reviewOn: view.reviewOn,
-    requestable: view.postRequest === "requestable",
-    readsCheck: view.mode === "read_only" ? readsVerdict(view.reads) : null,
-    readCount: view.reads.reads,
-    post:
-      post === null
-        ? null
-        : {
-            state: post.state,
-            reason: post.reason,
-            attempts: post.attempts,
-            // もう試されないか。画面が、「N 回試して終えました。」と伝え、やり直せるときは「やり直す」でやり直せることを添える。
-            final: isFinalReviewPost(post),
-            url: post.url,
-            draft: post.draft,
-            status: post.status,
-            // 下書きを、見張る長さを過ぎて、もう読み戻していないか。画面が、そう伝える。
-            unwatched: view.draftUnwatched,
-            updatedAt: post.updatedAt.toISOString(),
-          },
-  };
-}
-
-// 変更の要約は、種類に、人に見せる理由を添えて返す。理由は domain が種類から決める(`reviewFlagReason`)。
-function toChangeSummaryResponse(summary: ChangeSummary | null) {
-  return summary === null
-    ? null
-    : {
-        ...summary,
-        flags: summary.flags.map((flag) => ({
-          ...flag,
-          reason: reviewFlagReason(flag.kind),
-        })),
-      };
-}
-
-// 危険度は、段階と、理由の鍵に、人に見せる短い名前を添えて返す。名前は domain が鍵から決める(`riskReasonLabel`)。
-function toRiskResponse(risk: RiskAssessment | null) {
-  return risk === null
-    ? null
-    : {
-        tier: risk.tier,
-        reasons: risk.reasons.map((code) => ({
-          code,
-          reason: riskReasonLabel(code),
-        })),
-      };
-}
-
-// 拡張の記録は、JSON の文字列ではなく、読み戻した値で返す。画面が読み直さずに使えるようにするため。
-// 作業項目の ID は、パスで指したものなので返さない。
-export function toRunResponse(run: ListedRun) {
-  return {
-    id: run.id,
-    attempt: run.attempt,
-    repository: run.repository,
-    branch: run.branch,
-    startSha: run.startSha,
-    phase: run.phase,
-    // 実行が通った工程のパターン。画面が、回ごとに段階の並びを作る。記録のない古い実行は null(種別の既定)。
-    pattern: run.pattern ?? null,
-    fixCount: run.fixCount,
-    result: run.result,
-    failureKind: run.failureKind,
-    failureDetail: run.failureDetail,
-    failedCheck: run.failedCheck,
-    startedAt: run.startedAt.toISOString(),
-    finishedAt: toIsoOrNull(run.finishedAt),
-    activeMs: run.activeMs,
-    costUsd: run.costUsd,
-    sessionId: run.sessionId,
-    prNumber: run.prNumber,
-    prUrl: run.prUrl,
-    pauseReason: run.pauseReason,
-    // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
-    resumeRequested: run.resumeRequestedAt !== null,
-    pausedMs: run.pausedMs,
-    resumesAt: resumesAtOf(run),
-    extensions:
-      run.extensions === null
-        ? null
-        : extensionRecordSchema.parse(JSON.parse(run.extensions)),
-    // 実行の起動が使った claude の版。使った順で、重ねない。ファクトリーが `system/init` から読み、版の形を確かめた値で、エージェントの文ではない。画面と CLI と MCP の入口が出す。
-    claudeCodeVersions: run.claudeCodeVersions,
-    // 実行の起動で動いたモデルの完全な名前。使った順で、重ねない。ファクトリーが `system/init` と `result` から読み、名前の形を確かめた値で、エージェントの文ではない。画面と CLI と MCP の入口が出す。
-    models: run.models,
-    // 頼んだモデルと違う系統のモデルだけが動いた起動が、1つでもあるか。分からない起動は数えない。
-    modelMismatch: run.modelMismatch,
-    closeReason: run.closeReason,
-    // 画面が、閉じた理由を選ぶ並びを置く回を決める。
-    prClosed: run.prClosed,
-    // コミットを足さずに成功で終えた実行の終わり方。画面が、修正の実行の印を終わり方で決める。
-    noCommitEnding: run.noCommitEnding,
-    // 修正の実行は、PR を作った実行を指す。PR を作る実行は null。
-    originRunId: run.originRunId,
-    // 調査報告(概要、結論、確かめていないこと、次の一手、調査内容)。エージェントが書いた文なので、画面と CLI は、安全に出す。調査の流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
-    report: run.report,
-    // 報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
-    reportUnreadable: run.reportUnreadable,
-    // レビュー報告(概要、指摘、確かめていないこと、方式と先頭のコミット、再レビューの前の指摘ごとの結果)。エージェントが書いた文なので、画面と CLI は、平文で出す。レビューの流れの、成功した実行だけが持つ。一覧の行と MCP の入口には、出さない。
-    reviewReport: run.reviewReport,
-    // レビュー報告が保存されているのに、読み戻せなかったか。画面が、「まだありません」とは別の文を出す。
-    reviewReportUnreadable: run.reviewReportUnreadable,
-    // レビューの実行の、GitHub への投稿の状態と、読んだ場所の確かめ。画面と CLI が、結果の下に出す。レビューの実行でなければ null。
-    reviewPost: toReviewPostResponse(run.reviewPost),
-    // 投稿の状態を表す語だけ。MCP の入口には、この語だけを出す。投稿の記録がなければ null。
-    reviewPostState: run.reviewPost?.post?.state ?? null,
-    // push した変更の大きさと、人の確認が要る変更の種類(`reason` は、種類の日本語の理由)。画面の変更はまだなく、`afkctl show` と MCP の入口が読む。残していない実行は null。
-    changeSummary: toChangeSummaryResponse(run.changeSummary),
-    // push した変更の危険度(`tier`)と、その理由(`code` は鍵、`reason` は日本語の文)。ファクトリーが固定の決まりで決めた値で、エージェントが書いた文ではない。画面の右の欄の「危険度」と、`afkctl show` が読む。決めていない実行は null。
-    risk: toRiskResponse(run.risk),
-    // レビューの実行の、指摘を元の項目の修正に渡す判断(`handed_off`か、渡さなかった理由)と、報告の指摘の件数。画面と CLI が、結果の下に1行で出す。判断していない実行は null。MCP の入口には出さない。
-    handoff:
-      run.handoff === null
-        ? null
-        : {
-            outcome: run.handoff.outcome,
-            findingCount: run.handoff.findingCount,
-          },
-    // 渡した指摘それぞれの、直し方の状態(`fixing`、`fixed`、`declined`、`failed`)。`reason` は、見送った指摘に、修正の実行が書いた理由。エージェントが書いた文なので、画面と CLI は、安全に出す。渡していない実行と、状態を言えない指摘は含めない。画面と CLI が、結果の指摘の横に出す。MCP の入口には出さない。
-    findingFixes: run.findingFixes ?? [],
-    // 渡した指摘を直す修正の実行が push した後の、再レビューの状態。`outcome` は、待っているとき(`pending`)、始めたとき(`started`)、始めなかった理由。画面と CLI が、指摘を渡した1行の次に出す。`reviewOff` は、待っている間に「PR のレビュー」が切れているか。渡していない実行と、修正の実行がまだ push していない実行は null。MCP の入口には出さない。
-    fixRereview: toFixRereviewResponse(run.fixRereview),
-    // PR 前のレビューの記録。記録した順で、新しいものが最後。`forcedReason` は、設定が切れていたのに対象にした理由(`risk` か `requirements`)。設定が理由なら null。`report` は、レビューした記録だけが持つ、エージェントが書いた報告(`reviewReport` と同じ形)。画面と CLI は、安全に出す。MCP の入口には、件数だけを出す。
-    prePrReviews: run.prePrReviews.map((review) => ({
-      headSha: review.headSha,
-      outcome: review.outcome,
-      reason: review.reason,
-      report: review.report,
-      costUsd: review.costUsd,
-      activeMs: review.activeMs,
-      forcedReason: review.forcedReason,
-      createdAt: review.createdAt.toISOString(),
-    })),
-    // 要件の段階の要件。`summary` と `acceptanceCriteria` と `outOfScope` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。要件の段階を通らない実行と、要件を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
-    requirements:
-      run.requirements === null
-        ? null
-        : {
-            summary: run.requirements.summary,
-            acceptanceCriteria: run.requirements.acceptanceCriteria,
-            outOfScope: run.requirements.outOfScope,
-            openQuestions: run.requirements.openQuestions,
-            digest: run.requirements.digest,
-            costUsd: run.requirements.costUsd,
-            activeMs: run.requirements.activeMs,
-            createdAt: run.requirements.createdAt.toISOString(),
-            // 人が「この要件で進める」を押した時刻。今の要件の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
-            approvedAt:
-              documentApproved(run.requirements) &&
-              run.requirements.approvedAt !== null
-                ? run.requirements.approvedAt.toISOString()
-                : null,
-            // 要件の確認で、人がもう1回、要件のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
-            redoable: run.requirementsRedoable,
-          },
-    // 要件のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
-    requirementsRedo: run.requirementsRedo,
-    // 人が要件のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
-    requirementsRedone: run.requirementsRedone,
-    // 設計の確認で、人が要件のやり直しを頼めるときの、承認した要件の指紋。頼めなければ null。画面が、設計の確認に、要件からやり直す操作を出すかを決め、頼むときに送る。MCP の入口には出さない。
-    requirementsRedoDigestAtDesign: run.requirementsRedoDigestAtDesign,
-    // 設計の段階の設計。`summary` と `approach` と `files` と `openQuestions` は、エージェントが書いた文。`digest` は、内容の指紋で、人の承認を内容に結ぶ値。設計の段階を通らない実行と、設計を記録していない実行は null。画面と CLI は、安全に出す。MCP の入口には、あることと費用と時間だけを出す。
-    design:
-      run.design === null
-        ? null
-        : {
-            summary: run.design.summary,
-            approach: run.design.approach,
-            files: run.design.files,
-            openQuestions: run.design.openQuestions,
-            digest: run.design.digest,
-            costUsd: run.design.costUsd,
-            activeMs: run.design.activeMs,
-            createdAt: run.design.createdAt.toISOString(),
-            // 人が「この設計で進める」を押した時刻。今の設計の指紋で承認したときだけ。承認していないか、別の指紋の承認は null。
-            approvedAt:
-              documentApproved(run.design) && run.design.approvedAt !== null
-                ? run.design.approvedAt.toISOString()
-                : null,
-            // 設計の確認で、人がもう1回、設計のやり直しを頼めるか。上限に達していると false。画面が、操作を出すかを決める。
-            redoable: run.designRedoable,
-          },
-    // 設計のやり直しで足された実行の、人の注文。人が書いた文。画面と CLI が、回に出す。やり直しで足された実行でなければ null。MCP の入口には出さない。
-    designRedo: run.designRedo,
-    // 人が設計のやり直しを頼んで、終えた実行か。画面と CLI が、回の結果の呼び名に使う。
-    designRedone: run.designRedone,
-    // この実行が止まった入力待ちの止まりと、その行き先。画面と CLI が、止まった回の印に使う。止まらなかった実行は null。MCP の入口には出さない。
-    inputRequest: run.inputRequest,
-    // この実行が続きとして始まった止まりと、人が渡した補足。画面と CLI が、続きの回に補足を出す。続きの実行でなければ null。MCP の入口には出さない。
-    continuesInputRequest: run.continuesInputRequest,
-    // 修正の実行を始めた依頼。画面が、実行ごとに何を頼んだかを出す。
-    changeRequest:
-      run.changeRequest === null
-        ? null
-        : {
-            entries: run.changeRequest.entries.map((entry) =>
-              toEntryResponse(
-                entry,
-                run.changeRequest?.posts.get(entry.id),
-                run.changeRequest?.resolves.get(entry.id),
-              ),
-            ),
-            requestedAt: run.changeRequest.requestedAt.toISOString(),
-            // 失敗か中止で終わったときの、PR への知らせの投稿の状態。
-            notice: toPostResponse(run.changeRequest.notice ?? undefined),
-          },
-  };
-}
-
-export function toProductSummaryResponse(product: ProductListItem) {
-  return {
-    id: product.id,
-    name: product.name,
-    repositories: product.repositories,
-  };
-}
-
-function toCandidateListResponse(list: CachedCandidates) {
-  return {
-    items: list.candidates.map((candidate) => ({
-      githubId: candidate.githubId,
-      fullName: candidate.fullName,
-      isPrivate: candidate.isPrivate,
-    })),
-    fetchedAt: list.fetchedAt.toISOString(),
-  };
-}
-
-/**
- * 登録の前の確かめの答えを、API と MCP の入口が返す形にする。
- *
- * `ready` は、足りないものがなく、エージェントが判断を返したか(`isReady`)。呼ぶ側が、決まりを写さずに読めるようにする。
- *
- * @param readiness ユースケースの答え。
- */
-export function toReadinessResponse(readiness: WorkItemReadiness) {
-  return {
-    items: readiness.items,
-    agent: readiness.agent,
-    ready: isReady(readiness),
-  };
-}
-
-function toProductResponse(product: ProductDetail) {
-  return {
-    id: product.id,
-    name: product.name,
-    createdAt: product.createdAt.toISOString(),
-    updatedAt: product.updatedAt.toISOString(),
-    repositories: product.repositories.map((repository) => ({
-      id: repository.id,
-      fullName: repository.fullName,
-      githubId: repository.githubId,
-      configMissing: repository.configMissing,
-      setupInProgress: repository.setupInProgress,
-      blocker:
-        repository.blocker?.kind === "access"
-          ? {
-              ...repository.blocker,
-              checkedAt: repository.blocker.checkedAt.toISOString(),
-            }
-          : repository.blocker,
-    })),
-    extension:
-      product.extension === null
-        ? null
-        : {
-            fullName: product.extension.fullName,
-            githubId: product.extension.githubId,
-            blocker: product.extension.blocker,
-          },
-    issueLabel: {
-      prefix: product.issueLabel.prefix,
-      name: product.issueLabel.name,
-      factoryPrefix: product.issueLabel.factoryPrefix,
-      // 固定の末尾。画面が、接頭辞の欄に添えるために読む。
-      suffix: ISSUE_LABEL_SUFFIX,
-      shared: product.issueLabel.shared.map((other) => ({
-        id: other.id,
-        name: other.name,
-        repositories: other.repositories,
-      })),
-    },
-    workItemCount: product.workItemCount,
-  };
 }
 
 /** `createApi` に渡す選択。 */

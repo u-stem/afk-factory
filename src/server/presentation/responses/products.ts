@@ -1,0 +1,67 @@
+import type { ProductDetail } from "@/server/application/get-product";
+import type { ProductListItem } from "@/server/application/ports/product-repository";
+import type { CachedCandidates } from "@/server/application/ports/repository-candidate-cache";
+import { ISSUE_LABEL_SUFFIX } from "@/server/domain/issue-label";
+
+export function toProductSummaryResponse(product: ProductListItem) {
+  return {
+    id: product.id,
+    name: product.name,
+    repositories: product.repositories,
+  };
+}
+
+export function toCandidateListResponse(list: CachedCandidates) {
+  return {
+    items: list.candidates.map((candidate) => ({
+      githubId: candidate.githubId,
+      fullName: candidate.fullName,
+      isPrivate: candidate.isPrivate,
+    })),
+    fetchedAt: list.fetchedAt.toISOString(),
+  };
+}
+
+export function toProductResponse(product: ProductDetail) {
+  return {
+    id: product.id,
+    name: product.name,
+    createdAt: product.createdAt.toISOString(),
+    updatedAt: product.updatedAt.toISOString(),
+    repositories: product.repositories.map((repository) => ({
+      id: repository.id,
+      fullName: repository.fullName,
+      githubId: repository.githubId,
+      configMissing: repository.configMissing,
+      setupInProgress: repository.setupInProgress,
+      blocker:
+        repository.blocker?.kind === "access"
+          ? {
+              ...repository.blocker,
+              checkedAt: repository.blocker.checkedAt.toISOString(),
+            }
+          : repository.blocker,
+    })),
+    extension:
+      product.extension === null
+        ? null
+        : {
+            fullName: product.extension.fullName,
+            githubId: product.extension.githubId,
+            blocker: product.extension.blocker,
+          },
+    issueLabel: {
+      prefix: product.issueLabel.prefix,
+      name: product.issueLabel.name,
+      factoryPrefix: product.issueLabel.factoryPrefix,
+      // 固定の末尾。画面が、接頭辞の欄に添えるために読む。
+      suffix: ISSUE_LABEL_SUFFIX,
+      shared: product.issueLabel.shared.map((other) => ({
+        id: other.id,
+        name: other.name,
+        repositories: other.repositories,
+      })),
+    },
+    workItemCount: product.workItemCount,
+  };
+}

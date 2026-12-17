@@ -30,17 +30,7 @@ import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
-import {
-  type ApiUseCases,
-  resumesAtOf,
-  seriesFailureErrors,
-  toDetailResponse,
-  toInvalidTypes,
-  toIsoOrNull,
-  toProductSummaryResponse,
-  toReadinessResponse,
-  toSummaryResponse,
-} from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import { jstPeriod } from "@/server/presentation/jst-date";
@@ -62,6 +52,17 @@ import {
 import { serveStatelessMcp } from "@/server/presentation/mcp-transport";
 import { toRepeatedFailuresResult } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
+import {
+  seriesFailureErrors,
+  toInvalidTypes,
+} from "@/server/presentation/responses/errors";
+import { toProductSummaryResponse } from "@/server/presentation/responses/products";
+import { resumesAtOf, toIsoOrNull } from "@/server/presentation/responses/time";
+import {
+  toDetailResponse,
+  toReadinessResponse,
+  toSummaryResponse,
+} from "@/server/presentation/responses/work-items";
 import {
   claudeCodeVersionQuery,
   jstDay,

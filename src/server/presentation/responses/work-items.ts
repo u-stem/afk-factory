@@ -1,0 +1,220 @@
+import type { WorkItemDetail } from "@/server/application/get-work-item";
+import type { ListedWorkItem } from "@/server/application/list-work-items";
+import type { WorkItemLink } from "@/server/domain/work-item";
+import {
+  isReady,
+  type WorkItemReadiness,
+} from "@/server/domain/work-item-readiness";
+import { toEntryResponse } from "@/server/presentation/responses/change-requests";
+import { resumesAtOf, toIsoOrNull } from "@/server/presentation/responses/time";
+
+// プロダクトは、効いている値を `productId` の名前で返す。生の値は返さない。消したプロダクトを未定として見せるため。
+// 名前は返さない。画面が、ルートの loader が読むプロダクトの一覧から ID で引く。
+// 選んだリポジトリの生の値は返さない。実際に使うリポジトリを `repository` の名前で返す(決まらなければ null。終わった項目は、決める読みをしないので、欄ごと返さない)。
+// 着手できない理由の行き先(設定の画面のリポジトリの行)を決めるのに使う。
+// 実行は、一覧の行に出す要約だけを返す。全体は `/api/work-items/:id/runs` が返す。
+export function toSummaryResponse(item: ListedWorkItem) {
+  return {
+    id: item.id,
+    number: item.number,
+    kind: item.kind,
+    title: item.title,
+    source: item.source,
+    status: item.status,
+    productId: item.effectiveProductId,
+    createdAt: item.createdAt.toISOString(),
+    finishedAt: toIsoOrNull(item.finishedAt),
+    run:
+      item.run === null
+        ? null
+        : {
+            phase: item.run.phase,
+            fixCount: item.run.fixCount,
+            result: item.run.result,
+            failureKind: item.run.failureKind,
+            startedAt: item.run.startedAt.toISOString(),
+            prNumber: item.run.prNumber,
+            prUrl: item.run.prUrl,
+            pauseReason: item.run.pauseReason,
+            // 「再開」を押した時刻は、画面では押したかどうかだけを使う。
+            resumeRequested: item.run.resumeRequestedAt !== null,
+            // 一時停止した行に、止まるまでに動いていた時間を出すため。
+            activeMs: item.run.activeMs,
+            pausedMs: item.run.pausedMs,
+            resumesAt: resumesAtOf(item.run),
+            // 修正の実行は、PR を作った実行を指す。行が、修正の実行の進み具合と失敗を、ふつうの実行と分けて出すため。
+            originRunId: item.run.originRunId,
+          },
+    repository: item.effectiveRepository,
+    startBlocker: item.startBlocker,
+    // 実行を始めていない修正依頼があるか。内容は、一覧には載せない。
+    changeRequestQueued: item.changeRequestQueued,
+    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。MCP の入口には出さない。
+    pullRequestConflicting: item.pullRequestConflicting,
+    // 元の Issue に、確認済みにしていない変化があるか。変化の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `issue_changed` で知らせる)。
+    issueChanged: item.issueChanged,
+    // マージした PR の、マージの後の問題を、確認済みにしていないか。問題の中身は、一覧には載せない。一覧の行が、項目を開かなくても気づける印を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    postMergeProblem: item.postMergeProblem,
+    // 入力待ちの項目の、開いた止まりが、人の答えを待っているか、続きの枠を待っているか。一覧の行の2行目が使う。MCP の入口には出さない。
+    inputState: item.inputState,
+    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているか。待っている間は、人の出番ではない。一覧が、項目を置くタブと区切りと、2行目の文を決める。MCP の入口には出さない。
+    findingFixWait: item.findingFixWait,
+  };
+}
+
+// 原因の項目と不具合の項目が、互いを指すリンク。
+function toLinkResponse(link: WorkItemLink) {
+  return {
+    id: link.id,
+    number: link.number,
+    title: link.title,
+    status: link.status,
+  };
+}
+
+// ミリ秒の時刻は ISO の文字列にする。分からない時刻は null のまま返す。
+function isoOfMsOrNull(ms: number | null): string | null {
+  return ms === null ? null : new Date(ms).toISOString();
+}
+
+// リポジトリは、実際に使う値を `repository` の名前で返す。選んだ生の値は返さない。
+// 外したリポジトリを選んだままの項目を、決まらない値(null)として見せるため。
+export function toDetailResponse(item: WorkItemDetail) {
+  return {
+    id: item.id,
+    number: item.number,
+    kind: item.kind,
+    title: item.title,
+    description: item.description,
+    source: item.source,
+    status: item.status,
+    productId: item.effectiveProductId,
+    repository: item.effectiveRepository,
+    startBlocker: item.startBlocker,
+    configIssues: item.configIssues,
+    extensionIssues: item.extensionIssues,
+    canceledMidRun: item.canceledMidRun,
+    // 人が選んだパターン。選んでいなければ null(種別の既定のパターンを使う)。画面と CLI が、既定と違うときだけ出す。
+    pattern: item.pattern ?? null,
+    // 開いた入力待ちの止まり。画面と CLI が、「続ける」に添える止まりの ID と、答えたかと、止まりの中身を読む。MCP の入口には出さない(「続ける」を渡していないため)。
+    // エージェントの最後の文(`agentMessage`)は、エージェントが書いた文なので、画面と CLI は平文で出す。事実のパスと検証の名前は、リポジトリが書いた文である。
+    inputRequest:
+      item.inputRequest === null
+        ? null
+        : {
+            id: item.inputRequest.id,
+            state: item.inputRequest.state,
+            failureKind: item.inputRequest.failureKind,
+            facts: item.inputRequest.facts,
+            factsUnreadable: item.inputRequest.factsUnreadable,
+            agentMessage: item.inputRequest.agentMessage,
+            agentMessageTruncated: item.inputRequest.agentMessageTruncated,
+            askedAt: item.inputRequest.askedAt.toISOString(),
+            note: item.inputRequest.note,
+            answeredAt: toIsoOrNull(item.inputRequest.answeredAt),
+            // 画面が「変更不要で完了にする」を出すか。止まったときの写しから決めた安い判定で、完了にしてよいかは、操作を受けたサーバーが決める。
+            completable: item.inputRequest.completable,
+          },
+    // GitHub のコメントの受け取りの状態。画面が、止めている理由を出す。MCP の入口には出さない。
+    commentIntake: item.commentIntake,
+    // 受け取りが、回数の上限で待っているときの、再開の時刻。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+    commentIntakeResumesAt: isoOfMsOrNull(item.commentIntakeResumesAtMs),
+    // 確認待ちの調査を完了にできるときの、人が見る結果の実行の ID。できなければ null。画面が、「完了にする」を出すかと、送る実行の ID に使う。MCP の入口には出さない。
+    confirmRunId: item.confirmRunId,
+    // 確認待ちの項目の PR が、既定のブランチと衝突しているか。画面と CLI が、直し方を出す。MCP の入口には出さない。
+    pullRequestConflicting: item.pullRequestConflicting,
+    // 作業項目の元になった GitHub の Issue。Issue から足した項目だけが持つ。画面と CLI が、Issue へのリンクを出す。MCP の入口には出さない。
+    issue:
+      item.issue === null
+        ? null
+        : {
+            repository: item.issue.repository,
+            number: item.issue.number,
+            url: item.issue.url,
+            // 足した後に見つけた、本文の編集とコメントの追加で、確認済みにしていないもの。時刻と数だけで、文も書いた人も持たない。画面と CLI が、知らせを出す。MCP の入口には出さない。
+            changes:
+              item.issue.changes === null
+                ? null
+                : {
+                    bodyEditedAt: toIsoOrNull(item.issue.changes.bodyEditedAt),
+                    newComments: item.issue.changes.newComments,
+                    latestAt: item.issue.changes.latestAt.toISOString(),
+                  },
+          },
+    // 作業項目の元になった GitHub の PR。PR から足したレビューの項目だけが持つ。画面と CLI が、PR へのリンクを出す。MCP の入口には出さない。
+    pullRequest:
+      item.pullRequest === null
+        ? null
+        : {
+            repository: item.pullRequest.repository,
+            number: item.pullRequest.number,
+            url: item.pullRequest.url,
+          },
+    // 中止の項目の、ファクトリーが決めた理由(`issue_closed`と`pr_closed`)。ほかは null。画面と CLI が、中止の理由を出す。MCP の入口には出さない。
+    cancelReason: item.cancelReason,
+    // 待機中のレビューの項目が、再レビューを待っているときの、きっかけ(`reply`、`relabel`)。ほかは null。画面と CLI が、再レビューを待っていることを出す。MCP の入口には出さない。
+    rereviewPending: item.rereviewPending,
+    // 確認待ちのレビューの項目に、実行の間に受けたラベルの付け直しが残り、投稿が片づくのを待っているか。画面と CLI が、そのことを出す。MCP の入口には出さない。
+    relabelKept: item.relabelKept,
+    // 確認待ちのレビューの項目が、指摘の修正かその後の再レビューを待っているときの、待っているもの(`fix_queued`、`fix_running`、`rereview_pending`)。ほかは null。画面と CLI が、待っていることを出す。MCP の入口には出さない。
+    findingFixWait: item.findingFixWait,
+    // 完了の項目の、人の選びかファクトリーが決めた理由(`no_change_needed`、レビューの項目の `pr_merged` と `pr_closed` と `review_clean`、監査の `audit_clean` と `audit_recorded`)。ほかは null。画面と CLI が、完了の理由を出す。MCP の入口には出さない。
+    doneReason: item.doneReason,
+    // 変更不要で完了にした項目の、元の Issue の扱い(`keep_open`、`pending`、`closed`、`failed`)。元が Issue でない項目と、ほかの完了は null。画面と CLI が、完了の理由の2文目を出す。MCP の入口には出さない。
+    issueClose: item.issueClose,
+    // ファクトリーが作った PR の項目が持つ、その PR のレビューの項目へのリンク。ほかは null。画面と CLI が、レビューへのリンクと状態を出す。MCP の入口には出さない(レビューの結果を返さないため)。
+    review:
+      item.review === null
+        ? null
+        : {
+            id: item.review.id,
+            number: item.review.number,
+            status: item.review.status,
+            findingCount: item.review.findingCount,
+            rereviewPending: item.review.rereviewPending,
+            findingFixWait: item.review.findingFixWait,
+          },
+    // レビューの項目が持つ、レビューする PR を作った項目へのリンク。ファクトリーが作った PR でなければ null。画面と CLI が、元の項目へのリンクを出す。MCP の入口には出さない。
+    originItem:
+      item.originItem === null
+        ? null
+        : { id: item.originItem.id, number: item.originItem.number },
+    // 不具合の項目が結んだ、原因の項目へのリンク。結んでいなければ null。画面と CLI が、「原因の項目」の行を出す。MCP の入口には、タイトルを除いて出す。
+    cause: item.cause === null ? null : toLinkResponse(item.cause),
+    // この項目を原因として結んだ不具合の項目へのリンク。古い順。画面と CLI が、「見つかった不具合」の行を出す。MCP の入口には、タイトルを除いて出す。
+    defects: item.defects.map(toLinkResponse),
+    // マージした PR の、マージのコミットの CI の様子(`waiting`、`pending`、`passed`、`failed`、`none`)。見せるものがなければ null。画面と CLI が、「マージ後」の行を出す。MCP の入口には出さない(人の出番の `post_merge_problem` で知らせる)。
+    postMerge: item.postMerge,
+    // 並んでいる修正依頼。画面が、依頼を出した後の帯の状態を決める。
+    changeRequest:
+      item.changeRequest === null
+        ? null
+        : {
+            entries: item.changeRequest.entries.map((entry) =>
+              toEntryResponse(entry, undefined, undefined),
+            ),
+            requestedAt: item.changeRequest.requestedAt.toISOString(),
+            // 今の状態で始まるか。画面と CLI が、衝突の知らせを、頼む操作と一緒に出すかを決める。MCP の入口には出さない。
+            willStart: item.changeRequest.willStart,
+            // レビューの指摘だけの依頼を始めない理由。画面と CLI が、知らせの帯に出す。MCP の入口には出さない。
+            findingHold: item.changeRequest.findingHold,
+          },
+    createdAt: item.createdAt.toISOString(),
+    updatedAt: item.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * 登録の前の確かめの答えを、API と MCP の入口が返す形にする。
+ *
+ * `ready` は、足りないものがなく、エージェントが判断を返したか(`isReady`)。呼ぶ側が、決まりを写さずに読めるようにする。
+ *
+ * @param readiness ユースケースの答え。
+ */
+export function toReadinessResponse(readiness: WorkItemReadiness) {
+  return {
+    items: readiness.items,
+    agent: readiness.agent,
+    ready: isReady(readiness),
+  };
+}
