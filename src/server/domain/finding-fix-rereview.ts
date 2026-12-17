@@ -3,8 +3,8 @@ import {
   findingSwitchReason,
 } from "@/server/domain/finding-fix-eligibility";
 import { isOneOf } from "@/server/domain/is-one-of";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
-import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
 import {
   ENDED_ORIGIN_STATUSES,
   type WorkItemStatus,
@@ -18,7 +18,7 @@ import {
  * - `review_closed`: レビューの項目が、完了か中止になった
  * - `review_superseded`: 指摘を書いたレビューが、レビューの項目のいちばん新しい実行でなくなったか、PR の今のレビューの項目でなくなった
  * - `origin_ended`: 元の項目が、完了、中止、失敗になったか、消えた
- * - `window_expired`: 修正の実行が終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎた
+ * - `window_expired`: 修正の実行が終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎた
  * - `pull_request_unreadable`: GitHub が PR を返さない(見つからない、権限がない)
  * - `pull_request_closed`: PR が、閉じられたか、マージされた
  * - `label_missing`: レビューを頼んだラベルが、PR から外された
@@ -110,7 +110,7 @@ export type FixRereviewVerdict =
  * 2. レビューの項目が、完了も中止もしていない
  * 3. 指摘を書いたレビューが、今のレビューの実行である
  * 4. 元の項目が、完了、中止、失敗の終わりでなく、消えてもいない
- * 5. 修正の実行が終わってから、投稿と同じ期間(`REVIEW_POST_WINDOW_MS`)を過ぎていない
+ * 5. 修正の実行が終わってから、投稿と同じ期間(`POST_WINDOW_MS`)を過ぎていない
  * 6. 元の項目が、確認待ちである。実行中、待機中、保留、一時停止、入力待ちの間は、待つ(次の修正が PR の先頭を動かすため)
  * 7. レビューの項目が、確認待ちである。ほかの状態の間は、待つ
  * 「PR のレビュー」が切れている間は、この判断を流さない(呼ぶ側が止める)。
@@ -136,7 +136,7 @@ export function judgeFixRereviewFromRecords(
   ) {
     return { kind: "refuse", reason: "origin_ended" };
   }
-  if (facts.ageMs > REVIEW_POST_WINDOW_MS) {
+  if (facts.ageMs > POST_WINDOW_MS) {
     return { kind: "refuse", reason: "window_expired" };
   }
   // 元の項目が次の修正を動かしている間に始めると、PR の先頭が動いて、読むだけの方式になる。確認待ちに戻るまで待つ。

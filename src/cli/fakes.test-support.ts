@@ -289,6 +289,34 @@ export function inputRequest(
   };
 }
 
+/** 実行が書いた要件の見本。 */
+export const REQUIREMENTS_SAMPLE: NonNullable<Run["requirements"]> = {
+  summary: "Readers can search the posts by title",
+  acceptanceCriteria: ["Typing in the box narrows the list"],
+  outOfScope: [],
+  openQuestions: [],
+  digest: "f".repeat(64),
+  costUsd: 0.5,
+  activeMs: 4000,
+  createdAt: "2026-12-04T00:20:00.000Z",
+  approvedAt: null,
+  redoable: false,
+};
+
+/** 実行が書いた設計の見本。 */
+export const DESIGN_SAMPLE: NonNullable<Run["design"]> = {
+  summary: "Add a search box",
+  approach: "Filter the posts by title.",
+  files: ["src/list.ts"],
+  openQuestions: [],
+  digest: "d".repeat(64),
+  costUsd: 0.5,
+  activeMs: 4000,
+  createdAt: "2026-12-04T00:20:00.000Z",
+  approvedAt: null,
+  redoable: false,
+};
+
 /** 実行1回の見本。 */
 export function run(overrides: Partial<Run> = {}): Run {
   return {

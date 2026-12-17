@@ -16,16 +16,6 @@ export const SECTION_LABELS = {
 } as const satisfies Record<SectionId, string>;
 
 /**
- * 実行が何回目かを書く(`1 回目`)。
- *
- * @param attempt 同じ作業項目の何回目の実行か。1 から数える。
- * @returns 書いた文字列。
- */
-export function attemptText(attempt: number): string {
-  return `${attempt} 回目`;
-}
-
-/**
  * 一時停止した回の中に置く、この回がどうすれば続きから進むかの文。
  *
  * 人の判断を待つ回(`ci_files_changed`、`requirements_review`、`design_review`)は「再開」を出さないので、代わりに進むきっかけを書く。

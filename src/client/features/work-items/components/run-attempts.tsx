@@ -45,10 +45,7 @@ import {
   STOP_MESSAGE_LINK_TEXT,
   stopMessageLinkOf,
 } from "@/client/features/work-items/lib/run-attempts";
-import {
-  attemptText,
-  pausedRunHint,
-} from "@/client/features/work-items/lib/run-labels";
+import { pausedRunHint } from "@/client/features/work-items/lib/run-labels";
 import {
   runStagesOfRun,
   stageProgress,
@@ -82,6 +79,7 @@ import {
 } from "@/shared/request-entry-text";
 import { reviewHandoffLine } from "@/shared/review-handoff-text";
 import {
+  attemptText,
   isRevisionRun,
   REPLY_KIND_LABELS,
   REVISION_MARK,

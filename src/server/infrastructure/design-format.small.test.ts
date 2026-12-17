@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { DESIGN_FIELD_LIMITS } from "@/server/domain/design";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import {
   DESIGN_FORMAT,
   parseStoredDesign,
@@ -22,6 +23,25 @@ describe("DESIGN_FORMAT.jsonSchema", () => {
       "files",
       "openQuestions",
     ]);
+  });
+
+  test("does not put a limit of the length or of the count in the schema", () => {
+    expect(DESIGN_FORMAT.jsonSchema).not.toMatch(
+      /maxLength|minLength|maxItems|minItems/,
+    );
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(satisfiesJsonSchema(DESIGN_FORMAT.jsonSchema, VALID)).toBe(true);
+  });
+
+  test("asks for more than the reader needs", () => {
+    expect(
+      satisfiesJsonSchema(DESIGN_FORMAT.jsonSchema, {
+        summary: "S",
+        approach: "A",
+      }),
+    ).toBe(false);
   });
 });
 

@@ -25,10 +25,7 @@ import {
 } from "@/server/domain/issue-intake";
 import { isPullRequestDeclineReason } from "@/server/domain/pull-request-intake";
 import type { ReviewTrigger } from "@/server/domain/pull-request-review";
-import {
-  MAX_REVIEW_POST_ATTEMPTS,
-  type ReviewPostState,
-} from "@/server/domain/review-post";
+import { isReviewPostSettled } from "@/server/domain/review-post";
 import type { WorkItemStatus } from "@/server/domain/work-item";
 import type { StatusChangeReason } from "@/server/domain/work-item-status";
 import { dropUntiedReviewReplies } from "@/server/infrastructure/db/drop-untied-review-replies";
@@ -70,15 +67,6 @@ const RENEWABLE_STATUSES: readonly WorkItemStatus[] = [
   "on_hold",
   "failed",
   "canceled",
-];
-
-// 投稿が片付いている状態。値は domain が決める(`ReviewPostState`)。
-const SETTLED_POST_STATES: readonly ReviewPostState[] = [
-  "posted",
-  "posted_draft",
-  "held",
-  "skipped",
-  "discarded",
 ];
 
 // 1回の問い合わせに渡す ID の数。SQLite の変数の上限に、余裕を持って収める。
@@ -157,14 +145,11 @@ function isPostSettled(
     return true;
   }
   if (latest.state === null || latest.attempts === null) return false;
-  if (SETTLED_POST_STATES.some((state) => state === latest.state)) return true;
-  // もう試さない投稿(`isFinalReviewPost`)。
-  if (latest.state === "unknown") return latest.reason === "unknown_expired";
-  return (
-    latest.state === "failed" &&
-    latest.reason !== "rate_limited" &&
-    latest.attempts >= MAX_REVIEW_POST_ATTEMPTS
-  );
+  return isReviewPostSettled({
+    state: latest.state,
+    reason: latest.reason,
+    attempts: latest.attempts,
+  });
 }
 
 /**
