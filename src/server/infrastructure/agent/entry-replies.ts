@@ -6,15 +6,28 @@ import {
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
+import { toAgentJsonSchema } from "@/server/infrastructure/agent-json-schema";
 
-// エージェントの出力なので、形は JSON Schema に頼らず、ここで確かめる。
+// 依頼の中身1件への答えの、頼む形。長さの上限は、頼む形に書く。
+const replyAsked = z.object({
+  entry: z.int().min(1),
+  kind: z.enum(CHANGE_REQUEST_REPLY_KINDS),
+  body: z.string().max(REPLY_BODY_MAX_LENGTH),
+});
+
+// 答えの、頼む形。`--json-schema` は、この形から作る。
+const repliesAsked = z.object({ replies: z.array(replyAsked) });
+
+// 更新した PR の本文の、頼む形。
+const prBodyAsked = z.object({ prBody: z.string() });
+
+// エージェントの出力を読む形。形は JSON Schema に頼らず、ここで確かめる。
 // 長さの上限を超えた答えは、決まった形でないものとして扱う。
-const repliesSchema = z.object({
+// 本文は、前後の空白を除き、空でなければならない。頼む形より意図して厳しい。上限は、除いた後の長さで照らす。
+const repliesSchema = repliesAsked.extend({
   replies: z.array(
-    z.object({
-      entry: z.int().min(1),
-      kind: z.enum(CHANGE_REQUEST_REPLY_KINDS),
-      body: z.string().trim().min(1).max(REPLY_BODY_MAX_LENGTH),
+    replyAsked.extend({
+      body: z.string().trim().min(1).pipe(replyAsked.shape.body),
     }),
   ),
 });
@@ -22,7 +35,8 @@ const repliesSchema = z.object({
 // 更新した本文は、答えとは別に読む。形に沿わない本文で、答えまで捨てないため。
 // 長さの上限は、ここでは掛けない。上限を超えた本文を理由つきで見送るのは、公開の側(`publishRevision`)である。
 // 前の空白は、本文の字下げかもしれないので残す。末尾の空白だけを除き、空白だけの本文は、本文なしとして扱う。
-const prBodySchema = z.object({
+// 空白だけの本文を断るのは、頼む形より意図して厳しい。
+const prBodySchema = prBodyAsked.extend({
   prBody: z
     .string()
     .transform((text) => text.trimEnd())
@@ -35,30 +49,10 @@ const prBodySchema = z.object({
  * 答えと並べて、省いてよい `prBody`(更新した PR の本文)も受ける。
  */
 export const ENTRY_REPLIES_FORMAT: EntryRepliesFormat = {
-  jsonSchema: JSON.stringify({
-    type: "object",
-    properties: {
-      replies: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            entry: { type: "integer", minimum: 1 },
-            kind: { type: "string", enum: [...CHANGE_REQUEST_REPLY_KINDS] },
-            body: { type: "string", maxLength: REPLY_BODY_MAX_LENGTH },
-          },
-          required: ["entry", "kind", "body"],
-        },
-      },
-      prBody: { type: "string" },
-    },
-    required: ["replies"],
-  }),
-  prBodyJsonSchema: JSON.stringify({
-    type: "object",
-    properties: { prBody: { type: "string" } },
-    required: ["prBody"],
-  }),
+  jsonSchema: toAgentJsonSchema(
+    repliesAsked.extend({ prBody: prBodyAsked.shape.prBody.optional() }),
+  ),
+  prBodyJsonSchema: toAgentJsonSchema(prBodyAsked),
   parsePrBody(value) {
     const parsed = prBodySchema.safeParse(value);
     return parsed.success ? parsed.data.prBody : undefined;
