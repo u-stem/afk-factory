@@ -193,7 +193,7 @@ export type RunWorkItemDeps = {
   readonly logError: (message: string, error: unknown) => void;
   /** 失敗ではない出来事を、ログに残す。`message` は、どの実行の何かを書いた英語の文。 */
   readonly log: (message: string) => void;
-  /** 監査の報告の指摘が選んだ、改善の案の番号が、実在するかを確かめる。 */
+  /** 監査の報告の指摘が選んだ、改善案の番号が、実在するかを確かめる。 */
   readonly auditProposals: Pick<AuditProposalStore, "numbers">;
   /** プロダクトの拡張リポジトリを、決めたコミットの時点から読む。壊れていれば、誤りの場所を返す。 */
   readonly readProductStage: ReadProductStage;

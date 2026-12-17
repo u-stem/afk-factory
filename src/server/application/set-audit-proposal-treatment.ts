@@ -39,7 +39,7 @@ export type SetAuditProposalTreatment = (
 ) => SetAuditProposalTreatmentResult;
 
 /**
- * 監査の改善の案の扱いを、人が選んで変えるユースケースを作る。
+ * 監査の改善案の扱いを、人が選んで変えるユースケースを作る。
  *
  * 変えるのは、案の扱いだけである。題と、数えた記録は、変えない。
  * 見送った案(`dismissed`)は、監査の頼みの文の一覧に載らず、同じ題が挙がっても、回数だけが増える。

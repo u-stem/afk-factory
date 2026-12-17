@@ -13,7 +13,7 @@ export type AcceptWithWorkItemResult =
   | { readonly kind: "created"; readonly number: number };
 
 /**
- * 改善の案から足した作業項目の、結びの保存先。
+ * 改善案から足した作業項目の、結びの保存先。
  *
  * 結びを書くのは、案の行の「作業項目を足す」で足す項目と、案を「対応する」にしたときに足す項目である。
  * 結びを読むのは、案の一覧(`AuditProposalStore.read`)である。

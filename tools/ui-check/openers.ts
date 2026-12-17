@@ -320,7 +320,7 @@ async function scrollStatsTablesToEnd(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 改善の案の画面で、最初の案の「根拠」を押して、案を挙げた監査と PR の一覧を開く。高さの動きが終わるまで待つ。
+// 改善案の画面で、最初の案の「根拠」を押して、案を挙げた監査と PR の一覧を開く。高さの動きが終わるまで待つ。
 async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
   await clickWithText(
     view,
@@ -330,7 +330,7 @@ async function openFirstAuditEvidence(view: Bun.WebView): Promise<void> {
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 改善の案の画面で、畳んだ区画(見出しが `heading` で始まる)を押して開く。区画の行が、1枚に写る。
+// 改善案の画面で、畳んだ区画(見出しが `heading` で始まる)を押して開く。区画の行が、1枚に写る。
 async function openCollapsedAudits(
   view: Bun.WebView,
   heading: string,
@@ -347,7 +347,7 @@ async function openCollapsedAudits(
   await settle(view, MOTION_SETTLE_MS);
 }
 
-// 改善の案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで足すダイアログを開く。
+// 改善案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで足すダイアログを開く。
 // 下書きは、サーバーが作るので、ダイアログが開くまで待つ。
 async function openAddFromProposal(view: Bun.WebView): Promise<void> {
   await clickWithText(view, "button", "作業項目を足す");

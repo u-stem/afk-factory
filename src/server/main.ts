@@ -790,7 +790,7 @@ const runDesignRepository = createSqliteRunDesignRepository(db);
 const designRedoRepository = createSqliteDesignRedoRepository(db);
 const runRequirementsRepository = createSqliteRunRequirementsRepository(db);
 const requirementsRedoRepository = createSqliteRequirementsRedoRepository(db);
-// 監査の指摘が挙げた、改善の案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
+// 監査の指摘が挙げた、改善案の台帳。監査の報告の読み取りと、次の監査の頼みと、一覧の API が読む。
 const auditProposalStore = createSqliteAuditProposalStore(db);
 const mergedAuditStore = createSqliteMergedAuditStore(db);
 // エージェントの起動の記録(claude の版を含む)。実行が足し、実行の一覧が読む。
@@ -1570,7 +1570,7 @@ const apiUseCases: ApiUseCases = {
     source: repeatedFailureSource,
     grouping: { byCheck: true },
   }),
-  // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
+  // 監査の改善案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
   // 案から、作業項目の下書きを作る。画面の「作業項目を足す」だけが呼ぶ。MCP の入口には渡さない。
   getAuditProposalDraft,

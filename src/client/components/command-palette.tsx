@@ -341,7 +341,7 @@ export function CommandPalette({
                 onSelect={() => go("/proposals")}
               >
                 <LightbulbIcon />
-                改善の案
+                改善案
               </CommandItem>
               {products.map((product) => (
                 // 値に「プロダクト」を添える。名前が「設定」のようにほかの項目と同じでも、選ばれた印を取り違えないため。

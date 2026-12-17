@@ -52,7 +52,7 @@ export type RequestMergedAudit = (id: string) => RequestMergedAuditResult;
  * 着手は、調査の着手の決まりに従い、自動進行が入っていなければ始まらない。GitHub には何も書かず、この呼び出しではエージェントを起こさない。
  * 読み直しから書き込みまで、await を挟まない。保存先は同期で、サーバーは1つのプロセスなので、同時の呼び出しも1つずつ通る。
  *
- * @param deps 作業項目、実行の記録、プロダクト、監査の保存先、改善の案の台帳、時刻と ID の ports。
+ * @param deps 作業項目、実行の記録、プロダクト、監査の保存先、改善案の台帳、時刻と ID の ports。
  * @returns 項目の ID を受けて、足した監査の項目か、断った理由を返す関数。
  */
 export function createRequestMergedAudit(deps: {
@@ -66,7 +66,7 @@ export function createRequestMergedAudit(deps: {
     MergedAuditStore,
     "findCandidate" | "readEvidence" | "add"
   >;
-  /** 監査の頼みに載せる、いまある改善の案を読む。 */
+  /** 監査の頼みに載せる、いまある改善案を読む。 */
   readonly proposals: Pick<AuditProposalStore, "known">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;

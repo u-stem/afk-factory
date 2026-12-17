@@ -36,7 +36,7 @@ export type AddMergedAudit = () => Promise<void>;
  *    - 理由に照らして足してはいけないとき(`mayAudit`)は、読まずに次の PR を試す。抜き取りは、前の抜き取りから間隔(`AUDIT_MIN_INTERVAL_MS`)が過ぎていなければ、足さない
  *    - 記録を読めないか、例外になったか、作業項目の決まりに合わない PR は、記録して、次の PR を試す
  *    - 毎回、同じ PR で止まらないため
- * 5. 決まった文のタイトルと説明を、いまある改善の案を添えて作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
+ * 5. 決まった文のタイトルと説明を、いまある改善案を添えて作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる
  * 6. 作業項目(種別は調査、状態は待機中、追加元は `audit`)と、見直す PR の記録を、足す理由とともに、1つのトランザクションで書く
  *    - 書く前に、同じトランザクションの中で、足してよいかを読み直す。足してはいけなければ、何も書かずに終える
  *
@@ -54,7 +54,7 @@ export type AddMergedAudit = () => Promise<void>;
  * 足したことと、先に足されたことのログ、時計のずれのログ、回全体の例外は、毎回出す。
  * 危険度が高い PR は先に試すので、まだ見直していない高い PR が残るあいだ、抜き取りは試す順が回ってこないことがある。
  *
- * @param deps 設定と作業項目とプロダクトの保存先、監査の保存先、改善の案の台帳、時刻と ID の ports、サーバーを止めたか、記録の出し先。
+ * @param deps 設定と作業項目とプロダクトの保存先、監査の保存先、改善案の台帳、時刻と ID の ports、サーバーを止めたか、記録の出し先。
  * @returns 1回分を流す関数。
  */
 export function createAddMergedAudit(deps: {
@@ -65,7 +65,7 @@ export function createAddMergedAudit(deps: {
     "findById" | "listRegisteredRepositories"
   >;
   readonly audits: MergedAuditStore;
-  /** 監査の頼みに載せる、いまある改善の案を読む。 */
+  /** 監査の頼みに載せる、いまある改善案を読む。 */
   readonly proposals: Pick<AuditProposalStore, "known">;
   readonly clock: Clock;
   readonly idGenerator: IdGenerator;

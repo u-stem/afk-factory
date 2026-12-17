@@ -61,7 +61,7 @@ function EvidenceItem({ line }: { line: EvidenceLine }) {
 }
 
 /**
- * 改善の案の画面の、案1つの行。
+ * 改善案の画面の、案1つの行。
  *
  * 左に回数、真ん中に題と、番号、重さ、防げた段、最後に挙がった日、右に扱いの選択欄を置く。
  * 選択欄の下に、作業項目の操作を置く(`AuditProposalWorkItem`)。

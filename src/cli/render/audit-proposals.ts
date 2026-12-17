@@ -16,7 +16,7 @@ import { STATUS_LABELS } from "@/shared/work-item-labels";
 type Report = Safe<AuditProposals>;
 type Proposal = Report["proposals"][number];
 
-// 監査の数の1行。結論が出ていない監査は、全体にだけ入る。改善の案を読めなかった指摘があれば、その数を添える。
+// 監査の数の1行。結論が出ていない監査は、全体にだけ入る。改善案を読めなかった指摘があれば、その数を添える。
 function auditsLine(report: Report): string {
   const { total, clean, found, unreadable } = report.audits;
   const labels = AUDIT_COUNT_LABELS;
@@ -27,12 +27,12 @@ function auditsLine(report: Report): string {
 }
 
 /**
- * 改善の案の一覧を、表にする。
+ * 改善案の一覧を、表にする。
  *
  * 1行が1つの案で、回数の多い順、同じなら最後が新しい順に並ぶ。重さは、案を挙げた指摘のうち、いちばん重いものである。
  * 先頭に、期間の監査の数を1行で添える。
  *
- * @param report 改善の案の一覧。
+ * @param report 改善案の一覧。
  * @param env 端末の状態。
  * @returns 出力する行。案がなければ、ないことを伝える行が続く。
  */
@@ -73,14 +73,14 @@ export function renderAuditProposals(report: Report, env: RenderEnv): string[] {
 }
 
 /**
- * 1つの改善の案の、根拠の一覧にする。
+ * 1つの改善案の、根拠の一覧にする。
  *
  * 案の題と、防げた段、扱い、回数を見出しにして、案を挙げた監査を、新しい順に並べる。
  * 案から足した作業項目が、生きていれば、見出しの次の行に、番号と状態を書く。
  * その項目が完了した後に案が再発していれば、同じ行の終わりに「完了後に再発」と書く。
  * 監査の番号と作業項目の番号は、`afkctl show` に渡せる。
  *
- * @param proposal 改善の案。
+ * @param proposal 改善案。
  * @param env 端末の状態。
  * @returns 出力する行。
  */

@@ -318,10 +318,10 @@ export const AUDIT_CLEAN_RUNS_PATH = "/items/:audit-clean-id/runs";
 /** 「問題なし」で、ファクトリーが完了にした監査の、調査結果のタブの置き場のパス。調査内容のない報告と、完了の状態を撮る。 */
 export const AUDIT_CLEAN_RESULT_PATH = "/items/:audit-clean-id/result";
 
-/** ファクトリー側の指摘だけで、改善の案に記録して、ファクトリーが完了にした監査の、状況のタブの置き場のパス。知らせの帯の、完了の理由の文を撮る。 */
+/** ファクトリー側の指摘だけで、改善案に記録して、ファクトリーが完了にした監査の、状況のタブの置き場のパス。知らせの帯の、完了の理由の文を撮る。 */
 export const AUDIT_RECORDED_RUNS_PATH = "/items/:audit-recorded-id/runs";
 
-/** ファクトリー側の指摘だけで、改善の案に記録して、ファクトリーが完了にした監査の、調査結果のタブの置き場のパス。指摘のある報告と、完了の状態を撮る。 */
+/** ファクトリー側の指摘だけで、改善案に記録して、ファクトリーが完了にした監査の、調査結果のタブの置き場のパス。指摘のある報告と、完了の状態を撮る。 */
 export const AUDIT_RECORDED_RESULT_PATH = "/items/:audit-recorded-id/result";
 
 /** GitHub の Issue から足した(プロダクトとリポジトリが決まった)項目の、詳細の画面の置き場のパス。「追加元」の行と、元の Issue へのリンクを撮るため。 */
@@ -462,7 +462,7 @@ const PATHS = [
   "/stats/changes",
   "/stats/models",
   "/stats/audits",
-  // 改善の案。期間で絞らない。見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の案が、すべて並ぶ。
+  // 改善案。期間で絞らない。見本の流れが足した監査と、過去の監査(`audit-fixtures.ts`)の案が、すべて並ぶ。
   "/proposals",
   "/settings",
   "/settings/agent",
@@ -479,7 +479,7 @@ type Path = (typeof PATHS)[number];
 // 見本を登録する前にも撮る画面。0件のときの表示を確かめるため。
 // 一覧は、どのタブも作業項目が0件になる。根は、要対応が空なので、自動のタブへ置き換わる。
 // 統計は、5つのタブとも、数えたものがない期間の表示を撮る。監査のタブは、設定が切で、監査がない表示になる。
-// 改善の案は、設定が切で、案がない表示になる。
+// 改善案は、設定が切で、案がない表示になる。
 const EMPTY_STATE_PATHS: readonly Path[] = [
   "/",
   "/attention",
@@ -684,11 +684,11 @@ const OPENER_PAGES: readonly (readonly [
   ["stats-metric", "/stats/reviews", undefined],
   // 統計の「変更」のタブの表を、右の端までスクロールした形。狭い幅だけが、あふれる。
   ["stats-scroll", "/stats/changes", [390]],
-  // 改善の案の画面で、最初の案の「根拠」を開いた形と、「作業項目にした案」の区画を開いた形と、「見送った案」の区画を開いた形。
+  // 改善案の画面で、最初の案の「根拠」を開いた形と、「作業項目にした案」の区画を開いた形と、「見送った案」の区画を開いた形。
   ["audit-evidence-open", "/proposals", undefined],
   ["audit-linked-open", "/proposals", undefined],
   ["audit-dismissed-open", "/proposals", undefined],
-  // 改善の案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで開いた、追加のダイアログ。
+  // 改善案の画面で、対応する案の行の「作業項目を足す」を押して、案から作った下書きで開いた、追加のダイアログ。
   ["audit-add-open", "/proposals", undefined],
   // 設定の「エージェント」のページで、基本のモデルと、「PR の本文と回答」のモデルと、effort を、選択欄で選んだ形。作業ごとの選択欄が現れ、説明が添わる。
   ["launch-choices", "/settings/agent", undefined],

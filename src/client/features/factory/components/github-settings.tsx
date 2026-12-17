@@ -200,7 +200,7 @@ function GitHubSettingRows({
         checked={mergedAudit.checked}
         onCheckedChange={(next) => void mergedAudit.setChecked(next)}
       />
-      {/* 「改善の案の作業項目の行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、「マージした PR の監査」の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
+      {/* 「改善案の作業項目の行き先」は、監査が挙げる案を「対応する」にしたときの行き先なので、「マージした PR の監査」の下に置く。監査の入切によらず、いつも出す(切る前の監査の案が、残っているため)。 */}
       <AuditItemDestinationRow
         destination={settings.auditItemDestination}
         products={products}
@@ -210,11 +210,11 @@ function GitHubSettingRows({
 }
 
 /**
- * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査、改善の案の作業項目の行き先の行を置く。
+ * 設定の画面の「GitHub」のページの本文。Issue からの追加、Issue と PR のラベル、PR のレビュー、レビューの投稿、レビューの書き方、指摘の自動修正、PR 前のレビュー、マージした PR の監査、改善案の作業項目の行き先の行を置く。
  *
  * ラベルの欄は、「保存」で保存する(`useSavedTextField`)。スイッチ(Issue からの追加、PR のレビュー、レビューの投稿、指摘の自動修正、PR 前のレビュー、マージした PR の監査)と、レビューの書き方の選択は、押したか選んだらすぐ保存する(`useFactorySwitch`、`useFactoryChoice`)。
  * レビューの投稿と書き方と指摘の自動修正の行は、「PR のレビュー」が入っている間だけ出す。
- * 改善の案の作業項目の行き先は、選んだらすぐ保存する(`useFactoryChoice`)。
+ * 改善案の作業項目の行き先は、選んだらすぐ保存する(`useFactoryChoice`)。
  * `factory` は、ルートの loader が読んだファクトリーの状態。`products` は、行き先の選択肢にする、生きているプロダクト。
  * 一度も読めていなければ(null)、行の代わりに、読めなかったことと再読み込みのボタンを出す。
  * `issueIntake` は、「Issue からの追加」の入切。`pullRequestReview` は、「PR のレビュー」の入切。どちらもアプリの枠が持ち、コマンドパレットと共有する。

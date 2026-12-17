@@ -64,7 +64,7 @@ type Options = {
   product?: Product | undefined;
   stopped?: boolean | "before_add";
   readError?: Error;
-  /** いまある改善の案。省くと、なし。 */
+  /** いまある改善案。省くと、なし。 */
   proposals?: readonly KnownAuditProposal[];
 };
 

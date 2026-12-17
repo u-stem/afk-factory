@@ -19,7 +19,7 @@ const ACCEPTED = "accepted";
  * 台帳の保存先は、作業項目の保存先から呼ばれる(`recordAuditSightings`)ので、作業項目を足す関数を、台帳の側から呼ぶと、import が輪になる。
  *
  * @param db `openDatabase` で開いた接続。
- * @returns 改善の案から足した作業項目の、結びの保存先。
+ * @returns 改善案から足した作業項目の、結びの保存先。
  */
 export function createSqliteAuditProposalLinkStore(
   db: AppDatabase,

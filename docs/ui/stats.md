@@ -970,7 +970,7 @@
   - 監査の意味と数え方は、[docs/guide/audit.md](../guide/audit.md) にある
   - 数字の名前は、画面と `afkctl audits` が、同じ名前で呼ぶ
     - 名前は、`src/shared/audit-proposal-text.ts` に1つだけ持つ
-- 監査が挙げた改善の案は、このタブに置かない
+- 監査が挙げた改善案は、このタブに置かない
   - 案は、期間で絞らない別の画面にある（[proposals.md](./proposals.md)）
   - 期間で絞ると、期間を外れた未決の案が、一覧から消えるため
 - 大きな数字と推移は、持たない

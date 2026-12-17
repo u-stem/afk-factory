@@ -379,7 +379,7 @@ function ProposalsLink() {
     <SidebarNavLink
       to="/proposals"
       icon={LightbulbIcon}
-      label="改善の案"
+      label="改善案"
       isActive={isActive}
     />
   );
@@ -721,7 +721,7 @@ export function AppSidebar({
           </Reveal>
         </SidebarHeader>
         <SidebarContent>
-          {/* 「作業項目」と「統計」と「改善の案」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
+          {/* 「作業項目」と「統計」と「改善案」は、項目どうしの間隔(SidebarMenu の gap-1)と同じ間隔で並べる。 */}
           <SidebarGroup className="gap-1">
             <Reveal>
               <WorkItemsLink />

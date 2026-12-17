@@ -194,14 +194,14 @@ const OPERATIONS: Readonly<Record<string, Row>> = {
   "GET /metrics/series": both("get_metrics_series"),
   // 失敗の繰り返しの報告。読むだけで、何も書かず、作業項目も作らない。CLI と MCP の入口に出す。
   "GET /repeated-failures": both("get_repeated_failures"),
-  // 監査の改善の案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
+  // 監査の改善案の一覧。読むだけだが、MCP の入口が見せない設定(マージした PR の監査)の結果で、題は監査のエージェントが書いた文なので、CLI にだけ出す。
   "GET /audit-proposals": { cli: true, mcp: "audit_proposals" },
   // 案から足す作業項目の下書き。画面の「作業項目を足す」だけが読む。CLI には、案から足す入口がないので出さない。案は MCP の入口にも出さない。
   "GET /audit-proposals/:number/draft": {
     cli: "proposal_draft",
     mcp: "audit_proposals",
   },
-  // 監査の改善の案の扱いを選ぶ。人の判断なので、CLI は画面と同じ立場で出し、MCP の入口には出さない。
+  // 監査の改善案の扱いを選ぶ。人の判断なので、CLI は画面と同じ立場で出し、MCP の入口には出さない。
   "PATCH /audit-proposals/:number": {
     cli: true,
     mcp: "human_audit_decision",
@@ -350,7 +350,7 @@ async function mcpTools(): Promise<Set<string>> {
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";
 
-// 改善の案の番号。送った要求のパスから、ルートの `:number` に戻すのに使う。
+// 改善案の番号。送った要求のパスから、ルートの `:number` に戻すのに使う。
 const PROPOSAL_NUMBER = 3;
 
 // `act` が取る操作は、すべて呼ぶ。操作を足すと、型の検査がここの不足を知らせる。

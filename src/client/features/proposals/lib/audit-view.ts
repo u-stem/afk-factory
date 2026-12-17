@@ -328,7 +328,7 @@ type CollapsedGroup = {
   readonly separated: boolean;
 };
 
-/** 改善の案の画面の本文の組み立て。部品は、これを並べるだけにする。 */
+/** 改善案の画面の本文の組み立て。部品は、これを並べるだけにする。 */
 export type ProposalsModel = {
   /** 案が1件もないときの文。あれば、一覧の代わりに出す。 */
   readonly emptyText: string | undefined;
@@ -341,7 +341,7 @@ export type ProposalsModel = {
 };
 
 /**
- * 改善の案の画面の本文を組み立てる。
+ * 改善案の画面の本文を組み立てる。
  *
  * 畳んだ区画は、作業項目にした案、見送った案の順に並べる。区切りの線は、上に何かがある区画だけが引く。
  *

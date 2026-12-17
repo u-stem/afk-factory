@@ -82,7 +82,7 @@ describe("renderAuditProposals", () => {
       renderAuditProposals(toSafe(auditProposals({ proposals: [] })), PLAIN),
     ).toEqual([
       "監査5件（問題なし2件、指摘あり3件）",
-      "この期間に、監査が挙げた改善の案はありません。",
+      "この期間に、監査が挙げた改善案はありません。",
     ]);
   });
 

@@ -116,7 +116,7 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl metrics`       | 期間ごとの数字。期間は、日本時間の日付で絞れる                     |
 | `afkctl failures`      | 繰り返している失敗。期間と Claude Code の版で絞れる                |
 | `afkctl history`       | 設定の変更の履歴。期間は、日本時間の日付で絞れる                   |
-| `afkctl audits`        | 監査が挙げた改善の案。回数の多い順。期間は、日本時間の日付で絞れる |
+| `afkctl audits`        | 監査が挙げた改善案。回数の多い順。期間は、日本時間の日付で絞れる   |
 
 足す、直すコマンドです。
 
@@ -152,9 +152,9 @@ ln -s <リポジトリ>/bin/afkctl ~/.bun/bin/afkctl
 | `afkctl withdraw-change-request <項目>...`                   | 実行を始めていない修正依頼を、取り下げる                                      |
 | `afkctl close-and-retry <項目> --pr <番号> --reason <理由>`  | 確認待ちの PR を閉じて、最初からやり直す                                      |
 | `afkctl close-and-cancel <項目> --pr <番号> --reason <理由>` | 確認待ちの PR を閉じて、項目を中止にする                                      |
-| `afkctl audits accept <番号>`                                | 監査が挙げた改善の案を、対応するにする                                        |
-| `afkctl audits dismiss <番号>`                               | 監査が挙げた改善の案を、見送るにする                                          |
-| `afkctl audits reopen <番号>`                                | 監査が挙げた改善の案を、未決に戻す                                            |
+| `afkctl audits accept <番号>`                                | 監査が挙げた改善案を、対応するにする                                          |
+| `afkctl audits dismiss <番号>`                               | 監査が挙げた改善案を、見送るにする                                            |
+| `afkctl audits reopen <番号>`                                | 監査が挙げた改善案を、未決に戻す                                              |
 | `afkctl delete <項目>...`                                    | 項目を削除する。戻せる期間は、[data.md](./data.md) の「増え方と片付け」にある |
 | `afkctl restore <ID>...`                                     | 削除した項目を戻す                                                            |
 
@@ -1117,9 +1117,9 @@ afkctl failures --claude-code-version 2.1.348
   - 失敗の名前の下に、失敗した実行が使った Claude Code の版を添えます
 - `--json` は、API の応答をそのまま出します
 
-### 監査の改善の案を見る
+### 監査の改善案を見る
 
-- `afkctl audits` は、監査が挙げた改善の案を、挙げられた回数の多い順に、表にして出します
+- `afkctl audits` は、監査が挙げた改善案を、挙げられた回数の多い順に、表にして出します
   - 同じ回数なら、最後に挙げた時刻の新しい案が先です
   - 先頭に、期間の監査の数（問題なし、指摘あり）を1行で出します
     - 案を読めなかった指摘があれば、その数も、同じ行に出します
@@ -1161,7 +1161,7 @@ afkctl failures --claude-code-version 2.1.348
   - 画面の扱いの選択欄と同じ操作です
   - 選んだ扱いが、監査の頼みの文にどう効くかは、[audit.md](./audit.md) の「扱いを選ぶ」にあります
   - 今の扱いと同じ扱いを選んでも、成功します
-  - `accept` は、設定の「改善の案の作業項目の行き先」を選んでいれば、作業項目も作ります
+  - `accept` は、設定の「改善案の作業項目の行き先」を選んでいれば、作業項目も作ります
     - 作る条件と作る項目は、[audit.md](./audit.md) の「「対応する」で作業項目を作る」にあります
     - 作ったときは、「案 #3 の作業項目 #94 を作りました。」と、番号を出します
     - 作らなかったときは、標準エラーに、作っていないことを知らせます
@@ -1174,7 +1174,7 @@ afkctl failures --claude-code-version 2.1.348
     - 作業項目を作ったときは、`workItem`（`id` と `number`）も出します
   - MCP の入口には、ありません
 - 題は、監査のエージェントが書いた文です
-- 見分けと限界は、[audit.md](./audit.md) の「改善の案を読む」にあります
+- 見分けと限界は、[audit.md](./audit.md) の「改善案を読む」にあります
 - `--json` は、API の応答をそのまま出します
   - 番号を付けたときは、その案の1件だけを出します
 

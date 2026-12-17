@@ -11,7 +11,7 @@ import { createValueStore } from "@/client/lib/value-store";
 export type AddSeed = {
   readonly title: string;
   readonly description: string;
-  /** 足す項目を結ぶ、改善の案の番号。 */
+  /** 足す項目を結ぶ、改善案の番号。 */
   readonly auditProposal: number;
   /** 閉じ終えたとき、開く前の要素がもうなければ、本文の見出しの代わりに呼ぶ。開いた画面が、移し先を決める。 */
   readonly returnFocus: () => void;
@@ -24,7 +24,7 @@ const seedStore = createValueStore<AddSeed>();
 /**
  * 用意した入力から作業項目を追加するダイアログの開閉を扱う。どこから呼んでも同じ状態を共有する。
  *
- * 機能は、ほかの機能を import できない。改善の案の画面は、このフックで入力を渡して開き、追加のダイアログが同じフックで受け取る。
+ * 機能は、ほかの機能を import できない。改善案の画面は、このフックで入力を渡して開き、追加のダイアログが同じフックで受け取る。
  * 入力は、閉じた後も、次に開くまで持つ。閉じる動きの間も、中身を描き続けるため。
  *
  * @returns `createSharedDialog` が作るフックの値に、`seed` と `openWith` を足したもの。

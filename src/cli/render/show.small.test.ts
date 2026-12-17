@@ -1418,7 +1418,7 @@ describe("renderDetail", () => {
     ["audit_clean", "問題なしだったので、ファクトリーが完了にしました。"],
     [
       "audit_recorded",
-      "ファクトリー側の指摘だけだったので、改善の案に記録して、ファクトリーが完了にしました。",
+      "ファクトリー側の指摘だけだったので、改善案に記録して、ファクトリーが完了にしました。",
     ],
   ] as const)(
     "tells why the factory finished an item (%s)",

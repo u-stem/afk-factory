@@ -44,7 +44,7 @@ describe("noAuditProposalsText", () => {
 
   test("names the period whose audits raised no proposal", () => {
     expect(noAuditProposalsText(2)).toBe(
-      "この期間に、監査が挙げた改善の案はありません。",
+      "この期間に、監査が挙げた改善案はありません。",
     );
   });
 });
@@ -59,7 +59,7 @@ describe("the sentences of an empty result", () => {
   });
 
   test("says that no proposal was raised without naming a period", () => {
-    expect(NO_AUDIT_PROPOSALS_TEXT).toBe("監査が挙げた改善の案はありません。");
+    expect(NO_AUDIT_PROPOSALS_TEXT).toBe("監査が挙げた改善案はありません。");
   });
 });
 

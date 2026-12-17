@@ -24,7 +24,7 @@ export const FACTORY_SETTING_LABELS: Readonly<Record<string, string>> = {
   weeklyUsageThresholdPercent: "新しく着手しない使用率（週の枠、%）",
   reviewBacklogLimit: "PR の確認待ちの上限",
   issueLabelPrefix: "Issue と PR のラベルの接頭辞",
-  auditItemDestination: "改善の案の作業項目の行き先",
+  auditItemDestination: "改善案の作業項目の行き先",
   agentModel: "モデル（基本）",
   agentEffort: "effort",
   planModel: "モデル（要件と設計）",
@@ -123,13 +123,13 @@ export function settingChangeEntryText(
   return SETTING_CHANGE_ENTRY_LABELS[change.entry];
 }
 
-// 拡張リポジトリと、リポジトリの行と、改善の案の作業項目の行き先の値が持つ、読む人に見せる名前の欄。
+// 拡張リポジトリと、リポジトリの行と、改善案の作業項目の行き先の値が持つ、読む人に見せる名前の欄。
 const NAME_FIELDS = ["fullName", "productName", "repository"];
 
 /**
  * 設定の値を、書く文字列にする。
  *
- * 真偽は「入」と「切」にする。拡張リポジトリは名前、リポジトリの行は属するプロダクトの名前、改善の案の作業項目の行き先は「プロダクトの名前 / リポジトリの名前」を書く(名前がない古い行はリポジトリの名前だけ)。
+ * 真偽は「入」と「切」にする。拡張リポジトリは名前、リポジトリの行は属するプロダクトの名前、改善案の作業項目の行き先は「プロダクトの名前 / リポジトリの名前」を書く(名前がない古い行はリポジトリの名前だけ)。
  *
  * @param value 変える前か後の値。ないときは null。
  */
@@ -137,7 +137,7 @@ export function settingValueText(value: SettingChange["before"]): string {
   if (value === null) return NONE;
   if (typeof value === "boolean") return value ? "入" : "切";
   if (typeof value === "object") {
-    // 改善の案の作業項目の行き先は、プロダクトの名前を添えて書く。同じリポジトリを登録したプロダクトが複数あっても、読み分けるため。
+    // 改善案の作業項目の行き先は、プロダクトの名前を添えて書く。同じリポジトリを登録したプロダクトが複数あっても、読み分けるため。
     // 名前を添える前に書いた行(`productName` がない)は、リポジトリの名前だけを書く。
     const { productName, repository } = value;
     if (productName !== undefined && repository !== undefined) {

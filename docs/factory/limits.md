@@ -1787,7 +1787,7 @@ PR 前のレビュー（[pipeline.md](./pipeline.md) の「PR 前のレビュー
     - `src/server/domain/audit-review-findings.ts` の `AUDIT_REVIEW_FINDINGS_MAX`
     - 同じファイルの `AUDIT_REVIEW_FINDING_MAX_LENGTH`
     - 同じファイルの `AUDIT_REVIEW_FINDINGS_TOTAL_MAX`
-- 頼みの文に載せる、いまある改善の案は、15件までにする
+- 頼みの文に載せる、いまある改善案は、15件までにする
   - 載せるのは、扱いが `open` か `accepted` の案である
   - 扱いが `accepted` の案が先、次に回数の多い順、同じなら新しい順に、15件を載せる
     - 超えた分は、省いた件数を区切りの外に書く

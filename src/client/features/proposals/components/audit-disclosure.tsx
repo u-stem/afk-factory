@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { HEIGHT_REVEAL, SIDEBAR_LABEL_TRANSITION } from "@/client/lib/motion";
 
 /**
- * 改善の案の画面の開閉の見出し。案の根拠と、見送った案の区画が使う。
+ * 改善案の画面の開閉の見出し。案の根拠と、見送った案の区画が使う。
  *
  * 開閉の状態は持たない。呼ぶ側が持ち、`onToggle` で受ける。
  * 矢印は、開くと下を向く。動きを減らす設定では、回る動きは `MotionConfig` がすぐ終わらせる。

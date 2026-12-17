@@ -18,10 +18,10 @@ export type PreparedMergedAudit =
 /**
  * 監査の作業項目の入力を作る。ファクトリーが足す監査と、人が頼む監査が、同じ文と同じ決まりで足すための部分である。
  *
- * 記録を読み(`readEvidence`)、決まった文のタイトルと説明を、いまある改善の案を添えて作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる。
+ * 記録を読み(`readEvidence`)、決まった文のタイトルと説明を、いまある改善案を添えて作り(`mergedAuditText`)、作業項目の決まりに合うかを、画面や MCP の入口と同じ道具で確かめる。
  * 項目は作らない。ID は、説明の区切りの名前にだけ使う。
  *
- * @param deps 記録を読む保存先、改善の案の台帳、作業項目の決まりを確かめる道具、ID の ports。
+ * @param deps 記録を読む保存先、改善案の台帳、作業項目の決まりを確かめる道具、ID の ports。
  * @param choice 見直す PR と、足す先。
  * @returns 足せる入力(`ready`)。記録を読めなければ `unreadable`、作業項目の決まりに合わなければ `unplaceable`。
  */
