@@ -235,6 +235,10 @@ import {
 import { createLock } from "@/server/infrastructure/lock";
 import { createPostTextPreparer } from "@/server/infrastructure/markdown/post-text-preparer";
 import { createNpmRegistry } from "@/server/infrastructure/npm/npm-registry";
+import {
+  InvalidRegistryUrlError,
+  resolveRegistryUrl,
+} from "@/server/infrastructure/npm/registry-url";
 import { readPackageVersion } from "@/server/infrastructure/package-version";
 import { createProcessRegistry } from "@/server/infrastructure/process/process-registry";
 import { parseRepoConfig } from "@/server/infrastructure/repo-config";
@@ -461,6 +465,21 @@ function resolvePortOrExit(): number {
 
 // DB を開く前に決める。ポートが誤りなら、DB に触れずに終える。
 const port = resolvePortOrExit();
+
+// npm のレジストリの URL。本物は公開のレジストリを使う。`bun ui-check` だけが、手元の偽のレジストリに差し替える。
+function resolveRegistryUrlOrExit(): string | undefined {
+  try {
+    return resolveRegistryUrl(process.env);
+  } catch (error) {
+    if (error instanceof InvalidRegistryUrlError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+const registryUrl = resolveRegistryUrlOrExit();
 
 const db = openOrExit(
   resolveDatabasePath(process.env, REPOSITORY_ROOT, homedir()),
@@ -765,7 +784,10 @@ const runWorkItem = createRunWorkItem({
   changeRequests: changeRequestRepository,
   leaks: leakScanner,
   // push の前に、エージェントが足した依存を、npm のレジストリで確かめる。
-  packageRegistry: createNpmRegistry({ timeoutMs: NPM_REGISTRY_TIMEOUT_MS }),
+  packageRegistry: createNpmRegistry({
+    timeoutMs: NPM_REGISTRY_TIMEOUT_MS,
+    ...(registryUrl === undefined ? {} : { baseUrl: registryUrl }),
+  }),
   // `bunfig.toml` を読む。
   parseToml: (text) => Bun.TOML.parse(text),
   dependencyDeadline: () => AbortSignal.timeout(DEPENDENCY_CHECK_DEADLINE_MS),

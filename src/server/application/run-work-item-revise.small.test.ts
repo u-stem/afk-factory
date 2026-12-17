@@ -383,6 +383,8 @@ type Options = {
   prChangesFailures?: number;
   /** レジストリの設定のファイル(`.npmrc`、`bunfig.toml`)の、パスから中身への表。ないものは、ファイルがない。 */
   registryFiles?: Readonly<Record<string, string>>;
+  /** 着手のコミットの時点の、レジストリの設定のファイル。省くと、`registryFiles` と同じ。 */
+  startRegistryFiles?: Readonly<Record<string, string>>;
   /** blob の ID から中身への表。ないものを読むと、git が失敗する。 */
   blobs?: Readonly<Record<string, string>>;
   /** コミットごとの、シンボリックリンクのパス。省くと、リンクなし。 */
@@ -577,8 +579,12 @@ function setUp(options: Options = {}) {
       return "config";
     },
     // 足した依存の確かめが読む、レジストリの設定。設定を読んだ回数には数えない。
-    readTreeFile: async (_fullName, _sha, path) => {
-      const text = options.registryFiles?.[path];
+    readTreeFile: async (_fullName, sha, path) => {
+      const text = (
+        sha === START
+          ? (options.startRegistryFiles ?? options.registryFiles)
+          : options.registryFiles
+      )?.[path];
       return text === undefined ? { kind: "absent" } : { kind: "text", text };
     },
     mergeBase: async (_fullName, first, second) => {
@@ -6485,6 +6491,20 @@ describe("the added dependencies in the record", () => {
 
     expect(world.rewritten[0]?.body).toContain(
       "- `@acme/x`: 別のレジストリを使う設定なので確かめていない",
+    );
+  });
+
+  test("says that a change that set the registry itself was not checked", async () => {
+    const world = setUp({
+      ...ADDING_FOO,
+      registryFiles: { ".npmrc": "registry=https://evil.example/" },
+      startRegistryFiles: {},
+    });
+
+    await world.start();
+
+    expect(world.rewritten[0]?.body).toContain(
+      "- `foo`: この変更がレジストリの設定を変えたので確かめていない",
     );
   });
 

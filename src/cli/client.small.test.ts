@@ -784,6 +784,17 @@ describe("requestChanges", () => {
     });
   });
 
+  test("returns no reason for a reason that no request change has", async () => {
+    const { api } = clientFor({
+      [ROUTE]: json({ error: "Conflict", reason: "not_resumable" }, 409),
+    });
+
+    expect(await api.requestChanges(ID, "a")).toEqual({
+      kind: "conflict",
+      reason: undefined,
+    });
+  });
+
   test("fails on an unexpected status", async () => {
     const { api } = clientFor({ [ROUTE]: json({}, 500) });
 

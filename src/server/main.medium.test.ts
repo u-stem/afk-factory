@@ -65,6 +65,16 @@ describe.each([
     (root: string) => ({ DATABASE_PATH: join(root, "afk-factory.db") }),
     "DATABASE_PATH is set but AFK_FACTORY_DATA_DIR is not",
   ],
+  [
+    // どちらも指定して、隔離の確かめを通す。レジストリの URL の確かめが、DB を開く前に断ることを見る。
+    "an npm registry URL that is not a loopback address",
+    (root: string) => ({
+      DATABASE_PATH: join(root, "afk-factory.db"),
+      AFK_FACTORY_DATA_DIR: join(root, "data"),
+      AFK_FACTORY_NPM_REGISTRY_URL: "https://evil.example",
+    }),
+    'Invalid AFK_FACTORY_NPM_REGISTRY_URL "https://evil.example"',
+  ],
 ])("a production start with %s", (_case, extraEnv, reason) => {
   let outcome: Outcome | undefined;
   let root = "";

@@ -12,19 +12,33 @@ const PARENT = {
   GH_TOKEN: "secret",
   CLAUDE_CONFIG_DIR: "/home/me/.claude",
   DATABASE_PATH: "/home/me/afk-factory.db",
+  HTTPS_PROXY: "http://proxy.example:8080",
+  AFK_FACTORY_NPM_REGISTRY_URL: "https://registry.npmjs.org",
 };
+
+const NETWORK = {
+  registryUrl: "http://127.0.0.1:4873",
+  guardUrl: "http://127.0.0.1:4874",
+};
+
+function envOf(parent: Readonly<Record<string, string | undefined>> = PARENT) {
+  return serverEnv("/tmp/root", "/tmp/root/fakes/bin", parent, NETWORK);
+}
 
 describe("serverEnv", () => {
   test("passes only the allowed variables and the overrides", () => {
-    const env = serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT);
-
-    expect(Object.keys(env).sort()).toEqual(
+    expect(Object.keys(envOf()).sort()).toEqual(
       [
         "AFK_FACTORY_DATA_DIR",
+        "AFK_FACTORY_NPM_REGISTRY_URL",
+        "ALL_PROXY",
         "DATABASE_PATH",
         "HOME",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
         "LANG",
         "NODE_ENV",
+        "NO_PROXY",
         "PATH",
         "PORT",
         "SHELL",
@@ -36,9 +50,7 @@ describe("serverEnv", () => {
   });
 
   test("puts the fakes first on the PATH", () => {
-    const env = serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT);
-
-    expect(env.PATH).toBe("/tmp/root/fakes/bin:/usr/bin:/bin");
+    expect(envOf().PATH).toBe("/tmp/root/fakes/bin:/usr/bin:/bin");
   });
 
   test.each([
@@ -46,28 +58,35 @@ describe("serverEnv", () => {
     ["AFK_FACTORY_DATA_DIR", "/tmp/root/data"],
     ["XDG_DATA_HOME", "/tmp/root/xdg"],
   ])("keeps %s inside the throwaway folder", (name, value) => {
-    expect(serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT)[name]).toBe(
-      value,
-    );
+    expect(envOf()[name]).toBe(value);
   });
 
   test("lets the OS choose the port by default", () => {
-    expect(serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT).PORT).toBe(
-      "0",
-    );
+    expect(envOf().PORT).toBe("0");
   });
 
   test("uses the given port", () => {
     expect(
-      serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT, 4173).PORT,
+      serverEnv("/tmp/root", "/tmp/root/fakes/bin", PARENT, NETWORK, 4173).PORT,
     ).toBe("4173");
   });
 
   test("leaves out an allowed variable that is not set", () => {
-    const env = serverEnv("/tmp/root", "/tmp/root/fakes/bin", {
-      PATH: "/usr/bin",
-    });
+    expect("SHELL" in envOf({ PATH: "/usr/bin" })).toBe(false);
+  });
 
-    expect("SHELL" in env).toBe(false);
+  test("points the npm registry at the fake one, not at the one of the parent", () => {
+    expect(envOf().AFK_FACTORY_NPM_REGISTRY_URL).toBe(NETWORK.registryUrl);
+  });
+
+  test.each(["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"])(
+    "sends %s through the network guard, not through the proxy of the parent",
+    (name) => {
+      expect(envOf()[name]).toBe(NETWORK.guardUrl);
+    },
+  );
+
+  test("keeps every spelling of the loopback address out of the proxy", () => {
+    expect(envOf().NO_PROXY).toBe("127.0.0.1,localhost,[::1],::1");
   });
 });

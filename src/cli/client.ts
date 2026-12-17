@@ -17,6 +17,8 @@ import {
   type ContinueConflict,
   continueConflictOf,
   isReviewPostReadFailed,
+  type RequestConflictReason,
+  requestConflictReasonOf,
   type ResolutionConflictReason,
   resolutionConflictReasonOf,
   type ReviewPostConflict,
@@ -120,12 +122,15 @@ export type UpdateResult =
   | { readonly kind: "not_found" }
   | { readonly kind: "invalid"; readonly errors: FieldErrors };
 
-/** 修正依頼を出した結果。`conflict` は、今の状態では受けられないこと。`reason` は、API が 409 で返した理由の名前。 */
+/** 修正依頼を出した結果。`conflict` の `reason` は、API が 409 で返した理由の名前。知らない理由は undefined。 */
 type RequestChangesResult =
   | { readonly kind: "ok" }
   | { readonly kind: "not_found" }
   | { readonly kind: "invalid"; readonly errors: FieldErrors }
-  | { readonly kind: "conflict"; readonly reason: ConflictReason };
+  | {
+      readonly kind: "conflict";
+      readonly reason: RequestConflictReason | undefined;
+    };
 
 /** 衝突の解消を頼んだ結果。`conflict` の `reason` は、API が 409 で返した理由の名前。知らない理由は undefined。 */
 type ResolveConflictResult =
@@ -781,7 +786,7 @@ export function createClient(
       }
       if (response.status === 409) {
         const body = await readJson(() => response.json(), status);
-        return { kind: "conflict", reason: body.reason };
+        return { kind: "conflict", reason: requestConflictReasonOf(body) };
       }
       throw unexpected(status, base);
     },
