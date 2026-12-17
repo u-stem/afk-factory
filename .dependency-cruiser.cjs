@@ -1,5 +1,5 @@
 /**
- * import の向きの規則。SSOT は docs/development/architecture.md にある。
+ * import の向きの規則。SSOT は docs/development/dependency-rules.md にある。
  *
  * TypeScript 7.0 には JavaScript のコンパイラ API が無いので、swc のパーサーを使う。
  * `tsPreCompilationDeps` は指定しない。コンパイラ API が必要なうえ、
@@ -93,7 +93,7 @@ module.exports = {
       name: "no-unknown-location",
       severity: "error",
       comment:
-        "Files must live in a location listed in docs/development/architecture.md.",
+        "Files must live in a location listed in docs/development/dependency-rules.md.",
       from: {},
       to: { path: "^src/", pathNot: KNOWN },
     },
