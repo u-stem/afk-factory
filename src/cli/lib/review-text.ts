@@ -7,7 +7,7 @@ import type {
 import type { Run, WorkItemDetail } from "@/shared/api-types";
 
 // 端末でない出力(エージェントが読みうる)から外す文を決める。
-// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文である(docs/guide/safety.md の「PR のレビューについて」)。
+// 外すのは、レビューの結果の文と、その指摘に修正の実行が書いた文と、要件と設計の文と、ファクトリーがパターンを選んだ理由の文である(docs/guide/safety.md の「PR のレビューについて」)。
 // MCP の入口の結果(`mcp-results.ts`)に出ない項目は、下の表のどれかに入れる。入れ忘れると、型検査が通らない。
 // MCP の入口に出る項目は、エージェントが書いた文を含まない作りなので、表に入れない。
 // `shown` の項目に、エージェントの文を含むものがあるときは、出す理由を `why` に書く。
@@ -161,8 +161,8 @@ export const DETAIL_TEXT: Readonly<
     why: "The body of a finding of the review result. The requests that people wrote stay (docs/guide/safety.md).",
   },
   patternReason: {
-    kind: "shown",
-    why: `The reason that the factory gave for choosing the pattern, which an agent wrote. ${SHOWN_BY_DESIGN}`,
+    kind: "withheld",
+    why: "The reason that the factory gave for choosing the pattern, written by the agent. It can echo the text of an Issue, which anyone may write.",
   },
   commentIntake: { kind: "shown", why: FACTORY },
   commentIntakeResumesAt: { kind: "shown", why: FACTORY },
@@ -240,6 +240,7 @@ function withoutReviewTextOfRun(run: Run): Run {
 function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
   return {
     ...detail,
+    patternReason: null,
     changeRequest:
       detail.changeRequest === null
         ? null
@@ -253,8 +254,8 @@ function withoutReviewTextOfDetail(detail: WorkItemDetail): WorkItemDetail {
 /**
  * 項目と実行の記録から、レビューの結果の文を外す。形は変えない。
  *
- * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答えである。
- * 文は、報告は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
+ * 外すのは、レビュー報告、PR 前のレビューの報告、要件と設計の文、指摘に修正の実行が書いた理由と答え、指摘の依頼の本文と答え、パターンを選んだ理由である。
+ * 文は、報告とパターンを選んだ理由は null に、要件と設計は空の文字列と空の並びに、ほかは空の文字列にする。状態の語と、数と、費用と、要件と設計の指紋は残す。
  *
  * @param value 項目と、その実行の記録。
  * @returns 文を外した項目と実行の記録。渡した値は変えない。

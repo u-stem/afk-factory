@@ -120,6 +120,8 @@ const FULL_RUN: Run = run({
 });
 
 const FULL_DETAIL: WorkItemDetail = detail({
+  patternChosenBy: "factory",
+  patternReason: "MARK-pattern-reason",
   changeRequest: {
     entries: [FINDING_ENTRY, HUMAN_ENTRY],
     requestedAt: REQUESTED_AT,
@@ -394,6 +396,14 @@ describe("the classification of the fields against the MCP results", () => {
       expect(changed).toBe(kind === "withheld");
     },
   );
+
+  test("blanks the reason that the factory gave for the pattern", () => {
+    expect(withheld().item.patternReason).toBeNull();
+  });
+
+  test("keeps who chose the pattern", () => {
+    expect(withheld().item.patternChosenBy).toBe("factory");
+  });
 
   test.each(detailFields)(
     "changes the field $key of an item only when it is classified as withheld ($kind)",
