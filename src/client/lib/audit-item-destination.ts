@@ -1,5 +1,5 @@
 /** 設定の行き先。サーバーの `AuditItemDestination` と同じ形である。 */
-type Destination = {
+export type Destination = {
   readonly productId: string;
   readonly repository: string;
 };
@@ -45,7 +45,7 @@ export function destinationOptions(
 }
 
 /**
- * 設定の行き先が、選択肢にあるかを調べる。
+ * 設定の行き先が、使えるかを調べる。選択欄の値(`destinationChoice`)と、案から足すダイアログの初めの選択に使う。
  *
  * プロダクトが消えたか、リポジトリが外れた行き先は、サーバーも使わない。選択肢に出ないので、ないものとして扱う。
  *
@@ -53,7 +53,7 @@ export function destinationOptions(
  * @param products 生きているプロダクト。
  * @returns 選択肢にある行き先。なければ undefined。
  */
-function liveDestination(
+export function liveDestination(
   destination: Destination | null,
   products: readonly DestinationProduct[],
 ): Destination | undefined {

@@ -2,6 +2,7 @@ import type { WorkItemKind } from "@/client/features/work-items/api/work-items-a
 import type { ChoosableKinds } from "@/client/features/work-items/lib/kind-availability";
 import type { WorkItemFormValues } from "@/client/features/work-items/lib/work-item-form";
 import { isChoosable } from "@/client/features/work-items/lib/work-item-product";
+import type { Destination } from "@/client/lib/audit-item-destination";
 import { type QuotedMessage, quotedText } from "@/client/lib/quoted-message";
 import {
   descriptionTemplate,
@@ -54,21 +55,25 @@ const SEEDED_KIND: WorkItemKind = "chore";
  * 用意した入力(改善の案の下書き)から、入力を作る。
  *
  * 種別は、選べるなら「改善」にする。選べなければ、通常の既定(`DEFAULT_KIND`)にして、その先は、通常のダイアログと同じように、選べる種別へ整える(`reconcileKind`)。
- * プロダクトとリポジトリは、選んでいない状態にする。人が選ぶ。
+ * プロダクトとリポジトリは、行き先があればそれを選び、なければ選んでいない状態にする。どちらも人が選び直せる。
  *
  * @param seed 用意した、タイトルと説明。
- * @param choosable いま選べる種別。
+ * @param choosable いま選べる種別。行き先があるときは、そのリポジトリで選べる種別を渡す。
+ * @param destination 使える設定の行き先(`liveDestination`)。なければ undefined。
  * @returns 入力。
  */
 export function createSeededForm(
   seed: { readonly title: string; readonly description: string },
   choosable: ChoosableKinds,
+  destination?: Destination,
 ): AddFormValues {
   return {
     ...createEmptyForm(),
     title: seed.title,
     description: seed.description,
     kind: choosable.includes(SEEDED_KIND) ? SEEDED_KIND : DEFAULT_KIND,
+    productId: destination?.productId,
+    repository: destination?.repository,
   };
 }
 

@@ -38,6 +38,7 @@ import { useFocusOnNavigation } from "@/client/hooks/use-focus-on-navigation";
 import { useLivePolling } from "@/client/hooks/use-live-polling";
 import { useNotifications } from "@/client/hooks/use-notifications";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
+import { liveDestination } from "@/client/lib/audit-item-destination";
 import { isPlainClick } from "@/client/lib/click";
 import { isListViewPath } from "@/client/lib/list-tabs";
 import {
@@ -245,7 +246,12 @@ export function AppShell() {
               setups={setups}
             />
             {/* 改善の案の行の「作業項目を足す」から開く。通常のダイアログの下書きには触れず、入力はメモリにだけ持つ。 */}
+            {/* 設定の行き先が使えるときだけ、そのプロダクトとリポジトリを選んで開く。 */}
             <SeededAddWorkItemDialog
+              destination={liveDestination(
+                factory?.settings.auditItemDestination ?? null,
+                loadedItems(products),
+              )}
               products={loadedItems(products)}
               pageProductId={pageProductId}
               setups={setups}
