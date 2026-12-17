@@ -37,6 +37,16 @@ describe("toFormErrors", () => {
     });
   });
 
+  test("puts a pattern sent together with the return under the flow field", () => {
+    const error: ApiFieldError = {
+      field: "patternChosenBy",
+      code: "invalid_value",
+    };
+    expect(toFormErrors([error]).fields).toEqual({
+      pattern: describeFieldError(error),
+    });
+  });
+
   test("puts nothing near the save button for a refused return of the choice", () => {
     expect(
       toFormErrors([{ field: "returnPatternToFactory", code: "invalid_value" }])

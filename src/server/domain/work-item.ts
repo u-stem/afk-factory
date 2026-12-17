@@ -850,7 +850,7 @@ export type ValidWorkItemChanges = {
  * 今の値と同じなら、断らない。画面は、今の値を送るため。種別の既定のパターンは、null として扱う。
  * パターンを送った変更は、今と同じ値でも、選び手を `human` にする(`patternChosenBy`)。人の選びは、ファクトリーの判断に勝つ。
  * `returnPatternToFactory` を真にした変更は、パターンと選び手と判断の印を null に戻す。ファクトリーにパターンを選ばせられる項目(`routesPattern`)だけが受ける。
- * `pattern` と一緒に送った変更と、ファクトリーにパターンを選ばせられない項目は `invalid_value`、作業を始めた後(`locksPattern`)の項目と MCP の入口は `locked` で断る。
+ * ファクトリーにパターンを選ばせられない項目は `returnPatternToFactory` の `invalid_value`、`pattern` と一緒に送った変更は、選び手が食い違うので `patternChosenBy` の `invalid_value`、作業を始めた後(`locksPattern`)の項目と MCP の入口は `returnPatternToFactory` の `locked` で断る。
  * パターンを送らずに、ファクトリーが選んだ項目の、タイトルか説明を今の値と違う値にすると、パターンと選び手を null にする。文が変わったので、選び直すため。作業を始めた後(`locksPattern`)は、消さない。
  * 原因の項目は、どの状態でも、結んだり外したりできる(`causeErrors`)。今の値と同じなら、確かめない。結んだ後に原因の項目が削除されても、ほかの値の変更を妨げないため。
  * 種別を不具合以外に変えるときは、原因の項目を外す(`causedBy` を null で送る)。外さずに変えると、欄 `causedBy` の `locked` で断る。
@@ -1036,11 +1036,13 @@ export function validateWorkItemChanges(
     ? []
     : item.entry === "mcp"
       ? locked("returnPatternToFactory")
-      : pattern !== undefined || !routesPattern(item)
-        ? invalidValue("returnPatternToFactory")
-        : locksPattern(item)
-          ? locked("returnPatternToFactory")
-          : [];
+      : pattern !== undefined
+        ? invalidValue("patternChosenBy")
+        : !routesPattern(item)
+          ? invalidValue("returnPatternToFactory")
+          : locksPattern(item)
+            ? locked("returnPatternToFactory")
+            : [];
 
   const errors = [
     ...(title === undefined

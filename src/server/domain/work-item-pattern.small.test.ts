@@ -961,7 +961,7 @@ describe("validateWorkItemChanges and returning the pattern to the factory", () 
       ),
     ).toEqual({
       ok: false,
-      errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      errors: [{ field: "patternChosenBy", code: "invalid_value" }],
     });
   });
 
@@ -974,7 +974,7 @@ describe("validateWorkItemChanges and returning the pattern to the factory", () 
       ),
     ).toEqual({
       ok: false,
-      errors: [{ field: "returnPatternToFactory", code: "invalid_value" }],
+      errors: [{ field: "patternChosenBy", code: "invalid_value" }],
     });
   });
 });

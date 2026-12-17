@@ -1526,6 +1526,8 @@ PR が終わったとは、閉じられたか、マージされたことであ�
     - 作業を始めた後（`locksPattern`）は、`locked` で断る
     - 選ばせられない項目は、`invalid_value` で断る
     - `pattern` と同じ変更で送ったときも、`invalid_value` で断る
+      - 欄の名前は `patternChosenBy` である
+      - 人が選ぶことと、ファクトリーに任せることが、食い違うため
 - ファクトリーが選んだ項目は、理由と判断の印を持てる
   - 理由は `work_items.pattern_reason` で、エージェントが書いた文である
   - 判断の印は `work_items.pattern_judged_at` である

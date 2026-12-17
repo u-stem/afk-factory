@@ -47,6 +47,11 @@ describe("describeFieldError", () => {
       "ファクトリーに選ばせられるのは、GitHub の Issue から足した、機能、不具合、改善の項目だけです。",
     ],
     [
+      "a pattern chosen together with the return to the factory",
+      { field: "patternChosenBy", code: "invalid_value" },
+      "パターンを選ぶことと、ファクトリーに任せることは、同時にできません。",
+    ],
+    [
       "locked return of the pattern",
       { field: "returnPatternToFactory", code: "locked" },
       "着手した後は、変えられません。",
