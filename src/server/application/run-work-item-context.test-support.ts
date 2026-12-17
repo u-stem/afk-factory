@@ -12,6 +12,7 @@ import type {
   RunSessionRepository,
 } from "@/server/application/ports/run-session-repository";
 import { createRunControl } from "@/server/application/run-control";
+import { readRunKind } from "@/server/application/run-kind";
 import type {
   RunContext,
   RunWorkItemDeps,
@@ -435,7 +436,7 @@ export function fakeContext(
   } = {},
 ): RunContext {
   const { deps: depsOverrides, ...rest } = overrides;
-  return {
+  const context: Omit<RunContext, "runKind"> = {
     deps: {
       runs: {
         findById: unused,
@@ -565,6 +566,12 @@ export function fakeContext(
     session: { work: unused, read: unused, answer: unused },
     secondarySession: unused,
     stop: createRunControl().begin("run-1"),
+    ...rest,
+  };
+  // 種類は、差し替えた実行と、やり直しの保存先から読む。実行の参照を差し替えるテストが、種類も揃えて渡さずに済むように。
+  return {
+    ...context,
+    runKind: readRunKind(context.deps, context.run),
     ...rest,
   };
 }

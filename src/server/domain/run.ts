@@ -339,6 +339,8 @@ export function finishedPreparing<
  * 実行が修正の実行かを答える。
  *
  * 修正の実行は、確認待ちの PR を直す実行で、PR を作った実行(`originRunId`)を指す。PR を作る実行は、指さない。
+ * 実行の行だけを持つ呼び出しが使う。実行の流れの中(`RunContext`)は、種類(`RunKind`)を読む。
+ * 答えは、`deriveRunKind` が修正の実行と決めることと同じである。
  *
  * @param run 実行の、PR を作った実行への参照。
  */
@@ -364,21 +366,6 @@ export function rangeBaseOf(run: {
 }
 
 /**
- * 実行が、入力待ちから続けた実行かを答える。
- *
- * 続きの実行は、連なりの最初の実行(`continuesRunId`)の作業のフォルダとブランチを使う。
- * 続きの実行が作った PR への修正の実行は、`continuesRunId` を写して持つが、PR を作った実行を指す(`originRunId`)ので、続きの実行ではない。
- *
- * @param run 実行の、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
- */
-export function isContinuation(run: {
-  readonly originRunId: string | null;
-  readonly continuesRunId: string | null;
-}): boolean {
-  return run.continuesRunId !== null && run.originRunId === null;
-}
-
-/**
  * 実行の作業のフォルダ(worktree)を持つ実行の ID を返す。
  *
  * 続きの実行と、続きの実行が作った PR への修正の実行は、連なりの最初の実行(`continuesRunId`)のものを使う。
@@ -392,6 +379,22 @@ export function workTreeOwnerId(run: {
   readonly continuesRunId: string | null;
 }): string {
   return run.continuesRunId ?? run.originRunId ?? run.id;
+}
+
+/**
+ * 実行が、自分の作業のフォルダ(worktree)とブランチを持つかを答える。
+ *
+ * 持たない実行(続きの実行、文書のやり直しの実行、修正の実行)は、ほかの実行のものを使う(`workTreeOwnerId`)。
+ * 持つ実行の片付けを先にしないと、使っている実行がいる間は、ブランチを消せない。
+ *
+ * @param run 実行の ID と、作業のフォルダを持つ実行への参照と、PR を作った実行への参照。
+ */
+export function ownsWorkTree(run: {
+  readonly id: string;
+  readonly originRunId: string | null;
+  readonly continuesRunId: string | null;
+}): boolean {
+  return workTreeOwnerId(run) === run.id;
 }
 
 /**
