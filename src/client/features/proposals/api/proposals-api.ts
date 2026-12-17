@@ -13,27 +13,6 @@ import { noBody } from "@/shared/response-reading";
 const auditProposals = hc<AppType>("/").api["audit-proposals"];
 
 /**
- * 扱いが未決の案の数を読む。サイドバーの数に使う。
- *
- * 一覧の応答(根拠と監査の数を含む)は読まない。どの画面でも、読み直しのたびに呼ばれるため。
- * 数える案は、一覧(`fetchProposals`)が見せる案と同じである。
- *
- * @returns 未決の案の数。
- * @throws 通信に失敗したときと、200 以外の応答のとき(`RequestFailure`)。読めなかったときの扱いは、ルートの loader が決める。
- */
-export async function fetchOpenProposalCount(): Promise<number> {
-  const response = await sendRequest(() => auditProposals["open-count"].$get());
-  // RPC の型には 200 しかないが、500 も届きうる。型で絞り込まれないよう、数値として比べる。
-  const status: number = response.status;
-  if (status !== 200) {
-    throw new RequestFailure(
-      `Failed to load the open proposal count: ${status}`,
-    );
-  }
-  return (await response.json()).open;
-}
-
-/**
  * 監査の改善の案を、すべての期間について読む。
  *
  * 期間は指定しない。回数、重さ、最初と最後の日、根拠は、すべての期間で数える。

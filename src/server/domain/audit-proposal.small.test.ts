@@ -397,7 +397,7 @@ describe("summarizeAuditProposals", () => {
 
     expect(
       summarizeAuditProposals({
-        links: [{ proposalNumber: 1, workItem }],
+        links: [{ proposalNumber: 1, workItem, lastSeenAt: T1 }],
         audits: NO_AUDITS,
         rows: [row({ proposalNumber: 1 })],
       }).proposals[0]?.workItem,
@@ -416,6 +416,7 @@ describe("summarizeAuditProposals", () => {
               status: "todo",
               finishedAt: null,
             },
+            lastSeenAt: T1,
           },
         ],
         audits: NO_AUDITS,
@@ -458,10 +459,14 @@ describe("hasRecurred", () => {
   test("is false for a proposal that has no linked item", () => {
     expect(hasRecurred(null, T3)).toBe(false);
   });
+
+  test("is false for a proposal that was never seen", () => {
+    expect(hasRecurred(done, null)).toBe(false);
+  });
 });
 
 describe("the recurrence of a summarized proposal", () => {
-  const link = (status: "done" | "todo") => ({
+  const link = (status: "done" | "todo", lastSeenAt: Date | null = T3) => ({
     proposalNumber: 1,
     workItem: {
       id: "w1",
@@ -469,6 +474,7 @@ describe("the recurrence of a summarized proposal", () => {
       status,
       finishedAt: status === "done" ? T2 : null,
     },
+    lastSeenAt,
   });
 
   test("marks a proposal that was seen again after its item was done", () => {
@@ -479,6 +485,26 @@ describe("the recurrence of a summarized proposal", () => {
         rows: [row({ at: T3 })],
       }).proposals[0]?.recurred,
     ).toBe(true);
+  });
+
+  test("marks a proposal whose later sighting is outside the rows of the period", () => {
+    expect(
+      summarizeAuditProposals({
+        links: [link("done", T3)],
+        audits: NO_AUDITS,
+        rows: [row({ at: T1 })],
+      }).proposals[0]?.recurred,
+    ).toBe(true);
+  });
+
+  test("does not mark a proposal whose sightings in the rows are later but whose last sighting is not", () => {
+    expect(
+      summarizeAuditProposals({
+        links: [link("done", T1)],
+        audits: NO_AUDITS,
+        rows: [row({ at: T3 })],
+      }).proposals[0]?.recurred,
+    ).toBe(false);
   });
 
   test("does not mark a proposal whose item is still open", () => {

@@ -9,6 +9,7 @@ import {
 } from "@/client/features/proposals/components/audit-disclosure";
 import { AuditProposalWorkItem } from "@/client/features/proposals/components/audit-proposal-work-item";
 import { AuditTreatmentSelect } from "@/client/features/proposals/components/audit-treatment-select";
+import { ROW_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
 import { useAuditTreatment } from "@/client/features/proposals/hooks/use-audit-treatment";
 import {
   type EvidenceLine,
@@ -95,7 +96,10 @@ export function AuditProposalRow({
     saving: treatment.saving,
   });
   return (
-    <li className="border-t border-border/60 py-3 first:border-t-0">
+    <li
+      {...{ [ROW_ATTRIBUTE]: proposal.number }}
+      className="border-t border-border/60 py-3 first:border-t-0"
+    >
       <div className="flex flex-col gap-2 @xl:flex-row @xl:items-start @xl:gap-4">
         <div className="flex min-w-0 flex-1 gap-3">
           <p className="w-10 shrink-0 text-right tabular-nums">

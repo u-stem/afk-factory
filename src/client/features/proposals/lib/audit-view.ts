@@ -383,67 +383,90 @@ export function proposalsModel(input: {
   };
 }
 
-/** 行が別の区画へ移った後に、フォーカスを移す先。 */
+/**
+ * 行が別の区画へ移った後に、フォーカスを移す先。
+ *
+ * - `row`: 案の行の選択欄
+ * - `heading`: 畳んだ区画の見出しのボタン
+ * - `main-heading`: 本文の見出し。ほかに移す先がないときの、最後の行き先
+ */
 export type FocusTarget =
   | { readonly kind: "row"; readonly number: number }
-  | { readonly kind: "heading"; readonly section: CollapsedSection };
+  | { readonly kind: "heading"; readonly section: CollapsedSection }
+  | { readonly kind: "main-heading" };
 
 /**
- * 行が別の区画へ移った後の、フォーカスの移し先を決める。
+ * 読み直しの後に、フォーカスを移す先の候補を、先に試す順に決める。
  *
- * 行が消えた区画の、次の行の選択欄へ移す。次の行がなければ前の行へ移す。
- * 区画に行が残らなければ、行が移った先の区画へ移す。移った先が畳んだ区画なら、その見出しのボタンへ移す。
- * 移った先が一覧なら(最後の見送った案を選び直したときなど)、移った行の選択欄へ移す。
+ * 「最後にフォーカスがあった行」(`focusedRow`)が、別の区画へ移り、フォーカスが行き場を失っているときだけ、候補を返す。
+ * 行が移っていないとき、行が消えたとき、フォーカスがほかの所にあるときは、空の並びを返す(何も動かさない)。
+ * ほかの案が同じ読み直しで移っていても、フォーカスのあった行だけで決める。
  *
- * @param input `before` は行が出た区画の、出る前の案の番号(並びの順)。`moved` は移った案の番号。`to` は、移った先の区画。
+ * 候補は、次の順である。呼ぶ側は、画面にある最初の候補へ移す。
+ * - 行が出た区画の、次の行。なければ前の行。ほかの案が同じ読み直しで出た行は、数えない
+ * - 行が移った先。畳んだ区画なら、その見出しのボタン。一覧なら、移った行の選択欄
+ * - 本文の見出し
+ *
+ * @param input `before` と `after` は、前と今の読み込みの案(サーバーが返した順)。`focusedRow` は、最後にフォーカスがあった行の案の番号で、なければ undefined。`focusLost` は、フォーカスが行き場を失っているか。
  */
-export function focusTargetAfterMove(input: {
-  readonly before: readonly number[];
-  readonly moved: number;
-  readonly to: ProposalSection;
-}): FocusTarget {
-  const index = input.before.indexOf(input.moved);
-  const remaining = input.before.filter((number) => number !== input.moved);
-  const next = remaining[index];
-  if (next !== undefined) return { kind: "row", number: next };
-  const previous = remaining[index - 1];
-  if (previous !== undefined) return { kind: "row", number: previous };
-  return input.to === "live"
-    ? { kind: "row", number: input.moved }
-    : { kind: "heading", section: input.to };
+export function focusCandidatesAfterReload(input: {
+  readonly before: readonly AuditProposal[];
+  readonly after: readonly AuditProposal[];
+  readonly focusedRow: number | undefined;
+  readonly focusLost: boolean;
+}): readonly FocusTarget[] {
+  const { focusedRow } = input;
+  if (!input.focusLost || focusedRow === undefined) return [];
+  const sectionAfter = new Map(
+    input.after.map((proposal) => [proposal.number, proposalSection(proposal)]),
+  );
+  const was = input.before.find((proposal) => proposal.number === focusedRow);
+  const to = sectionAfter.get(focusedRow);
+  if (was === undefined || to === undefined) return [];
+  const from = proposalSection(was);
+  if (to === from) return [];
+  // 行が出た区画に、今も残る行。並びは、前の読み込みの順である。
+  const staying = input.before
+    .filter(
+      (proposal) =>
+        proposalSection(proposal) === from &&
+        sectionAfter.get(proposal.number) === from,
+    )
+    .map((proposal) => proposal.number);
+  const previousOrder = input.before
+    .filter((proposal) => proposalSection(proposal) === from)
+    .map((proposal) => proposal.number);
+  const index = previousOrder.indexOf(focusedRow);
+  const next = previousOrder.slice(index + 1).find((n) => staying.includes(n));
+  const previous = previousOrder
+    .slice(0, index)
+    .reverse()
+    .find((n) => staying.includes(n));
+  const neighbour = next ?? previous;
+  const destination: FocusTarget =
+    to === "live"
+      ? { kind: "row", number: focusedRow }
+      : { kind: "heading", section: to };
+  return [
+    ...(neighbour === undefined
+      ? []
+      : [{ kind: "row", number: neighbour } satisfies FocusTarget]),
+    destination,
+    { kind: "main-heading" },
+  ];
 }
 
 /**
- * 前と今の案の並びから、別の区画へ移った案を探す。
+ * 行の要素に付けた印の値から、案の番号を読む。
  *
- * @param before 前の読み込みの、案(サーバーが返した順)。
- * @param after 今の読み込みの、案。
- * @returns 移った案の番号と、出た区画の、出る前の番号の並びと、移った先の区画。どの案も移っていなければ undefined。複数移ったときは、先頭の1つ。
+ * @param value 印(`data-audit-row`)の値。
+ * @returns 案の番号。印がないか、数でなければ undefined。
  */
-export function findMovedProposal(
-  before: readonly AuditProposal[],
-  after: readonly AuditProposal[],
-):
-  | {
-      readonly moved: number;
-      readonly left: readonly number[];
-      readonly to: ProposalSection;
-    }
-  | undefined {
-  const now = new Map(
-    after.map((proposal) => [proposal.number, proposalSection(proposal)]),
-  );
-  for (const proposal of before) {
-    const from = proposalSection(proposal);
-    const to = now.get(proposal.number);
-    if (to === undefined || to === from) continue;
-    return {
-      moved: proposal.number,
-      left: before
-        .filter((other) => proposalSection(other) === from)
-        .map((other) => other.number),
-      to,
-    };
+export function rowNumberOf(
+  value: string | null | undefined,
+): number | undefined {
+  if (value === null || value === undefined || !/^\d+$/.test(value)) {
+    return undefined;
   }
-  return undefined;
+  return Number(value);
 }

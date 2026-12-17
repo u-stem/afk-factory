@@ -172,9 +172,21 @@ export function hasLiveWorkItem(
 }
 
 // 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
+// 案を最後に挙げた時刻は、期間で絞らず、すべての記録から選ぶ。
 // 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
 function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
   const newest = new Map<number, AuditProposalLink>();
+  const lastSeen = new Map(
+    db
+      .select({
+        number: auditProposalSightings.proposalNumber,
+        lastAt: sql<number>`max(${auditProposalSightings.createdAt})`,
+      })
+      .from(auditProposalSightings)
+      .groupBy(auditProposalSightings.proposalNumber)
+      .all()
+      .map((row) => [row.number, new Date(row.lastAt)]),
+  );
   const rows = db
     .select({
       proposalNumber: auditProposalWorkItems.proposalNumber,
@@ -204,6 +216,7 @@ function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
         status,
         finishedAt: row.finishedAt,
       },
+      lastSeenAt: lastSeen.get(row.proposalNumber) ?? null,
     });
   }
   return [...newest.values()];
@@ -449,23 +462,6 @@ export function createSqliteAuditProposalStore(
         }
         return { title: finding.title, body: finding.body };
       });
-    },
-
-    openCount() {
-      // `read` と同じ結合で、案と項目が実在する記録だけを数える。一覧に出る案と、数が食い違わないようにするため。
-      return db
-        .selectDistinct({ number: auditProposals.number })
-        .from(auditProposalSightings)
-        .innerJoin(
-          auditProposals,
-          eq(auditProposals.number, auditProposalSightings.proposalNumber),
-        )
-        .innerJoin(
-          workItems,
-          eq(workItems.id, auditProposalSightings.workItemId),
-        )
-        .where(eq(auditProposals.treatment, "open"))
-        .all().length;
     },
 
     setTreatment({ number, treatment }) {

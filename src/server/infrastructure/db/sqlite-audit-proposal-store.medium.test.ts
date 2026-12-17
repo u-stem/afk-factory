@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 import type { AuditSighting } from "@/server/domain/audit-attribution";
+import { summarizeAuditProposals } from "@/server/domain/audit-proposal";
 import type { InvestigationReport } from "@/server/domain/investigation";
 import type { MetricsPeriod } from "@/server/domain/metrics";
 import type { NewWorkItem } from "@/server/domain/work-item";
@@ -476,83 +477,6 @@ describe("numbers", () => {
       .run();
 
     expect(store().numbers()).toEqual(new Set([1, 2]));
-  });
-});
-
-describe("openCount", () => {
-  function setTreatment(number: number, treatment: string) {
-    db.update(auditProposals)
-      .set({ treatment })
-      .where(eq(auditProposals.number, number))
-      .run();
-  }
-
-  function raiseTwo() {
-    addAudit("a1");
-    report("a1", [
-      sighting({ index: 0 }),
-      sighting({ index: 1, proposal: { kind: "new", title: "Another" } }),
-    ]);
-  }
-
-  test("is 0 for an empty ledger", () => {
-    expect(store().openCount()).toBe(0);
-  });
-
-  test("counts the proposals that are not decided", () => {
-    raiseTwo();
-
-    expect(store().openCount()).toBe(2);
-  });
-
-  test("counts a proposal once however many audits raised it", () => {
-    addAudit("a1");
-    report("a1", [sighting()], T2);
-    addAudit("a2");
-    report("a2", [sighting()], T3);
-
-    expect(store().openCount()).toBe(1);
-  });
-
-  test("leaves out an accepted proposal", () => {
-    raiseTwo();
-    setTreatment(1, "accepted");
-
-    expect(store().openCount()).toBe(1);
-  });
-
-  test("leaves out a dismissed proposal", () => {
-    raiseTwo();
-    setTreatment(2, "dismissed");
-
-    expect(store().openCount()).toBe(1);
-  });
-
-  test("leaves out a proposal that has no sighting left, as the list does", () => {
-    addAudit("a1");
-    report("a1", [sighting()]);
-    items().setStatus("a1", "reported", "todo", {
-      at: T2,
-      actor: "human",
-      reason: "retry",
-      runId: null,
-    });
-    report("a1", [], T3);
-
-    expect(store().openCount()).toBe(0);
-  });
-
-  test("agrees with the open proposals of the list", () => {
-    raiseTwo();
-    setTreatment(1, "dismissed");
-    const listed = new Set(
-      store()
-        .read(ALL)
-        .rows.filter((row) => row.treatment === "open")
-        .map((row) => row.proposalNumber),
-    );
-
-    expect(store().openCount()).toBe(listed.size);
   });
 });
 
@@ -1089,6 +1013,45 @@ describe("the work item that is linked to a proposal", () => {
     db.run(sql`UPDATE work_items SET status = 'done' WHERE id = 'w1'`);
 
     expect(linkOf(1)?.workItem.status).toBe("done");
+  });
+
+  test("reads the last sighting of the proposal in every period", () => {
+    addAudit("a1");
+    addAudit("a2");
+    report("a1", [sighting()], T1);
+    report("a2", [sighting()], T3);
+    link("w1", 1, T2);
+
+    expect(
+      store()
+        .read({ since: null, until: T2 })
+        .links.find((found) => found.proposalNumber === 1)?.lastSeenAt,
+    ).toEqual(T3);
+  });
+
+  test("summarizes a proposal as recurred in a period that leaves out the later sighting", () => {
+    addAudit("a1");
+    addAudit("a2");
+    report("a1", [sighting()], T1);
+    report("a2", [sighting()], T3);
+    link("w1", 1, T2);
+    db.run(
+      sql`UPDATE work_items SET status = 'done', finished_at = ${T2.getTime()} WHERE id = 'w1'`,
+    );
+
+    expect(
+      summarizeAuditProposals(store().read({ since: null, until: T2 }))
+        .proposals[0]?.recurred,
+    ).toBe(true);
+  });
+
+  test("reads no last sighting for a linked proposal that no audit raised", () => {
+    db.run(
+      sql`INSERT INTO audit_proposals (title, stage, treatment, created_at) VALUES ('Never raised', 'レビュー', 'open', ${T1.getTime()})`,
+    );
+    link("w1", 1, T2);
+
+    expect(linkOf(1)?.lastSeenAt).toBeNull();
   });
 
   test("reads the time a done item finished", () => {

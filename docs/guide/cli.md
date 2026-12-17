@@ -1154,6 +1154,7 @@ afkctl failures --claude-code-version 2.1.348
     - ないときは `null` です
     - 案の `recurred` は、再発しているかを、`true` か `false` で出します
       - 画面が一覧に戻す案と、同じ値です
+      - `--since` と `--until` で絞っても、案を最後に挙げた時刻は、すべての期間で決めます
   - 番号は、`3` と `#3` のどちらでも書けます
   - 期間に、その案がなければ、終了コード 1 で止まります
 - `afkctl audits accept <番号>`、`dismiss <番号>`、`reopen <番号>` は、案の扱いを選びます

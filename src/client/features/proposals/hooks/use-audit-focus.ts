@@ -1,18 +1,22 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-import { takeFocusIntent } from "@/client/features/proposals/hooks/audit-treatment-store";
 import {
-  findMovedProposal,
+  focusCandidatesAfterReload,
   type FocusTarget,
-  focusTargetAfterMove,
+  rowNumberOf,
 } from "@/client/features/proposals/lib/audit-view";
+import { focusMainHeading, isFocusLost } from "@/client/lib/main-content";
 import type { AuditProposal } from "@/shared/api-types";
+
+/** 案の行(`li`)に付ける印。値は案の番号。行の中にフォーカスがあったかを、見つけるため。 */
+export const ROW_ATTRIBUTE = "data-audit-row";
 
 /** 畳んだ区画の見出しのボタンに付ける印。値は区画の名前。フォーカスを戻す先を見つけるため。 */
 export const SECTION_HEADING_ATTRIBUTE = "data-audit-section-heading";
 
 // 移し先の要素を探す。区画が閉じているなど、見つからなければ undefined。
 function elementOf(root: HTMLElement, target: FocusTarget) {
+  if (target.kind === "main-heading") return undefined;
   const selector =
     target.kind === "row"
       ? `[data-audit-treatment="${target.number}"]`
@@ -23,9 +27,14 @@ function elementOf(root: HTMLElement, target: FocusTarget) {
 /**
  * 行が別の区画へ移った後に、フォーカスを移す。
  *
- * 行は、見送ると畳んだ区画へ、項目を作ると作業項目にした案の区画へ、選び直すと一覧へ移る。押していた選択欄が消えると、フォーカスが `body` に落ちる。
- * あなたが選んだ案が移り、フォーカスが落ちているときだけ、移す先を決めて(`focusTargetAfterMove`)移す。
- * 別の入口で移った案や、あなたがほかの所へ移したフォーカスは、動かさない。
+ * 行は、見送ると畳んだ区画へ、項目を作ると作業項目にした案の区画へ、選び直すと一覧へ移る。
+ * 行の中のボタンや選択欄が消えると、フォーカスが行き場を失う。
+ *
+ * 行の中でフォーカスを受けた最後の行の番号を覚えておく(`focusin`)。
+ * 読み直しで、その行が別の区画へ移り、フォーカスが行き場を失っていれば、移す先を決めて(`focusCandidatesAfterReload`)移す。
+ * 画面にある最初の候補へ移し、どれもなければ、本文の見出しへ移す。
+ * 別の入口で移った案でも、その行にフォーカスがあったなら、同じに移す。
+ * あなたがほかの所へ移したフォーカスは、行き場を失っていないので、動かさない。
  *
  * @param proposals いまの案。
  * @param root 改善の案の画面の本文の要素。移す先は、この中から探す。
@@ -35,20 +44,44 @@ export function useAuditFocusAfterMove(
   root: RefObject<HTMLElement | null>,
 ): void {
   const previous = useRef(proposals);
+  // 行の中で、最後にフォーカスを受けた行の案の番号。
+  const focusedRow = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    const container = root.current;
+    if (container === null) return;
+    const remember = (event: FocusEvent) => {
+      const { target } = event;
+      if (!(target instanceof Element)) return;
+      const row = target.closest(`[${ROW_ATTRIBUTE}]`);
+      const number = rowNumberOf(row?.getAttribute(ROW_ATTRIBUTE));
+      if (number !== undefined) focusedRow.current = number;
+    };
+    container.addEventListener("focusin", remember);
+    return () => container.removeEventListener("focusin", remember);
+  }, [root]);
+
   useEffect(() => {
     const before = previous.current;
     previous.current = proposals;
-    const found = findMovedProposal(before, proposals);
     const container = root.current;
-    if (found === undefined || container === null) return;
-    if (takeFocusIntent(Date.now()) !== found.moved) return;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
-    const target = focusTargetAfterMove({
-      before: found.left,
-      moved: found.moved,
-      to: found.to,
+    if (container === null) return;
+    const candidates = focusCandidatesAfterReload({
+      before,
+      after: proposals,
+      focusedRow: focusedRow.current,
+      focusLost: isFocusLost(document.activeElement),
     });
-    elementOf(container, target)?.focus();
+    if (candidates.length === 0) return;
+    // 移した先の行が、新しくフォーカスを受ける。古い行は、忘れる。
+    focusedRow.current = undefined;
+    for (const candidate of candidates) {
+      const element = elementOf(container, candidate);
+      if (element !== undefined) {
+        element.focus();
+        return;
+      }
+    }
+    focusMainHeading();
   }, [proposals, root]);
 }

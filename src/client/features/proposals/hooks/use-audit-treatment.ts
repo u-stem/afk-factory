@@ -11,7 +11,6 @@ import { updateAuditTreatment } from "@/client/features/proposals/api/proposals-
 import {
   enqueueSave,
   knownTreatment,
-  markFocusIntent,
   rememberToast,
   rememberTreatment,
   takeToast,
@@ -120,7 +119,6 @@ export function useAuditTreatment(
     // 新しく選んだら、前に見送ったときのトーストは閉じる。古い「元に戻す」が、新しい選びを上書きしないため。
     const toast = takeToast(number);
     if (toast !== undefined) dismissToast(toast);
-    markFocusIntent(number, Date.now());
     lastRequest.current += 1;
     const request = lastRequest.current;
     setValue(next);
@@ -139,7 +137,6 @@ export function useAuditTreatment(
         notifyUndoable(dismissedText(number), () => {
           const target = undoDismissTarget(knownTreatment(number), before);
           if (target === undefined) return;
-          markFocusIntent(number, Date.now());
           void save(target).then((ok) => {
             if (!ok) notifyError(TREATMENT_FAILURE_TEXT);
           });

@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { m } from "motion/react";
-import { useEffect, useRef } from "react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
@@ -14,7 +13,6 @@ import {
   type ProposalAction,
 } from "@/client/features/proposals/lib/audit-view";
 import { usePrefersReducedMotion } from "@/client/hooks/use-reduced-motion";
-import { isFocusLost } from "@/client/lib/main-content";
 import { MOTION_BUTTON_TRANSITION, tapMotion } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 
@@ -28,13 +26,7 @@ const COLUMN_CLASS_NAME = "w-[8.5rem] px-3";
 
 // 「作業項目を足す」のボタン。選択欄より控えめにするため、枠も地もない小さなボタンにする。
 // 下書きを読んでいる間は、押せない見た目と読み上げ(`aria-disabled`、`aria-busy`)にして、フォーカスは受けたまま残す。
-function AddButton({
-  number,
-  onFocusChange,
-}: {
-  number: number;
-  onFocusChange: (focused: boolean) => void;
-}) {
+function AddButton({ number }: { number: number }) {
   const reduceMotion = usePrefersReducedMotion();
   const add = useAddFromProposal(number);
   return (
@@ -54,8 +46,6 @@ function AddButton({
         {...{ [PROPOSAL_ACTION_ATTRIBUTE]: number }}
         {...(add.loading ? {} : tapMotion(reduceMotion))}
         onClick={() => void add.start()}
-        onFocus={() => onFocusChange(true)}
-        onBlur={() => onFocusChange(false)}
         aria-busy={add.loading || undefined}
         aria-disabled={add.loading || undefined}
       >
@@ -77,8 +67,8 @@ function AddButton({
  * 出すものは、`proposalAction` が決める。結んだ項目があればリンク(番号と状態)、対応する案は「作業項目を足す」のボタンを出す。
  * 結んだ項目が完了した後に再発した案は、リンクとボタンを、リンクを上にして並べる。
  * ボタンを押すと、案から作った下書きで、足すダイアログを開く(`useAddFromProposal`)。
- * ボタンにフォーカスがあるまま、足した項目へのリンクに替わったときは、フォーカスをリンクへ移す。
- * フォーカスが行き場を失ったときだけ移す。あなたがほかへ移したフォーカスは、動かさない。
+ * 足した項目は、案を「作業項目にした案」の区画へ移すので、ボタンは同じ行のままリンクに替わらない。
+ * ボタンが消えたときのフォーカスは、区画を移る行と同じ規則で移す(`useAuditFocusAfterMove`)。
  *
  * @param props.number 案の番号。
  * @param props.action 出す操作。
@@ -90,18 +80,6 @@ export function AuditProposalWorkItem({
   number: number;
   action: ProposalAction;
 }) {
-  // ボタンにフォーカスがあるか。ボタンが外れても blur は届かないので、外れた後も、最後の値が残る。
-  const buttonFocused = useRef(false);
-  const link = useRef<HTMLAnchorElement>(null);
-  const hasLink = action.link !== null;
-  useEffect(() => {
-    if (!hasLink) return;
-    if (buttonFocused.current && isFocusLost(document.activeElement)) {
-      link.current?.focus({ preventScroll: true });
-    }
-    buttonFocused.current = false;
-  }, [hasLink]);
-
   return (
     <>
       {action.link !== null && (
@@ -112,7 +90,6 @@ export function AuditProposalWorkItem({
           )}
         >
           <Link
-            ref={link}
             to="/items/$id"
             params={{ id: action.link.id }}
             {...{ [PROPOSAL_ACTION_ATTRIBUTE]: number }}
@@ -126,14 +103,7 @@ export function AuditProposalWorkItem({
           </span>
         </p>
       )}
-      {action.add && (
-        <AddButton
-          number={number}
-          onFocusChange={(focused) => {
-            buttonFocused.current = focused;
-          }}
-        />
-      )}
+      {action.add && <AddButton number={number} />}
     </>
   );
 }
