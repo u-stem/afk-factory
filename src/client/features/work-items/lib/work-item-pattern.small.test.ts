@@ -195,8 +195,12 @@ describe("factoryChoicePending", () => {
     expect(factoryChoicePending(false, null)).toBe(false);
   });
 
-  test("is false for the item that a human chose", () => {
+  test("is false while the box is off for the item that a human chose", () => {
     expect(factoryChoicePending(false, "human")).toBe(false);
+  });
+
+  test("is true when the box is turned on for the item that a human chose", () => {
+    expect(factoryChoicePending(true, "human")).toBe(true);
   });
 });
 

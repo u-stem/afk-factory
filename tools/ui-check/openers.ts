@@ -682,6 +682,7 @@ async function runOpener(view: Bun.WebView, opener: Opener): Promise<void> {
       await waitForDialog(view);
       return;
     case "edit-flow-off":
+    case "edit-flow-on":
       await clickWithText(view, "button", "編集");
       await waitForDialog(view);
       await checkFlowChoices(view, ["ファクトリーに任せる"]);

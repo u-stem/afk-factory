@@ -574,6 +574,7 @@ export type SeededIds = {
  * - `edit-review`: 待機中のレビューの項目の状況のタブで、編集のダイアログを開く。タイトルを読むだけの欄にし、説明の欄がないので、広い幅でも1列の狭い枠で出る
  * - `edit-flow`: Issue から足した項目の詳細で、編集のダイアログを開く。「流れ」の欄に、「ファクトリーに任せる」が出る。入っているか、切れているかは、項目の選び手で決まる
  * - `edit-flow-off`: `edit-flow` の後に、「ファクトリーに任せる」を切る。2つのチェックボックスは、ファクトリーの選びを見せたまま、切れる。誰も選んでいない項目では、添え書きも消える
+ * - `edit-flow-on`: 人が選んだ項目で、`edit-flow` の後に、「ファクトリーに任せる」を入れる。2つの文書のチェックボックスは空になり、名前の右に添え書きが出る
  * - `edit-flow-pick`: `edit-flow` の後に、「設計を書く」を入れる。「ファクトリーに任せる」は、切れる
  * - `add-preview`: 追加のダイアログを開き、リポジトリ(store-web)を選び、タイトルと説明を打って、説明の「プレビュー」のタブを選ぶ。広い幅では、プレビューが入力欄と同じ高さを埋める
  * - `add-readiness-missing`: 追加のダイアログを、プロダクトを選ばずに開き、タイトルだけを打って「不足を確かめる」を押す。ファクトリーが決める足りないもの(プロダクトが未定)と、エージェントが挙げる足りない点が並ぶ
@@ -623,6 +624,7 @@ export type Opener =
   | "edit-review"
   | "edit-flow"
   | "edit-flow-off"
+  | "edit-flow-on"
   | "edit-flow-pick"
   | "add-preview"
   | "add-readiness-missing"
@@ -701,6 +703,7 @@ const OPENER_PAGES: readonly (readonly [
   ["edit-flow", FLOW_HUMAN_ITEM_PATH, undefined],
   ["edit-flow-off", FLOW_CHOSEN_ITEM_PATH, undefined],
   ["edit-flow-off", FLOW_UNJUDGED_ITEM_PATH, undefined],
+  ["edit-flow-on", FLOW_HUMAN_ITEM_PATH, undefined],
   ["edit-flow-pick", FLOW_CHOSEN_ITEM_PATH, undefined],
   // 足す前の確かめの結果。プロダクトを選ばない一覧の画面から開く2つと、「ストア」のページから開く2つ。
   ["add-readiness-missing", "/auto", undefined],

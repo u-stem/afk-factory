@@ -172,8 +172,8 @@ const IDS = {
 };
 
 describe("buildScenarios", () => {
-  test("takes 724 shots by default", () => {
-    expect(buildScenarios({}).length).toBe(724);
+  test("takes 728 shots by default", () => {
+    expect(buildScenarios({}).length).toBe(728);
   });
 
   test("never takes the same shot twice", () => {
@@ -426,7 +426,7 @@ describe("buildScenarios", () => {
   test.each([
     [FLOW_CHOSEN_ITEM_PATH, ["edit-flow", "edit-flow-off", "edit-flow-pick"]],
     [FLOW_UNJUDGED_ITEM_PATH, ["edit-flow", "edit-flow-off"]],
-    [FLOW_HUMAN_ITEM_PATH, ["edit-flow"]],
+    [FLOW_HUMAN_ITEM_PATH, ["edit-flow", "edit-flow-on"]],
   ] as const)(
     "shoots the edit dialog with the choice of the factory from %s in both themes and widths",
     (path, openers) => {
@@ -631,7 +631,7 @@ describe("buildScenarios", () => {
   });
 
   test("shoots every page in the requested accent", () => {
-    expect(buildScenarios({ accent: "yellow" }).length).toBe(710);
+    expect(buildScenarios({ accent: "yellow" }).length).toBe(714);
   });
 
   test("uses the requested width for the accent sweep too", () => {
