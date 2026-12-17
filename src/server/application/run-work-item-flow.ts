@@ -14,6 +14,7 @@ import {
 } from "@/server/application/run-work-item-context";
 import { CONFIG_PATH } from "@/server/domain/config-rules";
 import type { FactorySettings } from "@/server/domain/factory-settings";
+import type { RunKind } from "@/server/domain/run-kind";
 import type { WorkItem } from "@/server/domain/work-item";
 
 /**
@@ -27,6 +28,8 @@ export type Workspace = { worktree: string; base: string } | null;
 export type RunFlow = {
   readonly deps: RunWorkItemDeps;
   readonly run: Run;
+  /** 実行の種類。流れを始めるときに1回だけ読む(`readRunKind`)。 */
+  readonly runKind: RunKind;
   readonly item: WorkItem;
   readonly stop: RunStop;
   /** 流れを始めた時の設定。再開したときは、再開した時の設定。 */

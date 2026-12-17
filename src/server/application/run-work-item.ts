@@ -9,6 +9,7 @@ import type {
   Run,
   RunChanges,
 } from "@/server/application/ports/run-repository";
+import { readRunKind } from "@/server/application/run-kind";
 import { agentLogPath, workTreePath } from "@/server/application/run-paths";
 import { createAgentSessions } from "@/server/application/run-work-item-agent";
 import {
@@ -38,7 +39,6 @@ import {
 } from "@/server/application/run-work-item-flow";
 import {
   assertDocumentAffordable,
-  continuesInput,
   documentsWrittenBy,
   holdForReview,
   writeDocumentBeforeImplementing,
@@ -115,7 +115,6 @@ import type { GitIdentity } from "@/server/domain/git-identity";
 import { toAgentMessage } from "@/server/domain/input-request";
 import {
   finishedPreparing,
-  isContinuation,
   isParkableStop,
   isRevision,
   rangeBaseOf,
@@ -177,6 +176,7 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       const flow: RunFlow = {
         deps,
         run,
+        runKind: readRunKind(deps, run),
         item,
         stop,
         settings: deps.settings.get(),
@@ -184,18 +184,9 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
         lastMessage,
       };
       // 準備を終えた実行は、続きから進める。準備の途中で止まった実行は、準備からやり直す。
-      // 修正の実行の準備は、毎回、PR のブランチの先頭から始める(`prepareRevision`)。
-      // 入力待ちから続けた実行の準備は、止まった実行の作業のフォルダを開くだけである(`prepareContinuation`)。
       const context = finishedPreparing(run)
         ? await reopen(flow, run.startSha)
-        : isRevision(run)
-          ? await openSession(
-              flow,
-              await prepareRevision(flow, run.originRunId),
-            )
-          : isContinuation(run)
-            ? await prepareContinuation(flow)
-            : await prepare(flow);
+        : await prepareFromScratch(flow);
       await work(context);
     } catch (error) {
       // 止めた側(一時停止と中止)が、実行と作業項目の状態を書いてある。worktree は、再開できるよう残す。
@@ -209,6 +200,25 @@ export function createRunWorkItem(deps: RunWorkItemDeps): RunWorkItem {
       stop.end();
     }
   };
+}
+
+// 準備を終えていない実行を、種類に合わせて準備する。
+// 修正の実行の準備は、毎回、PR のブランチの先頭から始める(`prepareRevision`)。
+// 入力待ちから続けた実行と、文書のやり直しで足した実行の準備は、止まった実行の作業のフォルダを開くだけである(`prepareContinuation`)。
+async function prepareFromScratch(flow: RunFlow): Promise<RunContext> {
+  const { runKind } = flow;
+  switch (runKind.kind) {
+    case "revision":
+      return openSession(
+        flow,
+        await prepareRevision(flow, runKind.originRunId),
+      );
+    case "continuation":
+    case "gate_redo":
+      return prepareContinuation(flow);
+    case "new":
+      return prepare(flow);
+  }
 }
 
 async function prepare(flow: RunFlow): Promise<RunContext> {
@@ -305,7 +315,7 @@ async function prepareContinuation(flow: RunFlow): Promise<RunContext> {
 // 修正の実行の PR の基点は、実行に書いた既定のブランチの先頭と PR の先頭から、準備のときと同じに決まる。
 // 修正の実行は、PR を作った実行の worktree を使う。
 async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
-  const { deps, run, stop } = flow;
+  const { deps, run, runKind, stop } = flow;
   const worktree = workTreePath(deps.dirs, workTreeOwnerId(run));
   const exists = await deps.git.hasWorktree(worktree);
   // 止めた後は、フォルダがなくてもブランチを消さない。止めた後に始まった流れ(開発中の評価し直しの後など)も、ここで抜ける。
@@ -320,12 +330,12 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
       await deps.git.removeWorktree(
         run.repository,
         worktree,
-        isRevision(run) ? null : run.branch,
+        runKind.kind === "revision" ? null : run.branch,
       );
     } catch (error) {
       detail += `\n\ncleanup failed: ${String(error)}`;
       // 修正の実行の ID には、片付ける worktree がない。PR を作った実行の片付けが、請け負う。
-      if (!isRevision(run)) scheduleCleanup(deps, run);
+      if (runKind.kind !== "revision") scheduleCleanup(deps, run);
     }
     throw new RunFailure("worktree_missing", detail);
   }
@@ -339,11 +349,11 @@ async function reopen(flow: RunFlow, sha: string): Promise<RunContext> {
   // 修正の実行が設定などを読む起点は、準備のときと同じ入力から決める PR の基点。
   // 修正の実行があるのは、PR を作る流れだけである。
   const readFrom =
-    followsPullRequest(flow.item.kind) && isRevision(run)
+    followsPullRequest(flow.item.kind) && runKind.kind === "revision"
       ? await prepareBase(
           deps,
           run,
-          run.originRunId,
+          runKind.originRunId,
           sha,
           run.targetSha,
           run.baseSha,
@@ -663,7 +673,7 @@ async function openSession(
   flow: RunFlow,
   prepared: PreparedRun,
 ): Promise<RunContext> {
-  const { deps, run, item, stop } = flow;
+  const { deps, run, runKind, item, stop } = flow;
   const runDir = `${deps.dirs.runs}/${run.id}`;
   const merged = mergeExtensions(await layerStages(flow, prepared));
   stop.check();
@@ -688,6 +698,7 @@ async function openSession(
   return {
     deps,
     run,
+    runKind,
     item,
     stop,
     configSha: prepared.configSha,
@@ -819,7 +830,8 @@ async function workToPullRequest(
     | "setup",
 ): Promise<void> {
   // 衝突の解消の依頼だけで、衝突がもうないときは、エージェントを起こさず、決まった答えで終える。
-  if (isRevision(context.run) && endsWithoutAgent(context)) {
+  const { runKind } = context;
+  if (runKind.kind === "revision" && endsWithoutAgent(context)) {
     finishConflictGone(context);
     return;
   }
@@ -852,7 +864,7 @@ async function workToPullRequest(
       phase === "designing" ||
       context.usage.sessionId() === null;
     const declines =
-      asksTask && isRevision(context.run)
+      asksTask && runKind.kind === "revision"
         ? await findingDeclinesOf(context)
         : undefined;
     await context.session.work(
@@ -861,8 +873,8 @@ async function workToPullRequest(
     );
   }
   // 修正の実行は、同じ PR を更新する。題は書かせず、依頼の中身ごとの答えと、書き直した本文を書かせる。
-  if (isRevision(context.run)) {
-    await reviseWork(context, context.run.originRunId);
+  if (runKind.kind === "revision") {
+    await reviseWork(context, runKind.originRunId);
     return;
   }
   const verified = await verifyWithFixes(context);
@@ -976,8 +988,20 @@ function taskPrompt(
   context: RunContext,
   declines?: readonly (FindingDeclineReason | undefined)[],
 ): string {
-  if (isRevision(context.run)) return revisionTask(context, declines);
-  if (continuesInput(context)) return continuationTask(context);
+  switch (context.runKind.kind) {
+    case "revision":
+      return revisionTask(context, declines);
+    case "continuation":
+      return continuationTask(context);
+    case "new":
+    case "gate_redo":
+      return patternTask(context);
+  }
+}
+
+// 修正の実行と、入力待ちから続けた実行を除く実行に、最初に頼む仕事の文。パターンで決まる。
+// 文書のやり直しの実行は、入力待ちの続きではなく、自分で書いた文書で実装する。
+function patternTask(context: RunContext): string {
   const nextNonce = () => context.deps.ids.generate();
   switch (patternOfRun(context.run, context.item.kind)) {
     case "setup":

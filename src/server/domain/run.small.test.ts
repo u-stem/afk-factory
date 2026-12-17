@@ -10,7 +10,6 @@ import {
   hasCommitTrailer,
   isCanceledMidRun,
   isCloseReason,
-  isContinuation,
   isDecisionPauseReason,
   isFailureKind,
   isParkableStop,
@@ -170,25 +169,6 @@ describe("workTreeOwnerId", () => {
       }),
     ).toBe("run-1");
   });
-});
-
-describe("isContinuation", () => {
-  test.each([
-    ["a run on its own worktree", null, null, false],
-    ["a run that continues an earlier one", null, "run-1", true],
-    [
-      "a revision run of a PR that a continuation made",
-      "run-2",
-      "run-1",
-      false,
-    ],
-    ["a revision run of an ordinary PR", "run-1", null, false],
-  ])(
-    "tells a continuation run from the others (%s)",
-    (_case, originRunId, continuesRunId, expected) => {
-      expect(isContinuation({ originRunId, continuesRunId })).toBe(expected);
-    },
-  );
 });
 
 describe("pullRequestRunId", () => {

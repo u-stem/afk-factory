@@ -20,7 +20,6 @@ import {
 } from "@/server/application/run-work-item-context.test-support";
 import {
   assertDocumentAffordable,
-  continuesInput,
   documentsWrittenBy,
   holdForReview,
   writeDocumentBeforeImplementing,
@@ -282,6 +281,14 @@ function setUp(document: GateDocument, options: Options = {}) {
   const context: RunContext = {
     ...base,
     run: { ...base.run, pattern: options.pattern ?? found.pattern },
+    runKind:
+      options.redo === undefined
+        ? base.runKind
+        : {
+            kind: "gate_redo",
+            continuesRunId: "run-0",
+            document: options.redo.of,
+          },
     usage: {
       ...base.usage,
       budgetLeft: () => options.budgetLeft ?? 100,
@@ -825,50 +832,6 @@ describe.each(GATE_DOCUMENT_NAMES)(
   },
 );
 
-describe("continuesInput", () => {
-  const continuation = {
-    originRunId: null,
-    continuesRunId: "run-0",
-  };
-  const contextWith = (
-    redos: Partial<ReturnType<typeof fakeContext>["deps"]>,
-  ): RunContext => {
-    const base = fakeContext(NOW);
-    return {
-      ...base,
-      run: { ...base.run, ...continuation },
-      deps: { ...base.deps, ...redos },
-    };
-  };
-  const REDO = {
-    runId: "run-1",
-    previousRunId: "run-0",
-    note: "n",
-    createdAt: NOW,
-  };
-  const redos = (found: boolean) => ({
-    findByRun: () => (found ? REDO : undefined),
-    listInFlow: () => [],
-    countInFlow: () => 0,
-  });
-
-  test("is true for a continuation run that no redo added", () => {
-    expect(continuesInput(contextWith({}))).toBe(true);
-  });
-
-  test("is false for a continuation run that a redo of the requirements added", () => {
-    expect(
-      continuesInput(contextWith({ requirementsRedos: redos(true) })),
-    ).toBe(false);
-  });
-
-  test("is false for a continuation run that a redo of the design added", () => {
-    expect(continuesInput(contextWith({ designRedos: redos(true) }))).toBe(
-      false,
-    );
-  });
-});
-
 const BOTH: FlowPattern = "requirements_design_first";
 
 // 人が承認した要件。設計の段階が前提にする。
@@ -1065,8 +1028,7 @@ describe("documentsWrittenBy", () => {
     } = {},
   ): RunContext => {
     const base = fakeContext(NOW);
-    return {
-      ...base,
+    return fakeContext(NOW, {
       run: {
         ...base.run,
         pattern,
@@ -1077,7 +1039,6 @@ describe("documentsWrittenBy", () => {
         originRunId: options.revision === true ? "run-0" : null,
       },
       deps: {
-        ...base.deps,
         requirementsRedos: createFakeGateRedos(
           options.redoOf === "requirements" ? [REDO] : [],
         ),
@@ -1085,7 +1046,7 @@ describe("documentsWrittenBy", () => {
           options.redoOf === "design" ? [REDO] : [],
         ),
       },
-    };
+    });
   };
 
   test("writes both documents, in order, for a run that starts in the pattern with both", () => {

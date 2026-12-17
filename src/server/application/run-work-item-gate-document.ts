@@ -1,7 +1,6 @@
 import {
   currentRedosOf,
   findDocument,
-  redosOf,
 } from "@/server/application/gate-document-records";
 import {
   GateReached,
@@ -46,11 +45,7 @@ import type {
   Requirements,
   RequirementsField,
 } from "@/server/domain/requirements";
-import {
-  isContinuation,
-  isRevision,
-  workTreeOwnerId,
-} from "@/server/domain/run";
+import { workTreeOwnerId } from "@/server/domain/run";
 import {
   launchPurposeOfRole,
   type SecondarySessionRole,
@@ -124,25 +119,6 @@ export function assertDocumentAffordable(
 }
 
 /**
- * 実行が、入力待ちから続けた実行かを答える。
- *
- * 要件か設計のやり直しで足した実行も、連なりの最初の実行の作業のフォルダを使う(`isContinuation`)が、入力待ちの続きではない。
- * 自分で文書を書き、その文書で実装する。入力待ちの止まりも、持たない。
- *
- * @param context 実行。
- */
-export function continuesInput(
-  context: Pick<RunContext, "run" | "deps">,
-): boolean {
-  const { deps, run } = context;
-  return (
-    isContinuation(run) &&
-    deps.designRedos.findByRun(run.id) === undefined &&
-    deps.requirementsRedos.findByRun(run.id) === undefined
-  );
-}
-
-/**
  * 実行が、自分で書く文書を、書く順に答える。
  *
  * 新しく着手した実行は、パターンの文書をすべて書く。
@@ -150,18 +126,24 @@ export function continuesInput(
  * 前の文書は、流れのいちばん新しい文書(人が承認したもの)を引き継ぐ。人が承認した文書を、書き直さないため。
  * 修正の実行と、入力待ちから続けた実行は、文書を書かない。
  *
- * @param context 実行と、その保存先と、作業項目。
+ * @param context 実行の種類と、実行と、作業項目。
  */
 export function documentsWrittenBy(
-  context: Pick<RunContext, "run" | "deps" | "item">,
+  context: Pick<RunContext, "runKind" | "run" | "item">,
 ): readonly GateDocument[] {
-  const { deps, run, item } = context;
-  if (isRevision(run) || continuesInput(context)) return [];
-  const documents = documentsOf(patternOfRun(run, item.kind));
-  const redone = documents.findIndex(
-    (document) => redosOf(deps, document).findByRun(run.id) !== undefined,
-  );
-  return redone < 0 ? documents : documents.slice(redone);
+  const { runKind, run, item } = context;
+  switch (runKind.kind) {
+    case "revision":
+    case "continuation":
+      return [];
+    case "new":
+      return documentsOf(patternOfRun(run, item.kind));
+    case "gate_redo": {
+      const documents = documentsOf(patternOfRun(run, item.kind));
+      // パターンが通らない文書のやり直しは、すべての文書を書く。
+      return documents.slice(Math.max(documents.indexOf(runKind.document), 0));
+    }
+  }
 }
 
 /**
@@ -260,9 +242,10 @@ function redoMaterialOf<D, F extends string>(
   context: RunContext,
   kit: DocumentKit<D, F>,
 ): RedoMaterial<D> | undefined {
-  const { deps, run, item } = context;
-  const redo = redosOf(deps, kit.document).findByRun(run.id);
-  if (redo === undefined) return undefined;
+  const { deps, run, runKind, item } = context;
+  if (runKind.kind !== "gate_redo" || runKind.document !== kit.document) {
+    return undefined;
+  }
   const owner = workTreeOwnerId(run);
   const previous = kit.findLatest(deps, owner);
   if (previous === undefined) {
