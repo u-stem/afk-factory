@@ -160,6 +160,8 @@
 
 - 層の構成と依存の規則は `docs/development/dependency-rules.md` にある
   - ファイルを足す前に読む
+- `docs/development/dependency-rules.md` に書くのは、層の構成と依存の規則だけである
+  - ほかの事実の行き先は、`docs/README.md` の「SSOT の一覧」で決める
 - API に操作を足すときは、`docs/development/entries.md` を読む
   - CLI と MCP の入口に出すかを、分類表に書く
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
