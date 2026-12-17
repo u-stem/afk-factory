@@ -20,13 +20,11 @@ import {
 import type { FixRereviewWaitReason } from "@/server/domain/finding-fix-rereview";
 import type { ReplyPost, ThreadResolve } from "@/server/domain/github-reply";
 import type { InputRequest } from "@/server/domain/input-request";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import type { PrePrReview } from "@/server/domain/pre-pr-review";
 import type { ReviewReport } from "@/server/domain/pull-request-review";
 import type { RunRequirements } from "@/server/domain/requirements";
-import {
-  REVIEW_DRAFT_WATCH_MS,
-  REVIEW_POST_WINDOW_MS,
-} from "@/server/domain/review-post";
+import { REVIEW_DRAFT_WATCH_MS } from "@/server/domain/review-post";
 import type { RunLaunch } from "@/server/domain/run-launch";
 import type { WorkItem } from "@/server/domain/work-item";
 
@@ -882,7 +880,7 @@ describe("createListRuns", () => {
 
       test("says that they are tried again within the period of posting", () => {
         expect(
-          resolvesSentAt(new Date(NOW.getTime() - REVIEW_POST_WINDOW_MS))?.map(
+          resolvesSentAt(new Date(NOW.getTime() - POST_WINDOW_MS))?.map(
             (count) => count.retry,
           ),
         ).toEqual([true]);
@@ -890,9 +888,9 @@ describe("createListRuns", () => {
 
       test("says that they are not tried again after the period of posting", () => {
         expect(
-          resolvesSentAt(
-            new Date(NOW.getTime() - REVIEW_POST_WINDOW_MS - 1),
-          )?.map((count) => count.retry),
+          resolvesSentAt(new Date(NOW.getTime() - POST_WINDOW_MS - 1))?.map(
+            (count) => count.retry,
+          ),
         ).toEqual([false]);
       });
 

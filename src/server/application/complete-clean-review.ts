@@ -6,9 +6,9 @@ import type { ReviewPostStore } from "@/server/application/ports/review-post-sto
 import type { RunRepository } from "@/server/application/ports/run-repository";
 import type { WorkItemRepository } from "@/server/application/ports/work-item-repository";
 import { judgeConfirm } from "@/server/domain/investigation";
+import { POST_WINDOW_MS } from "@/server/domain/post-attempt";
 import { hasNoFindings } from "@/server/domain/pull-request-review";
 import {
-  REVIEW_POST_WINDOW_MS,
   type ReviewPostState,
   reviewPostWindowStart,
 } from "@/server/domain/review-post";
@@ -30,7 +30,7 @@ export type CleanReviewCompletion = {
    *
    * 投稿が片づけば、`complete` が完了にするので、人の出番ではない。投稿が決まった形で終わらなければ(止めた、下書き、失敗など)、人の出番になる。
    * 「PR のレビュー」か「レビューの投稿」が切れていれば、投稿は来ないので、待っていない。
-   * レビューが終わってから、投稿する期間(`REVIEW_POST_WINDOW_MS`)を過ぎていれば、待っていない。記録がないことも、書き込みの途中も、結果が分からないことも、期間を過ぎれば、片づかないものとして人の出番にする。
+   * レビューが終わってから、投稿する期間(`POST_WINDOW_MS`)を過ぎていれば、待っていない。記録がないことも、書き込みの途中も、結果が分からないことも、期間を過ぎれば、片づかないものとして人の出番にする。
    * 確かめるのをやめた投稿(`unknown_expired`)は、期間の中でも、待っていない。
    * 書く直前に先頭が動いた投稿と、動いたか分からない投稿は、完了にならないので、待っていない。
    *
@@ -160,7 +160,7 @@ export function createCleanReviewCompletion(deps: {
         const waited =
           deps.clock.now().getTime() -
           reviewPostWindowStart(findingFree.finishedAt, null).getTime();
-        if (waited >= REVIEW_POST_WINDOW_MS) return false;
+        if (waited >= POST_WINDOW_MS) return false;
         const post = deps.posts
           .listByWorkItem(workItemId)
           .get(findingFree.runId)?.post;
