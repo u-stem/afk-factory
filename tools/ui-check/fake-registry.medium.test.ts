@@ -94,7 +94,7 @@ async function fetchInChild(guardUrl: string, url: string): Promise<void> {
         PATH: process.env["PATH"] ?? "",
         HTTP_PROXY: guardUrl,
         HTTPS_PROXY: guardUrl,
-        NO_PROXY: "127.0.0.1,localhost",
+        NO_PROXY: "127.0.0.1,localhost,[::1],::1",
       },
       stdout: "ignore",
       stderr: "ignore",
@@ -110,13 +110,24 @@ describe("the network guard", () => {
     expect(watching.attempts).toEqual([]);
   });
 
-  test("sees a request for the real registry", async () => {
+  // 宛先は、予約された `.invalid` のホストにする。Bun が経由先の指定を無視しても、本物のサーバーには届かない。
+  test("sees an https request that goes out", async () => {
     const watching = await guard();
 
-    await fetchInChild(watching.url, "https://registry.npmjs.org/zod");
+    await fetchInChild(watching.url, "https://nonexistent-host.invalid/zod");
 
     expect(watching.attempts).toEqual([
-      "CONNECT registry.npmjs.org:443 HTTP/1.1",
+      "CONNECT nonexistent-host.invalid:443 HTTP/1.1",
+    ]);
+  });
+
+  test("sees an http request that goes out", async () => {
+    const watching = await guard();
+
+    await fetchInChild(watching.url, "http://nonexistent-host.invalid/zod");
+
+    expect(watching.attempts).toEqual([
+      "GET http://nonexistent-host.invalid/zod HTTP/1.1",
     ]);
   });
 
@@ -148,10 +159,10 @@ describe("assertNoOutsideRequests", () => {
 
   test("fails and names the request that reached the guard", async () => {
     const watching = await guard();
-    await fetchInChild(watching.url, "https://registry.npmjs.org/zod");
+    await fetchInChild(watching.url, "https://nonexistent-host.invalid/zod");
 
     expect(() => assertNoOutsideRequests(watching)).toThrow(
-      "CONNECT registry.npmjs.org:443 HTTP/1.1",
+      "CONNECT nonexistent-host.invalid:443 HTTP/1.1",
     );
   });
 });

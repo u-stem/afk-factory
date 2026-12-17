@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import { REGISTRY_URL_VARIABLE } from "@/server/infrastructure/npm/registry-url";
+
 // サーバーに写す、ui-check を動かした環境の変数。
 // ほかの変数(利用者のトークンや、afk-factory の設定)は渡さない。サーバーと偽物が、利用者のものに触れないため。
 const PASSED_VARIABLES = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL"];
@@ -45,11 +47,13 @@ export function serverEnv(
     // 本物の claude、gh、git より先に、偽物を見つけさせる。
     PATH: `${fakesBin}:${parent.PATH ?? ""}`,
     // npm のレジストリは、手元の偽物に向ける。足した依存の確かめが、本物のレジストリに出ないため。
-    AFK_FACTORY_NPM_REGISTRY_URL: network.registryUrl,
-    // それでも外へ出ようとした通信は、見張りに届かせて、撮影を失敗にする。偽のレジストリは、経由先から外す。
+    [REGISTRY_URL_VARIABLE]: network.registryUrl,
+    // それでも外へ出ようとした通信は、見張りに届かせて、撮影を失敗にする。
     HTTP_PROXY: network.guardUrl,
     HTTPS_PROXY: network.guardUrl,
     ALL_PROXY: network.guardUrl,
-    NO_PROXY: "127.0.0.1,localhost",
+    // 偽のレジストリは、経由先から外す。手元のアドレスは、書き方が1つではないので、IPv6 の `[::1]` と `::1` も外す。
+    // Bun が、どの書き方で `NO_PROXY` を照らすかは、使う側の実装次第なので、両方を並べる。
+    NO_PROXY: "127.0.0.1,localhost,[::1],::1",
   };
 }

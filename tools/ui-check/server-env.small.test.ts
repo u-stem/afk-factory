@@ -86,7 +86,7 @@ describe("serverEnv", () => {
     },
   );
 
-  test("keeps the fake registry out of the proxy", () => {
-    expect(envOf().NO_PROXY).toBe("127.0.0.1,localhost");
+  test("keeps every spelling of the loopback address out of the proxy", () => {
+    expect(envOf().NO_PROXY).toBe("127.0.0.1,localhost,[::1],::1");
   });
 });
