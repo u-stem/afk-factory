@@ -40,6 +40,7 @@ type Deps = ToollessJudgementDeps & {
     | "listStartCandidates"
     | "findById"
     | "markPatternJudged"
+    | "clearPatternJudged"
     | "chooseRoutedPattern"
   >;
   /** 利用の上限で一時停止した実行と、項目の最新の実行を読む。 */
