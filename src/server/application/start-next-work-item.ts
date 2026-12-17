@@ -38,6 +38,7 @@ import {
   type ConfigRound,
   type RepositoryConfigs,
 } from "@/server/application/repository-configs";
+import type { RouteWorkItemPatterns } from "@/server/application/route-work-item-patterns";
 import type { RunControl } from "@/server/application/run-control";
 import {
   checkPushNameRepository,
@@ -80,6 +81,7 @@ import {
   nextWorkItem,
   type StartCandidate,
 } from "@/server/domain/next-work-item";
+import { needsPatternJudgement } from "@/server/domain/pattern-routing";
 import type { ProductExtension } from "@/server/domain/product";
 import {
   isSameRepository,
@@ -153,6 +155,8 @@ type StartNextDeps = {
   /** 生きているプロダクトが結んだ全拡張リポジトリの確かめ。`extensionChecks` と同じ回を渡す。 */
   readonly checkExtensions: CheckRegisteredExtensions;
   readonly blocks: StartBlocks;
+  /** パターンの判断の途中の項目を引く。印を書いた後でも、選びを書くまでは着手しない。 */
+  readonly patternJudging: Pick<RouteWorkItemPatterns, "isJudging">;
   /** 並んでいる指摘だけの依頼の、ラベルの確かめの結果。確かめていないか、ラベルがない依頼は、始めない。 */
   readonly findingHolds: Pick<FindingFixHolds, "labelOf">;
   /** 確かめの結果の記録先。画面が、着手しない理由を出すために読む。 */
@@ -172,6 +176,8 @@ type StartNextDeps = {
 type ReadyCandidate = StartCandidate & {
   readonly productId: string;
   readonly repository: string;
+  /** ファクトリーによるパターンの判断を、まだ待っているか。待っている項目は、着手しない。 */
+  readonly awaitsPatternJudgement: boolean;
 };
 
 /**
@@ -262,6 +268,9 @@ const LEAK_SCANNER_CACHE_MS = 5 * 60 * 1000;
  * 調査とレビューは、設定のファイルを求めない。初期設定より前にも着手できる。
  * gh のログインと gitleaks の起動は、通った答えだけを5分間使い回す。通らなかった答えは、次の回にすぐ確かめ直す。
  * 候補は、並び順の上から、リポジトリが決まった待機中の項目を選ぶ。
+ * ファクトリーによるパターンの判断を待つ項目(`needsPatternJudgement`)と、判断の途中の項目(`patternJudging`)は、選ばない。ほかの候補は、そのまま着手する。
+ * 判断を試みた印のある項目と、パターンを選んだ項目は、今までどおり着手する。判断の失敗で、項目を止め続けないため。
+ * 着手する直前にも、項目を読み直して同じことを確かめる。待機中の項目への着手だけが、この確かめを通る。人が頼んだ作業(再開、入力待ちの続き、修正依頼)は、待機中の項目ではないので、パターンの判断には止められない。
  * 選んだ項目のリポジトリは、設定のファイルを読む前に、GitHub で確かめる(`checkRepository`)。
  * 同じ回の中では、リポジトリごとに1回だけ確かめる。
  * 使ってはいけなければ、理由の印を付けて次の候補へ進む。名前が変わっていれば、新しい名前で進める。
@@ -492,13 +501,21 @@ async function startFromCandidates(
     candidates,
   );
   // PR の確認待ちの上限に達しているときは、調査とレビューだけを着手の候補にする。
-  const skipped = new Set<string>(
-    backlogFull
+  // パターンの判断を待つ項目と、判断の途中の項目は、この回は着手しない。ほかの候補は、そのまま着手する。
+  const skipped = new Set<string>([
+    ...(backlogFull
       ? candidates
           .filter((ready) => !leavesResultText(ready.kind))
           .map((ready) => ready.id)
-      : [],
-  );
+      : []),
+    ...candidates
+      .filter(
+        (ready) =>
+          ready.awaitsPatternJudgement ||
+          deps.patternJudging.isJudging(ready.id),
+      )
+      .map((ready) => ready.id),
+  ]);
   const checks = new Map<string, RoundCheck>();
   // 着手の候補がなくなったときの結果。PR の確認待ちの上限で候補を調査とレビューに絞っていれば、着手しない理由は、上限のままにする。
   const nothingToStart = async (): Promise<StartNextResult> => {
@@ -1568,6 +1585,11 @@ async function start(
     return "resume";
   }
   const { item, attempt } = now;
+  // 確かめる間に、文が直されて判断を待つ状態に戻ったか、判断が始まった項目は、着手しない。
+  // 項目を読み直してから実行を足すまでに await はないので、この答えは、実行を足すときにも変わらない。
+  if (needsPatternJudgement(item) || deps.patternJudging.isJudging(item.id)) {
+    return "skipped";
+  }
   // 確かめた拡張リポジトリと、今結んであるものが違えば、確かめ直すまで着手しない。結び直しは、確かめの途中でもありうる。
   if (!sameExtension(checked, now.extension)) return "skipped";
   const runId = deps.ids.generate();

@@ -293,6 +293,10 @@ type Options = {
   requestsAfterBranchCheck?: readonly ChangeRequest[];
   /** 確認待ちの項目の、今の PR を作った実行。新しい順。 */
   origins?: readonly InReviewRun[];
+  /** パターンの判断の途中の項目の ID。 */
+  judging?: readonly string[];
+  /** ブランチの空きを確かめた後に、パターンの判断の途中になった項目の ID。 */
+  judgingAfterBranchCheck?: readonly string[];
   /** 項目の読み直しに返す値の、項目ごとの上書き。 */
   items?: Readonly<Record<string, Partial<WorkItem>>>;
   /** 修正の実行を始められない(依頼が取り下げられたか、項目が確認待ちでなくなった)。 */
@@ -742,6 +746,12 @@ function setUp(options: Options = {}) {
       checks: extensionChecks,
     }),
     blocks,
+    patternJudging: {
+      isJudging: (id) =>
+        options.judging?.includes(id) === true ||
+        (branchChecks.length > 0 &&
+          options.judgingAfterBranchCheck?.includes(id) === true),
+    },
     findingHolds: {
       labelOf: () =>
         options.findingLabel === "unchecked"
@@ -3012,6 +3022,145 @@ describe("createStartNextWorkItem", () => {
         pattern: "implementation",
       },
     ]);
+  });
+
+  describe("an Issue item that awaits the pattern judgement", () => {
+    // item-a は、判断を待つ Issue の項目。item-b は、ふつうの項目。
+    const AWAITING = candidate("item-a", 0, { awaitsPatternJudgement: true });
+    const ISSUE = { source: "github_issue" } as const;
+
+    test("is not started", async () => {
+      const { startNext } = setUp({
+        candidates: [AWAITING],
+        items: { "item-a": ISSUE },
+      });
+
+      expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("does not add a run for it", async () => {
+      const { startNext, added } = setUp({
+        candidates: [AWAITING],
+        items: { "item-a": ISSUE },
+      });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
+    test("does not check the repository of it on GitHub", async () => {
+      const { startNext, checked } = setUp({
+        candidates: [AWAITING],
+        items: { "item-a": ISSUE },
+      });
+
+      await startNext();
+
+      expect(checked).toEqual([]);
+    });
+
+    test("lets the next candidate start", async () => {
+      const { startNext } = setUp({
+        candidates: [AWAITING, ITEM_B],
+        items: { "item-a": ISSUE },
+      });
+
+      expect(await startNext()).toEqual({ started: "item-b" });
+    });
+
+    test("starts once the judgement is done", async () => {
+      const { startNext } = setUp({
+        candidates: [{ ...AWAITING, awaitsPatternJudgement: false }],
+        items: { "item-a": { ...ISSUE, patternJudgedAt: NOW } },
+      });
+
+      expect(await startNext()).toEqual({ started: "item-a" });
+    });
+
+    test("starts with the pattern that the factory chose", async () => {
+      const { startNext, added } = setUp({
+        candidates: [{ ...AWAITING, awaitsPatternJudgement: false }],
+        items: {
+          "item-a": {
+            ...ISSUE,
+            pattern: "requirements_first",
+            patternChosenBy: "factory",
+          },
+        },
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.pattern)).toEqual(["requirements_first"]);
+    });
+
+    test("starts with the default pattern when the factory chose the default", async () => {
+      const { startNext, added } = setUp({
+        candidates: [{ ...AWAITING, awaitsPatternJudgement: false }],
+        items: { "item-a": { ...ISSUE, patternChosenBy: "factory" } },
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.pattern)).toEqual(["implementation"]);
+    });
+
+    test("starts with the default pattern when the attempt to judge it failed", async () => {
+      const { startNext, added } = setUp({
+        candidates: [{ ...AWAITING, awaitsPatternJudgement: false }],
+        items: { "item-a": { ...ISSUE, patternJudgedAt: NOW } },
+      });
+
+      await startNext();
+
+      expect(added.map((run) => run.pattern)).toEqual(["implementation"]);
+    });
+  });
+
+  describe("an item whose pattern is being judged", () => {
+    test("is not started although its mark is written", async () => {
+      const { startNext } = setUp({
+        candidates: [ITEM_A],
+        items: { "item-a": { source: "github_issue", patternJudgedAt: NOW } },
+        judging: ["item-a"],
+      });
+
+      expect(await startNext()).toEqual({ idle: "nothing_to_start" });
+    });
+
+    test("lets the next candidate start", async () => {
+      const { startNext } = setUp({ judging: ["item-a"] });
+
+      expect(await startNext()).toEqual({ started: "item-b" });
+    });
+  });
+
+  describe("an item whose text was edited while the round checked it", () => {
+    test("is not started when the edit put it back to awaiting the judgement", async () => {
+      const { startNext, added } = setUp({
+        candidates: [ITEM_A],
+        changedAfterBranchCheck: {
+          source: "github_issue",
+          patternJudgedAt: new Date("2026-12-03T08:00:00.000Z"),
+        },
+      });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
+
+    test("is not started when the judgement began meanwhile", async () => {
+      const { startNext, added } = setUp({
+        candidates: [ITEM_A],
+        judgingAfterBranchCheck: ["item-a"],
+      });
+
+      await startNext();
+
+      expect(added).toEqual([]);
+    });
   });
 
   test("writes the pattern that the item has when the run starts", async () => {
