@@ -420,7 +420,7 @@ presentation には、実行の中のエージェントが使う入口もある�
 1つは、GitHub を読む入口（`agent-mcp.ts`）である。
 もう1つは、モデルを呼んだ記録を送る入口（`agent-telemetry.ts`）である。
 2つの入口の決まりは、下の2つの節にある。
-層の規則は [architecture.md](./architecture.md) にある。
+層の規則は [dependency-rules.md](./dependency-rules.md) にある。
 
 - 利用者の側の2つの入口は、どちらも `requestGuard` を掛ける
 - MCP の入口は、`/mcp` の1つのパスだけで POST を受ける

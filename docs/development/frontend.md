@@ -2,7 +2,7 @@
 
 この文書が、画面のデータの読み方と、動きの道具の使い方の SSOT である。
 
-- 層の構成と依存の規則は [architecture.md](./architecture.md) にある
+- 層の構成と依存の規則は [dependency-rules.md](./dependency-rules.md) にある
 - 画面の決まり（いつ読み直すか、何を動かすか）は [docs/ui/principles.md](../ui/principles.md) にある
 
 ## 画面のデータ
