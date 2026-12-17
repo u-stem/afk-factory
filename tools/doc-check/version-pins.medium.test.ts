@@ -67,6 +67,22 @@ describe("the versions that CLAUDE.md says are pinned", () => {
     );
   });
 
+  // 版は、固定の説明の後ろの行にも繰り返し出る。範囲の話の行も、同じ版を言う。
+  test.each([
+    ["esbuild", "", " は drizzle-kit 自身の範囲"],
+    ["esbuild", "", " は tsx（"],
+    ["postcss-selector-parser", "", " は @tailwindcss/typography 自身の指定"],
+    ["glob", "glob ", " は minimatch 11 を引き込む"],
+    ["glob", "", " は textlint 自身の指定"],
+  ])(
+    "repeats the override of %s in the line that says %s%s",
+    (name, lead, tail) => {
+      expect(claudeMd).toContain(
+        `  - ${lead}${overrideVersion(name ?? "")}${tail}`,
+      );
+    },
+  );
+
   test("keeps the version of @types/bun equal to the Bun of mise.toml", () => {
     expect(dependencyVersion("@types/bun")).toBe(mise.tools.bun);
   });

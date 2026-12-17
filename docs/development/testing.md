@@ -173,9 +173,13 @@ NODE_ENV=production PORT=23999 \
   - 足す前の確かめの上限（`READINESS_LIMITS` と `READINESS_MCP_LIMIT`）
   - MCP と Issue から足せる、終わっていない項目の上限
   - サーバーのポート（`src/server/infrastructure/listen-port.ts`）
+    - `src/cli/client.ts` の `DEFAULT_URL` が、本番のポートを指すことも確かめる
   - 設定のファイルの上限（`CONFIG_LIMITS`）の、`docs/factory/pipeline.md` の写し
+  - レビューの行のコメントと、1回に数える返信の上限
   - 再レビューに渡す、前のレビューの結果の長さ
-    - 定数は読まず、最大の入力から再レビューの頼みを作って数える
+    - 結果の長さの上限と、答えの行の長さの定数は、読まない
+    - 指摘の件数の上限（`REVIEW_REPORT_LIMITS`）と、返信の本文の上限は読む
+    - 読んだ値から最大の入力を作り、再レビューの頼みを作って数える
     - 文面の字数が変わっても、`docs/factory/limits.md` の数との差が出る
 - 確かめる写しは、表に挙げたものだけである
   - 表にない写しは、確かめない
@@ -183,8 +187,11 @@ NODE_ENV=production PORT=23999 \
 - `tools/doc-check/version-pins.medium.test.ts` が、CLAUDE.md の固定した版を確かめる
   - `package.json` の固定した依存と `overrides` の版が、CLAUDE.md の文と同じである
   - `@types/bun` の版が、`mise.toml` の Bun と同じである
+  - 版を繰り返す、後ろの行（範囲の話の行）も確かめる
   - 固定した版を足したら、このテストにも足す
-- `check_work_item` と `add_work_item` の説明は、定数から作るので、別に確かめない
+- `check_work_item` と `add_work_item` の説明は、定数から作る
+  - 値は、`src/server/presentation/mcp.small.test.ts` が確かめる
+  - 「1時間」の単位は文に書いてあるので、同じテストが窓の長さを確かめる
 
 ## 文書の書き方
 

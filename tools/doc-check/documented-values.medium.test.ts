@@ -4,9 +4,12 @@ import { join } from "node:path";
 import { DEFAULT_URL } from "@/cli/client";
 import type { PreviousReview } from "@/server/application/ports/pull-request-review-store";
 import { rereviewPrompt } from "@/server/application/run-work-item-review-prompts";
+import { REPLY_BODY_MAX_LENGTH } from "@/server/domain/change-request";
 import { CONFIG_LIMITS } from "@/server/domain/config-rules";
 import { ISSUE_OPEN_ITEM_LIMIT } from "@/server/domain/issue-intake";
 import { REVIEW_REPORT_LIMITS } from "@/server/domain/pull-request-review";
+import { MAX_REVIEW_INLINE_COMMENTS } from "@/server/domain/review-post";
+import { REREVIEW_REPLIES_MAX } from "@/server/domain/review-reply";
 import { MCP_OPEN_ITEM_LIMIT } from "@/server/domain/work-item";
 import {
   READINESS_LIMITS,
@@ -36,8 +39,10 @@ const issueOpenItems = ISSUE_OPEN_ITEM_LIMIT;
 
 const production = PRODUCTION_PORT;
 const development = DEVELOPMENT_PORT;
+// worktree のポートの範囲は、`tools/dev/port.ts` の `WORKTREE_PORTS` と同じ式で出す。
+// 同じ範囲の定数は、tools/ の別のフォルダから import できない(`no-relative-parent-imports`)ので、ここで計算する。
+// 本物のファクトリーのポートの最後は、worktree のポートの最後である。
 const firstWorktree = DEVELOPMENT_PORT + 1;
-// 本物のファクトリーのポートの最後。開発のポートの次から、worktree のポートが連続して並ぶ。
 const lastPort = DEVELOPMENT_PORT + WORKTREE_PORT_COUNT;
 
 // 文字数は、前のレビューの区切りの中の文を、実際に作って数える。
@@ -64,7 +69,7 @@ function longestPrevious(): PreviousReview {
     answers: new Map(
       findings.map((_finding, index) => [
         index,
-        { kind: "answer", body: "y".repeat(5000) } as const,
+        { kind: "answer", body: "y".repeat(REPLY_BODY_MAX_LENGTH) } as const,
       ]),
     ),
     headSha,
@@ -95,7 +100,13 @@ function carriedLength(trigger: "reply" | "fix"): number {
     },
     () => "n1",
   );
-  return Array.from(PREVIOUS_REVIEW_BLOCK.exec(text)?.[1] ?? "").length;
+  const block = PREVIOUS_REVIEW_BLOCK.exec(text)?.[1];
+  if (block === undefined) {
+    throw new Error(
+      "The delimiter of the previous review in the re-review prompt has changed shape: update PREVIOUS_REVIEW_BLOCK in this test.",
+    );
+  }
+  return Array.from(block).length;
 }
 
 // 答えを渡さない再レビューの長さが、前のレビューの結果の上限である。
@@ -243,6 +254,40 @@ const COPIES: ReadonlyArray<readonly [string, string]> = [
   [
     "docs/factory/pipeline.md",
     `パスは、制御文字を含まない ${CONFIG_LIMITS.pathLength} 字まで`,
+  ],
+
+  // レビューの行のコメントの上限(`MAX_REVIEW_INLINE_COMMENTS`)
+  [
+    "docs/guide/pull-request-reviews.md",
+    `1つのレビューに、${MAX_REVIEW_INLINE_COMMENTS}件までです`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `1つのレビューに書く行のコメントは、${MAX_REVIEW_INLINE_COMMENTS}件までにする`,
+  ],
+  [
+    "docs/factory/pipeline.md",
+    `行のコメントは、${MAX_REVIEW_INLINE_COMMENTS}件までである`,
+  ],
+
+  // 1回の再レビューに数える返信の上限(`REREVIEW_REPLIES_MAX`)
+  [
+    "docs/guide/pull-request-reviews.md",
+    `1回に数える返信は、${REREVIEW_REPLIES_MAX}件までです`,
+  ],
+  [
+    "docs/factory/limits.md",
+    `1回の再レビューに数える返信は、${REREVIEW_REPLIES_MAX}件までにする`,
+  ],
+  [
+    "docs/factory/pipeline.md",
+    `古い順の${REREVIEW_REPLIES_MAX}件の本文を、まとめて読む`,
+  ],
+
+  // レビューのエージェントに渡す検証の件数(`CONFIG_LIMITS.checks`)
+  [
+    "docs/guide/pull-request-reviews.md",
+    `先頭から ${CONFIG_LIMITS.checks} 件を超えた分の検証`,
   ],
 
   // 再レビューに渡す、前のレビューの結果の長さ(`run-work-item-review-prompts.ts`)
