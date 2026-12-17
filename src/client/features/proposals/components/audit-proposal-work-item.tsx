@@ -4,10 +4,7 @@ import { m } from "motion/react";
 
 import { PendingLabel } from "@/client/components/pending-label";
 import { Button } from "@/client/components/ui/button";
-import {
-  PROPOSAL_ACTION_ATTRIBUTE,
-  useAddFromProposal,
-} from "@/client/features/proposals/hooks/use-add-from-proposal";
+import { useAddFromProposal } from "@/client/features/proposals/hooks/use-add-from-proposal";
 import {
   ADD_FROM_PROPOSAL_TEXTS,
   type ProposalAction,
@@ -43,7 +40,6 @@ function AddButton({ number }: { number: number }) {
     >
       <m.button
         type="button"
-        {...{ [PROPOSAL_ACTION_ATTRIBUTE]: number }}
         {...(add.loading ? {} : tapMotion(reduceMotion))}
         onClick={() => void add.start()}
         aria-busy={add.loading || undefined}
@@ -92,7 +88,6 @@ export function AuditProposalWorkItem({
           <Link
             to="/items/$id"
             params={{ id: action.link.id }}
-            {...{ [PROPOSAL_ACTION_ATTRIBUTE]: number }}
             data-arrival-focus={`/items/${action.link.id}`}
             className={ITEM_LINK_CLASS_NAME}
           >

@@ -396,27 +396,46 @@ export type FocusTarget =
   | { readonly kind: "main-heading" };
 
 /**
+ * 行にフォーカスがあった(か、押された)ことを、覚えておく長さ(ミリ秒)。
+ *
+ * 30秒にした。選択欄を開いてから、選択肢を選ぶまでの間に、画面は読み直されうる。その間は覚えていてほしい。
+ * 一方で、ずっと前に触った行が、別の入口で区画を移したときに、無関係にフォーカスを動かしてはいけない。
+ * 画面は、一定の間隔でも読み直される。
+ */
+export const FOCUS_MEMORY_MS = 30_000;
+
+/** 最後にフォーカスがあった(か、押された)行と、その時刻(エポックからのミリ秒)。 */
+export type FocusedRow = {
+  readonly number: number;
+  readonly at: number;
+};
+
+/**
  * 読み直しの後に、フォーカスを移す先の候補を、先に試す順に決める。
  *
- * 「最後にフォーカスがあった行」(`focusedRow`)が、別の区画へ移り、フォーカスが行き場を失っているときだけ、候補を返す。
- * 行が移っていないとき、行が消えたとき、フォーカスがほかの所にあるときは、空の並びを返す(何も動かさない)。
+ * 「最後にフォーカスがあった行」(`focusedRow`)が、別の区画へ移ったときだけ、候補を返す。
+ * 覚えてから `FOCUS_MEMORY_MS` を過ぎた行は、覚えていないものとして扱う。
+ * 行が移っていないとき、行が消えたときは、空の並びを返す。
  * ほかの案が同じ読み直しで移っていても、フォーカスのあった行だけで決める。
+ * フォーカスが行き場を失っているかは、ここでは見ない(`focusMoveNow`)。
  *
  * 候補は、次の順である。呼ぶ側は、画面にある最初の候補へ移す。
  * - 行が出た区画の、次の行。なければ前の行。ほかの案が同じ読み直しで出た行は、数えない
  * - 行が移った先。畳んだ区画なら、その見出しのボタン。一覧なら、移った行の選択欄
  * - 本文の見出し
  *
- * @param input `before` と `after` は、前と今の読み込みの案(サーバーが返した順)。`focusedRow` は、最後にフォーカスがあった行の案の番号で、なければ undefined。`focusLost` は、フォーカスが行き場を失っているか。
+ * @param input `before` と `after` は、前と今の読み込みの案(サーバーが返した順)。`focusedRow` は、最後にフォーカスがあった行で、なければ undefined。`now` は今の時刻(エポックからのミリ秒)。
  */
 export function focusCandidatesAfterReload(input: {
   readonly before: readonly AuditProposal[];
   readonly after: readonly AuditProposal[];
-  readonly focusedRow: number | undefined;
-  readonly focusLost: boolean;
+  readonly focusedRow: FocusedRow | undefined;
+  readonly now: number;
 }): readonly FocusTarget[] {
-  const { focusedRow } = input;
-  if (!input.focusLost || focusedRow === undefined) return [];
+  const { focusedRow: remembered } = input;
+  if (remembered === undefined) return [];
+  if (input.now - remembered.at > FOCUS_MEMORY_MS) return [];
+  const focusedRow = remembered.number;
   const sectionAfter = new Map(
     input.after.map((proposal) => [proposal.number, proposalSection(proposal)]),
   );
@@ -454,6 +473,22 @@ export function focusCandidatesAfterReload(input: {
     destination,
     { kind: "main-heading" },
   ];
+}
+
+/**
+ * 候補を、いま移すかを決める。
+ *
+ * フォーカスが行き場を失っているときだけ、移す。あなたがほかの所へ移したフォーカスは、動かさない。
+ *
+ * @param candidates `focusCandidatesAfterReload` が返した候補。
+ * @param focusLost フォーカスが行き場を失っているか。
+ * @returns いま移す候補。移さないときは、空の並び。
+ */
+export function focusMoveNow(
+  candidates: readonly FocusTarget[],
+  focusLost: boolean,
+): readonly FocusTarget[] {
+  return focusLost ? candidates : [];
 }
 
 /**

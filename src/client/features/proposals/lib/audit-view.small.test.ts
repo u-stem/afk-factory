@@ -7,7 +7,9 @@ import {
   dismissedText,
   DRAFT_FAILURE_TEXT,
   evidenceLines,
+  FOCUS_MEMORY_MS,
   focusCandidatesAfterReload,
+  focusMoveNow,
   linkedHeading,
   proposalAction,
   proposalFacts,
@@ -476,16 +478,23 @@ describe("focusCandidatesAfterReload", () => {
   const linked = (number: number) =>
     proposal({ number, treatment: "accepted", workItem: LINKED_ITEM });
 
+  // 行は、読み直しの1秒前に覚えたことにする。
+  const NOW_MS = 1_000_000;
+
   function candidates(input: {
     before: readonly AuditProposal[];
     after: readonly AuditProposal[];
     focusedRow?: number | undefined;
-    focusLost?: boolean;
+    rememberedAt?: number;
   }) {
+    const { focusedRow, rememberedAt = NOW_MS - 1_000, ...rest } = input;
     return focusCandidatesAfterReload({
-      focusedRow: undefined,
-      focusLost: true,
-      ...input,
+      ...rest,
+      focusedRow:
+        focusedRow === undefined
+          ? undefined
+          : { number: focusedRow, at: rememberedAt },
+      now: NOW_MS,
     });
   }
 
@@ -610,13 +619,24 @@ describe("focusCandidatesAfterReload", () => {
     ).toEqual({ kind: "row", number: 3 });
   });
 
-  test("does nothing while the focus is not lost", () => {
+  test("still decides for a row that was remembered exactly 30 seconds ago", () => {
     expect(
       candidates({
         before: [live(1), live(2)],
         after: [live(1), dismissed(2)],
         focusedRow: 2,
-        focusLost: false,
+        rememberedAt: NOW_MS - FOCUS_MEMORY_MS,
+      })[0],
+    ).toEqual({ kind: "row", number: 1 });
+  });
+
+  test("does nothing for a row that was remembered more than 30 seconds ago", () => {
+    expect(
+      candidates({
+        before: [live(1), live(2)],
+        after: [live(1), dismissed(2)],
+        focusedRow: 2,
+        rememberedAt: NOW_MS - FOCUS_MEMORY_MS - 1,
       }),
     ).toEqual([]);
   });
@@ -660,6 +680,24 @@ describe("focusCandidatesAfterReload", () => {
     expect(candidates({ before: [], after: [live(1)], focusedRow: 1 })).toEqual(
       [],
     );
+  });
+});
+
+describe("focusMoveNow", () => {
+  const CANDIDATES = [{ kind: "main-heading" }] as const;
+
+  test("moves the focus to the candidates when the focus is lost", () => {
+    expect(focusMoveNow(CANDIDATES, true)).toEqual(CANDIDATES);
+  });
+
+  test("moves nothing while the focus is not lost", () => {
+    expect(focusMoveNow(CANDIDATES, false)).toEqual([]);
+  });
+});
+
+describe("FOCUS_MEMORY_MS", () => {
+  test("is 30 seconds", () => {
+    expect(FOCUS_MEMORY_MS).toBe(30_000);
   });
 });
 

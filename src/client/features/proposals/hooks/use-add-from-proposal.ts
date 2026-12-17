@@ -2,31 +2,26 @@ import { useEffect, useRef, useState } from "react";
 
 import { notifyError } from "@/client/components/toaster";
 import { fetchProposalDraft } from "@/client/features/proposals/api/proposals-api";
-import { SECTION_HEADING_ATTRIBUTE } from "@/client/features/proposals/hooks/use-audit-focus";
+import {
+  beginAddFromRow,
+  takePendingMove,
+} from "@/client/features/proposals/hooks/audit-focus-store";
+import { moveFocusTo } from "@/client/features/proposals/hooks/use-audit-focus";
 import { DRAFT_FAILURE_TEXT } from "@/client/features/proposals/lib/audit-view";
 import { usePendingDelay } from "@/client/hooks/use-pending-delay";
 import { useSeededAddDialog } from "@/client/hooks/use-seeded-add-dialog";
 import { focusMainHeading } from "@/client/lib/main-content";
 
-/** 案の行の、作業項目の操作(ボタンとリンク)に付ける印。フォーカスを戻す先を見つけるため。値は案の番号。 */
-export const PROPOSAL_ACTION_ATTRIBUTE = "data-audit-proposal-action";
-
-// 案の行の、作業項目の操作へフォーカスを移す。ダイアログを閉じ終えたとき、押したボタンがもうなければ呼ぶ。
-// 足した項目は、行を「作業項目にした案」の区画へ移すので、ふつうは、行の操作が畳んだ区画の中にあって、画面にない。
-// その区画の見出しのボタンへ移す。区画もなければ、本文の見出しへ移す。
-function focusProposalAction(number: number): void {
-  const target =
-    document.querySelector<HTMLElement>(
-      `[${PROPOSAL_ACTION_ATTRIBUTE}="${number}"]`,
-    ) ??
-    document.querySelector<HTMLElement>(
-      `[${SECTION_HEADING_ATTRIBUTE}="linked"]`,
-    );
-  if (target === null) {
+// ダイアログを閉じ終えたとき、押したボタンがもうなければ呼ぶ。足した項目で、行が畳んだ区画へ移ると、ボタンがなくなる。
+// ダイアログが開いている間に、行が移っていれば、そのときに決めた移し先へ移す(`useAuditFocusAfterMove`)。
+// 閉じた後に行が移ったときと、同じ移し先になる。行が移っていなければ、本文の見出しへ移す。
+function finishAddFromRow(): void {
+  const pending = takePendingMove();
+  if (pending === undefined) {
     focusMainHeading();
     return;
   }
-  target.focus({ preventScroll: true });
+  moveFocusTo(pending, document);
 }
 
 // 下書きを読んでいる途中か。すべての行で1つだけ持つ。
@@ -50,7 +45,9 @@ export type AddFromProposal = {
  * 下書きは、案のタイトルと、案を挙げた指摘から作った説明である。読み込みの間は、ボタンを押せない見た目にして、フォーカスは受けたまま残す。
  * 読み込みの途中に、もう一度押しても、ほかの行を押しても、要求は1つだけ送る。
  * 読めなかったら、ダイアログを開かず、エラーのトーストで知らせる。
- * 開いたダイアログが閉じ終えたとき、押したボタンがもうなければ(足した項目へのリンクに替わったときなど)、その行の操作へフォーカスを戻す。
+ * 足すと、案は「作業項目にした案」の区画へ移り、押したボタンは行ごと消える。
+ * ダイアログが閉じ終えたとき、押したボタンがもうなければ、行が区画を移るときと同じ移し先へ、フォーカスを移す(`finishAddFromRow`)。
+ * ダイアログを閉じた後に行が移ったときも、同じ移し先になる。
  * 読み込みの途中に、行が外れていたら(画面を移ったなど)、開かない。
  *
  * @param number 案の番号。
@@ -78,11 +75,12 @@ export function useAddFromProposal(number: number): AddFromProposal {
         notifyError(DRAFT_FAILURE_TEXT);
         return;
       }
+      beginAddFromRow(number);
       openWith({
         title: draft.title,
         description: draft.description,
         auditProposal: number,
-        returnFocus: () => focusProposalAction(number),
+        returnFocus: finishAddFromRow,
       });
     } finally {
       inFlight = false;

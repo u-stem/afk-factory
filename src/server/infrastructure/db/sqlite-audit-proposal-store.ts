@@ -171,22 +171,35 @@ export function hasLiveWorkItem(
   );
 }
 
-// 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
-// 案を最後に挙げた時刻は、期間で絞らず、すべての記録から選ぶ。
-// 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
-function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
-  const newest = new Map<number, AuditProposalLink>();
-  const lastSeen = new Map(
+// 案ごとの、挙がった回数と、最後に挙がった時刻。期間で絞らず、すべての記録から数える。
+// 回数は、案を挙げた監査の数(同じ監査の2件は1つ)である。
+// `known()` の最後の時刻と、再発の決まりが読む最後の時刻(`liveLinks`)は、この関数だけから得る。2つが食い違わないため。
+function sightingTotals(
+  db: AppDatabase,
+): ReadonlyMap<number, { readonly count: number; readonly lastSeenAt: Date }> {
+  return new Map(
     db
       .select({
         number: auditProposalSightings.proposalNumber,
+        count: sql<number>`count(distinct ${auditProposalSightings.workItemId})`,
         lastAt: sql<number>`max(${auditProposalSightings.createdAt})`,
       })
       .from(auditProposalSightings)
       .groupBy(auditProposalSightings.proposalNumber)
       .all()
-      .map((row) => [row.number, new Date(row.lastAt)]),
+      .map((row) => [
+        row.number,
+        { count: row.count, lastSeenAt: new Date(row.lastAt) },
+      ]),
   );
+}
+
+// 案ごとに、結んだ、生きている作業項目のうち、いちばん新しく結んだ1件を返す。
+// 案を最後に挙げた時刻は、期間で絞らず、すべての記録から選ぶ。
+// 生きているとは、削除の印がなく、中止でないこと。結んだ時刻が同じなら、番号の大きい項目を選ぶ。
+function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
+  const newest = new Map<number, AuditProposalLink>();
+  const seen = sightingTotals(db);
   const rows = db
     .select({
       proposalNumber: auditProposalWorkItems.proposalNumber,
@@ -216,7 +229,7 @@ function liveLinks(db: AppDatabase): readonly AuditProposalLink[] {
         status,
         finishedAt: row.finishedAt,
       },
-      lastSeenAt: lastSeen.get(row.proposalNumber) ?? null,
+      lastSeenAt: seen.get(row.proposalNumber)?.lastSeenAt ?? null,
     });
   }
   return [...newest.values()];
@@ -243,18 +256,7 @@ export function createSqliteAuditProposalStore(
     },
 
     known() {
-      const seen = new Map(
-        db
-          .select({
-            number: auditProposalSightings.proposalNumber,
-            count: sql<number>`count(distinct ${auditProposalSightings.workItemId})`,
-            lastAt: sql<number>`max(${auditProposalSightings.createdAt})`,
-          })
-          .from(auditProposalSightings)
-          .groupBy(auditProposalSightings.proposalNumber)
-          .all()
-          .map((row) => [row.number, row]),
-      );
+      const seen = sightingTotals(db);
       return db
         .select()
         .from(auditProposals)
@@ -266,7 +268,7 @@ export function createSqliteAuditProposalStore(
             title: row.title,
             ...checkedProposal(row),
             count: seenRow?.count ?? 0,
-            lastSeenAt: seenRow === undefined ? null : new Date(seenRow.lastAt),
+            lastSeenAt: seenRow?.lastSeenAt ?? null,
             createdAt: row.createdAt,
           };
         });
