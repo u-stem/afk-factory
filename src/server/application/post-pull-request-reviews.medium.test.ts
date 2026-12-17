@@ -426,6 +426,19 @@ function setUp(local: LocalNames = LOCAL) {
   return { world, store, run, logs, pauses };
 }
 
+// 既定の成功と同じ答え。続く呼び出しに、先に成功を返したいときに、`world.creates` へ積む。
+function createdReview(input: CreateInput): WriteResult<CreatedReview> {
+  return {
+    ok: true,
+    value: {
+      databaseId: 77,
+      nodeId: "PRR_77",
+      url: REVIEW_URL,
+      state: input.draft ? "PENDING" : "COMMENTED",
+    },
+  };
+}
+
 function post(itemId = "item-1") {
   const views = createSqliteReviewPostStore(db).listByWorkItem(itemId);
   return [...views.values()][0]?.post ?? null;
@@ -3031,6 +3044,36 @@ describe("the writes of a round", () => {
     await run();
 
     expect([world.created.length, pauses.length]).toEqual([10, 9]);
+  });
+
+  test("does not write a review again in the body when that would pass the cap", async () => {
+    for (let n = 1; n <= 10; n += 1) {
+      addReview(String(n), { report: report({ findings: [FINDING] }) });
+    }
+    const { world, run } = setUp();
+    for (let n = 1; n < 10; n += 1) world.creates.push(createdReview);
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect(world.created).toHaveLength(10);
+  });
+
+  test("records a review that could not be written again in the body as refused", async () => {
+    for (let n = 1; n <= 10; n += 1) {
+      addReview(String(n), { report: report({ findings: [FINDING] }) });
+    }
+    const { world, run } = setUp();
+    for (let n = 1; n < 10; n += 1) world.creates.push(createdReview);
+    world.creates.push(() => ({ ok: false, outcome: "unresolvable" }));
+
+    await run();
+
+    expect(
+      db.values(
+        sql`SELECT state, reason FROM pull_request_review_posts WHERE state != 'posted'`,
+      ),
+    ).toEqual([["failed", "rejected"]]);
   });
 
   test("writes the review that was left over in the next round", async () => {

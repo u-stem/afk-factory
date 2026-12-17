@@ -4,7 +4,6 @@ import {
   createBackoff,
   createRetryLater,
   type Next,
-  WRITE_PAUSE_MS,
 } from "@/server/application/github-write-round";
 import type { Clock } from "@/server/application/ports/clock";
 import type { FactorySettingsRepository } from "@/server/application/ports/factory-settings-repository";
@@ -735,9 +734,17 @@ export function createPostPullRequestReviews(deps: {
       }
     }
     if (fallbackOf !== null) {
+      // 書き直しも、1回の書き込みである。上限に達していれば、書き直さず、確かに断られた失敗にして、回を終える。
+      // 何も書かれていないので、間を空けて、試し直せる。
+      if ((await awaitWriteSlot(round, deps.pause)) === "full") {
+        deps.store.fail(postId, "rejected", deps.clock.now());
+        deps.log(
+          `Did not write the review of ${where} again in the body for now: the writes of this round reached the limit`,
+        );
+        return "full";
+      }
       reason = fallbackOf;
       round.writes += 1;
-      await deps.pause(WRITE_PAUSE_MS);
       answer = await deps.reviews.createReview({
         repository: review.repository,
         number: review.number,
