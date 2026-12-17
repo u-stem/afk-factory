@@ -7,7 +7,6 @@ import {
   type PatternChooser,
 } from "@/server/domain/flow-pattern";
 import { isOneOf } from "@/server/domain/is-one-of";
-import { routesPattern } from "@/server/domain/pattern-routing";
 import {
   countGraphemes,
   type FieldError,
@@ -130,6 +129,28 @@ export function flowOf(kind: WorkItemKind): WorkItemFlow {
     case "review":
       return "review";
   }
+}
+
+/** ファクトリーが、着手の前にパターンを選ぶ項目の入口。人が書いた文を、そのまま受け取る入口だけである。 */
+export const ROUTED_SOURCES = [
+  "github_issue",
+] as const satisfies readonly WorkItemSource[];
+
+/**
+ * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
+ *
+ * 入口が、パターンを選ぶ入口(`ROUTED_SOURCES`)で、種別が、実装の流れである。状態と、選んだものは問わない。
+ * 人の選びを、ファクトリーに戻せる項目の範囲でもある(`validateWorkItemChanges`)。
+ *
+ * @param item 項目の入口と種別。
+ */
+export function routesPattern(
+  item: Pick<WorkItem, "source" | "kind">,
+): boolean {
+  return (
+    isOneOf(ROUTED_SOURCES, item.source) &&
+    flowOf(item.kind) === "implementation"
+  );
 }
 
 /**

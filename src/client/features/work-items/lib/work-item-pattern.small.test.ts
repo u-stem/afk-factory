@@ -18,9 +18,9 @@ import {
   showsFactoryChoice,
   showsPatternField,
 } from "@/client/features/work-items/lib/work-item-pattern";
-import { routesPattern as serverRoutesPattern } from "@/server/domain/pattern-routing";
 import {
   locksPattern as serverLocksPattern,
+  routesPattern as serverRoutesPattern,
   WORK_ITEM_KINDS,
   WORK_ITEM_SOURCES,
   WORK_ITEM_STATUSES,

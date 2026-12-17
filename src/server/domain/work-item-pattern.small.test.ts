@@ -6,11 +6,15 @@ import {
   createWorkItem,
   locksPattern,
   restoreWorkItem,
+  ROUTED_SOURCES,
+  routesPattern,
   storedPatternOf,
   validateWorkItemChanges,
   validateWorkItemInput,
+  WORK_ITEM_SOURCES,
   type WorkItem,
   type WorkItemKind,
+  type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
 
@@ -1044,4 +1048,37 @@ describe("applyWorkItemChanges and returning the pattern to the factory", () => 
       applyWorkItemChanges(item({ source: "github_issue" }), CLEARED),
     ).toBeUndefined();
   });
+});
+
+describe("ROUTED_SOURCES", () => {
+  test.each([...ROUTED_SOURCES])(
+    "is a source that a work item can have (%s)",
+    (source) => {
+      expect(WORK_ITEM_SOURCES).toContain(source);
+    },
+  );
+});
+
+describe("routesPattern", () => {
+  test("is true for an implementation item from an Issue", () => {
+    expect(routesPattern({ source: "github_issue", kind: "bug" })).toBe(true);
+  });
+
+  test.each<WorkItemSource>([
+    "ui",
+    "mcp",
+    "cli",
+    "github_pull_request",
+    "improvement",
+    "audit",
+  ])("is false for an item from %s", (source) => {
+    expect(routesPattern({ source, kind: "feature" })).toBe(false);
+  });
+
+  test.each<WorkItemKind>(["setup", "investigation", "review"])(
+    "is false for the %s kind, which is not the implementation flow",
+    (kind) => {
+      expect(routesPattern({ source: "github_issue", kind })).toBe(false);
+    },
+  );
 });

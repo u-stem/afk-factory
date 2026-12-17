@@ -4,11 +4,8 @@ import { patternChoicesOf } from "@/server/domain/flow-pattern";
 import {
   needsPatternJudgement,
   ROUTED_PATTERNS,
-  ROUTED_SOURCES,
-  routesPattern,
 } from "@/server/domain/pattern-routing";
 import {
-  WORK_ITEM_SOURCES,
   type WorkItemKind,
   type WorkItemSource,
   type WorkItemStatus,
@@ -36,39 +33,6 @@ describe("ROUTED_PATTERNS", () => {
     "is a pattern that an implementation item can choose (%s)",
     (pattern) => {
       expect(patternChoicesOf("feature")).toContain(pattern);
-    },
-  );
-});
-
-describe("ROUTED_SOURCES", () => {
-  test.each([...ROUTED_SOURCES])(
-    "is a source that a work item can have (%s)",
-    (source) => {
-      expect(WORK_ITEM_SOURCES).toContain(source);
-    },
-  );
-});
-
-describe("routesPattern", () => {
-  test("is true for an implementation item from an Issue", () => {
-    expect(routesPattern({ source: "github_issue", kind: "bug" })).toBe(true);
-  });
-
-  test.each<WorkItemSource>([
-    "ui",
-    "mcp",
-    "cli",
-    "github_pull_request",
-    "improvement",
-    "audit",
-  ])("is false for an item from %s", (source) => {
-    expect(routesPattern({ source, kind: "feature" })).toBe(false);
-  });
-
-  test.each<WorkItemKind>(["setup", "investigation", "review"])(
-    "is false for the %s kind, which is not the implementation flow",
-    (kind) => {
-      expect(routesPattern({ source: "github_issue", kind })).toBe(false);
     },
   );
 });

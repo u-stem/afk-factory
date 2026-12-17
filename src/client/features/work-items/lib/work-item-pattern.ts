@@ -44,14 +44,14 @@ export function locksPattern(
   );
 }
 
-// ファクトリーがパターンを選ぶ入口。サーバーの `ROUTED_SOURCES`(src/server/domain/pattern-routing.ts)と揃える。
+// ファクトリーがパターンを選ぶ入口。サーバーの `ROUTED_SOURCES`(src/server/domain/work-item.ts)と揃える。
 const ROUTED_SOURCES: readonly WorkItemSource[] = ["github_issue"];
 
 /**
  * 項目が、ファクトリーにパターンを選ばせられる項目かを答える。
  *
  * 入口が Issue で、種別が選べるパターンを持つ(実装の流れ)。
- * 分け方は、サーバーの `routesPattern`(src/server/domain/pattern-routing.ts)と揃える。
+ * 分け方は、サーバーの `routesPattern`(src/server/domain/work-item.ts)と揃える。
  *
  * @param item 項目の入口と種別。
  */
