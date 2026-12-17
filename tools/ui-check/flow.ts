@@ -36,6 +36,7 @@ import {
   divergeBranch,
   readPullRequestRef,
 } from "./origins";
+import type { RoutedChoice } from "./pattern-fixtures";
 import {
   REVIEW_FIXTURE_KEYS,
   REVIEW_ITEM_TITLES,
@@ -47,6 +48,7 @@ import {
   CI_FILES_WORK_ITEM,
   GITHUB_COMMENTS,
   ISSUE_CHANGES,
+  ISSUE_FLOW_ITEMS,
   ISSUE_STOP_ITEMS,
   ISSUE_WORK_ITEMS,
   MCP_WORK_ITEM,
@@ -1649,6 +1651,88 @@ async function addIssueStopItems(
 }
 
 /**
+ * 実装の前に書かせる流れを、誰が選んだかを撮る、Issue から足した4項目を入れ、保留にする。
+ *
+ * 偽の gh の置き場の store-api の Issue に、4つを足し、「Issue からの追加」を切って入れ直す。サーバーが、間隔を待たずに回を流す。
+ * 足した項目は待機中のうちに、2つへ、ファクトリーが選んだ流れを書く(`chooseRoutedPattern`)。1つは理由つき、もう1つは理由なしである。
+ * もう1つへは、人の入口の API で、設計から始める流れを選ぶ。残る1つは、誰も選ばない。
+ * そのあと、4つとも保留にする。自動進行を始めても、着手させないため。保留の項目は、流れを変えられる。
+ *
+ * @param choose ファクトリーが選んだ流れを、見本の DB に書く関数。
+ * @returns 足した4つの項目の ID。
+ * @throws `WAIT_LIMIT_MS` を過ぎても揃わなければ、読んだ項目を添えた `Error`。
+ */
+async function addIssueFlowItems(
+  baseUrl: string,
+  fakes: Fakes,
+  choose: (workItemId: string, choice: RoutedChoice) => void,
+): Promise<{
+  readonly chosen: string;
+  readonly noReason: string;
+  readonly unjudged: string;
+  readonly human: string;
+}> {
+  const { chosen, noReason, unjudged, human } = ISSUE_FLOW_ITEMS;
+  // ファイルは、リポジトリごとに書き換える。先に足した2つの Issue も、そのまま書き直す。
+  await writeIssues(fakes, chosen.repository, [
+    ISSUE_STOP_ITEMS.unchanged.issue,
+    ISSUE_STOP_ITEMS.done.issue,
+    chosen.issue,
+    noReason.issue,
+    unjudged.issue,
+    human.issue,
+  ]);
+  await patchSettings(baseUrl, { issueIntake: false });
+  await patchSettings(baseUrl, { issueIntake: true });
+  const deadline = performance.now() + WAIT_LIMIT_MS;
+  for (;;) {
+    const fromIssues = (await readOpenItems(baseUrl)).filter(
+      (item) => item.source === "github_issue",
+    );
+    const idOf = (title: string) =>
+      fromIssues.find((item) => item.title === title)?.id;
+    const ids = {
+      chosen: idOf(chosen.issue.title),
+      noReason: idOf(noReason.issue.title),
+      unjudged: idOf(unjudged.issue.title),
+      human: idOf(human.issue.title),
+    };
+    if (
+      ids.chosen !== undefined &&
+      ids.noReason !== undefined &&
+      ids.unjudged !== undefined &&
+      ids.human !== undefined
+    ) {
+      choose(ids.chosen, chosen.choice);
+      choose(ids.noReason, noReason.choice);
+      await expectStatus(
+        apiOf(baseUrl)["work-items"][":id"].$patch({
+          param: { id: ids.human },
+          json: { pattern: human.pattern },
+        }),
+        204,
+        `PATCH the pattern of ${ids.human}`,
+      );
+      for (const id of [ids.chosen, ids.noReason, ids.unjudged, ids.human]) {
+        await postAction(baseUrl, id, "hold");
+      }
+      return {
+        chosen: ids.chosen,
+        noReason: ids.noReason,
+        unjudged: ids.unjudged,
+        human: ids.human,
+      };
+    }
+    if (performance.now() > deadline) {
+      throw new Error(
+        `Timed out after ${WAIT_LIMIT_MS} ms waiting for the Issues of the flow to be added: ${JSON.stringify(fromIssues)}`,
+      );
+    }
+    await Bun.sleep(POLL_INTERVAL_MS);
+  }
+}
+
+/**
  * 元の Issue も閉じて完了にした項目の、閉じる予定が済むのを待つ。
  *
  * 完了にすると、サーバーが間隔を待たずに回を流し、元の Issue にコメントを書いて閉じる。
@@ -1727,7 +1811,7 @@ async function waitForIssueClosed(
  *
  * やり直すのは、起動し直して消えた利用の上限の状態を、もう一度受け取るため。失敗の項目の実行も2回になる。
  *
- * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。`seedAuditableItem` は、完了して、まだ監査していない項目を、見本の DB に足し、その ID を返す。
+ * @param input `url` は今のサーバーの URL。`fakes` は偽物の置き場。`restart` はサーバーを起動し直し、新しい URL を返す。`markAsAudit` は、項目の追加元を `audit` に書き換える。`seedAuditHistory` は、過去の監査を、見本の DB に足す。`seedStatsHistory` は、過去の PR とレビューを、見本の DB に足す。`seedAuditableItem` は、完了して、まだ監査していない項目を、見本の DB に足し、その ID を返す。`chooseRoutedPattern` は、待機中の項目に、ファクトリーが選んだ流れを書く。
  * @returns 最後のサーバーの URL と、置き場のパスを差し替える ID。
  */
 export async function seedAndRun(input: {
@@ -1741,6 +1825,10 @@ export async function seedAndRun(input: {
     readonly productId: string;
     readonly repository: string;
   }) => string;
+  readonly chooseRoutedPattern: (
+    workItemId: string,
+    choice: RoutedChoice,
+  ) => void;
 }): Promise<{
   readonly url: string;
   readonly ids: SeededIds;
@@ -2047,6 +2135,12 @@ export async function seedAndRun(input: {
   // マージの後の CI を待つ項目と、CI が失敗した項目も、最後に足す。PR まで進めてから、マージしたものとして答えさせる。
   const postMergeWaiting = await add(STORE_WORK_ITEMS.postMergeWaiting);
   const postMergeFailed = await add(STORE_WORK_ITEMS.postMergeFailed);
+  // 流れを誰が選んだかを撮る、Issue から足した4項目も、最後に足す。足した項目は保留にして、着手させない。
+  const flowItems = await addIssueFlowItems(
+    url,
+    input.fakes,
+    input.chooseRoutedPattern,
+  );
   await patchSettings(url, { autoRun: true });
   const conflictSettled = await waitFor(
     url,
@@ -2611,6 +2705,10 @@ export async function seedAndRun(input: {
       noChangeDoneItem: noChangeDone,
       issueUnchangedStopItem: issueStops.unchanged,
       issueNoChangeDoneItem: issueStops.done,
+      flowChosenItem: flowItems.chosen,
+      flowNoReasonItem: flowItems.noReason,
+      flowUnjudgedItem: flowItems.unjudged,
+      flowHumanItem: flowItems.human,
       reviewResultItem: reviewItems.findings,
       reviewReadOnlyItem: reviewItems.readOnly,
       reviewWaitingItem: reviewItems.waiting,

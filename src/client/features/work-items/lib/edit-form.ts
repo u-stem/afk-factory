@@ -25,10 +25,13 @@ import { isWorkItemKind } from "@/shared/work-item-labels";
  * `repository` も、いつも値を持つ(null は未定)。保存した値は、項目が実際に使うリポジトリである。
  * プロダクトを変えると、未定に戻る。保存するときは、`resolveRepositoryChoice` で決めた値を使う。
  * `causedBy` も、いつも値を持つ(null は結んでいない)。保存した値は、詳細の `cause` である。
+ * `factoryChooses` も、いつも値を持つ。「ファクトリーに任せる」が入っているか。保存した値は、人が選んでいない項目で入る(`factoryChoosesPattern`)。
+ * 欄を出さない項目は、いつも false である。入っている間、保存は `pattern` を送らない(`updateBody`)。
  */
 export type EditFormValues = WorkItemFormValues & {
   readonly productId: string | null;
   readonly repository: string | null;
+  readonly factoryChooses: boolean;
 };
 
 /**
@@ -47,7 +50,7 @@ export function editDraftKey(id: string): string {
  * 知らないキーを持つ下書きは、読めないものとして捨てる。入力の項目が変わった後に、古い形を半端に戻さないため。
  * 知らない種別は、保存した種別に戻す。後で種別が減っても、ほかの入力は残すため。
  * プロダクトのキーがない下書きは、プロダクトに手を付けていないものとして、保存したプロダクトで読む(`serializeEditDraft`)。
- * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンも同じである。
+ * リポジトリも同じく、キーがなければ保存したリポジトリで読む。原因の項目とパターンと「ファクトリーに任せる」も同じである。
  * 知らないパターンは、保存したパターンに戻す。
  *
  * @param saved localStorage から読んだ値。保存がなければ null。
@@ -74,6 +77,7 @@ export function parseEditDraft(
         .nullable()
         .optional(),
       pattern: z.string().nullable().optional(),
+      factoryChooses: z.boolean().optional(),
     }),
   );
   if (draft === undefined) return undefined;
@@ -88,6 +92,7 @@ export function parseEditDraft(
     causedBy:
       draft.causedBy === undefined ? savedValues.causedBy : draft.causedBy,
     pattern: patternOfDraft(draft.pattern, savedValues.pattern),
+    factoryChooses: draft.factoryChooses ?? savedValues.factoryChooses,
   };
 }
 
@@ -130,6 +135,9 @@ export function changedFields(
       ? {}
       : { causedBy: values.causedBy }),
     ...(values.pattern === saved.pattern ? {} : { pattern: values.pattern }),
+    ...(values.factoryChooses === saved.factoryChooses
+      ? {}
+      : { factoryChooses: values.factoryChooses }),
   };
   return Object.keys(changes).length === 0 ? undefined : changes;
 }
@@ -137,7 +145,7 @@ export function changedFields(
 /**
  * 編集の入力を、保存する下書きの文字列にする。
  *
- * プロダクトとリポジトリと原因の項目とパターンは、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
+ * プロダクトとリポジトリと原因の項目とパターンと「ファクトリーに任せる」は、利用者が変えたときだけ書く。手を付けていなければ、読むときに保存した値を使う。
  * 消したプロダクトの項目は、未定として読まれる。そのまま書くと、プロダクトを戻した後も、下書きの未定が上書きしてしまうため。
  *
  * @param values 今の入力。
@@ -163,6 +171,9 @@ export function serializeEditDraft(
       ? {}
       : { causedBy: toCauseChoice(values.causedBy) }),
     ...(values.pattern === saved.pattern ? {} : { pattern: values.pattern }),
+    ...(values.factoryChooses === saved.factoryChooses
+      ? {}
+      : { factoryChooses: values.factoryChooses }),
   });
 }
 
@@ -205,6 +216,10 @@ export function rebaseEditValues(
         : values.causedBy,
       pattern:
         values.pattern === baseline.pattern ? saved.pattern : values.pattern,
+      factoryChooses:
+        values.factoryChooses === baseline.factoryChooses
+          ? saved.factoryChooses
+          : values.factoryChooses,
     },
     saved,
     aliveProductIds,
@@ -261,26 +276,54 @@ export function repositoryForProduct(
 }
 
 /**
+ * 「ファクトリーに任せる」が入っている間の入力を返す。
+ *
+ * 入っている間、2つのチェックボックスは、保存した項目のファクトリーの選びを見せる。ファクトリーが選んでいなければ、種別の既定(どちらも空)である。
+ * 入力が持つパターンは、そのまま残す。切ったときに、切る前の選びに戻るため。入っている間は、画面と比べと下書きと保存の、どれにも使わない。
+ * 切れていれば、入力そのままである。
+ *
+ * @param values 今の入力。
+ * @param baseline 入力と比べている、保存した値。
+ */
+export function shownWithFactoryChoice(
+  values: EditFormValues,
+  baseline: Pick<EditFormValues, "pattern" | "factoryChooses">,
+): EditFormValues {
+  return values.factoryChooses
+    ? {
+        ...values,
+        pattern: baseline.factoryChooses ? baseline.pattern : null,
+      }
+    : values;
+}
+
+/**
  * 更新の API に送る変更を返す。
  *
  * 入力の比べと下書きは、選んだリポジトリそのままで行う。送るのは、今のプロダクトにあると確かめた値だけ。
  * プロダクトを変えたときも、リポジトリを足して送る。読み直しで入力が揃い、画面のリポジトリと食い違うのを防ぐため。
  *
+ * 「ファクトリーに任せる」を切った保存は、2つのチェックボックスの選びを、パターンとして必ず送る。今の値や既定と同じでも送る。人が選んだことを、記録するため。
+ *
  * @param changed `changedFields` が返した、保存した値と違う項目。
  * @param shown 画面に出している入力。
  * @param products 生きているプロダクトの一覧。
- * @returns プロダクトかリポジトリが変わっていれば、リポジトリを決めた値にした変更。ほかは `changed` そのもの。
+ * @returns プロダクトかリポジトリが変わっていれば、リポジトリを決めた値にした変更。「ファクトリーに任せる」を切ったときは、パターンを足した変更。ほかは `changed` そのもの。
  */
 export function requestChanges(
   changed: Partial<EditFormValues>,
   shown: EditFormValues,
   products: readonly ProductOption[],
 ): Partial<EditFormValues> {
+  const withPattern =
+    changed.factoryChooses === false
+      ? { ...changed, pattern: shown.pattern }
+      : changed;
   if (changed.productId === undefined && changed.repository === undefined) {
-    return changed;
+    return withPattern;
   }
   return {
-    ...changed,
+    ...withPattern,
     repository: resolveRepositoryChoice(
       shown.repository,
       shown.productId,
@@ -296,6 +339,8 @@ export function requestChanges(
  * 種別を不具合から替えるときは、入力が持つ選びによらず、いつも null を送る。
  * 外さずに替えると、サーバーは `locked` で断る。画面は、入力が持つ選びによらず外すので、断られない。
  * 結んだ原因の項目を削除した項目は、詳細が原因を返さず、入力は空である。サーバーが、種別を替える更新で結びを外す。
+ * 「ファクトリーに任せる」を入れた変更は、パターンを送らず、選びを外す指定(`returnPatternToFactory`)を送る。サーバーが、人の選びも外す。
+ * 切った変更は、`requestChanges` が足したパターンを、そのまま送る。
  *
  * @param changes `requestChanges` が返した変更。
  * @param baseline 入力と比べている、保存した値。
@@ -305,7 +350,13 @@ export function updateBody(
   changes: Partial<EditFormValues>,
   baseline: Pick<EditFormValues, "kind">,
 ): UpdateWorkItemBody {
-  const { causedBy, ...rest } = changes;
+  const { causedBy, factoryChooses, pattern, ...others } = changes;
+  const rest =
+    factoryChooses === true
+      ? { ...others, returnPatternToFactory: true as const }
+      : pattern === undefined
+        ? others
+        : { ...others, pattern };
   const leavesBug =
     changes.kind !== undefined &&
     showsCauseField(baseline.kind) &&

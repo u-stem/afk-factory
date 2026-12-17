@@ -17,6 +17,7 @@ import {
   repositoryForProduct,
   requestChanges,
   serializeEditDraft,
+  shownWithFactoryChoice,
   updateBody,
 } from "@/client/features/work-items/lib/edit-form";
 import {
@@ -33,9 +34,12 @@ import {
   toCauseChoice,
 } from "@/client/features/work-items/lib/work-item-cause";
 import {
+  factoryChoosesPattern,
   locksPattern,
   patternChoiceOf,
   patternOfKind,
+  showsFactoryChoice,
+  showsPatternField,
 } from "@/client/features/work-items/lib/work-item-pattern";
 import {
   type ProductOption,
@@ -62,6 +66,7 @@ function savedValues(item: WorkItemDetail): EditFormValues {
     repository: item.repository,
     causedBy: toCauseChoice(item.cause),
     pattern: item.pattern,
+    factoryChooses: factoryChoosesPattern(item),
   };
 }
 
@@ -142,15 +147,22 @@ export function useEditWorkItemForm(
   const caused = showsCauseField(unlocked.kind)
     ? unlocked
     : { ...unlocked, causedBy: null };
-  // パターンは、着手した後(`locksPattern`)は変えられない。欄を出さないので、下書きの値も保存した値に戻して扱う。
+  // パターンは、着手した後(`locksPattern`)は変えられない。欄を出さないので、下書きの値も保存した値に戻して扱う。「ファクトリーに任せる」も同じである。
   // 選べない種別の項目は、選びを持たない。
+  // 「ファクトリーに任せる」が入っている間は、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
-  const shown = {
-    ...caused,
-    pattern: patternLocked
-      ? baseline.pattern
-      : patternOfKind(caused.kind, caused.pattern),
-  };
+  const shown = shownWithFactoryChoice(
+    {
+      ...caused,
+      pattern: patternLocked
+        ? baseline.pattern
+        : patternOfKind(caused.kind, caused.pattern),
+      factoryChooses: patternLocked
+        ? baseline.factoryChooses
+        : caused.factoryChooses,
+    },
+    baseline,
+  );
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -402,8 +414,18 @@ export function useEditWorkItemForm(
       }),
     setRepository: (repository: string | null) => change({ repository }),
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
+    // チェックボックスを入れ替えたら、「ファクトリーに任せる」は切れる。選んだ後の値は、人の選びである。
+    // 選びは、見せている選び(`shown`)から決まっているので、入っている間は、ファクトリーの選びを入れ替えた値になる。
     setPattern: (picked: FlowPattern) =>
-      change({ pattern: patternChoiceOf(values.kind, picked) }),
+      change({
+        pattern: patternChoiceOf(values.kind, picked),
+        factoryChooses: false,
+      }),
+    // 切っても、入力が持つパターンは残す。入れ直して、また切ったときに、切る前の選びへ戻るため。
+    setFactoryChooses: (factoryChooses: boolean) => change({ factoryChooses }),
+    // 「ファクトリーに任せる」を出すか。ファクトリーにパターンを選ばせられて、変えられる項目の、選べる種別のときだけ出す。
+    showsFactoryChoice:
+      showsFactoryChoice(item) && showsPatternField(shown.kind),
     patternLocked,
     focusTitle: () => focusField("title"),
     save,

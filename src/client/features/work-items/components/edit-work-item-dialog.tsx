@@ -170,6 +170,14 @@ export function EditWorkItemDialog({
         onKindChange={form.setKind}
         patternLocked={form.patternLocked}
         onPatternChange={form.setPattern}
+        factoryChoice={
+          form.showsFactoryChoice
+            ? {
+                checked: values.factoryChooses,
+                onChange: form.setFactoryChooses,
+              }
+            : undefined
+        }
         onCausedByChange={form.setCausedBy}
         causedByOwnerId={item.id}
         onDescriptionChange={form.setDescription}

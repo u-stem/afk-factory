@@ -10,7 +10,10 @@ import { Input } from "@/client/components/ui/input";
 import { Label } from "@/client/components/ui/label";
 import { CausePicker } from "@/client/features/work-items/components/cause-picker";
 import { DescriptionField } from "@/client/features/work-items/components/description-field";
-import { FlowList } from "@/client/features/work-items/components/flow-list";
+import {
+  type FactoryChoice,
+  FlowList,
+} from "@/client/features/work-items/components/flow-list";
 import { KindPicker } from "@/client/features/work-items/components/kind-picker";
 import { ProductSelect } from "@/client/features/work-items/components/product-select";
 import { RepositorySelect } from "@/client/features/work-items/components/repository-select";
@@ -95,6 +98,7 @@ export function WorkItemFields({
   onKindChange,
   patternLocked = false,
   onPatternChange,
+  factoryChoice,
   onCausedByChange,
   causedByOwnerId,
   onDescriptionChange,
@@ -135,6 +139,8 @@ export function WorkItemFields({
   patternLocked?: boolean;
   /** パターンを選んだときに呼ぶ。 */
   onPatternChange: (pattern: FlowPattern) => void;
+  /** 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。流れの欄に置く。置かない項目(追加のダイアログなど)は省く。 */
+  factoryChoice?: FactoryChoice | undefined;
   /** 原因の項目を選んだときに呼ぶ。「なし」を選んだときは null を渡す。 */
   onCausedByChange: (cause: CauseChoice | null) => void;
   /** 編集している項目の ID。原因の候補から除く。追加のときは undefined。 */
@@ -391,6 +397,7 @@ export function WorkItemFields({
                   kind={values.kind}
                   value={values.pattern}
                   onChange={onPatternChange}
+                  factoryChoice={factoryChoice}
                   labelledBy={ids.patternLabel}
                   describedBy={describedBy("pattern")}
                   invalid={errors.fields.pattern !== undefined}
