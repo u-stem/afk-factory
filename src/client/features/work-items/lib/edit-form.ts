@@ -110,6 +110,7 @@ function patternOfDraft(
  * 入力のうち、保存した値と違う項目を返す。そのまま更新の API に送る。
  *
  * 空白を除くなどの決まりは画面に書かないので、入力そのままで比べる。
+ * 「ファクトリーに任せる」が入っている間は、パターンを比べない(切ったときに戻る、入力が持つ選びだけが残る)。
  *
  * @param values 今の入力。
  * @param saved 保存した値。
@@ -134,7 +135,10 @@ export function changedFields(
     ...(sameCause(values.causedBy, saved.causedBy)
       ? {}
       : { causedBy: values.causedBy }),
-    ...(values.pattern === saved.pattern ? {} : { pattern: values.pattern }),
+    // 「ファクトリーに任せる」が入っている間は、入力が持つパターンを比べない。2つのチェックボックスは、ファクトリーの選びを見せ、保存はパターンを送らないため。
+    ...(values.factoryChooses || values.pattern === saved.pattern
+      ? {}
+      : { pattern: values.pattern }),
     ...(values.factoryChooses === saved.factoryChooses
       ? {}
       : { factoryChooses: values.factoryChooses }),
@@ -279,7 +283,8 @@ export function repositoryForProduct(
  * 「ファクトリーに任せる」が入っている間の入力を返す。
  *
  * 入っている間、2つのチェックボックスは、保存した項目のファクトリーの選びを見せる。ファクトリーが選んでいなければ、種別の既定(どちらも空)である。
- * 入力が持つパターンは、そのまま残す。切ったときに、切る前の選びに戻るため。入っている間は、画面と比べと下書きと保存の、どれにも使わない。
+ * 入力が持つパターンは、そのまま残す。切ったときに、切る前の選びに戻るため。入っている間は、比べ(`changedFields`)にも保存(`updateBody`)にも使わない。下書きは、入力が持つパターンを書く(`serializeEditDraft`)。
+ * この関数は、画面に見せる値だけを決める。
  * 切れていれば、入力そのままである。
  *
  * @param values 今の入力。

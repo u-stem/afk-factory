@@ -149,20 +149,18 @@ export function useEditWorkItemForm(
     : { ...unlocked, causedBy: null };
   // パターンは、着手した後(`locksPattern`)は変えられない。欄を出さないので、下書きの値も保存した値に戻して扱う。「ファクトリーに任せる」も同じである。
   // 選べない種別の項目は、選びを持たない。
-  // 「ファクトリーに任せる」が入っている間は、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
+  // 比べと下書きと保存は、入力が持つパターンのまま使う。「ファクトリーに任せる」が入っている間の扱いは、`changedFields` と `updateBody` が決める。
+  // 画面に見せる値だけは、入っている間、2つのチェックボックスに、保存した項目のファクトリーの選びを見せる(`shownWithFactoryChoice`)。
   const patternLocked = locksPattern(item.status, item.canceledMidRun);
-  const shown = shownWithFactoryChoice(
-    {
-      ...caused,
-      pattern: patternLocked
-        ? baseline.pattern
-        : patternOfKind(caused.kind, caused.pattern),
-      factoryChooses: patternLocked
-        ? baseline.factoryChooses
-        : caused.factoryChooses,
-    },
-    baseline,
-  );
+  const shown = {
+    ...caused,
+    pattern: patternLocked
+      ? baseline.pattern
+      : patternOfKind(caused.kind, caused.pattern),
+    factoryChooses: patternLocked
+      ? baseline.factoryChooses
+      : caused.factoryChooses,
+  };
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const { elements, focusField } = useFormElements();
   const requestFocus = useFocusAfterRender(focusField);
@@ -382,7 +380,7 @@ export function useEditWorkItemForm(
   };
 
   return {
-    values: shown,
+    values: shownWithFactoryChoice(shown, baseline),
     repository,
     readinessBody,
     showCheckFailure,
@@ -415,7 +413,7 @@ export function useEditWorkItemForm(
     setRepository: (repository: string | null) => change({ repository }),
     setCausedBy: (causedBy: CauseChoice | null) => change({ causedBy }),
     // チェックボックスを入れ替えたら、「ファクトリーに任せる」は切れる。選んだ後の値は、人の選びである。
-    // 選びは、見せている選び(`shown`)から決まっているので、入っている間は、ファクトリーの選びを入れ替えた値になる。
+    // 選びは、画面に見せている選び(`shownWithFactoryChoice`)から決まっているので、入っている間は、ファクトリーの選びを入れ替えた値になる。
     setPattern: (picked: FlowPattern) =>
       change({
         pattern: patternChoiceOf(values.kind, picked),

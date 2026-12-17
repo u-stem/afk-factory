@@ -1033,3 +1033,59 @@ describe("updateBody and factoryChooses", () => {
     expect(updateBody({ title: "New" }, FACTORY)).toEqual({ title: "New" });
   });
 });
+
+describe("the pattern that the input keeps while factoryChooses is on", () => {
+  const ON_WITH_OWN_PATTERN = {
+    ...HUMAN_CHOSE,
+    pattern: "requirements_first",
+    factoryChooses: true,
+  } as const;
+
+  test("ignores the pattern of the input when it compares an item that was on", () => {
+    expect(
+      changedFields(
+        { ...FACTORY_CHOSE, pattern: "design_first" },
+        FACTORY_CHOSE,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("finds only the switch when it is turned on for an item that a human chose", () => {
+    expect(changedFields(ON_WITH_OWN_PATTERN, HUMAN_CHOSE)).toEqual({
+      factoryChooses: true,
+    });
+  });
+
+  test("still finds the pattern while it is off", () => {
+    expect(
+      changedFields(
+        { ...HUMAN_CHOSE, pattern: "requirements_first" },
+        HUMAN_CHOSE,
+      ),
+    ).toEqual({ pattern: "requirements_first" });
+  });
+
+  test("writes the pattern that the person had into the draft while it is on", () => {
+    expect(
+      JSON.parse(serializeEditDraft(ON_WITH_OWN_PATTERN, HUMAN_CHOSE) ?? "{}"),
+    ).toMatchObject({ pattern: "requirements_first", factoryChooses: true });
+  });
+
+  test("brings the pattern back from the draft so that turning it off shows the earlier choice", () => {
+    expect(
+      parseEditDraft(
+        serializeEditDraft(ON_WITH_OWN_PATTERN, HUMAN_CHOSE),
+        HUMAN_CHOSE,
+      )?.pattern,
+    ).toBe("requirements_first");
+  });
+
+  test("brings the switch back from the draft", () => {
+    expect(
+      parseEditDraft(
+        serializeEditDraft(ON_WITH_OWN_PATTERN, HUMAN_CHOSE),
+        HUMAN_CHOSE,
+      )?.factoryChooses,
+    ).toBe(true);
+  });
+});
