@@ -1,4 +1,5 @@
 import { isCheckName } from "@/server/domain/config-rules";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { RepeatedFailureGroup } from "@/server/domain/repeated-failures";
 import type { FailureKind } from "@/server/domain/run";
 import {
@@ -76,7 +77,7 @@ export type ImprovableFailureKind = (typeof IMPROVABLE_FAILURE_KINDS)[number];
 export function isImprovableFailureKind(
   kind: FailureKind,
 ): kind is ImprovableFailureKind {
-  return IMPROVABLE_FAILURE_KINDS.some((improvable) => improvable === kind);
+  return isOneOf(IMPROVABLE_FAILURE_KINDS, kind);
 }
 
 /** 提案を足したときの、元の失敗。同じ失敗を、もう一度提案しないための鍵になる。 */

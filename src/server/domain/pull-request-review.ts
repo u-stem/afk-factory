@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   capCount,
   clip,
@@ -76,7 +77,7 @@ const REVIEW_TRIGGERS: readonly ReviewTrigger[] = [
  * @param value DB から読んだ文字列。
  */
 export function isReviewTrigger(value: string): value is ReviewTrigger {
-  return REVIEW_TRIGGERS.some((trigger) => trigger === value);
+  return isOneOf(REVIEW_TRIGGERS, value);
 }
 
 /**
@@ -291,7 +292,7 @@ export type FindingLabel = (typeof FINDING_LABELS)[number];
 
 /** 値が `FindingLabel` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
 export function isFindingLabel(value: string): value is FindingLabel {
-  return FINDING_LABELS.some((label) => label === value);
+  return isOneOf(FINDING_LABELS, value);
 }
 
 /**

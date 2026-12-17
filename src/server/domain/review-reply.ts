@@ -3,6 +3,7 @@ import {
   INTAKE_QUIET_PERIOD_MS,
   isFactoryPost,
 } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   stripHiddenHtml,
   stripInvisibleCharacters,
@@ -66,7 +67,7 @@ const REPLY_IGNORE_REASONS: readonly ReplyIgnoreReason[] = [
  * @param value DB から読んだ文字列。
  */
 export function isReplyIgnoreReason(value: string): value is ReplyIgnoreReason {
-  return REPLY_IGNORE_REASONS.some((reason) => reason === value);
+  return isOneOf(REPLY_IGNORE_REASONS, value);
 }
 
 /** 返信を書いた人。GitHub のユーザー以外(Bot、消えたユーザーなど)は `other` である。 */

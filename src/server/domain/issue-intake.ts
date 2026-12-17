@@ -1,4 +1,5 @@
 import type { GithubActor } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   effectiveIssueLabelPrefix,
   issueLabelName,
@@ -71,7 +72,7 @@ export type IssueDeclineReason = (typeof ISSUE_DECLINE_REASONS)[number];
 export function isIssueDeclineReason(
   value: string,
 ): value is IssueDeclineReason {
-  return ISSUE_DECLINE_REASONS.some((reason) => reason === value);
+  return isOneOf(ISSUE_DECLINE_REASONS, value);
 }
 
 /** ファクトリーが決めた、Issue の扱い。`added` は作業項目にした、`declined` は断った。 */
@@ -85,7 +86,7 @@ export type IssueDisposition = (typeof ISSUE_DISPOSITIONS)[number];
  * @param value DB から読んだ文字列。
  */
 export function isIssueDisposition(value: string): value is IssueDisposition {
-  return ISSUE_DISPOSITIONS.some((disposition) => disposition === value);
+  return isOneOf(ISSUE_DISPOSITIONS, value);
 }
 
 /**

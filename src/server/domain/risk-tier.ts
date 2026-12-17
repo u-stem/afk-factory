@@ -3,6 +3,7 @@ import {
   changeSizeRangeText,
 } from "@/server/domain/change-size";
 import type { ChangeSummary } from "@/server/domain/change-summary";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   REVIEW_FLAG_KINDS,
   type ReviewFlagKind,
@@ -35,7 +36,7 @@ export const RISK_TIER_LABELS = {
  * @param value 保存した値など、段階かどうか分からない文字列。
  */
 export function isRiskTier(value: string): value is RiskTier {
-  return RISK_TIERS.some((tier) => tier === value);
+  return isOneOf(RISK_TIERS, value);
 }
 
 // 印の種類ごとの、危険度への効き方。`high` は危険度を高に、`medium` は中にする。`none` は、危険度に使わない。
@@ -124,7 +125,7 @@ export type RiskReasonCode = RiskFlagKind | (typeof SIZE_REASON_CODES)[number];
  * @param value 保存した値など、鍵かどうか分からない文字列。
  */
 export function isRiskReasonCode(value: string): value is RiskReasonCode {
-  return RISK_REASON_CODES.some((code) => code === value);
+  return isOneOf(RISK_REASON_CODES, value);
 }
 
 /** 変更の危険度の判定。段階と、その段階にした理由。 */

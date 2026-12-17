@@ -4,6 +4,7 @@ import {
   isFlowPattern,
   patternChoicesOf,
 } from "@/server/domain/flow-pattern";
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   countGraphemes,
   type FieldError,
@@ -528,11 +529,11 @@ type StoredWorkItemSummary = Omit<WorkItemSummary, keyof StoredFields> &
  * @param value DB から読んだ文字列。
  */
 export function isWorkItemKind(value: string): value is WorkItemKind {
-  return WORK_ITEM_KINDS.some((kind) => kind === value);
+  return isOneOf(WORK_ITEM_KINDS, value);
 }
 
 function isWorkItemSource(value: string): value is WorkItemSource {
-  return WORK_ITEM_SOURCES.some((source) => source === value);
+  return isOneOf(WORK_ITEM_SOURCES, value);
 }
 
 /**
@@ -541,7 +542,7 @@ function isWorkItemSource(value: string): value is WorkItemSource {
  * @param value DB から読んだ文字列。
  */
 export function isWorkItemStatus(value: string): value is WorkItemStatus {
-  return WORK_ITEM_STATUSES.some((status) => status === value);
+  return isOneOf(WORK_ITEM_STATUSES, value);
 }
 
 function requiredText(field: string, text: string, max: number): FieldError[] {

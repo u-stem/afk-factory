@@ -3,6 +3,7 @@ import {
   type ReviewDraft,
 } from "@/server/domain/factory-settings";
 import { FACTORY_POST_MARKER } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 import { codeSpan } from "@/server/domain/markdown-code";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
@@ -44,7 +45,7 @@ export type ReviewPostState = (typeof REVIEW_POST_STATES)[number];
  * @param value DB から読んだ文字列。
  */
 export function isReviewPostState(value: string): value is ReviewPostState {
-  return REVIEW_POST_STATES.some((state) => state === value);
+  return isOneOf(REVIEW_POST_STATES, value);
 }
 
 /**

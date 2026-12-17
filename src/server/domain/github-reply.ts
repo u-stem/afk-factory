@@ -3,6 +3,7 @@ import {
   FACTORY_POST_MARKER,
   type GithubCommentKind,
 } from "@/server/domain/github-comment";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { ReviewFinding } from "@/server/domain/pull-request-review";
 import { isFullName } from "@/server/domain/repository-name";
 import { findingHeadline } from "@/server/domain/review-post";
@@ -35,7 +36,7 @@ export type ReplyPostState = (typeof REPLY_POST_STATES)[number];
  * @param value DB から読んだ文字列。
  */
 export function isReplyPostState(value: string): value is ReplyPostState {
-  return REPLY_POST_STATES.some((state) => state === value);
+  return isOneOf(REPLY_POST_STATES, value);
 }
 
 /**
@@ -182,7 +183,7 @@ export type ThreadResolveState = (typeof THREAD_RESOLVE_STATES)[number];
 export function isThreadResolveState(
   value: string,
 ): value is ThreadResolveState {
-  return THREAD_RESOLVE_STATES.some((state) => state === value);
+  return isOneOf(THREAD_RESOLVE_STATES, value);
 }
 
 const THREAD_RESOLVE_REASONS = [
@@ -219,7 +220,7 @@ export type ThreadResolveReason = (typeof THREAD_RESOLVE_REASONS)[number];
 export function isThreadResolveReason(
   value: string,
 ): value is ThreadResolveReason {
-  return THREAD_RESOLVE_REASONS.some((reason) => reason === value);
+  return isOneOf(THREAD_RESOLVE_REASONS, value);
 }
 
 /** 返信したスレッドを解決した結果の記録。画面と CLI が、返信の下の1行にする。 */

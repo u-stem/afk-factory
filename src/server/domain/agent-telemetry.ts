@@ -1,3 +1,5 @@
+import { isOneOf } from "@/server/domain/is-one-of";
+
 /** エージェントの OpenTelemetry のログを受ける入口のパス。API と MCP の入口とは別にする。 */
 export const AGENT_TELEMETRY_PATH = "/agent-telemetry";
 
@@ -180,7 +182,7 @@ const KINDS: ReadonlyMap<string, AgentApiCallKind> = new Map([
  * @param name 保存した失敗の種類。
  */
 export function isAgentErrorType(name: string): name is AgentErrorType {
-  return AGENT_ERROR_TYPES.some((known) => known === name);
+  return isOneOf(AGENT_ERROR_TYPES, name);
 }
 
 /**

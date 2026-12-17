@@ -1,4 +1,5 @@
 import { FACTORY_IDENTITY } from "@/server/domain/factory-identity";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
 
 export const FAILURE_KINDS = [
@@ -226,7 +227,7 @@ export type DecisionPauseReason = (typeof DECISION_PAUSE_REASONS)[number];
 export function isDecisionPauseReason(
   reason: PauseReason | null,
 ): reason is DecisionPauseReason {
-  return DECISION_PAUSE_REASONS.some((candidate) => candidate === reason);
+  return isOneOf(DECISION_PAUSE_REASONS, reason);
 }
 
 /** PR をマージせずに閉じた理由。 */
@@ -238,7 +239,7 @@ export type CloseReason = (typeof CLOSE_REASONS)[number];
  * @param value DB から読んだ文字列。
  */
 export function isFailureKind(value: string): value is FailureKind {
-  return FAILURE_KINDS.some((kind) => kind === value);
+  return isOneOf(FAILURE_KINDS, value);
 }
 
 /**
@@ -247,7 +248,7 @@ export function isFailureKind(value: string): value is FailureKind {
  * @param value DB から読んだ文字列。
  */
 export function isRunPhase(value: string): value is RunPhase {
-  return RUN_PHASES.some((phase) => phase === value);
+  return isOneOf(RUN_PHASES, value);
 }
 
 /**
@@ -256,7 +257,7 @@ export function isRunPhase(value: string): value is RunPhase {
  * @param value DB から読んだ文字列。
  */
 export function isRunResult(value: string): value is RunResult {
-  return RUN_RESULTS.some((result) => result === value);
+  return isOneOf(RUN_RESULTS, value);
 }
 
 /**
@@ -265,7 +266,7 @@ export function isRunResult(value: string): value is RunResult {
  * @param value DB から読んだ文字列。
  */
 export function isPauseReason(value: string): value is PauseReason {
-  return PAUSE_REASONS.some((reason) => reason === value);
+  return isOneOf(PAUSE_REASONS, value);
 }
 
 /**
@@ -274,7 +275,7 @@ export function isPauseReason(value: string): value is PauseReason {
  * @param value DB から読んだ文字列。
  */
 export function isCloseReason(value: string): value is CloseReason {
-  return CLOSE_REASONS.some((reason) => reason === value);
+  return isOneOf(CLOSE_REASONS, value);
 }
 
 // ブランチ名の区切り。バグだけは、種別の名前と区切りが違う。

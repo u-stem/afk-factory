@@ -4,6 +4,7 @@ import {
   type AuditPreventableStage,
   type AuditSeverity,
 } from "@/server/domain/audit-attribution";
+import { isOneOf } from "@/server/domain/is-one-of";
 
 /**
  * 改善の案の扱い。
@@ -31,7 +32,7 @@ export type AuditProposalTreatment = (typeof AUDIT_PROPOSAL_TREATMENTS)[number];
 export function isAuditProposalTreatment(
   value: string,
 ): value is AuditProposalTreatment {
-  return AUDIT_PROPOSAL_TREATMENTS.some((treatment) => treatment === value);
+  return isOneOf(AUDIT_PROPOSAL_TREATMENTS, value);
 }
 
 /** 監査の頼みの文に載せる、いまある改善の案の数の上限。 */

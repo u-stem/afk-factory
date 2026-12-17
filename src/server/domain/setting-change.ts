@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { StatusActor } from "@/server/domain/work-item-status";
 
 /** 設定の履歴の、変えたものの範囲。ファクトリー全体の設定、プロダクト、プロダクトのリポジトリの行。 */
@@ -97,7 +98,7 @@ export function isReadableSettingChange(
 export function isSettingChangeScope(
   value: unknown,
 ): value is SettingChangeScope {
-  return SETTING_CHANGE_SCOPES.some((scope) => scope === value);
+  return isOneOf(SETTING_CHANGE_SCOPES, value);
 }
 
 /**
@@ -108,7 +109,7 @@ export function isSettingChangeScope(
 export function isSettingChangeEntry(
   value: unknown,
 ): value is SettingChangeEntry {
-  return SETTING_CHANGE_ENTRIES.some((entry) => entry === value);
+  return isOneOf(SETTING_CHANGE_ENTRIES, value);
 }
 
 /**
