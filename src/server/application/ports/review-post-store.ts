@@ -387,11 +387,15 @@ export interface ReviewPostStore {
    * @param postId 投稿の記録の ID。
    * @param reason 失敗の種類。
    * @param at 今の時刻。
+   * @param options `uncounted` が真なら、試す回数に数えない(1戻す)。
+   *   書き直しを、ファクトリーの都合(書く数の上限)で見送ったときに使う。GitHub が断った回数に、含めないため。
+   *   `rate_limited` は、この指定なしでも数えない。
    */
   fail(
     postId: string,
     reason: "rejected" | "rate_limited" | "unknown_outcome",
     at: Date,
+    options?: { readonly uncounted: boolean },
   ): void;
 
   /**

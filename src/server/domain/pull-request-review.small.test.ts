@@ -10,6 +10,7 @@ import {
   hasNoFindings,
   hasNoFindingsAndNoUnverified,
   isFindingLabel,
+  isReviewMode,
   isReviewTrigger,
   judgeReviewMode,
   readsVerdict,
@@ -675,6 +676,16 @@ describe("isReviewTrigger", () => {
 
   test("rejects an unknown trigger", () => {
     expect(isReviewTrigger("commit")).toBe(false);
+  });
+});
+
+describe("isReviewMode", () => {
+  test.each(["executing", "read_only"])("accepts %s", (value) => {
+    expect(isReviewMode(value)).toBe(true);
+  });
+
+  test("rejects an unknown mode", () => {
+    expect(isReviewMode("dry_run")).toBe(false);
   });
 });
 

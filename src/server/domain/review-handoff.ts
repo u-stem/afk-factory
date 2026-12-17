@@ -1,4 +1,5 @@
 import { judgeChangeRequest } from "@/server/domain/change-request";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { PullRequestState } from "@/server/domain/pull-request-intake";
 import {
   completedFindingCount,
@@ -9,7 +10,11 @@ import {
   REVIEW_POST_WINDOW_MS,
   type ReviewPostState,
 } from "@/server/domain/review-post";
-import type { WorkItemKind, WorkItemStatus } from "@/server/domain/work-item";
+import {
+  ENDED_ORIGIN_STATUSES,
+  type WorkItemKind,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 
 /**
  * 指摘を渡さなかった理由。判断の記録(`review_handoffs.outcome`)に書き、画面が一行の文にする。
@@ -128,15 +133,6 @@ export function postStandingForHandoff(
   }
 }
 
-// 元の項目が、もう修正依頼を受けない終わりの状態か。実行中、一時停止、入力待ちなどは、終わりではないので、待つ。
-// マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
-const ENDED_ORIGIN_STATUSES: readonly WorkItemStatus[] = [
-  "merge_checking",
-  "done",
-  "canceled",
-  "failed",
-];
-
 /** 記録だけから決める、指摘を渡す判断の材料。GitHub は読まない。 */
 export type HandoffRecordFacts = {
   readonly report: ReviewReport | null;
@@ -251,7 +247,7 @@ export function judgeHandoffFromRecords(
   if (
     !acceptsRequests &&
     (origin.status === "in_review" ||
-      ENDED_ORIGIN_STATUSES.includes(origin.status))
+      isOneOf(ENDED_ORIGIN_STATUSES, origin.status))
   ) {
     return { kind: "refuse", reason: "origin_not_in_review" };
   }

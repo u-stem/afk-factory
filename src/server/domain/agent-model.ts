@@ -1,3 +1,5 @@
+import { isOneOf } from "@/server/domain/is-one-of";
+
 /**
  * エージェントの起動に渡せるモデルの別名の一覧。画面の選択肢の並びでもある。
  *
@@ -30,7 +32,7 @@ export type AgentEffort = (typeof AGENT_EFFORTS)[number];
  * @param value 確かめる値。
  */
 export function isAgentModelAlias(value: unknown): value is AgentModelAlias {
-  return AGENT_MODEL_ALIASES.some((alias) => alias === value);
+  return isOneOf(AGENT_MODEL_ALIASES, value);
 }
 
 /**
@@ -39,7 +41,7 @@ export function isAgentModelAlias(value: unknown): value is AgentModelAlias {
  * @param value 確かめる値。
  */
 export function isAgentEffort(value: unknown): value is AgentEffort {
-  return AGENT_EFFORTS.some((effort) => effort === value);
+  return isOneOf(AGENT_EFFORTS, value);
 }
 
 /**

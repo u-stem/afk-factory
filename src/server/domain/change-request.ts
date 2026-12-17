@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { FindingLabel } from "@/server/domain/pull-request-review";
 import { countGraphemes, type Result } from "@/server/domain/validation";
 import {
@@ -41,7 +42,7 @@ export type ChangeRequestEntryKind =
 export function isChangeRequestEntryKind(
   value: string,
 ): value is ChangeRequestEntryKind {
-  return CHANGE_REQUEST_ENTRY_KINDS.some((kind) => kind === value);
+  return isOneOf(CHANGE_REQUEST_ENTRY_KINDS, value);
 }
 
 /**
@@ -336,7 +337,7 @@ export const CONFLICT_ENTRY_KINDS = ["conflict", "auto_conflict"] as const;
  * @param kind 依頼の中身の種別。
  */
 export function isConflictEntryKind(kind: ChangeRequestEntryKind): boolean {
-  return CONFLICT_ENTRY_KINDS.some((conflict) => conflict === kind);
+  return isOneOf(CONFLICT_ENTRY_KINDS, kind);
 }
 
 /**
@@ -387,7 +388,7 @@ export const AUTO_CONFLICT_ENTRY_BODY =
 export const CONFLICT_GONE_REPLY_BODY =
   "PR は既定のブランチと衝突していませんでした。";
 
-const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
+export const CHANGE_REQUEST_REPLY_KINDS = ["fix", "answer", "decline"] as const;
 
 /**
  * 修正の実行が、依頼の中身1件に返す答えの種別。
@@ -409,7 +410,7 @@ export type ChangeRequestReplyKind =
 export function isChangeRequestReplyKind(
   value: string,
 ): value is ChangeRequestReplyKind {
-  return CHANGE_REQUEST_REPLY_KINDS.some((kind) => kind === value);
+  return isOneOf(CHANGE_REQUEST_REPLY_KINDS, value);
 }
 
 /** GitHub のコメントの本文を、エージェントに渡す長さの上限(コードポイントの数)。超えた分は、先頭だけを渡す。 */

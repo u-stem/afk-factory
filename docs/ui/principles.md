@@ -4,7 +4,7 @@
 
 - 値の SSOT はコードである
 - ここでは値を写さず、名前で指す（`src/client/lib/motion.ts` の名前など）
-- 構成と依存の規則は `docs/development/architecture.md` にある
+- 層の構成と依存の規則は `docs/development/dependency-rules.md` にある
 - 1つの画面だけが使う決まりは、画面ごとの文書にある
   - サイドバーとコマンドパレット: [sidebar.md](./sidebar.md)
   - 作業項目の一覧: [list.md](./list.md)

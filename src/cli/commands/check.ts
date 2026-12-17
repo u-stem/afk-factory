@@ -22,7 +22,7 @@ import {
   readinessItemText,
 } from "@/shared/readiness-text";
 
-// 答えを待つ時間。エージェントは90秒までで止まる(サーバーの `READINESS_LIMITS`)ので、起動と後始末の分を足した長さにする。
+// 答えを待つ時間。エージェントは、サーバーの時間の上限(`READINESS_LIMITS.timeoutMs`)で止まるので、起動と後始末の分を足した長さにする。
 const CHECK_TIMEOUT_MS = 2 * 60_000;
 
 async function run(args: ParsedArgs, context: Context): Promise<void> {

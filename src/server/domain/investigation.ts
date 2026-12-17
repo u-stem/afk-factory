@@ -51,8 +51,12 @@ export const INVESTIGATION_REPORT_LIMITS = {
   unstructured: 8000,
 } as const;
 
-/** 報告の確信度。結論をどこまで確かめたかを、3つの段で表す。 */
-export type InvestigationConfidence = "high" | "medium" | "low";
+/** 報告の確信度の一覧。結論をどこまで確かめたかを、3つの段で表す。 */
+export const INVESTIGATION_CONFIDENCES = ["high", "medium", "low"] as const;
+
+/** 報告の確信度。 */
+export type InvestigationConfidence =
+  (typeof INVESTIGATION_CONFIDENCES)[number];
 
 /** 調査報告の調査内容の1件。 */
 type InvestigationFinding = {

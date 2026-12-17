@@ -7,6 +7,8 @@ import type {
 import {
   FINDING_LABELS,
   FINDING_VERDICTS,
+  REVIEW_MODES,
+  REVIEW_OUTCOMES,
   type ReviewReport,
   toReviewReport,
   toReviewTriage,
@@ -130,7 +132,7 @@ export const REVIEW_TRIAGE_FORMAT: ReviewTriageFormat = {
 
 // 保存した報告の形。上限は見ない。後で上限を変えても、古い報告を読めるようにするため。
 const storedSchema = z.object({
-  outcome: z.enum(["reviewed", "stopped"]),
+  outcome: z.enum(REVIEW_OUTCOMES),
   stopReason: z.string().nullable(),
   summary: z.string(),
   findings: z.array(
@@ -148,7 +150,7 @@ const storedSchema = z.object({
   ),
   unverified: z.array(z.string()),
   headSha: z.string(),
-  mode: z.enum(["executing", "read_only"]),
+  mode: z.enum(REVIEW_MODES),
   executed: z.boolean(),
   // 前の指摘ごとの結果。この欄を持たない古い報告は、結果のない報告(null)として読む。
   previous: z

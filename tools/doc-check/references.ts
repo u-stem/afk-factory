@@ -111,7 +111,7 @@ function codeText(raw: string): string {
 }
 
 // インラインコードの中身を、文書の順に返す。
-function inlineCodes(markdown: string): string[] {
+export function inlineCodes(markdown: string): string[] {
   return Array.from(markdown.matchAll(INLINE_CODE)).flatMap((match) =>
     match[2] === undefined ? [] : [codeText(match[2])],
   );

@@ -1,3 +1,5 @@
+import type { ConflictReason } from "@/server/presentation/conflict-reasons";
+
 /** 項目の状態を変える操作。今の状態ではできないことがある。 */
 export type ConflictAction =
   | "hold"
@@ -20,6 +22,33 @@ const REASONS = {
   uncancel: "もう元に戻せません。",
   withdraw: "いま修正の依頼を取り消せません。",
 } as const satisfies Record<ConflictAction, string>;
+
+// 409 の本文から `reason` を取り出す。本文は信頼しない値なので、オブジェクトでなければ理由を持たない。
+function reasonOfBody(body: unknown): unknown {
+  if (typeof body !== "object" || body === null || !("reason" in body)) {
+    return undefined;
+  }
+  return body.reason;
+}
+
+// `key` が表の自前の名前かを答える。`toString` のような継承した名前は、理由ではない。
+function isKeyOf<Table extends object>(
+  table: Table,
+  key: unknown,
+): key is keyof Table {
+  return typeof key === "string" && Object.hasOwn(table, key);
+}
+
+// 409 の本文の理由を、表から引く。表にない理由と、読めない本文は、`fallback` にする。
+// 表の名前は、サーバーの `ConflictReason` に `satisfies` で結び付ける。サーバーが名前を変えると、型検査が通らなくなる。
+function readConflict<Table extends object, Fallback>(
+  table: Table,
+  body: unknown,
+  fallback: Fallback,
+): Table[keyof Table] | Fallback {
+  const reason = reasonOfBody(body);
+  return isKeyOf(table, reason) ? table[reason] : fallback;
+}
 
 const SUBJECT = "この項目は";
 
@@ -55,18 +84,10 @@ const REQUEST_CONFLICT_TEXTS = {
   setup_not_change_requestable: "初期設定の項目には修正を依頼できません。",
   change_request_full:
     "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
-} as const;
+} as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 修正依頼を出す操作が、今の状態では断られた理由。 */
 export type RequestConflictReason = keyof typeof REQUEST_CONFLICT_TEXTS;
-
-function isRequestConflictReason(
-  value: unknown,
-): value is RequestConflictReason {
-  return (
-    typeof value === "string" && Object.hasOwn(REQUEST_CONFLICT_TEXTS, value)
-  );
-}
 
 /**
  * 修正依頼を出す操作の 409 の本文から、断られた理由を読む。
@@ -80,10 +101,8 @@ function isRequestConflictReason(
 export function requestConflictReasonOf(
   body: unknown,
 ): RequestConflictReason | undefined {
-  if (typeof body !== "object" || body === null || !("reason" in body)) {
-    return undefined;
-  }
-  return isRequestConflictReason(body.reason) ? body.reason : undefined;
+  const reason = reasonOfBody(body);
+  return isKeyOf(REQUEST_CONFLICT_TEXTS, reason) ? reason : undefined;
 }
 
 /**
@@ -109,18 +128,10 @@ const RESOLUTION_CONFLICT_TEXTS = {
   setup_not_change_requestable: "初期設定の項目には衝突の解消を頼めません。",
   change_request_full:
     "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度頼んでください。",
-} as const;
+} as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 衝突の解消を頼む操作が、今の状態では断られた理由。 */
 export type ResolutionConflictReason = keyof typeof RESOLUTION_CONFLICT_TEXTS;
-
-function isResolutionConflictReason(
-  value: unknown,
-): value is ResolutionConflictReason {
-  return (
-    typeof value === "string" && Object.hasOwn(RESOLUTION_CONFLICT_TEXTS, value)
-  );
-}
 
 /**
  * 衝突の解消を頼む操作の 409 の本文から、断られた理由を読む。
@@ -133,10 +144,8 @@ function isResolutionConflictReason(
 export function resolutionConflictReasonOf(
   body: unknown,
 ): ResolutionConflictReason | undefined {
-  if (typeof body !== "object" || body === null || !("reason" in body)) {
-    return undefined;
-  }
-  return isResolutionConflictReason(body.reason) ? body.reason : undefined;
+  const reason = reasonOfBody(body);
+  return isKeyOf(RESOLUTION_CONFLICT_TEXTS, reason) ? reason : undefined;
 }
 
 /**
@@ -206,6 +215,13 @@ export const CLOSE_AND_CANCEL_TEXTS = {
 export type CloseAndRetryConflict =
   "refused" | "pr_changed" | "closed_not_finished" | "closed_not_retryable";
 
+// 断られ方ごとの、サーバーの理由の名前。`refused` は、ここにない理由の既定なので載せない。
+const CLOSE_AND_RETRY_REASONS = {
+  pr_changed: "pr_changed",
+  closed_not_finished: "closed_not_finished",
+  not_retryable: "closed_not_retryable",
+} as const satisfies Partial<Record<ConflictReason, CloseAndRetryConflict>>;
+
 /**
  * PR を閉じてやり直す操作の 409 の本文から、断られ方を読む。
  *
@@ -215,19 +231,7 @@ export type CloseAndRetryConflict =
  * @returns 断られ方。
  */
 export function closeAndRetryConflictOf(body: unknown): CloseAndRetryConflict {
-  if (typeof body !== "object" || body === null || !("reason" in body)) {
-    return "refused";
-  }
-  switch (body.reason) {
-    case "pr_changed":
-      return "pr_changed";
-    case "closed_not_finished":
-      return "closed_not_finished";
-    case "not_retryable":
-      return "closed_not_retryable";
-    default:
-      return "refused";
-  }
+  return readConflict(CLOSE_AND_RETRY_REASONS, body, "refused");
 }
 
 /**
@@ -281,10 +285,15 @@ export function closeFailureCodeOf(
 export const CONFIRM_CONFLICT_TEXTS = {
   not_confirmable: "この項目はいま完了にできません。",
   run_changed: "確かめた結果から、今の結果が変わっています。",
-} as const;
+} as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 確認待ちの調査を完了にする操作が、断られた理由。 */
 export type ConfirmConflict = keyof typeof CONFIRM_CONFLICT_TEXTS;
+
+// `not_confirmable` は、ここにない理由の既定なので載せない。
+const CONFIRM_REASONS = {
+  run_changed: "run_changed",
+} as const satisfies Partial<Record<ConflictReason, ConfirmConflict>>;
 
 /**
  * 確認待ちの調査を完了にする操作の 409 の本文から、断られた理由を読む。
@@ -295,12 +304,7 @@ export type ConfirmConflict = keyof typeof CONFIRM_CONFLICT_TEXTS;
  * @returns 断られた理由。
  */
 export function confirmConflictOf(body: unknown): ConfirmConflict {
-  return typeof body === "object" &&
-    body !== null &&
-    "reason" in body &&
-    body.reason === "run_changed"
-    ? "run_changed"
-    : "not_confirmable";
+  return readConflict(CONFIRM_REASONS, body, "not_confirmable");
 }
 
 /**
@@ -313,10 +317,15 @@ export const CONTINUE_CONFLICT_TEXTS = {
   not_continuable: "この項目はいま続けられません。",
   input_request_changed:
     "入力待ちの中身が変わりました。もう一度確かめてください。",
-} as const;
+} as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 入力待ちの項目を続ける操作が、断られた理由。 */
 export type ContinueConflict = keyof typeof CONTINUE_CONFLICT_TEXTS;
+
+// `not_continuable` は、ここにない理由の既定なので載せない。
+const CONTINUE_REASONS = {
+  input_request_changed: "input_request_changed",
+} as const satisfies Partial<Record<ConflictReason, ContinueConflict>>;
 
 /**
  * 入力待ちの項目を続ける操作の 409 の本文から、断られた理由を読む。
@@ -327,16 +336,18 @@ export type ContinueConflict = keyof typeof CONTINUE_CONFLICT_TEXTS;
  * @returns 断られた理由。
  */
 export function continueConflictOf(body: unknown): ContinueConflict {
-  return typeof body === "object" &&
-    body !== null &&
-    "reason" in body &&
-    body.reason === "input_request_changed"
-    ? "input_request_changed"
-    : "not_continuable";
+  return readConflict(CONTINUE_REASONS, body, "not_continuable");
 }
 
 /** 要件か設計のやり直しが、断られた理由。 */
 export type GateRedoConflict = "stale" | "worktree_missing" | "unaffordable";
+
+// `stale` は、ここにない理由の既定なので載せない。
+const GATE_REDO_REASONS = {
+  worktree_missing: "worktree_missing",
+  requirements_unaffordable: "unaffordable",
+  design_unaffordable: "unaffordable",
+} as const satisfies Partial<Record<ConflictReason, GateRedoConflict>>;
 
 /**
  * 要件か設計のやり直しの 409 の本文から、断られた理由を読む。
@@ -348,18 +359,7 @@ export type GateRedoConflict = "stale" | "worktree_missing" | "unaffordable";
  * @returns 断られた理由。
  */
 export function gateRedoConflictOf(body: unknown): GateRedoConflict {
-  if (typeof body !== "object" || body === null || !("reason" in body)) {
-    return "stale";
-  }
-  switch (body.reason) {
-    case "worktree_missing":
-      return "worktree_missing";
-    case "requirements_unaffordable":
-    case "design_unaffordable":
-      return "unaffordable";
-    default:
-      return "stale";
-  }
+  return readConflict(GATE_REDO_REASONS, body, "stale");
 }
 
 /**
@@ -374,11 +374,17 @@ export const COMPLETE_NO_CHANGE_CONFLICT_TEXTS = {
   input_request_changed: CONTINUE_CONFLICT_TEXTS.input_request_changed,
   work_changed:
     "作業のフォルダにエージェントの変更が残っています。変更を捨てるときは「中止」を選んでください。",
-} as const;
+} as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 入力待ちの項目を、変更不要で完了にする操作が、断られた理由。 */
 export type CompleteNoChangeConflict =
   keyof typeof COMPLETE_NO_CHANGE_CONFLICT_TEXTS;
+
+// `not_completable` は、ここにない理由の既定なので載せない。
+const COMPLETE_NO_CHANGE_REASONS = {
+  input_request_changed: "input_request_changed",
+  work_changed: "work_changed",
+} as const satisfies Partial<Record<ConflictReason, CompleteNoChangeConflict>>;
 
 /**
  * 入力待ちの項目を、変更不要で完了にする操作の 409 の本文から、断られた理由を読む。
@@ -391,17 +397,7 @@ export type CompleteNoChangeConflict =
 export function completeNoChangeConflictOf(
   body: unknown,
 ): CompleteNoChangeConflict {
-  if (typeof body !== "object" || body === null || !("reason" in body)) {
-    return "not_completable";
-  }
-  switch (body.reason) {
-    case "input_request_changed":
-      return "input_request_changed";
-    case "work_changed":
-      return "work_changed";
-    default:
-      return "not_completable";
-  }
+  return readConflict(COMPLETE_NO_CHANGE_REASONS, body, "not_completable");
 }
 
 /**
@@ -418,7 +414,7 @@ export const REVIEW_POST_CONFLICT_TEXTS = {
   pull_request_not_open: "PR が開いていないので投稿できません。",
   head_moved:
     "PR の先頭がレビューした版から動いたので投稿できません。報告は古い版についてのものです。「やり直す」でもう一度レビューできます。",
-} as const;
+} as const satisfies Partial<Record<ConflictReason, string>>;
 
 /** 投稿を頼む操作が、断られた理由。 */
 export type ReviewPostConflict = keyof typeof REVIEW_POST_CONFLICT_TEXTS;
@@ -426,6 +422,13 @@ export type ReviewPostConflict = keyof typeof REVIEW_POST_CONFLICT_TEXTS;
 /** GitHub で PR を読めず、投稿を頼めなかったときの文。何も変えていないので、もう一度頼める。 */
 export const REVIEW_POST_READ_FAILED_TEXT =
   "GitHub で PR を読めませんでした。もう一度お試しください。";
+
+// `not_postable` は、ここにない理由の既定なので載せない。
+const REVIEW_POST_REASONS = {
+  run_changed: "run_changed",
+  pull_request_not_open: "pull_request_not_open",
+  head_moved: "head_moved",
+} as const satisfies Partial<Record<ConflictReason, ReviewPostConflict>>;
 
 /**
  * 投稿を頼む操作の 409 の本文から、断られた理由を読む。
@@ -436,19 +439,7 @@ export const REVIEW_POST_READ_FAILED_TEXT =
  * @returns 断られた理由。
  */
 export function reviewPostConflictOf(body: unknown): ReviewPostConflict {
-  if (typeof body !== "object" || body === null || !("reason" in body)) {
-    return "not_postable";
-  }
-  switch (body.reason) {
-    case "run_changed":
-      return "run_changed";
-    case "pull_request_not_open":
-      return "pull_request_not_open";
-    case "head_moved":
-      return "head_moved";
-    default:
-      return "not_postable";
-  }
+  return readConflict(REVIEW_POST_REASONS, body, "not_postable");
 }
 
 /**

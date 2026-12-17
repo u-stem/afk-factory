@@ -2,6 +2,7 @@ import {
   GATE_DOCUMENT_NAMES,
   type GateDocument,
 } from "@/server/domain/gate-document";
+import { isOneOf } from "@/server/domain/is-one-of";
 import type { RunPhase } from "@/server/domain/run";
 import type { WorkItemKind } from "@/server/domain/work-item";
 
@@ -198,7 +199,7 @@ export function patternChoicesOf(kind: WorkItemKind): readonly FlowPattern[] {
  * @param value DB から読んだ文字列。
  */
 export function isFlowPattern(value: string): value is FlowPattern {
-  return FLOW_PATTERN_NAMES.some((pattern) => pattern === value);
+  return isOneOf(FLOW_PATTERN_NAMES, value);
 }
 
 /**

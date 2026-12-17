@@ -1,13 +1,10 @@
+import { awaitWriteSlot } from "@/server/application/github-write-round";
 import type { Clock } from "@/server/application/ports/clock";
 import type { GithubIssues } from "@/server/application/ports/github-issues";
 import type {
   IssueClosureStore,
   PendingClosure,
 } from "@/server/application/ports/issue-closure-store";
-import {
-  MAX_WRITES_PER_ROUND,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
 import {
   isClosureExpired,
   issueClosingNoticeText,
@@ -188,7 +185,7 @@ export function createCloseIssues(deps: {
       (a, b) =>
         (lastTried.get(a.issueId) ?? -1) - (lastTried.get(b.issueId) ?? -1),
     );
-    let writes = 0;
+    const round = { writes: 0 };
     for (const closure of pending) {
       try {
         // あきらめる予定は、動かす数にも、待ちにも数えない。ごみ箱の項目の予定も、期限を過ぎていれば、あきらめる。
@@ -206,9 +203,8 @@ export function createCloseIssues(deps: {
         // 作業項目を完全に消した予定も、試さない。コメントに書く番号が読めず、戻せないため。期限が来れば、上であきらめる。
         const number = closure.workItemNumber;
         if (closure.inTrash || number === null) continue;
-        if (writes >= MAX_WRITES_PER_ROUND) return;
-        if (writes > 0) await deps.pause(WRITE_PAUSE_MS);
-        writes += 1;
+        if ((await awaitWriteSlot(round, deps.pause)) === "full") return;
+        round.writes += 1;
         if (await handle(closure, number)) return;
       } catch (error) {
         deps.onError(error);

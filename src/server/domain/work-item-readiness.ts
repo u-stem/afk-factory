@@ -40,6 +40,12 @@ export const READINESS_MCP_LIMIT = {
  */
 export const READINESS_SCRATCH_STALE_MS = READINESS_LIMITS.timeoutMs * 8;
 
+/** リポジトリについて、着手できない理由の一覧。リポジトリがない、か、選んでいない。 */
+export const REPOSITORY_BLOCKERS = [
+  "no_repository",
+  "repository_not_chosen",
+] as const;
+
 /**
  * 足りないもの1件。
  *
@@ -51,7 +57,7 @@ export type ReadinessItem =
   | { readonly kind: "product"; readonly blocker: "no_product" }
   | {
       readonly kind: "repository";
-      readonly blocker: "no_repository" | "repository_not_chosen";
+      readonly blocker: (typeof REPOSITORY_BLOCKERS)[number];
     }
   | { readonly kind: "description"; readonly text: string };
 

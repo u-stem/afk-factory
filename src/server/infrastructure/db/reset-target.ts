@@ -2,6 +2,7 @@
  * `bun run db:reset` が、その DB を消してよいかの判断。
  *
  * `tools/db/reset.ts` が消す前に確かめ、`main.ts` が作り直し方を示すかを決めるのに使う。
+ * `main.ts` は `tools/` を import できないので、ここに置く。
  */
 
 import { existsSync, lstatSync, realpathSync } from "node:fs";

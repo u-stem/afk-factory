@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import {
   type IssueRoute,
   isViewer,
@@ -38,7 +39,7 @@ export type PullRequestDeclineReason =
 export function isPullRequestDeclineReason(
   value: string,
 ): value is PullRequestDeclineReason {
-  return PULL_REQUEST_DECLINE_REASONS.some((reason) => reason === value);
+  return isOneOf(PULL_REQUEST_DECLINE_REASONS, value);
 }
 
 /** PR の状態。`merged` は、マージして閉じた。 */

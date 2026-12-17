@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import type {
   FindingLabel,
   ReviewReport,
@@ -70,7 +71,7 @@ export type PrePrReviewForcedReason =
 export function isPrePrReviewForcedReason(
   value: string | null,
 ): value is PrePrReviewForcedReason {
-  return PRE_PR_REVIEW_FORCED_REASONS.some((reason) => reason === value);
+  return isOneOf(PRE_PR_REVIEW_FORCED_REASONS, value);
 }
 
 /** レビューしなかった理由。 */
@@ -84,14 +85,14 @@ export type PrePrReviewFailureReason =
 export function isPrePrReviewSkipReason(
   value: string | null,
 ): value is PrePrReviewSkipReason {
-  return PRE_PR_REVIEW_SKIP_REASONS.some((reason) => reason === value);
+  return isOneOf(PRE_PR_REVIEW_SKIP_REASONS, value);
 }
 
 /** 値が `PrePrReviewFailureReason` かを答える。DB の列は検査しないので、読み戻すときに使う。 */
 export function isPrePrReviewFailureReason(
   value: string | null,
 ): value is PrePrReviewFailureReason {
-  return PRE_PR_REVIEW_FAILURE_REASONS.some((reason) => reason === value);
+  return isOneOf(PRE_PR_REVIEW_FAILURE_REASONS, value);
 }
 
 /**
