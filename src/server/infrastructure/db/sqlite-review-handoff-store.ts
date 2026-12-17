@@ -27,6 +27,7 @@ import {
   isHandoffOutcome,
 } from "@/server/domain/review-handoff";
 import { isReviewPostState } from "@/server/domain/review-post";
+import { ENDED_WORK_ITEM_STATUSES } from "@/server/domain/work-item";
 import type { AppDatabase } from "@/server/infrastructure/db/open-database";
 import {
   changeRequestEntries,
@@ -60,15 +61,6 @@ import { parseStoredReviewReport } from "@/server/infrastructure/review-report";
 const CANDIDATE_STATUSES = ["reported", "done", "canceled"] as const;
 
 const HANDED_OFF = "handed_off";
-
-// 元の項目が、もう修正依頼を受けない終わりの状態。ほかの状態は、待てば受ける。
-// マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
-const ENDED_ORIGIN_STATUSES = [
-  "merge_checking",
-  "done",
-  "canceled",
-  "failed",
-] as const;
 
 // 同じ PR のレビューを、新しい順に並べたもの。各行は、指摘を渡したかを持つ。
 type PullRequestReview = {
@@ -286,7 +278,7 @@ export function createSqliteReviewHandoffStore(
           if (origin === undefined) return refuse("origin_not_in_review");
           // 確認待ちでない間は待つ。終わった項目は、待っても受けないので、理由を書く。
           if (origin.status !== "in_review") {
-            return ENDED_ORIGIN_STATUSES.some(
+            return ENDED_WORK_ITEM_STATUSES.some(
               (status) => status === origin.status,
             )
               ? refuse("origin_not_in_review")

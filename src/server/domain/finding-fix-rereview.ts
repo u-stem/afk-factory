@@ -4,7 +4,10 @@ import {
 } from "@/server/domain/finding-fix-eligibility";
 import type { ReviewMode } from "@/server/domain/pull-request-review";
 import { REVIEW_POST_WINDOW_MS } from "@/server/domain/review-post";
-import type { WorkItemStatus } from "@/server/domain/work-item";
+import {
+  ENDED_WORK_ITEM_STATUSES,
+  type WorkItemStatus,
+} from "@/server/domain/work-item";
 
 /**
  * 修正の実行が push した後の再レビューを、始めなかった理由。判断の記録(`review_handoffs.fix_rereview_outcome`)に書き、画面が一行の文にする。
@@ -77,14 +80,6 @@ export function isFixRereviewOutcome(
   );
 }
 
-// 元の項目が、もう再レビューを待たない終わりの状態か。マージ後の CI 待ちの項目は、PR がマージされているので、終わりとして扱う。
-const ENDED_ORIGIN_STATUSES: readonly WorkItemStatus[] = [
-  "merge_checking",
-  "done",
-  "canceled",
-  "failed",
-];
-
 /** 記録だけから決める、再レビューを始めるかの判断の材料。GitHub は読まない。 */
 export type FixRereviewRecordFacts = {
   readonly settings: { readonly reviewFindingFix: boolean };
@@ -136,7 +131,7 @@ export function judgeFixRereviewFromRecords(
   }
   if (
     facts.originStatus === null ||
-    ENDED_ORIGIN_STATUSES.includes(facts.originStatus)
+    ENDED_WORK_ITEM_STATUSES.includes(facts.originStatus)
   ) {
     return { kind: "refuse", reason: "origin_ended" };
   }
