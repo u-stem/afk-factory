@@ -1093,6 +1093,14 @@ describe("overridesCutOff", () => {
   test("is false for a file that is not JSON", () => {
     expect(overridesCutOff("{")).toBe(false);
   });
+
+  test("is false for a file that is not an object", () => {
+    expect(overridesCutOff("[1]")).toBe(false);
+  });
+
+  test("is false when the overrides are not an object", () => {
+    expect(overridesCutOff(overrides("x"))).toBe(false);
+  });
 });
 
 describe("the line of a package.json whose overrides were cut off", () => {
