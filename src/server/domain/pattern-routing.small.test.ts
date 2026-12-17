@@ -2,9 +2,17 @@ import { describe, expect, test } from "bun:test";
 
 import { patternChoicesOf } from "@/server/domain/flow-pattern";
 import {
+  JUDGEMENT_SCRATCH_STALE_MARGIN,
+  JUDGEMENT_SCRATCH_STALE_MS,
+} from "@/server/domain/judgement-scratch";
+import {
   needsPatternJudgement,
+  PATTERN_ROUTING_LIMITS,
+  type PatternFindings,
   ROUTED_PATTERNS,
   ROUTED_SOURCES,
+  type RoutedPattern,
+  routeOf,
 } from "@/server/domain/pattern-routing";
 import {
   WORK_ITEM_SOURCES,
@@ -12,6 +20,7 @@ import {
   type WorkItemSource,
   type WorkItemStatus,
 } from "@/server/domain/work-item";
+import { READINESS_LIMITS } from "@/server/domain/work-item-readiness";
 
 const UPDATED_AT = new Date("2026-12-01T00:00:00.000Z");
 
@@ -123,5 +132,44 @@ describe("needsPatternJudgement", () => {
     const { patternJudgedAt: _judgedAt, ...without } = rest;
 
     expect(needsPatternJudgement(without)).toBe(true);
+  });
+});
+
+describe("routeOf", () => {
+  test.each<[PatternFindings, RoutedPattern]>([
+    [{ openDecisions: false, unclearDoneCondition: false }, "implementation"],
+    [
+      { openDecisions: true, unclearDoneCondition: false },
+      "requirements_first",
+    ],
+    [
+      { openDecisions: false, unclearDoneCondition: true },
+      "requirements_first",
+    ],
+    [{ openDecisions: true, unclearDoneCondition: true }, "requirements_first"],
+  ])("routes %j to %s", (findings, pattern) => {
+    expect(routeOf(findings)).toBe(pattern);
+  });
+});
+
+describe("PATTERN_ROUTING_LIMITS", () => {
+  test("allows the same time and money as one readiness check", () => {
+    expect([
+      PATTERN_ROUTING_LIMITS.timeoutMs,
+      PATTERN_ROUTING_LIMITS.budgetUsd,
+    ]).toEqual([READINESS_LIMITS.timeoutMs, READINESS_LIMITS.budgetUsd]);
+  });
+
+  test("keeps the time limit within the margin of the stale bound of the scratch folders", () => {
+    expect(
+      PATTERN_ROUTING_LIMITS.timeoutMs * JUDGEMENT_SCRATCH_STALE_MARGIN,
+    ).toBeLessThanOrEqual(JUDGEMENT_SCRATCH_STALE_MS);
+  });
+
+  test("keeps the stale bound far above the time that a running judgement can take", () => {
+    // 時間の上限と、ログインの読み出し(10秒)を足した値の、5倍以上である。
+    expect(JUDGEMENT_SCRATCH_STALE_MS).toBeGreaterThanOrEqual(
+      (PATTERN_ROUTING_LIMITS.timeoutMs + 10_000) * 5,
+    );
   });
 });
