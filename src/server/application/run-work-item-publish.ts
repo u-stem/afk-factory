@@ -17,6 +17,7 @@ import {
   withDeletedLines,
 } from "@/server/application/run-work-item-change-summary";
 import {
+  finishInReview,
   type RunContext,
   RunFailure,
   RunPaused,
@@ -276,22 +277,8 @@ export async function publish(
       ? { prBody: target.text.body }
       : {}),
   };
-  // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR はできているので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
-  if (
-    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
-      at: finishedAt,
-      actor: "factory",
-      reason: "pr_created",
-      runId: run.id,
-      run: succeeded,
-    })
-  ) {
-    deps.runs.update(run.id, {
-      ...succeeded,
-      failureDetail: [...notes, "work item moved before review"].join("\n\n"),
-    });
-  }
+  finishInReview(context, "pr_created", finishedAt, succeeded, notes);
 }
 
 /**

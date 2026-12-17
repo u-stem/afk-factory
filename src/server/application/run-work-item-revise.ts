@@ -15,6 +15,8 @@ import {
 } from "@/server/application/run-work-item-change-summary";
 import {
   type ConflictResolutionContext,
+  finishInReview,
+  moveToInReview,
   outputTail,
   type RunContext,
   RunFailure,
@@ -757,30 +759,18 @@ async function finishWithoutCommits(context: RunContext): Promise<void> {
   finishAnswered(context, reason);
 }
 
-// 答えだけで終えた実行を、成功にして、作業項目を確認待ちへ戻す。1つのトランザクションで書き、書き終えるまで await を挟まない。止めた後に、成功を書かないため。
+// 答えだけで終えた実行を、成功にして、作業項目を確認待ちへ戻す。書き終えるまで await を挟まない。止めた後に、成功を書かないため。
 // 作業項目が先に進行中から動かされていれば、実行だけを成功にする。
 function finishAnswered(
   context: RunContext,
   reason: "request_answered" | "request_declined",
 ): void {
-  const { deps, run } = context;
   context.stop.check();
-  const finishedAt = deps.clock.now();
-  const succeeded: RunChanges = { result: "succeeded", finishedAt };
-  if (
-    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
-      at: finishedAt,
-      actor: "factory",
-      reason,
-      runId: run.id,
-      run: succeeded,
-    })
-  ) {
-    deps.runs.update(run.id, {
-      ...succeeded,
-      failureDetail: "work item moved before review",
-    });
-  }
+  const finishedAt = context.deps.clock.now();
+  finishInReview(context, reason, finishedAt, {
+    result: "succeeded",
+    finishedAt,
+  });
 }
 
 // 書き直した本文を使わなかった理由。実行の失敗の詳細に残す。
@@ -1091,22 +1081,8 @@ async function publishRevision(
     ...(risk === undefined ? {} : { risk }),
     ...(notes.length === 0 ? {} : { failureDetail: notes.join("\n\n") }),
   };
-  // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
   // PR は更新したので、作業項目が先に動かされていても、実行は成功にし、そのことだけを残す。
-  if (
-    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
-      at: finishedAt,
-      actor: "factory",
-      reason: "pr_updated",
-      runId: run.id,
-      run: succeeded,
-    })
-  ) {
-    deps.runs.update(run.id, {
-      ...succeeded,
-      failureDetail: [...notes, "work item moved before review"].join("\n\n"),
-    });
-  }
+  finishInReview(context, "pr_updated", finishedAt, succeeded, notes);
   if (toPush !== verified.head) await moveToPushed(context, toPush);
 }
 
@@ -1212,16 +1188,7 @@ export async function failRevision(
   }
   const finishedAt = deps.clock.now();
   const failed = failureChanges(failure, detail, finishedAt);
-  // 実行と作業項目は、1つのトランザクションで移す。間で止まると、実行だけが終わり、作業項目が進行中のまま残るため。
-  if (
-    !deps.workItems.setStatus(run.workItemId, "running", "in_review", {
-      at: finishedAt,
-      actor: "factory",
-      reason: failure.kind,
-      runId: run.id,
-      run: failed,
-    })
-  ) {
+  if (!moveToInReview({ deps, run }, failure.kind, finishedAt, failed)) {
     deps.runs.update(run.id, failed);
   }
 }
