@@ -14,19 +14,11 @@ import { advise, type Context, println } from "@/cli/context";
 import { failure, usageError } from "@/cli/errors";
 import { toSafe } from "@/cli/lib/safe";
 import { createItemResolver, nameOf, resolveItems } from "@/cli/resolve";
-import type { ConflictReason } from "@/server/presentation/conflict-reasons";
-import { resolutionConflictText } from "@/shared/action-conflict-text";
+import {
+  requestConflictText,
+  resolutionConflictText,
+} from "@/shared/action-conflict-text";
 import { STATUS_LABELS } from "@/shared/work-item-labels";
-
-// 今の状態では修正依頼を受けられないときの文。サーバーが返す理由の名前から選ぶ。
-// ここにない理由(古いサーバーなど)は、`REQUEST_REFUSED` にする。
-const REQUEST_REFUSED = "この項目はいま修正を依頼できません。";
-const REQUEST_CONFLICTS: Readonly<Partial<Record<ConflictReason, string>>> = {
-  not_change_requestable: REQUEST_REFUSED,
-  setup_not_change_requestable: "初期設定の項目には修正を依頼できません。",
-  change_request_full:
-    "並んでいる依頼は中身の上限に達しています。実行が始まった後にもう一度依頼してください。",
-};
 
 // 取り下げられないときの文。
 const WITHDRAW_REFUSED = "取り下げられる修正依頼がありません。";
@@ -49,7 +41,7 @@ async function runRequest(args: ParsedArgs, context: Context): Promise<void> {
       throw fieldErrorsFailure(toSafe(result.errors));
     case "conflict":
       throw failure(
-        REQUEST_CONFLICTS[result.reason] ?? REQUEST_REFUSED,
+        requestConflictText(result.reason),
         `今の状態: ${STATUS_LABELS[item.status]}`,
       );
     case "ok":
