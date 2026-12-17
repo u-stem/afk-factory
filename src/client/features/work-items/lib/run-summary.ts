@@ -1,20 +1,5 @@
-import type { WorkItemStatus } from "@/client/features/work-items/api/work-items-api";
-
-/**
- * 詳細の右の欄に出す、今の実行を選ぶ。
- *
- * 待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。前の実行は履歴に残る。
- *
- * @param status 作業項目の状態。
- * @param runs 作業項目の実行。新しい順。
- * @returns 一番新しい実行。待機中か、実行がなければ undefined。
- */
-export function currentRunOf<R>(
-  status: WorkItemStatus,
-  runs: readonly R[],
-): R | undefined {
-  return status === "todo" ? undefined : runs[0];
-}
+import type { WorkItemStatus } from "@/shared/api-types";
+import { currentRunOf } from "@/shared/current-run";
 
 /** 項目の今の PR の番号と URL。 */
 export type CurrentPullRequest = {

@@ -1,0 +1,111 @@
+import { describe, expect, test } from "bun:test";
+
+import type { Run } from "@/shared/api-types";
+import { gateOf } from "@/shared/gate-review";
+
+const DESIGN: NonNullable<Run["design"]> = {
+  summary: "Add a search box",
+  approach: "Filter the posts by title.",
+  files: ["src/list.ts"],
+  openQuestions: [],
+  digest: "d".repeat(64),
+  costUsd: 0.5,
+  activeMs: 4000,
+  createdAt: "2026-12-04T09:10:00.000Z",
+  approvedAt: null,
+  redoable: false,
+};
+
+const REQUIREMENTS: NonNullable<Run["requirements"]> = {
+  summary: "Readers can search the posts by title",
+  acceptanceCriteria: ["Typing narrows the list to matching titles"],
+  outOfScope: [],
+  openQuestions: [],
+  digest: "f".repeat(64),
+  costUsd: 0.5,
+  activeMs: 4000,
+  createdAt: "2026-12-04T09:10:00.000Z",
+  approvedAt: null,
+  redoable: false,
+};
+
+type Waiting = Pick<
+  Run,
+  | "id"
+  | "result"
+  | "pauseReason"
+  | "resumeRequested"
+  | "requirements"
+  | "design"
+>;
+
+// 設計の確認を待っている実行。判断に使う項目だけを持つ。
+function waiting(overrides: Partial<Waiting> = {}): Waiting {
+  return {
+    id: "run-1",
+    result: "paused",
+    pauseReason: "design_review",
+    resumeRequested: false,
+    requirements: null,
+    design: DESIGN,
+    ...overrides,
+  };
+}
+
+// 要件の確認を待っている実行。
+function waitingForRequirements(overrides: Partial<Waiting> = {}): Waiting {
+  return waiting({
+    pauseReason: "requirements_review",
+    requirements: REQUIREMENTS,
+    design: null,
+    ...overrides,
+  });
+}
+
+describe("gateOf", () => {
+  test("finds the latest run that waits at the gate of the design with its design", () => {
+    const run = waiting();
+
+    expect(gateOf([run])).toEqual({
+      run,
+      document: "design",
+      content: DESIGN,
+    });
+  });
+
+  test("finds the latest run that waits at the gate of the requirements with its requirements", () => {
+    const run = waitingForRequirements();
+
+    expect(gateOf([run])).toEqual({
+      run,
+      document: "requirements",
+      content: REQUIREMENTS,
+    });
+  });
+
+  test("finds nothing without a run", () => {
+    expect(gateOf([])).toBeUndefined();
+  });
+
+  test.each([
+    ["a run that is not paused", { result: "running" }],
+    ["a pause for another reason", { pauseReason: "user" }],
+    ["a resume that was already asked for", { resumeRequested: true }],
+    ["a run without a design", { design: null }],
+  ] as const)("finds nothing for %s", (_case, overrides) => {
+    expect(gateOf([waiting(overrides)])).toBeUndefined();
+  });
+
+  test("finds nothing for a run at the gate of the requirements without requirements", () => {
+    expect(
+      gateOf([waitingForRequirements({ requirements: null })]),
+    ).toBeUndefined();
+  });
+
+  test("looks only at the latest run", () => {
+    const older = waiting({ id: "run-0" });
+    const latest = waiting({ id: "run-1", result: "failed" });
+
+    expect(gateOf([latest, older])).toBeUndefined();
+  });
+});

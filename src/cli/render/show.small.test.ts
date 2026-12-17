@@ -3,11 +3,13 @@ import { describe, expect, test } from "bun:test";
 import type { Product, Run, WorkItemDetail } from "@/cli/client";
 import type { RenderEnv } from "@/cli/context";
 import {
+  DESIGN_SAMPLE,
   detail,
   INPUT_FACTS,
   inputRequest,
   NOW,
   product,
+  REQUIREMENTS_SAMPLE,
   run,
   TIME_ZONE,
 } from "@/cli/fakes.test-support";
@@ -1628,6 +1630,7 @@ describe("renderDetail", () => {
         result: "paused",
         phase: "defining_requirements",
         pauseReason: "requirements_review",
+        requirements: REQUIREMENTS_SAMPLE,
         ...overrides,
       });
 
@@ -1642,6 +1645,19 @@ describe("renderDetail", () => {
 
       expect(lines).toContain(
         "            承認は、画面の「この要件で進める」で行います",
+      );
+    });
+
+    test("does not advertise an approval that the server would refuse without the requirements", () => {
+      const lines = show(
+        detail({ status: "paused" }),
+        [waiting({ requirements: null })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("この要件で進める"))).toBe(
+        false,
       );
     });
 
@@ -1665,6 +1681,7 @@ describe("renderDetail", () => {
         result: "paused",
         phase: "designing",
         pauseReason: "design_review",
+        design: DESIGN_SAMPLE,
         ...overrides,
       });
 
@@ -1679,6 +1696,19 @@ describe("renderDetail", () => {
 
       expect(lines).toContain(
         "            承認は、画面の「この設計で進める」で行います",
+      );
+    });
+
+    test("does not advertise an approval that the server would refuse without the design", () => {
+      const lines = show(
+        detail({ status: "paused" }),
+        [waiting({ design: null })],
+        [],
+        PLAIN,
+      );
+
+      expect(lines.some((line) => line.includes("この設計で進める"))).toBe(
+        false,
       );
     });
 

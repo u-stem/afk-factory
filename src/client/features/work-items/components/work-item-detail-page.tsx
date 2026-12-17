@@ -76,7 +76,6 @@ import {
 } from "@/client/features/work-items/hooks/use-item-action";
 import type { CiFilesData } from "@/client/features/work-items/lib/ci-files-loader";
 import {
-  gateOf,
   redoTargetOf,
   requirementsRedoTargetOf,
 } from "@/client/features/work-items/lib/gate-review";
@@ -114,7 +113,6 @@ import {
   type CurrentPullRequest,
   currentPullRequestOf,
   currentRiskOf,
-  currentRunOf,
 } from "@/client/features/work-items/lib/run-summary";
 import { settingsTarget } from "@/client/features/work-items/lib/settings-link";
 import { showsUpdatedAt } from "@/client/features/work-items/lib/updated-at";
@@ -149,8 +147,10 @@ import {
 } from "@/client/lib/motion";
 import { cn } from "@/client/lib/utils";
 import type { ReviewReport } from "@/shared/api-types";
+import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
 import { defaultPatternOf } from "@/shared/flow-pattern";
+import { gateOf } from "@/shared/gate-review";
 import {
   postMergeProblemOfState,
   postMergeValue,

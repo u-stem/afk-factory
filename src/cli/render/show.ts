@@ -12,6 +12,7 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
+import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
@@ -29,6 +30,7 @@ import {
   gateWithheldText,
   REQUIREMENTS_SECTION_LABELS,
 } from "@/shared/gate-document-text";
+import { gateOf } from "@/shared/gate-review";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
@@ -116,11 +118,6 @@ type Products = readonly Safe<Product>[];
 type Entry = NonNullable<Detail["changeRequest"]>["entries"][number];
 type Post = NonNullable<NonNullable<Entry["reply"]>["post"]>;
 
-// 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
-function currentRun(detail: Detail, runs: Runs) {
-  return detail.status === "todo" ? undefined : runs[0];
-}
-
 // 属するプロダクトの行。生きているプロダクトがなければ、行を出さない。
 function productText(detail: Detail, products: Products): string | undefined {
   if (products.length === 0) return undefined;
@@ -170,7 +167,7 @@ function attributes(
   }
   add(LABELS.status, STATUS_LABELS[detail.status]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
-  const run = currentRun(detail, runs);
+  const run = currentRunOf(detail.status, runs);
   const note =
     detail.status === "in_review" || detail.status === "merge_checking"
       ? undefined
@@ -194,18 +191,13 @@ function attributes(
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }
   // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
-  const waiting = GATE_DOCUMENT_NAMES.find(
-    (document) => run?.pauseReason === GATE_REVIEW_REASONS[document],
-  );
-  if (
-    detail.status === "paused" &&
-    waiting !== undefined &&
-    run?.resumeRequested === false
-  ) {
+  // 待っているかは、画面の「要件の確認」「設計の確認」の節と同じ判断(`gateOf`)で決める。承認を断られる状態では、承認の案内を出さない。
+  const gate = gateOf(runs);
+  if (gate !== undefined) {
     pairs.push([
       { text: "" },
       {
-        text: GATE_DOCUMENT_TEXTS[waiting].approvalHint,
+        text: GATE_DOCUMENT_TEXTS[gate.document].approvalHint,
         paint: style.dim,
       },
     ]);
@@ -628,12 +620,6 @@ function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
     ? []
     : [env.style.bold(PRE_PR_REVIEW_LABEL), ...rows];
 }
-
-// 文書の確認を待つ一時停止の理由。
-const GATE_REVIEW_REASONS = {
-  requirements: "requirements_review",
-  design: "design_review",
-} as const satisfies Record<GateDocument, Run["pauseReason"]>;
 
 // 文書の中身の行。見出しを付けた節ごとに、端末の外では出さない。
 // 文書の文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
@@ -1075,7 +1061,7 @@ function resultLines(
   env: RenderEnv,
   showReview: boolean,
 ): string[] {
-  const run = currentRun(detail, runs);
+  const run = currentRunOf(detail.status, runs);
   if (run === undefined) return [];
   const { style } = env;
   const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
