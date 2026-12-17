@@ -6,7 +6,7 @@ import {
   notifyError,
   notifyUndoable,
 } from "@/client/components/toaster";
-import { updateAuditTreatment } from "@/client/features/stats/api/audit-api";
+import { updateAuditTreatment } from "@/client/features/proposals/api/proposals-api";
 import {
   enqueueSave,
   knownTreatment,
@@ -14,16 +14,16 @@ import {
   rememberToast,
   rememberTreatment,
   takeToast,
-} from "@/client/features/stats/hooks/audit-treatment-store";
+} from "@/client/features/proposals/hooks/audit-treatment-store";
 import {
   mayOverwriteWithLoaded,
   settleSave,
   undoDismissTarget,
-} from "@/client/features/stats/lib/audit-treatment";
+} from "@/client/features/proposals/lib/audit-treatment";
 import {
   dismissedText,
   TREATMENT_FAILURE_TEXT,
-} from "@/client/features/stats/lib/audit-view";
+} from "@/client/features/proposals/lib/audit-view";
 import type { AuditProposalTreatment } from "@/shared/api-types";
 
 /** 案の扱いの、見た目と、変える関数。 */
@@ -47,7 +47,7 @@ export type AuditTreatmentState = {
  * その案の扱いを新しく選んだら、前のトーストは閉じる。「元に戻す」は、いまも見送りのときだけ効く。
  *
  * @param number 案の番号。
- * @param current ルートの loader が読んだ、今の扱い。
+ * @param current 画面の loader が読んだ、今の扱い。
  * @returns 見た目の扱いと、変える関数。
  */
 export function useAuditTreatment(

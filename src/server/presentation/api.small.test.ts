@@ -504,6 +504,7 @@ function fakeUseCases(overrides: Partial<ApiUseCases> = {}): ApiUseCases {
     }),
     getRepeatedFailures: () => REPEATED_FAILURES,
     getAuditProposals: () => AUDIT_PROPOSALS,
+    getOpenAuditProposalCount: () => 2,
     setAuditProposalTreatment: () => ({ ok: true }),
     listSettingChanges: () => SETTING_CHANGES,
     ...overrides,
@@ -8690,6 +8691,31 @@ describe("GET /api/audit-proposals", () => {
       status: 400,
       body: { errors: [{ field, code: "invalid_type" }] },
     });
+  });
+});
+
+describe("GET /api/audit-proposals/open-count", () => {
+  test("returns the number of the proposals that wait for a decision", async () => {
+    const result = await send(
+      fakeUseCases(),
+      "/api/audit-proposals/open-count",
+    );
+
+    expect(result).toEqual({ status: 200, body: { open: 2 } });
+  });
+
+  test("does not read the list of the proposals", async () => {
+    let reads = 0;
+    const useCases = fakeUseCases({
+      getAuditProposals: () => {
+        reads += 1;
+        return AUDIT_PROPOSALS;
+      },
+    });
+
+    await send(useCases, "/api/audit-proposals/open-count");
+
+    expect(reads).toBe(0);
   });
 });
 

@@ -57,6 +57,7 @@ import {
   createGetSeriesMetrics,
 } from "@/server/application/get-metrics";
 import { createGetMetricsSeries } from "@/server/application/get-metrics-series";
+import { createGetOpenAuditProposalCount } from "@/server/application/get-open-audit-proposal-count";
 import { createGetProduct } from "@/server/application/get-product";
 import { createGetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import { createGetWorkItem } from "@/server/application/get-work-item";
@@ -1560,6 +1561,9 @@ const apiUseCases: ApiUseCases = {
   }),
   // 監査の改善の案の一覧を読む。MCP の入口には渡さない。
   getAuditProposals: createGetAuditProposals({ proposals: auditProposalStore }),
+  getOpenAuditProposalCount: createGetOpenAuditProposalCount({
+    proposals: auditProposalStore,
+  }),
   // 案の扱いを、人が選んで変える。MCP の入口には渡さない。
   setAuditProposalTreatment: createSetAuditProposalTreatment({
     proposals: auditProposalStore,

@@ -19,6 +19,7 @@ import type { GetAuditProposals } from "@/server/application/get-audit-proposals
 import type { GetFactory } from "@/server/application/get-factory";
 import type { GetMetrics } from "@/server/application/get-metrics";
 import type { GetMetricsSeries } from "@/server/application/get-metrics-series";
+import type { GetOpenAuditProposalCount } from "@/server/application/get-open-audit-proposal-count";
 import type { GetProduct } from "@/server/application/get-product";
 import type { GetRepeatedFailures } from "@/server/application/get-repeated-failures";
 import type { GetWorkItem } from "@/server/application/get-work-item";
@@ -97,6 +98,7 @@ export type ApiUseCases = {
   readonly getMetricsSeries: GetMetricsSeries;
   readonly getRepeatedFailures: GetRepeatedFailures;
   readonly getAuditProposals: GetAuditProposals;
+  readonly getOpenAuditProposalCount: GetOpenAuditProposalCount;
   readonly setAuditProposalTreatment: SetAuditProposalTreatment;
   readonly listSettingChanges: ListSettingChanges;
   readonly updateFactorySettings: UpdateFactorySettings;

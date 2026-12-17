@@ -1,12 +1,12 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-import { takeFocusIntent } from "@/client/features/stats/hooks/audit-treatment-store";
+import { takeFocusIntent } from "@/client/features/proposals/hooks/audit-treatment-store";
 import {
   findMovedProposal,
   type FocusTarget,
   focusTargetAfterMove,
   proposalGroups,
-} from "@/client/features/stats/lib/audit-view";
+} from "@/client/features/proposals/lib/audit-view";
 import type { AuditProposal } from "@/shared/api-types";
 
 /** 見送った案の区画の見出しのボタンに付ける印。フォーカスを戻す先を見つけるため。 */
@@ -29,7 +29,7 @@ function elementOf(root: HTMLElement, target: FocusTarget) {
  * 別の入口で移った案や、あなたがほかの所へ移したフォーカスは、動かさない。
  *
  * @param proposals いまの案。
- * @param root 「監査」のタブの本文の要素。移す先は、この中から探す。
+ * @param root 改善の案の画面の本文の要素。移す先は、この中から探す。
  */
 export function useAuditFocusAfterMove(
   proposals: readonly AuditProposal[],

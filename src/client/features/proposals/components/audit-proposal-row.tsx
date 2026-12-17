@@ -6,16 +6,16 @@ import { Phrases } from "@/client/components/phrases";
 import {
   DisclosureBody,
   DisclosureButton,
-} from "@/client/features/stats/components/audit-disclosure";
-import { AuditTreatmentSelect } from "@/client/features/stats/components/audit-treatment-select";
-import { useAuditTreatment } from "@/client/features/stats/hooks/use-audit-treatment";
+} from "@/client/features/proposals/components/audit-disclosure";
+import { AuditTreatmentSelect } from "@/client/features/proposals/components/audit-treatment-select";
+import { useAuditTreatment } from "@/client/features/proposals/hooks/use-audit-treatment";
 import {
   type EvidenceLine,
   evidenceLines,
   proposalFacts,
   type PullRequestView,
   treatmentTone,
-} from "@/client/features/stats/lib/audit-view";
+} from "@/client/features/proposals/lib/audit-view";
 import { TEXT_LINK_CLASS_NAME } from "@/client/lib/text-link";
 import { cn } from "@/client/lib/utils";
 import type { AuditProposal } from "@/shared/api-types";
@@ -57,7 +57,7 @@ function EvidenceItem({ line }: { line: EvidenceLine }) {
 }
 
 /**
- * 「監査」のタブの、改善の案1つの行。
+ * 改善の案の画面の、案1つの行。
  *
  * 左に回数、真ん中に題と、番号、重さ、防げた段、最後に挙がった日、右に扱いの選択欄を置く。
  * 狭い幅では、選択欄を題の下へ移す。

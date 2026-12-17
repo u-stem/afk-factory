@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  auditCountGroup,
-  auditEmptyText,
-  auditTabModel,
   dismissedHeading,
   dismissedText,
   evidenceLines,
@@ -11,12 +8,14 @@ import {
   focusTargetAfterMove,
   proposalFacts,
   proposalGroups,
+  proposalsEmptyText,
+  proposalsModel,
   pullRequestUrl,
   TREATMENT_FAILURE_TEXT,
   treatmentChangeHandler,
   treatmentTone,
-} from "@/client/features/stats/lib/audit-view";
-import type { AuditProposal, AuditProposals } from "@/shared/api-types";
+} from "@/client/features/proposals/lib/audit-view";
+import type { AuditProposal } from "@/shared/api-types";
 
 const NOW = new Date("2026-12-15T03:00:00.000Z");
 const TIME_ZONE = "Asia/Tokyo";
@@ -52,70 +51,6 @@ function proposal(overrides: Partial<AuditProposal> = {}): AuditProposal {
     ...overrides,
   };
 }
-
-function audits(
-  overrides: Partial<AuditProposals["audits"]> = {},
-): AuditProposals["audits"] {
-  return { total: 5, clean: 2, found: 3, unreadable: 0, ...overrides };
-}
-
-describe("auditCountGroup", () => {
-  test("names the group by what it counts", () => {
-    expect(auditCountGroup(audits()).title).toBe("監査の数");
-  });
-
-  test("lists the whole, the clean and the found audits", () => {
-    expect(
-      auditCountGroup(audits()).rows.map((row) => [row.label, row.value]),
-    ).toEqual([
-      ["全体", "5"],
-      ["問題なし", "2"],
-      ["指摘あり", "3"],
-    ]);
-  });
-
-  test("adds the findings that could not be read when there are some", () => {
-    expect(auditCountGroup(audits({ unreadable: 2 })).rows.at(-1)).toEqual({
-      id: "unreadable",
-      label: "読めなかった指摘",
-      value: "2",
-    });
-  });
-
-  test("leaves them out when there is none", () => {
-    expect(auditCountGroup(audits()).rows.map((row) => row.id)).toEqual([
-      "total",
-      "clean",
-      "found",
-    ]);
-  });
-});
-
-describe("auditEmptyText", () => {
-  test("says that the setting is off when nothing was audited", () => {
-    expect(auditEmptyText({ enabled: false, auditTotal: 0 })).toBe(
-      "マージした PR の監査が切になっています。",
-    );
-  });
-
-  test("says that the period has no audit when the setting is on", () => {
-    expect(auditEmptyText({ enabled: true, auditTotal: 0 })).toBe(
-      "この期間に、監査はありません。",
-    );
-  });
-
-  test("says that the audits raised no proposal when there were audits", () => {
-    expect(auditEmptyText({ enabled: true, auditTotal: 3 })).toBe(
-      "この期間に、監査が挙げた改善の案はありません。",
-    );
-  });
-
-  test("does not blame the setting when an earlier audit ran in the period", () => {
-    expect(auditEmptyText({ enabled: false, auditTotal: 3 })).toBe(
-      "この期間に、監査が挙げた改善の案はありません。",
-    );
-  });
-});
 
 describe("proposalGroups", () => {
   test("keeps the order of the server within each group", () => {
@@ -314,41 +249,49 @@ describe("treatmentTone", () => {
   );
 });
 
-describe("auditTabModel", () => {
-  function report(proposals: AuditProposal[], total = 5): AuditProposals {
-    return { audits: audits({ total }), proposals };
-  }
-
-  test("puts the counts of the audits first", () => {
-    expect(
-      auditTabModel({ report: report([proposal()]), enabled: true }).counts,
-    ).toEqual(auditCountGroup(audits()));
+describe("proposalsEmptyText", () => {
+  test("says that the setting is off when it is off", () => {
+    expect(proposalsEmptyText(false)).toBe(
+      "マージした PR の監査が切になっています。",
+    );
   });
 
+  test("says that no proposal was raised when the setting is on", () => {
+    expect(proposalsEmptyText(true)).toBe("監査が挙げた改善の案はありません。");
+  });
+});
+
+describe("proposalsModel", () => {
   test("has no empty text while there are proposals", () => {
     expect(
-      auditTabModel({ report: report([proposal()]), enabled: true }).emptyText,
+      proposalsModel({ proposals: [proposal()], enabled: true }).emptyText,
     ).toBeUndefined();
   });
 
   test("has the empty text when there is no proposal", () => {
-    expect(auditTabModel({ report: report([]), enabled: true }).emptyText).toBe(
-      "この期間に、監査が挙げた改善の案はありません。",
+    expect(proposalsModel({ proposals: [], enabled: true }).emptyText).toBe(
+      "監査が挙げた改善の案はありません。",
     );
   });
 
-  test("tells that the setting is off when nothing was audited", () => {
+  test("tells that the setting is off when there is no proposal", () => {
+    expect(proposalsModel({ proposals: [], enabled: false }).emptyText).toBe(
+      "マージした PR の監査が切になっています。",
+    );
+  });
+
+  test("does not blame the setting while there are proposals of an earlier audit", () => {
     expect(
-      auditTabModel({ report: report([], 0), enabled: false }).emptyText,
-    ).toBe("マージした PR の監査が切になっています。");
+      proposalsModel({ proposals: [proposal()], enabled: false }).emptyText,
+    ).toBeUndefined();
   });
 
   test("splits the live proposals from the dismissed ones", () => {
-    const model = auditTabModel({
-      report: report([
+    const model = proposalsModel({
+      proposals: [
         proposal({ number: 1 }),
         proposal({ number: 2, treatment: "dismissed" }),
-      ]),
+      ],
       enabled: true,
     });
 
@@ -359,11 +302,11 @@ describe("auditTabModel", () => {
   });
 
   test("shows the list and a line between it and the dismissed group", () => {
-    const model = auditTabModel({
-      report: report([
+    const model = proposalsModel({
+      proposals: [
         proposal({ number: 1 }),
         proposal({ number: 2, treatment: "dismissed" }),
-      ]),
+      ],
       enabled: true,
     });
 
@@ -371,8 +314,8 @@ describe("auditTabModel", () => {
   });
 
   test("shows no list and no line when every proposal is dismissed", () => {
-    const model = auditTabModel({
-      report: report([proposal({ treatment: "dismissed" })]),
+    const model = proposalsModel({
+      proposals: [proposal({ treatment: "dismissed" })],
       enabled: true,
     });
 
@@ -381,11 +324,11 @@ describe("auditTabModel", () => {
 
   test("counts the dismissed proposals in the heading of their group", () => {
     expect(
-      auditTabModel({
-        report: report([
+      proposalsModel({
+        proposals: [
           proposal({ number: 1, treatment: "dismissed" }),
           proposal({ number: 2, treatment: "dismissed" }),
-        ]),
+        ],
         enabled: true,
       }).dismissedHeading,
     ).toBe("見送った案2件");
@@ -393,7 +336,7 @@ describe("auditTabModel", () => {
 
   test("has no group when nothing is dismissed", () => {
     expect(
-      auditTabModel({ report: report([proposal()]), enabled: true })
+      proposalsModel({ proposals: [proposal()], enabled: true })
         .dismissedHeading,
     ).toBeNull();
   });
