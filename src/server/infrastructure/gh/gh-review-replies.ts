@@ -22,12 +22,17 @@ import {
 import { judgeRest } from "@/server/infrastructure/gh/gh-rest-outcome";
 import { runCommandResult } from "@/server/infrastructure/process/spawn-command";
 
-// 返信の印だけを読む問い合わせ。本文、パス、差分の断片は、1つも頼まない。
+// 返信の印だけを読む(`REPLIES_QUERY`)。本文、パス、差分の断片は、1つも頼まない。
 // スレッドは 50 件、スレッドの中のコメントは 50 件ずつ読む。書いた人は、ログイン名と、ユーザーの ID だけを頼む。
 const ACTOR = "__typename ... on User { id }";
 const COMMENT_FIELDS = `id createdAt updatedAt lastEditedAt isMinimized createdViaEmail state authorAssociation author { __typename login ... on User { id } } editor { ${ACTOR} }`;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
-const REPLIES_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { pullRequest(number: $number) { id state author { ${ACTOR} } reviewThreads(first: 50, after: $after) { ${PAGE_INFO} nodes { isResolved comments(first: 50) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} } } } } } } }`;
+/**
+ * 返信の印を読む問い合わせ。
+ *
+ * @public
+ */
+export const REPLIES_QUERY = `query($owner: String!, $name: String!, $number: Int!, $after: String) { viewer { id } repository(owner: $owner, name: $name) { pullRequest(number: $number) { id state author { ${ACTOR} } reviewThreads(first: 50, after: $after) { ${PAGE_INFO} nodes { isResolved comments(first: 50) { ${PAGE_INFO} nodes { ${COMMENT_FIELDS} } } } } } } }`;
 
 const timeSchema = z.iso.datetime().transform((value) => new Date(value));
 

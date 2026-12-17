@@ -4,6 +4,20 @@ import {
   INTAKE_QUIET_PERIOD_MS,
   isQuiet,
 } from "@/server/domain/github-comment";
+import { PROTECTION_RULES_QUERY } from "@/server/infrastructure/gh/gh-ci-exposure";
+import {
+  CONTENT_QUERY,
+  HEAD_QUERY,
+  META_QUERY,
+} from "@/server/infrastructure/gh/gh-comments";
+import {
+  CHANGE_QUERY,
+  COMMENT_BODY_QUERY,
+  QUERY as ISSUES_QUERY,
+  STATE_QUERY as ISSUE_STATES_QUERY,
+} from "@/server/infrastructure/gh/gh-issues";
+import { queryOf as mergeChecksQueryOf } from "@/server/infrastructure/gh/gh-merge-checks";
+import { queryOf as pullRequestStateBatchQueryOf } from "@/server/infrastructure/gh/gh-pull-request-states";
 import {
   ADD_COMMENT_MUTATION,
   ADD_EYES_MUTATION,
@@ -11,6 +25,15 @@ import {
   REPLY_TO_THREAD_MUTATION,
   RESOLVE_THREAD_MUTATION,
 } from "@/server/infrastructure/gh/gh-replies";
+import {
+  LIST_QUERY,
+  NAME_QUERY,
+  NODE_QUERY,
+} from "@/server/infrastructure/gh/gh-repositories";
+import {
+  contentsQuery,
+  ENTRIES_QUERY,
+} from "@/server/infrastructure/gh/gh-workflow-files";
 
 import {
   commentContentAnswer,
@@ -304,19 +327,15 @@ describe("stateJson and the head of the pull request", () => {
 
 describe("isMergeChecksQuery", () => {
   test("recognizes the query of the checks of a commit", () => {
-    expect(
-      isMergeChecksQuery(
-        "query($owner: String!) { repository(owner: $owner) { c0: object(oid: $o0) { __typename ... on Commit { statusCheckRollup { state } } } } }",
-      ),
-    ).toBe(true);
+    expect(isMergeChecksQuery(mergeChecksQueryOf(2))).toBe(true);
   });
 
   test("does not take the query of the blobs of the workflows for it", () => {
-    expect(
-      isMergeChecksQuery(
-        "query { repository(owner: $owner) { f0: object(oid: $o0) { ... on Blob { text } } } }",
-      ),
-    ).toBe(false);
+    expect(isMergeChecksQuery(contentsQuery(2))).toBe(false);
+  });
+
+  test("does not take a query that only mentions the checks", () => {
+    expect(isMergeChecksQuery("{ statusCheckRollup }")).toBe(false);
   });
 });
 
@@ -434,9 +453,7 @@ describe("fakeRepository", () => {
 
 describe("graphqlAnswer", () => {
   test("lists every repository on one page", () => {
-    const answer = answerOf(
-      "query { viewer { login repositories(first: 100) { nodes { id } } } }",
-    );
+    const answer = answerOf(LIST_QUERY);
 
     expect(JSON.parse(answer.stdout)).toEqual({
       data: {
@@ -467,7 +484,7 @@ describe("graphqlAnswer", () => {
   test("answers the viewer's own repository with a user owner", () => {
     const own = { ...WEB, fullName: `${VIEWER_LOGIN}/site` };
     const answer = graphqlAnswer(
-      { kind: "graphql", query: "repositories(", variables: {} },
+      { kind: "graphql", query: LIST_QUERY, variables: {} },
       [own],
     );
 
@@ -477,7 +494,7 @@ describe("graphqlAnswer", () => {
   });
 
   test("finds a repository by its id", () => {
-    const answer = answerOf("query { node(id: $id) { id } }", {
+    const answer = answerOf(NODE_QUERY, {
       id: fakeNodeId("acme/store-web"),
     });
 
@@ -487,13 +504,10 @@ describe("graphqlAnswer", () => {
   });
 
   test("finds a repository by its name without regard to case", () => {
-    const answer = answerOf(
-      "query { repository(owner: $owner, name: $name) { id } }",
-      {
-        owner: "Acme",
-        name: "Store-Web",
-      },
-    );
+    const answer = answerOf(NAME_QUERY, {
+      owner: "Acme",
+      name: "Store-Web",
+    });
 
     expect(JSON.parse(answer.stdout).data.repository.nameWithOwner).toBe(
       "acme/store-web",
@@ -501,10 +515,10 @@ describe("graphqlAnswer", () => {
   });
 
   test("answers that the repository has no workflow folder", () => {
-    const answer = answerOf(
-      'query { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { id } } }',
-      { owner: "acme", name: "store-web" },
-    );
+    const answer = answerOf(ENTRIES_QUERY, {
+      owner: "acme",
+      name: "store-web",
+    });
 
     expect(JSON.parse(answer.stdout)).toEqual({
       data: { repository: { object: null } },
@@ -525,9 +539,6 @@ describe("graphqlAnswer", () => {
       ],
     },
   };
-  const ENTRIES_QUERY =
-    'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name type mode object { ... on Blob { oid byteSize isBinary } } } } } } }';
-
   test("answers the workflows right under the folder", () => {
     const answer = graphqlAnswer(
       {
@@ -564,8 +575,7 @@ describe("graphqlAnswer", () => {
     const answer = graphqlAnswer(
       {
         kind: "graphql",
-        query:
-          "query($owner: String!, $name: String!, $o0: GitObjectID!, $o1: GitObjectID!) { repository(owner: $owner, name: $name) { f0: object(oid: $o0) { ... on Blob { text isTruncated } } f1: object(oid: $o1) { ... on Blob { text isTruncated } } } }",
+        query: contentsQuery(2),
         variables: {
           owner: "acme",
           name: "store-web",
@@ -592,28 +602,21 @@ describe("graphqlAnswer", () => {
 
   test("answers not found for the workflow contents of an unknown repository", () => {
     expect(
-      answerOf(
-        "query { repository(owner: $owner, name: $name) { f0: object(oid: $o0) { ... on Blob { text } } } }",
-        { owner: "acme", name: "nope" },
-      ).exitCode,
+      answerOf(contentsQuery(1), { owner: "acme", name: "nope" }).exitCode,
     ).toBe(1);
   });
 
   test.each([
-    ["unknown id", "query { node(id: $id) { id } }", { id: "R_nope" }],
-    [
-      "unknown name",
-      "query { repository(owner: $owner, name: $name) { id } }",
-      { owner: "acme", name: "nope" },
-    ],
+    ["unknown id", NODE_QUERY, { id: "R_nope" }],
+    ["unknown name", NAME_QUERY, { owner: "acme", name: "nope" }],
     [
       "unknown repository's workflows",
-      'query { repository(owner: $owner, name: $name) { object(expression: "HEAD:.github/workflows") { id } } }',
+      ENTRIES_QUERY,
       { owner: "acme", name: "nope" },
     ],
     [
       "unknown repository's rules",
-      "query { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount } } }",
+      PROTECTION_RULES_QUERY,
       { owner: "acme", name: "nope" },
     ],
   ])("answers not found like gh (%s)", (_case, query, variables) => {
@@ -629,8 +632,7 @@ describe("graphqlAnswer", () => {
     const answer = graphqlAnswer(
       {
         kind: "graphql",
-        query:
-          "query { repository(owner: $owner, name: $name) { branchProtectionRules(first: 100) { totalCount nodes { pattern } } } }",
+        query: PROTECTION_RULES_QUERY,
         variables: { owner: "Acme", name: "Store-Web" },
       },
       [guarded],
@@ -880,18 +882,14 @@ function metaPullRequest(file: FakeCommentsFile | undefined) {
 describe("comment queries", () => {
   test("tells the first query from the second", () => {
     expect([
-      isCommentMetaQuery("{ reviewThreads(first: 50) }"),
-      isCommentContentQuery("{ nodes(ids: $ids) }"),
-      isCommentMetaQuery("{ nodes(ids: $ids) }"),
+      isCommentMetaQuery(META_QUERY),
+      isCommentContentQuery(CONTENT_QUERY),
+      isCommentMetaQuery(CONTENT_QUERY),
     ]).toEqual([true, true, false]);
   });
 
   test("takes the light query of the head of a pull request for the first query", () => {
-    expect(
-      isCommentMetaQuery(
-        "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { id headRefOid state } } }",
-      ),
-    ).toBe(true);
+    expect(isCommentMetaQuery(HEAD_QUERY)).toBe(true);
   });
 
   test("answers the pull request as owned by the viewer", () => {
@@ -1531,7 +1529,7 @@ describe("labelCreateAnswer", () => {
 describe("the Issues of a repository", () => {
   const CALL = {
     kind: "graphql",
-    query: "query { repository { issues(labels: [$label]) { nodes { id } } } }",
+    query: ISSUES_QUERY,
     variables: { owner: "Acme", name: "Blog", label: "afk-agent" },
   } as const;
   const REPOSITORY: FakeRepository = fakeRepository("acme/blog", undefined);
@@ -1564,9 +1562,7 @@ describe("the Issues of a repository", () => {
   });
 
   test("does not take the comment query for the Issue query", () => {
-    expect(
-      isIssuesQuery("query { repository { pullRequest(number: 1) { id } } }"),
-    ).toBe(false);
+    expect(isIssuesQuery(HEAD_QUERY)).toBe(false);
   });
 
   test("puts the file under issues, owner, and name", () => {
@@ -1661,17 +1657,11 @@ describe("parseIssuesFile", () => {
 
 describe("the state of an Issue", () => {
   test("recognises the query that reads the state of Issues", () => {
-    expect(
-      isIssueStatesQuery(
-        "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }",
-      ),
-    ).toBe(true);
+    expect(isIssueStatesQuery(ISSUE_STATES_QUERY)).toBe(true);
   });
 
   test("does not take the query that reads the content of comments for it", () => {
-    expect(
-      isIssueStatesQuery("query($ids: [ID!]!) { nodes(ids: $ids) { id } }"),
-    ).toBe(false);
+    expect(isIssueStatesQuery(CONTENT_QUERY)).toBe(false);
   });
 
   test("answers the state of the Issues that it has and null for the others", () => {
@@ -1716,35 +1706,19 @@ describe("the state of an Issue", () => {
     };
 
     test("takes the query that asks for the comments of the newest", () => {
-      expect(
-        isIssueChangesQuery(
-          "query($ids: [ID!]!) { viewer { id } nodes(ids: $ids) { __typename ... on Issue { id comments(last: 100) { nodes { id } } } } }",
-        ),
-      ).toBe(true);
+      expect(isIssueChangesQuery(CHANGE_QUERY)).toBe(true);
     });
 
     test("does not take the query that reads the state for it", () => {
-      expect(
-        isIssueChangesQuery(
-          "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Issue { id state } } }",
-        ),
-      ).toBe(false);
+      expect(isIssueChangesQuery(ISSUE_STATES_QUERY)).toBe(false);
     });
 
     test("takes the query that reads the bodies of the comments", () => {
-      expect(
-        isIssueCommentBodiesQuery(
-          "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id body } } }",
-        ),
-      ).toBe(true);
+      expect(isIssueCommentBodiesQuery(COMMENT_BODY_QUERY)).toBe(true);
     });
 
     test("does not take the query that reads the content of the comments of a pull request for it", () => {
-      expect(
-        isIssueCommentBodiesQuery(
-          "query($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on IssueComment { id updatedAt body } } }",
-        ),
-      ).toBe(false);
+      expect(isIssueCommentBodiesQuery(CONTENT_QUERY)).toBe(false);
     });
 
     test("answers the times and who wrote the comments, and no text", () => {
@@ -1862,19 +1836,13 @@ describe("the state of an Issue", () => {
 
 describe("isPullRequestStateBatchQuery", () => {
   test("takes the query of the states of the pull requests of a repository", () => {
-    expect(
-      isPullRequestStateBatchQuery(
-        "query($owner: String!, $n0: Int!) { repository(owner: $owner) { p0: pullRequest(number: $n0) { state autoMergeRequest { enabledAt } mergeCommit { oid } } } }",
-      ),
-    ).toBe(true);
+    expect(isPullRequestStateBatchQuery(pullRequestStateBatchQueryOf(3))).toBe(
+      true,
+    );
   });
 
   test("does not take the query of the comments of a pull request", () => {
-    expect(
-      isPullRequestStateBatchQuery(
-        "query { repository(owner: $owner) { pullRequest(number: $number) { reviewThreads(first: 50) { nodes { id } } } } }",
-      ),
-    ).toBe(false);
+    expect(isPullRequestStateBatchQuery(META_QUERY)).toBe(false);
   });
 });
 

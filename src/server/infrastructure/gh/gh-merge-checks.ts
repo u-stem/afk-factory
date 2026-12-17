@@ -23,10 +23,17 @@ function aliasOf(index: number): string {
   return `c${index}`;
 }
 
-// リポジトリのコミットのチェックの状態を、別名を付けて、1回の問い合わせでまとめて読む。
-// コミットの SHA は、問い合わせの文に埋め込まず、変数に渡す。
-// `object` は、ないコミットを null で返す。コミットでないものを引いたときは `__typename` が `Commit` でない。
-function queryOf(count: number): string {
+/**
+ * リポジトリのコミットのチェックの状態を、別名を付けて、1回の問い合わせでまとめて読む問い合わせ。
+ *
+ * コミットの SHA は、問い合わせの文に埋め込まず、変数に渡す。
+ * `object` は、ないコミットを null で返す。コミットでないものを引いたときは `__typename` が `Commit` でない。
+ *
+ * @public
+ * @param count 読むコミットの数。
+ * @returns 問い合わせの文。
+ */
+export function queryOf(count: number): string {
   const indexes = Array.from({ length: count }, (_, index) => index);
   const variables = indexes
     .map((index) => `$o${index}: GitObjectID!`)

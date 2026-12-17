@@ -32,10 +32,17 @@ function aliasOf(index: number): string {
   return `p${index}`;
 }
 
-// 1つのリポジトリの PR を、別名を付けて、1回の問い合わせでまとめて読む。
-// PR の番号は、問い合わせの文に埋め込まず、変数に渡す。
-// `pullRequest` は、ない番号を null で返し、答えに NOT_FOUND の誤りを付ける。ほかの別名の答えは、そのまま返る。
-function queryOf(count: number): string {
+/**
+ * 1つのリポジトリの PR を、別名を付けて、1回の問い合わせでまとめて読む問い合わせ。
+ *
+ * PR の番号は、問い合わせの文に埋め込まず、変数に渡す。
+ * `pullRequest` は、ない番号を null で返し、答えに NOT_FOUND の誤りを付ける。ほかの別名の答えは、そのまま返る。
+ *
+ * @public
+ * @param count 読む PR の数。
+ * @returns 問い合わせの文。
+ */
+export function queryOf(count: number): string {
   const indexes = Array.from({ length: count }, (_, index) => index);
   const variables = indexes.map((index) => `$n${index}: Int!`).join(", ");
   const pulls = indexes
