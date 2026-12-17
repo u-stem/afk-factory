@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { WorkItemKind } from "@/client/features/work-items/api/work-items-api";
@@ -268,6 +269,7 @@ describe("the choice to leave it to the factory", () => {
   function renderWithChoice(
     checked: boolean,
     value: FlowPattern | null = null,
+    extra: { readonly describedBy?: string; readonly below?: ReactNode } = {},
   ): string {
     return renderToStaticMarkup(
       <FlowList
@@ -275,7 +277,7 @@ describe("the choice to leave it to the factory", () => {
         kind="feature"
         value={value}
         onChange={() => {}}
-        factoryChoice={{ checked, onChange: () => {} }}
+        factoryChoice={{ checked, onChange: () => {}, ...extra }}
         labelledBy="label"
         describedBy={undefined}
         invalid={false}
@@ -316,6 +318,24 @@ describe("the choice to leave it to the factory", () => {
     const id = /\sid="([^"]*)"/.exec(checkboxTagsOf(html)[0] ?? "")?.[1];
 
     expect(/<label\b[^>]*for="([^"]*)"/.exec(html)?.[1]).toBe(id);
+  });
+
+  test("describes the choice by what the caller passes", () => {
+    expect(
+      checkboxTagsOf(renderWithChoice(true, null, { describedBy: "hint" }))[0],
+    ).toContain('aria-describedby="hint"');
+  });
+
+  test("describes the choice by nothing when the caller passes nothing", () => {
+    expect(checkboxTagsOf(renderWithChoice(true))[0]).not.toContain(
+      "aria-describedby",
+    );
+  });
+
+  test("puts what the caller passes under the choice and above the list", () => {
+    expect(renderWithChoice(true, null, { below: <p>hint text</p> })).toMatch(
+      /ファクトリーに任せる.*<p>hint text<\/p>.*<ol/,
+    );
   });
 
   test("draws no choice for a caller that passes none", () => {

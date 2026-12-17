@@ -91,6 +91,9 @@ export const FLOW_FIELD_LABEL = "流れ";
  */
 export const FACTORY_CHOICE_LABEL = "ファクトリーに任せる";
 
+/** 「ファクトリーに任せる」が入っていて、ファクトリーがまだ選んでいない間、その下に添える1文。 */
+export const FACTORY_CHOICE_PENDING_TEXT = "着手の前に選びます";
+
 /**
  * 入力の欄の見出し。`afkctl` の入力の誤りの文と、詳細の属性の見出しが使う。画面の追加と編集の欄も同じ言葉を使うが、パターンの欄だけは、流れ全体を見せるので、`FLOW_FIELD_LABEL` を使う。
  * 鍵は、API が誤りで返す欄の名前である。

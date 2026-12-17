@@ -103,6 +103,23 @@ export function factoryChoosesPattern(item: {
 }
 
 /**
+ * 「ファクトリーに任せる」の下に、「まだ選んでいない」ことの添え書きを出すかを答える。
+ *
+ * 入っている間で、ファクトリーがまだ選んでいない(選び手が null)ときだけ出す。
+ * ファクトリーが選んだ後は、2つの文書のチェックボックスが、その選びを見せる。切れている間は、人が選ぶ。
+ * 2つのチェックボックスが、どちらも空のままでも、「実装だけ」と読まれないようにするため。
+ *
+ * @param checked 「ファクトリーに任せる」が入っているか。
+ * @param chosenBy 保存した項目の、パターンを選んだもの。
+ */
+export function factoryChoicePending(
+  checked: boolean,
+  chosenBy: "human" | "factory" | null,
+): boolean {
+  return checked && chosenBy === null;
+}
+
+/**
  * 「ファクトリーに任せる」のチェックボックスを入れ替えたときに呼ぶ関数を作る。
  *
  * @param onChange 入っているかを受け取る関数。

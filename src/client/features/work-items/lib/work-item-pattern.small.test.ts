@@ -7,6 +7,7 @@ import type {
 import {
   documentToggleHandler,
   factoryChoiceNote,
+  factoryChoicePending,
   factoryChoiceToggleHandler,
   factoryChoosesPattern,
   locksPattern,
@@ -178,6 +179,24 @@ describe("factoryChoiceToggleHandler", () => {
 
   test("does not treat an indeterminate box as checked", () => {
     expect(passed("indeterminate")).toEqual([false]);
+  });
+});
+
+describe("factoryChoicePending", () => {
+  test("is true while the box is on and nobody has chosen", () => {
+    expect(factoryChoicePending(true, null)).toBe(true);
+  });
+
+  test("is false once the factory has chosen", () => {
+    expect(factoryChoicePending(true, "factory")).toBe(false);
+  });
+
+  test("is false while the box is off", () => {
+    expect(factoryChoicePending(false, null)).toBe(false);
+  });
+
+  test("is false for the item that a human chose", () => {
+    expect(factoryChoicePending(false, "human")).toBe(false);
   });
 });
 

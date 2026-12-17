@@ -1,5 +1,5 @@
 import { ArrowRightIcon } from "lucide-react";
-import { type Ref, useId } from "react";
+import { type ReactNode, type Ref, useId } from "react";
 
 import { Checkbox } from "@/client/components/ui/checkbox";
 import { Label } from "@/client/components/ui/label";
@@ -27,10 +27,17 @@ import {
   PRE_IMPLEMENTATION_LABELS,
 } from "@/shared/work-item-labels";
 
-/** 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。 */
+/**
+ * 「ファクトリーに任せる」の状態と、入れ替えたときに呼ぶ関数。
+ *
+ * `below` は、チェックボックスの下、一覧の上に置くもの(短い添え書き)。出入りの動きは、呼ぶ側が付ける。
+ * `describedBy` は、添え書きの `id`。チェックボックスの説明として結ぶ。
+ */
 export type FactoryChoice = {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
+  readonly describedBy?: string | undefined;
+  readonly below?: ReactNode;
 };
 
 // 行の高さは、押せる大きさの下限(24px)にする。縦に8行が並ぶので、これ以上は高くしない。
@@ -141,24 +148,27 @@ function ChoiceRow({
 function FactoryChoiceRow({
   checked,
   onChange,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
+  describedBy,
+  below,
+}: FactoryChoice) {
   const id = useId();
   return (
-    <div className="relative mb-1.5 grid min-h-6 grid-cols-[1rem_1fr] items-center gap-x-2.5">
-      <Checkbox
-        id={id}
-        checked={checked}
-        onCheckedChange={factoryChoiceToggleHandler(onChange)}
-      />
-      <Label
-        htmlFor={id}
-        className="font-normal whitespace-nowrap after:absolute after:inset-0"
-      >
-        {FACTORY_CHOICE_LABEL}
-      </Label>
+    <div className="mb-1.5">
+      <div className="relative grid min-h-6 grid-cols-[1rem_1fr] items-center gap-x-2.5">
+        <Checkbox
+          id={id}
+          checked={checked}
+          aria-describedby={describedBy}
+          onCheckedChange={factoryChoiceToggleHandler(onChange)}
+        />
+        <Label
+          htmlFor={id}
+          className="font-normal whitespace-nowrap after:absolute after:inset-0"
+        >
+          {FACTORY_CHOICE_LABEL}
+        </Label>
+      </div>
+      {below}
     </div>
   );
 }
@@ -214,10 +224,7 @@ export function FlowList({
       {!empty && (
         <>
           {factoryChoice !== undefined && (
-            <FactoryChoiceRow
-              checked={factoryChoice.checked}
-              onChange={factoryChoice.onChange}
-            />
+            <FactoryChoiceRow {...factoryChoice} />
           )}
           {/* list-style を消した grid は、WebKit で一覧の意味を失う。role で戻す。 */}
           <ol role="list" className={LIST}>
