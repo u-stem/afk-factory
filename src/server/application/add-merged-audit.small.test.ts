@@ -51,6 +51,7 @@ const EVIDENCE: AuditEvidence = {
 type Options = {
   enabled?: boolean;
   open?: number;
+  /** 前の抜き取りを足した時刻。 */
   latest?: Date | null;
   candidates?: readonly AuditCandidate[];
   evidence?: AuditEvidence | undefined;
@@ -96,7 +97,7 @@ function setUp(options: Options = {}) {
       }
       return "evidence" in options ? options.evidence : EVIDENCE;
     },
-    latestAddedAt: () => options.latest ?? null,
+    latestSampledAt: () => options.latest ?? null,
     add: (input) => {
       if (options.refused === true) return false;
       added.push(input);
@@ -225,6 +226,7 @@ describe("createAddMergedAudit", () => {
     expect(added[0]?.audit).toEqual({
       runId: "run-1",
       mergeCommitSha: "a".repeat(40),
+      basis: "sample",
     });
   });
 
@@ -241,7 +243,7 @@ describe("createAddMergedAudit", () => {
 
     await run();
 
-    expect(logs).toEqual(["Added an audit of acme/web#7"]);
+    expect(logs).toEqual(["Added an audit of acme/web#7 (basis: sample)"]);
   });
 
   test("reads nothing and adds nothing while the setting is off", async () => {
@@ -268,17 +270,17 @@ describe("createAddMergedAudit", () => {
     expect([added, reads()]).toEqual([[], 0]);
   });
 
-  test("adds nothing within the interval of the last audit", async () => {
-    const { run, added, reads } = setUp({
+  test("adds no sample within the interval of the last sample", async () => {
+    const { run, added, tried } = setUp({
       latest: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS + 1),
     });
 
     await run();
 
-    expect([added, reads()]).toEqual([[], 0]);
+    expect([added, tried]).toEqual([[], []]);
   });
 
-  test("adds an audit once the interval of the last audit has passed", async () => {
+  test("adds a sample once the interval of the last sample has passed", async () => {
     const { run, added } = setUp({
       latest: new Date(NOW.getTime() - AUDIT_MIN_INTERVAL_MS),
     });
@@ -353,7 +355,7 @@ describe("createAddMergedAudit", () => {
     await run();
 
     expect(added.map((entry) => entry.audit)).toEqual([
-      { runId: "b", mergeCommitSha: CANDIDATE.mergeCommitSha },
+      { runId: "b", mergeCommitSha: CANDIDATE.mergeCommitSha, basis: "sample" },
     ]);
   });
 
@@ -412,8 +414,182 @@ describe("createAddMergedAudit", () => {
     ]);
   });
 
+  const HIGH: AuditCandidate["risk"] = {
+    tier: "high",
+    reasons: ["migrations"],
+  };
+
+  function withRisk(
+    list: readonly AuditCandidate[],
+    risks: Readonly<Record<string, AuditCandidate["risk"]>>,
+  ): AuditCandidate[] {
+    return list.map((entry) => ({
+      ...entry,
+      risk: risks[entry.runId] ?? null,
+    }));
+  }
+
+  test("adds a high risk audit within the interval of the last sample", async () => {
+    const { run, added } = setUp({
+      candidates: withRisk(candidates("a"), { a: HIGH }),
+      latest: new Date(NOW.getTime() - 1),
+    });
+
+    await run();
+
+    expect(added).toHaveLength(1);
+  });
+
+  test("records that a high risk audit was added for its high risk", async () => {
+    const { run, added } = setUp({
+      candidates: withRisk(candidates("a"), { a: HIGH }),
+    });
+
+    await run();
+
+    expect(added[0]?.audit).toMatchObject({ basis: "high_risk" });
+  });
+
+  test("logs the basis of a high risk audit", async () => {
+    const { run, logs } = setUp({
+      candidates: withRisk(candidates("a"), { a: HIGH }),
+    });
+
+    await run();
+
+    expect(logs).toEqual(["Added an audit of acme/web#10 (basis: high_risk)"]);
+  });
+
+  test("adds the high risk audit within the interval when a sample is also waiting", async () => {
+    const { run, added } = setUp({
+      candidates: withRisk(candidates("a", "b"), { b: HIGH }),
+      latest: new Date(NOW.getTime() - 1),
+    });
+
+    await run();
+
+    expect(added.map((entry) => entry.audit)).toEqual([
+      {
+        runId: "b",
+        mergeCommitSha: CANDIDATE.mergeCommitSha,
+        basis: "high_risk",
+      },
+    ]);
+  });
+
+  test("adds nothing for a high risk audit while an audit is not finished", async () => {
+    const { run, added, reads } = setUp({
+      open: 1,
+      candidates: withRisk(candidates("a"), { a: HIGH }),
+    });
+
+    await run();
+
+    expect([added, reads()]).toEqual([[], 0]);
+  });
+
+  test("adds at most one audit in a round, even for several high risk audits", async () => {
+    const { run, tried } = setUp({
+      candidates: withRisk(candidates("a", "b"), { a: HIGH, b: HIGH }),
+    });
+
+    await run();
+
+    expect(tried).toEqual(["a"]);
+  });
+
+  test("tries the next high risk candidate when the first cannot be read", async () => {
+    const { run, added } = setUp({
+      candidates: withRisk(candidates("a", "b"), { a: HIGH, b: HIGH }),
+      evidenceOf: { a: undefined },
+    });
+
+    await run();
+
+    expect(added.map((entry) => entry.audit)).toEqual([
+      {
+        runId: "b",
+        mergeCommitSha: CANDIDATE.mergeCommitSha,
+        basis: "high_risk",
+      },
+    ]);
+  });
+
+  test("logs the missing records of the same candidate once over several rounds", async () => {
+    const { run, logs } = setUp({ evidence: undefined });
+
+    await run();
+    await run();
+
+    expect(logs).toEqual([
+      "Skipped the audit of acme/web#7: could not read its records",
+    ]);
+  });
+
+  test("logs that it could not place the same candidate once over several rounds", async () => {
+    const { run, logs } = setUp({ product: undefined });
+
+    await run();
+    await run();
+
+    expect(logs).toEqual([
+      "Skipped the audit of acme/web#7: could not place it",
+    ]);
+  });
+
+  test("passes the error of the same candidate to the handler once over several rounds", async () => {
+    const { run, errors } = setUp({
+      candidates: candidates("a"),
+      evidenceOf: { a: "throw" },
+    });
+
+    await run();
+    await run();
+
+    expect(errors).toHaveLength(1);
+  });
+
+  test("still logs a different candidate that cannot be read", async () => {
+    const { run, logs } = setUp({
+      candidates: candidates("a", "b"),
+      evidence: undefined,
+    });
+
+    await run();
+
+    expect(logs).toEqual([
+      "Skipped the audit of acme/web#10: could not read its records",
+      "Skipped the audit of acme/web#11: could not read its records",
+    ]);
+  });
+
+  test("keeps logging that another audit was added first in every round", async () => {
+    const { run, logs } = setUp({ refused: true });
+
+    await run();
+    await run();
+
+    expect(logs).toEqual([
+      "Skipped the audit of acme/web#7: another audit was added first",
+      "Skipped the audit of acme/web#7: another audit was added first",
+    ]);
+  });
+
   test("says in the log that the time of the last audit is later than now", async () => {
     const { run, logs } = setUp({ latest: new Date(NOW.getTime() + 1000) });
+
+    await run();
+
+    expect(logs).toEqual([
+      "Skipped the audit: the time of the last audit is later than now",
+    ]);
+  });
+
+  test("says in the log once even when several samples are refused", async () => {
+    const { run, logs } = setUp({
+      candidates: candidates("a", "b"),
+      latest: new Date(NOW.getTime() + 1000),
+    });
 
     await run();
 

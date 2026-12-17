@@ -192,7 +192,7 @@ function GitHubSettingRows({
       {/* 「マージした PR の監査」は、PR のレビューとは別の設定で、ファクトリー自身の PR を見直す。ほかの設定の入切によらず、いつも出す。 */}
       <SwitchSettingRow
         title="マージした PR の監査"
-        description="ファクトリーが作ってマージされた PR を1日に1件選び、エージェントが見直して調査として残します。"
+        description="ファクトリーが作ってマージされた PR を、エージェントが見直して調査として残します。危険度が高い PR は1日の数を限らずに、ほかは1日に1件を選びます。"
         checked={mergedAudit.checked}
         onCheckedChange={(next) => void mergedAudit.setChecked(next)}
       />

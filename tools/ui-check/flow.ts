@@ -2391,7 +2391,7 @@ export async function seedAndRun(input: {
   await patchSettings(url, { mergedAudit: true });
   const audit = await waitForAudit(url);
   await moveAfter(url, audit, null);
-  // 「問題なし」の監査。本物の足す回は、1日に1件しか足さないので、足した後に、ふつうの調査の項目の追加元を `audit` に書き換える。
+  // 「問題なし」の監査。本物の足す回は、終わっていない監査があるうちは、次を足さないので、足した後に、ふつうの調査の項目の追加元を `audit` に書き換える。
   // 偽の claude は、この題に「問題なし」の報告を返す。サーバーは、確認待ちを通さずに完了にする。
   // 終わっていない監査が1件あるうちは、足す回が動かないので、本物の監査より先には足せない。
   const auditClean = await add(STORE_WORK_ITEMS.auditClean);
