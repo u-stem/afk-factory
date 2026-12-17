@@ -1,5 +1,8 @@
 import { usageLimitEndsMs } from "@/server/application/paused-runs";
-import type { FactoryStatus } from "@/server/application/ports/factory-status";
+import type {
+  FactoryStatus,
+  LoginStatus,
+} from "@/server/application/ports/factory-status";
 import type { Run } from "@/server/application/ports/run-repository";
 import {
   type ChangeRequestEntryKind,
@@ -63,6 +66,108 @@ export function automatedWorkIdle(input: {
 }): "auto_run_off" | "usage_limited" | "usage_threshold" | undefined {
   if (!input.settings.autoRun) return "auto_run_off";
   return usageIdle({ ...input, human: false });
+}
+
+/**
+ * 作業項目を始めない、ファクトリーの中の理由を、ログインを読む前に決める。
+ *
+ * 人が頼んだ作業は、自動進行が切れていても進める。「再開」を押された実行は、利用者が続けると決めたため。
+ * 枠が使われている間は、人が頼んだ作業も、次の作業も始めない。
+ *
+ * @param input `autoRun` は自動進行が入っているか。`humanWork` は人が頼んだ作業があるか。`slotTaken` は実行の枠が使われているか。
+ * @returns 始めない理由。控えなければ undefined。
+ */
+export function factoryGateIdle(input: {
+  readonly autoRun: boolean;
+  readonly humanWork: boolean;
+  readonly slotTaken: boolean;
+}): "auto_run_off" | "busy" | undefined {
+  if (!input.autoRun && !input.humanWork) return "auto_run_off";
+  if (input.slotTaken) return "busy";
+  return undefined;
+}
+
+/**
+ * エージェントのログインの状態から、作業項目を始めない理由を決める。
+ *
+ * @param input `login` は読んだログインの状態。読めなかったときは undefined。`now` は今の時刻。
+ * @returns 始めない理由。ログインしていて、期限が切れていなければ undefined。
+ */
+export function loginIdle(input: {
+  readonly login: LoginStatus | undefined;
+  readonly now: Date;
+}): "not_logged_in" | "login_expired" | undefined {
+  const { login, now } = input;
+  // 読めないログインでは着手できないので、ログインしていないときと同じに扱う。
+  if (login === undefined || !login.loggedIn) return "not_logged_in";
+  if (login.expiresAt !== null && login.expiresAt.getTime() <= now.getTime()) {
+    return "login_expired";
+  }
+  return undefined;
+}
+
+/** 利用の理由。 */
+type UsageReason = NonNullable<ReturnType<typeof usageIdle>>;
+
+/** 人が頼んだ作業を始めるかの決め。`automatic` は、人が頼んだ作業がないので、待機中の項目の決めに進む。 */
+export type HumanWorkRoute =
+  | { readonly route: "human_work" }
+  | { readonly route: "idle"; readonly reason: UsageReason }
+  | { readonly route: "automatic" };
+
+/**
+ * 人が頼んだ作業を始めるか、利用の理由で控えるか、待機中の項目の決めに進むかを決める。
+ *
+ * 人が頼んだ作業(`humanWork`)と、自動で始められる修正依頼(`automatedRevisionWaiting`)は、PR の確認待ちの上限を数えずに、先に始める。
+ * 利用の理由があれば、始めずにその理由を返す。
+ *
+ * @param input `humanWork` は人が頼んだ作業があるか。`automatedRevisionWaiting` は、人が頼んでいない修正依頼が、今始められるか。`usage` は `usageIdle` の答え。
+ * @returns 人の作業を始める決めか、利用の理由で控える決めか、待機中の項目へ進む決め。
+ */
+export function humanWorkRoute(input: {
+  readonly humanWork: boolean;
+  readonly automatedRevisionWaiting: boolean;
+  readonly usage: ReturnType<typeof usageIdle>;
+}): HumanWorkRoute {
+  if (!input.humanWork && !input.automatedRevisionWaiting) {
+    return { route: "automatic" };
+  }
+  return input.usage === undefined
+    ? { route: "human_work" }
+    : { route: "idle", reason: input.usage };
+}
+
+/** 待機中の項目を始めるかの決め。`candidates` の `backlogFull` は、PR の確認待ちが上限に達しているか。 */
+export type AutomaticRoute =
+  | { readonly route: "idle"; readonly reason: UsageReason | "review_backlog" }
+  | { readonly route: "candidates"; readonly backlogFull: boolean };
+
+/**
+ * 待機中の項目に着手するか、PR の確認待ちの上限と利用の理由で控えるかを決める。
+ *
+ * 人の確認を待つものは、PR、答えを待っている入力待ちの止まり、承認を待つ要件か設計の門の3つで、合わせて上限に数える。
+ * 調査とレビューは PR を作らないので、上限に達していても、着手するものがあれば先へ進む。そのときは、候補をそれだけに絞る(`backlogFull`)。
+ *
+ * @param input `openPullRequests`、`unansweredInputs`、`gateReviews` は、人の確認を待つ数。`reviewBacklogLimit` はその上限。`usage` は `usageIdle` の答え。
+ *   `resultFlowToStart` は、着手する調査かレビューがあるかを返す関数。全件を読むので、上限に達したときだけ呼ぶ。
+ * @returns 控える理由(上限が先)か、候補に進む決め。
+ */
+export function automaticStartRoute(input: {
+  readonly openPullRequests: number;
+  readonly unansweredInputs: number;
+  readonly gateReviews: number;
+  readonly reviewBacklogLimit: number;
+  readonly resultFlowToStart: () => boolean;
+  readonly usage: ReturnType<typeof usageIdle>;
+}): AutomaticRoute {
+  const backlogFull =
+    input.openPullRequests + input.unansweredInputs + input.gateReviews >=
+    input.reviewBacklogLimit;
+  if (backlogFull && !input.resultFlowToStart()) {
+    return { route: "idle", reason: "review_backlog" };
+  }
+  if (input.usage !== undefined) return { route: "idle", reason: input.usage };
+  return { route: "candidates", backlogFull };
 }
 
 /**

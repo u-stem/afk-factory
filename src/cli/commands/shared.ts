@@ -19,6 +19,7 @@ import type { CloseReason, WorkItemKind } from "@/shared/api-types";
 import { CLOSE_REASON_LABELS, CLOSE_REASONS } from "@/shared/close-reason-text";
 import { describeFieldError } from "@/shared/field-error-text";
 import { type FlowPattern, patternChoicesOf } from "@/shared/flow-pattern";
+import { attemptText } from "@/shared/run-labels";
 import { MAX_REQUEST_BODY_BYTES } from "@/shared/server-limits";
 import {
   ADDABLE_KINDS,
@@ -589,21 +590,21 @@ export async function resolveSeenRun(
   context: Context,
   ref: string,
 ): Promise<{ readonly item: ResolvedItem; readonly runId: string }> {
-  const attemptText = stringOption(args, "run");
-  if (attemptText === undefined) {
+  const attemptOption = stringOption(args, "run");
+  if (attemptOption === undefined) {
     throw usageError(
       "確かめた結果の回を渡してください。",
       `--run で渡します。結果と回は afkctl show ${ref} にあります。`,
     );
   }
-  const attempt = parseAttempt(attemptText);
+  const attempt = parseAttempt(attemptOption);
   const item = await createItemResolver(context.api).resolve(ref);
   const runs = await context.api.listRuns(item.id);
   if (runs === undefined) throw itemNotFound();
   const seen = runs.find((candidate) => candidate.attempt === attempt);
   if (seen === undefined) {
     throw usageError(
-      `${attempt} 回目の実行はありません。`,
+      `${attemptText(attempt)}の実行はありません。`,
       `回は afkctl show ${ref} の「実行」の表にあります。`,
     );
   }

@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CHANGE_REQUEST_REPLY_KINDS,
   REPLIES_TOTAL_MAX_LENGTH,
   REPLY_BODY_MAX_LENGTH,
 } from "@/server/domain/change-request";
+import { satisfiesJsonSchema } from "@/server/infrastructure/agent-json-schema.test-support";
 import { ENTRY_REPLIES_FORMAT } from "@/server/infrastructure/agent/entry-replies";
 
 function reply(entry: number, overrides: Record<string, unknown> = {}) {
@@ -94,8 +96,40 @@ describe("ENTRY_REPLIES_FORMAT.parse with the total length", () => {
 });
 
 describe("ENTRY_REPLIES_FORMAT.jsonSchema", () => {
-  test("is a JSON text", () => {
-    expect(() => JSON.parse(ENTRY_REPLIES_FORMAT.jsonSchema)).not.toThrow();
+  const schema = JSON.parse(ENTRY_REPLIES_FORMAT.jsonSchema);
+  const item = schema.properties.replies.items;
+
+  test("asks for every field of a reply", () => {
+    expect(item.required).toEqual(["entry", "kind", "body"]);
+  });
+
+  test("asks for the number of an entry as an integer from 1, with no upper bound", () => {
+    expect(item.properties.entry).toEqual({ type: "integer", minimum: 1 });
+  });
+
+  test("lets the agent pick one of the kinds of the domain", () => {
+    expect(item.properties.kind.enum).toEqual([...CHANGE_REQUEST_REPLY_KINDS]);
+  });
+
+  test("tells the agent the limit of the length of a body", () => {
+    expect(item.properties.body.maxLength).toBe(REPLY_BODY_MAX_LENGTH);
+  });
+
+  test("is satisfied by the answer that the reader reads", () => {
+    expect(
+      satisfiesJsonSchema(ENTRY_REPLIES_FORMAT.jsonSchema, {
+        replies: [reply(1)],
+        prBody: "## Summary",
+      }),
+    ).toBe(true);
+  });
+
+  test("leaves the blank body to the reader", () => {
+    expect(
+      satisfiesJsonSchema(ENTRY_REPLIES_FORMAT.jsonSchema, {
+        replies: [reply(1, { body: " " })],
+      }),
+    ).toBe(true);
   });
 });
 

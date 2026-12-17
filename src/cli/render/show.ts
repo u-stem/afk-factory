@@ -12,6 +12,7 @@ import { pauseText, phaseText, rowNote } from "@/cli/render/notes";
 import { type Cell, formatPairs, formatTable, type Row } from "@/cli/table";
 import { changeSummaryLine } from "@/shared/change-summary-text";
 import { claudeCodeVersionsText } from "@/shared/claude-code-version-text";
+import { currentRunOf } from "@/shared/current-run";
 import { formatDateTime } from "@/shared/date-format";
 import { formatUsd, runTimeText } from "@/shared/duration";
 import {
@@ -29,13 +30,19 @@ import {
   gateWithheldText,
   REQUIREMENTS_SECTION_LABELS,
 } from "@/shared/gate-document-text";
+import { gateOf } from "@/shared/gate-review";
 import {
   INPUT_REQUEST_TEXTS,
   inputFactRows,
 } from "@/shared/input-request-text";
+import { INVESTIGATION_REPORT_HEADINGS } from "@/shared/investigation-report-text";
 import { issueChangeHint } from "@/shared/issue-change-text";
 import { modelsText } from "@/shared/model-text";
-import { postMergeValue } from "@/shared/post-merge-text";
+import {
+  postMergeBandText,
+  postMergeProblemOfState,
+  postMergeValue,
+} from "@/shared/post-merge-text";
 import {
   PRE_PR_REVIEW_LABEL,
   prePrReviewResultWithNote,
@@ -43,6 +50,7 @@ import {
 import { pullRequestConflictNotice } from "@/shared/pull-request-conflict-text";
 import { replyPostLine, threadResolveLine } from "@/shared/reply-post-text";
 import {
+  changeRequestWaitOf,
   commentIntakeNotice,
   entrySourceWords,
   entryText,
@@ -66,6 +74,7 @@ import {
   findingLocationText,
   NO_FINDINGS_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_REPORT_HEADINGS,
   REVIEW_RESULT_LABEL,
   REVIEW_UNREADABLE_TEXT,
   reviewModeText,
@@ -74,16 +83,18 @@ import {
 } from "@/shared/review-report-text";
 import { riskLine } from "@/shared/risk-tier-text";
 import {
+  attemptText,
+  changeRequestWaitText,
   confidenceLabelText,
   doneReasonText,
   failureText,
+  INPUT_QUEUED_BAND,
   isStopRun,
   REPLY_KIND_LABELS,
   REPORT_TRUNCATED_TEXT,
   REPORT_UNREADABLE_TEXT,
   rereviewPendingText,
   revisionMarkOf,
-  revisionNoticeText,
   runResultLabelOf,
 } from "@/shared/run-labels";
 import { issueReference, sourceLabel } from "@/shared/source-label";
@@ -115,11 +126,6 @@ type Runs = readonly Safe<Run>[];
 type Products = readonly Safe<Product>[];
 type Entry = NonNullable<Detail["changeRequest"]>["entries"][number];
 type Post = NonNullable<NonNullable<Entry["reply"]>["post"]>;
-
-// 今の実行。待機中に戻した項目(やり直した項目)は、前の実行を今の実行として出さない。
-function currentRun(detail: Detail, runs: Runs) {
-  return detail.status === "todo" ? undefined : runs[0];
-}
 
 // 属するプロダクトの行。生きているプロダクトがなければ、行を出さない。
 function productText(detail: Detail, products: Products): string | undefined {
@@ -170,7 +176,13 @@ function attributes(
   }
   add(LABELS.status, STATUS_LABELS[detail.status]);
   // 状態の下に、段階と経った時間、着手できない理由などを添える。確認待ちとマージ後の CI 待ちの PR は、PR の行と「マージ後」の行に出る。
-  const run = currentRun(detail, runs);
+  // 画面の詳細の知らせの帯(`stallBandTextOf`)と同じ事実を、端末の書き方で言う。次の違いは、意図したものである。
+  // - 答えた後の入力待ちは、一覧の行の短い文を出す。帯の長い文は、「入力」の節にある
+  // - 確認待ちは、ここに出さない。PR の衝突は「PR が」の節に、修正依頼の待ちは「修正依頼」の節に出る
+  // - マージ後の CI の問題は、ここではなく「マージ後」の行の下に出る
+  // - 調査とレビューの確認待ちは、帯を持たない画面と違い、結果が出たことを1行で言う。結果のタブへ行く手がかりになる
+  // - 並べる順は、画面と違う。着手できない理由、完了の理由、再レビュー待ちは、状態が重ならないので、順は結果に効かない
+  const run = currentRunOf(detail.status, runs);
   const note =
     detail.status === "in_review" || detail.status === "merge_checking"
       ? undefined
@@ -194,18 +206,14 @@ function attributes(
     pairs.push([{ text: "" }, { text: note, paint: style.dim }]);
   }
   // 要件か設計の確認を待っている項目には、承認は画面でするとだけ添える。CLI に承認の操作はない。
-  const waiting = GATE_DOCUMENT_NAMES.find(
-    (document) => run?.pauseReason === GATE_REVIEW_REASONS[document],
-  );
-  if (
-    detail.status === "paused" &&
-    waiting !== undefined &&
-    run?.resumeRequested === false
-  ) {
+  // 待っているかは、画面の「要件の確認」「設計の確認」の節と同じ判断(`gateOf`)で決める。承認を断られる状態では、承認の案内を出さない。
+  // 項目が一時停止であることも要る。サーバーの承認が、これも確かめるためである。
+  const gate = detail.status === "paused" ? gateOf(runs) : undefined;
+  if (gate !== undefined) {
     pairs.push([
       { text: "" },
       {
-        text: GATE_DOCUMENT_TEXTS[waiting].approvalHint,
+        text: GATE_DOCUMENT_TEXTS[gate.document].approvalHint,
         paint: style.dim,
       },
     ]);
@@ -217,6 +225,14 @@ function attributes(
   // CI が失敗したか終わらないときは、人が確かめて完了にできるので、完了にするコマンドを添える。
   if (detail.postMerge !== null) {
     add(LABELS.postMerge, postMergeValue(detail.postMerge));
+    // CI が失敗したか終わらないときは、画面の知らせの帯と同じ文で、起きたことと、人がすることを言う。
+    const problem = postMergeProblemOfState(detail.status, detail.postMerge);
+    if (problem !== null) {
+      pairs.push([
+        { text: "" },
+        { text: postMergeBandText(problem), paint: style.dim },
+      ]);
+    }
     // 完了にする実行は、PR を作った実行である。修正の実行の後は、今の実行とは別になる。
     const confirmRun = runs.find((item) => item.id === detail.confirmRunId);
     if (confirmRun !== undefined) {
@@ -325,20 +341,6 @@ function entryHeader(entry: Entry, env: RenderEnv): string[] {
   return [`  ${env.style.dim(parts.join(" · "))}`];
 }
 
-// レビューの指摘だけの依頼を、始めない理由の文。画面の知らせの帯と同じ文である。
-function findingHoldText(
-  hold: "setting_off" | "review_off" | "label_gone",
-): string {
-  switch (hold) {
-    case "setting_off":
-      return revisionNoticeText("waiting_finding_off");
-    case "review_off":
-      return revisionNoticeText("waiting_finding_review_off");
-    case "label_gone":
-      return revisionNoticeText("waiting_finding_label");
-  }
-}
-
 /**
  * 並んでいる修正依頼の節。依頼した時刻と、中身を出す。
  *
@@ -356,6 +358,7 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
     env.timeZone,
   );
   const { entries } = changeRequest;
+  const wait = changeRequestWaitOf(changeRequest, undefined);
   const body =
     hasGithubEntry(entries) || hasFindingEntry(entries)
       ? entries.flatMap((entry, index) => [
@@ -371,10 +374,11 @@ function changeRequestLines(detail: Detail, env: RenderEnv): string[] {
   return [
     style.bold("修正依頼"),
     `  ${style.dim(`順番待ち · ${at}に依頼`)}`,
-    // レビューの指摘だけの依頼を、始めない理由。
-    ...(changeRequest.findingHold === null
+    // 依頼が始まらずに待っているときは、その理由を、画面の知らせの帯と同じ文で言う。
+    // 自動進行が切れているための待ち(`auto_run`)は、端末が自動進行の入切を読まないので、ここでは言えない。
+    ...(wait === undefined
       ? []
-      : [`  ${style.dim(findingHoldText(changeRequest.findingHold))}`]),
+      : [`  ${style.dim(changeRequestWaitText(wait))}`]),
     ...body,
     // 取り下げたコメントは、受け取り直さない。取り下げる前に、読めるようにする。
     ...(hasGithubEntry(entries)
@@ -426,9 +430,6 @@ function pullRequestConflictLines(
     "",
   ];
 }
-
-// 続きの実行は、実行の枠が空くと、着手の確かめが始める。
-const INPUT_QUEUED_TEXT = "実行の枠が空いたら続きを始めます。";
 
 // 事実の1行を、表の行にする。パスと、省いた数と、人の確認が要る変更は、値の列の下に並べる。
 function factPairs(
@@ -502,7 +503,7 @@ function inputRequestTail(
           ...bordered(request.note, "", env),
           "",
         ];
-  return [...head, "", ...answer, `  ${INPUT_QUEUED_TEXT}`];
+  return [...head, "", ...answer, `  ${INPUT_QUEUED_BAND}。`];
 }
 
 /**
@@ -579,7 +580,7 @@ function replyLines(
     return [
       [
         style.bold("修正依頼の答え"),
-        `  ${style.dim(`${run.attempt} 回目 · ${at}に依頼`)}`,
+        `  ${style.dim(`${attemptText(run.attempt)} · ${at}に依頼`)}`,
         ...request.entries.flatMap((entry, index) => [
           ...(index === 0 ? [] : [""]),
           ...entryHeader(entry, env),
@@ -621,19 +622,13 @@ function prePrReviewLines(runs: Runs, env: RenderEnv): string[] {
   const rows = runs.flatMap((run) =>
     run.prePrReviews.map(
       (review) =>
-        `  ${run.attempt} 回目 · ${shortSha(review.headSha)} · ${prePrReviewResultWithNote(review)} · ${formatUsd(review.costUsd)}`,
+        `  ${attemptText(run.attempt)} · ${shortSha(review.headSha)} · ${prePrReviewResultWithNote(review)} · ${formatUsd(review.costUsd)}`,
     ),
   );
   return rows.length === 0
     ? []
     : [env.style.bold(PRE_PR_REVIEW_LABEL), ...rows];
 }
-
-// 文書の確認を待つ一時停止の理由。
-const GATE_REVIEW_REASONS = {
-  requirements: "requirements_review",
-  design: "design_review",
-} as const satisfies Record<GateDocument, Run["pauseReason"]>;
 
 // 文書の中身の行。見出しを付けた節ごとに、端末の外では出さない。
 // 文書の文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
@@ -725,11 +720,11 @@ function gateDocumentLines(
             ...bordered(redo.note, "", env),
           ];
     if (written === null) {
-      return [[`  ${style.dim(`${run.attempt} 回目`)}`, ...note]];
+      return [[`  ${style.dim(attemptText(run.attempt))}`, ...note]];
     }
     // 注文の後は、空の行で区切る。注文のない回には、足さない。
     const noteBlock = note.length === 0 ? [] : [...note, ""];
-    const head = `  ${style.dim(`${run.attempt} 回目 · ${formatUsd(written.content.costUsd)}`)}`;
+    const head = `  ${style.dim(`${attemptText(run.attempt)} · ${formatUsd(written.content.costUsd)}`)}`;
     if (!showReview) {
       return [
         [
@@ -835,7 +830,7 @@ function runRow(
     );
   return {
     cells: [
-      { text: `${run.attempt} 回目`, paint: style.dim },
+      { text: attemptText(run.attempt), paint: style.dim },
       {
         text: runResultLabelOf(run),
         paint: runResultPaint(run, style),
@@ -847,17 +842,6 @@ function runRow(
 }
 
 type Report = NonNullable<Safe<Run>["report"]>;
-
-// 報告の小見出し。端末で読みやすいよう、見出しは太字、項目は字下げする。
-const REPORT_LABELS = {
-  overview: "概要",
-  scope: "調べた範囲",
-  conclusion: "結論",
-  unverified: "確かめていないこと",
-  nextSteps: "次の一手",
-  findings: "調査内容",
-  references: "参照",
-} as const;
 
 // 1行の項目の並び。サーバーの値を、1行に直して、字下げの箇条書きにする。
 function bulletLines(items: readonly string[]): string[] {
@@ -875,7 +859,7 @@ function confidenceLines(report: Report, env: RenderEnv): string[] {
 }
 
 /**
- * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。画面の章と同じ順と名前である。空の欄は出さない。
+ * 調査報告の行。概要、調べた範囲、結論、確信度、確かめていないこと、次の一手、調査内容の順に出す。見出しの名前と順は、画面と同じ表(`INVESTIGATION_REPORT_HEADINGS`)である。空の欄は出さない。
  * 概要の文も調べた範囲もなければ、概要の見出しごと出さない。概要の文がなく、調べた範囲だけがあれば、見出しの下に調べた範囲だけを出す。
  *
  * 文は、エージェントが書いたものなので、本文は、1行ごとに線を付けて出す(`bordered`)。後ろの節を偽れない。
@@ -909,7 +893,7 @@ function findingLines(
     ...(finding.references.length === 0
       ? []
       : [
-          `    ${env.style.dim(`${REPORT_LABELS.references}:`)}`,
+          `    ${env.style.dim(`${INVESTIGATION_REPORT_HEADINGS.references}:`)}`,
           ...finding.references.map(
             (reference) => `      ${toOneLine(reference)}`,
           ),
@@ -927,22 +911,31 @@ function reportBodyLines(report: Report, env: RenderEnv): string[] {
   return [
     ...(hasOverview
       ? [
-          `  ${style.bold(REPORT_LABELS.overview)}`,
+          `  ${style.bold(INVESTIGATION_REPORT_HEADINGS.overview)}`,
           ...(overview === "" ? [] : bordered(overview, "", env)),
-          ...listLines(style.bold(REPORT_LABELS.scope), report.scope),
+          ...listLines(
+            style.bold(INVESTIGATION_REPORT_HEADINGS.scope),
+            report.scope,
+          ),
           "",
         ]
       : []),
-    `  ${style.bold(REPORT_LABELS.conclusion)}`,
+    `  ${style.bold(INVESTIGATION_REPORT_HEADINGS.conclusion)}`,
     ...bordered(report.conclusion, "結論はありません。", env),
     ...confidenceLines(report, env),
-    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
-    ...listLines(style.bold(REPORT_LABELS.nextSteps), report.nextSteps),
+    ...listLines(
+      style.bold(INVESTIGATION_REPORT_HEADINGS.unverified),
+      report.unverified,
+    ),
+    ...listLines(
+      style.bold(INVESTIGATION_REPORT_HEADINGS.nextSteps),
+      report.nextSteps,
+    ),
     ...(report.findings.length === 0
       ? []
       : [
           "",
-          `  ${style.bold(REPORT_LABELS.findings)}`,
+          `  ${style.bold(INVESTIGATION_REPORT_HEADINGS.findings)}`,
           ...report.findings.flatMap((finding, index) =>
             findingLines(finding, index, env),
           ),
@@ -999,18 +992,21 @@ function reviewLines(
         ]),
     `  ${style.dim(`レビューした版: ${shortSha(report.headSha)}`)}`,
     "",
-    `  ${style.bold(REVIEW_LABELS.summary)}`,
+    `  ${style.bold(REVIEW_REPORT_HEADINGS.summary)}`,
     ...bordered(report.summary, "概要はありません。", env),
     ...(report.unstructured
       ? []
       : [
           "",
-          `  ${style.bold(REVIEW_LABELS.findings)}`,
+          `  ${style.bold(REVIEW_REPORT_HEADINGS.findings)}`,
           ...(report.findings.length === 0
             ? [`  ${style.dim(NO_FINDINGS_TEXT)}`]
             : findings),
         ]),
-    ...listLines(style.bold(REPORT_LABELS.unverified), report.unverified),
+    ...listLines(
+      style.bold(REVIEW_REPORT_HEADINGS.unverified),
+      report.unverified,
+    ),
     ...(report.truncated ? ["", `  ${style.dim(REPORT_TRUNCATED_TEXT)}`] : []),
     "",
     ...postLines(post, env, canRetry),
@@ -1061,9 +1057,6 @@ function replyWithheldText(number: number): string {
   return `答えは端末でないため出していません。端末で afkctl show ${number} を開いて読んでください`;
 }
 
-// レビュー報告の小見出し。
-const REVIEW_LABELS = { summary: "概要", findings: "指摘" } as const;
-
 /**
  * 結果の節。今の実行が、調査報告かレビュー報告を持つときだけ出す。
  *
@@ -1075,7 +1068,7 @@ function resultLines(
   env: RenderEnv,
   showReview: boolean,
 ): string[] {
-  const run = currentRun(detail, runs);
+  const run = currentRunOf(detail.status, runs);
   if (run === undefined) return [];
   const { style } = env;
   const at = formatDateTime(new Date(run.startedAt), env.now, env.timeZone);
@@ -1083,7 +1076,7 @@ function resultLines(
     // やり直せるのは、確認待ちの項目である(画面の帯の「やり直す」と同じ。`itemActionsOf`)。
     const canRetry = detail.status === "reported";
     const heading = style.bold(REVIEW_RESULT_LABEL);
-    const when = `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`;
+    const when = `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`;
     if (run.reviewReport === null) {
       return run.reviewReportUnreadable
         ? [heading, when, `  ${REVIEW_UNREADABLE_TEXT}`, ""]
@@ -1130,7 +1123,7 @@ function resultLines(
     return run.reportUnreadable
       ? [
           style.bold("調査結果"),
-          `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+          `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`,
           `  ${REPORT_UNREADABLE_TEXT}`,
           "",
         ]
@@ -1138,7 +1131,7 @@ function resultLines(
   }
   return [
     style.bold("調査結果"),
-    `  ${style.dim(`${run.attempt} 回目 · ${at}`)}`,
+    `  ${style.dim(`${attemptText(run.attempt)} · ${at}`)}`,
     ...reportLines(run.report, env),
     ...(detail.confirmRunId === null
       ? []

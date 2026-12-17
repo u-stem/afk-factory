@@ -3,6 +3,7 @@ import {
   findingLocationText,
   NO_FINDINGS_TEXT,
   REVIEW_FINDING_LABEL_TEXT,
+  REVIEW_REPORT_HEADINGS,
   reviewStopReasonLabel,
 } from "@/shared/review-report-text";
 
@@ -28,13 +29,13 @@ export function reviewPlainText(report: ReviewReport): string {
     report.stopReason === null
       ? ""
       : `${reviewStopReasonLabel(report)}\n${report.stopReason}`,
-    `概要\n${report.summary}`,
+    `${REVIEW_REPORT_HEADINGS.summary}\n${report.summary}`,
     report.unstructured
       ? ""
-      : `指摘\n${findings.length === 0 ? NO_FINDINGS_TEXT : findings.join("\n\n")}`,
+      : `${REVIEW_REPORT_HEADINGS.findings}\n${findings.length === 0 ? NO_FINDINGS_TEXT : findings.join("\n\n")}`,
     report.unverified.length === 0
       ? ""
-      : `確かめていないこと\n${report.unverified.map((item) => `- ${item}`).join("\n")}`,
+      : `${REVIEW_REPORT_HEADINGS.unverified}\n${report.unverified.map((item) => `- ${item}`).join("\n")}`,
   ]
     .filter((part) => part !== "")
     .join("\n\n");
