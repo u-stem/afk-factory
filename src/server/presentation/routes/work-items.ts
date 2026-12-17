@@ -1,0 +1,188 @@
+import { Hono } from "hono";
+import { validator } from "hono/validator";
+
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
+import {
+  type ApiFieldError,
+  conflict,
+  NOT_FOUND,
+  toInvalidTypes,
+} from "@/server/presentation/responses/errors";
+import {
+  toDetailResponse,
+  toReadinessResponse,
+  toSummaryResponse,
+} from "@/server/presentation/responses/work-items";
+import {
+  jsonBody,
+  pathParams,
+  queryParams,
+} from "@/server/presentation/routes/validators";
+import { emptyBody, idPath } from "@/server/presentation/schemas/common";
+import {
+  addWorkItemApiBody,
+  addWorkItemBody,
+  changeRequestBody,
+  finishedWorkItemsQuery,
+  moveWorkItemBody,
+  updateWorkItemApiBody,
+} from "@/server/presentation/schemas/work-items";
+
+/**
+ * 作業項目の一覧、追加、変更、並べ替えと、修正依頼のルート。
+ *
+ * 状態を変える操作は `work-item-actions.ts`、実行の下のルートは `runs.ts` にある。
+ *
+ * @param useCases 各ルートが呼ぶユースケース。
+ * @param liftIdleTimeout 登録の前の確かめが、検査と本文の検証を通った後に呼ぶ。`createApi` の同名の選択である。
+ */
+export function workItemRoutes(
+  useCases: ApiUseCases,
+  liftIdleTimeout: ((request: Request) => void) | undefined,
+) {
+  return new Hono()
+    .get("/work-items", (c) => {
+      const list = useCases.listWorkItems();
+      return c.json(
+        {
+          items: list.items.map(toSummaryResponse),
+          doneCount: list.doneCount,
+          doneCountByProduct: Object.fromEntries(list.doneCountByProduct),
+        },
+        200,
+      );
+    })
+    .get("/work-items/done", queryParams(finishedWorkItemsQuery), (c) => {
+      // このルートは `/work-items/:id` より先に置く。後に置くと、`done` を ID として読み、404 を返すため。
+      const { limit, productId } = c.req.valid("query");
+      const page = useCases.listFinishedWorkItems({ limit, productId });
+      return c.json(
+        { items: page.items.map(toSummaryResponse), hasMore: page.hasMore },
+        200,
+      );
+    })
+    .get("/work-items/:id", pathParams(idPath), (c) => {
+      const item = useCases.getWorkItem(c.req.valid("param").id);
+      if (item === undefined) return c.json(NOT_FOUND, 404);
+      return c.json(toDetailResponse(item), 200);
+    })
+    .post("/work-items", jsonBody(addWorkItemApiBody), (c) => {
+      const { source, hold, ...input } = c.req.valid("json");
+      const result = useCases.addWorkItem(input, {
+        source: source ?? "ui",
+        ...(hold === true ? { status: "on_hold" as const } : {}),
+      });
+      if (!result.ok) {
+        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+        const errors: readonly ApiFieldError[] = result.errors;
+        return c.json({ errors }, 400);
+      }
+      return c.json({ id: result.value.id }, 201);
+    })
+    .post("/work-items/readiness", jsonBody(addWorkItemBody), async (c) => {
+      // 検査と本文の検証を通った。ここから先は、エージェントを待って長引くので、idleTimeout を外す。
+      liftIdleTimeout?.(c.req.raw);
+      // 画面が確かめの途中でダイアログを閉じると、接続が切れ、この合図が出て、エージェントが止まる。
+      const result = await useCases.checkWorkItemReadiness(
+        c.req.valid("json"),
+        c.req.raw.signal,
+      );
+      if (result.ok) return c.json(toReadinessResponse(result.value), 200);
+      if (result.reason === "invalid") {
+        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+        const errors: readonly ApiFieldError[] = result.errors;
+        return c.json({ errors }, 400);
+      }
+      return c.json(conflict(result.reason), 409);
+    })
+    .patch(
+      "/work-items/:id",
+      pathParams(idPath),
+      jsonBody(updateWorkItemApiBody),
+      (c) => {
+        const { id } = c.req.valid("param");
+        const result = useCases.updateWorkItem(id, c.req.valid("json"));
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+        const errors: readonly ApiFieldError[] = result.errors;
+        return c.json({ errors }, 400);
+      },
+    )
+    .delete("/work-items/:id", pathParams(idPath), (c) => {
+      const result = useCases.deleteWorkItem(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      return c.json(NOT_FOUND, 404);
+    })
+    .post(
+      "/work-items/:id/restore",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.restoreWorkItem(c.req.valid("param").id);
+        if (result.ok) return c.body(null, 204);
+        return c.json(NOT_FOUND, 404);
+      },
+    )
+    .post(
+      "/work-items/:id/move",
+      pathParams(idPath),
+      validator("json", (value, c) => {
+        // pathParams が UUID の形を先に確かめているので、ここで読めないことはない。
+        // hono の validator の中では、パスの ID の型が付かないため、ここで読み直す。
+        const { id } = idPath.parse(c.req.param());
+        const parsed = moveWorkItemBody(id).safeParse(value);
+        if (!parsed.success) {
+          return c.json({ errors: toInvalidTypes(parsed.error) }, 400);
+        }
+        return parsed.data;
+      }),
+      (c) => {
+        const result = useCases.moveWorkItem(
+          c.req.valid("param").id,
+          c.req.valid("json").afterId,
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/change-request",
+      pathParams(idPath),
+      jsonBody(changeRequestBody),
+      (c) => {
+        const result = useCases.requestChanges(
+          c.req.valid("param").id,
+          c.req.valid("json"),
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        if (result.reason === "invalid") {
+          // 形の違いの 400 と同じ型にそろえ、クライアントが1つの型で読めるようにする。
+          const errors: readonly ApiFieldError[] = result.errors;
+          return c.json({ errors }, 400);
+        }
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .post(
+      "/work-items/:id/conflict-resolution",
+      pathParams(idPath),
+      jsonBody(emptyBody),
+      (c) => {
+        const result = useCases.requestConflictResolution(
+          c.req.valid("param").id,
+        );
+        if (result.ok) return c.body(null, 204);
+        if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+        return c.json(conflict(result.reason), 409);
+      },
+    )
+    .delete("/work-items/:id/change-request", pathParams(idPath), (c) => {
+      const result = useCases.withdrawChangeRequest(c.req.valid("param").id);
+      if (result.ok) return c.body(null, 204);
+      if (result.reason === "not_found") return c.json(NOT_FOUND, 404);
+      return c.json(conflict(result.reason), 409);
+    });
+}

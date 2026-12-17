@@ -10,7 +10,8 @@ import {
   type Transport,
 } from "@/cli/client";
 import { COMMANDS } from "@/cli/commands";
-import { type ApiUseCases, createApi } from "@/server/presentation/api";
+import { createApi } from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { createMcp, type McpUseCases } from "@/server/presentation/mcp";
 
 // 画面、CLI(`afkctl`)、MCP の入口は、同じ API の上にある。API に操作を足したとき、

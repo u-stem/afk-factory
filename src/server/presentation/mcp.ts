@@ -30,7 +30,7 @@ import {
   READINESS_LIMITS,
   READINESS_MCP_LIMIT,
 } from "@/server/domain/work-item-readiness";
-import type { ApiUseCases } from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { ConflictReason } from "@/server/presentation/conflict-reasons";
 import { entityId } from "@/server/presentation/entity-id";
 import { jstPeriod } from "@/server/presentation/jst-date";

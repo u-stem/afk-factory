@@ -38,7 +38,8 @@ import {
 } from "@/server/domain/metrics";
 import type { RepeatedFailures } from "@/server/domain/repeated-failures";
 import type { FieldError } from "@/server/domain/validation";
-import { type ApiUseCases, createApi } from "@/server/presentation/api";
+import { createApi } from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import type { WorkLog, WorkLogEntry } from "@/shared/api-types";
 
 const ID = "0192ce07-8c4f-7d66-afec-2482b5c9b03c";

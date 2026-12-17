@@ -262,7 +262,8 @@ import {
 } from "@/server/infrastructure/watcher";
 import { createAgentMcp } from "@/server/presentation/agent-mcp";
 import { createAgentTelemetry } from "@/server/presentation/agent-telemetry";
-import { type ApiUseCases, createApi } from "@/server/presentation/api";
+import { createApi } from "@/server/presentation/api";
+import type { ApiUseCases } from "@/server/presentation/api-use-cases";
 import { needsNoIdleTimeout } from "@/server/presentation/idle-timeout";
 import { jstPeriod } from "@/server/presentation/jst-date";
 import { createMcp } from "@/server/presentation/mcp";
