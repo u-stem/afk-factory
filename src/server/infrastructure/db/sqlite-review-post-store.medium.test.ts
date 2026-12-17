@@ -718,6 +718,24 @@ describe("fail", () => {
     expect(postRow()?.slice(0, 3)).toEqual(["failed", "rejected", 1]);
   });
 
+  test("writes a refusal and takes back the attempt when it is asked not to count it", () => {
+    addReview();
+    store.begin(target(), NOW);
+
+    store.fail("post-1", "rejected", LATER, { uncounted: true });
+
+    expect(postRow()?.slice(0, 3)).toEqual(["failed", "rejected", 0]);
+  });
+
+  test("keeps the attempt when it is asked to count it", () => {
+    addReview();
+    store.begin(target(), NOW);
+
+    store.fail("post-1", "rejected", LATER, { uncounted: false });
+
+    expect(postRow()?.slice(0, 3)).toEqual(["failed", "rejected", 1]);
+  });
+
   test("writes a rate limit and takes back the attempt", () => {
     addReview();
     store.begin(target(), NOW);

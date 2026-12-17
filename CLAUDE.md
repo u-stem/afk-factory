@@ -162,16 +162,18 @@
     - 真偽値を返すだけで要約から明らかなときは、`@returns` を省く
   - 内部の小さな関数と React のコンポーネントには、`@param` と `@returns` を付けない
 
-## アーキテクチャ
+## 層と依存の規則
 
-- 層の構成と依存の規則は `docs/development/architecture.md` にある
+- 層の構成と依存の規則は `docs/development/dependency-rules.md` にある
   - ファイルを足す前に読む
+- `docs/development/dependency-rules.md` に書くのは、層の構成と依存の規則だけである
+  - ほかの事実の行き先は、`docs/README.md` の「SSOT の一覧」で決める
 - API に操作を足すときは、`docs/development/entries.md` を読む
   - CLI と MCP の入口に出すかを、分類表に書く
 - DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
 - 構成の規則は検査される
   - 違反したら、エラーメッセージに従って直す
-- 規則を変えるときは、`docs/development/architecture.md` の「規則を変えるとき」に従う
+- 規則を変えるときは、`docs/development/dependency-rules.md` の「規則を変えるとき」に従う
 
 ## フロントエンド
 

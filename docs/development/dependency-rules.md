@@ -1,6 +1,24 @@
-# アーキテクチャの規則
+# 層と依存の規則
 
-この文書が、構成と依存の規則の SSOT である。
+この文書が、層の構成と依存の規則の SSOT である。
+
+この文書に書くのは、次の5つだけである。
+
+- 層の構成と、各層が置くもの
+- 依存の向き
+- サーバー、フロントエンド、共有、CLI の境界
+- 規則を強制する道具
+- 規則を変えるときの手順
+
+次の事実は、この文書に書かない。
+行き先は、[docs/README.md](../README.md) の「SSOT の一覧」で決める。
+
+- 1つのファイルだけに関わる事実: そのコードの横のコメント
+- 層の規則でないコードの書き方: [CLAUDE.md](../../CLAUDE.md) の「実装の方針」
+- 入口の作り方: [entries.md](./entries.md)
+- DB の設計と、DB に書き込む場所: [database.md](./database.md)
+- 画面とフロントエンドの作り方: [frontend.md](./frontend.md)
+- テストと、検査が確かめること: [testing.md](./testing.md)
 
 「道具で強制する規則」は、次の4つが機械的に強制する。
 
@@ -54,7 +72,7 @@
 | --------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
 | `client/components/`、`client/hooks/`、`client/lib/`                        | 機能をまたいで使う部品、フック、関数（共有）       | 共有、外部パッケージ                             |
 | `client/features/<機能名>/{api,components,hooks,lib}/`                      | 1つの機能の API 呼び出し、部品、フック、純粋な関数 | 同じ機能、共有、外部パッケージ                   |
-| `client/app/`                                                               | `App.tsx`、プロバイダー、ルーティング              | `client/app`、機能、共有、外部パッケージ         |
+| `client/app/`                                                               | アプリの根の部品、プロバイダー、ルーティング       | `client/app`、機能、共有、外部パッケージ         |
 | `client/main.tsx`                                                           | 起点。描画するだけ                                 | `client/app`、`client/index.css`、外部パッケージ |
 | `client/index.html`、`client/index.css`、`client/styles/`、`client/assets/` | HTML、CSS、それらが参照する画像などのファイル      | —                                                |
 | `client/pwa/`                                                               | サービスワーカー、manifest、通知のアイコン         | —（どこからも import しない）                    |
@@ -84,12 +102,7 @@
 - `server` から、`shared` は import しない
   - サーバーは、画面や端末向けの言葉を持たない
     - 必要が生じたら、そのとき規則を変える
-  - 両方が同じ計算を持つときは、テストで食い違いを防ぐ
-    - 例: JST の暦の日の計算
-    - 画面と `afkctl` は `shared/calendar-day.ts` を使う
-    - サーバーは、自分の写しを持つ
-    - `shared/calendar-day-server-parity.small.test.ts` が、2つの答えを突き合わせる
-- API の応答の型は、`shared/api-types.ts` が `AppType` から導く
+- API の応答の型は、`shared/` が Hono RPC の `AppType` から導く
   - `client/features/*/api` と `cli` は、そこから読み、同じ名前で導き直さない
   - その機能や端末だけが使う型は、それぞれに置く
     - 例: リクエストの本文、機能ごとの結果など
@@ -102,11 +115,6 @@
 
 - `cli` から、`server` のほかの層と `client` は import しない
 - `server` と `client` から、`cli` は import しない
-- 入口は `src/cli/main.ts` で、端末と環境を渡すだけにする
-  - 判断は `run.ts` 以下に置く
-  - `bin/afkctl` が、リポジトリの Bun でこのファイルを動かす
-    - リポジトリに `node_modules` がなければ、動かさずに止める
-    - Bun には、足りないパッケージを自動で入れさせない（`--no-install`）
 
 ### サーバーとフロントエンドの境界
 
@@ -117,11 +125,6 @@
 - それ以外の、client から server への import は禁止する
 - server から client への import は、`server/main.ts` が `client/index.html` を読み込む1か所だけ
 - `client/pwa/` のファイルは、import しない
-  - `server/presentation/pwa-routes.ts` が `Bun.file` で読んで、決まったパスで配る
-  - 置き場は `server/main.ts` が渡す
-  - サービスワーカーは、ページと別のファイルとして動くので、ほかのファイルを import しない
-  - サービスワーカーのソース（`sw.ts`）は TypeScript で、型検査と lint を受ける
-    - 配るときに型を外す
 
 ### 外部パッケージ
 
@@ -164,52 +167,20 @@
   - 例は `WorkItemRepository`、`Clock`
 - ports は、ユースケースが必要とする形で application が決める
   - infrastructure はそれに従う
-- infrastructure には、`bun:sqlite` や、`Bun.spawn` で動かす `claude`、`gh`、`git` などを使う実装を置く
+- infrastructure には、テーブル定義と、外の道具を使う実装を置く
+  - 例: `bun:sqlite`、`Bun.spawn` で動かす `claude`、`gh`、`git`
 - presentation は、入力を `zod` で検証し、ユースケースを呼び、レスポンスに変換する
-- presentation は、ユースケースを `main.ts` から受け取る
-- presentation の入口は、次の4つである
-  - 画面の API（`api.ts`）
-  - 利用者の側の MCP の入口（`mcp.ts`）
-  - エージェントが GitHub を読む入口（`agent-mcp.ts`）
-  - エージェントがモデルを呼んだ記録を送る入口（`agent-telemetry.ts`）
+- presentation は、ユースケースを `server/main.ts` から受け取る
   - 入口の作り方と、どの操作をどの入口に出すかは、[entries.md](./entries.md) にある
 - `import.meta` を通した読み込みや環境変数の参照も、内側の層では使わない
   - 例: `import.meta.require`、`import.meta.env` など
 
-### DB
-
-- テーブル定義は `server/infrastructure/db/schema.ts` に置く
-  - drizzle-kit が読むので、`@/` を import しない
-- マイグレーションは `server/infrastructure/db/migrations/` に置く
-- 次の2つの関数は `server/infrastructure/db/` に置く
-  - DB を開く関数（`openDatabase`）
-    - `main.ts` とテストの両方が `openDatabase` を使う
-  - DB の場所を決める関数（`resolveDatabasePath`）
-- 開発用の DB を作り直してよいかを決める関数も `server/infrastructure/db/` に置く
-  - 関数は、`resetRefusal` と `resetRefusalOnDisk` である
-  - `tools/db/reset.ts` と `main.ts` の両方が使う
-  - `main.ts` は `tools/` を import できないため
-- DB に書き込むのは、サーバーのプロセスだけにする
-  - 画面のほかに入口（CLI や MCP など）を足すときも、DB を直接開かず、API かユースケースを通す
-  - CLI は、API を通す
-  - MCP の入口は、ユースケースを通す
-- DB の設計（テーブル、制約、マイグレーションの運用）は `docs/development/database.md` にある
-
 ### フロントエンド
 
-- API の型は Hono RPC で共有する
-  - RPC の型は、`server/presentation/api.ts` の `AppType` である
 - 判断を含む純粋な関数は、機能の `lib/` に置く
-- フックは、機能の `hooks/` に置く
-- 自分のサーバーの応答なので、client では応答を `zod` で検証しない
-- shadcn/ui の部品は `client/components/ui/` に、`cn` は `client/lib/utils.ts` に置く
-- どの画面からでも開くダイアログは、`client/app/app-shell.tsx` に置く
-  - 開閉の状態は、機能の `hooks/` にモジュールで1つだけ持つ
-  - 共有の部品（コマンドパレットなど）からは、app が渡す関数で開く
 
 ### 共通
 
-- テストは、対象のファイルの隣に置く
 - `Math.random()` など、実行のたびに変わる値は、内側の層では引数で受け取る
 - 抑止コメントを複数行のブロックコメントで書かない
   - 構造のテストは1行目しか見ない
@@ -220,16 +191,14 @@
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | dependency-cruiser                | 依存の向き、機能をまたぐ import、境界、`shared` が純粋なこと、`cli` が `server` の内側と `client` に触れないこと、外部パッケージ、テストファイルの import、表にない場所のファイルへの import |
 | oxlint                            | サーバーの内側の層と `shared` での global の使用、`../` で始まる import                                                                                                                      |
-| knip                              | どこからも使われていないファイル。`client/pwa/sw.ts` は、`Bun.file` で読むので、`cli/main.ts` は、`bin/afkctl` から動くので、`knip.json` の `entry` に置く                                   |
+| knip                              | どこからも使われていないファイル                                                                                                                                                             |
 | `src/architecture.medium.test.ts` | oxlint の規則を外す抑止コメント、リポジトリ直下以外の lint の設定ファイル、テストファイルのサイズの表示、small のテストでの入出力                                                            |
 
 ### 構造のテスト（`src/architecture.medium.test.ts`）
 
 - 構造を検査するテストであり、機能の振る舞いのテストではない
 - `src/` 全体が対象なので、`src/` の直下に置く
-  - テストを対象の隣に置く指針の例外である
-- テストファイルのサイズの検査は、`src/` に加えて `tools/` のテストにも掛かる
-- 製品のコードを import しないので、カバレッジの対象にならない
+  - テストを対象の隣に置く決まり（CLAUDE.md の「テスト」）の例外である
 
 ## 規則を変えるとき
 

@@ -1,8 +1,10 @@
-/** 終了のタブが、最初に読む件数と、「さらに表示」で足す件数。 */
-export const DONE_PAGE_SIZE = 50;
+import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT } from "@/shared/server-limits";
 
-// 終了のタブが一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)と同じ値にする。
-const DONE_LIMIT_MAX = 1000;
+/** 終了のタブが、最初に読む件数と、「さらに表示」で足す件数。サーバーの既定の件数と同じにする。 */
+export const DONE_PAGE_SIZE = LIST_DEFAULT_LIMIT;
+
+// 終了のタブが一度に読む件数の上限。サーバーが受け付ける上限(`/api/work-items/done` の `limit`)である。
+const DONE_LIMIT_MAX = LIST_MAX_LIMIT;
 
 /**
  * URL の `limit` を、終了のタブが読む件数として読む。

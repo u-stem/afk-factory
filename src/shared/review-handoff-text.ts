@@ -37,7 +37,7 @@ const REFUSAL_SENTENCES: Readonly<
     `指摘 ${count} 件はこの Mac のパスかユーザー名を含むので渡していません`,
   leak_found: (count) => `指摘 ${count} 件は秘密の値を含むので渡していません`,
   window_expired: (count) =>
-    `指摘 ${count} 件はレビューが終わってから 3 日を過ぎたので渡していません`,
+    `指摘 ${count} 件はレビューが終わってから3日を過ぎたので渡していません`,
   origin_not_in_review: (count, origin) =>
     `指摘 ${count} 件は #${origin} が完了か中止か失敗になったので渡していません`,
   pull_request_unreadable: (count) =>
@@ -74,7 +74,7 @@ const FIX_REREVIEW_REASONS: Readonly<
   review_closed: () => "レビューが完了か中止になっていた",
   review_superseded: () => "このレビューより新しいレビューがある",
   origin_ended: (origin) => `#${origin} が完了か中止か失敗になった`,
-  window_expired: () => "修正が終わってから 3 日を過ぎた",
+  window_expired: () => "修正が終わってから3日を過ぎた",
   pull_request_unreadable: () => "PR を GitHub から読めなかった",
   pull_request_closed: () => "PR が閉じられていた",
   label_missing: () => "PR のラベルが外されていた",

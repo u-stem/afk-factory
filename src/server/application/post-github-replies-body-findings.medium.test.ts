@@ -2,14 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 
+import { READ_RETRY_BASE_MS } from "@/server/application/github-write-round";
 import type { GithubComments } from "@/server/application/ports/github-comments";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { LeakScanResult } from "@/server/application/ports/leak-scanner";
 import type { ReplyPostStore } from "@/server/application/ports/reply-post-store";
-import {
-  createPostGithubReplies,
-  READ_RETRY_BASE_MS,
-} from "@/server/application/post-github-replies";
+import { createPostGithubReplies } from "@/server/application/post-github-replies";
 import {
   DEFAULT_FACTORY_SETTINGS,
   type FactorySettings,

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { createCloseIssues } from "@/server/application/close-issues";
+import {
+  MAX_WRITES_PER_ROUND,
+  WRITE_PAUSE_MS,
+} from "@/server/application/github-write-round";
 import type {
   CloseAnswer,
   GithubIssues,
@@ -8,10 +12,6 @@ import type {
 } from "@/server/application/ports/github-issues";
 import type { WriteAnswer } from "@/server/application/ports/github-replies";
 import type { PendingClosure } from "@/server/application/ports/issue-closure-store";
-import {
-  MAX_WRITES_PER_ROUND,
-  WRITE_PAUSE_MS,
-} from "@/server/application/post-github-replies";
 import {
   CLOSE_ISSUE_EXPIRY_MS,
   issueClosingNoticeText,

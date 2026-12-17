@@ -147,6 +147,10 @@ import {
 } from "@/server/presentation/jst-date";
 import { toRepeatedFailuresResponse } from "@/server/presentation/repeated-failures-response";
 import { requestGuard } from "@/server/presentation/request-guard";
+import {
+  LIST_DEFAULT_LIMIT,
+  LIST_MAX_LIMIT,
+} from "@/server/presentation/request-limits";
 import { toSettingChangesResponse } from "@/server/presentation/setting-changes-response";
 
 /** API が呼ぶユースケース。`main.ts` が組み立てて渡す。 */
@@ -397,10 +401,17 @@ const completeNoChangeBody = z.strictObject({
 // 実行の値を変える本文。今変えられるのは、PR を閉じた理由だけである。値は domain の一覧から作る。余計な項目を持つ本文は断る。
 const runChangeBody = z.strictObject({ closeReason: z.enum(CLOSE_REASONS) });
 
+// 一覧の件数。省くと既定の件数で、上限を置き、一度に読む行の数を抑える。
+const pageLimit = z.coerce
+  .number()
+  .int()
+  .positive()
+  .max(LIST_MAX_LIMIT)
+  .default(LIST_DEFAULT_LIMIT);
+
 // 終わった項目の一覧の問い合わせ。件数は、画面が「さらに表示」で増やした数を、そのまま送る。
-// 上限を置き、一度に読む行の数を抑える。
 export const finishedWorkItemsQuery = z.object({
-  limit: z.coerce.number().int().positive().max(1000).default(50),
+  limit: pageLimit,
   productId: entityId.optional(),
 });
 
@@ -440,12 +451,12 @@ export const repeatedFailuresQuery = metricsQuery.safeExtend({
 });
 
 // 設定の履歴の問い合わせ。期間の決まりは `metricsQuery` と同じで、件数の上限を足す。
-// 件数は、省くと 50 件で、1000 件まで読める。終わった項目の一覧(`finishedWorkItemsQuery`)と同じである。
+// 件数の決まりは、終わった項目の一覧(`finishedWorkItemsQuery`)と同じである(`pageLimit`)。
 const settingChangesQuery = z
   .object({
     since: jstDay.optional(),
     until: jstDay.optional(),
-    limit: z.coerce.number().int().positive().max(1000).default(50),
+    limit: pageLimit,
   })
   .refine(
     (query) =>

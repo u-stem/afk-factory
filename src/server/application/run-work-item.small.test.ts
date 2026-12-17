@@ -73,7 +73,7 @@ import {
   type FactorySettings,
 } from "@/server/domain/factory-settings";
 import type { FlowPattern } from "@/server/domain/flow-pattern";
-import type { GateRedo } from "@/server/domain/gate-document";
+import type { GateDocument, GateRedo } from "@/server/domain/gate-document";
 import type { InputRequest } from "@/server/domain/input-request";
 import {
   type CommitLeakFinding,
@@ -438,6 +438,8 @@ type Options = {
   designs?: readonly RunDesign[];
   /** はじめから持つ、実行ごとの要件。省くと、ない。 */
   requirements?: readonly RunRequirements[];
+  /** 記録した後に、読み戻せなくなる文書。保存した行が読めない状態を表す。省くと、読み戻せる。 */
+  unreadable?: GateDocument;
   /** はじめから持つ、要件のやり直し。省くと、ない。 */
   requirementsRedos?: readonly GateRedo[];
   /** はじめから持つ、設計のやり直し。省くと、ない。 */
@@ -637,9 +639,15 @@ function setUp(options: Options = {}) {
     runSessions,
     runLaunches,
     prePrReviews,
-    runRequirements,
+    runRequirements:
+      options.unreadable === "requirements"
+        ? { ...runRequirements, findByRun: () => undefined }
+        : runRequirements,
     requirementsRedos,
-    runDesigns,
+    runDesigns:
+      options.unreadable === "design"
+        ? { ...runDesigns, findByRun: () => undefined }
+        : runDesigns,
     designRedos,
     inputRequests: {
       findByContinuationRunId: (id) =>
@@ -4825,6 +4833,18 @@ describe("createRunWorkItem", () => {
       ]).toEqual(["failed", "no_requirements", [["running", "failed"]]]);
     });
 
+    test("fails the run, without pausing at the gate, when the recorded requirements cannot be read back", async () => {
+      const world = setUp({ ...FIRST, unreadable: "requirements" });
+
+      await world.start();
+
+      expect([
+        world.latest().result,
+        world.latest().failureKind,
+        world.statuses,
+      ]).toEqual(["failed", "no_requirements", [["running", "failed"]]]);
+    });
+
     test("fails the run, and does not wait for input, when the requirements run out of money", async () => {
       const world = setUp({
         ...FIRST,
@@ -5457,6 +5477,18 @@ describe("createRunWorkItem", () => {
 
         expect(world.syncs).toHaveLength(1);
       });
+    });
+
+    test("fails the run, without pausing at the gate, when the recorded design cannot be read back", async () => {
+      const world = setUp({ ...FIRST, unreadable: "design" });
+
+      await world.start();
+
+      expect([
+        world.latest().result,
+        world.latest().failureKind,
+        world.statuses,
+      ]).toEqual(["failed", "no_design", [["running", "failed"]]]);
     });
 
     test("fails the run when the agent writes no valid design twice", async () => {
