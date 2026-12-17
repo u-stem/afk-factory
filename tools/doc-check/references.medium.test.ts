@@ -123,6 +123,31 @@ describe("the documents", () => {
   );
 });
 
+describe("the documents map", () => {
+  const MAP = "docs/README.md";
+  const mapped = new Set(
+    linkReferences(textOf(MAP))
+      .filter(({ target }) => target !== "")
+      .map(({ target }) => join(dirname(MAP), target)),
+  );
+  // 地図の外に置く文書は、地図そのものだけ。作業用の文書は、documents から除いてある。
+  const mappable = documents.filter(
+    (file) => file.startsWith("docs/") && file !== MAP,
+  );
+
+  test("has documents to check", () => {
+    expect(mappable).not.toEqual([]);
+  });
+
+  test("links every document under docs/", () => {
+    const unlinked = mappable
+      .filter((file) => !mapped.has(file))
+      .map((file) => `${file} を ${MAP} の地図に足す`);
+
+    expect(unlinked).toEqual([]);
+  });
+});
+
 // コードのコメントが指す、文書の見出し。対象は `src/` と `tools/` の、この検査の外のコード。
 const codeFiles = [
   ...new Bun.Glob("src/**/*.{ts,tsx,css}").scanSync({ cwd: REPO_ROOT }),
