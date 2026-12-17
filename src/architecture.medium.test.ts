@@ -109,6 +109,59 @@ function findIoUsage(source: string): string[] {
   );
 }
 
+// domain の最上位にある、`readonly string[]` の型を付けた定数の宣言。名前が入る。
+// 値の集まりが閉じているなら、`as const` の配列から型を導く。型と配列の写しが、食い違うのを防ぐため。
+const LOOSE_STRING_LIST =
+  /^(?:export )?const (?<name>\w+): readonly string\[\] =/gm;
+
+function findLooseStringLists(source: string): string[] {
+  return Array.from(
+    source.matchAll(LOOSE_STRING_LIST),
+    (match) => match.groups?.["name"] ?? "",
+  );
+}
+
+// 閉じた値の集まりでない文字列の並びだけを、理由つきで許す。キーは `<src からのパス>:<定数の名前>`。
+const OPEN_STRING_LISTS: ReadonlyMap<string, string> = new Map([
+  [
+    "server/domain/review-flags.ts:TEST_FILE_PATTERNS",
+    "テストのファイルを指す glob で、対になる型を持たない",
+  ],
+  [
+    "server/domain/review-flags.ts:DEPENDENCY_FILE_NAMES",
+    "依存の定義のファイル名で、リポジトリが持つ名前の一覧であり、型にならない",
+  ],
+  [
+    "server/domain/run.ts:AGENT_BRANCH_PREFIXES",
+    "ブランチの種別の表から、実行時に導く文字列の並びである",
+  ],
+  [
+    "server/domain/work-log-summary.ts:SUMMARIZED_TOOLS",
+    "要約の表の鍵から、実行時に導く道具の名前の並びである",
+  ],
+]);
+
+const DOMAIN_SOURCE_FILE =
+  /^server\/domain\/(?:(?!.*\.test(?:-support)?\.)[^/]+)\.ts$/;
+
+describe("findLooseStringLists", () => {
+  test.each([
+    ["const", 'const NAMES: readonly string[] = ["a"];'],
+    ["export const", 'export const NAMES: readonly string[] = ["a"];'],
+  ])("finds a %s declaration", (_case, source) => {
+    expect(findLooseStringLists(source)).toEqual(["NAMES"]);
+  });
+
+  test.each([
+    ["as const", 'const NAMES = ["a"] as const;'],
+    ["a union element type", 'const NAMES: readonly Kind[] = ["a"];'],
+    ["a parameter default", "function f(names: readonly string[] = []) {}"],
+    ["an indented declaration", '  const NAMES: readonly string[] = ["a"];'],
+  ])("ignores %s", (_case, source) => {
+    expect(findLooseStringLists(source)).toEqual([]);
+  });
+});
+
 describe("disablesArchitectureRule", () => {
   test.each([
     [
@@ -245,6 +298,30 @@ describe("repository", () => {
       if (disablesArchitectureRule(source)) offenders.push(path);
     }
     expect(offenders).toEqual([]);
+  });
+
+  test("domain keeps no readonly string[] constant outside the allowlist", async () => {
+    const offenders: string[] = [];
+    for (const path of listSourceFiles()) {
+      if (!DOMAIN_SOURCE_FILE.test(path)) continue;
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      for (const name of findLooseStringLists(source)) {
+        if (!OPEN_STRING_LISTS.has(`${path}:${name}`)) {
+          offenders.push(`${path}: ${name}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test("every allowlisted string list still exists", async () => {
+    const missing: string[] = [];
+    for (const key of OPEN_STRING_LISTS.keys()) {
+      const [path = "", name = ""] = key.split(":");
+      const source = await Bun.file(`${import.meta.dir}/${path}`).text();
+      if (!findLooseStringLists(source).includes(name)) missing.push(key);
+    }
+    expect(missing).toEqual([]);
   });
 
   test("every test file declares its size", () => {

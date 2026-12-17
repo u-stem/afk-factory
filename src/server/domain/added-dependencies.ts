@@ -1,3 +1,4 @@
+import { isOneOf } from "@/server/domain/is-one-of";
 import { codeSpan, safeSpan } from "@/server/domain/markdown-code";
 
 /** レジストリを引けなかった理由。 */
@@ -95,12 +96,12 @@ export const DEPENDENCIES_UNCHECKED_LINE =
 const YOUNG_PACKAGE_DAYS = 3;
 
 // 依存を書く節。
-const SECTIONS: readonly string[] = [
+const SECTIONS = [
   "dependencies",
   "devDependencies",
   "optionalDependencies",
   "peerDependencies",
-];
+] as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -154,7 +155,7 @@ function readSpecs(text: string): readonly Spec[] | undefined {
   const top = entriesOf(parsed);
   if (top === undefined) return undefined;
   return top
-    .filter(([key]) => SECTIONS.includes(key))
+    .filter(([key]) => isOneOf(SECTIONS, key))
     .flatMap(([, value]) => entriesOf(value) ?? [])
     .flatMap(([name, spec]) =>
       // 文字列でない指定は、npm も読めない。

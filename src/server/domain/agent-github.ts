@@ -1,3 +1,5 @@
+import { isOneOf } from "@/server/domain/is-one-of";
+
 /**
  * エージェントに渡す、GitHub を読む MCP サーバーの名前。
  *
@@ -34,11 +36,7 @@ export const AGENT_GITHUB_TOOLS = [
  * 許す範囲として受け入れる。権限の問い合わせは、しない。
  * この一覧にない値は、GitHub が足した新しい値も含めて、渡さない。
  */
-const TRUSTED_ASSOCIATIONS: readonly string[] = [
-  "OWNER",
-  "MEMBER",
-  "COLLABORATOR",
-];
+const TRUSTED_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"] as const;
 
 /**
  * 渡してよい立場を、エージェントへの文に書く形にする。例: `OWNER, MEMBER or COLLABORATOR`。
@@ -63,7 +61,7 @@ const BOT_LOGIN_PREFIX = "app/";
  * @returns `TRUSTED_ASSOCIATIONS` にあれば true。null と知らない値は false。
  */
 export function isTrustedAssociation(association: string | null): boolean {
-  return association !== null && TRUSTED_ASSOCIATIONS.includes(association);
+  return association !== null && isOneOf(TRUSTED_ASSOCIATIONS, association);
 }
 
 /**
