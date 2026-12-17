@@ -36,7 +36,7 @@ const restoreOnce = createKeyedSingleFlight<string>();
 // 戻した行のリンクへ、フォーカスを移す。
 // 空の一覧へ戻すときは、一覧が「項目がない」の表示と入れ替わる(AnimatePresence の mode="wait")。
 // 行は、その表示が消える動き(約 150 ms)の後に描かれるので、現れるまで待つ(focusRestoredElement)。
-// 行の目印は、work-items-page.tsx の `data-work-item-link`。
+// 行の目印は、work-item-row-content.tsx の `data-work-item-link`。
 function focusRestoredRow(id: string) {
   focusRestoredElement(`[data-work-item-link="${CSS.escape(id)}"]`);
 }

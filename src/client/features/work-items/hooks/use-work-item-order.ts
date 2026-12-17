@@ -73,7 +73,7 @@ export type WorkItemOrder = {
   };
 };
 
-// 行のリンクの目印(work-items-page.tsx の `data-work-item-link`)から、リンクを探す。
+// 行のリンクの目印(work-item-row-content.tsx の `data-work-item-link`)から、リンクを探す。
 function findLink(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(
     `[data-work-item-link="${CSS.escape(id)}"]`,
